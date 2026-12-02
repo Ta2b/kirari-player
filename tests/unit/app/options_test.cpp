@@ -44,19 +44,10 @@ TEST_CASE("kirari --register et --unregister : sans fichier, l'un ou l'autre", "
   }
 }
 
-TEST_CASE("Budget GMFSS : coûts distincts en millisecondes, seulement en essai", "[app][options]") {
-  REQUIRE_FALSE(parse({"épisode.mkv"})->gmfss_budget);
+TEST_CASE("GMFSS : reprise de FeatureNet, budget du mélange retiré", "[app][options]") {
   CHECK(parse({"épisode.mkv"})->gmfss_feature_reuse);
   CHECK_FALSE(parse({"épisode.mkv", "--no-gmfss-feature-reuse"})->gmfss_feature_reuse);
-  const auto budget = parse({"épisode.mkv", "--gmfss-budget", "22.25,32.5"});
-  REQUIRE(budget);
-  REQUIRE(budget->gmfss_budget);
-  CHECK(budget->gmfss_budget->pair_us == 22'250);
-  CHECK(budget->gmfss_budget->key_us == 32'500);
-  CHECK_FALSE(parse_play_options(std::array<std::string_view, 2>{"épisode.mkv", "--gmfss-budget=22,32"}));
-  for (std::string_view invalid : {"--gmfss-budget=0,10", "--gmfss-budget=20", "--gmfss-budget=nan,30",
-                                   "--gmfss-budget=25,inf", "--gmfss-budget=25,30,40"})
-    CHECK_FALSE(parse({"épisode.mkv", invalid}));
+  CHECK_FALSE(parse({"épisode.mkv", "--gmfss-budget=22,32"}));
 }
 
 TEST_CASE("kirari play : fichier et options", "[app][options]") {

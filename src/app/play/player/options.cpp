@@ -65,7 +65,7 @@ constexpr std::array<std::string_view, 28> kValuedOptions{
     "--work-height", "--rife-model",      "--anime-contrast",  "--anime-saturation", "--anime-highlights",
     "--rife",        "--truehdr-peak",    "--data-dir",        "--bake-looks",       "--bench-level",
     "--bench-out",   "--rife-calm-model", "--motion",          "--swap-mode",        "--vrr-margin",
-    "--pause-at",    "--gmfss-dir",       "--gmfss-budget"};
+    "--pause-at",    "--gmfss-dir"};
 
 // Les options qui ne donnent qu'un chemin.
 using PathMember = std::optional<std::filesystem::path> PlayOptions::*;
@@ -94,19 +94,6 @@ std::expected<void, Refusal> motion(std::string_view text, PlayOptions& options)
     return refuse(RefusalCode::FieldOutOfRange,
                   std::format("--motion: \"{}\" is not rife, drba or gmfss", text));
   options.motion = static_cast<MotionChoice>(found - kNames.begin());
-  return {};
-}
-
-std::expected<void, Refusal> gmfss_budget(std::string_view text, PlayOptions& options) {
-  const auto comma = text.find(',');
-  const auto pair = comma == std::string_view::npos ? std::nullopt : number<double>(text.substr(0, comma));
-  const auto key = comma == std::string_view::npos ? std::nullopt : number<double>(text.substr(comma + 1));
-  const auto valid = [](double ms) { return ms >= 0.001 && ms <= 1000.0; };
-  if (!pair || !key || !valid(*pair) || !valid(*key))
-    return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("--gmfss-budget: \"{}\" is not PAIR_MS,KEY_MS (0.001 to 1000 each)", text));
-  options.gmfss_budget = PlayOptions::GmfssBudget{.pair_us = std::llround(*pair * 1000.0),
-                                                  .key_us = std::llround(*key * 1000.0)};
   return {};
 }
 
@@ -368,8 +355,6 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
           options.*(*member) = std::filesystem::path(text);
         } else if (name == "--motion") {
           applied = motion(text, options);
-        } else if (name == "--gmfss-budget") {
-          applied = gmfss_budget(text, options);
         } else if (name == "--window") {
           applied = window(text, options);
         } else if (name == "--bench-level") {

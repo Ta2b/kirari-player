@@ -77,11 +77,10 @@ GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, gpu::Bac
   return GmfssNetworks{.pair = std::move(**pair), .fusion = std::move(**fusion)};
 }
 
-void configure_gmfss(ChainEngines& c, const PlayOptions& options, const GmfssModels& chosen, WorkSize size) {
+void configure_gmfss(ChainEngines& c, const GmfssModels& chosen, WorkSize size) {
   const auto log = log_channel("app");
   c.gmfss_use = GmfssUse::Only;
   c.gmfss_half_loaded = !chosen.half_pair.empty() && chosen.pair == chosen.half_pair;
-  if (options.gmfss_budget) log->info("GMFSS : --gmfss-budget ignoré depuis le retrait du mélange");
   log->info("GMFSS union : à chaque instant en {}x{}", size.width, size.height);
 }
 
@@ -161,7 +160,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   if (!*loaded) return false;
   c.gmfss_pair = std::move((**loaded).pair);
   c.gmfss_fusion = std::move((**loaded).fusion);
-  configure_gmfss(c, p.options, chosen, size);
+  configure_gmfss(c, chosen, size);
   return true;
 }
 

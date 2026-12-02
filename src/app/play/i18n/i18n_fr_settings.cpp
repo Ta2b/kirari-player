@@ -168,11 +168,6 @@ constexpr std::array kSettingsPages{
           "and export.",
           "Donne plus de marge aux lueurs qui ressortent de leur voisinage. S’applique en lecture et à "
           "l’export."},
-    Entry{"Combined GridNet output (test)", "Sortie GridNet combinée (essai)"},
-    Entry{"Combines the last two GridNet convolutions on a verified model. Turning it off "
-          "restores the PixelShuffle output path.",
-          "Combine les deux dernières convolutions de GridNet sur un modèle vérifié. Décocher rétablit la "
-          "sortie PixelShuffle."},
     Entry{"Fast GMFlow (test)", "GMFlow rapide (essai)"},
     Entry{"Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
           "Turning it off restores the stricter quality check.",
@@ -183,7 +178,6 @@ constexpr std::array kSettingsPages{
           "cards at 1080p. Turning it off restores the separate layout conversion.",
           "Écrit les caractéristiques déformées directement dans GridNet sur les NVIDIA RTX 40 "
           "compatibles en 1080p. Décocher rétablit la conversion séparée de leur disposition."},
-    Entry{"Native DistilDRBA final block (test)", "Dernier bloc DistilDRBA natif (essai)"},
     Entry{"Always use native CUDA", "Toujours utiliser CUDA natif"},
     Entry{
         "RIFE, DistilDRBA and GMFSS already run on our own CUDA kernels. Without this option, "
@@ -202,20 +196,11 @@ constexpr std::array kSettingsPages{
         "attente au premier lancement, mais plus de secours TensorRT. DistilDRBA demande le cran Équilibre "
         "et "
         "une entrée de 1920×1088 ; sur une vidéo 1080p, désactivez l’estimation du mouvement en 720p."},
-    Entry{"Tries the CUDA Winograd final block after a quality and speed check. Turning it off "
-          "uses TensorRT for that block.",
-          "Essaie le dernier bloc Winograd CUDA après contrôle de la qualité et de la vitesse. "
-          "Décocher utilise TensorRT pour ce bloc."},
     Entry{"Packed 4K RIFE warp (test)", "Warp RIFE 4K compact (essai)"},
     Entry{"Speeds up cubic 4K warping with RIFE at ×3 and above on RTX 40 GPUs. "
           "Uses up to 127 MiB of extra video memory and keeps the same pixels.",
           "Accélère le warp cubique 4K avec RIFE à partir de ×3 sur les RTX 40. "
           "Utilise jusqu’à 127 Mio de mémoire vidéo supplémentaire et conserve les mêmes pixels."},
-    Entry{"Sharp1 Performance Winograd (test)", "Sharp1 Performance Winograd (essai)"},
-    Entry{"Tries selective Winograd for the verified Sharp1 Performance FP16 model at 1080p. "
-          "Turning it off restores direct convolution.",
-          "Essaie Winograd sur certaines couches du modèle Sharp1 Performance FP16 vérifié en 1080p. "
-          "Décocher rétablit la convolution directe."},
     Entry{"Surface white", "Blanc des surfaces"},
     Entry{"Saturation", "Saturation"},
     Entry{"Scaler", "Filtre"},
