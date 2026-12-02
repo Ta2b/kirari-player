@@ -185,6 +185,9 @@ std::expected<void, Refusal> UpscaleStage::temporal_settle(const DecodedFrame& f
   std::expected<void, Refusal> ok;
   if (skip) {
     ok = setup_.backend->kernels()->resample(rgb_[current_ ^ 1U]->tensor(), kernels::Filter::Area, out);
+  } else if (ahead_work_.hit) {  // déjà stabilisée dans la réserve (upscale_reserve.cpp)
+    ok = setup_.backend->kernels()->resample(ahead_work_.rgb[*ahead_work_.hit]->tensor(),
+                                             kernels::Filter::Area, out);
   } else {
     std::array outputs{out};
     ok = setup_.backend->enqueue(*setup_.temporal_fix,

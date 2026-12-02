@@ -39,6 +39,7 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--span-native-edges",      Trial::Essai,   "2026-12-22", "docs/span-native16.md"},
     {"--span-fp8-native-blocks", Trial::Essai,   "2026-12-22", "docs/span-fp8-cutlass.md"},
     {"--span-b-ahead",           Trial::Essai,   "2026-12-22", "docs/span-native16.md"},
+    {"--reserve",                Trial::Essai,   "2027-01-31", "docs/reserve.md"},
     {"--no-span-reuse",          Trial::Secours, "2026-12-22", "docs/tuiles-span.md"},
     {"--no-span-tiles",          Trial::Secours, "2026-12-22", "docs/tuiles-span.md"},
     {"--span-tiles-check",       Trial::Outil,   "",           "docs/tuiles-span.md"},

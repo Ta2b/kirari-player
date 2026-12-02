@@ -583,7 +583,8 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
           .audio_pll = p.options.audio_pll,
           .audio_track = p.audio_track,
           .subtitle_track = p.subtitle_track,
-          .manual = p.manual_tracks != nullptr ? *p.manual_tracks : ManualTracks{}};
+          .manual = p.manual_tracks != nullptr ? *p.manual_tracks : ManualTracks{},
+          .ahead = p.options.reserve && engines.backend_name == "tensorrt"};
 }
 
 namespace {

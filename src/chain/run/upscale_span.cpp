@@ -294,6 +294,7 @@ void UpscaleStage::pick_span_buffer() {
 }
 
 std::expected<void, Refusal> UpscaleStage::before_slot_wait(std::uint32_t output) {
+  if (auto ok = reserve_step(); !ok) return ok;  // la marge sert d'abord à la réserve
   // B est sur la grille : même si tous les instants deviennent Late, late() prépare son SPAN
   // pour la paire suivante. Le grade reste au premier usage (span_current).
   if (!setup_.span_b_ahead || output != 0 || intermediates_ == 0 || instants_[outputs_ - 1].t < 1.0F ||
@@ -355,7 +356,16 @@ std::expected<void, Refusal> UpscaleStage::span_current() {
     use_lane(back);
     return ok;
   }
-  auto ok = span_body_queued_ ? std::expected<void, Refusal>{} : span_body();
+  std::expected<void, Refusal> ok;
+  if (ahead_work_.hit && !span_body_queued_) {  // calculée d'avance (upscale_reserve.cpp)
+    if (reuse_.ungraded_of == span_of_[current_]) reuse_.ungraded_of.reset();  // ce tampon va changer
+    ok = setup_.backend->kernels()->resample(ahead_work_.spanned[*ahead_work_.hit]->tensor(),
+                                             kernels::Filter::Area, spanned(current_));
+    reuse_.spanned = ok ? std::optional(frame_id_) : std::nullopt;
+    if (ok) ++ahead_work_.taken;
+  } else if (!span_body_queued_) {
+    ok = span_body();
+  }
   if (ok) ok = grade_spanned(span_of_[current_], head_, debanded_);
   use_lane(back);
   return ok;

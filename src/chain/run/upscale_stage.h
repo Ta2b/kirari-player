@@ -37,6 +37,7 @@
 #include "chain/run/temporal_window.h"
 #include "chain/run/upscale_drba.h"
 #include "chain/run/upscale_gmfss.h"
+#include "chain/run/upscale_reserve.h"
 #include "chain/run/upscale_reuse.h"
 #include "chain/run/upscale_slots.h"
 #include "core/cadence.h"
@@ -134,7 +135,8 @@ struct UpscaleSetup {
   // gardées ; l'étage lit alors jusqu'à kSmoothMaxHold - 1 images en avance (frames_ahead). Une tenue plus
   // longue, ou coupée, garde le rythme des sources.
   bool smooth_drawings = false;
-  GmfssSetup gmfss;  // GMFSS Fortuna Union (upscale_gmfss.cpp)
+  GmfssSetup gmfss;            // GMFSS Fortuna Union (upscale_gmfss.cpp)
+  AheadFeed* ahead = nullptr;  // le second décodage de la réserve (VideoStageInit::ahead) ; nul : sans elle
   // Le filtre qui lit les images au warp de la variante mouvement de RIFE (PlaySettings::cubic_warp).
   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
   bool pan_lock = false;  // mouvement d'ensemble au même warp (PlaySettings::pan_lock, spec/warp_pan.h)
@@ -466,6 +468,14 @@ class UpscaleStage final : public RingStage {
   std::expected<bool, Refusal> ingest_plain(const DecodedFrame& frame, gpu::IngestSpec spec,
                                             const gpu::Tensor& rgb);
   TemporalBuffers temporal_;
+  // La réserve (upscale_reserve.cpp) : TemporalFix et SPAN des images à venir, calculés pendant les attentes
+  // de l'écran, repris par l'image arrivée en tête.
+  AheadWork ahead_work_;
+  bool reserve_possible() const;
+  std::expected<void, Refusal> allocate_reserve();
+  std::expected<void, Refusal> reserve_step();
+  void reserve_arrive(const DecodedFrame& frame);
+  void log_reserve() const;
   // La passe de TemporalFix attend la décision de reprise de SPAN (temporal_settle) : rien ne lit l'image
   // stabilisée avant elle. Hors DistilDRBA, Smooth et GMFSS, qui lisent des images en avance.
   bool temporal_defers() const {

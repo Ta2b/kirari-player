@@ -139,6 +139,8 @@ std::string trial_usage() {
          "  --rife-at-slot         measurement: each RIFE pass of a strong pair waits for the ring slot\n"
          "                         of its image instead of being queued when the pair arrives (same output)\n"
          "  --span-b-ahead         trial: enqueue source B SPAN before waiting for its first slot\n"
+         "  --reserve              trial: a second decode runs ahead; TemporalFix and SPAN of coming\n"
+         "                         frames are computed while the chain waits for the screen\n"
          "  --span-fp8-native-blocks  research only: native FP8 ReLU convolutions on Ada, requires\n"
          "                           --debug --bench-out=FILE --model=FILE.span8\n"
          "  --no-gmfss-feature-reuse trial: recompute FeatureNet on both sides of every GMFSS pair\n"

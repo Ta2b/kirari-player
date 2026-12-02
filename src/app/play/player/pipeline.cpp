@@ -19,6 +19,7 @@
 #include "core/log.h"
 #include "core/pacing.h"
 #include "core/text.h"
+#include "gpu/kernel_ops.h"
 #include "kernels/spec/color.h"
 #include "media/demuxer.h"
 #include "media/selection.h"
@@ -219,13 +220,15 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   auto media = media::open_source(std::move(*demuxer), *choice.video, config.decoder);
   if (!media) return std::unexpected(std::move(media.error()));
   p->decoder_api_ = std::string(media::name(media->decoder.api()));
+  if (config.ahead) p->open_ahead(config);
 
   auto video = make_video(
       VideoStageInit{.track = &p->video_track_,
                      .ring = &p->mail_,
                      .credit = [inbox = &p->source_inbox_] { std::ignore = inbox->try_push(Credit{}); },
                      .report = p->mail_.reporter("gpu"),
-                     .clock = p->clock_});
+                     .clock = p->clock_,
+                     .ahead = p->ahead_.get()});
   if (!video) return std::unexpected(std::move(video.error()));
   p->video_ = std::move(*video);
   p->mail_.attach_video(p->video_.get());
@@ -245,6 +248,31 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   if (!source) return std::unexpected(std::move(source.error()));
   p->source_ = std::move(*source);
   return p;
+}
+
+// La réserve : un second décodage du même fichier (ahead_source.h), sans audio ni sous-titres. Un refus se
+// journalise et la lecture continue sans réserve.
+void Pipeline::open_ahead(const PipelineConfig& config) {
+  auto read = read_source(config);
+  if (!read || !read->choice.video) {
+    log_channel("app")->warn("réserve : second décodage refusé ({}), lecture sans réserve",
+                             read ? "pas de vidéo" : read.error().detail);
+    return;
+  }
+  media::DecoderOptions options = config.decoder;
+  // Sa file, l'ingestion de l'étage et le thread source : ses surfaces, à part de celles de la lecture.
+  if (options.direct_surfaces > 0)
+    options.direct_surfaces =
+        static_cast<int>(AheadSource::kQueued) + gpu::kMaxIngestHeldFrames + media::kSourceHeldFrames;
+  auto media = media::open_source(std::move(read->demuxer), *read->choice.video, options);
+  auto source = media ? AheadSource::start(std::move(*media))
+                      : std::expected<std::unique_ptr<AheadSource>, Refusal>(std::unexpected(media.error()));
+  if (!source) {
+    log_channel("app")->warn("réserve : second décodage refusé ({}), lecture sans réserve",
+                             source.error().detail);
+    return;
+  }
+  ahead_ = std::move(*source);
 }
 
 // Les pistes choisies : par langue, parmi celles du conteneur et les fichiers externes, ou celles d'avant

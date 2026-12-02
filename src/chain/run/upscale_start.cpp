@@ -90,6 +90,7 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
 UpscaleStage::~UpscaleStage() {
   stop();
   log_temporal();
+  log_reserve();
   log_shots();
   if (fences_mapped_) setup_.backend->kernels()->unmap_fences(setup_.yuv_slots->fence_block());
   log_interpolation();
@@ -260,6 +261,7 @@ std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoSta
                                 slot.height, setup.work_width * factor, setup.work_height * factor));
     }
   }
+  setup.ahead = init.ahead;
   std::unique_ptr<UpscaleStage> stage(new UpscaleStage(std::move(init), std::move(setup)));
   if (auto ok = stage->allocate(); !ok) return std::unexpected(std::move(ok.error()));
   if (auto started = stage->RingStage::start("gpu"); !started)
@@ -320,6 +322,7 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     }
   }
   if (auto ok = allocate_temporal(); !ok) return ok;
+  if (auto ok = allocate_reserve(); !ok) return ok;
   if (looks_ahead()) {  // plan par plan aussi : RIFE d'abord, DistilDRBA avec (allocate_ahead)
     if (auto ok = allocate_ahead(); !ok) return ok;
   }
