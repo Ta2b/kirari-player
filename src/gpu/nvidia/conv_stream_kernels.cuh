@@ -1,10 +1,10 @@
 #pragma once
-// La forme en flux des convolutions natives (Config::bands, rife_native_plan.h) : 3 × 3 de pas 1 dont toute
+// La forme en flux des convolutions natives (Config::bands, nets/rife/plan.h) : 3 × 3 de pas 1 dont toute
 // l'entrée tient en une tranche de Kc canaux, sortie NHWC (résiduel et activation). Un bloc descend une
 // colonne de bandes, l'entrée dans un anneau de lignes (calendrier : conv_stream.h) ; la bande suivante se
 // charge par cp.async pendant les mma de la courante, et les deux lignes du bord ne se relisent pas.
 //
-// Les sommes sont celles de conv_kernel<Kc, CT, 3, 1, Rows, …> (rife_native_kernels.cuh) à une seule tranche,
+// Les sommes sont celles de conv_kernel<Kc, CT, 3, 1, Rows, …> (nets/rife/native.cuh) à une seule tranche,
 // dans le même ordre (prise, puis pas de 16 canaux, poids du pas suivant chargés pendant les mma du courant),
 // avec le même PReLU à la lecture, le même biais arrondi en FP16 et la même fin (finish8) : la sortie est
 // celle de cette forme, au bit près. Seules changent les adresses en mémoire partagée (les lignes de
@@ -15,7 +15,7 @@
 #include <cuda_fp16.h>
 
 #include "gpu/nvidia/conv_stream.h"
-#include "gpu/nvidia/rife_native_kernels.cuh"
+#include "gpu/nvidia/nets/rife/native.cuh"
 
 namespace kirari::gpu::cuda::conv_stream {
 

@@ -190,7 +190,7 @@ soumission.
 Le backend TensorRT sait aussi charger RIFE « fusionné » (`BackendCaps::rife_fused`, `docs/rife-fusionne.md`) : un
 manifeste `.rifefused`, dérivé par `prepare/rife_split.h` à côté des six petits ONNX qu'il nomme, tient la place de
 l'ONNX de RIFE dans `build()` (six constructions trtexec, un `Artifact` dont la clé liste les six moteurs) et dans
-`load()` (un `Engine` qui enchaîne les six contextes et les noyaux de colle `rife_fused_kernels.cu` sur le flux du
+`load()` (un `Engine` qui enchaîne les six contextes et les noyaux de colle `nets/rife/fused_kernels.cu` sur le flux du
 backend, capturés dans un seul graphe CUDA). `enqueue()` le prend comme le moteur entier ; la reconnaissance du
 modèle et chaque refus se jugent côté lecteur (`chain_setup.cpp`), qui garde le RIFE entier en repli.
 

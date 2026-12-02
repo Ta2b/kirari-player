@@ -3,7 +3,7 @@
 Novembre 2026. L'encodeur et les convolutions des blocs de RIFE fusionné ([`rife-fusionne.md`](rife-fusionne.md))
 par nos propres noyaux CUDA, à la place des six moteurs TensorRT, ou de ceux d'entre eux qu'ils battent : l'essai au
 chargement choisit morceau par morceau. La colle entre blocs, les warps et la fin
-(`rife_fused_kernels.cu`, `kernels/warp/warp.*`) ne changent pas : le natif lit et écrit les mêmes tampons, dans les mêmes
+(`nets/rife/fused_kernels.cu`, `kernels/warp/warp.*`) ne changent pas : le natif lit et écrit les mêmes tampons, dans les mêmes
 formats (X et Y en HWC8), sans reformatage. La première couche native des deux derniers blocs peut
 calculer sa colle à la volée, à demi-taille ou en pleine résolution. L'encodage d'une image reste
 calculé une fois pour deux paires, le tri des paires, l'Auto et `held_pair` ne voient aucune différence.
@@ -27,14 +27,14 @@ Le mélange reste juste pour GMFSS : GMFlow sous TensorRT, le reste natif
 
 ## Ce que font les noyaux
 
-`src/gpu/nvidia/rife_native_kernels.cuh` (une famille de convolutions), `rife_native_pick.cu` (les formes
-instanciées et les formes à essayer), `rife_native_weights.cu` (poids repliés, rangés en fragments B),
-`rife_native_layer.h` et `rife_native_bench.cu` (une couche, le banc du réglage), `rife_native_glue.cu` (la
-première couche du dernier bloc, entrée calculée à la volée par la colle de `rife_glue.cuh`),
-`rife_native_finish.cu` (la dernière couche du dernier bloc, fin comprise, par les fonctions de `rife_finish.cuh`),
-`rife_native_net.cu`
-(le réseau), `rife_native_trial.cpp` (l'essai morceau par morceau), `rife_native_mix.cpp` (le choix du mélange),
-`rife_fused_native.cpp` (la chaîne pour l'essai), `prepare/rife_native.h` (les poids lus dans les morceaux ONNX).
+`src/gpu/nvidia/rife_native_kernels.cuh` (une famille de convolutions), `nets/rife/pick.cu` (les formes
+instanciées et les formes à essayer), `nets/rife/weights.cu` (poids repliés, rangés en fragments B),
+`nets/rife/plan.h` et `nets/rife/bench.cu` (une couche, le banc du réglage), `nets/rife/glue.cu` (la
+première couche du dernier bloc, entrée calculée à la volée par la colle de `nets/rife/fused.cuh`),
+`nets/rife/finish.cu` (la dernière couche du dernier bloc, fin comprise, par les fonctions de `nets/rife/fused.cuh`),
+`nets/rife/net.cu`
+(le réseau), `rife_native_trial.cpp` (l'essai morceau par morceau), `nets/rife/native.cpp` (le choix du mélange),
+`nets/rife/native.cpp` (la chaîne pour l'essai), `prepare/rife_native.h` (les poids lus dans les morceaux ONNX).
 
 - **mma.sync FP16**, sommes en f16, mixtes ou f32 selon l'essai ; m16n8k16 dès sm_80, deux m16n8k8 sur sm_75
   (Turing), mêmes fragments. Mixtes : chaque prise (Kc produits au plus) s'accumule en f16, au débit plein des
@@ -62,13 +62,13 @@ première couche du dernier bloc, entrée calculée à la volée par la colle de
   tuiles partielles. Une fusion des deux premières couches sur une tuile avec halo conserve leurs
   codes. À 1920 × 1088, ce candidat donne 88,8 µs contre 68,6 µs pour les deux lancements de
   référence du Lite. Il reste au banc.
-- **entrée du dernier bloc à la volée** (`rife_native_glue.cu`). En pleine résolution (d = 1), X du dernier bloc
+- **entrée du dernier bloc à la volée** (`nets/rife/glue.cu`). En pleine résolution (d = 1), X du dernier bloc
   pèse 64 octets par pixel, soit 134 Mo en 1920 × 1088 : la colle l'écrivait, sa première couche le relisait
   (0,363 ms à elle seule sur la 4070 Ti, à 75 % de la bande passante). Cette couche, une 3 × 3 de pas 2 de 32
   canaux (28 utiles) vers 16 (ou 32 selon le modèle), peut calculer X sur sa tuile d'entrée (65 × 9 pixels pour
   32 × 4 sorties) :
   - elle relève les Y des blocs précédents comme la colle, puis appelle les mêmes fonctions qu'elle
-    (`rife_glue.cuh`), donc les mêmes arrondis ;
+    (`nets/rife/fused.cuh`), donc les mêmes arrondis ;
   - elle somme ensuite comme la forme 16/16 d'une ligne par warp : même tuile, même ordre ;
   - X tient en deux tranches de 16 canaux, calculées l'une après l'autre ; la seconde refait le flot, peu
     coûteux. Cela donne 28 Ko de tuile et au plus 15 Ko de relèvement (des échelles d'au moins 2 avant le
@@ -133,13 +133,13 @@ première couche du dernier bloc, entrée calculée à la volée par la colle de
   synthétiques à 1920 × 1088, le temps combiné des deux noyaux passe de 831 à 849 µs en 4.25 et
   de 726 à 748 µs en Lite. Une copie de 16 Mio intercalée pour sonder la pression du L2 creuse
   l'écart. Cet essai reste hors du lecteur.
-- **fin dans la dernière couche** (`rife_native_finish.cu`). La transposée du dernier bloc écrivait Y (52 canaux,
+- **fin dans la dernière couche** (`nets/rife/finish.cu`). La transposée du dernier bloc écrivait Y (52 canaux,
   56 rangés, à la moitié de la pleine résolution : 58 Mo en 1920 × 1088), dont fused_finish ne relisait que les
   20 premiers (le flot du bloc et le masque, en quatre parités). Quand la forme réglée de cette couche n'a pas de
   K découpé et qu'un noyau existe pour sa tranche et ses lignes par warp (sommes f16 ou f32), elle ne calcule plus
   que sa première tuile de 32 canaux et fait la fin dans son épilogue, depuis la mémoire partagée où elle a rangé
   sa sortie : mêmes sommes, même arrondi FP16 qu'à l'écriture de Y, puis les fonctions de fused_finish
-  (`rife_finish.cuh`). Sortie identique au bit à « transposée puis fused_finish » (émulateur sur processeur, sept
+  (`nets/rife/fused.cuh`). Sortie identique au bit à « transposée puis fused_finish » (émulateur sur processeur, sept
   cas : sommes, tranches, lignes, image et mouvement, fenêtre et Catmull-Rom, grille qui ne tombe pas juste) ; Y
   n'est pas écrit. L'essai par morceau écrit toujours Y. L'essai chronomètre la passe retenue avec la fin fondue
   et avec la fin à part, et garde la plus rapide (ligne « fin du dernier bloc » du journal) ; la passe comparée
@@ -395,7 +395,7 @@ bit à bit au témoin. La tête à quatre phases FP32 reste propre au Lite.
 L'essai complet :
 
 1. **quatre réseaux natifs**, du plus rapide au plus juste : sommes f16 ; f16 et tête f32 ; mixtes et tête f32 ;
-   f32. Chaque couche de chacun prend sa forme au banc (`rife_native_bench.cu`) : sur une entrée de valeurs
+   f32. Chaque couche de chacun prend sa forme au banc (`nets/rife/bench.cu`) : sur une entrée de valeurs
    variées, chaque forme qu'un noyau fait est lancée une fois sur une sortie remplie de NaN (une valeur non
    écrite ne passe pas), sa sortie comparée à celle de la forme la plus simple (tranche et tuile de 16, sans
    découpe de K) et écartée si elle s'en écarte de plus que l'ordre des sommes ne l'explique : 1/16 du pic en
@@ -423,7 +423,7 @@ L'essai complet :
    de Y, chacun à son pic ; `rife_mix::piece_db`) : un défaut du seul masque ne se dilue pas dans les 52 canaux.
    Le profil couche par couche du réseau f16 va au journal ; un profil qui échoue n'y laisse qu'une ligne,
    l'essai continue ;
-4. **la référence du mélange** (`rife_mix_choice.cpp`, testé sans carte). À travers des blocs FP16, tout
+4. **la référence du mélange** (`nets/rife/mix_choice.cpp`, testé sans carte). À travers des blocs FP16, tout
    changement d'un morceau, même d'un ulp, redistribue les arrondis de TensorRT : jugé contre sa chaîne, un
    encodeur plus juste que le sien se lisait à 43,6 dB sur le 4.22 lite, le bruit propre de TensorRT face au
    calcul exact (émulé contre onnxruntime en f32 : notre chaîne f32 en est à 60,3 dB sur le masque, 64,7 sur
@@ -434,7 +434,7 @@ L'essai complet :
    exact. Sinon, l'ancienne règle : 45 dB contre TensorRT. Un natif faux ne devient jamais sa propre
    référence, un refus à tort ne fait que revenir à l'ancienne règle (le journal dit laquelle et pourquoi). Les
    effets se mesurent alors le reste en f32, TensorRT compris comme une option ;
-5. **le mélange** (`rife_native_mix.cpp`, `rife_mix_choice.cpp`). Un morceau peut prendre TensorRT ou un réseau
+5. **le mélange** (`nets/rife/native.cpp`, `nets/rife/mix_choice.cpp`). Un morceau peut prendre TensorRT ou un réseau
    plus rapide que lui. L'effet de chacune de ces options est mesuré sur la chaîne entière, ce morceau seul hors
    de la référence : l'erreur
    quadratique de la sortie contre la référence (images au pic 1 ; flot au pic de son plus grand écart, masque à

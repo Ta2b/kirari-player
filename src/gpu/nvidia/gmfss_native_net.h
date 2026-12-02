@@ -1,4 +1,4 @@
-// Le GridNet de la fusion de GMFSS Fortuna Union par les noyaux de rife_native_kernels.cuh (--gmfss-native,
+// Le GridNet de la fusion de GMFSS Fortuna Union par les noyaux de nets/rife/native.cuh (--gmfss-native,
 // docs/gmfss-natif.md), à la place de sa part du moteur TensorRT de la fusion ; l'IFNet (RIFE 4.26) reste un
 // moteur TensorRT et lui donne son image. Les entrées sont celles de la fusion, en plans FP16 ; la sortie,
 // les trois plans de l'image au double de la taille, bornés à [0, 1]. En-tête sans std::expected : il est lu

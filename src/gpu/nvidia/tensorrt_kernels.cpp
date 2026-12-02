@@ -11,7 +11,7 @@
 #include "gpu/nvidia/io/deband_kernels.h"
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/io/slice_kernels.h"
-#include "gpu/nvidia/rife_kernels.h"
+#include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/tensorrt_backend.h"
 #include "kernels/spec/color.h"
 
@@ -420,7 +420,7 @@ std::expected<void, Refusal> TensorRtBackend::finish_slot(const ImportedSlot& sl
 }
 
 // À forme égale, un rééchantillonnage est l'identité : une copie appareil → appareil, dans l'ordre de la
-// file (DistilDRBA, côté tenu). Plus petit, en Area : la réduction de area_reduce (rife_kernels.h), que
+// file (DistilDRBA, côté tenu). Plus petit, en Area : la réduction de area_reduce (nets/rife/kernels.h), que
 // l'échelle par paire demande pour a et b à demi-taille (upscale_half.cpp). Plus grand, en Spline36 :
 // l'image du milieu de GMFSS portée à la taille du warp (upscale_gmfss.cpp). Les autres formes et les
 // autres filtres restent refusés (not_here).

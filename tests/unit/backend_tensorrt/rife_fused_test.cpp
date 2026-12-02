@@ -27,7 +27,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_fixture.h"
-#include "gpu/nvidia/rife_fused_kernels.h"
+#include "gpu/nvidia/nets/rife/kernels.h"
 #include "kernels/ref/half.h"
 #include "kernels/ref/warp.h"
 #include "kernels/spec/rife.h"

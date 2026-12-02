@@ -68,7 +68,7 @@ du GridNet sont lus dans la fusion entière (`prepare/gmfss_native.h` : initiali
 PReLU exportés en Relu, Neg, Relu, Mul, Sub) et le GridNet natif est essayé contre la fusion TensorRT entière.
 L'étage (`upscale_gmfss.cpp`) ne voit pas la différence : mêmes entrées, même sortie.
 
-Les noyaux sont ceux du RIFE natif ([`rife-natif.md`](rife-natif.md), `rife_native_kernels.cuh`), avec un ajout :
+Les noyaux sont ceux du RIFE natif ([`rife-natif.md`](rife-natif.md), `nets/rife/native.cuh`), avec un ajout :
 le **PReLU à la lecture** (`Params::in_slope`). Le graphe lit une même somme sous deux pentes (la somme A sert au
 résiduel 01 et à la descente 10, chacun avec la sienne) : la pente s'applique à la tuile chargée en mémoire
 partagée, sans tampon de plus. Le reste se range dans l'épilogue existant :
@@ -195,7 +195,7 @@ d'union, IFNet de RIFE 4.26), elle donne 14, 16 et 12 convolutions aux lignes 0,
 d'un morceau est la couche qui écrit une sortie de l'unité. TensorRT n'est pas une option d'un morceau : la
 fusion et la paire sont chacune un seul moteur. Il reste la référence, et le repli de l'unité entière.
 
-**Le choix** (`gmfss_trial.cpp`, sur `native_mix.h` ; le RIFE natif a son propre choix, `rife_mix_choice.h`) :
+**Le choix** (`gmfss_trial.cpp`, sur `native_mix.h` ; le RIFE natif a son propre choix, `nets/rife/mix_choice.h`) :
 
 1. une passe TensorRT (la référence) et une passe native f32 partout (la base) ; une valeur non finie de l'une
    ou de l'autre, et TensorRT garde l'unité ;
@@ -224,7 +224,7 @@ pour refaire le réglage au prochain chargement ; une perte de contexte ne modif
 Les essais A/B forcés ne lisent ni n'écrivent ces indices.
 
 **Le réglage** (`gmfss_conv_tune.cu`, à la place du choix fixe de la tuile) : chaque convolution passe au banc
-du RIFE natif (`rife_native_bench.cu`) pour chacune des trois sommes, puisque l'essai en change sans rien
+du RIFE natif (`nets/rife/bench.cu`) pour chacune des trois sommes, puisque l'essai en change sans rien
 reconstruire. La forme de référence (tuile de 16, K entier, sans avance, la plus petite tranche, deux lignes par
 warp, une en pas 2) d'abord, puis chaque forme que les noyaux font, sur une sortie remplie de NaN, comparée à la
 référence aux tolérances du RIFE (1/16 du pic en f16, 1/32 en mixtes, 1/128 en f32 : `native_sums.h`) et
@@ -236,7 +236,7 @@ référence) : il prend ainsi 192 Mio au plus pendant le chargement, au lieu de 
 à 1920 × 1152 (la queue de la fusion : 270 Mio par tampon) et de 3 Gio à 3840 × 2176. Une couche dont une forme
 découpe K (moins de deux vagues de blocs) passe entière ; une bande garde plusieurs vagues, où les formes se
 classent comme sur la couche entière, à la traîne de la dernière vague près. La convolution du PixelShuffle a
-son genre dans le choix des noyaux du RIFE (`Kind::kShuffle`, `rife_native_pick.cu`, tranche de 64 seulement) :
+son genre dans le choix des noyaux du RIFE (`Kind::kShuffle`, `nets/rife/pick.cu`, tranche de 64 seulement) :
 12 instances de plus, celles du RIFE inchangées (mêmes registres sur sm_75, 86, 89 et 120).
 
 **Émulé contre ONNX Runtime** (`tools/gmfss/emul_mix_native.py`, sur processeur : les arrondis f16 aux endroits

@@ -7,7 +7,7 @@
 #include "gpu/nvidia/drba_tail_native.h"
 #include "gpu/nvidia/drba_tail_projection.cuh"
 #include "gpu/nvidia/drba_tail_wino.cuh"
-#include "gpu/nvidia/rife_native_layer.h"
+#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda {
 namespace {

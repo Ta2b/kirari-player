@@ -1,7 +1,7 @@
 // La planification des réseaux natifs de GMFSS (gmfss_conv_plan.cuh) : les tenseurs placés par durée de vie,
 // puis chaque convolution rangée (rn::Dense, les poids de chaque tuile par rn::packed_weights) et réglée au
 // banc du RIFE natif pour les sommes f16, mixtes et f32 (gmfss_conv_tune.cu), comme celles du RIFE natif
-// (rife_native_net.cu). Une convolution qui n'a qu'une forme n'est pas mesurée ; une convolution de même
+// (nets/rife/net.cu). Une convolution qui n'a qu'une forme n'est pas mesurée ; une convolution de même
 // noyau et de même géométrie qu'une autre déjà réglée (les blocs d'une ligne du GridNet) en reprend les
 // formes.
 #include <algorithm>

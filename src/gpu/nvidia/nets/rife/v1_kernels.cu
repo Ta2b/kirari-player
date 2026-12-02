@@ -1,8 +1,8 @@
-// Noyaux de RIFE de la tranche verticale (voir rife_kernels.h).
+// Noyaux de RIFE de la tranche verticale (voir nets/rife/kernels.h).
 #include <cuda_fp16.h>
 
 #include "gpu/nvidia/io/pixel_kernels.cuh"
-#include "gpu/nvidia/rife_kernels.h"
+#include "gpu/nvidia/nets/rife/kernels.h"
 
 namespace kirari::gpu::cuda {
 namespace {

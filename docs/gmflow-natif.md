@@ -365,11 +365,11 @@ c'est là que se joue la vitesse.
 
 ## Plan natif
 
-Format des activations : NHWC FP16 (celui de `rife_native_kernels.cuh`), le flot en f32 (2 canaux, quelques Mo :
+Format des activations : NHWC FP16 (celui de `nets/rife/native.cuh`), le flot en f32 (2 canaux, quelques Mo :
 le FP16 l'arrondirait à 1/16 de pixel au-delà de 64 px, puis ×4 et ×8 à l'agrandissement). Environ 95 lancements
 par paire, capturés dans un graphe CUDA comme les autres moteurs natifs.
 
-**Squelette** : la famille de `rife_native_kernels.cuh` (mma.sync m16n8k16, tuile et halo en mémoire partagée,
+**Squelette** : la famille de `nets/rife/native.cuh` (mma.sync m16n8k16, tuile et halo en mémoire partagée,
 `cp.async`, K par tranches, `ksplit`). À ajouter :
 
 - la première couche 7x7/2 sur trois plans : en `In::kImage` elle compterait 16 canaux par prise (K = 784 pour
@@ -552,7 +552,7 @@ entre telle quelle et un pixel hors de l'image vaut pad, soit zéro une fois nor
 Arrondir l'image normalisée en FP16 coûtait 5 dB sur les sorties (émulation).
 
 **Noyaux** (`src/gpu/nvidia/gmflow_backbone_kernels.cuh`, `gmflow_backbone_net.{h,cu}`) : NHWC FP16, les deux
-images en lot, mma.sync m16n8k16 et sommes f32 (`Acc::kF32`) de `rife_native_kernels.cuh` (fragments, `accumulate`,
+images en lot, mma.sync m16n8k16 et sommes f32 (`Acc::kF32`) de `nets/rife/native.cuh` (fragments, `accumulate`,
 `stage`, `cp.async`). La 7x7/2 déplie un morceau d'image de 13 × 69 pixels en mémoire partagée (K = 160 pour 147
 produits) ; les 1x1 passent par le noyau des 3x3 en KH = 1, celle de pas 2 lit un pixel sur deux. L'épilogue de chaque
 convolution suivie d'une InstanceNorm ajoute Σx et Σx² (f32, valeurs FP16 écrites) par image et par canal, une
@@ -753,7 +753,7 @@ l'attention (`gmflow_native_test.cpp`), qui ne saute qu'une fois en CI.
 **Noyau** (`src/gpu/nvidia/gmflow_mlp_kernels.cuh`, `gmflow_mlp_net.{h,cu}`) : un bloc de 4 warps (64 jetons,
 45 Ko de mémoire partagée, deux blocs par SM) ou de 8 warps (128 jetons, 78 Ko, un bloc par SM, pas sur Turing) ;
 chaque warp tient 16 jetons. [x, message] se charge une fois en mémoire partagée (`cp.async`). Pour chacune des 16
-tranches de 64 canaux cachés : H = X·W1 (mma.sync m16n8k16 de `rife_native_kernels.cuh`), GELU en f32 arrondie en
+tranches de 64 canaux cachés : H = X·W1 (mma.sync m16n8k16 de `nets/rife/native.cuh`), GELU en f32 arrondie en
 FP16 directement dans les fragments A du mma suivant (la sortie de deux tuiles m16n8 voisines est un fragment A
 m16k16 : H ne passe ni par la mémoire partagée ni par la mémoire globale), puis O += H·W2. O (16 × 128 en f32 par
 warp) reste en registres jusqu'à la fin : LayerNorm de chaque ligne en deux passes (moyenne, puis variance des

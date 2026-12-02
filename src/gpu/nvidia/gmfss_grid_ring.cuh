@@ -3,7 +3,7 @@
 // fois dans un anneau, et la seconde relit ses halos. Les produits et arrondis RIFE restent les mêmes.
 #include <algorithm>
 
-#include "gpu/nvidia/rife_native_kernels.cuh"
+#include "gpu/nvidia/nets/rife/native.cuh"
 
 namespace kirari::gpu::cuda::gmfss_grid_ring {
 namespace rn = rife_native;

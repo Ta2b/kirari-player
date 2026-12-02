@@ -162,14 +162,14 @@ moteurs (38 s au premier lancement), une fois le natif tenu.
 
 - Formats en plans (kernels/spec/drba_fused.h) : X_k en NCHW (58 ou 109 plans), Y_k en NCHW (52 plans à la
   moitié de X_k), l'encodeur lit trois plans dans X_2 (plans 3i à 3i+2) et écrit 16 plans (9 + 16i) au même
-  format. Dans `rife_native_kernels.cuh` :
+  format. Dans `nets/rife/native.cuh` :
   - `In::kPlanes` : la tranche [c0, c0+Kc) lue plan par plan (un demi-flottant par fil, fils voisins en x),
     zéros au-delà des canaux réels (paramètre in_ch) ;
   - `Out::kPhasePlanes` : la phase d'une transposée écrite plan par plan ; `reduce_kernel` aussi.
 - `RifeNativeNet::create_planar(pieces, encoder h×w, blocs (canaux, h, w), acc32, error)` : encodeur kImage →
   kSame → kSame → kPhasePlanes (16 canaux) ; bloc kHalfPlanes → kHalf → 8 kSame résiduels → kPhasePlanes (52).
   out_plane = 4·oh·ow dans les deux cas.
-- `DrbaFusedEngine` : native_, try_native, trial_output comme RifeFusedEngine (`rife_fused_native.cpp`) ; trois
+- `DrbaFusedEngine` : native_, try_native, trial_output comme RifeFusedEngine (`nets/rife/native.cpp`) ; trois
   appels d'encode (un par image), la zone de travail au bas de l'arène (`arena->used`).
 - `--drba-native`, bit d'essai suivant libre (RIFE 1<<6, GMFSS 1<<7), kBackendAbi + 1, kFlags et kTrialOptions
   recomptés, options.cpp ≤ 800 lignes.

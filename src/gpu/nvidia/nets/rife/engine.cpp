@@ -1,4 +1,4 @@
-#include "gpu/nvidia/rife_fused_engine.h"
+#include "gpu/nvidia/nets/rife/engine.h"
 
 #include <algorithm>
 #include <array>
@@ -8,7 +8,7 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/rife_fused_kernels.h"
+#include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {

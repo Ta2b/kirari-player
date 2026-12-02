@@ -36,7 +36,7 @@ ResConv séparable est une convolution par canal 3 × 3 suivie d'une 1 × 1, san
   poids repliés en réels contre onnxruntime sur les morceaux de s2) : 69 à 85 dB, l'écart étant l'arrondi FP16
   d'onnxruntime. Si le profil montre les blocs 1 et 2 lents, un noyau par canal puis 1 × 1 fondu en mémoire
   partagée reste possible.
-- **Six appuis en un lot** (`BatchParams`, `rife_native_kernels.cuh`) : blockIdx.z = image · (grille z d'une
+- **Six appuis en un lot** (`BatchParams`, `nets/rife/native.cuh`) : blockIdx.z = image · (grille z d'une
   image) + reste, chaque image décalée de son pas. Le lot est un paramètre de modèle des noyaux, et ses champs
   sont hors de `Params` : les noyaux de RIFE natif gardent exactement leurs registres d'avant. Les blocs grossiers remplissent ainsi la carte (bloc 0 :
   34 × 60 points au 1/32 de 1080p, six fois) ; le K découpé ne sert que s'il manque encore des blocs.

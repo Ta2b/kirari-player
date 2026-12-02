@@ -7,7 +7,7 @@
 #include <memory>
 #include <string>
 
-#include "gpu/nvidia/rife_native_net.h"
+#include "gpu/nvidia/nets/rife/net.h"
 
 namespace kirari::gpu::cuda {
 

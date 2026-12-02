@@ -1,10 +1,10 @@
-// Les poids du RIFE natif (rife_native_plan.h) : lus par prepare::RifeNativeLayer en flottants, le bêta d'un
+// Les poids du RIFE natif (nets/rife/plan.h) : lus par prepare::RifeNativeLayer en flottants, le bêta d'un
 // ResConv replié, arrondis en FP16 puis rangés dans l'ordre des fragments B du mma pour une tuile de sorties.
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 
-#include "gpu/nvidia/rife_native_plan.h"
+#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda::rife_native {
 namespace {
