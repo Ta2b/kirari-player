@@ -118,4 +118,26 @@ std::vector<std::uint32_t> packed_weights(const Dense& dense, int ct) {
   return out;
 }
 
+// G = [1 0 0 ; ½ ½ ½ ; ½ −½ ½ ; 0 0 1], comme pack_wino du SPAN natif.
+Dense wino_dense(const Dense& dense) {
+  static constexpr double kG[4][3] = {{1.0, 0.0, 0.0}, {0.5, 0.5, 0.5}, {0.5, -0.5, 0.5}, {0.0, 0.0, 1.0}};
+  Dense u = dense;
+  u.taps = 16;
+  const auto cin = static_cast<std::size_t>(dense.cin);
+  u.w.assign(static_cast<std::size_t>(dense.cout) * 16 * cin, __float2half_rn(0.F));
+  for (std::size_t o = 0; o < static_cast<std::size_t>(dense.cout); ++o)
+    for (std::size_t c = 0; c < cin; ++c) {
+      double g[3][3];
+      for (std::size_t tap = 0; tap < 9; ++tap)
+        g[tap / 3][tap % 3] = static_cast<double>(__half2float(dense.w[(o * 9 + tap) * cin + c]));
+      for (std::size_t point = 0; point < 16; ++point) {
+        double sum = 0.0;
+        for (int a = 0; a < 3; ++a)
+          for (int b = 0; b < 3; ++b) sum += kG[point / 4][a] * kG[point % 4][b] * g[a][b];
+        u.w[(o * 16 + point) * cin + c] = __float2half_rn(static_cast<float>(sum));
+      }
+    }
+  return u;
+}
+
 }  // namespace kirari::gpu::cuda::rife_native
