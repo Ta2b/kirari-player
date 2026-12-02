@@ -1,4 +1,4 @@
-// La calibration au-delà des modèles du niveau (C07-03), la priorité Image (C07-04) et le rejeu de justesse
+// La calibration au-delà des modèles du niveau (C07-03) et le rejeu de justesse
 // (C07-05) : à côté de machine_calibration_test.cpp, qui approche la limite de taille.
 #include <filesystem>
 #include <stop_token>
@@ -80,36 +80,6 @@ TEST_CASE("C07-03 : la recommandation aux modèles de Qualité se relit et l'Aut
       "[[trials]]\nspan = true\nrife = true\nheight = 720\nholds = true\n");
   REQUIRE(old);
   CHECK_FALSE(old->chosen.finer);
-}
-
-TEST_CASE("C07-04 : la calibration garde le plus haut SPAN seul pour la priorité Image",
-          "[calibration-machine]") {
-  using C = ChainCandidate;
-  // SPAN seul tient 1080p, SPAN + RIFE seulement 480p.
-  const auto tried = search([](const C& c) { return !c.rife || c.height <= 480; }, 720, true);
-  CHECK(best_candidate(tried) == C{.span = true, .rife = true, .height = 480});
-  CHECK(best_span_alone(tried) == 1080);
-  const MachineCalibration c{.chosen = best_candidate(tried),
-                             .tried = tried,
-                             .gpu = "RTX 3060",
-                             .display_height = 1080,
-                             .models = calibration_models(Tier::Normal),
-                             .engine = "tensorrt"};
-  const auto followed = followed_chain(c, {.gpu = "RTX 3060", .display_height = 1080, .tensorrt = true});
-  REQUIRE(followed);
-  CHECK(followed->height == 480);
-  CHECK(followed->span_height == 1080);
-  // RIFE seul recommandé : le modèle de SPAN reste connu pour la priorité Image.
-  const auto rife_only = search([](const C& chain) { return !(chain.span && chain.rife); }, 720, true);
-  MachineCalibration r = c;
-  r.chosen = best_candidate(rife_only);
-  r.tried = rife_only;
-  r.models = calibration_models(Tier::Quality);
-  const auto back = followed_chain(r, {.gpu = "RTX 3060", .display_height = 1080, .tensorrt = true});
-  REQUIRE(back);
-  CHECK_FALSE(back->span);
-  CHECK(back->span_height == 1080);
-  CHECK(back->span_model == kQualitySpanModel);
 }
 
 TEST_CASE("C07-05 : le rejeu de justesse compte les pertes par image visée", "[calibration-machine]") {

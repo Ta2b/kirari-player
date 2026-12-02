@@ -15,7 +15,7 @@
 namespace kirari::app::play {
 namespace {
 
-// --- Noms des préréglages et des priorités ---
+// --- Noms des préréglages ---
 
 struct PresetName {
   Preset preset;
@@ -30,17 +30,6 @@ constexpr std::array<PresetName, kPresetCount> kPresets{{
     {Preset::Quality, "quality", "Quality"},
     {Preset::Ultra, "ultra", "Ultra"},
     {Preset::Custom, "custom", "Custom"},
-}};
-
-struct PriorityName {
-  Priority priority;
-  std::string_view key;
-  std::string_view label;
-};
-constexpr std::array<PriorityName, kPriorityCount> kPriorities{{
-    {Priority::Fluidity, "fluidity", "Smoothness"},
-    {Priority::Balance, "balance", "Balance"},
-    {Priority::Image, "image", "Image"},
 }};
 
 // --- Tables des tranches ---
@@ -119,18 +108,15 @@ void set_span(ChainSettings& out, Tier level, int work) {
 }
 
 // La résolution de travail du niveau, avant l'exploration et la source. Qualité et Ultra : la source telle
-// quelle jusqu'à 1080p, sur tout écran (keeps_source) ; la priorité Fluidité descend à 720p. Léger et Normal
+// quelle jusqu'à 1080p, sur tout écran (keeps_source). Léger et Normal
 // : SPAN double, la sortie vise l'écran (écran 1080p : 540p ; 1440p et 4K : 720p), jamais plus que la tranche
 // ne tient ; la calibration, qui mesure, monte plus haut quand la carte tient. Écran inconnu (0) : 1080p.
-int level_work_height(Tier level, Priority priority, int display_height) {
+int level_work_height(Tier level, int display_height) {
   const auto at = static_cast<std::size_t>(level);
-  if (keeps_source(level)) return priority == Priority::Fluidity ? 720 : kWorkCap[at];
+  if (keeps_source(level)) return kWorkCap[at];
   const int ideal =
       std::clamp((display_height > 0 ? display_height : 1080) / 2, kWorkHeights.front(), kWorkHeights.back());
   int step = std::clamp(step_below(ideal) + kWorkOffset[at], 0, step_of(kWorkCap[at]));
-  if (priority == Priority::Fluidity) step = std::max(0, step - 1);
-  if (priority == Priority::Image) step = std::min(step + 1, step_of(kWorkCap[at]) + 1);
-  step = std::min(step, static_cast<int>(kWorkHeights.size()) - 1);
   return kWorkHeights[static_cast<std::size_t>(step)];
 }
 
@@ -161,36 +147,15 @@ int wanted_factor(double display_hz, double fps) {
 
 // --- Auto calibré ---
 
-// Le palier de la calibration juste sous height ; le plus bas s'il n'y en a pas (C07-01 : jamais au-dessus).
-int calibration_step_below(int height) {
-  int below = kCalibrationHeights.front();
-  for (const int step : kCalibrationHeights) {
-    if (step < height) below = step;
-  }
-  return std::min(below, height);
-}
-
 // Auto calibré : la chaîne mesurée (SPAN, sa hauteur, son modèle en FP16 ; RIFE en mode Instantané ou rien,
 // avec le modèle mesuré), adaptée à la source comme le reste d'Auto. SPAN en FP16.
-void follow_calibration(ChainSettings& out, Priority priority, const CalibratedChain& cal,
-                        const core::SourceInfo& source) {
+void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const core::SourceInfo& source) {
   out.upscale = cal.span;
   // Sans SPAN, la calibration a mesuré la chaîne à la taille de la source (candidate_settings) : la hauteur
   // du niveau réduirait la source sans la réagrandir, une perte d'image ni mesurée ni annoncée.
   if (!cal.span) out.work_height = 0;
   int height = cal.span ? cal.height : 0;
-  // La priorité Image prend le plus haut palier où SPAN seul a tenu, quand la chaîne recommandée (la fluidité
-  // d'abord) est plus bas ; RIFE suit en mode Rapide, qui ne garde que les images que la carte a le temps de
-  // faire (C07-04).
-  const bool image = priority == Priority::Image && cal.span_height > height;
-  if (image) {
-    out.upscale = true;
-    height = cal.span_height;
-  }
   if (height > 0) {
-    // La priorité Fluidité descend d'un palier mesuré sous la mesure, pour la marge de l'interpolation ;
-    // jamais au-dessus d'elle ni hors des paliers essayés (C07-01).
-    if (priority == Priority::Fluidity) height = calibration_step_below(height);
     // La mesure vaut à kCalibrationFps : une source plus rapide descend d'autant (C07-02).
     height = height_for_rate(height, source.fps, kCalibrationHeights);
     out.work_height =
@@ -231,18 +196,6 @@ std::optional<Preset> preset_from_key(std::string_view text) {
   }
   return std::nullopt;
 }
-std::string_view key(Priority priority) {
-  return kPriorities[static_cast<std::size_t>(priority)].key;
-}
-std::string_view label_key(Priority priority) {
-  return kPriorities[static_cast<std::size_t>(priority)].label;
-}
-std::optional<Priority> priority_from_key(std::string_view text) {
-  for (const PriorityName& entry : kPriorities) {
-    if (entry.key == text) return entry.priority;
-  }
-  return std::nullopt;
-}
 
 // --- Préréglage appliqué ---
 
@@ -276,8 +229,7 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   ChainSettings out = settings;
   const double display_hz = machine.display_hz > 0.0 ? machine.display_hz : 60.0;
 
-  int work = level_work_height(*level, settings.priority,
-                               image_height(machine.display_height, machine.display_width, source));
+  int work = level_work_height(*level, image_height(machine.display_height, machine.display_width, source));
   if (settings.preset == Preset::Auto && machine.explored_work_height > 0)
     work = std::max(work,
                     machine.explored_work_height);  // l'exploration a trouvé que la machine tient plus haut
@@ -297,8 +249,6 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   // Interpolation : multiplicateur en Auto ; une source déjà à la cadence de l'écran n'est pas interpolée.
   const double fps = source.fps > 0.0 ? source.fps : 24.0;
   int cap = kFactorCap[at];
-  if (cap > 0 && settings.priority == Priority::Fluidity) cap = std::min(cap + 1, 6);
-  if (cap > 0 && settings.priority == Priority::Image) cap = std::max(2, cap - 1);
   const int factor = std::min(cap, wanted_factor(display_hz, fps));
   out.rife_auto = factor >= 2;
   out.rife_factor = factor >= 2 ? factor : 0;
@@ -330,7 +280,7 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   // Auto calibré : la chaîne mesurée, adaptée à la source et à la cadence de cette vidéo
   // (follow_calibration).
   if (settings.preset == Preset::Auto && machine.calibrated)
-    follow_calibration(out, settings.priority, *machine.calibrated, source);
+    follow_calibration(out, *machine.calibrated, source);
   return out;
 }
 

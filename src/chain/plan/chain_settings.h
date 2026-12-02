@@ -87,11 +87,9 @@ constexpr bool warp_after_span(SpanOrder order, int output_height, int max_facto
 enum class HdrMode : std::uint8_t { Auto, On, Off };
 
 // Le préréglage de la chaîne (auto_config.h) : Auto prend la tranche de la machine, Personnalisé laisse les
-// réglages faits à la main. Priorité : ce que l'automatique préfère quand la machine ne tient pas tout.
+// réglages faits à la main.
 enum class Preset : std::uint8_t { Auto, Economy, Fast, Normal, Quality, Ultra, Custom };
 inline constexpr int kPresetCount = 7;
-enum class Priority : std::uint8_t { Fluidity, Balance, Image };
-inline constexpr int kPriorityCount = 3;
 
 // Les bornes de auto_cap (i/s) : de quoi couper à 24 i/s ou laisser 480 i/s ; 0 prend l'écran.
 inline constexpr int kAutoCapMin = 24;
@@ -130,7 +128,6 @@ struct ChainSettings {
   // s'ouvre pas) et après « Tout réinitialiser ». Un play.toml d'avant la section [auto] se lit en
   // Personnalisé : ses réglages ne bougent pas. Hors Personnalisé, la chaîne est refaite à chaque vidéo.
   Preset preset = Preset::Auto;
-  Priority priority = Priority::Balance;
   bool upscale = true;
   // « Restaurer les traits » (P3.19) : une source plus haute que work_height est réduite puis réagrandie par
   // SPAN, qui corrige le flou des traits pour quatre fois moins de calcul. Coupé : une telle source garde

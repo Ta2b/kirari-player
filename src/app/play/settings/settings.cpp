@@ -386,7 +386,6 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
                        const OpenedChain* opened) {
   PlaySettings s = running;
   s.preset = wanted.preset;
-  s.priority = wanted.priority;
   s.downscale = wanted.downscale;
   s.rife_auto = wanted.rife_auto;
   s.auto_cap = wanted.auto_cap;
