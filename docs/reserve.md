@@ -79,6 +79,47 @@ Ce que cette forme couvre, et ne couvre pas :
 - la vraie difficulté : le décodage et l'étage doivent courir plusieurs secondes devant l'affichage (l'étage
   garde aujourd'hui 4 images en vol, RingStage::kMaxFrames) : c'est le flux des images de l'étage qui change.
 
+## Profondeur utile : simulation (2 décembre 2026)
+
+`tools/bench/reserve_sim.py` classe chaque image source d'un épisode en dessin tenu ou en image nouvelle (écart
+moyen de luminance sous 0,7 niveau). Il simule ensuite une chaîne dont l'image nouvelle coûte r fois son
+budget, qui saute une image qu'elle ne finirait pas à temps. Résultats sur Re:Zero 18, Chainsaw Man 08,
+Komi 01 et Mob Psycho III 06 :
+- 37 à 56 % d'images nouvelles ;
+- à ×1,5, avec SPAN repris sur les dessins tenus, les images sautées passent de 5,7-11,8 % (4 images en vol)
+  à 3,3-8,1 % avec 2 s de réserve, et à 0,1-4,9 % avec 15 s ;
+- si TemporalFix tourne aussi sur les dessins tenus, la réserve ne rattrape plus rien au-delà de ×1,5. D'où
+  #1092 : TemporalFix est sauté sur un dessin tenu repris.
+
+## Première forme mesurée (2 décembre 2026) : non retenue
+
+La branche `claude/reserve-v1` (essai `--reserve`) fonctionne ainsi :
+- un second décodage du fichier court devant la lecture ;
+- quand l'étage attend l'écran, il enfile TemporalFix puis SPAN de l'image à venir dans 24 emplacements de
+  VRAM, sur une voie de plus basse priorité (`gpu::Lane::Ahead`), avec ses propres moteurs ;
+- l'image arrivée en tête reprend son image stabilisée et sa sortie de SPAN.
+
+Mesures sur RTX 4070 Ti, clip tenues-coupes, même binaire avec et sans `--reserve` :
+
+| Cas | Sans réserve | Avec réserve |
+|---|---|---|
+| RIFE Auto, TemporalFix normal (en mouvement) | 85,1 i/s | 77,0 i/s ; 221 reprises sur 254 calculées |
+| même chaîne, charge GPU de fond à 50 % | 48,6 i/s | 38,4 i/s ; 14 calculées, aucune reprise |
+| ×2,5 fixe, TemporalFix fort, charge de fond | 11 sautées, 13 manquées | 48 sautées, 169 manquées ; 37 reprises sur 70 |
+
+Pourquoi elle perd :
+- le mode Rapide convertit déjà toute la marge du GPU en instants interpolés. La réserve prend cette marge au
+  lieu d'une marge perdue ;
+- cette forme double le travail : chaque image est ingérée et encodée deux fois (deux fenêtres de
+  TemporalFix), et copiée trois fois ;
+- sous charge, la moitié des images calculées d'avance sont dépassées avant d'être lues.
+
+Ce qu'une forme suivante devra faire :
+- un seul curseur source, que la lecture lit au lieu de le refaire : l'étage prend son image stabilisée et sa
+  sortie de SPAN dans la réserve, par échange de tampons et non par copie, sans seconde fenêtre ;
+- une politique qui ne remplit la réserve que si la marge serait perdue autrement (Rapide à son plafond,
+  dessins tenus, fin de plan connue par la pré-analyse) ou si un plan lourd s'annonce.
+
 ## Étapes (une PR chacune, mesurée)
 
 1. Le job de réserve : un export lancé à une position, vers un fichier de tmpfs, encodeur sans perte (NVENC sur
