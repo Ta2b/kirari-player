@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-#include "gpu/nvidia/nets/rife/tuning.h"
+#include "gpu/nvidia/kernels/conv/tuning.h"
 
 namespace kirari::gpu::cuda::rife_verdict {
 

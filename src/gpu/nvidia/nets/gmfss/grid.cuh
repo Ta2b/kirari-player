@@ -10,8 +10,8 @@
 #include <array>
 #include <vector>
 
+#include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/nets/gmfss/shuffle.cuh"
-#include "gpu/nvidia/nets/rife/native.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 #include "prepare/gmfss_grid.h"
 
