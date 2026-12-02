@@ -1,4 +1,4 @@
-#include "gpu/nvidia/fused_graphs.h"
+#include "gpu/nvidia/sched/graphs.h"
 
 #include <format>
 #include <utility>

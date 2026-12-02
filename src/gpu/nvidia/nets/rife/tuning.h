@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gpu/nvidia/native_sums.h"
+#include "gpu/nvidia/kernels/conv/sums.h"
 
 namespace kirari::gpu::cuda {
 

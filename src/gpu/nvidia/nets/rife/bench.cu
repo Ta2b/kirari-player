@@ -122,7 +122,7 @@ std::optional<bool> Bench::differs(const Shot& shot, std::string& error) {
     return std::nullopt;
   }
   // Un défaut de rangement ou de lecture s'écarte de l'ordre du pic, l'ordre des sommes bien moins
-  // (bench_tolerance, native_sums.h).
+  // (bench_tolerance, kernels/conv/sums.h).
   if (shot.bit_exact) return stats[1] != 0;
   return bench_differs(std::bit_cast<float>(stats[0]), std::bit_cast<float>(stats[1]), shot.sums);
 }

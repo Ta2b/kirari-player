@@ -1,5 +1,5 @@
 #pragma once
-// Le calendrier de la forme en flux des convolutions natives (conv_stream_kernels.cuh), sans CUDA : le noyau
+// Le calendrier de la forme en flux des convolutions natives (kernels/conv/stream.cuh), sans CUDA : le noyau
 // et ses tests (tests/unit/gpu/conv_stream_test.cpp) prennent les mêmes fonctions.
 //
 // Un bloc descend une colonne de 32 pixels de large, bande après bande (4 · rows lignes de sortie chacune),

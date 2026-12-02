@@ -5,7 +5,7 @@
 // durée de vie : deux qui vivent ensemble ne se recouvrent jamais (le résiduel n'est donc jamais la sortie),
 // deux qui se suivent partagent la mémoire. Les noyaux sont ceux du RIFE natif (nets/rife/pick.cu) ; chaque
 // convolution y prend, pour chacune des trois sommes, sa forme (tranche, tuile, lignes par warp, K découpé,
-// poids à l'avance), ou la forme en flux (conv_stream_kernels.cuh), réglée au banc du RIFE natif
+// poids à l'avance), ou la forme en flux (kernels/conv/stream.cuh), réglée au banc du RIFE natif
 // (nets/rife/plan.h), avec son garde-fou NaN et ses tolérances. Les convolutions se rangent en morceaux,
 // dont les sommes se choisissent à part (nets/gmfss/mix.h) ; la tête : les convolutions qui écrivent une
 // sortie du réseau. Pour la paire (nets/gmfss/pair_native_net.cu) : des tenseurs externes, donnés au

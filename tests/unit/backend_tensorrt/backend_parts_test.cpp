@@ -13,8 +13,8 @@
 #include "backend_fixture.h"
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
-#include "gpu/nvidia/shared_activations.h"
 #include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/trt/activations.h"
 
 namespace {
 
