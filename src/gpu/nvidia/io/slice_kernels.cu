@@ -431,6 +431,25 @@ std::size_t tile_bytes(const IngestParams& p) {
   return std::size_t{3} * static_cast<std::size_t>(tile_rows_for(p)) * kTileWidth * sizeof(float);
 }
 
+// La chroma avant l'ingestion : ses paramètres vérifiés, puis, en 4:2:0, ses lignes et, quand le débandage
+// les relit, ses colonnes d'avance.
+cudaError_t launch_chroma(const IngestParams& params, cudaStream_t stream) {
+  const dim3 block(kBlock, kBlock);
+  if (params.chroma_layout != kChroma444 &&
+      (params.x_start == nullptr || params.x_weights == nullptr || params.x_taps < 1 ||
+       params.chroma_width < 1 || params.chroma_height < 1))
+    return cudaErrorInvalidValue;
+  if (params.chroma_layout != kChroma420) return cudaSuccess;
+  if (params.y_start == nullptr || params.y_weights == nullptr || params.y_taps < 1 ||
+      params.chroma_rows == nullptr)
+    return cudaErrorInvalidValue;
+  ingest_chroma_rows<<<grid_for(params.width, params.chroma_height), block, 0, stream>>>(params);
+  if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;
+  if (params.chroma_full == nullptr) return cudaSuccess;
+  ingest_chroma_cols<<<grid_for(params.width, params.height), block, 0, stream>>>(params);
+  return cudaGetLastError();
+}
+
 }  // namespace
 
 std::size_t chroma_rows_bytes(const IngestParams& params) {
@@ -460,21 +479,7 @@ cudaError_t launch_ingest(const IngestParams& given, cudaStream_t stream) {
   const bool same = params.out_width == params.width && params.out_height == params.height;
   if (!(params.chroma_layout == kChroma420 && params.deband && same)) params.chroma_full = nullptr;
   const dim3 out = grid_for(params.out_width, params.out_height);
-  if (params.chroma_layout != kChroma444 &&
-      (params.x_start == nullptr || params.x_weights == nullptr || params.x_taps < 1 ||
-       params.chroma_width < 1 || params.chroma_height < 1))
-    return cudaErrorInvalidValue;
-  if (params.chroma_layout == kChroma420) {
-    if (params.y_start == nullptr || params.y_weights == nullptr || params.y_taps < 1 ||
-        params.chroma_rows == nullptr)
-      return cudaErrorInvalidValue;
-    ingest_chroma_rows<<<grid_for(params.width, params.chroma_height), block, 0, stream>>>(params);
-    if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;
-    if (params.chroma_full != nullptr) {
-      ingest_chroma_cols<<<grid_for(params.width, params.height), block, 0, stream>>>(params);
-      if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;
-    }
-  }
+  if (const cudaError_t e = launch_chroma(params, stream); e != cudaSuccess) return e;
   if (params.out_width == params.width && params.out_height == params.height) {
     if (params.deband) {
       ingest_deband<<<out, block, 0, stream>>>(params);
