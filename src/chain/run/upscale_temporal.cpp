@@ -10,6 +10,8 @@
 #include <array>
 #include <cstddef>
 #include <format>
+#include <optional>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -149,23 +151,63 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
     ok = setup_.backend->enqueue(*setup_.temporal_encoder, encode_in, encode_out);
     if (!ok) break;
   }
-  if (ok) ok = setup_.backend->enqueue(*setup_.temporal_fix, inputs, outputs);
+  const bool defer = ok && temporal_defers();
+  if (defer) {
+    TemporalBuffers::Deferred& d = temporal_.deferred.emplace();
+    d.id = frame.id;
+    d.epoch = frame.epoch;
+    d.count = inputs.size();
+    d.mirrored = mirrored;
+    std::ranges::copy(inputs, d.inputs.begin());
+  } else if (ok) {
+    ok = setup_.backend->enqueue(*setup_.temporal_fix, inputs, outputs);
+  }
   use_lane(before);
   if (!ok) {
     window.clear();  // des traits peut-être pas écrits : rien n'est repris
     return std::unexpected(std::move(blame_stage(std::move(ok), kSpanRefusalKey).error()));
   }
-  ++temporal_.runs;
-  if (mirrored) ++temporal_.mirrored;
+  if (!defer) {
+    ++temporal_.runs;
+    if (mirrored) ++temporal_.mirrored;
+  }
   temporal_.note_origin(rgb, *center, frame);
   return window.raw(*center).debanded;
+}
+
+std::expected<void, Refusal> UpscaleStage::temporal_settle(const DecodedFrame& frame, bool skip) {
+  auto deferred = std::exchange(temporal_.deferred, std::nullopt);
+  if (!deferred || deferred->id != frame.id || deferred->epoch != frame.epoch) return {};
+  // Les entrées n'ont pas bougé depuis l'ingestion : aucune autre image n'est ingérée entre les deux.
+  const gpu::Tensor& out = rgb_[current_]->tensor();
+  const gpu::Lane before = lane_;
+  use_lane(gpu::Lane::Upscale);
+  std::expected<void, Refusal> ok;
+  if (skip) {
+    ok = setup_.backend->kernels()->resample(rgb_[current_ ^ 1U]->tensor(), kernels::Filter::Area, out);
+  } else {
+    std::array outputs{out};
+    ok = setup_.backend->enqueue(*setup_.temporal_fix,
+                                 std::span<const gpu::Tensor>(deferred->inputs.data(), deferred->count),
+                                 outputs);
+  }
+  use_lane(before);
+  if (!ok) {
+    temporal_.window.clear();
+    return std::unexpected(std::move(blame_stage(std::move(ok), kSpanRefusalKey).error()));
+  }
+  ++(skip ? temporal_.held : temporal_.runs);
+  if (!skip && deferred->mirrored) ++temporal_.mirrored;
+  return {};
 }
 
 void UpscaleStage::log_temporal() const {
   if (setup_.temporal_fix == nullptr) return;
   log_channel("gpu")->info(
-      "stabilisation temporelle : {} passes, {} reflétées à un bord, {} ingestions brutes encodées une fois",
-      temporal_.runs, temporal_.mirrored, temporal_.raws);
+      "stabilisation temporelle : {} passes, {} évitées sur un dessin tenu repris, {} reflétées à un bord, "
+      "{} "
+      "ingestions brutes encodées une fois",
+      temporal_.runs, temporal_.held, temporal_.mirrored, temporal_.raws);
 }
 
 }  // namespace kirari::app::play

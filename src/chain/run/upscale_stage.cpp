@@ -112,7 +112,8 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
     if (!debanded) return std::unexpected(std::move(debanded.error()));
     debanded_ = *debanded;
   }
-  analyze_source(frame);
+  // L'analyse lit l'image stabilisée : après la passe différée de TemporalFix (temporal_settle).
+  if (!temporal_defers()) analyze_source(frame);
   if (small_[current_] && !ingested && !std::exchange(drba_.small_taken, false)) {  // réduite par Area
     if (auto ok = ops.ingest(frame, gpu::IngestSpec{}, small_[current_]->tensor()); !ok)
       return std::unexpected(std::move(ok.error()));
@@ -245,6 +246,11 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   if (!reused) return std::unexpected(std::move(reused.error()));
   reuse_span_ = *reused;
   pick_span_buffer();
+  // TemporalFix différé : un dessin tenu repris ne se montre pas, sa passe est évitée.
+  if (temporal_defers()) {
+    if (auto ok = temporal_settle(frame, reuse_span_); !ok) return std::unexpected(std::move(ok.error()));
+    analyze_source(frame);
+  }
   // Après un dessin tenu, b paraît à 1/2 sans passe ni warp (poses_copy) : une seule image écrite.
   copy_pair_ = runs && setup_.skip_held && by_motion() && setup_.live && setup_.live->keep_poses() &&
                before_ == PairMotion::Still && intermediates_ > 0;
