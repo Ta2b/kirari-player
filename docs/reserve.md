@@ -54,6 +54,22 @@ mémoire (tmpfs, `$XDG_RUNTIME_DIR`) ; quand il est assez en avance, la lecture 
 traitements éteints (l'image est déjà faite), l'audio restant celui de l'original. La bascule sans couture est
 le point délicat : elle vit dans le lecteur (`src/app/play`).
 
+## Limite trouvée : la cadence de l'écran (2 décembre 2026)
+
+L'export part du début du fichier, à un facteur fixe (×2). La lecture en Auto calcule ses instants sur les
+vsyncs de l'écran (165 Hz), calés sur le moment où la lecture a commencé. Un export d'avance devrait reproduire
+cette grille et sa phase (pauses, VRR, rattrapages) : faisable, mais fragile.
+
+D'où la forme recommandée : **la réserve ne porte que les étages à la cadence de la source** (TemporalFix et
+SPAN, la grosse part du calcul, 24 images par seconde, indépendants de l'écran). L'interpolation reste en
+direct (0,6 à 3 ms par instant). La réserve devient un lot d'images agrandies d'avance, dans l'étage
+d'agrandissement (`src/app/play/chain/run/upscale_*`) :
+- VRAM : quelques images 4K FP16 (~50 Mo chacune) ;
+- au-delà, compressées par NVENC sans perte (P010, exact au bit) en RAM, relues par NVDEC ;
+- calculées quand la chaîne a de la marge (plans faciles, dessins tenus), consommées quand elle n'en a plus.
+
+L'export d'avance vers un fichier (ci-dessous) reste possible plus tard, avec la grille de l'écran.
+
 ## Étapes (une PR chacune, mesurée)
 
 1. Le job de réserve : un export lancé à une position, vers un fichier de tmpfs, encodeur sans perte (NVENC sur
