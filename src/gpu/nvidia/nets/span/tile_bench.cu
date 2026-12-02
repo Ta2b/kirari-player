@@ -1,4 +1,4 @@
-// Banc des formes de tuile de la convolution 3×3 des blocs SPAN (docs/span-fp8-cutlass.md, balayage des
+// Banc des formes de tuile de la convolution 3×3 des blocs SPAN (docs/moteurs.md, balayage des
 // tuiles) : chaque forme (tuile M × K, warp M, étages, accumulateur) lancée seule, entrée et poids
 // aléatoires, sur la taille du corps du réseau (la moitié de l'image d'entrée, après le dégroupage). Le temps
 // par lancement et le débit en TFLOPS disent quelle forme approche le pic de la carte ; la convolution des

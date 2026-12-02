@@ -1,4 +1,4 @@
-// Le SPAN entier en FP8 (noyaux CUTLASS, docs/span-fp8-cutlass.md) dans le backend TensorRT : refus nommés
+// Le SPAN entier en FP8 (noyaux CUTLASS, docs/moteurs.md) dans le backend TensorRT : refus nommés
 // d'un paquet inutilisable (sans passer par les noyaux) et, en test caché [.span_fp8], l'image de sortie
 // contre celle du SPAN d'origine en FP16 par TensorRT.
 //

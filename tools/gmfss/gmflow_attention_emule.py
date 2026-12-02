@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Les couches d'attention de GMFlow natif rejouées telles que le C++ les lit, contre ONNX Runtime (docs/gmflow-natif.md,
+"""Les couches d'attention de GMFlow natif rejouées telles que le C++ les lit, contre ONNX Runtime (docs/moteurs.md,
 PR 2).
 
 Les couches (poids, fenêtres, décalages, masque, plan) viennent de gmflow_attention_vide (tools/gmfss/gmflow_attention),

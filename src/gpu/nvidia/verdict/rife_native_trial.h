@@ -1,4 +1,4 @@
-// L'essai du RIFE natif morceau par morceau (RifeFusedEngine::try_native, docs/rife-natif.md). Un morceau :
+// L'essai du RIFE natif morceau par morceau (RifeFusedEngine::try_native, docs/moteurs.md). Un morceau :
 // l'encodeur sur l'image A de la paire de test, ou un bloc sur le X_k que la passe de TensorRT a laissé dans
 // la zone (les morceaux seuls n'écrivent que l'encodage et les Y_k ; un bloc dont un réseau natif sait
 // refaire l'entrée à la volée passe colle comprise, et cette colle réécrit son X_k depuis les encodages et

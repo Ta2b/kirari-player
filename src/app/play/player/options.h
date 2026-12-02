@@ -160,7 +160,7 @@ struct PlayOptions {
   // RIFE mesuré dans le lecteur sur la RTX 4070 Ti (docs/interpolation.md) ; allumé par défaut,
   // --no-rife-hwc8 (essai) revient aux E/S en plans.
   bool rife_hwc8 = true;
-  // SPAN par nos noyaux natifs (docs/span-native16.md, canaux natifs, b5f48 en 48) au lieu de TensorRT FP16,
+  // SPAN par nos noyaux natifs (docs/moteurs.md, canaux natifs, b5f48 en 48) au lieu de TensorRT FP16,
   // sur RTX 40 et 50 : FP16 aux crans Équilibre et en repli, sommes f32 au cran Qualité ; mêmes poids, sans
   // quantification. Allumé par défaut, plus rapide que TensorRT FP16 même en f32 ; --no-span-native (essai)
   // revient à TensorRT, pour la mesure ABAB.
@@ -170,11 +170,11 @@ struct PlayOptions {
   bool span_native_edges = false;
   bool span_fp8_native_blocks = false;
   // L'encodeur et les convolutions des blocs du RIFE fusionné par nos noyaux CUDA, morceau par morceau à côté
-  // de TensorRT (docs/rife-natif.md, gpu::kTrialRifeNative), gardés à 45 dB : le défaut (4.25 et 4.22 lite
+  // de TensorRT (docs/moteurs.md, gpu::kTrialRifeNative), gardés à 45 dB : le défaut (4.25 et 4.22 lite
   // plus rapides de 26 et 17 % par passe), --no-rife-native (essai) l'éteint.
   bool rife_native = true;
   // Le GridNet de la fusion, le FeatureNet et le MetricNet de la paire de GMFSS par nos noyaux CUDA
-  // (docs/gmfss-natif.md, gpu::kTrialGmfssNative), l'IFNet et GMFlow restant des moteurs TensorRT ; chacun
+  // (docs/moteurs.md, gpu::kTrialGmfssNative), l'IFNet et GMFlow restant des moteurs TensorRT ; chacun
   // gardé à 45 dB de son graphe TensorRT entier et plus rapide que lui, sinon TensorRT le garde. Par défaut,
   // avec GMFSS union au menu (interp_retired.h) ; --no-gmfss-native (essai) laisse tout GMFSS à TensorRT et
   // le retire du menu.
@@ -188,8 +188,9 @@ struct PlayOptions {
     std::int64_t key_us;
   };
   std::optional<GmfssBudget> gmfss_budget;
-  // --tfix-native (essai) : les convolutions de TemporalFix fusionné par nos noyaux CUDA (docs/tfix-natif.md,
-  // gpu::kTrialTfixNative), gardées à 45 dB de TensorRT ; éteint jusqu'à sa mesure (trial_options.h).
+  // --tfix-native (essai) : les convolutions de TemporalFix fusionné par nos noyaux CUDA
+  // (docs/temporalfix.md, gpu::kTrialTfixNative), gardées à 45 dB de TensorRT ; éteint jusqu'à sa mesure
+  // (trial_options.h).
   bool tfix_native = false;
   // TemporalFix fusionné (docs/temporalfix.md) sous TensorRT, par défaut ; --no-tfix-fused (essai) garde
   // le graphe à cache de l'encodeur, pour la mesure ABAB.
@@ -209,7 +210,7 @@ struct PlayOptions {
   bool temporal_fix_whole = false;
   // --rife-encode-all (mesure, avec --debug) : RIFE fusionné encode les deux images à chaque passe, au lieu
   // de garder l'encodage de la paire et de la B précédente ; la sortie est la même
-  // (UpscaleSetup::rife_encode_all). Pour mesurer le gain en ABAB (docs/rife-fusionne.md).
+  // (UpscaleSetup::rife_encode_all). Pour mesurer le gain en ABAB (docs/moteurs.md).
   bool rife_encode_all = false;
   // --rife-at-slot (mesure) : chaque passe RIFE d'une paire forte attend le slot de son image, au lieu d'être
   // enfilée à l'arrivée de la paire ; la sortie est la même (UpscaleSetup::rife_at_slot). Pour l'ABAB.
@@ -228,7 +229,7 @@ struct PlayOptions {
   bool span_tiles = true;
   // --span-tiles-check (mesure, avec --debug, implique --span-tiles) : une image par tuiles sur 24 se calcule
   // aussi entière, et l'écart des deux va au journal de fin (porte des tuiles qui bougent,
-  // docs/tuiles-span.md). Coûte une attente hôte.
+  // docs/moteurs.md). Coûte une attente hôte.
   bool span_tiles_check = false;
   // --smooth-drawings : un dessin tenu de deux à six sources se fond en un seul mouvement vers le suivant
   // (chantier 7.9, UpscaleSetup::smooth_drawings) ; pour cette lecture, l'option du menu

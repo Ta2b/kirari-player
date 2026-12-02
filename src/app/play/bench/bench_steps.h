@@ -1,4 +1,4 @@
-// « kirari bench » (docs/ux-parametres.md, 4.7) : ce que l'utilisateur voit. Trois étapes lisibles, une barre
+// « kirari bench » (docs/ARCHITECTURE.md, 4.7) : ce que l'utilisateur voit. Trois étapes lisibles, une barre
 // de progression globale et des échecs d'essai toujours expliqués en une phrase. Rien ici ne joue ni ne
 // touche l'interface : ce sont des fonctions pures et deux petits objets, que l'évaluation
 // (auto_bench_run.h) et son affichage se partagent.

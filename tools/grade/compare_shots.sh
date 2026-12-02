@@ -8,7 +8,7 @@
 # SNAP_AT (seconde de la capture après le début du plan, 4 : le grade adaptatif a une constante de temps ; la
 # capture reste dans le plan nommé, SNAP_AT est ramené à la durée du plan moins 1 s, C46-01), SHOTS
 # (défaut : le shots30.tsv à côté). Un plan dont l'extrait manque est sauté et dit.
-# Critères (docs/adr/0009-grade-dans-l-anneau.md) : par plan p95 ≤ MAX_P95 (1, 2,5 en 4K) et
+# Critères (docs/decisions.md) : par plan p95 ≤ MAX_P95 (1, 2,5 en 4K) et
 # p99,9 ≤ MAX_P999 (3) ; code retour 1 si un plan les dépasse, si une capture manque, si la mesure échoue ou
 # rend un verdict vide (B46-01). WAIT_MAX (secondes, défaut 600) borne l'attente d'une autre instance d'kirari.
 set -uo pipefail

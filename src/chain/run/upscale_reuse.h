@@ -1,4 +1,4 @@
-// La reprise de SPAN sur les dessins tenus (lot A, docs/span-bilan.md) :
+// La reprise de SPAN sur les dessins tenus (lot A, docs/moteurs.md) :
 // l'image arrivée reprend la sortie de SPAN de l'ancre, la dernière source vraiment agrandie, au lieu d'une
 // nouvelle passe.
 //

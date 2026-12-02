@@ -1,6 +1,6 @@
 // Sections : Noyaux du MLP ; MLP compact.
 //
-// Le MLP fondu des couches de cross-attention du transformeur de GMFlow natif (docs/gmflow-natif.md, « MLP
+// Le MLP fondu des couches de cross-attention du transformeur de GMFlow natif (docs/moteurs.md, « MLP
 // natif (PR 3) ») : out = x + LayerNorm(W2 · GELU(W1 · [x, message])), par jeton, 128 canaux, couche cachée
 // de hidden canaux (1024), sans biais aux deux GEMM, GELU exacte (erf), LayerNorm à échelle et décalage
 // appris : ce que fait le graphe exporté, que prepare/gmflow_mlp.h vérifie nœud par nœud.

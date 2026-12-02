@@ -1,4 +1,4 @@
-// Les sommes des convolutions natives (RIFE natif, docs/rife-natif.md ; GMFSS natif, docs/gmfss-natif.md) et
+// Les sommes des convolutions natives (RIFE natif, docs/moteurs.md ; GMFSS natif, docs/moteurs.md) et
 // ce que le banc du réglage tolère de l'une à l'autre. En-tête sans CUDA : les tests sur hôte le lisent.
 #pragma once
 

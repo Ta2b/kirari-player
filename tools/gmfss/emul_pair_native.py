@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Émulation du FeatureNet et du MetricNet natifs de GMFSS (étape 4 de docs/gmfss-natif.md) contre ONNX Runtime.
+"""Émulation du FeatureNet et du MetricNet natifs de GMFSS (étape 4 de docs/moteurs.md) contre ONNX Runtime.
 
 Refait en PyTorch ce que font prepare/gmfss_pair_native.cpp et nets/gmfss/pair_native_net.cu, avec
 les arrondis FP16 aux mêmes endroits que les noyaux de nets/rife/native.cuh : PReLU de l'entrée arrondi au

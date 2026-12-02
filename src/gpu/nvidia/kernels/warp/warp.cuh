@@ -1,9 +1,9 @@
 // Le warp CUDA : ce qui déplace des images par un flot, écrit une fois pour tous ses clients
-// (docs/warp-lib.md). Deux familles de prises, sections ci-dessous : celles de la bibliothèque (warp::, RIFE
+// (docs/moteurs.md). Deux familles de prises, sections ci-dessous : celles de la bibliothèque (warp::, RIFE
 // fusionné, TemporalFix, GMFSS, le point d'entrée générique) et celles des plans fenêtrés du warp final
 // (Planes).
 //
-// Bibliothèque de warp CUDA (lot E, docs/warp-lib.md) : ce qui déplace des images par un flot, écrit une fois
+// Bibliothèque de warp CUDA (lot E, docs/moteurs.md) : ce qui déplace des images par un flot, écrit une fois
 // pour tous ses clients. RIFE fusionné (nets/rife/fused_kernels.cu) s'en sert aujourd'hui ; TemporalFix (lot
 // B), la composition par calques et le décalage des tuiles la reprendront.
 //

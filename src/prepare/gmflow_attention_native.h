@@ -1,4 +1,4 @@
-// Les couches d'attention du transformeur de GMFlow lues pour les noyaux natifs (docs/gmflow-natif.md, PR 2)
+// Les couches d'attention du transformeur de GMFlow lues pour les noyaux natifs (docs/moteurs.md, PR 2)
 // : les projections q, k, v et la fusion par les noms de leurs MatMul («
 // /flownet/transformer/layers.<b>/<couche>/ q_proj/MatMul », poids sans nom propre dans l'export), les
 // LayerNorm par leurs initialiseurs (« gmfss.flownet.transformer.layers.<b>.<couche>.norm1.* »), et tout ce

@@ -1,4 +1,4 @@
-// Le paquet « .span8 » du SPAN entier en FP8 (gpu/span_fp8/package.h, docs/span-fp8-cutlass.md) sous le
+// Le paquet « .span8 » du SPAN entier en FP8 (gpu/span_fp8/package.h, docs/moteurs.md) sous le
 // moteur Vulkan : son graphe (gpu/span_fp8/package_model.h), importé comme un ONNX, passe par les mêmes
 // passes, le même autotuner, la même porte et le même cache que les autres réseaux. Les convolutions des
 // blocs y lisent leur entrée arrondie à la grille E4M3 (ConvAttrs::in_quant) avec des poids sur cette grille

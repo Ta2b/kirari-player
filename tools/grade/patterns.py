@@ -14,7 +14,7 @@ patterns-sdr.mkv : HEVC 8 bits, BT.709, plage limitée : blanc, gris 25/50/75 %,
 plein écran.
 
 Lecture : kirari play patterns-hdr10.mkv --fullscreen --mute --no-resume --data-dir=/tmp/kirari-probe, pause à
-chaque chapitre, sonde au centre (protocole : docs/reports/sonde-protocole.md).
+chaque chapitre, sonde au centre (protocole : docs/decisions.md).
 """
 import argparse
 import math

@@ -1,4 +1,4 @@
-// Un ONNX décodé vu comme un graphe à parcourir, pour les lectures de GMFlow natif (docs/gmflow-natif.md) :
+// Un ONNX décodé vu comme un graphe à parcourir, pour les lectures de GMFlow natif (docs/moteurs.md) :
 // les nœuds par nom, le producteur et les lecteurs de chaque tenseur, les constantes (initialiseurs et
 // sorties de Constant, à travers Identity). Les tenseurs du modèle doivent vivre plus longtemps que la vue.
 #pragma once

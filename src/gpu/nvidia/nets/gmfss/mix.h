@@ -1,4 +1,4 @@
-// Les options des morceaux du GMFSS natif et le problème de leur mélange (docs/gmfss-natif.md, « Essai par
+// Les options des morceaux du GMFSS natif et le problème de leur mélange (docs/moteurs.md, « Essai par
 // morceaux »), sur le choix commun de verdict/mix.h. Les morceaux : les trois lignes et la queue du GridNet
 // de la fusion ; le FeatureNet et le MetricNet de la paire. TensorRT n'a pas de moteur par morceau (la
 // fusion et la paire sont chacune un seul moteur) : il n'est pas une option d'un morceau, il garde la fusion

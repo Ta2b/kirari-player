@@ -122,7 +122,7 @@ constexpr int tfix_packed_planes(int net_height, int net_width, bool half) {
 }
 
 // Le pas des tampons des blocs et de la tête (TfixLayout) : en plans (moteurs TensorRT), le nombre de canaux
-// ; par pixel (noyaux natifs, --tfix-native, docs/tfix-natif.md), une entrée complétée à 16 canaux (15 → 16,
+// ; par pixel (noyaux natifs, --tfix-native, docs/temporalfix.md), une entrée complétée à 16 canaux (15 → 16,
 // 26 et 25 → 32, canaux en trop à zéro) et une sortie à 8 (11 → 16, 1 → 8), ce que lisent et écrivent les
 // convolutions natives.
 constexpr int tfix_in_ld(int channels, bool native) {

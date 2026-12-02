@@ -1,4 +1,4 @@
-// L'essai au chargement du GMFSS natif pour la fusion (GmfssFusedEngine::try_native, docs/gmfss-natif.md) :
+// L'essai au chargement du GMFSS natif pour la fusion (GmfssFusedEngine::try_native, docs/moteurs.md) :
 // le GridNet natif réglé au banc, puis des entrées de test passent par le moteur TensorRT de la fusion
 // entière et par l'IFNet et le GridNet natif ; le choix des sommes de chaque morceau (les trois lignes, la
 // queue) est celui de gmfss_trial.h. Les entrées : deux images lisses décalées de quelques pixels (l'IFNet y

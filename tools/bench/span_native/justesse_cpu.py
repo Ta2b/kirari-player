@@ -4,7 +4,7 @@ Le PC ne fait que les temps et une sortie de chaque mode des noyaux ; ce script 
 FP32 par ONNX Runtime sur processeur (tools/bench/qualite/fp32.py), sur la même entrée, et dit l'écart de chaque
 sortie : PSNR (crête 1), plus grand écart, valeurs non finies. Il dit aussi si la sortie sans bandes et celle des
 poids partagés sont les mêmes, au bit près, que celle du défaut : ni les bandes (l'ordre des tuiles) ni les poids
-partagés (d'où viennent les poids) ne changent une somme (docs/span-native16.md).
+partagés (d'où viennent les poids) ne changent une somme (docs/moteurs.md).
 
     python3 -I tools/bench/span_native/justesse_cpu.py DOSSIER [DOSSIER…]
 

@@ -1,5 +1,5 @@
 // Le FeatureNet et le MetricNet de la paire de GMFSS Fortuna Union lus pour les noyaux natifs du backend
-// TensorRT (--gmfss-native, docs/gmfss-natif.md) : les poids des convolutions et les pentes des PReLU, pris
+// TensorRT (--gmfss-native, docs/moteurs.md) : les poids des convolutions et les pentes des PReLU, pris
 // par leurs noms dans l'ONNX qu'exporte tools/gmfss/export_gmfss.py.
 //   initialiseurs : gmfss.feat_ext.<bloc>.<i>, gmfss.metricnet.<module> ;
 //   PReLU (Relu, Neg, Relu, Mul par une constante, Sub) : /feat_ext/<bloc>/<bloc>.<i>/Mul,

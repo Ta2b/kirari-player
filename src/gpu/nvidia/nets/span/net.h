@@ -1,6 +1,6 @@
 // Sections : Façade ; Corps par largeur.
 //
-// Le SPAN entier en FP8 (noyaux CUTLASS, docs/span-fp8-cutlass.md), vu de l'extérieur : aucun en-tête CUTLASS
+// Le SPAN entier en FP8 (noyaux CUTLASS, docs/moteurs.md), vu de l'extérieur : aucun en-tête CUTLASS
 // ici, ils restent dans nets/span/fp8_64.cu. Dégroupage, conv_1 (FP16), huit blocs SPAB en FP8 E4M3,
 // concaténation des quatre tenseurs, conv_cat, to_pixel (FP16, DepthToSpace fondu à son épilogue), lancés
 // l'un après l'autre sur le flux donné. Entrée 1×3×H×W et sortie 1×3×2H×2W en FP16 NCHW, comme le SPAN en
@@ -38,7 +38,7 @@ enum class SpanFp8Width : std::uint8_t { Native, PerTap, Padded };
 
 // Les sommes du SPAN FP16 natif (nets/span/native.cuh, Acc) : en f16 ; en f32, au débit moitié des
 // tensor cores des GeForce. Les sommes promues (16 produits en f16 par mma, total en f32) ont perdu au banc
-// (docs/span-native16.md, « Sommes promues »).
+// (docs/moteurs.md, « Sommes promues »).
 enum class SpanNativeSums : std::uint8_t { F16, F32 };
 // Poids partagés du FP16 natif (SpanFp8Weights::shared_weights) : Auto les prend à 48 canaux seulement.
 enum class SpanSharedWeights : std::uint8_t { Auto, On, Off };
@@ -81,20 +81,20 @@ struct SpanFp8Weights {
   // range les poids en 64 avec des zéros. Les poids ci-dessus sont toujours ceux du paquet, rangés en 64.
   int channels = 64;
   SpanFp8Width width48 = SpanFp8Width::Native;
-  // Le SPAN entier en FP16, sans quantification, par nos noyaux natifs (docs/span-native16.md). Les échelles
+  // Le SPAN entier en FP16, sans quantification, par nos noyaux natifs (docs/moteurs.md). Les échelles
   // sont alors ignorées, acc16 aussi (le natif somme selon sums).
   bool fp16 = false;
   // FP16 natif seulement : les sommes. F32 au cran Qualité du lecteur (drapeau acc32 du paquet) et avec
   // kirari_span_fp8_run --acc32 ; sinon en f16, comme AnimeJaNai.
   SpanNativeSums sums = SpanNativeSums::F16;
-  // FP16 natif seulement : le corps en bandes de band lignes de demi-résolution (docs/span-native16.md,
+  // FP16 natif seulement : le corps en bandes de band lignes de demi-résolution (docs/moteurs.md,
   // « Bandes ») ; ce qu'une couche lit tient encore en L2. 0 : chaque couche sur l'image entière ;
   // kBandAuto : 128 lignes si le L2 de la carte les tient, 64 sinon (auto_band, nets/span/native16.cu) ;
   // kirari_span_fp8_run --band N au banc. Les bandes ne changent aucune somme, seulement l'ordre des tuiles.
   static constexpr int kBandAuto = -1;
   int band = kBandAuto;
   // FP16 natif seulement : les poids de chaque pas k en mémoire partagée, une fois par bloc de noyau au lieu
-  // d'une fois par warp depuis le L2 (docs/span-native16.md, « Poids partagés »). Même sortie au bit près.
+  // d'une fois par warp depuis le L2 (docs/moteurs.md, « Poids partagés »). Même sortie au bit près.
   // Auto : à 48 canaux (b5f48, −3,7 % au banc), pas à 64 (b8f64, +4,1 %) ; kirari_span_fp8_run
   // --shared-weights ou --no-shared-weights pour forcer.
   SpanSharedWeights shared_weights = SpanSharedWeights::Auto;

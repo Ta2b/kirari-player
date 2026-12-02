@@ -46,7 +46,7 @@ std::string rife_label(const std::string& file);
 std::string_view name(MotionEngine engine);   // « rife », la clé de play.toml
 std::string_view label(MotionEngine engine);  // « RIFE », pour le menu
 
-// Les repères des listes (docs/ux-parametres.md, 3) : une pastille à côté du choix, le détail en infobulle.
+// Les repères des listes (docs/ARCHITECTURE.md, 3) : une pastille à côté du choix, le détail en infobulle.
 enum class Badge : std::uint8_t { Recommended, Fastest, Finest, Experimental };
 std::string_view badge_text(
     Badge badge);  // « Recommandé », « Le plus rapide », « Le plus fin », « Expérimental »

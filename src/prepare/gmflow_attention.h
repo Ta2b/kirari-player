@@ -1,5 +1,5 @@
 // Les couches d'attention du transformeur de GMFlow (le flot du graphe « paire » de GMFSS Fortuna union)
-// telles que les noyaux natifs les font (docs/gmflow-natif.md, PR 2) : les poids, lus par leurs noms dans
+// telles que les noyaux natifs les font (docs/moteurs.md, PR 2) : les poids, lus par leurs noms dans
 // l'ONNX de la paire par prepare/gmflow_attention_native.h, et le plan qui enchaîne les six blocs, que le
 // backend exécute à la lettre et que tools/gmfss/gmflow_attention_emule.py rejoue. Sans std::expected, car
 // nvcc lit cet en-tête en C++20.

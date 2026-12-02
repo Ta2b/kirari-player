@@ -192,7 +192,7 @@ class Planner {
   // Les autres lecteurs d'un enfant de Concat le lisent dans sa tranche, au pas de pixel du parent
   // (Lowerer::bind) : seuls les noyaux qui lisent par leur descripteur, ceux qui y écrivent aussi
   // (slab_writer). Un SPAN lit ainsi en place la sortie de conv_1 et celles des blocs que son
-  // Concat final reprend, comme le moteur FP8 CUDA (docs/span-fp8-cutlass.md).
+  // Concat final reprend, comme le moteur FP8 CUDA (docs/moteurs.md).
   bool read_in_slab(lower::TensorId id, const lower::Node& concat) const {
     if (readers_[id] == 1) return true;
     return std::ranges::all_of(graph_.nodes, [&](const lower::Node& reader) {
