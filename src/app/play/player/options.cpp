@@ -199,6 +199,7 @@ constexpr Flag kFlags[]{
     {"--rife-encode-all", &PlayOptions::rife_encode_all, true},
     {"--rife-at-slot", &PlayOptions::rife_at_slot, true},
     {"--span-b-ahead", &PlayOptions::span_b_ahead, true},
+    {"--reserve", &PlayOptions::reserve, true},
     {"--no-skip-held", &PlayOptions::skip_held, false},
     {"--no-span-reuse", &PlayOptions::span_reuse, false},
     {"--no-span-tiles", &PlayOptions::span_tiles, false},

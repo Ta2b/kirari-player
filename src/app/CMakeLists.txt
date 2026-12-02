@@ -9,7 +9,7 @@ kirari_add_module(app
     # player/ : le processus et ses fils (lancement, options, câblage, boucle)
     play/player/after_gap.cpp play/player/bridges.cpp play/player/crash_dump.cpp play/player/gpu_profile_out.cpp
     play/player/gpu_telemetry.cpp play/player/latest_writer.cpp play/player/launch_data.cpp
-    play/player/mapped_file.cpp play/player/options.cpp play/player/options_usage.cpp play/player/pipeline.cpp
+    play/player/mapped_file.cpp play/player/options.cpp play/player/options_usage.cpp play/player/pipeline.cpp play/player/ahead_source.cpp
     play/player/player.cpp play/player/player_after.cpp play/player/player_engines.cpp
     play/player/player_machine.cpp play/player/player_notices.cpp play/player/player_probe.cpp
     play/player/player_run.cpp play/player/problem_report.cpp play/player/pumped_task.cpp
@@ -45,7 +45,7 @@ kirari_add_module(app
     ../chain/run/upscale_half.cpp ../chain/run/upscale_late.cpp ../chain/run/upscale_motion.cpp
     ../chain/run/upscale_reuse.cpp ../chain/run/upscale_shot.cpp ../chain/run/upscale_smooth.cpp
     ../chain/run/upscale_span.cpp ../chain/run/upscale_stage.cpp ../chain/run/upscale_start.cpp
-    ../chain/run/upscale_temporal.cpp ../chain/run/upscale_tiles.cpp
+    ../chain/run/upscale_temporal.cpp ../chain/run/upscale_tiles.cpp ../chain/run/upscale_reserve.cpp
     # screen/ : l'écran (libplacebo, Wayland, écran physique, VRR)
     play/screen/display_contract.cpp play/screen/display_edid.cpp play/screen/display_follow.cpp
     play/screen/display_gpu.cpp play/screen/display_probe.cpp play/screen/look_catalog.cpp

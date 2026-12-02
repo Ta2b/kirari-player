@@ -218,6 +218,9 @@ struct PlayOptions {
   bool rife_at_slot = false;
   // --span-b-ahead : enfile le SPAN de la source B quand le premier slot de la paire manque.
   bool span_b_ahead = false;
+  // --reserve (essai) : un second décodage court devant la lecture ; l'étage gpu calcule TemporalFix et SPAN
+  // des images à venir quand il attend l'écran (docs/reserve.md, chain/run/span_reserve.h).
+  bool reserve = false;
   // En lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3 à 4.5) : par
   // défaut (docs/interpolation.md) ; --no-skip-held, en secours, l'écrit.
   bool skip_held = true;

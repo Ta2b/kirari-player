@@ -19,6 +19,7 @@
 #include <thread>
 #include <vector>
 
+#include "app/play/player/ahead_source.h"
 #include "app/play/player/bridges.h"
 #include "app/play/player/links.h"
 #include "app/play/player/wiring.h"
@@ -26,6 +27,7 @@
 #include "app/play/session/session.h"
 #include "app/play/session/tracks.h"
 #include "audio/audio_thread.h"
+#include "chain/run/ahead_feed.h"
 #include "chain/run/video_stage.h"
 #include "core/clock.h"
 #include "core/thread.h"
@@ -62,6 +64,8 @@ struct PipelineConfig {
   ManualTracks manual;
   // libass rend sur 4 threads : les sous-titres animés (karaoké) suivent ×4 sans retard.
   subs::RendererOptions subs{.render_threads = 4};
+  // La réserve (chain/run/span_reserve.h, --reserve-frames) : un second décodage du fichier pour l'étage gpu.
+  bool ahead = false;
 };
 
 // Ce que reçoit la fabrique du thread gpu.
@@ -71,6 +75,7 @@ struct VideoStageInit {
   std::function<void()> credit;             // rend une place au thread source
   ThreadReport report;                      // refus et arrêt du thread
   const MasterClock* clock = nullptr;       // horloge maître de la lecture ; vit plus longtemps que le thread
+  AheadFeed* ahead = nullptr;               // le second décodage de la réserve ; nul : sans réserve
 };
 using VideoStageFactory = std::function<std::expected<std::unique_ptr<VideoStage>, Refusal>(VideoStageInit)>;
 
@@ -85,6 +90,7 @@ class Pipeline {
     media::TrackChoice choice;
   };
   static std::expected<SourceRead, Refusal> read_source(const PipelineConfig& config);
+  void open_ahead(const PipelineConfig& config);
   // Ouvre le fichier (ou prend read, déjà lu), choisit les pistes, ouvre le décodeur et lance les threads. Le
   // thread source part en dernier : tout ce qu'il nourrit existe déjà.
   static std::expected<std::unique_ptr<Pipeline>, Refusal> open(
@@ -163,6 +169,7 @@ class Pipeline {
   std::unique_ptr<subs::SubsThread> subs_thread_;
   std::unique_ptr<SubsBridge> subs_bridge_;
   std::unique_ptr<SubtitleLead> subs_lead_;  // avant stages_, qui le suit : détruit après lui
+  std::unique_ptr<AheadSource> ahead_;       // lu par l'étage gpu : détruit après lui
   std::unique_ptr<VideoStage> video_;
   std::unique_ptr<ThreadStages> stages_;
   const MasterClock* clock_ = host_clock_.get();

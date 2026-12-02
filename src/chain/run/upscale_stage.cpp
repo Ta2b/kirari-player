@@ -100,6 +100,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   next_source();
   frame_id_ = frame.id;
   head_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+  reserve_arrive(frame);  // la réserve suit la tête : saut, place rendue, image déjà calculée
   rife_in_pair_ = false;  // les images de rife_in() sont celles de la paire d'avant
   half_.in_pair = false;
   gpu::IngestSpec spec{.reduce = setup_.live ? setup_.live->reduction() : gpu::Reduction{}};
@@ -249,6 +250,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   // TemporalFix différé : un dessin tenu repris ne se montre pas, sa passe est évitée.
   if (temporal_defers()) {
     if (auto ok = temporal_settle(frame, reuse_span_); !ok) return std::unexpected(std::move(ok.error()));
+    if (ahead_work_.hit && reuse_span_) ++ahead_work_.unused;
     analyze_source(frame);
   }
   // Après un dessin tenu, b paraît à 1/2 sans passe ni warp (poses_copy) : une seule image écrite.
