@@ -47,8 +47,7 @@ toml::table experimental_table(const ExperimentalSettings& s) {
 std::string format_settings(const PlaySettings& s) {
   toml::table root;
   root.insert("version", kSettingsVersion);
-  root.insert("auto", toml::table{{"preset", std::string(key(s.preset))},
-                                  {"priority", std::string(key(s.priority))}});
+  root.insert("auto", toml::table{{"preset", std::string(key(s.preset))}});
   root.insert("image", image_table(s));
   root.insert("experimental", experimental_table(s.experimental));
   toml::table interpolation{{"engine", std::string(name(s.motion_engine))},

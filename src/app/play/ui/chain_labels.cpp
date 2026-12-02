@@ -14,9 +14,6 @@ namespace kirari::app::play {
 std::string_view label(Preset preset) {
   return i18n::tr_view(label_key(preset));
 }
-std::string_view label(Priority priority) {
-  return i18n::tr_view(label_key(priority));
-}
 
 // Les noms du menu (auto_config.h : chain_level), pour que l'assistant et le menu disent le même niveau :
 // Tier::Fast est le niveau Rapide, Tier::Quality le niveau Qualité : les noms suivent ceux du menu.

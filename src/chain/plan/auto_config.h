@@ -43,9 +43,6 @@ std::string_view key(
 // Le libellé anglais du menu, clé de traduction (ui/chain_labels.h : label).
 std::string_view label_key(Preset preset);
 std::optional<Preset> preset_from_key(std::string_view text);
-std::string_view key(Priority priority);  // « fluidity », « balance », « image »
-std::string_view label_key(Priority priority);
-std::optional<Priority> priority_from_key(std::string_view text);
 
 // Les modèles d'un niveau, en FP16 : le SPAN Balanced Sharp (b8f64) et RIFE 4.25 aux niveaux Qualité et Ultra
 // (Tier::Quality et Tier::Ultra), le SPAN par défaut (Performance Sharp, b5f48 ; rendu vide) et RIFE 4.22

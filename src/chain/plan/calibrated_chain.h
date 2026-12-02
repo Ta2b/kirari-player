@@ -24,10 +24,6 @@ struct CalibratedChain {
   int height = 0;          // la plus haute résolution de travail que SPAN tient avec la chaîne recommandée
   std::string span_model;  // le SPAN mesuré, joué en FP16 ; vide : le modèle par défaut
   std::string rife_model;  // le RIFE mesuré ; vide : RIFE 4.22 lite
-  // Le plus haut palier où SPAN seul a tenu (0 : aucun) : la priorité Image le prend, avec RIFE en mode
-  // Rapide qui s'adapte, quand il est au-dessus de la chaîne recommandée, qui met la fluidité d'abord
-  // (C07-04).
-  int span_height = 0;
   bool operator==(const CalibratedChain&) const = default;
 };
 

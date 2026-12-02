@@ -15,16 +15,15 @@ namespace {
 
 const core::SourceInfo k1080p24{.width = 1920, .height = 1080, .fps = 23.976};
 
-PlaySettings with(Preset preset, Priority priority = Priority::Balance) {
+PlaySettings with(Preset preset) {
   PlaySettings s;
   s.preset = preset;
-  s.priority = priority;
   return s;
 }
 
 PlaySettings applied(Preset preset, Tier tier, int display_height, double hz,
-                     const core::SourceInfo& source = k1080p24, Priority priority = Priority::Balance) {
-  const PlaySettings s = with(preset, priority);
+                     const core::SourceInfo& source = k1080p24) {
+  const PlaySettings s = with(preset);
   return with_chain(s, apply_preset(s, Machine{tier, display_height, hz}, source));
 }
 
@@ -105,9 +104,7 @@ TEST_CASE("Qualité et Ultra gardent la source 1080p sur tout écran, avec le SP
   CHECK(applied(Preset::Auto, Tier::Ultra, 2160, 60.0, uhd).work_height == 1080);
   const core::SourceInfo hd{.width = 1280, .height = 720, .fps = 23.976};
   CHECK(applied(Preset::Auto, Tier::Quality, 2160, 60.0, hd).work_height == 720);
-  // La priorité Fluidité est le seul cas où Qualité réduit la source, et l'utilisateur l'a choisie.
-  CHECK(applied(Preset::Auto, Tier::Quality, 1440, 144.0, k1080p24, Priority::Fluidity).work_height == 720);
-  CHECK(applied(Preset::Auto, Tier::Quality, 1440, 144.0, k1080p24, Priority::Image).work_height == 1080);
+  CHECK(applied(Preset::Auto, Tier::Quality, 1440, 144.0).work_height == 1080);
   // Léger et Normal gardent le SPAN par défaut (b5f48) : la calibration, qui mesure, peut monter.
   CHECK(applied(Preset::Auto, Tier::Normal, 1440, 144.0).model.empty());
   CHECK(applied(Preset::Auto, Tier::Fast, 1080, 60.0).model.empty());
@@ -162,18 +159,8 @@ TEST_CASE("l'Auto calibré joue ce que la calibration a mesuré (A49-03, A38-02,
   CHECK(apply_preset(with(Preset::Normal), low, k1080p24).work_height == 720);
 }
 
-// Le README promet « jusqu'à ×5 » (C38-03) : le plafond de Fluidité part de ×4 et monte d'un cran.
-TEST_CASE("Fluidité plafonne le multiplicateur à ×5, jamais ×6", "[auto_config]") {
-  for (const Tier tier : {Tier::Quality, Tier::Ultra})
-    CHECK(applied(Preset::Auto, tier, 2160, 144.0, k1080p24, Priority::Fluidity).rife_factor == 5);
-}
-
-TEST_CASE("la priorité décale d'un cran", "[auto_config]") {
-  CHECK(applied(Preset::Auto, Tier::Normal, 1440, 144.0, k1080p24, Priority::Fluidity).work_height == 540);
-  CHECK(applied(Preset::Auto, Tier::Normal, 1440, 144.0, k1080p24, Priority::Image).work_height == 900);
-  const int balance = applied(Preset::Auto, Tier::Normal, 1440, 144.0).rife_factor;
-  CHECK(applied(Preset::Auto, Tier::Normal, 1440, 144.0, k1080p24, Priority::Fluidity).rife_factor >=
-        balance);
+TEST_CASE("le niveau Normal vise la moitié de l'écran", "[auto_config]") {
+  CHECK(applied(Preset::Auto, Tier::Normal, 1440, 144.0).work_height == 720);
   // Les préréglages ne promeuvent pas les anciens paquets quantifiés.
   CHECK(applied(Preset::Auto, Tier::Normal, 1440, 144.0).span_precision == PrecisionTier::Balanced);
   CHECK(applied(Preset::Fast, Tier::Normal, 1440, 144.0).span_precision == PrecisionTier::Balanced);
@@ -221,25 +208,31 @@ TEST_CASE("l'application est idempotente et ne touche pas au reste", "[auto_conf
   CHECK(once.language_presets == base.language_presets);
 }
 
-TEST_CASE("noms des préréglages et des priorités", "[auto_config]") {
+TEST_CASE("noms des préréglages", "[auto_config]") {
   for (int i = 0; i < kPresetCount; ++i) {
     const auto preset = static_cast<Preset>(i);
     CHECK(preset_from_key(key(preset)) == preset);
-  }
-  for (int i = 0; i < kPriorityCount; ++i) {
-    const auto priority = static_cast<Priority>(i);
-    CHECK(priority_from_key(key(priority)) == priority);
   }
   CHECK_FALSE(preset_from_key("turbo"));
   CHECK(label(Preset::Custom) == "Custom");
 }
 
-TEST_CASE("play.toml garde le préréglage et la priorité", "[auto_config][settings]") {
-  PlaySettings s = with(Preset::Quality, Priority::Image);
+TEST_CASE("play.toml garde le préréglage", "[auto_config][settings]") {
+  PlaySettings s = with(Preset::Quality);
   const auto read = parse_settings(format_settings(s));
   REQUIRE(read);
   CHECK(read->preset == Preset::Quality);
-  CHECK(read->priority == Priority::Image);
+  CHECK(format_settings(s).find("priority") == std::string::npos);
+  // La priorité (Fluidité, Équilibre, Image), absente du menu, est retirée : un ancien play.toml qui la
+  // porte se relit, sa valeur ignorée, même inconnue.
+  for (const char* old : {"fluidity", "image", "turbo"}) {
+    const auto back = parse_settings(std::string("version = 1\n[auto]\npreset = \"quality\"\npriority = \"") +
+                                     old + "\"\n");
+    REQUIRE(back);
+    CHECK(back->preset == Preset::Quality);
+    CHECK(with_chain(*back, apply_preset(*back, Machine{Tier::Normal, 1440, 144.0}, k1080p24)) ==
+          applied(Preset::Quality, Tier::Normal, 1440, 144.0));
+  }
   // Un play.toml d'avant la section : Personnalisé.
   const auto old = parse_settings("version = 1\n");
   REQUIRE(old);
@@ -337,26 +330,17 @@ TEST_CASE("un écran d'une autre fréquence rouvre la chaîne quand le multiplic
       {.opened_height = 1080, .opened_hz = 50.0, .source_fps = 30.0, .now_height = 1080, .now_hz = 144.0}));
 }
 
-TEST_CASE("l'Auto calibré suit la priorité Fluidité d'un palier plus bas (B07-09)", "[auto_config]") {
-  const CalibratedChain measured{.span = true, .rife = true, .height = 1080};
-  const Machine machine{
-      .tier = Tier::Ultra, .display_height = 1440, .display_hz = 144.0, .calibrated = measured};
-  CHECK(apply_preset(with(Preset::Auto, Priority::Balance), machine, k1080p24).work_height == 1080);
-  CHECK(apply_preset(with(Preset::Auto, Priority::Image), machine, k1080p24).work_height == 1080);
-  // Le palier mesuré sous 1080p : 720p, pas 900p, que la calibration n'essaie jamais (C07-01).
-  CHECK(apply_preset(with(Preset::Auto, Priority::Fluidity), machine, k1080p24).work_height == 720);
-  Machine lowest = machine;
-  lowest.calibrated->height = 480;
-  CHECK(apply_preset(with(Preset::Auto, Priority::Fluidity), lowest, k1080p24).work_height == 360);
-}
-
-TEST_CASE("C07-01 : la Fluidité ne monte jamais au-dessus de la mesure", "[auto_config]") {
+TEST_CASE("l'Auto calibré prend la hauteur mesurée", "[auto_config]") {
+  const Machine machine{.tier = Tier::Ultra,
+                        .display_height = 1440,
+                        .display_hz = 144.0,
+                        .calibrated = CalibratedChain{.span = true, .rife = true, .height = 1080}};
+  CHECK(apply_preset(with(Preset::Auto), machine, k1080p24).work_height == 1080);
   const Machine small{.tier = Tier::Fast,
                       .display_height = 1080,
                       .display_hz = 60.0,
                       .calibrated = CalibratedChain{.span = true, .rife = true, .height = 360}};
-  CHECK(apply_preset(with(Preset::Auto, Priority::Fluidity), small, k1080p24).work_height <= 360);
-  CHECK(apply_preset(with(Preset::Auto, Priority::Balance), small, k1080p24).work_height == 360);
+  CHECK(apply_preset(with(Preset::Auto), small, k1080p24).work_height == 360);
 }
 
 TEST_CASE("C07-02 : une source à 60 i/s ne garde pas la hauteur mesurée à 24 i/s", "[auto_config]") {
@@ -386,27 +370,14 @@ TEST_CASE("C07-02 : une source à 60 i/s ne garde pas la hauteur mesurée à 24 
   CHECK(apply_preset(with(Preset::Auto), fast, unknown).work_height == 1080);
 }
 
-TEST_CASE("C07-04 : sous l'Auto calibré, la priorité Image prend le plus haut SPAN seul", "[auto_config]") {
-  // SPAN seul tient 1080p, SPAN + RIFE seulement 480p : la recommandation met la fluidité d'abord.
-  const Machine machine{
-      .tier = Tier::Normal,
-      .display_height = 1080,
-      .display_hz = 60.0,
-      .calibrated = CalibratedChain{.span = true, .rife = true, .height = 480, .span_height = 1080}};
-  const ChainSettings balance = apply_preset(with(Preset::Auto, Priority::Balance), machine, k1080p24);
-  CHECK(balance.work_height == 480);
-  const ChainSettings image = apply_preset(with(Preset::Auto, Priority::Image), machine, k1080p24);
-  CHECK(image.upscale);
-  CHECK(image.work_height == 1080);
-  CHECK(image.rife_auto);  // l'Auto, qui ne garde que les images que la carte a le temps de faire
-  // RIFE seul recommandé (SPAN + RIFE ne tient nulle part) : Image rend SPAN seul à son palier.
-  Machine rife_only = machine;
-  rife_only.calibrated = CalibratedChain{.span = false, .rife = true, .height = 0, .span_height = 720};
-  const ChainSettings no_span = apply_preset(with(Preset::Auto, Priority::Balance), rife_only, k1080p24);
-  CHECK_FALSE(no_span.upscale);
-  const ChainSettings span_back = apply_preset(with(Preset::Auto, Priority::Image), rife_only, k1080p24);
-  CHECK(span_back.upscale);
-  CHECK(span_back.work_height == 720);
+TEST_CASE("l'Auto calibré sans SPAN garde la source", "[auto_config]") {
+  const Machine rife_only{.tier = Tier::Normal,
+                          .display_height = 1080,
+                          .display_hz = 60.0,
+                          .calibrated = CalibratedChain{.span = false, .rife = true, .height = 0}};
+  const ChainSettings out = apply_preset(with(Preset::Auto), rife_only, k1080p24);
+  CHECK_FALSE(out.upscale);
+  CHECK(out.rife_auto);
 }
 
 TEST_CASE("un préréglage restaure les traits, comme la calibration les mesure (B07-08)", "[auto_config]") {

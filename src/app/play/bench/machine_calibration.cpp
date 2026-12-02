@@ -229,14 +229,6 @@ ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried) {
   return ChainCandidate{.span = false, .rife = false, .height = 0};
 }
 
-int best_span_alone(const std::vector<CandidateTrial>& tried) {
-  int best = 0;
-  for (const CandidateTrial& trial : tried) {
-    if (trial.holds && trial.chain.span && !trial.chain.rife) best = std::max(best, trial.chain.height);
-  }
-  return best;
-}
-
 // --- Annonce et réglages d'une chaîne ---
 
 namespace {
@@ -461,16 +453,11 @@ std::optional<CalibratedChain> followed_chain(const MachineCalibration& calibrat
                                               const CalibrationHost& host) {
   if (calibration_use(calibration, host) != CalibrationUse::Followed) return std::nullopt;
   const ChainCandidate& chosen = calibration.chosen;
-  // La priorité Image prend le plus haut SPAN seul, joué avec les modèles du niveau ; il ne passe au-dessus
-  // de la chaîne recommandée que si elle n'est pas celle des modèles de Qualité (tenue au plus haut palier).
-  const int span_alone = chosen.finer ? 0 : best_span_alone(calibration.tried);
-  return CalibratedChain{
-      .span = chosen.span,
-      .rife = chosen.rife,
-      .height = chosen.height,
-      .span_model = chosen.span || span_alone > chosen.height ? calibration.models.span : std::string(),
-      .rife_model = calibration.models.rife,
-      .span_height = span_alone};
+  return CalibratedChain{.span = chosen.span,
+                         .rife = chosen.rife,
+                         .height = chosen.height,
+                         .span_model = chosen.span ? calibration.models.span : std::string(),
+                         .rife_model = calibration.models.rife};
 }
 
 std::expected<void, Refusal> save_calibration(const std::filesystem::path& file,

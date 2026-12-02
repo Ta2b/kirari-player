@@ -120,7 +120,6 @@ constexpr std::array kSettingsPages{
     Entry{"Finest", "Le plus fin"},
     Entry{"Frames", "Images"},
     Entry{"From the file", "Selon le fichier"},
-    Entry{"Smoothness", "Fluidité"},
     Entry{"Sharpness", "Netteté"},
     Entry{"Sharpness: {} %", "Netteté : {} %"},
     Entry{"Video", "Vidéo"},
