@@ -606,14 +606,6 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
   strong_middle_checkbox(d);
   const bool distil = d.motion_engine == MotionEngine::DistilDrba;
   const bool cuda_interpolation = choices.tensor_cores && choices.engine_in_use == core::EngineId::TensorRt;
-  if (cuda_interpolation && (d.motion_engine == MotionEngine::Rife || gmfss || distil)) {
-    ImGui::Checkbox(i18n::tr("Direct CUDA interpolation (test)"), &d.experimental.rife_cuda_direct);
-    panel::tip(i18n::tr("Direct CUDA interpolation (test)"),
-               i18n::tr("Loads compatible RIFE, GMFSS and DistilDRBA weights into CUDA kernels without "
-                        "building or comparing TensorRT plans. DistilDRBA requires Balanced precision "
-                        "and a 1920×1088 model input. In a 1080p video, turn off 720p motion estimation."),
-               panel::Apply::Reload);
-  }
   if (choices.tensor_cores && distil && !(cuda_interpolation && d.experimental.rife_cuda_direct)) {
     ImGui::Checkbox(i18n::tr("Native DistilDRBA final block (test)"), &d.experimental.drba_native_tail);
     panel::tip(i18n::tr("Native DistilDRBA final block (test)"),
