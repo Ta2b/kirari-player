@@ -21,6 +21,8 @@ constexpr std::array kMenuTexts{
     Entry{"the source is already HDR", "la source est déjà en HDR"},
     Entry{"Calm", "Calme"},
     Entry{"RIFE only", "RIFE seulement"},
+    Entry{"upscaling is off", "l'agrandissement est désactivé"},
+    Entry{"stabilization is off", "la stabilisation est désactivée"},
     Entry{"the display is not an OLED", "l'écran n'est pas un OLED"},
     Entry{"the display has no VRR", "l'écran n'a pas de VRR"},
     Entry{"RIFE or DistilDRBA only", "RIFE ou DistilDRBA seulement"},

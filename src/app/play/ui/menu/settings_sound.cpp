@@ -13,6 +13,7 @@
 #include <imgui.h>
 
 #include "app/play/session/tracks.h"
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/text_fit.h"
@@ -107,10 +108,11 @@ bool sound_tab(PlaySettings& d, const SettingsChoices& choices) {
   if (ImGui::Button(i18n::tr("Reset to 0"))) d.audio_delay_ms = 0;
   d.audio_delay_ms = std::clamp(d.audio_delay_ms, limits::kAudioDelayMs.lo, limits::kAudioDelayMs.hi);
   panel::cell();
-  ImGui::Checkbox(i18n::tr("Sync playback to the display"), &d.display_sync);
-  panel::tip(i18n::tr("Sync playback to the display"),
-             i18n::tr("On a fixed-rate display, every frame lasts the same time: no regular judder. Playback "
-                      "speed changes by at most 0.125 %, and sound follows inaudibly. Recommended: on."));
+  panel::check(
+      i18n::tr("Sync playback to the display"), d.display_sync, PlaySettings{}.display_sync,
+      {.body = i18n::tr("On a fixed-rate display, every frame lasts the same time: no regular judder. "
+                        "Playback speed changes by at most 0.125 %, and sound follows inaudibly. "
+                        "Recommended: on.")});
   panel::cell();
   const std::string latency_id = panel::left(i18n::tr("Display latency (ms)"));
   panel::slider_int(latency_id.c_str(), &d.video_latency_ms, limits::kVideoLatencyMs.lo,
