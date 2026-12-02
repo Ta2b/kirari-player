@@ -135,7 +135,7 @@ Les mesures M1 à M4 (annexe) ont tranché quatre questions.
 - **Compiler une chaîne** veut dire figer, pour chaque combinaison recommandée, la disposition (NHWC f16 de bout
   en bout, sans conversion entre réseaux), les bords fusionnés et les réglages par couche. Les combinaisons
   visées : SPAN Équilibre + TemporalFix moyen + RIFE 4.25, et pour les petites cartes SPAN Performance +
-  TemporalFix bas + DistilDRBA. GMFSS en est exclu tant qu'il ne tient pas le temps réel. Deux voies sont
+  TemporalFix bas + DistilDRBA. GMFSS y entre à sa migration, la dernière (§10). Deux voies sont
   écartées comme pilier :
   - un moteur TensorRT unique, impossible avec les coupes, les dessins tenus et le nombre d'instants variable ;
   - un graphe CUDA par image, qui ne gagnerait que 0,15 % de temps GPU. Il reste possible pour soulager l'hôte.
@@ -228,7 +228,8 @@ Chacune relit et réécrit des images 4K. L'architecture se joue sur ces passes,
    la chaîne principale avant toute décision.
 3. **Deux chaînes recommandées**, les seules à recevoir des jonctions à la main : principale, SPAN Équilibre +
    TemporalFix moyen + RIFE 4.25 (variante mouvement) ; petites cartes, SPAN Performance + TemporalFix bas +
-   DistilDRBA v2 lite. GMFSS reste hors des chaînes recommandées tant qu'il n'est pas assez rapide seul.
+   DistilDRBA v2 lite. GMFSS entre dans les chaînes comme les autres (compilation automatique) ; ses jonctions à
+   la main viennent avec sa migration, la dernière, après le travail sur sa vitesse et ses artefacts.
 4. **Verdict sans chrono.** L'essai minuté du mélange RIFE change d'avis d'un essai à l'autre (bruit jusqu'à 10 %
    entre deux crans voisins, RTX 4070 Ti) ; un seuil d'égalité à 15 % n'a pas suffi. Réglages fixés par architecture
    au banc et livrés ; au chargement, une passe de parité contre une référence et le refus des NaN.
