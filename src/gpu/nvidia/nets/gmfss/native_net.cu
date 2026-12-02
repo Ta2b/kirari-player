@@ -121,7 +121,7 @@ class Net final : public GmfssNativeNet {
                             .rgb = out_,
                             .features_c8 = features_c8_};
     if (!net_.plan(grid, io, pieces, tuner, error) || !check(error)) return false;
-    use(std::vector<RifeNativePrecision>(kPieceNames.size(), {RifeNativeSums::kF32, RifeNativeSums::kF32}));
+    use(std::vector<RifeNativePrecision>(kPieceNames.size(), {ConvSums::kF32, ConvSums::kF32}));
     const auto sent = [&](cudaError_t result) {
       if (result == cudaSuccess) return true;
       static_cast<void>(cudaGetLastError());
@@ -234,8 +234,8 @@ class Net final : public GmfssNativeNet {
   gmfss_plan::ConvNet net_;
   GmfssTuning tuning_;
   int out_ = 0;
-  gmfss_plan::rn::Buffer zone_;
-  gmfss_plan::rn::Buffer partial_;
+  gmfss_plan::cn::Buffer zone_;
+  gmfss_plan::cn::Buffer partial_;
 };
 
 }  // namespace
@@ -248,7 +248,7 @@ std::unique_ptr<GmfssNativeNet> GmfssNativeNet::create(const prepare::GmfssGrid&
     error = "taille de la fusion : des multiples de 32 attendus";
     return nullptr;
   }
-  std::optional<gmfss_plan::rn::Bench> bench;
+  std::optional<gmfss_plan::cn::Bench> bench;
   if (autotune) {
     bench.emplace(stream);
     if (!bench->ready()) {

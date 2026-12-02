@@ -1,5 +1,5 @@
 // Le paquet de poids du SPAN entier en FP8 : ce que tools/span/derive_span_fp8.py écrit et ce que les noyaux
-// CUTLASS du backend TensorRT chargent (docs/span-fp8-cutlass.md). Un fichier « .span8 », petit-boutiste :
+// CUTLASS du backend TensorRT chargent (docs/moteurs.md). Un fichier « .span8 », petit-boutiste :
 //
 //   en-tête de 40 octets : « AJPSPAN8 », version (u32 = 2 ; 1 reste lue), blocs (u32, 2 à 8 ; 8 en
 //   version 1), canaux rangés (u32 = 64), canaux réels du modèle (u32 : 48 ou 64 ; 0 en version 1, lu 64),
@@ -71,7 +71,7 @@ struct Package {
   // calibration ni porte ; les échelles valent alors 1 et ne servent pas.
   bool fp16 = false;
   // Avec fp16 seulement : le SPAN natif somme en f32 (SpanFp8Weights::sums), le cran Qualité ; en f16
-  // sans lui, comme TensorRT FP16 et AnimeJaNai (docs/span-native16.md).
+  // sans lui, comme TensorRT FP16 et AnimeJaNai (docs/moteurs.md).
   bool acc32 = false;
 };
 

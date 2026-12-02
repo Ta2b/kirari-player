@@ -1,5 +1,5 @@
 #pragma once
-// Noyaux du squelette CNN de GMFlow natif (docs/gmflow-natif.md), sur la famille de nets/rife/native.cuh :
+// Noyaux du squelette CNN de GMFlow natif (docs/moteurs.md), sur la famille de nets/rife/native.cuh :
 // mêmes tuiles (4 warps, Rows lignes par warp sur 32 colonnes), mêmes tranches de Kc canaux d'entrée, mêmes
 // fragments et poids rangés, mêmes sommes du mma (accumulate) et même arrondi du biais (stage).
 //
@@ -27,11 +27,11 @@
 
 namespace kirari::gpu::cuda::gmflow_backbone {
 
-namespace rn = rife_native;
-using rn::Acc;
-using rn::kThreads;
-using rn::kTW;
-using rn::kWarps;
+namespace cn = conv_native;
+using cn::Acc;
+using cn::kThreads;
+using cn::kTW;
+using cn::kWarps;
 
 // La lecture d'une convolution : NHWC tel quel (par cp.async), ou NHWC normalisé puis Relu (kNorm).
 enum class In : int { kPlain, kNorm };
@@ -81,7 +81,7 @@ __device__ __forceinline__ uint4 normalize8(uint4 v, const float (&m)[8], const 
 }
 
 // La tranche [c0, c0 + Kc) de la tuile d'entrée en mémoire partagée (pas Kc + 8), IR × IC pixels lus de Step
-// en Step depuis (y0, x0), rangés comme rn::load_nhwc (colonnes paires puis impaires en pas 2, GS = 2) ;
+// en Step depuis (y0, x0), rangés comme cn::load_nhwc (colonnes paires puis impaires en pas 2, GS = 2) ;
 // zéros hors de l'image. kNorm : normalisés et Relu, stats les sommes de l'image.
 template <int Kc, int GS, int Step, int IR, int IC, In I>
 __device__ __forceinline__ void load_tile(__half* s, const Params& p, const __half* in, const float2* stats,
@@ -98,19 +98,19 @@ __device__ __forceinline__ void load_tile(__half* s, const Params& p, const __ha
       r[j] = n.y;
     }
   }
-  const std::uint32_t base = rn::smem_u32(s);
+  const std::uint32_t base = cn::smem_u32(s);
   for (int i = static_cast<int>(threadIdx.x); i < IR * IC * kChunks; i += kThreads) {
     const int q = i / kChunks;
     const int row = q / IC, col = q - row * IC;
     const int y = y0 + row * Step, x = x0 + col * Step;
     const bool ok = y >= 0 && y < p.ih && x >= 0 && x < p.iw;
     const __half* from = ok ? in + (static_cast<long>(y) * p.iw + x) * p.in_ld + c0 + chunk * 8 : in;
-    const int at = (row * IC + rn::smem_col<GS, IC>(col)) * kLds + chunk * 8;
+    const int at = (row * IC + cn::smem_col<GS, IC>(col)) * kLds + chunk * 8;
     if constexpr (I == In::kNorm) {
       *reinterpret_cast<uint4*>(s + at) =
           ok ? normalize8(__ldg(reinterpret_cast<const uint4*>(from)), m, r) : make_uint4(0U, 0U, 0U, 0U);
     } else {
-      rn::cp_async16(base + static_cast<std::uint32_t>(at * 2), from, ok);
+      cn::cp_async16(base + static_cast<std::uint32_t>(at * 2), from, ok);
     }
   }
 }
@@ -169,11 +169,11 @@ __device__ __forceinline__ void store_stats(const __half* o, float4* red, const 
 
 // La fin d'une convolution : biais et arrondi FP16 en mémoire partagée (s), écriture, puis les statistiques.
 template <int CT, int Rows, Acc A, bool Relu = false>
-__device__ __forceinline__ void finish(const rn::Frag<A> (&acc)[Rows * 2][CT / 8], __half* s, const Params& p,
+__device__ __forceinline__ void finish(const cn::Frag<A> (&acc)[Rows * 2][CT / 8], __half* s, const Params& p,
                                        int image, int tile, int ty0, int tx0, int warp, int lane) {
   constexpr int kTH = kWarps * Rows;
   const int n0 = tile * CT;
-  rn::stage<CT, Rows, A>(acc, s, p.bias + n0, warp, lane);
+  cn::stage<CT, Rows, A>(acc, s, p.bias + n0, warp, lane);
   __syncthreads();
   const int out_image = image ^ static_cast<int>(p.swap_output_images);
   store_tile<CT, Rows, Relu>(s, p, p.out + static_cast<long>(out_image) * p.oh * p.ow * p.out_ld, ty0, tx0,
@@ -196,7 +196,7 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(Params p) {
   constexpr int kGS = KH == 1 ? 1 : S;
   constexpr int kStep = KH == 1 ? S : 1;
   constexpr int kTaps = KH * KH;
-  using G = rn::Geometry<KH, kGS, Rows>;
+  using G = cn::Geometry<KH, kGS, Rows>;
   extern __shared__ __align__(16) unsigned char smem_raw[];
   auto* s = reinterpret_cast<__half*>(smem_raw);
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
@@ -209,7 +209,7 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(Params p) {
   const uint4* w = p.w + static_cast<long>(tile) * kTaps * kcs * (CT / 16) * 32;
   const int y0 = ty0 * S - KH / 2, x0 = tx0 * S - KH / 2;
 
-  rn::Frag<A> acc[Rows * 2][CT / 8];
+  cn::Frag<A> acc[Rows * 2][CT / 8];
 #pragma unroll
   for (int f = 0; f < Rows * 2; ++f)
 #pragma unroll
@@ -218,9 +218,9 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(Params p) {
   for (int q = 0; q < p.cin / Kc; ++q) {
     if (q > 0) __syncthreads();  // la tranche d'avant n'est plus lue
     load_tile<Kc, kGS, kStep, G::kIR, G::kIC, I>(s, p, in, stats, q * Kc, y0, x0);
-    if constexpr (I == In::kPlain) rn::cp_async_wait_all();
+    if constexpr (I == In::kPlain) cn::cp_async_wait_all();
     __syncthreads();
-    rn::accumulate<Kc, CT, KH, kGS, Rows, A>(acc, s, w, q, kcs, 0, kTaps, warp, lane);
+    cn::accumulate<Kc, CT, KH, kGS, Rows, A>(acc, s, w, q, kcs, 0, kTaps, warp, lane);
   }
   __syncthreads();  // la tuile d'entrée n'est plus lue : la mémoire partagée reçoit la sortie
   finish<CT, Rows, A, Relu>(acc, s, p, image, tile, ty0, tx0, warp, lane);
@@ -230,7 +230,7 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(Params p) {
 // 4 × 32, pad hors de l'image), puis déplié, le fil q remplissant la ligne de son pixel de sortie.
 template <int CT, Acc A>
 __global__ void __launch_bounds__(kThreads, 2) stem_kernel(Params p) {
-  using G = rn::Geometry<1, 1, kStemRows>;
+  using G = cn::Geometry<1, 1, kStemRows>;
   static_assert(G::kTH * kTW == kThreads, "un fil par pixel de sortie");
   constexpr int kPatch = kStemPatchRows * kStemPatchCols;
   extern __shared__ __align__(16) unsigned char smem_raw[];
@@ -278,13 +278,13 @@ __global__ void __launch_bounds__(kThreads, 2) stem_kernel(Params p) {
     }
   }
   __syncthreads();
-  rn::Frag<A> acc[kStemRows * 2][CT / 8];
+  cn::Frag<A> acc[kStemRows * 2][CT / 8];
 #pragma unroll
   for (int f = 0; f < kStemRows * 2; ++f)
 #pragma unroll
     for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].clear();
   const uint4* w = p.w + static_cast<long>(tile) * (kStemK / 16) * (CT / 16) * 32;
-  rn::accumulate<kStemK, CT, 1, 1, kStemRows, A>(acc, s, w, 0, kStemK / 16, 0, 1, warp, lane);
+  cn::accumulate<kStemK, CT, 1, 1, kStemRows, A>(acc, s, w, 0, kStemK / 16, 0, 1, warp, lane);
   __syncthreads();
   finish<CT, kStemRows, A>(acc, s, p, image, tile, ty0, tx0, warp, lane);
 }

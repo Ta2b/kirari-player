@@ -1,4 +1,4 @@
-// La fusion de GMFSS au GridNet natif dans le backend TensorRT (prepare/gmfss_fused.h, docs/gmfss-natif.md) :
+// La fusion de GMFSS au GridNet natif dans le backend TensorRT (prepare/gmfss_fused.h, docs/moteurs.md) :
 // « construire » un manifeste « .gmfssfused » lance trtexec sur la fusion entière (le même moteur que sans
 // le natif, repris du cache) et sur son IFNet ; « charger » les charge ensemble et, sous --gmfss-native,
 // essaie le GridNet natif contre la fusion entière. Tout refus du natif laisse la fusion à TensorRT.

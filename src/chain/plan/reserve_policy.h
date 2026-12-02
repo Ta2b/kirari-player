@@ -1,4 +1,4 @@
-// La politique de la réserve (ADR 0017 §9, docs/reserve.md) : le cran de TemporalFix et SPAN selon les
+// La politique de la réserve (ADR 0017 §9, docs/interpolation.md) : le cran de TemporalFix et SPAN selon les
 // secondes d'images prêtes devant l'affichage. Référence : l'adaptation par le tampon de BBA (Huang et al.,
 // SIGCOMM), une réserve minimale où l'on ne prend plus de risque, puis un cran choisi par le temps que la
 // réserve tiendrait.
@@ -14,7 +14,7 @@
 
 namespace kirari::app::play {
 
-// Les seuils, en secondes de vidéo. Déduits de la simulation sur quatre épisodes (docs/reserve.md), pas
+// Les seuils, en secondes de vidéo. Déduits de la simulation sur quatre épisodes (docs/interpolation.md), pas
 // mesurés en lecture : un plan d'anime dure de 2 à 6 s, d'où la tenue d'un plan entier avant de monter.
 struct ReservePolicy {
   double reservoir_s = 1.0;  // en dessous, on descend tout de suite, même au milieu d'un plan

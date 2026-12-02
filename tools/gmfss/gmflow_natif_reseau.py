@@ -1,4 +1,4 @@
-"""GMFlow de GMFSS Fortuna découpé comme le ferait le natif (docs/gmflow-natif.md), en PyTorch CPU.
+"""GMFlow de GMFSS Fortuna découpé comme le ferait le natif (docs/moteurs.md), en PyTorch CPU.
 
 Chaque étape est celle d'un noyau prévu : les tenseurs entre deux noyaux sont arrondis au format de stockage
 (FP16, ou E4M3 à l'entrée d'une GEMM FP8), les sommes se font en f32 ou, si la recette le dit, en f16 par paquets

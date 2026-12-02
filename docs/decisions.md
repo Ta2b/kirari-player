@@ -1,0 +1,54 @@
+# Décisions
+
+Une ligne par décision ; le détail est dans l'historique git (étiquette `archive/docs-avant-tri`) et dans les
+commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
+
+## En vigueur
+
+| Décision | Depuis |
+|---|---|
+| Un seul HDR : le grade anime ; sortie HDR ou SDR qui suit le système ; pas de profils ; menu à la manière de Dolphin | ADR 0012 |
+| Le lecteur s'appelle Kirari Player (`kirari`) | ADR 0016 |
+| Refonte en quatre étages (nets, kernels, io, chain) ; plan et cibles | ADR 0017 |
+| RTX HDR, Maxine et TrueHDR retirés : le HDR vient du grade, le même partout | ex-ADR 0001 |
+| SPAN une fois par image source ; le warp déforme les images agrandies | ex-ADR 0002 |
+| Un seul mode Auto : Rapide par défaut (N images constant par plan), Stable au choix | ex-ADR 0003, 0010 |
+| SPAN à la plus basse précision qui passe la porte de qualité | ex-ADR 0007 |
+| Anneau RGB10A2 ; TensorRT n'écrit pas dans l'anneau (pointeur linéaire exigé) ; grade exact dans l'anneau | ex-ADR 0008, 0009 |
+| Présentation en boucle fermée par un correctif de libplacebo, pas une swapchain maison | ex-ADR 0011 |
+| Vérification Ed25519 maison gardée (vérification seule, vecteurs RFC 8032 et Wycheproof) | ex-ADR 0013, 0014 |
+| La chaîne suit la source : pas de grade sur une source HDR, pas d'interpolation hors des cadences d'anime, jamais plus que la 4K | novembre 2026 |
+| Grain AV1 toujours retiré au décodage, remis par l'écran ; curseur à 100 % par défaut | #1108, 2 décembre 2026 |
+| Branches au nom clair, sans chiffres ni nom d'agent ; anciennes branches en étiquettes `archive/*` | 2 décembre 2026 |
+| Graphe compilé de la chaîne avant Vulkan ; Vulkan au niveau du natif après la fin du plan ; mesures Windows à la toute fin | Tatoub, 2 décembre 2026 |
+
+## Pistes mesurées et écartées
+
+| Piste | Mesure | Date |
+|---|---|---|
+| Réserve d'avance (calcul en avance quand le GPU a de la marge) | Négative : le mode Rapide consomme déjà la marge, la réserve doublait l'ingestion | décembre 2026 |
+| Winograd sur nos convolutions de RIFE et GMFSS | Aucun gain mesuré ; reste un cran de précision, pas une forme | décembre 2026 |
+| Poids à l'avance Kc16 | Aucun gain | décembre 2026 |
+| Warp à l'affichage (réseau une fois par paire, warp au vsync) | En pause : pas de gain mesuré face à la chaîne actuelle | décembre 2026 |
+| Tuiles d'aplats (agrandissement simple sur les aplats) | Aucun gain retenu au banc | décembre 2026 |
+| Tête de TemporalFix native | Aucun gain | décembre 2026 |
+| Synthèse CUDA du grain AV1 | Doublait libplacebo sans gain (#1102, #1103) | décembre 2026 |
+| Flux optique matériel NVIDIA (NVOF) : guide de RIFE, carte de la scène, calques, plaque de décor | Vecteurs faux de 11 à 45 px au-delà de 45 px de mouvement ; décision de tuiles trop bruitée ; plaque à traits fantômes. Code sur `dev/nvof` | novembre-décembre 2026 |
+| Décor glissé par la caméra (calques sans NVOF) | Abandonné par Tatoub | 2 décembre 2026 |
+| Mélanges RIFE + GMFSS | Cadence variable en lecture (code au commit `4b7e15a6`) | 29 novembre 2026 |
+| Calcul différentiel de SPAN par tuiles exactes | 97 % des tuiles changent ; 1 % de gain exact | ADR 0017, annexe M1 |
+| Exécution en profondeur (plusieurs couches par tuile) | Gain estimé 15-25 %, sous le seuil de 25 % | ADR 0017 §8 |
+| Moteur TensorRT unique pour toute la chaîne ; graphe CUDA par image | Impossible avec coupes et dessins tenus ; 0,15 % de gain | ADR 0017 §8 |
+| Mégakernel persistant, CuTe DSL | Nos noyaux sont gros et déjà en graphes ; rien de mesuré sur Ada | ADR 0017 §10 |
+| Parcimonie 2:4, NvFRUC, assembleur à la main, retouche du code machine, AVX2 imposé, PGO | Réentraînement, licence, maintenance, aucun gain sur le goulot | ex-ADR 0015 |
+| MIGraphX, OpenVINO, Windows ML, DirectML | Rien ne les montrait devant Vulkan | 0.10.0 |
+| Moteur HIP pour AMD | Mêmes unités matricielles que Vulkan ; seulement si une mesure sur RX 7000/9000 montre Vulkan en retard de 20-30 % | 2 décembre 2026 |
+
+## Fonctions retirées
+
+| Retiré | Remplacé par |
+|---|---|
+| HDR adaptatif et sa calibration, méthode HDR à choisir | Le grade anime, sortie qui suit le système |
+| Profils (Ctrl+1 à 9) | `play.toml` garde la dernière chaîne, `user.toml` ne garde que `[keys]` |
+| GMFSS Fortuna base, fusionné, FP8, demi-flot | GMFSS union seul, flot entier |
+| RIFE 4.26 et 4.25 lite dans le menu | Le plus proche (`interp_retired.h`) |

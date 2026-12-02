@@ -64,7 +64,7 @@ class TfixEncoderEngine final : public Engine {
   std::expected<void, Refusal> enqueue(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
 
-  // --tfix-native (docs/tfix-natif.md) : les convolutions de l'encodeur passent aux noyaux natifs si leurs
+  // --tfix-native (docs/temporalfix.md) : les convolutions de l'encodeur passent aux noyaux natifs si leurs
   // traits tiennent min_db contre ceux du moteur TensorRT sur une image de test (sommes f16, mixtes, puis
   // f32). pieces : l'encodeur seul (les quatre autres vides). Rend la ligne du journal ; un refus laisse
   // TensorRT.

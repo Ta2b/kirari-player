@@ -247,7 +247,7 @@ std::expected<void, Refusal> RifeFusedEngine::run_piece(cudaStream_t stream,
 
 // --- Essai et mélange natifs ---
 
-// L'essai au chargement du RIFE natif (RifeFusedEngine::try_native, docs/rife-natif.md). Quatre réseaux
+// L'essai au chargement du RIFE natif (RifeFusedEngine::try_native, docs/moteurs.md). Quatre réseaux
 // natifs (sommes f16 ; f16 et tête f32 ; mixtes et tête f32 ; f32), chacun réglé couche par couche sur cette
 // carte. Une paire de test passe par la chaîne avec les moteurs TensorRT ; chaque morceau (l'encodeur, chaque
 // bloc) est ensuite chronométré puis jugé seul, par TensorRT et par chaque réseau (rife_native_trial.h). La
@@ -297,10 +297,10 @@ std::vector<__half> test_pair(int h, int w) {
 
 // Les crans de précision d'un morceau natif, du plus rapide au plus juste ; TensorRT au-dessus.
 constexpr std::array<RifeNativePrecision, 4> kLadder{{
-    {.body = RifeNativeSums::kF16, .head = RifeNativeSums::kF16},
-    {.body = RifeNativeSums::kF16, .head = RifeNativeSums::kF32},
-    {.body = RifeNativeSums::kMixed, .head = RifeNativeSums::kF32},
-    {.body = RifeNativeSums::kF32, .head = RifeNativeSums::kF32},
+    {.body = ConvSums::kF16, .head = ConvSums::kF16},
+    {.body = ConvSums::kF16, .head = ConvSums::kF32},
+    {.body = ConvSums::kMixed, .head = ConvSums::kF32},
+    {.body = ConvSums::kF32, .head = ConvSums::kF32},
 }};
 constexpr std::array<const char*, 4> kLadderNames{"f16", "f16 et tête f32", "mixtes et tête f32", "f32"};
 constexpr std::size_t kF32 = 3;

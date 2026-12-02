@@ -1,12 +1,12 @@
 // Sections : Noyaux de convolution ; Poids résidents.
 //
-// Noyaux du RIFE natif (--rife-native, docs/rife-natif.md) : une famille de convolutions mma.sync FP16, de la
-// même facture que celle du SPAN natif (nets/span/native.cuh) mais aux formes de RIFE : canaux d'entrée
-// pris par tranches de Kc (la tuile d'entrée et son halo tiennent sous 48 Ko), canaux de sortie par tuiles de
-// CT (blockIdx.z), pas 1 ou 2, et la transposée 4 × 4 de pas 2 vue comme quatre convolutions 2 × 2, une par
-// phase de sortie (blockIdx.z). Sommes (Acc) en f16 (le débit plein des tensor cores des GeForce), en f32
-// (moitié du débit sur GeForce), ou mixtes : chaque prise sommée en f16, les prises entre elles en f32.
-// sm_80 et après : mma m16n8k16 ; sm_75 (Turing) : deux m16n8k8, mêmes fragments.
+// Noyaux des convolutions natives (nés pour le RIFE natif, docs/moteurs.md) : une famille de convolutions
+// mma.sync FP16, de la même facture que celle du SPAN natif (nets/span/native.cuh) mais aux formes de RIFE :
+// canaux d'entrée pris par tranches de Kc (la tuile d'entrée et son halo tiennent sous 48 Ko), canaux de
+// sortie par tuiles de CT (blockIdx.z), pas 1 ou 2, et la transposée 4 × 4 de pas 2 vue comme quatre
+// convolutions 2 × 2, une par phase de sortie (blockIdx.z). Sommes (Acc) en f16 (le débit plein des tensor
+// cores des GeForce), en f32 (moitié du débit sur GeForce), ou mixtes : chaque prise sommée en f16, les
+// prises entre elles en f32. sm_80 et après : mma m16n8k16 ; sm_75 (Turing) : deux m16n8k8, mêmes fragments.
 //
 // Un bloc de 4 warps calcule Rows lignes par warp sur 32 colonnes. La fin passe par la mémoire partagée :
 // biais ajouté, arrondi FP16, puis à l'écriture en lignes entières l'addition résiduelle et l'activation
@@ -14,7 +14,7 @@
 // puis impaires : les 16 lignes d'un fragment A restent des pixels voisins en mémoire partagée, sans conflit
 // de banques. Quand la grille ne remplit pas la carte (les blocs grossiers), K est découpé (ksplit) : chaque
 // bloc somme une part des prises × tranches en f32 dans partial, et reduce_kernel finit la couche. Le GridNet
-// de GMFSS (docs/gmfss-natif.md) ajoute un PReLU à la lecture (in_slope), sur la tuile en mémoire partagée.
+// de GMFSS (docs/moteurs.md) ajoute un PReLU à la lecture (in_slope), sur la tuile en mémoire partagée.
 
 #pragma once
 
@@ -25,7 +25,7 @@
 
 // --- Noyaux de convolution ---
 
-namespace kirari::gpu::cuda::rife_native {
+namespace kirari::gpu::cuda::conv_native {
 
 inline constexpr int kWarps = 4;
 inline constexpr int kThreads = kWarps * 32;
@@ -618,13 +618,13 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(ParamsOf<Batch> p) {
   store<CT, Rows, O>(s, p, ty0, tx0, phase, n0);
 }
 
-}  // namespace kirari::gpu::cuda::rife_native
+}  // namespace kirari::gpu::cuda::conv_native
 
 // --- Poids résidents ---
 
 // Le résiduel C32 est le pixel central de l'entrée déjà chargée pour chaque MMA.
 
-namespace kirari::gpu::cuda::rife_native::resident {
+namespace kirari::gpu::cuda::conv_native::resident {
 inline constexpr int kChannels = 32, kPitch = kChannels + 8;
 
 template <int Rows>
@@ -693,4 +693,4 @@ template <int Rows, Acc A>
 void launch(dim3 grid, int smem, cudaStream_t stream, const Params& p) {
   resident_residual_kernel<Rows, A><<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p);
 }
-}  // namespace kirari::gpu::cuda::rife_native::resident
+}  // namespace kirari::gpu::cuda::conv_native::resident

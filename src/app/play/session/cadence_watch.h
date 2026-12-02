@@ -1,4 +1,4 @@
-// La cadence haute (chantier 0.3 : 165 i/s sur un écran 165 Hz, docs/auto-libre.md) : ce qui bride le mode
+// La cadence haute (chantier 0.3 : 165 i/s sur un écran 165 Hz, docs/interpolation.md) : ce qui bride le mode
 // Rapide quand le GPU suit. Mesure de référence (RTX 4070 Ti, QD-OLED 165 Hz VRR, RIFE 4.25 seul) : un
 // plafond vers 107 i/s avec 3,8 ms de GPU par image créée, donc le calcul n'est pas la limite.
 //

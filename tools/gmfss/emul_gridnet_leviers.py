@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Deux leviers du GridNet de la fusion GMFSS jugés sur processeur avant tout noyau : Winograd et le FP8 (E4M3)
-(docs/gmfss-natif.md, « Winograd et FP8 du GridNet, émulés »).
+(docs/moteurs.md, « Winograd et FP8 du GridNet, émulés »).
 
 Rejoue le GridNet comme emul_mix_native.py (mêmes arrondis FP16 des noyaux : poids en FP16, PReLU de l'entrée
 arrondi au chargement, somme et biais arrondis, résiduel puis PReLU de sortie arrondis), morceau par morceau
@@ -31,7 +31,7 @@ Les entrées du GridNet sont celles de la fusion FP32 (ses tenseurs relevés par
 comme les écrivent les splats et l'IFNet du lecteur.
 
 Les paires de test sont à mouvement fort, puisque le FP8 de GMFSS a été retiré pour une mauvaise image dans les
-gros mouvements (docs/fp8-interpolation.md) : de vraies paires d'images voisines de l'extrait de Re:Zero
+gros mouvements (docs/moteurs.md) : de vraies paires d'images voisines de l'extrait de Re:Zero
 (combat, effets, personnage en course), et deux mouvements de caméra connus sur une image de cet extrait
 (panoramique de 96 pixels ; translation (64, −40), rotation de 2° et un objet qui traverse le décor).
 

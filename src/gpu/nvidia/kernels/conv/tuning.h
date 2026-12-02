@@ -8,7 +8,7 @@ namespace kirari::gpu::cuda {
 struct RifeNativeTuned {
   int piece = 0;
   int layer = 0;
-  RifeNativeSums sums = RifeNativeSums::kF16;
+  ConvSums sums = ConvSums::kF16;
   int kc = 16;
   int ct = 16;
   int rows = 2;

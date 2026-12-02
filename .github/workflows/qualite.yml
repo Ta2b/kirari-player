@@ -1,6 +1,6 @@
 name: Qualité
 
-# Le banc de qualité des réseaux livrés (tools/bench/qualite, docs/banc-qualite.md), sans carte graphique : chaque
+# Le banc de qualité des réseaux livrés (tools/bench/qualite, docs/bancs.md), sans carte graphique : chaque
 # graphe FP16 contre sa référence FP32 et contre la vraie image, sous ONNX Runtime. Il échoue quand un réseau passe
 # sous un seuil de tools/bench/qualite/seuils.json. À la main seulement, comme ci.yml (son en-tête dit pourquoi) :
 # à lancer quand le banc, un script de modèles ou la liste des modèles livrés change, et avant une release (un

@@ -9,7 +9,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-namespace rn = rife_native;
+namespace rn = rife_native;  // la couche de RIFE (nets/rife/plan.h)
 constexpr int kWidth = 480;
 constexpr int kHeight = 272;
 constexpr int kPixels = kWidth * kHeight;
@@ -39,7 +39,7 @@ class BatchEncoder final : public DrbaBatchEncoder {
       layer.ow = kWidth / 2;
       layer.in_ld = first ? 0 : kChannels;
       layer.out_ld = layer.out_ch = layer.cin = kChannels;
-      layer.sums = RifeNativeSums::kF32;
+      layer.sums = ConvSums::kF32;
       layer.activation = !last;
       const auto dense = rn::dense_weights(conv, layer.kind, layer.cin);
       layer.phases = dense.phases;

@@ -1,5 +1,5 @@
 // « Préparer le mode Performance (SPAN FP8) » : la dérivation, chez l'utilisateur et sans Python, du paquet
-// « .span8 » que le cran Performance de SPAN sert par les noyaux CUTLASS (docs/span-fp8-cutlass.md). C'est ce
+// « .span8 » que le cran Performance de SPAN sert par les noyaux CUTLASS (docs/moteurs.md). C'est ce
 // que tools/span/derive_span_fp8.py fait, mais sur la vidéo ouverte et par les noyaux du backend :
 //
 //   1. les poids et le graphe du SPAN choisi sont lus dans son ONNX (le b8f64 de 64 canaux seulement) ;

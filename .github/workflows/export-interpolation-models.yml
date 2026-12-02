@@ -31,7 +31,7 @@ env:
   GMFSS_WHEEL: vsgmfss_fortuna-1.0.0-py3-none-any.whl
   GMFSS_WHEEL_SHA256: b46909bc313bf569e106c791abf040bcdd8c1a9d5127b334caf3dd6ed9e86237
   # RIFE 4.25 lite : l'export ONNX officiel de vs-mlrt (release external-models, 11 plans, FP32), absent de l'archive
-  # d'animejanai-inference d'où viennent les autres RIFE (docs/rife-candidats.md).
+  # d'animejanai-inference d'où viennent les autres RIFE (docs/interpolation.md).
   RIFE_LITE_URL: https://github.com/AmusementClub/vs-mlrt/releases/download/external-models/rife_v4.25_lite.7z
   RIFE_LITE_ARCHIVE_SHA256: 7d53e29fff5e67345b19f4ce97dfd1e34b490eedc752df2236904fda1a13842c
   RIFE_LITE_FP32_SHA256: 026605086bd5782581cb3d846e16eec326d368af109f78cf8113883bff2e9e66

@@ -5,7 +5,7 @@ sous Windows, sur le même PC (double démarrage), avec les mêmes extraits et l
   python3 -I tools/bench/parite.py DOSSIER-LINUX DOSSIER-WINDOWS
   python3 -I tools/bench/parite.py --selftest
 
-Seuils (docs/parite-windows-linux.md) : par extrait, le 99e centile du temps par image sous Windows ne dépasse
+Seuils (docs/bancs.md) : par extrait, le 99e centile du temps par image sous Windows ne dépasse
 pas celui de Linux de plus de 5 %, et Windows ne perd pas plus d'images ; le temps médian, le rendu et
 l'acquisition restent à 10 % près. Sortie 1 dès qu'un seuil est franchi, pour bloquer une publication.
 """

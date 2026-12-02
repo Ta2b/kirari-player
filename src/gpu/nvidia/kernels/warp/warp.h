@@ -11,7 +11,7 @@ namespace kirari::gpu::cuda {
 
 // --- Warp générique (bibliothèque) ---
 //
-// Bibliothèque de warp CUDA, côté hôte (lot E, docs/warp-lib.md) : le warp générique d'une image par un flot
+// Bibliothèque de warp CUDA, côté hôte (lot E, docs/moteurs.md) : le warp générique d'une image par un flot
 // de n'importe quelle source et à n'importe quelle échelle, avec masque de confiance facultatif. Les noyaux
 // spécialisés (la colle de RIFE fusionné) prennent directement les briques de warp.cuh ; ce point
 // d'entrée sert les clients qui n'ont pas besoin d'un noyau à eux : TemporalFix (lot B, étape 2), la

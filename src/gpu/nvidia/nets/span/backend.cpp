@@ -188,7 +188,7 @@ std::expected<void, Refusal> TensorRtBackend::enqueue_span_fp8(SpanFp8Engine& en
 // --- Dérivation native ---
 
 // La dérivation native du paquet « .span8 » dans le backend TensorRT (Backend::derive_span_fp8,
-// docs/span-fp8-cutlass.md) : ce que tools/span/derive_span_fp8.py fait avec ONNX Runtime, mais par les
+// docs/moteurs.md) : ce que tools/span/derive_span_fp8.py fait avec ONNX Runtime, mais par les
 // noyaux CUTLASS mêmes du lecteur.
 //
 //   1. La référence FP16 (nets/span/ref.h) passe les images de calibration et relève le maximum de |valeur|

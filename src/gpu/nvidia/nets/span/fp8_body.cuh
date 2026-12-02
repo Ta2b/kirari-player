@@ -1,7 +1,7 @@
 // Sections : Bords en FP16 ; 3×3 avec ReLU en FP8 ; Corps du réseau.
 //
 // Les bords du SPAN FP8 (conv_1, conv_cat, to_pixel, tous en FP16) par les noyaux du SPAN FP16 natif
-// (docs/span-native16.md, « Le FP8 ») : le dégroupage fondu dans le chargement de conv_1, qui écrit en une
+// (docs/moteurs.md, « Le FP8 ») : le dégroupage fondu dans le chargement de conv_1, qui écrit en une
 // passe l'entrée E4M3 du premier bloc et la tranche 0 de la concaténation ; conv_cat qui lit les quatre
 // tranches ; to_pixel avec DepthToSpace et l'anneau. Les blocs restent les noyaux CUTLASS FP8. Pris par
 // nets/span/fp8_body.cuh quand SpanFp8Weights::native_edges (--span-native).
@@ -389,7 +389,7 @@ void launch_gate(cudaStream_t stream, const Params& p) {
 // Le gabarit du réseau SPAN FP8 (nets/span/net.h) : Ch canaux (64, ou 48 sans rembourrage) et l'algorithme
 // des convolutions 3×3 à Ch canaux d'entrée (BlockAlg : kOptimized, K par position du filtre, ou
 // kFewChannels, K mis à plat). Le SPAN FP16 n'y passe plus : il a ses noyaux natifs (nets/span/native16.cu).
-// Le graphe des noyaux est celui du banc tools/bench/fp8/cutlass/span_net.cu ; voir docs/span-fp8-cutlass.md.
+// Le graphe des noyaux est celui du banc tools/bench/fp8/cutlass/span_net.cu ; voir docs/moteurs.md.
 // Les poids que reçoit upload sont déjà à la largeur Ch (nets/span/fp8_64.cu).
 
 namespace kirari::gpu::cuda {

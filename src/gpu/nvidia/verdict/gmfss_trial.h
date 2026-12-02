@@ -1,5 +1,5 @@
 // Ce que partagent les essais au chargement du GMFSS natif (gmfss_fused_trial.cpp, gmfss_pair_trial.cpp,
-// docs/gmfss-natif.md) : un dessin de test, des tampons d'appareil libérés quoi qu'il arrive, la mesure du
+// docs/moteurs.md) : un dessin de test, des tampons d'appareil libérés quoi qu'il arrive, la mesure du
 // temps (reprise par TemporalFix natif), et le choix commun (gmfss_trial.cpp) du mélange des sommes de chaque
 // morceau (nets/gmfss/mix.h).
 #pragma once

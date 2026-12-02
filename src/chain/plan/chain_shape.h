@@ -23,7 +23,7 @@ int top_factor(const ChainSettings& settings, double display_hz, double source_f
 // Le facteur qui décide l'ordre du warp et de SPAN : celui choisi à la main, ou en Auto le plus haut qu'il
 // peut prendre sur cet écran (top_factor, sans le plafond choisi, qui se change en lecture sans rouvrir la
 // chaîne). L'ordre ne bouge donc pas avec la charge. Contre la vraie image, les deux ordres sont à 0,1 dB
-// l'un de l'autre (tools/bench/qualite/ordre.py, docs/banc-qualite.md) ; un facteur 0 en Auto (B22-03) ferait
+// l'un de l'autre (tools/bench/qualite/ordre.py, docs/bancs.md) ; un facteur 0 en Auto (B22-03) ferait
 // passer par SPAN chaque image créée, six fois de plus par source sur un écran 1080p à 144 ou 165 Hz
 // (C32-01). Écran ou cadence inconnus en Auto : 1, seule la hauteur décide.
 int order_factor(const ChainSettings& settings, double display_hz, double source_fps);

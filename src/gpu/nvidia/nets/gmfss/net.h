@@ -1,7 +1,7 @@
 // Sections : Réseau natif fusionné ; Réseau natif par paire ; IFNet natif.
 //
 // Le GridNet de la fusion de GMFSS Fortuna Union par les noyaux de nets/rife/native.cuh (--gmfss-native,
-// docs/gmfss-natif.md), à la place de sa part du moteur TensorRT de la fusion ; l'IFNet (RIFE 4.26) reste un
+// docs/moteurs.md), à la place de sa part du moteur TensorRT de la fusion ; l'IFNet (RIFE 4.26) reste un
 // moteur TensorRT et lui donne son image. Les entrées sont celles de la fusion, en plans FP16 ; la sortie,
 // les trois plans de l'image au double de la taille, bornés à [0, 1]. En-tête sans std::expected : il est lu
 // par nvcc en C++20.
@@ -69,7 +69,7 @@ class GmfssNativeNet : public GmfssNativeParts {
 
 // --- Réseau natif par paire ---
 
-// Le FeatureNet et le MetricNet natifs de GMFSS (--gmfss-native, docs/gmfss-natif.md), à la place de leur
+// Le FeatureNet et le MetricNet natifs de GMFSS (--gmfss-native, docs/moteurs.md), à la place de leur
 // part du moteur TensorRT de la paire ; GMFlow et l'entrée du MetricNet restent le moteur du « flot »
 // (prepare/gmfss_pair_split.h). Les entrées et les sorties sont celles de la paire, en plans FP16, pour que
 // les splats et la fusion les lisent comme avant. En-tête sans std::expected : il est lu par nvcc en C++20.

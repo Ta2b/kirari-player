@@ -2,8 +2,7 @@
 // une couche (Kind), la forme qu'un réglage choisit pour chacune (Config), le noyau de chaque forme
 // (kernels/conv/pick.cu) et le rangement des poids en FP16 (kernels/conv/weights.cu). Les prologues et
 // épilogues propres à un réseau (la colle et la fin de RIFE) restent dans leur réseau (nets/rife/plan.h).
-// Espace de noms rife_native : historique, gardé pour ne pas toucher soixante fichiers à la fois. Lu par
-// nvcc seulement (C++20).
+// Lu par nvcc seulement (C++20).
 #pragma once
 
 #include <cstddef>
@@ -18,7 +17,7 @@
 #include "gpu/nvidia/kernels/conv/stream.h"
 #include "gpu/nvidia/kernels/conv/sums.h"
 
-namespace kirari::gpu::cuda::rife_native {
+namespace kirari::gpu::cuda::conv_native {
 
 // Les façons de lancer une couche.
 enum class Kind : std::uint8_t {
@@ -68,27 +67,27 @@ struct Extent {
 // registres d'accumulateurs f32 débordent), une ligne par warp en f32 ou en pas 2 (non construits), poids à
 // l'avance seulement en pas 1 (kSame), tranche de 32 ou 64, hors f32 : les ResConv des blocs, où les poids
 // d'une couche large viennent du L2.
-Launch pick_for(RifeNativeSums sums, Kind kind, int kc, int ct, int rows, bool ahead = false);
+Launch pick_for(ConvSums sums, Kind kind, int kc, int ct, int rows, bool ahead = false);
 // ResConv K32 et C32 : une ligne par warp en sommes FP16, deux en sommes FP32.
 // Voir can_reside pour l'interface.
-Launch pick_resident_residual(RifeNativeSums sums);
+Launch pick_resident_residual(ConvSums sums);
 // Formes exactes de l'encodeur : RGB sans rembourrage en mémoire partagée, transposée sans prises nulles.
-Launch pick_compact_encoder(RifeNativeSums sums, Kind kind, const Config& cfg);
+Launch pick_compact_encoder(ConvSums sums, Kind kind, const Config& cfg);
 // Les trois premières convolutions du GridNet peuvent lire les plans de groupes de huit canaux.
-Launch pick_blocked8(RifeNativeSums sums, const Config& cfg);
+Launch pick_blocked8(ConvSums sums, const Config& cfg);
 // Les formes à essayer au réglage : toute tranche, tuile, hauteur et avance qu'un noyau fait, chacune sans
 // découpe de K, et découpée assez pour deux vagues sur sms multiprocesseurs quand sa grille en fait moins
 // (les blocs grossiers, 30 × 17 pixels au 1/32 de 1080p), au plus une part par prise et tranche. Ni
 // l'encodeur ni une couche lue dans l'image ne découpent K : pleine taille, leur grille remplit déjà la
 // carte.
-std::vector<Config> configs(RifeNativeSums sums, Kind kind, const Extent& extent, int sms);
+std::vector<Config> configs(ConvSums sums, Kind kind, const Extent& extent, int sms);
 // La forme en flux (Config::bands > 0) : son noyau, ou nul s'il n'existe pas (3 × 3 de pas 1, tranche de 64
 // et une ligne par warp ; tuile de 64 en sommes f16, de 32 en f16 ou mixtes) ; ses formes à essayer, quand
 // toute l'entrée tient en une tranche (bandes par bloc : conv_stream::band_counts). Le GMFSS natif et les
 // ResConv 64 du RIFE natif les ajoutent à celles de configs.
-Launch pick_stream(RifeNativeSums sums, Kind kind, const Config& cfg);
-std::vector<Config> stream_configs(RifeNativeSums sums, Kind kind, const Extent& extent, int sms);
-const char* sums_name(RifeNativeSums sums);
+Launch pick_stream(ConvSums sums, Kind kind, const Config& cfg);
+std::vector<Config> stream_configs(ConvSums sums, Kind kind, const Extent& extent, int sms);
+const char* sums_name(ConvSums sums);
 // La fin d'une couche à K découpé (reduce_kernel), width : canaux de la grille z.
 void launch_reduce(bool phase, int width, cudaStream_t stream, const Params& p);
 
@@ -108,4 +107,4 @@ Dense dense_weights(const RifeNativeConv& conv, Kind kind, int cin);
 // par tuile.
 std::vector<std::uint32_t> packed_weights(const Dense& dense, int ct);
 
-}  // namespace kirari::gpu::cuda::rife_native
+}  // namespace kirari::gpu::cuda::conv_native

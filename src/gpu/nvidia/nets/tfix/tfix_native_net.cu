@@ -3,7 +3,7 @@
 //
 // TemporalFix natif (tfix_native_net.h) : les couches de chaque morceau planifiées une fois (tranche des
 // canaux d'entrée, tuile des canaux de sortie, K découpé, grille), leurs poids rangés dans l'ordre des
-// fragments B du mma (rife_native::pack), puis un lancement par couche. Les six appuis d'un bloc passent en
+// fragments B du mma (conv_native::pack), puis un lancement par couche. Les six appuis d'un bloc passent en
 // un lot (Params::batch). Les activations entre deux couches alternent entre deux tampons de la zone de
 // travail ; l'entrée d'un ResConv reste donc lisible pour son addition résiduelle. Les sommes partielles
 // d'une couche à K découpé vont dans un troisième tampon, après les deux.
@@ -26,7 +26,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-namespace rn = rife_native;
+namespace cn = conv_native;
 
 // --- Tampons et tailles ---
 
@@ -69,31 +69,31 @@ class Buffer {
 // (la première couche de l'encodeur).
 enum class Kind : std::uint8_t { kSame, kHalf, kImage };
 
-using Launch = void (*)(dim3 grid, int smem, cudaStream_t stream, const rn::BatchParams& p);
+using Launch = void (*)(dim3 grid, int smem, cudaStream_t stream, const cn::BatchParams& p);
 
 // --- Choix et lancement des convolutions ---
 
-template <int Kc, int CT, int S, int Rows, rn::In I, rn::Acc A>
-void launch_one(dim3 grid, int smem, cudaStream_t stream, const rn::BatchParams& p) {
-  rn::conv_kernel<Kc, CT, 3, S, Rows, I, rn::Out::kNhwc, A, false, true>
-      <<<grid, rn::kThreads, static_cast<std::size_t>(smem), stream>>>(p);
+template <int Kc, int CT, int S, int Rows, cn::In I, cn::Acc A>
+void launch_one(dim3 grid, int smem, cudaStream_t stream, const cn::BatchParams& p) {
+  cn::conv_kernel<Kc, CT, 3, S, Rows, I, cn::Out::kNhwc, A, false, true>
+      <<<grid, cn::kThreads, static_cast<std::size_t>(smem), stream>>>(p);
 }
 
 // La tuile de 64 colonnes n'existe qu'en sommes f16 : en f32 ou mixtes, ses 128 registres d'accumulateurs
 // f32 débordent.
-template <int Kc, int S, int Rows, rn::In I, rn::Acc A>
+template <int Kc, int S, int Rows, cn::In I, cn::Acc A>
 Launch by_tile(int ct) {
   if (ct == 16) return launch_one<Kc, 16, S, Rows, I, A>;
   if (ct == 32) return launch_one<Kc, 32, S, Rows, I, A>;
-  if constexpr (A == rn::Acc::kF16) {
+  if constexpr (A == cn::Acc::kF16) {
     if (ct == 64) return launch_one<Kc, 64, S, Rows, I, A>;
   }
   return nullptr;
 }
 
-template <rn::Acc A>
+template <cn::Acc A>
 Launch pick(Kind kind, int kc, int ct) {
-  using rn::In;
+  using cn::In;
   switch (kind) {
     case Kind::kSame:
       if (kc == 16) return by_tile<16, 1, 2, In::kNhwc, A>(ct);
@@ -118,12 +118,12 @@ int stride_of(Kind kind) {
   return kind == Kind::kSame ? 1 : 2;
 }
 
-// La fin d'une couche à K découpé (rife_native::reduce_kernel), une image du lot par blockIdx.y ; width :
+// La fin d'une couche à K découpé (conv_native::reduce_kernel), une image du lot par blockIdx.y ; width :
 // canaux de la grille z d'une image.
-void launch_reduce(int width, int batch, cudaStream_t stream, const rn::BatchParams& p) {
+void launch_reduce(int width, int batch, cudaStream_t stream, const cn::BatchParams& p) {
   const long count = static_cast<long>(p.oh) * p.ow * (width / 8);
   const dim3 grid(static_cast<unsigned>((count + 255) / 256), static_cast<unsigned>(batch));
-  rn::reduce_kernel<rn::Out::kNhwc, true><<<grid, 256, 0, stream>>>(p, width);
+  cn::reduce_kernel<cn::Out::kNhwc, true><<<grid, 256, 0, stream>>>(p, width);
 }
 
 // Les traits de l'encodeur : sa dernière convolution (par pixel au pas 8, 4 canaux, ih × iw) agrandie à
@@ -271,7 +271,7 @@ bool build_single(const Folded& folded, Layer& layer, std::string& error) {
 
 class Net final : public TfixNativeNet {
  public:
-  explicit Net(RifeNativeSums sums) : sums_(sums) {
+  explicit Net(ConvSums sums) : sums_(sums) {
     int device = 0;
     if (cudaGetDevice(&device) == cudaSuccess)
       static_cast<void>(cudaDeviceGetAttribute(&sms_, cudaDevAttrMultiProcessorCount, device));
@@ -341,7 +341,7 @@ class Net final : public TfixNativeNet {
     }
     return most;
   }
-  RifeNativeSums sums() const override { return sums_; }
+  ConvSums sums() const override { return sums_; }
 
   cudaError_t encode(cudaStream_t stream, const void* image, void* traits, void* workspace) const override {
     if (pieces_.empty() || pieces_[0].layers.empty()) return cudaErrorInvalidValue;
@@ -394,7 +394,7 @@ class Net final : public TfixNativeNet {
       error = "résiduel entre deux pas différents";
       return false;
     }
-    rn::Dense dense;
+    cn::Dense dense;
     dense.cout = cout;
     dense.cin = cin;
     dense.w.resize(static_cast<std::size_t>(cout) * 9 * cin);
@@ -403,7 +403,7 @@ class Net final : public TfixNativeNet {
         for (int c = 0; c < cin; ++c)
           dense.w[(static_cast<std::size_t>(n) * 9 + tap) * cin + c] =
               __float2half_rn(folded.weight(n, tap, c));
-    const std::vector<std::uint32_t> packed = rn::packed_weights(dense, layer.ct);
+    const std::vector<std::uint32_t> packed = cn::packed_weights(dense, layer.ct);
     std::vector<float> biases;
     for (int o = 0; o < cout; ++o) biases.push_back(folded.bias(o));
     if (layer.activation) {
@@ -414,18 +414,18 @@ class Net final : public TfixNativeNet {
     if (!sent(layer.w.upload(packed.data(), packed.size() * sizeof(std::uint32_t))) ||
         !sent(layer.bias.upload(biases.data(), biases.size() * sizeof(float))))
       return false;
-    layer.launch = sums_ == RifeNativeSums::kF16     ? pick<rn::Acc::kF16>(layer.kind, layer.kc, layer.ct)
-                   : sums_ == RifeNativeSums::kMixed ? pick<rn::Acc::kMixed>(layer.kind, layer.kc, layer.ct)
-                                                     : pick<rn::Acc::kF32>(layer.kind, layer.kc, layer.ct);
+    layer.launch = sums_ == ConvSums::kF16     ? pick<cn::Acc::kF16>(layer.kind, layer.kc, layer.ct)
+                   : sums_ == ConvSums::kMixed ? pick<cn::Acc::kMixed>(layer.kind, layer.kc, layer.ct)
+                                               : pick<cn::Acc::kF32>(layer.kind, layer.kc, layer.ct);
     if (layer.launch == nullptr) {
       error = "aucun noyau pour cette couche";
       return false;
     }
     const int rows = rows_of(layer.kind);
-    const int th = rn::kWarps * rows;
-    layer.grid = dim3(static_cast<unsigned>((layer.ow + rn::kTW - 1) / rn::kTW),
+    const int th = cn::kWarps * rows;
+    layer.grid = dim3(static_cast<unsigned>((layer.ow + cn::kTW - 1) / cn::kTW),
                       static_cast<unsigned>((layer.oh + th - 1) / th), static_cast<unsigned>(layer.tiles));
-    layer.smem = rn::smem_bytes(layer.kc, layer.ct, 3, stride_of(layer.kind), rows);
+    layer.smem = cn::smem_bytes(layer.kc, layer.ct, 3, stride_of(layer.kind), rows);
     layer.ksplit = split_for(layer, batch);
     layer.grid.z *= static_cast<unsigned>(layer.ksplit * batch);
     if (layer.ksplit > 1) {
@@ -449,11 +449,11 @@ class Net final : public TfixNativeNet {
   // La plus large tuile de sortie (64, ou 32 en f32) qui laisse assez de blocs pour remplir la carte (deux
   // vagues), lot compris.
   int choose_tile(const Layer& layer, int cout, int batch) const {
-    const int th = rn::kWarps * rows_of(layer.kind);
+    const int th = cn::kWarps * rows_of(layer.kind);
     const long cells =
-        static_cast<long>((layer.ow + rn::kTW - 1) / rn::kTW) * ((layer.oh + th - 1) / th) * batch;
+        static_cast<long>((layer.ow + cn::kTW - 1) / cn::kTW) * ((layer.oh + th - 1) / th) * batch;
     for (const int ct : {64, 32}) {
-      if ((sums_ != RifeNativeSums::kF16 && ct == 64) || cout % ct != 0) continue;
+      if ((sums_ != ConvSums::kF16 && ct == 64) || cout % ct != 0) continue;
       if (cells * (cout / ct) >= 2L * sms_) return ct;
     }
     return 16;
@@ -481,7 +481,7 @@ class Net final : public TfixNativeNet {
         from = to;
         continue;
       }
-      rn::BatchParams p;
+      cn::BatchParams p;
       p.in = from;
       p.in_ld = layer.in_ld;
       p.in_plane = static_cast<long>(layer.ih) * layer.iw;
@@ -512,7 +512,7 @@ class Net final : public TfixNativeNet {
     return cudaGetLastError();
   }
 
-  RifeNativeSums sums_;
+  ConvSums sums_;
   int sms_ = 1;
   std::vector<Piece> pieces_;
   std::unique_ptr<TfixHead> head_;
@@ -521,7 +521,7 @@ class Net final : public TfixNativeNet {
 }  // namespace
 
 std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativePiece>& pieces, int height,
-                                                     int width, RifeNativeSums sums, std::string& error) {
+                                                     int width, ConvSums sums, std::string& error) {
   if (pieces.size() != 2 + kernels::kTfixLevels || !kernels::tfix_size_valid(height, width)) {
     error = "l'encodeur, trois blocs et la tête attendus, à une taille paire";
     return nullptr;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Banc du MLP natif de GMFlow contre le même MLP sous TensorRT (docs/gmflow-natif.md, « MLP natif (PR 3) »), sur la
+# Banc du MLP natif de GMFlow contre le même MLP sous TensorRT (docs/moteurs.md, « MLP natif (PR 3) »), sur la
 # carte : c'est la mesure qui décide si GMFlow natif continue (le seuil est dans la doc ; le script mesure et dit
 # chaque ligne face au seuil, sans rien conclure d'autre).
 #   flock ~/kirari-reports/gpu-bench.lock tools/gmfss/gmflow_mlp_banc.sh PAIRE_FP16.onnx DOSSIER [ENTREES]

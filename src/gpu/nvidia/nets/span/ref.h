@@ -1,6 +1,6 @@
 // Le SPAN entier en FP16, par les mêmes convolutions CUTLASS que le réseau FP8 (nets/span/net.h) mais sans
 // aucune quantification : la référence de la dérivation native du paquet « .span8 »
-// (docs/span-fp8-cutlass.md). Elle sert deux fois : à relever le maximum de |valeur| de chacun des 25
+// (docs/moteurs.md). Elle sert deux fois : à relever le maximum de |valeur| de chacun des 25
 // tenseurs que le réseau FP8 quantifie (la calibration, sur des images réelles : mêmes définitions que
 // tools/span/derive_span_fp8.py, qui les relève en FP32 sur ONNX Runtime), et à produire la sortie contre
 // laquelle la sortie FP8 est jugée.

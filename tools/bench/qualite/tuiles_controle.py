@@ -15,7 +15,7 @@ moyen des trois plans, niveaux 8 bits) et écart moyen, pour chaque image repris
 porte : pire bloc sous 1 niveau, et l'écart moyen des images par tuiles face à celui des reprises entières (la
 tolérance du lot A).
 
---scintillement : la porte de stabilité des tuiles (docs/tuiles-span.md), que le PC ne peut pas mesurer (l'export,
+--scintillement : la porte de stabilité des tuiles (docs/moteurs.md), que le PC ne peut pas mesurer (l'export,
 seule sortie que lit scintillement.py, ne passe jamais par tuiles). Les deux suites, calculée entière et composée, se
 mesurent comme deux exports par scintillement.run, la source étant la luma agrandie et le flux celui que le PC a
 exporté (k.flux, nvof_dump --one-way : l'aller seulement, sans le contrôle aller-retour ; le masque « sûr » reste
