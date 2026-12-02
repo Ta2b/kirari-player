@@ -53,7 +53,6 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   s.flash_guard = false;
   s.face_skin = true;
   s.surface_white = 80;
-  s.smooth_motion = true;
   s.motion_engine = MotionEngine::DistilDrba;
   s.rife_model = "rife_v4.22_lite.onnx";
   s.keep_poses = true;
@@ -772,4 +771,12 @@ TEST_CASE("Délai audio mémorisé par appareil, relu de play.toml (P2.7)", "[ap
   CHECK(reread->audio_device_delays_ms.at("Casque Bluetooth") == 240);
   CHECK(*reread == s);
   std::filesystem::remove(path);
+}
+
+TEST_CASE("Smooth Motion retiré : un ancien play.toml qui l'allumait se relit", "[app][settings]") {
+  using namespace kirari::app::play;
+  const auto old = parse_settings("version = 1\n[interpolation]\nrife = 3\nsmooth_motion = true\n");
+  REQUIRE(old);
+  CHECK(old->rife_factor == 3);
+  CHECK(format_settings(*old).find("smooth_motion") == std::string::npos);
 }

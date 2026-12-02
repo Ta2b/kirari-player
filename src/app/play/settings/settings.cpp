@@ -457,7 +457,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.oled_care = wanted.oled_care;
   s.steady_cadence = wanted.steady_cadence;
   s.stats = wanted.stats;
-  // La carte, le dossier et la précision des moteurs, Smooth Motion : posés au lancement, ils attendent
+  // La carte, le dossier et la précision des moteurs : posés au lancement, ils attendent
   // « Appliquer », qui relance le lecteur (change_between : Restart). La peau des visages relance l'analyse
   // des plans : elle attend la réouverture.
   // Ce qui demande un autre anneau ou un autre ordre du warp attend la réouverture, d'un bloc : la cadence
@@ -601,9 +601,6 @@ std::vector<std::string> restart_reasons(const PlaySettings& running, const Play
   if (running.engines_dir != wanted.engines_dir) out.emplace_back(i18n::tr("the engines folder changes"));
   if (running.fast_precision != wanted.fast_precision)
     out.emplace_back(i18n::tr("Vulkan engines are built again with the new precision"));
-  if (running.smooth_motion != wanted.smooth_motion)
-    out.emplace_back(wanted.smooth_motion ? i18n::tr("NVIDIA Smooth Motion turns on")
-                                          : i18n::tr("NVIDIA Smooth Motion turns off"));
   return out;
 }
 

@@ -38,9 +38,8 @@ constexpr bool screen_card_warns(const ScreenCard& card, int display_height, dou
 }
 
 // À l'ouverture de la chaîne : la carte de l'écran au journal, et une phrase pour l'écran la première fois
-// que la recopie coûte (C37-07) ; Smooth Motion demandé sur une carte ou un pilote qui ne le fait pas, au
-// journal (C37-03).
+// que la recopie coûte (C37-07).
 std::optional<i18n::Translated> note_render_device(SDL_Window* window, std::string_view connector,
-                                                   const GpuDevice& render, bool smooth_motion);
+                                                   const GpuDevice& render);
 
 }  // namespace kirari::app::play

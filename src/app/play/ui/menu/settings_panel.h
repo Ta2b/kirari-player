@@ -77,7 +77,6 @@ struct SettingsChoices {
   std::string default_rife_model;        // celui qu'un nom vide désigne
   std::string rife_folder;               // le dossier des modèles RIFE (et de DistilDRBA)
   std::function<void(SettingsChoices&, const PlaySettings&)> refresh_motion_models;
-  bool nvidia = false;        // GPU NVIDIA : Smooth Motion n'est offert qu'à lui
   bool tensor_cores = false;  // une NVIDIA RTX (GpuFacts) : les conseils de card_advice.h
   bool hdr_output = true;     // l'écran reçoit du PQ (sinon ni HDR natif ni grade)
   int auto_peak = 0;          // pic automatique de l'écran, en nits
@@ -108,7 +107,6 @@ struct SettingsChoices {
   std::string explored_rife_model;
   std::string gpu_name;           // la carte
   bool span_fp8 = false;          // span_fp8_default : le b8f64 en FP8 par défaut (Machine::span_fp8)
-  std::string driver_version;     // le pilote, lisible (« 580.82.07 ») : Smooth Motion (C37-03)
   std::vector<std::string> gpus;  // toutes les cartes du système : le choix n'est montré qu'à partir de deux
   struct AudioOut {
     std::string name;

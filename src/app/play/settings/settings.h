@@ -289,7 +289,7 @@ std::string ignored_values_note(const std::vector<std::string>& ignored);
 // --- Coût d'un changement ---
 
 // Ce qu'un changement de réglages demande : rien, en direct, rouvrir la vidéo au même endroit, ou relancer le
-// lecteur sur la vidéo au même endroit (la carte, le dossier ou la précision des moteurs, Smooth Motion :
+// lecteur sur la vidéo au même endroit (la carte, le dossier ou la précision des moteurs :
 // posés au lancement). Le panneau le dit de la même manière pour tous, avant d'appliquer.
 enum class ChangeCost : std::uint8_t { None, Live, Reopen, Restart };
 struct Change {

@@ -219,10 +219,6 @@ struct ChainSettings {
   PrecisionTier motion_precision = PrecisionTier::Balanced;
   // Le warp avant ou après SPAN (SpanOrder) ; Auto par défaut. Recharge la chaîne.
   SpanOrder span_order = SpanOrder::Auto;
-  // Smooth Motion du pilote NVIDIA (RTX 40 et 50, pilote ≥ 580) : sa couche Vulkan double les
-  // images présentées, au-dessus de RIFE (×3 puis ×2 : 72 → 144 images par seconde). Posé au
-  // lancement, avant l'instance Vulkan : le changer relance le lecteur (change_between : Restart).
-  bool smooth_motion = false;
   // Le pic visé par le grade HDR, en nits (section hdr de play.toml) ; 0 : la crête que l'écran annonce.
   int true_hdr_peak = 0;
   // La sortie HDR voulue (HdrMode) ; hdr_native en découle à chaque ouverture et suit le système en Auto et
@@ -249,11 +245,6 @@ inline bool poses_kept(const ChainSettings& s) {
 // Le facteur d'interpolation des réglages.
 inline Factor factor_of(const ChainSettings& s) {
   return {.num = s.rife_factor, .den = s.rife_factor_den};
-}
-
-inline bool smooth_motion_rife(const ChainSettings& s) {
-  const Factor factor = factor_of(s);
-  return s.motion_engine == MotionEngine::Rife && factor.num >= 2 * factor.den;
 }
 
 // SPAN tourne-t-il, et à quelle taille la chaîne travaille-t-elle, pour une source de cette taille ? Les

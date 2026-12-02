@@ -51,18 +51,16 @@ struct TempDir {
 
 }  // namespace
 
-TEST_CASE("Export : la chaîne sans HDR adaptatif, grade ni Smooth Motion", "[app][export]") {
+TEST_CASE("Export : la chaîne sans HDR adaptatif ni grade", "[app][export]") {
   kirari::app::play::FrenchUi french;
   PlaySettings s;
   s.hdr_native = true;
   s.grade = true;
-  s.smooth_motion = true;
   s.rife_factor = 4;
   s.rife_auto = false;
   const PlaySettings out = export_chain(s);
   CHECK_FALSE(out.hdr_native);
   CHECK_FALSE(out.grade);
-  CHECK_FALSE(out.smooth_motion);
   CHECK(out.upscale == s.upscale);
   CHECK(out.rife_factor == 4);
   CHECK(out.work_height == s.work_height);
