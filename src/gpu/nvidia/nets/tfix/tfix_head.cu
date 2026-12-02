@@ -25,7 +25,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-namespace rn = rife_native;
+namespace cn = conv_native;
 
 constexpr int kC = 32;           // canaux de l'entrée (25 complétés) et du milieu
 constexpr int kStride = kC + 8;  // pas d'un point en mémoire partagée : les lignes de ldmatrix sur des
@@ -70,7 +70,7 @@ __device__ __forceinline__ __half2 activated(float2 v, float2 bias, float2 slope
 // Une convolution 3 × 3 de 32 vers 32 canaux, activation comprise, de src (IW points de large) vers dst
 // (OW × OH) ; (gx0, gy0) : le point de l'image du premier point de dst. Chaque warp prend deux fragments m16
 // à la fois.
-template <rn::Acc A, int IW, int OW, int OH>
+template <cn::Acc A, int IW, int OW, int OH>
 __device__ __forceinline__ void conv(const __half* src, __half* dst, const uint2* w, const float* bias,
                                      const float* slope, int gx0, int gy0, int h, int width) {
   constexpr int kM = OW * OH;
@@ -79,7 +79,7 @@ __device__ __forceinline__ void conv(const __half* src, __half* dst, const uint2
   const int warp = static_cast<int>(threadIdx.x) >> 5;
   const int g = lane >> 2;
   const int q = lane & 3;
-  const std::uint32_t base = rn::smem_u32(src);
+  const std::uint32_t base = cn::smem_u32(src);
   for (int f0 = 2 * warp; f0 < kF; f0 += 2 * kWarps) {
     std::uint32_t row[2];
 #pragma unroll
@@ -88,7 +88,7 @@ __device__ __forceinline__ void conv(const __half* src, __half* dst, const uint2
       row[m] =
           base + static_cast<std::uint32_t>((((pix / OW) * IW + pix % OW) * kStride + (lane >> 4) * 8) * 2);
     }
-    rn::Frag<A> acc[2][kNt];
+    cn::Frag<A> acc[2][kNt];
 #pragma unroll
     for (int m = 0; m < 2; ++m)
 #pragma unroll
@@ -104,7 +104,7 @@ __device__ __forceinline__ void conv(const __half* src, __half* dst, const uint2
 #pragma unroll
         for (int m = 0; m < 2; ++m) {
           std::uint32_t a[4];
-          rn::ldmatrix4(a, row[m] + shift + static_cast<std::uint32_t>(kc * 32));
+          cn::ldmatrix4(a, row[m] + shift + static_cast<std::uint32_t>(kc * 32));
 #pragma unroll
           for (int nt = 0; nt < kNt; ++nt) acc[m][nt].mma(a, b[nt].x, b[nt].y);
         }
@@ -136,7 +136,7 @@ __device__ __forceinline__ void conv(const __half* src, __half* dst, const uint2
   }
 }
 
-template <rn::Acc A>
+template <cn::Acc A>
 __global__ void __launch_bounds__(kThreads, 2) head_kernel(HeadParams p) {
   __shared__ __align__(16) __half big[kInW * kInH * kStride];  // l'entrée, puis la deuxième activation
   __shared__ __align__(16) __half mid[kM1W * kM1H * kStride];
@@ -154,9 +154,9 @@ __global__ void __launch_bounds__(kThreads, 2) head_kernel(HeadParams p) {
     const int gy = ty0 - 3 + point / kInW;
     const bool ok = gx >= 0 && gx < p.w && gy >= 0 && gy < p.h;
     const __half* from = ok ? in + (static_cast<long>(gy) * p.w + gx) * kC + part * 8 : in;
-    rn::cp_async16(rn::smem_u32(big + point * kStride + part * 8), from, ok);
+    cn::cp_async16(cn::smem_u32(big + point * kStride + part * 8), from, ok);
   }
-  rn::cp_async_wait_all();
+  cn::cp_async_wait_all();
   __syncthreads();
   conv<A, kInW, kM1W, kM1H>(big, mid, p.w1, p.bias1, p.slope1, tx0 - 2, ty0 - 2, p.h, p.w);
   __syncthreads();
@@ -267,7 +267,7 @@ bool shaped(const RifeNativeConv& conv, int cin_min, int cout, bool activation) 
 
 class Head final : public TfixHead {
  public:
-  explicit Head(RifeNativeSums sums) : sums_(sums) {}
+  explicit Head(ConvSums sums) : sums_(sums) {}
 
   bool build(const RifeNativePiece& head, std::string& error) {
     const RifeNativeConv& last_conv = head[2];
@@ -299,29 +299,28 @@ class Head final : public TfixHead {
     const dim3 grid(static_cast<unsigned>((w + kTW - 1) / kTW), static_cast<unsigned>((h + kTH - 1) / kTH),
                     static_cast<unsigned>(batch));
     switch (sums_) {
-      case RifeNativeSums::kF16:
-        head_kernel<rn::Acc::kF16><<<grid, kThreads, 0, stream>>>(p);
+      case ConvSums::kF16:
+        head_kernel<cn::Acc::kF16><<<grid, kThreads, 0, stream>>>(p);
         break;
-      case RifeNativeSums::kMixed:
-        head_kernel<rn::Acc::kMixed><<<grid, kThreads, 0, stream>>>(p);
+      case ConvSums::kMixed:
+        head_kernel<cn::Acc::kMixed><<<grid, kThreads, 0, stream>>>(p);
         break;
-      case RifeNativeSums::kF32:
-        head_kernel<rn::Acc::kF32><<<grid, kThreads, 0, stream>>>(p);
+      case ConvSums::kF32:
+        head_kernel<cn::Acc::kF32><<<grid, kThreads, 0, stream>>>(p);
         break;
     }
     return cudaGetLastError();
   }
 
  private:
-  RifeNativeSums sums_;
+  ConvSums sums_;
   Buffer w1_, w2_, bias1_, bias2_, slope1_, slope2_, w3_;
   float bias3_ = 0.F;
 };
 
 }  // namespace
 
-std::unique_ptr<TfixHead> TfixHead::create(const RifeNativePiece& head, RifeNativeSums sums,
-                                           std::string& error) {
+std::unique_ptr<TfixHead> TfixHead::create(const RifeNativePiece& head, ConvSums sums, std::string& error) {
   if (head.size() != 3 || !shaped(head[0], 17, kC, true) || !shaped(head[1], kC, kC, true) ||
       !shaped(head[2], kC, 1, false)) {
     error = "tête : ni 25 → 32, 32 → 32 activées, ni 32 → 1";

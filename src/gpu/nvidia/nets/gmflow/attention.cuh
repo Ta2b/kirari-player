@@ -27,8 +27,8 @@
 
 namespace kirari::gpu::cuda::gmflow_attention {
 
-namespace rn = rife_native;
-using rn::Acc;
+namespace cn = conv_native;
+using cn::Acc;
 
 inline constexpr int kD = 128;
 inline constexpr int kQkv = 3 * kD;
@@ -102,7 +102,7 @@ __device__ __forceinline__ void ldmatrix4_trans(std::uint32_t (&a)[4], std::uint
 }
 
 __device__ __forceinline__ std::uint32_t half2_bits(float lo, float hi) {
-  const __half2 h = rn::to_half2(lo, hi);
+  const __half2 h = cn::to_half2(lo, hi);
   return *reinterpret_cast<const std::uint32_t*>(&h);
 }
 
@@ -137,22 +137,22 @@ __global__ void __launch_bounds__(kThreads) qkv_kernel(QkvParams p) {
   const int chunk = static_cast<int>(threadIdx.x) & 15;
   for (int row = static_cast<int>(threadIdx.x) >> 4; row < kRows; row += kThreads / 16) {
     const bool ok = first + row < p.tokens;
-    rn::cp_async16(rn::smem_u32(s + row * kLds + chunk * 8), ok ? in + (first + row) * kD + chunk * 8 : in,
+    cn::cp_async16(cn::smem_u32(s + row * kLds + chunk * 8), ok ? in + (first + row) * kD + chunk * 8 : in,
                    ok);
   }
   cp_async_commit();
   cp_async_wait<0>();
   __syncthreads();
-  rn::Frag<A> acc[2 * kPairs];
+  cn::Frag<A> acc[2 * kPairs];
 #pragma unroll
   for (int nt = 0; nt < 2 * kPairs; ++nt) acc[nt].clear();
   const std::uint32_t base =
-      rn::smem_u32(s) + static_cast<std::uint32_t>(((warp * 16 + (lane & 15)) * kLds + (lane >> 4) * 8) * 2);
+      cn::smem_u32(s) + static_cast<std::uint32_t>(((warp * 16 + (lane & 15)) * kLds + (lane >> 4) * 8) * 2);
   const uint4* w = p.w + static_cast<long>(part) * kSteps * kPairs * 32 + lane;
 #pragma unroll
   for (int ks = 0; ks < kSteps; ++ks) {
     std::uint32_t a[4];
-    rn::ldmatrix4(a, base + static_cast<std::uint32_t>(ks * 32));
+    cn::ldmatrix4(a, base + static_cast<std::uint32_t>(ks * 32));
 #pragma unroll
     for (int np = 0; np < kPairs; ++np) {
       const uint4 b = __ldg(w + (ks * kPairs + np) * 32);
@@ -175,7 +175,7 @@ __global__ void __launch_bounds__(kThreads) qkv_kernel(QkvParams p) {
         v.y += b.y;
       }
       *reinterpret_cast<__half2*>(s + (warp * 16 + g + 8 * h) * kLds + nt * 8 + 2 * t) =
-          rn::to_half2(v.x, v.y);
+          cn::to_half2(v.x, v.y);
     }
   __syncthreads();
   constexpr int kOut = kProjection ? kD : kQkv;
@@ -210,7 +210,7 @@ __device__ __forceinline__ void load_rows(__half* s, int* regions, const AttnPar
     int region = -1;
     const int token = ok ? attention_token<Indexed>(p.grid, window, t, index, region) : 0;
     const __half* from = qkv + static_cast<long>(token) * kQkv + part * kD + chunk * 8;
-    rn::cp_async16(rn::smem_u32(s + row * kLds + chunk * 8), from, ok);
+    cn::cp_async16(cn::smem_u32(s + row * kLds + chunk * 8), from, ok);
     if (regions != nullptr && chunk == 0) regions[row] = ok ? region : -1;
   }
 }
@@ -218,20 +218,20 @@ __device__ __forceinline__ void load_rows(__half* s, int* regions, const AttnPar
 // S = Q Kᵀ d'une tuile pour les 16 requêtes du warp : q les fragments A de Q (8 pas sur les canaux), sk la
 // tuile K.
 template <int Groups>
-__device__ __forceinline__ void scores(rn::Frag<Acc::kF32> (&s)[Groups], const std::uint32_t (&q)[kSteps][4],
+__device__ __forceinline__ void scores(cn::Frag<Acc::kF32> (&s)[Groups], const std::uint32_t (&q)[kSteps][4],
                                        const __half* sk, int lane) {
 #pragma unroll
   for (int nt = 0; nt < Groups; ++nt) s[nt].clear();
   // ldmatrix.x4 : clés 16 · np + (lane / 16) · 8 + lane mod 8, canaux 16 · ks + ((lane / 8) mod 2) · 8.
   const std::uint32_t base =
-      rn::smem_u32(sk) +
+      cn::smem_u32(sk) +
       static_cast<std::uint32_t>((((lane >> 4) * 8 + (lane & 7)) * kLds + ((lane >> 3) & 1) * 8) * 2);
 #pragma unroll
   for (int ks = 0; ks < kSteps; ++ks)
 #pragma unroll
     for (int np = 0; np < Groups / 2; ++np) {
       std::uint32_t b[4];
-      rn::ldmatrix4(b, base + static_cast<std::uint32_t>((np * 16 * kLds + ks * 16) * 2));
+      cn::ldmatrix4(b, base + static_cast<std::uint32_t>((np * 16 * kLds + ks * 16) * 2));
       s[2 * np].mma(q[ks], b[0], b[1]);
       s[2 * np + 1].mma(q[ks], b[2], b[3]);
     }
@@ -241,8 +241,8 @@ __device__ __forceinline__ void scores(rn::Frag<Acc::kF32> (&s)[Groups], const s
 // (rangées g et g + 8), O remis à l'échelle, P arrondi en FP16 dans les fragments A du mma P · V
 // (un pas de MMA par tranche de 16 clés).
 template <int KeyRows>
-__device__ __forceinline__ void online_softmax(rn::Frag<Acc::kF32> (&s)[KeyRows / 8],
-                                               rn::Frag<Acc::kF32> (&o)[2 * kPairs],
+__device__ __forceinline__ void online_softmax(cn::Frag<Acc::kF32> (&s)[KeyRows / 8],
+                                               cn::Frag<Acc::kF32> (&o)[2 * kPairs],
                                                std::uint32_t (&pa)[KeyRows / 16][4], float (&m)[2],
                                                float (&l)[2], const int (&qreg)[2], const int* kreg,
                                                const AttnParams& p, int lane) {
@@ -292,11 +292,11 @@ __device__ __forceinline__ void online_softmax(rn::Frag<Acc::kF32> (&s)[KeyRows 
 // O += P V d'une tuile. ldmatrix.x4.trans : clés 16 · kk + ((lane / 8) mod 2) · 8 + lane mod 8, canaux
 // 16 · cp + (lane / 16) · 8 ; b0, b1 de la tuile n8 2cp puis de 2cp + 1.
 template <int KeyRows>
-__device__ __forceinline__ void accumulate_pv(rn::Frag<Acc::kF32> (&o)[2 * kPairs],
+__device__ __forceinline__ void accumulate_pv(cn::Frag<Acc::kF32> (&o)[2 * kPairs],
                                               const std::uint32_t (&pa)[KeyRows / 16][4], const __half* sv,
                                               int lane) {
   const std::uint32_t base =
-      rn::smem_u32(sv) +
+      cn::smem_u32(sv) +
       static_cast<std::uint32_t>(((((lane >> 3) & 1) * 8 + (lane & 7)) * kLds + (lane >> 4) * 8) * 2);
 #pragma unroll
   for (int kk = 0; kk < KeyRows / 16; ++kk)
@@ -312,14 +312,14 @@ __device__ __forceinline__ void accumulate_pv(rn::Frag<Acc::kF32> (&o)[2 * kPair
 // Les scores hors fenêtre valent -inf et leur poids est nul : la fin se limite aux lignes utiles.
 template <int KeyRows>
 __device__ __forceinline__ void short_tile(bool active, const std::uint32_t (&q)[kSteps][4],
-                                           rn::Frag<Acc::kF32> (&o)[2 * kPairs], float (&m)[2], float (&l)[2],
+                                           cn::Frag<Acc::kF32> (&o)[2 * kPairs], float (&m)[2], float (&l)[2],
                                            const int (&qreg)[2], const int* kreg, const AttnParams& p,
                                            const __half* sk, const __half* sv, int lane) {
   cp_async_wait<1>();
   __syncthreads();
   std::uint32_t pa[KeyRows / 16][4];
   if (active) {
-    rn::Frag<Acc::kF32> s[KeyRows / 8];
+    cn::Frag<Acc::kF32> s[KeyRows / 8];
     scores(s, q, sk, lane);
     online_softmax<KeyRows>(s, o, pa, m, l, qreg, kreg, p, lane);
   }
@@ -337,7 +337,7 @@ __device__ __forceinline__ float quad_sum(float v) {
 // Borne Normalized: les colonnes sont traitées par groupes de 32. Chaque tuile convertit le
 // dénominateur précédent remis à l'échelle et le réciproque courant avant le mélange FP16.
 template <int KeyRows>
-__device__ __forceinline__ void normalized_softmax(const rn::Frag<Acc::kF32> (&s)[KeyRows / 8],
+__device__ __forceinline__ void normalized_softmax(const cn::Frag<Acc::kF32> (&s)[KeyRows / 8],
                                                    std::uint32_t (&pa)[KeyRows / 16][4], float (&m)[2],
                                                    float (&l)[2], __half2 (&old_scale)[2],
                                                    __half2 (&new_scale)[2], const int (&qreg)[2],
@@ -371,9 +371,9 @@ __device__ __forceinline__ void normalized_softmax(const rn::Frag<Acc::kF32> (&s
       sum += x[i];
     }
     l[h] = previous + quad_sum(sum);
-    old_scale[h] = rn::to_half2(previous, previous);
+    old_scale[h] = cn::to_half2(previous, previous);
     const float inv = 1.F / l[h];
-    new_scale[h] = rn::to_half2(inv, inv);
+    new_scale[h] = cn::to_half2(inv, inv);
 #pragma unroll
     for (int kk = 0; kk < KeyRows / 16; ++kk) {
       pa[kk][h] = half2_bits(x[4 * kk], x[4 * kk + 1]);
@@ -383,16 +383,16 @@ __device__ __forceinline__ void normalized_softmax(const rn::Frag<Acc::kF32> (&s
 }
 
 template <int KeyRows>
-__device__ __forceinline__ void normalized_pv(rn::Frag<Acc::kF16> (&o)[2 * kPairs],
+__device__ __forceinline__ void normalized_pv(cn::Frag<Acc::kF16> (&o)[2 * kPairs],
                                               const std::uint32_t (&pa)[KeyRows / 16][4],
                                               const __half2 (&old_scale)[2], const __half2 (&new_scale)[2],
                                               const __half* sv, int lane) {
   const std::uint32_t base =
-      rn::smem_u32(sv) +
+      cn::smem_u32(sv) +
       static_cast<std::uint32_t>(((((lane >> 3) & 1) * 8 + (lane & 7)) * kLds + (lane >> 4) * 8) * 2);
 #pragma unroll
   for (int cp = 0; cp < kPairs; ++cp) {
-    rn::Frag<Acc::kF16> z[2];
+    cn::Frag<Acc::kF16> z[2];
     z[0].clear();
     z[1].clear();
 #pragma unroll
@@ -417,7 +417,7 @@ __device__ __forceinline__ void normalized_pv(rn::Frag<Acc::kF16> (&o)[2 * kPair
 // L'épilogue : O / l en FP16, fusion, LayerNorm, résiduel, écriture. tokens : l'indice dans l'image des
 // rangées g et g + 8 du warp (-1 : au-delà de la fenêtre).
 template <Acc A, Acc PV>
-__device__ __forceinline__ void finish(rn::Frag<PV> (&o)[2 * kPairs], const float (&l)[2],
+__device__ __forceinline__ void finish(cn::Frag<PV> (&o)[2 * kPairs], const float (&l)[2],
                                        const int (&tokens)[2], const AttnParams& p, int batch, int lane) {
   const float inv[2] = {1.F / quad_sum(l[0]), 1.F / quad_sum(l[1])};
   std::uint32_t oa[kSteps][4];
@@ -433,7 +433,7 @@ __device__ __forceinline__ void finish(rn::Frag<PV> (&o)[2 * kPairs], const floa
         oa[ks][2 + h] = half2_bits(o[2 * ks + 1].r[2 * h] * inv[h], o[2 * ks + 1].r[2 * h + 1] * inv[h]);
       }
     }
-  rn::Frag<A> y[2 * kPairs];
+  cn::Frag<A> y[2 * kPairs];
 #pragma unroll
   for (int nt = 0; nt < 2 * kPairs; ++nt) y[nt].clear();
   const uint4* w = p.merge + lane;
@@ -490,7 +490,7 @@ __device__ __forceinline__ void finish(rn::Frag<PV> (&o)[2 * kPairs], const floa
         r.x += src.x;
         r.y += src.y;
       }
-      *reinterpret_cast<__half2*>(p.out + at + c) = rn::to_half2(r.x, r.y);
+      *reinterpret_cast<__half2*>(p.out + at + c) = cn::to_half2(r.x, r.y);
     }
   }
 }
@@ -507,7 +507,7 @@ __device__ __forceinline__ void finish(rn::Frag<PV> (&o)[2 * kPairs], const floa
 
 __device__ __forceinline__ void short_attention_tail(int tail, bool active,
                                                      const std::uint32_t (&q)[kSteps][4],
-                                                     rn::Frag<Acc::kF32> (&o)[2 * kPairs], float (&m)[2],
+                                                     cn::Frag<Acc::kF32> (&o)[2 * kPairs], float (&m)[2],
                                                      float (&l)[2], const int (&qreg)[2], const int* kreg,
                                                      const AttnParams& p, const __half* sk, const __half* sv,
                                                      int lane) {
@@ -548,10 +548,10 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
   std::uint32_t q[kSteps][4];
   if (active) {
     const std::uint32_t base =
-        rn::smem_u32(sv) +
+        cn::smem_u32(sv) +
         static_cast<std::uint32_t>(((warp * 16 + (lane & 15)) * kLds + (lane >> 4) * 8) * 2);
 #pragma unroll
-    for (int ks = 0; ks < kSteps; ++ks) rn::ldmatrix4(q[ks], base + static_cast<std::uint32_t>(ks * 32));
+    for (int ks = 0; ks < kSteps; ++ks) cn::ldmatrix4(q[ks], base + static_cast<std::uint32_t>(ks * 32));
   }
   int qreg[2], tokens[2];
 #pragma unroll
@@ -563,7 +563,7 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
   __syncthreads();  // Q est en registres : le tampon de V est libre
   load_rows<KeyRows, Threads, Indexed>(sv, nullptr, p, qkv, window, 0, 2, index);
   cp_async_commit();
-  rn::Frag<Normalized ? Acc::kF16 : Acc::kF32> o[2 * kPairs];
+  cn::Frag<Normalized ? Acc::kF16 : Acc::kF32> o[2 * kPairs];
 #pragma unroll
   for (int nt = 0; nt < 2 * kPairs; ++nt) o[nt].clear();
   float m[2] = {-INFINITY, -INFINITY}, l[2] = {0.F, 0.F};
@@ -578,7 +578,7 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
     std::uint32_t pa[KeyRows / 16][4];
     __half2 old_scale[2], new_scale[2];
     if (active) {
-      rn::Frag<Acc::kF32> s[KeyRows / 8];
+      cn::Frag<Acc::kF32> s[KeyRows / 8];
       scores(s, q, sk, lane);
       if constexpr (Normalized)
         normalized_softmax<KeyRows>(s, pa, m, l, old_scale, new_scale, qreg, kreg, p, lane);

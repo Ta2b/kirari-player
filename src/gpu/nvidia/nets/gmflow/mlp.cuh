@@ -17,7 +17,7 @@
 // du bloc : la L2 ne les donne qu'une fois par bloc. nets/gmflow/mlp_net.cu les range en un flux d'étages
 // dans l'ordre où le noyau les prend : pour chaque tranche, 8 étages de W1 (deux pas k de 16 entrées × 4
 // paires de tuiles n8 × 32 lanes) puis 4 étages de W2 (un pas k × 8 paires × 32 lanes) ; un uint4 par lane et
-// par paire, b0 et b1 des deux tuiles, l'ordre des fragments B de rife_native::accumulate.
+// par paire, b0 et b1 des deux tuiles, l'ordre des fragments B de conv_native::accumulate.
 //
 // Petites grilles (le huitième au demi-flot : 30 blocs) : la couche cachée se découpe entre splits blocs
 // (blockIdx.y), chacun écrit sa part de O en f32 dans partial, et finish_kernel somme les parts dans un ordre
@@ -38,8 +38,8 @@
 
 namespace kirari::gpu::cuda::gmflow_mlp {
 
-namespace rn = rife_native;
-using rn::Acc;
+namespace cn = conv_native;
+using cn::Acc;
 
 inline constexpr int kChannels = 128;      // C
 inline constexpr int kIn = 2 * kChannels;  // [x, message]
@@ -100,14 +100,14 @@ __device__ __forceinline__ void cp_async_wait() {
 template <int Threads, int Tokens>
 __device__ __forceinline__ void load_tokens(__half* s, const Params& p, long t0) {
   constexpr int kChunks = kIn / 8;  // paquets de 16 octets par ligne
-  const std::uint32_t base = rn::smem_u32(s);
+  const std::uint32_t base = cn::smem_u32(s);
   for (int i = static_cast<int>(threadIdx.x); i < Tokens * kChunks; i += Threads) {
     const int r = i / kChunks, c = i - r * kChunks;
     const long token = t0 + r;
     const bool ok = token < p.tokens;
     const __half* from = c < kChunks / 2 ? p.x + token * kChannels + c * 8
                                          : p.message + token * kChannels + (c - kChunks / 2) * 8;
-    rn::cp_async16(base + static_cast<std::uint32_t>((r * kLdx + c * 8) * 2), ok ? from : p.x, ok);
+    cn::cp_async16(base + static_cast<std::uint32_t>((r * kLdx + c * 8) * 2), ok ? from : p.x, ok);
   }
 }
 
@@ -124,9 +124,9 @@ template <int Threads>
 __device__ __forceinline__ void issue(Ring& r) {
   if (r.next < r.end) {
     const uint4* from = r.w + static_cast<long>(r.next) * kStageVec;
-    const std::uint32_t to = rn::smem_u32(r.slots + (r.next % kStages) * kStageVec);
+    const std::uint32_t to = cn::smem_u32(r.slots + (r.next % kStages) * kStageVec);
     for (int i = static_cast<int>(threadIdx.x); i < kStageVec; i += Threads)
-      rn::cp_async16(to + static_cast<std::uint32_t>(i * 16), from + i, true);
+      cn::cp_async16(to + static_cast<std::uint32_t>(i * 16), from + i, true);
   }
   cp_async_commit();
   ++r.next;
@@ -147,7 +147,7 @@ template <int Threads, bool Interleaved = false>
 __device__ __forceinline__ void issue_wide(Ring& r) {
   if (r.next == r.end) return;
   constexpr int kVectors = 2 * kStageVec;
-  const std::uint32_t to = rn::smem_u32(r.slots + (r.next & 1) * kVectors);
+  const std::uint32_t to = cn::smem_u32(r.slots + (r.next & 1) * kVectors);
   if constexpr (Interleaved) {
     // Deux tranches de W1 sont intercalées dans le paquet d'origine ; la copie récupère
     // deux étages de la même tranche. Les étages de W2 restent contigus.
@@ -161,13 +161,13 @@ __device__ __forceinline__ void issue_wide(Ring& r) {
     const auto* from = r.w + first * kStageVec;
     const auto* other = from + (w1 ? 2 : 1) * kStageVec;
     for (int i = static_cast<int>(threadIdx.x); i < kStageVec; i += Threads) {
-      rn::cp_async16(to + static_cast<std::uint32_t>(i * 16), from + i, true);
-      rn::cp_async16(to + static_cast<std::uint32_t>((i + kStageVec) * 16), other + i, true);
+      cn::cp_async16(to + static_cast<std::uint32_t>(i * 16), from + i, true);
+      cn::cp_async16(to + static_cast<std::uint32_t>((i + kStageVec) * 16), other + i, true);
     }
   } else {
     const uint4* from = r.w + static_cast<long>(r.next) * kVectors;
     for (int i = static_cast<int>(threadIdx.x); i < kVectors; i += Threads)
-      rn::cp_async16(to + static_cast<std::uint32_t>(i * 16), from + i, true);
+      cn::cp_async16(to + static_cast<std::uint32_t>(i * 16), from + i, true);
   }
   cp_async_commit();
   ++r.next;
@@ -184,12 +184,12 @@ __device__ __forceinline__ const uint4* acquire_wide(Ring& r, int q) {
 // Un étage de W1 : les pas k 2i et 2i + 1 de H = X · W1. a_base : l'adresse ldmatrix de la lane (ligne lane %
 // 16 du warp, demi-K lane / 16) ; slot : l'étage en mémoire partagée.
 template <Acc A>
-__device__ __forceinline__ void gemm1_stage(rn::Frag<A> (&h)[2 * kNP1], std::uint32_t a_base,
+__device__ __forceinline__ void gemm1_stage(cn::Frag<A> (&h)[2 * kNP1], std::uint32_t a_base,
                                             const uint4* slot, int i, int lane) {
 #pragma unroll
   for (int kl = 0; kl < 2; ++kl) {
     std::uint32_t a[4];
-    rn::ldmatrix4(a, a_base + static_cast<std::uint32_t>((2 * i + kl) * 16 * 2));
+    cn::ldmatrix4(a, a_base + static_cast<std::uint32_t>((2 * i + kl) * 16 * 2));
 #pragma unroll
     for (int np = 0; np < kNP1; ++np) {
       const uint4 b = slot[(kl * kNP1 + np) * 32 + lane];
@@ -204,11 +204,11 @@ using InputStage = std::uint32_t[2][4];
 __device__ __forceinline__ void load_input_stage(InputStage& a, std::uint32_t a_base, int i) {
 #pragma unroll
   for (int kl = 0; kl < 2; ++kl)
-    rn::ldmatrix4(a[kl], a_base + static_cast<std::uint32_t>((2 * i + kl) * 16 * 2));
+    cn::ldmatrix4(a[kl], a_base + static_cast<std::uint32_t>((2 * i + kl) * 16 * 2));
 }
 
 template <Acc A>
-__device__ __forceinline__ void gemm1_stage(rn::Frag<A> (&h)[2 * kNP1], const InputStage& a,
+__device__ __forceinline__ void gemm1_stage(cn::Frag<A> (&h)[2 * kNP1], const InputStage& a,
                                             const uint4* slot, int lane) {
 #pragma unroll
   for (int kl = 0; kl < 2; ++kl) {
@@ -261,14 +261,14 @@ __device__ __forceinline__ std::uint32_t gelu_half2(std::uint32_t bits) {
 }
 
 __device__ __forceinline__ std::uint32_t pack_half2(float lo, float hi) {
-  const __half2 h = rn::to_half2(lo, hi);
+  const __half2 h = cn::to_half2(lo, hi);
   return *reinterpret_cast<const std::uint32_t*>(&h);
 }
 
 // GELU de H, arrondie en FP16, rangée dans les fragments A de H · W2 : le pas k j prend les tuiles 2j (canaux
 // k 2t, 2t + 1 : a0 ligne g, a1 ligne g + 8) et 2j + 1 (canaux k 2t + 8, 2t + 9 : a2, a3).
 template <Acc A>
-__device__ __forceinline__ void gelu_stage(const rn::Frag<A> (&h)[2 * kNP1], int j, std::uint32_t (&a)[4]) {
+__device__ __forceinline__ void gelu_stage(const cn::Frag<A> (&h)[2 * kNP1], int j, std::uint32_t (&a)[4]) {
 #pragma unroll
   for (int half = 0; half < 2; ++half) {
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
@@ -286,7 +286,7 @@ __device__ __forceinline__ void gelu_stage(const rn::Frag<A> (&h)[2 * kNP1], int
 }
 
 template <Acc A>
-__device__ __forceinline__ void gelu_to_a(const rn::Frag<A> (&h)[2 * kNP1], std::uint32_t (&a)[kK2][4]) {
+__device__ __forceinline__ void gelu_to_a(const cn::Frag<A> (&h)[2 * kNP1], std::uint32_t (&a)[kK2][4]) {
 #pragma unroll
   for (int j = 0; j < kK2; ++j)
 #pragma unroll
@@ -299,7 +299,7 @@ __device__ __forceinline__ void gelu_to_a(const rn::Frag<A> (&h)[2 * kNP1], std:
 
 // Un étage de W2 : O += GELU(H)[pas k j] · W2.
 template <Acc A>
-__device__ __forceinline__ void gemm2_stage(rn::Frag<A> (&o)[kTiles], const std::uint32_t (&a)[4],
+__device__ __forceinline__ void gemm2_stage(cn::Frag<A> (&o)[kTiles], const std::uint32_t (&a)[4],
                                             const uint4* slot, int lane) {
 #pragma unroll
   for (int np = 0; np < kNP2; ++np) {
@@ -311,9 +311,9 @@ __device__ __forceinline__ void gemm2_stage(rn::Frag<A> (&o)[kTiles], const std:
 
 // Une tranche cachée : 8 étages de W1, la GELU, 4 étages de W2.
 template <int Threads, Acc A>
-__device__ __forceinline__ void chunk(rn::Frag<A> (&o)[kTiles], Ring& ring, int& q, std::uint32_t a_base,
+__device__ __forceinline__ void chunk(cn::Frag<A> (&o)[kTiles], Ring& ring, int& q, std::uint32_t a_base,
                                       int lane) {
-  rn::Frag<A> h[2 * kNP1];
+  cn::Frag<A> h[2 * kNP1];
 #pragma unroll
   for (int nt = 0; nt < 2 * kNP1; ++nt) h[nt].clear();
 #pragma unroll
@@ -333,7 +333,7 @@ __device__ __forceinline__ void chunk(rn::Frag<A> (&o)[kTiles], Ring& ring, int&
 }
 
 template <int Threads, bool Interleaved = false, Acc A>
-__device__ __forceinline__ void paired_gemm2(rn::Frag<A> (&o)[kTiles], const rn::Frag<A> (&h)[2 * kNP1],
+__device__ __forceinline__ void paired_gemm2(cn::Frag<A> (&o)[kTiles], const cn::Frag<A> (&h)[2 * kNP1],
                                              Ring& ring, int& q, int lane) {
 #pragma unroll
   for (int j = 0; j < kK2; j += 2) {
@@ -349,9 +349,9 @@ __device__ __forceinline__ void paired_gemm2(rn::Frag<A> (&o)[kTiles], const rn:
 // Deux tranches cachées partagent chaque ldmatrix de X. Les sommes de W1 restent indépendantes et W2
 // consomme toujours les deux tranches de gauche à droite. Sa GELU libère H un pas K à la fois.
 template <int Threads, Acc A>
-__device__ __forceinline__ void chunk_pair(rn::Frag<A> (&o)[kTiles], Ring& ring, int& q, std::uint32_t a_base,
+__device__ __forceinline__ void chunk_pair(cn::Frag<A> (&o)[kTiles], Ring& ring, int& q, std::uint32_t a_base,
                                            int lane) {
-  rn::Frag<A> h0[2 * kNP1], h1[2 * kNP1];
+  cn::Frag<A> h0[2 * kNP1], h1[2 * kNP1];
 #pragma unroll
   for (int nt = 0; nt < 2 * kNP1; ++nt) {
     h0[nt].clear();
@@ -385,7 +385,7 @@ __device__ __forceinline__ __half* residual_at(__half* tile, int row, int channe
 // LayerNorm et résiduel des 16 lignes du warp, en place dans la tuile x (mémoire partagée), puis l'écriture
 // des lignes entières. Moyenne, puis variance des écarts (deux passages sur les registres), en f32.
 template <Acc A, bool Compact = false>
-__device__ __forceinline__ void finish_rows(const rn::Frag<A> (&o)[kTiles], __half* s, const Params& p,
+__device__ __forceinline__ void finish_rows(const cn::Frag<A> (&o)[kTiles], __half* s, const Params& p,
                                             long t0, int warp, int lane) {
   const int g = lane >> 2, t = lane & 3;
 #pragma unroll
@@ -417,9 +417,9 @@ __device__ __forceinline__ void finish_rows(const rn::Frag<A> (&o)[kTiles], __ha
         // La normalisation et l'affine reviennent séparément en Half avant le résiduel.
         const float nx = half_round((v.x - mean) * r);
         const float ny = half_round((v.y - mean) * r);
-        *at = rn::to_half2(x.x + half_round(fmaf(nx, gm.x, bt.x)), x.y + half_round(fmaf(ny, gm.y, bt.y)));
+        *at = cn::to_half2(x.x + half_round(fmaf(nx, gm.x, bt.x)), x.y + half_round(fmaf(ny, gm.y, bt.y)));
       } else {
-        *at = rn::to_half2(x.x + ((v.x - mean) * r * gm.x + bt.x), x.y + ((v.y - mean) * r * gm.y + bt.y));
+        *at = cn::to_half2(x.x + ((v.x - mean) * r * gm.x + bt.x), x.y + ((v.y - mean) * r * gm.y + bt.y));
       }
     }
   }
@@ -436,7 +436,7 @@ __device__ __forceinline__ void finish_rows(const rn::Frag<A> (&o)[kTiles], __ha
 
 // La part blockIdx.y de O, en f32, vers partial (splits > 1).
 template <Acc A>
-__device__ __forceinline__ void spill_rows(const rn::Frag<A> (&o)[kTiles], const Params& p, long t0, int warp,
+__device__ __forceinline__ void spill_rows(const cn::Frag<A> (&o)[kTiles], const Params& p, long t0, int warp,
                                            int lane) {
   const int g = lane >> 2, t = lane & 3;
   float* base = p.partial + static_cast<long>(blockIdx.y) * p.tokens * kChannels + 2 * t;
@@ -452,7 +452,7 @@ __device__ __forceinline__ void spill_rows(const rn::Frag<A> (&o)[kTiles], const
 
 // La sortie de W2 est arrondie en FP16 avant la LayerNorm, une fois toutes les sommes FP32 finies.
 template <Acc A>
-__device__ __forceinline__ void round_mlp_output(rn::Frag<A> (&o)[kTiles]) {
+__device__ __forceinline__ void round_mlp_output(cn::Frag<A> (&o)[kTiles]) {
   if constexpr (A != Acc::kF16) {
 #pragma unroll
     for (auto& tile : o) {
@@ -490,9 +490,9 @@ __global__ void __launch_bounds__(Warps * 32, Warps == 4 ? 2 : 1) mlp_kernel(Par
   }
 
   const std::uint32_t a_base =
-      rn::smem_u32(s) +
+      cn::smem_u32(s) +
       static_cast<std::uint32_t>(((warp * kRows + (lane & 15)) * kLdx + (lane >> 4) * 8) * 2);
-  rn::Frag<A> o[kTiles];
+  cn::Frag<A> o[kTiles];
 #pragma unroll
   for (int nt = 0; nt < kTiles; ++nt) o[nt].clear();
   int q = c0 * kGroupsPerChunk;
@@ -539,7 +539,7 @@ __global__ void __launch_bounds__(256) finish_kernel(Params p) {
   const float4 gm = __ldg(reinterpret_cast<const float4*>(p.gamma) + lane);
   const float4 bt = __ldg(reinterpret_cast<const float4*>(p.beta) + lane);
   const uint2 xr = __ldg(reinterpret_cast<const uint2*>(p.x + at));
-  const float2 x01 = rn::half_pair(xr.x), x23 = rn::half_pair(xr.y);
+  const float2 x01 = cn::half_pair(xr.x), x23 = cn::half_pair(xr.y);
   uint2 w;
   w.x = pack_half2(x01.x + (dx * r * gm.x + bt.x), x01.y + (dy * r * gm.y + bt.y));
   w.y = pack_half2(x23.x + (dz * r * gm.z + bt.z), x23.y + (dw * r * gm.w + bt.w));
@@ -568,7 +568,7 @@ __device__ __forceinline__ void load_residual(__half* s, const Params& p, long f
     const int row = i / kChunks, ch = (i % kChunks) * 8;
     const bool valid = first + row < p.tokens;
     const auto* ptr = valid ? p.x + (first + row) * kChannels + ch : p.x;
-    rn::cp_async16(rn::smem_u32(residual_at<true>(s, row, ch)), ptr, valid);
+    cn::cp_async16(cn::smem_u32(residual_at<true>(s, row, ch)), ptr, valid);
   }
 }
 
@@ -577,7 +577,7 @@ __device__ __forceinline__ void residual_stage(InputStage& a, __half* s, int war
 #pragma unroll
   for (int kl = 0; kl < 2; ++kl) {
     const int ch = (2 * i + kl) * 16 + chunk;
-    rn::ldmatrix4(a[kl], rn::smem_u32(residual_at<true>(s, row, ch)));
+    cn::ldmatrix4(a[kl], cn::smem_u32(residual_at<true>(s, row, ch)));
   }
 }
 
@@ -600,9 +600,9 @@ __device__ __forceinline__ void message_stage(InputStage& a, const Params& p, lo
 }
 
 template <int Threads, Acc A>
-__device__ __forceinline__ void compact_chunk(rn::Frag<A> (&o)[kTiles], Ring& ring, int& q, __half* s,
+__device__ __forceinline__ void compact_chunk(cn::Frag<A> (&o)[kTiles], Ring& ring, int& q, __half* s,
                                               int warp, int lane, const MessageFragments& cached) {
-  rn::Frag<A> h0[2 * kNP1], h1[2 * kNP1];
+  cn::Frag<A> h0[2 * kNP1], h1[2 * kNP1];
 #pragma unroll
   for (int nt = 0; nt < 2 * kNP1; ++nt) {
     h0[nt].clear();
@@ -646,7 +646,7 @@ __global__ void __launch_bounds__(CompactBlock::kThreads, 2) mlp_compact96(Param
   MessageFragments cached{};
 #pragma unroll
   for (int i = 0; i < kStagesPerPlane; ++i) message_stage(cached[i], p, t0, warp, lane, i);
-  rn::Frag<Acc::kF16> o[kTiles];
+  cn::Frag<Acc::kF16> o[kTiles];
 #pragma unroll
   for (auto& tile : o) tile.clear();
   int q = 0;
@@ -655,7 +655,7 @@ __global__ void __launch_bounds__(CompactBlock::kThreads, 2) mlp_compact96(Param
   finish_rows<Acc::kF16, true>(o, s, p, t0, warp, lane);
 }
 
-using StrictFrag = rn::Frag<Acc::kF32>;
+using StrictFrag = cn::Frag<Acc::kF32>;
 inline constexpr int kCompactStrictSmem = Block<4>::kTokens * kChannels * 2 + 4 * kStageVec * 16;
 
 // Une seule tranche cachée en vol. Une case large rassemble deux étages consécutifs de la tranche.

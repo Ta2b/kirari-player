@@ -205,8 +205,8 @@ class Ifnet final : public GmfssIfnetNative {
   std::unique_ptr<RifeNativeNet> net_;
   int h_;
   int w_;
-  rife_native::Buffer workspace_, input_;
-  std::array<rife_native::Buffer, 4> out_;
+  conv_native::Buffer workspace_, input_;
+  std::array<conv_native::Buffer, 4> out_;
 };
 
 }  // namespace

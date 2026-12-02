@@ -16,8 +16,7 @@ class TfixHead {
   virtual ~TfixHead() = default;
   // head : les trois convolutions de la tête (prepare::rife_native_layers). Rien, error rempli, si elles ne
   // sont pas de cette forme (une autre tête passe alors couche par couche) ou si les poids ne s'envoient pas.
-  static std::unique_ptr<TfixHead> create(const RifeNativePiece& head, RifeNativeSums sums,
-                                          std::string& error);
+  static std::unique_ptr<TfixHead> create(const RifeNativePiece& head, ConvSums sums, std::string& error);
   // in : l'entrée de la tête des six appuis (h × w au pas 32) ; out : sa sortie (h × w au pas 8, le canal
   // puis sept zéros).
   virtual cudaError_t run(cudaStream_t stream, const void* in, void* out, int h, int w, int batch) const = 0;
