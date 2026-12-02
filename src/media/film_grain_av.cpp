@@ -46,11 +46,16 @@ std::optional<Av1Grain> av1_grain_of(const AVFilmGrainParams& params) {
   return out;
 }
 
-std::shared_ptr<const Av1Grain> exported_grain(const AVFrame& frame) {
+std::shared_ptr<const Av1Grain> exported_grain(const AVFrame& frame, const ExportedGrainFrame& decoded) {
   const AVFrameSideData* side = av_frame_get_side_data(&frame, AV_FRAME_DATA_FILM_GRAIN_PARAMS);
   if (side == nullptr || side->size < sizeof(AVFilmGrainParams)) return nullptr;
-  const auto grain = av1_grain_of(*reinterpret_cast<const AVFilmGrainParams*>(side->data));
+  auto grain = av1_grain_of(*reinterpret_cast<const AVFilmGrainParams*>(side->data));
   if (!grain || !grain_visible(*grain)) return nullptr;
+  grain->width = decoded.width;
+  grain->height = decoded.height;
+  grain->bit_depth = decoded.bit_depth;
+  grain->matrix = decoded.matrix;
+  grain->range = decoded.range;
   return std::make_shared<const Av1Grain>(*grain);
 }
 

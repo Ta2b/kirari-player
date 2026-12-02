@@ -163,6 +163,16 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
       if (count < hooks.size()) hooks[count++] = hook;
     }
   };
+  // Le grain AV1 d'abord, sur l'image propre telle qu'elle sort de la chaîne, avant Anime4K, la netteté et le
+  // grade : celui que le décodeur aurait appliqué (render/film_grain.h).
+  if (image != nullptr && film_grain && frame_grain && !frame_graded) {
+    if (const pl_hook* grain = film_grain->hook_for(frame_grain.get(), frame_grain_salt); grain != nullptr) {
+      add(std::array{grain});
+      if (!std::exchange(grain_noted, true))
+        channel->info("grain AV1 : resynthétisé à l'affichage, à la taille de la source ({}x{})",
+                      frame_grain->width, frame_grain->height);
+    }
+  }
   const bool sdr_source = image == nullptr || !pl_color_space_is_hdr(&image->color);
   // Anime4K sur une source SDR seulement (C10-09) : ses réseaux ont appris sur du SDR gamma, et une source
   // HDR leur arriverait encodée en PQ (halos, contraste faux, Clamp_Highlights à côté). Elle passe alors par

@@ -1,0 +1,280 @@
+// La resynthèse du grain AV1 à l'affichage ; le contrat est dans film_grain.h.
+#include "render/film_grain.h"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <format>
+#include <optional>
+#include <string>
+
+#include <libplacebo/colorspace.h>
+#include <libplacebo/dispatch.h>
+
+#include "core/frame.h"
+
+namespace kirari::render {
+
+// --- Paramètres ---
+
+pl_film_grain_data film_grain_data(const Av1Grain& g, std::uint64_t salt) {
+  pl_film_grain_data data{};
+  data.type = PL_FILM_GRAIN_AV1;
+  // Une image intermédiaire mêle la graine de sa source à son rang : un grain neuf, de mêmes paramètres.
+  data.seed = salt == 0 ? g.seed : g.seed ^ (salt * 0x9E3779B97F4A7C15ULL);
+  pl_av1_grain_data& a = data.params.av1;
+  a.num_points_y = g.num_y_points;
+  for (std::size_t i = 0; i < 14; ++i) std::ranges::copy(g.y_points[i], a.points_y[i]);
+  a.chroma_scaling_from_luma = g.chroma_scaling_from_luma;
+  for (std::size_t c = 0; c < 2; ++c) {
+    a.num_points_uv[c] = g.num_uv_points[c];
+    for (std::size_t i = 0; i < 10; ++i) std::ranges::copy(g.uv_points[c][i], a.points_uv[c][i]);
+    std::ranges::copy(g.ar_coeffs_uv[c], a.ar_coeffs_uv[c]);
+    a.uv_mult[c] = static_cast<std::int8_t>(g.uv_mult[c]);
+    a.uv_mult_luma[c] = static_cast<std::int8_t>(g.uv_mult_luma[c]);
+    a.uv_offset[c] = static_cast<std::int16_t>(g.uv_offset[c]);
+  }
+  a.scaling_shift = g.scaling_shift;
+  a.ar_coeff_lag = g.ar_coeff_lag;
+  std::ranges::copy(g.ar_coeffs_y, a.ar_coeffs_y);
+  a.ar_coeff_shift = g.ar_coeff_shift;
+  a.grain_scale_shift = g.grain_scale_shift;
+  a.overlap = g.overlap;
+  return data;
+}
+
+namespace {
+
+// Le YCbCr de la source tel qu'un décodeur 16 bits l'aurait rangé (valeurs de bit_depth bits, alignées en
+// haut comme le P010) ; rien pour une source RVB, dont le grain se ferait sur G, B et R.
+std::optional<pl_color_repr> source_repr(const Av1Grain& g) {
+  pl_color_repr repr{};
+  switch (g.matrix) {
+    case ColorMatrix::Bt601:
+      repr.sys = PL_COLOR_SYSTEM_BT_601;
+      break;
+    case ColorMatrix::Bt709:
+      repr.sys = PL_COLOR_SYSTEM_BT_709;
+      break;
+    case ColorMatrix::Bt2020Ncl:
+      repr.sys = PL_COLOR_SYSTEM_BT_2020_NC;
+      break;
+    case ColorMatrix::Rgb:
+      return std::nullopt;
+  }
+  repr.levels = g.range == ColorRange::Full ? PL_COLOR_LEVELS_FULL : PL_COLOR_LEVELS_LIMITED;
+  const int depth = std::clamp(g.bit_depth, 8, 16);
+  repr.bits = {.sample_depth = 16, .color_depth = depth, .bit_shift = 16 - depth};
+  return repr;
+}
+
+// --- Texte des passes ---
+
+// Une transformation affine 3 × 3 en GLSL, appliquée à v : les lignes en produits scalaires, sans dépendre de
+// l'ordre des colonnes de mat3.
+std::string affine(const pl_transform3x3& t, const char* v) {
+  std::string out = "vec3(";
+  for (std::size_t i = 0; i < 3; ++i) {
+    const auto& m = t.mat.m[i];
+    out += std::format("{}dot(vec3({:.9g}, {:.9g}, {:.9g}), {}) + {:.9g}", i == 0 ? "" : ", ", m[0], m[1],
+                       m[2], v, t.c[i]);
+  }
+  return out + ")";
+}
+
+pl_shader_desc sampled(const char* name, pl_tex tex) {
+  pl_shader_desc desc{};
+  desc.desc.name = name;
+  desc.desc.type = PL_DESC_SAMPLED_TEX;
+  desc.binding.object = tex;
+  desc.binding.sample_mode = PL_TEX_SAMPLE_LINEAR;
+  desc.binding.address_mode = PL_TEX_ADDRESS_CLAMP;
+  return desc;
+}
+
+// Le centre du pixel de sortie, en coordonnées de texture de la passe : la lecture bilinéaire d'une image
+// deux fois plus grande y fait la moyenne de ses 2 × 2 pixels.
+constexpr const char* kCenter =
+    "ivec2 kirari_p = ivec2(gl_GlobalInvocationID.xy);\n"
+    "vec2 kirari_uv = (vec2(kirari_p) + vec2(0.5)) / vec2({}, {});\n";
+
+// L'écart agrandi par Catmull-Rom. Au test ×2 (film_grain_gpu_test.cpp), l'image réduite de nouveau s'écarte
+// du grain d'origine de 28 % de sa force, contre 47 % en bilinéaire, qui l'adoucit ; le plus proche voisin le
+// garderait entier mais en carrés.
+constexpr const char* kCubic = R"(
+vec4 kirari_cr(float f) {
+  float f2 = f * f;
+  float f3 = f2 * f;
+  return vec4(-0.5 * f3 + f2 - 0.5 * f, 1.5 * f3 - 2.5 * f2 + 1.0, -1.5 * f3 + 2.0 * f2 + 0.5 * f,
+              0.5 * f3 - 0.5 * f2);
+}
+vec3 kirari_cubic(sampler2D t, vec2 uv) {
+  ivec2 size = textureSize(t, 0);
+  vec2 p = uv * vec2(size) - vec2(0.5);
+  ivec2 i = ivec2(floor(p));
+  vec2 f = p - floor(p);
+  vec4 wx = kirari_cr(f.x);
+  vec4 wy = kirari_cr(f.y);
+  vec3 sum = vec3(0.0);
+  for (int j = 0; j < 4; ++j) {
+    for (int k = 0; k < 4; ++k) {
+      ivec2 at = clamp(i + ivec2(k - 1, j - 1), ivec2(0), size - ivec2(1));
+      sum += texelFetch(t, at, 0).rgb * wx[k] * wy[j];
+    }
+  }
+  return sum;
+}
+)";
+
+bool dispatch(pl_dispatch dp, pl_shader* sh, pl_tex target) {
+  pl_dispatch_params run{};
+  run.shader = sh;
+  run.target = target;
+  return pl_dispatch_finish(dp, &run);
+}
+
+}  // namespace
+
+// --- Hook ---
+
+FilmGrain::~FilmGrain() {
+  if (state_ != nullptr) pl_shader_obj_destroy(&state_);
+}
+
+const pl_hook* FilmGrain::hook_for(const Av1Grain* grain, std::uint64_t salt) {
+  if (grain == nullptr || !grain_visible(*grain) || grain->width <= 0 || grain->height <= 0 ||
+      !source_repr(*grain))
+    return nullptr;
+  grain_ = *grain;
+  salt_ = salt;
+  hook_.stages = PL_HOOK_RGB_INPUT;
+  hook_.input = PL_HOOK_SIG_TEX;
+  hook_.priv = this;
+  hook_.hook = &FilmGrain::run;
+  hook_.signature = 0x6b69726172696772ULL;  // « kirarigr »
+  return &hook_;
+}
+
+pl_hook_res FilmGrain::run(void* priv, const pl_hook_params* params) {
+  return static_cast<FilmGrain*>(priv)->apply(*params);
+}
+
+pl_hook_res FilmGrain::apply(const pl_hook_params& params) {
+  pl_hook_res failed{};
+  failed.failed = true;
+  const pl_tex shown = params.tex;
+  const int sw = grain_.width;
+  const int sh_h = grain_.height;
+  const int ow = shown->params.w;
+  const int oh = shown->params.h;
+  pl_tex ycc = params.get_tex(params.priv, sw, sh_h);
+  pl_tex delta = params.get_tex(params.priv, sw, sh_h);
+  pl_tex out = params.get_tex(params.priv, ow, oh);
+  if (ycc == nullptr || delta == nullptr || out == nullptr) {
+    ++failed_;
+    return failed;
+  }
+  pl_color_repr repr = *source_repr(grain_);
+  pl_color_repr decode_repr = repr;
+  const pl_transform3x3 decode = pl_color_repr_decode(&decode_repr, nullptr);
+  pl_transform3x3 encode = decode;
+  pl_transform3x3_invert(&encode);
+
+  // 1. L'image montrée, réduite à la taille de la source, en YCbCr de texture.
+  const std::array<pl_shader_desc, 1> shown_desc{sampled("kirari_shown", shown)};
+  const std::string down = std::format(kCenter, sw, sh_h) +
+                           "vec3 kirari_rgb = textureLod(kirari_shown, kirari_uv, 0.0).rgb;\n"
+                           "color = vec4(" +
+                           affine(encode, "kirari_rgb") + ", 1.0);\n";
+  pl_custom_shader pass{};
+  pass.body = down.c_str();
+  pass.description = "grain AV1 : YCbCr de la source";
+  pass.input = PL_SHADER_SIG_NONE;
+  pass.output = PL_SHADER_SIG_COLOR;
+  pass.descriptors = shown_desc.data();
+  pass.num_descriptors = 1;
+  pass.compute = true;
+  pass.compute_group_size[0] = 16;
+  pass.compute_group_size[1] = 16;
+  pass.output_w = sw;
+  pass.output_h = sh_h;
+  pl_shader sh = pl_dispatch_begin(params.dispatch);
+  if (!pl_shader_custom(sh, &pass) || !dispatch(params.dispatch, &sh, ycc)) {
+    ++failed_;
+    return failed;
+  }
+
+  // 2. Le grain sur ce YCbCr, puis l'écart en RVB : grainée − propre, décalé de 0,5 pour une texture non
+  // signée.
+  pl_color_repr grained_repr = repr;
+  pl_film_grain_params grain{};
+  grain.data = film_grain_data(grain_, salt_);
+  grain.tex = ycc;
+  grain.repr = &grained_repr;
+  grain.components = 3;
+  grain.component_mapping[0] = PL_CHANNEL_Y;
+  grain.component_mapping[1] = PL_CHANNEL_CB;
+  grain.component_mapping[2] = PL_CHANNEL_CR;
+  grain.component_mapping[3] = PL_CHANNEL_NONE;
+  grain.luma_tex = ycc;
+  grain.luma_comp = 0;
+  sh = pl_dispatch_begin(params.dispatch);
+  if (!pl_shader_film_grain(sh, &state_, &grain)) {
+    pl_dispatch_abort(params.dispatch, &sh);
+    ++failed_;
+    return failed;
+  }
+  const pl_transform3x3 decode_grained = pl_color_repr_decode(&grained_repr, nullptr);
+  const std::string diff = std::format(kCenter, sw, sh_h) +
+                           "vec3 kirari_clean = textureLod(kirari_shown, kirari_uv, 0.0).rgb;\n"
+                           "vec3 kirari_g = color.rgb;\n"
+                           "color = vec4(" +
+                           affine(decode_grained, "kirari_g") + " - kirari_clean + vec3(0.5), 1.0);\n";
+  pl_custom_shader to_delta{};
+  to_delta.body = diff.c_str();
+  to_delta.description = "grain AV1 : écart en RVB";
+  to_delta.input = PL_SHADER_SIG_COLOR;
+  to_delta.output = PL_SHADER_SIG_COLOR;
+  to_delta.descriptors = shown_desc.data();
+  to_delta.num_descriptors = 1;
+  if (!pl_shader_custom(sh, &to_delta) || !dispatch(params.dispatch, &sh, delta)) {
+    ++failed_;
+    return failed;
+  }
+
+  // 3. L'écart agrandi, ajouté à l'image montrée.
+  const std::array<pl_shader_desc, 2> add_desc{sampled("kirari_base", shown), sampled("kirari_delta", delta)};
+  const std::string add = std::format(kCenter, ow, oh) +
+                          "vec4 kirari_base_px = texelFetch(kirari_base, kirari_p, 0);\n"
+                          "vec3 kirari_d = kirari_cubic(kirari_delta, kirari_uv) - vec3(0.5);\n"
+                          "color = vec4(kirari_base_px.rgb + kirari_d, kirari_base_px.a);\n";
+  pl_custom_shader add_pass{};
+  add_pass.header = kCubic;
+  add_pass.body = add.c_str();
+  add_pass.description = "grain AV1 : ajout à l'image montrée";
+  add_pass.input = PL_SHADER_SIG_NONE;
+  add_pass.output = PL_SHADER_SIG_COLOR;
+  add_pass.descriptors = add_desc.data();
+  add_pass.num_descriptors = 2;
+  add_pass.compute = true;
+  add_pass.compute_group_size[0] = 16;
+  add_pass.compute_group_size[1] = 16;
+  add_pass.output_w = ow;
+  add_pass.output_h = oh;
+  sh = pl_dispatch_begin(params.dispatch);
+  if (!pl_shader_custom(sh, &add_pass) || !dispatch(params.dispatch, &sh, out)) {
+    ++failed_;
+    return failed;
+  }
+  ++applied_;
+  pl_hook_res res{};
+  res.output = PL_HOOK_SIG_TEX;
+  res.tex = out;
+  res.repr = params.repr;
+  res.color = params.color;
+  res.components = params.components;
+  res.rect = params.rect;
+  return res;
+}
+
+}  // namespace kirari::render

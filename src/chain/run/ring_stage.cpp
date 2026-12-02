@@ -143,7 +143,18 @@ RingFrame RingStage::ring_frame(const Output& produced, std::uint32_t epoch, std
                    .graded = produced.graded,
                    .epoch = epoch,
                    .ready_value = ready,
-                   .submitted_us = submitted_us};
+                   .submitted_us = submitted_us,
+                   .grain = grain_of(produced)};
+}
+
+std::shared_ptr<const Av1Grain> RingStage::grain_of(const Output& produced) const {
+  // La source left de l'image si elle attend encore, sinon right ; une image intermédiaire prend le grain de
+  // sa première source, l'écran le fait varier d'une image montrée à l'autre.
+  for (const SourceId id : {produced.left, produced.right}) {
+    const auto found = std::ranges::find_if(pending_, [&](const DecodedFrame& f) { return f.id == id; });
+    if (found != pending_.end()) return found->grain;
+  }
+  return pending_.empty() ? nullptr : pending_.front().grain;
 }
 
 bool RingStage::waits_ahead() const {
