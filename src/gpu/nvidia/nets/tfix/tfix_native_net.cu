@@ -19,6 +19,7 @@
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
+#include "gpu/nvidia/nets/tfix/tfix_glue_conv.h"
 #include "gpu/nvidia/nets/tfix/tfix_head.h"
 #include "gpu/nvidia/nets/tfix/tfix_native_net.h"
 #include "kernels/spec/tfix_fused.h"
@@ -215,6 +216,8 @@ struct Layer {
   Buffer w, bias, slope;
   dim3 grid;
   int smem = 0;
+  // La première couche des blocs 1 et 2, colle comprise (tfix_glue_conv.h) ; nul : la colle écrit X.
+  TfixGlueConvLaunch glue = nullptr;
 };
 
 // Les couches d'un morceau et sa zone de travail : deux tampons de peak octets, puis les sommes partielles.
@@ -364,8 +367,30 @@ class Net final : public TfixNativeNet {
     }
     return run(stream, index, x, y, workspace);
   }
+  bool glues(int k) const override {
+    const auto index = static_cast<std::size_t>(k) + 1;
+    return k >= 1 && k < kernels::kTfixLevels && index < pieces_.size() && !pieces_[index].layers.empty() &&
+           pieces_[index].layers.front().glue != nullptr;
+  }
+  cudaError_t window_glued(cudaStream_t stream, int k, const TfixShape& shape, void* y,
+                           void* workspace) const override {
+    if (!glues(k)) return cudaErrorInvalidValue;
+    return run(stream, static_cast<std::size_t>(k) + 1, nullptr, y, workspace, &shape, k);
+  }
   // La tête fondue (tfix_head.h), si la tête en a la forme ; sinon, elle passe couche par couche.
   void fuse_head(std::unique_ptr<TfixHead> head) { head_ = std::move(head); }
+  // La colle des blocs 1 et 2 fondue dans leur première couche, si elle en a la forme : 3 × 3 de pas 2 sur
+  // 32 canaux en une tranche, sans K découpé ni résiduel.
+  void fuse_glue() {
+    for (int k = 1; k < kernels::kTfixLevels; ++k) {
+      const auto index = static_cast<std::size_t>(k) + 1;
+      if (index >= pieces_.size() || pieces_[index].layers.empty()) continue;
+      Layer& first = pieces_[index].layers.front();
+      if (first.kind == Kind::kHalf && first.cin == 32 && first.kc == 32 && first.ksplit == 1 &&
+          !first.residual && !first.single)
+        first.glue = pick_tfix_glue_conv(sums_, first.ct);
+    }
+  }
 
  private:
   // La tête fondue écrit directement dans la sortie, sans les tampons du plan de repli.
@@ -459,7 +484,9 @@ class Net final : public TfixNativeNet {
     return 16;
   }
 
-  cudaError_t run(cudaStream_t stream, std::size_t index, const void* in, void* out, void* workspace) const {
+  // glue : la première couche calcule sa colle (niveau level) au lieu de lire in.
+  cudaError_t run(cudaStream_t stream, std::size_t index, const void* in, void* out, void* workspace,
+                  const TfixShape* glue = nullptr, int level = 0) const {
     if (index >= pieces_.size() || pieces_[index].layers.empty()) return cudaErrorInvalidValue;
     const Piece& piece = pieces_[index];
     auto* ws = static_cast<std::uint8_t*>(workspace);
@@ -505,7 +532,10 @@ class Net final : public TfixNativeNet {
       p.in_batch = static_cast<long>(layer.ih) * layer.iw * layer.in_ld;
       p.out_batch = static_cast<long>(layer.oh) * layer.ow * layer.out_ld;
       p.skip_batch = p.in_batch;
-      layer.launch(layer.grid, layer.smem, stream, p);
+      if (i == 0 && glue != nullptr)
+        layer.glue(layer.grid, layer.smem, stream, p, *glue, level);
+      else
+        layer.launch(layer.grid, layer.smem, stream, p);
       if (layer.ksplit > 1) launch_reduce(layer.tiles * layer.ct, piece.batch, stream, p);
       from = to;
     }
@@ -563,6 +593,7 @@ std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativ
     // Une tête d'une autre forme reste couche par couche : la raison n'empêche rien.
     std::string unfused;
     net->fuse_head(TfixHead::create(pieces.back(), sums, unfused));
+    net->fuse_glue();
   }
   // Les poids partent par cudaMemcpy, que les flux non bloquants des voies n'attendent pas.
   if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) {

@@ -302,6 +302,15 @@ std::expected<void, Refusal> TfixWindowEngine::run(cudaStream_t stream,
   if (auto ok = cuda_check(launch_tfix_first(shape, stream), "tfix_first<<<>>>"); !ok) return ok;
   if (auto ok = block(0); !ok) return ok;
   for (int level = 1; level < kernels::kTfixLevels; ++level) {
+    if (native_on_ && native_->glues(level)) {
+      if (auto ok = cuda_check(
+              native_->window_glued(stream, level, shape,
+                                    base_at(base, layout_.y[static_cast<std::size_t>(level)]), arena->data()),
+              "TemporalFix natif : bloc, colle comprise");
+          !ok)
+        return ok;
+      continue;
+    }
     if (auto ok = cuda_check(launch_tfix_glue(shape, level, stream), "tfix_glue<<<>>>"); !ok) return ok;
     if (auto ok = block(level); !ok) return ok;
   }
