@@ -78,6 +78,11 @@ if(KIRARI_WITH_SPAN_FP8)
   target_include_directories(kirari_backend_span_fp8_kernels SYSTEM PRIVATE "${KIRARI_CUTLASS_INCLUDE}")
   kirari_span_kernel_target(kirari_backend_span_fp8_kernels)
   target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp8_kernels)
+  # Sonde provisoire : chaque suspect de l'erreur interne de nvcc sous MSVC dans sa propre unité.
+  add_library(kirari_span_ref_sonde STATIC nets/span/sonde/d2s.cu nets/span/sonde/relu16.cu
+    nets/span/sonde/plain16.cu nets/span/sonde/misc.cu)
+  target_include_directories(kirari_span_ref_sonde SYSTEM PRIVATE "${KIRARI_CUTLASS_INCLUDE}")
+  kirari_span_kernel_target(kirari_span_ref_sonde)
 endif()
 if(kirari_span_fp16)
   add_library(kirari_backend_span_fp16_kernels STATIC nets/span/native16.cu)

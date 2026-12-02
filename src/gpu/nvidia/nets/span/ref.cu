@@ -24,15 +24,18 @@ __global__ void depth_to_space_kernel(const __half* in, __half* out, int h, int 
   if (idx >= h * w * 12) return;
   const int c = idx % 3, bh = (idx / 3) % 4, pix = idx / 12;
   const int y = pix / w, x = pix % w;
-  const __half* p = in + static_cast<size_t>(pix) * 48 + static_cast<size_t>(c * 16 + bh * 4);
-  __half o[4];
-#pragma unroll
-  for (int bw = 0; bw < 4; ++bw) o[bw] = p[bw];
+  // Les quatre valeurs en bits, assemblées par entiers : un tableau __half local relu en uint2 faisait
+  // tomber nvcc sous MSVC (« unexpected expression with aggregate type »).
+  const auto* p = reinterpret_cast<const unsigned short*>(in) + static_cast<size_t>(pix) * 48 +
+                  static_cast<size_t>(c * 16 + bh * 4);
+  uint2 packed;
+  packed.x = static_cast<unsigned>(p[0]) | (static_cast<unsigned>(p[1]) << 16U);
+  packed.y = static_cast<unsigned>(p[2]) | (static_cast<unsigned>(p[3]) << 16U);
   *reinterpret_cast<uint2*>(
       out +
       (static_cast<size_t>(c) * static_cast<size_t>(4 * h) + static_cast<size_t>(4 * y + bh)) *
           static_cast<size_t>(4 * w) +
-      static_cast<size_t>(4 * x)) = *reinterpret_cast<uint2*>(o);
+      static_cast<size_t>(4 * x)) = packed;
 }
 
 namespace sk = span_fp8_kernels;
