@@ -39,8 +39,6 @@ namespace kirari::app::play {
 
 inline constexpr std::string_view kDefaultModelFile =
     "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx";
-// Facteur des modèles SPAN d'AnimeJaNai HD : 2 (sortie 2H × 2W).
-inline constexpr int kSpanFactor = 2;
 // RIFE par défaut : RIFE 4.22 lite, lu en place comme SPAN.
 inline constexpr std::string_view kDefaultRifeFile = "rife_v4.22_lite.onnx";
 inline constexpr int kMaxSnapshotFrames = 240;

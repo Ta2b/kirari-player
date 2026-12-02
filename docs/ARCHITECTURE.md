@@ -229,7 +229,7 @@ attentes côté GPU.
 
 `RingFrame::submitted_us` est l'instant hôte où `gpu` a soumis l'image. Main mesure
 le retard de chaque image, de cette soumission au tour où il la voit écrite, et en
-garde la médiane des neuf dernières (`app/play/session/frame_latency.h`, mesures hors de
+garde la médiane des neuf dernières (`chain/run/frame_latency.h`, mesures hors de
 0 à 1 s ignorées). `gpu` la lit avant chaque paire : un instant dont le pts précède
 `ready_media_us` (au plus tôt une période de sortie, au plus tard ce retard) serait
 jeté par main une fois prêt, et n'est pas calculé. Sous surcharge, le GPU cesse

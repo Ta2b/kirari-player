@@ -280,6 +280,18 @@ Le palier de 90 % de ce dernier modèle correspond à 8,79 ms pour GridNet seul.
 l'IFNet et la sortie prend ensuite le chemin de présentation. Le modèle compte un passage en mémoire
 des entrées, des sorties et des poids par couche.
 
+**Winograd mesuré (2 décembre 2026).** Le Winograd F(2×2, 3×3) du SPAN natif, porté aux types de
+`kernels/conv` (sommes des points en f32 : NMSE 8e-7 face à la référence en double, contre 1,6e-6 pour
+`conv_kernel` en sommes f16), est plus lent sur la ligne 0 : sous ncu, à 960 × 576 et 64 canaux sur la
+RTX 4070 Ti, 417 à 443 µs contre 320 à 334 µs pour `conv_kernel` (une ou deux lignes par warp). La forme
+directe tient déjà 77 % de la bande passante et 80 % des tensor cores : la couche est à l'équilibre, et
+retirer des mma n'en raccourcit le temps qu'au plus jusqu'au temps des octets (environ 250 µs), alors que
+la transformée de l'entrée (V en mémoire partagée, deux barrières par ligne de V) coûte plus que les mma
+épargnées (tensor cores actifs 26 %). Le gain du plafond ci-dessus ne s'obtient donc pas ainsi ; le
+code est gardé sur la branche `winograd-coeur`. Reste à essayer, si la fusion en a besoin : la
+forme à une dimension de la queue de DistilDRBA (`nets/drba/tail.cuh`, transformée dans les registres,
+1,5 fois moins de mma), dont le gain est borné au même temps des octets, soit au plus ~1 ms sur la fusion.
+
 **Ce que le réglage peut gagner.** Le plafond du GridNet pour des plans de la paire à 1920 × 1152 (la fusion
 à 960 × 576), couche par couche le plus lent du calcul (tensor cores f16 de la RTX 4070 Ti, 160 Tflop/s) et des
 octets (chaque tenseur lu et écrit une fois, 504 Go/s) : 1 690 Gflop, 11,7 ms (calcul 10,8 ms, octets 8,6 ms ;

@@ -13,6 +13,7 @@
 #include <chrono>
 #include <utility>
 
+#include "chain/run/stage_blame.h"
 #include "chain/run/upscale_stage.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/warp.h"

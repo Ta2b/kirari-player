@@ -8,7 +8,7 @@
 #include <utility>
 #include <variant>
 
-#include "app/play/player/links.h"
+#include "chain/run/stage_blame.h"
 #include "core/clock.h"
 #include "core/thread.h"
 #include "core/thread_role.h"
