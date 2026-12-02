@@ -1,5 +1,5 @@
 // La paire de GMFSS au FeatureNet et au MetricNet natifs dans le backend TensorRT
-// (prepare/gmfss_pair_split.h, docs/gmfss-natif.md) : « construire » un manifeste « .gmfsspair » lance
+// (prepare/gmfss_pair_split.h, docs/moteurs.md) : « construire » un manifeste « .gmfsspair » lance
 // trtexec sur la paire entière (le même moteur que sans le natif, repris du cache) et sur son flot ;
 // « charger » les charge ensemble et, sous --gmfss-native, essaie les réseaux natifs contre la paire entière.
 // Tout refus du natif laisse la paire à TensorRT.

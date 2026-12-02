@@ -15,7 +15,7 @@
 
 namespace kirari::media {
 
-// Seuils du rythme. Non mesurés : la mesure qui les règlera est décrite dans docs/auto-par-plan.md.
+// Seuils du rythme. Non mesurés : la mesure qui les règlera est décrite dans docs/interpolation.md.
 namespace rhythm {
 inline constexpr int kBlockPoints = 8;        // côté d'un bloc, en points de la grille
 inline constexpr float kMoveCodes = 6.0F;     // écart moyen |b − a| d'un bloc qui change, codes 8 bits

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Banc unique du SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/span-native16.md) : pour chaque modèle,
+# Banc unique du SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/moteurs.md) : pour chaque modèle,
 # TensorRT FP16 (trtexec, graphe CUDA) contre nos noyaux FP16 natifs (kirari_span_fp8_run, graphe CUDA), en
-# ABAB, les natifs en f32, et le balayage des bandes (docs/span-native16.md, « Bandes ») : le défaut du
+# ABAB, les natifs en f32, et le balayage des bandes (docs/moteurs.md, « Bandes ») : le défaut du
 # lecteur (128 lignes, ou 64 si le L2 ne les tient pas) en ABAB, puis sans bandes et à d'autres hauteurs
 # ($BANDS). Les poids partagés forcés, avec et sans (« Poids partagés », --shared-weights et
 # --no-shared-weights ; le défaut les prend à 48 canaux), passent dans les mêmes tours que le défaut, dans

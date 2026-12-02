@@ -1,4 +1,4 @@
-// La fusion de GMFSS Fortuna Union coupée pour les noyaux natifs (--gmfss-native, docs/gmfss-natif.md) : son
+// La fusion de GMFSS Fortuna Union coupée pour les noyaux natifs (--gmfss-native, docs/moteurs.md) : son
 // IFNet (half0, half1, time → l'image de l'IFNet) extrait en un petit modèle que TensorRT construit, le
 // GridNet refait par les noyaux CUDA avec les poids de la fusion entière. La fusion entière reste construite
 // : elle est la référence de l'essai au chargement et le repli quand le natif est écarté.

@@ -7,7 +7,7 @@ vcpkg_from_git(
   URL https://github.com/haasn/libplacebo.git
   REF 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
   FETCH_REF v7.387.0
-  # Présentation en boucle fermée (chantier 6.1, docs/adr/0011-presentation-en-boucle-fermee.md) :
+  # Présentation en boucle fermée (chantier 6.1, docs/decisions.md) :
   # drapeaux et chaîne de création de la swapchain, VkPresentId2KHR et VkPresentTimingsInfoEXT à la
   # présentation, swapchain courante et recréations, QUEUE_FULL sans fence attendue à l'infini. Sans
   # present_flags ni pl_vulkan_swapchain_submit, libplacebo se comporte comme avant. Le verrou « recording »

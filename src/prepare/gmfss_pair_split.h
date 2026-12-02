@@ -1,4 +1,4 @@
-// La paire de GMFSS Fortuna Union coupée pour les noyaux natifs (--gmfss-native, docs/gmfss-natif.md) :
+// La paire de GMFSS Fortuna Union coupée pour les noyaux natifs (--gmfss-native, docs/moteurs.md) :
 // GMFlow et ce qui prépare l'entrée du MetricNet (images réduites, backwarp, distances, cohérence des flots)
 // extraits en un modèle que TensorRT construit (le « flot », FP16 ou FP8 selon la paire), le FeatureNet et
 // les convolutions du MetricNet refaits par les noyaux CUDA (gmfss_pair_native.h).

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Les deux RIFE candidats au catalogue, pour les mesurer face aux livrés (docs/rife-candidats.md) :
+# Les deux RIFE candidats au catalogue, pour les mesurer face aux livrés (docs/interpolation.md) :
 #
 #   rife_v4.26.onnx       conversion fp16 d'animejanai-inference, de la même archive (models-rife-fp16-1) et du même
 #                         outil que le rife_v4.25.onnx livré : la comparaison 4.25 contre 4.26 ne porte que sur

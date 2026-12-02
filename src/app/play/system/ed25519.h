@@ -1,5 +1,5 @@
 // Vérification d'une signature Ed25519 (RFC 8032), pour le manifeste des mises à jour
-// (docs/ux-parametres.md, 4.5). Seule la vérification existe ici : la clé privée ne vit jamais dans le
+// (docs/ARCHITECTURE.md, 4.5). Seule la vérification existe ici : la clé privée ne vit jamais dans le
 // lecteur. L'arithmétique est celle de TweetNaCl (domaine public), réécrite ; les constantes de la courbe
 // sont recalculées au démarrage plutôt que recopiées, et le SHA-512 vient de libavutil.
 #pragma once

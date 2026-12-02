@@ -1,4 +1,4 @@
-// La tête de confiance de TemporalFix natif fondue (tfix_head.cu, docs/tfix-natif.md) : ses trois
+// La tête de confiance de TemporalFix natif fondue (tfix_head.cu, docs/temporalfix.md) : ses trois
 // convolutions (25 → 32 et 32 → 32 avec activation, puis 32 → 1) par tuiles, sans écrire ni relire ses deux
 // activations du milieu. En-tête sans std::expected : il est lu par nvcc en C++20.
 #pragma once

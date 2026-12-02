@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Banc des petites cartes (P6.7, docs/phase6-a-tester.md) : ce que coûte et ce que rend chaque agrandissement léger,
+# Banc des petites cartes (P6.7, docs/moteurs.md) : ce que coûte et ce que rend chaque agrandissement léger,
 # pour décider de kLightSpanInAuto (src/chain/plan/auto_config.h). Cinq variantes, sans interpolation, à la même
 # hauteur de travail :
 #

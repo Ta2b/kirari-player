@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publie les graphes FP8 de l'interpolation dans la release models-interp-1 de Ta2b/kirari-player
-# (docs/fp8-interpolation.md). À lancer par Tatoub, jamais par un agent : rien n'est envoyé sans --publier.
+# (docs/moteurs.md). À lancer par Tatoub, jamais par un agent : rien n'est envoyé sans --publier.
 #
 #   tools/release/publier-modeles-fp8.sh DOSSIER_SORTIE [--publier]
 #

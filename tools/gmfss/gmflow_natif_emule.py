@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Émulation du GMFlow natif (docs/gmflow-natif.md) contre ONNX Runtime sur le graphe « paire » de GMFSS union.
+"""Émulation du GMFlow natif (docs/moteurs.md) contre ONNX Runtime sur le graphe « paire » de GMFSS union.
 
 Le graphe paire est exporté (export_gmfss.py) deux fois à la taille du test : en FP32 pur (la vérité) et en FP16
 tel que le lecteur le donne à TensorRT (l'actuel). Les paires de test sont de vraies images d'anime
@@ -7,7 +7,7 @@ tel que le lecteur le donne à TensorRT (l'actuel). Les paires de test sont de v
 traverse le décor). Pour chaque recette de gmflow_natif_reseau.py, le flot de GMFlow (motion{k}_1, les deux sens)
 est comparé à celui du graphe FP32 : EPE moyen, 99,9e centile et pire pixel, et PSNR du flot (crête = plus grand
 |flot| de la vérité). Puis l'image du milieu (t = 0,5, toute la suite de GMFSS en FP32 PyTorch, seul le flot
-change) contre celle du flot FP32 : PSNR de l'image, l'unité des gardes du projet (docs/fp8-interpolation.md).
+change) contre celle du flot FP32 : PSNR de l'image, l'unité des gardes du projet (docs/moteurs.md).
 
     python -I tools/gmfss/gmflow_natif_emule.py ROUE/vsgmfss_fortuna --work DOSSIER [--width 640 --height 384]
 

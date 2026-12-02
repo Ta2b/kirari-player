@@ -1,6 +1,6 @@
 // Sections : Winograd carré ; Winograd vertical.
 //
-// Les 3×3 carrées des blocs du SPAN natif par Winograd F(2×2, 3×3) (Lavin et Gray ; docs/span-native16.md,
+// Les 3×3 carrées des blocs du SPAN natif par Winograd F(2×2, 3×3) (Lavin et Gray ; docs/moteurs.md,
 // « Winograd ») : Y = Aᵀ [U ⊙ V] A, U = G g Gᵀ (les poids, rangés une fois à l'envoi, pack_wino), V = Bᵀ d B
 // (chaque tuile 4×4 d'entrée). Seize produits par sortie 2×2 au lieu de trente-six : 2,25 fois moins de
 // mma. À 64 canaux, sommes f16 seulement : le cran Qualité (f32) garde la convolution directe.

@@ -22,7 +22,7 @@
 namespace kirari::app::play {
 
 // Les noyaux du SPAN FP8 ne sont pas encore construits sous Windows : ils y attendent la mesure de PSNR et de
-// gain de docs/span-fp8-cutlass.md (B02-09). Ailleurs, le moteur dit s'il les a.
+// gain de docs/moteurs.md (B02-09). Ailleurs, le moteur dit s'il les a.
 #if defined(_WIN32)
 inline constexpr bool kSpanFp8Here = false;
 #else

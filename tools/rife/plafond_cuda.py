@@ -2,7 +2,7 @@
 """Calcule la borne après Winograd et fusion pour un graphe RIFE CUDA direct en 1080p.
 
 Donner le préfixe commun des morceaux ONNX exportés, jusqu'à l'empreinte incluse.
-Le warp RGB et la présentation sont hors de ce graphe. Voir docs/rife-plafonds.md.
+Le warp RGB et la présentation sont hors de ce graphe. Voir docs/moteurs.md.
 """
 import argparse
 from dataclasses import dataclass

@@ -1,4 +1,4 @@
-// L'essai au chargement de la paire native de GMFSS (GmfssPairEngine::try_native, docs/gmfss-natif.md) : le
+// L'essai au chargement de la paire native de GMFSS (GmfssPairEngine::try_native, docs/moteurs.md) : le
 // FeatureNet et le MetricNet natifs réglés au banc, puis deux images de test, la seconde décalée de quelques
 // pixels, passent par le moteur TensorRT de la paire entière et par le flot et les réseaux natifs ; le choix
 // des sommes de chaque réseau est celui de gmfss_trial.h, chacune des quatorze sorties jugée à part, l'écart

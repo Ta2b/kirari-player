@@ -104,7 +104,7 @@ class TrtEngine final : public Engine {
   // 8 jeux d'adresses gardés. La PR 322 notait qu'à 16 le chargement du backend échouait et que le PSNR du
   // RIFE fusionné baissait ; aucune cause n'en est connue (C01-07) : les sous-moteurs du RIFE fusionné
   // passent par enqueue_plain, sans ces graphes, et la clé couvre adresses, zone et files auxiliaires. La
-  // limite n'est donc pas une garantie d'exactitude ; à remesurer (docs/tests-pc.md) avant d'y toucher.
+  // limite n'est donc pas une garantie d'exactitude ; à remesurer (docs/bancs.md) avant d'y toucher.
   static constexpr std::size_t kMaxGraphs = 8;
   static constexpr int kCaptureAttempts = 3;
   GraphBook<std::vector<std::uintptr_t>> book_{kMaxGraphs, kCaptureAttempts};

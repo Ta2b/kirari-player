@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Le banc de qualité en une commande, sans carte graphique : télécharge les modèles livrés s'ils manquent
 # (tools/release/fetch-models.sh, vérifiés par SHA-256), puis mesure chaque réseau contre sa référence FP32 et
-# contre la vraie image (tools/bench/qualite/banc.py, docs/banc-qualite.md).
+# contre la vraie image (tools/bench/qualite/banc.py, docs/bancs.md).
 #
 #   tools/bench/qualite.sh [options de banc.py]
 #   tools/bench/qualite.sh --video episode.mkv --md rapport.md

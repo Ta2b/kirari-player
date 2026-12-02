@@ -1,6 +1,6 @@
 // Le SPAN entier en FP8 (noyaux CUTLASS, nets/span/net.h) vu comme gpu::Engine : le backend TensorRT le
 // charge à la place d'un moteur TensorRT quand la variante du modèle est un paquet « .span8 »
-// (docs/span-fp8-cutlass.md). Les noyaux tournent sur le flux du backend ; leurs tampons intermédiaires
+// (docs/moteurs.md). Les noyaux tournent sur le flux du backend ; leurs tampons intermédiaires
 // vivent dans la zone d'activation de la voie (SharedActivations), comme ceux d'un moteur TensorRT. Étape 3.3
 // : le corps du réseau est capturé en graphe CUDA par adresse d'entrée (kMaxGraphs au plus par mode
 // entier ou masqué), la queue

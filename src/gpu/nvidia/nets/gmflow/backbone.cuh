@@ -1,5 +1,5 @@
 #pragma once
-// Noyaux du squelette CNN de GMFlow natif (docs/gmflow-natif.md), sur la famille de nets/rife/native.cuh :
+// Noyaux du squelette CNN de GMFlow natif (docs/moteurs.md), sur la famille de nets/rife/native.cuh :
 // mêmes tuiles (4 warps, Rows lignes par warp sur 32 colonnes), mêmes tranches de Kc canaux d'entrée, mêmes
 // fragments et poids rangés, mêmes sommes du mma (accumulate) et même arrondi du biais (stage).
 //

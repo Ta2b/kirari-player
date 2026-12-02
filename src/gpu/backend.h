@@ -46,14 +46,14 @@ namespace kirari::gpu {
 // 8 : KernelOps::soft_splat_fill (les splats d'un instant et le remplissage de l'instant ensemble).
 // 9 : KernelOps::warp_blend_ring, warp_blend_poses_ring, gmfss_compose_ring ; BackendCaps::ring_targets.
 // 10 : KernelOps::write_yuv (export par puits CUDA) ; BackendCaps::yuv_targets.
-// 11 : BackendCaps::span_fp8_cutlass (le SPAN entier en FP8 par noyaux CUTLASS, docs/span-fp8-cutlass.md).
+// 11 : BackendCaps::span_fp8_cutlass (le SPAN entier en FP8 par noyaux CUTLASS, docs/moteurs.md).
 // 12 : BackendCaps::rife_fused (RIFE fusionné : six moteurs TensorRT et noyaux de colle CUDA, manifeste «
 // .rifefused »).
 // 13 : BackendCaps::drba_fused (DistilDRBA fusionné : quatre moteurs TensorRT et noyaux CUDA, manifeste «
 // .drbafused »).
-// 14 : Backend::derive_span_fp8 (dérivation native du paquet « .span8 », docs/span-fp8-cutlass.md).
+// 14 : Backend::derive_span_fp8 (dérivation native du paquet « .span8 », docs/moteurs.md).
 // 15 : BackendCaps::gmfss_fused (GMFSS fusionné : la paire en deux moteurs, les caractéristiques d'une image
-// et le flot, avec des tenseurs d'entrée et de sortie décalés dans un tampon ; docs/gmfss-fusionne.md).
+// et le flot, avec des tenseurs d'entrée et de sortie décalés dans un tampon ; docs/moteurs.md).
 // 16 : KernelOps::scene_stats et ses voisines, ajoutées au milieu de la table virtuelle par le grade
 // adaptatif (rc.6) sans changer de version : un module TensorRT d'avant appelait write_ring_true_hdr à leur
 // place et plantait au lancement d'une vidéo en RTX HDR. Toute virtuelle ajoutée ou déplacée dans KernelOps
@@ -108,19 +108,19 @@ namespace kirari::gpu {
 // 50 : Engine::span_tile_grid et next_span_tiles (les tuiles qui bougent : SPAN sur les seules tuiles
 // changées, la sortie d'avant reprise ou décalée ; kernels/spec/span_tiles.h).
 // 51 : KernelOps::compose_layers (l'interpolation par calques et la plaque de décor, kernels/spec/layers.h).
-// 52 : kTrialRifeNative (le RIFE fusionné par nos noyaux, docs/rife-natif.md) : un module d'avant ignorerait
+// 52 : kTrialRifeNative (le RIFE fusionné par nos noyaux, docs/moteurs.md) : un module d'avant ignorerait
 // le bit sans le dire.
 // 53 : KernelOps::motion_camera (le mouvement d'une caméra affine : le tri des paires de GMFSS,
 // kernels/spec/motion_camera.h).
 // 54 : kTrialGmfssNative (le GridNet de la fusion de GMFSS par nos noyaux, manifestes « .gmfssfused »,
-// docs/gmfss-natif.md) : un module d'avant ne saurait pas construire le manifeste.
+// docs/moteurs.md) : un module d'avant ne saurait pas construire le manifeste.
 // 55 : manifestes « .gmfsspair » sous kTrialGmfssNative (le FeatureNet et le MetricNet de la paire de GMFSS
 // par nos noyaux) : un module 54 ne saurait pas les construire.
 // 56 : KernelOps::scene_camera_start et scene_camera_take (l'affinage de la caméra de la carte par
 // Lucas-Kanade, kernels/spec/scene_camera.h).
 // 57 : PairScores::blocks et blocks_x (l'écart de chaque bloc de la mesure de la paire, relu pour les tuiles
 // de SPAN).
-// 58 : kTrialTfixNative (TemporalFix fusionné par nos noyaux, docs/tfix-natif.md) : un module d'avant
+// 58 : kTrialTfixNative (TemporalFix fusionné par nos noyaux, docs/temporalfix.md) : un module d'avant
 // ignorerait le bit sans le dire.
 // 59 : SceneTileCheck gagne error, moving, brighter, sharp et settled (l'écart après la caméra), vérification
 // sur toutes les tuiles.
@@ -158,22 +158,22 @@ inline constexpr std::uint32_t kStrictPrecision = 1U << 1U;
 // rangement près. Lu par le backend TensorRT ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialRifeHwc8 = 1U << 4U;
 // --span-native-edges : le SPAN FP8 prend conv_1 (dégroupage fondu), conv_cat et to_pixel aux noyaux du FP16
-// natif (docs/span-native16.md) ; le SPAN natif lui-même passe par son paquet (SpanVariantKind::Fp16Cutlass,
+// natif (docs/moteurs.md) ; le SPAN natif lui-même passe par son paquet (SpanVariantKind::Fp16Cutlass,
 // Fp32Native). Lu par le backend TensorRT ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialSpanNative = 1U << 5U;
 // --rife-native : l'encodeur et les convolutions des blocs du RIFE fusionné par nos noyaux
-// (docs/rife-natif.md) au lieu des moteurs TensorRT, gardés s'ils tiennent 45 dB contre eux à l'essai au
+// (docs/moteurs.md) au lieu des moteurs TensorRT, gardés s'ils tiennent 45 dB contre eux à l'essai au
 // chargement ; les blocs TensorRT se construisent alors en E/S HWC8. Lu par le backend TensorRT ; sans effet
 // ailleurs.
 inline constexpr std::uint32_t kTrialRifeNative = 1U << 6U;
 // --gmfss-native : le GridNet de la fusion, le FeatureNet et le MetricNet de la paire de GMFSS par nos noyaux
-// (docs/gmfss-natif.md), l'IFNet et GMFlow restant des moteurs TensorRT ; chaque graphe natif gardé s'il
+// (docs/moteurs.md), l'IFNet et GMFlow restant des moteurs TensorRT ; chaque graphe natif gardé s'il
 // tient 45 dB contre son moteur TensorRT entier à l'essai au chargement et le bat en temps. Le lecteur passe
 // alors les manifestes « .gmfssfused » et « .gmfsspair » à la place de la fusion et de la paire. Lu par le
 // backend TensorRT ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialGmfssNative = 1U << 7U;
 // --tfix-native : les convolutions de TemporalFix fusionné (l'encodeur, les trois blocs, la tête) par nos
-// noyaux (docs/tfix-natif.md) au lieu des moteurs TensorRT, gardées si elles tiennent 45 dB contre eux à
+// noyaux (docs/temporalfix.md) au lieu des moteurs TensorRT, gardées si elles tiennent 45 dB contre eux à
 // l'essai au chargement ; la colle écrit et lit alors X, Y et la tête par pixel. Lu par le backend TensorRT ;
 // sans effet ailleurs.
 inline constexpr std::uint32_t kTrialTfixNative = 1U << 8U;
@@ -311,7 +311,7 @@ struct Artifact {
   PrecisionNotice reduced;  // vide hors du repli Vulkan
 };
 
-// La dérivation native du paquet « .span8 » (Backend::derive_span_fp8, docs/span-fp8-cutlass.md).
+// La dérivation native du paquet « .span8 » (Backend::derive_span_fp8, docs/moteurs.md).
 // Une image 8 bits : trois plans R, G, B de height × width octets, l'un après l'autre.
 struct SpanStill {
   int width = 0;
@@ -445,7 +445,7 @@ class Backend {
   // moteurs et les tampons qu'il lit encore (A30-01). Un backend dont les destructions attendent déjà
   // leur file l'ignore.
   virtual void drain() {}
-  // Dérive le paquet « .span8 » du SPAN entier en FP8 (docs/span-fp8-cutlass.md) : relève sur les images de
+  // Dérive le paquet « .span8 » du SPAN entier en FP8 (docs/moteurs.md) : relève sur les images de
   // calibration le maximum de chaque tenseur quantifié par une référence FP16 (mêmes convolutions CUTLASS,
   // sans quantification), en tire les échelles, puis juge le réseau FP8 contre cette référence sur les images
   // de validation (PSNR, SSIM). Synchrone, sur un thread à lui ; progress.report rend la fraction faite, et

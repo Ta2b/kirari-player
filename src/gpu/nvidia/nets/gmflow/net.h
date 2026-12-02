@@ -1,6 +1,6 @@
 // Sections : Attention ; Backbone ; Agrandissement convexe ; MLP ; Propagation ; Transformer.
 //
-// Les couches d'attention du transformeur de GMFlow natif (docs/gmflow-natif.md, PR 2) : une couche du plan
+// Les couches d'attention du transformeur de GMFlow natif (docs/moteurs.md, PR 2) : une couche du plan
 // de prepare/gmflow_attention.h exécutée par les noyaux de nets/gmflow/attention.cuh (la GEMM QKV, puis
 // l'attention fondue avec la fusion, la LayerNorm et le résiduel). Pas encore branché : le MLP (PR 3) et le
 // reste de GMFlow restent dans la paire TensorRT. Sans std::expected, car nvcc lit cet en-tête en C++20.
@@ -47,7 +47,7 @@ class GmflowAttentionNet {
 
 // --- Backbone ---
 
-// Le squelette CNN de GMFlow natif (docs/gmflow-natif.md) : le plan de prepare/gmflow_backbone.h exécuté à la
+// Le squelette CNN de GMFlow natif (docs/moteurs.md) : le plan de prepare/gmflow_backbone.h exécuté à la
 // lettre par les noyaux de nets/gmflow/backbone.cuh, sur les deux images de GMFlow en lot. Le trident
 // réutilise la convolution au quart lorsque les deux branches partagent exactement les mêmes poids.
 // Sans std::expected, car nvcc lit cet en-tête en C++20.
@@ -109,7 +109,7 @@ class GmflowConvexNet {
 
 // --- MLP ---
 
-// Le MLP fondu des couches de cross-attention du transformeur de GMFlow natif (docs/gmflow-natif.md, « MLP
+// Le MLP fondu des couches de cross-attention du transformeur de GMFlow natif (docs/moteurs.md, « MLP
 // natif (PR 3) ») : les couches de prepare/gmflow_mlp_plan.h exécutées par le noyau de
 // nets/gmflow/mlp.cuh. Pas encore branché : le transformeur reste dans la paire TensorRT ;
 // tools/gmfss/gmflow_mlp/gmflow_mlp_banc.cpp le chronomètre. Sans std::expected, car nvcc lit cet en-tête en
@@ -162,7 +162,7 @@ class GmflowPropagationNet {
 
 // --- Transformer ---
 
-// Les six blocs du transformeur de GMFlow à une échelle (docs/gmflow-natif.md).
+// Les six blocs du transformeur de GMFlow à une échelle (docs/moteurs.md).
 
 namespace kirari::gpu::cuda {
 

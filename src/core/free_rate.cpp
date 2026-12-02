@@ -1,4 +1,4 @@
-// Mode Rapide (free_rate.h, docs/auto-libre.md) : temps de service, contre-pression, cadence affichée.
+// Mode Rapide (free_rate.h, docs/interpolation.md) : temps de service, contre-pression, cadence affichée.
 #include "core/free_rate.h"
 
 #include <algorithm>

@@ -1,4 +1,4 @@
-// Le choix commun des essais au chargement du GMFSS natif (gmfss_trial.h, docs/gmfss-natif.md, « Essai par
+// Le choix commun des essais au chargement du GMFSS natif (gmfss_trial.h, docs/moteurs.md, « Essai par
 // morceaux ») : une passe TensorRT (la référence), une passe native f32 partout (la base), le temps seul de
 // chaque option de chaque morceau, puis le mélange de verdict/mix.h, dont l'effet de chaque option est mesuré
 // contre la base sur l'unité entière. Les crans f16 et mixtes de tout le réseau, les variantes de l'ancien
@@ -149,7 +149,7 @@ std::vector<std::string> piece_names(const GmfssNativeParts& parts) {
   return names;
 }
 
-// Le mélange fixé d'Ada et des RTX 50 (mesuré sur RTX 4070 Ti, docs/gmfss-bilan.md) : tout en f16,
+// Le mélange fixé d'Ada et des RTX 50 (mesuré sur RTX 4070 Ti, docs/moteurs.md) : tout en f16,
 // sauf la tête de la fusion en f32 (68,5 dB contre 63,2 face au natif f32, au même temps). La porte de
 // justesse seule (db au plancher) : la mesure du chargement décide, comme pour un verdict gardé.
 std::optional<gmfss_mix::Hint> fixed_hint(std::string_view unit, const std::vector<bool>& heads) {

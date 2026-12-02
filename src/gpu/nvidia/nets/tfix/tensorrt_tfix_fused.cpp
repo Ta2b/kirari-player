@@ -20,7 +20,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// Le seuil de l'essai de TemporalFix natif contre TensorRT FP16 (docs/tfix-natif.md).
+// Le seuil de l'essai de TemporalFix natif contre TensorRT FP16 (docs/temporalfix.md).
 constexpr double kNativeMinDb = 45.0;
 
 // Les couches des morceaux que nomme le manifeste (le même découpage que les moteurs TensorRT), vérifiés par

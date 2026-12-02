@@ -1,6 +1,6 @@
 // Sections : Noyaux FP8 ; Mise en page.
 //
-// Noyaux du SPAN entier en FP8 (docs/span-fp8-cutlass.md), prototypés dans tools/bench/fp8/cutlass : une
+// Noyaux du SPAN entier en FP8 (docs/moteurs.md), prototypés dans tools/bench/fp8/cutlass : une
 // seule boucle principale CUTLASS (convolution implicit GEMM, entrée FP8 E4M3 ou FP16) et un épilogue écrit à
 // la main qui sait :
 //   Mode 0 : biais (+ Relu) puis écriture E4M3 (sortie FP8, échelle statique) et/ou FP16 (tranche d'un tampon

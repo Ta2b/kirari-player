@@ -1,4 +1,4 @@
-// La dérivation native du paquet « .span8 » (Backend::derive_span_fp8, docs/span-fp8-cutlass.md) sur de
+// La dérivation native du paquet « .span8 » (Backend::derive_span_fp8, docs/moteurs.md) sur de
 // vraies images d'anime. Deux corpus, passés à CMake et jamais copiés dans le dépôt : un positif
 // préqualifié ([.span_derive], KIRARI_SPAN_DERIVE_IMAGES ou KIRARI_SPAN_DERIVE_VIDEO) et un négatif
 // ([.span_derive_reject], KIRARI_SPAN_DERIVE_REJECT_IMAGES) dont les centiles doivent refuser le FP8.
