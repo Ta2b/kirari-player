@@ -658,11 +658,13 @@ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached
       refusal = fused_trial::merge(std::move(refusal), std::move(drained.error()));
     return std::unexpected(std::move(refusal));
   };
+  // Un mélange fixé (fixed_verdict) n'a pas de formes : elles se règlent ici, exactes au bit.
+  const bool fixed = verdict.tuned.empty();
   auto tuned = verdict.tuned;
   auto nets = ladder_nets(pieces, std::vector<int>(plan_.reduce.begin(), plan_.reduce.begin() + plan_.blocks),
                           h, w, stream, rungs, tuned);
   if (!nets) return abandon(std::move(nets.error()));
-  if (tuned.size() != verdict.tuned.size())
+  if (!fixed && tuned.size() != verdict.tuned.size())
     return CachedTrial{.held = false,
                        .lines = {"RIFE natif : verdict incomplet ou forme refusée, essai refait"}};
   natives_ = std::move(*nets);
@@ -690,15 +692,37 @@ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
   const bool held = rife_verdict::still_holds(verdict, db);
   settle(held ? route : std::vector<int>{}, verdict.fused_end);
-  std::vector<std::string> lines{std::format("RIFE natif : {} formes gardées, colle {}", verdict.tuned.size(),
+  rife_verdict::Verdict kept = verdict;
+  kept.tuned = tuned;
+  if (fixed) kept.trt_db = db;
+  std::vector<std::string> lines{std::format("RIFE natif : {} formes {}, colle {}", tuned.size(),
+                                             fixed ? "réglées" : "gardées",
                                              verdict.staged ? "16 × 4" : "32 × 4 ou à part")};
-  lines.push_back(
-      std::format("RIFE natif {} ({}×{}, {}, fin {} ; chaîne contre TensorRT {:.1f} dB, {:.1f} au "
-                  "verdict ; {} réseau(x) réglé(s), {:.1f} s)",
-                  held ? "repris du verdict gardé" : "du verdict gardé rejeté, essai refait", w, h,
-                  mix_name(verdict.options), verdict.fused_end ? "fondue" : "à part", db, verdict.trt_db,
-                  rungs.size(), seconds));
-  return CachedTrial{.held = held, .lines = std::move(lines)};
+  lines.push_back(std::format(
+      "RIFE natif {} ({}×{}, {}, fin {} ; chaîne contre TensorRT {:.1f} dB, {:.1f} au "
+      "verdict ; {} réseau(x) réglé(s), {:.1f} s)",
+      held ? (fixed ? "au mélange fixé de l'architecture" : "repris du verdict gardé")
+           : (fixed ? "au mélange fixé rejeté, essai refait" : "du verdict gardé rejeté, essai refait"),
+      w, h, mix_name(verdict.options), verdict.fused_end ? "fondue" : "à part", db, verdict.trt_db,
+      rungs.size(), seconds));
+  return CachedTrial{.held = held, .lines = std::move(lines), .verdict = std::move(kept)};
+}
+
+std::optional<rife_verdict::Verdict> RifeFusedEngine::fixed_verdict(int major, int minor,
+                                                                    double min_db) const {
+  if (!((major == 8 && minor == 9) || major == 12)) return std::nullopt;
+  rife_verdict::Verdict v;
+  v.options.assign(static_cast<std::size_t>(plan_.blocks) + 1, 0);
+  v.options[0] = 4;  // l'encodeur en f32 : en f16, son effet seul tombe à 41,9 dB
+  for (int k = 0; k < plan_.blocks; ++k) {
+    const kernels::FusedDims x = kernels::rife_fused_x(plan_, k, height_, width_);
+    if (static_cast<long>(x.height) * x.width >= kFixedNativePixels)
+      v.options[static_cast<std::size_t>(k) + 1] = 2;
+  }
+  v.fused_end = true;
+  v.staged = false;
+  v.trt_db = min_db + rife_verdict::kTolerance;  // la chaîne tient la porte de l'essai contre TensorRT
+  return v;
 }
 
 }  // namespace kirari::gpu::cuda
