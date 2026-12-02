@@ -134,7 +134,7 @@ void install_folder_row(const SettingsChoices& choices, std::string& engines_dir
 // --- Encadrés ---
 
 void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft,
-                    std::vector<Input>& actions, std::string& gpu) {
+                    std::vector<Input>& actions, std::string& gpu, bool& native_cuda) {
   section(i18n::tr("Engine"));
   const std::optional<core::EngineId> in_use = choices.engine_in_use;
   const core::EngineId shown = draft.value_or(in_use.value_or(core::EngineId::Vulkan));
@@ -153,6 +153,19 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
                       "works on every graphics card. Recommended: TensorRT on NVIDIA RTX, Vulkan elsewhere."),
              panel::Apply::Reload);
   if (!choices.engine_note.empty()) note(choices.engine_note);
+  if (shown == core::EngineId::TensorRt && choices.tensor_cores) {
+    ImGui::Checkbox(i18n::tr("Always use native CUDA"), &native_cuda);
+    panel::tip(
+        i18n::tr("Always use native CUDA"),
+        i18n::tr("RIFE, DistilDRBA and GMFSS already run on our own CUDA kernels. Without this option, "
+                 "the player still builds the TensorRT plans of these models the first time (a few "
+                 "minutes per model and size): it compares our kernels against them when loading and "
+                 "falls back on them if our kernels are refused. With it, the weights go straight "
+                 "into our kernels: no build, no waiting at first launch, but no TensorRT fallback "
+                 "either. DistilDRBA needs Balanced precision and a 1920×1088 input; with a 1080p "
+                 "video, turn off 720p motion estimation."),
+        panel::Apply::Reload);
+  }
   gpu_choice(gpu, choices.gpus);
   if (ImGui::Button(i18n::tr("Install more engines…"))) actions.emplace_back(OpenEngineScreen{});
   panel::tip(i18n::tr("Install more engines…"),

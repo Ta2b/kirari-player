@@ -184,14 +184,24 @@ constexpr std::array kSettingsPages{
           "Écrit les caractéristiques déformées directement dans GridNet sur les NVIDIA RTX 40 "
           "compatibles en 1080p. Décocher rétablit la conversion séparée de leur disposition."},
     Entry{"Native DistilDRBA final block (test)", "Dernier bloc DistilDRBA natif (essai)"},
-    Entry{"Direct CUDA interpolation (test)", "Interpolation CUDA directe (essai)"},
-    Entry{"Loads compatible RIFE, GMFSS and DistilDRBA weights into CUDA kernels without "
-          "building or comparing TensorRT plans. DistilDRBA requires Balanced precision "
-          "and a 1920×1088 model input. In a 1080p video, turn off 720p motion estimation.",
-          "Charge les poids compatibles de RIFE, GMFSS et DistilDRBA dans les noyaux CUDA, "
-          "sans construire ni comparer les plans TensorRT. DistilDRBA demande le cran Équilibre "
-          "et une entrée modèle de 1920×1088. Sur une vidéo 1080p, désactivez l’estimation du mouvement en "
-          "720p."},
+    Entry{"Always use native CUDA", "Toujours utiliser CUDA natif"},
+    Entry{
+        "RIFE, DistilDRBA and GMFSS already run on our own CUDA kernels. Without this option, "
+        "the player still builds the TensorRT plans of these models the first time (a few "
+        "minutes per model and size): it compares our kernels against them when loading and "
+        "falls back on them if our kernels are refused. With it, the weights go straight "
+        "into our kernels: no build, no waiting at first launch, but no TensorRT fallback "
+        "either. DistilDRBA needs Balanced precision and a 1920×1088 input; with a 1080p "
+        "video, turn off 720p motion estimation.",
+        "RIFE, DistilDRBA et GMFSS tournent déjà sur nos propres noyaux CUDA. Sans cette option, le lecteur "
+        "construit quand même les plans TensorRT de ces modèles la première fois (quelques minutes par "
+        "modèle "
+        "et par taille) : il s’en sert au chargement pour vérifier nos noyaux, et comme secours si nos "
+        "noyaux "
+        "sont refusés. Avec elle, les poids vont directement dans nos noyaux : aucune construction, aucune "
+        "attente au premier lancement, mais plus de secours TensorRT. DistilDRBA demande le cran Équilibre "
+        "et "
+        "une entrée de 1920×1088 ; sur une vidéo 1080p, désactivez l’estimation du mouvement en 720p."},
     Entry{"Tries the CUDA Winograd final block after a quality and speed check. Turning it off "
           "uses TensorRT for that block.",
           "Essaie le dernier bloc Winograd CUDA après contrôle de la qualité et de la vitesse. "

@@ -94,7 +94,6 @@ inline constexpr TrialOption kTrialOptions[]{
 // réglage, pas un essai : il n'est pas ici.
 inline constexpr TrialOption kTrialSettings[]{
     {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/bancs.md"},
-    {"experimental.rife_cuda_direct",    Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"experimental.drba_native_tail",    Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"experimental.packed_warp",         Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"experimental.pose_field",          Trial::Secours, "2026-12-22", "docs/interpolation.md"},
