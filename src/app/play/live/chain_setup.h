@@ -136,6 +136,7 @@ struct ChainEngines {
   std::optional<std::filesystem::path> rife_model;
   std::vector<std::filesystem::path> model_places;  // dossiers des graphes de DistilDRBA et de GMFSS
   bool drba_found = false;
+  bool reference_card = false;           // la RTX 4070 Ti : warp compact et splats directs (reference_card.h)
   int drba_align = 64;                   // multiple des plans remplis de DistilDRBA : 128 au demi-flot
   WorkSize rife_size;                    // où RIFE mouvement estime (720p pour une sortie 4K), sinon work
   kernels::RifeGeometry geometry;        // de rife_size

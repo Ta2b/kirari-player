@@ -20,6 +20,20 @@ fin fondues dans les convolutions), DistilDRBA, GMFSS (GridNet et paire), Tempor
 `kernels/conv` (`conv_native`) : une forme par couche choisie au chargement par un banc qui exige les mêmes bits
 que la forme de référence. Il n'y a pas de choix « CUDA natif » séparé : c'est la voie par défaut du module.
 
+### Réservé à la RTX 4070 Ti
+
+Deux chemins ne tournent que sur la RTX 4070 Ti, la carte du poste de mesure, allumés d'office et sans option
+(`src/chain/plan/reference_card.h`). Ils n'ont été réglés et mesurés que sur elle ; les autres cartes, RTX 40
+comprises, ne les reçoivent pas.
+
+- **Warp RIFE 4K compact** (`kTrialPackedWarp`) : les deux sources du warp cubique rangées en RVB par pixel, en
+  ×3 et plus ; environ 1 % plus rapide, 127 Mo de mémoire vidéo en plus.
+- **Splats GMFSS directs** (`kTrialGmfssDirectSplats`) : les splats écrits directement dans l'entrée du GridNet
+  natif, à 960 × 576, au lieu d'un passage par des plans intermédiaires.
+
+Le backend les garde en plus à sm 8.9 et à leurs tailles mesurées. Les étendre à une autre carte demande sa
+mesure ABBA et une image identique au bit près.
+
 ## Vulkan
 
 Le graphe ONNX est abaissé en shaders GLSL (`src/lower`) : convolutions directes, Winograd et matrices

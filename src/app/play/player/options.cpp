@@ -168,7 +168,6 @@ constexpr Flag kFlags[]{
     {"--one-lane", &PlayOptions::one_lane, true},
     {"--lanes", &PlayOptions::lanes, true},
     {"--profile-dispatches", &PlayOptions::profile_dispatches, true},
-    {"--packed-warp", &PlayOptions::packed_warp, true},
     {"--no-pose-field", &PlayOptions::pose_field, false},
     {"--no-rife-hwc8", &PlayOptions::rife_hwc8, false},
     {"--no-span-native", &PlayOptions::span_native, false},
@@ -177,7 +176,6 @@ constexpr Flag kFlags[]{
     {"--no-rife-native", &PlayOptions::rife_native, false},
     {"--no-gmfss-native", &PlayOptions::gmfss_native, false},
     {"--gmflow-fast", &PlayOptions::gmflow_fast, true},
-    {"--gmfss-direct-splats", &PlayOptions::gmfss_direct_splats, true},
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},
     {"--no-tfix-native", &PlayOptions::tfix_native, false},
     {"--no-tfix-fused", &PlayOptions::temporal_fix_fused, false},
@@ -244,7 +242,7 @@ constexpr std::string_view kRetiredFlags[]{
     "--probe-nvdec", "--shot-cuts", "--anime-shots", "--rife-hwc8", "--span-native", "--rife-native",
     "--gmfss-native", "--gmfss-feature-reuse", "--span-tiles", "--ring-watcher", "--precise-wait",
     "--audio-pll", "--vsync-index", "--fast-steady", "--filtered-warp", "--l2-keep", "--warp-l2",
-    "--skip-held", "--grain-split", "--tfix-native"};
+    "--skip-held", "--grain-split", "--tfix-native", "--packed-warp", "--gmfss-direct-splats"};
 // clang-format on
 
 bool set_flag(std::string_view arg, PlayOptions& options) {

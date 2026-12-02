@@ -21,8 +21,6 @@ TEST_CASE("Les essais se relisent et se rechargent sans rendre les drapeaux de b
   CHECK(saved.experimental.drba_native_tail);
   CHECK(saved.experimental.gmfss_folded_tail);
   CHECK_FALSE(saved.experimental.gmflow_fast);
-  CHECK_FALSE(saved.experimental.gmfss_direct_splats);
-  CHECK_FALSE(saved.experimental.packed_warp);
   CHECK(saved.experimental.effect_glow);
   PlaySettings only_glow = saved;
   only_glow.experimental.effect_glow = false;
@@ -30,13 +28,9 @@ TEST_CASE("Les essais se relisent et se rechargent sans rendre les drapeaux de b
   CHECK(live_part(saved, only_glow, true).experimental == saved.experimental);
   PlayOptions flags;
   flags.gmflow_fast = true;
-  flags.gmfss_direct_splats = true;
-  flags.packed_warp = true;
   flags.effect_highlights = false;
   const auto started = settings_for(saved, flags);
   CHECK(started.experimental.gmflow_fast);
-  CHECK(started.experimental.gmfss_direct_splats);
-  CHECK(started.experimental.packed_warp);
   CHECK_FALSE(started.experimental.effect_glow);
   CHECK(settings_to_save(started, saved, started, flags) == saved);
 

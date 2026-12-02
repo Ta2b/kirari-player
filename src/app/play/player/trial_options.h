@@ -49,7 +49,6 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--rife-at-slot",           Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--rife-warm",              Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"--rife-calm-model",        Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
-    {"--packed-warp",            Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"--no-pose-field",          Trial::Secours, "2026-12-22", "docs/interpolation.md"},
     {"--rife-image",             Trial::Outil,   "",           "docs/interpolation.md"},
     // GMFSS et GMFlow.
@@ -89,16 +88,14 @@ inline constexpr TrialOption kTrialOptions[]{
 };
 
 // Les cases « (test) » du menu, gardées dans play.toml ([experimental]). Leurs options de ligne de commande
-// (--gmflow-fast, --packed-warp…) les posent pour une lecture. « Enhance local glows » (effect_glow) est un
+// (--gmflow-fast…) les posent pour une lecture. « Enhance local glows » (effect_glow) est un
 // réglage, pas un essai : il n'est pas ici.
 inline constexpr TrialOption kTrialSettings[]{
     {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/bancs.md"},
     {"experimental.drba_native_tail",    Trial::Secours, "2026-12-22", "docs/moteurs.md"},
-    {"experimental.packed_warp",         Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"experimental.pose_field",          Trial::Secours, "2026-12-22", "docs/interpolation.md"},
     {"experimental.gmfss_folded_tail",   Trial::Secours, "2027-01-05", "docs/moteurs.md"},
     {"experimental.gmflow_fast",         Trial::Essai,   "2027-01-05", "docs/moteurs.md"},
-    {"experimental.gmfss_direct_splats", Trial::Essai,   "2027-01-05", "docs/moteurs.md"},
 };
 
 // Les variables d'environnement des essais A/B (marque « env: banc », tools/ci/check-no-getenv.sh) : la seule
