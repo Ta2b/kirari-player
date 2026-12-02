@@ -119,6 +119,57 @@ void chain_headers(ExportJob& job, const SettingsChoices& choices) {
   }
 }
 
+const char* range_label(ExportRange range) {
+  switch (range) {
+    case ExportRange::Auto:
+      return i18n::tr("Auto");
+    case ExportRange::Hdr10:
+      return i18n::tr("HDR10");
+    case ExportRange::Sdr:
+      return i18n::tr("SDR");
+  }
+  return "";
+}
+
+// Le grade HDR anime du fichier, réglé ici à part de la lecture, et le format qui le porte.
+void grade_section(ExportJob& job, bool source_hdr) {
+  section(i18n::tr("HDR anime grade"));
+  ImGui::BeginDisabled(source_hdr);
+  ImGui::Checkbox(i18n::tr("Grade the export"), &job.chain.grade);
+  ImGui::BeginDisabled(!job.chain.grade);
+  if (panel::combo(i18n::tr("Dynamic range"), range_label(job.range))) {
+    for (int i = 0; i < kExportRangeCount; ++i) {
+      const auto range = static_cast<ExportRange>(i);
+      ImGui::BeginDisabled(!export_range_allowed(range, job.codec));
+      if (ImGui::Selectable(range_label(range), range == job.range)) job.range = range;
+      ImGui::EndDisabled();
+    }
+    ImGui::EndCombo();
+  }
+  ImGui::EndDisabled();
+  ImGui::EndDisabled();
+  if (source_hdr) {
+    note(i18n::tr("The source is already HDR: it is exported as is, without the grade."));
+    return;
+  }
+  if (!job.chain.grade) {
+    note(
+        i18n::tr("Without the grade the file keeps the picture of the chain, in the source's colors (SDR)."));
+    return;
+  }
+  // H.264 n'a que 8 bits : le PQ y ferait des paliers, l'export y sort toujours en SDR.
+  if (!export_range_allowed(job.range, job.codec) ||
+      (job.range == ExportRange::Auto && job.codec == exporter::Codec::H264)) {
+    note(i18n::tr("H.264 has 8 bits, too few for HDR10 without banding: the graded file comes out in SDR."));
+    return;
+  }
+  note(
+      job.range == ExportRange::Sdr
+          ? i18n::tr("Graded SDR (BT.709), like playback on an SDR screen: plays everywhere.")
+          : i18n::tr("HDR10 (PQ, BT.2020, 1000 nits): needs an HDR screen; SDR screens show it dim or washed "
+                     "out."));
+}
+
 // Le codec, la qualité et la cadence fixe du fichier exporté.
 void encoding_section(ExportJob& job, double source_fps) {
   section(i18n::tr("Encoding"));
@@ -212,13 +263,13 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
 
   panel::next_box();
   encoding_section(job, choices.source_fps);
+  panel::next_box();
+  grade_section(job, choices.source_hdr);
 
   panel::end_boxes();
   ImGui::Spacing();
   if (ImGui::Button(i18n::tr("Use the playback settings"))) job.chain = running;
-  note(i18n::tr(
-      "Same engines and settings as playback, with no skipped frame. The HDR grade comes along: HDR10, "
-      "or graded SDR in H.264; an HDR source stays as is."));
+  note(i18n::tr("Same engines and settings as playback, with no skipped frame."));
   chain_headers(job, choices);
 
   section(i18n::tr("File"));

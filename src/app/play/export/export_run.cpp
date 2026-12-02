@@ -187,7 +187,7 @@ struct ExportGraded {
 
 ExportGraded graded_export(const Player& p, const ExportJob& job, const ColorInfo& source) {
   const bool source_hdr = source.transfer == Transfer::Pq || source.transfer == Transfer::Hlg;
-  ExportGraded out{.look = export_grade(job.chain, source_hdr, job.codec)};
+  ExportGraded out{.look = export_grade(job.chain, source_hdr, job.codec, job.range)};
   if (out.look == ExportGrade::None) return out;
   PlaySettings s = job.chain;
   s.hdr_native = out.look == ExportGrade::Hdr10;
