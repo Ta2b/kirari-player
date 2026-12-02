@@ -5,7 +5,7 @@ kirari_add_module(chain_plan
   SOURCES
     plan/anime4k_choice.cpp plan/anime_shots.cpp plan/auto_config.cpp plan/chain_shape.cpp plan/cut_book.cpp
     plan/factor.cpp plan/fused_choice.cpp plan/gpu_facts.cpp plan/gpu_tier.cpp plan/hdr_output.cpp
-    plan/interp_retired.cpp plan/model_choice.cpp plan/shot_plan.cpp plan/work_size.cpp "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
+    plan/interp_retired.cpp plan/model_choice.cpp plan/reserve_policy.cpp plan/shot_plan.cpp plan/work_size.cpp "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
   DEPS kirari::core kirari::core_types kirari::gpu kirari::kernels kirari::media kirari::render
   PRIVATE_DEPS kirari::core_log kirari::dep::toml)
 # data/gpu_tiers.toml, embarqué octet pour octet (gpu_tier.h).
