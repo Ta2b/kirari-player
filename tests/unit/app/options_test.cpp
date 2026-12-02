@@ -14,6 +14,7 @@
 #include "app/play/player/trial_options.h"
 #include "app/play/session/frame_stats.h"
 #include "app/play/ui/chain_labels.h"
+#include "chain/plan/factor.h"
 #include "doubles.h"
 #include "french_ui.h"
 
@@ -318,6 +319,10 @@ TEST_CASE("kirari play : RIFE ×3 par défaut, --rife et --rife-model", "[app][o
   CHECK(factor_text({.num = 3, .den = 1}) == "×3");
   CHECK(factor_text({.num = 48, .den = 24}) == "×2");          // palier fin de l'Auto
   CHECK(factor_text({.num = 11011, .den = 3200}) == "×3.44");  // palier calé à 165 Hz (A12-02)
+  // Le journal reste en français, quelle que soit la langue de l'interface.
+  CHECK(factor_log({.num = 3, .den = 2}) == "×1,5");
+  CHECK(factor_log({.num = 48, .den = 24}) == "×2");
+  CHECK(factor_log({.num = 11011, .den = 3200}) == "×3,44");
   CHECK(default_rife_candidates("/home/x").front() ==
         std::filesystem::path(
             "/home/x/.local/share/AnimeJaNai-HDR-linux/animejanai/rife/rife_v4.22_lite.onnx"));
