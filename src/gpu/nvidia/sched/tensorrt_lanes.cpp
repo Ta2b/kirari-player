@@ -12,9 +12,9 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
-#include "gpu/nvidia/shared_activations.h"
 #include "gpu/nvidia/tensorrt_backend.h"
-#include "gpu/nvidia/trt_engine.h"
+#include "gpu/nvidia/trt/activations.h"
+#include "gpu/nvidia/trt/engine.h"
 
 namespace kirari::gpu::cuda {
 namespace {

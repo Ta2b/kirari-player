@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/trt_engine.h"
+#include "gpu/nvidia/trt/engine.h"
 #include "kernels/ref/half.h"
 #include "prepare/sha256.h"
 

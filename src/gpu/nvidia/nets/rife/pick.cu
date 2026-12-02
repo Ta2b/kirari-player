@@ -4,14 +4,14 @@
 // mixtes, en pas 1 (les poids à l'avance : tranche de 32 ou 64 seulement) : le f32 ne sert qu'aux têtes et au
 // repli, et la taille du module reste bornée. Le GMFSS natif (nets/gmfss/conv_plan.cu) prend les mêmes, et le
 // PixelShuffle de la queue de son GridNet (kShuffle : tranche de 64, ses 64 entrées), et, en plus, la forme
-// en flux (conv_stream_kernels.cuh) : trois noyaux, à part de ceux du RIFE, que ni pick_for ni configs ne
+// en flux (kernels/conv/stream.cuh) : trois noyaux, à part de ceux du RIFE, que ni pick_for ni configs ne
 // donnent.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 
-#include "gpu/nvidia/conv_stream_kernels.cuh"
+#include "gpu/nvidia/kernels/conv/stream.cuh"
 #include "gpu/nvidia/nets/rife/native.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 

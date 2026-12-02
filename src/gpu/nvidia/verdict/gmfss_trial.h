@@ -146,7 +146,7 @@ void discard_failed_conv_hints(const std::filesystem::path& hint_path, bool had_
 void finish_conv_hints(const std::filesystem::path& hint_path, const GmfssTuning& tuning, Outcome& out);
 
 // Une référence TensorRT, puis le natif f32 (la base) ; le temps seul de chaque option de chaque morceau ; le
-// mélange le plus rapide dont chaque sortie tient min_db contre TensorRT (native_mix.h), gardé s'il bat
+// mélange le plus rapide dont chaque sortie tient min_db contre TensorRT (verdict/mix.h), gardé s'il bat
 // TensorRT d'au moins gmfss_mix::kMinGain sur une passe entière. tuning : les secondes du réglage. Refus :
 // l'essai n'a pas pu tourner.
 std::expected<Outcome, Refusal> try_mix(const Unit& unit, double min_db, double tuning,

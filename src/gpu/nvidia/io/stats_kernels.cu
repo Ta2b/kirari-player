@@ -1,10 +1,10 @@
-// Portage CUDA de frame_stats.comp (stats_kernels.h) : mêmes points, mêmes cases, mêmes sommes ;
+// Portage CUDA de frame_stats.comp (io/stats_kernels.h) : mêmes points, mêmes cases, mêmes sommes ;
 // seules les sommes flottantes s'additionnent dans un autre ordre.
 #include <cstddef>
 #include <cstdint>
 #include <cuda_fp16.h>
 
-#include "gpu/nvidia/stats_kernels.h"
+#include "gpu/nvidia/io/stats_kernels.h"
 #include "kernels/spec/color.h"
 #include "kernels/spec/frame_stats.h"
 #include "kernels/spec/transfer.h"

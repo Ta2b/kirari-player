@@ -1,4 +1,4 @@
-// L'analyse d'une image pour le grade sous TensorRT (stats_kernels.cu) contre la référence
+// L'analyse d'une image pour le grade sous TensorRT (io/stats_kernels.cu) contre la référence
 // kernels/ref/frame_stats.cpp, comme le noyau Vulkan (slice_ops_test.cpp). Sans GPU NVIDIA : SKIP.
 #include "kernels/ref/frame_stats.h"
 

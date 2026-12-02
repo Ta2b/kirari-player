@@ -18,7 +18,7 @@
 #include "core/types.h"
 #include "gpu/backend.h"
 #include "gpu/graph_book.h"
-#include "gpu/nvidia/shared_activations.h"
+#include "gpu/nvidia/trt/activations.h"
 
 namespace nvinfer1 {
 class IRuntime;

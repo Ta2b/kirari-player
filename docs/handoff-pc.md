@@ -129,7 +129,7 @@ Sans GPU NVIDIA ils se sautent (SKIP) ou n'existent pas dans la CI ; `[.]` et `[
   - `open_true_hdr`, `set_true_hdr`, `write_ring_true_hdr`, `true_hdr_ramp(levels)` (rampe RGBA8 →
     PQ, attente hôte) ;
   - `device_memory()`.
-- `gpu/nvidia/trt_engine.h` : une entrée et 1 à `kMaxOutputs` (4) sorties FP16, noms dans
+- `trt/engine.h` : une entrée et 1 à `kMaxOutputs` (4) sorties FP16, noms dans
   `output_names()`.
 - `prepare/onnx_outputs.h` (nouveau) : `with_outputs`, `onnx_node_outputs` (protobuf réécrit sans
   dépendance onnx) ; sert à `app/play/motion_model` (`<data>/modeles/<stem>-mouvement-<sha16>.onnx`).

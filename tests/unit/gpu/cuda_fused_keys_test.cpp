@@ -1,11 +1,11 @@
-// Les clés d'Artifact des moteurs fusionnés du backend TensorRT (gpu/nvidia/fused_keys.h), relues sans
+// Les clés d'Artifact des moteurs fusionnés du backend TensorRT (verdict/keys.h), relues sans
 // CUDA (B03-09) : une clé écrite se relit à l'identique, une clé d'un autre moteur, abîmée ou qui sortirait
 // du dossier du cache est refusée.
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "gpu/nvidia/fused_keys.h"
+#include "gpu/nvidia/verdict/keys.h"
 
 namespace kirari::gpu::cuda {
 

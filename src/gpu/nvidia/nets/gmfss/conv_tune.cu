@@ -1,10 +1,10 @@
 // Le réglage au banc des convolutions des réseaux natifs de GMFSS (nets/gmfss/plan.cuh), à part de leur
 // planification (nets/gmfss/conv_plan.cu) : pour chacune des sommes, la forme de référence (la plus simple)
 // lancée d'abord, puis chaque forme que les noyaux font, sur une sortie remplie de NaN, comparée à la
-// référence aux tolérances de native_sums.h et chronométrée en graphe ; la plus rapide de celles qui rendent
-// la sortie de la référence est gardée. Une grande couche ne passe au banc que sur une bande de ses lignes.
-// Aux formes du RIFE natif s'ajoutent celles en flux (rn::stream_configs, conv_stream_kernels.cuh), mesurées
-// de même. Les formes retenues servent ensuite à choisir et placer les anneaux du GridNet.
+// référence aux tolérances de kernels/conv/sums.h et chronométrée en graphe ; la plus rapide de celles qui
+// rendent la sortie de la référence est gardée. Une grande couche ne passe au banc que sur une bande de ses
+// lignes. Aux formes du RIFE natif s'ajoutent celles en flux (rn::stream_configs, kernels/conv/stream.cuh),
+// mesurées de même. Les formes retenues servent ensuite à choisir et placer les anneaux du GridNet.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-#include "gpu/nvidia/conv_stream.h"
+#include "gpu/nvidia/kernels/conv/stream.h"
 #include "gpu/nvidia/nets/gmfss/plan.cuh"
 #include "gpu/nvidia/nets/gmfss/shuffle.cuh"
 #include "gpu/nvidia/nets/gmfss/up192.cuh"

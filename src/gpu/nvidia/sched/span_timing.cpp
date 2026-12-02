@@ -9,7 +9,7 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/span/net.h"
-#include "gpu/nvidia/trt_engine.h"
+#include "gpu/nvidia/trt/engine.h"
 
 namespace kirari::gpu::cuda {
 namespace {

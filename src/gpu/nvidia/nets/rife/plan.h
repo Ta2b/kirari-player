@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-#include "gpu/nvidia/conv_stream.h"
+#include "gpu/nvidia/kernels/conv/stream.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/nets/rife/native.cuh"
 #include "gpu/nvidia/nets/rife/net.h"
@@ -40,7 +40,7 @@ enum class Kind : std::uint8_t {
 // La forme d'une couche : tranche des canaux d'entrée (kc), tuile des canaux de sortie (ct), lignes par
 // warp (rows : la tuile de pixels fait 4 · rows lignes sur 32 colonnes), parts de K (ksplit), poids de toute
 // la prise suivante chargés pendant la prise courante (ahead), au prix d'un second jeu de registres. bands :
-// la forme en flux (conv_stream_kernels.cuh), bands bandes au plus par bloc ; 0, la tuile de conv_kernel.
+// la forme en flux (kernels/conv/stream.cuh), bands bandes au plus par bloc ; 0, la tuile de conv_kernel.
 struct Config {
   int kc = 16;
   int ct = 16;
