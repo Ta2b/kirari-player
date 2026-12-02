@@ -21,11 +21,12 @@ Suivi après le grand nettoyage (PR #530 à #533, [ADR 0012](adr/0012-lecteur-si
 
 ## Code mort à retirer (sans effet sur l'image)
 
-- `src/render/curve.*` : les fonctions de courbe et de cuisson qui ne servaient qu'au HDR adaptatif.
 - `contract_metadata` et la branche `look_clean` du shader, si la mesure confirme qu'elles ne changent rien.
-- Les clés `grade.look` et `grade.look_mix` de `play.toml`, écrites mais plus lues par le grade anime.
-- `Priority` (Fluidité, Équilibre, Image) : absente du menu, encore lue dans `play.toml` par `apply_preset`.
-  À retirer ou à rattacher au niveau de traitement.
+
+Déjà retirés : `src/render/curve.*`, les clés `grade.look` et `grade.look_mix` (ignorées à la lecture), et la
+priorité Fluidité, Équilibre, Image (décembre 2026). Absente du menu, elle ne se réglait qu'à la main dans
+`play.toml`, et la calibration gardait pour elle un palier « SPAN seul » ; la clé `auto.priority` d'un ancien
+fichier est ignorée (`auto_config_test.cpp`).
 
 ## Audit 0.9.1, phase 5 : ce qui reste
 

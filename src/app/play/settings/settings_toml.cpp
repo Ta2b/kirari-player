@@ -332,20 +332,12 @@ std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root
   if (automatic == nullptr && !root.empty()) s.preset = Preset::Custom;  // play.toml d'avant [auto]
   if (automatic != nullptr) {
     std::string preset(key(s.preset));
-    std::string priority(key(s.priority));
     reads.push_back(read(*automatic, "auto", "preset", preset));
-    reads.push_back(read(*automatic, "auto", "priority", priority));
     if (const auto found = preset_from_key(preset)) {
       s.preset = *found;
     } else {
       reads.emplace_back(
           refuse_key(RefusalCode::FieldOutOfRange, "auto.preset", std::format(" : « {} »", preset)));
-    }
-    if (const auto found = priority_from_key(priority)) {
-      s.priority = *found;
-    } else {
-      reads.emplace_back(
-          refuse_key(RefusalCode::FieldOutOfRange, "auto.priority", std::format(" : « {} »", priority)));
     }
   }
   if (const toml::table* image = section(root, "image")) read_image(*image, s, reads);

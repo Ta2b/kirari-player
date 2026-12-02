@@ -531,7 +531,6 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       if (*file_options.bench_level >= 0) tier = static_cast<Tier>(*file_options.bench_level);
       file_options.bench_level = static_cast<int>(tier);
       chosen.preset = Preset::Auto;
-      chosen.priority = Priority::Balance;
     }
     // L'exploration du benchmark (bench.toml) ne vaut pas pour un essai.
     const bool bench_here = measured_tier && measured_here(*measured_tier, here, host.tensorrt);

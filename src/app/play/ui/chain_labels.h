@@ -14,7 +14,6 @@ namespace kirari::app::play {
 
 // « Auto », « Économe », « Rapide », « Normal », « Qualité », « Ultra », « Personnalisé ».
 std::string_view label(Preset preset);
-std::string_view label(Priority priority);  // « Fluidité », « Équilibre », « Image »
 // Les noms du menu : « Economy », « Fast », « Normal », « Quality », « Ultra » (en français Économe, Rapide,
 // Normal, Qualité, Ultra), ceux des valeurs. Les fichiers gardent l'entier (0 à 4), inchangé.
 std::string_view tier_label(Tier tier);

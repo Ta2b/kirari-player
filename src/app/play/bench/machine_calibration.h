@@ -121,8 +121,6 @@ int calibration_start_height(Tier tier);
 // SPAN ne tient nulle part ; ni SPAN ni RIFE si rien ne tient. Les autres paliers restent au tableau, au
 // choix de l'utilisateur.
 ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried);
-// Le plus haut palier où SPAN seul a tenu ; 0 : aucun (CalibratedChain::span_height).
-int best_span_alone(const std::vector<CandidateTrial>& tried);
 // Les réglages d'une chaîne, sur ceux de l'utilisateur (le HDR choisi, les langues… restent) : préréglage
 // Personnalisé, et pour le reste ce que l'Auto calibré écrira (apply_preset, A07-01) : réduction Hermite,
 // SPAN de models et RIFE au cran Équilibre (FP16), RIFE en mode auto Instantané, ordre de SPAN en Auto,
