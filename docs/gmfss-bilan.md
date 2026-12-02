@@ -798,7 +798,7 @@ Linux. Il ne se fait que sur demande de Tatoub, comme toute release.
 
 | Fichier | Rôle |
 |---|---|
-| `src/gpu/nvidia/gmfss_native_net.cu`, `gmfss_pair_native_net.cu` | GridNet, FeatureNet et MetricNet natifs |
+| `src/gpu/nvidia/gmfss_native_net.cu`, `nets/gmfss/pair_native_net.cu` | GridNet, FeatureNet et MetricNet natifs |
 | `src/gpu/nvidia/gmfss_conv_plan.cu`, `.cuh` | Les formes des convolutions, le réglage au banc, les zones par durée de vie |
 | `src/gpu/nvidia/verdict/gmfss_trial.cpp`, `gmfss_mix.*`, `native_mix.*` | L'essai au chargement et le mélange par morceau |
 | `src/gpu/nvidia/gmfss_kernels.cu` | Les splats |

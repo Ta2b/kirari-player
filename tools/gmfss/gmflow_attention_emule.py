@@ -4,7 +4,7 @@ PR 2).
 
 Les couches (poids, fenêtres, décalages, masque, plan) viennent de gmflow_attention_vide (tools/gmfss/gmflow_attention),
 qui appelle la lecture du lecteur (prepare/gmflow_attention_native.h) sur la paire ONNX. Ce script exécute une couche
-avec les arrondis des noyaux de gmflow_attention_kernels.cuh :
+avec les arrondis des noyaux de nets/gmflow/attention.cuh :
   - GEMM QKV : jetons et poids en FP16, sommes en f32, q, k, v écrits en FP16 (bornés à ±65504) ; en cross-attention,
     k et v pris dans l'autre moitié du lot à l'entrée du bloc ;
   - attention par fenêtres, jetons rangés comme le noyau les lit (fenêtre (wy, wx), jeton t à ((wy · wh + t / ww + sh)

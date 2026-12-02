@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-#include "gpu/nvidia/gmflow_transformer_net.h"
+#include "gpu/nvidia/nets/gmflow/net.h"
 #include "kernels/ref/half.h"
 #include "prepare/gmflow_attention_native.h"
 #include "prepare/gmflow_mlp.h"

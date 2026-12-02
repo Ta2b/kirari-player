@@ -245,7 +245,7 @@ __device__ __forceinline__ void load_nhwc(__half* s, const Params& p, int c0, in
 }
 
 // PReLU de pente a sur les kPixels pixels de la tranche chargée (pas Kc + 8), en place : le GridNet de GMFSS
-// lit une même somme sous deux pentes (gmfss_native_net.cu). Le halo hors de l'image reste nul.
+// lit une même somme sous deux pentes (nets/gmfss/native_net.cu). Le halo hors de l'image reste nul.
 template <int Kc, int kPixels>
 __device__ __forceinline__ void prelu_tile(__half* s, float a) {
   constexpr int kChunks = Kc / 8, kLds = Kc + 8;

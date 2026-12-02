@@ -3,7 +3,7 @@
 
 Le plan (tenseurs, opérations, statistiques) et les poids viennent de gmflow_squelette_vide (tools/gmfss/
 gmflow_squelette), qui appelle la lecture du lecteur (prepare/gmflow_native.h) sur la paire ONNX. Ce script
-exécute ce plan à la lettre avec les arrondis des noyaux de gmflow_backbone_kernels.cuh :
+exécute ce plan à la lettre avec les arrondis des noyaux de nets/gmflow/backbone.cuh :
   - l'image FP16 telle quelle, sa normalisation rangée par la lecture dans les poids et le biais de la 7 × 7, les
     pixels hors de l'image à la moyenne de leur plan (pad), puis la 7 × 7 dépliée dans l'ordre
     k = (dy · 7 + dx) · 3 + plan des poids lus ([cout][49][3]) ;
