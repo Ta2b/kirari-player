@@ -12,11 +12,7 @@
 #include <utility>
 #include <vector>
 
-// hwcontext_cuda.h n'a besoin que de CUcontext et CUstream : on les déclare
-// comme nv-codec-headers (dynlink_cuda.h), sans en-tête du kit CUDA.
-#define CUDA_VERSION 7050
-using CUcontext = struct CUctx_st*;
-using CUstream = struct CUstream_st*;
+#include "media/ffmpeg_cuda_types.h"
 
 extern "C" {
 #include <libavutil/hwcontext.h>
