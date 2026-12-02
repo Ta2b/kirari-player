@@ -9,7 +9,7 @@
 #include <limits>
 #include <utility>
 
-#include "app/play/session/frame_latency.h"
+#include "chain/run/frame_latency.h"
 #include "chain/run/upscale_stage.h"
 
 namespace kirari::app::play {

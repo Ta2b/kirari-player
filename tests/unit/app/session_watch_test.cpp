@@ -10,8 +10,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/session/frame_latency.h"
 #include "app/play/session/session.h"
+#include "chain/run/frame_latency.h"
 #include "doubles.h"
 #include "french_ui.h"
 

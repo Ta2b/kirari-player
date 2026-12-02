@@ -15,6 +15,7 @@
 #include <string>
 #include <utility>
 
+#include "chain/run/stage_blame.h"
 #include "chain/run/upscale_stage.h"
 #include "core/trace.h"
 #include "kernels/spec/detect.h"

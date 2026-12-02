@@ -12,6 +12,7 @@
 #include <expected>
 #include <utility>
 
+#include "chain/run/stage_blame.h"
 #include "chain/run/upscale_stage.h"
 #include "kernels/spec/detect.h"
 
