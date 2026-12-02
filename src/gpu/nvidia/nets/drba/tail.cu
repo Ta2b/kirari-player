@@ -10,7 +10,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-namespace rn = rife_native;
+namespace rn = rife_native;  // la couche de RIFE (nets/rife/plan.h)
 constexpr int kWidth = 120;
 constexpr int kHeight = 68;
 constexpr int kChannels = 96;
@@ -136,7 +136,7 @@ struct Boundary {
     const auto dense = rn::dense_weights(conv, layer.kind, layer.cin);
     const int ct = conv.transposed ? 32 : 48;
     const int rows = conv.transposed ? 2 : 1;
-    layer.sums = RifeNativeSums::kF32;
+    layer.sums = ConvSums::kF32;
     layer.phases = dense.phases;
     layer.cout = dense.cout;
     layer.tiles = dense.cout / ct;

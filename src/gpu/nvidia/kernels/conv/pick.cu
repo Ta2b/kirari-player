@@ -1,11 +1,11 @@
-// Les noyaux du RIFE natif que le réglage au chargement peut choisir (nets/rife/plan.h) : une instance de
-// conv_kernel par forme (tranche, tuile, lignes par warp, poids à l'avance) et par sommes. Les formes d'une
-// ligne par warp (tuile de 4 × 32 pixels) et celles des poids à l'avance n'existent qu'en sommes f16 et
-// mixtes, en pas 1 (les poids à l'avance : tranche de 32 ou 64 seulement) : le f32 ne sert qu'aux têtes et au
-// repli, et la taille du module reste bornée. Le GMFSS natif (nets/gmfss/conv_plan.cu) prend les mêmes, et le
-// PixelShuffle de la queue de son GridNet (kShuffle : tranche de 64, ses 64 entrées), et, en plus, la forme
-// en flux (kernels/conv/stream.cuh) : trois noyaux, à part de ceux du RIFE, que ni pick_for ni configs ne
-// donnent.
+// Les noyaux des convolutions natives que le réglage au chargement peut choisir (kernels/conv/plan.h) : une
+// instance de conv_kernel par forme (tranche, tuile, lignes par warp, poids à l'avance) et par sommes. Les
+// formes d'une ligne par warp (tuile de 4 × 32 pixels) et celles des poids à l'avance n'existent qu'en sommes
+// f16 et mixtes, en pas 1 (les poids à l'avance : tranche de 32 ou 64 seulement) : le f32 ne sert qu'aux
+// têtes et au repli, et la taille du module reste bornée. Le GMFSS natif (nets/gmfss/conv_plan.cu) prend les
+// mêmes, et le PixelShuffle de la queue de son GridNet (kShuffle : tranche de 64, ses 64 entrées), et, en
+// plus, la forme en flux (kernels/conv/stream.cuh) : trois noyaux, à part de ceux du RIFE, que ni pick_for ni
+// configs ne donnent.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -15,7 +15,7 @@
 #include "gpu/nvidia/kernels/conv/stream.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 
-namespace kirari::gpu::cuda::rife_native {
+namespace kirari::gpu::cuda::conv_native {
 namespace {
 
 template <int Kc, int CT, int KH, int S, int Rows, In I, Out O, Acc A, bool Ahead>
@@ -199,26 +199,26 @@ void launch_stream(dim3 grid, int smem, cudaStream_t stream, const Params& p) {
 
 }  // namespace
 
-Launch pick_for(RifeNativeSums sums, Kind kind, int kc, int ct, int rows, bool ahead) {
+Launch pick_for(ConvSums sums, Kind kind, int kc, int ct, int rows, bool ahead) {
   switch (sums) {
-    case RifeNativeSums::kF16:
+    case ConvSums::kF16:
       return pick<Acc::kF16>(kind, kc, ct, rows, ahead);
-    case RifeNativeSums::kMixed:
+    case ConvSums::kMixed:
       return pick<Acc::kMixed>(kind, kc, ct, rows, ahead);
-    case RifeNativeSums::kF32:
+    case ConvSums::kF32:
       return pick<Acc::kF32>(kind, kc, ct, rows, ahead);
   }
   return nullptr;
 }
 
-Launch pick_resident_residual(RifeNativeSums sums) {
-  if (sums == RifeNativeSums::kF16) return resident::launch<1, Acc::kF16>;
-  if (sums == RifeNativeSums::kF32) return resident::launch<2, Acc::kF32>;
+Launch pick_resident_residual(ConvSums sums) {
+  if (sums == ConvSums::kF16) return resident::launch<1, Acc::kF16>;
+  if (sums == ConvSums::kF32) return resident::launch<2, Acc::kF32>;
   return nullptr;
 }
 
-Launch pick_compact_encoder(RifeNativeSums sums, Kind kind, const Config& cfg) {
-  if (sums != RifeNativeSums::kF32 || cfg.kc != 16 || cfg.ct != 16 || cfg.ksplit != 1 || cfg.ahead ||
+Launch pick_compact_encoder(ConvSums sums, Kind kind, const Config& cfg) {
+  if (sums != ConvSums::kF32 || cfg.kc != 16 || cfg.ct != 16 || cfg.ksplit != 1 || cfg.ahead ||
       cfg.bands != 0)
     return nullptr;
   if (kind == Kind::kImage && cfg.rows == 1) return launch_compact_encoder<1, true>;
@@ -227,20 +227,20 @@ Launch pick_compact_encoder(RifeNativeSums sums, Kind kind, const Config& cfg) {
   return nullptr;
 }
 
-Launch pick_blocked8(RifeNativeSums sums, const Config& cfg) {
+Launch pick_blocked8(ConvSums sums, const Config& cfg) {
   if (cfg.bands != 0) return nullptr;
   switch (sums) {
-    case RifeNativeSums::kF16:
+    case ConvSums::kF16:
       return blocked8<Acc::kF16>(cfg);
-    case RifeNativeSums::kMixed:
+    case ConvSums::kMixed:
       return blocked8<Acc::kMixed>(cfg);
-    case RifeNativeSums::kF32:
+    case ConvSums::kF32:
       return blocked8<Acc::kF32>(cfg);
   }
   return nullptr;
 }
 
-std::vector<Config> configs(RifeNativeSums sums, Kind kind, const Extent& extent, int sms) {
+std::vector<Config> configs(ConvSums sums, Kind kind, const Extent& extent, int sms) {
   std::vector<Config> out;
   const int taps = kernel_size(kind) * kernel_size(kind);
   const bool split = kind != Kind::kImage && kind != Kind::kPlanes4;
@@ -271,19 +271,19 @@ std::vector<Config> configs(RifeNativeSums sums, Kind kind, const Extent& extent
   return out;
 }
 
-Launch pick_stream(RifeNativeSums sums, Kind kind, const Config& cfg) {
+Launch pick_stream(ConvSums sums, Kind kind, const Config& cfg) {
   if (kind != Kind::kSame || cfg.bands <= 0 || cfg.kc != 64 || cfg.rows != 1 || cfg.ksplit != 1 || cfg.ahead)
     return nullptr;
-  if (sums == RifeNativeSums::kF16) {
+  if (sums == ConvSums::kF16) {
     if (cfg.ct == 64) return launch_stream<64, Acc::kF16>;
     if (cfg.ct == 32) return launch_stream<32, Acc::kF16>;
-  } else if (sums == RifeNativeSums::kMixed && cfg.ct == 32) {
+  } else if (sums == ConvSums::kMixed && cfg.ct == 32) {
     return launch_stream<32, Acc::kMixed>;
   }
   return nullptr;
 }
 
-std::vector<Config> stream_configs(RifeNativeSums sums, Kind kind, const Extent& extent, int sms) {
+std::vector<Config> stream_configs(ConvSums sums, Kind kind, const Extent& extent, int sms) {
   std::vector<Config> out;
   if (kind != Kind::kSame || extent.cin != 64 || extent.phases != 1) return out;
   const int th = conv_stream::band_rows(1);
@@ -299,13 +299,13 @@ std::vector<Config> stream_configs(RifeNativeSums sums, Kind kind, const Extent&
   return out;
 }
 
-const char* sums_name(RifeNativeSums sums) {
+const char* sums_name(ConvSums sums) {
   switch (sums) {
-    case RifeNativeSums::kF16:
+    case ConvSums::kF16:
       return "f16";
-    case RifeNativeSums::kMixed:
+    case ConvSums::kMixed:
       return "mixtes";
-    case RifeNativeSums::kF32:
+    case ConvSums::kF32:
       return "f32";
   }
   return "?";
@@ -320,4 +320,4 @@ void launch_reduce(bool phase, int width, cudaStream_t stream, const Params& p) 
     reduce_kernel<Out::kNhwc><<<blocks, 256, 0, stream>>>(p, width);
 }
 
-}  // namespace kirari::gpu::cuda::rife_native
+}  // namespace kirari::gpu::cuda::conv_native

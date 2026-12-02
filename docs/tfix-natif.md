@@ -46,7 +46,7 @@ ResConv séparable est une convolution par canal 3 × 3 suivie d'une 1 × 1, san
 - **L'encodeur** s'arrête à sa dernière convolution (`TfixSplit::encode_last`, coupée au chargement) ; le Resize
   ×2 demi-pixel du graphe est refait par `traits_kernel`, qui écrit les quatre plans de traits là où le
   moteur TensorRT les écrivait. La pyramide qui suit ne change pas.
-- **Sommes f16, puis mixtes, puis f32** (`RifeNativeSums`, comme RIFE natif) : celles des tensor cores des
+- **Sommes f16, puis mixtes, puis f32** (`ConvSums`, comme RIFE natif) : celles des tensor cores des
   GeForce à plein débit d'abord ; mixtes (chaque prise en f16, les prises entre elles en f32) puis f32 si
   l'essai le demande. AnimeJaNai garde ses 1 × 1 en f32 ; nos séparables repliées somment 9 · C termes (576 au plus)
   en f16, comme le bloc 0 (864) : l'essai tranche.

@@ -9,7 +9,7 @@
 // --- Noyaux du réseau grossier ---
 
 namespace kirari::gpu::cuda::drba_coarse_kernels {
-namespace rn = kirari::gpu::cuda::rife_native;
+namespace cn = kirari::gpu::cuda::conv_native;
 
 inline constexpr int kConvTaps = 9;
 inline constexpr int kChunk = 16;
@@ -23,7 +23,7 @@ __device__ __forceinline__ __half2 residual_pair(__half2 biased, __half2 old, fl
   const auto v = __half22float2(biased);
   const __half2 scaled = __floats2half2_rn(v.x * beta.x, v.y * beta.y);
   const __half2 added = __hadd2(scaled, old);
-  const auto f = rn::activate_pair(__half22float2(added), slope);
+  const auto f = cn::activate_pair(__half22float2(added), slope);
   return __floats2half2_rn(f.x, f.y);
 }
 
@@ -33,26 +33,26 @@ constexpr int smem_bytes() {
 }
 
 template <int Channels, int Warps, int Rows>
-__device__ __forceinline__ void load_halo(__half* tile, const rn::Params& p, int x0, int y0, int thread) {
+__device__ __forceinline__ void load_halo(__half* tile, const cn::Params& p, int x0, int y0, int thread) {
   constexpr int halo_height = Warps * Rows + 2;
   constexpr int chunks = Channels / 8;
   constexpr int threads = Warps * 32;
-  const auto base = rn::smem_u32(tile);
+  const auto base = cn::smem_u32(tile);
   for (int i = thread; i < halo_height * kHaloWidth * chunks; i += threads) {
     const int pixel = i / chunks, channel = (i % chunks) * 8;
     const int x = x0 + pixel % kHaloWidth - 1, y = y0 + pixel / kHaloWidth - 1;
     const bool valid = (x >= 0 && x < p.iw) && (y >= 0 && y < p.ih);
     const auto* source = valid ? p.in + (static_cast<long>(y) * p.iw + x) * p.in_ld + channel : p.in;
-    rn::cp_async16(base + static_cast<std::uint32_t>((pixel * kPitch<Channels> + channel) * 2), source,
+    cn::cp_async16(base + static_cast<std::uint32_t>((pixel * kPitch<Channels> + channel) * 2), source,
                    valid);
   }
-  rn::cp_async_wait_all();
+  cn::cp_async_wait_all();
   __syncthreads();
 }
 
 template <int Channels, int CT, int Warps, int Rows, int TapUnroll = 1>
 __global__ void __launch_bounds__(Warps * 32, 2)
-    resident(rn::Params p, const float* scales, const float* slope) {
+    resident(cn::Params p, const float* scales, const float* slope) {
   static_assert(CT % 16 == 0 && Channels % CT == 0);
   constexpr int kInner = Channels / kChunk;
   constexpr int kNP = CT / 16;
@@ -63,13 +63,13 @@ __global__ void __launch_bounds__(Warps * 32, 2)
   const int tile_id = static_cast<int>(blockIdx.z), channel0 = tile_id * CT;
   load_halo<Channels, Warps, Rows>(tile, p, x0, y0, thread);
 
-  rn::Frag<rn::Acc::kF32> sums[Rows][CT / 8];
+  cn::Frag<cn::Acc::kF32> sums[Rows][CT / 8];
 #pragma unroll
   for (int r = 0; r < Rows; ++r)
 #pragma unroll
     for (int c = 0; c < CT / 8; ++c) sums[r][c].clear();
 
-  const auto base = rn::smem_u32(tile) +
+  const auto base = cn::smem_u32(tile) +
                     static_cast<std::uint32_t>(
                         (((warp * Rows * kHaloWidth + (lane & 15)) * kPitch<Channels>)+(lane >> 4) * 8) * 2);
   const auto* const weights = p.w + (tile_id * kConvTaps * kInner * kNP * 32) + lane;
@@ -99,7 +99,7 @@ __global__ void __launch_bounds__(Warps * 32, 2)
         std::uint32_t a[4];
         const auto offset =
             static_cast<std::uint32_t>((((row + dy) * kHaloWidth + dx) * kPitch<Channels> + q * kChunk) * 2);
-        rn::ldmatrix4(a, base + offset);
+        cn::ldmatrix4(a, base + offset);
 #pragma unroll
         for (int n = 0; n < kNP; ++n) {
           sums[row][2 * n].mma(a, current[n].x, current[n].y);
@@ -128,7 +128,7 @@ __global__ void __launch_bounds__(Warps * 32, 2)
         const auto skip = *reinterpret_cast<const __half2*>(
             tile + ((local_y + 1) * kHaloWidth + local_x + 1) * kPitch<Channels> + c);
         const auto sum = sums[row][n].pair(h);
-        const auto biased = rn::to_half2(sum.x + bias.x, sum.y + bias.y);
+        const auto biased = cn::to_half2(sum.x + bias.x, sum.y + bias.y);
         auto* out = reinterpret_cast<__half2*>(p.out + (static_cast<long>(y) * p.ow + x) * p.out_ld + c);
         *out = residual_pair(biased, skip, beta, relu);
       }
@@ -137,7 +137,7 @@ __global__ void __launch_bounds__(Warps * 32, 2)
 }
 
 template <int Channels, int CT, int Warps, int Rows, int TapUnroll = 1>
-void launch(rn::Params p, const float* beta, const float* slope, cudaStream_t stream) {
+void launch(cn::Params p, const float* beta, const float* slope, cudaStream_t stream) {
   constexpr int height = Warps * Rows;
   const dim3 grid((p.ow + kWidth - 1) / kWidth, (p.oh + height - 1) / height, Channels / CT);
   resident<Channels, CT, Warps, Rows, TapUnroll>
@@ -145,7 +145,7 @@ void launch(rn::Params p, const float* beta, const float* slope, cudaStream_t st
 }
 
 inline constexpr int kKc = 16, kCt = 32, kRows = 1, kPhaseRows = 2;
-inline constexpr rn::Acc kAcc = rn::Acc::kF32;
+inline constexpr cn::Acc kAcc = cn::Acc::kF32;
 
 // On charge huit demi-flottants contigus après le halo gauche de la tuile.
 template <int Width, int Height, int Channels, int Rows, int Columns>
@@ -156,7 +156,7 @@ __device__ __forceinline__ void load_entry_slice(__half* tile, const __half* inp
   constexpr int kInputPlane = Width * Height;
   static_assert((Columns - 1) % kGroup == 0 && Width % kGroup == 0);
   // Après le halo gauche, les colonnes partent d'une adresse alignée.
-  for (int i = thread; i < kKc * Rows * kVectors; i += rn::kThreads) {
+  for (int i = thread; i < kKc * Rows * kVectors; i += cn::kThreads) {
     const int c = i / (Rows * kVectors);
     const int row = (i / kVectors) % Rows;
     const int column = i % kVectors * kGroup;
@@ -168,13 +168,13 @@ __device__ __forceinline__ void load_entry_slice(__half* tile, const __half* inp
     const std::uint32_t words[4]{v.x, v.y, v.z, v.w};
 #pragma unroll
     for (int j = 0; j < kGroup; ++j) {
-      const int col = rn::smem_col<kStride, Columns>(column + j + 1);
+      const int col = cn::smem_col<kStride, Columns>(column + j + 1);
       const auto bits = static_cast<std::uint16_t>(words[j / 2] >> (16 * (j & 1)));
       tile[(row * Columns + col) * kLds + c] = __ushort_as_half(bits);
     }
   }
 
-  for (int i = thread; i < kKc * Rows; i += rn::kThreads) {
+  for (int i = thread; i < kKc * Rows; i += cn::kThreads) {
     const int row = i / kKc, c = i % kKc;
     const int y = ty * kStride - 1 + row, x = tx * kStride - 1;
     const int channel = q * kKc + c;
@@ -186,16 +186,16 @@ __device__ __forceinline__ void load_entry_slice(__half* tile, const __half* inp
 
 // L'entrée planaire charge huit demi-flottants à la fois avant le produit.
 template <int kInputWidth, int kInputHeight, int kInputChannels, int kEntryPitch, bool Warm = false>
-__global__ void __launch_bounds__(rn::kThreads, 2) entry_grouped(rn::Params p, float4* cache = nullptr) {
+__global__ void __launch_bounds__(cn::kThreads, 2) entry_grouped(cn::Params p, float4* cache = nullptr) {
   constexpr int kStride = 2, kKernel = 3;
-  using G = rn::Geometry<kKernel, kStride, kRows>;
+  using G = cn::Geometry<kKernel, kStride, kRows>;
 
   extern __shared__ __align__(16) unsigned char raw[];
   auto* tile = reinterpret_cast<__half*>(raw);
   const int thread = static_cast<int>(threadIdx.x);
   const int warp = thread / 32, lane = thread % 32;
   const int ty = static_cast<int>(blockIdx.y) * G::kTH;
-  const int tx = static_cast<int>(blockIdx.x) * rn::kTW;
+  const int tx = static_cast<int>(blockIdx.x) * cn::kTW;
   const int z = static_cast<int>(blockIdx.z);
   const auto* weights = p.w + z * 9 * (kEntryPitch / kKc) * (kCt / 16) * 32;
 
@@ -206,16 +206,16 @@ __global__ void __launch_bounds__(rn::kThreads, 2) entry_grouped(rn::Params p, f
   float4* partial = nullptr;
   if constexpr (kCache) {
     const auto id = (static_cast<std::size_t>(blockIdx.z) * gridDim.y + blockIdx.y) * gridDim.x + blockIdx.x;
-    partial = cache + kFragments * id * rn::kThreads + thread;
+    partial = cache + kFragments * id * cn::kThreads + thread;
   }
-  rn::Frag<kAcc> sums[kRows * 2][kCt / 8];
+  cn::Frag<kAcc> sums[kRows * 2][kCt / 8];
 #pragma unroll
   for (int f = 0; f < kRows * 2; ++f)
 #pragma unroll
     for (int n = 0; n < kCt / 8; ++n) {
       auto& sums4 = sums[f][n].r;
       if constexpr (Warm) {
-        const auto v = __ldg(partial + (f * (kCt / 8) + n) * rn::kThreads);
+        const auto v = __ldg(partial + (f * (kCt / 8) + n) * cn::kThreads);
         sums4[0] = v.x;
         sums4[1] = v.y;
         sums4[2] = v.z;
@@ -232,7 +232,7 @@ __global__ void __launch_bounds__(rn::kThreads, 2) entry_grouped(rn::Params p, f
                                                                                 q);
 
     __syncthreads();
-    rn::accumulate<kKc, kCt, kKernel, kStride, kRows, kAcc>(sums, tile, weights, q, kEntryPitch / kKc, 0, 9,
+    cn::accumulate<kKc, kCt, kKernel, kStride, kRows, kAcc>(sums, tile, weights, q, kEntryPitch / kKc, 0, 9,
                                                             warp, lane);
     if constexpr (kCache && !Warm) {
       // Les prises de la tranche 48–63 gardent les encodages restants et le temps.
@@ -242,37 +242,37 @@ __global__ void __launch_bounds__(rn::kThreads, 2) entry_grouped(rn::Params p, f
 #pragma unroll
           for (int n = 0; n < kCt / 8; ++n) {
             const auto& a = sums[f][n].r;
-            partial[(f * (kCt / 8) + n) * rn::kThreads] = make_float4(a[0], a[1], a[2], a[3]);
+            partial[(f * (kCt / 8) + n) * cn::kThreads] = make_float4(a[0], a[1], a[2], a[3]);
           }
       }
     }
   }
   __syncthreads();
-  rn::stage<kCt, kRows, kAcc>(sums, tile, p.bias + z * kCt, warp, lane);
+  cn::stage<kCt, kRows, kAcc>(sums, tile, p.bias + z * kCt, warp, lane);
   __syncthreads();
-  rn::store<kCt, kRows, rn::Out::kNhwc>(tile, p, ty, tx, 0, z * kCt);
+  cn::store<kCt, kRows, cn::Out::kNhwc>(tile, p, ty, tx, 0, z * kCt);
 }
 
 // Les quatre phases de la ConvTranspose gardent le rangement planaire.
-__global__ void __launch_bounds__(rn::kThreads, 2) project_planar(rn::Params p) {
-  constexpr int kHeight = rn::kWarps * kPhaseRows;
+__global__ void __launch_bounds__(cn::kThreads, 2) project_planar(cn::Params p) {
+  constexpr int kHeight = cn::kWarps * kPhaseRows;
   extern __shared__ __align__(16) unsigned char raw[];
   auto* const tile = reinterpret_cast<__half*>(raw);
   const int t = static_cast<int>(threadIdx.x);
   const int warp = t / 32, lane = t % 32;
   const int ty = static_cast<int>(blockIdx.y) * kHeight;
-  const int tx = static_cast<int>(blockIdx.x) * rn::kTW;
+  const int tx = static_cast<int>(blockIdx.x) * cn::kTW;
   const int z = static_cast<int>(blockIdx.z);
   const int phase = z / p.tiles, n0 = z % p.tiles * kCt;
-  rn::Frag<kAcc> sums[kPhaseRows * 2][kCt / 8];
-  rn::conv_sums<kKc, kCt, 2, 1, kPhaseRows, rn::In::kNhwc, kAcc, false>(sums, tile, p, ty, tx, z, 0, warp,
+  cn::Frag<kAcc> sums[kPhaseRows * 2][kCt / 8];
+  cn::conv_sums<kKc, kCt, 2, 1, kPhaseRows, cn::In::kNhwc, kAcc, false>(sums, tile, p, ty, tx, z, 0, warp,
                                                                         lane);
   __syncthreads();
-  rn::stage<kCt, kPhaseRows, kAcc>(sums, tile, p.bias + z * kCt, warp, lane);
+  cn::stage<kCt, kPhaseRows, kAcc>(sums, tile, p.bias + z * kCt, warp, lane);
   __syncthreads();
-  for (int i = t; i < kCt * kHeight * rn::kTW; i += rn::kThreads) {
-    const int c = i / (kHeight * rn::kTW), q = i % (kHeight * rn::kTW);
-    const int y = ty + q / rn::kTW, x = tx + q % rn::kTW;
+  for (int i = t; i < kCt * kHeight * cn::kTW; i += cn::kThreads) {
+    const int c = i / (kHeight * cn::kTW), q = i % (kHeight * cn::kTW);
+    const int y = ty + q / cn::kTW, x = tx + q % cn::kTW;
     if (y >= p.oh || x >= p.ow || n0 + c >= p.out_ch) continue;
     const int pixel = (2 * y + (phase >> 1)) * (2 * p.ow) + 2 * x + (phase & 1);
     p.out[(n0 + c) * (4 * p.oh * p.ow) + pixel] = tile[q * (kCt + 8) + c];
@@ -286,7 +286,7 @@ __global__ void __launch_bounds__(rn::kThreads, 2) project_planar(rn::Params p) 
 namespace kirari::gpu::cuda {
 namespace {
 
-namespace rn = rife_native;
+namespace cn = conv_native;
 namespace coarse = drba_coarse_kernels;
 using coarse::kAcc;
 using coarse::kCt;
@@ -297,13 +297,13 @@ constexpr int kOutput = 52, kOutputPitch = 64;
 constexpr int kLayers = 11;
 
 struct Layer {
-  rn::Buffer weights, biases, slopes, scales;
+  cn::Buffer weights, biases, slopes, scales;
 
-  cudaError_t setup(RifeNativeConv recipe, rn::Kind kind, int cin, cudaStream_t stream) {
+  cudaError_t setup(RifeNativeConv recipe, cn::Kind kind, int cin, cudaStream_t stream) {
     const auto beta = std::move(recipe.scale);
     recipe.scale.clear();
-    const auto dense = rn::dense_weights(recipe, kind, cin);
-    const auto packed = rn::packed_weights(dense, kCt);
+    const auto dense = cn::dense_weights(recipe, kind, cin);
+    const auto packed = cn::packed_weights(dense, kCt);
     auto result = weights.upload(packed.data(), packed.size() * sizeof(std::uint32_t), stream);
     if (result == cudaSuccess)
       result = biases.upload(dense.bias.data(), dense.bias.size() * sizeof(float), stream);
@@ -315,7 +315,7 @@ struct Layer {
     return result == cudaSuccess ? synced : result;
   }
 
-  rn::Params bind(const __half* input, __half* output, int ih, int iw, int h, int w, int cin, int cout,
+  cn::Params bind(const __half* input, __half* output, int ih, int iw, int h, int w, int cin, int cout,
                   int pitch) const {
     return {.in = input,
             .in_ld = cin,
@@ -361,7 +361,7 @@ class Native final : public DrbaCoarseNative {
       const auto& layer = recipe[i];
       if (!matches_layer(layer, cin, cout, last, residual, (stride || last) ? 2 : 1))
         return cudaErrorInvalidValue;
-      const auto kind = last ? rn::Kind::kPhase : stride ? rn::Kind::kHalf : rn::Kind::kSame;
+      const auto kind = last ? cn::Kind::kPhase : stride ? cn::Kind::kHalf : cn::Kind::kSame;
       if (const auto result = layers_[i].setup(layer, kind, first ? kInputPitch : cin, stream);
           result != cudaSuccess)
         return result;
@@ -369,7 +369,7 @@ class Native final : public DrbaCoarseNative {
     if constexpr (Block == 0) {
       constexpr auto grid = tiles(kH / 2, kW / 2, kRows, kMid / kCt);
       const auto status =
-          partial_.allocate(sizeof(float4) * grid.x * grid.y * grid.z * kRows * 2 * (kCt / 8) * rn::kThreads);
+          partial_.allocate(sizeof(float4) * grid.x * grid.y * grid.z * kRows * 2 * (kCt / 8) * cn::kThreads);
       if (status != cudaSuccess) return status;
     }
     return workspace_.allocate(sizeof(__half) * (kMidSize + 2 * kBodySize));
@@ -379,25 +379,25 @@ class Native final : public DrbaCoarseNative {
     auto* mid = workspace_.as<__half>();
     auto* state = mid + kMidSize;
     auto* next = state + kBodySize;
-    constexpr int stride_smem = rn::smem_bytes(kKc, kCt, 3, 2, kRows);
+    constexpr int stride_smem = cn::smem_bytes(kKc, kCt, 3, 2, kRows);
     const auto first = layers_[0].bind(static_cast<const __half*>(input), mid, kH, kW, kH / 2, kW / 2,
                                        kInputPitch, kMid, kMid);
     constexpr auto grid = tiles(kH / 2, kW / 2, kRows, kMid / kCt);
     if constexpr (Block == 0) {
       if (same_images)
         coarse::entry_grouped<kW, kH, kInput, kInputPitch, true>
-            <<<grid, rn::kThreads, stride_smem, stream>>>(first, partial_.as<float4>());
+            <<<grid, cn::kThreads, stride_smem, stream>>>(first, partial_.as<float4>());
       else
         coarse::entry_grouped<kW, kH, kInput, kInputPitch>
-            <<<grid, rn::kThreads, stride_smem, stream>>>(first, partial_.as<float4>());
+            <<<grid, cn::kThreads, stride_smem, stream>>>(first, partial_.as<float4>());
     } else {
-      coarse::entry_grouped<kW, kH, kInput, kInputPitch><<<grid, rn::kThreads, stride_smem, stream>>>(first);
+      coarse::entry_grouped<kW, kH, kInput, kInputPitch><<<grid, cn::kThreads, stride_smem, stream>>>(first);
     }
     if (const auto result = cudaGetLastError(); result != cudaSuccess) return result;
     const auto second =
         layers_[1].bind(mid, state, kH / 2, kW / 2, kH / 4, kW / 4, kMid, kChannels, kChannels);
-    rn::conv_kernel<kKc, kCt, 3, 2, kRows, rn::In::kNhwc, rn::Out::kNhwc, kAcc>
-        <<<tiles(kH / 4, kW / 4, kRows, kChannels / kCt), rn::kThreads, stride_smem, stream>>>(second);
+    cn::conv_kernel<kKc, kCt, 3, 2, kRows, cn::In::kNhwc, cn::Out::kNhwc, kAcc>
+        <<<tiles(kH / 4, kW / 4, kRows, kChannels / kCt), cn::kThreads, stride_smem, stream>>>(second);
     if (const auto result = cudaGetLastError(); result != cudaSuccess) return result;
     for (std::size_t i = 2; i + 1 < layers_.size(); ++i) {
       const auto& layer = layers_[i];
@@ -413,8 +413,8 @@ class Native final : public DrbaCoarseNative {
     }
     const auto final = layers_.back().bind(state, static_cast<__half*>(output), kH / 4, kW / 4, kH / 4,
                                            kW / 4, kChannels, kOutput, kOutputPitch);
-    constexpr int phase_smem = rn::smem_bytes(kKc, kCt, 2, 1, kPhaseRows);
-    coarse::project_planar<<<tiles(kH / 4, kW / 4, kPhaseRows, 4 * kOutputPitch / kCt), rn::kThreads,
+    constexpr int phase_smem = cn::smem_bytes(kKc, kCt, 2, 1, kPhaseRows);
+    coarse::project_planar<<<tiles(kH / 4, kW / 4, kPhaseRows, 4 * kOutputPitch / kCt), cn::kThreads,
                              phase_smem, stream>>>(final);
     return cudaGetLastError();
   }
@@ -428,12 +428,12 @@ class Native final : public DrbaCoarseNative {
   static constexpr int kMidSize = kH / 2 * (kW / 2) * kMid, kBodySize = kH / 4 * (kW / 4) * kChannels;
 
   static constexpr dim3 tiles(int h, int w, int rows, int z) {
-    const int height = rows * rn::kWarps;
-    return dim3((w + rn::kTW - 1) / rn::kTW, (h + height - 1) / height, z);
+    const int height = rows * cn::kWarps;
+    return dim3((w + cn::kTW - 1) / cn::kTW, (h + height - 1) / height, z);
   }
 
   std::array<Layer, kLayers> layers_;
-  rn::Buffer workspace_, partial_;
+  cn::Buffer workspace_, partial_;
   bool ada_60_sm_ = false;
 };
 

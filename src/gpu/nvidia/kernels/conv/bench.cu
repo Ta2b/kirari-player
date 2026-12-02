@@ -1,13 +1,13 @@
-// Le banc du réglage du RIFE et du GMFSS natifs (nets/rife/plan.h) : chaque forme d'une couche est lancée
+// Le banc du réglage des convolutions natives (kernels/conv/bench.h) : chaque forme d'une couche est lancée
 // sur une entrée variée, sa sortie comparée à celle de la forme de référence, puis chronométrée en graphe.
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdint>
 
-#include "gpu/nvidia/nets/rife/plan.h"
+#include "gpu/nvidia/kernels/conv/bench.h"
 
-namespace kirari::gpu::cuda::rife_native {
+namespace kirari::gpu::cuda::conv_native {
 namespace {
 
 // Des valeurs entre -1 et 1, d'un hachage de l'indice : chaque pixel et chaque canal diffèrent.
@@ -173,4 +173,4 @@ std::optional<Bench::Timing> Bench::time(const Shot& shot, std::string& error) {
   return timing;
 }
 
-}  // namespace kirari::gpu::cuda::rife_native
+}  // namespace kirari::gpu::cuda::conv_native

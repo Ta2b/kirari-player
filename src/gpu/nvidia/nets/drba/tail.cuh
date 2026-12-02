@@ -11,8 +11,8 @@
 // --- Projection de la queue ---
 
 namespace kirari::gpu::cuda::drba_tail_projection {
-namespace rn = rife_native;
-using Sum = rn::Frag<rn::Acc::kF32>;
+namespace cn = conv_native;
+using Sum = cn::Frag<cn::Acc::kF32>;
 constexpr int kChannels = 96, kChunk = 16, kChunks = kChannels / kChunk;
 constexpr int kOutputPitch = 24, kBiasPitch = 32, kSharedPitch = kChunk + 8;
 constexpr int kWidth = 16, kRows = 2;
@@ -21,7 +21,7 @@ namespace {
 
 // Un CTA projette deux parités horizontales et partage leur prise centrale.
 struct Tile {
-  static constexpr int height = kRows * rn::kWarps;
+  static constexpr int height = kRows * cn::kWarps;
   static constexpr int input_height = height + 1;
   static constexpr int input_width = kWidth + 2;
   static constexpr int bytes = input_height * input_width * kSharedPitch * sizeof(__half);
@@ -43,7 +43,7 @@ __device__ __forceinline__ void dot(Sum (&sum)[3], const std::uint32_t (&values)
   sum[2].mma(values, w.hi.x, w.hi.y);
 }
 
-__device__ __forceinline__ void emit(const Sum (&sum)[2][kRows][3], const rn::Params& p, int tx, int ty,
+__device__ __forceinline__ void emit(const Sum (&sum)[2][kRows][3], const cn::Params& p, int tx, int ty,
                                      int py, int warp, int lane) {
   const int g = lane >> 2, t = lane & 3;
 #pragma unroll
@@ -63,9 +63,9 @@ __device__ __forceinline__ void emit(const Sum (&sum)[2][kRows][3], const rn::Pa
         const auto out = (static_cast<long>(2 * y + py) * (2 * p.ow) + 2 * x) * kOutputPitch + channel;
         const auto even = sum[0][f][n].pair(h);
         const auto odd = sum[1][f][n].pair(h);
-        *reinterpret_cast<__half2*>(p.out + out) = rn::to_half2(even.x + even_bias.x, even.y + even_bias.y);
+        *reinterpret_cast<__half2*>(p.out + out) = cn::to_half2(even.x + even_bias.x, even.y + even_bias.y);
         *reinterpret_cast<__half2*>(p.out + out + kOutputPitch) =
-            rn::to_half2(odd.x + odd_bias.x, odd.y + odd_bias.y);
+            cn::to_half2(odd.x + odd_bias.x, odd.y + odd_bias.y);
       }
     }
   }
@@ -74,7 +74,7 @@ __device__ __forceinline__ void emit(const Sum (&sum)[2][kRows][3], const rn::Pa
 // Les poids restent au pas CT32. Les trois groupes utiles calculent les vingt
 // plans et les quatre zéros de remplissage. Chaque phase garde l'ordre K16,
 // puis prise, du noyau transposé de référence.
-__global__ void __launch_bounds__(rn::kThreads, 2) project(rn::Params p) {
+__global__ void __launch_bounds__(cn::kThreads, 2) project(cn::Params p) {
   extern __shared__ __align__(16) unsigned char raw[];
   auto* tile = reinterpret_cast<__half*>(raw);
   const int tx = static_cast<int>(blockIdx.x) * kWidth, ty = static_cast<int>(blockIdx.y) * Tile::height;
@@ -84,7 +84,7 @@ __global__ void __launch_bounds__(rn::kThreads, 2) project(rn::Params p) {
   const auto* even = p.w + 2 * py * phase_stride + lane;
   const auto* odd = even + phase_stride;
   const auto base =
-      rn::smem_u32(tile) + static_cast<std::uint32_t>(((lane & 15) * kSharedPitch + (lane >> 4) * 8) * 2);
+      cn::smem_u32(tile) + static_cast<std::uint32_t>(((lane & 15) * kSharedPitch + (lane >> 4) * 8) * 2);
   Sum sum[2][kRows][3];
 #pragma unroll
   for (auto& phase : sum)
@@ -96,9 +96,9 @@ __global__ void __launch_bounds__(rn::kThreads, 2) project(rn::Params p) {
 #pragma unroll 1
   for (int q = 0; q < kChunks; ++q) {
     if (q != 0) __syncthreads();
-    rn::load_nhwc<kChunk, 1, Tile::input_height, Tile::input_width, false>(tile, p, q * kChunk, ty + py - 1,
+    cn::load_nhwc<kChunk, 1, Tile::input_height, Tile::input_width, false>(tile, p, q * kChunk, ty + py - 1,
                                                                            tx - 1);
-    rn::cp_async_wait_all();
+    cn::cp_async_wait_all();
     __syncthreads();
 #pragma unroll 1
     for (int dy = 0; dy < 2; ++dy) {
@@ -112,12 +112,12 @@ __global__ void __launch_bounds__(rn::kThreads, 2) project(rn::Params p) {
         const int y = warp * kRows + f + dy;
         const auto addr = base + static_cast<std::uint32_t>(y * Tile::input_width * kSharedPitch * 2);
         std::uint32_t middle[4], side[4];
-        rn::ldmatrix4(side, addr);
+        cn::ldmatrix4(side, addr);
         dot(sum[0][f], side, e0);
-        rn::ldmatrix4(middle, addr + kSharedPitch * 2);
+        cn::ldmatrix4(middle, addr + kSharedPitch * 2);
         dot(sum[0][f], middle, e1);
         dot(sum[1][f], middle, o0);
-        rn::ldmatrix4(side, addr + 2 * kSharedPitch * 2);
+        cn::ldmatrix4(side, addr + 2 * kSharedPitch * 2);
         dot(sum[1][f], side, o1);
       }
     }
@@ -127,16 +127,16 @@ __global__ void __launch_bounds__(rn::kThreads, 2) project(rn::Params p) {
 
 }  // namespace
 
-inline void launch(const rn::Params& p, cudaStream_t stream) {
+inline void launch(const cn::Params& p, cudaStream_t stream) {
   const dim3 grid((p.ow + kWidth - 1) / kWidth, (p.oh + Tile::height - 1) / Tile::height, 2);
-  project<<<grid, rn::kThreads, Tile::bytes, stream>>>(p);
+  project<<<grid, cn::kThreads, Tile::bytes, stream>>>(p);
 }
 }  // namespace kirari::gpu::cuda::drba_tail_projection
 
 // --- Winograd de la queue ---
 
 namespace kirari::gpu::cuda::drba_tail_wino {
-namespace rn = kirari::gpu::cuda::rife_native;
+namespace cn = kirari::gpu::cuda::conv_native;
 
 __device__ __forceinline__ std::uint32_t transform(std::uint32_t a, std::uint32_t b, bool add) {
   const auto x = *reinterpret_cast<const __half2*>(&a);
@@ -155,16 +155,16 @@ struct Tile {
 };
 
 template <class T, int C, int W>
-__device__ __forceinline__ void load(__half* s, rn::Params p, int x0, int y0, int tid) {
-  const auto raw = rn::smem_u32(s);
+__device__ __forceinline__ void load(__half* s, cn::Params p, int x0, int y0, int tid) {
+  const auto raw = cn::smem_u32(s);
   for (int i = tid; i < T::kHalo * (C / 8); i += T::kThreads) {
     const int pixel = i / (C / 8), c = (i % (C / 8)) * 8;
     const int x = x0 + pixel % T::kHaloW - 1, y = y0 + pixel / T::kHaloW - 1;
     const bool valid = x >= 0 && x < p.iw && y >= 0 && y < p.ih;
     const auto* from = valid ? p.in + (static_cast<long>(y) * p.iw + x) * p.in_ld + c : p.in;
-    rn::cp_async16(raw + static_cast<std::uint32_t>((pixel * T::kIn + c) * 2), from, valid);
+    cn::cp_async16(raw + static_cast<std::uint32_t>((pixel * T::kIn + c) * 2), from, valid);
   }
-  rn::cp_async_wait_all();
+  cn::cp_async_wait_all();
   __syncthreads();
   if (p.in_slope == 1.F) return;
   for (int i = tid; i < T::kHalo * (C / 8); i += T::kThreads) {
@@ -180,7 +180,7 @@ __device__ __forceinline__ void load(__half* s, rn::Params p, int x0, int y0, in
 }
 
 template <int C, int W, int Slice>
-__global__ void __launch_bounds__((Tile<C, W, Slice>::kThreads), 2) conv(rn::Params p, const float* beta) {
+__global__ void __launch_bounds__((Tile<C, W, Slice>::kThreads), 2) conv(cn::Params p, const float* beta) {
   using T = Tile<C, W, Slice>;
   extern __shared__ __align__(16) unsigned char raw[];
   auto* s = reinterpret_cast<__half*>(raw);
@@ -191,7 +191,7 @@ __global__ void __launch_bounds__((Tile<C, W, Slice>::kThreads), 2) conv(rn::Par
   constexpr int kCols = W / 16, kInner = C / 16, kTiles = T::kGroup / 8;
   const int local_y = (warp / (Slice / T::kGroup)) * 2, local_c = (warp % (Slice / T::kGroup)) * T::kGroup;
   const int n = channel0 + local_c;
-  rn::Frag<rn::Acc::kF16> acc[kCols][4][kTiles];
+  cn::Frag<cn::Acc::kF16> acc[kCols][4][kTiles];
 #pragma unroll
   for (int f = 0; f < kCols; ++f)
 #pragma unroll
@@ -199,7 +199,7 @@ __global__ void __launch_bounds__((Tile<C, W, Slice>::kThreads), 2) conv(rn::Par
 #pragma unroll
       for (int k = 0; k < kTiles; ++k) acc[f][b][k].clear();
   const auto base =
-      rn::smem_u32(s) +
+      cn::smem_u32(s) +
       static_cast<std::uint32_t>(((local_y * T::kHaloW + (lane & 15)) * T::kIn + (lane >> 4) * 8) * 2);
 #pragma unroll 1
   for (int dx = 0; dx < 3; ++dx) {
@@ -210,7 +210,7 @@ __global__ void __launch_bounds__((Tile<C, W, Slice>::kThreads), 2) conv(rn::Par
       for (int f = 0; f < kCols; ++f)
 #pragma unroll
         for (int r = 0; r < 4; ++r)
-          rn::ldmatrix4(a[f][r], base + static_cast<std::uint32_t>(
+          cn::ldmatrix4(a[f][r], base + static_cast<std::uint32_t>(
                                             ((r * T::kHaloW + dx + 16 * f) * T::kIn + step * 16) * 2));
 #pragma unroll
       for (int v = 0; v < 4; ++v) {
@@ -248,9 +248,9 @@ __global__ void __launch_bounds__((Tile<C, W, Slice>::kThreads), 2) conv(rn::Par
         const auto a = acc[f][0][k].pair(h), b = acc[f][1][k].pair(h);
         const auto c = acc[f][2][k].pair(h), d = acc[f][3][k].pair(h);
         *reinterpret_cast<__half2*>(s + at) =
-            rn::to_half2(a.x + b.x + c.x + bias.x, a.y + b.y + c.y + bias.y);
+            cn::to_half2(a.x + b.x + c.x + bias.x, a.y + b.y + c.y + bias.y);
         *reinterpret_cast<__half2*>(s + at + W * T::kOut) =
-            rn::to_half2(b.x - c.x - d.x + bias.x, b.y - c.y - d.y + bias.y);
+            cn::to_half2(b.x - c.x - d.x + bias.x, b.y - c.y - d.y + bias.y);
       }
   }
   __syncthreads();
@@ -266,23 +266,23 @@ __global__ void __launch_bounds__((Tile<C, W, Slice>::kThreads), 2) conv(rn::Par
       for (int j = 0; j < 4; ++j) {
         const auto b = __ldg(reinterpret_cast<const float2*>(beta + channel0 + c + 2 * j));
         const auto r = __half22float2(values[j]);
-        values[j] = rn::to_half2(r.x * b.x, r.y * b.y);
+        values[j] = cn::to_half2(r.x * b.x, r.y * b.y);
       }
     }
     *reinterpret_cast<uint4*>(p.out + pixel * p.out_ld + channel0 + c) =
-        rn::finish8(v, p, pixel, channel0 + c);
+        cn::finish8(v, p, pixel, channel0 + c);
   }
 }
 
 template <int C, int W, int Slice>
-void launch(dim3 grid, int smem, cudaStream_t stream, const rn::Params& p, const float* beta) {
+void launch(dim3 grid, int smem, cudaStream_t stream, const cn::Params& p, const float* beta) {
   using T = Tile<C, W, Slice>;
   conv<C, W, Slice><<<grid, T::kThreads, smem, stream>>>(p, beta);
 }
 
-inline std::vector<std::uint32_t> pack(const rn::Dense& dense) {
+inline std::vector<std::uint32_t> pack(const cn::Dense& dense) {
   constexpr double matrix[4][3]{{1, 0, 0}, {.5, .5, .5}, {.5, -.5, .5}, {0, 0, 1}};
-  rn::Dense transformed{.cout = dense.cout, .taps = 12, .cin = dense.cin, .w = {}, .bias = {}};
+  cn::Dense transformed{.cout = dense.cout, .taps = 12, .cin = dense.cin, .w = {}, .bias = {}};
   transformed.w.resize(transformed.cout * transformed.taps * transformed.cin);
   for (int o = 0; o < dense.cout; ++o)
     for (int dx = 0; dx < 3; ++dx)
@@ -293,7 +293,7 @@ inline std::vector<std::uint32_t> pack(const rn::Dense& dense) {
             value += matrix[p][dy] * __half2float(dense.w[(o * 9 + dy * 3 + dx) * dense.cin + c]);
           transformed.w[(o * 12 + 4 * dx + p) * dense.cin + c] = __float2half_rn(static_cast<float>(value));
         }
-  return rn::packed_weights(transformed, dense.cout);
+  return cn::packed_weights(transformed, dense.cout);
 }
 }  // namespace kirari::gpu::cuda::drba_tail_wino
 
@@ -304,7 +304,7 @@ inline std::vector<std::uint32_t> pack(const rn::Dense& dense) {
 namespace kirari::gpu::cuda::drba_hot {
 namespace {
 
-namespace rn = rife_native;
+namespace cn = conv_native;
 using drba_sample::before_side;
 using drba_sample::enlarge;
 using drba_sample::sample;
@@ -317,7 +317,7 @@ constexpr int kInputWidth = 480, kInputHeight = 272;
 
 template <int Width>
 struct GlueTile {
-  static constexpr int kTH = rn::kWarps * kRows;
+  static constexpr int kTH = cn::kWarps * kRows;
   static constexpr int kIR = (kTH - 1) * kS + kKh;
   static constexpr int kIC = (Width - 1) * kS + kKh;
   static constexpr int kEven = (kIC + 1) / 2;
@@ -325,7 +325,7 @@ struct GlueTile {
 };
 template <bool Xor>
 constexpr int input_pitch = Xor ? kKc : kKc + 8;
-template <bool Xor, int Width = rn::kTW>
+template <bool Xor, int Width = cn::kTW>
 constexpr int kFusedSmem = GlueTile<Width>::kCells * (input_pitch<Xor> * sizeof(__half) + (Xor ? 24 : 8));
 
 struct CompactTap {
@@ -386,7 +386,7 @@ __device__ __forceinline__ void set_flows(Motion<Xor>* flows, const DrbaGluePara
   using G = GlueTile<Width>;
   constexpr int kCells = G::kCells;
   const SourceZ z{static_cast<const __half*>(g.y), g.height / 2, g.width / 2};
-  for (int i = tid; i < kCells; i += rn::kThreads) {
+  for (int i = tid; i < kCells; i += cn::kThreads) {
     const int x = tx + i % G::kIC, y = ty + i / G::kIC;
     uint2 packed{};
     if (present(g, x, y)) {
@@ -440,7 +440,7 @@ __device__ __forceinline__ void set_dynamic(__half* tile, const Motion<Xor>* flo
   static_assert(Q >= 3 && Q <= 5);
   const int area = g.width * g.height;
   const auto* src = static_cast<const __half*>(g.x);
-  for (int i = tid; i < kCells; i += rn::kThreads) {
+  for (int i = tid; i < kCells; i += cn::kThreads) {
     const int col = i % G::kIC, row = i / G::kIC;
     const int x = tx + col, y = ty + row;
     uint4 a{}, b{};
@@ -459,7 +459,7 @@ __device__ __forceinline__ void set_dynamic(__half* tile, const Motion<Xor>* flo
       a = pack_quad<Q, 0>(p);
       b = pack_quad<Q, 1>(p);
     }
-    store_vectors<Xor>(tile, row * G::kIC + rn::smem_col<kS, G::kIC>(col), a, b);
+    store_vectors<Xor>(tile, row * G::kIC + cn::smem_col<kS, G::kIC>(col), a, b);
   }
 }
 
@@ -469,7 +469,7 @@ __device__ __forceinline__ void set_controls(__half* tile, const Motion<Xor>* fl
   using G = GlueTile<Width>;
   constexpr int kCells = G::kCells;
   const SourceZ z{static_cast<const __half*>(g.y), g.height / 2, g.width / 2};
-  for (int i = tid; i < kCells; i += rn::kThreads) {
+  for (int i = tid; i < kCells; i += cn::kThreads) {
     const int col = i % G::kIC, row = i / G::kIC;
     const int x = tx + col, y = ty + row;
     uint4 a{}, b{};
@@ -496,17 +496,17 @@ __device__ __forceinline__ void set_controls(__half* tile, const Motion<Xor>* fl
              (f.x >> 16U) | (f.y << 16U), f.y >> 16U, 0U};
       }
     }
-    store_vectors<Xor>(tile, row * G::kIC + rn::smem_col<kS, G::kIC>(col), a, b);
+    store_vectors<Xor>(tile, row * G::kIC + cn::smem_col<kS, G::kIC>(col), a, b);
   }
 }
 
 template <bool Prefetch, int Width>
-__device__ __forceinline__ void accumulate_xor(rn::Frag<rn::Acc::kF32> (&acc)[Width / 16][6],
+__device__ __forceinline__ void accumulate_xor(cn::Frag<cn::Acc::kF32> (&acc)[Width / 16][6],
                                                const __half* tile, const uint4* w, int q, int warp,
                                                int lane) {
   using G = GlueTile<Width>;
   constexpr int groups = kCt / 16, chunks = 7;
-  const std::uint32_t base = rn::smem_u32(tile);
+  const std::uint32_t base = cn::smem_u32(tile);
   const auto* wl = w + lane;
   const auto fetch = [&](uint4(&b)[groups], int tap) {
     using Index = std::conditional_t<Width == kNarrowWidth, int, long>;
@@ -531,7 +531,7 @@ __device__ __forceinline__ void accumulate_xor(rn::Frag<rn::Acc::kF32> (&acc)[Wi
     for (int f = 0; f < Width / 16; ++f) {
       const int pixel = (2 * warp + dy) * G::kIC + 16 * f + col0 + (lane & 15);
       const int half = vector_xor(pixel, lane >> 4);
-      rn::ldmatrix4(a[f], base + static_cast<std::uint32_t>((pixel * input_pitch<true> + half * 8) * 2));
+      cn::ldmatrix4(a[f], base + static_cast<std::uint32_t>((pixel * input_pitch<true> + half * 8) * 2));
     }
 #pragma unroll
     for (int f = 0; f < Width / 16; ++f) {
@@ -549,7 +549,7 @@ __device__ __forceinline__ void accumulate_xor(rn::Frag<rn::Acc::kF32> (&acc)[Wi
 
 // Les plans couvrent une largeur paire et x0 est pair. Charger les pixels
 // par paires laisse seulement le bord gauche impair à lire séparément.
-template <bool Xor, int Width = rn::kTW>
+template <bool Xor, int Width = cn::kTW>
 __device__ __forceinline__ void load_x2_planes(__half* tile, const __half* source, int width, int height,
                                                int channels, int q, int x0, int y0) {
   using G = GlueTile<Width>;
@@ -560,7 +560,7 @@ __device__ __forceinline__ void load_x2_planes(__half* tile, const __half* sourc
     const int lane = Xor ? vector_xor(pixel, c / 8) * 8 + c % 8 : c;
     return tile[pixel * input_pitch<Xor> + lane];
   };
-  for (int i = tid; i < channels * G::kIR * pairs; i += rn::kThreads) {
+  for (int i = tid; i < channels * G::kIR * pairs; i += cn::kThreads) {
     const int c = i / (G::kIR * pairs), r = (i / pairs) % G::kIR, col = i % pairs;
     const int x = x0 + 2 * col, y = y0 + r;
     const bool valid = y >= 0 && y < height && x < width;
@@ -569,15 +569,15 @@ __device__ __forceinline__ void load_x2_planes(__half* tile, const __half* sourc
     dst(r, G::kEven + col, c) = __low2half(pair);
     dst(r, col + 1, c) = __high2half(pair);
   }
-  for (int i = tid; i < channels * G::kIR; i += rn::kThreads) {
+  for (int i = tid; i < channels * G::kIR; i += cn::kThreads) {
     const int c = i % channels, r = i / channels, x = x0 - 1, y = y0 + r;
     const bool valid = y >= 0 && y < height && x >= 0 && x < width;
     dst(r, 0, c) = valid ? __ldg(source + (q * kKc + c) * area + y * width + x) : __ushort_as_half(0);
   }
 }
 
-__device__ __forceinline__ void store_narrow(const rn::Frag<rn::Acc::kF32> (&acc)[1][6], __half* tile,
-                                             rn::Params p, int ty, int tx, int warp, int lane, int tid) {
+__device__ __forceinline__ void store_narrow(const cn::Frag<cn::Acc::kF32> (&acc)[1][6], __half* tile,
+                                             cn::Params p, int ty, int tx, int warp, int lane, int tid) {
   constexpr int pitch = kCt + 8;
 #pragma unroll
   for (int n = 0; n < 6; ++n) {
@@ -588,24 +588,24 @@ __device__ __forceinline__ void store_narrow(const rn::Frag<rn::Acc::kF32> (&acc
       const int x = (lane >> 2) + 8 * m;
       const auto a = acc[0][n].pair(m);
       *reinterpret_cast<__half2*>(tile + (warp * kNarrowWidth + x) * pitch + c) =
-          rn::to_half2(a.x + bias.x, a.y + bias.y);
+          cn::to_half2(a.x + bias.x, a.y + bias.y);
     }
   }
   __syncthreads();
-  for (int i = tid; i < GlueTile<kNarrowWidth>::kTH * kNarrowWidth * 6; i += rn::kThreads) {
+  for (int i = tid; i < GlueTile<kNarrowWidth>::kTH * kNarrowWidth * 6; i += cn::kThreads) {
     const int q = i / 6, c = (i % 6) * 8;
     const int y = ty + q / kNarrowWidth, x = tx + q % kNarrowWidth;
     if (x >= p.ow || y >= p.oh) continue;
     const long pixel = static_cast<long>(y) * p.ow + x;
     const auto v = *reinterpret_cast<const uint4*>(tile + q * pitch + c);
-    *reinterpret_cast<uint4*>(p.out + pixel * p.out_ld + c) = rn::finish8(v, p, pixel, c);
+    *reinterpret_cast<uint4*>(p.out + pixel * p.out_ld + c) = cn::finish8(v, p, pixel, c);
   }
 }
 
-template <bool Xor, bool Cold = false, int Width = rn::kTW>
-__global__ void __launch_bounds__(rn::kThreads, Width == kNarrowWidth ? 4 : (Xor ? 3 : 2))
-    conv_glue(rn::Params p, DrbaGlueParams g, float4* cache) {
-  static_assert(Width == rn::kTW || (Xor && Width == kNarrowWidth));
+template <bool Xor, bool Cold = false, int Width = cn::kTW>
+__global__ void __launch_bounds__(cn::kThreads, Width == kNarrowWidth ? 4 : (Xor ? 3 : 2))
+    conv_glue(cn::Params p, DrbaGlueParams g, float4* cache) {
+  static_assert(Width == cn::kTW || (Xor && Width == kNarrowWidth));
   static_assert(!Cold || Xor);
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ != 890
   // Cette fusion est sélectionnée uniquement avec le bloc fin natif Ada.
@@ -632,15 +632,15 @@ __global__ void __launch_bounds__(rn::kThreads, Width == kNarrowWidth ? 4 : (Xor
   auto* partial = cache + tid;
   if constexpr (Width == kNarrowWidth) {
     // Une demi-tuile occupe exactement son fragment du cache historique.
-    constexpr int stock_width = (kInputWidth / 2 + rn::kTW - 1) / rn::kTW;
+    constexpr int stock_width = (kInputWidth / 2 + cn::kTW - 1) / cn::kTW;
     const auto block = static_cast<std::size_t>(blockIdx.y) * stock_width + blockIdx.x / 2;
-    partial += (12 * block + 6 * (blockIdx.x % 2)) * rn::kThreads;
+    partial += (12 * block + 6 * (blockIdx.x % 2)) * cn::kThreads;
   } else {
     const auto block = static_cast<std::size_t>(blockIdx.y) * gridDim.x + blockIdx.x;
-    partial += 12 * block * rn::kThreads;
+    partial += 12 * block * cn::kThreads;
   }
   constexpr int kChunks = 7;
-  rn::Frag<rn::Acc::kF32> acc[Width / 16][6];
+  cn::Frag<cn::Acc::kF32> acc[Width / 16][6];
 #pragma unroll
   for (int f = 0; f < Width / 16; ++f)
 #pragma unroll
@@ -648,7 +648,7 @@ __global__ void __launch_bounds__(rn::kThreads, Width == kNarrowWidth ? 4 : (Xor
       if constexpr (Cold) {
         acc[f][n].clear();
       } else {
-        const auto a = __ldg(partial + (6 * f + n) * rn::kThreads);
+        const auto a = __ldg(partial + (6 * f + n) * cn::kThreads);
         acc[f][n].r[0] = a.x;
         acc[f][n].r[1] = a.y;
         acc[f][n].r[2] = a.z;
@@ -670,7 +670,7 @@ __global__ void __launch_bounds__(rn::kThreads, Width == kNarrowWidth ? 4 : (Xor
 #pragma unroll
       for (int n = 0; n < 6; ++n) {
         const auto& a = acc[f][n].r;
-        partial[(6 * f + n) * rn::kThreads] = make_float4(a[0], a[1], a[2], a[3]);
+        partial[(6 * f + n) * cn::kThreads] = make_float4(a[0], a[1], a[2], a[3]);
       }
   }
   set_flows<Xor, Width>(flows, g, left, top, tid);
@@ -699,16 +699,16 @@ __global__ void __launch_bounds__(rn::kThreads, Width == kNarrowWidth ? 4 : (Xor
     if constexpr (Xor)
       accumulate_xor<true, Width>(acc, tile, p.w, q, warp, lane);
     else
-      rn::accumulate<kKc, kCt, kKh, kS, kRows, rn::Acc::kF32, false>(acc, tile, p.w, q, kChunks, 0, 9, warp,
+      cn::accumulate<kKc, kCt, kKh, kS, kRows, cn::Acc::kF32, false>(acc, tile, p.w, q, kChunks, 0, 9, warp,
                                                                      lane);
   }
   __syncthreads();
   if constexpr (Width == kNarrowWidth) {
     store_narrow(acc, tile, p, ty, tx, warp, lane, tid);
   } else {
-    rn::stage<kCt, kRows, rn::Acc::kF32>(acc, tile, p.bias, warp, lane);
+    cn::stage<kCt, kRows, cn::Acc::kF32>(acc, tile, p.bias, warp, lane);
     __syncthreads();
-    rn::store<kCt, kRows, rn::Out::kNhwc>(tile, p, ty, tx, 0, 0);
+    cn::store<kCt, kRows, cn::Out::kNhwc>(tile, p, ty, tx, 0, 0);
   }
 #endif
 }

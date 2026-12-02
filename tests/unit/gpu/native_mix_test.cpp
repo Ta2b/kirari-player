@@ -117,9 +117,9 @@ TEST_CASE("GMFSS natif : les options d'un morceau, avec ou sans tête", "[gpu][n
   CHECK(problem.seeds[0] == Options{gmfss_mix::kF16, gmfss_mix::kF16});
   CHECK(problem.seeds[1] == Options{gmfss_mix::kMixed, gmfss_mix::kMixed});
   const auto sums = gmfss_mix::precisions({gmfss_mix::kHeadF32, gmfss_mix::kMixed});
-  CHECK(sums[0].body == RifeNativeSums::kF16);
-  CHECK(sums[0].head == RifeNativeSums::kF32);
-  CHECK(sums[1].body == RifeNativeSums::kMixed);
+  CHECK(sums[0].body == ConvSums::kF16);
+  CHECK(sums[0].head == ConvSums::kF32);
+  CHECK(sums[1].body == ConvSums::kMixed);
   CHECK(gmfss_mix::mix_name({"ligne 0", "queue"}, {gmfss_mix::kF16, gmfss_mix::kHeadF32}) ==
         "ligne 0 f16, queue f16 et tête f32");
 }
@@ -218,16 +218,16 @@ TEST_CASE("Mélange natif : RIFE, la base à TensorRT quand aucun réseau n'est 
 }
 
 TEST_CASE("Banc du réglage natif : la tolérance suit l'ordre des sommes", "[gpu][native_mix]") {
-  CHECK_FALSE(bench_differs(2.F, 2.F / 16.F, RifeNativeSums::kF16));
-  CHECK(bench_differs(2.F, 2.F / 15.F, RifeNativeSums::kF16));
-  CHECK_FALSE(bench_differs(2.F, 2.F / 32.F, RifeNativeSums::kMixed));
-  CHECK(bench_differs(2.F, 2.F / 31.F, RifeNativeSums::kMixed));
-  CHECK_FALSE(bench_differs(2.F, 2.F / 128.F, RifeNativeSums::kF32));
-  CHECK(bench_differs(2.F, 2.F / 127.F, RifeNativeSums::kF32));
+  CHECK_FALSE(bench_differs(2.F, 2.F / 16.F, ConvSums::kF16));
+  CHECK(bench_differs(2.F, 2.F / 15.F, ConvSums::kF16));
+  CHECK_FALSE(bench_differs(2.F, 2.F / 32.F, ConvSums::kMixed));
+  CHECK(bench_differs(2.F, 2.F / 31.F, ConvSums::kMixed));
+  CHECK_FALSE(bench_differs(2.F, 2.F / 128.F, ConvSums::kF32));
+  CHECK(bench_differs(2.F, 2.F / 127.F, ConvSums::kF32));
   // Une sortie nulle tolère l'écart d'un pic de 1e-3 ; une valeur non écrite (NaN) ou infinie ne passe pas.
-  CHECK_FALSE(bench_differs(0.F, 1e-3F / 128.F, RifeNativeSums::kF32));
-  CHECK(bench_differs(1.F, std::numeric_limits<float>::quiet_NaN(), RifeNativeSums::kF16));
-  CHECK(bench_differs(1.F, std::numeric_limits<float>::infinity(), RifeNativeSums::kF16));
+  CHECK_FALSE(bench_differs(0.F, 1e-3F / 128.F, ConvSums::kF32));
+  CHECK(bench_differs(1.F, std::numeric_limits<float>::quiet_NaN(), ConvSums::kF16));
+  CHECK(bench_differs(1.F, std::numeric_limits<float>::infinity(), ConvSums::kF16));
 }
 
 }  // namespace kirari::gpu::cuda
