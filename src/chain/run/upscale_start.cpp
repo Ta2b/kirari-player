@@ -6,8 +6,8 @@
 #include <string_view>
 #include <utility>
 
-#include "app/play/ui/chain_labels.h"
 #include "chain/plan/chain_shape.h"
+#include "chain/plan/factor.h"
 #include "chain/plan/work_size.h"
 #include "chain/run/rife_plan.h"
 #include "chain/run/upscale_stage.h"
@@ -116,7 +116,7 @@ UpscaleStage::~UpscaleStage() {
     const std::string cadence =
         setup_.live && setup_.live->free_active()
             ? "Auto"
-            : factor_text(setup_.live ? setup_.live->factor_now() : setup_.rife_factor);
+            : factor_log(setup_.live ? setup_.live->factor_now() : setup_.rife_factor);
     log_channel("gpu")->info("{} {} : {} paires, {} interpolées, {} coupes de scène, {} dessins tenus",
                              motion, cadence, pairs_, interpolated_, cuts_, held_);
   }
@@ -233,7 +233,7 @@ std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoSta
   if (estimators == 1 && setup.live == nullptr &&
       (setup.rife_factor.num <= setup.rife_factor.den || !valid_factor(setup.rife_factor))) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("étage gpu : RIFE {} hors de ]1, {}]",
-                                                            factor_text(setup.rife_factor), kMaxRifeFactor));
+                                                            factor_log(setup.rife_factor), kMaxRifeFactor));
   }
   if (setup.rife_width == 0 && setup.rife_height == 0) {
     setup.rife_width = setup.work_width;
