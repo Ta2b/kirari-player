@@ -1,3 +1,5 @@
+// Sections : Paquet .span8 ; Dérivation native.
+//
 // Le SPAN entier en FP8 dans le backend TensorRT : « construire » un paquet « .span8 » ne lance pas trtexec,
 // cela vérifie le paquet et la taille ; « charger » envoie les poids et essaie les noyaux. Tout refus ici
 // fait reprendre la chaîne sur TensorRT FP16 (chain_setup.cpp) : le SPAN d'origine n'est jamais touché.
@@ -24,7 +26,7 @@
 #include "gpu/span_fp8/metrics.h"
 #include "gpu/span_fp8/package.h"
 
-// --- tensorrt_fp8 ---
+// --- Paquet .span8 ---
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -183,7 +185,7 @@ std::expected<void, Refusal> TensorRtBackend::enqueue_span_fp8(SpanFp8Engine& en
 
 }  // namespace kirari::gpu::cuda
 
-// --- tensorrt_derive ---
+// --- Dérivation native ---
 
 // La dérivation native du paquet « .span8 » dans le backend TensorRT (Backend::derive_span_fp8,
 // docs/span-fp8-cutlass.md) : ce que tools/span/derive_span_fp8.py fait avec ONNX Runtime, mais par les

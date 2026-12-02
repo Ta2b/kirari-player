@@ -1,3 +1,5 @@
+// Sections : Noyaux de GMFSS ; Ordre du splat.
+//
 // Noyaux CUDA du softmax splatting de GMFSS Fortuna (kernels/spec/gmfss.h), entre les deux graphes TensorRT :
 // remise à zéro des sommes FP32, addition bilinéaire par atomicAdd, puis normalisation vers le FP16 que lit
 // le graphe « fusion ». Le portage de softsplat.py (CuPy). Les splats d'un instant passent en un seul lot :
@@ -9,7 +11,7 @@
 #include <cstddef>
 #include <cuda_runtime_api.h>
 
-// --- gmfss_kernels ---
+// --- Noyaux de GMFSS ---
 
 namespace kirari::gpu::cuda {
 
@@ -128,7 +130,7 @@ cudaError_t launch_gmfss_still(const StillParams& params, cudaStream_t stream);
 
 }  // namespace kirari::gpu::cuda
 
-// --- gmfss_splat_schedule ---
+// --- Ordre du splat ---
 
 // Taille d'un lot de plans de splat FP32, poids de normalisation inclus.
 

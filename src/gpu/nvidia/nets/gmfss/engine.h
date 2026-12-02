@@ -1,3 +1,5 @@
+// Sections : Moteur fusionné ; Moteur par paire.
+//
 // La fusion de GMFSS Fortuna Union vue comme un gpu::Engine (--gmfss-native, docs/gmfss-natif.md), avec les
 // entrées et la sortie du moteur TensorRT de la fusion entière qu'elle remplace : l'étage
 // (upscale_gmfss.cpp) ne voit pas la différence. L'IFNet écrit l'image « rife », puis le GridNet natif
@@ -24,7 +26,7 @@
 #include "gpu/nvidia/verdict/keys.h"
 #include "prepare/gmfss_pair_split.h"
 
-// --- gmfss_fused_engine ---
+// --- Moteur fusionné ---
 
 namespace nvinfer1 {
 class IRuntime;
@@ -121,7 +123,7 @@ class GmfssFusedEngine final : public Engine {
 
 }  // namespace kirari::gpu::cuda
 
-// --- gmfss_pair_engine ---
+// --- Moteur par paire ---
 
 // La paire de GMFSS Fortuna Union vue comme un gpu::Engine (--gmfss-native, docs/gmfss-natif.md), avec
 // l'entrée et les sorties du moteur TensorRT de la paire entière qu'elle remplace : l'étage

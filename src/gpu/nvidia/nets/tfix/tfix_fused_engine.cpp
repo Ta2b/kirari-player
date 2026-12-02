@@ -1,3 +1,5 @@
+// Sections : L'encodeur ; La fenêtre.
+//
 // TemporalFix fusionné vu comme deux gpu::Engine (tfix_fused_engine.h) : le chargement des morceaux
 // TensorRT ou natifs, puis l'encodeur et la fenêtre mis en file, chacun en un graphe CUDA rejoué.
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"

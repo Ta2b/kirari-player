@@ -1,3 +1,5 @@
+// Sections : Projection de la queue ; Winograd de la queue ; Chemin chaud de la queue.
+//
 #pragma once
 
 #include <type_traits>
@@ -6,7 +8,7 @@
 #include "gpu/nvidia/nets/drba/sampling.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 
-// --- drba_tail_projection ---
+// --- Projection de la queue ---
 
 namespace kirari::gpu::cuda::drba_tail_projection {
 namespace rn = rife_native;
@@ -131,7 +133,7 @@ inline void launch(const rn::Params& p, cudaStream_t stream) {
 }
 }  // namespace kirari::gpu::cuda::drba_tail_projection
 
-// --- drba_tail_wino ---
+// --- Winograd de la queue ---
 
 namespace kirari::gpu::cuda::drba_tail_wino {
 namespace rn = kirari::gpu::cuda::rife_native;
@@ -295,7 +297,7 @@ inline std::vector<std::uint32_t> pack(const rn::Dense& dense) {
 }
 }  // namespace kirari::gpu::cuda::drba_tail_wino
 
-// --- drba_tail_hot ---
+// --- Chemin chaud de la queue ---
 
 // La colle X2 fournit les quatre tranches mobiles à la convolution du dernier bloc.
 

@@ -1,3 +1,5 @@
+// Sections : Agrandissement convexe ; Corrélation globale ; Corrélation locale ; Changements d'échelle.
+//
 // Fin de GMFlow au quart : entrée de la tête de masque et agrandissement convexe ×4.
 
 #pragma once
@@ -5,7 +7,7 @@
 #include <cstddef>
 #include <cuda_runtime_api.h>
 
-// --- gmflow_convex_kernels ---
+// --- Agrandissement convexe ---
 
 namespace kirari::gpu::cuda {
 
@@ -22,7 +24,7 @@ cudaError_t launch_gmflow_convex(cudaStream_t stream, const void* mask, const fl
 
 }  // namespace kirari::gpu::cuda
 
-// --- gmflow_global_kernels ---
+// --- Corrélation globale ---
 
 // Appariement et propagation globaux au huitième pour GMFlow natif (docs/gmflow-natif.md).
 
@@ -41,7 +43,7 @@ cudaError_t launch_gmflow_global_propagate(cudaStream_t stream, const void* quer
 
 }  // namespace kirari::gpu::cuda
 
-// --- gmflow_local_kernels ---
+// --- Corrélation locale ---
 
 // Appariement local r=4 et propagation 3×3, au quart de GMFlow.
 
@@ -59,7 +61,7 @@ cudaError_t launch_gmflow_local_propagate(cudaStream_t stream, const void* query
 
 }  // namespace kirari::gpu::cuda
 
-// --- gmflow_scale_kernels ---
+// --- Changements d'échelle ---
 
 // Entrées des deux échelles du transformeur de GMFlow, depuis les caractéristiques du squelette.
 

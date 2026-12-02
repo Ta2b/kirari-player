@@ -1,3 +1,5 @@
+// Sections : Attention ; Backbone ; Agrandissement convexe ; MLP ; Propagation ; Transformer.
+//
 // Les couches d'attention du transformeur de GMFlow natif (docs/gmflow-natif.md, PR 2) : une couche du plan
 // de prepare/gmflow_attention.h exécutée par les noyaux de nets/gmflow/attention.cuh (la GEMM QKV, puis
 // l'attention fondue avec la fusion, la LayerNorm et le résiduel). Pas encore branché : le MLP (PR 3) et le
@@ -17,7 +19,7 @@
 #include "prepare/gmflow_propagation_plan.h"
 #include "prepare/gmflow_upsampler.h"
 
-// --- gmflow_attention_net ---
+// --- Attention ---
 
 namespace kirari::gpu::cuda {
 
@@ -43,7 +45,7 @@ class GmflowAttentionNet {
 
 }  // namespace kirari::gpu::cuda
 
-// --- gmflow_backbone_net ---
+// --- Backbone ---
 
 // Le squelette CNN de GMFlow natif (docs/gmflow-natif.md) : le plan de prepare/gmflow_backbone.h exécuté à la
 // lettre par les noyaux de nets/gmflow/backbone.cuh, sur les deux images de GMFlow en lot. Le trident
@@ -84,7 +86,7 @@ class GmflowBackboneNet {
 
 }  // namespace kirari::gpu::cuda
 
-// --- gmflow_convex_net ---
+// --- Agrandissement convexe ---
 
 // Masque appris (3 × 3, Relu, 1 × 1) et agrandissement convexe ×4 de GMFlow natif.
 
@@ -105,7 +107,7 @@ class GmflowConvexNet {
 
 }  // namespace kirari::gpu::cuda
 
-// --- gmflow_mlp_net ---
+// --- MLP ---
 
 // Le MLP fondu des couches de cross-attention du transformeur de GMFlow natif (docs/gmflow-natif.md, « MLP
 // natif (PR 3) ») : les couches de prepare/gmflow_mlp_plan.h exécutées par le noyau de
@@ -138,7 +140,7 @@ class GmflowMlpNet {
 
 }  // namespace kirari::gpu::cuda
 
-// --- gmflow_propagation_net ---
+// --- Propagation ---
 
 // Les projections de la propagation de GMFlow, exécutées par la GEMM du transformeur.
 
@@ -158,7 +160,7 @@ class GmflowPropagationNet {
 
 }  // namespace kirari::gpu::cuda
 
-// --- gmflow_transformer_net ---
+// --- Transformer ---
 
 // Les six blocs du transformeur de GMFlow à une échelle (docs/gmflow-natif.md).
 

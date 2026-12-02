@@ -1,3 +1,5 @@
+// Sections : Noyaux du MLP ; MLP compact.
+//
 // Le MLP fondu des couches de cross-attention du transformeur de GMFlow natif (docs/gmflow-natif.md, « MLP
 // natif (PR 3) ») : out = x + LayerNorm(W2 · GELU(W1 · [x, message])), par jeton, 128 canaux, couche cachée
 // de hidden canaux (1024), sans biais aux deux GEMM, GELU exacte (erf), LayerNorm à échelle et décalage
@@ -32,7 +34,7 @@
 
 #include "gpu/nvidia/nets/rife/native.cuh"
 
-// --- gmflow_mlp_kernels ---
+// --- Noyaux du MLP ---
 
 namespace kirari::gpu::cuda::gmflow_mlp {
 
@@ -546,7 +548,7 @@ __global__ void __launch_bounds__(256) finish_kernel(Params p) {
 
 }  // namespace kirari::gpu::cuda::gmflow_mlp
 
-// --- gmflow_mlp_compact ---
+// --- MLP compact ---
 
 // MLP au quart sur Ada : chaque warp garde ses 16 jetons. La dernière couche accumule en FP32.
 

@@ -1,3 +1,5 @@
+// Sections : Colle entre les blocs ; Fin du réseau.
+//
 // La colle de RIFE fusionné au point (nets/rife/kernels.h) : les 28 canaux de X_k en un point pleine
 // résolution, depuis les Y des blocs précédents relevés en mémoire partagée (warp.cuh), l'entrée et les
 // deux encodages. Partagée par la colle (fused_glue, nets/rife/fused_kernels.cu) et par la première
@@ -13,7 +15,7 @@
 #include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/rife/kernels.h"
 
-// --- rife_glue ---
+// --- Colle entre les blocs ---
 
 namespace kirari::gpu::cuda::glue {
 
@@ -160,7 +162,7 @@ __device__ __forceinline__ void values(const FusedGlueParams& p, const warp::Sta
 
 }  // namespace kirari::gpu::cuda::glue
 
-// --- rife_finish ---
+// --- Fin du réseau ---
 
 // La fin de RIFE fusionné en un point pleine résolution (nets/rife/kernels.h) : le flot du dernier bloc
 // ajouté au flot accumulé, puis l'image (warp des deux images, masque sigmoïde, mélange) ou le flot final et
