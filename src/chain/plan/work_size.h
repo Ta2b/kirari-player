@@ -6,6 +6,9 @@
 
 namespace kirari::app::play {
 
+// Facteur des modèles SPAN d'AnimeJaNai HD : 2 (sortie 2H × 2W).
+inline constexpr int kSpanFactor = 2;
+
 namespace limits {
 inline constexpr core::Range<int> kWorkHeight{0, 4320};  // 0 : la source telle quelle
 }  // namespace limits
