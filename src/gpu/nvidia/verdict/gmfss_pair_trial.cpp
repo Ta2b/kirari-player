@@ -239,7 +239,7 @@ std::expected<std::string, Refusal> GmfssPairEngine::try_flow_native(
     }
   } else {
     // Le flot ne se juge pas contre TensorRT FP16, moins juste que le natif face au GMFlow FP32 (EPE 0,0057
-    // contre 0,0196 px, image du milieu 68,4 contre 60,4 dB sur cinq scènes d'anime, décembre 2026) : leur
+    // contre 0,0196 px, image du milieu 68,4 contre 60,4 dB sur cinq scènes d'anime) : leur
     // écart mesure surtout les arrondis de TensorRT (~37 dB sur la mire). Le mouvement garde un garde-fou
     // contre une vraie faute ; les caractéristiques, identiques au bit, gardent min_db.
     constexpr double kGmflowMotionGuardDb = 30.0;

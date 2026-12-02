@@ -2,7 +2,7 @@
 // TensorRT ne se chronomètre plus au chargement. Le bruit de l'essai minuté (jusqu'à 10 % entre deux
 // lancements) faisait changer le choix, donc l'image, d'un lancement à l'autre. La justesse se contrôle
 // toujours. Ada (sm_89, RTX 40) : TemporalFix (fenêtre 6,60 contre 7,50 ms, encodeur 0,37 contre 0,43),
-// GMFlow (paire GMFSS 14,1 contre 24,6 ms), la queue de DistilDRBA, mesurés sur RTX 4070 Ti en décembre 2026.
+// GMFlow (paire GMFSS 14,1 contre 24,6 ms), la queue de DistilDRBA, mesurés sur RTX 4070 Ti.
 #pragma once
 
 #include <cuda_runtime_api.h>
