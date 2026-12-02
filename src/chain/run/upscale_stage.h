@@ -27,7 +27,6 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/player/pipeline.h"
 #include "chain/plan/free_engines.h"
 #include "chain/plan/shot_plan.h"
 #include "chain/run/live_settings.h"
@@ -39,6 +38,7 @@
 #include "chain/run/upscale_gmfss.h"
 #include "chain/run/upscale_reuse.h"
 #include "chain/run/upscale_slots.h"
+#include "chain/run/video_stage.h"
 #include "core/cadence.h"
 #include "core/free_grid.h"
 #include "core/moving_area.h"
