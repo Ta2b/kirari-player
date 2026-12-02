@@ -18,6 +18,7 @@
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/nets/gmfss/mix.h"
 #include "gpu/nvidia/sched/graphs.h"
+#include "gpu/nvidia/verdict/fixed_choice.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "gpu/nvidia/verdict/gmfss_trial.h"
 
@@ -249,6 +250,11 @@ std::expected<std::string, Refusal> GmfssPairEngine::try_flow_native(
         return std::format("GMFlow natif écarté : {:.1f} dB sur {} (seuil {:.0f}), flot TensorRT", scores[i],
                            names[i], floor);
     }
+  }
+  if (!fast && native_choice_fixed()) {
+    gmflow_ = std::move(*candidate);
+    return std::format("GMFlow natif retenu : {:.1f} dB au pire ; choix fixé de l'architecture, sans chrono",
+                       worst);
   }
   auto ms = gmfss_trial::times(
       stream, 2, [&](std::size_t v) { return run(v == 0 ? nullptr : candidate->get()); },
