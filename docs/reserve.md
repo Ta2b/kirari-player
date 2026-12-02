@@ -70,6 +70,15 @@ d'agrandissement (`src/app/play/chain/run/upscale_*`) :
 
 L'export d'avance vers un fichier (ci-dessous) reste possible plus tard, avec la grille de l'écran.
 
+Ce que cette forme couvre, et ne couvre pas :
+- la qualité adaptative porte sur le cran de SPAN et de TemporalFix (Performance, Équilibre, Qualité ; bas,
+  moyen, haut), choisi par le remplissage de la réserve ; l'interpolation, en direct, reste choisie comme
+  aujourd'hui : GMFSS n'est pas « payé par la réserve » ;
+- première forme : la VRAM seule, en FP16 exact (~50 Mo par image 4K : ~3 s sur 4070 Ti, moins d'1 s sur
+  4050) ; la compression NVENC (10 bits au plus, donc plus exacte) vient ensuite, image déclarée ;
+- la vraie difficulté : le décodage et l'étage doivent courir plusieurs secondes devant l'affichage (l'étage
+  garde aujourd'hui 4 images en vol, RingStage::kMaxFrames) : c'est le flux des images de l'étage qui change.
+
 ## Étapes (une PR chacune, mesurée)
 
 1. Le job de réserve : un export lancé à une position, vers un fichier de tmpfs, encodeur sans perte (NVENC sur
