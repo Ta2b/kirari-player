@@ -574,6 +574,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
     float* y_weights = nullptr;
     int y_taps = 0;
     float* rows = nullptr;
+    float* full = nullptr;  // la verticale d'avance du débandage (chroma_full)
   };
   ChromaTables chroma_;
   // Pose dans params la disposition de la chroma (layout, slice_kernels.h) et ses tables, params.width et
