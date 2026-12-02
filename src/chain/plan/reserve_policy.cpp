@@ -51,10 +51,18 @@ int next_cran(const ReserveState& state, const ReserveCosts& costs, int current,
   current = std::clamp(current, 0, top);
   if (state.ahead_s < policy.reservoir_s) return std::min(current, heaviest_live(costs, top));
   if (!state.at_cut) return current;
-  // À une coupe : on garde le cran s'il tient encore un plan, on monte d'un seul cran s'il en tient deux.
-  const int stays = heaviest_holding(state, costs, top, policy.stay_s, policy);
-  if (stays < current) return std::max(stays, heaviest_live(costs, current));
-  if (current < top && drain_time_s(state, costs, current + 1, policy) >= policy.rise_s) return current + 1;
+  // À une coupe : on garde le cran s'il tient encore un plan, on monte d'un seul cran s'il tient en plus la
+  // marge de l'hystérésis.
+  ReserveCosts shot_costs = costs;
+  double stay_s = policy.stay_s;
+  if (state.shot) {
+    shot_costs.held_share = state.shot->held_share;
+    stay_s = state.shot->length_s;
+  }
+  const double rise_s = stay_s + (policy.rise_s - policy.stay_s);
+  const int stays = heaviest_holding(state, shot_costs, top, stay_s, policy);
+  if (stays < current) return std::max(stays, heaviest_live(shot_costs, current));
+  if (current < top && drain_time_s(state, shot_costs, current + 1, policy) >= rise_s) return current + 1;
   return current;
 }
 

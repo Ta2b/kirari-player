@@ -70,6 +70,21 @@ TEST_CASE("Réserve : à une coupe, on descend quand le cran ne tient plus un pl
   CHECK(next_cran({.ahead_s = 2.0, .at_cut = true}, costs(0.0), 1, 2) == 1);
 }
 
+TEST_CASE("Réserve : le plan lu en avance par la pré-analyse") {
+  // 2 s prêtes : sans plan connu, Équilibre (~5 s) ne monte pas. Un plan de 1 s en tient 5 de marge : il
+  // monte.
+  CHECK(next_cran({.ahead_s = 2.0, .at_cut = true}, costs(0.0), 0, 2) == 0);
+  CHECK(next_cran({.ahead_s = 2.0, .at_cut = true, .shot = ShotAhead{.length_s = 1.0}}, costs(0.0), 0, 2) ==
+        1);
+  // Un long plan d'action (20 s, aucun dessin tenu) : Qualité ne le tient pas avec 10 s prêtes, Équilibre
+  // oui.
+  CHECK(next_cran({.ahead_s = 10.0, .at_cut = true, .shot = ShotAhead{.length_s = 20.0}}, costs(0.0), 2, 2) ==
+        1);
+  // Le même plan dessiné en deux (moitié de paires tenues) : Qualité tient en direct, on le garde.
+  CHECK(next_cran({.ahead_s = 10.0, .at_cut = true, .shot = ShotAhead{.length_s = 20.0, .held_share = 0.5}},
+                  costs(0.0), 2, 2) == 2);
+}
+
 TEST_CASE("Réserve : sans crans mesurés, le plus léger") {
   CHECK(next_cran({.ahead_s = 15.0, .at_cut = true}, ReserveCosts{}, 2, 2) == 0);
 }

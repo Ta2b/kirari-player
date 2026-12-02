@@ -9,6 +9,7 @@
 // de netteté.
 #pragma once
 
+#include <optional>
 #include <span>
 
 namespace kirari::app::play {
@@ -21,9 +22,18 @@ struct ReservePolicy {
   double rise_s = 8.0;       // un cran ne se prend que s'il en laisse au moins ce temps (hystérésis)
 };
 
+// Le plan qui s'ouvre, tel que la pré-analyse l'a lu en avance (media/shot_rhythm.h).
+struct ShotAhead {
+  double length_s = 0.0;    // sa durée
+  double held_share = 0.0;  // la part de ses paires sans dessin nouveau
+};
+
 struct ReserveState {
   double ahead_s = 0.0;  // images prêtes devant l'affichage, en secondes de vidéo
   bool at_cut = false;   // l'image suivante ouvre un plan
+  // Connu, le plan ne demande au cran que de tenir sa propre durée, à sa propre part de dessins tenus : le
+  // cran se rechoisit à la coupe suivante. Inconnu, la moyenne récente et les seuils stay_s et rise_s.
+  std::optional<ShotAhead> shot;
 };
 
 struct ReserveCosts {
