@@ -21,8 +21,10 @@ std::string clean_folder_text(std::string_view typed);
 // Vidéo > Général, l'encadré Moteur : le moteur des réseaux (draft : choisi et pas encore appliqué, rien :
 // celui en service ; le pied du panneau pousse UseEngine à « Appliquer »), la carte de la lecture (gpu) et
 // « Installer d'autres moteurs » (OpenEngineScreen).
+// native_cuda : « Toujours utiliser CUDA natif » sous TensorRT (play.toml, experimental.rife_cuda_direct, clé
+// gardée pour les anciens fichiers).
 void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft,
-                    std::vector<Input>& actions, std::string& gpu);
+                    std::vector<Input>& actions, std::string& gpu, bool& native_cuda);
 // Vidéo > Général > Avancé : « Vitesse avant précision » (play.toml, engines.fast_precision), le dossier
 // d'installation (engines.install_dir ; folder, son champ de saisie) et les moteurs construits.
 void engines_advanced(const SettingsChoices& choices, std::string& engines_dir, FolderField& folder,

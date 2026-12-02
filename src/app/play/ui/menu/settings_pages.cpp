@@ -183,7 +183,7 @@ void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::ve
     panel::next_box();
     preset_section(d, choices);
     panel::next_box();
-    engine_section(choices, engine_draft, actions, d.gpu);
+    engine_section(choices, engine_draft, actions, d.gpu, d.experimental.rife_cuda_direct);
     panel::next_box();
     output_section(d, choices);
     panel::next_box();
