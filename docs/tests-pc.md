@@ -136,7 +136,7 @@ caches relevés avant `c7` (tolérance de P2.45) sont ignorés par le script : i
 - **Windows** : `pwsh tools/release/package-windows.ps1` depuis l'invite « x64 Native Tools »
   (`$env:AJP_WITH_CUDA = "ON"` pour le paquet TensorRT), puis l'écran de bienvenue
   (`--first-run`) et une lecture avec TensorRT : le ring passe par des HANDLE NT.
-- **FlowJaNai** : suivre `tools/nvof_interp/README.md` sur `codex/dev-nvof` (outil NVOF, flux d'ATD-12K, entraînement).
+- **FlowJaNai** : suivre `tools/nvof_interp/README.md` sur `dev/nvof` (outil NVOF, flux d'ATD-12K, entraînement).
 
 ## Chaîne et moteurs (seconde passe du 20 octobre)
 

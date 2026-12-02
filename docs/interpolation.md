@@ -66,7 +66,7 @@ intégralement par TensorRT. `--motion=gmfss` sélectionne GMFSS union seul pour
 Le 29 novembre 2026, Tatoub a écarté les deux modes de mélange RIFE/GMFSS après des sautes de cadence en lecture :
 un ancien RIFE avec `gmfss_middle = true` devient RIFE 4.25, `engine = "gmfss_union"` devient toujours GMFSS seul.
 Les autres clés du mélange sont ignorées puis omises à l'écriture. Le code historique reste sur
-`codex/dev-gmfss-rife-hybrid` au commit `4b7e15a6` ; `--gmfss-budget` reste accepté mais sans effet.
+le commit `4b7e15a6` ; `--gmfss-budget` reste accepté mais sans effet.
 Un niveau dont le modèle manque n'est pas proposé. Le multiplicateur offre « Arrêt » et « Auto » en lecture.
 Les facteurs fixes (×1,5 à ×8) ne sont proposés qu'à l'export. En lecture, ils restent possibles par
 `--rife=N` ou par `play.toml`, pour le diagnostic.
@@ -550,7 +550,7 @@ dans [`gmfss-natif.md`](gmfss-natif.md) (banc : `tools/gmfss/banc_temps.sh`).
 ## Tri des paires par la carte de la scène (`--pair-triage`, essai)
 
 **Historique :** cet essai et le runtime NVOF ont quitté la version stable ; seuls les réseaux et leurs warps
-ordinaires sont livrés. Les détails de ce chantier restent sur `codex/dev-nvof`.
+ordinaires sont livrés. Les détails de ce chantier restent sur `dev/nvof`.
 
 La carte de la scène (`kernels/spec/scene_flow.h`, flux optique matériel de NVIDIA, allumée par défaut) ne
 déforme rien : elle décide. Avec `--pair-triage` (essai lui aussi, donc avec `--debug`), sur RIFE mouvement et
