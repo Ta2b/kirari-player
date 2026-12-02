@@ -27,9 +27,9 @@ Le mélange reste juste pour GMFSS : GMFlow sous TensorRT, le reste natif
 
 ## Ce que font les noyaux
 
-`src/gpu/nvidia/rife_native_kernels.cuh` (une famille de convolutions), `nets/rife/pick.cu` (les formes
-instanciées et les formes à essayer), `nets/rife/weights.cu` (poids repliés, rangés en fragments B),
-`nets/rife/plan.h` et `nets/rife/bench.cu` (une couche, le banc du réglage), `nets/rife/glue.cu` (la
+`kernels/conv/conv.cuh` (une famille de convolutions, espace de noms `conv_native`), `kernels/conv/pick.cu` (les formes
+instanciées et les formes à essayer), `kernels/conv/weights.cu` (poids repliés, rangés en fragments B),
+`nets/rife/plan.h` (une couche), `kernels/conv/bench.cu` (le banc du réglage), `nets/rife/glue.cu` (la
 première couche du dernier bloc, entrée calculée à la volée par la colle de `nets/rife/fused.cuh`),
 `nets/rife/finish.cu` (la dernière couche du dernier bloc, fin comprise, par les fonctions de `nets/rife/fused.cuh`),
 `nets/rife/net.cu`
@@ -395,7 +395,7 @@ bit à bit au témoin. La tête à quatre phases FP32 reste propre au Lite.
 L'essai complet :
 
 1. **quatre réseaux natifs**, du plus rapide au plus juste : sommes f16 ; f16 et tête f32 ; mixtes et tête f32 ;
-   f32. Chaque couche de chacun prend sa forme au banc (`nets/rife/bench.cu`) : sur une entrée de valeurs
+   f32. Chaque couche de chacun prend sa forme au banc (`kernels/conv/bench.cu`) : sur une entrée de valeurs
    variées, chaque forme qu'un noyau fait est lancée une fois sur une sortie remplie de NaN (une valeur non
    écrite ne passe pas), sa sortie comparée à celle de la forme la plus simple (tranche et tuile de 16, sans
    découpe de K) et écartée si elle s'en écarte de plus que l'ordre des sommes ne l'explique : 1/16 du pic en
