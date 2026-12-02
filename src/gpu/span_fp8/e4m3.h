@@ -1,5 +1,5 @@
-// Le plus grand E4M3 fini, à une seule place (A02-09) : sans std::expected, pour que span_fp8_net.cu (nvcc)
-// l'inclue avec quantize.h.
+// Le plus grand E4M3 fini, à une seule place (A02-09) : sans std::expected, pour que nets/span/fp8_64.cu
+// (nvcc) l'inclue avec quantize.h.
 #pragma once
 
 namespace kirari::gpu::span_fp8 {
