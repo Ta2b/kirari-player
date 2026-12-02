@@ -192,12 +192,19 @@ struct SpanFp8Reference::Impl {
       p.ld16 = kPixel;
       pix.init(h, w, 3, 1, kChannels, kPixel, reinterpret_cast<const F16*>(cat_out), pix_w.as<F16>(), p);
     }
+    // Sans liste entre accolades : sous MSVC, nvcc 13.5 s'arrête sur une erreur interne (« unexpected
+    // expression with aggregate type ») devant un for sur {…} de cudaError_t.
     attribute = c1.attribute;
-    for (std::size_t b = 0; b < static_cast<std::size_t>(used); ++b)
-      for (const cudaError_t e : {la[b].attribute, lb[b].attribute, lc[b].attribute})
-        if (attribute == cudaSuccess) attribute = e;
-    for (const cudaError_t e : {cat.attribute, pix.attribute})
+    const auto keep_first = [this](cudaError_t e) {
       if (attribute == cudaSuccess) attribute = e;
+    };
+    for (std::size_t b = 0; b < static_cast<std::size_t>(used); ++b) {
+      keep_first(la[b].attribute);
+      keep_first(lb[b].attribute);
+      keep_first(lc[b].attribute);
+    }
+    keep_first(cat.attribute);
+    keep_first(pix.attribute);
   }
 };
 
