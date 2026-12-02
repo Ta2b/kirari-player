@@ -16,6 +16,7 @@
 #include "app/play/player/gpu_telemetry.h"
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/menu/card_advice.h"
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
 #include "app/play/ui/visible_error.h"
@@ -29,29 +30,32 @@ using panel::section;
 
 namespace {
 
+// Les valeurs par défaut : un réglage qui s'en écarte s'écrit en gras (panel::check).
+const PlaySettings kDefaults{};
+
 // --- Cases des options ---
 
 // Le warp de Catmull-Rom (PlaySettings::cubic_warp) : allumé par défaut.
 void cubic_warp_checkbox(PlaySettings& d) {
-  ImGui::BeginDisabled(d.motion_engine != MotionEngine::Rife);
-  ImGui::Checkbox(i18n::tr("Sharper interpolation warp (Catmull-Rom)"), &d.cubic_warp);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Sharper interpolation warp (Catmull-Rom)"),
-             i18n::tr("In-between frames keep finer lines, for a few percent of speed. Speed: about −3 %. "
-                      "Quality impact: minor gain. Recommended: on. RIFE only."),
-             panel::Apply::Reload);
+  panel::check(
+      i18n::tr("Sharper interpolation warp (Catmull-Rom)"), d.cubic_warp, kDefaults.cubic_warp,
+      {.body = i18n::tr("In-between frames keep finer lines, for a few percent of speed. Speed: about "
+                        "−3 %. Quality impact: minor gain. Recommended: on. RIFE only."),
+       .apply = panel::Apply::Reload,
+       .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife, i18n::tr("RIFE only"))});
 }
 
 // Le mouvement d'ensemble (PlaySettings::pan_lock) : éteint par défaut.
 void pan_lock_checkbox(PlaySettings& d) {
-  ImGui::BeginDisabled(d.motion_engine != MotionEngine::Rife && d.motion_engine != MotionEngine::DistilDrba);
-  ImGui::Checkbox(i18n::tr("Steady slow pans"), &d.pan_lock);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Steady slow pans"),
-             i18n::tr("On slow pans, the motion of the whole picture, measured to a hundredth of a pixel, "
-                      "replaces small uneven motion. Available for DistilDRBA Motion and for RIFE frames "
-                      "that use the regular warp. RIFE frames using Keep poses keep their own warp."),
-             panel::Apply::Reload);
+  const bool warp = d.motion_engine == MotionEngine::Rife || d.motion_engine == MotionEngine::DistilDrba;
+  panel::check(
+      i18n::tr("Steady slow pans"), d.pan_lock, kDefaults.pan_lock,
+      {.body = i18n::tr("On slow pans, the motion of the whole picture, measured to a hundredth of a "
+                        "pixel, replaces small uneven motion. Available for DistilDRBA Motion and for "
+                        "RIFE frames that use the regular warp. RIFE frames using Keep poses keep "
+                        "their own warp."),
+       .apply = panel::Apply::Reload,
+       .unavailable = panel::unless(warp, i18n::tr("RIFE or DistilDRBA only"))});
 }
 
 // Le mouvement estimé sur une copie 720p (PlaySettings::motion_720p) : éteint par défaut, la taille de
@@ -62,36 +66,40 @@ void motion_720p_checkbox(PlaySettings& d, const SettingsChoices& choices) {
       !rife_motion_reduced(chain_work_size(d, choices.source_width, choices.source_height), true);
   const bool motion_warp =
       d.motion_engine == MotionEngine::Rife || d.motion_engine == MotionEngine::DistilDrba;
-  ImGui::BeginDisabled(!motion_warp || already_small);
-  ImGui::Checkbox(i18n::tr("Estimate motion at 720p"), &d.motion_720p);
-  ImGui::EndDisabled();
-  panel::tip(
-      i18n::tr("Estimate motion at 720p"),
-      i18n::tr("RIFE and the DistilDRBA Motion variant can estimate motion on a 720p copy. This saves GPU "
-               "time above 720p, with less precise fine motion. The warp keeps the working image size."),
-      panel::Apply::Reload);
+  const std::string_view why =
+      !motion_warp    ? std::string_view(i18n::tr("RIFE or DistilDRBA only"))
+      : already_small ? std::string_view(i18n::tr("the working image is already 720p or smaller"))
+                      : std::string_view();
+  panel::check(
+      i18n::tr("Estimate motion at 720p"), d.motion_720p, kDefaults.motion_720p,
+      {.body = i18n::tr("RIFE and the DistilDRBA Motion variant can estimate motion on a 720p copy. "
+                        "This saves GPU time above 720p, with less precise fine motion. The warp keeps "
+                        "the working image size."),
+       .apply = panel::Apply::Reload,
+       .unavailable = why});
 }
 
 // Moins de passes RIFE sur les paires fortes (PlaySettings::strong_middle) : un essai, éteint par défaut.
 void strong_middle_checkbox(PlaySettings& d) {
-  ImGui::BeginDisabled(d.motion_engine != MotionEngine::Rife || !poses_kept(d));
-  ImGui::Checkbox(i18n::tr("Fewer RIFE passes on fast motion"), &d.strong_middle);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Fewer RIFE passes on fast motion"),
-             i18n::tr("Long pans are made faster by reusing the middle in-between frame for its neighbors, "
-                      "which are then a little less accurate. A trial. Speed: up to +30 % on long pans. "
-                      "Quality impact: minor loss. Recommended: off. RIFE with Keep poses only."));
+  panel::check(
+      i18n::tr("Fewer RIFE passes on fast motion"), d.strong_middle, kDefaults.strong_middle,
+      {.body = i18n::tr("Long pans are made faster by reusing the middle in-between frame for its "
+                        "neighbors, which are then a little less accurate. A trial. Speed: up to +30 % "
+                        "on long pans. Quality impact: minor loss. Recommended: off. RIFE with Keep "
+                        "poses only."),
+       .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife && poses_kept(d),
+                                    i18n::tr("RIFE with Keep poses only"))});
 }
 
 // L'échelle par paire (PlaySettings::pair_scale) : un essai, éteint par défaut.
 void pair_scale_checkbox(PlaySettings& d) {
-  ImGui::BeginDisabled(d.motion_engine != MotionEngine::Rife);
-  ImGui::Checkbox(i18n::tr("Lighter RIFE on fast motion (half size)"), &d.pair_scale);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Lighter RIFE on fast motion (half size)"),
-             i18n::tr("On fast pairs, some RIFE passes estimate motion at half size. This saves time at the "
-                      "cost of less precise motion. It does not speed up calm pairs. Recommended: off."),
-             panel::Apply::Reload);
+  panel::check(
+      i18n::tr("Lighter RIFE on fast motion (half size)"), d.pair_scale, kDefaults.pair_scale,
+      {.body = i18n::tr("On fast pairs, some RIFE passes estimate motion at half size. This saves time "
+                        "at the cost of less precise motion. It does not speed up calm pairs. "
+                        "Recommended: off."),
+       .apply = panel::Apply::Reload,
+       .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife, i18n::tr("RIFE only"))});
 }
 
 // --- État de la chaîne et niveaux ---

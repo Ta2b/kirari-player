@@ -56,6 +56,11 @@ bool reset_on_right_click(T& value, const T& reference) {
   return reset;
 }
 
+// La raison du grisé quand ok est faux, sinon rien : Tip::unavailable.
+inline std::string_view unless(bool ok, const char* why) {
+  return ok ? std::string_view() : std::string_view(why);
+}
+
 // Une case : en gras hors de sa valeur par défaut, rétablie au clic droit, grisée avec sa raison dans
 // l'infobulle quand tip.unavailable est donné. Rend vrai si la valeur a changé.
 inline bool check(const char* label, bool& value, bool reference, const Tip& tip) {
