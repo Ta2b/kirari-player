@@ -1,3 +1,5 @@
+// Sections : Façade ; Corps par largeur.
+//
 // Le SPAN entier en FP8 (noyaux CUTLASS, docs/span-fp8-cutlass.md), vu de l'extérieur : aucun en-tête CUTLASS
 // ici, ils restent dans nets/span/fp8_64.cu. Dégroupage, conv_1 (FP16), huit blocs SPAB en FP8 E4M3,
 // concaténation des quatre tenseurs, conv_cat, to_pixel (FP16, DepthToSpace fondu à son épilogue), lancés
@@ -17,7 +19,7 @@
 #include "gpu/nvidia/io/ring_surface.h"
 #include "kernels/spec/span_tiles.h"
 
-// --- fp8_net ---
+// --- Façade ---
 
 namespace kirari::gpu::cuda {
 
@@ -197,7 +199,7 @@ class SpanFp8Net {
 
 }  // namespace kirari::gpu::cuda
 
-// --- fp8_body ---
+// --- Corps par largeur ---
 
 // Le réseau SPAN FP8 d'une largeur donnée (64 canaux, ou 48 sans rembourrage), derrière SpanFp8Net. Les
 // largeurs sont des instanciations d'un même gabarit (nets/span/fp8_body.cuh) réparties sur deux unités de

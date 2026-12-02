@@ -1,3 +1,5 @@
+// Sections : Noyaux du RIFE fusionné ; Noyaux du RIFE v1.
+//
 // Noyaux CUDA de RIFE fusionné (kernels/spec/rife_fused.h) : tout ce que le réseau fait en pleine résolution
 // entre ses moteurs TensorRT. Un noyau par bloc remplace DepthToSpace, Resize ×d, mise à l'échelle du flot,
 // accumulation, grille, GridSample, Cast, Split/Reshape/Concat et le Resize d'entrée du bloc suivant. Ce
@@ -19,7 +21,7 @@
 #include <cstdint>
 #include <cuda_runtime_api.h>
 
-// --- rife_fused_kernels ---
+// --- Noyaux du RIFE fusionné ---
 
 namespace kirari::gpu::cuda {
 
@@ -112,7 +114,7 @@ cudaError_t launch_fused_finish(const FusedFinishParams& params, cudaStream_t st
 
 }  // namespace kirari::gpu::cuda
 
-// --- rife_kernels ---
+// --- Noyaux du RIFE v1 ---
 
 // Noyaux CUDA de RIFE, sur des images RGB FP16 déjà ingérées à la taille de travail (libre, celle
 // que la chaîne choisit) :

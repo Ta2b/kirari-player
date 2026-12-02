@@ -1,3 +1,6 @@
+// Sections : Grille : anneau de lignes ; Grille : entrée RVB ; Grille : tête ; Grille : jonctions ; Grille :
+// convolutions repliées ; Grille : queue.
+//
 // Deux convolutions du GridNet à la suite par bandes. La première écrit chaque ligne une seule
 // fois dans un anneau, et la seconde relit ses halos. Les produits et arrondis RIFE restent les mêmes.
 
@@ -12,7 +15,7 @@
 #include "gpu/nvidia/nets/rife/plan.h"
 #include "prepare/gmfss_grid.h"
 
-// --- gmfss_grid_ring ---
+// --- Grille : anneau de lignes ---
 
 namespace kirari::gpu::cuda::gmfss_grid_ring {
 namespace rn = rife_native;
@@ -152,7 +155,7 @@ inline void enqueue_residual(rn::Params first, rn::Params second, int first_rows
 }
 }  // namespace kirari::gpu::cuda::gmfss_grid_ring
 
-// --- gmfss_grid_rgb ---
+// --- Grille : entrée RVB ---
 
 namespace kirari::gpu::cuda::gmfss_grid_rgb {
 namespace rn = rife_native;
@@ -239,7 +242,7 @@ __global__ void __launch_bounds__(rn::kThreads, 2) conv_rgb_ring(rn::Params p, i
 }
 }  // namespace kirari::gpu::cuda::gmfss_grid_rgb
 
-// --- gmfss_grid_head ---
+// --- Grille : tête ---
 
 namespace kirari::gpu::cuda::gmfss_grid_head {
 namespace rn = rife_native;
@@ -351,7 +354,7 @@ inline Launch pick(const rn::Config& config, RifeNativeSums sums) {
 
 }  // namespace kirari::gpu::cuda::gmfss_grid_head
 
-// --- gmfss_grid_join ---
+// --- Grille : jonctions ---
 
 namespace kirari::gpu::cuda::gmfss_grid_join {
 namespace rn = rife_native;
@@ -576,7 +579,7 @@ inline void join(const Join& p, const Config& cfg, cudaStream_t stream) {
 
 }  // namespace kirari::gpu::cuda::gmfss_grid_join
 
-// --- gmfss_grid_folded ---
+// --- Grille : convolutions repliées ---
 
 // Les deux dernières convolutions du GridNet sont linéaires. Après PixelShuffle(2), chaque phase RGB
 // se calcule directement par une convolution 4 × 4 au niveau 0. On supprime l'arrondi intermédiaire
@@ -800,7 +803,7 @@ inline void enqueue(const Params& p, cudaStream_t stream) {
 }
 }  // namespace kirari::gpu::cuda::gmfss_grid_folded
 
-// --- gmfss_grid_tail ---
+// --- Grille : queue ---
 
 namespace kirari::gpu::cuda::gmfss_grid_tail {
 namespace rn = rife_native;

@@ -1,3 +1,6 @@
+// Sections : Tampons et tailles ; Choix et lancement des convolutions ; Noyaux propres à TemporalFix ;
+// Couches et morceaux ; Le réseau.
+//
 // TemporalFix natif (tfix_native_net.h) : les couches de chaque morceau planifiées une fois (tranche des
 // canaux d'entrée, tuile des canaux de sortie, K découpé, grille), leurs poids rangés dans l'ordre des
 // fragments B du mma (rife_native::pack), puis un lancement par couche. Les six appuis d'un bloc passent en
