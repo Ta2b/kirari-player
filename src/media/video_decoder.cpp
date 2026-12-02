@@ -78,6 +78,7 @@ struct VideoDecoder::State {
   bool host_422 = false;           // DecoderOptions::host_422
   int extra_hw_frames = 0;         // de l'essai en cours
   bool direct = false;             // NVDEC sans copie de sécurité (DecoderOptions::direct_surfaces)
+  bool export_grain = false;       // DecoderOptions::export_grain
   int safe_extra_hw_frames = 0;    // les surfaces de plus de l'essai quand la copie de sécurité reste
   std::vector<Attempt> rejected;
   std::optional<Packet> pending;  // refusé par EAGAIN, renvoyé au prochain receive()
@@ -343,6 +344,7 @@ struct VideoDecoder::State {
     ctx->thread_count = hw.device ? 1 : software_threads(threads);
     if (hw.device) ctx->hw_device_ctx = av_buffer_ref(hw.device.get());
     if (direct) ctx->hwaccel_flags |= AV_HWACCEL_FLAG_UNSAFE_OUTPUT;
+    if (export_grain) ctx->export_side_data |= AV_CODEC_EXPORT_DATA_FILM_GRAIN;
     AVDictionary* settings = nullptr;
     (void)av_dict_set(&settings, "codec_whitelist", av::kAllowedDecoders, 0);  // C35-01
     if (!resize.empty()) (void)av_dict_set(&settings, "resize", resize.c_str(), 0);
@@ -360,6 +362,7 @@ struct VideoDecoder::State {
     api = attempt;
     hw = HwDevice{};
     direct = false;
+    export_grain = options.export_grain;
     // Une surface de plus pour l'image que timed() retient jusqu'à la suivante (A15-09).
     extra_hw_frames = options.extra_hw_frames + 1;
     safe_extra_hw_frames = extra_hw_frames;
