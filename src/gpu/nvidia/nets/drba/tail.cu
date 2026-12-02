@@ -3,10 +3,8 @@
 #include <utility>
 #include <vector>
 
-#include "gpu/nvidia/drba_tail_hot.cuh"
-#include "gpu/nvidia/drba_tail_native.h"
-#include "gpu/nvidia/drba_tail_projection.cuh"
-#include "gpu/nvidia/drba_tail_wino.cuh"
+#include "gpu/nvidia/nets/drba/net.h"
+#include "gpu/nvidia/nets/drba/tail.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda {

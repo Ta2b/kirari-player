@@ -1,12 +1,12 @@
-// Noyaux de DistilDRBA fusionné (voir drba_fused_kernels.h et kernels/spec/drba_fused.h).
+// Noyaux de DistilDRBA fusionné (voir nets/drba/kernels.h et kernels/spec/drba_fused.h).
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cuda_fp16.h>
 #include <limits>
 
-#include "gpu/nvidia/drba_fused_kernels.h"
-#include "gpu/nvidia/drba_fused_sampling.cuh"
+#include "gpu/nvidia/nets/drba/kernels.h"
+#include "gpu/nvidia/nets/drba/sampling.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {
