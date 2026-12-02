@@ -43,4 +43,12 @@ std::optional<Factor> parse_factor(std::string_view text) {
   return factor;
 }
 
+std::string factor_log(Factor factor) {
+  if (factor.den <= 1 || factor.num % factor.den == 0)
+    return std::format("×{}", factor.num / std::max(factor.den, 1));
+  const long centi = std::lround(100.0 * factor.num / factor.den);
+  if (centi % 10 == 0) return std::format("×{},{}", centi / 100, centi % 100 / 10);
+  return std::format("×{},{:02}", centi / 100, centi % 100);
+}
+
 }  // namespace kirari::app::play
