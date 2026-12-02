@@ -83,10 +83,10 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> wait(const Fence& fence) override;
   void use_lane(Lane lane) override;  // tensorrt_lanes.cpp
   void drain() override;              // tensorrt_lanes.cpp
-  // Dérivation du paquet « .span8 » (tensorrt_span_derive.cpp).
+  // Dérivation du paquet « .span8 » (nets/span/backend.cpp).
   std::expected<SpanFp8Derivation, Refusal> derive_span_fp8(const SpanFp8Request& request,
                                                             Progress& progress) override;
-  // Un SpanFp8Engine écrit l'emplacement depuis l'épilogue de to_pixel (tensorrt_span_fp8.cpp) ; tout autre
+  // Un SpanFp8Engine écrit l'emplacement depuis l'épilogue de to_pixel (nets/span/backend.cpp) ; tout autre
   // moteur prend le chemin commun (enqueue puis write_ring).
   std::expected<void, Refusal> enqueue_ring(Engine& engine, std::span<const Tensor> inputs,
                                             std::span<Tensor> outputs, const RingTarget& target) override;
@@ -210,7 +210,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // La zone d'activation de la voie courante : l'agrandissement a la sienne, l'interpolation et
   // la mesure l'autre ; une seule sous une voie.
   const std::shared_ptr<SharedActivations>& arena();
-  // Le SPAN entier en FP8 (noyaux CUTLASS, tensorrt_span_fp8.cpp) : un paquet « .span8 » à la place de
+  // Le SPAN entier en FP8 (noyaux CUTLASS, nets/span/backend.cpp) : un paquet « .span8 » à la place de
   // l'ONNX.
   std::expected<Artifact, Refusal> build_span_fp8(const ModelSpec& model, const ShapeSet& shapes);
   std::expected<std::unique_ptr<Engine>, Refusal> load_span_fp8(const Artifact& artifact);

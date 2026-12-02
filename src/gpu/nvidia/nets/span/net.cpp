@@ -1,12 +1,10 @@
 // Façade des noyaux SPAN FP8 et FP16 natifs : choix du corps, poids et lancements.
-#include "gpu/nvidia/span_fp8_net.h"
+#include "gpu/nvidia/nets/span/net.h"
 
 #include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
-
-#include "gpu/nvidia/span_fp8_body.h"
 
 namespace kirari::gpu::cuda {
 namespace {

@@ -18,7 +18,7 @@
 #include <system_error>
 #include <vector>
 
-#include "gpu/nvidia/span_fp8_kernels.cuh"
+#include "gpu/nvidia/nets/span/fp8.cuh"
 
 namespace {
 

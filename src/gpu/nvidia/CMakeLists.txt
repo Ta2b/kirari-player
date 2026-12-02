@@ -62,28 +62,28 @@ target_link_libraries(kirari_backend_span_net PRIVATE kirari::gpu_span_fp8 kirar
 set_target_properties(kirari_backend_span_net PROPERTIES POSITION_INDEPENDENT_CODE ON)
 kirari_set_warnings(kirari_backend_span_net)
 if(KIRARI_WITH_SPAN_FP8 OR kirari_span_fp16)
-  target_sources(kirari_backend_span_net PRIVATE span_fp8_net.cpp)
+  target_sources(kirari_backend_span_net PRIVATE nets/span/net.cpp)
   target_compile_definitions(kirari_backend_span_net PRIVATE
     KIRARI_SPAN_FP8_KERNELS=$<BOOL:${KIRARI_WITH_SPAN_FP8}> KIRARI_SPAN_FP16_KERNELS=$<BOOL:${kirari_span_fp16}>)
 else()
-  target_sources(kirari_backend_span_net PRIVATE span_fp8_net_none.cpp)
+  target_sources(kirari_backend_span_net PRIVATE nets/span/net_none.cpp)
 endif()
 # La référence sert seulement à la dérivation FP8. nvcc 13.4 s'y arrête avec MSVC ; sa version vide la remplace.
 if(NOT KIRARI_WITH_SPAN_FP8 OR MSVC)
-  target_sources(kirari_backend_span_net PRIVATE span_fp8_ref_none.cpp)
+  target_sources(kirari_backend_span_net PRIVATE nets/span/ref_none.cpp)
 endif()
 
 if(KIRARI_WITH_SPAN_FP8)
-  add_library(kirari_backend_span_fp8_kernels STATIC span_fp8_net.cu span_fp8_net48.cu)
+  add_library(kirari_backend_span_fp8_kernels STATIC nets/span/fp8_64.cu nets/span/fp8_48.cu)
   if(NOT MSVC)
-    target_sources(kirari_backend_span_fp8_kernels PRIVATE span_fp8_ref.cu)
+    target_sources(kirari_backend_span_fp8_kernels PRIVATE nets/span/ref.cu)
   endif()
   target_include_directories(kirari_backend_span_fp8_kernels SYSTEM PRIVATE "${KIRARI_CUTLASS_INCLUDE}")
   kirari_span_kernel_target(kirari_backend_span_fp8_kernels)
   target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp8_kernels)
 endif()
 if(kirari_span_fp16)
-  add_library(kirari_backend_span_fp16_kernels STATIC span_native16.cu)
+  add_library(kirari_backend_span_fp16_kernels STATIC nets/span/native16.cu)
   kirari_span_kernel_target(kirari_backend_span_fp16_kernels)
   target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp16_kernels)
 endif()
@@ -91,9 +91,9 @@ endif()
 add_library(kirari_backend_tensorrt MODULE
   nets/drba/guard.cpp nets/drba/engine.cpp nets/drba/native.cpp entry.cpp fused_graphs.cpp gmflow_pair_flow_net.cpp gmflow_transformer_net.cpp gmfss_fused_engine.cpp verdict/gmfss_fused_trial.cpp gmfss_pair_engine.cpp verdict/gmfss_pair_trial.cpp verdict/gmfss_trial.cpp sched/gpu_timing.cpp io/host_upload.cpp io/ring_slot.cpp nets/rife/engine.cpp nets/rife/native.cpp
   verdict/rife_native_trial.cpp
-  io/ingest_chroma.cpp shared_activations.cpp verdict/span_fp8_check.cpp span_fp8_engine.cpp span_fp8_tiles.cpp tensorrt_backend.cpp tensorrt_export.cpp tensorrt_kernels.cpp
-  tensorrt_gmfss.cpp tensorrt_gmfss_fused.cpp tensorrt_gmfss_pair.cpp sched/tensorrt_lanes.cpp nets/drba/backend.cpp nets/rife/backend.cpp tensorrt_span_derive.cpp
-  sched/span_timing.cpp tensorrt_span_fp8.cpp tensorrt_stats.cpp nets/tfix/tensorrt_tfix_fused.cpp kernels/warp/tensorrt_warp.cpp nets/tfix/tfix_fused_engine.cpp nets/tfix/tfix_fused_native.cpp
+  io/ingest_chroma.cpp shared_activations.cpp verdict/span_fp8_check.cpp nets/span/engine.cpp tensorrt_backend.cpp tensorrt_export.cpp tensorrt_kernels.cpp
+  tensorrt_gmfss.cpp tensorrt_gmfss_fused.cpp tensorrt_gmfss_pair.cpp sched/tensorrt_lanes.cpp nets/drba/backend.cpp nets/rife/backend.cpp nets/span/backend.cpp
+  sched/span_timing.cpp tensorrt_stats.cpp nets/tfix/tensorrt_tfix_fused.cpp kernels/warp/tensorrt_warp.cpp nets/tfix/tfix_fused_engine.cpp nets/tfix/tfix_fused_native.cpp
   trt_engine.cpp)
 target_include_directories(kirari_backend_tensorrt PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_tensorrt PRIVATE
@@ -239,14 +239,14 @@ cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL kirari_backend_tenso
 
 # Outil de contrôle du SPAN FP8 : tools/span/derive_span_fp8.py y passe les images de validation et chronomètre.
 if(KIRARI_WITH_SPAN_FP8)
-  add_executable(kirari_span_fp8_run span_fp8_run.cpp)
+  add_executable(kirari_span_fp8_run nets/span/run.cpp)
   target_include_directories(kirari_span_fp8_run PRIVATE "${PROJECT_SOURCE_DIR}/src")
   target_link_libraries(kirari_span_fp8_run PRIVATE kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari_backend_span_net
     kirari::dep::cudart)
   kirari_set_warnings(kirari_span_fp8_run)
-  # Le banc des formes de tuile (span_tile_bench.cu) : des formes que le lecteur ne prend pas, dont certaines
+  # Le banc des formes de tuile (nets/span/tile_bench.cu) : des formes que le lecteur ne prend pas, dont certaines
   # débordent de registres ; ptxas le dit (--warn-on-spills) sans arrêter la construction.
-  add_executable(kirari_span_tile_bench span_tile_bench.cu)
+  add_executable(kirari_span_tile_bench nets/span/tile_bench.cu)
   target_include_directories(kirari_span_tile_bench PRIVATE "${PROJECT_SOURCE_DIR}/src")
   target_include_directories(kirari_span_tile_bench SYSTEM PRIVATE "${KIRARI_CUTLASS_INCLUDE}")
   target_link_libraries(kirari_span_tile_bench PRIVATE kirari::dep::cudart)

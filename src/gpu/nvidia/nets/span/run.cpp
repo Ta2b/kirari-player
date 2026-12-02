@@ -9,7 +9,7 @@
 //
 // ENTREE : 3×H×W float32 (NCHW, valeurs de 0 à 1) ; SORTIE : 3×2H×2W float32. --bench N : N lancements
 // chronométrés dans un graphe CUDA, la médiane sur la sortie standard. --reference : le SPAN en FP16 de la
-// dérivation native (span_fp8_ref.h) à la place des noyaux FP8, et les 25 maxima relevés sur l'image, un par
+// dérivation native (nets/span/ref.h) à la place des noyaux FP8, et les 25 maxima relevés sur l'image, un par
 // ligne, sur la sortie standard (pour les comparer à ONNX Runtime). --padded, --per-tap : pour un modèle à 48
 // canaux, l'ancien calcul en 64 canaux ou le K par position du filtre (SpanFp8Width), pour les mesurer contre
 // le calcul natif du lecteur. --fp16 : les blocs en FP16 sans quantification (SpanFp8Weights::fp16), à
@@ -41,9 +41,9 @@
 #include <string_view>
 #include <vector>
 
-#include "gpu/nvidia/span_fp8_net.h"
-#include "gpu/nvidia/span_fp8_ref.h"
-#include "gpu/nvidia/span_fp8_view.h"
+#include "gpu/nvidia/nets/span/net.h"
+#include "gpu/nvidia/nets/span/ref.h"
+#include "gpu/nvidia/nets/span/view.h"
 #include "gpu/span_fp8/onnx_weights.h"
 #include "gpu/span_fp8/package.h"
 

@@ -17,7 +17,7 @@
 //   en 1/256 de niveau, sur des blocs de 16 pixels de travail (16 / D pixels du flux) ;
 // - SpanReuse::decide puis, sur les images calculées, SpanTiles::plan : le code du lecteur, compilé tel quel,
 //   sur la grille du SPAN FP16 natif à N blocs (8 par défaut : tuiles de 64 × 16 pixels de travail, halo
-//   d'une colonne et de quatre lignes, gpu/nvidia/span_native16.cu). --debande : l'entrée de SPAN
+//   d'une colonne et de quatre lignes, nets/span/native16.cu). --debande : l'entrée de SPAN
 //   débandée (le rayon du débandage s'ajoute au halo) ; --sans-reprise : --no-span-reuse ; --sans-tuiles :
 //   --no-span-tiles, le lot A seul ;
 // - la carte de la paire (précédente, image), que le lecteur ne lit plus pour les tuiles : kernels::ref,
@@ -97,9 +97,9 @@ bool read_all(const std::string& path, std::span<std::byte> out) {
   return in.gcount() == static_cast<std::streamsize>(out.size());
 }
 
-// La grille du SPAN FP16 natif (span_native16.cu, tile_grid) à la taille de travail : tuiles de 32 × 8 pixels
-// de demi-résolution ; portée d'un pixel de demi-résolution par 3×3 du plus long chemin (conv_1, trois par
-// bloc, to_pixel).
+// La grille du SPAN FP16 natif (nets/span/native16.cu, tile_grid) à la taille de travail : tuiles de 32 × 8
+// pixels de demi-résolution ; portée d'un pixel de demi-résolution par 3×3 du plus long chemin (conv_1, trois
+// par bloc, to_pixel).
 SpanTileGrid native_grid(int work_w, int work_h, int blocks) {
   constexpr int kTw = 32, kTh = 8;
   const int reach = 1 + 3 * blocks + 1;
