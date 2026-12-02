@@ -62,7 +62,6 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--no-ring-rgb10a2",        Trial::Essai,   "2027-01-15", "docs/adr/0008-anneau-rgb10a2.md"},
     {"--no-skip-held",           Trial::Secours, "2027-01-31", "docs/interpolation.md"},
     {"--shot-plan",              Trial::Essai,   "2027-01-15", "docs/auto-par-plan.md"},
-    {"--grain-split",            Trial::Essai,   "2027-01-15", "docs/grain-av1.md"},
     // La boucle d'affichage, l'horloge et la présentation (chantier 6).
     {"--no-ring-watcher",        Trial::Secours, "2026-12-31", "docs/ARCHITECTURE.md"},
     {"--no-precise-wait",        Trial::Secours, "2026-12-31", "docs/ARCHITECTURE.md"},

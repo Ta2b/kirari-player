@@ -426,6 +426,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.final_scaler = wanted.final_scaler;
   s.deband = wanted.deband;
   s.sharpness = wanted.sharpness;
+  s.grain = wanted.grain;
   s.autoplay_next = wanted.autoplay_next;
   s.update_mode = wanted.update_mode;
   s.update_frequency = wanted.update_frequency;
@@ -674,8 +675,6 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
   else if (running.work_height != wanted.work_height)
     reopen.emplace_back(i18n::tr("the working resolution changes"));
   if (running.audio_device != wanted.audio_device) reopen.emplace_back(i18n::tr("the output device changes"));
-  // Le grain se retire au décodage : au rechargement (docs/grain-av1.md).
-  if (running.grain != wanted.grain) reopen.emplace_back(i18n::tr("the film grain changes"));
   if (wanted.rife_factor >= 2 && running.rife_factor < 2 && !rife_loaded)
     reopen.emplace_back(i18n::tr("the interpolation engine loads (built the first time for this size)"));
   if (wanted.rife_factor >= 2 && base.motion_engine != wanted.motion_engine)

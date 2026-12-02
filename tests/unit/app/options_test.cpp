@@ -86,6 +86,8 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   CHECK(parse({"épisode.mkv", "--fast-steady"})->retired_flags == std::vector<std::string>{"--fast-steady"});
   // --skip-held, devenu le défaut le 2 décembre 2026 : lu sans effet ; --no-skip-held l'éteint.
   CHECK(parse({"épisode.mkv", "--skip-held"})->retired_flags == std::vector<std::string>{"--skip-held"});
+  // --grain-split, remplacé par le réglage Grain (le grain AV1 toujours retiré au décodage) : lu sans effet.
+  CHECK(parse({"épisode.mkv", "--grain-split"})->retired_flags == std::vector<std::string>{"--grain-split"});
   CHECK(parse({"épisode.mkv"})->skip_held);
   CHECK_FALSE(parse({"épisode.mkv", "--debug", "--no-skip-held"})->skip_held);
   CHECK_FALSE(options->smooth_drawings);
