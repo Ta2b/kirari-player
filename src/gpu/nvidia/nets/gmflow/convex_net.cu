@@ -13,7 +13,7 @@ namespace kirari::gpu::cuda {
 namespace {
 
 namespace gb = gmflow_backbone;
-namespace rn = rife_native;
+namespace cn = conv_native;
 using namespace gmflow_convex;
 constexpr int kHidden = 256;
 constexpr int kDirections = 2;
@@ -29,12 +29,12 @@ bool weights_match(const prepare::GmflowConv& c, int kernel, int cin, int cout) 
 }
 
 struct Conv {
-  rn::Buffer w, bias;
+  cn::Buffer w, bias;
   gb::Params p;
   dim3 grid;
 
   bool build(const prepare::GmflowConv& c, int padded_in, int ct, int height, int width, std::string& error) {
-    rn::Dense dense{.cout = c.cout, .taps = c.kernel * c.kernel, .cin = padded_in, .w = {}, .bias = {}};
+    cn::Dense dense{.cout = c.cout, .taps = c.kernel * c.kernel, .cin = padded_in, .w = {}, .bias = {}};
     const auto vectors = static_cast<std::size_t>(c.cout * dense.taps);
     const auto in = static_cast<std::size_t>(c.cin);
     dense.w.resize(vectors * static_cast<std::size_t>(padded_in), __float2half_rn(0.F));
@@ -43,7 +43,7 @@ struct Conv {
       __half* to = dense.w.data() + i * static_cast<std::size_t>(padded_in);
       std::transform(from, from + in, to, [](float v) { return __float2half_rn(v); });
     }
-    const auto packed = rn::packed_weights(dense, ct);
+    const auto packed = cn::packed_weights(dense, ct);
     cudaError_t result = w.upload(packed.data(), packed.size() * sizeof(std::uint32_t), cudaStreamPerThread);
     if (result == cudaSuccess)
       result = bias.upload(c.bias.data(), c.bias.size() * sizeof(float), cudaStreamPerThread);
@@ -71,7 +71,7 @@ struct Conv {
 
   template <int Kc, int CT, int Kernel, bool Relu = false>
   cudaError_t run(cudaStream_t stream, const __half* in, __half* out) const {
-    using G = rn::Geometry<Kernel, 1, kRows>;
+    using G = cn::Geometry<Kernel, 1, kRows>;
     constexpr int input_bytes = G::kIR * G::kIC * (Kc + 8) * sizeof(__half);
     constexpr int output_bytes =
         kHeight * gb::kTW * (CT + 8) * sizeof(__half) + (Relu ? 0 : gb::kReduceBytes);
@@ -117,7 +117,7 @@ class Net final : public GmflowConvexNet {
   std::int64_t tensor_bytes(int channels) const {
     return std::int64_t{kDirections} * height_ * width_ * channels * sizeof(__half);
   }
-  std::int64_t input_bytes() const { return rn::align256(tensor_bytes(kInput)); }
+  std::int64_t input_bytes() const { return cn::align256(tensor_bytes(kInput)); }
   int height_;
   int width_;
   Conv first_, mask_;

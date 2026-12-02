@@ -91,7 +91,7 @@ std::vector<RifeNativeTuned> native_preset(const RifeFusedKey& key) {
   const auto use = [&](int piece, int layer, NativeTile tile, bool compact = false) {
     tuned.push_back({.piece = piece,
                      .layer = layer,
-                     .sums = RifeNativeSums::kF32,
+                     .sums = ConvSums::kF32,
                      .kc = tile.k,
                      .ct = tile.n,
                      .rows = tile.rows,
@@ -190,7 +190,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load_n
     return std::unexpected(std::move(ok.error()));
 
   const std::vector<int> reduce(key.plan.reduce.begin(), key.plan.reduce.begin() + key.plan.blocks);
-  constexpr RifeNativePrecision precision{RifeNativeSums::kF32, RifeNativeSums::kF32};
+  constexpr RifeNativePrecision precision{ConvSums::kF32, ConvSums::kF32};
   auto tuned = native_preset(key);
   std::string error;
   auto net = RifeNativeNet::create(pieces, reduce, key.height, key.width, precision, scratch.stream, tuned,

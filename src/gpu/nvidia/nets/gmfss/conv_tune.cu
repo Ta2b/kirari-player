@@ -3,7 +3,7 @@
 // lancée d'abord, puis chaque forme que les noyaux font, sur une sortie remplie de NaN, comparée à la
 // référence aux tolérances de kernels/conv/sums.h et chronométrée en graphe ; la plus rapide de celles qui
 // rendent la sortie de la référence est gardée. Une grande couche ne passe au banc que sur une bande de ses
-// lignes. Aux formes du RIFE natif s'ajoutent celles en flux (rn::stream_configs, kernels/conv/stream.cuh),
+// lignes. Aux formes du RIFE natif s'ajoutent celles en flux (cn::stream_configs, kernels/conv/stream.cuh),
 // mesurées de même. Les formes retenues servent ensuite à choisir et placer les anneaux du GridNet.
 #include <algorithm>
 #include <array>
@@ -25,40 +25,40 @@
 namespace kirari::gpu::cuda::gmfss_plan {
 namespace {
 
-using rn::Kind;
+using cn::Kind;
 
-template <int Kc, int KH, int Step, rn::In Input, rn::Out Output>
-void launch(dim3 blocks, int smem, cudaStream_t stream, const rn::Params& p) {
-  rn::conv_kernel<Kc, 64, KH, Step, 1, Input, Output, rn::Acc::kF32>
-      <<<blocks, rn::kThreads, static_cast<std::size_t>(smem), stream>>>(p);
+template <int Kc, int KH, int Step, cn::In Input, cn::Out Output>
+void launch(dim3 blocks, int smem, cudaStream_t stream, const cn::Params& p) {
+  cn::conv_kernel<Kc, 64, KH, Step, 1, Input, Output, cn::Acc::kF32>
+      <<<blocks, cn::kThreads, static_cast<std::size_t>(smem), stream>>>(p);
 }
 
-rn::Launch pick_fixed64(rn::Kind kind, int kc, bool blocked8) {
+cn::Launch pick_fixed64(cn::Kind kind, int kc, bool blocked8) {
   if (blocked8) {
-    return kind == rn::Kind::kSame && kc == 16 ? launch<16, 3, 1, rn::In::kBlocked8, rn::Out::kNhwc>
+    return kind == cn::Kind::kSame && kc == 16 ? launch<16, 3, 1, cn::In::kBlocked8, cn::Out::kNhwc>
                                                : nullptr;
   }
   switch (kind) {
-    case rn::Kind::kSame:
-      return kc == 16 ? launch<16, 3, 1, rn::In::kNhwc, rn::Out::kNhwc> : nullptr;
-    case rn::Kind::kHalf:
-      return kc == 16 ? launch<16, 3, 2, rn::In::kNhwc, rn::Out::kNhwc> : nullptr;
-    case rn::Kind::kPhase:
-      return kc == 16 ? launch<16, 2, 1, rn::In::kNhwc, rn::Out::kPhase> : nullptr;
-    case rn::Kind::kShuffle:
-      return kc == 64 ? launch<64, 3, 1, rn::In::kNhwc, rn::Out::kPhase> : nullptr;
-    case rn::Kind::kImage:
-    case rn::Kind::kPlanes4:
+    case cn::Kind::kSame:
+      return kc == 16 ? launch<16, 3, 1, cn::In::kNhwc, cn::Out::kNhwc> : nullptr;
+    case cn::Kind::kHalf:
+      return kc == 16 ? launch<16, 3, 2, cn::In::kNhwc, cn::Out::kNhwc> : nullptr;
+    case cn::Kind::kPhase:
+      return kc == 16 ? launch<16, 2, 1, cn::In::kNhwc, cn::Out::kPhase> : nullptr;
+    case cn::Kind::kShuffle:
+      return kc == 64 ? launch<64, 3, 1, cn::In::kNhwc, cn::Out::kPhase> : nullptr;
+    case cn::Kind::kImage:
+    case cn::Kind::kPlanes4:
       return nullptr;
   }
   return nullptr;
 }
 
 bool direct_ring_shape(const Shape& shape) {
-  const rn::Config& c = shape.cfg;
+  const cn::Config& c = shape.cfg;
   return c.kc == 64 && c.ct == 64 && (c.rows == 1 || c.rows == 2) && c.ksplit == 1 && c.bands == 0 &&
          shape.launch != nullptr &&
-         shape.launch == rn::pick_for(RifeNativeSums::kF16, Kind::kSame, c.kc, c.ct, c.rows, c.ahead);
+         shape.launch == cn::pick_for(ConvSums::kF16, Kind::kSame, c.kc, c.ct, c.rows, c.ahead);
 }
 
 bool same_c64(const Layer& layer, int height, int width) {
@@ -68,12 +68,12 @@ bool same_c64(const Layer& layer, int height, int width) {
 }
 
 bool join_shape(const Layer& layer, int kc, int rows, bool ahead) {
-  constexpr auto f16 = RifeNativeSums::kF16;
+  constexpr auto f16 = ConvSums::kF16;
   const Shape& shape = layer.shapes[sums_index(f16)];
-  const rn::Config& c = shape.cfg;
+  const cn::Config& c = shape.cfg;
   return c.kc == kc && c.ct == 64 && c.rows == rows && c.ahead == ahead && c.ksplit == 1 && c.bands == 0 &&
          shape.launch != nullptr &&
-         shape.launch == rn::pick_for(f16, layer.kind, c.kc, c.ct, c.rows, c.ahead);
+         shape.launch == cn::pick_for(f16, layer.kind, c.kc, c.ct, c.rows, c.ahead);
 }
 
 bool up_c64(const Layer& up, int height, int width) {
@@ -87,19 +87,19 @@ bool separate(const Placed& zone, std::int64_t bytes, const Placed& t) {
 }
 
 std::string ring_shape_name(const Shape& shape) {
-  const rn::Config& c = shape.cfg;
+  const cn::Config& c = shape.cfg;
   return "Kc" + std::to_string(c.kc) + "/CT" + std::to_string(c.ct) + "/R" + std::to_string(c.rows) +
          (c.ahead ? "/avance" : "") + (c.ksplit > 1 ? "/K découpé" : "") + (c.bands > 0 ? "/flux" : "");
 }
 
 std::string planar_ring_shape(const Layer& layer) {
   const auto& c = layer.shape().cfg;
-  return std::string(rn::sums_name(layer.sums)) + "/" + ring_shape_name(layer.shape()) +
+  return std::string(cn::sums_name(layer.sums)) + "/" + ring_shape_name(layer.shape()) +
          "/split=" + std::to_string(c.ksplit) + "/bandes=" + std::to_string(c.bands);
 }
 
 bool join_shapes(const Layer& a, const Layer& b, const Layer& up, const Layer& add) {
-  constexpr auto f16 = sums_index(RifeNativeSums::kF16);
+  constexpr auto f16 = sums_index(ConvSums::kF16);
   const auto& ac = a.shapes[f16].cfg;
   const auto& bc = b.shapes[f16].cfg;
   const auto& uc = up.shapes[f16].cfg;
@@ -123,11 +123,11 @@ constexpr int kBandStep = 16;
 
 // La bande du banc : toute la couche si une forme y découpe K (moins de deux vagues), sinon les lignes de
 // sortie, par kBandStep, dont l'entrée et la sortie tiennent chacune kBenchBytes (docs/gmfss-natif.md).
-Rows band_of(const Layer& layer, const std::vector<rn::Config>& configs) {
-  const int stride = rn::stride_of(layer.kind);
+Rows band_of(const Layer& layer, const std::vector<cn::Config>& configs) {
+  const int stride = cn::stride_of(layer.kind);
   const auto [in, out] = bytes_of(layer, Rows{.ih = stride * kBandStep, .oh = kBandStep});
   const std::int64_t oh = std::max<std::int64_t>(kBenchBytes / std::max(in, out), 1) * kBandStep;
-  if (oh >= layer.oh || std::ranges::any_of(configs, [](const rn::Config& c) { return c.ksplit > 1; }))
+  if (oh >= layer.oh || std::ranges::any_of(configs, [](const cn::Config& c) { return c.ksplit > 1; }))
     return {.ih = layer.ih, .oh = layer.oh};
   return {.ih = stride * static_cast<int>(oh), .oh = static_cast<int>(oh)};
 }
@@ -135,35 +135,34 @@ Rows band_of(const Layer& layer, const std::vector<rn::Config>& configs) {
 // La forme cfg d'une convolution pour des sommes, sur oh lignes de sortie : lancement, grille, mémoire
 // partagée. En flux, les colonnes de blocs de la couche entière (cfg.bands bandes au plus chacune) : sur la
 // bande du banc, plus courtes mais aussi nombreuses, au même nombre de blocs que la couche entière.
-Shape shape_for(const Layer& layer, RifeNativeSums sums, const rn::Config& cfg, int oh,
-                bool fixed64 = false) {
+Shape shape_for(const Layer& layer, ConvSums sums, const cn::Config& cfg, int oh, bool fixed64 = false) {
   Shape s;
   s.cfg = cfg;
   const bool stream = cfg.bands > 0;
   if (fixed64)
     s.launch = pick_fixed64(layer.kind, cfg.kc, layer.blocked8);
   else if (layer.blocked8)
-    s.launch = rn::pick_blocked8(sums, cfg);
+    s.launch = cn::pick_blocked8(sums, cfg);
   else
-    s.launch = stream ? rn::pick_stream(sums, layer.kind, cfg)
-                      : rn::pick_for(sums, layer.kind, cfg.kc, cfg.ct, cfg.rows, cfg.ahead);
-  const int th = rn::kWarps * cfg.rows, tiles = (oh + th - 1) / th;
+    s.launch = stream ? cn::pick_stream(sums, layer.kind, cfg)
+                      : cn::pick_for(sums, layer.kind, cfg.kc, cfg.ct, cfg.rows, cfg.ahead);
+  const int th = cn::kWarps * cfg.rows, tiles = (oh + th - 1) / th;
   const int strips =
       stream ? std::min(conv_stream::strips_for((layer.oh + th - 1) / th, cfg.bands), tiles) : tiles;
-  s.grid = dim3(static_cast<unsigned>((layer.ow + rn::kTW - 1) / rn::kTW), static_cast<unsigned>(strips),
+  s.grid = dim3(static_cast<unsigned>((layer.ow + cn::kTW - 1) / cn::kTW), static_cast<unsigned>(strips),
                 static_cast<unsigned>(layer.phases * (layer.cout / cfg.ct) * cfg.ksplit));
   s.smem = stream ? conv_stream::smem_bytes(cfg.kc, cfg.rows)
-                  : rn::smem_bytes(cfg.kc, cfg.ct, rn::kernel_size(layer.kind), rn::stride_of(layer.kind),
+                  : cn::smem_bytes(cfg.kc, cfg.ct, cn::kernel_size(layer.kind), cn::stride_of(layer.kind),
                                    cfg.rows);
   return s;
 }
 
 // La forme de référence du banc : tuile de 16, ni K découpé ni poids à l'avance ni flux, la plus petite
 // tranche, deux lignes par warp en pas 1 et une en pas 2 ; la plus simple, comme celle du RIFE natif.
-const rn::Config* reference_of(const std::vector<rn::Config>& configs, Kind kind) {
-  const int rows = rn::stride_of(kind) == 2 ? 1 : 2;
-  const rn::Config* out = nullptr;
-  for (const rn::Config& c : configs) {
+const cn::Config* reference_of(const std::vector<cn::Config>& configs, Kind kind) {
+  const int rows = cn::stride_of(kind) == 2 ? 1 : 2;
+  const cn::Config* out = nullptr;
+  for (const cn::Config& c : configs) {
     if (c.ct != 16 || c.ksplit != 1 || c.ahead || c.bands > 0) continue;
     if (out == nullptr || c.kc < out->kc || (c.kc == out->kc && c.rows == rows)) out = &c;
   }
@@ -171,10 +170,10 @@ const rn::Config* reference_of(const std::vector<rn::Config>& configs, Kind kind
 }
 
 // Un lancement de la forme au banc, sur la bande rows : l'entrée du banc sert aussi de résiduel.
-rn::Bench::Shot shot_of(const Layer& layer, Rows rows, const Shape& shape, RifeNativeSums sums, const void* w,
+cn::Bench::Shot shot_of(const Layer& layer, Rows rows, const Shape& shape, ConvSums sums, const void* w,
                         bool bit_exact = true) {
   const auto [in, out] = bytes_of(layer, rows);
-  return rn::Bench::Shot{
+  return cn::Bench::Shot{
       .in_bytes = in,
       .out_bytes = out,
       .partial_bytes = partial_of(layer, shape.cfg, rows.oh),
@@ -188,8 +187,8 @@ rn::Bench::Shot shot_of(const Layer& layer, Rows rows, const Shape& shape, RifeN
 }
 
 // Le flux face à la tuile au banc, en microsecondes : la meilleure forme de chacun, et laquelle est gardée.
-// Une forme qui ne se lance pas a un temps infini (rn::Bench), que la conversion en entier ne prend pas.
-std::string versus(const rn::Config& stream, float streamed, float tiled) {
+// Une forme qui ne se lance pas a un temps infini (cn::Bench), que la conversion en entier ne prend pas.
+std::string versus(const cn::Config& stream, float streamed, float tiled) {
   const auto us = [](float ms) {
     return std::isfinite(ms) ? std::to_string(static_cast<long>(ms * 1000.F + 0.5F)) + " µs"
                              : std::string("sans lancement");
@@ -200,13 +199,13 @@ std::string versus(const rn::Config& stream, float streamed, float tiled) {
 }
 
 template <int RowsPerWarp, int Phases>
-void launch_shuffle(dim3 grid, int smem, cudaStream_t stream, const rn::Params& p) {
-  gmfss_shuffle_reuse::conv_shuffle<RowsPerWarp, Phases, rn::Acc::kF16>
-      <<<grid, rn::kThreads, static_cast<std::size_t>(smem), stream>>>(p);
+void launch_shuffle(dim3 grid, int smem, cudaStream_t stream, const cn::Params& p) {
+  gmfss_shuffle_reuse::conv_shuffle<RowsPerWarp, Phases, cn::Acc::kF16>
+      <<<grid, cn::kThreads, static_cast<std::size_t>(smem), stream>>>(p);
 }
 
 unsigned shuffle_tiles_y(int lines, int rows_per_warp) {
-  const int tile = rn::kWarps * rows_per_warp;
+  const int tile = cn::kWarps * rows_per_warp;
   return static_cast<unsigned>((lines + tile - 1) / tile);
 }
 
@@ -215,7 +214,7 @@ Shape shuffle_shape(const Layer& layer, int lines) {
   constexpr int smem = gmfss_shuffle_reuse::smem_bytes<RowsPerWarp>();
   if constexpr (smem > 48 * 1024) {
     const auto result =
-        cudaFuncSetAttribute(gmfss_shuffle_reuse::conv_shuffle<RowsPerWarp, Phases, rn::Acc::kF16>,
+        cudaFuncSetAttribute(gmfss_shuffle_reuse::conv_shuffle<RowsPerWarp, Phases, cn::Acc::kF16>,
                              cudaFuncAttributeMaxDynamicSharedMemorySize, smem);
     if (result != cudaSuccess) {
       static_cast<void>(cudaGetLastError());  // la mémoire partagée de cette forme peut être indisponible
@@ -225,7 +224,7 @@ Shape shuffle_shape(const Layer& layer, int lines) {
   return Shape{
       .cfg = {.kc = 64, .ct = 64, .rows = RowsPerWarp},
       .launch = launch_shuffle<RowsPerWarp, Phases>,
-      .grid = {static_cast<unsigned>((layer.ow + rn::kTW - 1) / rn::kTW), shuffle_tiles_y(lines, RowsPerWarp),
+      .grid = {static_cast<unsigned>((layer.ow + cn::kTW - 1) / cn::kTW), shuffle_tiles_y(lines, RowsPerWarp),
                static_cast<unsigned>(layer.phases / Phases)},
       .smem = smem,
       .stream = {},
@@ -240,7 +239,7 @@ bool tune_shuffle(const Tuner& tuner, const Layer& layer, Rows band, Shape& best
     return true;
   const std::array candidates{shuffle_shape<1, 2>(layer, band.oh), shuffle_shape<1, 4>(layer, band.oh),
                               shuffle_shape<2, 2>(layer, band.oh), shuffle_shape<2, 4>(layer, band.oh)};
-  constexpr RifeNativeSums sums = RifeNativeSums::kF16;
+  constexpr ConvSums sums = ConvSums::kF16;
   const Shape direct = shape_for(layer, sums, best.cfg, band.oh);
   const auto shot = [&](const Shape& shape) {
     return shot_of(layer, band, shape, sums, layer.packs[pack_index(shape.cfg.ct)].as<const void>(), true);
@@ -294,7 +293,7 @@ bool up192_shape(const Layer& layer) {
 
 bool tune_up192(const Tuner& tuner, const Layer& layer, Rows band, Shape& best, std::string& error) {
   namespace up = gmfss_up192_grouped;
-  constexpr auto f16 = RifeNativeSums::kF16;
+  constexpr auto f16 = ConvSums::kF16;
   if (!up192_shape(layer) || !up192_device()) return true;
   const char* choice = std::getenv("KIRARI_AB_GMFSS_UP192_GROUPED");  // env: banc
   if (choice != nullptr && std::string_view(choice) == "0") {
@@ -303,7 +302,7 @@ bool tune_up192(const Tuner& tuner, const Layer& layer, Rows band, Shape& best, 
   }
   const auto& cfg = best.cfg;
   if (cfg.kc != up::kKc || cfg.ct != up::kCT || cfg.rows != up::kRows || cfg.ksplit != 1 || cfg.ahead ||
-      cfg.bands != 0 || best.launch != rn::pick_for(f16, Kind::kPhase, up::kKc, up::kCT, up::kRows)) {
+      cfg.bands != 0 || best.launch != cn::pick_for(f16, Kind::kPhase, up::kKc, up::kCT, up::kRows)) {
     best.stream = "transposée groupée non essayée, forme dense " + ring_shape_name(best);
     return true;
   }
@@ -355,14 +354,14 @@ bool tune_up192(const Tuner& tuner, const Layer& layer, Rows band, Shape& best, 
 }  // namespace
 
 bool ConvNet::tune_fixed(std::uint64_t wide_mask, std::size_t s, Layer& layer, std::string& error) {
-  const RifeNativeSums sums = kSums[s];
+  const ConvSums sums = kSums[s];
   // La forme de référence de chaque genre, sans découper K ni mesurer le GPU.
-  rn::Config cfg{.kc = layer.kind == Kind::kShuffle ? 64 : 16,
+  cn::Config cfg{.kc = layer.kind == Kind::kShuffle ? 64 : 16,
                  .ct = 16,
-                 .rows = rn::stride_of(layer.kind) == 2 ? 1 : 2,
+                 .rows = cn::stride_of(layer.kind) == 2 ? 1 : 2,
                  .ksplit = 1};
   Shape& best = layer.shapes[s];
-  if (wide_mask != 0 && sums == RifeNativeSums::kF32 && layer.cout % 32 == 0) {
+  if (wide_mask != 0 && sums == ConvSums::kF32 && layer.cout % 32 == 0) {
     const auto index = static_cast<std::size_t>(&layer - layers_.data());
     if (layer.cout % 64 == 0 && ((wide_mask >> index) & 1U) != 0) {
       auto wide = cfg;
@@ -378,13 +377,13 @@ bool ConvNet::tune_fixed(std::uint64_t wide_mask, std::size_t s, Layer& layer, s
   }
   best = shape_for(layer, sums, cfg, layer.oh);
   if (layer.cin % cfg.kc == 0 && layer.cout % cfg.ct == 0 && best.launch != nullptr) return true;
-  error = std::string("aucune forme fixe en sommes ") + rn::sums_name(sums);
+  error = std::string("aucune forme fixe en sommes ") + cn::sums_name(sums);
   return false;
 }
 
 namespace {
 
-GmfssConvTuned record_shape(int layer, std::size_t s, const rn::Config& c) {
+GmfssConvTuned record_shape(int layer, std::size_t s, const cn::Config& c) {
   return {.layer = layer,
           .sums = static_cast<int>(s),
           .kc = c.kc,
@@ -400,16 +399,16 @@ GmfssConvTuned record_shape(int layer, std::size_t s, const rn::Config& c) {
 // Une forme gardée doit encore appartenir à l'espace de recherche de cette couche et rendre la sortie
 // de la référence du banc. Rien : indice inutilisable, refaire la recherche ; faux : erreur CUDA.
 std::optional<bool> restore_shape(const Tuner& tuner, const Layer& layer, int index, std::size_t s,
-                                  const std::vector<rn::Config>& configs, Rows band, Shape& best,
+                                  const std::vector<cn::Config>& configs, Rows band, Shape& best,
                                   std::string& error) {
   const auto known = std::ranges::find_if(tuner.known, [&](const GmfssConvTuned& k) {
     return k.layer == index && k.sums == static_cast<int>(s);
   });
   if (known == tuner.known.end()) return std::nullopt;
   const auto cfg =
-      std::ranges::find_if(configs, [&](const rn::Config& c) { return record_shape(index, s, c) == *known; });
+      std::ranges::find_if(configs, [&](const cn::Config& c) { return record_shape(index, s, c) == *known; });
   if (cfg == configs.end()) return std::nullopt;
-  const RifeNativeSums sums = kSums[s];
+  const ConvSums sums = kSums[s];
   const Shape shape = shape_for(layer, sums, *cfg, band.oh);
   const auto timed = tuner.bench->time(
       shot_of(layer, band, shape, sums, layer.packs[pack_index(cfg->ct)].as<const void>()), error);
@@ -422,19 +421,19 @@ std::optional<bool> restore_shape(const Tuner& tuner, const Layer& layer, int in
   return true;
 }
 
-bool measure_shapes(const Tuner& tuner, const Layer& layer, RifeNativeSums sums,
-                    const std::vector<rn::Config>& configs, const rn::Config* reference, Rows band,
+bool measure_shapes(const Tuner& tuner, const Layer& layer, ConvSums sums,
+                    const std::vector<cn::Config>& configs, const cn::Config* reference, Rows band,
                     Shape& best, std::string& error) {
-  const auto weights = [&](const rn::Config& cfg) {
+  const auto weights = [&](const cn::Config& cfg) {
     return layer.packs[pack_index(cfg.ct)].as<const void>();
   };
   best.ms = std::numeric_limits<float>::infinity();
   int rejected = 0;
   float tiled = best.ms, streamed = best.ms;
-  const rn::Config* flow = nullptr;  // la plus rapide des formes en flux
-  for (const rn::Config& cfg : configs) {
+  const cn::Config* flow = nullptr;  // la plus rapide des formes en flux
+  for (const cn::Config& cfg : configs) {
     const Shape shape = shape_for(layer, sums, cfg, band.oh);
-    const std::optional<rn::Bench::Timing> timed =
+    const std::optional<cn::Bench::Timing> timed =
         tuner.bench->time(shot_of(layer, band, shape, sums, weights(cfg)), error);
     if (!timed) return false;
     ++tuner.tuning.measured;
@@ -456,7 +455,7 @@ bool measure_shapes(const Tuner& tuner, const Layer& layer, RifeNativeSums sums,
   if (flow != nullptr) best.stream = versus(*flow, streamed, tiled);
   tuner.tuning.rejected += rejected;
   if (!(best.ms < std::numeric_limits<float>::infinity())) {
-    error = std::string("aucune forme ne se lance en sommes ") + rn::sums_name(sums);
+    error = std::string("aucune forme ne se lance en sommes ") + cn::sums_name(sums);
     return false;
   }
   return true;
@@ -467,16 +466,16 @@ bool measure_shapes(const Tuner& tuner, const Layer& layer, RifeNativeSums sums,
 // La forme de la convolution : la seule possible, la forme retestée, ou la plus rapide au banc (sur la
 // même bande) parmi celles qui rendent la sortie de la référence. Les variantes groupées restent essayées.
 bool ConvNet::tune(const Tuner& tuner, std::size_t s, Layer& layer, std::string& error) {
-  const RifeNativeSums sums = kSums[s];
+  const ConvSums sums = kSums[s];
   if (tuner.bench == nullptr) return tune_fixed(tuner.fixed_large_mask, s, layer, error);
-  const rn::Extent extent{
+  const cn::Extent extent{
       .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
-  std::vector<rn::Config> configs = rn::configs(sums, layer.kind, extent, sms_);
-  const std::vector<rn::Config> stream = rn::stream_configs(sums, layer.kind, extent, sms_);
+  std::vector<cn::Config> configs = cn::configs(sums, layer.kind, extent, sms_);
+  const std::vector<cn::Config> stream = cn::stream_configs(sums, layer.kind, extent, sms_);
   configs.insert(configs.end(), stream.begin(), stream.end());
-  const rn::Config* reference = reference_of(configs, layer.kind);
+  const cn::Config* reference = reference_of(configs, layer.kind);
   if (reference == nullptr) {
-    error = std::string("aucune forme en sommes ") + rn::sums_name(sums);
+    error = std::string("aucune forme en sommes ") + cn::sums_name(sums);
     return false;
   }
   Shape& best = layer.shapes[s];
@@ -496,7 +495,7 @@ bool ConvNet::tune(const Tuner& tuner, std::size_t s, Layer& layer, std::string&
     return false;
   // Ne garder que la forme ordinaire : les noyaux groupés, anneaux et queues ont leur propre essai.
   tuner.tuning.chosen.push_back(record_shape(index, s, best.cfg));
-  return sums != RifeNativeSums::kF16 ||
+  return sums != ConvSums::kF16 ||
          (tune_shuffle(tuner, layer, band, best, error) && tune_up192(tuner, layer, band, best, error));
 }
 
@@ -529,7 +528,7 @@ bool ConvNet::residual_pair(std::size_t i) const {
 }
 
 void ConvNet::plan_residual_rings(const Tuner& tuner) {
-  constexpr auto f16 = sums_index(RifeNativeSums::kF16);
+  constexpr auto f16 = sums_index(ConvSums::kF16);
   for (std::size_t i = 0; i + 1 < layers_.size(); ++i) {
     Layer& a = layers_[i];
     const Layer& b = layers_[i + 1];
@@ -567,7 +566,7 @@ bool ConvNet::join_candidate(std::size_t i, std::int64_t bytes, const Tuner& tun
     return false;
   const bool fits = join_lifetimes(i, bytes);
   const bool shape = join_shapes(a, b, up, add);
-  constexpr auto f16 = sums_index(RifeNativeSums::kF16);
+  constexpr auto f16 = sums_index(ConvSums::kF16);
   tuner.tuning.notes.push_back(
       "anneaux C64 avec addition, convolutions " + std::to_string(i) + "–" + std::to_string(i + 3) + " : " +
       ring_shape_name(b.shapes[f16]) + ", " + ring_shape_name(up.shapes[f16]) + ", " +

@@ -131,7 +131,7 @@ std::optional<std::vector<RifeNativeTuned>> parse_tuned(std::string_view text, s
     if (static_cast<std::size_t>(a[0]) >= pieces || a[1] >= 256 || a[2] > 2 || !tile(a[3]) || !tile(a[4]) ||
         a[5] < 1 || a[5] > 2 || a[6] < 1 || a[7] > 1 || a[9] > 1 || a[10] > 1)
       return std::nullopt;
-    const auto sums = static_cast<RifeNativeSums>(a[2]);
+    const auto sums = static_cast<ConvSums>(a[2]);
     if (std::ranges::any_of(tuned, [&](const RifeNativeTuned& t) {
           return t.piece == a[0] && t.layer == a[1] && t.sums == sums;
         }))

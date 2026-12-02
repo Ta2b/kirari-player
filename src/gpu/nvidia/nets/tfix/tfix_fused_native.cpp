@@ -38,15 +38,15 @@ std::size_t size(int value) {
 }
 
 // Les sommes essayées, de la plus rapide à la plus juste (comme RIFE natif).
-constexpr RifeNativeSums kSums[] = {RifeNativeSums::kF16, RifeNativeSums::kMixed, RifeNativeSums::kF32};
+constexpr ConvSums kSums[] = {ConvSums::kF16, ConvSums::kMixed, ConvSums::kF32};
 
-const char* sums_name(RifeNativeSums sums) {
+const char* sums_name(ConvSums sums) {
   switch (sums) {
-    case RifeNativeSums::kF16:
+    case ConvSums::kF16:
       return "f16";
-    case RifeNativeSums::kMixed:
+    case ConvSums::kMixed:
       return "mixtes";
-    case RifeNativeSums::kF32:
+    case ConvSums::kF32:
       return "f32";
   }
   return "?";
@@ -291,7 +291,7 @@ std::expected<std::string, Refusal> TfixEncoderEngine::try_native(
     native_.reset();
   };
   std::string tried;
-  for (const RifeNativeSums sums : kSums) {
+  for (const ConvSums sums : kSums) {
     std::string error;
     native_on_ = false;
     native_ = TfixNativeNet::create(pieces, height_, width_, sums, error);
@@ -445,7 +445,7 @@ std::expected<std::string, Refusal> TfixWindowEngine::try_native(
         [&](const auto& zone) { return enqueue(scratch.stream, zone, inputs, std::span(&out, 1)); });
   };
   std::string tried;
-  for (const RifeNativeSums sums : kSums) {
+  for (const ConvSums sums : kSums) {
     std::string error;
     native_ = TfixNativeNet::create(pieces, h, w, sums, error);
     if (!native_) {

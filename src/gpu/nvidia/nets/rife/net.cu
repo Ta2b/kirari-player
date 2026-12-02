@@ -239,10 +239,9 @@ class Net final : public RifeNativeNet {
 
   rn::GlueLaunch d2_glue(const Layer& layer, std::span<const int> scales) const {
     if (!ada_ || layer.cout != 32) return nullptr;
-    if (layer.sums == RifeNativeSums::kF16 &&
-        std::ranges::all_of(scales, [](int scale) { return scale % 4 == 0; }))
+    if (layer.sums == ConvSums::kF16 && std::ranges::all_of(scales, [](int scale) { return scale % 4 == 0; }))
       return rn::pick_d2_taps(scales);
-    if (!autotune_ && layer.sums == RifeNativeSums::kF32 && sms_ == 60 && layer.oh == 272 && layer.ow == 480)
+    if (!autotune_ && layer.sums == ConvSums::kF32 && sms_ == 60 && layer.oh == 272 && layer.ow == 480)
       return rn::pick_d2_direct32(scales);
     return nullptr;
   }
@@ -269,7 +268,7 @@ class Net final : public RifeNativeNet {
       if (const auto reuse = d2_glue(layer, scales)) layer.glue = reuse;
     }
     if (reduce == 1 && !autotune_ && ada_ && sms_ == 60 && layer.oh == 544 && layer.ow == 960 &&
-        layer.cout == 16 && layer.sums == RifeNativeSums::kF32) {
+        layer.cout == 16 && layer.sums == ConvSums::kF32) {
       if (const auto fixed = rn::pick_d1_direct32(scales)) layer.glue = fixed;
     }
     layer.glue_scales = scales;
@@ -277,7 +276,7 @@ class Net final : public RifeNativeNet {
     layer.glue_grid = dim3(static_cast<unsigned>((layer.ow + rn::kTW - 1) / rn::kTW),
                            static_cast<unsigned>((layer.oh + rn::kWarps - 1) / rn::kWarps), 1U);
     layer.glue_smem = rn::glue_smem(scales, reduce);
-    if (ada_ && reduce == 1 && layer.sums == RifeNativeSums::kF16 && layer.cout == 16) {
+    if (ada_ && reduce == 1 && layer.sums == ConvSums::kF16 && layer.cout == 16) {
       layer.staged_glue_smem = rn::staged_glue_smem(scales);
       if (layer.staged_glue_smem <= 48 * 1024) {
         layer.staged_glue = rn::pick_staged_glue(scales);
@@ -304,7 +303,7 @@ class Net final : public RifeNativeNet {
     if (layer.kind != Kind::kPhase || layer.cfg.ksplit != 1 || layer.cout % 32 != 0 || layer.out_ld < 20)
       return true;
     const bool shared_phases = ada_ && layer.cin == 32 && layer.ow == 480 && layer.oh == 272 &&
-                               (layer.sums == RifeNativeSums::kF16 || (direct_lite_1080_ && sms_ == 60));
+                               (layer.sums == ConvSums::kF16 || (direct_lite_1080_ && sms_ == 60));
     layer.finish = rn::pick_finish(layer.sums, layer.cfg.kc, layer.cfg.rows, shared_phases);
     if (layer.finish == nullptr) return true;
     layer.finish_tiles = layer.cout / 32;
@@ -334,15 +333,15 @@ class Net final : public RifeNativeNet {
   // Compare d'abord les codes du même calendrier K32. La référence K16 utilisée
   // pour le réglage général additionne certains produits dans un autre ordre.
   void try_resident(rn::Bench& bench, Layer& layer, const void* weights, float fastest, Config& best) const {
-    if (!ada_ || layer.sums != RifeNativeSums::kF16 || !rn::can_reside(layer, best)) return;
+    if (!ada_ || layer.sums != ConvSums::kF16 || !rn::can_reside(layer, best)) return;
     const char* const resident_ab = std::getenv("KIRARI_AB_RIFE_RESIDENT");  // env: banc
     if (resident_ab != nullptr && std::strcmp(resident_ab, "0") == 0) return;
     std::string ignored;
-    if (!bench.reference(layer, weights, ignored)) return;
+    if (!bench.reference(rn::bench_shot(layer, weights), ignored)) return;
     Config resident = best;
     resident.resident_residual = true;
     if (!shape(layer, resident)) return;
-    const auto timed = bench.time(layer, weights, ignored);
+    const auto timed = bench.time(rn::bench_shot(layer, weights), ignored);
     if (timed && !timed->differs && timed->ms < fastest) best = resident;
     (void)shape(layer, best);
   }
@@ -373,8 +372,7 @@ class Net final : public RifeNativeNet {
       const auto allowed = base.bands > 0 ? rn::stream_configs(layer.sums, layer.kind, extent, sms_)
                                           : rn::configs(layer.sums, layer.kind, extent, sms_);
       if ((!base.bands || rn::can_stream(layer)) &&
-          (!cfg.resident_residual ||
-           (ada_ && layer.sums == RifeNativeSums::kF16 && rn::can_reside(layer, base))) &&
+          (!cfg.resident_residual || (ada_ && layer.sums == ConvSums::kF16 && rn::can_reside(layer, base))) &&
           std::ranges::any_of(allowed,
                               [&](const Config& candidate) { return same_shape(base, candidate); }) &&
           shape(layer, cfg))
@@ -407,7 +405,7 @@ class Net final : public RifeNativeNet {
       return false;
     }
     const void* w = packed(16);
-    if (w == nullptr || !at.bench->reference(layer, w, error)) return false;
+    if (w == nullptr || !at.bench->reference(rn::bench_shot(layer, w), error)) return false;
     auto configs = rn::configs(layer.sums, layer.kind, extent, sms_);
     if (rn::can_stream(layer)) {
       const auto streamed = rn::stream_configs(layer.sums, layer.kind, extent, sms_);
@@ -421,7 +419,7 @@ class Net final : public RifeNativeNet {
       if (!shape(layer, cfg)) continue;
       w = packed(cfg.ct);
       if (w == nullptr) return false;
-      const std::optional<rn::Bench::Timing> timed = at.bench->time(layer, w, error);
+      const std::optional<rn::Bench::Timing> timed = at.bench->time(rn::bench_shot(layer, w), error);
       if (!timed) return false;
       if (timed->differs && !simplest) {
         ++layer.rejected;
@@ -533,7 +531,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<Rife
       return nullptr;
     }
   }
-  const RifeNativePrecision precision{RifeNativeSums::kF32, RifeNativeSums::kF32};
+  const RifeNativePrecision precision{ConvSums::kF32, ConvSums::kF32};
   auto net = std::make_unique<Net>(precision, stream, false, autotune);
   std::vector<RifeNativeTuned> tuned;
   for (std::size_t k = 0; k < pieces.size(); ++k) {
@@ -569,7 +567,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_encode_tail(const RifeNativ
     error = "événements CUDA du réglage";
     return nullptr;
   }
-  const RifeNativePrecision precision{RifeNativeSums::kF16, RifeNativeSums::kF16};
+  const RifeNativePrecision precision{ConvSums::kF16, ConvSums::kF16};
   auto net = std::make_unique<Net>(precision, stream);
   const Entry input{.ih = height / 2,
                     .iw = width / 2,

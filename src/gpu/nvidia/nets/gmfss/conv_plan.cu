@@ -1,5 +1,5 @@
 // La planification des réseaux natifs de GMFSS (nets/gmfss/plan.cuh) : les tenseurs placés par durée de vie,
-// puis chaque convolution rangée (rn::Dense, les poids de chaque tuile par rn::packed_weights) et réglée au
+// puis chaque convolution rangée (cn::Dense, les poids de chaque tuile par cn::packed_weights) et réglée au
 // banc du RIFE natif pour les sommes f16, mixtes et f32 (nets/gmfss/conv_tune.cu), comme celles du RIFE natif
 // (nets/rife/net.cu). Une convolution qui n'a qu'une forme n'est pas mesurée ; une convolution de même
 // noyau et de même géométrie qu'une autre déjà réglée (les blocs d'une ligne du GridNet) en reprend les
@@ -19,7 +19,7 @@
 namespace kirari::gpu::cuda::gmfss_plan {
 namespace {
 
-using rn::Kind;
+using cn::Kind;
 
 Kind kind_of(const prepare::GmfssGridStep& step, bool image) {
   if (image) return Kind::kImage;
@@ -54,11 +54,11 @@ float weight_of(const prepare::GmfssGridConv& conv, int o, int tap, int c) {
 }
 
 // Les poids FP16 [phase][cout][prise][cin] et les biais [phase][cout] d'une convolution, que
-// rn::packed_weights range pour chaque tuile. Transposée : prises (ty, tx) aux décalages py - 1 + ty, poids
+// cn::packed_weights range pour chaque tuile. Transposée : prises (ty, tx) aux décalages py - 1 + ty, poids
 // (3 - py - 2 ty, 3 - px - 2 tx). PixelShuffle : le canal c de la phase est le canal c · 4 + phase.
-rn::Dense dense_of(const prepare::GmfssGridStep& step, const Layer& layer) {
+cn::Dense dense_of(const prepare::GmfssGridStep& step, const Layer& layer) {
   const prepare::GmfssGridConv& conv = step.conv;
-  rn::Dense d;
+  cn::Dense d;
   d.phases = layer.phases;
   d.cout = layer.cout;
   d.taps = layer.kind == Kind::kPhase ? 4 : 9;
@@ -133,7 +133,7 @@ const char* planar_ring_launch_blocker(const Layer& layer) {
   const auto& c = shape.cfg;
   if (c.ksplit != 1) return "K découpé dans la forme du consommateur";
   if (c.bands != 0) return "forme en flux du consommateur";
-  if (!shape.launch || shape.launch != rn::pick_for(layer.sums, layer.kind, c.kc, c.ct, c.rows, c.ahead))
+  if (!shape.launch || shape.launch != cn::pick_for(layer.sums, layer.kind, c.kc, c.ct, c.rows, c.ahead))
     return "lanceur du consommateur distinct du noyau natif direct";
   if (!gmfss_grid_ring::pick_exact(c.kc, c.ct, c.rows, c.ahead))
     return "tuiles du consommateur sans équivalent dans l'anneau";
@@ -152,7 +152,7 @@ bool on_ada() {
 std::string label(const Layer& layer, std::size_t index, std::size_t s) {
   return "convolution " + std::to_string(index) + " (" + kind_name(layer.kind) + " " +
          std::to_string(layer.cin) + "→" + std::to_string(layer.cout) + " sur " + std::to_string(layer.ow) +
-         "×" + std::to_string(layer.oh) + "), sommes " + rn::sums_name(kSums[s]) + " : ";
+         "×" + std::to_string(layer.oh) + "), sommes " + cn::sums_name(kSums[s]) + " : ";
 }
 
 void record_tuning(const Layer& layer, std::size_t index, std::vector<std::string>& notes) {
@@ -165,58 +165,58 @@ void record_tuning(const Layer& layer, std::size_t index, std::vector<std::strin
   }
 }
 
-template <rn::Acc A>
-void launch_rgb(cudaStream_t stream, const Shape& shape, rn::Params p) {
+template <cn::Acc A>
+void launch_rgb(cudaStream_t stream, const Shape& shape, cn::Params p) {
   switch (shape.cfg.kc) {
     case 16:
-      gmfss_grid_rgb::conv_rgb<16, 2, A><<<shape.grid, rn::kThreads, shape.smem, stream>>>(p);
+      gmfss_grid_rgb::conv_rgb<16, 2, A><<<shape.grid, cn::kThreads, shape.smem, stream>>>(p);
       break;
     case 32:
-      gmfss_grid_rgb::conv_rgb<32, 2, A><<<shape.grid, rn::kThreads, shape.smem, stream>>>(p);
+      gmfss_grid_rgb::conv_rgb<32, 2, A><<<shape.grid, cn::kThreads, shape.smem, stream>>>(p);
       break;
     case 64:
-      gmfss_grid_rgb::conv_rgb<64, 2, A><<<shape.grid, rn::kThreads, shape.smem, stream>>>(p);
+      gmfss_grid_rgb::conv_rgb<64, 2, A><<<shape.grid, cn::kThreads, shape.smem, stream>>>(p);
       break;
   }
 }
 
 bool supports_rgb(const Layer& layer, const Shape& shape, bool ring = false) {
-  const rn::Config& cfg = shape.cfg;
-  const bool rows = cfg.rows == 2 || (ring && cfg.rows == 1 && layer.sums == RifeNativeSums::kF16);
+  const cn::Config& cfg = shape.cfg;
+  const bool rows = cfg.rows == 2 || (ring && cfg.rows == 1 && layer.sums == ConvSums::kF16);
   return layer.rgb && cfg.ct == 16 && rows && cfg.ksplit == 1 && cfg.bands == 0 && !cfg.ahead &&
          (cfg.kc == 16 || cfg.kc == 32 || cfg.kc == 64);
 }
 
-void enqueue_rgb(cudaStream_t stream, const Shape& shape, RifeNativeSums sums, const rn::Params& p) {
+void enqueue_rgb(cudaStream_t stream, const Shape& shape, ConvSums sums, const cn::Params& p) {
   switch (sums) {
-    case RifeNativeSums::kF16:
-      return launch_rgb<rn::Acc::kF16>(stream, shape, p);
-    case RifeNativeSums::kMixed:
-      return launch_rgb<rn::Acc::kMixed>(stream, shape, p);
-    case RifeNativeSums::kF32:
-      return launch_rgb<rn::Acc::kF32>(stream, shape, p);
+    case ConvSums::kF16:
+      return launch_rgb<cn::Acc::kF16>(stream, shape, p);
+    case ConvSums::kMixed:
+      return launch_rgb<cn::Acc::kMixed>(stream, shape, p);
+    case ConvSums::kF32:
+      return launch_rgb<cn::Acc::kF32>(stream, shape, p);
   }
 }
 
 }  // namespace
 
-bool phased(rn::Kind kind) {
-  return kind == rn::Kind::kPhase || kind == rn::Kind::kShuffle;
+bool phased(cn::Kind kind) {
+  return kind == cn::Kind::kPhase || kind == cn::Kind::kShuffle;
 }
 
 std::size_t pack_index(int ct) {
   return ct == 16 ? 0 : ct == 32 ? 1 : 2;
 }
 
-std::int64_t partial_of(const Layer& layer, const rn::Config& cfg, int oh) {
+std::int64_t partial_of(const Layer& layer, const cn::Config& cfg, int oh) {
   return cfg.ksplit > 1
-             ? rn::align256(std::int64_t{cfg.ksplit} * oh * layer.ow * layer.phases * layer.cout * 4)
+             ? cn::align256(std::int64_t{cfg.ksplit} * oh * layer.ow * layer.phases * layer.cout * 4)
              : 0;
 }
 
-rn::Params params_of(const Layer& layer, Rows rows, const Shape& shape, const __half* from, __half* to,
+cn::Params params_of(const Layer& layer, Rows rows, const Shape& shape, const __half* from, __half* to,
                      const __half* skip, float* partial, const void* w) {
-  rn::Params p;
+  cn::Params p;
   p.in = from;
   p.in_ld = layer.in_ld;
   p.in_plane = static_cast<long>(rows.ih) * layer.iw;
@@ -240,9 +240,9 @@ rn::Params params_of(const Layer& layer, Rows rows, const Shape& shape, const __
   return p;
 }
 
-void enqueue(const Layer& layer, const Shape& shape, cudaStream_t stream, const rn::Params& p) {
+void enqueue(const Layer& layer, const Shape& shape, cudaStream_t stream, const cn::Params& p) {
   shape.launch(shape.grid, shape.smem, stream, p);
-  if (shape.cfg.ksplit > 1) rn::launch_reduce(phased(layer.kind), layer.phases * layer.cout, stream, p);
+  if (shape.cfg.ksplit > 1) cn::launch_reduce(phased(layer.kind), layer.phases * layer.cout, stream, p);
 }
 
 ConvNet::ConvNet(int height, int width) : height_(height), width_(width) {
@@ -372,13 +372,13 @@ bool ConvNet::planar_head_ready() const {
   const Shape& shape = l.shape();
   const auto& c = shape.cfg;
   return shape.launch != nullptr &&
-         shape.launch == rn::pick_for(l.sums, l.kind, c.kc, c.ct, c.rows, c.ahead) &&
+         shape.launch == cn::pick_for(l.sums, l.kind, c.kc, c.ct, c.rows, c.ahead) &&
          gmfss_grid_head::pick(c, l.sums) != nullptr;
 }
 
 const char* ConvNet::planar_ring_blocker() const {
   constexpr int channels = gmfss_grid_ring::kChannels;
-  constexpr auto f16 = RifeNativeSums::kF16;
+  constexpr auto f16 = ConvSums::kF16;
   if (planar_head_ < 0) return "tête planaire indisponible pour cette taille ou architecture";
   if (!planar_ring_device_) return "L2 inférieur à 40 Mio ou non renseigné";
   if (!planar_head_ready()) return "forme de la tête planaire sans lanceur compatible";
@@ -412,11 +412,10 @@ bool ConvNet::fp32_tail_shape(const Layer& first, const Layer& last) const {
   // le GridNet Union 576×960 et les mêmes formes que le plan fixe CT64 → RGB.
   const auto& producer = first.shape().cfg;
   const auto& consumer = last.shape().cfg;
-  return first.sums == RifeNativeSums::kF32 && last.sums == RifeNativeSums::kF32 && sms_ == 60 &&
-         height_ == 576 && width_ == 960 && layers_.size() == 45 && first.ih == height_ &&
-         first.iw == width_ && first.oh == height_ && first.ow == width_ && producer.ct == 64 &&
-         producer.rows == 1 && !producer.ahead && producer.bands == 0 && consumer.kc == 16 &&
-         consumer.rows == 2;
+  return first.sums == ConvSums::kF32 && last.sums == ConvSums::kF32 && sms_ == 60 && height_ == 576 &&
+         width_ == 960 && layers_.size() == 45 && first.ih == height_ && first.iw == width_ &&
+         first.oh == height_ && first.ow == width_ && producer.ct == 64 && producer.rows == 1 &&
+         !producer.ahead && producer.bands == 0 && consumer.kc == 16 && consumer.rows == 2;
 }
 
 bool ConvNet::tail_ready() const {
@@ -424,11 +423,11 @@ bool ConvNet::tail_ready() const {
   const std::size_t i = layers_.size() - 2;
   const Layer& first = layers_[i];
   const Layer& last = layers_[i + 1];
-  if (first.sums != RifeNativeSums::kF16 && !fp32_tail_shape(first, last)) return false;
+  if (first.sums != ConvSums::kF16 && !fp32_tail_shape(first, last)) return false;
   const Placed& scratch = tensor(first.to);
   const auto bytes =
       std::int64_t{gmfss_grid_tail::kRingRows} * last.iw * 64 * static_cast<std::int64_t>(sizeof(__half));
-  const bool sums = last.sums == RifeNativeSums::kF32 || last.sums == RifeNativeSums::kF16;
+  const bool sums = last.sums == ConvSums::kF32 || last.sums == ConvSums::kF16;
   return first.piece == last.piece && shuffle_ring_source(first) && last.from == first.to &&
          last.ih == 2 * first.oh && last.iw == 2 * first.ow && last.cin == 64 && last.in_ld == 64 &&
          last.skip < 0 && last.in_slope == 1.F && sums && supports_rgb(last, last.shape(), true) &&
@@ -437,7 +436,7 @@ bool ConvNet::tail_ready() const {
 }
 
 bool ConvNet::joins_at(std::size_t i) const {
-  constexpr auto f16 = RifeNativeSums::kF16;
+  constexpr auto f16 = ConvSums::kF16;
   return layers_[i].join_next && layers_[i].sums == f16 && layers_[i + 1].sums == f16 &&
          layers_[i + 2].sums == f16 && layers_[i + 3].sums == f16;
 }
@@ -486,8 +485,8 @@ bool ConvNet::run(cudaStream_t stream, void* zone, float* partial, std::span<con
     if (piece >= 0 && layer.piece != piece) continue;
     const Shape& shape = layer.shape();
     const bool direct = rgb != nullptr && supports_rgb(layer, shape);
-    const rn::Params p = parameters(layer, direct ? rgb : address(layer.to, zone, bound));
-    constexpr auto f16 = RifeNativeSums::kF16;
+    const cn::Params p = parameters(layer, direct ? rgb : address(layer.to, zone, bound));
+    constexpr auto f16 = ConvSums::kF16;
     if (planar_head && static_cast<int>(i) == planar_head_) {
       const gmfss_grid_head::Images images{(*planar_head)[0], (*planar_head)[1], (*planar_head)[2]};
       if (planar_ring_on_) {
@@ -513,14 +512,14 @@ bool ConvNet::run(cudaStream_t stream, void* zone, float* partial, std::span<con
       written = true;
     } else if (tail_on_ && separate_tail_output(i, piece, rgb, zone, bound)) {
       const Layer& head = layers_[++i];
-      const rn::Params q = parameters(head, rgb);
-      rn::Params shuffle = p;
+      const cn::Params q = parameters(head, rgb);
+      cn::Params shuffle = p;
       shuffle.w = layer.packs[pack_index(64)].as<const uint4>();
       shuffle.tiles = 1;
-      const bool sum_f32 = head.sums == RifeNativeSums::kF32;
-      if (layer.sums == RifeNativeSums::kF32) {
+      const bool sum_f32 = head.sums == ConvSums::kF32;
+      if (layer.sums == ConvSums::kF32) {
         // tail_ready exige ici le plan RGB FP32 K16.
-        gmfss_grid_tail::enqueue<16, rn::Acc::kF32>(shuffle, q, stream);
+        gmfss_grid_tail::enqueue<16, cn::Acc::kF32>(shuffle, q, stream);
       } else {
         switch (head.shape().cfg.kc) {
           case 16:
@@ -612,7 +611,7 @@ void ConvNet::place(const prepare::GmfssGrid& grid, const Io& io) {
     p.height = full ? 2 * height_ : height_ >> t.level;
     p.width = full ? 2 * width_ : width_ >> t.level;
     p.channels = t.channels;
-    p.bytes = rn::align256(std::int64_t{p.height} * p.width * p.channels * 2);
+    p.bytes = cn::align256(std::int64_t{p.height} * p.width * p.channels * 2);
     p.first = static_cast<int>(grid.steps.size());
     p.last = -1;
   }
@@ -696,7 +695,7 @@ bool ConvNet::validate_layout(Layer& layer, std::string& error) const {
   const bool phases = phased(layer.kind);
   const int scale = phases ? 2 : 1;
   if (layer.cin != layer.in_ld || to.height != scale * layer.oh || to.width != scale * layer.ow ||
-      (rn::stride_of(layer.kind) == 2 && (from.height != 2 * to.height || from.width != 2 * to.width))) {
+      (cn::stride_of(layer.kind) == 2 && (from.height != 2 * to.height || from.width != 2 * to.width))) {
     error = "canaux d'entrée ou taille de sortie";
     return false;
   }
@@ -725,7 +724,7 @@ bool ConvNet::build(const prepare::GmfssGridStep& step, const Tuner& tuner, Laye
     error = std::string("poids : ") + cudaGetErrorString(result);
     return false;
   };
-  const rn::Dense dense = dense_of(step, layer);
+  const cn::Dense dense = dense_of(step, layer);
   if (layer.activation) {
     const std::vector<float> slope(static_cast<std::size_t>(layer.cout), step.conv.out_slope);
     if (!sent(layer.slope.upload(slope.data(), slope.size() * sizeof(float), tuner.stream))) return false;
@@ -737,7 +736,7 @@ bool ConvNet::build(const prepare::GmfssGridStep& step, const Tuner& tuner, Laye
     const bool wide =
         tuner.fixed_large_mask != 0 && (ct == 32 || ((tuner.fixed_large_mask >> index) & 1U) != 0);
     if (layer.cout % ct != 0 || (tuner.bench == nullptr && ct != 16 && !wide)) continue;
-    const std::vector<std::uint32_t> packed = rn::packed_weights(dense, ct);
+    const std::vector<std::uint32_t> packed = cn::packed_weights(dense, ct);
     if (!sent(layer.packs[pack_index(ct)].upload(packed.data(), packed.size() * sizeof(std::uint32_t),
                                                  tuner.stream)))
       return false;

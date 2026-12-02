@@ -5,7 +5,7 @@
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 
 namespace kirari::gpu::cuda::drba_encoder_projection {
-namespace rn = kirari::gpu::cuda::rife_native;
+namespace cn = kirari::gpu::cuda::conv_native;
 namespace {
 namespace drba_rangement {
 
@@ -52,8 +52,8 @@ __device__ __forceinline__ std::uint32_t half_row(uint2 upper, uint2 lower) {
 
 }  // namespace drba_rangement
 namespace dr = drba_rangement;
-using Sum = rn::Frag<rn::Acc::kF32>;
-constexpr int kWidth = 16, kHeight = rn::kWarps, kChannels = dr::kChannels;
+using Sum = cn::Frag<cn::Acc::kF32>;
+constexpr int kWidth = 16, kHeight = cn::kWarps, kChannels = dr::kChannels;
 constexpr int kInputWidth = kWidth + 2, kInputHeight = kHeight + 2;
 constexpr int kInputPitch = kChannels + 8;
 constexpr int kTileWidth = kWidth * 2, kTileHeight = kHeight * 2;
@@ -70,7 +70,7 @@ __device__ __forceinline__ void sample(Sum (&sum)[4][2], const uint4* w, unsigne
 #pragma unroll
     for (int c = 0; c < 3; ++c) {
       std::uint32_t a[4];
-      rn::ldmatrix4(a, base + ((r * kInputWidth + c) * kInputPitch * 2));
+      cn::ldmatrix4(a, base + ((r * kInputWidth + c) * kInputPitch * 2));
 #pragma unroll
       for (int phase = 0; phase < 4; ++phase) {
         const int dy = r - phase / 2, dx = c - phase % 2;
@@ -99,7 +99,7 @@ __device__ __forceinline__ void publish(const Sum (&sum)[4][2], const float* bia
         const int x = 2 * (g + 8 * h) + phase % 2;
         const auto v = sum[phase][n].pair(h);
         *reinterpret_cast<__half2*>(tile + (y * kTileWidth + x) * kOutputPitch + channel) =
-            rn::to_half2(v.x + b.x, v.y + b.y);
+            cn::to_half2(v.x + b.x, v.y + b.y);
       }
     }
   }
@@ -133,8 +133,8 @@ __device__ __forceinline__ void arrange(const std::uint32_t* tile, std::uint16_t
   }
 }
 
-__global__ void __launch_bounds__(rn::kThreads, 3)
-    project(rn::Params p, std::uint16_t* full, std::uint16_t* half, std::uint16_t* quarter) {
+__global__ void __launch_bounds__(cn::kThreads, 3)
+    project(cn::Params p, std::uint16_t* full, std::uint16_t* half, std::uint16_t* quarter) {
   extern __shared__ __align__(16) unsigned char raw[];
   auto* tile = reinterpret_cast<__half*>(raw);
   auto* output = tile + kInputWords;
@@ -142,8 +142,8 @@ __global__ void __launch_bounds__(rn::kThreads, 3)
   const int x = static_cast<int>(blockIdx.x) * kWidth, y = static_cast<int>(blockIdx.y) * kHeight;
   const int batch = static_cast<int>(blockIdx.z);
   p.in += batch * p.ih * p.iw * kChannels;
-  rn::load_nhwc<kChannels, 1, kInputHeight, kInputWidth, false>(tile, p, 0, y - 1, x - 1);
-  rn::cp_async_wait_all();
+  cn::load_nhwc<kChannels, 1, kInputHeight, kInputWidth, false>(tile, p, 0, y - 1, x - 1);
+  cn::cp_async_wait_all();
   __syncthreads();
   Sum sum[4][2];
 #pragma unroll
@@ -152,7 +152,7 @@ __global__ void __launch_bounds__(rn::kThreads, 3)
     phase[1].clear();
   }
   const unsigned base =
-      rn::smem_u32(tile) + ((warp * kInputWidth + (lane & 15)) * kInputPitch + (lane >> 4) * 8) * 2;
+      cn::smem_u32(tile) + ((warp * kInputWidth + (lane & 15)) * kInputPitch + (lane >> 4) * 8) * 2;
   sample(sum, p.w, base, lane);
   publish(sum, p.bias, output, warp, lane);
   __syncthreads();
@@ -161,9 +161,9 @@ __global__ void __launch_bounds__(rn::kThreads, 3)
 
 }  // namespace
 
-inline void launch(rn::Params p, std::uint16_t* full, std::uint16_t* half, std::uint16_t* quarter,
+inline void launch(cn::Params p, std::uint16_t* full, std::uint16_t* half, std::uint16_t* quarter,
                    cudaStream_t stream) {
   const dim3 grid((dr::kWidth / 2) / kWidth, (dr::kHeight / 2) / kHeight, dr::kImages);
-  project<<<grid, rn::kThreads, kSharedBytes, stream>>>(p, full, half, quarter);
+  project<<<grid, cn::kThreads, kSharedBytes, stream>>>(p, full, half, quarter);
 }
 }  // namespace kirari::gpu::cuda::drba_encoder_projection
