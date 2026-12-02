@@ -230,9 +230,8 @@ pl_film_grain_data film_grain(const FilmGrainAv1& g, int percent) {
     a.uv_mult_luma[c] = g.uv_mult_luma[c];
     a.uv_offset[c] = g.uv_offset[c];
   }
-  // L'image du ring se lit à 16 bits (Impl::present) : l'amplitude, comptée à la profondeur de la source,
-  // y est 2^(16 - profondeur) fois plus forte.
-  a.scaling_shift = g.scaling_shift - (16 - std::clamp(g.bit_depth, 8, 16));
+  // libplacebo ramène le grain à [0, 1] selon la profondeur annoncée (12 bits au plus) : rien à corriger ici.
+  a.scaling_shift = g.scaling_shift;
   a.ar_coeff_lag = g.ar_coeff_lag;
   for (std::size_t i = 0; i < g.ar_coeffs_y.size(); ++i) a.ar_coeffs_y[i] = g.ar_coeffs_y[i];
   a.ar_coeff_shift = g.ar_coeff_shift;
@@ -623,8 +622,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
     image.crop = {0, 0, static_cast<float>((*tex)->params.w), static_cast<float>((*tex)->params.h)};
     if (frame->grain && s.grain > 0) {
       image.film_grain = film_grain(*frame->grain, s.grain);
-      // Sans profondeur dite, le grain de libplacebo décalait la moyenne (−42 niveaux sur 255 au test) ; à
-      // 16 bits, l'amplitude se corrige dans film_grain (scaling_shift).
+      // Sans profondeur dite, le grain de libplacebo décalait la moyenne (−42 niveaux sur 255 au test).
       image.repr.bits = pl_bit_encoding{.sample_depth = 16, .color_depth = 16, .bit_shift = 0};
     }
     pl_rect2df_aspect_set(&target.crop, pl_rect2df_aspect(&image.crop) * static_cast<float>(s.sample_aspect),
