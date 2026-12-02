@@ -11,8 +11,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
-#include "app/play/chain/run/live_settings.h"
-#include "app/play/chain/run/rife_plan.h"
+#include "chain/run/live_settings.h"
+#include "chain/run/rife_plan.h"
 #include "core/messages.h"
 #include "upscale_rig.h"
 

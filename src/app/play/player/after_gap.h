@@ -11,10 +11,10 @@
 #include <expected>
 #include <optional>
 
-#include "app/play/chain/run/chain_setup.h"
 #include "app/play/player/sleep_watch.h"
 #include "app/play/session/session.h"
 #include "app/play/ui/ui.h"
+#include "chain/run/chain_setup.h"
 #include "core/types.h"
 
 namespace kirari::app::play {

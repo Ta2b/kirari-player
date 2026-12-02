@@ -16,10 +16,6 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_timer.h>
 
-#include "app/play/chain/plan/chain_shape.h"
-#include "app/play/chain/plan/fused_choice.h"
-#include "app/play/chain/plan/hdr_output.h"
-#include "app/play/chain/run/chain_setup.h"
 #include "app/play/engines/derived_model.h"
 #include "app/play/engines/engine_build.h"
 #include "app/play/i18n/i18n.h"
@@ -36,6 +32,10 @@
 #include "app/play/ui/chain_notices.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/home_screen.h"
+#include "chain/plan/chain_shape.h"
+#include "chain/plan/fused_choice.h"
+#include "chain/plan/hdr_output.h"
+#include "chain/run/chain_setup.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 #include "gpu/gmfss_trials.h"

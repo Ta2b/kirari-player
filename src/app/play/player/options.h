@@ -26,10 +26,10 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/chain/plan/factor.h"
-#include "app/play/chain/plan/work_size.h"
 #include "app/play/session/cadence_watch.h"
 #include "app/play/session/present_level.h"
+#include "chain/plan/factor.h"
+#include "chain/plan/work_size.h"
 #include "core/profile.h"
 #include "core/types.h"
 
@@ -218,9 +218,9 @@ struct PlayOptions {
   bool rife_at_slot = false;
   // --span-b-ahead : enfile le SPAN de la source B quand le premier slot de la paire manque.
   bool span_b_ahead = false;
-  // --skip-held : en lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3
-  // à 4.5). Éteint par défaut jusqu'à sa validation sur l'écran.
-  bool skip_held = false;
+  // En lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3 à 4.5) : par
+  // défaut depuis le 2 décembre 2026 (docs/interpolation.md) ; --no-skip-held, en secours, l'écrit.
+  bool skip_held = true;
   // --no-span-reuse (mesure, avec --debug) : SPAN sur chaque image, dessins tenus compris
   // (UpscaleSetup::span_reuse, upscale_reuse.h). Pour l'ABAB du lot A.
   bool span_reuse = true;

@@ -103,7 +103,7 @@ struct Shot {
   // cours de vidéo (le début du fichier, ou un saut).
   bool cut_before = true;
   ShotMeta meta;
-  ShotRhythm rhythm;  // le rythme du plan, pour l'Auto plan par plan (app/play/chain/plan/shot_plan.h)
+  ShotRhythm rhythm;  // le rythme du plan, pour l'Auto plan par plan (chain/plan/shot_plan.h)
 };
 
 // Les mesures d'une image à pts_us, tirées de l'analyse (kernels/spec/frame_stats.h).

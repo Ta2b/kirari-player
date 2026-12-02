@@ -100,7 +100,7 @@ le même résultat ; (B) garde le plus simple, et la seule chose à écrire pour
 | `src/gpu/nvidia/tensorrt_span_fp8.cpp` | `TensorRtBackend::build / load / enqueue` pour un paquet |
 | `src/gpu/nvidia/span_fp8_run.cpp` | `kirari_span_fp8_run`, l'outil de contrôle de `derive_span_fp8.py` |
 | `src/app/play/span_int8.{h,cpp}` | variante `-fp8c-` : reçu, garde-fous |
-| `src/app/play/chain/run/chain_setup.cpp` | l'ordre des variantes et le repli |
+| `src/chain/run/chain_setup.cpp` | l'ordre des variantes et le repli |
 | `tools/span/derive_span_fp8.py` | calibration, paquet, reçu |
 | `third_party/cutlass/` | CUTLASS 4.8.1, BSD-3-Clause, en-têtes seulement (259 fichiers, avec `LICENSE.txt`) |
 

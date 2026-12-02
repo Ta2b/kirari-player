@@ -2,13 +2,13 @@
 //
 // Le lecteur jugeait une tuile inchangée sur la carte de la scène : vecteurs de NVOF et leur dérive cumulée,
 // au budget de kStillDrift (0,025 pixel de travail). Il suit maintenant la variante summed ci-dessous
-// (app/play/chain/run/upscale_tiles.h), à une différence près : la somme d'un bloc ne repart de zéro que
+// (chain/run/upscale_tiles.h), à une différence près : la somme d'un bloc ne repart de zéro que
 // quand toute sortie qui le voit a été recalculée, pas ses seules tuiles. Sur les extraits du PC
 // (flux-carte, 19 novembre), la moyenne des vecteurs d'une tuile de la carte vaut 0,12 pixel de travail en
 // médiane sur les plans à caméra tenue (0,55 au 90e centile) : le bruit de NVOF est cinq fois le budget, et
 // la dérive y passe dès la première paire sur 90 % des tuiles.
 //
-// L'essai reprend la règle du lot A (app/play/chain/run/upscale_reuse.h) tuile par tuile. L'ancre n'est plus
+// L'essai reprend la règle du lot A (chain/run/upscale_reuse.h) tuile par tuile. L'ancre n'est plus
 // une image mais l'image composée R de ce qui a produit la sortie : chaque tuile recalculée y recopie ses
 // pixels de l'image. À chaque image, l'écart de chaque bloc de 16 pixels de travail entre l'image et R (la
 // mesure de la paire, kernels/spec/detect.h) :

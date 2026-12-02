@@ -17,13 +17,13 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain/plan/free_engines.h"
-#include "app/play/chain/plan/hdr_output.h"
-#include "app/play/chain/run/chain.h"
-#include "app/play/chain/run/live_settings.h"
 #include "app/play/export/export_job.h"
 #include "app/play/settings/settings_options.h"
 #include "app/play/ui/menu/settings_sound.h"
+#include "chain/plan/free_engines.h"
+#include "chain/plan/hdr_output.h"
+#include "chain/run/chain.h"
+#include "chain/run/live_settings.h"
 
 namespace kirari::app::play {
 namespace {

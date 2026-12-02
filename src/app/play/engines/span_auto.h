@@ -13,10 +13,10 @@
 #include <string>
 #include <string_view>
 
-#include "app/play/chain/plan/precision.h"
 #include "app/play/engines/span_derive.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/menu/settings_system.h"
+#include "chain/plan/precision.h"
 #include "core/gpu_device.h"
 
 namespace kirari::app::play {

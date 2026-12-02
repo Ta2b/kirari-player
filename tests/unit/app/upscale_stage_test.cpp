@@ -2,7 +2,7 @@
 // interpolation, les images intermédiaires de RIFE et leurs pts, coupes de scène et dessins tenus
 // sans RIFE, le facteur changé en direct, le seek, l'horloge en retard, DistilDRBA qui attend la
 // suivante, le protocole des slots, les refus de démarrage, et l'arrêt sur une image refusée.
-#include "app/play/chain/run/upscale_stage.h"
+#include "chain/run/upscale_stage.h"
 
 #include <algorithm>
 #include <chrono>
@@ -18,9 +18,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
-#include "app/play/chain/run/live_settings.h"
 #include "app/play/player/links.h"
 #include "app/play/player/options.h"
+#include "chain/run/live_settings.h"
 #include "core/clock.h"
 #include "doubles.h"
 #include "stage_rig.h"

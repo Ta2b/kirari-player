@@ -30,10 +30,6 @@ extern "C" {
 #include <libavutil/frame.h>
 }
 
-#include "app/play/chain/run/chain.h"
-#include "app/play/chain/run/chain_setup.h"
-#include "app/play/chain/run/live_settings.h"
-#include "app/play/chain/run/upscale_stage.h"
 #include "app/play/export/export_depth.h"
 #include "app/play/export/export_job.h"
 #include "app/play/export/export_sink.h"
@@ -43,6 +39,10 @@ extern "C" {
 #include "app/play/settings/paths.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/first_run.h"
+#include "chain/run/chain.h"
+#include "chain/run/chain_setup.h"
+#include "chain/run/live_settings.h"
+#include "chain/run/upscale_stage.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "export/export_writer.h"
@@ -144,20 +144,24 @@ std::optional<Refusal> destination_problem(const std::filesystem::path& output,
   {
     std::ofstream file(probe, std::ios::binary);
     if (!(file << 'x'))
-      return Refusal{RefusalCode::FileUnwritable, std::format("écriture refusée : {}", dir.string())};
+      return Refusal{RefusalCode::FileUnwritable,
+                     std::format("écriture refusée : {}", prepare::utf8_path(dir))};
   }
   std::filesystem::remove(probe, error);
-  const auto space = std::filesystem::space(dir, error);
-  const std::uintmax_t source_bytes = std::filesystem::file_size(source, error);
+  // Deux codes d'erreur : une source sans taille (flux) ne doit pas faire sauter le contrôle de la place.
+  std::error_code space_error;
+  std::error_code size_error;
+  const auto space = std::filesystem::space(dir, space_error);
+  const std::uintmax_t source_bytes = std::filesystem::file_size(source, size_error);
   constexpr std::uintmax_t kMinFree = 512ULL << 20;
-  if (!error && space.available < kMinFree)
+  if (!space_error && space.available < kMinFree)
     return Refusal{RefusalCode::FileUnwritable,
-                   std::format("{} Mio libres dans {}", space.available >> 20, dir.string())};
-  if (!error && space.available < source_bytes)
+                   std::format("{} Mio libres dans {}", space.available >> 20, prepare::utf8_path(dir))};
+  if (!space_error && !size_error && space.available < source_bytes)
     log_channel("app")->warn("export : {} Mio libres, la source en fait {}", space.available >> 20,
                              source_bytes >> 20);
   if (on_fat32(dir))
-    log_channel("app")->warn("export : FAT32, un fichier s'arrête à 4 Gio ({})", dir.string());
+    log_channel("app")->warn("export : FAT32, un fichier s'arrête à 4 Gio ({})", prepare::utf8_path(dir));
   return std::nullopt;
 }
 

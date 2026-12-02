@@ -20,14 +20,14 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/chain/plan/factor.h"
-#include "app/play/chain/plan/precision.h"
-#include "app/play/chain/plan/work_size.h"
-#include "app/play/chain/run/temporal_fix.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/i18n/system_language.h"
 #include "app/play/screen/final_scaler.h"
 #include "app/play/system/update_choice.h"
+#include "chain/plan/factor.h"
+#include "chain/plan/precision.h"
+#include "chain/plan/work_size.h"
+#include "chain/run/temporal_fix.h"
 #include "core/profile.h"
 #include "core/settings.h"
 #include "core/types.h"

@@ -2,7 +2,7 @@
 // peut retenir une sortie. Ce qui se teste : tout ce qui attend dans la boîte est pris avant de
 // produire (l'image suivante est vue par next(), constat P7 du second audit), et une image qui
 // demande plus de sorties qu'une paire n'en tient arrête l'étage en le disant (P14).
-#include "app/play/chain/run/ring_stage.h"
+#include "chain/run/ring_stage.h"
 
 #include <atomic>
 #include <chrono>

@@ -17,9 +17,6 @@
 #include <string>
 #include <vector>
 
-#include "app/play/chain/plan/calibrated_chain.h"
-#include "app/play/chain/plan/chain_shape.h"
-#include "app/play/chain/plan/precision.h"
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
@@ -27,6 +24,9 @@
 #include "app/play/ui/menu/panel_size.h"
 #include "app/play/ui/menu/settings_history.h"
 #include "app/play/ui/menu/settings_system.h"
+#include "chain/plan/calibrated_chain.h"
+#include "chain/plan/chain_shape.h"
+#include "chain/plan/precision.h"
 #include "core/engines.h"
 #include "media/track.h"
 

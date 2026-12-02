@@ -23,9 +23,9 @@
 #include <string>
 #include <vector>
 
-#include "app/play/chain/run/upscale_stage.h"
 #include "app/play/export/export_job.h"
 #include "app/play/player/links.h"
+#include "chain/run/upscale_stage.h"
 #include "core/frame.h"
 #include "core/ring.h"
 #include "core/types.h"

@@ -19,9 +19,9 @@
 #include <sys/vfs.h>
 #endif
 
-#include "app/play/chain/plan/source_fit.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/visible_error.h"
+#include "chain/plan/source_fit.h"
 #include "core/text.h"
 #include "prepare/utf8.h"
 
