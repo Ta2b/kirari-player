@@ -576,7 +576,7 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
                                const ChainEngines& engines) {
   media::DecoderOptions decoder = decoder_options(engines.backend_name, p.screen.device(),
                                                   p.screen.shared_devices(), engines.held_extras());
-  decoder.grain_split = p.options.grain_split;
+  decoder.grain_split = grain_percent(p.options, settings) > 0;
   return {.file = file,
           .decoder = std::move(decoder),
           .languages = {.presets = settings.language_presets},

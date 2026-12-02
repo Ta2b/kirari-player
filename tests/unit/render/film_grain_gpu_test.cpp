@@ -222,6 +222,22 @@ TEST_CASE("grain AV1 : une image intermédiaire reçoit un grain neuf", "[render
   CHECK(mean_gap(source, between) > 1.0);
 }
 
+TEST_CASE("grain AV1 : le réglage Grain dose l'écart ajouté", "[render][gpu][grain]") {
+  Gpu gpu;
+  require_device(gpu);
+  const Av1Grain grain = test_grain();
+  const std::vector<std::uint16_t> clean = render_ycc(gpu, ycc_pixels(), nullptr);
+  FilmGrain hook;
+  const double full = mean_gap(render_rgb(gpu, clean, hook.hook_for(&grain, 0)), clean);
+  hook.set_strength(0.5);
+  const double half = mean_gap(render_rgb(gpu, clean, hook.hook_for(&grain, 0)), clean);
+  INFO("grain à 100 % : " << full << " codes, à 50 % : " << half);
+  CHECK(full > 1.0);
+  CHECK(std::abs(half - 0.5 * full) < 0.1 * full);
+  hook.set_strength(0.0);
+  CHECK(hook.hook_for(&grain, 0) == nullptr);  // 0 % : l'image n'est pas touchée
+}
+
 TEST_CASE("grain AV1 : rien sans grain visible ni pour une source RVB", "[render][gpu][grain]") {
   FilmGrain hook;
   CHECK(hook.hook_for(nullptr, 0) == nullptr);
