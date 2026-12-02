@@ -17,8 +17,8 @@ extern "C" {
 #include <libavutil/frame.h>
 }
 
-#include "app/play/chain/run/live_settings.h"
 #include "app/play/player/options.h"
+#include "chain/run/live_settings.h"
 #include "stage_rig.h"
 
 namespace kirari::app::play {

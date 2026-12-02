@@ -382,7 +382,7 @@ std::expected<void, Refusal> TensorRtBackend::write_ring(const Tensor& rgb, cons
   return finish_slot(**imported, sync);
 }
 
-// Le pendant de write_ring (le grade avant le warp, app/play/chain/run/source_grade.h) : attend wait_value
+// Le pendant de write_ring (le grade avant le warp, chain/run/source_grade.h) : attend wait_value
 // (impaire, le rendu de libplacebo fini), relit l'emplacement dans le tenseur, puis le rend en signalant
 // wait_value
 // + 1.

@@ -3,8 +3,8 @@
 
 #include <algorithm>
 
-#include "app/play/chain/plan/auto_config.h"
 #include "app/play/session/tracks.h"
+#include "chain/plan/auto_config.h"
 
 namespace kirari::app::play {
 

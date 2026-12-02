@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-#include "app/play/chain/plan/gpu_tier.h"
+#include "chain/plan/gpu_tier.h"
 #include "core/types.h"
 #include "gpu/gpu_profile.h"
 

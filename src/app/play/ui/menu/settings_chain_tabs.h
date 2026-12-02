@@ -4,9 +4,9 @@
 // « Avancé ».
 #pragma once
 
-#include "app/play/chain/plan/precision.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/settings_panel.h"
+#include "chain/plan/precision.h"
 
 namespace kirari::app::play {
 

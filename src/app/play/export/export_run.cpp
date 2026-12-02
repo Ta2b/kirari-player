@@ -30,10 +30,6 @@ extern "C" {
 #include <libavutil/frame.h>
 }
 
-#include "app/play/chain/run/chain.h"
-#include "app/play/chain/run/chain_setup.h"
-#include "app/play/chain/run/live_settings.h"
-#include "app/play/chain/run/upscale_stage.h"
 #include "app/play/export/export_depth.h"
 #include "app/play/export/export_job.h"
 #include "app/play/export/export_sink.h"
@@ -43,6 +39,10 @@ extern "C" {
 #include "app/play/settings/paths.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/first_run.h"
+#include "chain/run/chain.h"
+#include "chain/run/chain_setup.h"
+#include "chain/run/live_settings.h"
+#include "chain/run/upscale_stage.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "export/export_writer.h"

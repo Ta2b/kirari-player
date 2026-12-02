@@ -4,8 +4,8 @@
 
 #include <string>
 
-#include "app/play/chain/plan/chain_shape.h"
 #include "app/play/i18n/i18n.h"
+#include "chain/plan/chain_shape.h"
 #include "gpu/backend.h"
 
 namespace kirari::app::play {

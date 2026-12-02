@@ -425,7 +425,7 @@ catalogue RIFE (4.22 lite, 4.25 lite…), les 9 profils actuels, les statistique
 
 #### Tranches (à confirmer par mesure, pas figées)
 
-Interpolation à jour en novembre 2026 (`level_rife_model`, `src/app/play/chain/plan/auto_config.h`) : RIFE 4.22 lite jusqu'à
+Interpolation à jour en novembre 2026 (`level_rife_model`, `src/chain/plan/auto_config.h`) : RIFE 4.22 lite jusqu'à
 Normal, RIFE 4.25 au-dessus ; le banc de l'Auto essaie 4.25 quand 4.22 lite tient. DistilDRBA v2 lite reste un
 choix manuel (`kDistilDrbaInAuto`) ; GMFSS, 4.26 et 4.25 lite ont quitté le menu.
 

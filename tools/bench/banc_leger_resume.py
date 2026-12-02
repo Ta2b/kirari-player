@@ -22,7 +22,7 @@ from banc_resume import read_stats, summarize, visible_stats  # noqa: E402
 
 PASS = re.compile(r"extrait(\d+)-tour(\d+)-([a-z0-9-]+)\.tsv$")
 VULKAN = re.compile(r"de la première estampille à la dernière : ([0-9.]+) ms")
-# La variante INT8 prise (src/app/play/chain/run/chain_setup.cpp, usable_variant) : son fichier et ses mesures ; un refus
+# La variante INT8 prise (src/chain/run/chain_setup.cpp, usable_variant) : son fichier et ses mesures ; un refus
 # écrit sa raison à la place.
 INT8 = re.compile(r"SPAN INT8 : \S+-int8-[0-9a-f]{16}\.onnx \(")
 

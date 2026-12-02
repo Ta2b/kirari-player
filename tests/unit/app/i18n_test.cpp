@@ -27,9 +27,13 @@ std::string read_file(const std::filesystem::path& path) {
 
 std::vector<std::filesystem::path> interface_sources() {
   std::vector<std::filesystem::path> files;
-  for (const auto& entry : std::filesystem::recursive_directory_iterator(KIRARI_APP_SOURCE_DIR)) {
-    const auto extension = entry.path().extension();
-    if (entry.is_regular_file() && (extension == ".cpp" || extension == ".h")) files.push_back(entry.path());
+  // La chaîne (src/chain) affiche aussi des textes : ses littéraux comptent comme ceux du lecteur.
+  for (const char* root : {KIRARI_APP_SOURCE_DIR, KIRARI_CHAIN_SOURCE_DIR}) {
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
+      const auto extension = entry.path().extension();
+      if (entry.is_regular_file() && (extension == ".cpp" || extension == ".h"))
+        files.push_back(entry.path());
+    }
   }
   std::ranges::sort(files);
   return files;

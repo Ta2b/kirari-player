@@ -11,9 +11,9 @@
 #include <string_view>
 #include <vector>
 
-#include "app/play/chain/plan/model_choice.h"
 #include "app/play/player/options.h"
 #include "app/play/settings/settings.h"
+#include "chain/plan/model_choice.h"
 #include "core/types.h"
 
 namespace kirari::app::play {

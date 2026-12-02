@@ -1,13 +1,13 @@
 // La reprise de SPAN sur les dessins tenus (upscale_reuse.h) : la règle seule, puis l'étage en SPAN seul sur
 // le banc sans GPU (une série longue contre l'ancre, une image abîmée, --no-span-reuse).
-#include "app/play/chain/run/upscale_reuse.h"
+#include "chain/run/upscale_reuse.h"
 
 #include <cstdint>
 #include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain/run/upscale_stage.h"
+#include "chain/run/upscale_stage.h"
 #include "stage_rig.h"
 #include "upscale_rig.h"
 

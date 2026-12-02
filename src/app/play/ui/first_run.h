@@ -18,10 +18,10 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/chain/plan/gpu_facts.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/wizard.h"
+#include "chain/plan/gpu_facts.h"
 #include "core/engines.h"
 #include "core/gpu_device.h"
 #include "core/settings.h"

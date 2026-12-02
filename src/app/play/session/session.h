@@ -20,7 +20,6 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/chain/run/pair_marks.h"
 #include "app/play/player/links.h"
 #include "app/play/session/cadence_watch.h"
 #include "app/play/session/edition_plan.h"
@@ -31,6 +30,7 @@
 #include "app/play/session/subtitle_queue.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/controls.h"
+#include "chain/run/pair_marks.h"
 #include "core/clock.h"
 #include "core/messages.h"
 #include "core/phase_trim.h"

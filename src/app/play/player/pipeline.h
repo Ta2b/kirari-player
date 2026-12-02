@@ -19,7 +19,6 @@
 #include <thread>
 #include <vector>
 
-#include "app/play/chain/run/video_stage.h"
 #include "app/play/player/bridges.h"
 #include "app/play/player/links.h"
 #include "app/play/player/wiring.h"
@@ -27,6 +26,7 @@
 #include "app/play/session/session.h"
 #include "app/play/session/tracks.h"
 #include "audio/audio_thread.h"
+#include "chain/run/video_stage.h"
 #include "core/clock.h"
 #include "core/thread.h"
 #include "media/demuxer.h"
