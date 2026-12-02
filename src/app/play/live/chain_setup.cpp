@@ -221,6 +221,9 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
                 .pair = gmfss_pair.get(),
                 .fusion = gmfss_fusion.get(),
                 .direct_splats = settings.experimental.gmfss_direct_splats},
+      .ahead_engine = ahead_engine.get(),
+      .ahead_temporal_fix = ahead_temporal_fix.get(),
+      .ahead_temporal_encoder = ahead_temporal_encoder.get(),
       .warp =
           settings.cubic_warp && rife_motion ? kernels::RifeWarp::CatmullRom : kernels::RifeWarp::Bilinear,
       // Mouvement d'ensemble : le warp de RIFE mouvement et celui de DistilDRBA mouvement.
@@ -386,6 +389,7 @@ void take_trials(ChainEngines& c, const PlayOptions& o) {
   c.rife_encode_all = o.rife_encode_all;
   c.rife_at_slot = o.rife_at_slot;
   c.span_b_ahead = o.span_b_ahead;
+  c.reserve = o.reserve;
   c.skip_held = o.skip_held;
   c.span_reuse = o.span_reuse;
   c.span_tiles = o.span_tiles || o.span_tiles_check;  // le contrôle n'a rien à voir sans tuiles
@@ -479,7 +483,7 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
       direct_package ? std::vector<SpanVariantKind>{} : span_variant_order(tier, span_caps, strict);
   if (tier == PrecisionTier::Performance && !caps.fp8)
     log->info("SPAN Performance (FP8) : ce moteur ne le calcule pas, variante INT8 ou FP16");
-  const auto prepare_span = [&] {
+  const auto prepare_span = [&](gpu::Lane lane = gpu::Lane::Upscale) {
     return prepare_engine(
         p, init, *c.backend, c.span_int8 ? c.span_int8->onnx : c.model->path,
         gpu::Shape{.dims = {1, 3, c.work.height, c.work.width}},
@@ -487,7 +491,7 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
                     .model = core::to_utf8(c.model->path.stem()),
                     .width = c.work.width,
                     .height = c.work.height},
-        gpu::Lane::Upscale);
+        lane);
   };
   using Loaded = decltype(prepare_span());
   std::optional<Loaded> loaded;
@@ -527,6 +531,15 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   if (!*loaded) return stage_refused(std::move(loaded->error()), ChainStage::Upscale);
   if (!**loaded) return false;
   c.engine = std::move(***loaded);
+  if (c.reserve) {  // le même moteur, une seconde fois, sur la voie d'avance de la réserve
+    auto twin = prepare_span(gpu::Lane::Ahead);
+    if (twin && *twin) {
+      c.ahead_engine = std::move(**twin);
+    } else {
+      log->warn("réserve : second SPAN refusé ({}), lecture sans réserve",
+                twin ? "fenêtre fermée" : twin.error().detail);
+    }
+  }
   return true;
 }
 

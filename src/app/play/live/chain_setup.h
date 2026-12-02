@@ -154,6 +154,12 @@ struct ChainEngines {
   bool smooth_drawings = false;         // --smooth-drawings (UpscaleSetup::smooth_drawings)
   bool temporal_fix_whole = false;      // --no-tfix-cache (chain_temporal.cpp)
   std::unique_ptr<gpu::Engine> engine;  // SPAN
+  // --reserve (chain/run/upscale_reserve.cpp) : TemporalFix et SPAN chargés une seconde fois, sur la voie
+  // d'avance ; nuls : sans réserve, ou leur chargement refusé (la lecture continue sans elle).
+  bool reserve = false;
+  std::unique_ptr<gpu::Engine> ahead_engine;
+  std::unique_ptr<gpu::Engine> ahead_temporal_fix;
+  std::unique_ptr<gpu::Engine> ahead_temporal_encoder;
   // La stabilisation temporelle avant SPAN (chain_temporal.cpp), à la taille de travail : la fenêtre et
   // l'encodeur de ses images (prepare/onnx_cache.h) ; nuls : éteinte ou refusée.
   std::unique_ptr<gpu::Engine> temporal_fix;

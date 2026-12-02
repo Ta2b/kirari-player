@@ -70,9 +70,8 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
     return FusedLoad::Declined;
   }
   const gpu::Shape shape{.dims = {1, kernels::kTfixImage, c.work.height, c.work.width}};
-  const auto build =
-      [&](prepare::TfixRole role,
-          double first_build_s) -> std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> {
+  const auto build = [&](prepare::TfixRole role, double first_build_s, gpu::Lane lane = gpu::Lane::Upscale)
+      -> std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> {
     auto manifest =
         prepare::derive_tfix_fused(onnx, paths::derived_models(p.paths), role, net_height, net_width, half);
     if (!manifest) return std::unexpected(std::move(manifest.error()));
@@ -82,7 +81,7 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                       .width = c.work.width,
                                       .height = c.work.height,
                                       .first_build_s = first_build_s},
-                          gpu::Lane::Upscale);
+                          lane);
   };
   const auto declined = [&](Refusal refusal) {
     // Une préparation arrêtée n'est pas un refus du moteur : le graphe ne se construit pas à sa place.
@@ -111,6 +110,16 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
   c.temporal_fix = std::move(**window);
   c.temporal_encoder = std::move(**encoder);
   c.temporal_features = kernels::tfix_packed_planes(net_height, net_width, half);
+  if (c.reserve) {  // la réserve : les deux moteurs une seconde fois, sur la voie d'avance
+    auto twin_encoder = build(prepare::TfixRole::Encoder, kTemporalFixEncoderFirstBuildS, gpu::Lane::Ahead);
+    auto twin_window = build(prepare::TfixRole::Window, kTemporalFixFusedFirstBuildS, gpu::Lane::Ahead);
+    if (twin_encoder && *twin_encoder && twin_window && *twin_window) {
+      c.ahead_temporal_encoder = std::move(**twin_encoder);
+      c.ahead_temporal_fix = std::move(**twin_window);
+    } else {
+      log->warn("réserve : seconde stabilisation temporelle refusée, lecture sans réserve");
+    }
+  }
   return FusedLoad::Loaded;
 }
 
@@ -131,7 +140,8 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
   // pavage (tuned = false) : 28 ms au lieu de 42 en 1080p, construit en 79 s au lieu de 8 min (RTX 4070 Ti,
   // docs/temporalfix.md).
   const gpu::Shape shape{.dims = {1, 3, c.work.height, c.work.width}};
-  const auto build = [&](const std::filesystem::path& onnx, double first_build_s) {
+  const auto build = [&](const std::filesystem::path& onnx, double first_build_s,
+                         gpu::Lane lane = gpu::Lane::Upscale) {
     return prepare_engine(p, init, *c.backend, onnx, shape,
                           EngineLabel{.name = i18n::tr("Temporal stabilization"),
                                       .model = core::to_utf8(found.stem()),
@@ -140,7 +150,7 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
                                       .first_build_s = first_build_s,
                                       .tuned = false,
                                       .loose_width = kTemporalFixLooseWidth},
-                          gpu::Lane::Upscale);
+                          lane);
   };
   auto engine = build(*graph, kTemporalFixFirstBuildS);
   if (!engine) return refused(engine.error());
@@ -170,6 +180,16 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
   c.temporal_fix = std::move(**engine);
   c.temporal_encoder = std::move(**encoder);
   c.temporal_features = prepare::feature_channels(temporal_fix_cache(half));
+  if (c.reserve) {  // la réserve : les deux moteurs une seconde fois, sur la voie d'avance
+    auto twin_window = build(*graph, kTemporalFixFirstBuildS, gpu::Lane::Ahead);
+    auto twin_encoder = build(*encoder_graph, kTemporalFixEncoderFirstBuildS, gpu::Lane::Ahead);
+    if (twin_window && *twin_window && twin_encoder && *twin_encoder) {
+      c.ahead_temporal_fix = std::move(**twin_window);
+      c.ahead_temporal_encoder = std::move(**twin_encoder);
+    } else {
+      log->warn("réserve : seconde stabilisation temporelle refusée, lecture sans réserve");
+    }
+  }
   log->info("stabilisation temporelle {} : {} en {}x{}{}", name(fix), core::to_utf8(found.filename()),
             c.work.width, c.work.height, half ? ", réseau à demi-taille" : "");
   return true;

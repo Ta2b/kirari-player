@@ -36,6 +36,9 @@ TEST_CASE("Voies : la mesure d'abord, puis l'agrandissement, puis l'interpolatio
   // La paire de GMFSS au rang de l'interpolation, dans les deux plages.
   CHECK(lane_priority(Lane::Pair, 0, -5) == -3);
   CHECK(lane_priority(Lane::Pair, 0, -1) == 0);
+  // L'avance de la réserve tout en bas, dans les deux plages.
+  CHECK(lane_priority(Lane::Ahead, 0, -5) == -2);
+  CHECK(lane_priority(Lane::Ahead, 0, -1) == 0);
   // Sans plage : tout à la même priorité.
   CHECK(lane_priority(Lane::Measure, 0, 0) == 0);
   CHECK(lane_priority(Lane::Interpolate, 0, 0) == 0);
@@ -127,6 +130,8 @@ TEST_CASE("Voies : la voie de la paire, vide, n'empêche pas l'oubli ; sa premi�
   const auto first = op(hazards, Lane::Pair, {kFrame}, {kSpan});
   CHECK(first.waits.size() == 3);
   CHECK(op(hazards, Lane::Pair, {kFrame}, {kSpan}).waits.empty());
+  // L'avance de la réserve, vide jusque-là, de même.
+  CHECK(op(hazards, Lane::Ahead, {kFrame}, {kSpan}).waits.size() == 4);
 }
 
 TEST_CASE("Voies : une mémoire rendue sort de la table (A21-09)", "[gpu][lanes]") {
