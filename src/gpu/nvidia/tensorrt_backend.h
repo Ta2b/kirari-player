@@ -126,7 +126,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
                                                  const Tensor& time, float t, std::span<const Tensor> inputs,
                                                  std::span<Tensor> outputs) override;
   std::expected<void, Refusal> gmfss_compose(const KernelOps::ComposeJob& job) override;
-  // L'analyse d'une image pour le grade (tensorrt_stats.cpp), relue sans attente.
+  // L'analyse d'une image pour le grade (io/stats.cpp), relue sans attente.
   std::expected<std::uint64_t, Refusal> frame_stats_start(const Tensor& rgb,
                                                           kernels::FrameTransfer transfer) override;
   std::expected<std::optional<kernels::FrameStats>, Refusal> frame_stats_take(std::uint64_t ticket) override;
@@ -138,9 +138,9 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> warp_blend_poses_ring(const Tensor& a, const Tensor& b, const Motion& motion,
                                                      const Motion* previous, float t,
                                                      const RingTarget& ring) override;
-  // Export par puits CUDA (tensorrt_export.cpp) : RGB → NV12 ou P010 dans l'image de l'encodeur.
+  // Export par puits CUDA (io/export.cpp) : RGB → NV12 ou P010 dans l'image de l'encodeur.
   std::expected<void, Refusal> write_yuv(const Tensor& rgb, const YuvTarget& target) override;
-  // Étape 11.5 (tensorrt_export.cpp) : chaque voie interrogée par cudaStreamQuery ; les signaux de l'export
+  // Étape 11.5 (io/export.cpp) : chaque voie interrogée par cudaStreamQuery ; les signaux de l'export
   // dans une page enregistrée (cudaHostRegister), écrits par cuStreamWriteValue64 derrière les noyaux.
   std::expected<void, Refusal> health() override;
   std::vector<GpuStageSummary> gpu_profile() override;
@@ -321,7 +321,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<ImportedSlot*, Refusal> begin_slot(const RingSlotDesc& desc, const RingWrite& sync);
   // La fin de l'écriture d'un slot : le signal de signal_value.
   std::expected<void, Refusal> finish_slot(const ImportedSlot& slot, const RingWrite& sync);
-  // resample à une autre taille : plus petite en Area, plus grande en Spline36 (tensorrt_kernels.cpp).
+  // resample à une autre taille : plus petite en Area, plus grande en Spline36 (io/kernel_ops.cpp).
   std::expected<void, Refusal> rescale(const Tensor& in, kernels::Filter filter, const Tensor& out);
   // Où écrit un warp ou une composition : le tenseur out, ou directement le slot de ring.
   struct Target {
@@ -427,7 +427,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   LaneHazards hazards_;
   std::unique_ptr<TrtLog> trt_log_;
   std::unique_ptr<nvinfer1::IRuntime> runtime_;
-  std::array<std::shared_ptr<SharedActivations>, 3> arenas_;  // zones d'activation (trt_engine.h)
+  std::array<std::shared_ptr<SharedActivations>, 3> arenas_;  // zones d'activation (trt/engine.h)
   std::array<Held, kHeldFrames> held_{};
   std::uint64_t held_sequence_ = 0;
   std::array<cudaEvent_t, kFences> fences_{};

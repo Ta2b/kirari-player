@@ -29,7 +29,7 @@ if(KIRARI_BANC_CUDA)
   find_package(CUDAToolkit REQUIRED)
   # Le banc lit la paire en C++23 ; nvcc ne compile que le réseau, en C++20 (nets/gmflow/net.h).
   add_executable(gmflow_attention_banc gmflow_attention_banc.cpp
-                 "${KIRARI_SRC}/gpu/nvidia/gmflow_attention_net.cu" ${gmflow_attention_lecture})
+                 "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/attention_net.cu" ${gmflow_attention_lecture})
   set_target_properties(gmflow_attention_banc PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CUDA_STANDARD 20
                                                          CUDA_STANDARD_REQUIRED ON)
   target_include_directories(gmflow_attention_banc PRIVATE "${KIRARI_SRC}")
@@ -38,9 +38,9 @@ if(KIRARI_BANC_CUDA)
   target_link_libraries(gmflow_attention_banc PRIVATE CUDA::cudart)
 
   add_executable(gmflow_transformer_check gmflow_transformer_check.cpp
-                 "${KIRARI_SRC}/gpu/nvidia/gmflow_transformer_net.cpp"
-                 "${KIRARI_SRC}/gpu/nvidia/gmflow_attention_net.cu"
-                 "${KIRARI_SRC}/gpu/nvidia/gmflow_mlp_net.cu"
+                 "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/transformer_net.cpp"
+                 "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/attention_net.cu"
+                 "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/mlp_net.cu"
                  "${KIRARI_SRC}/prepare/gmflow_mlp.cpp" ${gmflow_attention_lecture})
   set_target_properties(gmflow_transformer_check PROPERTIES
                         CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CUDA_STANDARD 20 CUDA_STANDARD_REQUIRED ON)

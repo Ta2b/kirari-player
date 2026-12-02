@@ -19,7 +19,7 @@
 #include "gpu/nvidia/nets/span/ref.h"
 #include "gpu/nvidia/sched/span_timing.h"
 #include "gpu/nvidia/tensorrt_backend.h"
-#include "gpu/nvidia/trt_engine.h"
+#include "gpu/nvidia/trt/engine.h"
 #include "gpu/span_fp8/derive.h"
 #include "gpu/span_fp8/metrics.h"
 #include "gpu/span_fp8/package.h"

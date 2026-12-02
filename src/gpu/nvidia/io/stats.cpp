@@ -1,5 +1,5 @@
 // L'analyse d'une image pour le grade (gpu/kernel_ops.h, frame_stats_start) dans le backend
-// TensorRT : le noyau frame_stats (stats_kernels.h) sur la voie courante, ses comptes copiés dans une
+// TensorRT : le noyau frame_stats (io/stats_kernels.h) sur la voie courante, ses comptes copiés dans une
 // mémoire hôte épinglée, puis tirés en mesures par kernels/ref/frame_stats.h quand l'événement de la
 // copie est passé ; la relecture n'attend jamais.
 #include <cstring>
@@ -8,7 +8,7 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/stats_kernels.h"
+#include "gpu/nvidia/io/stats_kernels.h"
 #include "gpu/nvidia/tensorrt_backend.h"
 #include "kernels/ref/frame_stats.h"
 

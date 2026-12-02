@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-#include "gpu/nvidia/native_sums.h"
+#include "gpu/nvidia/kernels/conv/sums.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/nets/rife/tuning.h"
 

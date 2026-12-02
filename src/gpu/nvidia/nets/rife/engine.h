@@ -24,10 +24,10 @@
 #include <vector>
 
 #include "gpu/backend.h"
-#include "gpu/nvidia/fused_graphs.h"
-#include "gpu/nvidia/fused_keys.h"
 #include "gpu/nvidia/nets/rife/net.h"
-#include "gpu/nvidia/trt_engine.h"
+#include "gpu/nvidia/sched/graphs.h"
+#include "gpu/nvidia/trt/engine.h"
+#include "gpu/nvidia/verdict/keys.h"
 #include "gpu/nvidia/verdict/rife_native_verdict.h"
 #include "kernels/spec/rife_fused.h"
 #include "kernels/spec/warp.h"

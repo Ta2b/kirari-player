@@ -1,5 +1,5 @@
-// Le choix d'un mélange de morceaux natifs (native_mix.h).
-#include "gpu/nvidia/native_mix.h"
+// Le choix d'un mélange de morceaux natifs (verdict/mix.h).
+#include "gpu/nvidia/verdict/mix.h"
 
 #include <algorithm>
 #include <cmath>
