@@ -10,6 +10,8 @@
 #include <array>
 #include <cstddef>
 #include <format>
+#include <optional>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -27,6 +29,23 @@ constexpr auto kFrames = static_cast<std::size_t>(kTemporalFixFrames);
 
 gpu::Shape planes3(int width, int height) {
   return gpu::Shape{.dims = {1, 3, height, width}};
+}
+
+// Le rang de frame derrière la tête : 0 pour la tête, sinon celui où next() la donne.
+template <typename Next>
+std::size_t rank_of(const DecodedFrame& frame, std::size_t ahead, Next next) {
+  for (std::size_t q = 1; q <= ahead; ++q) {
+    const DecodedFrame* candidate = next(q);
+    if (candidate == nullptr) return 0;
+    if (candidate->id == frame.id && candidate->epoch == frame.epoch) return q;
+  }
+  return 0;
+}
+
+// Une voisine datée et de la taille de la source ; une autre taille n'est pas lue, son refus SourceResized
+// viendra quand elle sera en tête.
+bool same_source_size(const DecodedFrame* frame, int width, int height) {
+  return frame != nullptr && frame->pts_us != kNoPts && frame->width == width && frame->height == height;
 }
 
 }  // namespace
@@ -90,16 +109,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
                                                          const gpu::Tensor& rgb) {
   if (setup_.temporal_fix == nullptr || frame.pts_us == kNoPts || !temporal_wanted(frame))
     return ingest_plain(frame, spec, rgb);
-  // Le rang de frame derrière la tête : 0 pour la tête, sinon celui où next() la donne.
-  std::size_t rank = 0;
-  for (std::size_t q = 1; q <= frames_ahead(); ++q) {
-    const DecodedFrame* candidate = next(q);
-    if (candidate == nullptr) break;
-    if (candidate->id == frame.id && candidate->epoch == frame.epoch) {
-      rank = q;
-      break;
-    }
-  }
+  const std::size_t rank = rank_of(frame, frames_ahead(), [this](std::size_t q) { return next(q); });
   TemporalWindow& window = temporal_.window;
   const auto raw = [&](const DecodedFrame& source) -> std::expected<std::size_t, Refusal> {
     if (auto found = window.find(source, spec.reduce)) return *found;
@@ -120,10 +130,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   if (!center) return std::unexpected(std::move(center.error()));
   for (std::size_t k = 1; k <= kRadius; ++k) {
     const DecodedFrame* after = next(rank + k);
-    // Une image d'une autre taille n'est pas lue : son refus SourceResized viendra quand elle sera en tête.
-    if (after == nullptr || after->pts_us == kNoPts || after->width != setup_.source_width ||
-        after->height != setup_.source_height)
-      break;
+    if (!same_source_size(after, setup_.source_width, setup_.source_height)) break;
     if (auto ok = raw(*after); !ok) return std::unexpected(std::move(ok.error()));
   }
   bool mirrored = false;
@@ -148,23 +155,63 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
     ok = setup_.backend->enqueue(*setup_.temporal_encoder, encode_in, encode_out);
     if (!ok) break;
   }
-  if (ok) ok = setup_.backend->enqueue(*setup_.temporal_fix, inputs, outputs);
+  const bool defer = ok && temporal_defers();
+  if (defer) {
+    TemporalBuffers::Deferred& d = temporal_.deferred.emplace();
+    d.id = frame.id;
+    d.epoch = frame.epoch;
+    d.count = inputs.size();
+    d.mirrored = mirrored;
+    std::ranges::copy(inputs, d.inputs.begin());
+  } else if (ok) {
+    ok = setup_.backend->enqueue(*setup_.temporal_fix, inputs, outputs);
+  }
   use_lane(before);
   if (!ok) {
     window.clear();  // des traits peut-être pas écrits : rien n'est repris
     return std::unexpected(std::move(blame_stage(std::move(ok), kSpanRefusalKey).error()));
   }
-  ++temporal_.runs;
-  if (mirrored) ++temporal_.mirrored;
+  if (!defer) {
+    ++temporal_.runs;
+    if (mirrored) ++temporal_.mirrored;
+  }
   temporal_.note_origin(rgb, *center, frame);
   return window.raw(*center).debanded;
+}
+
+std::expected<void, Refusal> UpscaleStage::temporal_settle(const DecodedFrame& frame, bool skip) {
+  auto deferred = std::exchange(temporal_.deferred, std::nullopt);
+  if (!deferred || deferred->id != frame.id || deferred->epoch != frame.epoch) return {};
+  // Les entrées n'ont pas bougé depuis l'ingestion : aucune autre image n'est ingérée entre les deux.
+  const gpu::Tensor& out = rgb_[current_]->tensor();
+  const gpu::Lane before = lane_;
+  use_lane(gpu::Lane::Upscale);
+  std::expected<void, Refusal> ok;
+  if (skip) {
+    ok = setup_.backend->kernels()->resample(rgb_[current_ ^ 1U]->tensor(), kernels::Filter::Area, out);
+  } else {
+    std::array outputs{out};
+    ok = setup_.backend->enqueue(*setup_.temporal_fix,
+                                 std::span<const gpu::Tensor>(deferred->inputs.data(), deferred->count),
+                                 outputs);
+  }
+  use_lane(before);
+  if (!ok) {
+    temporal_.window.clear();
+    return std::unexpected(std::move(blame_stage(std::move(ok), kSpanRefusalKey).error()));
+  }
+  ++(skip ? temporal_.held : temporal_.runs);
+  if (!skip && deferred->mirrored) ++temporal_.mirrored;
+  return {};
 }
 
 void UpscaleStage::log_temporal() const {
   if (setup_.temporal_fix == nullptr) return;
   log_channel("gpu")->info(
-      "stabilisation temporelle : {} passes, {} reflétées à un bord, {} ingestions brutes encodées une fois",
-      temporal_.runs, temporal_.mirrored, temporal_.raws);
+      "stabilisation temporelle : {} passes, {} évitées sur un dessin tenu repris, {} reflétées à un bord, "
+      "{} "
+      "ingestions brutes encodées une fois",
+      temporal_.runs, temporal_.held, temporal_.mirrored, temporal_.raws);
 }
 
 }  // namespace kirari::app::play
