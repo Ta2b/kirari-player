@@ -107,5 +107,8 @@ Dense dense_weights(const RifeNativeConv& conv, Kind kind, int cin);
 // Les poids rangés dans l'ordre des fragments B du mma pour une tuile de ct sorties : un paquet par phase et
 // par tuile.
 std::vector<std::uint32_t> packed_weights(const Dense& dense, int ct);
+// Les poids d'une 3 × 3 de pas 1 (une phase, 9 prises) pour le Winograd F(2×2, 3×3) (kernels/conv/wino.cuh) :
+// les 16 points U = G g Gᵀ à la place des prises, calculés en double et arrondis en FP16, biais gardés.
+Dense wino_dense(const Dense& dense);
 
 }  // namespace kirari::gpu::cuda::rife_native
