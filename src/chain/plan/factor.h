@@ -28,7 +28,5 @@ struct Factor {
 std::optional<Factor> parse_factor(std::string_view text);
 // Le facteur est-il permis (0 ou 1 : aucune interpolation) ?
 bool valid_factor(Factor factor);
-// « ×3 », « ×1,5 ».
-std::string factor_text(Factor factor);
 
 }  // namespace kirari::app::play

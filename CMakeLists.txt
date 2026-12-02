@@ -123,6 +123,7 @@ if(KIRARI_BUILD_PLAYER)
   add_subdirectory(src/audio)
   add_subdirectory(src/render)
   add_subdirectory(src/export)
+  add_subdirectory(src/chain)
   add_subdirectory(src/app)
 endif()
 

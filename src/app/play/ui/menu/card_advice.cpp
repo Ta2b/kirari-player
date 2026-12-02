@@ -5,6 +5,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/chain_labels.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "chain/plan/auto_config.h"
 

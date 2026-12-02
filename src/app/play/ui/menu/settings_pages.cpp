@@ -12,6 +12,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/tracks.h"
+#include "app/play/ui/chain_labels.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_color_tabs.h"
 #include "app/play/ui/menu/settings_engines.h"

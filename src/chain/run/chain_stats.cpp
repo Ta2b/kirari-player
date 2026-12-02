@@ -16,6 +16,7 @@
 #include "app/play/player/resource_usage.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/build_progress.h"
+#include "app/play/ui/chain_labels.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/text.h"

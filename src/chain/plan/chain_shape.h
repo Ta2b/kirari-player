@@ -9,7 +9,6 @@
 #include <optional>
 #include <string>
 
-#include "app/play/i18n/i18n.h"
 #include "chain/plan/chain_settings.h"
 #include "chain/plan/factor.h"
 #include "core/types.h"
@@ -93,10 +92,5 @@ ChainShape chain_shape(const ChainSettings& settings, const OpenedChain& at);
 // demandé convient ; l'ordre du warp doit être le même, dans les deux sens (avant SPAN est le choix de
 // qualité sous ×3, le garder après serait une baisse de qualité sans mesure).
 bool fits(const OpenedChain& opened, const ChainSettings& wanted);
-
-// Pourquoi l'Auto (core/free_grid.h) ne peut pas tourner : il lui faut un moteur qui calcule à un instant
-// libre (pas le moteur Apple). Vide : il le peut ; sinon l'interpolation reste à ×1. Un écran de fréquence
-// inconnue ne l'empêche pas : 60 Hz y sont supposés (player_run.cpp).
-std::string free_refusal(MotionEngine engine);
 
 }  // namespace kirari::app::play

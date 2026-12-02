@@ -40,11 +40,11 @@ inline constexpr bool kAnime4kInAuto = false;
 
 std::string_view key(
     Preset preset);  // « auto », « economy », « fast », « normal », « quality », « ultra », « custom »
-std::string_view label(Preset preset);  // « Auto », « Économe », « Rapide », « Normal », « Qualité », « Ultra
-                                        // », « Personnalisé »
+// Le libellé anglais du menu, clé de traduction (ui/chain_labels.h : label).
+std::string_view label_key(Preset preset);
 std::optional<Preset> preset_from_key(std::string_view text);
-std::string_view key(Priority priority);    // « fluidity », « balance », « image »
-std::string_view label(Priority priority);  // « Fluidité », « Équilibre », « Image »
+std::string_view key(Priority priority);  // « fluidity », « balance », « image »
+std::string_view label_key(Priority priority);
 std::optional<Priority> priority_from_key(std::string_view text);
 
 // Les modèles d'un niveau, en FP16 : le SPAN Balanced Sharp (b8f64) et RIFE 4.25 aux niveaux Qualité et Ultra

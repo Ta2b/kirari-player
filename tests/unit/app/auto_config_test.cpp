@@ -6,6 +6,7 @@
 
 #include "app/play/player/options.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/chain_labels.h"
 
 using namespace kirari;
 using namespace kirari::app::play;

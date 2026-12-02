@@ -3,7 +3,6 @@
 
 #include <algorithm>
 
-#include "app/play/settings/settings.h"  // label(MotionEngine) : le refus se dit dans l'interface
 #include "chain/plan/free_engines.h"
 #include "core/auto_limits.h"
 
@@ -66,12 +65,6 @@ bool fits(const OpenedChain& opened, const ChainSettings& wanted) {
   if (wanted.rife_factor < 2) return true;
   const ChainShape shape = chain_shape(wanted, opened);
   return shape.ring <= opened.shape.ring && shape.warp_after_span == opened.shape.warp_after_span;
-}
-
-std::string free_refusal(MotionEngine engine) {
-  if (free_instants_limit(engine) == 0)
-    return i18n::tr_format("{} cannot compute at a free instant", label(engine));
-  return {};
 }
 
 }  // namespace kirari::app::play
