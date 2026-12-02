@@ -18,6 +18,7 @@
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
+#include "gpu/nvidia/io/slice_kernels.h"
 #include "gpu/nvidia/trt/activations.h"
 #include "gpu/nvidia/verdict/span_fp8_check.h"
 #include "gpu/span_fp8/package.h"
@@ -648,8 +649,11 @@ std::expected<void, Refusal> SpanFp8Engine::enqueue_body(cudaStream_t stream,
                                                          std::span<const Tensor> inputs,
                                                          std::span<const Tensor> outputs, bool ring) {
   end_tiles();  // un appel d'avant arrêté entre le corps et la queue ne laisse pas ses masques
-  if (ring) tile_job_.reset();
+  tiles_on_ = false;
   const bool surface_only = ring && outputs.empty() && fp16();
+  // Par tuiles, il faut la sortie d'avant dans le tenseur : la surface seule calcule l'image entière. Avec le
+  // tenseur et l'emplacement, la queue écrit ses tuiles dans les deux, enqueue_tail copie le reste.
+  if (surface_only) tile_job_.reset();
   if (inputs.size() != 1 || (!surface_only && outputs.size() != 1))
     return refuse(RefusalCode::ShapeInvalid, "SPAN FP8 : une entrée et une sortie attendues");
   const Tensor& in = inputs[0];
@@ -666,6 +670,7 @@ std::expected<void, Refusal> SpanFp8Engine::enqueue_body(cudaStream_t stream,
   auto tiled = surface_only ? std::expected<bool, Refusal>{false}
                             : start_tiles(stream, outputs[0].handle + outputs[0].offset);
   if (!tiled) return std::unexpected(std::move(tiled.error()));
+  tiles_on_ = *tiled;
   // Le contenu du masque vient d'être enfilé sur stream, avant le corps. Le graphe masqué
   // pointe toujours vers le même masque d'appareil et lit son nouveau contenu à chaque rejeu.
   auto ok = body(stream, source, *tiled);
@@ -681,8 +686,24 @@ std::expected<void, Refusal> SpanFp8Engine::enqueue_tail(cudaStream_t stream, st
   void* target = outputs.empty() ? nullptr : reinterpret_cast<void*>(outputs[0].handle + outputs[0].offset);
   std::string why;
   const bool launched = net_->launch_tail(stream, target, ring, why);
+  // Par tuiles vers un emplacement : la queue n'y a écrit que ses tuiles ; le reste vient de la sortie, qui
+  // tient l'image d'avant hors de ces tuiles (start_tiles). Même code que write_rgba16 : l'emplacement est
+  // celui d'une copie entière, au bit près.
+  cudaError_t copied = cudaSuccess;
+  if (launched && tiles_on_ && target != nullptr && ring.surface.object != 0) {
+    const kernels::SpanTileGrid grid = span_tile_grid();
+    copied = launch_write_rgba16_untiled(WriteParams{.rgb = target,
+                                                     .width = static_cast<int>(output_.dims[3]),
+                                                     .height = static_cast<int>(output_.dims[2]),
+                                                     .surface = ring.surface},
+                                         tile_masks_ + kSpanBodyMaskWords, grid.tile_w * grid.scale,
+                                         grid.tile_h * grid.scale, grid.cols, grid.rows, stream);
+  }
+  tiles_on_ = false;
   end_tiles();
   if (!launched) return refuse(RefusalCode::VendorCallFailed, "SPAN FP8 : " + why);
+  if (copied != cudaSuccess)
+    return std::unexpected(cuda_refusal(copied, "SPAN tuiles : copie vers l'emplacement"));
   return {};
 }
 
