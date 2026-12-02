@@ -27,7 +27,7 @@ if(KIRARI_BANC_CUDA)
   endif()
   enable_language(CUDA)
   find_package(CUDAToolkit REQUIRED)
-  # Le banc lit la paire en C++23 ; nvcc ne compile que le réseau, en C++20 (gmflow_attention_net.h).
+  # Le banc lit la paire en C++23 ; nvcc ne compile que le réseau, en C++20 (nets/gmflow/net.h).
   add_executable(gmflow_attention_banc gmflow_attention_banc.cpp
                  "${KIRARI_SRC}/gpu/nvidia/gmflow_attention_net.cu" ${gmflow_attention_lecture})
   set_target_properties(gmflow_attention_banc PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CUDA_STANDARD 20

@@ -15,7 +15,7 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/gmfss_mix.h"
+#include "gpu/nvidia/nets/gmfss/mix.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"

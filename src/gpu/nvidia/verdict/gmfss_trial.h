@@ -1,7 +1,7 @@
 // Ce que partagent les essais au chargement du GMFSS natif (gmfss_fused_trial.cpp, gmfss_pair_trial.cpp,
 // docs/gmfss-natif.md) : un dessin de test, des tampons d'appareil libérés quoi qu'il arrive, la mesure du
 // temps (reprise par TemporalFix natif), et le choix commun (gmfss_trial.cpp) du mélange des sommes de chaque
-// morceau (gmfss_mix.h).
+// morceau (nets/gmfss/mix.h).
 #pragma once
 
 #include <algorithm>
@@ -20,7 +20,7 @@
 #include <vector>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/gmfss_native_parts.h"
+#include "gpu/nvidia/nets/gmfss/parts.h"
 
 namespace kirari::gpu::cuda::gmfss_trial {
 

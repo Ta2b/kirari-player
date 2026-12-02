@@ -14,7 +14,7 @@ La tranche Kc est celle de l'ancien choix (64 si les canaux le permettent hors p
 réglage au banc peut en prendre une autre, ce qui ne change que l'ordre des arrondis f16. K découpé n'est pas
 émulé (ses parts se somment en f32 : un peu plus juste).
 
-Les morceaux et leurs crans sont ceux de gpu/nvidia/gmfss_mix.h : lignes 0, 1, 2 et queue du GridNet
+Les morceaux et leurs crans sont ceux de nets/gmfss/mix.h : lignes 0, 1, 2 et queue du GridNet
 (la tête : conv_last), FeatureNet (la tête : les trois convolutions de sortie) et MetricNet (la tête :
 metric_out) ; f16, f16 et tête f32 (morceau à tête seulement), mixtes, f32. Chaque morceau est d'abord jugé
 seul (les autres en f32), puis les mélanges (les 16 de la paire ; pour la fusion, un cran pour tous les

@@ -2,7 +2,7 @@
 // conv_kernel par forme (tranche, tuile, lignes par warp, poids à l'avance) et par sommes. Les formes d'une
 // ligne par warp (tuile de 4 × 32 pixels) et celles des poids à l'avance n'existent qu'en sommes f16 et
 // mixtes, en pas 1 (les poids à l'avance : tranche de 32 ou 64 seulement) : le f32 ne sert qu'aux têtes et au
-// repli, et la taille du module reste bornée. Le GMFSS natif (gmfss_conv_plan.cu) prend les mêmes, et le
+// repli, et la taille du module reste bornée. Le GMFSS natif (nets/gmfss/conv_plan.cu) prend les mêmes, et le
 // PixelShuffle de la queue de son GridNet (kShuffle : tranche de 64, ses 64 entrées), et, en plus, la forme
 // en flux (conv_stream_kernels.cuh) : trois noyaux, à part de ceux du RIFE, que ni pick_for ni configs ne
 // donnent.
