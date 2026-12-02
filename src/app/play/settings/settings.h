@@ -184,11 +184,13 @@ struct PlaySettings : ChainSettings {
   // looks et looks_mix d'un ancien play.toml sont ignorées.
   int look_contrast = 0;
   int look_highlight = 0;
-  // Le blanc des surfaces en HDR, en % de celui que la pile porte (100, le défaut : vers 70 % du pic de
-  // l'écran). Clé surface_level de play.toml ; l'ancienne clé surface_white est ignorée. Un défaut à 60 %
-  // baisserait d'autant tout le haut de l'image, corne et halo compris (ce sont des blancs de la pile, pas
-  // des émetteurs repérés), plafonné vers 360 nits.
-  int surface_white = 100;
+  // Le blanc des surfaces en HDR, en % de celui que la pile porte (100 : vers 70 % du pic de l'écran, 690
+  // nits sur 1 000). Clé surface_level de play.toml ; l'ancienne clé surface_white est ignorée. 60 % par
+  // défaut : 410 nits sur 1 000, un diaphragme sous les éclats (860 nits à Éclats 100 %) et un au-dessus du
+  // blanc de référence de BT.2408 (203 nits). À 100 %, les surfaces n'étaient qu'à 0,3 diaphragme des éclats,
+  // et les grands aplats clairs passaient sous le limiteur de luminance moyenne des OLED. Le haut de la pile
+  // baisse d'autant, corne et halo compris : ce sont des blancs de la pile, pas des émetteurs repérés.
+  int surface_white = 60;
   // Limiteur de flashs (P3.51) : une suite de flashs rapides (UIT-R BT.1702) plafonne le grade HDR vers
   // 250 nits pendant une seconde. Coupé, les flashs gardent toute leur lumière.
   bool flash_guard = true;
