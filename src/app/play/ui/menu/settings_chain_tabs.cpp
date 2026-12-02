@@ -183,12 +183,12 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   const std::string grain_id = panel::left(i18n::tr("Film grain"));
   panel::slider_int(grain_id.c_str(), &d.grain, limits::kGrain.lo, limits::kGrain.hi,
                     std::format("{} %", d.grain));
-  panel::tip(i18n::tr("Film grain"),
-             i18n::tr("For AV1 sources that carry film grain: the grain is removed before upscaling and "
-                      "interpolation, then drawn again on the displayed picture at this strength (100 %: as "
-                      "the encoder meant it). At 0 %, the decoder applies it and the chain smooths it away. "
-                      "Other sources are not affected. Speed: low cost."),
-             panel::Apply::Reload);
+  panel::tip(
+      i18n::tr("Film grain"),
+      i18n::tr("For AV1 sources that carry film grain: the grain is always removed before upscaling and "
+               "interpolation, then drawn again on the displayed picture at this strength. 0 %: no grain; "
+               "100 %: the grain the encoder meant. Other sources are not affected. Speed: low cost."),
+      panel::Apply::Live);
   panel::end_grid();
   // La taille que la chaîne joue vraiment (chain_work_size) : la hauteur choisie, ou moins pour rester en 4K.
   const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
