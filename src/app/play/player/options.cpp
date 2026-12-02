@@ -192,7 +192,7 @@ constexpr Flag kFlags[]{
     {"--gmflow-fast", &PlayOptions::gmflow_fast, true},
     {"--gmfss-direct-splats", &PlayOptions::gmfss_direct_splats, true},
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},
-    {"--tfix-native", &PlayOptions::tfix_native, true},
+    {"--no-tfix-native", &PlayOptions::tfix_native, false},
     {"--no-tfix-fused", &PlayOptions::temporal_fix_fused, false},
     {"--trt-cache-only", &PlayOptions::trt_cache_only, true},
     {"--rife-warm", &PlayOptions::rife_warm, true},
@@ -257,7 +257,7 @@ constexpr std::string_view kRetiredFlags[]{
     "--probe-nvdec", "--shot-cuts", "--anime-shots", "--rife-hwc8", "--span-native", "--rife-native",
     "--gmfss-native", "--gmfss-feature-reuse", "--span-tiles", "--ring-watcher", "--precise-wait",
     "--audio-pll", "--vsync-index", "--fast-steady", "--filtered-warp", "--l2-keep", "--warp-l2",
-    "--skip-held", "--grain-split"};
+    "--skip-held", "--grain-split", "--tfix-native"};
 // clang-format on
 
 bool set_flag(std::string_view arg, PlayOptions& options) {
