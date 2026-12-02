@@ -157,7 +157,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   }
   const bool defer = ok && temporal_defers();
   if (defer) {
-    TemporalBuffers::Deferred& d = temporal_.deferred.emplace();
+    TemporalBuffers::Deferred& d = temporal_.deferred.emplace(TemporalBuffers::Deferred{});
     d.id = frame.id;
     d.epoch = frame.epoch;
     d.count = inputs.size();
