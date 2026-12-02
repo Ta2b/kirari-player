@@ -1,8 +1,8 @@
 // Télémétrie de la carte pendant la lecture : horloges, état de performance, puissance,
 // température, charge, lien PCIe et limites actives, lus par NVML (libnvidia-ml.so.1, fournie par
 // le pilote : rien à redistribuer). Sur une carte AMD sous Linux, les mêmes mesures viennent de
-// sysfs (amdgpu : gpu_busy_percent, pp_dpm_sclk, hwmon). Absente sinon (Windows : ADLX n'est pas
-// lu) : l'OSD s'en passe.
+// sysfs (amdgpu : gpu_busy_percent, pp_dpm_sclk, hwmon) ; sous Windows, la charge et la mémoire vidéo d'une
+// carte AMD ou Intel viennent des compteurs du système (gpu_counters.h). Absente sinon : l'OSD s'en passe.
 //
 // Sert à voir ce que les rapports relevaient à la main avec nvidia-smi : la carte descend-elle
 // en P-state, ou plafonne-t-elle en puissance, pendant une lecture chargée ?
@@ -77,7 +77,7 @@ unsigned parse_pcie_generation(std::string_view text);
 
 class GpuTelemetry {
  public:
-  // Rien si la carte n'est ni NVIDIA (NVML présent, UUID connu) ni AMD sous Linux (sysfs amdgpu).
+  // Rien sans NVML (NVIDIA), sysfs amdgpu (AMD sous Linux) ou compteurs PDH (Windows hors NVIDIA).
   static std::unique_ptr<GpuTelemetry> open(const GpuDevice& device);
   ~GpuTelemetry();
   GpuTelemetry(const GpuTelemetry&) = delete;
