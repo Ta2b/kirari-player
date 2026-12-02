@@ -1,5 +1,5 @@
 // Les recommandations des infobulles selon la carte : la tranche de la machine (gpu_tier.h), classée par
-// puissance pour kirari (docs/classement-gpu.md). Une 4070 Ti et une 1080 Ti ne reçoivent pas le même
+// puissance pour kirari (docs/moteurs.md). Une 4070 Ti et une 1080 Ti ne reçoivent pas le même
 // conseil.
 #pragma once
 

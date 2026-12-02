@@ -11,7 +11,7 @@
 // cran Performance.
 //
 // Quatrième variante, « -fp8c- » (Performance, TensorRT seulement, RTX 40) : le SPAN entier en FP8 par les
-// noyaux CUTLASS du backend (docs/span-fp8-cutlass.md), un paquet de poids « .span8 » et non un ONNX, dérivé
+// noyaux CUTLASS du backend (docs/moteurs.md), un paquet de poids « .span8 » et non un ONNX, dérivé
 // par tools/span/derive_span_fp8.py. Reçu aux seuils de l'INT8 (le FP8 par Q/DQ ci-dessus a des seuils
 // lâches). La chaîne la prend avant « -fp8- » quand le backend l'annonce (BackendCaps::span_fp8_cutlass) et,
 // si son chargement est refusé (autre GPU, taille que les noyaux ne prennent pas, erreur CUDA), passe à la
@@ -49,7 +49,7 @@ inline constexpr double kFp8MinPsnrWorstDb = 26.0;
 inline constexpr double kFp8MinSsimWorst = 0.93;
 
 // Fp16Cutlass (le nom est resté de l'ancien chemin CUTLASS) : le SPAN entier en FP16 par les noyaux natifs
-// (docs/span-native16.md), paquet « -fp16c- » en « .span8 » tiré de l'ONNX (drapeau fp16 du paquet), sans
+// (docs/moteurs.md), paquet « -fp16c- » en « .span8 » tiré de l'ONNX (drapeau fp16 du paquet), sans
 // calibration, ni porte, ni reçu : il ne quantifie rien. Fp32Native : le même à sommes f32 (drapeau acc32),
 // paquet « -fp32n- », le cran Qualité.
 enum class SpanVariantKind : std::uint8_t { Int8, Fp8, Fp32, Fp8Cutlass, Fp16Cutlass, Fp32Native };

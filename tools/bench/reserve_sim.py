@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Réserve (docs/reserve.md) : quelle profondeur pour quel cran ? Simulation sur des épisodes réels, sans GPU.
+"""Réserve (docs/interpolation.md) : quelle profondeur pour quel cran ? Simulation sur des épisodes réels, sans GPU.
 
   reserve_sim.py VIDEO [VIDEO...] [--held 0.7] [--held-cost 0.0] [--start 0.5]
 

@@ -2,7 +2,7 @@
 # Sur le poste NVIDIA : le paquet TensorRT Linux de l'empreinte courante existe-t-il dans le dépôt des releases ?
 # Sinon, le construire (préflight Docker) et le joindre à la release fixe « trt-<empreinte> », avec son index
 # engines-nvidia.lock. Une seule fois par empreinte, indépendamment des étiquettes du lecteur : Release Linux le
-# trouve déjà et n'est plus relancée (docs/nvidia-linux.md).
+# trouve déjà et n'est plus relancée (docs/moteurs.md).
 #
 #   tools/release/trt-package.sh            # construit et joint si absent
 #   tools/release/trt-package.sh --check    # dit seulement si le paquet existe (code 0) ou manque (code 3)

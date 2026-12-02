@@ -1,4 +1,4 @@
-# Les 30 plans de la porte du grade de l'anneau (chantier 2.11, docs/adr/0009-grade-dans-l-anneau.md).
+# Les 30 plans de la porte du grade de l'anneau (chantier 2.11, docs/decisions.md).
 # nom	source	début (s)	genre
 # source : « cal » pour calibration.mkv (CAL), sinon « ep:NOM » pour l'extrait tools/grade/make_stills.sh
 # NOM.mkv du dossier STILLS. Les 12 plans d'épisodes se remplissent à la main (épisode, seconde) dans

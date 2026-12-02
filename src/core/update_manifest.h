@@ -1,4 +1,4 @@
-// Le manifeste d'une mise à jour du lecteur (docs/ux-parametres.md, 4.5) : un petit fichier TOML publié avec
+// Le manifeste d'une mise à jour du lecteur (docs/ARCHITECTURE.md, 4.5) : un petit fichier TOML publié avec
 // la release, signé en Ed25519 (manifest.toml.sig, en hexadécimal) ; le lecteur ne croit rien qui n'est pas
 // signé.
 //

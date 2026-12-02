@@ -228,7 +228,7 @@ if [ -n "${KIRARI_PREBUILT_BUNDLE_DIR:-}" ] && { [ ! -f "$TRT_MODULE" ] || [ -z 
 fi
 # TensorRT et RTX HDR ne sont pas publiés (licence NVIDIA) : ils ne s'empaquettent que sur demande
 # expresse (KIRARI_PACKAGE_NVIDIA=1), pour qu'un poste NVIDIA qui construit le paquet ne les joigne pas
-# par mégarde. Le chemin normal est la construction sur la machine (docs/nvidia-linux.md).
+# par mégarde. Le chemin normal est la construction sur la machine (docs/moteurs.md).
 if [ -f "$TRT_MODULE" ] && [ -z "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
   echo "TensorRT trouvé, non empaqueté (KIRARI_PACKAGE_NVIDIA=1 pour le joindre)" >&2
 fi

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ce que Winograd et le FP8 ôteraient au plafond du GridNet de la fusion (docs/gmfss-natif.md, « Winograd et FP8
+"""Ce que Winograd et le FP8 ôteraient au plafond du GridNet de la fusion (docs/moteurs.md, « Winograd et FP8
 du GridNet, émulés »), au modèle de plafond_gmfss.py.
 
 Compte chaque convolution du GridNet (transposées comprises, que plafond_gmfss.py laisse de côté) aux formes d'une
@@ -7,7 +7,7 @@ lecture en 1080p, la range dans son morceau (lignes 0, 1, 2 et queue, comme emul
 pour chaque morceau et chaque variante deux temps :
 - le plafond : le plus lent du calcul et des octets, couche par couche ;
 - « à la suite » : calcul plus octets, ce que fait à peu près un noyau qui ne recouvre pas son chargement
-  (conv_kernel aujourd'hui, docs/gmfss-bilan.md, partie 3.1).
+  (conv_kernel aujourd'hui, docs/moteurs.md, partie 3.1).
 
 Variantes, chacune sur les seules couches qu'elle touche :
 - direct f16 : 160 Tflop/s ;

@@ -1,4 +1,4 @@
-// Le squelette CNN de GMFlow lu pour les noyaux natifs du backend TensorRT (docs/gmflow-natif.md) : les poids
+// Le squelette CNN de GMFlow lu pour les noyaux natifs du backend TensorRT (docs/moteurs.md) : les poids
 // pris par leurs noms dans la paire ONNX qu'exporte tools/gmfss/export_gmfss.py (initialiseurs
 // « gmfss.flownet.backbone.* »), les attributs de ses Conv et de ses InstanceNormalization (nœuds
 // « /flownet/backbone/… ») et la normalisation de l'image (/flownet/Sub, /flownet/Div). La structure (blocs,

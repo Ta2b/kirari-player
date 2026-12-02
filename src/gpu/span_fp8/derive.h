@@ -1,4 +1,4 @@
-// Ce qui est commun à toute dérivation du paquet « .span8 » (docs/span-fp8-cutlass.md) : l'outil Python
+// Ce qui est commun à toute dérivation du paquet « .span8 » (docs/moteurs.md) : l'outil Python
 // tools/span/derive_span_fp8.py et la dérivation native du lecteur (app/play/engines/span_derive.h) disent la
 // même chose des échelles, des garde-fous et du reçu. C++ pur, sans GPU.
 #pragma once

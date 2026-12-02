@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Coûts de GMFlow (graphe « paire » de GMFSS) opération par opération, et temps estimés du natif sur une
-RTX 4070 Ti (docs/gmflow-natif.md).
+RTX 4070 Ti (docs/moteurs.md).
 
     python3 tools/gmfss/gmflow_natif_couts.py [--width 1280 --height 768] [--scale 1|0.5] [--plancher] [--reprise] [--winograd]
 

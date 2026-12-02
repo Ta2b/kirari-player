@@ -1,4 +1,4 @@
-// Le RIFE natif (--rife-native, docs/rife-natif.md) : l'encodeur et les convolutions des blocs de RIFE
+// Le RIFE natif (--rife-native, docs/moteurs.md) : l'encodeur et les convolutions des blocs de RIFE
 // fusionné par les noyaux de nets/rife/native.cuh, à la place des six moteurs TensorRT. Les formats sont
 // ceux des moteurs en E/S HWC8 : l'encodeur lit les trois plans d'une image et écrit ses quatre plans
 // d'encodage, un bloc lit X_k rangé par pixel (pas 16 ou 32) et écrit Y_k par pixel au pas 56. La colle, les

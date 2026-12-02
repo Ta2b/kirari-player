@@ -1,4 +1,4 @@
-// Le niveau de retour de présentation (chantier 6.2, docs/adr/0011-presentation-en-boucle-fermee.md) : ce que
+// Le niveau de retour de présentation (chantier 6.2, docs/decisions.md) : ce que
 // l'appareil, la surface et le compositeur permettent de savoir sur l'instant d'affichage de chaque image, du
 // plus pauvre au plus riche. Pur : placebo_open.cpp lit les capacités, ce fichier choisit.
 //   Open            : aucun retour, la présentation par sondage (VsyncPhase).

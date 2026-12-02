@@ -1,6 +1,6 @@
 // Sections : Moteur fusionné ; Moteur par paire.
 //
-// La fusion de GMFSS Fortuna Union vue comme un gpu::Engine (--gmfss-native, docs/gmfss-natif.md), avec les
+// La fusion de GMFSS Fortuna Union vue comme un gpu::Engine (--gmfss-native, docs/moteurs.md), avec les
 // entrées et la sortie du moteur TensorRT de la fusion entière qu'elle remplace : l'étage
 // (upscale_gmfss.cpp) ne voit pas la différence. L'IFNet écrit l'image « rife », puis le GridNet natif
 // la combine aux autres entrées. Les deux réseaux CUDA sont évalués au chargement. Le
@@ -125,7 +125,7 @@ class GmfssFusedEngine final : public Engine {
 
 // --- Moteur par paire ---
 
-// La paire de GMFSS Fortuna Union vue comme un gpu::Engine (--gmfss-native, docs/gmfss-natif.md), avec
+// La paire de GMFSS Fortuna Union vue comme un gpu::Engine (--gmfss-native, docs/moteurs.md), avec
 // l'entrée et les sorties du moteur TensorRT de la paire entière qu'elle remplace : l'étage
 // (upscale_gmfss.cpp) ne voit pas la différence. Natif : le moteur du « flot » (GMFlow et ce qui prépare
 // l'entrée du MetricNet, prepare/gmfss_pair_split.h) écrit half0, half1, les flots (les deux premiers plans

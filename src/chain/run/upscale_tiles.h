@@ -15,7 +15,7 @@
 // voit au même niveau ne s'additionne pas.
 //
 // Pourquoi pas la carte de la scène (NVOF) : sur les extraits du PC rejoués sur processeur
-// (tools/bench/qualite/tuiles_rejeu, docs/tuiles-span.md), la moyenne des vecteurs d'une tuile vaut 0,12
+// (tools/bench/qualite/tuiles_rejeu, docs/moteurs.md), la moyenne des vecteurs d'une tuile vaut 0,12
 // pixel de travail en médiane sur un plan à caméra tenue, cinq fois le glissement qu'une sortie reprise
 // tolère (environ 34 niveaux par pixel au pire bloc, tools/bench/qualite/tuiles_panoramique.py) : aucune
 // image n'y passait par tuiles. Un panoramique sous-pixel ne se reprend pas (le réseau ne commute pas avec un
@@ -37,7 +37,7 @@
 //   - après une image par tuiles, la sortie mêle des tuiles d'images différentes ; la reprise entière du lot
 //     A n'en dépend pas (le lot A ne perd aucune série) : chaque tuile y vieillit et chaque bloc y reçoit son
 //     écart, et la prochaine image calculée recalcule ce qui a passé le seuil ou kMaxAge, ou se calcule
-//     entière si kFullEvery est dû. Contrôle sur processeur avec le vrai SPAN (docs/tuiles-span.md) : ces
+//     entière si kFullEvery est dû. Contrôle sur processeur avec le vrai SPAN (docs/moteurs.md) : ces
 //     reprises restent au pire bloc des images par tuiles.
 #pragma once
 

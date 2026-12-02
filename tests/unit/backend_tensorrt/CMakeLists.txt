@@ -4,7 +4,7 @@
 set(KIRARI_SPAN_MODEL "${KIRARI_ANIMEJANAI_ONNX_DIR}/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
     CACHE FILEPATH "Modèle SPAN ×2 d'AnimeJaNai pour le test du backend TensorRT")
 # KIRARI_SPAN_FP8_PACKAGE, KIRARI_SPAN_FP8_MODEL : le paquet dérivé par tools/span/derive_span_fp8.py et le SPAN dont il
-# vient, pour le test caché [.span_fp8] (docs/span-fp8-cutlass.md) ; vides, il se SKIP.
+# vient, pour le test caché [.span_fp8] (docs/moteurs.md) ; vides, il se SKIP.
 set(KIRARI_SPAN_FP8_PACKAGE "" CACHE FILEPATH "Paquet .span8 du SPAN FP8 (test caché [.span_fp8])")
 set(KIRARI_SPAN_FP8_MODEL "" CACHE FILEPATH "SPAN d'origine du paquet (test caché [.span_fp8])")
 # Corpus positif préqualifié : PPM ou, à défaut, la même vidéo et les mêmes découpes que [.span_prepare].

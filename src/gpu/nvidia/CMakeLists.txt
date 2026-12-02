@@ -22,7 +22,7 @@ target_compile_options(kirari_backend_tensorrt_kernels PRIVATE
 set_target_properties(kirari_backend_tensorrt_kernels PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # CUTLASS FP8 reste activé par défaut sous Linux avec ses en-têtes intégrés. Windows le construit à la demande,
-# avec le préprocesseur conforme de MSVC. L'option de paquet Windows reste à OFF (docs/span-fp8-cutlass.md).
+# avec le préprocesseur conforme de MSVC. L'option de paquet Windows reste à OFF (docs/moteurs.md).
 set(KIRARI_CUTLASS_INCLUDE "${PROJECT_SOURCE_DIR}/third_party/cutlass/include")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND EXISTS "${KIRARI_CUTLASS_INCLUDE}/cutlass/cutlass.h")
   set(kirari_span_fp8_default ON)

@@ -1,5 +1,5 @@
 // Le squelette CNN de GMFlow (le flot du graphe « paire » de GMFSS Fortuna union) tel que les noyaux natifs
-// le font (docs/gmflow-natif.md) : les poids, lus par leurs noms dans l'ONNX de la paire par
+// le font (docs/moteurs.md) : les poids, lus par leurs noms dans l'ONNX de la paire par
 // prepare/gmflow_native.h, et le plan qui les enchaîne, des tenseurs et une liste d'opérations, que le
 // backend exécute à la lettre et que tools/gmfss/gmflow_squelette_emule.py rejoue. Sans std::expected, car
 // nvcc lit cet en-tête en C++20.

@@ -1,6 +1,6 @@
 // Sections : Noyaux de convolution ; Poids résidents.
 //
-// Noyaux des convolutions natives (nés pour le RIFE natif, docs/rife-natif.md) : une famille de convolutions
+// Noyaux des convolutions natives (nés pour le RIFE natif, docs/moteurs.md) : une famille de convolutions
 // mma.sync FP16, de la même facture que celle du SPAN natif (nets/span/native.cuh) mais aux formes de RIFE :
 // canaux d'entrée pris par tranches de Kc (la tuile d'entrée et son halo tiennent sous 48 Ko), canaux de
 // sortie par tuiles de CT (blockIdx.z), pas 1 ou 2, et la transposée 4 × 4 de pas 2 vue comme quatre
@@ -14,7 +14,7 @@
 // puis impaires : les 16 lignes d'un fragment A restent des pixels voisins en mémoire partagée, sans conflit
 // de banques. Quand la grille ne remplit pas la carte (les blocs grossiers), K est découpé (ksplit) : chaque
 // bloc somme une part des prises × tranches en f32 dans partial, et reduce_kernel finit la couche. Le GridNet
-// de GMFSS (docs/gmfss-natif.md) ajoute un PReLU à la lecture (in_slope), sur la tuile en mémoire partagée.
+// de GMFSS (docs/moteurs.md) ajoute un PReLU à la lecture (in_slope), sur la tuile en mémoire partagée.
 
 #pragma once
 

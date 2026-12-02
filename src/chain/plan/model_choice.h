@@ -53,7 +53,7 @@ constexpr bool span_unshuffle_fits(std::string_view filename, WorkSize work) {
 // ne servent que par --rife-model, pour les essais. Les exports ONNX de vs-mlrt à 11 plans d'entrée,
 // en FP16 : 4.26, 4.25 et 4.22 lite tels que convertis par animejanai-inference
 // (tools/release/fetch-models.sh), 4.25 lite par tools/rife/convert_rife_fp16.py. Chez animejanai, la grille
-// est en FP32 et une partie des Resize lit du FP16. Perte mesurée (docs/banc-qualite.md, B09-06) : 0,9 dB
+// est en FP32 et une partie des Resize lit du FP16. Perte mesurée (docs/bancs.md, B09-06) : 0,9 dB
 // contre la vraie image en 720p, 1,2 dB en 1024 lignes, face au même graphe tout en FP32 ; ces Resize passés
 // en FP32 n'en rendent rien (47,56 dB des deux côtés), la perte est ailleurs. --rife-model lit aussi tout
 // autre fichier.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tuiles de SPAN sous un panoramique lent (docs/tuiles-span.md) : la caméra est-elle réelle, et décaler la
+"""Tuiles de SPAN sous un panoramique lent (docs/moteurs.md) : la caméra est-elle réelle, et décaler la
 sortie d'avant d'une fraction de pixel resterait-il sous la porte des tuiles ?
 
   python3 -I tools/bench/qualite/tuiles_panoramique.py --video spy13.mkv --debut 1026 --images 48 \\

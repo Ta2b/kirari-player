@@ -1,5 +1,5 @@
 // La tranche de performance d'une carte graphique, pour les réglages automatiques
-// (docs/ux-parametres.md, 4.7). Elle vient de data/gpu_tiers.toml, embarqué dans le lecteur : des règles
+// (docs/ARCHITECTURE.md, 4.7). Elle vient de data/gpu_tiers.toml, embarqué dans le lecteur : des règles
 // par famille (« rtx 4070 », « rx 7900 », « arc a7 »…), la première qui correspond gagne ; une carte
 // inconnue reçoit une estimation par fabricant, VRAM et unités matricielles. Ce sont des estimations,
 // que le menu laisse changer (Vidéo > Général). Rien ici ne change un réglage.

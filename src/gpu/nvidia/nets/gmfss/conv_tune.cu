@@ -122,7 +122,7 @@ constexpr std::int64_t kBenchBytes = std::int64_t{64} << 20;
 constexpr int kBandStep = 16;
 
 // La bande du banc : toute la couche si une forme y découpe K (moins de deux vagues), sinon les lignes de
-// sortie, par kBandStep, dont l'entrée et la sortie tiennent chacune kBenchBytes (docs/gmfss-natif.md).
+// sortie, par kBandStep, dont l'entrée et la sortie tiennent chacune kBenchBytes (docs/moteurs.md).
 Rows band_of(const Layer& layer, const std::vector<cn::Config>& configs) {
   const int stride = cn::stride_of(layer.kind);
   const auto [in, out] = bytes_of(layer, Rows{.ih = stride * kBandStep, .oh = kBandStep});

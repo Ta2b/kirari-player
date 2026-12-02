@@ -6,7 +6,7 @@
 # mêmes références (tools/ci/check-deps-versions.sh le vérifie, y compris les "overrides" de vcpkg.json). Le reste ne l'est pas : sous Linux, dav1d,
 # lcms2, shaderc, FriBidi, FreeType et HarfBuzz viennent de la distribution (Ubuntu 24.04 pour le paquet),
 # sous Windows de la baseline de vcpkg, plus récente. Un écart mesuré entre les deux systèmes peut donc venir
-# de ces bibliothèques (docs/audits/A-CONFIRMER.md, A27-04).
+# de ces bibliothèques (docs/decisions.md, A27-04).
 include_guard(GLOBAL)
 
 function(kirari_alias_dep name target)

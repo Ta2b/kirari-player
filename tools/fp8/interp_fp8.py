@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Graphes FP8 (E4M3, nœuds Q/DQ) des réseaux d'interpolation : RIFE, DistilDRBA (docs/fp8-interpolation.md).
+"""Graphes FP8 (E4M3, nœuds Q/DQ) des réseaux d'interpolation : RIFE, DistilDRBA (docs/moteurs.md).
 
 Reproductible, sans PyTorch ni ModelOpt (ModelOpt exige torch ; ses réglages par défaut ne font pas mieux que ce
 placement pour TensorRT : Q/DQ devant chaque convolution retenue, échelles statiques calibrées sur de vraies images).

@@ -290,7 +290,7 @@ std::optional<ContentPeak> peak_of(const PeakFacts& facts) {
 
 // Crête vue par le contenu sur l'écran de la fenêtre : le pic que le système a calibré (system_peak.h),
 // sinon ce que uncalibrated_peak_nits déduit de la marge HDR de SDL3 ; rien si l'écran n'est pas en HDR
-// (docs/audits/11-ecran-materiel.md).
+// (docs/decisions.md).
 std::optional<double> content_peak_nits(SDL_Window* window) {
   return content_peak_nits(window, display_sdl(window));
 }

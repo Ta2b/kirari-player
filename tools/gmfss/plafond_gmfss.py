@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plafond théorique de la paire et de la fusion de GMFSS sur la RTX 4070 Ti (docs/gmfss-natif.md, « Plafonds
+"""Plafond théorique de la paire et de la fusion de GMFSS sur la RTX 4070 Ti (docs/moteurs.md, « Plafonds
 théoriques en 1080p »).
 
 Fixe les dimensions nommées d'un graphe exporté par export_gmfss.py (« H », « W », puis « H/2 » à « W/8 »),

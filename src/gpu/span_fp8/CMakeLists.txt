@@ -1,4 +1,4 @@
-# gpu_span_fp8 : le paquet de poids du SPAN entier en FP8 (noyaux CUTLASS, docs/span-fp8-cutlass.md), ses
+# gpu_span_fp8 : le paquet de poids du SPAN entier en FP8 (noyaux CUTLASS, docs/moteurs.md), ses
 # garde-fous de taille, et ce que toute dérivation de ce paquet partage (échelles, mesures PSNR et SSIM, verdict,
 # reçu : derive.h). C++ pur, sans CUDA : le paquet se lit et se vérifie partout, les noyaux qui le consomment
 # vivent dans le backend TensorRT (nets/span/fp8_64.cu).

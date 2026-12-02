@@ -17,7 +17,7 @@ est ici 360 lignes.
   python3 -I tools/bench/qualite/travail.py --modeles ~/.cache/kirari-release-models/modeles --md travail.md
 
 Limite : les traits sont deux fois plus fins que ceux que SPAN a appris, et SPAN renforce les traits au lieu de
-rendre l'original (voir docs/banc-qualite.md). Les chiffres classent des chaînes entre elles, ils ne disent pas
+rendre l'original (voir docs/bancs.md). Les chiffres classent des chaînes entre elles, ils ne disent pas
 la qualité absolue d'une chaîne.
 """
 import argparse
