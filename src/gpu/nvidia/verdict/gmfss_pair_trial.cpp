@@ -15,9 +15,9 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/fused_graphs.h"
-#include "gpu/nvidia/gmflow_pair_flow_net.h"
-#include "gpu/nvidia/gmfss_mix.h"
-#include "gpu/nvidia/gmfss_pair_engine.h"
+#include "gpu/nvidia/nets/gmflow/pair_flow_net.h"
+#include "gpu/nvidia/nets/gmfss/engine.h"
+#include "gpu/nvidia/nets/gmfss/mix.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "gpu/nvidia/verdict/gmfss_trial.h"
 

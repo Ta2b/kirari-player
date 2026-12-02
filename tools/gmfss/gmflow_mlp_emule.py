@@ -8,7 +8,7 @@ calibration.mkv, deux images à 2/24 s d'écart) en rendant, pour chaque emploi,
 couche (après le résiduel) et la branche (norm2) : la vérité. Sur ces entrées :
   - contrôle f32 : le plan lu dans la paire FP32 sans aucun arrondi, entrées f32. Doit rendre le graphe à l'ordre
     des sommes près (indexation : W1 [caché][x puis message], W2 [128][caché], GELU, LayerNorm, résiduel) ;
-  - natif FP16 : les arrondis du noyau (gmflow_mlp_kernels.cuh) sur le plan de la paire FP16 : x et message en
+  - natif FP16 : les arrondis du noyau (nets/gmflow/mlp.cuh) sur le plan de la paire FP16 : x et message en
     FP16, poids en FP16, H = X · W1 sommé en f32, GELU exacte en f32 arrondie en FP16 (les fragments A), O = H ·
     W2 sommé en f32, LayerNorm en f32 (moyenne, puis variance des écarts), résiduel en f32, un arrondi FP16 ;
   - actuel : le sous-graphe du même MLP dans la paire FP16 du lecteur, sous ONNX Runtime (CPU : poids FP16, calcul

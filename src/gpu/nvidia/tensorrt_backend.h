@@ -117,7 +117,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<float, Refusal> flow_max_now(const Motion& motion) override;
   std::expected<std::uint64_t, Refusal> flow_max_start(const Motion& motion) override;
   std::expected<float, Refusal> flow_max_take(std::uint64_t ticket) override;
-  // GMFSS Fortuna Union (tensorrt_gmfss.cpp) : entrée du graphe « paire » et softmax splatting.
+  // GMFSS Fortuna Union (nets/gmfss/backend.cpp) : entrée du graphe « paire » et softmax splatting.
   std::expected<void, Refusal> gmfss_frames(const Tensor& a, const Tensor& b, const Tensor& frames) override;
   std::expected<void, Refusal> gmfss_still(const StillJob& job) override;
   std::expected<void, Refusal> soft_splat_fill(std::span<const KernelOps::SplatJob> jobs, const Tensor& time,
@@ -243,7 +243,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<std::unique_ptr<Engine>, Refusal> load_tfix_fused(const Artifact& artifact);
   std::expected<void, Refusal> enqueue_tfix_fused(Engine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);
-  // La fusion de GMFSS au GridNet natif (tensorrt_gmfss_fused.cpp) : un manifeste « .gmfssfused », la
+  // La fusion de GMFSS au GridNet natif (nets/gmfss/backend_fused.cpp) : un manifeste « .gmfssfused », la
   // fusion entière et son IFNet construits par trtexec, chargés ensemble, le natif essayé si demandé.
   std::expected<Artifact, Refusal> build_gmfss_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                      Progress& progress);
@@ -257,7 +257,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> soft_splat(std::span<const SplatJob> jobs, const Tensor& time, float t,
                                           std::span<const SplatDestination> direct,
                                           const GmfssFusedEngine* fusion);
-  // La paire de GMFSS au FeatureNet et au MetricNet natifs (tensorrt_gmfss_pair.cpp) : un manifeste
+  // La paire de GMFSS au FeatureNet et au MetricNet natifs (nets/gmfss/backend_pair.cpp) : un manifeste
   // « .gmfsspair », la paire entière et son flot construits par trtexec, chargés ensemble, le natif essayé si
   // demandé.
   std::expected<Artifact, Refusal> build_gmfss_pair(const ModelSpec& model, const ShapeSet& shapes,
