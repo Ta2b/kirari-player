@@ -14,7 +14,8 @@ namespace kirari::app::play {
 std::string span_fp8_unavailable_reason(const SpanFp8Facts& facts) {
   if (facts.capability) return {};
   // Une carte AMD, Intel ou Apple : le moteur Vulkan le calcule là où la carte a des matrices FP8 (RDNA 4 et
-  // un pilote qui annonce VK_EXT_shader_float8, gpu/vulkan/backend/net_span8.h) ; TensorRT n'y change rien.
+  // un pilote qui annonce VK_EXT_shader_float8, gpu/vulkan/backend/nets/span/span8.h) ; TensorRT n'y change
+  // rien.
   if (facts.vendor != GpuVendor::Nvidia) {
     return i18n::tr_format(
         "Performance mode (FP8) needs FP8 matrix units (an AMD Radeon RX 9000 with a recent driver, or an "

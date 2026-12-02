@@ -15,7 +15,7 @@
 
 #include "core/frame.h"
 #include "gpu/backend.h"
-#include "gpu/vulkan/backend/vulkan_backend.h"
+#include "gpu/vulkan/backend/backend.h"
 #include "kernels/image.h"
 
 namespace kirari::gpu::vk::test {

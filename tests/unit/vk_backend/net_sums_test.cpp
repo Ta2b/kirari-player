@@ -1,5 +1,5 @@
 // Mesure sur demande (C05, A45-01) : ce que coûtent les variantes à précision réduite sur les vrais réseaux,
-// en PSNR contre le calcul en float, sur le dessin de la porte de bout en bout (net_gate.h).
+// en PSNR contre le calcul en float, sur le dessin de la porte de bout en bout (tune/gate.h).
 //   kirari_vk_backend_tests "[.sommes]"
 // Sur lavapipe : direct_f16p et winograd_f16p. Sur une RTX : coopmat_acc16 aussi, dont l'arrondi interne des
 // Tensor Cores ne se mesure que là.
@@ -15,10 +15,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "gpu/vulkan/backend/net_autotune.h"
-#include "gpu/vulkan/backend/net_build.h"
-#include "gpu/vulkan/backend/net_gate.h"
-#include "gpu/vulkan/backend/net_lower.h"
+#include "gpu/vulkan/backend/net/build.h"
+#include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/tune/autotune.h"
+#include "gpu/vulkan/backend/tune/gate.h"
 #include "lower/graph.h"
 #include "net_rig.h"
 

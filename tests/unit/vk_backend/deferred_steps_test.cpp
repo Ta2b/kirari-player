@@ -1,7 +1,7 @@
-// Le fil des étapes différées des runtimes de l'hôte (deferred_steps.h) : les étapes dans l'ordre
+// Le fil des étapes différées des runtimes de l'hôte (sched/deferred_steps.h) : les étapes dans l'ordre
 // des appels, l'attente des entrées avant le calcul, un refus ou une exception rendus à done, et
 // chaque étape en file faite avant la destruction.
-#include "gpu/vulkan/backend/deferred_steps.h"
+#include "gpu/vulkan/backend/sched/deferred_steps.h"
 
 #include <atomic>
 #include <expected>

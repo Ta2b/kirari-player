@@ -1,7 +1,5 @@
-// Profil des dispatchs (net_profile.h) : un petit graphe pour le mécanisme, et le banc caché du
+// Profil des dispatchs (tune/profile.h) : un petit graphe pour le mécanisme, et le banc caché du
 // vrai RIFE v4.25, qui ne tourne que sur demande (« kirari_vk_backend_tests "[.rife_profil]" »).
-#include "gpu/vulkan/backend/net_profile.h"
-
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -17,9 +15,10 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "gpu/vulkan/backend/net_build.h"
-#include "gpu/vulkan/backend/net_engine.h"
-#include "gpu/vulkan/backend/net_lower.h"
+#include "gpu/vulkan/backend/net/build.h"
+#include "gpu/vulkan/backend/net/engine.h"
+#include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/tune/profile.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "lower/graph.h"
 #include "lower/import.h"

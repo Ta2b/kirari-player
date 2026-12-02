@@ -1,8 +1,6 @@
-// Resize qui réduit remonté devant Concat, Reshape et Split (net_hoist.h) : le graphe réécrit rend
+// Resize qui réduit remonté devant Concat, Reshape et Split (net/hoist.h) : le graphe réécrit rend
 // les mêmes valeurs que l'original à l'interpréteur, bit à bit, et l'appareil rend les mêmes
 // valeurs que l'interpréteur sur le graphe réécrit ; les cas où rien ne se gagne restent intacts.
-#include "gpu/vulkan/backend/net_hoist.h"
-
 #include <algorithm>
 #include <cstdint>
 #include <string>
@@ -11,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../lower/onnx_builder.h"
+#include "gpu/vulkan/backend/net/hoist.h"
 #include "lower/graph.h"
 #include "lower/import.h"
 #include "lower/passes.h"

@@ -20,6 +20,8 @@ constexpr const char* kPortabilityEnumeration = "VK_KHR_portability_enumeration"
 // Le socle se contente de Vulkan 1.3 : rien au-delà ne lui sert encore.
 constexpr std::uint32_t kMaxApiVersion = VK_API_VERSION_1_3;
 
+// --- Choix de l'appareil ---
+
 std::string version_text(std::uint32_t version) {
   return std::format("{}.{}", VK_API_VERSION_MAJOR(version), VK_API_VERSION_MINOR(version));
 }
@@ -113,6 +115,8 @@ VKAPI_ATTR VkBool32 VKAPI_CALL on_validation(VkDebugUtilsMessageSeverityFlagBits
 }
 
 }  // namespace
+
+// --- Instance ---
 
 std::expected<std::unique_ptr<VkContext>, Refusal> VkContext::create(const CreateOptions& options) {
   std::unique_ptr<VkContext> ctx(new VkContext());
@@ -225,6 +229,8 @@ Done VkContext::create_instance(const CreateOptions& options) {
   return {};
 }
 
+// --- Appareil logique ---
+
 Done VkContext::create_device(const CreateOptions& options) {
   auto family = compute_family(instance_fn_, physical_device_);
   if (!family) return std::unexpected(family.error());
@@ -259,31 +265,19 @@ Done VkContext::create_device(const CreateOptions& options) {
     enabled_extensions.emplace_back(name);
   };
   if (matrix) add_extension(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME);
-  // Les additions atomiques de float, quand l'appareil les a (plus aucun noyau ne s'en sert depuis
-  // le retrait de GMFSS ; gardées le temps d'une mesure sans elles sur un vrai GPU).
-  const bool atomic =
-      available.float_atomic_add && has_extension(present, VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME);
-  if (atomic) add_extension(VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME);
   // Les matrices coopératives FP8 (RDNA 4), avec leurs tuiles : noyau net_conv_coopmat_fp8.glsl.
   const bool float8 = matrix && available.float8_matrix && has_extension(present, kShaderFloat8ExtensionName);
   if (float8) add_extension(kShaderFloat8ExtensionName);
   // Le budget mémoire du pilote (device_limits) : l'extension n'a ni feature ni structure.
   if (has_extension(present, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME))
     add_extension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
-  VkPhysicalDeviceShaderAtomicFloatFeaturesEXT atomic_features{
-      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT,
-      .shaderBufferFloat32AtomicAdd = VK_TRUE};
-  ShaderFloat8Features float8_features{.pNext = atomic ? static_cast<void*>(&atomic_features) : nullptr,
-                                       .shaderFloat8 = VK_TRUE,
-                                       .shaderFloat8CooperativeMatrix = VK_TRUE};
+  ShaderFloat8Features float8_features{
+      .pNext = nullptr, .shaderFloat8 = VK_TRUE, .shaderFloat8CooperativeMatrix = VK_TRUE};
   VkPhysicalDeviceCooperativeMatrixFeaturesKHR matrix_features{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR,
-      .pNext = float8 ? static_cast<void*>(&float8_features)
-                      : (atomic ? static_cast<void*>(&atomic_features) : nullptr),
+      .pNext = float8 ? static_cast<void*>(&float8_features) : nullptr,
       .cooperativeMatrix = VK_TRUE};
-  void* const extension_chain = matrix   ? static_cast<void*>(&matrix_features)
-                                : atomic ? static_cast<void*>(&atomic_features)
-                                         : nullptr;
+  void* const extension_chain = matrix ? static_cast<void*>(&matrix_features) : nullptr;
   VkPhysicalDeviceVulkan13Features v13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
                                        .pNext = extension_chain,
                                        .subgroupSizeControl = flag(available.subgroup_size_control),

@@ -1,6 +1,6 @@
-// Les tenseurs d'un runtime dans sa propre mémoire hôte, importée par Vulkan (host_tensor.h), sur l'appareil
-// Vulkan du système (lavapipe en CI) : la vérification du premier import passe sur une mémoire que le GPU
-// voit vraiment, puis ce que le GPU écrit dans le tenseur se lit à l'adresse du runtime.
+// Les tenseurs d'un runtime dans sa propre mémoire hôte, importée par Vulkan (io/host_tensor.h), sur
+// l'appareil Vulkan du système (lavapipe en CI) : la vérification du premier import passe sur une mémoire que
+// le GPU voit vraiment, puis ce que le GPU écrit dans le tenseur se lit à l'adresse du runtime.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -17,10 +17,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/vulkan_validation.h"
-#include "gpu/vulkan/backend/host_tensor.h"
-#include "gpu/vulkan/backend/kernel_ops_detail.h"
-#include "gpu/vulkan/backend/net_runtime.h"
-#include "gpu/vulkan/backend/vulkan_backend_detail.h"
+#include "gpu/vulkan/backend/backend_detail.h"
+#include "gpu/vulkan/backend/io/host_tensor.h"
+#include "gpu/vulkan/backend/io/kernel_ops_detail.h"
+#include "gpu/vulkan/backend/net/runtime.h"
 #include "gpu/vulkan/compute/context.h"
 #include "net_rig.h"
 

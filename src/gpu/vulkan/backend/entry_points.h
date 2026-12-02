@@ -18,7 +18,7 @@
 #include "gpu/backend.h"
 #include "gpu/guarded_backend.h"
 #include "gpu/module_logs.h"
-#include "gpu/vulkan/backend/vulkan_backend.h"
+#include "gpu/vulkan/backend/backend.h"
 
 namespace kirari::gpu::vk::entry {
 
