@@ -66,7 +66,7 @@ intégralement par TensorRT. `--motion=gmfss` sélectionne GMFSS union seul pour
 Le 29 novembre 2026, Tatoub a écarté les deux modes de mélange RIFE/GMFSS après des sautes de cadence en lecture :
 un ancien RIFE avec `gmfss_middle = true` devient RIFE 4.25, `engine = "gmfss_union"` devient toujours GMFSS seul.
 Les autres clés du mélange sont ignorées puis omises à l'écriture. Le code historique reste sur
-`dev/gmfss-rife-hybrid` au commit `4b7e15a6` ; `--gmfss-budget` reste accepté mais sans effet.
+le commit `4b7e15a6` ; `--gmfss-budget` reste accepté mais sans effet.
 Un niveau dont le modèle manque n'est pas proposé. Le multiplicateur offre « Arrêt » et « Auto » en lecture.
 Les facteurs fixes (×1,5 à ×8) ne sont proposés qu'à l'export. En lecture, ils restent possibles par
 `--rife=N` ou par `play.toml`, pour le diagnostic.

@@ -1,13 +1,20 @@
 # Les actions des workflows sont épinglées par SHA (tools/ci/check-pinned-actions.sh) : Dependabot
-# propose chaque mois la nouvelle version, SHA et commentaire de version compris.
+# propose chaque mois la nouvelle version, SHA et commentaire de version compris. Une seule PR par écosystème
+# (groups) : toutes les actions ensemble, tous les requirements ensemble.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
   # Les requirements à empreintes (tools/ci/requirements) : une alerte quand une version vieillit ou a une faille.
   - package-ecosystem: pip
     directory: /tools/ci/requirements
     schedule:
       interval: monthly
+    groups:
+      requirements:
+        patterns: ["*"]

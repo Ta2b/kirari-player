@@ -67,4 +67,4 @@ prendre pour l'état du code.
 | Arbre en trois catégories | menu à la manière de Dolphin | Général, Vidéo, Audio, Langues, Export ([`ux-parametres.md`](ux-parametres.md), section 0) |
 | MIGraphX, OpenVINO, Windows ML | 0.10.0 | Vulkan sur AMD et Intel |
 | GMFSS Fortuna (base, fusionné, FP8, demi-flot) | 0.10.0 | RIFE ; union revenu au flot entier (niveau Élevé, novembre 2026) |
-| Mélanges RIFE 4.25 + GMFSS et GMFSS avec RIFE de secours par paire | 29 novembre 2026, cadence variable constatée | RIFE 4.25 et GMFSS union seul ; historique sur `dev/gmfss-rife-hybrid` à `4b7e15a6` |
+| Mélanges RIFE 4.25 + GMFSS et GMFSS avec RIFE de secours par paire | 29 novembre 2026, cadence variable constatée | RIFE 4.25 et GMFSS union seul ; historique sur le commit `4b7e15a6` |
