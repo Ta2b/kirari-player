@@ -1,7 +1,7 @@
 // TemporalFix fusionné (kernels/spec/tfix_fused.h) : l'encodeur fusionné (moyenne 2 × 2, pyramide) et les
 // entrées des blocs (X0, puis la colle de X1 et X2). La tête de confiance et le mélange :
 // tfix_blend_kernels.cu. Référence de chaque pas : tools/temporalfix/fused_reference.py.
-#include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
+#include "gpu/nvidia/nets/tfix/tfix_glue.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -118,45 +118,6 @@ __global__ void first_kernel(TfixShape s) {
   tfix::store_point(out, at, o);
 }
 
-// La sortie du bloc d'avant (son Resize vers son niveau, puis le Resize ×2 de la colle) au point de niveau
-// (ay, ax) du niveau de départ : canal c de Y, lu aux quatre voisins.
-struct Previous {
-  tfix::View y;     // Y_{l-1} de cet appui, 11 canaux yh × yw
-  tfix::View flow;  // X_{l-1} de cet appui (flot d'entrée du bloc d'avant : canaux 24 et 25)
-  bool has_flow;    // faux au niveau 1 : le bloc 0 n'a pas de flot d'entrée
-  int yh, yw;       // Y_{l-1}
-  int sh, sw;       // le niveau de départ
-};
-
-// Au point de départ (qy, qx) : Y agrandi (11 canaux), plus le flot d'entrée sur les canaux 0 et 1.
-__device__ void previous_at(const Previous& p, int qy, int qx, float (&v)[kernels::kTfixY]) {
-  const Axis bx = tfix::resize_axis(qx, p.yw, p.sw);
-  const Axis by = tfix::resize_axis(qy, p.yh, p.sh);
-  float n[4][kernels::kTfixY];
-  tfix::load_point(p.y, static_cast<long long>(by.i0) * p.yw + bx.i0, n[0]);
-  tfix::load_point(p.y, static_cast<long long>(by.i0) * p.yw + bx.i1, n[1]);
-  tfix::load_point(p.y, static_cast<long long>(by.i1) * p.yw + bx.i0, n[2]);
-  tfix::load_point(p.y, static_cast<long long>(by.i1) * p.yw + bx.i1, n[3]);
-#pragma unroll
-  for (int c = 0; c < kernels::kTfixY; ++c) v[c] = warp::lerp2(n[0][c], n[1][c], n[2][c], n[3][c], bx, by);
-  if (!p.has_flow) return;
-  const float2 f = p.flow.pair(24, static_cast<long long>(qy) * p.sw + qx);
-  v[0] += f.x;
-  v[1] += f.y;
-}
-
-// Les 11 canaux au point d'arrivée dont les axes sont donnés : le Resize ×2 de la colle.
-__device__ void previous_resized(const Previous& p, const Axis& ax, const Axis& ay,
-                                 float (&v)[kernels::kTfixY]) {
-  float n[4][kernels::kTfixY];
-  previous_at(p, ay.i0, ax.i0, n[0]);
-  previous_at(p, ay.i0, ax.i1, n[1]);
-  previous_at(p, ay.i1, ax.i0, n[2]);
-  previous_at(p, ay.i1, ax.i1, n[3]);
-#pragma unroll
-  for (int c = 0; c < kernels::kTfixY; ++c) v[c] = warp::lerp2(n[0][c], n[1][c], n[2][c], n[3][c], ax, ay);
-}
-
 // X_level (1 ou 2) : un fil par point du niveau et par appui (blockIdx.z).
 __global__ void glue_kernel(TfixShape s, int level) {
   const int k = static_cast<int>(blockIdx.z);
@@ -165,47 +126,10 @@ __global__ void glue_kernel(TfixShape s, int level) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
   if (x >= dw || y >= dh) return;
-  Previous p;
-  p.yh = s.yh[level - 1];
-  p.yw = s.yw[level - 1];
-  p.sh = s.lh[level - 1];
-  p.sw = s.lw[level - 1];
-  const long long src_plane = static_cast<long long>(p.sh) * p.sw;
-  p.y = tfix::view(s, s.y[level - 1], s.yld, static_cast<long long>(p.yh) * p.yw, k);
-  // Le flot d'entrée du bloc 1 (X1 : 26 canaux) ; le bloc 0 n'en a pas.
-  p.has_flow = level != 1;
-  p.flow = tfix::view(s, s.x[1], s.xld[1], src_plane, k);
-  const Axis ax = tfix::resize_axis(x, p.sw, dw);
-  const Axis ay = tfix::resize_axis(y, p.sh, dh);
-
-  const long long plane = static_cast<long long>(dh) * dw;
-  const long long at = static_cast<long long>(y) * dw + x;
-  const tfix::View out = tfix::view(s, s.x[level], s.xld[level], plane, k);
-  // Le flot agrandi ×2 (Resize puis Mul 2 en FP16, comme le graphe), puis l'appui déplacé par lui.
-  float prev[kernels::kTfixY];
-  previous_resized(p, ax, ay, prev);
   __half o[kernels::kTfixX];
-  const __half fx = __float2half_rn(2.0F * prev[0]);
-  const __half fy = __float2half_rn(2.0F * prev[1]);
-  o[24] = fx;
-  o[25] = fy;
-  o[15] = __float2half_rn(prev[2]);
-#pragma unroll
-  for (int c = 0; c < 8; ++c) o[16 + c] = __float2half_rn(prev[3 + c]);
-
-  const __half* center = tfix::pyramid(s, kernels::kTfixCenter, level);
-  const __half* support = tfix::pyramid(s, kSupportFrame[k], level);
-  const tfix::ZeroTap tap = tfix::zero_tap(static_cast<float>(x) + __half2float(fx),
-                                           static_cast<float>(y) + __half2float(fy), dh, dw);
-#pragma unroll
-  for (int c = 0; c < kernels::kTfixPyramid; ++c) {
-    const int to_center = c < kernels::kTfixImage ? c : 3 + c;      // 0-2 puis 6-9
-    const int to_warped = c < kernels::kTfixImage ? 3 + c : 7 + c;  // 3-5 puis 10-13
-    o[to_center] = center[c * plane + at];
-    o[to_warped] = __float2half_rn(tfix::zero_sample(support + c * plane, tap));
-  }
-  o[14] = __float2half_rn(kTime[k]);
-  tfix::store_point(out, at, o);
+  tfix::glue_point(s, level, k, kSupportFrame[k], kTime[k], x, y, o);
+  const long long plane = static_cast<long long>(dh) * dw;
+  tfix::store_point(tfix::view(s, s.x[level], s.xld[level], plane, k), static_cast<long long>(y) * dw + x, o);
 }
 
 dim3 grid_for(int width, int height, int z) {

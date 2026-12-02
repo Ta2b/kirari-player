@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "gpu/nvidia/nets/rife/net.h"
+#include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
 
 namespace kirari::gpu::cuda {
 
@@ -37,6 +38,11 @@ class TfixNativeNet {
   virtual cudaError_t encode(cudaStream_t stream, const void* image, void* traits, void* workspace) const = 0;
   // Le morceau k de la fenêtre (0 à 2 : les blocs ; 3 : la tête), sur les six appuis : x vers y.
   virtual cudaError_t window(cudaStream_t stream, int k, const void* x, void* y, void* workspace) const = 0;
+  // Le bloc k (1 ou 2) colle comprise (tfix_glue_conv.h), si sa première couche en a la forme : X_k n'est
+  // plus écrit par la colle, sauf son flot.
+  virtual bool glues(int k) const = 0;
+  virtual cudaError_t window_glued(cudaStream_t stream, int k, const TfixShape& shape, void* y,
+                                   void* workspace) const = 0;
   virtual ConvSums sums() const = 0;
 };
 

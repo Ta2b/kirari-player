@@ -13,8 +13,8 @@
 
 #include "../lower/onnx_builder.h"
 #include "backend_rig.h"
-#include "gpu/vulkan/backend/net_build.h"
-#include "gpu/vulkan/backend/net_runtime.h"
+#include "gpu/vulkan/backend/net/build.h"
+#include "gpu/vulkan/backend/net/runtime.h"
 #include "net_rig.h"
 
 using namespace kirari;

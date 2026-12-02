@@ -6,47 +6,47 @@ include(KirariSpirv)
 
 kirari_add_module(vk_backend
   SOURCES
-    deferred_steps.cpp
-    drba_fused_engine.cpp
-    device_profile.cpp
-    family.cpp
-    host_tensor.cpp
-    kernel_frames.cpp
-    kernel_image.cpp
-    kernel_ops.cpp
-    kernel_ring.cpp
-    kernel_slice.cpp
-    kernel_stats.cpp
-    net_alias.cpp
-    net_artifact.cpp
-    net_autotune.cpp
-    net_presets.cpp
-    net_build.cpp
-    net_gate.cpp
-    net_engine.cpp
-    net_hoist.cpp
-    net_lower.cpp
-    net_conv_low_bit.cpp
-    net_conv_m8.cpp
-    net_lower_conv.cpp
-    net_lower_copy.cpp
-    net_measure.cpp
-    net_params.cpp
-    net_profile.cpp
-    net_query.cpp
-    net_runtime.cpp
-    net_span8.cpp
-    net_weights.cpp
-    queue.cpp
-    reduce_weights.cpp
-    rife_fused_engine.cpp
-    stage_clock.cpp
-    vulkan_backend.cpp
-    vulkan_backend_runtime.cpp
-    vulkan_drba_fused.cpp
-    vulkan_rife_fused.cpp
-    vulkan_span8.cpp
-    vulkan_span_derive.cpp
+    sched/deferred_steps.cpp
+    nets/drba/fused_engine.cpp
+    device/profile.cpp
+    device/family.cpp
+    io/host_tensor.cpp
+    io/frames.cpp
+    io/image.cpp
+    io/kernel_ops.cpp
+    io/ring.cpp
+    io/slice.cpp
+    io/stats.cpp
+    net/alias.cpp
+    net/artifact.cpp
+    tune/autotune.cpp
+    tune/presets.cpp
+    net/build.cpp
+    tune/gate.cpp
+    net/engine.cpp
+    net/hoist.cpp
+    net/lower.cpp
+    net/conv_low_bit.cpp
+    net/conv_m8.cpp
+    net/lower_conv.cpp
+    net/lower_copy.cpp
+    tune/measure.cpp
+    net/params.cpp
+    tune/profile.cpp
+    tune/query.cpp
+    net/runtime.cpp
+    nets/span/span8.cpp
+    net/weights.cpp
+    sched/queue.cpp
+    io/reduce_weights.cpp
+    nets/rife/fused_engine.cpp
+    sched/stage_clock.cpp
+    backend.cpp
+    backend_runtime.cpp
+    nets/drba/backend.cpp
+    nets/rife/backend.cpp
+    nets/span/backend_span8.cpp
+    nets/span/derive.cpp
   DEPS kirari::vk_compute kirari::gpu kirari::lower kirari::core_types
   PRIVATE_DEPS kirari::core kirari::kernels kirari::prepare kirari::gpu_span_fp8_onnx kirari::dep::spdlog)
 
@@ -69,7 +69,7 @@ set(net_shaders
   "${shaders}/ring_store.comp")
 # Le noyau à matrices coopératives FP8 exige GL_EXT_float_e4m3 (glslang 15.2 ou plus récent) : il
 # n'entre dans la construction que si le compilateur le connaît ; sans lui, la variante n'est pas
-# proposée (net_conv_low_bit.cpp, low_bit_eligible).
+# proposée (net/conv_low_bit.cpp, low_bit_eligible).
 set(fp8_probe "${CMAKE_CURRENT_BINARY_DIR}/fp8_probe.comp")
 file(WRITE "${fp8_probe}" "#version 450
 #extension GL_EXT_float_e4m3 : require
@@ -127,6 +127,6 @@ kirari_set_warnings(kirari_backend_vulkan)
 
 # Inspection d'un modèle : opérateurs, formes et mémoire après les passes ; --vulkan décrit le graphe que
 # le moteur Vulkan abaisse (prepare_graph), d'où sa place ici plutôt que dans lower (A44-10).
-add_executable(kirari_onnx_info onnx_info_main.cpp)
+add_executable(kirari_onnx_info tools/onnx_info.cpp)
 target_link_libraries(kirari_onnx_info PRIVATE kirari::vk_backend kirari::lower kirari::kernels)
 kirari_set_warnings(kirari_onnx_info)

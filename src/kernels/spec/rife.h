@@ -4,7 +4,7 @@
 // CE QUE FAIT LE LECTEUR (C50-03). RIFE reçoit le RGB déjà ingéré par la chaîne (la conversion de la source,
 // sa matrice, sa plage et sa chroma sont celles de l'ingestion, pas de RIFE) : rife_frames.comp et rife_input
 // (CUDA) posent a et b dans la fenêtre de rife_geometry, et le bord vaut 0 en RGB (le noir de la chaîne,
-// kStudioBlack de gpu/vulkan/backend/kernel_slice.cpp), quelle que soit la plage de la source. La sortie
+// kStudioBlack de gpu/vulkan/backend/io/slice.cpp), quelle que soit la plage de la source. La sortie
 // n'est pas reconvertie en YUV : rife_crop sur le RGB. Les constantes de grille (plans 7 à 10) et l'instant
 // (plan 6) sont ci-dessous.
 //

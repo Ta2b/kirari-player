@@ -18,6 +18,7 @@
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/nets/gmfss/mix.h"
 #include "gpu/nvidia/sched/graphs.h"
+#include "gpu/nvidia/verdict/fixed_choice.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "gpu/nvidia/verdict/gmfss_trial.h"
 
@@ -211,17 +212,13 @@ std::expected<std::string, Refusal> GmfssPairEngine::try_flow_native(
   if (auto ok = verify_pass(candidate->get(), "GMFlow : candidat"); !ok)
     return drain_failed_flow_trial(stream, std::move(ok.error()));
   double worst = std::numeric_limits<double>::infinity();
-  std::size_t worst_at = 0;
   std::array<double, kOutputs> scores{};
   for (std::size_t i = 0; i < kOutputs; ++i) {
     auto found = read_output(outputs[i]);
     if (!found) return std::unexpected(std::move(found.error()));
     const double db = gmfss_trial::output_db(reference[i], *found);
     scores[i] = db;
-    if (db < worst) {
-      worst = db;
-      worst_at = i;
-    }
+    worst = std::min(worst, db);
   }
   const auto names = output_names();
   std::string measured;
@@ -240,9 +237,25 @@ std::expected<std::string, Refusal> GmfssPairEngine::try_flow_native(
         return std::format("GMFlow rapide écarté : {:.1f} dB sur {} (seuil {:.0f}), flot TensorRT.{}",
                            scores[i], names[i], floor, measured);
     }
-  } else if (worst < min_db)
-    return std::format("GMFlow natif écarté : {:.1f} dB sur {} (seuil {:.0f}), flot TensorRT", worst,
-                       names[worst_at], min_db);
+  } else {
+    // Le flot ne se juge pas contre TensorRT FP16, moins juste que le natif face au GMFlow FP32 (EPE 0,0057
+    // contre 0,0196 px, image du milieu 68,4 contre 60,4 dB sur cinq scènes d'anime, décembre 2026) : leur
+    // écart mesure surtout les arrondis de TensorRT (~37 dB sur la mire). Le mouvement garde un garde-fou
+    // contre une vraie faute ; les caractéristiques, identiques au bit, gardent min_db.
+    constexpr double kGmflowMotionGuardDb = 30.0;
+    for (std::size_t o = 0; o < kOutputs; ++o) {
+      const std::size_t i = at_[o];
+      const double floor = o < kMotion ? min_db : kGmflowMotionGuardDb;
+      if (!(scores[i] >= floor))
+        return std::format("GMFlow natif écarté : {:.1f} dB sur {} (seuil {:.0f}), flot TensorRT", scores[i],
+                           names[i], floor);
+    }
+  }
+  if (!fast && native_choice_fixed()) {
+    gmflow_ = std::move(*candidate);
+    return std::format("GMFlow natif retenu : {:.1f} dB au pire ; choix fixé de l'architecture, sans chrono",
+                       worst);
+  }
   auto ms = gmfss_trial::times(
       stream, 2, [&](std::size_t v) { return run(v == 0 ? nullptr : candidate->get()); },
       gmfss_trial::kPieceRounds);
