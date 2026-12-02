@@ -21,14 +21,19 @@ namespace kirari::app::play {
 inline constexpr int kExportChainHeight = 0;
 inline constexpr int kExportSourceHeight = -1;
 
+// Le format du fichier gradé : Auto suit le codec (HDR10 en 10 bits, SDR en H.264), HDR10 ou SDR imposé.
+enum class ExportRange : std::uint8_t { Auto, Hdr10, Sdr };
+inline constexpr int kExportRangeCount = 3;
+
 struct ExportJob {
   PlaySettings chain;               // la chaîne de l'export, réduite par export_chain
   int height = kExportChainHeight;  // ou kExportSourceHeight, ou un nombre de lignes
   exporter::Codec codec = exporter::Codec::Hevc;
   exporter::Quality quality = exporter::Quality::VeryHigh;
-  bool constant_rate = true;     // WriterConfig::constant_rate
-  std::filesystem::path output;  // .mkv
-  exporter::CopyChoice copies;   // les pistes choisies à la lecture (P3.90)
+  bool constant_rate = true;              // WriterConfig::constant_rate
+  ExportRange range = ExportRange::Auto;  // le grade se coupe par chain.grade, à part de la lecture
+  std::filesystem::path output;           // .mkv
+  exporter::CopyChoice copies;            // les pistes choisies à la lecture (P3.90)
   friend bool operator==(const ExportJob&, const ExportJob&) = default;
 };
 
@@ -41,11 +46,15 @@ Factor export_factor(const PlaySettings& s, double source_fps);
 // devient ×2, qui ne dépend pas de l'écran (P3.87). Le grade se pose au rendu de l'export (export_grade).
 PlaySettings export_chain(const PlaySettings& s);
 
-// Le grade HDR anime à l'export, comme à la lecture : rien quand il est coupé ou que la source est déjà HDR
-// (elle passe telle quelle) ; sinon un fichier HDR10 (PQ BT.2020) dans un codec 10 bits, ou, en H.264 (8
-// bits, où le PQ ferait des paliers), le même grade ramené au SDR BT.709, comme sur un écran SDR.
+// Le grade HDR anime à l'export : rien quand il est coupé (case de l'onglet Export, à part de la lecture) ou
+// que la source est déjà HDR (elle passe telle quelle) ; sinon un fichier HDR10 (PQ BT.2020) ou le même grade
+// ramené au SDR BT.709, comme sur un écran SDR. Auto prend HDR10 dans un codec 10 bits ; H.264 (8 bits, où le
+// PQ ferait des paliers) sort toujours en SDR, même si HDR10 est demandé.
 enum class ExportGrade : std::uint8_t { None, Hdr10, Sdr };
-ExportGrade export_grade(const PlaySettings& chain, bool source_hdr, exporter::Codec codec);
+ExportGrade export_grade(const PlaySettings& chain, bool source_hdr, exporter::Codec codec,
+                         ExportRange range = ExportRange::Auto);
+// H.264 ne porte pas de HDR10 : le choix HDR10 y est grisé.
+bool export_range_allowed(ExportRange range, exporter::Codec codec);
 // Le pic d'un export HDR10 : l'écran n'est pas connu, le grade vise celui que la lecture prend quand l'écran
 // ne dit pas le sien, et le fichier l'annonce (mastering et MaxCLL).
 inline constexpr int kExportPeakNits = 1000;
