@@ -17,7 +17,7 @@ Source de chaque fichier : `tools/release/fetch-models.sh` (SHA-256 vérifiés).
 ## Bibliothèques liées
 | Composant | Licence | Version ou source |
 |---|---|---|
-| FFmpeg | LGPL-2.1 ou plus récent | n9.0.2, construit sans `--enable-gpl` ni `--enable-nonfree` (`tools/deps/linux-from-source.sh`, `macos-from-source.sh`). https://ffmpeg.org |
+| FFmpeg | LGPL-2.1 ou plus récent | n9.1, construit sans `--enable-gpl` ni `--enable-nonfree` (`tools/deps/linux-from-source.sh`, `macos-from-source.sh`). https://ffmpeg.org |
 | libplacebo | LGPL-2.1 ou plus récent | 7.387.0 (`ports/libplacebo`). https://code.videolan.org/videolan/libplacebo |
 | libass, avec le rendu sur plusieurs fils de the-database/libass | ISC | 0.17.5 et `ports/libass/rendu-sur-plusieurs-fils.patch` |
 | dav1d | BSD-2-Clause | via vcpkg |
@@ -28,7 +28,7 @@ Source de chaque fichier : `tools/release/fetch-models.sh` (SHA-256 vérifiés).
 | wayland-protocols, `xdg-activation-v1.xml` | MIT, © 2020 Aleix Pol Gonzalez, © 2020 Carlos Garnacho | 1.45, copié dans `third_party/wayland-protocols/` (licence dans le fichier) ; code client produit par wayland-scanner à la compilation (fenêtre passée devant pour un fichier reçu d'un autre lancement). https://gitlab.freedesktop.org/wayland/wayland-protocols |
 | wayland-client | MIT | bibliothèque du système, liée sous Linux quand elle est là |
 | FreeType (FTL), HarfBuzz, FriBidi (LGPL-2.1), Fontconfig, lcms2 | licences de leurs projets | via libplacebo et libass |
-| libunibreak | zlib | 7.0, via libass |
+| libunibreak | zlib et Unicode-3.0 (tables) | 8.0.1, via libass |
 
 ## Code repris
 

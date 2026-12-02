@@ -174,11 +174,12 @@ pl_hook_res FilmGrain::apply(const pl_hook_params& params) {
   pl_tex ycc = params.get_tex(params.priv, sw, sh_h);
   pl_tex delta = params.get_tex(params.priv, sw, sh_h);
   pl_tex out = params.get_tex(params.priv, ow, oh);
-  if (ycc == nullptr || delta == nullptr || out == nullptr) {
+  const std::optional<pl_color_repr> source = source_repr(grain_);
+  if (ycc == nullptr || delta == nullptr || out == nullptr || !source) {
     ++failed_;
     return failed;
   }
-  pl_color_repr repr = *source_repr(grain_);
+  pl_color_repr repr = *source;
   pl_color_repr decode_repr = repr;
   const pl_transform3x3 decode = pl_color_repr_decode(&decode_repr, nullptr);
   pl_transform3x3 encode = decode;
