@@ -1,5 +1,5 @@
 // Les étages qu'un refus retire au lieu d'arrêter la lecture : le contrat est dans stage_fallback.h.
-#include "chain/run/stage_fallback.h"
+#include "app/play/live/stage_fallback.h"
 
 #include <algorithm>
 #include <cstddef>

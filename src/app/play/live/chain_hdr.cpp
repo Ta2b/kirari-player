@@ -20,10 +20,10 @@
 #include <SDL3/SDL_video.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/live/chain.h"
+#include "app/play/live/chain_shots.h"
 #include "app/play/screen/look_catalog.h"
 #include "chain/plan/hdr_output.h"
-#include "chain/run/chain.h"
-#include "chain/run/chain_shots.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/thread.h"

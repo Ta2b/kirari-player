@@ -18,11 +18,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/export/export_job.h"
+#include "app/play/live/chain.h"
 #include "app/play/settings/settings_options.h"
 #include "app/play/ui/menu/settings_sound.h"
 #include "chain/plan/free_engines.h"
 #include "chain/plan/hdr_output.h"
-#include "chain/run/chain.h"
 #include "chain/run/live_settings.h"
 
 namespace kirari::app::play {

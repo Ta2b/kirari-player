@@ -1,5 +1,5 @@
 // Le relevé de l'OSD (ChainStats) et la durée de vie du backend dont il lit les noyaux (A08-02).
-#include "chain/run/chain_stats.h"
+#include "app/play/live/chain_stats.h"
 
 #include <algorithm>
 #include <atomic>

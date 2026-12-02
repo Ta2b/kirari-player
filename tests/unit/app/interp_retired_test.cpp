@@ -4,8 +4,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/live/chain_setup.h"
 #include "app/play/settings/settings.h"
-#include "chain/run/chain_setup.h"
 
 namespace kirari::app::play {
 

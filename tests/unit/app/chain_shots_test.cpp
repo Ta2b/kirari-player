@@ -1,4 +1,4 @@
-#include "chain/run/chain_shots.h"
+#include "app/play/live/chain_shots.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

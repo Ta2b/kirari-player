@@ -1,7 +1,7 @@
 // Quand un refus pendant la lecture retire un étage au lieu d'arrêter la vidéo (B31-02, C31-05).
 #pragma once
 
-#include "chain/run/chain_setup.h"
+#include "app/play/live/chain_setup.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
