@@ -15,6 +15,7 @@
 #include "app/play/player/model_lookup.h"
 #include "app/play/player/player.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/chain_labels.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/plan/interp_retired.h"
 #include "chain/plan/model_choice.h"

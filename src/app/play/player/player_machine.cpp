@@ -42,7 +42,8 @@ std::optional<std::int64_t> resume_from(const std::filesystem::path& store,
 
 PlaySettings rederived(const PlaySettings& settings, const Machine& machine, const core::SourceInfo& source,
                        const PlayOptions& file_options, const KeptChoices& kept) {
-  PlaySettings out = settings_for(apply_preset(settings, machine, source), file_options);
+  PlaySettings out =
+      settings_for(with_chain(settings, apply_preset(settings, machine, source)), file_options);
   if (kept.rife) {
     out.rife_factor = settings.rife_factor;
     out.rife_factor_den = settings.rife_factor_den;

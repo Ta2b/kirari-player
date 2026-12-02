@@ -14,7 +14,7 @@
 #include <optional>
 #include <string>
 
-#include "app/play/settings/settings.h"
+#include "chain/plan/chain_settings.h"
 #include "core/cadence.h"
 
 namespace kirari::app::play {

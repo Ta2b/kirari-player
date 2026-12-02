@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "app/play/player/options.h"
+#include "app/play/ui/chain_labels.h"
 #include "chain/run/rife_plan.h"
 #include "chain/run/upscale_stage.h"
 #include "core/log.h"

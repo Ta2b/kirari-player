@@ -541,7 +541,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
           (*screen)->window(), tier, explored, host,
           file_options.bench_level ? std::nullopt : calibrated_chain(settings_path.parent_path(), host));
     };
-    chosen = apply_preset(chosen, machine_now(), source);
+    chosen = with_chain(chosen, apply_preset(chosen, machine_now(), source));
     PlaySettings settings = settings_for(chosen, file_options);
     if (auto valid = validate(settings); !valid) return std::unexpected(std::move(valid.error()));
     static_cast<void>((*ui)->controls().set_volume(settings.volume));

@@ -18,6 +18,7 @@
 #include "app/play/session/episodes.h"
 #include "app/play/session/present_stats.h"
 #include "app/play/session/resume.h"
+#include "app/play/ui/chain_labels.h"
 #include "app/play/ui/visible_error.h"
 #include "audio/devices.h"
 #include "chain/plan/source_fit.h"
