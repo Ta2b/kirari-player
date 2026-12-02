@@ -27,13 +27,10 @@ kirari_add_module(app
     play/session/tracks.cpp play/session/user_keys.cpp "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold_italic.cpp" "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_italic.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_regular.cpp"
-    # chain/plan/ : la chaîne décidée (moteurs, modèles, choix selon la source et la carte)
-    ../chain/plan/anime4k_choice.cpp ../chain/plan/anime_shots.cpp ../chain/plan/auto_config.cpp
-    play/ui/menu/card_advice.cpp play/ui/menu/chain_choices.cpp ../chain/plan/chain_shape.cpp
-    ../chain/plan/cut_book.cpp ../chain/plan/gpu_tier.cpp
-    play/ui/menu/host_choices.cpp play/screen/host_facts.cpp ../chain/plan/interp_retired.cpp
-    ../chain/plan/model_choice.cpp play/player/model_lookup.cpp play/engines/motion_model.cpp ../chain/plan/fused_choice.cpp ../chain/plan/gpu_facts.cpp ../chain/plan/hdr_output.cpp ../chain/plan/factor.cpp ../chain/plan/work_size.cpp
-    ../chain/plan/shot_plan.cpp "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
+    # ui/menu, screen, player, engines : ce qui entoure le plan de la chaîne (src/chain, kirari::chain_plan)
+    play/ui/menu/card_advice.cpp play/ui/menu/chain_choices.cpp
+    play/ui/menu/host_choices.cpp play/screen/host_facts.cpp
+    play/player/model_lookup.cpp play/engines/motion_model.cpp
     # chain/run/ : la chaîne qui tourne image par image (étages, anneaux, interpolation)
     ../chain/run/chain.cpp ../chain/run/chain_gmfss.cpp ../chain/run/chain_half.cpp
     ../chain/run/chain_hdr.cpp ../chain/run/chain_retreat.cpp ../chain/run/chain_rife.cpp
@@ -57,7 +54,7 @@ kirari_add_module(app
     play/screen/placebo_wayland.cpp play/screen/system_peak.cpp play/screen/vulkan_share.cpp
     play/screen/wayland_activation.cpp play/screen/wayland_output.cpp play/screen/window_vrr.cpp
     # ui/ : ce qu'on dessine (contrôles, accueil, assistant, erreurs visibles)
-    play/ui/build_progress.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp
+    play/ui/build_progress.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp
     play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/home_screen.cpp
     play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp play/ui/wizard.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp"
@@ -95,19 +92,10 @@ kirari_add_module(app
     # system/ : lecteur par défaut et mises à jour
     play/system/default_player.cpp play/system/ed25519.cpp play/system/update_thread.cpp play/system/updater.cpp
     play/system/updater_state.cpp
-  DEPS kirari::core kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::prepare kirari::audio kirari::subs
+  DEPS kirari::chain_plan kirari::core kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::prepare kirari::audio kirari::subs
        kirari::render kirari::export
   PRIVATE_DEPS kirari::av kirari::dep::ffmpeg kirari::dep::placebo kirari::dep::sdl3 kirari::dep::spdlog kirari::dep::vulkan
                kirari::dep::imgui kirari::dep::toml ${CMAKE_DL_LIBS})
-# data/gpu_tiers.toml, embarqué octet pour octet (gpu_tier.h).
-add_custom_command(
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
-  COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
-          "-DINPUT=${PROJECT_SOURCE_DIR}/data/gpu_tiers.toml" -DNAME=kGpuTiersToml -DNAMESPACE=kirari::app::play
-          "-DHEADER=chain/plan/gpu_tier.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
-  DEPENDS "${PROJECT_SOURCE_DIR}/data/gpu_tiers.toml" "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
-  COMMENT "Embarque data/gpu_tiers.toml"
-  VERBATIM)
 # La police de l'interface (ui_fonts.h), embarquée octet pour octet.
 add_custom_command(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp"

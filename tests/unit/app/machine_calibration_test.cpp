@@ -153,7 +153,7 @@ TEST_CASE("un essai joue la chaîne que l'Auto calibré écrira, pas les réglag
   CHECK(span_runs(trial, 1080));
   PlaySettings automatic;
   automatic.preset = Preset::Auto;
-  const PlaySettings played =
+  const ChainSettings played =
       apply_preset(automatic,
                    Machine{.tier = Tier::Quality,
                            .display_height = 1440,

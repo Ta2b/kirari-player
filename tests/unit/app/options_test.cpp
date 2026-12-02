@@ -13,6 +13,7 @@
 
 #include "app/play/player/trial_options.h"
 #include "app/play/session/frame_stats.h"
+#include "app/play/ui/chain_labels.h"
 #include "doubles.h"
 #include "french_ui.h"
 

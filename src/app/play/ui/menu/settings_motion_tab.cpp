@@ -14,6 +14,7 @@
 #include "app/play/engines/gmfss_model.h"
 #include "app/play/export/export_job.h"
 #include "app/play/player/gpu_telemetry.h"
+#include "app/play/ui/chain_labels.h"
 #include "app/play/ui/menu/card_advice.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"

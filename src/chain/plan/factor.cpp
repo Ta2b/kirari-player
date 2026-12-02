@@ -6,7 +6,6 @@
 #include <format>
 #include <system_error>
 
-#include "app/play/i18n/i18n.h"
 #include "core/charconv.h"
 
 namespace kirari::app::play {
@@ -42,15 +41,6 @@ std::optional<Factor> parse_factor(std::string_view text) {
   }
   if (!valid_factor(factor)) return std::nullopt;
   return factor;
-}
-
-std::string factor_text(Factor factor) {
-  if (factor.den == 2) return std::format("×{}{}5", factor.num / 2, i18n::decimal_point());
-  if (factor.den <= 1 || factor.num % factor.den == 0)
-    return std::format("×{}", factor.num / std::max(factor.den, 1));
-  // Un facteur de l'Auto (palier fin ou fraction exacte d'un écran fixe) : deux décimales, « ×3,44 ».
-  const long centi = std::lround(100.0 * factor.num / factor.den);
-  return std::format("×{}{}{:02}", centi / 100, i18n::decimal_point(), centi % 100);
 }
 
 }  // namespace kirari::app::play

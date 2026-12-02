@@ -65,6 +65,7 @@
 #include "app/play/system/default_player.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/build_progress.h"
+#include "app/play/ui/chain_labels.h"
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
