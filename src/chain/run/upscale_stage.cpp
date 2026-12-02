@@ -100,6 +100,9 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   next_source();
   frame_id_ = frame.id;
   head_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+  // Le grain AV1 de cette source s'ajoute à ses écritures du ring (docs/grain-av1.md).
+  if (setup_.grain_percent > 0)
+    ops.set_film_grain(frame.grain.get(), setup_.grain_percent, setup_.source_width, setup_.source_height);
   rife_in_pair_ = false;  // les images de rife_in() sont celles de la paire d'avant
   half_.in_pair = false;
   gpu::IngestSpec spec{.reduce = setup_.live ? setup_.live->reduction() : gpu::Reduction{}};

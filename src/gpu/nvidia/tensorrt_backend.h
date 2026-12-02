@@ -29,6 +29,7 @@
 #include "gpu/backend.h"
 #include "gpu/kernel_ops.h"
 #include "gpu/lanes.h"
+#include "gpu/nvidia/io/grain.h"
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/io/ring_slot.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
@@ -98,6 +99,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> rife_crop(const Tensor& padded, const Tensor& out) override;
   std::expected<void, Refusal> warp_blend(const Tensor& a, const Tensor& b, const Motion& motion, float t,
                                           const Tensor& out) override;
+  void set_film_grain(const FilmGrainAv1* grain, int percent, int source_w, int source_h) override;
   std::expected<void, Refusal> write_ring(const Tensor& rgb, const RingSlotDesc& slot,
                                           const RingWrite& sync) override;
   // Le grade avant le warp : un emplacement RGBA16 relu dans un tenseur RGB FP16.
@@ -320,7 +322,9 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // sont ordonnées par l'appelant.
   std::expected<ImportedSlot*, Refusal> begin_slot(const RingSlotDesc& desc, const RingWrite& sync);
   // La fin de l'écriture d'un slot : le signal de signal_value.
-  std::expected<void, Refusal> finish_slot(const ImportedSlot& slot, const RingWrite& sync);
+  // Signale le slot ; written : une image vient d'y être écrite, le grain AV1 s'y ajoute d'abord.
+  std::expected<void, Refusal> finish_slot(const ImportedSlot& slot, const RingWrite& sync,
+                                           bool written = true);
   // resample à une autre taille : plus petite en Area, plus grande en Spline36 (io/kernel_ops.cpp).
   std::expected<void, Refusal> rescale(const Tensor& in, kernels::Filter filter, const Tensor& out);
   // Où écrit un warp ou une composition : le tenseur out, ou directement le slot de ring.
@@ -362,6 +366,8 @@ class TensorRtBackend final : public Backend, public KernelOps {
     return finish_slot(*imported, target.ring->sync);
   }
 
+  grain::Params grain_;  // set_film_grain
+  bool grain_on_ = false;
   int device_ = 0;
   cudaDeviceProp properties_{};
   DeviceUuid uuid_{};

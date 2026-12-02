@@ -185,7 +185,9 @@ void mask_before_teardown(Player& p, bool closing, bool reopening) {
 // Le grade avant le warp (source_grade.h) : prêt sur toute chaîne d'un ring, il ne grade que si le réglage et
 // l'écran le demandent.
 UpscaleSetup graded(UpscaleSetup setup, const ChainEngines& c, Player& p) {
-  if (!setup.slots.empty()) {
+  // Le grain AV1 (--grain) s'ajoute à l'écriture du ring, dans le domaine SDR de la source : l'écran grade
+  // alors chaque image (docs/grain-av1.md).
+  if (!setup.slots.empty() && p.options.grain_percent < 0) {
     setup.grader = p.screen.source_grader(c.backend_name == "tensorrt", fps_of(p.video.frame_rate),
                                           setup.slots.front().generation);
   }
@@ -353,7 +355,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     apply_looks(p.screen, settings, paths::luts(p.paths));
   p.screen.set_grade(grade_of(settings, auto_peak, {}, {}, source_hdr));
   p.screen.set_finish(settings.final_scaler, settings.deband, settings.sharpness);
-  p.screen.set_grain(std::max(p.options.grain_percent, 0));
   session_config.output = output_text(out, settings, source_hdr);
   session_config.display_period_us = display_period_us(out.window());
   const std::int64_t bench_period_us = session_config.display_period_us;

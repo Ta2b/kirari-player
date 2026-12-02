@@ -151,6 +151,7 @@ struct ChainEngines {
   bool rife_encode_all = false;         // --rife-encode-all (UpscaleSetup::rife_encode_all)
   bool rife_at_slot = false;            // --rife-at-slot (UpscaleSetup::rife_at_slot)
   bool span_b_ahead = false;            // --span-b-ahead (UpscaleSetup::span_b_ahead)
+  int grain_percent = -1;               // --grain (UpscaleSetup::grain_percent)
   bool smooth_drawings = false;         // --smooth-drawings (UpscaleSetup::smooth_drawings)
   bool temporal_fix_whole = false;      // --no-tfix-cache (chain_temporal.cpp)
   std::unique_ptr<gpu::Engine> engine;  // SPAN

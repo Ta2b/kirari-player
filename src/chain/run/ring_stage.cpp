@@ -143,8 +143,7 @@ RingFrame RingStage::ring_frame(const Output& produced, std::uint32_t epoch, std
                    .graded = produced.graded,
                    .epoch = epoch,
                    .ready_value = ready,
-                   .submitted_us = submitted_us,
-                   .grain = pending_.empty() ? nullptr : pending_.front().grain};
+                   .submitted_us = submitted_us};
 }
 
 bool RingStage::waits_ahead() const {

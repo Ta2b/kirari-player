@@ -147,8 +147,6 @@ class PlaceboScreen final : public Screen {
   // Composition finale : filtre qui étire vers la fenêtre, débandage, netteté (0 à 100 %, render/sharpen.h) ;
   // sans effet sur l'export.
   void set_finish(FinalScaler scaler, bool deband, int sharpness);
-  // Le grain AV1 des sources rendu à l'écran, à percent % de son amplitude (0 : aucun ; docs/grain-av1.md).
-  void set_grain(int percent);
   // Anime4K (render/anime4k.h) posé sur MAIN devant la netteté et le grade, pour la chaîne qui s'ouvre ; rien
   // : retiré. Ses shaders se lisent ici : un refus (VendorCallFailed) laisse l'image sans lui.
   std::expected<void, Refusal> set_anime4k(const std::optional<render::Anime4kChoice>& choice);

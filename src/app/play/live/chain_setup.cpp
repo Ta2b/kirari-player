@@ -225,6 +225,7 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
           settings.cubic_warp && rife_motion ? kernels::RifeWarp::CatmullRom : kernels::RifeWarp::Bilinear,
       // Mouvement d'ensemble : le warp de RIFE mouvement et celui de DistilDRBA mouvement.
       .pan_lock = settings.pan_lock && (rife_motion || drba_motion),
+      .grain_percent = std::max(grain_percent, 0),
       .slots = std::move(slots)};
 }
 
@@ -386,6 +387,7 @@ void take_trials(ChainEngines& c, const PlayOptions& o) {
   c.rife_encode_all = o.rife_encode_all;
   c.rife_at_slot = o.rife_at_slot;
   c.span_b_ahead = o.span_b_ahead;
+  c.grain_percent = o.grain_percent;
   c.skip_held = o.skip_held;
   c.span_reuse = o.span_reuse;
   c.span_tiles = o.span_tiles || o.span_tiles_check;  // le contrôle n'a rien à voir sans tuiles
