@@ -36,7 +36,7 @@ comment construire et tester, les pièges). Ensuite, selon le sujet :
 | [`signature-des-releases.md`](signature-des-releases.md) | Signer le manifeste des mises à jour ; signature des exécutables Windows et macOS |
 | [`temporalfix.md`](temporalfix.md) | La stabilisation temporelle (TemporalFix, avant SPAN, TensorRT) : fenêtre de sept images, reflet aux bords, ce qui manque à Vulkan |
 | [`auto-par-plan.md`](auto-par-plan.md) | L'Auto plan par plan (`--shot-plan`, essai) : DistilDRBA ou RIFE et TemporalFix choisis par plan sur le rythme lu par la pré-analyse |
-| [`carte-de-la-scene.md`](carte-de-la-scene.md) | Historique du chantier NVOF, absent de la version stable (branche `codex/dev-nvof`) |
+| [`carte-de-la-scene.md`](carte-de-la-scene.md) | Historique du chantier NVOF, absent de la version stable (branche `dev-nvof`) |
 | [`tuiles-span.md`](tuiles-span.md) | Les tuiles qui bougent : SPAN FP16 natif sur les seules tuiles dont l'entrée a bougé, jugées sur l'écart des blocs de la paire comme le lot A ; rejeu, contrôle et scintillement sur processeur des extraits du PC (par défaut, `--no-span-tiles` pour couper) |
 | [`anime4k.md`](anime4k.md) | Anime4K, l'agrandissement en shaders des petites cartes ; le banc des petites cartes |
 | [`banc-qualite.md`](banc-qualite.md) | Banc de qualité des réseaux contre leur référence FP32 et la vraie image, sans carte graphique |
@@ -67,4 +67,4 @@ prendre pour l'état du code.
 | Arbre en trois catégories | menu à la manière de Dolphin | Général, Vidéo, Audio, Langues, Export ([`ux-parametres.md`](ux-parametres.md), section 0) |
 | MIGraphX, OpenVINO, Windows ML | 0.10.0 | Vulkan sur AMD et Intel |
 | GMFSS Fortuna (base, fusionné, FP8, demi-flot) | 0.10.0 | RIFE ; union revenu au flot entier (niveau Élevé, novembre 2026) |
-| Mélanges RIFE 4.25 + GMFSS et GMFSS avec RIFE de secours par paire | 29 novembre 2026, cadence variable constatée | RIFE 4.25 et GMFSS union seul ; historique sur `codex/dev-gmfss-rife-hybrid` à `4b7e15a6` |
+| Mélanges RIFE 4.25 + GMFSS et GMFSS avec RIFE de secours par paire | 29 novembre 2026, cadence variable constatée | RIFE 4.25 et GMFSS union seul ; historique sur le commit `4b7e15a6` |

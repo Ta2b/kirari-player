@@ -10,7 +10,7 @@ cet extrait (--source-debut s'il commence plus tôt que les exports). L'outil re
 que la source ou décalées d'images, et signale des longueurs différentes. Pour chaque paire d'images N, N+1 :
 
   - le flux vient de la source, jamais d'une sortie (il serait juge et partie), et sert à toutes les sorties.
-    NVOF (oracle externe nvof_dump, branche codex/dev-nvof ; le flux arrière N+1 → N et l'aller pour la
+    NVOF (oracle externe nvof_dump, branche dev-nvof ; le flux arrière N+1 → N et l'aller pour la
     cohérence) ou, sans carte NVIDIA, RIFE sur
     processeur. Les deux images sont déplacées vers le milieu de la paire, chacune de la moitié du chemin : le
     flou du rééchantillonnage est alors le même des deux côtés et ne compte pas comme un écart ;
@@ -338,7 +338,7 @@ def main():
     p.add_argument("--source", help="le passage source (le flux en vient ; sinon de la première sortie)")
     p.add_argument("--source-debut", type=float, help="secondes à sauter dans la source pour s'aligner")
     p.add_argument("--flux", choices=("nvof", "rife"), required=True)
-    p.add_argument("--nvof-dump", help="l'exécutable externe nvof_dump (branche codex/dev-nvof)")
+    p.add_argument("--nvof-dump", help="l'exécutable externe nvof_dump (branche dev-nvof)")
     p.add_argument("--rife", help="un RIFE livré (11 plans), pour --flux rife")
     p.add_argument("--hauteur-rife", type=int, default=720, help="hauteur où RIFE estime le flux (720)")
     p.add_argument("--taille", default="1920x1080", help="taille de la mesure (1920x1080)")
