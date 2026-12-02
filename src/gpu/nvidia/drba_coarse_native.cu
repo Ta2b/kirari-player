@@ -3,7 +3,7 @@
 
 #include "gpu/nvidia/drba_coarse_kernels.cuh"
 #include "gpu/nvidia/drba_coarse_native.h"
-#include "gpu/nvidia/rife_native_layer.h"
+#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda {
 namespace {

@@ -13,11 +13,11 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/nets/rife/native.cuh"
+#include "gpu/nvidia/nets/rife/plan.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
 #include "gpu/nvidia/nets/tfix/tfix_head.h"
 #include "gpu/nvidia/nets/tfix/tfix_native_net.h"
-#include "gpu/nvidia/rife_native_kernels.cuh"
-#include "gpu/nvidia/rife_native_plan.h"
 #include "kernels/spec/tfix_fused.h"
 
 namespace kirari::gpu::cuda {

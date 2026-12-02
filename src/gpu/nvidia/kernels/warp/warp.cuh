@@ -4,8 +4,8 @@
 // (Planes).
 //
 // Bibliothèque de warp CUDA (lot E, docs/warp-lib.md) : ce qui déplace des images par un flot, écrit une fois
-// pour tous ses clients. RIFE fusionné (rife_fused_kernels.cu) s'en sert aujourd'hui ; TemporalFix (lot B),
-// la composition par calques et le décalage des tuiles la reprendront.
+// pour tous ses clients. RIFE fusionné (nets/rife/fused_kernels.cu) s'en sert aujourd'hui ; TemporalFix (lot
+// B), la composition par calques et le décalage des tuiles la reprendront.
 //
 // Trois briques, toutes en fonctions de périphérique :
 //   - la prise (Tap) : position x + flot en FP32, bornée à une fenêtre, puis lecture bilinéaire ou

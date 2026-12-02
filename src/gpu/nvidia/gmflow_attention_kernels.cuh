@@ -1,6 +1,6 @@
 #pragma once
 // Noyaux des couches d'attention du transformeur de GMFlow natif (docs/gmflow-natif.md, PR 2), sur les
-// fragments de rife_native_kernels.cuh (mma.sync m16n8k16, deux m16n8k8 sur sm_75 ; ldmatrix ; cp.async dès
+// fragments de nets/rife/native.cuh (mma.sync m16n8k16, deux m16n8k8 sur sm_75 ; ldmatrix ; cp.async dès
 // sm_80).
 //
 // Les jetons sont rangés [lot][hauteur · largeur][128] FP16. Une couche, c'est deux lancements :
@@ -23,7 +23,7 @@
 #include <cuda_fp16.h>
 #include <cuda_runtime_api.h>
 
-#include "gpu/nvidia/rife_native_kernels.cuh"
+#include "gpu/nvidia/nets/rife/native.cuh"
 
 namespace kirari::gpu::cuda::gmflow_attention {
 

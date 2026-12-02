@@ -336,7 +336,7 @@ l'anneau des tickets (`slice_ops_test.cpp`) ; puis, sur la règle des blocs, la 
 et l'image entière due sous la reprise entière, la troncature de la mesure, la raison au bilan d'une reprise
 sans mesure et la mesure de chaque paire à ×1. Restent à reprendre avec le prochain paquet TensorRT (un
 changement de `src/gpu` ou de `src/kernels` le demande) : les commentaires de `PairScores::blocks`
-(`gpu/kernel_ops.h`), de `tensorrt_rife.cpp` et de `kernels/spec/scene_flow.h`, qui disent encore que les
+(`gpu/kernel_ops.h`), de `nets/rife/backend.cpp` et de `kernels/spec/scene_flow.h`, qui disent encore que les
 tuiles lisent la carte. Le profil GPU distingue « moteur SPAN FP16 natif » et « moteur FP8 ».
 
 Le test `tests/unit/app/upscale_tiles_test.cpp` couvre la dilatation, les masques, la décision sur des écarts

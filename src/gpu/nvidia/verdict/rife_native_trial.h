@@ -17,7 +17,7 @@
 #include <type_traits>
 #include <vector>
 
-#include "gpu/nvidia/rife_fused_engine.h"
+#include "gpu/nvidia/nets/rife/engine.h"
 
 namespace kirari::gpu::cuda {
 

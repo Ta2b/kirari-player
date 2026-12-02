@@ -1,4 +1,4 @@
-// Le choix du mélange du RIFE natif (rife_native_mix.cpp, docs/rife-natif.md), en C++ pur : testé sans CUDA
+// Le choix du mélange du RIFE natif (nets/rife/native.cpp, docs/rife-natif.md), en C++ pur : testé sans CUDA
 // (tests/unit/gpu/rife_mix_choice_test.cpp). Un mélange donne à chaque morceau (l'encodeur, puis chaque bloc)
 // TensorRT ou un réseau natif. Il se juge contre une référence : la chaîne native f32, la plus proche du
 // calcul exact, quand la garde la reconnaît (reference_of) ; sinon la chaîne de TensorRT, à 45 dB comme

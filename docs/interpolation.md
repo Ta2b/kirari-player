@@ -383,7 +383,7 @@ recopiait l'un et l'autre vers son rangement interne (les « Reformatting CopyNo
 Les blocs se construisent avec `--inputIOFormats=hwc8 --outputIOFormats=hwc8`
 (`TrtexecConfig::hwc8_io`, haché dans la clé : un moteur en plans du cache ne sert pas à sa place), et les
 noyaux de colle écrivent X et lisent Y par pixel, canaux complétés de zéros jusqu'au multiple de 8 (15 → 16,
-28 → 32, 52 → 56 ; `rife_fused_kernels.h`). Le calcul est le même, au rangement près : le test des noyaux
+28 → 32, 52 → 56 ; `nets/rife/kernels.h`). Le calcul est le même, au rangement près : le test des noyaux
 contre la référence CPU passe dans les deux rangements. `TrtEngine` lit le rangement de chaque E/S au
 chargement et `RifeFusedEngine` refuse des blocs rangés différemment. L'encodeur reste en plans (2 % de la
 passe).

@@ -25,7 +25,7 @@ c'est une dispersion (chaque source ajoute à quatre cibles), pas une lecture.
   image de repli `c · warp + (1 − c) · repli` et sortie de la confiance ; réduction d ; sortie en plans ou par
   pixel. Pas de relèvement en mémoire partagée : ce point d'entrée ne sert pas le chemin le plus chaud.
 
-## La colle de RIFE réécrite (`rife_fused_kernels.cu`)
+## La colle de RIFE réécrite (`nets/rife/fused_kernels.cu`)
 
 Le profil Nsight du 19 novembre (4070 Ti, RIFE 4.25, ×2) donnait 3,31 ms par paire à la colle : `fused_glue`
 2,24 ms (4 appels), `fused_finish` 0,66 ms, `warp_blend` 0,41 ms ; 1,53 ms chez AnimeJaNai. Ce qui coûtait :

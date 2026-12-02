@@ -7,7 +7,7 @@
 #include "gpu/nvidia/gmflow_convex_kernels.h"
 #include "gpu/nvidia/gmflow_convex_math.h"
 #include "gpu/nvidia/gmflow_convex_net.h"
-#include "gpu/nvidia/rife_native_layer.h"
+#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda {
 namespace {

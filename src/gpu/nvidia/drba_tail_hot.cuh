@@ -5,7 +5,7 @@
 
 #include "gpu/nvidia/drba_fused_kernels.h"
 #include "gpu/nvidia/drba_fused_sampling.cuh"
-#include "gpu/nvidia/rife_native_plan.h"
+#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda::drba_hot {
 namespace {

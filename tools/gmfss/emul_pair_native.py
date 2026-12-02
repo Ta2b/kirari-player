@@ -2,7 +2,7 @@
 """Émulation du FeatureNet et du MetricNet natifs de GMFSS (étape 4 de docs/gmfss-natif.md) contre ONNX Runtime.
 
 Refait en PyTorch ce que font prepare/gmfss_pair_native.cpp et gpu/nvidia/gmfss_pair_native_net.cu, avec
-les arrondis FP16 aux mêmes endroits que les noyaux de rife_native_kernels.cuh : PReLU de l'entrée arrondi au
+les arrondis FP16 aux mêmes endroits que les noyaux de nets/rife/native.cuh : PReLU de l'entrée arrondi au
 chargement de la tuile, somme et biais arrondis (stage), résiduel puis PReLU de sortie arrondis (finish8), et
 pour la queue du MetricNet tanh arrondi puis × 10 arrondi, la moitié (moyenne 2 × 2) et le quart (moyenne des
 quatre pixels du centre de chaque 4 × 4) du Resize linéaire « half_pixel ». Les sommes sont en f32 (acc32).
