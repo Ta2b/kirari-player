@@ -414,10 +414,16 @@ std::expected<void, Refusal> UpscaleStage::finish(const gpu::Tensor& rgb, std::u
   const gpu::Tensor& now = rgb_[current_]->tensor();
   const bool source = rgb.handle == now.handle && rgb.offset == now.offset;
   if (source && send_tiles(reuse_, *setup_.engine, nullptr)) {
-    auto ok = setup_.backend->enqueue(*setup_.engine, inputs, outputs);
+    // Sans export YUV : la queue écrit ses tuiles dans l'emplacement aussi, le backend y copie le reste ;
+    // plus de copie 4K entière après coup (write_slot : 10 à 15 % du GPU en lecture SPAN par tuiles).
+    const bool ring = !setup_.yuv_slots && setup_.backend->capabilities().ring_targets;
+    const gpu::RingTarget target{.slot = &setup_.slots[slot], .sync = sync};
+    auto ok = ring ? setup_.backend->enqueue_ring(*setup_.engine, inputs, outputs, target)
+                   : setup_.backend->enqueue(*setup_.engine, inputs, outputs);
     if (!ok) drop_tiles(*setup_.engine);
     if (ok) ok = check_tiles(reuse_, *setup_.backend, *setup_.engine, inputs, outputs[0]);
     if (!ok) return blame_stage(std::move(ok), kSpanRefusalKey);
+    if (ring) return {};
     return write_slot(output_->tensor(), slot, sync);
   }
   // Sans export YUV : SPAN et l'écriture de l'emplacement en un appel (étape 3.4b), que le backend sait
