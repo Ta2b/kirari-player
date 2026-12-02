@@ -12,7 +12,7 @@
 #include <system_error>
 
 #include "core/utf8_path.h"
-#include "gpu/nvidia/drba_fused_engine.h"
+#include "gpu/nvidia/nets/drba/engine.h"
 #include "gpu/nvidia/tensorrt_backend.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "prepare/drba_split.h"
