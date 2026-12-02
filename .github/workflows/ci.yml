@@ -134,7 +134,7 @@ jobs:
       - run: cmake --build --preset ${{ matrix.preset }}
       - name: Sauver le cache de compilation (main)
         if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
@@ -221,7 +221,7 @@ jobs:
       - run: cmake --build --preset linux-prefix
       - name: Sauver le cache de compilation (main)
         if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
@@ -299,7 +299,7 @@ jobs:
       - run: ccache -s
       - name: Sauver le cache de compilation (main)
         if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
@@ -419,7 +419,7 @@ jobs:
       # Sauvé dès que vcpkg a tout installé (la Configuration a réussi), même si la construction échoue
       # ensuite ; jamais un cache partiel d'une installation coupée, que la clé stable garderait pour de bon.
       # Rien à sauver quand la clé exacte vient d'être restaurée.
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.configure.outcome == 'success' && steps.vcpkg-cache.outputs.cache-hit != 'true'
         with:
           path: C:\vc
@@ -433,7 +433,7 @@ jobs:
       - run: sccache --stop-server; exit 0
       - name: Sauver sccache (main)
         if: always() && github.ref == 'refs/heads/main' && steps.sccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: C:\sc
           key: ${{ steps.sccache.outputs.cache-primary-key }}
@@ -544,7 +544,7 @@ jobs:
             -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
           if ($LASTEXITCODE -ne 0) { throw "configuration" }
       # Les ports compilés ici (cache absent ou chassé) servent aux lancements suivants, comme dans la tâche windows.
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.touched.outputs.run == 'true' && steps.configure.outcome == 'success' && steps.vcpkg-cache.outputs.cache-hit != 'true'
         with:
           path: C:\vc
@@ -577,7 +577,7 @@ jobs:
         run: sccache --stop-server; exit 0
       - name: Sauver sccache (main)
         if: always() && steps.touched.outputs.run == 'true' && github.ref == 'refs/heads/main' && steps.sccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: C:\sc
           key: ${{ steps.sccache.outputs.cache-primary-key }}
@@ -634,7 +634,7 @@ jobs:
       - run: cmake --build --preset linux-prefix-cuda -- -k 0
       - name: Sauver le cache de compilation (main)
         if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
@@ -702,7 +702,7 @@ jobs:
       - run: ccache -s
       - name: Sauver le cache de compilation (main)
         if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
