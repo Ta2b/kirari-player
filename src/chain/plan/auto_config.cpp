@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <span>
 
-#include "app/play/i18n/i18n.h"
 #include "chain/plan/anime4k_choice.h"
 #include "chain/plan/interp_retired.h"
 #include "chain/plan/model_choice.h"
@@ -91,7 +90,7 @@ constexpr std::array<int, kTierCount> kFactorCap{0, 2, 3, 4, 4};
 
 // Le modèle du niveau (RIFE 4.22 lite, ou 4.25 pour Qualité et Ultra), ou en Auto le modèle plus fin
 // que la machine a exploré quand il tient aussi.
-void use_rife(PlaySettings& out, const PlaySettings& settings, const Machine& machine,
+void use_rife(ChainSettings& out, const ChainSettings& settings, const Machine& machine,
               std::string_view model) {
   out.motion_engine = MotionEngine::Rife;
   out.rife_model = model;
@@ -108,7 +107,7 @@ constexpr std::string_view kLightTierSpanModel = kLightSpanModel;
 // SPAN de la tranche : rien en Économe (sauf Anime4K ou le modèle léger s'ils sont admis, P6.7), le modèle
 // du niveau au-dessus (level_span_model) ; les modèles légers, s'ils sont admis, dans les deux tranches du
 // bas ; Anime4K, s'il est admis, en Économe avant eux.
-void set_span(PlaySettings& out, Tier level, int work) {
+void set_span(ChainSettings& out, Tier level, int work) {
   const bool economy = level == Tier::Economy;
   const bool economy_upscales = kLightSpanInAuto || kAnime4kInAuto;
   out.upscale = !economy || economy_upscales;
@@ -173,7 +172,7 @@ int calibration_step_below(int height) {
 
 // Auto calibré : la chaîne mesurée (SPAN, sa hauteur, son modèle en FP16 ; RIFE en mode Instantané ou rien,
 // avec le modèle mesuré), adaptée à la source comme le reste d'Auto. SPAN en FP16.
-void follow_calibration(PlaySettings& out, Priority priority, const CalibratedChain& cal,
+void follow_calibration(ChainSettings& out, Priority priority, const CalibratedChain& cal,
                         const core::SourceInfo& source) {
   out.upscale = cal.span;
   // Sans SPAN, la calibration a mesuré la chaîne à la taille de la source (candidate_settings) : la hauteur
@@ -223,8 +222,8 @@ std::string_view level_rife_model(Tier level) {
 std::string_view key(Preset preset) {
   return kPresets[static_cast<std::size_t>(preset)].key;
 }
-std::string_view label(Preset preset) {
-  return i18n::tr_view(kPresets[static_cast<std::size_t>(preset)].label);
+std::string_view label_key(Preset preset) {
+  return kPresets[static_cast<std::size_t>(preset)].label;
 }
 std::optional<Preset> preset_from_key(std::string_view text) {
   for (const PresetName& entry : kPresets) {
@@ -235,8 +234,8 @@ std::optional<Preset> preset_from_key(std::string_view text) {
 std::string_view key(Priority priority) {
   return kPriorities[static_cast<std::size_t>(priority)].key;
 }
-std::string_view label(Priority priority) {
-  return i18n::tr_view(kPriorities[static_cast<std::size_t>(priority)].label);
+std::string_view label_key(Priority priority) {
+  return kPriorities[static_cast<std::size_t>(priority)].label;
 }
 std::optional<Priority> priority_from_key(std::string_view text) {
   for (const PriorityName& entry : kPriorities) {
@@ -267,14 +266,14 @@ std::optional<Tier> chain_level(Preset preset, Tier detected) {
   return std::nullopt;
 }
 
-PlaySettings apply_preset(const PlaySettings& settings, const Machine& machine,
-                          const core::SourceInfo& source) {
+ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine,
+                           const core::SourceInfo& source) {
   std::optional<Tier> level = chain_level(settings.preset, machine.tier);
   if (!level) return settings;
   // Une carte estimée Économe que la calibration a vue tenir SPAN suit la mesure, pas l'estimation.
   if (settings.preset == Preset::Auto && machine.calibrated && *level == Tier::Economy) level = Tier::Fast;
   const auto at = static_cast<std::size_t>(*level);
-  PlaySettings out = settings;
+  ChainSettings out = settings;
   const double display_hz = machine.display_hz > 0.0 ? machine.display_hz : 60.0;
 
   int work = level_work_height(*level, settings.priority,
@@ -340,12 +339,12 @@ PlaySettings apply_preset(const PlaySettings& settings, const Machine& machine,
 namespace {
 
 // Le réglage du demi-flot de GMFSS.
-bool gmfss_differs(const PlaySettings& a, const PlaySettings& b) {
+bool gmfss_differs(const ChainSettings& a, const ChainSettings& b) {
   return a.gmfss_half_flow != b.gmfss_half_flow;
 }
 
 // Les réglages avancés du mouvement que l'infobulle de Personnalisé promet de suivre (C23-06).
-bool motion_options_differ(const PlaySettings& a, const PlaySettings& b) {
+bool motion_options_differ(const ChainSettings& a, const ChainSettings& b) {
   return a.keep_poses != b.keep_poses || a.motion_precision != b.motion_precision ||
          a.rife_model != b.rife_model || a.motion_engine != b.motion_engine || a.rife_fused != b.rife_fused ||
          a.drba_fused != b.drba_fused || a.smooth_drawings != b.smooth_drawings ||
@@ -355,7 +354,7 @@ bool motion_options_differ(const PlaySettings& a, const PlaySettings& b) {
 
 }  // namespace
 
-bool preset_chain_differs(const PlaySettings& a, const PlaySettings& b) {
+bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b) {
   return a.upscale != b.upscale || a.work_height != b.work_height || a.downscale != b.downscale ||
          a.model != b.model || a.span_order != b.span_order || a.rife_auto != b.rife_auto ||
          a.rife_factor != b.rife_factor || a.rife_factor_den != b.rife_factor_den ||

@@ -20,8 +20,8 @@
 
 #include "app/play/engines/temporal_fix_model.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/live/chain_setup.h"
 #include "app/play/settings/paths.h"
-#include "chain/run/chain_setup.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 #include "kernels/spec/tfix_fused.h"

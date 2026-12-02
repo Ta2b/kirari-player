@@ -1,7 +1,7 @@
 // Les actions de l'utilisateur sur la chaîne ouverte (le contrat est dans chain.h) : raccourcis de séance,
 // pistes, réglages en direct du menu, réouvertures (moteurs, relance, épisode voisin, fichier glissé) et
 // bilan de fin de --stats.
-#include "chain/run/chain.h"
+#include "app/play/live/chain.h"
 
 #include <algorithm>
 #include <array>
@@ -18,6 +18,7 @@
 #include "app/play/session/episodes.h"
 #include "app/play/session/present_stats.h"
 #include "app/play/session/resume.h"
+#include "app/play/ui/chain_labels.h"
 #include "app/play/ui/visible_error.h"
 #include "audio/devices.h"
 #include "chain/plan/source_fit.h"

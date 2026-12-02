@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/engines/engine_install.h"
+#include "app/play/ui/chain_labels.h"
 #include "french_ui.h"
 
 using namespace kirari;

@@ -176,7 +176,7 @@ DistilDRBA ; présentation 4 206 images au lieu de 5 628 (les images tenues rest
 Case « Estimer le mouvement en 720p » (Vidéo > Interpolation ; `[interpolation] motion_720p` de `play.toml`),
 **décochée par défaut** : au-delà de 720 lignes de travail, RIFE mouvement estime le flot à la taille de travail.
 Cochée, il l'estime sur une copie réduite à 720 lignes (`kRifeMotionHeight`, `motion_size` dans
-`src/chain/run/chain_setup.cpp`), plus rapide. Recharge la chaîne. Avant ce réglage, la copie 720p était
+`src/app/play/live/chain_setup.cpp`), plus rapide. Recharge la chaîne. Avant ce réglage, la copie 720p était
 toujours faite ; Tatoub a choisi la taille de travail par défaut après la mesure ci-dessous.
 
 Origine : un panoramique lent (environ 1,3 px par image source en 1080p) ondule en 4.25 lite et pas en

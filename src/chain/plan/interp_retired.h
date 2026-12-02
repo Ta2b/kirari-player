@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include "app/play/settings/settings.h"
+#include "chain/plan/chain_settings.h"
 
 namespace kirari::app::play {
 
@@ -15,6 +15,6 @@ namespace kirari::app::play {
 std::string_view nearest_rife_model(std::string_view model);
 
 // play.toml relu : modèle retiré remplacé.
-void retire_interpolation(PlaySettings& settings);
+void retire_interpolation(ChainSettings& settings);
 
 }  // namespace kirari::app::play

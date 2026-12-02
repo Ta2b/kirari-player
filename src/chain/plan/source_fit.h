@@ -6,7 +6,7 @@
 #include <array>
 #include <cmath>
 
-#include "app/play/settings/settings.h"
+#include "chain/plan/chain_settings.h"
 
 namespace kirari::app::play {
 
@@ -28,7 +28,7 @@ inline bool anime_rate(double fps) {
 }
 
 // L'interpolation demandée et coupée pour cette source : sa cadence n'est pas celle d'un anime.
-inline bool motion_off_for_rate(const PlaySettings& s, double fps) {
+inline bool motion_off_for_rate(const ChainSettings& s, double fps) {
   return s.rife_factor >= 2 && !anime_rate(fps);
 }
 

@@ -35,6 +35,7 @@
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
 #include "app/play/system/updater.h"
+#include "app/play/ui/chain_labels.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
 #include "app/play/ui/wizard.h"

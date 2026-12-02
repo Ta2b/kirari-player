@@ -14,8 +14,8 @@
 #include <string>
 #include <string_view>
 
-#include "app/play/player/links.h"
-#include "app/play/session/frame_latency.h"
+#include "chain/run/frame_latency.h"
+#include "chain/run/stage_blame.h"
 #include "chain/run/upscale_stage.h"
 #include "core/log.h"
 #include "core/trace.h"

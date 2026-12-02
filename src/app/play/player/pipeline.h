@@ -64,16 +64,6 @@ struct PipelineConfig {
   subs::RendererOptions subs{.render_threads = 4};
 };
 
-// Ce que reçoit la fabrique du thread gpu.
-struct VideoStageInit {
-  const media::TrackInfo* track = nullptr;  // la piste vidéo choisie
-  RingSink* ring = nullptr;                 // boîte de main
-  std::function<void()> credit;             // rend une place au thread source
-  ThreadReport report;                      // refus et arrêt du thread
-  const MasterClock* clock = nullptr;       // horloge maître de la lecture ; vit plus longtemps que le thread
-};
-using VideoStageFactory = std::function<std::expected<std::unique_ptr<VideoStage>, Refusal>(VideoStageInit)>;
-
 class Pipeline {
  public:
   // Ce qu'open lit du fichier avant d'ouvrir quoi que ce soit : le démuxeur (find_stream_info), le télécinéma

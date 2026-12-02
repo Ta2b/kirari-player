@@ -12,6 +12,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/tracks.h"
+#include "app/play/ui/chain_labels.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_color_tabs.h"
 #include "app/play/ui/menu/settings_engines.h"
@@ -50,18 +51,18 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
           preset != Preset::Custom) {
         PlaySettings next = d;
         next.preset = preset;
-        d = apply_preset(
-            next,
-            Machine{.tier = detected,
-                    .display_height = choices.display_height,
-                    .display_hz = choices.display_hz,
-                    .explored_work_height = choices.explored_work_height,
-                    .explored_rife_model = choices.explored_rife_model,
-                    .calibrated = choices.calibrated,
-                    .display_width = choices.display_width,
-                    .span_fp8 = choices.span_fp8},
-            core::SourceInfo{
-                .width = choices.source_width, .height = choices.source_height, .fps = choices.source_fps});
+        d = with_chain(next, apply_preset(next,
+                                          Machine{.tier = detected,
+                                                  .display_height = choices.display_height,
+                                                  .display_hz = choices.display_hz,
+                                                  .explored_work_height = choices.explored_work_height,
+                                                  .explored_rife_model = choices.explored_rife_model,
+                                                  .calibrated = choices.calibrated,
+                                                  .display_width = choices.display_width,
+                                                  .span_fp8 = choices.span_fp8},
+                                          core::SourceInfo{.width = choices.source_width,
+                                                           .height = choices.source_height,
+                                                           .fps = choices.source_fps}));
       }
     }
     ImGui::EndCombo();

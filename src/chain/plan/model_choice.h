@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-#include "app/play/settings/settings.h"
+#include "chain/plan/chain_settings.h"
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/precision.h"
 #include "chain/plan/work_size.h"

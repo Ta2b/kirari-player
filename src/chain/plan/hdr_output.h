@@ -5,7 +5,7 @@
 
 #include <optional>
 
-#include "app/play/settings/settings.h"
+#include "chain/plan/chain_settings.h"
 
 namespace kirari::app::play {
 

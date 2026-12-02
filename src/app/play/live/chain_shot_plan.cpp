@@ -1,8 +1,8 @@
 // L'Auto plan par plan dans la chaîne (shot_plan.h, --shot-plan) : DistilDRBA chargé à côté de RIFE
 // mouvement, quand les deux peuvent servir la même forme de chaîne (variantes mouvement, warp après SPAN, à
 // la même taille d'estimation). L'étage gpu (upscale_shot.cpp) choisit ensuite plan par plan.
+#include "app/play/live/chain_setup.h"
 #include "app/play/settings/settings.h"
-#include "chain/run/chain_setup.h"
 #include "core/log.h"
 
 namespace kirari::app::play {

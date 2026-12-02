@@ -1,6 +1,6 @@
 // Les étages refusés qui ne coupent plus la lecture (décisions 6 et 10 ; A29-01, A31-04, A08-01, A08-16,
 // A31-05, A31-15) : ce que la préparation essaie selon les refus retenus.
-#include "chain/run/stage_fallback.h"
+#include "app/play/live/stage_fallback.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>

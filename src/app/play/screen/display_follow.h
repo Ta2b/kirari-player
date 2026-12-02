@@ -10,13 +10,13 @@
 
 #include <SDL3/SDL_video.h>
 
+#include "app/play/live/chain.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/screen/display_contract.h"
 #include "app/play/screen/display_probe.h"
 #include "app/play/screen/vrr_watch.h"
 #include "app/play/session/session.h"
 #include "chain/plan/auto_config.h"
-#include "chain/run/chain.h"
 
 namespace spdlog {
 class logger;

@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-#include "app/play/settings/settings.h"
+#include "chain/plan/chain_settings.h"
 #include "chain/plan/precision.h"
 
 namespace kirari::app::play {
@@ -19,7 +19,7 @@ namespace kirari::app::play {
 // celle de v1 (11 plans). tier : le cran que la lecture aura vraiment (model_tier, model_choice.h), pas celui
 // du réglage : un cran Qualité ou Performance dont le graphe manque retombe sur le modèle livré, celui que la
 // découpe connaît (A31-06).
-std::string rife_fused_declined(const PlaySettings& settings, bool backend_does_it, int rife_planes,
+std::string rife_fused_declined(const ChainSettings& settings, bool backend_does_it, int rife_planes,
                                 PrecisionTier tier);
 
 // La voie image du RIFE entier est la seule qualifiée pour Vulkan stable. L'option explicite du banc
@@ -30,7 +30,7 @@ bool rife_image_required(bool explicit_image, std::string_view backend_name);
 
 // Vide : DistilDRBA fusionné s'essaie. Sinon la raison, pour le journal. Le cran de précision se juge à part
 // (drba_tier), une fois le modèle trouvé.
-std::string drba_fused_declined(const PlaySettings& settings, bool backend_does_it);
+std::string drba_fused_declined(const ChainSettings& settings, bool backend_does_it);
 
 // Ce que DistilDRBA charge pour le cran demandé (A31-06, A31-07) :
 //  - Qualité avec son graphe « _fp32 » : ce graphe, en moteur entier ;

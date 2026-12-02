@@ -16,7 +16,7 @@ std::string_view nearest_rife_model(std::string_view model) {
   return model;
 }
 
-void retire_interpolation(PlaySettings& settings) {
+void retire_interpolation(ChainSettings& settings) {
   settings.rife_model = std::string(nearest_rife_model(settings.rife_model));
   if (settings.motion_engine == MotionEngine::Apple) settings.motion_engine = MotionEngine::Rife;
 }

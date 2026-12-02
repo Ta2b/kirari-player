@@ -5,6 +5,7 @@
 
 #include "app/play/player/problem_report.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/chain_labels.h"
 #include "chain/plan/auto_config.h"
 
 namespace kirari::app::play {
