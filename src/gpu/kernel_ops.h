@@ -158,6 +158,11 @@ class KernelOps {
   // fois leurs écritures achevées côté GPU : un import gardé retiendrait la mémoire du ring.
   virtual std::expected<void, Refusal> write_ring(const Tensor& rgb, const RingSlotDesc& slot,
                                                   const RingWrite& sync) = 0;
+  // Le grain AV1 que chaque écriture suivante d'un slot ajoute à l'image (docs/grain-av1.md) : celui de
+  // grain, à percent % de son amplitude, à la taille de la source source_w × source_h ; nul ou percent nul :
+  // aucun. Un backend qui ne sait pas l'ajouter l'ignore.
+  virtual void set_film_grain(const FilmGrainAv1* /*grain*/, int /*percent*/, int /*source_w*/,
+                              int /*source_h*/) {}
 
   // L'inverse de write_ring : l'image RGBA16 UNORM d'un slot (ou d'une image au même protocole) vers rgb, de
   // sa taille, chaque code c rendu c / 65535 et alpha ignoré. Attend wait_value (impaire : l'image écrite),

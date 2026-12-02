@@ -126,10 +126,6 @@ void PlaceboScreen::set_sample_aspect(double sar) {
   impl_->sample_aspect = std::isfinite(sar) && sar > 0.0 ? sar : 1.0;
 }
 
-void PlaceboScreen::set_grain(int percent) {
-  impl_->grain = std::clamp(percent, 0, 100);
-}
-
 void PlaceboScreen::set_finish(FinalScaler scaler, bool deband, int sharpness) {
   impl_->final_scaler = scaler;
   impl_->deband = deband;

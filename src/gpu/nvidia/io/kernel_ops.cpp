@@ -412,10 +412,25 @@ std::expected<void, Refusal> TensorRtBackend::read_ring(const RingSlotDesc& desc
   timing.begin(stream_);
   if (auto ok = cuda_check(launch_read_rgba16(params, stream_), "read_rgba16<<<>>>"); !ok) return ok;
   timing.end(stream_);
-  return finish_slot(**imported, sync);
+  return finish_slot(**imported, sync, false);
 }
 
-std::expected<void, Refusal> TensorRtBackend::finish_slot(const ImportedSlot& slot, const RingWrite& sync) {
+void TensorRtBackend::set_film_grain(const FilmGrainAv1* grain, int percent, int source_w, int source_h) {
+  grain_on_ = grain != nullptr && grain::prepare(*grain, percent, source_w, source_h, grain_);
+}
+
+std::expected<void, Refusal> TensorRtBackend::finish_slot(const ImportedSlot& slot, const RingWrite& sync,
+                                                          bool written) {
+  if (written && grain_on_) {
+    GpuTiming& timing = stage("grain AV1");
+    timing.begin(stream_);
+    if (auto ok = cuda_check(
+            grain::launch_grain(grain_, slot.surface(), slot.desc().width, slot.desc().height, stream_),
+            "grain_kernel<<<>>>");
+        !ok)
+      return ok;
+    timing.end(stream_);
+  }
   return slot.signal(sync.signal_value, stream_);
 }
 

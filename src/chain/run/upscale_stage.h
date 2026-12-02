@@ -138,6 +138,9 @@ struct UpscaleSetup {
   // Le filtre qui lit les images au warp de la variante mouvement de RIFE (PlaySettings::cubic_warp).
   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
   bool pan_lock = false;  // mouvement d'ensemble au même warp (PlaySettings::pan_lock, spec/warp_pan.h)
+  // Le grain AV1 des sources, ajouté à l'écriture du ring à ce pourcentage (--grain, docs/grain-av1.md) ; 0 :
+  // aucun.
+  int grain_percent = 0;
   std::vector<RingSlotDesc> slots;  // ring de render, à la taille de sortie de SPAN
   // Le grade avant le warp (source_grade.h) : chaque source gradée une fois, à sa sortie de SPAN quand le
   // warp le suit, ou sur sa copie sans SPAN (warps_spanned) ; nullptr : l'écran grade chaque image affichée.

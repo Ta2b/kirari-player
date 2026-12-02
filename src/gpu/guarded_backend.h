@@ -91,6 +91,9 @@ class GuardedKernelOps final : public KernelOps {
                                           const RingWrite& sync) override {
     return guarded_detail::call("write_ring", [&] { return in_->write_ring(rgb, slot, sync); });
   }
+  void set_film_grain(const FilmGrainAv1* grain, int percent, int source_w, int source_h) override {
+    in_->set_film_grain(grain, percent, source_w, source_h);
+  }
   std::expected<void, Refusal> read_ring(const RingSlotDesc& slot, const RingWrite& sync,
                                          const Tensor& rgb) override {
     return guarded_detail::call("read_ring", [&] { return in_->read_ring(slot, sync, rgb); });
