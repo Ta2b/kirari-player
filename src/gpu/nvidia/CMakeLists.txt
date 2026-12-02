@@ -181,18 +181,30 @@ if(kirari_tensorrt_commands)
   add_custom_target(kirari_tensorrt_local_assets ${kirari_tensorrt_commands} VERBATIM)
   add_dependencies(kirari_backend_tensorrt kirari_tensorrt_local_assets)
 endif()
-# L'empreinte des sources du RIFE natif (noyaux, réseau, essai) entre dans l'identité du verdict gardé de son
-# essai (verdict/rife_native_verdict.h) : des noyaux changés refont l'essai. Une source modifiée refait la configuration.
+# L'empreinte du code d'un ensemble de sources : commentaires de ligne, inclusions, #pragma once et blancs ôtés, une
+# empreinte par fichier, triées. Un déplacement, un commentaire ou une mise en forme ne la changent pas ; une
+# ligne de code, si. Une source modifiée refait la configuration.
+function(kirari_code_digest out)
+  set(digests "")
+  foreach(file ${ARGN})
+    file(READ "${file}" text)
+    string(REGEX REPLACE "//[^\n]*" "" text "${text}")
+    string(REGEX REPLACE "#include[^\n]*" "" text "${text}")
+    string(REGEX REPLACE "#pragma once" "" text "${text}")
+    string(REGEX REPLACE "[ \t\r\n]+" " " text "${text}")
+    string(SHA256 digest "${text}")
+    list(APPEND digests "${digest}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
+  endforeach()
+  list(SORT digests)
+  string(SHA256 all "${digests}")
+  set(${out} "${all}" PARENT_SCOPE)
+endfunction()
+# Le code du RIFE natif (noyaux, réseau, essai, warp) entre dans l'identité du verdict gardé de son essai
+# (verdict/rife_native_verdict.h) : des noyaux changés refont l'essai, un rangement non.
 file(GLOB kirari_rife_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/*"
   "${CMAKE_CURRENT_SOURCE_DIR}/verdict/rife_*" "${CMAKE_CURRENT_SOURCE_DIR}/kernels/warp/warp.*")
-list(SORT kirari_rife_native_files)
-set(kirari_rife_native_digest "")
-foreach(file ${kirari_rife_native_files})
-  file(SHA256 "${file}" kirari_file_digest)
-  string(APPEND kirari_rife_native_digest "${kirari_file_digest}")
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
-endforeach()
-string(SHA256 kirari_rife_native_digest "${kirari_rife_native_digest}")
+kirari_code_digest(kirari_rife_native_digest ${kirari_rife_native_files})
 string(SUBSTRING "${kirari_rife_native_digest}" 0 16 kirari_rife_native_digest)
 set_property(SOURCE nets/rife/backend.cpp APPEND PROPERTY
   COMPILE_DEFINITIONS KIRARI_RIFE_NATIVE_SOURCES="${kirari_rife_native_digest}")
@@ -203,17 +215,15 @@ file(GLOB kirari_gmfss_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DI
   "${CMAKE_CURRENT_SOURCE_DIR}/verdict/gmfss_*" "${CMAKE_CURRENT_SOURCE_DIR}/verdict/rife_native*"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/stream.*"
   "${PROJECT_SOURCE_DIR}/src/prepare/gmfss_*")
-list(SORT kirari_gmfss_native_files)
-file(SHA256 "${CMAKE_CURRENT_LIST_FILE}" kirari_gmfss_build_digest)
-set(kirari_gmfss_native_digest "${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_CUDA_COMPILER_VERSION}|${CMAKE_CUDA_ARCHITECTURES}|${kirari_gmfss_build_digest}|${CMAKE_CXX_FLAGS}|${CMAKE_CUDA_FLAGS}")
+# Les options de compilation des noyaux remplacent l'empreinte de ce fichier : déplacer une source n'y change
+# rien.
+get_target_property(kirari_kernel_options kirari_backend_tensorrt_kernels COMPILE_OPTIONS)
+set(kirari_gmfss_native_digest "${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_CUDA_COMPILER_VERSION}|${CMAKE_CUDA_ARCHITECTURES}|${kirari_kernel_options}|${CMAKE_CXX_FLAGS}|${CMAKE_CUDA_FLAGS}")
 foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
   string(APPEND kirari_gmfss_native_digest "|${CMAKE_CXX_FLAGS_${config}}|${CMAKE_CUDA_FLAGS_${config}}")
 endforeach()
-foreach(file ${kirari_gmfss_native_files})
-  file(SHA256 "${file}" kirari_file_digest)
-  string(APPEND kirari_gmfss_native_digest "${kirari_file_digest}")
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
-endforeach()
+kirari_code_digest(kirari_gmfss_code_digest ${kirari_gmfss_native_files})
+string(APPEND kirari_gmfss_native_digest "${kirari_gmfss_code_digest}")
 string(SHA256 kirari_gmfss_native_digest "${kirari_gmfss_native_digest}")
 set_property(SOURCE verdict/gmfss_trial.cpp APPEND PROPERTY
   COMPILE_DEFINITIONS KIRARI_GMFSS_NATIVE_SOURCES="${kirari_gmfss_native_digest}"
