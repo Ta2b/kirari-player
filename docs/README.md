@@ -12,6 +12,7 @@ comment construire et tester, les pièges). Ensuite, selon le sujet :
 | [`moteurs.md`](moteurs.md) | Moteurs des réseaux : Vulkan et TensorRT hybride CUDA ; livraison de TensorRT et migration des anciens choix |
 | [`interpolation.md`](interpolation.md) | Les quatre modèles : DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25 et GMFSS Fortuna Union seul (TensorRT) |
 | [`grain-av1.md`](grain-av1.md) | Grain AV1 : décoder sans, resynthétiser à l'affichage (`--grain-split`, essai) ; mesures qui décident |
+| [`aplats.md`](aplats.md) | Aplats (piste C, M9) : la part de l'image qu'un agrandissement simple rend comme SPAN ; outil et première mesure |
 | [`auto-libre.md`](auto-libre.md) | Mode Auto de l'interpolation : Rapide et Stable (le § 3, mesures d'octobre 2026, est historique) |
 | [`hdr-anime.md`](hdr-anime.md) | Le grade HDR anime guidé ; la sortie HDR ou SDR qui suit le système |
 | [`luts.md`](luts.md) | Les LUT 3D du grade (le choix des looks n'est plus dans le menu) |
