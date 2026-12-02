@@ -55,7 +55,6 @@ inline constexpr TrialOption kTrialOptions[]{
     // GMFSS et GMFlow.
     {"--no-gmfss-native",        Trial::Secours, "2027-01-05", "docs/moteurs.md"},
     {"--no-gmfss-feature-reuse", Trial::Secours, "2027-01-05", "docs/moteurs.md"},
-    {"--gmfss-budget",           Trial::Essai,   "2026-12-15", "docs/interpolation.md"},
     // L'ordonnancement et l'anneau (ADR 0017 : voies, réserve).
     {"--lanes",                  Trial::Essai,   "2026-12-22", "docs/adr/0017-runtime-et-arborescence.md"},
     {"--ring-rgb10a2",           Trial::Essai,   "2027-01-15", "docs/decisions.md"},
