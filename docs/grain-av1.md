@@ -41,6 +41,29 @@ images : il en reste un bruit déformé, différent d'une image à l'autre.
 - **Sources sans grain de synthèse** (H.264, HEVC, AV1 sans paramètres) : rien ne change. L'estimation d'un grain
   pour ces sources (M8) reste hors de cette étape.
 
+## Premier jet mesuré (2 décembre 2026, branche `claude/grain-av1`)
+
+Clip AV1 fabriqué (SVT-AV1 `film-grain=20`, Re:Zero 18), capture 2560×1440, écart-type du résidu fin dans les
+aplats, en niveaux 8 bits :
+- grain du décodeur à la source : 0,91, neutre (R 0,89, V 0,77, B 1,05) ;
+- chaîne actuelle, grain appliqué au décodage : 0,85, contre 0,83 sans grain. TemporalFix et SPAN l'effacent ;
+- rendu par libplacebo sur l'image RGB du ring : sans profondeur de bits, la moyenne baisse de 42 niveaux.
+  Avec 16 bits, l'amplitude se compte mal : 5 fois trop faible sans correction, 19 fois trop forte avec
+  2^(16 − profondeur). Le grain sort vert (R 8,6, V 23,6, B 15,4), parce que le vert y tient la luminance.
+
+Conclusion : le grain AV1 doit se synthétiser dans l'espace YCbCr de la source, à sa profondeur, et non sur le
+RGB de l'écran. Deux conditions :
+- **après le warp**, pour qu'aucun mélange de deux images ne l'étale : à l'écriture de l'image dans le ring
+  (CUDA) ;
+- **avant le grade HDR**, dans le domaine SDR BT.709 de la source. Quand le grade a lieu avant le warp
+  (`source_grade.h`), l'écriture reçoit une image déjà gradée : il faut alors l'y appliquer avant le grade.
+  Sinon, si un grade intervient, en repasser par le domaine de la source.
+
+La forme visée : une synthèse AV1 exacte en CUDA, avec les gabarits filtrés calculés sur l'hôte par image
+source (73 × 82 en luminance, quelques dixièmes de milliseconde), les décalages par bloc de 32 × 32 et la
+fonction d'échelle. Elle est appliquée à la résolution de la source puis agrandie au plus proche, pour garder
+la taille du grain. Référence : le grain de FFmpeg (`libavcodec/aom_film_grain.c`) à 100 %.
+
 ## Étapes
 
 1. Le décodage sans grain et la table des paramètres par `SourceId`, derrière une option d'essai. Seul, il
