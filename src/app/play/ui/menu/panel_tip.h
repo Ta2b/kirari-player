@@ -24,9 +24,12 @@ struct TipParts {
 };
 TipParts split_tip(std::string_view text);
 
-// L'infobulle du dernier élément, après un court délai, même grisé. title : le nom du réglage (vide : sans
-// titre). body passe par split_tip.
-void tip(const char* title, std::string_view body, Apply apply = Apply::Live);
+// L'infobulle du dernier élément, après un court délai, même grisé : posée sous l'élément (au-dessus en bas
+// de l'écran), avec une flèche vers lui, elle ne suit pas la souris et reste tant que l'élément est survolé.
+// title : le nom du réglage (vide : sans titre). body passe par split_tip. unavailable : pourquoi l'élément
+// est grisé, dit dans l'infobulle plutôt qu'en note sous lui.
+void tip(const char* title, std::string_view body, Apply apply = Apply::Live,
+         std::string_view unavailable = {});
 // Sans titre ni repère : une phrase seule (notes, choix d'une liste).
 void tip(const char* body);
 inline void tip(const std::string& body) {

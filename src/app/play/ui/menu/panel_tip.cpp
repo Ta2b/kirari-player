@@ -123,9 +123,40 @@ TipParts split_tip(std::string_view text) {
   return parts;
 }
 
-void tip(const char* title, std::string_view body, Apply apply) {
+namespace {
+
+// La bulle sous l'élément survolé, ou au-dessus dans le bas de l'écran ; rend la pointe de la flèche.
+struct Anchor {
+  ImVec2 tip;
+  bool above = false;
+};
+Anchor place_below_item() {
+  const ImVec2 lo = ImGui::GetItemRectMin();
+  const ImVec2 hi = ImGui::GetItemRectMax();
+  const float arrow = ImGui::GetFontSize() * 0.5F;
+  const ImGuiViewport* view = ImGui::GetMainViewport();
+  const bool above = hi.y > view->WorkPos.y + view->WorkSize.y * 0.6F;
+  const float x = std::min(lo.x + arrow * 3.0F, (lo.x + hi.x) * 0.5F);
+  ImGui::SetNextWindowPos(ImVec2(lo.x, above ? lo.y - arrow : hi.y + arrow), ImGuiCond_Always,
+                          ImVec2(0.0F, above ? 1.0F : 0.0F));
+  return {.tip = ImVec2(x, above ? lo.y - 1.0F : hi.y + 1.0F), .above = above};
+}
+
+// La flèche de la bulle vers l'élément, au premier plan, de la couleur du fond de la bulle.
+void draw_arrow(const Anchor& anchor) {
+  const float arrow = ImGui::GetFontSize() * 0.5F;
+  const float base = anchor.above ? anchor.tip.y - arrow : anchor.tip.y + arrow;
+  ImGui::GetForegroundDrawList()->AddTriangleFilled(anchor.tip, ImVec2(anchor.tip.x - arrow, base),
+                                                    ImVec2(anchor.tip.x + arrow, base),
+                                                    ImGui::GetColorU32(ImGuiCol_PopupBg));
+}
+
+}  // namespace
+
+void tip(const char* title, std::string_view body, Apply apply, std::string_view unavailable) {
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) return;
   const TipParts parts = split_tip(body);
+  const Anchor anchor = place_below_item();
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0F, 12.0F));
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0F, 4.0F));
   ImGui::BeginTooltip();
@@ -142,6 +173,13 @@ void tip(const char* title, std::string_view body, Apply apply) {
   if (!parts.text.empty()) {
     if (!first) gap();
     ImGui::TextWrapped("%s", french_spaces(parts.text).c_str());
+    first = false;
+  }
+  if (!unavailable.empty()) {
+    if (!first) gap();
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("%s", french_spaces(i18n::tr_format("Unavailable: {}", unavailable)).c_str());
+    ImGui::PopStyleColor();
     first = false;
   }
   if (!parts.speed.empty() || !parts.quality.empty()) {
@@ -174,6 +212,7 @@ void tip(const char* title, std::string_view body, Apply apply) {
   ImGui::PopTextWrapPos();
   ImGui::EndTooltip();
   ImGui::PopStyleVar(2);
+  draw_arrow(anchor);
 }
 
 void tip(const char* body) {

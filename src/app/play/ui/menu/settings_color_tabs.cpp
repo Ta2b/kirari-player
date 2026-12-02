@@ -9,6 +9,7 @@
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "render/grade_params.h"
 
@@ -159,21 +160,31 @@ void hdr_page(PlaySettings& d, const SettingsChoices& choices) {
     panel::tip(i18n::tr("Peak (nits)"),
                i18n::tr("In content nits: KDE shows them brighter (× its SDR brightness / 203)."));
 #endif
+    // Grisés sur une source HDR, la raison dans l'infobulle.
+    const std::string_view source_hdr =
+        choices.source_hdr ? std::string_view(i18n::tr("the source is already HDR")) : std::string_view();
+    const PlaySettings defaults;
     ImGui::BeginDisabled(choices.source_hdr);
     panel::cell();
     const std::string white_id = panel::left(i18n::tr("Surface white"));
-    panel::slider_int(white_id.c_str(), &d.surface_white, kSurfaceWhite.lo, kSurfaceWhite.hi,
-                      std::format("{} %", d.surface_white));
+    {
+      const panel::BoldIf bold(d.surface_white != defaults.surface_white);
+      panel::slider_int(white_id.c_str(), &d.surface_white, kSurfaceWhite.lo, kSurfaceWhite.hi,
+                        std::format("{} %", d.surface_white));
+    }
     panel::live_preview();
+    panel::reset_on_right_click(d.surface_white, defaults.surface_white);
     panel::tip(i18n::tr("Surface white"),
                i18n::tr("How bright walls and skin are. Lower makes the picture calmer and lets lights stand "
-                        "out more; they still reach the peak. Recommended: 60 %."));
-    panel::cell();
-    ImGui::Checkbox(i18n::tr("Limit rapid flashes"), &d.flash_guard);
-    panel::tip(i18n::tr("Limit rapid flashes"),
-               i18n::tr("Dims bursts of more than three flashes a second for one second, for photosensitive "
-                        "viewers. Recommended: on."));
+                        "out more; they still reach the peak. Recommended: 60 %."),
+               panel::Apply::Live, source_hdr);
+    panel::slider_ends(i18n::tr("Calm"), i18n::tr("Bright"));
     ImGui::EndDisabled();
+    panel::cell();
+    panel::check(i18n::tr("Limit rapid flashes"), d.flash_guard, defaults.flash_guard,
+                 {.body = i18n::tr("Dims bursts of more than three flashes a second for one second, for "
+                                   "photosensitive viewers. Recommended: on."),
+                  .unavailable = source_hdr});
     panel::end_grid();
   }
   panel::end_group();  // l'encadré se ferme dans la zone grisée
@@ -183,26 +194,27 @@ void hdr_page(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Grade"));
   // Rien du grade ne tourne sur une source déjà HDR. Le grade avant le warp et le look en une table n'ont
   // pas de case : toujours pris là où ils s'appliquent (source_grade.h, look_table.h).
-  ImGui::BeginDisabled(choices.source_hdr);
+  const std::string_view source_hdr =
+      choices.source_hdr ? std::string_view(i18n::tr("the source is already HDR")) : std::string_view();
+  const PlaySettings defaults;
   const bool grid = panel::begin_grid("##grade");
   if (grid) panel::cell();
-  ImGui::Checkbox(i18n::tr("Skin from faces (test)"), &d.face_skin);
-  panel::tip(
-      i18n::tr("Skin from faces (test)"),
-      i18n::tr(
-          "Warm lamps in scenes with faces light up again, instead of being toned down like skin. A trial: "
-          "some faces can be missed. Quality impact: minor gain, not yet judged. Recommended: off."),
-      panel::Apply::Reload);
+  panel::check(i18n::tr("Skin from faces (test)"), d.face_skin, defaults.face_skin,
+               {.body = i18n::tr(
+                    "Warm lamps in scenes with faces light up again, instead of being toned down like skin. "
+                    "A trial: some faces can be missed. Quality impact: minor gain, not yet judged. "
+                    "Recommended: off."),
+                .apply = panel::Apply::Reload,
+                .unavailable = source_hdr});
   if (grid) panel::cell();
-  ImGui::Checkbox(i18n::tr("Enhance local glows"), &d.experimental.effect_glow);
-  panel::tip(i18n::tr("Enhance local glows"),
-             i18n::tr("Gives more room to glows that stand out from their surroundings. Applies to playback "
-                      "and export."),
-             panel::Apply::Reload);
+  panel::check(
+      i18n::tr("Enhance local glows"), d.experimental.effect_glow, defaults.experimental.effect_glow,
+      {.body = i18n::tr("Gives more room to glows that stand out from their surroundings. Applies to "
+                        "playback and export."),
+       .apply = panel::Apply::Reload,
+       .unavailable = source_hdr});
   if (grid) panel::end_grid();
-  ImGui::EndDisabled();
   if (ImGui::Button(i18n::tr("Defaults##hdr"))) {
-    const PlaySettings defaults;
     d.true_hdr_peak = defaults.true_hdr_peak;
     d.surface_white = defaults.surface_white;
     d.flash_guard = defaults.flash_guard;
