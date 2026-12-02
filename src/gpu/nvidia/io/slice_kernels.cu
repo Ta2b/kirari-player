@@ -383,15 +383,33 @@ __global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm) ingest_area(
   store_rgb(p, x, y, area_at(p, x, y));
 }
 
-__global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) write_rgba16(WriteParams p) {
-  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  if (x >= p.width || y >= p.height) return;
+__device__ __forceinline__ void write_pixel(const WriteParams& p, int x, int y) {
   const std::size_t plane = static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height);
   const std::size_t i =
       static_cast<std::size_t>(y) * static_cast<std::size_t>(p.width) + static_cast<std::size_t>(x);
   const auto* in = static_cast<const __half*>(p.rgb);
   store_ring(p.surface, x, y, in[i], in[plane + i], in[2 * plane + i]);
+}
+
+__global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) write_rgba16(WriteParams p) {
+  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
+  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
+  if (x >= p.width || y >= p.height) return;
+  write_pixel(p, x, y);
+}
+
+__global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm)
+    write_rgba16_untiled(WriteParams p, const std::uint32_t* core, int tile_w, int tile_h, int cols,
+                         int rows) {
+  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
+  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
+  if (x >= p.width || y >= p.height) return;
+  const int tx = x / tile_w, ty = y / tile_h;
+  if (tx < cols && ty < rows) {
+    const auto t = static_cast<unsigned>(ty * cols + tx);
+    if (((__ldg(core + (t >> 5U)) >> (t & 31U)) & 1U) != 0U) return;  // la queue l'a écrit
+  }
+  write_pixel(p, x, y);
 }
 
 __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) read_rgba16(ReadParams p) {
@@ -505,6 +523,14 @@ cudaError_t launch_ingest(const IngestParams& given, cudaStream_t stream) {
   ingest_rows<<<grid_for(params.out_width, params.height), block, 0, stream>>>(params);
   if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;
   ingest_columns<<<out, block, 0, stream>>>(params);
+  return cudaGetLastError();
+}
+
+cudaError_t launch_write_rgba16_untiled(const WriteParams& params, const std::uint32_t* core, int tile_w,
+                                        int tile_h, int cols, int rows, cudaStream_t stream) {
+  if (core == nullptr || tile_w < 1 || tile_h < 1 || cols < 1 || rows < 1) return cudaErrorInvalidValue;
+  write_rgba16_untiled<<<grid_for(params.width, params.height), dim3(kBlock, kBlock), 0, stream>>>(
+      params, core, tile_w, tile_h, cols, rows);
   return cudaGetLastError();
 }
 

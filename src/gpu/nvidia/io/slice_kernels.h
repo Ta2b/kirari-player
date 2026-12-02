@@ -107,6 +107,10 @@ struct WriteParams {
 };
 
 cudaError_t launch_write_rgba16(const WriteParams& params, cudaStream_t stream);
+// write_rgba16 hors des tuiles calculées du SPAN par tuiles : un pixel dont la tuile (tile_w × tile_h pixels
+// de sortie, cols × rows tuiles, ligne par ligne) a son bit à 1 dans core est déjà écrit par la queue.
+cudaError_t launch_write_rgba16_untiled(const WriteParams& params, const std::uint32_t* core, int tile_w,
+                                        int tile_h, int cols, int rows, cudaStream_t stream);
 
 // L'inverse : un emplacement RGBA16 relu dans un tenseur RGB FP16 (le grade avant le warp,
 // KernelOps::read_ring). Chaque code c rend c / 65535, arrondi en FP16 ; alpha ignoré.
