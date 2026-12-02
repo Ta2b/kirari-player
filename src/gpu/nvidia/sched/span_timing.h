@@ -1,9 +1,9 @@
 // Le temps du SPAN FP8 (et de sa variante à accumulateur f16) contre celui du SPAN FP16 de TensorRT, pour la
-// porte de vitesse de la dérivation (tensorrt_span_derive.cpp, C02-01) : les trois mesurés de la même façon,
+// porte de vitesse de la dérivation (nets/span/backend.cpp, C02-01) : les trois mesurés de la même façon,
 // dans le même processus, sur le même flux.
 //
 //   - FP8 comme en lecture : le corps du réseau rejoué par un graphe CUDA, la queue lancée en direct
-//     (span_fp8_engine.cpp) ; TensorRT par TrtEngine::enqueue, qui rejoue aussi son graphe dès le troisième
+//     (nets/span/engine.cpp) ; TensorRT par TrtEngine::enqueue, qui rejoue aussi son graphe dès le troisième
 //     lancement ;
 //   - des événements CUDA autour de chaque lot, chaque retour vérifié (C02-06) : un événement qui échoue
 //     refuse la mesure, il ne compte pas 0 ms ;

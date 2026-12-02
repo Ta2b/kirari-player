@@ -1,4 +1,4 @@
-// Le SPAN entier en FP16, par les mêmes convolutions CUTLASS que le réseau FP8 (span_fp8_net.h) mais sans
+// Le SPAN entier en FP16, par les mêmes convolutions CUTLASS que le réseau FP8 (nets/span/net.h) mais sans
 // aucune quantification : la référence de la dérivation native du paquet « .span8 »
 // (docs/span-fp8-cutlass.md). Elle sert deux fois : à relever le maximum de |valeur| de chacun des 25
 // tenseurs que le réseau FP8 quantifie (la calibration, sur des images réelles : mêmes définitions que
@@ -16,7 +16,7 @@
 #include <memory>
 #include <string>
 
-#include "gpu/nvidia/span_fp8_net.h"
+#include "gpu/nvidia/nets/span/net.h"
 
 namespace kirari::gpu::cuda {
 

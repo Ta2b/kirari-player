@@ -1,4 +1,3 @@
-#pragma once
 // Noyaux du SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/span-native16.md), écrits sans CUTLASS : une
 // seule famille de convolutions, mma.sync m16n8k16 FP16 avec sommes en f16 ou en f32 (Acc).
 //
@@ -15,15 +14,21 @@
 //   kPixel : to_pixel, DepthToSpace(4) fondu, sortie NCHW FP16 et/ou emplacement de l'anneau.
 // Entrées : kNhwc (une ou plusieurs sources NHWC sommées sur K : conv_cat lit les quatre tenseurs sans
 // concaténation) ou kImage (conv_1 : l'image NCHW FP16 dégroupée au chargement, 12 canaux + 4 nuls).
-// Le noyau (conv_kernel) et sa boucle à poids partagés sont dans span_native_conv.cuh.
+// Le noyau (conv_kernel) et sa boucle à poids partagés sont dans nets/span/native.cuh.
+
+#pragma once
+
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <cuda_fp8.h>
 #include <cuda_runtime_api.h>
+#include <type_traits>
 #include <vector>
 
 #include "gpu/nvidia/io/pixel_kernels.cuh"
 #include "gpu/nvidia/io/ring_surface.h"
+
+// --- native16_kernels ---
 
 namespace kirari::gpu::cuda::span_native {
 
@@ -496,3 +501,344 @@ inline std::vector<std::uint32_t> pack(const std::uint16_t* w, int cout, int tap
 }
 
 }  // namespace kirari::gpu::cuda::span_native
+
+// --- native_conv ---
+
+// La convolution des noyaux natifs du SPAN (docs/span-native16.md) : conv_kernel, sur les aides de
+// nets/span/native.cuh, et sa boucle à poids partagés (accumulate_shared, « Poids partagés »).
+
+namespace kirari::gpu::cuda::span_native {
+
+// accumulate, poids partagés : les poids d'un pas k (weight_stage_bytes) arrivent une fois par bloc dans la
+// mémoire partagée (wbuf : deux pas, celui qu'on lit et celui qui arrive) au lieu d'une fois par warp depuis
+// le L2, où quatre warps relisaient 74 Ko par tuile à 64 canaux ; une barrière par pas. La tuile est rangée
+// selon Tile<Cin, true>. Mêmes sommes dans le même ordre : sortie identique au bit près.
+template <int Cin, int Cout, int Taps, Acc A>
+__device__ __forceinline__ void accumulate_shared(Frag<A> (&acc)[kMF][Cout / 8], const __half* s,
+                                                  const uint4* w, std::uint32_t wbuf, int ks0, int warp,
+                                                  int lane) {
+  using T = Tile<Cin, true>;
+  constexpr int kHalo = Taps == 9 ? 1 : 0, kSW = kTW + 2 * kHalo;
+  constexpr int kKC = Cin / 16, kNP = Cout / 16, kKS = Taps * kKC, kStage = kNP * 32;  // uint4 par pas
+  static_assert(kStage <= kThreads, "un uint4 des poids d'un pas par fil au plus");
+  const std::uint32_t tile = smem_u32(s);
+  // Le pas ks des poids vers sa place (ks % 2) : un uint4 par fil.
+  const bool stager = static_cast<int>(threadIdx.x) < kStage;
+  const std::uint32_t to = wbuf + static_cast<std::uint32_t>(threadIdx.x) * 16;
+  const uint4* from = w + static_cast<long>(ks0) * kStage + threadIdx.x;
+  if (stager) cp_async16(to, from, true);
+  // ldmatrix.x4 : la lane l donne la ligne l % 16 du fragment, demi-K l / 16.
+  const int row = warp * kRows * kSW + (lane & 15), half = lane >> 4;
+#pragma unroll 1
+  for (int tap = 0; tap < Taps; ++tap) {
+    const int dy = tap / 3, dx = tap - dy * 3;
+    int pixel[kMF];
+#pragma unroll
+    for (int f = 0; f < kMF; ++f) pixel[f] = row + ((f >> 1) + dy) * kSW + 16 * (f & 1) + dx;
+#pragma unroll
+    for (int kc = 0; kc < kKC; ++kc) {
+      const int ks = tap * kKC + kc;
+      cp_async_wait_all();
+      __syncthreads();  // le pas ks est là ; plus personne ne lit le pas ks - 1, sa place est libre
+      if (stager && ks + 1 < kKS)
+        cp_async16(to + static_cast<std::uint32_t>(((ks + 1) & 1) * kStage * 16), from + (ks + 1) * kStage,
+                   true);
+      uint4 b[kNP];
+#pragma unroll
+      for (int np = 0; np < kNP; ++np)
+        b[np] = lds128(wbuf + static_cast<std::uint32_t>(((ks & 1) * kStage + np * 32 + lane) * 16));
+      std::uint32_t a[kMF][4];
+#pragma unroll
+      for (int f = 0; f < kMF; ++f)
+        ldmatrix4(a[f], tile + static_cast<std::uint32_t>(T::at(pixel[f], 2 * kc + half)));
+#pragma unroll
+      for (int f = 0; f < kMF; ++f)
+#pragma unroll
+        for (int np = 0; np < kNP; ++np) {
+          acc[f][2 * np].mma(a[f], b[np].x, b[np].y);
+          acc[f][2 * np + 1].mma(a[f], b[np].z, b[np].w);
+        }
+    }
+  }
+}
+
+template <int Cout, Acc A, bool CacheV = false, bool Rolling = false>
+__device__ __forceinline__ void gate_tile(const Frag<A> (&acc)[kMF][Cout / 8], __half* s, const Params& p,
+                                          int ty0, int tx0, int warp, int lane, bool& hit) {
+  // x de la tuile au pas Cout + 8, puis la 1×1 rangée (Cout² demi-flottants) juste après.
+  const std::uint32_t w1s = smem_u32(s) + static_cast<std::uint32_t>(kTH * kTW * (Cout + 8) * 2);
+  load_nhwc<Cout, 0, false, kTH, Rolling>(s, p.skip, Cout, p.fh, p.fw, ty0, tx0, p.skip_row_mask);
+  for (int i = static_cast<int>(threadIdx.x); i < Cout * Cout / 8; i += kThreads)
+    cp_async16(w1s + static_cast<std::uint32_t>(i * 16), p.w1 + i, true);
+  cp_async_wait_all();
+  __syncthreads();
+  gate<Cout, A, CacheV>(acc, s, w1s, p, warp, lane, hit);
+}
+
+// La fin d'une convolution, une fois les sommes dans acc et la mémoire partagée libre : épilogue (porte ou
+// biais et Relu) vers s, puis l'écriture. Commune à conv_kernel et à wino_kernel (nets/span/wino.cuh).
+template <int Cout, Mode M, bool Relu, Acc A, bool CacheV = false, bool Rolling = false,
+          bool PackedNoStatus = false>
+__device__ __forceinline__ void finish(const Frag<A> (&acc)[kMF][Cout / 8], __half* s, const Params& p,
+                                       int ty0, int tx0, int warp, int lane) {
+  bool hit = false;  // une somme f16 débordée (sums)
+  if constexpr (M == Mode::kGate) {
+    gate_tile<Cout, A, CacheV, Rolling>(acc, s, p, ty0, tx0, warp, lane, hit);
+  } else {
+    if constexpr (PackedNoStatus) {
+      static_assert(A == Acc::kF16 && M == Mode::kPlain);
+      if (p.overflow == nullptr) {
+        plain<Cout, Relu, A, true>(acc, s, p.bias, warp, lane, hit);
+      } else {
+        plain<Cout, Relu, A>(acc, s, p.bias, warp, lane, hit);
+      }
+    } else {
+      plain<Cout, Relu, A>(acc, s, p.bias, warp, lane, hit);
+    }
+  }
+  // Rare : plusieurs fils écrivent la même valeur, sans atomique (note_overflow du FP8).
+  if constexpr (A == Acc::kF16)
+    if (hit && p.overflow != nullptr) *reinterpret_cast<volatile int*>(p.overflow) = 1;
+  __syncthreads();
+  if constexpr (M == Mode::kPixel)
+    store_pixel(s, p, ty0, tx0);
+  else
+    store_nhwc<Cout, kTH, Rolling>(s, p, ty0, tx0);
+}
+
+template <int Cin, int Cout, int Taps, int Sources, Src From, Mode M, bool Shared>
+inline constexpr bool kCompactDirect = Cin == 48 && Cout == 48 && Taps == 9 && Sources == 1 &&
+                                       From == Src::kNhwc && M == Mode::kPlain && !Shared;
+
+// Une convolution entière. Sources : 1 (kImage, ou une NHWC), ou 4 (conv_cat, K = 4 · Cin). Shared : les
+// poids partagés (accumulate_shared), leurs deux pas juste après la tuile.
+template <int Cin, int Cout, int Taps, int Sources, Src From, Mode M, bool Relu, Acc A, bool Shared = false,
+          bool CacheV = false, bool Rolling = false, bool Compact = false, bool PackedNoStatus = false>
+__global__ void __launch_bounds__(kThreads) conv_kernel(Params p) {
+  static_assert(Cin % 16 == 0 && Cout % 16 == 0, "canaux par 16");
+  static_assert(M != Mode::kGate || Cin == Cout, "la porte suit une conv carrée");
+  static_assert(!Compact || kCompactDirect<Cin, Cout, Taps, Sources, From, M, Shared>);
+  constexpr int kHalo = Taps == 9 ? 1 : 0;
+  extern __shared__ __align__(16) unsigned char smem_raw[];
+  auto* s = reinterpret_cast<__half*>(smem_raw);
+  const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
+  const int first = Rolling && p.mask != nullptr ? p.y0 & ~(kTH - 1) : p.y0;
+  const int ty0 = first + static_cast<int>(blockIdx.y) * kTH, tx0 = static_cast<int>(blockIdx.x) * kTW;
+  if (p.mask != nullptr) {  // tout le bloc sort ensemble, avant la première barrière
+    const unsigned tile_row = Rolling ? static_cast<unsigned>(ty0 / kTH) : blockIdx.y;
+    const unsigned tile = tile_row * gridDim.x + blockIdx.x;
+    if (((__ldg(p.mask + (tile >> 5U)) >> (tile & 31U)) & 1U) == 0U) return;
+  }
+
+  Frag<A> acc[kMF][Cout / 8];
+#pragma unroll
+  for (int f = 0; f < kMF; ++f)
+#pragma unroll
+    for (int nt = 0; nt < Cout / 8; ++nt) acc[f][nt].clear();
+
+#pragma unroll 1
+  for (int src = 0; src < Sources; ++src) {
+    if (src > 0) __syncthreads();  // la source d'avant n'est plus lue
+    if constexpr (From == Src::kImage) {
+      load_image(s, p.in[0], p.fh, p.fw, ty0, tx0);
+    } else {
+      // Pas p.in[src] : un indice inconnu à la compilation copie le tableau des paramètres sur la pile.
+      const __half* from = src == 0 ? p.in[0] : src == 1 ? p.in[1] : src == 2 ? p.in[2] : p.in[3];
+      int row_mask = -1;
+      if constexpr (Rolling)
+        row_mask = src == 0   ? p.input_row_mask[0]
+                   : src == 1 ? p.input_row_mask[1]
+                   : src == 2 ? p.input_row_mask[2]
+                              : p.input_row_mask[3];
+      load_nhwc<Cin, kHalo, Shared, kTH, Rolling, Compact>(s, from, p.in_ld != 0 ? p.in_ld : Cin, p.fh, p.fw,
+                                                           ty0, tx0, row_mask);
+      cp_async_wait_all();
+    }
+    __syncthreads();
+    if constexpr (Shared) {
+      constexpr int kTile = (kTH + 2 * kHalo) * (kTW + 2 * kHalo) * Tile<Cin, true>::kPitch * 16;
+      accumulate_shared<Cin, Cout, Taps, A>(acc, s, p.w, smem_u32(s) + kTile, src * Taps * (Cin / 16), warp,
+                                            lane);
+    } else {
+      accumulate<Cin, Cout, Taps, A, Compact>(acc, s, p.w, src * Taps * (Cin / 16), warp, lane);
+    }
+  }
+  __syncthreads();  // la tuile d'entrée n'est plus lue : la mémoire partagée reçoit la sortie
+  finish<Cout, M, Relu, A, CacheV, Rolling, PackedNoStatus>(acc, s, p, ty0, tx0, warp, lane);
+}
+
+}  // namespace kirari::gpu::cuda::span_native
+
+// --- native_gate_cat ---
+
+namespace kirari::gpu::cuda::span_native {
+
+// Première source de conv_cat. Les quatre mots du fragment A sont chargés selon le même ordre
+// m16k16 que gate les assemble en registres. La mémoire partagée garde la sortie Half de la porte.
+template <int C>
+__device__ __forceinline__ void cat_first_source(Frag<Acc::kF16> (&acc)[kMF][C / 8], const Params& cat,
+                                                 int ty0, int tx0, int warp, int lane) {
+  const int g = lane >> 2, t = lane & 3;
+#pragma unroll
+  for (int kc = 0; kc < C / 16; ++kc) {
+    uint4 weights[C / 16];
+#pragma unroll
+    for (int np = 0; np < C / 16; ++np) weights[np] = __ldg(cat.w + (kc * (C / 16) + np) * 32 + lane);
+#pragma unroll
+    for (int f = 0; f < kMF; ++f) {
+      const int y = ty0 + warp * kRows + (f >> 1);
+      const int x = tx0 + 16 * (f & 1) + g;
+      const int ch = kc * 16 + 2 * t;
+      std::uint32_t a[4] = {};
+      // S0 est aussi la sortie finale de cat. Les lectures de la tuile précèdent les écritures et
+      // restent sur les charges globales ordinaires, puisque le tampon est modifié par le noyau.
+      if (y < cat.fh && x < cat.fw) {
+        const __half* p = cat.in[0] + (static_cast<long>(y) * cat.fw + x) * C + ch;
+        a[0] = *reinterpret_cast<const std::uint32_t*>(p);
+        a[2] = *reinterpret_cast<const std::uint32_t*>(p + 8);
+      }
+      if (y < cat.fh && x + 8 < cat.fw) {
+        const __half* p = cat.in[0] + (static_cast<long>(y) * cat.fw + x + 8) * C + ch;
+        a[1] = *reinterpret_cast<const std::uint32_t*>(p);
+        a[3] = *reinterpret_cast<const std::uint32_t*>(p + 8);
+      }
+#pragma unroll
+      for (int np = 0; np < C / 16; ++np) {
+        acc[f][2 * np].mma(a, weights[np].x, weights[np].y);
+        acc[f][2 * np + 1].mma(a, weights[np].z, weights[np].w);
+      }
+    }
+  }
+}
+
+// Dernière 3×3 et porte, puis la 1×1 conv_cat. La sortie de la porte est sa deuxième source et ne
+// quitte pas la mémoire partagée. Le reste du calcul est dans l'ordre de conv_kernel.
+template <int C, bool Shared = false>
+__global__ void __launch_bounds__(kThreads) gate_cat_kernel(Params last, Params cat) {
+  extern __shared__ __align__(16) unsigned char smem_raw[];
+  auto* s = reinterpret_cast<__half*>(smem_raw);
+  const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
+  const int y = cat.y0 + static_cast<int>(blockIdx.y) * kTH, x = static_cast<int>(blockIdx.x) * kTW;
+  {
+    Frag<Acc::kF16> acc[kMF][C / 8];
+#pragma unroll
+    for (auto& row : acc)
+#pragma unroll
+      for (auto& fragment : row) fragment.clear();
+    load_nhwc<C, 1, Shared>(s, last.in[0], C, last.fh, last.fw, y, x);
+    cp_async_wait_all();
+    __syncthreads();
+    if constexpr (Shared) {
+      constexpr int kTileBytes = (kTH + 2) * (kTW + 2) * Tile<C, true>::kPitch * 16;
+      accumulate_shared<C, C, 9, Acc::kF16>(acc, s, last.w, smem_u32(s) + kTileBytes, 0, warp, lane);
+    } else {
+      accumulate<C, C, 9, Acc::kF16>(acc, s, last.w, 0, warp, lane);
+    }
+    __syncthreads();
+    bool hit = false;
+    gate_tile<C, Acc::kF16>(acc, s, last, y, x, warp, lane, hit);
+  }
+  __syncthreads();
+
+  Frag<Acc::kF16> acc[kMF][C / 8];
+#pragma unroll
+  for (auto& row : acc)
+#pragma unroll
+    for (auto& fragment : row) fragment.clear();
+  cat_first_source<C>(acc, cat, y, x, warp, lane);
+  accumulate<C, C, 1, Acc::kF16>(acc, s, cat.w, C / 16, warp, lane);
+  for (int i = 2; i < 4; ++i) {
+    __syncthreads();
+    const __half* from = i == 2 ? cat.in[2] : cat.in[3];
+    load_nhwc<C, 0>(s, from, C, cat.fh, cat.fw, y, x);
+    cp_async_wait_all();
+    __syncthreads();
+    accumulate<C, C, 1, Acc::kF16>(acc, s, cat.w, i * (C / 16), warp, lane);
+  }
+  __syncthreads();
+  finish<C, Mode::kPlain, false, Acc::kF16>(acc, s, cat, y, x, warp, lane);
+}
+
+}  // namespace kirari::gpu::cuda::span_native
+
+// --- native_vertical_cat ---
+
+namespace kirari::gpu::cuda::span_native::vertical {
+
+// La porte reste en mémoire partagée. Les trois autres tranches sont déjà en NHWC.
+// Les lectures ordinaires permettent à cat.in[0] et cat.out de désigner le même tampon.
+
+template <int C>
+__device__ __forceinline__ void gather_cat(std::uint32_t (&a)[4], const __half* in, const Params& cat, int x,
+                                           int y, int ch) {
+  const __half* row = in + static_cast<long>(y) * cat.fw * C + ch;
+  if (x < cat.fw) {
+    a[0] = *reinterpret_cast<const unsigned*>(row + x * C);
+    a[2] = *reinterpret_cast<const unsigned*>(row + x * C + 8);
+  }
+  if (x + 8 < cat.fw) {
+    a[1] = *reinterpret_cast<const unsigned*>(row + (x + 8) * C);
+    a[3] = *reinterpret_cast<const unsigned*>(row + (x + 8) * C + 8);
+  }
+}
+
+template <int C>
+__device__ __forceinline__ void fused_cat(__half* s, const Params& cat, int x0, int y0, int warp, int lane) {
+  constexpr int kKC = C / 16, kPitch = C + 8;
+  const int g = lane >> 2, t = lane & 3, y = y0 + warp;
+  constexpr int kWidth = 32;
+  const auto saddr = smem_u32(s);
+  const auto base = saddr + static_cast<unsigned>(((warp * kWidth + (lane & 15)) * kPitch + (lane >> 4) * 8) *
+                                                  sizeof(__half));
+  Frag<Acc::kF16> acc[2][C / 8];
+#pragma unroll
+  for (auto& row : acc)
+#pragma unroll
+    for (auto& frag : row) frag.clear();
+  const auto multiply = [&](auto source_index) {
+    constexpr int src = decltype(source_index)::value;
+#pragma unroll
+    for (int kc = 0; kc < kKC; ++kc) {
+      std::uint32_t a[2][4]{};
+#pragma unroll
+      for (int f = 0; f < 2; ++f) {
+        if constexpr (src == 1) {
+          ldmatrix4(a[f], base + static_cast<unsigned>((f * 16 * kPitch + kc * 16) * sizeof(__half)));
+        } else if (y >= cat.y0 && y < row_end(cat)) {
+          gather_cat<C>(a[f], cat.in[src], cat, x0 + f * 16 + g, y, kc * 16 + t * 2);
+        }
+      }
+#pragma unroll
+      for (int np = 0; np < kKC; ++np) {
+        const uint4 w = __ldg(cat.w + ((((src * kKC + kc) * kKC) + np) * 32 + lane));
+#pragma unroll
+        for (int f = 0; f < 2; ++f) {
+          acc[f][2 * np].mma(a[f], w.x, w.y);
+          acc[f][2 * np + 1].mma(a[f], w.z, w.w);
+        }
+      }
+    }
+  };
+  multiply(std::integral_constant<int, 0>{});
+  multiply(std::integral_constant<int, 1>{});
+  multiply(std::integral_constant<int, 2>{});
+  multiply(std::integral_constant<int, 3>{});
+  __syncwarp();
+#pragma unroll
+  for (int n = 0; n < C / 8; ++n) {
+    const int ch = n * 8 + t * 2;
+    const auto bias = __ldg(reinterpret_cast<const float2*>(cat.bias + ch));
+#pragma unroll
+    for (int f = 0; f < 2; ++f)
+#pragma unroll
+      for (int h = 0; h < 2; ++h) {
+        bool hit = false;
+        const auto v = sums(acc[f][n], h, hit);
+        const int x = f * 16 + g + h * 8;
+        *reinterpret_cast<__half2*>(s + (warp * kWidth + x) * kPitch + ch) =
+            to_half2(v.x + bias.x, v.y + bias.y);
+      }
+  }
+}
+
+}  // namespace kirari::gpu::cuda::span_native::vertical

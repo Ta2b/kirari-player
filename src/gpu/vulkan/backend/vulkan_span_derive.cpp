@@ -1,5 +1,5 @@
 // La dérivation native du paquet « .span8 » sous Vulkan (Backend::derive_span_fp8, docs/span-fp8-cutlass.md)
-// : ce que tensorrt_span_derive.cpp fait par les noyaux CUTLASS, ici par les réseaux du moteur Vulkan, sur le
+// : ce que nets/span/backend.cpp fait par les noyaux CUTLASS, ici par les réseaux du moteur Vulkan, sur le
 // graphe du paquet (net_span8.h). Pour une carte à matrices coopératives FP8 (RDNA 4, Target::matrix_f8).
 //
 //   1. La référence FP16 (le graphe sans arrondi E4M3) passe les images de calibration et relève le maximum
