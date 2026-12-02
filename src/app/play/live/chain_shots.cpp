@@ -1,6 +1,6 @@
 // La pré-analyse des plans dans la lecture : le contrat est dans chain_shots.h. Ici, en plus : la variante du
 // cache, la part faite gardée à l'arrêt, et le calage de l'analyse sur la lecture.
-#include "chain/run/chain_shots.h"
+#include "app/play/live/chain_shots.h"
 
 #include <algorithm>
 #include <atomic>
@@ -11,11 +11,11 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/live/chain.h"
 #include "app/play/player/latest_writer.h"
 #include "app/play/player/options.h"
 #include "app/play/player/pumped_task.h"
 #include "chain/plan/hdr_output.h"
-#include "chain/run/chain.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 #include "media/shot_cache.h"

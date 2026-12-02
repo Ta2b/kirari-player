@@ -1,7 +1,7 @@
 // La préparation d'une ouverture de la chaîne (le contrat est dans chain_setup.h) : faits du rapport,
 // décodeur, étiquettes des moteurs, prepare_chain qui retient chaque étage refusé et réessaie sans lui, puis
 // le chargement du backend, de SPAN et de DistilDRBA (RIFE et GMFSS : chain_rife.cpp, chain_gmfss.cpp).
-#include "chain/run/chain_setup.h"
+#include "app/play/live/chain_setup.h"
 
 #include <algorithm>
 #include <format>

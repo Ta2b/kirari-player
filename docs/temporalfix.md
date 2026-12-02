@@ -53,7 +53,7 @@ savoir. Stabiliser avant l'interpolation aide aussi RIFE : moins de bruit, des f
   bords et les époques s'appliquent aux deux à la fois. Idée reprise de libaji (`src/native/tfix.cpp`,
   commit `1fea490`), écrite sur nos propres découpes ; aucune ligne reprise. Retour en arrière : `--debug --no-tfix-cache`
   reconstruit le graphe en un seul moteur, chaque image encodée à chaque passe (même sortie).
-- `src/chain/run/chain_temporal.cpp` : la construction et le chargement des deux moteurs (TensorRT, voie
+- `src/app/play/live/chain_temporal.cpp` : la construction et le chargement des deux moteurs (TensorRT, voie
   Upscale). Un refus laisse la lecture sans elle, retenu pour la séance.
 - `src/app/play/temporal_window.*` : les tampons bruts gardés par pts et le choix des sept images.
 - `src/chain/run/upscale_temporal.cpp` : `ingest_source` passe par TemporalFix quand il est chargé ; ses
@@ -106,7 +106,7 @@ la RTX.
 
 ## Fusionné (lot B, étapes 2 et 3)
 
-Sous TensorRT, le lecteur essaie d'abord TemporalFix fusionné (`src/chain/run/chain_temporal.cpp`), et ne
+Sous TensorRT, le lecteur essaie d'abord TemporalFix fusionné (`src/app/play/live/chain_temporal.cpp`), et ne
 retombe sur le graphe à cache de l'encodeur que s'il est refusé (la raison au journal, le refus retenu pour la
 séance) ; « Annuler et regarder » ou une vidéo glissée pendant sa construction ne lancent pas ce graphe. `--debug --no-tfix-fused`
 garde ce graphe, pour la mesure ABAB ; `--debug --no-tfix-cache` prend le graphe en un morceau.

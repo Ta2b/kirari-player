@@ -31,13 +31,15 @@ kirari_add_module(app
     play/ui/menu/card_advice.cpp play/ui/menu/chain_choices.cpp
     play/ui/menu/host_choices.cpp play/screen/host_facts.cpp
     play/player/model_lookup.cpp play/engines/motion_model.cpp
-    # chain/run/ : la chaîne qui tourne image par image (étages, anneaux, interpolation)
-    ../chain/run/chain.cpp ../chain/run/chain_gmfss.cpp ../chain/run/chain_half.cpp
-    ../chain/run/chain_hdr.cpp ../chain/run/chain_retreat.cpp ../chain/run/chain_rife.cpp
-    ../chain/run/chain_setup.cpp ../chain/run/chain_shot_plan.cpp ../chain/run/chain_shots.cpp
-    ../chain/run/chain_stats.cpp ../chain/run/chain_temporal.cpp ../chain/run/chain_upscaler.cpp
-    ../chain/run/motion_cut.cpp ../chain/run/pair_marks.cpp ../chain/run/rife_plan.cpp
-    ../chain/run/ring_stage.cpp ../chain/run/ring_watcher.cpp ../chain/run/stage_fallback.cpp
+    # live/ : la chaîne dans le lecteur (ouverture, bascule, retraits, garde du mouvement, statistiques)
+    play/live/chain.cpp play/live/chain_gmfss.cpp play/live/chain_half.cpp
+    play/live/chain_hdr.cpp play/live/chain_retreat.cpp play/live/chain_rife.cpp
+    play/live/chain_setup.cpp play/live/chain_shot_plan.cpp play/live/chain_shots.cpp
+    play/live/chain_stats.cpp play/live/chain_temporal.cpp play/live/chain_upscaler.cpp
+    play/live/motion_cut.cpp play/live/stage_fallback.cpp
+    # src/chain/run/ : les étages image par image (agrandissement, interpolation, anneau)
+    ../chain/run/pair_marks.cpp ../chain/run/rife_plan.cpp
+    ../chain/run/ring_stage.cpp ../chain/run/ring_watcher.cpp
     ../chain/run/temporal_window.cpp ../chain/run/upscale_ahead.cpp ../chain/run/upscale_drba.cpp
     ../chain/run/upscale_early.cpp ../chain/run/upscale_fate.cpp ../chain/run/upscale_gmfss.cpp
     ../chain/run/upscale_half.cpp ../chain/run/upscale_late.cpp ../chain/run/upscale_motion.cpp

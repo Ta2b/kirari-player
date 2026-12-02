@@ -15,6 +15,7 @@
 
 #include "app/play/engines/backend_library.h"
 #include "app/play/engines/span_int8.h"
+#include "app/play/live/stage_fallback.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/settings/settings.h"
@@ -23,7 +24,6 @@
 #include "chain/plan/model_choice.h"
 #include "chain/run/live_settings.h"
 #include "chain/run/ring_stage.h"
-#include "chain/run/stage_fallback.h"
 #include "chain/run/upscale_stage.h"
 #include "core/clock.h"
 #include "core/frame.h"

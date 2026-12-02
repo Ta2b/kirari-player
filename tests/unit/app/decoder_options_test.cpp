@@ -4,7 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "chain/run/chain_setup.h"
+#include "app/play/live/chain_setup.h"
 #include "core/gpu_device.h"
 #include "media/hw_api.h"
 

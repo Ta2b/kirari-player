@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/live/stage_fallback.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player.h"
 #include "app/play/screen/display_edid.h"
@@ -29,7 +30,6 @@
 #include "chain/plan/anime_shots.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/run/live_settings.h"
-#include "chain/run/stage_fallback.h"
 #include "core/types.h"
 #include "gpu/kernel_ops.h"
 #include "media/demuxer.h"
