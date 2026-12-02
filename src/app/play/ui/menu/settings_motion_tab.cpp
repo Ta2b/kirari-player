@@ -544,11 +544,6 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
                i18n::tr("Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
                         "Turning it off restores the stricter quality check."),
                panel::Apply::Reload);
-    ImGui::Checkbox(i18n::tr("Direct GMFSS splats (test)"), &d.experimental.gmfss_direct_splats);
-    panel::tip(i18n::tr("Direct GMFSS splats (test)"),
-               i18n::tr("Writes the warped features directly into GridNet on compatible NVIDIA RTX 40 "
-                        "cards at 1080p. Turning it off restores the separate layout conversion."),
-               panel::Apply::Reload);
     panel::end_group();
     ImGui::EndDisabled();
   }
@@ -566,13 +561,6 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
                "RIFE only; Smooth held drawings replaces it."));
   pair_scale_checkbox(d);
   strong_middle_checkbox(d);
-  if (choices.tensor_cores && d.motion_engine == MotionEngine::Rife) {
-    ImGui::Checkbox(i18n::tr("Packed 4K RIFE warp (test)"), &d.experimental.packed_warp);
-    panel::tip(i18n::tr("Packed 4K RIFE warp (test)"),
-               i18n::tr("Speeds up cubic 4K warping with RIFE at ×3 and above on RTX 40 GPUs. "
-                        "Uses up to 127 MiB of extra video memory and keeps the same pixels."),
-               panel::Apply::Reload);
-  }
   panel::end_group();
   ImGui::EndDisabled();
   panel::end_boxes();
