@@ -26,10 +26,10 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/chain/plan/factor.h"
-#include "app/play/chain/plan/work_size.h"
 #include "app/play/session/cadence_watch.h"
 #include "app/play/session/present_level.h"
+#include "chain/plan/factor.h"
+#include "chain/plan/work_size.h"
 #include "core/profile.h"
 #include "core/types.h"
 

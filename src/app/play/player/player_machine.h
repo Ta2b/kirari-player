@@ -9,13 +9,13 @@
 #include <SDL3/SDL_video.h>
 
 #include "app/play/bench/auto_bench.h"
-#include "app/play/chain/plan/auto_config.h"
-#include "app/play/chain/plan/calibrated_chain.h"
-#include "app/play/chain/plan/gpu_tier.h"
-#include "app/play/chain/run/chain.h"
 #include "app/play/engines/backend_library.h"
 #include "app/play/player/options.h"
 #include "app/play/settings/settings.h"
+#include "chain/plan/auto_config.h"
+#include "chain/plan/calibrated_chain.h"
+#include "chain/plan/gpu_tier.h"
+#include "chain/run/chain.h"
 #include "core/engines.h"
 #include "core/settings.h"
 

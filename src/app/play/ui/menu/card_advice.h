@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include "app/play/chain/plan/gpu_tier.h"
+#include "chain/plan/gpu_tier.h"
 
 namespace kirari::app::play {
 

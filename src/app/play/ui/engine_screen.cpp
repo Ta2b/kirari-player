@@ -22,7 +22,6 @@
 #include <SDL3/SDL_timer.h>
 
 #include "app/play/bench/machine_calibration.h"
-#include "app/play/chain/plan/gpu_tier.h"
 #include "app/play/engines/engine_downloads.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
@@ -39,6 +38,7 @@
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
 #include "app/play/ui/wizard.h"
+#include "chain/plan/gpu_tier.h"
 #include "core/clock.h"
 #include "core/keys.h"
 #include "core/log.h"

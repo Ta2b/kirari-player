@@ -18,10 +18,10 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/chain/plan/anime4k_choice.h"
-#include "app/play/chain/plan/chain_shape.h"
 #include "app/play/settings/settings_refuse.h"
 #include "app/play/ui/ui_scale.h"
+#include "chain/plan/anime4k_choice.h"
+#include "chain/plan/chain_shape.h"
 #include "core/utf8_path.h"
 #include "render/cube_lut.h"
 

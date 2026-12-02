@@ -20,9 +20,9 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/chain/run/upscale_stage.h"
-#include "app/play/chain/run/video_stage.h"
 #include "app/play/player/pipeline.h"
+#include "chain/run/upscale_stage.h"
+#include "chain/run/video_stage.h"
 #include "core/frame.h"
 #include "core/ring.h"
 #include "gpu/backend.h"

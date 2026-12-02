@@ -237,7 +237,7 @@ ainsi de prendre du retard sur des images que personne ne verra.
 
 ### Écran et cadence (`core/pacing.h`)
 
-L'écran se lit dans `app/play/screen/host_facts.h` (relevés de l'écran) ; la sortie HDR ou SDR se décide dans `app/play/chain/plan/hdr_output.h` (`system_hdr`) et `display_edid.h` (OLED, pic).
+L'écran se lit dans `app/play/screen/host_facts.h` (relevés de l'écran) ; la sortie HDR ou SDR se décide dans `chain/plan/hdr_output.h` (`system_hdr`) et `display_edid.h` (OLED, pic).
 Sur un écran fixe, `lock_factor()` donne le facteur qui cale k vsyncs par image et
 `vsync_lock()` la vitesse de lecture qui rattrape l'écart, à facteur fixe ; l'Auto vise les instants de
 présentation (`core/free_grid.h`).

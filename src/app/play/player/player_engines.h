@@ -14,10 +14,6 @@
 #include <span>
 #include <string>
 
-#include "app/play/chain/plan/model_choice.h"
-#include "app/play/chain/run/chain.h"
-#include "app/play/chain/run/chain_shots.h"
-#include "app/play/chain/run/stage_fallback.h"
 #include "app/play/engines/backend_library.h"
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/engine_install.h"
@@ -34,6 +30,10 @@
 #include "app/play/ui/controls.h"
 #include "app/play/ui/loading_settings.h"
 #include "app/play/ui/ui.h"
+#include "chain/plan/model_choice.h"
+#include "chain/run/chain.h"
+#include "chain/run/chain_shots.h"
+#include "chain/run/stage_fallback.h"
 #include "core/clock.h"
 #include "core/settings.h"
 #include "gpu/backend.h"

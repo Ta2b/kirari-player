@@ -1,4 +1,4 @@
-#include "app/play/chain/plan/model_choice.h"
+#include "chain/plan/model_choice.h"
 
 #include <algorithm>
 #include <array>

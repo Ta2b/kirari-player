@@ -21,9 +21,9 @@
 #include <string_view>
 #include <utility>
 
-#include "app/play/chain/plan/chain_shape.h"
-#include "app/play/chain/run/pair_marks.h"
 #include "app/play/session/present_level.h"
+#include "chain/plan/chain_shape.h"
+#include "chain/run/pair_marks.h"
 #include "core/inbox.h"
 #include "core/messages.h"
 #include "core/ring.h"

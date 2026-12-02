@@ -9,7 +9,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keyboard.h>
 
-#include "app/play/chain/run/chain.h"
+#include "chain/run/chain.h"
 #include "core/charconv.h"
 #include "core/log.h"
 #include "export/encoder_choice.h"

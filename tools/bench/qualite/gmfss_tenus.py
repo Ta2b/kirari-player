@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vidéo côte à côte des dessins tenus lissés (« Lisser les dessins tenus », smooth_hold_u de src/app/play/chain/run/rife_plan.h)
+"""Vidéo côte à côte des dessins tenus lissés (« Lisser les dessins tenus », smooth_hold_u de src/chain/run/rife_plan.h)
 par RIFE 4.26 et par GMFSS Fortuna Union : l'usage pour lequel GMFSS est recommandé (entre deux dessins distincts d'un
 anime en deux ou en trois), où aucune vraie image intermédiaire n'existe. Seul l'œil juge.
 

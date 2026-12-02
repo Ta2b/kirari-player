@@ -11,7 +11,6 @@
 
 #include <SDL3/SDL_video.h>
 
-#include "app/play/chain/plan/hdr_output.h"
 #include "app/play/engines/engine_install.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
@@ -20,6 +19,7 @@
 #include "app/play/screen/system_peak.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/first_run.h"
+#include "chain/plan/hdr_output.h"
 
 namespace kirari::app::play {
 

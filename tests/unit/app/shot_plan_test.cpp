@@ -1,6 +1,6 @@
-// L'Auto plan par plan (app/play/chain/plan/shot_plan.h) : le choix de chaque plan sur son rythme, l'héritage
+// L'Auto plan par plan (chain/plan/shot_plan.h) : le choix de chaque plan sur son rythme, l'héritage
 // des plans trop courts ou sans coupe devant, et le livre que lit l'étage gpu.
-#include "app/play/chain/plan/shot_plan.h"
+#include "chain/plan/shot_plan.h"
 
 #include <memory>
 #include <optional>

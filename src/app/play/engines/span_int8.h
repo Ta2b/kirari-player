@@ -31,7 +31,7 @@
 #include <string_view>
 #include <vector>
 
-#include "app/play/chain/plan/precision.h"
+#include "chain/plan/precision.h"
 #include "core/types.h"
 
 namespace kirari::media {

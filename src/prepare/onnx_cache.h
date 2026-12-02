@@ -1,4 +1,4 @@
-// Garder la sortie d'un encodeur d'une passe à l'autre (TemporalFix, app/play/chain/run/temporal_fix.h) : le
+// Garder la sortie d'un encodeur d'une passe à l'autre (TemporalFix, chain/run/temporal_fix.h) : le
 // graphe encode chacune de ses sept images (un lot de sept, convolutions image par image) avant de les
 // aligner. Une image lue par sept passes de suite était encodée sept fois. La découpe en fait deux modèles :
 //

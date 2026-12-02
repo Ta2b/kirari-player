@@ -31,8 +31,8 @@
 #include <vector>
 
 #include "app/play/bench/auto_bench_run.h"
-#include "app/play/chain/plan/auto_config.h"
 #include "app/play/settings/settings.h"
+#include "chain/plan/auto_config.h"
 
 namespace kirari::app::play {
 
