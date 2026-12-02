@@ -1,4 +1,4 @@
-#include "app/play/chain/plan/auto_config.h"
+#include "chain/plan/auto_config.h"
 
 #include <string>
 

@@ -10,7 +10,6 @@
 
 #include <imgui.h>
 
-#include "app/play/chain/plan/source_fit.h"
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/gmfss_model.h"
 #include "app/play/export/export_job.h"
@@ -19,6 +18,7 @@
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
 #include "app/play/ui/visible_error.h"
+#include "chain/plan/source_fit.h"
 #include "core/auto_limits.h"
 
 namespace kirari::app::play {

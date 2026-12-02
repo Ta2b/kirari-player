@@ -29,7 +29,7 @@ struct CachedShots {
 // La version de l'analyse (A42-10) : les seuils de la découpe, la grille et le limiteur de flashs. Elle monte
 // à chaque changement qui donnerait d'autres plans ; un fichier d'une autre version se refait, comme celui
 // d'un autre chemin de décodage (`variant` : 0 logiciel, 1 NVDEC réduit, qui ne mesurent pas la même image ;
-// app/play/chain/run/chain_shots.cpp y ajoute le gain des flashs et la recherche des visages).
+// chain/run/chain_shots.cpp y ajoute le gain des flashs et la recherche des visages).
 inline constexpr std::uint32_t kShotAnalysis = 7;
 inline constexpr std::size_t kShotCacheKeep = 400;  // fichiers gardés
 

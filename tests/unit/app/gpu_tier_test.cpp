@@ -1,4 +1,4 @@
-#include "app/play/chain/plan/gpu_tier.h"
+#include "chain/plan/gpu_tier.h"
 
 #include <algorithm>
 #include <array>

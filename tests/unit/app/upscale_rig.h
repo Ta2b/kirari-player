@@ -12,9 +12,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain/run/live_settings.h"
-#include "app/play/chain/run/upscale_stage.h"
 #include "app/play/player/options.h"
+#include "chain/run/live_settings.h"
+#include "chain/run/upscale_stage.h"
 #include "core/clock.h"
 #include "stage_rig.h"
 

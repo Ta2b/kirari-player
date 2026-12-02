@@ -14,7 +14,6 @@
 
 #include "app/play/bench/auto_bench.h"
 #include "app/play/bench/auto_bench_run.h"
-#include "app/play/chain/plan/auto_config.h"
 #include "app/play/engines/span_auto.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/problem_report.h"
@@ -24,6 +23,7 @@
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/ui_scale.h"
 #include "app/play/ui/visible_error.h"
+#include "chain/plan/auto_config.h"
 #include "core/log.h"
 #include "core/thread.h"
 #include "core/utf8_path.h"

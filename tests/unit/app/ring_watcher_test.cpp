@@ -1,6 +1,6 @@
 // Le veilleur d'écriture (ring_watcher.h) sur un vrai appareil Vulkan (lavapipe suffit) : un sémaphore
 // timeline signalé par l'hôte depuis un autre thread tient lieu de l'écriture de gpu.
-#include "app/play/chain/run/ring_watcher.h"
+#include "chain/run/ring_watcher.h"
 
 #include <atomic>
 #include <chrono>

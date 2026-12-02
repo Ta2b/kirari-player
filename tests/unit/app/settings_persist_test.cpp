@@ -15,9 +15,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain/run/chain.h"
 #include "app/play/settings/invalid_copies.h"
 #include "app/play/settings/settings.h"
+#include "chain/run/chain.h"
 
 namespace kirari::app::play {
 namespace {

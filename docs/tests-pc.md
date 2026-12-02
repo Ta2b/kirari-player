@@ -117,7 +117,7 @@ caches relevés avant `c7` (tolérance de P2.45) sont ignorés par le script : i
   avec et sans la case. Relever avec `--stats` le coût par image et les paires en retard, et
   comparer à l'œil les images intermédiaires (traits, bords d'objets rapides) : sans la case,
   SPAN nettoie le warp ; avec, il ne passe qu'une fois par image source.
-- **SPAN réutilisé sur les dessins tenus** (lot A, `src/app/play/chain/run/upscale_reuse.h`) : avec ou sans
+- **SPAN réutilisé sur les dessins tenus** (lot A, `src/chain/run/upscale_reuse.h`) : avec ou sans
   interpolation, TemporalFix compris. Le journal de fin dit « SPAN repris : r sur n images (p %) », avec la
   série la plus longue, les arrêts à la limite (24 de suite) et à l'ancre (paire tenue, écart à l'ancre
   au-delà du seuil), puis les paires mesurées par pire bloc : beaucoup entre 0,7 et 2 niveaux, c'est du

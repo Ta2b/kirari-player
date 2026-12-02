@@ -10,12 +10,12 @@ de calcul qui l'exécute (TensorRT hybride CUDA ou Vulkan) est un autre choix : 
 |---|---|---|---|---|
 | RIFE (4.22 lite, 4.25) | `rife` | oui, par défaut | oui | `src/app/play/rife_*`, `kernels/spec/rife*` |
 | DistilDRBA | `distil_drba` | oui | oui | `kernels/spec/distil_drba.h` |
-| GMFSS Fortuna Union | `gmfss_union` | NVIDIA RTX (TensorRT) | oui, même moteur | `src/app/play/chain/run/upscale_gmfss.cpp` |
+| GMFSS Fortuna Union | `gmfss_union` | NVIDIA RTX (TensorRT) | oui, même moteur | `src/chain/run/upscale_gmfss.cpp` |
 
 ## Cadences interpolées (11/2026)
 
 Demande de Tatoub : l'interpolation ne tourne qu'à une cadence d'anime, 23,976, 24, 25, 29,97 ou 30 i/s, à 0,5 %
-près (`anime_rate`, `src/app/play/chain/plan/source_fit.h`). Une source à 50, 59,94 ou 60 i/s (jeu, captation, vidéo déjà
+près (`anime_rate`, `src/chain/plan/source_fit.h`). Une source à 50, 59,94 ou 60 i/s (jeu, captation, vidéo déjà
 interpolée) ou à 12 ou 15 i/s joue sans interpolation, en lecture comme à l'export : `prepare_chain` la retire de
 la chaîne jouée, un avis le dit à l'ouverture, Ctrl+I le redit sans rouvrir la chaîne, et l'onglet Fluidité
 l'écrit. `play.toml` garde le choix : la vidéo suivante, à 23,976, est de nouveau interpolée. Une cadence
@@ -56,7 +56,7 @@ regroupe les essais de RIFE, les options de GMFSS et Smooth Motion.
 | GMFSS Fortuna Union | GMFSS à chaque image intermédiaire si les graphes sont présents ; NVIDIA RTX (TensorRT) |
 
 Retirés du menu : RIFE 4.25 lite (Très rapide) et RIFE 4.26 (Équilibré). Un `play.toml` ou une calibration qui
-les nomme se relit et tombe sur le plus proche (`src/app/play/chain/plan/interp_retired.h`) : 4.26 sur 4.25, 4.25 lite sur
+les nomme se relit et tombe sur le plus proche (`src/chain/plan/interp_retired.h`) : 4.26 sur 4.25, 4.25 lite sur
 4.22 lite. Un ancien moteur `apple` se relit en RIFE. Leurs moteurs restent dans le code ;
 `--rife-model` charge encore 4.26 ou 4.25 lite pour un essai.
 GMFSS utilise ses petits réseaux CUDA par défaut depuis le 19 novembre 2026
@@ -77,7 +77,7 @@ Case « Lisser les dessins tenus » (Vidéo, sous le multiplicateur ; `[interpol
 `play.toml`, éteinte par défaut ; `--smooth-drawings --debug` pour une lecture). Un dessin tenu de 2 à 6 images
 de la source (animation en deux, en trois…), suivi d'un dessin nouveau, glisse vers lui au lieu de rester figé
 puis de sauter : la paire de rang k d'une tenue de n images prend l'instant t à la position (k + t) / n entre le
-dessin et le suivant (`smooth_hold_u`, `src/app/play/chain/run/rife_plan.h`). Une tenue de plus de 6 images garde la
+dessin et le suivant (`smooth_hold_u`, `src/chain/run/rife_plan.h`). Une tenue de plus de 6 images garde la
 copie (une pose), une coupe reste une coupe, et la tenue s'arrête si la lecture saute (seek, image en retard).
 
 - RIFE mouvement seulement ; l'option remplace « Garder les poses », qui fait l'inverse (`poses_kept`).
@@ -153,7 +153,7 @@ seuil (bras qui tourne, caméra qui freine) suit une droite, et les occlusions g
 
 Une paire forte n'applique les poses à aucun instant : ses instants hors du milieu sont RIFE à l'instant exact
 (`strong_half`), et son milieu est le milieu de RIFE tel quel (`interpolate_by_motion`,
-`src/app/play/chain/run/upscale_motion.cpp`). Avant, le milieu gardait les poses : après un dessin tenu, il montrait déjà b
+`src/chain/run/upscale_motion.cpp`). Avant, le milieu gardait les poses : après un dessin tenu, il montrait déjà b
 pendant que 1/4 et 3/4 restaient linéaires. L'image à 3/4 reculait donc derrière le milieu, une paire sur deux
 sur un dessin en deux qui bouge vite. Tatoub l'a vu au ralenti dans un export en Équilibré ×4 ; la mesure image
 par image a trouvé 19 reculs sur 425 images, aux rangs multiples de 8. La copie de b après un dessin tenu
@@ -164,7 +164,7 @@ par image a trouvé 19 reculs sur 425 images, aux rangs multiples de 8. La copie
 Case « Estimer le mouvement en 720p » (Vidéo > Interpolation ; `[interpolation] motion_720p` de `play.toml`),
 **décochée par défaut** : au-delà de 720 lignes de travail, RIFE mouvement estime le flot à la taille de travail.
 Cochée, il l'estime sur une copie réduite à 720 lignes (`kRifeMotionHeight`, `motion_size` dans
-`src/app/play/chain/run/chain_setup.cpp`), plus rapide. Recharge la chaîne. Avant ce réglage, la copie 720p était
+`src/chain/run/chain_setup.cpp`), plus rapide. Recharge la chaîne. Avant ce réglage, la copie 720p était
 toujours faite ; Tatoub a choisi la taille de travail par défaut après la mesure ci-dessous.
 
 Origine : un panoramique lent (environ 1,3 px par image source en 1080p) ondule en 4.25 lite et pas en
@@ -247,7 +247,7 @@ quel que soit le contenu).
 
 Avec l'option, l'instant t d'une paire forte se déduit du milieu (`warp_blend_at`, comme sur une paire calme)
 tant que le milieu prolongé jusqu'à t déplace les points de moins que `single_run_motion` :
-2·|t − ½| × mouvement < 15 px à 720p (`middle_reaches`, `src/app/play/chain/run/rife_plan.h`). C'est la même tolérance
+2·|t − ½| × mouvement < 15 px à 720p (`middle_reaches`, `src/chain/run/rife_plan.h`). C'est la même tolérance
 qu'une paire calme, qui prolonge déjà son milieu jusqu'à 15 px vers ses bords. Au-delà, RIFE repasse à
 l'instant exact. En 24 vers 144 Hz : sous 45 px, les instants ⅓ et ⅔ (2/6, 4/6) se déduisent et seuls 1/6 et
 5/6 repassent (3 passes au lieu de 5) ; sous 22,5 px, une seule passe.
@@ -299,7 +299,7 @@ Case « RIFE allégé sur les mouvements rapides (demi-taille) » (Vidéo, sous 
 pair_scale` de `play.toml`, **éteinte par défaut** : Tatoub la juge nettement moins belle en lecture, voir
 plus bas). Une paire qui bouge fort, où RIFE mouvement passe à chaque
 instant au lieu d'une seule fois au milieu, estime ces passes sur a et b réduites de moitié (filtre Area,
-`pair_scale_side`, `src/app/play/chain/run/upscale_stage.h`), par un second moteur RIFE à cette taille. Le warp met le
+`pair_scale_side`, `src/chain/run/upscale_stage.h`), par un second moteur RIFE à cette taille. Le warp met le
 mouvement à l'échelle des images, comme pour l'estimation en 720p d'une sortie 4K. Le sens est « moins cher »
 seulement : rien ne passe jamais à plus grand que la taille de RIFE.
 
@@ -464,7 +464,7 @@ novembre 2026.
 - **GMFSS Fortuna Union** (`engine = "gmfss_union"`) : la fusion à chaque instant, sans RIFE, seul choix
   GMFSS conservé.
 
-Code : `src/app/play/chain/run/upscale_gmfss.cpp` (l'étage), `chain_gmfss.cpp` (les deux moteurs),
+Code : `src/chain/run/upscale_gmfss.cpp` (l'étage), `chain_gmfss.cpp` (les deux moteurs),
 `src/kernels/spec/gmfss.h` et `ref/gmfss.cpp` (le softmax splatting), `src/gpu/nvidia/gmfss_kernels.cu`
 (les huit splats d'un passage). Deux graphes exportés par `tools/gmfss/export_gmfss.py` :
 `gmfss_fortuna_union_pair.onnx` (FeatureNet, GMFlow, MetricNet, une fois par paire) et

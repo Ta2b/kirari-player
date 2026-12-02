@@ -1,6 +1,6 @@
 // Le rythme d'un plan, lu en avance par la pré-analyse (media/shot_probe.h) : combien de ses images
 // apportent un dessin nouveau (anime en un, en deux, en trois), quelle part de l'image bouge, le
-// grain des zones immobiles. L'Auto plan par plan (app/play/chain/plan/shot_plan.h) en tire le moteur
+// grain des zones immobiles. L'Auto plan par plan (chain/plan/shot_plan.h) en tire le moteur
 // d'interpolation et la stabilisation temporelle de chaque plan. Pur calcul, sans FFmpeg ni thread.
 //
 // La luma de la grille de l'analyse (kernels/spec/frame_stats.h, 128 × 72 points) donne, par blocs de 8 × 8

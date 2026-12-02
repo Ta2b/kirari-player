@@ -25,9 +25,6 @@
 #include <SDL3/SDL_video.h>
 
 #include "app/play/bench/auto_bench.h"
-#include "app/play/chain/plan/model_choice.h"
-#include "app/play/chain/run/chain_setup.h"
-#include "app/play/chain/run/chain_stats.h"
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/engine_install.h"
 #include "app/play/engines/engine_switch.h"
@@ -55,6 +52,9 @@
 #include "app/play/ui/menu/chain_choices.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "audio/devices.h"
+#include "chain/plan/model_choice.h"
+#include "chain/run/chain_setup.h"
+#include "chain/run/chain_stats.h"
 #include "core/clock.h"
 #include "core/engines.h"
 #include "core/keys.h"

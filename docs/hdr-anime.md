@@ -98,7 +98,7 @@ Ce que le cloud ne peut pas mesurer (la dalle, son limiteur, le compositeur) res
 | Étape | Drapeau | Ce qui change | État |
 | --- | --- | --- | --- |
 | A1 | `--hdr-anime` | La carte des émetteurs, portes tirées des gains réels de `decide_grade` | fait |
-| A2 | `--anime-shots` | Marge des éclats fixée par plan (pré-analyse, sortie SDR), posée à l'image de coupe, sans glissé (un changement à la coupe ne se voit pas ; `app/play/chain/plan/anime_shots.h`) | codé, à mesurer |
+| A2 | `--anime-shots` | Marge des éclats fixée par plan (pré-analyse, sortie SDR), posée à l'image de coupe, sans glissé (un changement à la coupe ne se voit pas ; `chain/plan/anime_shots.h`) | codé, à mesurer |
 | A3 | `--anime-guided` | Carte locale lue par un sur-échantillonnage bilatéral joint guidé par le pixel : le halo ne déborde plus | codé, à mesurer |
 | A4 | aucun | Visages : cascade LBP (lbpcascade_animeface), doublons, palette de peau par plan (`media/faces.h`, `media/face_cascade.h`) | branché derrière `face_skin`, éteint par défaut (« Peau des visages ») |
 | A6 | aucun | Réseau des émetteurs : étiquettes (port numpy de A5), jeu de données, entraînement et export ONNX (`tools/grade/emitters/`) | scripts écrits, entraînement plus tard |
@@ -549,7 +549,7 @@ monter comme une lumière. Sous NVDEC réduit, la recherche décode à 512 × 28
 
 Sous la méthode HDR anime, le curseur « Noirs profonds » est le maximum, atteint dans un épisode très clair :
 la clé est la médiane des luminances moyennes des plans déjà analysés de l'épisode (`series_apl_of`,
-`src/app/play/chain/plan/anime_shots.cpp`), ≥ 40 % du blanc SDR. L'effet descend en douceur jusqu'à 0 dans un épisode
+`src/chain/plan/anime_shots.cpp`), ≥ 40 % du blanc SDR. L'effet descend en douceur jusqu'à 0 dans un épisode
 très sombre (≤ 3 %). La clé est celle de l'épisode, pas celle du plan : elle ne bouge pas aux coupes, pour
 que les mêmes cheveux sombres sortent au même niveau d'un plan à l'autre (P3.52). Une scène de nuit dans un
 épisode clair reçoit donc l'effet entier ; ses détails sont gardés par le pied adouci de la pile (voir
@@ -560,7 +560,7 @@ l'effet 64 % du curseur.
 
 Demande de Tatoub : plus de bouton HDR. La « Méthode HDR » du menu, l'écran HDR de l'assistant et la clé
 `hdr.engine` de `play.toml` sont retirés (un ancien fichier se lit encore, la clé est ignorée). À chaque
-ouverture, `player_run.cpp` décide avec `system_hdr` (`src/app/play/chain/plan/hdr_output.h`) :
+ouverture, `player_run.cpp` décide avec `system_hdr` (`src/chain/plan/hdr_output.h`) :
 
 | Situation | Sortie |
 |---|---|

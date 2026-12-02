@@ -23,10 +23,6 @@
 #include <libplacebo/vulkan.h>
 #include <spdlog/logger.h>
 
-#include "app/play/chain/run/live_settings.h"
-#include "app/play/chain/run/pair_marks.h"
-#include "app/play/chain/run/ring_watcher.h"
-#include "app/play/chain/run/source_grade.h"
 #include "app/play/player/links.h"
 #include "app/play/screen/placebo_feedback.h"
 #include "app/play/screen/placebo_imgui.h"
@@ -37,6 +33,10 @@
 #include "app/play/session/present_level.h"
 #include "app/play/session/present_watch.h"
 #include "app/play/session/video_rate.h"
+#include "chain/run/live_settings.h"
+#include "chain/run/pair_marks.h"
+#include "chain/run/ring_watcher.h"
+#include "chain/run/source_grade.h"
 #include "core/gpu_device.h"
 #include "core/ring.h"
 #include "core/sample_reservoir.h"

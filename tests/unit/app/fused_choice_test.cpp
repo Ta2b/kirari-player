@@ -1,14 +1,14 @@
 // Les moteurs fusionnés de l'interpolation : quand la lecture les essaie (fused_choice.h), les réglages
 // « rife_fused » et « drba_fused » de play.toml et ce que leur changement en cours de lecture coûte.
-#include "app/play/chain/plan/fused_choice.h"
+#include "chain/plan/fused_choice.h"
 
 #include <filesystem>
 #include <optional>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain/plan/model_choice.h"
 #include "app/play/settings/settings.h"
+#include "chain/plan/model_choice.h"
 #include "kernels/spec/rife.h"
 
 namespace kirari::app::play {

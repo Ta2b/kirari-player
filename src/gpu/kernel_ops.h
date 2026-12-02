@@ -116,7 +116,7 @@ struct PairScores {
   // Les blocs 16 × 16 qui changent et leur boîte (P6.6, P6.18) ; vide si le backend ne la relit pas.
   core::MovingArea moving;
   // L'écart de chaque bloc 16 × 16, ligne par ligne, blocks_x par ligne, dans l'unité de worst_block : les
-  // tuiles de SPAN y voient ce que la carte de la scène laisse passer (app/play/chain/run/upscale_tiles.h).
+  // tuiles de SPAN y voient ce que la carte de la scène laisse passer (chain/run/upscale_tiles.h).
   // Vide si le backend ne le relit pas.
   std::vector<std::uint32_t> blocks;
   std::uint32_t blocks_x = 0;
@@ -162,7 +162,7 @@ class KernelOps {
   // L'inverse de write_ring : l'image RGBA16 UNORM d'un slot (ou d'une image au même protocole) vers rgb, de
   // sa taille, chaque code c rendu c / 65535 et alpha ignoré. Attend wait_value (impaire : l'image écrite),
   // signale signal_value (wait_value + 1 : l'image relue, libre). Le grade avant le warp
-  // (app/play/chain/run/source_grade.h) y relit l'image source gradée hors écran.
+  // (chain/run/source_grade.h) y relit l'image source gradée hors écran.
   virtual std::expected<void, Refusal> read_ring(const RingSlotDesc& /*slot*/, const RingWrite& /*sync*/,
                                                  const Tensor& /*rgb*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "read_ring : absent de ce backend"});
