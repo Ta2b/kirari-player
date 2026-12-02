@@ -344,7 +344,10 @@ struct VideoDecoder::State {
     ctx->thread_count = hw.device ? 1 : software_threads(threads);
     if (hw.device) ctx->hw_device_ctx = av_buffer_ref(hw.device.get());
     if (direct) ctx->hwaccel_flags |= AV_HWACCEL_FLAG_UNSAFE_OUTPUT;
-    if (grain_split) ctx->export_side_data |= AV_CODEC_EXPORT_DATA_FILM_GRAIN;
+    // AV1 seulement : le grain H.274 d'une H.264 ou d'une HEVC n'a pas de resynthèse à l'écran, il reste
+    // appliqué.
+    if (grain_split && decoder.id == AV_CODEC_ID_AV1)
+      ctx->export_side_data |= AV_CODEC_EXPORT_DATA_FILM_GRAIN;
     AVDictionary* settings = nullptr;
     (void)av_dict_set(&settings, "codec_whitelist", av::kAllowedDecoders, 0);  // C35-01
     if (!resize.empty()) (void)av_dict_set(&settings, "resize", resize.c_str(), 0);

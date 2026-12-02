@@ -68,13 +68,12 @@ constexpr std::array kMenuTexts{
           "Rend les traits plus nets après l'agrandissement, sans halos. Trop haut, l'image devient dure. "
           "Vitesse : coût imperceptible. Recommandé : 0 %, selon le goût."},
     Entry{"For AV1 sources that carry film grain: the grain is removed before upscaling and interpolation, "
-          "then drawn again on the displayed picture at this strength (100 %: as the encoder meant it). At 0 "
-          "%, the decoder applies it and the chain smooths it away. Other sources are not affected. Speed: "
-          "low cost.",
+          "then drawn again on the displayed picture at this strength. 0 %: no grain at all; 100 %: all the "
+          "grain the encoder meant. Other sources are not affected. Speed: low cost.",
           "Pour les sources AV1 qui portent un grain de synthèse : le grain est retiré avant "
-          "l'agrandissement et l'interpolation, puis redessiné sur l'image affichée à cette intensité (100 % "
-          ": celle voulue par l'encodeur). À 0 %, le décodeur l'applique et la chaîne l'efface. Les autres "
-          "sources ne changent pas. Vitesse : coût faible."},
+          "l'agrandissement et l'interpolation, puis redessiné sur l'image affichée à cette intensité. 0 % : "
+          "aucun grain ; 100 % : tout le grain voulu par l'encodeur. Les autres sources ne changent pas. "
+          "Vitesse : coût faible."},
     Entry{"Filter and precision", "Filtre et précision"},
     Entry{"How the video is shrunk before upscaling. Hermite keeps lines clean, with no halos; Spline36 "
           "keeps a little more detail. Quality impact: minor. Recommended: Hermite.",

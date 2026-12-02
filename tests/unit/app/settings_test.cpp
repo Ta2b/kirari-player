@@ -90,7 +90,7 @@ TEST_CASE("Le grain AV1 se garde dans play.toml, borné de 0 à 100 %, au rechar
   REQUIRE(back);
   CHECK(back->grain == 60);
   CHECK_FALSE(parse_settings("[picture]\ngrain = 150\n"));
-  CHECK(parse_settings("")->grain == 0);  // un ancien play.toml : le décodeur applique le grain, comme avant
+  CHECK(parse_settings("")->grain == 100);  // un ancien play.toml : tout le grain de l'encodeur
   const PlaySettings running;
   CHECK(change_between(running, s, true).cost == ChangeCost::Reopen);
 }
