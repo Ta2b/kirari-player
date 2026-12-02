@@ -157,7 +157,19 @@ Une paire forte n'applique les poses à aucun instant : ses instants hors du mil
 pendant que 1/4 et 3/4 restaient linéaires. L'image à 3/4 reculait donc derrière le milieu, une paire sur deux
 sur un dessin en deux qui bouge vite. Tatoub l'a vu au ralenti dans un export en Équilibré ×4 ; la mesure image
 par image a trouvé 19 reculs sur 425 images, aux rangs multiples de 8. La copie de b après un dessin tenu
-(`--skip-held`) ne change pas : toutes ses images valent a puis b, sans recul.
+(les instants tenus non réécrits, par défaut) ne change pas : toutes ses images valent a puis b, sans recul.
+
+## Instants tenus non réécrits (par défaut depuis le 2 décembre 2026)
+
+En lecture, un instant identique à l'image déjà affichée (un côté tenu de DistilDRBA, la source d'un dessin
+tenu) n'est ni calculé ni réécrit dans l'anneau : l'image reste à l'écran (`Fate::Same`,
+`src/app/play/chain/run/upscale_fate.cpp`). `--no-skip-held` (avec `--debug`, en secours jusqu'au 31 janvier
+2027) le réécrit comme avant ; l'ancien `--skip-held` est lu sans effet. L'export écrit toujours chaque image.
+
+Mesure (RTX 4070 Ti, `rezero-fondu`, DistilDRBA, lecture de 35 s sous nsys) : copies 4K vers l'anneau
+(`write_rgba16`) de 2 389 à 947, 403 ms de GPU de moins sur le clip (environ 7 %), même temps de warp et de
+DistilDRBA ; présentation 4 206 images au lieu de 5 628 (les images tenues restent affichées), 0 perdue,
+2 écartées.
 
 ## Taille de l'estimation du mouvement
 
