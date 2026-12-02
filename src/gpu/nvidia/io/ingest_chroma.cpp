@@ -45,7 +45,7 @@ void TensorRtBackend::release_chroma_tables(bool behind_lanes) {
   // les voies ; à la destruction, cudaFree attend la fin de tout ce que l'appareil exécute.
   for (void* p : {static_cast<void*>(chroma_.x_start), static_cast<void*>(chroma_.x_weights),
                   static_cast<void*>(chroma_.y_start), static_cast<void*>(chroma_.y_weights),
-                  static_cast<void*>(chroma_.rows)}) {
+                  static_cast<void*>(chroma_.rows), static_cast<void*>(chroma_.full)}) {
     if (p == nullptr) continue;
     if (behind_lanes) {
       free_after_lanes(p);
@@ -99,6 +99,13 @@ std::expected<void, Refusal> TensorRtBackend::chroma_tables(IngestParams& params
         release_chroma_tables(true);
         return ok;
       }
+      if (auto ok = cuda_check(
+              cudaMallocAsync(reinterpret_cast<void**>(&chroma_.full), chroma_full_bytes(params), stream_),
+              "cudaMallocAsync");
+          !ok) {
+        release_chroma_tables(true);
+        return ok;
+      }
     }
     chroma_.width = params.width;
     chroma_.height = params.height;
@@ -113,6 +120,7 @@ std::expected<void, Refusal> TensorRtBackend::chroma_tables(IngestParams& params
   params.y_weights = chroma_.y_weights;
   params.y_taps = chroma_.y_taps;
   params.chroma_rows = chroma_.rows;
+  params.chroma_full = chroma_.full;
   return {};
 }
 
