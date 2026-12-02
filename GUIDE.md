@@ -15,7 +15,7 @@ Principes ([ADR 0012](docs/adr/0012-lecteur-simple.md)) :
 - **la chaîne suit la source** : pas de grade sur une source HDR, pas d'interpolation hors 23,976–30 i/s
   (`source_fit.h`), jamais plus que la 4K (`chain_work_size`) ;
 - **pas de profils** : `play.toml` garde la dernière chaîne, `user.toml` ne garde que `[keys]` ;
-- **menu à la Dolphin** (`kPages`, `src/app/play/settings_panel.cpp`) : un réglage s'applique en direct, en rechargeant la
+- **menu à la Dolphin** (`kPages`, `src/app/play/ui/menu/settings_panel.cpp`) : un réglage s'applique en direct, en rechargeant la
   vidéo ou en relançant, jamais « au prochain lancement » ;
 - **moteurs** : Vulkan pour tout GPU ; sur NVIDIA RTX, noyaux CUDA natifs et TensorRT 11.5. Le natif est le défaut
   sur Ada (RTX 40), et SPAN natif aussi sur RTX 50 (`span_native_presumed`) ; les autres générations gardent
