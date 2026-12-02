@@ -1,6 +1,6 @@
 #version 450
 // Le plus grand |valeur| d'une fenêtre d'un tenseur NCHW, tous ses plans : la calibration du SPAN FP8 sous
-// Vulkan (gpu/vulkan/backend/vulkan_span_derive.cpp) en tire les échelles E4M3, comme la référence FP16 des
+// Vulkan (gpu/vulkan/backend/nets/span/derive.cpp) en tire les échelles E4M3, comme la référence FP16 des
 // noyaux CUDA (gpu/nvidia/nets/span/ref.cu). Un maximum par groupe en mémoire partagée, puis atomicMax dans
 // result[slot] : des float positifs se rangent comme leurs motifs de bits. Une valeur non finie (NaN, infini)
 // y met le motif de l'infini, que l'hôte refuse (span_fp8::scales_from_peaks). result n'est pas remis à zéro :

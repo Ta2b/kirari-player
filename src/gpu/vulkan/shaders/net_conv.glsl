@@ -6,7 +6,7 @@
 // travail couvre WG × PIX pixels d'une ligne. PIX > 1 lit chaque poids une fois pour PIX pixels
 // (et les colonnes d'entrée communes à deux pixels voisins une fois du cache), au prix de
 // registres : l'autotuner tranche. Les poids sont rangés par l'hôte en [groupe × bloc][kh][kw][cin][4 × QUADS]
-// (net_weights.cpp), lus en vec4 identiques pour tout le groupe de travail.
+// (net/weights.cpp), lus en vec4 identiques pour tout le groupe de travail.
 // Variante « _f16 » : tenseurs float16 permis, calcul en float. Variante « _f16p » (KIRARI_CONV_PACKED,
 // fp16 de calcul) : poids float16, produits en f16vec4 sommés par paquets de 16 canaux, puis
 // ajoutés en float. Une entrée float16 en Nhwc16 sans groupes (VEC) se lit par uvec4, huit

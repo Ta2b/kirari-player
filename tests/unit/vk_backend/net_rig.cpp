@@ -4,9 +4,9 @@
 #include <cmath>
 #include <cstring>
 
-#include "gpu/vulkan/backend/device_profile.h"
-#include "gpu/vulkan/backend/net_engine.h"
-#include "gpu/vulkan/backend/net_lower.h"
+#include "gpu/vulkan/backend/device/profile.h"
+#include "gpu/vulkan/backend/net/engine.h"
+#include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "kernels/ref/half.h"
 #include "lower/graph.h"

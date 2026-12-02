@@ -69,9 +69,15 @@ PlaySettings export_chain(const PlaySettings& s) {
   return out;
 }
 
-ExportGrade export_grade(const PlaySettings& chain, bool source_hdr, exporter::Codec codec) {
+ExportGrade export_grade(const PlaySettings& chain, bool source_hdr, exporter::Codec codec,
+                         ExportRange range) {
   if (!chain.grade || source_hdr) return ExportGrade::None;
-  return codec == exporter::Codec::H264 ? ExportGrade::Sdr : ExportGrade::Hdr10;
+  if (range == ExportRange::Sdr || codec == exporter::Codec::H264) return ExportGrade::Sdr;
+  return ExportGrade::Hdr10;
+}
+
+bool export_range_allowed(ExportRange range, exporter::Codec codec) {
+  return range != ExportRange::Hdr10 || codec != exporter::Codec::H264;
 }
 
 std::optional<ColorInfo> export_color(ExportGrade grade) {

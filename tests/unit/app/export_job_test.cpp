@@ -95,7 +95,8 @@ TEST_CASE("Export : la sortie de la chaîne est la taille de travail, doublée p
   CHECK(chain_output(s, 3840, 2160) == ExportSize{.width = 3840, .height = 2160});
 }
 
-TEST_CASE("Export : le grade HDR anime suit, en HDR10 ou en SDR selon le codec", "[app][export]") {
+TEST_CASE("Export : le grade HDR anime, en HDR10 ou en SDR selon le codec et le choix de l'onglet",
+          "[app][export]") {
   PlaySettings s;
   s.grade = true;
   CHECK(export_grade(s, false, exporter::Codec::Hevc) == ExportGrade::Hdr10);
@@ -103,8 +104,17 @@ TEST_CASE("Export : le grade HDR anime suit, en HDR10 ou en SDR selon le codec",
   CHECK(export_grade(s, false, exporter::Codec::Lossless) == ExportGrade::Hdr10);
   CHECK(export_grade(s, false, exporter::Codec::H264) == ExportGrade::Sdr);  // 8 bits : pas de PQ
   CHECK(export_grade(s, true, exporter::Codec::Hevc) == ExportGrade::None);  // source déjà HDR : telle quelle
-  s.grade = false;
+  // Le choix de l'onglet Export : SDR imposé partout ; HDR10 impossible en H.264, qui reste en SDR.
+  CHECK(export_grade(s, false, exporter::Codec::Hevc, ExportRange::Sdr) == ExportGrade::Sdr);
+  CHECK(export_grade(s, false, exporter::Codec::Av1, ExportRange::Hdr10) == ExportGrade::Hdr10);
+  CHECK(export_grade(s, false, exporter::Codec::H264, ExportRange::Hdr10) == ExportGrade::Sdr);
+  CHECK(export_grade(s, true, exporter::Codec::Hevc, ExportRange::Sdr) == ExportGrade::None);
+  CHECK_FALSE(export_range_allowed(ExportRange::Hdr10, exporter::Codec::H264));
+  CHECK(export_range_allowed(ExportRange::Sdr, exporter::Codec::H264));
+  CHECK(export_range_allowed(ExportRange::Hdr10, exporter::Codec::Hevc));
+  s.grade = false;  // la case de l'onglet Export, à part de la lecture
   CHECK(export_grade(s, false, exporter::Codec::Hevc) == ExportGrade::None);
+  CHECK(export_grade(s, false, exporter::Codec::Hevc, ExportRange::Hdr10) == ExportGrade::None);
 
   CHECK_FALSE(export_color(ExportGrade::None).has_value());  // l'étiquette de la source
   const std::optional<ColorInfo> sdr = export_color(ExportGrade::Sdr);

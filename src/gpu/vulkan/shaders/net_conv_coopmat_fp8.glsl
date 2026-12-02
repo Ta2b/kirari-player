@@ -1,7 +1,7 @@
 // Conv 2D par matrices coopératives FP8 (VK_KHR_cooperative_matrix, tuiles E4M3 × E4M3 → float
 // 16 × 16 × 16 des RDNA 4), variante de net_conv_coopmat.glsl pour une Conv dont l'entrée est
 // arrondie à la grille E4M3 (ConvAttrs::in_quant = IN_Q) et dont les poids, rangés par l'hôte en
-// E4M3 (net_weights.cpp, matrix_weights_fp8), valent q × échelle de leur canal de sortie.
+// E4M3 (net/weights.cpp, matrix_weights_fp8), valent q × échelle de leur canal de sortie.
 // Même découpage que la variante float16 : M les pixels de sortie, N les canaux de sortie arrondis
 // à 16, K = kh × kw × cinp ; une prise (ky, kx) et KC canaux par étape ; A de l'étape (KC canaux de
 // BM pixels, nuls hors de l'image et au-delà de cin) copiée en mémoire partagée, en double tampon,

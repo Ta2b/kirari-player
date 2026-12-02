@@ -6,7 +6,7 @@
 // de l'étape (KC canaux de BM pixels, nuls hors de l'image et au-delà de cin) est copiée en
 // mémoire partagée, en double tampon : la copie de l'étape suivante part avant les produits de
 // l'étape courante, une seule barrière par étape. Les lignes de A sont espacées de KC / 8 + 1
-// uvec4 dès KC = 32, contre les conflits de bancs. B (KC × Np, poids rangés par net_weights.cpp,
+// uvec4 dès KC = 32, contre les conflits de bancs. B (KC × Np, poids rangés par net/weights.cpp,
 // matrix_weights) est lue dans le tampon, ou copiée elle aussi en mémoire partagée et en double
 // tampon (SHARED_B, au choix de l'autotuner). Produits en float16, sommes en float. L'épilogue
 // (biais, résiduel, activation, porte de SPAN quand RESIDUAL = 2) passe tuile par tuile par la
@@ -35,7 +35,7 @@
 
 // Variante « _m8 » (KIRARI_COOPMAT_M8) : tuiles de 8 pixels, celles des XMX d'Intel Xe2 (8 × 16 × 16, f16 → f32) :
 // A de 8 × 16, sommes de 8 × 16, B de 16 × 16 rangée comme ailleurs. Sommes en float, ni HALO ni DIRECT_EPI : le
-// module ne déclare que les types de cette tuile. L'hôte exige des sous-groupes de 16 (net_conv_m8.cpp).
+// module ne déclare que les types de cette tuile. L'hôte exige des sous-groupes de 16 (net/conv_m8.cpp).
 #ifdef KIRARI_COOPMAT_M8
 #ifdef KIRARI_COOPMAT_ACC16
 #error "KIRARI_COOPMAT_M8 : sommes en float seulement"

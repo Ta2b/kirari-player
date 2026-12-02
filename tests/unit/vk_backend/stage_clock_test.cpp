@@ -1,6 +1,7 @@
-// Le profil GPU de la lecture sous Vulkan (stage_clock.h, KernelOps::gpu_profile) : chaque étape de la chaîne
-// et chaque moteur mesurés aux noms de TensorRT, sans rien changer à ce que la file signale ni à l'image.
-#include "gpu/vulkan/backend/stage_clock.h"
+// Le profil GPU de la lecture sous Vulkan (sched/stage_clock.h, KernelOps::gpu_profile) : chaque étape de la
+// chaîne et chaque moteur mesurés aux noms de TensorRT, sans rien changer à ce que la file signale ni à
+// l'image.
+#include "gpu/vulkan/backend/sched/stage_clock.h"
 
 #include <algorithm>
 #include <array>
@@ -11,8 +12,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_rig.h"
-#include "gpu/vulkan/backend/kernel_ops.h"
-#include "gpu/vulkan/backend/kernel_ops_detail.h"
+#include "gpu/vulkan/backend/io/kernel_ops.h"
+#include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/compute/image.h"
 #include "gpu/vulkan/compute/sync.h"
 #include "kernels/ref/color.h"

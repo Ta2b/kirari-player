@@ -1,8 +1,6 @@
-// La porte de bout en bout de l'autotuner (V9, net_gate.h) : le réseau aux choix de l'autotuner rejoué
+// La porte de bout en bout de l'autotuner (V9, tune/gate.h) : le réseau aux choix de l'autotuner rejoué
 // contre son jumeau en float. Des variantes justes passent la porte ; une perte de plus de kGateLossDb sous
 // les noyaux de référence ne passe pas, sauf au-dessus de kGateInvisibleDb, où elle ne se voit pas.
-#include "gpu/vulkan/backend/net_gate.h"
-
 #include <algorithm>
 #include <cstddef>
 #include <limits>
@@ -15,8 +13,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../lower/onnx_builder.h"
-#include "gpu/vulkan/backend/net_autotune.h"
-#include "gpu/vulkan/backend/net_lower.h"
+#include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/tune/autotune.h"
+#include "gpu/vulkan/backend/tune/gate.h"
 #include "lower/import.h"
 #include "lower/passes.h"
 #include "lower/shape.h"

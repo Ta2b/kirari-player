@@ -17,9 +17,9 @@
 
 #include "../lower/onnx_builder.h"
 #include "backend_rig.h"
-#include "gpu/vulkan/backend/net_artifact.h"
-#include "gpu/vulkan/backend/net_autotune.h"
-#include "gpu/vulkan/backend/net_build.h"
+#include "gpu/vulkan/backend/net/artifact.h"
+#include "gpu/vulkan/backend/net/build.h"
+#include "gpu/vulkan/backend/tune/autotune.h"
 #include "lower/interpreter.h"
 #include "net_rig.h"
 
