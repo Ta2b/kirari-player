@@ -43,7 +43,6 @@ keep_poses = false
 model = ''
 motion_precision = 'balanced'
 rife = 3
-smooth_motion = false
 span_order = 'auto'
 
 [oled]

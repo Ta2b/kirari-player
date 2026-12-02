@@ -107,15 +107,8 @@ std::optional<ScreenCard> screen_card([[maybe_unused]] SDL_Window* window,
 }
 
 std::optional<i18n::Translated> note_render_device(SDL_Window* window, std::string_view connector,
-                                                   const GpuDevice& render, bool smooth_motion) {
+                                                   const GpuDevice& render) {
   const auto log = log_channel("app");
-  if (smooth_motion && render.vendor() == GpuVendor::Nvidia) {
-    const SmoothMotionBlock block = smooth_motion_block(render.name, render.driver_version);
-    if (block == SmoothMotionBlock::Driver)
-      log->warn("pilote NVIDIA {} : Smooth Motion demande 580.82.07 ou plus récent", render.driver_version);
-    if (block == SmoothMotionBlock::Gpu)
-      log->warn("{} : Smooth Motion ne vaut que pour les RTX 40 et 50, le pilote n'ajoute rien", render.name);
-  }
   const std::optional<ScreenCard> card = screen_card(window, connector, render);
   if (!card) return std::nullopt;
   const std::string line = screen_card_line(*card, render.name);

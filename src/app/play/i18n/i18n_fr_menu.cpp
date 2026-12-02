@@ -21,8 +21,6 @@ constexpr std::array kMenuTexts{
     Entry{"the engines folder changes", "le dossier des moteurs change"},
     Entry{"Vulkan engines are built again with the new precision",
           "les moteurs Vulkan se reconstruisent avec la nouvelle précision"},
-    Entry{"NVIDIA Smooth Motion turns on", "NVIDIA Smooth Motion s'active"},
-    Entry{"NVIDIA Smooth Motion turns off", "NVIDIA Smooth Motion se coupe"},
     Entry{"the video is analysed again for faces", "la vidéo est de nouveau analysée pour les visages"},
     Entry{"experimental settings change", "les réglages expérimentaux changent"},
     Entry{" ; the player restarts on this video, at the same spot",
@@ -175,11 +173,6 @@ constexpr std::array kMenuTexts{
           "gamme, il "
           "peut ne pas tenir le temps réel (un message le dit) ; DistilDRBA le tient. NVIDIA RTX (TensorRT) "
           "seulement."},
-    Entry{"The NVIDIA driver can add intermediate frames on compatible GPUs. The gain depends on the "
-          "display refresh rate and frames can look rougher. Recommended: off.",
-          "Le pilote NVIDIA peut ajouter des images intermédiaires sur les cartes compatibles. Le gain "
-          "dépend de la fréquence de l'écran et les images peuvent être moins fines. Recommandé : "
-          "désactivé."},
     Entry{"How many frames per source frame the export makes.",
           "Combien d'images l'export fait pour chaque image de la source."},
     Entry{"Trials", "Essais"},

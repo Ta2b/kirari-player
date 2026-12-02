@@ -344,7 +344,6 @@ std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root
   read_experimental(root, s.experimental, reads);
   if (const toml::table* interpolation = section(root, "interpolation")) {
     reads.push_back(read_factor(*interpolation, s));
-    reads.push_back(read(*interpolation, "interpolation", "smooth_motion", s.smooth_motion));
     reads.push_back(read(*interpolation, "interpolation", "model", s.rife_model));
     reads.push_back(read(*interpolation, "interpolation", "keep_poses", s.keep_poses));
     reads.push_back(read(*interpolation, "interpolation", "steady_pacing", s.steady_pacing));
