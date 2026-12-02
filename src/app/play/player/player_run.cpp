@@ -353,6 +353,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     apply_looks(p.screen, settings, paths::luts(p.paths));
   p.screen.set_grade(grade_of(settings, auto_peak, {}, {}, source_hdr));
   p.screen.set_finish(settings.final_scaler, settings.deband, settings.sharpness);
+  p.screen.set_grain(grain_percent(p.options, settings));
   session_config.output = output_text(out, settings, source_hdr);
   session_config.display_period_us = display_period_us(out.window());
   const std::int64_t bench_period_us = session_config.display_period_us;

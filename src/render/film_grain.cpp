@@ -141,9 +141,13 @@ FilmGrain::~FilmGrain() {
   if (state_ != nullptr) pl_shader_obj_destroy(&state_);
 }
 
+void FilmGrain::set_strength(double strength) {
+  strength_ = std::clamp(strength, 0.0, 1.0);
+}
+
 const pl_hook* FilmGrain::hook_for(const Av1Grain* grain, std::uint64_t salt) {
-  if (grain == nullptr || !grain_visible(*grain) || grain->width <= 0 || grain->height <= 0 ||
-      !source_repr(*grain))
+  if (strength_ <= 0.0 || grain == nullptr || !grain_visible(*grain) || grain->width <= 0 ||
+      grain->height <= 0 || !source_repr(*grain))
     return nullptr;
   grain_ = *grain;
   salt_ = salt;
@@ -244,10 +248,11 @@ pl_hook_res FilmGrain::apply(const pl_hook_params& params) {
 
   // 3. L'écart agrandi, ajouté à l'image montrée.
   const std::array<pl_shader_desc, 2> add_desc{sampled("kirari_base", shown), sampled("kirari_delta", delta)};
-  const std::string add = std::format(kCenter, ow, oh) +
-                          "vec4 kirari_base_px = texelFetch(kirari_base, kirari_p, 0);\n"
-                          "vec3 kirari_d = kirari_cubic(kirari_delta, kirari_uv) - vec3(0.5);\n"
-                          "color = vec4(kirari_base_px.rgb + kirari_d, kirari_base_px.a);\n";
+  const std::string add =
+      std::format(kCenter, ow, oh) +
+      "vec4 kirari_base_px = texelFetch(kirari_base, kirari_p, 0);\n"
+      "vec3 kirari_d = kirari_cubic(kirari_delta, kirari_uv) - vec3(0.5);\n" +
+      std::format("color = vec4(kirari_base_px.rgb + {:.6f} * kirari_d, kirari_base_px.a);\n", strength_);
   pl_custom_shader add_pass{};
   add_pass.header = kCubic;
   add_pass.body = add.c_str();

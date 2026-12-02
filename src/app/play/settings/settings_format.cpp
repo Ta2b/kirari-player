@@ -103,7 +103,8 @@ std::string format_settings(const PlaySettings& s) {
   root.insert("sync", toml::table{{"display", s.display_sync}, {"video_latency_ms", s.video_latency_ms}});
   root.insert("picture", toml::table{{"deband", s.deband},
                                      {"scaler", std::string(name(s.final_scaler))},
-                                     {"sharpness", s.sharpness}});
+                                     {"sharpness", s.sharpness},
+                                     {"grain", s.grain}});
   root.insert("playlist", toml::table{{"autoplay_next", s.autoplay_next}});
   toml::table interface{{"language", s.language}};
   if (s.ui_scale != 0) interface.insert("ui_scale", s.ui_scale);

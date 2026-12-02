@@ -37,6 +37,10 @@ class FilmGrain {
   // pas sur plusieurs images montrées.
   const pl_hook* hook_for(const Av1Grain* grain, std::uint64_t salt);
 
+  // L'intensité du grain ajouté, de 0 (aucun : hook_for rend nullptr) à 1 (celui de l'encodeur) ; le réglage
+  // Grain du menu, en %.
+  void set_strength(double strength);
+
   // Passes réussies et échouées, pour le journal.
   std::uint64_t applied() const { return applied_; }
   std::uint64_t failed() const { return failed_; }
@@ -48,6 +52,7 @@ class FilmGrain {
   pl_hook hook_{};
   Av1Grain grain_{};
   std::uint64_t salt_ = 0;
+  double strength_ = 1.0;
   pl_gpu gpu_ = nullptr;
   pl_shader_obj state_ = nullptr;
   std::uint64_t applied_ = 0;

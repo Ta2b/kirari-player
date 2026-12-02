@@ -133,6 +133,10 @@ void PlaceboScreen::set_finish(FinalScaler scaler, bool deband, int sharpness) {
   if (impl_->sharpen) impl_->sharpen->set_strength(impl_->sharpness / 100.0);
 }
 
+void PlaceboScreen::set_grain(int percent) {
+  if (impl_->film_grain) impl_->film_grain->set_strength(std::clamp(percent, 0, 100) / 100.0);
+}
+
 std::expected<void, Refusal> PlaceboScreen::set_anime4k(const std::optional<render::Anime4kChoice>& choice) {
   if (!choice) {
     impl_->anime4k.reset();
