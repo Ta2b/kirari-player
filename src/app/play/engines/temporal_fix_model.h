@@ -17,16 +17,13 @@
 
 namespace kirari::app::play {
 
-// Le nom de l'entrée des modèles livrés, et le dossier où ils sont rangés sous les modèles du lecteur.
-inline constexpr std::string_view kTemporalFixInput = "input";
+// Le dossier où les modèles livrés sont rangés sous les modèles du lecteur (leur entrée : kTemporalFixInput,
+// temporal_fix.h).
 inline constexpr std::string_view kTemporalFixDir = "temporalfix";
 
 // Le modèle de cette force dans le premier de ces dossiers qui l'a ; rien éteint, ou absent partout.
 std::optional<std::filesystem::path> find_temporal_fix(TemporalFix fix,
                                                        std::span<const std::filesystem::path> dirs);
-
-// Le nom des entrées de traits de la fenêtre (prepare/onnx_cache.h).
-inline constexpr std::string_view kTemporalFixFeatures = "features";
 
 // La découpe de l'encodeur (prepare/onnx_cache.h) : chaque image n'est encodée qu'une fois, ses traits
 // gardés à côté d'elle dans la fenêtre (temporal_window.h).
