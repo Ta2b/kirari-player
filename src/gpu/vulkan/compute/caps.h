@@ -42,7 +42,6 @@ struct Features {
   // fonction : les deux vont ensemble, ou aucune des deux.
   bool vulkan_memory_model_device_scope = false;
   bool cooperative_matrix = false;  // VK_KHR_cooperative_matrix (unités matricielles)
-  bool float_atomic_add = false;    // VK_EXT_shader_atomic_float : plus aucun noyau depuis GMFSS (0.10.0)
   bool float8_matrix = false;       // VK_EXT_shader_float8 : matrices coopératives FP8 (RDNA 4)
 };
 

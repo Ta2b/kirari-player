@@ -1,7 +1,7 @@
 // Familles de GPU par identifiants PCI, liste d'autorisation des unités matricielles, et leur
 // sélection par l'abaissement : la variante coopmat n'est proposée que là où elle est permise
 // (jamais sur lavapipe, la CI), et vient en tête là où elle l'est (RTX).
-#include "gpu/vulkan/backend/family.h"
+#include "gpu/vulkan/backend/device/family.h"
 
 #include <algorithm>
 #include <array>
@@ -19,9 +19,9 @@
 
 #include "../lower/onnx_builder.h"
 #include "core/gpu_device.h"
-#include "gpu/vulkan/backend/device_profile.h"
-#include "gpu/vulkan/backend/net_autotune.h"
-#include "gpu/vulkan/backend/net_lower.h"
+#include "gpu/vulkan/backend/device/profile.h"
+#include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/tune/autotune.h"
 #include "kernels/ref/half.h"
 #include "lower/import.h"
 #include "lower/passes.h"

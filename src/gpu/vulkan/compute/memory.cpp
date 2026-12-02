@@ -44,6 +44,8 @@ VkDeviceSize align_up(VkDeviceSize value, VkDeviceSize alignment) {
 
 }  // namespace
 
+// --- Types et budget de mémoire ---
+
 std::vector<std::uint32_t> memory_candidates(const VkPhysicalDeviceMemoryProperties& properties,
                                              std::uint32_t allowed, MemoryUse use) {
   const VkMemoryPropertyFlags required = required_flags(use);
@@ -118,6 +120,8 @@ MemoryLimits device_limits(const VkContext& context) {
   return limits;
 }
 
+// --- Portions ---
+
 Allocation::Allocation(Allocation&& other) noexcept
     : owner_(std::exchange(other.owner_, nullptr)),
       block_(other.block_),
@@ -147,6 +151,8 @@ void Allocation::release() {
   if (owner_ != nullptr) owner_->release(block_, offset_, size_);
   owner_ = nullptr;
 }
+
+// --- Blocs de l'allocateur ---
 
 MemoryAllocator::MemoryAllocator(const VkContext& context, MemoryLimits limits)
     : context_(context), limits_(limits) {
@@ -250,6 +256,8 @@ bool MemoryAllocator::carve(Block& block, VkDeviceSize size, VkDeviceSize alignm
   }
   return false;
 }
+
+// --- Allocation et libération ---
 
 std::expected<Allocation, Refusal> MemoryAllocator::allocate(const VkMemoryRequirements& requirements,
                                                              MemoryUse use, Tiling tiling) {

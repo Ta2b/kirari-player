@@ -18,7 +18,7 @@
 
 #include "backend_rig.h"
 #include "fused_reference.h"
-#include "gpu/vulkan/backend/rife_fused_engine.h"
+#include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "prepare/rife_split.h"
 #include "prepare/sha256.h"
 

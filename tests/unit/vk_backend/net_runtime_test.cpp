@@ -1,8 +1,6 @@
-// Artefacts des runtimes confiés (net_runtime.h) : publication par renommage depuis un dossier de
+// Artefacts des runtimes confiés (net/runtime.h) : publication par renommage depuis un dossier de
 // travail, noms d'E/S en dernier, cache compilé en dossier remplacé, effacement des voisins.
 // Rien ici ne demande d'appareil : seulement le système de fichiers.
-#include "gpu/vulkan/backend/net_runtime.h"
-
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -11,6 +9,8 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include "gpu/vulkan/backend/net/runtime.h"
 
 using namespace kirari::gpu::vk;
 

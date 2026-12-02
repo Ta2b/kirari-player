@@ -20,6 +20,8 @@ constexpr VkAccessFlags kReadsAndWrites = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_
 
 }  // namespace
 
+// --- Enregistrements ---
+
 Recording::~Recording() {
   // Fin de vie : ce n'est pas une attente du flux (host_waits ne la compte pas). Un GPU bloqué
   // garde le pool, dont le command buffer est peut-être encore en exécution.
@@ -57,6 +59,8 @@ void RetiredRecordings::retire(std::unique_ptr<Recording> recording) {
 void RetiredRecordings::collect() {
   std::erase_if(recordings_, [](const std::unique_ptr<Recording>& r) { return r->idle(); });
 }
+
+// --- Ouverture et dépendances ---
 
 std::expected<Recorder, Refusal> Recorder::begin(VkContext& context, MemoryAllocator& memory,
                                                  DescriptorLimits limits) {
@@ -168,6 +172,8 @@ Done Recorder::check_view(const BufferView& view, std::string_view what) const {
   return {};
 }
 
+// --- Tampons de travail et constantes ---
+
 std::expected<std::shared_ptr<const Buffer>, Refusal> ScratchShare::take(const VkContext& context,
                                                                          MemoryAllocator& memory,
                                                                          VkDeviceSize bytes,
@@ -221,6 +227,8 @@ std::expected<BufferView, Refusal> Recorder::parameter(std::uint32_t value) {
   recording_->parameter_words_.push_back(word);
   return view;
 }
+
+// --- Commandes ---
 
 Done Recorder::dispatch(const Pipeline& pipeline, std::span<const BufferView> buffers,
                         std::span<const VkImageView> images, std::span<const std::byte> push,

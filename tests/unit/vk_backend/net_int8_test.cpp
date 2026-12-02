@@ -14,7 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../lower/onnx_builder.h"
-#include "gpu/vulkan/backend/net_lower.h"
+#include "gpu/vulkan/backend/net/lower.h"
 #include "kernels/ref/half.h"
 #include "lower/fp8_weights.h"
 #include "lower/graph.h"

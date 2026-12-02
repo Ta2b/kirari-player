@@ -143,7 +143,7 @@ struct PlaySettings : ChainSettings {
   // libplacebo (la carte dédiée d'abord). Le changer relance le lecteur.
   std::string gpu;
   // « Vitesse avant précision » (Vidéo > Général) : le moteur Vulkan garde ses sommes en float16 quand la
-  // perte ne se voit pas (au-dessus de 60 dB contre le calcul en float, gpu/vulkan/backend/net_gate.h), au
+  // perte ne se voit pas (au-dessus de 60 dB contre le calcul en float, gpu/vulkan/backend/tune/gate.h), au
   // lieu de la règle stricte des 0,5 dB qui rend SPAN deux fois plus lent sur une GeForce Ada. Décochée : la
   // règle stricte (gpu::kStrictPrecision). Le changer relance le lecteur ; les moteurs se reconstruisent.
   bool fast_precision = true;

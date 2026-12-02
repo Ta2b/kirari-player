@@ -16,7 +16,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/types.h"
-#include "gpu/vulkan/backend/net_program.h"
+#include "gpu/vulkan/backend/net/program.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"

@@ -17,7 +17,7 @@
 
 #include "backend_rig.h"
 #include "core/model_index.h"
-#include "gpu/vulkan/backend/net_build.h"
+#include "gpu/vulkan/backend/net/build.h"
 #include "lower/ir.h"
 #include "net_rig.h"
 #include "test_models.h"

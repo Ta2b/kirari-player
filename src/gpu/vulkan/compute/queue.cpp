@@ -43,6 +43,8 @@ class OnceBuffer {
 
 }  // namespace
 
+// --- Soumission ---
+
 Done VkContext::queue_submit(std::span<const VkSubmitInfo> infos, std::size_t lane) {
   // Les files des voies en plus ne sont qu'à nous : seule la principale passe par le verrou.
   const bool main = lane == 0;
@@ -66,6 +68,8 @@ Done VkContext::queue_submit(std::span<const VkSubmitInfo> infos, std::size_t la
   }
   return observe(result, "vkQueueSubmit");
 }
+
+// --- Attente des points de la timeline ---
 
 bool VkContext::settle(std::optional<TimelinePoint> point) {
   // Sans point : la dernière soumission de chaque voie.
@@ -128,6 +132,8 @@ bool VkContext::settle(std::span<const TimelinePoint> points) {
       result == VK_TIMEOUT ? "délai dépassé" : "appareil perdu");
   return false;
 }
+
+// --- Mise en file et regroupement ---
 
 Done VkContext::submit(Recording& recording, std::span<const TimelinePoint> waits,
                        std::span<const TimelinePoint> signals) {
@@ -276,6 +282,8 @@ void VkContext::merge(Group& group, const Batched& entry) {
   group.count += buffers;
 }
 
+// --- Vidage des groupes ---
+
 Done VkContext::flush() {
   if (batched_ == 0) return {};
   if (before_flush_) {
@@ -372,6 +380,8 @@ void VkContext::recover_signals(std::size_t first, std::size_t groups, std::size
     if (batch_[k].recording != nullptr) --batch_[k].recording->submitted_;
   }
 }
+
+// --- Attente côté hôte et exécution unique ---
 
 Done VkContext::wait_on_host(const TimelinePoint& point, std::chrono::nanoseconds timeout,
                              std::chrono::microseconds query_first) {
