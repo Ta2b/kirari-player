@@ -19,9 +19,9 @@
 #include <vector>
 
 #include "gpu/backend.h"
-#include "gpu/nvidia/fused_keys.h"
 #include "gpu/nvidia/nets/gmfss/net.h"
-#include "gpu/nvidia/trt_engine.h"
+#include "gpu/nvidia/trt/engine.h"
+#include "gpu/nvidia/verdict/keys.h"
 #include "prepare/gmfss_pair_split.h"
 
 // --- gmfss_fused_engine ---

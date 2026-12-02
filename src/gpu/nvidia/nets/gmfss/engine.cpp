@@ -10,7 +10,7 @@
 #include "core/trace.h"
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/fused_graphs.h"
+#include "gpu/nvidia/sched/graphs.h"
 
 namespace kirari::gpu::cuda {
 namespace {

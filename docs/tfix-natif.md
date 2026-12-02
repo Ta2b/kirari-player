@@ -163,7 +163,7 @@ for tour in 1 2 3; do
 done
 
 # 2. Noyaux : Nsight Systems sur 30 s, avec et sans --tfix-native. La fenêtre tourne en graphe CUDA
-#    (fused_graphs.cpp) : --cuda-graph-trace=node en détaille les noyaux.
+#    (sched/graphs.cpp) : --cuda-graph-trace=node en détaille les noyaux.
 nsys profile -o tfix-natif --capture-range=none --duration=30 --cuda-graph-trace=node \
   kirari --debug play --tfix-native --no-upscale --start=960 extrait.mkv
 nsys profile -o tfix-trt --capture-range=none --duration=30 --cuda-graph-trace=node \

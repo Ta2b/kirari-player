@@ -1,6 +1,6 @@
 // Le choix commun des essais au chargement du GMFSS natif (gmfss_trial.h, docs/gmfss-natif.md, « Essai par
 // morceaux ») : une passe TensorRT (la référence), une passe native f32 partout (la base), le temps seul de
-// chaque option de chaque morceau, puis le mélange de native_mix.h, dont l'effet de chaque option est mesuré
+// chaque option de chaque morceau, puis le mélange de verdict/mix.h, dont l'effet de chaque option est mesuré
 // contre la base sur l'unité entière. Les crans f16 et mixtes de tout le réseau, les variantes de l'ancien
 // essai, sont mesurés tels quels : le mélange retenu fait au moins aussi bien qu'elles. Chaque sortie de
 // l'unité (l'image de la fusion ; les caractéristiques, les mouvements de la paire) est jugée à part, l'écart
@@ -23,9 +23,9 @@
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
-#include "gpu/nvidia/native_mix.h"
 #include "gpu/nvidia/nets/gmfss/mix.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
+#include "gpu/nvidia/verdict/mix.h"
 #include "prepare/sha256.h"
 
 namespace kirari::gpu::cuda::gmfss_trial {

@@ -1,5 +1,5 @@
 // Les options des morceaux du GMFSS natif et le problème de leur mélange (docs/gmfss-natif.md, « Essai par
-// morceaux »), sur le choix commun de native_mix.h. Les morceaux : les trois lignes et la queue du GridNet
+// morceaux »), sur le choix commun de verdict/mix.h. Les morceaux : les trois lignes et la queue du GridNet
 // de la fusion ; le FeatureNet et le MetricNet de la paire. TensorRT n'a pas de moteur par morceau (la
 // fusion et la paire sont chacune un seul moteur) : il n'est pas une option d'un morceau, il garde la fusion
 // ou la paire entière quand aucun mélange ne tient le seuil ou ne le bat. La base de la mesure des effets est
@@ -13,9 +13,9 @@
 #include <string_view>
 #include <vector>
 
-#include "gpu/nvidia/native_mix.h"
-#include "gpu/nvidia/native_sums.h"
+#include "gpu/nvidia/kernels/conv/sums.h"
 #include "gpu/nvidia/nets/gmfss/parts.h"
+#include "gpu/nvidia/verdict/mix.h"
 
 namespace kirari::gpu::cuda::gmfss_mix {
 

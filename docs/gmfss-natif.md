@@ -195,7 +195,7 @@ d'union, IFNet de RIFE 4.26), elle donne 14, 16 et 12 convolutions aux lignes 0,
 d'un morceau est la couche qui écrit une sortie de l'unité. TensorRT n'est pas une option d'un morceau : la
 fusion et la paire sont chacune un seul moteur. Il reste la référence, et le repli de l'unité entière.
 
-**Le choix** (`gmfss_trial.cpp`, sur `native_mix.h` ; le RIFE natif a son propre choix, `nets/rife/mix_choice.h`) :
+**Le choix** (`gmfss_trial.cpp`, sur `verdict/mix.h` ; le RIFE natif a son propre choix, `nets/rife/mix_choice.h`) :
 
 1. une passe TensorRT (la référence) et une passe native f32 partout (la base) ; une valeur non finie de l'une
    ou de l'autre, et TensorRT garde l'unité ;
@@ -227,7 +227,7 @@ Les essais A/B forcés ne lisent ni n'écrivent ces indices.
 du RIFE natif (`nets/rife/bench.cu`) pour chacune des trois sommes, puisque l'essai en change sans rien
 reconstruire. La forme de référence (tuile de 16, K entier, sans avance, la plus petite tranche, deux lignes par
 warp, une en pas 2) d'abord, puis chaque forme que les noyaux font, sur une sortie remplie de NaN, comparée à la
-référence aux tolérances du RIFE (1/16 du pic en f16, 1/32 en mixtes, 1/128 en f32 : `native_sums.h`) et
+référence aux tolérances du RIFE (1/16 du pic en f16, 1/32 en mixtes, 1/128 en f32 : `kernels/conv/sums.h`) et
 chronométrée ; la plus rapide de celles qui rendent la sortie de la référence est gardée. Une convolution à une
 seule forme n'est pas mesurée ; une convolution jumelle d'une autre déjà réglée (même genre, même géométrie,
 même résiduel, même activation : les blocs d'une ligne) en reprend les formes. Le banc ne lance une grande
@@ -303,7 +303,7 @@ relu) : c'est la forme en flux ci-dessous, qui ramène la ligne 0 vers 0,28 ms p
 résiduel). Le modèle de coût lui donne 2,3 à 2,8 ms de moins, et non 3,5 : les résiduels lus comptent, et seules
 les 11 convolutions de 64 vers 64 en pas 1 passent en flux.
 
-**La forme en flux** (`conv_stream_kernels.cuh`, calendrier dans `conv_stream.h`). Un bloc descend une colonne de
+**La forme en flux** (`kernels/conv/stream.cuh`, calendrier dans `kernels/conv/stream.h`). Un bloc descend une colonne de
 32 pixels, bande de 4 lignes après bande, toute l'entrée (64 canaux, une seule tranche) dans un anneau de 10 lignes
 en mémoire partagée (48 960 octets : deux blocs par multiprocesseur, un seul sur sm_75). La fenêtre d'une bande en
 occupe 6 ; les 4 autres reçoivent par `cp.async`, pendant les mma de la bande, les nouvelles lignes de la
