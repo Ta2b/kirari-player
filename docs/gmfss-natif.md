@@ -63,7 +63,7 @@ petit modèle, que trtexec construit avec les réglages de RIFE. L'image de l'IF
 par son nom : la deuxième des trois images du Concat que lit la première convolution du GridNet
 (`gmfss_ifnet_tensor`) ; la coupe est exacte sur les deux exports (écart nul sous ONNX Runtime). Jusqu'au
 19 novembre 2026, seule la fusion d'`ifnet_rife.py` se coupait : celle du 20 octobre du PC restait entière à
-TensorRT (« « rife » n'est ni une entrée du morceau… »). Au chargement (`tensorrt_gmfss_fused.cpp`), les poids
+TensorRT (« « rife » n'est ni une entrée du morceau… »). Au chargement (`nets/gmfss/backend_fused.cpp`), les poids
 du GridNet sont lus dans la fusion entière (`prepare/gmfss_native.h` : initialiseurs `gmfss.fusionnet.*`, pentes des
 PReLU exportés en Relu, Neg, Relu, Mul, Sub) et le GridNet natif est essayé contre la fusion TensorRT entière.
 L'étage (`upscale_gmfss.cpp`) ne voit pas la différence : mêmes entrées, même sortie.
@@ -79,7 +79,7 @@ partagée, sans tampon de plus. Le reste se range dans l'épilogue existant :
   bloc écrit seul, le second l'ajoute à sa sortie ;
 - le PixelShuffle de la queue est une sortie par phases : le canal c · 4 + phase de la convolution est le canal c
   de la phase, écrit au pixel (2y + py, 2x + px) ;
-- les tenseurs sont placés dans une zone par durée de vie (`gmfss_conv_plan.cuh`, partagé avec la paire) : deux
+- les tenseurs sont placés dans une zone par durée de vie (`nets/gmfss/plan.cuh`, partagé avec la paire) : deux
   tenseurs qui vivent ensemble ne se recouvrent pas, le résiduel n'est donc jamais la sortie.
 
 Sur Ada à 960×576 dans le GridNet Union de 45 convolutions, les deux groupes résiduels suivis d'une
@@ -118,9 +118,9 @@ convolution d'entrée sur 14 plans, trois résiduels, une de sortie) sont les pe
 Sous `--gmfss-native`, le lecteur construit un manifeste « .gmfsspair » (`prepare/gmfss_pair_split.h`) : la paire
 entière (le même moteur qu'avant, repris du cache) et son « flot », extrait par nom de la paire (GMFlow et ce qui
 prépare l'entrée du MetricNet, `gmfss_pair_cut`), qui rend l'entrée du MetricNet (14 plans), les six flots, half0
-et half1. Au chargement (`tensorrt_gmfss_pair.cpp`), les poids du FeatureNet et du MetricNet sont lus dans la paire
+et half1. Au chargement (`nets/gmfss/backend_pair.cpp`), les poids du FeatureNet et du MetricNet sont lus dans la paire
 (`prepare/gmfss_pair_native.h`) et le natif est essayé contre la paire entière. À chaque paire
-(`gmfss_pair_engine.cpp`) :
+(`nets/gmfss/pair_engine.cpp`) :
 
 - le flot écrit directement dans les sorties de la paire : les deux premiers plans de chaque mouvement, half0,
   half1 ; l'entrée du MetricNet va dans un tampon à part ;
@@ -170,7 +170,7 @@ L'ancien essai passait chaque réseau entier en f16, en mixtes ou en f32, chaque
 coupe maintenant chaque réseau en morceaux, comme le mélange du RIFE natif, et chaque convolution a sa forme
 réglée au banc.
 
-**Les morceaux** (`gmfss_grid_pieces` de `prepare/gmfss_native.cpp` pour la fusion, `gmfss_pair_native_net.cu`
+**Les morceaux** (`gmfss_grid_pieces` de `prepare/gmfss_native.cpp` pour la fusion, `nets/gmfss/pair_native_net.cu`
 pour la paire) :
 
 | Unité | Morceau | Convolutions | Tête |
@@ -191,7 +191,7 @@ précède le PixelShuffle, la ligne de chaque tenseur est celle du plan. Sur les
 d'union, IFNet de RIFE 4.26), elle donne 14, 16 et 12 convolutions aux lignes 0, 1 et 2, et 3 à la queue
 (`tests/unit/prepare/gmfss_native_test.cpp` sur la fusion du dossier des modèles).
 
-**Les crans** (`gmfss_mix.h`) : f16, « f16 et tête f32 » (un morceau à tête seulement), mixtes, f32. La tête
+**Les crans** (`nets/gmfss/mix.h`) : f16, « f16 et tête f32 » (un morceau à tête seulement), mixtes, f32. La tête
 d'un morceau est la couche qui écrit une sortie de l'unité. TensorRT n'est pas une option d'un morceau : la
 fusion et la paire sont chacune un seul moteur. Il reste la référence, et le repli de l'unité entière.
 
@@ -223,7 +223,7 @@ repli ordinaire. Si un indice de formes était présent avant un refus récupér
 pour refaire le réglage au prochain chargement ; une perte de contexte ne modifie pas le cache.
 Les essais A/B forcés ne lisent ni n'écrivent ces indices.
 
-**Le réglage** (`gmfss_conv_tune.cu`, à la place du choix fixe de la tuile) : chaque convolution passe au banc
+**Le réglage** (`nets/gmfss/conv_tune.cu`, à la place du choix fixe de la tuile) : chaque convolution passe au banc
 du RIFE natif (`nets/rife/bench.cu`) pour chacune des trois sommes, puisque l'essai en change sans rien
 reconstruire. La forme de référence (tuile de 16, K entier, sans avance, la plus petite tranche, deux lignes par
 warp, une en pas 2) d'abord, puis chaque forme que les noyaux font, sur une sortie remplie de NaN, comparée à la

@@ -1,5 +1,5 @@
 // Banc du MLP natif de GMFlow (docs/gmflow-natif.md, « MLP natif (PR 3) ») : la lecture du lecteur sur la
-// paire ONNX, le noyau de gpu/nvidia/gmflow_mlp_net.cu, et deux mesures.
+// paire ONNX, le noyau de nets/gmflow/mlp_net.cu, et deux mesures.
 //
 // --check DOSSIER : les entrées réelles qu'écrit gmflow_mlp_emule.py --banc DOSSIER (x et message FP16 d'une
 // vraie paire, la sortie du graphe FP32 et celle du noyau émulé) passées sur la carte. Tenu si le PSNR contre
@@ -29,7 +29,7 @@
 #include <string>
 #include <vector>
 
-#include "gpu/nvidia/gmflow_mlp_net.h"
+#include "gpu/nvidia/nets/gmflow/net.h"
 #include "kernels/ref/half.h"
 #include "prepare/gmflow_mlp.h"
 
