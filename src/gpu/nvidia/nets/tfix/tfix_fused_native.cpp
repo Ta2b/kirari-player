@@ -14,6 +14,7 @@
 #include <format>
 #include <limits>
 #include <memory>
+#include <span>
 #include <tuple>
 #include <utility>
 
@@ -142,6 +143,18 @@ double psnr(const std::vector<float>& want, const std::vector<float>& got, std::
   }
   const double mse = sum / static_cast<double>(std::max<std::size_t>(end - begin, 1));
   return mse == 0.0 ? 200.0 : 10.0 * std::log10(peak * peak / mse);
+}
+
+// Le plus faible des PSNR des groupes [début, fin) successifs, chacun à son pic.
+double worst_group_db(const std::vector<float>& want, const std::vector<float>& got,
+                      std::span<const std::size_t> ends) {
+  double db = std::numeric_limits<double>::infinity();
+  std::size_t begin = 0;
+  for (const std::size_t end : ends) {
+    db = std::min(db, psnr(want, got, begin, end));
+    begin = end;
+  }
+  return db;
 }
 
 // --- Relectures et fenêtre d'essai ---
@@ -473,12 +486,7 @@ std::expected<std::string, Refusal> TfixWindowEngine::try_native(
       if (!got) return reject(std::move(got.error()));
       return reject({RefusalCode::GraphInvalid, "TemporalFix natif : essai de taille différente"});
     }
-    double db = std::numeric_limits<double>::infinity();
-    std::size_t begin = 0;
-    for (const std::size_t end : ends) {
-      db = std::min(db, psnr(*reference, *got, begin, end));
-      begin = end;
-    }
+    const double db = worst_group_db(*reference, *got, ends);
     tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
     if (db < min_db) continue;
     if (native_choice_fixed()) {

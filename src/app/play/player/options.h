@@ -182,12 +182,6 @@ struct PlayOptions {
   bool gmflow_fast = false;
   bool gmfss_direct_splats = false;
   bool gmfss_feature_reuse = true;  // reprend FeatureNet quand deux paires partagent la même source
-  // --gmfss-budget : ancien mélange, accepté pour la compatibilité des commandes, ignoré.
-  struct GmfssBudget {
-    std::int64_t pair_us;
-    std::int64_t key_us;
-  };
-  std::optional<GmfssBudget> gmfss_budget;
   // Les convolutions de TemporalFix fusionné par nos noyaux CUDA (docs/temporalfix.md,
   // gpu::kTrialTfixNative), gardées à 45 dB de TensorRT et plus rapides que lui, sinon TensorRT les garde.
   // Par défaut (fenêtre 7,21 ms contre 7,50, 58 dB) ; --no-tfix-native (secours) les
