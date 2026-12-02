@@ -142,6 +142,10 @@ struct PlayOptions {
   // propre, le grain resynthétisé par l'écran avant le grade (render/film_grain.h, docs/grain-av1.md).
   // L'export garde le grain du décodeur.
   bool grain_split = false;
+  // --grain=N, essai (0 à 100) : comme --grain-split, le grain resynthétisé à N % de l'amplitude voulue par
+  // l'encodeur (facteur de la passe 3, render/film_grain.h) ; -1 : absent. Passe devant --grain-split et le
+  // réglage Grain ; 0 : le décodeur applique le grain comme avant.
+  int grain_percent = -1;
   // --anime-shots (méga plan A2, actif par défaut) : en sortie SDR, la méthode « HDR anime » décide par plan
   // : exposition des surfaces et marge des éclats fixées par la pré-analyse, glissant hors des coupes
   // (anime_shots.h) ; --no-anime-shots garde le relèvement fixe. Sans effet en sortie HDR

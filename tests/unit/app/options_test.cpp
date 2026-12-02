@@ -506,6 +506,15 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
   CHECK_FALSE(parse({"video.mkv", "--no-span-tiles", "--span-tiles"})->span_tiles);
 }
 
+TEST_CASE("kirari play : --grain=N, de 0 à 100, passe devant --grain-split", "[app][options]") {
+  const auto parsed = parse({"video.mkv", "--debug", "--grain=40", "--grain-split"});
+  REQUIRE(parsed);
+  CHECK(parsed->grain_percent == 40);
+  CHECK(parse({"video.mkv", "--debug"})->grain_percent == -1);
+  CHECK_FALSE(parse({"video.mkv", "--debug", "--grain=150"}));
+  CHECK_FALSE(parse({"video.mkv", "--debug", "--grain=abc"}));
+}
+
 // Le registre des essais (trial_options.h) : chaque option demande --debug, et l'analyseur la connaît.
 TEST_CASE("kirari play : chaque option du registre des essais demande --debug", "[app][options]") {
   const auto known = [](const std::expected<PlayOptions, Refusal>& parsed) {

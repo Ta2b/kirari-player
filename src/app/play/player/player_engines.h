@@ -261,9 +261,11 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
 // La lecture du fichier : décodeur du moteur, langues, sortie audio (A16-02) et pistes gardées d'une
 // réouverture.
 struct ChainEngines;
-// Le grain AV1 voulu, en % (docs/grain-av1.md) : le réglage Grain, ou 100 sous l'essai --grain-split. Plus
-// que 0, le décodeur l'exporte au lieu de l'appliquer, et l'écran le resynthétise à cette intensité.
+// Le grain AV1 voulu, en % (docs/grain-av1.md) : --grain=N, sinon 100 sous l'essai --grain-split, sinon le
+// réglage Grain. Plus que 0, le décodeur l'exporte au lieu de l'appliquer, et l'écran le resynthétise à cette
+// intensité (facteur de la passe 3).
 inline int grain_percent(const PlayOptions& options, const PlaySettings& settings) {
+  if (options.grain_percent >= 0) return options.grain_percent;
   return options.grain_split ? 100 : settings.grain;
 }
 PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const std::filesystem::path& file,
