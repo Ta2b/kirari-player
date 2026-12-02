@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-#include "gpu/nvidia/nets/rife/native.cuh"
+#include "gpu/nvidia/kernels/conv/conv.cuh"
 
 namespace kirari::gpu::cuda::drba_encoder_projection {
 namespace rn = kirari::gpu::cuda::rife_native;

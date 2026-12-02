@@ -16,23 +16,13 @@
 #include <string>
 #include <vector>
 
+#include "gpu/nvidia/kernels/conv/layer.h"
 #include "gpu/nvidia/kernels/conv/sums.h"
+#include "gpu/nvidia/kernels/conv/tuning.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
-#include "gpu/nvidia/nets/rife/tuning.h"
 
 namespace kirari::gpu::cuda {
 
-// Une couche, telle que prepare::RifeNativeLayer la lit (poids [cout][kernel²][cin] en flottants).
-struct RifeNativeConv {
-  bool transposed = false;
-  int cin = 0;
-  int cout = 0;
-  int stride = 1;
-  std::vector<float> weights;
-  std::vector<float> bias;
-  std::vector<float> slope;  // vide : pas d'activation
-  std::vector<float> scale;  // vide : pas de résiduel
-};
 using RifeNativePiece = std::vector<RifeNativeConv>;
 
 class RifeNativeNet {

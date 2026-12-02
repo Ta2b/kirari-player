@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-#include "gpu/nvidia/nets/rife/native.cuh"
+#include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
 #include "gpu/nvidia/nets/tfix/tfix_head.h"

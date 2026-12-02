@@ -15,8 +15,8 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 
+#include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/stream.h"
-#include "gpu/nvidia/nets/rife/native.cuh"
 
 namespace kirari::gpu::cuda::conv_stream {
 
