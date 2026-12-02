@@ -54,7 +54,6 @@ class FilmGrain {
   Av1Grain grain_{};
   std::uint64_t salt_ = 0;
   double strength_ = 1.0;
-  pl_gpu gpu_ = nullptr;
   pl_shader_obj state_ = nullptr;
   std::uint64_t applied_ = 0;
   std::uint64_t failed_ = 0;

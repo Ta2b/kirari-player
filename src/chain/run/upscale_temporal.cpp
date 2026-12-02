@@ -59,10 +59,8 @@ std::size_t UpscaleStage::temporal_ahead(std::size_t base) const {
 
 std::expected<void, Refusal> UpscaleStage::allocate_temporal() {
   if (setup_.temporal_fix == nullptr) return {};
-  // Sans encodeur (--no-tfix-cache) : le moteur en un morceau, sept images, pas de traits gardés.
-  const bool cached = setup_.temporal_encoder != nullptr;
-  if (cached && setup_.temporal_features <= 0)
-    return refuse(RefusalCode::ModelMismatch, "stabilisation temporelle : traits sans canaux");
+  if (setup_.temporal_encoder == nullptr || setup_.temporal_features <= 0)
+    return refuse(RefusalCode::ModelMismatch, "stabilisation temporelle : encodeur ou traits absents");
   // De la tête moins le rayon à la plus lointaine lue en avance, plus un tampon de jeu.
   const std::size_t capacity = kRadius + 1 + frames_ahead() + 1;
   temporal_.window = TemporalWindow(capacity);
@@ -74,13 +72,12 @@ std::expected<void, Refusal> UpscaleStage::allocate_temporal() {
         setup_.backend->alloc_tensor(gpu::TensorType::F16, planes3(setup_.work_width, setup_.work_height));
     if (!tensor) return std::unexpected(std::move(tensor.error()));
     temporal_.rgb.push_back(std::move(*tensor));
-    if (!cached) continue;
     auto encoded = setup_.backend->alloc_tensor(gpu::TensorType::F16, features);
     if (!encoded) return std::unexpected(std::move(encoded.error()));
     temporal_.features.push_back(std::move(*encoded));
   }
   const std::span<const std::string> names = setup_.temporal_fix->input_names();
-  const std::size_t expected = cached ? 2 * kFrames : kFrames;
+  const std::size_t expected = 2 * kFrames;
   if (names.size() != expected) {
     return refuse(RefusalCode::ModelMismatch,
                   std::format("stabilisation temporelle : {} entrées au lieu de {}", names.size(), expected));
@@ -149,7 +146,6 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   // autres reprennent leurs traits gardés (prepare/onnx_cache.h).
   std::expected<void, Refusal> ok;
   for (const std::size_t index : temporal_.fresh) {
-    if (setup_.temporal_encoder == nullptr) break;
     std::array encode_in{temporal_.rgb[index]->tensor()};
     std::array encode_out{temporal_.features[index]->tensor()};
     ok = setup_.backend->enqueue(*setup_.temporal_encoder, encode_in, encode_out);
@@ -157,7 +153,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   }
   const bool defer = ok && temporal_defers();
   if (defer) {
-    TemporalBuffers::Deferred& d = temporal_.deferred.emplace();
+    TemporalBuffers::Deferred& d = temporal_.deferred.emplace(TemporalBuffers::Deferred{});
     d.id = frame.id;
     d.epoch = frame.epoch;
     d.count = inputs.size();

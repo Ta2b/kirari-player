@@ -133,7 +133,7 @@ std::expected<void, Refusal> FakeBackend::enqueue(gpu::Engine& engine, std::span
     }
     push("temporalfix " + ids);
   }
-  if (name == "span" || name == "temporalfix") {  // la sortie porte l'image de la première entrée
+  if (name == "span" || name == "temporalfix" || name == "temporalencoder") {  // l'image de la 1re entrée
     const std::scoped_lock lock(mutex_);
     const auto source = ingested_.find(inputs[0].handle);
     if (source != ingested_.end()) {

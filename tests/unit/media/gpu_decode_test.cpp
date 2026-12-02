@@ -29,10 +29,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
-// hwcontext_cuda.h n'a besoin que de CUcontext et CUstream, comme hw_device.cpp.
-#define CUDA_VERSION 7050
-using CUcontext = struct CUctx_st*;
-using CUstream = struct CUstream_st*;
+#include "media/ffmpeg_cuda_types.h"
 
 extern "C" {
 #include <libavutil/frame.h>

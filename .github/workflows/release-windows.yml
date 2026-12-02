@@ -81,7 +81,7 @@ jobs:
       build: ${{ steps.fp.outputs.build }}
       span-fp16: ${{ steps.fp.outputs.span-fp16 }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: fp
@@ -140,7 +140,7 @@ jobs:
       FP: ${{ needs.trt-check.outputs.fp }}
       KIRARI_RELEASE_REPO: ${{ needs.trt-check.outputs.repo }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Le contrôle du job trt-check date d'avant l'attente du verrou : le paquet a pu être publié entre-temps par une
@@ -231,7 +231,7 @@ jobs:
         shell: pwsh
         run: sccache --stop-server; exit 0
       - if: always() && env.SKIP != '1' && steps.sccache.outcome == 'success'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: C:\sc
           key: ${{ steps.sccache.outputs.cache-primary-key }}
@@ -284,7 +284,7 @@ jobs:
           RELEASE_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
         run: '[ -n "$RELEASE_TOKEN" ] || { echo "::error::secret AJP_RELEASE_TOKEN absent : pas de publication"; exit 1; }'
       # Le jeton du dépôt ne reste pas dans .git/config, où les ports vcpkg le liraient (A28-08).
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # L'index du paquet TensorRT Windows, pris AVANT toute construction : le jeton n'est jamais dans
@@ -360,7 +360,7 @@ jobs:
         shell: pwsh
         run: sccache --stop-server; exit 0
       - if: always() && steps.sccache.outcome == 'success'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: C:\sc
           key: ${{ steps.sccache.outputs.cache-primary-key }}
@@ -423,7 +423,7 @@ jobs:
         run: |
           ctest --preset windows-release-nogpu
           if ($LASTEXITCODE -ne 0) { throw "tests" }
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always() && steps.package.outcome == 'success' && steps.vcpkg-cache.outputs.cache-hit != 'true'
         with:
           path: C:\vc
