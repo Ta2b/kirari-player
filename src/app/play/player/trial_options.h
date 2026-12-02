@@ -31,7 +31,7 @@ struct TrialOption {
 // clang-format off
 inline constexpr TrialOption kTrialOptions[]{
     // TemporalFix : sa migration ouvre la série (ADR 0017, étape 3).
-    {"--tfix-native",            Trial::Essai,   "2026-12-15", "docs/temporalfix.md"},
+    {"--no-tfix-native",         Trial::Secours, "2027-01-05", "docs/temporalfix.md"},
     {"--no-tfix-fused",          Trial::Secours, "2026-12-15", "docs/temporalfix.md"},
     {"--no-tfix-cache",          Trial::Secours, "2026-12-15", "docs/temporalfix.md"},
     // SPAN.

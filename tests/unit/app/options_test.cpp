@@ -501,6 +501,11 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
   CHECK(parse({"video.mkv", "--gmfss-direct-splats"})->gmfss_direct_splats);
   CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--no-gmfss-native"}));
   CHECK_FALSE(parse({"video.mkv", "--no-gmfss-native"})->gmfss_native);
+  // TemporalFix natif par défaut : --no-tfix-native le laisse à TensorRT ; --tfix-native, retirée, ne fait
+  // rien.
+  CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv"})->tfix_native);
+  CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--tfix-native"})->tfix_native);
+  CHECK_FALSE(parse({"video.mkv", "--no-tfix-native"})->tfix_native);
   // Les tuiles de SPAN : allumées par défaut, --no-span-tiles les coupe ; --span-tiles, retirée, ne fait
   // rien.
   CHECK(parse({"video.mkv"})->span_tiles);

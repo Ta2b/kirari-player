@@ -188,10 +188,11 @@ struct PlayOptions {
     std::int64_t key_us;
   };
   std::optional<GmfssBudget> gmfss_budget;
-  // --tfix-native (essai) : les convolutions de TemporalFix fusionné par nos noyaux CUDA
-  // (docs/temporalfix.md, gpu::kTrialTfixNative), gardées à 45 dB de TensorRT ; éteint jusqu'à sa mesure
-  // (trial_options.h).
-  bool tfix_native = false;
+  // Les convolutions de TemporalFix fusionné par nos noyaux CUDA (docs/temporalfix.md,
+  // gpu::kTrialTfixNative), gardées à 45 dB de TensorRT et plus rapides que lui, sinon TensorRT les garde.
+  // Par défaut depuis décembre 2026 (fenêtre 7,21 ms contre 7,50, 58 dB) ; --no-tfix-native (secours) les
+  // laisse à TensorRT.
+  bool tfix_native = true;
   // TemporalFix fusionné (docs/temporalfix.md) sous TensorRT, par défaut ; --no-tfix-fused (essai) garde
   // le graphe à cache de l'encodeur, pour la mesure ABAB.
   bool temporal_fix_fused = true;
