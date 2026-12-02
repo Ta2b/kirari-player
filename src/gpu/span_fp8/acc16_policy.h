@@ -2,8 +2,8 @@
 // dont une somme a débordé sort avec cette somme bornée au plus grand f16, ce qui ne se voit pas. Tant que
 // ces images restent rares, le réseau garde l'accumulateur f16 ; si kFrames d'entre elles tombent dans
 // kWindow lancements (un passage très lumineux qui dure), il passe au f32 pendant kCooldown lancements, puis
-// réessaie le f16. C++ pur : le corps CUDA (span_fp8_body.cuh) lui donne le compte des images débordées, lu
-// sans synchronisation, donc avec un lancement ou deux de retard.
+// réessaie le f16. C++ pur : le corps CUDA (nets/span/fp8_body.cuh) lui donne le compte des images débordées,
+// lu sans synchronisation, donc avec un lancement ou deux de retard.
 #pragma once
 
 #include <array>

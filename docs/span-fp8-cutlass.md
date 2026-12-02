@@ -59,7 +59,7 @@ Entrée 1×3×H×W FP16 (NCHW), sortie 1×3×2H×2W FP16, comme le SPAN en ONNX 
 5. `conv_cat` 1×1 256→64, `to_pixel` 3×3 64→48 (FP16), DepthToSpace(4, mode CRD). Depuis l'étape 3.4a, DepthToSpace est fondu à l'épilogue de `to_pixel` (mode 2 de `net_kernel`) : chaque fil tient R, G et B de 4 pixels de sortie, écrit la sortie NCHW FP16 en `__half2` et, si une surface est donnée, l'emplacement RGBA16 de l'anneau par `store_rgba16`, au bit près de `write_rgba16`. Le noyau `depth_to_space_kernel` ne sert plus qu'à la référence FP16.
 
 Une boucle principale CUTLASS (convolution implicit GEMM, `mma.sync` m16n8k32 E4M3) et un épilogue écrit à la
-main (`span_fp8_kernels.cuh`) : biais, Relu, requantification, tanh. 29 lancements par image, sans allocation ni
+main (`nets/span/fp8.cuh`) : biais, Relu, requantification, tanh. 29 lancements par image, sans allocation ni
 synchronisation : ils se capturent dans un graphe CUDA tels quels.
 
 Graphe CUDA en lecture (étape 3.3, `span_fp8_engine.{h,cpp}`) : le corps (dégroupage, conv_1, les blocs,
@@ -169,7 +169,7 @@ graphe CUDA ne coûterait presque rien, mais pour une image qu'on ne voit pas.
 
 `SpanFp8Weights::fp16` calcule le même graphe avec les blocs en FP16 : aucune quantification, les poids du
 paquet tels quels (ou ceux de l'ONNX), les échelles ignorées, donc aucune porte de qualité à passer. C'est le
-même gabarit (`span_fp8_body.cuh`, paramètre `Fp16`), instancié dans `span_fp8_net16.cu` : 64 canaux pour le
+même gabarit (`nets/span/fp8_body.cuh`, paramètre `Fp16`), instancié dans `span_fp8_net16.cu` : 64 canaux pour le
 b8f64, 48 natifs (K à plat) pour le b5f48. L'épilogue écrit et lit alors des activations FP16
 (`Launcher<…, Act16>`). Zone de travail : 1 Ko par pixel de caractéristiques en 64 canaux, 768 o en 48.
 Visé : battre TensorRT FP16 là où le FP8 n'est pas pris (b5f48 refusé par sa porte, puis Windows et les
@@ -248,7 +248,7 @@ refusée passe à la suivante.
 | Cas | Où | Effet |
 |---|---|---|
 | GPU autre que sm 8.9 (Turing, Ampere, Blackwell : RTX 50 comprises, voir « Autres architectures ») | `BackendCaps::span_fp8_cutlass` faux ; le lecteur n'essaie pas la variante | variante suivante |
-| Backend construit sans CUTLASS (hors Linux, `third_party/cutlass` absent, `KIRARI_WITH_SPAN_FP8=OFF`, pas de CUDA) | `span_fp8_net_none.cpp` : capacité fausse | variante suivante |
+| Backend construit sans CUTLASS (hors Linux, `third_party/cutlass` absent, `KIRARI_WITH_SPAN_FP8=OFF`, pas de CUDA) | `nets/span/net_none.cpp` : capacité fausse | variante suivante |
 | Reçu absent, refusé, d'un autre modèle, paquet modifié | `find_span_variant` | variante suivante |
 | Reçu v2 d'une autre architecture ou d'autres noyaux, taille refusée | `find_span_variant` avec `SpanFp8Context` | variante suivante |
 | Taille de travail pas encore jugée | `find_span_variant` rend `unvalidated_size` | variante suivante, validation seule offerte (silencieuse en Auto) |
@@ -275,7 +275,7 @@ fond (`std::async`, barre de progression, bouton Annuler). L'ancienne case « Pr
 | Poids et graphe | `gpu/span_fp8/onnx_weights.{h,cpp}` | lecture ONNX en C++ ; 48 ou 64 canaux (48 rangés en 64), 2 à 8 blocs, les noms des 1 + 3·blocs tenseurs, l'ordre du Concat de conv_cat, le dégroupage (Transpose 0,1,3,5,2,4) et DepthToSpace(4, CRD) |
 | Images | `media/stills.{h,cpp}` | 24 instants de 8 % à 92 % de la durée, décodage logiciel, découpe centrale ≤ 1920×1088 alignée sur 128×4, RGB 8 bits ; noires et aplats écartés, les 12 plus contrastées gardées ; HDR (PQ, HLG, BT.2020) refusé ; rien n'est conservé |
 | Taille de travail (étape 3.7a) | `media::reduce_still`, `span_still_reduce` | chaque image entière est d'abord ramenée à la taille de travail de la chaîne par le filtre du menu « Réduction » (Area, Spline36, bilinéaire, cubiques B/C), puis découpée : la calibration et la validation voient ce que SPAN voit en lecture |
-| Calibration | `Backend::derive_span_fp8` (`tensorrt_span_derive.cpp`, `span_fp8_ref.cu`) | 8 images : le SPAN en FP16 par les mêmes convolutions CUTLASS (accumulation FP32) relève le maximum de \|valeur\| des 25 tenseurs ; échelle = maximum × 1,25 / 448, comme l'outil Python |
+| Calibration | `Backend::derive_span_fp8` (`nets/span/backend.cpp`, `nets/span/ref.cu`) | 8 images : le SPAN en FP16 par les mêmes convolutions CUTLASS (accumulation FP32) relève le maximum de \|valeur\| des 25 tenseurs ; échelle = maximum × 1,25 / 448, comme l'outil Python |
 | Validation | idem | 4 images mises de côté (une sur trois) : sortie du réseau FP8 contre la même référence FP16, PSNR et SSIM de `quantize_span.py` (`gpu/span_fp8/metrics.cpp`) ; garde-fous du reçu : 42 dB moyen, 38 dB pire, SSIM pire 0,985 |
 | Porte durcie (étape 3.7a) | `gpu/span_fp8/hard_cases.{h,cpp}`, `judge_hardened` | onze cas durs synthétiques à la taille des images (traits d'un pixel à 0, 30, 45 et 90°, rampes sombres en paliers 8 bits, bords saturés, motifs fins, hautes lumières, blanc plein, mire saturée à 100 %, grain ; le blanc plein et la mire depuis `kKernelsVersion` 6, pour l'accumulateur f16), jugés sans calibrer ; sur la validation et les cas durs, 99,9e centile de \|FP8 − FP16\| ≤ 4/255 et ≤ 2/255 sur les pixels sombres (luminance < 32/255), pire PSNR des cas durs ≥ 36 dB. Seuils de départ du plan. **Porte 2 (04/11, choix de Tatoub)** : sur la RTX 4070 Ti, le b8f64 fait 52 dB sur les vraies images mais les cas durs synthétiques montent à 125/255 au 99,9e centile (et une marge ×2 ou ×4 sur les échelles n'y change rien) ; seules les images de validation décident désormais (centiles compris), les cas durs sont relevés au reçu (`hard_psnr_worst_db`, `hard_error_p999_worst`) et l'œil juge. `gate_version = 2` au reçu : un refus d'une porte plus ancienne, d'une autre carte ou d'autres noyaux se refait (`SpanInt8Lookup::stale`) **Porte 3 (04/11)** : les seuils de départ refusaient tout le monde (b8f64 à 8,1/255 et 3,6/255 sombre, b5f48 à 5,4/255 et 3,0/255, en 720p sur la RTX 4070 Ti) ; réglés comme le plan le prévoyait à 1,25 × le b8f64 : 10/255 et 4,5/255. `gate_version = 3`, les refus de la porte 2 se refont ; la note de refus dit quand c'est le centile qui refuse, et non plus les seuils de PSNR. |
 | Reçu v2 (étape 3.7b) | `receipt_text`, `find_span_variant` avec `SpanFp8Context` | `kirari-span-fp8c-v2` : en plus des clés de l'outil Python, `gpu_arch`, `kernels_version` (`SpanFp8Net::kKernelsVersion`, à augmenter à chaque changement des noyaux), `blocks`, `channels`, `accumulator`, les pires centiles, `validated_sizes` et `refused_sizes`. La chaîne refuse un reçu d'une autre architecture ou d'autres noyaux ; une taille de travail non jugée offre une validation seule (`validate_span_size` : échelles du paquet telles quelles, ~10 s), qui ajoute la taille à l'une des deux listes sans toucher au paquet. Un reçu v1 (outil Python) se lit encore mais ne sert pas l'Auto |
@@ -404,7 +404,7 @@ Le SPAN natif n'a qu'une forme de tuile par précision (FP16 : 128 × 64 × 32, 
 natif contre TensorRT, `kirari_span_tile_bench [hauteur largeur] [--iterations N]` lance seule la convolution 3×3
 des blocs (18 des 21 convolutions d'un b8f64) sous chaque forme, en FP16 et en FP8, à 64 et 48 canaux, et dit
 le temps et les TFLOPS de chacune. Une forme nettement plus rapide que celle du lecteur se reporte dans
-`Body` (`span_fp8_body.cuh`), puis se juge sur le réseau entier (`kirari_span_fp8_run`) et contre TensorRT.
+`Body` (`nets/span/fp8_body.cuh`), puis se juge sur le réseau entier (`kirari_span_fp8_run`) et contre TensorRT.
 
 Mesure sur la RTX 4070 Ti (corps de 960 × 540, médiane de trois tours, 64 canaux) : en FP8, la forme du lecteur
 prend 0,286 ms à accumulateur f32 et 0,222 ms en acc16 (−22 %). À accumulateur f32, elle tient 76 % du pic FP16

@@ -36,7 +36,7 @@ inline constexpr std::size_t kHeaderBytes = 40;
 inline constexpr std::uint32_t kVersion = 2;
 inline constexpr int kBlocks = 8;  // au plus ; le b8f64 en a 8, le b5f48 5
 // Au moins : le premier et le dernier bloc écrivent chacun leur tranche de la concaténation, et les noyaux
-// (span_fp8_net.cu) refusent un seul bloc (A02-10).
+// (nets/span/fp8_64.cu) refusent un seul bloc (A02-10).
 inline constexpr int kMinBlocks = 2;
 inline constexpr int kChannels = 64;
 inline constexpr int kUnshuffled = 12;        // canaux après le dégroupage 2×2 des 3 plans

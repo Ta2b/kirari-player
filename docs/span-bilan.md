@@ -65,7 +65,7 @@ les bords natifs du FP8 (`kirari play --debug --span-native-edges`, #854).
 | #933 | Sommes promues à l'essai ; le SPAN coupé en trois (corps, attente de l'anneau, queue) au profil de fin |
 | #941 | Sommes promues retirées ; bandes de 128 lignes par défaut quand le L2 les tient |
 | #951 | Le PC ne mesure que les temps ; EXPORT et `justesse_cpu.py` jugent la justesse sur processeur |
-| #963 | Poids partagés à l'essai, sortie au bit près ; la convolution passe dans `span_native_conv.cuh` |
+| #963 | Poids partagés à l'essai, sortie au bit près ; la convolution passe dans `nets/span/native.cuh` |
 | #973 | Poids partagés par défaut à 48 canaux seulement, d'après le banc ; le banc mesure avec et sans |
 | #980 | Winograd F(2×2, 3×3) à l'essai (64 canaux, sommes f16) : +29 % au banc, reste éteint ; colonne « Winograd » au banc |
 
@@ -239,7 +239,7 @@ profil montre que le L2 des activations limite.
    L'interprète en f32 rend la référence à 138–141 dB ; le direct émulé (67 dB) recoupe les 66,6 dB mesurés
    en lecture. Winograd somme sur Cin seulement (3 ou 4 pas de 16 par point) au lieu de 9 · Cin (27 ou 36
    pas) : moins d'arrondis de l'accumulateur f16, d'où le léger gain. Le noyau F(2×2, 3×3) est écrit
-   (#980, `span_native_wino.cuh`, section « Winograd » de `span-native16.md`), éteint par défaut. Émulateur :
+   (#980, `nets/span/wino.cuh`, section « Winograd » de `span-native16.md`), éteint par défaut. Émulateur :
    72,13 dB contre 71,81 au direct, même sortie en bandes au bit près. Au banc : 13,72 ms contre 10,64
    (+29 %), à 62,96 dB : il reste éteint. Une reprise calculerait V une fois pour les 16 points (transformée
    séparable, ou tuile plus petite où V tient entier), avec bien moins de barrières, après le profil
@@ -256,10 +256,10 @@ profil montre que le L2 des activations limite.
 
 ## 5. Point de reprise
 
-- **Code** (`src/gpu/nvidia/`) : `span_native16_kernels.cuh` (outils : `Frag`, `Tile`, chargements,
-  épilogues, `smem_bytes`), `span_native_conv.cuh` (`conv_kernel`, `accumulate_shared`), `span_native16.cu`
-  (le corps derrière `SpanFp8Body`, bandes, `auto_band`), `span_native16_edges.cuh` (bords du FP8),
-  `span_fp8_net.h` (`SpanFp8Weights` : `band`, `sums`, `shared_weights`, `native_edges`), `span_fp8_run.cpp`
+- **Code** (`src/gpu/nvidia/`) : `nets/span/native.cuh` (outils : `Frag`, `Tile`, chargements,
+  épilogues, `smem_bytes`), `nets/span/native.cuh` (`conv_kernel`, `accumulate_shared`), `nets/span/native16.cu`
+  (le corps derrière `SpanFp8Body`, bandes, `auto_band`), `nets/span/fp8_body.cuh` (bords du FP8),
+  `nets/span/net.h` (`SpanFp8Weights` : `band`, `sums`, `shared_weights`, `native_edges`), `nets/span/run.cpp`
   (l'outil de banc).
 - **Tests** : `tests/unit/backend_span_fp8_kernels/span_fp8_48_test.cpp` (FP16 natif contre la référence,
   poids partagés au bit près ; GPU sm 8.9 seulement).

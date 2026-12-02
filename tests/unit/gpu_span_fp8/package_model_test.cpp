@@ -158,7 +158,7 @@ TEST_CASE("le graphe quantifié : un FakeQuant par entrée de bloc, des convolut
 
   kirari::lower::Graph graph = graph_of(p, {.quantize = true, .peaks = false});
   // La sortie du dernier bloc ne va qu'à la concaténation, en FP16 : son échelle ne sert pas (comme les
-  // noyaux CUTLASS, span_fp8_body.cuh).
+  // noyaux CUTLASS, nets/span/fp8_body.cuh).
   CHECK(count_ops(graph, kirari::lower::OpKind::FakeQuantE4M3) == scale_count(kBlocksHere) - 1);
   const std::vector<float> fp8 = run(graph, rgb, kH, kW)[0].value.f;
   const std::vector<float> fp16 = tapped[0].value.f;
