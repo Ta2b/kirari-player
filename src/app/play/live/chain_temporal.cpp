@@ -8,8 +8,7 @@
 // modèle coupé en cinq petits moteurs reliés par des noyaux CUDA, les six appuis en un lot, la fenêtre en un
 // graphe CUDA. Si elle ne s'applique pas (structure du modèle inconnue, taille, construction refusée), la
 // raison va au journal (retenue pour la séance) et le graphe à cache de l'encodeur prend la place ; une
-// préparation arrêtée par l'utilisateur ne lance pas ce graphe. --no-tfix-fused (essai) prend le graphe à
-// cache de l'encodeur, pour la mesure ABAB.
+// préparation arrêtée par l'utilisateur ne lance pas ce graphe.
 #include <cstdint>
 #include <format>
 #include <functional>
@@ -52,10 +51,6 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                      const std::filesystem::path& onnx, bool half, InnerFallbacks& inner,
                      const std::string& key, std::optional<Refusal>& stopped) {
   const auto log = log_channel("app");
-  if (!p.options.temporal_fix_fused) {
-    log->info("stabilisation temporelle : --no-tfix-fused, graphe à cache de l'encodeur");
-    return FusedLoad::Declined;
-  }
   const int net_height = half ? c.work.height / 2 : c.work.height;
   const int net_width = half ? c.work.width / 2 : c.work.width;
   if (!kernels::tfix_size_valid(net_height, net_width)) {
@@ -116,15 +111,15 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
 
 // --- Graphe à cache de l'encodeur ---
 
-// Le graphe à cache de l'encodeur (ou, whole, le graphe en un morceau), construit puis chargé ; refused dit
+// Le graphe à cache de l'encodeur, construit puis chargé ; refused dit
 // un refus et rend la lecture sans la stabilisation.
 using TemporalLoad = std::expected<bool, StageFailure>;
 
 TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                        const std::filesystem::path& found, TemporalFix fix, bool half, bool whole,
+                        const std::filesystem::path& found, TemporalFix fix, bool half,
                         const std::function<TemporalLoad(const Refusal&)>& refused) {
   const auto log = log_channel("app");
-  auto graph = temporal_fix_graph(found, half, paths::derived_models(p.paths), whole);
+  auto graph = temporal_fix_graph(found, half, paths::derived_models(p.paths));
   if (!graph) return refused(graph.error());
   // La forme d'une image ; les traits gardés suivent le même profil, avec leurs canaux (ModelSource::twins).
   // Le profil laisse la largeur libre de quelques pixels (loose_width), le niveau d'optimisation 3 sans
@@ -145,18 +140,11 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
   auto engine = build(*graph, kTemporalFixFirstBuildS);
   if (!engine) return refused(engine.error());
   if (!*engine) return false;  // fenêtre fermée pendant la construction
-  const int inputs = whole ? kTemporalFixFrames : 2 * kTemporalFixFrames;
+  const int inputs = 2 * kTemporalFixFrames;
   if ((**engine)->input_names().size() != static_cast<std::size_t>(inputs)) {
     return refused(
         Refusal{RefusalCode::ModelMismatch,
                 std::format("{} entrées au lieu de {}", (**engine)->input_names().size(), inputs)});
-  }
-  if (whole) {
-    c.temporal_fix = std::move(**engine);
-    log->info("stabilisation temporelle {} : {} en {}x{}{}, en un seul moteur (--no-tfix-cache)", name(fix),
-              core::to_utf8(found.filename()), c.work.width, c.work.height,
-              half ? ", réseau à demi-taille" : "");
-    return true;
   }
   auto encoder_graph = temporal_fix_encoder(found, half, paths::derived_models(p.paths));
   if (!encoder_graph) return refused(encoder_graph.error());
@@ -225,14 +213,12 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
       p.notice = i18n::ui_tr("Temporal stabilization unavailable at this work size: playing without it");
     return true;
   }
-  // --no-tfix-cache : le graphe en un morceau, sans cache de l'encodeur (le retour en arrière).
-  const bool whole = c.temporal_fix_whole;
   // La version fusionnée a sa propre clé : son refus retenu laisse le graphe à cache essayer.
   const std::string fused_key =
       inner_key(settings.temporal_fix_full ? "temporal-fix-fused-full" : "temporal-fix-fused", library,
                 *found, c.work.width, c.work.height);
   std::optional<Refusal> stopped;
-  switch (whole ? FusedLoad::Declined : load_fused(p, init, c, *found, half, inner, fused_key, stopped)) {
+  switch (load_fused(p, init, c, *found, half, inner, fused_key, stopped)) {
     case FusedLoad::Loaded:
       log->info("stabilisation temporelle {} fusionnée : {} en {}x{}{}", name(fix),
                 core::to_utf8(found->filename()), c.work.width, c.work.height,
@@ -245,7 +231,7 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
     case FusedLoad::Declined:
       break;
   }
-  return load_graph(p, init, c, *found, fix, half, whole, refused);
+  return load_graph(p, init, c, *found, fix, half, refused);
 }
 
 }  // namespace kirari::app::play
