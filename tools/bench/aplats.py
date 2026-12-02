@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M9 (ADR 0017 §11 C, docs/aplats.md) : quelle part de l'image un agrandissement simple rend-il comme SPAN ?
+"""M9 (ADR 0017 §11 C, docs/decisions.md) : quelle part de l'image un agrandissement simple rend-il comme SPAN ?
 
   aplats.py --model SPAN.onnx VIDEO [VIDEO...] [--frames 24] [--work 540] [--tile 32]
 

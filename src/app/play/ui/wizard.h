@@ -1,4 +1,4 @@
-// L'assistant de premier démarrage (docs/ux-parametres.md, 4.8) : cinq écrans guidés au plus, l'écran des
+// L'assistant de premier démarrage (docs/ARCHITECTURE.md, 4.8) : cinq écrans guidés au plus, l'écran des
 // moteurs n'ayant lieu que si un moteur autre que Vulkan est possible (P3.18). Ici la logique, sans dessin :
 // quels écrans, dans quel ordre, ce qui a été choisi ou sauté, le résumé final et ce qui s'applique à
 // « Terminer ». Le dessin est dans first_run_wizard.cpp.

@@ -21,7 +21,7 @@
 
 namespace kirari::app::play {
 
-inline constexpr int kBenchSeconds = 10;  // durée d'un essai (docs/ux-parametres.md : 10 à 15 s)
+inline constexpr int kBenchSeconds = 10;  // durée d'un essai (docs/ARCHITECTURE.md : 10 à 15 s)
 // La séquence du benchmark est en 1080p : l'exploration ne monte pas la hauteur de travail au-dessus.
 inline constexpr int kExplorationSourceHeight = 1080;
 

@@ -1,7 +1,7 @@
 # Guide de reprise
 
-Pour qui reprend ce dépôt. Lire ceci, puis [`docs/README.md`](docs/README.md) (documents actuels ou
-historiques). Le propriétaire est Tatoub : il écrit en français, fixe le but et décide des releases.
+Pour qui reprend ce dépôt. Lire ceci, puis [`docs/README.md`](docs/README.md) : une quinzaine de
+documents courts, à garder courts ; une piste mesurée et écartée tient en une ligne de `docs/decisions.md`. Le propriétaire est Tatoub : il écrit en français, fixe le but et décide des releases.
 
 ## Le produit
 
@@ -15,7 +15,7 @@ Principes ([ADR 0012](docs/adr/0012-lecteur-simple.md)) :
 - **la chaîne suit la source** : pas de grade sur une source HDR, pas d'interpolation hors 23,976–30 i/s
   (`source_fit.h`), jamais plus que la 4K (`chain_work_size`) ;
 - **pas de profils** : `play.toml` garde la dernière chaîne, `user.toml` ne garde que `[keys]` ;
-- **menu à la Dolphin** (`kPages`, `docs/ux-parametres.md`) : un réglage s'applique en direct, en rechargeant la
+- **menu à la Dolphin** (`kPages`, `src/app/play/ui/menu/settings_panel.cpp`) : un réglage s'applique en direct, en rechargeant la
   vidéo ou en relançant, jamais « au prochain lancement » ;
 - **moteurs** : Vulkan pour tout GPU ; sur NVIDIA RTX, noyaux CUDA natifs et TensorRT 11.5. Le natif est le défaut
   sur Ada (RTX 40), et SPAN natif aussi sur RTX 50 (`span_native_presumed`) ; les autres générations gardent

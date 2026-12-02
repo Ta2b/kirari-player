@@ -423,7 +423,7 @@ TEST_CASE("SPAN FP8 à 48 canaux : la zone de travail rétrécit", "[cuda][span_
 
 namespace kirari::gpu::cuda {
 
-// Le SPAN FP16 natif (docs/span-native16.md) suit la référence FP16 (nets/span/ref.h), qui calcule le même
+// Le SPAN FP16 natif (docs/moteurs.md) suit la référence FP16 (nets/span/ref.h), qui calcule le même
 // réseau en 64 canaux, accumulateur f32. À 48 canaux réels, le corps natif calcule en 48. Il ne reste que
 // l'ordre des sommes et leur f16, ou f32 (SpanNativeSums).
 TEST_CASE("SPAN FP16 natif : suit la référence FP16", "[cuda][span_fp8]") {

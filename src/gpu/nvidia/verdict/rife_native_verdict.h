@@ -1,4 +1,4 @@
-// Le verdict de l'essai du RIFE natif gardé sur le disque (docs/rife-natif.md) : l'essai complet coûte
+// Le verdict de l'essai du RIFE natif gardé sur le disque (docs/moteurs.md) : l'essai complet coûte
 // environ 4,5 s au chargement (quatre réseaux réglés, chaque morceau chronométré et jugé, le mélange
 // vérifié). Son verdict ne dépend que de la carte, du pilote, des moteurs TensorRT de la chaîne, de la
 // taille, de la variante et des noyaux natifs eux-mêmes : la même identité rend le même verdict. Le fichier,

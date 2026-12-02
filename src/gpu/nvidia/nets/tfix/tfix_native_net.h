@@ -1,4 +1,4 @@
-// TemporalFix natif (--tfix-native, docs/tfix-natif.md) : les cinq morceaux de convolutions de TemporalFix
+// TemporalFix natif (--tfix-native, docs/temporalfix.md) : les cinq morceaux de convolutions de TemporalFix
 // fusionné (prepare/tfix_split.h : l'encodeur, les blocs 0 à 2, la tête de confiance) par les noyaux de
 // nets/rife/native.cuh, à la place des cinq moteurs TensorRT. La colle, les warps et le mélange restent
 // ceux de tfix_fused_kernels.h, qui écrivent et lisent alors X, Y et la tête par pixel (TfixShape::native).
@@ -28,7 +28,7 @@ class TfixNativeNet {
   // transposée) ; height × width : le réseau (pair, kernels::tfix_size_valid). sums : f16, mixtes ou f32.
   // Rien et error rempli si une couche sort de ce que les noyaux font, ou si les poids ne s'envoient pas.
   static std::unique_ptr<TfixNativeNet> create(const std::vector<RifeNativePiece>& pieces, int height,
-                                               int width, RifeNativeSums sums, std::string& error);
+                                               int width, ConvSums sums, std::string& error);
   // La zone de travail (activations entre les couches, sommes partielles) : octets, de l'encodeur seul, et de
   // tous les morceaux (le plus grand).
   virtual std::int64_t encoder_workspace_bytes() const = 0;
@@ -37,7 +37,7 @@ class TfixNativeNet {
   virtual cudaError_t encode(cudaStream_t stream, const void* image, void* traits, void* workspace) const = 0;
   // Le morceau k de la fenêtre (0 à 2 : les blocs ; 3 : la tête), sur les six appuis : x vers y.
   virtual cudaError_t window(cudaStream_t stream, int k, const void* x, void* y, void* workspace) const = 0;
-  virtual RifeNativeSums sums() const = 0;
+  virtual ConvSums sums() const = 0;
 };
 
 }  // namespace kirari::gpu::cuda

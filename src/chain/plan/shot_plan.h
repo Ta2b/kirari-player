@@ -1,4 +1,4 @@
-// L'Auto plan par plan (--shot-plan, docs/auto-par-plan.md) : le rythme de chaque plan, lu en avance par la
+// L'Auto plan par plan (--shot-plan, docs/interpolation.md) : le rythme de chaque plan, lu en avance par la
 // pré-analyse (media/shot_rhythm.h), choisit son moteur d'interpolation et sa stabilisation temporelle, au
 // lieu d'un seul choix pour toute la vidéo. DistilDRBA sur l'animation limitée (dessins tenus en deux, en
 // trois, plans de dialogue), RIFE sur le sakuga et l'animation en un ; TemporalFix seulement sur les plans
@@ -24,7 +24,7 @@
 
 namespace kirari::app::play {
 
-// Seuils du choix, posés sans mesure : à régler au banc (docs/auto-par-plan.md).
+// Seuils du choix, posés sans mesure : à régler au banc (docs/interpolation.md).
 namespace shot_plan {
 inline constexpr std::uint32_t kMinPairs = 6;  // en dessous, le plan garde le choix d'avant
 // Images par dessin à partir desquelles un plan est de l'animation limitée (en deux : 2).

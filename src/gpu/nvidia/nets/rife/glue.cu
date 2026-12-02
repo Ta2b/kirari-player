@@ -755,13 +755,13 @@ GlueLaunch by_flows(int flows, int reduce, int ct) {
 
 }  // namespace
 
-GlueLaunch pick_glue(RifeNativeSums sums, int flows, int reduce, int ct) {
+GlueLaunch pick_glue(ConvSums sums, int flows, int reduce, int ct) {
   switch (sums) {
-    case RifeNativeSums::kF16:
+    case ConvSums::kF16:
       return by_flows<Acc::kF16>(flows, reduce, ct);
-    case RifeNativeSums::kMixed:
+    case ConvSums::kMixed:
       return by_flows<Acc::kMixed>(flows, reduce, ct);
-    case RifeNativeSums::kF32:
+    case ConvSums::kF32:
       return by_flows<Acc::kF32>(flows, reduce, ct);
   }
   return nullptr;

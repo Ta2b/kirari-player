@@ -8,7 +8,7 @@ namespace kirari::gpu::cuda {
 namespace {
 
 namespace ga = gmflow_attention;
-namespace rn = rife_native;
+namespace cn = conv_native;
 
 struct Params {
   const __half* query;
@@ -27,7 +27,7 @@ __device__ __forceinline__ void issue_tile(__half* shared, const __half* input, 
   for (int row = static_cast<int>(threadIdx.x) >> 4; row < ga::kRows; row += ga::kThreads / 16) {
     const bool valid = begin + row < tokens;
     const auto token = static_cast<std::int64_t>(valid ? begin + row : 0);
-    rn::cp_async16(rn::smem_u32(shared + row * ga::kLds + chunk * 8), input + token * ga::kD + chunk * 8,
+    cn::cp_async16(cn::smem_u32(shared + row * ga::kLds + chunk * 8), input + token * ga::kD + chunk * 8,
                    valid);
   }
   ga::cp_async_commit();
@@ -51,7 +51,7 @@ __device__ __forceinline__ float group_sum(float v) {
 }
 
 // Quatre fils d'une ligne gardent leurs parts FP32 du dénominateur et des deux numérateurs.
-__device__ __forceinline__ void accumulate(Row& row, const rn::Frag<ga::Acc::kF32> (&scores)[8],
+__device__ __forceinline__ void accumulate(Row& row, const cn::Frag<ga::Acc::kF32> (&scores)[8],
                                            const float2* values, int left, int h, int lane) {
   const int t = lane & 3;
   float s[16];
@@ -100,11 +100,11 @@ __global__ void __launch_bounds__(ga::kThreads) global_kernel(Params p) {
   ga::cp_async_wait<0>();
   __syncthreads();
   std::uint32_t query[ga::kSteps][4];
-  const auto base = rn::smem_u32(shared) +
+  const auto base = cn::smem_u32(shared) +
                     static_cast<std::uint32_t>(((warp * 16 + (lane & 15)) * ga::kLds + (lane >> 4) * 8) * 2);
 #pragma unroll
   for (int step = 0; step < ga::kSteps; ++step)
-    rn::ldmatrix4(query[step], base + static_cast<std::uint32_t>(step * 32));
+    cn::ldmatrix4(query[step], base + static_cast<std::uint32_t>(step * 32));
   __syncthreads();
 
   Row row[2];
@@ -125,7 +125,7 @@ __global__ void __launch_bounds__(ga::kThreads) global_kernel(Params p) {
       values[slot][tid] = v;
     }
     __syncthreads();
-    rn::Frag<ga::Acc::kF32> scores[8];
+    cn::Frag<ga::Acc::kF32> scores[8];
     ga::scores(scores, query, shared, lane);
     if constexpr (kPrefetch) {
       // Tous les scores ont quitté les clés partagées. Charger la tuile suivante pendant le softmax.

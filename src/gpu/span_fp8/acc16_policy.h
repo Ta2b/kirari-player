@@ -1,4 +1,4 @@
-// L'accumulateur f16 du SPAN FP8 face à ses débordements (docs/span-fp8-cutlass.md, garde-fou). Une image
+// L'accumulateur f16 du SPAN FP8 face à ses débordements (docs/moteurs.md, garde-fou). Une image
 // dont une somme a débordé sort avec cette somme bornée au plus grand f16, ce qui ne se voit pas. Tant que
 // ces images restent rares, le réseau garde l'accumulateur f16 ; si kFrames d'entre elles tombent dans
 // kWindow lancements (un passage très lumineux qui dure), il passe au f32 pendant kCooldown lancements, puis

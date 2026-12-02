@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/kernels/conv/bench.h"
 #include "gpu/nvidia/kernels/conv/plan.h"
 #include "gpu/nvidia/kernels/conv/stream.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
@@ -26,6 +27,9 @@
 // --- Colle et fin de RIFE ---
 
 namespace kirari::gpu::cuda::rife_native {
+
+// Le moteur commun des convolutions (kernels/conv), que le RIFE natif complète.
+using namespace conv_native;
 
 // La première couche du dernier bloc en pleine résolution (d = 1), ou de l'avant-dernier à moitié (d = 2) :
 // une convolution 3 × 3 de pas 2 sur les 28 canaux de X (32 rangés), que nets/rife/glue.cu calcule à la
@@ -46,7 +50,7 @@ using GlueLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Para
 // Le noyau de cette première couche : flows blocs d'avant, réduction reduce (le dernier bloc de 4.25 ou du
 // lite après 4 ou 3 flots, d = 1 ; l'avant-dernier après 3 ou 2, d = 2), une tuile de ct sorties (16 ou 32,
 // la couche entière) ; nul sinon. Sa grille : (⌈ow / 32⌉, ⌈oh / 4⌉, 1).
-GlueLaunch pick_glue(RifeNativeSums sums, int flows, int reduce, int ct);
+GlueLaunch pick_glue(ConvSums sums, int flows, int reduce, int ct);
 // D2 en FP16 sur Ada : les sources multiples de 4 partagent des texels par carré 2×2.
 GlueLaunch pick_d2_taps(std::span<const int> scales);
 // D2 en CUDA direct FP32 : plans fixes du Lite (8, 4) et du 4.25 (8, 8, 4).
@@ -69,74 +73,20 @@ int staged_glue_smem(std::span<const int> scales);
 using FinishLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Params& p,
                               const FusedFinishParams& f);
 // shared_phases : les quatre phases dans un CTA, réservé à la tête Lite K32 mesurée en 1080p.
-FinishLaunch pick_finish(RifeNativeSums sums, int kc, int rows, bool shared_phases = false);
+FinishLaunch pick_finish(ConvSums sums, int kc, int rows, bool shared_phases = false);
 
 }  // namespace kirari::gpu::cuda::rife_native
 
 // --- Couches ---
 
-// Une couche du RIFE natif telle que le réseau (nets/rife/net.cu) la lance, et le banc qui règle sa forme
-// au chargement (nets/rife/bench.cu). Lu par nvcc seulement (C++20).
+// Une couche du RIFE natif telle que le réseau (nets/rife/net.cu) la lance, et son lancement pour le banc
+// qui règle sa forme au chargement (kernels/conv/bench.h). Lu par nvcc seulement (C++20).
 
 namespace kirari::gpu::cuda::rife_native {
 
-constexpr std::int64_t align256(std::int64_t bytes) {
-  return (bytes + 255) / 256 * 256;
-}
-
-// Mémoire d'appareil possédée.
-class Buffer {
- public:
-  Buffer() = default;
-  Buffer(const Buffer&) = delete;
-  Buffer& operator=(const Buffer&) = delete;
-  Buffer(Buffer&& other) noexcept : ptr_(std::exchange(other.ptr_, nullptr)) {}
-  Buffer& operator=(Buffer&&) = delete;
-  ~Buffer() { release(); }
-  cudaError_t allocate(std::size_t bytes) {
-    release();
-    const cudaError_t error = cudaMalloc(&ptr_, bytes);
-    if (error != cudaSuccess) ptr_ = nullptr;
-    return error;
-  }
-  // Sur la voie stream, que les noyaux du banc suivent : une copie synchrone depuis la mémoire paginée peut
-  // rendre la main avant la fin de son transfert, qu'une voie non bloquante ne suit pas.
-  cudaError_t upload(const void* host, std::size_t bytes, cudaStream_t stream) {
-    const cudaError_t error = allocate(bytes);
-    return error != cudaSuccess ? error : cudaMemcpyAsync(ptr_, host, bytes, cudaMemcpyHostToDevice, stream);
-  }
-  template <class T>
-  T* as() const {
-    return static_cast<T*>(ptr_);
-  }
-  void release() {
-    if (ptr_ != nullptr) static_cast<void>(cudaFree(ptr_));
-    ptr_ = nullptr;
-  }
-
- private:
-  void* ptr_ = nullptr;
-};
-
-class Event {
- public:
-  Event() {
-    if (cudaEventCreate(&event_) != cudaSuccess) event_ = nullptr;
-  }
-  Event(const Event&) = delete;
-  Event& operator=(const Event&) = delete;
-  ~Event() {
-    if (event_ != nullptr) static_cast<void>(cudaEventDestroy(event_));
-  }
-  cudaEvent_t get() const { return event_; }
-
- private:
-  cudaEvent_t event_ = nullptr;
-};
-
 struct Layer {
   Kind kind = Kind::kSame;
-  RifeNativeSums sums = RifeNativeSums::kF16;
+  ConvSums sums = ConvSums::kF16;
   Config cfg;
   Launch launch = nullptr;
   int phases = 1, cout = 16, tiles = 1;  // cout : complété à 16, tiles = cout / cfg.ct
@@ -189,8 +139,8 @@ inline bool can_stream(const Layer& layer) {
 
 inline bool can_reside(const Layer& layer, const Config& cfg) {
   const int channels = layer.cin;
-  const bool sums_fit = (layer.sums == RifeNativeSums::kF16 && cfg.rows == 1) ||
-                        (layer.sums == RifeNativeSums::kF32 && cfg.rows == 2);
+  const bool sums_fit =
+      (layer.sums == ConvSums::kF16 && cfg.rows == 1) || (layer.sums == ConvSums::kF32 && cfg.rows == 2);
   return layer.kind == Kind::kSame && sums_fit && layer.residual && layer.activation && channels == 32 &&
          layer.cout == channels && layer.in_ld == channels && layer.out_ld == channels &&
          layer.out_ch == channels && layer.phases == 1 && layer.ih == layer.oh && layer.iw == layer.ow &&
@@ -282,66 +232,20 @@ inline bool finish_fits(const Layer& layer, const FusedFinishParams& f) {
          (f.x_pitch == 0 || f.x_pitch == 32 || f.x_pitch == kRifeCompactFlowPitch);
 }
 
-// Le banc du réglage, sur la voie stream : une entrée de valeurs variées entre -1 et 1 (un défaut de
-// rangement ne passe pas inaperçu, comme il passerait sur une entrée uniforme) et une sortie à la taille de
-// la plus grande couche vue, la sortie de la forme de référence, les sommes partielles. Il règle les couches
-// du RIFE natif et celles du GMFSS natif (nets/gmfss/conv_plan.cu) : une forme lui est un lancement (Shot).
-class Bench {
- public:
-  struct Timing {
-    float ms = std::numeric_limits<float>::infinity();  // infini : la forme ne se lance pas (ressources)
-    bool differs = false;  // sa sortie s'écarte de la référence plus que l'ordre des sommes ne l'explique
-  };
-  // Une forme d'une couche : les octets qu'elle lit (in sert aussi de résiduel), écrit et somme en partie
-  // (K découpé), ses sommes, et son lancement de in vers out sur la voie donnée.
-  struct Shot {
-    std::int64_t in_bytes = 0;
-    std::int64_t out_bytes = 0;
-    std::int64_t partial_bytes = 0;
-    RifeNativeSums sums = RifeNativeSums::kF16;
-    bool bit_exact = false;  // mêmes bits FP16 pour les changements d'ordonnancement
-    std::function<void(cudaStream_t, const __half* in, __half* out, float* partial)> enqueue;
-  };
-  explicit Bench(cudaStream_t stream) : stream_(stream) {}
-  bool ready() const { return start_.get() != nullptr && stop_.get() != nullptr; }
-  // La sortie de la forme : la référence des formes suivantes.
-  bool reference(const Shot& shot, std::string& error);
-  // Le temps de la forme, en millisecondes : trois lancements capturés en un graphe, comme en lecture (un
-  // lancement direct pénaliserait la découpe de K, deux noyaux par couche), le meilleur de trois rejeux
-  // après un de chauffe ; avant, un lancement sur une sortie remplie de NaN, comparé à la référence (une
-  // valeur non écrite ne passe pas). Rien et error rempli sur une erreur CUDA.
-  std::optional<Timing> time(const Shot& shot, std::string& error);
-  // Les mêmes pour une couche du RIFE natif, de la forme posée (shape), poids w.
-  bool reference(const Layer& layer, const void* w, std::string& error) {
-    return reference(shot_of(layer, w), error);
-  }
-  std::optional<Timing> time(const Layer& layer, const void* w, std::string& error) {
-    return time(shot_of(layer, w), error);
-  }
-
- private:
-  static Shot shot_of(const Layer& layer, const void* w) {
-    return Shot{.in_bytes = layer.in_bytes(),
-                .out_bytes = layer.out_bytes(),
-                .partial_bytes = layer.partial_bytes(),
-                .sums = layer.sums,
-                // Toute forme retenue rend les mêmes bits que la référence : le réglage choisit la vitesse,
-                // jamais l'image (une modification des noyaux ne change pas l'export par un autre réglage).
-                .bit_exact = true,
-                .enqueue = [&layer, w](cudaStream_t stream, const __half* in, __half* out, float* partial) {
-                  rife_native::enqueue(layer, stream, params(layer, in, out, partial, w));
-                }};
-  }
-  bool reserve(const Shot& shot, std::string& error);
-  cudaError_t poison(const Buffer& out, const Shot& shot);
-  // La sortie du dernier lancement s'écarte-t-elle de la référence ? Rien sur une erreur CUDA.
-  std::optional<bool> differs(const Shot& shot, std::string& error);
-  static bool failed(const char* what, cudaError_t result, std::string& error);
-
-  cudaStream_t stream_;
-  Buffer in_, out_, ref_, partial_, stats_;
-  std::int64_t in_bytes_ = 0, out_bytes_ = 0, partial_bytes_ = 0;
-  Event start_, stop_;
-};
+// Le lancement d'une couche pour le banc (kernels/conv/bench.h), de la forme posée (shape), poids w. Toute
+// forme retenue rend les mêmes bits que la référence : le réglage choisit la vitesse, jamais l'image (une
+// modification des noyaux ne change pas l'export par un autre réglage). layer doit vivre autant que le
+// lancement.
+inline Bench::Shot bench_shot(const Layer& layer, const void* w) {
+  return Bench::Shot{
+      .in_bytes = layer.in_bytes(),
+      .out_bytes = layer.out_bytes(),
+      .partial_bytes = layer.partial_bytes(),
+      .sums = layer.sums,
+      .bit_exact = true,
+      .enqueue = [&layer, w](cudaStream_t stream, const __half* in, __half* out, float* partial) {
+        enqueue(layer, stream, params(layer, in, out, partial, w));
+      }};
+}
 
 }  // namespace kirari::gpu::cuda::rife_native

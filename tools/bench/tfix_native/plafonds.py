@@ -1,4 +1,4 @@
-# Plafonds théoriques de TemporalFix (docs/reports/tfix-natif/plafonds.md) : max(FLOP / débit, octets / bande) couche par couche,
+# Plafonds théoriques de TemporalFix (docs/temporalfix.md) : max(FLOP / débit, octets / bande) couche par couche,
 # RTX 4070 Ti, formes de s2. Usage : python3 tools/bench/tfix_native/plafonds.py
 import math
 cd=lambda a,b:-(-a//b)

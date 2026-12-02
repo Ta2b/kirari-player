@@ -1,5 +1,5 @@
 #pragma once
-// La planification commune des petits réseaux natifs de GMFSS (--gmfss-native, docs/gmfss-natif.md), faite
+// La planification commune des petits réseaux natifs de GMFSS (--gmfss-native, docs/moteurs.md), faite
 // par nets/gmfss/conv_plan.cu : chaque convolution d'un réseau aux types de prepare/gmfss_grid.h planifiée
 // une fois, ses poids rangés dans l'ordre des fragments B du mma, et les tenseurs placés dans une zone par
 // durée de vie : deux qui vivent ensemble ne se recouvrent jamais (le résiduel n'est donc jamais la sortie),
@@ -24,7 +24,7 @@
 
 namespace kirari::gpu::cuda::gmfss_plan {
 
-namespace rn = rife_native;
+namespace cn = conv_native;
 
 constexpr int pad16(int c) {
   return (c + 15) / 16 * 16;
@@ -33,18 +33,17 @@ inline unsigned blocks_for(long count) {
   return static_cast<unsigned>((count + 255) / 256);
 }
 
-// Les sommes réglées pour chaque convolution, dans l'ordre de Layer::shapes (celui de RifeNativeSums).
-inline constexpr std::array<RifeNativeSums, 3> kSums{RifeNativeSums::kF16, RifeNativeSums::kMixed,
-                                                     RifeNativeSums::kF32};
-constexpr std::size_t sums_index(RifeNativeSums sums) {
+// Les sommes réglées pour chaque convolution, dans l'ordre de Layer::shapes (celui de ConvSums).
+inline constexpr std::array<ConvSums, 3> kSums{ConvSums::kF16, ConvSums::kMixed, ConvSums::kF32};
+constexpr std::size_t sums_index(ConvSums sums) {
   return static_cast<std::size_t>(sums);
 }
 
 // La forme d'une convolution pour des sommes : la plus rapide au banc (ms, son temps, sur une bande de ses
 // lignes pour une grande couche), ou la seule qu'un noyau fasse (ms nul : pas mesurée).
 struct Shape {
-  rn::Config cfg;
-  rn::Launch launch = nullptr;
+  cn::Config cfg;
+  cn::Launch launch = nullptr;
   dim3 grid;
   int smem = 0;
   float ms = 0.F;
@@ -55,7 +54,7 @@ struct Shape {
 // Une convolution : kImage (l'image en trois plans, pas 2), kSame, kHalf, kPhase (transposée par phases) ou
 // kShuffle (3 × 3 et PixelShuffle(2) : la phase (py, px) écrite au pixel (2y + py, 2x + px)).
 struct Layer {
-  rn::Kind kind = rn::Kind::kSame;
+  cn::Kind kind = cn::Kind::kSame;
   int cout = 16, phases = 1;  // cout : canaux de sortie d'une phase, complétés à 16
   int ih = 0, iw = 0, oh = 0, ow = 0;
   int in_ld = 0, out_ld = 0, cin = 0, skip_ld = 0;
@@ -68,10 +67,10 @@ struct Layer {
   bool rgb = false;        // dernière convolution 64 → 3 du GridNet, sans résiduel
   bool head = false;       // écrit une sortie du réseau (Io::kept)
   int piece = 0;
-  RifeNativeSums sums = RifeNativeSums::kF32;  // les sommes lancées
+  ConvSums sums = ConvSums::kF32;  // les sommes lancées
   std::array<Shape, kSums.size()> shapes;
-  std::array<rn::Buffer, 3> packs;  // poids rangés pour les tuiles de 16, 32 et 64 sorties
-  rn::Buffer bias, slope;
+  std::array<cn::Buffer, 3> packs;  // poids rangés pour les tuiles de 16, 32 et 64 sorties
+  cn::Buffer bias, slope;
   const Shape& shape() const { return shapes[sums_index(sums)]; }
 };
 
@@ -101,7 +100,7 @@ struct Io {
 
 // Le banc du réglage et sa voie, où partent aussi les poids ; tuning : le compte, que le plan complète.
 struct Tuner {
-  rn::Bench* bench = nullptr;
+  cn::Bench* bench = nullptr;
   cudaStream_t stream = nullptr;
   GmfssTuning& tuning;
   std::uint64_t fixed_large_mask = 0;
@@ -119,12 +118,12 @@ struct Rows {
 // sortie par phases (transposée, PixelShuffle), le paquet de poids d'une tuile, les sommes partielles d'une
 // forme à K découpé, les paramètres d'un lancement sur rows de from vers to (skip : le résiduel, nul sans ;
 // poids w rangés pour la tuile de la forme), et le lancement (avec la fin d'une forme à K découpé).
-bool phased(rn::Kind kind);
+bool phased(cn::Kind kind);
 std::size_t pack_index(int ct);
-std::int64_t partial_of(const Layer& layer, const rn::Config& cfg, int oh);
-rn::Params params_of(const Layer& layer, Rows rows, const Shape& shape, const __half* from, __half* to,
+std::int64_t partial_of(const Layer& layer, const cn::Config& cfg, int oh);
+cn::Params params_of(const Layer& layer, Rows rows, const Shape& shape, const __half* from, __half* to,
                      const __half* skip, float* partial, const void* w);
-void enqueue(const Layer& layer, const Shape& shape, cudaStream_t stream, const rn::Params& p);
+void enqueue(const Layer& layer, const Shape& shape, cudaStream_t stream, const cn::Params& p);
 
 // Un réseau planifié pour une taille : height × width au niveau 0 (kGmfssFullLevel au double).
 class ConvNet {
@@ -207,7 +206,7 @@ class ConvNet {
   bool try_tail_ = false;
   bool tail_on_ = false;
   bool folded_tail_on_ = false;
-  rn::Buffer folded_weights_, folded_edges_, folded_bias_;
+  cn::Buffer folded_weights_, folded_edges_, folded_bias_;
   int planar_head_ = -1;
   bool planar_ring_device_ = false;
   bool planar_ring_on_ = false;

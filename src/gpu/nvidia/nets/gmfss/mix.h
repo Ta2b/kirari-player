@@ -1,4 +1,4 @@
-// Les options des morceaux du GMFSS natif et le problème de leur mélange (docs/gmfss-natif.md, « Essai par
+// Les options des morceaux du GMFSS natif et le problème de leur mélange (docs/moteurs.md, « Essai par
 // morceaux »), sur le choix commun de verdict/mix.h. Les morceaux : les trois lignes et la queue du GridNet
 // de la fusion ; le FeatureNet et le MetricNet de la paire. TensorRT n'a pas de moteur par morceau (la
 // fusion et la paire sont chacune un seul moteur) : il n'est pas une option d'un morceau, il garde la fusion
@@ -23,10 +23,10 @@ namespace kirari::gpu::cuda::gmfss_mix {
 // tête : les couches qui écrivent une sortie du réseau (l'image de la fusion, les caractéristiques, la
 // métrique) ; « f16 et tête f32 » n'est proposé qu'à un morceau qui en a une.
 inline constexpr std::array<RifeNativePrecision, 4> kLadder{{
-    {.body = RifeNativeSums::kF16, .head = RifeNativeSums::kF16},
-    {.body = RifeNativeSums::kF16, .head = RifeNativeSums::kF32},
-    {.body = RifeNativeSums::kMixed, .head = RifeNativeSums::kMixed},
-    {.body = RifeNativeSums::kF32, .head = RifeNativeSums::kF32},
+    {.body = ConvSums::kF16, .head = ConvSums::kF16},
+    {.body = ConvSums::kF16, .head = ConvSums::kF32},
+    {.body = ConvSums::kMixed, .head = ConvSums::kMixed},
+    {.body = ConvSums::kF32, .head = ConvSums::kF32},
 }};
 inline constexpr std::array<const char*, 4> kLadderNames{"f16", "f16 et tête f32", "mixtes", "f32"};
 inline constexpr int kF16 = 0;

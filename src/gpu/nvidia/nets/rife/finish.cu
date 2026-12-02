@@ -160,18 +160,18 @@ void finish_four_phases(dim3 grid, int, cudaStream_t stream, const Params& p, co
 
 }  // namespace
 
-FinishLaunch pick_finish(RifeNativeSums sums, int kc, int rows, bool shared_phases) {
+FinishLaunch pick_finish(ConvSums sums, int kc, int rows, bool shared_phases) {
   if (shared_phases && kc == 32) {
-    if (sums == RifeNativeSums::kF16 && rows == 1) return finish_four_phases<Acc::kF16>;
-    if (sums == RifeNativeSums::kF32 && rows == 2) return finish_four_phases<Acc::kF32>;
+    if (sums == ConvSums::kF16 && rows == 1) return finish_four_phases<Acc::kF16>;
+    if (sums == ConvSums::kF32 && rows == 2) return finish_four_phases<Acc::kF32>;
   }
   switch (sums) {
-    case RifeNativeSums::kF16:
+    case ConvSums::kF16:
       if (rows == 1) return by_slice<1, Acc::kF16>(kc);
       return rows == 2 ? by_slice<2, Acc::kF16>(kc) : nullptr;
-    case RifeNativeSums::kF32:
+    case ConvSums::kF32:
       return rows == 2 ? by_slice<2, Acc::kF32>(kc) : nullptr;
-    case RifeNativeSums::kMixed:
+    case ConvSums::kMixed:
       return nullptr;  // jamais une tête
   }
   return nullptr;

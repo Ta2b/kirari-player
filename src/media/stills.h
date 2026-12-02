@@ -1,5 +1,5 @@
 // Des images fixes tirées d'une vidéo, en RGB 8 bits : le corpus de la dérivation du SPAN FP8
-// (app/play/engines/span_derive.h, docs/span-fp8-cutlass.md). Le lecteur calibre sur la vidéo que
+// (app/play/engines/span_derive.h, docs/moteurs.md). Le lecteur calibre sur la vidéo que
 // l'utilisateur regarde, pas sur un dossier d'images : douze images espacées sur la durée, les noires et les
 // quasi uniformes écartées. Rien n'est gardé : les images ne vivent que dans la mémoire de l'appelant.
 #pragma once

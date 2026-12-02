@@ -42,7 +42,7 @@ KIRARI_STREAM_HD constexpr int window_slot(int band, int row, int th) {
 }
 
 // Octets de mémoire partagée de l'anneau, pour une tranche de kc canaux au pas kc + 8 (celui des noyaux du
-// RIFE natif : ldmatrix sans conflit de banques).
+// conv.cuh : ldmatrix sans conflit de banques).
 KIRARI_STREAM_HD constexpr int smem_bytes(int kc, int rows) {
   return ring_rows(band_rows(rows)) * kCols * (kc + 8) * 2;
 }

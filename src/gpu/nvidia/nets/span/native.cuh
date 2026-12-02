@@ -1,6 +1,6 @@
 // Sections : Noyaux et paramètres ; Convolution ; Porte et concaténation ; Concaténation verticale.
 //
-// Noyaux du SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/span-native16.md), écrits sans CUTLASS : une
+// Noyaux du SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/moteurs.md), écrits sans CUTLASS : une
 // seule famille de convolutions, mma.sync m16n8k16 FP16 avec sommes en f16 ou en f32 (Acc).
 //
 // Un bloc de 4 warps calcule une tuile de kTH × kTW pixels de sortie et toutes les colonnes. La tuile
@@ -55,7 +55,7 @@ struct Params {
   const float* b1 = nullptr;     // kGate : son biais
   const __half* skip = nullptr;  // kGate : x, NHWC Cin
   int fh = 0, fw = 0;            // taille de la convolution (demi-résolution)
-  // Lignes [y0, y1) de la sortie que le lancement calcule (bandes, docs/span-native16.md) ; y1 = 0 : toutes.
+  // Lignes [y0, y1) de la sortie que le lancement calcule (bandes, docs/moteurs.md) ; y1 = 0 : toutes.
   // La grille couvre ces lignes seulement ; les lectures prennent toute l'image (halo hors de la bande).
   int y0 = 0, y1 = 0;
   // Pas d'un pixel des sources et de out en demi-flottants ; 0 : Cin et Cout. Le FP8 lit et écrit les
@@ -149,7 +149,7 @@ __device__ __forceinline__ void ldmatrix4(std::uint32_t (&a)[4], std::uint32_t a
 //   kF16 : en f16, le débit plein des tensor cores des GeForce ;
 //   kF32 : en f32, la moitié de ce débit : le f32 du cran Qualité y bute sur le calcul.
 // Promues (chaque mma en f16 depuis zéro, ajoutée en f32), elles ont perdu au banc : 14,39 ms et 71,5 dB
-// contre 14,74 ms et 77,9 dB en f32 (docs/span-native16.md, « Sommes promues »).
+// contre 14,74 ms et 77,9 dB en f32 (docs/moteurs.md, « Sommes promues »).
 enum class Acc : int { kF16, kF32 };
 
 __device__ __forceinline__ float2 unpack_half2(std::uint32_t bits) {
@@ -506,7 +506,7 @@ inline std::vector<std::uint32_t> pack(const std::uint16_t* w, int cout, int tap
 
 // --- Convolution ---
 
-// La convolution des noyaux natifs du SPAN (docs/span-native16.md) : conv_kernel, sur les aides de
+// La convolution des noyaux natifs du SPAN (docs/moteurs.md) : conv_kernel, sur les aides de
 // nets/span/native.cuh, et sa boucle à poids partagés (accumulate_shared, « Poids partagés »).
 
 namespace kirari::gpu::cuda::span_native {

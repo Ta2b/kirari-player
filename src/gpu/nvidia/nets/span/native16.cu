@@ -1,4 +1,4 @@
-// Le SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/span-native16.md) derrière SpanFp8Body : les
+// Le SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/moteurs.md) derrière SpanFp8Body : les
 // noyaux de nets/span/native.cuh, sans CUTLASS. 3 · blocs + 3 lancements par image, comme le corps
 // CUTLASS, mais :
 //   - le dégroupage est fondu au chargement de conv_1 (un lancement de moins) ;
@@ -6,7 +6,7 @@
 //     écrits (trois écritures de 2·C octets par pixel en moins) ;
 //   - sommes en f16 par défaut, le débit plein des tensor cores ; en f32 avec SpanFp8Weights::sums ;
 //   - le corps en bandes (SpanFp8Weights::band) : chaque couche lit ce que la précédente vient d'écrire,
-//     encore en L2, au lieu de 4 Go par image en mémoire (docs/span-native16.md, « Bandes »).
+//     encore en L2, au lieu de 4 Go par image en mémoire (docs/moteurs.md, « Bandes »).
 // La zone de travail tient six tenseurs de C canaux FP16 (768 o par pixel à 64 canaux, comme avant).
 #include <algorithm>
 #include <array>
@@ -373,7 +373,7 @@ class NativeBody final : public SpanFp8Body {
   // Ce qu'une couche lit vient d'être écrit par la précédente et tient encore en L2. Les tampons partagés
   // entre couches (T1, T2, X0 et X1 d'un bloc à l'autre) restent justes : la couche qui réécrit un tampon
   // suit de trois lignes au moins celle qui le lit encore, qui n'y revient jamais en arrière
-  // (docs/span-native16.md).
+  // (docs/moteurs.md).
   void wave(cudaStream_t stream, const __half* input, Front front) const {
     sn::Params p = params(first_, t_[kS0]);
     p.in[0] = input;

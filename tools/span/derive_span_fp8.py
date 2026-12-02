@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SPAN entier en FP8 pour les noyaux CUTLASS du lecteur (docs/span-fp8-cutlass.md) : le paquet de poids, ses
+"""SPAN entier en FP8 pour les noyaux CUTLASS du lecteur (docs/moteurs.md) : le paquet de poids, ses
 échelles d'activation par maximum et le reçu à garde-fous, sur le modèle de tools/span/quantize_span.py.
 
 Le lecteur prend ce paquet au cran « Performance » de SPAN, sur une RTX 40 (sm 8.9), à la place du SPAN en
