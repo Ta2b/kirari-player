@@ -224,7 +224,7 @@ pour refaire le réglage au prochain chargement ; une perte de contexte ne modif
 Les essais A/B forcés ne lisent ni n'écrivent ces indices.
 
 **Le réglage** (`nets/gmfss/conv_tune.cu`, à la place du choix fixe de la tuile) : chaque convolution passe au banc
-du RIFE natif (`nets/rife/bench.cu`) pour chacune des trois sommes, puisque l'essai en change sans rien
+des convolutions natives (`kernels/conv/bench.cu`) pour chacune des trois sommes, puisque l'essai en change sans rien
 reconstruire. La forme de référence (tuile de 16, K entier, sans avance, la plus petite tranche, deux lignes par
 warp, une en pas 2) d'abord, puis chaque forme que les noyaux font, sur une sortie remplie de NaN, comparée à la
 référence aux tolérances du RIFE (1/16 du pic en f16, 1/32 en mixtes, 1/128 en f32 : `kernels/conv/sums.h`) et
