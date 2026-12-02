@@ -72,6 +72,18 @@ struct TemporalBuffers {
   std::uint64_t runs = 0;
   std::uint64_t mirrored = 0;  // passes dont la fenêtre s'est reflétée à un bord
   std::uint64_t raws = 0;      // ingestions brutes, chacune encodée une fois
+  std::uint64_t held = 0;      // passes évitées : dessin tenu dont SPAN est repris, la précédente copiée
+
+  // La passe d'une image, différée jusqu'à la décision de reprise de SPAN (temporal_settle) : un dessin tenu
+  // repris n'en a pas besoin. Ses entrées sont fixées à l'ingestion, comme pour une passe immédiate.
+  struct Deferred {
+    SourceId id;
+    std::uint32_t epoch = 0;
+    std::array<gpu::Tensor, std::size_t{2} * kTemporalFixFrames> inputs{};
+    std::size_t count = 0;
+    bool mirrored = false;
+  };
+  std::optional<Deferred> deferred;
 
   // L'image brute derrière une sortie de la stabilisation : les mesures de la paire (dessin tenu, SPAN
   // repris) se font sur elle et non sur la sortie, que la stabilisation retouche à chaque image : un dessin

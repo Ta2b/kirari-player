@@ -466,6 +466,15 @@ class UpscaleStage final : public RingStage {
   std::expected<bool, Refusal> ingest_plain(const DecodedFrame& frame, gpu::IngestSpec spec,
                                             const gpu::Tensor& rgb);
   TemporalBuffers temporal_;
+  // La passe de TemporalFix attend la décision de reprise de SPAN (temporal_settle) : rien ne lit l'image
+  // stabilisée avant elle. Hors DistilDRBA, Smooth et GMFSS, qui lisent des images en avance.
+  bool temporal_defers() const {
+    return setup_.temporal_fix != nullptr && setup_.engine != nullptr && reuse_.enabled && !drba() &&
+           !setup_.drba_by_shot && !setup_.smooth_drawings && setup_.gmfss.use == GmfssUse::Off;
+  }
+  // La passe différée de l'image en cours vers rgb_[current_], ou, pour un dessin tenu dont SPAN est repris
+  // (skip), la copie de la précédente : son image stabilisée n'est pas montrée.
+  std::expected<void, Refusal> temporal_settle(const DecodedFrame& frame, bool skip);
   std::expected<void, Refusal> allocate_temporal();
   void log_temporal() const;
   void log_interpolation() const;
