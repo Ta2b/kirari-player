@@ -99,6 +99,7 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load
   if (!ifnet) return std::unexpected(std::move(ifnet.error()));
   engine->full_ = std::move(*full);
   engine->ifnet_ = std::move(*ifnet);
+  engine->contract_ = GmfssContract::of(*engine->full_);
   if (auto ok = check_piece(*engine->full_, key.height, key.width, false, engine->at_); !ok)
     return std::unexpected(std::move(ok.error()));
   if (auto ok = check_piece(*engine->ifnet_, key.height, key.width, true, engine->ifnet_from_); !ok)
@@ -129,6 +130,11 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load
   engine->features_c8_ = direct_splats;
   engine->native_->use_tail(true);
   std::iota(engine->at_.begin(), engine->at_.end(), std::size_t{0});
+  engine->direct_ = true;
+  engine->contract_.inputs.assign(kNames.begin(), kNames.end());
+  for (std::size_t i = 0; i < kInputs; ++i) engine->contract_.input_shapes.push_back(expected_shape(i, h, w));
+  engine->contract_.outputs = {"out"};
+  engine->contract_.output_shapes = {Shape{.dims = {1, 3, 2 * std::int64_t{h}, 2 * std::int64_t{w}}}};
   const auto bytes =
       std::size_t{3} * static_cast<std::size_t>(h) * static_cast<std::size_t>(w) * sizeof(std::uint16_t);
   if (auto ok = cuda_check(cudaMalloc(&engine->rife_, bytes), "GMFSS CUDA : image IFNet"); !ok)
@@ -138,14 +144,26 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load
   return engine;
 }
 
+GmfssContract GmfssContract::of(const TrtEngine& engine) {
+  GmfssContract c{.inputs = {engine.input_names().begin(), engine.input_names().end()},
+                  .outputs = {engine.output_names().begin(), engine.output_names().end()}};
+  for (std::size_t i = 0; i < c.inputs.size(); ++i) c.input_shapes.push_back(engine.input_shape(i));
+  for (std::size_t i = 0; i < c.outputs.size(); ++i) c.output_shapes.push_back(engine.output_shape(i));
+  return c;
+}
+
 std::span<const std::string> GmfssFusedEngine::input_names() const {
-  static const std::vector<std::string> names(kNames.begin(), kNames.end());
-  return full_ ? full_->input_names() : std::span<const std::string>(names);
+  return contract_.inputs;
 }
 
 std::span<const std::string> GmfssFusedEngine::output_names() const {
-  static const std::array<std::string, 1> names{"out"};
-  return full_ ? full_->output_names() : std::span<const std::string>(names);
+  return contract_.outputs;
+}
+
+void GmfssFusedEngine::drop_tensorrt() {
+  if (!native_on_) return;
+  full_.reset();
+  if (native_ifnet_) ifnet_.reset();
 }
 
 std::expected<void, Refusal> GmfssFusedEngine::enqueue(cudaStream_t stream,
@@ -171,7 +189,7 @@ std::optional<std::array<GmfssFusedEngine::SplatTarget, 6>> GmfssFusedEngine::pa
     for (std::size_t l = 0; l < planes.size(); ++l) {
       const auto at = at_[kW01 + s * planes.size() + l];
       Tensor warped = inputs[at];
-      const Shape wanted = full_ ? full_->input_shape(at) : expected_shape(at, height_, width_);
+      const Shape& wanted = contract_.input_shapes[at];
       if (warped.type != TensorType::F16 || warped.handle == 0 || !(warped.shape == wanted))
         return std::nullopt;
       if (l == 0) {
@@ -198,10 +216,9 @@ std::expected<void, Refusal> GmfssFusedEngine::enqueue_native(
   const auto matches = [](const Tensor& t, const Shape& shape) {
     return t.type == TensorType::F16 && t.shape == shape && t.handle != 0;
   };
-  const Shape rendered{.dims = {1, 3, 2 * std::int64_t{height_}, 2 * std::int64_t{width_}}};
-  bool good = matches(out, full_ ? full_->output_shape(0) : rendered);
+  bool good = matches(out, contract_.output_shapes[0]);
   for (std::size_t i = 0; i < inputs.size(); ++i)
-    good = good && matches(inputs[i], full_ ? full_->input_shape(i) : expected_shape(i, height_, width_));
+    good = good && matches(inputs[i], contract_.input_shapes[i]);
   if (!good) return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : forme d'entrée ou de sortie");
   if (auto ok = enqueue_ifnet(stream, shared, inputs, native_ifnet_ != nullptr); !ok) return ok;
   GmfssNativeInputs in;

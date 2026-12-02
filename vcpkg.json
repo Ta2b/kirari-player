@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "kirari",
   "version-semver": "0.13.0",
-  "builtin-baseline": "8f363bdc11359ede4bc51e5eb32a2617538049c8",
+  "builtin-baseline": "f116e96adc14724101579838bd227b6ebb766d4a",
   "dependencies": [
     "tomlplusplus",
     "zlib",
@@ -80,8 +80,8 @@
   "overrides": [
     {
       "name": "ffmpeg",
-      "version": "9.0.2",
-      "port-version": 6
+      "version": "9.1",
+      "port-version": 2
     },
     {
       "name": "sdl3",
@@ -95,8 +95,8 @@
     },
     {
       "name": "tomlplusplus",
-      "version": "3.4.0",
-      "port-version": 1
+      "version": "3.5.1",
+      "port-version": 0
     },
     {
       "name": "imgui",
