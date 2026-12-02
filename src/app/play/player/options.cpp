@@ -199,7 +199,7 @@ constexpr Flag kFlags[]{
     {"--rife-encode-all", &PlayOptions::rife_encode_all, true},
     {"--rife-at-slot", &PlayOptions::rife_at_slot, true},
     {"--span-b-ahead", &PlayOptions::span_b_ahead, true},
-    {"--skip-held", &PlayOptions::skip_held, true},
+    {"--no-skip-held", &PlayOptions::skip_held, false},
     {"--no-span-reuse", &PlayOptions::span_reuse, false},
     {"--no-span-tiles", &PlayOptions::span_tiles, false},
     {"--span-tiles-check", &PlayOptions::span_tiles_check, true},
@@ -256,7 +256,8 @@ constexpr std::string_view kRetiredFlags[]{
     "--scene-map", "--no-scene-map", "--nvof-roundtrip", "--nvof-layer-guard", "--pair-triage",
     "--probe-nvdec", "--shot-cuts", "--anime-shots", "--rife-hwc8", "--span-native", "--rife-native",
     "--gmfss-native", "--gmfss-feature-reuse", "--span-tiles", "--ring-watcher", "--precise-wait",
-    "--audio-pll", "--vsync-index", "--fast-steady", "--filtered-warp", "--l2-keep", "--warp-l2"};
+    "--audio-pll", "--vsync-index", "--fast-steady", "--filtered-warp", "--l2-keep", "--warp-l2",
+    "--skip-held"};
 // clang-format on
 
 bool set_flag(std::string_view arg, PlayOptions& options) {
