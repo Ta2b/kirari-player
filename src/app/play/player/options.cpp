@@ -172,6 +172,7 @@ constexpr Flag kFlags[]{
     {"--no-probe-nvdec", &PlayOptions::probe_nvdec, false},
     {"--no-shot-cuts", &PlayOptions::shot_cuts, false},  // les coupes de l'interpolation par RIFE seul
     {"--shot-plan", &PlayOptions::shot_plan, true},
+    {"--grain-split", &PlayOptions::grain_split, true},
     // Le relèvement fixe, la lumière de la scène mesurée en direct.
     {"--no-anime-shots", &PlayOptions::anime_shots, false},
     {"--no-effect-highlights", &PlayOptions::effect_highlights, false},
