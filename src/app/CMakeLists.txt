@@ -37,15 +37,6 @@ kirari_add_module(app
     play/live/chain_setup.cpp play/live/chain_shot_plan.cpp play/live/chain_shots.cpp
     play/live/chain_stats.cpp play/live/chain_temporal.cpp play/live/chain_upscaler.cpp
     play/live/motion_cut.cpp play/live/stage_fallback.cpp
-    # src/chain/run/ : les étages image par image (agrandissement, interpolation, anneau)
-    ../chain/run/pair_marks.cpp ../chain/run/rife_plan.cpp
-    ../chain/run/ring_stage.cpp ../chain/run/ring_watcher.cpp
-    ../chain/run/temporal_window.cpp ../chain/run/upscale_ahead.cpp ../chain/run/upscale_drba.cpp
-    ../chain/run/upscale_early.cpp ../chain/run/upscale_fate.cpp ../chain/run/upscale_gmfss.cpp
-    ../chain/run/upscale_half.cpp ../chain/run/upscale_late.cpp ../chain/run/upscale_motion.cpp
-    ../chain/run/upscale_reuse.cpp ../chain/run/upscale_shot.cpp ../chain/run/upscale_smooth.cpp
-    ../chain/run/upscale_span.cpp ../chain/run/upscale_stage.cpp ../chain/run/upscale_start.cpp
-    ../chain/run/upscale_temporal.cpp ../chain/run/upscale_tiles.cpp
     # screen/ : l'écran (libplacebo, Wayland, écran physique, VRR)
     play/screen/display_contract.cpp play/screen/display_edid.cpp play/screen/display_follow.cpp
     play/screen/display_gpu.cpp play/screen/display_probe.cpp play/screen/look_catalog.cpp
@@ -94,7 +85,7 @@ kirari_add_module(app
     # system/ : lecteur par défaut et mises à jour
     play/system/default_player.cpp play/system/ed25519.cpp play/system/update_thread.cpp play/system/updater.cpp
     play/system/updater_state.cpp
-  DEPS kirari::chain_plan kirari::core kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::prepare kirari::audio kirari::subs
+  DEPS kirari::chain_plan kirari::chain_run kirari::core kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::prepare kirari::audio kirari::subs
        kirari::render kirari::export
   PRIVATE_DEPS kirari::av kirari::dep::ffmpeg kirari::dep::placebo kirari::dep::sdl3 kirari::dep::spdlog kirari::dep::vulkan
                kirari::dep::imgui kirari::dep::toml ${CMAKE_DL_LIBS})

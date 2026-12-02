@@ -9,7 +9,7 @@
 #include <span>
 #include <utility>
 
-#include "app/play/player/links.h"
+#include "chain/run/stage_blame.h"
 #include "chain/run/upscale_stage.h"
 #include "core/log.h"
 #include "core/trace.h"
