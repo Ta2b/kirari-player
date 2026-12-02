@@ -73,7 +73,8 @@ inline bool check(const char* label, bool& value, bool reference, const Tip& tip
   }
   ImGui::EndDisabled();
   if (!disabled) changed = reset_on_right_click(value, reference) || changed;
-  panel::tip(tip.title != nullptr ? tip.title : label, tip.body, tip.apply, tip.unavailable);
+  if (!tip.body.empty() || !tip.unavailable.empty())
+    panel::tip(tip.title != nullptr ? tip.title : label, tip.body, tip.apply, tip.unavailable);
   return changed;
 }
 

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 #include <imgui.h>
@@ -13,6 +14,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/tracks.h"
 #include "app/play/ui/chain_labels.h"
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_color_tabs.h"
 #include "app/play/ui/menu/settings_engines.h"
@@ -28,6 +30,9 @@ using panel::section;
 // --- Encadrés de Vidéo > Général ---
 
 namespace {
+
+// Les valeurs par défaut : un réglage qui s'en écarte s'écrit en gras (panel::check).
+const PlaySettings kDefaults{};
 
 // Vidéo > Général : le niveau, d'Économe à Ultra, refait la chaîne (réduction, SPAN, interpolation) pour
 // cette machine, cet écran et cette vidéo (auto_config.h : apply_preset). Auto prend le niveau de la
@@ -78,9 +83,10 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
 // « Afficher les FPS » : la cadence seule, en haut à gauche de l'image.
 void fps_section(PlaySettings& d) {
   section(i18n::tr("On screen"));
-  ImGui::Checkbox(i18n::tr("Show FPS"), &d.stats.fps);
-  panel::tip(i18n::tr("Show FPS"),
-             i18n::tr("The frame rate on screen, top left. Tab shows every statistic. Recommended: off."));
+  panel::check(
+      i18n::tr("Show FPS"), d.stats.fps, kDefaults.stats.fps,
+      {.body = i18n::tr("The frame rate on screen, top left. Tab shows every statistic. Recommended: "
+                        "off.")});
 }
 
 }  // namespace
@@ -95,10 +101,10 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
   language_section(d);
   panel::next_box();
   section(i18n::tr("Playback"));
-  ImGui::Checkbox(i18n::tr("Autoplay next episode"), &d.autoplay_next);
-  panel::tip(i18n::tr("Autoplay next episode"),
-             i18n::tr("Plays the next file of the folder at the end. N: next, Shift+N: previous, O: skip "
-                      "credits. Recommended: on."));
+  panel::check(
+      i18n::tr("Autoplay next episode"), d.autoplay_next, kDefaults.autoplay_next,
+      {.body = i18n::tr("Plays the next file of the folder at the end. N: next, Shift+N: previous, O: "
+                        "skip credits. Recommended: on.")});
   panel::next_box();
   updates_page(d, choices.place, updates);
   panel::next_box();
@@ -146,30 +152,33 @@ bool reset_section(PlaySettings& draft) {
 
 void statistics_page(PlaySettings& d) {
   section(i18n::tr("On-screen statistics"));
-  ImGui::Checkbox(i18n::tr("All statistics (Tab)"), &d.stats.all);
+  panel::check(i18n::tr("All statistics (Tab)"), d.stats.all, kDefaults.stats.all, {});
   // « Toutes les statistiques » cochée, le détail ne sert pas : grisé, deux cases par ligne.
   ImGui::BeginDisabled(d.stats.all);
   if (panel::begin_grid("##stats")) {
-    const std::array<std::pair<const char*, bool*>, 7> boxes{{{i18n::tr("Pipeline"), &d.stats.chain},
-                                                              {i18n::tr("Frames"), &d.stats.frames},
-                                                              {i18n::tr("Interpolation"), &d.stats.rife},
-                                                              {i18n::tr("Tracks"), &d.stats.tracks},
-                                                              {i18n::tr("HDR output"), &d.stats.output},
-                                                              {i18n::tr("Exact position"), &d.stats.position},
-                                                              {i18n::tr("Video memory"), &d.stats.memory}}};
-    for (const auto& [label, value] : boxes) {
+    const StatsSettings& base = kDefaults.stats;
+    const std::array<std::tuple<const char*, bool*, bool>, 7> boxes{{
+        {i18n::tr("Pipeline"), &d.stats.chain, base.chain},
+        {i18n::tr("Frames"), &d.stats.frames, base.frames},
+        {i18n::tr("Interpolation"), &d.stats.rife, base.rife},
+        {i18n::tr("Tracks"), &d.stats.tracks, base.tracks},
+        {i18n::tr("HDR output"), &d.stats.output, base.output},
+        {i18n::tr("Exact position"), &d.stats.position, base.position},
+        {i18n::tr("Video memory"), &d.stats.memory, base.memory},
+    }};
+    for (const auto& [label, value, reference] : boxes) {
       panel::cell();
-      ImGui::Checkbox(label, value);
+      panel::check(label, *value, reference, {});
     }
     panel::end_grid();
   }
   ImGui::EndDisabled();
   panel::advanced_header();
   section(i18n::tr("Debugging"));
-  ImGui::Checkbox(i18n::tr("Show held and cut pairs"), &d.stats.pairs);
-  panel::tip(i18n::tr("Show held and cut pairs"),
-             i18n::tr("Each pair judged a held drawing (blue) or a scene cut (red) tints the screen for a "
-                      "moment and goes to kirari.log. This session only."));
+  panel::check(
+      i18n::tr("Show held and cut pairs"), d.stats.pairs, kDefaults.stats.pairs,
+      {.body = i18n::tr("Each pair judged a held drawing (blue) or a scene cut (red) tints the screen "
+                        "for a moment and goes to kirari.log. This session only.")});
 }
 
 // --- Vidéo > Général ---
@@ -207,10 +216,11 @@ void display_section(PlaySettings& d, const SettingsChoices& choices) {
   panel::tip(i18n::tr("Scaler"),
              i18n::tr("How the picture is stretched to the window. EWA Lanczos is the sharpest but the "
                       "heaviest for the card. Recommended: the default."));
-  ImGui::Checkbox(i18n::tr("Debanding"), &d.deband);
-  panel::tip(i18n::tr("Debanding"),
-             i18n::tr("Smooths visible steps in skies and dark gradients. Can soften fine grain. Speed: "
-                      "minor cost. Quality impact: minor; can soften fine grain. Recommended: off."));
+  panel::check(
+      i18n::tr("Debanding"), d.deband, kDefaults.deband,
+      {.body = i18n::tr("Smooths visible steps in skies and dark gradients. Can soften fine grain. "
+                        "Speed: minor cost. Quality impact: minor; can soften fine grain. Recommended: "
+                        "off.")});
   if (ImGui::BeginCombo(panel::left(i18n::tr("True black")).c_str(),
                         std::string(label(d.oled_black)).c_str())) {
     for (int i = 0; i < kOledBlackCount; ++i) {
@@ -233,18 +243,16 @@ void display_section(PlaySettings& d, const SettingsChoices& choices) {
   ImGui::EndDisabled();
   note((i18n::tr("Display: ") + choices.display_text).c_str());
   if (!choices.black_status.empty()) note(choices.black_status.c_str());
-  ImGui::BeginDisabled(!oled && !choices.display_oled);
-  ImGui::Checkbox(i18n::tr("Hide the bar when paused (burn-in)"), &d.oled_care);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Hide the bar when paused (burn-in)"),
-             i18n::tr("On an OLED display, the bar fades after 20 s of pause. Recommended: on."));
-  ImGui::BeginDisabled(!choices.display_vrr);
-  ImGui::Checkbox(i18n::tr("Steady frame rate (VRR flicker)"), &d.steady_cadence);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Steady frame rate (VRR flicker)"),
-             i18n::tr("On an OLED with VRR, keeps the refresh rate constant so dark scenes stop flickering. "
-                      "Costs a little card work. Speed: one more composition per refresh. Recommended: off; "
-                      "on if dark scenes flicker."));
+  panel::check(
+      i18n::tr("Hide the bar when paused (burn-in)"), d.oled_care, kDefaults.oled_care,
+      {.body = i18n::tr("On an OLED display, the bar fades after 20 s of pause. Recommended: on."),
+       .unavailable = panel::unless(oled || choices.display_oled, i18n::tr("the display is not an OLED"))});
+  panel::check(
+      i18n::tr("Steady frame rate (VRR flicker)"), d.steady_cadence, kDefaults.steady_cadence,
+      {.body = i18n::tr("On an OLED with VRR, keeps the refresh rate constant so dark scenes stop "
+                        "flickering. Costs a little card work. Speed: one more composition per refresh. "
+                        "Recommended: off; on if dark scenes flicker."),
+       .unavailable = panel::unless(choices.display_vrr, i18n::tr("the display has no VRR"))});
 }
 
 }  // namespace kirari::app::play
