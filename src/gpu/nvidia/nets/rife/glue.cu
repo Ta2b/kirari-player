@@ -5,8 +5,8 @@
 #include <span>
 #include <type_traits>
 
+#include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/nets/rife/fused.cuh"
-#include "gpu/nvidia/nets/rife/native.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 
 // --- Relais de la colle ---

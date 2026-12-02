@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gpu/nvidia/nets/rife/native.cuh"
+#include "gpu/nvidia/kernels/conv/conv.cuh"
 
 namespace kirari::gpu::cuda::gmfss_shuffle_reuse {
 namespace rn = rife_native;

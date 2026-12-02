@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 
-#include "gpu/nvidia/nets/rife/native.cuh"
+#include "gpu/nvidia/kernels/conv/conv.cuh"
 
 namespace kirari::gpu::cuda::gmfss_up192_grouped {
 namespace rn = rife_native;
