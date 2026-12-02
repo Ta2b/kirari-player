@@ -3,8 +3,9 @@
 // Un second décodage du fichier (AheadFeed) court devant la lecture. Quand l'étage attend l'écran
 // (before_slot_wait : la chaîne a de la marge), il prend la prochaine image de ce décodage, l'ingère dans sa
 // propre fenêtre de TemporalFix et, dès que ses kTemporalFixRadius suivantes y sont, enfile sa passe de
-// TemporalFix puis son SPAN dans un emplacement de la réserve. Une image par attente : une image en direct
-// n'attend jamais plus d'une passe derrière ce travail d'avance, enfilé sur la même voie.
+// TemporalFix, puis à l'attente suivante son SPAN, dans un emplacement de la réserve. Ce travail passe sur la
+// voie d'avance (gpu::Lane::Ahead), à la plus basse priorité et avec ses propres moteurs (UpscaleSetup::
+// ahead_engine…) : le direct passe devant lui à chaque noyau au lieu d'attendre une passe entière.
 //
 // À son arrivée en tête, une image déjà dans la réserve y reprend son image stabilisée (temporal_settle) et
 // sa sortie de SPAN (span_current) : ni passe de TemporalFix ni SPAN. Mêmes images en entrée, mêmes
@@ -33,7 +34,9 @@ constexpr auto kFrames = static_cast<std::size_t>(kTemporalFixFrames);
 // --- Mise en place ---
 
 bool UpscaleStage::reserve_possible() const {
-  return setup_.ahead != nullptr && temporal_defers() && warps_spanned();
+  return setup_.ahead != nullptr && temporal_defers() && warps_spanned() && setup_.ahead_engine != nullptr &&
+         setup_.ahead_temporal_fix != nullptr &&
+         (setup_.temporal_encoder == nullptr) == (setup_.ahead_temporal_encoder == nullptr);
 }
 
 std::expected<void, Refusal> UpscaleStage::allocate_reserve() {
@@ -100,7 +103,7 @@ std::expected<void, Refusal> UpscaleStage::reserve_step() {
   if (!a.active || !a.started || (a.reserve.full() && !a.spanning)) return {};
   KIRARI_TRACE("reserve");
   const gpu::Lane back = lane_;
-  use_lane(gpu::Lane::Upscale);  // la voie de SPAN : la tête lit la réserve dans l'ordre de la file
+  use_lane(gpu::Lane::Ahead);  // sous le direct ; la tête attend ce qu'elle lit (gpu/lanes.h)
   const gpu::IngestSpec spec{.reduce = setup_.live ? setup_.live->reduction() : gpu::Reduction{}};
   // Un refus éteint la réserve, pas la lecture : l'étage calcule alors en direct.
   const auto off = [&](const Refusal& refusal) {
@@ -121,7 +124,7 @@ std::expected<void, Refusal> UpscaleStage::reserve_step() {
     std::array in{a.stage_in->tensor()};
     std::array out{a.stage_out->tensor()};
     auto ok = ops.resample(a.rgb[s->slot]->tensor(), area, in[0]);
-    if (ok) ok = setup_.backend->enqueue(*setup_.engine, std::span<const gpu::Tensor>(in), out);
+    if (ok) ok = setup_.backend->enqueue(*setup_.ahead_engine, std::span<const gpu::Tensor>(in), out);
     if (ok) ok = ops.resample(out[0], area, a.spanned[s->slot]->tensor());
     if (!ok) return off(ok.error());
     a.reserve.ready(s->slot);
@@ -139,10 +142,11 @@ std::expected<void, Refusal> UpscaleStage::reserve_step() {
     auto debanded = ingest_plain(*f, spec, a.temporal.rgb[raw]->tensor());
     if (!debanded) return off(debanded.error());
     a.temporal.window.set_debanded(raw, *debanded);
-    if (setup_.temporal_encoder != nullptr) {
+    if (setup_.ahead_temporal_encoder != nullptr) {
       std::array in{a.temporal.rgb[raw]->tensor()};
       std::array out{a.temporal.features[raw]->tensor()};
-      if (auto ok = setup_.backend->enqueue(*setup_.temporal_encoder, in, out); !ok) return off(ok.error());
+      if (auto ok = setup_.backend->enqueue(*setup_.ahead_temporal_encoder, in, out); !ok)
+        return off(ok.error());
     }
     a.waiting.push_back({.id = f->id, .pts_us = f->pts_us, .raw = raw});
   }
@@ -162,14 +166,14 @@ std::expected<void, Refusal> UpscaleStage::reserve_step() {
   }
   const std::array<std::size_t, kTemporalFixFrames> chosen = a.temporal.window.window(center.raw);
   std::array<gpu::Tensor, std::size_t{2} * kTemporalFixFrames> slots{};
-  const std::span<gpu::Tensor> inputs(slots.data(), setup_.temporal_fix->input_names().size());
+  const std::span<gpu::Tensor> inputs(slots.data(), setup_.ahead_temporal_fix->input_names().size());
   for (std::size_t k = 0; k < inputs.size(); ++k) {
     const std::size_t at = a.temporal.inputs[k];
     inputs[k] = at < kFrames ? a.temporal.rgb[chosen[at]]->tensor()
                              : a.temporal.features[chosen[at - kFrames]]->tensor();
   }
   std::array stabilized{a.rgb[*slot]->tensor()};
-  if (auto ok = setup_.backend->enqueue(*setup_.temporal_fix, inputs, stabilized); !ok)
+  if (auto ok = setup_.backend->enqueue(*setup_.ahead_temporal_fix, inputs, stabilized); !ok)
     return off(ok.error());
   a.spanning = AheadWork::Spanning{.slot = *slot, .pts_us = center.pts_us};
   use_lane(back);

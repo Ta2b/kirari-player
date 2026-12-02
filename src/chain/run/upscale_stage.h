@@ -137,6 +137,11 @@ struct UpscaleSetup {
   bool smooth_drawings = false;
   GmfssSetup gmfss;            // GMFSS Fortuna Union (upscale_gmfss.cpp)
   AheadFeed* ahead = nullptr;  // le second décodage de la réserve (VideoStageInit::ahead) ; nul : sans elle
+  // TemporalFix et SPAN chargés une seconde fois pour la réserve, sur la voie d'avance (gpu::Lane::Ahead) et
+  // sa zone d'activation : son travail tourne à côté du direct, sous lui. Nuls : sans réserve.
+  gpu::Engine* ahead_engine = nullptr;
+  gpu::Engine* ahead_temporal_fix = nullptr;
+  gpu::Engine* ahead_temporal_encoder = nullptr;
   // Le filtre qui lit les images au warp de la variante mouvement de RIFE (PlaySettings::cubic_warp).
   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
   bool pan_lock = false;  // mouvement d'ensemble au même warp (PlaySettings::pan_lock, spec/warp_pan.h)
