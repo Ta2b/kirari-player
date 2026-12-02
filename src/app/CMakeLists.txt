@@ -8,7 +8,7 @@ kirari_add_module(app
   SOURCES
     # player/ : le processus et ses fils (lancement, options, câblage, boucle)
     play/player/after_gap.cpp play/player/bridges.cpp play/player/crash_dump.cpp play/player/gpu_profile_out.cpp
-    play/player/gpu_telemetry.cpp play/player/latest_writer.cpp play/player/launch_data.cpp
+    play/player/gpu_telemetry.cpp play/player/gpu_counters.cpp play/player/latest_writer.cpp play/player/launch_data.cpp
     play/player/mapped_file.cpp play/player/options.cpp play/player/options_usage.cpp play/player/pipeline.cpp
     play/player/player.cpp play/player/player_after.cpp play/player/player_engines.cpp
     play/player/player_machine.cpp play/player/player_notices.cpp play/player/player_probe.cpp
@@ -117,7 +117,7 @@ endforeach()
 # Le registre et SHChangeNotify de l'inscription comme lecteur par défaut (default_player.cpp) :
 # advapi32 et shell32. Les minidumps de plantage (crash_dump.cpp) : dbghelp.
 if(WIN32)
-  target_link_libraries(kirari_app PRIVATE setupapi dxgi advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32)
+  target_link_libraries(kirari_app PRIVATE setupapi dxgi pdh advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_sources(kirari_app PRIVATE play/engines/engine_vendor_deb.cpp)
