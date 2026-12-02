@@ -20,7 +20,7 @@
 #include "app/play/settings/settings.h"
 #include "chain/plan/cut_book.h"
 #include "chain/plan/shot_plan.h"
-#include "chain/run/motion_cut.h"
+#include "chain/run/motion_tally.h"
 #include "chain/run/pair_marks.h"
 #include "core/free_rate.h"
 #include "core/vblank_clock.h"

@@ -1,7 +1,7 @@
-// « Couper l'interpolation si la carte ne suit pas » (chain/run/motion_cut.h) : le seuil d'une image
+// « Couper l'interpolation si la carte ne suit pas » (app/play/live/motion_cut.h) : le seuil d'une image
 // interpolée par paire, la dizaine de secondes de suite, ce qui ne compte pas (seek, pause, plan presque
 // fixe), et l'option dans play.toml, lisible dans un ancien fichier.
-#include "chain/run/motion_cut.h"
+#include "app/play/live/motion_cut.h"
 
 #include <cstdint>
 #include <string>

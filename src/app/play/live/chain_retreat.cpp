@@ -1,8 +1,8 @@
 // Le retrait d'un étage sur un refus pendant la lecture : le contrat est dans chain_retreat.h.
-#include "chain/run/chain_retreat.h"
+#include "app/play/live/chain_retreat.h"
 
+#include "app/play/live/stage_fallback.h"
 #include "app/play/player/links.h"
-#include "chain/run/stage_fallback.h"
 
 namespace kirari::app::play {
 

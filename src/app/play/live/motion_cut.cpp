@@ -1,11 +1,11 @@
 // La garde de l'interpolation pendant la lecture : le contrat est dans motion_cut.h.
-#include "chain/run/motion_cut.h"
+#include "app/play/live/motion_cut.h"
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/live/chain.h"
+#include "app/play/live/chain_stats.h"
 #include "app/play/session/session.h"
 #include "app/play/ui/ui.h"
-#include "chain/run/chain.h"
-#include "chain/run/chain_stats.h"
 #include "core/clock.h"
 #include "core/log.h"
 

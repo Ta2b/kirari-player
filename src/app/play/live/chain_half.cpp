@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "app/play/engines/motion_model.h"
-#include "chain/run/chain_setup.h"
+#include "app/play/live/chain_setup.h"
 #include "chain/run/upscale_stage.h"
 #include "core/log.h"
 #include "core/utf8_path.h"

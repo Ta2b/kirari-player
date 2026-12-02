@@ -15,7 +15,7 @@
 //   image perdue, au plus × 2) ; elle ne se relâche qu'après 1 s sans perte, puis lentement (3 s).
 // - Aucun repli : une paire que l'écart réduit à sa source laisse l'image d'origine à l'écran, et l'image
 //   interpolée revient dès que le GPU suit. Couper RIFE qui ne suit plus du tout est l'affaire du lecteur
-//   (chain/run/motion_cut.h).
+//   (app/play/live/motion_cut.h).
 // - Mouvement fort anticipé : une paire en mouvement fort coûte bien plus par image (RIFE à chaque instant au
 //   lieu du milieu et des poses). Son temps de service se mesure à part, et le lecteur, qui sait une paire à
 //   l'avance qu'elle sera lourde, planifie son écart sur ce temps-là, avant que la chaîne ne décroche. Sans

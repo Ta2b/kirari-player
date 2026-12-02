@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "app/play/engines/engine_install.h"
+#include "app/play/live/chain.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
 #include "app/play/player/player_engines.h"
@@ -20,7 +21,6 @@
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/ui.h"
-#include "chain/run/chain.h"
 #include "core/settings.h"
 #include "core/source_info.h"
 #include "core/types.h"
