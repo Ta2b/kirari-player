@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/session/folder_scan.h"
 #include "app/play/session/tracks.h"
 #include "core/log.h"
 #include "core/text.h"
@@ -19,9 +20,6 @@
 
 namespace kirari::app::play {
 namespace {
-
-// B35-07 : un dossier de 20 000 fichiers sur un partage réseau ne retarde pas la première image.
-constexpr std::size_t kMaxScannedEntries = 5000;
 
 // Le premier jeton après le nom de la vidéo qui est une langue connue : sa balise (« fr », « eng ») et son
 // nom. Les jetons se séparent par un point, un tiret bas ou une espace (« 2_English », « Subs/fr »).

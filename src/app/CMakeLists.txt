@@ -34,7 +34,7 @@ kirari_add_module(app
     # live/ : la chaîne dans le lecteur (ouverture, bascule, retraits, garde du mouvement, statistiques)
     play/live/chain.cpp play/live/chain_gmfss.cpp play/live/chain_half.cpp
     play/live/chain_hdr.cpp play/live/chain_retreat.cpp play/live/chain_rife.cpp
-    play/live/chain_setup.cpp play/live/chain_shot_plan.cpp play/live/chain_shots.cpp
+    play/live/chain_setup.cpp play/live/chain_facts.cpp play/live/chain_shot_plan.cpp play/live/chain_shots.cpp
     play/live/chain_stats.cpp play/live/chain_temporal.cpp play/live/chain_upscaler.cpp
     play/live/motion_cut.cpp play/live/stage_fallback.cpp
     # screen/ : l'écran (libplacebo, Wayland, écran physique, VRR)
