@@ -179,6 +179,26 @@ code.
 | **Description des noyaux** : paramètres de patron (tuile, sommes, Winograd) séparés du code | `gpu/nvidia/kernels/`, `verdict/` | compilation à l'avance par architecture | compilation à la volée (NVRTC) et réglage au premier lancement, cache par identité, pour toutes les générations |
 | **Identité de média** : identité de l'épisode et empreintes de ses segments | `media/`, pré-analyse | l'identité du fichier (cache de `prepare/`) | empreinte audio des génériques (chromaprint), pré-rendu de l'épisode suivant |
 | **Fenêtre temporelle** : sa taille vient de la déclaration du réseau | `chain/run/` | la fenêtre de TemporalFix actuelle | plus d'images futures si le réseau l'accepte (à vérifier) |
+| **Pré-analyse** : une voie `fond` lit le fichier en avance (NVDEC à basse résolution) et publie des faits par plan (coupes, mouvement, panoramique, rythme des dessins, luminance, part d'aplats) | `chain/plan/`, `media/` | aucune : les faits sont calculés au fil de la lecture | plan de chaque scène fixé d'avance, grade HDR sur le plan entier, choix de la politique |
+| **Présentation** : une seule fonction produit l'image d'un vsync à partir des images datées et de leur mouvement | `screen/`, `chain/run/` | l'image calculée est présentée telle quelle | warp à l'instant exact du vsync (§10), sur la carte NVIDIA ou sur la puce intégrée d'un portable hybride |
+| **Moteurs matériels** : NVDEC, NVENC, l'accélérateur de flot optique et les moteurs de copie déclarés comme des voies, à côté des SM | `gpu/nvidia/sched/` | NVDEC seul, hors du plan | réserve encodée par NVENC, flot de l'OFA pour la pré-analyse et les cartes de changement |
+
+Chaque piste des §10 et §11 entre par ces points d'accroche, sans déplacer le reste :
+
+| Piste | Points d'accroche |
+|---|---|
+| Chaîne compilée en un graphe, fusion aux jonctions | Description des noyaux, Masque de travail, `lower/` |
+| Lecture en avance, qualité pilotée par la réserve | Réserve, Politique, Image datée, Pré-analyse, Moteurs matériels (NVENC) |
+| Warp à l'affichage (carte NVIDIA ou puce intégrée) | Présentation, Retard, Image datée |
+| Aplats | Masque de travail, Pré-analyse |
+| Toute la puce | Voies, Moteurs matériels |
+| Grade HDR qui connaît le plan | Pré-analyse |
+| Verdict sans chrono | Description des noyaux, `verdict/` |
+| Banc GPU automatique des PR | §7 (infrastructure) |
+
+Ordre de travail (décision de Tatoub, 1er décembre) : le nettoyage, l'architecture et l'infrastructure d'abord, sur
+lesquels ces points d'accroche s'installent avec leur seule implémentation d'aujourd'hui ; les pistes ensuite, une à
+une, mesurées. Le modèle adapté à chaque série est abandonné.
 
 ### 10. Au-delà de mpv-AnimeJaNai (ajouté le 1er décembre 2026)
 
@@ -249,12 +269,11 @@ chacun dit ce qui le fera tomber.
   les cartes de changement, TemporalFix), NVENC (réserve), moteurs de copie, en plus des SM. L'ordonnanceur
   partage les SM en voies (§9) par green contexts (M7) : échéance (warp à chaque vsync), avance (réserve), fond
   (analyse).
-- **E. Nos réseaux.** Un réseau TemporalFix + SPAN distillé sur nos sorties, élagué en sparsité 2:4 (débit
-  doublé sur les tensor cores qui la prennent en charge, à vérifier sur Ada) et en FP8. Demande une infrastructure
-  d'entraînement : à garder en vue, après le reste.
+- **E. Nos réseaux.** Abandonné le 1er décembre (décision de Tatoub) : l'entraînement de réseaux à nous, dont un
+  modèle par série, est trop long pour ce qu'il promet.
 
 Ordre : les migrations avec le graphe de chaîne (§10) ; A ; le warp à l'affichage (§10) ; M9, M6, M7, puis le
-prototype de B ; E en dernier.
+prototype de B (en pause : premier essai négatif, M10).
 
 ## Migration
 
