@@ -134,6 +134,7 @@ class RingStage : public VideoStage, public FrameSink {
   std::uint32_t next_free_slot() const;
   RingFrame ring_frame(const Output& produced, std::uint32_t epoch, std::uint32_t slot, std::uint64_t ready,
                        std::int64_t submitted_us) const;
+  std::shared_ptr<const Av1Grain> grain_of(const Output& produced) const;
   void fail(const ThreadReport& report, const Refusal& refusal);
 
   // Vrai : l'image en tête attend encore des images derrière elle (frames_ahead).

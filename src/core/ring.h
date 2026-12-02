@@ -31,6 +31,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 
 #include "core/frame.h"
 #include "core/messages.h"
@@ -110,6 +111,9 @@ struct RingFrame {
   // Instant hôte (host_now_us) où gpu a soumis l'écriture du slot ; 0 : inconnu. main en tire le
   // retard des images (chain/run/frame_latency.h).
   std::int64_t submitted_us = 0;
+  // Le grain AV1 de la source left, laissé de côté au décodage (DecodedFrame::grain) : l'écran le
+  // resynthétise sur l'image montrée (render/film_grain.h). Rien sans --grain-split ou sans grain.
+  std::shared_ptr<const Av1Grain> grain;
 };
 
 // Le SlotFree qui rend le slot d'une image reçue, présentée ou jetée (étape 2 du protocole).

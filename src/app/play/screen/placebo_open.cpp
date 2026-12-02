@@ -494,9 +494,13 @@ PlaceboScreen::Impl::~Impl() {
   if (recompositions + reuses > 0)
     channel->info("composition gardée : {} recompositions, {} recopies sans recomposition", recompositions,
                   reuses);
+  if (film_grain && film_grain->applied() + film_grain->failed() > 0)
+    channel->info("grain AV1 : {} images grainées à l'affichage, {} échecs", film_grain->applied(),
+                  film_grain->failed());
   ui.reset();
   grade.reset();
   anime4k.reset();
+  film_grain.reset();  // ses textures de grain partent avant le GPU
   ramp_grade.reset();
   pl_renderer_destroy(&ramp_renderer);
   osd.reset();

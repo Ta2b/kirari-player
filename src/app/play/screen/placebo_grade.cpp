@@ -349,6 +349,8 @@ void PlaceboScreen::Impl::publish_source_grade(const pl_color_space& target) {
     state.off = "sortie SDR";
   } else if (anime4k) {
     state.off = "Anime4K";
+  } else if (frame_grain) {
+    state.off = "grain AV1";  // le grain se rajoute à l'écran, avant le grade : pas sur une image déjà gradée
   } else {
     state.params = grade->params();
     state.looks = grade->shared_looks();

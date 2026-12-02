@@ -112,7 +112,7 @@ std::string trial_usage() {
          "  --shot-plan            trial: Auto per shot, DistilDRBA on limited animation, RIFE on\n"
          "                         sakuga, TemporalFix only on grainy still shots (pre-analysis rhythm)\n"
          "  --grain-split          trial: AV1 film grain left out at decoding, the chain works on the\n"
-         "                         clean picture (the grain is not added back yet)\n"
+         "                         clean picture, the grain is added back at display (source size)\n"
          "  --one-lane             a single compute queue (the default): the GPU profile gives each\n"
          "                         engine's own cost\n"
          "  --lanes                three compute queues instead of one\n"

@@ -8,7 +8,17 @@
 
 namespace kirari {
 
+enum class ColorMatrix : std::uint8_t;  // core/frame.h
+enum class ColorRange : std::uint8_t;
+
 struct Av1Grain {
+  // L'image décodée que le grain suppose : sa taille, sa profondeur et sa matrice YCbCr. L'affichage
+  // synthétise le grain à cette taille et dans cet espace, quelle que soit la taille de l'image agrandie.
+  int width = 0;
+  int height = 0;
+  int bit_depth = 8;
+  ColorMatrix matrix{};
+  ColorRange range{};
   std::uint64_t seed = 0;
   int num_y_points = 0;
   std::array<std::array<std::uint8_t, 2>, 14> y_points{};  // valeur, échelle

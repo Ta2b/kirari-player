@@ -397,6 +397,12 @@ std::expected<FramePtr, Refusal> to_chain_yuv(const AVFrame& frame, AVPixelForma
   return out;
 }
 
+// La profondeur de la luma (8, 10, 12…) ; 8 si le format est inconnu.
+int luma_depth(AVPixelFormat format) {
+  const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(format);
+  return desc != nullptr ? desc->comp[0].depth : 8;
+}
+
 }  // namespace
 
 // --- Image décodée ---
@@ -445,7 +451,11 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
       .pts_us = pts_us,
       .duration_us = duration_us,
       .corrupt = (frame->flags & AV_FRAME_FLAG_CORRUPT) != 0 || frame->decode_error_flags != 0,
-      .grain = exported_grain(*frame),
+      .grain = exported_grain(*frame, ExportedGrainFrame{.width = chain_dimension(frame->width),
+                                                         .height = chain_dimension(frame->height),
+                                                         .bit_depth = luma_depth(sw_format),
+                                                         .matrix = color->matrix,
+                                                         .range = color->range}),
   };
   decoded.data = std::make_shared<const AvFrameData>(std::move(frame), *memory, sw_format, std::move(ready));
   return decoded;

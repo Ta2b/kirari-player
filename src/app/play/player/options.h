@@ -138,8 +138,9 @@ struct PlayOptions {
   // --shot-plan, essai : l'Auto plan par plan (shot_plan.h). DistilDRBA chargé avec RIFE, l'un ou l'autre
   // selon le rythme de chaque plan lu par la pré-analyse ; TemporalFix sauté sur les plans sans grain.
   bool shot_plan = false;
-  // --grain-split, essai : le grain AV1 exporté au décodage au lieu d'être appliqué (docs/grain-av1.md). Sans
-  // sa resynthèse, l'image perd son grain : pour mesurer les dessins tenus repris et le temps de la chaîne.
+  // --grain-split, essai : le grain AV1 exporté au décodage au lieu d'être appliqué, la chaîne sur l'image
+  // propre, le grain resynthétisé par l'écran avant le grade (render/film_grain.h, docs/grain-av1.md).
+  // L'export garde le grain du décodeur.
   bool grain_split = false;
   // --anime-shots (méga plan A2, actif par défaut) : en sortie SDR, la méthode « HDR anime » décide par plan
   // : exposition des surfaces et marge des éclats fixées par la pré-analyse, glissant hors des coupes
