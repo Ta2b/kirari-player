@@ -187,7 +187,7 @@ void mask_before_teardown(Player& p, bool closing, bool reopening) {
 UpscaleSetup graded(UpscaleSetup setup, const ChainEngines& c, Player& p) {
   // Le grain AV1 (--grain) s'ajoute à l'écriture du ring, dans le domaine SDR de la source : l'écran grade
   // alors chaque image (docs/grain-av1.md).
-  if (!setup.slots.empty() && p.options.grain_percent < 0) {
+  if (!setup.slots.empty() && setup.grain_percent == 0) {
     setup.grader = p.screen.source_grader(c.backend_name == "tensorrt", fps_of(p.video.frame_rate),
                                           setup.slots.front().generation);
   }

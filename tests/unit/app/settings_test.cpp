@@ -83,6 +83,18 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   CHECK_FALSE(interp_level(MotionEngine::Rife, "rife_v4.6.onnx"));
 }
 
+TEST_CASE("Le grain AV1 se garde dans play.toml, borné de 0 à 100 %, au rechargement", "[app][settings]") {
+  PlaySettings s;
+  s.grain = 60;
+  const auto back = parse_settings(format_settings(s));
+  REQUIRE(back);
+  CHECK(back->grain == 60);
+  CHECK_FALSE(parse_settings("[picture]\ngrain = 150\n"));
+  CHECK(parse_settings("")->grain == 0);  // un ancien play.toml : éteint, comme avant
+  const PlaySettings running;
+  CHECK(change_between(running, s, true).cost == ChangeCost::Reopen);
+}
+
 TEST_CASE("La netteté se garde dans play.toml, bornée de 0 à 100 %, en direct", "[app][settings]") {
   PlaySettings s;
   s.sharpness = 40;

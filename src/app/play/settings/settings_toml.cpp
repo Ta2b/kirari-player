@@ -406,6 +406,7 @@ std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root
   if (const toml::table* picture = section(root, "picture")) {
     reads.push_back(read(*picture, "picture", "deband", s.deband));
     reads.push_back(read(*picture, "picture", "sharpness", s.sharpness));
+    reads.push_back(read(*picture, "picture", "grain", s.grain));
     std::string scaler(name(s.final_scaler));
     reads.push_back(read(*picture, "picture", "scaler", scaler));
     bool scaler_known = false;
