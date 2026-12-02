@@ -114,6 +114,7 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load(
   if (!flow) return std::unexpected(std::move(flow.error()));
   engine->full_ = std::move(*full);
   engine->flow_ = std::move(*flow);
+  engine->contract_ = GmfssContract::of(*engine->full_);
   if (auto ok = check_piece(*engine->full_, h, w, nullptr, engine->at_); !ok)
     return std::unexpected(std::move(ok.error()));
   if (auto ok = check_piece(*engine->flow_, h, w, &cut, engine->flow_at_); !ok)
@@ -143,6 +144,13 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
   engine->gmflow_ = std::move(*flow);
   engine->feature_reuse_ = feature_reuse;
   std::iota(engine->at_.begin(), engine->at_.end(), std::size_t{0});
+  engine->direct_ = true;
+  engine->contract_.inputs = {"frames"};
+  engine->contract_.input_shapes = {
+      Shape{.dims = {1, 2 * kImagePlanes, 2 * std::int64_t{h}, 2 * std::int64_t{w}}}};
+  engine->contract_.outputs.assign(kOutputNames.begin(), kOutputNames.end());
+  for (std::size_t o = 0; o < kOutputs; ++o)
+    engine->contract_.output_shapes.push_back(output_shape_of(o, h, w));
   const auto bytes = static_cast<std::size_t>(prepare::kGmfssMetricPlanes) * static_cast<std::size_t>(h) *
                      static_cast<std::size_t>(w) * sizeof(std::uint16_t);
   if (auto ok = cuda_check(cudaMalloc(&engine->metric_in_, bytes), "GMFSS CUDA : entrée du MetricNet"); !ok)
@@ -153,13 +161,17 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
 }
 
 std::span<const std::string> GmfssPairEngine::input_names() const {
-  static const std::array<std::string, 1> names{"frames"};
-  return full_ ? full_->input_names() : std::span<const std::string>(names);
+  return contract_.inputs;
 }
 
 std::span<const std::string> GmfssPairEngine::output_names() const {
-  static const std::vector<std::string> names(kOutputNames.begin(), kOutputNames.end());
-  return full_ ? full_->output_names() : std::span<const std::string>(names);
+  return contract_.outputs;
+}
+
+void GmfssPairEngine::drop_tensorrt() {
+  if (!native_on_) return;
+  full_.reset();
+  if (gmflow_) flow_.reset();
 }
 
 std::span<const Tensor> GmfssPairEngine::take_right_features() {
@@ -207,10 +219,9 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_native(
   const auto matches = [](const Tensor& t, const Shape& shape) {
     return t.type == TensorType::F16 && t.shape == shape && t.handle != 0;
   };
-  const Shape frame_shape{.dims = {1, 2 * kImagePlanes, 2 * std::int64_t{height_}, 2 * std::int64_t{width_}}};
-  bool good = matches(frames, full_ ? full_->input_shape(0) : frame_shape);
+  bool good = matches(frames, contract_.input_shapes[0]);
   for (std::size_t i = 0; i < outputs.size(); ++i)
-    good = good && matches(outputs[i], full_ ? full_->output_shape(i) : output_shape_of(i, height_, width_));
+    good = good && matches(outputs[i], contract_.output_shapes[i]);
   if (!good) return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : forme d'entrée ou de sortie");
   if (auto ok = enqueue_flow(stream, shared, frames, outputs, gmflow, !reuse.empty()); !ok) return ok;
   {

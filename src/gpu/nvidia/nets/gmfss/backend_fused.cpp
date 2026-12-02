@@ -270,6 +270,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_fuse
     } else
       log(BackendLogLevel::Warn, "GMFSS natif refusé, TensorRT garde la fusion : " + kept.error().detail);
   }
+  (*engine)->drop_tensorrt();  // sans effet si TensorRT garde le réseau
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
