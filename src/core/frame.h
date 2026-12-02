@@ -153,6 +153,28 @@ constexpr int chain_dimension(int n) {
   return n - (n & 1);
 }
 
+// Le grain de synthèse AV1 d'une image (AV1 §6.8.20) : retiré au décodage, rendu à l'écran
+// (docs/grain-av1.md). Les champs suivent la syntaxe d'AV1, comme AVFilmGrainAOMParams et pl_av1_grain_data.
+struct FilmGrainAv1 {
+  std::uint64_t seed = 0;
+  int bit_depth = 8;  // de la source : l'amplitude du grain d'AV1 se compte à cette profondeur
+  int num_points_y = 0;
+  std::array<std::array<std::uint8_t, 2>, 14> points_y{};  // [n][0] : valeur, [n][1] : amplitude
+  bool chroma_scaling_from_luma = false;
+  std::array<int, 2> num_points_uv{};
+  std::array<std::array<std::array<std::uint8_t, 2>, 10>, 2> points_uv{};
+  int scaling_shift = 8;
+  int ar_coeff_lag = 0;
+  std::array<std::int8_t, 24> ar_coeffs_y{};
+  std::array<std::array<std::int8_t, 25>, 2> ar_coeffs_uv{};
+  int ar_coeff_shift = 6;
+  int grain_scale_shift = 0;
+  std::array<std::int8_t, 2> uv_mult{};
+  std::array<std::int8_t, 2> uv_mult_luma{};
+  std::array<std::int16_t, 2> uv_offset{};
+  bool overlap = false;
+};
+
 struct DecodedFrame {
   SourceId id;  // identité explicite : le pool recycle les adresses
   int width = 0;
@@ -166,6 +188,8 @@ struct DecodedFrame {
   // Abîmée au décodage (AV_FRAME_FLAG_CORRUPT, decode_error_flags) : montrée, mais ni reprise ni ancre de la
   // reprise de SPAN (chain/run/upscale_reuse.h).
   bool corrupt = false;
+  // Le grain AV1 que le décodeur n'a pas appliqué (DecoderOptions::export_grain) ; nul : aucun.
+  std::shared_ptr<const FilmGrainAv1> grain;
 };
 
 // Ce que media appelle pour livrer une image ; gpu l'implémente par sa boîte.

@@ -59,13 +59,35 @@ std::expected<void, Refusal> window(std::string_view text, PlayOptions& options)
 }
 
 // Les options à valeur, dans l'ordre où elles se cherchent (--snapshot-at avant --snapshot).
-constexpr std::array<std::string_view, 28> kValuedOptions{
-    "--model",       "--window",          "--start",           "--seconds",          "--fullscreen-after",
-    "--stats",       "--snapshot-at",     "--snapshot-frames", "--snapshot",         "--keys",
-    "--work-height", "--rife-model",      "--anime-contrast",  "--anime-saturation", "--anime-highlights",
-    "--rife",        "--truehdr-peak",    "--data-dir",        "--bake-looks",       "--bench-level",
-    "--bench-out",   "--rife-calm-model", "--motion",          "--swap-mode",        "--vrr-margin",
-    "--pause-at",    "--gmfss-dir",       "--gmfss-budget"};
+constexpr std::array<std::string_view, 29> kValuedOptions{"--model",
+                                                          "--window",
+                                                          "--start",
+                                                          "--seconds",
+                                                          "--fullscreen-after",
+                                                          "--stats",
+                                                          "--snapshot-at",
+                                                          "--snapshot-frames",
+                                                          "--snapshot",
+                                                          "--keys",
+                                                          "--work-height",
+                                                          "--rife-model",
+                                                          "--anime-contrast",
+                                                          "--anime-saturation",
+                                                          "--anime-highlights",
+                                                          "--rife",
+                                                          "--truehdr-peak",
+                                                          "--data-dir",
+                                                          "--bake-looks",
+                                                          "--bench-level",
+                                                          "--bench-out",
+                                                          "--rife-calm-model",
+                                                          "--motion",
+                                                          "--swap-mode",
+                                                          "--vrr-margin",
+                                                          "--pause-at",
+                                                          "--gmfss-dir",
+                                                          "--gmfss-budget",
+                                                          "--grain"};
 
 // Les options qui ne donnent qu'un chemin.
 using PathMember = std::optional<std::filesystem::path> PlayOptions::*;
@@ -406,6 +428,12 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
           }
           options.rife_factor = factor->num;
           options.rife_factor_den = factor->den;
+        } else if (name == "--grain") {
+          const auto percent = number<int>(text);
+          if (!percent || *percent < 0 || *percent > 100)
+            return refuse(RefusalCode::FieldOutOfRange,
+                          std::format("--grain: \"{}\" outside 0 to 100", text));
+          options.grain_percent = *percent;
         } else if (name == "--work-height") {
           const auto lines = number<int>(text);
           if (!lines || !limits::kWorkHeight.contains(*lines)) {

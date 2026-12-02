@@ -201,6 +201,48 @@ void PlaceboScreen::Impl::keep_pass_times(bool graded_now) const {
     anime4k_gpu_us.add(static_cast<std::uint32_t>(anime4k_frame_ns / 1000));
 }
 
+namespace {
+
+// Le grain AV1 d'une source pour libplacebo (shaders/film_grain.h), son amplitude ramenée à percent % : les
+// points de la fonction d'échelle, en luminance et en chroma, sont multipliés (docs/grain-av1.md).
+pl_film_grain_data film_grain(const FilmGrainAv1& g, int percent) {
+  const auto scaled = [percent](std::uint8_t v) {
+    return static_cast<std::uint8_t>((static_cast<int>(v) * percent + 50) / 100);
+  };
+  pl_film_grain_data out{};
+  out.type = PL_FILM_GRAIN_AV1;
+  out.seed = g.seed;
+  pl_av1_grain_data& a = out.params.av1;
+  a.num_points_y = g.num_points_y;
+  for (std::size_t i = 0; i < g.points_y.size(); ++i) {
+    a.points_y[i][0] = g.points_y[i][0];
+    a.points_y[i][1] = scaled(g.points_y[i][1]);
+  }
+  a.chroma_scaling_from_luma = g.chroma_scaling_from_luma;
+  for (std::size_t c = 0; c < 2; ++c) {
+    a.num_points_uv[c] = g.num_points_uv[c];
+    for (std::size_t i = 0; i < g.points_uv[c].size(); ++i) {
+      a.points_uv[c][i][0] = g.points_uv[c][i][0];
+      a.points_uv[c][i][1] = scaled(g.points_uv[c][i][1]);
+    }
+    for (std::size_t i = 0; i < g.ar_coeffs_uv[c].size(); ++i) a.ar_coeffs_uv[c][i] = g.ar_coeffs_uv[c][i];
+    a.uv_mult[c] = g.uv_mult[c];
+    a.uv_mult_luma[c] = g.uv_mult_luma[c];
+    a.uv_offset[c] = g.uv_offset[c];
+  }
+  // L'image du ring se lit à 16 bits (Impl::present) : l'amplitude, comptée à la profondeur de la source,
+  // y est 2^(16 - profondeur) fois plus forte.
+  a.scaling_shift = g.scaling_shift - (16 - std::clamp(g.bit_depth, 8, 16));
+  a.ar_coeff_lag = g.ar_coeff_lag;
+  for (std::size_t i = 0; i < g.ar_coeffs_y.size(); ++i) a.ar_coeffs_y[i] = g.ar_coeffs_y[i];
+  a.ar_coeff_shift = g.ar_coeff_shift;
+  a.grain_scale_shift = g.grain_scale_shift;
+  a.overlap = g.overlap;
+  return out;
+}
+
+}  // namespace
+
 std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image, const pl_frame& target) {
   KIRARI_TRACE("composition");
   pl_render_params params = pl_render_default_params;
@@ -579,6 +621,12 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
     image.repr = pl_color_repr_rgb;
     image.color = s.frame_color();
     image.crop = {0, 0, static_cast<float>((*tex)->params.w), static_cast<float>((*tex)->params.h)};
+    if (frame->grain && s.grain > 0) {
+      image.film_grain = film_grain(*frame->grain, s.grain);
+      // Sans profondeur dite, le grain de libplacebo décalait la moyenne (−42 niveaux sur 255 au test) ; à
+      // 16 bits, l'amplitude se corrige dans film_grain (scaling_shift).
+      image.repr.bits = pl_bit_encoding{.sample_depth = 16, .color_depth = 16, .bit_shift = 0};
+    }
     pl_rect2df_aspect_set(&target.crop, pl_rect2df_aspect(&image.crop) * static_cast<float>(s.sample_aspect),
                           0.0F);
   }

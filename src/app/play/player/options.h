@@ -218,6 +218,9 @@ struct PlayOptions {
   bool rife_at_slot = false;
   // --span-b-ahead : enfile le SPAN de la source B quand le premier slot de la paire manque.
   bool span_b_ahead = false;
+  // --grain=N (essai, 0 à 100) : le grain AV1 n'est plus appliqué au décodage mais rendu à l'écran, à N % de
+  // son amplitude (docs/grain-av1.md) ; -1 : absent, le décodeur l'applique comme avant.
+  int grain_percent = -1;
   // En lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3 à 4.5) : par
   // défaut (docs/interpolation.md) ; --no-skip-held, en secours, l'écrit.
   bool skip_held = true;

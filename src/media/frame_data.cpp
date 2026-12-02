@@ -14,6 +14,7 @@
 extern "C" {
 #include <libavutil/buffer.h>
 #include <libavutil/cpu.h>
+#include <libavutil/film_grain_params.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_vulkan.h>
 #include <libavutil/imgutils.h>
@@ -400,6 +401,51 @@ std::expected<FramePtr, Refusal> to_chain_yuv(const AVFrame& frame, AVPixelForma
 
 // --- Image décodée ---
 
+namespace {
+
+// Le grain AV1 que le décodeur a rendu au lieu de l'appliquer (AV_CODEC_EXPORT_DATA_FILM_GRAIN) ; nul sans
+// lui, ou pour un autre modèle (H.274).
+std::shared_ptr<const FilmGrainAv1> film_grain_of(const AVFrame& frame) {
+  const AVFrameSideData* side = av_frame_get_side_data(&frame, AV_FRAME_DATA_FILM_GRAIN_PARAMS);
+  if (side == nullptr || side->size < sizeof(AVFilmGrainParams)) return nullptr;
+  const auto* params = reinterpret_cast<const AVFilmGrainParams*>(side->data);
+  if (params->type != AV_FILM_GRAIN_PARAMS_AV1) return nullptr;
+  const AVFilmGrainAOMParams& a = params->codec.aom;
+  auto g = std::make_shared<FilmGrainAv1>();
+  const auto count = [](int n, std::size_t most) {
+    return std::min(static_cast<std::size_t>(std::max(n, 0)), most);
+  };
+  g->seed = params->seed;
+  const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(frame.format));
+  if (frame.hw_frames_ctx != nullptr)
+    desc = av_pix_fmt_desc_get(reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data)->sw_format);
+  if (desc != nullptr) g->bit_depth = desc->comp[0].depth;
+  const std::size_t ys = count(a.num_y_points, g->points_y.size());
+  g->num_points_y = static_cast<int>(ys);
+  for (std::size_t i = 0; i < ys; ++i)
+    for (std::size_t k = 0; k < 2; ++k) g->points_y[i][k] = a.y_points[i][k];
+  g->chroma_scaling_from_luma = a.chroma_scaling_from_luma != 0;
+  for (std::size_t c = 0; c < 2; ++c) {
+    const std::size_t uvs = count(a.num_uv_points[c], g->points_uv[c].size());
+    g->num_points_uv[c] = static_cast<int>(uvs);
+    for (std::size_t i = 0; i < uvs; ++i)
+      for (std::size_t k = 0; k < 2; ++k) g->points_uv[c][i][k] = a.uv_points[c][i][k];
+    for (std::size_t i = 0; i < g->ar_coeffs_uv[c].size(); ++i) g->ar_coeffs_uv[c][i] = a.ar_coeffs_uv[c][i];
+    g->uv_mult[c] = static_cast<std::int8_t>(a.uv_mult[c]);
+    g->uv_mult_luma[c] = static_cast<std::int8_t>(a.uv_mult_luma[c]);
+    g->uv_offset[c] = static_cast<std::int16_t>(a.uv_offset[c]);
+  }
+  g->scaling_shift = a.scaling_shift;
+  g->ar_coeff_lag = a.ar_coeff_lag;
+  for (std::size_t i = 0; i < g->ar_coeffs_y.size(); ++i) g->ar_coeffs_y[i] = a.ar_coeffs_y[i];
+  g->ar_coeff_shift = a.ar_coeff_shift;
+  g->grain_scale_shift = a.grain_scale_shift;
+  g->overlap = a.overlap_flag != 0;
+  return g;
+}
+
+}  // namespace
+
 std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64_t pts_us,
                                                       std::int64_t duration_us, ReadyEvent ready,
                                                       bool full_host_formats, bool host_422,
@@ -445,6 +491,7 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
       .duration_us = duration_us,
       .corrupt = (frame->flags & AV_FRAME_FLAG_CORRUPT) != 0 || frame->decode_error_flags != 0,
   };
+  decoded.grain = film_grain_of(*frame);
   decoded.data = std::make_shared<const AvFrameData>(std::move(frame), *memory, sw_format, std::move(ready));
   return decoded;
 }

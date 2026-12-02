@@ -110,6 +110,8 @@ struct RingFrame {
   // Instant hôte (host_now_us) où gpu a soumis l'écriture du slot ; 0 : inconnu. main en tire le
   // retard des images (app/play/session/frame_latency.h).
   std::int64_t submitted_us = 0;
+  // Le grain AV1 de la source de l'image, à rendre à l'écran (docs/grain-av1.md) ; nul : aucun.
+  std::shared_ptr<const FilmGrainAv1> grain;
 };
 
 // Le SlotFree qui rend le slot d'une image reçue, présentée ou jetée (étape 2 du protocole).
