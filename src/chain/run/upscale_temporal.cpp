@@ -31,6 +31,23 @@ gpu::Shape planes3(int width, int height) {
   return gpu::Shape{.dims = {1, 3, height, width}};
 }
 
+// Le rang de frame derrière la tête : 0 pour la tête, sinon celui où next() la donne.
+template <typename Next>
+std::size_t rank_of(const DecodedFrame& frame, std::size_t ahead, Next next) {
+  for (std::size_t q = 1; q <= ahead; ++q) {
+    const DecodedFrame* candidate = next(q);
+    if (candidate == nullptr) return 0;
+    if (candidate->id == frame.id && candidate->epoch == frame.epoch) return q;
+  }
+  return 0;
+}
+
+// Une voisine datée et de la taille de la source ; une autre taille n'est pas lue, son refus SourceResized
+// viendra quand elle sera en tête.
+bool same_source_size(const DecodedFrame* frame, int width, int height) {
+  return frame != nullptr && frame->pts_us != kNoPts && frame->width == width && frame->height == height;
+}
+
 }  // namespace
 
 std::size_t UpscaleStage::temporal_ahead(std::size_t base) const {
@@ -92,16 +109,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
                                                          const gpu::Tensor& rgb) {
   if (setup_.temporal_fix == nullptr || frame.pts_us == kNoPts || !temporal_wanted(frame))
     return ingest_plain(frame, spec, rgb);
-  // Le rang de frame derrière la tête : 0 pour la tête, sinon celui où next() la donne.
-  std::size_t rank = 0;
-  for (std::size_t q = 1; q <= frames_ahead(); ++q) {
-    const DecodedFrame* candidate = next(q);
-    if (candidate == nullptr) break;
-    if (candidate->id == frame.id && candidate->epoch == frame.epoch) {
-      rank = q;
-      break;
-    }
-  }
+  const std::size_t rank = rank_of(frame, frames_ahead(), [this](std::size_t q) { return next(q); });
   TemporalWindow& window = temporal_.window;
   const auto raw = [&](const DecodedFrame& source) -> std::expected<std::size_t, Refusal> {
     if (auto found = window.find(source, spec.reduce)) return *found;
@@ -122,10 +130,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   if (!center) return std::unexpected(std::move(center.error()));
   for (std::size_t k = 1; k <= kRadius; ++k) {
     const DecodedFrame* after = next(rank + k);
-    // Une image d'une autre taille n'est pas lue : son refus SourceResized viendra quand elle sera en tête.
-    if (after == nullptr || after->pts_us == kNoPts || after->width != setup_.source_width ||
-        after->height != setup_.source_height)
-      break;
+    if (!same_source_size(after, setup_.source_width, setup_.source_height)) break;
     if (auto ok = raw(*after); !ok) return std::unexpected(std::move(ok.error()));
   }
   bool mirrored = false;
