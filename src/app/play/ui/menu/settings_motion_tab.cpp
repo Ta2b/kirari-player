@@ -646,15 +646,6 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
   ImGui::BeginDisabled(!on);
   section(i18n::tr("Trials"));
   strong_middle_checkbox(d);
-  // GMFlow rapide ne se montre que si GMFSS peut être choisi.
-  if (d.motion_engine == MotionEngine::Gmfss && gmfss_available(choices)) {
-    panel::check(
-        i18n::tr("Fast GMFlow"), d.experimental.gmflow_fast, kDefaults.experimental.gmflow_fast,
-        {.body = i18n::tr(
-             "Estimates GMFSS motion with a faster variant. Motion can differ slightly; turning it off "
-             "restores the stricter quality check. A trial. Recommended: off."),
-         .apply = panel::Apply::Reload});
-  }
   panel::end_group();
   ImGui::EndDisabled();
 }

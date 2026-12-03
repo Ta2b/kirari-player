@@ -386,7 +386,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   bool rife_cuda_direct_ = false;
   bool gmfss_native_ = false;  // GridNet de la fusion de GMFSS par les noyaux natifs (kTrialGmfssNative)
   bool gmfss_feature_reuse_ = false;
-  bool gmflow_fast_ = false;
+  bool gmflow_fast_ = true;           // GMFlow rapide, toujours (−10 % sur la paire, 69,6 dB, RTX 4070 Ti)
   bool gmfss_direct_splats_ = false;  // RTX 4070 Ti seulement, comme packed_warp_
   bool sharp1_winograd_ = true;
   bool drba_native_tail_ = true;

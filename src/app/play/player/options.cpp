@@ -175,7 +175,6 @@ constexpr Flag kFlags[]{
     {"--span-fp8-native-blocks", &PlayOptions::span_fp8_native_blocks, true},
     {"--no-rife-native", &PlayOptions::rife_native, false},
     {"--no-gmfss-native", &PlayOptions::gmfss_native, false},
-    {"--gmflow-fast", &PlayOptions::gmflow_fast, true},
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},
     {"--no-tfix-native", &PlayOptions::tfix_native, false},
     {"--trt-cache-only", &PlayOptions::trt_cache_only, true},
@@ -240,7 +239,8 @@ constexpr std::string_view kRetiredFlags[]{
     "--probe-nvdec", "--shot-cuts", "--anime-shots", "--rife-hwc8", "--span-native", "--rife-native",
     "--gmfss-native", "--gmfss-feature-reuse", "--span-tiles", "--ring-watcher", "--precise-wait",
     "--audio-pll", "--vsync-index", "--fast-steady", "--filtered-warp", "--l2-keep", "--warp-l2",
-    "--skip-held", "--grain-split", "--tfix-native", "--packed-warp", "--gmfss-direct-splats"};
+    "--skip-held", "--grain-split", "--tfix-native", "--packed-warp", "--gmfss-direct-splats",
+    "--gmflow-fast"};
 // clang-format on
 
 bool set_flag(std::string_view arg, PlayOptions& options) {
