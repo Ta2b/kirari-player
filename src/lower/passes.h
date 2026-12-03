@@ -91,9 +91,13 @@ int promote_grid_chains(Graph& graph);
 // DepthToSpace lecteur unique de la sortie reste alors à sa place.
 int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases = false);
 
-// Gather d'indices connus sur une activation : des Slice, réunis par Concat (indices non consécutifs) ou suivis
-// d'un Reshape (indice scalaire). Renvoie le nombre de Gather réécrits (pass_rank.cpp).
+// Gather d'indices connus sur une activation : des Slice, réunis par Concat (indices non consécutifs) ou
+// suivis d'un Reshape (indice scalaire). Renvoie le nombre de Gather réécrits (pass_rank.cpp).
 int gathers_as_slices(Graph& graph);
+
+// Tile dont chaque axe répété vaut 1 (le temps de GMFSS étendu à un plan) : un Expand, que Vulkan sait
+// faire. Renvoie le nombre de Tile réécrits (pass_rank.cpp).
+int tiles_as_expands(Graph& graph);
 
 // Tenseurs de rang 5 de tête 1 (TemporalFix) ramenés au rang 4, nœuds recâblés ; tout ou rien, vérifié par
 // infer_shapes. Renvoie le nombre de tenseurs ramenés (pass_rank.cpp).
@@ -115,6 +119,7 @@ struct PassStats {
   int nhwc = 0;
   int gathers = 0;
   int ranks = 0;
+  int tiles = 0;
 };
 
 struct OptimizeOptions {

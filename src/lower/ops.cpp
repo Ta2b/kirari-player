@@ -15,7 +15,7 @@ using namespace detail;
 constexpr std::size_t kMany = 4096;  // Concat, Split : borne de l'arité variable
 
 // Une ligne par OpKind, dans l'ordre de l'énumération (vérifié par op_info).
-constexpr std::array<OpInfo, 43> kOps{{
+constexpr std::array<OpInfo, 45> kOps{{
     {OpKind::Conv, "Conv", 2, 3, 5, 1, 1, infer_conv, eval_conv},
     {OpKind::ConvTranspose, "ConvTranspose", 2, 3, 3, 1, 1, infer_conv_transpose, eval_conv_transpose},
     {OpKind::Add, "Add", 2, 2, 2, 1, 1, infer_binary, eval_binary},
@@ -60,6 +60,8 @@ constexpr std::array<OpInfo, 43> kOps{{
     {OpKind::CumSum, "CumSum", 2, 2, 2, 1, 1, infer_cum_sum, eval_cum_sum},
     {OpKind::ReduceSum, "ReduceSum", 1, 2, 2, 1, 1, infer_reduce, eval_reduce},
     {OpKind::ReduceL2, "ReduceL2", 1, 2, 2, 1, 1, infer_reduce, eval_reduce},
+    {OpKind::Neg, "Neg", 1, 1, 1, 1, 1, infer_unary, eval_unary},
+    {OpKind::Tile, "Tile", 2, 2, 2, 1, 1, infer_tile, eval_tile},
 }};
 
 constexpr bool table_in_order() {

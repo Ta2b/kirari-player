@@ -356,6 +356,21 @@ TEST_CASE("ReduceSum et ReduceL2 : axes en entrée ou en attribut", "[lower][ops
   CHECK(n.f == std::vector<float>{5, 10});
 }
 
+TEST_CASE("Neg et Tile de GMFSS", "[lower][ops][gmfss]") {
+  ModelBuilder neg;
+  CHECK(run_node(neg, floats({3}, {-1.5F, 0, 2}), "Neg", {"x"}).f == std::vector<float>{1.5F, -0.0F, -2});
+  ModelBuilder neg_ints;
+  neg_ints.node("Neg", {"x"}, {"y"}).output("y");
+  neg_ints.input("x", {2}, onnx::kInt64);
+  CHECK(execute1(build(neg_ints), {{.name = "x", .value = ints({2}, {3, -4})}}).i ==
+        std::vector<std::int64_t>{-3, 4});
+  ModelBuilder tile;
+  tile.ints("repeats", {2, 3});
+  const Value t = run_node(tile, floats({2, 2}, {1, 2, 3, 4}), "Tile", {"x", "repeats"});
+  CHECK(t.dims == Dims{4, 6});
+  CHECK(t.f == std::vector<float>{1, 2, 1, 2, 1, 2, 3, 4, 3, 4, 3, 4, 1, 2, 1, 2, 1, 2, 3, 4, 3, 4, 3, 4});
+}
+
 TEST_CASE("Abs, Expand, Equal, Where, ConstantOfShape", "[lower][ops][temporal]") {
   ModelBuilder abs;
   CHECK(run_node(abs, floats({3}, {-1.5F, 0, 2}), "Abs", {"x"}).f == std::vector<float>{1.5F, 0, 2});
