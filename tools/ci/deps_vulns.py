@@ -122,7 +122,8 @@ def main():
             ids = [vuln["id"], *vuln.get("aliases", [])]
             if any(i in skip for i in ids):
                 continue
-            summary = (vuln.get("summary") or vuln.get("details") or "").splitlines()[0][:120]
+            text = vuln.get("summary") or vuln.get("details") or ""
+            summary = text.splitlines()[0][:120] if text.strip() else "(sans résumé)"
             rows.append(f"| {name} | {version} | [{vuln['id']}](https://osv.dev/vulnerability/{vuln['id']}) | {summary} |")
     if unresolved:
         print("Versions introuvables (étiquette absente ou port illisible) : " + ", ".join(unresolved) + "\n")

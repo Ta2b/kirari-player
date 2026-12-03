@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Écrit l'index des moteurs NVIDIA d'une release (engines-nvidia.lock), que le lecteur relit au lancement
 # (src/app/play/engines/engine_online.h) : les blocs [[engine]] et [[vendor_file]] de tensorrt pris dans les index donnés.
-# Pour chaque plateforme, le premier index qui en a gagne : passer d'abord celui joint après coup à la release
-# (attach-nvidia-*), puis ceux livrés dans les archives.
+# Pour chaque plateforme, le premier index qui en a gagne : passer d'abord l'index du jour, celui des archives ; un
+# ancien index joint après coup à la release ne passe plus devant (B51-01, release.yml).
 #
 # KIRARI_RELEASE_TAG (l'étiquette de la release, « v0.12.0 ») s'écrit dans l'index (tag = "…") avant sa signature : le
 # lecteur ne le croit que dans la release qu'il nomme (B51-06).
