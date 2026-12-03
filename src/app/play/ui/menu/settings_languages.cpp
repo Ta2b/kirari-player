@@ -183,7 +183,7 @@ bool languages_page(PlaySettings& d) {
   }
   panel::live_preview();
   panel::tip(i18n::tr("Size"), i18n::tr("Scales all subtitle text. Recommended: 100 %."));
-  const std::string delay_id = panel::left(i18n::tr("Delay (ms)"));
+  const std::string delay_id = panel::left(i18n::tr("Delay"));
   panel::slider_int(delay_id.c_str(), &d.subtitle_delay_ms, limits::kSubtitleDelaySlider.lo,
                     limits::kSubtitleDelaySlider.hi, std::format("{} ms", d.subtitle_delay_ms),
                     ImGuiSliderFlags_None);
@@ -193,7 +193,7 @@ bool languages_page(PlaySettings& d) {
       std::clamp(d.subtitle_delay_ms, limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi);
   static_assert(limits::kSubtitleDelayMs.hi == 30'000, "le texte de l'infobulle dit ±30,000 ms");
   panel::tip(
-      i18n::tr("Delay (ms)"),
+      i18n::tr("Delay"),
       i18n::tr("Shifts the subtitles in time when they come too early or too late. Positive: subtitles "
                "later. Keys z and x: 100 ms. Ctrl+click to type a value (up to ±30,000 ms). This session "
                "only. Recommended: 0 ms."));

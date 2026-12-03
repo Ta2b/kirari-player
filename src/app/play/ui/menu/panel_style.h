@@ -400,12 +400,13 @@ inline void badge(const char* text, ImVec4 color) {
   const float pad = 5.0F * unit;
   const float rim = 1.0F * unit;
   const ImVec2 box{size.x + 2.0F * pad, size.y + 2.0F * rim};
+  const float line = ImGui::GetItemRectSize().y;
   ImGui::SameLine();
   if (ImGui::GetContentRegionAvail().x < box.x) ImGui::NewLine();
   ImVec2 at = ImGui::GetCursorScreenPos();
-  // Centrée sur la hauteur d'un champ (case, liste) : la pastille suit le milieu du libellé, pas le haut de
-  // la ligne.
-  at.y += std::max(0.0F, (ImGui::GetFrameHeight() - box.y) * 0.5F);
+  // Centrée sur l'élément qu'elle suit (champ ou simple texte) : la pastille suit le milieu du libellé, pas
+  // le haut de la ligne.
+  at.y += (line - box.y) * 0.5F;
   ImDrawList* draw = ImGui::GetWindowDrawList();
   ImVec4 fill = color;
   fill.w = 0.28F;

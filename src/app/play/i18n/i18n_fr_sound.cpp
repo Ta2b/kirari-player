@@ -8,12 +8,12 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kSoundPage{
-    Entry{"Audio delay (ms)", "Décalage audio (ms)"},
+    Entry{"Audio delay", "Décalage audio"},
     Entry{"Audio delay: {} ms", "Décalage audio : {} ms"},
     Entry{"{:.0f} fps: many TVs and phones refuse or stutter above 60.",
           "{:.0f} i/s : beaucoup de téléviseurs et de téléphones refusent ou saccadent au-delà de 60."},
     Entry{"Device", "Appareil"},
-    Entry{"Display latency (ms)", "Latence de l'écran (ms)"},
+    Entry{"Display latency", "Latence de l'écran"},
     Entry{"System default ({})", "Celui du système ({})"},
     Entry{"System default", "Celui du système"},
     Entry{"System default follows the device the system picks, even when it changes. Recommended: system "
