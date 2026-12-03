@@ -1,4 +1,4 @@
-// Grade (grade.h) : les trois hooks lus par libplacebo (le grade en trois passes, le look, le vrai noir) et
+// Grade (grade.h) : les trois hooks lus par libplacebo (le grade en quatre passes, le look, le vrai noir) et
 // l'écriture de leurs //!PARAM, ceux de la dernière passe (output_tune.h) et du look en une table compris.
 // Méthode et mesures : docs/hdr-anime.md ; la pile de LUT : docs/luts.md.
 //
@@ -291,7 +291,7 @@ std::expected<Grade, Refusal> Grade::create(pl_gpu gpu, Target target) {
   auto impl = std::make_unique<Impl>();
   impl->gpu = gpu;
   impl->target = target;
-  // Les paramètres, puis les trois passes (carte locale, zone, passe anime).
+  // Les paramètres, puis les quatre passes (carte locale, zone, mémoire des émetteurs, passe anime).
   std::string text(shaders::anime_hdr_params);
   text += shaders::anime_hdr_anime;
   auto grade = parse(gpu, text, "anime-hdr-anime", kGradeParams, target);

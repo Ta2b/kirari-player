@@ -7,7 +7,7 @@ kirari_add_module(render
   DEPS kirari::core kirari::dep::placebo)
 
 # Les hooks mpv du grade sont embarqués dans la bibliothèque, octet pour octet. Le grade : ses paramètres
-# (anime-hdr-params.hook), puis ses trois passes (anime-hdr-anime : carte locale, zone, passe anime), mises
+# (anime-hdr-params.hook), puis ses quatre passes (anime-hdr-anime : carte locale, zone, mémoire des émetteurs, passe anime), mises
 # bout à bout par embed_shaders.cmake ; puis le look et le vrai noir.
 file(GLOB render_hook_parts CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/anime-hdr-anime/*.hook")
 set(render_hooks
