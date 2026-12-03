@@ -305,6 +305,9 @@ std::expected<void, Refusal> LookTable::set_looks(std::string_view look_hook_tex
   impl_->luts = std::move(luts);
   impl_->lut_names = std::move(names);
   impl_->built = false;
+  // libplacebo écarte pour la séance un hook qui a échoué, par sa signature : une nouvelle pile en prend une
+  // nouvelle, pour qu'une LUT fautive retirée rende le look.
+  ++impl_->hook.signature;
   return {};
 }
 
