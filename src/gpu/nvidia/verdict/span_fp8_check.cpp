@@ -7,6 +7,7 @@
 #include <format>
 #include <vector>
 
+#include "gpu/nvidia/cuda_status.h"
 #include "gpu/span_fp8/forward.h"
 #include "kernels/ref/half.h"
 
@@ -25,10 +26,11 @@ struct Buffers {
   }
 };
 
+// Un contexte perdu remonte en DeviceLost (trial_cuda_refusal), comme pour les essais RIFE et TemporalFix :
+// l'appelant ne garde que ce code pour arrêter le chargement au lieu de continuer sur un contexte mort.
 std::unexpected<Refusal> failed(cudaError_t error, const char* step) {
-  static_cast<void>(cudaGetLastError());
-  return refuse(RefusalCode::VendorCallFailed, std::format("SPAN FP16 natif : essai au chargement ({}) : {}",
-                                                           step, cudaGetErrorString(error)));
+  return std::unexpected(
+      trial_cuda_refusal(error, std::format("SPAN FP16 natif : essai au chargement ({})", step)));
 }
 
 std::size_t index(int c, int y, int x, int height, int width) {
