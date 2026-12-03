@@ -211,8 +211,18 @@ ExportGraded graded_export(const Player& p, const ExportJob& job, const ColorInf
 }
 
 // La conversion par libplacebo vers l'encodeur ouvert, avec le grade de l'export.
+// La lecture du fichier pour l'export, sans son ni sous-titres. Le grain AV1 est retiré au décodage quand
+// libplacebo rend l'export (sans sink) : il le remet comme l'écran (FrameExportSetup::grain_percent).
+// L'écriture directe par l'étage gpu (export_sink.h) n'a pas de libplacebo : le décodeur y garde le grain.
+PipelineConfig export_pipeline(const Player& p, const ChainEngines& c, bool sink) {
+  media::DecoderOptions decoder =
+      decoder_options(c.backend_name, p.screen.device(), p.screen.shared_devices(), c.held_extras());
+  decoder.grain_split = !sink;
+  return {.file = p.options.file, .decoder = std::move(decoder), .audio = false, .subtitles = false};
+}
+
 FrameExportSetup frame_setup(exporter::ExportWriter& writer, ExportSize size, const ExportDepth& depth,
-                             const ExportGraded& graded, media::Rational rate) {
+                             const ExportGraded& graded, media::Rational rate, int grain) {
   return FrameExportSetup{.width = size.width,
                           .height = size.height,
                           .layout = writer.layout(),
@@ -222,7 +232,8 @@ FrameExportSetup frame_setup(exporter::ExportWriter& writer, ExportSize size, co
                           .grade = graded.params,
                           .grade_pq = graded.look == ExportGrade::Hdr10,
                           .looks = graded.looks,
-                          .video_fps = static_cast<double>(rate.num) / static_cast<double>(rate.den)};
+                          .video_fps = static_cast<double>(rate.num) / static_cast<double>(rate.den),
+                          .grain_percent = grain};
 }
 
 // Sous TensorRT avec NVENC à la taille de la chaîne, l'étage gpu écrit les images de l'encodeur
@@ -332,7 +343,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   auto sink =
       try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth, graded);
   if (!sink) {
-    auto opened = FrameExport::open(p.screen, frame_setup(**writer, size, depth, graded, rate));
+    auto opened =
+        FrameExport::open(p.screen, frame_setup(**writer, size, depth, graded, rate, settings.grain));
     if (!opened) return stopped(opened.error());
     frames = std::move(*opened);
   }
@@ -341,11 +353,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   live->set_rife_factor(factor);
   live->set_reduction(reduction_of(settings.downscale));
   set_live_motion(*live, settings);
-  const PipelineConfig config{.file = p.options.file,
-                              .decoder = decoder_options(c.backend_name, p.screen.device(),
-                                                         p.screen.shared_devices(), c.held_extras()),
-                              .audio = false,
-                              .subtitles = false};
+  const PipelineConfig config = export_pipeline(p, c, sink != nullptr);
   auto pipeline = Pipeline::open(
       config, [&](VideoStageInit stage) -> std::expected<std::unique_ptr<VideoStage>, Refusal> {
         const int width = stage.track->decoded_width();

@@ -40,6 +40,7 @@
 #include "core/types.h"
 #include "export/export_writer.h"
 #include "media/cuda_driver.h"
+#include "render/film_grain.h"
 #include "render/grade.h"
 #include "render/grade_params.h"
 
@@ -75,6 +76,9 @@ struct FrameExportSetup {
   bool grade_pq = false;
   std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> looks{};
   double video_fps = 24.0;  // la cadence exportée : les lissages du grade gardent leur durée en secondes
+  // Le grain AV1 laissé de côté au décodage (RingFrame::grain), remis comme à l'écran avant Anime4K et le
+  // grade, au réglage Grain : 0 à 100 % (docs/grain-av1.md).
+  int grain_percent = 100;
 };
 
 class FrameExport {
@@ -173,6 +177,7 @@ class FrameExport {
   PlaceboScreen& screen_;
   FrameExportSetup setup_;
   pl_renderer renderer_ = nullptr;
+  std::unique_ptr<render::FilmGrain> grain_ = std::make_unique<render::FilmGrain>();
   std::optional<render::Grade> grade_;  // setup.grade posé : ses hooks après ceux d'Anime4K
   pl_color_space graded_color_{};       // la cible du grade : HDR10 ou BT.709
   // Deux jeux de plans de sortie, l'un après l'autre : le rendu d'une image n'attend pas la relecture
