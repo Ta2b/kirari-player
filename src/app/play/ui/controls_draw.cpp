@@ -91,6 +91,38 @@ void tooltip(std::string_view text) {
   ImGui::SetTooltip("%s", shown.c_str());
 }
 
+// La roue : sa bulle dit aussi l'étape retirée, coupée en lignes lisibles.
+void gear_tooltip(std::string_view chain_note, float scale) {
+  if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
+  ImGui::BeginTooltip();
+  ImGui::TextUnformatted(i18n::tr("Settings (p)"));
+  if (!chain_note.empty()) {
+    const std::string note = french_spaces(chain_note);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 360.0F * scale);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0F, 0.76F, 0.40F, 1.0F});  // kWarn du menu
+    ImGui::TextUnformatted(note.c_str());
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
+  }
+  ImGui::EndTooltip();
+}
+
+// Le témoin d'une chaîne incomplète : un point ambre cerné de sombre, lisible sur une image claire.
+void warn_dot(const Pen& pen, ImVec2 c) {
+  const float r = 3.5F * pen.scale;
+  pen.list->AddCircleFilled(c, r + 1.5F * pen.scale, IM_COL32(0, 0, 0, static_cast<int>(160 * pen.opacity)));
+  pen.list->AddCircleFilled(c, r, IM_COL32(255, 194, 102, static_cast<int>(255 * pen.opacity)));
+}
+
+// La roue des réglages, avec son témoin quand la chaîne a perdu une étape.
+void gear_button(const Pen& pen, std::string_view chain_note, ImVec2 c, float row, float icon,
+                 std::vector<Input>& actions) {
+  if (round_button(pen, "##settings", c, row)) actions.emplace_back(ToggleSettings{});
+  gear_tooltip(chain_note, pen.scale);
+  icon_gear(pen, c, icon);
+  if (!chain_note.empty()) warn_dot(pen, {c.x + icon * 0.42F, c.y - icon * 0.42F});
+}
+
 // Bulle de texte centrée sur x, posée au-dessus de bottom, gardée entre min_x et max_x. Au
 // premier plan : elle dépasse le haut de la fenêtre de la barre.
 void bubble(const Pen& pen, float x, float bottom, std::string_view text, float min_x, float max_x) {
@@ -357,9 +389,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     tooltip(view.fullscreen ? i18n::tr("Exit fullscreen (f, Esc)") : i18n::tr("Fullscreen (f)"));
     icon_fullscreen(pen, {rx, cy}, icon, view.fullscreen);
     rx -= row;
-    if (round_button(pen, "##settings", {rx, cy}, row)) actions.emplace_back(ToggleSettings{});
-    tooltip(i18n::tr("Settings (p)"));
-    icon_gear(pen, {rx, cy}, icon);
+    gear_button(pen, view.chain_note, {rx, cy}, row, icon, actions);
     const TrackMenu& tracks = look.tracks;
     if (!tracks.audio.empty()) {
       rx -= row;
