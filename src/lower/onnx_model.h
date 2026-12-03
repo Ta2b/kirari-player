@@ -21,6 +21,7 @@ inline constexpr std::int32_t kFloat = 1;
 inline constexpr std::int32_t kInt8 = 3;  // poids et zéros des Q/DQ INT8 : décodés en flottants exacts
 inline constexpr std::int32_t kInt32 = 6;
 inline constexpr std::int32_t kInt64 = 7;
+inline constexpr std::int32_t kBool = 9;  // types et Cast seulement : vécus en I64, 0 ou 1
 inline constexpr std::int32_t kFloat16 = 10;
 inline constexpr std::int32_t kFloat8E4M3Fn = 17;  // zéros des Q/DQ FP8 : décodés en flottants exacts
 

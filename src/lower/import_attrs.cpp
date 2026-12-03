@@ -299,6 +299,17 @@ std::expected<CumSumAttrs, Refusal> cum_sum_attrs(const AttrReader& r) {
   return CumSumAttrs{.exclusive = *exclusive != 0, .reverse = *reverse != 0};
 }
 
+// Softmax (axe -1 dès l'opset 13, 1 avant), LayerNormalization (axe -1), InstanceNormalization : axe et
+// epsilon.
+std::expected<ImportedAttrs, Refusal> norm_attrs(const AttrReader& r, OpKind op, std::int64_t opset) {
+  const std::int64_t fallback = op == OpKind::Softmax && opset < 13 ? 1 : -1;
+  auto axis = r.integer("axis", fallback);
+  if (!axis) return std::unexpected(axis.error());
+  auto epsilon = r.real("epsilon", 1e-5F);
+  if (!epsilon) return std::unexpected(epsilon.error());
+  return ImportedAttrs{.attrs = NormAttrs{.axis = *axis, .epsilon = *epsilon}};
+}
+
 // Les réductions et les opérations de TemporalFix, hors de l'aiguillage principal ; nullopt pour les autres.
 std::optional<std::expected<ImportedAttrs, Refusal>> reduction_attrs(const AttrReader& r, OpKind op,
                                                                      std::int64_t opset) {
@@ -312,6 +323,10 @@ std::optional<std::expected<ImportedAttrs, Refusal>> reduction_attrs(const AttrR
     case OpKind::ConstantOfShape:
       if (!r.has("value")) return ImportedAttrs{.attrs = FillAttrs{}};
       return plain(r.fill("value"));
+    case OpKind::Softmax:
+    case OpKind::LayerNormalization:
+    case OpKind::InstanceNormalization:
+      return norm_attrs(r, op, opset);
     default:
       return std::nullopt;
   }
@@ -408,6 +423,7 @@ std::expected<DataType, Refusal> data_type_of(std::int32_t onnx_type, std::strin
       return DataType::F16;
     case onnx::kInt64:
     case onnx::kInt32:
+    case onnx::kBool:  // les booléens de GMFlow viennent de comparaisons (0 ou 1) : un Cast vers bool les garde
       return DataType::I64;
     default:
       return std::unexpected(
