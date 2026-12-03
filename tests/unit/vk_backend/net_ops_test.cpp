@@ -240,6 +240,10 @@ TEST_CASE("Réseau : réductions (ReduceMean, AveragePool)", "[vk_backend][net]"
       {.op = "ReduceMean", .x = {1, 3, 6, 5}, .attrs = {attr_ints("axes", {2, 3}), attr_int("keepdims", 1)}});
   check_op(
       {.op = "ReduceMean", .x = {2, 4, 3, 5}, .attrs = {attr_ints("axes", {1}), attr_int("keepdims", 0)}});
+  // Assez d'éléments par sortie pour un groupe de 256 fils par sortie (net_reduce.comp, GROUP 1).
+  check_op({.op = "ReduceMean",
+            .x = {2, 3, 40, 48},
+            .attrs = {attr_ints("axes", {1, 2, 3}), attr_int("keepdims", 1)}});
   check_op({.op = "AveragePool",
             .x = {1, 3, 8, 6},
             .attrs = {attr_ints("kernel_shape", {2, 2}), attr_ints("strides", {2, 2})}});
@@ -272,7 +276,9 @@ TEST_CASE("Réseau : ReduceSum, ReduceL2, CumSum, Expand, Abs", "[vk_backend][ne
                   .x = {2, 3, 5, 6},
                   .extra_inputs = {"axis"},
                   .attrs = {attr_int("exclusive", exclusive), attr_int("reverse", reverse)},
-                  .setup = [axis](ModelBuilder& m) { m.initializer(tensor_i64("axis", {}, std::vector<std::int64_t>{axis})); }});
+                  .setup = [axis](ModelBuilder& m) {
+                    m.initializer(tensor_i64("axis", {}, std::vector<std::int64_t>{axis}));
+                  }});
       }
     }
   }
@@ -290,17 +296,18 @@ TEST_CASE("Réseau : Gather d'appuis sur un tenseur de rang 5 ramené au rang 4"
   m.ints("five", {1, 4, 3, 4, 5}).ints("picks", {0, 1, 3}).ints("axes", {1});
   m.initializer(tensor_i64("centre", {}, std::vector<std::int64_t>{2}));
   m.node("Reshape", {"x", "five"}, {"r"});
-  m.node("Gather", {"r", "picks"}, {"s"}, {attr_int("axis", 1)});    // 1 × 3 × 3 × 4 × 5
-  m.node("Gather", {"r", "centre"}, {"c"}, {attr_int("axis", 1)});   // 1 × 3 × 4 × 5
-  m.node("Unsqueeze", {"c", "axes"}, {"cu"});                        // 1 × 1 × 3 × 4 × 5
+  m.node("Gather", {"r", "picks"}, {"s"}, {attr_int("axis", 1)});   // 1 × 3 × 3 × 4 × 5
+  m.node("Gather", {"r", "centre"}, {"c"}, {attr_int("axis", 1)});  // 1 × 3 × 4 × 5
+  m.node("Unsqueeze", {"c", "axes"}, {"cu"});                       // 1 × 1 × 3 × 4 × 5
   m.node("Sub", {"s", "cu"}, {"d"});
   m.node("Abs", {"d"}, {"a"});
   m.node("ReduceSum", {"a", "axes"}, {"y"}, {attr_int("keepdims", 0)});  // 1 × 3 × 4 × 5
   m.output("y");
   const kirari::lower::Graph graph = build(m);
-  CHECK(std::ranges::none_of(graph.tensors, [](const kirari::lower::Tensor& t) { return t.dims.size() > 4; }));
-  CHECK(std::ranges::none_of(graph.nodes,
-                             [](const kirari::lower::Node& n) { return n.op == kirari::lower::OpKind::Gather; }));
+  CHECK(
+      std::ranges::none_of(graph.tensors, [](const kirari::lower::Tensor& t) { return t.dims.size() > 4; }));
+  CHECK(std::ranges::none_of(
+      graph.nodes, [](const kirari::lower::Node& n) { return n.op == kirari::lower::OpKind::Gather; }));
   const std::vector<kirari::lower::NamedValue> inputs{
       {"x", test_values(kirari::lower::DataType::F32, {1, 12, 4, 5}, 5)}};
   check_graph(rig, graph, inputs, kFp32);
