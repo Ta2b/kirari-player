@@ -232,7 +232,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                      "For AV1 sources that carry film grain: the grain is always removed before upscaling "
                      "and interpolation, then drawn again on the displayed picture at this strength. 0 %: no "
                      "grain; 100 %: the grain the encoder meant. Other sources are not affected. Speed: low "
-                     "cost.")},
+                     "cost. Recommended: 100 %.")},
                 i18n::tr("None"), i18n::tr("As encoded"));
   panel::end_boxes();
 }
