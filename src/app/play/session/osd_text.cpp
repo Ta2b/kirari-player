@@ -46,6 +46,8 @@ std::string osd_script(std::span<const std::string> lines, OutputSize size) {
     if (i > 0) text += "\\N";
     text += escaped(lines[i]);
   }
+  // Une boîte (BorderStyle 3) marine translucide derrière chaque ligne, de la couleur du menu : sur une
+  // scène claire, un contour seul laissait les chiffres illisibles. Sa marge suit la police.
   return std::format(
       "[Script Info]\nScriptType: v4.00+\nPlayResX: {}\nPlayResY: {}\nWrapStyle: 0\nScaledBorderAndShadow: "
       "yes\n\n"
@@ -53,11 +55,11 @@ std::string osd_script(std::span<const std::string> lines, OutputSize size) {
       "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
       "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
       "Style: "
-      "Osd,{},{},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,7,{},{},{},"
+      "Osd,{},{},&H00FFFFFF,&H00FFFFFF,&H40211310,&H40211310,0,0,0,0,100,100,0,0,3,{},0,7,{},{},{},"
       "1\n\n"
       "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
       "Dialogue: 0,0:00:00.00,9:59:59.99,Osd,,0,0,0,,{}\n",
-      size.width, size.height, kUiFontFamily, font, font, font, font, text);
+      size.width, size.height, kUiFontFamily, font, std::max(2, font / 4), font, font, font, text);
 }
 
 bool osd_refresh_due(bool had_text, bool has_text, bool size_changed, std::int64_t since_render_us) {
