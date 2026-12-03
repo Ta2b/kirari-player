@@ -71,6 +71,9 @@ TEST_CASE("refus nommés : taille, lignes, nombres, LUT 1D, taille de fichier", 
   CHECK_FALSE(parse_cube(nan));
   CHECK_FALSE(parse_cube(std::string(kLutMaxBytes + 1, ' ')));
   CHECK_FALSE(parse_cube("DOMAIN_MIN 1 1 1\nDOMAIN_MAX 0 0 0\nLUT_3D_SIZE 17\n0 0 0\n"));
+  // Audit de render : un écart infini (« inf » dans le shader) ou presque nul (0/0 au noir).
+  CHECK_FALSE(parse_cube("DOMAIN_MIN -3e38 -3e38 -3e38\nDOMAIN_MAX 3e38 3e38 3e38\nLUT_3D_SIZE 17\n0 0 0\n"));
+  CHECK_FALSE(parse_cube("DOMAIN_MIN 0 0 0\nDOMAIN_MAX 1e-40 1e-40 1e-40\nLUT_3D_SIZE 17\n0 0 0\n"));
 }
 
 TEST_CASE("le bloc de texture annonce sa taille et porte 16 octets par point", "[render][lut]") {
