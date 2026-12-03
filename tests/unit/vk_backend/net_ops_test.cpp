@@ -251,6 +251,61 @@ TEST_CASE("Réseau : réductions (ReduceMean, AveragePool)", "[vk_backend][net]"
   }
 }
 
+// Les opérations de TemporalFix (docs/temporalfix.md) : ses pondérations par appui et ses grilles.
+TEST_CASE("Réseau : ReduceSum, ReduceL2, CumSum, Expand, Abs", "[vk_backend][net]") {
+  check_op({.op = "Abs", .x = {1, 3, 5, 6}});
+  for (const std::int64_t keep : {0, 1}) {
+    check_op({.op = "ReduceSum",
+              .x = {2, 3, 4, 5},
+              .extra_inputs = {"axes"},
+              .attrs = {attr_int("keepdims", keep)},
+              .setup = [](ModelBuilder& m) { m.ints("axes", {0}); }});
+  }
+  check_op({.op = "ReduceSum", .x = {1, 3, 4, 7}, .extra_inputs = {"axes"}, .setup = [](ModelBuilder& m) {
+              m.ints("axes", {3});
+            }});
+  check_op({.op = "ReduceL2", .x = {1, 2, 5, 6}, .attrs = {attr_ints("axes", {1}), attr_int("keepdims", 1)}});
+  for (const std::int64_t axis : {2, 3}) {
+    for (const std::int64_t exclusive : {0, 1}) {
+      for (const std::int64_t reverse : {0, 1}) {
+        check_op({.op = "CumSum",
+                  .x = {2, 3, 5, 6},
+                  .extra_inputs = {"axis"},
+                  .attrs = {attr_int("exclusive", exclusive), attr_int("reverse", reverse)},
+                  .setup = [axis](ModelBuilder& m) { m.initializer(tensor_i64("axis", {}, std::vector<std::int64_t>{axis})); }});
+      }
+    }
+  }
+  check_op({.op = "Expand", .x = {1, 1, 4, 5}, .extra_inputs = {"shape"}, .setup = [](ModelBuilder& m) {
+              m.ints("shape", {3, 2, 1, 5});
+            }});
+}
+
+// TemporalFix range ses images en 1 × 7 × C × H × W et en tire des appuis par Gather : le graphe ramené au
+// rang 4 (lower/pass_rank.cpp) tourne sur l'appareil comme dans l'interpréteur.
+TEST_CASE("Réseau : Gather d'appuis sur un tenseur de rang 5 ramené au rang 4", "[vk_backend][net]") {
+  NetRig rig = make_net_rig();
+  ModelBuilder m;
+  m.input("x", {1, 12, 4, 5});
+  m.ints("five", {1, 4, 3, 4, 5}).ints("picks", {0, 1, 3}).ints("axes", {1});
+  m.initializer(tensor_i64("centre", {}, std::vector<std::int64_t>{2}));
+  m.node("Reshape", {"x", "five"}, {"r"});
+  m.node("Gather", {"r", "picks"}, {"s"}, {attr_int("axis", 1)});    // 1 × 3 × 3 × 4 × 5
+  m.node("Gather", {"r", "centre"}, {"c"}, {attr_int("axis", 1)});   // 1 × 3 × 4 × 5
+  m.node("Unsqueeze", {"c", "axes"}, {"cu"});                        // 1 × 1 × 3 × 4 × 5
+  m.node("Sub", {"s", "cu"}, {"d"});
+  m.node("Abs", {"d"}, {"a"});
+  m.node("ReduceSum", {"a", "axes"}, {"y"}, {attr_int("keepdims", 0)});  // 1 × 3 × 4 × 5
+  m.output("y");
+  const kirari::lower::Graph graph = build(m);
+  CHECK(std::ranges::none_of(graph.tensors, [](const kirari::lower::Tensor& t) { return t.dims.size() > 4; }));
+  CHECK(std::ranges::none_of(graph.nodes,
+                             [](const kirari::lower::Node& n) { return n.op == kirari::lower::OpKind::Gather; }));
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F32, {1, 12, 4, 5}, 5)}};
+  check_graph(rig, graph, inputs, kFp32);
+}
+
 TEST_CASE("Réseau : Cast vers float16 et calcul en float16", "[vk_backend][net]") {
   NetRig rig = make_net_rig();
   require_f16(rig);

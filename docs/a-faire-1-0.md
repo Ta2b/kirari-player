@@ -23,7 +23,7 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      textes de l'interface, commentaires et documents.
 - **Hors du plan** : les mesures Windows (banc Windows contre Linux, mpv-AnimeJaNai en DirectML) et le
   portable RTX 4050.
-- **TemporalFix** : son coût dans la calibration de l'Auto ; le portage Vulkan (`temporalfix.md`).
+- **TemporalFix** : son coût dans la calibration de l'Auto ; sous Vulkan, sa mesure puis la fusion (`temporalfix.md`).
 - **Licence des LUT** : source retrouvée, aucune licence ; autorisation écrite de l'auteur à obtenir
   (`data/luts/ATTRIBUTION.md`).
 - **Recette** : les scénarios qui demandent un vrai GPU, un écran HDR ou VRR se jouent sur les machines de Tatoub

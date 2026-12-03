@@ -1,9 +1,9 @@
 // La stabilisation temporelle dans la chaîne (temporal_fix.h, upscale_temporal.cpp) : le modèle de la force
-// choisie, fixé à la taille de travail et son entrée coupée en sept images, construit puis chargé. TensorRT
-// seulement pour l'instant : l'import du moteur Vulkan ne connaît pas encore tous ses opérateurs (CumSum,
-// ReduceSum, ReduceL2…). Un refus laisse la lecture sans elle, la raison au journal, retenu pour la séance
+// choisie, fixé à la taille de travail et son entrée coupée en sept images, construit puis chargé, sous
+// TensorRT ou Vulkan. Un refus laisse la lecture sans elle, la raison au journal, retenu pour la séance
 // (C08-12).
 //
+// Sous Vulkan, le graphe à cache de l'encodeur tel quel (rang 5 ramené au rang 4, lower/pass_rank.cpp).
 // Sous TensorRT, la version fusionnée passe d'abord (kernels/spec/tfix_fused.h, docs/temporalfix.md) : le
 // modèle coupé en cinq petits moteurs reliés par des noyaux CUDA, les six appuis en un lot, la fenêtre en un
 // graphe CUDA. Si elle ne s'applique pas (structure du modèle inconnue, taille, construction refusée), la
@@ -177,10 +177,11 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
   const TemporalFix fix = settings.temporal_fix;
   if (fix == TemporalFix::Off) return true;
   const auto log = log_channel("app");
-  if (c.backend_name != "tensorrt") {
+  const bool tensorrt = c.backend_name == "tensorrt";
+  if (!tensorrt && c.backend_name != "vulkan") {
     log->info(
-        "stabilisation temporelle : le moteur {} ne la fait pas tourner (TensorRT seulement), lecture "
-        "sans elle",
+        "stabilisation temporelle : le moteur {} ne la fait pas tourner (TensorRT ou Vulkan), lecture sans "
+        "elle",
         c.backend_name);
     return true;
   }
@@ -213,6 +214,7 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
       p.notice = i18n::ui_tr("Temporal stabilization unavailable at this work size: playing without it");
     return true;
   }
+  if (!tensorrt) return load_graph(p, init, c, *found, fix, half, refused);
   // La version fusionnée a sa propre clé : son refus retenu laisse le graphe à cache essayer.
   const std::string fused_key =
       inner_key(settings.temporal_fix_full ? "temporal-fix-fused-full" : "temporal-fix-fused", library,

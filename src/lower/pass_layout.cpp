@@ -140,6 +140,9 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.folded = *folded;
   stats.dead = eliminate_dead_code(graph);
   stats.identities = eliminate_identities(graph);
+  stats.gathers = gathers_as_slices(graph);
+  stats.ranks = squeeze_unit_batch(graph);
+  if (stats.ranks > 0) stats.dead += eliminate_dead_code(graph);
   stats.pixel_shuffles = fuse_pixel_shuffles(graph);
   stats.grid_transposes = fold_grid_transposes(graph);
   if (options.transpose_conv_channels > 0)

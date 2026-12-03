@@ -80,7 +80,9 @@ class Lowerer {
   std::expected<void, Refusal> pad(std::size_t index);
   std::expected<void, Refusal> resize(std::size_t index);
   std::expected<void, Refusal> grid_sample(std::size_t index);
-  std::expected<void, Refusal> reduce_mean(std::size_t index);
+  std::expected<void, Refusal> reduce(std::size_t index);
+  std::expected<void, Refusal> cum_sum(std::size_t index);
+  std::expected<void, Refusal> expand(std::size_t index);
   std::expected<void, Refusal> average_pool(std::size_t index);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);

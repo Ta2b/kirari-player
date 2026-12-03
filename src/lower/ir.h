@@ -1,8 +1,8 @@
 // Représentation interne (IR) d'un réseau : tenseurs nommés et opérations.
 //
 // Base commune du moteur Vulkan maison et du futur générateur Metal. Le jeu
-// d'opérations se limite à SPAN, RIFE 4.26 et aux modèles AnimeJaNai ; tout
-// autre opérateur est refusé dès l'import. Les paramètres qu'ONNX passe en
+// d'opérations se limite à SPAN, RIFE, DistilDRBA, TemporalFix et aux modèles
+// AnimeJaNai ; tout autre opérateur est refusé dès l'import. Les paramètres qu'ONNX passe en
 // entrée (formes de Reshape, bornes de Slice, échelles de Resize…) restent des
 // entrées : le pliage des constantes les rend constants.
 #pragma once
@@ -89,7 +89,19 @@ enum class OpKind : std::uint8_t {
   FakeQuantE4M3,
   // Paire Q/DQ INT8 à zéro nul, fusionnée de même : x → sature(arrondi(x / échelle)) × échelle (int8.h).
   FakeQuantInt8,
+  // TemporalFix (docs/temporalfix.md) : ses grilles et ses pondérations. Equal rend 0 ou 1 en I64, que
+  // Where lit comme condition ; les formes fixées, Equal, Where et ConstantOfShape se plient.
+  Abs,
+  Equal,
+  Where,
+  Expand,
+  ConstantOfShape,
+  CumSum,
+  ReduceSum,
+  ReduceL2,
 };
+// La dernière valeur de OpKind : la borne des artefacts relus (gpu/vulkan/backend/net/artifact.cpp).
+inline constexpr OpKind kLastOpKind = OpKind::ReduceL2;
 
 // La grille d'un arrondi de Conv (ConvAttrs::in_quant et out_quant).
 enum class QuantGrid : std::uint8_t { E4m3, Int8 };
@@ -245,6 +257,17 @@ struct ReduceAttrs {
   bool noop_with_empty_axes = false;
 };
 
+struct CumSumAttrs {
+  bool exclusive = false;
+  bool reverse = false;
+};
+
+struct FillAttrs {  // ConstantOfShape : un seul élément, 0.0 en F32 par défaut
+  DataType type = DataType::F32;
+  float f = 0.0F;
+  std::int64_t i = 0;
+};
+
 struct PoolAttrs {
   Pair kernel{0, 0};
   Pair strides{1, 1};
@@ -255,7 +278,8 @@ struct PoolAttrs {
 
 using Attrs = std::variant<NoAttrs, ConvAttrs, ConvTransposeAttrs, LeakyReluAttrs, AxisAttrs, SplitAttrs,
                            ReshapeAttrs, TransposeAttrs, ShapeAttrs, CastAttrs, ModAttrs, BlockAttrs,
-                           PadAttrs, ResizeAttrs, GridSampleAttrs, ReduceAttrs, PoolAttrs>;
+                           PadAttrs, ResizeAttrs, GridSampleAttrs, ReduceAttrs, PoolAttrs, CumSumAttrs,
+                           FillAttrs>;
 
 struct Node {
   std::string name;

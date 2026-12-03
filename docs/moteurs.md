@@ -10,7 +10,7 @@ dans `settings.toml`.
 | **Vulkan** | toutes ; le seul pour AMD et Intel | livré avec le lecteur | `src/gpu/vulkan` |
 
 Une NVIDIA RTX prend TensorRT, toute autre carte Vulkan ; Vulkan est aussi le repli quand le module NVIDIA ne
-s'ouvre pas. TemporalFix et GMFSS ne tournent que sous TensorRT.
+s'ouvre pas. GMFSS ne tourne que sous TensorRT ; TemporalFix tourne aussi sous Vulkan, en graphe non fusionné.
 
 ## Noyaux natifs (NVIDIA)
 
