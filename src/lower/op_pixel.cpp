@@ -1,8 +1,9 @@
-// Réarrangements de pixels (DepthToSpace, SpaceToDepth) et ReduceMean.
+// Réarrangements de pixels (DepthToSpace, SpaceToDepth) et réductions (ReduceMean, ReduceSum, ReduceL2).
 //
 // DCR range les canaux par bloc puis par canal, comme ONNX par défaut ; CRD par
 // canal puis par bloc, comme pixel_shuffle et pixel_unshuffle de PyTorch.
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <optional>
 
@@ -112,7 +113,7 @@ Evaluated eval_space_to_depth(const Node& node, std::span<const Value* const> in
   return std::vector<Value>{gather_elements(x, outs[0], source)};
 }
 
-Inferred infer_reduce_mean(const Node& node, std::span<const Operand> in) {
+Inferred infer_reduce(const Node& node, std::span<const Operand> in) {
   if (auto ok = expect_float(node, in[0], "l'entrée"); !ok) return std::unexpected(ok.error());
   auto reduced = reduced_axes(node, in);
   if (!reduced) return std::unexpected(reduced.error());
@@ -132,12 +133,11 @@ Inferred infer_reduce_mean(const Node& node, std::span<const Operand> in) {
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = std::move(out)}};
 }
 
-Evaluated eval_reduce_mean(const Node& node, std::span<const Value* const> in,
-                           std::span<const OutputInfo> outs) {
+Evaluated eval_reduce(const Node& node, std::span<const Value* const> in, std::span<const OutputInfo> outs) {
   const Value& x = *in[0];
   auto reduced = reduced_axes(node, operands_of(in));
   if (!reduced) return std::unexpected(reduced.error());
-  if (!*reduced) return std::vector<Value>{x};
+  if (!*reduced) return std::vector<Value>{x};  // noop_with_empty_axes : la sortie est l'entrée (ONNX)
 
   // Chaque élément s'ajoute à la case de sortie dont les axes réduits valent 0.
   Dims kept = x.dims;
@@ -151,8 +151,13 @@ Evaluated eval_reduce_mean(const Node& node, std::span<const Value* const> in,
     for (std::size_t k = 0; k < index.size(); ++k) {
       if (!(**reduced)[k]) at += static_cast<std::size_t>(index[k]) * strides[k];
     }
-    out.f[at] += x.f[pos];
+    out.f[at] += node.op == OpKind::ReduceL2 ? x.f[pos] * x.f[pos] : x.f[pos];
   });
+  if (node.op == OpKind::ReduceSum) return std::vector<Value>{std::move(out)};
+  if (node.op == OpKind::ReduceL2) {
+    for (float& value : out.f) value = std::sqrt(value);
+    return std::vector<Value>{std::move(out)};
+  }
   const std::size_t total = element_count(x.dims);
   const std::size_t per_output = out.f.empty() ? 1 : total / out.f.size();
   for (float& value : out.f) value /= static_cast<float>(per_output);

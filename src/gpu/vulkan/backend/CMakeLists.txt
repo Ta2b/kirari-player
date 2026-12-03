@@ -30,6 +30,7 @@ kirari_add_module(vk_backend
     net/conv_m8.cpp
     net/lower_conv.cpp
     net/lower_copy.cpp
+    net/lower_reduce.cpp
     tune/measure.cpp
     net/params.cpp
     tune/profile.cpp
@@ -59,10 +60,11 @@ set(net_shaders
   "${shaders}/net_conv_reduce.comp"
   "${shaders}/net_conv_transpose.comp"
   "${shaders}/net_copy.comp"
+  "${shaders}/net_cum_sum.comp"
   "${shaders}/net_depth_space.comp"
   "${shaders}/net_grid_sample.comp"
   "${shaders}/net_pad.comp"
-  "${shaders}/net_reduce_mean.comp"
+  "${shaders}/net_reduce.comp"
   "${shaders}/net_resize.comp"
   "${shaders}/net_unary.comp"
   "${shaders}/ring_load.comp"

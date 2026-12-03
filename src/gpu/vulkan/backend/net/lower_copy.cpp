@@ -1,4 +1,4 @@
-// Abaissement des copies à pas (Concat, Split, Slice, Transpose : net_copy.comp) et des
+// Abaissement des copies à pas (Concat, Split, Slice, Transpose, Expand : net_copy.comp) et des
 // réarrangements de pixels (DepthToSpace, SpaceToDepth, Pad). Le reste est dans net/lower.cpp.
 #include <algorithm>
 #include <array>
@@ -99,6 +99,28 @@ std::expected<void, Refusal> Lowerer::slice(std::size_t index) {
   for (std::size_t k = 0; k < plan->size(); ++k) {
     c.start[skip + k] = static_cast<std::int32_t>((*plan)[k].start);
     c.step[skip + k] = static_cast<std::int32_t>((*plan)[k].step);
+  }
+  const std::array tensors{*x, *y};
+  auto name = shader("net_copy", tensors);
+  if (!name) return std::unexpected(name.error());
+  emit_linear(index, *name, {x->type, y->type}, {x->binding, y->binding}, copy_push(x->desc, y->desc, c),
+              count_of(y->desc));
+  return {};
+}
+
+// Expand : une copie dont les axes diffusés gardent la même coordonnée d'entrée (pas nul).
+std::expected<void, Refusal> Lowerer::expand(std::size_t index) {
+  const lower::Node& n = graph_.nodes[index];
+  auto x = bind(n.inputs[0]);
+  if (!x) return std::unexpected(x.error());
+  auto y = bind(n.outputs[0]);
+  if (!y) return std::unexpected(y.error());
+  const std::array<std::uint32_t, 4> from = dims_of(x->desc);
+  CopyPush c{.iter = dims_of(y->desc)};
+  for (std::size_t k = 0; k < 4; ++k) {
+    if (from[k] == c.iter[k]) continue;
+    if (from[k] != 1) return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion hors des quatre axes");
+    c.step[k] = 0;
   }
   const std::array tensors{*x, *y};
   auto name = shader("net_copy", tensors);

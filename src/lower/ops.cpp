@@ -15,7 +15,7 @@ using namespace detail;
 constexpr std::size_t kMany = 4096;  // Concat, Split : borne de l'arité variable
 
 // Une ligne par OpKind, dans l'ordre de l'énumération (vérifié par op_info).
-constexpr std::array<OpInfo, 35> kOps{{
+constexpr std::array<OpInfo, 43> kOps{{
     {OpKind::Conv, "Conv", 2, 3, 5, 1, 1, infer_conv, eval_conv},
     {OpKind::ConvTranspose, "ConvTranspose", 2, 3, 3, 1, 1, infer_conv_transpose, eval_conv_transpose},
     {OpKind::Add, "Add", 2, 2, 2, 1, 1, infer_binary, eval_binary},
@@ -45,12 +45,21 @@ constexpr std::array<OpInfo, 35> kOps{{
     {OpKind::Pad, "Pad", 2, 4, 4, 1, 1, infer_pad, eval_pad},
     {OpKind::Resize, "Resize", 1, 4, 4, 1, 1, infer_resize, eval_resize},
     {OpKind::GridSample, "GridSample", 2, 2, 2, 1, 1, infer_grid_sample, eval_grid_sample},
-    {OpKind::ReduceMean, "ReduceMean", 1, 2, 2, 1, 1, infer_reduce_mean, eval_reduce_mean},
+    {OpKind::ReduceMean, "ReduceMean", 1, 2, 2, 1, 1, infer_reduce, eval_reduce},
     {OpKind::AveragePool, "AveragePool", 1, 1, 1, 1, 1, infer_average_pool, eval_average_pool},
     {OpKind::Reciprocal, "Reciprocal", 1, 1, 1, 1, 1, infer_unary, eval_unary},
     {OpKind::Range, "Range", 3, 3, 3, 1, 1, infer_range, eval_range},
     {OpKind::FakeQuantE4M3, "FakeQuantE4M3", 2, 2, 2, 1, 1, infer_fake_quant, eval_fake_quant},
     {OpKind::FakeQuantInt8, "FakeQuantInt8", 2, 2, 2, 1, 1, infer_fake_quant, eval_fake_quant},
+    {OpKind::Abs, "Abs", 1, 1, 1, 1, 1, infer_unary, eval_unary},
+    {OpKind::Equal, "Equal", 2, 2, 2, 1, 1, infer_equal, eval_equal},
+    {OpKind::Where, "Where", 3, 3, 3, 1, 1, infer_where, eval_where},
+    {OpKind::Expand, "Expand", 2, 2, 2, 1, 1, infer_expand, eval_expand},
+    {OpKind::ConstantOfShape, "ConstantOfShape", 1, 1, 1, 1, 1, infer_constant_of_shape,
+     eval_constant_of_shape},
+    {OpKind::CumSum, "CumSum", 2, 2, 2, 1, 1, infer_cum_sum, eval_cum_sum},
+    {OpKind::ReduceSum, "ReduceSum", 1, 2, 2, 1, 1, infer_reduce, eval_reduce},
+    {OpKind::ReduceL2, "ReduceL2", 1, 2, 2, 1, 1, infer_reduce, eval_reduce},
 }};
 
 constexpr bool table_in_order() {

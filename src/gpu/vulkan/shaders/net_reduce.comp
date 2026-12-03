@@ -1,7 +1,8 @@
 #version 450
-// ReduceMean : chaque sortie est la moyenne des éléments de x dont les axes gardés égalent les
-// siens. y est vu avec 1 sur chaque axe réduit (keepdims appliqué par l'hôte). Somme en float
-// dans l'ordre ligne de l'entrée, comme l'interpréteur (lower/op_pixel.cpp, eval_reduce_mean).
+// ReduceMean, ReduceSum, ReduceL2 : chaque sortie réduit les éléments de x dont les axes gardés égalent
+// les siens (MODE 0 moyenne, 1 somme, 2 racine de la somme des carrés). y est vu avec 1 sur chaque axe
+// réduit (keepdims appliqué par l'hôte). Somme en float dans l'ordre ligne de l'entrée, comme
+// l'interpréteur (lower/op_pixel.cpp, eval_reduce).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 
@@ -9,6 +10,7 @@ layout(local_size_x = 256) in;
 
 layout(constant_id = 0) const uint TX = 0;
 layout(constant_id = 1) const uint TY = 0;
+layout(constant_id = 2) const uint MODE = 0;
 
 KIRARI_NET_BUFFER(0, src, readonly)
 KIRARI_NET_BUFFER(1, dst, writeonly)
@@ -30,11 +32,13 @@ void main() {
     for (uint c = 0u; c < extent.y; ++c) {
       for (uint y = 0u; y < extent.z; ++y) {
         for (uint x = 0u; x < extent.w; ++x) {
-          sum += KIRARI_LOAD(src, TX, t_index(pc.x, o.x + n, o.y + c, o.z + y, o.w + x));
+          float v = KIRARI_LOAD(src, TX, t_index(pc.x, o.x + n, o.y + c, o.z + y, o.w + x));
+          sum += MODE == 2u ? v * v : v;
         }
       }
     }
   }
   float count = float(extent.x * extent.y * extent.z * extent.w);
-  KIRARI_STORE(dst, TY, t_index(pc.y, o.x, o.y, o.z, o.w), sum / count)
+  float r = MODE == 0u ? sum / count : (MODE == 2u ? sqrt(sum) : sum);
+  KIRARI_STORE(dst, TY, t_index(pc.y, o.x, o.y, o.z, o.w), r)
 }

@@ -14,7 +14,7 @@ namespace kirari::lower::detail {
 
 // op_elementwise.cpp
 KIRARI_IR_OP(binary);      // Add, Sub, Mul, Div, Mod, PRelu
-KIRARI_IR_OP(unary);       // Relu, LeakyRelu, Sigmoid, Tanh, Clip, Reciprocal, Identity, Cast
+KIRARI_IR_OP(unary);       // Relu, LeakyRelu, Sigmoid, Tanh, Clip, Reciprocal, Abs, Identity, Cast
 KIRARI_IR_OP(fake_quant);  // FakeQuantE4M3, FakeQuantInt8
 
 // op_window.cpp
@@ -38,7 +38,14 @@ KIRARI_IR_OP(pad);
 // op_pixel.cpp
 KIRARI_IR_OP(depth_to_space);
 KIRARI_IR_OP(space_to_depth);
-KIRARI_IR_OP(reduce_mean);
+KIRARI_IR_OP(reduce);  // ReduceMean, ReduceSum, ReduceL2
+
+// op_logic.cpp
+KIRARI_IR_OP(equal);
+KIRARI_IR_OP(where);
+KIRARI_IR_OP(expand);
+KIRARI_IR_OP(constant_of_shape);
+KIRARI_IR_OP(cum_sum);
 
 // op_sample.cpp
 KIRARI_IR_OP(resize);
