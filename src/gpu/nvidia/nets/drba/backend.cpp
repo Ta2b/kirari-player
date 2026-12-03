@@ -26,17 +26,12 @@ namespace {
 constexpr std::string_view kCudaDirect = "distil-cuda-direct-v1";
 
 std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::filesystem::path& artifact) {
-  constexpr std::array<std::string_view, 4> fingerprints{
-      "3fc3070e6efd4fcee50e4c7033c379e95a34d15f8c0b3387f8d2b56bab5e28b8",
-      "0e5ae18e0c59a5e92974a8387f01585473267b42e328ebfb15e43c9f2b9bc769",
-      "43173dbe57b5db1c7636c47854f2e604feb0870597c9186c6236845d1ca6b85a",
-      "32fe601966d60e38af254b366a8b44808e82a02a8d1532cd2a07984a53a0432f"};
   constexpr std::array input{3, 58, 109, 109};
   constexpr std::array output{16, 52, 52, 52};
   std::ifstream file(artifact, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
   const auto manifest = prepare::parse_drba_manifest(text);
-  if (!manifest || manifest->pieces.size() != fingerprints.size() || manifest->height != 1088 ||
+  if (!manifest || manifest->pieces.size() != input.size() || manifest->height != 1088 ||
       manifest->width != 1920 || manifest->plan.tail != 4)
     return refuse(RefusalCode::ShapeInvalid, "DistilDRBA CUDA direct : manifeste 1920×1088/4 invalide");
   std::array<RifeNativePiece, 4> result;
@@ -44,10 +39,8 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::
     const auto path = artifact.parent_path() / core::path_from_utf8(manifest->pieces[i]);
     auto bytes = prepare::read_onnx_bytes(path);
     if (!bytes) return std::unexpected(std::move(bytes.error()));
-    const auto data = std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size());
-    if (prepare::sha256_hex(data) != fingerprints[i])
-      return refuse(RefusalCode::GraphInvalid,
-                    std::format("DistilDRBA CUDA direct : poids du morceau {} incompatibles", i));
+    // La structure de chaque morceau (couches, canaux d'entrée et de sortie) suffit : une empreinte des
+    // octets cassait dès que la découpe réécrivait le même graphe autrement (mise à jour d'onnx).
     auto layers = prepare::rife_native_layers(*bytes);
     if (!layers || !prepare::rife_native_check(*layers, input[i], output[i]))
       return refuse(RefusalCode::GraphInvalid,
@@ -77,10 +70,8 @@ RifeNativePiece native_tail_recipe(const std::filesystem::path& artifact, const 
   const auto path = artifact.parent_path() / core::path_from_utf8(manifest->pieces.back());
   const auto bytes = prepare::read_onnx_bytes(path);
   if (!bytes) return {};
-  // Dernier bloc de distil_drba_v2_lite du paquet models-interp-1 en 1920×1088.
-  const auto data = std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size());
-  if (prepare::sha256_hex(data) != "32fe601966d60e38af254b366a8b44808e82a02a8d1532cd2a07984a53a0432f")
-    return {};
+  // Le dernier bloc de distil_drba_v2_lite en 1920×1088, reconnu à sa structure (109 canaux en entrée, 52 en
+  // sortie) : l'empreinte de ses octets changeait dès que la découpe réécrivait le même graphe autrement.
   auto layers = prepare::rife_native_layers(*bytes);
   if (!layers || !prepare::rife_native_check(*layers, 109, 52)) return {};
   RifeNativePiece native;

@@ -97,6 +97,17 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_tfix_fused(const ModelSp
                               w * scale, shape_text(shapes)));
   }
   const bool window = manifest->role == prepare::TfixRole::Window;
+  // « Toujours utiliser CUDA natif » : aucun moteur TensorRT, ni essai ni repli ; les poids sont relus du
+  // manifeste au chargement.
+  if (rife_cuda_direct_) {
+    const TfixFusedKey direct{.window = window,
+                              .height = h,
+                              .width = w,
+                              .half = manifest->half,
+                              .engines = {std::string(kTfixCudaTag)},
+                              .hwc8 = window};
+    return Artifact{.cache_key = tfix_fused_artifact_key(direct), .path = model.onnx_path};
+  }
   // La fenêtre en E/S HWC8 : la colle écrit par pixel, sans conversion de format dans les moteurs (la
   // disposition des noyaux natifs, kernels::tfix_in_ld).
   auto config = trtexec_config();
@@ -171,6 +182,22 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_tfix_fused
       log(BackendLogLevel::Warn, "TemporalFix natif refusé, TensorRT garde l'étage : " + kept.error().detail);
     return {};
   };
+  if (key->engines.size() == 1 && key->engines[0] == kTfixCudaTag) {
+    auto parts = pieces();
+    if (!parts) return std::unexpected(std::move(parts.error()));
+    if (!key->window) {
+      auto engine = TfixEncoderEngine::load_direct(*key, *parts, arena());
+      if (!engine) return std::unexpected(std::move(engine.error()));
+      log(BackendLogLevel::Info,
+          std::format("TemporalFix CUDA direct : encodeur {}×{}", key->width, key->height));
+      return std::unique_ptr<Engine>(std::move(*engine));
+    }
+    auto engine = TfixWindowEngine::load_direct(*key, *parts, arena());
+    if (!engine) return std::unexpected(std::move(engine.error()));
+    log(BackendLogLevel::Info, std::format("TemporalFix CUDA direct : fenêtre {}×{}{}", key->width,
+                                           key->height, key->half ? ", demi-taille" : ""));
+    return std::unique_ptr<Engine>(std::move(*engine));
+  }
   if (!key->window) {
     auto engine = TfixEncoderEngine::load(*runtime_, cache_dir_, *key, arena());
     if (!engine) return std::unexpected(std::move(engine.error()));

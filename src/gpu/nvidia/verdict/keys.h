@@ -46,7 +46,10 @@ std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text)
 // La clé d'un Artifact de TemporalFix fusionné (kernels/spec/tfix_fused.h) : « tfix-fused:<encoder|window>:
 // <h>x<w>:<half 0|1>:<moteur0>,…[:hwc8] », la taille étant celle du réseau, les moteurs les fichiers du cache
 // dans l'ordre du manifeste (encodeur ; ou blocs 0 à 2 et tête de confiance). « hwc8 » : les moteurs de la
-// fenêtre ont leurs E/S par pixel ; une clé d'avant, sans lui, reste lisible (moteurs en plans).
+// fenêtre ont leurs E/S par pixel ; une clé d'avant, sans lui, reste lisible (moteurs en plans). Un seul
+// moteur kTfixCudaTag : aucun moteur TensorRT, les poids lus du manifeste dans les noyaux natifs (« Toujours
+// utiliser CUDA natif »).
+inline constexpr std::string_view kTfixCudaTag = "cuda-direct-v1";
 struct TfixFusedKey {
   bool window = true;
   int height = 0;
