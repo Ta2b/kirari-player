@@ -3,12 +3,15 @@
 // deux bouts. La référence (la valeur par défaut) vient de l'appelant : PlaySettings{} pour le menu.
 #pragma once
 
+#include <span>
+#include <string>
 #include <string_view>
 
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/menu/panel_state.h"
+#include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/panel_tip.h"
 
 namespace kirari::app::play::panel {
@@ -91,6 +94,34 @@ inline void slider_ends(const char* low, const char* high) {
   draw->AddText(font, size, ImVec2(lo.x, hi.y), color, low);
   draw->AddText(font, size, ImVec2(hi.x - right, hi.y), color, high);
   ImGui::Dummy(ImVec2(0.0F, size));
+}
+
+// Des boutons accolés pour deux ou trois choix courts, à la place d'une liste ou d'une case : le choix en
+// cours en couleur de bouton enfoncé, le libellé à gauche (left), en gras hors de reference. Le groupe est
+// le dernier élément : l'infobulle qui suit le couvre entier. Rend vrai si le choix a changé.
+inline bool segmented(const char* label, int& chosen, int reference, std::span<const char* const> names) {
+  const std::string id = left(label);
+  const BoldIf bold(chosen != reference);
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float each =
+      (ImGui::GetContentRegionAvail().x - style.ItemInnerSpacing.x * static_cast<float>(names.size() - 1)) /
+      static_cast<float>(names.size());
+  bool changed = false;
+  ImGui::PushID(id.c_str());
+  ImGui::BeginGroup();
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    if (i > 0) ImGui::SameLine(0.0F, style.ItemInnerSpacing.x);
+    const bool on = static_cast<int>(i) == chosen;
+    if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetColorU32(ImGuiCol_ButtonActive));
+    if (ImGui::Button(names[i], ImVec2(each, 0.0F)) && !on) {
+      chosen = static_cast<int>(i);
+      changed = true;
+    }
+    if (on) ImGui::PopStyleColor();
+  }
+  ImGui::EndGroup();
+  ImGui::PopID();
+  return changed;
 }
 
 }  // namespace kirari::app::play::panel
