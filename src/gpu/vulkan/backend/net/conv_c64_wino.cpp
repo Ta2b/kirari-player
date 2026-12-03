@@ -46,6 +46,62 @@ bool tuning_fits(const Target& target, std::uint32_t pairs, std::uint32_t parts)
          c64_wino_shared_bytes(pairs) <= target.max_shared_memory;
 }
 
+// --- Conditions de la Conv 3 × 3 et de la porte qui la suit ---
+
+// Une Conv float16 sans grille de quantification ni groupes, sur des unités matricielles qui somment en
+// float16.
+bool plain_f16_conv(const lower::Node& node, const Target& target) {
+  const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
+  return node.op == lower::OpKind::Conv && attrs != nullptr && target.matrix_units && target.matrix_f16_acc &&
+         subgroup_ok(target) && attrs->group == 1 && !(attrs->in_quant > 0.0F) && !(attrs->out_quant > 0.0F);
+}
+
+// Fenêtre 3 × 3 de pas et dilatation 1, marge 1 : la sortie a la taille de l'entrée.
+template <typename Window>
+bool same_size_3x3(const Window& win) {
+  return win && win->kh == 3 && win->kw == 3 && win->sh == 1 && win->sw == 1 && win->dh == 1 &&
+         win->dw == 1 && win->pt == 1 && win->pl == 1;
+}
+
+// Fenêtre 1 × 1 de pas 1, sans marge.
+template <typename Window>
+bool pointwise(const Window& win) {
+  return win && win->kh == 1 && win->kw == 1 && win->sh == 1 && win->sw == 1 && win->pt == 0 && win->pl == 0;
+}
+
+// v, la sortie de la 3 × 3, peut-elle rester en mémoire partagée : pas de fin fondue qui l'écrit autrement,
+// ni sortie du graphe, ni alias.
+bool private_result(const lower::Graph& graph, const lower::ConvAttrs& attrs, lower::TensorId v,
+                    std::span<const lower::Alias> aliases) {
+  if (attrs.epilogue.residual || attrs.epilogue.gate || attrs.epilogue.space > 1 ||
+      std::ranges::contains(graph.outputs, v))
+    return false;
+  if (!aliases.empty() && aliases[v].parent != lower::kNoTensor) return false;
+  return std::ranges::none_of(aliases, [&](const lower::Alias& a) { return a.parent == v; });
+}
+
+// Le seul nœud qui lit v après node ; rien s'il y en a plusieurs (v doit alors exister) ou aucun.
+std::optional<std::size_t> sole_reader(const lower::Graph& graph, std::size_t node, lower::TensorId v) {
+  std::optional<std::size_t> reader;
+  for (std::size_t k = node + 1; k < graph.nodes.size(); ++k) {
+    if (!std::ranges::contains(graph.nodes[k].inputs, v)) continue;
+    if (reader) return std::nullopt;
+    reader = k;
+  }
+  return reader;
+}
+
+// La porte de SPAN : une Conv 1 × 1 à porte fondue, lue sur v, avec un résiduel distinct de v.
+bool gate_attrs_ok(const lower::Node& g, lower::TensorId v) {
+  const auto* ga = std::get_if<lower::ConvAttrs>(&g.attrs);
+  if (g.op != lower::OpKind::Conv || ga == nullptr || !ga->epilogue.gate || ga->epilogue.residual ||
+      ga->epilogue.space > 1 || ga->epilogue.act == lower::Activation::PRelu || ga->group != 1)
+    return false;
+  if (ga->in_quant > 0.0F || ga->out_quant > 0.0F) return false;
+  return g.inputs[lower::kConvX] == v && has_input(g, lower::kConvResidual) &&
+         g.inputs[lower::kConvResidual] != v;
+}
+
 }  // namespace
 
 std::uint32_t c64_wino_shared_bytes(std::uint32_t pairs) {
@@ -55,21 +111,19 @@ std::uint32_t c64_wino_shared_bytes(std::uint32_t pairs) {
 }
 
 bool c64_wino_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
-  const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
-  if (node.op != lower::OpKind::Conv || attrs == nullptr || !target.matrix_units || !target.matrix_f16_acc ||
-      !subgroup_ok(target) || attrs->group != 1 || attrs->in_quant > 0.0F || attrs->out_quant > 0.0F)
-    return false;
+  if (!plain_f16_conv(node, target)) return false;
+  const auto& attrs = std::get<lower::ConvAttrs>(node.attrs);
   const lower::Tensor* w = constant_input(graph, node, lower::kConvW);
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
   const lower::Tensor& y = graph.tensors[node.outputs[0]];
   if (w == nullptr || w->dims.size() != 4 || !x.known || !y.known || y.dims.size() != 4 || x.dims.size() != 4)
     return false;
-  const lower::Dims result = lower::conv_result_dims(y.dims, attrs->epilogue);
-  const auto win = conv_window(graph, node);
-  return x.type == lower::DataType::F16 && x.layout == lower::Layout::Nhwc16 && x.dims[1] == kChannels &&
-         result[1] == kChannels && w->dims[0] == kChannels && w->dims[1] == kChannels && win &&
-         win->kh == 3 && win->kw == 3 && win->sh == 1 && win->sw == 1 && win->dh == 1 && win->dw == 1 &&
-         win->pt == 1 && win->pl == 1 && result[2] == x.dims[2] && result[3] == x.dims[3];
+  const lower::Dims result = lower::conv_result_dims(y.dims, attrs.epilogue);
+  const bool layout = x.type == lower::DataType::F16 && x.layout == lower::Layout::Nhwc16;
+  const bool channels =
+      x.dims[1] == kChannels && result[1] == kChannels && w->dims[0] == kChannels && w->dims[1] == kChannels;
+  return layout && channels && same_size_3x3(conv_window(graph, node)) && result[2] == x.dims[2] &&
+         result[3] == x.dims[3];
 }
 
 void add_c64_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
@@ -85,34 +139,16 @@ void add_c64_wino_candidates(const lower::Graph& graph, const lower::Node& node,
 std::optional<std::size_t> c64_wino_gate(const lower::Graph& graph, std::size_t node,
                                          std::span<const lower::Alias> aliases) {
   const lower::Node& n = graph.nodes[node];
-  const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
   const lower::TensorId v = n.outputs[0];
-  if (attrs.epilogue.residual || attrs.epilogue.gate || attrs.epilogue.space > 1 ||
-      std::ranges::contains(graph.outputs, v) ||
-      (!aliases.empty() && aliases[v].parent != lower::kNoTensor) ||
-      std::ranges::any_of(aliases, [&](const lower::Alias& a) { return a.parent == v; }))
-    return std::nullopt;
-  std::optional<std::size_t> reader;
-  for (std::size_t k = node + 1; k < graph.nodes.size(); ++k) {
-    if (std::ranges::contains(graph.nodes[k].inputs, v)) {
-      if (reader) return std::nullopt;  // v lue ailleurs : elle doit exister
-      reader = k;
-    }
-  }
+  if (!private_result(graph, std::get<lower::ConvAttrs>(n.attrs), v, aliases)) return std::nullopt;
+  const std::optional<std::size_t> reader = sole_reader(graph, node, v);
   if (!reader) return std::nullopt;
   const lower::Node& g = graph.nodes[*reader];
-  const auto* ga = std::get_if<lower::ConvAttrs>(&g.attrs);
-  if (g.op != lower::OpKind::Conv || ga == nullptr || !ga->epilogue.gate || ga->epilogue.residual ||
-      ga->epilogue.space > 1 || ga->epilogue.act == lower::Activation::PRelu || ga->group != 1 ||
-      ga->in_quant > 0.0F || ga->out_quant > 0.0F || g.inputs[lower::kConvX] != v ||
-      !has_input(g, lower::kConvResidual) || g.inputs[lower::kConvResidual] == v)
-    return std::nullopt;
+  if (!gate_attrs_ok(g, v)) return std::nullopt;
   const lower::Tensor* w = constant_input(graph, g, lower::kConvW);
-  const auto win = conv_window(graph, g);
   const lower::Tensor& out = graph.tensors[g.outputs[0]];
-  if (w == nullptr || w->dims != lower::Dims{kChannels, kChannels, 1, 1} || !win || win->kh != 1 ||
-      win->kw != 1 || win->sh != 1 || win->sw != 1 || win->pt != 0 || win->pl != 0 || !out.known ||
-      out.dims != graph.tensors[v].dims)
+  if (w == nullptr || w->dims != lower::Dims{kChannels, kChannels, 1, 1} ||
+      !pointwise(conv_window(graph, g)) || !out.known || out.dims != graph.tensors[v].dims)
     return std::nullopt;
   return reader;
 }
