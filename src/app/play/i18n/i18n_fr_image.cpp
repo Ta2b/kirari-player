@@ -142,11 +142,12 @@ constexpr std::array kImageTabs{
           "NVIDIA RTX."},
     Entry{
         "Adds frames between the video's own frames for smoother motion, as many as the display and the "
-        "graphics card allow. DistilDRBA v2 lite keeps the rhythm of the animation; RIFE 4.22 lite is the "
-        "lightest; RIFE 4.25 is the most precise RIFE.",
+        "graphics card allow. Listed roughly from lightest to heaviest; each model has its strengths, the "
+        "heaviest "
+        "is not best everywhere.",
         "Ajoute des images entre celles de la vidéo pour un mouvement plus fluide, autant que l'écran et la "
-        "carte graphique le permettent. DistilDRBA v2 lite garde le rythme de l'animation ; RIFE 4.22 lite "
-        "est le plus léger ; RIFE 4.25 est le RIFE le plus précis."},
+        "carte graphique le permettent. Rangés à peu près du plus léger au plus lourd ; chaque modèle a ses "
+        "forces, le plus lourd n'est pas le meilleur partout."},
     Entry{"High", "Élevé"},
     Entry{"GMFSS motion at half size", "Mouvement de GMFSS à demi-taille"},
     Entry{"GMFSS (pair)", "GMFSS (paire)"},
