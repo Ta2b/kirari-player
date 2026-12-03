@@ -209,6 +209,32 @@ void draw_toast(const Controls& controls, float width, float height, float botto
                 text.data() + text.size(), wrap);
 }
 
+// Dans un générique (chapitre OP, ED…), « Passer le générique » au-dessus de la barre, à droite, comme sur
+// les plateformes de streaming ; la touche o fait de même. Vrai si la souris le survole (la barre reste).
+bool skip_credits_button(const ControlsView& view, float width, float top, float s, float opacity,
+                         std::vector<Input>& actions) {
+  if (!credits_skip_target(view.chapters, view.position_us, view.duration_us)) return false;
+  const char* skip = i18n::tr("Skip credits (o)");
+  const ImVec2 text = ImGui::CalcTextSize(skip);
+  const ImVec2 size{text.x + 28.0F * s, text.y + 16.0F * s};
+  ImGui::SetNextWindowPos({width - kPad * s - size.x, top - size.y - 8.0F * s});
+  ImGui::SetNextWindowSize(size);
+  ImGui::PushStyleVar(ImGuiStyleVar_Alpha, opacity);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0F, 0.0F});
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, size.y * 0.5F);
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.06F, 0.07F, 0.10F, 0.78F));
+  constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
+                                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                      ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+  ImGui::Begin("##passer", nullptr, kFlags);
+  if (ImGui::Button(skip, size)) actions.emplace_back(SkipCredits{});
+  const bool hovered = ImGui::IsWindowHovered();
+  ImGui::End();
+  ImGui::PopStyleColor();
+  ImGui::PopStyleVar(3);
+  return hovered;
+}
+
 }  // namespace
 
 // --- Barre de lecture ---
@@ -412,6 +438,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
            bar_active || controls.dragging() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
     ImGui::End();
     ImGui::PopStyleVar();
+    held = skip_credits_button(view, width, height - panel, s, opacity, actions) || held;
   }
   controls.set_held(held);
   draw_toast(controls, width, height, opacity > 0.0F ? controls_height(s) : 0.0F, s, now_us, view.toast_slot);
