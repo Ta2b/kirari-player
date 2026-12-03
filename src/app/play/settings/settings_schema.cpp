@@ -338,7 +338,6 @@ std::vector<Entry> make_schema() {
       value("experimental", "sharp1_winograd", A::Reload, field(&C::experimental, &X::sharp1_winograd)),
       value("experimental", "drba_native_tail", A::Reload, field(&C::experimental, &X::drba_native_tail)),
       value("experimental", "gmfss_folded_tail", A::Reload, field(&C::experimental, &X::gmfss_folded_tail)),
-      value("experimental", "gmflow_fast", A::Reload, field(&C::experimental, &X::gmflow_fast)),
       value("experimental", "pose_field", A::Reload, field(&C::experimental, &X::pose_field)),
   };
 }

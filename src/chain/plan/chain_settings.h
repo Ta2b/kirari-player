@@ -102,7 +102,6 @@ struct ExperimentalSettings {
   bool rife_cuda_direct = false;
   bool drba_native_tail = true;
   bool gmfss_folded_tail = true;
-  bool gmflow_fast = false;
   // Instant des poses au flot (gpu::kTrialPoseField) : le défaut ; false (play.toml, --no-pose-field) le
   // coupe.
   bool pose_field = true;

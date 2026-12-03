@@ -182,7 +182,7 @@ inline constexpr std::uint32_t kTrialTfixNative = 1U << 8U;
 inline constexpr std::uint32_t kTrialSpanFp8NativeBlocks = 1U << 10U;
 // --gmfss-feature-reuse : reprend les trois sorties de FeatureNet de B lorsqu'elle devient A.
 inline constexpr std::uint32_t kTrialGmfssFeatureReuse = 1U << 11U;
-// Le bit 12 est kTrialGmflowFast (gpu/gmfss_trials.h).
+// Bit 12 : ancien essai GMFlow rapide, réservé.
 inline constexpr std::uint32_t kDisableSharp1Winograd = 1U << 13U;
 inline constexpr std::uint32_t kDisableDrbaNativeTail = 1U << 14U;
 inline constexpr std::uint32_t kDisableGmfssFoldedTail = 1U << 15U;
