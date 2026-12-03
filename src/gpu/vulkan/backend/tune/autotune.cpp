@@ -344,10 +344,8 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
     ++rejected_;
   }
   // Le noyau direct d'abord : sa sortie sert de référence aux autres variantes. Chaque candidat
-  // est d'abord sondé (les passes d'échauffement de la mesure, une passe comptée, un dispatch) et sa sortie
-  // comparée ; seuls ceux à moins de keep_within fois le meilleur sondage sont mesurés en entier. Une seule
-  // passe d'échauffement laissait la carte à basse fréquence après la compilation du candidat : un noyau
-  // trois fois plus rapide (c64_wino de SPAN) y était élagué.
+  // est sondé (échauffement de la mesure, sinon la carte reste à basse fréquence et c64_wino était élagué) et
+  // comparé ; seuls ceux à moins de keep_within fois le meilleur sondage sont mesurés en entier.
   std::vector<KernelChoice> order(candidates.begin(), candidates.end());
   std::ranges::stable_partition(order, [](const KernelChoice& c) { return c.variant == "direct"; });
   struct Probe {
