@@ -48,7 +48,7 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
     if (choices.calibrated) return std::string(i18n::tr("Auto (calibrated)"));
     return i18n::tr_format("Auto ({})", label(kByTier[static_cast<std::size_t>(detected)]));
   };
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Quality preset")).c_str(), text(d.preset).c_str())) {
+  if (panel::combo(i18n::tr("Quality preset"), text(d.preset).c_str(), d.preset != kDefaults.preset)) {
     for (int i = 0; i < kPresetCount; ++i) {
       const auto preset = static_cast<Preset>(i);
       if (preset == Preset::Custom && d.preset != Preset::Custom) continue;
@@ -199,25 +199,16 @@ void display_section(PlaySettings& d, const SettingsChoices& choices) {
   if (!panel::begin_boxes()) return;
   panel::next_box();
   section(i18n::tr("Display"));
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Scaler")).c_str(),
-                        std::string(label(d.final_scaler)).c_str())) {
-    for (int i = 0; i < kFinalScalerCount; ++i) {
-      const auto scaler = static_cast<FinalScaler>(i);
-      if (ImGui::Selectable(std::string(label(scaler)).c_str(), scaler == d.final_scaler))
-        d.final_scaler = scaler;
-    }
-    ImGui::EndCombo();
-  }
-  const std::array<panel::ChoiceLine, 3> scalers{{
-      {label(FinalScaler::Default), i18n::tr("Light and clean. Speed: no cost.")},
-      {label(FinalScaler::EwaLanczos),
+  const std::array<panel::Option<FinalScaler>, 3> scalers{{
+      {FinalScaler::Default, label(FinalScaler::Default).data(),
+       i18n::tr("Light and clean. Speed: no cost.")},
+      {FinalScaler::EwaLanczos, label(FinalScaler::EwaLanczos).data(),
        i18n::tr("Sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.")},
-      {label(FinalScaler::EwaLanczosSharp),
+      {FinalScaler::EwaLanczosSharp, label(FinalScaler::EwaLanczosSharp).data(),
        i18n::tr("Sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.")},
   }};
-  panel::tip(i18n::tr("Scaler"),
-             i18n::tr("How the picture is stretched to the window. Recommended: the default."),
-             panel::Apply::Live, {}, scalers);
+  panel::choice(i18n::tr("Scaler"), d.final_scaler, kDefaults.final_scaler, std::span(scalers),
+                {.body = i18n::tr("How the picture is stretched to the window. Recommended: the default.")});
   panel::check(
       i18n::tr("Debanding"), d.deband, kDefaults.deband,
       {.body = i18n::tr("Smooths visible steps in skies and dark gradients. Can soften fine grain. "
@@ -230,24 +221,17 @@ void display_section(PlaySettings& d, const SettingsChoices& choices) {
 
 static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("OLED screen"));
-  if (ImGui::BeginCombo(panel::left(i18n::tr("True black")).c_str(),
-                        std::string(label(d.oled_black)).c_str())) {
-    for (int i = 0; i < kOledBlackCount; ++i) {
-      const auto mode = static_cast<OledBlack>(i);
-      if (ImGui::Selectable(std::string(label(mode)).c_str(), mode == d.oled_black)) d.oled_black = mode;
-    }
-    ImGui::EndCombo();
-  }
-  const std::array<panel::ChoiceLine, 3> blacks{{
-      {label(OledBlack::Auto), i18n::tr("On when the display says it is an OLED, off otherwise.")},
-      {label(OledBlack::On), i18n::tr("Always on, for an OLED the player does not recognize.")},
-      {label(OledBlack::Off), i18n::tr("Blacks as in the video.")},
+  const std::array<panel::Option<OledBlack>, 3> blacks{{
+      {OledBlack::Auto, label(OledBlack::Auto).data(),
+       i18n::tr("On when the display says it is an OLED, off otherwise.")},
+      {OledBlack::On, label(OledBlack::On).data(),
+       i18n::tr("Always on, for an OLED the player does not recognize.")},
+      {OledBlack::Off, label(OledBlack::Off).data(), i18n::tr("Blacks as in the video.")},
   }};
-  panel::tip(
-      i18n::tr("True black"),
-      i18n::tr("On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very "
-               "darkest details can merge into black. Recommended: Auto."),
-      panel::Apply::Live, {}, blacks);
+  panel::choice(i18n::tr("True black"), d.oled_black, kDefaults.oled_black, std::span(blacks),
+                {.body = i18n::tr(
+                     "On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very "
+                     "darkest details can merge into black. Recommended: Auto.")});
   // Le vrai noir ne joue que sur un OLED (dit par l'EDID, ou forcé par Activé) : son seuil et le soin de la
   // barre se grisent ailleurs ; la cadence fixe ne sert qu'avec le VRR.
   const bool oled =

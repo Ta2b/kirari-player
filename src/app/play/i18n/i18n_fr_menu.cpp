@@ -60,6 +60,7 @@ constexpr std::array kMenuTexts{
           "voile gris. Les détails les plus sombres peuvent se fondre dans le noir. Recommandé : Auto."},
     Entry{"upscaling is off", "l'agrandissement est désactivé"},
     Entry{"stabilization is off", "la stabilisation est désactivée"},
+    Entry{"the video is not shrunk", "la vidéo n'est pas réduite"},
     Entry{"the display is not an OLED", "l'écran n'est pas un OLED"},
     Entry{"the display has no VRR", "l'écran n'a pas de VRR"},
     Entry{"RIFE or DistilDRBA only", "RIFE ou DistilDRBA seulement"},

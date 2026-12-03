@@ -20,6 +20,7 @@
 #include "app/play/player/pumped_task.h"
 #include "app/play/settings/paths.h"
 #include "app/play/system/updater.h"
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/ui_scale.h"
 #include "app/play/ui/visible_error.h"
@@ -107,13 +108,14 @@ namespace {
 void ui_scale_combo(int& percent) {
   const std::string automatic = i18n::tr("Automatic");
   const std::string shown = percent == 0 ? automatic : std::format("{} %", percent);
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Interface size")).c_str(), shown.c_str())) {
+  if (panel::combo(i18n::tr("Interface size"), shown.c_str(), percent != 0)) {
     if (ImGui::Selectable(automatic.c_str(), percent == 0)) percent = 0;
     for (int value = kUiScalePercent.lo; value <= kUiScalePercent.hi; value += 25) {
       if (ImGui::Selectable(std::format("{} %", value).c_str(), percent == value)) percent = value;
     }
     ImGui::EndCombo();
   }
+  panel::reset_on_right_click(percent, 0);
   panel::tip(i18n::tr("Interface size"),
              i18n::tr("Size of the menus and the playback bar. Automatic follows the scale of the desktop, "
                       "and enlarges a large screen left at 100 % (1440p and up) on Linux. Recommended: "
