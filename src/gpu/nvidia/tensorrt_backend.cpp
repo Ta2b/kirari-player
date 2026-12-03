@@ -26,6 +26,7 @@
 #include "gpu/nvidia/nets/span/engine.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 #include "gpu/nvidia/trt/activations.h"
+#include "gpu/nvidia/trt/build_in_process.h"
 #include "gpu/nvidia/trt/engine.h"
 #include "gpu/rife_trials.h"
 #include "prepare/builder.h"
@@ -458,6 +459,8 @@ prepare::TrtexecConfig TensorRtBackend::trtexec_config() const {
   // fois (fusion GMFSS 1921 contre 29 Mio, DistilDRBA 343 contre 12, encodeur RIFE lite 112 contre 0,1),
   // pour quelques secondes à quarante de construction en plus. Toutes les cartes, tous les modèles.
   config.prewarm_cache = true;
+  // Dans le processus, chaque étape de TensorRT fait avancer la barre (a-faire-1-0, point 2).
+  config.in_process = build_in_process;
   return config;
 }
 
