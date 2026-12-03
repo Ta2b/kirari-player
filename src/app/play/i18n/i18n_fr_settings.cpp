@@ -198,7 +198,7 @@ constexpr std::array kSettingsPages{
     Entry{"Size", "Taille"},
     Entry{"Steady frame rate (VRR flicker)", "Cadence fixe (scintillement VRR)"},
     Entry{"Subtitle language", "Langue des sous-titres"},
-    Entry{"Delay (ms)", "Décalage (ms)"},
+    Entry{"Delay", "Décalage"},
     Entry{"This machine", "Cette machine"},
     Entry{"Threshold (code steps)", "Seuil (pas de code)"},
     Entry{"To apply: {}. Closing the panel discards these changes.",

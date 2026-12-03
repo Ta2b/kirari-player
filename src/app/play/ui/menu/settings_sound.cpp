@@ -94,14 +94,14 @@ bool sound_tab(PlaySettings& d, const SettingsChoices& choices) {
   if (!panel::begin_grid("##synchro")) return false;
   panel::cell();
   // Sans AlwaysClamp : Ctrl + clic saisit un délai au-delà du rail, jusqu'à ±5 000 ms.
-  const std::string delay_id = panel::left(i18n::tr("Audio delay (ms)"));
+  const std::string delay_id = panel::left(i18n::tr("Audio delay"));
   panel::slider_int(delay_id.c_str(), &d.audio_delay_ms, limits::kAudioDelaySlider.lo,
                     limits::kAudioDelaySlider.hi, std::format("{} ms", d.audio_delay_ms),
                     ImGuiSliderFlags_None);
   const bool held = ImGui::IsItemActive();
   static_assert(limits::kAudioDelayMs.hi == 5000, "le texte de l'infobulle dit ±5,000 ms");
   panel::tip(
-      i18n::tr("Audio delay (ms)"),
+      i18n::tr("Audio delay"),
       i18n::tr("Positive delays the sound. Kept for this output device. Ctrl+click to type a value (up "
                "to ±5,000 ms). Recommended: 0."));
   panel::cell();
@@ -114,12 +114,12 @@ bool sound_tab(PlaySettings& d, const SettingsChoices& choices) {
                         "Playback speed changes by at most 0.125 %, and sound follows inaudibly. "
                         "Recommended: on.")});
   panel::cell();
-  const std::string latency_id = panel::left(i18n::tr("Display latency (ms)"));
+  const std::string latency_id = panel::left(i18n::tr("Display latency"));
   panel::slider_int(latency_id.c_str(), &d.video_latency_ms, limits::kVideoLatencyMs.lo,
                     limits::kVideoLatencyMs.hi,
                     d.video_latency_ms == 0 ? std::string(i18n::tr("estimated"))
                                             : std::format("{} ms", d.video_latency_ms));
-  panel::tip(i18n::tr("Display latency (ms)"),
+  panel::tip(i18n::tr("Display latency"),
              i18n::tr("The time between choosing a frame and seeing it. Set it if the picture seems early or "
                       "late. Recommended: estimated (0)."));
   d.video_latency_ms = std::clamp(d.video_latency_ms, limits::kVideoLatencyMs.lo, limits::kVideoLatencyMs.hi);
