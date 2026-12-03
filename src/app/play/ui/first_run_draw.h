@@ -7,10 +7,11 @@
 #include <imgui.h>
 
 #include "app/play/ui/first_run.h"
+#include "app/play/ui/theme.h"
 
 namespace kirari::app::play {
 
-inline constexpr ImVec4 kAccent{0.42F, 0.66F, 1.0F, 1.0F};
+inline constexpr ImVec4 kAccent = theme::kAccent;
 
 void note(const std::string& text);  // texte grisé, replié à la largeur
 void section(const char* title);     // titre en couleur d'accent, souligné
