@@ -102,9 +102,25 @@ enum class OpKind : std::uint8_t {
   // GMFSS (docs/interpolation.md) : signe des grilles et répétition des grilles de coordonnées.
   Neg,
   Tile,
+  // GMFlow, le transformeur du graphe « paire » de GMFSS : ses encodages de position (Sin, Cos, Pow), ses
+  // normalisations, son attention (MatMul, Softmax), son MLP (Erf), et la logique de ses fenêtres décalées
+  // (comparaisons sur les formes, pliées une fois la taille fixée ; booléens en I64, 0 ou 1).
+  Pow,
+  Sin,
+  Cos,
+  Erf,
+  Greater,
+  Less,
+  GreaterOrEqual,
+  And,
+  Not,
+  MatMul,
+  Softmax,
+  LayerNormalization,
+  InstanceNormalization,
 };
 // La dernière valeur de OpKind : la borne des artefacts relus (gpu/vulkan/backend/net/artifact.cpp).
-inline constexpr OpKind kLastOpKind = OpKind::Tile;
+inline constexpr OpKind kLastOpKind = OpKind::InstanceNormalization;
 
 // La grille d'un arrondi de Conv (ConvAttrs::in_quant et out_quant).
 enum class QuantGrid : std::uint8_t { E4m3, Int8 };
@@ -271,6 +287,11 @@ struct FillAttrs {  // ConstantOfShape : un seul élément, 0.0 en F32 par défa
   std::int64_t i = 0;
 };
 
+struct NormAttrs {  // Softmax, LayerNormalization (axis), InstanceNormalization (epsilon seul)
+  std::int64_t axis = -1;
+  float epsilon = 1e-5F;
+};
+
 struct PoolAttrs {
   Pair kernel{0, 0};
   Pair strides{1, 1};
@@ -282,7 +303,7 @@ struct PoolAttrs {
 using Attrs =
     std::variant<NoAttrs, ConvAttrs, ConvTransposeAttrs, LeakyReluAttrs, AxisAttrs, SplitAttrs, ReshapeAttrs,
                  TransposeAttrs, ShapeAttrs, CastAttrs, ModAttrs, BlockAttrs, PadAttrs, ResizeAttrs,
-                 GridSampleAttrs, ReduceAttrs, PoolAttrs, CumSumAttrs, FillAttrs>;
+                 GridSampleAttrs, ReduceAttrs, PoolAttrs, CumSumAttrs, FillAttrs, NormAttrs>;
 
 struct Node {
   std::string name;
