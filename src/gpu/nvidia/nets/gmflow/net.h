@@ -82,6 +82,8 @@ class GmflowBackboneNet {
   // Sinon le huitième est calculé en ordre logique A, B dans sa propre zone.
   virtual cudaError_t run(cudaStream_t stream, const void* images, GmflowFeatures& out,
                           bool reuse_left = false) const = 0;
+  // Vrai si le huitième se tire du quart : seul ce cas reprend le côté gauche (reuse_left).
+  virtual bool decimates() const = 0;
 };
 
 }  // namespace kirari::gpu::cuda

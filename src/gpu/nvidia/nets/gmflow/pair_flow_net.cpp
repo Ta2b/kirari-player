@@ -138,17 +138,27 @@ class Net final : public GmflowPairFlowNet {
     return cuda_check(cudaStreamSynchronize(nullptr), "GMFlow : envoi des positions");
   }
 
-  cudaError_t run(cudaStream_t stream, const void* frames, const GmflowPairOutput& out,
-                  bool follows) const override {
-    const bool reuse_left = std::exchange(features_ready_, false) && follows && features_stream_ == stream;
+  State state(cudaStream_t stream, bool follows) const override {
+    return {.reuse_left = features_ready_ && follows && features_stream_ == stream,
+            .swapped = quarter_swapped_};
+  }
+
+  void commit(cudaStream_t stream, State s, bool ok) const override {
+    features_stream_ = stream;
+    quarter_swapped_ = s.reuse_left && backbone_->decimates() && !s.swapped;
+    features_ready_ = ok;
+  }
+
+  cudaError_t record(cudaStream_t stream, const void* frames, const GmflowPairOutput& out,
+                     State s) const override {
+    const bool reuse_left = s.reuse_left;
     void* pictures = at(layout_.pictures);
     if (const auto e = launch_gmfss_pair_flow_input(stream, frames, g_.height, g_.width, pictures, out.half,
                                                     g_.flow_height, g_.flow_width);
         e != cudaSuccess)
       return e;
-    GmflowFeatures features{.quarter = at(layout_.features4),
-                            .eighth = at(layout_.features8),
-                            .quarter_swapped = quarter_swapped_};
+    GmflowFeatures features{
+        .quarter = at(layout_.features4), .eighth = at(layout_.features8), .quarter_swapped = s.swapped};
     if (const auto e = backbone_->run(stream, pictures, features, reuse_left); e != cudaSuccess) return e;
     if (const auto e = match_eighth(stream, features); e != cudaSuccess) return e;
     if (const auto e = match_quarter(stream, features); e != cudaSuccess) return e;
@@ -157,13 +167,8 @@ class Net final : public GmflowPairFlowNet {
                                     at(layout_.scratch), planar);
         e != cudaSuccess)
       return e;
-    const auto status =
-        launch_gmfss_pair_flow_output(stream, planar, g_.height, g_.width, {out.half[0], out.half[1]},
-                                      out.flow, out.metric, g_.flow_height, g_.flow_width);
-    features_stream_ = stream;
-    quarter_swapped_ = features.quarter_swapped;
-    features_ready_ = status == cudaSuccess;
-    return status;
+    return launch_gmfss_pair_flow_output(stream, planar, g_.height, g_.width, {out.half[0], out.half[1]},
+                                         out.flow, out.metric, g_.flow_height, g_.flow_width);
   }
 
  private:

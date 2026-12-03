@@ -21,7 +21,9 @@
 #include <vector>
 
 #include "gpu/backend.h"
+#include "gpu/nvidia/nets/gmflow/pair_flow_net.h"
 #include "gpu/nvidia/nets/gmfss/net.h"
+#include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/trt/engine.h"
 #include "gpu/nvidia/verdict/keys.h"
 #include "prepare/gmfss_pair_split.h"
@@ -98,6 +100,10 @@ class GmfssFusedEngine final : public Engine {
                                               const std::shared_ptr<SharedActivations>& shared,
                                               std::span<const Tensor> inputs, const Tensor& out,
                                               bool packed_features = false);
+  std::expected<void, Refusal> enqueue_graph(cudaStream_t stream,
+                                             const std::shared_ptr<SharedActivations>& shared,
+                                             std::span<const Tensor> inputs, const Tensor& out,
+                                             bool packed_features);
   std::expected<void, Refusal> enqueue_ifnet(cudaStream_t stream,
                                              const std::shared_ptr<SharedActivations>& shared,
                                              std::span<const Tensor> inputs, bool native);
@@ -132,6 +138,12 @@ class GmfssFusedEngine final : public Engine {
   std::array<std::size_t, kInputs> at_{};    // la place de chaque entrée dans input_names()
   std::array<std::size_t, 3> ifnet_from_{};  // l'entrée de la fusion de chaque entrée de l'IFNet
   void* rife_ = nullptr;                     // l'image de l'IFNet, 3 plans FP16
+  // La fusion en CUDA natif direct, IFNet natif compris, en un graphe par jeu d'adresses.
+  static constexpr std::size_t kMaxGraphs = 64;
+  FusedGraphs graphs_{kMaxGraphs, "GMFSS fusion"};
+
+ public:
+  std::string take_notice() { return graphs_.take_notice(); }
 };
 
 }  // namespace kirari::gpu::cuda
@@ -153,7 +165,6 @@ class IRuntime;
 namespace kirari::gpu::cuda {
 
 class SharedActivations;
-class GmflowPairFlowNet;
 
 class GmfssPairEngine final : public Engine {
  public:
@@ -226,7 +237,8 @@ class GmfssPairEngine final : public Engine {
   std::expected<void, Refusal> enqueue_flow(cudaStream_t stream,
                                             const std::shared_ptr<SharedActivations>& shared,
                                             const Tensor& frames, std::span<const Tensor> outputs,
-                                            const GmflowPairFlowNet* gmflow, bool follows) const;
+                                            const GmflowPairFlowNet* gmflow, bool follows,
+                                            const GmflowPairFlowNet::State* state = nullptr) const;
   std::expected<std::string, Refusal> try_flow_native(std::span<const std::byte> pair, cudaStream_t stream,
                                                       const std::shared_ptr<SharedActivations>& shared,
                                                       const Tensor& frames, std::span<const Tensor> outputs,
@@ -254,6 +266,12 @@ class GmfssPairEngine final : public Engine {
   std::array<std::size_t, kOutputs> at_{};           // la place de chaque sortie dans output_names()
   std::array<std::size_t, kFlowOutputs> flow_at_{};  // la place de chaque sortie du flot dans les siennes
   void* metric_in_ = nullptr;                        // l'entrée du MetricNet, 14 plans FP16
+  // La paire en CUDA natif direct, GMFlow natif compris, en un graphe par jeu d'adresses et état de GMFlow.
+  static constexpr std::size_t kMaxGraphs = 64;
+  FusedGraphs graphs_{kMaxGraphs, "GMFSS paire"};
+
+ public:
+  std::string take_notice() { return graphs_.take_notice(); }
 };
 
 }  // namespace kirari::gpu::cuda

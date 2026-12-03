@@ -29,10 +29,28 @@ class GmflowPairFlowNet {
                                                                            bool fast = false,
                                                                            int flow_height = 0,
                                                                            int flow_width = 0);
-  // Les deux images pleines [2][3][2h][2w] FP16. Une instance par voie.
+  // L'état hôte d'un appel : les caractéristiques de A reprises de l'appel précédent, et la moitié de leur
+  // tampon où elles sont. Ce que record enfile n'en dépend que par lui : un graphe capturé le met dans sa
+  // clé.
+  struct State {
+    bool reuse_left = false;
+    bool swapped = false;
+  };
   // follows : A est exactement la même source que B du dernier appel.
-  virtual cudaError_t run(cudaStream_t stream, const void* frames, const GmflowPairOutput& out,
-                          bool follows = false) const = 0;
+  virtual State state(cudaStream_t stream, bool follows) const = 0;
+  // Les deux images pleines [2][3][2h][2w] FP16, dans l'état s, sans toucher à l'état.
+  virtual cudaError_t record(cudaStream_t stream, const void* frames, const GmflowPairOutput& out,
+                             State s) const = 0;
+  // L'état après un appel dans l'état s, enfilé ou rejoué par un graphe : ok, le travail a été enfilé.
+  virtual void commit(cudaStream_t stream, State s, bool ok) const = 0;
+  // Un appel entier. Une instance par voie.
+  cudaError_t run(cudaStream_t stream, const void* frames, const GmflowPairOutput& out,
+                  bool follows = false) const {
+    const State s = state(stream, follows);
+    const cudaError_t e = record(stream, frames, out, s);
+    commit(stream, s, e == cudaSuccess);
+    return e;
+  }
 };
 
 }  // namespace kirari::gpu::cuda

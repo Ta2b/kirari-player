@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cuda_runtime_api.h>
 #include <expected>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +30,14 @@ inline Tensor fused_tensor(std::uintptr_t handle, std::uint64_t offset, std::int
 
 inline void* fused_address(const Tensor& tensor) {
   return reinterpret_cast<void*>(tensor.handle + tensor.offset);  // NOLINT(performance-no-int-to-ptr)
+}
+
+// Les adresses de tensors en un mot de clé de graphe (FNV-1a 64 bits) ; 0 pour aucun tenseur.
+inline std::uintptr_t fused_key(std::span<const Tensor> tensors) {
+  std::uint64_t h = tensors.empty() ? 0U : 14695981039346656037ULL;
+  for (const Tensor& t : tensors)
+    h = (h ^ static_cast<std::uint64_t>(t.handle + t.offset)) * 1099511628211ULL;
+  return static_cast<std::uintptr_t>(h);
 }
 
 // Les tampons et le flux de l'essai au chargement, libérés quoi qu'il arrive.

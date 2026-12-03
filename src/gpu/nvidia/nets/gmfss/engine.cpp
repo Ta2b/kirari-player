@@ -177,7 +177,19 @@ std::expected<void, Refusal> GmfssFusedEngine::enqueue(cudaStream_t stream,
     KIRARI_TRACE("gmfss.fusion.tensorrt");
     return full_->enqueue(stream, shared, inputs, outputs);
   }
-  return enqueue_native(stream, shared, inputs, outputs[0], packed_features);
+  return enqueue_graph(stream, shared, inputs, outputs[0], packed_features);
+}
+
+std::expected<void, Refusal> GmfssFusedEngine::enqueue_graph(cudaStream_t stream,
+                                                             const std::shared_ptr<SharedActivations>& shared,
+                                                             std::span<const Tensor> inputs,
+                                                             const Tensor& out, bool packed_features) {
+  const auto chain = [&] { return enqueue_native(stream, shared, inputs, out, packed_features); };
+  // L'IFNet de TensorRT a ses propres graphes, qu'une capture ne contient pas.
+  if (native_ifnet_ == nullptr) return chain();
+  const FusedGraphs::Key key{fused_key(inputs), fused_key(std::span(&out, 1)),
+                             static_cast<std::uintptr_t>(packed_features)};
+  return graphs_.launch(stream, key, chain);
 }
 
 std::optional<std::array<GmfssFusedEngine::SplatTarget, 6>> GmfssFusedEngine::packed_splats(
