@@ -20,6 +20,10 @@ layout(constant_id = 7) const uint T5 = 0;
 layout(constant_id = 8) const uint T6 = 0;
 layout(constant_id = 9) const uint T7 = 0;
 layout(constant_id = 10) const uint SKIP = 0;  // bit k : l'entrée k est déjà en place
+// 1 : une invocation par pixel (sortie float16 en Nhwc16 d'au plus 64 canaux rangés) : elle lit les canaux de
+// ses entrées à ce pixel et écrit sa ligne par uvec4 (8 canaux) là où le paquet les couvre tous, élément par
+// élément ailleurs. Moins de calcul d'indices, et des écritures de 16 octets.
+layout(constant_id = 11) const uint PIXELS = 0;
 
 KIRARI_NET_BUFFER(0, s0, readonly)
 KIRARI_NET_BUFFER(1, s1, readonly)
@@ -56,8 +60,55 @@ float load(uint k, uint i) {
   }
 }
 
+#ifdef KIRARI_NET_F16
+layout(std430, binding = 8) writeonly buffer DstQ { uvec4 v[]; } dst_q;
+
+void concat_pixel(uint i) {
+  if (i >= pc.y.n * pc.y.h * pc.y.w) return;
+  const uint x = i % pc.y.w;
+  const uint y = (i / pc.y.w) % pc.y.h;
+  const uint n = i / (pc.y.w * pc.y.h);
+  float vals[64];
+  uint mask[2] = uint[2](0u, 0u);
+  for (uint k = 0u; k < INPUTS; ++k) {
+    if (((SKIP >> k) & 1u) != 0u) continue;
+    const uint first = views.v[8u * k + 6u];
+    const uint count = views.v[8u * k + 7u];
+    const TDesc d = view(k);
+    for (uint c = 0u; c < count; ++c) {
+      const uint co = first + c;
+      vals[co] = load(k, t_index(d, n, c, y, x));
+      mask[co / 32u] |= 1u << (co % 32u);
+    }
+  }
+  const uint base = t_index(pc.y, n, 0u, y, x);
+  for (uint g = 0u; g < pc.y.cp / 8u; ++g) {
+    const uint bits = (mask[g / 4u] >> ((g % 4u) * 8u)) & 0xFFu;
+    if (bits == 0u) continue;
+    if (bits == 0xFFu) {
+      uvec4 q;
+      for (uint j = 0u; j < 4u; ++j) {
+        vec2 h = vec2(vals[8u * g + 2u * j], vals[8u * g + 2u * j + 1u]);
+        q[j] = packHalf2x16(mix(clamp(h, vec2(-65504.0), vec2(65504.0)), h, isnan(h)));
+      }
+      dst_q.v[base / 8u + g] = q;
+    } else {
+      for (uint j = 0u; j < 8u; ++j) {
+        if (((bits >> j) & 1u) != 0u) dst_h.v[base + 8u * g + j] = to_half(vals[8u * g + j]);
+      }
+    }
+  }
+}
+#endif
+
 void main() {
   uint i = linear_invocation();
+#ifdef KIRARI_NET_F16
+  if (PIXELS == 1u) {
+    concat_pixel(i);
+    return;
+  }
+#endif
   if (i >= t_count(pc.y)) return;
   uvec4 o = t_coords(pc.y, i);  // (n, c, y, x)
   uint k = 0u;
