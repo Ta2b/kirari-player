@@ -19,9 +19,10 @@ jamais gradée.
 
 ## Niveaux à l'écran (HDR10, écran de 1 000 nits)
 
-- Blanc des surfaces à 60 % de celui de la pile (410 nits ; la pile seule, à 100 %, le porte vers 70 % du pic,
-  690 nits) : un diaphragme sous les éclats et un au-dessus du blanc de référence de BT.2408 (203 nits).
-  « Blanc des surfaces » (30 à 100 %) le règle.
+- Blanc des surfaces en Auto : deux fois le blanc SDR du système, à l'écran (406 nits au blanc de référence de
+  BT.2408, 203 nits ; sous KDE, deux fois sa luminosité SDR ; sous Windows, deux fois son curseur « luminosité du
+  contenu SDR », relu en direct). Un diaphragme au-dessus du bureau, un sous les éclats ; jamais au-dessus de la
+  pile seule (vers 70 % du pic, 690 nits). « Blanc des surfaces » (Auto, ou 30 à 100 % de la pile) le règle.
 - Émetteurs posés après la pile, jusqu'au pic de l'écran (« Éclats » 100 % : 860 nits).
 - Noir pur à 0 sous RVB 4, pied adouci jusqu'à RVB 48.
 - Pas d'exposition par plan (elle faisait sauter un même décor entre deux plans) ; en SDR, la marge des éclats

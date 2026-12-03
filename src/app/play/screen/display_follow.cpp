@@ -100,7 +100,7 @@ void DisplayFollow::take() {
     const std::optional<double> nits = reading->peak ? std::optional(reading->peak->nits) : std::nullopt;
     // --sdr : le pic n'est relu qu'au changement d'écran, pour le grade (A08-07), sans rallumer le HDR.
     if (p_.options.sdr) {
-      follow_display(chain_, nits);
+      follow_display(chain_, nits, system_white(p_.screen.window()));
     } else {
       follow_peak(nits);
     }
@@ -115,11 +115,12 @@ void DisplayFollow::follow_peak(std::optional<double> peak_now) {
     PlaySettings switched = chain_.running;
     switched.hdr_native = !switched.hdr_native;
     chain_.auto_peak = auto_peak_nits(peak_now);
+    chain_.system_white = system_white(p_.screen.window());
     log_->info("HDR {} (réglage {}) : sortie {}", switched.hdr_native ? "allumé" : "coupé",
                name(chain_.running.hdr_mode), switched.hdr_native ? "HDR10" : "SDR gradée");
     apply(Input{ApplySettings{.settings = switched}}, chain_, host_now_us());
   } else {
-    follow_display(chain_, peak_now);  // P3.58
+    follow_display(chain_, peak_now, system_white(p_.screen.window()));  // P3.58
   }
   // B08-04 : la section Sortie du menu suit le HDR du système et le pic de l'écran ; décocher « pic : auto »
   // ne fige pas le pic de l'ouverture.

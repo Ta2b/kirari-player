@@ -223,6 +223,20 @@ void export_experimental_note() {
   panel::badge(i18n::tr("Experimental"), panel::kExperimental);
 }
 
+namespace {
+
+// Au-delà de 60 i/s, bien des téléviseurs et téléphones refusent ou saccadent.
+void rate_warning(media::Rational rate) {
+  if (rate.den <= 0 || rate.num <= 60 * rate.den) return;
+  ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+  panel::wrapped(i18n::tr_format("{:.0f} fps: many TVs and phones refuse or stutter above 60.",
+                                 static_cast<double>(rate.num) / rate.den)
+                     .c_str());
+  ImGui::PopStyleColor();
+}
+
+}  // namespace
+
 void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsChoices& choices,
                 std::vector<Input>& actions) {
   if (choices.source_file.empty()) {  // l'écran d'accueil : aucune vidéo à exporter
@@ -280,13 +294,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   panel::end_boxes();
   section(i18n::tr("File"));
   const media::Rational rate = export_rate(choices.source_rate, export_factor(job.chain, choices.source_fps));
-  if (rate.den > 0 && rate.num > 60 * rate.den) {
-    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-    panel::wrapped(i18n::tr_format("{:.0f} fps: many TVs and phones refuse or stutter above 60.",
-                                   static_cast<double>(rate.num) / rate.den)
-                       .c_str());
-    ImGui::PopStyleColor();
-  }
+  rate_warning(rate);
   const std::string named = std::format("{}x{} {}/{}", size.width, size.height, rate.num, rate.den);
   if (!draft.path_edited && named != draft.named_for && !choices.source_file.empty()) {
     copy_path(draft.path, prepare::utf8_path(default_export_path(choices.source_file, size, rate)));

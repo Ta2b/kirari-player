@@ -306,7 +306,7 @@ std::vector<Entry> make_schema() {
       named("interpolation", "warp_order", A::Varies, field(&C::span_order), kSpanOrderCount),
       // HDR
       value("hdr", "peak", A::Live, field(&C::true_hdr_peak)),
-      value("hdr", "surface_white", A::Live, field(&P::surface_white)),
+      value("hdr", "surface_level", A::Live, field(&P::surface_white)),
       value("hdr", "limit_rapid_flashes", A::Live, field(&P::flash_guard)),
       value("hdr", "local_glows", A::Reload, field(&C::experimental, &X::effect_glow)),
       value("hdr", "skin_from_faces", A::Reload, field(&P::face_skin)),

@@ -190,19 +190,26 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     const PlaySettings defaults;
     ImGui::BeginDisabled(choices.source_hdr);
     panel::cell();
+    // Même forme que le pic : le bout gauche, sous 30 %, est « Auto », deux fois le blanc SDR du système.
+    constexpr int kWhiteAutoNotch = kSurfaceWhite.lo - 10;
+    int white = d.surface_white == 0 ? kWhiteAutoNotch : d.surface_white;
     const std::string white_id = panel::left(i18n::tr("Surface white"));
     {
       const panel::BoldIf bold(d.surface_white != defaults.surface_white);
-      panel::slider_int(white_id.c_str(), &d.surface_white, kSurfaceWhite.lo, kSurfaceWhite.hi,
-                        std::format("{} %", d.surface_white));
+      if (panel::slider_int(
+              white_id.c_str(), &white, kWhiteAutoNotch, kSurfaceWhite.hi,
+              d.surface_white == 0 ? std::string(i18n::tr("Auto")) : std::format("{} %", d.surface_white)))
+        d.surface_white = white < kSurfaceWhite.lo ? 0 : white;
     }
     panel::live_preview();
     panel::reset_on_right_click(d.surface_white, defaults.surface_white);
-    panel::tip(i18n::tr("Surface white"),
-               i18n::tr("How bright walls and skin are. Lower makes the picture calmer and lets lights stand "
-                        "out more; they still reach the peak. Recommended: 60 %."),
-               panel::Apply::Live, source_hdr);
-    panel::slider_ends(i18n::tr("Calm"), i18n::tr("Bright"));
+    panel::tip(
+        i18n::tr("Surface white"),
+        i18n::tr("How bright walls and skin are. Auto puts them one stop above the system's SDR white, "
+                 "so they follow the desktop. Lower makes the picture calmer and lets lights stand out "
+                 "more; they still reach the peak. Recommended: auto."),
+        panel::Apply::Live, source_hdr);
+    panel::slider_ends(i18n::tr("Auto"), i18n::tr("Bright"));
     ImGui::EndDisabled();
     panel::cell();
     panel::check(i18n::tr("Limit rapid flashes"), d.flash_guard, defaults.flash_guard,
