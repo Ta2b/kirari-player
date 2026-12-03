@@ -4,14 +4,20 @@
 # plus sous charge, donc des écarts ABBA stables. Les temps absolus, eux, ne valent pas ceux du mode normal :
 # toute promesse de temps réel se remesure en mode normal (docs/bancs.md).
 #
-#   sudo tools/bench/mode_eco.sh on [--sm=1200] [--pl=150] [--cpu-max=MHz]
+#   sudo tools/bench/mode_eco.sh on [--max] [--sm=1200] [--pl=150] [--cpu-max=MHz] [--cpu-w=W]
 #   sudo tools/bench/mode_eco.sh off
 #   tools/bench/mode_eco.sh status          # « eco … » ou « normal », lu par les bancs
 #
 # --sm : plafond d'horloge SM en MHz (plancher 210 : la carte redescend au repos). À 1200 MHz, une RTX 4070 Ti
 #   reste sous 150 W en charge pleine (déduit de sa courbe tension/fréquence, à vérifier au premier essai avec
 #   « status ») : le plafond de puissance ne sert que de garde-fou et ne fait pas varier l'horloge.
-# --pl : plafond de puissance en W, relevé au minimum que la carte accepte.
+# --pl : plafond de puissance en W, relevé au minimum que la carte accepte (« min » : ce minimum).
+# --cpu-max : plafond de fréquence du processeur en MHz ; --cpu-w : plafond PL1 (RAPL) en W.
+# --max : bridage le plus fort qui fasse encore tourner les tests : SM ≤ 900 MHz, puissance au minimum de la
+#   carte, processeur ≤ 2000 MHz et 35 W (le PL1 d'un i7-10700T). Plus silencieux, mais pas plus économe pour
+#   un lot de travail donné : sous ~2 GHz, une Ada tourne déjà à sa tension plancher, sa consommation ne baisse
+#   plus qu'avec la fréquence, et le reste du PC (~60 W) tourne d'autant plus longtemps. Les tests chronométrés
+#   peuvent dépasser leur délai.
 # Ventilateurs : non pilotés. Le pilote Linux ne les règle que par nvidia-settings sous X avec Coolbits ; à
 # ~150 W la courbe d'usine reste basse d'elle-même.
 # L'état d'avant est gardé dans /run/kirari-eco (effacé au redémarrage, comme les réglages eux-mêmes).
@@ -21,6 +27,8 @@ STATE=/run/kirari-eco
 SM=1200
 PL=150
 CPU_MAX=""
+CPU_W=""
+RAPL=/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw
 
 die() { echo "mode_eco : $*" >&2; exit 1; }
 need_root() { [ "$(id -u)" -eq 0 ] || die "à lancer avec sudo"; }
@@ -44,6 +52,7 @@ status() {
   command -v powerprofilesctl >/dev/null && echo "profil : $(powerprofilesctl get 2>/dev/null || echo ?)"
   local b; b="$(boost_file)"
   [ -n "$b" ] && echo "turbo ($(basename "$b")) : $(cat "$b")"
+  [ -r "$RAPL" ] && echo "processeur : PL1 $(($(cat "$RAPL") / 1000000)) W"
   [ -r /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq ] &&
     echo "processeur : plafond $(($(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq) / 1000)) MHz"
   return 0
@@ -63,6 +72,7 @@ on() {
     command -v powerprofilesctl >/dev/null && echo "profil=$(powerprofilesctl get)"
     local b; b="$(boost_file)"
     [ -n "$b" ] && echo "boost=$b:$(cat "$b")"
+    [ -r "$RAPL" ] && echo "rapl=$(cat "$RAPL")"
   } >"$STATE/sauvegarde"
   for f in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_max_freq; do
     [ -f "$f" ] && echo "$f:$(cat "$f")"
@@ -71,6 +81,7 @@ on() {
   local min_pl
   min_pl="$(gpu_query power.min_limit)"
   min_pl="${min_pl%.*}"
+  [ "$PL" = min ] && PL="$min_pl"
   [ -n "$min_pl" ] && [ "$PL" -lt "$min_pl" ] && PL="$min_pl"
 
   # Persistance : sans elle, le pilote peut oublier les plafonds quand plus aucun client ne tient la carte.
@@ -88,7 +99,12 @@ on() {
     for f in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_max_freq; do echo $((CPU_MAX * 1000)) >"$f"; done
   fi
 
-  echo "eco sm<=${SM}MHz pl=${PL}W cpu=sans-turbo${CPU_MAX:+,<=${CPU_MAX}MHz} depuis $(date -Is)" >"$STATE/mode"
+  if [ -n "$CPU_W" ]; then
+    [ -w "$RAPL" ] || die "plafond RAPL indisponible ($RAPL)"
+    echo $((CPU_W * 1000000)) >"$RAPL"
+  fi
+
+  echo "eco sm<=${SM}MHz pl=${PL}W cpu=sans-turbo${CPU_MAX:+,<=${CPU_MAX}MHz}${CPU_W:+,<=${CPU_W}W} depuis $(date -Is)" >"$STATE/mode"
   chmod 644 "$STATE"/*
   status
 }
@@ -98,14 +114,15 @@ on() {
 off() {
   need_root
   [ -f "$STATE/sauvegarde" ] || { echo "déjà en mode normal"; return 0; }
-  local pm="" pl="" profil="" boost=""
+  local pm="" pl="" profil="" boost="" rapl=""
   while IFS='=' read -r k v; do
-    case "$k" in pm) pm="$v" ;; pl) pl="$v" ;; profil) profil="$v" ;; boost) boost="$v" ;; esac
+    case "$k" in pm) pm="$v" ;; pl) pl="$v" ;; profil) profil="$v" ;; boost) boost="$v" ;; rapl) rapl="$v" ;; esac
   done <"$STATE/sauvegarde"
   nvidia-smi -rgc >/dev/null || true
   [ -n "$pl" ] && { nvidia-smi -pl "$pl" >/dev/null || true; }
   [ "$pm" = Disabled ] && { nvidia-smi -pm 0 >/dev/null || true; }
   [ -n "$profil" ] && { powerprofilesctl set "$profil" || true; }
+  [ -n "$rapl" ] && { echo "$rapl" >"$RAPL" || true; }
   [ -n "$boost" ] && echo "${boost##*:}" >"${boost%:*}"
   while IFS=':' read -r f v; do [ -f "$f" ] && echo "$v" >"$f"; done <"$STATE/plafonds-cpu"
   rm -rf "$STATE"
@@ -116,9 +133,11 @@ cmd="${1:-status}"
 shift || true
 for arg in "$@"; do
   case "$arg" in
+    --max) SM=900; PL=min; CPU_MAX=2000; CPU_W=35 ;;
     --sm=*) SM="${arg#--sm=}" ;;
     --pl=*) PL="${arg#--pl=}" ;;
     --cpu-max=*) CPU_MAX="${arg#--cpu-max=}" ;;
+    --cpu-w=*) CPU_W="${arg#--cpu-w=}" ;;
     *) die "option inconnue : $arg" ;;
   esac
 done
