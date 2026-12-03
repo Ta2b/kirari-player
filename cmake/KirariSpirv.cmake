@@ -44,6 +44,13 @@ if(NOT KIRARI_SPIRV_VAL)
   endif()
   message(STATUS "spirv-val introuvable : les shaders de calcul ne sont pas validés à la construction")
 endif()
+# spirv-opt, au même endroit que spirv-val. Les shaders de KIRARI_SPIRV_OPT_APART sont compilés par glslc sans
+# -O puis optimisés par spirv-opt -O (les mêmes passes) : l'optimiseur intégré au glslc de shaderc 2023.8
+# (Ubuntu 24.04, image de la CI) plante en repliant une instruction de net_conv_c64_wino_f16, alors que
+# spirv-opt, seul, l'optimise. Sans spirv-opt, ils restent non optimisés (le pilote optimise de toute façon).
+find_program(KIRARI_SPIRV_OPT NAMES spirv-opt
+  HINTS "$ENV{VULKAN_SDK}/bin" "${VCPKG_INSTALLED_DIR}/${VCPKG_HOST_TRIPLET}/tools/spirv-tools")
+set(KIRARI_SPIRV_OPT_APART net_conv_c64_wino_f16 CACHE INTERNAL "Shaders optimisés par spirv-opt hors de glslc")
 # En cache : include_guard(GLOBAL) n'exécute ce fichier qu'une fois, et un autre dossier qui
 # appelle kirari_add_spirv ne verrait pas une variable ordinaire posée ici.
 set(KIRARI_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_FILE}" CACHE INTERNAL "Script de conversion SPIR-V vers C++")
@@ -73,12 +80,21 @@ function(_kirari_spirv_command source name defines out_dir out_inc)
     set(validate COMMAND "${KIRARI_SPIRV_VAL}" --target-env "${KIRARI_SPIRV_TARGET_ENV}" "${spv}")
   endif()
   get_filename_component(source_dir "${source}" DIRECTORY)
+  set(glslc_opt -O)
+  set(separate_opt "")
+  if(name IN_LIST KIRARI_SPIRV_OPT_APART)
+    set(glslc_opt "")
+    if(KIRARI_SPIRV_OPT)
+      set(separate_opt COMMAND "${KIRARI_SPIRV_OPT}" --target-env=${KIRARI_SPIRV_TARGET_ENV} -O "${spv}" -o "${spv}")
+    endif()
+  endif()
   add_custom_command(
     OUTPUT "${inc}"
     BYPRODUCTS "${spv}"
-    COMMAND "${KIRARI_GLSLC}" --target-env=${KIRARI_SPIRV_TARGET_ENV} -Werror -O
+    COMMAND "${KIRARI_GLSLC}" --target-env=${KIRARI_SPIRV_TARGET_ENV} -Werror ${glslc_opt}
             -I "${KIRARI_KERNELS_GLSL_DIR}" -I "${source_dir}" ${define_flags}
             -MD -MF "${dep}" -MT "${inc}" -o "${spv}" "${source}"
+    ${separate_opt}
     ${validate}
     COMMAND "${CMAKE_COMMAND}" -DKIRARI_SPIRV_IN=${spv} -DKIRARI_SPIRV_OUT=${inc} -P "${KIRARI_SPIRV_SCRIPT}"
     DEPENDS "${source}" "${KIRARI_KERNELS_GLSL_DIR}/kirari_kernels_spec.glsl" kirari_kernels_glsl_header

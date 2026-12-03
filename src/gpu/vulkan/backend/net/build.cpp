@@ -4,6 +4,7 @@
 #include <chrono>
 #include <format>
 #include <fstream>
+#include <numeric>
 #include <set>
 #include <system_error>
 
@@ -230,20 +231,38 @@ std::expected<ArtifactData, Refusal> build_imported(lower::Graph imported, const
   const std::string scope =
       std::format("{}:{}:{}:{}", request.model_id, request.model_sha256,
                   lower::format_dims(request.input_shape), request.fp16 ? "fp16" : "fp32");
+  // La barre avance au temps que prend chaque couche, pas au nombre de nœuds : seule la première couche d'une
+  // signature se mesure (les suivantes reprennent son choix aussitôt), et sa mesure coûte à peu près ses
+  // candidats × ses éléments de sortie. Avancer par nœud laissait la barre immobile sur les premières
+  // couches, puis la faisait bondir, et le décompte de l'écran de préparation ne pouvait pas la suivre.
+  std::vector<std::vector<KernelChoice>> options(graph->nodes.size());
+  std::vector<double> weights(graph->nodes.size(), 0.0);
+  std::set<std::uint64_t> seen;
+  for (std::size_t k = 0; k < graph->nodes.size(); ++k) {
+    auto found = candidates(*graph, k, profile.target);
+    if (!found) return std::unexpected(found.error());
+    options[k] = std::move(*found);
+    if (tuner == nullptr || options[k].size() == 1 || !seen.insert(layer_signature(*graph, k)).second)
+      continue;
+    const lower::Tensor& y = graph->tensors[graph->nodes[k].outputs[0]];
+    weights[k] = static_cast<double>(options[k].size()) *
+                 static_cast<double>(std::max<std::size_t>(1, y.known ? lower::element_count(y.dims) : 1));
+  }
+  const double total = std::max(std::accumulate(weights.begin(), weights.end(), 0.0), 1.0);
+  double done = 0.0;
   std::vector<KernelChoice> choices;
   choices.reserve(graph->nodes.size());
   for (std::size_t k = 0; k < graph->nodes.size(); ++k) {
     if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "construction arrêtée");
-    auto options = candidates(*graph, k, profile.target);
-    if (!options) return std::unexpected(options.error());
-    if (tuner == nullptr || options->size() == 1) {
-      choices.push_back(options->front());
+    if (tuner == nullptr || options[k].size() == 1) {
+      choices.push_back(options[k].front());
     } else {
-      auto best = tuner->choose(*graph, k, *options, scope, stop);
+      auto best = tuner->choose(*graph, k, options[k], scope, stop);
       if (!best) return std::unexpected(best.error());
       choices.push_back(std::move(*best));
     }
-    progress(0.05F + (0.9F * static_cast<float>(k + 1) / static_cast<float>(graph->nodes.size())),
+    done += weights[k];
+    progress(0.05F + (0.9F * static_cast<float>(done / total)),
              std::format("noyaux : {} / {}", k + 1, graph->nodes.size()));
   }
   auto program = lower(*graph, choices, profile.target);

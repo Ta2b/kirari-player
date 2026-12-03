@@ -184,7 +184,7 @@ TEST_CASE("Réseau : Concat des Conv Nhwc16 écrites dans leur tranche de canaux
     return copy_dispatches(graph, rig.target);
   };
   CHECK(concat_dispatches(true) == 0);
-  CHECK(concat_dispatches(false) == 3);
+  CHECK(concat_dispatches(false) == 1);  // les trois tranches en une passe (net_concat.comp)
 
   const std::vector<kirari::lower::NamedValue> inputs{
       {"x", test_values(kirari::lower::DataType::F32, {1, 5, 13, 17}, 9)}};

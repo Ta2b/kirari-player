@@ -44,6 +44,10 @@ class Lowerer {
   // calcul ou matrices coopératives absents).
   std::expected<void, Refusal> node(std::size_t index, const KernelChoice& choice);
 
+  // Fusions entre nœuds (lower() seulement : l'autotuner chronomètre un nœud seul) : la porte de fin de bloc
+  // de SPAN dans la 3 × 3 c64_wino qui la précède (net/conv_c64_wino.cpp).
+  void fuse_across_nodes() { fuse_ = true; }
+
   Program take() {
     program_.aliases = std::move(aliases_);
     return std::move(program_);
@@ -84,7 +88,7 @@ class Lowerer {
   std::expected<void, Refusal> cum_sum(std::size_t index);
   std::expected<void, Refusal> expand(std::size_t index);
   std::expected<void, Refusal> average_pool(std::size_t index);
-  // Le noyau de la variante choisie : direct, coopmat, coopmat_m8 ou dot4_int8.
+  // Le noyau de la variante choisie : direct, coopmat, coopmat_m8, dot4_int8 ou c64_wino.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
@@ -92,6 +96,8 @@ class Lowerer {
   std::expected<void, Refusal> conv_matrix_m8(std::size_t index, const KernelChoice& choice);
   // Variante dot4_int8, produits scalaires INT8 de quatre octets (net/conv_dot4.cpp).
   std::expected<void, Refusal> conv_dot4(std::size_t index, const KernelChoice& choice);
+  // Variante c64_wino, Winograd F(2,3) vertical des 3 × 3 de 64 canaux (net/conv_c64_wino.cpp).
+  std::expected<void, Refusal> conv_c64_wino(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_transpose(std::size_t index, const KernelChoice& choice);
 
   const lower::Graph& graph_;
@@ -99,6 +105,8 @@ class Lowerer {
   std::vector<lower::Alias> aliases_;
   Program program_;
   std::map<lower::TensorId, std::uint32_t> constants_;  // constantes déjà rangées en blob
+  bool fuse_ = false;
+  std::vector<bool> absorbed_;  // nœuds calculés par la fusion d'un nœud précédent : rien à émettre
 };
 
 // Le programme entier : un choix par nœud, dans l'ordre du graphe, avec les alias que
