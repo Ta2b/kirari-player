@@ -37,11 +37,13 @@ std::expected<void, Refusal> full_flow(std::span<const std::byte> pair) {
   return refuse(RefusalCode::FieldMissing, "GMFlow : la paire au flot entier attendue (half0 et half1)");
 }
 
+// height × width : la fusion ; flow_height × flow_width : GMFlow, la fusion ou le mouvement réduit en 720p.
 struct Geometry {
   int height, width;
+  int flow_height, flow_width;
 
-  int h(int level = 0) const { return height >> level; }
-  int w(int level = 0) const { return width >> level; }
+  int h(int level = 0) const { return flow_height >> level; }
+  int w(int level = 0) const { return flow_width >> level; }
   std::size_t area(int level = 0) const {
     return static_cast<std::size_t>(h(level)) * static_cast<std::size_t>(w(level));
   }
@@ -140,7 +142,8 @@ class Net final : public GmflowPairFlowNet {
                   bool follows) const override {
     const bool reuse_left = std::exchange(features_ready_, false) && follows && features_stream_ == stream;
     void* pictures = at(layout_.pictures);
-    if (const auto e = launch_gmfss_pair_flow_input(stream, frames, g_.height, g_.width, pictures, out.half);
+    if (const auto e = launch_gmfss_pair_flow_input(stream, frames, g_.height, g_.width, pictures, out.half,
+                                                    g_.flow_height, g_.flow_width);
         e != cudaSuccess)
       return e;
     GmflowFeatures features{.quarter = at(layout_.features4),
@@ -154,8 +157,9 @@ class Net final : public GmflowPairFlowNet {
                                     at(layout_.scratch), planar);
         e != cudaSuccess)
       return e;
-    const auto status = launch_gmfss_pair_flow_output(stream, planar, g_.height, g_.width,
-                                                      {out.half[0], out.half[1]}, out.flow, out.metric);
+    const auto status =
+        launch_gmfss_pair_flow_output(stream, planar, g_.height, g_.width, {out.half[0], out.half[1]},
+                                      out.flow, out.metric, g_.flow_height, g_.flow_width);
     features_stream_ = stream;
     quarter_swapped_ = features.quarter_swapped;
     features_ready_ = status == cudaSuccess;
@@ -238,11 +242,18 @@ class Net final : public GmflowPairFlowNet {
 }  // namespace
 
 std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::create(
-    std::span<const std::byte> pair, int height, int width, bool fast) {
+    std::span<const std::byte> pair, int height, int width, bool fast, int flow_height, int flow_width) {
   if (auto full = full_flow(pair); !full) return std::unexpected(std::move(full.error()));
-  const Geometry g{height, width};
+  const bool reduced = flow_height > 0;
+  const Geometry g{.height = height,
+                   .width = width,
+                   .flow_height = reduced ? flow_height : height,
+                   .flow_width = reduced ? flow_width : width};
   if (height < 32 || width < 32 || height > 2176 || width > 3840 || height % 32 != 0 || width % 32 != 0)
     return refuse(RefusalCode::ShapeInvalid, "GMFlow natif : taille du réseau non multiple de 32");
+  if (g.flow_height < 32 || g.flow_width < 32 || g.flow_height > height || g.flow_width > width ||
+      g.flow_height % 32 != 0 || g.flow_width % 32 != 0)
+    return refuse(RefusalCode::ShapeInvalid, "GMFlow natif : taille du mouvement non multiple de 32");
   // GMFlow rapide : toutes les tailles ; ses noyaux f16 n'existent que sur Ada, ailleurs le
   // GMFlow natif ordinaire le remplace sans refus. Les formes spécialisées (1080p) se gardent seules à leur
   // taille.

@@ -131,10 +131,10 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load(
 
 std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_direct(
     std::span<const std::byte> pair, const prepare::GmfssPairNets& nets, int h, int w, cudaStream_t stream,
-    bool feature_reuse, bool fast) {
-  auto flow = GmflowPairFlowNet::create(pair, h, w, fast);
+    bool feature_reuse, bool fast, int motion_height, int motion_width) {
+  auto flow = GmflowPairFlowNet::create(pair, h, w, fast, motion_height, motion_width);
   // GMFlow rapide n'existe que sur Ada : ailleurs, le GMFlow natif ordinaire.
-  if (!flow && fast) flow = GmflowPairFlowNet::create(pair, h, w, false);
+  if (!flow && fast) flow = GmflowPairFlowNet::create(pair, h, w, false, motion_height, motion_width);
   if (!flow) return std::unexpected(std::move(flow.error()));
   std::string error;
   auto net = GmfssPairNativeNet::create(nets, h, w, stream, error, false);

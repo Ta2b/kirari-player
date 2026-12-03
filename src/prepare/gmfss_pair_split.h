@@ -50,6 +50,9 @@ inline constexpr std::string_view kGmfssPairExtension = ".gmfsspair";
 struct GmfssPairManifest {
   int height = 0;
   int width = 0;
+  // La taille où GMFlow estime le mouvement en CUDA direct (mouvement en 720p) ; 0 : celle de la fusion.
+  int motion_height = 0;
+  int motion_width = 0;
   std::vector<std::string> pieces;  // la paire des poids, puis le flot
   std::vector<std::uint64_t> sizes;
   std::vector<std::string> digests;
@@ -69,10 +72,12 @@ inline constexpr std::string_view kGmfssPairDerivation = "natif1";
 // Le flot de la paire pair (la paire FP16, ou FP8 : celle dont TensorRT construit GMFlow) et le manifeste,
 // écrits à côté d'elle ; weights est la paire FP16 dont le natif lit les poids (pair elle-même quand elle est
 // en FP16), dans le même dossier. Ce qui s'y trouve déjà et reste intact est gardé. Rend le chemin du
-// manifeste. Refus : ShapeInvalid (taille), ModelUnreadable, ceux de gmfss_pair_cut et de gmfss_flow_piece,
+// manifeste. motion_height × motion_width (0 : la fusion) entre dans le manifeste et dans son nom.
+// Refus : ShapeInvalid (taille), ModelUnreadable, ceux de gmfss_pair_cut et de gmfss_flow_piece,
 // FileUnwritable.
 std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::filesystem::path& pair,
                                                                 const std::filesystem::path& weights,
-                                                                int height, int width);
+                                                                int height, int width, int motion_height = 0,
+                                                                int motion_width = 0);
 
 }  // namespace kirari::prepare

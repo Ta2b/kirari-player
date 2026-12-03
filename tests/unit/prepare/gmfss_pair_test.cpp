@@ -90,6 +90,20 @@ TEST_CASE("GMFSS natif : le manifeste de la paire se relit, un manifeste abîmé
   GmfssPairManifest odd = m;
   odd.width = 630;
   CHECK_FALSE(parse_gmfss_pair_manifest(format_gmfss_pair_manifest(odd)));  // pas un multiple de 32
+  CHECK(parsed->motion_height == 0);                                        // sans mouvement réduit
+
+  // Le mouvement réduit (en 720p) se relit ; plus grand que la fusion ou hors des multiples de 32, refusé.
+  GmfssPairManifest reduced = m;
+  reduced.motion_height = 256;
+  reduced.motion_width = 448;
+  const auto again = parse_gmfss_pair_manifest(format_gmfss_pair_manifest(reduced));
+  REQUIRE(again);
+  CHECK(again->motion_height == 256);
+  CHECK(again->motion_width == 448);
+  reduced.motion_height = 416;
+  CHECK_FALSE(parse_gmfss_pair_manifest(format_gmfss_pair_manifest(reduced)));
+  reduced.motion_height = 250;
+  CHECK_FALSE(parse_gmfss_pair_manifest(format_gmfss_pair_manifest(reduced)));
 }
 
 TEST_CASE("GMFSS natif : les réseaux de la paire se vérifient, leurs fautes sont refusées",
