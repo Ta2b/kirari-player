@@ -173,6 +173,7 @@ TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "
                                         "layer_stage.cpp",
                                         "chain_upscaler.cpp",
                                         "chapters.cpp",
+                                        "nvidia_generations.cpp",
                                         "fused_choice.cpp",
                                         "engine_install.cpp",
                                         "engine_vendor.cpp",
