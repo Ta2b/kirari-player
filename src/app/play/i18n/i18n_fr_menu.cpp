@@ -127,11 +127,6 @@ constexpr std::array kMenuTexts{
           "La façon de réduire la vidéo avant l'agrandissement. Hermite garde des traits propres, sans halos "
           "; Spline36 garde un peu plus de détails. Impact sur la qualité : mineur. Recommandé : Hermite."},
     Entry{"HDR", "HDR"},
-    Entry{"Auto: HDR when the system is in HDR and the display is bright enough (350 nits). On: HDR whenever "
-          "the system is in HDR. Off: SDR. HDR needs HDR turned on in the system. Recommended: Auto.",
-          "Auto : HDR quand le système est en HDR et que l'écran est assez lumineux (350 nits). Activé : HDR "
-          "dès que le système est en HDR. Désactivé : SDR. Le HDR demande d'activer le HDR dans le système. "
-          "Recommandé : Auto."},
     Entry{"Now: HDR10.", "En ce moment : HDR10."},
     Entry{"Now: SDR.", "En ce moment : SDR."},
     Entry{"Color intensity. Recommended: 100 %.", "L'intensité des couleurs. Recommandé : 100 %."},
@@ -208,11 +203,11 @@ constexpr std::array kMenuTexts{
     Entry{"Opens the engines screen. Playback resumes at the same spot.",
           "Ouvre l'écran des moteurs. La lecture reprend au même endroit."},
     Entry{"Prepares these engines again.", "Prépare de nouveau ces moteurs."},
-    Entry{
-        "In-between frames keep finer lines, for a few percent of speed. Speed: about −3 %. Quality impact: "
-        "minor gain. Recommended: on. RIFE only.",
-        "Les images intermédiaires gardent des traits plus fins, pour quelques pour cent de vitesse. Vitesse "
-        ": environ −3 %. Impact sur la qualité : gain mineur. Recommandé : activé. RIFE seulement."},
+    Entry{"In-between frames keep finer lines: the picture is moved with a sharper filter (Catmull-Rom). "
+          "Speed: about −3 %. Quality impact: minor gain. Recommended: on. RIFE only.",
+          "Les images intermédiaires gardent des traits plus fins : l'image est déplacée avec un filtre plus "
+          "net (Catmull-Rom). Vitesse : environ −3 %. Impact sur la qualité : gain mineur. Recommandé : "
+          "activé. RIFE seulement."},
     Entry{"Motion precision", "Précision du mouvement"},
     Entry{"Full", "Pleine"},
     Entry{"720p", "720p"},

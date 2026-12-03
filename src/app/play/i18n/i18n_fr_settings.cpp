@@ -126,6 +126,7 @@ constexpr std::array kSettingsPages{
     Entry{"Sharpness: {} %", "Netteté : {} %"},
     Entry{"Video", "Vidéo"},
     Entry{"Display", "Affichage"},
+    Entry{"OLED screen", "Écran OLED"},
     Entry{"Auto ({})", "Auto ({})"},
     Entry{"Auto (calibrated)", "Auto (calibré)"},
     Entry{"General", "Général"},

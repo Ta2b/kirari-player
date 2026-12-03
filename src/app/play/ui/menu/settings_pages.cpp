@@ -191,7 +191,13 @@ void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::ve
   }
 }
 
+// Le soin d'un écran OLED : vrai noir et son seuil, barre cachée en pause, cadence fixe sous VRR.
+static void oled_section(PlaySettings& d, const SettingsChoices& choices);
+
 void display_section(PlaySettings& d, const SettingsChoices& choices) {
+  // L'image d'un côté, le soin de l'écran de l'autre, comme les encadrés de Dolphin.
+  if (!panel::begin_boxes()) return;
+  panel::next_box();
   section(i18n::tr("Display"));
   if (ImGui::BeginCombo(panel::left(i18n::tr("Scaler")).c_str(),
                         std::string(label(d.final_scaler)).c_str())) {
@@ -217,6 +223,13 @@ void display_section(PlaySettings& d, const SettingsChoices& choices) {
       {.body = i18n::tr("Smooths visible steps in skies and dark gradients. Can soften fine grain. "
                         "Speed: minor cost. Quality impact: minor; can soften fine grain. Recommended: "
                         "off.")});
+  panel::next_box();
+  oled_section(d, choices);
+  panel::end_boxes();
+}
+
+static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
+  section(i18n::tr("OLED screen"));
   if (ImGui::BeginCombo(panel::left(i18n::tr("True black")).c_str(),
                         std::string(label(d.oled_black)).c_str())) {
     for (int i = 0; i < kOledBlackCount; ++i) {
@@ -239,12 +252,11 @@ void display_section(PlaySettings& d, const SettingsChoices& choices) {
   // barre se grisent ailleurs ; la cadence fixe ne sert qu'avec le VRR.
   const bool oled =
       d.oled_black == OledBlack::On || (d.oled_black == OledBlack::Auto && choices.display_oled);
-  ImGui::BeginDisabled(!oled);
-  grade_slider(i18n::tr("Threshold (code steps)"), d.oled_black_steps, render::grade_limits::kBlackSteps);
-  panel::live_preview();
-  ImGui::EndDisabled();
-  note((i18n::tr("Display: ") + choices.display_text).c_str());
-  if (!choices.black_status.empty()) note(choices.black_status.c_str());
+  // Le seuil ne se montre que là où il agit.
+  if (oled) {
+    grade_slider(i18n::tr("Threshold (code steps)"), d.oled_black_steps, render::grade_limits::kBlackSteps);
+    panel::live_preview();
+  }
   panel::check(
       i18n::tr("Hide the bar when paused (burn-in)"), d.oled_care, kDefaults.oled_care,
       {.body = i18n::tr("On an OLED display, the bar fades after 20 s of pause. Recommended: on."),
@@ -255,6 +267,9 @@ void display_section(PlaySettings& d, const SettingsChoices& choices) {
                         "flickering. Costs a little card work. Speed: one more composition per refresh. "
                         "Recommended: off; on if dark scenes flicker."),
        .unavailable = panel::unless(choices.display_vrr, i18n::tr("the display has no VRR"))});
+  // L'état, en fin d'encadré et en gris : ce que le lecteur sait de l'écran et ce qu'il en fait.
+  note((i18n::tr("Display: ") + choices.display_text).c_str());
+  if (!choices.black_status.empty()) note(choices.black_status.c_str());
 }
 
 }  // namespace kirari::app::play
