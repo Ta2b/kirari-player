@@ -168,6 +168,18 @@ void announce_start(Player& p, std::int64_t start_us, std::int64_t duration_us) 
                            host_now_us());
 }
 
+// L'écran avant la première image : le dossier des LUT de l'utilisateur (créé dès le premier lancement : il
+// n'a qu'à y déposer ses .cube), les looks, le grade, la finition et le grain.
+void prepare_screen(Player& p, const PlaySettings& settings, const render::GradeChoice& grade) {
+  std::error_code made;
+  std::filesystem::create_directories(paths::luts(p.paths), made);
+  if (std::ranges::any_of(look_slots(settings), [](const LookLayer& l) { return !l.key.empty(); }))
+    apply_looks(p.screen, settings, paths::luts(p.paths));
+  p.screen.set_grade(grade);
+  p.screen.set_finish(settings.final_scaler, settings.deband, settings.sharpness);
+  p.screen.set_grain(settings.grain);
+}
+
 }  // namespace
 
 // Le démontage qui suit se compte en secondes (jointure des fils, attente du GPU, moteurs TensorRT) :
@@ -345,16 +357,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   session_config.vsync_index = options.vsync_index;
   session_config.header = {label_text};
   session_config.tracks = (*pipeline)->describe();
-  {
-    // Le dossier des LUT de l'utilisateur existe dès le premier lancement : il n'a qu'à y déposer ses .cube.
-    std::error_code made;
-    std::filesystem::create_directories(paths::luts(p.paths), made);
-  }
-  if (std::ranges::any_of(look_slots(settings), [](const LookLayer& l) { return !l.key.empty(); }))
-    apply_looks(p.screen, settings, paths::luts(p.paths));
-  p.screen.set_grade(grade_of(settings, auto_peak, {}, {}, source_hdr, white));
-  p.screen.set_finish(settings.final_scaler, settings.deband, settings.sharpness);
-  p.screen.set_grain(settings.grain);
+  prepare_screen(p, settings, grade_of(settings, auto_peak, {}, {}, source_hdr, white));
   session_config.output = output_text(out, settings, source_hdr);
   session_config.display_period_us = display_period_us(out.window());
   const std::int64_t bench_period_us = session_config.display_period_us;
