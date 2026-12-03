@@ -20,7 +20,9 @@
 #include <vector>
 
 #include "gpu/backend.h"
+#include "gpu/nvidia/kernels/conv/bench.h"
 #include "gpu/nvidia/nets/drba/net.h"
+#include "gpu/nvidia/nets/rife/net.h"
 #include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/trt/engine.h"
 #include "gpu/nvidia/verdict/keys.h"
@@ -53,9 +55,12 @@ class DrbaFusedEngine final : public Engine {
   static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> load(
       nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const DrbaFusedKey& key,
       const std::shared_ptr<SharedActivations>& shared, std::span<const RifeNativeConv> native_tail);
+  // « Toujours utiliser CUDA natif » : sans moteur TensorRT. En 1920×1088 à réduction 4, les noyaux dédiés ;
+  // à toute autre taille, le moteur de convolution commun (generic).
   static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> load_cuda(
       const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
       const std::array<RifeNativePiece, 4>& recipe, bool ada);
+  bool generic() const { return generic_ != nullptr; }
   ~DrbaFusedEngine() override;
   DrbaFusedEngine(const DrbaFusedEngine&) = delete;
   DrbaFusedEngine& operator=(const DrbaFusedEngine&) = delete;
@@ -114,12 +119,20 @@ class DrbaFusedEngine final : public Engine {
                                                       std::span<const RifeNativeConv> recipe);
 
   void set_layout();
+  static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> load_generic(
+      const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
+      const std::array<RifeNativePiece, 4>& recipe);
+  std::expected<void, Refusal> encode_generic(cudaStream_t stream, std::byte* base);
+  std::expected<void, Refusal> block_generic(cudaStream_t stream, std::byte* base, int block);
   std::unique_ptr<TrtEngine> encode_;
   std::unique_ptr<DrbaBatchEncoder> cuda_encode_;
   std::array<std::unique_ptr<DrbaCoarseNative>, 2> coarse_;
   std::size_t cuda_encode_offset_ = 0;
   std::array<std::unique_ptr<TrtEngine>, kernels::kDrbaFusedBlocks> blocks_;
   std::unique_ptr<DrbaTailNative> tail_;
+  // Le chemin direct générique : le réseau, sa zone de travail et les entrées et sorties par pixel.
+  std::unique_ptr<RifeNativeNet> generic_;
+  conv_native::Buffer generic_workspace_, generic_in_, generic_out_;
   std::string tail_notice_;
   kernels::DrbaFusedPlan plan_;
   int height_ = 0;

@@ -446,16 +446,14 @@ void note_drba_fallback(const std::optional<DrbaModel>& found, int work_height) 
 
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_cuda(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::optional<DrbaModel>& found,
-    int work_width, int work_height, int& align, PrecisionTier tier, DrbaFusedUse* fused) {
-  if (!found || tier != PrecisionTier::Balanced)
+    int work_width, int work_height, int& align, DrbaFusedUse* fused) {
+  // Toutes les tailles et tous les crans : les noyaux dédiés en 1920×1088, le moteur commun ailleurs, leurs
+  // sommes fixées (le cran de précision ne vaut que pour TensorRT).
+  if (!found)
     return std::unexpected(
-        Refusal{RefusalCode::FormatUnsupported,
-                "DistilDRBA CUDA direct : poids officiels et précision Équilibre attendus"});
+        Refusal{RefusalCode::FormatUnsupported, "DistilDRBA CUDA direct : poids introuvables"});
   align = found->align;
   const auto g = kernels::rife_geometry(work_width, work_height, align);
-  if (g.padded_width != 1920 || g.padded_height != 1088)
-    return std::unexpected(
-        Refusal{RefusalCode::ShapeInvalid, "DistilDRBA CUDA direct : taille 1920×1088 attendue"});
   const gpu::Shape shape{.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}};
   auto manifest = prepare::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height,
                                              g.padded_width);
@@ -480,7 +478,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   std::optional<DrbaModel> found = find_distil_drba(dirs, drba_half_flow(work_height));
   note_drba_fallback(found, work_height);
   if ((init.trials & gpu::kRifeCudaDirect) != 0 && backend.capabilities().name == "tensorrt")
-    return prepare_distil_cuda(p, init, backend, found, work_width, work_height, align, tier, fused);
+    return prepare_distil_cuda(p, init, backend, found, work_width, work_height, align, fused);
   if (found && tier != PrecisionTier::Balanced) {
     // Le cran rendu décide du fusionné, pas le cran demandé (A31-06, A31-07 : fused_choice.h).
     const DrbaTier plan =
