@@ -56,6 +56,13 @@ layout(constant_id = 30) const uint PAIRS = 2;      // paires de lignes de sorti
 layout(constant_id = 32) const uint CG = 2;         // parts des 64 canaux de sortie (sous-groupes par paire)
 layout(constant_id = 33) const uint SPACE = 0;      // DepthToSpace fondu : blocs de SPACE × SPACE
 layout(constant_id = 34) const uint SPACE_CRD = 0;  // 1 : ordre CRD, 0 : DCR
+// 1 : la porte de fin de bloc de SPAN fondue (net/conv_c64_wino.cpp, c64_wino_gate) ; res est alors r, ni
+// résiduel ni porte de la 3 × 3 (RESIDUAL = 0), ni DepthToSpace.
+layout(constant_id = 35) const uint GATE = 0;
+layout(constant_id = 36) const uint G_ACT = 0;
+layout(constant_id = 37) const float G_ALPHA = 0.0;
+layout(constant_id = 38) const float G_LO = 0.0;
+layout(constant_id = 39) const float G_HI = 0.0;
 
 const uint TW = 32u;                 // colonnes de sortie d'un groupe
 const uint HW = TW + 2u;             // colonnes de la fenêtre
@@ -74,6 +81,8 @@ layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
 layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
 KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
+layout(std430, binding = 6) readonly buffer GateW { float16_t w[]; } gate_w;  // GATE : [cin][cout], 64 × 64
+layout(std430, binding = 7) readonly buffer GateB { float v[]; } gate_b;
 
 // La fenêtre, puis les quatre plans de sommes : la même mémoire, l'une après l'autre.
 shared uvec4 scratch[SCRATCH];
@@ -169,13 +178,73 @@ void main() {
     [[unroll]] for (uint line = 0u; line < 2u; ++line) {
       const uint y = oy + line;
       if (y >= HOUT) break;
+      vec2 out2;
       [[unroll]] for (uint c = 0u; c < 2u; ++c) {
         const uint co = e % 64u + c;
         float v = lines[line][c] + bias.v[co];
         if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox));
         v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
         if (RESIDUAL == 2u) v *= source_at(n, co, y, ox) + KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox));
-        KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, y, ox), v)
+        out2[c] = v;
+        if (GATE == 0u) KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, y, ox), v)
+      }
+      // GATE : la sortie de la 3 × 3, arrondie en float16 comme le tenseur qu'elle remplace, au plan de sa
+      // ligne (les plans 0 et 1, que ce fil vient de lire au même indice).
+      if (GATE == 1u) {
+        const uint at = line * PLANE + e;
+        scratch[at / 8u][(at % 8u) / 2u] = packHalf2x16(clamp(out2, vec2(-65504.0), vec2(65504.0)));
+      }
+    }
+  }
+  if (GATE == 0u) return;
+
+  // Porte de fin de bloc de SPAN (le mode kGate des noyaux CUDA, nets/span/native.cuh) : la Conv 1 × 1
+  // suivante lit v dans la mémoire partagée, puis sortie = activation(W1·v + b1) × (v + r).
+  barrier();
+  WINO_C point[2u * FM * FN];
+  [[unroll]] for (uint i = 0u; i < 2u * FM * FN; ++i) point[i] = WINO_C(0.0);
+  [[unroll]] for (uint k = 0u; k < 64u; k += 16u) {
+    [[unroll]] for (uint j = 0u; j < FN; ++j) {
+      WINO_B b;
+      coopMatLoad(b, gate_w.w, k * 64u + (nc + j) * 16u, 64u, gl_CooperativeMatrixLayoutRowMajor);
+      [[unroll]] for (uint line = 0u; line < 2u; ++line) {
+        [[unroll]] for (uint m = 0u; m < FM; ++m) {
+          WINO_A a;
+          coopMatLoad(a, scratch, (line * PLANE + (pair * TW + m * 16u) * 64u + k) / 8u, 8u,
+                      gl_CooperativeMatrixLayoutRowMajor);
+          point[(line * FM + m) * FN + j] = coopMatMulAdd(a, b, point[(line * FM + m) * FN + j]);
+        }
+      }
+    }
+  }
+  // Les plans 2 et 3 (sommes s2 et s3) ont été lus par tous avant la barrière.
+  [[unroll]] for (uint line = 0u; line < 2u; ++line) {
+    [[unroll]] for (uint m = 0u; m < FM; ++m) {
+      [[unroll]] for (uint j = 0u; j < FN; ++j) {
+        WINO_C s = point[(line * FM + m) * FN + j];
+        for (int e = 0; e < s.length(); ++e) s[e] = clamp(s[e], float16_t(-60000.0), float16_t(60000.0));
+        coopMatStore(s, scratch, ((line + 2u) * PLANE + (pair * TW + m * 16u) * 64u + (nc + j) * 16u) / 8u, 8u,
+                     gl_CooperativeMatrixLayoutRowMajor);
+      }
+    }
+  }
+  barrier();
+  for (uint i = gl_LocalInvocationIndex; i < PLANE / 2u; i += gl_WorkGroupSize.x) {
+    const uint e = 2u * i;
+    const uint q = e / 64u;
+    const uint ox = x0 + q % TW;
+    const uint oy = y0 + (q / TW) * 2u;
+    if (ox >= WOUT || oy >= HOUT) continue;
+    [[unroll]] for (uint line = 0u; line < 2u; ++line) {
+      const uint y = oy + line;
+      if (y >= HOUT) break;
+      const vec2 v = sums_at(line, e);
+      const vec2 p = sums_at(line + 2u, e);
+      [[unroll]] for (uint c = 0u; c < 2u; ++c) {
+        const uint co = e % 64u + c;
+        const float g = net_activate(G_ACT, p[c] + gate_b.v[co], G_ALPHA, G_LO, G_HI, 0.0);
+        const float o = g * (v[c] + KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox)));
+        KIRARI_STORE(dst, TY, t_index(yd, n, co, y, ox), o)
       }
     }
   }

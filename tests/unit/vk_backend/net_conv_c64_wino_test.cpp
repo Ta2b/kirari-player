@@ -7,6 +7,7 @@
 #include <map>
 #include <span>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -54,6 +55,33 @@ ModelBuilder body_model(std::int64_t c, std::int64_t h, std::int64_t w) {
   m.node("Conv", {"r2", "w3", "b3"}, {"c3"}, {same}).node("Add", {"c3", "r2"}, {"s3"});
   m.node("Sigmoid", {"s3"}, {"g"}).output("s3", kirari::lower::onnx::kFloat16);
   m.output("g", kirari::lower::onnx::kFloat16);
+  return m;
+}
+
+// La fin de bloc de SPAN : c3 = Conv 3 × 3, puis (c3 + r2) × sigmoïde(Conv 1 × 1 (c3)), que l'optimiseur
+// range en une Conv 1 × 1 à porte ; une 3 × 3 relit la sortie de la porte (le plan mémoire ne doit pas la
+// ranger sur r2).
+ModelBuilder gate_model(std::int64_t h, std::int64_t w) {
+  ModelBuilder m;
+  m.input("x", {1, 16, h, w}, kirari::lower::onnx::kFloat16);
+  add_weight(m, "w1", {64, 16, 3, 3}, true, 51);
+  add_weight(m, "b1", {64}, true, 52);
+  add_weight(m, "w2", {64, 64, 3, 3}, true, 53, 0.1F);
+  add_weight(m, "b2", {64}, true, 54);
+  add_weight(m, "w3", {64, 64, 3, 3}, true, 55, 0.1F);
+  add_weight(m, "b3", {64}, true, 56);
+  add_weight(m, "w4", {64, 64, 1, 1}, true, 57, 0.2F);
+  add_weight(m, "b4", {64}, true, 58);
+  add_weight(m, "w5", {64, 64, 3, 3}, true, 59, 0.1F);
+  add_weight(m, "b5", {64}, true, 60);
+  const auto same = attr_ints("pads", {1, 1, 1, 1});
+  m.node("Conv", {"x", "w1", "b1"}, {"c1"}, {same}).node("Relu", {"c1"}, {"r1"});
+  m.node("Conv", {"r1", "w2", "b2"}, {"c2"}, {same}).node("Relu", {"c2"}, {"r2"});
+  m.node("Conv", {"r2", "w3", "b3"}, {"c3"}, {same});
+  m.node("Conv", {"c3", "w4", "b4"}, {"c4"}).node("Sigmoid", {"c4"}, {"a"});
+  m.node("Add", {"c3", "r2"}, {"s"}).node("Mul", {"s", "a"}, {"g"});
+  m.node("Conv", {"g", "w5", "b5"}, {"c5"}, {same}).node("Relu", {"c5"}, {"y"});
+  m.output("y", kirari::lower::onnx::kFloat16);
   return m;
 }
 
@@ -107,6 +135,29 @@ TEST_CASE("Réseau : mémoire partagée de c64_wino égale à celle de son modul
   CHECK(vk::net::detail::c64_wino_shared_bytes(2) <= rtx_target().max_shared_memory);
 }
 
+TEST_CASE("Réseau : la porte de SPAN fondue dans la 3 × 3 c64_wino qui la précède",
+          "[vk_backend][conv][wino64]") {
+  const kirari::lower::Graph graph = build(gate_model(13, 37));
+  const vk::net::Target target = rtx_target();
+  std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
+  std::size_t wino = 0;
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+    const auto options = require_value(vk::net::candidates(graph, k, target));
+    const auto found = std::ranges::find_if(options, is_wino);
+    if (found == options.end()) continue;
+    choices[k] = *found;
+    ++wino;
+  }
+  REQUIRE(wino == 3);  // c2, c3 et c5
+  const vk::net::Program program = require_value(vk::net::lower(graph, choices, target));
+  // Une Conv de moins à émettre : la porte, calculée par c3 (constante 35 à 1).
+  CHECK(program.dispatches.size() + 1 == graph.nodes.size());
+  const auto fused = std::ranges::count_if(program.dispatches, [](const vk::net::Dispatch& d) {
+    return d.shader == vk::net::detail::kC64WinoShader && d.constants.size() == 40 && d.constants[35] == 1U;
+  });
+  CHECK(fused == 1);
+}
+
 // Sommes en float16 : l'écart de coopmat_acc16, plus large que kFp16.
 TEST_CASE("Réseau : c64_wino contre l'interpréteur sur l'appareil", "[vk_backend][net][conv][wino64]") {
   NetRig rig = make_net_rig();
@@ -116,9 +167,13 @@ TEST_CASE("Réseau : c64_wino contre l'interpréteur sur l'appareil", "[vk_backe
     return;
   }
   constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
-  for (const auto& [h, w] : {std::pair<std::int64_t, std::int64_t>{13, 37}, {8, 64}, {5, 3}}) {
-    INFO(h << " × " << w);
-    const kirari::lower::Graph graph = build(body_model(64, h, w));
+  for (const auto& [h, w, gated] : {std::tuple<std::int64_t, std::int64_t, bool>{13, 37, false},
+                                    {8, 64, false},
+                                    {5, 3, false},
+                                    {13, 37, true},
+                                    {6, 32, true}}) {
+    INFO(h << " × " << w << (gated ? ", porte" : ""));
+    const kirari::lower::Graph graph = build(gated ? gate_model(h, w) : body_model(64, h, w));
     const std::vector<kirari::lower::NamedValue> inputs{
         {"x", test_values(kirari::lower::DataType::F16, {1, 16, h, w}, 41)}};
     const auto defaults = require_value(vk::net::default_choices(graph, rig.target));
@@ -131,5 +186,12 @@ TEST_CASE("Réseau : c64_wino contre l'interpréteur sur l'appareil", "[vk_backe
         check_graph(rig, graph, inputs, kSums16, choices);
       }
     }
+    // Toutes les couches éligibles à la fois : la porte fondue entre deux c64_wino.
+    std::vector<vk::net::KernelChoice> all = defaults;
+    for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+      const auto options = require_value(vk::net::candidates(graph, k, rig.target));
+      if (const auto found = std::ranges::find_if(options, is_wino); found != options.end()) all[k] = *found;
+    }
+    check_graph(rig, graph, inputs, kSums16, all);
   }
 }

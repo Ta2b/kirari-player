@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstring>
+#include <optional>
+#include <span>
 #include <string>
 #include <variant>
 
@@ -79,6 +82,41 @@ void add_c64_wino_candidates(const lower::Graph& graph, const lower::Node& node,
   }
 }
 
+std::optional<std::size_t> c64_wino_gate(const lower::Graph& graph, std::size_t node,
+                                         std::span<const lower::Alias> aliases) {
+  const lower::Node& n = graph.nodes[node];
+  const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
+  const lower::TensorId v = n.outputs[0];
+  if (attrs.epilogue.residual || attrs.epilogue.gate || attrs.epilogue.space > 1 ||
+      std::ranges::contains(graph.outputs, v) ||
+      (!aliases.empty() && aliases[v].parent != lower::kNoTensor) ||
+      std::ranges::any_of(aliases, [&](const lower::Alias& a) { return a.parent == v; }))
+    return std::nullopt;
+  std::optional<std::size_t> reader;
+  for (std::size_t k = node + 1; k < graph.nodes.size(); ++k) {
+    if (std::ranges::contains(graph.nodes[k].inputs, v)) {
+      if (reader) return std::nullopt;  // v lue ailleurs : elle doit exister
+      reader = k;
+    }
+  }
+  if (!reader) return std::nullopt;
+  const lower::Node& g = graph.nodes[*reader];
+  const auto* ga = std::get_if<lower::ConvAttrs>(&g.attrs);
+  if (g.op != lower::OpKind::Conv || ga == nullptr || !ga->epilogue.gate || ga->epilogue.residual ||
+      ga->epilogue.space > 1 || ga->epilogue.act == lower::Activation::PRelu || ga->group != 1 ||
+      ga->in_quant > 0.0F || ga->out_quant > 0.0F || g.inputs[lower::kConvX] != v ||
+      !has_input(g, lower::kConvResidual) || g.inputs[lower::kConvResidual] == v)
+    return std::nullopt;
+  const lower::Tensor* w = constant_input(graph, g, lower::kConvW);
+  const auto win = conv_window(graph, g);
+  const lower::Tensor& out = graph.tensors[g.outputs[0]];
+  if (w == nullptr || w->dims != lower::Dims{kChannels, kChannels, 1, 1} || !win || win->kh != 1 ||
+      win->kw != 1 || win->sh != 1 || win->sw != 1 || win->pt != 0 || win->pl != 0 || !out.known ||
+      out.dims != graph.tensors[v].dims)
+    return std::nullopt;
+  return reader;
+}
+
 std::vector<std::byte> c64_wino_weights(const lower::Tensor& w) {
   const lower::Dims& d = w.dims;  // [cout][cin][3][3]
   std::vector<std::byte> out(static_cast<std::size_t>(12) * kChannels * kChannels * 2);
@@ -118,9 +156,13 @@ std::expected<void, Refusal> Lowerer::conv_c64_wino(std::size_t index, const Ker
   if (!detail::tuning_fits(target_, pairs, parts))
     return detail::refuse_node(RefusalCode::InputMismatch, n, "réglage c64_wino hors de ses bornes");
   const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
+  // La porte de fin de bloc qui suit, fondue (lower() seulement) : la sortie est la sienne.
+  const std::optional<std::size_t> gate =
+      fuse_ ? detail::c64_wino_gate(graph_, index, aliases_) : std::optional<std::size_t>{};
+  const lower::Node* g = gate ? &graph_.nodes[*gate] : nullptr;
   auto x = bind(n.inputs[lower::kConvX]);
   if (!x) return std::unexpected(x.error());
-  auto y = bind(n.outputs[0]);
+  auto y = bind(g != nullptr ? g->outputs[0] : n.outputs[0]);
   if (!y) return std::unexpected(y.error());
   const Desc4 yc =
       detail::result_desc(y->desc, attrs.epilogue);  // forme calculée, avant le DepthToSpace fondu
@@ -144,28 +186,59 @@ std::expected<void, Refusal> Lowerer::conv_c64_wino(std::size_t index, const Ker
     e.residual = attrs.epilogue.gate ? 2U : 1U;
     residual = r->binding;
   }
+  Binding gate_w{};
+  Binding gate_b{};
+  std::array<std::uint32_t, 5> gate_constants{};  // GATE, G_ACT, G_ALPHA, G_LO, G_HI
+  if (g != nullptr) {
+    const auto& ga = std::get<lower::ConvAttrs>(g->attrs);
+    auto r = bind(g->inputs[lower::kConvResidual]);
+    if (!r) return std::unexpected(r.error());
+    e.tr = r->type;
+    e.lr = r->desc.order;
+    e.crp = r->desc.cp;
+    residual = r->binding;
+    gate_constants = {
+        1, static_cast<std::uint32_t>(ga.epilogue.act), std::bit_cast<std::uint32_t>(ga.epilogue.alpha),
+        std::bit_cast<std::uint32_t>(ga.epilogue.lo), std::bit_cast<std::uint32_t>(ga.epilogue.hi)};
+    gate_w = {.kind = BindingKind::Blob,
+              .index = add_blob(matrix_weights(*detail::constant_input(graph_, *g, lower::kConvW),
+                                               detail::kChannels, detail::kChannels))};
+    gate_b = {.kind = BindingKind::Blob,
+              .index = add_blob(
+                  channel_floats(detail::constant_input(graph_, *g, lower::kConvB), detail::kChannels))};
+  }
   Binding slope{};
   if (attrs.epilogue.act == lower::Activation::PRelu) {
     const lower::Tensor* s = detail::constant_input(graph_, n, lower::kConvSlope);
     if (s == nullptr) return detail::refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
     slope = {.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, yc.c))};
   }
-  // Constantes 30 à 34 du noyau : PAIRS, WG, CG, SPACE, SPACE_CRD.
+  // Constantes 30 à 39 du noyau : PAIRS, WG, CG, SPACE, SPACE_CRD, puis GATE et l'activation de la porte.
   std::vector<std::uint32_t> constants = detail::conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);
   constants.push_back(pairs);
   constants.push_back(pairs * parts * detail::kSubgroup);
   constants.push_back(parts);
   for (const std::uint32_t c : detail::space_constants(attrs.epilogue)) constants.push_back(c);
+  constants.insert(constants.end(), gate_constants.begin(), gate_constants.end());
   const Binding w{
       .kind = BindingKind::Blob,
       .index = add_blob(detail::c64_wino_weights(*detail::constant_input(graph_, n, lower::kConvW)))};
   const Binding b{.kind = BindingKind::Blob,
                   .index = add_blob(channel_floats(detail::constant_input(graph_, n, lower::kConvB), yc.c))};
   emit(index, std::string(detail::kC64WinoShader), std::move(constants),
-       {x->binding, w, b, slope, residual, y->binding}, {},
+       {x->binding, w, b, slope, residual, y->binding, gate_w, gate_b}, {},
        {detail::div_up(yc.w, detail::kTileWidth), detail::div_up(yc.h, 2 * pairs), x->desc.n});
   // Un sous-groupe par paire de lignes et part de canaux : 32 invocations exigées.
   if (target_.subgroup_size != detail::kSubgroup) program_.dispatches.back().subgroup = detail::kSubgroup;
+  if (g != nullptr) {
+    // La porte n'émet plus rien. La sortie de la 3 × 3, jamais écrite, se range dans celle de la porte : sa
+    // vie commence ainsi dès ce nœud, et le plan mémoire ne lui donne pas la place d'un tenseur que ce
+    // dispatch lit encore.
+    absorbed_.resize(graph_.nodes.size(), false);
+    absorbed_[*gate] = true;
+    aliases_.resize(graph_.tensors.size());
+    aliases_[n.outputs[0]] = {.parent = g->outputs[0]};
+  }
   return {};
 }
 
