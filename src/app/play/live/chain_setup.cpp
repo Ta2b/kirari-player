@@ -700,6 +700,9 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
     return stage_refused(
         Refusal{RefusalCode::FieldMissing, "GMFSS seul : aucun moteur GMFSS ni RIFE de repli chargé"},
         ChainStage::Motion);
+  // GMFSS seul gagne aux trois voies (−3,6 % par instant sur une 4070 Ti, trois séries) ; --one-lane garde
+  // une seule voie, pour profiler.
+  if (c.gmfss_use == GmfssUse::Only && !p.options.one_lane) c.one_lane = false;
   settle_shot_plan(c);
   return std::optional<ChainEngines>(std::move(c));
 }
