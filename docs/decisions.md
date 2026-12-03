@@ -22,7 +22,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | Branches au nom clair, sans chiffres ni nom d'agent ; anciennes branches en étiquettes `archive/*` | 2 décembre 2026 |
 | Graphe compilé de la chaîne avant Vulkan ; Vulkan au niveau du natif après la fin du plan ; mesures Windows à la toute fin | Tatoub, 2 décembre 2026 |
 | Plan élargi : UI/UX, fin de la refonte, Vulkan, éclats et lumières, export, relecture finale ; mesures Windows hors plan (`a-faire-1-0.md`) | Tatoub, 3 décembre 2026 |
-| Vulkan reste en GLSL : les recettes du natif s'y portent ; Slang seulement par un essai borné (à recette égale, +8 à +19 % de temps mesurés sur RTX 4070 Ti) ; un socle sans matrices coopératives | Tatoub, 3 décembre 2026 |
+| Vulkan reste en GLSL : les recettes du natif s'y portent ; Slang seulement par un essai borné (à recette égale, +8 à +19 % de temps mesurés sur RTX 4070 Ti), son SPIR-V passé par spirv-opt ; s'il entre, les sources `.slang` sont livrées et compilées à la construction, jamais de SPIR-V déjà compilé ; un socle sans matrices coopératives | Tatoub, 3 décembre 2026 |
 | Blanc des surfaces en Auto : deux fois le blanc SDR du système | Tatoub, #1143, 3 décembre 2026 |
 | Accueil : liste « Reprendre » (six vidéos, temps restant), lue sans toucher au disque ; un fichier absent se dit au clic, sans être retiré seul ; seuils de reprise inchangés (comme Kodi et Jellyfin) | 3 décembre 2026 |
 | Export : grain AV1 retiré au décodage et remis par libplacebo comme à l'écran ; pas de paramètres de grain portés dans le fichier (SVT-AV1, NVENC, AFGS1) | 3 décembre 2026 |
