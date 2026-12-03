@@ -305,6 +305,14 @@ void note_drba_fused(ChainEngines& c, const DrbaFusedUse& fused, bool tried) {
     log_channel("app")->warn("DistilDRBA fusionné indisponible ({}) : DistilDRBA entier", fused.declined);
 }
 
+// GMFSS seul gagne aux trois voies (−3,6 % par instant sur une 4070 Ti, trois séries) ; --one-lane garde
+// une seule voie, pour profiler.
+// Puis le plan par plan (settle_shot_plan).
+void settle_chain(ChainEngines& c, const PlayOptions& o) {
+  if (c.gmfss_use == GmfssUse::Only && !o.one_lane) c.one_lane = false;
+  settle_shot_plan(c);
+}
+
 // Les options d'essai que la chaîne porte telles quelles.
 void take_trials(ChainEngines& c, const PlayOptions& o) {
   // Une seule voie par défaut : sur une 4070 Ti (SPAN ×2 vers la 4K, RIFE ×8, look en table), Vulkan fait
@@ -700,7 +708,7 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
     return stage_refused(
         Refusal{RefusalCode::FieldMissing, "GMFSS seul : aucun moteur GMFSS ni RIFE de repli chargé"},
         ChainStage::Motion);
-  settle_shot_plan(c);
+  settle_chain(c, p.options);
   return std::optional<ChainEngines>(std::move(c));
 }
 

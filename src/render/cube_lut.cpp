@@ -76,6 +76,12 @@ bool read_triple(std::string_view text, float (&out)[3]) {
   return core::trim(text).empty();
 }
 
+// Un écart infini écrirait « inf » dans le shader (qui ne compile plus) ; presque nul, un noir donnerait 0/0.
+bool domain_usable(float lo, float hi) {
+  const float span = hi - lo;
+  return std::isfinite(lo) && std::isfinite(hi) && std::isfinite(span) && span >= 1e-6F;
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -146,8 +152,8 @@ std::expected<CubeLut, Refusal> parse_cube(std::string_view text) {
     if (lut.rgb.size() >= expected * 3)
       return std::unexpected(refused(std::format("plus de {} lignes de données", expected)));
     for (int c = 0; c < 3; ++c) {
-      if (!(domain_max[c] > domain_min[c]))
-        return std::unexpected(refused("DOMAIN_MAX doit dépasser DOMAIN_MIN"));
+      if (!domain_usable(domain_min[c], domain_max[c]))
+        return std::unexpected(refused("DOMAIN_MAX doit dépasser DOMAIN_MIN d'au moins 1e-6"));
       lut.rgb.push_back(rgb[c]);  // le domaine vaut pour l'entrée, pas pour la sortie (P3.69)
     }
   }
