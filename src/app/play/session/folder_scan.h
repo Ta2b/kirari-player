@@ -1,5 +1,5 @@
-// Le plafond des parcours du dossier de la vidéo (épisode voisin, sous-titres externes) : B35-07, un dossier de
-// 20 000 fichiers sur un partage réseau ne retarde pas la première image.
+// Le plafond des parcours du dossier de la vidéo (épisode voisin, sous-titres externes) : B35-07, un dossier
+// de 20 000 fichiers sur un partage réseau ne retarde pas la première image.
 #pragma once
 
 #include <cstddef>
