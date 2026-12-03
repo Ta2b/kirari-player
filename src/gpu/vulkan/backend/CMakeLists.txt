@@ -29,6 +29,7 @@ kirari_add_module(vk_backend
     net/conv_low_bit.cpp
     net/conv_m8.cpp
     net/conv_dot4.cpp
+    net/conv_c64_wino.cpp
     net/lower_conv.cpp
     net/lower_copy.cpp
     net/lower_reduce.cpp
@@ -60,6 +61,7 @@ set(net_shaders
   "${shaders}/net_conv.comp"
   "${shaders}/net_conv_reduce.comp"
   "${shaders}/net_conv_transpose.comp"
+  "${shaders}/net_concat.comp"
   "${shaders}/net_copy.comp"
   "${shaders}/net_cum_sum.comp"
   "${shaders}/net_depth_space.comp"
@@ -104,6 +106,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_coopmat_m8_f16.comp"
     "${shaders}/net_conv_coopmat_int8_f16.comp"
     "${shaders}/net_conv_dot4_int8_f16.comp"
+    "${shaders}/net_conv_c64_wino_f16.comp"
     "${shaders}/net_conv_wino_f16.comp"
     "${shaders}/net_conv_wino_f16p.comp"
   VARIANT f16
