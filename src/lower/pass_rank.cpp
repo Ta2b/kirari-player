@@ -252,6 +252,23 @@ int gathers_as_slices(Graph& graph) {
   return rewritten;
 }
 
+int tiles_as_expands(Graph& graph) {
+  int rewritten = 0;
+  for (Node& node : graph.nodes) {
+    if (node.op != OpKind::Tile) continue;
+    const Dims& in = graph.tensors[node.inputs[0]].dims;
+    const Dims out = graph.tensors[node.outputs[0]].dims;  // copie : add_ints agrandit graph.tensors
+    // Une répétition sur un axe plus long que 1 n'est pas une diffusion.
+    bool broadcast = in.size() == out.size();
+    for (std::size_t a = 0; broadcast && a < in.size(); ++a) broadcast = in[a] == out[a] || in[a] == 1;
+    if (!broadcast) continue;
+    node.op = OpKind::Expand;
+    node.inputs[1] = add_ints(graph, node.name + "_forme", out);
+    ++rewritten;
+  }
+  return rewritten;
+}
+
 int squeeze_unit_batch(Graph& graph) {
   std::optional<Graph> out = squeezed(graph);
   if (!out) return 0;
