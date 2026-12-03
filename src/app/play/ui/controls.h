@@ -58,6 +58,9 @@ struct ControlsView {
   std::span<const ChapterMark> chapters;  // dans l'ordre ; vide : boutons de chapitre absents
   bool on_source = false;                 // l'image montrée est une source, pas un instant interpolé
   std::optional<ToastSlot> toast_slot;    // le menu ouvert : les messages brefs vont dans son pied
+  // Une étape de la chaîne ouverte sans elle (stage_panel_note) : un point ambre sur la roue, la raison en
+  // bulle. Le message bref de l'ouverture passe ; ce témoin reste tant que la chaîne n'a pas changé.
+  std::string_view chain_note;
 };
 
 // --pause-at : la lecture en cours montre-t-elle la première image source de pts at_us ou après ? Un instant
