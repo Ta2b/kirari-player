@@ -195,6 +195,8 @@ constexpr std::array kMessages{
     Entry{"of the \"{}\" variant", "de la variante « {} »"},
     Entry{"or drop a file on this window.", "ou glissez un fichier sur cette fenêtre."},
     Entry{"Continue watching", "Reprendre"},
+    Entry{"Undo: {}", "Annuler : {}"},
+    Entry{"Redo: {}", "Rétablir : {}"},
     Entry{"{} min left", "reste {} min"},
     Entry{"Stopped at {}", "Arrêtée à {}"},
     Entry{"Remove from the list", "Retirer de la liste"},

@@ -3,6 +3,9 @@
 // ui.h l'inclut.
 #pragma once
 
+#include <functional>
+#include <string>
+
 struct ImFont;
 
 namespace kirari::app::play::panel {
@@ -15,6 +18,11 @@ struct State {
   // La police grasse des titres d'infobulle (ui_fonts.cpp : load_fonts) ; nulle sans FreeType : le titre est
   // alors tracé deux fois, décalé d'un pixel.
   ImFont* bold = nullptr;
+  // Le libellé du dernier réglage changé, pour « Annuler : … » (note_row) : row_changed, posé par le
+  // panneau autour de sa page, dit si le brouillon a changé depuis la ligne précédente.
+  std::function<bool()> row_changed;
+  std::string row_label;      // la ligne en cours
+  std::string changed_label;  // la ligne qui a changé le brouillon, vide après sa prise par l'historique
 };
 
 }  // namespace kirari::app::play::panel
