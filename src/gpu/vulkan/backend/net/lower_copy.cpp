@@ -92,6 +92,9 @@ std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
         views.push_back(part.c.iter[1]);
       }
       constants.push_back(skip);
+      // Une invocation par pixel quand la sortie est en float16 Nhwc16 d'au plus 64 canaux rangés (PIXELS).
+      const bool pixels = y->type == 1 && y->desc.order == 1 && y->desc.cp <= 64;
+      constants.push_back(pixels ? 1 : 0);
       bindings.push_back(y->binding);
       std::vector<std::byte> blob(views.size() * sizeof(std::uint32_t));
       std::memcpy(blob.data(), views.data(), blob.size());
