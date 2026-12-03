@@ -14,6 +14,7 @@
 
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/gmfss_model.h"
+#include "app/play/engines/motion_model.h"
 #include "app/play/export/export_job.h"
 #include "app/play/player/gpu_telemetry.h"
 #include "app/play/ui/chain_labels.h"
@@ -284,14 +285,13 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
 }
 
 // Les options de GMFSS, dans l'Avancé de l'onglet.
-constexpr int kHalfFlowMinWork = 720;  // comme kGmfssHalfFlowMinWork, gmfss_model.h
 void gmfss_options(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("GMFSS"));
   // Le demi-flot n'est pris qu'à partir de 720 lignes de travail (le chargement l'écarte en dessous,
-  // kGmfssHalfFlowMinWork) : la case le montre grisée, pour que le menu ne dise pas autre chose que la
-  // chaîne.
+  // kHalfMotionMinHeight, motion_model.h) : la case le montre grisée, pour que le menu ne dise pas autre
+  // chose que la chaîne.
   const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
-  const bool size_ok = choices.source_height <= 0 || work >= kHalfFlowMinWork;
+  const bool size_ok = choices.source_height <= 0 || work >= kHalfMotionMinHeight;
   panel::check(
       i18n::tr("GMFSS motion at half size"), d.gmfss_half_flow, kDefaults.gmfss_half_flow,
       {.body = i18n::tr("GMFlow measures motion at half size to save GPU time. Very small movements can be "
