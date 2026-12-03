@@ -77,6 +77,12 @@ cudaError_t launch_drba_glue(const DrbaGlueParams& params, cudaStream_t stream);
 // Variante planaire B0 vers B1. L'appelant filtre Ada et le lanceur vérifie la forme.
 cudaError_t launch_drba_glue_b1_interleaved(const DrbaGlueParams& params, cudaStream_t stream);
 cudaError_t launch_drba_pack_x2(const void* x2, void* packed, int height, int width, cudaStream_t stream);
+// Le chemin direct générique (toutes tailles) : des plans NCHW vers un rangement par pixel au pas pitch
+// (canaux au-delà de channels à zéro ; pitch multiple de 8, adresses alignées sur 16 octets), et l'inverse.
+cudaError_t launch_drba_planes_to_pixels(const void* planes, void* pixels, int channels, int pitch,
+                                         int height, int width, cudaStream_t stream);
+cudaError_t launch_drba_pixels_to_planes(const void* pixels, void* planes, int channels, int pitch,
+                                         int height, int width, cudaStream_t stream);
 cudaError_t launch_drba_finish(const DrbaFinishParams& params, cudaStream_t stream);
 
 }  // namespace kirari::gpu::cuda

@@ -42,6 +42,7 @@ struct Entry {
   bool finish = false;  // le dernier bloc : sa dernière couche peut faire la fin (finish_layer)
   std::vector<int> glue_scales;
   int glue_reduce = 1;
+  bool phase_output = false;  // l'encodeur dont la transposée garde ses canaux par pixel (DistilDRBA : 16)
 };
 
 class Net final : public RifeNativeNet {
@@ -89,7 +90,7 @@ class Net final : public RifeNativeNet {
       layer.ih = at.ih;
       layer.iw = at.iw;
       if (conv.transposed) {
-        layer.kind = at.encoder ? Kind::kPlanes4 : Kind::kPhase;
+        layer.kind = at.encoder && !at.phase_output ? Kind::kPlanes4 : Kind::kPhase;
         layer.oh = at.ih;
         layer.ow = at.iw;
       } else {
@@ -550,6 +551,56 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<Rife
       error = "bloc IFNet " + std::to_string(k) + " : " + error;
       return nullptr;
     }
+  }
+  return net;
+}
+
+std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeNativePiece, 4>& pieces,
+                                                          int enc_height, int enc_width,
+                                                          const std::array<std::array<int, 2>, 3>& x_sizes,
+                                                          cudaStream_t stream, std::string& error) {
+  rn::Bench bench(stream);
+  if (!bench.ready()) {
+    error = "événements CUDA du réglage";
+    return nullptr;
+  }
+  const RifeNativePrecision precision{.body = ConvSums::kF16, .head = ConvSums::kF32};
+  auto net = std::make_unique<Net>(precision, stream);
+  std::vector<RifeNativeTuned> tuned;
+  const Entry encoder{.ih = enc_height,
+                      .iw = enc_width,
+                      .in_ld = 0,
+                      .out_h = enc_height,
+                      .out_w = enc_width,
+                      .encoder = true,
+                      .glue_scales = {},
+                      .phase_output = true};
+  if (!net->plan(pieces[0], encoder, &bench, tuned, error)) {
+    error = "encodeur DistilDRBA : " + error;
+    return nullptr;
+  }
+  for (std::size_t k = 0; k < x_sizes.size(); ++k) {
+    const RifeNativePiece& piece = pieces[k + 1];
+    if (piece.empty()) {
+      error = "bloc DistilDRBA vide";
+      return nullptr;
+    }
+    const Entry at{.ih = x_sizes[k][0],
+                   .iw = x_sizes[k][1],
+                   .in_ld = pad16(piece.front().cin),
+                   .out_h = x_sizes[k][0] / 2,
+                   .out_w = x_sizes[k][1] / 2,
+                   .encoder = false,
+                   .glue_scales = {}};
+    if (!net->plan(piece, at, &bench, tuned, error)) {
+      error = "bloc DistilDRBA " + std::to_string(k) + " : " + error;
+      return nullptr;
+    }
+  }
+  if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
+    static_cast<void>(cudaGetLastError());
+    error = cudaGetErrorString(result);
+    return nullptr;
   }
   return net;
 }

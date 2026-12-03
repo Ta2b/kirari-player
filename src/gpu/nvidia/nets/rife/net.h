@@ -47,6 +47,15 @@ class RifeNativeNet {
   static std::unique_ptr<RifeNativeNet> create_ifnet(const std::array<RifeNativePiece, 4>& pieces, int height,
                                                      int width, cudaStream_t stream, std::string& error,
                                                      bool autotune = true);
+  // DistilDRBA hors de ses noyaux dédiés au 1920×1088 (« Toujours utiliser CUDA natif ») : son encodeur
+  // (trois plans d'une image enc_height × enc_width → 16 canaux par pixel au pas 16, par encode) et ses trois
+  // blocs (X_k par pixel au pas pad16 des canaux, x_sizes[k] = hauteur et largeur ; Y_k par pixel au pas 56,
+  // à la moitié de X_k, par block sans colle ni fin). Sommes f16, f32 pour la dernière couche de chaque
+  // morceau.
+  static std::unique_ptr<RifeNativeNet> create_drba(const std::array<RifeNativePiece, 4>& pieces,
+                                                    int enc_height, int enc_width,
+                                                    const std::array<std::array<int, 2>, 3>& x_sizes,
+                                                    cudaStream_t stream, std::string& error);
   // La zone de travail (activations entre les couches) : octets, et son adresse pour les appels suivants.
   virtual std::int64_t workspace_bytes() const = 0;
   // L'encodeur sur trois plans vers quatre canaux, en plans ou groupés par pixel.

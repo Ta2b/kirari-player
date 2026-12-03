@@ -518,6 +518,57 @@ cudaError_t launch_drba_glue_b1_interleaved(const DrbaGlueParams& params, cudaSt
   return cudaGetLastError();
 }
 
+namespace {
+
+// Un fil par pixel et par groupe de huit canaux ; les canaux au-delà de channels valent zéro.
+__global__ void planes_to_pixels(const __half* planes, __half* pixels, int channels, int pitch,
+                                 long pixels_count) {
+  const long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x;
+  const int groups = pitch / 8;
+  if (i >= pixels_count * groups) return;
+  const long pixel = i / groups;
+  const int c0 = static_cast<int>(i % groups) * 8;
+  __align__(16) __half v[8];
+#pragma unroll
+  for (int j = 0; j < 8; ++j)
+    v[j] = c0 + j < channels ? planes[static_cast<long>(c0 + j) * pixels_count + pixel] : __float2half(0.F);
+  *reinterpret_cast<uint4*>(pixels + pixel * pitch + c0) = *reinterpret_cast<const uint4*>(v);
+}
+
+__global__ void pixels_to_planes(const __half* pixels, __half* planes, int channels, int pitch,
+                                 long pixels_count) {
+  const long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (i >= pixels_count * channels) return;
+  const long pixel = i % pixels_count;
+  const int c = static_cast<int>(i / pixels_count);
+  planes[i] = pixels[pixel * pitch + c];
+}
+
+}  // namespace
+
+cudaError_t launch_drba_planes_to_pixels(const void* planes, void* pixels, int channels, int pitch,
+                                         int height, int width, cudaStream_t stream) {
+  if (planes == nullptr || pixels == nullptr || pitch % 8 != 0 || channels > pitch || height <= 0 ||
+      width <= 0)
+    return cudaErrorInvalidValue;
+  const long count = static_cast<long>(height) * width;
+  const long threads = count * (pitch / 8);
+  planes_to_pixels<<<static_cast<unsigned>((threads + 255) / 256), 256, 0, stream>>>(
+      static_cast<const __half*>(planes), static_cast<__half*>(pixels), channels, pitch, count);
+  return cudaGetLastError();
+}
+
+cudaError_t launch_drba_pixels_to_planes(const void* pixels, void* planes, int channels, int pitch,
+                                         int height, int width, cudaStream_t stream) {
+  if (planes == nullptr || pixels == nullptr || channels > pitch || height <= 0 || width <= 0)
+    return cudaErrorInvalidValue;
+  const long count = static_cast<long>(height) * width;
+  const long threads = count * channels;
+  pixels_to_planes<<<static_cast<unsigned>((threads + 255) / 256), 256, 0, stream>>>(
+      static_cast<const __half*>(pixels), static_cast<__half*>(planes), channels, pitch, count);
+  return cudaGetLastError();
+}
+
 cudaError_t launch_drba_pack_x2(const void* x2, void* packed, int height, int width, cudaStream_t stream) {
   if (x2 == nullptr || packed == nullptr || width <= 0 || height <= 0 || width % kGlueWidth != 0 ||
       height % kGlueHeight != 0 || height > std::numeric_limits<int>::max() / width / kPackedX2)
