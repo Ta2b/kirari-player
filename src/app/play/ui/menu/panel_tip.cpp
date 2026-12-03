@@ -190,6 +190,12 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
 void tip(const char* title, std::string_view body, Apply apply, std::string_view unavailable,
          std::span<const ChoiceLine> choices) {
   const ImGuiID item = ImGui::GetItemID();
+  // Une liste déroulante ou un menu contextuel ouverts : la bulle, placée sous le réglage, les couvrirait
+  // (la liste s'ouvre au même endroit, et la souris qui y entre garderait la bulle ouverte).
+  if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+    open_tip() = {};
+    return;
+  }
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal) &&
       !keeps_open(item))
     return;
