@@ -20,6 +20,12 @@ std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendIn
                                                  const std::filesystem::path& models_dir, bool cuda_direct) {
   if (!settings.pair_scale || !c.rife_motion || !c.rife_model) return true;
   const auto log = log_channel("app");
+  // Sous 720 lignes, la demi-taille estimerait le mouvement sous 360p (kHalfMotionMinHeight).
+  if (c.rife_size.height < kHalfMotionMinHeight) {
+    log->info("échelle par paire écartée : mouvement en {}p, la demi-taille descendrait sous 360p",
+              c.rife_size.height);
+    return true;
+  }
   const WorkSize half{.width = pair_scale_side(c.rife_size.width),
                       .height = pair_scale_side(c.rife_size.height)};
   const kernels::RifeGeometry g = kernels::rife_geometry(half.width, half.height, c.rife_align);

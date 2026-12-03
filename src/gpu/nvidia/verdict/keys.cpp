@@ -146,7 +146,9 @@ std::optional<TfixFusedKey> tfix_fused_artifact_key_parse(std::string_view text)
     if (!plain_file_name(part)) return std::nullopt;
     key.engines.emplace_back(part);
   }
-  if (!kernels::tfix_size_valid(key.height, key.width) || key.engines.size() != (key.window ? 4U : 1U))
+  const bool direct = key.engines.size() == 1 && key.engines[0] == kTfixCudaTag;
+  if (!kernels::tfix_size_valid(key.height, key.width) ||
+      (!direct && key.engines.size() != (key.window ? 4U : 1U)))
     return std::nullopt;
   return key;
 }

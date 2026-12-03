@@ -91,6 +91,24 @@ std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> TfixEncoderEngine::lo
   return engine;
 }
 
+std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> TfixEncoderEngine::load_direct(
+    const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
+    const std::shared_ptr<SharedActivations>& shared) {
+  if (key.window || !kernels::tfix_size_valid(key.height, key.width))
+    return refuse(RefusalCode::GraphInvalid, "TemporalFix CUDA direct : clé d'encodeur invalide");
+  std::unique_ptr<TfixEncoderEngine> engine(new TfixEncoderEngine());
+  engine->height_ = key.height;
+  engine->width_ = key.width;
+  engine->half_ = key.half;
+  std::string error;
+  engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, ConvSums::kF16, error);
+  if (!engine->native_) return refuse(RefusalCode::FormatUnsupported, "TemporalFix CUDA direct : " + error);
+  engine->native_on_ = true;
+  if (auto ok = shared->reserve(engine->native_->encoder_workspace_bytes()); !ok)
+    return std::unexpected(std::move(ok.error()));
+  return engine;
+}
+
 Shape TfixEncoderEngine::input_shape() const {
   return {.dims = {1, kernels::kTfixImage, work(height_, half_), work(width_, half_)}};
 }
@@ -197,14 +215,44 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   engine->own_activation_ = activation;
   engine->scratch_offset_ = engine->scratch_offset_for(*shared);
   if (auto ok = engine->use_zone(shared); !ok) return std::unexpected(std::move(ok.error()));
+  if (auto ok = engine->warm_up(shared); !ok) return std::unexpected(std::move(ok.error()));
+  return engine;
+}
 
-  // Une fenêtre de zéros trois fois par toute la chaîne, sur un flux à part : les quatorze entrées lisent les
-  // deux mêmes tampons.
-  const auto plane =
-      static_cast<std::size_t>(work(h, key.half)) * static_cast<std::size_t>(work(w, key.half)) * 2U;
+std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load_direct(
+    const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
+    const std::shared_ptr<SharedActivations>& shared) {
+  if (!shared)
+    return refuse(RefusalCode::GraphInvalid, "TemporalFix CUDA direct : zone d'activation absente");
+  if (!key.window || !kernels::tfix_size_valid(key.height, key.width))
+    return refuse(RefusalCode::GraphInvalid, "TemporalFix CUDA direct : clé de fenêtre invalide");
+  std::unique_ptr<TfixWindowEngine> engine(new TfixWindowEngine());
+  engine->height_ = key.height;
+  engine->width_ = key.width;
+  engine->half_ = key.half;
+  engine->hwc8_ = key.hwc8;
+  for (int r = 0; r < kernels::kTfixFrames; ++r)
+    engine->inputs_.push_back(prepare::frame_input_name(kInput, r));
+  for (int r = 0; r < kernels::kTfixFrames; ++r)
+    engine->inputs_.push_back(prepare::feature_input_name(kFeatures, r));
+  std::string error;
+  engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, ConvSums::kF16, error);
+  if (!engine->native_) return refuse(RefusalCode::FormatUnsupported, "TemporalFix CUDA direct : " + error);
+  if (auto ok = engine->use_native(true, shared); !ok) return std::unexpected(std::move(ok.error()));
+  if (auto ok = engine->warm_up(shared); !ok) return std::unexpected(std::move(ok.error()));
+  return engine;
+}
+
+// Une fenêtre de zéros trois fois par toute la chaîne, sur un flux à part : les quatorze entrées lisent les
+// deux mêmes tampons.
+std::expected<void, Refusal> TfixWindowEngine::warm_up(const std::shared_ptr<SharedActivations>& shared) {
+  const int h = height_;
+  const int w = width_;
+  const bool half = half_;
+  TfixWindowEngine* const engine = this;
+  const auto plane = static_cast<std::size_t>(work(h, half)) * static_cast<std::size_t>(work(w, half)) * 2U;
   const std::size_t image_bytes = kernels::kTfixImage * plane;
-  const std::size_t packed_bytes =
-      static_cast<std::size_t>(kernels::tfix_packed_planes(h, w, key.half)) * plane;
+  const std::size_t packed_bytes = static_cast<std::size_t>(kernels::tfix_packed_planes(h, w, half)) * plane;
   FusedScratch scratch;
   const auto failed = [](cudaError_t error, const char* step) {
     return std::unexpected(
@@ -248,7 +296,7 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   }
   engine->graphs_.clear();
   static_cast<void>(engine->graphs_.take_notice());
-  return engine;
+  return {};
 }
 
 std::size_t TfixWindowEngine::scratch_offset_for(SharedActivations& zone) {
