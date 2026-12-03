@@ -65,7 +65,17 @@ constexpr std::array kImageTabs{
     Entry{"AnimeJaNai Balanced (SPAN): finer detail, for strong graphics cards.",
           "AnimeJaNai Balanced (SPAN) : des détails plus fins, pour les cartes graphiques puissantes."},
     Entry{"FP8", "FP8"},
-    Entry{"Sharp lines (Sharp1)", "Traits nets (Sharp1)"},
+    Entry{"Lines", "Traits"},
+    Entry{"Standard", "Standard"},
+    Entry{"Sharp1", "Sharp1"},
+    Entry{"How AnimeJaNai draws lines.", "La façon dont AnimeJaNai dessine les traits."},
+    Entry{"AnimeJaNai as trained: natural lines. Recommended.",
+          "AnimeJaNai tel qu'entraîné : des traits naturels. Recommandé."},
+    Entry{"Crisper lines, a little harsher; a matter of taste. Its engine is prepared once the first time, "
+          "which takes a few minutes.",
+          "Des traits plus nets, un peu plus durs ; affaire de goût. Son moteur se prépare une fois, la "
+          "première fois, ce qui prend quelques minutes."},
+    Entry{"Medium and High upscaling only", "agrandissement Moyen et Élevé seulement"},
     Entry{"ArtCNN, a light network for small graphics cards.",
           "ArtCNN, un réseau léger pour les petites cartes graphiques."},
     Entry{"Redraws the video at twice its size with a model trained on anime: sharper lines and less blur "
@@ -77,12 +87,6 @@ constexpr std::array kImageTabs{
           "demandent une carte plus puissante ; c'est l'étape la plus lourde, à baisser d'abord si la "
           "vidéo saccade. Très bas est Anime4K, Bas est ArtCNN, Moyen et Élevé sont AnimeJaNai Performance"
           " et Balanced (SPAN)."},
-    Entry{"The Sharp1 version of AnimeJaNai draws crisper lines, a little harsher. Its engine is built "
-          "once the first time it is used, which takes a few minutes. Quality impact: a matter of taste. "
-          "Recommended: off. Medium and High only.",
-          "La version Sharp1 d'AnimeJaNai dessine des traits plus nets, un peu plus durs. Son moteur se "
-          "construit une fois, à la première utilisation, ce qui prend quelques minutes. Impact sur la "
-          "qualité : une affaire de goût. Recommandé : désactivé. Moyen et Élevé seulement."},
     Entry{"Greyed out: the video is already HDR, it is shown without the anime grade.",
           "Grisé : la vidéo est déjà en HDR, elle s'affiche sans le grade anime."},
     Entry{"Auto", "Auto"},
