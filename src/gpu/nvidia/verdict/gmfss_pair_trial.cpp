@@ -18,7 +18,6 @@
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/nets/gmfss/mix.h"
 #include "gpu/nvidia/sched/graphs.h"
-#include "gpu/nvidia/verdict/fixed_choice.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "gpu/nvidia/verdict/gmfss_trial.h"
 
@@ -137,20 +136,19 @@ std::expected<std::vector<std::string>, Refusal> GmfssPairEngine::try_native(
   const double tuning = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
   native_ = std::move(net);
   const Tensor inputs[]{frames};
-  gmfss_trial::Unit unit{
-      .name = "paire",
-      .width = 2 * width_,
-      .height = 2 * height_,
-      .parts = native_.get(),
-      .stream = scratch.stream,
-      .outputs = kOutputs,
-      .pass =
-          [&](bool native) {
-            return native ? enqueue_native(scratch.stream, shared, frames, outputs, nullptr)
-                          : full_->enqueue(scratch.stream, shared, inputs, outputs);
-          },
-      .piece = [&](int piece) { return enqueue_piece(scratch.stream, piece, frames, outputs); },
-      .fetch = [&](std::size_t i) { return read_output(outputs[i]); }};
+  gmfss_trial::Unit unit{.name = "paire",
+                         .width = 2 * width_,
+                         .height = 2 * height_,
+                         .parts = native_.get(),
+                         .stream = scratch.stream,
+                         .outputs = kOutputs,
+                         .pass =
+                             [&](bool native) {
+                               return native
+                                          ? enqueue_native(scratch.stream, shared, frames, outputs, nullptr)
+                                          : full_->enqueue(scratch.stream, shared, inputs, outputs);
+                             },
+                         .fetch = [&](std::size_t i) { return read_output(outputs[i]); }};
   auto outcome = gmfss_trial::try_mix(unit, min_db, tuning, hint_path);
   auto drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai de la paire");
   if (drained) {
@@ -251,25 +249,9 @@ std::expected<std::string, Refusal> GmfssPairEngine::try_flow_native(
                            names[i], floor);
     }
   }
-  if (!fast && native_choice_fixed()) {
-    gmflow_ = std::move(*candidate);
-    return std::format("GMFlow natif retenu : {:.1f} dB au pire ; choix fixé de l'architecture, sans chrono",
-                       worst);
-  }
-  auto ms = gmfss_trial::times(
-      stream, 2, [&](std::size_t v) { return run(v == 0 ? nullptr : candidate->get()); },
-      gmfss_trial::kPieceRounds);
-  if (!ms) return drain_failed_flow_trial(stream, std::move(ms.error()));
-  if (!gmfss_mix::beats((*ms)[0], (*ms)[1]))
-    return std::format("GMFlow natif écarté : {:.2f} ms contre {:.2f} ms, flot TensorRT", (*ms)[1], (*ms)[0]);
   gmflow_ = std::move(*candidate);
-  if (fast)
-    return std::format(
-        "GMFlow rapide retenu à la demande : paire {:.2f} ms contre {:.2f} ms, "
-        "{:.1f} dB au pire sur les tenseurs.{}",
-        (*ms)[1], (*ms)[0], worst, measured);
-  return std::format("GMFlow natif retenu : {:.1f} dB au pire, paire {:.2f} ms contre {:.2f} ms", worst,
-                     (*ms)[1], (*ms)[0]);
+  return std::format("GMFlow {} retenu : {:.1f} dB au pire sur les tenseurs ; sans chrono.{}",
+                     fast ? "rapide" : "natif", worst, fast ? measured : std::string());
 }
 
 }  // namespace kirari::gpu::cuda

@@ -225,26 +225,45 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_native(
   for (std::size_t i = 0; i < outputs.size(); ++i)
     good = good && matches(outputs[i], contract_.output_shapes[i]);
   if (!good) return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : forme d'entrée ou de sortie");
-  if (auto ok = enqueue_flow(stream, shared, frames, outputs, gmflow, !reuse.empty()); !ok) return ok;
-  {
-    KIRARI_TRACE("gmfss.paire.featurenet");
-    if (auto ok = enqueue_piece(stream, GmfssPairNativeNet::kFeatureNet, frames, outputs, reuse); !ok)
-      return ok;
-  }
-  KIRARI_TRACE("gmfss.paire.metricnet");
-  return enqueue_piece(stream, GmfssPairNativeNet::kMetricNet, frames, outputs);
+  const bool follows = !reuse.empty();
+  const auto chain = [&](const GmflowPairFlowNet::State* state) -> std::expected<void, Refusal> {
+    if (auto ok = enqueue_flow(stream, shared, frames, outputs, gmflow, follows, state); !ok) return ok;
+    {
+      KIRARI_TRACE("gmfss.paire.featurenet");
+      if (auto ok = enqueue_piece(stream, GmfssPairNativeNet::kFeatureNet, frames, outputs, reuse); !ok)
+        return ok;
+    }
+    KIRARI_TRACE("gmfss.paire.metricnet");
+    return enqueue_piece(stream, GmfssPairNativeNet::kMetricNet, frames, outputs);
+  };
+  // Le flot de TensorRT a ses propres graphes, qu'une capture ne contient pas.
+  if (gmflow == nullptr) return chain(nullptr);
+  // L'état de GMFlow (A reprise, et où) entre dans la clé ; il avance comme si le travail avait été enfilé.
+  const GmflowPairFlowNet::State state = gmflow->state(stream, follows);
+  const FusedGraphs::Key key{fused_key(std::span(&frames, 1)), fused_key(outputs), fused_key(reuse),
+                             static_cast<std::uintptr_t>(state.reuse_left) |
+                                 static_cast<std::uintptr_t>(state.swapped) << 1U |
+                                 static_cast<std::uintptr_t>(follows) << 2U};
+  auto queued = graphs_.launch(stream, key, [&] { return chain(&state); });
+  gmflow->commit(stream, state, queued.has_value());
+  return queued;
 }
 
-std::expected<void, Refusal> GmfssPairEngine::enqueue_flow(
-    cudaStream_t stream, const std::shared_ptr<SharedActivations>& shared, const Tensor& frames,
-    std::span<const Tensor> outputs, const GmflowPairFlowNet* gmflow, bool follows) const {
+std::expected<void, Refusal> GmfssPairEngine::enqueue_flow(cudaStream_t stream,
+                                                           const std::shared_ptr<SharedActivations>& shared,
+                                                           const Tensor& frames,
+                                                           std::span<const Tensor> outputs,
+                                                           const GmflowPairFlowNet* gmflow, bool follows,
+                                                           const GmflowPairFlowNet::State* state) const {
   KIRARI_TRACE("gmfss.paire.gmflow");
   const auto out = [&](std::size_t o) -> const Tensor& { return outputs[at_[o]]; };
   if (gmflow != nullptr) {
     GmflowPairOutput views{
         .half = {fused_address(out(kHalf0)), fused_address(out(kHalf1))}, .flow = {}, .metric = metric_in_};
     for (std::size_t i = 0; i < views.flow.size(); ++i) views.flow[i] = fused_address(out(kMotion + i));
-    return cuda_check(gmflow->run(stream, fused_address(frames), views, follows), "GMFlow natif");
+    return cuda_check(state != nullptr ? gmflow->record(stream, fused_address(frames), views, *state)
+                                       : gmflow->run(stream, fused_address(frames), views, follows),
+                      "GMFlow natif");
   }
   // Le flot écrit l'entrée du MetricNet, les deux premiers plans de chaque mouvement, half0 et half1.
   std::array<Tensor, kFlowOutputs> flow_out;

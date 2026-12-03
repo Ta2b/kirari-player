@@ -291,6 +291,8 @@ std::expected<void, Refusal> TensorRtBackend::enqueue_gmfss_fused(GmfssFusedEngi
   auto queued = engine.enqueue(stream_, zone, inputs, outputs, packed_features);
   timing.end(stream_);
   role(Role::Interpolation).end(stream_);
+  if (std::string notice = engine.take_notice(); !notice.empty())
+    log(BackendLogLevel::Warn, "GMFSS fusion : " + notice);
   return queued;
 }
 

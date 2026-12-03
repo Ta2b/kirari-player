@@ -19,8 +19,8 @@ target_compile_definitions(kirari_gpu INTERFACE KIRARI_BOUNDARY_HASH=0x${kirari_
 add_subdirectory(vulkan)
 # Les clés d'Artifact des moteurs fusionnés du backend TensorRT, en C++ pur : testées sans CUDA (B03-09).
 kirari_add_module(cuda_fused_keys SOURCES nvidia/verdict/keys.cpp DEPS kirari::kernels)
-# Le choix d'un mélange de morceaux natifs de GMFSS, sur native_mix (commun), en C++ pur : testé sans CUDA.
-kirari_add_module(cuda_native_mix SOURCES nvidia/verdict/mix.cpp nvidia/nets/gmfss/mix.cpp)
+# Les crans fixés des morceaux du GMFSS natif et leurs formes gardées, en C++ pur : testés sans CUDA.
+kirari_add_module(cuda_native_mix SOURCES nvidia/nets/gmfss/mix.cpp)
 # Le choix du mélange du RIFE natif, sa référence et son verdict gardé, en C++ pur : testés sans CUDA.
 kirari_add_module(cuda_rife_mix SOURCES nvidia/nets/rife/mix_choice.cpp nvidia/verdict/rife_native_verdict.cpp
   DEPS kirari::core_types)
