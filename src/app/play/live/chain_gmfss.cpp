@@ -14,6 +14,7 @@
 
 #include "app/play/engines/gmfss_fallback.h"
 #include "app/play/engines/gmfss_model.h"
+#include "app/play/engines/motion_model.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/settings/paths.h"
@@ -113,12 +114,18 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   }
   // Un ancien export peut rester dans un dossier personnel devant les modèles neufs du paquet.
   std::string dropped;
-  const auto usable = find_usable_gmfss(c.model_places, settings.gmfss_half_flow, dropped);
+  // Le demi-flot estime le mouvement à la moitié de la taille de travail : sous 720p de travail, il le ferait
+  // sous 360p, où le flot se perd (aberrations sur les textes, constatées). Il ne sert qu'à partir de 720p.
+  const bool half_flow = settings.gmfss_half_flow && c.work.height >= kHalfMotionMinHeight;
+  if (settings.gmfss_half_flow && !half_flow)
+    log->info("GMFSS union : demi-flot écarté en {}p de travail (mouvement sous 360p), flot entier",
+              c.work.height);
+  const auto usable = find_usable_gmfss(c.model_places, half_flow, dropped);
   if (!usable) {
     log->warn("GMFSS union refusé ({}) : {}", usable.error().detail, without);
     return true;
   }
-  if (settings.gmfss_half_flow && usable->half_pair.empty())
+  if (half_flow && usable->half_pair.empty())
     log->warn("GMFSS union : {} introuvable, la paire au flot entier", kGmfssHalfPairFile);
   if (!dropped.empty())
     log->warn("GMFSS union : {} ; {} à sa place", dropped, core::to_utf8(usable->pair.filename()));
@@ -149,12 +156,17 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
       return std::unexpected(std::move(manifests.error()));
     return build_gmfss_networks(p, init, *c.backend, cut, g, cuda_direct);
   };
-  auto loaded =
-      gmfss_with_whole_fallback(cuda_direct || p.options.gmfss_native, attempt, [&](const Refusal& failure) {
-        // La paire native éventuellement chargée est morte avant le repli : pas de badge actif pour elle.
-        p.loaded_engines.resize(loaded_before);
-        log->warn("GMFSS union natif indisponible ({}) : mêmes graphes GMFSS sous TensorRT", failure.detail);
-      });
+  // « Toujours utiliser CUDA natif » : ni essai ni repli sur les graphes entiers de TensorRT ; un refus
+  // laisse RIFE à la place, sa raison au journal.
+  auto loaded = cuda_direct
+                    ? attempt(true)
+                    : gmfss_with_whole_fallback(p.options.gmfss_native, attempt, [&](const Refusal& failure) {
+                        // La paire native éventuellement chargée est morte avant le repli : pas de badge
+                        // actif pour elle.
+                        p.loaded_engines.resize(loaded_before);
+                        log->warn("GMFSS union natif indisponible ({}) : mêmes graphes GMFSS sous TensorRT",
+                                  failure.detail);
+                      });
   if (!loaded || !*loaded) p.loaded_engines.resize(loaded_before);
   if (!loaded) return refused(loaded.error());
   if (!*loaded) return false;

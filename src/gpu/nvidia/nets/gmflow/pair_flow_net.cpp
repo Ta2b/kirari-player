@@ -262,9 +262,10 @@ std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::cr
   if (height < 32 || width < 32 || height > 2176 || width > 3840 || height % (g.half_flow ? 64 : 32) != 0 ||
       width % (g.half_flow ? 64 : 32) != 0)
     return refuse(RefusalCode::ShapeInvalid, "GMFlow natif : taille du réseau non multiple de 32");
+  // GMFlow rapide : toutes les tailles et les deux flots ; ses noyaux f16 n'existent que sur Ada, ailleurs le
+  // GMFlow natif ordinaire le remplace sans refus. Les formes spécialisées (1080p) se gardent seules à leur
+  // taille.
   if (fast) {
-    if (!g.half_flow || g.height != 576 || g.width != 960)
-      return refuse(RefusalCode::ShapeInvalid, "GMFlow rapide : format 1080p au demi-flot attendu");
     int device = 0, major = 0, minor = 0;
     if (auto ok = cuda_check(cudaGetDevice(&device), "GMFlow rapide : appareil CUDA"); !ok)
       return std::unexpected(std::move(ok.error()));
@@ -276,8 +277,7 @@ std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::cr
                              "GMFlow rapide : architecture CUDA");
         !ok)
       return std::unexpected(std::move(ok.error()));
-    if (major != 8 || minor != 9)
-      return refuse(RefusalCode::FormatUnsupported, "GMFlow rapide : GPU Ada attendu");
+    fast = major == 8 && minor == 9;
   }
   auto net = std::make_unique<Net>(g, fast);
   if (auto ok = net->build(pair); !ok) return std::unexpected(std::move(ok.error()));

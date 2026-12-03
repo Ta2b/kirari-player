@@ -159,7 +159,7 @@ std::expected<std::vector<std::string>, Refusal> TensorRtBackend::build_gmfss_pi
                           .sha256 = *sha,
                           .precision = TensorType::F16,
                           .tuned = !pair && i != 0};
-    auto config = trtexec_config(piece.sha256);
+    auto config = trtexec_config();
     const bool certified = prepare::gmfss_fusion_requires_certified(piece, config, shapes);
     if (certified) {
       if (!prepare::certified_115_raw_identity(config) || !certified_runtime_wheel())
