@@ -419,10 +419,6 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
     s.pan_lock = wanted.pan_lock;
     s.pair_scale = wanted.pair_scale;
   }
-  // Le demi-flot est sans effet tant que GMFSS n'est pas chargé.
-  if (wanted.rife_factor < 2 ||
-      (running.motion_engine != MotionEngine::Gmfss && wanted.motion_engine != MotionEngine::Gmfss))
-    s.gmfss_half_flow = wanted.gmfss_half_flow;
   // Le modèle RIFE ne sert pas à un autre moteur du mouvement : le changer ne recharge rien.
   if (running.motion_engine == wanted.motion_engine && wanted.motion_engine != MotionEngine::Rife)
     s.rife_model = wanted.rife_model;
@@ -499,7 +495,6 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
   keep(&PlaySettings::motion_720p);
   keep(&PlaySettings::pan_lock);
   keep(&PlaySettings::pair_scale);
-  keep(&PlaySettings::gmfss_half_flow);
   keep(&PlaySettings::span_precision);
   keep(&PlaySettings::experimental);
   return s;
@@ -549,16 +544,6 @@ void add_rife_option_reasons(std::vector<std::string>& reopen, const PlaySetting
   if (base.pair_scale != wanted.pair_scale) {
     reopen.emplace_back(wanted.pair_scale ? i18n::tr("fast motion is estimated at half size (second engine)")
                                           : i18n::tr("fast motion is estimated at full size"));
-  }
-}
-
-void add_gmfss_option_reasons(std::vector<std::string>& reopen, const PlaySettings& base,
-                              const PlaySettings& wanted) {
-  if (wanted.rife_factor < 2) return;
-  if (wanted.motion_engine != MotionEngine::Gmfss) return;
-  if (base.gmfss_half_flow != wanted.gmfss_half_flow) {
-    reopen.emplace_back(wanted.gmfss_half_flow ? i18n::tr("GMFSS estimates motion at half size")
-                                               : i18n::tr("GMFSS estimates motion at full size"));
   }
 }
 
@@ -628,7 +613,6 @@ static PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, c
   base.motion_720p = opened->loaded->motion_720p;
   base.pan_lock = opened->loaded->pan_lock;
   base.pair_scale = opened->loaded->pair_scale;
-  base.gmfss_half_flow = opened->loaded->gmfss_half_flow;
   return base;
 }
 
@@ -683,7 +667,6 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
     reopen.emplace_back(i18n::tr("the interpolation engine changes"));
   add_fused_reasons(reopen, base, wanted);
   add_rife_option_reasons(reopen, base, wanted);
-  add_gmfss_option_reasons(reopen, base, wanted);
   if (wanted.rife_factor >= 2 && wanted.motion_engine == MotionEngine::Rife &&
       base.rife_model != wanted.rife_model)
     reopen.emplace_back(i18n::tr("the RIFE model loads (built the first time for this size)"));

@@ -229,8 +229,6 @@ constexpr std::array kSettingsPages{
     Entry{"fast motion is estimated at half size (second engine)",
           "les mouvements rapides sont estimés à demi-taille (second moteur)"},
     Entry{"fast motion is estimated at full size", "les mouvements rapides sont estimés en pleine taille"},
-    Entry{"GMFSS estimates motion at half size", "GMFSS estime le mouvement à demi-taille"},
-    Entry{"GMFSS estimates motion at full size", "GMFSS estime le mouvement à pleine taille"},
     Entry{"the frame ring grows for this interpolation",
           "l'anneau d'images s'agrandit pour cette interpolation"},
     Entry{"the interpolation engine loads (built the first time for this size)",

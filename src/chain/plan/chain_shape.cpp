@@ -57,8 +57,7 @@ OpenedChain::Loaded loaded_by(const ChainSettings& settings) {
           .cubic_warp = settings.cubic_warp,
           .motion_720p = settings.motion_720p,
           .pan_lock = settings.pan_lock,
-          .pair_scale = settings.pair_scale,
-          .gmfss_half_flow = settings.gmfss_half_flow};
+          .pair_scale = settings.pair_scale};
 }
 
 bool fits(const OpenedChain& opened, const ChainSettings& wanted) {

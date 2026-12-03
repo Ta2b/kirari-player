@@ -171,7 +171,6 @@ struct ChainEngines {
   std::unique_ptr<gpu::Engine> gmfss_pair;
   std::unique_ptr<gpu::Engine> gmfss_fusion;
   GmfssUse gmfss_use = GmfssUse::Off;
-  bool gmfss_half_loaded = false;
   bool rife_fused = false;        // rife ou rife_motion suit le découpage fusionné
   bool rife_cuda_direct = false;  // les poids ont été chargés directement dans nos noyaux CUDA
   bool drba_fused = false;        // drba est DistilDRBA fusionné (quatre moteurs et noyaux de colle)
@@ -245,8 +244,8 @@ std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendIn
 // RIFE, la raison au journal, retenu pour la séance dans inner.
 GmfssUse gmfss_wanted(const PlaySettings& settings);
 // Le plafond de la cadence Auto (Hz, 0 : l'écran) quand GMFSS tourne, ce qu'une RTX 4070 Ti tient en travail
-// 720p (une fusion de 11 à 13 ms par instant, une paire de 35 ms, 12 au demi-flot) au lieu de monter à ×8 :
-// GMFSS seul, ×2 de la source (×2,5 au demi-flot). cap, le plafond choisi.
+// 720p (une fusion de 11 à 13 ms par instant, une paire de 35 ms) au lieu de monter à ×8 : GMFSS seul, ×2 de
+// la source. cap, le plafond choisi.
 int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps);
 std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                              const PlaySettings& settings, InnerFallbacks& inner,

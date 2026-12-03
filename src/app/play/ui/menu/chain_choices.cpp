@@ -41,7 +41,6 @@ std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh
     choices.rife_available = rife || drba;
     choices.distil_drba_available = drba.has_value();
     choices.gmfss_available = gmfss.available;
-    choices.gmfss_half_flow_available = gmfss.half_flow;
     choices.rife_tiers = rife ? sibling_tiers(rife->path, fp8_engine) : TierSupport{};
     choices.drba_tiers = drba ? sibling_tiers(drba->path, fp8_engine) : TierSupport{};
     choices.default_rife_model = rife ? std::move(rife->default_name) : std::string();
@@ -86,7 +85,6 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
       .rife_tiers = c.rife_choice ? sibling_tiers(c.rife_choice->path, fp8_engine) : TierSupport{},
       .drba_tiers = drba_file ? sibling_tiers(drba_file->path, fp8_engine) : TierSupport{},
       .distil_drba_available = c.drba_found,
-      .gmfss_half_flow_available = gmfss.half_flow,
       .gmfss_available = gmfss.available,
       .gmfss_loaded = c.gmfss_use != GmfssUse::Off,
       .gmfss_only_auto_cap = gmfss_auto_cap(c, 0, source_fps),

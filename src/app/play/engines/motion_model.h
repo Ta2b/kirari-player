@@ -11,9 +11,8 @@
 
 namespace kirari::app::play {
 
-// La hauteur à partir de laquelle un mouvement estimé à demi-taille sert (demi-flot de GMFSS, échelle par
-// paire de RIFE) : en dessous, il serait estimé sous 360p, où le flot se perd (aberrations sur les textes,
-// constatées).
+// La hauteur à partir de laquelle un mouvement estimé à demi-taille sert (échelle par paire de RIFE) : en
+// dessous, il serait estimé sous 360p, où le flot se perd (aberrations sur les textes, constatées).
 inline constexpr int kHalfMotionMinHeight = 720;
 
 // Le fichier dérivé (créé s'il manque) pour rife_onnx, dans dir. Refus : FieldMissing pour un

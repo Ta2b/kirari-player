@@ -78,19 +78,18 @@ GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, gpu::Bac
   return GmfssNetworks{.pair = std::move(**pair), .fusion = std::move(**fusion)};
 }
 
-void configure_gmfss(ChainEngines& c, const GmfssModels& chosen, WorkSize size) {
+void configure_gmfss(ChainEngines& c, WorkSize size) {
   const auto log = log_channel("app");
   c.gmfss_use = GmfssUse::Only;
-  c.gmfss_half_loaded = !chosen.half_pair.empty() && chosen.pair == chosen.half_pair;
   log->info("GMFSS union : à chaque instant en {}x{}", size.width, size.height);
 }
 
 }  // namespace
 
 int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps) {
-  // GMFSS à chaque instant : ×2, ×2,5 avec le demi-flot chargé (mesuré sur une RTX 4070 Ti).
+  // GMFSS à chaque instant : ×2 (mesuré sur une RTX 4070 Ti).
   if (c.gmfss_use != GmfssUse::Only || source_fps <= 0.0) return cap;
-  const int most = gmfss_frame_limit(source_fps, c.gmfss_half_loaded);
+  const int most = gmfss_frame_limit(source_fps);
   return cap > 0 ? std::min(cap, most) : most;
 }
 
@@ -114,20 +113,11 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   }
   // Un ancien export peut rester dans un dossier personnel devant les modèles neufs du paquet.
   std::string dropped;
-  // GMFSS estime déjà le mouvement à la moitié de la taille de travail (la paire réduit ses deux images), et
-  // le demi-flot le fait au quart : sous 1440p de travail, ce serait sous 360p, où le flot se perd
-  // (aberrations sur les textes, constatées).
-  const bool half_flow = settings.gmfss_half_flow && c.work.height / 2 >= kHalfMotionMinHeight;
-  if (settings.gmfss_half_flow && !half_flow)
-    log->info("GMFSS union : demi-flot écarté en {}p de travail (mouvement en {}p), flot entier",
-              c.work.height, c.work.height / 4);
-  const auto usable = find_usable_gmfss(c.model_places, half_flow, dropped);
+  const auto usable = find_usable_gmfss(c.model_places, dropped);
   if (!usable) {
     log->warn("GMFSS union refusé ({}) : {}", usable.error().detail, without);
     return true;
   }
-  if (half_flow && usable->half_pair.empty())
-    log->warn("GMFSS union : {} introuvable, la paire au flot entier", kGmfssHalfPairFile);
   if (!dropped.empty())
     log->warn("GMFSS union : {} ; {} à sa place", dropped, core::to_utf8(usable->pair.filename()));
   const GmfssModels& chosen = *usable;
@@ -173,7 +163,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   if (!*loaded) return false;
   c.gmfss_pair = std::move((**loaded).pair);
   c.gmfss_fusion = std::move((**loaded).fusion);
-  configure_gmfss(c, chosen, size);
+  configure_gmfss(c, size);
   return true;
 }
 

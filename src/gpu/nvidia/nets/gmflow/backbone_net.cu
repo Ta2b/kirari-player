@@ -521,9 +521,7 @@ class Net final : public GmflowBackboneNet {
     if (stem) {
       p.normalize_image = b.stem_input == prepare::GmflowStemInput::kNormalizeF16;
       for (int i = 0; i < 3; ++i) {
-        p.pad[i] = b.stem_input == prepare::GmflowStemInput::kAlreadyNormalized
-                       ? 0.F
-                       : b.pad[static_cast<std::size_t>(i)];
+        p.pad[i] = b.pad[static_cast<std::size_t>(i)];
         p.deviation[i] = b.deviation[static_cast<std::size_t>(i)];
       }
     }

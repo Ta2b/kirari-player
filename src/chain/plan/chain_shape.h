@@ -60,7 +60,6 @@ struct OpenedChain {
     bool motion_720p = false;
     bool pan_lock = false;
     bool pair_scale = false;
-    bool gmfss_half_flow = false;
     bool operator==(const Loaded&) const = default;
   };
 
