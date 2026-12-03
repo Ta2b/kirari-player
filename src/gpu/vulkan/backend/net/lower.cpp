@@ -10,6 +10,7 @@
 #include <variant>
 
 #include "gpu/vulkan/backend/net/alias.h"
+#include "gpu/vulkan/backend/net/conv_c64_wino.h"
 #include "gpu/vulkan/backend/net/conv_dot4.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
@@ -198,6 +199,7 @@ void Lowerer::emit_linear(std::size_t node, std::string shader, std::vector<std:
 std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const KernelChoice& choice) {
   if (choice.variant == detail::kMatrixM8) return conv_matrix_m8(index, choice);
   if (choice.variant == detail::kDot4Int8) return conv_dot4(index, choice);
+  if (choice.variant == detail::kC64Wino) return conv_c64_wino(index, choice);
   return choice.variant.starts_with("coopmat") ? conv_matrix(index, choice) : conv(index, choice);
 }
 

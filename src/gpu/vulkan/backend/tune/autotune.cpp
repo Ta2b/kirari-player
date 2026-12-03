@@ -35,9 +35,10 @@ namespace {
 // 8 sous-groupes, en wave32 sur AMD, sorties vérifiées contre le noyau direct ; 5 : Conv 3 × 3
 // par Winograd ; 6 : coopmat à 16 sous-groupes et tm 8 (mémoire partagée des RDNA 4) ; 7 : tolérance selon
 // la précision, 1 % en sommes float (P2.45) ; 8 : boucles des matrices coopératives déroulées, dont les temps
-// relatifs changent ; 9 : mesures après 24 passes de chauffe (TunerOptions::warmup). Un appareil à tuiles
-// 8 × 16 × 16 y ajoute « m8 » (candidate_set).
-constexpr std::string_view kCandidateSet = "c9";
+// relatifs changent ; 9 : mesures après 24 passes de chauffe (TunerOptions::warmup) ; 10 : Winograd des 3 × 3
+// de 64 canaux (c64_wino), sondages chauffés. Un appareil à tuiles 8 × 16 × 16 y ajoute « m8 »
+// (candidate_set).
+constexpr std::string_view kCandidateSet = "c10";
 
 // --- Signatures et comparaisons des sorties ---
 
@@ -343,8 +344,10 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
     ++rejected_;
   }
   // Le noyau direct d'abord : sa sortie sert de référence aux autres variantes. Chaque candidat
-  // est d'abord sondé (une passe d'échauffement, une passe comptée, un dispatch) et sa sortie
-  // comparée ; seuls ceux à moins de keep_within fois le meilleur sondage sont mesurés en entier.
+  // est d'abord sondé (les passes d'échauffement de la mesure, une passe comptée, un dispatch) et sa sortie
+  // comparée ; seuls ceux à moins de keep_within fois le meilleur sondage sont mesurés en entier. Une seule
+  // passe d'échauffement laissait la carte à basse fréquence après la compilation du candidat : un noyau
+  // trois fois plus rapide (c64_wino de SPAN) y était élagué.
   std::vector<KernelChoice> order(candidates.begin(), candidates.end());
   std::ranges::stable_partition(order, [](const KernelChoice& c) { return c.variant == "direct"; });
   struct Probe {
@@ -355,7 +358,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   std::optional<Refusal> last_error;
   std::optional<std::vector<float>> reference;
   bool direct_reference = false;  // la référence vient du noyau direct, pas d'une variante seule
-  const TunerOptions probe{.warmup = 1, .passes = 1, .repeats = 1};
+  const TunerOptions probe{.warmup = options_.warmup, .passes = 1, .repeats = 1};
   for (const KernelChoice& c : order) {
     if (stop.stop_requested()) return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner arrêté"});
     auto m = measure_with(graph, node, c, probe);
