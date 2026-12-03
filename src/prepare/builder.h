@@ -20,6 +20,7 @@
 #include "gpu/prebuilt_plan.h"
 #include "prepare/identity.h"
 #include "prepare/model_source.h"
+#include "prepare/process.h"
 #include "prepare/trtexec_command.h"
 
 namespace spdlog {
@@ -65,6 +66,9 @@ struct TrtexecConfig {
   // Dossier du backend authentifié, seul chemin de bibliothèques ajouté à chaque processus enfant.
   std::filesystem::path raw_runtime_dir;
   CertifiedRecipe certified_recipe = CertifiedRecipe::None;
+  // Le constructeur dans le processus (mêmes arguments que trtexec, chaque étape de TensorRT rapportée) ;
+  // vide, ou pour le constructeur brut et une recette certifiée : trtexec en sous-processus.
+  InProcessRun in_process;
   [[nodiscard]] constexpr int maximum_build_attempts() const { return prewarm_cache ? 3 : 2; }
 };
 

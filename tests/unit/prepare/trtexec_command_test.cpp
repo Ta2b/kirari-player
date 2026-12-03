@@ -9,6 +9,7 @@
 #include "prepare/model_source.h"
 #include "prepare/onnx_scan.h"
 #include "prepare/sha256.h"
+#include "prepare/trt_build_args.h"
 #include "prepare/trtexec_progress.h"
 #include "support.h"
 
@@ -113,6 +114,54 @@ TEST_CASE("trtexec_arguments : chemins sans guillemets, timing cache en dernier"
         std::vector<std::string>{"--onnx=/modèles/span.onnx", "--saveEngine=/cache/.aji-build-1/model.engine",
                                  "--stronglyTyped", "--skipInference", "--tilingOptimizationLevel=3",
                                  "--timingCacheFile=/cache/.aji-build-1/timing.cache"});
+}
+
+TEST_CASE("Constructeur dans le processus : il lit tout ce que trtexec_arguments écrit",
+          "[prepare][trtexec]") {
+  const TrtexecPaths paths{.onnx = "/m/span.onnx",
+                           .engine = "/c/e.engine",
+                           .timing_cache = "/c/timing.cache",
+                           .layer_info = "/c/e.layers.json"};
+  // Ce que le constructeur reçoit : les réglages nettoyés pour TensorRT 11 (BuildPlan::command).
+  const std::string settings =
+      sanitize_trt11(engine_settings(Recipe::Fp32IslandsTuned, "input", fixed(11, 1088, 1920)) +
+                     " --workspace=2048")
+          .kept;
+  const auto args = parse_trt_build_args(trtexec_arguments(paths, settings, 1));
+  REQUIRE(args);
+  CHECK(args->onnx == "/m/span.onnx");
+  CHECK(args->engine == "/c/e.engine");
+  CHECK(args->layer_info == "/c/e.layers.json");
+  CHECK(args->timing_cache == "/c/timing.cache");
+  CHECK(args->device == 1);
+  CHECK(args->optimization_level == 5);
+  CHECK(args->tiling_level == 3);
+  CHECK(args->strongly_typed);
+  CHECK(args->detailed);
+  CHECK(args->workspace_mib == 2048);
+  const std::vector<NamedShape> shape{{.name = "input", .dims = {1, 11, 1088, 1920}}};
+  CHECK(args->opt == shape);
+  CHECK(args->min == shape);
+  CHECK(args->max == shape);
+  // Un argument qu'il ne suit pas laisse trtexec seul juge.
+  CHECK_FALSE(parse_trt_build_args(std::vector<std::string>{"--onnx=/m.onnx", "--fp16"}));
+  CHECK_FALSE(parse_trt_build_args(std::vector<std::string>{"--optShapes=input:1x3x0x8", "--onnx=/m.onnx"}));
+  CHECK_FALSE(parse_trt_build_args(std::vector<std::string>{"--saveEngine=/e"}));
+}
+
+TEST_CASE("Constructeur dans le processus : chaque étape du moniteur fait avancer la barre",
+          "[prepare][trtexec]") {
+  TrtexecProgress progress;
+  CHECK(progress.feed("[I] Finished parsing network model.")->fraction == 0.10F);
+  const auto step = progress.feed("&&&& PROGRESS 0.5000 Tactic Selection");
+  REQUIRE(step);
+  CHECK(step->stage == "Choosing tactics");
+  CHECK(step->fraction > 0.49F);
+  CHECK(step->fraction < 0.51F);
+  CHECK_FALSE(progress.feed("&&&& PROGRESS 0.4000 Tactic Selection"));  // jamais en arrière
+  CHECK_FALSE(progress.feed("&&&& PROGRESS 1.5 Tactic Selection"));     // hors de [0, 1]
+  CHECK_FALSE(progress.feed("&&&& PROGRESS abc"));
+  CHECK(TrtexecProgress::monitored("&&&& PROGRESS 1.0000 Serializing")->stage == "Serializing the engine");
 }
 
 TEST_CASE("trtexec_arguments : un pavage L2 demandé par les réglages remplace celui d'office",

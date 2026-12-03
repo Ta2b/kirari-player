@@ -55,6 +55,11 @@ using LineSink = std::function<void(std::string_view line)>;
 std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const LineSink& on_line,
                                                 const std::stop_token& stop);
 
+// Une construction lancée dans le processus à la place de program (le constructeur de TensorRT,
+// gpu/nvidia/trt/build_in_process.h) : mêmes arguments, mêmes lignes, même fin.
+using InProcessRun = std::function<std::expected<ProcessExit, Refusal>(
+    const ProcessSpec& spec, const LineSink& on_line, const std::stop_token& stop)>;
+
 // « code 3 », « signal 6 », « délai dépassé »… pour les journaux et les refus.
 std::string describe(const ProcessExit& exit);
 
