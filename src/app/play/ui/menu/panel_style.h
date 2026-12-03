@@ -25,7 +25,6 @@ inline constexpr ImVec4 kNote = theme::kTextSecondary;  // un état, pas un rég
 inline constexpr ImVec4 kWarn{1.0F, 0.76F, 0.40F, 1.0F};
 inline constexpr ImVec4 kTitle{0.86F, 0.90F, 1.0F, 1.0F};  // titres des encadrés
 inline constexpr ImVec4 kGood = theme::kGood;              // pastille Recommandé
-inline constexpr ImVec4 kFine{0.72F, 0.58F, 1.0F, 1.0F};   // pastille Le plus fin
 inline constexpr ImVec4 kExperimental = kWarn;             // pastille Expérimental : ambre, pas erreur
 
 // L'état de mise en page du menu (panel_state.h), porté par le contexte ImGui.

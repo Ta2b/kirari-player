@@ -21,6 +21,7 @@ constexpr std::array kPlayer{
     Entry{"Chapter {}/{}", "Chapitre {}/{}"},
     Entry{"Chinese", "Chinois"},
     Entry{"Credits skipped", "Générique passé"},
+    Entry{"Skip credits (o)", "Passer le générique (o)"},
     Entry{"DistilDRBA unavailable", "DistilDRBA indisponible"},
     Entry{"DistilDRBA unavailable: using RIFE", "DistilDRBA indisponible : RIFE"},
     Entry{"Downscale: {}", "Réduction : {}"},
