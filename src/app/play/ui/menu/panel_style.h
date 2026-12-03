@@ -21,12 +21,12 @@ using play::french_spaces;
 // --- Couleurs et texte ---
 
 inline constexpr ImVec4 kAccent = theme::kAccent;
-inline constexpr ImVec4 kNote{0.74F, 0.76F, 0.82F, 1.0F};  // assez clair pour se lire sur le fond du menu
+inline constexpr ImVec4 kNote = theme::kTextSecondary;  // un état, pas un réglage
 inline constexpr ImVec4 kWarn{1.0F, 0.76F, 0.40F, 1.0F};
-inline constexpr ImVec4 kTitle{0.86F, 0.90F, 1.0F, 1.0F};       // titres des encadrés
-inline constexpr ImVec4 kGood = theme::kGood;                   // pastille Recommandé
-inline constexpr ImVec4 kFine{0.72F, 0.58F, 1.0F, 1.0F};        // pastille Le plus fin
-inline constexpr ImVec4 kExperimental{1.0F, 0.5F, 0.5F, 1.0F};  // pastille Expérimental
+inline constexpr ImVec4 kTitle{0.86F, 0.90F, 1.0F, 1.0F};  // titres des encadrés
+inline constexpr ImVec4 kGood = theme::kGood;              // pastille Recommandé
+inline constexpr ImVec4 kFine{0.72F, 0.58F, 1.0F, 1.0F};   // pastille Le plus fin
+inline constexpr ImVec4 kExperimental = kWarn;             // pastille Expérimental : ambre, pas erreur
 
 // L'état de mise en page du menu (panel_state.h), porté par le contexte ImGui.
 inline State& state() {

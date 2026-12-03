@@ -23,6 +23,7 @@ constexpr std::array kSystemPages{
         "lourd, pas plus de détail."},
     Entry{"Add to \"Open with\"", "Ajouter à « Ouvrir avec »"},
     Entry{"At every launch", "À chaque lancement"},
+    Entry{"At every launch, Daily, Weekly", "À chaque lancement, Chaque jour, Chaque semaine"},
     Entry{"At scene cuts and held drawings the previous frame repeats, so the file keeps a constant frame "
           "rate any editor reads.",
           "Aux coupes de scène et dessins tenus, l'image précédente est répétée : le fichier garde une "
@@ -44,6 +45,11 @@ constexpr std::array kSystemPages{
     Entry{"Choose the output file.", "Choisissez le fichier exporté."},
     Entry{"Codec", "Codec"},
     Entry{"Constant frame rate", "Cadence fixe"},
+    Entry{
+        "Checks for a new version of Kirari, signed, and tells you; nothing is installed. Recommended: "
+        "Daily.",
+        "Cherche une nouvelle version de Kirari, signée, et vous prévient ; rien ne s'installe. Recommandé : "
+        "Chaque jour."},
     Entry{"Daily", "Chaque jour"},
     Entry{"Automatic (dedicated card first)", "Automatique (la carte dédiée d'abord)"},
     Entry{"Default", "Par défaut"},
@@ -67,7 +73,6 @@ constexpr std::array kSystemPages{
           "players.",
           "Les images non interpolées sont omises : cadence variable, un peu plus léger, sans souci dans les "
           "lecteurs."},
-    Entry{"Frequency", "Fréquence"},
     Entry{"H.264 8-bit: for older players; gradients are coarser.",
           "H.264 8 bits : pour les anciens lecteurs ; les dégradés y sont moins fins."},
     Entry{"HEVC 10-bit: plays almost everywhere, encoded by the GPU.",

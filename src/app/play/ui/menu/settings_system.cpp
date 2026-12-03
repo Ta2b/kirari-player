@@ -165,37 +165,42 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
 
   // Une simple notification (updater.h) : une version existe, et où la prendre ; rien ne s'installe.
   section(i18n::tr("Updates"));
-  struct Mode {
-    UpdateMode key;
+  // Une seule liste, comme chez Dolphin : « Jamais » ou la fréquence des notifications.
+  struct Choice {
+    UpdateMode mode;
+    UpdateFrequency frequency;
     const char* label;
-    const char* detail;
   };
-  constexpr std::array<Mode, 2> kModes{
-      {{UpdateMode::Notify, "Notify me",
-        "A notification when a new version is out; you install it yourself."},
-       {UpdateMode::Never, "Never",
-        "No update notifications. Engine packages of this version are still looked up."}}};
-  for (const Mode& mode : kModes) {
-    if (ImGui::RadioButton(i18n::tr(mode.label), d.update_mode == mode.key)) d.update_mode = mode.key;
-    panel::tip(i18n::tr(mode.detail));
-  }
-  if (update_public_keys({}).empty())
-    note(i18n::tr("This package has no signing key: updates cannot be verified."));
-
-  const char* frequency = d.update_frequency == UpdateFrequency::Launch   ? i18n::tr("At every launch")
-                          : d.update_frequency == UpdateFrequency::Weekly ? i18n::tr("Weekly")
-                                                                          : i18n::tr("Daily");
-  ImGui::BeginDisabled(d.update_mode == UpdateMode::Never);  // sans vérification, la fréquence ne sert à rien
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Frequency")).c_str(), frequency)) {
-    if (ImGui::Selectable(i18n::tr("At every launch"), d.update_frequency == UpdateFrequency::Launch))
-      d.update_frequency = UpdateFrequency::Launch;
-    if (ImGui::Selectable(i18n::tr("Daily"), d.update_frequency == UpdateFrequency::Daily))
-      d.update_frequency = UpdateFrequency::Daily;
-    if (ImGui::Selectable(i18n::tr("Weekly"), d.update_frequency == UpdateFrequency::Weekly))
-      d.update_frequency = UpdateFrequency::Weekly;
+  constexpr std::array<Choice, 4> kChoices{{
+      {UpdateMode::Never, UpdateFrequency::Daily, "Never"},
+      {UpdateMode::Notify, UpdateFrequency::Launch, "At every launch"},
+      {UpdateMode::Notify, UpdateFrequency::Daily, "Daily"},
+      {UpdateMode::Notify, UpdateFrequency::Weekly, "Weekly"},
+  }};
+  const auto is_current = [&d](const Choice& c) {
+    return c.mode == d.update_mode && (c.mode == UpdateMode::Never || c.frequency == d.update_frequency);
+  };
+  const auto* current = std::ranges::find_if(kChoices, is_current);
+  if (panel::combo(i18n::tr("Notify me"), i18n::tr(current != kChoices.end() ? current->label : "Daily"))) {
+    for (const Choice& choice : kChoices) {
+      if (!ImGui::Selectable(i18n::tr(choice.label), is_current(choice))) continue;
+      d.update_mode = choice.mode;
+      if (choice.mode == UpdateMode::Notify) d.update_frequency = choice.frequency;
+    }
     ImGui::EndCombo();
   }
-  ImGui::EndDisabled();
+  const std::array<panel::ChoiceLine, 2> lines{{
+      {.name = i18n::tr("Never"),
+       .text = i18n::tr("No update notifications. Engine packages of this version are still looked up.")},
+      {.name = i18n::tr("At every launch, Daily, Weekly"),
+       .text = i18n::tr("A notification when a new version is out; you install it yourself.")},
+  }};
+  panel::tip(i18n::tr("Notify me"),
+             i18n::tr("Checks for a new version of Kirari, signed, and tells you; nothing is installed. "
+                      "Recommended: Daily."),
+             panel::Apply::Live, {}, lines);
+  if (update_public_keys({}).empty())
+    note(i18n::tr("This package has no signing key: updates cannot be verified."));
   note(i18n::tr_format("Installed version: {}", installed_version()));
   if (!state.latest_version.empty()) note(i18n::tr_format("Available: {}", state.latest_version));
   if (state.last_check_unix > 0) {

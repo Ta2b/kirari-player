@@ -40,9 +40,10 @@ const PlaySettings kDefaults{};
 // Le warp de Catmull-Rom (PlaySettings::cubic_warp) : allumé par défaut.
 void cubic_warp_checkbox(PlaySettings& d) {
   panel::check(
-      i18n::tr("Sharper interpolation warp (Catmull-Rom)"), d.cubic_warp, kDefaults.cubic_warp,
-      {.body = i18n::tr("In-between frames keep finer lines, for a few percent of speed. Speed: about "
-                        "−3 %. Quality impact: minor gain. Recommended: on. RIFE only."),
+      i18n::tr("Sharper in-between frames"), d.cubic_warp, kDefaults.cubic_warp,
+      {.body = i18n::tr("In-between frames keep finer lines: the picture is moved with a sharper filter "
+                        "(Catmull-Rom). Speed: about −3 %. Quality impact: minor gain. Recommended: on. "
+                        "RIFE only."),
        .apply = panel::Apply::Reload,
        .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife, i18n::tr("RIFE only"))});
 }
@@ -119,7 +120,7 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
 // Moins de passes RIFE sur les paires fortes (PlaySettings::strong_middle) : un essai, éteint par défaut.
 void strong_middle_checkbox(PlaySettings& d) {
   panel::check(
-      i18n::tr("Fewer RIFE passes on fast motion"), d.strong_middle, kDefaults.strong_middle,
+      i18n::tr("Reuse the middle frame on long pans"), d.strong_middle, kDefaults.strong_middle,
       {.body = i18n::tr("Long pans are made faster by reusing the middle in-between frame for its "
                         "neighbors, which are then a little less accurate. A trial. Speed: up to +30 % "
                         "on long pans. Quality impact: minor loss. Recommended: off. RIFE with Keep "
@@ -560,46 +561,42 @@ void auto_limit_note(const PlaySettings& d, const SettingsChoices& choices) {
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
-  section(i18n::tr("Interpolation"));
-  // La chaîne ne l'allume qu'à une cadence d'anime (source_fit.h) : le choix reste, pour la vidéo suivante.
-  if (choices.source_fps > 0.0 && motion_off_for_rate(d, choices.source_fps))
-    note(i18n::tr_format(
-        "Off for this video: {:.2f} fps is not an anime frame rate (23.976, 24, 25, 29.97 or 30).",
-        choices.source_fps));
   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
   const bool on = now.num > now.den && interpolation_available(choices);
-  // Deux réglages par ligne, comme chez Dolphin : l'interpolation et sa coupure, le mode et la limite
-  // d'images par seconde, puis les deux options de rendu. Désactivée, tout le reste est grisé.
-  if (panel::begin_grid("##interpolation")) {
-    panel::cell();
+  // Deux encadrés, comme chez Dolphin : ce que l'interpolation fabrique (modèle, dessins tenus, mouvement),
+  // puis la cadence et ce qui se passe si la carte ne suit pas. Désactivée, tout le reste est grisé.
+  if (panel::begin_boxes()) {
+    panel::next_box();
+    section(i18n::tr("Interpolation"));
+    // La chaîne ne l'allume qu'à une cadence d'anime (source_fit.h) : le choix reste, pour la vidéo suivante.
+    if (choices.source_fps > 0.0 && motion_off_for_rate(d, choices.source_fps))
+      note(i18n::tr_format(
+          "Off for this video: {:.2f} fps is not an anime frame rate (23.976, 24, 25, 29.97 or 30).",
+          choices.source_fps));
     interpolation_combo(d, choices, exporting);
-    panel::cell();
+    ImGui::BeginDisabled(!on);
+    held_drawings_combo(d);
+    motion_precision_combo(d, choices);
+    pan_lock_checkbox(d);
+    cubic_warp_checkbox(d);
+    ImGui::EndDisabled();
+    panel::next_box();
+    section(exporting ? i18n::tr("Frame rate") : i18n::tr("Pacing"));
     ImGui::BeginDisabled(!on);
     if (exporting) {
       multiplier_combo(d, choices.source_fps);
     } else {
-      keep_up_checkbox(d);
-      panel::cell();
       if (d.rife_auto)
         pacing_combo(d);
       else
         fixed_combo(d);
-      panel::cell();
       ImGui::BeginDisabled(!d.rife_auto);
       fps_limit_row(d, choices);
       ImGui::EndDisabled();
+      keep_up_checkbox(d);
     }
-    // « Lisser les dessins tenus » (upscale_smooth.cpp) : RIFE seulement, à la place des poses gardées.
-    panel::cell();
-    held_drawings_combo(d);
-    panel::cell();
-    cubic_warp_checkbox(d);
-    panel::cell();
-    pan_lock_checkbox(d);
-    panel::cell();
-    motion_precision_combo(d, choices);
     ImGui::EndDisabled();
-    panel::end_grid();
+    panel::end_boxes();
   }
   if (on && d.rife_auto && !exporting && choices.display_hz > 0.0 && choices.source_fps > 0.0)
     auto_limit_note(d, choices);

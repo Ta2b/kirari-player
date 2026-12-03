@@ -67,7 +67,7 @@ constexpr std::array kImageTabs{
     Entry{"FP8", "FP8"},
     Entry{"Lines", "Traits"},
     Entry{"Standard", "Standard"},
-    Entry{"Sharp1", "Sharp1"},
+    Entry{"Sharper", "Plus net"},
     Entry{"How AnimeJaNai draws lines.", "La façon dont AnimeJaNai dessine les traits."},
     Entry{"AnimeJaNai as trained: natural lines. Recommended.",
           "AnimeJaNai tel qu'entraîné : des traits naturels. Recommandé."},
@@ -90,6 +90,14 @@ constexpr std::array kImageTabs{
     Entry{"Greyed out: the video is already HDR, it is shown without the anime grade.",
           "Grisé : la vidéo est déjà en HDR, elle s'affiche sans le grade anime."},
     Entry{"Auto", "Auto"},
+    Entry{"Pacing", "Cadence"},
+    Entry{"Frame rate", "Images par seconde"},
+    Entry{"HDR when the system is in HDR and the display is bright enough (350 nits). Recommended.",
+          "HDR quand le système est en HDR et que l'écran est assez lumineux (350 nits). Recommandé."},
+    Entry{"HDR whenever the system is in HDR.", "HDR dès que le système est en HDR."},
+    Entry{"SDR, even on an HDR display.", "SDR, même sur un écran HDR."},
+    Entry{"The picture sent to the display. HDR needs HDR turned on in the system.",
+          "L'image envoyée à l'écran. Le HDR demande le HDR activé dans le système."},
     Entry{"DistilDRBA model not found in {} ({}); RIFE is used instead.",
           "Modèle DistilDRBA introuvable dans {} ({}) ; RIFE prend la place."},
     Entry{"Downscaler", "Réduction"},
@@ -97,7 +105,7 @@ constexpr std::array kImageTabs{
           "L'export ne saute aucune image : chaque image créée coûte une passe."},
     Entry{"Fused DistilDRBA", "DistilDRBA fusionné"},
     Entry{"Fused RIFE", "RIFE fusionné"},
-    Entry{"Sharper interpolation warp (Catmull-Rom)", "Warp de l'interpolation plus net (Catmull-Rom)"},
+    Entry{"Sharper in-between frames", "Images intermédiaires plus nettes"},
     Entry{"Steady slow pans", "Panoramiques lents stables"},
     Entry{
         "On slow pans, the motion of the whole picture, measured to a hundredth of a pixel, replaces small "
@@ -106,7 +114,7 @@ constexpr std::array kImageTabs{
         "Sur les panoramiques lents, le mouvement de l'image entière, mesuré au centième de pixel, remplace "
         "les petits mouvements irréguliers. Disponible avec DistilDRBA Mouvement et avec le warp standard "
         "de RIFE. Les images qui utilisent Garder les poses gardent leur propre warp."},
-    Entry{"Fewer RIFE passes on fast motion", "Moins de passes RIFE sur les mouvements rapides"},
+    Entry{"Reuse the middle frame on long pans", "Réutiliser l'image du milieu sur les longs panoramiques"},
     Entry{"Long pans are made faster by reusing the middle in-between frame for its neighbors, which are "
           "then a little less accurate. A trial. Speed: up to +30 % on long pans. Quality impact: minor "
           "loss. Recommended: off. RIFE with Keep poses only.",
@@ -212,18 +220,17 @@ constexpr std::array kImageTabs{
     Entry{"Strong", "Forte"},
     Entry{"Stability", "Stabilité"},
     Entry{"Temporal stabilization", "Stabilisation temporelle"},
-    Entry{
-        "Removes the shimmer from one frame to the next (fizzling lines, crawling textures, flickering "
-        "grain) by comparing each frame with the three before and the three after. Upscaling and "
-        "interpolation then work on a steady picture. Stronger also smooths very small movements. Speed: "
-        "about half the cost of upscaling, as it works at half size and keeps the full detail; without "
-        "TensorRT (Vulkan), it runs unfused and costs more. Recommended: Off, or Normal on an RTX card.",
-        "Retire le fourmillement d'une image à l'autre (traits qui grésillent, textures qui grouillent, "
-        "grain qui scintille) en comparant chaque image aux trois d'avant et aux trois d'après. "
-        "L'agrandissement et l'interpolation travaillent ensuite sur une image stable. Plus fort lisse "
-        "aussi les tout petits mouvements. Vitesse : environ la moitié de l'agrandissement, car elle "
-        "travaille à demi-taille en gardant tout le détail ; sans TensorRT (Vulkan), elle tourne sans "
-        "fusion et coûte davantage. Recommandé : Désactivée, ou Normale sur une carte RTX."},
+    Entry{"Removes the shimmer from one frame to the next (fizzling lines, crawling textures, flickering "
+          "grain) by comparing each frame with the three before and the three after. Upscaling and "
+          "interpolation then work on a steady picture. Stronger also smooths very small movements. Speed: "
+          "about half the cost of upscaling, as it works at half size and keeps the full detail; without "
+          "TensorRT (Vulkan), it runs unfused and costs more. Recommended: Off, or Normal on an RTX card.",
+          "Retire le fourmillement d'une image à l'autre (traits qui grésillent, textures qui grouillent, "
+          "grain qui scintille) en comparant chaque image aux trois d'avant et aux trois d'après. "
+          "L'agrandissement et l'interpolation travaillent ensuite sur une image stable. Plus fort lisse "
+          "aussi les tout petits mouvements. Vitesse : environ la moitié de l'agrandissement, car elle "
+          "travaille à demi-taille en gardant tout le détail ; sans TensorRT (Vulkan), elle tourne sans "
+          "fusion et coûte davantage. Recommandé : Désactivée, ou Normale sur une carte RTX."},
     Entry{"Full-size stabilization", "Stabilisation à pleine taille"},
     Entry{"Runs the temporal stabilization on the full working picture instead of half size: it also "
           "steadies the finest grain and lines, for about four times the cost (about twice upscaling). "

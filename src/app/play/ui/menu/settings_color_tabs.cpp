@@ -2,6 +2,7 @@
 #include "app/play/ui/menu/settings_color_tabs.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <string>
@@ -23,18 +24,21 @@ using render::grade_limits::kAnimePercent;
 
 void output_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Output"));
-  if (ImGui::BeginCombo(panel::left(i18n::tr("HDR")).c_str(), std::string(label(d.hdr_mode)).c_str())) {
-    for (int i = 0; i < kHdrModeCount; ++i) {
-      const auto mode = static_cast<HdrMode>(i);
-      if (ImGui::Selectable(std::string(label(mode)).c_str(), mode == d.hdr_mode)) d.hdr_mode = mode;
-    }
-    ImGui::EndCombo();
-  }
-  panel::tip(
-      i18n::tr("HDR"),
-      i18n::tr("Auto: HDR when the system is in HDR and the display is bright enough (350 nits). On: HDR "
-               "whenever the system is in HDR. Off: SDR. HDR needs HDR turned on in the system. "
-               "Recommended: Auto."));
+  // Trois choix courts : des boutons accolés, tous visibles (HdrMode : Auto, On, Off dans cet ordre).
+  const std::array<const char*, 3> names{i18n::tr("Auto"), i18n::tr("On"), i18n::tr("Off")};
+  int chosen = static_cast<int>(d.hdr_mode);
+  if (panel::segmented(i18n::tr("HDR"), chosen, static_cast<int>(PlaySettings{}.hdr_mode), names))
+    d.hdr_mode = static_cast<HdrMode>(chosen);
+  const std::array<panel::ChoiceLine, 3> lines{{
+      {.name = names[0],
+       .text = i18n::tr("HDR when the system is in HDR and the display is bright enough (350 nits). "
+                        "Recommended.")},
+      {.name = names[1], .text = i18n::tr("HDR whenever the system is in HDR.")},
+      {.name = names[2], .text = i18n::tr("SDR, even on an HDR display.")},
+  }};
+  panel::tip(i18n::tr("HDR"),
+             i18n::tr("The picture sent to the display. HDR needs HDR turned on in the system."),
+             panel::Apply::Live, {}, lines);
   note(choices.hdr_output ? i18n::tr("Now: HDR10.") : i18n::tr("Now: SDR."));
 }
 
