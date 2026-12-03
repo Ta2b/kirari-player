@@ -101,8 +101,12 @@ void simple_languages(std::string& own, LanguageVersion& version,
         i18n::tr("Tracks chosen one by one in Advanced. Pick a version to go back to the automatic choice."));
 }
 
-void track_choices(std::vector<media::LanguagePreset>& presets, LanguageVersion& version) {
+void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& version) {
+  // Les cinq choix montrés, même quand le fichier en garde moins : la liste gardée ne change qu'à un choix,
+  // sinon ouvrir la page compterait pour un changement (« Annuler » s'allumerait).
+  std::vector<media::LanguagePreset> presets = kept;
   presets.resize(limits::kLanguagePresets);
+  bool any = false;
   // Les cinq choix en encadrés deux par deux.
   if (!panel::begin_boxes()) return;
   for (std::size_t rank = 0; rank < presets.size(); ++rank) {
@@ -120,10 +124,12 @@ void track_choices(std::vector<media::LanguagePreset>& presets, LanguageVersion&
     panel::tip(i18n::tr("Subtitle language"),
                i18n::tr("Picked when a file opens. Change the current track from the bar."));
     if (changed) version = LanguageVersion::Custom;
+    any |= changed;
     panel::end_group();  // l'encadré de la section ouvre sa propre fenêtre fille : il se ferme avant le PopID
     ImGui::PopID();
   }
   panel::end_boxes();
+  if (any) kept = std::move(presets);
 }
 
 bool languages_page(PlaySettings& d) {
