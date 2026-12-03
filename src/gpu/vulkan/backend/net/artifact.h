@@ -28,8 +28,9 @@ namespace kirari::gpu::vk::net {
 // reconstruisent pour le recevoir ; 9 : une perte gardée au-dessus de 60 dB contre le float
 // (kGateInvisibleDb), les artefacts repassés en sommes float par la seule règle des 0,5 dB se reconstruisent
 // ; 10 : ConvAttrs::quant_grid et l'opération FakeQuantInt8 (INT8 sous Vulkan) ; 11 : les opérations de
-// TemporalFix (CumSumAttrs, FillAttrs) et net_reduce.comp qui remplace net_reduce_mean.comp
-inline constexpr std::uint32_t kArtifactVersion = 11;
+// TemporalFix (CumSumAttrs, FillAttrs) et net_reduce.comp qui remplace net_reduce_mean.comp ; 12 : les
+// grandes réductions en un groupe par sortie (net_reduce.comp, GROUP)
+inline constexpr std::uint32_t kArtifactVersion = 12;
 
 struct ShaderHash {
   std::string shader;
