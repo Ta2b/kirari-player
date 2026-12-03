@@ -321,24 +321,26 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   // Ordre de déclaration = ordre inverse de destruction : l'écriture, qui rend ses images aux
   // tampons de la conversion, part avant elle ; les moteurs (prepared) partent les derniers.
   std::unique_ptr<FrameExport> frames;
-  auto writer = exporter::ExportWriter::open(
-      exporter::WriterConfig{.source = p.options.file,
-                             .source_video = video.index,
-                             .copies = job.copies,
-                             .output = out_path,
-                             .width = size.width,
-                             .height = size.height,
-                             .fps_num = rate.num,
-                             .fps_den = rate.den,
-                             .color = export_color(graded.look),
-                             .codec = job.codec,
-                             .quality = job.quality,
-                             .vendor = exporter::vendor_of(p.screen.device_facts().pci_vendor),
-                             .cuda_ordinal = export_cuda_ordinal(p.screen.device()),
-                             .vulkan_device = p.screen.vulkan_device(),
-                             .queue_depth = depth.queue,
-                             .caller_frames = depth.buffers,
-                             .constant_rate = job.constant_rate});
+  auto writer = exporter::ExportWriter::open(exporter::WriterConfig{
+      .source = p.options.file,
+      .source_video = video.index,
+      .copies = job.copies,
+      .output = out_path,
+      .width = size.width,
+      .height = size.height,
+      .fps_num = rate.num,
+      .fps_den = rate.den,
+      // Sans grade, la couleur que le rendu a lue (track_color) : un HDR10 sans matrice
+      // reste en BT.2020, au lieu de la supposition BT.709 du muxer (color_of).
+      .color = export_color(graded.look).value_or(source_color),
+      .codec = job.codec,
+      .quality = job.quality,
+      .vendor = exporter::vendor_of(p.screen.device_facts().pci_vendor),
+      .cuda_ordinal = export_cuda_ordinal(p.screen.device()),
+      .vulkan_device = p.screen.vulkan_device(),
+      .queue_depth = depth.queue,
+      .caller_frames = depth.buffers,
+      .constant_rate = job.constant_rate});
   if (!writer) return stopped(writer.error());
   auto sink =
       try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth, graded);
