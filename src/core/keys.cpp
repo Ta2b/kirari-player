@@ -15,14 +15,6 @@ namespace {
 
 // --- Noms des touches et des actions ---
 
-char lower(char c) {
-  return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
-bool same_text(std::string_view a, std::string_view b) {
-  return std::ranges::equal(a, b, [](char x, char y) { return lower(x) == lower(y); });
-}
-
 Key offset(Key first, int n) {
   return static_cast<Key>(static_cast<int>(first) + n);
 }
@@ -70,14 +62,14 @@ constexpr std::array<std::string_view, kActionCount> kActionNames{
 
 std::optional<Key> parse_key(std::string_view text) {
   for (const auto& [name, key] : kNamedKeys) {
-    if (same_text(name, text)) return key;
+    if (iequal(name, text)) return key;
   }
   if (text.size() == 1) {
-    const char c = lower(text.front());
+    const char c = ascii_lower(text.front());
     if (c >= 'a' && c <= 'z') return offset(Key::A, c - 'a');
     if (c >= '0' && c <= '9') return offset(Key::Digit0, c - '0');
   }
-  if (text.size() >= 2 && lower(text.front()) == 'f') {
+  if (text.size() >= 2 && ascii_lower(text.front()) == 'f') {
     int n = 0;
     for (const char c : text.substr(1)) {
       if (c < '0' || c > '9') return std::nullopt;
@@ -135,10 +127,10 @@ std::expected<Chord, Refusal> parse_chord(std::string_view text) {
   Chord chord;
   for (const std::string_view modifier : std::span(tokens).first(tokens.size() - 1)) {
     bool* flag = nullptr;
-    if (same_text(modifier, "ctrl") || same_text(modifier, "control")) flag = &chord.ctrl;
-    if (same_text(modifier, "alt")) flag = &chord.alt;
-    if (same_text(modifier, "shift")) flag = &chord.shift;
-    if (same_text(modifier, "meta") || same_text(modifier, "cmd")) flag = &chord.meta;
+    if (iequal(modifier, "ctrl") || iequal(modifier, "control")) flag = &chord.ctrl;
+    if (iequal(modifier, "alt")) flag = &chord.alt;
+    if (iequal(modifier, "shift")) flag = &chord.shift;
+    if (iequal(modifier, "meta") || iequal(modifier, "cmd")) flag = &chord.meta;
     if (flag == nullptr || *flag) return unknown();  // inconnu ou répété
     *flag = true;
   }
