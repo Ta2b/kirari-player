@@ -54,7 +54,8 @@ TEST_CASE("le menu des réglages garde les onglets que les autres écrans citent
   CHECK(has("Video", "Interpolation"));
   CHECK(has("Video", "Image"));  // couleurs et HDR
   CHECK(has("Languages", "Languages"));
-  CHECK_FALSE(has("General", "Engines"));  // le moteur est passé dans Vidéo > Général
+  CHECK(has("Video", "Engines"));  // les messages des moteurs y renvoient (Paramètres > Vidéo > Moteurs)
+  CHECK_FALSE(has("General", "Engines"));
   CHECK_FALSE(has("General", "Export"));
 }
 

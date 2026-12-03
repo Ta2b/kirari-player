@@ -581,7 +581,7 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
         std::ranges::any_of(cards, [](const std::string& card) { return card.contains("RTX"); });
     p.notice = rtx_elsewhere ? i18n::ui_tr_format(
                                    "{} does not open on this GPU: choose the NVIDIA card in "
-                                   "Settings > Video > General ({} stays active)",
+                                   "Settings > Video > Engines ({} stays active)",
                                    engine_label(use->id), name)
                              : i18n::ui_tr_format("{} does not open on this GPU: {} stays active",
                                                   engine_label(use->id), name);
