@@ -63,7 +63,7 @@ void pan_lock_checkbox(PlaySettings& d) {
 
 // --- Précision du mouvement ---
 
-// Un seul réglage pour le mouvement estimé moins grand (choix de Tatoub) : Pleine (la taille de travail),
+// Un seul réglage pour le mouvement estimé moins grand : Pleine (la taille de travail),
 // 720p (motion_720p, toutes les paires), ou 720p et les paires rapides de RIFE à demi-taille (pair_scale en
 // plus). Grisé à 720 lignes de travail et moins, où une copie 720p ne change rien ; le troisième cran n'est
 // que pour RIFE.
