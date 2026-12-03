@@ -306,7 +306,9 @@ void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& de
         Refusal{RefusalCode::TrackUnavailable, std::format("piste audio {} illisible", track.index)};
   }
   if (!audio_failure) {
-    auto output = audio::AudioOutput::open_sdl(output_request(track, config.audio_device));
+    audio::OutputRequest request = output_request(track, config.audio_device);
+    request.night = config.audio_night;
+    auto output = audio::AudioOutput::open_sdl(request);
     if (!output) {
       audio_failure = std::move(output.error());
     } else {

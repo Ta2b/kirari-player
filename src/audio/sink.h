@@ -26,6 +26,7 @@ struct OutputRequest {
   int sample_rate = 0;
   int channels = 0;
   std::string device;  // nom de l'appareil de sortie (devices.h) ; vide ou disparu : celui du système
+  bool night = false;  // mode nuit : dynamique resserrée au dernier étage (shaper.h)
 };
 
 class AudioSink {

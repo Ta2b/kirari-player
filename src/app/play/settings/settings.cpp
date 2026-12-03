@@ -661,6 +661,9 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
   else if (running.work_height != wanted.work_height)
     reopen.emplace_back(i18n::tr("the working resolution changes"));
   if (running.audio_device != wanted.audio_device) reopen.emplace_back(i18n::tr("the output device changes"));
+  if (running.audio_night != wanted.audio_night) reopen.emplace_back(i18n::tr("night mode changes"));
+  if (running.subtitle_box != wanted.subtitle_box)
+    reopen.emplace_back(i18n::tr("the subtitle style changes"));
   if (wanted.rife_factor >= 2 && running.rife_factor < 2 && !rife_loaded)
     reopen.emplace_back(i18n::tr("the interpolation engine loads (built the first time for this size)"));
   if (wanted.rife_factor >= 2 && base.motion_engine != wanted.motion_engine)

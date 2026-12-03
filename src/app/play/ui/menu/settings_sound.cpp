@@ -80,6 +80,11 @@ void device_section(PlaySettings& d, const SettingsChoices& choices) {
                       system_default != nullptr ? system_default->name : std::string_view{});
   if (active != nullptr && active->channels > 0)
     note(i18n::tr_format("{} channels on this device.", active->channels));
+  panel::check(i18n::tr("Night mode"), d.audio_night, false,
+               {.body = i18n::tr("Narrows the dynamic range: quiet voices come up, explosions and music come "
+                                 "down, for late viewing or small speakers. 5.1 and 7.1 tracks are always "
+                                 "mixed down to the device's channels. Recommended: off."),
+                .apply = panel::Apply::Reload});
 }
 
 bool sound_tab(PlaySettings& d, const SettingsChoices& choices) {

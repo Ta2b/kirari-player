@@ -130,3 +130,25 @@ TEST_CASE("OutputShaper : le fondu d'entrée continue d'un tampon court au suiva
   CHECK(second.back() == 1.0F);
   CHECK(third.front() == 1.0F);
 }
+
+TEST_CASE("mode nuit : les passages faibles montent, les forts restent sous 1", "[shaper]") {
+  // Le gain du compresseur seul : +9 dB sous le seuil, moins au-dessus, jamais plus que le rattrapage.
+  CHECK(night_gain(0.01F) > 2.7F);
+  CHECK(night_gain(0.01F) < 2.9F);
+  CHECK(night_gain(1.0F) < 0.6F);
+  CHECK(night_gain(0.5F) < night_gain(0.05F));
+
+  constexpr int kRate = 48'000;
+  OutputShaper quiet_shaper;
+  std::vector<float> quiet = sine(kRate, 2, 0.02F);
+  quiet_shaper.process(quiet, {.channels = 2, .sample_rate = kRate, .night = true});
+  CHECK(peak(quiet) > 0.05F);  // une voix faible, environ ×2,8
+
+  OutputShaper loud_shaper;
+  std::vector<float> loud = sine(kRate, 2, 0.9F);
+  loud_shaper.process(loud, {.channels = 2, .sample_rate = kRate, .night = true});
+  // Passée l'attaque, la crête forte est rabaissée ; le limiteur doux ne laisse rien dépasser 1.
+  const std::vector<float> settled(loud.begin() + kRate, loud.end());
+  CHECK(peak(settled) < 0.9F);
+  CHECK(peak(loud) <= 1.0F);
+}
