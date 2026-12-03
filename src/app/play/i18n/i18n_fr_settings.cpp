@@ -138,7 +138,6 @@ constexpr std::array kSettingsPages{
     Entry{"On", "Activé"},
     Entry{"On-screen statistics", "Statistiques à l'écran"},
     Entry{"Output", "Sortie"},
-    Entry{"Peak (nits)", "Pic (nits)"},
     Entry{"Pipeline", "Chaîne"},
     Entry{"Playback", "Lecture"},
     Entry{"Preset", "Préréglage"},
