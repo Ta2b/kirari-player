@@ -10,6 +10,7 @@
 #include <variant>
 
 #include "gpu/vulkan/backend/net/alias.h"
+#include "gpu/vulkan/backend/net/conv_c64_wino.h"
 #include "gpu/vulkan/backend/net/conv_dot4.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
@@ -198,10 +199,12 @@ void Lowerer::emit_linear(std::size_t node, std::string shader, std::vector<std:
 std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const KernelChoice& choice) {
   if (choice.variant == detail::kMatrixM8) return conv_matrix_m8(index, choice);
   if (choice.variant == detail::kDot4Int8) return conv_dot4(index, choice);
+  if (choice.variant == detail::kC64Wino) return conv_c64_wino(index, choice);
   return choice.variant.starts_with("coopmat") ? conv_matrix(index, choice) : conv(index, choice);
 }
 
 std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice& choice) {
+  if (index < absorbed_.size() && absorbed_[index]) return {};
   const lower::Node& n = graph_.nodes[index];
   const bool plain = choice.variant == "default";
   switch (n.op) {
@@ -446,6 +449,7 @@ std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const
   }
   Lowerer lowerer(graph, target,
                   plan_aliases(graph, target.storage_alignment, target.concat_in_place, target.split_views));
+  lowerer.fuse_across_nodes();
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     if (auto ok = lowerer.node(k, choices[k]); !ok) return std::unexpected(ok.error());
   }

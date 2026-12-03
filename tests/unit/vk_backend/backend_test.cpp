@@ -123,6 +123,8 @@ TEST_CASE("Backend : construction, chargement et enqueue d'un SPAN contre l'inte
   CHECK(std::filesystem::exists(artifact.path));
   CHECK_FALSE(fractions.empty());
   CHECK(fractions.back() == 1.0F);
+  // La barre avance au poids des couches mesurées, sans jamais reculer.
+  CHECK(std::ranges::is_sorted(fractions));
   CHECK(std::filesystem::exists(dir.path() / "cache" / "vulkan" / "autotune.tsv"));
 
   auto engine = require_value(backend->load(artifact));

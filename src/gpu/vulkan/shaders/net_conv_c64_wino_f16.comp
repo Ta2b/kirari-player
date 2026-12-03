@@ -1,0 +1,293 @@
+#version 450
+// Conv 3 × 3 de 64 canaux vers 64 (pas 1, bord 1) par Winograd F(2,3) vertical et matrices coopératives, sommes en
+// float16 : le noyau des corps de SPAN. Un groupe couvre 32 colonnes et 2 × PAIRS lignes de sortie ; la fenêtre
+// de ces lignes (avec une ligne et une colonne de bord de chaque côté) et de ses 64 canaux est copiée une fois en
+// mémoire partagée (lignes de 72 demis, contre les conflits de bancs). Pour chaque paire de lignes, les quatre
+// lignes d'entrée d0…d3 d'une colonne de prise dx donnent v0 = d0 − d2, v1 = d1 + d2, v2 = d2 − d1, v3 = d1 − d3,
+// multipliées par les poids transformés de l'hôte (g0, (g0 + g1 + g2) / 2, (g0 − g1 + g2) / 2, g2 de la colonne
+// dx, net/conv_c64_wino.cpp) : 12 produits par paire de lignes au lieu de 18. La sortie se reconstruit en
+// y0 = m0 + m1 + m2, y1 = m1 − m2 − m3, puis passe par l'épilogue de net_conv_coopmat.glsl (biais, résiduel ou
+// porte de SPAN, activation, DepthToSpace fondu). Un sous-groupe de 32 calcule une paire de lignes et 64 / CG
+// canaux de sortie. Repris du noyau Slang de tools/bench/kernel_portable (c64_winograd.slang).
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_control_flow_attributes : require
+#include "net_tensor.glsl"
+#include "net_activation.glsl"
+
+layout(local_size_x_id = 31) in;
+
+// 0 à 29 : celles de net_conv_consts.glsl (lower_detail.h, conv_constants).
+layout(constant_id = 0) const uint TX = 0;
+layout(constant_id = 1) const uint TY = 0;
+layout(constant_id = 2) const uint TR = 0;
+layout(constant_id = 3) const uint LX = 0;
+layout(constant_id = 4) const uint LY = 0;
+layout(constant_id = 5) const uint LR = 0;
+layout(constant_id = 6) const uint CXP = 16;
+layout(constant_id = 7) const uint CYP = 16;
+layout(constant_id = 8) const uint CRP = 16;
+layout(constant_id = 9) const uint N = 1;
+layout(constant_id = 10) const uint CIN = 1;
+layout(constant_id = 11) const uint HIN = 1;
+layout(constant_id = 12) const uint WIN = 1;
+layout(constant_id = 13) const uint COUT = 1;
+layout(constant_id = 14) const uint HOUT = 1;
+layout(constant_id = 15) const uint WOUT = 1;
+layout(constant_id = 16) const uint KH = 1;
+layout(constant_id = 17) const uint KW = 1;
+layout(constant_id = 18) const uint SH = 1;
+layout(constant_id = 19) const uint SW = 1;
+layout(constant_id = 20) const uint DH = 1;
+layout(constant_id = 21) const uint DW = 1;
+layout(constant_id = 22) const uint PT = 0;
+layout(constant_id = 23) const uint PL = 0;
+layout(constant_id = 24) const uint GROUPS = 1;
+layout(constant_id = 25) const uint ACT = 0;
+layout(constant_id = 26) const float ALPHA = 0.0;
+layout(constant_id = 27) const float LO = 0.0;
+layout(constant_id = 28) const float HI = 0.0;
+layout(constant_id = 29) const uint RESIDUAL = 0;
+layout(constant_id = 30) const uint PAIRS = 2;      // paires de lignes de sortie d'un groupe
+layout(constant_id = 32) const uint CG = 2;         // parts des 64 canaux de sortie (sous-groupes par paire)
+layout(constant_id = 33) const uint SPACE = 0;      // DepthToSpace fondu : blocs de SPACE × SPACE
+layout(constant_id = 34) const uint SPACE_CRD = 0;  // 1 : ordre CRD, 0 : DCR
+// 1 : la porte de fin de bloc de SPAN fondue (net/conv_c64_wino.cpp, c64_wino_gate) ; res est alors r, ni
+// résiduel ni porte de la 3 × 3 (RESIDUAL = 0), ni DepthToSpace.
+layout(constant_id = 35) const uint GATE = 0;
+layout(constant_id = 36) const uint G_ACT = 0;
+layout(constant_id = 37) const float G_ALPHA = 0.0;
+layout(constant_id = 38) const float G_LO = 0.0;
+layout(constant_id = 39) const float G_HI = 0.0;
+
+const uint TW = 32u;                 // colonnes de sortie d'un groupe
+const uint HW = TW + 2u;             // colonnes de la fenêtre
+const uint HROWS = 2u * PAIRS + 2u;  // lignes de la fenêtre
+const uint PITCH = 9u;               // uvec4 d'un pixel de la fenêtre : 64 demis + 8 de décalage
+const uint FM = TW / 16u;            // tuiles de 16 pixels d'une ligne
+const uint FN = 4u / CG;             // tuiles de 16 canaux de sortie d'un sous-groupe
+const uint PLANE = PAIRS * TW * 64u;  // demis d'un plan de sommes
+const uint HALO_Q = HROWS * HW * PITCH;
+const uint SUMS_Q = PLANE / 2u;      // quatre plans de sommes, en uvec4
+const uint SCRATCH = HALO_Q > SUMS_Q ? HALO_Q : SUMS_Q;
+
+layout(std430, binding = 0) readonly buffer Source { uvec4 v[]; } src4;
+layout(std430, binding = 1) readonly buffer Weights { float16_t w[]; } weights;
+layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
+layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
+KIRARI_NET_BUFFER(4, res, readonly)
+KIRARI_NET_BUFFER(5, dst, writeonly)
+layout(std430, binding = 4) readonly buffer ResQ { uvec4 v[]; } res4;
+layout(std430, binding = 5) writeonly buffer DstQ { uvec4 v[]; } dst4;
+layout(std430, binding = 6) readonly buffer GateW { float16_t w[]; } gate_w;  // GATE : [cin][cout], 64 × 64
+layout(std430, binding = 7) readonly buffer GateB { float v[]; } gate_b;
+
+// La fenêtre, puis les quatre plans de sommes : la même mémoire, l'une après l'autre.
+shared uvec4 scratch[SCRATCH];
+
+#define WINO_A coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
+#define WINO_B coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
+#define WINO_C coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+
+// x au pixel (y, x) et au canal c, pour la porte de SPAN (sortie de la forme de x).
+float source_at(uint n, uint c, uint y, uint x) {
+  uint e = ((n * HIN + y) * WIN + x) * CXP + c;
+  vec2 h = unpackHalf2x16(src4.v[e / 8u][(e % 8u) / 2u]);
+  return (e & 1u) == 0u ? h.x : h.y;
+}
+
+// Huit demis consécutifs (un uvec4), en float.
+void unpack8(uvec4 q, out float v[8]) {
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+    const vec2 h = unpackHalf2x16(q[k]);
+    v[2u * k] = h.x;
+    v[2u * k + 1u] = h.y;
+  }
+}
+
+// Huit valeurs en float16 saturé (to_half de net_tensor.glsl), un uvec4.
+uvec4 pack8(float v[8]) {
+  uvec4 q;
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+    vec2 h = vec2(v[2u * k], v[2u * k + 1u]);
+    h = mix(clamp(h, vec2(-65504.0), vec2(65504.0)), h, isnan(h));
+    q[k] = packHalf2x16(h);
+  }
+  return q;
+}
+
+// Les sommes du plan p dès l'indice e (multiple de 8) : huit canaux d'un pixel.
+void sums8(uint p, uint e, out float v[8]) {
+  unpack8(scratch[(p * PLANE + e) / 8u], v);
+}
+
+// Sortie et résiduel en float16 et en Nhwc16, ni DepthToSpace ni porte à source : l'épilogue lit et écrit
+// huit canaux d'un uvec4 (les lignes entières de store_output, nets/span/wino.cuh).
+const bool WIDE_OUT = TY == 1u && LY == 1u && SPACE <= 1u;
+const bool WIDE_RES = TR == 1u && LR == 1u;
+
+void main() {
+  const uint sb = SPACE > 1u ? SPACE : 1u;
+  const TDesc yd = TDesc(N, COUT / (sb * sb), HOUT * sb, WOUT * sb, LY, CYP);
+  const TDesc rd = TDesc(N, COUT, HOUT, WOUT, LR, CRP);
+  const uint n = gl_WorkGroupID.z;
+  const uint x0 = gl_WorkGroupID.x * TW;
+  const uint y0 = gl_WorkGroupID.y * 2u * PAIRS;
+  const uint pair = gl_SubgroupID / CG;
+  const uint nc = (gl_SubgroupID % CG) * FN;
+
+  for (uint i = gl_LocalInvocationIndex; i < HROWS * HW * 8u; i += gl_WorkGroupSize.x) {
+    const uint p = i / 8u;
+    const int iy = int(y0 + p / HW) - 1;
+    const int ix = int(x0 + p % HW) - 1;
+    uvec4 v = uvec4(0u);
+    if (iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN))
+      v = src4.v[((n * HIN + uint(iy)) * WIN + uint(ix)) * (CXP / 8u) + i % 8u];
+    scratch[p * PITCH + i % 8u] = v;
+  }
+  barrier();
+
+  WINO_C acc[4u * FM * FN];
+  [[unroll]] for (uint i = 0u; i < 4u * FM * FN; ++i) acc[i] = WINO_C(0.0);
+  [[unroll]] for (uint dx = 0u; dx < 3u; ++dx) {
+    [[unroll]] for (uint k = 0u; k < 64u; k += 16u) {
+      WINO_A v[4u * FM];
+      [[unroll]] for (uint m = 0u; m < FM; ++m) {
+        const uint base = (pair * 2u * HW + dx + m * 16u) * PITCH + k / 8u;
+        WINO_A d0, d1, d2, d3;
+        coopMatLoad(d0, scratch, base, PITCH, gl_CooperativeMatrixLayoutRowMajor);
+        coopMatLoad(d1, scratch, base + HW * PITCH, PITCH, gl_CooperativeMatrixLayoutRowMajor);
+        coopMatLoad(d2, scratch, base + 2u * HW * PITCH, PITCH, gl_CooperativeMatrixLayoutRowMajor);
+        coopMatLoad(d3, scratch, base + 3u * HW * PITCH, PITCH, gl_CooperativeMatrixLayoutRowMajor);
+        v[m] = d0 - d2;
+        v[FM + m] = d1 + d2;
+        v[2u * FM + m] = d2 - d1;
+        v[3u * FM + m] = d1 - d3;
+      }
+      [[unroll]] for (uint p = 0u; p < 4u; ++p) {
+        [[unroll]] for (uint j = 0u; j < FN; ++j) {
+          // Tuile 16 × 16 des poids : [dx × 4 + p][k / 16][canaux de sortie / 16], en lignes de 16.
+          const uint tile = ((dx * 4u + p) * 4u + k / 16u) * 4u + nc + j;
+          WINO_B b;
+          coopMatLoad(b, weights.w, tile * 256u, 16u, gl_CooperativeMatrixLayoutRowMajor);
+          [[unroll]] for (uint m = 0u; m < FM; ++m)
+            acc[(p * FM + m) * FN + j] = coopMatMulAdd(v[p * FM + m], b, acc[(p * FM + m) * FN + j]);
+        }
+      }
+    }
+  }
+  barrier();
+  [[unroll]] for (uint p = 0u; p < 4u; ++p) {
+    [[unroll]] for (uint m = 0u; m < FM; ++m) {
+      [[unroll]] for (uint j = 0u; j < FN; ++j) {
+        WINO_C s = acc[(p * FM + m) * FN + j];
+        // Une somme float16 qui a débordé est ±Inf : plafonnée comme dans net_conv_coopmat.glsl (B49-01).
+        for (int e = 0; e < s.length(); ++e) s[e] = clamp(s[e], float16_t(-60000.0), float16_t(60000.0));
+        coopMatStore(s, scratch, (p * PLANE + (pair * TW + m * 16u) * 64u + (nc + j) * 16u) / 8u, 8u,
+                     gl_CooperativeMatrixLayoutRowMajor);
+      }
+    }
+  }
+  barrier();
+  for (uint i = gl_LocalInvocationIndex; i < PLANE / 8u; i += gl_WorkGroupSize.x) {
+    const uint e = 8u * i;
+    const uint c0 = e % 64u;
+    const uint q = e / 64u;
+    const uint ox = x0 + q % TW;
+    const uint oy = y0 + (q / TW) * 2u;
+    if (ox >= WOUT || oy >= HOUT) continue;
+    float s0[8], s1[8], s2[8], s3[8];
+    sums8(0u, e, s0);
+    sums8(1u, e, s1);
+    sums8(2u, e, s2);
+    sums8(3u, e, s3);
+    [[unroll]] for (uint line = 0u; line < 2u; ++line) {
+      const uint y = oy + line;
+      if (y >= HOUT) break;
+      float r[8];
+      if (RESIDUAL != 0u && WIDE_RES) unpack8(res4.v[t_index(rd, n, c0, y, ox) / 8u], r);
+      float v[8];
+      [[unroll]] for (uint c = 0u; c < 8u; ++c) {
+        const uint co = c0 + c;
+        v[c] = (line == 0u ? s0[c] + s1[c] + s2[c] : s1[c] - s2[c] - s3[c]) + bias.v[co];
+        if (RESIDUAL == 1u) v[c] += WIDE_RES ? r[c] : KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox));
+        v[c] = net_activate(ACT, v[c], ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
+        if (RESIDUAL == 2u)
+          v[c] *= source_at(n, co, y, ox) + (WIDE_RES ? r[c] : KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox)));
+      }
+      if (GATE == 1u) {
+        // La sortie de la 3 × 3, arrondie en float16 comme le tenseur qu'elle remplace, au plan de sa ligne
+        // (les plans 0 et 1, que ce fil vient de lire au même indice).
+        scratch[(line * PLANE + e) / 8u] = pack8(v);
+      } else if (WIDE_OUT) {
+        dst4.v[t_index(yd, n, c0, y, ox) / 8u] = pack8(v);
+      } else {
+        [[unroll]] for (uint c = 0u; c < 8u; ++c)
+          KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, c0 + c, y, ox), v[c])
+      }
+    }
+  }
+  if (GATE == 0u) return;
+
+  // Porte de fin de bloc de SPAN (le mode kGate des noyaux CUDA, nets/span/native.cuh) : la Conv 1 × 1
+  // suivante lit v dans la mémoire partagée, puis sortie = activation(W1·v + b1) × (v + r).
+  barrier();
+  WINO_C point[2u * FM * FN];
+  [[unroll]] for (uint i = 0u; i < 2u * FM * FN; ++i) point[i] = WINO_C(0.0);
+  [[unroll]] for (uint k = 0u; k < 64u; k += 16u) {
+    [[unroll]] for (uint j = 0u; j < FN; ++j) {
+      WINO_B b;
+      coopMatLoad(b, gate_w.w, k * 64u + (nc + j) * 16u, 64u, gl_CooperativeMatrixLayoutRowMajor);
+      [[unroll]] for (uint line = 0u; line < 2u; ++line) {
+        [[unroll]] for (uint m = 0u; m < FM; ++m) {
+          WINO_A a;
+          coopMatLoad(a, scratch, (line * PLANE + (pair * TW + m * 16u) * 64u + k) / 8u, 8u,
+                      gl_CooperativeMatrixLayoutRowMajor);
+          point[(line * FM + m) * FN + j] = coopMatMulAdd(a, b, point[(line * FM + m) * FN + j]);
+        }
+      }
+    }
+  }
+  // Les plans 2 et 3 (sommes s2 et s3) ont été lus par tous avant la barrière.
+  [[unroll]] for (uint line = 0u; line < 2u; ++line) {
+    [[unroll]] for (uint m = 0u; m < FM; ++m) {
+      [[unroll]] for (uint j = 0u; j < FN; ++j) {
+        WINO_C s = point[(line * FM + m) * FN + j];
+        for (int e = 0; e < s.length(); ++e) s[e] = clamp(s[e], float16_t(-60000.0), float16_t(60000.0));
+        coopMatStore(s, scratch, ((line + 2u) * PLANE + (pair * TW + m * 16u) * 64u + (nc + j) * 16u) / 8u, 8u,
+                     gl_CooperativeMatrixLayoutRowMajor);
+      }
+    }
+  }
+  barrier();
+  for (uint i = gl_LocalInvocationIndex; i < PLANE / 8u; i += gl_WorkGroupSize.x) {
+    const uint e = 8u * i;
+    const uint c0 = e % 64u;
+    const uint q = e / 64u;
+    const uint ox = x0 + q % TW;
+    const uint oy = y0 + (q / TW) * 2u;
+    if (ox >= WOUT || oy >= HOUT) continue;
+    [[unroll]] for (uint line = 0u; line < 2u; ++line) {
+      const uint y = oy + line;
+      if (y >= HOUT) break;
+      float v[8], p[8], r[8], o[8];
+      sums8(line, e, v);
+      sums8(line + 2u, e, p);
+      if (WIDE_RES) unpack8(res4.v[t_index(rd, n, c0, y, ox) / 8u], r);
+      [[unroll]] for (uint c = 0u; c < 8u; ++c) {
+        const uint co = c0 + c;
+        const float g = net_activate(G_ACT, p[c] + gate_b.v[co], G_ALPHA, G_LO, G_HI, 0.0);
+        o[c] = g * (v[c] + (WIDE_RES ? r[c] : KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox))));
+      }
+      if (WIDE_OUT) {
+        dst4.v[t_index(yd, n, c0, y, ox) / 8u] = pack8(o);
+      } else {
+        [[unroll]] for (uint c = 0u; c < 8u; ++c) KIRARI_STORE(dst, TY, t_index(yd, n, c0 + c, y, ox), o[c])
+      }
+    }
+  }
+}

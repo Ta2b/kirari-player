@@ -4,7 +4,10 @@
 // réduit (keepdims appliqué par l'hôte). Somme en float. GROUP 0 : un fil par sortie, dans l'ordre ligne de
 // l'entrée, comme l'interpréteur (lower/op_pixel.cpp, eval_reduce). GROUP 1 : un groupe de 256 fils par
 // sortie, chaque fil sur un élément sur 256, puis un arbre en mémoire partagée ; pour les grandes réductions
-// (TemporalFix : 6 sorties de 1,5 million d'éléments, 54 ms sur un fil chacune).
+// (TemporalFix : 6 sorties de 1,5 million d'éléments, 54 ms sur un fil chacune). GROUP 2 puis 3 : en deux
+// étages, quand les sorties sont trop peu nombreuses pour occuper la carte (6 groupes : 3,2 ms) ; chaque sortie
+// se coupe en PARTS morceaux, un groupe par morceau, dont les sommes vont au tampon de travail (GROUP 2) ; un
+// groupe par sortie les additionne et finit (GROUP 3).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 
@@ -22,7 +25,10 @@ layout(push_constant) uniform Push {
   TDesc x;
   TDesc y;
   uint reduced;  // bit k : l'axe k (n, c, h, w) est réduit
+  uint parts;    // GROUP 2 et 3 : morceaux d'une sortie
 } pc;
+
+layout(std430, binding = 2) buffer Partials { float v[]; } partials;
 
 shared float partial[256];
 
@@ -31,39 +37,56 @@ float term(uvec4 o, uint n, uint c, uint y, uint x) {
   return MODE == 2u ? v * v : v;
 }
 
+// La somme en arbre des partial[] du groupe ; le fil 0 la rend.
+float group_sum(uint lane, float sum) {
+  partial[lane] = sum;
+  barrier();
+  for (uint s = 128u; s > 0u; s >>= 1u) {
+    if (lane < s) partial[lane] += partial[lane + s];
+    barrier();
+  }
+  return partial[0];
+}
+
 void main() {
   uint i = linear_invocation();
   uint lane = gl_LocalInvocationIndex;
-  uint out_index = GROUP != 0u ? i / 256u : i;
-  // Toute une sortie par groupe en GROUP 1 : le retour est uniforme dans le groupe, avant toute barrière.
+  uint group = i / 256u;
+  uint out_index = GROUP == 0u ? i : (GROUP == 2u ? group / pc.parts : group);
+  // Toute une sortie (ou un morceau) par groupe dès GROUP 1 : le retour est uniforme dans le groupe.
   if (out_index >= t_count(pc.y)) return;
   uvec4 o = t_coords(pc.y, out_index);
   uvec4 extent = uvec4((pc.reduced & 1u) != 0u ? pc.x.n : 1u, (pc.reduced & 2u) != 0u ? pc.x.c : 1u,
                        (pc.reduced & 4u) != 0u ? pc.x.h : 1u, (pc.reduced & 8u) != 0u ? pc.x.w : 1u);
+  uint total = extent.x * extent.y * extent.z * extent.w;
   float sum = 0.0;
   if (GROUP == 0u) {
     for (uint n = 0u; n < extent.x; ++n)
       for (uint c = 0u; c < extent.y; ++c)
         for (uint y = 0u; y < extent.z; ++y)
           for (uint x = 0u; x < extent.w; ++x) sum += term(o, n, c, y, x);
+  } else if (GROUP == 3u) {
+    for (uint r = lane; r < pc.parts; r += 256u) sum += partials.v[out_index * pc.parts + r];
+    sum = group_sum(lane, sum);
+    if (lane != 0u) return;
   } else {
-    uint total = extent.x * extent.y * extent.z * extent.w;
-    for (uint r = lane; r < total; r += 256u) {
+    uint chunk = GROUP == 2u ? (total + pc.parts - 1u) / pc.parts : total;
+    uint first = GROUP == 2u ? (group % pc.parts) * chunk : 0u;
+    uint end = min(total, first + chunk);
+    for (uint r = first + lane; r < end; r += 256u) {
       uint x = r % extent.w, t = r / extent.w;
       uint y = t % extent.z;
       t /= extent.z;
       sum += term(o, t / extent.y, t % extent.y, y, x);
     }
-    partial[lane] = sum;
-    barrier();
-    for (uint s = 128u; s > 0u; s >>= 1u) {
-      if (lane < s) partial[lane] += partial[lane + s];
-      barrier();
-    }
+    sum = group_sum(lane, sum);
     if (lane != 0u) return;
-    sum = partial[0];
+    if (GROUP == 2u) {
+      partials.v[group] = sum;
+      return;
+    }
   }
-  float count = float(extent.x * extent.y * extent.z * extent.w);
+  float count = float(total);
   float r = MODE == 0u ? sum / count : (MODE == 2u ? sqrt(sum) : sum);
   KIRARI_STORE(dst, TY, t_index(pc.y, o.x, o.y, o.z, o.w), r)
 }

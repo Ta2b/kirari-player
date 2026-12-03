@@ -2,6 +2,7 @@
 // réarrangements de pixels (DepthToSpace, SpaceToDepth, Pad). Le reste est dans net/lower.cpp.
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <format>
 #include <limits>
 #include <variant>
@@ -14,6 +15,9 @@
 #include "lower/ops.h"
 
 namespace kirari::gpu::vk::net {
+namespace {
+constexpr std::size_t kConcatInputs = 8;  // entrées de net_concat.comp
+}  // namespace
 
 using detail::copy_push;
 using detail::CopyPush;
@@ -33,6 +37,12 @@ std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
   if (!axis) return std::unexpected(axis.error());
   const auto rank = static_cast<std::int64_t>(y->tensor->dims.size());
   const auto logical = static_cast<std::size_t>(attrs->axis < 0 ? attrs->axis + rank : attrs->axis);
+  struct Part {
+    Bound x;
+    CopyPush c;
+    bool in_place = false;  // déjà écrite par son producteur dans sa tranche
+  };
+  std::vector<Part> parts;
   std::uint32_t offset = 0;
   std::int64_t start = 0;
   for (const lower::TensorId id : n.inputs) {
@@ -44,18 +54,64 @@ std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
     // Entrée déjà écrite en place par son producteur.
     const auto bytes = slab_offset(*y->tensor, logical, start);
     start += x->tensor->dims[logical];
-    if (bytes && aliased(aliases_, id, n.outputs[0], *bytes)) continue;
-    // Entrée Nhwc16 écrite en place par sa Conv, dans sa tranche de canaux.
-    if (*axis == 1 &&
-        channel_slab_of(aliases_, id, n.outputs[0],
-                        static_cast<std::uint64_t>(c.out_offset[1]) * lower::element_size(x->tensor->type))) {
-      continue;
+    // Ou entrée Nhwc16 écrite en place par sa Conv, dans sa tranche de canaux.
+    const bool in_place = (bytes && aliased(aliases_, id, n.outputs[0], *bytes)) ||
+                          (*axis == 1 && channel_slab_of(aliases_, id, n.outputs[0],
+                                                         static_cast<std::uint64_t>(c.out_offset[1]) *
+                                                             lower::element_size(x->tensor->type)));
+    parts.push_back({.x = *x, .c = c, .in_place = in_place});
+  }
+  const auto copied = std::ranges::count(parts, false, &Part::in_place);
+  // Sur les canaux, deux entrées ou plus à copier : une passe sur la sortie par paquet de 8 entrées
+  // (net_concat.comp).
+  if (*axis == 1 && copied >= 2) {
+    for (std::size_t from = 0; from < parts.size(); from += kConcatInputs) {
+      const std::size_t count = std::min(kConcatInputs, parts.size() - from);
+      if (std::ranges::all_of(parts.begin() + static_cast<std::ptrdiff_t>(from),
+                              parts.begin() + static_cast<std::ptrdiff_t>(from + count),
+                              [](const Part& p) { return p.in_place; }))
+        continue;
+      std::vector<Bound> tensors{*y};
+      std::vector<std::uint32_t> constants{y->type, static_cast<std::uint32_t>(count)};
+      std::vector<Binding> bindings;
+      std::vector<std::uint32_t> views;
+      std::uint32_t skip = 0;
+      for (std::size_t k = 0; k < kConcatInputs; ++k) {
+        if (k >= count) {
+          constants.push_back(0);
+          bindings.push_back(Binding{});
+          continue;
+        }
+        const Part& part = parts[from + k];
+        tensors.push_back(part.x);
+        constants.push_back(part.x.type);
+        bindings.push_back(part.x.binding);
+        if (part.in_place) skip |= 1U << k;
+        put(views, part.x.desc);
+        views.push_back(part.c.out_offset[1]);
+        views.push_back(part.c.iter[1]);
+      }
+      constants.push_back(skip);
+      bindings.push_back(y->binding);
+      std::vector<std::byte> blob(views.size() * sizeof(std::uint32_t));
+      std::memcpy(blob.data(), views.data(), blob.size());
+      bindings.push_back({.kind = BindingKind::Blob, .index = add_blob(std::move(blob))});
+      auto name = shader("net_concat", tensors);
+      if (!name) return std::unexpected(name.error());
+      std::vector<std::uint32_t> push;
+      put(push, y->desc);
+      emit_linear(index, *name, std::move(constants), std::move(bindings), std::move(push),
+                  count_of(y->desc));
     }
-    const std::array tensors{*x, *y};
+    return {};
+  }
+  for (const Part& part : parts) {
+    if (part.in_place) continue;
+    const std::array tensors{part.x, *y};
     auto name = shader("net_copy", tensors);
     if (!name) return std::unexpected(name.error());
-    emit_linear(index, *name, {x->type, y->type}, {x->binding, y->binding}, copy_push(x->desc, y->desc, c),
-                count_of(x->desc));
+    emit_linear(index, *name, {part.x.type, y->type}, {part.x.binding, y->binding},
+                copy_push(part.x.desc, y->desc, part.c), count_of(part.x.desc));
   }
   return {};
 }

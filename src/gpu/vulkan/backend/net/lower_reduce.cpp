@@ -14,6 +14,11 @@ namespace kirari::gpu::vk::net {
 namespace {
 // Éléments par sortie à partir desquels une réduction prend un groupe de 256 fils par sortie.
 constexpr std::uint32_t kReduceGroupFrom = 4096;
+// En deux étages : des sorties d'au moins kReduceSplitFrom éléments, moins de kReduceSplitGroups en tout ;
+// chacune en morceaux d'au moins kReduceGroupFrom éléments, jusqu'à kReduceSplitGroups groupes au premier
+// étage (de quoi occuper toutes les unités d'une grande carte, et une seule lecture par élément).
+constexpr std::uint32_t kReduceSplitFrom = 65536;
+constexpr std::uint32_t kReduceSplitGroups = 512;
 }  // namespace
 
 using detail::count_of;
@@ -45,17 +50,35 @@ std::expected<void, Refusal> Lowerer::reduce(std::size_t index) {
   const std::array tensors{*x, *y};
   auto name = shader("net_reduce", tensors);
   if (!name) return std::unexpected(name.error());
-  std::vector<std::uint32_t> push;
-  put(push, x->desc);
-  put(push, out);
-  push.push_back(mask);
   const std::uint32_t mode = n.op == lower::OpKind::ReduceSum ? 1 : n.op == lower::OpKind::ReduceL2 ? 2 : 0;
-  // Un groupe de 256 fils par sortie quand chacune réduit assez d'éléments pour les occuper
-  // (net_reduce.comp).
-  const std::uint32_t each = count_of(x->desc) / std::max<std::uint32_t>(1, count_of(out));
+  // Un groupe de 256 fils par sortie quand chacune réduit assez d'éléments pour les occuper ; en deux étages
+  // quand les sorties sont trop peu nombreuses pour occuper la carte (net_reduce.comp).
+  const std::uint32_t outputs = count_of(out);
+  const std::uint32_t each = count_of(x->desc) / std::max<std::uint32_t>(1, outputs);
+  const std::uint32_t parts = each >= kReduceSplitFrom && outputs < kReduceSplitGroups
+                                  ? std::min(kReduceSplitGroups / outputs, each / kReduceGroupFrom)
+                                  : 1;
+  const auto push_for = [&](std::uint32_t p) {
+    std::vector<std::uint32_t> push;
+    put(push, x->desc);
+    put(push, out);
+    push.push_back(mask);
+    push.push_back(p);
+    return push;
+  };
+  if (parts > 1) {
+    const Binding scratch{.kind = BindingKind::Scratch};
+    program_.scratch_bytes =
+        std::max<std::uint64_t>(program_.scratch_bytes, std::uint64_t{outputs} * parts * sizeof(float));
+    emit_linear(index, *name, {x->type, y->type, mode, 2}, {x->binding, y->binding, scratch}, push_for(parts),
+                std::uint64_t{outputs} * parts * 256);
+    emit_linear(index, *name, {x->type, y->type, mode, 3}, {x->binding, y->binding, scratch}, push_for(parts),
+                std::uint64_t{outputs} * 256);
+    return {};
+  }
   const std::uint32_t group = each >= kReduceGroupFrom ? 1 : 0;
-  emit_linear(index, *name, {x->type, y->type, mode, group}, {x->binding, y->binding}, push,
-              count_of(out) * (group != 0 ? 256 : 1));
+  emit_linear(index, *name, {x->type, y->type, mode, group}, {x->binding, y->binding, Binding{}}, push_for(1),
+              outputs * (group != 0 ? 256 : 1));
   return {};
 }
 
