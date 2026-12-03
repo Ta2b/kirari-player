@@ -307,12 +307,6 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
   panel::tip(i18n::tr("Interpolation"), body, panel::Apply::Reload, {}, lines);
 }
 
-// Les options de GMFSS, dans l'Avancé de l'onglet. Pas de réglage de taille du mouvement : GMFSS l'estime
-// déjà à la moitié de la taille de travail, et le quart descendrait sous 360 lignes.
-void gmfss_options() {
-  section(i18n::tr("GMFSS"));
-}
-
 // --- Dessins tenus ---
 
 // Les dessins tenus (deux, trois images par dessin) avec RIFE : une liste pour deux cases qui s'excluaient,
@@ -615,34 +609,24 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
 
 // --- L'Avancé ---
 
-// L'Avancé de l'onglet : GMFSS et les essais côte à côte. Les moteurs fusionnés, la
-// précision et l'ordre du warp n'ont pas de place au menu : leur réglage par défaut est le bon partout, et
-// play.toml les garde (fused, motion_precision, span_order).
+// L'Avancé de l'onglet : les essais, chacun avec sa date au registre (trial_options.h). Les moteurs
+// fusionnés, la précision et l'ordre du warp n'ont pas de place au menu : leur réglage par défaut est le bon
+// partout, et play.toml les garde (fused, motion_precision, span_order).
 void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
-  if (!panel::begin_boxes()) return;
   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
   const bool on = now.num > now.den && interpolation_available(choices);
-  // Les options de GMFSS ne se montrent que si ce moteur peut être choisi.
-  const bool gmfss = d.motion_engine == MotionEngine::Gmfss && gmfss_available(choices);
-  if (gmfss) {
-    panel::next_box();
-    ImGui::BeginDisabled(!on);
-    gmfss_options();
-    panel::check(i18n::tr("Fast GMFlow (test)"), d.experimental.gmflow_fast,
-                 kDefaults.experimental.gmflow_fast,
+  ImGui::BeginDisabled(!on);
+  section(i18n::tr("Trials"));
+  strong_middle_checkbox(d);
+  // GMFlow rapide ne se montre que si GMFSS peut être choisi.
+  if (d.motion_engine == MotionEngine::Gmfss && gmfss_available(choices)) {
+    panel::check(i18n::tr("Fast GMFlow"), d.experimental.gmflow_fast, kDefaults.experimental.gmflow_fast,
                  {.body = i18n::tr("Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
                                    "Turning it off restores the stricter quality check."),
                   .apply = panel::Apply::Reload});
-    panel::end_group();
-    ImGui::EndDisabled();
   }
-  ImGui::BeginDisabled(!on);
-  panel::next_box();
-  section(i18n::tr("Trials"));
-  strong_middle_checkbox(d);
   panel::end_group();
   ImGui::EndDisabled();
-  panel::end_boxes();
 }
 
 }  // namespace kirari::app::play
