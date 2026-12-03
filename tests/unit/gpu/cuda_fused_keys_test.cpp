@@ -119,6 +119,16 @@ TEST_CASE("TemporalFix fusionné (TensorRT) : la clé d'artefact se relit, une c
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:2:b0,b1,b2,c"));  // demi-taille
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,../c"));  // hors du cache
   CHECK_FALSE(tfix_fused_artifact_key_parse("drba-fused:1088x1920:4:enc,b0,b1,b2"));
+  // « Toujours utiliser CUDA natif » : un seul moteur, l'étiquette, pour l'encodeur comme pour la fenêtre.
+  const TfixFusedKey direct{
+      .window = true, .height = 540, .width = 960, .engines = {std::string(kTfixCudaTag)}, .hwc8 = true};
+  const auto direct_back = tfix_fused_artifact_key_parse(tfix_fused_artifact_key(direct));
+  REQUIRE(direct_back);
+  CHECK(direct_back->engines == direct.engines);
+  CHECK(direct_back->window);
+  CHECK(tfix_fused_artifact_key_parse("tfix-fused:encoder:1080x1920:0:cuda-direct-v1"));
+  CHECK_FALSE(
+      tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:enc"));  // un seul moteur, pas l'étiquette
 }
 
 TEST_CASE("GMFSS natif (TensorRT) : la clé d'artefact se relit, une clé abîmée est refusée",
