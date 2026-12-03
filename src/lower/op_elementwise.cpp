@@ -40,6 +40,8 @@ float apply_float(OpKind op, float a, float b) {
       return a / b;
     case OpKind::Mod:
       return std::fmod(a, b);
+    case OpKind::Pow:
+      return std::pow(a, b);
     default:  // PRelu
       return a < 0.0F ? a * b : a;
   }
@@ -113,6 +115,12 @@ float activate(const Node& node, float x, float lo, float hi) {
       return std::fabs(x);
     case OpKind::Neg:
       return -x;
+    case OpKind::Sin:
+      return std::sin(x);
+    case OpKind::Cos:
+      return std::cos(x);
+    case OpKind::Erf:
+      return std::erf(x);
     case OpKind::Clip:
       return std::fmin(std::fmax(x, lo), hi);
     default:  // Identity
@@ -164,7 +172,8 @@ Inferred infer_binary(const Node& node, std::span<const Operand> in) {
   if (a.type != b.type) {
     return graph_error(node, std::format("types {} et {} différents", name(a.type), name(b.type)));
   }
-  if (a.type == DataType::I64 && node.op == OpKind::PRelu) return graph_error(node, "PRelu sur des entiers");
+  if (a.type == DataType::I64 && (node.op == OpKind::PRelu || node.op == OpKind::Pow))
+    return graph_error(node, std::format("{} sur des entiers", name(node.op)));
   if (a.type != DataType::I64 && node.op == OpKind::Mod && !fmod_of(node)) {
     return graph_error(node, "Mod flottant exige fmod = 1");
   }

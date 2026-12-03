@@ -60,7 +60,7 @@ TEST_CASE("import : chaque opérateur du jeu de l'IR est reconnu", "[lower][impo
     CHECK(op_from_onnx(op));
   }
   CHECK_FALSE(op_from_onnx("Constant"));  // devenu tenseur constant à l'import
-  CHECK_FALSE(op_from_onnx("MatMul"));
+  CHECK_FALSE(op_from_onnx("Einsum"));
 }
 
 TEST_CASE("import : opsets hors de la plage connue refusés", "[lower][import]") {

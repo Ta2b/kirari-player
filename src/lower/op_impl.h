@@ -41,12 +41,17 @@ KIRARI_IR_OP(space_to_depth);
 KIRARI_IR_OP(reduce);  // ReduceMean, ReduceSum, ReduceL2
 
 // op_logic.cpp
-KIRARI_IR_OP(equal);
+KIRARI_IR_OP(equal);  // Equal, Greater, Less, GreaterOrEqual, And
 KIRARI_IR_OP(where);
 KIRARI_IR_OP(expand);
 KIRARI_IR_OP(constant_of_shape);
 KIRARI_IR_OP(cum_sum);
 KIRARI_IR_OP(tile);
+KIRARI_IR_OP(not);  // Not des booléens (I64)
+
+// op_matrix.cpp
+KIRARI_IR_OP(mat_mul);
+KIRARI_IR_OP(normalize);  // Softmax, LayerNormalization, InstanceNormalization
 
 // op_sample.cpp
 KIRARI_IR_OP(resize);

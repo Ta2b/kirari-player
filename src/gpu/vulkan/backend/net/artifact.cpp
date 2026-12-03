@@ -218,6 +218,8 @@ void attr_fields(Ar& ar, S& a) {
     ar(a.exclusive), ar(a.reverse);
   } else if constexpr (std::is_same_v<A, lower::FillAttrs>) {
     ar(a.type), ar(a.f), ar(a.i);
+  } else if constexpr (std::is_same_v<A, lower::NormAttrs>) {
+    ar(a.axis), ar(a.epsilon);
   }
 }
 
