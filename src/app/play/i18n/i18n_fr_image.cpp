@@ -21,8 +21,6 @@ constexpr std::array kImageTabs{
         "Above ×4 each pair needs a RIFE pass per created frame; a fast GPU is needed or frames are skipped.",
         "Au-delà de ×4, chaque paire demande une passe RIFE par image créée : il faut un GPU rapide, sinon "
         "des images sont sautées."},
-    Entry{"Low", "Bas"},
-    Entry{"Medium", "Moyen"},
     Entry{"Mode", "Mode"},
     Entry{"Max ({} fps)", "Max ({} i/s)"},
     Entry{"Turn off if the graphics card can't keep up", "Couper si la carte graphique ne suit pas"},
@@ -51,39 +49,49 @@ constexpr std::array kImageTabs{
     Entry{"GMFSS frame rate limit: {:.0f} fps.", "GMFSS est limité à {:.0f} i/s."},
     Entry{"GMFSS could not load for this video. RIFE is running instead.",
           "GMFSS n’a pas pu se charger pour cette vidéo. RIFE est utilisé à la place."},
-    Entry{"Very low", "Très bas"},
-    Entry{"Anime4K, shaders without a network: runs on any graphics card, even integrated. Quality impact:"
-          " modest gain over plain scaling.",
-          "Anime4K, des shaders sans réseau : tourne sur toute carte graphique, même intégrée. Impact sur "
-          "la qualité : gain modeste face à un simple agrandissement."},
-    Entry{"AnimeJaNai Performance (SPAN): firm, clean lines; keeps up on most dedicated cards.",
-          "AnimeJaNai Performance (SPAN) : des traits fermes et propres ; suit sur la plupart des cartes "
-          "dédiées."},
-    Entry{"AnimeJaNai Balanced (SPAN): finer detail, for strong graphics cards.",
-          "AnimeJaNai Balanced (SPAN) : des détails plus fins, pour les cartes graphiques puissantes."},
     Entry{"FP8", "FP8"},
+    Entry{"Variant", "Variante"},
+    Entry{"The lighter or finer version of the chosen engine.",
+          "La version plus légère ou plus fine du moteur choisi."},
+    Entry{"AnimeJaNai only", "AnimeJaNai seulement"},
+    Entry{"Recommended.", "Recommandé."},
+    Entry{"a model chosen on the command line", "un modèle choisi en ligne de commande"},
+    Entry{"only one variant is installed", "une seule variante est installée"},
+    Entry{
+        "Redraws the video at twice its size: sharper lines and less blur on a big screen. Listed from "
+        "lightest to finest; it is the heaviest step, choose a lighter engine or variant first if the video "
+        "stutters.",
+        "Redessine la vidéo au double de sa taille : des traits plus nets et moins de flou sur un grand "
+        "écran. Du plus léger au plus fin ; c'est l'étape la plus lourde, choisissez d'abord un moteur ou "
+        "une variante plus légère si la vidéo saccade."},
+    Entry{
+        "Shaders without a network: runs on any graphics card, even integrated. Quality impact: modest gain "
+        "over plain scaling.",
+        "Des shaders sans réseau : tourne sur toute carte graphique, même intégrée. Impact sur la qualité :"
+        " gain modeste face à un simple agrandissement."},
+    Entry{"A light network for small graphics cards and integrated GPUs.",
+          "Un réseau léger pour les petites cartes graphiques et les GPU intégrés."},
+    Entry{"SPAN trained on anime: the finest lines, for dedicated graphics cards.",
+          "SPAN entraîné sur l'anime : les traits les plus fins, pour les cartes graphiques dédiées."},
+    Entry{"Small networks: the lightest.", "Petits réseaux : le plus léger."},
+    Entry{"Larger networks: cleaner lines, about four times the cost.",
+          "Réseaux plus grands : des traits plus propres, pour environ quatre fois le coût."},
+    Entry{"16 channels: about four times less work, for the weakest integrated GPUs.",
+          "16 canaux : environ quatre fois moins de calcul, pour les GPU intégrés les plus faibles."},
+    Entry{"32 channels: finer detail. Recommended.", "32 canaux : des détails plus fins. Recommandé."},
+    Entry{"Firm, clean lines; keeps up on most dedicated cards.",
+          "Des traits fermes et propres ; suit sur la plupart des cartes dédiées."},
+    Entry{"Finer detail, for strong graphics cards.",
+          "Des détails plus fins, pour les cartes graphiques puissantes."},
     Entry{"Lines", "Traits"},
     Entry{"Standard", "Standard"},
     Entry{"Sharper", "Plus net"},
     Entry{"How AnimeJaNai draws lines.", "La façon dont AnimeJaNai dessine les traits."},
-    Entry{"AnimeJaNai as trained: natural lines. Recommended.",
-          "AnimeJaNai tel qu'entraîné : des traits naturels. Recommandé."},
+    Entry{"AnimeJaNai as trained: natural lines.", "AnimeJaNai tel qu'entraîné : des traits naturels."},
     Entry{"Crisper lines, a little harsher; a matter of taste. Its engine is prepared once the first time, "
           "which takes a few minutes.",
           "Des traits plus nets, un peu plus durs ; affaire de goût. Son moteur se prépare une fois, la "
           "première fois, ce qui prend quelques minutes."},
-    Entry{"Medium and High upscaling only", "agrandissement Moyen et Élevé seulement"},
-    Entry{"ArtCNN, a light network for small graphics cards.",
-          "ArtCNN, un réseau léger pour les petites cartes graphiques."},
-    Entry{"Redraws the video at twice its size with a model trained on anime: sharper lines and less blur "
-          "on a big screen. Higher levels keep finer detail but need a stronger card; it is the heaviest "
-          "step, lower it first if the video stutters. Very low is Anime4K, Low is ArtCNN, Medium and High"
-          " are AnimeJaNai Performance and Balanced (SPAN).",
-          "Redessine la vidéo au double de sa taille avec un modèle entraîné sur l'anime : des traits plus"
-          " nets et moins de flou sur un grand écran. Les niveaux plus hauts gardent plus de détails mais "
-          "demandent une carte plus puissante ; c'est l'étape la plus lourde, à baisser d'abord si la "
-          "vidéo saccade. Très bas est Anime4K, Bas est ArtCNN, Moyen et Élevé sont AnimeJaNai Performance"
-          " et Balanced (SPAN)."},
     Entry{"Greyed out: the video is already HDR, it is shown without the anime grade.",
           "Grisé : la vidéo est déjà en HDR, elle s'affiche sans le grade anime."},
     Entry{"Auto", "Auto"},
@@ -142,7 +150,6 @@ constexpr std::array kImageTabs{
         "Ajoute des images entre celles de la vidéo pour un mouvement plus fluide, autant que l'écran et la "
         "carte graphique le permettent. Rangés à peu près du plus léger au plus lourd ; chaque modèle a ses "
         "forces, le plus lourd n'est pas le meilleur partout."},
-    Entry{"High", "Élevé"},
     Entry{"GMFSS (pair)", "GMFSS (paire)"},
     Entry{"GMFSS (fusion)", "GMFSS (fusion)"},
     Entry{"Multiplier", "Multiplicateur"},
