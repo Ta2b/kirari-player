@@ -16,6 +16,8 @@ struct Range {
 
 // Identifiants d'appareils PCI par puce (bases de pci.ids), du plus ancien au plus récent.
 constexpr Range kNvidia[] = {
+    {0x15F0, 0x15FF, GpuFamily::NvidiaPascal},     // GP100
+    {0x1B00, 0x1D7F, GpuFamily::NvidiaPascal},     // GP102 à GP108
     {0x1E00, 0x1FFF, GpuFamily::NvidiaTuring},     // TU102, TU104, TU106, TU117
     {0x2080, 0x20FF, GpuFamily::NvidiaAmpere},     // GA100
     {0x2180, 0x21FF, GpuFamily::NvidiaTuring},     // TU116
@@ -75,6 +77,8 @@ std::string_view name(GpuFamily family) {
       return "inconnue";
     case GpuFamily::Software:
       return "logicielle";
+    case GpuFamily::NvidiaPascal:
+      return "NVIDIA Pascal";
     case GpuFamily::NvidiaTuring:
       return "NVIDIA Turing";
     case GpuFamily::NvidiaAmpere:
@@ -141,8 +145,8 @@ DriverKind driver_kind(std::string_view driver_name) {
 namespace {
 
 bool nvidia(GpuFamily f) {
-  return f == GpuFamily::NvidiaTuring || f == GpuFamily::NvidiaAmpere || f == GpuFamily::NvidiaAda ||
-         f == GpuFamily::NvidiaBlackwell;
+  return f == GpuFamily::NvidiaPascal || f == GpuFamily::NvidiaTuring || f == GpuFamily::NvidiaAmpere ||
+         f == GpuFamily::NvidiaAda || f == GpuFamily::NvidiaBlackwell;
 }
 
 bool amd(GpuFamily f) {
@@ -163,6 +167,8 @@ constexpr std::array kMatrixExclusions{
     MatrixExclusion{
         [](GpuFamily f, DriverKind) { return f == GpuFamily::IntelXeLp || f == GpuFamily::IntelXeLpg; },
         "Intel Xe-LP et Xe-LPG : pas d'unités XMX"},
+    MatrixExclusion{[](GpuFamily f, DriverKind) { return f == GpuFamily::NvidiaPascal; },
+                    "NVIDIA Pascal : pas de cœurs tensoriels"},
     MatrixExclusion{[](GpuFamily f, DriverKind) { return f == GpuFamily::Apple; },
                     "MoltenVK : matrices coopératives non qualifiées"},
     MatrixExclusion{[](GpuFamily f, DriverKind d) { return nvidia(f) && d != DriverKind::NvidiaProprietary; },
@@ -194,7 +200,8 @@ bool int8_graphs_allowed(GpuFamily family) {
 }
 
 bool int8_dot4_graphs_allowed(GpuFamily family) {
-  return family == GpuFamily::AmdBeforeRdna3 || family == GpuFamily::NvidiaTuring;
+  return family == GpuFamily::AmdBeforeRdna3 || family == GpuFamily::NvidiaPascal ||
+         family == GpuFamily::NvidiaTuring;
 }
 
 bool matrix_f8_allowed(GpuFamily family) {

@@ -39,8 +39,10 @@ TEST_CASE("Familles : identifiants PCI connus", "[vk_backend][family]") {
   CHECK(detect_family(pci::kNvidia, 0x2206, false) == GpuFamily::NvidiaAmpere);     // RTX 3080
   CHECK(detect_family(pci::kNvidia, 0x1E87, false) == GpuFamily::NvidiaTuring);     // RTX 2080
   CHECK(detect_family(pci::kNvidia, 0x2184, false) == GpuFamily::NvidiaTuring);     // GTX 1660
+  CHECK(detect_family(pci::kNvidia, 0x1B80, false) == GpuFamily::NvidiaPascal);     // GTX 1080
+  CHECK(detect_family(pci::kNvidia, 0x1C82, false) == GpuFamily::NvidiaPascal);     // GTX 1050 Ti
+  CHECK(detect_family(pci::kNvidia, 0x1DB4, false) == GpuFamily::Unknown);          // Tesla V100 (Volta)
   CHECK(detect_family(pci::kNvidia, 0x2B85, false) == GpuFamily::NvidiaBlackwell);  // RTX 5090
-  CHECK(detect_family(pci::kNvidia, 0x1B80, false) == GpuFamily::Unknown);          // Pascal : sans unités
   CHECK(detect_family(pci::kAmd, 0x744C, false) == GpuFamily::AmdRdna3);            // RX 7900 XTX
   CHECK(detect_family(pci::kAmd, 0x7550, false) == GpuFamily::AmdRdna4);            // RX 9070
   CHECK(detect_family(pci::kAmd, 0x73BF, false) == GpuFamily::AmdBeforeRdna3);      // RX 6800
@@ -75,6 +77,8 @@ TEST_CASE("Familles : un AMD hors des plages se range d'après ses tuiles", "[vk
   // Sans tuiles, l'INT8 par produits dot4 : RDNA 1 et 2, GTX 16 ; ni RDNA 3 (tuiles), ni famille inconnue.
   CHECK(int8_dot4_graphs_allowed(GpuFamily::AmdBeforeRdna3));
   CHECK(int8_dot4_graphs_allowed(GpuFamily::NvidiaTuring));
+  CHECK(int8_dot4_graphs_allowed(GpuFamily::NvidiaPascal));
+  CHECK_FALSE(int8_graphs_allowed(GpuFamily::NvidiaPascal));  // pas de tuiles
   CHECK_FALSE(int8_dot4_graphs_allowed(GpuFamily::AmdRdna3));
   CHECK_FALSE(int8_dot4_graphs_allowed(apu));
   // Sans tuile, ou une puce que RADV nomme, ou une famille déjà connue : rien ne change.
@@ -94,6 +98,7 @@ TEST_CASE("Familles : liste d'autorisation des unités matricielles", "[vk_backe
   CHECK(driver_kind("llvmpipe") == DriverKind::Other);
   CHECK(matrix_units_allowed(GpuFamily::NvidiaAda, DriverKind::NvidiaProprietary));
   CHECK(matrix_units_allowed(GpuFamily::NvidiaTuring, DriverKind::NvidiaProprietary));
+  CHECK_FALSE(matrix_units_allowed(GpuFamily::NvidiaPascal, DriverKind::NvidiaProprietary));
   CHECK_FALSE(matrix_units_allowed(GpuFamily::NvidiaAda, DriverKind::Other));  // nouveau/NVK : à qualifier
   CHECK(matrix_units_allowed(GpuFamily::AmdRdna3, DriverKind::Radv));
   CHECK(matrix_units_allowed(GpuFamily::AmdRdna4, DriverKind::AmdProprietary));
