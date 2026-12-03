@@ -28,6 +28,7 @@ mkdir -p "$OUT"
   echo "date : $(date -Is)"
   echo "kirari : $("$Kirari" --version 2>&1 | head -1)"
   echo "noyau : $(uname -sr)"
+  echo "mode PC : $(cat /run/kirari-eco/mode 2>/dev/null || echo normal)"
   if command -v nvidia-smi >/dev/null; then
     nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>/dev/null || echo "télémétrie NVIDIA indisponible"
   fi

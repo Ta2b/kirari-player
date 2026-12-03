@@ -1,7 +1,13 @@
 # Bancs
 
 Toute mesure se fait sur le binaire livré (`linux-release`, ou `linux-prefix-cuda-release` en RelWithDebInfo),
-jamais sur `linux-prefix` (Debug). Horloges jamais forcées. Un seul banc GPU à la fois :
+jamais sur `linux-prefix` (Debug). Horloges jamais forcées par un banc.
+
+Mode éco (`sudo tools/bench/mode_eco.sh on|off`, `status` sans sudo) pour les nuits confiées à l'agent : SM
+plafonné à 1200 MHz, 150 W au plus, processeur sans turbo en `power-saver`. Une construction, les tests, la
+parité et un écart ABBA y restent valables (horloge stable) ; un temps absolu, un budget par image ou une
+promesse de temps réel se remesure en mode normal. `banc.sh`, `banc_leger.sh` et `trt_abba.py` inscrivent
+`mode PC` dans leur sortie : on ne compare pas deux mesures de modes différents. `off` avant de rendre le PC. Un seul banc GPU à la fois :
 `flock ~/kirari-reports/gpu-bench.lock`. Toujours `--data-dir=<copie>` : le lecteur réécrit `play.toml` en
 sortant, un banc sur les vrais réglages les écrase.
 
