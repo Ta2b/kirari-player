@@ -113,7 +113,8 @@ void record_build(const std::filesystem::path& engines_dir, const BuildKey& key,
 std::int64_t shown_remaining_seconds(double remaining) {
   const auto s = static_cast<std::int64_t>(std::ceil(std::max(remaining, 0.0)));
   if (s > 120) return (s + 59) / 60 * 60;
-  return std::max<std::int64_t>(5, (s + 4) / 5 * 5);
+  if (s > 10) return (s + 4) / 5 * 5;
+  return s;
 }
 
 }  // namespace kirari::app::play
