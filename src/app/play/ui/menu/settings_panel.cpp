@@ -164,11 +164,12 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
     case Page::VideoGeneral: {
       video_general_page(draft_, choices, actions);
       panel::advanced_header();
-      display_section(draft_, choices);
       // Une ligne de la calibration appliquée l'est tout de suite, sans « Appliquer » : c'est ce qu'on a
-      // demandé.
+      // demandé. Son encadré s'empile sous l'Affichage.
       if (!machine_) machine_ = std::make_unique<MachineNote>();
-      if (bench_results_section(draft_, choices, *machine_, actions) && draft_ != running)
+      if (display_section(draft_, choices,
+                          [&] { return bench_results_section(draft_, choices, *machine_, actions); }) &&
+          draft_ != running)
         result.reopen = draft_;
       break;
     }
