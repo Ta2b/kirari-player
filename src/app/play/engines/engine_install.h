@@ -116,12 +116,11 @@ std::string detect_cuda_arch(std::string_view gpu_name = {});
 // L'architecture déduite du nom de la carte (« NVIDIA GeForce RTX 4050 Laptop GPU » : sm89) ; vide si
 // inconnue.
 std::string cuda_arch_from_name(std::string_view gpu_name);
-// Présomption de l'accueil, sans moteur chargé, avec la règle du moteur (gpu::fp8_allowed) : le FP8 de
-// TensorRT sur sm 8.9 et 9.0 (Ada, Hopper ; pas sur RTX 50 tant qu'aucune mesure ne le justifie), les noyaux
-// CUTLASS de SPAN sur Ada seulement (SpanFp8Net::supported_device).
+// Présomptions de l'accueil, sans moteur chargé, lues dans la table des générations
+// (nvidia_generations.h) : le FP8 de TensorRT (Ada, Hopper), les noyaux CUTLASS de SPAN (Ada).
 bool fp8_presumed(std::string_view gpu_name);
 bool span_fp8_presumed(std::string_view gpu_name);
-// Le SPAN natif (cran Qualité, FP16 natif) : Ada et RTX 50 (SpanFp8Net::supported_fp16_device).
+// Le SPAN natif (cran Qualité, FP16 natif) : Ada et Blackwell.
 bool span_native_presumed(std::string_view gpu_name);
 // Le b8f64 en FP8 par défaut (Machine::span_fp8) : TensorRT en service, une carte Ada, et un paquet qui porte
 // les noyaux CUTLASS (Linux ; sous Windows nvcc 13.4 s'arrête sur gpu/nvidia/nets/span/ref.cu, ADR 0007).
