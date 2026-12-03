@@ -51,6 +51,17 @@ TEST_CASE("Seuls les repères sûrs de trtexec servent de plancher", "[app][buil
   CHECK(progress.fraction(kS) == 0.99F);
 }
 
+TEST_CASE("Les étapes du moniteur de TensorRT remplacent le temps attendu", "[app][build]") {
+  BuildProgress progress(60.0, 0);
+  progress.marker(0.30F, "Choosing tactics");
+  // Au double de la durée attendue, la barre dit toujours l'étape, pas le temps, et garde son pourcentage.
+  const std::int64_t late = 120'000'000;
+  CHECK_THAT(progress.fraction(late), WithinAbs(0.30, 1e-6));
+  CHECK_FALSE(progress.overdue(late));
+  progress.marker(0.60F, "Choosing tactics");
+  CHECK_THAT(progress.fraction(late), WithinAbs(0.60, 1e-6));
+}
+
 TEST_CASE("Un journal de construction donne le modèle, les pixels et la durée", "[app][build]") {
   const auto past = read_build_log(
       "&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # /x/trtexec --onnx=/m/SPAN fp16.onnx "

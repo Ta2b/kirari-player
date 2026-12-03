@@ -184,7 +184,7 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
     }
     const EngineBuild::Status status = build.status();
     from_cache = from_cache || status.stage == "Engine in cache";
-    progress.marker(status.fraction);
+    progress.marker(status.fraction, status.stage);
     const std::int64_t now = host_now_us();
     if (now - started >= kQuietBuildUs) {
       snapshot.maybe(screen, started);

@@ -4,7 +4,8 @@
 // fraction, qui ne recule jamais. Les repères viennent des journaux de trtexec
 // 10 et 11 (à vérifier sur trtexec 11.3) ; une ligne inconnue ne change rien. Entre « Finished parsing » et
 // « Total Activation Memory », trtexec n'écrit rien (il n'est pas lancé en --verbose) : la barre de l'OSD
-// avance alors avec le temps attendu (app/play/ui/build_progress.h), pas avec ces repères (C05-08).
+// avance alors avec le temps attendu (app/play/ui/build_progress.h), pas avec ces repères (C05-08) ; le
+// constructeur dans le processus, lui, donne chaque étape (monitored).
 #pragma once
 
 #include <optional>
@@ -20,6 +21,12 @@ struct BuildStage {
 
 class TrtexecProgress {
  public:
+  // Le constructeur dans le processus (gpu/nvidia/trt/build_in_process.h) écrit « &&&& PROGRESS 0.4321
+  // <phase> » à chaque étape du moniteur de TensorRT : la fraction de la construction, rapportée ici à
+  // [kMonitorFrom, kMonitorTo] ; trtexec n'en écrit jamais.
+  static constexpr float kMonitorFrom = 0.10F;
+  static constexpr float kMonitorTo = 0.90F;
+  static std::optional<BuildStage> monitored(std::string_view line);
   // Rend une étape quand la ligne fait avancer la construction.
   std::optional<BuildStage> feed(std::string_view line);
 

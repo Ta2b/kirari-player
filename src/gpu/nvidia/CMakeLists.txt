@@ -91,7 +91,7 @@ add_library(kirari_backend_tensorrt MODULE
   io/ingest_chroma.cpp trt/activations.cpp verdict/span_fp8_check.cpp nets/span/engine.cpp tensorrt_backend.cpp io/export.cpp io/kernel_ops.cpp
   nets/gmfss/backend.cpp nets/gmfss/backend_fused.cpp nets/gmfss/backend_pair.cpp sched/tensorrt_lanes.cpp nets/drba/backend.cpp nets/rife/backend.cpp nets/span/backend.cpp
   sched/span_timing.cpp io/stats.cpp nets/tfix/tensorrt_tfix_fused.cpp kernels/warp/tensorrt_warp.cpp nets/tfix/tfix_fused_engine.cpp nets/tfix/tfix_fused_native.cpp
-  trt/engine.cpp)
+  trt/engine.cpp trt/build_in_process.cpp)
 target_include_directories(kirari_backend_tensorrt PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_tensorrt PRIVATE
   kirari::gpu kirari::gpu_span_fp8 kirari::cuda_fused_keys kirari::cuda_native_mix kirari::cuda_rife_mix kirari::prepare kirari::core_log kirari::dep::spdlog kirari_backend_tensorrt_kernels kirari_backend_span_net
