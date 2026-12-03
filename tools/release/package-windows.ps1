@@ -38,7 +38,7 @@ $Extra = @()
 if ($env:KIRARI_VCPKG_BUILDTREES) { $Extra += "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$env:KIRARI_VCPKG_BUILDTREES" }
 # Un build TensorRT réutilisé peut avoir servi à un essai CUTLASS. Rétablir le défaut Windows à chaque appel.
 if ($Cuda -eq "ON") {
-  # Le SPAN FP8 (noyaux CUTLASS) est livré sous Windows comme sous Linux depuis décembre 2026.
+  # Le SPAN FP8 (noyaux CUTLASS) est livré sous Windows comme sous Linux.
   $SpanFp8 = if ($env:KIRARI_WITH_SPAN_FP8) { $env:KIRARI_WITH_SPAN_FP8 } else { "ON" }
   # Le SPAN FP16 natif attend sa qualification sous MSVC : éteint sauf demande, même avec le FP8.
   $SpanFp16 = if ($env:KIRARI_WITH_SPAN_FP16) { $env:KIRARI_WITH_SPAN_FP16 } else { "OFF" }
