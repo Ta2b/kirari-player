@@ -254,6 +254,16 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
   ImGui::BeginDisabled(!history_.can_redo());
   if (ImGui::Button(i18n::tr("Redo"))) draft_ = history_.redo(draft_);
   ImGui::EndDisabled();
+  {
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const ImVec2 hi = ImGui::GetItemRectMax();
+    const float gap = ImGui::GetStyle().ItemSpacing.x * 3.0F;
+    toast_slot_ = {
+        .left = hi.x + gap,
+        .top = lo.y,
+        .right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x,
+        .bottom = hi.y};
+  }
   ImGui::PopItemWidth();
 
   // La part directe s'applique tout de suite ; le reste attend « Appliquer ».

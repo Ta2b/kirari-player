@@ -7,8 +7,12 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
   2. la fin de la refonte ([ADR 0017](adr/0017-runtime-et-arborescence.md)) : graphe compilé de la chaîne,
      verdict sans chrono, GMFSS dans le graphe, barre de construction TensorRT fidèle, puis les réglages
      recommandés et l'Auto revus carte par carte pour NVIDIA ;
-  3. Vulkan au niveau du natif (mesuré en Vulkan sur la carte NVIDIA de Tatoub, seule machine), avec l'Auto
-     des autres cartes ;
+  3. Vulkan au niveau du natif, en GLSL (rapport « Méthode Vulkan et Slang » du 3 décembre) : les recettes
+     du natif portées (Winograd vertical, poids par tuile, colle fondue, barrières différées), coopmat2 sur
+     NVIDIA, autotuner et liste blanche par pilote ailleurs ; un socle sans matrices coopératives (GTX 10/16,
+     RDNA 1/2, Steam Deck : Winograd, FP16 empaqueté, produit scalaire INT8, sous-groupes) ; TemporalFix et
+     GMFSS sous Vulkan ; l'Auto des autres cartes ; Slang par un essai borné seulement. Mesuré sur la carte
+     NVIDIA de Tatoub, seule machine ;
   4. les éclats et lumières (détection et suivi) ;
   5. l'export (grain AV1, `grain-av1.md`) ;
   6. une relecture finale de tout : ponytail sur tout le dépôt, tests complets (ci.yml entière), code,
