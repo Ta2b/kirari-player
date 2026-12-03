@@ -27,11 +27,27 @@ std::string read_text(const std::filesystem::path& path) {
   return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-// Un play.toml de la version actuelle : sans « version », le fichier serait un ancien, supprimé au
+// Un play.toml de la version actuelle : sans « version », le fichier serait un ancien, mis de côté au
 // chargement.
 void write_text(const std::filesystem::path& path, const std::string& text) {
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   out << (text.contains("version =") ? text : "version = 2\n" + text);
+}
+
+TEST_CASE("play.toml d'avant la version 2 : mis de côté, pas supprimé", "[app][settings]") {
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-play-v1";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  {
+    std::ofstream out(path, std::ios::binary);
+    out << "version = 1\n[look]\nsaturation = 130\n";
+  }
+  auto settings = load_settings(path);
+  REQUIRE(settings);
+  CHECK_FALSE(std::filesystem::exists(path));
+  CHECK(read_text(dir / "play.toml.v1").contains("saturation = 130"));
+  std::filesystem::remove_all(dir);
 }
 
 TEST_CASE("play.toml : une écriture refusée est reportée par la suivante (A22-02)", "[app][settings]") {

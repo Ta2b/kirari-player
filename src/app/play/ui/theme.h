@@ -14,6 +14,7 @@ inline constexpr ImVec4 kAccentDeep{0.16F, 0.36F, 0.56F, 1.0F};   // fond d'une 
 inline constexpr ImVec4 kWindow{0.06F, 0.075F, 0.13F, 0.97F};     // marine, #0F1322
 inline constexpr ImVec4 kPopup{0.08F, 0.095F, 0.15F, 0.97F};
 inline constexpr ImVec4 kText{0.95F, 0.96F, 0.98F, 1.0F};
+inline constexpr ImVec4 kTextSecondary{0.64F, 0.67F, 0.74F, 1.0F};  // états et unités, sous les réglages
 inline constexpr ImVec4 kTextDisabled{0.55F, 0.58F, 0.65F, 1.0F};
 inline constexpr ImVec4 kHeading{0.70F, 0.74F, 0.82F, 1.0F};  // titres de section : un titre, pas un lien
 inline constexpr ImVec4 kGood{0.45F, 0.82F, 0.52F, 1.0F};     // recommandé, partout

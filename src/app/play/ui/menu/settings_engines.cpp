@@ -124,9 +124,11 @@ void install_folder_row(const SettingsChoices& choices, std::string& engines_dir
     panel::wrapped(folder.problem.c_str());
     ImGui::PopStyleColor();
   }
-  panel::tip(i18n::tr("Install folder"),
-             i18n::tr("Where downloaded engines go. Installed engines are not moved."),
-             panel::Apply::Restart);
+  panel::tip(
+      i18n::tr("Install folder"),
+      i18n::tr("Where downloaded engines go. Installed engines are not moved. Recommended: the default "
+               "folder."),
+      panel::Apply::Restart);
   note(i18n::tr_format("Default: {}. Free: {}.", choices.engines_dir_default, choices.engines_dir_free));
 }
 

@@ -77,8 +77,10 @@ const char* rank_title(std::size_t rank) {
 void simple_languages(std::string& own, LanguageVersion& version,
                       std::vector<media::LanguagePreset>& presets) {
   const bool own_changed = language_combo(i18n::tr("My language"), nullptr, own, false);
-  panel::tip(i18n::tr("My language"),
-             i18n::tr("The language of your subtitles, or of the dub. The system language by default."));
+  panel::tip(
+      i18n::tr("My language"),
+      i18n::tr("The language of your subtitles, or of the dub. Recommended: the system language, which is "
+               "the default."));
   LanguageVersion picked = version;
   if (panel::combo(i18n::tr("I prefer"), version_label(version))) {
     for (const LanguageVersion choice : {LanguageVersion::Original, LanguageVersion::Dubbed}) {
@@ -157,9 +159,11 @@ bool languages_page(PlaySettings& d) {
   d.subtitle_delay_ms =
       std::clamp(d.subtitle_delay_ms, limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi);
   static_assert(limits::kSubtitleDelayMs.hi == 30'000, "le texte de l'infobulle dit ±30,000 ms");
-  panel::tip(i18n::tr("Delay (ms)"),
-             i18n::tr("Positive: subtitles later. Keys z and x: 100 ms. Ctrl+click to type a value (up to "
-                      "±30,000 ms). This session only."));
+  panel::tip(
+      i18n::tr("Delay (ms)"),
+      i18n::tr("Shifts the subtitles in time when they come too early or too late. Positive: subtitles "
+               "later. Keys z and x: 100 ms. Ctrl+click to type a value (up to ±30,000 ms). This session "
+               "only. Recommended: 0 ms."));
   if (ImGui::Button(i18n::tr("Reset size and delay"))) {
     d.subtitle_scale = 1.0F;
     d.subtitle_delay_ms = 0;

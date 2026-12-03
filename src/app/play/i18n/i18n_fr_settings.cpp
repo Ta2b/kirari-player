@@ -15,11 +15,10 @@ constexpr std::array kSettingsPages{
     Entry{"SPAN off", "SPAN coupé"},
     Entry{"Apply", "Appliquer"},
     Entry{"System ({})", "Système ({})"},
-    Entry{
-        "System follows the language of the computer when the player has it, English otherwise. The change "
-        "shows at once.",
-        "Système suit la langue de l'ordinateur quand le lecteur l'a, l'anglais sinon. Le changement se voit "
-        "tout de suite."},
+    Entry{"System follows the language of the computer when the player has it, English otherwise. The "
+          "change shows at once. Recommended: System.",
+          "Système suit la langue de l'ordinateur quand le lecteur l'a, l'anglais sinon. Le changement "
+          "se voit tout de suite. Recommandé : Système."},
     Entry{"HEVC 10-bit", "HEVC 10 bits"},
     Entry{"AV1 10-bit", "AV1 10 bits"},
     Entry{"H.264 8-bit", "H.264 8 bits"},
@@ -126,6 +125,7 @@ constexpr std::array kSettingsPages{
     Entry{"Sharpness: {} %", "Netteté : {} %"},
     Entry{"Video", "Vidéo"},
     Entry{"Display", "Affichage"},
+    Entry{"OLED screen", "Écran OLED"},
     Entry{"Auto ({})", "Auto ({})"},
     Entry{"Auto (calibrated)", "Auto (calibré)"},
     Entry{"General", "Général"},
@@ -163,15 +163,18 @@ constexpr std::array kSettingsPages{
     Entry{"Limit rapid flashes", "Limiter les flashs rapides"},
     Entry{"Skin from faces (test)", "Peau des visages (essai)"},
     Entry{"Enhance local glows", "Renforcer les lueurs locales"},
-    Entry{"Gives more room to glows that stand out from their surroundings. Applies to playback "
-          "and export.",
-          "Donne plus de marge aux lueurs qui ressortent de leur voisinage. S’applique en lecture et à "
-          "l’export."},
+    Entry{"Lets glows that stand out from their surroundings (magic, lamps, screens) shine above the "
+          "surfaces instead of being held at their level. Applies to playback and export. Speed: "
+          "negligible cost. Recommended: on.",
+          "Laisse les lueurs qui se détachent de leur entourage (magie, lampes, écrans) briller "
+          "au-dessus des surfaces au lieu d'être tenues à leur niveau. S'applique à la lecture et à "
+          "l'export. Vitesse : coût négligeable. Recommandé : activé."},
     Entry{"Fast GMFlow", "GMFlow rapide"},
-    Entry{"Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
-          "Turning it off restores the stricter quality check.",
-          "Essaie l’estimateur de mouvement rapide de GMFSS. Le mouvement peut différer légèrement. "
-          "Décocher rétablit le contrôle de qualité strict."},
+    Entry{"Estimates GMFSS motion with a faster variant. Motion can differ slightly; turning it off "
+          "restores the stricter quality check. A trial. Recommended: off.",
+          "Estime le mouvement de GMFSS avec une variante plus rapide. Le mouvement peut différer "
+          "légèrement ; la désactiver rétablit le contrôle de qualité plus strict. Un essai. "
+          "Recommandé : désactivé."},
     Entry{"Always use native CUDA", "Toujours utiliser CUDA natif"},
     Entry{
         "RIFE, DistilDRBA and GMFSS already run on our own CUDA kernels. Without this option, "
