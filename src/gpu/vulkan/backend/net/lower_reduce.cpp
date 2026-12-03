@@ -11,6 +11,10 @@
 #include "lower/graph.h"
 
 namespace kirari::gpu::vk::net {
+namespace {
+// Éléments par sortie à partir desquels une réduction prend un groupe de 256 fils par sortie.
+constexpr std::uint32_t kReduceGroupFrom = 4096;
+}  // namespace
 
 using detail::count_of;
 using detail::dims_of;
@@ -46,7 +50,12 @@ std::expected<void, Refusal> Lowerer::reduce(std::size_t index) {
   put(push, out);
   push.push_back(mask);
   const std::uint32_t mode = n.op == lower::OpKind::ReduceSum ? 1 : n.op == lower::OpKind::ReduceL2 ? 2 : 0;
-  emit_linear(index, *name, {x->type, y->type, mode}, {x->binding, y->binding}, push, count_of(out));
+  // Un groupe de 256 fils par sortie quand chacune réduit assez d'éléments pour les occuper
+  // (net_reduce.comp).
+  const std::uint32_t each = count_of(x->desc) / std::max<std::uint32_t>(1, count_of(out));
+  const std::uint32_t group = each >= kReduceGroupFrom ? 1 : 0;
+  emit_linear(index, *name, {x->type, y->type, mode, group}, {x->binding, y->binding}, push,
+              count_of(out) * (group != 0 ? 256 : 1));
   return {};
 }
 
@@ -71,8 +80,7 @@ std::expected<void, Refusal> Lowerer::cum_sum(std::size_t index) {
   put(push, x->desc);
   put(push, y->desc);
   const std::uint32_t lines = count_of(y->desc) / std::max<std::uint32_t>(1, dims_of(y->desc)[*axis]);
-  emit_linear(index, *name,
-              {x->type, y->type, *axis, attrs->exclusive ? 1U : 0U, attrs->reverse ? 1U : 0U},
+  emit_linear(index, *name, {x->type, y->type, *axis, attrs->exclusive ? 1U : 0U, attrs->reverse ? 1U : 0U},
               {x->binding, y->binding}, push, lines);
   return {};
 }

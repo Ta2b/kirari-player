@@ -1,8 +1,10 @@
 #version 450
 // ReduceMean, ReduceSum, ReduceL2 : chaque sortie réduit les éléments de x dont les axes gardés égalent
 // les siens (MODE 0 moyenne, 1 somme, 2 racine de la somme des carrés). y est vu avec 1 sur chaque axe
-// réduit (keepdims appliqué par l'hôte). Somme en float dans l'ordre ligne de l'entrée, comme
-// l'interpréteur (lower/op_pixel.cpp, eval_reduce).
+// réduit (keepdims appliqué par l'hôte). Somme en float. GROUP 0 : un fil par sortie, dans l'ordre ligne de
+// l'entrée, comme l'interpréteur (lower/op_pixel.cpp, eval_reduce). GROUP 1 : un groupe de 256 fils par
+// sortie, chaque fil sur un élément sur 256, puis un arbre en mémoire partagée ; pour les grandes réductions
+// (TemporalFix : 6 sorties de 1,5 million d'éléments, 54 ms sur un fil chacune).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 
@@ -11,6 +13,7 @@ layout(local_size_x = 256) in;
 layout(constant_id = 0) const uint TX = 0;
 layout(constant_id = 1) const uint TY = 0;
 layout(constant_id = 2) const uint MODE = 0;
+layout(constant_id = 3) const uint GROUP = 0;
 
 KIRARI_NET_BUFFER(0, src, readonly)
 KIRARI_NET_BUFFER(1, dst, writeonly)
@@ -21,22 +24,44 @@ layout(push_constant) uniform Push {
   uint reduced;  // bit k : l'axe k (n, c, h, w) est réduit
 } pc;
 
+shared float partial[256];
+
+float term(uvec4 o, uint n, uint c, uint y, uint x) {
+  float v = KIRARI_LOAD(src, TX, t_index(pc.x, o.x + n, o.y + c, o.z + y, o.w + x));
+  return MODE == 2u ? v * v : v;
+}
+
 void main() {
   uint i = linear_invocation();
-  if (i >= t_count(pc.y)) return;
-  uvec4 o = t_coords(pc.y, i);
+  uint lane = gl_LocalInvocationIndex;
+  uint out_index = GROUP != 0u ? i / 256u : i;
+  // Toute une sortie par groupe en GROUP 1 : le retour est uniforme dans le groupe, avant toute barrière.
+  if (out_index >= t_count(pc.y)) return;
+  uvec4 o = t_coords(pc.y, out_index);
   uvec4 extent = uvec4((pc.reduced & 1u) != 0u ? pc.x.n : 1u, (pc.reduced & 2u) != 0u ? pc.x.c : 1u,
                        (pc.reduced & 4u) != 0u ? pc.x.h : 1u, (pc.reduced & 8u) != 0u ? pc.x.w : 1u);
   float sum = 0.0;
-  for (uint n = 0u; n < extent.x; ++n) {
-    for (uint c = 0u; c < extent.y; ++c) {
-      for (uint y = 0u; y < extent.z; ++y) {
-        for (uint x = 0u; x < extent.w; ++x) {
-          float v = KIRARI_LOAD(src, TX, t_index(pc.x, o.x + n, o.y + c, o.z + y, o.w + x));
-          sum += MODE == 2u ? v * v : v;
-        }
-      }
+  if (GROUP == 0u) {
+    for (uint n = 0u; n < extent.x; ++n)
+      for (uint c = 0u; c < extent.y; ++c)
+        for (uint y = 0u; y < extent.z; ++y)
+          for (uint x = 0u; x < extent.w; ++x) sum += term(o, n, c, y, x);
+  } else {
+    uint total = extent.x * extent.y * extent.z * extent.w;
+    for (uint r = lane; r < total; r += 256u) {
+      uint x = r % extent.w, t = r / extent.w;
+      uint y = t % extent.z;
+      t /= extent.z;
+      sum += term(o, t / extent.y, t % extent.y, y, x);
     }
+    partial[lane] = sum;
+    barrier();
+    for (uint s = 128u; s > 0u; s >>= 1u) {
+      if (lane < s) partial[lane] += partial[lane + s];
+      barrier();
+    }
+    if (lane != 0u) return;
+    sum = partial[0];
   }
   float count = float(extent.x * extent.y * extent.z * extent.w);
   float r = MODE == 0u ? sum / count : (MODE == 2u ? sqrt(sum) : sum);
