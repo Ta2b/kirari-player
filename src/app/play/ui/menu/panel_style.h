@@ -128,10 +128,21 @@ inline float label_column(float text) {
   return std::max(storage->GetFloat(used), text);
 }
 
+// Une ligne de réglage commence : si le brouillon a changé depuis la précédente, c'est elle qui l'a changé
+// (State::changed_label). Appelée par left() et check() ; label vide pour clore la page.
+inline void note_row(const char* label) {
+  if (ImGui::GetIO().UserData == nullptr) return;
+  State& st = state();
+  if (st.row_changed && st.row_changed() && !st.row_label.empty()) st.changed_label = st.row_label;
+  const std::string_view whole(label);
+  st.row_label = french_spaces(std::string(whole.substr(0, whole.find("##"))));
+}
+
 // Le libellé d'un champ à gauche, en colonne comme chez Dolphin, et le champ juste après : rend l'identifiant
 // caché à passer au widget, `ImGui::BeginCombo(panel::left(label).c_str(), …)`. Hors d'un encadré
 // (l'assistant), le libellé reste à droite du champ, comme ImGui le dessine.
 inline std::string left(const char* label) {
+  note_row(label);
   if (ImGui::GetIO().UserData == nullptr || !group_open()) return label;
   const std::string_view whole(label);
   const std::string shown = french_spaces(std::string(whole.substr(0, whole.find("##"))));

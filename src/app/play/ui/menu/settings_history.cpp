@@ -33,18 +33,28 @@ void SettingsHistory::reset(const PlaySettings& settled) {
   redo_.clear();
 }
 
-void SettingsHistory::settle(const PlaySettings& draft) {
+void SettingsHistory::settle(const PlaySettings& draft, std::string label) {
   if (draft == stable_) return;
-  undo_.push_back(stable_);
+  undo_.push_back({.state = stable_, .label = std::move(label)});
   if (undo_.size() > kMaxUndo) undo_.erase(undo_.begin());
   redo_.clear();
   stable_ = draft;
 }
 
+const std::string& SettingsHistory::undo_label() const {
+  static const std::string none;
+  return undo_.empty() ? none : undo_.back().label;
+}
+
+const std::string& SettingsHistory::redo_label() const {
+  static const std::string none;
+  return redo_.empty() ? none : redo_.back().label;
+}
+
 PlaySettings SettingsHistory::undo(const PlaySettings& draft) {
   if (undo_.empty()) return draft;
-  redo_.push_back(draft);
-  PlaySettings back = std::move(undo_.back());
+  redo_.push_back({.state = draft, .label = undo_.back().label});
+  PlaySettings back = std::move(undo_.back().state);
   undo_.pop_back();
   stable_ = back;
   return back;
@@ -52,8 +62,8 @@ PlaySettings SettingsHistory::undo(const PlaySettings& draft) {
 
 PlaySettings SettingsHistory::redo(const PlaySettings& draft) {
   if (redo_.empty()) return draft;
-  undo_.push_back(draft);
-  PlaySettings forward = std::move(redo_.back());
+  undo_.push_back({.state = draft, .label = redo_.back().label});
+  PlaySettings forward = std::move(redo_.back().state);
   redo_.pop_back();
   stable_ = forward;
   return forward;
@@ -62,8 +72,8 @@ PlaySettings SettingsHistory::redo(const PlaySettings& draft) {
 void SettingsHistory::adopt(const ExternalChange& changed, const PlaySettings& running) {
   if (!changed.any()) return;
   take(stable_, changed, running);
-  for (PlaySettings& s : undo_) take(s, changed, running);
-  for (PlaySettings& s : redo_) take(s, changed, running);
+  for (Step& s : undo_) take(s.state, changed, running);
+  for (Step& s : redo_) take(s.state, changed, running);
 }
 
 }  // namespace kirari::app::play
