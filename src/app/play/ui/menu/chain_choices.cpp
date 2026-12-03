@@ -9,6 +9,7 @@
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/gmfss_model.h"
 #include "app/play/engines/span_int8.h"
+#include "app/play/i18n/i18n.h"
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_stats.h"
 #include "app/play/live/stage_fallback.h"
@@ -103,7 +104,8 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
       .engine_in_use = engine_of_library(p.library->path()),
       .engine_note =
           fallback_note(p.engines, p.library->path(), gpu_facts(p.screen), p.library->passed_over_code()),
-      .display_text = p.display ? describe(*p.display) : std::string("EDID illisible : OLED inconnu"),
+      .display_text =
+          p.display ? describe(*p.display) : std::string(i18n::tr("EDID unreadable: OLED unknown")),
       .source_file = p.options.file,
       .display_height = display_height(out.window()),
       .span_prepare = span_prepare,
