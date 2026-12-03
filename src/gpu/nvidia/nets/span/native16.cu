@@ -79,19 +79,21 @@ struct Front {
   }
 };
 
-// Les bandes par défaut (SpanFp8Weights::kBandAuto) : 128 lignes là où deux tranches de 128 lignes, la
-// couche lue et la couche écrite, tiennent dans les deux tiers du L2 ; 64 sinon. Au banc de la RTX 4070 Ti
-// (48 Mo de L2, b8f64 en 1080p, 15,7 Mo par tranche) : 10,64 ms à 128 lignes, 10,98 à 64. Les cartes à
-// moins de L2 gardent les 64 lignes d'avant, faute de mesure.
-int auto_band(int width, int channels) {
+// Les bandes par défaut (SpanFp8Weights::kBandAuto) : le plus de lignes, par pas de 32, tel que deux
+// tranches, la couche lue et la couche écrite, tiennent dans les deux tiers du L2 ; l'image entière si elle y
+// tient ; jamais moins de 64. Au banc de la RTX 4070 Ti (48 Mo de L2, b8f64), ce sont les meilleures :
+// 128 lignes en 1080p, 192 en 720p, l'image entière en 540p.
+int auto_band(int width, int height, int channels) {
   int device = 0, l2 = 0;
   if (cudaGetDevice(&device) != cudaSuccess ||
       cudaDeviceGetAttribute(&l2, cudaDevAttrL2CacheSize, device) != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
     return 64;
   }
-  const std::int64_t slice = std::int64_t{128} * width * channels * 2;
-  return 3 * (2 * slice) <= 2 * std::int64_t{l2} ? 128 : 64;
+  const std::int64_t row = std::int64_t{width} * channels * 2;
+  const std::int64_t rows = 2 * std::int64_t{l2} / 3 / (2 * row);
+  if (rows >= height) return 0;
+  return static_cast<int>(std::max<std::int64_t>(rows / 32 * 32, 64));
 }
 
 constexpr std::int64_t kAlign = 256;
@@ -330,7 +332,7 @@ class NativeBody final : public SpanFp8Body {
   }
 
   void configure_bands(const SpanFp8Weights& weights) {
-    band_ = weights.band == SpanFp8Weights::kBandAuto ? auto_band(fw_, C) : weights.band;
+    band_ = weights.band == SpanFp8Weights::kBandAuto ? auto_band(fw_, fh_, C) : weights.band;
     if constexpr (C == 64 && A == sn::Acc::kF16) {
       if (weights.compact_workspace && !shared_ && !wino_ && !vertical_ && !gate_cat_ && band_ > 0 &&
           band_ < fh_) {
