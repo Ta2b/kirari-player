@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -30,6 +31,15 @@ TipParts split_tip(std::string_view text);
 // est grisé, dit dans l'infobulle plutôt qu'en note sous lui.
 void tip(const char* title, std::string_view body, Apply apply = Apply::Live,
          std::string_view unavailable = {});
+
+// Un choix d'une liste, expliqué dans l'infobulle de la liste : son nom en gras, puis ce qu'il fait et coûte.
+struct ChoiceLine {
+  std::string_view name;
+  std::string_view text;
+};
+// L'infobulle d'une liste : comme tip, avec chaque choix sur ses lignes, après la description.
+void tip(const char* title, std::string_view body, Apply apply, std::string_view unavailable,
+         std::span<const ChoiceLine> choices);
 // Sans titre ni repère : une phrase seule (notes, choix d'une liste).
 void tip(const char* body);
 inline void tip(const std::string& body) {
