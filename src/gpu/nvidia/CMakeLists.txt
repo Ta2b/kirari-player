@@ -207,7 +207,7 @@ set_property(SOURCE nets/rife/backend.cpp APPEND PROPERTY
   COMPILE_DEFINITIONS KIRARI_RIFE_NATIVE_SOURCES="${kirari_rife_native_digest}")
 # Le choix de précision GMFSS est un indice local, spécifique aux sources de ses noyaux et essais.
 file(GLOB kirari_gmfss_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/nets/gmfss/*"
-  "${CMAKE_CURRENT_SOURCE_DIR}/nets/gmflow/*" "${CMAKE_CURRENT_SOURCE_DIR}/verdict/mix.*"
+  "${CMAKE_CURRENT_SOURCE_DIR}/nets/gmflow/*"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/*" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/plan.h" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/net.h" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/net.cu" "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/pick.cu" "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/weights.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/glue.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/finish.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/native.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/verdict/gmfss_*" "${CMAKE_CURRENT_SOURCE_DIR}/verdict/rife_native*"
  

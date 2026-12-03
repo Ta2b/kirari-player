@@ -1,9 +1,8 @@
-// Sections : Bascule vers le natif ; Essai et mélange natifs.
+// Sections : Bascule vers le natif ; Contrôle du mélange fixé.
 //
-// La chaîne du RIFE fusionné pour l'essai du natif (RifeFusedEngine::try_native, nets/rife/native.cpp) : la
-// sortie de la chaîne entière sur la paire de test, le temps d'une passe de lecture de plusieurs aiguillages
-// en tours intercalés, l'aiguillage de chaque morceau vers un réseau natif ou vers TensorRT, et un morceau
-// seul (rife_native_trial.h).
+// La chaîne du RIFE fusionné pour le contrôle du natif (RifeFusedEngine::try_cached, nets/rife/native.cpp) :
+// la sortie de la chaîne entière sur la paire de test, l'aiguillage de chaque morceau vers un réseau natif ou
+// vers TensorRT, et un morceau seul (rife_native_trial.h).
 
 #include <algorithm>
 #include <array>
@@ -44,11 +43,6 @@ struct Event {
     if (event != nullptr) cudaEventDestroy(event);
   }
 };
-
-double median(std::vector<double> of) {
-  std::ranges::sort(of);
-  return of.empty() ? 0.0 : of[of.size() / 2];
-}
 
 }  // namespace
 
@@ -126,68 +120,6 @@ std::expected<std::vector<float>, Refusal> RifeFusedEngine::trial_output(
   return out;
 }
 
-std::expected<std::vector<double>, Refusal> RifeFusedEngine::trial_times(
-    cudaStream_t stream, const std::shared_ptr<SharedActivations>& shared, const Tensor& input,
-    std::span<const Tensor> outputs, std::span<const TrialRoute> routes) {
-  const auto failed = [](cudaError_t error, const char* step) {
-    static_cast<void>(cudaGetLastError());
-    return std::unexpected(cuda_refusal(error, std::format("RIFE natif : mesure du temps ({})", step)));
-  };
-  Event start;
-  Event stop;
-  for (Event* event : {&start, &stop})
-    if (const cudaError_t e = cudaEventCreate(&event->event); e != cudaSuccess)
-      return failed(e, "cudaEventCreate");
-  const Tensor inputs[]{input};
-  // Une passe de lecture ×2 : la B d'avant devient A, seule la nouvelle B s'encode. Chaque aiguillage a ses
-  // graphes (il est dans leur clé), rejoués comme en lecture une fois capturés.
-  const auto pass = [&]() -> std::expected<void, Refusal> {
-    next_pair_follows();
-    return enqueue(stream, shared, inputs, outputs);
-  };
-  // Le lot de l'aiguillage v. warm : passes de chauffe (au premier tour, un premier lancement puis une
-  // capture par emplacement de A).
-  const auto batch = [&](std::size_t v, int warm) -> std::expected<double, Refusal> {
-    set_route(routes[v].pieces);
-    set_fused_end(routes[v].fused_end);
-    std::expected<void, Refusal> ok;
-    for (int i = 0; i < warm && ok; ++i) ok = pass();
-    cudaError_t e = ok ? cudaEventRecord(start.event, stream) : cudaSuccess;
-    for (int i = 0; i < kTimeRuns && ok && e == cudaSuccess; ++i) ok = pass();
-    if (ok && e == cudaSuccess) e = cudaEventRecord(stop.event, stream);
-    if (ok && e == cudaSuccess) e = cudaEventSynchronize(stop.event);
-    float ms = 0.F;
-    if (ok && e == cudaSuccess) e = cudaEventElapsedTime(&ms, start.event, stop.event);
-    if (!ok) return std::unexpected(std::move(ok.error()));
-    if (e != cudaSuccess) return failed(e, "événement");
-    if (!(ms > 0.F)) return refuse(RefusalCode::VendorCallFailed, "RIFE natif : lot mesuré à 0 ms");
-    return static_cast<double>(ms) / kTimeRuns;
-  };
-  std::vector<std::vector<double>> rounds(routes.size());
-  for (int round = 0; round < kTimeRounds; ++round)
-    for (std::size_t i = 0; i < routes.size(); ++i) {
-      const std::size_t v = round % 2 == 0 ? i : routes.size() - 1 - i;  // dans l'ordre, puis l'inverse
-      auto ms = batch(v, round == 0 ? 4 : kTimeWarmup);
-      if (!ms) return std::unexpected(std::move(ms.error()));
-      rounds[v].push_back(*ms);
-    }
-  std::vector<double> times(rounds.size());
-  std::ranges::transform(rounds, times.begin(), median);
-  return times;
-}
-
-std::expected<std::vector<double>, Refusal> RifeFusedEngine::trial_mix_times(
-    cudaStream_t stream, const std::shared_ptr<SharedActivations>& shared, const Tensor& input,
-    std::span<const Tensor> outputs, const std::vector<int>& route) {
-  set_route(route);
-  set_fused_end(true);
-  std::vector<TrialRoute> routes{{}, {.pieces = route}};
-  auto* base = static_cast<std::byte*>(shared->data()) + scratch_offset_;
-  if (fused_end(finish_params(fused_address(input), base, outputs)))
-    routes.push_back({.pieces = route, .fused_end = false});
-  return trial_times(stream, shared, input, outputs, routes);
-}
-
 void RifeFusedEngine::set_route(std::vector<int> route) {
   // Une autre route peut changer le rangement de l'encodage ou les Y gardés.
   if (route != route_) {
@@ -245,24 +177,16 @@ std::expected<void, Refusal> RifeFusedEngine::run_piece(cudaStream_t stream,
 
 }  // namespace kirari::gpu::cuda
 
-// --- Essai et mélange natifs ---
+// --- Contrôle du mélange fixé ---
 
-// L'essai au chargement du RIFE natif (RifeFusedEngine::try_native, docs/moteurs.md). Quatre réseaux
-// natifs (sommes f16 ; f16 et tête f32 ; mixtes et tête f32 ; f32), chacun réglé couche par couche sur cette
-// carte. Une paire de test passe par la chaîne avec les moteurs TensorRT ; chaque morceau (l'encodeur, chaque
-// bloc) est ensuite chronométré puis jugé seul, par TensorRT et par chaque réseau (rife_native_trial.h). La
-// chaîne native f32 sert de référence quand la garde la reconnaît (rife_mix::reference_of) : chaque morceau
-// f32 près du sien de TensorRT sur la même entrée, la chaîne de TensorRT pas trop loin ; sinon la chaîne de
-// TensorRT, comme avant. Le mélange retenu (rife_mix::choose_mix) est le plus rapide qui tient la barre
-// contre elle, vérifié sur la chaîne ; il n'est gardé que s'il bat TensorRT d'au moins kMinGain sur une passe
-// de lecture chronométrée (en deçà, l'écart tient de la mesure). La paire : un dessin lisse (ondes, un carré
-// aux bords francs) et le même décalé de quelques pixels, instant 0,5 ; le flot de RIFE y a du travail sans
+// Le contrôle au chargement du RIFE natif (RifeFusedEngine::try_cached, docs/moteurs.md), sans chrono (ADR
+// 0017 §10.4) : les réseaux du mélange fixé, réglés couche par couche sur cette carte (exacts au bit), puis
+// la chaîne sur une paire de test contre celle de TensorRT. La paire : un dessin lisse (ondes, un carré aux
+// bords francs) et le même décalé de quelques pixels, instant 0,5 ; le flot de RIFE y a du travail sans
 // sortir de ce que le réseau voit en lecture.
 
 namespace kirari::gpu::cuda {
 namespace {
-
-constexpr double kMinGain = 0.02;
 
 // L'entrée v1 de RIFE (11 plans) pour la paire de test : A, B (A décalé de (5, 3) pixels), l'instant, la
 // grille normalisée et ses pas.
@@ -309,71 +233,8 @@ static_assert(kLadder.size() == static_cast<std::size_t>(rife_verdict::kOptionsM
 // L'option de chaque morceau : 0 TensorRT, 1 + n le réseau n de kLadder.
 using rife_mix::Options;
 
-std::vector<int> route_of(const Options& options) {
-  std::vector<int> route(options.size());
-  std::ranges::transform(options, route.begin(), [](int o) { return o - 1; });
-  return route;
-}
-
-// Les blocs dont le réseau retenu (options, nets : l'échelle entière) garde la colle à part plutôt que son
-// entrée à la volée.
-std::vector<int> apart_blocks(const Options& options,
-                              const std::vector<std::unique_ptr<RifeNativeNet>>& nets) {
-  std::vector<int> out;
-  for (std::size_t p = 1; p < options.size(); ++p) {
-    const int b = static_cast<int>(p) - 1;
-    if (const int o = options[p]; o > 0 && nets[static_cast<std::size_t>(o - 1)]->can_glue(b) &&
-                                  !nets[static_cast<std::size_t>(o - 1)]->glues(b))
-      out.push_back(b);
-  }
-  return out;
-}
-
-// Les options du verdict indexent encore le banc complet, avant que la route de lecture le compacte.
-rife_verdict::Verdict record_native_verdict(const Options& options, std::size_t pieces, bool faster,
-                                            bool separate, double trt_db, int last_block,
-                                            const std::vector<std::unique_ptr<RifeNativeNet>>& nets,
-                                            std::vector<RifeNativeTuned>& tuned) {
-  if (!faster) return {.options = Options(pieces, 0)};
-  rife_verdict::Verdict recorded{options, !separate, trt_db, apart_blocks(options, nets)};
-  if (const int last = options.back(); last > 0)
-    recorded.staged = nets[static_cast<std::size_t>(last - 1)]->staged_glue(last_block);
-  recorded.tuned = std::move(tuned);
-  return recorded;
-}
-
-void append_end_timing(std::vector<std::string>& lines, const std::vector<double>& chain, bool separate) {
-  if (chain.size() == 3)
-    lines.push_back(
-        std::format("RIFE natif, fin du dernier bloc : fondue {:.3f} ms, à part {:.3f} ms, {} gardée",
-                    chain[1], chain[2], separate ? "à part" : "fondue"));
-}
-
 std::string option_name(int o) {
   return o == 0 ? std::string("TensorRT") : std::string(kLadderNames[static_cast<std::size_t>(o - 1)]);
-}
-
-// Une ligne par morceau : le temps seul de chaque option, la justesse de chaque réseau.
-std::vector<std::string> piece_lines(const std::vector<std::vector<double>>& times,
-                                     const std::vector<std::vector<double>>& quality) {
-  std::vector<std::string> lines;
-  for (std::size_t p = 0; p < times.size(); ++p) {
-    std::string line = std::format("RIFE natif, {} seul : TensorRT {:.3f} ms",
-                                   RifeNativeTrial::piece_name(static_cast<int>(p)), times[p][0]);
-    for (std::size_t n = 0; n < quality[p].size(); ++n)
-      line += std::format(" ; {} {:.3f} ms ({:.1f} dB)", kLadderNames[n], times[p][n + 1], quality[p][n]);
-    lines.push_back(std::move(line));
-  }
-  return lines;
-}
-
-// La ligne de journal des effets de chaque option, seule hors de la référence.
-std::string effects_line(const std::vector<rife_mix::Effect>& effects, bool native) {
-  std::string line = std::format("RIFE natif, effet de chaque option sur la chaîne (le reste {})",
-                                 native ? "en natif f32" : "à TensorRT");
-  for (const rife_mix::Effect& e : effects)
-    line += std::format(" ; {} {} {:.1f} dB", rife_mix::piece_name(e.piece), option_name(e.option), e.db);
-  return line;
 }
 
 std::string mix_name(const Options& options) {
@@ -538,127 +399,6 @@ void RifeFusedEngine::keep_route(std::vector<int> route, std::int64_t trt_activa
   forget_passes();
 }
 
-std::expected<RifeFusedEngine::NativeTrial, Refusal> RifeFusedEngine::try_native(
-    const std::vector<RifeNativePiece>& pieces, const std::shared_ptr<SharedActivations>& shared,
-    double min_db) {
-  if (!hwc8_)
-    return refuse(RefusalCode::FormatUnsupported,
-                  "RIFE natif : blocs TensorRT en plans, le natif lit et écrit X et Y en HWC8");
-  const int h = height_;
-  const int w = width_;
-  const auto plane = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
-  Pair pair;
-  if (auto ok = make_pair(pair, h, w, motion_); !ok) return std::unexpected(std::move(ok.error()));
-  cudaStream_t stream = pair.scratch.stream;
-  // Quoi qu'il arrive, l'essai rend la chaîne à TensorRT ou à l'aiguillage retenu (sans les réseaux qu'il
-  // n'emploie pas), sans graphe de l'essai (ils visent les tampons de l'essai, libérés au retour), et laisse
-  // les comptes d'encodage de la lecture.
-  const std::int64_t trt_activation = own_activation_;
-  const auto saved_encodes = encodes_;
-  const auto settle = [&](std::vector<int> route, bool fused_end = true) {
-    keep_route(std::move(route), trt_activation);
-    set_fused_end(fused_end);
-    encodes_ = saved_encodes;
-  };
-  const auto abandon = [&](Refusal refusal) {
-    auto drained = drain_trial(stream, "RIFE natif : fin de l'essai");
-    if (drained)
-      settle({});
-    else
-      refusal = fused_trial::merge(std::move(refusal), std::move(drained.error()));
-    return std::unexpected(std::move(refusal));
-  };
-  settle({});
-  const auto started = std::chrono::steady_clock::now();
-  const auto seconds = [&] {
-    return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-  };
-  std::vector<RifeNativeTuned> tuned;
-  auto nets = ladder_nets(pieces, std::vector<int>(plan_.reduce.begin(), plan_.reduce.begin() + plan_.blocks),
-                          h, w, stream, {0, 1, 2, 3}, tuned);
-  if (!nets) return abandon(std::move(nets.error()));
-  natives_ = std::move(*nets);
-  const double tuning = seconds();
-  // Tous les réseaux sous le même plancher : la zone ne bouge plus d'un essai à l'autre, et les X_k de la
-  // passe de TensorRT restent en place pour les morceaux seuls.
-  for (const auto& net : natives_) own_activation_ = std::max(own_activation_, net->workspace_bytes());
-  const auto run_chain = [&](const std::vector<int>& route) {
-    set_route(route);
-    set_fused_end(true);
-    return trial_output(stream, shared, pair.input, pair.outputs, pair.elements);
-  };
-  auto reference = run_chain({});
-  if (!reference) return abandon(std::move(reference.error()));
-  std::vector<RifeNativeNet*> nets_view(natives_.size());
-  std::ranges::transform(natives_, nets_view.begin(), [](const auto& net) { return net.get(); });
-  const std::vector<const RifeNativeNet*> view(nets_view.begin(), nets_view.end());
-  RifeNativeTrial trial(*this, stream, shared, pair.input);
-  // Le temps d'abord : il pose la colle que chaque réseau garde (à la volée ou à part), et la justesse des
-  // morceaux, puis la chaîne, se mesurent avec elle.
-  auto times = trial.times(nets_view, kLadderNames);
-  if (!times) return abandon(std::move(times.error()));
-  auto quality = trial.quality(view);
-  if (!quality) return abandon(std::move(quality.error()));
-  auto profile = trial.profile(*natives_[0], kLadderNames[0]);
-  if (!profile) return abandon(std::move(profile.error()));
-  std::vector<std::string> lines{
-      std::format("RIFE natif : {} réseaux réglés couche par couche en {:.2f} s", natives_.size(), tuning)};
-  std::ranges::move(piece_lines(*times, *quality), std::back_inserter(lines));
-  lines.insert(lines.end(), profile->begin(), profile->end());
-  lines.insert(lines.end(), trial.notes().begin(), trial.notes().end());
-
-  // La référence : la chaîne native f32, la plus proche du calcul exact, si la garde la reconnaît
-  // (nets/rife/mix_choice.h) ; sinon TensorRT, à min_db.
-  auto exact = run_chain(std::vector<int>(times->size(), static_cast<int>(kF32)));
-  if (!exact) return abandon(std::move(exact.error()));
-  std::vector<double> pieces_db(quality->size());
-  std::ranges::transform(*quality, pieces_db.begin(), [](const std::vector<double>& q) { return q[kF32]; });
-  const rife_mix::Reference ref =
-      rife_mix::reference_of(pieces_db, rife_mix::group_db(*exact, *reference, plane, motion_), min_db);
-  const rife_mix::Judge judge{.want = ref.native ? &*exact : &*reference,
-                              .plane = plane,
-                              .motion = motion_,
-                              .bar_db = ref.bar_db,
-                              .base = ref.native ? static_cast<int>(kF32) + 1 : 0};
-  lines.push_back(std::format("RIFE natif, référence du mélange : {} ({})",
-                              ref.native ? "le natif f32" : "TensorRT", ref.why));
-  const Options fastest = rife_mix::fastest_options(*times);
-  auto mix = rife_mix::choose_mix(*times, judge, [&](const Options& o) { return run_chain(route_of(o)); });
-  if (!mix) return abandon(std::move(mix.error()));
-  if (!mix->effects.empty()) lines.push_back(effects_line(mix->effects, ref.native));
-  const double bar = std::ranges::min(ref.bar_db);
-  if (rife_mix::all_trt(mix->options)) {
-    settle({});
-    lines.push_back(std::format("RIFE natif écarté, TensorRT garde la chaîne ({}×{} : {})", w, h,
-                                rife_mix::all_trt(fastest)
-                                    ? "TensorRT plus rapide sur chaque morceau"
-                                    : std::format("aucun mélange ne tient {:.1f} dB", bar)));
-    return NativeTrial{.lines = std::move(lines), .verdict = {.options = Options(times->size(), 0)}};
-  }
-  forget_passes();
-  auto chain = trial_mix_times(stream, shared, pair.input, pair.outputs, route_of(mix->options));
-  if (!chain) return abandon(std::move(chain.error()));
-  const bool can_fuse = chain->size() == 3;
-  const bool separate = can_fuse && (*chain)[2] < (*chain)[1];
-  const double native_ms = separate ? (*chain)[2] : (*chain)[1];
-  const bool faster = native_ms <= (*chain)[0] * (1.0 - kMinGain);
-  const std::string verdict = faster ? "RIFE natif retenu" : "RIFE natif écarté, TensorRT plus rapide";
-  lines.push_back(std::format(
-      "{} ({}×{}, {} ; chaîne contre la référence {:.1f} dB (prévus {:.1f}), seuil {:.1f} dB ; contre "
-      "TensorRT {:.1f} dB ; contre le natif f32 : chaîne {:.1f} dB, TensorRT {:.1f} dB ; passe de lecture "
-      "×2 : TensorRT {:.2f} ms, mélange {:.2f} ms ; essai {:.1f} s)",
-      verdict, w, h, mix_name(mix->options), mix->db, mix->predicted, bar,
-      rife_mix::worst_psnr(*reference, mix->out, plane, motion_),
-      rife_mix::worst_psnr(*exact, mix->out, plane, motion_),
-      rife_mix::worst_psnr(*exact, *reference, plane, motion_), (*chain)[0], native_ms, seconds()));
-  append_end_timing(lines, *chain, separate);
-  const double trt_db = rife_mix::worst_psnr(*reference, mix->out, plane, motion_);
-  auto recorded = record_native_verdict(mix->options, times->size(), faster, separate, trt_db,
-                                        plan_.blocks - 1, natives_, tuned);
-  settle(faster ? route_of(mix->options) : std::vector<int>{}, !separate);
-  return NativeTrial{.lines = std::move(lines), .verdict = std::move(recorded)};
-}
-
 std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached(
     const std::vector<RifeNativePiece>& pieces, const std::shared_ptr<SharedActivations>& shared,
     const rife_verdict::Verdict& verdict) {
@@ -738,9 +478,7 @@ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached
       .held = held, .lines = cached_lines(verdict, tuned.size(), report), .verdict = std::move(kept)};
 }
 
-std::optional<rife_verdict::Verdict> RifeFusedEngine::fixed_verdict(int major, int minor,
-                                                                    double min_db) const {
-  if (!((major == 8 && minor == 9) || major == 12)) return std::nullopt;
+rife_verdict::Verdict RifeFusedEngine::fixed_verdict(double min_db) const {
   rife_verdict::Verdict v;
   v.options.assign(static_cast<std::size_t>(plan_.blocks) + 1, 0);
   v.options[0] = 4;  // l'encodeur en f32 : en f16, son effet seul tombe à 41,9 dB

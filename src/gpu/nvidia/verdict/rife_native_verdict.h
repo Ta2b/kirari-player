@@ -1,12 +1,11 @@
-// Le verdict de l'essai du RIFE natif gardé sur le disque (docs/moteurs.md) : l'essai complet coûte
-// environ 4,5 s au chargement (quatre réseaux réglés, chaque morceau chronométré et jugé, le mélange
-// vérifié). Son verdict ne dépend que de la carte, du pilote, des moteurs TensorRT de la chaîne, de la
-// taille, de la variante et des noyaux natifs eux-mêmes : la même identité rend le même verdict. Le fichier,
-// un par identité dans le dossier des moteurs, garde l'option de chaque morceau, la fin fondue et la justesse
-// de la chaîne contre TensorRT, les formes exactes des couches et le choix de colle du dernier bloc ; au
-// chargement suivant, seuls les réseaux du mélange sont reconstruits sans nouveau réglage, et la chaîne
-// est rejugée une fois contre TensorRT avant d'être reprise. En C++ pur : testé sans CUDA
-// (tests/unit/gpu/rife_native_verdict_test.cpp).
+// Le verdict du RIFE natif gardé sur le disque (docs/moteurs.md) : le mélange fixé (sans chrono) et ses
+// formes de couches réglées, qui épargnent le réglage au chargement suivant. Son verdict ne dépend que de la
+// carte, du pilote, des moteurs TensorRT de la chaîne, de la taille, de la variante et des noyaux natifs
+// eux-mêmes : la même identité rend le même verdict. Le fichier, un par identité dans le dossier des moteurs,
+// garde l'option de chaque morceau, la fin fondue et la justesse de la chaîne contre TensorRT, les formes
+// exactes des couches et le choix de colle du dernier bloc ; au chargement suivant, seuls les réseaux du
+// mélange sont reconstruits sans nouveau réglage, et la chaîne est rejugée une fois contre TensorRT avant
+// d'être reprise. En C++ pur : testé sans CUDA (tests/unit/gpu/rife_native_verdict_test.cpp).
 #pragma once
 
 #include <cstddef>

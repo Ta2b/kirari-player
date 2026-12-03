@@ -107,38 +107,24 @@ class RifeFusedEngine final : public Engine {
     return {.both = encodes_[0], .second = encodes_[1], .none = encodes_[2]};
   }
 
-  // --rife-native (docs/moteurs.md) : chaque morceau (pieces : l'encodeur puis les blocs) passe aux
-  // noyaux natifs ou reste au moteur TensorRT déjà chargé, au plus rapide d'après son temps seul, tant que la
-  // sortie de la chaîne, sur une paire de test, tient min_db contre celle de TensorRT : sinon le morceau le
-  // moins juste monte d'un cran (f16, f16 et tête f32, mixtes et tête f32, f32, TensorRT). Le mélange n'est
-  // gardé que s'il bat TensorRT d'au moins 2 % sur une passe de lecture ×2 chronométrée. Rend les lignes du
-  // journal (temps et dB de chaque morceau, profil des couches, verdict en dernier). Refus (la chaîne reste
-  // alors à TensorRT, intacte) : blocs TensorRT en plans, erreur CUDA de l'essai (DeviceLost : contexte
-  // perdu).
-  // Le journal de l'essai, et son verdict à garder sur le disque (rife_native_verdict.h).
-  struct NativeTrial {
-    std::vector<std::string> lines;
-    rife_verdict::Verdict verdict;
-  };
-  std::expected<NativeTrial, Refusal> try_native(const std::vector<RifeNativePiece>& pieces,
-                                                 const std::shared_ptr<SharedActivations>& shared,
-                                                 double min_db);
+  // --rife-native (docs/moteurs.md), sans chrono (ADR 0017 §10.4) : le mélange fixé (fixed_verdict) passe
+  // par try_cached. Le journal et le verdict à garder sur le disque (rife_native_verdict.h).
   // Le verdict gardé d'un essai précédent, à la place de l'essai : seuls les réseaux de son mélange sont
   // réglés, et la chaîne rejugée une fois contre TensorRT (rife_verdict::still_holds). held : le verdict est
-  // repris (TensorRT garde tout s'il le disait) ; faux, la chaîne est rendue à TensorRT et l'appelant refait
-  // l'essai. Refus : comme try_native.
+  // repris (TensorRT garde tout s'il le disait) ; faux, la chaîne est rendue à TensorRT. Refus (la chaîne
+  // reste alors à TensorRT, intacte) : blocs TensorRT en plans, erreur CUDA de l'essai (DeviceLost : contexte
+  // perdu).
   struct CachedTrial {
     bool held = false;
     std::vector<std::string> lines;
     rife_verdict::Verdict verdict;  // tenu : le verdict repris, formes des couches et justesse comprises
   };
-  // Le mélange fixé d'une architecture (Ada, RTX 50), sans chrono : l'encodeur en f32, chaque bloc d'au moins
-  // kFixedNativePixels pixels de travail en f16 et tête f32, les autres à TensorRT (mesuré le 1er décembre
-  // 2026 sur RTX 4070 Ti : le natif gagne au-delà, TensorRT en deçà). Ses formes de couches restent à régler
-  // (exact au bit), sa justesse à mesurer : try_cached le prend comme un verdict gardé. Rien hors de ces
-  // architectures : l'essai minuté décide.
+  // Le mélange fixé, le même pour toutes les architectures, sans chrono : l'encodeur en f32, chaque bloc d'au
+  // moins kFixedNativePixels pixels de travail en f16 et tête f32, les autres à TensorRT (mesuré sur RTX
+  // 4070 Ti, Ada ; déduit ailleurs). Ses formes de couches restent à régler (exact au
+  // bit), sa justesse à mesurer : try_cached le prend comme un verdict gardé.
   static constexpr long kFixedNativePixels = 256L * 1024L;
-  std::optional<rife_verdict::Verdict> fixed_verdict(int major, int minor, double min_db) const;
+  rife_verdict::Verdict fixed_verdict(double min_db) const;
   std::expected<CachedTrial, Refusal> try_cached(const std::vector<RifeNativePiece>& pieces,
                                                  const std::shared_ptr<SharedActivations>& shared,
                                                  const rife_verdict::Verdict& verdict);
@@ -188,8 +174,7 @@ class RifeFusedEngine final : public Engine {
                                          std::size_t encode_b, const RifeNativeNet* net,
                                          const FusedFinishParams* finish = nullptr);
   // Les encodages de A et de B pendant l'essai (run_piece) : trial_output encode les deux images, A au
-  // premier emplacement, B au second. Vrai de la passe de référence à trial_times, dont les passes de lecture
-  // laissent B aux deux emplacements : aucun morceau seul ne passe après.
+  // premier emplacement, B au second.
   std::pair<std::size_t, std::size_t> trial_encodes() const {
     const std::size_t bytes =
         std::size_t{4} * static_cast<std::size_t>(height_) * static_cast<std::size_t>(width_) * 2U;
@@ -216,32 +201,13 @@ class RifeFusedEngine final : public Engine {
                                                    const std::shared_ptr<SharedActivations>& shared);
   std::size_t scratch_offset_for(SharedActivations& zone);
 
-  // L'essai de try_native : la chaîne sur la paire de test, sortie copiée vers l'hôte ; entièrement NaN si
+  // L'essai de try_cached : la chaîne sur la paire de test, sortie copiée vers l'hôte ; entièrement NaN si
   // le flot du dernier bloc, refait à la volée, garde un pixel non écrit.
   std::expected<std::vector<float>, Refusal> trial_output(cudaStream_t stream,
                                                           const std::shared_ptr<SharedActivations>& shared,
                                                           const Tensor& input,
                                                           std::span<const Tensor> outputs,
                                                           std::size_t elements);
-  // Un aiguillage chronométré par trial_times : le réseau de chaque morceau (set_route), la fin fondue dans
-  // la dernière couche native ou à part (set_fused_end).
-  struct TrialRoute {
-    std::vector<int> pieces;
-    bool fused_end = true;
-  };
-  // La mesure du temps de try_native : la médiane d'une passe de lecture ×2 (B encodée seule) de chaque
-  // aiguillage, en tours intercalés.
-  std::expected<std::vector<double>, Refusal> trial_times(cudaStream_t stream,
-                                                          const std::shared_ptr<SharedActivations>& shared,
-                                                          const Tensor& input,
-                                                          std::span<const Tensor> outputs,
-                                                          std::span<const TrialRoute> routes);
-  // Le mélange route contre TensorRT seul (trial_times) : [TensorRT, le mélange] ; quand son dernier bloc
-  // natif sait faire la fin, aussi le mélange avec la fin à part, en troisième (la fin fondue ne calcule que
-  // la première tuile de la transposée, mais dans une forme que le réglage n'a pas chronométrée).
-  std::expected<std::vector<double>, Refusal> trial_mix_times(
-      cudaStream_t stream, const std::shared_ptr<SharedActivations>& shared, const Tensor& input,
-      std::span<const Tensor> outputs, const std::vector<int>& route);
   // Le morceau piece seul (0 : l'encodeur sur l'image A de input, vers le premier emplacement d'encodage ;
   // 1 + k : le bloc k, du X_k de la zone vers Y_k) par net, ou par TensorRT si net est nul. Un bloc dont un
   // réseau natif sait calculer l'entrée à la volée passe, par chaque option, colle comprise.
@@ -275,7 +241,7 @@ class RifeFusedEngine final : public Engine {
   std::unique_ptr<RifeNativeNet> encode_tail_;
   bool encode_hybrid_ = false;
   std::vector<std::unique_ptr<TrtEngine>> blocks_;
-  // Les noyaux natifs (try_native) : les réseaux, et par morceau celui qui le fait à la place de encode_ ou
+  // Les noyaux natifs (try_cached) : les réseaux, et par morceau celui qui le fait à la place de encode_ ou
   // d'un moteur de blocks_, qui restent chargés (set_route).
   std::vector<std::unique_ptr<RifeNativeNet>> natives_;
   std::vector<int> route_;
@@ -308,7 +274,7 @@ class RifeFusedEngine final : public Engine {
 
   // Graphes par jeu d'adresses (entrée, sortie ou flot, masque), de zone, de travail de l'encodeur,
   // d'emplacement de A, de premier bloc, de fenêtre L2 et d'aiguillage (TensorRT ou réseau natif de chaque
-  // morceau, que la mesure du temps de try_native alterne) : jusqu'à cinq par jeu d'adresses à froid (Both,
+  // morceau) : jusqu'à cinq par jeu d'adresses à froid (Both,
   // puis Second et None sur chaque emplacement), autant à chaud.
   static constexpr std::size_t kMaxGraphs = 64;
   FusedGraphs graphs_{kMaxGraphs, "RIFE fusionné"};
