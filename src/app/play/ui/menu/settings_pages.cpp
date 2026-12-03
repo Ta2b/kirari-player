@@ -196,9 +196,10 @@ void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::ve
 // Le soin d'un écran OLED : vrai noir et son seuil, barre cachée en pause, cadence fixe sous VRR.
 static void oled_section(PlaySettings& d, const SettingsChoices& choices);
 
-void display_section(PlaySettings& d, const SettingsChoices& choices) {
-  // L'image d'un côté, le soin de l'écran de l'autre, comme les encadrés de Dolphin.
-  if (!panel::begin_boxes()) return;
+bool display_section(PlaySettings& d, const SettingsChoices& choices, const std::function<bool()>& below) {
+  // L'image et ce qui la suit d'un côté, le soin de l'écran de l'autre, comme les encadrés de Dolphin : seul,
+  // l'encadré Affichage (deux lignes) restait à moitié vide face à l'OLED.
+  if (!panel::begin_boxes()) return false;
   panel::next_box();
   section(i18n::tr("Display"));
   const std::array<panel::Option<FinalScaler>, 3> scalers{{
@@ -216,9 +217,11 @@ void display_section(PlaySettings& d, const SettingsChoices& choices) {
       {.body = i18n::tr("Smooths visible steps in skies and dark gradients. Can soften fine grain. "
                         "Speed: minor cost. Quality impact: minor; can soften fine grain. Recommended: "
                         "off.")});
+  const bool changed = below();
   panel::next_box();
   oled_section(d, choices);
   panel::end_boxes();
+  return changed;
 }
 
 static void oled_section(PlaySettings& d, const SettingsChoices& choices) {

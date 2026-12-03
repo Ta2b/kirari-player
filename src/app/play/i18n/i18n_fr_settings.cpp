@@ -146,6 +146,7 @@ constexpr std::array kSettingsPages{
     Entry{"Recommended", "Recommandé"},
     Entry{"Run the wizard again", "Relancer l'assistant"},
     Entry{"Report a problem", "Signaler un problème"},
+    Entry{"Copy the report and open the page", "Copier le rapport et ouvrir la page"},
     Entry{"Copies the version, the system, the graphics card, the preset and the end of the log (and the one "
           "before it after a crash), with only the file names of your videos, then opens the report page. "
           "Paste the report there.",
