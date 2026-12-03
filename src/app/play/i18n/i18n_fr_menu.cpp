@@ -21,6 +21,7 @@ constexpr std::array kMenuTexts{
     Entry{"the source is already HDR", "la source est déjà en HDR"},
     Entry{"Calm", "Calme"},
     Entry{"RIFE only", "RIFE seulement"},
+    Entry{"the Vulkan engine is not in use", "le moteur Vulkan n'est pas utilisé"},
     Entry{"upscaling is off", "l'agrandissement est désactivé"},
     Entry{"stabilization is off", "la stabilisation est désactivée"},
     Entry{"the display is not an OLED", "l'écran n'est pas un OLED"},

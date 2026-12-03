@@ -12,6 +12,7 @@
 #include <imgui.h>
 
 #include "app/play/ui/first_run.h"
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "prepare/utf8.h"
 
@@ -154,17 +155,17 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
              panel::Apply::Reload);
   if (!choices.engine_note.empty()) note(choices.engine_note);
   if (shown == core::EngineId::TensorRt && choices.tensor_cores) {
-    ImGui::Checkbox(i18n::tr("Always use native CUDA"), &native_cuda);
-    panel::tip(
-        i18n::tr("Always use native CUDA"),
-        i18n::tr("RIFE, DistilDRBA and GMFSS already run on our own CUDA kernels. Without this option, "
-                 "the player still builds the TensorRT plans of these models the first time (a few "
-                 "minutes per model and size): it compares our kernels against them when loading and "
-                 "falls back on them if our kernels are refused. With it, the weights go straight "
-                 "into our kernels: no build, no waiting at first launch, but no TensorRT fallback "
-                 "either. DistilDRBA needs Balanced precision and a 1920×1088 input; with a 1080p "
-                 "video, turn off 720p motion estimation."),
-        panel::Apply::Reload);
+    panel::check(
+        i18n::tr("Always use native CUDA"), native_cuda, PlaySettings{}.experimental.rife_cuda_direct,
+        {.body =
+             i18n::tr("RIFE, DistilDRBA and GMFSS already run on our own CUDA kernels. Without this option, "
+                      "the player still builds the TensorRT plans of these models the first time (a few "
+                      "minutes per model and size): it compares our kernels against them when loading and "
+                      "falls back on them if our kernels are refused. With it, the weights go straight "
+                      "into our kernels: no build, no waiting at first launch, but no TensorRT fallback "
+                      "either. DistilDRBA needs Balanced precision and a 1920×1088 input; with a 1080p "
+                      "video, turn off 720p motion estimation."),
+         .apply = panel::Apply::Reload});
   }
   gpu_choice(gpu, choices.gpus);
   if (ImGui::Button(i18n::tr("Install more engines…"))) actions.emplace_back(OpenEngineScreen{});
@@ -181,16 +182,16 @@ void engines_advanced(const SettingsChoices& choices, std::string& engines_dir, 
   section(i18n::tr("Engines"));
   // La porte du moteur Vulkan (gpu::kStrictPrecision, net_gate.h) : float16 gardé quand la perte ne se voit
   // pas. Sans effet sous un autre moteur : grisée.
-  ImGui::BeginDisabled(choices.engine_in_use && *choices.engine_in_use != core::EngineId::Vulkan);
-  ImGui::Checkbox(i18n::tr("Speed before precision (Vulkan)"), &fast_precision);
-  ImGui::EndDisabled();
-  panel::tip(
-      i18n::tr("Speed before precision (Vulkan)"),
-      i18n::tr("Lets the Vulkan upscaler use reduced precision where the player finds no visible difference; "
-               "elsewhere it keeps full precision and nothing changes, as with the current SPAN models. Turn "
-               "it off only if you see banding or artifacts. Speed: up to about 2× on upscaling, none with "
-               "the current SPAN models. Quality impact: imperceptible. Recommended: on."),
-      panel::Apply::Restart);
+  const bool vulkan = !choices.engine_in_use || *choices.engine_in_use == core::EngineId::Vulkan;
+  panel::check(
+      i18n::tr("Speed before precision (Vulkan)"), fast_precision, PlaySettings{}.fast_precision,
+      {.body = i18n::tr(
+           "Lets the Vulkan upscaler use reduced precision where the player finds no visible difference; "
+           "elsewhere it keeps full precision and nothing changes, as with the current SPAN models. Turn "
+           "it off only if you see banding or artifacts. Speed: up to about 2× on upscaling, none with "
+           "the current SPAN models. Quality impact: imperceptible. Recommended: on."),
+       .apply = panel::Apply::Restart,
+       .unavailable = panel::unless(vulkan, i18n::tr("the Vulkan engine is not in use"))});
   install_folder_row(choices, engines_dir, folder);
   if (ImGui::TreeNodeEx(i18n::tr("Built engines"), ImGuiTreeNodeFlags_SpanAvailWidth)) {
     if (choices.engines.empty()) note(i18n::tr("No engine built yet."));
