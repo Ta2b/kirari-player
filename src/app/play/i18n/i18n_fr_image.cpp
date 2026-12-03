@@ -10,10 +10,10 @@ namespace {
 constexpr std::array kImageTabs{
     Entry{" (recommended)", " (recommandé)"},
     Entry{"{} fps", "{} i/s"},
-    Entry{"Above 720p of working resolution, RIFE estimates motion on a lighter 720p copy (Estimate motion "
-          "at 720p): slow pans can ripple.",
-          "Au-dessus de 720p de résolution de travail, RIFE estime le mouvement sur une copie 720p plus "
-          "légère (Estimer le mouvement en 720p) : les panoramiques lents peuvent onduler."},
+    Entry{"Motion is estimated on a 720p copy (Motion precision): slow pans can ripple. Choose Full if "
+          "they do.",
+          "Le mouvement est estimé sur une copie en 720p (Précision du mouvement) : les panoramiques "
+          "lents peuvent onduler. Choisissez Pleine s'ils ondulent."},
     Entry{"4K output: ×3 and above need a high-end GPU. A 720p working resolution lightens everything.",
           "Sortie 4K : ×3 et plus demandent un GPU haut de gamme. Une résolution de travail de 720p allège "
           "tout."},
@@ -103,13 +103,15 @@ constexpr std::array kImageTabs{
     Entry{"Fused RIFE", "RIFE fusionné"},
     Entry{"Sharper in-between frames", "Images intermédiaires plus nettes"},
     Entry{"Steady slow pans", "Panoramiques lents stables"},
-    Entry{
-        "On slow pans, the motion of the whole picture, measured to a hundredth of a pixel, replaces small "
-        "uneven motion. Available for DistilDRBA Motion and for RIFE frames that use the regular warp. "
-        "RIFE frames using Keep poses keep their own warp.",
-        "Sur les panoramiques lents, le mouvement de l'image entière, mesuré au centième de pixel, remplace "
-        "les petits mouvements irréguliers. Disponible avec DistilDRBA Mouvement et avec le warp standard "
-        "de RIFE. Les images qui utilisent Garder les poses gardent leur propre warp."},
+    Entry{"On slow pans, the whole picture moves as one, measured to a hundredth of a pixel, instead "
+          "of in small uneven steps: backgrounds glide without wobbling. Works with DistilDRBA Motion "
+          "and with RIFE frames on the regular warp; frames under Keep poses keep their own. Speed: "
+          "negligible cost. Recommended: off; on if slow pans wobble.",
+          "Sur les panoramiques lents, toute l'image bouge d'un bloc, mesurée au centième de pixel, au "
+          "lieu de petits mouvements inégaux : les décors glissent sans onduler. Marche avec "
+          "DistilDRBA Mouvement et avec les images RIFE au warp ordinaire ; celles des poses gardées "
+          "gardent le leur. Vitesse : coût négligeable. Recommandé : désactivé ; activé si les "
+          "panoramiques lents ondulent."},
     Entry{"Reuse the middle frame on long pans", "Réutiliser l'image du milieu sur les longs panoramiques"},
     Entry{"Long pans are made faster by reusing the middle in-between frame for its neighbors, which are "
           "then a little less accurate. A trial. Speed: up to +30 % on long pans. Quality impact: minor "

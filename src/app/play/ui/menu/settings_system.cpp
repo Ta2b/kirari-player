@@ -127,9 +127,10 @@ void ui_scale_combo(int& percent) {
 void language_section(PlaySettings& d) {
   section(i18n::tr("Interface"));
   interface_language_combo(panel::left(i18n::tr("Interface language")).c_str(), d.language);
-  panel::tip(i18n::tr("Interface language"),
-             i18n::tr("System follows the language of the computer when the player has it, English "
-                      "otherwise. The change shows at once."));
+  panel::tip(
+      i18n::tr("Interface language"),
+      i18n::tr("System follows the language of the computer when the player has it, English otherwise. The "
+               "change shows at once. Recommended: System."));
   ui_scale_combo(d.ui_scale);
   // La langue se pose par apply_live (lecture) ou à l'accueil quand elle change, pas ici à chaque image
   // (C23-11).
