@@ -58,8 +58,6 @@ constexpr std::array kGradeParams = {
     ParamBinding{"sdr_white", &GradeParams::sdr_white},
     ParamBinding{"sdr_tm", &GradeParams::sdr_tm},
     ParamBinding{"sdr_gamma", &GradeParams::sdr_gamma},
-    ParamBinding{"chroma", &GradeParams::chroma},
-    ParamBinding{"pivot", &GradeParams::pivot},
     ParamBinding{"fs_apl", &GradeParams::fs_apl},
     ParamBinding{"fs_series", &GradeParams::fs_series},
     ParamBinding{"an_lift", &GradeParams::an_lift},
@@ -469,6 +467,11 @@ void Grade::set_video_fps(double fps) {
 void Grade::set_kwin_match(std::optional<KwinMatch> match) {
   // C41-04 : appelé à chaque présentation ; la dernière passe (output_tune, une traversée de la pile) n'est
   // refaite que si l'appariement change. set_params et set_looks la refont d'eux-mêmes.
+  // Bornées une fois ici : le shader (put_kwin) et la dernière passe (output_tune) visent le même écran.
+  if (match) {
+    match->reference = std::clamp(match->reference, 50.0, 1000.0);
+    match->peak = std::clamp(match->peak, 100.0, 10000.0);
+  }
   if (impl_->kwin_put && match == impl_->kwin) return;
   impl_->kwin = match;
   impl_->kwin_put = true;
@@ -482,8 +485,8 @@ void Grade::Impl::put_kwin() {
   };
   put("kwin_on", kwin ? 1.0 : 0.0);
   if (kwin) {
-    put("kwin_ref", std::clamp(kwin->reference, 50.0, 1000.0));
-    put("kwin_peak", std::clamp(kwin->peak, 100.0, 10000.0));
+    put("kwin_ref", kwin->reference);
+    put("kwin_peak", kwin->peak);
   }
   put_output();
 }
