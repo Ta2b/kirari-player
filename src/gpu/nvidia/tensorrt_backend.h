@@ -283,7 +283,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // finale vise 50 dB.
   static constexpr double kGmfssNativeMinDb = 45.0;
   // Les réglages de trtexec de cet appareil (build, build_rife_fused, build_drba_fused).
-  prepare::TrtexecConfig trtexec_config(std::string_view model_sha = {}) const;
+  prepare::TrtexecConfig trtexec_config() const;
   bool certified_runtime_wheel() const;
   std::expected<void, Refusal> certify_gmfss_fusion(const TrtEngine& engine,
                                                     const std::stop_token& stop) const;
