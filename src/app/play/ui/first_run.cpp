@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cfloat>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -411,22 +412,26 @@ void draw_first_run(FirstRunView& view, float scale) {
   const char* const kFooter = footer_text.c_str();
   const ImGuiIO& io = ImGui::GetIO();
   const float pad = 24.0F * scale;
-  const ImVec2 size{std::min(1080.0F * scale, io.DisplaySize.x - 2.0F * pad),
-                    std::min(760.0F * scale, io.DisplaySize.y - 2.0F * pad)};
+  // La fenêtre suit son contenu (une ou deux lignes de moteurs) : une largeur de lecture, une hauteur qui
+  // grandit jusqu'à l'écran, la liste défilant au-delà.
+  const float width = std::min(760.0F * scale, io.DisplaySize.x - 2.0F * pad);
+  const float tallest = io.DisplaySize.y - 2.0F * pad;
   ImGui::SetNextWindowPos({io.DisplaySize.x * 0.5F, io.DisplaySize.y * 0.5F}, ImGuiCond_Always, {0.5F, 0.5F});
-  ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+  ImGui::SetNextWindowSizeConstraints({width, 0.0F}, {width, tallest});
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
-                                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings;
+                                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
+                                      ImGuiWindowFlags_AlwaysAutoResize;
   if (ImGui::Begin(view.revisit ? i18n::tr("Engines") : i18n::tr("Welcome"), nullptr, kFlags)) {
     ImGui::TextUnformatted(view.gpu.c_str());
     note(view.revisit ? i18n::tr("Checked engines install, then playback resumes at the same spot.")
                       : i18n::tr("The player chose for this GPU; change anything later in Settings (p)."));
     const ImGuiStyle& style = ImGui::GetStyle();
-    const ImVec2 room = ImGui::GetContentRegionAvail();
-    const float footer = ImGui::CalcTextSize(kFooter, nullptr, false, room.x).y +
-                         ImGui::GetFrameHeight() * 1.4F + style.ItemSpacing.y * 4.0F;
-    const float body = std::max(room.y - footer, ImGui::GetFrameHeight() * 4.0F);
-    ImGui::BeginChild("##moteurs", {0.0F, body});
+    const float room = width - 2.0F * style.WindowPadding.x;
+    const float fixed = ImGui::GetCursorPosY() + ImGui::CalcTextSize(kFooter, nullptr, false, room).y +
+                        ImGui::GetFrameHeight() * 1.4F + style.ItemSpacing.y * 4.0F + style.WindowPadding.y;
+    ImGui::SetNextWindowSizeConstraints({0.0F, 0.0F},
+                                        {FLT_MAX, std::max(tallest - fixed, ImGui::GetFrameHeight() * 4.0F)});
+    ImGui::BeginChild("##moteurs", {0.0F, 0.0F}, ImGuiChildFlags_AutoResizeY);
     section(i18n::tr("Engines"));
     for (EngineRow& row : view.engines) engine_row(row);
     ImGui::EndChild();

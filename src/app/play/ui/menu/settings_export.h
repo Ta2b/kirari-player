@@ -7,6 +7,7 @@
 #include <array>
 #include <chrono>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,11 +36,21 @@ struct ExportDraft {
     std::chrono::steady_clock::time_point at{};
     bool valid = false;
   } check;
+  // Le bouton Exporter vit dans le pied du panneau, toujours visible quelle que soit la hauteur de la page :
+  // l'onglet prépare la tâche, le pied la lance (export_button).
+  struct Ready {
+    ExportJob job;
+    bool replace = false;  // le fichier existe : le bouton le dit
+    bool blocked = true;   // chemin ou taille refusés
+  };
+  std::optional<Ready> ready;
 };
 
 // La pastille « Expérimental » en tête de l'onglet : l'export n'est pas encore au point.
 void export_experimental_note();
-void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsChoices& choices,
-                std::vector<Input>& actions);
+// Le bouton du pied, quand l'onglet Export est ouvert : rien à tracer avant que l'onglet ait préparé la
+// tâche.
+void export_button(ExportDraft& draft, std::vector<Input>& actions);
+void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsChoices& choices);
 
 }  // namespace kirari::app::play

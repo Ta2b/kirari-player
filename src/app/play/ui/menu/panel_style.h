@@ -89,10 +89,52 @@ inline void frame_group(const char* title, ImVec2 min, ImVec2 max) {
   if (state().bold != nullptr) ImGui::PopFont();
 }
 
+// Les encadrés d'une même ligne finissent à la même hauteur, comme les QGroupBox d'une QGridLayout chez
+// Dolphin : une case peut en empiler plusieurs, son dernier s'allonge jusqu'au bas de la plus haute case de
+// la ligne. Chaque case note sa hauteur naturelle (son contenu, pas sa taille imposée, pour que la ligne
+// rapetisse quand un encadré se replie) ; la ligne garde le maximum de l'image précédente, la case son
+// nombre d'encadrés.
+inline ImGuiID box_row_key() {
+  return ImGui::GetID(1000 + ImGui::TableGetRowIndex());
+}
+inline ImGuiID box_cell_key() {
+  return ImGui::GetID(2000 + ImGui::TableGetRowIndex() * 8 + ImGui::TableGetColumnIndex());
+}
+inline float box_row_height() {
+  ImGuiStorage* storage = ImGui::GetStateStorage();
+  const ImGuiID used = box_row_key();
+  const ImGuiID frame = used + 2U;
+  if (storage->GetInt(frame, -1) != ImGui::GetFrameCount()) {
+    storage->SetFloat(used, storage->GetFloat(used + 1U, 0.0F));
+    storage->SetFloat(used + 1U, 0.0F);
+    storage->SetInt(frame, ImGui::GetFrameCount());
+  }
+  return storage->GetFloat(used, 0.0F);
+}
+inline bool in_boxes() {
+  return state().boxes_open && ImGui::GetCurrentTable() != nullptr;
+}
+// Le dernier encadré de sa case s'allonge : la hauteur qui lui manque pour finir avec la ligne.
+inline float box_min_height() {
+  const float row = box_row_height();
+  const int index = state().cell_box++;
+  if (index + 1 != state().cell_boxes) return 0.0F;
+  return std::max(0.0F, row - (ImGui::GetCursorScreenPos().y - state().cell_top));
+}
+inline void note_box_bottom(float bottom) {
+  ImGuiStorage* storage = ImGui::GetStateStorage();
+  const ImGuiID tallest = box_row_key() + 1U;
+  storage->SetFloat(tallest, std::max(storage->GetFloat(tallest, 0.0F), bottom - state().cell_top));
+  storage->SetInt(box_cell_key(), state().cell_box);
+}
+
 inline void end_group() {
   if (group_open()) {
     ImGui::PopItemWidth();
+    const ImGuiWindow* box = ImGui::GetCurrentWindow();
+    const float bottom = box->DC.CursorMaxPos.y + box->WindowPadding.y;
     ImGui::EndChild();
+    if (in_boxes()) note_box_bottom(bottom);
     const ImVec2 min = ImGui::GetItemRectMin();
     const ImVec2 max = ImGui::GetItemRectMax();
     if (state().group_title != nullptr) frame_group(state().group_title, min, max);
@@ -174,9 +216,13 @@ inline void section(const char* title) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
                         ImVec2(ImGui::GetStyle().WindowPadding.x + 2.0F, ImGui::GetFontSize() * 0.7F));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0F * ImGui::GetFontSize() / 16.0F);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(1.0F, 1.0F, 1.0F, 0.025F));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(1.0F, 1.0F, 1.0F, 0.045F));
+    if (in_boxes())
+      ImGui::SetNextWindowSizeConstraints(ImVec2(0.0F, box_min_height()), ImVec2(FLT_MAX, FLT_MAX));
+    // Un encadré suit son contenu et ne défile jamais : c'est la page qui défile.
     ImGui::BeginChild(title, ImVec2(0, 0),
-                      ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_AutoResizeY);
+                      ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_AutoResizeY,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
     // Un encadré est une fenêtre fille : la largeur des champs repart de son défaut. Les libellés (à droite
@@ -221,14 +267,19 @@ inline bool begin_boxes() {
       "##encadres", 2,
       ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX);
   ImGui::PopStyleVar();
+  state().boxes_open = open;
   return open;
 }
 inline void next_box() {
   end_group();
   ImGui::TableNextColumn();
+  state().cell_top = ImGui::GetCursorScreenPos().y;
+  state().cell_box = 0;
+  state().cell_boxes = ImGui::GetStateStorage()->GetInt(box_cell_key(), 1);
 }
 inline void end_boxes() {
   end_group();
+  state().boxes_open = false;
   ImGui::EndTable();
 }
 
