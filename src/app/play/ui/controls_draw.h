@@ -17,6 +17,7 @@ namespace kirari::app::play {
 struct UiLook {
   float scale = 1.0F;         // échelle de l'écran (densité de pixels × échelle du bureau)
   std::string title;          // nom du fichier, en haut
+  std::string next_title;     // l'épisode suivant que la fin lancera (lecture enchaînée), vide sinon
   TrackMenu tracks;           // menus des pistes audio et sous-titres
   bool keep_visible = false;  // le menu des paramètres est ouvert : la barre reste
 };

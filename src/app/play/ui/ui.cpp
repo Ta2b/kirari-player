@@ -600,6 +600,10 @@ void PlayerUi::set_title(std::string title) {
   input_pending_ = true;
 }
 
+void PlayerUi::set_next_title(std::string title) {
+  look_.next_title = std::move(title);
+}
+
 void PlayerUi::close_settings() {
   panel_.close();
   look_.keep_visible = false;
