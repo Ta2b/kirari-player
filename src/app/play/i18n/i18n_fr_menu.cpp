@@ -21,7 +21,6 @@ constexpr std::array kMenuTexts{
     Entry{"the source is already HDR", "la source est déjà en HDR"},
     Entry{"Calm", "Calme"},
     Entry{"RIFE only", "RIFE seulement"},
-    Entry{"not available for this GMFSS model", "indisponible pour ce modèle GMFSS"},
     Entry{"Auto mode only", "en mode Auto seulement"},
     Entry{"Held drawings", "Dessins tenus"},
     Entry{"Keep poses", "Garder les poses"},
@@ -205,16 +204,6 @@ constexpr std::array kMenuTexts{
         "Les images intermédiaires gardent des traits plus fins, pour quelques pour cent de vitesse. Vitesse "
         ": environ −3 %. Impact sur la qualité : gain mineur. Recommandé : activé. RIFE seulement."},
     Entry{"GMFSS", "GMFSS"},
-    Entry{
-        "GMFlow measures motion at half size to save GPU time. Very small movements can be less precise. "
-        "Not available below 720 working lines. Even at 720p it lowers quality a lot: motion is measured at "
-        "360 lines, where it gets lost and leaves artifacts, especially on text. If GMFSS does not keep up, "
-        "a lighter model is better than halving its motion.",
-        "GMFlow estime le mouvement à demi-taille pour économiser du temps GPU. Les très petits mouvements "
-        "peuvent être moins précis. Indisponible sous 720 lignes de travail. Même en 720p, il baisse "
-        "beaucoup la qualité : le mouvement est estimé sur 360 lignes, où il se perd et laisse des défauts, "
-        "surtout sur les textes. Si GMFSS ne tient pas la cadence, un modèle plus léger vaut mieux que son "
-        "mouvement réduit de moitié."},
     Entry{"Motion precision", "Précision du mouvement"},
     Entry{"Full", "Pleine"},
     Entry{"720p", "720p"},
@@ -234,7 +223,6 @@ constexpr std::array kMenuTexts{
     Entry{"The size at which RIFE and DistilDRBA estimate motion. Only above 720p of work.",
           "La taille à laquelle RIFE et DistilDRBA estiment le mouvement. Seulement au-delà de 720p de "
           "travail."},
-    Entry{"working resolution below 720p", "résolution de travail sous 720p"},
     Entry{"working resolution below 1080p", "résolution de travail sous 1080p"},
     Entry{"Uses GMFSS for every interpolated frame. Heavier than RIFE: on a mid-range card it may not keep "
           "up in "
