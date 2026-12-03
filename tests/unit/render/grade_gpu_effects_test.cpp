@@ -20,12 +20,13 @@ using namespace gpu_test;
 
 namespace {
 
-// Un halo clair de 48 colonnes (195 nits) sur un fond sombre (3 nits), comme grade_gpu_anime_test.cpp.
-std::vector<std::uint16_t> halo() {
+// Un halo clair de 48 colonnes (195 nits par défaut) sur un fond sombre (3 nits), comme
+// grade_gpu_anime_test.cpp.
+std::vector<std::uint16_t> halo(double level = 195.0) {
   std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4);
   for (std::size_t y = 0; y < static_cast<std::size_t>(kSide); ++y) {
     for (std::size_t x = 0; x < static_cast<std::size_t>(kSide); ++x) {
-      const double nits = x >= 104 && x < 152 ? 195.0 : 3.0;
+      const double nits = x >= 104 && x < 152 ? level : 3.0;
       const auto code =
           static_cast<std::uint16_t>(std::lround(std::clamp(nits_to_pq(nits), 0.0, 1.0) * 65535.0));
       std::uint16_t* px = &pixels[(y * static_cast<std::size_t>(kSide) + x) * 4];
@@ -61,9 +62,12 @@ TEST_CASE("Éclats des effets : une lueur vue dans l'image monte sans la carte",
   const auto code = static_cast<std::uint16_t>(std::lround(nits_to_pq(120.0) * 65535.0));
   for (std::size_t i = 0; i < bright.size(); i += 4)
     if (bright[i] < code) bright[i] = bright[i + 1] = bright[i + 2] = code;
+  // Chaque mesure part d'une image noire : la mémoire des émetteurs (2-hold.hook) oublie la lueur d'avant.
   p.fx_glow = 0.0;
+  static_cast<void>(graded_rgb(gpu, uniform(0.0), p));
   const std::vector<Rgb> dull = graded_rgb(gpu, bright, p);
   p.fx_glow = 1.0;
+  static_cast<void>(graded_rgb(gpu, uniform(0.0), p));
   const std::vector<Rgb> dull_glow = graded_rgb(gpu, bright, p);
   CHECK(dull_glow[128][0] == Catch::Approx(dull[128][0]).epsilon(0.001));
   // La vue : le halo en jaune (lumière d'effet), le fond sans vert.
@@ -96,6 +100,26 @@ TEST_CASE("Éclats des effets : extinction sans trace dans les images suivantes"
   CHECK(after == before);
   CHECK(graded_image(gpu, dark, p) == before);
   CHECK(graded_image(gpu, dark, p) == before);
+}
+
+TEST_CASE("Suivi des émetteurs : une lumière allumée ne s'éteint pas à la première baisse", "[render][gpu]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  const GradeParams p = params();
+  // 150 nits : au milieu de la porte (55 à 95 % du blanc). Vue seule, la lumière y est à moitié ouverte ;
+  // juste après la même lumière à 195 nits (porte pleine), la mémoire du bloc la garde presque entière.
+  static_cast<void>(graded_rgb(gpu, uniform(0.0), p));
+  const std::vector<Rgb> fresh = graded_rgb(gpu, halo(150.0), p);
+  static_cast<void>(graded_rgb(gpu, uniform(0.0), p));
+  static_cast<void>(graded_rgb(gpu, halo(), p));
+  const std::vector<Rgb> held = graded_rgb(gpu, halo(150.0), p);
+  CHECK(held[128][0] > 1.05 * fresh[128][0]);
+  CHECK(held[16][0] == Catch::Approx(fresh[16][0]).epsilon(0.001));  // le fond ne bouge pas
+  // Une coupe (le niveau du bloc saute) efface la mémoire : la même image rend comme vue seule.
+  static_cast<void>(graded_rgb(gpu, uniform(0.0), p));
+  const std::vector<Rgb> again = graded_rgb(gpu, halo(150.0), p);
+  CHECK(again[128][0] == Catch::Approx(fresh[128][0]).epsilon(0.001));
 }
 
 }  // namespace kirari::render
