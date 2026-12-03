@@ -51,64 +51,15 @@ __global__ void reduce_rgb(Images in, int h, int w, __half* out0, __half* out1, 
   if (copy != nullptr) copy[side * kRgb * plane + i] = value;
 }
 
-// En s05, un fil produit un carré de quatre pixels pour la fusion et son pixel GMFlow.
-// En lecture, les deux Resize FP16 du graphe séparent les deux réductions et la normalisation.
-template <bool Normalize>
-__global__ void reduce_rgb_s05(Images in, int h, int w, __half* half0, __half* half1, __half* quarter,
-                               GmfssImageNormalization normalization) {
-  const int i = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int side = static_cast<int>(blockIdx.y);
-  const int plane = h * w, coarse_plane = plane / 4, cw = w / 2;
-  if (i >= kRgb * coarse_plane) return;
-  const int channel = i / coarse_plane, p = i % coarse_plane;
-  const int x = 2 * (p % cw), y = 2 * (p / cw);
-  const __half* src = in.rgb[side] + channel * 4 * plane;
-  __half* dst = (side == 0 ? half0 : half1) + channel * plane + y * w + x;
-  const float a = half_sample(src, 2 * w, x, y);
-  const float b = half_sample(src, 2 * w, x + 1, y);
-  const float c = half_sample(src, 2 * w, x, y + 1);
-  const float d = half_sample(src, 2 * w, x + 1, y + 1);
-  const __half2 top = __floats2half2_rn(a, b);
-  const __half2 bottom = __floats2half2_rn(c, d);
-  *reinterpret_cast<__half2*>(dst) = top;
-  *reinterpret_cast<__half2*>(dst + w) = bottom;
-  float v;
-  if constexpr (Normalize) {
-    // Les pixels de half0/1 et du Resize suivant sont des tenseurs Half dans le moteur TensorRT.
-    const float2 top_rgb = __half22float2(top), bottom_rgb = __half22float2(bottom);
-    const float q = warp::rounded(
-        warp::lerp2(top_rgb.x, top_rgb.y, bottom_rgb.x, bottom_rgb.y, {0, 1, .5F}, {0, 1, .5F}));
-    v = __fdiv_rn(__fsub_rn(q, normalization.mean[channel]), normalization.deviation[channel]);
-  } else {
-    v = warp::lerp2(a, b, c, d, {0, 1, .5F}, {0, 1, .5F});
-  }
-  quarter[side * kRgb * coarse_plane + i] = __float2half_rn(v);
-}
-
-template <bool Half>
 __global__ void flow_l1(const float* from, int h, int w, __half* flow0, __half* flow1) {
   const int i = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int side = static_cast<int>(blockIdx.y);
   const int plane = h * w;
   if (i >= plane) return;
-  const int source_plane = Half ? plane / 4 : plane;
-  const float* src = from + side * kAxes * source_plane;
+  const float* src = from + side * kAxes * plane;
   __half* dst = side == 0 ? flow0 : flow1;
-  if constexpr (Half) {
-    const int sw = w / 2, sh = h / 2;
-    const warp::Axis ax = warp::coarse_axis(i % w, .5F, sw), ay = warp::coarse_axis(i / w, .5F, sh);
 #pragma unroll
-    for (int c = 0; c < kAxes; ++c) {
-      const float* f = src + c * source_plane;
-      const float v =
-          warp::lerp2(warp::rounded(f[ay.i0 * sw + ax.i0]), warp::rounded(f[ay.i0 * sw + ax.i1]),
-                      warp::rounded(f[ay.i1 * sw + ax.i0]), warp::rounded(f[ay.i1 * sw + ax.i1]), ax, ay);
-      dst[c * plane + i] = __float2half_rn(2.F * warp::rounded(v));
-    }
-  } else {
-#pragma unroll
-    for (int c = 0; c < kAxes; ++c) dst[c * plane + i] = __float2half_rn(src[c * plane + i]);
-  }
+  for (int c = 0; c < kAxes; ++c) dst[c * plane + i] = __float2half_rn(src[c * plane + i]);
 }
 
 template <int Reduce>
@@ -217,9 +168,7 @@ __global__ void metric_inputs(Images images, Flows f, int h, int w, __half* out)
 }  // namespace
 
 cudaError_t launch_gmfss_pair_flow_input(cudaStream_t stream, const void* frames, int height, int width,
-                                         bool half_flow, void* gmflow_images,
-                                         const std::array<void*, 2>& half_images,
-                                         const GmfssImageNormalization* normalization) {
+                                         void* gmflow_images, const std::array<void*, 2>& half_images) {
   if (!usable_size(height, width) || frames == nullptr || gmflow_images == nullptr ||
       std::ranges::any_of(half_images, [](const void* ptr) { return ptr == nullptr; }))
     return cudaErrorInvalidValue;
@@ -229,22 +178,13 @@ cudaError_t launch_gmfss_pair_flow_input(cudaStream_t stream, const void* frames
   auto* input = static_cast<__half*>(gmflow_images);
   const int plane = height * width;
   const Images images{{src, src + kRgb * 4 * plane}};
-  if (half_flow) {
-    const dim3 grid(blocks_for(kRgb * plane / 4), kSides);
-    if (normalization != nullptr)
-      reduce_rgb_s05<true>
-          <<<grid, kThreads, 0, stream>>>(images, height, width, first, second, input, *normalization);
-    else
-      reduce_rgb_s05<false><<<grid, kThreads, 0, stream>>>(images, height, width, first, second, input, {});
-  } else {
-    reduce_rgb<<<dim3(blocks_for(kRgb * plane), kSides), kThreads, 0, stream>>>(images, height, width, first,
-                                                                                second, input);
-  }
+  reduce_rgb<<<dim3(blocks_for(kRgb * plane), kSides), kThreads, 0, stream>>>(images, height, width, first,
+                                                                              second, input);
   return cudaGetLastError();
 }
 
 cudaError_t launch_gmfss_pair_flow_output(cudaStream_t stream, const float* flow, int height, int width,
-                                          bool half_flow, const std::array<const void*, 2>& half_images,
+                                          const std::array<const void*, 2>& half_images,
                                           const std::array<void*, 6>& flows, void* metric_input) {
   if (!usable_size(height, width) || flow == nullptr || metric_input == nullptr ||
       std::ranges::any_of(half_images, [](const void* ptr) { return ptr == nullptr; }) ||
@@ -253,10 +193,7 @@ cudaError_t launch_gmfss_pair_flow_output(cudaStream_t stream, const float* flow
   const int plane = height * width;
   const auto out = [&](int i) { return static_cast<__half*>(flows[static_cast<std::size_t>(i)]); };
   const dim3 grid(blocks_for(plane), kSides);
-  if (half_flow)
-    flow_l1<true><<<grid, kThreads, 0, stream>>>(flow, height, width, out(0), out(3));
-  else
-    flow_l1<false><<<grid, kThreads, 0, stream>>>(flow, height, width, out(0), out(3));
+  flow_l1<<<grid, kThreads, 0, stream>>>(flow, height, width, out(0), out(3));
   if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;
   const Flows levels{{out(0), out(3)}};
   flow_reduced<2>

@@ -177,7 +177,6 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"motion_720p", [](PlaySettings& s) { s.motion_720p = !s.motion_720p; }},
       {"pan_lock", [](PlaySettings& s) { s.pan_lock = !s.pan_lock; }},
       {"auto_off", [](PlaySettings& s) { s.auto_off = !s.auto_off; }},
-      {"gmfss_half_flow", [](PlaySettings& s) { s.gmfss_half_flow = !s.gmfss_half_flow; }},
       {"pair_scale", [](PlaySettings& s) { s.pair_scale = !s.pair_scale; }},
       {"strong_middle", [](PlaySettings& s) { s.strong_middle = !s.strong_middle; }},
       {"span_precision", [](PlaySettings& s) { s.span_precision = PrecisionTier::Quality; }},

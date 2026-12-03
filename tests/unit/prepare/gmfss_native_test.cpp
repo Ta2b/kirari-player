@@ -192,9 +192,7 @@ TEST_CASE("GMFSS natif : l'IFNet se trouve et s'extrait dans les fusions des deu
 TEST_CASE("GMFSS natif : le GridNet et les quatre blocs de l'IFNet se lisent dans la fusion exportée",
           "[prepare][gmfss]") {
   const std::filesystem::path dir(KIRARI_RIFE_MODEL_DIR);
-  auto model = dir / "gmfss_fortuna_union_fusion.onnx";
-  // La fusion est commune aux deux échelles. Les anciens exports au demi-flot la renommaient.
-  if (!std::filesystem::exists(model)) model = dir / "gmfss_fortuna_union_s05_fusion.onnx";
+  const auto model = dir / "gmfss_fortuna_union_fusion.onnx";
   if (!std::filesystem::exists(model)) SKIP("fusion GMFSS Fortuna Union absente");
   const auto fusion = read_onnx_bytes(model);
   REQUIRE(fusion);

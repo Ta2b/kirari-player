@@ -544,8 +544,7 @@ void auto_limit_note(const PlaySettings& d, const SettingsChoices& choices) {
   if (d.motion_engine == MotionEngine::Gmfss) {
     gmfss_cap = choices.gmfss_only_auto_cap;
     if (choices.chain() == nullptr && gmfss_available(choices))
-      gmfss_cap =
-          gmfss_frame_limit(choices.source_fps, d.gmfss_half_flow && choices.gmfss_half_flow_available);
+      gmfss_cap = gmfss_frame_limit(choices.source_fps);
   }
   if (gmfss_cap > 0) {
     note(i18n::tr_format("GMFSS frame rate limit: {:.0f} fps.", core::auto_limit_hz(limit_hz, gmfss_cap)));

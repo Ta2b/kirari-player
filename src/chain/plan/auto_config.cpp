@@ -288,18 +288,13 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
 
 namespace {
 
-// Le réglage du demi-flot de GMFSS.
-bool gmfss_differs(const ChainSettings& a, const ChainSettings& b) {
-  return a.gmfss_half_flow != b.gmfss_half_flow;
-}
-
 // Les réglages avancés du mouvement que l'infobulle de Personnalisé promet de suivre (C23-06).
 bool motion_options_differ(const ChainSettings& a, const ChainSettings& b) {
   return a.keep_poses != b.keep_poses || a.motion_precision != b.motion_precision ||
          a.rife_model != b.rife_model || a.motion_engine != b.motion_engine || a.rife_fused != b.rife_fused ||
          a.drba_fused != b.drba_fused || a.smooth_drawings != b.smooth_drawings ||
          a.cubic_warp != b.cubic_warp || a.pan_lock != b.pan_lock || a.pair_scale != b.pair_scale ||
-         a.strong_middle != b.strong_middle || gmfss_differs(a, b) || a.motion_720p != b.motion_720p;
+         a.strong_middle != b.strong_middle || a.motion_720p != b.motion_720p;
 }
 
 }  // namespace
