@@ -14,7 +14,12 @@ constexpr std::array kSoundPage{
           "{:.0f} i/s : beaucoup de téléviseurs et de téléphones refusent ou saccadent au-delà de 60."},
     Entry{"Device", "Appareil"},
     Entry{"Display latency (ms)", "Latence de l'écran (ms)"},
-    Entry{"Follow the system default device", "Suivre l'appareil par défaut du système"},
+    Entry{"System default ({})", "Celui du système ({})"},
+    Entry{"System default", "Celui du système"},
+    Entry{"System default follows the device the system picks, even when it changes. Recommended: system "
+          "default.",
+          "Celui du système suit l'appareil que le système choisit, même quand il change. Recommandé : celui "
+          "du système."},
     Entry{"Output device", "Appareil de sortie"},
     Entry{"{} (not connected)", "{} (non connecté)"},
     Entry{"Reset to 0", "Remettre à 0"},

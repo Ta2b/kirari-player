@@ -48,28 +48,21 @@ void device_section(PlaySettings& d, const SettingsChoices& choices) {
     if (!d.audio_device.empty() && out.name == d.audio_device) chosen = &out;
   }
   const SettingsChoices::AudioOut* active = chosen != nullptr ? chosen : system_default;
-  // Un appareil enregistré qui a disparu reste le réglage : la case n'est pas cochée à sa place (B23-07).
-  bool follow = d.audio_device.empty();
-  // La case et la liste côte à côte ; la liste se grise quand le système choisit.
-  const bool grid = panel::begin_grid("##appareil");
-  if (grid) panel::cell();
-  if (ImGui::Checkbox(i18n::tr("Follow the system default device"), &follow)) {
-    if (follow) {
-      d.audio_device.clear();
-    } else if (active != nullptr) {
-      d.audio_device = active->name;
-    }
+  // Une seule liste : « Celui du système » en tête, suivi quand le système change d'appareil, puis chaque
+  // appareil. Un appareil enregistré qui a disparu reste le réglage, nommé comme tel (B23-07).
+  const std::string follow_label = system_default != nullptr
+                                       ? i18n::tr_format("System default ({})", system_default->name)
+                                       : std::string(i18n::tr("System default"));
+  const std::string shown = d.audio_device.empty() ? follow_label
+                            : chosen != nullptr    ? chosen->name
+                                                   : i18n::tr_format("{} (not connected)", d.audio_device);
+  bool open = false;
+  {
+    const panel::BoldIf bold(!d.audio_device.empty());
+    open = ImGui::BeginCombo(panel::left(i18n::tr("Output device")).c_str(), shown.c_str());
   }
-  if (grid) panel::cell();
-  ImGui::BeginDisabled(follow);
-  const std::string missing = !d.audio_device.empty() && chosen == nullptr
-                                  ? i18n::tr_format("{} (not connected)", d.audio_device)
-                                  : std::string();
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Output device")).c_str(),
-                        chosen != nullptr  ? chosen->name.c_str()
-                        : !missing.empty() ? missing.c_str()
-                                           : (system_default != nullptr ? system_default->name.c_str()
-                                                                        : i18n::tr("None")))) {
+  if (open) {
+    if (ImGui::Selectable(follow_label.c_str(), d.audio_device.empty())) d.audio_device.clear();
     for (const SettingsChoices::AudioOut& out : choices.audio_outputs) {
       // Deux appareils de même nom ont le même libellé : l'identifiant ImGui vient de la place (C23-07).
       ImGui::PushID(static_cast<int>(&out - choices.audio_outputs.data()));
@@ -78,9 +71,11 @@ void device_section(PlaySettings& d, const SettingsChoices& choices) {
     }
     ImGui::EndCombo();
   }
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Output device"), i18n::tr("Recommended: follow the system."), panel::Apply::Reload);
-  if (grid) panel::end_grid();
+  panel::reset_on_right_click(d.audio_device, std::string());
+  panel::tip(i18n::tr("Output device"),
+             i18n::tr("System default follows the device the system picks, even when it changes. "
+                      "Recommended: system default."),
+             panel::Apply::Reload);
   switch_device_delay(d, device_before,
                       system_default != nullptr ? system_default->name : std::string_view{});
   if (active != nullptr && active->channels > 0)

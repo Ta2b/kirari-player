@@ -275,7 +275,6 @@ constexpr std::array kMenuTexts{
           "le moteur passe à {} (construit la première fois pour chaque modèle et chaque taille)"},
     Entry{"Apply (restarts the player)", "Appliquer (relance le lecteur)"},
     Entry{"Apply (reloads the video)", "Appliquer (recharge la vidéo)"},
-    Entry{"Recommended: follow the system.", "Recommandé : suivre le système."},
     Entry{"Positive delays the sound. Kept for this output device. Ctrl+click to type a value (up to ±5,000 "
           "ms). Recommended: 0.",
           "Positif : le son plus tard. Gardé pour cet appareil de sortie. Ctrl+clic pour taper une valeur "
