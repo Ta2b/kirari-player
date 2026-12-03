@@ -13,11 +13,13 @@
 #   le plafond ne sert que de garde-fou et ne fait pas varier l'horloge.
 # --pl : plafond de puissance en W, relevé au minimum que la carte accepte (« min » : ce minimum).
 # --cpu-max : plafond de fréquence du processeur en MHz ; --cpu-w : plafond PL1 (RAPL) en W.
-# Par défaut (choix de Tatoub, décembre 2026 : bruit et chaleur au plus bas), bridage le plus fort qui fasse encore tourner les tests : SM ≤ 900 MHz, puissance au minimum de la
+# Par défaut (choix de Tatoub, décembre 2026 : bruit et chaleur au plus bas), le bridage le plus fort qui
+#   fasse encore tourner les tests : SM ≤ 900 MHz, puissance au minimum de la
 #   carte, processeur ≤ 2000 MHz et 35 W (le PL1 d'un i7-10700T). Plus silencieux, mais pas plus économe pour
 #   un lot de travail donné : sous ~2 GHz, une Ada tourne déjà à sa tension plancher, sa consommation ne baisse
 #   plus qu'avec la fréquence, et le reste du PC (~60 W) tourne d'autant plus longtemps. Les tests chronométrés
 #   peuvent dépasser leur délai.
+# --sobre : SM ≤ 1200 MHz, 150 W, processeur seulement sans turbo ; moins d'énergie par lot de travail.
 # Ventilateurs : non pilotés. Le pilote Linux ne les règle que par nvidia-settings sous X avec Coolbits ; à
 # ~150 W la courbe d'usine reste basse d'elle-même.
 # L'état d'avant est gardé dans /run/kirari-eco (effacé au redémarrage, comme les réglages eux-mêmes).
