@@ -137,7 +137,6 @@ constexpr std::array kImageTabs{
         "carte graphique le permettent. Rangés à peu près du plus léger au plus lourd ; chaque modèle a ses "
         "forces, le plus lourd n'est pas le meilleur partout."},
     Entry{"High", "Élevé"},
-    Entry{"GMFSS motion at half size", "Mouvement de GMFSS à demi-taille"},
     Entry{"GMFSS (pair)", "GMFSS (paire)"},
     Entry{"GMFSS (fusion)", "GMFSS (fusion)"},
     Entry{"Multiplier", "Multiplicateur"},
