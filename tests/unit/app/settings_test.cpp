@@ -669,15 +669,20 @@ TEST_CASE("play.toml : la peau des visages, éteinte par défaut et dans un fich
   CHECK(on->face_skin);
 }
 
-TEST_CASE("play.toml : blanc des surfaces à 60 %, ancienne clé ignorée, borné", "[app][settings]") {
-  CHECK(kirari::app::play::PlaySettings{}.surface_white == 60);
-  // La clé surface_white d'avant surface_level n'est plus lue : le défaut s'applique.
-  const auto before = kirari::app::play::parse_settings("[grade]\nsurface_white = 70\n");
-  REQUIRE(before.has_value());
-  CHECK(before->surface_white == 60);
-  const auto lower = kirari::app::play::parse_settings("[hdr]\nsurface_white = 40\n");
+TEST_CASE("play.toml : blanc des surfaces en Auto, anciennes clés ignorées, borné", "[app][settings]") {
+  CHECK(kirari::app::play::PlaySettings{}.surface_white == 0);  // Auto
+  // Les clés surface_white d'avant surface_level ne sont plus lues (le 60 % d'avant Auto y était écrit) :
+  // Auto s'applique.
+  for (const char* before : {"[grade]\nsurface_white = 70\n", "version = 2\n[hdr]\nsurface_white = 60\n"}) {
+    const auto read = kirari::app::play::parse_settings(before);
+    REQUIRE(read.has_value());
+    CHECK(read->surface_white == 0);
+  }
+  const auto lower = kirari::app::play::parse_settings("[hdr]\nsurface_level = 40\n");
   REQUIRE(lower.has_value());
   CHECK(lower->surface_white == 40);
+  kirari::app::play::PlaySettings automatic;
+  CHECK(kirari::app::play::validate(automatic).has_value());
   kirari::app::play::PlaySettings s;
   s.surface_white = 70;
   const auto again = kirari::app::play::parse_settings(kirari::app::play::format_settings(s));

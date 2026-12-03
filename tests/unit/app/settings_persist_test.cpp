@@ -324,7 +324,7 @@ TEST_CASE("play.toml : valeurs écartées dites (B22-05)", "[app][settings]") {
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const std::filesystem::path path = dir / "play.toml";
-  write_text(path, "version = 2\n[upscaling]\nwork_height = 5000\n[hdr]\npeak = 300\nsurface_white = 70\n");
+  write_text(path, "version = 2\n[upscaling]\nwork_height = 5000\n[hdr]\npeak = 300\nsurface_level = 70\n");
   std::vector<std::string> ignored;
   const auto loaded = load_settings(path, &ignored);
   REQUIRE(loaded);
