@@ -12,4 +12,9 @@ L'écran remet ensuite le grain voulu par l'encodeur, à sa taille d'origine.
   agrandi (Catmull-Rom), dosé par le curseur et ajouté. Les images intermédiaires reçoivent un grain neuf.
 - Mesuré (RTX 4070 Ti, Re:Zero réencodé en AV1 avec grain) : grain remis à 93 % de celui de FFmpeg, neutre en
   couleur, moyenne déplacée de moins de 0,2 niveau.
-- Reste : l'export (il garde aujourd'hui le grain du décodeur) et le coût GPU, à chronométrer.
+- Export : rendu par libplacebo, il retire le grain au décodage et le remet comme l'écran, au même réglage
+  (`FrameExportSetup::grain_percent`). L'écriture directe par l'étage gpu (`export_sink.h`, sans libplacebo)
+  garde le grain du décodeur. Écartés : les paramètres de grain portés dans le fichier exporté (table de
+  SVT-AV1, passage NVENC, AFGS1 en métadonnées T.35), que peu de lecteurs appliquent et qui décrivent un grain
+  à la taille de la source, pas de l'image agrandie.
+- Reste : le coût GPU, à chronométrer ; l'export grainé vérifié sur la carte NVIDIA.

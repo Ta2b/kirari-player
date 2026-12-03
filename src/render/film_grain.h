@@ -20,6 +20,13 @@
 
 namespace kirari::render {
 
+// La graine d'une image d'instant t = t_num / t_den dans sa paire : 0 pour une image source (le grain même du
+// décodeur), un grain neuf pour une image intermédiaire, le même pour le même instant de la même paire.
+// L'écran et l'export la calculent pareil.
+inline std::uint64_t grain_salt(std::int64_t t_num, std::int64_t t_den) {
+  return t_num != 0 ? (static_cast<std::uint64_t>(t_num) << 32U) ^ static_cast<std::uint64_t>(t_den) : 0;
+}
+
 // Les paramètres pour libplacebo ; salt comme pour FilmGrain::hook_for.
 pl_film_grain_data film_grain_data(const Av1Grain& grain, std::uint64_t salt);
 

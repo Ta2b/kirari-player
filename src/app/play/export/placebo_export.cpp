@@ -127,7 +127,9 @@ int export_cuda_ordinal(const GpuDevice& device) {
 FrameExport::FrameExport(PlaceboScreen& screen, const FrameExportSetup& setup)
     : screen_(screen),
       setup_(setup),
-      buffers_(std::span(storage_).first(std::clamp<std::size_t>(setup.buffers, 1, kMaxBuffers))) {}
+      buffers_(std::span(storage_).first(std::clamp<std::size_t>(setup.buffers, 1, kMaxBuffers))) {
+  grain_->set_strength(std::clamp(setup.grain_percent, 0, 100) / 100.0);
+}
 
 std::expected<std::unique_ptr<FrameExport>, Refusal> FrameExport::open(PlaceboScreen& screen,
                                                                        const FrameExportSetup& setup) {
@@ -350,6 +352,13 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, std::span<con
       if (count < hooks.size()) hooks[count++] = hook;
     }
   };
+  // Le grain AV1 d'abord, sur l'image propre, comme à l'écran (placebo_screen.cpp) ; pas sur une image déjà
+  // gradée dans le ring.
+  if (const pl_hook* grain =
+          frame.graded ? nullptr
+                       : grain_->hook_for(frame.grain.get(), render::grain_salt(frame.t_num, frame.t_den));
+      grain != nullptr)
+    add(std::array{grain});
   add(screen_.anime4k_hooks());
   if (grade_) add(grade_->hooks());
   params.hooks = hooks.data();
