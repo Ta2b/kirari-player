@@ -23,3 +23,7 @@ Pièges connus :
   (`~/.cache/kirari/engines/rife-natif-*.verdict`) sur la nouvelle empreinte ;
 - le lecteur enchaîne l'épisode suivant du dossier : un dossier d'extraits joue tous les extraits ;
 - bruit du temps GPU d'une passe à l'autre : ±2 % ; ABBA obligatoire pour un écart sous 5 %.
+
+Durée (règle de Tatoub) : un lancement mesuré dure 20 s au plus, construction des moteurs exclue (un
+lancement de chauffe la fait, sans compter). Trois séries ABBA de 20 s tranchent un écart de 3 % et plus ; un
+gain de 1 à 2 % ne se garde que s'il se répète dans les trois séries, sinon il est écarté.
