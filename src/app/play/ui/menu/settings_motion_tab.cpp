@@ -284,14 +284,25 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
 }
 
 // Les options de GMFSS, dans l'Avancé de l'onglet.
+constexpr int kHalfFlowMinWork = 720;  // comme kGmfssHalfFlowMinWork, gmfss_model.h
 void gmfss_options(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("GMFSS"));
-  panel::check(i18n::tr("GMFSS motion at half size"), d.gmfss_half_flow, kDefaults.gmfss_half_flow,
-               {.body = i18n::tr("GMFlow measures motion at half size to save GPU time. Very small movements "
-                                 "can be less precise."),
-                .apply = panel::Apply::Reload,
-                .unavailable = panel::unless(choices.gmfss_half_flow_available || d.gmfss_half_flow,
-                                             i18n::tr("not available for this GMFSS model"))});
+  // Le demi-flot n'est pris qu'à partir de 720 lignes de travail (le chargement l'écarte en dessous,
+  // kGmfssHalfFlowMinWork) : la case le montre grisée, pour que le menu ne dise pas autre chose que la
+  // chaîne.
+  const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
+  const bool size_ok = choices.source_height <= 0 || work >= kHalfFlowMinWork;
+  panel::check(
+      i18n::tr("GMFSS motion at half size"), d.gmfss_half_flow, kDefaults.gmfss_half_flow,
+      {.body = i18n::tr("GMFlow measures motion at half size to save GPU time. Very small movements can be "
+                        "less precise. Not available below 720 working lines. Even at 720p it lowers "
+                        "quality a lot: motion is measured at 360 lines, where it gets lost and leaves "
+                        "artifacts, especially on text. If GMFSS does not keep up, a lighter model is better "
+                        "than halving its motion."),
+       .apply = panel::Apply::Reload,
+       .unavailable = !size_ok ? std::string_view(i18n::tr("working resolution below 720p"))
+                               : panel::unless(choices.gmfss_half_flow_available || d.gmfss_half_flow,
+                                               i18n::tr("not available for this GMFSS model"))});
 }
 
 // --- Dessins tenus ---
