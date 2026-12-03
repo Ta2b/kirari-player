@@ -4,15 +4,11 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
 
 - **Le plan, dans cet ordre, jusqu'à 100 % vérifié** :
   1. le chantier UI/UX (rapport d'audit du 3 décembre) ;
-  2. la fin de la refonte ([ADR 0017](adr/0017-runtime-et-arborescence.md)) : graphe compilé de la chaîne,
-     verdict sans chrono, GMFSS dans le graphe, barre de construction TensorRT fidèle, puis les réglages
-     recommandés et l'Auto revus carte par carte pour NVIDIA. Tout se fait sur le PC (CUDA). Pour la barre :
-     trtexec ne donne aucune progression pendant le choix des tactiques ; l'API `IProgressMonitor`
-     (`phaseStart(phaseName, parentPhase, nbSteps)`, `stepComplete`, `phaseFinish`, appelée depuis plusieurs
-     fils) annonce le nombre d'étapes de chaque phase à son début, dont « Tactic Selection » sous « Building
-     Engine », et permet l'annulation. Piste retenue : construire dans le processus (ou un petit exécutable à
-     nous lié à nvinfer) avec ce moniteur, la barre suivant les étapes et non plus le temps attendu
-     (`build_progress.h`) ; `phaseFinish` peut venir avant la dernière étape ;
+  2. ✓ la fin de la refonte ([ADR 0017](adr/0017-runtime-et-arborescence.md)), close le 3 décembre 2026 :
+     GMFSS dans le graphe compilé (#1195), verdict sans chrono pour toutes les architectures (#1196), barre
+     de construction TensorRT fidèle, construite dans le processus avec `IProgressMonitor` (#1198), Auto par
+     génération NVIDIA, mesuré sur l'Ada et déduit ailleurs (#1199). Reste en fin de plan : la recalibration
+     de l'Auto carte par carte ;
   3. Vulkan au niveau du natif, en GLSL (rapport « Méthode Vulkan et Slang » du 3 décembre) : les recettes
      du natif portées (Winograd vertical, poids par tuile, colle fondue, barrières différées), coopmat2 sur
      NVIDIA, autotuner et liste blanche par pilote ailleurs ; un socle sans matrices coopératives (GTX 10/16,
