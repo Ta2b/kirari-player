@@ -427,7 +427,7 @@ DeviceMatch TensorRtBackend::match(const DeviceUuid& render_device) const {
   return render_device == uuid_ ? DeviceMatch::Same : DeviceMatch::Different;
 }
 
-prepare::TrtexecConfig TensorRtBackend::trtexec_config(std::string_view model_sha) const {
+prepare::TrtexecConfig TensorRtBackend::trtexec_config() const {
   prepare::TrtexecConfig config{
       .trtexec = trtexec_,
       .cache_dir = cache_dir_,
@@ -454,8 +454,11 @@ prepare::TrtexecConfig TensorRtBackend::trtexec_config(std::string_view model_sh
   config.raw_vendor = true;
   config.raw_runtime_dir = trtexec_.parent_path();
 #endif
-  config.prewarm_cache = prepare::gmfss_fusion_needs_prewarm(model_sha, config.runtime, config.device,
-                                                             config.prebuilt_runtime_build);
+  // Un passage sans plan remplit le timing cache, puis le plan s'écrit à cache chaud. Mesuré sous
+  // TensorRT 11.5 (RTX 4070 Ti) : la sérialisation à froid gonfle le plan, et sa mémoire vidéo, de 10 à 65
+  // fois (fusion GMFSS 1921 contre 29 Mio, DistilDRBA 343 contre 12, encodeur RIFE lite 112 contre 0,1),
+  // pour quelques secondes à quarante de construction en plus. Toutes les cartes, tous les modèles.
+  config.prewarm_cache = true;
   return config;
 }
 
@@ -509,7 +512,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, 
   // chargement est mis de côté et reconstruit par le lecteur (player_engines.cpp, Artifact::reused, C05-01).
   // En revanche, un plan venant du paquet doit être validé avant sa publication. Ne pas ajouter ce
   // second chargement au chemin historique construit localement.
-  auto config = trtexec_config(model.sha256);
+  auto config = trtexec_config();
   const bool certified_gmfss = prepare::gmfss_fusion_requires_certified(model, config, shapes);
   if (certified_gmfss) {
     if (!prepare::certified_115_raw_identity(config) || !certified_runtime_wheel())
