@@ -58,6 +58,7 @@ mkdir -p "$OUT"
   echo "date : $(date -Is)"
   echo "kirari : $("$Kirari" --version 2>&1 | head -1)"
   echo "noyau : $(uname -sr)"
+  echo "mode PC : $(cat /run/kirari-eco/mode 2>/dev/null || echo normal)"
   command -v nvidia-smi >/dev/null && nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
   command -v vulkaninfo >/dev/null && vulkaninfo --summary 2>/dev/null | grep -m2 -E "deviceName|driverInfo"
   echo "hauteur de travail : $HEIGHT ; variantes : $VARIANTS"

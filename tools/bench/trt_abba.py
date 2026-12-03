@@ -12,7 +12,8 @@ séance tournent environ 0,9 ms plus lentement avant que la carte ne se stabilis
 
 Sortie : un journal par passage, mesures.tsv (variante, série, médiane et p90 du temps GPU en ms,
 horloge SM, température) et resume.txt. Le banc est déclaré inexploitable si le témoin dérive de plus
-de --derive-max pour cent. Les horloges sont relevées, jamais forcées.
+de --derive-max pour cent. Les horloges sont relevées, jamais forcées par le banc ; le mode éco
+(tools/bench/mode_eco.sh) les plafonne, et resume.txt dit le mode.
 """
 
 import argparse
@@ -42,6 +43,14 @@ def gpu_state():
         return sm, temp, power
     except (OSError, subprocess.SubprocessError, ValueError, IndexError):
         return "?", "?", "?"
+
+
+def pc_mode():
+    """Le mode du poste (tools/bench/mode_eco.sh) : deux mesures de modes différents ne se comparent pas."""
+    try:
+        return Path("/run/kirari-eco/mode").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "normal"
 
 
 def run_once(variant, args, log):
@@ -98,6 +107,7 @@ def main():
     spread = {k: (max(v) - min(v)) / statistics.median(v) * 100 for k, v in medians.items()}
     lines = [
         f"date : {datetime.now().isoformat(timespec='seconds')}",
+        f"mode PC : {pc_mode()}",
         f"A : {args.a[0]} {args.a[1].name}", f"B : {args.b[0]} {args.b[1].name}",
         f"A médiane {a:.3f} ms (étendue {spread['A']:.1f} %), B médiane {b:.3f} ms (étendue {spread['B']:.1f} %)",
         f"B contre A : {(b - a) / a * 100:+.1f} %",
