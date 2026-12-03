@@ -95,7 +95,8 @@ std::optional<std::expected<void, Refusal>> run_install(PlaceboScreen& screen, P
     {
       const std::scoped_lock lock(shared->mutex);
       if (shared->result) {
-        if (!cancelling) return std::move(shared->result);
+        // Une installation finie avant que l'annulation ne l'atteigne reste installée.
+        if (!cancelling || *shared->result) return std::move(shared->result);
         // i18n-ok : journal
         const std::string detail = "installation annulée";
         return std::expected<void, Refusal>(std::unexpected(
