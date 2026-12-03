@@ -41,6 +41,9 @@ constexpr std::int64_t kBusyFrameUs = 100'000;
 void apply_theme(ImGuiStyle& style) {
   ImGui::StyleColorsDark(&style);
   style.WindowRounding = 12.0F;
+  // Un réglage grisé doit se lire grisé d'un coup d'œil, texte compris : 0,6 (le défaut) le laissait presque
+  // aussi clair qu'un réglage actif sur le fond marine.
+  style.DisabledAlpha = 0.4F;
   style.PopupRounding = 10.0F;
   style.ChildRounding = 8.0F;
   style.FrameRounding = 6.0F;

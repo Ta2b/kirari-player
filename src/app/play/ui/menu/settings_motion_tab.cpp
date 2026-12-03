@@ -219,6 +219,17 @@ void gmfss_state_note(const PlaySettings& d, const SettingsChoices& choices) {
     note(i18n::tr("GMFSS could not load for this video. RIFE is running instead."));
 }
 
+// GMFSS estime le mouvement à la moitié de la taille de travail, sans réglage plus léger : au-dessus de 720p
+// de travail, il ne tient le temps réel que sur une très grosse carte (1080p à ×2 : 71 ms par image source
+// sur une RTX 4070 Ti, pour 41,7 ms à 24 i/s). Le choix reste à l'utilisateur, la note le conseille.
+void gmfss_work_note(const PlaySettings& d, const SettingsChoices& choices) {
+  if (d.motion_engine != MotionEngine::Gmfss || choices.source_height <= 0) return;
+  if (chain_work_size(d, choices.source_width, choices.source_height).height <= 720) return;
+  note(
+      i18n::tr("GMFSS above 720p of work needs a very strong card: if playback stutters, choose 720p in "
+               "Upscaling > Working resolution."));
+}
+
 // Le choix se montre : son moteur est proposé ici, son modèle est là.
 bool level_present(const InterpChoice& choice, const SettingsChoices& choices) {
   if (!offered(choice.engine)) return false;
@@ -604,6 +615,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
   }
   fused_state_notes(d, choices);
   if (on && !exporting) gmfss_state_note(d, choices);
+  if (on && !exporting) gmfss_work_note(d, choices);
   load_notes(d, choices, now, exporting);
 }
 
