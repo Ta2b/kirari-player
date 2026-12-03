@@ -44,6 +44,10 @@ class Lowerer {
   // calcul ou matrices coopératives absents).
   std::expected<void, Refusal> node(std::size_t index, const KernelChoice& choice);
 
+  // Fusions entre nœuds (lower() seulement : l'autotuner chronomètre un nœud seul) : la porte de fin de bloc
+  // de SPAN dans la 3 × 3 c64_wino qui la précède (net/conv_c64_wino.cpp).
+  void fuse_across_nodes() { fuse_ = true; }
+
   Program take() {
     program_.aliases = std::move(aliases_);
     return std::move(program_);
@@ -101,6 +105,8 @@ class Lowerer {
   std::vector<lower::Alias> aliases_;
   Program program_;
   std::map<lower::TensorId, std::uint32_t> constants_;  // constantes déjà rangées en blob
+  bool fuse_ = false;
+  std::vector<bool> absorbed_;  // nœuds calculés par la fusion d'un nœud précédent : rien à émettre
 };
 
 // Le programme entier : un choix par nœud, dans l'ordre du graphe, avec les alias que

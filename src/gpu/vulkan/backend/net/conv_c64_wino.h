@@ -7,11 +7,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
 #include "gpu/vulkan/backend/net/program.h"
 #include "lower/graph.h"
+#include "lower/memory_plan.h"
 
 namespace kirari::gpu::vk::net::detail {
 
@@ -30,6 +33,14 @@ bool c64_wino_eligible(const lower::Graph& graph, const lower::Node& node, const
 // Les candidats, ajoutés à out : tuning {paires de lignes, parts des canaux de sortie}.
 void add_c64_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out);
+
+// La porte de fin de bloc de SPAN que le nœud peut calculer dans son épilogue (le mode kGate des noyaux CUDA,
+// nets/span/native.cuh) : le seul lecteur de sa sortie v, une Conv 1 × 1 de 64 canaux vers 64 à porte
+// (Epilogue::gate, sortie = activation(W1·v + b1) × (v + r)), sans PRelu ni DepthToSpace ; v n'est ni une
+// sortie du graphe ni rangée dans un autre tenseur. Le nœud lui-même : ni résiduel, ni porte, ni
+// DepthToSpace. Rien sinon.
+std::optional<std::size_t> c64_wino_gate(const lower::Graph& graph, std::size_t node,
+                                         std::span<const lower::Alias> aliases);
 
 // Poids transformés, en float16 : pour chaque colonne de prise dx et chaque point p (g0, (g0 + g1 + g2) / 2,
 // (g0 − g1 + g2) / 2, g2, gi la prise de la ligne i), la matrice 64 × 64 (canal d'entrée, canal de sortie)
