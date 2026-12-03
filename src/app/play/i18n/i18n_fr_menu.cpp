@@ -216,12 +216,9 @@ constexpr std::array kMenuTexts{
         "Les images intermédiaires gardent des traits plus fins, pour quelques pour cent de vitesse. Vitesse "
         ": environ −3 %. Impact sur la qualité : gain mineur. Recommandé : activé. RIFE seulement."},
     Entry{"GMFSS", "GMFSS"},
-    Entry{"GMFlow measures motion at half size to save GPU time. Very small movements can be less precise. "
-          "Below 720 working lines, motion is always measured at full size: at half size it would be lost, "
-          "especially on text.",
+    Entry{"GMFlow measures motion at half size to save GPU time. Very small movements can be less precise.",
           "GMFlow estime le mouvement à demi-taille pour économiser du temps GPU. Les très petits "
-          "mouvements peuvent être moins précis. Sous 720 lignes de travail, le mouvement est toujours "
-          "estimé en taille entière : à demi-taille, il se perdrait, surtout sur les textes."},
+          "mouvements peuvent être moins précis."},
     Entry{"Uses GMFSS for every interpolated frame. Heavier than RIFE: on a mid-range card it may not keep "
           "up in "
           "real time (a message says so); DistilDRBA does. NVIDIA RTX (TensorRT) only.",

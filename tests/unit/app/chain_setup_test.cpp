@@ -351,10 +351,3 @@ TEST_CASE("ChainEngines::upscale câble le warp de Catmull-Rom et les options à
 }
 
 }  // namespace kirari::app::play
-
-TEST_CASE("demi-flot de GMFSS : jamais sous 720 lignes de travail", "[source_fit]") {
-  CHECK_FALSE(kirari::app::play::gmfss_half_flow_fits(480));
-  CHECK_FALSE(kirari::app::play::gmfss_half_flow_fits(719));
-  CHECK(kirari::app::play::gmfss_half_flow_fits(720));
-  CHECK(kirari::app::play::gmfss_half_flow_fits(1080));
-}

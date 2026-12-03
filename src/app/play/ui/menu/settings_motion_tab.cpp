@@ -288,8 +288,7 @@ void gmfss_options(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("GMFSS"));
   panel::check(i18n::tr("GMFSS motion at half size"), d.gmfss_half_flow, kDefaults.gmfss_half_flow,
                {.body = i18n::tr("GMFlow measures motion at half size to save GPU time. Very small movements "
-                                 "can be less precise. Below 720 working lines, motion is always measured at "
-                                 "full size: at half size it would be lost, especially on text."),
+                                 "can be less precise."),
                 .apply = panel::Apply::Reload,
                 .unavailable = panel::unless(choices.gmfss_half_flow_available || d.gmfss_half_flow,
                                              i18n::tr("not available for this GMFSS model"))});
