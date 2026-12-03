@@ -83,6 +83,25 @@ TEST_CASE("Étage gpu : DistilDRBA rend b sans passe quand (b, après) est un de
   CHECK(rig.backend.count("engine drba") == 2);
 }
 
+// Audit de chain : une relecture de (b, après) refusée effaçait le ticket avant d'échouer, et le
+// produce suivant ne trouvait plus rien à relire : l'erreur se perdait.
+TEST_CASE("Étage gpu : DistilDRBA, une mesure de (b, après) refusée remonte", "[app][stage]") {
+  Rig rig;
+  rig.backend.refuse_scores_take(true);
+  UpscaleSetup s = rig.setup(true);
+  s.rife = nullptr;
+  s.distil_drba = &rig.drba;
+  s.skip_held = true;  // en lecture : drba_fate relit (b, après) avant produce
+  rig.start(std::move(s));
+  rig.feed(1, 6);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (rig.reported().empty() && std::chrono::steady_clock::now() < deadline)
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  rig.stage.reset();
+  REQUIRE_FALSE(rig.reported().empty());
+  CHECK(rig.reported()[0].code == RefusalCode::VendorCallFailed);
+}
+
 TEST_CASE("Étage gpu : DistilDRBA ne lit pas l'image d'après une coupe que seuls les plans connaissent",
           "[app][stage]") {
   // A09-01 : la coupe entre 3 et 4 est connue de la pré-analyse, et son score (0,10) passe le plancher des

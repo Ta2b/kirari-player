@@ -124,7 +124,6 @@ void UpscaleStage::keep_scores_wait(std::int64_t waited_us) {
 std::expected<void, Refusal> UpscaleStage::settle_after_scores(bool timed) {
   if (!drba_.after_ticket) return {};
   const std::uint64_t ticket = *drba_.after_ticket;
-  drba_.after_ticket.reset();
   // A09-19 : dès ×2 le ticket est relu ici, au premier instant du côté b, et non dans outputs() : sans ce
   // chronomètre le profil de fin donnerait une attente nulle à DistilDRBA.
   const auto asked = std::chrono::steady_clock::now();
@@ -133,7 +132,10 @@ std::expected<void, Refusal> UpscaleStage::settle_after_scores(bool timed) {
     keep_scores_wait(
         std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - asked)
             .count());
+  // Le ticket ne s'efface qu'après une relecture réussie : une erreur rendue à drba_fate ressort au produce
+  // suivant au lieu de se perdre.
   if (!scores) return std::unexpected(std::move(scores.error()));
+  drba_.after_ticket.reset();
   scores->left = drba_.ticket_left;
   scores->right = drba_.ticket_right;
   drba_.after_scores = *scores;

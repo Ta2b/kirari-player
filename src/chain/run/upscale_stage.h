@@ -662,7 +662,8 @@ class UpscaleStage final : public RingStage {
   // (smooth_second_) : la paire elle-même, ses instants pris au rang smooth_rank_.
   bool smooth_possible() const { return setup_.smooth_drawings && by_motion() && !drba() && interpolates(); }
   std::size_t frames_ahead() const override {
-    return temporal_ahead(drba() || setup_.drba_by_shot ? 1 : smooth_possible() ? kSmoothMaxHold - 1 : 0);
+    // drba_by_shot d'abord : drba() lirait shot_.drba, que gpu change pendant que session appelle idle().
+    return temporal_ahead(setup_.drba_by_shot || drba() ? 1 : smooth_possible() ? kSmoothMaxHold - 1 : 0);
   }
   std::expected<void, Refusal> allocate_smooth();
   // La tenue en cours passe à la paire suivante, ou s'arrête (époque, coupe, grille) ; avant smooth_decide.
