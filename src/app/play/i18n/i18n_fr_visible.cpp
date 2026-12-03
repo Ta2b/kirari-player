@@ -82,6 +82,8 @@ constexpr std::array kVisibleTexts{
     Entry{"Starting trtexec", "Démarrage de trtexec"},
     Entry{"Reading the model", "Lecture du modèle"},
     Entry{"Choosing tactics", "Choix des tactiques"},
+    Entry{"Measuring kernels", "Mesure des noyaux"},
+    Entry{"Checking quality", "Vérification de la qualité"},
     Entry{"Planning memory", "Plan mémoire"},
     Entry{"Serializing the engine", "Sérialisation du moteur"},
     Entry{"Engine built", "Moteur construit"},

@@ -38,6 +38,10 @@ std::string build_stage_text(std::string_view stage) {
   if (stage == "Serializing the engine") return i18n::tr("Serializing the engine");
   if (stage == "Engine built") return i18n::tr("Engine built");
   if (stage == "Done") return i18n::tr("Done");
+  // Les étapes du constructeur Vulkan (gpu/vulkan/backend/net/build.cpp, tune/gate.cpp) sont dites en
+  // français pour le journal : l'écran en montre le sens.
+  if (stage.starts_with("noyaux : ")) return i18n::tr("Measuring kernels");
+  if (stage.starts_with("porte : ")) return i18n::tr("Checking quality");
   return std::string(stage);
 }
 
@@ -119,7 +123,10 @@ BuildProgress::BuildProgress(double expected_seconds, std::int64_t started_us)
     : expected_s_(expected_seconds > 1.0 ? expected_seconds : 1.0), started_us_(started_us) {}
 
 void BuildProgress::marker(float fraction, std::string_view stage) {
-  if (stage == "Choosing tactics" && fraction > 0.10F) stepped_ = true;
+  // Les étapes qui disent l'avancement réel : le choix des tactiques de TensorRT (moniteur), la mesure
+  // des noyaux et la porte de qualité de Vulkan (pondérées par le coût des couches mesurées).
+  const bool vulkan = stage.starts_with("noyaux : ") || stage.starts_with("porte : ");
+  if ((stage == "Choosing tactics" || vulkan) && fraction > 0.10F) stepped_ = true;
   // Sans le moniteur, les repères du milieu de trtexec (plan mémoire, sérialisation) reviennent à chaque
   // sous-moteur Myelin : seuls ceux du début et de la fin sont sûrs.
   if (!stepped_ && fraction > 0.10F && fraction < 0.95F) return;
