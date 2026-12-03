@@ -185,20 +185,25 @@ void draw_toast(const Controls& controls, float width, float height, float botto
   const auto toast = controls.toast(now_us);
   if (!toast) return;
   // Typographie française des messages brefs (B43-12) : « : », « % » ne passent pas seuls en début de ligne.
-  const std::string text =
-      i18n::language() == i18n::Language::French ? french_spaces(*toast) : std::string(*toast);
+  std::string text = i18n::language() == i18n::Language::French ? french_spaces(*toast) : std::string(*toast);
   const float opacity = controls.toast_opacity(now_us);
   ImDrawList* list = ImGui::GetForegroundDrawList();
   const ImVec2 pad{16.0F * scale, 8.0F * scale};
   // Un message long revient à la ligne au lieu de sortir de la fenêtre par la gauche (A24-12) : au plus
-  // 60 % de la largeur, et chaque avis différé a sa ligne.
-  const float wrap = slot ? std::max(slot->right - slot->left - 2.0F * pad.x, 120.0F * scale)
-                          : std::max(width * 0.6F - 2.0F * pad.x, 200.0F * scale);
+  // 60 % de la largeur, et chaque avis différé a sa ligne. Menu ouvert, une seule ligne coupée par « … » :
+  // plus haute, elle couvrirait les réglages ; le bandeau de Vidéo > Général dit la panne en entier.
+  if (slot) {
+    const std::size_t end = text.find('\n');
+    const bool more = end != std::string::npos;
+    if (more) text.resize(end);
+    text = ellipsize(more ? text + "…" : text,
+                     std::max(slot->right - slot->left - 2.0F * pad.x, 120.0F * scale));
+  }
+  const float wrap = slot ? FLT_MAX : std::max(width * 0.6F - 2.0F * pad.x, 200.0F * scale);
   ImFont* font = ImGui::GetFont();
   const float font_size = ImGui::GetFontSize();
   const ImVec2 size = font->CalcTextSizeA(font_size, FLT_MAX, wrap, text.data(), text.data() + text.size());
-  // Menu ouvert : dans son pied, centré sur la ligne d'Annuler, et au-dessus d'elle s'il prend plusieurs
-  // lignes.
+  // Menu ouvert : dans son pied, centré sur la ligne d'Annuler.
   const ImVec2 p0 = slot ? ImVec2{slot->left, std::min((slot->top + slot->bottom - size.y) * 0.5F - pad.y,
                                                        slot->bottom - size.y - 2.0F * pad.y)}
                          : ImVec2{(width - size.x - 2.0F * pad.x) * 0.5F,
@@ -244,13 +249,16 @@ bool next_episode_due(const ControlsView& view, const UiLook& look) {
 }
 
 // Les pilules au-dessus de la barre : l'épisode suivant dans ses dernières secondes (même barre cachée),
-// sinon « Passer le générique » dans un générique, avec la barre. Vrai si la souris en survole une.
+// sinon « Passer le générique » dans un générique, avec la barre ; aucune, menu ouvert. Vrai si la souris en
+// survole une.
 struct Pills {
   bool hovered = false;  // la barre reste
   bool shown = false;    // l'interface se dessine, même barre cachée
 };
 Pills draw_pills(const ControlsView& view, const UiLook& look, ImVec2 screen, float s, float opacity,
                  std::vector<Input>& actions) {
+  // Le menu des paramètres ouvert couvre la place des pilules : elles attendent sa fermeture.
+  if (look.keep_visible) return {};
   const float top = screen.y - controls_height(s);
   bool pressed = false;
   if (next_episode_due(view, look)) {
