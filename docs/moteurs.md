@@ -40,7 +40,8 @@ Le graphe ONNX est abaissé en shaders GLSL (`src/lower`) : convolutions directe
 coopératives (FP16 ; FP8 et INT8 sur RDNA 4), choisies par un autotuner avec un cache par carte et pilote.
 Mesuré sur RTX 4070 Ti (novembre 2026) : SPAN à ~30 % de TensorRT, RIFE et DistilDRBA fusionnés 4 à 8 fois plus
 lents que nos noyaux CUDA. Jamais essayé sur une vraie carte AMD ou Intel. Le chantier « Vulkan au niveau du
-natif » vient après la fin du plan (`decisions.md`).
+natif » est le troisième chantier du plan (`a-faire-1-0.md`) : en GLSL, les recettes du natif portées, Slang par un
+essai borné seulement (`decisions.md`).
 
 ## Module NVIDIA : comment il arrive
 

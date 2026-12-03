@@ -20,6 +20,7 @@
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
+#include "app/play/ui/controls.h"
 #include "app/play/ui/home_view.h"
 #include "app/play/ui/menu/panel_size.h"
 #include "app/play/ui/menu/settings_history.h"
@@ -192,6 +193,10 @@ class SettingsPanel {
   std::optional<PanelSpan> span() const {
     return open_ && span_.right > 0.0F ? std::optional(span_) : std::nullopt;
   }
+  // Ouvert : la place des messages brefs dans son pied, à l'image précédente.
+  std::optional<ToastSlot> toast_slot() const {
+    return open_ && toast_slot_.right > toast_slot_.left ? std::optional(toast_slot_) : std::nullopt;
+  }
   // Une tâche tourne dans le panneau (optimisation, préparation) : des images régulières, même en pause.
   bool busy() const;
   // Il y a quelque chose à dessiner : le panneau ouvert.
@@ -237,6 +242,7 @@ class SettingsPanel {
   float alpha_ = 1.0F;  // l'opacité du panneau : il s'efface pendant qu'on tient un curseur en direct
   PanelSize size_;      // la place choisie pendant une vidéo ; l'accueil ne la change pas
   PanelBackdrop backdrop_ = PanelBackdrop::Video;  // celui de l'image précédente
+  ToastSlot toast_slot_;                           // le pied à droite d'Annuler et Rétablir
   PanelSpan span_;                                 // les bords du panneau à l'image précédente
   std::array<int, 8> category_page_{-1, -1, -1, -1, -1, -1, -1, -1};  // le dernier onglet de chaque catégorie
   std::string pending_text_;  // le texte du bandeau « Appliquer » de l'image, vide s'il n'y en a pas (C23-02)

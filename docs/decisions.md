@@ -21,6 +21,9 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | Grain AV1 toujours retiré au décodage, remis par l'écran ; curseur à 100 % par défaut | #1108, 2 décembre 2026 |
 | Branches au nom clair, sans chiffres ni nom d'outil ; anciennes branches en étiquettes `archive/*` | 2 décembre 2026 |
 | Graphe compilé de la chaîne avant Vulkan ; Vulkan au niveau du natif après la fin du plan ; mesures Windows à la toute fin | Tatoub, 2 décembre 2026 |
+| Plan élargi : UI/UX, fin de la refonte, Vulkan, éclats et lumières, export, relecture finale ; mesures Windows hors plan (`a-faire-1-0.md`) | Tatoub, 3 décembre 2026 |
+| Vulkan reste en GLSL : les recettes du natif s'y portent ; Slang seulement par un essai borné (à recette égale, +8 à +19 % de temps mesurés sur RTX 4070 Ti) ; un socle sans matrices coopératives | Tatoub, 3 décembre 2026 |
+| Blanc des surfaces en Auto : deux fois le blanc SDR du système | Tatoub, #1143, 3 décembre 2026 |
 
 ## Pistes mesurées et écartées
 
