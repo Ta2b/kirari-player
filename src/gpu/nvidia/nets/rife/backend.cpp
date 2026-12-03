@@ -610,33 +610,25 @@ std::expected<void, Refusal> TensorRtBackend::settle_rife_native(RifeFusedEngine
                                                       properties_, driver_version_, artifact.cache_key));
   std::ifstream in(file, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-  if (const auto verdict = rife_verdict::parse(text, pieces->size(), rife_verdict::kOptionsMax)) {
+  // Le mélange fixé (ADR 0017 §10.4), le même pour toutes les architectures : un verdict gardé ne sert que
+  // s'il est ce mélange (ses formes réglées s'y reprennent) ; sinon la chaîne se contrôle une fois contre
+  // TensorRT, sans chrono, et TensorRT garde tout si elle ne tient pas le seuil.
+  const rife_verdict::Verdict fixed = engine.fixed_verdict(kNativeMinDb);
+  if (const auto verdict = rife_verdict::parse(text, pieces->size(), rife_verdict::kOptionsMax);
+      verdict && verdict->options == fixed.options && verdict->fused_end == fixed.fused_end) {
     auto cached = engine.try_cached(*pieces, arena(), *verdict);
     if (!cached) return std::unexpected(std::move(cached.error()));
     for (const std::string& line : cached->lines)
       log(cached->held ? BackendLogLevel::Info : BackendLogLevel::Warn, line);
     if (cached->held) return finish();
   }
-  // Ada et RTX 50 : le mélange fixé de l'architecture, sans chrono ; gardé ensuite comme verdict.
-  if (const auto fixed = engine.fixed_verdict(properties_.major, properties_.minor, kNativeMinDb)) {
-    auto tried = engine.try_cached(*pieces, arena(), *fixed);
-    if (!tried) return std::unexpected(std::move(tried.error()));
-    for (const std::string& line : tried->lines)
-      log(tried->held ? BackendLogLevel::Info : BackendLogLevel::Warn, line);
-    if (tried->held) {
-      if (auto saved = core::write_text_atomically(file, rife_verdict::text_of(tried->verdict)); !saved)
-        log(BackendLogLevel::Warn, "RIFE natif : verdict non gardé : " + saved.error().detail);
-      return finish();
-    }
-  }
-  auto trial = engine.try_native(*pieces, arena(), kNativeMinDb);
-  if (!trial) return std::unexpected(std::move(trial.error()));
-  // Les temps et la justesse de chaque morceau, le profil des couches, puis le verdict.
-  for (std::size_t i = 0; i < trial->lines.size(); ++i)
-    log(i + 1 == trial->lines.size() && !engine.native() ? BackendLogLevel::Warn : BackendLogLevel::Info,
-        trial->lines[i]);
-  if (auto saved = core::write_text_atomically(file, rife_verdict::text_of(trial->verdict)); !saved)
-    log(BackendLogLevel::Warn, "RIFE natif : verdict non gardé, l'essai se refera : " + saved.error().detail);
+  auto tried = engine.try_cached(*pieces, arena(), fixed);
+  if (!tried) return std::unexpected(std::move(tried.error()));
+  for (const std::string& line : tried->lines)
+    log(tried->held ? BackendLogLevel::Info : BackendLogLevel::Warn, line);
+  if (!tried->held) return {};
+  if (auto saved = core::write_text_atomically(file, rife_verdict::text_of(tried->verdict)); !saved)
+    log(BackendLogLevel::Warn, "RIFE natif : verdict non gardé : " + saved.error().detail);
   return finish();
 }
 

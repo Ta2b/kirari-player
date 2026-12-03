@@ -1,12 +1,12 @@
-// Sections : Tailles et sommes ; Chronométrage ; Entrée de test ; Relectures et fenêtre d'essai ; L'encodeur
+// Sections : Tailles et sommes ; Entrée de test ; Relectures et fenêtre d'essai ; L'encodeur
 // ; L'essai de l'encodeur ; La fenêtre ; L'essai de la fenêtre.
 //
 // L'essai au chargement de TemporalFix natif (--tfix-native, docs/temporalfix.md) : l'encodeur et la fenêtre
 // passent une entrée de test avec leurs moteurs TensorRT, puis avec les noyaux natifs (sommes f16, mixtes,
-// puis f32). Chacun des deux garde le natif seulement si sa sortie tient le seuil contre celle de TensorRT et
-// s'il le bat en temps (tours intercalés, gmfss_trial::times) : l'un peut être natif, l'autre TensorRT.
-// L'entrée : un dessin lisse (ondes, des carrés aux bords francs) qui glisse de (2, 1) pixels d'une image à
-// l'autre et scintille (un bruit de ±3 % propre à chaque image), ce que TemporalFix voit en lecture.
+// puis f32). Chacun des deux garde le natif, aux premières sommes dont la sortie tient le seuil contre celle
+// de TensorRT, sans chrono (ADR 0017 §10.4) : l'un peut être natif, l'autre TensorRT. L'entrée : un dessin
+// lisse (ondes, des carrés aux bords francs) qui glisse de (2, 1) pixels d'une image à l'autre et scintille
+// (un bruit de ±3 % propre à chaque image), ce que TemporalFix voit en lecture.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -22,7 +22,6 @@
 #include "gpu/nvidia/nets/gmfss/mix.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
-#include "gpu/nvidia/verdict/fixed_choice.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "gpu/nvidia/verdict/gmfss_trial.h"
 
@@ -52,48 +51,6 @@ const char* sums_name(ConvSums sums) {
       return "f32";
   }
   return "?";
-}
-
-// Le temps d'une passe, TensorRT puis natif ; pass(0) met en file une passe TensorRT, pass(1) une native.
-// La marge que le natif doit prendre sur TensorRT, en pour cent, pour le journal.
-constexpr double kGainPercent = gmfss_mix::kMinGain * 100.0;
-
-// --- Chronométrage ---
-
-struct Speed {
-  double trt = 0.0;
-  double native = 0.0;
-  bool native_wins() const { return native <= trt * (1.0 - gmfss_mix::kMinGain); }
-  std::string text() const {
-    return std::format("une passe : TensorRT {:.2f} ms, natif {:.2f} ms", trt, native);
-  }
-};
-
-template <typename Pass>
-std::expected<Speed, Refusal> speed(cudaStream_t stream, Pass&& pass) {
-  auto ms = gmfss_trial::times(stream, 2, std::forward<Pass>(pass));
-  if (!ms) return std::unexpected(std::move(ms.error()));
-  return Speed{.trt = (*ms)[0], .native = (*ms)[1]};
-}
-
-// Une bascule de voie vide les graphes : la passe de chauffe (hors mesure) bascule et joue deux fois
-// (directe, capturée) avant la passe chronométrée.
-template <typename Switch, typename Pass>
-std::expected<Speed, Refusal> window_speed(cudaStream_t stream,
-                                           const std::shared_ptr<SharedActivations>& shared,
-                                           const std::shared_ptr<SharedActivations>& own, Switch&& use,
-                                           Pass&& pass) {
-  std::size_t current = 1;
-  return speed(stream, [&](std::size_t v) -> std::expected<void, Refusal> {
-    const std::shared_ptr<SharedActivations>& zone = v == 1 ? own : shared;
-    if (v != current) {
-      current = v;
-      if (auto ok = use(v == 1, zone); !ok) return ok;
-      for (int warm = 0; warm < 2; ++warm)
-        if (auto ok = pass(zone); !ok) return ok;
-    }
-    return pass(zone);
-  });
 }
 
 // Le canal c de l'image r de la fenêtre au point (x, y), de 0 à 1.
@@ -323,40 +280,13 @@ std::expected<std::string, Refusal> TfixEncoderEngine::try_native(
     const double db = psnr(*reference, *got, 0, got->size());
     tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
     if (db < min_db) continue;
-    if (native_choice_fixed()) {
-      if (auto ok = shared->reserve(native_->encoder_workspace_bytes()); !ok) {
-        back_to_trt();
-        return std::unexpected(std::move(ok.error()));
-      }
-      return std::format(
-          "TemporalFix natif retenu pour l'encodeur ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; choix fixé "
-          "de "
-          "l'architecture, sans chrono)",
-          width_, height_, tried, min_db);
-    }
-    auto timed = checked(speed(scratch.stream, [&](std::size_t v) {
-      native_on_ = v == 1;
-      return enqueue(scratch.stream, v == 1 ? own : shared, std::span(&input, 1), std::span(&output, 1));
-    }));
-    native_on_ = true;
-    if (!timed) {
-      if (trial_clean_) back_to_trt();
-      return std::unexpected(std::move(timed.error()));
-    }
-    if (!timed->native_wins()) {
-      back_to_trt();
-      return std::format(
-          "TemporalFix natif écarté pour l'encodeur, pas {:.0f} % plus rapide que TensorRT ({}×{}, {} contre "
-          "TensorRT ; {})",
-          kGainPercent, width_, height_, tried, timed->text());
-    }
     if (auto ok = shared->reserve(native_->encoder_workspace_bytes()); !ok) {
       back_to_trt();
       return std::unexpected(std::move(ok.error()));
     }
     return std::format(
-        "TemporalFix natif retenu pour l'encodeur ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; {})", width_,
-        height_, tried, min_db, timed->text());
+        "TemporalFix natif retenu pour l'encodeur ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; sans chrono)",
+        width_, height_, tried, min_db);
   }
   back_to_trt();
   return std::format(
@@ -464,11 +394,6 @@ std::expected<std::string, Refusal> TfixWindowEngine::try_native(
   const std::size_t ends[] = {image, image + 2 * y2, image + size(kernels::kTfixY) * y2, reference->size()};
   // Les passes natives sur une zone à elles : la zone de la voie ne grandit que pour un natif retenu.
   const auto own = std::make_shared<SharedActivations>();
-  const auto time_native = [&]() {
-    return window_speed(
-        scratch.stream, shared, own, [&](bool native, const auto& zone) { return use_native(native, zone); },
-        [&](const auto& zone) { return enqueue(scratch.stream, zone, inputs, std::span(&out, 1)); });
-  };
   std::string tried;
   for (const ConvSums sums : kSums) {
     std::string error;
@@ -489,30 +414,11 @@ std::expected<std::string, Refusal> TfixWindowEngine::try_native(
     const double db = worst_group_db(*reference, *got, ends);
     tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
     if (db < min_db) continue;
-    if (native_choice_fixed()) {
-      if (auto ok = use_native(true, shared); !ok) return reject(std::move(ok.error()));
-      return std::format(
-          "TemporalFix natif retenu pour la fenêtre ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; choix fixé "
-          "de "
-          "l'architecture, sans chrono)",
-          w, h, tried, min_db);
-    }
-    auto timed = checked(time_native());
-    if (!timed) return reject(std::move(timed.error()));
-    if (!timed->native_wins()) {
-      if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
-      return std::format(
-          "TemporalFix natif écarté pour la fenêtre, pas {:.0f} % plus rapide que TensorRT ({}×{}, {} contre "
-          "TensorRT ; {})",
-          kGainPercent, w, h, tried, timed->text());
-    }
     // Retenu : sur la zone de la voie (use_native y prend la place des tampons, et vide les graphes).
-    if (auto ok = use_native(true, shared); !ok) {
-      return reject(std::move(ok.error()));
-    }
+    if (auto ok = use_native(true, shared); !ok) return reject(std::move(ok.error()));
     return std::format(
-        "TemporalFix natif retenu pour la fenêtre ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; {})", w, h,
-        tried, min_db, timed->text());
+        "TemporalFix natif retenu pour la fenêtre ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; sans chrono)",
+        w, h, tried, min_db);
   }
   if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
   return std::format(
