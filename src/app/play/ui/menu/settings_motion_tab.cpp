@@ -14,7 +14,6 @@
 
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/gmfss_model.h"
-#include "app/play/engines/motion_model.h"
 #include "app/play/export/export_job.h"
 #include "app/play/player/gpu_telemetry.h"
 #include "app/play/ui/chain_labels.h"
@@ -65,18 +64,16 @@ void pan_lock_checkbox(PlaySettings& d) {
 
 // Un seul réglage pour le mouvement estimé moins grand : Pleine (la taille de travail),
 // 720p (motion_720p, toutes les paires), ou 720p et les paires rapides de RIFE à demi-taille (pair_scale en
-// plus). Grisé à 720 lignes de travail et moins, où une copie 720p ne change rien ; le troisième cran n'est
-// que pour RIFE.
+// plus). Actif à partir de 1080 lignes de travail : en dessous, l'écart avec 720p est trop faible pour valoir
+// la perte ; le troisième cran n'est que pour RIFE.
 void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
-  const bool already_small =
-      choices.source_height > 0 &&
-      !rife_motion_reduced(chain_work_size(d, choices.source_width, choices.source_height), true);
+  const bool already_small = choices.source_height > 0 &&
+                             chain_work_size(d, choices.source_width, choices.source_height).height < 1080;
   const bool rife = d.motion_engine == MotionEngine::Rife;
   const bool motion_warp = rife || d.motion_engine == MotionEngine::DistilDrba;
-  const std::string_view why = !motion_warp ? std::string_view(i18n::tr("RIFE or DistilDRBA only"))
-                               : already_small
-                                   ? std::string_view(i18n::tr("working resolution of 720p or below"))
-                                   : std::string_view();
+  const std::string_view why = !motion_warp    ? std::string_view(i18n::tr("RIFE or DistilDRBA only"))
+                               : already_small ? std::string_view(i18n::tr("working resolution below 1080p"))
+                                               : std::string_view();
   const std::array<const char*, 3> names{i18n::tr("Full"), i18n::tr("720p"),
                                          i18n::tr("720p, lighter on fast motion")};
   const std::size_t now = d.pair_scale ? 2 : d.motion_720p ? 1 : 0;
@@ -310,25 +307,10 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
   panel::tip(i18n::tr("Interpolation"), body, panel::Apply::Reload, {}, lines);
 }
 
-// Les options de GMFSS, dans l'Avancé de l'onglet.
-void gmfss_options(PlaySettings& d, const SettingsChoices& choices) {
+// Les options de GMFSS, dans l'Avancé de l'onglet. Pas de réglage de taille du mouvement : GMFSS l'estime
+// déjà à la moitié de la taille de travail, et le quart descendrait sous 360 lignes.
+void gmfss_options() {
   section(i18n::tr("GMFSS"));
-  // Le demi-flot n'est pris qu'à partir de 720 lignes de travail (le chargement l'écarte en dessous,
-  // kHalfMotionMinHeight, motion_model.h) : la case le montre grisée, pour que le menu ne dise pas autre
-  // chose que la chaîne.
-  const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
-  const bool size_ok = choices.source_height <= 0 || work >= kHalfMotionMinHeight;
-  panel::check(
-      i18n::tr("GMFSS motion at half size"), d.gmfss_half_flow, kDefaults.gmfss_half_flow,
-      {.body = i18n::tr("GMFlow measures motion at half size to save GPU time. Very small movements can be "
-                        "less precise. Not available below 720 working lines. Even at 720p it lowers "
-                        "quality a lot: motion is measured at 360 lines, where it gets lost and leaves "
-                        "artifacts, especially on text. If GMFSS does not keep up, a lighter model is better "
-                        "than halving its motion."),
-       .apply = panel::Apply::Reload,
-       .unavailable = !size_ok ? std::string_view(i18n::tr("working resolution below 720p"))
-                               : panel::unless(choices.gmfss_half_flow_available || d.gmfss_half_flow,
-                                               i18n::tr("not available for this GMFSS model"))});
 }
 
 // --- Dessins tenus ---
@@ -645,7 +627,7 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
   if (gmfss) {
     panel::next_box();
     ImGui::BeginDisabled(!on);
-    gmfss_options(d, choices);
+    gmfss_options();
     panel::check(i18n::tr("Fast GMFlow (test)"), d.experimental.gmflow_fast,
                  kDefaults.experimental.gmflow_fast,
                  {.body = i18n::tr("Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
