@@ -1,6 +1,7 @@
 // Les arguments de trtexec du constructeur dans le processus (prepare/trt_build_args.h).
 #include "prepare/trt_build_args.h"
 
+#include <array>
 #include <charconv>
 #include <format>
 
@@ -44,53 +45,83 @@ std::expected<std::vector<NamedShape>, Refusal> parse_shape_list(std::string_vie
   return out;
 }
 
+namespace {
+
+// Les options à texte, à entier ou à formes, chacune vers son champ.
+struct TextFlag {
+  std::string_view flag;
+  std::string TrtBuildArgs::* field;
+};
+constexpr std::array kTextFlags{TextFlag{"--onnx", &TrtBuildArgs::onnx},
+                                TextFlag{"--saveEngine", &TrtBuildArgs::engine},
+                                TextFlag{"--exportLayerInfo", &TrtBuildArgs::layer_info},
+                                TextFlag{"--timingCacheFile", &TrtBuildArgs::timing_cache}};
+struct IntFlag {
+  std::string_view flag;
+  int TrtBuildArgs::* field;
+};
+constexpr std::array kIntFlags{IntFlag{"--device", &TrtBuildArgs::device},
+                               IntFlag{"--builderOptimizationLevel", &TrtBuildArgs::optimization_level},
+                               IntFlag{"--tilingOptimizationLevel", &TrtBuildArgs::tiling_level}};
+struct ShapeFlag {
+  std::string_view flag;
+  std::vector<NamedShape> TrtBuildArgs::* field;
+};
+constexpr std::array kShapeFlags{ShapeFlag{"--minShapes", &TrtBuildArgs::min},
+                                 ShapeFlag{"--optShapes", &TrtBuildArgs::opt},
+                                 ShapeFlag{"--maxShapes", &TrtBuildArgs::max}};
+
+// Les options sans table : drapeaux seuls et taille de l'espace de travail. Faux : argument non suivi.
+std::expected<bool, Refusal> read_switch(std::string_view a, std::string_view flag, std::string_view value,
+                                         TrtBuildArgs& out) {
+  if (a == "--stronglyTyped") {
+    out.strongly_typed = true;
+  } else if (a == "--profilingVerbosity=detailed") {
+    out.detailed = true;
+  } else if (a == "--skipInference") {
+  } else if (flag == "--memPoolSize" && value.starts_with("workspace:") && value.ends_with('M')) {
+    const std::string_view mib = value.substr(10, value.size() - 11);
+    if (!number(mib, out.workspace_mib) || out.workspace_mib <= 0) return unreadable(a);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+// Un argument lu dans out ; refus s'il est illisible ou non suivi.
+std::expected<void, Refusal> read_arg(std::string_view a, TrtBuildArgs& out) {
+  const std::size_t eq = a.find('=');
+  const std::string_view flag = a.substr(0, eq);
+  const std::string_view value = eq == std::string_view::npos ? std::string_view{} : a.substr(eq + 1);
+  for (const TextFlag& f : kTextFlags) {
+    if (flag != f.flag || value.empty()) continue;
+    out.*f.field = value;
+    return {};
+  }
+  for (const IntFlag& f : kIntFlags) {
+    if (flag != f.flag) continue;
+    if (!number(value, out.*f.field) || out.*f.field < 0) return unreadable(a);
+    return {};
+  }
+  for (const ShapeFlag& f : kShapeFlags) {
+    if (flag != f.flag) continue;
+    auto parsed = parse_shape_list(value);
+    if (!parsed) return std::unexpected(std::move(parsed.error()));
+    out.*f.field = std::move(*parsed);
+    return {};
+  }
+  auto known = read_switch(a, flag, value, out);
+  if (!known) return std::unexpected(std::move(known.error()));
+  if (!*known) return unreadable(std::format("argument non suivi « {} »", a));
+  return {};
+}
+
+}  // namespace
+
 std::expected<TrtBuildArgs, Refusal> parse_trt_build_args(std::span<const std::string> args) {
   TrtBuildArgs out;
-  for (const std::string& arg : args) {
-    const std::string_view a = arg;
-    const std::size_t eq = a.find('=');
-    const std::string_view flag = a.substr(0, eq);
-    const std::string_view value = eq == std::string_view::npos ? std::string_view{} : a.substr(eq + 1);
-    const auto shapes = [&](std::vector<NamedShape>& into) -> std::expected<void, Refusal> {
-      auto parsed = parse_shape_list(value);
-      if (!parsed) return std::unexpected(std::move(parsed.error()));
-      into = std::move(*parsed);
-      return {};
-    };
-    std::expected<void, Refusal> ok;
-    if (flag == "--onnx" && !value.empty()) {
-      out.onnx = value;
-    } else if (flag == "--saveEngine" && !value.empty()) {
-      out.engine = value;
-    } else if (flag == "--exportLayerInfo" && !value.empty()) {
-      out.layer_info = value;
-    } else if (flag == "--timingCacheFile" && !value.empty()) {
-      out.timing_cache = value;
-    } else if (flag == "--device") {
-      if (!number(value, out.device) || out.device < 0) return unreadable(arg);
-    } else if (flag == "--builderOptimizationLevel") {
-      if (!number(value, out.optimization_level) || out.optimization_level < 0) return unreadable(arg);
-    } else if (flag == "--tilingOptimizationLevel") {
-      if (!number(value, out.tiling_level) || out.tiling_level < 0) return unreadable(arg);
-    } else if (a == "--stronglyTyped") {
-      out.strongly_typed = true;
-    } else if (a == "--profilingVerbosity=detailed") {
-      out.detailed = true;
-    } else if (a == "--skipInference") {
-    } else if (flag == "--memPoolSize" && value.starts_with("workspace:") && value.ends_with('M')) {
-      const std::string_view mib = value.substr(10, value.size() - 11);
-      if (!number(mib, out.workspace_mib) || out.workspace_mib <= 0) return unreadable(arg);
-    } else if (flag == "--minShapes") {
-      ok = shapes(out.min);
-    } else if (flag == "--optShapes") {
-      ok = shapes(out.opt);
-    } else if (flag == "--maxShapes") {
-      ok = shapes(out.max);
-    } else {
-      return unreadable(std::format("argument non suivi « {} »", arg));
-    }
-    if (!ok) return std::unexpected(std::move(ok.error()));
-  }
+  for (const std::string& arg : args)
+    if (auto ok = read_arg(arg, out); !ok) return std::unexpected(std::move(ok.error()));
   if (out.onnx.empty()) return unreadable("--onnx manquant");
   if (out.min.empty()) out.min = out.opt;
   if (out.max.empty()) out.max = out.opt;
