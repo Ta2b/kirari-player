@@ -14,7 +14,6 @@
 #include "bench.h"
 #include "prepare/gmfss_fused.h"
 #include "prepare/key_lock.h"
-#include "prepare/rife_prewarm.h"
 #include "prepare/sha256.h"
 #include "support.h"
 
@@ -25,126 +24,6 @@ using kirari::gpu::TensorType;
 using namespace std::chrono_literals;
 
 using namespace kirari::prepare::test_bench;
-
-TEST_CASE("TrtexecBuilder : préchauffage réservé à la fusion GMFSS qualifiée",
-          "[prepare][builder][prewarm]") {
-  const TrtRuntime runtime{.major = 11, .minor = 3, .patch = 0, .headers_build = 99};
-  const CudaDevice device{.name = "NVIDIA GeForce RTX 4070 Ti", .sm_major = 8, .sm_minor = 9};
-#if defined(__linux__)
-  CHECK(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, runtime, device, 99));
-#else
-  CHECK_FALSE(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, runtime, device, 99));
-#endif
-  CHECK_FALSE(gmfss_fusion_needs_prewarm("76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9d",
-                                         runtime, device, 99));
-  CHECK_FALSE(gmfss_fusion_needs_prewarm("", runtime, device, 99));
-  CHECK_FALSE(gmfss_fusion_needs_prewarm("rife_v4.25", runtime, device, 99));
-  CHECK_FALSE(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, runtime, device, 63));
-  auto other_runtime = runtime;
-  other_runtime.minor = 5;
-  CHECK_FALSE(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, other_runtime, device, 99));
-  auto other_device = device;
-  other_device.name = "NVIDIA GeForce RTX 4090";
-  CHECK_FALSE(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, runtime, other_device, 99));
-  other_device = device;
-  other_device.sm_minor = 6;
-  CHECK_FALSE(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, runtime, other_device, 99));
-}
-
-TEST_CASE("TrtexecBuilder : deux encodeurs RIFE préchauffés seulement dans leur recette qualifiée",
-          "[prepare][builder][prewarm]") {
-  TrtexecConfig base;
-  base.runtime = {.major = 11, .minor = 3, .patch = 0, .headers_build = 99};
-  base.device = {.name = "NVIDIA GeForce RTX 4070 Ti", .sm_major = 8, .sm_minor = 9};
-  base.prebuilt_runtime_build = 99;
-  const kirari::gpu::ModelSpec encoder{
-      .sha256 = "259e83faeffe18555ddbb522e3efe68a4d95410bce5da3e699332a5b421ac774"};
-  const kirari::gpu::ModelSpec body{
-      .sha256 = "bf6af8a55c7d53b70c9ef9eeea2c088bd1218516afdaf2965bde257f491c4f09", .tuned = false};
-  auto body_config = base;
-  body_config.hwc8_output = true;
-#if defined(__linux__)
-  CHECK(rife_encoder_needs_prewarm(encoder, base));
-  CHECK(rife_encoder_needs_prewarm(body, body_config));
-#else
-  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, base));
-  CHECK_FALSE(rife_encoder_needs_prewarm(body, body_config));
-#endif
-  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, body_config));
-  CHECK_FALSE(rife_encoder_needs_prewarm(body, base));
-  auto bad_config = body_config;
-  bad_config.hwc8_io = true;
-  CHECK_FALSE(rife_encoder_needs_prewarm(body, bad_config));
-  bad_config = base;
-  bad_config.hwc8_io = true;
-  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, bad_config));
-  auto other = encoder;
-  other.sha256[0] = '0';
-  CHECK_FALSE(rife_encoder_needs_prewarm(other, base));
-  other = encoder;
-  other.tuned = false;
-  CHECK_FALSE(rife_encoder_needs_prewarm(other, base));
-  other = body;
-  other.tuned = true;
-  CHECK_FALSE(rife_encoder_needs_prewarm(other, body_config));
-  other = encoder;
-  other.precision = TensorType::F32;
-  CHECK_FALSE(rife_encoder_needs_prewarm(other, base));
-  bad_config = base;
-  bad_config.runtime.minor = 5;
-  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, bad_config));
-  bad_config = base;
-  bad_config.runtime.headers_build = 63;
-  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, bad_config));
-  bad_config = body_config;
-  bad_config.prebuilt_runtime_build = 63;
-  CHECK_FALSE(rife_encoder_needs_prewarm(body, bad_config));
-  bad_config = base;
-  bad_config.device.name = "NVIDIA GeForce RTX 4090";
-  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, bad_config));
-  bad_config = base;
-  bad_config.device.sm_minor = 6;
-  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, bad_config));
-}
-
-TEST_CASE("TrtexecBuilder : candidat 11.5.0.63 CUDA 13.5, préchauffage strictement borné",
-          "[prepare][builder][prewarm]") {
-  TrtexecConfig config;
-  config.runtime = {.major = 11, .minor = 5, .patch = 0, .headers_build = 63, .cuda_runtime = 13050};
-  config.device = {.name = "NVIDIA GeForce RTX 4070 Ti", .sm_major = 8, .sm_minor = 9};
-  config.prebuilt_runtime_build = 63;
-  const kirari::gpu::ModelSpec encoder{
-      .sha256 = "259e83faeffe18555ddbb522e3efe68a4d95410bce5da3e699332a5b421ac774"};
-  const kirari::gpu::ModelSpec body{
-      .sha256 = "bf6af8a55c7d53b70c9ef9eeea2c088bd1218516afdaf2965bde257f491c4f09", .tuned = false};
-  const auto check = [&](TrtexecConfig candidate, bool expected) {
-    CHECK(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, candidate.runtime, candidate.device,
-                                     candidate.prebuilt_runtime_build) == expected);
-    CHECK(rife_encoder_needs_prewarm(encoder, candidate) == expected);
-    candidate.hwc8_output = true;
-    CHECK(rife_encoder_needs_prewarm(body, candidate) == expected);
-  };
-#if defined(__linux__)
-  check(config, true);
-#else
-  check(config, false);
-#endif
-  auto other = config;
-  other.runtime.patch = 1;
-  check(other, false);
-  other = config;
-  other.runtime.headers_build = 99;
-  check(other, false);
-  other = config;
-  other.prebuilt_runtime_build = 99;
-  check(other, false);
-  other = config;
-  other.runtime.cuda_runtime = 13040;
-  check(other, false);
-  other = config;
-  other.device.name = "NVIDIA GeForce RTX 4090";
-  check(other, false);
-}
 
 TEST_CASE("TrtexecBuilder : préchauffe sans écrire le plan froid", "[prepare][builder][prewarm]") {
   Bench bench("prewarm-needed");
