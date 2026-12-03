@@ -45,6 +45,13 @@ namespace kirari::app::play {
 // --- État du lecteur (Player) ---
 
 // Un moteur à construire, tel que la préparation le montre.
+// Une préparation finie pendant l'ouverture de la chaîne : l'écran de préparation montre celles d'avant,
+// étape par étape, pendant la suivante.
+struct PreparedStep {
+  std::string name;  // « SPAN »
+  double seconds = 0.0;
+};
+
 struct EngineLabel {
   std::string name;     // « SPAN », « RIFE »
   std::string model;    // nom du modèle
@@ -117,6 +124,7 @@ struct Player {
   std::filesystem::path resume_path;    // mémoire de lecture (resume.h) ; vide : aucune
   bool resumed = false;                 // la lecture reprend là où elle s'était arrêtée : à annoncer
   i18n::Translated notice;              // à annoncer à la prochaine ouverture (moteur changé)
+  std::vector<PreparedStep> prepared;   // moteurs construits pour l'ouverture en cours ; vidés à la lecture
   UpdateNews* update_news = nullptr;    // l'avis de version, annoncé quand la vérification répond (C26-09)
   bool quit = false;                    // la dernière ouverture s'est fermée par q ou la fenêtre
   // Réglages d'une réouverture demandée : écrits dans play.toml une fois la chaîne ouverte, pas avant
