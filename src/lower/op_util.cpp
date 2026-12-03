@@ -90,6 +90,16 @@ std::expected<void, Refusal> expect_rank(const Node& node, const Dims& dims, std
   return {};
 }
 
+std::vector<std::size_t> broadcast_strides(const Dims& operand, const Dims& out) {
+  std::vector<std::size_t> strides(out.size(), 0);
+  const std::vector<std::size_t> own = row_strides(operand);
+  const std::size_t offset = out.size() - operand.size();
+  for (std::size_t k = 0; k < operand.size(); ++k) {
+    if (operand[k] != 1) strides[k + offset] = own[k];
+  }
+  return strides;
+}
+
 std::vector<std::size_t> row_strides(const Dims& dims) {
   std::vector<std::size_t> strides(dims.size(), 1);
   for (std::size_t axis = dims.size(); axis-- > 1;) {

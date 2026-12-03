@@ -91,6 +91,14 @@ int promote_grid_chains(Graph& graph);
 // DepthToSpace lecteur unique de la sortie reste alors à sa place.
 int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases = false);
 
+// Gather d'indices connus sur une activation : des Slice, réunis par Concat (indices non consécutifs) ou suivis
+// d'un Reshape (indice scalaire). Renvoie le nombre de Gather réécrits (pass_rank.cpp).
+int gathers_as_slices(Graph& graph);
+
+// Tenseurs de rang 5 de tête 1 (TemporalFix) ramenés au rang 4, nœuds recâblés ; tout ou rien, vérifié par
+// infer_shapes. Renvoie le nombre de tenseurs ramenés (pass_rank.cpp).
+int squeeze_unit_batch(Graph& graph);
+
 struct PassStats {
   int folded = 0;
   int dead = 0;
@@ -105,6 +113,8 @@ struct PassStats {
   int grid_transposes = 0;
   int transposes = 0;
   int nhwc = 0;
+  int gathers = 0;
+  int ranks = 0;
 };
 
 struct OptimizeOptions {

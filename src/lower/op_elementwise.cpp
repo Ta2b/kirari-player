@@ -12,17 +12,6 @@
 namespace kirari::lower::detail {
 namespace {
 
-// Pas d'un opérande dans l'espace de la sortie : 0 sur les axes diffusés.
-std::vector<std::size_t> broadcast_strides(const Dims& operand, const Dims& out) {
-  std::vector<std::size_t> strides(out.size(), 0);
-  const std::vector<std::size_t> own = row_strides(operand);
-  const std::size_t offset = out.size() - operand.size();
-  for (std::size_t k = 0; k < operand.size(); ++k) {
-    if (operand[k] != 1) strides[k + offset] = own[k];
-  }
-  return strides;
-}
-
 // Appelle fn(position de sortie, position dans a, position dans b).
 template <class Fn>
 void for_each_pair(const Dims& a, const Dims& b, const Dims& out, Fn&& fn) {
@@ -120,6 +109,8 @@ float activate(const Node& node, float x, float lo, float hi) {
       return std::tanh(x);
     case OpKind::Reciprocal:
       return 1.0F / x;
+    case OpKind::Abs:
+      return std::fabs(x);
     case OpKind::Clip:
       return std::fmin(std::fmax(x, lo), hi);
     default:  // Identity

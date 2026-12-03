@@ -54,7 +54,7 @@ void output_notes(const PlaySettings& d, const SettingsChoices& choices, int wor
 }
 
 // La stabilisation temporelle (temporal_fix.h) : avant SPAN et l'interpolation, elle vaut même sans eux.
-void stability_section(PlaySettings& d, const SettingsChoices& choices) {
+void stability_section(PlaySettings& d) {
   section(i18n::tr("Stability"));
   if (ImGui::BeginCombo(panel::left(i18n::tr("Temporal stabilization")).c_str(),
                         i18n::tr(std::string(label(d.temporal_fix)).c_str()))) {
@@ -71,12 +71,9 @@ void stability_section(PlaySettings& d, const SettingsChoices& choices) {
                "flickering grain) by comparing each frame with the three before and the three after. "
                "Upscaling and interpolation then work on a steady picture. Stronger also smooths very "
                "small movements. Speed: about half the cost of upscaling, as it works at half size and "
-               "keeps the full detail. TensorRT only for now. Recommended: Off, or Normal on an RTX "
-               "card."),
+               "keeps the full detail; without TensorRT (Vulkan), it runs unfused and costs more. "
+               "Recommended: Off, or Normal on an RTX card."),
       panel::Apply::Reload);
-  if (d.temporal_fix != TemporalFix::Off && choices.engine_in_use &&
-      *choices.engine_in_use != core::EngineId::TensorRt)
-    note(i18n::tr("Temporal stabilization runs on TensorRT only for now: this engine plays without it."));
 }
 
 }  // namespace
@@ -182,7 +179,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   if (d.upscale && anime4k_size(d.model))
     note(i18n::tr("Anime4K: SDR sources only; an HDR source is upscaled by the display."));
 
-  stability_section(d, choices);
+  stability_section(d);
 
   section(i18n::tr("Resolution"));
   // La source sans réduction, avec sa hauteur quand on la connaît : « 1080p », pas « 4K », que la sortie

@@ -1,0 +1,41 @@
+#version 450
+// CumSum : une invocation par ligne de l'axe AXIS (0 n, 1 c, 2 h, 3 w), qui la parcourt dans le sens
+// demandé (REVERSE) en sommant en float, l'élément courant compris ou non (EXCLUSIVE). Mêmes dimensions
+// en entrée et en sortie. Référence : lower/op_logic.cpp (eval_cum_sum).
+#extension GL_GOOGLE_include_directive : require
+#include "net_tensor.glsl"
+
+layout(local_size_x = 256) in;
+
+layout(constant_id = 0) const uint TX = 0;
+layout(constant_id = 1) const uint TY = 0;
+layout(constant_id = 2) const uint AXIS = 3;
+layout(constant_id = 3) const uint EXCLUSIVE = 0;
+layout(constant_id = 4) const uint REVERSE = 0;
+
+KIRARI_NET_BUFFER(0, src, readonly)
+KIRARI_NET_BUFFER(1, dst, writeonly)
+
+layout(push_constant) uniform Push {
+  TDesc x;
+  TDesc y;
+} pc;
+
+void main() {
+  uvec4 dims = uvec4(pc.y.n, pc.y.c, pc.y.h, pc.y.w);
+  uint length = dims[AXIS];
+  dims[AXIS] = 1u;
+  TDesc lines = TDesc(dims.x, dims.y, dims.z, dims.w, 0u, dims.y);
+  uint i = linear_invocation();
+  if (i >= t_count(lines)) return;
+  uvec4 o = t_coords(lines, i);
+  float sum = 0.0;
+  for (uint step = 0u; step < length; ++step) {
+    uvec4 at = o;
+    at[AXIS] = REVERSE != 0u ? length - 1u - step : step;
+    float v = KIRARI_LOAD(src, TX, t_index(pc.x, at.x, at.y, at.z, at.w));
+    if (EXCLUSIVE == 0u) sum += v;
+    KIRARI_STORE(dst, TY, t_index(pc.y, at.x, at.y, at.z, at.w), sum)
+    if (EXCLUSIVE != 0u) sum += v;
+  }
+}

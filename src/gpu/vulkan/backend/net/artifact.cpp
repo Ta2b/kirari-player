@@ -214,6 +214,10 @@ void attr_fields(Ar& ar, S& a) {
     ar(a.keepdims), ar(a.noop_with_empty_axes);
   } else if constexpr (std::is_same_v<A, lower::PoolAttrs>) {
     ar(a.kernel), ar(a.strides), ar(a.pads), ar(a.auto_pad), ar(a.count_include_pad);
+  } else if constexpr (std::is_same_v<A, lower::CumSumAttrs>) {
+    ar(a.exclusive), ar(a.reverse);
+  } else if constexpr (std::is_same_v<A, lower::FillAttrs>) {
+    ar(a.type), ar(a.f), ar(a.i);
   }
 }
 
@@ -334,9 +338,11 @@ bool enums_valid(const ArtifactData& a) {
     }
   }
   for (const lower::Node& n : a.graph.nodes) {
-    if (n.op > lower::OpKind::FakeQuantInt8) return false;
+    if (n.op > lower::kLastOpKind) return false;
     const auto* conv = std::get_if<lower::ConvAttrs>(&n.attrs);
     if (conv != nullptr && conv->quant_grid > lower::QuantGrid::Int8) return false;
+    const auto* fill = std::get_if<lower::FillAttrs>(&n.attrs);
+    if (fill != nullptr && fill->type > lower::DataType::I64) return false;
   }
   for (const Dispatch& d : a.dispatches) {
     for (const Binding& b : d.bindings) {

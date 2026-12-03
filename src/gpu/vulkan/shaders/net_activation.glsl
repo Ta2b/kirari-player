@@ -2,7 +2,7 @@
 // (lower/op_window.cpp, epilogue ; op_elementwise.cpp) : 0 aucune, 1 Relu, 2 LeakyRelu,
 // 3 PRelu, 4 Sigmoid, 5 Tanh, 6 Clip, puis, pour net_unary seulement, 7 Reciprocal, 8 FakeQuantE4M3
 // (arrondi à la grille FP8 E4M3 de l'échelle alpha, lower/fp8.h) et 9 FakeQuantInt8 (grille INT8,
-// lower/int8.h). NaN suit fmin et fmax de C pour Clip.
+// lower/int8.h), 10 Abs. NaN suit fmin et fmax de C pour Clip.
 #ifndef KIRARI_NET_ACTIVATION_GLSL
 #define KIRARI_NET_ACTIVATION_GLSL
 
@@ -16,6 +16,7 @@ const uint kActClip = 6u;
 const uint kActReciprocal = 7u;
 const uint kActFakeE4m3 = 8u;
 const uint kActFakeInt8 = 9u;
+const uint kActAbs = 10u;
 
 // x arrondi à la grille FP8 E4M3 (au plus proche pair, saturant à 448), comme round_to_e4m3 de
 // lower/fp8.h : pas 2^-9 sous 2^-6, sinon 2^(e - 3) pour x dans [2^e, 2^(e+1)[.
@@ -54,6 +55,7 @@ float net_activate(uint act, float v, float alpha, float lo, float hi, float slo
   if (act == kActPrelu) return v < 0.0 ? v * slope : v;
   if (act == kActSigmoid) return 1.0 / (1.0 + exp(-v));
   if (act == kActReciprocal) return 1.0 / v;
+  if (act == kActAbs) return abs(v);
   if (act == kActFakeE4m3) return round_e4m3(v / alpha) * alpha;
   if (act == kActFakeInt8) return round_int8(v / alpha) * alpha;
   // tanh de GLSL peut déborder par exp : au-delà de 15, tanh vaut 1 en float.

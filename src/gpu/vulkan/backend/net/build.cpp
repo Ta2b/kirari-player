@@ -163,8 +163,10 @@ std::expected<lower::Graph, Refusal> prepare_imported(lower::Graph imported, con
   lower::Graph graph = std::move(imported);
   if (graph.inputs.empty())
     return refuse(RefusalCode::InputMismatch, std::format("{} : aucune entrée", request.model_id));
-  // Une entrée prend la forme demandée ; plusieurs (DistilDRBA) gardent celles du modèle,
-  // que le lecteur fige avant la construction (derived_model.h).
+  // Une entrée prend la forme demandée ; plusieurs (DistilDRBA) gardent celles du modèle, que le lecteur
+  // fige avant la construction (derived_model.h), sauf une hauteur et une largeur libres, prises à la forme
+  // demandée : les sept images et leurs traits de TemporalFix (temporal_fix_model.h) suivent la taille de
+  // travail, avec leurs propres canaux.
   std::vector<lower::InputShape> shapes;
   for (const lower::TensorId id : graph.inputs) {
     const lower::Tensor& input = graph.tensors[id];
@@ -172,13 +174,18 @@ std::expected<lower::Graph, Refusal> prepare_imported(lower::Graph imported, con
       shapes.push_back({.name = input.name, .dims = request.input_shape});
       break;
     }
-    if (std::ranges::any_of(input.dims, [](std::int64_t d) { return d < 0; })) {
+    lower::Dims dims = input.dims;
+    if (dims.size() == 4 && request.input_shape.size() == 4) {
+      for (const std::size_t k : {std::size_t{2}, std::size_t{3}})
+        if (dims[k] < 0) dims[k] = request.input_shape[k];
+    }
+    if (std::ranges::any_of(dims, [](std::int64_t d) { return d < 0; })) {
       return refuse(RefusalCode::InputMismatch,
                     std::format("{} : entrée {} aux dimensions libres ({}), un réseau à plusieurs entrées "
                                 "doit être figé",
                                 request.model_id, input.name, lower::format_dims(input.dims)));
     }
-    shapes.push_back({.name = input.name, .dims = input.dims});
+    shapes.push_back({.name = input.name, .dims = std::move(dims)});
   }
   if (auto ok = lower::infer_shapes(graph, shapes); !ok) return std::unexpected(ok.error());
   if (auto ok = engine_passes(graph, request.model_id, request.fp16, target); !ok)
