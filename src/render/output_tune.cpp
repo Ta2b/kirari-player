@@ -130,8 +130,13 @@ OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const
   // blanc à cette part (sous Reinhard seul, avec un gain : B10-03), tout le reste des surfaces suit la même
   // courbe. Les éclats partent du niveau qu'ils ont sous la courbe à 100 % (full_peak, B41-01) : ils gardent
   // le pic.
-  if (pile && params.surface_white < 0.999) {
-    const SurfaceCurve curve = surface_curve_for(pile_white, params.surface_white * tune.white, reference);
+  // Le cran Auto : la cible en nits affichés (la référence est le blanc SDR que la passe imite).
+  const double share =
+      params.surface_over_reference > 0.0 && tune.white > 0.0
+          ? std::clamp(params.surface_over_reference * reference / tune.white, kSurfaceShareMin, 1.0)
+          : params.surface_white;
+  if (pile && share < 0.999) {
+    const SurfaceCurve curve = surface_curve_for(pile_white, share * tune.white, reference);
     tune.curve_peak = curve.peak;
     tune.curve_gain = curve.gain;
     tune.white = std::min(compress_neutral(pile_white, reference, tune.curve_peak) * curve.gain, panel_peak);

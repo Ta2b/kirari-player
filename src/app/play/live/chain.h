@@ -99,7 +99,10 @@ struct Chain {
   // La forme de cette ouverture et ses mesures (chain_shape.h) : un réglage qui en sort rouvre ;
   // opened.rife_loaded : un moteur d'interpolation est chargé.
   OpenedChain opened;
-  int auto_peak = 0;   // pic automatique de l'écran, en nits
+  int auto_peak = 0;  // pic automatique de l'écran, en nits
+  // Le blanc SDR du système en multiple de la référence de la dernière passe (system_white,
+  // display_contract.h)
+  double system_white = 1.0;
   bool dirty = false;  // play.toml à réécrire
   // Raccourcis du clavier (Ctrl+G, interpolation, tout couper) : valables pour la séance, pas écrits dans
   // play.toml. Chaque champ garde la valeur du fichier jusqu'à ce que le menu change ce réglage.
@@ -184,7 +187,7 @@ void tend_looks(Chain& to, std::int64_t now_us);
 render::GradeChoice grade_of(const PlaySettings& s, int auto_peak,
                              const std::optional<DisplayFacts>& display = {},
                              const std::optional<render::BlackThresholds>& black = {},
-                             bool source_hdr = false);
+                             bool source_hdr = false, double system_white = 1.0);
 // Flashs dangereux (P3.51) : le grade PQ plafonné vers 250 nits, le plein champ d'une OLED ; son pic d'avant
 // reste dans uncapped_peak pour l'annonce HDR (B41-03). Un pic déjà plus bas ne bouge pas.
 void cap_flash_peak(render::GradeChoice& choice);
@@ -202,7 +205,7 @@ void set_grade(Chain& to, const PlaySettings& s, bool from_measured_frame = fals
 void refresh_black(Chain& to);
 // L'écran a changé, ou son pic (P3.58) : le pic automatique, les soins OLED et le vrai noir suivent l'écran
 // courant (Chain::display) et le pic relu, sans rouvrir la chaîne.
-void follow_display(Chain& to, std::optional<double> peak_nits);
+void follow_display(Chain& to, std::optional<double> peak_nits, double system_white);
 // Un fichier glissé pendant la lecture (P3.85) : une vidéo la remplace, des sous-titres s'ajoutent comme
 // piste externe et sont choisis, le reste est refusé avec un message.
 void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us);

@@ -242,6 +242,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   log->info("{}", describe_hdr(p.screen.window()));
   const std::optional<double> peak_seen = content_peak_nits(p.screen.window());
   const int auto_peak = auto_peak_nits(peak_seen);
+  const double white = system_white(p.screen.window());
   // Le HDR suit le système (system_hdr) : sortie HDR10 si l'écran en reçoit assez, sinon SDR gradée, la
   // swapchain en SDR comme avec --sdr.
   settings.hdr_native = hdr_wanted(settings.hdr_mode, p.options.sdr, peak_seen);
@@ -351,7 +352,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   }
   if (std::ranges::any_of(look_slots(settings), [](const LookLayer& l) { return !l.key.empty(); }))
     apply_looks(p.screen, settings, paths::luts(p.paths));
-  p.screen.set_grade(grade_of(settings, auto_peak, {}, {}, source_hdr));
+  p.screen.set_grade(grade_of(settings, auto_peak, {}, {}, source_hdr, white));
   p.screen.set_finish(settings.final_scaler, settings.deband, settings.sharpness);
   p.screen.set_grain(settings.grain);
   session_config.output = output_text(out, settings, source_hdr);
@@ -388,6 +389,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
               .running = settings,
               .opened = c.opened,
               .auto_peak = auto_peak,
+              .system_white = white,
               .kept = p.kept,
               .file = p.options.file,
               .display = p.display,

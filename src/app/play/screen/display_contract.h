@@ -39,6 +39,11 @@ constexpr double sdr_white_nits_of(float sdl_white_level, bool windows) {
   return windows && sdl_white_level > 0.0F ? static_cast<double>(sdl_white_level) * 80.0 : 0.0;
 }
 
+// Le blanc SDR du système en multiple de la référence de la dernière passe (celle de KWin sous KDE, 203 nits
+// ailleurs) : sous Windows, le curseur « luminosité du contenu SDR » / 203 ; 1 ailleurs, où la référence est
+// déjà ce blanc (KDE) ou où rien ne le dit.
+double system_white(SDL_Window* window);
+
 // « référence 265 nits (k 1,305), pic 1000 nits (766 du contenu), MaxFALL 261 (200 du contenu), noir
 // 0,0006, OLED, primaires R 0,684/0,305 G 0,250/0,715 B 0,147/0,062 »
 std::string describe(const render::DisplayContract& contract);

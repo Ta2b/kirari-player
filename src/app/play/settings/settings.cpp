@@ -87,6 +87,11 @@ bool is_noise(std::string_view token) {
   return false;
 }
 
+// Le blanc des surfaces à vérifier : Auto (0) est hors de la plage du curseur, mais valable.
+int surface_checked(const PlaySettings& s) {
+  return s.surface_white == 0 ? kSurfaceWhite.lo : s.surface_white;
+}
+
 }  // namespace
 
 std::string model_label(const std::string& file) {
@@ -348,7 +353,7 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
   constexpr core::Range<int> kLookSlider{-100, 100};
   for (const auto& [field, value, range] : {std::tuple{"colors.lut_contrast", s.look_contrast, kLookSlider},
                                             {"colors.lut_highlights", s.look_highlight, kLookSlider},
-                                            {"hdr.surface_white", s.surface_white, kSurfaceWhite}}) {
+                                            {"hdr.surface_level", surface_checked(s), kSurfaceWhite}}) {
     if (auto in = check(field, value, range); !in) return std::unexpected(in.error());
   }
   for (const auto& [field, value] : {std::pair{"colors.contrast", s.grade_values.anime_contrast},
