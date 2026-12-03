@@ -1,7 +1,7 @@
 // Ce que l'Auto prend de chaque génération NVIDIA (a-faire-1-0, point 2) : une ligne par génération, ce que
 // la carte sait faire pour Kirari et, pour chaque choix, s'il est mesuré ou déduit. Seule l'Ada est mesurée
-// (RTX 4070 Ti, la carte de Tatoub) ; les autres sont déduites de son architecture face à l'Ada. La tranche
-// de chaque carte reste celle de data/gpu_tiers.toml (son débit FP16 matriciel face à la 4070 Ti).
+// (RTX 4070 Ti, la carte du poste de mesure) ; les autres sont déduites de son architecture face à l'Ada. La
+// tranche de chaque carte reste celle de data/gpu_tiers.toml (son débit FP16 matriciel face à la 4070 Ti).
 #pragma once
 
 #include <optional>

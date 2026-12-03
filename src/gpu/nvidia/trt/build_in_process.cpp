@@ -185,97 +185,154 @@ bool write_file(const std::string& path, const void* data, std::size_t size) {
   return static_cast<bool>(out);
 }
 
-// Le travail, ses lignes dites ; faux sur un échec (une ligne « [E] » l'a dit).
-bool build(const prepare::TrtBuildArgs& a, Lines& lines, Monitor& monitor) {
-  const auto fail = [&](std::string_view why) {
-    lines.put(std::format("[E] {}", why));
-    return false;
-  };
-  if (a.device >= 0 && cudaSetDevice(a.device) != cudaSuccess) return fail("cudaSetDevice");
+bool fail(Lines& lines, std::string_view why) {
+  lines.put(std::format("[E] {}", why));
+  return false;
+}
+
+// --- Appareil et réseau ---
+
+bool select_device(const prepare::TrtBuildArgs& a, Lines& lines) {
+  if (a.device >= 0 && cudaSetDevice(a.device) != cudaSuccess) return fail(lines, "cudaSetDevice");
   int device = 0;
   cudaDeviceProp properties{};
   if (cudaGetDevice(&device) != cudaSuccess || cudaGetDeviceProperties(&properties, device) != cudaSuccess)
-    return fail("cudaGetDeviceProperties");
+    return fail(lines, "cudaGetDeviceProperties");
   lines.put(std::format("[I] Selected Device: {}", properties.name));
-  Logger logger(lines);
-  Owned<nvinfer1::IBuilder> builder(nvinfer1::createInferBuilder(logger));
-  if (!builder) return fail("createInferBuilder");
-  Owned<nvinfer1::INetworkDefinition> network(builder->createNetworkV2(0U));
-  if (!network) return fail("createNetworkV2");
+  return true;
+}
+
+// L'analyseur reste vivant jusqu'à la fin de la construction : il garde les poids du réseau.
+Owned<nvonnxparser::IParser> parse_network(const std::string& onnx, nvinfer1::INetworkDefinition& network,
+                                           Logger& logger, Lines& lines) {
   const ParserFactory factory = parser_factory();
-  if (factory == nullptr) return fail("libnvonnxparser introuvable");
+  if (factory == nullptr) {
+    fail(lines, "libnvonnxparser introuvable");
+    return nullptr;
+  }
   Owned<nvonnxparser::IParser> parser(
-      static_cast<nvonnxparser::IParser*>(factory(network.get(), &logger, NV_ONNX_PARSER_VERSION)));
-  if (!parser) return fail("createNvOnnxParser");
+      static_cast<nvonnxparser::IParser*>(factory(&network, &logger, NV_ONNX_PARSER_VERSION)));
+  if (!parser) {
+    fail(lines, "createNvOnnxParser");
+    return nullptr;
+  }
   lines.put("[I] Start parsing network model.");
-  if (!parser->parseFromFile(a.onnx.c_str(), static_cast<int>(nvinfer1::ILogger::Severity::kWARNING))) {
+  if (!parser->parseFromFile(onnx.c_str(), static_cast<int>(nvinfer1::ILogger::Severity::kWARNING))) {
     for (int i = 0; i < parser->getNbErrors(); ++i)
       lines.put(std::format("[E] {}", parser->getError(i)->desc()));
-    return fail("lecture du modèle ONNX");
+    fail(lines, "lecture du modèle ONNX");
+    return nullptr;
   }
   lines.put("[I] Finished parsing network model.");
-  Owned<nvinfer1::IBuilderConfig> config(builder->createBuilderConfig());
-  if (!config) return fail("createBuilderConfig");
+  return parser;
+}
+
+// --- Configuration ---
+
+bool add_profile(const prepare::TrtBuildArgs& a, nvinfer1::IBuilder& builder,
+                 nvinfer1::INetworkDefinition& network, nvinfer1::IBuilderConfig& config, Lines& lines) {
+  if (a.opt.empty()) return true;
+  nvinfer1::IOptimizationProfile* profile = builder.createOptimizationProfile();
+  for (int32_t i = 0; i < network.getNbInputs(); ++i) {
+    const char* name = network.getInput(i)->getName();
+    const auto* opt = shape_named(a.opt, name);
+    if (opt == nullptr) continue;
+    const auto* lo = shape_named(a.min, name);
+    const auto* hi = shape_named(a.max, name);
+    using nvinfer1::OptProfileSelector;
+    if (!profile->setDimensions(name, OptProfileSelector::kMIN, dims_of((lo != nullptr ? lo : opt)->dims)) ||
+        !profile->setDimensions(name, OptProfileSelector::kOPT, dims_of(opt->dims)) ||
+        !profile->setDimensions(name, OptProfileSelector::kMAX, dims_of((hi != nullptr ? hi : opt)->dims)))
+      return fail(lines, std::format("formes de l'entrée {}", name));
+  }
+  if (config.addOptimizationProfile(profile) < 0) return fail(lines, "profil d'optimisation");
+  return true;
+}
+
+bool set_options(const prepare::TrtBuildArgs& a, nvinfer1::INetworkDefinition& network,
+                 nvinfer1::IBuilderConfig& config, Lines& lines) {
   // Comme trtexec (ses « Build Options ») : entrées et sorties en CHW linéaire, huit mesures par tactique.
   const auto linear = 1U << static_cast<std::uint32_t>(nvinfer1::TensorFormat::kLINEAR);
-  for (int32_t i = 0; i < network->getNbInputs(); ++i) network->getInput(i)->setAllowedFormats(linear);
-  for (int32_t i = 0; i < network->getNbOutputs(); ++i) network->getOutput(i)->setAllowedFormats(linear);
-  config->setAvgTimingIterations(8);
-  if (!a.opt.empty()) {
-    nvinfer1::IOptimizationProfile* profile = builder->createOptimizationProfile();
-    for (int32_t i = 0; i < network->getNbInputs(); ++i) {
-      const char* name = network->getInput(i)->getName();
-      const auto* opt = shape_named(a.opt, name);
-      if (opt == nullptr) continue;
-      const auto* lo = shape_named(a.min, name);
-      const auto* hi = shape_named(a.max, name);
-      using nvinfer1::OptProfileSelector;
-      if (!profile->setDimensions(name, OptProfileSelector::kMIN,
-                                  dims_of((lo != nullptr ? lo : opt)->dims)) ||
-          !profile->setDimensions(name, OptProfileSelector::kOPT, dims_of(opt->dims)) ||
-          !profile->setDimensions(name, OptProfileSelector::kMAX, dims_of((hi != nullptr ? hi : opt)->dims)))
-        return fail(std::format("formes de l'entrée {}", name));
-    }
-    if (config->addOptimizationProfile(profile) < 0) return fail("profil d'optimisation");
-  }
-  if (a.optimization_level >= 0) config->setBuilderOptimizationLevel(a.optimization_level);
+  for (int32_t i = 0; i < network.getNbInputs(); ++i) network.getInput(i)->setAllowedFormats(linear);
+  for (int32_t i = 0; i < network.getNbOutputs(); ++i) network.getOutput(i)->setAllowedFormats(linear);
+  config.setAvgTimingIterations(8);
+  if (a.optimization_level >= 0) config.setBuilderOptimizationLevel(a.optimization_level);
   if (a.tiling_level >= 0 &&
-      !config->setTilingOptimizationLevel(static_cast<nvinfer1::TilingOptimizationLevel>(a.tiling_level)))
-    return fail("niveau de pavage");
+      !config.setTilingOptimizationLevel(static_cast<nvinfer1::TilingOptimizationLevel>(a.tiling_level)))
+    return fail(lines, "niveau de pavage");
   if (a.workspace_mib > 0)
-    config->setMemoryPoolLimit(nvinfer1::MemoryPoolType::kWORKSPACE, static_cast<std::size_t>(a.workspace_mib)
-                                                                         << 20U);
-  if (a.detailed) config->setProfilingVerbosity(nvinfer1::ProfilingVerbosity::kDETAILED);
+    config.setMemoryPoolLimit(nvinfer1::MemoryPoolType::kWORKSPACE, static_cast<std::size_t>(a.workspace_mib)
+                                                                        << 20U);
+  if (a.detailed) config.setProfilingVerbosity(nvinfer1::ProfilingVerbosity::kDETAILED);
+  return true;
+}
+
+Owned<nvinfer1::ITimingCache> attach_timing_cache(const prepare::TrtBuildArgs& a,
+                                                  nvinfer1::IBuilderConfig& config, Lines& lines) {
   std::string cache_blob;
   if (!a.timing_cache.empty()) {
     std::ifstream in(prepare::path_from_utf8(a.timing_cache), std::ios::binary);
     cache_blob.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   }
-  Owned<nvinfer1::ITimingCache> cache(config->createTimingCache(cache_blob.data(), cache_blob.size()));
-  if (!cache || !config->setTimingCache(*cache, false)) return fail("timing cache");
+  Owned<nvinfer1::ITimingCache> cache(config.createTimingCache(cache_blob.data(), cache_blob.size()));
+  if (!cache || !config.setTimingCache(*cache, false)) {
+    fail(lines, "timing cache");
+    return nullptr;
+  }
+  return cache;
+}
+
+// --- Écritures ---
+
+bool write_layer_info(const std::string& path, const nvinfer1::IHostMemory& plan, Logger& logger) {
+  Owned<nvinfer1::IRuntime> runtime(nvinfer1::createInferRuntime(logger));
+  Owned<nvinfer1::ICudaEngine> engine(runtime ? runtime->deserializeCudaEngine(plan.data(), plan.size())
+                                              : nullptr);
+  Owned<nvinfer1::IEngineInspector> inspector(engine ? engine->createEngineInspector() : nullptr);
+  const char* info =
+      inspector ? inspector->getEngineInformation(nvinfer1::LayerInformationFormat::kJSON) : nullptr;
+  return info != nullptr && write_file(path, info, std::string_view(info).size());
+}
+
+bool write_outputs(const prepare::TrtBuildArgs& a, const nvinfer1::IHostMemory& plan,
+                   nvinfer1::ITimingCache& cache, Logger& logger, Lines& lines) {
+  if (!a.timing_cache.empty()) {
+    Owned<nvinfer1::IHostMemory> blob(cache.serialize());
+    if (!blob || !write_file(a.timing_cache, blob->data(), blob->size()))
+      return fail(lines, "écriture du timing cache");
+  }
+  if (!a.engine.empty() && !write_file(a.engine, plan.data(), plan.size()))
+    return fail(lines, "écriture du moteur");
+  if (!a.layer_info.empty() && !write_layer_info(a.layer_info, plan, logger))
+    return fail(lines, "rapport des couches");
+  return true;
+}
+
+// --- Le travail ---
+
+// Ses lignes dites ; faux sur un échec (une ligne « [E] » l'a dit).
+bool build(const prepare::TrtBuildArgs& a, Lines& lines, Monitor& monitor) {
+  if (!select_device(a, lines)) return false;
+  Logger logger(lines);
+  Owned<nvinfer1::IBuilder> builder(nvinfer1::createInferBuilder(logger));
+  if (!builder) return fail(lines, "createInferBuilder");
+  Owned<nvinfer1::INetworkDefinition> network(builder->createNetworkV2(0U));
+  if (!network) return fail(lines, "createNetworkV2");
+  const Owned<nvonnxparser::IParser> parser = parse_network(a.onnx, *network, logger, lines);
+  if (!parser) return false;
+  Owned<nvinfer1::IBuilderConfig> config(builder->createBuilderConfig());
+  if (!config) return fail(lines, "createBuilderConfig");
+  if (!set_options(a, *network, *config, lines) || !add_profile(a, *builder, *network, *config, lines))
+    return false;
+  Owned<nvinfer1::ITimingCache> cache = attach_timing_cache(a, *config, lines);
+  if (!cache) return false;
   config->setProgressMonitor(&monitor);
   const auto started = Clock::now();
   Owned<nvinfer1::IHostMemory> plan(builder->buildSerializedNetwork(*network, *config));
   if (!plan || plan->size() == 0)
-    return fail(monitor.stopped() ? "construction interrompue" : "construction refusée");
+    return fail(lines, monitor.stopped() ? "construction interrompue" : "construction refusée");
   lines.put("[I] Engine generation completed.");
-  if (!a.timing_cache.empty()) {
-    Owned<nvinfer1::IHostMemory> blob(cache->serialize());
-    if (!blob || !write_file(a.timing_cache, blob->data(), blob->size()))
-      return fail("écriture du timing cache");
-  }
-  if (!a.engine.empty() && !write_file(a.engine, plan->data(), plan->size()))
-    return fail("écriture du moteur");
-  if (!a.layer_info.empty()) {
-    Owned<nvinfer1::IRuntime> runtime(nvinfer1::createInferRuntime(logger));
-    Owned<nvinfer1::ICudaEngine> engine(runtime ? runtime->deserializeCudaEngine(plan->data(), plan->size())
-                                                : nullptr);
-    Owned<nvinfer1::IEngineInspector> inspector(engine ? engine->createEngineInspector() : nullptr);
-    const char* info =
-        inspector ? inspector->getEngineInformation(nvinfer1::LayerInformationFormat::kJSON) : nullptr;
-    if (info == nullptr || !write_file(a.layer_info, info, std::string_view(info).size()))
-      return fail("rapport des couches");
-  }
+  if (!write_outputs(a, *plan, *cache, logger, lines)) return false;
   lines.put(std::format("[I] Engine built in {:.3f} sec.",
                         std::chrono::duration<double>(Clock::now() - started).count()));
   return true;
