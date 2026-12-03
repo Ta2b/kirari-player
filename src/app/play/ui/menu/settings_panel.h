@@ -141,7 +141,7 @@ enum class Page : std::uint8_t {
   VideoGeneral,
   Upscaling,
   Interpolation,
-  Hdr,
+  Image,
   Audio,
   Languages,
   Export
