@@ -98,9 +98,10 @@ Band pick_band(int rows, bool ahead) {
   return ahead ? enqueue_band<2, ReadRing, true> : enqueue_band<2, ReadRing, false>;
 }
 
-// Le lecteur garde les deux tranches K32 et la prélecture choisies par le régleur.
-template <int Rows, bool Ahead>
-__global__ void __launch_bounds__(cn::kThreads, 2) read_k32(cn::Params p, int first_y) {
+// Le lecteur garde la tranche (K16 ou K32) et la prélecture choisies par le régleur : mêmes sommes dans le
+// même ordre que la forme directe, seule la source change (l'anneau au lieu de la sortie entière).
+template <int Kc, int Rows, bool Ahead>
+__global__ void __launch_bounds__(cn::kThreads, 2) read_ring(cn::Params p, int first_y) {
   extern __shared__ __align__(16) unsigned char memory[];
   auto* shared = reinterpret_cast<__half*>(memory);
   constexpr auto acc = cn::Acc::kF16;
@@ -108,7 +109,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2) read_k32(cn::Params p, int fi
   const int y = first_y + static_cast<int>(blockIdx.y) * (cn::kWarps * Rows);
   const int x = static_cast<int>(blockIdx.x) * cn::kTW;
   cn::Frag<acc> sums[Rows * 2][kChannels / 8];
-  cn::conv_sums<32, kChannels, 3, 1, Rows, cn::In::kNhwc, acc, Ahead, kRingRows>(sums, shared, p, y, x, 0, 0,
+  cn::conv_sums<Kc, kChannels, 3, 1, Rows, cn::In::kNhwc, acc, Ahead, kRingRows>(sums, shared, p, y, x, 0, 0,
                                                                                  warp, lane);
   __syncthreads();
   cn::stage<kChannels, Rows, acc>(sums, shared, p.bias, warp, lane);
@@ -116,21 +117,27 @@ __global__ void __launch_bounds__(cn::kThreads, 2) read_k32(cn::Params p, int fi
   cn::store<kChannels, Rows, cn::Out::kNhwc>(shared, p, y, x, 0, 0);
 }
 
-template <int Rows, bool Ahead>
-void read_k32_band(cn::Params p, int first, int last, cudaStream_t stream) {
+template <int Kc, int Rows, bool Ahead>
+void read_ring_band(cn::Params p, int first, int last, cudaStream_t stream) {
   constexpr int rows = Rows * cn::kWarps;
-  constexpr int bytes = cn::smem_bytes(32, kChannels, 3, 1, Rows);
+  constexpr int bytes = cn::smem_bytes(Kc, kChannels, 3, 1, Rows);
   const dim3 grid((p.ow + cn::kTW - 1) / cn::kTW, (last - first + rows - 1) / rows);
   p.oh = last;
-  read_k32<Rows, Ahead><<<grid, cn::kThreads, bytes, stream>>>(p, first);
+  read_ring<Kc, Rows, Ahead><<<grid, cn::kThreads, bytes, stream>>>(p, first);
+}
+
+template <int Kc>
+Band pick_read(int rows, bool ahead) {
+  if (rows == 1) return ahead ? read_ring_band<Kc, 1, true> : read_ring_band<Kc, 1, false>;
+  return ahead ? read_ring_band<Kc, 2, true> : read_ring_band<Kc, 2, false>;
 }
 
 inline Band pick_exact(int kc, int ct, int rows, bool ahead) {
   if (ct != kChannels || (rows != 1 && rows != 2)) return nullptr;
   if (kc == kChannels) return pick_band<true>(rows, ahead);
-  if (kc != 32) return nullptr;
-  if (rows == 1) return ahead ? read_k32_band<1, true> : read_k32_band<1, false>;
-  return ahead ? read_k32_band<2, true> : read_k32_band<2, false>;
+  if (kc == 32) return pick_read<32>(rows, ahead);
+  if (kc == 16) return pick_read<16>(rows, ahead);
+  return nullptr;
 }
 
 template <class Producer>
