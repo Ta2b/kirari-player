@@ -114,12 +114,13 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   }
   // Un ancien export peut rester dans un dossier personnel devant les modèles neufs du paquet.
   std::string dropped;
-  // Le demi-flot estime le mouvement à la moitié de la taille de travail : sous 720p de travail, il le ferait
-  // sous 360p, où le flot se perd (aberrations sur les textes, constatées). Il ne sert qu'à partir de 720p.
-  const bool half_flow = settings.gmfss_half_flow && c.work.height >= kHalfMotionMinHeight;
+  // GMFSS estime déjà le mouvement à la moitié de la taille de travail (la paire réduit ses deux images), et
+  // le demi-flot le fait au quart : sous 1440p de travail, ce serait sous 360p, où le flot se perd
+  // (aberrations sur les textes, constatées).
+  const bool half_flow = settings.gmfss_half_flow && c.work.height / 2 >= kHalfMotionMinHeight;
   if (settings.gmfss_half_flow && !half_flow)
-    log->info("GMFSS union : demi-flot écarté en {}p de travail (mouvement sous 360p), flot entier",
-              c.work.height);
+    log->info("GMFSS union : demi-flot écarté en {}p de travail (mouvement en {}p), flot entier",
+              c.work.height, c.work.height / 4);
   const auto usable = find_usable_gmfss(c.model_places, half_flow, dropped);
   if (!usable) {
     log->warn("GMFSS union refusé ({}) : {}", usable.error().detail, without);
