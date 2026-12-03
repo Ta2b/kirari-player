@@ -1,4 +1,5 @@
 // Opérations élément par élément et opérations de forme : valeurs calculées à la main.
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -7,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "kernels/ref/half.h"
+#include "lower/passes.h"
 #include "test_util.h"
 
 using kirari::Refusal;
@@ -374,4 +376,15 @@ TEST_CASE("Abs, Expand, Equal, Where, ConstantOfShape", "[lower][ops][temporal]"
   const Value z = run_node(fill, floats({3}, {1, 2, 3}), "Add", {"x", "zeros"});
   CHECK(z.dims == Dims{2, 3});
   CHECK(z.f == std::vector<float>{1, 2, 3, 1, 2, 3});
+  // Trop grand pour être plié (TemporalFix en pleine taille) : l'Expand de la valeur seule, même résultat.
+  ModelBuilder big;
+  big.ints("shape", {1, 3, 1200, 1200}).node("ConstantOfShape", {"shape"}, {"zeros"});
+  big.node("Add", {"x", "zeros"}, {"y"}).output("y").input("x", {1});
+  Graph graph = build(big);
+  REQUIRE(fold_constants(graph));
+  CHECK(std::ranges::none_of(graph.nodes, [](const Node& n) { return n.op == OpKind::ConstantOfShape; }));
+  CHECK(std::ranges::any_of(graph.nodes, [](const Node& n) { return n.op == OpKind::Expand; }));
+  const Value b = execute1(graph, {{.name = "x", .value = floats({1}, {2})}});
+  CHECK(b.dims == Dims{1, 3, 1200, 1200});
+  CHECK(std::ranges::all_of(b.f, [](float v) { return v == 2.F; }));
 }

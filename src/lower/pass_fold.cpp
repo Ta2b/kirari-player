@@ -95,6 +95,28 @@ bool is_noop(const Graph& graph, const Node& node) {
   }
 }
 
+// Un ConstantOfShape trop grand pour être plié (TemporalFix en pleine taille) devient l'Expand de sa valeur
+// seule vers sa forme : les backends savent diffuser, pas remplir.
+void fill_as_expand(Graph& graph, Node& node) {
+  const Tensor& out = graph.tensors[node.outputs[0]];
+  if (!out.known) return;
+  const auto* fill = std::get_if<FillAttrs>(&node.attrs);
+  const FillAttrs value = fill != nullptr ? *fill : FillAttrs{};
+  Tensor one{.name = out.name + "_fill", .kind = TensorKind::Constant, .type = value.type, .known = true};
+  one.dims = Dims(out.dims.size(), 1);
+  one.value = Value{.type = value.type, .dims = one.dims};
+  if (value.type == DataType::I64)
+    one.value.i = {value.i};
+  else
+    one.value.f = {value.f};
+  while (find_tensor(graph, one.name)) one.name += '_';
+  const TensorId shape = node.inputs[0];
+  const TensorId id = add_tensor(graph, std::move(one));
+  node.op = OpKind::Expand;
+  node.inputs = {id, shape};
+  node.attrs = {};
+}
+
 }  // namespace
 
 std::expected<int, Refusal> fold_constants(Graph& graph) {
@@ -110,6 +132,7 @@ std::expected<int, Refusal> fold_constants(Graph& graph) {
       return t.known && element_count(t.dims) <= kMaxFoldedElements;
     });
     if (!(shape_of_known || inputs_constant) || !small || too_costly(graph, node)) {
+      if (node.op == OpKind::ConstantOfShape && inputs_constant) fill_as_expand(graph, node);
       kept.push_back(std::move(node));
       continue;
     }
