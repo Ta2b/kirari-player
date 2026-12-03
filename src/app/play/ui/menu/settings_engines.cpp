@@ -163,8 +163,7 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
                       "minutes per model and size): it compares our kernels against them when loading and "
                       "falls back on them if our kernels are refused. With it, the weights go straight "
                       "into our kernels: no build, no waiting at first launch, but no TensorRT fallback "
-                      "either. DistilDRBA needs Balanced precision and a 1920×1088 input; with a 1080p "
-                      "video, turn off 720p motion estimation."),
+                      "either. DistilDRBA needs Balanced precision."),
          .apply = panel::Apply::Reload});
   }
   gpu_choice(gpu, choices.gpus);

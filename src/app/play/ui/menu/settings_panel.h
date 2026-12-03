@@ -142,6 +142,7 @@ enum class Page : std::uint8_t {
   Upscaling,
   Interpolation,
   Image,
+  Engines,
   Audio,
   Languages,
   Export

@@ -50,9 +50,9 @@ constexpr std::array kSystemPages{
     Entry{"Default folder", "Dossier par défaut"},
     Entry{"Default player", "Lecteur par défaut"},
     Entry{"Graphics card", "Carte graphique"},
-    Entry{"{} does not open on this GPU: choose the NVIDIA card in Settings > Video > General ({} stays "
+    Entry{"{} does not open on this GPU: choose the NVIDIA card in Settings > Video > Engines ({} stays "
           "active)",
-          "{} ne s'ouvre pas sur ce GPU : choisissez la carte NVIDIA dans Paramètres > Vidéo > Général ({} "
+          "{} ne s'ouvre pas sur ce GPU : choisissez la carte NVIDIA dans Paramètres > Vidéo > Moteurs ({} "
           "reste en "
           "service)"},
     Entry{"Default##moteurs", "Par défaut##moteurs"},

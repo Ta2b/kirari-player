@@ -25,8 +25,7 @@ bool reset_section(PlaySettings& draft);
 void statistics_page(PlaySettings& d);
 
 // Vidéo > Général : le préréglage, le moteur, la sortie HDR, les couleurs et « Afficher les FPS ».
-void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
-                        std::optional<core::EngineId>& engine_draft);
+void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions);
 // Vidéo > Général > Avancé : la composition finale (filtre, débandage) et l'OLED.
 void display_section(PlaySettings& d, const SettingsChoices& choices);
 
