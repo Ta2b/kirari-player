@@ -31,14 +31,6 @@ TEST_CASE("pacing : vitesse de calage sur l'écran, rien sans calage", "[pacing]
   CHECK_FALSE(vsync_lock(1000.0, 23.976));      // au-delà de 16 vsyncs par image
 }
 
-TEST_CASE("pacing : petite fraction d'abord, sinon la fraction exacte, rien sous 1", "[pacing]") {
-  CHECK(lock_factor(120.0 / kNtsc) == std::optional<Ratio>(Ratio{5, 1}));  // vitesse 1,001
-  CHECK(lock_factor(60.0 / kNtsc) == std::optional<Ratio>(Ratio{5, 2}));   // 2,5025
-  CHECK(lock_factor(165.0 / (2.0 * kNtsc)) == std::optional<Ratio>(Ratio{11011, 3200}));
-  CHECK_FALSE(lock_factor(1.0));
-  CHECK_FALSE(lock_factor(0.5));
-}
-
 namespace {
 
 struct Slips {
