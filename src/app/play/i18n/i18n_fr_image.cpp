@@ -218,6 +218,7 @@ constexpr std::array kImageTabs{
     Entry{"Strong", "Forte"},
     Entry{"As encoded", "Comme encodé"},
     Entry{"Stability", "Stabilité"},
+    Entry{"Finishing", "Finition"},
     Entry{"Temporal stabilization", "Stabilisation temporelle"},
     Entry{"Removes the shimmer from one frame to the next (fizzling lines, crawling textures, flickering "
           "grain) by comparing each frame with the three before and the three after. Upscaling and "
