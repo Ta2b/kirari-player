@@ -22,6 +22,7 @@
 #include "app/play/screen/placebo_imgui.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/ui/menu/host_choices.h"
+#include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
 #include "app/play/ui/ui_scale.h"
 #include "core/log.h"
@@ -52,13 +53,13 @@ void apply_theme(ImGuiStyle& style) {
   style.FramePadding = {10.0F, 6.0F};
   style.ItemSpacing = {10.0F, 8.0F};
   style.ItemInnerSpacing = {8.0F, 6.0F};
-  const ImVec4 accent{0.42F, 0.66F, 1.0F, 1.0F};
+  const ImVec4 accent = theme::kAccent;
   const auto with = [](ImVec4 c, float a) { return ImVec4(c.x, c.y, c.z, a); };
   ImVec4* colors = style.Colors;
-  colors[ImGuiCol_Text] = {0.95F, 0.95F, 0.97F, 1.0F};
-  colors[ImGuiCol_TextDisabled] = {0.56F, 0.57F, 0.62F, 1.0F};
-  colors[ImGuiCol_WindowBg] = {0.07F, 0.07F, 0.09F, 0.97F};
-  colors[ImGuiCol_PopupBg] = {0.09F, 0.09F, 0.11F, 0.96F};
+  colors[ImGuiCol_Text] = theme::kText;
+  colors[ImGuiCol_TextDisabled] = theme::kTextDisabled;
+  colors[ImGuiCol_WindowBg] = theme::kWindow;
+  colors[ImGuiCol_PopupBg] = theme::kPopup;
   colors[ImGuiCol_Border] = {1.0F, 1.0F, 1.0F, 0.08F};
   colors[ImGuiCol_FrameBg] = {1.0F, 1.0F, 1.0F, 0.07F};
   colors[ImGuiCol_FrameBgHovered] = {1.0F, 1.0F, 1.0F, 0.12F};
@@ -71,7 +72,7 @@ void apply_theme(ImGuiStyle& style) {
   colors[ImGuiCol_HeaderActive] = with(accent, 0.6F);
   colors[ImGuiCol_CheckMark] = accent;
   colors[ImGuiCol_SliderGrab] = accent;
-  colors[ImGuiCol_SliderGrabActive] = {0.6F, 0.78F, 1.0F, 1.0F};
+  colors[ImGuiCol_SliderGrabActive] = theme::kAccentActive;
   colors[ImGuiCol_Separator] = {1.0F, 1.0F, 1.0F, 0.1F};
   colors[ImGuiCol_Tab] = {1.0F, 1.0F, 1.0F, 0.06F};
   colors[ImGuiCol_TabHovered] = with(accent, 0.42F);
