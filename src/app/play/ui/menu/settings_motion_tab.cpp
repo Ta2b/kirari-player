@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <format>
 #include <string>
 #include <utility>
@@ -274,14 +275,72 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
 // Les options de GMFSS, dans l'Avancé de l'onglet.
 void gmfss_options(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("GMFSS"));
-  ImGui::BeginDisabled(!choices.gmfss_half_flow_available && !d.gmfss_half_flow);
-  ImGui::Checkbox(i18n::tr("GMFSS motion at half size"), &d.gmfss_half_flow);
+  panel::check(i18n::tr("GMFSS motion at half size"), d.gmfss_half_flow, kDefaults.gmfss_half_flow,
+               {.body = i18n::tr("GMFlow measures motion at half size to save GPU time. Very small movements "
+                                 "can be less precise."),
+                .apply = panel::Apply::Reload,
+                .unavailable = panel::unless(choices.gmfss_half_flow_available || d.gmfss_half_flow,
+                                             i18n::tr("not available for this GMFSS model"))});
+}
+
+// --- Dessins tenus ---
+
+// Les dessins tenus (deux, trois images par dessin) avec RIFE : une liste pour deux cases qui s'excluaient,
+// « Garder les poses » (keep_poses) et « Lisser les dessins tenus » (smooth_drawings, qui l'emporte).
+enum class HeldDrawings : std::uint8_t { Keep, Smooth, Plain };
+
+HeldDrawings held_of(const PlaySettings& d) {
+  if (d.smooth_drawings) return HeldDrawings::Smooth;
+  return d.keep_poses ? HeldDrawings::Keep : HeldDrawings::Plain;
+}
+
+void set_held(PlaySettings& d, HeldDrawings held) {
+  d.keep_poses = held == HeldDrawings::Keep;
+  d.smooth_drawings = held == HeldDrawings::Smooth;
+}
+
+const char* held_label(HeldDrawings held) {
+  switch (held) {
+    case HeldDrawings::Keep:
+      return i18n::tr("Keep poses");
+    case HeldDrawings::Smooth:
+      return i18n::tr("Smooth");
+    case HeldDrawings::Plain:
+      return i18n::tr("Plain warp");
+  }
+  return i18n::tr("Keep poses");
+}
+
+void held_drawings_combo(PlaySettings& d) {
+  const HeldDrawings now = held_of(d);
+  const HeldDrawings reference = held_of(kDefaults);
+  const bool rife = d.motion_engine == MotionEngine::Rife;
+  ImGui::BeginDisabled(!rife);
+  bool open = false;
+  {
+    const panel::BoldIf bold(now != reference);
+    open = ImGui::BeginCombo(panel::left(i18n::tr("Held drawings")).c_str(), held_label(now));
+  }
+  if (open) {
+    for (const HeldDrawings held : {HeldDrawings::Keep, HeldDrawings::Smooth, HeldDrawings::Plain})
+      if (ImGui::Selectable(held_label(held), held == now)) set_held(d, held);
+    ImGui::EndCombo();
+  }
   ImGui::EndDisabled();
-  panel::tip(
-      i18n::tr("GMFSS motion at half size"),
-      i18n::tr(
-          "GMFlow measures motion at half size to save GPU time. Very small movements can be less precise."),
-      panel::Apply::Reload);
+  HeldDrawings chosen = now;
+  if (rife && panel::reset_on_right_click(chosen, reference)) set_held(d, chosen);
+  const std::array<panel::ChoiceLine, 3> lines{{
+      {held_label(HeldDrawings::Keep),
+       i18n::tr("Characters animated on twos keep their rhythm while the background moves. Speed: slightly "
+                "faster (held poses skip a pass).")},
+      {held_label(HeldDrawings::Smooth),
+       i18n::tr("A drawing held for 2 to 6 frames glides into the next one. Changes the timing of the "
+                "animation and reads more frames ahead.")},
+      {held_label(HeldDrawings::Plain), i18n::tr("Every frame is interpolated the same way.")},
+  }};
+  panel::tip(i18n::tr("Held drawings"),
+             i18n::tr("How RIFE treats drawings held for several frames. Recommended: Keep poses."),
+             panel::Apply::Reload, panel::unless(rife, i18n::tr("RIFE only")), lines);
 }
 
 // --- Limite, VRR et cadence ---
@@ -347,12 +406,11 @@ void fixed_combo(PlaySettings& d) {
 
 // En Auto, la coupure de l'interpolation quand la carte ne suit pas (motion_cut.h) ; grisée à facteur fixe.
 void keep_up_checkbox(PlaySettings& d) {
-  ImGui::BeginDisabled(!d.rife_auto);
-  ImGui::Checkbox(i18n::tr("Turn off if the graphics card can't keep up"), &d.auto_off);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Turn off if the graphics card can't keep up"),
-             i18n::tr("If the card can't keep up for about 10 s, interpolation stops for this video and "
-                      "upscaling keeps running, instead of stuttering. Recommended: on. Auto only."));
+  panel::check(
+      i18n::tr("Turn off if the graphics card can't keep up"), d.auto_off, kDefaults.auto_off,
+      {.body = i18n::tr("If the card can't keep up for about 10 s, interpolation stops for this video "
+                        "and upscaling keeps running, instead of stuttering. Recommended: on. Auto only."),
+       .unavailable = panel::unless(d.rife_auto, i18n::tr("Auto mode only"))});
 }
 
 // En Auto, la cadence quand la carte ne tient pas chaque rafraîchissement
@@ -494,14 +552,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
     }
     // « Lisser les dessins tenus » (upscale_smooth.cpp) : RIFE seulement, à la place des poses gardées.
     panel::cell();
-    ImGui::BeginDisabled(d.motion_engine != MotionEngine::Rife);
-    ImGui::Checkbox(i18n::tr("Smooth held drawings"), &d.smooth_drawings);
-    ImGui::EndDisabled();
-    panel::tip(
-        i18n::tr("Smooth held drawings"),
-        i18n::tr("RIFE can make a drawing held for 2 to 6 frames glide into the next one. This changes "
-                 "the timing of the animation and needs more frames read ahead. It replaces Keep poses."),
-        panel::Apply::Reload);
+    held_drawings_combo(d);
     panel::cell();
     cubic_warp_checkbox(d);
     panel::cell();
@@ -547,26 +598,17 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
     panel::next_box();
     ImGui::BeginDisabled(!on);
     gmfss_options(d, choices);
-    ImGui::Checkbox(i18n::tr("Fast GMFlow (test)"), &d.experimental.gmflow_fast);
-    panel::tip(i18n::tr("Fast GMFlow (test)"),
-               i18n::tr("Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
-                        "Turning it off restores the stricter quality check."),
-               panel::Apply::Reload);
+    panel::check(i18n::tr("Fast GMFlow (test)"), d.experimental.gmflow_fast,
+                 kDefaults.experimental.gmflow_fast,
+                 {.body = i18n::tr("Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
+                                   "Turning it off restores the stricter quality check."),
+                  .apply = panel::Apply::Reload});
     panel::end_group();
     ImGui::EndDisabled();
   }
   ImGui::BeginDisabled(!on);
   panel::next_box();
   section(i18n::tr("Trials"));
-  const bool smoothed = d.smooth_drawings && d.motion_engine == MotionEngine::Rife;
-  ImGui::BeginDisabled(d.motion_engine != MotionEngine::Rife || smoothed);
-  ImGui::Checkbox(i18n::tr("Keep poses (DRBA) with RIFE"), &d.keep_poses);
-  ImGui::EndDisabled();
-  panel::tip(
-      i18n::tr("Keep poses (DRBA) with RIFE"),
-      i18n::tr("Characters animated on twos keep their rhythm while the background moves. Speed: "
-               "slightly faster (held poses skip a pass). Quality impact: minor gain. Recommended: on. "
-               "RIFE only; Smooth held drawings replaces it."));
   pair_scale_checkbox(d);
   strong_middle_checkbox(d);
   panel::end_group();
