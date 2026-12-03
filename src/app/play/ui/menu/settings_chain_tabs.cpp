@@ -12,7 +12,7 @@
 #include "app/play/ui/menu/card_advice.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
-#include "app/play/ui/menu/settings_upscale_level.h"
+#include "app/play/ui/menu/settings_upscale_engine.h"
 #include "chain/plan/anime4k_choice.h"
 #include "chain/plan/model_choice.h"
 
@@ -206,7 +206,8 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Upscaling"));
   // Désactivé grise ce qui ne vaut que pour l'agrandissement.
   upscale_combo(d, choices);
-  sharp_checkbox(d, choices);
+  upscale_variant(d, choices);
+  lines_choice(d, choices);
   panel::check(i18n::tr("Restore line art"), d.restore_lines, kDefaults.restore_lines,
                {.body = i18n::tr(
                     "Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, "
