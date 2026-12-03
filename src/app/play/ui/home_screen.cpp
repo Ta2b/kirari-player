@@ -149,7 +149,7 @@ PlaySettings with_language(PlaySettings wanted) {
 // Qualité ; le moteur le confirme à l'ouverture d'une vidéo.
 bool native_span_here(const HomeScreen& h, bool tensorrt) {
   const GpuFacts gpu = gpu_facts(h.screen);
-  return h.options.span_native && kSpanFp8Here && tensorrt && gpu.vendor == GpuVendor::Nvidia &&
+  return h.options.span_native && tensorrt && gpu.vendor == GpuVendor::Nvidia &&
          span_native_presumed(gpu.name);
 }
 
@@ -184,7 +184,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .gpu_name = gpu_facts(h.screen).name,
       .vendor = gpu_facts(h.screen).vendor,
       .tensorrt_present = tensorrt_backend_present(h.catalog, h.paths),
-      .capability = rdna4 || (kSpanFp8Here && gpu_facts(h.screen).vendor == GpuVendor::Nvidia &&
+      .capability = rdna4 || (gpu_facts(h.screen).vendor == GpuVendor::Nvidia &&
                               span_fp8_presumed(gpu_facts(h.screen).name) &&
                               tensorrt_backend_present(h.catalog, h.paths))};
   const bool gmfss_supported = home_gmfss_supported(st, fp8_facts);
