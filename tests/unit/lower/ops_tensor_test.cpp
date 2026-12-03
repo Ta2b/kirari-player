@@ -323,3 +323,55 @@ TEST_CASE("ReduceMean : axes, keepdims et noop_with_empty_axes", "[lower][ops][s
   ModelBuilder noop(18);
   CHECK(run_node(noop, x, "ReduceMean", {"x"}, {attr_int("noop_with_empty_axes", 1)}).f == x.f);
 }
+
+// --- Opérations de TemporalFix ---
+
+TEST_CASE("CumSum : sens et exclusion, comme l'exemple d'ONNX", "[lower][ops][temporal]") {
+  const Value x = floats({1, 3}, {1, 2, 3});
+  const auto cum = [&](std::int64_t exclusive, std::int64_t reverse) {
+    ModelBuilder m;
+    m.initializer(tensor_i64("axis", {}, std::vector<std::int64_t>{1}));
+    return run_node(m, x, "CumSum", {"x", "axis"},
+                    {attr_int("exclusive", exclusive), attr_int("reverse", reverse)})
+        .f;
+  };
+  CHECK(cum(0, 0) == std::vector<float>{1, 3, 6});
+  CHECK(cum(1, 0) == std::vector<float>{0, 1, 3});
+  CHECK(cum(0, 1) == std::vector<float>{6, 5, 3});
+  CHECK(cum(1, 1) == std::vector<float>{5, 3, 0});
+}
+
+TEST_CASE("ReduceSum et ReduceL2 : axes en entrée ou en attribut", "[lower][ops][temporal]") {
+  const Value x = floats({1, 2, 2}, {3, 4, -6, 8});
+  ModelBuilder sum;
+  sum.ints("axes", {1});
+  const Value s = run_node(sum, x, "ReduceSum", {"x", "axes"}, {attr_int("keepdims", 0)});
+  CHECK(s.dims == Dims{1, 2});
+  CHECK(s.f == std::vector<float>{-3, 12});
+  ModelBuilder l2;
+  const Value n = run_node(l2, x, "ReduceL2", {"x"}, {attr_ints("axes", {2}), attr_int("keepdims", 1)});
+  CHECK(n.dims == Dims{1, 2, 1});
+  CHECK(n.f == std::vector<float>{5, 10});
+}
+
+TEST_CASE("Abs, Expand, Equal, Where, ConstantOfShape", "[lower][ops][temporal]") {
+  ModelBuilder abs;
+  CHECK(run_node(abs, floats({3}, {-1.5F, 0, 2}), "Abs", {"x"}).f == std::vector<float>{1.5F, 0, 2});
+  ModelBuilder expand;
+  expand.ints("shape", {2, 1, 3});
+  const Value e = run_node(expand, floats({2, 1}, {1, 2}), "Expand", {"x", "shape"});
+  CHECK(e.dims == Dims{2, 2, 3});
+  CHECK(e.f == std::vector<float>{1, 1, 1, 2, 2, 2, 1, 1, 1, 2, 2, 2});
+  // Equal en I64 (0 ou 1) que Where lit : la forme d'un Reshape -1 réécrite par l'export de PyTorch.
+  ModelBuilder logic;
+  logic.ints("minus", {-1, -1}).ints("fill", {4, 7});
+  logic.node("Equal", {"x", "minus"}, {"c"}).node("Where", {"c", "fill", "x"}, {"y"}).output("y");
+  logic.input("x", {2}, onnx::kInt64);
+  const Value w = execute1(build(logic), {{.name = "x", .value = ints({2}, {-1, 9})}});
+  CHECK(w.i == std::vector<std::int64_t>{4, 9});
+  ModelBuilder fill;
+  fill.ints("shape", {2, 3}).node("ConstantOfShape", {"shape"}, {"zeros"});  // 0.0 en float par défaut
+  const Value z = run_node(fill, floats({3}, {1, 2, 3}), "Add", {"x", "zeros"});
+  CHECK(z.dims == Dims{2, 3});
+  CHECK(z.f == std::vector<float>{1, 2, 3, 1, 2, 3});
+}

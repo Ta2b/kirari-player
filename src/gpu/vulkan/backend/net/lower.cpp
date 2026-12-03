@@ -1,5 +1,6 @@
-// Abaissement des opérations sans réglage : élément par élément, échantillonnage, réductions. Les
-// copies à pas et les pixels sont dans net/lower_copy.cpp, les convolutions dans net/lower_conv.cpp.
+// Abaissement des opérations sans réglage : élément par élément, échantillonnage, moyenne en fenêtre. Les
+// copies à pas et les pixels sont dans net/lower_copy.cpp, les réductions dans net/lower_reduce.cpp, les
+// convolutions dans net/lower_conv.cpp.
 #include "gpu/vulkan/backend/net/lower.h"
 
 #include <algorithm>
@@ -49,6 +50,8 @@ std::uint32_t activation_code(lower::OpKind op) {
       return 8;
     case lower::OpKind::FakeQuantInt8:
       return 9;
+    case lower::OpKind::Abs:
+      return 10;
     default:
       return 0;
   }
@@ -63,6 +66,7 @@ bool unary_kernel(lower::OpKind op) {
     case lower::OpKind::Tanh:
     case lower::OpKind::Clip:
     case lower::OpKind::Reciprocal:
+    case lower::OpKind::Abs:
     case lower::OpKind::FakeQuantE4M3:
     case lower::OpKind::FakeQuantInt8:
     case lower::OpKind::Cast:
@@ -74,6 +78,12 @@ bool unary_kernel(lower::OpKind op) {
     default:
       return false;
   }
+}
+
+// Les opérations de net/lower_reduce.cpp.
+bool reduction_kernel(lower::OpKind op) {
+  return op == lower::OpKind::ReduceMean || op == lower::OpKind::ReduceSum || op == lower::OpKind::ReduceL2 ||
+         op == lower::OpKind::CumSum;
 }
 
 }  // namespace
@@ -196,6 +206,7 @@ std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice
   if (!plain)
     return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
   if (unary_kernel(n.op)) return unary(index);
+  if (reduction_kernel(n.op)) return reduce(index);
   switch (n.op) {
     case lower::OpKind::Add:
     case lower::OpKind::Sub:
@@ -221,8 +232,8 @@ std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice
       return resize(index);
     case lower::OpKind::GridSample:
       return grid_sample(index);
-    case lower::OpKind::ReduceMean:
-      return reduce_mean(index);
+    case lower::OpKind::Expand:
+      return expand(index);
     case lower::OpKind::AveragePool:
       return average_pool(index);
     default:
@@ -391,37 +402,6 @@ std::expected<void, Refusal> Lowerer::grid_sample(std::size_t index) {
                attrs->padding == lower::GridPadding::Border ? 1U : 0U, attrs->align_corners ? 1U : 0U,
                attrs->grid_nchw ? 1U : 0U},
               {x->binding, g->binding, y->binding}, push, count_of(y->desc));
-  return {};
-}
-
-std::expected<void, Refusal> Lowerer::reduce_mean(std::size_t index) {
-  const lower::Node& n = graph_.nodes[index];
-  auto reduced = reduced_axes(graph_, n);
-  if (!reduced) return std::unexpected(reduced.error());
-  if (reduced->empty()) return unary(index);  // noop_with_empty_axes : une copie
-  auto x = bind(n.inputs[0]);
-  if (!x) return std::unexpected(x.error());
-  auto y = bind(n.outputs[0]);
-  if (!y) return std::unexpected(y.error());
-  if (y->desc.order != 0) return refuse_node(RefusalCode::ShapeInvalid, n, "sortie Nhwc16");
-  // La sortie vue avec 1 sur chaque axe réduit : keepdims ne change pas la mémoire.
-  std::array<std::uint32_t, 4> kept = dims_of(x->desc);
-  std::uint32_t mask = 0;
-  const std::size_t skip = 4 - reduced->size();
-  for (std::size_t k = 0; k < reduced->size(); ++k) {
-    if (!(*reduced)[k]) continue;
-    mask |= 1U << (skip + k);
-    kept[skip + k] = 1;
-  }
-  const Desc4 out{.n = kept[0], .c = kept[1], .h = kept[2], .w = kept[3], .order = 0, .cp = kept[1]};
-  const std::array tensors{*x, *y};
-  auto name = shader("net_reduce_mean", tensors);
-  if (!name) return std::unexpected(name.error());
-  std::vector<std::uint32_t> push;
-  put(push, x->desc);
-  put(push, out);
-  push.push_back(mask);
-  emit_linear(index, *name, {x->type, y->type}, {x->binding, y->binding}, push, count_of(out));
   return {};
 }
 

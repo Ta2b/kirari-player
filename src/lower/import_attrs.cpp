@@ -51,6 +51,19 @@ class AttrReader {
     return attr->ints;
   }
 
+  // Le tenseur d'un élément de ConstantOfShape.
+  std::expected<FillAttrs, Refusal> fill(std::string_view name) const {
+    const onnx::Attribute* attr = find(name);
+    if (attr == nullptr || !typed(*attr, AttributeType::Tensor) || attr->tensors.size() != 1)
+      return wrong_type(name);
+    auto value = tensor_value(attr->tensors[0]);
+    if (!value) return std::unexpected(value.error());
+    if (value->f.size() + value->i.size() != 1) return invalid("value n'a pas un seul élément");
+    return FillAttrs{.type = value->type,
+                     .f = value->f.empty() ? 0.0F : value->f[0],
+                     .i = value->i.empty() ? 0 : value->i[0]};
+  }
+
   std::unexpected<Refusal> unsupported(std::string_view detail) const {
     return std::unexpected(
         Refusal{RefusalCode::OnnxUnsupported, std::format("{} {} : {}", node_.op_type, node_.name, detail)});
@@ -267,10 +280,48 @@ std::expected<ImportedAttrs, Refusal> plain(std::expected<T, Refusal> attrs) {
   return ImportedAttrs{.attrs = Attrs{std::move(*attrs)}};
 }
 
+std::expected<ImportedAttrs, Refusal> reduce_attrs(const AttrReader& r, OpKind op, std::int64_t opset) {
+  auto keepdims = r.integer("keepdims", 1);
+  auto noop = r.integer("noop_with_empty_axes", 0);
+  if (!keepdims) return std::unexpected(keepdims.error());
+  if (!noop) return std::unexpected(noop.error());
+  // ReduceSum prend ses axes en entrée dès l'opset 13, les autres dès le 18.
+  const std::int64_t moved = op == OpKind::ReduceSum ? 13 : 18;
+  return with_moved(ReduceAttrs{.keepdims = *keepdims != 0, .noop_with_empty_axes = *noop != 0}, r, "axes",
+                    opset < moved);
+}
+
+std::expected<CumSumAttrs, Refusal> cum_sum_attrs(const AttrReader& r) {
+  auto exclusive = r.integer("exclusive", 0);
+  auto reverse = r.integer("reverse", 0);
+  if (!exclusive) return std::unexpected(exclusive.error());
+  if (!reverse) return std::unexpected(reverse.error());
+  return CumSumAttrs{.exclusive = *exclusive != 0, .reverse = *reverse != 0};
+}
+
+// Les réductions et les opérations de TemporalFix, hors de l'aiguillage principal ; nullopt pour les autres.
+std::optional<std::expected<ImportedAttrs, Refusal>> reduction_attrs(const AttrReader& r, OpKind op,
+                                                                     std::int64_t opset) {
+  switch (op) {
+    case OpKind::ReduceMean:
+    case OpKind::ReduceSum:
+    case OpKind::ReduceL2:
+      return reduce_attrs(r, op, opset);
+    case OpKind::CumSum:
+      return plain(cum_sum_attrs(r));
+    case OpKind::ConstantOfShape:
+      if (!r.has("value")) return ImportedAttrs{.attrs = FillAttrs{}};
+      return plain(r.fill("value"));
+    default:
+      return std::nullopt;
+  }
+}
+
 }  // namespace
 
 std::expected<ImportedAttrs, Refusal> import_attrs(OpKind op, const onnx::Node& node, std::int64_t opset) {
   const AttrReader r(node);
+  if (auto special = reduction_attrs(r, op, opset)) return std::move(*special);
   switch (op) {
     case OpKind::Conv:
     case OpKind::ConvTranspose:
@@ -310,14 +361,6 @@ std::expected<ImportedAttrs, Refusal> import_attrs(OpKind op, const onnx::Node& 
     case OpKind::Unsqueeze:
     case OpKind::Squeeze:
       return with_moved(NoAttrs{}, r, "axes", opset < 13);
-    case OpKind::ReduceMean: {
-      auto keepdims = r.integer("keepdims", 1);
-      auto noop = r.integer("noop_with_empty_axes", 0);
-      if (!keepdims) return std::unexpected(keepdims.error());
-      if (!noop) return std::unexpected(noop.error());
-      return with_moved(ReduceAttrs{.keepdims = *keepdims != 0, .noop_with_empty_axes = *noop != 0}, r,
-                        "axes", opset < 18);
-    }
     case OpKind::Shape: {
       auto start = r.integer("start", 0);
       auto end = r.integer("end", ShapeAttrs{}.end);
