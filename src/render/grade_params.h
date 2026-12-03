@@ -87,10 +87,9 @@ struct GradeSettings {
   int anime_contrast = 100;
   int anime_saturation = 100;
   int anime_highlights = 100;
-  double chroma_base = 0.0;  // préréglage : saturation en plus (0 : aucune)
-  double black_lo = 0.0;     // nits : vrai noir OLED sous ce seuil
-  double black_hi = 0.0;     // nits : fin du pied ; <= black_lo, la passe est sautée
-  bool true_black = false;   // vrai noir : passe black_lo / black_hi (OLED, ou forcé)
+  double black_lo = 0.0;    // nits : vrai noir OLED sous ce seuil
+  double black_hi = 0.0;    // nits : fin du pied ; <= black_lo, la passe est sautée
+  bool true_black = false;  // vrai noir : passe black_lo / black_hi (OLED, ou forcé)
   friend bool operator==(const GradeSettings&, const GradeSettings&) = default;
 };
 
@@ -135,9 +134,6 @@ struct GradeParams {
   double sdr_tm = 0.0;
   double tm_white = 233.0;
   double tm_top = 1000.0;
-  // Saturation en facteur (1 : identité) et pivot de la passe anime (nits).
-  double chroma = 1.0;
-  double pivot = 80.0;
   // Le look (LUT .cube, anime-hdr-look.hook) : intensité (0 : passe sautée), blanc de référence de la LUT en
   // nits, 1 si la LUT attend du PQ BT.2020 plutôt que du SDR BT.709.
   std::array<double, kLookSlots> look_mixes{};  // une intensité par LUT enchaînée, [0] la première

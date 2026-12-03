@@ -191,7 +191,7 @@ pl_hook_res LookTable::Impl::run(const pl_hook_params& params) {
   custom.compute = true;
   custom.compute_group_size[0] = 16;
   custom.compute_group_size[1] = 16;
-  custom.compute_shmem = sizeof(float) * 28 * 28;
+  custom.compute_shmem = sizeof(float) * (28 * 28 + 3 * 16 * 16);  // la tuile et ajl_n (vec3)
   pl_shader sh = pl_dispatch_begin(params.dispatch);
   if (!pl_shader_custom(sh, &custom)) {
     pl_dispatch_abort(params.dispatch, &sh);

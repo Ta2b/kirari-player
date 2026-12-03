@@ -357,13 +357,23 @@ std::string write_cube(const CubeLut& lut) {
 }
 
 bool look_is_pq(std::string_view name, std::string_view title) {
-  const auto has = [](std::string_view text, std::string_view word) {
-    std::string lowered(text);
-    lowered = core::ascii_lower(lowered);
-    return lowered.find(word) != std::string::npos;
-  };
-  for (const std::string_view text : {name, title})
-    if (has(text, "pq") || has(text, "hdr") || has(text, "2020")) return true;
+  // Des mots entiers, coupés sur tout ce qui n'est ni lettre ni chiffre : « ete_2020 » est une LUT SDR datée,
+  // « Resolve_ST2084_look » une LUT PQ.
+  constexpr std::array<std::string_view, 7> kWords{"pq",   "hdr",    "hdr10",  "st2084",
+                                                   "2084", "bt2020", "rec2020"};
+  for (const std::string_view text : {name, title}) {
+    const std::string lowered = core::ascii_lower(text);
+    std::size_t at = 0;
+    while (at < lowered.size()) {
+      const auto alnum = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; };
+      while (at < lowered.size() && !alnum(lowered[at])) ++at;
+      std::size_t end = at;
+      while (end < lowered.size() && alnum(lowered[end])) ++end;
+      if (std::ranges::find(kWords, std::string_view(lowered).substr(at, end - at)) != kWords.end())
+        return true;
+      at = end;
+    }
+  }
   return false;
 }
 
