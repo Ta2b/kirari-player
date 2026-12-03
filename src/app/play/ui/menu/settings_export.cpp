@@ -237,8 +237,19 @@ void rate_warning(media::Rational rate) {
 
 }  // namespace
 
-void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsChoices& choices,
-                std::vector<Input>& actions) {
+void export_button(ExportDraft& draft, std::vector<Input>& actions) {
+  if (!draft.ready) return;
+  const ExportDraft::Ready& ready = *draft.ready;
+  ImGui::BeginDisabled(ready.blocked);
+  // Un fichier existant n'est remplacé que sur un bouton qui le dit (P3.92).
+  if (ImGui::Button(ready.replace ? i18n::tr("Replace the file and export") : i18n::tr("Export"))) {
+    actions.emplace_back(StartExport{.job = ready.job});
+  }
+  ImGui::EndDisabled();
+}
+
+void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsChoices& choices) {
+  draft.ready.reset();
   if (choices.source_file.empty()) {  // l'écran d'accueil : aucune vidéo à exporter
     note(i18n::tr("Open a video: the export uses its settings and is named next to it."));
     return;
@@ -286,10 +297,10 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
     note(i18n::tr("Below the playback output, libplacebo scales down with its best filter (EWA Lanczos)."));
   }
 
+  // Le grade sous la taille, dans la même colonne : l'encodage, plus haut, tient seul l'autre.
+  grade_section(job, choices.source_hdr);
   panel::next_box();
   encoding_section(job, choices.source_fps);
-  panel::next_box();
-  grade_section(job, choices.source_hdr);
 
   panel::end_boxes();
   section(i18n::tr("File"));
@@ -337,14 +348,11 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
         i18n::tr("MP4 and MOV keep exact frame times, chapters and compatible audio, but no subtitles or "
                  "fonts. Use .mkv to keep everything. Esc cancels."));
   }
-  ImGui::BeginDisabled(!problem.empty() || size_problem.has_value());
-  // Un fichier existant n'est remplacé que sur un bouton qui le dit (P3.92).
-  if (ImGui::Button(seen.exists ? i18n::tr("Replace the file and export") : i18n::tr("Export"))) {
-    ExportJob start = job;
-    start.output = output;
-    actions.emplace_back(StartExport{.job = std::move(start)});
-  }
-  ImGui::EndDisabled();
+  ExportJob start = job;
+  start.output = output;
+  draft.ready = ExportDraft::Ready{.job = std::move(start),
+                                   .replace = seen.exists,
+                                   .blocked = !problem.empty() || size_problem.has_value()};
 
   panel::advanced_header();
   if (ImGui::Button(i18n::tr("Use the playback settings"))) job.chain = running;

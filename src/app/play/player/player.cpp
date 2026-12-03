@@ -65,6 +65,7 @@
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
+#include "app/play/ui/recent_list.h"
 #include "app/play/ui/ui.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/auto_config.h"
@@ -347,7 +348,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   auto screen = PlaceboScreen::open(screen_options(options, *saved, paths, title));
   if (!screen) return std::unexpected(std::move(screen.error()));
   allow_screensaver();
-  auto ui = PlayerUi::create((*screen)->window(), given ? core::to_utf8(options.file.filename()) : "", fonts);
+  auto ui = PlayerUi::create((*screen)->window(), given ? recent_title(options.file) : "", fonts);
   if (!ui) return std::unexpected(std::move(ui.error()));
   note_ignored_keys((*ui)->controls());
   if (!settle_given_probe(given_probe, **screen, **ui, options.file, given, unreadable_why)) return {};
@@ -502,9 +503,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         saved = std::move(*reread);
         i18n::set_language(interface_language(saved->language));
       }
-      SDL_SetWindowTitle((*screen)->window(),
-                         std::format("kirari — {}", core::to_utf8(file.filename())).c_str());
-      (*ui)->set_title(core::to_utf8(file.filename()));
+      SDL_SetWindowTitle((*screen)->window(), std::format("kirari — {}", recent_title(file)).c_str());
+      (*ui)->set_title(recent_title(file));
     }
     note_crash_stage(std::format("ouverture de {}", core::to_utf8(file.filename())));  // B39-10
     PlayOptions file_options = options;

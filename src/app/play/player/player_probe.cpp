@@ -11,6 +11,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/ui/recent_list.h"
 #include "app/play/ui/ui.h"
 #include "app/play/ui/visible_error.h"
 #include "core/log.h"
@@ -82,8 +83,8 @@ bool settle_given_probe(std::optional<GivenProbe>& probe, PlaceboScreen& screen,
   if (!video && video.error().code == RefusalCode::Cancelled) return false;
   if (video) {
     given = std::move(*video);
-    SDL_SetWindowTitle(screen.window(), std::format("kirari — {}", core::to_utf8(file.filename())).c_str());
-    ui.set_title(core::to_utf8(file.filename()));
+    SDL_SetWindowTitle(screen.window(), std::format("kirari — {}", recent_title(file)).c_str());
+    ui.set_title(recent_title(file));
     return true;
   }
   // Lancé depuis le gestionnaire de fichiers (« Ouvrir avec »), sans terminal : un refus silencieux ne dirait

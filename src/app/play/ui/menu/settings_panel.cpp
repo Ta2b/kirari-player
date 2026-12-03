@@ -205,7 +205,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
     }
     case Page::Export: {
       export_experimental_note();
-      export_tab(*export_, running, choices, actions);
+      export_tab(*export_, running, choices);
       break;
     }
   }
@@ -286,11 +286,19 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
     const ImVec2 lo = ImGui::GetItemRectMin();
     const ImVec2 hi = ImGui::GetItemRectMax();
     const float gap = ImGui::GetStyle().ItemSpacing.x * 3.0F;
-    toast_slot_ = {
-        .left = hi.x + gap,
-        .top = lo.y,
-        .right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x,
-        .bottom = hi.y};
+    float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+    // Le bouton Exporter, calé à droite du pied : visible sans faire défiler la page (D16).
+    if (kPages[static_cast<std::size_t>(page_)].id == Page::Export && export_->ready) {
+      const char* label =
+          export_->ready->replace ? i18n::tr("Replace the file and export") : i18n::tr("Export");
+      const float width = ImGui::CalcTextSize(label).x + 2.0F * ImGui::GetStyle().FramePadding.x;
+      right -= width;
+      ImGui::SameLine();
+      ImGui::SetCursorScreenPos(ImVec2(right, lo.y));
+      export_button(*export_, actions);
+      right -= gap;
+    }
+    toast_slot_ = {.left = hi.x + gap, .top = lo.y, .right = right, .bottom = hi.y};
   }
   ImGui::PopItemWidth();
 
