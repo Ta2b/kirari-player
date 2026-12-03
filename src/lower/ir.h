@@ -99,9 +99,12 @@ enum class OpKind : std::uint8_t {
   CumSum,
   ReduceSum,
   ReduceL2,
+  // GMFSS (docs/interpolation.md) : signe des grilles et répétition des grilles de coordonnées.
+  Neg,
+  Tile,
 };
 // La dernière valeur de OpKind : la borne des artefacts relus (gpu/vulkan/backend/net/artifact.cpp).
-inline constexpr OpKind kLastOpKind = OpKind::ReduceL2;
+inline constexpr OpKind kLastOpKind = OpKind::Tile;
 
 // La grille d'un arrondi de Conv (ConvAttrs::in_quant et out_quant).
 enum class QuantGrid : std::uint8_t { E4m3, Int8 };
@@ -276,10 +279,10 @@ struct PoolAttrs {
   bool count_include_pad = false;
 };
 
-using Attrs = std::variant<NoAttrs, ConvAttrs, ConvTransposeAttrs, LeakyReluAttrs, AxisAttrs, SplitAttrs,
-                           ReshapeAttrs, TransposeAttrs, ShapeAttrs, CastAttrs, ModAttrs, BlockAttrs,
-                           PadAttrs, ResizeAttrs, GridSampleAttrs, ReduceAttrs, PoolAttrs, CumSumAttrs,
-                           FillAttrs>;
+using Attrs =
+    std::variant<NoAttrs, ConvAttrs, ConvTransposeAttrs, LeakyReluAttrs, AxisAttrs, SplitAttrs, ReshapeAttrs,
+                 TransposeAttrs, ShapeAttrs, CastAttrs, ModAttrs, BlockAttrs, PadAttrs, ResizeAttrs,
+                 GridSampleAttrs, ReduceAttrs, PoolAttrs, CumSumAttrs, FillAttrs>;
 
 struct Node {
   std::string name;

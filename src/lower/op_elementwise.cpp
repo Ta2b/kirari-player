@@ -111,6 +111,8 @@ float activate(const Node& node, float x, float lo, float hi) {
       return 1.0F / x;
     case OpKind::Abs:
       return std::fabs(x);
+    case OpKind::Neg:
+      return -x;
     case OpKind::Clip:
       return std::fmin(std::fmax(x, lo), hi);
     default:  // Identity
@@ -204,7 +206,8 @@ Inferred infer_unary(const Node& node, std::span<const Operand> in) {
     if (!attrs) return std::unexpected(attrs.error());
     return std::vector<OutputInfo>{{.type = (*attrs)->to, .dims = *x.dims}};
   }
-  if (node.op != OpKind::Identity) {
+  // Neg vaut aussi pour les entiers des formes.
+  if (node.op != OpKind::Identity && !(node.op == OpKind::Neg && x.type == DataType::I64)) {
     if (auto ok = expect_float(node, x, "l'entrée"); !ok) return std::unexpected(ok.error());
   }
   if (node.op == OpKind::Clip) {
@@ -226,6 +229,11 @@ Evaluated eval_unary(const Node& node, std::span<const Value* const> in, std::sp
     return std::vector<Value>{std::move(*out)};
   }
   if (node.op == OpKind::Identity) return std::vector<Value>{x};
+  if (x.type == DataType::I64) {  // Neg d'entiers (infer_unary n'en laisse pas d'autre)
+    Value out = make_output(outs[0]);
+    for (std::size_t k = 0; k < x.i.size(); ++k) out.i[k] = -x.i[k];
+    return std::vector<Value>{std::move(out)};
+  }
 
   auto lo = clip_bound(node, in, 1, -std::numeric_limits<float>::infinity());
   auto hi = clip_bound(node, in, 2, std::numeric_limits<float>::infinity());
