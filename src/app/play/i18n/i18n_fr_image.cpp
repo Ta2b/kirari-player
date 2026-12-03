@@ -30,16 +30,13 @@ constexpr std::array kImageTabs{
     Entry{"Steady", "Stable"},
     Entry{"Highest rate", "Maximale"},
     Entry{
-        "When the card can't render every refresh, Steady shows each frame for the same number of refreshes "
-        "(a lower but even rate); Highest rate keeps as many frames as possible, at uneven intervals, which "
-        "can "
-        "look like stutter. No effect with VRR. Recommended: Steady.",
-        "Quand la carte ne calcule pas une image à chaque rafraîchissement, Stable montre chaque image "
-        "pendant "
-        "le même nombre de rafraîchissements (une cadence plus basse mais régulière) ; Maximale garde le "
-        "plus "
-        "d'images possible, à intervalles irréguliers, ce qui peut se voir comme des saccades. Sans effet en "
-        "VRR. Recommandé : Stable."},
+        "Each frame stays on screen for the same number of refreshes: a lower but even rate. Recommended.",
+        "Chaque image reste à l'écran le même nombre de rafraîchissements : un débit plus bas mais régulier. "
+        "Recommandé."},
+    Entry{"As many frames as possible, at uneven intervals, which can look like stutter.",
+          "Le plus d'images possible, à intervalles irréguliers, ce qui peut ressembler à des saccades."},
+    Entry{"What to show when the card can't render every refresh. No effect with VRR.",
+          "Ce qu'on montre quand la carte ne rend pas chaque rafraîchissement. Sans effet avec le VRR."},
     Entry{"If the card can't keep up for about 10 s, interpolation stops for this video and upscaling "
           "keeps running, instead of stuttering. Recommended: on. Auto only.",
           "Si la carte ne suit pas pendant environ 10 s, l'interpolation s'arrête pour cette vidéo et "
@@ -90,7 +87,6 @@ constexpr std::array kImageTabs{
     Entry{"Greyed out: the video is already HDR, it is shown without the anime grade.",
           "Grisé : la vidéo est déjà en HDR, elle s'affiche sans le grade anime."},
     Entry{"Auto", "Auto"},
-    Entry{"Pacing", "Cadence"},
     Entry{"Frame rate", "Images par seconde"},
     Entry{"HDR when the system is in HDR and the display is bright enough (350 nits). Recommended.",
           "HDR quand le système est en HDR et que l'écran est assez lumineux (350 nits). Recommandé."},
@@ -218,6 +214,7 @@ constexpr std::array kImageTabs{
           "Sans VRR, le mouvement peut vibrer à fréquence fixe."},
     Entry{"Light", "Légère"},
     Entry{"Strong", "Forte"},
+    Entry{"As encoded", "Comme encodé"},
     Entry{"Stability", "Stabilité"},
     Entry{"Temporal stabilization", "Stabilisation temporelle"},
     Entry{"Removes the shimmer from one frame to the next (fizzling lines, crawling textures, flickering "
@@ -231,14 +228,18 @@ constexpr std::array kImageTabs{
           "aussi les tout petits mouvements. Vitesse : environ la moitié de l'agrandissement, car elle "
           "travaille à demi-taille en gardant tout le détail ; sans TensorRT (Vulkan), elle tourne sans "
           "fusion et coûte davantage. Recommandé : Désactivée, ou Normale sur une carte RTX."},
-    Entry{"Full-size stabilization", "Stabilisation à pleine taille"},
-    Entry{"Runs the temporal stabilization on the full working picture instead of half size: it also "
-          "steadies the finest grain and lines, for about four times the cost (about twice upscaling). "
-          "Recommended: off, except on a high-end RTX card with interpolation low.",
-          "Fait tourner la stabilisation temporelle sur toute l'image de travail au lieu de la demi-taille : "
-          "elle stabilise aussi le grain et les traits les plus fins, pour environ quatre fois le coût (à "
-          "peu près deux fois l'agrandissement). Recommandé : désactivée, sauf sur une carte RTX haut de "
-          "gamme avec peu d'interpolation."},
+    Entry{"Stabilization size", "Taille de la stabilisation"},
+    Entry{"Half size", "Demi-taille"},
+    Entry{"Full size", "Pleine taille"},
+    Entry{"The size at which the stabilization works.", "La taille où travaille la stabilisation."},
+    Entry{"Works at half size and keeps the full detail. Recommended.",
+          "Travaille à demi-taille et garde tout le détail. Recommandé."},
+    Entry{
+        "Also steadies the finest grain and lines, for about four times the cost (about twice upscaling). "
+        "Only for a high-end RTX card with interpolation low.",
+        "Stabilise aussi le grain et les traits les plus fins, pour environ quatre fois le coût (à peu près "
+        "deux fois l'agrandissement). Seulement pour une carte RTX haut de gamme avec peu "
+        "d'interpolation."},
     Entry{"temporal stabilization turns off", "la stabilisation temporelle s'arrête"},
     Entry{"temporal stabilization loads (built the first time for this size)",
           "la stabilisation temporelle se charge (construite la première fois pour cette taille)"},

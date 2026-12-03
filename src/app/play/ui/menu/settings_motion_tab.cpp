@@ -457,17 +457,16 @@ void keep_up_checkbox(PlaySettings& d) {
 // En Auto, la cadence quand la carte ne tient pas chaque rafraîchissement
 // (FreeInputs::steady).
 void pacing_combo(PlaySettings& d) {
-  const char* shown = d.steady_pacing ? i18n::tr("Steady") : i18n::tr("Highest rate");
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Frame pacing")).c_str(), shown)) {
-    if (ImGui::Selectable(i18n::tr("Steady"), d.steady_pacing)) d.steady_pacing = true;
-    if (ImGui::Selectable(i18n::tr("Highest rate"), !d.steady_pacing)) d.steady_pacing = false;
-    ImGui::EndCombo();
-  }
-  panel::tip(
-      i18n::tr("Frame pacing"),
-      i18n::tr("When the card can't render every refresh, Steady shows each frame for the same number "
-               "of refreshes (a lower but even rate); Highest rate keeps as many frames as possible, at "
-               "uneven intervals, which can look like stutter. No effect with VRR. Recommended: Steady."));
+  const std::array<panel::Option<bool>, 2> modes{{
+      {true, i18n::tr("Steady"),
+       i18n::tr("Each frame stays on screen for the same number of refreshes: a lower but even rate. "
+                "Recommended.")},
+      {false, i18n::tr("Highest rate"),
+       i18n::tr("As many frames as possible, at uneven intervals, which can look like stutter.")},
+  }};
+  panel::choice(i18n::tr("Frame pacing"), d.steady_pacing, kDefaults.steady_pacing, std::span(modes),
+                {.body = i18n::tr("What to show when the card can't render every refresh. No effect with "
+                                  "VRR.")});
 }
 
 // Le multiplicateur de l'export : toujours fixe, indépendant de l'écran.
@@ -581,7 +580,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
     cubic_warp_checkbox(d);
     ImGui::EndDisabled();
     panel::next_box();
-    section(exporting ? i18n::tr("Frame rate") : i18n::tr("Pacing"));
+    section(i18n::tr("Frame rate"));
     ImGui::BeginDisabled(!on);
     if (exporting) {
       multiplier_combo(d, choices.source_fps);

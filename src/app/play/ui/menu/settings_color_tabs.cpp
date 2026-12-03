@@ -20,35 +20,32 @@ using panel::note;
 using panel::section;
 using render::grade_limits::kAnimePercent;
 
+namespace {
+// Les valeurs par défaut du grade : un curseur qui s'en écarte s'écrit en gras.
+const render::GradeSettings kGradeDefaults = PlaySettings{}.grade_values;
+}  // namespace
+
 // --- Vidéo > Général : sortie ---
 
 void output_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Output"));
-  // Trois choix courts : des boutons accolés, tous visibles (HdrMode : Auto, On, Off dans cet ordre).
-  const std::array<const char*, 3> names{i18n::tr("Auto"), i18n::tr("On"), i18n::tr("Off")};
-  int chosen = static_cast<int>(d.hdr_mode);
-  if (panel::segmented(i18n::tr("HDR"), chosen, static_cast<int>(PlaySettings{}.hdr_mode), names))
-    d.hdr_mode = static_cast<HdrMode>(chosen);
-  const std::array<panel::ChoiceLine, 3> lines{{
-      {.name = names[0],
-       .text = i18n::tr("HDR when the system is in HDR and the display is bright enough (350 nits). "
-                        "Recommended.")},
-      {.name = names[1], .text = i18n::tr("HDR whenever the system is in HDR.")},
-      {.name = names[2], .text = i18n::tr("SDR, even on an HDR display.")},
+  const std::array<panel::Option<HdrMode>, 3> modes{{
+      {HdrMode::Auto, i18n::tr("Auto"),
+       i18n::tr("HDR when the system is in HDR and the display is bright enough (350 nits). Recommended.")},
+      {HdrMode::On, i18n::tr("On"), i18n::tr("HDR whenever the system is in HDR.")},
+      {HdrMode::Off, i18n::tr("Off"), i18n::tr("SDR, even on an HDR display.")},
   }};
-  panel::tip(i18n::tr("HDR"),
-             i18n::tr("The picture sent to the display. HDR needs HDR turned on in the system."),
-             panel::Apply::Live, {}, lines);
+  panel::choice(
+      i18n::tr("HDR"), d.hdr_mode, PlaySettings{}.hdr_mode, std::span(modes),
+      {.body = i18n::tr("The picture sent to the display. HDR needs HDR turned on in the system.")});
   note(choices.hdr_output ? i18n::tr("Now: HDR10.") : i18n::tr("Now: SDR."));
 }
 
 // Un curseur en % du grade anime (100 % : la méthode telle que réglée), qui efface le panneau tant qu'il est
 // tenu.
-void percent_slider(const char* label, int& value, const char* body) {
-  const std::string id = panel::left(label);
-  panel::slider_int(id.c_str(), &value, kAnimePercent.lo, kAnimePercent.hi, std::format("{} %", value));
-  panel::live_preview();
-  panel::tip(label, body);
+void percent_slider(const char* label, int& value, int reference, const char* body) {
+  panel::slider(label, value, reference, kAnimePercent.lo, kAnimePercent.hi, std::format("{} %", value),
+                {.body = body});
 }
 
 static void colors_section(PlaySettings& d, bool source_hdr) {
@@ -65,13 +62,13 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
     return;
   }
   panel::cell();
-  percent_slider(i18n::tr("Saturation"), g.anime_saturation,
+  percent_slider(i18n::tr("Saturation"), g.anime_saturation, kGradeDefaults.anime_saturation,
                  i18n::tr("Color intensity. Recommended: 100 %."));
   panel::cell();
-  percent_slider(i18n::tr("Contrast"), g.anime_contrast,
+  percent_slider(i18n::tr("Contrast"), g.anime_contrast, kGradeDefaults.anime_contrast,
                  i18n::tr("Gap between dark and bright areas. Recommended: 100 %."));
   panel::cell();
-  percent_slider(i18n::tr("Highlights"), g.anime_highlights,
+  percent_slider(i18n::tr("Highlights"), g.anime_highlights, kGradeDefaults.anime_highlights,
                  i18n::tr("Brightness of lights and glints. Recommended: 100 %."));
   panel::cell();
   grade_slider(i18n::tr("Deep blacks"), g.shadows, render::grade_limits::kShadows);
