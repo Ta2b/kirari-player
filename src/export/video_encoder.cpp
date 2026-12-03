@@ -203,7 +203,8 @@ void hdr_side_data(AVCodecContext& c, const HdrMetadata& hdr) {
       mastering->white_point[1] = rational(hdr.white_xy[1]);
       mastering->max_luminance = rational(hdr.max_luminance);
       mastering->min_luminance = rational(hdr.min_luminance);
-      mastering->has_primaries = 1;
+      // Une source qui ne donne que la luminance laisse des primaires à zéro : ne pas les annoncer.
+      mastering->has_primaries = hdr.primaries_xy[0] > 0.0F && hdr.white_xy[0] > 0.0F ? 1 : 0;
       mastering->has_luminance = 1;
     }
   }
