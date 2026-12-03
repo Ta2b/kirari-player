@@ -8,6 +8,7 @@
 #include <format>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <imgui.h>
 
@@ -263,13 +264,23 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
     ImGui::EndCombo();
   }
   ImGui::EndDisabled();
-  panel::tip(i18n::tr("Interpolation"),
-             std::string(i18n::tr(
-                 "Adds frames between the video's own frames for smoother motion, as many as the display "
-                 "and the graphics card allow. DistilDRBA v2 lite keeps the rhythm of the animation; RIFE "
-                 "4.22 lite is the lightest; RIFE 4.25 is the most precise RIFE.")) +
-                 " " + advice_line(choices, interpolation_level_advice),
-             panel::Apply::Reload);
+  // Chaque niveau proposé, expliqué dans l'infobulle de la liste, du plus léger au plus lourd.
+  std::vector<std::string> names;
+  std::vector<std::string> texts;
+  for (const InterpChoice& choice : kInterpLevels) {
+    if (!level_present(choice, choices)) continue;
+    names.push_back(level_name(choice.level));
+    texts.push_back(motion_description(choice));
+  }
+  std::vector<panel::ChoiceLine> lines;
+  for (std::size_t i = 0; i < names.size(); ++i) lines.push_back({.name = names[i], .text = texts[i]});
+  const std::string body =
+      std::string(
+          i18n::tr("Adds frames between the video's own frames for smoother motion, as many as the "
+                   "display and the graphics card allow. Listed roughly from lightest to heaviest; each "
+                   "model has its strengths, the heaviest is not best everywhere.")) +
+      " " + advice_line(choices, interpolation_level_advice);
+  panel::tip(i18n::tr("Interpolation"), body, panel::Apply::Reload, {}, lines);
 }
 
 // Les options de GMFSS, dans l'Avancé de l'onglet.
