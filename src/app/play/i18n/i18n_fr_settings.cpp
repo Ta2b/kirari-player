@@ -179,17 +179,14 @@ constexpr std::array kSettingsPages{
         "minutes per model and size): it compares our kernels against them when loading and "
         "falls back on them if our kernels are refused. With it, the weights go straight "
         "into our kernels: no build, no waiting at first launch, but no TensorRT fallback "
-        "either. DistilDRBA needs Balanced precision and a 1920×1088 input; with a 1080p "
-        "video, turn off 720p motion estimation.",
+        "either. DistilDRBA needs Balanced precision.",
         "RIFE, DistilDRBA et GMFSS tournent déjà sur nos propres noyaux CUDA. Sans cette option, le lecteur "
         "construit quand même les plans TensorRT de ces modèles la première fois (quelques minutes par "
         "modèle "
         "et par taille) : il s’en sert au chargement pour vérifier nos noyaux, et comme secours si nos "
         "noyaux "
         "sont refusés. Avec elle, les poids vont directement dans nos noyaux : aucune construction, aucune "
-        "attente au premier lancement, mais plus de secours TensorRT. DistilDRBA demande le cran Équilibre "
-        "et "
-        "une entrée de 1920×1088 ; sur une vidéo 1080p, désactivez l’estimation du mouvement en 720p."},
+        "attente au premier lancement, mais plus de secours TensorRT. DistilDRBA demande le cran Équilibre."},
     Entry{"Surface white", "Blanc des surfaces"},
     Entry{"Saturation", "Saturation"},
     Entry{"Scaler", "Filtre"},

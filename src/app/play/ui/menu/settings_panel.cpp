@@ -38,14 +38,15 @@ using panel::kWarn;
 
 // Les onglets, dans l'ordre de l'écran ; les catégories se déduisent du changement de `category` (ADR 0012,
 // à la manière de Dolphin) : Général, Vidéo, Audio, Langues, Export.
-constexpr std::array<SettingsPage, 9> kPages{{
+constexpr std::array<SettingsPage, 10> kPages{{
     {Page::Application, "General",
      "Application"},                             // langue, épisode suivant, mises à jour, lecteur par défaut
     {Page::Statistics, "General", "On screen"},  // FPS, statistiques
     {Page::VideoGeneral, "Video", "General"},    // préréglage, moteur, sortie HDR
     {Page::Upscaling, "Video", "Upscaling"},
     {Page::Interpolation, "Video", "Interpolation"},
-    {Page::Image, "Video", "Image"},  // couleurs, HDR ; LUT et grade en avancé
+    {Page::Image, "Video", "Image"},      // couleurs, HDR ; LUT et grade en avancé
+    {Page::Engines, "Video", "Engines"},  // moteur, carte ; dossier et moteurs construits en avancé
     {Page::Audio, "Audio", "Audio"},
     {Page::Languages, "Languages", "Languages"},  // langues préférées, sous-titres
     {Page::Export, "Export", "Export"},
@@ -160,15 +161,9 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
       break;
     }
     case Page::VideoGeneral: {
-      video_general_page(draft_, choices, actions, engine_draft_);
+      video_general_page(draft_, choices, actions);
       panel::advanced_header();
-      if (panel::begin_boxes()) {
-        panel::next_box();
-        display_section(draft_, choices);
-        panel::next_box();
-        engines_advanced(choices, draft_.engines_dir, engines_folder_);
-        panel::end_boxes();
-      }
+      display_section(draft_, choices);
       // Une ligne de la calibration appliquée l'est tout de suite, sans « Appliquer » : c'est ce qu'on a
       // demandé.
       if (!machine_) machine_ = std::make_unique<MachineNote>();
@@ -190,6 +185,13 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
     }
     case Page::Image: {
       image_page(draft_, choices);
+      break;
+    }
+    case Page::Engines: {
+      // Le moteur en haut ; en avancé, le dossier et les moteurs construits.
+      engine_section(choices, engine_draft_, actions, draft_.gpu, draft_.experimental.rife_cuda_direct);
+      panel::advanced_header();
+      engines_advanced(choices, draft_.engines_dir, engines_folder_);
       break;
     }
     case Page::Audio: {
@@ -220,7 +222,7 @@ void SettingsPanel::measure_pending(const PlaySettings& running, const SettingsC
     pending_cost_ = pending.cost;
     reason = pending.reason;
   }
-  // Un autre moteur choisi dans Vidéo > Général : la vidéo se rouvre avec lui, au même endroit.
+  // Un autre moteur choisi dans Vidéo > Moteurs : la vidéo se rouvre avec lui, au même endroit.
   if (engine_draft_ && engine_draft_ != choices.engine_in_use) {
     const std::string engine =
         i18n::tr_format("the engine changes to {} (built the first time for each model and size)",

@@ -1,4 +1,4 @@
-// Les onglets Général > Application, Général > Statistiques et Vidéo > Général (settings_pages.h).
+// Les onglets Général > Application, Général > À l'écran et Vidéo > Général (settings_pages.h).
 #include "app/play/ui/menu/settings_pages.h"
 
 #include <algorithm>
@@ -178,16 +178,13 @@ void statistics_page(PlaySettings& d) {
 
 // --- Vidéo > Général ---
 
-void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
-                        std::optional<core::EngineId>& engine_draft) {
+void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions) {
   stages_note(choices, actions);
-  // Le préréglage et le moteur, puis la sortie, côte à côte ; les couleurs sont dans l'onglet Image, les FPS
+  // Le préréglage et la sortie, côte à côte ; le moteur a son onglet, les couleurs sont dans Image, les FPS
   // dans Général > À l'écran.
   if (panel::begin_boxes()) {
     panel::next_box();
     preset_section(d, choices);
-    panel::next_box();
-    engine_section(choices, engine_draft, actions, d.gpu, d.experimental.rife_cuda_direct);
     panel::next_box();
     output_section(d, choices);
     panel::end_boxes();

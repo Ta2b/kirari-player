@@ -8,9 +8,13 @@ pack, que le lecteur ne chargeait pas, sont retirés depuis la 0.10.0.
 ## Provenance
 - Ajoutés au dépôt le 2026-10-31, sur instruction directe de son propriétaire (Ta2b), depuis l'archive
   « HDR LUT ver.9.1.zip » qu'il a fournie.
-- **Auteur d'origine et licence : non indiqués dans l'archive** (elle ne contenait que 55 fichiers `.cube`,
-  sans readme ni licence). Le propriétaire du dépôt répond de leur redistribution. À compléter ici, avec le nom
-  de l'auteur et sa licence, dès qu'ils sont connus ; si l'auteur s'oppose à cette redistribution, retirer ce dossier.
+- **Source retrouvée** : la chaîne YouTube d'étalonnage HDR d'anime liée aux comptes X ColourHdr et AnimeHdr ;
+  la description de la vidéo https://www.youtube.com/watch?v=sV4jdh3voXo (mise à jour du 21 septembre 2025)
+  donne le lien de téléchargement « download HDR LUTs ver.9.1 » (DaVinci Resolve Studio 20, ST 2084, BT.2020).
+- **Licence : aucune.** La description ne donne ni licence ni autorisation de redistribuer. Le propriétaire du
+  dépôt répond de leur redistribution en attendant une autorisation écrite de l'auteur (contact donné dans la
+  description de la vidéo) ; si l'auteur s'y oppose, retirer ce dossier et faire télécharger les fichiers depuis
+  son lien.
 
 ## Usage dans le lecteur
 Ce sont des LUT d'HDR (étalonnées pour des codes PQ BT.2020) : le lecteur les applique en sortie HDR et coupe la pile
