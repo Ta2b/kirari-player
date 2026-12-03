@@ -36,6 +36,12 @@ class BuildProgress {
   // La fraction à afficher à cet instant, 0 à 1 ; 1 seulement une fois finie.
   float fraction(std::int64_t now_us) const;
   double elapsed_seconds(std::int64_t now_us) const;
+  // Le temps restant estimé, comme la copie de fichiers de Windows ou 7-Zip : au départ la durée attendue
+  // (constructions passées), puis, dès que les étapes du moniteur disent l'avancement, de plus en plus la
+  // vitesse observée (écoulé ÷ fraction), pondérée par la fraction faite. L'estimation peut donc remonter
+  // quand une étape lente commence ; 0 une fois la durée estimée dépassée ou la construction finie.
+  double remaining_seconds(std::int64_t now_us) const;
+  bool stepped() const { return stepped_; }
   // Plus d'une fois et demie la durée attendue (B24-08) : la barre à 99 % ne dirait plus rien, l'écran
   // passe à la barre sans pourcentage, avec le temps écoulé dans le détail.
   bool overdue(std::int64_t now_us) const {

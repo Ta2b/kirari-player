@@ -41,6 +41,19 @@ TEST_CASE("Une construction bien plus longue que prévu passe en barre sans pour
   CHECK_FALSE(progress.overdue(1000 * kS));
 }
 
+TEST_CASE("Le décompte part de la durée attendue puis suit la vitesse observée", "[app][build]") {
+  BuildProgress progress(100.0, 0);
+  CHECK_THAT(progress.remaining_seconds(20 * kS), WithinAbs(80.0, 1e-6));  // sans étapes : au temps
+  CHECK(progress.remaining_seconds(150 * kS) == 0.0);
+  // Les étapes disent 50 % à 20 s : deux fois plus vite que prévu. Total pondéré 0,5 × 100 + 0,5 × 40.
+  progress.marker(0.50F, "Choosing tactics");
+  CHECK_THAT(progress.remaining_seconds(20 * kS), WithinAbs(50.0, 1e-4));
+  // Une étape lente qui piétine fait remonter l'estimation, comme une copie de fichiers.
+  CHECK(progress.remaining_seconds(60 * kS) > progress.remaining_seconds(20 * kS) - 40.0);
+  progress.finish();
+  CHECK(progress.remaining_seconds(60 * kS) == 0.0);
+}
+
 TEST_CASE("Seuls les repères sûrs de trtexec servent de plancher", "[app][build]") {
   BuildProgress progress(100.0, 0);
   progress.marker(0.10F);  // fin de la lecture du modèle

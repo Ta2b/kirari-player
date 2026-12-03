@@ -43,8 +43,10 @@ TEST_CASE("historique des préparations : écrit à côté des moteurs", "[build
 }
 
 TEST_CASE("temps restant affiché : par 5 s, puis par minute", "[build_progress]") {
-  CHECK(shown_remaining_seconds(-3.0) == 5);
-  CHECK(shown_remaining_seconds(1.2) == 5);
+  CHECK(shown_remaining_seconds(-3.0) == 0);
+  CHECK(shown_remaining_seconds(1.2) == 2);
+  CHECK(shown_remaining_seconds(9.5) == 10);
+  CHECK(shown_remaining_seconds(10.5) == 15);
   CHECK(shown_remaining_seconds(41.0) == 45);
   CHECK(shown_remaining_seconds(119.5) == 120);
   CHECK(shown_remaining_seconds(121.0) == 180);

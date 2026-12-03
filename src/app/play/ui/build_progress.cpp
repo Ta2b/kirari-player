@@ -139,6 +139,18 @@ float BuildProgress::fraction(std::int64_t now_us) const {
   return std::max(marker_, static_cast<float>(std::min(shaped, 0.99)));
 }
 
+double BuildProgress::remaining_seconds(std::int64_t now_us) const {
+  if (finished_) return 0.0;
+  const double elapsed = elapsed_seconds(now_us);
+  double total = expected_s_;
+  // Sous 5 %, la vitesse observée ne dit encore rien (lecture du modèle, premières tactiques).
+  if (stepped_ && marker_ >= 0.05F) {
+    const double done = marker_;
+    total = (1.0 - done) * expected_s_ + done * (elapsed / done);
+  }
+  return std::max(total - elapsed, 0.0);
+}
+
 // --- Constructions passées ---
 
 std::optional<PastBuild> read_build_log(std::string_view text) {
