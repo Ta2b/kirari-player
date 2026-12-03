@@ -64,6 +64,18 @@ void pan_lock_checkbox(PlaySettings& d) {
 
 // --- Précision du mouvement ---
 
+// Pourquoi le réglage est grisé, ou vide s'il s'applique. GMFSS ne réduit son mouvement qu'en CUDA natif
+// direct : sous TensorRT, son GMFlow garde la taille du graphe.
+std::string_view motion_precision_refusal(const PlaySettings& d, bool already_small) {
+  const bool gmfss = d.motion_engine == MotionEngine::Gmfss;
+  if (d.motion_engine == MotionEngine::DistilDrba || d.motion_engine == MotionEngine::Rife || gmfss) {
+    if (already_small) return i18n::tr("working resolution below 1080p");
+    if (gmfss && !d.experimental.rife_cuda_direct) return i18n::tr("GMFSS with Always use native CUDA only");
+    return {};
+  }
+  return i18n::tr("RIFE, DistilDRBA or GMFSS only");
+}
+
 // Un seul réglage pour le mouvement estimé moins grand : Pleine (la taille de travail),
 // 720p (motion_720p, toutes les paires), ou 720p et les paires rapides de RIFE à demi-taille (pair_scale en
 // plus). Actif à partir de 1080 lignes de travail : en dessous, l'écart avec 720p est trop faible pour valoir
@@ -72,10 +84,7 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
   const bool already_small = choices.source_height > 0 &&
                              chain_work_size(d, choices.source_width, choices.source_height).height < 1080;
   const bool rife = d.motion_engine == MotionEngine::Rife;
-  const bool motion_warp = rife || d.motion_engine == MotionEngine::DistilDrba;
-  const std::string_view why = !motion_warp    ? std::string_view(i18n::tr("RIFE or DistilDRBA only"))
-                               : already_small ? std::string_view(i18n::tr("working resolution below 1080p"))
-                                               : std::string_view();
+  const std::string_view why = motion_precision_refusal(d, already_small);
   const std::array<const char*, 3> names{i18n::tr("Full"), i18n::tr("720p"),
                                          i18n::tr("720p, lighter on fast motion")};
   const std::size_t now = d.pair_scale ? 2 : d.motion_720p ? 1 : 0;
@@ -116,7 +125,9 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
   panel::tip(
       i18n::tr("Motion precision"),
       i18n::tr("Estimates motion on a smaller copy of the picture to save card time; the in-between frames "
-               "keep the working size. From 1080p of work, with RIFE and DistilDRBA."),
+               "keep the working size. From 1080p of work, with RIFE, DistilDRBA and GMFSS (GMFSS with "
+               "Always use native "
+               "CUDA)."),
       panel::Apply::Reload, why, lines);
 }
 
