@@ -32,4 +32,12 @@ inline bool motion_off_for_rate(const ChainSettings& s, double fps) {
   return s.rife_factor >= 2 && !anime_rate(fps);
 }
 
+// Le demi-flot de GMFSS calcule le mouvement sur des images de moitié moins de lignes : sous une taille de
+// travail de 720 lignes, il le calcule sous 360 lignes, où le flot se perd (aberrations constatées par
+// Tatoub, décembre 2026, surtout sur les textes). Il n'y est pas pris : la paire au flot entier le remplace.
+inline constexpr int kGmfssHalfFlowMinHeight = 720;
+inline bool gmfss_half_flow_fits(int work_height) {
+  return work_height >= kGmfssHalfFlowMinHeight;
+}
+
 }  // namespace kirari::app::play

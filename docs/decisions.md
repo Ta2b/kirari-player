@@ -10,6 +10,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | Un seul HDR : le grade anime ; sortie HDR ou SDR qui suit le système ; pas de profils ; menu à la manière de Dolphin | ADR 0012 |
 | Le lecteur s'appelle Kirari Player (`kirari`) | ADR 0016 |
 | Refonte en quatre étages (nets, kernels, io, chain) ; plan et cibles | ADR 0017 |
+| Demi-flot de GMFSS jamais sous 720 lignes de travail (mouvement sous 360 lignes : flot perdu, aberrations sur les textes ; constaté par Tatoub) ; `gmfss_half_flow_fits`, `source_fit.h` | 3 décembre 2026 |
 | RTX HDR, Maxine et TrueHDR retirés : le HDR vient du grade, le même partout | ex-ADR 0001 |
 | SPAN une fois par image source ; le warp déforme les images agrandies | ex-ADR 0002 |
 | Un seul mode Auto : Rapide par défaut (N images constant par plan), Stable au choix | ex-ADR 0003, 0010 |
