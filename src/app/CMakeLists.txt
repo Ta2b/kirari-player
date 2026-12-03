@@ -56,7 +56,7 @@ kirari_add_module(app
     play/ui/menu/settings_chain_tabs.cpp play/ui/menu/settings_color_tabs.cpp play/ui/menu/settings_engines.cpp
     play/ui/menu/settings_export.cpp play/ui/menu/settings_history.cpp play/ui/menu/settings_languages.cpp
     play/ui/menu/settings_motion_tab.cpp play/ui/menu/settings_pages.cpp play/ui/menu/settings_panel.cpp
-    play/ui/menu/settings_sound.cpp play/ui/menu/settings_system.cpp play/ui/menu/settings_upscale_level.cpp
+    play/ui/menu/settings_sound.cpp play/ui/menu/settings_system.cpp play/ui/menu/settings_upscale_engine.cpp
     # i18n/ : les traductions
     play/i18n/i18n.cpp play/i18n/i18n_fr.cpp play/i18n/i18n_fr_image.cpp play/i18n/i18n_fr_menu.cpp
     play/i18n/i18n_fr_messages.cpp play/i18n/i18n_fr_settings.cpp play/i18n/i18n_fr_sound.cpp
