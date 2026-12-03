@@ -207,7 +207,6 @@ constexpr std::array kMenuTexts{
         "minor gain. Recommended: on. RIFE only.",
         "Les images intermédiaires gardent des traits plus fins, pour quelques pour cent de vitesse. Vitesse "
         ": environ −3 %. Impact sur la qualité : gain mineur. Recommandé : activé. RIFE seulement."},
-    Entry{"GMFSS", "GMFSS"},
     Entry{"Motion precision", "Précision du mouvement"},
     Entry{"Full", "Pleine"},
     Entry{"720p", "720p"},

@@ -101,17 +101,27 @@ const ExportDraft::PathCheck& checked_path(ExportDraft& draft, const std::filesy
 
 // --- Chaîne et encodage ---
 
+// Un en-tête repliable neutre : l'accent plein le rendait plus voyant que le bouton Exporter.
+bool neutral_header(const char* label) {
+  ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(1.0F, 1.0F, 1.0F, 0.06F));
+  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(1.0F, 1.0F, 1.0F, 0.10F));
+  ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(1.0F, 1.0F, 1.0F, 0.14F));
+  const bool open = ImGui::CollapsingHeader(label);
+  ImGui::PopStyleColor(3);
+  return open;
+}
+
 // La chaîne de l'export : les onglets Agrandissement et Interpolation, sans les limites de l'écran.
 void chain_headers(ExportJob& job, const SettingsChoices& choices) {
   SettingsChoices chain_choices = choices;
   chain_choices.display_hz = 0.0;
-  if (ImGui::CollapsingHeader(i18n::tr("Upscaling"))) {
+  if (neutral_header(i18n::tr("Upscaling"))) {
     ImGui::PushID("export-image");
     image_tab(job.chain, chain_choices);
     upscale_advanced(job.chain, chain_choices);
     ImGui::PopID();
   }
-  if (ImGui::CollapsingHeader(i18n::tr("Interpolation"))) {
+  if (neutral_header(i18n::tr("Interpolation"))) {
     ImGui::PushID("export-fluidity");
     fluidity_tab(job.chain, chain_choices, true);
     motion_advanced(job.chain, chain_choices, true);
@@ -235,7 +245,8 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   const ExportSize source{.width = choices.source_width, .height = choices.source_height};
   const ExportSize chain = chain_output(job.chain, source.width, source.height);
 
-  // La taille et l'encodage côte à côte, comme chez Dolphin ; la chaîne et le fichier prennent la largeur.
+  // La taille et l'encodage côte à côte, comme chez Dolphin, puis le fichier et son bouton ; la chaîne,
+  // réglée comme la lecture par défaut, passe dans l'Avancé.
   if (!panel::begin_boxes()) return;
   panel::next_box();
   section(i18n::tr("Resolution"));
@@ -267,11 +278,6 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   grade_section(job, choices.source_hdr);
 
   panel::end_boxes();
-  ImGui::Spacing();
-  if (ImGui::Button(i18n::tr("Use the playback settings"))) job.chain = running;
-  note(i18n::tr("Same engines and settings as playback, with no skipped frame."));
-  chain_headers(job, choices);
-
   section(i18n::tr("File"));
   const media::Rational rate = export_rate(choices.source_rate, export_factor(job.chain, choices.source_fps));
   if (rate.den > 0 && rate.num > 60 * rate.den) {
@@ -331,6 +337,11 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
     actions.emplace_back(StartExport{.job = std::move(start)});
   }
   ImGui::EndDisabled();
+
+  panel::advanced_header();
+  if (ImGui::Button(i18n::tr("Use the playback settings"))) job.chain = running;
+  note(i18n::tr("Same engines and settings as playback, with no skipped frame."));
+  chain_headers(job, choices);
 }
 
 }  // namespace kirari::app::play

@@ -167,7 +167,7 @@ constexpr std::array kSettingsPages{
           "and export.",
           "Donne plus de marge aux lueurs qui ressortent de leur voisinage. S’applique en lecture et à "
           "l’export."},
-    Entry{"Fast GMFlow (test)", "GMFlow rapide (essai)"},
+    Entry{"Fast GMFlow", "GMFlow rapide"},
     Entry{"Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
           "Turning it off restores the stricter quality check.",
           "Essaie l’estimateur de mouvement rapide de GMFSS. Le mouvement peut différer légèrement. "
