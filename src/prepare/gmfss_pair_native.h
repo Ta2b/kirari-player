@@ -7,7 +7,7 @@
 // La structure est celle du code de la roue, relevée une fois et tenue ici en table, comme pour le GridNet
 // (gmfss_native.h). Le FeatureNet n'est lu qu'une fois : les deux images passent par les mêmes poids.
 //
-// Les poids se lisent dans une paire FP16 (gmfss_fortuna_union_pair.onnx, ou _s05) : ils y sont les mêmes à
+// Les poids se lisent dans une paire FP16 (gmfss_fortuna_union_pair.onnx) : ils y sont les mêmes à
 // toutes les échelles du flot.
 #pragma once
 

@@ -298,7 +298,6 @@ std::vector<Entry> make_schema() {
       value("interpolation", "steady_slow_pans", A::Reload, field(&C::pan_lock)),
       value("interpolation", "sharper_warp", A::Reload, field(&C::cubic_warp)),
       value("interpolation", "motion_at_720p", A::Reload, field(&C::motion_720p)),
-      value("interpolation", "gmfss_half_flow", A::Varies, field(&C::gmfss_half_flow)),
       value("interpolation", "lighter_fast_pairs", A::Reload, field(&C::pair_scale)),
       value("interpolation", "fewer_fast_passes", A::Live, field(&C::strong_middle)),
       value("interpolation", "rife_fused", A::Reload, field(&C::rife_fused)),

@@ -59,11 +59,11 @@ inline constexpr int kGmflowStemK = 160;  // les 147 produits de la 7 × 7 sur t
 
 // Normalisation des trois plans d'entrée FP16. Le banc peut ranger la normalisation dans les poids et le
 // biais de la 7 × 7 (kFolded). La normalisation à la lecture (kNormalizeF16) garde les poids ONNX.
-enum class GmflowStemInput { kFolded, kNormalizeF16, kAlreadyNormalized };
+enum class GmflowStemInput { kFolded, kNormalizeF16 };
 
 // Le squelette : CNNEncoder de GMFlow (num_output_scales = 2). pad est la moyenne FP16 par plan, utilisée
 // comme valeur de bord en kFolded. Avec des poids ONNX d'origine, le halo vaut zéro. La normalisation se
-// fait dans le stem en kNormalizeF16, ou à la réduction de l'image en kAlreadyNormalized.
+// fait dans le stem en kNormalizeF16.
 struct GmflowBackbone {
   std::array<float, 3> pad{};
   float epsilon = 1e-5F;  // des InstanceNorm, toutes sans paramètres

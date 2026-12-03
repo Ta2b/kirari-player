@@ -79,10 +79,6 @@ jobs:
           python -m zipfile -e "$RUNNER_TEMP/$GMFSS_WHEEL" "$RUNNER_TEMP/gmfss"
           package="$RUNNER_TEMP/gmfss/vsgmfss_fortuna"
           python -I tools/gmfss/export_gmfss.py "$package" --model union --out out
-          python -I tools/gmfss/export_gmfss.py "$package" --model union --scale 0.5 \
-            --width 256 --height 256 --out "$RUNNER_TEMP/gmfss-s05"
-          cmp out/gmfss_fortuna_union_fusion.onnx "$RUNNER_TEMP/gmfss-s05/gmfss_fortuna_union_s05_fusion.onnx"
-          cp "$RUNNER_TEMP/gmfss-s05/gmfss_fortuna_union_s05_pair.onnx" out/
           licences=tools/gmfss/licenses
           {
             cat "$licences/ORIGINES.txt"

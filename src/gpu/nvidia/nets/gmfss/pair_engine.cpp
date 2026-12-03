@@ -133,7 +133,7 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
     std::span<const std::byte> pair, const prepare::GmfssPairNets& nets, int h, int w, cudaStream_t stream,
     bool feature_reuse, bool fast) {
   auto flow = GmflowPairFlowNet::create(pair, h, w, fast);
-  // GMFlow rapide n'existe qu'en 1080p au demi-flot sur Ada : ailleurs, le GMFlow natif ordinaire.
+  // GMFlow rapide n'existe que sur Ada : ailleurs, le GMFlow natif ordinaire.
   if (!flow && fast) flow = GmflowPairFlowNet::create(pair, h, w, false);
   if (!flow) return std::unexpected(std::move(flow.error()));
   std::string error;
