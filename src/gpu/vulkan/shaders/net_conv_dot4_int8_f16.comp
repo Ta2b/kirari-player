@@ -1,0 +1,168 @@
+#version 450
+// Conv 2D INT8 par produits scalaires de quatre octets (VK_KHR_shader_integer_dot_product, Vulkan 1.3), pour
+// les cartes sans matrices coopératives qui les accélèrent : RDNA 1 et 2 (sauf Navi 10), GTX 16, Pascal. Même
+// Conv que net_conv_coopmat_int8.glsl (entrée float16 en Nhwc16 divisée par IN_Q et arrondie à l'entier
+// saturé, poids entiers et échelle par canal, sommes entières exactes, même épilogue), sans tuiles : chaque
+// invocation calcule PIX pixels voisins d'une ligne pour un bloc de 16 canaux de sortie. Les poids sont
+// rangés par l'hôte en [prise][16 canaux d'entrée][canal de sortie][16 octets] (net/conv_low_bit.cpp,
+// dot4_weights), un uvec4 par canal de sortie et par paquet de 16 canaux d'entrée, identique pour tout le
+// groupe de travail. Référence : lower/op_window.cpp (eval_conv).
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_spirv_intrinsics : require
+#define KIRARI_NET_F16
+#include "net_activation.glsl"
+#include "net_tensor.glsl"
+
+layout(local_size_x_id = 31) in;
+
+layout(constant_id = 0) const uint TX = 0;
+layout(constant_id = 1) const uint TY = 0;
+layout(constant_id = 2) const uint TR = 0;
+layout(constant_id = 3) const uint LX = 0;
+layout(constant_id = 4) const uint LY = 0;
+layout(constant_id = 5) const uint LR = 0;
+layout(constant_id = 6) const uint CXP = 16;
+layout(constant_id = 7) const uint CYP = 16;
+layout(constant_id = 8) const uint CRP = 16;
+layout(constant_id = 9) const uint N = 1;
+layout(constant_id = 10) const uint CIN = 1;
+layout(constant_id = 11) const uint HIN = 1;
+layout(constant_id = 12) const uint WIN = 1;
+layout(constant_id = 13) const uint COUT = 1;
+layout(constant_id = 14) const uint HOUT = 1;
+layout(constant_id = 15) const uint WOUT = 1;
+layout(constant_id = 16) const uint KH = 1;
+layout(constant_id = 17) const uint KW = 1;
+layout(constant_id = 18) const uint SH = 1;
+layout(constant_id = 19) const uint SW = 1;
+layout(constant_id = 20) const uint DH = 1;
+layout(constant_id = 21) const uint DW = 1;
+layout(constant_id = 22) const uint PT = 0;
+layout(constant_id = 23) const uint PL = 0;
+layout(constant_id = 24) const uint GROUPS = 1;
+layout(constant_id = 25) const uint ACT = 0;
+layout(constant_id = 26) const float ALPHA = 0.0;
+layout(constant_id = 27) const float LO = 0.0;
+layout(constant_id = 28) const float HI = 0.0;
+layout(constant_id = 29) const uint RESIDUAL = 0;
+layout(constant_id = 30) const uint PIX = 1;
+layout(constant_id = 32) const uint SPACE = 0;      // DepthToSpace fondu : blocs de SPACE × SPACE
+layout(constant_id = 33) const uint SPACE_CRD = 0;  // 1 : ordre CRD, 0 : DCR
+layout(constant_id = 34) const float IN_Q = 1.0;    // échelle de l'entrée (> 0, toujours)
+layout(constant_id = 35) const float OUT_Q = 0.0;   // > 0 : résultat arrondi à la grille INT8
+
+const uint NT = (COUT + 15u) / 16u;
+const uint NP = NT * 16u;
+const uint CSTEPS = (CIN + 15u) / 16u;  // paquets de 16 canaux d'entrée par prise
+
+layout(std430, binding = 0) readonly buffer Source {
+  uvec4 v[];
+}
+src4;
+layout(std430, binding = 1) readonly buffer Weights {
+  uvec4 v[];
+}
+weights4;
+layout(std430, binding = 2) readonly buffer Bias {
+  float v[];
+}
+bias;
+layout(std430, binding = 3) readonly buffer Slope {
+  float v[];
+}
+slope;
+KIRARI_NET_BUFFER(4, res, readonly)
+KIRARI_NET_BUFFER(5, dst, writeonly)
+
+// OpSDot (SPV_KHR_integer_dot_product) sur quatre octets signés rangés dans un mot : format
+// PackedVectorFormat 4x8Bit (0), capacités DotProduct et DotProductInput4x8BitPacked. Par les intrinsèques
+// SPIR-V, que tout glslang connaît, plutôt que GL_EXT_integer_dot_product, absent des glslc d'Ubuntu.
+spirv_instruction(extensions = ["SPV_KHR_integer_dot_product"], capabilities = [ 6019, 6018 ],
+                  id = 4450) int sdot4(int a, int b, spirv_literal int packed_format);
+
+// Les demi-flottants d'un uvec4 (huit canaux) divisés par IN_Q, ceux d'indice ≥ valid nuls, en octets INT8
+// (complément à deux) : deux mots de quatre octets.
+uvec2 quantize8(uvec4 v, uint valid) {
+  uvec2 bytes = uvec2(0u);
+  for (uint k = 0u; k < 4u; ++k) {
+    vec2 h = unpackHalf2x16(v[k]);
+    uint lo = 2u * k < valid ? uint(int(round_int8(h.x / IN_Q))) & 0xFFu : 0u;
+    uint hi = 2u * k + 1u < valid ? uint(int(round_int8(h.y / IN_Q))) & 0xFFu : 0u;
+    bytes[k / 2u] |= (lo | (hi << 8u)) << (16u * (k % 2u));
+  }
+  return bytes;
+}
+
+// x au pixel (y, x) et au canal c, pour la porte de SPAN (sortie de la forme de x), non arrondi.
+float source_at(uint n, uint c, uint y, uint x) {
+  uint e = ((n * HIN + y) * WIN + x) * CXP + c;
+  vec2 h = unpackHalf2x16(src4.v[e / 8u][(e % 8u) / 2u]);
+  return (e & 1u) == 0u ? h.x : h.y;
+}
+
+void main() {
+  const uint sb = SPACE > 1u ? SPACE : 1u;
+  const TDesc yd = TDesc(N, COUT / (sb * sb), HOUT * sb, WOUT * sb, LY, CYP);
+  const TDesc rd = TDesc(N, COUT, HOUT, WOUT, LR, CRP);
+  uint ox0 = gl_GlobalInvocationID.x * PIX;
+  uint oy = gl_WorkGroupID.y;
+  uint n = gl_WorkGroupID.z / NT;
+  uint first_out = (gl_WorkGroupID.z % NT) * 16u;
+  if (ox0 >= WOUT) return;
+
+  // acc[p * 16 + o] : pixel ox0 + p, canal first_out + o.
+  int acc[PIX * 16u];
+  for (uint a = 0u; a < PIX * 16u; ++a) acc[a] = 0;
+  for (uint ky = 0u; ky < KH; ++ky) {
+    int iy = int(oy * SH + ky * DH) - int(PT);
+    if (iy < 0 || iy >= int(HIN)) continue;
+    for (uint kx = 0u; kx < KW; ++kx) {
+      int ix[PIX];
+      bool inside[PIX];
+      bool any = false;
+      for (uint p = 0u; p < PIX; ++p) {
+        ix[p] = int((ox0 + p) * SW + kx * DW) - int(PL);
+        inside[p] = ix[p] >= 0 && ix[p] < int(WIN) && ox0 + p < WOUT;
+        any = any || inside[p];
+      }
+      if (!any) continue;
+      uint tap = ky * KW + kx;
+      for (uint cs = 0u; cs < CSTEPS; ++cs) {
+        uint c = cs * 16u;
+        // Les 16 canaux de chaque pixel en quatre mots de quatre octets.
+        uvec4 a[PIX];
+        for (uint p = 0u; p < PIX; ++p) {
+          a[p] = uvec4(0u);
+          if (!inside[p]) continue;
+          uint base = (((n * HIN + uint(iy)) * WIN + uint(ix[p])) * CXP + c) / 8u;
+          uvec2 lo = quantize8(src4.v[base], CIN - c);
+          uvec2 hi = CIN - c > 8u ? quantize8(src4.v[base + 1u], CIN - c - 8u) : uvec2(0u);
+          a[p] = uvec4(lo, hi);
+        }
+        uint row = (tap * CSTEPS + cs) * NP + first_out;
+        for (uint o = 0u; o < 16u; ++o) {
+          uvec4 w = weights4.v[row + o];
+          for (uint p = 0u; p < PIX; ++p) {
+            acc[p * 16u + o] += sdot4(int(a[p].x), int(w.x), 0) + sdot4(int(a[p].y), int(w.y), 0) +
+                                sdot4(int(a[p].z), int(w.z), 0) + sdot4(int(a[p].w), int(w.w), 0);
+          }
+        }
+      }
+    }
+  }
+
+  for (uint p = 0u; p < PIX; ++p) {
+    uint ox = ox0 + p;
+    if (ox >= WOUT) break;
+    for (uint o = 0u; o < 16u; ++o) {
+      uint co = first_out + o;
+      if (co >= COUT) break;
+      float v = float(acc[p * 16u + o]) * bias.v[NP + co] + bias.v[co];
+      if (OUT_Q > 0.0) v = round_int8(v / OUT_Q) * OUT_Q;
+      if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
+      v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
+      if (RESIDUAL == 2u) v *= source_at(n, co, oy, ox) + KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
+      KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), v)
+    }
+  }
+}

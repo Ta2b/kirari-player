@@ -41,8 +41,9 @@ struct Features {
   // Avec le modèle mémoire activé, toute portée Device (atomiques de block_diff, flow_max) exige cette
   // fonction : les deux vont ensemble, ou aucune des deux.
   bool vulkan_memory_model_device_scope = false;
-  bool cooperative_matrix = false;  // VK_KHR_cooperative_matrix (unités matricielles)
-  bool float8_matrix = false;       // VK_EXT_shader_float8 : matrices coopératives FP8 (RDNA 4)
+  bool cooperative_matrix = false;   // VK_KHR_cooperative_matrix (unités matricielles)
+  bool float8_matrix = false;        // VK_EXT_shader_float8 : matrices coopératives FP8 (RDNA 4)
+  bool integer_dot_product = false;  // Vulkan 1.3 : produits scalaires entiers (net_conv_dot4_int8)
 };
 
 // Adresse PCI d'un appareil (VK_EXT_pci_bus_info).
@@ -82,7 +83,9 @@ struct DeviceCaps {
   VkDeviceSize min_storage_buffer_alignment = 0;
   std::uint32_t max_image_dimension_2d = 0;
   // Présentes sur l'appareil, sans être activées par le socle.
-  bool cooperative_matrix = false;      // VK_KHR_cooperative_matrix
+  bool cooperative_matrix = false;  // VK_KHR_cooperative_matrix
+  // Produits scalaires de quatre octets signés rangés dans un mot exécutés par le matériel (Vulkan 1.3).
+  bool int_dot4_accelerated = false;
   std::vector<std::string> extensions;  // extensions activées sur le VkDevice
 };
 
