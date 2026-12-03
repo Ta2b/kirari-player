@@ -55,7 +55,6 @@ constexpr std::array kMenuTexts{
           "details can merge into black. Recommended: Auto.",
           "Sur un OLED, les zones presque noires deviennent vraiment noires : des noirs plus profonds, sans "
           "voile gris. Les détails les plus sombres peuvent se fondre dans le noir. Recommandé : Auto."},
-    Entry{"the Vulkan engine is not in use", "le moteur Vulkan n'est pas utilisé"},
     Entry{"upscaling is off", "l'agrandissement est désactivé"},
     Entry{"stabilization is off", "la stabilisation est désactivée"},
     Entry{"the display is not an OLED", "l'écran n'est pas un OLED"},
@@ -200,15 +199,6 @@ constexpr std::array kMenuTexts{
           "NVIDIA RTX, Vulkan ailleurs."},
     Entry{"Opens the engines screen. Playback resumes at the same spot.",
           "Ouvre l'écran des moteurs. La lecture reprend au même endroit."},
-    Entry{"Lets the Vulkan upscaler use reduced precision where the player finds no visible difference; "
-          "elsewhere it keeps full precision and nothing changes, as with the current SPAN models. Turn it "
-          "off only if you see banding or artifacts. Speed: up to about 2× on upscaling, none with the "
-          "current SPAN models. Quality impact: imperceptible. Recommended: on.",
-          "Laisse l'agrandissement Vulkan calculer en précision réduite là où le lecteur ne trouve pas de "
-          "différence visible ; ailleurs il garde la pleine précision et rien ne change, ce qui est le cas "
-          "des modèles SPAN actuels. À couper seulement si des aplats en escalier ou des défauts "
-          "apparaissent. Vitesse : jusqu'à environ 2× sur l'agrandissement, aucun gain avec les modèles SPAN "
-          "actuels. Impact sur la qualité : imperceptible. Recommandé : activé."},
     Entry{"Prepares these engines again.", "Prépare de nouveau ces moteurs."},
     Entry{
         "In-between frames keep finer lines, for a few percent of speed. Speed: about −3 %. Quality impact: "

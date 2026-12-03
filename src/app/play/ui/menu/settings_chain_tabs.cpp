@@ -117,6 +117,44 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
   return changed;
 }
 
+// La précision sous Vulkan, dans la même liste que les crans de NVIDIA : Équilibre laisse la porte du moteur
+// prendre le FP16 là où la perte ne se voit pas (fast_precision, gpu::kStrictPrecision), Qualité garde la
+// pleine précision partout. Rend vrai si le choix a changé.
+bool vulkan_precision(PlaySettings& d) {
+  const std::string balanced =
+      std::format("{} · {}", i18n::tr_view(label(PrecisionTier::Balanced)), i18n::tr("FP16 where invisible"));
+  const std::string quality = std::format("{} · FP32", i18n::tr_view(label(PrecisionTier::Quality)));
+  bool changed = false;
+  bool open = false;
+  {
+    const panel::BoldIf bold(d.fast_precision != kDefaults.fast_precision);
+    open = ImGui::BeginCombo(panel::left(i18n::tr("Precision")).c_str(),
+                             d.fast_precision ? balanced.c_str() : quality.c_str());
+  }
+  if (open) {
+    if (ImGui::Selectable(balanced.c_str(), d.fast_precision) && !d.fast_precision) {
+      d.fast_precision = true;
+      changed = true;
+    }
+    if (ImGui::Selectable(quality.c_str(), !d.fast_precision) && d.fast_precision) {
+      d.fast_precision = false;
+      changed = true;
+    }
+    ImGui::EndCombo();
+  }
+  changed = panel::reset_on_right_click(d.fast_precision, kDefaults.fast_precision) || changed;
+  const std::array<panel::ChoiceLine, 2> lines{{
+      {.name = balanced,
+       .text = i18n::tr("Reduced precision where the player finds no visible difference, full precision "
+                        "elsewhere. Up to about 2× faster; none with the current SPAN models. "
+                        "Recommended.")},
+      {.name = quality, .text = i18n::tr("Full precision everywhere. Only if you see banding or artifacts.")},
+  }};
+  panel::tip(i18n::tr("Precision"), i18n::tr("How precisely the Vulkan engine computes the networks."),
+             panel::Apply::Restart, {}, lines);
+  return changed;
+}
+
 // --- Onglet Agrandissement ---
 
 void image_tab(PlaySettings& d, const SettingsChoices& choices) {
@@ -227,12 +265,16 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
                     "upscaling). Recommended: off, except on a high-end RTX card with interpolation low."),
        .apply = panel::Apply::Reload,
        .unavailable = panel::unless(d.temporal_fix != TemporalFix::Off, i18n::tr("stabilization is off"))});
-  if (choices.span_tiers.quality && !anime4k_size(d.model)) {
+  // Une seule commande Précision : les crans de nos noyaux sous NVIDIA, la porte FP16 sous Vulkan.
+  const bool vulkan = !choices.engine_in_use || *choices.engine_in_use == core::EngineId::Vulkan;
+  if (vulkan) {
+    vulkan_precision(d);
+  } else if (choices.span_tiers.quality && !anime4k_size(d.model)) {
     TierSupport tiers = choices.span_tiers;
     // Les recettes quantifiées ne sont pas des options du lecteur stable.
     tiers.performance = false;
     ImGui::BeginDisabled(!upscale_on(d, choices));
-    precision_combo(i18n::tr("SPAN precision"), d.span_precision, tiers);
+    precision_combo(i18n::tr("Precision"), d.span_precision, tiers);
     ImGui::EndDisabled();
   }
 }

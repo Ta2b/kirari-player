@@ -188,7 +188,17 @@ constexpr std::array kImageTabs{
           "Au-delà de ×5, DistilDRBA calcule plus que RIFE : RIFE 4.22 lite est plus léger."},
     Entry{"RIFE model", "Modèle RIFE"},
     Entry{"Resolution", "Résolution"},
-    Entry{"SPAN precision", "Précision de SPAN"},
+    Entry{"Precision", "Précision"},
+    Entry{"FP16 where invisible", "FP16 là où rien ne se voit"},
+    Entry{
+        "Reduced precision where the player finds no visible difference, full precision elsewhere. Up to "
+        "about 2× faster; none with the current SPAN models. Recommended.",
+        "Précision réduite là où le lecteur ne trouve aucune différence visible, pleine précision ailleurs. "
+        "Jusqu'à environ 2× plus rapide ; rien avec les modèles SPAN actuels. Recommandé."},
+    Entry{"Full precision everywhere. Only if you see banding or artifacts.",
+          "Pleine précision partout. Seulement si vous voyez des aplats en escalier ou des défauts."},
+    Entry{"How precisely the Vulkan engine computes the networks.",
+          "La précision avec laquelle le moteur Vulkan calcule les réseaux."},
     Entry{"Source (no downscale)", "Source (sans réduction)"},
     Entry{"Source, no downscale ({})", "Source, sans réduction ({})"},
     Entry{"Fixed ({})", "Fixe ({})"},

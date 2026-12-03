@@ -177,21 +177,8 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
   ImGui::PopStyleColor();
 }
 
-void engines_advanced(const SettingsChoices& choices, std::string& engines_dir, FolderField& folder,
-                      bool& fast_precision) {
+void engines_advanced(const SettingsChoices& choices, std::string& engines_dir, FolderField& folder) {
   section(i18n::tr("Engines"));
-  // La porte du moteur Vulkan (gpu::kStrictPrecision, net_gate.h) : float16 gardé quand la perte ne se voit
-  // pas. Sans effet sous un autre moteur : grisée.
-  const bool vulkan = !choices.engine_in_use || *choices.engine_in_use == core::EngineId::Vulkan;
-  panel::check(
-      i18n::tr("Speed before precision (Vulkan)"), fast_precision, PlaySettings{}.fast_precision,
-      {.body = i18n::tr(
-           "Lets the Vulkan upscaler use reduced precision where the player finds no visible difference; "
-           "elsewhere it keeps full precision and nothing changes, as with the current SPAN models. Turn "
-           "it off only if you see banding or artifacts. Speed: up to about 2× on upscaling, none with "
-           "the current SPAN models. Quality impact: imperceptible. Recommended: on."),
-       .apply = panel::Apply::Restart,
-       .unavailable = panel::unless(vulkan, i18n::tr("the Vulkan engine is not in use"))});
   install_folder_row(choices, engines_dir, folder);
   if (ImGui::TreeNodeEx(i18n::tr("Built engines"), ImGuiTreeNodeFlags_SpanAvailWidth)) {
     if (choices.engines.empty()) note(i18n::tr("No engine built yet."));
