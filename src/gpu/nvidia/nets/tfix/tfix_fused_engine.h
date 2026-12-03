@@ -54,6 +54,10 @@ class TfixEncoderEngine final : public Engine {
   static std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> load(
       nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const TfixFusedKey& key,
       const std::shared_ptr<SharedActivations>& shared);
+  // « Toujours utiliser CUDA natif » : les noyaux natifs seuls, sommes f16, sans moteur TensorRT ni essai.
+  static std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> load_direct(
+      const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
+      const std::shared_ptr<SharedActivations>& shared);
 
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
@@ -98,6 +102,11 @@ class TfixWindowEngine final : public Engine {
   static std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> load(
       nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const TfixFusedKey& key,
       const std::shared_ptr<SharedActivations>& shared);
+  // « Toujours utiliser CUDA natif » : les noyaux natifs seuls, sommes f16, sans moteur TensorRT ni essai ;
+  // la même fenêtre de zéros au chargement.
+  static std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> load_direct(
+      const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
+      const std::shared_ptr<SharedActivations>& shared);
   ~TfixWindowEngine() override;
   TfixWindowEngine(const TfixWindowEngine&) = delete;
   TfixWindowEngine& operator=(const TfixWindowEngine&) = delete;
@@ -133,6 +142,8 @@ class TfixWindowEngine final : public Engine {
                                                           std::span<const Tensor> inputs, const Tensor& out);
   std::expected<void, Refusal> run(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena);
   std::expected<void, Refusal> use_zone(const std::shared_ptr<SharedActivations>& zone);
+  // Trois passes d'une fenêtre de zéros à la fin du chargement (exécution à froid, capture, rejeu).
+  std::expected<void, Refusal> warm_up(const std::shared_ptr<SharedActivations>& shared);
   std::expected<void, Refusal> follow_zone(const std::shared_ptr<SharedActivations>& arena);
   std::size_t scratch_offset_for(SharedActivations& zone);
 

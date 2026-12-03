@@ -228,11 +228,9 @@ class Net final : public GmflowMlpNet {
       error = "MLP de GMFlow : la carte n'a pas la mémoire partagée de ce bloc";
       return false;
     }
+    // Rapide là où sa forme existe (Ada, tranches groupées par deux) ; ailleurs la forme ordinaire, sans
+    // refus.
     fast_ = fast && paired_;
-    if (fast && !fast_) {
-      error = "MLP de GMFlow rapide : forme ou GPU incompatibles";
-      return false;
-    }
     const cudaError_t prepared =
         paired_ ? prepare_kernel<4, true>() : (warps_ == 8 ? prepare_kernel<8>() : prepare_kernel<4>());
     if (!sent(prepared, error)) return false;
