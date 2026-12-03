@@ -1,8 +1,8 @@
 // Mesure sur demande (C05, A45-01) : ce que coûtent les variantes à précision réduite sur les vrais réseaux,
 // en PSNR contre le calcul en float, sur le dessin de la porte de bout en bout (tune/gate.h).
 //   kirari_vk_backend_tests "[.sommes]"
-// Sur lavapipe : direct_f16p et winograd_f16p. Sur une RTX : coopmat_acc16 aussi, dont l'arrondi interne des
-// Tensor Cores ne se mesure que là.
+// Sur lavapipe : direct_f16p et winograd_f16p. Sur une RTX : coopmat_acc16 et c64_wino aussi, dont l'arrondi
+// interne des Tensor Cores ne se mesure que là.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -27,7 +27,7 @@ using namespace kirari::gpu::vk::test;
 
 namespace {
 
-constexpr std::array<std::string_view, 3> kLow{"coopmat_acc16", "direct_f16p", "winograd_f16p"};
+constexpr std::array<std::string_view, 4> kLow{"coopmat_acc16", "direct_f16p", "winograd_f16p", "c64_wino"};
 
 void measure(NetRig& rig, const std::string& name, const std::filesystem::path& onnx,
              const kirari::lower::Dims& shape) {

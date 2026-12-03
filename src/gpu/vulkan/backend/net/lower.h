@@ -84,7 +84,7 @@ class Lowerer {
   std::expected<void, Refusal> cum_sum(std::size_t index);
   std::expected<void, Refusal> expand(std::size_t index);
   std::expected<void, Refusal> average_pool(std::size_t index);
-  // Le noyau de la variante choisie : direct, coopmat, coopmat_m8 ou dot4_int8.
+  // Le noyau de la variante choisie : direct, coopmat, coopmat_m8, dot4_int8 ou c64_wino.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
@@ -92,6 +92,8 @@ class Lowerer {
   std::expected<void, Refusal> conv_matrix_m8(std::size_t index, const KernelChoice& choice);
   // Variante dot4_int8, produits scalaires INT8 de quatre octets (net/conv_dot4.cpp).
   std::expected<void, Refusal> conv_dot4(std::size_t index, const KernelChoice& choice);
+  // Variante c64_wino, Winograd F(2,3) vertical des 3 × 3 de 64 canaux (net/conv_c64_wino.cpp).
+  std::expected<void, Refusal> conv_c64_wino(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_transpose(std::size_t index, const KernelChoice& choice);
 
   const lower::Graph& graph_;
