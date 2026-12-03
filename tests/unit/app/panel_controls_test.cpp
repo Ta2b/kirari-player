@@ -19,6 +19,7 @@ class Frame {
   Frame() {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;  // aucun imgui.ini écrit dans le dossier courant
     io.DisplaySize = ImVec2(800.0F, 600.0F);
     io.DeltaTime = 1.0F / 60.0F;
     unsigned char* pixels = nullptr;
