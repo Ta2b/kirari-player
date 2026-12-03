@@ -8,11 +8,12 @@
 #include <string>
 
 #include "core/text.h"
+#include "core/utf8_path.h"
 
 namespace kirari::exporter {
 
 std::optional<Container> container_of(const std::filesystem::path& output) {
-  std::string extension = output.extension().string();
+  std::string extension = core::to_utf8(output.extension());
   extension = core::ascii_lower(extension);
   if (extension == ".mkv") return Container::Matroska;
   if (extension == ".mp4") return Container::Mp4;
