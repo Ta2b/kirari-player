@@ -170,12 +170,6 @@ constexpr std::array kSettingsPages{
           "Laisse les lueurs qui se détachent de leur entourage (magie, lampes, écrans) briller "
           "au-dessus des surfaces au lieu d'être tenues à leur niveau. S'applique à la lecture et à "
           "l'export. Vitesse : coût négligeable. Recommandé : activé."},
-    Entry{"Fast GMFlow", "GMFlow rapide"},
-    Entry{"Estimates GMFSS motion with a faster variant. Motion can differ slightly; turning it off "
-          "restores the stricter quality check. A trial. Recommended: off.",
-          "Estime le mouvement de GMFSS avec une variante plus rapide. Le mouvement peut différer "
-          "légèrement ; la désactiver rétablit le contrôle de qualité plus strict. Un essai. "
-          "Recommandé : désactivé."},
     Entry{"Always use native CUDA", "Toujours utiliser CUDA natif"},
     Entry{
         "RIFE, DistilDRBA and GMFSS already run on our own CUDA kernels. Without this option, "
