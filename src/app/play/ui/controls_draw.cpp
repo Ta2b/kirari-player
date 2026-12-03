@@ -425,9 +425,17 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
   list->PushClipRect({x0, 0.0F}, {preparing_text_limit(x0, x1, view.watch_now != nullptr, s), height});
   list->AddText({x0, cy - size.y * 0.5F}, white(0.95F), text.c_str());
   list->PopClipRect();
+  const float line = ImGui::GetTextLineHeightWithSpacing();
+  // Les étapes déjà prêtes, juste au-dessus de la barre ; les détails (Tab) montent d'autant.
+  float above = bar_y - 14.0F * s;
+  if (!view.steps.empty()) {
+    above -= line;
+    list->PushClipRect({x0, 0.0F}, {x1, height});
+    list->AddText({x0, above}, white(0.7F), view.steps.c_str());
+    list->PopClipRect();
+  }
   if (view.show_details && !view.details.empty()) {
-    const float line = ImGui::GetTextLineHeightWithSpacing();
-    float y = bar_y - 14.0F * s - line * static_cast<float>(view.details.size());
+    float y = above - line * static_cast<float>(view.details.size());
     list->PushClipRect({x0, 0.0F}, {x1, height});
     for (const std::string& detail : view.details) {
       list->AddText({x0, y}, white(0.7F), detail.c_str());

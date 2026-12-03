@@ -33,6 +33,7 @@ float title_height(float scale);
 struct PrepareView {
   i18n::Translated label;            // « Préparation du moteur SPAN »
   std::optional<float> fraction;     // rien : durée inconnue (chargement), barre sans pourcentage
+  std::string steps;                 // « Prêts : SPAN 0:42 », les préparations finies avant celle-ci
   std::vector<std::string> details;  // affichés avec les statistiques (Tab)
   bool show_details = false;
   // Non nul : le bouton « Annuler et regarder », qui le met à vrai (P3.10).

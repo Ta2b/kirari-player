@@ -93,8 +93,8 @@ constexpr double kMeasuredBuildS = 3.0;
 // Le titre de l'écran de préparation, avec ce qu'il reste : le temps restant quand cette machine a déjà
 // préparé ce modèle, une durée approximative la première fois, et au-delà de la durée attendue le temps
 // écoulé plutôt qu'un chiffre inventé.
-i18n::Translated preparation_label(const EngineLabel& engine, const BuildProgress& progress,
-                                   std::int64_t now) {
+i18n::Translated preparation_text(const EngineLabel& engine, const BuildProgress& progress,
+                                  std::int64_t now) {
   const auto clock = [](std::int64_t s) { return format_clock(s * 1'000'000, 0); };
   const double elapsed = progress.elapsed_seconds(now);
   const double left = progress.expected_seconds() - elapsed;
@@ -108,13 +108,32 @@ i18n::Translated preparation_label(const EngineLabel& engine, const BuildProgres
                             clock(shown_remaining_seconds(left)));
 }
 
+// Une étape après d'autres : son numéro devant, pour qu'une deuxième barre ne paraisse pas recommencer.
+i18n::Translated preparation_label(const EngineLabel& engine, const BuildProgress& progress, std::int64_t now,
+                                   std::size_t step) {
+  const i18n::Translated text = preparation_text(engine, progress, now);
+  return step > 1 ? i18n::ui_tr_format("Step {} · {}", step, text.str()) : text;
+}
+
+// Les préparations finies de cette ouverture, sur une ligne : « Ready: SPAN 0:42 · TemporalFix 0:10 ».
+std::string prepared_line(const std::vector<PreparedStep>& done) {
+  if (done.empty()) return {};
+  std::string names;
+  for (const PreparedStep& step : done) {
+    if (!names.empty()) names += " · ";
+    names += step.name + " " + format_clock(static_cast<std::int64_t>(step.seconds * 1e6), 0);
+  }
+  return i18n::tr_format("Ready: {}", names);
+}
+
 // Tours d'attente de main pendant la construction d'un moteur : la fenêtre reste vivante et la
 // superposition montre la préparation. Rien si l'utilisateur ferme la fenêtre ou quitte (q) ; Tab
 // montre les détails (details, repris ensuite par les statistiques de la lecture).
 std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
     EngineBuild& build, PlaceboScreen& screen, PlayerUi& ui, const EngineLabel& engine, bool& details,
     SnapshotPlan& snapshot, std::optional<std::filesystem::path>& dropped_video,
-    const std::filesystem::path& current, LoadingChange& loading, std::optional<double>& built_s) {
+    const std::filesystem::path& current, LoadingChange& loading, std::optional<double>& built_s,
+    const std::vector<PreparedStep>& done) {
   const core::KeyMap& keys = configured_keys();
   const std::int64_t started = host_now_us();
   BuildProgress progress(engine.expected_s, started);
@@ -167,8 +186,9 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
       snapshot.maybe(screen, started);
       const auto seconds = [](double s) { return format_clock(static_cast<std::int64_t>(s * 1e6), 0); };
       const PrepareView view{
-          .label = preparation_label(engine, progress, now),
+          .label = preparation_label(engine, progress, now, done.size() + 1),
           .fraction = progress.overdue(now) ? std::nullopt : std::optional(progress.fraction(now)),
+          .steps = prepared_line(done),
           .details = {build_stage_text(status.stage),
                       i18n::tr_format("elapsed {} · expected ~{}", seconds(progress.elapsed_seconds(now)),
                                       seconds(progress.expected_seconds())),
@@ -314,8 +334,11 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
     note_crash_stage(std::format("construction du moteur {} ({})", label.name, label.backend));
     std::optional<double> built_s;
     auto artifact = wait_engine(**build, p.screen, p.ui, label, p.details, p.snapshot, p.dropped_video,
-                                p.options.file, p.loading, built_s);
-    if (artifact && *artifact && built_s) record_build(p.paths.engines, key, *built_s);
+                                p.options.file, p.loading, built_s, p.prepared);
+    if (artifact && *artifact && built_s) {
+      record_build(p.paths.engines, key, *built_s);
+      p.prepared.push_back(PreparedStep{.name = label.name, .seconds = *built_s});
+    }
     if (!artifact) return std::unexpected(std::move(artifact.error()));
     if (!*artifact) return std::nullopt;  // fenêtre fermée pendant la construction
     log_channel("app")->info("moteur {} {}", label.name, core::to_utf8((*artifact)->path.filename()));
