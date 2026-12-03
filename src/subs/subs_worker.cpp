@@ -26,13 +26,13 @@ OpenedTrack opened(std::expected<T, Refusal>&& track) {
   return std::optional<SubtitleTrack>(std::move(*track));
 }
 
-OpenedTrack open_track(const AssLibrary& library, const TrackSource& source) {
+OpenedTrack open_track(const AssLibrary& library, const TrackSource& source, TextLook look) {
   if (std::holds_alternative<NoTrack>(source)) return std::optional<SubtitleTrack>{};
   if (const auto* ass = std::get_if<AssStream>(&source)) {
     return opened(SubtitleTrack::from_header(library, ass->header));
   }
-  if (std::holds_alternative<TextStream>(source)) return opened(SubtitleTrack::text(library));
-  return opened(SubtitleTrack::load(library, std::get<ExternalFile>(source).path));
+  if (std::holds_alternative<TextStream>(source)) return opened(SubtitleTrack::text(library, look));
+  return opened(SubtitleTrack::load(library, std::get<ExternalFile>(source).path, look));
 }
 
 }  // namespace
@@ -40,13 +40,14 @@ OpenedTrack open_track(const AssLibrary& library, const TrackSource& source) {
 // --- Création ---
 
 SubsWorker::SubsWorker(AssLibrary library, SubtitleRenderer renderer, SubtitleSink& sink, AtlasReturn route,
-                       std::vector<FontSubstitute> substitutes)
+                       std::vector<FontSubstitute> substitutes, TextLook text_look)
     : log_(make_logger()),
       sink_(sink),
       library_(std::move(library)),
       pool_(std::move(route)),
       renderer_(std::move(renderer)),
-      substitutes_(std::move(substitutes)) {}
+      substitutes_(std::move(substitutes)),
+      text_look_(text_look) {}
 
 std::expected<std::unique_ptr<SubsWorker>, Refusal> SubsWorker::create(const RendererOptions& options,
                                                                        SubtitleSink& sink,
@@ -61,8 +62,9 @@ std::expected<std::unique_ptr<SubsWorker>, Refusal> SubsWorker::create(const Ren
   }
   auto renderer = SubtitleRenderer::create(*library, options);
   if (!renderer) return std::unexpected(std::move(renderer.error()));
-  return std::unique_ptr<SubsWorker>(
-      new SubsWorker(std::move(*library), std::move(*renderer), sink, std::move(route), options.substitutes));
+  return std::unique_ptr<SubsWorker>(new SubsWorker(std::move(*library), std::move(*renderer), sink,
+                                                    std::move(route), options.substitutes,
+                                                    options.text_look));
 }
 
 // --- Messages de la boîte ---
@@ -88,7 +90,7 @@ bool SubsWorker::on(SelectTrack&& select) {
   track_.reset();
   renderer_.forget();
   track_id_ = select.id;
-  OpenedTrack track = open_track(library_, select.source);
+  OpenedTrack track = open_track(library_, select.source, text_look_);
   if (track) {
     track_ = std::move(*track);
     if (track_ && track_->embeds_fonts()) renderer_.fonts_changed();

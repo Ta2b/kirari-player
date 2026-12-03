@@ -296,6 +296,17 @@ constexpr std::array kMenuTexts{
           "tard. Touches z et x : 100 ms. Ctrl+clic pour saisir une valeur (jusqu'à ±30 000 ms). Pour "
           "cette séance seulement. Recommandé : 0 ms."},
     Entry{"Reset size and delay", "Remettre la taille et le délai"},
+    Entry{"Outline", "Contour"},
+    Entry{"Box", "Bandeau"},
+    Entry{"Text style", "Allure du texte"},
+    Entry{"White text with a black outline, as on streaming sites.",
+          "Texte blanc contourné de noir, comme sur les plateformes de streaming."},
+    Entry{"White text on a dark band: easier to read on bright, busy pictures.",
+          "Texte blanc sur un bandeau sombre : plus lisible sur une image claire et chargée."},
+    Entry{"For SRT files and plain text tracks; styled (ASS) subtitles keep their own look. Recommended: "
+          "outline.",
+          "Pour les fichiers SRT et les pistes texte ; les sous-titres stylés (ASS) gardent leur allure. "
+          "Recommandé : contour."},
     Entry{"the engine changes to {} (built the first time for each model and size)",
           "le moteur passe à {} (construit la première fois pour chaque modèle et chaque taille)"},
     Entry{"Apply (restarts the player)", "Appliquer (relance le lecteur)"},

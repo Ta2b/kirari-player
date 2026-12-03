@@ -154,3 +154,13 @@ TEST_CASE("text_track_header : un style Default et un format d'événements", "[
   CHECK(header.find("Style: Default,") != std::string_view::npos);
   CHECK(header.find("Format: Layer, Start, End, Style") != std::string_view::npos);
 }
+
+TEST_CASE("text_track_header : le bandeau est un BorderStyle 3, le contour un BorderStyle 1", "[srt]") {
+  using kirari::subs::TextLook;
+  const std::string_view outline = kirari::subs::text_track_header(TextLook::Outline);
+  const std::string_view box = kirari::subs::text_track_header(TextLook::Box);
+  CHECK(outline.find(",0,0,1,1,1,2,") != std::string_view::npos);
+  CHECK(box.find(",0,0,3,3,0,2,") != std::string_view::npos);
+  CHECK(box.find("[Events]") != std::string_view::npos);
+  CHECK(outline == kirari::subs::text_track_header());
+}

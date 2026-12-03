@@ -637,15 +637,18 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
   // Le grain AV1 toujours retiré au décodage : la chaîne travaille sur l'image propre, l'écran le remet au
   // réglage Grain (docs/grain-av1.md).
   decoder.grain_split = true;
-  return {.file = file,
-          .decoder = std::move(decoder),
-          .languages = {.presets = settings.language_presets},
-          .audio_device = settings.audio_device,
-          .audio_fallback_delay_us = audio_fallback_delay_us(settings),
-          .audio_pll = p.options.audio_pll,
-          .audio_track = p.audio_track,
-          .subtitle_track = p.subtitle_track,
-          .manual = p.manual_tracks != nullptr ? *p.manual_tracks : ManualTracks{}};
+  PipelineConfig config{.file = file,
+                        .decoder = std::move(decoder),
+                        .languages = {.presets = settings.language_presets},
+                        .audio_device = settings.audio_device,
+                        .audio_night = settings.audio_night,
+                        .audio_fallback_delay_us = audio_fallback_delay_us(settings),
+                        .audio_pll = p.options.audio_pll,
+                        .audio_track = p.audio_track,
+                        .subtitle_track = p.subtitle_track,
+                        .manual = p.manual_tracks != nullptr ? *p.manual_tracks : ManualTracks{}};
+  config.subs.text_look = settings.subtitle_box ? subs::TextLook::Box : subs::TextLook::Outline;
+  return config;
 }
 
 namespace {

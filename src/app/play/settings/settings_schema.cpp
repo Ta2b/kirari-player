@@ -311,6 +311,7 @@ std::vector<Entry> make_schema() {
       value("hdr", "skin_from_faces", A::Reload, field(&P::face_skin)),
       // Audio
       value("audio", "device", A::Reload, field(&P::audio_device)),
+      value("audio", "night", A::Reload, field(&P::audio_night)),
       value("audio", "volume", A::Live, field(&P::volume), 2),
       value("audio", "delay_ms", A::Live, field(&P::audio_delay_ms)),
       delays_entry(),
@@ -322,6 +323,7 @@ std::vector<Entry> make_schema() {
              [](LanguageVersion v) { return version_name(v); }),
       presets_entry(),
       value("languages", "subtitle_size", A::Live, field(&P::subtitle_scale), 2),
+      value("languages", "subtitle_box", A::Reload, field(&P::subtitle_box)),
       // Statistiques à l'écran
       value("stats", "all", A::Live, field(&P::stats, &St::all)),
       value("stats", "fps", A::Live, field(&P::stats, &St::fps)),

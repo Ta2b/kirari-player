@@ -100,8 +100,8 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_header(const AssLibrar
   return create(library, TrackKind::Ass, header);
 }
 
-std::expected<SubtitleTrack, Refusal> SubtitleTrack::text(const AssLibrary& library) {
-  return create(library, TrackKind::Text, text_track_header());
+std::expected<SubtitleTrack, Refusal> SubtitleTrack::text(const AssLibrary& library, TextLook look) {
+  return create(library, TrackKind::Text, text_track_header(look));
 }
 
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_ass(const AssLibrary& library,
@@ -116,7 +116,7 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_ass(const AssLibrary& 
 }
 
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_srt(const AssLibrary& library,
-                                                              std::string_view file) {
+                                                              std::string_view file, TextLook look) {
   if (file.size() > kMaxScriptBytes) {
     return refuse(RefusalCode::SubtitleUnreadable, std::format("fichier SRT de {} octets", file.size()));
   }
@@ -124,7 +124,7 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_srt(const AssLibrary& 
   auto cues = parse_srt(file, &skipped);
   if (!cues) return std::unexpected(std::move(cues.error()));
   for (const std::string& what : skipped) make_logger()->warn("{} : cue ignorée", what);
-  auto track = text(library);
+  auto track = text(library, look);
   if (!track) return track;
   for (SrtCue& cue : *cues) {
     const SubtitlePacket packet{
@@ -138,7 +138,7 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_srt(const AssLibrary& 
 }
 
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::load(const AssLibrary& library,
-                                                          const std::filesystem::path& path) {
+                                                          const std::filesystem::path& path, TextLook look) {
   const std::string extension = lowercase_extension(path);
   if (extension != ".ass" && extension != ".ssa" && extension != ".srt") {
     return refuse(RefusalCode::SubtitleFormat,
@@ -146,7 +146,7 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::load(const AssLibrary& libr
   }
   auto script = read_script(path);
   if (!script) return std::unexpected(std::move(script.error()));
-  return extension == ".srt" ? from_srt(library, *script) : from_ass(library, *script);
+  return extension == ".srt" ? from_srt(library, *script, look) : from_ass(library, *script);
 }
 
 // --- Paquets ---
