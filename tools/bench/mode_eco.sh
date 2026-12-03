@@ -4,16 +4,16 @@
 # plus sous charge, donc des écarts ABBA stables. Les temps absolus, eux, ne valent pas ceux du mode normal :
 # toute promesse de temps réel se remesure en mode normal (docs/bancs.md).
 #
-#   sudo tools/bench/mode_eco.sh on [--max] [--sm=1200] [--pl=150] [--cpu-max=MHz] [--cpu-w=W]
+#   sudo tools/bench/mode_eco.sh on [--sobre] [--sm=MHz] [--pl=W|min] [--cpu-max=MHz] [--cpu-w=W]
 #   sudo tools/bench/mode_eco.sh off
 #   tools/bench/mode_eco.sh status          # « eco … » ou « normal », lu par les bancs
 #
-# --sm : plafond d'horloge SM en MHz (plancher 210 : la carte redescend au repos). À 1200 MHz, une RTX 4070 Ti
-#   reste sous 150 W en charge pleine (déduit de sa courbe tension/fréquence, à vérifier au premier essai avec
-#   « status ») : le plafond de puissance ne sert que de garde-fou et ne fait pas varier l'horloge.
+# --sm : plafond d'horloge SM en MHz (plancher 210 : la carte redescend au repos). Assez bas pour que la carte
+#   reste sous son plafond de puissance en charge pleine (déduit, à vérifier au premier essai avec « status ») :
+#   le plafond ne sert que de garde-fou et ne fait pas varier l'horloge.
 # --pl : plafond de puissance en W, relevé au minimum que la carte accepte (« min » : ce minimum).
 # --cpu-max : plafond de fréquence du processeur en MHz ; --cpu-w : plafond PL1 (RAPL) en W.
-# --max : bridage le plus fort qui fasse encore tourner les tests : SM ≤ 900 MHz, puissance au minimum de la
+# Par défaut (choix de Tatoub, décembre 2026 : bruit et chaleur au plus bas), bridage le plus fort qui fasse encore tourner les tests : SM ≤ 900 MHz, puissance au minimum de la
 #   carte, processeur ≤ 2000 MHz et 35 W (le PL1 d'un i7-10700T). Plus silencieux, mais pas plus économe pour
 #   un lot de travail donné : sous ~2 GHz, une Ada tourne déjà à sa tension plancher, sa consommation ne baisse
 #   plus qu'avec la fréquence, et le reste du PC (~60 W) tourne d'autant plus longtemps. Les tests chronométrés
@@ -24,10 +24,10 @@
 set -euo pipefail
 
 STATE=/run/kirari-eco
-SM=1200
-PL=150
-CPU_MAX=""
-CPU_W=""
+SM=900
+PL=min
+CPU_MAX=2000
+CPU_W=35
 RAPL=/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw
 
 die() { echo "mode_eco : $*" >&2; exit 1; }
@@ -133,7 +133,7 @@ cmd="${1:-status}"
 shift || true
 for arg in "$@"; do
   case "$arg" in
-    --max) SM=900; PL=min; CPU_MAX=2000; CPU_W=35 ;;
+    --sobre) SM=1200; PL=150; CPU_MAX=""; CPU_W="" ;;
     --sm=*) SM="${arg#--sm=}" ;;
     --pl=*) PL="${arg#--pl=}" ;;
     --cpu-max=*) CPU_MAX="${arg#--cpu-max=}" ;;
