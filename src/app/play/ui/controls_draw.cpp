@@ -149,7 +149,7 @@ std::string pause_tooltip(bool paused) {
 // C24-07 : en bas, centré, au-dessus de la barre quand elle est là : le haut porte le titre et les lignes de
 // l'OSD (statistiques), qu'un message en haut à droite masquait.
 void draw_toast(const Controls& controls, float width, float height, float bottom, float scale,
-                std::int64_t now_us) {
+                std::int64_t now_us, const std::optional<ToastSlot>& slot) {
   const auto toast = controls.toast(now_us);
   if (!toast) return;
   // Typographie française des messages brefs (B43-12) : « : », « % » ne passent pas seuls en début de ligne.
@@ -160,12 +160,17 @@ void draw_toast(const Controls& controls, float width, float height, float botto
   const ImVec2 pad{16.0F * scale, 8.0F * scale};
   // Un message long revient à la ligne au lieu de sortir de la fenêtre par la gauche (A24-12) : au plus
   // 60 % de la largeur, et chaque avis différé a sa ligne.
-  const float wrap = std::max(width * 0.6F - 2.0F * pad.x, 200.0F * scale);
+  const float wrap = slot ? std::max(slot->right - slot->left - 2.0F * pad.x, 120.0F * scale)
+                          : std::max(width * 0.6F - 2.0F * pad.x, 200.0F * scale);
   ImFont* font = ImGui::GetFont();
   const float font_size = ImGui::GetFontSize();
   const ImVec2 size = font->CalcTextSizeA(font_size, FLT_MAX, wrap, text.data(), text.data() + text.size());
-  const ImVec2 p0{(width - size.x - 2.0F * pad.x) * 0.5F,
-                  height - bottom - size.y - 2.0F * pad.y - kPad * scale};
+  // Menu ouvert : dans son pied, centré sur la ligne d'Annuler, et au-dessus d'elle s'il prend plusieurs
+  // lignes.
+  const ImVec2 p0 = slot ? ImVec2{slot->left, std::min((slot->top + slot->bottom - size.y) * 0.5F - pad.y,
+                                                       slot->bottom - size.y - 2.0F * pad.y)}
+                         : ImVec2{(width - size.x - 2.0F * pad.x) * 0.5F,
+                                  height - bottom - size.y - 2.0F * pad.y - kPad * scale};
   list->AddRectFilled(p0, {p0.x + size.x + 2.0F * pad.x, p0.y + size.y + 2.0F * pad.y},
                       black(0.72F * opacity), (font_size + 2.0F * pad.y) * 0.5F);
   list->AddText(font, font_size, {p0.x + pad.x, p0.y + pad.y}, white(opacity), text.data(),
@@ -379,7 +384,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     ImGui::PopStyleVar();
   }
   controls.set_held(held);
-  draw_toast(controls, width, height, opacity > 0.0F ? controls_height(s) : 0.0F, s, now_us);
+  draw_toast(controls, width, height, opacity > 0.0F ? controls_height(s) : 0.0F, s, now_us, view.toast_slot);
   return opacity > 0.0F || controls.toast_opacity(now_us) > 0.0F;
 }
 

@@ -39,6 +39,16 @@ inline constexpr float kMaxVolume = 1.5F;  // 150 % ; cmd::SetVolume accepte jus
 inline constexpr float kVolumeStep = 0.05F;
 
 // Ce que la session montre, lu par le dessin à chaque image de l'interface.
+// La place des messages brefs quand le menu est ouvert : son pied, à droite d'Annuler et Rétablir, en pixels
+// de la fenêtre. Un message posé au-dessus de la barre tombait sur le bas du menu ; il se lit là où l'on
+// regarde, et les erreurs du menu ne sont plus qu'à un endroit.
+struct ToastSlot {
+  float left = 0.0F;
+  float top = 0.0F;
+  float right = 0.0F;
+  float bottom = 0.0F;
+};
+
 struct ControlsView {
   std::int64_t position_us = kNoPts;
   std::int64_t duration_us = 0;  // 0 : inconnue, la barre ne permet pas de seek
@@ -47,6 +57,7 @@ struct ControlsView {
   bool stats = false;                     // lignes de mesure (OSD, Tab) affichées
   std::span<const ChapterMark> chapters;  // dans l'ordre ; vide : boutons de chapitre absents
   bool on_source = false;                 // l'image montrée est une source, pas un instant interpolé
+  std::optional<ToastSlot> toast_slot;    // le menu ouvert : les messages brefs vont dans son pied
 };
 
 // --pause-at : la lecture en cours montre-t-elle la première image source de pts at_us ou après ? Un instant
