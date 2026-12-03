@@ -154,6 +154,9 @@ void close_font(std::vector<FontTag>& stack, std::string& out) {
 
 // --- Traduction du texte ---
 
+// La plus longue balise SRT lue (<font face="…" color="…" size="…"> tient largement).
+constexpr std::size_t kMaxTag = 256;
+
 // Traduit une balise (sans < ni >) ; false si elle est inconnue.
 bool convert_tag(std::string_view tag, std::vector<FontTag>& fonts, std::string& out) {
   const bool closing = tag.starts_with('/');
@@ -193,9 +196,12 @@ std::string srt_text_to_ass(std::string_view text) {
       continue;
     }
     if (c == '<') {
-      const std::size_t close = text.find('>', i);
-      if (close != std::string_view::npos && convert_tag(text.substr(i + 1, close - i - 1), fonts, out)) {
-        i = close;
+      // Une balise tient en kMaxTag octets : chercher le « > » au-delà rendait un fichier piégé (des « < »
+      // sans « > ») quadratique, le thread des sous-titres figé pendant des minutes.
+      const std::string_view window = text.substr(i + 1, kMaxTag + 1);
+      const std::size_t close = window.find('>');
+      if (close != std::string_view::npos && convert_tag(window.substr(0, close), fonts, out)) {
+        i += close + 1;
         continue;
       }
     }

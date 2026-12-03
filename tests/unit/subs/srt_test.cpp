@@ -96,6 +96,16 @@ TEST_CASE("parse_srt : refuse un horodatage hors plage ou mal formé, avec la li
   CHECK_FALSE(parse_srt("1\n"));
 }
 
+// Audit ponytail : des « < » sans « > » avant la fin faisaient chercher le « > » jusqu'au bout pour chacun
+// (quadratique : des minutes pour 1 Mo). Une balise de plus de 256 octets reste du texte.
+TEST_CASE("srt_text_to_ass : une suite de « < » sans balise reste linéaire", "[srt]") {
+  const std::string trap = std::string(400'000, '<') + ">";
+  const std::string out = srt_text_to_ass(trap);
+  CHECK(out.size() == trap.size());
+  CHECK(srt_text_to_ass("<" + std::string(300, 'a') + ">x") == "<" + std::string(300, 'a') + ">x");
+  CHECK(srt_text_to_ass("<i>x</i>") == "{\\i1}x{\\i0}");
+}
+
 TEST_CASE("srt_text_to_ass : styles, retours à la ligne et blocs ASS", "[srt]") {
   CHECK(srt_text_to_ass("<i>a</i> <B>b</B> <u>c</u> <s>d</s>") ==
         "{\\i1}a{\\i0} {\\b1}b{\\b0} {\\u1}c{\\u0} {\\s1}d{\\s0}");
