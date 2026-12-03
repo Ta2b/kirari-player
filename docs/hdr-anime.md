@@ -29,6 +29,16 @@ jamais gradée.
   suit encore le plan.
 - `tests/unit/render/grade_chain_gpu_test.cpp` vérifie ces niveaux sur les LUT livrées.
 
+## Suivi des émetteurs
+
+Une lumière qui flotte autour d'une porte (un néon qui varie, une lueur au grain, une image interpolée) ne
+doit pas clignoter. La passe `2-hold.hook` garde, par bloc 8 × 8, la part de lumière de l'image précédente : un
+bloc allumé garde ses portes plus basses (hystérésis, la segmentation à deux seuils de Didyk et al., EG 2008),
+il faut qu'il baisse nettement pour s'éteindre. Un bloc dont le niveau saute de plus de 0,12 en PQ (coupe, objet
+qui passe) repart sans mémoire : ni traînée derrière une lumière qui bouge, ni lumière gardée d'un plan à
+l'autre. Recherche et suite (signature cœur et lueur, étincelles isolées, plafond par plan) : notes
+« Éclats et lumières ». `grade_gpu_effects_test.cpp` vérifie la mémoire et son oubli à la coupe.
+
 ## Export
 
 L'export garde le grade (`export_grade`, `src/app/play/export/export_job.h`) : HEVC, AV1 et sans perte en HDR10
