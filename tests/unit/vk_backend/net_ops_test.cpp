@@ -20,6 +20,7 @@
 #include "lower/passes.h"
 #include "lower/shape.h"
 #include "net_rig.h"
+#include "test_models.h"
 
 using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
@@ -167,6 +168,66 @@ TEST_CASE("Réseau : copies à pas (Concat, Split, Slice, Transpose, Reshape)", 
   check_graph(rig, graph, inputs, kFp32);
 }
 
+// Un Concat de TemporalFix en petit, en float16 : la sortie d'une Conv (en place dans sa tranche), puis des
+// tranches de 3, 4 et 1 canaux d'autres opérations, lu par une Conv (Nhwc16) : une seule passe
+// (net_concat.comp), qui laisse la tranche en place intacte.
+TEST_CASE("Réseau : Concat en une passe, entrée en place comprise", "[vk_backend][net]") {
+  NetRig rig = make_net_rig();
+  if (!rig.target.f16_storage) {
+    WARN("pas de stockage 16 bits : le Concat float16 n'est pas exécuté ici");
+    return;
+  }
+  ModelBuilder m;
+  m.input("x", {2, 4, 9, 14}, kirari::lower::onnx::kFloat16);
+  add_weight(m, "w1", {16, 4, 3, 3}, true, 81);
+  add_weight(m, "w2", {8, 24, 3, 3}, true, 82, 0.2F);
+  add_weight(m, "b2", {8}, true, 83);
+  const auto same = attr_ints("pads", {1, 1, 1, 1});
+  m.node("Conv", {"x", "w1"}, {"c"}, {same});
+  m.ints("starts", {0}).ints("ends", {3}).ints("axes", {1});
+  m.node("Slice", {"x", "starts", "ends", "axes"}, {"x3"});
+  m.node("Abs", {"x3"}, {"a"}).node("Neg", {"x"}, {"b"}).node("Sigmoid", {"x3"}, {"s3"});
+  m.ints("one_start", {0}).ints("one_end", {1});
+  m.node("Slice", {"s3", "one_start", "one_end", "axes"}, {"d"});
+  m.node("Concat", {"c", "a", "b", "d"}, {"cat"}, {attr_int("axis", 1)});
+  m.node("Conv", {"cat", "w2", "b2"}, {"y"}, {same}).output("y", kirari::lower::onnx::kFloat16);
+  const kirari::lower::Graph graph = build(m);
+  const auto choices = require_value(vk::net::default_choices(graph, rig.target));
+  const auto program = require_value(vk::net::lower(graph, choices, rig.target));
+  CHECK(std::ranges::count_if(program.dispatches, [](const vk::net::Dispatch& d) {
+          return d.shader.starts_with("net_concat");
+        }) == 1);
+  check_graph(rig, graph,
+              std::vector<kirari::lower::NamedValue>{
+                  {"x", test_values(kirari::lower::DataType::F16, {2, 4, 9, 14}, 84)}},
+              kFp16, choices);
+}
+
+// Onze entrées d'un canal (comme la Concat de 25 canaux de TemporalFix) : deux passes, des paquets de 8 et de
+// 3 entrées, chacune n'écrivant que ses tranches.
+TEST_CASE("Réseau : Concat de plus de 8 entrées en paquets", "[vk_backend][net]") {
+  NetRig rig = make_net_rig();
+  ModelBuilder m;
+  m.input("x", {2, 11, 5, 7}).ints("ones", std::vector<std::int64_t>(11, 1));
+  m.node("Split", {"x", "ones"}, {"p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10"},
+         {attr_int("axis", 1)});
+  for (const char* k : {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"})
+    m.node("Abs", {std::string("p") + k}, {std::string("a") + k});
+  m.node("Concat", {"a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10"}, {"y"},
+         {attr_int("axis", 1)})
+      .output("y");
+  const kirari::lower::Graph graph = build(m);
+  const auto choices = require_value(vk::net::default_choices(graph, rig.target));
+  const auto program = require_value(vk::net::lower(graph, choices, rig.target));
+  CHECK(std::ranges::count_if(program.dispatches, [](const vk::net::Dispatch& d) {
+          return d.shader.starts_with("net_concat");
+        }) == 2);
+  check_graph(rig, graph,
+              std::vector<kirari::lower::NamedValue>{
+                  {"x", test_values(kirari::lower::DataType::F32, {2, 11, 5, 7}, 85)}},
+              kFp32, choices);
+}
+
 TEST_CASE("Réseau : pixels (DepthToSpace, SpaceToDepth, Pad)", "[vk_backend][net]") {
   check_op({.op = "DepthToSpace",
             .x = {1, 8, 3, 4},
@@ -244,6 +305,11 @@ TEST_CASE("Réseau : réductions (ReduceMean, AveragePool)", "[vk_backend][net]"
   check_op({.op = "ReduceMean",
             .x = {2, 3, 40, 48},
             .attrs = {attr_ints("axes", {1, 2, 3}), attr_int("keepdims", 1)}});
+  // Deux sorties de 76 800 éléments : en deux étages, 18 morceaux par sortie (net_reduce.comp, GROUP 2 et 3).
+  for (const char* op : {"ReduceMean", "ReduceL2"}) {
+    check_op(
+        {.op = op, .x = {2, 3, 160, 160}, .attrs = {attr_ints("axes", {1, 2, 3}), attr_int("keepdims", 1)}});
+  }
   check_op({.op = "AveragePool",
             .x = {1, 3, 8, 6},
             .attrs = {attr_ints("kernel_shape", {2, 2}), attr_ints("strides", {2, 2})}});
