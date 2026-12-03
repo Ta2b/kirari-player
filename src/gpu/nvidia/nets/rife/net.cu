@@ -65,6 +65,36 @@ class Net final : public RifeNativeNet {
     sms_ = std::max(sms_, 1);
   }
 
+  // L'entrée, le genre et la taille de sortie de la couche i d'un morceau qui commence en at.
+  static bool layer_shape(const RifeNativeConv& conv, std::size_t i, const Entry& at, Layer& layer,
+                          std::string& error) {
+    const bool image = at.encoder && i == 0 && at.in_ld == 0;
+    layer.cin = pad16(conv.cin);
+    layer.in_ld = image ? 0 : at.in_ld;
+    if (!image && layer.cin != at.in_ld) {
+      error = "couche " + std::to_string(i) + " : " + std::to_string(conv.cin) + " canaux pour un pas de " +
+              std::to_string(at.in_ld);
+      return false;
+    }
+    // Le noyau de l'image échantillonne au pas 2 : une première couche d'un autre pas sortirait fausse.
+    if (image && (conv.cin != 3 || conv.stride != 2 || conv.transposed)) {
+      error = "première couche de l'encodeur : convolution de pas 2 sur 3 canaux attendue";
+      return false;
+    }
+    layer.ih = at.ih;
+    layer.iw = at.iw;
+    if (conv.transposed) {
+      layer.kind = at.encoder && !at.phase_output ? Kind::kPlanes4 : Kind::kPhase;
+      layer.oh = at.ih;
+      layer.ow = at.iw;
+    } else {
+      layer.kind = image ? Kind::kImage : conv.stride == 2 ? Kind::kHalf : Kind::kSame;
+      layer.oh = conv.stride == 2 ? (at.ih - 1) / 2 + 1 : at.ih;
+      layer.ow = conv.stride == 2 ? (at.iw - 1) / 2 + 1 : at.iw;
+    }
+    return true;
+  }
+
   // Les couches d'un morceau, chacune réglée au banc ou reprise de tuned.
   bool plan(const RifeNativePiece& piece, Entry at, rn::Bench* bench, std::vector<RifeNativeTuned>& tuned,
             std::string& error) {
@@ -74,30 +104,7 @@ class Net final : public RifeNativeNet {
       const RifeNativeConv& conv = piece[i];
       Layer& layer = layers[i];
       const bool last = i + 1 == piece.size();
-      const bool image = at.encoder && i == 0 && at.in_ld == 0;
-      layer.cin = pad16(conv.cin);
-      layer.in_ld = image ? 0 : at.in_ld;
-      if (!image && layer.cin != at.in_ld) {
-        error = "couche " + std::to_string(i) + " : " + std::to_string(conv.cin) + " canaux pour un pas de " +
-                std::to_string(at.in_ld);
-        return false;
-      }
-      // Le noyau de l'image échantillonne au pas 2 : une première couche d'un autre pas sortirait fausse.
-      if (image && (conv.cin != 3 || conv.stride != 2 || conv.transposed)) {
-        error = "première couche de l'encodeur : convolution de pas 2 sur 3 canaux attendue";
-        return false;
-      }
-      layer.ih = at.ih;
-      layer.iw = at.iw;
-      if (conv.transposed) {
-        layer.kind = at.encoder && !at.phase_output ? Kind::kPlanes4 : Kind::kPhase;
-        layer.oh = at.ih;
-        layer.ow = at.iw;
-      } else {
-        layer.kind = image ? Kind::kImage : conv.stride == 2 ? Kind::kHalf : Kind::kSame;
-        layer.oh = conv.stride == 2 ? (at.ih - 1) / 2 + 1 : at.ih;
-        layer.ow = conv.stride == 2 ? (at.iw - 1) / 2 + 1 : at.iw;
-      }
+      if (!layer_shape(conv, i, at, layer, error)) return false;
       layer.sums = last ? precision_.head : precision_.body;
       rn::Dense dense;
       const Tuning tuning{.piece = index, .layer = static_cast<int>(i), .bench = bench, .tuned = tuned};
