@@ -21,6 +21,22 @@ constexpr std::array kMenuTexts{
     Entry{"the source is already HDR", "la source est déjà en HDR"},
     Entry{"Calm", "Calme"},
     Entry{"RIFE only", "RIFE seulement"},
+    Entry{"Light and clean. Speed: no cost.", "Léger et propre. Vitesse : sans coût."},
+    Entry{"Sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.",
+          "Bords plus nets quand l'image est agrandie. Vitesse : quelques % du temps de la carte en 4K."},
+    Entry{"Sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.",
+          "Plus net encore, avec un léger risque de halos. Vitesse : quelques % du temps de la carte en 4K."},
+    Entry{"How the picture is stretched to the window. Recommended: the default.",
+          "Comment l'image est étirée à la fenêtre. Recommandé : le défaut."},
+    Entry{"On when the display says it is an OLED, off otherwise.",
+          "Activé quand l'écran se dit OLED, désactivé sinon."},
+    Entry{"Always on, for an OLED the player does not recognize.",
+          "Toujours activé, pour un OLED que le lecteur ne reconnaît pas."},
+    Entry{"Blacks as in the video.", "Les noirs tels que dans la vidéo."},
+    Entry{"On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very darkest "
+          "details can merge into black. Recommended: Auto.",
+          "Sur un OLED, les zones presque noires deviennent vraiment noires : des noirs plus profonds, sans "
+          "voile gris. Les détails les plus sombres peuvent se fondre dans le noir. Recommandé : Auto."},
     Entry{"the Vulkan engine is not in use", "le moteur Vulkan n'est pas utilisé"},
     Entry{"upscaling is off", "l'agrandissement est désactivé"},
     Entry{"stabilization is off", "la stabilisation est désactivée"},
@@ -221,20 +237,11 @@ constexpr std::array kMenuTexts{
           "goes to kirari.log. This session only.",
           "Chaque paire jugée dessin tenu (bleu) ou changement de plan (rouge) teinte l'écran un instant et "
           "va dans kirari.log. Cette séance seulement."},
-    Entry{"How the picture is stretched to the window. EWA Lanczos is the sharpest but the heaviest for the "
-          "card. Recommended: the default.",
-          "La façon d'étirer l'image à la fenêtre. EWA Lanczos est le plus net mais le plus lourd pour la "
-          "carte. Recommandé : celui par défaut."},
     Entry{"Smooths visible steps in skies and dark gradients. Can soften fine grain. Speed: minor cost. "
           "Quality impact: minor; can soften fine grain. Recommended: off.",
           "Lisse les marches visibles dans les ciels et les dégradés sombres. Peut adoucir un grain fin. "
           "Vitesse : coût mineur. Impact sur la qualité : mineur ; peut adoucir un grain fin. Recommandé : "
           "désactivé."},
-    Entry{"On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very darkest "
-          "details can merge into black. Auto: on an OLED display. Recommended: Auto.",
-          "Sur un OLED, les zones presque noires deviennent vraiment noires : des noirs plus profonds, sans "
-          "voile gris. Les détails les plus sombres peuvent se fondre dans le noir. Auto : sur un écran "
-          "OLED. Recommandé : Auto."},
     Entry{"On an OLED display, the bar fades after 20 s of pause. Recommended: on.",
           "Sur un écran OLED, la barre s'efface après 20 s de pause. Recommandé : activé."},
     Entry{

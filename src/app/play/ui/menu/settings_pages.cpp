@@ -213,9 +213,16 @@ void display_section(PlaySettings& d, const SettingsChoices& choices) {
     }
     ImGui::EndCombo();
   }
+  const std::array<panel::ChoiceLine, 3> scalers{{
+      {label(FinalScaler::Default), i18n::tr("Light and clean. Speed: no cost.")},
+      {label(FinalScaler::EwaLanczos),
+       i18n::tr("Sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.")},
+      {label(FinalScaler::EwaLanczosSharp),
+       i18n::tr("Sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.")},
+  }};
   panel::tip(i18n::tr("Scaler"),
-             i18n::tr("How the picture is stretched to the window. EWA Lanczos is the sharpest but the "
-                      "heaviest for the card. Recommended: the default."));
+             i18n::tr("How the picture is stretched to the window. Recommended: the default."),
+             panel::Apply::Live, {}, scalers);
   panel::check(
       i18n::tr("Debanding"), d.deband, kDefaults.deband,
       {.body = i18n::tr("Smooths visible steps in skies and dark gradients. Can soften fine grain. "
@@ -229,10 +236,16 @@ void display_section(PlaySettings& d, const SettingsChoices& choices) {
     }
     ImGui::EndCombo();
   }
+  const std::array<panel::ChoiceLine, 3> blacks{{
+      {label(OledBlack::Auto), i18n::tr("On when the display says it is an OLED, off otherwise.")},
+      {label(OledBlack::On), i18n::tr("Always on, for an OLED the player does not recognize.")},
+      {label(OledBlack::Off), i18n::tr("Blacks as in the video.")},
+  }};
   panel::tip(
       i18n::tr("True black"),
       i18n::tr("On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very "
-               "darkest details can merge into black. Auto: on an OLED display. Recommended: Auto."));
+               "darkest details can merge into black. Recommended: Auto."),
+      panel::Apply::Live, {}, blacks);
   // Le vrai noir ne joue que sur un OLED (dit par l'EDID, ou forcé par Activé) : son seuil et le soin de la
   // barre se grisent ailleurs ; la cadence fixe ne sert qu'avec le VRR.
   const bool oled =

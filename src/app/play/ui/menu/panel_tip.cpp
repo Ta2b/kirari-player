@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -154,6 +155,11 @@ void draw_arrow(const Anchor& anchor) {
 }  // namespace
 
 void tip(const char* title, std::string_view body, Apply apply, std::string_view unavailable) {
+  tip(title, body, apply, unavailable, {});
+}
+
+void tip(const char* title, std::string_view body, Apply apply, std::string_view unavailable,
+         std::span<const ChoiceLine> choices) {
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) return;
   const TipParts parts = split_tip(body);
   const Anchor anchor = place_below_item();
@@ -173,6 +179,18 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
   if (!parts.text.empty()) {
     if (!first) gap();
     ImGui::TextWrapped("%s", french_spaces(parts.text).c_str());
+    first = false;
+  }
+  if (!choices.empty()) {
+    if (!first) gap();
+    for (const ChoiceLine& choice : choices) {
+      bold(french_spaces(std::string(choice.name)), ImGui::GetStyleColorVec4(ImGuiCol_Text));
+      ImGui::Indent(ImGui::GetFontSize() * 0.6F);
+      ImGui::PushStyleColor(ImGuiCol_Text, with_alpha(ImGui::GetStyleColorVec4(ImGuiCol_Text), 0.85F));
+      ImGui::TextWrapped("%s", french_spaces(std::string(choice.text)).c_str());
+      ImGui::PopStyleColor();
+      ImGui::Unindent(ImGui::GetFontSize() * 0.6F);
+    }
     first = false;
   }
   if (!unavailable.empty()) {
