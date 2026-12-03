@@ -21,14 +21,6 @@
 
 namespace kirari::app::play {
 
-// Les noyaux du SPAN FP8 ne sont pas encore construits sous Windows : ils y attendent la mesure de PSNR et de
-// gain de docs/moteurs.md (B02-09). Ailleurs, le moteur dit s'il les a.
-#if defined(_WIN32)
-inline constexpr bool kSpanFp8Here = false;
-#else
-inline constexpr bool kSpanFp8Here = true;
-#endif
-
 // Ce que la machine sait du mode Performance de SPAN (pour dire pourquoi il manque).
 struct SpanFp8Facts {
   std::string backend_name;             // le moteur en service (« tensorrt », « vulkan »…)
@@ -36,7 +28,6 @@ struct SpanFp8Facts {
   GpuVendor vendor = GpuVendor::Other;  // la carte du rendu : hors NVIDIA, TensorRT ne peut pas tourner
   bool tensorrt_present = false;        // le module TensorRT est installé (il peut ne pas être en service)
   bool capability = false;              // le moteur en service annonce BackendCaps::span_fp8_cutlass
-  bool system_pending = !kSpanFp8Here;  // pas encore sur ce système (!kSpanFp8Here) : la phrase le dit
 };
 
 // Une RDNA 4 d'après son nom (« AMD Radeon RX 9070 XT », « … (RADV GFX1201) », « Radeon AI PRO R9700 ») :
