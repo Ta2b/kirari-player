@@ -209,7 +209,6 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .rife_tiers = rife ? sibling_tiers(rife->path, fp8_engine) : TierSupport{},
       .drba_tiers = drba_file ? sibling_tiers(drba_file->path, fp8_engine) : TierSupport{},
       .distil_drba_available = drba,
-      .gmfss_half_flow_available = gmfss.half_flow,
       .gmfss_available = gmfss.available,
       .rife_loaded = false,
       .rife_models = rife ? rife->available : std::vector<std::string>{},

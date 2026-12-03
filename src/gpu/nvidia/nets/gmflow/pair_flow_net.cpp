@@ -7,7 +7,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmflow/kernels.h"
@@ -24,43 +23,33 @@ namespace {
 
 namespace onnx = lower::onnx;
 
-bool follows_half_resize(const prepare::OnnxView& g, std::string_view input, std::string_view from) {
-  const auto* resize = g.made_by(input, "Resize");
-  if (resize == nullptr || resize->inputs.size() != 3 || g.base(resize->inputs[0]) != from) return false;
-  const auto* scales = g.constant(resize->inputs[2]);
-  const auto* coordinate = prepare::onnx_attribute(*resize, "coordinate_transformation_mode");
-  const auto* mode = prepare::onnx_attribute(*resize, "mode");
-  return scales != nullptr && scales->floats == std::vector<float>{1.F, 1.F, .5F, .5F} &&
-         coordinate != nullptr && coordinate->s == "half_pixel" && mode != nullptr && mode->s == "linear";
-}
-
-std::expected<bool, Refusal> uses_half_flow(std::span<const std::byte> pair) {
+// GMFlow lit les demi-images de la paire telles quelles (half0, half1) : le flot entier. La paire au
+// demi-flot (s05), qui les réduisait encore de moitié, est retirée.
+std::expected<void, Refusal> full_flow(std::span<const std::byte> pair) {
   const auto model = onnx::read_onnx(pair);
   if (!model) return refuse(RefusalCode::ModelUnreadable, model.error().detail);
   const prepare::OnnxView g(*model);
   const auto* a = g.node("/flownet/Sub", "Sub");
   const auto* b = g.node("/flownet/Sub_1", "Sub");
-  if (a != nullptr && b != nullptr && a->inputs.size() == 2 && b->inputs.size() == 2) {
-    if (g.base(a->inputs[0]) == "half0" && g.base(b->inputs[0]) == "half1") return false;
-    if (follows_half_resize(g, a->inputs[0], "half0") && follows_half_resize(g, b->inputs[0], "half1"))
-      return true;
-  }
-  return refuse(RefusalCode::FieldMissing, "GMFlow : échelle des entrées du flot inconnue");
+  if (a != nullptr && b != nullptr && a->inputs.size() == 2 && b->inputs.size() == 2 &&
+      g.base(a->inputs[0]) == "half0" && g.base(b->inputs[0]) == "half1")
+    return {};
+  return refuse(RefusalCode::FieldMissing, "GMFlow : la paire au flot entier attendue (half0 et half1)");
 }
 
 struct Geometry {
   int height, width;
-  bool half_flow;
 
-  int h(int level = 0) const { return height / (half_flow ? 2 : 1) / (1 << level); }
-  int w(int level = 0) const { return width / (half_flow ? 2 : 1) / (1 << level); }
+  int h(int level = 0) const { return height >> level; }
+  int w(int level = 0) const { return width >> level; }
   std::size_t area(int level = 0) const {
     return static_cast<std::size_t>(h(level)) * static_cast<std::size_t>(w(level));
   }
 };
 
 bool prefetch_global_keys(const Geometry& g) {
-  // La grille du demi-flot 1080p gagne au banc Ada. Une grille 72 × 120 perd à l'appariement.
+  // La grille 36 × 60 (GMFlow en 288 × 480, travail 540p) gagne au banc Ada. Une grille 72 × 120 perd à
+  // l'appariement.
   if (g.h(3) != 36 || g.w(3) != 60) return false;
   const char* ab = std::getenv("KIRARI_AB_GMFLOW_GLOBAL_PREFETCH");  // env: banc
   if (ab != nullptr && std::string_view(ab) == "0") return false;
@@ -108,11 +97,8 @@ class Net final : public GmflowPairFlowNet {
   }
 
   std::expected<void, Refusal> build(std::span<const std::byte> pair) {
-    auto backbone = prepare::gmflow_backbone(pair, g_.half_flow ? prepare::GmflowStemInput::kAlreadyNormalized
-                                                                : prepare::GmflowStemInput::kNormalizeF16);
+    auto backbone = prepare::gmflow_backbone(pair, prepare::GmflowStemInput::kNormalizeF16);
     if (!backbone) return std::unexpected(std::move(backbone.error()));
-    std::ranges::copy(backbone->pad, normalization_.mean);
-    std::ranges::copy(backbone->deviation, normalization_.deviation);
     auto attention = prepare::gmflow_attention(pair);
     if (!attention) return std::unexpected(std::move(attention.error()));
     auto mlp = prepare::gmflow_mlp(pair);
@@ -154,9 +140,7 @@ class Net final : public GmflowPairFlowNet {
                   bool follows) const override {
     const bool reuse_left = std::exchange(features_ready_, false) && follows && features_stream_ == stream;
     void* pictures = at(layout_.pictures);
-    if (const auto e =
-            launch_gmfss_pair_flow_input(stream, frames, g_.height, g_.width, g_.half_flow, pictures,
-                                         out.half, g_.half_flow ? &normalization_ : nullptr);
+    if (const auto e = launch_gmfss_pair_flow_input(stream, frames, g_.height, g_.width, pictures, out.half);
         e != cudaSuccess)
       return e;
     GmflowFeatures features{.quarter = at(layout_.features4),
@@ -170,7 +154,7 @@ class Net final : public GmflowPairFlowNet {
                                     at(layout_.scratch), planar);
         e != cudaSuccess)
       return e;
-    const auto status = launch_gmfss_pair_flow_output(stream, planar, g_.height, g_.width, g_.half_flow,
+    const auto status = launch_gmfss_pair_flow_output(stream, planar, g_.height, g_.width,
                                                       {out.half[0], out.half[1]}, out.flow, out.metric);
     features_stream_ = stream;
     quarter_swapped_ = features.quarter_swapped;
@@ -239,7 +223,6 @@ class Net final : public GmflowPairFlowNet {
   Geometry g_;
   bool fast_;
   bool prefetch_global_;
-  GmfssImageNormalization normalization_;
   std::array<int, 2> splits_{};
   Layout layout_{};
   void* buffer_ = nullptr;
@@ -256,13 +239,11 @@ class Net final : public GmflowPairFlowNet {
 
 std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::create(
     std::span<const std::byte> pair, int height, int width, bool fast) {
-  const auto half = uses_half_flow(pair);
-  if (!half) return std::unexpected(half.error());
-  const Geometry g{height, width, *half};
-  if (height < 32 || width < 32 || height > 2176 || width > 3840 || height % (g.half_flow ? 64 : 32) != 0 ||
-      width % (g.half_flow ? 64 : 32) != 0)
+  if (auto full = full_flow(pair); !full) return std::unexpected(std::move(full.error()));
+  const Geometry g{height, width};
+  if (height < 32 || width < 32 || height > 2176 || width > 3840 || height % 32 != 0 || width % 32 != 0)
     return refuse(RefusalCode::ShapeInvalid, "GMFlow natif : taille du réseau non multiple de 32");
-  // GMFlow rapide : toutes les tailles et les deux flots ; ses noyaux f16 n'existent que sur Ada, ailleurs le
+  // GMFlow rapide : toutes les tailles ; ses noyaux f16 n'existent que sur Ada, ailleurs le
   // GMFlow natif ordinaire le remplace sans refus. Les formes spécialisées (1080p) se gardent seules à leur
   // taille.
   if (fast) {

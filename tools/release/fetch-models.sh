@@ -15,7 +15,7 @@
 #                  export-interpolation-models.yml (tools/drba/export_distil_drba.py, depuis
 #                  routineLife1/DistilDRBA db51bde, weights/v2_lite.pkl), depuis la release
 #                  models-interp-1 du dépôt des releases ; DistilDRBA est sous licence MIT
-#                  GMFSS Fortuna Union en fp16 (paire entière, paire au demi-flot et fusion), exporté
+#                  GMFSS Fortuna Union en fp16 (paire et fusion), exporté
 #                  depuis vsgmfss_fortuna 1.0.0 et pris dans models-interp-1 ; licences à côté
 #   <dest>/temporalfix/  TemporalFix s1, s2 et s3 en fp16 (la stabilisation temporelle, Légère, Normale,
 #                  Forte), depuis pifroggi/vs_temporalfix à un commit fixé ; licence Apache 2.0, son texte
@@ -65,7 +65,6 @@ INTERP=(
   "2a254537b573ff5777d7fe62336818c850313db8ab8b8e896ba496e06e5ea648 distil_drba_v2_lite_s05.onnx"
   "124c2e158f626f81d762256b2b130fe609ce28119221b3adcd471e6e0b75bf92 rife_v4.25_lite.onnx"
   "8a156ed4745a0bab614bb98eb7e9a55d0ab8b3cd745be9d996ec0f06f0bd7272 gmfss_fortuna_union_pair.onnx"
-  "7b8e76826304da62aaefd58fb6c9ae205bda0b6c1db67598ec8ff8fe72c921a6 gmfss_fortuna_union_s05_pair.onnx"
   "8b50ad681f7c32ece405bd6a950f2e509931b0acc62f0064ef8efaa0b988e4b3 gmfss_fortuna_union_fusion.onnx"
 )
 

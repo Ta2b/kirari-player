@@ -179,8 +179,7 @@ jobs:
         run: |
           models="$RUNNER_TEMP/package/kirari-linux-x64/models/rife"
           for f in rife_v4.25.onnx rife_v4.22_lite.onnx distil_drba_v2_lite.onnx \
-            distil_drba_v2_lite_s05.onnx gmfss_fortuna_union_pair.onnx gmfss_fortuna_union_s05_pair.onnx \
-            gmfss_fortuna_union_fusion.onnx; do
+            distil_drba_v2_lite_s05.onnx gmfss_fortuna_union_pair.onnx gmfss_fortuna_union_fusion.onnx; do
             [ -f "$models/$f" ] || { echo "::error::modèle livré absent : $f"; exit 1; }
           done
           tfix="$RUNNER_TEMP/package/kirari-linux-x64/models/temporalfix"

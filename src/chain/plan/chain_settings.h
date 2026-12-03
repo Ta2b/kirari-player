@@ -182,11 +182,6 @@ struct ChainSettings {
   // panoramique de moins d'un pixel par image la copie 720p fait coller le milieu de 4.25 lite à la source et
   // le panoramique ondule (docs/interpolation.md). Recharge la chaîne.
   bool motion_720p = false;
-  // La paire de GMFSS au demi-flot (gmfss_model.h, kGmfssHalfPairFile) : GMFlow sur les images réduites de
-  // moitié, environ trois fois moins cher, un peu moins juste sur les petits mouvements.
-  // Recharge la chaîne (la paire a son propre moteur). Sans ce graphe, la paire au flot entier. Pris par
-  // défaut : c'est lui qui fait tenir la cadence, pour une perte mineure.
-  bool gmfss_half_flow = true;
   // RIFE fusionné (kernels/spec/rife_fused.h) : le réseau coupé en six petits moteurs TensorRT reliés par des
   // noyaux CUDA, à la place du moteur RIFE entier (2,2 ms au lieu de 6,5 ms par passe à 768×1280 sur une RTX
   // 4070 Ti) ; seulement sous TensorRT et pour un RIFE dont la structure est reconnue (4.25, 4.22 lite), le
