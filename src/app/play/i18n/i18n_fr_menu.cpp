@@ -60,6 +60,7 @@ constexpr std::array kMenuTexts{
           "voile gris. Les détails les plus sombres peuvent se fondre dans le noir. Recommandé : Auto."},
     Entry{"upscaling is off", "l'agrandissement est désactivé"},
     Entry{"stabilization is off", "la stabilisation est désactivée"},
+    Entry{"the video is not shrunk", "la vidéo n'est pas réduite"},
     Entry{"the display is not an OLED", "l'écran n'est pas un OLED"},
     Entry{"the display has no VRR", "l'écran n'a pas de VRR"},
     Entry{"RIFE or DistilDRBA only", "RIFE ou DistilDRBA seulement"},
@@ -127,11 +128,6 @@ constexpr std::array kMenuTexts{
           "La façon de réduire la vidéo avant l'agrandissement. Hermite garde des traits propres, sans halos "
           "; Spline36 garde un peu plus de détails. Impact sur la qualité : mineur. Recommandé : Hermite."},
     Entry{"HDR", "HDR"},
-    Entry{"Auto: HDR when the system is in HDR and the display is bright enough (350 nits). On: HDR whenever "
-          "the system is in HDR. Off: SDR. HDR needs HDR turned on in the system. Recommended: Auto.",
-          "Auto : HDR quand le système est en HDR et que l'écran est assez lumineux (350 nits). Activé : HDR "
-          "dès que le système est en HDR. Désactivé : SDR. Le HDR demande d'activer le HDR dans le système. "
-          "Recommandé : Auto."},
     Entry{"Now: HDR10.", "En ce moment : HDR10."},
     Entry{"Now: SDR.", "En ce moment : SDR."},
     Entry{"Color intensity. Recommended: 100 %.", "L'intensité des couleurs. Recommandé : 100 %."},
@@ -194,8 +190,10 @@ constexpr std::array kMenuTexts{
     Entry{"Defaults##hdr", "Par défaut##hdr"},
     Entry{"The card that plays the video. Recommended: Automatic.",
           "La carte qui lit la vidéo. Recommandé : Automatique."},
-    Entry{"Where downloaded engines go. Installed engines are not moved.",
-          "Là où vont les moteurs téléchargés. Les moteurs installés ne sont pas déplacés."},
+    Entry{"Where downloaded engines go. Installed engines are not moved. Recommended: the default "
+          "folder.",
+          "Où vont les moteurs téléchargés. Les moteurs déjà installés ne sont pas déplacés. "
+          "Recommandé : le dossier par défaut."},
     Entry{"Default: {}. Free: {}.", "Par défaut : {}. Libre : {}."},
     Entry{"Backend", "Moteur de calcul"},
     Entry{"What runs upscaling and interpolation. TensorRT is the fastest on NVIDIA RTX cards, but builds "
@@ -208,11 +206,11 @@ constexpr std::array kMenuTexts{
     Entry{"Opens the engines screen. Playback resumes at the same spot.",
           "Ouvre l'écran des moteurs. La lecture reprend au même endroit."},
     Entry{"Prepares these engines again.", "Prépare de nouveau ces moteurs."},
-    Entry{
-        "In-between frames keep finer lines, for a few percent of speed. Speed: about −3 %. Quality impact: "
-        "minor gain. Recommended: on. RIFE only.",
-        "Les images intermédiaires gardent des traits plus fins, pour quelques pour cent de vitesse. Vitesse "
-        ": environ −3 %. Impact sur la qualité : gain mineur. Recommandé : activé. RIFE seulement."},
+    Entry{"In-between frames keep finer lines: the picture is moved with a sharper filter (Catmull-Rom). "
+          "Speed: about −3 %. Quality impact: minor gain. Recommended: on. RIFE only.",
+          "Les images intermédiaires gardent des traits plus fins : l'image est déplacée avec un filtre plus "
+          "net (Catmull-Rom). Vitesse : environ −3 %. Impact sur la qualité : gain mineur. Recommandé : "
+          "activé. RIFE seulement."},
     Entry{"Motion precision", "Précision du mouvement"},
     Entry{"Full", "Pleine"},
     Entry{"720p", "720p"},
@@ -229,19 +227,23 @@ constexpr std::array kMenuTexts{
           "loss shows in playback. RIFE only.",
           "Comme 720p, et les paires rapides sont estimées à la moitié de cette taille. Économise davantage "
           "sur les mouvements rapides, où la perte se voit en lecture. RIFE seulement."},
-    Entry{"The size at which RIFE and DistilDRBA estimate motion. Only above 720p of work.",
-          "La taille à laquelle RIFE et DistilDRBA estiment le mouvement. Seulement au-delà de 720p de "
-          "travail."},
+    Entry{"Estimates motion on a smaller copy of the picture to save card time; the in-between frames "
+          "keep the working size. From 1080p of work, with RIFE and DistilDRBA.",
+          "Estime le mouvement sur une copie réduite de l'image pour épargner la carte ; les images "
+          "intermédiaires gardent la taille de travail. À partir de 1080p de travail, avec RIFE et "
+          "DistilDRBA."},
     Entry{"working resolution below 1080p", "résolution de travail sous 1080p"},
-    Entry{"Uses GMFSS for every interpolated frame. Heavier than RIFE: on a mid-range card it may not keep "
-          "up in "
-          "real time (a message says so); DistilDRBA does. NVIDIA RTX (TensorRT) only.",
-          "Utilise GMFSS pour chaque image interpolée. Plus lourd que RIFE : sur une carte de milieu de "
-          "gamme, il "
-          "peut ne pas tenir le temps réel (un message le dit) ; DistilDRBA le tient. NVIDIA RTX (TensorRT) "
-          "seulement."},
-    Entry{"How many frames per source frame the export makes.",
-          "Combien d'images l'export fait pour chaque image de la source."},
+    Entry{"The finest in-between frames, with the cleanest lines on large motion. Much heavier than "
+          "RIFE: on a mid-range card it may not keep up in real time (a message says so), where "
+          "DistilDRBA does. NVIDIA RTX only.",
+          "Les images intermédiaires les plus fines, aux traits les plus propres sur les grands "
+          "mouvements. Bien plus lourd que RIFE : sur une carte de milieu de gamme, il peut ne pas "
+          "tenir le temps réel (un message le dit), là où DistilDRBA tient. NVIDIA RTX seulement."},
+    Entry{"How many frames the export makes for each source frame: ×2 doubles the frame rate. Export "
+          "skips no frame, so each created frame costs a full pass. Recommended: ×3 (72 fps from 24).",
+          "Combien d'images l'export fabrique pour chaque image de la source : ×2 double la cadence. "
+          "L'export ne saute aucune image, chaque image créée coûte donc une passe entière. Recommandé "
+          ": ×3 (72 i/s depuis 24)."},
     Entry{"Trials", "Essais"},
     Entry{"Quality preset", "Préréglage de qualité"},
     Entry{"Sets upscaling and interpolation together, from Economy (light) to Ultra. Auto picks the level of "
@@ -264,10 +266,12 @@ constexpr std::array kMenuTexts{
           "générique. Recommandé : activé."},
     Entry{"Every setting goes back to its default. The engines folder and the language are kept.",
           "Chaque réglage revient à sa valeur par défaut. Le dossier des moteurs et la langue sont gardés."},
-    Entry{"Each pair judged a held drawing (blue) or a scene cut (red) tints the screen for a moment and "
-          "goes to kirari.log. This session only.",
-          "Chaque paire jugée dessin tenu (bleu) ou changement de plan (rouge) teinte l'écran un instant et "
-          "va dans kirari.log. Cette séance seulement."},
+    Entry{"Each pair judged a held drawing (blue) or a scene cut (red) tints the screen for a moment "
+          "and goes to kirari.log, to check what the player detects. This session only. Recommended: "
+          "off.",
+          "Chaque paire jugée dessin tenu (bleu) ou changement de plan (rouge) teinte l'écran un "
+          "instant et va dans kirari.log, pour vérifier ce que le lecteur détecte. Pour cette séance "
+          "seulement. Recommandé : désactivé."},
     Entry{"Smooths visible steps in skies and dark gradients. Can soften fine grain. Speed: minor cost. "
           "Quality impact: minor; can soften fine grain. Recommended: off.",
           "Lisse les marches visibles dans les ciels et les dégradés sombres. Peut adoucir un grain fin. "
@@ -285,10 +289,12 @@ constexpr std::array kMenuTexts{
           "Choisies à l'ouverture d'un fichier. La piste en cours se change depuis la barre."},
     Entry{"Scales all subtitle text. Recommended: 100 %.",
           "Agrandit tout le texte des sous-titres. Recommandé : 100 %."},
-    Entry{"Positive: subtitles later. Keys z and x: 100 ms. Ctrl+click to type a value (up to ±30,000 ms). "
-          "This session only.",
-          "Positif : sous-titres plus tard. Touches z et x : 100 ms. Ctrl+clic pour taper une valeur "
-          "(jusqu'à ±30 000 ms). Cette séance seulement."},
+    Entry{"Shifts the subtitles in time when they come too early or too late. Positive: subtitles "
+          "later. Keys z and x: 100 ms. Ctrl+click to type a value (up to ±30,000 ms). This session "
+          "only. Recommended: 0 ms.",
+          "Décale les sous-titres quand ils arrivent trop tôt ou trop tard. Positif : sous-titres plus "
+          "tard. Touches z et x : 100 ms. Ctrl+clic pour saisir une valeur (jusqu'à ±30 000 ms). Pour "
+          "cette séance seulement. Recommandé : 0 ms."},
     Entry{"Reset size and delay", "Remettre la taille et le délai"},
     Entry{"the engine changes to {} (built the first time for each model and size)",
           "le moteur passe à {} (construit la première fois pour chaque modèle et chaque taille)"},

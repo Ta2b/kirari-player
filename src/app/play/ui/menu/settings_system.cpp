@@ -20,6 +20,7 @@
 #include "app/play/player/pumped_task.h"
 #include "app/play/settings/paths.h"
 #include "app/play/system/updater.h"
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/ui_scale.h"
 #include "app/play/ui/visible_error.h"
@@ -107,13 +108,14 @@ namespace {
 void ui_scale_combo(int& percent) {
   const std::string automatic = i18n::tr("Automatic");
   const std::string shown = percent == 0 ? automatic : std::format("{} %", percent);
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Interface size")).c_str(), shown.c_str())) {
+  if (panel::combo(i18n::tr("Interface size"), shown.c_str(), percent != 0)) {
     if (ImGui::Selectable(automatic.c_str(), percent == 0)) percent = 0;
     for (int value = kUiScalePercent.lo; value <= kUiScalePercent.hi; value += 25) {
       if (ImGui::Selectable(std::format("{} %", value).c_str(), percent == value)) percent = value;
     }
     ImGui::EndCombo();
   }
+  panel::reset_on_right_click(percent, 0);
   panel::tip(i18n::tr("Interface size"),
              i18n::tr("Size of the menus and the playback bar. Automatic follows the scale of the desktop, "
                       "and enlarges a large screen left at 100 % (1440p and up) on Linux. Recommended: "
@@ -125,9 +127,10 @@ void ui_scale_combo(int& percent) {
 void language_section(PlaySettings& d) {
   section(i18n::tr("Interface"));
   interface_language_combo(panel::left(i18n::tr("Interface language")).c_str(), d.language);
-  panel::tip(i18n::tr("Interface language"),
-             i18n::tr("System follows the language of the computer when the player has it, English "
-                      "otherwise. The change shows at once."));
+  panel::tip(
+      i18n::tr("Interface language"),
+      i18n::tr("System follows the language of the computer when the player has it, English otherwise. The "
+               "change shows at once. Recommended: System."));
   ui_scale_combo(d.ui_scale);
   // La langue se pose par apply_live (lecture) ou à l'accueil quand elle change, pas ici à chaque image
   // (C23-11).
@@ -165,37 +168,42 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
 
   // Une simple notification (updater.h) : une version existe, et où la prendre ; rien ne s'installe.
   section(i18n::tr("Updates"));
-  struct Mode {
-    UpdateMode key;
+  // Une seule liste, comme chez Dolphin : « Jamais » ou la fréquence des notifications.
+  struct Choice {
+    UpdateMode mode;
+    UpdateFrequency frequency;
     const char* label;
-    const char* detail;
   };
-  constexpr std::array<Mode, 2> kModes{
-      {{UpdateMode::Notify, "Notify me",
-        "A notification when a new version is out; you install it yourself."},
-       {UpdateMode::Never, "Never",
-        "No update notifications. Engine packages of this version are still looked up."}}};
-  for (const Mode& mode : kModes) {
-    if (ImGui::RadioButton(i18n::tr(mode.label), d.update_mode == mode.key)) d.update_mode = mode.key;
-    panel::tip(i18n::tr(mode.detail));
-  }
-  if (update_public_keys({}).empty())
-    note(i18n::tr("This package has no signing key: updates cannot be verified."));
-
-  const char* frequency = d.update_frequency == UpdateFrequency::Launch   ? i18n::tr("At every launch")
-                          : d.update_frequency == UpdateFrequency::Weekly ? i18n::tr("Weekly")
-                                                                          : i18n::tr("Daily");
-  ImGui::BeginDisabled(d.update_mode == UpdateMode::Never);  // sans vérification, la fréquence ne sert à rien
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Frequency")).c_str(), frequency)) {
-    if (ImGui::Selectable(i18n::tr("At every launch"), d.update_frequency == UpdateFrequency::Launch))
-      d.update_frequency = UpdateFrequency::Launch;
-    if (ImGui::Selectable(i18n::tr("Daily"), d.update_frequency == UpdateFrequency::Daily))
-      d.update_frequency = UpdateFrequency::Daily;
-    if (ImGui::Selectable(i18n::tr("Weekly"), d.update_frequency == UpdateFrequency::Weekly))
-      d.update_frequency = UpdateFrequency::Weekly;
+  constexpr std::array<Choice, 4> kChoices{{
+      {UpdateMode::Never, UpdateFrequency::Daily, "Never"},
+      {UpdateMode::Notify, UpdateFrequency::Launch, "At every launch"},
+      {UpdateMode::Notify, UpdateFrequency::Daily, "Daily"},
+      {UpdateMode::Notify, UpdateFrequency::Weekly, "Weekly"},
+  }};
+  const auto is_current = [&d](const Choice& c) {
+    return c.mode == d.update_mode && (c.mode == UpdateMode::Never || c.frequency == d.update_frequency);
+  };
+  const auto* current = std::ranges::find_if(kChoices, is_current);
+  if (panel::combo(i18n::tr("Notify me"), i18n::tr(current != kChoices.end() ? current->label : "Daily"))) {
+    for (const Choice& choice : kChoices) {
+      if (!ImGui::Selectable(i18n::tr(choice.label), is_current(choice))) continue;
+      d.update_mode = choice.mode;
+      if (choice.mode == UpdateMode::Notify) d.update_frequency = choice.frequency;
+    }
     ImGui::EndCombo();
   }
-  ImGui::EndDisabled();
+  const std::array<panel::ChoiceLine, 2> lines{{
+      {.name = i18n::tr("Never"),
+       .text = i18n::tr("No update notifications. Engine packages of this version are still looked up.")},
+      {.name = i18n::tr("At every launch, Daily, Weekly"),
+       .text = i18n::tr("A notification when a new version is out; you install it yourself.")},
+  }};
+  panel::tip(i18n::tr("Notify me"),
+             i18n::tr("Checks for a new version of Kirari, signed, and tells you; nothing is installed. "
+                      "Recommended: Daily."),
+             panel::Apply::Live, {}, lines);
+  if (update_public_keys({}).empty())
+    note(i18n::tr("This package has no signing key: updates cannot be verified."));
   note(i18n::tr_format("Installed version: {}", installed_version()));
   if (!state.latest_version.empty()) note(i18n::tr_format("Available: {}", state.latest_version));
   if (state.last_check_unix > 0) {

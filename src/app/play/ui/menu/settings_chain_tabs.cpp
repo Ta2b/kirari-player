@@ -56,24 +56,33 @@ void output_notes(const PlaySettings& d, const SettingsChoices& choices, int wor
 // La stabilisation temporelle (temporal_fix.h) : avant SPAN et l'interpolation, elle vaut même sans eux.
 void stability_section(PlaySettings& d) {
   section(i18n::tr("Stability"));
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Temporal stabilization")).c_str(),
-                        i18n::tr(std::string(label(d.temporal_fix)).c_str()))) {
-    for (int i = 0; i < kTemporalFixCount; ++i) {
-      const auto level = static_cast<TemporalFix>(i);
-      if (ImGui::Selectable(i18n::tr(std::string(label(level)).c_str()), level == d.temporal_fix))
-        d.temporal_fix = level;
-    }
-    ImGui::EndCombo();
+  std::array<panel::Option<TemporalFix>, kTemporalFixCount> levels{};
+  for (int i = 0; i < kTemporalFixCount; ++i) {
+    const auto level = static_cast<TemporalFix>(i);
+    levels[static_cast<std::size_t>(i)] = {.value = level, .name = i18n::tr(label(level).data())};
   }
-  panel::tip(
-      i18n::tr("Temporal stabilization"),
-      i18n::tr("Removes the shimmer from one frame to the next (fizzling lines, crawling textures, "
-               "flickering grain) by comparing each frame with the three before and the three after. "
-               "Upscaling and interpolation then work on a steady picture. Stronger also smooths very "
-               "small movements. Speed: about half the cost of upscaling, as it works at half size and "
-               "keeps the full detail; without TensorRT (Vulkan), it runs unfused and costs more. "
-               "Recommended: Off, or Normal on an RTX card."),
-      panel::Apply::Reload);
+  panel::choice(i18n::tr("Temporal stabilization"), d.temporal_fix, kDefaults.temporal_fix,
+                std::span<const panel::Option<TemporalFix>>(levels),
+                {.body = i18n::tr(
+                     "Removes the shimmer from one frame to the next (fizzling lines, crawling textures, "
+                     "flickering grain) by comparing each frame with the three before and the three after. "
+                     "Upscaling and interpolation then work on a steady picture. Stronger also smooths very "
+                     "small movements. Speed: about half the cost of upscaling, as it works at half size and "
+                     "keeps the full detail; without TensorRT (Vulkan), it runs unfused and costs more. "
+                     "Recommended: Off, or Normal on an RTX card."),
+                 .apply = panel::Apply::Reload});
+  // La taille où elle travaille, juste dessous : le même échange coût contre finesse que le niveau.
+  const std::array<panel::Option<bool>, 2> sizes{{
+      {false, i18n::tr("Half size"), i18n::tr("Works at half size and keeps the full detail. Recommended.")},
+      {true, i18n::tr("Full size"),
+       i18n::tr("Also steadies the finest grain and lines, for about four times the cost (about twice "
+                "upscaling). Only for a high-end RTX card with interpolation low.")},
+  }};
+  panel::choice(
+      i18n::tr("Stabilization size"), d.temporal_fix_full, kDefaults.temporal_fix_full, std::span(sizes),
+      {.body = i18n::tr("The size at which the stabilization works."),
+       .apply = panel::Apply::Reload,
+       .unavailable = panel::unless(d.temporal_fix != TemporalFix::Off, i18n::tr("stabilization is off"))});
 }
 
 }  // namespace
@@ -194,7 +203,8 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
       height != kHeights.end() ? label_of(*height) : resolution_text(d.work_height);
   if (!panel::begin_grid("##resolution")) return;
   panel::cell();
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Working resolution")).c_str(), height_label.c_str())) {
+  if (panel::combo(i18n::tr("Working resolution"), height_label.c_str(),
+                   d.work_height != kDefaults.work_height)) {
     for (const HeightChoice& choice : kHeights) {
       if (ImGui::Selectable(label_of(choice).c_str(), choice.lines == d.work_height))
         d.work_height = choice.lines;
@@ -203,6 +213,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
     if (height == kHeights.end()) ImGui::Selectable(height_label.c_str(), true);
     ImGui::EndCombo();
   }
+  panel::reset_on_right_click(d.work_height, kDefaults.work_height);
   panel::tip(
       i18n::tr("Working resolution"),
       std::string(i18n::tr("The size the upscaler works at, then doubles (720p gives 1440p). Higher keeps "
@@ -211,23 +222,21 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
           " " + advice_line(choices, work_height_advice),
       panel::Apply::Reload);
   panel::cell();
-  const std::string id = panel::left(i18n::tr("Sharpness"));
-  panel::slider_int(id.c_str(), &d.sharpness, limits::kSharpness.lo, limits::kSharpness.hi,
-                    std::format("{} %", d.sharpness));
-  panel::live_preview();
-  panel::tip(i18n::tr("Sharpness"),
-             i18n::tr("Makes lines crisper after upscaling, without halos. Too high makes the picture look "
-                      "harsh. Speed: imperceptible cost. Recommended: 0 %, to taste."));
+  panel::slider(
+      i18n::tr("Sharpness"), d.sharpness, kDefaults.sharpness, limits::kSharpness.lo, limits::kSharpness.hi,
+      std::format("{} %", d.sharpness),
+      {.body = i18n::tr("Makes lines crisper after upscaling, without halos. Too high makes the picture "
+                        "look harsh. Speed: imperceptible cost. Recommended: 0 %, to taste.")},
+      i18n::tr("Off"), i18n::tr("Strong"));
   panel::cell();
-  const std::string grain_id = panel::left(i18n::tr("Film grain"));
-  panel::slider_int(grain_id.c_str(), &d.grain, limits::kGrain.lo, limits::kGrain.hi,
-                    std::format("{} %", d.grain));
-  panel::tip(
-      i18n::tr("Film grain"),
-      i18n::tr("For AV1 sources that carry film grain: the grain is always removed before upscaling and "
-               "interpolation, then drawn again on the displayed picture at this strength. 0 %: no grain; "
-               "100 %: the grain the encoder meant. Other sources are not affected. Speed: low cost."),
-      panel::Apply::Live);
+  panel::slider(i18n::tr("Film grain"), d.grain, kDefaults.grain, limits::kGrain.lo, limits::kGrain.hi,
+                std::format("{} %", d.grain),
+                {.body = i18n::tr(
+                     "For AV1 sources that carry film grain: the grain is always removed before upscaling "
+                     "and interpolation, then drawn again on the displayed picture at this strength. 0 %: no "
+                     "grain; 100 %: the grain the encoder meant. Other sources are not affected. Speed: low "
+                     "cost.")},
+                i18n::tr("None"), i18n::tr("As encoded"));
   panel::end_grid();
   // La taille que la chaîne joue vraiment (chain_work_size) : la hauteur choisie, ou moins pour rester en 4K.
   const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
@@ -239,29 +248,23 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
   const bool reduces =
       choices.source_height <= 0 ||
       chain_work_size(d, choices.source_width, choices.source_height).height < choices.source_height;
-  ImGui::BeginDisabled(!reduces);
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Downscaler")).c_str(),
-                        std::string(label(d.downscale)).c_str())) {
-    for (int i = 0; i < kDownscaleCount; ++i) {
-      const auto filter = static_cast<Downscale>(i);
-      std::string text(label(filter));
-      if (const auto mark = badge_of(filter)) text += " · " + std::string(badge_text(*mark));
-      if (ImGui::Selectable(text.c_str(), filter == d.downscale)) d.downscale = filter;
-    }
-    ImGui::EndCombo();
+  // Le nom de chaque filtre porte sa pastille (« Le plus fin »…) : des chaînes gardées le temps de l'appel.
+  std::array<std::string, kDownscaleCount> names;
+  std::array<panel::Option<Downscale>, kDownscaleCount> filters{};
+  for (int i = 0; i < kDownscaleCount; ++i) {
+    const auto filter = static_cast<Downscale>(i);
+    auto& name = names[static_cast<std::size_t>(i)];
+    name = label(filter);
+    if (const auto mark = badge_of(filter)) name += " · " + std::string(badge_text(*mark));
+    filters[static_cast<std::size_t>(i)] = {.value = filter, .name = name.c_str()};
   }
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Downscaler"),
-             i18n::tr("How the video is shrunk before upscaling. Hermite keeps lines clean, with no halos; "
-                      "Spline36 keeps a little more detail. Quality impact: minor. Recommended: Hermite."));
-  panel::check(
-      i18n::tr("Full-size stabilization"), d.temporal_fix_full, kDefaults.temporal_fix_full,
-      {.body =
-           i18n::tr("Runs the temporal stabilization on the full working picture instead of half size: it "
-                    "also steadies the finest grain and lines, for about four times the cost (about twice "
-                    "upscaling). Recommended: off, except on a high-end RTX card with interpolation low."),
-       .apply = panel::Apply::Reload,
-       .unavailable = panel::unless(d.temporal_fix != TemporalFix::Off, i18n::tr("stabilization is off"))});
+  panel::choice(
+      i18n::tr("Downscaler"), d.downscale, kDefaults.downscale,
+      std::span<const panel::Option<Downscale>>(filters),
+      {.body = i18n::tr("How the video is shrunk before upscaling. Hermite keeps lines clean, with no "
+                        "halos; Spline36 keeps a little more detail. Quality impact: minor. "
+                        "Recommended: Hermite."),
+       .unavailable = panel::unless(reduces, i18n::tr("the video is not shrunk"))});
   // Une seule commande Précision : les crans de nos noyaux sous NVIDIA, la porte FP16 sous Vulkan.
   const bool vulkan = !choices.engine_in_use || *choices.engine_in_use == core::EngineId::Vulkan;
   if (vulkan) {

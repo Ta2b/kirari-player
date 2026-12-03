@@ -48,7 +48,7 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
     if (choices.calibrated) return std::string(i18n::tr("Auto (calibrated)"));
     return i18n::tr_format("Auto ({})", label(kByTier[static_cast<std::size_t>(detected)]));
   };
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Quality preset")).c_str(), text(d.preset).c_str())) {
+  if (panel::combo(i18n::tr("Quality preset"), text(d.preset).c_str(), d.preset != kDefaults.preset)) {
     for (int i = 0; i < kPresetCount; ++i) {
       const auto preset = static_cast<Preset>(i);
       if (preset == Preset::Custom && d.preset != Preset::Custom) continue;
@@ -172,8 +172,10 @@ void statistics_page(PlaySettings& d) {
   section(i18n::tr("Debugging"));
   panel::check(
       i18n::tr("Show held and cut pairs"), d.stats.pairs, kDefaults.stats.pairs,
-      {.body = i18n::tr("Each pair judged a held drawing (blue) or a scene cut (red) tints the screen "
-                        "for a moment and goes to kirari.log. This session only.")});
+      {.body = i18n::tr(
+           "Each pair judged a held drawing (blue) or a scene cut (red) tints the screen for a moment "
+           "and goes to kirari.log, to check what the player detects. This session only. Recommended: "
+           "off.")});
 }
 
 // --- Vidéo > Général ---
@@ -191,60 +193,56 @@ void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::ve
   }
 }
 
+// Le soin d'un écran OLED : vrai noir et son seuil, barre cachée en pause, cadence fixe sous VRR.
+static void oled_section(PlaySettings& d, const SettingsChoices& choices);
+
 void display_section(PlaySettings& d, const SettingsChoices& choices) {
+  // L'image d'un côté, le soin de l'écran de l'autre, comme les encadrés de Dolphin.
+  if (!panel::begin_boxes()) return;
+  panel::next_box();
   section(i18n::tr("Display"));
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Scaler")).c_str(),
-                        std::string(label(d.final_scaler)).c_str())) {
-    for (int i = 0; i < kFinalScalerCount; ++i) {
-      const auto scaler = static_cast<FinalScaler>(i);
-      if (ImGui::Selectable(std::string(label(scaler)).c_str(), scaler == d.final_scaler))
-        d.final_scaler = scaler;
-    }
-    ImGui::EndCombo();
-  }
-  const std::array<panel::ChoiceLine, 3> scalers{{
-      {label(FinalScaler::Default), i18n::tr("Light and clean. Speed: no cost.")},
-      {label(FinalScaler::EwaLanczos),
+  const std::array<panel::Option<FinalScaler>, 3> scalers{{
+      {FinalScaler::Default, label(FinalScaler::Default).data(),
+       i18n::tr("Light and clean. Speed: no cost.")},
+      {FinalScaler::EwaLanczos, label(FinalScaler::EwaLanczos).data(),
        i18n::tr("Sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.")},
-      {label(FinalScaler::EwaLanczosSharp),
+      {FinalScaler::EwaLanczosSharp, label(FinalScaler::EwaLanczosSharp).data(),
        i18n::tr("Sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.")},
   }};
-  panel::tip(i18n::tr("Scaler"),
-             i18n::tr("How the picture is stretched to the window. Recommended: the default."),
-             panel::Apply::Live, {}, scalers);
+  panel::choice(i18n::tr("Scaler"), d.final_scaler, kDefaults.final_scaler, std::span(scalers),
+                {.body = i18n::tr("How the picture is stretched to the window. Recommended: the default.")});
   panel::check(
       i18n::tr("Debanding"), d.deband, kDefaults.deband,
       {.body = i18n::tr("Smooths visible steps in skies and dark gradients. Can soften fine grain. "
                         "Speed: minor cost. Quality impact: minor; can soften fine grain. Recommended: "
                         "off.")});
-  if (ImGui::BeginCombo(panel::left(i18n::tr("True black")).c_str(),
-                        std::string(label(d.oled_black)).c_str())) {
-    for (int i = 0; i < kOledBlackCount; ++i) {
-      const auto mode = static_cast<OledBlack>(i);
-      if (ImGui::Selectable(std::string(label(mode)).c_str(), mode == d.oled_black)) d.oled_black = mode;
-    }
-    ImGui::EndCombo();
-  }
-  const std::array<panel::ChoiceLine, 3> blacks{{
-      {label(OledBlack::Auto), i18n::tr("On when the display says it is an OLED, off otherwise.")},
-      {label(OledBlack::On), i18n::tr("Always on, for an OLED the player does not recognize.")},
-      {label(OledBlack::Off), i18n::tr("Blacks as in the video.")},
+  panel::next_box();
+  oled_section(d, choices);
+  panel::end_boxes();
+}
+
+static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
+  section(i18n::tr("OLED screen"));
+  const std::array<panel::Option<OledBlack>, 3> blacks{{
+      {OledBlack::Auto, label(OledBlack::Auto).data(),
+       i18n::tr("On when the display says it is an OLED, off otherwise.")},
+      {OledBlack::On, label(OledBlack::On).data(),
+       i18n::tr("Always on, for an OLED the player does not recognize.")},
+      {OledBlack::Off, label(OledBlack::Off).data(), i18n::tr("Blacks as in the video.")},
   }};
-  panel::tip(
-      i18n::tr("True black"),
-      i18n::tr("On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very "
-               "darkest details can merge into black. Recommended: Auto."),
-      panel::Apply::Live, {}, blacks);
+  panel::choice(i18n::tr("True black"), d.oled_black, kDefaults.oled_black, std::span(blacks),
+                {.body = i18n::tr(
+                     "On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very "
+                     "darkest details can merge into black. Recommended: Auto.")});
   // Le vrai noir ne joue que sur un OLED (dit par l'EDID, ou forcé par Activé) : son seuil et le soin de la
   // barre se grisent ailleurs ; la cadence fixe ne sert qu'avec le VRR.
   const bool oled =
       d.oled_black == OledBlack::On || (d.oled_black == OledBlack::Auto && choices.display_oled);
-  ImGui::BeginDisabled(!oled);
-  grade_slider(i18n::tr("Threshold (code steps)"), d.oled_black_steps, render::grade_limits::kBlackSteps);
-  panel::live_preview();
-  ImGui::EndDisabled();
-  note((i18n::tr("Display: ") + choices.display_text).c_str());
-  if (!choices.black_status.empty()) note(choices.black_status.c_str());
+  // Le seuil ne se montre que là où il agit.
+  if (oled) {
+    grade_slider(i18n::tr("Threshold (code steps)"), d.oled_black_steps, render::grade_limits::kBlackSteps);
+    panel::live_preview();
+  }
   panel::check(
       i18n::tr("Hide the bar when paused (burn-in)"), d.oled_care, kDefaults.oled_care,
       {.body = i18n::tr("On an OLED display, the bar fades after 20 s of pause. Recommended: on."),
@@ -255,6 +253,9 @@ void display_section(PlaySettings& d, const SettingsChoices& choices) {
                         "flickering. Costs a little card work. Speed: one more composition per refresh. "
                         "Recommended: off; on if dark scenes flicker."),
        .unavailable = panel::unless(choices.display_vrr, i18n::tr("the display has no VRR"))});
+  // L'état, en fin d'encadré et en gris : ce que le lecteur sait de l'écran et ce qu'il en fait.
+  note((i18n::tr("Display: ") + choices.display_text).c_str());
+  if (!choices.black_status.empty()) note(choices.black_status.c_str());
 }
 
 }  // namespace kirari::app::play

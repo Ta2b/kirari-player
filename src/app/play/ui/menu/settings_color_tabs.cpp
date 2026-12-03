@@ -2,6 +2,7 @@
 #include "app/play/ui/menu/settings_color_tabs.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <string>
@@ -19,32 +20,32 @@ using panel::note;
 using panel::section;
 using render::grade_limits::kAnimePercent;
 
+namespace {
+// Les valeurs par défaut du grade : un curseur qui s'en écarte s'écrit en gras.
+const render::GradeSettings kGradeDefaults = PlaySettings{}.grade_values;
+}  // namespace
+
 // --- Vidéo > Général : sortie ---
 
 void output_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Output"));
-  if (ImGui::BeginCombo(panel::left(i18n::tr("HDR")).c_str(), std::string(label(d.hdr_mode)).c_str())) {
-    for (int i = 0; i < kHdrModeCount; ++i) {
-      const auto mode = static_cast<HdrMode>(i);
-      if (ImGui::Selectable(std::string(label(mode)).c_str(), mode == d.hdr_mode)) d.hdr_mode = mode;
-    }
-    ImGui::EndCombo();
-  }
-  panel::tip(
-      i18n::tr("HDR"),
-      i18n::tr("Auto: HDR when the system is in HDR and the display is bright enough (350 nits). On: HDR "
-               "whenever the system is in HDR. Off: SDR. HDR needs HDR turned on in the system. "
-               "Recommended: Auto."));
+  const std::array<panel::Option<HdrMode>, 3> modes{{
+      {HdrMode::Auto, i18n::tr("Auto"),
+       i18n::tr("HDR when the system is in HDR and the display is bright enough (350 nits). Recommended.")},
+      {HdrMode::On, i18n::tr("On"), i18n::tr("HDR whenever the system is in HDR.")},
+      {HdrMode::Off, i18n::tr("Off"), i18n::tr("SDR, even on an HDR display.")},
+  }};
+  panel::choice(
+      i18n::tr("HDR"), d.hdr_mode, PlaySettings{}.hdr_mode, std::span(modes),
+      {.body = i18n::tr("The picture sent to the display. HDR needs HDR turned on in the system.")});
   note(choices.hdr_output ? i18n::tr("Now: HDR10.") : i18n::tr("Now: SDR."));
 }
 
 // Un curseur en % du grade anime (100 % : la méthode telle que réglée), qui efface le panneau tant qu'il est
 // tenu.
-void percent_slider(const char* label, int& value, const char* body) {
-  const std::string id = panel::left(label);
-  panel::slider_int(id.c_str(), &value, kAnimePercent.lo, kAnimePercent.hi, std::format("{} %", value));
-  panel::live_preview();
-  panel::tip(label, body);
+void percent_slider(const char* label, int& value, int reference, const char* body) {
+  panel::slider(label, value, reference, kAnimePercent.lo, kAnimePercent.hi, std::format("{} %", value),
+                {.body = body});
 }
 
 static void colors_section(PlaySettings& d, bool source_hdr) {
@@ -61,13 +62,13 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
     return;
   }
   panel::cell();
-  percent_slider(i18n::tr("Saturation"), g.anime_saturation,
+  percent_slider(i18n::tr("Saturation"), g.anime_saturation, kGradeDefaults.anime_saturation,
                  i18n::tr("Color intensity. Recommended: 100 %."));
   panel::cell();
-  percent_slider(i18n::tr("Contrast"), g.anime_contrast,
+  percent_slider(i18n::tr("Contrast"), g.anime_contrast, kGradeDefaults.anime_contrast,
                  i18n::tr("Gap between dark and bright areas. Recommended: 100 %."));
   panel::cell();
-  percent_slider(i18n::tr("Highlights"), g.anime_highlights,
+  percent_slider(i18n::tr("Highlights"), g.anime_highlights, kGradeDefaults.anime_highlights,
                  i18n::tr("Brightness of lights and glints. Recommended: 100 %."));
   panel::cell();
   grade_slider(i18n::tr("Deep blacks"), g.shadows, render::grade_limits::kShadows);
@@ -251,8 +252,10 @@ static void grade_section(PlaySettings& d, const SettingsChoices& choices) {
   if (grid) panel::cell();
   panel::check(
       i18n::tr("Enhance local glows"), d.experimental.effect_glow, defaults.experimental.effect_glow,
-      {.body = i18n::tr("Gives more room to glows that stand out from their surroundings. Applies to "
-                        "playback and export."),
+      {.body = i18n::tr(
+           "Lets glows that stand out from their surroundings (magic, lamps, screens) shine above the "
+           "surfaces instead of being held at their level. Applies to playback and export. Speed: "
+           "negligible cost. Recommended: on."),
        .apply = panel::Apply::Reload,
        .unavailable = source_hdr});
   if (grid) panel::end_grid();

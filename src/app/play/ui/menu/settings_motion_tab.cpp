@@ -40,9 +40,10 @@ const PlaySettings kDefaults{};
 // Le warp de Catmull-Rom (PlaySettings::cubic_warp) : allumé par défaut.
 void cubic_warp_checkbox(PlaySettings& d) {
   panel::check(
-      i18n::tr("Sharper interpolation warp (Catmull-Rom)"), d.cubic_warp, kDefaults.cubic_warp,
-      {.body = i18n::tr("In-between frames keep finer lines, for a few percent of speed. Speed: about "
-                        "−3 %. Quality impact: minor gain. Recommended: on. RIFE only."),
+      i18n::tr("Sharper in-between frames"), d.cubic_warp, kDefaults.cubic_warp,
+      {.body = i18n::tr("In-between frames keep finer lines: the picture is moved with a sharper filter "
+                        "(Catmull-Rom). Speed: about −3 %. Quality impact: minor gain. Recommended: on. "
+                        "RIFE only."),
        .apply = panel::Apply::Reload,
        .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife, i18n::tr("RIFE only"))});
 }
@@ -52,10 +53,11 @@ void pan_lock_checkbox(PlaySettings& d) {
   const bool warp = d.motion_engine == MotionEngine::Rife || d.motion_engine == MotionEngine::DistilDrba;
   panel::check(
       i18n::tr("Steady slow pans"), d.pan_lock, kDefaults.pan_lock,
-      {.body = i18n::tr("On slow pans, the motion of the whole picture, measured to a hundredth of a "
-                        "pixel, replaces small uneven motion. Available for DistilDRBA Motion and for "
-                        "RIFE frames that use the regular warp. RIFE frames using Keep poses keep "
-                        "their own warp."),
+      {.body = i18n::tr(
+           "On slow pans, the whole picture moves as one, measured to a hundredth of a pixel, instead "
+           "of in small uneven steps: backgrounds glide without wobbling. Works with DistilDRBA Motion "
+           "and with RIFE frames on the regular warp; frames under Keep poses keep their own. Speed: "
+           "negligible cost. Recommended: off; on if slow pans wobble."),
        .apply = panel::Apply::Reload,
        .unavailable = panel::unless(warp, i18n::tr("RIFE or DistilDRBA only"))});
 }
@@ -111,15 +113,17 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
        .text = i18n::tr("As 720p, and fast pairs are estimated at half that size. Saves more on fast "
                         "motion, where the loss shows in playback. RIFE only.")},
   }};
-  panel::tip(i18n::tr("Motion precision"),
-             i18n::tr("The size at which RIFE and DistilDRBA estimate motion. Only above 720p of work."),
-             panel::Apply::Reload, why, lines);
+  panel::tip(
+      i18n::tr("Motion precision"),
+      i18n::tr("Estimates motion on a smaller copy of the picture to save card time; the in-between frames "
+               "keep the working size. From 1080p of work, with RIFE and DistilDRBA."),
+      panel::Apply::Reload, why, lines);
 }
 
 // Moins de passes RIFE sur les paires fortes (PlaySettings::strong_middle) : un essai, éteint par défaut.
 void strong_middle_checkbox(PlaySettings& d) {
   panel::check(
-      i18n::tr("Fewer RIFE passes on fast motion"), d.strong_middle, kDefaults.strong_middle,
+      i18n::tr("Reuse the middle frame on long pans"), d.strong_middle, kDefaults.strong_middle,
       {.body = i18n::tr("Long pans are made faster by reusing the middle in-between frame for its "
                         "neighbors, which are then a little less accurate. A trial. Speed: up to +30 % "
                         "on long pans. Quality impact: minor loss. Recommended: off. RIFE with Keep "
@@ -146,9 +150,9 @@ std::string motion_description(const InterpChoice& choice) {
           "RTX.");
     case InterpLevel::GmfssUnion:
       return i18n::tr(
-          "Uses GMFSS for every interpolated frame. Heavier than RIFE: on a mid-range card it may not keep "
-          "up in "
-          "real time (a message says so); DistilDRBA does. NVIDIA RTX (TensorRT) only.");
+          "The finest in-between frames, with the cleanest lines on large motion. Much heavier than "
+          "RIFE: on a mid-range card it may not keep up in real time (a message says so), where "
+          "DistilDRBA does. NVIDIA RTX only.");
   }
   return {};
 }
@@ -456,17 +460,16 @@ void keep_up_checkbox(PlaySettings& d) {
 // En Auto, la cadence quand la carte ne tient pas chaque rafraîchissement
 // (FreeInputs::steady).
 void pacing_combo(PlaySettings& d) {
-  const char* shown = d.steady_pacing ? i18n::tr("Steady") : i18n::tr("Highest rate");
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Frame pacing")).c_str(), shown)) {
-    if (ImGui::Selectable(i18n::tr("Steady"), d.steady_pacing)) d.steady_pacing = true;
-    if (ImGui::Selectable(i18n::tr("Highest rate"), !d.steady_pacing)) d.steady_pacing = false;
-    ImGui::EndCombo();
-  }
-  panel::tip(
-      i18n::tr("Frame pacing"),
-      i18n::tr("When the card can't render every refresh, Steady shows each frame for the same number "
-               "of refreshes (a lower but even rate); Highest rate keeps as many frames as possible, at "
-               "uneven intervals, which can look like stutter. No effect with VRR. Recommended: Steady."));
+  const std::array<panel::Option<bool>, 2> modes{{
+      {true, i18n::tr("Steady"),
+       i18n::tr("Each frame stays on screen for the same number of refreshes: a lower but even rate. "
+                "Recommended.")},
+      {false, i18n::tr("Highest rate"),
+       i18n::tr("As many frames as possible, at uneven intervals, which can look like stutter.")},
+  }};
+  panel::choice(i18n::tr("Frame pacing"), d.steady_pacing, kDefaults.steady_pacing, std::span(modes),
+                {.body = i18n::tr("What to show when the card can't render every refresh. No effect with "
+                                  "VRR.")});
 }
 
 // Le multiplicateur de l'export : toujours fixe, indépendant de l'écran.
@@ -502,7 +505,10 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
     }
     ImGui::EndCombo();
   }
-  panel::tip(i18n::tr("Multiplier"), i18n::tr("How many frames per source frame the export makes."));
+  panel::tip(
+      i18n::tr("Multiplier"),
+      i18n::tr("How many frames the export makes for each source frame: ×2 doubles the frame rate. Export "
+               "skips no frame, so each created frame costs a full pass. Recommended: ×3 (72 fps from 24)."));
 }
 
 }  // namespace
@@ -531,9 +537,9 @@ void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor no
         "4K output: ×3 and above need a high-end GPU. A 720p working resolution lightens everything."));
   } else if (reduced_motion) {
     // Le gain de vitesse n'est pas mesuré : la note le dit, sans chiffre inventé (C23-03).
-    note(
-        i18n::tr("Above 720p of working resolution, RIFE estimates motion on a lighter 720p copy (Estimate "
-                 "motion at 720p): slow pans can ripple."));
+    note(i18n::tr(
+        "Motion is estimated on a 720p copy (Motion precision): slow pans can ripple. Choose Full if "
+        "they do."));
   }
 }
 
@@ -560,46 +566,42 @@ void auto_limit_note(const PlaySettings& d, const SettingsChoices& choices) {
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
-  section(i18n::tr("Interpolation"));
-  // La chaîne ne l'allume qu'à une cadence d'anime (source_fit.h) : le choix reste, pour la vidéo suivante.
-  if (choices.source_fps > 0.0 && motion_off_for_rate(d, choices.source_fps))
-    note(i18n::tr_format(
-        "Off for this video: {:.2f} fps is not an anime frame rate (23.976, 24, 25, 29.97 or 30).",
-        choices.source_fps));
   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
   const bool on = now.num > now.den && interpolation_available(choices);
-  // Deux réglages par ligne, comme chez Dolphin : l'interpolation et sa coupure, le mode et la limite
-  // d'images par seconde, puis les deux options de rendu. Désactivée, tout le reste est grisé.
-  if (panel::begin_grid("##interpolation")) {
-    panel::cell();
+  // Deux encadrés, comme chez Dolphin : ce que l'interpolation fabrique (modèle, dessins tenus, mouvement),
+  // puis la cadence et ce qui se passe si la carte ne suit pas. Désactivée, tout le reste est grisé.
+  if (panel::begin_boxes()) {
+    panel::next_box();
+    section(i18n::tr("Interpolation"));
+    // La chaîne ne l'allume qu'à une cadence d'anime (source_fit.h) : le choix reste, pour la vidéo suivante.
+    if (choices.source_fps > 0.0 && motion_off_for_rate(d, choices.source_fps))
+      note(i18n::tr_format(
+          "Off for this video: {:.2f} fps is not an anime frame rate (23.976, 24, 25, 29.97 or 30).",
+          choices.source_fps));
     interpolation_combo(d, choices, exporting);
-    panel::cell();
+    ImGui::BeginDisabled(!on);
+    held_drawings_combo(d);
+    motion_precision_combo(d, choices);
+    pan_lock_checkbox(d);
+    cubic_warp_checkbox(d);
+    ImGui::EndDisabled();
+    panel::next_box();
+    section(i18n::tr("Frame rate"));
     ImGui::BeginDisabled(!on);
     if (exporting) {
       multiplier_combo(d, choices.source_fps);
     } else {
-      keep_up_checkbox(d);
-      panel::cell();
       if (d.rife_auto)
         pacing_combo(d);
       else
         fixed_combo(d);
-      panel::cell();
       ImGui::BeginDisabled(!d.rife_auto);
       fps_limit_row(d, choices);
       ImGui::EndDisabled();
+      keep_up_checkbox(d);
     }
-    // « Lisser les dessins tenus » (upscale_smooth.cpp) : RIFE seulement, à la place des poses gardées.
-    panel::cell();
-    held_drawings_combo(d);
-    panel::cell();
-    cubic_warp_checkbox(d);
-    panel::cell();
-    pan_lock_checkbox(d);
-    panel::cell();
-    motion_precision_combo(d, choices);
     ImGui::EndDisabled();
-    panel::end_grid();
+    panel::end_boxes();
   }
   if (on && d.rife_auto && !exporting && choices.display_hz > 0.0 && choices.source_fps > 0.0)
     auto_limit_note(d, choices);
@@ -635,10 +637,12 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
   strong_middle_checkbox(d);
   // GMFlow rapide ne se montre que si GMFSS peut être choisi.
   if (d.motion_engine == MotionEngine::Gmfss && gmfss_available(choices)) {
-    panel::check(i18n::tr("Fast GMFlow"), d.experimental.gmflow_fast, kDefaults.experimental.gmflow_fast,
-                 {.body = i18n::tr("Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
-                                   "Turning it off restores the stricter quality check."),
-                  .apply = panel::Apply::Reload});
+    panel::check(
+        i18n::tr("Fast GMFlow"), d.experimental.gmflow_fast, kDefaults.experimental.gmflow_fast,
+        {.body = i18n::tr(
+             "Estimates GMFSS motion with a faster variant. Motion can differ slightly; turning it off "
+             "restores the stricter quality check. A trial. Recommended: off."),
+         .apply = panel::Apply::Reload});
   }
   panel::end_group();
   ImGui::EndDisabled();

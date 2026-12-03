@@ -219,12 +219,16 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
   set_unreadable(path, false);
   if (!*read_text) return PlaySettings{};  // absent
   const std::string& text = **read_text;
-  // Un fichier d'avant la version 2 (sections et clés d'alors) est supprimé : les défauts le remplacent.
+  // Un fichier d'avant la version 2 (sections et clés d'alors) n'est pas relu : les défauts le remplacent.
+  // Il est mis de côté sous play.toml.v<N> plutôt que supprimé, pour qu'on puisse y relire ses réglages.
   if (const auto version = file_version(text); version < kSettingsVersion) {
-    std::error_code removed;
-    std::filesystem::remove(path, removed);
-    log_channel("app")->info("{} : ancienne version {}, supprimé ; réglages par défaut",
-                             core::to_utf8(path.filename()), version);
+    std::filesystem::path kept = path;
+    kept += std::format(".v{}", version);
+    std::error_code moved;
+    std::filesystem::rename(path, kept, moved);
+    if (moved) std::filesystem::remove(path, moved);
+    log_channel("app")->info("{} : ancienne version {}, mise de côté sous {} ; réglages par défaut",
+                             core::to_utf8(path.filename()), version, core::to_utf8(kept.filename()));
     return PlaySettings{};
   }
   std::vector<std::string> dropped;

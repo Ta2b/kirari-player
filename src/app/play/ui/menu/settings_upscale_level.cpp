@@ -119,7 +119,7 @@ void sharp_checkbox(PlaySettings& d, const SettingsChoices& choices) {
   const bool usable = upscale_on(d, choices) && is_animejanai(current);
   ImGui::BeginDisabled(!usable);
   // Deux boutons plutôt qu'une case : les deux tracés sont des choix de goût, aucun n'est « désactivé ».
-  const std::array<const char*, 2> names{i18n::tr("Standard"), i18n::tr("Sharp1")};
+  const std::array<const char*, 2> names{i18n::tr("Standard"), i18n::tr("Sharper")};
   int chosen = is_sharp(current) ? 1 : 0;
   if (panel::segmented(i18n::tr("Lines"), chosen, 0, names) && level) {
     const std::string model(upscale_level_model(*level, chosen == 1));
@@ -128,7 +128,7 @@ void sharp_checkbox(PlaySettings& d, const SettingsChoices& choices) {
   ImGui::EndDisabled();
   const std::array<panel::ChoiceLine, 2> lines{{
       {.name = i18n::tr("Standard"), .text = i18n::tr("AnimeJaNai as trained: natural lines. Recommended.")},
-      {.name = i18n::tr("Sharp1"),
+      {.name = i18n::tr("Sharper"),
        .text = i18n::tr("Crisper lines, a little harsher; a matter of taste. Its engine is prepared once the "
                         "first time, which takes a few minutes.")},
   }};

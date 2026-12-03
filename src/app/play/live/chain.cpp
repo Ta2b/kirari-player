@@ -239,8 +239,8 @@ void apply_live_motion(Chain& to, const PlaySettings& wanted, std::int64_t now_u
   }
   if (wanted.strong_middle != r.strong_middle) {
     to.live.set_strong_middle(wanted.strong_middle);
-    controls.notify(wanted.strong_middle ? i18n::ui_tr("Fewer RIFE passes on fast motion: on")
-                                         : i18n::ui_tr("Fewer RIFE passes on fast motion: off"),
+    controls.notify(wanted.strong_middle ? i18n::ui_tr("Reuse the middle frame on long pans: on")
+                                         : i18n::ui_tr("Reuse the middle frame on long pans: off"),
                     now_us);
   }
 }
