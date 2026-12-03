@@ -48,11 +48,11 @@ TEST_CASE("le menu des réglages garde les onglets que les autres écrans citent
     });
   };
   CHECK(has("General", "Application"));
-  CHECK(has("General", "Statistics"));
-  CHECK(has("Video", "General"));  // le moteur et le préréglage
+  CHECK(has("General", "On screen"));  // FPS et statistiques
+  CHECK(has("Video", "General"));      // le moteur et le préréglage
   CHECK(has("Video", "Upscaling"));
   CHECK(has("Video", "Interpolation"));
-  CHECK(has("Video", "HDR"));
+  CHECK(has("Video", "Image"));  // couleurs et HDR
   CHECK(has("Languages", "Languages"));
   CHECK_FALSE(has("General", "Engines"));  // le moteur est passé dans Vidéo > Général
   CHECK_FALSE(has("General", "Export"));

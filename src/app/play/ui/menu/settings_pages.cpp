@@ -80,15 +80,6 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
       panel::Apply::Reload);
 }
 
-// « Afficher les FPS » : la cadence seule, en haut à gauche de l'image.
-void fps_section(PlaySettings& d) {
-  section(i18n::tr("On screen"));
-  panel::check(
-      i18n::tr("Show FPS"), d.stats.fps, kDefaults.stats.fps,
-      {.body = i18n::tr("The frame rate on screen, top left. Tab shows every statistic. Recommended: "
-                        "off.")});
-}
-
 }  // namespace
 
 // --- Général ---
@@ -152,6 +143,10 @@ bool reset_section(PlaySettings& draft) {
 
 void statistics_page(PlaySettings& d) {
   section(i18n::tr("On-screen statistics"));
+  panel::check(
+      i18n::tr("Show FPS"), d.stats.fps, kDefaults.stats.fps,
+      {.body = i18n::tr("The frame rate on screen, top left. Tab shows every statistic. Recommended: "
+                        "off.")});
   panel::check(i18n::tr("All statistics (Tab)"), d.stats.all, kDefaults.stats.all, {});
   // « Toutes les statistiques » cochée, le détail ne sert pas : grisé, deux cases par ligne.
   ImGui::BeginDisabled(d.stats.all);
@@ -186,8 +181,8 @@ void statistics_page(PlaySettings& d) {
 void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
                         std::optional<core::EngineId>& engine_draft) {
   stages_note(choices, actions);
-  // Le préréglage et le moteur, puis la sortie et l'affichage des FPS, côte à côte ; les couleurs, six
-  // curseurs, prennent toute la largeur.
+  // Le préréglage et le moteur, puis la sortie, côte à côte ; les couleurs sont dans l'onglet Image, les FPS
+  // dans Général > À l'écran.
   if (panel::begin_boxes()) {
     panel::next_box();
     preset_section(d, choices);
@@ -195,11 +190,8 @@ void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::ve
     engine_section(choices, engine_draft, actions, d.gpu, d.experimental.rife_cuda_direct);
     panel::next_box();
     output_section(d, choices);
-    panel::next_box();
-    fps_section(d);
     panel::end_boxes();
   }
-  colors_section(d, choices.source_hdr);
 }
 
 void display_section(PlaySettings& d, const SettingsChoices& choices) {
