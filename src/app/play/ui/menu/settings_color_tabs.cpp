@@ -136,30 +136,34 @@ void hdr_page(PlaySettings& d, const SettingsChoices& choices) {
   // du grade anime : grisés sur une source déjà HDR, qu'il ne retouche pas.
   if (panel::begin_grid("##luminosite")) {
     panel::cell();
-    bool automatic = d.true_hdr_peak == 0;
-    if (ImGui::Checkbox(i18n::tr_format("Display peak: auto ({} nits)", choices.auto_peak).c_str(),
-                        &automatic))
-      d.true_hdr_peak =
-          automatic ? 0 : std::clamp(choices.auto_peak, limits::kTrueHdrPeak.lo, limits::kTrueHdrPeak.hi);
-    panel::tip(i18n::tr("Display peak"),
-               i18n::tr("How bright the brightest lights get. Read from the display; set it by hand if "
-                        "highlights look clipped or dull. Recommended: auto."));
-    panel::cell();
-    ImGui::BeginDisabled(automatic);
-    int peak = automatic ? choices.auto_peak : d.true_hdr_peak;
-    const std::string peak_id = panel::left(i18n::tr("Peak (nits)"));
-    if (panel::slider_int(peak_id.c_str(), &peak, limits::kTrueHdrPeak.lo, limits::kTrueHdrPeak.hi,
-                          std::to_string(peak)) &&
-        !automatic)
-      d.true_hdr_peak = peak;
+    // Un seul curseur : son bout gauche, sous le plus bas des pics réglables, est « Auto », la crête que
+    // l'écran annonce.
+    constexpr int kAutoNotch = limits::kTrueHdrPeak.lo - 100;
+    int peak = d.true_hdr_peak == 0 ? kAutoNotch : d.true_hdr_peak;
+    const std::string peak_id = panel::left(i18n::tr("Display peak"));
+    {
+      const panel::BoldIf bold(d.true_hdr_peak != 0);
+      if (panel::slider_int(peak_id.c_str(), &peak, kAutoNotch, limits::kTrueHdrPeak.hi,
+                            d.true_hdr_peak == 0 ? i18n::tr_format("Auto ({} nits)", choices.auto_peak)
+                                                 : i18n::tr_format("{} nits", d.true_hdr_peak)))
+        d.true_hdr_peak = peak < limits::kTrueHdrPeak.lo ? 0 : peak;
+    }
     panel::live_preview();
-    ImGui::EndDisabled();
+    panel::reset_on_right_click(d.true_hdr_peak, 0);
 #if defined(__linux__)
     // Sous KDE, le pic est en nits du contenu : KWin les affiche × luminosité SDR / 203 (system_peak.cpp).
     // Windows affiche le PQ d'une application tel quel : contenu = écran, rien à dire.
-    panel::tip(i18n::tr("Peak (nits)"),
-               i18n::tr("In content nits: KDE shows them brighter (× its SDR brightness / 203)."));
+    const char* peak_text = i18n::tr(
+        "How bright the brightest lights get, in content nits: KDE shows them brighter (× its SDR "
+        "brightness / 203). Auto reads it from the display; set it by hand if highlights look "
+        "clipped or dull. Recommended: auto.");
+#else
+    const char* peak_text = i18n::tr(
+        "How bright the brightest lights get. Auto reads it from the display; set it by hand if "
+        "highlights look clipped or dull. Recommended: auto.");
 #endif
+    panel::tip(i18n::tr("Display peak"), peak_text);
+    panel::slider_ends(i18n::tr("Auto"), i18n::tr("Bright"));
     // Grisés sur une source HDR, la raison dans l'infobulle.
     const std::string_view source_hdr =
         choices.source_hdr ? std::string_view(i18n::tr("the source is already HDR")) : std::string_view();

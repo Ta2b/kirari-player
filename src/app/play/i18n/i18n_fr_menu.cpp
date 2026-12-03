@@ -158,13 +158,18 @@ constexpr std::array kMenuTexts{
     Entry{"The output is SDR: these settings apply when it is HDR (Video > General).",
           "La sortie est en SDR : ces réglages s'appliquent quand elle est en HDR (Vidéo > Général)."},
     Entry{"Brightness", "Luminosité"},
-    Entry{"Display peak: auto ({} nits)", "Pic de l'écran : auto ({} nits)"},
-    Entry{"How bright the brightest lights get. Read from the display; set it by hand if highlights look "
-          "clipped or dull. Recommended: auto.",
-          "La luminosité des lumières les plus vives. Lue sur l'écran ; à régler à la main si les éclats "
-          "paraissent écrêtés ou ternes. Recommandé : auto."},
-    Entry{"In content nits: KDE shows them brighter (× its SDR brightness / 203).",
-          "En nits du contenu : KDE les montre plus lumineux (× sa luminosité SDR / 203)."},
+    Entry{"Auto ({} nits)", "Auto ({} nits)"},
+    Entry{"{} nits", "{} nits"},
+    Entry{"How bright the brightest lights get. Auto reads it from the display; set it by hand if highlights "
+          "look clipped or dull. Recommended: auto.",
+          "La luminosité des lumières les plus vives. Auto la lit sur l'écran ; à régler à la main si les "
+          "éclats paraissent écrêtés ou ternes. Recommandé : auto."},
+    Entry{"How bright the brightest lights get, in content nits: KDE shows them brighter (× its SDR "
+          "brightness / 203). Auto reads it from the display; set it by hand if highlights look clipped or "
+          "dull. Recommended: auto.",
+          "La luminosité des lumières les plus vives, en nits du contenu : KDE les montre plus lumineuses (× "
+          "sa luminosité SDR / 203). Auto la lit sur l'écran ; à régler à la main si les éclats paraissent "
+          "écrêtés ou ternes. Recommandé : auto."},
     Entry{"How bright walls and skin are. Lower makes the picture calmer and lets lights stand out more; "
           "they still reach the peak. Recommended: 60 %.",
           "La luminosité des murs et de la peau. Plus bas, l'image est plus calme et les lumières ressortent "
