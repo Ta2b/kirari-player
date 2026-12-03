@@ -147,7 +147,6 @@ constexpr std::array kImageTabs{
     Entry{"GMFSS motion at half size", "Mouvement de GMFSS à demi-taille"},
     Entry{"GMFSS (pair)", "GMFSS (paire)"},
     Entry{"GMFSS (fusion)", "GMFSS (fusion)"},
-    Entry{"Keep poses (DRBA) with RIFE", "Garder les poses (DRBA) avec RIFE"},
     Entry{"Multiplier", "Multiplicateur"},
     Entry{"No interpolation model found: put a RIFE model in the models folder.",
           "Aucun modèle d'interpolation trouvé : placez un modèle RIFE dans le dossier des modèles."},
@@ -185,11 +184,6 @@ constexpr std::array kImageTabs{
     Entry{"RIFE model", "Modèle RIFE"},
     Entry{"Resolution", "Résolution"},
     Entry{"SPAN precision", "Précision de SPAN"},
-    Entry{"Smooth held drawings", "Lisser les dessins tenus"},
-    Entry{"RIFE can make a drawing held for 2 to 6 frames glide into the next one. This changes the timing "
-          "of the animation and needs more frames read ahead. It replaces Keep poses.",
-          "RIFE peut faire glisser un dessin tenu de 2 à 6 images vers le dessin suivant. Cela change "
-          "le rythme de l'animation et demande de lire plus d'images en avance. Remplace Garder les poses."},
     Entry{"Source (no downscale)", "Source (sans réduction)"},
     Entry{"Source, no downscale ({})", "Source, sans réduction ({})"},
     Entry{"Fixed ({})", "Fixe ({})"},

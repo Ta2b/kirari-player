@@ -21,6 +21,24 @@ constexpr std::array kMenuTexts{
     Entry{"the source is already HDR", "la source est déjà en HDR"},
     Entry{"Calm", "Calme"},
     Entry{"RIFE only", "RIFE seulement"},
+    Entry{"not available for this GMFSS model", "indisponible pour ce modèle GMFSS"},
+    Entry{"Auto mode only", "en mode Auto seulement"},
+    Entry{"Held drawings", "Dessins tenus"},
+    Entry{"Keep poses", "Garder les poses"},
+    Entry{"Smooth", "Lisser"},
+    Entry{"Plain warp", "Warp simple"},
+    Entry{"Characters animated on twos keep their rhythm while the background moves. Speed: slightly faster "
+          "(held poses skip a pass).",
+          "Les personnages animés en deux gardent leur rythme pendant que le décor bouge. Vitesse : un peu "
+          "plus rapide (les poses tenues sautent une passe)."},
+    Entry{
+        "A drawing held for 2 to 6 frames glides into the next one. Changes the timing of the animation and "
+        "reads more frames ahead.",
+        "Un dessin tenu 2 à 6 images glisse vers le suivant. Change le rythme de l'animation et lit plus "
+        "d'images à l'avance."},
+    Entry{"Every frame is interpolated the same way.", "Chaque image est interpolée de la même façon."},
+    Entry{"How RIFE treats drawings held for several frames. Recommended: Keep poses.",
+          "Comment RIFE traite les dessins tenus plusieurs images. Recommandé : Garder les poses."},
     Entry{"Light and clean. Speed: no cost.", "Léger et propre. Vitesse : sans coût."},
     Entry{"Sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.",
           "Bords plus nets quand l'image est agrandie. Vitesse : quelques % du temps de la carte en 4K."},
@@ -206,12 +224,6 @@ constexpr std::array kMenuTexts{
     Entry{"How many frames per source frame the export makes.",
           "Combien d'images l'export fait pour chaque image de la source."},
     Entry{"Trials", "Essais"},
-    Entry{"Characters animated on twos keep their rhythm while the background moves. Speed: slightly faster "
-          "(held poses skip a pass). Quality impact: minor gain. Recommended: on. RIFE only; Smooth held "
-          "drawings replaces it.",
-          "Les personnages animés en deux images gardent leur rythme pendant que le décor bouge. Vitesse : "
-          "un peu plus rapide (les poses tenues sautent une passe). Impact sur la qualité : gain mineur. "
-          "Recommandé : activé. RIFE seulement ; « Lisser les dessins tenus » le remplace."},
     Entry{"Quality preset", "Préréglage de qualité"},
     Entry{"Sets upscaling and interpolation together, from Economy (light) to Ultra. Auto picks the level of "
           "this machine. Changing a setting by hand switches to Custom. Recommended: Auto.",
