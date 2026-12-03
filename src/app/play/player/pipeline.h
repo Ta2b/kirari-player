@@ -47,6 +47,7 @@ struct PipelineConfig {
   media::LanguagePriorities languages{.audio = {"jpn", "ja"}, .subtitles = {"fre", "fr", "eng", "en"}};
   bool audio = true;         // false : piste audio ignorée, horloge hôte
   std::string audio_device;  // appareil de sortie choisi (audio/devices.h) ; vide : celui du système
+  bool audio_night = false;  // mode nuit (audio/shaper.h)
   // Le délai mémorisé de la sortie du système, repris si l'appareil choisi disparaît (audio::PlayerConfig).
   std::optional<std::int64_t> audio_fallback_delay_us;
   // L'horloge audio publiée filtrée par une PLL (audio::PlayerConfig), l'état livré ; faux seulement pour

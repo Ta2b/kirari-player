@@ -62,6 +62,7 @@ struct RendererOptions {
   int render_threads = 1;                   // threads de libass : 1 aucun, 0 automatique, au plus 64
   std::vector<BundledFont> bundled;         // jointes à la création (SubsWorker::create)
   std::vector<FontSubstitute> substitutes;  // appliquées à chaque piste ASS choisie (SubsWorker)
+  TextLook text_look = TextLook::Outline;   // l'allure des pistes texte et des .srt (srt.h)
 };
 
 // --- Cible et demande ---
