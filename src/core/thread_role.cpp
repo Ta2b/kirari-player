@@ -7,6 +7,8 @@
 #include <cerrno>
 #include <climits>
 #include <cstring>
+#include <memory>
+#include <new>
 #include <optional>
 
 #include "core/thread.h"
@@ -19,9 +21,11 @@
 // clang-format on
 #elif defined(__APPLE__)
 #include <pthread.h>
+#include <signal.h>
 #include <sys/qos.h>
 #elif defined(__linux__)
 #include <pthread.h>
+#include <signal.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -160,6 +164,16 @@ void reserve_crash_stack() noexcept {
 #if defined(_WIN32)
   ULONG guarantee = kCrashStackReserve;
   SetThreadStackGuarantee(&guarantee);
+#else
+  // sigaltstack ne vaut que pour le thread qui l'appelle : chaque thread de module a la sienne, rendue à sa
+  // fin. Le tas plutôt qu'un tableau thread_local : un module chargé par dlopen n'a pas de place pour 64 Kio
+  // de TLS statique.
+  thread_local const std::unique_ptr<char[]> spare(new (std::nothrow) char[kCrashStackReserve]);
+  if (spare == nullptr) return;
+  stack_t stack{};
+  stack.ss_sp = spare.get();
+  stack.ss_size = kCrashStackReserve;
+  sigaltstack(&stack, nullptr);
 #endif
 }
 
@@ -169,11 +183,9 @@ namespace {
 
 // Le début de chaque thread de module (thread_start, core/thread.h) : nom, pile de secours, priorité de base.
 void start_for_system([[maybe_unused]] const char* name) noexcept {
-#if defined(_WIN32)
-  // C34-05 : la place qu'un débordement de pile laisse au filtre des exceptions (crash_dump.cpp) ; sans
-  // elle, il tourne sur la pile épuisée et le vidage n'est jamais écrit.
+  // C34-05 : la place qu'un débordement de pile laisse au gestionnaire (crash_dump.cpp) ; sans elle, il
+  // tourne sur la pile épuisée et ne laisse rien au journal.
   reserve_crash_stack();
-#endif
   return_to_base_priority();
   if (name == nullptr) return;
 #if defined(_WIN32)

@@ -50,9 +50,9 @@ void install_system_thread_names() noexcept;
 // de qualité de service (macOS) ne passent pas aux threads créés.
 void return_to_base_priority() noexcept;
 
-// Windows (C34-05) : la pile que garde un thread pour son gestionnaire d'exception quand la sienne déborde,
-// sans quoi le filtre du vidage de plantage tourne sur une pile épuisée et ne laisse rien. Ailleurs, rien :
-// sigaltstack fait ce travail (crash_dump.cpp).
+// C34-05 : la pile que garde un thread pour son gestionnaire quand la sienne déborde, sans quoi le vidage de
+// plantage tourne sur une pile épuisée et ne laisse rien. Windows : SetThreadStackGuarantee ; ailleurs, une
+// pile de secours (sigaltstack) par thread.
 inline constexpr unsigned long kCrashStackReserve = 64UL * 1024UL;
 void reserve_crash_stack() noexcept;
 

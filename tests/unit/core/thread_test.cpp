@@ -17,6 +17,7 @@
 
 #if defined(__linux__)
 #include <pthread.h>
+#include <signal.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -81,6 +82,27 @@ TEST_CASE("start_thread : le corps tourne jusqu'à la demande d'arrêt", "[threa
   CHECK(stopped);
   CHECK(reports.received().empty());
 }
+
+#if defined(__linux__)
+// Audit ponytail de app : sigaltstack ne valait que pour le thread principal ; un débordement de pile sur un
+// thread de module ne laissait rien au journal.
+TEST_CASE("start_thread : chaque thread de module a sa pile de secours", "[thread]") {
+  kirari::install_system_thread_names();  // le lecteur le fait au démarrage
+  Reports reports;
+  std::promise<bool> armed;
+  {
+    auto thread = start_thread("essai", reports.report(), [&](const std::stop_token&, const ThreadReport&) {
+      stack_t stack{};
+      armed.set_value(sigaltstack(nullptr, &stack) == 0 && (stack.ss_flags & SS_DISABLE) == 0 &&
+                      stack.ss_size >= kirari::kCrashStackReserve);
+    });
+    REQUIRE(thread);
+    auto result = armed.get_future();
+    REQUIRE(result.wait_for(2s) == std::future_status::ready);
+    CHECK(result.get());
+  }
+}
+#endif
 
 TEST_CASE("start_thread : une exception du corps devient un refus ThreadFailed", "[thread]") {
   Reports reports;
