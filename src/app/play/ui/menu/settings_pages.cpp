@@ -172,8 +172,10 @@ void statistics_page(PlaySettings& d) {
   section(i18n::tr("Debugging"));
   panel::check(
       i18n::tr("Show held and cut pairs"), d.stats.pairs, kDefaults.stats.pairs,
-      {.body = i18n::tr("Each pair judged a held drawing (blue) or a scene cut (red) tints the screen "
-                        "for a moment and goes to kirari.log. This session only.")});
+      {.body = i18n::tr(
+           "Each pair judged a held drawing (blue) or a scene cut (red) tints the screen for a moment "
+           "and goes to kirari.log, to check what the player detects. This session only. Recommended: "
+           "off.")});
 }
 
 // --- Vidéo > Général ---

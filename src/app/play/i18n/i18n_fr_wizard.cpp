@@ -112,8 +112,10 @@ constexpr std::array kWizardTexts{
     Entry{"4th choice", "4e choix"},
     Entry{"5th choice", "5e choix"},
     Entry{"My language", "Ma langue"},
-    Entry{"The language of your subtitles, or of the dub. The system language by default.",
-          "La langue de vos sous-titres, ou du doublage. Celle du système par défaut."},
+    Entry{"The language of your subtitles, or of the dub. Recommended: the system language, which is "
+          "the default.",
+          "La langue de vos sous-titres, ou du doublage. Recommandé : la langue du système, qui est le "
+          "défaut."},
     Entry{"I prefer", "Je préfère"},
     Entry{"Original version: the audio the file marks as original, else Japanese, else Chinese, with "
           "subtitles in your language, else Japanese with English subtitles, else your dub.\n"

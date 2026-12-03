@@ -252,8 +252,10 @@ static void grade_section(PlaySettings& d, const SettingsChoices& choices) {
   if (grid) panel::cell();
   panel::check(
       i18n::tr("Enhance local glows"), d.experimental.effect_glow, defaults.experimental.effect_glow,
-      {.body = i18n::tr("Gives more room to glows that stand out from their surroundings. Applies to "
-                        "playback and export."),
+      {.body = i18n::tr(
+           "Lets glows that stand out from their surroundings (magic, lamps, screens) shine above the "
+           "surfaces instead of being held at their level. Applies to playback and export. Speed: "
+           "negligible cost. Recommended: on."),
        .apply = panel::Apply::Reload,
        .unavailable = source_hdr});
   if (grid) panel::end_grid();
