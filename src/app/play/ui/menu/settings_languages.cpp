@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <imgui.h>
 
@@ -128,9 +129,38 @@ void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& ve
         language_combo(i18n::tr("Subtitle language"), i18n::tr("None"), presets[rank].subtitles, false);
     panel::tip(i18n::tr("Subtitle language"),
                i18n::tr("Picked when a file opens. Change the current track from the bar."));
+    panel::end_group();  // l'encadré de la section ouvre sa propre fenêtre fille : il se ferme avant le PopID
+    // Réordonner sans tout ressaisir : deux flèches posées sur le filet du haut de l'encadré, à droite,
+    // comme son titre l'est à gauche ; elles ne prennent aucune ligne.
+    const float side = ImGui::GetFrameHeight() * 0.8F;
+    const ImVec2 box_min = ImGui::GetItemRectMin();
+    const ImVec2 box_max = ImGui::GetItemRectMax();
+    const ImVec2 after = ImGui::GetCursorScreenPos();
+    ImGui::SetCursorScreenPos(
+        {box_max.x - (2.0F * side) - ImGui::GetStyle().ItemSpacing.x - (10.0F * side / 16.0F),
+         box_min.y - (side * 0.5F)});
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0F, 0.0F});
+    ImGui::BeginDisabled(rank == 0);
+    if (ImGui::ArrowButtonEx("##avant", ImGuiDir_Up, {side, side})) {
+      std::swap(presets[rank], presets[rank - 1]);
+      changed = true;
+    }
+    panel::tip(i18n::tr("Move up"), i18n::tr("Tries this choice before the one above it."));
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(rank + 1 == presets.size());
+    if (ImGui::ArrowButtonEx("##apres", ImGuiDir_Down, {side, side})) {
+      std::swap(presets[rank], presets[rank + 1]);
+      changed = true;
+    }
+    panel::tip(i18n::tr("Move down"), i18n::tr("Tries this choice after the one below it."));
+    ImGui::EndDisabled();
+    ImGui::PopStyleVar();
+    // Le curseur revient sous l'encadré, comme si les flèches n'étaient pas là.
+    ImGui::SetCursorScreenPos({after.x, box_max.y});
+    ImGui::Dummy({0.0F, 0.0F});
     if (changed) version = LanguageVersion::Custom;
     any |= changed;
-    panel::end_group();  // l'encadré de la section ouvre sa propre fenêtre fille : il se ferme avant le PopID
     ImGui::PopID();
   }
   panel::end_boxes();

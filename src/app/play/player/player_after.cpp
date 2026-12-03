@@ -5,8 +5,10 @@
 #include <cstdint>
 #include <deque>
 #include <filesystem>
+#include <string>
 
 #include "app/play/player/pumped_task.h"
+#include "app/play/ui/recent_list.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "prepare/utf8.h"
@@ -61,6 +63,17 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Growi
       chain.reopen = chain.running;
     }
   }
+}
+
+// L'épisode suivant, annoncé à la fin quand la lecture enchaînée le lancera ; le dossier se lit hors du
+// thread de la fenêtre, borné comme à la fin de la vidéo.
+std::string upcoming_episode_title(Player& p, const PlaySettings& running) {
+  if (!running.autoplay_next || p.options.file.empty() || p.options.bench_out) return {};
+  const auto next =
+      run_pumped_for<std::optional<std::filesystem::path>>(
+          "next-episode", kFolderIoLimit, true, [file = p.options.file] { return sibling_episode(file, 1); })
+          .value_or(std::nullopt);
+  return next ? recent_title(*next) : std::string();
 }
 
 }  // namespace kirari::app::play

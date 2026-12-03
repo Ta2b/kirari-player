@@ -209,13 +209,11 @@ void draw_toast(const Controls& controls, float width, float height, float botto
                 text.data() + text.size(), wrap);
 }
 
-// Dans un générique (chapitre OP, ED…), « Passer le générique » au-dessus de la barre, à droite, comme sur
-// les plateformes de streaming ; la touche o fait de même. Vrai si la souris le survole (la barre reste).
-bool skip_credits_button(const ControlsView& view, float width, float top, float s, float opacity,
-                         std::vector<Input>& actions) {
-  if (!credits_skip_target(view.chapters, view.position_us, view.duration_us)) return false;
-  const char* skip = i18n::tr("Skip credits (o)");
-  const ImVec2 text = ImGui::CalcTextSize(skip);
+// Un bouton en pilule au-dessus de la barre, à droite, comme sur les plateformes de streaming. Vrai si la
+// souris le survole (la barre reste).
+bool pill_button(const char* id, const std::string& label, float width, float top, float s, float opacity,
+                 bool& pressed) {
+  const ImVec2 text = ImGui::CalcTextSize(label.c_str());
   const ImVec2 size{text.x + 28.0F * s, text.y + 16.0F * s};
   ImGui::SetNextWindowPos({width - kPad * s - size.x, top - size.y - 8.0F * s});
   ImGui::SetNextWindowSize(size);
@@ -226,13 +224,46 @@ bool skip_credits_button(const ControlsView& view, float width, float top, float
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
                                       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                                       ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
-  ImGui::Begin("##passer", nullptr, kFlags);
-  if (ImGui::Button(skip, size)) actions.emplace_back(SkipCredits{});
+  ImGui::Begin(id, nullptr, kFlags);
+  pressed = ImGui::Button(label.c_str(), size);
   const bool hovered = ImGui::IsWindowHovered();
   ImGui::End();
   ImGui::PopStyleColor();
   ImGui::PopStyleVar(3);
   return hovered;
+}
+
+// Les dernières secondes, ou le générique de fin : l'épisode suivant s'annonce, même barre cachée.
+constexpr std::int64_t kNextEpisodeLeadUs = 20'000'000;
+
+bool next_episode_due(const ControlsView& view, const UiLook& look) {
+  if (look.next_title.empty() || view.duration_us <= 0 || view.position_us < 0) return false;
+  if (view.position_us >= view.duration_us - kNextEpisodeLeadUs) return true;
+  const auto credits = credits_skip_target(view.chapters, view.position_us, view.duration_us);
+  return credits && *credits >= view.duration_us;
+}
+
+// Les pilules au-dessus de la barre : l'épisode suivant dans ses dernières secondes (même barre cachée),
+// sinon « Passer le générique » dans un générique, avec la barre. Vrai si la souris en survole une.
+struct Pills {
+  bool hovered = false;  // la barre reste
+  bool shown = false;    // l'interface se dessine, même barre cachée
+};
+Pills draw_pills(const ControlsView& view, const UiLook& look, ImVec2 screen, float s, float opacity,
+                 std::vector<Input>& actions) {
+  const float top = screen.y - controls_height(s);
+  bool pressed = false;
+  if (next_episode_due(view, look)) {
+    const bool hovered = pill_button("##suivant", i18n::tr_format("Next: {} (N)", look.next_title), screen.x,
+                                     top, s, 1.0F, pressed);
+    if (pressed) actions.emplace_back(StepEpisode{.direction = 1});
+    return {.hovered = hovered, .shown = true};
+  }
+  if (opacity <= 0.0F || !credits_skip_target(view.chapters, view.position_us, view.duration_us)) return {};
+  const bool hovered =
+      pill_button("##passer", i18n::tr("Skip credits (o)"), screen.x, top, s, opacity, pressed);
+  if (pressed) actions.emplace_back(SkipCredits{});
+  return {.hovered = hovered, .shown = false};
 }
 
 }  // namespace
@@ -438,11 +469,12 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
            bar_active || controls.dragging() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
     ImGui::End();
     ImGui::PopStyleVar();
-    held = skip_credits_button(view, width, height - panel, s, opacity, actions) || held;
   }
+  const Pills pills = draw_pills(view, look, {width, height}, s, opacity, actions);
+  held |= pills.hovered;
   controls.set_held(held);
   draw_toast(controls, width, height, opacity > 0.0F ? controls_height(s) : 0.0F, s, now_us, view.toast_slot);
-  return opacity > 0.0F || controls.toast_opacity(now_us) > 0.0F;
+  return std::max({opacity, static_cast<float>(pills.shown), controls.toast_opacity(now_us)}) > 0.0F;
 }
 
 // --- Préparation des moteurs ---

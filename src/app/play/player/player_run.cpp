@@ -76,6 +76,7 @@
 #include "app/play/ui/home_screen.h"
 #include "app/play/ui/menu/chain_choices.h"
 #include "app/play/ui/menu/host_choices.h"
+#include "app/play/ui/recent_list.h"
 #include "app/play/ui/ui.h"
 #include "app/play/ui/visible_error.h"
 #include "audio/devices.h"
@@ -484,6 +485,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
                 .value_or(GrowingFile{})
                 .size;
   const GrowingFile opened_file{p.options.bench_out ? 0 : file_bytes};
+  p.ui.set_next_title(upcoming_episode_title(p, chain.running));
   // L'interpolation coupée faute de carte, pour cette chaîne seulement : play.toml garde le choix
   // (motion_cut.h).
   MotionGuard motion_guard;

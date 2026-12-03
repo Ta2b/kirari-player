@@ -109,6 +109,8 @@ class PlayerUi {
   void open_settings();
   // Le nom de la vidéo, en haut de l'image pendant la lecture.
   void set_title(std::string title);
+  // L'épisode que la fin de celui-ci lancera, annoncé dans les dernières secondes ; vide : aucun.
+  void set_next_title(std::string title);
   void close_settings();
   bool settings_open() const { return panel_.is_open(); }
   // Rend les textures de l'interface à l'écran avant qu'il ne soit détruit.
