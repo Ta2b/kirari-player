@@ -258,6 +258,11 @@ TEST_CASE("Réseau : réductions (ReduceMean, AveragePool)", "[vk_backend][net]"
 // Les opérations de TemporalFix (docs/temporalfix.md) : ses pondérations par appui et ses grilles.
 TEST_CASE("Réseau : ReduceSum, ReduceL2, CumSum, Expand, Abs", "[vk_backend][net]") {
   check_op({.op = "Abs", .x = {1, 3, 5, 6}});
+  check_op({.op = "Neg", .x = {1, 3, 5, 6}});
+  // Le temps de GMFSS étendu à un plan : un Tile d'axes 1, réécrit en Expand (tiles_as_expands).
+  check_op({.op = "Tile", .x = {1, 1, 1, 1}, .extra_inputs = {"repeats"}, .setup = [](ModelBuilder& m) {
+              m.ints("repeats", {1, 1, 4, 5});
+            }});
   for (const std::int64_t keep : {0, 1}) {
     check_op({.op = "ReduceSum",
               .x = {2, 3, 4, 5},

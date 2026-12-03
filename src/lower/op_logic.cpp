@@ -57,7 +57,8 @@ Inferred infer_equal(const Node& node, std::span<const Operand> in) {
   return std::vector<OutputInfo>{{.type = DataType::I64, .dims = std::move(*dims)}};
 }
 
-Evaluated eval_equal(const Node& /*node*/, std::span<const Value* const> in, std::span<const OutputInfo> outs) {
+Evaluated eval_equal(const Node& /*node*/, std::span<const Value* const> in,
+                     std::span<const OutputInfo> outs) {
   const Value& a = *in[0];
   const Value& b = *in[1];
   Value out = make_output(outs[0]);
@@ -84,7 +85,8 @@ Inferred infer_where(const Node& node, std::span<const Operand> in) {
   return std::vector<OutputInfo>{{.type = in[1].type, .dims = std::move(*dims)}};
 }
 
-Evaluated eval_where(const Node& /*node*/, std::span<const Value* const> in, std::span<const OutputInfo> outs) {
+Evaluated eval_where(const Node& /*node*/, std::span<const Value* const> in,
+                     std::span<const OutputInfo> outs) {
   const Value& c = *in[0];
   const Value& x = *in[1];
   const Value& y = *in[2];
@@ -116,7 +118,8 @@ Inferred infer_expand(const Node& node, std::span<const Operand> in) {
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = std::move(*dims)}};
 }
 
-Evaluated eval_expand(const Node& /*node*/, std::span<const Value* const> in, std::span<const OutputInfo> outs) {
+Evaluated eval_expand(const Node& /*node*/, std::span<const Value* const> in,
+                      std::span<const OutputInfo> outs) {
   return std::vector<Value>{broadcast_into(*in[0], outs[0])};
 }
 
@@ -138,6 +141,46 @@ Evaluated eval_constant_of_shape(const Node& node, std::span<const Value* const>
   Value out = make_output(outs[0]);
   for (float& value : out.f) value = (*attrs)->f;
   for (std::int64_t& value : out.i) value = (*attrs)->i;
+  return std::vector<Value>{std::move(out)};
+}
+
+// --- Tile ---
+
+Inferred infer_tile(const Node& node, std::span<const Operand> in) {
+  auto repeats = const_ints(node, in, 1, "les répétitions");
+  if (!repeats) return std::unexpected(repeats.error());
+  const Dims& dims = *in[0].dims;
+  if (repeats->size() != dims.size()) return graph_error(node, "une répétition par axe");
+  Dims out = dims;
+  for (std::size_t a = 0; a < dims.size(); ++a) {
+    if ((*repeats)[a] < 0) return shape_error(node, std::format("répétition {} négative", (*repeats)[a]));
+    out[a] = dims[a] * (*repeats)[a];
+  }
+  return std::vector<OutputInfo>{{.type = in[0].type, .dims = std::move(out)}};
+}
+
+Evaluated eval_tile(const Node& /*node*/, std::span<const Value* const> in,
+                    std::span<const OutputInfo> outs) {
+  const Value& x = *in[0];
+  Value out = make_output(outs[0]);
+  const std::vector<std::size_t> from = row_strides(x.dims);
+  const std::vector<std::size_t> to = row_strides(out.dims);
+  const std::size_t count = element_count(out.dims);
+  // Chaque élément de la sortie lit l'entrée à ses coordonnées modulo la forme de l'entrée.
+  for (std::size_t k = 0; k < count; ++k) {
+    std::size_t source = 0;
+    std::size_t rest = k;
+    for (std::size_t a = 0; a < to.size(); ++a) {
+      const std::size_t coord = rest / to[a];
+      rest %= to[a];
+      source += (coord % static_cast<std::size_t>(x.dims[a])) * from[a];
+    }
+    if (out.type == DataType::I64) {
+      out.i[k] = x.i[source];
+    } else {
+      out.f[k] = x.f[source];
+    }
+  }
   return std::vector<Value>{std::move(out)};
 }
 
