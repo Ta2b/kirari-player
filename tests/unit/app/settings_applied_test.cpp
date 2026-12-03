@@ -20,17 +20,14 @@ TEST_CASE("Les essais se relisent et se rechargent sans rendre les drapeaux de b
   CHECK(saved.experimental.sharp1_winograd);
   CHECK(saved.experimental.drba_native_tail);
   CHECK(saved.experimental.gmfss_folded_tail);
-  CHECK_FALSE(saved.experimental.gmflow_fast);
   CHECK(saved.experimental.effect_glow);
   PlaySettings only_glow = saved;
   only_glow.experimental.effect_glow = false;
   CHECK(change_between(saved, only_glow, true).cost == ChangeCost::Reopen);
   CHECK(live_part(saved, only_glow, true).experimental == saved.experimental);
   PlayOptions flags;
-  flags.gmflow_fast = true;
   flags.effect_highlights = false;
   const auto started = settings_for(saved, flags);
-  CHECK(started.experimental.gmflow_fast);
   CHECK_FALSE(started.experimental.effect_glow);
   CHECK(settings_to_save(started, saved, started, flags) == saved);
 
@@ -44,6 +41,18 @@ TEST_CASE("Les essais se relisent et se rechargent sans rendre les drapeaux de b
   const auto reparsed = parse_settings(format_settings(wanted));
   REQUIRE(reparsed);
   CHECK(reparsed->experimental == wanted.experimental);
+}
+
+TEST_CASE("Un ancien play.toml avec GMFlow rapide se relit, la clé ignorée", "[app][settings]") {
+  // GMFlow rapide est devenu le défaut : la case et la clé experimental.gmflow_fast ont été retirées.
+  const auto legacy = parse_settings(R"toml(version = 2
+[experimental]
+gmflow_fast = true
+sharp1_winograd = false
+)toml");
+  REQUIRE(legacy);
+  CHECK_FALSE(legacy->experimental.sharp1_winograd);
+  CHECK(format_settings(*legacy).find("gmflow_fast") == std::string::npos);
 }
 
 TEST_CASE("Les anciens réglages NVOF ne peuvent plus activer la carte ni les calques", "[app][settings]") {
