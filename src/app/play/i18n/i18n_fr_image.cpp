@@ -106,13 +106,6 @@ constexpr std::array kImageTabs{
         "Sur les panoramiques lents, le mouvement de l'image entière, mesuré au centième de pixel, remplace "
         "les petits mouvements irréguliers. Disponible avec DistilDRBA Mouvement et avec le warp standard "
         "de RIFE. Les images qui utilisent Garder les poses gardent leur propre warp."},
-    Entry{"Estimate motion at 720p", "Estimer le mouvement en 720p"},
-    Entry{"RIFE and the DistilDRBA Motion variant can estimate motion on a 720p copy. This saves GPU time "
-          "above 720p, with less precise fine motion. The warp keeps the working image size.",
-          "RIFE et la variante DistilDRBA Mouvement peuvent estimer le mouvement sur une copie 720p. "
-          "Au-delà de 720p, cela économise du temps GPU au prix d'un mouvement fin moins précis. "
-          "Le warp conserve la résolution de travail."},
-    Entry{"Lighter RIFE on fast motion (half size)", "RIFE allégé sur les mouvements rapides (demi-taille)"},
     Entry{"Fewer RIFE passes on fast motion", "Moins de passes RIFE sur les mouvements rapides"},
     Entry{"Long pans are made faster by reusing the middle in-between frame for its neighbors, which are "
           "then a little less accurate. A trial. Speed: up to +30 % on long pans. Quality impact: minor "
@@ -121,11 +114,6 @@ constexpr std::array kImageTabs{
           "voisines, alors un peu moins justes. Un essai. Vitesse : jusqu'à +30 % sur les longs "
           "panoramiques. Impact sur la qualité : perte mineure. Recommandé : désactivé. RIFE avec Garder les "
           "poses seulement."},
-    Entry{"On fast pairs, some RIFE passes estimate motion at half size. This saves time at the cost of less "
-          "precise motion. It does not speed up calm pairs. Recommended: off.",
-          "Sur les paires rapides, certaines passes RIFE estiment le mouvement à demi-taille. Cela économise "
-          "du temps avec un mouvement moins précis. Les paires calmes gardent leur coût. Recommandé : "
-          "désactivé."},
     Entry{
         "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
         "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE up to ×5, heavier above. "
