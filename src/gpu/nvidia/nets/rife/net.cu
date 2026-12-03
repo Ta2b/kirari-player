@@ -564,7 +564,9 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
     error = "événements CUDA du réglage";
     return nullptr;
   }
-  const RifeNativePrecision precision{.body = ConvSums::kF16, .head = ConvSums::kF32};
+  // Sommes FP32 partout, comme les noyaux dédiés au 1920×1088 : le modèle est rapide,
+  // on ne rogne pas sa précision.
+  const RifeNativePrecision precision{.body = ConvSums::kF32, .head = ConvSums::kF32};
   auto net = std::make_unique<Net>(precision, stream);
   std::vector<RifeNativeTuned> tuned;
   const Entry encoder{.ih = enc_height,
