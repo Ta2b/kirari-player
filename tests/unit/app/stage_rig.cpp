@@ -235,6 +235,7 @@ std::expected<std::uint64_t, Refusal> FakeBackend::scores_start(const gpu::Tenso
 
 std::expected<gpu::PairScores, Refusal> FakeBackend::scores_take(std::uint64_t ticket) {
   const std::scoped_lock lock(mutex_);
+  if (refuse_take_) return refuse(RefusalCode::VendorCallFailed, "scores_take : refusé");
   const auto found = tickets_.find(ticket);
   if (found == tickets_.end()) return refuse(RefusalCode::SequenceOrder, "scores_take : ticket inconnu");
   const gpu::PairScores scores = found->second;

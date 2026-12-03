@@ -53,7 +53,7 @@ bool same_source_size(const DecodedFrame* frame, int width, int height) {
 std::size_t UpscaleStage::temporal_ahead(std::size_t base) const {
   if (setup_.temporal_fix == nullptr) return base;
   // look_ahead lit la suivante sans que frames_ahead la compte : la fenêtre de celle-ci aussi doit être là.
-  const std::size_t farthest = std::max<std::size_t>(base, looks_ahead() || setup_.drba_by_shot ? 1 : 0);
+  const std::size_t farthest = std::max<std::size_t>(base, setup_.drba_by_shot || looks_ahead() ? 1 : 0);
   return farthest + kRadius;
 }
 

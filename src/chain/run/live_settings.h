@@ -243,8 +243,9 @@ class LiveSettings {
   // Débogage des paires (pair_marks.h), posé par main depuis le menu Statistiques : gpu note alors chaque
   // paire tenue ou coupée. Éteint, les notes passées s'effacent.
   void set_pair_marks(bool on) {
-    if (!on) pair_marks_.clear();
+    // Coupé avant d'effacer : une note posée entre les deux par gpu ne survit pas.
     pair_marks_on_.store(on, std::memory_order_relaxed);
+    if (!on) pair_marks_.clear();
   }
   bool pair_marks_on() const { return pair_marks_on_.load(std::memory_order_relaxed); }
   PairMarks& pair_marks() { return pair_marks_; }
