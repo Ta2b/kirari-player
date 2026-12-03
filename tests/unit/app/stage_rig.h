@@ -106,6 +106,8 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   }
   // scores_start et scores_take offerts ; faux : refusés comme par un backend qui ne les a pas.
   void offer_ahead(bool on) { ahead_ = on; }
+  // scores_take refuse chaque relecture (VendorCallFailed), comme une mesure perdue par le backend.
+  void refuse_scores_take(bool on) { refuse_take_ = on; }
   // Le nombre de voies de calcul que disent les capacités ; 1 par défaut.
   void offer_lanes(int lanes) { lanes_ = lanes; }
   // Cette image est refusée à l'ingestion (VendorCallFailed).
@@ -373,6 +375,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   std::uint64_t next_ticket_ = 1;
   std::uint64_t fence_ = 0;
   bool ahead_ = true;
+  bool refuse_take_ = false;
   bool rife_pair_ = false;
   bool ring_targets_ = false;
   bool yuv_targets_ = false;
