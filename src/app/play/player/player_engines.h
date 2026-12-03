@@ -55,6 +55,9 @@ struct EngineLabel {
   // Durée annoncée sans construction passée du même modèle (expected_build_seconds) : GMFSS dure bien
   // plus que les autres.
   double first_build_s = kDefaultBuildSeconds;
+  // expected_s vient d'une préparation mesurée de ce modèle sur cette machine (build_history.h) : le temps
+  // restant se dit ; sinon, l'écran annonce une première préparation, à la durée approximative.
+  bool expected_known = false;
   bool tuned = true;  // gpu::ModelSpec::tuned
   // Plus que 0 : le profil de construction descend jusqu'à width - loose_width (libre), la forme du moteur
   // restant width × height. Une forme figée laisse TensorRT plier les calculs de forme en constantes
@@ -167,7 +170,8 @@ struct Player {
 
 // Les messages des backends, sur le canal « backend » du journal.
 gpu::BackendLog backend_log();
-gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int order_factor);
+gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int order_factor,
+                                    bool reference_card);
 // Vrai une fois après une ouverture de TensorRT réduite à une seule voie de calcul (C37-04).
 bool take_single_lane_notice();
 

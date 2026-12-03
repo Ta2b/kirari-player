@@ -19,8 +19,9 @@ jamais gradée.
 
 ## Niveaux à l'écran (HDR10, écran de 1 000 nits)
 
-- Blanc des surfaces vers 70 % du pic (690 nits), là où la pile de LUT le porte ; « Blanc des surfaces » (Avancé,
-  30 à 100 %) le baisse.
+- Blanc des surfaces à 60 % de celui de la pile (410 nits ; la pile seule, à 100 %, le porte vers 70 % du pic,
+  690 nits) : un diaphragme sous les éclats et un au-dessus du blanc de référence de BT.2408 (203 nits).
+  « Blanc des surfaces » (30 à 100 %) le règle.
 - Émetteurs posés après la pile, jusqu'au pic de l'écran (« Éclats » 100 % : 860 nits).
 - Noir pur à 0 sous RVB 4, pied adouci jusqu'à RVB 48.
 - Pas d'exposition par plan (elle faisait sauter un même décor entre deux plans) ; en SDR, la marge des éclats

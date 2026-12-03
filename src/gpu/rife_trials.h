@@ -4,7 +4,7 @@
 
 namespace kirari::gpu {
 
-// Range les sources du warp cubique 4K par pixel sur les RTX 40 compatibles.
+// Range les sources du warp cubique 4K par pixel ; réservé à la RTX 4070 Ti (chain/plan/reference_card.h).
 inline constexpr std::uint32_t kTrialPackedWarp = 1U << 18U;
 inline constexpr std::uint32_t kRifeCudaDirect = 1U << 19U;
 // L'instant des poses gardées calculé à la résolution du flot, puis interpolé par le warp (warp.h,

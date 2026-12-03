@@ -1,6 +1,7 @@
 # Architecture
 
-Le lecteur part des réglages de `play.toml` (`PlaySettings`, `src/app/play/settings/settings.h`) : `app` en tire la
+Le lecteur part des réglages de `play.toml` (`PlaySettings`, `src/app/play/settings/settings.h` ; le fichier, version 2,
+suit la table de `settings_schema.cpp`, une ligne par réglage dans l'ordre du menu) : `app` en tire la
 chaîne, ouvre les moteurs et lance les threads ; les autres modules exécutent ce que la chaîne leur demande. La
 refonte en cours suit l'[ADR 0017](adr/0017-runtime-et-arborescence.md).
 

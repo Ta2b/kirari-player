@@ -76,13 +76,7 @@ bool span_native_presumed(std::string_view gpu_name) {
 }
 
 bool span_fp8_default(std::string_view gpu_name, bool tensorrt) {
-#if defined(__linux__)
   return tensorrt && span_fp8_presumed(gpu_name);
-#else
-  static_cast<void>(gpu_name);
-  static_cast<void>(tensorrt);
-  return false;
-#endif
 }
 
 std::string effective_cuda_arch(std::string_view detected, std::string_view gpu_name) {

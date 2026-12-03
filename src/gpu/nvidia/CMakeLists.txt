@@ -21,8 +21,8 @@ target_compile_options(kirari_backend_tensorrt_kernels PRIVATE
   $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<PLATFORM_ID:Windows>>:-Xcompiler=/W3>)
 set_target_properties(kirari_backend_tensorrt_kernels PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# CUTLASS FP8 reste activé par défaut sous Linux avec ses en-têtes intégrés. Windows le construit à la demande,
-# avec le préprocesseur conforme de MSVC. L'option de paquet Windows reste à OFF (docs/moteurs.md).
+# CUTLASS FP8 est activé par défaut sous Linux avec ses en-têtes intégrés. Windows le construit à la demande,
+# avec le préprocesseur conforme de MSVC ; le paquet Windows le demande (package-windows.ps1).
 set(KIRARI_CUTLASS_INCLUDE "${PROJECT_SOURCE_DIR}/third_party/cutlass/include")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND EXISTS "${KIRARI_CUTLASS_INCLUDE}/cutlass/cutlass.h")
   set(kirari_span_fp8_default ON)
@@ -31,7 +31,7 @@ else()
 endif()
 option(KIRARI_WITH_SPAN_FP8 "Construire les noyaux CUTLASS du SPAN entier en FP8 (sm 8.9)" ${kirari_span_fp8_default})
 # AUTO suit le choix FP8 à chaque configuration, y compris lorsque la CI le reconfigure dans le même build.
-# ON et OFF permettent d'isoler le FP16 natif et le FP8. Le paquet Windows garde ses deux voies à OFF.
+# ON et OFF permettent d'isoler le FP16 natif et le FP8. Le paquet Windows prend le FP8 seul (FP16 à OFF).
 set(KIRARI_WITH_SPAN_FP16 AUTO CACHE STRING "Noyaux SPAN FP16 natifs : AUTO, ON ou OFF")
 set_property(CACHE KIRARI_WITH_SPAN_FP16 PROPERTY STRINGS AUTO ON OFF)
 if(KIRARI_WITH_SPAN_FP16 STREQUAL "AUTO")
@@ -68,16 +68,13 @@ if(KIRARI_WITH_SPAN_FP8 OR kirari_span_fp16)
 else()
   target_sources(kirari_backend_span_net PRIVATE nets/span/net_none.cpp)
 endif()
-# La référence sert seulement à la dérivation FP8. nvcc 13.4 s'y arrête avec MSVC ; sa version vide la remplace.
-if(NOT KIRARI_WITH_SPAN_FP8 OR MSVC)
+# La référence sert seulement à la dérivation FP8 ; sans CUTLASS, sa version vide la remplace.
+if(NOT KIRARI_WITH_SPAN_FP8)
   target_sources(kirari_backend_span_net PRIVATE nets/span/ref_none.cpp)
 endif()
 
 if(KIRARI_WITH_SPAN_FP8)
-  add_library(kirari_backend_span_fp8_kernels STATIC nets/span/fp8_64.cu nets/span/fp8_48.cu)
-  if(NOT MSVC)
-    target_sources(kirari_backend_span_fp8_kernels PRIVATE nets/span/ref.cu)
-  endif()
+  add_library(kirari_backend_span_fp8_kernels STATIC nets/span/fp8_64.cu nets/span/fp8_48.cu nets/span/ref.cu)
   target_include_directories(kirari_backend_span_fp8_kernels SYSTEM PRIVATE "${KIRARI_CUTLASS_INCLUDE}")
   kirari_span_kernel_target(kirari_backend_span_fp8_kernels)
   target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp8_kernels)

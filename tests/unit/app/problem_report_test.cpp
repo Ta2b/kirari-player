@@ -282,6 +282,6 @@ TEST_CASE("les réglages changés sont listés, les défauts non", "[problem_rep
   PlaySettings s;
   s.cubic_warp = false;
   const std::string text = settings_changes_text(s);
-  CHECK(text.find("cubic_warp") != std::string::npos);
+  CHECK(text.find("sharper_warp") != std::string::npos);
   CHECK(text.find("false") != std::string::npos);
 }

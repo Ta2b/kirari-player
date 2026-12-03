@@ -166,7 +166,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
         panel::next_box();
         display_section(draft_, choices);
         panel::next_box();
-        engines_advanced(choices, draft_.engines_dir, engines_folder_, draft_.fast_precision);
+        engines_advanced(choices, draft_.engines_dir, engines_folder_);
         panel::end_boxes();
       }
       // Une ligne de la calibration appliquée l'est tout de suite, sans « Appliquer » : c'est ce qu'on a

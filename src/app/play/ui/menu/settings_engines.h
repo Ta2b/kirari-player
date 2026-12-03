@@ -25,10 +25,9 @@ std::string clean_folder_text(std::string_view typed);
 // gardée pour les anciens fichiers).
 void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft,
                     std::vector<Input>& actions, std::string& gpu, bool& native_cuda);
-// Vidéo > Général > Avancé : « Vitesse avant précision » (play.toml, engines.fast_precision), le dossier
-// d'installation (engines.install_dir ; folder, son champ de saisie) et les moteurs construits.
-void engines_advanced(const SettingsChoices& choices, std::string& engines_dir, FolderField& folder,
-                      bool& fast_precision);
+// Vidéo > Général > Avancé : le dossier d'installation (engines.install_dir ; folder, son champ de saisie)
+// et les moteurs construits. La précision sous Vulkan est dans Agrandissement > Avancé (vulkan_precision).
+void engines_advanced(const SettingsChoices& choices, std::string& engines_dir, FolderField& folder);
 
 // En tête de Vidéo > Général : les étages que la chaîne joue sans eux (SPAN, interpolation refusés ou
 // annulés, cran ramené à Équilibre), l'interpolation coupée faute de carte (motion_cut.h) et « Réessayer »,

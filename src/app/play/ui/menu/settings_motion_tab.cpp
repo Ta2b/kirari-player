@@ -4,18 +4,22 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <format>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <imgui.h>
 
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/gmfss_model.h"
+#include "app/play/engines/motion_model.h"
 #include "app/play/export/export_job.h"
 #include "app/play/player/gpu_telemetry.h"
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/menu/card_advice.h"
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
 #include "app/play/ui/visible_error.h"
@@ -29,69 +33,102 @@ using panel::section;
 
 namespace {
 
+// Les valeurs par défaut : un réglage qui s'en écarte s'écrit en gras (panel::check).
+const PlaySettings kDefaults{};
+
 // --- Cases des options ---
 
 // Le warp de Catmull-Rom (PlaySettings::cubic_warp) : allumé par défaut.
 void cubic_warp_checkbox(PlaySettings& d) {
-  ImGui::BeginDisabled(d.motion_engine != MotionEngine::Rife);
-  ImGui::Checkbox(i18n::tr("Sharper interpolation warp (Catmull-Rom)"), &d.cubic_warp);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Sharper interpolation warp (Catmull-Rom)"),
-             i18n::tr("In-between frames keep finer lines, for a few percent of speed. Speed: about −3 %. "
-                      "Quality impact: minor gain. Recommended: on. RIFE only."),
-             panel::Apply::Reload);
+  panel::check(
+      i18n::tr("Sharper interpolation warp (Catmull-Rom)"), d.cubic_warp, kDefaults.cubic_warp,
+      {.body = i18n::tr("In-between frames keep finer lines, for a few percent of speed. Speed: about "
+                        "−3 %. Quality impact: minor gain. Recommended: on. RIFE only."),
+       .apply = panel::Apply::Reload,
+       .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife, i18n::tr("RIFE only"))});
 }
 
 // Le mouvement d'ensemble (PlaySettings::pan_lock) : éteint par défaut.
 void pan_lock_checkbox(PlaySettings& d) {
-  ImGui::BeginDisabled(d.motion_engine != MotionEngine::Rife && d.motion_engine != MotionEngine::DistilDrba);
-  ImGui::Checkbox(i18n::tr("Steady slow pans"), &d.pan_lock);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Steady slow pans"),
-             i18n::tr("On slow pans, the motion of the whole picture, measured to a hundredth of a pixel, "
-                      "replaces small uneven motion. Available for DistilDRBA Motion and for RIFE frames "
-                      "that use the regular warp. RIFE frames using Keep poses keep their own warp."),
-             panel::Apply::Reload);
+  const bool warp = d.motion_engine == MotionEngine::Rife || d.motion_engine == MotionEngine::DistilDrba;
+  panel::check(
+      i18n::tr("Steady slow pans"), d.pan_lock, kDefaults.pan_lock,
+      {.body = i18n::tr("On slow pans, the motion of the whole picture, measured to a hundredth of a "
+                        "pixel, replaces small uneven motion. Available for DistilDRBA Motion and for "
+                        "RIFE frames that use the regular warp. RIFE frames using Keep poses keep "
+                        "their own warp."),
+       .apply = panel::Apply::Reload,
+       .unavailable = panel::unless(warp, i18n::tr("RIFE or DistilDRBA only"))});
 }
 
-// Le mouvement estimé sur une copie 720p (PlaySettings::motion_720p) : éteint par défaut, la taille de
-// travail.
-void motion_720p_checkbox(PlaySettings& d, const SettingsChoices& choices) {
+// --- Précision du mouvement ---
+
+// Un seul réglage pour le mouvement estimé moins grand : Pleine (la taille de travail),
+// 720p (motion_720p, toutes les paires), ou 720p et les paires rapides de RIFE à demi-taille (pair_scale en
+// plus). Grisé à 720 lignes de travail et moins, où une copie 720p ne change rien ; le troisième cran n'est
+// que pour RIFE.
+void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
   const bool already_small =
       choices.source_height > 0 &&
       !rife_motion_reduced(chain_work_size(d, choices.source_width, choices.source_height), true);
-  const bool motion_warp =
-      d.motion_engine == MotionEngine::Rife || d.motion_engine == MotionEngine::DistilDrba;
-  ImGui::BeginDisabled(!motion_warp || already_small);
-  ImGui::Checkbox(i18n::tr("Estimate motion at 720p"), &d.motion_720p);
+  const bool rife = d.motion_engine == MotionEngine::Rife;
+  const bool motion_warp = rife || d.motion_engine == MotionEngine::DistilDrba;
+  const std::string_view why = !motion_warp ? std::string_view(i18n::tr("RIFE or DistilDRBA only"))
+                               : already_small
+                                   ? std::string_view(i18n::tr("working resolution of 720p or below"))
+                                   : std::string_view();
+  const std::array<const char*, 3> names{i18n::tr("Full"), i18n::tr("720p"),
+                                         i18n::tr("720p, lighter on fast motion")};
+  const std::size_t now = d.pair_scale ? 2 : d.motion_720p ? 1 : 0;
+  ImGui::BeginDisabled(!why.empty());
+  bool open = false;
+  {
+    const panel::BoldIf bold(now != 0);
+    open = ImGui::BeginCombo(panel::left(i18n::tr("Motion precision")).c_str(), names[now]);
+  }
+  if (open) {
+    for (std::size_t i = 0; i < names.size(); ++i) {
+      if (i == 2 && !rife) continue;
+      if (ImGui::Selectable(names[i], i == now)) {
+        d.motion_720p = i >= 1;
+        d.pair_scale = i == 2;
+      }
+    }
+    ImGui::EndCombo();
+  }
   ImGui::EndDisabled();
-  panel::tip(
-      i18n::tr("Estimate motion at 720p"),
-      i18n::tr("RIFE and the DistilDRBA Motion variant can estimate motion on a 720p copy. This saves GPU "
-               "time above 720p, with less precise fine motion. The warp keeps the working image size."),
-      panel::Apply::Reload);
+  if (why.empty() && now != 0 && ImGui::BeginPopupContextItem()) {
+    if (ImGui::MenuItem(i18n::tr("Reset to default"))) {
+      d.motion_720p = false;
+      d.pair_scale = false;
+    }
+    ImGui::EndPopup();
+  }
+  const std::array<panel::ChoiceLine, 3> lines{{
+      {.name = names[0],
+       .text = i18n::tr("Motion is estimated at the working size: the most precise. Recommended.")},
+      {.name = names[1],
+       .text = i18n::tr("Motion is estimated on a 720p copy for every pair; the warp keeps the working "
+                        "size. Saves GPU time, with less precise fine motion; slow pans can waver.")},
+      {.name = names[2],
+       .text = i18n::tr("As 720p, and fast pairs are estimated at half that size. Saves more on fast "
+                        "motion, where the loss shows in playback. RIFE only.")},
+  }};
+  panel::tip(i18n::tr("Motion precision"),
+             i18n::tr("The size at which RIFE and DistilDRBA estimate motion. Only above 720p of work."),
+             panel::Apply::Reload, why, lines);
 }
 
 // Moins de passes RIFE sur les paires fortes (PlaySettings::strong_middle) : un essai, éteint par défaut.
 void strong_middle_checkbox(PlaySettings& d) {
-  ImGui::BeginDisabled(d.motion_engine != MotionEngine::Rife || !poses_kept(d));
-  ImGui::Checkbox(i18n::tr("Fewer RIFE passes on fast motion"), &d.strong_middle);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Fewer RIFE passes on fast motion"),
-             i18n::tr("Long pans are made faster by reusing the middle in-between frame for its neighbors, "
-                      "which are then a little less accurate. A trial. Speed: up to +30 % on long pans. "
-                      "Quality impact: minor loss. Recommended: off. RIFE with Keep poses only."));
-}
-
-// L'échelle par paire (PlaySettings::pair_scale) : un essai, éteint par défaut.
-void pair_scale_checkbox(PlaySettings& d) {
-  ImGui::BeginDisabled(d.motion_engine != MotionEngine::Rife);
-  ImGui::Checkbox(i18n::tr("Lighter RIFE on fast motion (half size)"), &d.pair_scale);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Lighter RIFE on fast motion (half size)"),
-             i18n::tr("On fast pairs, some RIFE passes estimate motion at half size. This saves time at the "
-                      "cost of less precise motion. It does not speed up calm pairs. Recommended: off."),
-             panel::Apply::Reload);
+  panel::check(
+      i18n::tr("Fewer RIFE passes on fast motion"), d.strong_middle, kDefaults.strong_middle,
+      {.body = i18n::tr("Long pans are made faster by reusing the middle in-between frame for its "
+                        "neighbors, which are then a little less accurate. A trial. Speed: up to +30 % "
+                        "on long pans. Quality impact: minor loss. Recommended: off. RIFE with Keep "
+                        "poses only."),
+       .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife && poses_kept(d),
+                                    i18n::tr("RIFE with Keep poses only"))});
 }
 
 // --- État de la chaîne et niveaux ---
@@ -254,26 +291,104 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
     ImGui::EndCombo();
   }
   ImGui::EndDisabled();
-  panel::tip(i18n::tr("Interpolation"),
-             std::string(i18n::tr(
-                 "Adds frames between the video's own frames for smoother motion, as many as the display "
-                 "and the graphics card allow. DistilDRBA v2 lite keeps the rhythm of the animation; RIFE "
-                 "4.22 lite is the lightest; RIFE 4.25 is the most precise RIFE.")) +
-                 " " + advice_line(choices, interpolation_level_advice),
-             panel::Apply::Reload);
+  // Chaque niveau proposé, expliqué dans l'infobulle de la liste, du plus léger au plus lourd.
+  std::vector<std::string> names;
+  std::vector<std::string> texts;
+  for (const InterpChoice& choice : kInterpLevels) {
+    if (!level_present(choice, choices)) continue;
+    names.push_back(level_name(choice.level));
+    texts.push_back(motion_description(choice));
+  }
+  std::vector<panel::ChoiceLine> lines;
+  for (std::size_t i = 0; i < names.size(); ++i) lines.push_back({.name = names[i], .text = texts[i]});
+  const std::string body =
+      std::string(
+          i18n::tr("Adds frames between the video's own frames for smoother motion, as many as the "
+                   "display and the graphics card allow. Listed roughly from lightest to heaviest; each "
+                   "model has its strengths, the heaviest is not best everywhere.")) +
+      " " + advice_line(choices, interpolation_level_advice);
+  panel::tip(i18n::tr("Interpolation"), body, panel::Apply::Reload, {}, lines);
 }
 
 // Les options de GMFSS, dans l'Avancé de l'onglet.
 void gmfss_options(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("GMFSS"));
-  ImGui::BeginDisabled(!choices.gmfss_half_flow_available && !d.gmfss_half_flow);
-  ImGui::Checkbox(i18n::tr("GMFSS motion at half size"), &d.gmfss_half_flow);
+  // Le demi-flot n'est pris qu'à partir de 720 lignes de travail (le chargement l'écarte en dessous,
+  // kHalfMotionMinHeight, motion_model.h) : la case le montre grisée, pour que le menu ne dise pas autre
+  // chose que la chaîne.
+  const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
+  const bool size_ok = choices.source_height <= 0 || work >= kHalfMotionMinHeight;
+  panel::check(
+      i18n::tr("GMFSS motion at half size"), d.gmfss_half_flow, kDefaults.gmfss_half_flow,
+      {.body = i18n::tr("GMFlow measures motion at half size to save GPU time. Very small movements can be "
+                        "less precise. Not available below 720 working lines. Even at 720p it lowers "
+                        "quality a lot: motion is measured at 360 lines, where it gets lost and leaves "
+                        "artifacts, especially on text. If GMFSS does not keep up, a lighter model is better "
+                        "than halving its motion."),
+       .apply = panel::Apply::Reload,
+       .unavailable = !size_ok ? std::string_view(i18n::tr("working resolution below 720p"))
+                               : panel::unless(choices.gmfss_half_flow_available || d.gmfss_half_flow,
+                                               i18n::tr("not available for this GMFSS model"))});
+}
+
+// --- Dessins tenus ---
+
+// Les dessins tenus (deux, trois images par dessin) avec RIFE : une liste pour deux cases qui s'excluaient,
+// « Garder les poses » (keep_poses) et « Lisser les dessins tenus » (smooth_drawings, qui l'emporte).
+enum class HeldDrawings : std::uint8_t { Keep, Smooth, Plain };
+
+HeldDrawings held_of(const PlaySettings& d) {
+  if (d.smooth_drawings) return HeldDrawings::Smooth;
+  return d.keep_poses ? HeldDrawings::Keep : HeldDrawings::Plain;
+}
+
+void set_held(PlaySettings& d, HeldDrawings held) {
+  d.keep_poses = held == HeldDrawings::Keep;
+  d.smooth_drawings = held == HeldDrawings::Smooth;
+}
+
+const char* held_label(HeldDrawings held) {
+  switch (held) {
+    case HeldDrawings::Keep:
+      return i18n::tr("Keep poses");
+    case HeldDrawings::Smooth:
+      return i18n::tr("Smooth");
+    case HeldDrawings::Plain:
+      return i18n::tr("Plain warp");
+  }
+  return i18n::tr("Keep poses");
+}
+
+void held_drawings_combo(PlaySettings& d) {
+  const HeldDrawings now = held_of(d);
+  const HeldDrawings reference = held_of(kDefaults);
+  const bool rife = d.motion_engine == MotionEngine::Rife;
+  ImGui::BeginDisabled(!rife);
+  bool open = false;
+  {
+    const panel::BoldIf bold(now != reference);
+    open = ImGui::BeginCombo(panel::left(i18n::tr("Held drawings")).c_str(), held_label(now));
+  }
+  if (open) {
+    for (const HeldDrawings held : {HeldDrawings::Keep, HeldDrawings::Smooth, HeldDrawings::Plain})
+      if (ImGui::Selectable(held_label(held), held == now)) set_held(d, held);
+    ImGui::EndCombo();
+  }
   ImGui::EndDisabled();
-  panel::tip(
-      i18n::tr("GMFSS motion at half size"),
-      i18n::tr(
-          "GMFlow measures motion at half size to save GPU time. Very small movements can be less precise."),
-      panel::Apply::Reload);
+  HeldDrawings chosen = now;
+  if (rife && panel::reset_on_right_click(chosen, reference)) set_held(d, chosen);
+  const std::array<panel::ChoiceLine, 3> lines{{
+      {held_label(HeldDrawings::Keep),
+       i18n::tr("Characters animated on twos keep their rhythm while the background moves. Speed: slightly "
+                "faster (held poses skip a pass).")},
+      {held_label(HeldDrawings::Smooth),
+       i18n::tr("A drawing held for 2 to 6 frames glides into the next one. Changes the timing of the "
+                "animation and reads more frames ahead.")},
+      {held_label(HeldDrawings::Plain), i18n::tr("Every frame is interpolated the same way.")},
+  }};
+  panel::tip(i18n::tr("Held drawings"),
+             i18n::tr("How RIFE treats drawings held for several frames. Recommended: Keep poses."),
+             panel::Apply::Reload, panel::unless(rife, i18n::tr("RIFE only")), lines);
 }
 
 // --- Limite, VRR et cadence ---
@@ -339,12 +454,11 @@ void fixed_combo(PlaySettings& d) {
 
 // En Auto, la coupure de l'interpolation quand la carte ne suit pas (motion_cut.h) ; grisée à facteur fixe.
 void keep_up_checkbox(PlaySettings& d) {
-  ImGui::BeginDisabled(!d.rife_auto);
-  ImGui::Checkbox(i18n::tr("Turn off if the graphics card can't keep up"), &d.auto_off);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Turn off if the graphics card can't keep up"),
-             i18n::tr("If the card can't keep up for about 10 s, interpolation stops for this video and "
-                      "upscaling keeps running, instead of stuttering. Recommended: on. Auto only."));
+  panel::check(
+      i18n::tr("Turn off if the graphics card can't keep up"), d.auto_off, kDefaults.auto_off,
+      {.body = i18n::tr("If the card can't keep up for about 10 s, interpolation stops for this video "
+                        "and upscaling keeps running, instead of stuttering. Recommended: on. Auto only."),
+       .unavailable = panel::unless(d.rife_auto, i18n::tr("Auto mode only"))});
 }
 
 // En Auto, la cadence quand la carte ne tient pas chaque rafraîchissement
@@ -486,20 +600,13 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
     }
     // « Lisser les dessins tenus » (upscale_smooth.cpp) : RIFE seulement, à la place des poses gardées.
     panel::cell();
-    ImGui::BeginDisabled(d.motion_engine != MotionEngine::Rife);
-    ImGui::Checkbox(i18n::tr("Smooth held drawings"), &d.smooth_drawings);
-    ImGui::EndDisabled();
-    panel::tip(
-        i18n::tr("Smooth held drawings"),
-        i18n::tr("RIFE can make a drawing held for 2 to 6 frames glide into the next one. This changes "
-                 "the timing of the animation and needs more frames read ahead. It replaces Keep poses."),
-        panel::Apply::Reload);
+    held_drawings_combo(d);
     panel::cell();
     cubic_warp_checkbox(d);
     panel::cell();
     pan_lock_checkbox(d);
     panel::cell();
-    motion_720p_checkbox(d, choices);
+    motion_precision_combo(d, choices);
     ImGui::EndDisabled();
     panel::end_grid();
   }
@@ -539,27 +646,17 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
     panel::next_box();
     ImGui::BeginDisabled(!on);
     gmfss_options(d, choices);
-    ImGui::Checkbox(i18n::tr("Fast GMFlow (test)"), &d.experimental.gmflow_fast);
-    panel::tip(i18n::tr("Fast GMFlow (test)"),
-               i18n::tr("Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
-                        "Turning it off restores the stricter quality check."),
-               panel::Apply::Reload);
+    panel::check(i18n::tr("Fast GMFlow (test)"), d.experimental.gmflow_fast,
+                 kDefaults.experimental.gmflow_fast,
+                 {.body = i18n::tr("Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
+                                   "Turning it off restores the stricter quality check."),
+                  .apply = panel::Apply::Reload});
     panel::end_group();
     ImGui::EndDisabled();
   }
   ImGui::BeginDisabled(!on);
   panel::next_box();
   section(i18n::tr("Trials"));
-  const bool smoothed = d.smooth_drawings && d.motion_engine == MotionEngine::Rife;
-  ImGui::BeginDisabled(d.motion_engine != MotionEngine::Rife || smoothed);
-  ImGui::Checkbox(i18n::tr("Keep poses (DRBA) with RIFE"), &d.keep_poses);
-  ImGui::EndDisabled();
-  panel::tip(
-      i18n::tr("Keep poses (DRBA) with RIFE"),
-      i18n::tr("Characters animated on twos keep their rhythm while the background moves. Speed: "
-               "slightly faster (held poses skip a pass). Quality impact: minor gain. Recommended: on. "
-               "RIFE only; Smooth held drawings replaces it."));
-  pair_scale_checkbox(d);
   strong_middle_checkbox(d);
   panel::end_group();
   ImGui::EndDisabled();

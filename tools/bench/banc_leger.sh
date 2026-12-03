@@ -70,7 +70,7 @@ settings_dir() {  # étiquette variante
   rm -rf "$dir" && mkdir -p "$dir"
   if [ -n "$SETTINGS" ]; then cp "$SETTINGS" "$dir/settings.toml"
   else printf 'version = 1\nfirst_run_done = true\nfirst_run_step = 8\n' >"$dir/settings.toml"; fi
-  printf '[auto]\npreset = "custom"\n\n[image]\nspan_precision = "%s"\n' "$(precision_of "$2")" >"$dir/play.toml"
+  printf 'version = 2\n\n[video]\npreset = "custom"\n\n[upscaling]\nprecision = "%s"\n' "$(precision_of "$2")" >"$dir/play.toml"
   echo "$dir"
 }
 

@@ -22,7 +22,6 @@ constexpr std::array kSystemPages{
         "Au-dessus de la sortie de la lecture, libplacebo agrandit encore (EWA Lanczos) : fichier plus "
         "lourd, pas plus de détail."},
     Entry{"Add to \"Open with\"", "Ajouter à « Ouvrir avec »"},
-    Entry{"Speed before precision (Vulkan)", "Vitesse avant précision (Vulkan)"},
     Entry{"At every launch", "À chaque lancement"},
     Entry{"At scene cuts and held drawings the previous frame repeats, so the file keeps a constant frame "
           "rate any editor reads.",

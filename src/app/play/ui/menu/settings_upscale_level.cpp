@@ -9,6 +9,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/menu/card_advice.h"
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "chain/plan/anime4k_choice.h"
 #include "chain/plan/model_choice.h"
@@ -115,18 +116,25 @@ bool is_animejanai(std::string_view model) {
 void sharp_checkbox(PlaySettings& d, const SettingsChoices& choices) {
   const std::string current = d.model.empty() ? choices.default_model : d.model;
   const std::optional<UpscaleLevel> level = upscale_level(current);
-  ImGui::BeginDisabled(!upscale_on(d, choices) || !is_animejanai(current));
-  bool sharp = is_sharp(current);
-  if (ImGui::Checkbox(i18n::tr("Sharp lines (Sharp1)"), &sharp) && level) {
-    const std::string model(upscale_level_model(*level, sharp));
+  const bool usable = upscale_on(d, choices) && is_animejanai(current);
+  ImGui::BeginDisabled(!usable);
+  // Deux boutons plutôt qu'une case : les deux tracés sont des choix de goût, aucun n'est « désactivé ».
+  const std::array<const char*, 2> names{i18n::tr("Standard"), i18n::tr("Sharp1")};
+  int chosen = is_sharp(current) ? 1 : 0;
+  if (panel::segmented(i18n::tr("Lines"), chosen, 0, names) && level) {
+    const std::string model(upscale_level_model(*level, chosen == 1));
     d.model = model == choices.default_model ? std::string() : model;
   }
   ImGui::EndDisabled();
-  panel::tip(i18n::tr("Sharp lines (Sharp1)"),
-             i18n::tr("The Sharp1 version of AnimeJaNai draws crisper lines, a little harsher. Its engine is "
-                      "built once the first time it is used, which takes a few minutes. Quality impact: a "
-                      "matter of taste. Recommended: off. Medium and High only."),
-             panel::Apply::Reload);
+  const std::array<panel::ChoiceLine, 2> lines{{
+      {.name = i18n::tr("Standard"), .text = i18n::tr("AnimeJaNai as trained: natural lines. Recommended.")},
+      {.name = i18n::tr("Sharp1"),
+       .text = i18n::tr("Crisper lines, a little harsher; a matter of taste. Its engine is prepared once the "
+                        "first time, which takes a few minutes.")},
+  }};
+  panel::tip(i18n::tr("Lines"), i18n::tr("How AnimeJaNai draws lines."), panel::Apply::Reload,
+             usable ? std::string_view() : std::string_view(i18n::tr("Medium and High upscaling only")),
+             lines);
 }
 
 bool upscale_on(const PlaySettings& d, const SettingsChoices& choices) {

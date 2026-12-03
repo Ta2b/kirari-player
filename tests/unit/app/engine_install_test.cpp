@@ -650,12 +650,8 @@ TEST_CASE("Architecture : lue, sinon déduite du nom, sinon ptx — jamais toute
   CHECK_FALSE(
       kirari::app::play::span_fp8_presumed("NVIDIA GeForce RTX 5080"));  // pas avant une mesure (A37-01)
   CHECK_FALSE(kirari::app::play::span_fp8_presumed("NVIDIA GeForce RTX 3060"));
-  // Le b8f64 en FP8 par défaut : TensorRT en service, Ada, et un paquet Linux (sous Windows, aucun noyau).
-#if defined(__linux__)
+  // Le b8f64 en FP8 par défaut : TensorRT en service et Ada, sous Linux comme sous Windows.
   CHECK(kirari::app::play::span_fp8_default("NVIDIA GeForce RTX 4070 Ti", true));
-#else
-  CHECK_FALSE(kirari::app::play::span_fp8_default("NVIDIA GeForce RTX 4070 Ti", true));
-#endif
   CHECK_FALSE(kirari::app::play::span_fp8_default("NVIDIA GeForce RTX 4070 Ti", false));
   CHECK_FALSE(kirari::app::play::span_fp8_default("NVIDIA GeForce RTX 3060", true));
   CHECK(kirari::app::play::effective_cuda_arch("sm90", "RTX 4050") == "sm90");

@@ -22,8 +22,6 @@ struct ExperimentalFlag {
 // settings_to_save rend au fichier ce que le menu n'a pas changé.
 constexpr std::array kExperimentalFlags{
     ExperimentalFlag{&PlayOptions::gmflow_fast, &ExperimentalSettings::gmflow_fast},
-    ExperimentalFlag{&PlayOptions::gmfss_direct_splats, &ExperimentalSettings::gmfss_direct_splats},
-    ExperimentalFlag{&PlayOptions::packed_warp, &ExperimentalSettings::packed_warp},
     ExperimentalFlag{&PlayOptions::pose_field, &ExperimentalSettings::pose_field, false},
     ExperimentalFlag{&PlayOptions::effect_highlights, &ExperimentalSettings::effect_glow, false},
 };

@@ -23,10 +23,6 @@ on:
         description: "Sans étiquette : construire aussi TensorRT en artefact (j'accepte les licences du kit CUDA et de TensorRT de NVIDIA)"
         type: boolean
         default: false
-      span_fp8:
-        description: "Sans étiquette, avec TensorRT : construire aussi les noyaux CUTLASS du SPAN FP8 sous MSVC (essai 12.4)"
-        type: boolean
-        default: false
       span_fp16:
         description: "Sans étiquette, avec TensorRT et sans FP8 : qualifier les noyaux SPAN FP16 natifs (artefact seul)"
         type: boolean
@@ -89,14 +85,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           IN_TENSORRT: ${{ inputs.tensorrt }}
           IN_SPAN_FP16: ${{ inputs.span_fp16 }}
-          IN_SPAN_FP8: ${{ inputs.span_fp8 }}
         run: |
           source tools/release/versions.env
           options=(--windows)
           span_fp16=OFF
           if [ "${IN_SPAN_FP16:-}" = true ]; then
-            if [ -n "$KIRARI_TAG" ] || [ "$IN_TENSORRT" != true ] || [ "${IN_SPAN_FP8:-}" = true ]; then
-              echo "::error::l'essai SPAN FP16 demande TensorRT, sans FP8 ni étiquette (qualification seule)"
+            if [ -n "$KIRARI_TAG" ] || [ "$IN_TENSORRT" != true ]; then
+              echo "::error::l'essai SPAN FP16 demande TensorRT, sans étiquette (qualification seule, sans FP8)"
               exit 1
             fi
             span_fp16=ON
@@ -202,7 +197,6 @@ jobs:
         if: env.SKIP != '1'
         shell: pwsh
         env:
-          IN_SPAN_FP8: ${{ inputs.span_fp8 }}
           IN_SPAN_FP16: ${{ needs.trt-check.outputs.span-fp16 }}
           # Le module est chargé dans kirari.exe : signé comme lui (Add-Engine, sign.ps1) ; vide tant que le compte
           # Trusted Signing n'existe pas (C51-10). sign.ps1 est dans l'empreinte du paquet.
@@ -215,10 +209,9 @@ jobs:
         run: |
           $env:VCPKG_ROOT = $env:KIRARI_VCPKG
           $env:KIRARI_WITH_CUDA = "ON"
-          # Le SPAN FP8 sous MSVC reste un essai : jamais dans le paquet d'une empreinte publiée.
-          if ($env:IN_SPAN_FP8 -eq "true" -and -not $env:KIRARI_TAG) { $env:KIRARI_WITH_SPAN_FP8 = "ON" }
-          # Le FP16 natif sous MSVC demande encore une qualification : artefact seul, jamais par défaut.
-          if ($env:IN_SPAN_FP16 -eq "ON") { $env:KIRARI_WITH_SPAN_FP16 = "ON" }
+          # Le SPAN FP8 est dans le paquet par défaut (package-windows.ps1). Le FP16 natif sous MSVC demande
+          # encore une qualification : artefact seul, sans le FP8, jamais par défaut.
+          if ($env:IN_SPAN_FP16 -eq "ON") { $env:KIRARI_WITH_SPAN_FP16 = "ON"; $env:KIRARI_WITH_SPAN_FP8 = "OFF" }
           # Les liens de l'index nomment la release fixe de l'empreinte, celle que lit le paquet du lecteur.
           $env:KIRARI_RELEASE_TAG = "trt-win-$env:FP"
           pwsh tools/release/package-windows.ps1 "$env:RUNNER_TEMP/package" -TensorRtOnly

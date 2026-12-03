@@ -116,7 +116,7 @@ TEST_CASE("play.toml : la stabilisation temporelle, absente d'un ancien fichier,
   const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-temporal.toml";
   REQUIRE(save_settings(path, PlaySettings{}));
   std::string text = read_text(path);
-  const std::string key = "temporal_fix = 'off'\n";
+  const std::string key = "stabilization = 'off'\n";
   const std::size_t line = text.find(key);
   REQUIRE(line != std::string::npos);
   text.erase(line, key.size());
@@ -129,7 +129,7 @@ TEST_CASE("play.toml : la stabilisation temporelle, absente d'un ancien fichier,
   CHECK(old->temporal_fix == TemporalFix::Off);  // absente : éteinte
   old->temporal_fix = TemporalFix::Strong;
   REQUIRE(save_settings(path, *old));
-  CHECK(read_text(path).find("temporal_fix = 'strong'") != std::string::npos);
+  CHECK(read_text(path).find("stabilization = 'strong'") != std::string::npos);
   const auto reread = load_settings(path);
   REQUIRE(reread);
   CHECK(reread->temporal_fix == TemporalFix::Strong);

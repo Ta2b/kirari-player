@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/gpu_counters.h"
 #include "core/charconv.h"
 #include "core/clock.h"
 #include "core/dir_entries.h"
@@ -84,6 +85,7 @@ GpuRange& gpu_range() {
 }  // namespace
 
 void note_gpu_range(const GpuSample& s) {
+  if (s.sm_mhz == 0) return;  // compteurs de Windows : ni horloge ni température
   GpuRange& r = gpu_range();
   const std::scoped_lock lock(r.mutex);
   if (!r.any) {
@@ -108,15 +110,18 @@ std::string take_gpu_range_text() {
 }
 
 std::string telemetry_line(const GpuSample& s) {
+  // Les compteurs de Windows (AMD, Intel) ne donnent que la charge et la mémoire vidéo.
+  const bool clocks = s.sm_mhz > 0;
   // L'horloge maximale inconnue (appel NVML en échec, C11-12) n'est pas un « / 0 ».
-  std::string line = s.sm_max_mhz > 0 ? std::format("GPU {} / {} MHz", s.sm_mhz, s.sm_max_mhz)
-                                      : std::format("GPU {} MHz", s.sm_mhz);
+  std::string line = !clocks            ? std::format("GPU {} %", s.gpu_percent)
+                     : s.sm_max_mhz > 0 ? std::format("GPU {} / {} MHz", s.sm_mhz, s.sm_max_mhz)
+                                        : std::format("GPU {} MHz", s.sm_mhz);
   if (s.pstate >= 0) line += std::format(" · P{}", s.pstate);
   if (s.power_limit_mw > 0)
     line += std::format(" · {} / {} W", s.power_mw / 1000, s.power_limit_mw / 1000);
   else if (s.power_mw > 0)
     line += std::format(" · {} W", s.power_mw / 1000);
-  line += std::format(" · {} °C · {} %", s.temperature_c, s.gpu_percent);
+  if (clocks) line += std::format(" · {} °C · {} %", s.temperature_c, s.gpu_percent);
   if (s.pcie_generation > 0) line += std::format(" · PCIe {} x{}", s.pcie_generation, s.pcie_width);
   if (s.vram_total_mib > 0) {
     std::string vram = std::format("{:.1f} / {:.1f}", static_cast<double>(s.vram_used_mib) / 1024.0,
@@ -247,6 +252,7 @@ struct GpuTelemetry::Impl {
   std::optional<DynamicLibrary> library;
   std::filesystem::path amd_card;  // sysfs amdgpu (Linux), à la place de NVML
   std::filesystem::path amd_hwmon;
+  std::unique_ptr<WindowsGpuCounters> counters;  // PDH (Windows), à la place de NVML hors NVIDIA
   int (*shutdown)() = nullptr;
   Handle device = nullptr;
   int (*clock)(Handle, int, unsigned*) = nullptr;
@@ -287,6 +293,16 @@ std::unique_ptr<GpuTelemetry> GpuTelemetry::open(const GpuDevice& device) {
       impl->amd_hwmon = entry.path();
       break;
     }
+    return std::unique_ptr<GpuTelemetry>(new GpuTelemetry(std::move(impl)));
+  }
+#endif
+#if defined(_WIN32)
+  if (device.vendor() != GpuVendor::Nvidia) {
+    if (!device.luid) return nullptr;
+    auto counters = WindowsGpuCounters::open(*device.luid);
+    if (!counters) return nullptr;
+    auto impl = std::make_unique<Impl>();
+    impl->counters = std::move(counters);
     return std::unique_ptr<GpuTelemetry>(new GpuTelemetry(std::move(impl)));
   }
 #endif
@@ -375,6 +391,13 @@ std::optional<GpuSample> GpuTelemetry::sample(std::int64_t host_us, bool fresh) 
     i.last = s;
     i.last_us = host_us;
     return s;
+  }
+#endif
+#if defined(_WIN32)
+  if (i.counters) {
+    i.last = i.counters->sample();
+    i.last_us = host_us;
+    return i.last;
   }
 #endif
   // Un champ n'est écrit que si son appel réussit (NVML_SUCCESS, C11-12). L'horloge du cœur en échec (GPU

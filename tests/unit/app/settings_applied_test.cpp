@@ -21,8 +21,6 @@ TEST_CASE("Les essais se relisent et se rechargent sans rendre les drapeaux de b
   CHECK(saved.experimental.drba_native_tail);
   CHECK(saved.experimental.gmfss_folded_tail);
   CHECK_FALSE(saved.experimental.gmflow_fast);
-  CHECK_FALSE(saved.experimental.gmfss_direct_splats);
-  CHECK_FALSE(saved.experimental.packed_warp);
   CHECK(saved.experimental.effect_glow);
   PlaySettings only_glow = saved;
   only_glow.experimental.effect_glow = false;
@@ -30,13 +28,9 @@ TEST_CASE("Les essais se relisent et se rechargent sans rendre les drapeaux de b
   CHECK(live_part(saved, only_glow, true).experimental == saved.experimental);
   PlayOptions flags;
   flags.gmflow_fast = true;
-  flags.gmfss_direct_splats = true;
-  flags.packed_warp = true;
   flags.effect_highlights = false;
   const auto started = settings_for(saved, flags);
   CHECK(started.experimental.gmflow_fast);
-  CHECK(started.experimental.gmfss_direct_splats);
-  CHECK(started.experimental.packed_warp);
   CHECK_FALSE(started.experimental.effect_glow);
   CHECK(settings_to_save(started, saved, started, flags) == saved);
 
@@ -305,20 +299,19 @@ TEST_CASE("Un dossier d'installation absurde est refusé à l'écriture (A22-09)
   CHECK(validate(s));
 }
 
-// « Vitesse avant précision » : cochée par défaut et dans un fichier d'avant elle ; décochée, elle s'écrit.
-TEST_CASE("play.toml : « Vitesse avant précision », absente d'un ancien fichier", "[app][settings]") {
+// « Vitesse avant précision » : cochée par défaut et sans la clé ; décochée, elle s'écrit.
+TEST_CASE("play.toml : « Vitesse avant précision », absente du fichier", "[app][settings]") {
   CHECK(PlaySettings{}.fast_precision);
-  const auto old = parse_settings("version = 1\n[engines]\ngpu = \"Une carte\"\n");
+  const auto old = parse_settings("version = 2\n[video]\ngpu = \"Une carte\"\n");
   REQUIRE(old);
   CHECK(old->fast_precision);
   PlaySettings strict;
   strict.fast_precision = false;
   const std::string text = format_settings(strict);
-  CHECK(text.find("fast_precision = false") != std::string::npos);
+  CHECK(text.find("speed_before_precision = false") != std::string::npos);
   const auto reread = parse_settings(text);
   REQUIRE(reread);
   CHECK_FALSE(reread->fast_precision);
-  CHECK(format_settings(PlaySettings{}).find("fast_precision") == std::string::npos);
 }
 
 }  // namespace

@@ -27,7 +27,7 @@ Kirari.app) :
 | 4 | `skin fix.cube` | 1 |
 | 5 | `HDR-contrast-Enhancement-L.cube` | les 4/7 restants du contraste |
 
-Deux curseurs (Vidéo > Général, encadré Couleurs : `look_contrast`, `look_highlight` de `play.toml`, de −100 à 100)
+Deux curseurs (Vidéo > Général, encadré Couleurs : `lut_contrast`, `lut_highlights` de `[colors]` dans `play.toml`, de −100 à 100)
 règlent l'intensité du contraste et des éclats : −100 retire la LUT, 100 double son intensité. Une intensité
 de plus de 1 devient des LUT entières, puis une partielle (`anime_look_mixes`).
 
@@ -44,12 +44,10 @@ prend le pas sur celui du lecteur.
   l'interpolation n'assombrisse pas les pixels du bord.
 
 ## Retiré
-- Le choix et l'empilement de looks au menu, les looks « maison », les clés `look`, `look_mix`, `looks` et
-  `looks_mix` de `play.toml` : un ancien fichier qui les porte se lit, elles sont ignorées.
+- Le choix et l'empilement de looks au menu, les looks « maison », et leurs clés de `play.toml`.
 - Les 51 autres LUT du pack « HDR LUT ver.9.1 » et la pile cuite en une LUT (`HDR pile unique 65 point.cube`),
   que rien ne chargeait (0.10.0).
-- Le grade adaptatif : les clés `adaptive*`, `vibrance*`, `guard`, `expand`, `gamut_p3` de `[grade]` et
-  `contrast`, `saturation`, `middle_gray`, `display_grades` de `[hdr]` sont ignorées.
+- Le grade adaptatif et ses clés.
 
 ## Origine et licence
 Voir `data/luts/ATTRIBUTION.md` : auteur et licence non indiqués dans l'archive d'origine, redistribution sous la
