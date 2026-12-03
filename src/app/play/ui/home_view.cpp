@@ -7,6 +7,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/menu/panel_style.h"
+#include "core/utf8_path.h"
 
 namespace kirari::app::play {
 
@@ -14,7 +15,72 @@ using panel::kAccent;
 using panel::kWarn;
 using panel::note;
 
-void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings) {
+namespace {
+
+// Une ligne de « Reprendre » : le titre à gauche, le temps qui reste à droite, une fine barre de progression
+// en bas ; le × à droite la retire de la liste.
+void draw_recent_row(HomeView& view, std::size_t index, float scale) {
+  const RecentRow& row = view.recent[index];
+  ImGui::PushID(static_cast<int>(index));
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float cross = ImGui::GetFrameHeight();
+  const float height = ImGui::GetFrameHeight() * 1.3F;
+  const float width = ImGui::GetContentRegionAvail().x - cross - style.ItemSpacing.x;
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  if (ImGui::Selectable("##reprendre", false, ImGuiSelectableFlags_None, {width, height}))
+    view.open_recent = index;
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+    ImGui::SetTooltip("%s", core::to_utf8(row.file).c_str());
+  ImDrawList* draw = ImGui::GetWindowDrawList();
+  const float text_y = at.y + ((height - ImGui::GetTextLineHeight()) * 0.5F) - (1.5F * scale);
+  const float left_w = ImGui::CalcTextSize(row.remaining.c_str()).x;
+  const float pad = style.FramePadding.x;
+  const ImVec4 clip{at.x + pad, at.y, at.x + width - left_w - (2.0F * pad), at.y + height};
+  draw->AddText(nullptr, 0.0F, {at.x + pad, text_y}, ImGui::GetColorU32(ImGuiCol_Text), row.title.c_str(),
+                nullptr, 0.0F, &clip);
+  draw->AddText({at.x + width - left_w - pad, text_y}, ImGui::GetColorU32(ImGuiCol_TextDisabled),
+                row.remaining.c_str());
+  if (row.progress >= 0.0F) {
+    const float bar = std::max(2.0F * scale, 1.0F);
+    const ImVec2 from{at.x + pad, at.y + height - bar - (2.0F * scale)};
+    const float span = width - (2.0F * pad);
+    draw->AddRectFilled(from, {from.x + span, from.y + bar}, ImGui::GetColorU32(ImGuiCol_FrameBg));
+    draw->AddRectFilled(from, {from.x + (span * row.progress), from.y + bar}, ImGui::GetColorU32(kAccent));
+  }
+  ImGui::SameLine();
+  ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ((height - cross) * 0.5F));
+  if (ImGui::Button("\u00d7", {cross, cross})) view.forget_recent = index;
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+    ImGui::SetTooltip("%s", i18n::tr("Remove from the list"));
+  ImGui::PopID();
+}
+
+void draw_recent(HomeView& view, float scale) {
+  if (view.recent.empty()) return;
+  ImGui::Spacing();
+  ImGui::Separator();
+  ImGui::Spacing();
+  ImGui::TextUnformatted(i18n::tr("Continue watching"));
+  for (std::size_t i = 0; i < view.recent.size(); ++i) draw_recent_row(view, i, scale);
+  ImGui::Spacing();
+  // Effacer tout se confirme d'un second clic ; une ligne seule se retire sans confirmation.
+  if (!view.confirm_forget_all) {
+    if (ImGui::SmallButton(i18n::tr("Clear history"))) view.confirm_forget_all = true;
+    return;
+  }
+  ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+  if (ImGui::SmallButton(i18n::tr("Clear all positions?"))) {
+    view.forget_all = true;
+    view.confirm_forget_all = false;
+  }
+  ImGui::PopStyleColor();
+  ImGui::SameLine();
+  if (ImGui::SmallButton(i18n::tr("Keep"))) view.confirm_forget_all = false;
+}
+
+}  // namespace
+
+void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, ImTextureData* logo) {
   const ImGuiIO& io = ImGui::GetIO();
   const ImGuiStyle& style = ImGui::GetStyle();
   const float pad = 18.0F * scale;
@@ -41,7 +107,14 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings) {
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing;
   if (ImGui::Begin("##accueil", nullptr, kFlags)) {
+    // Le logo à gauche du titre, de la hauteur de deux lignes de titre.
     ImGui::PushFont(nullptr, style.FontSizeBase * 2.2F);
+    if (logo != nullptr) {
+      const float side = ImGui::GetTextLineHeight() * 2.0F;
+      ImGui::Image(logo->GetTexRef(), {side, side});
+      ImGui::SameLine();
+      ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ((side - ImGui::GetTextLineHeight()) * 0.5F));
+    }
     ImGui::TextUnformatted("Kirari Player");
     ImGui::PopFont();
     note(
@@ -63,6 +136,7 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings) {
       panel::wrapped(view.problem.c_str());
       ImGui::PopStyleColor();
     }
+    draw_recent(view, scale);
     ImGui::Spacing();
     if (!settings && ImGui::Button(i18n::tr("Settings (p)"))) view.show_settings = true;
     if (!settings) ImGui::SameLine();

@@ -170,3 +170,40 @@ TEST_CASE("reprise : un verrou tenu par un autre lecteur fait refuser sans écri
   REQUIRE(remember_position(place.store, second, 9 * kMinute, 4 * kEpisode));  // verrou rendu
   CHECK(resume_position(place.store, second) == 9 * kMinute);
 }
+
+TEST_CASE("reprise : la liste de l'accueil, la plus récente d'abord, avec sa durée", "[app][resume]") {
+  const Place place("recent");
+  const auto a = place.video("a.mkv");
+  const auto b = place.video("b.mkv", 32);
+  REQUIRE(remember_position(place.store, a, 5 * kMinute, kEpisode));
+  REQUIRE(remember_position(place.store, b, 8 * kMinute, 0));
+  const std::vector<RecentVideo> recent = recent_videos(place.store, 10);
+  REQUIRE(recent.size() == 2);
+  CHECK(same_video_file(recent[0].file, b));
+  CHECK(recent[0].position_us == 8 * kMinute);
+  CHECK(recent[0].duration_us == 0);
+  CHECK(same_video_file(recent[1].file, a));
+  CHECK(recent[1].duration_us == kEpisode);
+  CHECK(recent_videos(place.store, 1).size() == 1);
+  // Retirée de la liste, puis toutes : la reprise est oubliée avec elle.
+  REQUIRE(forget_video(place.store, recent[0].file));
+  CHECK_FALSE(resume_position(place.store, b));
+  CHECK(resume_position(place.store, a) == 5 * kMinute);
+  REQUIRE(forget_all_videos(place.store));
+  CHECK(recent_videos(place.store, 10).empty());
+}
+
+TEST_CASE("reprise : une ligne d'avant la durée se relit", "[app][resume]") {
+  const Place place("before_duration");
+  const auto a = place.video("a.mkv");
+  const std::string line =
+      std::to_string(6 * kMinute) + "\t16\t" + kirari::core::to_utf8(std::filesystem::weakly_canonical(a));
+  std::ofstream(place.store) << line << "\n";
+  CHECK(resume_position(place.store, a) == 6 * kMinute);
+  const std::vector<RecentVideo> recent = recent_videos(place.store, 5);
+  REQUIRE(recent.size() == 1);
+  CHECK(recent[0].duration_us == 0);
+  // Réécrite par une nouvelle position, elle gagne sa durée.
+  REQUIRE(remember_position(place.store, a, 7 * kMinute, kEpisode));
+  CHECK(recent_videos(place.store, 5).front().duration_us == kEpisode);
+}

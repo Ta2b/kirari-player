@@ -49,8 +49,8 @@ kirari_add_module(app
     # ui/ : ce qu'on dessine (contrôles, accueil, assistant, erreurs visibles)
     play/ui/build_progress.cpp play/ui/build_history.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp
     play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/home_screen.cpp
-    play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp play/ui/wizard.cpp
-    "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp"
+    play/ui/home_recent.cpp play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp
+    play/ui/wizard.cpp "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp" "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
     # ui/menu/ : le menu des paramètres
     play/ui/menu/panel_size.cpp play/ui/menu/panel_tip.cpp play/ui/menu/settings_bench_results.cpp
     play/ui/menu/settings_chain_tabs.cpp play/ui/menu/settings_color_tabs.cpp play/ui/menu/settings_engines.cpp
@@ -97,6 +97,15 @@ add_custom_command(
           -DNAMESPACE=kirari::app::play "-DHEADER=app/play/ui/ui_fonts.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
   DEPENDS "${PROJECT_SOURCE_DIR}/third_party/inter/Inter-Regular.ttf" "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
   COMMENT "Embarque third_party/inter/Inter-Regular.ttf"
+  VERBATIM)
+# Le logo de l'accueil (logo.h), embarqué octet pour octet.
+add_custom_command(
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
+  COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
+          "-DINPUT=${PROJECT_SOURCE_DIR}/tools/release/linux/kirari.png" -DNAME=kLogoPng
+          -DNAMESPACE=kirari::app::play "-DHEADER=app/play/ui/logo.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
+  DEPENDS "${PROJECT_SOURCE_DIR}/tools/release/linux/kirari.png" "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
+  COMMENT "Embarque tools/release/linux/kirari.png"
   VERBATIM)
 # La police des sous-titres (subtitle_fonts.h), ses quatre styles embarqués octet pour octet.
 foreach(kirari_style IN ITEMS "regular;Regular" "italic;Italic" "bold;Bold" "bold_italic;BoldItalic")
