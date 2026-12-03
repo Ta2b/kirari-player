@@ -441,7 +441,9 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
 
   begin_frame(now_us);
   route_clicks(now_us, actions);
-  bool drawn = draw_controls(controls_, view, look_, now_us, actions);
+  ControlsView shown = view;
+  shown.toast_slot = panel_.toast_slot();
+  bool drawn = draw_controls(controls_, shown, look_, now_us, actions);
   if (panel_.wants_draw()) {
     refresh_choices(now_us);
     const SettingsPanel::Result result =
