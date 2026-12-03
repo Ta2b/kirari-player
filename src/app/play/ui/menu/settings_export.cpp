@@ -119,12 +119,14 @@ void chain_headers(ExportJob& job, const SettingsChoices& choices) {
     ImGui::PushID("export-image");
     image_tab(job.chain, chain_choices);
     upscale_advanced(job.chain, chain_choices);
+    panel::end_group();  // l'encadré ouvert est une fenêtre fille : il se ferme avant le PopID
     ImGui::PopID();
   }
   if (neutral_header(i18n::tr("Interpolation"))) {
     ImGui::PushID("export-fluidity");
     fluidity_tab(job.chain, chain_choices, true);
     motion_advanced(job.chain, chain_choices, true);
+    panel::end_group();
     ImGui::PopID();
   }
 }

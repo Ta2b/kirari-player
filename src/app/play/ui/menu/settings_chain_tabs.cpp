@@ -164,32 +164,10 @@ bool vulkan_precision(PlaySettings& d) {
 // --- Onglet Agrandissement ---
 
 void image_tab(PlaySettings& d, const SettingsChoices& choices) {
-  section(i18n::tr("Upscaling"));
-  // Le niveau et la restauration des traits côte à côte, comme chez Dolphin ; Désactivé grise ce qui ne
-  // vaut que pour l'agrandissement. La hauteur de travail et la netteté valent toujours.
-  if (panel::begin_grid("##agrandissement")) {
-    panel::cell();
-    upscale_combo(d, choices);
-    panel::cell();
-    panel::check(
-        i18n::tr("Restore line art"), d.restore_lines, kDefaults.restore_lines,
-        {.body = i18n::tr(
-             "Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, "
-             "firmer lines, redrawn by the upscaler. Off: such a video is shown as is, with its "
-             "grain and textures, and the card rests. Speed: about 2× less work than upscaling such "
-             "a video at full size. Quality impact: modest (cleaner lines, less grain). "
-             "Recommended: on."),
-         .apply = panel::Apply::Reload,
-         .unavailable = panel::unless(upscale_on(d, choices), i18n::tr("upscaling is off"))});
-    panel::cell();
-    sharp_checkbox(d, choices);
-    panel::end_grid();
-  }
-  if (d.upscale && anime4k_size(d.model))
-    note(i18n::tr("Anime4K: SDR sources only; an HDR source is upscaled by the display."));
-
-  stability_section(d);
-
+  // Les encadrés dans l'ordre de la chaîne : la réduction à la hauteur de travail, la stabilisation (avant
+  // SPAN), l'agrandissement, puis la finition (netteté, grain) sur l'image affichée.
+  if (!panel::begin_boxes()) return;
+  panel::next_box();
   section(i18n::tr("Resolution"));
   // La source sans réduction, avec sa hauteur quand on la connaît : « 1080p », pas « 4K », que la sortie
   // n'atteint qu'agrandie par SPAN.
@@ -201,8 +179,6 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   const auto height = std::ranges::find(kHeights, d.work_height, &HeightChoice::lines);
   const std::string height_label =
       height != kHeights.end() ? label_of(*height) : resolution_text(d.work_height);
-  if (!panel::begin_grid("##resolution")) return;
-  panel::cell();
   if (panel::combo(i18n::tr("Working resolution"), height_label.c_str(),
                    d.work_height != kDefaults.work_height)) {
     for (const HeightChoice& choice : kHeights) {
@@ -221,14 +197,35 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                            "stutters. Speed: 1080p costs about 2× 720p. Quality impact: modest.")) +
           " " + advice_line(choices, work_height_advice),
       panel::Apply::Reload);
-  panel::cell();
+  // La taille que la chaîne joue vraiment (chain_work_size) : la hauteur choisie, ou moins pour rester en 4K.
+  const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
+  if (choices.source_height > 0) output_notes(d, choices, work);
+  panel::next_box();
+  stability_section(d);
+  panel::next_box();
+  section(i18n::tr("Upscaling"));
+  // Désactivé grise ce qui ne vaut que pour l'agrandissement.
+  upscale_combo(d, choices);
+  sharp_checkbox(d, choices);
+  panel::check(i18n::tr("Restore line art"), d.restore_lines, kDefaults.restore_lines,
+               {.body = i18n::tr(
+                    "Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, "
+                    "firmer lines, redrawn by the upscaler. Off: such a video is shown as is, with its "
+                    "grain and textures, and the card rests. Speed: about 2× less work than upscaling such "
+                    "a video at full size. Quality impact: modest (cleaner lines, less grain). "
+                    "Recommended: on."),
+                .apply = panel::Apply::Reload,
+                .unavailable = panel::unless(upscale_on(d, choices), i18n::tr("upscaling is off"))});
+  if (d.upscale && anime4k_size(d.model))
+    note(i18n::tr("Anime4K: SDR sources only; an HDR source is upscaled by the display."));
+  panel::next_box();
+  section(i18n::tr("Finishing"));
   panel::slider(
       i18n::tr("Sharpness"), d.sharpness, kDefaults.sharpness, limits::kSharpness.lo, limits::kSharpness.hi,
       std::format("{} %", d.sharpness),
       {.body = i18n::tr("Makes lines crisper after upscaling, without halos. Too high makes the picture "
                         "look harsh. Speed: imperceptible cost. Recommended: 0 %, to taste.")},
       i18n::tr("Off"), i18n::tr("Strong"));
-  panel::cell();
   panel::slider(i18n::tr("Film grain"), d.grain, kDefaults.grain, limits::kGrain.lo, limits::kGrain.hi,
                 std::format("{} %", d.grain),
                 {.body = i18n::tr(
@@ -237,10 +234,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                      "grain; 100 %: the grain the encoder meant. Other sources are not affected. Speed: low "
                      "cost.")},
                 i18n::tr("None"), i18n::tr("As encoded"));
-  panel::end_grid();
-  // La taille que la chaîne joue vraiment (chain_work_size) : la hauteur choisie, ou moins pour rester en 4K.
-  const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
-  if (choices.source_height > 0) output_notes(d, choices, work);
+  panel::end_boxes();
 }
 
 void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
