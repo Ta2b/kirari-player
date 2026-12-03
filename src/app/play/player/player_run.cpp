@@ -421,6 +421,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   session.begin(host_now_us());
   save_reopened(p);
   announce_start(p, start_us, session.view().duration_us);
+  p.prepared.clear();  // la prochaine ouverture recompte ses étapes
   if (const i18n::Translated dropped = stage_notice(c.stage_notes); !dropped.empty())
     p.notice = p.notice.empty() ? dropped : dropped + i18n::Translated::data(" · ") + p.notice;
   if (!p.notice.empty()) {
