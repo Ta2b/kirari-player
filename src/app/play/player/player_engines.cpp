@@ -56,6 +56,10 @@ namespace kirari::app::play {
 
 namespace {
 
+// Une perte de précision mesurée à ce PSNR ou plus contre le calcul en float ne se voit pas : moins d'un
+// demi-pas d'un code 8 bits en moyenne.
+constexpr double kInvisibleLossDb = 60.0;
+
 // Une construction plus courte ne montre rien : un moteur du cache revient tout de suite.
 constexpr std::int64_t kQuietBuildUs = 250'000;
 // Pendant une construction, la superposition est redessinée 10 fois par seconde au plus : le GPU
@@ -343,10 +347,17 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
     if (!*artifact) return std::nullopt;  // fenêtre fermée pendant la construction
     log_channel("app")->info("moteur {} {}", label.name, core::to_utf8((*artifact)->path.filename()));
     // C45-01 : une perte de précision consentie à la vitesse (repli Vulkan) se dit à l'écran, pas au journal
-    // seul.
-    if (const i18n::Translated reduced = reduced_precision_notice(label.name, (*artifact)->reduced);
-        !reduced.empty()) {
-      p.notice = p.notice.empty() ? reduced : p.notice + i18n::Translated::data(" · ") + reduced;
+    // seul, sauf quand elle est mesurée sous ce que l'œil peut voir (60 dB et plus, sous le pas d'un code
+    // 8 bits) : le journal suffit alors, l'écran garde ses avis pour ce qui se voit.
+    const gpu::PrecisionNotice& precision = (*artifact)->reduced;
+    if (const i18n::Translated reduced = reduced_precision_notice(label.name, precision); !reduced.empty()) {
+      if (precision.loss_measured && precision.loss_db >= kInvisibleLossDb)
+        log_channel("app")->info(
+            "moteur {} : précision réduite sur {} couche(s), {:.1f} dB contre le calcul en "
+            "float, sans avis à l'écran",
+            label.name, precision.layers, precision.loss_db);
+      else
+        p.notice = p.notice.empty() ? reduced : p.notice + i18n::Translated::data(" · ") + reduced;
     }
     show_loading(p.screen, p.ui, i18n::ui_tr("Loading the engines"));
     backend.use_lane(lane);
