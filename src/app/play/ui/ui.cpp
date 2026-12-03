@@ -445,6 +445,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   route_clicks(now_us, actions);
   ControlsView shown = view;
   shown.toast_slot = panel_.toast_slot();
+  shown.chain_note = choices_.stage_note;
   bool drawn = draw_controls(controls_, shown, look_, now_us, actions);
   if (panel_.wants_draw()) {
     refresh_choices(now_us);
