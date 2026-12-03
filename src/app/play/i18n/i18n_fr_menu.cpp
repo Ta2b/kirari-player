@@ -117,11 +117,11 @@ constexpr std::array kMenuTexts{
           "Vitesse : coût imperceptible. Recommandé : 0 %, selon le goût."},
     Entry{"For AV1 sources that carry film grain: the grain is always removed before upscaling and "
           "interpolation, then drawn again on the displayed picture at this strength. 0 %: no grain; 100 %: "
-          "the grain the encoder meant. Other sources are not affected. Speed: low cost.",
+          "the grain the encoder meant. Other sources are not affected. Speed: low cost. Recommended: 100 %.",
           "Pour les sources AV1 qui portent un grain de synthèse : le grain est toujours retiré avant "
           "l'agrandissement et l'interpolation, puis redessiné sur l'image affichée à cette intensité. 0 % : "
           "aucun grain ; 100 % : celui voulu par l'encodeur. Les autres sources ne changent pas. Vitesse : "
-          "coût faible."},
+          "coût faible. Recommandé : 100 %."},
     Entry{"Filter and precision", "Filtre et précision"},
     Entry{"How the video is shrunk before upscaling. Hermite keeps lines clean, with no halos; Spline36 "
           "keeps a little more detail. Quality impact: minor. Recommended: Hermite.",
