@@ -67,6 +67,7 @@ inline std::string_view unless(bool ok, const char* why) {
 // Une case : en gras hors de sa valeur par défaut, rétablie au clic droit, grisée avec sa raison dans
 // l'infobulle quand tip.unavailable est donné. Rend vrai si la valeur a changé.
 inline bool check(const char* label, bool& value, bool reference, const Tip& tip) {
+  note_row(label);
   const bool disabled = !tip.unavailable.empty();
   ImGui::BeginDisabled(disabled);
   bool changed = false;

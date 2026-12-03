@@ -222,6 +222,8 @@ class SettingsPanel {
   void draw_tabs();
   void draw_page(const PlaySettings& running, const SettingsChoices& choices, std::vector<Input>& actions,
                  Result& result, bool& delay_held, bool& sub_delay_held);
+  // « Annuler : Modèle » et « Rétablir », qui disent le réglage qu'ils reprennent (settings_history.h).
+  void draw_undo_redo();
   void draw_footer(const PlaySettings& running, const SettingsChoices& choices, const PlaySettings& before,
                    bool delay_held, bool sub_delay_held, std::vector<Input>& actions, Result& result);
   // Le texte du bandeau « Appliquer » et ce que le bouton fera ; vide quand rien n'attend.
