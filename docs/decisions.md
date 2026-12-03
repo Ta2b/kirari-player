@@ -24,6 +24,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | Plan élargi : UI/UX, fin de la refonte, Vulkan, éclats et lumières, export, relecture finale ; mesures Windows hors plan (`a-faire-1-0.md`) | Tatoub, 3 décembre 2026 |
 | Vulkan reste en GLSL : les recettes du natif s'y portent ; Slang seulement par un essai borné (à recette égale, +8 à +19 % de temps mesurés sur RTX 4070 Ti) ; un socle sans matrices coopératives | Tatoub, 3 décembre 2026 |
 | Blanc des surfaces en Auto : deux fois le blanc SDR du système | Tatoub, #1143, 3 décembre 2026 |
+| Accueil : liste « Reprendre » (six vidéos, temps restant), lue sans toucher au disque ; un fichier absent se dit au clic, sans être retiré seul ; seuils de reprise inchangés (comme Kodi et Jellyfin) | 3 décembre 2026 |
 
 ## Pistes mesurées et écartées
 

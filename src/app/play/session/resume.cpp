@@ -35,6 +35,7 @@ namespace {
 struct Entry {
   std::int64_t position_us = 0;
   std::uintmax_t size = 0;
+  std::int64_t duration_us = 0;  // 0 : inconnue (ligne d'avant la liste « Reprendre »)
   std::string path;
 };
 
@@ -79,21 +80,30 @@ bool parse(std::string_view text, T& value) {
   return error == std::errc{} && end == text.data() + text.size();
 }
 
+// Une ligne : position, taille, durée et chemin, séparés par des tabulations. Le chemin n'en contient
+// jamais (identify) : trois tabulations disent une ligne avec sa durée, deux une ligne d'avant elle.
+std::optional<Entry> parse_line(std::string_view line) {
+  std::vector<std::string_view> fields;
+  for (std::size_t at = 0;;) {
+    const std::size_t tab = line.find('\t', at);
+    fields.push_back(line.substr(at, tab == std::string_view::npos ? std::string_view::npos : tab - at));
+    if (tab == std::string_view::npos) break;
+    at = tab + 1;
+  }
+  if (fields.size() < 3 || fields.size() > 4 || fields.back().empty()) return std::nullopt;
+  Entry e;
+  if (!parse(fields[0], e.position_us) || !parse(fields[1], e.size)) return std::nullopt;
+  if (fields.size() == 4 && (!parse(fields[2], e.duration_us) || e.duration_us < 0)) return std::nullopt;
+  e.path = std::string(fields.back());
+  return e;
+}
+
 // Les lignes lisibles, de la plus ancienne à la plus récente ; les autres sont ignorées.
 std::vector<Entry> parse_entries(std::istream& in) {
   std::vector<Entry> entries;
   std::string line;
   while (std::getline(in, line)) {
-    const std::size_t a = line.find('\t');
-    const std::size_t b = a == std::string::npos ? a : line.find('\t', a + 1);
-    if (b == std::string::npos) continue;
-    Entry e;
-    if (!parse(std::string_view(line).substr(0, a), e.position_us) ||
-        !parse(std::string_view(line).substr(a + 1, b - a - 1), e.size) || b + 1 >= line.size()) {
-      continue;
-    }
-    e.path = line.substr(b + 1);
-    entries.push_back(std::move(e));
+    if (auto e = parse_line(line)) entries.push_back(std::move(*e));
   }
   return entries;
 }
@@ -132,8 +142,29 @@ std::expected<void, Refusal> save(const std::filesystem::path& store, const std:
   // Écrit à côté, sur le disque, puis renommé : une coupure ne laisse jamais un fichier à moitié
   // écrit ni vide.
   std::string text;
-  for (const Entry& e : entries) text += std::format("{}\t{}\t{}\n", e.position_us, e.size, e.path);
+  for (const Entry& e : entries)
+    text += std::format("{}\t{}\t{}\t{}\n", e.position_us, e.size, e.duration_us, e.path);
   return core::write_text_atomically(store, text);
+}
+
+// Relit, change puis réécrit la mémoire sous verrou. A13-10 : deux lecteurs ouverts relisent puis réécrivent
+// le même fichier ; sous verrou, chacun relit ce que l'autre vient d'écrire et le garde. Un verrou qui ne
+// s'ouvre pas (dossier en lecture seule) n'empêche pas d'écrire : l'écriture reste atomique. Un verrou tenu
+// par un autre lecteur au-delà du délai fait refuser : écrire sans lui perdrait la position que l'autre
+// écrit. change rend vrai s'il a changé quelque chose à écrire.
+template <class Change>
+std::expected<void, Refusal> update(const std::filesystem::path& store, Change change) {
+  const std::scoped_lock in_process(writers());
+  std::filesystem::path lock_file = store;
+  lock_file += ".lock";
+  const auto lock =
+      prepare::KeyLock::acquire(lock_file, {}, prepare::LockWait::Block, std::chrono::seconds(2));
+  if (!lock && lock.error().code == RefusalCode::CacheBusy) return std::unexpected(lock.error());
+  auto loaded = load_for_update(store);
+  if (!loaded) return std::unexpected(std::move(loaded.error()));
+  std::vector<Entry> entries = std::move(*loaded);
+  if (!change(entries)) return {};
+  return save(store, entries);
 }
 
 }  // namespace
@@ -171,35 +202,50 @@ std::expected<void, Refusal> remember_position(const std::filesystem::path& stor
                                                std::int64_t duration_us) {
   std::optional<Entry> entry = identify(file);
   if (!entry) return {};  // fichier disparu, ou chemin qu'une ligne ne sait pas porter
-  // A13-10 : deux lecteurs ouverts relisent puis réécrivent le même fichier. Sous verrou, chacun relit ce que
-  // l'autre vient d'écrire et le garde. Un verrou qui ne s'ouvre pas (dossier en lecture seule) n'empêche
-  // pas d'écrire : l'écriture reste atomique. Un verrou tenu par un autre lecteur au-delà du
-  // délai fait refuser : écrire sans lui perdrait la position que l'autre écrit.
-  const std::scoped_lock in_process(writers());
-  std::filesystem::path lock_file = store;
-  lock_file += ".lock";
-  const auto lock =
-      prepare::KeyLock::acquire(lock_file, {}, prepare::LockWait::Block, std::chrono::seconds(2));
-  if (!lock && lock.error().code == RefusalCode::CacheBusy) return std::unexpected(lock.error());
-  auto loaded = load_for_update(store);
-  if (!loaded) return std::unexpected(std::move(loaded.error()));
-  std::vector<Entry> entries = std::move(*loaded);
-  const std::size_t before = entries.size();
-  std::erase_if(entries, [&](const Entry& e) {
-    return same_path(e.path, entry->path) ||
-           (e.size == entry->size && same_path(file_name(e.path), file_name(entry->path)));  // déplacée
-  });
-  const std::int64_t tail = std::clamp(duration_us / 10, kResumeTailMinUs, kResumeTailUs);
-  const bool near_end = duration_us > 0 && position_us >= duration_us - tail;
-  if (!near_end && position_us >= kResumeMinUs) {
+  return update(store, [&](std::vector<Entry>& entries) {
+    const std::size_t before = entries.size();
+    std::erase_if(entries, [&](const Entry& e) {
+      return same_path(e.path, entry->path) ||
+             (e.size == entry->size && same_path(file_name(e.path), file_name(entry->path)));  // déplacée
+    });
+    const std::int64_t tail = std::clamp(duration_us / 10, kResumeTailMinUs, kResumeTailUs);
+    const bool near_end = duration_us > 0 && position_us >= duration_us - tail;
+    if (near_end || position_us < kResumeMinUs) return entries.size() != before;  // rien à oublier : rien
     entry->position_us = position_us;
+    entry->duration_us = std::max<std::int64_t>(duration_us, 0);
     entries.push_back(std::move(*entry));
     if (entries.size() > kResumeEntries)
       entries.erase(entries.begin(), entries.end() - static_cast<std::ptrdiff_t>(kResumeEntries));
-  } else if (entries.size() == before) {
-    return {};  // rien à oublier
+    return true;
+  });
+}
+
+std::vector<RecentVideo> recent_videos(const std::filesystem::path& store, std::size_t count) {
+  const std::vector<Entry> entries = load(store);
+  std::vector<RecentVideo> recent;
+  for (auto e = entries.rbegin(); e != entries.rend() && recent.size() < count; ++e) {
+    if (e->position_us < kResumeMinUs) continue;
+    recent.push_back({.file = core::path_from_utf8(e->path),
+                      .position_us = e->position_us,
+                      .duration_us = e->duration_us});
   }
-  return save(store, entries);
+  return recent;
+}
+
+std::expected<void, Refusal> forget_video(const std::filesystem::path& store,
+                                          const std::filesystem::path& file) {
+  const std::string wanted = core::to_utf8(file);
+  return update(store, [&](std::vector<Entry>& entries) {
+    return std::erase_if(entries, [&](const Entry& e) { return same_path(e.path, wanted); }) > 0;
+  });
+}
+
+std::expected<void, Refusal> forget_all_videos(const std::filesystem::path& store) {
+  return update(store, [](std::vector<Entry>& entries) {
+    const bool had = !entries.empty();
+    entries.clear();
+    return had;
+  });
 }
 
 }  // namespace kirari::app::play

@@ -51,6 +51,7 @@
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_idle.h"
+#include "app/play/ui/home_recent.h"
 #include "app/play/ui/menu/chain_choices.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "audio/devices.h"
@@ -358,8 +359,7 @@ std::optional<Dropped> dropped(const SDL_Event& event) {
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const HomeScreen& h, HomeState& st,
                                                                       const std::string& problem) {
-  const auto log = log_channel("app");
-  log->info("accueil : Ouvrir une vidéo, ou un fichier glissé sur la fenêtre");
+  log_channel("app")->info("accueil : Ouvrir une vidéo, ou un fichier glissé sur la fenêtre");
   SDL_SetWindowTitle(h.screen.window(), "Kirari Player");
   PlaySettings from_file = st.saved;
   PlaySettings running = home_settings(h, st.saved);
@@ -369,6 +369,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   h.ui.open_settings();
   const auto pick = std::make_shared<FilePick>();
   HomeView view{.problem = problem};
+  const RecentStore recent = recent_store(h, st, view);
   bool dirty = false;
   std::int64_t saved_at = host_now_us();
   // A24-16 : play.toml s'écrit hors du thread de l'interface (disque lent) ; la sortie attend la dernière.
@@ -405,7 +406,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
       if (h.ui.handle(event, host_now_us(), actions)) continue;
       if (auto input = input_of(event, keys)) actions.push_back(*input);
     }
-    if (!chosen) chosen = pick->take();
+    if (!chosen) chosen = pick->take().or_else([&] { return recent_actions(view, recent); });
     for (const Input& input : actions) {
       std::visit(Overloaded{[&](const Command& command) {
                               if (std::holds_alternative<cmd::Quit>(command)) quit = true;
@@ -466,7 +467,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   }
   if (dirty) save();
   if (!chosen) return std::nullopt;
-  log->info("accueil : {}", prepare::utf8_path(chosen->filename()));
+  log_channel("app")->info("accueil : {}", prepare::utf8_path(chosen->filename()));
   if (!st.start) h.ui.close_settings();  // PlayFile : le panneau reste ouvert
   return chosen;
 }

@@ -21,6 +21,7 @@
 #include "app/play/ui/controls_draw.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_view.h"
+#include "app/play/ui/logo.h"
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/ui_fonts.h"
@@ -125,7 +126,8 @@ class PlayerUi {
   SDL_Window* window_;
   std::vector<FontFile> fonts_;  // lues par l'atlas d'ImGui tant que le contexte vit
   ImGuiContext* context_ = nullptr;
-  panel::State panel_state_;  // io.UserData du contexte (panel_style.h)
+  std::unique_ptr<LogoTexture> logo_;  // inscrit auprès du contexte : détruit avant lui
+  panel::State panel_state_;           // io.UserData du contexte (panel_style.h)
   Controls controls_;
   UiLook look_;
   bool applied_ui_scale_ = false;  // apply_scale a posé le style une première fois
