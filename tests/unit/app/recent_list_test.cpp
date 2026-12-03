@@ -12,6 +12,8 @@ TEST_CASE("le titre d'une vidéo perd ses étiquettes d'équipe et de format", "
   CHECK(recent_title("/a/Show_Name_-_03.mkv") == "Show Name - 03");
   CHECK(recent_title("/a/Show.Name.S01E02.mkv") == "Show Name S01E02");
   CHECK(recent_title("/a/Vol. 2 Episode.mkv") == "Vol. 2 Episode");
+  CHECK(recent_title("/a/rezero-s4e18.mkv") == "rezero S4E18");
+  CHECK(recent_title("/a/Re - 68.mkv") == "Re - 68");
   CHECK(recent_title("/a/[Only tags].mkv") == "[Only tags]");
 }
 

@@ -2,6 +2,7 @@
 #include "app/play/ui/recent_list.h"
 
 #include <algorithm>
+#include <cctype>
 #include <format>
 #include <string_view>
 #include <utility>
@@ -57,8 +58,24 @@ std::string recent_title(const std::filesystem::path& file) {
   if (text.empty()) return stem;
   std::string title(text);
   std::ranges::replace(title, '_', ' ');
-  // Des points en guise d'espaces (Show.Name.S01E02) ; un point isolé (« Vol. 2 ») reste.
+  // Des points ou des tirets en guise d'espaces (Show.Name.S01E02, show-name-s01e02) ; un point isolé
+  // (« Vol. 2 ») ou un tiret entre deux mots (« Re - 68 ») reste.
   if (std::ranges::count(title, ' ') == 0) std::ranges::replace(title, '.', ' ');
+  if (std::ranges::count(title, ' ') == 0) std::ranges::replace(title, '-', ' ');
+  // La saison et l'épisode en capitales (s04e18 → S04E18), lisibles d'un coup d'œil.
+  for (std::size_t i = 0; i + 3 < title.size(); ++i) {
+    const auto digit = [&](std::size_t k) {
+      return k < title.size() && std::isdigit(static_cast<unsigned char>(title[k]));
+    };
+    const bool start = i == 0 || title[i - 1] == ' ';
+    if (!start || (title[i] != 's' && title[i] != 'S') || !digit(i + 1)) continue;
+    std::size_t e = i + 1;
+    while (digit(e)) ++e;
+    if (e + 1 < title.size() && (title[e] == 'e' || title[e] == 'E') && digit(e + 1)) {
+      title[i] = 'S';
+      title[e] = 'E';
+    }
+  }
   return title;
 }
 
