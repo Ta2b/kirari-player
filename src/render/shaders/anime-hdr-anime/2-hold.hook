@@ -1,0 +1,47 @@
+//!BUFFER AJG_HOLD_STATE
+//!VAR vec2 hold[131072]
+//!STORAGE
+
+//!HOOK OUTPUT
+//!BIND AJG_LOCAL
+//!BIND AJG_AREAT
+//!BIND AJG_HOLD_STATE
+//!SAVE AJG_HOLD
+//!WIDTH AJG_LOCAL.w
+//!HEIGHT AJG_LOCAL.h
+//!COMPONENTS 1
+//!COMPUTE 16 16
+//!DESC AnimeJaNai HDR grade - memoire des emetteurs 1/8
+
+// La memoire de la carte des emetteurs, par bloc 8x8 (docs/hdr-anime.md, « Suivi des emetteurs ») : un bloc
+// qui etait une lumiere a l'image precedente garde ses portes plus basses (hysteresis, comme la segmentation
+// a deux seuils de Didyk et al., EG 2008). Une lumiere qui flotte autour d'un seuil, d'une image a l'autre
+// ou entre images interpolees, ne clignote plus ; il faut qu'elle baisse nettement pour s'eteindre. La sortie
+// est la memoire h (0 a 1) que la passe anime applique a ses portes. Un bloc dont le niveau saute de plus de
+// 0,12 en PQ (une coupe, un objet qui passe) repart sans memoire, comme la carte de zone.
+float hold_iso(float d, float h) {
+    return smoothstep(0.05 - 0.03 * h, 0.25 - 0.08 * h, d);
+}
+float hold_gate(float local, float h) {
+    float down = 0.35 * (an_gate_hi - an_gate_lo) * h;
+    return smoothstep(an_gate_lo - down, an_gate_hi - down, local);
+}
+
+void hook() {
+    ivec2 size = imageSize(out_image);
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= size.x || p.y >= size.y) return;
+    vec2 pos = (vec2(p) + 0.5) / vec2(size);
+    float local = AJG_LOCAL_tex(pos).x;
+    float area = AJG_AREAT_tex(pos).x;
+    int idx = p.y * size.x + p.x;
+    float h = 0.0;
+    if (idx < 131072) {
+        // Le niveau garde vaut le niveau + 1 : 0, jamais ecrit.
+        vec2 kept = hold[idx];
+        if (kept.y > 0.5 && abs(kept.y - 1.0 - local) <= 0.12) h = kept.x;
+        hold[idx] = vec2(hold_iso(local - area, h) * hold_gate(local, h), local + 1.0);
+    }
+    imageStore(out_image, p, vec4(h, 0.0, 0.0, 1.0));
+}
+
