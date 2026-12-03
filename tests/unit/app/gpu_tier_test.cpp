@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/engines/engine_install.h"
+#include "app/play/engines/nvidia_generations.h"
 #include "app/play/ui/chain_labels.h"
 #include "french_ui.h"
 
@@ -195,3 +196,25 @@ TEST_CASE("les noms de tranche", "[gpu_tier]") {
   CHECK(tier_label(Tier::Quality) == "Qualité");
   CHECK(tier_label(Tier::Fast) == "Rapide");
 }
+
+namespace kirari::app::play {
+namespace {
+
+TEST_CASE("Générations NVIDIA : une ligne par génération, seule l'Ada mesurée", "[app][gpu_tier]") {
+  int measured = 0;
+  for (const GenerationRow& row : nvidia_generations()) {
+    CHECK_FALSE(row.archs.empty());
+    CHECK_FALSE(row.deduced.empty());
+    if (row.measured != "rien") ++measured;
+    for (const std::string_view arch : row.archs)
+      CHECK(generation_of_arch(arch)->generation == row.generation);
+  }
+  CHECK(measured == 1);
+  CHECK(generation_of_arch("sm89")->generation == NvidiaGeneration::Ada);
+  CHECK(generation_of_arch("sm120")->span_native);
+  CHECK_FALSE(generation_of_arch("sm86")->fp8);
+  CHECK_FALSE(generation_of_arch("sm61"));
+}
+
+}  // namespace
+}  // namespace kirari::app::play

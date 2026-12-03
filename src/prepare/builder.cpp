@@ -590,7 +590,10 @@ std::expected<void, Refusal> run_attempt(const ProcessSpec& spec, const BuildPla
   if (config.prewarm_cache)
     log_file << (final_pass ? "[kirari] sérialisation à cache chaud\n"
                             : "[kirari] préchauffage sans écrire de moteur\n");
-  auto exit = run_process(
+  const bool in_process =
+      config.in_process && !config.raw_vendor && config.certified_recipe == CertifiedRecipe::None;
+  const auto run = in_process ? config.in_process : InProcessRun(run_process);
+  auto exit = run(
       spec,
       [&](std::string_view line) {
         read_trtexec_line(line, {.log_file = log_file,

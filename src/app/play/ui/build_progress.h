@@ -1,11 +1,11 @@
 // Pourcentage affiché pendant la construction d'un moteur TensorRT.
 //
-// trtexec ne donne que quelques repères (prepare/trtexec_progress.h), et le choix des tactiques,
-// l'essentiel du temps, n'en a aucun : une seule couche y prend parfois 40 s, et le repère du plan
-// mémoire revient une fois par sous-moteur Myelin. La barre avance donc au temps écoulé rapporté à
-// la durée attendue (celle des constructions précédentes du même modèle, mise à l'échelle des
-// pixels), ralentit au-delà, ne recule jamais et n'atteint 100 % qu'à la fin. Les repères de
-// trtexec servent de plancher.
+// Le constructeur dans le processus (gpu/nvidia/trt/build_in_process.h) rapporte chaque étape de TensorRT :
+// la barre les suit. trtexec, lui (constructeur brut, recettes certifiées), ne donne que quelques repères
+// (prepare/trtexec_progress.h), et le choix des tactiques, l'essentiel du temps, n'en a aucun : la barre
+// avance alors au temps écoulé rapporté à la durée attendue (celle des constructions précédentes du même
+// modèle, mise à l'échelle des pixels), ralentit au-delà, ne recule jamais et n'atteint 100 % qu'à la fin ;
+// ses repères servent de plancher.
 #pragma once
 
 #include <cstdint>
@@ -28,8 +28,10 @@ class BuildProgress {
  public:
   BuildProgress(double expected_seconds, std::int64_t started_us);
 
-  // Repère de trtexec (fraction 0 à 1) : plancher de la barre.
-  void marker(float fraction);
+  // Repère de la construction (fraction 0 à 1, étape de prepare) : plancher de la barre. Une étape du
+  // moniteur de TensorRT (« Choosing tactics » au-delà de son début, constructeur dans le processus) fait
+  // suivre à la barre les étapes, et non plus le temps attendu.
+  void marker(float fraction, std::string_view stage = {});
   void finish() { finished_ = true; }
   // La fraction à afficher à cet instant, 0 à 1 ; 1 seulement une fois finie.
   float fraction(std::int64_t now_us) const;
@@ -37,7 +39,7 @@ class BuildProgress {
   // Plus d'une fois et demie la durée attendue (B24-08) : la barre à 99 % ne dirait plus rien, l'écran
   // passe à la barre sans pourcentage, avec le temps écoulé dans le détail.
   bool overdue(std::int64_t now_us) const {
-    return !finished_ && elapsed_seconds(now_us) > 1.5 * expected_s_;
+    return !finished_ && !stepped_ && elapsed_seconds(now_us) > 1.5 * expected_s_;
   }
   double expected_seconds() const { return expected_s_; }
 
@@ -45,6 +47,7 @@ class BuildProgress {
   double expected_s_;
   std::int64_t started_us_;
   float marker_ = 0.0F;
+  bool stepped_ = false;  // des étapes du moniteur sont venues
   bool finished_ = false;
 };
 

@@ -118,10 +118,11 @@ double scaled(double seconds, std::int64_t from_pixels, std::int64_t to_pixels) 
 BuildProgress::BuildProgress(double expected_seconds, std::int64_t started_us)
     : expected_s_(expected_seconds > 1.0 ? expected_seconds : 1.0), started_us_(started_us) {}
 
-void BuildProgress::marker(float fraction) {
-  // Les repères du milieu (plan mémoire, sérialisation) reviennent à chaque sous-moteur Myelin :
-  // seuls ceux du début et de la fin sont sûrs.
-  if (fraction > 0.10F && fraction < 0.95F) return;
+void BuildProgress::marker(float fraction, std::string_view stage) {
+  if (stage == "Choosing tactics" && fraction > 0.10F) stepped_ = true;
+  // Sans le moniteur, les repères du milieu de trtexec (plan mémoire, sérialisation) reviennent à chaque
+  // sous-moteur Myelin : seuls ceux du début et de la fin sont sûrs.
+  if (!stepped_ && fraction > 0.10F && fraction < 0.95F) return;
   marker_ = std::max(marker_, std::min(fraction, 0.99F));
 }
 
@@ -131,6 +132,7 @@ double BuildProgress::elapsed_seconds(std::int64_t now_us) const {
 
 float BuildProgress::fraction(std::int64_t now_us) const {
   if (finished_) return 1.0F;
+  if (stepped_) return marker_;
   const double p = elapsed_seconds(now_us) / expected_s_;
   // Linéaire jusqu'à 90 % de la durée attendue, puis de plus en plus lent, sans atteindre 99 %.
   const double shaped = p < 0.9 ? p : 0.9 + 0.09 * (1.0 - std::exp(-(p - 0.9) * 4.0));
