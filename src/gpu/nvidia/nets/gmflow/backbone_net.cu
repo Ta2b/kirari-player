@@ -318,6 +318,7 @@ class Net final : public GmflowBackboneNet {
   }
 
   std::int64_t workspace_bytes() const override { return zone_bytes_ + stats_bytes_ + partial_stats_bytes_; }
+  bool decimates() const override { return !layers_.empty() && layers_.back().decimate; }
 
   cudaError_t run(cudaStream_t stream, const void* images, GmflowFeatures& out,
                   bool reuse_left) const override {

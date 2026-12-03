@@ -167,6 +167,8 @@ std::expected<void, Refusal> TensorRtBackend::enqueue_gmfss_pair(GmfssPairEngine
   auto queued = engine.enqueue(stream_, zone, inputs, outputs, reuse);
   timing.end(stream_);
   role(Role::Interpolation).end(stream_);
+  if (std::string notice = engine.take_notice(); !notice.empty())
+    log(BackendLogLevel::Warn, "GMFSS paire : " + notice);
   return queued;
 }
 

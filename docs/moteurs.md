@@ -20,6 +20,10 @@ fin fondues dans les convolutions), DistilDRBA, GMFSS (GridNet et paire), Tempor
 `kernels/conv` (`conv_native`) : une forme par couche choisie au chargement par un banc qui exige les mêmes bits
 que la forme de référence. Il n'y a pas de choix « CUDA natif » séparé : c'est la voie par défaut du module.
 
+Le partage entre natif et TensorRT ne se chronomètre plus au chargement (ADR 0017 §10.4) : il est fixé par
+architecture, mesuré sur Ada (RTX 4070 Ti) et déduit ailleurs. Au chargement restent la parité contre la
+référence, le refus des NaN et la capture des graphes ; un réseau qui échoue à l'un d'eux reste sous TensorRT.
+
 ### Réservé à la RTX 4070 Ti
 
 Deux chemins ne tournent que sur la RTX 4070 Ti, la carte du poste de mesure, allumés d'office et sans option

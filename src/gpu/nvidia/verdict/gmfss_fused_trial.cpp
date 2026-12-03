@@ -64,43 +64,31 @@ std::expected<std::vector<__half>, Refusal> read_trial_output(const Tensor& out)
   return host;
 }
 
+// La queue retenue sous graphe : capturée puis rejouée sans refus, sans chrono (ADR 0017 §10.4).
 template <class Switch>
-std::expected<void, Refusal> verify_tail_speed(GmfssNativeNet& native, const Switch& use,
-                                               std::string_view name, std::string_view quality,
-                                               cudaStream_t stream, void* out,
-                                               std::vector<std::string>& lines) {
-  FusedGraphs graphs(2, "GMFSS natif, essai du PixelShuffle");
-  auto timed = gmfss_trial::times(
-      stream, 4,
-      [&](std::size_t variant) {
-        use((variant & 1U) != 0);
-        const auto queue = [&] {
-          return cuda_check(native.run_piece(stream, prepare::kGmfssQueuePiece, out),
-                            "GMFSS natif : queue du GridNet");
-        };
-        return variant < 2 ? queue() : graphs.launch(stream, FusedGraphs::Key{variant}, queue);
-      },
-      gmfss_trial::kPieceRounds);
+std::expected<void, Refusal> verify_tail_graphs(GmfssNativeNet& native, const Switch& use,
+                                                std::string_view name, std::string_view quality,
+                                                cudaStream_t stream, void* out,
+                                                std::vector<std::string>& lines) {
+  FusedGraphs graphs(1, "GMFSS natif, essai du PixelShuffle");
+  const auto queue = [&] {
+    return cuda_check(native.run_piece(stream, prepare::kGmfssQueuePiece, out),
+                      "GMFSS natif : queue du GridNet");
+  };
+  use(true);
+  std::expected<void, Refusal> ran;
+  // Un premier lancement, la capture et son rejeu, puis deux rejeux.
+  for (int i = 0; i < 4 && ran; ++i) ran = graphs.launch(stream, FusedGraphs::Key{1}, queue);
+  ran = fused_trial::finish_outcome(std::move(ran), drain_trial(stream, "GMFSS natif : fin de la queue"));
+  if (!ran && fused_trial::fatal(ran.error().code)) return std::unexpected(std::move(ran.error()));
   const auto& captures = graphs.counters();
-  const bool keep = timed && captures.captures == 2 && captures.replays >= 2 &&
-                    captures.capture_failures == 0 && captures.launch_failures == 0 &&
-                    gmfss_mix::beats((*timed)[0], (*timed)[1]) && gmfss_mix::beats((*timed)[2], (*timed)[3]);
-  if (!timed) {
-    // Une soumission partielle peut rester en vol quand la mesure renonce avant l'événement d'arrêt.
-    timed =
-        fused_trial::finish_outcome(std::move(timed), drain_trial(stream, "GMFSS natif : fin de la queue"));
-    if (fused_trial::fatal(timed.error().code)) return std::unexpected(std::move(timed.error()));
-  }
+  const bool keep = ran && captures.captures == 1 && captures.replays >= 2 &&
+                    captures.capture_failures == 0 && captures.launch_failures == 0;
   use(keep);
   if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
     return std::unexpected(lost_refusal(lost, "GMFSS natif : essai du PixelShuffle"));
-  if (timed) {
-    lines.push_back(std::format(
-        "GMFSS natif, {} {} ({}) : {:.3f} à {:.3f} ms en direct, {:.3f} à {:.3f} ms sous graphe", name,
-        keep ? "retenu" : "écarté", quality, (*timed)[0], (*timed)[1], (*timed)[2], (*timed)[3]));
-  } else {
-    lines.push_back(std::format("GMFSS natif, {} écarté : {}", name, timed.error().detail));
-  }
+  lines.push_back(std::format("GMFSS natif, {} {} ({}) : {} sans chrono", name, keep ? "retenu" : "écarté",
+                              quality, keep ? "graphe capturé et rejoué," : "graphe refusé,"));
   return {};
 }
 
@@ -141,7 +129,7 @@ std::expected<void, Refusal> verify_folded_tail(GmfssNativeNet& native, const Pa
   const auto quality =
       std::format("écart {:.2f} dB au natif et {:.2f} dB à TensorRT, pic {:.6f}", db, trt_db, peak);
   if (db >= 60. && trt_db >= min_db && peak <= 0.004F)
-    return verify_tail_speed(native, use, "queue composée", quality, stream, out, lines);
+    return verify_tail_graphs(native, use, "queue composée", quality, stream, out, lines);
   lines.push_back(std::format("GMFSS natif, queue composée écartée ({})", quality));
   return {};
 }
@@ -207,7 +195,7 @@ std::expected<void, Refusal> verify_grid_variants(GmfssNativeNet& native, const 
         verify([&](bool on) { native.use_tail(on); }, {}, "GMFSS natif, anneau du PixelShuffle écarté : ");
     if (!checked) return std::unexpected(std::move(checked.error()));
     if (*checked) {
-      auto speed = verify_tail_speed(
+      auto speed = verify_tail_graphs(
           native, [&](bool on) { native.use_tail(on); }, "anneau du PixelShuffle", "FP16 identique", stream,
           out, lines);
       if (!speed) return speed;
@@ -250,8 +238,6 @@ std::expected<std::string, Refusal> GmfssFusedEngine::try_ifnet(
   auto candidate = fetch(rife_, down);
   if (!candidate) return std::unexpected(std::move(candidate.error()));
   const double db = gmfss_trial::output_db(*reference, *candidate);
-  const auto ms = gmfss_trial::times(stream, 2, pass);
-  if (!ms) return std::unexpected(ms.error());
 
   double fusion_db = db;
   if (db >= min_db) {
@@ -266,12 +252,11 @@ std::expected<std::string, Refusal> GmfssFusedEngine::try_ifnet(
     if (!fused) return std::unexpected(std::move(fused.error()));
     fusion_db = gmfss_trial::output_db(*full, *fused);
   }
-  const bool keep = db >= min_db && fusion_db >= min_db && gmfss_mix::beats((*ms)[0], (*ms)[1]);
+  const bool keep = db >= min_db && fusion_db >= min_db;
   if (!keep) native_ifnet_.reset();
   return std::format(
-      "GMFSS natif, IFNet {} sur {}×{} : {:.2f} dB seul, {:.2f} dB en fusion "
-      "(seuil {:.0f} dB) ; TensorRT {:.3f} ms, CUDA {:.3f} ms",
-      keep ? "retenu" : "écarté", width_, height_, db, fusion_db, min_db, (*ms)[0], (*ms)[1]);
+      "GMFSS natif, IFNet {} sur {}×{} : {:.2f} dB seul, {:.2f} dB en fusion (seuil {:.0f} dB) ; sans chrono",
+      keep ? "retenu" : "écarté", width_, height_, db, fusion_db, min_db);
 }
 
 std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
@@ -336,23 +321,20 @@ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
   const double tuning = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
   const Tensor outputs[]{*out};
   native_ = std::move(net);
-  gmfss_trial::Unit unit{
-      .name = "fusion",
-      .width = 2 * width_,
-      .height = 2 * height_,
-      .parts = native_.get(),
-      .stream = scratch.stream,
-      .outputs = 1,
-      .pass =
-          [&](bool native) {
-            native_on_ = native;
-            auto ok = enqueue(scratch.stream, shared, inputs, outputs);
-            native_on_ = false;
-            return ok;
-          },
-      .piece =
-          [&](int piece) { return cuda_check(native_->run_piece(scratch.stream, piece), "GMFSS natif"); },
-      .fetch = [&](std::size_t) { return read_trial_output(*out); }};
+  gmfss_trial::Unit unit{.name = "fusion",
+                         .width = 2 * width_,
+                         .height = 2 * height_,
+                         .parts = native_.get(),
+                         .stream = scratch.stream,
+                         .outputs = 1,
+                         .pass =
+                             [&](bool native) {
+                               native_on_ = native;
+                               auto ok = enqueue(scratch.stream, shared, inputs, outputs);
+                               native_on_ = false;
+                               return ok;
+                             },
+                         .fetch = [&](std::size_t) { return read_trial_output(*out); }};
   auto outcome = gmfss_trial::try_mix(unit, min_db, tuning, hint_path);
   auto drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai de la fusion");
   if (drained) {

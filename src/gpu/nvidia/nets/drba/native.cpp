@@ -9,7 +9,6 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/drba/engine.h"
-#include "gpu/nvidia/verdict/fixed_choice.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "gpu/nvidia/verdict/gmfss_trial.h"
 
@@ -167,24 +166,20 @@ std::expected<std::string, Refusal> DrbaFusedEngine::try_native_tail(
     return std::format("DistilDRBA : bloc natif écarté, SNR {:.2f} dB, écarts flot {:.5f} et masque {:.5f}",
                        score.snr, score.flow, score.mask);
 
-  const auto timed = gmfss_trial::times(
-      stream, 3,
-      [&](std::size_t mode) {
-        return graphs.launch(stream, FusedGraphs::Key{mode},
-                             [&] { return mode == 0 ? trt_pass() : native_pass(mode == 2); });
-      },
-      gmfss_trial::kPieceRounds);
-  if (!timed) return reject(timed.error());
-  const double trt = (*timed)[0], cold = (*timed)[1], reused = (*timed)[2];
-  // Sur une architecture fixée (verdict/fixed_choice.h), les temps ne décident plus : seuls la justesse
-  // et la capture des graphes comptent, pour que l'image ne change pas d'un lancement à l'autre.
-  const bool fast = native_choice_fixed() || (cold <= 1.03 * trt && reused <= 0.95 * trt);
-  const bool keep = graphs.counters().captures == 3 && fast;
+  // Sans chrono (ADR 0017 §10.4) : la justesse ci-dessus, puis les graphes des trois passes, capturés et
+  // rejoués.
+  std::expected<void, Refusal> ran;
+  for (std::size_t k = 0; k < 9 && ran; ++k) {  // trois tours des trois passes
+    const std::size_t mode = k % 3;
+    ran = graphs.launch(stream, FusedGraphs::Key{mode},
+                        [&] { return mode == 0 ? trt_pass() : native_pass(mode == 2); });
+  }
+  if (!ran) return reject(ran.error());
+  const bool keep = graphs.counters().captures == 3;
   if (keep) tail_ = std::move(native);
   return std::format(
-      "DistilDRBA : bloc natif {}, {:.2f} dB, écarts flot {:.5f} et masque {:.5f}, "
-      "TensorRT {:.3f} ms, natif {:.3f} ms, avec réemploi {:.3f} ms",
-      keep ? "retenu" : "écarté", score.snr, score.flow, score.mask, trt, cold, reused);
+      "DistilDRBA : bloc natif {}, {:.2f} dB, écarts flot {:.5f} et masque {:.5f} ; sans chrono",
+      keep ? "retenu" : "écarté (graphes refusés)", score.snr, score.flow, score.mask);
 }
 
 // La dernière passe de l'essai complet a rempli le cache natif sur ce même flux.
