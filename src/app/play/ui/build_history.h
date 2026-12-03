@@ -44,8 +44,9 @@ std::optional<double> recorded_build_seconds(const std::vector<BuildRecord>& rec
 std::vector<BuildRecord> read_build_history(const std::filesystem::path& engines_dir);
 void record_build(const std::filesystem::path& engines_dir, const BuildKey& key, double seconds);
 
-// Le temps restant affiché : arrondi à 5 s au-dessus, puis à la minute au-delà de 2 min, pour ne pas
-// défiler seconde par seconde ; jamais moins de 5 s.
+// Le temps restant affiché, arrondi au-dessus : à la seconde sous 10 s, pour que le décompte finisse
+// comme celui d'une copie, à 5 s jusqu'à 2 min, à la minute au-delà ; 0 seulement pour une estimation
+// épuisée (l'écran dit alors « finalisation »).
 std::int64_t shown_remaining_seconds(double remaining);
 
 }  // namespace kirari::app::play
