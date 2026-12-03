@@ -230,6 +230,11 @@ void gmfss_work_note(const PlaySettings& d, const SettingsChoices& choices) {
                "Upscaling > Working resolution."));
 }
 
+void gmfss_notes(const PlaySettings& d, const SettingsChoices& choices) {
+  gmfss_state_note(d, choices);
+  gmfss_work_note(d, choices);
+}
+
 // Le choix se montre : son moteur est proposé ici, son modèle est là.
 bool level_present(const InterpChoice& choice, const SettingsChoices& choices) {
   if (!offered(choice.engine)) return false;
@@ -614,8 +619,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
                          kDistilDrbaFile));
   }
   fused_state_notes(d, choices);
-  if (on && !exporting) gmfss_state_note(d, choices);
-  if (on && !exporting) gmfss_work_note(d, choices);
+  if (on && !exporting) gmfss_notes(d, choices);
   load_notes(d, choices, now, exporting);
 }
 
