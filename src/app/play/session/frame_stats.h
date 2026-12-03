@@ -20,6 +20,8 @@ class Window {
   void add(std::int64_t us);
   std::size_t count() const { return count_; }
   std::int64_t latest() const { return count_ == 0 ? 0 : values_[(next_ + kSize - 1) % kSize]; }
+  // La i-ème valeur en partant de la plus récente (0), pour le graphe de l'OSD ; i < count().
+  std::int64_t back(std::size_t i) const { return values_[(next_ + kSize - 1 - i % kSize) % kSize]; }
   std::int64_t median() const;
   std::int64_t percentile(int percent) const;  // 0 à 100
   double stddev() const;

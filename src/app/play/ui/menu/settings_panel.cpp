@@ -256,6 +256,13 @@ void SettingsPanel::draw_undo_redo() {
   const std::string& undo = history_.undo_label();
   const std::string shown = undo.empty() ? std::string(i18n::tr("Undo"))
                                          : i18n::tr_format("Undo: {}", short_label(undo, kUndoLabelChars));
+  // Ctrl+Z et Ctrl+Y (ou Ctrl+Maj+Z), hors d'un champ de texte, qui garde les siens.
+  const bool typing = ImGui::GetIO().WantTextInput;
+  const bool undo_key = !typing && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z);
+  const bool redo_key = !typing && (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y) ||
+                                    ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z));
+  if (undo_key && history_.can_undo()) draft_ = history_.undo(draft_);
+  if (redo_key && history_.can_redo()) draft_ = history_.redo(draft_);
   ImGui::BeginDisabled(!history_.can_undo());
   if (ImGui::Button((shown + "###annuler").c_str())) draft_ = history_.undo(draft_);
   if (!undo.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
