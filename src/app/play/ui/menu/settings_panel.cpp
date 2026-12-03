@@ -40,12 +40,12 @@ using panel::kWarn;
 // à la manière de Dolphin) : Général, Vidéo, Audio, Langues, Export.
 constexpr std::array<SettingsPage, 9> kPages{{
     {Page::Application, "General",
-     "Application"},  // langue, épisode suivant, mises à jour, lecteur par défaut
-    {Page::Statistics, "General", "Statistics"},
-    {Page::VideoGeneral, "Video", "General"},  // préréglage, moteur, sortie HDR, couleurs, FPS
+     "Application"},                             // langue, épisode suivant, mises à jour, lecteur par défaut
+    {Page::Statistics, "General", "On screen"},  // FPS, statistiques
+    {Page::VideoGeneral, "Video", "General"},    // préréglage, moteur, sortie HDR
     {Page::Upscaling, "Video", "Upscaling"},
     {Page::Interpolation, "Video", "Interpolation"},
-    {Page::Hdr, "Video", "HDR"},
+    {Page::Image, "Video", "Image"},  // couleurs, HDR ; LUT et grade en avancé
     {Page::Audio, "Audio", "Audio"},
     {Page::Languages, "Languages", "Languages"},  // langues préférées, sous-titres
     {Page::Export, "Export", "Export"},
@@ -188,8 +188,8 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
       motion_advanced(draft_, choices);
       break;
     }
-    case Page::Hdr: {
-      hdr_page(draft_, choices);
+    case Page::Image: {
+      image_page(draft_, choices);
       break;
     }
     case Page::Audio: {

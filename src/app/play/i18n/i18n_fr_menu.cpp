@@ -152,8 +152,12 @@ constexpr std::array kMenuTexts{
           "davantage ; plus bas, ils restent proches de la source. 0 : le rendu de référence ; −100 : "
           "retirée ; 100 : doublée. Recommandé : 0."},
     Entry{"Defaults##couleurs", "Par défaut##couleurs"},
-    Entry{"The output is SDR: these settings apply when it is HDR (Video > General).",
-          "La sortie est en SDR : ces réglages s'appliquent quand elle est en HDR (Vidéo > Général)."},
+    Entry{"The output is SDR: the HDR settings below apply when it is HDR (Video > General).",
+          "La sortie est en SDR : les réglages HDR ci-dessous s'appliquent quand elle est en HDR (Vidéo > "
+          "Général)."},
+    Entry{"Image", "Image"},
+    Entry{"LUT", "LUT"},
+    Entry{"Defaults##lut", "Par défaut##lut"},
     Entry{"Brightness", "Luminosité"},
     Entry{"Auto ({} nits)", "Auto ({} nits)"},
     Entry{"{} nits", "{} nits"},

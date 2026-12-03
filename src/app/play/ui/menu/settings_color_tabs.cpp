@@ -19,7 +19,7 @@ using panel::note;
 using panel::section;
 using render::grade_limits::kAnimePercent;
 
-// --- Vidéo > Général : sortie et couleurs ---
+// --- Vidéo > Général : sortie ---
 
 void output_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Output"));
@@ -47,10 +47,10 @@ void percent_slider(const char* label, int& value, const char* body) {
   panel::tip(label, body);
 }
 
-void colors_section(PlaySettings& d, bool source_hdr) {
+static void colors_section(PlaySettings& d, bool source_hdr) {
   // Tri de l'ADR 0012 : la méthode HDR anime (guidée, par plan) fait le rendu, en HDR comme en SDR. Restent
-  // ses trois dosages, les noirs profonds (le curseur est leur maximum, dans un épisode très clair : A38-16)
-  // et l'intensité des LUT de contraste et d'éclats (0 : la pile de référence).
+  // ses trois dosages et les noirs profonds (le curseur est leur maximum, dans un épisode très clair :
+  // A38-16) ; l'intensité des LUT est dans l'Avancé (lut_section).
   section(i18n::tr("Colors"));
   // Une source déjà HDR n'est pas gradée (source_fit.h) : ses couleurs restent celles du disque.
   ImGui::BeginDisabled(source_hdr);
@@ -75,23 +75,6 @@ void colors_section(PlaySettings& d, bool source_hdr) {
   panel::tip(i18n::tr("Deep blacks"),
              i18n::tr("Makes dark scenes deeper and richer, less so in episodes that are dark throughout. "
                       "Lower it if shadows lose detail. Recommended: 0.50."));
-  panel::cell();
-  const std::string contrast = panel::left(i18n::tr("LUT contrast"));
-  panel::slider_int(contrast.c_str(), &d.look_contrast, -100, 100, std::to_string(d.look_contrast));
-  panel::live_preview();
-  panel::tip(
-      i18n::tr("LUT contrast"),
-      i18n::tr(
-          "More or less contrast than the reference look. Higher makes colors punchier; lower is softer and "
-          "closer to the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."));
-  panel::cell();
-  const std::string highlight = panel::left(i18n::tr("LUT highlights"));
-  panel::slider_int(highlight.c_str(), &d.look_highlight, -100, 100, std::to_string(d.look_highlight));
-  panel::live_preview();
-  panel::tip(
-      i18n::tr("LUT highlights"),
-      i18n::tr("How much lights, sparks and skies shine. Higher makes them brighter; lower stays closer to "
-               "the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."));
   panel::end_grid();
   if (ImGui::Button(i18n::tr("Defaults##couleurs"))) {
     const PlaySettings defaults;
@@ -99,12 +82,44 @@ void colors_section(PlaySettings& d, bool source_hdr) {
     g.anime_contrast = defaults.grade_values.anime_contrast;
     g.anime_highlights = defaults.grade_values.anime_highlights;
     g.shadows = defaults.grade_values.shadows;
-    d.look_contrast = defaults.look_contrast;
-    d.look_highlight = defaults.look_highlight;
   }
   ImGui::EndDisabled();
   if (source_hdr)
     note(i18n::tr("Greyed out: the video is already HDR, it is shown without the anime grade."));
+}
+
+// L'intensité des LUT de contraste et d'éclats (0 : la pile de référence), dans l'Avancé de l'onglet Image :
+// un réglage fin du look, qu'on touche après les couleurs.
+static void lut_section(PlaySettings& d, bool source_hdr) {
+  section(i18n::tr("LUT"));
+  ImGui::BeginDisabled(source_hdr);
+  if (panel::begin_grid("##lut")) {
+    panel::cell();
+    const std::string contrast = panel::left(i18n::tr("LUT contrast"));
+    panel::slider_int(contrast.c_str(), &d.look_contrast, -100, 100, std::to_string(d.look_contrast));
+    panel::live_preview();
+    panel::tip(
+        i18n::tr("LUT contrast"),
+        i18n::tr(
+            "More or less contrast than the reference look. Higher makes colors punchier; lower is softer "
+            "and "
+            "closer to the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."));
+    panel::cell();
+    const std::string highlight = panel::left(i18n::tr("LUT highlights"));
+    panel::slider_int(highlight.c_str(), &d.look_highlight, -100, 100, std::to_string(d.look_highlight));
+    panel::live_preview();
+    panel::tip(
+        i18n::tr("LUT highlights"),
+        i18n::tr("How much lights, sparks and skies shine. Higher makes them brighter; lower stays closer to "
+                 "the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."));
+    panel::end_grid();
+  }
+  if (ImGui::Button(i18n::tr("Defaults##lut"))) {
+    const PlaySettings defaults;
+    d.look_contrast = defaults.look_contrast;
+    d.look_highlight = defaults.look_highlight;
+  }
+  ImGui::EndDisabled();
 }
 
 // --- Curseur du grade ---
@@ -123,13 +138,18 @@ bool grade_slider(const char* label, double& value, core::Range<double> range) {
   return true;
 }
 
-// --- Vidéo > HDR ---
+// --- Vidéo > Image ---
 
-// Vidéo > HDR : le pic de l'écran, le blanc des surfaces, le limiteur de flashs ; en avancé, ce qui touche au
-// calcul du grade. Grisé en sortie SDR, sauf le grade, qui sert aussi en SDR.
-void hdr_page(PlaySettings& d, const SettingsChoices& choices) {
+// Vidéo > Image : les couleurs (SDR comme HDR), puis le pic de l'écran, le blanc des surfaces et le limiteur
+// de flashs, grisés en sortie SDR ; en avancé, les LUT et ce qui touche au calcul du grade.
+static void grade_section(PlaySettings& d, const SettingsChoices& choices);
+
+void image_page(PlaySettings& d, const SettingsChoices& choices) {
+  colors_section(d, choices.source_hdr);
+  panel::end_group();  // avant la zone grisée du HDR : un encadré ne se ferme pas dans une autre zone
   if (!choices.hdr_output)
-    panel::wrapped(i18n::tr("The output is SDR: these settings apply when it is HDR (Video > General)."));
+    panel::wrapped(
+        i18n::tr("The output is SDR: the HDR settings below apply when it is HDR (Video > General)."));
   ImGui::BeginDisabled(!choices.hdr_output);
   section(i18n::tr("Brightness"));
   // Deux réglages par ligne, comme chez Dolphin. Le blanc des surfaces et le limiteur de flashs sont ceux
@@ -195,6 +215,17 @@ void hdr_page(PlaySettings& d, const SettingsChoices& choices) {
   ImGui::EndDisabled();
 
   panel::advanced_header();
+  if (panel::begin_boxes()) {
+    panel::next_box();
+    lut_section(d, choices.source_hdr);
+    panel::next_box();
+    grade_section(d, choices);
+    panel::end_boxes();
+  }
+}
+
+// Ce qui touche au calcul du grade, et le retour aux valeurs par défaut de l'onglet.
+static void grade_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Grade"));
   // Rien du grade ne tourne sur une source déjà HDR. Le grade avant le warp et le look en une table n'ont
   // pas de case : toujours pris là où ils s'appliquent (source_grade.h, look_table.h).
