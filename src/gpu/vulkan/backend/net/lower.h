@@ -22,9 +22,9 @@
 namespace kirari::gpu::vk::net {
 
 // Version de l'abaissement : change à chaque changement des shaders, des constantes ou du
-// rangement des poids, ou des passes du graphe (12 : RIFE entier calculé en FP32) ; un
+// rangement des poids, ou des passes du graphe (13 : variante dot4_int8) ; un
 // artefact d'une autre version est refusé au chargement.
-inline constexpr std::uint32_t kLoweringVersion = 12;
+inline constexpr std::uint32_t kLoweringVersion = 13;
 
 // Variantes candidates d'un nœud, la première étant celle par défaut ; une seule pour les
 // opérations sans réglage. Refus OperatorUnknown : opérateur sans noyau Vulkan.
@@ -84,10 +84,14 @@ class Lowerer {
   std::expected<void, Refusal> cum_sum(std::size_t index);
   std::expected<void, Refusal> expand(std::size_t index);
   std::expected<void, Refusal> average_pool(std::size_t index);
+  // Le noyau de la variante choisie : direct, coopmat, coopmat_m8 ou dot4_int8.
+  std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
   // Variante coopmat_m8, en tuiles 8 × 16 × 16 (net/conv_m8.cpp).
   std::expected<void, Refusal> conv_matrix_m8(std::size_t index, const KernelChoice& choice);
+  // Variante dot4_int8, produits scalaires INT8 de quatre octets (net/conv_dot4.cpp).
+  std::expected<void, Refusal> conv_dot4(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_transpose(std::size_t index, const KernelChoice& choice);
 
   const lower::Graph& graph_;

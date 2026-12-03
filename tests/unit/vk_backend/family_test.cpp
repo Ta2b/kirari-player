@@ -72,6 +72,11 @@ TEST_CASE("Familles : un AMD hors des plages se range d'après ses tuiles", "[vk
   CHECK(matrix_units_unlisted(apu, DriverKind::AmdProprietary));
   CHECK_FALSE(matrix_f8_allowed(apu));
   CHECK_FALSE(int8_graphs_allowed(apu));
+  // Sans tuiles, l'INT8 par produits dot4 : RDNA 1 et 2, GTX 16 ; ni RDNA 3 (tuiles), ni famille inconnue.
+  CHECK(int8_dot4_graphs_allowed(GpuFamily::AmdBeforeRdna3));
+  CHECK(int8_dot4_graphs_allowed(GpuFamily::NvidiaTuring));
+  CHECK_FALSE(int8_dot4_graphs_allowed(GpuFamily::AmdRdna3));
+  CHECK_FALSE(int8_dot4_graphs_allowed(apu));
   // Sans tuile, ou une puce que RADV nomme, ou une famille déjà connue : rien ne change.
   CHECK(family_from_tiles(unlisted, "AMD Radeon RX 6800", false, false) == GpuFamily::AmdBeforeRdna3);
   CHECK(family_from_tiles(GpuFamily::AmdBeforeRdna3, "AMD Radeon RX 6800 (RADV NAVI21)", true, false) ==

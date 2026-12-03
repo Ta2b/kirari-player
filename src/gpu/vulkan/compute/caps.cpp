@@ -66,6 +66,7 @@ void read_link(const VkBaseInStructure& link, Features& f) {
       const auto& v13 = reinterpret_cast<const VkPhysicalDeviceVulkan13Features&>(link);
       f.subgroup_size_control = f.subgroup_size_control || yes(v13.subgroupSizeControl);
       f.compute_full_subgroups = f.compute_full_subgroups || yes(v13.computeFullSubgroups);
+      f.integer_dot_product = f.integer_dot_product || yes(v13.shaderIntegerDotProduct);
       break;
     }
     case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES: {
@@ -124,8 +125,11 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
   // chargeur ou un appareil en 1.2, `pci` reste dans la chaîne.
   VkPhysicalDeviceDriverProperties driver{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
                                           .pNext = has_pci ? &pci : nullptr};
+  VkPhysicalDeviceShaderIntegerDotProductProperties dot{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_INTEGER_DOT_PRODUCT_PROPERTIES};
   if (api >= VK_API_VERSION_1_3) {
-    sizes.pNext = driver.pNext;
+    dot.pNext = driver.pNext;
+    sizes.pNext = &dot;
     driver.pNext = &sizes;
   }
   VkPhysicalDeviceSubgroupProperties subgroup{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES,
@@ -169,6 +173,7 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
     caps.max_subgroup_size = sizes.maxSubgroupSize;
   }
   caps.cooperative_matrix = has_extension(extensions, "VK_KHR_cooperative_matrix");
+  caps.int_dot4_accelerated = yes(dot.integerDotProduct4x8BitPackedSignedAccelerated);
   return caps;
 }
 

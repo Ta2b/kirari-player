@@ -315,8 +315,10 @@ BackendCaps VulkanBackend::capabilities() const {
           .needs_host_sync = false,
           .fp16 = profile_.target.f16_storage,
           // Les matrices coopératives INT8 (s8 → s32) : les graphes Q/DQ INT8 (onnx_fp8.h, variante INT8 du
-          // SPAN), là où elles vont plus vite que le float16 (device/family.h, int8_graphs_allowed).
-          .int8 = profile_.target.matrix_i8 && int8_graphs_allowed(profile_.family),
+          // SPAN), là où elles vont plus vite que le float16 (device/family.h, int8_graphs_allowed) ; sans
+          // tuiles, les produits dot4 (int8_dot4_graphs_allowed).
+          .int8 = (profile_.target.matrix_i8 && int8_graphs_allowed(profile_.family)) ||
+                  (profile_.target.int_dot4 && int8_dot4_graphs_allowed(profile_.family)),
           // Les matrices coopératives FP8 (RDNA 4, VK_EXT_shader_float8) : les graphes Q/DQ FP8 (onnx_fp8.h)
           // et le paquet « .span8 » (nets/span/span8.h), dérivé par derive_span_fp8 (nets/span/derive.cpp).
           .fp8 = profile_.target.matrix_f8,
