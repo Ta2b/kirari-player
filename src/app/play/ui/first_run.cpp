@@ -43,7 +43,7 @@ void note(const std::string& text) {
 
 void section(const char* title) {
   ImGui::Spacing();
-  ImGui::PushStyleColor(ImGuiCol_Text, kAccent);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::kHeading);
   ImGui::TextUnformatted(title);
   ImGui::PopStyleColor();
   ImGui::Separator();
@@ -53,8 +53,8 @@ namespace {
 
 ImU32 badge_color(core::Badge badge) {
   switch (badge) {
-    case core::Badge::Recommended:
-      return IM_COL32(64, 132, 230, 255);
+    case core::Badge::Recommended:  // le vert de « Recommandé », comme au menu
+      return ImGui::ColorConvertFloat4ToU32(theme::with_alpha(theme::kGood, 0.75F));
     case core::Badge::Compatibility:
       return IM_COL32(110, 110, 124, 255);
     case core::Badge::NvidiaOnly:

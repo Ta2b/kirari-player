@@ -72,6 +72,7 @@ inline bool check(const char* label, bool& value, bool reference, const Tip& tip
   bool changed = false;
   {
     const BoldIf bold(value != reference);
+    const GreyIfDisabled grey;
     changed = ImGui::Checkbox(label, &value);
   }
   ImGui::EndDisabled();
@@ -108,6 +109,7 @@ inline bool segmented(const char* label, int& chosen, int reference, std::span<c
       static_cast<float>(names.size());
   bool changed = false;
   ImGui::PushID(id.c_str());
+  const GreyIfDisabled grey;
   ImGui::BeginGroup();
   for (std::size_t i = 0; i < names.size(); ++i) {
     if (i > 0) ImGui::SameLine(0.0F, style.ItemInnerSpacing.x);

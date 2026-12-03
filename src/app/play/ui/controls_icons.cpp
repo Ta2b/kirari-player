@@ -6,10 +6,12 @@
 #include <cmath>
 #include <numbers>
 
+#include "app/play/ui/theme.h"
+
 namespace kirari::app::play::icons {
 namespace {
 
-constexpr ImVec4 kAccent{0.42F, 0.66F, 1.0F, 1.0F};
+constexpr ImVec4 kAccent = theme::kAccent;
 
 ImU32 rgba(float r, float g, float b, float a) {
   return ImGui::ColorConvertFloat4ToU32(ImVec4(r, g, b, std::clamp(a, 0.0F, 1.0F)));

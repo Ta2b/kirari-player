@@ -12,6 +12,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/panel_tip.h"
+#include "app/play/ui/theme.h"
 
 namespace kirari::app::play::panel {
 
@@ -19,11 +20,11 @@ using play::french_spaces;
 
 // --- Couleurs et texte ---
 
-inline constexpr ImVec4 kAccent{0.45F, 0.70F, 1.0F, 1.0F};
+inline constexpr ImVec4 kAccent = theme::kAccent;
 inline constexpr ImVec4 kNote{0.74F, 0.76F, 0.82F, 1.0F};  // assez clair pour se lire sur le fond du menu
 inline constexpr ImVec4 kWarn{1.0F, 0.76F, 0.40F, 1.0F};
 inline constexpr ImVec4 kTitle{0.86F, 0.90F, 1.0F, 1.0F};       // titres des encadrés
-inline constexpr ImVec4 kGood{0.45F, 0.82F, 0.52F, 1.0F};       // pastille Recommandé
+inline constexpr ImVec4 kGood = theme::kGood;                   // pastille Recommandé
 inline constexpr ImVec4 kFine{0.72F, 0.58F, 1.0F, 1.0F};        // pastille Le plus fin
 inline constexpr ImVec4 kExperimental{1.0F, 0.5F, 0.5F, 1.0F};  // pastille Expérimental
 
@@ -174,7 +175,7 @@ inline void section(const char* title) {
     return;
   }
   ImGui::Spacing();
-  ImGui::PushStyleColor(ImGuiCol_Text, kAccent);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::kHeading);
   ImGui::TextUnformatted(title);
   ImGui::PopStyleColor();
   ImGui::Separator();
@@ -222,6 +223,28 @@ inline void end_boxes() {
 
 // --- Curseurs ---
 
+// Un contrôle grisé (BeginDisabled) perd l'accent : coche, poignée et choix enfoncé passent au gris des
+// textes grisés, pour qu'un réglage inactif ne se lise pas comme choisi (audit UI/UX). Les couleurs se
+// retirent à la destruction.
+class GreyIfDisabled {
+ public:
+  GreyIfDisabled()
+      : pushed_((ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0 ? 4 : 0) {
+    if (pushed_ == 0) return;
+    const ImVec4 grey = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+    ImGui::PushStyleColor(ImGuiCol_CheckMark, grey);
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab, grey);
+    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, grey);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImGui::GetStyleColorVec4(ImGuiCol_Button));
+  }
+  ~GreyIfDisabled() { ImGui::PopStyleColor(pushed_); }
+  GreyIfDisabled(const GreyIfDisabled&) = delete;
+  GreyIfDisabled& operator=(const GreyIfDisabled&) = delete;
+
+ private:
+  int pushed_;
+};
+
 // Un curseur à la manière de Dolphin : un rail fin sur toute la largeur, une poignée, et la valeur écrite au
 // bout, hors du rail. `value` est le texte de la valeur en cours (« 144 i/s ») ; sa place est réservée sur
 // trois caractères au moins, pour que le rail ne bouge pas avec la valeur. `draw` dessine le curseur ImGui
@@ -249,7 +272,11 @@ bool dolphin_slider(const char* id, const std::string& value, Draw draw) {
   const bool typing = ImGui::GetCurrentContext()->TempInputId == ImGui::GetID(id);
   ImGui::PushStyleColor(ImGuiCol_Text, typing ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : ImVec4(0, 0, 0, 0));
   ImGui::SetNextItemWidth(width);
-  const bool changed = draw();
+  bool changed = false;
+  {
+    const GreyIfDisabled grey;
+    changed = draw();
+  }
   ImGui::PopStyleVar(2);
   ImGui::PopStyleColor(4);
   // La valeur se dessine sans être un élément : le dernier élément reste le curseur, pour live_preview, tip
@@ -284,10 +311,10 @@ inline void live_preview() {
 inline void advanced_header() {
   end_group();
   ImGui::Dummy(ImVec2(0.0F, ImGui::GetFontSize() * 0.8F));
-  ImGui::PushStyleColor(ImGuiCol_Text, kAccent);
+  ImGui::PushStyleColor(ImGuiCol_Text, theme::kHeading);
   ImGui::TextUnformatted(i18n::tr("Advanced"));
   ImGui::PopStyleColor();
-  ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.35F));
+  ImGui::PushStyleColor(ImGuiCol_Separator, theme::with_alpha(theme::kHeading, 0.25F));
   ImGui::Separator();
   ImGui::PopStyleColor();
 }
