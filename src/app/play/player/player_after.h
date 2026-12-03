@@ -3,6 +3,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 
 #include "app/play/live/chain.h"
 #include "app/play/player/player_engines.h"
@@ -17,5 +18,9 @@ namespace kirari::app::play {
 // chain.reopen (et chain.next_file). Rien quand la chaîne se rouvre déjà ou quand la lecture a échoué.
 void plan_follow_up(Player& p, Chain& chain, const Session& session, const GrowingFile& opened_file,
                     std::optional<Refusal>& failure);
+
+// Le titre de l'épisode que la fin lancera (lecture enchaînée et un suivant dans le dossier), vide sinon :
+// la barre l'annonce dans les dernières secondes.
+std::string upcoming_episode_title(Player& p, const PlaySettings& running);
 
 }  // namespace kirari::app::play
