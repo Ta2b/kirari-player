@@ -24,7 +24,7 @@
 #include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "app/play/ui/menu/settings_sound.h"
-#include "app/play/ui/menu/settings_upscale_level.h"
+#include "app/play/ui/menu/settings_upscale_engine.h"
 #include "app/play/ui/text_fit.h"
 #include "app/play/ui/theme.h"
 #include "chain/plan/auto_config.h"
