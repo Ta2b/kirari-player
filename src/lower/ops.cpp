@@ -15,7 +15,7 @@ using namespace detail;
 constexpr std::size_t kMany = 4096;  // Concat, Split : borne de l'arité variable
 
 // Une ligne par OpKind, dans l'ordre de l'énumération (vérifié par op_info).
-constexpr std::array<OpInfo, 45> kOps{{
+constexpr std::array<OpInfo, 58> kOps{{
     {OpKind::Conv, "Conv", 2, 3, 5, 1, 1, infer_conv, eval_conv},
     {OpKind::ConvTranspose, "ConvTranspose", 2, 3, 3, 1, 1, infer_conv_transpose, eval_conv_transpose},
     {OpKind::Add, "Add", 2, 2, 2, 1, 1, infer_binary, eval_binary},
@@ -62,6 +62,19 @@ constexpr std::array<OpInfo, 45> kOps{{
     {OpKind::ReduceL2, "ReduceL2", 1, 2, 2, 1, 1, infer_reduce, eval_reduce},
     {OpKind::Neg, "Neg", 1, 1, 1, 1, 1, infer_unary, eval_unary},
     {OpKind::Tile, "Tile", 2, 2, 2, 1, 1, infer_tile, eval_tile},
+    {OpKind::Pow, "Pow", 2, 2, 2, 1, 1, infer_binary, eval_binary},
+    {OpKind::Sin, "Sin", 1, 1, 1, 1, 1, infer_unary, eval_unary},
+    {OpKind::Cos, "Cos", 1, 1, 1, 1, 1, infer_unary, eval_unary},
+    {OpKind::Erf, "Erf", 1, 1, 1, 1, 1, infer_unary, eval_unary},
+    {OpKind::Greater, "Greater", 2, 2, 2, 1, 1, infer_equal, eval_equal},
+    {OpKind::Less, "Less", 2, 2, 2, 1, 1, infer_equal, eval_equal},
+    {OpKind::GreaterOrEqual, "GreaterOrEqual", 2, 2, 2, 1, 1, infer_equal, eval_equal},
+    {OpKind::And, "And", 2, 2, 2, 1, 1, infer_equal, eval_equal},
+    {OpKind::Not, "Not", 1, 1, 1, 1, 1, infer_not, eval_not},
+    {OpKind::MatMul, "MatMul", 2, 2, 2, 1, 1, infer_mat_mul, eval_mat_mul},
+    {OpKind::Softmax, "Softmax", 1, 1, 1, 1, 1, infer_normalize, eval_normalize},
+    {OpKind::LayerNormalization, "LayerNormalization", 1, 3, 3, 1, 1, infer_normalize, eval_normalize},
+    {OpKind::InstanceNormalization, "InstanceNormalization", 3, 3, 3, 1, 1, infer_normalize, eval_normalize},
 }};
 
 constexpr bool table_in_order() {

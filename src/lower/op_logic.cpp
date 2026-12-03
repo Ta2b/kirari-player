@@ -44,9 +44,26 @@ std::size_t source_of(std::span<const std::int64_t> index, const std::vector<std
   return at;
 }
 
+// Equal, Greater, Less, GreaterOrEqual, et And des booléens (non nuls) ; les entiers des formes restent
+// exacts en double jusqu'à 2^53.
+bool compare(OpKind op, double x, double y) {
+  switch (op) {
+    case OpKind::Greater:
+      return x > y;
+    case OpKind::Less:
+      return x < y;
+    case OpKind::GreaterOrEqual:
+      return x >= y;
+    case OpKind::And:
+      return x != 0.0 && y != 0.0;
+    default:  // Equal
+      return x == y;
+  }
+}
+
 }  // namespace
 
-// --- Equal et Where ---
+// --- Comparaisons, Not et Where ---
 
 Inferred infer_equal(const Node& node, std::span<const Operand> in) {
   if (in[0].type != in[1].type) {
@@ -57,8 +74,7 @@ Inferred infer_equal(const Node& node, std::span<const Operand> in) {
   return std::vector<OutputInfo>{{.type = DataType::I64, .dims = std::move(*dims)}};
 }
 
-Evaluated eval_equal(const Node& /*node*/, std::span<const Value* const> in,
-                     std::span<const OutputInfo> outs) {
+Evaluated eval_equal(const Node& node, std::span<const Value* const> in, std::span<const OutputInfo> outs) {
   const Value& a = *in[0];
   const Value& b = *in[1];
   Value out = make_output(outs[0]);
@@ -67,9 +83,21 @@ Evaluated eval_equal(const Node& /*node*/, std::span<const Value* const> in,
   for_each_index(out.dims, [&](std::span<const std::int64_t> index, std::size_t pos) {
     const std::size_t ia = source_of(index, sa);
     const std::size_t ib = source_of(index, sb);
-    const bool same = a.type == DataType::I64 ? a.i[ia] == b.i[ib] : a.f[ia] == b.f[ib];
-    out.i[pos] = same ? 1 : 0;
+    const double x = a.type == DataType::I64 ? static_cast<double>(a.i[ia]) : a.f[ia];
+    const double y = b.type == DataType::I64 ? static_cast<double>(b.i[ib]) : b.f[ib];
+    out.i[pos] = compare(node.op, x, y) ? 1 : 0;
   });
+  return std::vector<Value>{std::move(out)};
+}
+
+Inferred infer_not(const Node& node, std::span<const Operand> in) {
+  if (in[0].type != DataType::I64) return graph_error(node, "Not lit un booléen (I64)");
+  return std::vector<OutputInfo>{{.type = DataType::I64, .dims = *in[0].dims}};
+}
+
+Evaluated eval_not(const Node& /*node*/, std::span<const Value* const> in, std::span<const OutputInfo> outs) {
+  Value out = make_output(outs[0]);
+  for (std::size_t k = 0; k < in[0]->i.size(); ++k) out.i[k] = in[0]->i[k] == 0 ? 1 : 0;
   return std::vector<Value>{std::move(out)};
 }
 
