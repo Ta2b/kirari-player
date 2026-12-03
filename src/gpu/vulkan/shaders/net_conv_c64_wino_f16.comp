@@ -81,6 +81,8 @@ layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
 layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
 KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
+layout(std430, binding = 4) readonly buffer ResQ { uvec4 v[]; } res4;
+layout(std430, binding = 5) writeonly buffer DstQ { uvec4 v[]; } dst4;
 layout(std430, binding = 6) readonly buffer GateW { float16_t w[]; } gate_w;  // GATE : [cin][cout], 64 × 64
 layout(std430, binding = 7) readonly buffer GateB { float v[]; } gate_b;
 
@@ -98,11 +100,35 @@ float source_at(uint n, uint c, uint y, uint x) {
   return (e & 1u) == 0u ? h.x : h.y;
 }
 
-// La somme du plan p à l'indice e (demis), deux canaux consécutifs.
-vec2 sums_at(uint p, uint e) {
-  uint i = p * PLANE + e;
-  return unpackHalf2x16(scratch[i / 8u][(i % 8u) / 2u]);
+// Huit demis consécutifs (un uvec4), en float.
+void unpack8(uvec4 q, out float v[8]) {
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+    const vec2 h = unpackHalf2x16(q[k]);
+    v[2u * k] = h.x;
+    v[2u * k + 1u] = h.y;
+  }
 }
+
+// Huit valeurs en float16 saturé (to_half de net_tensor.glsl), un uvec4.
+uvec4 pack8(float v[8]) {
+  uvec4 q;
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+    vec2 h = vec2(v[2u * k], v[2u * k + 1u]);
+    h = mix(clamp(h, vec2(-65504.0), vec2(65504.0)), h, isnan(h));
+    q[k] = packHalf2x16(h);
+  }
+  return q;
+}
+
+// Les sommes du plan p dès l'indice e (multiple de 8) : huit canaux d'un pixel.
+void sums8(uint p, uint e, out float v[8]) {
+  unpack8(scratch[(p * PLANE + e) / 8u], v);
+}
+
+// Sortie et résiduel en float16 et en Nhwc16, ni DepthToSpace ni porte à source : l'épilogue lit et écrit
+// huit canaux d'un uvec4 (les lignes entières de store_output, nets/span/wino.cuh).
+const bool WIDE_OUT = TY == 1u && LY == 1u && SPACE <= 1u;
+const bool WIDE_RES = TR == 1u && LR == 1u;
 
 void main() {
   const uint sb = SPACE > 1u ? SPACE : 1u;
@@ -167,32 +193,41 @@ void main() {
     }
   }
   barrier();
-  for (uint i = gl_LocalInvocationIndex; i < PLANE / 2u; i += gl_WorkGroupSize.x) {
-    const uint e = 2u * i;
+  for (uint i = gl_LocalInvocationIndex; i < PLANE / 8u; i += gl_WorkGroupSize.x) {
+    const uint e = 8u * i;
+    const uint c0 = e % 64u;
     const uint q = e / 64u;
     const uint ox = x0 + q % TW;
     const uint oy = y0 + (q / TW) * 2u;
     if (ox >= WOUT || oy >= HOUT) continue;
-    const vec2 s0 = sums_at(0u, e), s1 = sums_at(1u, e), s2 = sums_at(2u, e), s3 = sums_at(3u, e);
-    const vec2 lines[2] = vec2[2](s0 + s1 + s2, s1 - s2 - s3);
+    float s0[8], s1[8], s2[8], s3[8];
+    sums8(0u, e, s0);
+    sums8(1u, e, s1);
+    sums8(2u, e, s2);
+    sums8(3u, e, s3);
     [[unroll]] for (uint line = 0u; line < 2u; ++line) {
       const uint y = oy + line;
       if (y >= HOUT) break;
-      vec2 out2;
-      [[unroll]] for (uint c = 0u; c < 2u; ++c) {
-        const uint co = e % 64u + c;
-        float v = lines[line][c] + bias.v[co];
-        if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox));
-        v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
-        if (RESIDUAL == 2u) v *= source_at(n, co, y, ox) + KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox));
-        out2[c] = v;
-        if (GATE == 0u) KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, y, ox), v)
+      float r[8];
+      if (RESIDUAL != 0u && WIDE_RES) unpack8(res4.v[t_index(rd, n, c0, y, ox) / 8u], r);
+      float v[8];
+      [[unroll]] for (uint c = 0u; c < 8u; ++c) {
+        const uint co = c0 + c;
+        v[c] = (line == 0u ? s0[c] + s1[c] + s2[c] : s1[c] - s2[c] - s3[c]) + bias.v[co];
+        if (RESIDUAL == 1u) v[c] += WIDE_RES ? r[c] : KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox));
+        v[c] = net_activate(ACT, v[c], ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
+        if (RESIDUAL == 2u)
+          v[c] *= source_at(n, co, y, ox) + (WIDE_RES ? r[c] : KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox)));
       }
-      // GATE : la sortie de la 3 × 3, arrondie en float16 comme le tenseur qu'elle remplace, au plan de sa
-      // ligne (les plans 0 et 1, que ce fil vient de lire au même indice).
       if (GATE == 1u) {
-        const uint at = line * PLANE + e;
-        scratch[at / 8u][(at % 8u) / 2u] = packHalf2x16(clamp(out2, vec2(-65504.0), vec2(65504.0)));
+        // La sortie de la 3 × 3, arrondie en float16 comme le tenseur qu'elle remplace, au plan de sa ligne
+        // (les plans 0 et 1, que ce fil vient de lire au même indice).
+        scratch[(line * PLANE + e) / 8u] = pack8(v);
+      } else if (WIDE_OUT) {
+        dst4.v[t_index(yd, n, c0, y, ox) / 8u] = pack8(v);
+      } else {
+        [[unroll]] for (uint c = 0u; c < 8u; ++c)
+          KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, c0 + c, y, ox), v[c])
       }
     }
   }
@@ -229,8 +264,9 @@ void main() {
     }
   }
   barrier();
-  for (uint i = gl_LocalInvocationIndex; i < PLANE / 2u; i += gl_WorkGroupSize.x) {
-    const uint e = 2u * i;
+  for (uint i = gl_LocalInvocationIndex; i < PLANE / 8u; i += gl_WorkGroupSize.x) {
+    const uint e = 8u * i;
+    const uint c0 = e % 64u;
     const uint q = e / 64u;
     const uint ox = x0 + q % TW;
     const uint oy = y0 + (q / TW) * 2u;
@@ -238,13 +274,19 @@ void main() {
     [[unroll]] for (uint line = 0u; line < 2u; ++line) {
       const uint y = oy + line;
       if (y >= HOUT) break;
-      const vec2 v = sums_at(line, e);
-      const vec2 p = sums_at(line + 2u, e);
-      [[unroll]] for (uint c = 0u; c < 2u; ++c) {
-        const uint co = e % 64u + c;
+      float v[8], p[8], r[8], o[8];
+      sums8(line, e, v);
+      sums8(line + 2u, e, p);
+      if (WIDE_RES) unpack8(res4.v[t_index(rd, n, c0, y, ox) / 8u], r);
+      [[unroll]] for (uint c = 0u; c < 8u; ++c) {
+        const uint co = c0 + c;
         const float g = net_activate(G_ACT, p[c] + gate_b.v[co], G_ALPHA, G_LO, G_HI, 0.0);
-        const float o = g * (v[c] + KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox)));
-        KIRARI_STORE(dst, TY, t_index(yd, n, co, y, ox), o)
+        o[c] = g * (v[c] + (WIDE_RES ? r[c] : KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox))));
+      }
+      if (WIDE_OUT) {
+        dst4.v[t_index(yd, n, c0, y, ox) / 8u] = pack8(o);
+      } else {
+        [[unroll]] for (uint c = 0u; c < 8u; ++c) KIRARI_STORE(dst, TY, t_index(yd, n, c0 + c, y, ox), o[c])
       }
     }
   }
