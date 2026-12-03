@@ -126,6 +126,9 @@ TipParts split_tip(std::string_view text) {
 
 namespace {
 
+constexpr float kTipWrapEm = 28.0F;          // largeur du texte de la bulle, en tailles de police
+constexpr ImVec2 kTipPadding{14.0F, 12.0F};  // marges intérieures de la bulle
+
 // La bulle sous l'élément survolé, ou au-dessus dans le bas de l'écran ; rend la pointe de la flèche.
 struct Anchor {
   ImVec2 tip;
@@ -138,7 +141,13 @@ Anchor place_below_item() {
   const ImGuiViewport* view = ImGui::GetMainViewport();
   const bool above = hi.y > view->WorkPos.y + view->WorkSize.y * 0.6F;
   const float x = std::min(lo.x + arrow * 3.0F, (lo.x + hi.x) * 0.5F);
-  ImGui::SetNextWindowPos(ImVec2(lo.x, above ? lo.y - arrow : hi.y + arrow), ImGuiCond_Always,
+  // La bulle reste dans la fenêtre : un réglage de la colonne de droite la poussait hors de l'écran. Sa
+  // largeur est au plus celle du retour à la ligne (kTipWrapEm) et de ses marges ; la flèche garde sa place.
+  const float width = ImGui::GetFontSize() * kTipWrapEm + 2.0F * kTipPadding.x;
+  const float margin = arrow;
+  const float right = view->WorkPos.x + view->WorkSize.x - margin;
+  const float left = std::max(view->WorkPos.x + margin, std::min(lo.x, right - width));
+  ImGui::SetNextWindowPos(ImVec2(left, above ? lo.y - arrow : hi.y + arrow), ImGuiCond_Always,
                           ImVec2(0.0F, above ? 1.0F : 0.0F));
   return {.tip = ImVec2(x, above ? lo.y - 1.0F : hi.y + 1.0F), .above = above};
 }
@@ -163,10 +172,10 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) return;
   const TipParts parts = split_tip(body);
   const Anchor anchor = place_below_item();
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0F, 12.0F));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, kTipPadding);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0F, 4.0F));
   ImGui::BeginTooltip();
-  ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0F);
+  ImGui::PushTextWrapPos(ImGui::GetFontSize() * kTipWrapEm);
   const auto gap = [] { ImGui::Dummy(ImVec2(0.0F, ImGui::GetFontSize() * 0.35F)); };
   bool first = true;
   if (title != nullptr && *title != '\0') {
