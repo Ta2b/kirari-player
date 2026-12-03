@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -86,6 +87,25 @@ TEST_CASE("sortie HDR : le curseur Blanc des surfaces baisse le blanc, 100 % gar
   GradeParams bare = gpu_test::player_params(1000.0);
   bare.surface_white = 0.5;
   CHECK(output_tune(bare, {}, 203.0, 1000.0).curve_peak == Approx(identity_curve_peak(203.0)));
+}
+
+TEST_CASE("Blanc des surfaces Auto : deux fois le blanc SDR du système, à l'écran", "[render][tune]") {
+  const gpu_test::Pile stack;
+  // Sous KDE, la référence est le blanc SDR du bureau (nits affichés) ; sous Windows, 203 et un multiple.
+  for (const auto& [reference, over] :
+       {std::pair{203.0, 2.0}, std::pair{300.0, 2.0}, std::pair{203.0, 2.4}}) {
+    GradeParams p = gpu_test::player_params(1000.0);
+    p.surface_over_reference = over;
+    const OutputTune tune = output_tune(p, stack.luts, reference, 1000.0);
+    CAPTURE(reference, over, tune.white);
+    CHECK(tune.white == Approx(over * reference).epsilon(0.02));
+    CHECK(tune.top == Approx(1000.0));
+  }
+  // Au-dessus du blanc de la pile, la pile seule (100 %) ; jamais sous 30 %.
+  GradeParams high = gpu_test::player_params(400.0);
+  const double full = output_tune(high, stack.luts, 300.0, 400.0).white;
+  high.surface_over_reference = 2.0;
+  CHECK(output_tune(high, stack.luts, 300.0, 400.0).white == Approx(full));
 }
 
 // B10-03 : sous Reinhard seul, la courbe ne descendait plus ; tous les crans du curseur rendaient le même

@@ -19,7 +19,6 @@ constexpr std::array kMenuTexts{
     Entry{"Reset to default", "Rétablir la valeur par défaut"},
     Entry{"Unavailable: {}", "Indisponible : {}"},
     Entry{"the source is already HDR", "la source est déjà en HDR"},
-    Entry{"Calm", "Calme"},
     Entry{"RIFE only", "RIFE seulement"},
     Entry{"Auto mode only", "en mode Auto seulement"},
     Entry{"Held drawings", "Dessins tenus"},
@@ -171,10 +170,12 @@ constexpr std::array kMenuTexts{
           "La luminosité des lumières les plus vives, en nits du contenu : KDE les montre plus lumineuses (× "
           "sa luminosité SDR / 203). Auto la lit sur l'écran ; à régler à la main si les éclats paraissent "
           "écrêtés ou ternes. Recommandé : auto."},
-    Entry{"How bright walls and skin are. Lower makes the picture calmer and lets lights stand out more; "
-          "they still reach the peak. Recommended: 60 %.",
-          "La luminosité des murs et de la peau. Plus bas, l'image est plus calme et les lumières ressortent "
-          "davantage ; elles atteignent toujours le pic. Recommandé : 60 %."},
+    Entry{"How bright walls and skin are. Auto puts them one stop above the system's SDR white, so they "
+          "follow the desktop. Lower makes the picture calmer and lets lights stand out more; they still "
+          "reach the peak. Recommended: auto.",
+          "La luminosité des murs et de la peau. Auto les place un diaphragme au-dessus du blanc SDR du "
+          "système : elles suivent le bureau. Plus bas, l'image est plus calme et les lumières ressortent "
+          "davantage ; elles atteignent toujours le pic. Recommandé : auto."},
     Entry{"Dims bursts of more than three flashes a second for one second, for photosensitive viewers. "
           "Recommended: on.",
           "Atténue pendant une seconde les rafales de plus de trois flashs par seconde, pour les personnes "
