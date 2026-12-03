@@ -195,7 +195,6 @@ constexpr std::array kSettingsPages{
     Entry{"Scaler", "Filtre"},
     Entry{"Settings", "Paramètres"},
     Entry{"Size", "Taille"},
-    Entry{"Statistics", "Statistiques"},
     Entry{"Steady frame rate (VRR flicker)", "Cadence fixe (scintillement VRR)"},
     Entry{"Subtitle language", "Langue des sous-titres"},
     Entry{"Delay (ms)", "Décalage (ms)"},

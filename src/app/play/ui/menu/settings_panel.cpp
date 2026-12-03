@@ -40,9 +40,9 @@ using panel::kWarn;
 // à la manière de Dolphin) : Général, Vidéo, Audio, Langues, Export.
 constexpr std::array<SettingsPage, 9> kPages{{
     {Page::Application, "General",
-     "Application"},  // langue, épisode suivant, mises à jour, lecteur par défaut
-    {Page::Statistics, "General", "Statistics"},
-    {Page::VideoGeneral, "Video", "General"},  // préréglage, moteur, sortie HDR, FPS
+     "Application"},                             // langue, épisode suivant, mises à jour, lecteur par défaut
+    {Page::Statistics, "General", "On screen"},  // FPS, statistiques
+    {Page::VideoGeneral, "Video", "General"},    // préréglage, moteur, sortie HDR
     {Page::Upscaling, "Video", "Upscaling"},
     {Page::Interpolation, "Video", "Interpolation"},
     {Page::Image, "Video", "Image"},  // couleurs, HDR ; LUT et grade en avancé
