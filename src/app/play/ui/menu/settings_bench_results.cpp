@@ -202,8 +202,9 @@ bool bench_results_section(PlaySettings& d, const SettingsChoices& choices, Mach
         cell(downscale_text(trial.chain));
         cell(trial.chain.span ? "on" : "off");  // les mots demandés, dans les deux langues
         cell(trial.chain.rife ? "on" : "off");
-        cell(rendered ? std::format("{:.1f} / {:.0f}", trial.fps, trial.target_fps) : std::string("-"));
-        cell(rendered ? std::format("{:.1f}", trial.low_fps) : std::string("-"));
+        cell(rendered ? std::format("{:.1f} / {:.0f}", i18n::LocalDecimal{trial.fps}, trial.target_fps)
+                      : std::string("-"));
+        cell(rendered ? std::format("{:.1f}", i18n::LocalDecimal{trial.low_fps}) : std::string("-"));
         if (ImGui::IsItemHovered() && rendered)
           ImGui::SetTooltip("%s",
                             french_spaces(i18n::tr_format("{:.1f} % lost", trial.lost_percent)).c_str());

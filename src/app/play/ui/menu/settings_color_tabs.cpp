@@ -94,8 +94,8 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
 static void lut_section(PlaySettings& d, bool source_hdr) {
   section(i18n::tr("LUT"));
   ImGui::BeginDisabled(source_hdr);
-  if (panel::begin_grid("##lut")) {
-    panel::cell();
+  // Un curseur par ligne : dans un demi-encadré, deux côte à côte n'avaient plus la place de leur valeur.
+  {
     const std::string contrast = panel::left(i18n::tr("LUT contrast"));
     panel::slider_int(contrast.c_str(), &d.look_contrast, -100, 100, std::to_string(d.look_contrast));
     panel::live_preview();
@@ -105,7 +105,6 @@ static void lut_section(PlaySettings& d, bool source_hdr) {
             "More or less contrast than the reference look. Higher makes colors punchier; lower is softer "
             "and "
             "closer to the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."));
-    panel::cell();
     const std::string highlight = panel::left(i18n::tr("LUT highlights"));
     panel::slider_int(highlight.c_str(), &d.look_highlight, -100, 100, std::to_string(d.look_highlight));
     panel::live_preview();
@@ -113,7 +112,6 @@ static void lut_section(PlaySettings& d, bool source_hdr) {
         i18n::tr("LUT highlights"),
         i18n::tr("How much lights, sparks and skies shine. Higher makes them brighter; lower stays closer to "
                  "the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."));
-    panel::end_grid();
   }
   if (ImGui::Button(i18n::tr("Defaults##lut"))) {
     const PlaySettings defaults;
@@ -133,7 +131,7 @@ bool grade_slider(const char* label, double& value, core::Range<double> range) {
   auto shown = static_cast<float>(value);
   const std::string id = panel::left(label);
   if (!panel::slider_float(id.c_str(), &shown, static_cast<float>(range.lo), static_cast<float>(range.hi),
-                           std::format("{:.2f}", value)))
+                           std::format("{:.2f}", i18n::LocalDecimal{value})))
     return false;
   value = std::clamp(std::round(static_cast<double>(shown) * 100.0) / 100.0, range.lo, range.hi);
   return true;
@@ -240,16 +238,7 @@ static void grade_section(PlaySettings& d, const SettingsChoices& choices) {
   const std::string_view source_hdr =
       choices.source_hdr ? std::string_view(i18n::tr("the source is already HDR")) : std::string_view();
   const PlaySettings defaults;
-  const bool grid = panel::begin_grid("##grade");
-  if (grid) panel::cell();
-  panel::check(i18n::tr("Skin from faces (test)"), d.face_skin, defaults.face_skin,
-               {.body = i18n::tr(
-                    "Warm lamps in scenes with faces light up again, instead of being toned down like skin. "
-                    "A trial: some faces can be missed. Quality impact: minor gain, not yet judged. "
-                    "Recommended: off."),
-                .apply = panel::Apply::Reload,
-                .unavailable = source_hdr});
-  if (grid) panel::cell();
+  // Une case par ligne (deux côte à côte coupaient la seconde en français) ; l'éclat, activé, d'abord.
   panel::check(
       i18n::tr("Enhance local glows"), d.experimental.effect_glow, defaults.experimental.effect_glow,
       {.body = i18n::tr(
@@ -258,7 +247,13 @@ static void grade_section(PlaySettings& d, const SettingsChoices& choices) {
            "negligible cost. Recommended: on."),
        .apply = panel::Apply::Reload,
        .unavailable = source_hdr});
-  if (grid) panel::end_grid();
+  panel::check(i18n::tr("Skin from faces (test)"), d.face_skin, defaults.face_skin,
+               {.body = i18n::tr(
+                    "Warm lamps in scenes with faces light up again, instead of being toned down like skin. "
+                    "A trial: some faces can be missed. Quality impact: minor gain, not yet judged. "
+                    "Recommended: off."),
+                .apply = panel::Apply::Reload,
+                .unavailable = source_hdr});
   if (ImGui::Button(i18n::tr("Defaults##hdr"))) {
     d.true_hdr_peak = defaults.true_hdr_peak;
     d.surface_white = defaults.surface_white;

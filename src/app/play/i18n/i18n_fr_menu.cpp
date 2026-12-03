@@ -181,7 +181,7 @@ constexpr std::array kMenuTexts{
           "Recommended: on.",
           "Atténue pendant une seconde les rafales de plus de trois flashs par seconde, pour les personnes "
           "photosensibles. Recommandé : activé."},
-    Entry{"Grade", "Grade"},
+    Entry{"Grade", "Étalonnage"},
     Entry{"Warm lamps in scenes with faces light up again, instead of being toned down like skin. A trial: "
           "some faces can be missed. Quality impact: minor gain, not yet judged. Recommended: off.",
           "Les lampes chaudes des scènes avec des visages se rallument, au lieu d'être adoucies comme de la "

@@ -249,7 +249,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
     note(result.text);
   }
   if (!state.last_error.empty() && result.text.empty())
-    note(i18n::tr_format("The last check failed: {}", state.last_error));
+    note(i18n::tr_format("The last check failed: {}", i18n::tr_view(state.last_error)));
 }
 
 // --- Préparation du mode Performance ---

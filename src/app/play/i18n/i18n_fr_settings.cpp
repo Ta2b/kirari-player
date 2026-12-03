@@ -113,6 +113,7 @@ constexpr std::array kSettingsPages{
     Entry{"The export is not finished yet: a file can come out wrong or the export can stop.",
           "L'export n'est pas encore au point : un fichier peut sortir faux ou l'export s'arrêter."},
     Entry{"Export", "Export"},
+    Entry{"Start export", "Exporter"},
     Entry{"Replace the file and export", "Remplacer le fichier et exporter"},
     Entry{"Fast", "Rapide"},
     Entry{"Fastest", "Le plus rapide"},
