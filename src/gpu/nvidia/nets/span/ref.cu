@@ -103,6 +103,17 @@ __global__ void __launch_bounds__(128)
   }
 }
 
+// Les lancements, hors des lambdas de run : sous MSVC, nvcc 13.5 tombe sur une erreur interne (« unexpected
+// expression with aggregate type ») devant un <<<…>>> écrit dans une lambda.
+void launch_absmax(cudaStream_t stream, unsigned blocks, const __half* tensor, std::int64_t count,
+                   int* peak) {
+  absmax_kernel<<<blocks, 256, 0, stream>>>(tensor, count, peak);
+}
+void launch_slice(cudaStream_t stream, unsigned blocks, const __half* tensor, __half* dst, std::int64_t npix,
+                  int offset) {
+  copy_slice_kernel<<<blocks, 256, 0, stream>>>(tensor, dst, npix, offset);
+}
+
 constexpr std::int64_t kAlign = 256;
 constexpr std::int64_t align_up(std::int64_t bytes) {
   return (bytes + kAlign - 1) / kAlign * kAlign;
@@ -192,8 +203,8 @@ struct SpanFp8Reference::Impl {
       p.ld16 = kPixel;
       pix.init(h, w, 3, 1, kChannels, kPixel, reinterpret_cast<const F16*>(cat_out), pix_w.as<F16>(), p);
     }
-    // Sans liste entre accolades : sous MSVC, nvcc 13.5 s'arrête sur une erreur interne (« unexpected
-    // expression with aggregate type ») devant un for sur {…} de cudaError_t.
+    // Sans for sur une liste entre accolades : une des formes soupçonnées de l'erreur interne de nvcc 13.5
+    // sous MSVC (« unexpected expression with aggregate type »).
     attribute = c1.attribute;
     const auto keep_first = [this](cudaError_t e) {
       if (attribute == cudaSuccess) attribute = e;
@@ -292,12 +303,13 @@ bool SpanFp8Reference::run(cudaStream_t stream, const void* input, void* output,
   // Le premier lancement refusé, avec sa forme : « invalid argument » seul ne dit pas lequel des
   // quatre-vingts lancements ni pourquoi (grille, bloc ou mémoire partagée au-delà de ce que ce GPU accepte).
   std::string refused;
-  const auto watch = [&](const char* what, dim3 grid, dim3 block, std::size_t smem) {
+  const auto watch = [&](const char* what, const dim3& grid, const dim3& block, std::size_t smem) {
     if (!refused.empty()) return;
     const cudaError_t e = cudaPeekAtLastError();
     if (e == cudaSuccess) return;
+    const unsigned gx = grid.x, gy = grid.y, gz = grid.z, bx = block.x, by = block.y, bz = block.z;
     refused = std::format("{} refusé ({}) : grille {}x{}x{}, bloc {}x{}x{}, mémoire partagée {} o", what,
-                          cudaGetErrorString(e), grid.x, grid.y, grid.z, block.x, block.y, block.z, smem);
+                          cudaGetErrorString(e), gx, gy, gz, bx, by, bz, smem);
   };
   const auto conv = [&](const char* what, const auto& launcher) {
     launcher.launch(stream);
@@ -308,12 +320,12 @@ bool SpanFp8Reference::run(cudaStream_t stream, const void* input, void* output,
   const auto observe = [&](int index, const __half* tensor) {
     if (!track) return;
     const auto blocks = static_cast<unsigned>(std::min<std::int64_t>((count + 255) / 256, 2048));
-    absmax_kernel<<<blocks, 256, 0, stream>>>(tensor, count, peaks + index);
+    launch_absmax(stream, blocks, tensor, count, peaks + index);
     watch("absmax", dim3(blocks), dim3(256), 0);
   };
   const unsigned slice_blocks = static_cast<unsigned>((n.npix * 8 + 255) / 256);
   const auto to_slice = [&](const __half* tensor, int slice) {
-    copy_slice_kernel<<<slice_blocks, 256, 0, stream>>>(tensor, n.cat_in, n.npix, slice * kChannels);
+    launch_slice(stream, slice_blocks, tensor, n.cat_in, n.npix, slice * kChannels);
     watch("copy_slice", dim3(slice_blocks), dim3(256), 0);
   };
   const auto unshuffle_blocks = static_cast<unsigned>((n.npix + 255) / 256);
