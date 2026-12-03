@@ -24,8 +24,8 @@ name: CI
 # branche remplissaient le quota de 10 Go du dépôt et en chassaient tout.
 # macOS n'a plus de tâche : son support est délaissé pour l'instant ; release-macos.yml reste lançable à la main.
 # Versions et paquets : tools/release/versions.env.
-# Le titre du lancement dit l'étendue : la garde de release (release-guard.yml) y cherche « (complète) » pour une
-# étiquette finale (C51-07).
+# Le titre du lancement dit l'étendue à qui lit la liste des lancements ; la garde de release ne le lit pas, elle
+# lit l'entrée toutes_parties (release-guard.yml, C28-05).
 run-name: CI${{ inputs.complete && ' (complète)' || '' }}${{ (!inputs.coeur || !inputs.lecteur_linux || !inputs.windows || !inputs.cuda) && ' (partielle)' || '' }}
 on:
   workflow_dispatch:
