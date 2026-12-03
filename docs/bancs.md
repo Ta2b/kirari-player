@@ -18,9 +18,8 @@ sortant, un banc sur les vrais réglages les écrase.
 | `tools/bench/qualite/` | Qualité des réseaux contre leur référence FP32 et la vraie image, sur processeur |
 
 Pièges connus :
-- le verdict du RIFE natif se garde par empreinte du code : un changement de code refait l'essai minuté, qui
-  peut choisir un autre mélange et changer l'image. Pour un témoin de déplacement, recopier l'ancien verdict
-  (`~/.cache/kirari/engines/rife-natif-*.verdict`) sur la nouvelle empreinte ;
+- le mélange natif et TensorRT est fixé par architecture, sans essai minuté (`moteurs.md`) : un changement de
+  code ne change plus l'image par un autre choix au chargement ;
 - le lecteur enchaîne l'épisode suivant du dossier : un dossier d'extraits joue tous les extraits ;
 - bruit du temps GPU d'une passe à l'autre : ±2 % ; ABBA obligatoire pour un écart sous 5 %.
 

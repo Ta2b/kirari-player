@@ -169,10 +169,11 @@ std::expected<std::string, Refusal> DrbaFusedEngine::try_native_tail(
   // Sans chrono (ADR 0017 §10.4) : la justesse ci-dessus, puis les graphes des trois passes, capturés et
   // rejoués.
   std::expected<void, Refusal> ran;
-  for (int round = 0; round < 3 && ran; ++round)
-    for (std::size_t mode = 0; mode < 3 && ran; ++mode)
-      ran = graphs.launch(stream, FusedGraphs::Key{mode},
-                          [&] { return mode == 0 ? trt_pass() : native_pass(mode == 2); });
+  for (std::size_t k = 0; k < 9 && ran; ++k) {  // trois tours des trois passes
+    const std::size_t mode = k % 3;
+    ran = graphs.launch(stream, FusedGraphs::Key{mode},
+                        [&] { return mode == 0 ? trt_pass() : native_pass(mode == 2); });
+  }
   if (!ran) return reject(ran.error());
   const bool keep = graphs.counters().captures == 3;
   if (keep) tail_ = std::move(native);
