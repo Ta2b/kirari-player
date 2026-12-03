@@ -10,6 +10,11 @@ namespace {
 
 // Menu des paramètres : (clé anglaise, français).
 constexpr std::array kMenuTexts{
+    Entry{"GMFSS above 720p of work needs a very strong card: if playback stutters, choose 720p in "
+          "Upscaling > Working resolution.",
+          "Au-dessus de 720p de travail, GMFSS demande une très grosse carte : si la lecture saccade, "
+          "choisissez "
+          "720p dans Agrandissement > Résolution de travail."},
     Entry{"Advanced", "Avancé"},
     Entry{"Speed:", "Vitesse :"},
     Entry{"Quality impact:", "Impact sur la qualité :"},
