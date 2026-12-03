@@ -8,7 +8,7 @@ kirari_add_module(app
   SOURCES
     # player/ : le processus et ses fils (lancement, options, câblage, boucle)
     play/player/after_gap.cpp play/player/bridges.cpp play/player/crash_dump.cpp play/player/gpu_profile_out.cpp
-    play/player/gpu_telemetry.cpp play/player/latest_writer.cpp play/player/launch_data.cpp
+    play/player/gpu_telemetry.cpp play/player/gpu_counters.cpp play/player/latest_writer.cpp play/player/launch_data.cpp
     play/player/mapped_file.cpp play/player/options.cpp play/player/options_usage.cpp play/player/pipeline.cpp
     play/player/player.cpp play/player/player_after.cpp play/player/player_engines.cpp
     play/player/player_machine.cpp play/player/player_notices.cpp play/player/player_probe.cpp
@@ -34,7 +34,7 @@ kirari_add_module(app
     # live/ : la chaîne dans le lecteur (ouverture, bascule, retraits, garde du mouvement, statistiques)
     play/live/chain.cpp play/live/chain_gmfss.cpp play/live/chain_half.cpp
     play/live/chain_hdr.cpp play/live/chain_retreat.cpp play/live/chain_rife.cpp
-    play/live/chain_setup.cpp play/live/chain_shot_plan.cpp play/live/chain_shots.cpp
+    play/live/chain_setup.cpp play/live/chain_facts.cpp play/live/chain_shot_plan.cpp play/live/chain_shots.cpp
     play/live/chain_stats.cpp play/live/chain_temporal.cpp play/live/chain_upscaler.cpp
     play/live/motion_cut.cpp play/live/stage_fallback.cpp
     # screen/ : l'écran (libplacebo, Wayland, écran physique, VRR)
@@ -47,7 +47,7 @@ kirari_add_module(app
     play/screen/placebo_wayland.cpp play/screen/system_peak.cpp play/screen/vulkan_share.cpp
     play/screen/wayland_activation.cpp play/screen/wayland_output.cpp play/screen/window_vrr.cpp
     # ui/ : ce qu'on dessine (contrôles, accueil, assistant, erreurs visibles)
-    play/ui/build_progress.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp
+    play/ui/build_progress.cpp play/ui/build_history.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp
     play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/home_screen.cpp
     play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp play/ui/wizard.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp"
@@ -64,7 +64,7 @@ kirari_add_module(app
     play/i18n/i18n_fr_wizard.cpp play/i18n/system_language.cpp
     # settings/ : play.toml et les dossiers
     play/settings/data_dirs.cpp play/settings/invalid_copies.cpp play/settings/legacy_dirs.cpp
-    play/settings/settings.cpp play/settings/settings_changes.cpp play/settings/settings_format.cpp
+    play/settings/settings.cpp play/settings/settings_changes.cpp play/settings/settings_schema.cpp
     play/settings/settings_merge.cpp play/settings/settings_options.cpp play/settings/settings_toml.cpp
     play/settings/settings_toml_lenient.cpp
     # engines/ : installer, construire et dériver les moteurs
@@ -117,7 +117,7 @@ endforeach()
 # Le registre et SHChangeNotify de l'inscription comme lecteur par défaut (default_player.cpp) :
 # advapi32 et shell32. Les minidumps de plantage (crash_dump.cpp) : dbghelp.
 if(WIN32)
-  target_link_libraries(kirari_app PRIVATE setupapi dxgi advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32)
+  target_link_libraries(kirari_app PRIVATE setupapi dxgi pdh advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_sources(kirari_app PRIVATE play/engines/engine_vendor_deb.cpp)

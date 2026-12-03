@@ -226,18 +226,18 @@ TEST_CASE("play.toml garde le préréglage", "[auto_config][settings]") {
   // La priorité (Fluidité, Équilibre, Image), absente du menu, est retirée : un ancien play.toml qui la
   // porte se relit, sa valeur ignorée, même inconnue.
   for (const char* old : {"fluidity", "image", "turbo"}) {
-    const auto back = parse_settings(std::string("version = 1\n[auto]\npreset = \"quality\"\npriority = \"") +
-                                     old + "\"\n");
+    const auto back = parse_settings(
+        std::string("version = 2\n[video]\npreset = \"quality\"\n[auto]\npriority = \"") + old + "\"\n");
     REQUIRE(back);
     CHECK(back->preset == Preset::Quality);
     CHECK(with_chain(*back, apply_preset(*back, Machine{Tier::Normal, 1440, 144.0}, k1080p24)) ==
           applied(Preset::Quality, Tier::Normal, 1440, 144.0));
   }
-  // Un play.toml d'avant la section : Personnalisé.
-  const auto old = parse_settings("version = 1\n");
+  // Sans la clé : le défaut, Auto.
+  const auto old = parse_settings("version = 2\n");
   REQUIRE(old);
-  CHECK(old->preset == Preset::Custom);
-  CHECK_FALSE(parse_settings("version = 1\n[auto]\npreset = \"turbo\"\n"));
+  CHECK(old->preset == Preset::Auto);
+  CHECK_FALSE(parse_settings("version = 2\n[video]\npreset = \"turbo\"\n"));
 }
 
 TEST_CASE("l'interpolation est en Auto par défaut et après le benchmark", "[auto_config]") {

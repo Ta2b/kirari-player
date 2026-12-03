@@ -16,6 +16,52 @@ constexpr std::array kMenuTexts{
     Entry{"Recommended: {}", "Recommandé : {}"},
     Entry{"Applies by reloading the video.", "S'applique en rechargeant la vidéo."},
     Entry{"Applies by restarting the player.", "S'applique en relançant le lecteur."},
+    Entry{"Reset to default", "Rétablir la valeur par défaut"},
+    Entry{"Unavailable: {}", "Indisponible : {}"},
+    Entry{"the source is already HDR", "la source est déjà en HDR"},
+    Entry{"Calm", "Calme"},
+    Entry{"RIFE only", "RIFE seulement"},
+    Entry{"not available for this GMFSS model", "indisponible pour ce modèle GMFSS"},
+    Entry{"Auto mode only", "en mode Auto seulement"},
+    Entry{"Held drawings", "Dessins tenus"},
+    Entry{"Keep poses", "Garder les poses"},
+    Entry{"Smooth", "Lisser"},
+    Entry{"Plain warp", "Warp simple"},
+    Entry{"Characters animated on twos keep their rhythm while the background moves. Speed: slightly faster "
+          "(held poses skip a pass).",
+          "Les personnages animés en deux gardent leur rythme pendant que le décor bouge. Vitesse : un peu "
+          "plus rapide (les poses tenues sautent une passe)."},
+    Entry{
+        "A drawing held for 2 to 6 frames glides into the next one. Changes the timing of the animation and "
+        "reads more frames ahead.",
+        "Un dessin tenu 2 à 6 images glisse vers le suivant. Change le rythme de l'animation et lit plus "
+        "d'images à l'avance."},
+    Entry{"Every frame is interpolated the same way.", "Chaque image est interpolée de la même façon."},
+    Entry{"How RIFE treats drawings held for several frames. Recommended: Keep poses.",
+          "Comment RIFE traite les dessins tenus plusieurs images. Recommandé : Garder les poses."},
+    Entry{"Light and clean. Speed: no cost.", "Léger et propre. Vitesse : sans coût."},
+    Entry{"Sharper edges when the picture is enlarged. Speed: a few % of card time in 4K.",
+          "Bords plus nets quand l'image est agrandie. Vitesse : quelques % du temps de la carte en 4K."},
+    Entry{"Sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.",
+          "Plus net encore, avec un léger risque de halos. Vitesse : quelques % du temps de la carte en 4K."},
+    Entry{"How the picture is stretched to the window. Recommended: the default.",
+          "Comment l'image est étirée à la fenêtre. Recommandé : le défaut."},
+    Entry{"On when the display says it is an OLED, off otherwise.",
+          "Activé quand l'écran se dit OLED, désactivé sinon."},
+    Entry{"Always on, for an OLED the player does not recognize.",
+          "Toujours activé, pour un OLED que le lecteur ne reconnaît pas."},
+    Entry{"Blacks as in the video.", "Les noirs tels que dans la vidéo."},
+    Entry{"On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very darkest "
+          "details can merge into black. Recommended: Auto.",
+          "Sur un OLED, les zones presque noires deviennent vraiment noires : des noirs plus profonds, sans "
+          "voile gris. Les détails les plus sombres peuvent se fondre dans le noir. Recommandé : Auto."},
+    Entry{"upscaling is off", "l'agrandissement est désactivé"},
+    Entry{"stabilization is off", "la stabilisation est désactivée"},
+    Entry{"the display is not an OLED", "l'écran n'est pas un OLED"},
+    Entry{"the display has no VRR", "l'écran n'a pas de VRR"},
+    Entry{"RIFE or DistilDRBA only", "RIFE ou DistilDRBA seulement"},
+    Entry{"RIFE with Keep poses only", "RIFE avec « Garder les poses » seulement"},
+    Entry{"Bright", "Lumineux"},
     Entry{"Auto (follows the system)", "Auto (suit le système)"},
     Entry{"the graphics card changes", "la carte graphique change"},
     Entry{"the engines folder changes", "le dossier des moteurs change"},
@@ -110,17 +156,22 @@ constexpr std::array kMenuTexts{
     Entry{"The output is SDR: these settings apply when it is HDR (Video > General).",
           "La sortie est en SDR : ces réglages s'appliquent quand elle est en HDR (Vidéo > Général)."},
     Entry{"Brightness", "Luminosité"},
-    Entry{"Display peak: auto ({} nits)", "Pic de l'écran : auto ({} nits)"},
-    Entry{"How bright the brightest lights get. Read from the display; set it by hand if highlights look "
-          "clipped or dull. Recommended: auto.",
-          "La luminosité des lumières les plus vives. Lue sur l'écran ; à régler à la main si les éclats "
-          "paraissent écrêtés ou ternes. Recommandé : auto."},
-    Entry{"In content nits: KDE shows them brighter (× its SDR brightness / 203).",
-          "En nits du contenu : KDE les montre plus lumineux (× sa luminosité SDR / 203)."},
+    Entry{"Auto ({} nits)", "Auto ({} nits)"},
+    Entry{"{} nits", "{} nits"},
+    Entry{"How bright the brightest lights get. Auto reads it from the display; set it by hand if highlights "
+          "look clipped or dull. Recommended: auto.",
+          "La luminosité des lumières les plus vives. Auto la lit sur l'écran ; à régler à la main si les "
+          "éclats paraissent écrêtés ou ternes. Recommandé : auto."},
+    Entry{"How bright the brightest lights get, in content nits: KDE shows them brighter (× its SDR "
+          "brightness / 203). Auto reads it from the display; set it by hand if highlights look clipped or "
+          "dull. Recommended: auto.",
+          "La luminosité des lumières les plus vives, en nits du contenu : KDE les montre plus lumineuses (× "
+          "sa luminosité SDR / 203). Auto la lit sur l'écran ; à régler à la main si les éclats paraissent "
+          "écrêtés ou ternes. Recommandé : auto."},
     Entry{"How bright walls and skin are. Lower makes the picture calmer and lets lights stand out more; "
-          "they still reach the peak. Recommended: 100 %.",
+          "they still reach the peak. Recommended: 60 %.",
           "La luminosité des murs et de la peau. Plus bas, l'image est plus calme et les lumières ressortent "
-          "davantage ; elles atteignent toujours le pic. Recommandé : 100 %."},
+          "davantage ; elles atteignent toujours le pic. Recommandé : 60 %."},
     Entry{"Dims bursts of more than three flashes a second for one second, for photosensitive viewers. "
           "Recommended: on.",
           "Atténue pendant une seconde les rafales de plus de trois flashs par seconde, pour les personnes "
@@ -147,15 +198,6 @@ constexpr std::array kMenuTexts{
           "NVIDIA RTX, Vulkan ailleurs."},
     Entry{"Opens the engines screen. Playback resumes at the same spot.",
           "Ouvre l'écran des moteurs. La lecture reprend au même endroit."},
-    Entry{"Lets the Vulkan upscaler use reduced precision where the player finds no visible difference; "
-          "elsewhere it keeps full precision and nothing changes, as with the current SPAN models. Turn it "
-          "off only if you see banding or artifacts. Speed: up to about 2× on upscaling, none with the "
-          "current SPAN models. Quality impact: imperceptible. Recommended: on.",
-          "Laisse l'agrandissement Vulkan calculer en précision réduite là où le lecteur ne trouve pas de "
-          "différence visible ; ailleurs il garde la pleine précision et rien ne change, ce qui est le cas "
-          "des modèles SPAN actuels. À couper seulement si des aplats en escalier ou des défauts "
-          "apparaissent. Vitesse : jusqu'à environ 2× sur l'agrandissement, aucun gain avec les modèles SPAN "
-          "actuels. Impact sur la qualité : imperceptible. Recommandé : activé."},
     Entry{"Prepares these engines again.", "Prépare de nouveau ces moteurs."},
     Entry{
         "In-between frames keep finer lines, for a few percent of speed. Speed: about −3 %. Quality impact: "
@@ -163,9 +205,37 @@ constexpr std::array kMenuTexts{
         "Les images intermédiaires gardent des traits plus fins, pour quelques pour cent de vitesse. Vitesse "
         ": environ −3 %. Impact sur la qualité : gain mineur. Recommandé : activé. RIFE seulement."},
     Entry{"GMFSS", "GMFSS"},
-    Entry{"GMFlow measures motion at half size to save GPU time. Very small movements can be less precise.",
-          "GMFlow estime le mouvement à demi-taille pour économiser du temps GPU. Les très petits "
-          "mouvements peuvent être moins précis."},
+    Entry{
+        "GMFlow measures motion at half size to save GPU time. Very small movements can be less precise. "
+        "Not available below 720 working lines. Even at 720p it lowers quality a lot: motion is measured at "
+        "360 lines, where it gets lost and leaves artifacts, especially on text. If GMFSS does not keep up, "
+        "a lighter model is better than halving its motion.",
+        "GMFlow estime le mouvement à demi-taille pour économiser du temps GPU. Les très petits mouvements "
+        "peuvent être moins précis. Indisponible sous 720 lignes de travail. Même en 720p, il baisse "
+        "beaucoup la qualité : le mouvement est estimé sur 360 lignes, où il se perd et laisse des défauts, "
+        "surtout sur les textes. Si GMFSS ne tient pas la cadence, un modèle plus léger vaut mieux que son "
+        "mouvement réduit de moitié."},
+    Entry{"Motion precision", "Précision du mouvement"},
+    Entry{"Full", "Pleine"},
+    Entry{"720p", "720p"},
+    Entry{"720p, lighter on fast motion", "720p, plus léger sur les mouvements rapides"},
+    Entry{"Motion is estimated at the working size: the most precise. Recommended.",
+          "Le mouvement est estimé à la taille de travail : le plus précis. Recommandé."},
+    Entry{
+        "Motion is estimated on a 720p copy for every pair; the warp keeps the working size. Saves GPU "
+        "time, with less precise fine motion; slow pans can waver.",
+        "Le mouvement est estimé sur une copie 720p pour chaque paire ; le warp garde la taille de travail. "
+        "Économise du temps GPU, avec un mouvement fin moins précis ; les panoramiques lents peuvent "
+        "onduler."},
+    Entry{"As 720p, and fast pairs are estimated at half that size. Saves more on fast motion, where the "
+          "loss shows in playback. RIFE only.",
+          "Comme 720p, et les paires rapides sont estimées à la moitié de cette taille. Économise davantage "
+          "sur les mouvements rapides, où la perte se voit en lecture. RIFE seulement."},
+    Entry{"The size at which RIFE and DistilDRBA estimate motion. Only above 720p of work.",
+          "La taille à laquelle RIFE et DistilDRBA estiment le mouvement. Seulement au-delà de 720p de "
+          "travail."},
+    Entry{"working resolution below 720p", "résolution de travail sous 720p"},
+    Entry{"working resolution of 720p or below", "résolution de travail de 720p ou moins"},
     Entry{"Uses GMFSS for every interpolated frame. Heavier than RIFE: on a mid-range card it may not keep "
           "up in "
           "real time (a message says so); DistilDRBA does. NVIDIA RTX (TensorRT) only.",
@@ -176,12 +246,6 @@ constexpr std::array kMenuTexts{
     Entry{"How many frames per source frame the export makes.",
           "Combien d'images l'export fait pour chaque image de la source."},
     Entry{"Trials", "Essais"},
-    Entry{"Characters animated on twos keep their rhythm while the background moves. Speed: slightly faster "
-          "(held poses skip a pass). Quality impact: minor gain. Recommended: on. RIFE only; Smooth held "
-          "drawings replaces it.",
-          "Les personnages animés en deux images gardent leur rythme pendant que le décor bouge. Vitesse : "
-          "un peu plus rapide (les poses tenues sautent une passe). Impact sur la qualité : gain mineur. "
-          "Recommandé : activé. RIFE seulement ; « Lisser les dessins tenus » le remplace."},
     Entry{"Quality preset", "Préréglage de qualité"},
     Entry{"Sets upscaling and interpolation together, from Economy (light) to Ultra. Auto picks the level of "
           "this machine. Changing a setting by hand switches to Custom. Recommended: Auto.",
@@ -207,20 +271,11 @@ constexpr std::array kMenuTexts{
           "goes to kirari.log. This session only.",
           "Chaque paire jugée dessin tenu (bleu) ou changement de plan (rouge) teinte l'écran un instant et "
           "va dans kirari.log. Cette séance seulement."},
-    Entry{"How the picture is stretched to the window. EWA Lanczos is the sharpest but the heaviest for the "
-          "card. Recommended: the default.",
-          "La façon d'étirer l'image à la fenêtre. EWA Lanczos est le plus net mais le plus lourd pour la "
-          "carte. Recommandé : celui par défaut."},
     Entry{"Smooths visible steps in skies and dark gradients. Can soften fine grain. Speed: minor cost. "
           "Quality impact: minor; can soften fine grain. Recommended: off.",
           "Lisse les marches visibles dans les ciels et les dégradés sombres. Peut adoucir un grain fin. "
           "Vitesse : coût mineur. Impact sur la qualité : mineur ; peut adoucir un grain fin. Recommandé : "
           "désactivé."},
-    Entry{"On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very darkest "
-          "details can merge into black. Auto: on an OLED display. Recommended: Auto.",
-          "Sur un OLED, les zones presque noires deviennent vraiment noires : des noirs plus profonds, sans "
-          "voile gris. Les détails les plus sombres peuvent se fondre dans le noir. Auto : sur un écran "
-          "OLED. Recommandé : Auto."},
     Entry{"On an OLED display, the bar fades after 20 s of pause. Recommended: on.",
           "Sur un écran OLED, la barre s'efface après 20 s de pause. Recommandé : activé."},
     Entry{
@@ -242,7 +297,6 @@ constexpr std::array kMenuTexts{
           "le moteur passe à {} (construit la première fois pour chaque modèle et chaque taille)"},
     Entry{"Apply (restarts the player)", "Appliquer (relance le lecteur)"},
     Entry{"Apply (reloads the video)", "Appliquer (recharge la vidéo)"},
-    Entry{"Recommended: follow the system.", "Recommandé : suivre le système."},
     Entry{"Positive delays the sound. Kept for this output device. Ctrl+click to type a value (up to ±5,000 "
           "ms). Recommended: 0.",
           "Positif : le son plus tard. Gardé pour cet appareil de sortie. Ctrl+clic pour taper une valeur "

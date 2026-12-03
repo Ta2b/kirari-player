@@ -188,10 +188,8 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   CHECK(profiled->profile_dispatches);
   // Les essais du warp par textures et du L2 persistant, retirés : lus sans effet (ADR 0017).
   CHECK(parse({"épisode.mkv", "--filtered-warp", "--l2-keep", "--warp-l2"})->retired_flags.size() == 3);
-  CHECK_FALSE(options->packed_warp);
-  const auto packed = parse({"épisode.mkv", "--debug", "--packed-warp"});
-  REQUIRE(packed);
-  CHECK(packed->packed_warp);
+  // Le warp compact et les splats directs ne sont plus des options : la RTX 4070 Ti les a, les autres non.
+  CHECK(parse({"épisode.mkv", "--packed-warp", "--gmfss-direct-splats"})->retired_flags.size() == 2);
   CHECK_FALSE(parse({"épisode.mkv", "--debug", "--tiled-warp"}));
   // Les blocs du RIFE fusionné en HWC8 : allumés par défaut, --no-rife-hwc8 les remet en plans.
   CHECK(options->rife_hwc8);
@@ -488,8 +486,6 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
   CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--gmfss-native"})->gmfss_native);
   CHECK_FALSE(parse({"video.mkv"})->gmflow_fast);
   CHECK(parse({"video.mkv", "--gmflow-fast"})->gmflow_fast);
-  CHECK_FALSE(parse({"video.mkv"})->gmfss_direct_splats);
-  CHECK(parse({"video.mkv", "--gmfss-direct-splats"})->gmfss_direct_splats);
   CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--no-gmfss-native"}));
   CHECK_FALSE(parse({"video.mkv", "--no-gmfss-native"})->gmfss_native);
   // TemporalFix natif par défaut : --no-tfix-native le laisse à TensorRT ; --tfix-native, retirée, ne fait

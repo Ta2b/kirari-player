@@ -1,9 +1,13 @@
 // La télémétrie NVML : l'UUID tel que NVML le nomme, les raisons d'écrêtage, la ligne de l'OSD et
-// l'avertissement de sous-cadencement. NVML lui-même n'est pas appelé ici.
+// l'avertissement de sous-cadencement ; les compteurs de Windows (PDH). Ni NVML ni PDH ne sont appelés ici.
 #include "app/play/player/gpu_telemetry.h"
+
+#include <string>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/player/gpu_counters.h"
 #include "french_ui.h"
 
 namespace kirari::app::play {
@@ -108,3 +112,38 @@ TEST_CASE("Énergie : millijoules par image neuve, compteur absent ou qui recule
   CHECK_FALSE(millijoules_per_frame(1000, 1000, 100));
   CHECK_FALSE(millijoules_per_frame(1000, 3400, 0));
 }
+
+namespace kirari::app::play {
+namespace {
+
+TEST_CASE("Compteurs de Windows : LUID, charge par moteur et mémoire de la carte", "[app][telemetry]") {
+  DeviceLuid luid{};
+  luid[0] = 0xC8;
+  luid[1] = 0xD1;  // LowPart 0x0000D1C8, HighPart 0
+  const std::string id = pdh_luid_text(luid);
+  CHECK(id == "luid_0x00000000_0x0000d1c8");
+  const std::vector<CounterValue> engines{
+      {"pid_10_luid_0x00000000_0x0000D1C8_phys_0_eng_0_engtype_3D", 40.0},
+      {"pid_20_luid_0x00000000_0x0000D1C8_phys_0_eng_0_engtype_3D", 35.0},
+      {"pid_10_luid_0x00000000_0x0000D1C8_phys_0_eng_3_engtype_Compute", 50.0},
+      {"pid_30_luid_0x00000000_0x0000AAAA_phys_0_eng_0_engtype_3D", 99.0},  // une autre carte
+  };
+  // Le moteur 3D cumule 75 % entre deux processus ; le moteur de calcul est à 50 %.
+  CHECK(engine_percent(engines, id) == 75);
+  const std::vector<CounterValue> full{{"pid_1_luid_0x00000000_0x0000d1c8_phys_0_eng_0_engtype_3D", 80.0},
+                                       {"pid_2_luid_0x00000000_0x0000d1c8_phys_0_eng_0_engtype_3D", 70.0}};
+  CHECK(engine_percent(full, id) == 100);
+  CHECK(engine_percent({}, id) == 0);
+  const std::vector<CounterValue> memory{{"luid_0x00000000_0x0000D1C8_phys_0", 3.0 * 1024 * 1024 * 1024},
+                                         {"luid_0x00000000_0x0000AAAA_phys_0", 1024.0 * 1024 * 1024}};
+  CHECK(adapter_mib(memory, id) == 3072);
+}
+
+TEST_CASE("Ligne de l'OSD sans horloge : la charge et la mémoire seules", "[app][telemetry]") {
+  FrenchUi french;
+  const GpuSample s{.gpu_percent = 64, .vram_used_mib = 2048, .vram_total_mib = 4096};
+  CHECK(telemetry_line(s) == "GPU 64 % · VRAM 2,0 / 4,0 Go");
+}
+
+}  // namespace
+}  // namespace kirari::app::play

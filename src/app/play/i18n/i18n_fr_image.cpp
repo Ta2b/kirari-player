@@ -65,7 +65,17 @@ constexpr std::array kImageTabs{
     Entry{"AnimeJaNai Balanced (SPAN): finer detail, for strong graphics cards.",
           "AnimeJaNai Balanced (SPAN) : des détails plus fins, pour les cartes graphiques puissantes."},
     Entry{"FP8", "FP8"},
-    Entry{"Sharp lines (Sharp1)", "Traits nets (Sharp1)"},
+    Entry{"Lines", "Traits"},
+    Entry{"Standard", "Standard"},
+    Entry{"Sharp1", "Sharp1"},
+    Entry{"How AnimeJaNai draws lines.", "La façon dont AnimeJaNai dessine les traits."},
+    Entry{"AnimeJaNai as trained: natural lines. Recommended.",
+          "AnimeJaNai tel qu'entraîné : des traits naturels. Recommandé."},
+    Entry{"Crisper lines, a little harsher; a matter of taste. Its engine is prepared once the first time, "
+          "which takes a few minutes.",
+          "Des traits plus nets, un peu plus durs ; affaire de goût. Son moteur se prépare une fois, la "
+          "première fois, ce qui prend quelques minutes."},
+    Entry{"Medium and High upscaling only", "agrandissement Moyen et Élevé seulement"},
     Entry{"ArtCNN, a light network for small graphics cards.",
           "ArtCNN, un réseau léger pour les petites cartes graphiques."},
     Entry{"Redraws the video at twice its size with a model trained on anime: sharper lines and less blur "
@@ -77,12 +87,6 @@ constexpr std::array kImageTabs{
           "demandent une carte plus puissante ; c'est l'étape la plus lourde, à baisser d'abord si la "
           "vidéo saccade. Très bas est Anime4K, Bas est ArtCNN, Moyen et Élevé sont AnimeJaNai Performance"
           " et Balanced (SPAN)."},
-    Entry{"The Sharp1 version of AnimeJaNai draws crisper lines, a little harsher. Its engine is built "
-          "once the first time it is used, which takes a few minutes. Quality impact: a matter of taste. "
-          "Recommended: off. Medium and High only.",
-          "La version Sharp1 d'AnimeJaNai dessine des traits plus nets, un peu plus durs. Son moteur se "
-          "construit une fois, à la première utilisation, ce qui prend quelques minutes. Impact sur la "
-          "qualité : une affaire de goût. Recommandé : désactivé. Moyen et Élevé seulement."},
     Entry{"Greyed out: the video is already HDR, it is shown without the anime grade.",
           "Grisé : la vidéo est déjà en HDR, elle s'affiche sans le grade anime."},
     Entry{"Auto", "Auto"},
@@ -102,13 +106,6 @@ constexpr std::array kImageTabs{
         "Sur les panoramiques lents, le mouvement de l'image entière, mesuré au centième de pixel, remplace "
         "les petits mouvements irréguliers. Disponible avec DistilDRBA Mouvement et avec le warp standard "
         "de RIFE. Les images qui utilisent Garder les poses gardent leur propre warp."},
-    Entry{"Estimate motion at 720p", "Estimer le mouvement en 720p"},
-    Entry{"RIFE and the DistilDRBA Motion variant can estimate motion on a 720p copy. This saves GPU time "
-          "above 720p, with less precise fine motion. The warp keeps the working image size.",
-          "RIFE et la variante DistilDRBA Mouvement peuvent estimer le mouvement sur une copie 720p. "
-          "Au-delà de 720p, cela économise du temps GPU au prix d'un mouvement fin moins précis. "
-          "Le warp conserve la résolution de travail."},
-    Entry{"Lighter RIFE on fast motion (half size)", "RIFE allégé sur les mouvements rapides (demi-taille)"},
     Entry{"Fewer RIFE passes on fast motion", "Moins de passes RIFE sur les mouvements rapides"},
     Entry{"Long pans are made faster by reusing the middle in-between frame for its neighbors, which are "
           "then a little less accurate. A trial. Speed: up to +30 % on long pans. Quality impact: minor "
@@ -117,11 +114,6 @@ constexpr std::array kImageTabs{
           "voisines, alors un peu moins justes. Un essai. Vitesse : jusqu'à +30 % sur les longs "
           "panoramiques. Impact sur la qualité : perte mineure. Recommandé : désactivé. RIFE avec Garder les "
           "poses seulement."},
-    Entry{"On fast pairs, some RIFE passes estimate motion at half size. This saves time at the cost of less "
-          "precise motion. It does not speed up calm pairs. Recommended: off.",
-          "Sur les paires rapides, certaines passes RIFE estiment le mouvement à demi-taille. Cela économise "
-          "du temps avec un mouvement moins précis. Les paires calmes gardent leur coût. Recommandé : "
-          "désactivé."},
     Entry{
         "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
         "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE up to ×5, heavier above. "
@@ -138,16 +130,16 @@ constexpr std::array kImageTabs{
           "NVIDIA RTX."},
     Entry{
         "Adds frames between the video's own frames for smoother motion, as many as the display and the "
-        "graphics card allow. DistilDRBA v2 lite keeps the rhythm of the animation; RIFE 4.22 lite is the "
-        "lightest; RIFE 4.25 is the most precise RIFE.",
+        "graphics card allow. Listed roughly from lightest to heaviest; each model has its strengths, the "
+        "heaviest "
+        "is not best everywhere.",
         "Ajoute des images entre celles de la vidéo pour un mouvement plus fluide, autant que l'écran et la "
-        "carte graphique le permettent. DistilDRBA v2 lite garde le rythme de l'animation ; RIFE 4.22 lite "
-        "est le plus léger ; RIFE 4.25 est le RIFE le plus précis."},
+        "carte graphique le permettent. Rangés à peu près du plus léger au plus lourd ; chaque modèle a ses "
+        "forces, le plus lourd n'est pas le meilleur partout."},
     Entry{"High", "Élevé"},
     Entry{"GMFSS motion at half size", "Mouvement de GMFSS à demi-taille"},
     Entry{"GMFSS (pair)", "GMFSS (paire)"},
     Entry{"GMFSS (fusion)", "GMFSS (fusion)"},
-    Entry{"Keep poses (DRBA) with RIFE", "Garder les poses (DRBA) avec RIFE"},
     Entry{"Multiplier", "Multiplicateur"},
     Entry{"No interpolation model found: put a RIFE model in the models folder.",
           "Aucun modèle d'interpolation trouvé : placez un modèle RIFE dans le dossier des modèles."},
@@ -184,12 +176,17 @@ constexpr std::array kImageTabs{
           "Au-delà de ×5, DistilDRBA calcule plus que RIFE : RIFE 4.22 lite est plus léger."},
     Entry{"RIFE model", "Modèle RIFE"},
     Entry{"Resolution", "Résolution"},
-    Entry{"SPAN precision", "Précision de SPAN"},
-    Entry{"Smooth held drawings", "Lisser les dessins tenus"},
-    Entry{"RIFE can make a drawing held for 2 to 6 frames glide into the next one. This changes the timing "
-          "of the animation and needs more frames read ahead. It replaces Keep poses.",
-          "RIFE peut faire glisser un dessin tenu de 2 à 6 images vers le dessin suivant. Cela change "
-          "le rythme de l'animation et demande de lire plus d'images en avance. Remplace Garder les poses."},
+    Entry{"Precision", "Précision"},
+    Entry{"FP16 where invisible", "FP16 là où rien ne se voit"},
+    Entry{
+        "Reduced precision where the player finds no visible difference, full precision elsewhere. Up to "
+        "about 2× faster; none with the current SPAN models. Recommended.",
+        "Précision réduite là où le lecteur ne trouve aucune différence visible, pleine précision ailleurs. "
+        "Jusqu'à environ 2× plus rapide ; rien avec les modèles SPAN actuels. Recommandé."},
+    Entry{"Full precision everywhere. Only if you see banding or artifacts.",
+          "Pleine précision partout. Seulement si vous voyez des aplats en escalier ou des défauts."},
+    Entry{"How precisely the Vulkan engine computes the networks.",
+          "La précision avec laquelle le moteur Vulkan calcule les réseaux."},
     Entry{"Source (no downscale)", "Source (sans réduction)"},
     Entry{"Source, no downscale ({})", "Source, sans réduction ({})"},
     Entry{"Fixed ({})", "Fixe ({})"},

@@ -29,6 +29,7 @@
 #include "app/play/session/resume.h"
 #include "app/play/session/user_keys.h"
 #include "app/play/settings/paths.h"
+#include "app/play/ui/build_history.h"
 #include "app/play/ui/build_progress.h"
 #include "app/play/ui/chain_notices.h"
 #include "app/play/ui/controls.h"
@@ -85,13 +86,35 @@ bool keep_drop(const SDL_Event& event, std::optional<std::filesystem::path>& dro
   return true;
 }
 
+// Une préparation plus courte n'est pas mesurée : un moteur repris tel quel, dont la durée ne dirait rien
+// de la prochaine construction.
+constexpr double kMeasuredBuildS = 3.0;
+
+// Le titre de l'écran de préparation, avec ce qu'il reste : le temps restant quand cette machine a déjà
+// préparé ce modèle, une durée approximative la première fois, et au-delà de la durée attendue le temps
+// écoulé plutôt qu'un chiffre inventé.
+i18n::Translated preparation_label(const EngineLabel& engine, const BuildProgress& progress,
+                                   std::int64_t now) {
+  const auto clock = [](std::int64_t s) { return format_clock(s * 1'000'000, 0); };
+  const double elapsed = progress.elapsed_seconds(now);
+  const double left = progress.expected_seconds() - elapsed;
+  if (left <= 0.0)
+    return i18n::ui_tr_format("Preparing engine {} · taking longer than usual, {} elapsed", engine.name,
+                              clock(static_cast<std::int64_t>(elapsed)));
+  if (!engine.expected_known)
+    return i18n::ui_tr_format("Preparing engine {} · first time, about {}", engine.name,
+                              clock(shown_remaining_seconds(progress.expected_seconds())));
+  return i18n::ui_tr_format("Preparing engine {} · about {} left", engine.name,
+                            clock(shown_remaining_seconds(left)));
+}
+
 // Tours d'attente de main pendant la construction d'un moteur : la fenêtre reste vivante et la
 // superposition montre la préparation. Rien si l'utilisateur ferme la fenêtre ou quitte (q) ; Tab
 // montre les détails (details, repris ensuite par les statistiques de la lecture).
 std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
     EngineBuild& build, PlaceboScreen& screen, PlayerUi& ui, const EngineLabel& engine, bool& details,
     SnapshotPlan& snapshot, std::optional<std::filesystem::path>& dropped_video,
-    const std::filesystem::path& current, LoadingChange& loading) {
+    const std::filesystem::path& current, LoadingChange& loading, std::optional<double>& built_s) {
   const core::KeyMap& keys = configured_keys();
   const std::int64_t started = host_now_us();
   BuildProgress progress(engine.expected_s, started);
@@ -100,6 +123,7 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
   bool watch_now = false;
   bool open_settings = false;  // le bouton « Paramètres » de l'écran de préparation
   bool show_failed = false;    // une ligne de journal, pas une toutes les 100 ms
+  bool from_cache = false;     // repris du cache : rien à mesurer pour la prochaine fois
   while (true) {
     if (std::exchange(open_settings, false)) actions.emplace_back(ToggleSettings{});
     if (watch_now) {
@@ -129,18 +153,21 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
     actions.clear();
     if (auto result = build.result()) {
       if (!*result) return std::unexpected(std::move(result->error()));
-      log_channel("app")->info("moteur {} prêt en {:.1f} s (construction prévue {:.0f} s)", engine.name,
-                               progress.elapsed_seconds(host_now_us()), engine.expected_s);
+      const double took = progress.elapsed_seconds(host_now_us());
+      log_channel("app")->info("moteur {} prêt en {:.1f} s (construction prévue {:.0f} s)", engine.name, took,
+                               engine.expected_s);
+      if (!from_cache && took >= kMeasuredBuildS) built_s = took;
       return std::optional(std::move(**result));
     }
     const EngineBuild::Status status = build.status();
+    from_cache = from_cache || status.stage == "Engine in cache";
     progress.marker(status.fraction);
     const std::int64_t now = host_now_us();
     if (now - started >= kQuietBuildUs) {
       snapshot.maybe(screen, started);
       const auto seconds = [](double s) { return format_clock(static_cast<std::int64_t>(s * 1e6), 0); };
       const PrepareView view{
-          .label = i18n::ui_tr_format("Preparing engine {}", engine.name),
+          .label = preparation_label(engine, progress, now),
           .fraction = progress.overdue(now) ? std::nullopt : std::optional(progress.fraction(now)),
           .details = {build_stage_text(status.stage),
                       i18n::tr_format("elapsed {} · expected ~{}", seconds(progress.elapsed_seconds(now)),
@@ -261,6 +288,14 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   label.backend = backend.capabilities().name;
   label.expected_s = expected_build_seconds(p.paths.engines, onnx, std::int64_t{label.width} * label.height,
                                             label.first_build_s);
+  const BuildKey key{.model = core::to_utf8(onnx.filename()),
+                     .width = label.width,
+                     .height = label.height,
+                     .backend = label.backend};
+  if (const auto measured = recorded_build_seconds(read_build_history(p.paths.engines), key)) {
+    label.expected_s = *measured;
+    label.expected_known = true;
+  }
   // Un moteur repris du cache que le runtime refuse au chargement (pilote mis à jour ou changé, plan abîmé
   // sans changer de taille) est mis de côté et reconstruit une fois : sans cela, « Réessayer » rendrait le
   // même fichier à chaque ouverture, jusqu'à un effacement du cache à la main (C05-01).
@@ -277,8 +312,10 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
         .wake_context = &ready});
     if (!build) return std::unexpected(std::move(build.error()));
     note_crash_stage(std::format("construction du moteur {} ({})", label.name, label.backend));
+    std::optional<double> built_s;
     auto artifact = wait_engine(**build, p.screen, p.ui, label, p.details, p.snapshot, p.dropped_video,
-                                p.options.file, p.loading);
+                                p.options.file, p.loading, built_s);
+    if (artifact && *artifact && built_s) record_build(p.paths.engines, key, *built_s);
     if (!artifact) return std::unexpected(std::move(artifact.error()));
     if (!*artifact) return std::nullopt;  // fenêtre fermée pendant la construction
     log_channel("app")->info("moteur {} {}", label.name, core::to_utf8((*artifact)->path.filename()));
@@ -590,9 +627,10 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
 
 namespace {
 
-std::uint32_t warp_trials(const PlaySettings& settings, int order_factor) {
+// Le warp compact : réservé à la RTX 4070 Ti (chain/plan/reference_card.h).
+std::uint32_t warp_trials(const PlaySettings& settings, int order_factor, bool reference_card) {
   const bool packed_warp =
-      settings.experimental.packed_warp && settings.motion_engine == MotionEngine::Rife && order_factor >= 3;
+      reference_card && settings.motion_engine == MotionEngine::Rife && order_factor >= 3;
   const bool pose_field = settings.experimental.pose_field && settings.motion_engine == MotionEngine::Rife;
   return (packed_warp ? gpu::kTrialPackedWarp : 0U) | (pose_field ? gpu::kTrialPoseField : 0U);
 }
@@ -600,13 +638,15 @@ std::uint32_t warp_trials(const PlaySettings& settings, int order_factor) {
 }  // namespace
 
 // Ce que le backend de la chaîne reçoit du lecteur, options d'essai comprises (--profile-dispatches…).
-gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int order_factor) {
+gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int order_factor,
+                                    bool reference_card) {
   const ExperimentalSettings& trials = settings.experimental;
   return {.render = &p.screen.device(),
           .cache_dir = p.paths.engines,
           .log = backend_log(),
           .profile_dispatches = p.options.profile_dispatches,
-          .trials = warp_trials(settings, order_factor) | (p.options.rife_hwc8 ? gpu::kTrialRifeHwc8 : 0U) |
+          .trials = warp_trials(settings, order_factor, reference_card) |
+                    (p.options.rife_hwc8 ? gpu::kTrialRifeHwc8 : 0U) |
                     (p.options.span_native_edges ? gpu::kTrialSpanNative : 0U) |
                     (span_package_research(p.options) ? gpu::kTrialSpanFp8NativeBlocks : 0U) |
                     (p.options.rife_native ? gpu::kTrialRifeNative : 0U) |
@@ -614,7 +654,7 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
                     (p.options.gmfss_native ? gpu::kTrialGmfssNative : 0U) |
                     (p.options.gmfss_feature_reuse ? gpu::kTrialGmfssFeatureReuse : 0U) |
                     (trials.gmflow_fast ? gpu::kTrialGmflowFast : 0U) |
-                    (trials.gmfss_direct_splats ? gpu::kTrialGmfssDirectSplats : 0U) |
+                    (reference_card ? gpu::kTrialGmfssDirectSplats : 0U) |
                     (p.options.tfix_native ? gpu::kTrialTfixNative : 0U) |
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
                     (trials.drba_native_tail ? 0U : gpu::kDisableDrbaNativeTail) |

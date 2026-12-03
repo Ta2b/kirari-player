@@ -25,7 +25,7 @@ TEST_CASE("Dossiers d'ajp : repris une fois, réglages et moteurs compris", "[ap
   const fs::path legacy = root / "ajp" / "ajp";
   const fs::path target = root / "kirari";
   fs::create_directories(legacy / "engines");
-  std::ofstream(legacy / "play.toml") << "[image]\n";
+  std::ofstream(legacy / "play.toml") << "";
   std::ofstream(legacy / "engines" / "span.plan") << "plan";
   fs::create_directories(target);  // SDL_GetPrefPath vient de le créer, vide
   std::vector<std::string> said;

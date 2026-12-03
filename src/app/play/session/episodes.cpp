@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/session/folder_scan.h"
 #include "app/play/system/default_player.h"
 #include "core/text.h"
 #include "prepare/utf8.h"
@@ -20,9 +21,6 @@ namespace kirari::app::play {
 // --- Mots du nom : numéro, bonus, version ---
 
 namespace {
-
-// B35-07 : entrées lues au plus dans le dossier de la vidéo, pour trouver l'épisode voisin.
-constexpr std::size_t kMaxScannedEntries = 5000;
 
 bool digit(char c) {
   return std::isdigit(static_cast<unsigned char>(c)) != 0;

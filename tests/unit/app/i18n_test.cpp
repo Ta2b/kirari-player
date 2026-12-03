@@ -158,7 +158,7 @@ TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "
   // erreurs internes de chargement, fichier .desktop, journaux), jamais affichés tels quels dans l'interface
   // (voir visible_error.h).
   const std::set<std::string> developer{"settings_toml.cpp",
-                                        "settings_format.cpp",
+                                        "settings_schema.cpp",
                                         "settings.cpp",
                                         "auto_bench.cpp",
                                         "backend_library.cpp",
@@ -166,6 +166,8 @@ TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "
                                         "chain_hdr.cpp",
                                         "chain_shots.cpp",
                                         "chain_setup.cpp",
+                                        "chain_facts.cpp",
+                                        "build_history.cpp",
                                         "chain_temporal.cpp",
                                         "layer_plan.cpp",
                                         "layer_stage.cpp",

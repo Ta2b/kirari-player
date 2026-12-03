@@ -536,9 +536,9 @@ jobs:
         shell: pwsh
         run: |
           $env:VCPKG_ROOT = $env:KIRARI_VCPKG
-          # Sous Windows, la release lie le backend sans CUTLASS.
+          # Sous Windows comme sous Linux, la release lie le backend avec les noyaux CUTLASS du SPAN FP8.
           cmake --preset windows-rtx "-DKIRARI_TENSORRT_ROOT=$env:KIRARI_TENSORRT_ROOT" "-DKIRARI_CUDA_ARCHITECTURES=89-real" `
-            -DKIRARI_WITH_SPAN_FP8=OFF `
+            -DKIRARI_WITH_SPAN_FP8=ON -DKIRARI_WITH_SPAN_FP16=OFF `
             "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$env:KIRARI_VCPKG_BUILDTREES" `
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
             -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
@@ -554,7 +554,7 @@ jobs:
         shell: pwsh
         run: |
           cmake --build --preset windows-rtx --target kirari_backend_tensorrt -- -k 0
-          if ($LASTEXITCODE -ne 0) { throw "construction du backend TensorRT sans CUTLASS" }
+          if ($LASTEXITCODE -ne 0) { throw "construction du backend TensorRT livré" }
       # Seulement ce qui dépend de CUDA : le module NVIDIA, SPAN FP8 et leurs tests. Le lecteur et ses autres tests ne
       # changent pas avec KIRARI_WITH_CUDA (aucune garde dans src/app ni tests/unit/app) : la tâche `windows` les
       # construit déjà sous MSVC. Les dossiers « <chemin>/all » sont les cibles de Ninja par dossier.
@@ -562,9 +562,9 @@ jobs:
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
         run: |
-          # Réutiliser les objets du backend qui ne dépendent pas de CUTLASS et compiler aussi les noyaux du SPAN.
+          # Réutiliser les objets du backend livré et compiler aussi les noyaux SPAN FP16 natifs (pas encore livrés).
           $env:VCPKG_ROOT = $env:KIRARI_VCPKG
-          cmake --preset windows-rtx -DKIRARI_WITH_SPAN_FP8=ON
+          cmake --preset windows-rtx -DKIRARI_WITH_SPAN_FP8=ON -DKIRARI_WITH_SPAN_FP16=ON
           if ($LASTEXITCODE -ne 0) { throw "configuration avec CUTLASS" }
           $targets = @('src/gpu/nvidia/all', 'src/gpu/span_fp8/all')
           foreach ($dir in 'backend_tensorrt', 'backend_span_fp8_kernels', 'gpu_span_fp8') {

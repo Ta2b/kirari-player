@@ -37,23 +37,13 @@ TEST_CASE("le mode Performance dit pourquoi il manque, et ce qu'il faut faire", 
                                                          .tensorrt_present = true});
   CHECK(other.contains("installé"));
   CHECK(other.contains("choisissez TensorRT"));
-  // TensorRT en service, mais la carte n'est pas une Ada (sur un système où le mode existe : sous Windows,
-  // system_pending vaut true par défaut).
+  // TensorRT en service, mais la carte n'est pas une Ada.
   const std::string old = span_fp8_unavailable_reason({.backend_name = "tensorrt",
                                                        .gpu_name = "NVIDIA GeForce RTX 3060",
                                                        .vendor = GpuVendor::Nvidia,
-                                                       .tensorrt_present = true,
-                                                       .system_pending = false});
+                                                       .tensorrt_present = true});
   CHECK(old.contains("RTX 3060"));
   CHECK(old.contains("RTX 40"));
-  // Sous Windows, les noyaux ne sont pas encore construits : la phrase ne blâme pas la carte (B02-09).
-  const std::string windows = span_fp8_unavailable_reason({.backend_name = "tensorrt",
-                                                           .gpu_name = "NVIDIA GeForce RTX 4070 Ti",
-                                                           .vendor = GpuVendor::Nvidia,
-                                                           .tensorrt_present = true,
-                                                           .system_pending = true});
-  CHECK(windows.contains("Windows"));
-  CHECK_FALSE(windows.contains("RTX 40"));
   // Une carte AMD ou Intel : ni installer ni choisir TensorRT n'y changerait rien, la phrase ne le demande
   // pas.
   for (const GpuVendor vendor : {GpuVendor::Amd, GpuVendor::Intel}) {
