@@ -61,12 +61,19 @@ bool size_valid(int height, int width) {
          width <= 3840;
 }
 
-std::optional<std::string> read_size(std::string_view rest, GmfssPairManifest& manifest) {
+// Le mouvement réduit tient dans la fusion, en multiples de 32 ; 0 × 0 : pas de réduction.
+bool motion_valid(const GmfssPairManifest& m) {
+  if (m.motion_height == 0 && m.motion_width == 0) return true;
+  return m.motion_height >= 32 && m.motion_width >= 32 && m.motion_height % 32 == 0 &&
+         m.motion_width % 32 == 0 && m.motion_height <= m.height && m.motion_width <= m.width;
+}
+
+std::optional<std::string> read_size(std::string_view rest, int& height, int& width) {
   const std::size_t gap = rest.find(' ');
   const std::string_view hs = rest.substr(0, gap);
   const std::string_view ws = gap == std::string_view::npos ? std::string_view() : rest.substr(gap + 1);
-  const auto h = std::from_chars(hs.data(), hs.data() + hs.size(), manifest.height);
-  const auto w = std::from_chars(ws.data(), ws.data() + ws.size(), manifest.width);
+  const auto h = std::from_chars(hs.data(), hs.data() + hs.size(), height);
+  const auto w = std::from_chars(ws.data(), ws.data() + ws.size(), width);
   if (h.ec != std::errc{} || w.ec != std::errc{} || h.ptr != hs.data() + hs.size() ||
       w.ptr != ws.data() + ws.size())
     return "taille illisible";
@@ -86,8 +93,10 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
     if (rest != "1") return "version " + std::string(rest);
     seen.header = true;
   } else if (key == "size") {
-    if (auto problem = read_size(rest, manifest)) return problem;
+    if (auto problem = read_size(rest, manifest.height, manifest.width)) return problem;
     seen.size = true;
+  } else if (key == "motion") {
+    if (auto problem = read_size(rest, manifest.motion_height, manifest.motion_width)) return problem;
   } else if (key == "piece") {
     if (!is_piece_file_name(rest)) return "morceau « " + std::string(rest) + " »";
     manifest.pieces.emplace_back(rest);
@@ -153,6 +162,8 @@ std::expected<std::vector<std::byte>, Refusal> gmfss_flow_piece(std::span<const 
 std::string format_gmfss_pair_manifest(const GmfssPairManifest& manifest) {
   std::string text = std::format("{} 1\n", kHeader);
   text += std::format("size {} {}\n", manifest.height, manifest.width);
+  if (manifest.motion_height > 0)
+    text += std::format("motion {} {}\n", manifest.motion_height, manifest.motion_width);
   for (const std::string& piece : manifest.pieces) text += std::format("piece {}\n", piece);
   text += format_sizes(manifest.sizes);
   text += format_digests(manifest.digests);
@@ -181,6 +192,7 @@ std::expected<GmfssPairManifest, Refusal> parse_gmfss_pair_manifest(std::string_
   }
   if (!seen.header || !seen.size) return bad("en-tête ou taille absents");
   if (!size_valid(manifest.height, manifest.width)) return bad("taille que les noyaux ne prennent pas");
+  if (!motion_valid(manifest)) return bad("taille du mouvement que GMFlow ne prend pas");
   if (manifest.pieces.size() != kPieces) return bad("la paire des poids et le flot attendus");
   if (manifest.sizes.size() != kPieces || manifest.digests.size() != kPieces)
     return bad("une taille et une empreinte par morceau attendues");
@@ -195,10 +207,15 @@ bool is_gmfss_pair_manifest(const std::filesystem::path& path) {
 
 std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::filesystem::path& pair,
                                                                 const std::filesystem::path& weights,
-                                                                int height, int width) {
+                                                                int height, int width, int motion_height,
+                                                                int motion_width) {
   if (!size_valid(height, width))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("GMFSS natif : fusion de {}x{}, des multiples de 32 attendus", width, height));
+  if (!motion_valid(
+          {.height = height, .width = width, .motion_height = motion_height, .motion_width = motion_width}))
+    return refuse(RefusalCode::ShapeInvalid, std::format("GMFSS natif : mouvement de {}x{} hors de la fusion",
+                                                         motion_width, motion_height));
   if (weights.parent_path() != pair.parent_path())
     return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : la paire des poids hors du dossier de la paire");
   auto sha = sha256_file_known(pair);
@@ -206,8 +223,9 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
   auto weights_sha = weights == pair ? sha : sha256_file_known(weights);
   if (!weights_sha) return std::unexpected(std::move(weights_sha.error()));
   const std::filesystem::path dir = pair.parent_path();
-  const std::string stem = std::format("{}-{}-{}x{}-{}", core::to_utf8(pair.stem()), kGmfssPairDerivation,
-                                       height, width, sha->substr(0, 16));
+  const std::string motion = motion_height > 0 ? std::format("-m{}x{}", motion_height, motion_width) : "";
+  const std::string stem = std::format("{}-{}-{}x{}{}-{}", core::to_utf8(pair.stem()), kGmfssPairDerivation,
+                                       height, width, motion, sha->substr(0, 16));
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}{}", stem, kGmfssPairExtension));
   const std::string weights_name = core::to_utf8(weights.filename());
@@ -216,6 +234,7 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
     const std::string text{std::istreambuf_iterator<char>(known), std::istreambuf_iterator<char>()};
     if (const auto parsed = parse_gmfss_pair_manifest(text);
         parsed && parsed->height == height && parsed->width == width &&
+        parsed->motion_height == motion_height && parsed->motion_width == motion_width &&
         parsed->pieces.front() == weights_name && pieces_intact(dir, *parsed))
       return manifest_path;
   }
@@ -236,6 +255,8 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
   if (error) return refuse(RefusalCode::ModelUnreadable, "GMFSS natif : taille de " + weights_name);
   const GmfssPairManifest manifest{.height = height,
                                    .width = width,
+                                   .motion_height = motion_height,
+                                   .motion_width = motion_width,
                                    .pieces = {weights_name, file},
                                    .sizes = {weights_size, flow->size()},
                                    .digests = {*weights_sha, digest},

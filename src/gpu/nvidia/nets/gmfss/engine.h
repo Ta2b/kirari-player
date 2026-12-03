@@ -167,9 +167,10 @@ class GmfssPairEngine final : public Engine {
   static std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> load(
       nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const GmfssFusedKey& key,
       const prepare::GmfssPairCut& cut, const std::shared_ptr<SharedActivations>& shared, bool feature_reuse);
+  // motion_height × motion_width : la taille où GMFlow estime le mouvement (0 : celle du graphe).
   static std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> load_direct(
       std::span<const std::byte> pair, const prepare::GmfssPairNets& nets, int height, int width,
-      cudaStream_t stream, bool feature_reuse, bool fast);
+      cudaStream_t stream, bool feature_reuse, bool fast, int motion_height = 0, int motion_width = 0);
   ~GmfssPairEngine() override;
   GmfssPairEngine(const GmfssPairEngine&) = delete;
   GmfssPairEngine& operator=(const GmfssPairEngine&) = delete;
