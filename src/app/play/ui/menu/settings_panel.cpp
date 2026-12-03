@@ -297,7 +297,7 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
     // Le bouton Exporter, calé à droite du pied : visible sans faire défiler la page (D16).
     if (kPages[static_cast<std::size_t>(page_)].id == Page::Export && export_->ready) {
       const char* label =
-          export_->ready->replace ? i18n::tr("Replace the file and export") : i18n::tr("Export");
+          export_->ready->replace ? i18n::tr("Replace the file and export") : i18n::tr("Start export");
       const float width = ImGui::CalcTextSize(label).x + 2.0F * ImGui::GetStyle().FramePadding.x;
       right -= width;
       ImGui::SameLine();
