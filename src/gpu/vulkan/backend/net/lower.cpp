@@ -10,6 +10,7 @@
 #include <variant>
 
 #include "gpu/vulkan/backend/net/alias.h"
+#include "gpu/vulkan/backend/net/conv_dot4.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/params.h"
@@ -194,13 +195,18 @@ void Lowerer::emit_linear(std::size_t node, std::string shader, std::vector<std:
 
 // --- Aiguillage d'un nœud ---
 
+std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const KernelChoice& choice) {
+  if (choice.variant == detail::kMatrixM8) return conv_matrix_m8(index, choice);
+  if (choice.variant == detail::kDot4Int8) return conv_dot4(index, choice);
+  return choice.variant.starts_with("coopmat") ? conv_matrix(index, choice) : conv(index, choice);
+}
+
 std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   const bool plain = choice.variant == "default";
   switch (n.op) {
     case lower::OpKind::Conv:
-      if (choice.variant == detail::kMatrixM8) return conv_matrix_m8(index, choice);
-      return choice.variant.starts_with("coopmat") ? conv_matrix(index, choice) : conv(index, choice);
+      return conv_variant(index, choice);
     case lower::OpKind::ConvTranspose:
       return conv_transpose(index, choice);
     default:

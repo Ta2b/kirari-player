@@ -76,6 +76,12 @@ bool matrix_f8_allowed(GpuFamily family);
 // tuiles INT8 restent proposées à l'autotuner partout où le pilote les annonce (Target::matrix_i8).
 bool int8_graphs_allowed(GpuFamily family);
 
+// Les mêmes graphes INT8 sans tuiles, par produits dot4 (Target::int_dot4, net/conv_dot4.h) : là où les
+// fiches donnent l'INT8 en dot4 au double du float16 empaqueté, RDNA 1 et 2 (sauf Navi 10, qui ne les
+// accélère pas) et GTX 16 (Turing sans cœurs tensoriels). Déduit des fiches, non mesuré : aucune de ces
+// cartes au banc.
+bool int8_dot4_graphs_allowed(GpuFamily family);
+
 // Permises sur une famille inconnue (puce hors des plages PCI) : proposées et vérifiées par l'autotuner,
 // jamais en tête des candidats.
 bool matrix_units_unlisted(GpuFamily family, DriverKind driver);

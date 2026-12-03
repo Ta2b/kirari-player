@@ -14,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../lower/onnx_builder.h"
+#include "gpu/vulkan/backend/net/conv_dot4.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "kernels/ref/half.h"
 #include "lower/fp8_weights.h"
@@ -222,4 +223,56 @@ TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissé
     REQUIRE(got.size() == reference.size());
     require_close(got[0], reference[0], kFp16, "coopmat_int8 contre le noyau direct");
   }
+}
+
+TEST_CASE("Réseau : variante dot4_int8 proposée sur produits dot4 et égale au noyau direct",
+          "[vk_backend][net][int8]") {
+  NetRig rig = make_net_rig();
+  const kirari::lower::Graph graph =
+      build(int8_chain(true, 24));  // 24 canaux : deux paquets, le second partiel
+  const std::size_t conv = quantized_conv(graph);
+  vk::net::Target target = rig.target;
+  target.f16_storage = true;
+  target.int_dot4 = false;
+  CHECK_FALSE(has_variant(require_value(vk::net::candidates(graph, conv, target)), "dot4_int8"));
+  target.int_dot4 = true;
+  const auto options = require_value(vk::net::candidates(graph, conv, target));
+  REQUIRE(has_variant(options, "dot4_int8"));
+  CHECK(options.front().variant == "direct");
+  // Poids : les 16 canaux d'entrée d'un canal de sortie se suivent.
+  const std::vector<std::byte> matrix = [] {
+    std::vector<std::byte> m(std::size_t{2} * 32 * 16);
+    for (std::size_t k = 0; k < m.size(); ++k) m[k] = static_cast<std::byte>(k % 251);
+    return m;
+  }();
+  const std::vector<std::byte> packed = vk::net::detail::dot4_weights(matrix, 2, 32, 16);
+  CHECK(packed[((((1 * 2) + 1) * 16 + 5) * 16) + 3] == matrix[(((1 * 32) + 19) * 16) + 5]);
+
+  // Sur un appareil qui a les produits dot4 (lavapipe les a, sans les accélérer) : chaque réglage rend ce que
+  // rend le noyau direct sur la même entrée.
+  if (!rig.context->caps().enabled.integer_dot_product || !rig.target.f16_storage) {
+    WARN("pas de produits dot4 sur " << rig.context->caps().device_name);
+    return;
+  }
+  rig.target.int_dot4 = true;
+  const vk::net::Target& device = rig.target;
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F16, {1, 24, 10, 12}, 86)}};
+  const std::vector<vk::net::KernelChoice> defaults = require_value(vk::net::default_choices(graph, device));
+  const std::vector<kirari::lower::Value> reference = run_on_device(rig, graph, inputs, defaults);
+  std::size_t tried = 0;
+  for (const vk::net::KernelChoice& option : require_value(vk::net::candidates(graph, conv, device))) {
+    if (option.variant != "dot4_int8") continue;
+    std::vector<vk::net::KernelChoice> with = defaults;
+    with[conv] = option;
+    const vk::net::Program program = require_value(vk::net::lower(graph, with, device));
+    CHECK(std::ranges::any_of(
+        program.dispatches, [](const vk::net::Dispatch& d) { return d.shader == "net_conv_dot4_int8_f16"; }));
+    const std::vector<kirari::lower::Value> got = run_on_device(rig, graph, inputs, with);
+    REQUIRE(got.size() == reference.size());
+    INFO("réglage " << option.tuning[0] << " × " << option.tuning[1]);
+    require_close(got[0], reference[0], kFp16, "dot4_int8 contre le noyau direct");
+    ++tried;
+  }
+  CHECK(tried > 0);
 }
