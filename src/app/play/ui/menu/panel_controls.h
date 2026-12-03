@@ -46,12 +46,13 @@ class BoldIf {
 };
 
 // Le clic droit sur le dernier élément, quand sa valeur n'est plus celle par défaut : « Rétablir la valeur
-// par défaut ». Rend vrai si la valeur a été rétablie.
+// par défaut ». Rend vrai si la valeur a été rétablie. popup nomme le menu quand le dernier élément n'a pas
+// d'identifiant (un groupe, comme les boutons de segmented) : sans lui, ImGui le refuse.
 template <class T>
-bool reset_on_right_click(T& value, const T& reference) {
+bool reset_on_right_click(T& value, const T& reference, const char* popup = nullptr) {
   if (value == reference) return false;
   bool reset = false;
-  if (ImGui::BeginPopupContextItem()) {
+  if (ImGui::BeginPopupContextItem(popup)) {
     if (ImGui::MenuItem(i18n::tr("Reset to default"))) {
       value = reference;
       reset = true;
@@ -189,7 +190,8 @@ bool choice(const char* label, T& value, const std::type_identity_t<T>& referenc
   }
   ImGui::EndDisabled();
   if (changed) value = options[static_cast<std::size_t>(at)].value;
-  if (!disabled) changed = reset_on_right_click(value, reference) || changed;
+  if (!disabled)
+    changed = reset_on_right_click(value, reference, (std::string(label) + "##reset").c_str()) || changed;
   std::array<ChoiceLine, 16> lines{};
   std::size_t count = 0;
   for (const Option<T>& option : options)
