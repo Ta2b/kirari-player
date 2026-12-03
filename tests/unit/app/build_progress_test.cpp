@@ -54,6 +54,17 @@ TEST_CASE("Le décompte part de la durée attendue puis suit la vitesse observé
   CHECK(progress.remaining_seconds(60 * kS) == 0.0);
 }
 
+TEST_CASE("Les étapes du constructeur Vulkan font suivre la barre et le décompte", "[app][build]") {
+  BuildProgress progress(60.0, 0);
+  progress.marker(0.40F, "noyaux : 12 / 37");
+  CHECK(progress.stepped());
+  // 150 s réelles contre 60 attendues : au double du temps prévu, la barre dit toujours l'étape.
+  CHECK_THAT(progress.fraction(120 * kS), WithinAbs(0.40, 1e-6));
+  CHECK(progress.remaining_seconds(120 * kS) > 0.0);
+  CHECK(build_stage_text("noyaux : 12 / 37") == "Measuring kernels");
+  CHECK(build_stage_text("porte : 2 / 3") == "Checking quality");
+}
+
 TEST_CASE("Seuls les repères sûrs de trtexec servent de plancher", "[app][build]") {
   BuildProgress progress(100.0, 0);
   progress.marker(0.10F);  // fin de la lecture du modèle
