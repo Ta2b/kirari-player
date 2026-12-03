@@ -61,7 +61,6 @@ constexpr std::array kMenuTexts{
     Entry{"the display has no VRR", "l'écran n'a pas de VRR"},
     Entry{"RIFE or DistilDRBA only", "RIFE ou DistilDRBA seulement"},
     Entry{"RIFE with Keep poses only", "RIFE avec « Garder les poses » seulement"},
-    Entry{"the working image is already 720p or smaller", "l'image de travail fait déjà 720p ou moins"},
     Entry{"Bright", "Lumineux"},
     Entry{"Auto (follows the system)", "Auto (suit le système)"},
     Entry{"the graphics card changes", "la carte graphique change"},
@@ -216,7 +215,27 @@ constexpr std::array kMenuTexts{
         "beaucoup la qualité : le mouvement est estimé sur 360 lignes, où il se perd et laisse des défauts, "
         "surtout sur les textes. Si GMFSS ne tient pas la cadence, un modèle plus léger vaut mieux que son "
         "mouvement réduit de moitié."},
+    Entry{"Motion precision", "Précision du mouvement"},
+    Entry{"Full", "Pleine"},
+    Entry{"720p", "720p"},
+    Entry{"720p, lighter on fast motion", "720p, plus léger sur les mouvements rapides"},
+    Entry{"Motion is estimated at the working size: the most precise. Recommended.",
+          "Le mouvement est estimé à la taille de travail : le plus précis. Recommandé."},
+    Entry{
+        "Motion is estimated on a 720p copy for every pair; the warp keeps the working size. Saves GPU "
+        "time, with less precise fine motion; slow pans can waver.",
+        "Le mouvement est estimé sur une copie 720p pour chaque paire ; le warp garde la taille de travail. "
+        "Économise du temps GPU, avec un mouvement fin moins précis ; les panoramiques lents peuvent "
+        "onduler."},
+    Entry{"As 720p, and fast pairs are estimated at half that size. Saves more on fast motion, where the "
+          "loss shows in playback. RIFE only.",
+          "Comme 720p, et les paires rapides sont estimées à la moitié de cette taille. Économise davantage "
+          "sur les mouvements rapides, où la perte se voit en lecture. RIFE seulement."},
+    Entry{"The size at which RIFE and DistilDRBA estimate motion. Only above 720p of work.",
+          "La taille à laquelle RIFE et DistilDRBA estiment le mouvement. Seulement au-delà de 720p de "
+          "travail."},
     Entry{"working resolution below 720p", "résolution de travail sous 720p"},
+    Entry{"working resolution of 720p or below", "résolution de travail de 720p ou moins"},
     Entry{"Uses GMFSS for every interpolated frame. Heavier than RIFE: on a mid-range card it may not keep "
           "up in "
           "real time (a message says so); DistilDRBA does. NVIDIA RTX (TensorRT) only.",
