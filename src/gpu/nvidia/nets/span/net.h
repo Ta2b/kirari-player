@@ -89,7 +89,7 @@ struct SpanFp8Weights {
   SpanNativeSums sums = SpanNativeSums::F16;
   // FP16 natif seulement : le corps en bandes de band lignes de demi-résolution (docs/moteurs.md,
   // « Bandes ») ; ce qu'une couche lit tient encore en L2. 0 : chaque couche sur l'image entière ;
-  // kBandAuto : 128 lignes si le L2 de la carte les tient, 64 sinon (auto_band, nets/span/native16.cu) ;
+  // kBandAuto : le plus de lignes que le L2 de la carte tient (auto_band, nets/span/native16.cu) ;
   // kirari_span_fp8_run --band N au banc. Les bandes ne changent aucune somme, seulement l'ordre des tuiles.
   static constexpr int kBandAuto = -1;
   int band = kBandAuto;
