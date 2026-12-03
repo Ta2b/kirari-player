@@ -94,22 +94,21 @@ bool keep_drop(const SDL_Event& event, std::optional<std::filesystem::path>& dro
 // de la prochaine construction.
 constexpr double kMeasuredBuildS = 3.0;
 
-// Le titre de l'écran de préparation, avec ce qu'il reste : le temps restant quand cette machine a déjà
-// préparé ce modèle, une durée approximative la première fois, et au-delà de la durée attendue le temps
-// écoulé plutôt qu'un chiffre inventé.
+// Le titre de l'écran de préparation, avec un décompte (BuildProgress::remaining_seconds) : il se corrige
+// sur la vitesse observée quand TensorRT dit ses étapes. Décompte épuisé : « finalisation » si les étapes
+// avancent encore, sinon le temps écoulé plutôt qu'un chiffre inventé.
 i18n::Translated preparation_text(const EngineLabel& engine, const BuildProgress& progress,
                                   std::int64_t now) {
   const auto clock = [](std::int64_t s) { return format_clock(s * 1'000'000, 0); };
-  const double elapsed = progress.elapsed_seconds(now);
-  const double left = progress.expected_seconds() - elapsed;
-  if (left <= 0.0)
+  const std::int64_t left = shown_remaining_seconds(progress.remaining_seconds(now));
+  if (left <= 0 && progress.stepped())
+    return i18n::ui_tr_format("Preparing engine {} · finishing", engine.name);
+  if (left <= 0)
     return i18n::ui_tr_format("Preparing engine {} · taking longer than usual, {} elapsed", engine.name,
-                              clock(static_cast<std::int64_t>(elapsed)));
+                              clock(static_cast<std::int64_t>(progress.elapsed_seconds(now))));
   if (!engine.expected_known)
-    return i18n::ui_tr_format("Preparing engine {} · first time, about {}", engine.name,
-                              clock(shown_remaining_seconds(progress.expected_seconds())));
-  return i18n::ui_tr_format("Preparing engine {} · about {} left", engine.name,
-                            clock(shown_remaining_seconds(left)));
+    return i18n::ui_tr_format("Preparing engine {} · first time, about {} left", engine.name, clock(left));
+  return i18n::ui_tr_format("Preparing engine {} · about {} left", engine.name, clock(left));
 }
 
 // Une étape après d'autres : son numéro devant, pour qu'une deuxième barre ne paraisse pas recommencer.
