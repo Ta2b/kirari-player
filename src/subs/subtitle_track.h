@@ -14,6 +14,7 @@
 
 #include "core/types.h"
 #include "subs/ass_library.h"
+#include "subs/srt.h"
 #include "subs/timebase.h"
 #include "subs/vsfilter_color.h"
 
@@ -47,15 +48,18 @@ class SubtitleTrack {
   // vide, trop gros ou sans section ASS reconnue.
   static std::expected<SubtitleTrack, Refusal> from_header(const AssLibrary& library,
                                                            std::string_view header);
-  // Piste texte d'un conteneur, sur l'en-tête text_track_header().
-  static std::expected<SubtitleTrack, Refusal> text(const AssLibrary& library);
+  // Piste texte d'un conteneur, sur l'en-tête text_track_header(look).
+  static std::expected<SubtitleTrack, Refusal> text(const AssLibrary& library,
+                                                    TextLook look = TextLook::Outline);
   // Script ASS ou SSA complet, en mémoire.
   static std::expected<SubtitleTrack, Refusal> from_ass(const AssLibrary& library, std::string_view script);
   // Fichier SRT complet, en mémoire.
-  static std::expected<SubtitleTrack, Refusal> from_srt(const AssLibrary& library, std::string_view file);
+  static std::expected<SubtitleTrack, Refusal> from_srt(const AssLibrary& library, std::string_view file,
+                                                        TextLook look = TextLook::Outline);
   // Fichier externe .ass, .ssa ou .srt, d'au plus kMaxScriptBytes.
   static std::expected<SubtitleTrack, Refusal> load(const AssLibrary& library,
-                                                    const std::filesystem::path& path);
+                                                    const std::filesystem::path& path,
+                                                    TextLook look = TextLook::Outline);
 
   // Ajoute un paquet ; un doublon, revu après un seek, est ignoré.
   // Refus : horodatage, durée ou taille hors de leurs bornes ; piste pleine (kMaxTrackBytes,

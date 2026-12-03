@@ -2,8 +2,10 @@
 #include "app/play/ui/menu/settings_languages.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -11,6 +13,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/tracks.h"
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 
 namespace kirari::app::play {
@@ -164,6 +167,15 @@ bool languages_page(PlaySettings& d) {
       i18n::tr("Shifts the subtitles in time when they come too early or too late. Positive: subtitles "
                "later. Keys z and x: 100 ms. Ctrl+click to type a value (up to ±30,000 ms). This session "
                "only. Recommended: 0 ms."));
+  const std::array<panel::Option<bool>, 2> looks{{
+      {false, i18n::tr("Outline"), i18n::tr("White text with a black outline, as on streaming sites.")},
+      {true, i18n::tr("Box"),
+       i18n::tr("White text on a dark band: easier to read on bright, busy pictures.")},
+  }};
+  panel::choice(i18n::tr("Text style"), d.subtitle_box, false, std::span(looks),
+                {.body = i18n::tr("For SRT files and plain text tracks; styled (ASS) subtitles keep their "
+                                  "own look. Recommended: outline."),
+                 .apply = panel::Apply::Reload});
   if (ImGui::Button(i18n::tr("Reset size and delay"))) {
     d.subtitle_scale = 1.0F;
     d.subtitle_delay_ms = 0;

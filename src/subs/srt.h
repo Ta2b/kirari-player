@@ -21,9 +21,14 @@ struct SrtCue {
 // Heures au plus dans un horodatage SRT.
 inline constexpr int kSrtMaxHours = 99;
 
-// En-tête ASS des pistes texte : un style « Default » sur 384×288, en Gandhi Sans gras
-// contourné de noir (les sous-titres d'anime de fansub), au lieu du « sans-serif » fin de FFmpeg.
-std::string_view text_track_header();
+// L'allure des sous-titres texte (SRT, pistes texte) : contour noir, ou bandeau sombre derrière le texte,
+// plus lisible sur une image claire et chargée. Les pistes ASS gardent leurs styles.
+enum class TextLook : std::uint8_t { Outline, Box };
+
+// En-tête ASS des pistes texte : un style « Default » sur 640×360, en Gandhi Sans gras
+// contourné de noir (les sous-titres d'anime de fansub), au lieu du « sans-serif » fin de FFmpeg ; ou
+// le même texte sur un bandeau (TextLook::Box).
+std::string_view text_track_header(TextLook look = TextLook::Outline);
 
 // Découpe un fichier SRT en UTF-8 (BOM et fins de ligne CRLF acceptés). Les
 // horodatages délimitent les cues, comme dans FFmpeg : un numéro collé au texte

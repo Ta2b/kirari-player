@@ -123,27 +123,44 @@ bool starts_cue(std::span<const std::string_view> lines, std::size_t i) {
 
 // --- En-tête des pistes texte ---
 
-std::string_view text_track_header() {
-  return "[Script Info]\n"
-         "ScriptType: v4.00+\n"
-         "PlayResX: 640\n"
-         "PlayResY: 360\n"
-         "ScaledBorderAndShadow: yes\n"
-         "YCbCr Matrix: None\n"
-         "\n"
-         "[V4+ Styles]\n"
-         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
-         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
-         "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-         // Le style des sous-titres français de Crunchyroll (script cr_fr : Trebuchet MS 22 sur 360 lignes,
-         // gras, contour et ombre noirs de 1, marge basse de 25), avec Gandhi Sans élargie de 5 % à la place
-         // de Trebuchet MS, propriétaire. Le lecteur joint la police (app/play/session/subtitle_fonts.h) ;
-         // sans elle, libass prend sa police par défaut.
-         "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
-         "-1,0,0,0,105,100,0,0,1,1,1,2,2,2,25,1\n"
-         "\n"
-         "[Events]\n"
-         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+namespace {
+
+constexpr std::string_view kHeaderTop =
+    "[Script Info]\n"
+    "ScriptType: v4.00+\n"
+    "PlayResX: 640\n"
+    "PlayResY: 360\n"
+    "ScaledBorderAndShadow: yes\n"
+    "YCbCr Matrix: None\n"
+    "\n"
+    "[V4+ Styles]\n"
+    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+    "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
+    "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n";
+constexpr std::string_view kEvents =
+    "\n"
+    "[Events]\n"
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+
+// Le style des sous-titres français de Crunchyroll (script cr_fr : Trebuchet MS 22 sur 360 lignes, gras,
+// contour et ombre noirs de 1, marge basse de 25), avec Gandhi Sans élargie de 5 % à la place de Trebuchet
+// MS, propriétaire. Le lecteur joint la police (app/play/session/subtitle_fonts.h) ; sans elle, libass prend
+// sa police par défaut.
+constexpr std::string_view kOutline =
+    "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
+    "-1,0,0,0,105,100,0,0,1,1,1,2,2,2,25,1\n";
+// Le bandeau : BorderStyle 3, une boîte de la couleur du contour (noir à 38 % de transparence), sa marge
+// donnée par Outline, sans ombre.
+constexpr std::string_view kBox =
+    "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H60000000,&H00000000,"
+    "-1,0,0,0,105,100,0,0,3,3,0,2,2,2,25,1\n";
+
+}  // namespace
+
+std::string_view text_track_header(TextLook look) {
+  static const std::string outline = std::format("{}{}{}", kHeaderTop, kOutline, kEvents);
+  static const std::string box = std::format("{}{}{}", kHeaderTop, kBox, kEvents);
+  return look == TextLook::Box ? box : outline;
 }
 
 // --- Découpage du fichier ---

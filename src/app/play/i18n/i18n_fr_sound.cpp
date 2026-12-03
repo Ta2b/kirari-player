@@ -27,6 +27,13 @@ constexpr std::array kSoundPage{
     Entry{"Sync playback to the display", "Caler la lecture sur l'écran"},
     Entry{"estimated", "estimée"},
     Entry{"{} channels on this device.", "{} canaux sur cet appareil."},
+    Entry{"Night mode", "Mode nuit"},
+    Entry{"Narrows the dynamic range: quiet voices come up, explosions and music come down, for late viewing "
+          "or small speakers. 5.1 and 7.1 tracks are always mixed down to the device's channels. "
+          "Recommended: off.",
+          "Resserre la dynamique : les voix faibles montent, les explosions et la musique baissent, pour "
+          "regarder tard ou sur de petits haut-parleurs. Les pistes 5.1 et 7.1 sont toujours mixées vers "
+          "les canaux de l'appareil. Recommandé : désactivé."},
 };
 
 }  // namespace

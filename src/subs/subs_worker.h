@@ -42,7 +42,7 @@ class SubsWorker {
 
  private:
   SubsWorker(AssLibrary library, SubtitleRenderer renderer, SubtitleSink& sink, AtlasReturn route,
-             std::vector<FontSubstitute> substitutes);
+             std::vector<FontSubstitute> substitutes, TextLook text_look);
 
   // Les remplacements de substitutes_ sur la piste ASS qui vient d'être choisie.
   void substitute_fonts(SubtitleTrack& track);
@@ -70,6 +70,7 @@ class SubsWorker {
   SubtitleRenderer renderer_;
   std::optional<SubtitleTrack> track_;
   std::vector<FontSubstitute> substitutes_;
+  TextLook text_look_ = TextLook::Outline;
   std::vector<std::string> attachments_;  // noms des polices jointes, en minuscules
   std::uint32_t track_id_ = 0;
   std::deque<RenderRequest> pending_;  // au plus kMaxPendingRequests

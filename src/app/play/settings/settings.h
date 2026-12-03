@@ -155,6 +155,7 @@ struct PlaySettings : ChainSettings {
   int subtitle_delay_ms = 0;
   // L'appareil de sortie audio (vide : celui du système, suivi quand il change).
   std::string audio_device;
+  bool audio_night = false;  // mode nuit : voix plus fortes, éclats plus bas (audio/shaper.h)
   // Le délai de chaque autre appareil, repris quand on y revient (P2.7) : un casque Bluetooth garde le sien,
   // que SDL ne mesure pas. Clé vide : la sortie du système. Celui de audio_device est audio_delay_ms.
   std::map<std::string, int> audio_device_delays_ms;
@@ -164,6 +165,7 @@ struct PlaySettings : ChainSettings {
   int video_latency_ms = 0;
   float volume = 1.0F;
   float subtitle_scale = 1.0F;  // taille des sous-titres
+  bool subtitle_box = false;    // sous-titres texte sur un bandeau plutôt que contournés (subs/srt.h)
   // Langues voulues à l'ouverture d'un fichier, de la plus voulue à la moins voulue (balises
   // ISO 639 : « jpn », « fre ») ; vide : les drapeaux du fichier. Une piste sans balise suit son
   // titre (« VOSTFR », « Japanese »). Valent au prochain fichier ; la barre change la piste en cours.

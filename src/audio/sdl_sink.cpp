@@ -135,6 +135,7 @@ class SdlSink final : public AudioSink {
   std::atomic<SDL_AudioDeviceID> device_{0};  // le périphérique logique du flux, lu par on_event
   std::atomic<float> gain_{1.0F};             // cible du gain, lue par le rappel postmix
   std::atomic<bool> fade_in_{false};          // le prochain tampon entre en fondu
+  std::atomic<bool> night_{false};            // mode nuit, lu par le rappel postmix
   OutputShaper shaper_;                       // au rappel postmix seul
   bool postmix_ = false;                      // le rappel postmix est posé
   double ratio_ = 1.0;
@@ -193,7 +194,8 @@ void SdlSink::shape(const SDL_AudioSpec& spec, float* buffer, int bytes) {
                    .sample_rate = spec.freq,
                    .gain = gain_.load(),
                    .fade_in = fade_in_.exchange(false),
-                   .force_limit = spec.channels != format_.channels});
+                   .force_limit = spec.channels != format_.channels,
+                   .night = night_.load()});
 }
 
 // --- Ouverture et réouverture ---
@@ -201,6 +203,7 @@ void SdlSink::shape(const SDL_AudioSpec& spec, float* buffer, int bytes) {
 // Journal : la file dormante dit pourquoi, une fois ; le lecteur l'annonce et réessaie (B16-01).
 std::expected<void, Refusal> SdlSink::open(const OutputRequest& request) {
   request_ = request;
+  night_.store(request.night);
   const std::shared_ptr<spdlog::logger> log = make_logger();
   // L'appareil choisi s'il existe encore, sinon le défaut du système (suivi par SDL quand il change).
   SDL_AudioDeviceID device_id = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
