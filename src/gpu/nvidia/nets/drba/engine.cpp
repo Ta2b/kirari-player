@@ -111,8 +111,8 @@ void DrbaFusedEngine::set_layout() {
 std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_cuda(
     const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
     const std::array<RifeNativePiece, 4>& recipe, bool ada) {
-  if (!shared || key.width != 1920 || key.height != 1088 || key.plan.tail != 4)
-    return refuse(RefusalCode::ShapeInvalid, "DistilDRBA CUDA direct : plan 1920×1088 à réduction 4 attendu");
+  if (!shared) return refuse(RefusalCode::GraphInvalid, "DistilDRBA CUDA direct : zone d'activation absente");
+  if (key.width != 1920 || key.height != 1088 || key.plan.tail != 4) return load_generic(key, shared, recipe);
   auto engine = std::unique_ptr<DrbaFusedEngine>(new DrbaFusedEngine());
   engine->plan_ = key.plan;
   engine->height_ = key.height;
@@ -145,6 +145,115 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_c
   engine->scratch_offset_ = engine->scratch_offset_for(*shared);
   if (auto ok = engine->use_zone(shared); !ok) return std::unexpected(std::move(ok.error()));
   return engine;
+}
+
+namespace {
+
+constexpr int pad16(int c) {
+  return (c + 15) / 16 * 16;
+}
+constexpr int kGenericYPitch = 56;  // les 52 canaux de Y_k par pixel, au pas du moteur commun
+
+}  // namespace
+
+std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_generic(
+    const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
+    const std::array<RifeNativePiece, 4>& recipe) {
+  const int h = key.height, w = key.width, t = key.plan.tail;
+  if (!kernels::drba_fused_size_valid(key.plan, h, w))
+    return refuse(RefusalCode::ShapeInvalid,
+                  std::format("DistilDRBA CUDA direct : taille {}×{} hors du plan", w, h));
+  auto engine = std::unique_ptr<DrbaFusedEngine>(new DrbaFusedEngine());
+  engine->plan_ = key.plan;
+  engine->height_ = h;
+  engine->width_ = w;
+  std::array<std::array<int, 2>, 3> sizes{};
+  std::size_t in_bytes = static_cast<std::size_t>(h / t) * static_cast<std::size_t>(w / t) *
+                         kernels::kDrbaFusedEncodeChannels * 2U;  // un encodage par pixel
+  std::size_t out_bytes = 0;
+  for (int b = 0; b < kernels::kDrbaFusedBlocks; ++b) {
+    const kernels::DrbaFusedDims x = kernels::drba_fused_x(key.plan, b, h, w);
+    const kernels::DrbaFusedDims y = kernels::drba_fused_y(key.plan, b, h, w);
+    sizes[static_cast<std::size_t>(b)] = {x.height, x.width};
+    in_bytes = std::max(in_bytes, static_cast<std::size_t>(x.height) * static_cast<std::size_t>(x.width) *
+                                      static_cast<std::size_t>(pad16(x.channels)) * 2U);
+    out_bytes = std::max(out_bytes, static_cast<std::size_t>(y.height) * static_cast<std::size_t>(y.width) *
+                                        kGenericYPitch * 2U);
+  }
+  FusedScratch upload;
+  if (auto ok = cuda_check(cudaStreamCreateWithFlags(&upload.stream, cudaStreamNonBlocking),
+                           "DistilDRBA CUDA direct : voie des poids");
+      !ok)
+    return std::unexpected(std::move(ok.error()));
+  std::string error;
+  engine->generic_ = RifeNativeNet::create_drba(recipe, h / t, w / t, sizes, upload.stream, error);
+  if (!engine->generic_) {
+    if (const auto lost = clear_error(); lost != cudaSuccess)
+      return std::unexpected(lost_refusal(lost, "DistilDRBA CUDA direct : réglage"));
+    return refuse(RefusalCode::FormatUnsupported, "DistilDRBA CUDA direct : " + error);
+  }
+  const auto workspace =
+      static_cast<std::size_t>(std::max<std::int64_t>(engine->generic_->workspace_bytes(), 256));
+  for (auto [buffer, bytes] :
+       {std::pair{&engine->generic_workspace_, workspace}, std::pair{&engine->generic_in_, in_bytes},
+        std::pair{&engine->generic_out_, out_bytes}})
+    if (auto ok = cuda_check(buffer->allocate(bytes), "DistilDRBA CUDA direct : tampons"); !ok)
+      return std::unexpected(std::move(ok.error()));
+  engine->set_layout();
+  engine->scratch_offset_ = engine->scratch_offset_for(*shared);
+  if (auto ok = engine->use_zone(shared); !ok) return std::unexpected(std::move(ok.error()));
+  return engine;
+}
+
+// Les trois images réduites, une à une : l'encodeur commun écrit 16 canaux par pixel, remis en plans là où
+// l'encodeur de TensorRT les écrit ; drba_post fait ensuite les échelles 1/2 et 1/4.
+std::expected<void, Refusal> DrbaFusedEngine::encode_generic(cudaStream_t stream, std::byte* base) {
+  const int t = plan_.tail, eh = height_ / t, ew = width_ / t;
+  const std::size_t plane = static_cast<std::size_t>(eh) * static_cast<std::size_t>(ew) * 2U;
+  std::byte* const images = base + layout_.x[kLastBlock];
+  std::byte* const encoded = images + kernels::kDrbaFusedImagePlanes * plane;
+  for (std::size_t i = 0; i < 3; ++i) {
+    if (auto ok = cuda_check(generic_->encode(stream, images + i * 3U * plane, generic_in_.as<void>(),
+                                              generic_workspace_.as<void>()),
+                             "DistilDRBA CUDA direct : encodeur");
+        !ok)
+      return ok;
+    if (auto ok = cuda_check(
+            launch_drba_pixels_to_planes(
+                generic_in_.as<void>(), encoded + i * kernels::kDrbaFusedEncodeChannels * plane,
+                kernels::kDrbaFusedEncodeChannels, kernels::kDrbaFusedEncodeChannels, eh, ew, stream),
+            "drba_pixels_to_planes<<<>>>");
+        !ok)
+      return ok;
+  }
+  return cuda_check(launch_drba_post({.enc_height = eh,
+                                      .enc_width = ew,
+                                      .x2 = images,
+                                      .x1 = base + layout_.x[1],
+                                      .x0 = base + layout_.x[0]},
+                                     stream),
+                    "drba_post<<<>>>");
+}
+
+// Un bloc : X_k en plans → par pixel, le bloc commun, Y_k par pixel → en plans pour la colle et la fin.
+std::expected<void, Refusal> DrbaFusedEngine::block_generic(cudaStream_t stream, std::byte* base, int block) {
+  const auto i = static_cast<std::size_t>(block);
+  const kernels::DrbaFusedDims x = kernels::drba_fused_x(plan_, block, height_, width_);
+  const kernels::DrbaFusedDims y = kernels::drba_fused_y(plan_, block, height_, width_);
+  if (auto ok =
+          cuda_check(launch_drba_planes_to_pixels(base + layout_.x[i], generic_in_.as<void>(), x.channels,
+                                                  pad16(x.channels), x.height, x.width, stream),
+                     "drba_planes_to_pixels<<<>>>");
+      !ok)
+    return ok;
+  if (auto ok = cuda_check(generic_->block(stream, block, generic_in_.as<void>(), generic_out_.as<void>(),
+                                           generic_workspace_.as<void>(), nullptr, nullptr),
+                           "DistilDRBA CUDA direct : bloc");
+      !ok)
+    return ok;
+  return cuda_check(launch_drba_pixels_to_planes(generic_out_.as<void>(), base + layout_.y[i], y.channels,
+                                                 kGenericYPitch, y.height, y.width, stream),
+                    "drba_pixels_to_planes<<<>>>");
 }
 
 std::expected<std::int64_t, Refusal> DrbaFusedEngine::load_blocks(
@@ -313,7 +422,9 @@ std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
   if (!times_only) {
     // L'encodeur lit les images réduites au début de X_2 et y écrit les encodages juste après.
     const std::size_t enc_plane = static_cast<std::size_t>(h / t) * static_cast<std::size_t>(w / t);
-    if (cuda_encode_) {
+    if (generic_) {
+      if (auto ok = encode_generic(stream, base); !ok) return ok;
+    } else if (cuda_encode_) {
       const auto offset = kernels::kDrbaFusedImagePlanes * enc_plane * 2U;
       if (auto ok = cuda_check(
               cuda_encode_->enqueue(stream, at_ptr(layout_.x[2]), at_ptr(layout_.x[2] + offset),
@@ -389,7 +500,9 @@ std::expected<void, Refusal> DrbaFusedEngine::run_blocks(cudaStream_t stream,
         return ok;
       break;
     }
-    if (cuda_encode_) {
+    if (generic_) {
+      if (auto ok = block_generic(stream, base, b); !ok) return ok;
+    } else if (cuda_encode_) {
       if (auto ok =
               cuda_check(coarse_[i]->enqueue(stream, at_ptr(layout_.x[i]), at_ptr(layout_.y[i]), times_only),
                          "DistilDRBA CUDA direct : bloc intermédiaire");

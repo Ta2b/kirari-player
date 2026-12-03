@@ -31,9 +31,8 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::
   std::ifstream file(artifact, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
   const auto manifest = prepare::parse_drba_manifest(text);
-  if (!manifest || manifest->pieces.size() != input.size() || manifest->height != 1088 ||
-      manifest->width != 1920 || manifest->plan.tail != 4)
-    return refuse(RefusalCode::ShapeInvalid, "DistilDRBA CUDA direct : manifeste 1920×1088/4 invalide");
+  if (!manifest || manifest->pieces.size() != input.size())
+    return refuse(RefusalCode::ShapeInvalid, "DistilDRBA CUDA direct : manifeste invalide");
   std::array<RifeNativePiece, 4> result;
   for (std::size_t i = 0; i < result.size(); ++i) {
     const auto path = artifact.parent_path() / core::path_from_utf8(manifest->pieces[i]);
@@ -93,8 +92,6 @@ std::expected<Artifact, Refusal> direct_artifact(const ModelSpec& model,
                                                  const prepare::DrbaFusedManifest& manifest,
                                                  const Progress& progress) {
   if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA CUDA direct annulé");
-  if (manifest.height != 1088 || manifest.width != 1920 || manifest.plan.tail != 4)
-    return refuse(RefusalCode::ShapeInvalid, "DistilDRBA CUDA direct : plan 1920×1088 à réduction 4 attendu");
   const DrbaFusedKey key{.height = manifest.height,
                          .width = manifest.width,
                          .plan = manifest.plan,
@@ -184,7 +181,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_drba_fused
     auto engine =
         DrbaFusedEngine::load_cuda(*key, arena(), *recipe, properties_.major == 8 && properties_.minor == 9);
     if (!engine) return std::unexpected(std::move(engine.error()));
-    log(BackendLogLevel::Info, "DistilDRBA CUDA direct chargé : encodeur, B0, B1 et B2 en 1920×1088");
+    log(BackendLogLevel::Info,
+        std::format("DistilDRBA CUDA direct chargé : {}×{}, {}", key->width, key->height,
+                    (*engine)->generic() ? "moteur de convolution commun" : "noyaux dédiés au 1920×1088"));
     return std::unique_ptr<Engine>(std::move(*engine));
   }
   const auto native_tail = drba_native_tail_ && properties_.major == 8 && properties_.minor == 9
