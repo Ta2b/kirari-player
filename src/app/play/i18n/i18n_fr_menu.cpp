@@ -235,7 +235,7 @@ constexpr std::array kMenuTexts{
           "La taille à laquelle RIFE et DistilDRBA estiment le mouvement. Seulement au-delà de 720p de "
           "travail."},
     Entry{"working resolution below 720p", "résolution de travail sous 720p"},
-    Entry{"working resolution of 720p or below", "résolution de travail de 720p ou moins"},
+    Entry{"working resolution below 1080p", "résolution de travail sous 1080p"},
     Entry{"Uses GMFSS for every interpolated frame. Heavier than RIFE: on a mid-range card it may not keep "
           "up in "
           "real time (a message says so); DistilDRBA does. NVIDIA RTX (TensorRT) only.",

@@ -65,18 +65,16 @@ void pan_lock_checkbox(PlaySettings& d) {
 
 // Un seul réglage pour le mouvement estimé moins grand : Pleine (la taille de travail),
 // 720p (motion_720p, toutes les paires), ou 720p et les paires rapides de RIFE à demi-taille (pair_scale en
-// plus). Grisé à 720 lignes de travail et moins, où une copie 720p ne change rien ; le troisième cran n'est
-// que pour RIFE.
+// plus). Actif à partir de 1080 lignes de travail : en dessous, l'écart avec 720p est trop faible pour valoir
+// la perte ; le troisième cran n'est que pour RIFE.
 void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
-  const bool already_small =
-      choices.source_height > 0 &&
-      !rife_motion_reduced(chain_work_size(d, choices.source_width, choices.source_height), true);
+  const bool already_small = choices.source_height > 0 &&
+                             chain_work_size(d, choices.source_width, choices.source_height).height < 1080;
   const bool rife = d.motion_engine == MotionEngine::Rife;
   const bool motion_warp = rife || d.motion_engine == MotionEngine::DistilDrba;
-  const std::string_view why = !motion_warp ? std::string_view(i18n::tr("RIFE or DistilDRBA only"))
-                               : already_small
-                                   ? std::string_view(i18n::tr("working resolution of 720p or below"))
-                                   : std::string_view();
+  const std::string_view why = !motion_warp    ? std::string_view(i18n::tr("RIFE or DistilDRBA only"))
+                               : already_small ? std::string_view(i18n::tr("working resolution below 1080p"))
+                                               : std::string_view();
   const std::array<const char*, 3> names{i18n::tr("Full"), i18n::tr("720p"),
                                          i18n::tr("720p, lighter on fast motion")};
   const std::size_t now = d.pair_scale ? 2 : d.motion_720p ? 1 : 0;
