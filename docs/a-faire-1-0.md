@@ -13,7 +13,11 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      RDNA 1/2, Steam Deck : Winograd, FP16 empaqueté, produit scalaire INT8, sous-groupes) ; TemporalFix et
      GMFSS sous Vulkan ; l'Auto des autres cartes ; Slang par un essai borné seulement. Mesuré sur la carte
      NVIDIA de Tatoub, seule machine ;
-  4. les éclats et lumières (détection et suivi) ;
+  4. les éclats et lumières (détection et suivi) : la mémoire par bloc est faite (`hdr-anime.md`, « Suivi des
+     émetteurs ») ; la détection (pente du pourtour, étincelles isolées, plafond par plan) attend un banc
+     d'images étiquetées (lumières contre surfaces blanches) tiré des épisodes de Tatoub. Un premier essai de
+     pente, sans effet sur une plaque plus large que trois blocs, est gardé en patch dans les notes « Éclats et
+     lumières » ;
   5. l'export (grain AV1, `grain-av1.md`) ;
   6. une relecture finale de tout : ponytail sur tout le dépôt, tests complets (ci.yml entière), code,
      textes de l'interface, commentaires et documents.
