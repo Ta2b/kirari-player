@@ -14,6 +14,14 @@ namespace {
 // --- Lignes ---
 
 std::unexpected<Refusal> refuse_line(std::size_t line, std::string_view what, std::string_view text) {
+  // La ligne fautive peut faire des mégaoctets (fichier piégé) : 80 octets suffisent à la reconnaître, coupés
+  // sur un début de caractère UTF-8.
+  constexpr std::size_t kQuoted = 80;
+  if (text.size() > kQuoted) {
+    std::size_t cut = kQuoted;
+    while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0U) == 0x80U) --cut;
+    text = text.substr(0, cut);
+  }
   return std::unexpected(
       Refusal{RefusalCode::SubtitleFormat, std::format("SRT, ligne {} : {} « {} »", line, what, text)});
 }
