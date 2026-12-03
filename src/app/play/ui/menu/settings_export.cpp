@@ -242,7 +242,7 @@ void export_button(ExportDraft& draft, std::vector<Input>& actions) {
   const ExportDraft::Ready& ready = *draft.ready;
   ImGui::BeginDisabled(ready.blocked);
   // Un fichier existant n'est remplacé que sur un bouton qui le dit (P3.92).
-  if (ImGui::Button(ready.replace ? i18n::tr("Replace the file and export") : i18n::tr("Export"))) {
+  if (ImGui::Button(ready.replace ? i18n::tr("Replace the file and export") : i18n::tr("Start export"))) {
     actions.emplace_back(StartExport{.job = ready.job});
   }
   ImGui::EndDisabled();
