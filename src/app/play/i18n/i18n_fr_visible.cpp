@@ -67,6 +67,8 @@ constexpr std::array kVisibleTexts{
     Entry{"Performance mode unavailable, playing in FP16.",
           "Mode Performance indisponible, lecture en FP16."},
     Entry{"Preparing engine {}", "Préparation du moteur {}"},
+    Entry{"Step {} · {}", "Étape {} · {}"},
+    Entry{"Ready: {}", "Prêts : {}"},
     Entry{"Preparing engine {} · about {} left", "Préparation du moteur {} · environ {} restantes"},
     Entry{"Preparing engine {} · first time, about {}",
           "Préparation du moteur {} · première fois, environ {}"},
