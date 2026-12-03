@@ -61,6 +61,7 @@ set(net_shaders
   "${shaders}/net_conv.comp"
   "${shaders}/net_conv_reduce.comp"
   "${shaders}/net_conv_transpose.comp"
+  "${shaders}/net_concat.comp"
   "${shaders}/net_copy.comp"
   "${shaders}/net_cum_sum.comp"
   "${shaders}/net_depth_space.comp"

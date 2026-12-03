@@ -1,0 +1,71 @@
+#version 450
+// Concat sur les canaux d'au plus 8 entrées, en une passe (net/lower_copy.cpp, concat) : une invocation par
+// élément de la sortie, dans l'ordre de sa mémoire, lit l'entrée dont la tranche de canaux le contient. La sortie
+// s'écrit une fois, d'un bout à l'autre, au lieu d'une copie par entrée qui la réécrit à pas (en Nhwc16, une
+// entrée de trois canaux touche chaque pixel de la sortie) ; chaque entrée se lit une fois. Une entrée déjà
+// écrite en place par son producteur garde sa tranche (SKIP). Référence : lower/op_shape.cpp (eval_concat).
+#extension GL_GOOGLE_include_directive : require
+#include "net_tensor.glsl"
+
+layout(local_size_x = 256) in;
+
+layout(constant_id = 0) const uint TY = 0;
+layout(constant_id = 1) const uint INPUTS = 2;
+layout(constant_id = 2) const uint T0 = 0;  // types des entrées : 0 float, 1 float16
+layout(constant_id = 3) const uint T1 = 0;
+layout(constant_id = 4) const uint T2 = 0;
+layout(constant_id = 5) const uint T3 = 0;
+layout(constant_id = 6) const uint T4 = 0;
+layout(constant_id = 7) const uint T5 = 0;
+layout(constant_id = 8) const uint T6 = 0;
+layout(constant_id = 9) const uint T7 = 0;
+layout(constant_id = 10) const uint SKIP = 0;  // bit k : l'entrée k est déjà en place
+
+KIRARI_NET_BUFFER(0, s0, readonly)
+KIRARI_NET_BUFFER(1, s1, readonly)
+KIRARI_NET_BUFFER(2, s2, readonly)
+KIRARI_NET_BUFFER(3, s3, readonly)
+KIRARI_NET_BUFFER(4, s4, readonly)
+KIRARI_NET_BUFFER(5, s5, readonly)
+KIRARI_NET_BUFFER(6, s6, readonly)
+KIRARI_NET_BUFFER(7, s7, readonly)
+KIRARI_NET_BUFFER(8, dst, writeonly)
+// Par entrée, 8 mots : sa vue (TDesc, 6 mots), son premier canal dans la sortie, son nombre de canaux. Au-delà
+// de 8 entrées, un dispatch par paquet de 8 : chacun n'écrit que les tranches des siennes.
+layout(std430, binding = 9) readonly buffer Views { uint v[]; } views;
+
+layout(push_constant) uniform Push {
+  TDesc y;
+} pc;
+
+TDesc view(uint k) {
+  return TDesc(views.v[8u * k], views.v[8u * k + 1u], views.v[8u * k + 2u], views.v[8u * k + 3u],
+               views.v[8u * k + 4u], views.v[8u * k + 5u]);
+}
+
+float load(uint k, uint i) {
+  switch (k) {
+    case 0u: return KIRARI_LOAD(s0, T0, i);
+    case 1u: return KIRARI_LOAD(s1, T1, i);
+    case 2u: return KIRARI_LOAD(s2, T2, i);
+    case 3u: return KIRARI_LOAD(s3, T3, i);
+    case 4u: return KIRARI_LOAD(s4, T4, i);
+    case 5u: return KIRARI_LOAD(s5, T5, i);
+    case 6u: return KIRARI_LOAD(s6, T6, i);
+    default: return KIRARI_LOAD(s7, T7, i);
+  }
+}
+
+void main() {
+  uint i = linear_invocation();
+  if (i >= t_count(pc.y)) return;
+  uvec4 o = t_coords(pc.y, i);  // (n, c, y, x)
+  uint k = 0u;
+  for (uint j = 1u; j < INPUTS; ++j) {
+    if (o.y >= views.v[8u * j + 6u]) k = j;
+  }
+  const uint first = views.v[8u * k + 6u];
+  if (o.y < first || o.y >= first + views.v[8u * k + 7u] || ((SKIP >> k) & 1u) != 0u) return;
+  float v = load(k, t_index(view(k), o.x, o.y - views.v[8u * k + 6u], o.z, o.w));
+  KIRARI_STORE(dst, TY, t_index(pc.y, o.x, o.y, o.z, o.w), v)
+}
