@@ -281,7 +281,8 @@ Done VkContext::create_device(const CreateOptions& options) {
   VkPhysicalDeviceVulkan13Features v13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
                                        .pNext = extension_chain,
                                        .subgroupSizeControl = flag(available.subgroup_size_control),
-                                       .computeFullSubgroups = flag(available.compute_full_subgroups)};
+                                       .computeFullSubgroups = flag(available.compute_full_subgroups),
+                                       .shaderIntegerDotProduct = flag(available.integer_dot_product)};
   VkPhysicalDeviceVulkan12Features v12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                        .pNext = extension_chain,
                                        .shaderFloat16 = flag(available.shader_float16),
