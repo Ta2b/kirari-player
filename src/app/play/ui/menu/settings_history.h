@@ -4,6 +4,7 @@
 // arrière avec « Annuler » (B23-01).
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "app/play/settings/settings.h"
@@ -32,8 +33,12 @@ class SettingsHistory {
   bool can_undo() const { return !undo_.empty(); }
   bool can_redo() const { return !redo_.empty(); }
   // Aucun curseur n'est tenu : draft devient l'état posé, et l'état d'avant une entrée d'annulation s'il en
-  // diffère (un glissement ne compte que pour un changement).
-  void settle(const PlaySettings& draft);
+  // diffère (un glissement ne compte que pour un changement). label : le réglage changé, vide s'il n'est pas
+  // connu ; « Annuler » et « Rétablir » le disent.
+  void settle(const PlaySettings& draft, std::string label = {});
+  // Le réglage que « Annuler » ou « Rétablir » reprendrait ; vide sans entrée ou sans libellé.
+  const std::string& undo_label() const;
+  const std::string& redo_label() const;
   // Annuler : l'état à reprendre ; draft passe dans « rétablir ». Sans entrée, draft rendu tel quel.
   PlaySettings undo(const PlaySettings& draft);
   PlaySettings redo(const PlaySettings& draft);
@@ -42,9 +47,13 @@ class SettingsHistory {
   void adopt(const ExternalChange& changed, const PlaySettings& running);
 
  private:
+  struct Step {
+    PlaySettings state;
+    std::string label;  // le réglage que ce pas change
+  };
   PlaySettings stable_;
-  std::vector<PlaySettings> undo_;
-  std::vector<PlaySettings> redo_;
+  std::vector<Step> undo_;
+  std::vector<Step> redo_;
 };
 
 }  // namespace kirari::app::play

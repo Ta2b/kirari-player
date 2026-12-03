@@ -118,5 +118,25 @@ TEST_CASE("Annuler : un glissement compte pour un changement, la pile est borné
   CHECK(steps == 100);
 }
 
+TEST_CASE("Annuler et Rétablir disent le réglage qu'ils reprennent", "[app][settings]") {
+  PlaySettings running;
+  SettingsHistory history;
+  history.reset(running);
+  CHECK(history.undo_label().empty());
+  PlaySettings draft = running;
+  draft.deband = !draft.deband;
+  history.settle(draft, "Debanding");
+  draft.sharpness = 40;
+  history.settle(draft, "Sharpness");
+  CHECK(history.undo_label() == "Sharpness");
+  draft = history.undo(draft);
+  CHECK(history.undo_label() == "Debanding");
+  CHECK(history.redo_label() == "Sharpness");
+  draft = history.redo(draft);
+  CHECK(draft.sharpness == 40);
+  CHECK(history.undo_label() == "Sharpness");
+  CHECK(history.redo_label().empty());
+}
+
 }  // namespace
 }  // namespace kirari::app::play

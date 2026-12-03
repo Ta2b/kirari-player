@@ -236,6 +236,40 @@ void SettingsPanel::measure_pending(const PlaySettings& running, const SettingsC
     pending_text_ = i18n::tr_format("To apply: {}. Closing the panel discards these changes.", reason);
 }
 
+namespace {
+
+// Un libellé de réglage dans un bouton : coupé à max caractères (UTF-8), avec « … ».
+std::string short_label(const std::string& label, std::size_t max) {
+  std::size_t chars = 0;
+  for (std::size_t at = 0; at < label.size(); ++at) {
+    if ((static_cast<unsigned char>(label[at]) & 0xC0U) == 0x80U) continue;
+    if (++chars > max) return label.substr(0, at) + "\u2026";
+  }
+  return label;
+}
+
+constexpr std::size_t kUndoLabelChars = 28;
+
+}  // namespace
+
+void SettingsPanel::draw_undo_redo() {
+  const std::string& undo = history_.undo_label();
+  const std::string shown = undo.empty() ? std::string(i18n::tr("Undo"))
+                                         : i18n::tr_format("Undo: {}", short_label(undo, kUndoLabelChars));
+  ImGui::BeginDisabled(!history_.can_undo());
+  if (ImGui::Button((shown + "###annuler").c_str())) draft_ = history_.undo(draft_);
+  if (!undo.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+    ImGui::SetTooltip("%s", undo.c_str());
+  ImGui::EndDisabled();
+  ImGui::SameLine();
+  ImGui::BeginDisabled(!history_.can_redo());
+  if (ImGui::Button(i18n::tr("Redo"))) draft_ = history_.redo(draft_);
+  if (const std::string& redo = history_.redo_label();
+      !redo.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+    ImGui::SetTooltip("%s", i18n::tr_format("Redo: {}", redo).c_str());
+  ImGui::EndDisabled();
+}
+
 void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoices& choices,
                                 const PlaySettings& before, bool delay_held, bool sub_delay_held,
                                 std::vector<Input>& actions, Result& result) {
@@ -246,14 +280,8 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
     draft_.preset = Preset::Custom;
   // Annuler et rétablir : un état n'est retenu que lorsque plus aucun curseur n'est tenu (un glissement
   // compte pour un seul changement).
-  if (!ImGui::IsAnyItemActive()) history_.settle(draft_);
-  ImGui::BeginDisabled(!history_.can_undo());
-  if (ImGui::Button(i18n::tr("Undo"))) draft_ = history_.undo(draft_);
-  ImGui::EndDisabled();
-  ImGui::SameLine();
-  ImGui::BeginDisabled(!history_.can_redo());
-  if (ImGui::Button(i18n::tr("Redo"))) draft_ = history_.redo(draft_);
-  ImGui::EndDisabled();
+  if (!ImGui::IsAnyItemActive()) history_.settle(draft_, std::exchange(panel::state().changed_label, {}));
+  draw_undo_redo();
   {
     const ImVec2 lo = ImGui::GetItemRectMin();
     const ImVec2 hi = ImGui::GetItemRectMax();
@@ -445,7 +473,19 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
                       ImGuiWindowFlags_HorizontalScrollbar);
     panel::begin_page();
     ImGui::PushID(page_);
-    draw_page(running, shown, actions, result, delay_held, sub_delay_held);
+    {
+      // Chaque ligne de la page dit si elle a changé le brouillon (note_row), pour « Annuler : … ».
+      PlaySettings seen = draft_;
+      panel::state().row_changed = [&] {
+        if (draft_ == seen) return false;
+        seen = draft_;
+        return true;
+      };
+      panel::state().row_label.clear();
+      draw_page(running, shown, actions, result, delay_held, sub_delay_held);
+      panel::note_row("");
+      panel::state().row_changed = nullptr;
+    }
     panel::end_page();
     ImGui::PopID();
     ImGui::EndChild();
