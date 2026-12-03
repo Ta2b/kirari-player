@@ -27,6 +27,7 @@
 #include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
+#include "gpu/vulkan/compute/kernel_types.h"
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
@@ -51,20 +52,23 @@ std::string rife_fused_artifact_key(const RifeFusedKey& key);
 std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text);
 
 // Les trois noyaux de colle, enregistrés tels quels (le moteur ; les tests contre kernels/ref/rife_fused.h).
-// Tenseurs FP16 aux formes du découpage : entrée 11 plans, encodage 8 plans, X_k, Y_k (y : Y_0 à Y_{k-1}).
-// first : l'image (3 plans), ou le flot (4 plans) avec mask (1 plan) si motion.
+// Tenseurs aux formes du découpage : entrée 11 plans, encodage 8 plans et sorties en FP16 ; X_k, Y_k (y : Y_0
+// à Y_{k-1}) en FP16, ou en float avec blocks Precision::F32 (colle sans arrondi FP16). first : l'image (3
+// plans), ou le flot (4 plans) avec mask (1 plan) si motion.
 Done record_rife_fused_entry(PipelineCache& pipelines, Recorder& recorder, const kernels::RifeFusedPlan& plan,
                              int height, int width, const BufferView& input, const BufferView& encode,
-                             const BufferView& x0);
+                             const BufferView& x0, Precision blocks = Precision::F16);
 Done record_rife_fused_glue(PipelineCache& pipelines, Recorder& recorder, const kernels::RifeFusedPlan& plan,
                             int height, int width, int k, const BufferView& input, const BufferView& encode,
-                            const BufferView& xk, std::span<const BufferView> y);
+                            const BufferView& xk, std::span<const BufferView> y,
+                            Precision blocks = Precision::F16);
 // warp : celui de l'image (ignoré si motion).
 Done record_rife_fused_finish(PipelineCache& pipelines, Recorder& recorder,
                               const kernels::RifeFusedPlan& plan, int height, int width, bool motion,
                               const BufferView& input, const BufferView& x_last, const BufferView& y_last,
                               const BufferView& first, const BufferView& mask,
-                              kernels::RifeWarp warp = kernels::RifeWarp::Bilinear);
+                              kernels::RifeWarp warp = kernels::RifeWarp::Bilinear,
+                              Precision blocks = Precision::F16);
 
 class RifeFusedEngine final : public Engine {
  public:
@@ -123,7 +127,9 @@ class RifeFusedEngine final : public Engine {
   std::expected<std::unique_ptr<Recording>, Refusal> record_glue(const BufferView& input, int k);
   std::expected<std::unique_ptr<Recording>, Refusal> record_finish(const BufferView& input,
                                                                    std::span<const BufferView> outputs);
-  BufferView scratch(std::size_t offset, std::int64_t elements) const;
+  BufferView scratch(std::size_t offset, std::int64_t elements) const;     // encodages : float16
+  BufferView block_view(std::size_t offset, std::int64_t elements) const;  // X_k, Y_k : block_bytes_
+  Precision blocks() const { return block_bytes_ == 4 ? Precision::F32 : Precision::F16; }
   // L'encodage de B copié à la place de celui de A, enregistré une fois.
   std::expected<Recording*, Refusal> shift_encoding();
   enum class Hint : std::uint8_t { None, TimesOnly, Follows };
@@ -142,6 +148,9 @@ class RifeFusedEngine final : public Engine {
   int height_ = 0;
   int width_ = 0;
   bool motion_ = false;
+  // Les blocs en FP32 (entrées et sorties float) : 4 octets par élément de X_k et Y_k, colle en float
+  // (variante sans « _f16 » des noyaux) ; en FP16 : 2, et la colle reproduit les arrondis du graphe FP16.
+  std::size_t block_bytes_ = 2;
   kernels::RifeWarp warp_ = kernels::RifeWarp::Bilinear;
   int warm_blocks_ = 0;      // blocs repris à chaud (next_warm)
   bool warm_ready_ = false;  // les Y de ces blocs sont ceux de l'appel précédent
