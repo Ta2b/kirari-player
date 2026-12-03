@@ -80,7 +80,11 @@ void ImGuiLayer::destroy(ImTextureData& texture) {
 
 void ImGuiLayer::release_textures(ImGuiPlatformIO& platform) {
   for (ImTextureData* texture : platform.Textures) {
-    if (texture_of(texture->GetTexID()) != nullptr) destroy(*texture);
+    if (texture_of(texture->GetTexID()) == nullptr) continue;
+    destroy(*texture);
+    // ImGui ne redemande que les textures de son atlas : une texture inscrite (le logo) garde ses pixels et
+    // se recrée sur le prochain écran.
+    if (texture->Pixels != nullptr) texture->SetStatus(ImTextureStatus_WantCreate);
   }
 }
 

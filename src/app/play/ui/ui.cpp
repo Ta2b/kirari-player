@@ -186,6 +186,7 @@ PlayerUi::PlayerUi(SDL_Window* window, std::string title) : window_(window) {
 
 PlayerUi::~PlayerUi() {
   if (context_ == nullptr) return;
+  logo_.reset();
   ImGuiIO& io = ImGui::GetIO();
   io.BackendRendererName = nullptr;
   io.BackendPlatformName = nullptr;
@@ -212,6 +213,7 @@ std::expected<std::unique_ptr<PlayerUi>, Refusal> PlayerUi::create(SDL_Window* w
   ImGuiLayer::configure(io);
   ui->fonts_ = fonts.take();
   load_fonts(*io.Fonts, ui->fonts_, ui->panel_state_.bold);
+  ui->logo_ = std::make_unique<LogoTexture>();
   ui->apply_scale();
   return ui;
 }
@@ -510,7 +512,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
   input_pending_ = false;
   begin_frame(now_us);
   clicks_.clear();
-  draw_home(view, look_.scale, panel_.span());
+  draw_home(view, look_.scale, panel_.span(), logo_->texture());
   if (panel_.wants_draw()) {
     refresh_choices(now_us);
     const SettingsPanel::Result result =
