@@ -54,6 +54,8 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_gmfss_pair(const ModelSp
                               shape_text(shapes)));
   // La paire entière comme le lecteur la construit sans le natif (sans pavage L2 ni niveau 5) : la même clé,
   // le moteur déjà construit est repris ; le flot de même.
+  if (manifest->motion_height > 0 && !rife_cuda_direct_)
+    return refuse(RefusalCode::FormatUnsupported, "GMFSS : mouvement réduit seulement en CUDA natif direct");
   if (rife_cuda_direct_) {
     const GmfssFusedKey direct{.height = h, .width = w, .engines = {kGmfssCudaTag, model.sha256}};
     return Artifact{.cache_key = gmfss_pair_artifact_key(direct), .path = model.onnx_path};
@@ -85,13 +87,19 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_pair
         !ok)
       return std::unexpected(std::move(ok.error()));
     auto direct = GmfssPairEngine::load_direct(*bytes, *nets, manifest->height, manifest->width,
-                                               loading.stream, gmfss_feature_reuse_, gmflow_fast_);
+                                               loading.stream, gmfss_feature_reuse_, gmflow_fast_,
+                                               manifest->motion_height, manifest->motion_width);
     if (!direct) return std::unexpected(std::move(direct.error()));
     const auto ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
-    log(BackendLogLevel::Info, std::format("GMFSS CUDA direct : paire, {:.3f} ms", ms));
+    log(BackendLogLevel::Info, manifest->motion_height > 0
+                                   ? std::format("GMFSS CUDA direct : paire, mouvement en {}x{}, {:.3f} ms",
+                                                 manifest->motion_width, manifest->motion_height, ms)
+                                   : std::format("GMFSS CUDA direct : paire, {:.3f} ms", ms));
     return std::unique_ptr<Engine>(std::move(*direct));
   }
+  if (manifest->motion_height > 0)
+    return refuse(RefusalCode::FormatUnsupported, "GMFSS : mouvement réduit seulement en CUDA natif direct");
   auto engine =
       GmfssPairEngine::load(*runtime_, cache_dir_, *key, manifest->cut, arena(), gmfss_feature_reuse_);
   if (!engine) return std::unexpected(std::move(engine.error()));

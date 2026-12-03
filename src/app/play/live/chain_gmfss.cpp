@@ -34,8 +34,25 @@ constexpr double kGmfssPairFirstBuildS = 170.0;    // 179 s à 1280x768, ramené
 constexpr double kGmfssFusionFirstBuildS = 220.0;  // à 640x384, sous kReferencePixels : telle quelle
 
 // Une paire de manifestes cohérente, ou les deux ONNX entiers au repli.
-std::expected<void, Refusal> select_gmfss_manifests(GmfssModels& models, int height, int width) {
-  if (auto pair = prepare::derive_gmfss_pair(models.pair, models.pair, height, width))
+// motion_720p : GMFlow estime le mouvement comme si le travail était en 720p (360p en 1080p de travail,
+// jamais sous 360p), en multiples de 32 ; 0 × 0 jusqu'à 720p de travail, où le mouvement est déjà en 360p.
+struct MotionSize {
+  int height = 0, width = 0;
+};
+
+MotionSize gmfss_motion_size(const PlaySettings& settings, WorkSize work, int fusion_height,
+                             int fusion_width) {
+  if (!settings.motion_720p || work.height <= kRifeMotionHeight) return {};
+  const double ratio = static_cast<double>(kRifeMotionHeight) / work.height;
+  const auto multiple = [](double v) { return std::max(32, static_cast<int>(std::lround(v / 32.0)) * 32); };
+  return {.height = std::min(fusion_height, multiple(fusion_height * ratio)),
+          .width = std::min(fusion_width, multiple(fusion_width * ratio))};
+}
+
+std::expected<void, Refusal> select_gmfss_manifests(GmfssModels& models, int height, int width,
+                                                    MotionSize motion = {}) {
+  if (auto pair =
+          prepare::derive_gmfss_pair(models.pair, models.pair, height, width, motion.height, motion.width))
     models.pair = std::move(*pair);
   else
     return std::unexpected(std::move(pair.error()));
@@ -124,8 +141,20 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const WorkSize size = c.work;
   const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height, kernels::kGmfssAlign);
   const bool cuda_direct = settings.experimental.rife_cuda_direct;
-  const std::string key =
+  std::string key =
       inner_key(cuda_direct ? "gmfss-cuda" : "gmfss", library, chosen.pair, g.padded_width, g.padded_height);
+  // Le mouvement réduit n'existe qu'en CUDA natif direct : TensorRT garde le GMFlow du graphe, à sa taille.
+  MotionSize motion = gmfss_motion_size(settings, size, g.padded_height / 2, g.padded_width / 2);
+  if (motion.height > 0 && !cuda_direct) {
+    log->info(
+        "GMFSS union : mouvement en 720p seulement en CUDA natif direct, mouvement à la moitié du travail");
+    motion = {};
+  }
+  if (motion.height > 0) {
+    key += std::format("|mouvement {}x{}", motion.width, motion.height);
+    log->info("GMFSS union : mouvement estimé en {}x{} (fusion en {}x{})", motion.width, motion.height,
+              g.padded_width / 2, g.padded_height / 2);
+  }
   if (inner.refused(ChainStage::Motion, key) != nullptr) {
     log->info("GMFSS union refusé plus tôt dans la séance : {}", without);
     return true;
@@ -143,7 +172,8 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const auto attempt = [&](bool native) -> GmfssLoad {
     if (!native) return build_gmfss_networks(p, init, *c.backend, *fixed, g, false);
     GmfssModels cut = *fixed;
-    if (auto manifests = select_gmfss_manifests(cut, g.padded_height / 2, g.padded_width / 2); !manifests)
+    if (auto manifests = select_gmfss_manifests(cut, g.padded_height / 2, g.padded_width / 2, motion);
+        !manifests)
       return std::unexpected(std::move(manifests.error()));
     return build_gmfss_networks(p, init, *c.backend, cut, g, cuda_direct);
   };
