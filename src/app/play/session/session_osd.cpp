@@ -1,11 +1,35 @@
 // Ce que la session montre hors de l'image : les lignes de l'OSD, la demande de présentation (sous-titres,
 // interface, teinte des paires) et l'état de la barre de lecture.
+#include <algorithm>
+#include <array>
 #include <format>
+#include <string_view>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/session.h"
 
 namespace kirari::app::play {
+
+namespace {
+
+// Le temps par image en barres (▁ à █), de la plus ancienne à la plus récente : le haut vaut deux fois la
+// médiane, une image manquée se voit d'un coup d'œil (audit UI/UX, D6).
+std::string frame_graph(const Window& times) {
+  constexpr std::size_t kBars = 48;
+  constexpr std::array<std::string_view, 8> kLevels{"▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"};
+  const std::int64_t median = times.median();
+  const std::size_t count = std::min(kBars, times.count());
+  if (median <= 0 || count < 2) return {};
+  std::string graph;
+  for (std::size_t i = count; i-- > 0;) {
+    const double ratio = static_cast<double>(times.back(i)) / static_cast<double>(2 * median);
+    const auto level = static_cast<std::size_t>(std::clamp(ratio * 8.0, 0.0, 7.0));
+    graph += kLevels[level];
+  }
+  return graph;
+}
+
+}  // namespace
 
 // Les deux lignes des images : intervalle, rendu, images sautées ; fluidité, manques, retard et calage.
 void Session::frame_lines(std::vector<std::string>& lines) const {
@@ -14,6 +38,8 @@ void Session::frame_lines(std::vector<std::string>& lines) const {
       "frame {} (σ {}) · render {} · skipped {}{}", format_ms(stats_.frame_interval.median()),
       format_ms(static_cast<std::int64_t>(stats_.frame_interval.stddev())), format_ms(stats_.render.median()),
       stats_.dropped, skipped > 0 ? i18n::tr_format(" (+ {} before compute)", skipped) : std::string()));
+  if (std::string graph = frame_graph(stats_.frame_interval); !graph.empty())
+    lines.push_back(i18n::tr_format("frame times {}", graph));
   const std::int64_t period = pacing_period_us();
   std::string synced;
   if (speed_ != 1.0) {
