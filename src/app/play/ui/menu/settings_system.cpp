@@ -342,7 +342,7 @@ void report_problem_section(const PlayerPlace& place, const std::string& gpu_nam
   // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables) : le seul thread de l'interface
   static std::string last;
   section(i18n::tr("Report a problem"));
-  if (ImGui::Button(i18n::tr("Report a problem"))) {
+  if (ImGui::Button(i18n::tr("Copy the report and open the page"))) {
     if (!gpu_name.empty()) note_report_fact("GPU", gpu_name);
     if (const char* driver = SDL_GetCurrentVideoDriver(); driver != nullptr)
       note_report_fact("SDL video", driver);

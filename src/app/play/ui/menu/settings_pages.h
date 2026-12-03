@@ -4,6 +4,7 @@
 // settings_languages.h, l'export dans settings_export.h.
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -26,7 +27,8 @@ void statistics_page(PlaySettings& d);
 
 // Vidéo > Général : le préréglage, le moteur, la sortie HDR, les couleurs et « Afficher les FPS ».
 void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions);
-// Vidéo > Général > Avancé : la composition finale (filtre, débandage) et l'OLED.
-void display_section(PlaySettings& d, const SettingsChoices& choices);
+// Vidéo > Général > Avancé : la composition finale (filtre, débandage), below empilé dessous (la
+// calibration), et l'OLED à côté. Rend ce que rend below.
+bool display_section(PlaySettings& d, const SettingsChoices& choices, const std::function<bool()>& below);
 
 }  // namespace kirari::app::play

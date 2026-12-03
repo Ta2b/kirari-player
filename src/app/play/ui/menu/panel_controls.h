@@ -3,6 +3,7 @@
 // deux bouts. La référence (la valeur par défaut) vient de l'appelant : PlaySettings{} pour le menu.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <span>
 #include <string>
@@ -121,11 +122,17 @@ inline bool segmented(const char* label, int& chosen, int reference, std::span<c
   bool changed = false;
   ImGui::PushID(id.c_str());
   const GreyIfDisabled grey;
+  // Le choix en cours se voit même grisé, sans accent (GreyIfDisabled) : le fond des boutons est un voile
+  // blanc presque transparent, le choix en prend trois fois plus.
+  const bool disabled = (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
+  const ImVec4 base = ImGui::GetStyleColorVec4(ImGuiCol_Button);
+  const ImVec4 lit = disabled ? ImVec4(base.x, base.y, base.z, std::min(1.0F, base.w * 3.0F))
+                              : ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
   ImGui::BeginGroup();
   for (std::size_t i = 0; i < names.size(); ++i) {
     if (i > 0) ImGui::SameLine(0.0F, style.ItemInnerSpacing.x);
     const bool on = static_cast<int>(i) == chosen;
-    if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetColorU32(ImGuiCol_ButtonActive));
+    if (on) ImGui::PushStyleColor(ImGuiCol_Button, lit);
     if (ImGui::Button(names[i], ImVec2(each, 0.0F)) && !on) {
       chosen = static_cast<int>(i);
       changed = true;
