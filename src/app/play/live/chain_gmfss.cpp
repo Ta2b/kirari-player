@@ -17,7 +17,6 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/settings/paths.h"
-#include "chain/plan/source_fit.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 #include "kernels/spec/gmfss.h"
@@ -114,16 +113,12 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   }
   // Un ancien export peut rester dans un dossier personnel devant les modèles neufs du paquet.
   std::string dropped;
-  const bool half = settings.gmfss_half_flow && gmfss_half_flow_fits(c.work.height);
-  if (settings.gmfss_half_flow && !half)
-    log->info("GMFSS union : travail en {} lignes, sous {} : la paire au flot entier", c.work.height,
-              kGmfssHalfFlowMinHeight);
-  const auto usable = find_usable_gmfss(c.model_places, half, dropped);
+  const auto usable = find_usable_gmfss(c.model_places, settings.gmfss_half_flow, dropped);
   if (!usable) {
     log->warn("GMFSS union refusé ({}) : {}", usable.error().detail, without);
     return true;
   }
-  if (half && usable->half_pair.empty())
+  if (settings.gmfss_half_flow && usable->half_pair.empty())
     log->warn("GMFSS union : {} introuvable, la paire au flot entier", kGmfssHalfPairFile);
   if (!dropped.empty())
     log->warn("GMFSS union : {} ; {} à sa place", dropped, core::to_utf8(usable->pair.filename()));
