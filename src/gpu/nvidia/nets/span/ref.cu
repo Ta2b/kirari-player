@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <format>
 #include <string>
 #include <utility>
 
@@ -291,9 +290,11 @@ bool SpanFp8Reference::run(cudaStream_t stream, const void* input, void* output,
     int optin = 0;
     static_cast<void>(cudaGetDevice(&device));
     static_cast<void>(cudaDeviceGetAttribute(&optin, cudaDevAttrMaxSharedMemoryPerBlockOptin, device));
-    error = std::format(
-        "mémoire partagée des noyaux refusée : {} (conv de {} o demandés, {} o permis par ce GPU)",
-        cudaGetErrorString(n.attribute), n.c1.smem, optin);
+    // Sans le format de la bibliothèque standard : sous MSVC, nvcc 13.5 tombe sur une erreur interne
+    // (« unexpected expression with aggregate type ») en lisant l'en-tête format de Microsoft (ref.h).
+    error = std::string("mémoire partagée des noyaux refusée : ") + cudaGetErrorString(n.attribute) +
+            " (conv de " + std::to_string(n.c1.smem) + " o demandés, " + std::to_string(optin) +
+            " o permis par ce GPU)";
     static_cast<void>(cudaGetLastError());
     return false;
   }
@@ -308,8 +309,11 @@ bool SpanFp8Reference::run(cudaStream_t stream, const void* input, void* output,
     const cudaError_t e = cudaPeekAtLastError();
     if (e == cudaSuccess) return;
     const unsigned gx = grid.x, gy = grid.y, gz = grid.z, bx = block.x, by = block.y, bz = block.z;
-    refused = std::format("{} refusé ({}) : grille {}x{}x{}, bloc {}x{}x{}, mémoire partagée {} o", what,
-                          cudaGetErrorString(e), gx, gy, gz, bx, by, bz, smem);
+    const auto dims = [](unsigned x, unsigned y, unsigned z) {
+      return std::to_string(x) + "x" + std::to_string(y) + "x" + std::to_string(z);
+    };
+    refused = std::string(what) + " refusé (" + cudaGetErrorString(e) + ") : grille " + dims(gx, gy, gz) +
+              ", bloc " + dims(bx, by, bz) + ", mémoire partagée " + std::to_string(smem) + " o";
   };
   const auto conv = [&](const char* what, const auto& launcher) {
     launcher.launch(stream);
