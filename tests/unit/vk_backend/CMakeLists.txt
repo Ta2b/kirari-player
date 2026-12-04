@@ -23,7 +23,7 @@ kirari_add_unit_tests(vk_backend
     kernel_planes_test.cpp
     net_alias_test.cpp
     net_artcnn_test.cpp
-    net_conv_c64_wino_test.cpp
+    net_conv_cn_wino_test.cpp
     net_conv_m8_test.cpp
     net_conv_test.cpp
     net_int8_test.cpp
