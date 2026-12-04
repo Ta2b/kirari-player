@@ -296,11 +296,7 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   if (!queue) return std::unexpected(queue.error());
   BackendQueue& made = queue_.emplace(std::move(*queue));
   profile_ = profile_device(*context_);
-  if ((init.trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
-  if ((init.trials & kTrialVkAutotune) != 0) {
-    options_.tuner.mode = net::TuneMode::Full;
-    remeasure_ = true;
-  }
+  take_trials(init.trials);
   kernels_ = std::make_unique<VulkanKernelOps>(*context_, *memory_, *pipelines_, made);
   if (runtime_) {
     log(BackendLogLevel::Info,
@@ -324,24 +320,36 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
                                      : "",
           profile_.matrix_shapes.empty() ? ""
                                          : std::format(" ; tuiles du pilote : {}", profile_.matrix_shapes)));
-  if (options_.autotune) {
-    const net::PresetSelection tables =
-        net::select_presets(net::preset_tables(), profile_.family, profile_.driver,
-                            net::candidate_set(profile_.target), net::kLoweringVersion);
-    for (const std::string& line : tables.ignored) log(BackendLogLevel::Info, line);
-    // Sans table à elle, une famille mesure : les trois rangs de la voisine (liste courte), ou chaque couche
-    // sans voisine, comme avant les tables ; le candidat par défaut serait plus lent, et rien ne l'aurait
-    // mesuré.
-    if (!remeasure_ && tables.own == nullptr)
-      options_.tuner.mode = tables.neighbour != nullptr ? net::TuneMode::ShortList : net::TuneMode::Full;
-    log(BackendLogLevel::Info,
-        remeasure_ ? "--vk-autotune : chaque couche se mesure, tables écartées"
-        : tables.own == nullptr && tables.neighbour == nullptr
-            ? std::format("aucune table pré-réglée pour {} : chaque couche se mesure une fois",
-                          name(profile_.family))
-            : net::describe(tables, profile_.family));
-  }
+  if (options_.autotune) settle_tables();
   return {};
+}
+
+// Les essais de l'outil : sans matrices coopératives (--vk-no-matrix), autotuner entier (--vk-autotune).
+void VulkanBackend::take_trials(std::uint32_t trials) {
+  if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
+  if ((trials & kTrialVkAutotune) != 0) {
+    options_.tuner.mode = net::TuneMode::Full;
+    remeasure_ = true;
+  }
+}
+
+// La table de la famille au journal, et la mesure de celle qui n'en a pas.
+void VulkanBackend::settle_tables() {
+  const net::PresetSelection tables =
+      net::select_presets(net::preset_tables(), profile_.family, profile_.driver,
+                          net::candidate_set(profile_.target), net::kLoweringVersion);
+  for (const std::string& line : tables.ignored) log(BackendLogLevel::Info, line);
+  // Sans table à elle, une famille mesure : les trois rangs de la voisine (liste courte), ou chaque couche
+  // sans voisine, comme avant les tables ; le candidat par défaut serait plus lent, et rien ne l'aurait
+  // mesuré.
+  if (!remeasure_ && tables.own == nullptr)
+    options_.tuner.mode = tables.neighbour != nullptr ? net::TuneMode::ShortList : net::TuneMode::Full;
+  log(BackendLogLevel::Info,
+      remeasure_ ? "--vk-autotune : chaque couche se mesure, tables écartées"
+      : tables.own == nullptr && tables.neighbour == nullptr
+          ? std::format("aucune table pré-réglée pour {} : chaque couche se mesure une fois",
+                        name(profile_.family))
+          : net::describe(tables, profile_.family));
 }
 
 // --- Capacités ---
