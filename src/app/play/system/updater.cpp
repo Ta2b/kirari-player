@@ -175,7 +175,10 @@ std::vector<std::string> update_public_keys(const std::vector<std::string>& revo
 }
 
 std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_bytes, int max_seconds) {
+  // --globoff : sans lui, curl lit les [ ] d'une adresse comme un motif et la refuse (code 3), comme celles
+  // d'AnimeThemes (filter[has]=…).
   std::vector<std::string> args{"-q",
+                                "--globoff",
                                 "-fsSL",
                                 "--proto",
                                 "=https",

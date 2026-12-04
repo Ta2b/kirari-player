@@ -86,7 +86,7 @@ DiscordLines discord_lines(const std::filesystem::path& file, const std::optiona
   lines.details = series ? series->title : name->title;
   if (name->season > 1 && !title_says_season(lines.details, name->season))
     lines.state = i18n::tr_format("Season {} · ", name->season);
-  lines.state += i18n::tr_format("Episode {}", name->episode);
+  lines.state += name->film ? i18n::tr("Movie") : i18n::tr_format("Episode {}", name->episode);
   if (paused) lines.state += std::string(" · ") + i18n::tr("Paused");
   return lines;
 }

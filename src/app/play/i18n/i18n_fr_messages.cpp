@@ -16,6 +16,7 @@ constexpr std::array kMessages{
     Entry{"Paused", "En pause"},
     Entry{"Season {} · ", "Saison {} · "},
     Entry{"Episode {}", "Épisode {}"},
+    Entry{"Movie", "Film"},
     Entry{"The player could not restart: open it again.", "Le lecteur n'a pas pu se relancer : rouvrez-le."},
     Entry{"The player stopped on an internal error.", "Le lecteur s'est arrêté sur une erreur interne."},
     Entry{"  {:<24} {:>5.1f} % lost, p95 delay {:>6.1f} ms, frame {:>6.1f} ms (p95 {:>6.1f}), compositing "

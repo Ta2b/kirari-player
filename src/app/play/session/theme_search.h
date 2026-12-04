@@ -37,14 +37,42 @@ std::expected<EpisodeAudio, Refusal> read_episode_audio(
     const std::filesystem::path& file, const std::stop_token& stop,
     const std::atomic<std::int64_t>* late_frames = nullptr);
 
+// Le début seul (tail vide, tail_from_us et duration_us posés), puis la fin dans le même EpisodeAudio : la
+// comparaison dit l'opening avant d'avoir lu les fins. Mêmes refus que read_episode_audio.
+std::expected<EpisodeAudio, Refusal> read_episode_head(
+    const std::filesystem::path& file, const std::stop_token& stop,
+    const std::atomic<std::int64_t>* late_frames = nullptr);
+std::expected<void, Refusal> read_episode_tail(const std::filesystem::path& file, EpisodeAudio& episode,
+                                               const std::stop_token& stop,
+                                               const std::atomic<std::int64_t>* late_frames = nullptr);
+
 struct ThemePair {
   EpisodeThemes first;
   EpisodeThemes second;
 };
 
 // L'opening et l'ending communs à deux épisodes, pour chacun d'eux ; rien de trouvé si stop est demandé.
+// compare_heads ne remplit que l'opening, compare_tails que l'ending.
 ThemePair compare_episodes(const EpisodeAudio& first, const EpisodeAudio& second,
                            const std::stop_token& stop = {});
+void compare_heads(ThemePair& pair, const EpisodeAudio& first, const EpisodeAudio& second,
+                   const std::stop_token& stop = {});
+void compare_tails(ThemePair& pair, const EpisodeAudio& first, const EpisodeAudio& second,
+                   const std::stop_token& stop = {});
+
+// L'empreinte du milieu de l'épisode, entre son début et sa fin : un premier épisode joue souvent son opening
+// tard, après une longue introduction (Komi-san, épisode 1 : à 17 min 30). Vide pour un épisode court dont le
+// début et la fin se touchent. Même refus que read_episode_audio.
+std::expected<audio::Fingerprint, Refusal> read_episode_middle(
+    const std::filesystem::path& file, const EpisodeAudio& episode, const std::stop_token& stop,
+    const std::atomic<std::int64_t>* late_frames = nullptr);
+
+// Ce qui manque encore à first, cherché dans un milieu : le début (pour l'opening) et la fin (pour l'ending)
+// de other retrouvés dans middle, le milieu de first (first_has_middle) ou celui de other. Vrai si quelque
+// chose a été ajouté.
+bool complete_from_middle(ThemePair& pair, const EpisodeAudio& first, const EpisodeAudio& second,
+                          const audio::Fingerprint& middle, bool middle_of_first,
+                          const std::stop_token& stop = {});
 
 // --- Un générique seul (animethemes.h) ---
 

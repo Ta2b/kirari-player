@@ -21,6 +21,7 @@ namespace kirari::app::play {
 namespace {
 
 constexpr std::string_view kAudioHost = "https://a.animethemes.moe/";
+constexpr std::string_view kGraphql = "https://graphql.animethemes.moe/";
 // Une série a souvent des dizaines de génériques et de vidéos : la réponse dépasse les 64 Ko d'AniSkip.
 constexpr std::size_t kAnswerBytes = std::size_t{1} << 20;
 
@@ -35,11 +36,11 @@ int number_at(std::string_view text, std::size_t& i) {
 
 }  // namespace
 
-std::string animethemes_url(int mal_id) {
+std::string animethemes_query(int mal_id) {
+  // L'API GraphQL, celle du site : l'API REST (api.animethemes.moe) répond 503 à toute question.
   return std::format(
-      "https://api.animethemes.moe/"
-      "anime?filter[has]=resources&filter[site]=MyAnimeList&filter[external_id]={}"
-      "&include=animethemes.animethemeentries.videos.audio",
+      R"({{"query":"{{ findAnimeByExternalSite(site: MAL, id: [{}]) {{ animethemes {{ type )"
+      R"(animethemeentries {{ episodes videos {{ nodes {{ audio {{ link }} }} }} }} }} }} }}"}})",
       mal_id);
 }
 
@@ -67,9 +68,13 @@ std::vector<ThemeAudio> animethemes_audio(std::string_view answer) {
       if (type == "OP" || type == "ED") opening = *type == "OP";
     } else if (key == "\"episodes\"") {
       episodes = std::string(json_string(rest, "episodes").value_or(""));
-    } else if (const auto link = json_string(rest, "link");
-               link && opening && link->starts_with(kAudioHost)) {
-      const ThemeAudio audio{*opening, episodes, std::string(*link)};
+    } else if (const auto raw = json_string(rest, "link"); raw && opening) {
+      // JSON échappe les « / » : « https:\/\/a.animethemes.moe\/… ».
+      std::string link(*raw);
+      for (std::size_t at = link.find("\\/"); at != std::string::npos; at = link.find("\\/", at))
+        link.erase(at, 1);
+      if (!link.starts_with(kAudioHost)) continue;
+      const ThemeAudio audio{*opening, episodes, std::move(link)};
       if (std::ranges::find(out, audio) == out.end()) out.push_back(audio);
     }
   }
@@ -127,7 +132,8 @@ std::expected<EpisodeThemes, Refusal> ask_animethemes(int mal_id, int episode, c
                                                       const std::filesystem::path& work,
                                                       const std::stop_token& stop) {
   constexpr int kAskSeconds = 15;
-  auto answer = query_https(animethemes_url(mal_id), std::nullopt, kAskSeconds, stop, kAnswerBytes);
+  const std::string query = animethemes_query(mal_id);
+  auto answer = query_https(kGraphql, query, kAskSeconds, stop, kAnswerBytes);
   if (!answer) {
     if (unknown_answer(answer.error())) return EpisodeThemes{};
     return std::unexpected(answer.error());
