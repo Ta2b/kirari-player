@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -460,13 +461,16 @@ TEST_CASE("Réseau : canaux découpés sur la grille de la variante coopmat", "[
 
 // V3 sur le GPU : la ConvTranspose 4 × 4 de pas 2 réécrite en une Conv 2 × 2 par phase,
 // Concat et DepthToSpace (comme sur un appareil à matrices coopératives), contre l'interpréteur. Sous 16
-// canaux, chaque phase laisserait sa tuile presque vide : une Conv 3 × 3 unique, DepthToSpace fondu.
+// canaux, chaque phase laisserait sa tuile presque vide : une Conv 3 × 3 unique, DepthToSpace fondu. Le
+// Concat des phases et le DepthToSpace passent en un dispatch (net_phase_space.comp), sur une rangée plus
+// courte que sa tuile de 32 pixels et sur deux tuiles dont la seconde est entamée.
 TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
-  for (const std::int64_t cout : {4, 16, 32}) {
-    INFO("cout " << cout);
+  for (const auto& [cout, width] :
+       {std::pair<std::int64_t, std::int64_t>{4, 6}, {16, 6}, {32, 6}, {32, 45}}) {
+    INFO("cout " << cout << ", largeur " << width);
     ModelBuilder m;
-    m.input("x", {1, 16, 5, 6});
+    m.input("x", {1, 16, 5, width});
     add_weight(m, "w", {16, cout, 4, 4}, false, 61);
     add_weight(m, "b", {cout}, false, 62);
     m.node("ConvTranspose", {"x", "w", "b"}, {"t"},
@@ -479,8 +483,13 @@ TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_back
     CHECK(stats.transposes == 1);
     CHECK(std::ranges::count(graph.nodes, kirari::lower::OpKind::Conv, &kirari::lower::Node::op) ==
           (cout < 16 ? 1 : 4));
+    const auto program = require_value(
+        vk::net::lower(graph, require_value(vk::net::default_choices(graph, rig.target)), rig.target));
+    CHECK(std::ranges::count_if(program.dispatches, [](const vk::net::Dispatch& d) {
+            return d.shader.starts_with("net_phase_space");
+          }) == (cout < 16 ? 0 : 1));
     const std::vector<kirari::lower::NamedValue> inputs{
-        {"x", test_values(kirari::lower::DataType::F32, {1, 16, 5, 6}, 63)}};
+        {"x", test_values(kirari::lower::DataType::F32, {1, 16, 5, width}, 63)}};
     check_all_variants(rig, graph, inputs, kFp32);
   }
 }
