@@ -122,6 +122,9 @@ class Lowerer {
   std::expected<void, Refusal> gather(std::size_t index);
   std::expected<void, Refusal> compare(std::size_t index);
   std::expected<void, Refusal> where(std::size_t index);
+  std::expected<void, Refusal> where_computed(std::size_t index, float value, bool first_scalar);
+  std::expected<void, Refusal> logic(std::size_t index);  // Not et And, booléens rangés en 0 et 1
+  std::expected<void, Refusal> tile(std::size_t index);
   // Le noyau de la variante choisie : direct, coopmat, coopmat_m8, dot4_int8, cN_wino ou winograd_tiles.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);

@@ -248,19 +248,19 @@ std::expected<void, Refusal> Lowerer::gather(std::size_t index) {
 
 std::expected<void, Refusal> Lowerer::compare(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
-  // Le booléen (I64) n'existe pas sur l'appareil : la comparaison écrit 0 ou 1 dans la sortie du Cast vers un
-  // flottant qui la lit, seul lecteur, et ce Cast n'émet plus rien.
+  // Le booléen (I64) se range sur l'appareil en flottant, 0 ou 1. Lu par un seul Cast, la comparaison écrit
+  // dans la sortie de ce Cast, qui n'émet plus rien ; lue ailleurs (Not, And, Where : les masques de
+  // l'attention de GMFlow, trop grands pour le pliage en 1080p), dans sa propre sortie.
+  if (lower::is_graph_output(graph_, n.outputs[0]))
+    return refuse_node(RefusalCode::OperatorUnknown, n, "booléen en sortie du graphe");
   const std::vector<std::vector<std::size_t>> readers = lower::consumers(graph_);
   const std::vector<std::size_t>& after = readers[n.outputs[0]];
-  if (after.size() != 1 || graph_.nodes[after[0]].op != lower::OpKind::Cast ||
-      lower::is_graph_output(graph_, n.outputs[0]))
-    return refuse_node(RefusalCode::OperatorUnknown, n, "booléen lu ailleurs que par un Cast");
-  const lower::Node& cast = graph_.nodes[after[0]];
+  const bool into_cast = after.size() == 1 && graph_.nodes[after[0]].op == lower::OpKind::Cast;
   auto a = bind(n.inputs[0], true);
   if (!a) return std::unexpected(a.error());
   auto b = bind(n.inputs[1], true);
   if (!b) return std::unexpected(b.error());
-  auto y = bind(cast.outputs[0], true);
+  auto y = bind(into_cast ? graph_.nodes[after[0]].outputs[0] : n.outputs[0], true);
   if (!y) return std::unexpected(y.error());
   const lower::Dims& out = y->tensor->dims;
   StridedArgs args{.dims = out,
@@ -269,9 +269,74 @@ std::expected<void, Refusal> Lowerer::compare(std::size_t index) {
   if (args.sa.empty() || args.sb.empty())
     return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion impossible");
   if (auto ok = emit_strided(index, *a, *b, *y, op_code(n.op), args); !ok) return ok;
-  absorbed_.resize(graph_.nodes.size(), false);
-  absorbed_[after[0]] = true;
+  if (into_cast) {
+    absorbed_.resize(graph_.nodes.size(), false);
+    absorbed_[after[0]] = true;
+  }
   return {};
+}
+
+std::expected<void, Refusal> Lowerer::logic(std::size_t index) {
+  const lower::Node& n = graph_.nodes[index];
+  auto a = bind(n.inputs[0], true);
+  if (!a) return std::unexpected(a.error());
+  const bool unary_not = n.op == lower::OpKind::Not;
+  auto b = unary_not ? a : bind(n.inputs[1], true);
+  if (!b) return std::unexpected(b.error());
+  auto y = bind(n.outputs[0], true);
+  if (!y) return std::unexpected(y.error());
+  const lower::Dims& out = y->tensor->dims;
+  StridedArgs args{.dims = out,
+                   .sa = broadcast_strides(a->tensor->dims, out),
+                   .sb = broadcast_strides(b->tensor->dims, out)};
+  if (args.sa.empty() || args.sb.empty())
+    return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion impossible");
+  return emit_strided(index, *a, *b, *y, unary_not ? 11U : 12U, args);
+}
+
+// Tile : chaque axe répété r fois devient deux axes de la sortie, (r, d), le premier de pas nul.
+std::expected<void, Refusal> Lowerer::tile(std::size_t index) {
+  const lower::Node& n = graph_.nodes[index];
+  const lower::Value* repeats = lower::constant_operand(graph_, n, 1);
+  if (repeats == nullptr || repeats->type != lower::DataType::I64)
+    return refuse_node(RefusalCode::ShapeInvalid, n, "répétitions non constantes");
+  auto x = bind(n.inputs[0], true);
+  if (!x) return std::unexpected(x.error());
+  auto y = bind(n.outputs[0], true);
+  if (!y) return std::unexpected(y.error());
+  const lower::Dims& in = x->tensor->dims;
+  if (repeats->i.size() != in.size())
+    return refuse_node(RefusalCode::ShapeInvalid, n, "une répétition par axe");
+  const std::vector<std::int64_t> own = row_strides(in);
+  StridedArgs args;
+  for (std::size_t k = 0; k < in.size(); ++k) {
+    if (repeats->i[k] > 1) {
+      args.dims.push_back(repeats->i[k]);
+      args.sa.push_back(0);
+    }
+    args.dims.push_back(in[k]);
+    args.sa.push_back(own[k]);
+  }
+  return emit_strided(index, *x, *x, *y, 0, args);
+}
+
+// Une condition calculée (un booléen rangé en 0 et 1) entre un tenseur et un scalaire constant.
+std::expected<void, Refusal> Lowerer::where_computed(std::size_t index, float value, bool first_scalar) {
+  const lower::Node& n = graph_.nodes[index];
+  auto c = bind(n.inputs[0], true);
+  if (!c) return std::unexpected(c.error());
+  auto x = bind(n.inputs[first_scalar ? 2 : 1], true);
+  if (!x) return std::unexpected(x.error());
+  auto y = bind(n.outputs[0], true);
+  if (!y) return std::unexpected(y.error());
+  const lower::Dims& out = y->tensor->dims;
+  StridedArgs args{.dims = out,
+                   .value = value,
+                   .sa = broadcast_strides(x->tensor->dims, out),
+                   .sb = broadcast_strides(c->tensor->dims, out)};
+  if (args.sa.empty() || args.sb.empty())
+    return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion impossible");
+  return emit_strided(index, *x, *c, *y, first_scalar ? 5U : 6U, args);
 }
 
 std::expected<void, Refusal> Lowerer::where(std::size_t index) {
@@ -282,8 +347,11 @@ std::expected<void, Refusal> Lowerer::where(std::size_t index) {
   const lower::Value* second = lower::constant_operand(graph_, n, 2);
   const bool first_scalar = first != nullptr && first->f.size() == 1;
   const bool second_scalar = second != nullptr && second->f.size() == 1;
-  if (cond == nullptr || cond->type != lower::DataType::I64 || first_scalar == second_scalar)
-    return refuse_node(RefusalCode::OperatorUnknown, n, "condition calculée ou deux valeurs tenseurs");
+  if (first_scalar == second_scalar)
+    return refuse_node(RefusalCode::OperatorUnknown, n, "deux valeurs tenseurs ou deux scalaires");
+  if (cond == nullptr) return where_computed(index, first_scalar ? first->f[0] : second->f[0], first_scalar);
+  if (cond->type != lower::DataType::I64)
+    return refuse_node(RefusalCode::OperatorUnknown, n, "condition qui n'est pas un booléen");
   auto x = bind(n.inputs[first_scalar ? 2 : 1], true);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0], true);

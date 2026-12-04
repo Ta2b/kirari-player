@@ -49,6 +49,35 @@ bool in_range(std::int64_t v, std::int64_t lo) {
 
 // --- Descripteurs et constantes ---
 
+bool boolean_tensor(const lower::Graph& graph, lower::TensorId id) {
+  const lower::Tensor& t = graph.tensors[id];
+  if (t.type != lower::DataType::I64 || t.kind == lower::TensorKind::Constant) return false;
+  for (const lower::Node& node : graph.nodes) {
+    if (std::ranges::find(node.outputs, id) == node.outputs.end()) continue;
+    switch (node.op) {
+      case lower::OpKind::Equal:
+      case lower::OpKind::Less:
+      case lower::OpKind::Greater:
+      case lower::OpKind::GreaterOrEqual:
+      case lower::OpKind::Not:
+      case lower::OpKind::And:
+        return true;
+      case lower::OpKind::Cast:
+      case lower::OpKind::Tile:
+      case lower::OpKind::Expand:
+      case lower::OpKind::Reshape:
+      case lower::OpKind::Squeeze:
+      case lower::OpKind::Unsqueeze:
+      case lower::OpKind::Identity:
+        return !node.inputs.empty() && node.inputs[0] != lower::kNoTensor &&
+               boolean_tensor(graph, node.inputs[0]);
+      default:
+        return false;
+    }
+  }
+  return false;
+}
+
 bool has_input(const lower::Node& node, std::size_t input) {
   return input < node.inputs.size() && node.inputs[input] != lower::kNoTensor;
 }
@@ -57,7 +86,7 @@ std::expected<Desc4, Refusal> desc_of(const lower::Graph& graph, lower::TensorId
   const lower::Tensor& t = graph.tensors[id];
   if (!t.known)
     return std::unexpected(Refusal{RefusalCode::ShapeInvalid, std::format("{} : forme inconnue", t.name)});
-  if (t.type == lower::DataType::I64) {
+  if (t.type == lower::DataType::I64 && !boolean_tensor(graph, id)) {
     return std::unexpected(Refusal{RefusalCode::ShapeInvalid,
                                    std::format("{} : entiers I64 calculés pendant l'exécution", t.name)});
   }
@@ -85,7 +114,8 @@ std::expected<Desc4, Refusal> desc_of(const lower::Graph& graph, lower::TensorId
 
 std::expected<Desc4, Refusal> flat_desc(const lower::Graph& graph, lower::TensorId id) {
   const lower::Tensor& t = graph.tensors[id];
-  if (!t.known || t.type == lower::DataType::I64 || t.layout != lower::Layout::Nchw) {
+  if (!t.known || (t.type == lower::DataType::I64 && !boolean_tensor(graph, id)) ||
+      t.layout != lower::Layout::Nchw) {
     return std::unexpected(
         Refusal{RefusalCode::ShapeInvalid, std::format("{} : forme inconnue, entiers ou Nhwc16", t.name)});
   }
