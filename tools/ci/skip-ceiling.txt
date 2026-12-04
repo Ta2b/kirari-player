@@ -31,6 +31,7 @@ core-asan-ubsan 0
 core-tsan 0
 arch 0
 # Le lecteur entier sous le GCC d'Arch, lavapipe : comme la tâche lavapipe.
-arch-player 13
-# La version livrée (Release, LTO) sous lavapipe, dans release-linux.yml : comme la tâche lavapipe.
-linux-release 13
+arch-player 14
+# La version livrée (Release, LTO) sous lavapipe, dans release-linux.yml : comme la tâche lavapipe (les 14 de
+# décembre, oubliés ici jusqu'au paquet de contrôle sans étiquette).
+linux-release 14
