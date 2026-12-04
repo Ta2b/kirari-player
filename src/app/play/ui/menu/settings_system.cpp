@@ -138,6 +138,8 @@ bool accent_item(AccentColor color, bool selected) {
   return picked;
 }
 
+}  // namespace
+
 // La couleur d'accent : quatre teintes de même clarté (theme.cpp), prises en direct.
 void accent_combo(AccentColor& color) {
   constexpr AccentColor kDefault = AccentColor::Cyan;  // PlaySettings::accent
@@ -156,8 +158,6 @@ void accent_combo(AccentColor& color) {
                "stay for recommended choices, warnings and errors. Recommended: Cyan, the colour of "
                "the logo."));
 }
-
-}  // namespace
 
 void language_section(PlaySettings& d) {
   section(i18n::tr("Interface"));

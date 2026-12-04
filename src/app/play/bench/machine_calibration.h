@@ -114,6 +114,18 @@ std::vector<int> calibration_heights();
 // try_finer : les modèles joués sont plus légers que finer_models(), la famille 3 peut les monter.
 std::optional<ChainCandidate> next_candidate(const std::vector<CandidateTrial>& tried, int start_height = 0,
                                              bool try_finer = false);
+// Les étages que l'utilisateur veut (les goûts de l'assistant, wizard.h) : la recherche n'essaie que les
+// chaînes qui les gardent. Sans SPAN, seul RIFE seul s'essaie ; sans RIFE, la famille SPAN seul s'arrête là.
+struct CalibrationWish {
+  bool span = true;
+  bool rife = true;
+  bool operator==(const CalibrationWish&) const = default;
+};
+// next_candidate restreint aux étages voulus.
+std::optional<ChainCandidate> next_wished(const std::vector<CandidateTrial>& tried, int start_height,
+                                          bool try_finer, const CalibrationWish& wish);
+// best_candidate parmi les essais qui gardent les étages voulus.
+ChainCandidate best_wished(const std::vector<CandidateTrial>& tried, const CalibrationWish& wish);
 // Le palier où la calibration commence pour ce niveau estimé : celui que l'Auto estimé y joue.
 int calibration_start_height(Tier tier);
 // La chaîne recommandée, la fluidité d'abord (P3.11) : le plus haut palier où SPAN et RIFE tiennent
@@ -221,16 +233,18 @@ struct CalibrationTrials {
 std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlayer& play,
                                                                  const std::stop_token& stop,
                                                                  const std::function<void(float)>& fraction,
-                                                                 int start_height = 0,
-                                                                 bool try_finer = false);
+                                                                 int start_height = 0, bool try_finer = false,
+                                                                 const CalibrationWish& wish = {});
 
 // Les essais, l'un après l'autre (au plus une dizaine) : base porte les réglages de l'utilisateur, tier le
 // niveau estimé de la carte (ses modèles : calibration_models), fraction reçoit l'avancement (0 à 1). La
 // séquence du bench s'écrit dans plan.video si elle manque. Refus : Cancelled sur demande d'arrêt,
 // DecodeFailed si le premier essai ne rend rien.
+// wish : les étages que l'assistant garde (tous par défaut).
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
                                                              int display_height, Tier tier,
                                                              const std::stop_token& stop,
-                                                             const std::function<void(float)>& fraction);
+                                                             const std::function<void(float)>& fraction,
+                                                             const CalibrationWish& wish = {});
 
 }  // namespace kirari::app::play

@@ -1,7 +1,7 @@
-// L'assistant du premier lancement (wizard.h : Bienvenue, Langues, Intégration, Prêt) : le GPU vu par
-// Vulkan, les moteurs que core::recommend_engines présélectionne pour lui (Vulkan toujours). Sa fin écrit
-// settings.toml (moteurs choisis, first_run_done) ; --first-run le remontre, comme « Relancer l'assistant »
-// pendant la lecture.
+// L'assistant du premier lancement (wizard.h : Bienvenue, ce que vous regardez, votre image, confort, le
+// banc, le résultat) : le GPU vu par Vulkan, les moteurs que core::recommend_engines présélectionne pour lui
+// (Vulkan toujours). Sa fin écrit settings.toml (moteurs choisis, first_run_done) ; --first-run le remontre,
+// comme « Relancer l'assistant » pendant la lecture.
 //
 // SPAN et RIFE passent par TensorRT sur une carte NVIDIA qui l'a choisi, sinon par le backend
 // Vulkan. Ce qui change se dit au journal.
@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -27,6 +28,8 @@
 #include "core/settings.h"
 
 namespace kirari::app::play {
+
+class WizardBench;
 
 // A37-08, A37-11 : pourquoi le pilote empêche TensorRT (pilote NVIDIA trop ancien, ou NVK) ; vide sinon,
 // et hors NVIDIA.
@@ -74,6 +77,9 @@ struct FirstRunView {
   // Refait les textes traduits à la construction (ligne GPU, niveau, écran, état des moteurs) quand la
   // langue de l'interface change à l'écran Bienvenue (B25-02).
   std::function<void(FirstRunView&)> retranslate;
+  // Le banc de l'écran « Kirari mesure votre carte », lancé en y arrivant (wizard_bench.h) ; vide sans rien
+  // à mesurer.
+  std::shared_ptr<WizardBench> bench;
 };
 
 // Les lignes de recommend_engines pour ce GPU, choisies selon la présélection au premier lancement, selon le

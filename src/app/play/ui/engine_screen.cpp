@@ -36,6 +36,7 @@
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
 #include "app/play/ui/wizard.h"
+#include "app/play/ui/wizard_bench.h"
 #include "chain/plan/gpu_tier.h"
 #include "core/clock.h"
 #include "core/keys.h"
@@ -75,7 +76,7 @@ class KeyboardNav {
 // (--keys) qui tombent pendant l'écran y sont pressées, comptées depuis son ouverture.
 std::expected<std::optional<FirstRunView>, Refusal> welcome(
     PlaceboScreen& screen, PlayerUi& ui, FirstRunView view, const PlayOptions& options, std::size_t& next_key,
-    SnapshotPlan& snapshot, int& furthest, const std::function<void(const FirstRunView&)>& on_step) {
+    SnapshotPlan& snapshot, int& furthest, const std::function<void(FirstRunView&)>& on_step) {
   const core::KeyMap& keys = configured_keys();
   const std::int64_t started = host_now_us();
   std::vector<Input> actions;
@@ -139,6 +140,23 @@ bool laptop_gpu(std::string_view name) {
 
 // --- Calibration ---
 
+namespace {
+
+// Les essais de la calibration sur l'écran de cette fenêtre, dans le dossier des données.
+BenchPlan screen_bench_plan(PlaceboScreen& screen, const PlayerPaths& paths,
+                            const std::filesystem::path& data_dir) {
+  return BenchPlan{.executable = paths.executable,
+                   .video = data_dir / std::string(kBenchClipName),
+                   .work_dir = calibration_work_dir(data_dir),
+                   .data = data_dir,
+                   .display_width = display_width(screen.window()),
+                   .display_height = display_height(screen.window()),
+                   .display_hdr = screen.hdr_output(),
+                   .display_hz = display_refresh_hz(screen.window())};
+}
+
+}  // namespace
+
 // La calibration de la machine de l'assistant (machine_calibration.h) sur son thread : l'utilisateur ne voit
 // qu'une barre de chargement. Rien si la fenêtre se ferme ; une calibration annulée ou qui échoue rend base
 // tel quel (A25-06) : l'Auto estimé au premier lancement, la chaîne Personnalisée de qui refait le banc.
@@ -153,15 +171,7 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
     std::optional<std::expected<MachineCalibration, Refusal>> result;
   };
   auto shared = std::make_shared<Shared>();
-  std::error_code error;
-  BenchPlan plan{.executable = paths.executable,
-                 .video = data_dir / std::string(kBenchClipName),
-                 .work_dir = calibration_work_dir(data_dir),
-                 .data = data_dir,
-                 .display_width = display_width(screen.window()),
-                 .display_height = display_height(screen.window()),
-                 .display_hdr = screen.hdr_output(),
-                 .display_hz = display_refresh_hz(screen.window())};
+  BenchPlan plan = screen_bench_plan(screen, paths, data_dir);
   plan.shown = &shared->progress;  // vit autant que shared, que le thread garde
   shared->changed_us = host_now_us();
   const int height = plan.display_height;
@@ -296,7 +306,7 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
       log->warn("Ouvrir avec : {}", registered.error().detail);
     }
   }
-  // Lecteur par défaut demandé à l'écran Intégration (P3.18).
+  // Lecteur par défaut demandé à l'écran Finitions (P3.18).
   if (!make_default_requested(wizard)) return;
   // Inscrit à l'instant : le lecteur par défaut ne le réinscrit pas (A25-07).
   const auto make_default = [place, just_registered] {
@@ -340,14 +350,53 @@ void save_wizard_progress(const std::filesystem::path& engines_path, const std::
     log->warn("{}", written.error().detail);
 }
 
-// La fin de l'assistant : réglages (le préréglage Auto de la carte) et inscription.
-void finish_wizard(const EngineScreen& s, const Wizard& wizard, core::Settings& engines,
-                   const std::filesystem::path& play_path) {
+// L'écran du banc : lancé en y arrivant, borné par les goûts, sur les réglages choisis jusque-là (la
+// stabilité et le grade jouent pendant les essais) ; arrêté quand on le quitte avant sa fin.
+void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesystem::path& play_path,
+                  Tier tier) {
+  Wizard& wizard = shown.wizard;
+  if (current(wizard) != WizardStep::Bench) {
+    if (shown.bench) shown.bench->cancel();
+    return;
+  }
+  if (!bench_wanted(wizard)) {
+    shown.bench.reset();
+    return;
+  }
+  PlaySettings base;
+  if (auto play = load_settings(play_path)) base = std::move(*play);
+  base = wizard_play_settings(wizard, std::move(base));
+  const std::filesystem::path data_dir = play_path.parent_path();
+  BenchPlan plan = screen_bench_plan(s.screen, s.paths, data_dir);
+  const int height = plan.display_height;
+  shown.bench = std::make_shared<WizardBench>(std::move(plan), height, tier);
+  shown.bench->start(base, calibration_wish(wizard));
+}
+
+// La calibration finie de l'assistant ; rien s'il n'a pas mesuré, a été annulé ou a échoué.
+std::optional<MachineCalibration> wizard_calibration(const FirstRunView& view) {
+  if (!view.bench || skipped(view.wizard, WizardStep::Bench)) return std::nullopt;
+  auto result = view.bench->result();
+  if (!result) return std::nullopt;
+  if (!*result) {
+    log_channel("app")->warn("assistant, banc : {} ; l'estimation reste", result->error().detail);
+    return std::nullopt;
+  }
+  return std::move(**result);
+}
+
+// La fin de l'assistant : réglages (l'Auto calibré, ou estimé pour la carte) et inscription.
+void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settings& engines,
+                   const std::filesystem::path& play_path, Tier tier) {
   const auto log = log_channel("app");
+  const Wizard& wizard = view.wizard;
   engines = wizard_settings(std::move(engines));
   PlaySettings chosen_play;
   if (auto play = load_settings(play_path)) chosen_play = std::move(*play);
-  chosen_play = wizard_play_settings(wizard, std::move(chosen_play));
+  const std::optional<MachineCalibration> calibration = wizard_calibration(view);
+  chosen_play =
+      settings_after_bench(wizard, wizard_play_settings(wizard, std::move(chosen_play)), calibration, tier);
+  if (calibration) log->info("calibration de la machine : {}", calibration_notice(*calibration));
   integrate(s.paths, wizard, engines);
   for (const std::string& line : wizard_summary(wizard)) log->info("assistant : {}", line);
   if (auto written = save_settings(play_path, chosen_play); !written) log->warn("{}", written.error().detail);
@@ -381,8 +430,9 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   view.retranslate = retranslation(gpu, here, engines, estimate.tier, display_height(s.screen.window()),
                                    display_refresh_hz(s.screen.window()));
   start_from_saved(view.wizard, play_path);
-  const auto on_step = [&](const FirstRunView& shown) {
+  const auto on_step = [&](FirstRunView& shown) {
     if (!during_playback) save_wizard_progress(s.engines_path, play_path, shown, engines);
+    follow_bench(s, shown, play_path, estimate.tier);
   };
   int furthest = engines.first_run_step;
   auto chosen_view =
@@ -402,7 +452,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
     return true;
   }
   engines = settings_after(**chosen_view, engines);
-  finish_wizard(s, (*chosen_view)->wizard, engines, play_path);
+  finish_wizard(s, **chosen_view, engines, play_path, estimate.tier);
   log->info("moteurs choisis : {}", chosen_line(engines));
   return true;
 }

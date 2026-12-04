@@ -1,5 +1,5 @@
-// L'assistant du premier lancement à l'écran : un écran par étape (wizard.h), la barre de progression et
-// les boutons Retour, Passer, Suivant ; Prêt finit par « Terminer », qui pose les réglages de la carte.
+// L'assistant du premier lancement à l'écran : un écran par étape (wizard.h, wizard_screens.cpp), la barre de
+// progression et les boutons Retour, Passer, Suivant ; le résultat finit par « Appliquer et commencer ».
 #include <algorithm>
 #include <string>
 
@@ -9,81 +9,38 @@
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/first_run_draw.h"
 #include "app/play/ui/menu/panel_style.h"
-#include "app/play/ui/menu/settings_languages.h"
-#include "app/play/ui/menu/settings_system.h"
 #include "app/play/ui/wizard.h"
+#include "app/play/ui/wizard_screens.h"
 
 namespace kirari::app::play {
 namespace {
-
-void radio_note(const char* label, const char* detail, bool selected, bool& pick, bool enabled = true) {
-  ImGui::BeginDisabled(!enabled);
-  if (ImGui::RadioButton(label, selected)) pick = true;
-  ImGui::EndDisabled();
-  if (!enabled)
-    panel::tip(detail);
-  else
-    note(detail);
-}
 
 // Le contenu d'un écran de l'assistant.
 void draw_wizard_step(FirstRunView& view, Wizard& wizard) {
   switch (current(wizard)) {
     case WizardStep::Welcome:
-      section(i18n::tr("Welcome"));
-      panel::wrapped(view.gpu.c_str());
-      note(view.tier_line);
-      if (!view.display_line.empty()) note(view.display_line);
-      note(i18n::tr(
-          "The player picks the settings for this machine; everything is in Settings (p) afterwards."));
-      {
-        // La langue de l'interface (P3.18) : celle du système par défaut, confirmée ici ; prise en direct.
-        if (interface_language_combo(i18n::tr("Interface language"), wizard.interface_language)) {
-          const i18n::Language wanted = interface_language(wizard.interface_language);
-          if (wanted != i18n::language()) {
-            i18n::set_language(wanted);
-            if (view.retranslate) view.retranslate(view);
-          }
-        }
-      }
+      draw_welcome(view, wizard);
       break;
-    case WizardStep::Languages:
-      section(i18n::tr("Languages"));
-      simple_languages(wizard.own_language, wizard.language_version, wizard.language_presets);
-      ImGui::Checkbox(i18n::tr("Show the exact track choices"), &wizard.advanced_languages);
-      if (wizard.advanced_languages) track_choices(wizard.language_presets, wizard.language_version);
+    case WizardStep::Watching:
+      draw_watching(wizard);
       break;
-    case WizardStep::Updates: {
-      section(i18n::tr("Updates"));
-      bool pick = false;
-      radio_note(i18n::tr("Notify me"),
-                 i18n::tr("A notification when a new version is out; you install it yourself."),
-                 wizard.update_mode == UpdateMode::Notify, pick);
-      if (pick) wizard.update_mode = UpdateMode::Notify;
-      pick = false;
-      radio_note(i18n::tr("Never"), i18n::tr("No update notifications."),
-                 wizard.update_mode == UpdateMode::Never, pick);
-      if (pick) wizard.update_mode = UpdateMode::Never;
-      section(i18n::tr("Default player"));
-      ImGui::Checkbox(i18n::tr("Make it the default video player"), &wizard.make_default);
-      note(i18n::tr("Kirari is added to \"Open with\" in any case."));
+    case WizardStep::Picture:
+      draw_picture(wizard);
       break;
-    }
-    case WizardStep::Summary:
-      section(i18n::tr("Ready"));
-      for (const std::string& line : engines_summary(view.engines)) ImGui::BulletText("%s", line.c_str());
-      for (const std::string& line : wizard_summary(wizard)) ImGui::BulletText("%s", line.c_str());
-      section(i18n::tr("Settings for this card"));
-      ImGui::BulletText("%s", view.tier_line.c_str());
-      if (!view.tier_detail.empty()) note(view.tier_detail);
-      note(i18n::tr("The Quality preset in Video > General changes it at any time."));
-      note(i18n::tr("Everything can be changed later in Settings (p). To redo this: kirari --first-run."));
+    case WizardStep::Comfort:
+      draw_comfort(view, wizard);
+      break;
+    case WizardStep::Bench:
+      draw_bench(view, wizard);
+      break;
+    case WizardStep::Result:
+      draw_result(view, wizard);
       break;
   }
 }
 
 // Entrée sans rien de choisi au clavier vaut « Suivant » (A25-14) ; un choix en surbrillance ou une liste
-// ouverte la gardent pour eux. Pas sur Prêt : la fin ne part pas d'une touche tapée trop vite.
+// ouverte la gardent pour eux. Pas sur le résultat : la fin ne part pas d'une touche tapée trop vite.
 bool enter_goes_next() {
   const ImGuiIO& io = ImGui::GetIO();
   return (io.ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard) != 0 && !io.NavVisible &&
@@ -104,6 +61,13 @@ void draw_wizard(FirstRunView& view, float scale) {
                                       ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings;
   Wizard& wizard = view.wizard;
   if (ImGui::Begin(i18n::tr("Welcome"), nullptr, kFlags)) {
+    // Au clavier, un nouvel écran remet le focus sur son bouton principal : le bouton choisi à l'écran
+    // d'avant (« Garder les réglages recommandés ») a disparu avec lui, et Tab ne mènerait plus nulle part.
+    ImGuiStorage* storage = ImGui::GetStateStorage();
+    const ImGuiID shown_step = ImGui::GetID("##ecran-vu");
+    const bool focus_primary =
+        storage->GetInt(shown_step, -1) != static_cast<int>(wizard.at) && io.NavVisible;
+    storage->SetInt(shown_step, static_cast<int>(wizard.at));
     note(progress_text(wizard));
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram,
                           theme::accent());  // la couleur d'accent, pas le jaune par défaut
@@ -121,16 +85,21 @@ void draw_wizard(FirstRunView& view, float scale) {
     if (ImGui::Button(i18n::tr("Back"), {0.0F, tall})) previous(wizard);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (!is_last(wizard)) {
+    // Bienvenue a ses deux choix ; le banc se passe par « Annuler et garder l'estimation ».
+    if (!is_last(wizard) && !is_first(wizard) && current(wizard) != WizardStep::Bench) {
       if (ImGui::Button(i18n::tr("Skip"), {0.0F, tall})) skip(wizard);
       ImGui::SameLine();
     }
     ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
+    if (focus_primary) ImGui::SetKeyboardFocusHere();
     if (is_last(wizard)) {
-      if (ImGui::Button(i18n::tr("Finish"), {0.0F, tall})) view.done = true;
-    } else if (ImGui::Button(i18n::tr("Next"), {0.0F, tall}) || enter_goes_next()) {
-      next(wizard);
+      if (ImGui::Button(i18n::tr("Apply and start"), {0.0F, tall})) view.done = true;
+    } else {
+      const bool waiting = bench_running(view);
+      ImGui::BeginDisabled(waiting);
+      if ((ImGui::Button(i18n::tr("Next"), {0.0F, tall}) || enter_goes_next()) && !waiting) next(wizard);
+      ImGui::EndDisabled();
     }
     ImGui::SetItemDefaultFocus();  // au clavier, Entrée part du bouton principal
     ImGui::PopStyleColor(2);
