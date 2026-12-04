@@ -60,7 +60,7 @@ lecture et se compare à sa référence en double de `src/kernels` (`kernels/ref
 exact (sommes f32, sans Winograd ni FP16) là où le processeur dépasse le budget. Le verdict se garde sous la clé
 carte × pilote × version des noyaux × forme, comme `verdict/rife_native_verdict.h` le fait déjà. Un refus envoie le
 réseau à Vulkan et le dit au journal et à l'écran. L'option qui le coupe est `--no-kernel-check` (ligne de commande)
-et une case de l'onglet Backend en Avancé. `verdict/span_fp8_check.cpp` (dérivation FP8 chronométrée contre
+et une case de l'onglet Backend en Avancé, allumé par défaut. `verdict/span_fp8_check.cpp` (dérivation FP8 chronométrée contre
 TensorRT) prend le SPAN FP16 natif comme temps de référence.
 
 **`src/prepare` : dissous.** Il fait aujourd'hui quatre choses sans rapport (90 fichiers, 10 200 lignes de `.cpp`) :
@@ -138,7 +138,7 @@ Partent du dépôt :
 | « · Direct CUDA » dans la chaîne affichée | `chain_setup.cpp:75` | retiré (seul mode) |
 | « GMFSS with Always use native CUDA only » | menu d'interpolation | retiré |
 | SPAN INT8 et les variantes ONNX `-int8-`, `-fp8-` (Q/DQ), `-fp32-` | `engines/span_int8.*`, `chain_choices.cpp` | retirés ; le cran Performance de SPAN reste le FP8 CUTLASS (`-fp8c-`) |
-| cran Performance de l'interpolation (`rife_*_fp8.onnx`, `sibling_tiers`, `caps.fp8`) | `chain/plan/model_choice.cpp` | sans moteur FP8 sous CUDA : grisé, sauf RIFE FP8 natif (question ouverte) |
+| cran Performance de l'interpolation (`*_fp8.onnx`, `sibling_tiers`, `caps.fp8`) | `chain/plan/model_choice.cpp`, `chain_choices.cpp` | retiré : aucun RIFE FP8 n'a jamais été livré (écarté par `tools/fp8/build_interp_fp8.sh`), et les DistilDRBA FP8 facultatifs, jamais téléchargés, sont plus lents que le DistilDRBA fusionné ; partent aussi `tools/fp8/` (interpolation) et `tools/release/publier-modeles-fp8.sh` |
 | écran « Moteur » de l'assistant | `WizardStep::Engines`, `ui/wizard.h` | retiré : CUDA est choisi seul sur une carte qui le prend, Vulkan ailleurs ; `kWizardSteps` passe à 4, et un `first_run_step` plus haut reprend au dernier écran (règle déjà écrite dans `wizard.h`) |
 
 Chaque texte retiré quitte son entrée de `i18n_fr_*.cpp` (`i18n_fr_menu`, `i18n_fr_settings`, `i18n_fr_system` et
@@ -214,7 +214,8 @@ poussée d'une étiquette (`release-windows.yml`, en-tête) ne vaut plus que pou
 **Garde des tables Vulkan.** `release-guard.yml` refuse une étiquette **stable** (ni `-beta` ni `-rc`) quand une
 table de `tune/presets.cpp` porte une version d'abaissement inférieure à `kLoweringVersion`
 (`gpu/vulkan/backend/net/lower.h`) ou une autre version des candidats que celle du code. Un script de
-`tools/release` lit les deux, sans appareil. Une préversion passe sans ce contrôle. Aucun test dans ci.yml : les
+`tools/release` lit les deux, sans appareil. Une table vide compte comme jamais mesurée. Une préversion passe sans ce
+contrôle, et la Release rapide aussi, stable comprise : elle est faite pour publier sans tests ni contrainte. Aucun test dans ci.yml : les
 tables se remesurent sur les cartes de Tatoub, pas en CI. Les tables CUDA par `sm_XY` de l'étude, quand elles
 existeront, entrent dans la même garde.
 
@@ -227,19 +228,18 @@ existeront, entrent dans la même garde.
   matériel doivent dire quel nœud a refusé.
 - **Coût du verdict** sur l'image entière en double au processeur : plusieurs secondes par réseau à la 4K
   (déduit) ; la référence GPU float est le repli, à écrire pour les réseaux lourds.
-- **Cran Performance de l'interpolation** : sans TensorRT, plus de RIFE FP8 sous CUDA tant qu'il n'est pas natif.
 - **Taille** des archives et du kit CUDA sur le runner Windows de release.
 - **Licence** : lue sur l'édition 13.4 de l'EULA ; le kit livré est 13.5.
 - **Retour en arrière** coûteux après l'étape 6 : le code TensorRT reste dans l'historique git.
 - **Tests matériels** : toujours sur le seul poste NVIDIA de Tatoub ; la CI compile sans exécuter.
 
-## Questions ouvertes
+## Réponses de Tatoub (4 décembre 2026)
 
-1. Option de verdict : ligne de commande seule, ou aussi une case Avancé ? Par défaut allumée partout ?
-2. Cran Performance de l'interpolation sous CUDA : RIFE FP8 natif, ou cran grisé ?
-3. Garde des tables : une étiquette stable sans aucune table (`presets.cpp` vide aujourd'hui) passe-t-elle ? La
-   Release rapide, à garde légère, la saute-t-elle aussi pour une stable ?
-4. GTX 16 (Turing sans cœurs Tensor) : CUDA natif, ou Vulkan seul ?
+1. Option de verdict : ligne de commande et case Avancé, allumée par défaut.
+2. Cran Performance de l'interpolation : il n'a jamais servi (pas de RIFE FP8 livré) ; retiré avec le reste du §3.
+3. Garde des tables : une étiquette stable sans table est refusée par `release-guard.yml` ; la Release rapide ne
+   la passe pas.
+4. GTX 16 : Vulkan seul.
 
 ## Conséquences
 
