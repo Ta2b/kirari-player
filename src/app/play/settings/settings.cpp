@@ -410,7 +410,8 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
   // Un dossier sans retour à la ligne ni octet nul, d'une longueur de chemin (A22-09).
   if (s.screenshot_dir.size() > kMaxFolderBytes ||
       s.screenshot_dir.find_first_of(std::string_view("\0\n\r", 3)) != std::string::npos)
-    return refuse_key(RefusalCode::FieldOutOfRange, "general.screenshot_folder", " : pas un chemin de dossier");
+    return refuse_key(RefusalCode::FieldOutOfRange, "general.screenshot_folder",
+                      " : pas un chemin de dossier");
   if (s.model.find('/') != std::string::npos || s.model.find('\\') != std::string::npos)
     return refuse_key(RefusalCode::FieldOutOfRange, "upscaling.model",
                       std::format(" : « {} » n'est pas un nom de fichier", s.model));
