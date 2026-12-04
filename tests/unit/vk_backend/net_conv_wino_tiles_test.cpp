@@ -3,6 +3,7 @@
 // canal seul), activation et DepthToSpace fondus, en sommes float et en fp16 empaqueté. Cible sans matrices
 // coopératives, celle où Winograd est proposé.
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -89,7 +90,15 @@ TEST_CASE("Réseau : Winograd à plusieurs tuiles par invocation", "[vk_backend]
       choices[node] = {.variant = std::string(*base), .tuning = {tiled.tuning[0], tiled.tuning[1]}};
       REQUIRE(std::ranges::find(options, choices[node]) != options.end());
       const auto want = run_on_device(rig, graph, inputs, choices);
-      CHECK(got[0].f == want[0].f);  // même ordre des sommes : au bit près
+      // Même ordre des sommes, mais le pilote peut contracter autrement (FMA) : au bit près sous lavapipe,
+      // à deux unités de float16 près sur NVIDIA.
+      REQUIRE(got[0].f.size() == want[0].f.size());
+      std::size_t apart = 0;
+      for (std::size_t i = 0; i < want[0].f.size(); ++i) {
+        if (std::abs(got[0].f[i] - want[0].f[i]) > 2.0F / 1024.0F * std::max(1.0F, std::abs(want[0].f[i])))
+          ++apart;
+      }
+      CHECK(apart == 0);
     }
   }
 }
