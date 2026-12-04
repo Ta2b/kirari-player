@@ -73,9 +73,8 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
 
 }  // namespace
 
-std::expected<Artifact, Refusal> TensorRtBackend::build_tfix_fused(const ModelSpec& model,
-                                                                   const ShapeSet& shapes,
-                                                                   Progress& progress) {
+std::expected<Artifact, Refusal> CudaBackend::build_tfix_fused(const ModelSpec& model, const ShapeSet& shapes,
+                                                               Progress& progress) {
   std::ifstream file(model.onnx_path, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
   if (!file && !file.eof())
@@ -105,7 +104,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_tfix_fused(const ModelSp
   return Artifact{.cache_key = tfix_fused_artifact_key(key), .path = model.onnx_path};
 }
 
-std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_tfix_fused(const Artifact& artifact) {
+std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(const Artifact& artifact) {
   const std::optional<TfixFusedKey> key = tfix_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "TemporalFix fusionné : clé d'artefact illisible");
   if (key->engines.size() != 1 || key->engines[0] != kTfixCudaTag)
@@ -130,9 +129,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_tfix_fused
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
-std::expected<void, Refusal> TensorRtBackend::enqueue_tfix_fused(Engine& engine,
-                                                                 std::span<const Tensor> inputs,
-                                                                 std::span<Tensor> outputs) {
+std::expected<void, Refusal> CudaBackend::enqueue_tfix_fused(Engine& engine, std::span<const Tensor> inputs,
+                                                             std::span<Tensor> outputs) {
   if (auto ok = bind(); !ok) return ok;
   const std::shared_ptr<SharedActivations>& zone = arena();
   if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) return ok;

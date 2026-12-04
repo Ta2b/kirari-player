@@ -36,9 +36,8 @@ std::expected<onnx::GmfssPairManifest, Refusal> read_manifest(const std::filesys
 
 }  // namespace
 
-std::expected<Artifact, Refusal> TensorRtBackend::build_gmfss_pair(const ModelSpec& model,
-                                                                   const ShapeSet& shapes,
-                                                                   Progress& progress) {
+std::expected<Artifact, Refusal> CudaBackend::build_gmfss_pair(const ModelSpec& model, const ShapeSet& shapes,
+                                                               Progress& progress) {
   auto manifest = read_manifest(model.onnx_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
@@ -54,7 +53,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_gmfss_pair(const ModelSp
   return Artifact{.cache_key = gmfss_pair_artifact_key(key), .path = model.onnx_path};
 }
 
-std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_pair(const Artifact& artifact) {
+std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(const Artifact& artifact) {
   const std::optional<GmfssFusedKey> key = gmfss_pair_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "GMFSS natif : clé d'artefact illisible");
   if (key->engines[0] != kGmfssCudaTag)
@@ -86,9 +85,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_pair
   return std::unique_ptr<Engine>(std::move(*direct));
 }
 
-std::expected<void, Refusal> TensorRtBackend::enqueue_gmfss_pair(GmfssPairEngine& engine,
-                                                                 std::span<const Tensor> inputs,
-                                                                 std::span<Tensor> outputs) {
+std::expected<void, Refusal> CudaBackend::enqueue_gmfss_pair(GmfssPairEngine& engine,
+                                                             std::span<const Tensor> inputs,
+                                                             std::span<Tensor> outputs) {
   const std::span<const Tensor> reuse = engine.take_right_features();
   if (auto ok = bind(); !ok) return ok;
   std::array<Tensor, 1 + onnx::kGmfssFeatureLevels> reads;

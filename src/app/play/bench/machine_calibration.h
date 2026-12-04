@@ -47,11 +47,11 @@ namespace kirari::app::play {
 // 3 a pu retenir une chaîne qui perd une image par seconde.
 // 5 : Vulkan est deux fois plus rapide (noyaux de SPAN, autotuneur, réseaux fusionnés, docs/moteurs.md) ; une
 // mesure Vulkan de version 4 borne la carte trop bas. TensorRT n'a pas changé : sa version 4 reste suivie
-// (kTensorRtCalibrationVersion).
+// (kCudaCalibrationVersion).
 // 6 : SPAN FP16 pour tous les préréglages ; les temps des variantes quantifiées ne bornent pas l'Auto.
 // 7 : RIFE Vulkan entier calculé en float, sans découpage ni warp mouvement.
 inline constexpr int kCalibrationVersion = 7;
-inline constexpr int kTensorRtCalibrationVersion = 6;
+inline constexpr int kCudaCalibrationVersion = 6;
 // Un essai avec RIFE tient si les images neuves obtenues, créditées des instants laissés sans image à dessein
 // (coupes et dessins tenus de la séquence), font au moins cette part de la cadence doublée. En dessous, le
 // mode Rapide a baissé le facteur faute de temps : aucune image n'est perdue, mais RIFE ne tourne pas.

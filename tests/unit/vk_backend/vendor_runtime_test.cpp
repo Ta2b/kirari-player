@@ -16,10 +16,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_rig.h"
-#include "core/model_index.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "lower/ir.h"
 #include "net_rig.h"
+#include "onnx/sha256.h"
 #include "test_models.h"
 
 using namespace kirari;
@@ -45,7 +45,7 @@ std::vector<ReferenceModel> reference_models(const TempDir& dir) {
   const std::filesystem::path real(KIRARI_SPAN_MODEL);
   std::error_code error;
   if (std::filesystem::is_regular_file(real, error)) {
-    const auto sha256 = core::sha256_file(real);
+    const auto sha256 = kirari::onnx::sha256_file(real);
     REQUIRE(sha256);
     out.push_back({.spec = {.id = real.stem().string(), .onnx_path = real, .sha256 = *sha256},
                    .input = {1, 3, 32, 48},

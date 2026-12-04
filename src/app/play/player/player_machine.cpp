@@ -59,12 +59,12 @@ CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const
                                  const core::Settings& engines, const PlayerPaths& paths) {
   const std::optional<core::EngineId> preferred =
       engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)];
-  const bool tensorrt = library != nullptr && preferred == opened_for
-                            ? engine_of_library(library->path()) == core::EngineId::Cuda
-                            : preferred == core::EngineId::Cuda && cuda_backend_present(paths);
+  const bool on_cuda = library != nullptr && preferred == opened_for
+                           ? engine_of_library(library->path()) == core::EngineId::Cuda
+                           : preferred == core::EngineId::Cuda && cuda_backend_present(paths);
   return {.gpu = here.name,
           .display_height = display_height(window),
-          .tensorrt = tensorrt,
+          .on_cuda = on_cuda,
           .driver = here.driver,
           .display_hz = display_refresh_hz(window)};  // C37-08
 }

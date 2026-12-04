@@ -1,5 +1,6 @@
 // Les deux chemins de SHA-256 (instructions SHA du processeur, code portable) donnent le même résultat : sur
-// une machine à instructions SHA, les vecteurs de model_index_test ne passent que par le premier (C06-11).
+// une machine à instructions SHA, les vecteurs de identity_test (onnx) ne passent que par le premier
+// (C06-11).
 #include "core/sha256_blocks.h"
 
 #include <array>

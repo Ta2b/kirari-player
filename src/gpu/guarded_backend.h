@@ -248,10 +248,6 @@ class GuardedBackend final : public Backend {
   void use_lane(Lane lane) override {
     guarded_detail::call_void("use_lane", [&] { in_->use_lane(lane); });
   }
-  std::expected<SpanFp8Derivation, Refusal> derive_span_fp8(const SpanFp8Request& request,
-                                                            Progress& progress) override {
-    return guarded_detail::call("derive_span_fp8", [&] { return in_->derive_span_fp8(request, progress); });
-  }
   std::expected<void, Refusal> enqueue_ring(Engine& engine, std::span<const Tensor> inputs,
                                             std::span<Tensor> outputs, const RingTarget& target) override {
     return guarded_detail::call("enqueue_ring",

@@ -37,7 +37,7 @@ struct SystemInfo {
 };
 
 // Vulkan, livré partout, et CUDA, nos noyaux natifs pour les cartes NVIDIA RTX (ADR 0018).
-// Les anciens moteurs sont reconnus et écartés sans bruit (retired_engine, model_index.h).
+// Les anciens moteurs sont reconnus et écartés sans bruit (retired_engine, engine_names.h).
 // Tout GPU hors RTX passe par Vulkan (docs/moteurs.md).
 enum class EngineId : std::uint8_t {
   Vulkan,

@@ -37,7 +37,7 @@ kirari::gpu::Backend* create_backend(int abi, const kirari::gpu::BackendInit* in
   try {
     // Les canaux de la bibliothèque vers le journal du lecteur, comme pour Vulkan.
     kirari::gpu::route_module_logs(init->log);
-    auto backend = kirari::gpu::cuda::TensorRtBackend::create(*init);
+    auto backend = kirari::gpu::cuda::CudaBackend::create(*init);
     if (!backend) {
       tell(init, std::move(backend.error()));
       return nullptr;

@@ -32,7 +32,7 @@ struct CalibratedChain {
 struct CalibrationHost {
   std::string gpu;
   int display_height = 0;   // 0 : inconnue, non comparée
-  bool tensorrt = false;    // SPAN et RIFE passent par TensorRT (sinon Vulkan)
+  bool on_cuda = false;     // SPAN et RIFE passent par TensorRT (sinon Vulkan)
   std::string driver;       // vide : inconnu, non comparé
   double display_hz = 0.0;  // la fréquence de l'écran (C37-08) ; 0 : inconnue, non comparée
 };

@@ -53,12 +53,12 @@ class GmfssPairEngine;
 struct IngestParams;
 struct WarpBlendParams;
 
-class TensorRtBackend final : public Backend, public KernelOps {
+class CudaBackend final : public Backend, public KernelOps {
  public:
-  static std::expected<std::unique_ptr<TensorRtBackend>, Refusal> create(const BackendInit& init);
-  ~TensorRtBackend() override;
-  TensorRtBackend(const TensorRtBackend&) = delete;
-  TensorRtBackend& operator=(const TensorRtBackend&) = delete;
+  static std::expected<std::unique_ptr<CudaBackend>, Refusal> create(const BackendInit& init);
+  ~CudaBackend() override;
+  CudaBackend(const CudaBackend&) = delete;
+  CudaBackend& operator=(const CudaBackend&) = delete;
 
   // Backend
   BackendCaps capabilities() const override;
@@ -75,9 +75,6 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> wait(const Fence& fence) override;
   void use_lane(Lane lane) override;  // lanes.cpp
   void drain() override;              // lanes.cpp
-  // Dérivation du paquet « .span8 » (nets/span/backend.cpp).
-  std::expected<SpanFp8Derivation, Refusal> derive_span_fp8(const SpanFp8Request& request,
-                                                            Progress& progress) override;
   // Un SpanFp8Engine écrit l'emplacement depuis l'épilogue de to_pixel (nets/span/backend.cpp) ; tout autre
   // moteur prend le chemin commun (enqueue puis write_ring).
   std::expected<void, Refusal> enqueue_ring(Engine& engine, std::span<const Tensor> inputs,
@@ -168,7 +165,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   }
 
  private:
-  TensorRtBackend() = default;
+  CudaBackend() = default;
   std::expected<void, Refusal> bind() const;  // le device courant est propre à chaque thread
   // rife_input, et rife_pair sans le maillage (nets/rife/backend.cpp).
   std::expected<void, Refusal> fill_rife(const Tensor& a, const Tensor& b, float t, const Tensor& input,
@@ -264,7 +261,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // La voie lane le temps d'une portée.
   class LaneScope {
    public:
-    LaneScope(TensorRtBackend& backend, Lane lane) : backend_(backend), previous_(backend.lane_) {
+    LaneScope(CudaBackend& backend, Lane lane) : backend_(backend), previous_(backend.lane_) {
       backend.use_lane(lane);
     }
     ~LaneScope() { backend_.use_lane(previous_); }
@@ -272,7 +269,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
     LaneScope& operator=(const LaneScope&) = delete;
 
    private:
-    TensorRtBackend& backend_;
+    CudaBackend& backend_;
     Lane previous_;
   };
   void log(BackendLogLevel level, std::string_view message) const;
@@ -366,7 +363,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // Ce que garde un tenseur alloué ici pour se libérer sans synchroniser l'appareil (étape 11.4) : tant que
   // le backend vit, la libération passe par free_after_lanes ; après, par cudaFree.
   struct TensorReleaser {
-    TensorRtBackend* backend = nullptr;
+    CudaBackend* backend = nullptr;
   };
   // cudaFreeAsync sur la file courante, après un événement de chaque autre voie : la mémoire revient au
   // pool quand toutes les voies ont dépassé ce point, sans cudaFree (qui synchronise l'appareil).

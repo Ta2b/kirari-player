@@ -148,23 +148,23 @@ PlaySettings with_language(PlaySettings wanted) {
 
 // Le SPAN natif présumé, sur une RTX 30, 40 ou 50 avec le module TensorRT : il offre le cran
 // Qualité ; le moteur le confirme à l'ouverture d'une vidéo.
-bool native_span_here(const HomeScreen& h, bool tensorrt) {
+bool native_span_here(const HomeScreen& h, bool on_cuda) {
   const GpuFacts gpu = gpu_facts(h.screen);
-  return tensorrt && gpu.vendor == GpuVendor::Nvidia && span_native_presumed(gpu.name);
+  return on_cuda && gpu.vendor == GpuVendor::Nvidia && span_native_presumed(gpu.name);
 }
 
 // L'agrandissement présumé sous Vulkan (le moteur préféré, sinon Vulkan faute de TensorRT) : le cran
 // Performance (INT8) y est offert ; la chaîne le vérifie à l'ouverture.
-bool home_upscale_vulkan(const HomeState& st, bool tensorrt) {
+bool home_upscale_vulkan(const HomeState& st, bool on_cuda) {
   const std::optional<core::EngineId> preferred = st.engines.preferred[usage(core::Usage::Upscale)];
-  return preferred ? *preferred == core::EngineId::Vulkan : !tensorrt;
+  return preferred ? *preferred == core::EngineId::Vulkan : !on_cuda;
 }
 
 // Le moteur effectif n'est connu qu'à l'ouverture : celui que la règle du plan présume (gmfss_engine.h).
-bool home_gmfss_supported(const HomeState& st, GpuVendor vendor, bool tensorrt_present) {
+bool home_gmfss_supported(const HomeState& st, GpuVendor vendor, bool cuda_present) {
   return gmfss_runs_on(gmfss_engine({.vendor = vendor,
-                                     .tensorrt_present = tensorrt_present,
-                                     .tensorrt_chosen = chosen(st.engines, core::EngineId::Cuda)}));
+                                     .cuda_present = cuda_present,
+                                     .cuda_chosen = chosen(st.engines, core::EngineId::Cuda)}));
 }
 
 // Ce que le menu propose sans vidéo ouverte : les modèles et les moteurs du poste, la source type.
@@ -177,8 +177,8 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   const std::vector<std::filesystem::path> places = motion_model_dirs(h.paths, rife, h.options.gmfss_dir);
   const std::optional<DrbaModel> drba_file = find_distil_drba(places);
   const bool drba = drba_file.has_value();
-  const bool tensorrt = cuda_backend_present(h.paths);
-  const bool gmfss_supported = home_gmfss_supported(st, gpu_facts(h.screen).vendor, tensorrt);
+  const bool on_cuda = cuda_backend_present(h.paths);
+  const bool gmfss_supported = home_gmfss_supported(st, gpu_facts(h.screen).vendor, on_cuda);
   GmfssMenuProbe probe;
   const GmfssAvailability gmfss = gmfss_supported ? probe.read(places) : GmfssAvailability{};
   const std::int64_t period = display_period_us(h.screen.window());
@@ -192,8 +192,8 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .source_rate = media::Rational{.num = 24000, .den = 1001},
       .display_hz = period > 0 ? 1e6 / static_cast<double>(period) : 0.0,
       .rife_available = rife.has_value() || drba,
-      .span_tiers = model ? span_tiers(model->path, {.native = native_span_here(h, tensorrt),
-                                                     .int8 = home_upscale_vulkan(st, tensorrt),
+      .span_tiers = model ? span_tiers(model->path, {.native = native_span_here(h, on_cuda),
+                                                     .int8 = home_upscale_vulkan(st, on_cuda),
                                                      .int8_dir = paths::derived_models(h.paths)})
                           : TierSupport{},
       .distil_drba_available = drba,

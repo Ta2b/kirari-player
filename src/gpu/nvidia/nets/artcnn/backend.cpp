@@ -14,8 +14,7 @@
 
 namespace kirari::gpu::cuda {
 
-std::expected<Artifact, Refusal> TensorRtBackend::build_artcnn(const ModelSpec& model,
-                                                               const ShapeSet& shapes) {
+std::expected<Artifact, Refusal> CudaBackend::build_artcnn(const ModelSpec& model, const ShapeSet& shapes) {
   // Les mma des noyaux de convolution : Turing (sm 7.5) et après, les architectures de la construction.
   if (properties_.major * 10 + properties_.minor < 75)
     return refuse(RefusalCode::FormatUnsupported,
@@ -35,7 +34,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_artcnn(const ModelSpec& 
                   .path = model.onnx_path};
 }
 
-std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_artcnn(const Artifact& artifact) {
+std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_artcnn(const Artifact& artifact) {
   const std::optional<Shape> shape = artcnn_artifact_shape(artifact.cache_key);
   const std::optional<std::uint32_t> crc = artcnn_artifact_crc(artifact.cache_key);
   if (!shape || !crc) return refuse(RefusalCode::GraphInvalid, "ArtCNN natif : clé d'artefact illisible");
@@ -49,9 +48,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_artcnn(con
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
-std::expected<void, Refusal> TensorRtBackend::enqueue_artcnn(ArtcnnEngine& engine,
-                                                             std::span<const Tensor> inputs,
-                                                             std::span<Tensor> outputs) {
+std::expected<void, Refusal> CudaBackend::enqueue_artcnn(ArtcnnEngine& engine, std::span<const Tensor> inputs,
+                                                         std::span<Tensor> outputs) {
   if (auto ok = bind(); !ok) return ok;
   const std::shared_ptr<SharedActivations>& zone = arena();
   if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) return ok;

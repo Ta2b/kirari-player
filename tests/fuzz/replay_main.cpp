@@ -48,7 +48,6 @@ constexpr std::array kTargets{
     Named{"inflate", &kirari::fuzz::inflate},
     Named{"manifest", &kirari::fuzz::manifest},
     Named{"options", &kirari::fuzz::options},
-    Named{"engine_index", &kirari::fuzz::engine_index},
     Named{"update_state", &kirari::fuzz::update_state},
     Named{"prepare_onnx", &kirari::fuzz::prepare_onnx},
 };
