@@ -74,6 +74,7 @@ void DisplayFollow::poll() {
                                                                 state_.known_hz != session_hz_seen_);
   known_display_ = display_id;
   session_hz_seen_ = state_.known_hz;
+  follow_windows_hdr(display_changed);
   session_.set_display(state_.known_period_us, state_.known_hz);
   hooks_.apply_auto();
   follow_window(sdl, display_changed);
@@ -125,6 +126,16 @@ void DisplayFollow::follow_peak(std::optional<double> peak_now) {
   // B08-04 : la section Sortie du menu suit le HDR du système et le pic de l'écran ; décocher « pic : auto »
   // ne fige pas le pic de l'ouverture.
   p_.ui.set_display_output(p_.screen.hdr_output(), chain_.auto_peak);
+}
+
+void DisplayFollow::follow_windows_hdr(bool display_changed) {
+  // Allumé, le HDR est vu par le relevé suivant (au plus kHdrPollUs) : follow_peak passe alors la chaîne en
+  // HDR10, comme pour une bascule faite à la main.
+  const bool wanted = chain_.running.windows_hdr && chain_.running.hdr_mode != HdrMode::Off &&
+                      !p_.options.sdr && !p_.options.bench_out;
+  if (!display_changed && windows_hdr_asked_ == wanted) return;
+  windows_hdr_asked_ = wanted;
+  p_.windows_hdr.follow(p_.screen.window(), wanted, p_.settings_path.parent_path());
 }
 
 void DisplayFollow::follow_vrr(std::optional<bool> reading) {

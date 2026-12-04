@@ -28,6 +28,7 @@
 #include "app/play/player/player.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/screen/windows_hdr.h"
 #include "app/play/session/theme_finder.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/update_thread.h"
@@ -181,6 +182,7 @@ struct Player {
   std::optional<std::filesystem::path>
       theme_neighbour;          // l'épisode à comparer : le suivant, sinon le précédent
   ScreenshotSaver screenshots;  // les captures d'écran écrites en fond (touche s)
+  WindowsHdr windows_hdr;       // le HDR de Windows allumé le temps de la lecture, rendu à la fin (lot 7)
 };
 
 // --- Backend, écran de chargement et refus de préparation ---

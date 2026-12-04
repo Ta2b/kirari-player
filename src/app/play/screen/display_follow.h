@@ -53,6 +53,9 @@ class DisplayFollow {
   void follow_vrr(std::optional<bool> reading);
   void follow_window(const DisplaySdl& sdl, bool display_changed);
   void follow_display_facts(const std::optional<DisplayFacts>& display);
+  // Le HDR de Windows le temps de la lecture (windows_hdr.h) : revu au premier tour, quand l'option ou la
+  // sortie HDR changent, et quand la fenêtre change d'écran.
+  void follow_windows_hdr(bool display_changed);
 
   Player& p_;
   Chain& chain_;
@@ -72,6 +75,7 @@ class DisplayFollow {
   std::optional<double> last_peak_;
   bool peak_known_ = false;
   HdrMode mode_seen_ = HdrMode::Auto;
+  std::optional<bool> windows_hdr_asked_;  // ce que follow_windows_hdr a demandé la dernière fois
   bool display_moved_ = false;  // la fenêtre a changé d'écran : le relevé de l'écran demandé le suit
   DisplayProbe probe_;          // en dernier : son fil s'arrête avant le reste
 };
