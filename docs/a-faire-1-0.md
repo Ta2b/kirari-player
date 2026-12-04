@@ -19,6 +19,11 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      pas le portage : toute recette du CUDA transposable est portée et mesurée, gardée si elle gagne, sinon
      notée dans `decisions.md`. Au-dessus de ×1,5, recettes toutes portées et limite du pilote prouvée au
      profil, l'écart s'écrit dans `decisions.md` ;
+  3 bis. la sortie de TensorRT, juste après Vulkan et avant RC 22 : CUDA natif seul sur NVIDIA, Vulkan en secours
+     (inventaire dans les fichiers du projet, `cuda-seul/inventaire-tensorrt.md`) : parité contre les références
+     processeur de `src/kernels`, DistilDRBA natif par défaut, ArtCNN natif, SPAN des RTX 20/30 (natif ou
+     Vulkan, à trancher), livraison du module sans paquet TensorRT, nom affiché « Backend » (« Moteur » en
+     français, comme Dolphin) ;
   4. les éclats et lumières (détection et suivi) : la mémoire par bloc est faite (`hdr-anime.md`, « Suivi des
      émetteurs ») ; la détection (pente du pourtour, étincelles isolées, plafond par plan) attend un banc
      d'images étiquetées (lumières contre surfaces blanches) tiré des épisodes de Tatoub. Un premier essai de
