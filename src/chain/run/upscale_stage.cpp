@@ -119,7 +119,8 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   }
   Factor factor = interpolates() ? setup_.rife_factor : Factor{};
   if (interpolates() && setup_.live) factor = setup_.live->factor_now();
-  const bool hidden = setup_.live != nullptr && setup_.live->hidden();  // P4.2 : rien n'est vu
+  // P4.2 : rien n'est vu ; ou l'interaction d'abord (redimensionnement, menu sur une lecture qui peine).
+  const bool hidden = setup_.live != nullptr && (setup_.live->hidden() || setup_.live->yielding());
   if (hidden) factor = Factor{};
   // La grille de sortie de la paire (core/cadence.h), refaite quand le facteur change : la paire
   // suivante repart alors de cette image.
