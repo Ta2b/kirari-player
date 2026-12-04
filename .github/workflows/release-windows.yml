@@ -169,7 +169,6 @@ jobs:
           key: vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-${{ hashFiles('vcpkg.json', 'ports/**') }}
           restore-keys: |
             vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-
-            vcpkg-windows-x64-
       - name: vcpkg à la référence du manifeste
         if: env.SKIP != '1'
         shell: pwsh
@@ -313,7 +312,6 @@ jobs:
           key: vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-${{ hashFiles('vcpkg.json', 'ports/**') }}
           restore-keys: |
             vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-
-            vcpkg-windows-x64-
       - name: vcpkg à la référence du manifeste
         shell: pwsh
         run: |
