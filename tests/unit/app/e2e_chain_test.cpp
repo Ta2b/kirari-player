@@ -194,12 +194,16 @@ TEST_CASE("Bout en bout : un flux BT.601 se rend en BT.601, pas en BT.709", "[.e
   const auto clip601 = kirari::media::test::write_clip(bt601);
   REQUIRE(clip709);
   REQUIRE(clip601);
-  std::vector<std::string> args709 = base_args(alone(*clip709, dir), dir, dir / "709.ppm");
+  // Chaque clip dans son dossier : côte à côte, l'un serait l'épisode suivant de l'autre, et la carte «
+  // Épisode suivant » couvrirait la zone mesurée.
+  fs::create_directories(dir / "709");
+  fs::create_directories(dir / "601");
+  std::vector<std::string> args709 = base_args(alone(*clip709, dir / "709"), dir, dir / "709.ppm");
   args709.insert(args709.end(), {"--no-upscale", "--rife=0", "--sdr"});
   const Run run709 = run_player(args709);
   INFO(run709.output);
   REQUIRE(run709.code == 0);
-  std::vector<std::string> args601 = base_args(alone(*clip601, dir), dir, dir / "601.ppm");
+  std::vector<std::string> args601 = base_args(alone(*clip601, dir / "601"), dir, dir / "601.ppm");
   args601.insert(args601.end(), {"--no-upscale", "--rife=0", "--sdr"});
   const Run run601 = run_player(args601);
   INFO(run601.output);

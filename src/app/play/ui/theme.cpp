@@ -20,7 +20,11 @@ constexpr Accent kSakura{.accent = {1.0F, 0.58F, 0.78F, 1.0F},  // #FF94C7
                          .active = {1.0F, 0.76F, 0.88F, 1.0F},
                          .deep = {0.56F, 0.22F, 0.38F, 1.0F}};
 
-Accent g_accent = kCyan;  // le fil de l'interface seul le lit et l'écrit, comme le style d'ImGui
+// Le fil de l'interface seul la lit et l'écrit, comme le style d'ImGui.
+Accent& current_accent() {
+  static Accent accent = kCyan;
+  return accent;
+}
 
 }  // namespace
 
@@ -39,16 +43,16 @@ Accent accent_of(AccentColor color) {
 }
 
 void set_accent(AccentColor color) {
-  g_accent = accent_of(color);
+  current_accent() = accent_of(color);
 }
 const ImVec4& accent() {
-  return g_accent.accent;
+  return current_accent().accent;
 }
 const ImVec4& accent_active() {
-  return g_accent.active;
+  return current_accent().active;
 }
 const ImVec4& accent_deep() {
-  return g_accent.deep;
+  return current_accent().deep;
 }
 
 }  // namespace kirari::app::play::theme
