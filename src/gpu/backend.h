@@ -192,6 +192,10 @@ inline constexpr std::uint32_t kTrialTrtCacheOnly = 1U << 20U;
 // comme une RX 6500 ou une Intel UHD, pour vérifier les noyaux et l'autotuner de ces cartes sur une machine
 // qui en a. Ses artefacts et ses mesures vivent à part. Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkNoMatrix = 1U << 22U;
+// --vk-autotune (outil) : le backend Vulkan mesure chaque couche (TuneMode::Full) au lieu de prendre les
+// tables pré-réglées de sa famille, et reconstruit ses réseaux ; son cache (autotune.tsv) est ce dont
+// tools/vk/presets_from_cache.py tire les tables. Lu par le backend Vulkan ; sans effet ailleurs.
+inline constexpr std::uint32_t kTrialVkAutotune = 1U << 23U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,

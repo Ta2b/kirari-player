@@ -182,6 +182,7 @@ struct PlayOptions {
   bool tfix_native = true;
   bool trt_cache_only = false;  // --trt-cache-only : lecture sans constructeur, pour qualification.
   bool vk_no_matrix = false;    // --vk-no-matrix : Vulkan sans matrices coopératives (kTrialVkNoMatrix).
+  bool vk_autotune = false;     // --vk-autotune : Vulkan mesure chaque couche (kTrialVkAutotune).
   // --one-lane : une seule file de calcul (UpscaleSetup::one_lane), pour profiler le coût propre
   // de chaque moteur.
   bool one_lane = false;
