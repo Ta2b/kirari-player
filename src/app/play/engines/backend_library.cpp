@@ -1,5 +1,4 @@
-// Les bibliothèques de backend ; le contrat est dans backend_library.h. Les plans préconstruits ne passent
-// au module TensorRT qu'après la vérification de leur manifeste signé (prebuilt_bundle.h).
+// Les bibliothèques de backend ; le contrat est dans backend_library.h.
 #include "app/play/engines/backend_library.h"
 
 #include <cstdint>
@@ -10,12 +9,8 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/engines/engine_switch.h"
-#include "app/play/engines/prebuilt_bundle.h"
-#include "app/play/system/updater.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
-#include "gpu/prebuilt_plan.h"
 
 namespace kirari::app::play {
 namespace {
@@ -137,8 +132,7 @@ void BackendLibrary::Destroy::operator()(gpu::Backend* backend) const {
 // --- Choix du backend et instances ---
 
 std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
-    std::span<const std::filesystem::path> candidates, const gpu::BackendInit& init,
-    const std::filesystem::path& update_state) {
+    std::span<const std::filesystem::path> candidates, const gpu::BackendInit& init) {
   std::string tried;
   // C21-02 : comme open, un module d'une autre ABI l'emporte sur l'absence quand rien n'a abouti, pour que
   // l'écran propose de réinstaller le module périmé au lieu de dire qu'il manque.
@@ -151,10 +145,6 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
       if (library.error().code == RefusalCode::AbiMismatch) code = RefusalCode::AbiMismatch;
       if (!first_code) first_code = library.error().code;
       continue;
-    }
-    {
-      const std::scoped_lock lock((*library)->prebuilt_mutex_);
-      (*library)->prebuilt_update_state_ = update_state;
     }
     if (auto probe = create(*library, init); !probe) {
       // Un contexte primaire perdu ne redevient pas valide en choisissant un autre moteur dans ce
@@ -185,40 +175,7 @@ std::expected<BackendLibrary::Instance, Refusal> BackendLibrary::create(
   gpu::BackendInit with_refusal = init;
   with_refusal.refusal = &refusal;
   gpu::Backend* backend = nullptr;
-  const bool tensorrt = engine_of_library(library->path()) == core::EngineId::TensorRt;
-  const auto create_prebuilt = tensorrt ? symbol<gpu::BackendCreatePrebuiltV1Fn>(
-                                              *library->handle_, "kirari_backend_create_prebuilt_v1")
-                                        : nullptr;
-  // Un module sans ce contrat pourrait ignorer le bit et construire, ce qui est interdit ici.
-  if (tensorrt && (init.trials & gpu::kTrialTrtCacheOnly) != 0 && create_prebuilt == nullptr)
-    return refuse(RefusalCode::AbiMismatch, "module TensorRT à mettre à jour pour le cache seul");
-  if (create_prebuilt != nullptr) {
-    std::filesystem::path update_state;
-    {
-      const std::scoped_lock lock(library->prebuilt_mutex_);
-      update_state = library->prebuilt_update_state_;
-    }
-    std::vector<gpu::PrebuiltPlan> allowed;
-    if (!update_state.empty()) {
-      // Un état illisible ne peut réautoriser une clé révoquée ; l'absence de plans n'empêche pas le backend
-      // de fonctionner avec son cache local ou, si demandé, le constructeur.
-      if (auto state = read_update_state(update_state)) {
-        auto plans =
-            read_verified_prebuilt_bundle(library->path().parent_path() / "prebuilt", installed_version(),
-                                          update_public_keys(state->revoked_keys));
-        if (plans)
-          allowed = std::move(*plans);
-        else
-          log_channel("app")->warn("plans préconstruits : {}", plans.error().detail);
-      } else {
-        log_channel("app")->warn("plans préconstruits : état des révocations illisible : {}",
-                                 state.error().detail);
-      }
-    }
-    backend = create_prebuilt(gpu::kBackendAbi, &with_refusal, allowed.data(), allowed.size());
-  } else {
-    backend = library->create_(gpu::kBackendAbi, &with_refusal);
-  }
+  backend = library->create_(gpu::kBackendAbi, &with_refusal);
   if (backend == nullptr) return std::unexpected(std::move(refusal));
   return Instance(backend, Destroy{.destroy = library->destroy_, .library = library});
 }

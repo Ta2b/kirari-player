@@ -1,5 +1,5 @@
-// L'assistant de premier démarrage (docs/ARCHITECTURE.md, 4.8) : cinq écrans guidés au plus, l'écran des
-// moteurs n'ayant lieu que si un moteur autre que Vulkan est possible (P3.18). Ici la logique, sans dessin :
+// L'assistant de premier démarrage (docs/ARCHITECTURE.md, 4.8) : quatre écrans guidés ; le moteur se choisit
+// seul (CUDA sur une carte qui le prend, Vulkan ailleurs). Ici la logique, sans dessin :
 // quels écrans, dans quel ordre, ce qui a été choisi ou sauté, le résumé final et ce qui s'applique à
 // « Terminer ». Le dessin est dans first_run_wizard.cpp.
 #pragma once
@@ -14,23 +14,21 @@
 
 namespace kirari::app::play {
 
-// Dans l'ordre de l'assistant (P3.18) : les choix légers d'abord, le lourd (moteurs) en dernier, puis Prêt,
-// qui pose le préréglage Auto estimé pour la carte (gpu_tier.h). La valeur est celle de first_run_step (1 à
-// 5) ; une valeur plus haute d'une version d'avant (1 à 8) reprend au dernier écran.
+// Dans l'ordre de l'assistant (P3.18), puis Prêt, qui pose le préréglage Auto estimé pour la carte
+// (gpu_tier.h). La valeur est celle de first_run_step (1 à 4) ; une valeur plus haute d'une version d'avant
+// (1 à 8) reprend au dernier écran.
 enum class WizardStep : std::uint8_t {
   Welcome = 1,  // carte, tranche, écran, langue de l'interface
   Languages,    // sa langue, version originale ou doublée (Avancé : les pistes une à une)
   Updates,      // intégration : mises à jour (Me prévenir / Jamais), lecteur par défaut
-  Engines,      // moteurs à installer (TensorRT sur RTX)
   Summary,      // Prêt : ce qui a été choisi, les réglages de la carte
 };
-inline constexpr int kWizardSteps = 5;
+inline constexpr int kWizardSteps = 4;
 
-std::string_view title(WizardStep step);  // « Bienvenue », « Langues », « Intégration », « Moteur », « Prêt »
+std::string_view title(WizardStep step);  // « Bienvenue », « Langues », « Intégration », « Prêt »
 
 // Ce que la machine permet : les écrans sans objet sont sautés.
 struct WizardFacts {
-  bool engine_choice = true;     // un moteur autre que Vulkan est possible (sinon pas d'écran Moteur)
   bool updates_managed = false;  // paquet de distribution, Flatpak : mis à jour ailleurs (écran grisé, gardé)
 };
 
@@ -54,11 +52,6 @@ struct Wizard {
   bool make_default = false;       // lecteur par défaut des vidéos, demandé à « Terminer »
   int seen = 0;                    // le plus loin atteint (rang de WizardStep), pour reprendre en route
 };
-
-// L'écran Moteur a-t-il été passé par « Suivant » (dans cette séance, ou dans une séance précédente dont
-// saved_step est le dernier écran vu) ? Sans lui, aucune licence n'a été montrée : rien ne se télécharge.
-// Vrai quand cette machine n'a pas d'écran Moteur.
-bool engines_reviewed(const Wizard& wizard, int saved_step);
 
 // Le lecteur par défaut est-il demandé ? Non si l'écran qui le propose a été passé (A25-04).
 bool make_default_requested(const Wizard& wizard);

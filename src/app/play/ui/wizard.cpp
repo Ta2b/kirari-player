@@ -16,19 +16,16 @@ std::string_view title(WizardStep step) {
       return i18n::tr("Languages");
     case WizardStep::Updates:
       return i18n::tr("Integration");
-    case WizardStep::Engines:
-      return i18n::tr("Engine");
     case WizardStep::Summary:
       return i18n::tr("Ready");
   }
   return {};
 }
 
-std::vector<WizardStep> wizard_steps(const WizardFacts& facts) {
+std::vector<WizardStep> wizard_steps(const WizardFacts& /*facts*/) {
   std::vector<WizardStep> steps;
   for (int i = 1; i <= kWizardSteps; ++i) {
     const auto step = static_cast<WizardStep>(i);
-    if (step == WizardStep::Engines && !facts.engine_choice) continue;
     steps.push_back(step);
   }
   return steps;
@@ -105,13 +102,6 @@ std::vector<std::string> wizard_summary(const Wizard& wizard) {
           i18n::tr("Default video player: asked at the end of the assistant (General > Application)"));
   }
   return out;
-}
-
-bool engines_reviewed(const Wizard& wizard, int saved_step) {
-  if (std::ranges::find(wizard.steps, WizardStep::Engines) == wizard.steps.end()) return true;
-  if (std::ranges::find(wizard.skipped, WizardStep::Engines) != wizard.skipped.end()) return false;
-  const int engines = static_cast<int>(WizardStep::Engines);
-  return wizard.seen >= engines || saved_step >= engines;
 }
 
 bool make_default_requested(const Wizard& wizard) {

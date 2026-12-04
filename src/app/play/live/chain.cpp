@@ -346,13 +346,13 @@ bool must_reopen(const Chain& to, const ApplySettings& apply) {
   return apply.reopen || !fits(to.opened, apply.settings);
 }
 
-// Onglet Moteurs : la chaîne se ferme pour changer de moteur ou rouvrir l'écran des moteurs, puis
-// se rouvre avec les mêmes réglages au même endroit.
+// Onglet Moteurs : la chaîne se ferme pour changer de moteur ou relancer l'assistant, puis se rouvre avec
+// les mêmes réglages au même endroit.
 void ask_engines(Chain& to, EngineChange request) {
   log_channel("app")->info("moteurs : {}", std::holds_alternative<UseEngine>(request)
                                                ? "changement du moteur des réseaux"
-                                               : "écran des moteurs rouvert");
-  if (std::holds_alternative<OpenEngineScreen>(request)) to.ui.close_settings();
+                                               : "assistant relancé");
+  if (std::holds_alternative<OpenWizard>(request)) to.ui.close_settings();
   to.engines = request;
   to.reopen = to.running;
 }
@@ -639,7 +639,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
           },
           [&](const RestartPlayer& restart) { ask_restart(to, restart.settings); },
           [&](const UseEngine& use) { ask_engines(to, use); },
-          [&](const OpenEngineScreen& open) { ask_engines(to, open); },
+          [&](const OpenWizard& open) { ask_engines(to, open); },
           [&](const StartExport& start) {
             log_channel("app")->info("export demandé : la lecture se ferme pendant l'export");
             to.ui.close_settings();

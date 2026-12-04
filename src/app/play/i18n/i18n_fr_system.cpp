@@ -75,8 +75,6 @@ constexpr std::array kSystemPages{
           "H.264 8 bits : pour les anciens lecteurs ; les dégradés y sont moins fins."},
     Entry{"HEVC 10-bit: plays almost everywhere, encoded by the GPU.",
           "HEVC 10 bits : lu presque partout, encodé par le GPU."},
-    Entry{"Install folder", "Dossier d'installation"},
-    Entry{"Install more engines…", "Installer d'autres moteurs…"},
     Entry{"Installed version: {}", "Version installée : {}"},
     Entry{"Last check: {}", "Dernière vérification : {}"},
     Entry{"MP4 and MOV keep exact frame times, chapters and compatible audio, but no subtitles or fonts. Use "
@@ -85,8 +83,7 @@ constexpr std::array kSystemPages{
           "ni polices. Utilisez .mkv pour tout garder. Échap annule."},
     Entry{"Make this the default player", "Faire de ce lecteur le lecteur par défaut"},
     Entry{"Never", "Jamais"},
-    Entry{"No update notifications. Engine packages of this version are still looked up.",
-          "Aucune notification de mise à jour. Les paquets de moteurs de cette version restent consultés."},
+    Entry{"No update notifications.", "Aucune notification de mise à jour."},
     Entry{"No engine built yet.", "Aucun moteur construit."},
     Entry{"Notify me", "Me prévenir"},
     Entry{"Open a video: the export uses its settings and is named next to it.",

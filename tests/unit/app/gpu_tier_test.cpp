@@ -5,7 +5,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/engines/engine_install.h"
+#include "app/play/engines/cuda_arch.h"
 #include "app/play/engines/nvidia_generations.h"
 #include "app/play/ui/chain_labels.h"
 #include "french_ui.h"

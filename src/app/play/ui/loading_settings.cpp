@@ -35,13 +35,13 @@ void take_loading_inputs(PlayerUi& ui, std::vector<Input>& actions, LoadingChang
             }
           } else if constexpr (std::is_same_v<T, RestartPlayer>) {
             change.restart = std::move(value.settings);
-          } else if constexpr (std::is_same_v<T, UseEngine> || std::is_same_v<T, OpenEngineScreen>) {
+          } else if constexpr (std::is_same_v<T, UseEngine> || std::is_same_v<T, OpenWizard>) {
             change.engines = EngineChange(value);
           }
           // Un seul return : MSVC tient pour inatteignable un « return true » qui suit une branche else.
           return std::is_same_v<T, ToggleSettings> || std::is_same_v<T, ApplySettings> ||
                  std::is_same_v<T, RestartPlayer> || std::is_same_v<T, UseEngine> ||
-                 std::is_same_v<T, OpenEngineScreen>;
+                 std::is_same_v<T, OpenWizard>;
         },
         input);
     if (!taken) kept.push_back(std::move(input));
