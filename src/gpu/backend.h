@@ -133,7 +133,8 @@ namespace kirari::gpu {
 // 66 : retrait de la composition par calques et du tri par caméra/doute NVOF.
 // 67 : KernelOps::write_tensor et read_tensor (le verdict des noyaux natifs, app/play/verdict).
 // 68 : le module NVIDIA devient kirari_backend_cuda, capabilities().name « cuda ».
-inline constexpr int kBackendAbi = 68;
+// 69 : retrait de Backend::derive_span_fp8 et de ses types (le SPAN FP8 est retiré du lecteur).
+inline constexpr int kBackendAbi = 69;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -325,68 +326,6 @@ struct Artifact {
   PrecisionNotice reduced;  // vide hors du repli Vulkan
 };
 
-// La dérivation native du paquet « .span8 » (Backend::derive_span_fp8, docs/moteurs.md).
-// Une image 8 bits : trois plans R, G, B de height × width octets, l'un après l'autre.
-struct SpanStill {
-  int width = 0;
-  int height = 0;
-  std::vector<std::uint8_t> rgb;
-};
-
-struct SpanFp8Request {
-  // Un paquet « .span8 » (gpu/span_fp8/package.h) dont seuls les poids comptent : ses échelles sont celles
-  // que la calibration remplace.
-  std::vector<std::byte> package;
-  std::vector<SpanStill> calibration;  // les maxima des tenseurs se relèvent sur elles
-  std::vector<SpanStill> validation;   // mises de côté : jugent la sortie FP8 contre la référence FP16
-  std::vector<SpanStill> hard;         // cas durs (gpu/span_fp8/hard_cases.h) : jugés aussi, sans calibrer
-  // Validation seule (étape 3.7b : une taille nouvelle) : les échelles et le drapeau acc16 du paquet tels
-  // quels, sans calibration (calibration peut être vide), une seule variante jugée.
-  bool validate_only = false;
-  // Étape 3.6 : refus GpuMemoryExhausted si la VRAM libre est sous min_free_ratio × le besoin estimé de la
-  // dérivation (0 : pas de contrôle ; la préparation lancée par un préréglage met 1,5).
-  double min_free_ratio = 0.0;
-  // C02-01 : le moteur TensorRT du SPAN FP16 que la lecture garde sans le paquet, construit pour
-  // timing_width × timing_height (Backend::build) ; le backend le chronomètre comme le FP8, sur le même flux
-  // et par tours intercalés (trt_fp16_ms). Absent : rien n'est mesuré contre lui (essais, outils).
-  std::optional<Artifact> fp16;
-  // C02-05 : la taille de travail de la lecture, où les temps se mesurent ; la qualité se juge sur la découpe
-  // des images (au plus span_fp8::kCropMaxWidth × kCropMaxHeight). 0 : la taille des images de validation.
-  int timing_width = 0;
-  int timing_height = 0;
-};
-
-struct SpanFp8ImageScore {
-  double psnr_db = 0.0;
-  double ssim = 0.0;
-  double error_p999 = 0.0;       // 99,9e centile de |FP8 − FP16| (étape 3.7a)
-  double dark_error_p999 = 0.0;  // le même sur les pixels sombres de la référence
-};
-
-struct SpanFp8Derivation {
-  std::array<float, 25> peaks{};  // maximum de |valeur| de chacun des 25 tenseurs quantifiés
-  std::array<float, 25>
-      scales{};  // les échelles E4M3 qu'on en tire (maximum / 448), celles qui ont été jugées
-  std::vector<SpanFp8ImageScore> scores;  // une par image de validation
-  double kernels_ms = 0.0;                // médiane du SPAN FP8 sur la taille des images
-  // La même chose, conv_cat et to_pixel accumulant en f16 (étape 3.5a) ; vide si le backend ne l'essaie pas.
-  std::vector<SpanFp8ImageScore> scores_acc16;
-  double kernels_ms_acc16 = 0.0;
-  // Les cas durs de la requête, pour chaque variante (étape 3.7a).
-  std::vector<SpanFp8ImageScore> hard_scores;
-  std::vector<SpanFp8ImageScore> hard_scores_acc16;
-  std::string gpu_arch;     // « sm_89 » (étape 3.7b)
-  int kernels_version = 0;  // SpanFp8Net::kKernelsVersion
-  std::string reference;    // d'où vient la sortie de référence, « cutlass-fp16 »
-  // C02-01 : une passe du SPAN FP16 de TensorRT (SpanFp8Request::fp16), mesurée avec les noyaux FP8 ; 0 :
-  // non mesuré.
-  double trt_fp16_ms = 0.0;
-  std::string timed_size;  // « 2560x1440 » : la taille où les trois temps ont été pris (C02-05)
-  // C02-04 : le maximum de |valeur| de chaque tenseur quantifié, relevé par la référence FP16 sur les images
-  // de calibration et de validation (pas les cas durs) : span_fp8::judge_peaks le compare à 448 × scales.
-  std::array<float, 25> validation_peaks{};
-};
-
 // Moteur chargé et prêt à recevoir enqueue(). Possédé par un Program. Son code vit dans la
 // bibliothèque du backend : il est détruit avant le Backend qui l'a chargé, donc avant
 // kirari_backend_destroy et le déchargement de la bibliothèque.
@@ -459,17 +398,6 @@ class Backend {
   // moteurs et les tampons qu'il lit encore (A30-01). Un backend dont les destructions attendent déjà
   // leur file l'ignore.
   virtual void drain() {}
-  // Dérive le paquet « .span8 » du SPAN entier en FP8 (docs/moteurs.md) : relève sur les images de
-  // calibration le maximum de chaque tenseur quantifié par une référence FP16 (mêmes convolutions CUTLASS,
-  // sans quantification), en tire les échelles, puis juge le réseau FP8 contre cette référence sur les images
-  // de validation (PSNR, SSIM). Synchrone, sur un thread à lui ; progress.report rend la fraction faite, et
-  // progress.stop l'abandonne (Cancelled). Ne touche ni aux moteurs chargés ni aux fichiers. Refus : un
-  // backend qui ne le sait pas (FormatUnsupported), GPU autre que sm 8.9, taille d'image que les noyaux ne
-  // prennent pas, paquet illisible, mémoire (GpuMemoryExhausted), échec CUDA, maximum nul ou non fini.
-  virtual std::expected<SpanFp8Derivation, Refusal> derive_span_fp8(const SpanFp8Request& /*request*/,
-                                                                    Progress& /*progress*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "ce moteur ne dérive pas le SPAN FP8"});
-  }
   // enqueue, puis l'image de outputs[0] dans l'emplacement de target, au protocole de write_ring (attente de
   // wait_value, signal de signal_value). Un backend qui sait écrire l'emplacement depuis le moteur même (le
   // SPAN FP8 du backend TensorRT, étape 3.4b) le fait sans écriture à part ; outputs[0] est écrit aussi.
@@ -547,8 +475,7 @@ inline constexpr std::uint64_t kBackendLayout = layout_fingerprint({
                       std::expected<VulkanImageAccess, Refusal>>(),
     shape_fingerprint<IngestSpec, Motion, RingWrite, PairScores, RingSlotDesc, ExportedHandle, RingTarget,
                       YuvTarget>(),
-    shape_fingerprint<SpanStill, kernels::SpanTileGrid, SpanFp8Request, SpanFp8ImageScore, SpanFp8Derivation,
-                      std::expected<SpanFp8Derivation, Refusal>>(),
+    shape_fingerprint<kernels::SpanTileGrid>(),
     // Ce que KernelOps rend au lecteur (A21-01) : les statistiques du grade et la mémoire de l'appareil.
     shape_fingerprint<kernels::FrameStats, std::optional<kernels::FrameStats>,
                       std::expected<std::optional<kernels::FrameStats>, Refusal>, KernelOps::DeviceMemory,

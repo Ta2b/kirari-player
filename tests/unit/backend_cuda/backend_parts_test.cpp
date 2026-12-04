@@ -169,12 +169,12 @@ TEST_CASE("Voies de calcul : deux voies à partir de 7,5 Gio de mémoire et 5 Gi
   constexpr std::size_t kGiB = std::size_t{1} << 30;
   constexpr int lanes = static_cast<int>(gpu::kLanes);
   REQUIRE(lanes > 1);
-  CHECK(TensorRtBackend::lane_count(8 * kGiB, 7 * kGiB) == lanes);
-  CHECK(TensorRtBackend::lane_count(15 * kGiB / 2, 5 * kGiB) == lanes);  // les deux bornes comprises
-  CHECK(TensorRtBackend::lane_count(15 * kGiB / 2 - 1, 7 * kGiB) == 1);  // une 6 Go, ou une 8 Go qui ment
-  CHECK(TensorRtBackend::lane_count(6 * kGiB, 6 * kGiB) == 1);
-  CHECK(TensorRtBackend::lane_count(16 * kGiB, 5 * kGiB - 1) == 1);  // un jeu tient déjà la carte
-  CHECK(TensorRtBackend::lane_count(0, 0) == 1);
+  CHECK(CudaBackend::lane_count(8 * kGiB, 7 * kGiB) == lanes);
+  CHECK(CudaBackend::lane_count(15 * kGiB / 2, 5 * kGiB) == lanes);  // les deux bornes comprises
+  CHECK(CudaBackend::lane_count(15 * kGiB / 2 - 1, 7 * kGiB) == 1);  // une 6 Go, ou une 8 Go qui ment
+  CHECK(CudaBackend::lane_count(6 * kGiB, 6 * kGiB) == 1);
+  CHECK(CudaBackend::lane_count(16 * kGiB, 5 * kGiB - 1) == 1);  // un jeu tient déjà la carte
+  CHECK(CudaBackend::lane_count(0, 0) == 1);
 }
 
 TEST_CASE("Envois depuis l'hôte : disposition des plans, tailles impaires comprises (B01-09)",

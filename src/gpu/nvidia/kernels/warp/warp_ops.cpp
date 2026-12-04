@@ -100,33 +100,32 @@ std::expected<void, Refusal> check_previous(const Motion& motion, const Motion* 
 
 // --- Les quatre entrées du warp ---
 
-std::expected<void, Refusal> TensorRtBackend::warp_blend(const Tensor& a, const Tensor& b,
-                                                         const Motion& motion, float t, const Tensor& out) {
+std::expected<void, Refusal> CudaBackend::warp_blend(const Tensor& a, const Tensor& b, const Motion& motion,
+                                                     float t, const Tensor& out) {
   return warp(a, b, motion, Poses{}, t, Target{.out = &out});
 }
 
-std::expected<void, Refusal> TensorRtBackend::warp_blend_poses(const Tensor& a, const Tensor& b,
-                                                               const Motion& motion, const Motion* previous,
-                                                               float t, const Tensor& out) {
+std::expected<void, Refusal> CudaBackend::warp_blend_poses(const Tensor& a, const Tensor& b,
+                                                           const Motion& motion, const Motion* previous,
+                                                           float t, const Tensor& out) {
   if (auto ok = check_previous(motion, previous); !ok) return ok;
   return warp(a, b, motion, Poses{.keep = true, .previous = previous}, t, Target{.out = &out});
 }
 
-std::expected<void, Refusal> TensorRtBackend::warp_blend_ring(const Tensor& a, const Tensor& b,
-                                                              const Motion& motion, float t,
-                                                              const RingTarget& ring) {
+std::expected<void, Refusal> CudaBackend::warp_blend_ring(const Tensor& a, const Tensor& b,
+                                                          const Motion& motion, float t,
+                                                          const RingTarget& ring) {
   return warp(a, b, motion, Poses{}, t, Target{.ring = &ring});
 }
 
-std::expected<void, Refusal> TensorRtBackend::warp_blend_poses_ring(const Tensor& a, const Tensor& b,
-                                                                    const Motion& motion,
-                                                                    const Motion* previous, float t,
-                                                                    const RingTarget& ring) {
+std::expected<void, Refusal> CudaBackend::warp_blend_poses_ring(const Tensor& a, const Tensor& b,
+                                                                const Motion& motion, const Motion* previous,
+                                                                float t, const RingTarget& ring) {
   if (auto ok = check_previous(motion, previous); !ok) return ok;
   return warp(a, b, motion, Poses{.keep = true, .previous = previous}, t, Target{.ring = &ring});
 }
 
-void TensorRtBackend::invalidate_warp_pack(std::span<const std::uintptr_t> writes) {
+void CudaBackend::invalidate_warp_pack(std::span<const std::uintptr_t> writes) {
   if (warp_rgb_memory_ == nullptr || writes.empty()) return;
   for (auto& source : warp_rgb_sources_) {
     if (source.handle != 0 && std::ranges::find(writes, source.handle) != writes.end()) source = {};
@@ -135,7 +134,7 @@ void TensorRtBackend::invalidate_warp_pack(std::span<const std::uintptr_t> write
 
 // --- RVB intercalé (×3 et plus) ---
 
-std::expected<bool, Refusal> TensorRtBackend::alloc_warp_pack() {
+std::expected<bool, Refusal> CudaBackend::alloc_warp_pack() {
   if (warp_rgb_memory_ != nullptr) return true;
   const auto result = cudaMallocAsync(&warp_rgb_memory_, 2 * kPackedPixels * sizeof(uint2), stream_);
   if (result == cudaErrorMemoryAllocation) {
@@ -149,13 +148,13 @@ std::expected<bool, Refusal> TensorRtBackend::alloc_warp_pack() {
   return true;
 }
 
-bool TensorRtBackend::can_pack_warp(const WarpBlendParams& p) const {
+bool CudaBackend::can_pack_warp(const WarpBlendParams& p) const {
   return packed_warp_ && p.cubic && properties_.major == 8 && properties_.minor == 9 &&
          p.width == kPackedWidth && p.height == kPackedHeight;
 }
 
-std::expected<bool, Refusal> TensorRtBackend::pack_warp_sources(const Tensor& a, const Tensor& b,
-                                                                const Tensor* out, WarpBlendParams& p) {
+std::expected<bool, Refusal> CudaBackend::pack_warp_sources(const Tensor& a, const Tensor& b,
+                                                            const Tensor* out, WarpBlendParams& p) {
   const bool aliases_output = out != nullptr && (out->handle == a.handle || out->handle == b.handle);
   if (!can_pack_warp(p) || aliases_output) return false;
   if (warp_rgb_stream_ != nullptr && warp_rgb_stream_ != stream_) return false;
@@ -196,8 +195,8 @@ std::expected<bool, Refusal> TensorRtBackend::pack_warp_sources(const Tensor& a,
 
 // --- Le warp ---
 
-std::expected<void, Refusal> TensorRtBackend::warp(const Tensor& a, const Tensor& b, const Motion& motion,
-                                                   const Poses& poses, float t, const Target& target) {
+std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b, const Motion& motion,
+                                               const Poses& poses, float t, const Target& target) {
   const Tensor* out = target.out;
   if (auto ok = check_warp_target(a, b, out, target.ring, t); !ok) return ok;
   if (auto ok = check_motion(motion); !ok) return ok;
@@ -235,8 +234,7 @@ std::expected<void, Refusal> TensorRtBackend::warp(const Tensor& a, const Tensor
   });
 }
 
-std::expected<void, Refusal> TensorRtBackend::launch_warp(const WarpBlendParams& base, bool pan,
-                                                          bool packed) {
+std::expected<void, Refusal> CudaBackend::launch_warp(const WarpBlendParams& base, bool pan, bool packed) {
   WarpBlendParams params = base;
   if (pan) {  // une estimation par warp, relue par tous ses pixels
     if (pan_estimate_ == nullptr) {
@@ -276,11 +274,11 @@ std::expected<void, Refusal> TensorRtBackend::launch_warp(const WarpBlendParams&
 
 // --- Le mouvement le plus grand ---
 
-std::expected<float, Refusal> TensorRtBackend::flow_max_now(const Motion& motion) {
+std::expected<float, Refusal> CudaBackend::flow_max_now(const Motion& motion) {
   return flow_max_start(motion).and_then([&](std::uint64_t ticket) { return flow_max_take(ticket); });
 }
 
-std::expected<std::uint64_t, Refusal> TensorRtBackend::flow_max_start(const Motion& motion) {
+std::expected<std::uint64_t, Refusal> CudaBackend::flow_max_start(const Motion& motion) {
   if (auto ok = check_motion(motion); !ok) return std::unexpected(std::move(ok.error()));
   const std::uint64_t ticket = flow_tickets_ + 1;
   FlowRead& slot = flow_reads_[ticket % flow_reads_.size()];
@@ -313,7 +311,7 @@ std::expected<std::uint64_t, Refusal> TensorRtBackend::flow_max_start(const Moti
   return ticket;
 }
 
-std::expected<float, Refusal> TensorRtBackend::flow_max_take(std::uint64_t ticket) {
+std::expected<float, Refusal> CudaBackend::flow_max_take(std::uint64_t ticket) {
   FlowRead& slot = flow_reads_[ticket % flow_reads_.size()];
   if (ticket == 0 || slot.ticket != ticket)
     return refuse(RefusalCode::SequenceOrder, std::format("flow_max_take : ticket {} périmé", ticket));

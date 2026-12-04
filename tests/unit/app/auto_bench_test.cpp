@@ -363,8 +363,8 @@ TEST_CASE("le banc juge un niveau comme la calibration juge ses essais (C07-06)"
 TEST_CASE("bench.toml note le moteur et ne vaut que pour lui (C07-06)", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti", .vendor = GpuVendor::Nvidia, .tensor_cores = true};
-  const BenchResult tensorrt{.gpu = gpu.name, .level = Tier::Ultra, .engine = "cuda"};
-  const auto back = parse_bench(format_bench(tensorrt));
+  const BenchResult on_cuda{.gpu = gpu.name, .level = Tier::Ultra, .engine = "cuda"};
+  const auto back = parse_bench(format_bench(on_cuda));
   REQUIRE(back);
   CHECK(back->engine == "cuda");
   CHECK(effective_tier(gpu, *back, true) == Tier::Ultra);

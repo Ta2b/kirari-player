@@ -74,17 +74,17 @@ std::vector<media::HwApi> decoder_attempts(std::string_view backend, bool shared
 
 media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice& render,
                                       const media::HwDeviceSource* shared, HeldExtras extras) {
-  const bool tensorrt = backend == "cuda";
+  const bool on_cuda = backend == "cuda";
   return {.attempts = decoder_attempts(backend, shared != nullptr, render.vendor() == GpuVendor::Nvidia),
           .render_device = render.uuid,
           .render_luid = render.luid,
           .devices = shared,
-          .download = !tensorrt,
+          .download = !on_cuda,
           // Les deux ingestions lisent Yuv444p16 et P016 en mémoire hôte ; celle de TensorRT lit aussi le
           // 4:2:2 (Yuv422p16) : la chroma d'une source logicielle n'est jamais réduite (B01-03).
           .full_host_formats = true,
-          .host_422 = tensorrt,
-          .direct_surfaces = tensorrt ? held_decoded_frames(extras) : 0};
+          .host_422 = on_cuda,
+          .direct_surfaces = on_cuda ? held_decoded_frames(extras) : 0};
 }
 
 }  // namespace kirari::app::play

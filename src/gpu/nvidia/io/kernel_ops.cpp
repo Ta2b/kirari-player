@@ -102,7 +102,7 @@ kernels::Range range_of(ColorRange range) {
 
 }  // namespace
 
-std::expected<void, Refusal> TensorRtBackend::hold(const DecodedFrame& frame) {
+std::expected<void, Refusal> CudaBackend::hold(const DecodedFrame& frame) {
   // Rend au pool de FFmpeg les images dont l'ingestion est finie ; s'il n'y a plus de place,
   // attend la plus ancienne (cas rare : le GPU a plus de kHeldFrames images de retard).
   Held* free = nullptr;
@@ -120,8 +120,8 @@ std::expected<void, Refusal> TensorRtBackend::hold(const DecodedFrame& frame) {
   return cuda_check(cudaEventRecord(free->done, stream_), "cudaEventRecord");
 }
 
-std::expected<void, Refusal> TensorRtBackend::ingest(const DecodedFrame& frame, const IngestSpec& spec,
-                                                     const Tensor& rgb) {
+std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, const IngestSpec& spec,
+                                                 const Tensor& rgb) {
   const bool host = frame.data && frame.data->memory() == FrameMemory::Host;
   if (!frame.data || (!host && frame.data->memory() != FrameMemory::Cuda)) {
     return refuse(RefusalCode::FormatUnsupported,
@@ -247,7 +247,7 @@ std::expected<void, Refusal> TensorRtBackend::ingest(const DecodedFrame& frame, 
   return {};
 }
 
-std::expected<void, Refusal> TensorRtBackend::release_source(bool host, const DecodedFrame& frame) {
+std::expected<void, Refusal> CudaBackend::release_source(bool host, const DecodedFrame& frame) {
   // La source est tenue dès que l'ingestion qui la lit est enfilée : un débandage refusé ensuite ne la
   // rend pas au décodeur (ni le tampon épinglé à l'envoi suivant) pendant cette lecture (A01-05). Une
   // image hôte est déjà copiée : elle repart au décodeur sans attendre le GPU.
@@ -255,7 +255,7 @@ std::expected<void, Refusal> TensorRtBackend::release_source(bool host, const De
   return hold(frame);
 }
 
-std::expected<void, Refusal> TensorRtBackend::reserve_deband(std::size_t bytes) {
+std::expected<void, Refusal> CudaBackend::reserve_deband(std::size_t bytes) {
   if (bytes <= deband_out_size_) return {};
   // L'ancien tampon part en retrait, comme celui de l'ingestion.
   if (deband_out_ != nullptr) free_after_lanes(deband_out_);
@@ -266,7 +266,7 @@ std::expected<void, Refusal> TensorRtBackend::reserve_deband(std::size_t bytes) 
   return {};
 }
 
-std::optional<KernelOps::DeviceMemory> TensorRtBackend::device_memory() {
+std::optional<KernelOps::DeviceMemory> CudaBackend::device_memory() {
   if (!bind()) return std::nullopt;
   std::size_t free = 0;
   std::size_t total = 0;
@@ -287,7 +287,7 @@ std::optional<KernelOps::DeviceMemory> TensorRtBackend::device_memory() {
   return DeviceMemory{.used = used, .total = total};
 }
 
-std::expected<ImportedSlot*, Refusal> TensorRtBackend::slot(const RingSlotDesc& desc) {
+std::expected<ImportedSlot*, Refusal> CudaBackend::slot(const RingSlotDesc& desc) {
   if (desc.index >= 64)
     return refuse(RefusalCode::FieldOutOfRange, std::format("slot {} : 64 au plus", desc.index));
   if (desc.generation < generation_) {
@@ -327,10 +327,9 @@ std::expected<ImportedSlot*, Refusal> TensorRtBackend::slot(const RingSlotDesc& 
   return imported.get();
 }
 
-std::expected<ImportedSlot*, Refusal> TensorRtBackend::begin_write(const Tensor& rgb,
-                                                                   const RingSlotDesc& desc,
-                                                                   const RingWrite& sync,
-                                                                   std::uintptr_t scratch) {
+std::expected<ImportedSlot*, Refusal> CudaBackend::begin_write(const Tensor& rgb, const RingSlotDesc& desc,
+                                                               const RingWrite& sync,
+                                                               std::uintptr_t scratch) {
   if (!rgb_tensor(rgb, desc.width, desc.height)) {
     return refuse(RefusalCode::ShapeInvalid, std::format("slot {} : tenseur FP16 1×3×{}×{} attendu",
                                                          desc.index, desc.height, desc.width));
@@ -342,7 +341,7 @@ std::expected<ImportedSlot*, Refusal> TensorRtBackend::begin_write(const Tensor&
   return begin_slot(desc, sync);
 }
 
-std::expected<void, Refusal> TensorRtBackend::bind_joined(const RingSlotDesc* desc) {
+std::expected<void, Refusal> CudaBackend::bind_joined(const RingSlotDesc* desc) {
   if (auto ok = bind(); !ok) return ok;
   // Ring recréé : les écritures de l'ancienne génération, sur toutes les voies, avant le relâche de
   // ses imports (slot). Faite avant order() de l'opération qui écrit le premier slot de la
@@ -352,8 +351,8 @@ std::expected<void, Refusal> TensorRtBackend::bind_joined(const RingSlotDesc* de
   return join();
 }
 
-std::expected<ImportedSlot*, Refusal> TensorRtBackend::begin_slot(const RingSlotDesc& desc,
-                                                                  const RingWrite& sync) {
+std::expected<ImportedSlot*, Refusal> CudaBackend::begin_slot(const RingSlotDesc& desc,
+                                                              const RingWrite& sync) {
   if (sync.signal_value <= sync.wait_value || sync.signal_value % 2 == 0) {
     return refuse(RefusalCode::SequenceOrder,
                   std::format("slot {} : valeur à signaler {} impaire et > {} attendue", desc.index,
@@ -369,8 +368,8 @@ std::expected<ImportedSlot*, Refusal> TensorRtBackend::begin_slot(const RingSlot
   return *imported;
 }
 
-std::expected<void, Refusal> TensorRtBackend::write_ring(const Tensor& rgb, const RingSlotDesc& desc,
-                                                         const RingWrite& sync) {
+std::expected<void, Refusal> CudaBackend::write_ring(const Tensor& rgb, const RingSlotDesc& desc,
+                                                     const RingWrite& sync) {
   auto imported = begin_write(rgb, desc, sync);
   if (!imported) return std::unexpected(std::move(imported.error()));
   const WriteParams params{
@@ -386,8 +385,8 @@ std::expected<void, Refusal> TensorRtBackend::write_ring(const Tensor& rgb, cons
 // (impaire, le rendu de libplacebo fini), relit l'emplacement dans le tenseur, puis le rend en signalant
 // wait_value
 // + 1.
-std::expected<void, Refusal> TensorRtBackend::read_ring(const RingSlotDesc& desc, const RingWrite& sync,
-                                                        const Tensor& rgb) {
+std::expected<void, Refusal> CudaBackend::read_ring(const RingSlotDesc& desc, const RingWrite& sync,
+                                                    const Tensor& rgb) {
   if (desc.format != RingFormat::Rgba16Unorm)
     return refuse(RefusalCode::FormatUnsupported, "ring : seul un slot Rgba16Unorm se relit");
   if (!rgb_tensor(rgb, desc.width, desc.height)) {
@@ -415,7 +414,7 @@ std::expected<void, Refusal> TensorRtBackend::read_ring(const RingSlotDesc& desc
   return finish_slot(**imported, sync);
 }
 
-std::expected<void, Refusal> TensorRtBackend::finish_slot(const ImportedSlot& slot, const RingWrite& sync) {
+std::expected<void, Refusal> CudaBackend::finish_slot(const ImportedSlot& slot, const RingWrite& sync) {
   return slot.signal(sync.signal_value, stream_);
 }
 
@@ -424,8 +423,8 @@ std::expected<void, Refusal> TensorRtBackend::finish_slot(const ImportedSlot& sl
 // l'échelle par paire demande pour a et b à demi-taille (upscale_half.cpp). Plus grand, en Spline36 :
 // l'image du milieu de GMFSS portée à la taille du warp (upscale_gmfss.cpp). Les autres formes et les
 // autres filtres restent refusés (not_here).
-std::expected<void, Refusal> TensorRtBackend::resample(const Tensor& in, kernels::Filter filter,
-                                                       const Tensor& out) {
+std::expected<void, Refusal> CudaBackend::resample(const Tensor& in, kernels::Filter filter,
+                                                   const Tensor& out) {
   if (in.handle == 0 || out.handle == 0 || in.type != out.type || in.type != TensorType::F16) {
     return not_here("resample");
   }
@@ -443,8 +442,8 @@ std::expected<void, Refusal> TensorRtBackend::resample(const Tensor& in, kernels
   return {};
 }
 
-std::expected<void, Refusal> TensorRtBackend::rescale(const Tensor& in, kernels::Filter filter,
-                                                      const Tensor& out) {
+std::expected<void, Refusal> CudaBackend::rescale(const Tensor& in, kernels::Filter filter,
+                                                  const Tensor& out) {
   const auto rgb = [](const Tensor& t) {
     return t.shape.dims[0] == 1 && t.shape.dims[1] == 3 && t.shape.dims[2] > 0 && t.shape.dims[3] > 0;
   };
@@ -487,8 +486,8 @@ std::expected<void*, Refusal> dense_address(const Tensor& tensor, std::size_t by
 
 }  // namespace
 
-std::expected<void, Refusal> TensorRtBackend::write_tensor(const Tensor& tensor,
-                                                           std::span<const std::byte> bytes) {
+std::expected<void, Refusal> CudaBackend::write_tensor(const Tensor& tensor,
+                                                       std::span<const std::byte> bytes) {
   auto device = dense_address(tensor, bytes.size());
   if (!device) return std::unexpected(std::move(device.error()));
   if (auto ok = bind(); !ok) return ok;
@@ -500,7 +499,7 @@ std::expected<void, Refusal> TensorRtBackend::write_tensor(const Tensor& tensor,
   return cuda_check(cudaStreamSynchronize(stream_), "cudaStreamSynchronize");
 }
 
-std::expected<void, Refusal> TensorRtBackend::read_tensor(const Tensor& tensor, std::span<std::byte> bytes) {
+std::expected<void, Refusal> CudaBackend::read_tensor(const Tensor& tensor, std::span<std::byte> bytes) {
   auto device = dense_address(tensor, bytes.size());
   if (!device) return std::unexpected(std::move(device.error()));
   if (auto ok = bind(); !ok) return ok;

@@ -130,7 +130,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   }
   // Les noyaux natifs (manifestes « .gmfssfused », « .gmfsspair ») n'existent que sous TensorRT : Vulkan
   // construit les deux graphes entiers.
-  const bool tensorrt = caps.name == "cuda";
+  const bool on_cuda = caps.name == "cuda";
   // Un ancien export peut rester dans un dossier personnel devant les modèles neufs du paquet.
   std::string dropped;
   const auto usable = find_usable_gmfss(c.model_places, dropped);
@@ -143,7 +143,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const GmfssModels& chosen = *usable;
   const WorkSize size = c.work;
   const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height, kernels::kGmfssAlign);
-  const bool cuda_direct = tensorrt;
+  const bool cuda_direct = on_cuda;
   std::string key =
       inner_key(cuda_direct ? "gmfss-cuda" : "gmfss", library, chosen.pair, g.padded_width, g.padded_height);
   // Le mouvement réduit n'existe qu'en CUDA natif direct : TensorRT garde le GMFlow du graphe, à sa taille.
@@ -183,7 +183,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   // « Toujours utiliser CUDA natif » : ni essai ni repli sur les graphes entiers de TensorRT ; un refus
   // laisse RIFE à la place, sa raison au journal.
   auto loaded =
-      cuda_direct ? attempt(true) : gmfss_with_whole_fallback(tensorrt, attempt, [&](const Refusal& failure) {
+      cuda_direct ? attempt(true) : gmfss_with_whole_fallback(on_cuda, attempt, [&](const Refusal& failure) {
         // La paire native éventuellement chargée est morte avant le repli : pas de badge
         // actif pour elle.
         p.loaded_engines.resize(loaded_before);

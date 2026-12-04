@@ -47,16 +47,16 @@ TEST_CASE("play.toml : GMFSS union, et le demi-flot retiré", "[app][settings][g
 
 TEST_CASE("GMFSS : le moteur Vulkan hors d'une NVIDIA avec TensorRT", "[app][gmfss]") {
   for (const GpuVendor vendor : {GpuVendor::Amd, GpuVendor::Intel, GpuVendor::Other}) {
-    const GmfssTarget target{.vendor = vendor, .tensorrt_present = true, .tensorrt_chosen = true};
+    const GmfssTarget target{.vendor = vendor, .cuda_present = true, .cuda_chosen = true};
     CHECK(gmfss_engine(target) == core::EngineId::Vulkan);
     CHECK(gmfss_runs_on(gmfss_engine(target)));
   }
   // Une NVIDIA sans le module, ou qui ne l'a pas choisi : Vulkan aussi.
-  CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .tensorrt_present = false, .tensorrt_chosen = true}) ==
+  CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .cuda_present = false, .cuda_chosen = true}) ==
         core::EngineId::Vulkan);
-  CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .tensorrt_present = true, .tensorrt_chosen = false}) ==
+  CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .cuda_present = true, .cuda_chosen = false}) ==
         core::EngineId::Vulkan);
-  CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .tensorrt_present = true, .tensorrt_chosen = true}) ==
+  CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .cuda_present = true, .cuda_chosen = true}) ==
         core::EngineId::Cuda);
   CHECK(gmfss_runs_on(core::EngineId::Cuda));
 }

@@ -567,7 +567,7 @@ std::string fallback_note(const core::Settings& engines, const std::filesystem::
   const std::optional<core::EngineId> in_use = engine_of_library(library);
   if (!preferred || !in_use || preferred == in_use) return {};
   if (*preferred == core::EngineId::Cuda) {
-    if (const std::string problem = tensorrt_driver_problem(gpu); !problem.empty())
+    if (const std::string problem = cuda_driver_problem(gpu); !problem.empty())
       return i18n::tr_format("{}: {} replaces it.", problem, engine_label(*in_use));
   }
   // C31-04 : le pilote refusé par le runtime du moteur (cudaErrorInsufficientDriver) : le geste qui aide.

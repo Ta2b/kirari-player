@@ -11,14 +11,13 @@ namespace kirari::app::play {
 
 struct GmfssTarget {
   GpuVendor vendor = GpuVendor::Other;
-  bool tensorrt_present = false;  // le module TensorRT installé
-  bool tensorrt_chosen = false;   // et choisi pour la lecture
+  bool cuda_present = false;  // le module TensorRT installé
+  bool cuda_chosen = false;   // et choisi pour la lecture
 };
 
 constexpr core::EngineId gmfss_engine(const GmfssTarget& target) {
-  const bool tensorrt =
-      target.vendor == GpuVendor::Nvidia && target.tensorrt_present && target.tensorrt_chosen;
-  return tensorrt ? core::EngineId::Cuda : core::EngineId::Vulkan;
+  const bool on_cuda = target.vendor == GpuVendor::Nvidia && target.cuda_present && target.cuda_chosen;
+  return on_cuda ? core::EngineId::Cuda : core::EngineId::Vulkan;
 }
 
 // Les moteurs qui font tourner GMFSS : tous ceux du lecteur.

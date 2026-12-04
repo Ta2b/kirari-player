@@ -15,7 +15,6 @@
 #include "app/play/player/options.h"
 #include "app/play/system/updater.h"
 #include "core/inflate.h"
-#include "core/model_index.h"
 #include "core/update_manifest.h"
 #include "fuzz_check.h"
 #include "fuzz_targets.h"
@@ -134,18 +133,6 @@ int kirari::fuzz::manifest(const std::uint8_t* data, std::size_t size) {
                                                                                      c == '.' || c == '-';
                                                                             }),
                           "une version lue est une ligne de SemVer");
-  }
-  return 0;
-}
-
-int kirari::fuzz::engine_index(const std::uint8_t* data, std::size_t size) {
-  // engines.lock livré et engines-nvidia.lock relu en ligne (A35-08) : un paquet gardé a une adresse https et
-  // un SHA-256 entier.
-  if (const auto index = kirari::core::read_engine_index(text_of(data, size))) {
-    for (const auto& package : index->packages) {
-      kirari::fuzz::require(package.url.starts_with("https://"), "un paquet gardé a une adresse https");
-      kirari::fuzz::require(package.sha256.size() == 64, "un paquet gardé a un SHA-256 entier");
-    }
   }
   return 0;
 }
