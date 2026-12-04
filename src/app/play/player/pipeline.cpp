@@ -391,7 +391,7 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
     mail_.report("subs", thread.error(), false);
     subs_inbox_.reset();
     menu_.subtitles.clear();
-    menu_.subtitle_selected.reset();
+    show_subtitles(std::nullopt);
     return {};
   }
   subs_thread_ = std::move(*thread);
@@ -407,7 +407,7 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
       chosen.reset();
     }
   }
-  menu_.subtitle_selected = chosen;
+  show_subtitles(chosen);
   subs_bridge_ = std::make_unique<SubsBridge>(subs_inbox_, chosen);
   std::vector<int> mov_text;
   bool contained = false;
@@ -506,7 +506,7 @@ std::expected<void, Refusal> Pipeline::select_subtitles(std::optional<int> track
   if (!track) {
     subs_bridge_->select(std::nullopt);
     if (subs_lead_) subs_lead_->select(std::nullopt);
-    menu_.subtitle_selected.reset();
+    show_subtitles(std::nullopt);
     subtitle_track_.reset();
     return {};
   }
@@ -520,9 +520,17 @@ std::expected<void, Refusal> Pipeline::select_subtitles(std::optional<int> track
     return std::unexpected(Refusal{RefusalCode::SubtitleBacklog, "subtitle track: mailbox full"});
   subs_bridge_->select(track);
   if (subs_lead_) subs_lead_->select(container_track(track));
-  menu_.subtitle_selected = track;
+  show_subtitles(track);
   subtitle_track_ = *info;
   return {};
+}
+
+void Pipeline::show_subtitles(std::optional<int> index) {
+  menu_.subtitle_selected = index;
+  menu_.subtitle_file.clear();
+  if (!index || *index < kExternalSubtitleBase) return;
+  const auto k = static_cast<std::size_t>(*index - kExternalSubtitleBase);
+  if (k < external_.size()) menu_.subtitle_file = external_[k].path;
 }
 
 std::expected<int, Refusal> Pipeline::add_subtitle_file(const std::filesystem::path& file) {

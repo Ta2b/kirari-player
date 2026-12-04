@@ -76,6 +76,43 @@ const char* rank_title(std::size_t rank) {
   }
 }
 
+// Le calage sur l'audio, sous le délai : il pose le délai trouvé dans le brouillon, comme le curseur, pour
+// qu'« Annuler » du pied le reprenne.
+void subtitle_sync(PlaySettings& d, const std::filesystem::path& video,
+                   const std::filesystem::path& subtitles, SubtitleSyncNote& sync) {
+  if (sync.file != subtitles) {
+    sync.job.cancel();
+    sync.file = subtitles;
+    sync.text.clear();
+  }
+  if (auto done = sync.job.finished()) {
+    if (*done) {
+      d.subtitle_delay_ms = std::clamp(static_cast<int>((*done)->offset_us / 1000),
+                                       limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi);
+      sync.text = i18n::tr_format("Delay set to {} ms from the speech. Undo puts the previous one back.",
+                                  d.subtitle_delay_ms);
+    } else {
+      sync.text = i18n::tr("These subtitles and the speech don't match clearly: the delay is unchanged.");
+    }
+  }
+  const bool running = sync.job.running();
+  ImGui::BeginDisabled(subtitles.empty() || video.empty() || running);
+  if (ImGui::Button(running ? i18n::tr("Syncing to the audio…") : i18n::tr("Sync to the audio"))) {
+    sync.text.clear();
+    sync.job.start(video, subtitles);
+  }
+  ImGui::EndDisabled();
+  panel::tip(i18n::tr("Sync to the audio"),
+             i18n::tr("Listens to the whole episode and sets the delay where the subtitle lines meet the "
+                      "speech, like ffsubsync. For a subtitle file next to the video or dropped on it. Takes "
+                      "a few seconds; closing the menu stops it. A constant shift only: subtitles made for "
+                      "another frame rate stay off."));
+  if (subtitles.empty())
+    note(i18n::tr("Sync to the audio: pick a subtitle file next to the video, or drop one on it."));
+  else if (!sync.text.empty())
+    note(sync.text);
+}
+
 }  // namespace
 
 void simple_languages(std::string& own, LanguageVersion& version,
@@ -167,7 +204,8 @@ void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& ve
   if (any) kept = std::move(presets);
 }
 
-bool languages_page(PlaySettings& d) {
+bool languages_page(PlaySettings& d, const std::filesystem::path& video,
+                    const std::filesystem::path& subtitles, SubtitleSyncNote& sync) {
   // Les langues et les sous-titres côte à côte.
   if (!panel::begin_boxes()) return false;
   panel::next_box();
@@ -197,6 +235,7 @@ bool languages_page(PlaySettings& d) {
       i18n::tr("Shifts the subtitles in time when they come too early or too late. Positive: subtitles "
                "later. Keys z and x: 100 ms. Ctrl+click to type a value (up to ±30,000 ms). This session "
                "only. Recommended: 0 ms."));
+  subtitle_sync(d, video, subtitles, sync);
   const std::array<panel::Option<bool>, 2> looks{{
       {false, i18n::tr("Outline"), i18n::tr("White text with a black outline, as on streaming sites.")},
       {true, i18n::tr("Box"),
