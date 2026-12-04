@@ -73,6 +73,7 @@ void announce_episodes(Player& p, const Chain& chain) {
   if (p.options.file.empty() || p.options.bench_out) {
     p.ui.set_next_title({});
     p.ui.set_episodes({}, {});
+    p.ui.set_next_file(std::nullopt, {});
     p.themes.reset();
     return;
   }
@@ -87,6 +88,7 @@ void announce_episodes(Player& p, const Chain& chain) {
   const std::string next_title = next ? recent_title(*next) : std::string();
   p.ui.set_next_title(chain.running.autoplay_next ? next_title : std::string());
   p.ui.set_episodes(previous ? recent_title(*previous) : std::string(), next_title);
+  p.ui.set_next_file(next, p.settings_path.parent_path() / "themes.tsv");
   p.theme_neighbour = next ? next : previous;
   if (p.themes && p.themes->file() != p.options.file) p.themes.reset();  // la même vidéo la garde
 }

@@ -17,6 +17,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/user_keys.h"
 #include "app/play/ui/controls_icons.h"
+#include "app/play/ui/next_card.h"
 #include "app/play/ui/ui_fonts.h"
 #include "core/keys.h"
 
@@ -286,34 +287,25 @@ ImU32 chapter_color(ChapterKind kind, float alpha) {
   return white(0.0F);
 }
 
-// Les dernières secondes, ou le générique de fin : l'épisode suivant s'annonce, même barre cachée.
-constexpr std::int64_t kNextEpisodeLeadUs = 20'000'000;
-
-bool next_episode_due(const ControlsView& view, const UiLook& look) {
-  if (look.next_title.empty() || view.duration_us <= 0 || view.position_us < 0) return false;
-  if (view.position_us >= view.duration_us - kNextEpisodeLeadUs) return true;
-  const auto credits = credits_skip_target(view.chapters, view.position_us, view.duration_us);
-  return credits && *credits >= view.duration_us;
-}
-
-// Les pilules au-dessus de la barre : l'épisode suivant dans ses dernières secondes (même barre cachée),
-// sinon « Passer le générique » dans un générique, avec la barre ; aucune, menu ouvert. Vrai si la souris en
-// survole une.
+// Au-dessus de la barre : la carte de l'épisode suivant à la fin (même barre cachée, next_card.h), sinon
+// « Skip opening » dans un générique ; rien, menu ouvert. Vrai si la souris en survole une.
 struct Pills {
   bool hovered = false;  // la barre reste
   bool shown = false;    // l'interface se dessine, même barre cachée
 };
-Pills draw_pills(const ControlsView& view, const UiLook& look, ImVec2 screen, float s, float opacity,
-                 std::vector<Input>& actions) {
+Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& look, ImVec2 screen, float s,
+                 float opacity, std::vector<Input>& actions) {
   // Le menu des paramètres ouvert couvre la place des pilules : elles attendent sa fermeture.
   if (look.keep_visible) return {};
   const float top = screen.y - controls_height(s);
   bool pressed = false;
-  if (next_episode_due(view, look)) {
-    const bool hovered = pill_button("##suivant", i18n::tr_format("Next: {} (N)", look.next_title), screen.x,
-                                     top, s, 1.0F, pressed);
-    if (pressed) actions.emplace_back(StepEpisode{.direction = 1});
-    return {.hovered = hovered, .shown = true};
+  if (!controls.next_dismissed(look.next_episode) && next_card_due(view, look.next_episode)) {
+    NextCardView card{.title = look.next_episode, .image = look.next_image};
+    if (!look.next_title.empty())
+      card.starts_in_us = std::max<std::int64_t>(view.duration_us - view.position_us, 0);
+    const NextCardResult result = draw_next_card(card, screen.x - kPad * s, top - 8.0F * s, s, actions);
+    if (result.dismissed) controls.dismiss_next(look.next_episode);
+    return {.hovered = result.hovered, .shown = true};
   }
   // « Passer l'opening » : avec la barre, seul les premières secondes du générique (UiLook::skip_offer), ou
   // plein pendant le délai du passage automatique.
@@ -591,7 +583,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     ImGui::End();
     ImGui::PopStyleVar();
   }
-  const Pills pills = draw_pills(view, look, {width, height}, s, opacity, actions);
+  const Pills pills = draw_pills(controls, view, look, {width, height}, s, opacity, actions);
   held |= pills.hovered;
   controls.set_held(held);
   draw_toast(controls, width, height, opacity > 0.0F ? controls_height(s) : 0.0F, s, now_us, view.toast_slot);
