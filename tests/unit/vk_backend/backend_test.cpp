@@ -328,12 +328,12 @@ TEST_CASE("Backend : opérateur inconnu, annulation et précision refusés à la
   TempDir dir("refus");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
   ModelBuilder m;
-  m.input("x", {1, 3, 8, 8}).node("Sin", {"x"}, {"y"}).output("y");
-  const ModelSpec unknown = write_model(dir.path(), "sin", m.bytes(), TensorType::F32);
+  m.input("x", {1, 3, 8, 8}).node("Selu", {"x"}, {"y"}).output("y");
+  const ModelSpec unknown = write_model(dir.path(), "selu", m.bytes(), TensorType::F32);
   Progress progress;
   const auto refused = backend->build(unknown, shapes(8, 8), progress);
   require_refusal(refused, RefusalCode::OperatorUnknown);
-  CHECK(refused.error().detail.find("Sin") != std::string::npos);
+  CHECK(refused.error().detail.find("Selu") != std::string::npos);
 
   const ModelSpec span = write_model(dir.path(), "span", span_model(false), TensorType::F32);
   std::stop_source stop;
