@@ -99,6 +99,18 @@ TEST_CASE("Réponse d'AniSkip : « op » l'emporte sur « mixed-op »", "[app][a
   CHECK(themes.opening->end_us == 90'000'000);
 }
 
+TEST_CASE("Nom de fichier : un film sans numéro, compté comme l'épisode 1", "[app][aniskip]") {
+  const auto film = episode_name("Chainsaw.Man.The.Movie.Reze.Arc.2025.1080p.DS4K.DUAL.AV1-Sokudo");
+  REQUIRE(film);
+  CHECK(film->title == "Chainsaw Man The Movie Reze Arc");
+  CHECK(film->episode == 1);
+  CHECK(film->film);
+  CHECK_FALSE(episode_name("Vacances au ski"));  // ni numéro ni année : rien
+  const auto episode = episode_name("[Erai-raws] Komi-san wa Komyushou Desu - 01 [1080p]");
+  REQUIRE(episode);
+  CHECK_FALSE(episode->film);
+}
+
 TEST_CASE("JSON : clé suivie de blancs, chaîne échappée, objet englobant", "[app][aniskip]") {
   CHECK(json_number(R"({"a" : 0})", "a") == 0.0);
   CHECK_FALSE(json_number(R"({"a":null})", "a"));
