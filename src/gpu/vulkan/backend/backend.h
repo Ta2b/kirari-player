@@ -182,6 +182,7 @@ class VulkanBackend final : public Backend {
   void take_trials(std::uint32_t trials);  // --vk-no-matrix, --vk-autotune (open)
   void settle_tables();                    // tables pré-réglées et mode de l'autotuner (open)
   bool reference_ = false;                 // kReferenceKernels : noyaux de référence partout, cache à part
+  bool int8_dot4_ = false;  // --vk-int8-dot4 : graphes INT8 par produits dot4 (kTrialVkInt8Dot4)
   bool remeasure_ = false;  // --vk-autotune : les artefacts en cache se reconstruisent, mesurés
   std::unique_ptr<VkContext> context_;
   std::unique_ptr<MemoryAllocator> memory_;
