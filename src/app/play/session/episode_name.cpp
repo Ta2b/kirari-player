@@ -135,13 +135,28 @@ std::string title_of(const std::vector<std::string>& words, std::size_t end, int
   return title;
 }
 
+// Un film : pas de numéro d'épisode, mais une année après au moins un mot de titre ; le titre s'arrête là.
+std::optional<EpisodeName> film_name(const std::vector<std::string>& words) {
+  for (std::size_t i = 1; i < words.size(); ++i) {
+    const bool year = words[i].size() == 4 && (words[i].starts_with("19") || words[i].starts_with("20")) &&
+                      std::ranges::all_of(words[i], digit);
+    if (!year) continue;
+    int season = 0;
+    std::string title = title_of(words, i, season);
+    if (title.empty()) return std::nullopt;
+    return EpisodeName{.title = std::move(title), .season = season, .episode = 1, .film = true};
+  }
+  return std::nullopt;
+}
+
 }  // namespace
 
 std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder) {
   const std::vector<std::string> words = words_of(stem);
   std::optional<Found> found = marked_episode(words);
   if (!found) found = bare_episode(words);
-  if (!found || found->episode < 1) return std::nullopt;
+  if (!found) return film_name(words);
+  if (found->episode < 1) return std::nullopt;
   EpisodeName name{.season = found->season, .episode = found->episode};
   name.title = title_of(words, found->at, name.season);
   if (name.title.empty()) {
@@ -154,6 +169,15 @@ std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view 
 
 std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file) {
   return episode_name(onnx::utf8_path(file.stem()), onnx::utf8_path(file.parent_path().filename()));
+}
+
+bool same_series(const std::filesystem::path& a, const std::filesystem::path& b) {
+  const std::optional<EpisodeName> first = file_episode_name(a);
+  const std::optional<EpisodeName> second = file_episode_name(b);
+  if (!first || !second || first->season != second->season || first->title.empty()) return false;
+  return std::ranges::equal(first->title, second->title, [](char x, char y) {
+    return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+  });
 }
 
 std::string series_search(const EpisodeName& name) {

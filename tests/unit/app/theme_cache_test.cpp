@@ -53,3 +53,29 @@ TEST_CASE("Une comparaison vaine ne se garde pas pour l'épisode voisin", "[app]
   CHECK(cached_themes(store, episode2) == both);
   std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("Une recherche interrompue garde ce qu'elle a trouvé, et ses manques restent à chercher",
+          "[app][themes]") {
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-theme-pending-test";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path store = dir / "themes.tsv";
+  const std::filesystem::path video = dir / "Épisode 01.mkv";
+  std::ofstream(video) << "vidéo";
+
+  // L'opening trouvé, la vidéo fermée avant les fins : rouverte, l'opening est dit, l'ending encore cherché.
+  const EpisodeThemes opening{.opening = ThemeRange{.start_us = 1'047'000'000, .end_us = 1'124'000'000}};
+  REQUIRE(remember_themes(store, video, opening, false));
+  const auto pending = cached_search(store, video);
+  REQUIRE(pending);
+  CHECK(pending->themes == opening);
+  CHECK_FALSE(pending->finished);
+
+  // Finie sans ending : plus rien à chercher.
+  REQUIRE(remember_themes(store, video, opening));
+  const auto done = cached_search(store, video);
+  REQUIRE(done);
+  CHECK(done->finished);
+  CHECK(cached_themes(store, video) == opening);
+  std::filesystem::remove_all(dir);
+}

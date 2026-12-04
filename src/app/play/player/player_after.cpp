@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "app/play/player/pumped_task.h"
+#include "app/play/session/episode_name.h"
 #include "app/play/ui/recent_list.h"
 #include "core/clock.h"
 #include "core/log.h"
@@ -89,7 +90,11 @@ void announce_episodes(Player& p, const Chain& chain) {
   p.ui.set_next_title(chain.running.autoplay_next ? next_title : std::string());
   p.ui.set_episodes(previous ? recent_title(*previous) : std::string(), next_title);
   p.ui.set_next_file(next, p.settings_path.parent_path() / "themes.tsv");
-  p.theme_neighbour = next ? next : previous;
+  // Les génériques se comparent à un épisode de la même série : dans un dossier mélangé, le fichier d'à côté
+  // est une autre série ou un film, sans passage commun.
+  const std::optional<std::filesystem::path> sibling = next ? next : previous;
+  p.theme_neighbour =
+      sibling && same_series(p.options.file, *sibling) ? sibling : std::optional<std::filesystem::path>{};
   if (p.themes && p.themes->file() != p.options.file) p.themes.reset();  // la même vidéo la garde
 }
 
