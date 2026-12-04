@@ -27,9 +27,14 @@ layout(push_constant) uniform Push {
 } pc;
 
 const uint kPixels = 32u;
-const uint kChannels = 64u;           // au plus (Lowerer::phase_space)
-const uint kStride = kChannels + 1u;  // une rangée de pixels par banque
-shared float tile[4u * kPixels * kStride];
+const uint kChannels = 64u;  // au plus (Lowerer::phase_space)
+// 32 Kio tout juste (kPhaseSpaceShared, lower_copy.cpp) : le canal est permuté par le pixel (c ^ px) au lieu d'un
+// rembourrage, pour que des pixels voisins d'un même canal tombent sur des banques distinctes.
+shared float tile[4u * kPixels * kChannels];
+
+uint slot(uint p, uint px, uint c) {
+  return (p * kPixels + px) * kChannels + (c ^ px);
+}
 
 float phase(uint p, uint i) {
   switch (p) {
@@ -52,7 +57,7 @@ void main() {
       // Dans l'ordre de la mémoire de la phase : canaux d'abord en Nhwc16, pixels d'abord en Nchw.
       const uint px = pc.x.order == 1u ? j / channels : j % pixels;
       const uint c = pc.x.order == 1u ? j % channels : j / pixels;
-      tile[(p * kPixels + px) * kStride + c] = phase(p, t_index(pc.x, n, c, row, x0 + px));
+      tile[slot(p, px, c)] = phase(p, t_index(pc.x, n, c, row, x0 + px));
     }
   }
   barrier();
@@ -73,7 +78,7 @@ void main() {
       r = k / (channels * wide);
     }
     const uint p = 2u * r + (xo & 1u);
-    const float v = tile[(p * kPixels + (xo >> 1u)) * kStride + c];
+    const float v = tile[slot(p, xo >> 1u, c)];
     KIRARI_STORE(dst, TY, t_index(pc.y, n, c, 2u * row + r, 2u * x0 + xo), v)
   }
 }
