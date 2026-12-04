@@ -1,0 +1,30 @@
+#version 450
+// TemporalFix fusionné en demi-taille : l'image de travail du milieu plus l'écart du réseau à son image moyennée,
+// agrandi ×2 (Resize linéaire demi-pixel). Portage de half_out_kernel
+// (gpu/nvidia/nets/tfix/tfix_blend_kernels.cu). Voir tfix_fused.glsl.
+#extension GL_GOOGLE_include_directive : require
+#include "tfix_fused.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+void main() {
+  const int wide = 2 * s.width;
+  const int tall = 2 * s.height;
+  const int x = int(gl_GlobalInvocationID.x);
+  const int y = int(gl_GlobalInvocationID.y);
+  if (x >= wide || y >= tall) return;
+  const Axis ax = coarse_axis(x, 0.5, s.width);
+  const Axis ay = coarse_axis(y, 0.5, s.height);
+  const uint plane = uint(s.height * s.width);
+  const uint big = uint(tall * wide);
+  for (int c = 0; c < kTfixImage; ++c) {
+    const uint base = uint(c) * plane;
+    const float d00 = zone_at(s.net_out + base + uint(ay.i0 * s.width + ax.i0)) - feature(kTfixCenter, s.image + base + uint(ay.i0 * s.width + ax.i0));
+    const float d01 = zone_at(s.net_out + base + uint(ay.i0 * s.width + ax.i1)) - feature(kTfixCenter, s.image + base + uint(ay.i0 * s.width + ax.i1));
+    const float d10 = zone_at(s.net_out + base + uint(ay.i1 * s.width + ax.i0)) - feature(kTfixCenter, s.image + base + uint(ay.i1 * s.width + ax.i0));
+    const float d11 = zone_at(s.net_out + base + uint(ay.i1 * s.width + ax.i1)) - feature(kTfixCenter, s.image + base + uint(ay.i1 * s.width + ax.i1));
+    const float d = lerp2(d00, d01, d10, d11, ax, ay);
+    const uint at = uint(c) * big + uint(y * wide + x);
+    out_image.v[at] = float16_t(rgb(kTfixCenter, at) + d);
+  }
+}

@@ -3,12 +3,12 @@
 // TensorRT ou Vulkan. Un refus laisse la lecture sans elle, la raison au journal, retenu pour la séance
 // (C08-12).
 //
-// Sous Vulkan, le graphe à cache de l'encodeur tel quel (rang 5 ramené au rang 4, lower/pass_rank.cpp).
-// Sous TensorRT, la version fusionnée passe d'abord (kernels/spec/tfix_fused.h, docs/temporalfix.md) : le
-// modèle coupé en cinq petits moteurs reliés par des noyaux CUDA, les six appuis en un lot, la fenêtre en un
-// graphe CUDA. Si elle ne s'applique pas (structure du modèle inconnue, taille, construction refusée), la
-// raison va au journal (retenue pour la séance) et le graphe à cache de l'encodeur prend la place ; une
-// préparation arrêtée par l'utilisateur ne lance pas ce graphe.
+// La version fusionnée passe d'abord (kernels/spec/tfix_fused.h, docs/temporalfix.md) : le modèle coupé en
+// cinq petits moteurs reliés par nos noyaux de colle (CUDA sous TensorRT, la fenêtre en un graphe CUDA ; GLSL
+// sous Vulkan), les six appuis en un lot. Si elle ne s'applique pas (structure du modèle inconnue, taille,
+// construction refusée), la raison va au journal (retenue pour la séance) et le graphe à cache de l'encodeur
+// prend la place (sous Vulkan, rang 5 ramené au rang 4, lower/pass_rank.cpp) ; une préparation arrêtée par
+// l'utilisateur ne lance pas ce graphe.
 #include <cstdint>
 #include <format>
 #include <functional>
@@ -214,7 +214,6 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
       p.notice = i18n::ui_tr("Temporal stabilization unavailable at this work size: playing without it");
     return true;
   }
-  if (!tensorrt) return load_graph(p, init, c, *found, fix, half, refused);
   // La version fusionnée a sa propre clé : son refus retenu laisse le graphe à cache essayer.
   const std::string fused_key =
       inner_key(settings.temporal_fix_full ? "temporal-fix-fused-full" : "temporal-fix-fused", library,

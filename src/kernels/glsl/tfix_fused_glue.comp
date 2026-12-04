@@ -1,0 +1,73 @@
+#version 450
+// TemporalFix fusionné, X_level (26 canaux, niveau 1 ou 2) : le flot du bloc d'avant agrandi ×2 (valeurs
+// doublées), l'appui déplacé par lui, masque, attributs et temps ; un fil par point et par appui
+// (gl_WorkGroupID.z). Portage de glue_kernel et de tfix_glue.cuh (gpu/nvidia/nets/tfix), aux mêmes arrondis.
+#extension GL_GOOGLE_include_directive : require
+#include "tfix_fused.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+// Le bloc d'avant au point (qy, qx) de son niveau : Y agrandi (11 canaux), plus son flot d'entrée sur 0 et 1.
+void previous_at(int k, int level, int qy, int qx, out float v[11]) {
+  const int yh = s.yh[level - 1];
+  const int yw = s.yw[level - 1];
+  const int sh = s.lh[level - 1];
+  const int sw = s.lw[level - 1];
+  const Axis bx = resize_axis(qx, yw, sw);
+  const Axis by = resize_axis(qy, yh, sh);
+  const uint yplane = uint(yh * yw);
+  const uint ybase = s.y[level - 1] + uint(k * kTfixY) * yplane;
+  for (int c = 0; c < kTfixY; ++c) {
+    const uint b = ybase + uint(c) * yplane;
+    v[c] = lerp2(zone_at(b + uint(by.i0 * yw + bx.i0)), zone_at(b + uint(by.i0 * yw + bx.i1)),
+                 zone_at(b + uint(by.i1 * yw + bx.i0)), zone_at(b + uint(by.i1 * yw + bx.i1)), bx, by);
+  }
+  if (level == 1) return;  // le bloc 0 n'a pas de flot d'entrée
+  const uint splane = uint(sh * sw);
+  const uint flow = s.x[1] + uint(k * kTfixX) * splane + uint(qy * sw + qx);
+  v[0] += zone_at(flow + 24u * splane);
+  v[1] += zone_at(flow + 25u * splane);
+}
+
+void main() {
+  const int k = int(gl_WorkGroupID.z);
+  const int level = s.level;
+  const int dh = s.lh[level];
+  const int dw = s.lw[level];
+  const int x = int(gl_GlobalInvocationID.x);
+  const int y = int(gl_GlobalInvocationID.y);
+  if (x >= dw || y >= dh) return;
+  const int sh = s.lh[level - 1];
+  const int sw = s.lw[level - 1];
+  const Axis ax = resize_axis(x, sw, dw);
+  const Axis ay = resize_axis(y, sh, dh);
+  float n[4][11];
+  previous_at(k, level, ay.i0, ax.i0, n[0]);
+  previous_at(k, level, ay.i0, ax.i1, n[1]);
+  previous_at(k, level, ay.i1, ax.i0, n[2]);
+  previous_at(k, level, ay.i1, ax.i1, n[3]);
+  float prev[11];
+  for (int c = 0; c < kTfixY; ++c) prev[c] = lerp2(n[0][c], n[1][c], n[2][c], n[3][c], ax, ay);
+
+  const uint plane = uint(dh * dw);
+  const uint at = uint(y * dw + x);
+  const uint dst = s.x[level] + uint(k * kTfixX) * plane + at;
+  // Le flot agrandi ×2 (Resize puis Mul 2 en FP16, comme le graphe), puis l'appui déplacé par lui.
+  const float fx = rounded(2.0 * prev[0]);
+  const float fy = rounded(2.0 * prev[1]);
+  zone.v[dst + 24u * plane] = float16_t(fx);
+  zone.v[dst + 25u * plane] = float16_t(fy);
+  zone.v[dst + 15u * plane] = float16_t(prev[2]);
+  for (int c = 0; c < 8; ++c) zone.v[dst + uint(16 + c) * plane] = float16_t(prev[3 + c]);
+  const int frame = kSupportFrame[k];
+  const ZeroTap tap = zero_tap(float(x) + fx, float(y) + fy, dh, dw);
+  for (int c = 0; c < kTfixPyramid; ++c) {
+    const int to_center = c < kTfixImage ? c : 3 + c;  // 0-2 puis 6-9
+    const int to_warped = c < kTfixImage ? 3 + c : 7 + c;  // 3-5 puis 10-13
+    zone.v[dst + uint(to_center) * plane] = float16_t(pyramid(kTfixCenter, level, uint(c) * plane + at));
+    float sum = 0.0;
+    for (int i = 0; i < 4; ++i) sum += tap.weight[i] * pyramid(frame, level, uint(c) * plane + tap.index[i]);
+    zone.v[dst + uint(to_warped) * plane] = float16_t(sum);
+  }
+  zone.v[dst + 14u * plane] = float16_t(kTime[k]);
+}

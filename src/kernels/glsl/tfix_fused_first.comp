@@ -1,0 +1,27 @@
+#version 450
+// TemporalFix fusionné, X0 (15 canaux au niveau 8) : un fil par point et par appui (gl_WorkGroupID.z). Portage
+// de first_kernel (gpu/nvidia/nets/tfix/tfix_fused_kernels.cu). Voir tfix_fused.glsl.
+#extension GL_GOOGLE_include_directive : require
+#include "tfix_fused.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+void main() {
+  const int k = int(gl_WorkGroupID.z);
+  const int x = int(gl_GlobalInvocationID.x);
+  const int y = int(gl_GlobalInvocationID.y);
+  if (x >= s.lw[0] || y >= s.lh[0]) return;
+  const uint plane = uint(s.lh[0] * s.lw[0]);
+  const uint at = uint(y * s.lw[0] + x);
+  const int frame = kSupportFrame[k];
+  const uint dst = s.x[0] + uint(k * kTfixX0) * plane + at;
+  for (int c = 0; c < kTfixImage; ++c) {
+    zone.v[dst + uint(c) * plane] = float16_t(pyramid(kTfixCenter, 0, uint(c) * plane + at));
+    zone.v[dst + uint(3 + c) * plane] = float16_t(pyramid(frame, 0, uint(c) * plane + at));
+  }
+  for (int c = 0; c < kTfixTraits; ++c) {
+    zone.v[dst + uint(6 + c) * plane] = float16_t(pyramid(kTfixCenter, 0, uint(3 + c) * plane + at));
+    zone.v[dst + uint(10 + c) * plane] = float16_t(pyramid(frame, 0, uint(3 + c) * plane + at));
+  }
+  zone.v[dst + 14u * plane] = float16_t(kTime[k]);
+}
