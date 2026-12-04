@@ -331,9 +331,11 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   return {};
 }
 
-// Les essais de l'outil : sans matrices coopératives (--vk-no-matrix), autotuner entier (--vk-autotune).
+// Les essais de l'outil : sans matrices coopératives (--vk-no-matrix), autotuner entier (--vk-autotune), SPAN
+// INT8 en dot4 (--vk-int8-dot4).
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
+  int8_dot4_ = (trials & kTrialVkInt8Dot4) != 0;
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;
     remeasure_ = true;
@@ -377,25 +379,28 @@ BackendCaps VulkanBackend::capabilities() const {
             .int8 = false,
             .matrix_units = false};
   }
-  return {.name = "vulkan",
-          .device_name = caps.device_name,
-          .driver_version = caps.driver_info,
-          .needs_host_sync = false,
-          .fp16 = profile_.target.f16_storage,
-          // Les matrices coopératives INT8 (s8 → s32) : les graphes Q/DQ INT8 (onnx_quant.h), là où elles
-          // vont plus vite que le float16 (device/family.h, int8_graphs_allowed) ; sans tuiles, les produits
-          // dot4 (int8_dot4_graphs_allowed), le socle des cartes sans matrices coopératives.
-          .int8 = (profile_.target.matrix_i8 && int8_graphs_allowed(profile_.family)) ||
-                  (profile_.target.int_dot4 && int8_dot4_graphs_allowed(profile_.family)),
-          // Les noyaux de colle lisent et écrivent des tenseurs FP16.
-          .rife_fused = profile_.target.f16_storage,
-          .drba_fused = profile_.target.f16_storage,
-          // Les deux graphes de GMFSS passent par le chemin réseau générique, l’éclatement par CAS.
-          .gmfss = profile_.target.f16_storage,
-          .matrix_units = profile_.target.matrix_units,
-          .lanes = queue_ ? queue_->lanes() : 1,
-          // warp_blend_ring et warp_blend_poses_ring : le warp écrit le slot, comme write_ring.
-          .ring_targets = true};
+  return {
+      .name = "vulkan",
+      .device_name = caps.device_name,
+      .driver_version = caps.driver_info,
+      .needs_host_sync = false,
+      .fp16 = profile_.target.f16_storage,
+      // Les matrices coopératives INT8 (s8 → s32) : les graphes Q/DQ INT8 (onnx_quant.h), là où elles
+      // vont plus vite que le float16 (device/family.h, int8_graphs_allowed) ; sans tuiles, les produits
+      // dot4 (int8_dot4_graphs_allowed), le socle des cartes sans matrices coopératives, sur essai seulement
+      // (--vk-int8-dot4) : jamais mesuré sur l'une d'elles, le cran Performance y laissait la lecture presque
+      // figée sur une RX 6500.
+      .int8 = (profile_.target.matrix_i8 && int8_graphs_allowed(profile_.family)) ||
+              (int8_dot4_ && profile_.target.int_dot4 && int8_dot4_graphs_allowed(profile_.family)),
+      // Les noyaux de colle lisent et écrivent des tenseurs FP16.
+      .rife_fused = profile_.target.f16_storage,
+      .drba_fused = profile_.target.f16_storage,
+      // Les deux graphes de GMFSS passent par le chemin réseau générique, l’éclatement par CAS.
+      .gmfss = profile_.target.f16_storage,
+      .matrix_units = profile_.target.matrix_units,
+      .lanes = queue_ ? queue_->lanes() : 1,
+      // warp_blend_ring et warp_blend_poses_ring : le warp écrit le slot, comme write_ring.
+      .ring_targets = true};
 }
 
 DeviceMatch VulkanBackend::match(const DeviceUuid& render_device) const {
