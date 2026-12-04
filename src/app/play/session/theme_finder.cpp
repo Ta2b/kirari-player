@@ -74,34 +74,32 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   };
   // Les deux fichiers se lisent en même temps, chacun sur son thread de fond : sur un SSD, deux lectures
   // vont près de deux fois plus vite qu'une.
+  // Le son de cet épisode est peut-être déjà lu (AnimeThemes, plus tôt) : seul le voisin se lit alors.
   auto their_head =
       std::async(std::launch::async, [&] { return read_episode_head(neighbour, stop, &late_frames_); });
-  auto mine = read_episode_head(file_, stop, &late_frames_);
+  auto mine =
+      mine_ ? std::expected<EpisodeAudio, Refusal>(*mine_) : read_episode_head(file_, stop, &late_frames_);
   auto theirs = their_head.get();
   if (!mine) return failed(mine.error(), file_);
   if (!theirs) return failed(theirs.error(), neighbour);
   ThemePair pair;
   compare_heads(pair, *mine, *theirs, stop);
-  std::optional<audio::Fingerprint> my_middle;
-  const auto read_my_middle = [&] {
-    if (my_middle) return true;
-    auto read = read_episode_middle(file_, *mine, stop, &late_frames_);
-    if (read) my_middle = std::move(*read);
-    return my_middle.has_value();
-  };
-  if (!pair.first.opening && !stop.stop_requested() && read_my_middle())
-    complete_from_middle(pair, *mine, *theirs, *my_middle, true, stop);
+  if (!pair.first.opening && !stop.stop_requested())
+    if (const audio::Fingerprint* middle = my_middle(stop, *mine))
+      complete_from_middle(pair, *mine, *theirs, *middle, true, stop);
   publish(pair.first, true, false);
   auto their_tail = std::async(std::launch::async,
                                [&] { return read_episode_tail(neighbour, *theirs, stop, &late_frames_); });
-  const auto my_tail = read_episode_tail(file_, *mine, stop, &late_frames_);
+  const auto my_tail =
+      mine_ ? std::expected<void, Refusal>{} : read_episode_tail(file_, *mine, stop, &late_frames_);
   const auto their_read = their_tail.get();
   if (!my_tail) return failed(my_tail.error(), file_);
   mine_ = *mine;
   if (!their_read) return failed(their_read.error(), neighbour);
   compare_tails(pair, *mine, *theirs, stop);
-  if (!pair.first.ending && !stop.stop_requested() && read_my_middle())
-    complete_from_middle(pair, *mine, *theirs, *my_middle, true, stop);
+  if (!pair.first.ending && !stop.stop_requested())
+    if (const audio::Fingerprint* middle = my_middle(stop, *mine))
+      complete_from_middle(pair, *mine, *theirs, *middle, true, stop);
   if ((!pair.first.opening || !pair.first.ending) && !stop.stop_requested()) {
     if (auto their_middle = read_episode_middle(neighbour, *theirs, stop, &late_frames_))
       complete_from_middle(pair, *mine, *theirs, *their_middle, false, stop);
@@ -113,6 +111,18 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   if (auto kept = remember_neighbour_themes(store_, neighbour, pair.second); !kept)
     log_channel("app")->warn("génériques : {}", kept.error().detail);
   return pair.first;
+}
+
+const audio::Fingerprint* ThemeFinder::my_middle(const std::stop_token& stop, const EpisodeAudio& mine) {
+  if (!my_middle_ && !stop.stop_requested()) {
+    auto read = read_episode_middle(file_, mine, stop, &late_frames_);
+    if (!read) {
+      log_channel("app")->info("génériques, milieu de l'épisode : {}", read.error().detail);
+      return nullptr;
+    }
+    my_middle_ = std::move(*read);
+  }
+  return my_middle_ ? &*my_middle_ : nullptr;
 }
 
 void ThemeFinder::publish(const EpisodeThemes& themes, bool keep, bool finished) {
@@ -130,15 +140,28 @@ void ThemeFinder::publish(const EpisodeThemes& themes, bool keep, bool finished)
 
 // --- En ligne, pour ce qui manque ---
 
-bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& themes) {
+bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& themes, bool patient) {
   const std::optional<EpisodeName> name = series_ ? series_->name() : std::nullopt;
   if (!name) {
     log_channel("app")->info("génériques en ligne : pas de titre ni d'épisode lus dans le nom");
     return false;
   }
   const std::string search = series_search(*name);
-  // La série peut arriver tard : le réseau revenu en cours d'épisode (series_lookup.h).
-  const std::optional<AniListSeries> found = series_->wait(stop);
+  // La série peut arriver tard : le réseau revenu en cours d'épisode (series_lookup.h). Sans patient,
+  // l'attente est bornée : hors ligne, la comparaison locale prend le relais (online_waiting_), et l'on
+  // revient ici ensuite, patient cette fois.
+  std::optional<AniListSeries> found;
+  if (patient) {
+    found = series_->wait(stop);
+  } else if (auto answered = series_->wait_for(stop, kOnlineWait)) {
+    found = std::move(*answered);
+  } else {
+    online_waiting_ = true;
+    log_channel("app")->info(
+        "génériques en ligne : pas de réponse d'AniList en {} s, comparaison locale d'abord",
+        kOnlineWait.count());
+    return false;
+  }
   if (stop.stop_requested()) return false;
   const std::optional<int> mal = found ? found->mal_id : std::nullopt;
   if (!mal) {
@@ -172,7 +195,8 @@ bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal
     }
     mine_ = std::move(*mine);
   }
-  auto found = ask_animethemes(mal_id, episode, *mine_, store_.parent_path() / "themes-audio", stop);
+  const MiddleReader middle = [&]() { return my_middle(stop, *mine_); };
+  auto found = ask_animethemes(mal_id, episode, *mine_, middle, store_.parent_path() / "themes-audio", stop);
   if (!found) {
     log_channel("app")->info("AnimeThemes : {}", found.error().detail);
     return false;
@@ -186,27 +210,25 @@ void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem
   // Un épisode rouvert reprend ce qui a été gardé, même à moitié (la vidéo fermée avant la fin de la
   // recherche) : il est dit tout de suite, et seul ce qui manque se cherche encore.
   const std::optional<CachedThemes> cached = cached_search(store_, file_);
-  std::optional<EpisodeThemes> themes = cached ? std::optional<EpisodeThemes>(cached->themes) : std::nullopt;
-  if (themes) publish(*themes, false);
+  EpisodeThemes themes = cached ? cached->themes : EpisodeThemes{};
+  if (cached) publish(themes, false);
+  if (cached && cached->finished) return;
   bool fresh = false;
-  if ((!cached || !cached->finished) && sources_.compare && neighbour && !stop.stop_requested()) {
-    if (const std::optional<EpisodeThemes> compared = compare(stop, *neighbour)) {
-      EpisodeThemes merged = themes.value_or(EpisodeThemes{});
-      fresh = fill(merged, *compared) || !themes;
-      themes = merged;
-    }
+  // En ligne d'abord (AniSkip, AnimeThemes) : plus juste et plus léger ; la comparaison des épisodes du
+  // dossier en dernier recours, et hors ligne.
+  const bool online = (sources_.aniskip || sources_.animethemes) && duration_us_ > 0;
+  if (online && !complete(themes) && !stop.stop_requested() && complete_online(stop, themes, false)) {
+    fresh = true;
+    publish(themes, true, false);
   }
-  const bool online = sources_.aniskip || sources_.animethemes;
-  if (online && duration_us_ > 0 && (!themes || !complete(*themes)) && !stop.stop_requested()) {
-    EpisodeThemes completed = themes.value_or(EpisodeThemes{});
-    // Une réponse vide n'est pas gardée : la base peut l'apprendre plus tard.
-    if (complete_online(stop, completed)) {
-      themes = completed;
-      fresh = true;
-    }
+  if (!complete(themes) && sources_.compare && neighbour && !stop.stop_requested()) {
+    if (const std::optional<EpisodeThemes> compared = compare(stop, *neighbour))
+      fresh = fill(themes, *compared) || fresh;
   }
-  if (!themes || stop.stop_requested()) return;
-  if (fresh || (cached && !cached->finished)) publish(*themes, true, true);
+  if (online_waiting_ && !complete(themes) && !stop.stop_requested() && complete_online(stop, themes, true))
+    fresh = true;
+  if (stop.stop_requested()) return;
+  if (fresh || !cached) publish(themes, true, true);
 }
 
 }  // namespace kirari::app::play

@@ -85,8 +85,13 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
   // vérifiée au mieux, comme les moteurs (A06-13).
   std::vector<std::string> args = curl_https_args(url, max_bytes, max_seconds);
   // --max-filesize ne coupe pas un corps découpé : le débit borné limite ce qu'un flux sans fin écrit avant
-  // le contrôle de taille (C26-07).
-  for (std::string arg : {"--limit-rate", "1M", "--retry", "2"}) args.push_back(std::move(arg));
+  // le contrôle de taille (C26-07). Assez pour lire max_bytes en 2 s, entre 1 et 16 Mio/s : un générique
+  // d'AnimeThemes (2 Mo, 12 au plus) n'attend plus 2 s par fichier à 1 Mio/s.
+  const std::int64_t rate =
+      std::clamp<std::int64_t>(max_bytes / 2, std::int64_t{1} << 20, std::int64_t{16} << 20);
+  for (std::string arg :
+       {std::string("--limit-rate"), std::to_string(rate), std::string("--retry"), std::string("2")})
+    args.push_back(std::move(arg));
   // Le fichier s'écrit par son seul nom, dans le dossier de travail de curl : sous Windows, un dossier
   // d'utilisateur hors de la page de code ANSI n'est pas relu par curl, un nom ASCII l'est toujours (B26-06).
   // Un nom qui n'est pas ASCII garde le chemin complet.

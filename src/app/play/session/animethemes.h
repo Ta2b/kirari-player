@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -46,9 +47,12 @@ const ThemeAudio* theme_for(const std::vector<ThemeAudio>& themes, bool opening,
 
 // --- Réseau ---
 
-// Les génériques de l'épisode retrouvés dans son son (mine) ; work : un dossier où poser les audios le temps
-// de les lire. Une série inconnue rend des génériques vides.
+// Les génériques de l'épisode retrouvés dans son son (mine), puis dans son milieu (middle, lu seulement si
+// le début ou la fin ne les a pas ; nul s'il ne se lit pas) : l'opening d'un premier épisode joué tard. work
+// : un dossier où poser les audios le temps de les lire. Une série inconnue rend des génériques vides.
+using MiddleReader = std::function<const audio::Fingerprint*()>;
 std::expected<EpisodeThemes, Refusal> ask_animethemes(int mal_id, int episode, const EpisodeAudio& mine,
+                                                      const MiddleReader& middle,
                                                       const std::filesystem::path& work,
                                                       const std::stop_token& stop);
 

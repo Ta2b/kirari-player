@@ -81,6 +81,11 @@ inline constexpr std::int64_t kThemeAudioUs = 180'000'000;  // un générique ve
 // L'empreinte d'un fichier audio de générique, ses kThemeAudioUs premières secondes au plus.
 std::expected<audio::Fingerprint, Refusal> read_theme_audio(const std::filesystem::path& file,
                                                             const std::stop_token& stop);
+// Où commence le milieu de l'épisode (read_episode_middle).
+std::int64_t episode_middle_us(const EpisodeAudio& episode);
+// Ce générique retrouvé dans where, qui commence à where_us dans l'épisode ; rien s'il n'y est pas.
+std::optional<ThemeRange> find_in(const audio::Fingerprint& where, std::int64_t where_us,
+                                  const audio::Fingerprint& theme, const std::stop_token& stop = {});
 // Ce générique retrouvé dans le début (opening vrai) ou la fin de l'épisode ; rien s'il n'y est pas.
 EpisodeThemes find_theme(const EpisodeAudio& episode, const audio::Fingerprint& theme, bool opening,
                          const std::stop_token& stop = {});

@@ -6,6 +6,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -19,6 +20,9 @@
 #include "app/play/session/theme_search.h"
 
 namespace kirari::app::play {
+
+// L'attente d'AniList avant de passer à la comparaison locale (hors ligne, AniList lent).
+inline constexpr std::chrono::seconds kOnlineWait{10};
 
 // Les façons de chercher que les réglages permettent ; la mémoire répond toujours.
 struct ThemeSources {
@@ -57,7 +61,10 @@ class ThemeFinder {
   // magasin, pour une vidéo rouverte, avec finished faux tant que la recherche n'est pas finie.
   void publish(const EpisodeThemes& themes, bool keep, bool finished = false);
   // Comble l'opening ou l'ending absent de themes par AniSkip, puis AnimeThemes ; vrai s'il en a ajouté un.
-  bool complete_online(const std::stop_token& stop, EpisodeThemes& themes);
+  // patient faux : AniList attendu kOnlineWait au plus (online_waiting_ posé s'il ne répond pas).
+  bool complete_online(const std::stop_token& stop, EpisodeThemes& themes, bool patient);
+  // Le milieu de cet épisode, lu une fois pour la comparaison et AnimeThemes ; nul s'il ne se lit pas.
+  const audio::Fingerprint* my_middle(const std::stop_token& stop, const EpisodeAudio& mine);
   bool complete_from_animethemes(const std::stop_token& stop, int mal_id, int episode, EpisodeThemes& themes);
 
   std::filesystem::path file_;
@@ -66,6 +73,8 @@ class ThemeFinder {
   std::int64_t duration_us_ = 0;
   std::shared_ptr<SeriesLookup> series_;
   std::optional<EpisodeAudio> mine_;  // le son de l'épisode, une fois lu
+  std::optional<audio::Fingerprint> my_middle_;
+  bool online_waiting_ = false;  // AniList pas encore répondu : en ligne de nouveau après la comparaison
   std::mutex mutex_;
   std::optional<EpisodeThemes> found_;
   std::atomic<std::int64_t> late_frames_{0};
