@@ -248,6 +248,7 @@ std::vector<Entry> make_schema() {
       value("general", "interface_language", A::Live, field(&P::language)),
       value("general", "interface_size", A::Live, field(&P::ui_scale)),
       named("general", "accent_color", A::Live, field(&P::accent), kAccentColorCount),
+      value("general", "reduce_animations", A::Live, field(&P::reduce_motion)),
       value("general", "seek_previews", A::Live, field(&P::seek_previews)),
       value("general", "next_episode", A::Live, field(&P::autoplay_next)),
       value("general", "remaining_time", A::Live, field(&P::remaining_time)),
