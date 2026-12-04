@@ -39,6 +39,13 @@ std::optional<AniListSeries> SeriesLookup::wait(const std::stop_token& stop) {
   return series_;
 }
 
+std::optional<AniListSeries> SeriesLookup::wait_for(const std::stop_token& stop,
+                                                    std::chrono::milliseconds patience) {
+  std::unique_lock lock(mutex_);
+  changed_.wait_for(lock, stop, patience, [this] { return settled_; });
+  return series_;
+}
+
 void SeriesLookup::run(const std::stop_token& stop) {
   if (!name_) return;
   const std::string search = series_search(*name_);
