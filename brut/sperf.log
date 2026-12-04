@@ -1,0 +1,101 @@
+[2026-12-05 00:34:10.391] [app] [info] journal : kirari.log · kirari 0.13.0
+[2026-12-05 00:34:10.439] [app] [info] priorité haute : accordée
+[2026-12-05 00:34:10.449] [app] [info] interface : police CJK /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc (sans-serif:lang=ja)
+[2026-12-05 00:34:11.075] [app] [info] présentation : niveau wayland (present_id2 true, present_wait2 true, present timing true, date absolue false, horodatages calibrés true, wp_presentation true)
+[2026-12-05 00:34:11.076] [app] [info] surface Vulkan : 30 configurations, HDR10 (ST2084) offert [format 64 espace 0] [format 64 espace 1000104013] [format 64 espace 1000104006] [format 64 espace 1000104008] [format 64 espace 1000104010] [format 58 espace 0] [format 58 espace 1000104013] [format 58 espace 1000104006] [format 58 espace 1000104008] [format 58 espace 1000104010] [format 43 espace 0] [format 43 espace 1000104013] [format 43 espace 1000104006] [format 37 espace 0] [format 37 espace 1000104013] [format 37 espace 1000104006] [format 50 espace 0] [format 50 espace 1000104013] [format 50 espace 1000104006] [format 44 espace 0] [format 44 espace 1000104013] [format 44 espace 1000104006] [format 97 espace 0] [format 97 espace 1000104013] [format 97 espace 1000104002] [format 97 espace 1000104003] [format 97 espace 1000104005] [format 97 espace 1000104006] [format 97 espace 1000104007] [format 97 espace 1000104011]
+[2026-12-05 00:34:11.128] [app] [info] cache des shaders : 134 objets relus (64671 Ko)
+[2026-12-05 00:34:11.128] [app] [info] moteurs sur leur propre file (famille 2, file 1), à côté de l'affichage
+[2026-12-05 00:34:11.134] [app] [info] interface : police embarquée Inter
+[2026-12-05 00:34:11.134] [app] [info] interface : police de repli /usr/share/fonts/noto/NotoSans-Regular.ttf chargée
+[2026-12-05 00:34:11.134] [app] [info] interface : police de repli /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc chargée
+[2026-12-05 00:34:11.375] [backend] [info] CUDA 13.5 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-12-05 00:34:11.383] [app] [info] écran card1-DP-1 : MAG 272U E16 · HDR10, peak 1037 nits, average 265, black 0.00064 nit · QD-OLED (known model) · VRR on
+[2026-12-05 00:34:11.383] [app] [info] pic du système (KDE, DP-1) : 1000 nits affichés, blanc 265 : 766 nits du contenu
+[2026-12-05 00:34:11.383] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-12-05 00:34:11.384] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-12-05 00:34:11.393] [backend] [info] CUDA 13.5 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-12-05 00:34:11.409] [app] [info] backend cuda (NVIDIA GeForce RTX 4070 Ti) depuis app/kirari_backend_cuda.so
+[2026-12-05 00:34:11.452] [backend] [info] CUDA 13.5 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-12-05 00:34:11.457] [app] [info] moteur SPAN FP16 native prêt en 0.0 s (construction prévue 115 s)
+[2026-12-05 00:34:11.457] [app] [info] moteur SPAN FP16 native 2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16-fp16c-72246eded3aab52f.span8
+[2026-12-05 00:34:11.692] [media] [info] h264_cuvid : images réduites à 256x144
+[2026-12-05 00:34:11.692] [media] [info] piste 0 : h264 décodé par logiciel
+[2026-12-05 00:34:11.693] [media] [info] pré-analyse des plans : 1 thread(s) de décodage, depuis 300.0 s
+[2026-12-05 00:34:12.161] [backend] [info] SPAN FP16 natif chargé : 1920×1080, sommes f16
+[2026-12-05 00:34:12.161] [backend] [info] SPAN FP16 : Winograd vertical retenu, 3.94 ms contre 4.88 ms, parité 52.5 dB, deuxième convolution de chaque bloc directe
+[2026-12-05 00:34:12.161] [backend] [info] SPAN FP16 natif (NVIDIA GeForce RTX 4070 Ti) : sortie de la carte à 66.1 dB du calcul du processeur, au chargement
+[2026-12-05 00:34:12.165] [app] [info] HDR de l'écran selon SDL : activé=true marge=3.77 blanc SDR=3.31
+[2026-12-05 00:34:12.165] [app] [info] [Erai-raws] Komi-san wa Komyushou Desu - 01 [1080p NF WEB-DL AVC AAC][MultiSub][BA572919].mkv : HDR · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16 FP16 native · cuda · 1920x1080 → 3840x2160
+[2026-12-05 00:34:12.204] [audio] [info] piste « aac » (48000 Hz, 2 canaux) vers 48000 Hz, 2 canaux
+[2026-12-05 00:34:12.209] [media] [info] piste 0 : h264 décodé par cuda
+[2026-12-05 00:34:12.209] [media] [info] NVDEC : surfaces rendues sans copie, 18 images tenues au plus
+[2026-12-05 00:34:12.212] [gpu] [info] SPAN par tuiles : grille de 30 × 68 tuiles de 64 × 16 pixels de travail
+[2026-12-05 00:34:12.217] [app] [info] look : HDR grading base ver.9.0 33 point.cube (33 points)
+[2026-12-05 00:34:12.222] [app] [info] look : HDR-contrast-Enhancement-L.cube (33 points)
+[2026-12-05 00:34:12.227] [app] [info] look : Highlight-Enhancement-L.cube (33 points)
+[2026-12-05 00:34:12.232] [app] [info] look : skin fix.cube (33 points)
+[2026-12-05 00:34:12.253] [backend] [info] anneau : slot 0 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:34:12.262] [app] [info] look : table de 129³ points, une lecture par pixel
+[2026-12-05 00:34:12.262] [app] [info] HDR · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16 FP16 native · cuda · 1920x1080 → 3840x2160
+[2026-12-05 00:34:12.262] [app] [info] video h264 jpn "NF_AVC" 1920x1080 (cuda)
+[2026-12-05 00:34:12.262] [app] [info] audio aac jpn "NF_AAC_2.0"
+[2026-12-05 00:34:12.262] [app] [info] subtitles ass eng "NF_English"
+[2026-12-05 00:34:12.262] [app] [info] HDR10 output (PQ BT.2020) · HDR · grade
+[2026-12-05 00:34:12.276] [backend] [info] anneau : slot 1 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:34:12.280] [backend] [info] anneau : slot 2 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:34:12.302] [backend] [info] anneau : slot 3 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:34:12.328] [app] [info] VRR : capable · non armé
+[2026-12-05 00:34:12.333] [app] [info] contrat d'écran : référence 265 nits (KDE, k 1.305), pic 1000 nits (KDE, 766 du contenu), MaxFALL 265 (MaxFALL de l'EDID, 203 du contenu), noir 0.0006, OLED, primaires R 0.684/0.305 G 0.250/0.715 B 0.147/0.062
+[2026-12-05 00:34:12.354] [media] [info] piste 0 : h264 décodé par logiciel
+[2026-12-05 00:34:12.369] [app] [info] vrai noir : noir de la source 0.0000 nit, marches 1 et 2 0.0000 et 0.0000 nit ; 0 sous 0.0000, pied jusqu'à 0.0058 nit
+[2026-12-05 00:34:12.369] [app] [info] --hdr-metadata : maximum annoncé 766 nits, MaxFALL 203 (pic 766, blanc SDR 265)
+[2026-12-05 00:34:12.481] [app] [info] AniList : « Komi-san wa Komyushou Desu » est « Komi-san wa, Komyushou desu. »
+[2026-12-05 00:34:12.540] [app] [info] AniSkip, Komi-san wa Komyushou Desu épisode 1 : opening rien, ending rien
+[2026-12-05 00:34:14.892] [app] [info] flashs rapides : pic du grade plafonné à 250 nits
+[2026-12-05 00:34:15.433] [gpu] [info] coupes : désaccord 303.136 s → 303.178 s, plans : plan, RIFE : coupe (score 0.122)
+[2026-12-05 00:34:17.601] [app] [info] flashs finis : pic du grade rendu
+[2026-12-05 00:34:22.604] [app] [info] AnimeThemes, épisode 1 : opening 1047.1–1123.5 s, ending 1290.2–1377.5 s
+[2026-12-05 00:34:22.604] [app] [info] génériques trouvés : opening 1047.1–1123.5 s, ending 1290.2–1377.5 s
+[2026-12-05 00:34:22.610] [app] [info] génériques trouvés : opening 1047.1–1123.5 s, ending 1290.2–1377.5 s
+[2026-12-05 00:34:25.194] [backend] [info] agrandissement : médiane 11.75 ms, p95 15.23 ms, max 26.07 ms sur 240 images
+[2026-12-05 00:34:32.400] [app] [info] fin : 325 images neuves, 353 présentations, 0 sautées, 0 manquées, 155 sans interpolation à dessein (coupes, dessins tenus), 3 jetées au seek, 0 sans sous-titres en attente ; temps par image médian 42.4 ms (σ 52.4 ms), p95 127.3 ms ; retard p95 0.4 ms ; composition médiane 0.5 ms
+[2026-12-05 00:34:32.400] [app] [info] interface : changement présenté en 0.0 ms (médiane), p95 8.8 ms, au pire 15.1 ms
+[2026-12-05 00:34:32.400] [app] [info] cadence haute : présentation fifo, marge VRR 1.0 %, pertes de l'affichage 0 (hors de la contre-pression), pertes du GPU 0 ; en mouvement (hors coupes et dessins tenus) 24.0 i/s ; mode Rapide inactif
+[2026-12-05 00:34:32.407] [app] [info] énergie : 962.7 J, 2962.1 mJ par image neuve
+[2026-12-05 00:34:32.408] [app] [info] ressources à la fermeture de la chaîne : mémoire 1821 Mio, 29 threads, 189 descripteurs, mémoire vidéo 4377 / 11891 Mio
+[2026-12-05 00:34:32.408] [gpu] [info] SPAN repris : 179 sur 512 images (35.0 %), série la plus longue 24, arrêts à la limite 0, à l'ancre 1, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 180, 1 6, 1.5 6, 2 2, 3 0, 5 0, au-delà 316
+[2026-12-05 00:34:32.408] [gpu] [info] SPAN par tuiles : 129 images sur 333 calculées (38.7 %), 29.5 % des tuiles recalculées (41.6 % avec le halo) ; images entières : 202 région trop large (66.7 % des tuiles en cause, 95.9 % de région, blocs 97 %, âge 3 %), 2 début, saut ou image abîmée
+[2026-12-05 00:34:32.408] [gpu] [info] anneau : 327 attentes d'un slot libre, 18461.3 ms en tout, la plus longue 375.4 ms
+[2026-12-05 00:34:32.408] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-12-05 00:34:32.408] [gpu] [info] coupes : 1 désaccords entre RIFE et les plans de la pré-analyse, 0 coupes de RIFE en rafale écartées
+[2026-12-05 00:34:32.408] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.07 ms, p95 18.34 ms (612)
+[2026-12-05 00:34:32.412] [app] [info] profil GPU : ingestion · 512 mesures, total 302 ms, médiane 0.49 ms, p95 2.00 ms
+[2026-12-05 00:34:32.412] [app] [info] profil GPU : mesures de la paire · 612 mesures, total 52 ms, médiane 0.08 ms, p95 0.16 ms
+[2026-12-05 00:34:32.412] [app] [info] profil GPU : moteur SPAN FP16 natif 3×1080×1920 · 331 mesures, total 3748 ms, médiane 11.96 ms, p95 20.65 ms
+[2026-12-05 00:34:32.412] [app] [info] profil GPU : rôle agrandissement · 331 mesures, total 3749 ms, médiane 11.96 ms, p95 20.65 ms
+[2026-12-05 00:34:32.412] [app] [info] profil GPU : rôle mesure · 511 mesures, total 92 ms, médiane 0.04 ms, p95 1.03 ms
+[2026-12-05 00:34:32.412] [app] [info] profil GPU : source jusqu'à son SPAN · 331 mesures, total 30995 ms, médiane 84.30 ms, p95 166.21 ms
+[2026-12-05 00:34:32.424] [backend] [info] profil GPU · ingestion : médiane 0.49 ms, p95 2.10 ms, min 0.07 ms, total 305 ms (513 mesures)
+[2026-12-05 00:34:32.424] [backend] [info] profil GPU · mesures de la paire : médiane 0.08 ms, p95 0.16 ms, min 0.02 ms, total 53 ms (613 mesures)
+[2026-12-05 00:34:32.424] [backend] [info] profil GPU · moteur SPAN FP16 natif 3×1080×1920 : médiane 11.94 ms, p95 20.65 ms, min 0.92 ms, total 3760 ms (332 mesures)
+[2026-12-05 00:34:32.424] [backend] [info] profil GPU · rôle agrandissement : médiane 11.94 ms, p95 20.65 ms, min 0.92 ms, total 3761 ms (332 mesures)
+[2026-12-05 00:34:32.424] [backend] [info] profil GPU · rôle mesure : médiane 0.04 ms, p95 1.03 ms, min 0.02 ms, total 92 ms (512 mesures)
+[2026-12-05 00:34:32.424] [backend] [info] profil GPU · SPAN, corps : médiane 10.82 ms, p95 17.99 ms, min 0.41 ms, total 3375 ms (332 mesures)
+[2026-12-05 00:34:32.424] [backend] [info] profil GPU · SPAN, attente de l'emplacement de l'anneau : médiane 0.00 ms, p95 0.00 ms, min 0.00 ms, total 1 ms (332 mesures)
+[2026-12-05 00:34:32.424] [backend] [info] profil GPU · SPAN, queue (to_pixel, anneau) : médiane 0.85 ms, p95 3.16 ms, min 0.27 ms, total 382 ms (332 mesures)
+[2026-12-05 00:34:32.424] [backend] [info] profil GPU · source jusqu'à son SPAN : médiane 84.29 ms, p95 166.21 ms, min 1.33 ms, total 31078 ms (332 mesures)
+[2026-12-05 00:34:32.555] [app] [info] veilleur d'écriture : 327 réveils de main
+[2026-12-05 00:34:32.557] [app] [info] ressources après la fermeture de la chaîne : mémoire 1704 Mio, 18 threads, 141 descripteurs
+[2026-12-05 00:34:32.780] [app] [info] profil GPU · grade HDR : médiane 4.53 ms, p95 8.25 ms (326 images, centiles sur 326)
+[2026-12-05 00:34:32.780] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR grade - luminance locale 1/8 : moyenne 0.118 ms (327 passes)
+[2026-12-05 00:34:32.780] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR grade - zone 1/32, flou et lissage temporel en une passe : moyenne 0.012 ms (327 passes)
+[2026-12-05 00:34:32.780] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR grade - memoire des emetteurs 1/8 : moyenne 0.014 ms (327 passes)
+[2026-12-05 00:34:32.780] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR anime - surfaces ancrees, seuls les emetteurs montent : moyenne 0.663 ms (327 passes)
+[2026-12-05 00:34:32.780] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - look : construction de la table : moyenne 0.000 ms (1 passes)
+[2026-12-05 00:34:32.780] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - look (table 3D) : moyenne 2.725 ms (327 passes)
+[2026-12-05 00:34:32.780] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - vrai noir, max local 8x8 : moyenne 0.395 ms (327 passes)
+[2026-12-05 00:34:32.780] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - fin du grade : vrai noir OLED, compression vers l'écran, sortie SDR : moyenne 0.672 ms (327 passes)
+[2026-12-05 00:34:32.780] [app] [info] composition gardée : 328 recompositions, 25 recopies sans recomposition
+[2026-12-05 00:34:32.782] [app] [info] présentation : niveau wayland, 357 présentées, 356 revenues (0 écartées), 0 perdues, 0 sans demande de date, 0 file pleine ; 165.000 Hz mesurés, latence de sortie 0 µs
+[2026-12-05 00:34:32.793] [app] [info] plans de [Erai-raws] Komi-san wa Komyushou Desu - 01 [1080p NF WEB-DL AVC AAC][MultiSub][BA572919].mkv gardés en partie : 322 plans
+[2026-12-05 00:34:32.931] [app] [info] fermeture : 150 ms

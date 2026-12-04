@@ -1,0 +1,8 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Style,Range
+87.7,14292667954,1863,7671856.1,5921318.0,694,82388068,10837375.8,PushPop,kirari:ring.slot_wait
+4.0,649576178,1570,413742.8,383079.5,23270,14159865,358867.1,PushPop,kirari:composition
+3.9,632174333,370,1708579.3,270749.5,188874,25984809,3811938.7,PushPop,kirari:upscale.outputs
+3.0,491288502,367,1338660.8,6691.0,4216,16778909,3563746.8,PushPop,kirari:rife.scores
+1.4,229029009,1581,144863.4,57690.0,18006,18821199,837915.3,PushPop,kirari:upscale.produce
+0.0,8119535,490,16570.5,13884.5,194,88235,17402.9,PushPop,kirari:rife.pair
+

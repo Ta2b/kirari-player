@@ -1,0 +1,8 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+TemporalFix fusionné encodeur 1920×1080	504	196.681	0.365	0.573
+TemporalFix fusionné fenêtre 1920×1080	330	2591.690	7.489	11.736
+ingestion	504	76.073	0.072	0.469
+mesures de la paire	585	45.226	0.072	0.147
+moteur SPAN FP16 natif 3×1080×1920	329	3822.622	10.942	18.665
+rôle agrandissement	1163	6613.556	7.297	11.813
+rôle mesure	496	12.223	0.019	0.027

@@ -1,0 +1,41 @@
+[00:23:52] début ; NVIDIA GeForce RTX 4070 Ti, 620.73.04 ; noyau 7.3.6-1-cachyos-bore ; gouverneur schedutil
+[00:24:15] p0 : 480 images neuves, 578 présentations, 0 sautées, 0 manquées | pertes de l'affichage 0 (hors de la contre-pression), pertes du GPU 0 | en mouvement (hors coupes et dessins tenus) 24.0 i/s 
+[00:24:37] p1 : 1866 images neuves, 1886 présentations, 3 sautées, 3 manquées | pertes de l'affichage 3 (hors de la contre-pression), pertes du GPU 0 | en mouvement (hors coupes et dessins tenus) 161.3 i/s 
+[00:25:00] p1sdr : 1868 images neuves, 1930 présentations, 2 sautées, 2 manquées | pertes de l'affichage 2 (hors de la contre-pression), pertes du GPU 0 | en mouvement (hors coupes et dessins tenus) 161.4 i/s 
+[00:25:23] c1 : 325 images neuves, 344 présentations, 0 sautées, 0 manquées | pertes de l'affichage 0 (hors de la contre-pression), pertes du GPU 0 | en mouvement (hors coupes et dessins tenus) 24.0 i/s 
+[00:25:46] c2 : 566 images neuves, 613 présentations, 1 sautées, 1 manquées | pertes de l'affichage 1 (hors de la contre-pression), pertes du GPU 0 | en mouvement (hors coupes et dessins tenus) 47.9 i/s 
+[00:26:09] c3 : 1552 images neuves, 1564 présentations, 148 sautées, 159 manquées | pertes de l'affichage 147 (hors de la contre-pression), pertes du GPU 11 | en mouvement (hors coupes et dessins tenus) 145.5 i/s 
+[00:26:33] c4 : 1333 images neuves, 1349 présentations, 272 sautées, 275 manquées | pertes de l'affichage 272 (hors de la contre-pression), pertes du GPU 5 | en mouvement (hors coupes et dessins tenus) 123.6 i/s 
+[00:26:56] c4b : 1318 images neuves, 1334 présentations, 270 sautées, 269 manquées | pertes de l'affichage 258 (hors de la contre-pression), pertes du GPU 4 | en mouvement (hors coupes et dessins tenus) 121.1 i/s 
+[00:27:20] c5 : 1358 images neuves, 1370 présentations, 188 sautées, 188 manquées | pertes de l'affichage 188 (hors de la contre-pression), pertes du GPU 1 | en mouvement (hors coupes et dessins tenus) 126.2 i/s 
+[00:27:43] m4 : 1739 images neuves, 1746 présentations, 238 sautées, 250 manquées | pertes de l'affichage 238 (hors de la contre-pression), pertes du GPU 15 | en mouvement (hors coupes et dessins tenus) 94.1 i/s 
+[00:28:06] m3 : 2743 images neuves, 2745 présentations, 248 sautées, 250 manquées | pertes de l'affichage 248 (hors de la contre-pression), pertes du GPU 2 | en mouvement (hors coupes et dessins tenus) 148.4 i/s 
+[00:28:30] c4sdr : 1288 images neuves, 1306 présentations, 3 sautées, 5 manquées | pertes de l'affichage 3 (hors de la contre-pression), pertes du GPU 3 | en mouvement (hors coupes et dessins tenus) 119.7 i/s 
+[00:29:52] n4 (nsys) : 1021 présentations, 165 sautées
+[00:30:46] n1 (nsys) : 1571 présentations, 2 sautées
+[00:30:54] v4 :  |  | 
+[00:31:18] f165 : 383 images neuves, 396 présentations, 77 sautées, 215 manquées | pertes de l'affichage 41 (hors de la contre-pression), pertes du GPU 159 | en mouvement (hors coupes et dessins tenus) 31.7 i/s 
+[00:31:20] v4nm : 299 images neuves, 315 présentations, 16 sautées, 204 manquées | pertes de l'affichage 11 (hors de la contre-pression), pertes du GPU 193 | en mouvement (hors coupes et dessins tenus) 21.1 i/s 
+[00:31:42] f82 : 1333 images neuves, 1362 présentations, 224 sautées, 226 manquées | pertes de l'affichage 224 (hors de la contre-pression), pertes du GPU 4 | en mouvement (hors coupes et dessins tenus) 123.7 i/s 
+[00:31:46] NOTE : f165 (et le début de f82) ont tourné en même temps que v4nm et r21 de la passe 1, qui n'avait pas été arrêtée : f165 et v4nm invalides, à refaire
+[00:32:06] novrr : 1239 images neuves, 1259 présentations, 184 sautées, 189 manquées | pertes de l'affichage 171 (hors de la contre-pression), pertes du GPU 7 | en mouvement (hors coupes et dessins tenus) 113.1 i/s 
+[00:32:29] mailbox : 1380 images neuves, 1394 présentations, 234 sautées, 234 manquées | pertes de l'affichage 233 (hors de la contre-pression), pertes du GPU 1 | en mouvement (hors coupes et dessins tenus) 128.3 i/s 
+[00:32:53] nopresent : 1218 images neuves, 1235 présentations, 183 sautées, 185 manquées | pertes de l'affichage 181 (hors de la contre-pression), pertes du GPU 3 | en mouvement (hors coupes et dessins tenus) 110.8 i/s 
+[00:33:16] novsync : 1213 images neuves, 1229 présentations, 185 sautées, 192 manquées | pertes de l'affichage 181 (hors de la contre-pression), pertes du GPU 9 | en mouvement (hors coupes et dessins tenus) 111.0 i/s 
+[00:33:40] noprecise : 1251 images neuves, 1266 présentations, 189 sautées, 197 manquées | pertes de l'affichage 182 (hors de la contre-pression), pertes du GPU 11 | en mouvement (hors coupes et dessins tenus) 114.8 i/s 
+[00:33:40] fenetre :  |  | 
+[00:33:43] écran : 3:3840x2160@120.00*
+[00:34:07] hz120 : 1246 images neuves, 1258 présentations, 16 sautées, 14 manquées | pertes de l'affichage 16 (hors de la contre-pression), pertes du GPU 0 | en mouvement (hors coupes et dessins tenus) 115.2 i/s 
+[00:34:10] écran : 2:3840x2160@165.00*
+[00:34:33] sperf : 325 images neuves, 353 présentations, 0 sautées, 0 manquées | pertes de l'affichage 0 (hors de la contre-pression), pertes du GPU 0 | en mouvement (hors coupes et dessins tenus) 24.0 i/s 
+[00:34:56] tfixseul : 325 images neuves, 353 présentations, 0 sautées, 0 manquées | pertes de l'affichage 0 (hors de la contre-pression), pertes du GPU 0 | en mouvement (hors coupes et dessins tenus) 24.0 i/s 
+[00:35:18] lite : 1839 images neuves, 1853 présentations, 10 sautées, 14 manquées | pertes de l'affichage 10 (hors de la contre-pression), pertes du GPU 4 | en mouvement (hors coupes et dessins tenus) 158.7 i/s 
+[00:35:40] drbaseul : 1873 images neuves, 1882 présentations, 5 sautées, 11 manquées | pertes de l'affichage 5 (hors de la contre-pression), pertes du GPU 6 | en mouvement (hors coupes et dessins tenus) 161.4 i/s 
+[00:36:02] gmfss360 : 1760 images neuves, 1773 présentations, 1 sautées, 7 manquées | pertes de l'affichage 1 (hors de la contre-pression), pertes du GPU 6 | en mouvement (hors coupes et dessins tenus) 161.0 i/s 
+[00:39:29] passe 2 arrêtée avant ses lectures Vulkan (temps), place aux essais demandés
+[00:39:53] pqoff : 1496 images neuves, 1515 présentations, 108 sautées, 110 manquées | pertes de l'affichage 108 (hors de la contre-pression), pertes du GPU 3 | en mouvement (hors coupes et dessins tenus) 139.8 i/s 
+[00:40:16] pqdelayed : 1333 images neuves, 1350 présentations, 148 sautées, 149 manquées | pertes de l'affichage 148 (hors de la contre-pression), pertes du GPU 3 | en mouvement (hors coupes et dessins tenus) 123.5 i/s 
+[00:40:40] swap3 : 1357 images neuves, 1376 présentations, 206 sautées, 207 manquées | pertes de l'affichage 194 (hors de la contre-pression), pertes du GPU 5 | en mouvement (hors coupes et dessins tenus) 125.1 i/s 
+[00:41:03] c4c : 1260 images neuves, 1272 présentations, 177 sautées, 179 manquées | pertes de l'affichage 167 (hors de la contre-pression), pertes du GPU 5 | en mouvement (hors coupes et dessins tenus) 115.2 i/s 
+[00:41:27] f165 : 1288 images neuves, 1302 présentations, 206 sautées, 213 manquées | pertes de l'affichage 197 (hors de la contre-pression), pertes du GPU 9 | en mouvement (hors coupes et dessins tenus) 118.5 i/s 
+[00:41:27] fin passe 3

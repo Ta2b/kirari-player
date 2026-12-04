@@ -1,0 +1,12 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+TemporalFix fusionné encodeur 1920×1080	495	184.403	0.362	0.463
+TemporalFix fusionné fenêtre 1920×1080	489	4481.847	9.462	11.142
+entrée de RIFE	519	412.878	0.855	1.753
+ingestion	495	246.574	0.079	1.326
+mesures de la paire	487	29.267	0.057	0.106
+moteur RIFE fusionné 1920×1088	519	2157.379	3.968	5.489
+warp et mélange	1415	460.396	0.310	0.427
+écriture du ring	466	29.573	0.060	0.117
+rôle agrandissement	984	4668.333	0.581	10.523
+rôle interpolation	519	2158.430	3.970	5.491
+rôle mesure	487	10.435	0.020	0.027

@@ -1,0 +1,150 @@
+[2026-12-05 00:30:54.977] [app] [info] journal : kirari.log · kirari 0.13.0
+[2026-12-05 00:30:54.982] [app] [info] priorité haute : accordée
+[2026-12-05 00:30:54.992] [app] [info] interface : police CJK /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc (sans-serif:lang=ja)
+[2026-12-05 00:30:56.067] [app] [info] présentation : niveau wayland (present_id2 true, present_wait2 true, present timing true, date absolue false, horodatages calibrés true, wp_presentation true)
+[2026-12-05 00:30:56.068] [app] [info] surface Vulkan : 30 configurations, HDR10 (ST2084) offert [format 64 espace 0] [format 64 espace 1000104013] [format 64 espace 1000104006] [format 64 espace 1000104008] [format 64 espace 1000104010] [format 58 espace 0] [format 58 espace 1000104013] [format 58 espace 1000104006] [format 58 espace 1000104008] [format 58 espace 1000104010] [format 43 espace 0] [format 43 espace 1000104013] [format 43 espace 1000104006] [format 37 espace 0] [format 37 espace 1000104013] [format 37 espace 1000104006] [format 50 espace 0] [format 50 espace 1000104013] [format 50 espace 1000104006] [format 44 espace 0] [format 44 espace 1000104013] [format 44 espace 1000104006] [format 97 espace 0] [format 97 espace 1000104013] [format 97 espace 1000104002] [format 97 espace 1000104003] [format 97 espace 1000104005] [format 97 espace 1000104006] [format 97 espace 1000104007] [format 97 espace 1000104011]
+[2026-12-05 00:30:56.068] [app] [info] cache des shaders : 3 objets relus (23 Ko)
+[2026-12-05 00:30:56.068] [app] [info] moteurs sur leur propre file (famille 2, file 1), à côté de l'affichage
+[2026-12-05 00:30:56.073] [app] [info] interface : police embarquée Inter
+[2026-12-05 00:30:56.073] [app] [info] interface : police de repli /usr/share/fonts/noto/NotoSans-Regular.ttf chargée
+[2026-12-05 00:30:56.073] [app] [info] interface : police de repli /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc chargée
+[2026-12-05 00:30:56.414] [backend] [info] CUDA 13.5 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-12-05 00:30:56.418] [app] [info] écran card1-DP-1 : MAG 272U E16 · HDR10, peak 1037 nits, average 265, black 0.00064 nit · QD-OLED (known model) · VRR on
+[2026-12-05 00:30:56.419] [app] [info] pic du système (KDE, DP-1) : 1000 nits affichés, blanc 265 : 766 nits du contenu
+[2026-12-05 00:30:56.419] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-12-05 00:30:56.419] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-12-05 00:30:56.431] [backend] [info] CUDA 13.5 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-12-05 00:30:56.446] [app] [info] backend cuda (NVIDIA GeForce RTX 4070 Ti) depuis app/kirari_backend_cuda.so
+[2026-12-05 00:30:56.492] [backend] [info] CUDA 13.5 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-12-05 00:30:56.500] [app] [info] moteur SPAN FP16 native prêt en 0.0 s (construction prévue 115 s)
+[2026-12-05 00:30:56.500] [app] [info] moteur SPAN FP16 native 2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16-fp16c-dde763c8202cfeba.span8
+[2026-12-05 00:30:56.855] [media] [info] h264_cuvid : images réduites à 256x144
+[2026-12-05 00:30:56.855] [media] [info] piste 0 : h264 décodé par logiciel
+[2026-12-05 00:30:56.855] [media] [info] pré-analyse des plans : 1 thread(s) de décodage, depuis 300.0 s
+[2026-12-05 00:30:57.849] [backend] [info] SPAN FP16 natif chargé : 1920×1080, sommes f16
+[2026-12-05 00:30:57.849] [backend] [info] SPAN FP16 : Winograd vertical retenu, 8.50 ms contre 10.70 ms, parité 53.4 dB
+[2026-12-05 00:30:57.849] [backend] [info] SPAN FP16 natif (NVIDIA GeForce RTX 4070 Ti) : sortie de la carte à 66.9 dB du calcul du processeur, au chargement
+[2026-12-05 00:30:57.894] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 19 s)
+[2026-12-05 00:30:57.894] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-1080x1920-90deed0d4b672c91.tfixfused
+[2026-12-05 00:30:57.906] [backend] [info] TemporalFix CUDA direct : encodeur 1920×1080
+[2026-12-05 00:30:57.966] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 77 s)
+[2026-12-05 00:30:57.966] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-window-1080x1920-90deed0d4b672c91.tfixfused
+[2026-12-05 00:30:58.061] [backend] [info] TemporalFix CUDA direct : fenêtre 1920×1080
+[2026-12-05 00:30:58.062] [app] [info] stabilisation temporelle light fusionnée : temporalfix_s1_v1.1_op18_fp16.onnx en 1920x1080
+[2026-12-05 00:30:58.258] [app] [info] moteur Fused RIFE prêt en 0.0 s (construction prévue 115 s)
+[2026-12-05 00:30:58.258] [app] [info] moteur Fused RIFE rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-motion.rifefused
+[2026-12-05 00:30:58.487] [backend] [info] RIFE CUDA direct : 1920×1088, 5 blocs
+[2026-12-05 00:30:58.500] [app] [info] HDR de l'écran selon SDL : activé=true marge=3.77 blanc SDR=3.31
+[2026-12-05 00:30:58.500] [app] [info] [Erai-raws] Komi-san wa Komyushou Desu - 01 [1080p NF WEB-DL AVC AAC][MultiSub][BA572919].mkv : RIFE Auto · rife_v4.25 · Direct CUDA · HDR · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 native · cuda · 1920x1080 → 3840x2160
+[2026-12-05 00:30:58.539] [audio] [info] piste « aac » (48000 Hz, 2 canaux) vers 48000 Hz, 2 canaux
+[2026-12-05 00:30:58.543] [media] [info] piste 0 : h264 décodé par cuda
+[2026-12-05 00:30:58.543] [media] [info] NVDEC : surfaces rendues sans copie, 22 images tenues au plus
+[2026-12-05 00:30:58.550] [gpu] [info] SPAN par tuiles : grille de 30 × 68 tuiles de 64 × 16 pixels de travail
+[2026-12-05 00:30:58.550] [gpu] [info] images intermédiaires écrites directement dans le slot du ring
+[2026-12-05 00:30:58.550] [gpu] [info] stabilisation temporelle : 9 tampons de 1920x1080 (traits à 7 canaux), 4 images d'avance
+[2026-12-05 00:30:58.556] [app] [info] look : HDR grading base ver.9.0 33 point.cube (33 points)
+[2026-12-05 00:30:58.561] [app] [info] look : HDR-contrast-Enhancement-L.cube (33 points)
+[2026-12-05 00:30:58.566] [app] [info] look : Highlight-Enhancement-L.cube (33 points)
+[2026-12-05 00:30:58.570] [app] [info] look : skin fix.cube (33 points)
+[2026-12-05 00:30:58.600] [app] [info] look : table de 129³ points, une lecture par pixel
+[2026-12-05 00:30:58.600] [app] [info] RIFE Auto · rife_v4.25 · Direct CUDA · HDR · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 native · cuda · 1920x1080 → 3840x2160
+[2026-12-05 00:30:58.600] [app] [info] video h264 jpn "NF_AVC" 1920x1080 (cuda)
+[2026-12-05 00:30:58.600] [app] [info] audio aac jpn "NF_AAC_2.0"
+[2026-12-05 00:30:58.600] [app] [info] subtitles ass eng "NF_English"
+[2026-12-05 00:30:58.600] [app] [info] HDR10 output (PQ BT.2020) · HDR · grade
+[2026-12-05 00:30:58.650] [backend] [info] anneau : slot 0 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:30:58.666] [app] [info] VRR : capable · non armé
+[2026-12-05 00:30:58.671] [backend] [info] anneau : slot 1 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:30:58.672] [app] [info] contrat d'écran : référence 265 nits (KDE, k 1.305), pic 1000 nits (KDE, 766 du contenu), MaxFALL 265 (MaxFALL de l'EDID, 203 du contenu), noir 0.0006, OLED, primaires R 0.684/0.305 G 0.250/0.715 B 0.147/0.062
+[2026-12-05 00:30:58.672] [app] [info] Fast · 0 planned fps
+[2026-12-05 00:30:58.691] [media] [info] piste 0 : h264 décodé par logiciel
+[2026-12-05 00:30:58.701] [backend] [info] anneau : slot 2 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:30:58.782] [backend] [info] anneau : slot 3 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:30:58.783] [backend] [info] anneau : slot 4 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:30:58.784] [backend] [info] anneau : slot 5 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:30:58.785] [backend] [info] anneau : slot 6 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:30:58.820] [backend] [info] anneau : slot 7 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:30:58.825] [app] [info] AniList : « Komi-san wa Komyushou Desu » est « Komi-san wa, Komyushou desu. »
+[2026-12-05 00:30:58.884] [app] [info] AniSkip, Komi-san wa Komyushou Desu épisode 1 : opening rien, ending rien
+[2026-12-05 00:30:59.064] [app] [info] vrai noir : noir de la source 0.0000 nit, marches 1 et 2 0.0000 et 0.0000 nit ; 0 sous 0.0000, pied jusqu'à 0.0039 nit
+[2026-12-05 00:30:59.064] [app] [info] --hdr-metadata : maximum annoncé 766 nits, MaxFALL 203 (pic 766, blanc SDR 265)
+[2026-12-05 00:30:59.347] [backend] [info] anneau : slot 62 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:30:59.366] [backend] [info] anneau : slot 63 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-05 00:31:01.915] [app] [info] flashs rapides : pic du grade plafonné à 250 nits
+[2026-12-05 00:31:02.421] [gpu] [info] coupes : désaccord 303.136 s → 303.178 s, plans : plan, RIFE : coupe (score 0.122)
+[2026-12-05 00:31:02.460] [backend] [info] agrandissement : médiane 13.91 ms, p95 17.92 ms, max 20.27 ms sur 240 images
+[2026-12-05 00:31:03.926] [app] [info] Fast · 44 planned fps · GPU limit 51 % · service gap 22.1 ms · pressure ×1,76 · 16 lost
+[2026-12-05 00:31:04.626] [app] [info] flashs finis : pic du grade rendu
+[2026-12-05 00:31:05.805] [backend] [info] agrandissement : médiane 13.44 ms, p95 18.24 ms, max 19.16 ms sur 240 images
+[2026-12-05 00:31:08.797] [backend] [info] agrandissement : médiane 6.97 ms, p95 16.10 ms, max 18.91 ms sur 240 images
+[2026-12-05 00:31:09.015] [app] [info] Fast · 18 planned fps · GPU limit 20 % · service gap 20.6 ms · pressure ×1,72 · 42 lost
+[2026-12-05 00:31:14.074] [app] [info] Fast · 20 planned fps · GPU limit 22 % · service gap 13.8 ms · pressure ×1,13 · 42 lost
+[2026-12-05 00:31:15.138] [backend] [info] agrandissement : médiane 0.38 ms, p95 14.54 ms, max 18.91 ms sur 240 images
+[2026-12-05 00:31:19.087] [app] [info] Fast · 24 planned fps · GPU limit 41 % · service gap 19.5 ms · pressure ×1,02 · 42 lost
+[2026-12-05 00:31:19.310] [app] [info] fin : 299 images neuves, 315 présentations, 16 sautées, 204 manquées, 476 sans interpolation à dessein (coupes, dessins tenus), 1 jetées au seek, 0 sans sous-titres en attente ; temps par image médian 38.3 ms (σ 96.4 ms), p95 133.3 ms ; retard p95 35.2 ms ; composition médiane 3.1 ms
+[2026-12-05 00:31:19.310] [app] [info] cadence haute : présentation fifo, marge VRR 1.0 %, pertes de l'affichage 11 (hors de la contre-pression), pertes du GPU 193 ; en mouvement (hors coupes et dessins tenus) 21.1 i/s ; mode Rapide : 23.5 i/s planifiées en moyenne, écart minimal 6.06 ms, écart planifié moyen 18.56 ms, service moyen 12.89 ms, contre-pression moyenne 1.35 (max 2.00) ; borné par l'écran 0 %, par le temps de service 100 %, par la contre-pression 0 %
+[2026-12-05 00:31:19.318] [app] [info] énergie : 4183.5 J, 13991.7 mJ par image neuve
+[2026-12-05 00:31:19.319] [app] [info] ressources à la fermeture de la chaîne : mémoire 2044 Mio, 31 threads, 211 descripteurs, mémoire vidéo 7063 / 11891 Mio
+[2026-12-05 00:31:19.319] [gpu] [info] stabilisation temporelle : 330 passes, 155 évitées sur un dessin tenu repris, 4 reflétées à un bord, 495 ingestions brutes encodées une fois
+[2026-12-05 00:31:19.319] [gpu] [info] RIFE mouvement : 116 passes ; 0 paires à une passe, 41 à plusieurs (dont 0 sans passe au milieu)
+[2026-12-05 00:31:19.319] [gpu] [info] paires fortes : 35 instants déduits du milieu (moins de passes RIFE)
+[2026-12-05 00:31:19.319] [gpu] [info] SPAN repris : 155 sur 485 images (32.0 %), série la plus longue 8, arrêts à la limite 0, à l'ancre 1, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 156, 1 6, 1.5 6, 2 2, 3 0, 5 0, au-delà 312
+[2026-12-05 00:31:19.319] [gpu] [info] SPAN par tuiles : 0 images sur 330 calculées (0.0 %) ; images entières : 330 chaîne sans tuiles (export, YUV, TemporalFix, Smooth)
+[2026-12-05 00:31:19.319] [gpu] [info] anneau : 205 attentes d'un slot libre, 11442.0 ms en tout, la plus longue 1257.8 ms
+[2026-12-05 00:31:19.319] [gpu] [info] RIFE : encodage repris sur 23 passes, B seule sur 45, A et B sur 40 après une paire sans passe et 8 à froid
+[2026-12-05 00:31:19.319] [gpu] [info] Interpolation : 172 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-12-05 00:31:19.319] [gpu] [info] 2 images source sautées avant calcul, déjà passées : la chaîne est plus lente que la vidéo
+[2026-12-05 00:31:19.319] [gpu] [info] RIFE Auto : 416 paires, 257 interpolées, 6 coupes de scène, 156 dessins tenus
+[2026-12-05 00:31:19.319] [gpu] [info] coupes : 1 désaccords entre RIFE et les plans de la pré-analyse, 0 coupes de RIFE en rafale écartées
+[2026-12-05 00:31:19.319] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 1.06 ms, p95 41.39 ms (561)
+[2026-12-05 00:31:19.319] [app] [info] grade avant le warp : 309 images sources gradées, moyenne GPU 1.679 ms ; 6 laissées à l'écran (pas de grade sur cette sortie)
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : Rangement RVB du warp · 93 mesures, total 39 ms, médiane 0.30 ms, p95 0.59 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : TemporalFix fusionné encodeur 1920×1080 · 495 mesures, total 188 ms, médiane 0.37 ms, p95 0.40 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : TemporalFix fusionné fenêtre 1920×1080 · 330 mesures, total 3820 ms, médiane 12.05 ms, p95 16.19 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : entrée de RIFE · 204 mesures, total 294 ms, médiane 1.35 ms, p95 2.94 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : ingestion · 495 mesures, total 234 ms, médiane 0.08 ms, p95 2.43 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : mesures de la paire · 579 mesures, total 43 ms, médiane 0.07 ms, p95 0.08 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : moteur RIFE fusionné 1920×1088 · 116 mesures, total 578 ms, médiane 4.55 ms, p95 7.84 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : moteur SPAN FP16 natif 3×1080×1920 · 315 mesures, total 4374 ms, médiane 15.43 ms, p95 18.56 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : relecture du ring · 309 mesures, total 62 ms, médiane 0.20 ms, p95 0.22 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : warp et mélange · 151 mesures, total 140 ms, médiane 0.79 ms, p95 2.18 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : écriture du ring · 483 mesures, total 149 ms, médiane 0.30 ms, p95 0.32 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : rôle agrandissement · 1140 mesures, total 8383 ms, médiane 7.89 ms, p95 17.38 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : rôle interpolation · 116 mesures, total 578 ms, médiane 4.55 ms, p95 7.84 ms
+[2026-12-05 00:31:19.356] [app] [info] profil GPU : rôle mesure · 485 mesures, total 15 ms, médiane 0.02 ms, p95 0.02 ms
+[2026-12-05 00:31:19.371] [backend] [info] [cuda] RIFE fusionné : graphes CUDA, 101 rejeux, 9 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+[2026-12-05 00:31:19.372] [backend] [info] [cuda] TemporalFix fusionné : graphes CUDA, 326 rejeux, 3 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · Rangement RVB du warp : médiane 0.30 ms, p95 0.59 ms, min 0.24 ms, total 39 ms (93 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · TemporalFix fusionné encodeur 1920×1080 : médiane 0.37 ms, p95 0.40 ms, min 0.36 ms, total 188 ms (495 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · TemporalFix fusionné fenêtre 1920×1080 : médiane 12.05 ms, p95 16.19 ms, min 6.53 ms, total 3820 ms (330 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · entrée de RIFE : médiane 1.35 ms, p95 2.94 ms, min 0.00 ms, total 294 ms (204 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · ingestion : médiane 0.08 ms, p95 2.43 ms, min 0.06 ms, total 234 ms (495 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · mesures de la paire : médiane 0.07 ms, p95 0.08 ms, min 0.02 ms, total 43 ms (579 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · moteur RIFE fusionné 1920×1088 : médiane 4.55 ms, p95 7.84 ms, min 2.57 ms, total 578 ms (116 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · moteur SPAN FP16 natif 3×1080×1920 : médiane 15.43 ms, p95 18.56 ms, min 7.59 ms, total 4374 ms (315 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · relecture du ring : médiane 0.20 ms, p95 0.22 ms, min 0.16 ms, total 62 ms (309 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · warp et mélange : médiane 0.79 ms, p95 2.18 ms, min 0.68 ms, total 140 ms (151 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · écriture du ring : médiane 0.30 ms, p95 0.32 ms, min 0.22 ms, total 149 ms (483 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · rôle agrandissement : médiane 7.89 ms, p95 17.38 ms, min 0.36 ms, total 8383 ms (1140 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · rôle interpolation : médiane 4.55 ms, p95 7.84 ms, min 2.58 ms, total 578 ms (116 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · rôle mesure : médiane 0.02 ms, p95 0.02 ms, min 0.02 ms, total 15 ms (485 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · SPAN, corps : médiane 15.12 ms, p95 18.20 ms, min 7.27 ms, total 4274 ms (315 mesures)
+[2026-12-05 00:31:19.373] [backend] [info] profil GPU · SPAN, queue (to_pixel, anneau) : médiane 0.31 ms, p95 0.33 ms, min 0.28 ms, total 99 ms (315 mesures)
+[2026-12-05 00:31:19.494] [app] [info] veilleur d'écriture : 315 réveils de main
+[2026-12-05 00:31:19.513] [app] [info] ressources après la fermeture de la chaîne : mémoire 1857 Mio, 20 threads, 147 descripteurs
+[2026-12-05 00:31:19.513] [app] [info] génériques, milieu de l'épisode : lecture de l'audio interrompue
+[2026-12-05 00:31:19.514] [app] [info] AnimeThemes : download cancelled (https://a.animethemes.moe/KomiSanWaKomyushouDesu-ED1.ogg)
+[2026-12-05 00:31:19.514] [app] [info] AnimeThemes, épisode 1 : opening rien, ending rien
+[2026-12-05 00:31:19.980] [app] [info] profil GPU · grade HDR : médiane 1.16 ms, p95 1.28 ms (6 images, centiles sur 6)
+[2026-12-05 00:31:19.980] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR grade - luminance locale 1/8 : moyenne 0.064 ms (7 passes)
+[2026-12-05 00:31:19.980] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR grade - zone 1/32, flou et lissage temporel en une passe : moyenne 0.006 ms (7 passes)
+[2026-12-05 00:31:19.980] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR grade - memoire des emetteurs 1/8 : moyenne 0.008 ms (7 passes)
+[2026-12-05 00:31:19.980] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR anime - surfaces ancrees, seuls les emetteurs montent : moyenne 0.232 ms (7 passes)
+[2026-12-05 00:31:19.980] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - look : construction de la table : moyenne 0.000 ms (1 passes)
+[2026-12-05 00:31:19.980] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - look (table 3D) : moyenne 0.451 ms (7 passes)
+[2026-12-05 00:31:19.980] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - vrai noir, max local 8x8 : moyenne 0.122 ms (7 passes)
+[2026-12-05 00:31:19.980] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - fin du grade : vrai noir OLED, compression vers l'écran, sortie SDR : moyenne 0.229 ms (7 passes)
+[2026-12-05 00:31:19.980] [app] [info] composition gardée : 301 recompositions, 14 recopies sans recomposition
+[2026-12-05 00:31:19.982] [app] [info] présentation : niveau wayland, 322 présentées, 319 revenues (0 écartées), 0 perdues, 0 sans demande de date, 0 file pleine ; 165.001 Hz mesurés, latence de sortie 0 µs
+[2026-12-05 00:31:19.985] [app] [info] plans de [Erai-raws] Komi-san wa Komyushou Desu - 01 [1080p NF WEB-DL AVC AAC][MultiSub][BA572919].mkv gardés en partie : 34 plans
+[2026-12-05 00:31:20.474] [app] [info] fermeture : 494 ms

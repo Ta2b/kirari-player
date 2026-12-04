@@ -1,0 +1,1 @@
+timestamp, clocks.current.graphics [MHz], clocks.current.memory [MHz], power.draw [W], utilization.gpu [%], temperature.gpu, pstate

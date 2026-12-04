@@ -1,0 +1,9 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+entrée de RIFE	1673	169.088	0.002	0.264
+ingestion	494	653.138	1.494	1.731
+mesures de la paire	492	21.409	0.036	0.071
+moteur DistilDRBA fusionné 1920×1088	1425	1044.007	0.651	1.025
+recadrage de RIFE	1425	25.364	0.016	0.030
+écriture du ring	1894	87.638	0.032	0.131
+rôle interpolation	1425	1046.750	0.652	1.027
+rôle mesure	492	11.917	0.020	0.039

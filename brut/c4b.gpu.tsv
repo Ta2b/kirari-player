@@ -1,0 +1,15 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+Rangement RVB du warp	242	76.472	0.282	0.573
+TemporalFix fusionné encodeur 1920×1080	504	190.705	0.369	0.399
+TemporalFix fusionné fenêtre 1920×1080	328	2822.182	8.608	9.773
+entrée de RIFE	500	89.216	0.002	0.704
+ingestion	504	78.551	0.077	0.641
+mesures de la paire	587	42.918	0.072	0.084
+moteur RIFE fusionné 1920×1088	500	1579.871	3.177	3.940
+moteur SPAN FP16 natif 3×1080×1920	328	2817.552	8.422	9.048
+relecture du ring	323	67.096	0.205	0.227
+warp et mélange	1305	1174.052	0.777	1.839
+écriture du ring	615	187.059	0.296	0.318
+rôle agrandissement	1160	5832.833	7.675	9.420
+rôle interpolation	500	1580.891	3.179	3.942
+rôle mesure	496	10.094	0.019	0.024
