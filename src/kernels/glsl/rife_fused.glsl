@@ -6,20 +6,9 @@
 #ifndef KIRARI_RIFE_FUSED_GLSL
 #define KIRARI_RIFE_FUSED_GLSL
 
-// L'entrée 1 × 11 et la sortie du moteur restent en float16 (le contrat du lecteur), de même que les encodages
-// (l'encodeur, réseau court, en FP16 comme sous CUDA). Les entrées et sorties des blocs (KIRARI_TENSOR : X_k,
-// Y_k) sont en float16 dans la variante « _f16 », qui reproduit les arrondis du graphe FP16 ; en float dans
-// l'autre, le RIFE fusionné en FP32, qui n'arrondit rien en FP16 dans la colle ni dans les blocs.
-#extension GL_EXT_shader_16bit_storage : require
-#define KIRARI_IO float16_t
-
-// L'arrondi FP16 d'une sortie du graphe (Resize, Mul, Add, Cast, Sigmoid…), dans la variante « _f16 » seulement.
+// L'arrondi FP16 d'une sortie du graphe (Resize, Mul, Add, Cast, Sigmoid…).
 float rounded(float v) {
-#ifdef KIRARI_TENSOR_F16
   return unpackHalf2x16(packHalf2x16(vec2(v, 0.0))).x;
-#else
-  return v;
-#endif
 }
 
 // GridSample (coins alignés, bords répétés) : les quatre voisins et les fractions, depuis la position en

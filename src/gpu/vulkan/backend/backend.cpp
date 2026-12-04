@@ -349,6 +349,11 @@ std::filesystem::path VulkanBackend::artifact_path(const ModelSpec& model, const
   return cache_dir_ / "vulkan" / std::format("{}-{:016x}.ajpvk", file_stem(model.id), key);
 }
 
+std::expected<net::BuildRequest, Refusal> VulkanBackend::request_for(const ModelSpec& model,
+                                                                     const ShapeSet& shapes) const {
+  return request_of(model, shapes, options_.strict_precision);
+}
+
 std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, const ShapeSet& shapes,
                                                       Progress& progress) {
   if (cache_dir_.empty())
@@ -360,8 +365,16 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
   if (prepare::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
   auto request = request_of(model, shapes, options_.strict_precision);
   if (!request) return std::unexpected(request.error());
-  const std::uint64_t key = net::artifact_key(*request, profile_);
-  Artifact artifact{.cache_key = std::format("{:016x}", key), .path = artifact_path(model, shapes)};
+  return build_request(model, *request, progress);
+}
+
+std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& model,
+                                                              const net::BuildRequest& request,
+                                                              Progress& progress) {
+  const std::uint64_t key = net::artifact_key(request, profile_);
+  Artifact artifact{
+      .cache_key = std::format("{:016x}", key),
+      .path = cache_dir_ / "vulkan" / std::format("{}-{:016x}.ajpvk", file_stem(model.id), key)};
   // Un artefact déjà construit et toujours valable pour cet appareil et ces shaders sert tel quel.
   // Rien ne s'abaisse ici : load le fait, une fois, pour ranger les poids.
   if (auto bytes = net::read_file(artifact.path)) {
@@ -375,15 +388,16 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
   const auto started = std::chrono::steady_clock::now();  // A45-12 : la durée se lit au journal
   std::optional<net::Autotuner> tuner;
   if (options_.autotune) {
-    tuner.emplace(*context_, *memory_, *pipelines_, profile_, cache_dir_ / "vulkan" / "autotune.tsv",
-                  options_.tuner);
+    net::TunerOptions tuning = options_.tuner;
+    tuning.strict = request.strict;
+    tuner.emplace(*context_, *memory_, *pipelines_, profile_, cache_dir_ / "vulkan" / "autotune.tsv", tuning);
   }
   auto data =
-      net::build_network(*request, profile_, tuner ? &*tuner : nullptr, progress.report, progress.stop);
+      net::build_network(request, profile_, tuner ? &*tuner : nullptr, progress.report, progress.stop);
   if (!data) return std::unexpected(data.error());
   if (tuner) {
     for (const std::string& line : tuner->decisions()) log(BackendLogLevel::Debug, model.id + " : " + line);
-    if (auto ok = gate(model, *data, tuner ? &*tuner : nullptr, &progress); !ok)
+    if (auto ok = gate(model, *data, tuner ? &*tuner : nullptr, &progress, request.strict); !ok)
       return std::unexpected(ok.error());
   }
   if (auto ok = net::write_file(artifact.path, net::serialize(*data)); !ok)
@@ -403,7 +417,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
 }
 
 std::expected<void, Refusal> VulkanBackend::gate(const ModelSpec& model, net::ArtifactData& data,
-                                                 const net::Autotuner* tuner, const Progress* progress) {
+                                                 const net::Autotuner* tuner, const Progress* progress,
+                                                 std::optional<bool> strict) {
   data.notice = {};
   // Les noyaux de référence partout, quand les choix de l'autotuner ne peuvent pas être vérifiés.
   const auto to_reference = [&](std::string_view why) -> std::expected<void, Refusal> {
@@ -422,7 +437,7 @@ std::expected<void, Refusal> VulkanBackend::gate(const ModelSpec& model, net::Ar
                              .from = 0.95F,
                              .to = 1.0F};
   auto gated = net::gate_network(*context_, *memory_, *pipelines_, data.graph, data.choices, profile_.target,
-                                 watch, options_.strict_precision);
+                                 watch, strict.value_or(options_.strict_precision));
   // Un arrêt traverse la porte (C45-02), de même qu'un réseau que ses valeurs non finies empêchent de juger
   // (C45-04) : ni l'un ni l'autre ne se règle par les noyaux de référence.
   if (!gated &&
