@@ -1,0 +1,29 @@
+#version 450
+// TemporalFix fusionné, encodeur en demi-taille : l'image de travail (3 × 2H × 2W) moyennée 2 × 2 vers le tampon
+// gardé (3 × H × W au décalage image). Portage de pool_kernel (gpu/nvidia/nets/tfix/tfix_fused_kernels.cu).
+#extension GL_EXT_shader_16bit_storage : require
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) readonly buffer Rgb { float16_t v[]; } rgb;
+layout(std430, binding = 1) writeonly buffer Packed { float16_t v[]; } packed;
+
+layout(push_constant) uniform Push {
+  int height;  // le réseau
+  int width;
+  uint image;
+} pc;
+
+void main() {
+  const int x = int(gl_GlobalInvocationID.x);
+  const int y = int(gl_GlobalInvocationID.y);
+  if (x >= pc.width || y >= pc.height) return;
+  const int w2 = 2 * pc.width;
+  const uint plane2 = 4u * uint(pc.height * pc.width);
+  const uint plane = uint(pc.height * pc.width);
+  for (int c = 0; c < 3; ++c) {
+    const uint p = uint(c) * plane2 + uint(2 * y * w2 + 2 * x);
+    const float sum = float(rgb.v[p]) + float(rgb.v[p + 1u]) + float(rgb.v[p + uint(w2)]) + float(rgb.v[p + uint(w2) + 1u]);
+    packed.v[pc.image + uint(c) * plane + uint(y * pc.width + x)] = float16_t(0.25 * sum);
+  }
+}
