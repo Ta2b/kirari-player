@@ -1,0 +1,27 @@
+// La série et le numéro d'épisode lus dans un nom de fichier d'anime (« [Groupe] Titre - 05 (1080p).mkv »,
+// « Titre S02E05.mkv », « Titre.EP05.mkv ») : la question posée à AniList puis AniSkip (aniskip.h). Une
+// lecture au mieux, sans liste de groupes ni de séries : un nom mal lu ne trouve rien, il ne trompe pas.
+#pragma once
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace kirari::app::play {
+
+struct EpisodeName {
+  std::string title;  // sans groupe, qualité ni numéro ; le dossier quand le nom n'a que le numéro
+  int season = 0;     // 0 : pas écrit
+  int episode = 0;    // à partir de 1
+  bool operator==(const EpisodeName&) const = default;
+};
+
+// Le titre et l'épisode d'un nom (sans extension) ; rien sans numéro d'épisode.
+std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder = {});
+std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file);
+
+// Ce qu'on cherche dans AniList : le titre, et « Season N » au-delà de la première saison.
+std::string series_search(const EpisodeName& name);
+
+}  // namespace kirari::app::play

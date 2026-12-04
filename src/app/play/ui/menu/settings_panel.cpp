@@ -99,7 +99,7 @@ void SettingsPanel::draw_categories(float scale) {
   ImDrawList* draw = ImGui::GetWindowDrawList();
   const float row_height = ImGui::GetFontSize() + 16.0F * scale;
   const int current = category_of(page_);
-  const ImU32 accent = ImGui::ColorConvertFloat4ToU32(theme::kAccentDeep);
+  const ImU32 accent = ImGui::ColorConvertFloat4ToU32(theme::accent_deep());
   const ImU32 hover = ImGui::ColorConvertFloat4ToU32(ImVec4(1.0F, 1.0F, 1.0F, 0.07F));
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0F, 2.0F * scale});
   for (int category = 0; category < category_count(); ++category) {
@@ -151,6 +151,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
     case Page::Application: {
       application_page(draft_, choices, updates_, system_, actions);
       panel::advanced_header();
+      application_advanced(draft_, screenshots_folder_);
       if (reset_section(draft_)) result.reopen = draft_;
       break;
     }
@@ -407,7 +408,10 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
 SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const SettingsChoices& choices,
                                           float scale, std::vector<Input>& actions, PanelBackdrop backdrop) {
   Result result;
-  if (!open_) return result;
+  const std::int64_t now = ui_now_us();
+  if (!open_ && !appear_.moving(now)) return result;
+  // Fermé, le panneau s'efface encore quelques images : il ne répond plus et ne rend rien.
+  const bool closing = !open_;
   // Réglages changés ailleurs (Tab, volume) : le panneau les reprend, sans perdre ce qui attend.
   if (running != seen_) {
     const ExternalChange external = external_changes(seen_, running, draft_);
@@ -424,9 +428,10 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
   alpha_ += (target - alpha_) * std::min(1.0F, io.DeltaTime * 14.0F);
   if (std::abs(target - alpha_) < 0.01F) alpha_ = target;
   const float pad = 18.0F * scale;
-  const int flags = place(scale, backdrop);
+  const int flags =
+      place(scale, backdrop) | (closing ? ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav : 0);
   bool keep = true;
-  ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha_);
+  ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha_ * appear_.amount(now));
   if (ImGui::Begin((std::string(i18n::tr("Settings")) + "###settings").c_str(), &keep, flags)) {
     span_ = {.left = ImGui::GetWindowPos().x, .right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth()};
     if (!fixed)
@@ -479,6 +484,8 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     // Dolphin, plutôt que de tasser ses colonnes.
     const float page_min = 680.0F * scale;
     if (ImGui::GetContentRegionAvail().x < page_min) ImGui::SetNextWindowContentSize(ImVec2(page_min, 0.0F));
+    if (std::exchange(shown_page_, page_) != page_) page_motion_.restart(now);
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * page_motion_.amount(now));
     ImGui::BeginChild("##page", ImVec2(0, -footer), ImGuiChildFlags_None,
                       ImGuiWindowFlags_HorizontalScrollbar);
     panel::begin_page();
@@ -499,14 +506,15 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     panel::end_page();
     ImGui::PopID();
     ImGui::EndChild();
+    ImGui::PopStyleVar();
     ImGui::EndGroup();
     ImGui::PopStyleVar(2);
     draw_footer(running, shown, before, delay_held, sub_delay_held, actions, result);
   }
   ImGui::End();
   ImGui::PopStyleVar();
-  if (!keep) open_ = false;
-  return result;
+  if (!keep) close();
+  return closing ? Result{} : result;
 }
 
 }  // namespace kirari::app::play

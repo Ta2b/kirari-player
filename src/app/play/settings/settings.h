@@ -61,6 +61,13 @@ inline constexpr int kHdrModeCount = 3;
 std::string_view name(HdrMode mode);   // « auto », la clé de play.toml
 std::string_view label(HdrMode mode);  // « Auto (suit le système) », pour le menu
 
+// La couleur d'accent de l'interface (theme.h) : le cyan du logo par défaut, ou une autre teinte de même
+// clarté. Ni vert (le recommandé), ni ambre (les avertissements), ni rouge (la marque, une erreur).
+enum class AccentColor : std::uint8_t { Cyan, Blue, Violet, Sakura };
+inline constexpr int kAccentColorCount = 4;
+std::string_view name(AccentColor color);   // « cyan », la clé de play.toml
+std::string_view label(AccentColor color);  // « Cyan », pour le menu
+
 enum class OledBlack : std::uint8_t { Auto, On, Off };
 inline constexpr int kOledBlackCount = 3;
 std::string_view name(OledBlack mode);   // « auto », la clé de play.toml
@@ -135,6 +142,9 @@ struct PlaySettings : ChainSettings {
   // Taille de l'interface en pour cent (kUiScalePercent, ui_scale.h) ; 0 : automatique, l'échelle du bureau,
   // plus grande sur un grand écran que Linux laisse à 100 %. Prise en direct.
   int ui_scale = 0;
+  AccentColor accent = AccentColor::Cyan;  // en direct
+  bool system_hdr = false;  // le HDR du système allumé le temps de la lecture (Windows seul : windows_hdr.h)
+  bool reduce_motion = false;  // « Réduire les animations » : fondus et glissements instantanés (motion.h)
   // Le dossier où s'installent les moteurs téléchargés (TensorRT) et leurs téléchargements ; vide : le
   // dossier des données de l'utilisateur. Le changer relance le lecteur ; les moteurs déjà installés ne
   // sont pas déplacés.
@@ -149,7 +159,18 @@ struct PlaySettings : ChainSettings {
   bool fast_precision = true;
   // À la fin de la vidéo, lire la suivante du dossier (ordre naturel des noms) ; vaut au prochain
   // fichier. Sans effet depuis l'accueil, qui ramène à la liste.
-  bool autoplay_next = true;  // l'épisode suivant du dossier à la fin, comme le README le promet (P3.84)
+  bool autoplay_next = true;    // l'épisode suivant du dossier à la fin, comme le README le promet (P3.84)
+  bool seek_previews = false;   // vignettes au survol de la barre (seek_previews.h) : un décodeur de plus
+  bool remaining_time = false;  // le temps de la barre en temps restant (« −22:08 ») : clic sur la durée
+  // « Passer l'opening » / « Passer l'ending » pendant un générique ; sans chapitres, les génériques se
+  // cherchent alors en comparant les épisodes (theme_finder.h). L'ancienne clé general.theme_search est
+  // ignorée.
+  bool skip_button = true;
+  bool auto_skip = false;      // le générique passé seul, auto_skip_delay_s après son début
+  int auto_skip_delay_s = 3;   // limits::kAutoSkipDelayS ; 0 : dès le début
+  bool online_themes = false;  // ce qui manque demandé à AniSkip (aniskip.h) : le titre part sur le réseau
+  bool animethemes = false;    // puis retrouvé avec l'audio d'AnimeThemes (animethemes.h)
+  std::string screenshot_dir;  // le dossier des captures (UTF-8, absolu) ; vide : Images/Kirari
   int audio_delay_ms = 0;
   // Décalage des sous-titres (P3.72), de séance : z et x, ou le menu ; jamais écrit dans play.toml.
   int subtitle_delay_ms = 0;
@@ -244,6 +265,7 @@ inline constexpr std::size_t kLanguagePresets = 5;  // préréglages de langue
 inline constexpr core::Range<int> kSubtitleDelayMs{-30'000, 30'000};
 inline constexpr core::Range<int> kSharpness{0, 100};
 inline constexpr core::Range<int> kGrain{0, 100};
+inline constexpr core::Range<int> kAutoSkipDelayS{0, 10};
 }  // namespace limits
 
 // --- Validation, play.toml et options ---

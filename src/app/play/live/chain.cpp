@@ -95,6 +95,19 @@ std::pair<int, int> toggled_interpolation(int factor, int den,
 
 namespace {
 
+// Ce que dit l'écran après « Skip » : le générique passé, d'après le chapitre où l'on était.
+i18n::Translated skipped_toast(const ControlsView& view) {
+  const auto here = chapter_at(view.chapters, view.position_us);
+  switch (here ? chapter_kind(view.chapters[*here]) : ChapterKind::Other) {
+    case ChapterKind::Opening:
+      return i18n::ui_tr("Opening skipped");
+    case ChapterKind::Ending:
+      return i18n::ui_tr("Ending skipped");
+    default:
+      return i18n::ui_tr("Credits skipped");
+  }
+}
+
 // Un raccourci change la chaîne pour la séance : play.toml garde ce qu'il avait avant.
 void keep_for_file(Chain& to, bool grade, bool rife) {
   if (grade && !to.kept.grade) to.kept.grade = to.running.grade;
@@ -450,6 +463,46 @@ void retry_stages(Chain& to) {
   to.reopen = to.running;
 }
 
+// Le bouton « précédent » de la barre : au début de l'épisode s'il a joué plus de 3 s, sinon l'épisode
+// d'avant, comme une piste de lecteur audio. Maj+N va toujours à l'épisode d'avant.
+void step_episode_from(Chain& to, const StepEpisode& step, std::int64_t now_us) {
+  if (const ControlsView view = to.session.view();
+      step.restart_first && step.direction < 0 && view.position_us > kChapterRestartUs) {
+    to.session.command(Command{cmd::Seek{.target_us = 0}});
+    to.ui.controls().activity(now_us);
+    to.ui.controls().notify(i18n::ui_tr("Start of the episode"), now_us);
+    return;
+  }
+  step_episode(to, step.direction, now_us);
+}
+
+// Chapitre voisin ; aux bords, le début ou la fin de l'épisode.
+void step_chapter(Chain& to, int direction, std::int64_t now_us) {
+  const ControlsView view = to.session.view();
+  const auto target = chapter_step_target(view.chapters, view.position_us, view.duration_us, direction);
+  if (!target) return;
+  to.session.command(Command{cmd::Seek{.target_us = *target}});
+  Controls& controls = to.ui.controls();
+  controls.activity(now_us);
+  const auto chapter = chapter_at(view.chapters, *target);
+  if (view.duration_us > 0 && *target >= view.duration_us) {
+    controls.notify(i18n::ui_tr("End of the episode"), now_us);
+  } else if (chapter && view.chapters[*chapter].start_us == *target) {
+    controls.notify(chapter_label(view.chapters, *chapter), now_us);
+  } else {
+    controls.notify(i18n::ui_tr("Start of the episode"), now_us);
+  }
+}
+
+// Un autre fichier à ouvrir (accueil, glisser-déposer, épisode choisi) : la chaîne se rouvre avec lui.
+void play_file(Chain& to, const PlayFile& play) {
+  log_channel("app")->info("lecture de {}", file_for_log(play.file));
+  to.next_file = play.file;
+  to.next_start_us = play.start_us;
+  to.next_paused = play.paused;
+  to.reopen = to.running;
+}
+
 }  // namespace
 
 // Une action du clavier ou de l'interface. La barre paraît aussi après un seek au clavier.
@@ -546,14 +599,9 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             if (auto next = next_audio(to.pipeline.tracks())) switch_audio(to, *next, now_us);
           },
           [&](const CycleSubtitles&) { switch_subtitles(to, next_subtitle(to.pipeline.tracks()), now_us); },
-          [&](const StepEpisode& step) { step_episode(to, step.direction, now_us); },
-          [&](const PlayFile& play) {
-            log_channel("app")->info("lecture de {}", file_for_log(play.file));
-            to.next_file = play.file;
-            to.next_start_us = play.start_us;
-            to.next_paused = play.paused;
-            to.reopen = to.running;
-          },
+          [&](const StepEpisode& step) { step_episode_from(to, step, now_us); },
+          [&](const PlayFile& play) { play_file(to, play); },
+          [&](const TakeScreenshot& shot) { screen.screenshot_next(shot.subtitles); },
           [&](const SkipCredits&) {
             const ControlsView view = session.view();
             // P3.82 : seulement dans un chapitre de générique, jamais un saut à l'aveugle.
@@ -563,18 +611,16 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
               return;
             }
             std::int64_t target = *credits;
-            controls.notify(i18n::ui_tr("Credits skipped"), now_us);
+            controls.notify(skipped_toast(view), now_us);
             if (view.duration_us > 0) target = std::min(target, view.duration_us);
             session.command(Command{cmd::Seek{.target_us = target}});
             controls.activity(now_us);
           },
-          [&](const StepChapter& step) {
-            const ControlsView view = session.view();
-            const auto chapter = chapter_step(view.chapters, view.position_us, step.direction);
-            if (!chapter) return;
-            session.command(Command{cmd::Seek{.target_us = view.chapters[*chapter].start_us}});
-            controls.activity(now_us);
-            controls.notify(chapter_label(view.chapters, *chapter), now_us);
+          [&](const StepChapter& step) { step_chapter(to, step.direction, now_us); },
+          [&](const ToggleRemainingTime&) {
+            PlaySettings wanted = to.running;
+            wanted.remaining_time = !wanted.remaining_time;
+            apply_live(to, wanted, now_us);
           },
           [&](const ToggleSettings&) { to.ui.toggle_settings(); },
           [&](const ApplySettings& apply) {

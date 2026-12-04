@@ -19,6 +19,7 @@
 
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/options.h"
+#include "app/play/screen/windows_hdr.h"
 #include "app/play/system/updater.h"
 #include "core/log.h"
 #include "core/log_redact.h"
@@ -385,6 +386,8 @@ void start_diagnostics(const std::filesystem::path& settings_dir, const std::fil
   // il ne prend ni ne retire la marque du lecteur qui tourne peut-être à côté.
   if (!scripted && !settings_dir.empty() && begin_session(settings_dir))
     log_channel("app")->warn("la séance précédente s'est arrêtée brutalement : son journal est kirari.log.1");
+  // Le HDR de Windows allumé pour une lecture et jamais rendu (plantage) revient tel qu'il était.
+  if (!scripted && !settings_dir.empty()) restore_left_hdr(settings_dir);
   if (relaunched != RelaunchedFor::None) {
     note_previous_session_relaunched(relaunched_name(relaunched));
     log_channel("app")->info("lecteur relancé ({}) : la séance d'avant est dans kirari.log.1",

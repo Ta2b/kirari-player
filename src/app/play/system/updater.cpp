@@ -77,20 +77,16 @@ constexpr std::int64_t kMaxFetchBytes = std::int64_t{1} << 20;
 // curl du système : https seulement, délai et taille bornés. Un fichier absent du serveur (HTTP 404) est
 // refusé TrackUnavailable, que check_for_update distingue d'une panne.
 std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, int max_seconds,
-                                   const std::stop_token& stop) {
+                                   const std::stop_token& stop, std::int64_t max_bytes = kMaxFetchBytes) {
   const auto curl = system_tool("curl");
   if (!curl)
     return refuse(RefusalCode::LibraryUnavailable, i18n::tr("curl not found: cannot check for updates"));
-  // -q en premier : aucun .curlrc ne change ce que fait curl ; https seulement, redirections comprises ;
-  // un manifeste ou un index tient en quelques Ko (SEC-13, A35-05). Sous Windows, le proxy et la révocation
+  // Un manifeste ou un index tient en quelques Ko (SEC-13, A35-05). Sous Windows, le proxy et la révocation
   // vérifiée au mieux, comme les moteurs (A06-13).
-  std::vector<std::string> args{"-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
-                                "--max-filesize", std::to_string(kMaxFetchBytes),
-                                // --max-filesize ne coupe pas un corps découpé : le débit borné limite ce
-                                // qu'un flux sans fin écrit avant le contrôle de taille (C26-07).
-                                "--limit-rate", "1M", "--retry", "2", "--max-time",
-                                std::to_string(max_seconds)};
-  for (std::string& arg : curl_system_args(url)) args.push_back(std::move(arg));
+  std::vector<std::string> args = curl_https_args(url, max_bytes, max_seconds);
+  // --max-filesize ne coupe pas un corps découpé : le débit borné limite ce qu'un flux sans fin écrit avant
+  // le contrôle de taille (C26-07).
+  for (std::string arg : {"--limit-rate", "1M", "--retry", "2"}) args.push_back(std::move(arg));
   // Le fichier s'écrit par son seul nom, dans le dossier de travail de curl : sous Windows, un dossier
   // d'utilisateur hors de la page de code ANSI n'est pas relu par curl, un nom ASCII l'est toujours (B26-06).
   // Un nom qui n'est pas ASCII garde le chemin complet.
@@ -123,7 +119,7 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
   // avant que read_all ne charge le fichier en mémoire (B26-05).
   std::error_code size_error;
   const auto written = fs::file_size(file, size_error);
-  if (!size_error && written > static_cast<std::uintmax_t>(kMaxFetchBytes)) {
+  if (!size_error && written > static_cast<std::uintmax_t>(max_bytes)) {
     std::error_code ignored;
     fs::remove(file, ignored);
     return refuse(RefusalCode::DecodeFailed,
@@ -177,9 +173,31 @@ std::vector<std::string> update_public_keys(const std::vector<std::string>& revo
   }
   return keys;
 }
+
+std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_bytes, int max_seconds) {
+  std::vector<std::string> args{"-q",
+                                "-fsSL",
+                                "--proto",
+                                "=https",
+                                "--proto-redir",
+                                "=https",
+                                "--max-filesize",
+                                std::to_string(max_bytes),
+                                "--max-time",
+                                std::to_string(max_seconds)};
+  for (std::string& arg : curl_system_args(url)) args.push_back(std::move(arg));
+  return args;
+}
+
 std::expected<void, Refusal> fetch_https(std::string_view url, const fs::path& file, int max_seconds,
                                          const std::stop_token& stop) {
   return fetch(url, file, max_seconds, stop);
+}
+
+std::expected<void, Refusal> fetch_https_up_to(std::string_view url, const fs::path& file,
+                                               std::int64_t max_bytes, int max_seconds,
+                                               const std::stop_token& stop) {
+  return fetch(url, file, max_seconds, stop, max_bytes);
 }
 
 std::string_view installed_version() {

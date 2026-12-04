@@ -155,5 +155,30 @@ TEST_CASE("Interface : en pause, le changement part tout de suite", "[app][overl
   CHECK(screen.shown.back().ui);
 }
 
+TEST_CASE("De l'entrée à la présentation qui la montre (input_us de --stats)", "[app][overlay][session]") {
+  FrenchUi french;
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  Session session(SessionConfig{}, stages, screen, clock);
+  const auto* ui = reinterpret_cast<const ImDrawData*>(&screen);
+  session.handle(ring_frame(0, 0));
+  REQUIRE(session.tick(screen.now_us));
+  session.command(cmd::TogglePause{});
+  REQUIRE(session.tick(screen.now_us));
+  const std::int64_t input_at = screen.now_us - 3'000;
+  auto shown = session.tick(screen.now_us, UiFrame{.draw = ui, .changed = true, .input_at_us = input_at});
+  REQUIRE(shown);
+  REQUIRE(*shown);
+  // Le faux écran présente une période plus tard : 3 ms d'attente, puis 16,667 ms.
+  CHECK((*shown)->input_us == screen.now_us - input_at);
+  CHECK((*shown)->input_us == 3'000 + screen.period_us);
+  // La présentation suivante ne montre aucune entrée neuve.
+  shown = session.tick(screen.now_us, UiFrame{.draw = ui, .changed = true});
+  REQUIRE(shown);
+  REQUIRE(*shown);
+  CHECK((*shown)->input_us == 0);
+}
+
 }  // namespace
 }  // namespace kirari::app::play

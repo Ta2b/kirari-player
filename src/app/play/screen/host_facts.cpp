@@ -18,6 +18,7 @@
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/system_peak.h"
 #include "app/play/screen/wayland_output.h"
+#include "app/play/screen/windows_display.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -35,51 +36,6 @@ struct WindowsMode {
   int height = 0;
   double hz = 0.0;
 };
-
-// Ce chemin mène-t-il à l'écran de ce nom GDI ? Sans nom, tout chemin convient.
-bool path_on(const DISPLAYCONFIG_PATH_INFO& path, const wchar_t* device) {
-  if (device == nullptr) return true;
-  DISPLAYCONFIG_SOURCE_DEVICE_NAME source{};
-  source.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(source), path.sourceInfo.adapterId,
-                   path.sourceInfo.id};
-  return DisplayConfigGetDeviceInfo(&source.header) == ERROR_SUCCESS &&
-         std::wcscmp(source.viewGdiDeviceName, device) == 0;
-}
-
-// Les chemins d'affichage actifs de Windows et leurs modes : la seule énumération (QueryDisplayConfig) du
-// lecteur. La configuration peut changer entre la demande des tailles et la lecture (écran branché, HDR
-// basculé) : Windows répond alors ERROR_INSUFFICIENT_BUFFER, et la lecture se refait, trois fois au plus.
-struct ActivePaths {
-  std::vector<DISPLAYCONFIG_PATH_INFO> paths;
-  std::vector<DISPLAYCONFIG_MODE_INFO> modes;
-};
-std::optional<ActivePaths> active_paths() {
-  for (int attempt = 0; attempt < 3; ++attempt) {
-    UINT32 paths = 0;
-    UINT32 modes = 0;
-    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &paths, &modes) != ERROR_SUCCESS)
-      return std::nullopt;
-    ActivePaths out{.paths = std::vector<DISPLAYCONFIG_PATH_INFO>(paths),
-                    .modes = std::vector<DISPLAYCONFIG_MODE_INFO>(modes)};
-    const LONG status = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &paths, out.paths.data(), &modes,
-                                           out.modes.data(), nullptr);
-    if (status == ERROR_INSUFFICIENT_BUFFER) continue;
-    if (status != ERROR_SUCCESS) return std::nullopt;
-    out.paths.resize(paths);  // Windows peut en rendre moins que la taille annoncée
-    out.modes.resize(modes);
-    return out;
-  }
-  return std::nullopt;
-}
-
-// Les faits de couleur avancée (HDR) de la cible d'un chemin, ou rien si Windows ne les dit pas.
-std::optional<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO> advanced_color(const DISPLAYCONFIG_PATH_INFO& path) {
-  DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO color{};
-  color.header = {DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, sizeof(color), path.targetInfo.adapterId,
-                  path.targetInfo.id};
-  if (DisplayConfigGetDeviceInfo(&color.header) != ERROR_SUCCESS) return std::nullopt;
-  return color;
-}
 
 // Le mode de l'écran de la fenêtre selon la configuration d'affichage de Windows (QueryDisplayConfig), pour
 // l'écran où la fenêtre est vraiment (MonitorFromWindow, pas le premier écran) : la définition du bureau en
@@ -208,22 +164,6 @@ int display_height(SDL_Window* window) {
 
 #if defined(_WIN32)
 namespace {
-
-// L'écran de la fenêtre (P3.57) : son moniteur et son nom GDI (« \\.\DISPLAY2 »), pour ne lire que son
-// chemin dans la configuration d'affichage, pas le premier ni le plus lumineux.
-struct WindowMonitor {
-  HMONITOR handle = nullptr;
-  MONITORINFOEXW info{};
-};
-std::optional<WindowMonitor> window_monitor(SDL_Window* window) {
-  auto* hwnd = static_cast<HWND>(
-      SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
-  if (hwnd == nullptr) return std::nullopt;
-  WindowMonitor monitor{.handle = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)};
-  monitor.info.cbSize = sizeof(monitor.info);
-  if (GetMonitorInfoW(monitor.handle, &monitor.info) == 0) return std::nullopt;
-  return monitor;
-}
 
 // Le niveau de blanc SDR réglé dans Windows (« luminosité du contenu SDR »), en nits, pour l'écran de ce nom
 // GDI ; 203 si Windows ne le dit pas. SDL exprime la marge HDR relativement à ce blanc : la crête réelle est

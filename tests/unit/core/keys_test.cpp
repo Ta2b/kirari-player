@@ -49,6 +49,9 @@ TEST_CASE("Raccourcis : les touches par défaut du plan donnent leurs commandes"
   CHECK(std::holds_alternative<cmd::ToggleGrade>(command_of(map, ctrl(Key::G))));
   CHECK(std::holds_alternative<cmd::ToggleInterpolation>(command_of(map, ctrl(Key::I))));
   CHECK(std::holds_alternative<cmd::ToggleOsd>(command_of(map, key(Key::Tab))));
+  // La réplique d'avant et la suivante, comme le sub-seek de mpv.
+  CHECK(std::get<cmd::SubtitleSeek>(command_of(map, ctrl(Key::Left))).direction == -1);
+  CHECK(std::get<cmd::SubtitleSeek>(command_of(map, ctrl(Key::Right))).direction == 1);
 
   CHECK_FALSE(map.command_for(key(Key::G)));
   CHECK_FALSE(map.command_for(Chord{.key = Key::Space, .shift = true}));
@@ -242,4 +245,26 @@ TEST_CASE("Raccourcis : rebind refuse de prendre la touche d'une autre action", 
   auto taken = unbound->rebind(Action::ToggleOsd, key(Key::Space));
   REQUIRE(taken);
   CHECK(taken->action_for(key(Key::Space)) == Action::ToggleOsd);
+}
+
+TEST_CASE("Raccourcis : un ancien user.toml passe avant les touches venues après lui", "[keys]") {
+  // Écrit avant Ctrl+←/→ (répliques) et avant la touche gardée S (capture).
+  const std::string old_file = R"(
+[keys]
+seek_forward = "Ctrl+Right"
+toggle_osd = "S"
+)";
+  const KeysRead read = read_keys(old_file);
+  CHECK(read.ignored.empty());
+  CHECK(read.map.chord(Action::SeekForward) == ctrl(Key::Right));
+  CHECK(read.map.action_for(ctrl(Key::Right)) == Action::SeekForward);
+  CHECK_FALSE(read.map.chord(Action::NextSubtitle));                   // le raccourci par défaut cède
+  CHECK(read.map.chord(Action::PreviousSubtitle) == ctrl(Key::Left));  // l'autre reste
+  CHECK(read.map.chord(Action::ToggleOsd) == key(Key::S));
+  auto strict = parse_keys(old_file);
+  REQUIRE(strict);
+  CHECK(*strict == read.map);
+  // Redéfini aussi dans le fichier, le raccourci des répliques reste un conflit.
+  const KeysRead both = read_keys("[keys]\nseek_forward = \"Ctrl+Right\"\nnext_subtitle = \"Ctrl+Right\"\n");
+  CHECK_FALSE(both.ignored.empty());
 }

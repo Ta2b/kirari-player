@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <thread>
@@ -24,6 +25,9 @@
 #include "app/play/ui/logo.h"
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/settings_panel.h"
+#include "app/play/ui/next_preview.h"
+#include "app/play/ui/seek_previews.h"
+#include "app/play/ui/skip_offer.h"
 #include "app/play/ui/ui_fonts.h"
 #include "core/types.h"
 
@@ -109,30 +113,50 @@ class PlayerUi {
   void open_settings();
   // Le nom de la vidéo, en haut de l'image pendant la lecture.
   void set_title(std::string title);
+  // Le fichier de la vidéo : les vignettes au survol de la barre le lisent (seek_previews.h).
+  void set_file(std::filesystem::path file) {
+    previews_.set_file(std::move(file));
+    skip_.forget();
+    controls_.dismiss_next({});
+  }
+  // L'épisode suivant du dossier (rien : pas de carte d'image) ; store : themes.tsv (next_preview.h).
+  void set_next_file(std::optional<std::filesystem::path> next, std::filesystem::path store) {
+    next_preview_.set(std::move(next), std::move(store));
+  }
   // L'épisode que la fin de celui-ci lancera, annoncé dans les dernières secondes ; vide : aucun.
   void set_next_title(std::string title);
+  // Les épisodes voisins du dossier (titres), vides s'il n'y en a pas : les boutons ⏮ et ⏭ de la barre.
+  void set_episodes(std::string previous, std::string next);
   void close_settings();
   bool settings_open() const { return panel_.is_open(); }
   // Rend les textures de l'interface à l'écran avant qu'il ne soit détruit.
   void release(PlaceboScreen& screen);
 
  private:
-  bool handle_key(const SDL_Event& event);  // les touches : modificateurs, Échap sur une liste, saisie
+  // Les touches : « Skip », modificateurs, Échap sur une liste, saisie.
+  bool handle_key(const SDL_Event& event, std::vector<Input>& actions);
+  bool skip_key(const SDL_Event& event, std::vector<Input>& actions);  // Entrée et Échap du bouton « Skip »
   PlayerUi(SDL_Window* window, std::string title);
   void apply_scale();
   bool over_ui() const;
   void begin_frame(std::int64_t now_us);
+  // Une image de plus est demandée : entrée, infobulle qui attend, pause en route, menu qui s'anime.
+  bool redraw_asked(std::int64_t now_us) const;
   void route_clicks(std::int64_t now_us, std::vector<Input>& actions);
   void follow_text_input();
+  SkipOffer skip_;  // « Skip opening » et le passage automatique
 
   SDL_Window* window_;
   std::vector<FontFile> fonts_;  // lues par l'atlas d'ImGui tant que le contexte vit
   ImGuiContext* context_ = nullptr;
   std::unique_ptr<LogoTexture> logo_;  // inscrit auprès du contexte : détruit avant lui
+  SeekPreviews previews_;              // sa texture aussi
+  NextPreview next_preview_;           // l'image de la carte « Épisode suivant »
   panel::State panel_state_;           // io.UserData du contexte (panel_style.h)
   Controls controls_;
   UiLook look_;
   bool applied_ui_scale_ = false;  // apply_scale a posé le style une première fois
+  AccentColor applied_accent_ = AccentColor::Cyan;
   SettingsPanel panel_;
   PlaySettings running_;
   SettingsChoices choices_;
@@ -150,6 +174,11 @@ class PlayerUi {
   static constexpr std::int64_t kTooltipWindowUs = 300'000;
   bool hover_waiting_ = false;
   std::int64_t last_input_us_ = 0;
+  // L'instant (horloge de l'hôte) de la plus ancienne entrée de l'utilisateur pas encore recomposée, lu sur
+  // l'horodatage de SDL : l'attente dans la file d'événements compte (colonne input_us de --stats).
+  std::int64_t input_at_us_ = 0;
+  void note_input(const SDL_Event& event, std::int64_t now_us);
+  void handle_wheel(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions);
   std::int64_t last_busy_frame_us_ = 0;  // la dernière image demandée par une tâche du panneau
   struct Click {
     int button = 0;

@@ -19,8 +19,13 @@ namespace kirari::app::play {
 void plan_follow_up(Player& p, Chain& chain, const Session& session, const GrowingFile& opened_file,
                     std::optional<Refusal>& failure);
 
-// Le titre de l'épisode que la fin lancera (lecture enchaînée et un suivant dans le dossier), vide sinon :
-// la barre l'annonce dans les dernières secondes.
-std::string upcoming_episode_title(Player& p, const PlaySettings& running);
+// Les épisodes voisins du dossier, donnés à la barre : les boutons ⏮ et ⏭, et l'annonce de fin (le suivant,
+// seulement si la lecture enchaînée le lancera), et l'épisode auquel comparer celui-ci pour trouver son
+// opening et son ending (Player::theme_neighbour : le suivant, sinon le précédent).
+void announce_episodes(Player& p, const Chain& chain);
+
+// L'opening et l'ending d'une vidéo sans chapitres de générique : la recherche en fond lancée si le réglage
+// le veut (Player::themes), puis son résultat posé dans les chapitres de la lecture dès qu'il arrive.
+void follow_themes(Player& p, Chain& chain);
 
 }  // namespace kirari::app::play

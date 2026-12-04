@@ -120,6 +120,9 @@ struct SettingsChoices {
   // L'interpolation coupée faute de carte pour cette vidéo (motion_cut.h), avec le même « Réessayer ». Vide :
   // elle n'est pas coupée.
   std::string motion_note;
+  // L'opening et l'ending de la vidéo en cours, pour Général > Application (« This video: opening 1:32–3:02,
+  // ending 21:02–22:32 ») ; vide : aucun connu.
+  std::string themes_note;
   std::filesystem::path settings_dir;  // le dossier de play.toml, bench.toml, settings.toml
   std::filesystem::path bench_clip;    // la séquence du banc (paths::bench_clip)
 };
@@ -146,8 +149,9 @@ struct SettingsPage {
 // Tous les onglets, dans l'ordre de l'écran (les catégories se déduisent du changement de `category`).
 std::span<const SettingsPage> settings_pages();
 
-// Le champ « Dossier d'installation » de Vidéo > Général > Avancé : le texte en cours de saisie, repris du
-// réglage à chaque ouverture du menu (P5.27 : porté par SettingsPanel, pas par un tampon statique).
+// Un champ de dossier du menu (folder_field : le dossier des moteurs, celui des captures) : le texte en cours
+// de saisie, repris du réglage à chaque ouverture du menu (P5.27 : porté par SettingsPanel, pas par un tampon
+// statique).
 struct FolderField {
   std::array<char, 4096>
       text{};             // la longueur d'un chemin (kMaxEnginesDirBytes) : rien n'est coupé en silence
@@ -171,13 +175,17 @@ class SettingsPanel {
 
   void open(const PlaySettings& running) {
     open_ = true;
+    appear_.follow(true, ui_now_us());
     draft_ = running;
     seen_ = running;
     history_.reset(running);
     engine_draft_.reset();
     engines_folder_ = {};
   }
-  void close() { open_ = false; }
+  void close() {
+    open_ = false;
+    appear_.follow(false, ui_now_us());
+  }
   bool is_open() const { return open_; }
   // Ouvert : ses bords gauche et droit à l'image précédente (l'écran d'accueil se pose à côté).
   std::optional<PanelSpan> span() const {
@@ -189,8 +197,13 @@ class SettingsPanel {
   }
   // Une tâche tourne dans le panneau (optimisation, préparation) : des images régulières, même en pause.
   bool busy() const;
-  // Il y a quelque chose à dessiner : le panneau ouvert.
-  bool wants_draw() const { return open_; }
+  // Il y a quelque chose à dessiner : le panneau ouvert, ou qui s'efface après sa fermeture.
+  bool wants_draw() const { return open_ || appear_.moving(ui_now_us()); }
+  // Une apparition, une disparition ou un changement de page en cours (motion.h) : une image par tour.
+  bool animating() const {
+    const std::int64_t now = ui_now_us();
+    return appear_.moving(now) || page_motion_.moving(now);
+  }
 
   struct Result {
     std::optional<PlaySettings> live;     // à appliquer tout de suite
@@ -221,6 +234,9 @@ class SettingsPanel {
   void measure_pending(const PlaySettings& running, const SettingsChoices& choices);
 
   bool open_ = false;
+  Appear appear_;                // le fondu d'ouverture et de fermeture
+  Appear page_motion_{120'000};  // la page qui paraît quand on en change
+  int shown_page_ = -1;
   PlaySettings draft_;       // ce que montre le panneau ; diffère de running pour ce qui attend « Appliquer »
   PlaySettings seen_;        // running au tour précédent
   SettingsHistory history_;  // annuler / rétablir, sans ce que le lecteur change seul (settings_history.h)
@@ -239,6 +255,7 @@ class SettingsPanel {
   std::string pending_text_;  // le texte du bandeau « Appliquer » de l'image, vide s'il n'y en a pas (C23-02)
   ChangeCost pending_cost_ = ChangeCost::None;  // Reopen ou Restart : ce que fera « Appliquer »
   FolderField engines_folder_;
+  FolderField screenshots_folder_;              // Général > Application > Avancé : le dossier des captures
   std::optional<core::EngineId> engine_draft_;  // moteur choisi dans Vidéo > Général, pas appliqué
   std::unique_ptr<ExportDraft> export_;         // l'onglet Export, gardé d'une ouverture à l'autre
   SystemNote system_;                           // le lecteur par défaut : sa dernière action

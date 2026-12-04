@@ -64,8 +64,9 @@ constexpr std::array<std::pair<std::string_view, Key>, 29> kNamedKeys{{
 }};
 
 constexpr std::array<std::string_view, kActionCount> kActionNames{
-    "pause",          "seek_backward", "seek_forward",         "step_forward", "step_backward",
-    "processing_off", "toggle_grade",  "toggle_interpolation", "toggle_osd",
+    "pause",         "seek_backward",     "seek_forward",  "step_forward",
+    "step_backward", "processing_off",    "toggle_grade",  "toggle_interpolation",
+    "toggle_osd",    "previous_subtitle", "next_subtitle",
 };
 
 std::optional<Key> parse_key(std::string_view text) {
@@ -177,6 +178,10 @@ Command command_for(Action action) {
       return cmd::ToggleInterpolation{};
     case Action::ToggleOsd:
       return cmd::ToggleOsd{};
+    case Action::PreviousSubtitle:
+      return cmd::SubtitleSeek{.direction = -1};
+    case Action::NextSubtitle:
+      return cmd::SubtitleSeek{.direction = 1};
       // Chaque cas est nommé : une action ajoutée sans commande fait échouer -Wswitch.
   }
   return cmd::TogglePause{};  // inatteignable : le switch couvre chaque action
@@ -195,6 +200,8 @@ KeyMap KeyMap::defaults() {
   map.chords_[index(Action::ToggleGrade)] = ctrl(Key::G);
   map.chords_[index(Action::ToggleInterpolation)] = ctrl(Key::I);
   map.chords_[index(Action::ToggleOsd)] = Chord{.key = Key::Tab};
+  map.chords_[index(Action::PreviousSubtitle)] = ctrl(Key::Left);
+  map.chords_[index(Action::NextSubtitle)] = ctrl(Key::Right);
   return map;
 }
 
@@ -263,6 +270,11 @@ std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
     if (!chord) continue;
     for (std::size_t other = 0; other < kActionCount; ++other) {
       if (other == index(action) || map.chords_[other] != chord) continue;
+      if (file_wins_default(static_cast<Action>(other)) &&
+          std::ranges::find(redefined, static_cast<Action>(other)) == redefined.end()) {
+        map.chords_[other] = std::nullopt;  // un raccourci par défaut venu après le fichier lui cède
+        continue;
+      }
       return refuse(RefusalCode::KeyConflict,
                     std::format("keys.{} = « {} » : déjà pris par {}", action_name(action),
                                 format_chord(*chord), action_name(static_cast<Action>(other))));
@@ -274,10 +286,18 @@ std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
 // --- Touches gardées par le lecteur ---
 
 bool fixed_key(Key key) {
-  constexpr std::array fixed{Key::Q, Key::F,      Key::Escape,   Key::M,  Key::J,
-                             Key::Z, Key::X,      Key::A,        Key::P,  Key::N,
-                             Key::O, Key::PageUp, Key::PageDown, Key::Up, Key::Down};
+  constexpr std::array fixed{Key::Q,      Key::F,        Key::Escape, Key::M,   Key::J, Key::Z,
+                             Key::X,      Key::A,        Key::P,      Key::N,   Key::O, Key::S,
+                             Key::PageUp, Key::PageDown, Key::Up,     Key::Down};
   return std::ranges::find(fixed, key) != fixed.end();
+}
+
+bool file_wins_key(Key key) {
+  return key == Key::S;
+}
+
+bool file_wins_default(Action action) {
+  return action == Action::PreviousSubtitle || action == Action::NextSubtitle;
 }
 
 bool fixed_chord(const Chord& chord) {
@@ -303,8 +323,15 @@ std::expected<Entry, std::string> read_entry(std::string_view name, const toml::
   if (text->empty()) return Entry{.action = *action, .chord = std::nullopt};
   const auto chord = parse_chord(*text);
   if (!chord) return std::unexpected(std::format("{} = {}", name, *text));
-  if (fixed_chord(*chord)) return std::unexpected(std::format("{} = {} (fixed)", name, *text));  // A24-06
+  const bool plain = !chord->ctrl && !chord->alt && !chord->meta;
+  if (fixed_chord(*chord) && !(plain && file_wins_key(chord->key)))
+    return std::unexpected(std::format("{} = {} (fixed)", name, *text));  // A24-06
   return Entry{.action = *action, .chord = *chord};
+}
+
+// owner tient encore un raccourci par défaut venu après les fichiers (file_wins_default) : il le cède.
+bool yields(Action owner, const std::vector<Action>& redefined) {
+  return file_wins_default(owner) && std::ranges::find(redefined, owner) == redefined.end();
 }
 
 // L'autre action qui tient déjà cette touche.
@@ -350,6 +377,10 @@ KeysRead read_keys(std::string_view profile_toml) {
     const std::optional<Chord> chord = out.map.chord(action);
     const std::optional<Action> owner = chord ? other_owner(out.map, action, *chord) : std::nullopt;
     if (!owner) continue;
+    if (yields(*owner, redefined)) {
+      out.map.chords_[index(*owner)] = std::nullopt;
+      continue;
+    }
     // Sans langue : le texte va à l'écran. « toggle_grade = Space (pause) » nomme l'action qui tient la
     // touche.
     out.ignored.push_back(
