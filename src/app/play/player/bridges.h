@@ -25,6 +25,10 @@ namespace kirari::app::play {
 // pour un codec sans nom connu de FFmpeg.
 std::expected<audio::AudioCodecInfo, Refusal> audio_codec_info(const media::TrackInfo& track);
 
+// Un paquet audio du démultiplexeur dans le format du module audio : octets, horodatage, et les données
+// annexes que le décodeur lit (amorce, nouvel extradata, changement de paramètres).
+audio::AudioPacket audio_packet(const media::Packet& packet);
+
 // Paquets de la piste audio choisie vers le thread audio, appelé depuis le thread source.
 // La copie des octets est permise ici : ce sont des paquets audio, pas des images.
 //

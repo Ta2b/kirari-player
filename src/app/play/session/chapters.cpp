@@ -117,6 +117,33 @@ std::optional<std::int64_t> credits_skip_target(std::span<const ChapterMark> cha
   return duration_us > 0 ? std::optional(duration_us) : std::nullopt;
 }
 
+bool has_credits_chapters(std::span<const ChapterMark> chapters) {
+  return std::ranges::any_of(chapters,
+                             [](const ChapterMark& chapter) { return is_credits_chapter(chapter); });
+}
+
+std::vector<ChapterMark> with_themes(std::span<const ChapterMark> chapters, const EpisodeThemes& themes) {
+  std::vector<ChapterMark> out(chapters.begin(), chapters.end());
+  const auto title_at = [&](std::int64_t at_us) {
+    const auto here = chapter_at(chapters, at_us);
+    return here ? chapters[*here].title : std::string();
+  };
+  const auto place = [&](const std::optional<ThemeRange>& range, const char* title) {
+    if (!range || range->end_us <= range->start_us) return;
+    std::erase_if(out, [&](const ChapterMark& mark) {
+      return mark.start_us >= range->start_us && mark.start_us <= range->end_us;
+    });
+    out.push_back(ChapterMark{.start_us = range->end_us, .title = title_at(range->end_us)});
+    out.push_back(ChapterMark{.start_us = range->start_us, .title = title});
+  };
+  place(themes.opening, "Opening");
+  place(themes.ending, "Ending");
+  std::ranges::stable_sort(out, {}, &ChapterMark::start_us);
+  if ((themes.opening || themes.ending) && !out.empty() && out.front().start_us > 0)
+    out.insert(out.begin(), ChapterMark{.start_us = 0, .title = title_at(0)});
+  return out;
+}
+
 i18n::Translated chapter_label(std::span<const ChapterMark> chapters, std::size_t index) {
   i18n::Translated label = i18n::ui_tr_format("Chapter {}/{}", index + 1, chapters.size());
   if (index < chapters.size() && !chapters[index].title.empty())

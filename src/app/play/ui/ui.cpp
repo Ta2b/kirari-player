@@ -296,7 +296,8 @@ bool escapes_popup(const SDL_Event& event) {
 
 }  // namespace
 
-bool PlayerUi::handle_key(const SDL_Event& event) {
+bool PlayerUi::handle_key(const SDL_Event& event, std::vector<Input>& actions) {
+  if (event.type == SDL_EVENT_KEY_DOWN && skip_key(event, actions)) return true;
   ImGuiIO& io = ImGui::GetIO();
   // Les modificateurs arrivent toujours à ImGui (Ctrl + clic sur un curseur ouvre sa saisie,
   // et un Ctrl relâché hors saisie ne reste pas enfoncé) ; les touches, seulement en saisie.
@@ -318,6 +319,22 @@ bool PlayerUi::handle_key(const SDL_Event& event) {
   if (key != ImGuiKey_None) io.AddKeyEvent(key, event.type == SDL_EVENT_KEY_DOWN);
   input_pending_ = true;
   return true;
+}
+
+// Comme le bouton qui a le focus sur une télé : Entrée presse « Skip opening » quand il est à l'écran ; Échap
+// annule le passage automatique en cours (sinon, elle quitte le plein écran).
+bool PlayerUi::skip_key(const SDL_Event& event, std::vector<Input>& actions) {
+  const bool plain = (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_SHIFT | SDL_KMOD_GUI)) == 0;
+  if (!plain || event.key.repeat || text_input_ || panel_.is_open()) return false;
+  if ((event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) && skip_.visible()) {
+    actions.emplace_back(SkipCredits{});
+    return true;
+  }
+  if (event.key.key == SDLK_ESCAPE && skip_.cancel()) {
+    input_pending_ = true;
+    return true;
+  }
+  return false;
 }
 
 // --- Événements et clics sur l'image ---
@@ -406,7 +423,7 @@ bool PlayerUi::handle(const SDL_Event& event, std::int64_t now_us, std::vector<I
       return true;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
-      return handle_key(event);
+      return handle_key(event, actions);
     default:
       return false;
   }
@@ -441,6 +458,28 @@ void PlayerUi::route_clicks(std::int64_t now_us, std::vector<Input>& actions) {
 
 // --- Images de l'interface ---
 
+namespace {
+
+// « This video: opening 1:32–3:02, ending 21:02–22:32. » d'après les chapitres Opening et Ending.
+std::string themes_note(std::span<const ChapterMark> chapters, std::int64_t duration_us) {
+  std::string opening;
+  std::string ending;
+  for (std::size_t k = 0; k < chapters.size(); ++k) {
+    const ChapterKind kind = chapter_kind(chapters[k]);
+    if (kind != ChapterKind::Opening && kind != ChapterKind::Ending) continue;
+    const std::int64_t end = k + 1 < chapters.size() ? chapters[k + 1].start_us : duration_us;
+    std::string& text = kind == ChapterKind::Opening ? opening : ending;
+    if (text.empty())
+      text = format_clock(chapters[k].start_us, duration_us) + "–" + format_clock(end, duration_us);
+  }
+  if (opening.empty() && ending.empty()) return {};
+  if (ending.empty()) return i18n::tr_format("This video: opening {}.", opening);
+  if (opening.empty()) return i18n::tr_format("This video: ending {}.", ending);
+  return i18n::tr_format("This video: opening {}, ending {}.", opening, ending);
+}
+
+}  // namespace
+
 UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions) {
   const bool hide_cursor = controls_.cursor_hidden(now_us, view.paused);
   if (hide_cursor != cursor_hidden_) {
@@ -458,10 +497,14 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     input_pending_ = true;
   }
   if (running_.seek_previews && previews_.take_fresh()) input_pending_ = true;  // une vignette arrivée
+  const SkipChoice skip_choice{
+      .button = running_.skip_button, .automatic = running_.auto_skip, .delay_s = running_.auto_skip_delay_s};
+  const bool offer_due =
+      skip_.follow(now_us, view, skip_choice, controls_.shown(now_us, view.paused), actions);
   if (input_pending_) last_input_us_ = now_us;
   const bool tooltip_due = hover_waiting_ && now_us - last_input_us_ < kTooltipWindowUs;
-  if (!controls_.needs_frame(now_us, view,
-                             input_pending_ || settle_ > 0 || tooltip_due || pending_pause_us_ != 0))
+  if (!offer_due && !controls_.needs_frame(
+                        now_us, view, input_pending_ || settle_ > 0 || tooltip_due || pending_pause_us_ != 0))
     return UiFrame{.draw = draw_, .changed = false, .serial = serial_, .bottom = bottom_, .top = top_};
   settle_ = input_pending_ ? kSettleFrames : std::max(settle_ - 1, 0);
   input_pending_ = false;
@@ -471,6 +514,9 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   begin_frame(now_us);
   route_clicks(now_us, actions);
   look_.remaining_time = running_.remaining_time;
+  look_.skip_visible = skip_.visible();
+  look_.skip_offer = skip_.offer();
+  look_.skip_countdown = skip_.countdown();
   look_.previews = running_.seek_previews && previews_.usable() ? &previews_ : nullptr;
   ControlsView shown = view;
   shown.toast_slot = panel_.toast_slot();
@@ -478,6 +524,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   bool drawn = draw_controls(controls_, shown, look_, now_us, actions);
   if (panel_.wants_draw()) {
     refresh_choices(now_us);
+    choices_.themes_note = themes_note(view.chapters, view.duration_us);
     const SettingsPanel::Result result =
         panel_.draw(running_, choices_, look_.scale, actions, PanelBackdrop::Video);
     if (result.live) actions.emplace_back(ApplySettings{.settings = *result.live});

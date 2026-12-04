@@ -1,0 +1,60 @@
+// La recherche de l'opening et de l'ending de la vidéo en cours, en fond : la mémoire d'abord
+// (theme_cache.h), sinon la comparaison avec un épisode voisin du dossier (theme_search.h), dont le résultat
+// est gardé pour les deux épisodes ; ce qui manque encore est demandé à AniSkip puis à AnimeThemes si les
+// options le veulent (aniskip.h, animethemes.h). La lecture continue pendant ce temps ; les chapitres
+// arrivent quand la recherche répond (une à quelques secondes de décodage audio).
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <thread>
+
+#include "app/play/session/chapters.h"
+#include "app/play/session/theme_search.h"
+
+namespace kirari::app::play {
+
+// Les façons de chercher que les réglages permettent ; la mémoire répond toujours.
+struct ThemeSources {
+  bool compare = true;       // theme_search
+  bool aniskip = false;      // online_themes
+  bool animethemes = false;  // animethemes
+  friend bool operator==(const ThemeSources&, const ThemeSources&) = default;
+};
+
+class ThemeFinder {
+ public:
+  // neighbour : l'épisode suivant du dossier, sinon le précédent ; duration_us : celle de la vidéo (0 :
+  // inconnue, AniSkip n'est pas demandé).
+  ThemeFinder(std::filesystem::path file, std::optional<std::filesystem::path> neighbour,
+              std::filesystem::path store, ThemeSources sources, std::int64_t duration_us);
+  ~ThemeFinder();
+  ThemeFinder(const ThemeFinder&) = delete;
+  ThemeFinder& operator=(const ThemeFinder&) = delete;
+
+  const std::filesystem::path& file() const { return file_; }
+  const ThemeSources& sources() const { return sources_; }
+  // Le résultat, dès qu'il est là (rien avant, ou si rien n'a pu être cherché).
+  std::optional<EpisodeThemes> result();
+
+ private:
+  void run(const std::stop_token& stop, std::optional<std::filesystem::path> neighbour);
+  std::optional<EpisodeThemes> compare(const std::stop_token& stop, const std::filesystem::path& neighbour);
+  // Comble l'opening ou l'ending absent de themes par AniSkip, puis AnimeThemes ; vrai s'il en a ajouté un.
+  bool complete_online(const std::stop_token& stop, EpisodeThemes& themes);
+  bool complete_from_animethemes(const std::stop_token& stop, int mal_id, int episode, EpisodeThemes& themes);
+
+  std::filesystem::path file_;
+  std::filesystem::path store_;
+  ThemeSources sources_;
+  std::int64_t duration_us_ = 0;
+  std::optional<EpisodeAudio> mine_;  // le son de l'épisode, une fois lu
+  std::mutex mutex_;
+  std::optional<EpisodeThemes> found_;
+  std::jthread thread_;
+};
+
+}  // namespace kirari::app::play

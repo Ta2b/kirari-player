@@ -22,6 +22,7 @@
 
 #include "app/play/player/links.h"
 #include "app/play/session/cadence_watch.h"
+#include "app/play/session/chapters.h"
 #include "app/play/session/edition_plan.h"
 #include "app/play/session/frame_queue.h"
 #include "app/play/session/frame_stats.h"
@@ -190,6 +191,18 @@ class Session {
   // si rien d'autre n'a bougé (la présentation est à la demande).
   void request_present() { present_requested_ = true; }
   void set_video_latency(std::int64_t latency_us) { config_.video_latency_us = latency_us; }
+  // L'opening et l'ending trouvés sans chapitres (theme_finder.h), posés une fois dans les chapitres.
+  // Les génériques trouvés, posés sur les chapitres du fichier (une nouvelle recherche remplace la
+  // précédente).
+  void set_themes(const EpisodeThemes& themes) {
+    if (!themes_) file_chapters_ = config_.chapters;
+    config_.chapters = with_themes(file_chapters_, themes);
+    themes_ = themes;
+  }
+  const std::optional<EpisodeThemes>& themes() const { return themes_; }
+  const std::vector<ChapterMark>& file_chapters() const {
+    return themes_ ? file_chapters_ : config_.chapters;
+  }
   double speed() const { return speed_; }  // vitesse de lecture appliquée (1 : aucun calage)
   const StatsSettings& stats_settings() const { return show_stats_; }
   // Les pistes et la sortie ont changé (piste choisie, HDR) : relues au tour suivant.
@@ -304,6 +317,8 @@ class Session {
   std::int64_t seek_lost_wait_us_ = 2'000'000;
 
   SessionConfig config_;
+  std::optional<EpisodeThemes> themes_;     // set_themes déjà passé
+  std::vector<ChapterMark> file_chapters_;  // les chapitres d'avant set_themes
   Stages& stages_;
   Screen& screen_;
   const MasterClock& clock_;
