@@ -108,6 +108,23 @@ done
 # La licence MIT demande son texte avec chaque copie : il voyage à côté des modèles.
 cp "$ARTCNN_DIR/ArtCNN-LICENSE.txt" "$DEST/onnx/"
 
+# Les SPAN INT8 (cran Performance sous Vulkan, sur les cartes à noyau INT8 rapide) : dérivés des quatre SPAN
+# ci-dessus par tools/span/quantize_span.py, rangés dans le dépôt (0,4 et 1 Mo) avec leur reçu ; CC BY-NC-SA 4.0
+# comme leur source.
+SPAN_INT8_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../span/models" && pwd)"
+SPAN_INT8=(
+  "ed9f60e37a5f19654acffaf6596fb1c048bf4f9178bef7bc45ae57c958e761a8 2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16-int8-dde763c8202cfeba"
+  "1c38011728dea0b2dc181f0cc61cb2874ee4c9d29b67a56d201350d377b242e1 2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16-int8-72246eded3aab52f"
+  "219f7ee8b87b1762d0e2881608e5975f28064be5841f81f569403cf3d24552f5 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-int8-b308e93c3dda3c4f"
+  "665b9920dd6cd3bb9359bf43ab30b55771ad1f962fdb5e0a7ffe224843cd9507 2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16-int8-7b804d87320f37b7"
+)
+for entry in "${SPAN_INT8[@]}"; do
+  read -r sha stem <<<"$entry"
+  selected "onnx/$stem.onnx" || continue
+  cp "$SPAN_INT8_DIR/$stem.onnx" "$SPAN_INT8_DIR/$stem.toml" "$DEST/onnx/"
+  check "$sha" "$DEST/onnx/$stem.onnx"
+done
+
 # Les graphes facultatifs FP8 de DistilDRBA restent hors paquet.
 for entry in "${INTERP[@]}"; do
   read -r sha name <<<"$entry"
@@ -144,6 +161,8 @@ Modèles livrés avec le lecteur
 onnx/  AnimeJaNai HD V3.1 (SPAN), par the-database : Creative Commons BY-NC-SA 4.0
        (attribution, pas d'usage commercial, partage dans les mêmes conditions).
        https://github.com/the-database/mpv-upscale-2x_animejanai
+       Leurs variantes « -int8- » (quantifiées en INT8 par kirari, tools/span/quantize_span.py)
+       sont des œuvres dérivées, sous la même licence CC BY-NC-SA 4.0.
        ArtCNN C4F32 et C4F16 (João Chrisóstomo), enveloppés en RGB par kirari : licence MIT
        (texte complet dans onnx/ArtCNN-LICENSE.txt).
        https://github.com/Artoriuz/ArtCNN

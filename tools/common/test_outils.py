@@ -186,15 +186,13 @@ class QuantizeSpan(unittest.TestCase):
             [numpy_helper.from_array(np.array(1.0, np.float32), "s"), zp])
         return helper.make_model(graph)
 
-    def test_le_format_ecrit_est_controle(self):
+    def test_seul_l_int8_symetrique_passe(self):
         from onnx import TensorProto
-        fp8, int8 = self.model(TensorProto.FLOAT8E4M3FN), self.model(TensorProto.INT8)
-        self.q.check_qdq_format(fp8, "fp8")
-        self.q.check_qdq_format(int8, "int8")
+        self.assertEqual(self.q.check_int8(self.model(TensorProto.INT8)), 2)
         with self.assertRaises(SystemExit):
-            self.q.check_qdq_format(int8, "fp8")  # B46-08 : un « FP8 » qui n'en est pas un
+            self.q.check_int8(self.model(TensorProto.FLOAT8E4M3FN))  # pas de l'INT8
         with self.assertRaises(SystemExit):
-            self.q.check_qdq_format(fp8, "int8")
+            self.q.check_int8(self.model(TensorProto.UINT8))  # zéro de l'UINT8 : asymétrique
 
     def test_corpus_trop_petit_refuse(self):
         with tempfile.TemporaryDirectory() as tmp:
