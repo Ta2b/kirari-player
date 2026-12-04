@@ -2,9 +2,10 @@
 // secondes sur un GPU, des minutes sur lavapipe) : le manifeste dérivé (prepare/rife_split.h) construit et
 // chargé, contre le RIFE entier sur le même backend, sur une paire d'images synthétiques décalées : PSNR de
 // l'image d'au moins 50 dB, et d'au moins 55 dB contre l'interpréteur en float, qui ne partage aucun noyau
-// avec le moteur (A45-11) ; la variante mouvement, un flot borné. La CI le lance la nuit et à la demande, sur
-// les modèles téléchargés (ci.yml) ; sans modèle il est sauté. Et l'encodage gardé d'un appel à l'autre
-// (même paire à un autre instant, paire qui suit), bit à bit contre la chaîne qui encode tout.
+// avec le moteur (A45-11), aussi en 1024 × 576 ; la variante mouvement, un flot borné. La CI le lance la nuit
+// et à la demande, sur les modèles téléchargés (ci.yml) ; sans modèle il est sauté. Et l'encodage gardé d'un
+// appel à l'autre (même paire à un autre instant, paire qui suit), bit à bit contre la chaîne qui encode
+// tout.
 //   kirari_vk_backend_tests "[.rife_fused]"
 #include <algorithm>
 #include <array>
@@ -27,7 +28,9 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// Un dessin d'anime synthétique : aplats, dégradé, traits nets ; shift le décale vers la droite.
+// Un dessin d'anime synthétique : aplats, dégradé, un trait net ; shift le décale vers la droite. Un seul
+// trait : une grille de traits périodique décalée de 6 pixels rend le flot ambigu, et le moindre arrondi y
+// change la sortie de plusieurs dB dès 128 × 256 (32 dB à 1024 × 576, tout en float).
 kernels::RgbImage drawing(int h, int w, int shift) {
   kernels::RgbImage image;
   for (int c = 0; c < 3; ++c) {
@@ -38,7 +41,7 @@ kernels::RgbImage drawing(int h, int w, int shift) {
         float v = 0.25F + 0.1F * static_cast<float>(c);
         if (u > w / 3 && u < 2 * w / 3 && y > h / 4) v = 0.7F - 0.1F * static_cast<float>(c);
         if (y > h / 2) v += 0.25F * static_cast<float>(u) / static_cast<float>(w);
-        if ((u + 2 * y) % 37 < 2) v = 0.05F;
+        if (std::abs(u + 2 * y - w) < 2) v = 0.05F;
         plane.at(x, y) = std::clamp(v, 0.F, 1.F);
       }
     }
@@ -57,14 +60,12 @@ ModelSpec spec_of(const fs::path& file) {
   return {.id = file.stem().string(), .onnx_path = file, .sha256 = *sha, .precision = TensorType::F16};
 }
 
-void compare_chain(const std::string& file, bool motion) {
+void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
   TempDir dir("kirari-rife-fused-vk");
   std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache");
   if (!backend->capabilities().rife_fused) SKIP("appareil sans stockage 16 bits");
-  constexpr int h = 64;
-  constexpr int w = 128;
   const Shape input_shape{.dims = {1, 11, h, w}};
   Progress progress;
   const auto manifest = prepare::derive_rife_fused(
@@ -259,6 +260,10 @@ TEST_CASE("RIFE fusionné : la chaîne Vulkan contre le RIFE entier", "[vk_backe
   }
   SECTION("4.25, image") {
     compare_chain("rife_v4.25.onnx", false);
+  }
+  // Une taille où les blocs travaillent sur des centaines de milliers de pixels, comme en lecture.
+  SECTION("4.25, image, 1024 × 576") {
+    compare_chain("rife_v4.25.onnx", false, 576, 1024);
   }
 }
 

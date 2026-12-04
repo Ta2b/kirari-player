@@ -117,21 +117,16 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
     return refuse(RefusalCode::InputMismatch, "RIFE fusionné : nombre de morceaux faux");
   const int h = key.height;
   const int w = key.width;
-  // Chaque morceau : une entrée et une sortie de la forme du découpage ; l'encodeur en FP16, les blocs tous
-  // en FP16 ou tous en FP32 (ceux du premier bloc).
-  const lower::DataType block_type =
-      pieces.size() > 1 && pieces[1]->net().graph().inputs.size() == 1
-          ? pieces[1]->net().graph().tensors[pieces[1]->net().graph().inputs[0]].type
-          : lower::DataType::F16;
+  // Chaque morceau : une entrée et une sortie FP16 de la forme du découpage.
   const auto expect = [](VulkanEngine& piece, std::string_view what, const lower::Dims& in,
-                         const lower::Dims& out, lower::DataType type) -> std::expected<void, Refusal> {
+                         const lower::Dims& out) -> std::expected<void, Refusal> {
     const lower::Graph& g = piece.net().graph();
     if (g.inputs.size() != 1 || g.outputs.size() != 1)
       return refuse(RefusalCode::InputMismatch,
                     std::format("RIFE fusionné : {} sans une entrée et une sortie", what));
     const lower::Tensor& x = g.tensors[g.inputs[0]];
     const lower::Tensor& y = g.tensors[g.outputs[0]];
-    if (x.type != type || y.type != type || x.dims != in || y.dims != out) {
+    if (x.type != lower::DataType::F16 || y.type != lower::DataType::F16 || x.dims != in || y.dims != out) {
       return refuse(
           RefusalCode::InputMismatch,
           std::format("RIFE fusionné : {} {} → {}, {} → {} attendu", what, lower::format_dims(x.dims),
@@ -140,17 +135,13 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
     return {};
   };
   // Une image à la fois (fusion3) : un encodeur de l'ancienne découpe, en lot de 2, est refusé.
-  if (block_type != lower::DataType::F16 && block_type != lower::DataType::F32)
-    return refuse(RefusalCode::InputMismatch, "RIFE fusionné : blocs ni en FP16 ni en FP32");
-  if (auto ok = expect(*pieces[0], "encodeur", {1, 3, h, w}, {1, kFusedEncodePlanes / 2, h, w},
-                       lower::DataType::F16);
-      !ok)
+  if (auto ok = expect(*pieces[0], "encodeur", {1, 3, h, w}, {1, kFusedEncodePlanes / 2, h, w}); !ok)
     return std::unexpected(ok.error());
   for (int k = 0; k < key.plan.blocks; ++k) {
     const kernels::FusedDims x = kernels::rife_fused_x(key.plan, k, h, w);
     const kernels::FusedDims y = kernels::rife_fused_y(key.plan, k, h, w);
     if (auto ok = expect(*pieces[static_cast<std::size_t>(k) + 1], std::format("bloc {}", k),
-                         {1, x.channels, x.height, x.width}, {1, y.channels, y.height, y.width}, block_type);
+                         {1, x.channels, x.height, x.width}, {1, y.channels, y.height, y.width});
         !ok) {
       return std::unexpected(ok.error());
     }
@@ -166,8 +157,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
          key.plan.reduce[static_cast<std::size_t>(engine->warm_blocks_)] == key.plan.reduce[0]) {
     ++engine->warm_blocks_;
   }
-  engine->block_bytes_ = block_type == lower::DataType::F32 ? 4 : 2;
-  engine->layout_ = kernels::rife_fused_layout(key.plan, h, w, false, engine->block_bytes_);
+  engine->layout_ = kernels::rife_fused_layout(key.plan, h, w);
   engine->outputs_ =
       key.motion ? std::vector<std::string>{"flow", "mask"} : std::vector<std::string>{"output"};
   auto scratch = Buffer::create(context, memory, engine->layout_.bytes, MemoryUse::Device);
@@ -184,28 +174,22 @@ BufferView RifeFusedEngine::scratch(std::size_t offset, std::int64_t elements) c
       .buffer = scratch_->handle(), .offset = offset, .size = static_cast<VkDeviceSize>(elements) * kHalf};
 }
 
-BufferView RifeFusedEngine::block_view(std::size_t offset, std::int64_t elements) const {
-  if (!scratch_) return {};
-  return {.buffer = scratch_->handle(),
-          .offset = offset,
-          .size = static_cast<VkDeviceSize>(elements) * block_bytes_};
-}
-
 // --- Enregistrement des trois noyaux ---
 
 Done record_rife_fused_entry(PipelineCache& pipelines, Recorder& recorder, const kernels::RifeFusedPlan& plan,
                              int height, int width, const BufferView& input, const BufferView& encode,
-                             const BufferView& x0, Precision blocks) {
+                             const BufferView& x0) {
   const kernels::FusedDims x = kernels::rife_fused_x(plan, 0, height, width);
   const EntryPush push{u32(height), u32(width), u32(plan.reduce[0]), u32(x.height), u32(x.width)};
   const std::array buffers{input, encode, x0};
-  return detail::run(pipelines, recorder, "rife_fused_entry", blocks, {}, buffers, {}, detail::bytes_of(push),
+  return detail::run(pipelines, recorder, "rife_fused_entry", Precision::F16, {}, buffers, {},
+                     detail::bytes_of(push),
                      {detail::groups_for(u32(x.width)), detail::groups_for(u32(x.height)), 1});
 }
 
 Done record_rife_fused_glue(PipelineCache& pipelines, Recorder& recorder, const kernels::RifeFusedPlan& plan,
                             int height, int width, int k, const BufferView& input, const BufferView& encode,
-                            const BufferView& xk, std::span<const BufferView> y, Precision blocks) {
+                            const BufferView& xk, std::span<const BufferView> y) {
   if (k < 1 || k >= plan.blocks || y.size() < static_cast<std::size_t>(k))
     return refuse(RefusalCode::InputMismatch,
                   std::format("RIFE fusionné : colle du bloc {} sans ses sorties", k));
@@ -228,20 +212,20 @@ Done record_rife_fused_glue(PipelineCache& pipelines, Recorder& recorder, const 
     push.yw[i] = u32(dims.width);
     push.scale[i] = u32(plan.reduce[source]);
   }
-  return detail::run(pipelines, recorder, "rife_fused_glue", blocks, {}, buffers, {}, detail::bytes_of(push),
+  return detail::run(pipelines, recorder, "rife_fused_glue", Precision::F16, {}, buffers, {},
+                     detail::bytes_of(push),
                      {detail::groups_for(u32(x.width)), detail::groups_for(u32(x.height), 8), 1});
 }
 
 Done record_rife_fused_finish(PipelineCache& pipelines, Recorder& recorder,
                               const kernels::RifeFusedPlan& plan, int height, int width, bool motion,
                               const BufferView& input, const BufferView& x_last, const BufferView& y_last,
-                              const BufferView& first, const BufferView& mask, kernels::RifeWarp warp,
-                              Precision blocks) {
+                              const BufferView& first, const BufferView& mask, kernels::RifeWarp warp) {
   const kernels::FusedDims y = kernels::rife_fused_y(plan, plan.blocks - 1, height, width);
   const FinishPush push{u32(height), u32(width), u32(y.height), u32(y.width)};
   const std::array buffers{input, x_last, y_last, first, motion ? mask : first};
   const std::array constants{motion ? 1U : 0U, !motion && warp == kernels::RifeWarp::CatmullRom ? 1U : 0U};
-  return detail::run(pipelines, recorder, "rife_fused_finish", blocks, constants, buffers, {},
+  return detail::run(pipelines, recorder, "rife_fused_finish", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
                      {detail::groups_for(u32(width)), detail::groups_for(u32(height)), 1});
 }
@@ -317,7 +301,7 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_entry
   if (auto ok = record_rife_fused_entry(
           pipelines_, *recorder, plan_, height_, width_, input,
           scratch(layout_.encode, kFusedEncodePlanes * plane),
-          block_view(layout_.x[0], kernels::rife_fused_x(plan_, 0, height_, width_).elements()), blocks());
+          scratch(layout_.x[0], kernels::rife_fused_x(plan_, 0, height_, width_).elements()));
       !ok) {
     return std::unexpected(ok.error());
   }
@@ -332,13 +316,13 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_glue(
   std::vector<BufferView> y;
   y.reserve(static_cast<std::size_t>(k));
   for (int s = 0; s < k; ++s)
-    y.push_back(block_view(layout_.y[static_cast<std::size_t>(s)],
-                           kernels::rife_fused_y(plan_, s, height_, width_).elements()));
+    y.push_back(scratch(layout_.y[static_cast<std::size_t>(s)],
+                        kernels::rife_fused_y(plan_, s, height_, width_).elements()));
   const auto i = static_cast<std::size_t>(k);
   if (auto ok = record_rife_fused_glue(
           pipelines_, *recorder, plan_, height_, width_, k, input,
           scratch(layout_.encode, kFusedEncodePlanes * plane),
-          block_view(layout_.x[i], kernels::rife_fused_x(plan_, k, height_, width_).elements()), y, blocks());
+          scratch(layout_.x[i], kernels::rife_fused_x(plan_, k, height_, width_).elements()), y);
       !ok) {
     return std::unexpected(ok.error());
   }
@@ -353,9 +337,9 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_finis
   const auto i = static_cast<std::size_t>(last);
   if (auto ok = record_rife_fused_finish(
           pipelines_, *recorder, plan_, height_, width_, motion_, input,
-          block_view(layout_.x[i], kernels::rife_fused_x(plan_, last, height_, width_).elements()),
-          block_view(layout_.y[i], kernels::rife_fused_y(plan_, last, height_, width_).elements()),
-          outputs[0], motion_ ? outputs[1] : outputs[0], warp_, blocks());
+          scratch(layout_.x[i], kernels::rife_fused_x(plan_, last, height_, width_).elements()),
+          scratch(layout_.y[i], kernels::rife_fused_y(plan_, last, height_, width_).elements()), outputs[0],
+          motion_ ? outputs[1] : outputs[0], warp_);
       !ok) {
     return std::unexpected(ok.error());
   }
@@ -445,8 +429,8 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::
     if (auto ok = queue.submit(*(*glue)->steps[i]); !ok) return ok;  // entrée du bloc k
     const kernels::FusedDims x = kernels::rife_fused_x(plan_, k, height_, width_);
     const kernels::FusedDims y = kernels::rife_fused_y(plan_, k, height_, width_);
-    if (auto ok = run_net(*pieces_[i + 1], block_view(layout_.x[i], x.elements()),
-                          block_view(layout_.y[i], y.elements()));
+    if (auto ok = run_net(*pieces_[i + 1], scratch(layout_.x[i], x.elements()),
+                          scratch(layout_.y[i], y.elements()));
         !ok) {
       return ok;
     }

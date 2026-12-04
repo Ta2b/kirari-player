@@ -99,6 +99,10 @@ struct TunerOptions {
   // Après un sondage de chaque candidat (une passe), seuls ceux à moins de ce facteur du plus
   // rapide sont mesurés en entier.
   double keep_within = 2.0;
+  // La porte stricte (BuildRequest::strict) : les variantes à précision réduite sans jumeau aux sommes en
+  // float (tout low_precision sauf coopmat_acc16) ne se mesurent pas. La porte les remplacerait par le noyau
+  // de référence de leur couche : un Winograd FP16 refusé devenait un noyau direct trois fois plus lent.
+  bool strict = false;
 };
 
 // Une mesure : le choix et sa médiane, en microsecondes par exécution du nœud.
