@@ -211,6 +211,16 @@ std::optional<std::int64_t> SubtitleTrack::step_us(std::int64_t now_us, int move
   return std::int64_t{shift_ms} * 1000 - now_us % 1000;
 }
 
+std::vector<SubtitleTrack::EventSpan> SubtitleTrack::event_spans() const {
+  std::vector<EventSpan> out;
+  out.reserve(static_cast<std::size_t>(track_->n_events));
+  for (int i = 0; i < track_->n_events; ++i) {
+    const ASS_Event& event = track_->events[i];
+    out.push_back({.start_us = event.Start * 1000, .end_us = (event.Start + event.Duration) * 1000});
+  }
+  return out;
+}
+
 int SubtitleTrack::event_count() const {
   return track_->n_events;
 }

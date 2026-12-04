@@ -126,6 +126,8 @@ class Pipeline {
   const media::TrackInfo* track_info(int track) const;
   // Le SelectTrack d'une piste du menu : du conteneur, ou un fichier à côté de la vidéo.
   std::expected<subs::SelectTrack, Refusal> subtitle_select(int index) const;
+  // La piste choisie au menu, et son fichier quand elle est externe (le calage sur l'audio le lit).
+  void show_subtitles(std::optional<int> index);
   // Les polices jointes vers subs, et l'annonce de celles qu'écarte le plafond (A17-09).
   void send_fonts(AttachedFonts fonts);
   // Les étapes de open() : choix des pistes, audio, sous-titres.
