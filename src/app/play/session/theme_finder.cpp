@@ -86,7 +86,7 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   };
   if (!pair.first.opening && !stop.stop_requested() && read_my_middle())
     complete_from_middle(pair, *mine, *theirs, *my_middle, true, stop);
-  publish(pair.first);
+  publish(pair.first, true, false);
   if (auto tail = read_episode_tail(file_, *mine, stop, &late_frames_); !tail)
     return failed(tail.error(), file_);
   mine_ = *mine;
@@ -108,10 +108,15 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   return pair.first;
 }
 
-void ThemeFinder::publish(const EpisodeThemes& themes) {
-  if (!themes.opening && !themes.ending) return;
-  log_channel("app")->info("génériques déjà trouvés : opening {}, ending {}", span_text(themes.opening),
-                           span_text(themes.ending));
+void ThemeFinder::publish(const EpisodeThemes& themes, bool keep, bool finished) {
+  if (!themes.opening && !themes.ending && !finished) return;
+  if (keep) {
+    // Gardé dès qu'il est trouvé : une vidéo fermée puis rouverte ne cherche pas une seconde fois.
+    log_channel("app")->info("génériques trouvés : opening {}, ending {}", span_text(themes.opening),
+                             span_text(themes.ending));
+    if (auto kept = remember_themes(store_, file_, themes, finished); !kept)
+      log_channel("app")->warn("génériques : {}", kept.error().detail);
+  }
   const std::scoped_lock lock(mutex_);
   found_ = themes;
 }
@@ -171,11 +176,18 @@ bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal
 }
 
 void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem::path> neighbour) {
-  std::optional<EpisodeThemes> themes = cached_themes(store_, file_);
+  // Un épisode rouvert reprend ce qui a été gardé, même à moitié (la vidéo fermée avant la fin de la
+  // recherche) : il est dit tout de suite, et seul ce qui manque se cherche encore.
+  const std::optional<CachedThemes> cached = cached_search(store_, file_);
+  std::optional<EpisodeThemes> themes = cached ? std::optional<EpisodeThemes>(cached->themes) : std::nullopt;
+  if (themes) publish(*themes, false);
   bool fresh = false;
-  if (!themes && sources_.compare && neighbour) {
-    themes = compare(stop, *neighbour);
-    fresh = themes.has_value();
+  if ((!cached || !cached->finished) && sources_.compare && neighbour && !stop.stop_requested()) {
+    if (const std::optional<EpisodeThemes> compared = compare(stop, *neighbour)) {
+      EpisodeThemes merged = themes.value_or(EpisodeThemes{});
+      fresh = fill(merged, *compared) || !themes;
+      themes = merged;
+    }
   }
   const bool online = sources_.aniskip || sources_.animethemes;
   if (online && duration_us_ > 0 && (!themes || !complete(*themes)) && !stop.stop_requested()) {
@@ -187,11 +199,7 @@ void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem
     }
   }
   if (!themes || stop.stop_requested()) return;
-  if (fresh)
-    if (auto kept = remember_themes(store_, file_, *themes); !kept)
-      log_channel("app")->warn("génériques : {}", kept.error().detail);
-  const std::scoped_lock lock(mutex_);
-  found_ = themes;
+  if (fresh || (cached && !cached->finished)) publish(*themes, true, true);
 }
 
 }  // namespace kirari::app::play
