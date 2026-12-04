@@ -1,0 +1,17 @@
+# tools/span/quantize_span.py : SPAN INT8 dérivé des poids d'AnimeJaNai (CC BY-NC-SA 4.0).
+format = "kirari-span-int8-v2"
+source = "2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
+source_sha256 = "7b804d87320f37b7269d6e27796046fbd975e95e2aa1f65d5557f52a36282716"
+model_sha256 = "665b9920dd6cd3bb9359bf43ab30b55771ad1f962fdb5e0a7ffe224843cd9507"
+quantizer = "onnxruntime 1.32.0"
+method = "entropy"
+qdq_nodes = 101
+calibration_images = 52
+calibration_crops = 128
+calibration_crop = 256
+corpus_sha256 = "a9caacfdb64a2bcd076d430963c1baa527275afad6238e0568980b8551011859"
+validation_images = 12
+validation_size = "960x540"
+psnr_mean_db = 38.8308
+psnr_worst_db = 37.0721
+ssim_worst = 0.9459
