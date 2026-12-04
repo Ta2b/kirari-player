@@ -23,10 +23,7 @@ void folder_field(const char* id, std::string& value, FolderField& folder);
 
 // Vidéo > Général, l'encadré Moteur : le moteur des réseaux (draft : choisi et pas encore appliqué, rien :
 // celui en service ; le pied du panneau pousse UseEngine à « Appliquer ») et la carte de la lecture (gpu).
-// native_cuda : « Toujours utiliser CUDA natif » sous TensorRT (play.toml, experimental.rife_cuda_direct, clé
-// gardée pour les anciens fichiers).
-void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft, std::string& gpu,
-                    bool& native_cuda);
+void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft, std::string& gpu);
 // Vidéo > Général > Avancé : le verdict des noyaux CUDA (kernel_check, sous CUDA seulement) et les moteurs
 // construits. La précision sous Vulkan est dans Agrandissement > Avancé (vulkan_precision).
 void engines_advanced(const SettingsChoices& choices, bool& kernel_check);

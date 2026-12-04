@@ -58,11 +58,8 @@ constexpr std::array kSettingsPages{
     Entry{"Run the calibration", "Lancer la calibration"},
     Entry{"Run the calibration again", "Refaire la calibration"},
     Entry{"SPAN: {} in FP16 · RIFE: {}", "SPAN : {} en FP16 · RIFE : {}"},
-    Entry{"Testing settings on a very demanding sequence: 5 minutes, up to 40 with TensorRT (it builds its "
-          "engines).",
-          "Essai des réglages sur une séquence très éprouvante : 5 minutes, jusqu'à 40 avec TensorRT (il "
-          "construit "
-          "ses moteurs)."},
+    Entry{"Testing settings on a very demanding sequence: about 5 minutes.",
+          "Essai des réglages sur une séquence très éprouvante : environ 5 minutes."},
     Entry{"The calibration failed: {}", "La calibration a échoué : {}"},
     Entry{"holds", "tient"},
     Entry{"unknown", "inconnu"},
@@ -341,21 +338,6 @@ constexpr std::array kSettingsPages{
           "La première fois qu'un modèle s'ouvre à une taille donnée, son image est comparée à la "
           "référence du moteur Vulkan. Si nos noyaux CUDA donnent une image fausse sur cette carte, "
           "Vulkan prend le relais. Recommandé : activé."},
-    Entry{"Always use native CUDA", "Toujours utiliser CUDA natif"},
-    Entry{
-        "RIFE, DistilDRBA and GMFSS already run on our own CUDA kernels. Without this option, "
-        "the player still builds the TensorRT plans of these models the first time (a few "
-        "minutes per model and size): it compares our kernels against them when loading and "
-        "falls back on them if our kernels are refused. With it, the weights go straight "
-        "into our kernels: no build, no waiting at first launch, but no TensorRT fallback "
-        "either. DistilDRBA needs Balanced precision.",
-        "RIFE, DistilDRBA et GMFSS tournent déjà sur nos propres noyaux CUDA. Sans cette option, le lecteur "
-        "construit quand même les plans TensorRT de ces modèles la première fois (quelques minutes par "
-        "modèle "
-        "et par taille) : il s’en sert au chargement pour vérifier nos noyaux, et comme secours si nos "
-        "noyaux "
-        "sont refusés. Avec elle, les poids vont directement dans nos noyaux : aucune construction, aucune "
-        "attente au premier lancement, mais plus de secours TensorRT. DistilDRBA demande le cran Équilibre."},
     Entry{"Surface white", "Blanc des surfaces"},
     Entry{"Saturation", "Saturation"},
     Entry{"Scaler", "Filtre"},

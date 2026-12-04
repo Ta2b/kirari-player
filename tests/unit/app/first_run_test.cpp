@@ -105,7 +105,7 @@ TEST_CASE("Commencer écrit des moteurs valides pour settings.toml", "[app][firs
   CHECK(core::validate_settings(all).has_value());
   CHECK(std::ranges::contains(all.chosen_engines, core::EngineId::Cuda));
   CHECK(all.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda);
-  CHECK(chosen_line(all) == "Vulkan, TensorRT");
+  CHECK(chosen_line(all) == "Vulkan, CUDA");
 
   // Décocher TensorRT : Vulkan seul, toujours valide.
   for (EngineRow& row : view.engines) {
@@ -193,21 +193,21 @@ TEST_CASE("Résumé : la ligne Moteurs, et le moteur recommandé qui n'est pas p
   EngineRow trt{.offer = {.id = kirari::core::EngineId::Cuda}, .usable = true, .chosen = true};
   const auto both = engines_summary({vulkan, trt});
   REQUIRE(both.size() == 1);
-  CHECK(both[0].find("TensorRT") != std::string::npos);
+  CHECK(both[0].find("CUDA") != std::string::npos);
   // Le moteur recommandé pour la carte laissé décoché : dit, la lecture prendrait l'autre (A25-02).
   trt.chosen = false;
   CHECK(engines_summary({vulkan, trt}).size() == 1);  // sans badge Recommandé : rien à dire
   trt.offer.badges = {kirari::core::Badge::Recommended};
   const auto unchecked = engines_summary({vulkan, trt});
   REQUIRE(unchecked.size() == 2);
-  CHECK(unchecked[0].find("TensorRT") == std::string::npos);
-  CHECK(unchecked[1].find("TensorRT") != std::string::npos);
+  CHECK(unchecked[0].find("CUDA") == std::string::npos);
+  CHECK(unchecked[1].find("CUDA") != std::string::npos);
   trt.usable = false;  // pas installable ici : rien à cocher, mais la raison se lit (A25-13)
   CHECK(engines_summary({vulkan, trt}).size() == 1);
   trt.status = "NVIDIA driver 580 or newer required, you have 575.02";
   const auto locked = engines_summary({vulkan, trt});
   REQUIRE(locked.size() == 2);
-  CHECK(locked[1].find("TensorRT") != std::string::npos);
+  CHECK(locked[1].find("CUDA") != std::string::npos);
   CHECK(locked[1].find("575.02") != std::string::npos);
 }
 

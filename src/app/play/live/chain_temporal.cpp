@@ -233,7 +233,7 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
       break;
   }
   // CUDA natif : plus de graphe TensorRT en secours, la lecture continue sans stabilisation.
-  if (tensorrt && settings.experimental.rife_cuda_direct) {
+  if (tensorrt) {
     log->warn(
         "stabilisation temporelle fusionnée refusée, sans secours TensorRT en CUDA natif : lecture sans "
         "elle");

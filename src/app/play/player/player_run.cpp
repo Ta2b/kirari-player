@@ -200,7 +200,7 @@ void announce_start(Player& p, std::int64_t start_us, std::int64_t duration_us) 
     p.resumed = false;
   }
   if (take_single_lane_notice())
-    p.ui.controls().notify(i18n::ui_tr("TensorRT: one compute lane, not enough free video memory"),
+    p.ui.controls().notify(i18n::ui_tr("CUDA: one compute lane, not enough free video memory"),
                            host_now_us());
 }
 

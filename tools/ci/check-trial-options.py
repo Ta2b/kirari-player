@@ -22,7 +22,6 @@ REGISTRY = "src/app/play/player/trial_options.h"
 SETTINGS = "src/app/play/settings/settings.h"
 NOT_TRIALS = {
     "effect_glow",  # « Enhance local glows » : un réglage du menu Couleur, pas un essai
-    "rife_cuda_direct",  # « Toujours utiliser CUDA natif » : un réglage de Vidéo > Général, sous CUDA
 }
 BENCH_ENV = re.compile(r'getenv\("(KIRARI_AB_\w+)"\)')
 ENTRY = re.compile(r'\{"([^"]+)",\s*Trial::(\w+),\s*"([^"]*)",\s*"([^"]*)"\}')
