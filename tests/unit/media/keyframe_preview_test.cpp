@@ -92,19 +92,22 @@ TEST_CASE("les vignettes d'une vraie vidéo suivent l'instant demandé", "[media
       write_bench_clip(file, BenchClipSpec{.width = 640, .height = 360, .fps = 24, .seconds = 12});
   INFO((written ? std::string() : written.error().detail));
   REQUIRE(written);
-  auto previews = KeyframePreview::open(file, 160);
-  INFO((previews ? std::string() : previews.error().detail));
-  REQUIRE(previews);
-  std::int64_t last = -1;
-  for (const std::int64_t target : {0LL, 4'000'000LL, 9'000'000LL}) {
-    const auto preview = previews->at(target);
-    INFO((preview ? std::string() : preview.error().detail));
-    REQUIRE(preview);
-    CHECK(preview->width == 160);
-    CHECK(preview->height == 90);
-    CHECK(preview->pts_us <= target);  // l'image clé qui précède
-    CHECK(preview->pts_us >= last);
-    last = preview->pts_us;
+  {
+    // Le lecteur de vignettes se ferme avant remove : Windows refuse d'effacer un fichier ouvert.
+    auto previews = KeyframePreview::open(file, 160);
+    INFO((previews ? std::string() : previews.error().detail));
+    REQUIRE(previews);
+    std::int64_t last = -1;
+    for (const std::int64_t target : {0LL, 4'000'000LL, 9'000'000LL}) {
+      const auto preview = previews->at(target);
+      INFO((preview ? std::string() : preview.error().detail));
+      REQUIRE(preview);
+      CHECK(preview->width == 160);
+      CHECK(preview->height == 90);
+      CHECK(preview->pts_us <= target);  // l'image clé qui précède
+      CHECK(preview->pts_us >= last);
+      last = preview->pts_us;
+    }
   }
   std::filesystem::remove(file);
 }
