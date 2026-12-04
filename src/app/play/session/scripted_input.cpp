@@ -49,6 +49,22 @@ void press(const std::string& name, SDL_Window* window) {
     SDL_PushEvent(&drop);
     return;
   }
+  if (name.starts_with("size=")) {  // la fenêtre redimensionnée, en pixels de fenêtre (banc de l'interface)
+    const std::string_view text = std::string_view(name).substr(5);
+    const std::size_t cross = text.find('x');
+    int w = 0;
+    int h = 0;
+    if (cross == std::string_view::npos ||
+        core::from_chars(text.data(), text.data() + cross, w).ec != std::errc{} ||
+        core::from_chars(text.data() + cross + 1, text.data() + text.size(), h).ec != std::errc{} || w <= 0 ||
+        h <= 0) {
+      log_channel("app")->warn("--keys : taille illisible « {} »", name);
+      return;
+    }
+    log_channel("app")->info("--keys : fenêtre en {}x{}", w, h);
+    SDL_SetWindowSize(window, w, h);
+    return;
+  }
   if (name.starts_with("wheel=")) {
     int notches = 0;
     const std::string_view text = std::string_view(name).substr(6);

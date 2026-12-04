@@ -41,6 +41,7 @@ constexpr std::array<Column, kStatsColumns> kColumns{{
     {"visible_us", [](const PresentRecord& r) { return number(r.visible_us); }},
     {"vsync_k", [](const PresentRecord& r) { return number(r.vsync_k); }},
     {"level", [](const PresentRecord& r) { return r.level; }},
+    {"input_us", [](const PresentRecord& r) { return number(r.input_us); }},
 }};
 
 }  // namespace
