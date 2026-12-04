@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "app/play/engines/backend_library.h"
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "app/play/live/stage_fallback.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player_engines.h"
@@ -123,8 +123,8 @@ struct ChainEngines {
   // 1), l'écran et l'export y posent les shaders. span_list : la liste du menu, que model ne porte pas alors.
   std::optional<render::Anime4kChoice> anime4k;
   std::optional<ModelChoice> span_list;
-  std::optional<SpanInt8> span_int8;  // sa variante INT8, construite à sa place (span_int8.h)
-  int factor = 1;                     // kSpanFactor avec SPAN
+  std::optional<SpanVariant> span_variant;  // sa variante INT8, construite à sa place (span_variants.h)
+  int factor = 1;                           // kSpanFactor avec SPAN
   int order_factor = 0;  // le facteur qui décide l'ordre du warp et de SPAN (0 : inconnu, en Auto)
   // La forme de cette ouverture (anneau, ordre du warp) et ses mesures : ce qu'un réglage changé en direct
   // doit retrouver, sinon la chaîne se rouvre (chain_shape.h).

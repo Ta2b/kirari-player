@@ -17,7 +17,7 @@
 namespace kirari::gpu::vk::net {
 
 // La version du graphe d'un paquet : à augmenter à chaque changement de package_model ; elle entre dans
-// BackendCaps::span_fp8_kernels (les reçus d'un autre graphe se refont, app/play/engines/span_int8.cpp).
+// BackendCaps::span_fp8_kernels (les reçus d'un autre graphe se refont, app/play/engines/span_variants.cpp).
 inline constexpr int kSpan8GraphVersion = 1;
 
 // L'extension d'un paquet : « .span8 ».

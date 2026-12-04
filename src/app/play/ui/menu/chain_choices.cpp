@@ -8,7 +8,7 @@
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/gmfss_model.h"
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_stats.h"
@@ -57,7 +57,6 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
   const double source_fps = fps_of(video.frame_rate);
   const PlaceboScreen& out = p.screen;
   const bool rife_loaded = c.interpolates();
-  const bool fp8_engine = c.backend && c.backend->capabilities().fp8;
   const std::optional<DrbaModel> drba_file = find_distil_drba(c.model_places);
   const bool gmfss_supported = c.backend && c.backend->capabilities().gmfss;
   GmfssMenuProbe probe;
@@ -80,8 +79,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
       .display_oled = p.display && p.display->oled,
       .rife_available = c.rife_model.has_value() || c.drba_found,
       .span_tiers =
-          span ? span_tiers(span->path, paths::derived_models(p.paths), fp8_engine,
-                            c.backend && c.backend->capabilities().span_fp8_cutlass,
+          span ? span_tiers(span->path, c.backend && c.backend->capabilities().span_fp8_cutlass,
                             p.options.span_native && c.backend && c.backend->capabilities().span_fp16_cutlass)
                : TierSupport{},
       .rife_tiers = c.rife_choice ? sibling_tiers(c.rife_choice->path) : TierSupport{},

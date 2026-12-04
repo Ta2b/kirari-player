@@ -75,7 +75,7 @@ kirari_add_module(app
     play/engines/engine_vendor.cpp play/engines/engine_versions.cpp play/engines/gmfss_model.cpp
     play/engines/prebuilt_bundle.cpp play/engines/release_refresh.cpp play/engines/span_auto.cpp
     play/engines/span_commit.cpp play/engines/span_derive.cpp play/engines/span_fp16_engine.cpp
-    play/engines/span_int8.cpp play/engines/temporal_fix_model.cpp
+    play/engines/span_variants.cpp play/engines/temporal_fix_model.cpp
     # bench/ : la calibration
     play/bench/auto_bench.cpp play/bench/auto_bench_run.cpp play/bench/bench_events.cpp play/bench/bench_steps.cpp
     play/bench/machine_calibration.cpp

@@ -400,7 +400,7 @@ SpanVariantCaps span_loading_caps(const Player& p, const gpu::BackendCaps& caps,
     if (p.options.span_native && !native && caps.name == "tensorrt")
       log_channel("app")->info("SPAN natif : pas sur ce moteur, cette carte ou ce modèle, TensorRT FP16");
   }
-  return {.cutlass = cutlass, .native16 = native, .fp8 = caps.fp8, .int8 = caps.int8};
+  return {.cutlass = cutlass, .native16 = native};
 }
 
 namespace {
