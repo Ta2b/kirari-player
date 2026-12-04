@@ -12,6 +12,7 @@
 #include "gpu/vulkan/backend/net/conv_dot4.h"
 #include "gpu/vulkan/backend/net/conv_low_bit.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
+#include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/params.h"
@@ -98,16 +99,20 @@ using detail::add_low_bit_candidates;
 using detail::conv_constants;
 using detail::ConvConstants;
 using detail::grid_scale;
+using detail::kMatrix;
+using detail::kMatrixAcc16;
 using detail::low_bit_eligible;
 using detail::low_bit_grid;
+using detail::matrix_halo_step_channels;
+using detail::matrix_step_channels;
 using detail::matrix_subgroup;
+using detail::matrix_tiles;
+using detail::MatrixTuning;
 using detail::result_desc;
 using detail::space_constants;
 
 constexpr std::string_view kDirect = "direct";
 constexpr std::string_view kPacked = "direct_f16p";
-constexpr std::string_view kMatrix = "coopmat";
-constexpr std::string_view kMatrixAcc16 = "coopmat_acc16";     // sommes en float16
 constexpr std::string_view kWinograd = "winograd";             // F(2×2, 3×3)
 constexpr std::uint32_t kMaxSplit = 8;                         // tranches de K au plus (V1)
 constexpr std::uint64_t kSplitMaxPixels = 256ULL * 256ULL;     // découpe de K proposée jusque-là
@@ -139,30 +144,6 @@ std::uint32_t groups_of(const lower::Node& node) {
   if (const auto* a = std::get_if<lower::ConvTransposeAttrs>(&node.attrs))
     return static_cast<std::uint32_t>(a->group);
   return 1;
-}
-
-// Tuiles de 16 canaux de sortie de la variante coopmat.
-std::uint32_t matrix_tiles(std::uint32_t cout) {
-  return div_up(cout, 16);
-}
-
-// Canaux d'entrée par étape : le plus grand de 64, 32, 16 qui divise cinp et tient en mémoire
-// partagée. Moins d'étapes, moins de barrières.
-std::uint32_t matrix_step_channels(std::uint32_t cinp, std::uint32_t subgroups, std::uint32_t tm,
-                                   std::uint32_t np, std::uint32_t max_shared) {
-  for (const std::uint32_t kc : {64U, 32U}) {
-    if (cinp % kc == 0 && detail::matrix_shared_bytes(subgroups, tm, kc, np) <= max_shared) return kc;
-  }
-  return 16;
-}
-
-// Variante à halo : le plus grand de 64, 32, 16 qui divise cinp et dont les deux fenêtres tiennent.
-std::uint32_t matrix_halo_step_channels(std::uint32_t cinp, std::uint32_t subgroups, std::uint32_t hpix,
-                                        std::uint32_t max_shared) {
-  for (const std::uint32_t kc : {64U, 32U}) {
-    if (cinp % kc == 0 && detail::matrix_halo_shared_bytes(subgroups, kc, hpix) <= max_shared) return kc;
-  }
-  return 16;
 }
 
 // Forme calculée par une Conv avant son DepthToSpace fondu (dims sinon).
@@ -221,6 +202,17 @@ std::vector<std::byte> replicated_bias(const std::vector<std::byte>& row, std::u
   constexpr std::uint16_t kOne = 0x3C00;  // 1.0 en float16
   for (std::size_t i = 0; i < 16; ++i) std::memcpy(out.data() + (16 * line) + ((i * 17) * 2), &kOne, 2);
   return out;
+}
+
+// Ce qu'un réglage coopmat a d'impossible en lui-même, vide s'il tient : bornes de tm et des sous-groupes,
+// drapeaux à 0 ou 1, épilogue en registres là où il convient (no_direct : sommes float16 ou nœud qui ne le
+// permet pas), halo sans B partagée, poids par tuiles en sommes float16 ou float seulement.
+std::string_view matrix_tuning_problem(const MatrixTuning& t, bool no_direct) {
+  if (t.tm < 1 || t.subgroups < 1 || t.shared_b > 1 || t.tiled_b > 1)
+    return "réglage coopmat hors de ses bornes";
+  if (t.direct > 1 || (t.direct == 1 && no_direct)) return "épilogue en registres impossible pour ce nœud";
+  if (t.halo > 1 || (t.halo == 1 && t.shared_b != 0)) return "tuiles à halo hors de leurs bornes";
+  return {};
 }
 
 // Winograd F(2×2, 3×3) (net_conv_wino.glsl) : Conv 3 × 3 de pas 1 sans dilatation ni groupes,
@@ -289,83 +281,15 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
   std::vector<KernelChoice> matrix;
   const bool conv = node.op == lower::OpKind::Conv;
   if (conv && matrix_eligible(graph, node, target)) {
-    const std::uint32_t tiles = matrix_tiles(static_cast<std::uint32_t>(result[1]));
-    // 8 sous-groupes (256 invocations en wave32) : les grandes images des RDNA4 et des Ada.
-    // Troisième réglage à 1 : B de chaque étape copiée en mémoire partagée une fois pour tout le
-    // groupe, plutôt que lue par chaque sous-groupe dans le tampon des poids.
-    const std::uint64_t pixels =
-        static_cast<std::uint64_t>(result[2]) * static_cast<std::uint64_t>(result[3]);
-    // 16 sous-groupes et tm 8 en fin de liste : la mémoire partagée plus grande des RDNA 4 les
-    // permet ; l'autotuner les écarte (taille, sortie discordante) quand l'appareil ne les tient pas.
-    for (const std::uint32_t subgroups : {4U, 2U, 8U, 16U}) {
-      for (const std::uint32_t tm : {2U, 1U, 4U, 8U}) {
-        // Les groupes du dispatch (net/lower_conv.cpp, conv coopmat) tiennent dans la limite en x.
-        const std::uint64_t block = static_cast<std::uint64_t>(subgroups) * tm * 16;
-        if ((pixels + block - 1) / block > target.max_workgroup_count_x) continue;
-        if (tm * tiles > 16 || subgroups * matrix_subgroup(target) > target.max_workgroup_invocations ||
-            detail::matrix_shared_bytes(subgroups, tm, 16, 0) > target.max_shared_memory) {
-          continue;
-        }
-        matrix.push_back({.variant = std::string(kMatrix), .tuning = {tm, subgroups}});
-        if (tm == 2 && detail::matrix_shared_bytes(subgroups, tm, 16, tiles * 16) <= target.max_shared_memory)
-          matrix.push_back({.variant = std::string(kMatrix), .tuning = {tm, subgroups, 1}});
-        if (target.matrix_f16_acc)
-          matrix.push_back({.variant = std::string(kMatrixAcc16), .tuning = {tm, subgroups}});
-      }
-    }
-    // Tuiles 2D avec halo (cinquième réglage à 1) : Conv de pas 1 à plusieurs prises, B lue dans le
-    // tampon ; en fin de liste, comme l'épilogue en registres, que l'autotuner seul retient.
+    const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
     const auto win = conv_window(graph, node);
-    if (win && win->sh == 1 && win->sw == 1 && win->kh * win->kw > 1) {
-      const auto height = static_cast<std::uint32_t>(result[2]);
-      const auto wide = static_cast<std::uint32_t>(result[3]);
-      const std::size_t count = matrix.size();
-      for (std::size_t i = 0; i < count; ++i) {
-        if (matrix[i].tuning.size() > 2) continue;  // B partagée
-        const std::uint32_t tm = matrix[i].tuning[0];
-        const std::uint32_t subgroups = matrix[i].tuning[1];
-        const std::uint32_t hpix =
-            detail::matrix_halo_pixels(subgroups * tm, win->kh, win->kw, win->dh, win->dw);
-        if (div_up(wide, 16) > target.max_workgroup_count_x || div_up(height, subgroups * tm) > kMaxGroups ||
-            detail::matrix_halo_shared_bytes(subgroups, 16, hpix) > target.max_shared_memory) {
-          continue;
-        }
-        KernelChoice c = matrix[i];
-        c.tuning = {tm, subgroups, 0, 0, 1};
-        matrix.push_back(std::move(c));
-      }
-    }
-    // Épilogue en registres (quatrième réglage à 1, sommes en float) : en fin de liste, l'autotuner seul
-    // les retient ; sans lui, la première variante reste celle par la mémoire partagée.
-    if (direct_epilogue_eligible(graph, node)) {
-      const std::size_t count = matrix.size();
-      for (std::size_t i = 0; i < count; ++i) {
-        if (matrix[i].variant != kMatrix) continue;  // sommes en float seulement
-        KernelChoice c = matrix[i];
-        c.tuning.resize(std::max<std::size_t>(c.tuning.size(), 4), 0);
-        c.tuning[3] = 1;
-        matrix.push_back(std::move(c));
-      }
-    }
-    // Canaux découpés sur la grille (sixième réglage : tuiles de 16 canaux par groupe, V1) : des
-    // tuiles de pixels plus hautes (tm) là où toutes les tuiles de canaux d'un groupe ne
-    // tiendraient pas ; en fin de liste, pour l'autotuner seul.
-    for (const std::uint32_t ntg : {2U, 4U, 8U}) {
-      if (ntg >= tiles || tiles % ntg != 0) continue;
-      const std::uint64_t z = static_cast<std::uint64_t>(result[0]) * (tiles / ntg);
-      if (z > kMaxGroups) continue;
-      for (const std::uint32_t subgroups : {2U, 4U, 8U}) {
-        for (const std::uint32_t tm : {2U, 4U, 8U}) {
-          const std::uint64_t block = static_cast<std::uint64_t>(subgroups) * tm * 16;
-          if (tm * ntg > 16 || (pixels + block - 1) / block > target.max_workgroup_count_x ||
-              subgroups * matrix_subgroup(target) > target.max_workgroup_invocations ||
-              detail::matrix_shared_bytes(subgroups, tm, 16, 0) > target.max_shared_memory) {
-            continue;
-          }
-          matrix.push_back({.variant = std::string(kMatrix), .tuning = {tm, subgroups, 0, 0, 0, ntg}});
-        }
-      }
-    }
+    detail::add_matrix_candidates(
+        target,
+        {.result = result,
+         .cinp = x.dims.size() == 4 ? static_cast<std::uint32_t>((x.dims[1] + 15) / 16 * 16) : 16U,
+         .window = win ? std::optional<Window>(*win) : std::nullopt,
+         .direct_epilogue = direct_epilogue_eligible(graph, node)},
+        matrix);
   }
   if (target.matrix_first) std::swap(out, matrix);
   const bool packed = conv && !quantized(node) && target.f16_math && target.f16_storage &&
@@ -556,12 +480,20 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
        {div_up(across, wg), yc.h, z});
   program_.dispatches.back().subgroup = sg;
   if (split == 1) return {};
-  const std::uint64_t outputs = static_cast<std::uint64_t>(x->desc.n) * yc.c * yc.h * yc.w;
+  return reduce_split(index, tensors, std::move(reduce_constants),
+                      {x->binding, b, slope, residual, y->binding},
+                      static_cast<std::uint64_t>(x->desc.n) * yc.c * yc.h * yc.w, split);
+}
+
+std::expected<void, Refusal> Lowerer::reduce_split(std::size_t index, std::span<const Bound> tensors,
+                                                   std::vector<std::uint32_t> constants,
+                                                   const std::array<Binding, 5>& io, std::uint64_t outputs,
+                                                   std::uint32_t split) {
   program_.scratch_bytes = std::max<std::uint64_t>(program_.scratch_bytes, outputs * split * 4);
   auto reduce = shader("net_conv_reduce", tensors);
   if (!reduce) return std::unexpected(reduce.error());
-  emit_linear(index, *reduce, std::move(reduce_constants),
-              {x->binding, scratch, b, slope, residual, y->binding}, {}, outputs);
+  emit_linear(index, *reduce, std::move(constants),
+              {io[0], Binding{.kind = BindingKind::Scratch}, io[1], io[2], io[3], io[4]}, {}, outputs);
   return {};
 }
 
@@ -573,7 +505,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   const std::optional<lower::QuantGrid> low_bit =
       low_bit_grid(choice.variant);  // FP8 ou INT8 : mêmes réglages
   if ((!acc16 && !low_bit && choice.variant != kMatrix) || choice.tuning.size() < 2 ||
-      choice.tuning.size() > (low_bit ? 3U : 6U))
+      choice.tuning.size() > (low_bit ? 3U : 8U))
     return refuse_node(RefusalCode::InputMismatch, n, "réglage coopmat incomplet");
   if (acc16 && !target_.matrix_f16_acc) {
     return refuse_node(RefusalCode::FeatureUnavailable, n, "tuiles à sommes float16 absentes du pilote");
@@ -582,16 +514,12 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
     return refuse_node(RefusalCode::FeatureUnavailable, n,
                        "matrices coopératives indisponibles pour ce nœud");
   }
-  const std::uint32_t tm = choice.tuning[0];
-  const std::uint32_t subgroups = choice.tuning[1];
-  const std::uint32_t shared_b = choice.tuning.size() >= 3 ? choice.tuning[2] : 0;  // B en mémoire partagée
-  const std::uint32_t direct = choice.tuning.size() >= 4 ? choice.tuning[3] : 0;    // épilogue en registres
-  if (direct > 1 || (direct == 1 && (acc16 || !direct_epilogue_eligible(graph_, n))))
-    return refuse_node(RefusalCode::InputMismatch, n, "épilogue en registres impossible pour ce nœud");
-  const std::uint32_t halo = choice.tuning.size() >= 5 ? choice.tuning[4] : 0;  // tuiles 2D avec halo
-  const std::uint32_t ntg = choice.tuning.size() == 6 ? choice.tuning[5] : 0;   // tuiles de canaux par groupe
-  if (halo > 1 || (halo == 1 && shared_b != 0))
-    return refuse_node(RefusalCode::InputMismatch, n, "tuiles à halo hors de leurs bornes");
+  const MatrixTuning t = detail::matrix_tuning(choice);
+  const auto [tm, subgroups, shared_b, direct, halo, ntg, split, tiled_b] = t;
+  if (const std::string_view problem =
+          matrix_tuning_problem(t, acc16 || !direct_epilogue_eligible(graph_, n));
+      !problem.empty())
+    return refuse_node(RefusalCode::InputMismatch, n, problem);
   const std::uint32_t sgs = matrix_subgroup(target_);
   const std::uint32_t wg = subgroups * sgs;
   const auto* attrs = std::get_if<lower::ConvAttrs>(&n.attrs);
@@ -603,9 +531,9 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   const std::uint32_t tiles = matrix_tiles(yc.c);
   const std::uint32_t np_shared = shared_b == 1 ? tiles * 16 : 0;
   const std::uint32_t ntw = ntg == 0 ? tiles : ntg;
-  if (ntg > tiles || (ntg != 0 && tiles % ntg != 0) || x->desc.n * (tiles / ntw) > kMaxGroups)
+  if (ntg > tiles || (ntg != 0 && tiles % ntg != 0) || x->desc.n * (tiles / ntw) * split > kMaxGroups)
     return refuse_node(RefusalCode::InputMismatch, n, "découpage des canaux hors de ses bornes");
-  if (tm < 1 || subgroups < 1 || tm * ntw > 16 || wg > target_.max_workgroup_invocations || shared_b > 1 ||
+  if (tm * ntw > 16 || wg > target_.max_workgroup_invocations ||
       detail::matrix_shared_bytes(subgroups, tm, 16, np_shared) > target_.max_shared_memory) {
     return refuse_node(RefusalCode::InputMismatch, n, "réglage coopmat hors de ses bornes");
   }
@@ -618,6 +546,11 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
                     detail::matrix_halo_shared_bytes(subgroups, 16, hpix) > target_.max_shared_memory)) {
     return refuse_node(RefusalCode::InputMismatch, n, "tuiles à halo hors de leurs bornes");
   }
+  const std::uint32_t kc =
+      halo == 1 ? matrix_halo_step_channels(ckp(x->desc), subgroups, hpix, target_.max_shared_memory)
+                : matrix_step_channels(ckp(x->desc), subgroups, tm, np_shared, target_.max_shared_memory);
+  if (!detail::matrix_split_fits(t, win->kh * win->kw * ckp(x->desc) / kc))
+    return refuse_node(RefusalCode::InputMismatch, n, "découpe de K hors de ses bornes");
 
   ConvConstants e{.act = static_cast<std::uint32_t>(attrs->epilogue.act),
                   .alpha = attrs->epilogue.alpha,
@@ -648,19 +581,10 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   const std::uint32_t pixels = yc.h * yc.w;
   const std::uint32_t bm = subgroups * tm * 16;
   std::vector<std::uint32_t> constants = conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);
-  constants.push_back(tm);
-  constants.push_back(wg);
-  constants.push_back(sgs);
-  constants.push_back(
-      halo == 1 ? matrix_halo_step_channels(ckp(x->desc), subgroups, hpix, target_.max_shared_memory)
-                : matrix_step_channels(ckp(x->desc), subgroups, tm, np_shared, target_.max_shared_memory));
+  constants.insert(constants.end(), {tm, wg, sgs, kc});
   for (const std::uint32_t c : space_constants(attrs->epilogue)) constants.push_back(c);
   constants.push_back(shared_b);
-  if (!low_bit) {
-    constants.push_back(direct);
-    constants.push_back(halo);
-    constants.push_back(ntg);
-  }
+  if (!low_bit) constants.insert(constants.end(), {direct, halo, ntg, split});
   const lower::Tensor* weights = constant_input(graph_, n, lower::kConvW);
   Binding w;
   Binding b;
@@ -675,21 +599,29 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
     w = {.kind = BindingKind::Blob, .index = add_blob(std::move(blobs->weights))};
     b = {.kind = BindingKind::Blob, .index = add_blob(std::move(blobs->bias))};
   } else {
-    w = {.kind = BindingKind::Blob, .index = add_blob(matrix_weights(*weights, ckp(x->desc), tiles * 16))};
+    w = {.kind = BindingKind::Blob,
+         .index = add_blob(tiled_b == 1 ? matrix_weights_tiled(*weights, ckp(x->desc), tiles * 16)
+                                        : matrix_weights(*weights, ckp(x->desc), tiles * 16))};
     auto bias = channel_floats(constant_input(graph_, n, lower::kConvB), yc.c);
     if (direct == 1) bias = replicated_bias(bias, tiles * 16);
     b = {.kind = BindingKind::Blob, .index = add_blob(std::move(bias))};
   }
   if (x->desc.n > kMaxGroups) return refuse_node(RefusalCode::ShapeInvalid, n, "trop d'images");
+  std::vector<Binding> bindings{x->binding, w, b, slope, residual, y->binding};
+  // Le septième binding de net_conv_coopmat.glsl : les sommes partielles de la découpe de K.
+  if (!low_bit) bindings.push_back(split > 1 ? Binding{.kind = BindingKind::Scratch} : Binding{});
   emit(index,
        low_bit ? std::string(detail::low_bit_shader(*low_bit))
-               : (acc16 ? "net_conv_coopmat_acc16" : "net_conv_coopmat_f16"),
-       std::move(constants), {x->binding, w, b, slope, residual, y->binding}, {},
+               : std::string(detail::matrix_shader(acc16, tiled_b)),
+       constants, std::move(bindings), {},
        halo == 1
            ? std::array<std::uint32_t, 3>{div_up(yc.w, 16), div_up(yc.h, rows), x->desc.n * (tiles / ntw)}
-           : std::array<std::uint32_t, 3>{div_up(pixels, bm), 1, x->desc.n * (tiles / ntw)});
+           : std::array<std::uint32_t, 3>{div_up(pixels, bm), 1, x->desc.n * (tiles / ntw) * split});
   if (sgs != target_.subgroup_size) program_.dispatches.back().subgroup = sgs;
-  return {};
+  if (split == 1) return {};
+  return reduce_split(index, tensors, detail::matrix_reduce_constants(constants, attrs->epilogue, split),
+                      {x->binding, b, slope, residual, y->binding},
+                      static_cast<std::uint64_t>(x->desc.n) * yc.c * pixels, split);
 }
 
 // --- Convolution transposée ---

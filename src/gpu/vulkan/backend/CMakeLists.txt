@@ -28,6 +28,7 @@ kirari_add_module(vk_backend
     net/lower.cpp
     net/conv_low_bit.cpp
     net/conv_m8.cpp
+    net/conv_matrix.cpp
     net/conv_dot4.cpp
     net/conv_cn_wino.cpp
     net/lower_conv.cpp
@@ -118,8 +119,12 @@ kirari_add_spirv(kirari_vk_backend
   VARIANT f16
   DEFINES KIRARI_NET_F16
   VARIANT_SHADERS ${net_shaders}
-  # Le Winograd des corps de SPAN et d'ArtCNN, un module par largeur (net/conv_cn_wino.h, kWinoChannels).
+  # La variante coopmat aux poids rangés par tuiles de 16 × 16 (net/conv_matrix.h, tuning[7]), un module à
+  # part que --profile-dispatches nomme ; le Winograd des corps de SPAN et d'ArtCNN, un module par largeur
+  # (net/conv_cn_wino.h, kWinoChannels).
   NAMED
+    "net_conv_coopmat_tb_f16|${shaders}/net_conv_coopmat_f16.comp|KIRARI_COOPMAT_TILED_B"
+    "net_conv_coopmat_tb_acc16|${shaders}/net_conv_coopmat_acc16.comp|KIRARI_COOPMAT_TILED_B"
     "net_conv_c16_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=16"
     "net_conv_c32_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=32"
     "net_conv_c48_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=48"

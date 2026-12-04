@@ -31,9 +31,9 @@ src/gpu/nvidia/nets/span/run.cpp	main	29	74
 src/gpu/span_fp8/package.cpp	kirari::gpu::span_fp8::parse	29	54
 src/gpu/vulkan/backend/io/frames.cpp	kirari::gpu::vk::VulkanKernelOps::staging_for	26	67
 src/gpu/vulkan/backend/net/alias.cpp	kirari::gpu::vk::net::Planner::slice_channels	26	24
-src/gpu/vulkan/backend/net/lower_conv.cpp	kirari::gpu::vk::net::Lowerer::conv	60	116
-src/gpu/vulkan/backend/net/lower_conv.cpp	kirari::gpu::vk::net::Lowerer::conv_matrix	60	124
-src/gpu/vulkan/backend/net/lower_conv.cpp	kirari::gpu::vk::net::candidates	95	183
+src/gpu/vulkan/backend/net/lower_conv.cpp	kirari::gpu::vk::net::Lowerer::conv	59	112
+src/gpu/vulkan/backend/net/lower_conv.cpp	kirari::gpu::vk::net::Lowerer::conv_matrix	52	124
+src/gpu/vulkan/backend/net/lower_conv.cpp	kirari::gpu::vk::net::candidates	66	114
 src/gpu/vulkan/backend/nets/drba/fused_engine.cpp	kirari::gpu::vk::DrbaFusedEngine::enqueue	29	79
 src/gpu/vulkan/backend/tune/autotune.cpp	kirari::gpu::vk::net::Autotuner::choose	34	142
 src/gpu/vulkan/backend/tune/autotune.cpp	kirari::gpu::vk::net::Autotuner::measure_with	66	204

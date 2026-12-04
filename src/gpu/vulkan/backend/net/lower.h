@@ -23,9 +23,10 @@ namespace kirari::gpu::vk::net {
 
 // Version de l'abaissement : change à chaque changement des shaders, des constantes ou du
 // rangement des poids, ou des passes du graphe (14 : entrées lues par des Conv copiées en Nhwc16, et
-// Winograd cN_wino à 16, 32 et 48 canaux, que les artefacts d'avant n'ont jamais mesuré) ; un artefact d'une
-// autre version est refusé au chargement.
-inline constexpr std::uint32_t kLoweringVersion = 14;
+// Winograd cN_wino à 16, 32 et 48 canaux, que les artefacts d'avant n'ont jamais mesuré ; 15 : coopmat aux
+// poids par tuiles et découpe de K de coopmat, un septième binding) ; un artefact d'une autre version est
+// refusé au chargement.
+inline constexpr std::uint32_t kLoweringVersion = 15;
 
 // Variantes candidates d'un nœud, la première étant celle par défaut ; une seule pour les
 // opérations sans réglage. Refus OperatorUnknown : opérateur sans noyau Vulkan.
@@ -118,6 +119,13 @@ class Lowerer {
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
+  // Découpe de K : la somme des split tranches partielles du tampon de travail et l'épilogue
+  // (net_conv_reduce, constantes de la Conv directe), après la Conv découpée ; io : {x, biais, pente,
+  // résiduel, y}.
+  std::expected<void, Refusal> reduce_split(std::size_t index, std::span<const Bound> tensors,
+                                            std::vector<std::uint32_t> constants,
+                                            const std::array<Binding, 5>& io, std::uint64_t outputs,
+                                            std::uint32_t split);
   // Variante coopmat_m8, en tuiles 8 × 16 × 16 (net/conv_m8.cpp).
   std::expected<void, Refusal> conv_matrix_m8(std::size_t index, const KernelChoice& choice);
   // Variante dot4_int8, produits scalaires INT8 de quatre octets (net/conv_dot4.cpp).
