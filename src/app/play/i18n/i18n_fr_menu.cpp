@@ -68,7 +68,6 @@ constexpr std::array kMenuTexts{
     Entry{"Bright", "Lumineux"},
     Entry{"Auto (follows the system)", "Auto (suit le système)"},
     Entry{"the graphics card changes", "la carte graphique change"},
-    Entry{"the engines folder changes", "le dossier des moteurs change"},
     Entry{"Vulkan engines are built again with the new precision",
           "les moteurs Vulkan se reconstruisent avec la nouvelle précision"},
     Entry{"the video is analysed again for faces", "la vidéo est de nouveau analysée pour les visages"},
