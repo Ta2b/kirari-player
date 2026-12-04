@@ -202,6 +202,10 @@ inline constexpr std::uint32_t kTrialVkAutotune = 1U << 23U;
 // chaque réseau aux noyaux de référence (le direct de chaque couche, sommes en float), sans autotuner ni
 // porte ; ses artefacts vivent à part. Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kReferenceKernels = 1U << 24U;
+// --vk-int8-dot4 (essai) : ouvre le SPAN INT8 par produits dot4 aux cartes sans matrices coopératives
+// (device/family.h, int8_dot4_graphs_allowed). Fermé par défaut tant qu'aucune de ces cartes n'est mesurée.
+// Lu par le backend Vulkan ; sans effet ailleurs.
+inline constexpr std::uint32_t kTrialVkInt8Dot4 = 1U << 25U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,

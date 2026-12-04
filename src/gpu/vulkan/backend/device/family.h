@@ -76,7 +76,8 @@ bool int8_graphs_allowed(GpuFamily family);
 // fiches donnent l'INT8 en dot4 au double du float16 empaqueté, RDNA 1 et 2 (sauf Navi 10, qui ne les
 // accélère pas) et GTX 16 (Turing sans cœurs tensoriels) ; GTX 10 (Pascal, dp4a de sm_61), dont le float16
 // de calcul ne vaut rien et où l'INT8 est la seule voie rapide. Déduit des fiches, non mesuré : aucune de ces
-// cartes au banc. Le pilote doit encore dire les produits accélérés (DeviceCaps::int_dot4_accelerated).
+// cartes au banc. Le pilote doit encore dire les produits accélérés (DeviceCaps::int_dot4_accelerated), et
+// l'essai --vk-int8-dot4 les ouvrir (kTrialVkInt8Dot4).
 bool int8_dot4_graphs_allowed(GpuFamily family);
 
 // Permises sur une famille inconnue (puce hors des plages PCI) : proposées et vérifiées par l'autotuner,
