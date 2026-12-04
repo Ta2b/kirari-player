@@ -526,10 +526,8 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
     if (!*shown) return false;
   }
   show_loading(p.screen, p.ui, i18n::ui_tr("Loading the engine"));
-  const gpu::BackendInit probe{.render = &p.screen.device(),
-                               .cache_dir = p.paths.engines,
-                               .log = backend_log(),
-                               .trials = p.options.trt_cache_only ? gpu::kTrialTrtCacheOnly : 0U};
+  const gpu::BackendInit probe{
+      .render = &p.screen.device(), .cache_dir = p.paths.engines, .log = backend_log()};
   auto library = open_backend(p.paths, p.engines, probe);
   if (!library) {
     if (library.error().code == RefusalCode::DeviceLost || library.error().code == RefusalCode::Cancelled)

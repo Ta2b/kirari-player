@@ -169,13 +169,7 @@ constexpr Flag kFlags[]{
     {"--lanes", &PlayOptions::lanes, true},
     {"--profile-dispatches", &PlayOptions::profile_dispatches, true},
     {"--no-pose-field", &PlayOptions::pose_field, false},
-    {"--no-rife-hwc8", &PlayOptions::rife_hwc8, false},
-    {"--no-span-native", &PlayOptions::span_native, false},
-    {"--no-rife-native", &PlayOptions::rife_native, false},
-    {"--no-gmfss-native", &PlayOptions::gmfss_native, false},
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},
-    {"--no-tfix-native", &PlayOptions::tfix_native, false},
-    {"--trt-cache-only", &PlayOptions::trt_cache_only, true},
     {"--vk-no-matrix", &PlayOptions::vk_no_matrix, true},
     {"--rife-warm", &PlayOptions::rife_warm, true},
     {"--rife-encode-all", &PlayOptions::rife_encode_all, true},
@@ -230,7 +224,8 @@ std::expected<void, Refusal> tuning(std::string_view name, std::string_view text
 }
 
 // Les options retirées : une ancienne commande reste lue, sans effet, et le journal le dit (main.cpp). Les
-// unes ne faisaient plus rien (chantier NVOF), les autres posaient le défaut.
+// unes ne faisaient plus rien (chantier NVOF), les autres posaient le défaut ; les essais contre TensorRT
+// sont partis avec lui (ADR 0018).
 // clang-format off
 constexpr std::string_view kRetiredFlags[]{
     "--no-probe-flow", "--effect-highlights", "--guided-glows", "--no-guided-glows", "--fused-layers",
@@ -239,7 +234,8 @@ constexpr std::string_view kRetiredFlags[]{
     "--gmfss-native", "--gmfss-feature-reuse", "--span-tiles", "--ring-watcher", "--precise-wait",
     "--audio-pll", "--vsync-index", "--fast-steady", "--filtered-warp", "--l2-keep", "--warp-l2",
     "--skip-held", "--grain-split", "--tfix-native", "--packed-warp", "--gmfss-direct-splats",
-    "--gmflow-fast"};
+    "--gmflow-fast", "--no-rife-hwc8", "--no-span-native", "--no-rife-native", "--no-gmfss-native",
+    "--no-tfix-native", "--trt-cache-only"};
 // clang-format on
 
 bool set_flag(std::string_view arg, PlayOptions& options) {

@@ -1,7 +1,5 @@
 #include "gpu/nvidia/tensorrt_backend.h"
 
-#include <NvInferRuntime.h>
-#include <NvInferVersion.h>
 #include <algorithm>
 #include <bit>
 #include <cstdint>
@@ -22,24 +20,16 @@
 #include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/nets/artcnn/engine.h"
 #include "gpu/nvidia/nets/drba/engine.h"
-#include "gpu/nvidia/nets/drba/guard.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/nets/rife/engine.h"
 #include "gpu/nvidia/nets/span/engine.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 #include "gpu/nvidia/sched/activations.h"
-#include "gpu/nvidia/trt/build_in_process.h"
-#include "gpu/nvidia/trt/engine.h"
 #include "gpu/rife_trials.h"
-#include "prepare/builder.h"
-#include "prepare/drba4k_prewarm.h"
 #include "prepare/drba_split.h"
 #include "prepare/gmfss_fused.h"
-#include "prepare/gmfss_fusion_certified.h"
 #include "prepare/gmfss_pair_split.h"
-#include "prepare/identity.h"
 #include "prepare/rife_split.h"
-#include "prepare/sha256.h"
 #include "prepare/tfix_split.h"
 
 namespace kirari::gpu::cuda {
@@ -64,25 +54,6 @@ std::string hags_state() {
 }
 #endif
 }  // namespace
-
-// Journal de TensorRT vers BackendInit::log.
-class TrtLog final : public nvinfer1::ILogger {
- public:
-  explicit TrtLog(BackendLog log) : log_(std::move(log)) {}
-  void log(Severity severity, const char* message) noexcept override {
-    if (!log_ || severity == Severity::kVERBOSE) return;
-    const BackendLogLevel level = severity <= Severity::kERROR     ? BackendLogLevel::Error
-                                  : severity == Severity::kWARNING ? BackendLogLevel::Warn
-                                                                   : BackendLogLevel::Debug;
-    try {
-      log_(level, std::format("TensorRT : {}", message));
-    } catch (...) {  // NOLINT(bugprone-empty-catch) : rien ne doit sortir vers TensorRT
-    }
-  }
-
- private:
-  BackendLog log_;
-};
 
 namespace {
 
@@ -121,51 +92,6 @@ DeviceUuid uuid_of(const cudaDeviceProp& properties) {
   DeviceUuid uuid{};
   for (std::size_t i = 0; i < uuid.size(); ++i) uuid[i] = static_cast<std::uint8_t>(properties.uuid.bytes[i]);
   return uuid;
-}
-
-// Le plan signé doit aussi présenter le contrat du graphe qu'il remplace, pas seulement se désérialiser.
-// TrtEngine::load résout OPT et exige déjà FP16/NCHW de rang 4. Ici on contrôle noms, formes et rangement.
-std::expected<void, Refusal> check_imported_full_plan(const TrtEngine& engine,
-                                                      const prepare::ModelSource& source,
-                                                      const ShapeSet& shapes) {
-  const auto outputs = prepare::onnx_declared_outputs(source.graph);
-  if (!outputs) return std::unexpected(outputs.error());
-  const auto matches = [](const prepare::OnnxInput& value, const std::string& name, const Shape& shape,
-                          int pitch) {
-    if (value.name != name || value.elem_type != static_cast<int>(prepare::OnnxType::Float16) || pitch != 0 ||
-        dense_tensor_bytes(TensorType::F16, shape) == 0)
-      return false;
-    if (value.dims.empty()) return true;  // la dérivation peut ne déclarer que le type de sortie
-    if (value.dims.size() != shape.dims.size()) return false;
-    for (std::size_t i = 0; i < value.dims.size(); ++i)
-      if (value.dims[i] > 0 && value.dims[i] != shape.dims[i]) return false;
-    return true;
-  };
-  if (engine.input_names().size() != source.summary.inputs.size() ||
-      engine.output_names().size() != outputs->size())
-    return refuse(RefusalCode::ModelMismatch, "plan préconstruit : nombre d'entrées ou sorties différent");
-  for (std::size_t i = 0; i < source.summary.inputs.size(); ++i) {
-    const auto& input = source.summary.inputs[i];
-    const Shape actual = engine.input_shape(i);
-    if (!matches(input, engine.input_names()[i], actual, engine.input_pitch(i)))
-      return refuse(RefusalCode::ModelMismatch,
-                    std::format("plan préconstruit : entrée {} différente", input.name));
-    if (input.name == source.input.name && actual != shapes.opt)
-      return refuse(RefusalCode::ShapeInvalid, "plan préconstruit : profil OPT différent");
-    if (const auto twin = std::ranges::find(source.twins, input.name, &prepare::ShapeTwin::name);
-        twin != source.twins.end()) {
-      Shape wanted = shapes.opt;
-      if (twin->channels != 0) wanted.dims[1] = twin->channels;
-      if (actual != wanted)
-        return refuse(RefusalCode::ShapeInvalid,
-                      "plan préconstruit : profil OPT d'une entrée jumelle différent");
-    }
-  }
-  for (std::size_t i = 0; i < outputs->size(); ++i)
-    if (!matches((*outputs)[i], engine.output_names()[i], engine.output_shape(i), engine.output_pitch(i)))
-      return refuse(RefusalCode::ModelMismatch,
-                    std::format("plan préconstruit : sortie {} différente", (*outputs)[i].name));
-  return {};
 }
 
 // Tenseur alloué dans le pool de l'appareil, rendu à sa destruction : en file derrière toutes les voies
@@ -214,43 +140,18 @@ std::expected<void, Refusal> TensorRtBackend::create_events() {
   return {};
 }
 
-std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create(
-    const BackendInit& init, std::filesystem::path trtexec, std::span<const PrebuiltPlan> plans) {
+std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create(const BackendInit& init) {
   std::unique_ptr<TensorRtBackend> backend(new TensorRtBackend());
   backend->log_ = init.log;
   backend->cache_dir_ = init.cache_dir;
-  if (!plans.empty())
-    backend->prebuilt_plans_ = std::make_shared<const std::vector<PrebuiltPlan>>(plans.begin(), plans.end());
   backend->packed_warp_ = (init.trials & kTrialPackedWarp) != 0;
   backend->pose_field_on_ = (init.trials & kTrialPoseField) != 0;
-  backend->rife_hwc8_ = (init.trials & kTrialRifeHwc8) != 0;
-  backend->span_native_ = (init.trials & kTrialSpanNative) != 0;
-  backend->rife_native_ = (init.trials & kTrialRifeNative) != 0;
   backend->rife_cuda_direct_ = (init.trials & kRifeCudaDirect) != 0;
-  backend->gmfss_native_ = (init.trials & kTrialGmfssNative) != 0;
   backend->gmfss_feature_reuse_ = (init.trials & kTrialGmfssFeatureReuse) != 0;
   backend->gmfss_direct_splats_ = (init.trials & kTrialGmfssDirectSplats) != 0;
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
-  backend->drba_native_tail_ = (init.trials & kDisableDrbaNativeTail) == 0;
   backend->gmfss_folded_tail_ = (init.trials & kDisableGmfssFoldedTail) == 0;
   backend->span_fp8_native_blocks_ = (init.trials & kTrialSpanFp8NativeBlocks) != 0;
-  backend->tfix_native_ = (init.trials & kTrialTfixNative) != 0;
-  backend->cache_only_ = (init.trials & kTrialTrtCacheOnly) != 0;
-  if (backend->cache_only_) {
-    backend->log(BackendLogLevel::Info, "TensorRT : plans en cache uniquement, constructeur désactivé");
-  } else {
-    backend->trtexec_ = std::move(trtexec);
-  }
-  if (!backend->trtexec_.empty()) {
-    // Son empreinte d'ouverture, revérifiée avant chaque construction (A05-05).
-    if (auto sha = prepare::sha256_file_known(backend->trtexec_)) backend->trtexec_sha256_ = std::move(*sha);
-    if (backend->trtexec_ == std::filesystem::path(KIRARI_TRTEXEC_PATH)) {
-      backend->log(BackendLogLevel::Warn,
-                   std::format("trtexec du paquet absent ou d'empreinte inattendue : celui du poste de "
-                               "développement ({}) construit les moteurs",
-                               core::to_utf8(backend->trtexec_)));
-    }
-  }
   int count = 0;
   if (auto ok = cuda_check(cudaGetDeviceCount(&count), "cudaGetDeviceCount"); !ok) {
     // C31-04 : le pilote trop ancien et l'absence de carte gardent leur code ; le reste dit un composant
@@ -301,12 +202,9 @@ std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create
                           std::make_unique<GpuTiming>("SPAN, attente de l'emplacement de l'anneau", nullptr),
                           std::make_unique<GpuTiming>("SPAN, queue (to_pixel, anneau)", nullptr)};
   backend->chain_span_ = std::make_unique<GpuSpan>("source jusqu'à son SPAN");
-  backend->trt_log_ = std::make_unique<TrtLog>(init.log);
-  backend->runtime_.reset(nvinfer1::createInferRuntime(*backend->trt_log_));
-  if (!backend->runtime_)
-    return refuse(RefusalCode::LibraryUnavailable, "nvinfer1::createInferRuntime a échoué");
   backend->log(BackendLogLevel::Info,
-               std::format("TensorRT {} sur {} (sm {}.{}), {} voie{} de calcul", getInferLibVersion(),
+               std::format("CUDA {}.{} sur {} (sm {}.{}), {} voie{} de calcul",
+                           backend->runtime_version_ / 1000, backend->runtime_version_ % 1000 / 10,
                            backend->properties_.name, backend->properties_.major, backend->properties_.minor,
                            backend->lanes_, backend->lanes_ > 1 ? "s" : ""));
 #ifdef _WIN32
@@ -364,7 +262,6 @@ TensorRtBackend::~TensorRtBackend() {
   release_chroma_tables();
   for (const MappedFences& block : mapped_fences_) cudaHostUnregister(block.host);  // pas rendus par l'étage
   mapped_fences_.clear();
-  runtime_.reset();
   for (Held& held : held_) {
     held.data.reset();
     if (held.done != nullptr) cudaEventDestroy(held.done);
@@ -418,8 +315,6 @@ BackendCaps TensorRtBackend::capabilities() const {
       .driver_version = std::format("CUDA {}.{}", driver_version_ / 1000, driver_version_ % 1000 / 10),
       .needs_host_sync = false,
       .fp16 = true,
-      .int8 = true,                                              // graphes Q/DQ : Turing et après
-      .fp8 = fp8_allowed(properties_.major, properties_.minor),  // Ada et Hopper ; RTX 50 sans mesure, non
       .span_fp8_cutlass = SpanFp8Net::supported_device(properties_.major, properties_.minor),
       .span_fp16_cutlass = SpanFp8Net::supported_fp16_device(properties_.major, properties_.minor),
       .gpu_arch = std::format("sm_{}{}", properties_.major, properties_.minor),
@@ -438,82 +333,14 @@ DeviceMatch TensorRtBackend::match(const DeviceUuid& render_device) const {
   return render_device == uuid_ ? DeviceMatch::Same : DeviceMatch::Different;
 }
 
-prepare::TrtexecConfig TensorRtBackend::trtexec_config() const {
-  prepare::TrtexecConfig config{
-      .trtexec = trtexec_,
-      .cache_dir = cache_dir_,
-      .runtime =
-          [&] {
-            prepare::TrtRuntime runtime = prepare::decode_infer_lib_version(getInferLibVersion());
-            runtime.headers_build = NV_TENSORRT_BUILD;
-            runtime.cuda_runtime = runtime_version_;
-            runtime.cuda_driver = driver_version_;
-            return runtime;
-          }(),
-      .device = {.name = properties_.name,
-                 .sm_major = properties_.major,
-                 .sm_minor = properties_.minor,
-                 .uuid = uuid_},
-      .cuda_device = device_,  // C37-01 : trtexec construit sur la carte du rendu, pas sur l'appareil 0
-      .trtexec_sha256 = trtexec_sha256_,
-      .cache_only = cache_only_,
-      .prebuilt_builder_sha256 = KIRARI_TRTEXEC_SHA256,
-      .prebuilt_runtime_build = getInferLibBuildVersion(),
-      .prebuilt_plans = prebuilt_plans_,
-  };
-#ifdef KIRARI_TRTEXEC_RAW_VENDOR
-  config.raw_vendor = true;
-  config.raw_runtime_dir = trtexec_.parent_path();
-#endif
-  // Un passage sans plan remplit le timing cache, puis le plan s'écrit à cache chaud. Mesuré sous
-  // TensorRT 11.5 (RTX 4070 Ti) : la sérialisation à froid gonfle le plan, et sa mémoire vidéo, de 10 à 65
-  // fois (fusion GMFSS 1921 contre 29 Mio, DistilDRBA 343 contre 12, encodeur RIFE lite 112 contre 0,1),
-  // pour quelques secondes à quarante de construction en plus. Toutes les cartes, tous les modèles.
-  config.prewarm_cache = true;
-  // Dans le processus, chaque étape de TensorRT fait avancer la barre (a-faire-1-0, point 2).
-  config.in_process = build_in_process;
-  return config;
-}
-
-prepare::EngineCheck TensorRtBackend::make_single_piece_check(ModelSpec piece, std::string input_name,
-                                                              std::string label,
-                                                              std::function<bool(const TrtEngine&)> matches) {
-  return [this, piece = std::move(piece), input_name = std::move(input_name), label = std::move(label),
-          matches = std::move(matches)](const std::filesystem::path& path) -> std::expected<void, Refusal> {
-    auto source = prepare::read_model(piece, input_name);
-    if (!source) return std::unexpected(std::move(source.error()));
-    auto outputs = prepare::onnx_declared_outputs(source->graph);
-    if (!outputs) return std::unexpected(std::move(outputs.error()));
-    if (source->summary.inputs.size() != 1 || outputs->size() != 1 ||
-        (*outputs)[0].elem_type != static_cast<int>(prepare::OnnxType::Float16))
-      return refuse(RefusalCode::ModelMismatch, label + " : contrat ONNX du plan préconstruit différent");
-    if (auto ok = bind(); !ok) return ok;
-    auto loaded = TrtEngine::load(*runtime_, path);
-    if (!loaded) return std::unexpected(std::move(loaded.error()));
-    if (!matches(**loaded) || (*loaded)->input_names()[0] != source->input.name ||
-        (*loaded)->output_names()[0] != (*outputs)[0].name)
-      return refuse(RefusalCode::ModelMismatch, label + " : contrat du plan préconstruit différent");
-    return {};
-  };
-}
-
-std::expected<void, Refusal> TensorRtBackend::check_plan_source(const TrtEngine& engine,
-                                                                const ModelSpec& model,
-                                                                std::string_view input_name,
-                                                                const ShapeSet& shapes) const {
-  const auto source = prepare::read_model(model, input_name);
-  if (!source) return std::unexpected(source.error());
-  return check_imported_full_plan(engine, *source, shapes);
-}
-
-// Les modèles qui ne passent pas par une construction trtexec simple : paquets natifs (SPAN, ArtCNN) et
-// manifestes des réseaux coupés en morceaux ; rien pour un ONNX ordinaire.
+// Les modèles que les noyaux natifs savent prendre : paquets (SPAN, ArtCNN) et manifestes des réseaux coupés
+// en morceaux ; rien pour un ONNX ordinaire.
 std::optional<std::expected<Artifact, Refusal>> TensorRtBackend::build_special(const ModelSpec& model,
                                                                                const ShapeSet& shapes,
                                                                                Progress& progress) {
-  // Une variante du SPAN en paquet de poids FP8 : pas de trtexec, les noyaux CUTLASS la lisent telle quelle.
+  // Une variante du SPAN en paquet de poids : les noyaux CUTLASS la lisent telle quelle.
   if (is_span_fp8_package(model.onnx_path)) return build_span_fp8(model, shapes);
-  if (is_artcnn_native(model.onnx_path)) return build_artcnn(model, shapes);  // ArtCNN natif, sans trtexec
+  if (is_artcnn_native(model.onnx_path)) return build_artcnn(model, shapes);
   // RIFE coupé en six morceaux : six constructions, un seul artefact.
   if (prepare::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
   // DistilDRBA coupé en quatre morceaux : quatre constructions, un seul artefact.
@@ -530,53 +357,9 @@ std::optional<std::expected<Artifact, Refusal>> TensorRtBackend::build_special(c
 std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, const ShapeSet& shapes,
                                                         Progress& progress) {
   if (auto special = build_special(model, shapes, progress)) return std::move(*special);
-  // Pas de vérification ici : désérialiser le plan sur le GPU juste après sa construction, pour le jeter et
-  // le charger de nouveau à l'ouverture, coûtait un chargement de trop (C05-03). Un plan refusé à ce
-  // chargement est mis de côté et reconstruit par le lecteur (player_engines.cpp, Artifact::reused, C05-01).
-  // En revanche, un plan venant du paquet doit être validé avant sa publication. Ne pas ajouter ce
-  // second chargement au chemin historique construit localement.
-  auto config = trtexec_config();
-  const bool certified_gmfss = prepare::gmfss_fusion_requires_certified(model, config, shapes);
-  if (certified_gmfss) {
-    if (!prepare::certified_115_raw_identity(config) || !certified_runtime_wheel())
-      return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : pile certifiée absente");
-    config = prepare::gmfss_certified_config(std::move(config));
-  }
-  const auto load_checked =
-      [&](const std::filesystem::path& path) -> std::expected<std::unique_ptr<TrtEngine>, Refusal> {
-    if (auto ok = bind(); !ok) return std::unexpected(std::move(ok.error()));
-    auto loaded = TrtEngine::load(*runtime_, path);
-    if (!loaded) return std::unexpected(std::move(loaded.error()));
-    if (auto ok = check_plan_source(**loaded, model, config.input_name, shapes); !ok)
-      return std::unexpected(std::move(ok.error()));
-    return loaded;
-  };
-  const prepare::EngineCheck check = [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
-    if (certified_gmfss) {
-      if (auto size = prepare::gmfss_certified_plan_size(path); !size) return size;
-    }
-    auto loaded = load_checked(path);
-    if (!loaded) return std::unexpected(std::move(loaded.error()));
-    return certified_gmfss ? certify_gmfss_fusion(**loaded, progress.stop) : std::expected<void, Refusal>{};
-  };
-  const bool certified_drba = prepare::drba4k_requires_certified_115(model, config, shapes);
-  if (certified_drba || prepare::drba4k_prefers_classic(model, config, shapes)) {
-    if (certified_drba && !certified_runtime_wheel())
-      return refuse(RefusalCode::ModelMismatch, "DistilDRBA 4K 11.5 : runtime certifié absent");
-    const prepare::EngineCheck compact_check =
-        [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
-      auto loaded = load_checked(path);
-      if (!loaded) return std::unexpected(std::move(loaded.error()));
-      auto result = certified_drba ? check_drba4k_compact_115(**loaded, progress.stop)
-                                   : check_drba4k_compact(**loaded, progress.stop);
-      if (result) log(BackendLogLevel::Info, "DistilDRBA 4K : tactiques et deux mires certifiées");
-      return result;
-    };
-    if (certified_drba)
-      return prepare::build_certified_drba4k_115(config, model, shapes, progress, compact_check);
-    return prepare::build_preferred_classic(config, model, shapes, progress, check, compact_check);
-  }
-  return prepare::TrtexecBuilder(config, {}, check).build(model, shapes, progress);
+  // Un ONNX ordinaire n'a pas de noyaux natifs ici : le lecteur le passe à Vulkan (ADR 0018).
+  return refuse(RefusalCode::FeatureUnavailable, std::format("{} : pas de noyaux CUDA natifs pour ce modèle",
+                                                             core::to_utf8(model.onnx_path.filename())));
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load(const Artifact& artifact) {
@@ -584,16 +367,11 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load(const Arti
   if (span_fp8_artifact_shape(artifact.cache_key)) return load_span_fp8(artifact);
   if (artcnn_artifact_shape(artifact.cache_key)) return load_artcnn(artifact);
   if (artifact.cache_key.starts_with(kRifeCudaArtifact)) return load_rife_cuda(artifact);
-  if (rife_fused_artifact_key_parse(artifact.cache_key)) return load_rife_fused(artifact);
   if (drba_fused_artifact_key_parse(artifact.cache_key)) return load_drba_fused(artifact);
   if (tfix_fused_artifact_key_parse(artifact.cache_key)) return load_tfix_fused(artifact);
   if (gmfss_fused_artifact_key_parse(artifact.cache_key)) return load_gmfss_fused(artifact);
   if (gmfss_pair_artifact_key_parse(artifact.cache_key)) return load_gmfss_pair(artifact);
-  // Les activations dans la zone de la voie choisie avant le chargement (use_lane) ; un moteur
-  // lancé sur l'autre voie y passe à son lancement.
-  auto engine = TrtEngine::load(*runtime_, artifact.path, arena());
-  if (!engine) return std::unexpected(std::move(engine.error()));
-  return std::unique_ptr<Engine>(std::move(*engine));
+  return refuse(RefusalCode::ModelMismatch, "artefact inconnu du backend CUDA : " + artifact.cache_key);
 }
 
 std::expected<std::unique_ptr<TensorBuffer>, Refusal> TensorRtBackend::alloc_tensor(TensorType type,
@@ -694,51 +472,22 @@ GpuTiming& TensorRtBackend::stage(std::string_view name) {
 
 std::expected<void, Refusal> TensorRtBackend::enqueue(Engine& engine, std::span<const Tensor> inputs,
                                                       std::span<Tensor> outputs) {
-  auto* trt = dynamic_cast<TrtEngine*>(&engine);
   // Étape 5.2 : qui lit l'entrée de RIFE en dernier décide de ce que rife_time y écrit. Chaque entrée : la
   // deuxième de DistilDRBA (pair12) efface aussi un drapeau posé sur son adresse (B03-04).
   const bool fused_rife = dynamic_cast<RifeFusedEngine*>(&engine) != nullptr;
   for (const Tensor& input : inputs) note_rife_reader(input, fused_rife);
-  if (trt == nullptr) {
-    if (auto* rife = dynamic_cast<RifeFusedEngine*>(&engine))
-      return enqueue_rife_fused(*rife, inputs, outputs);
-    if (auto* drba = dynamic_cast<DrbaFusedEngine*>(&engine))
-      return enqueue_drba_fused(*drba, inputs, outputs);
-    if (dynamic_cast<TfixWindowEngine*>(&engine) != nullptr ||
-        dynamic_cast<TfixEncoderEngine*>(&engine) != nullptr)
-      return enqueue_tfix_fused(engine, inputs, outputs);
-    if (auto* gmfss = dynamic_cast<GmfssFusedEngine*>(&engine))
-      return enqueue_gmfss_fused(*gmfss, inputs, outputs);
-    if (auto* pair = dynamic_cast<GmfssPairEngine*>(&engine))
-      return enqueue_gmfss_pair(*pair, inputs, outputs);
-    if (auto* artcnn = dynamic_cast<ArtcnnEngine*>(&engine)) return enqueue_artcnn(*artcnn, inputs, outputs);
-    auto* fused = dynamic_cast<SpanFp8Engine*>(&engine);
-    if (fused == nullptr) return refuse(RefusalCode::DeviceMismatch, "enqueue : moteur d'un autre backend");
-    return enqueue_span_fp8(*fused, inputs, outputs);
-  }
-  if (auto ok = bind(); !ok) return ok;
-  const std::shared_ptr<SharedActivations>& zone = arena();
-  if (auto ok = order_engine(trt, inputs, outputs, true); !ok) return ok;
-  // Un moteur entier lit le plan de l'instant en entier : reposé s'il n'a été écrit qu'à l'élément 0.
-  if (auto ok = restore_rife_times(inputs); !ok) return ok;
-  const Shape shape = trt->input_shape(0);
-  GpuTiming& timing = stage_named("moteur {}×{}×{}", shape.dims[1], shape.dims[2], shape.dims[3]);
-  // Un moteur qui agrandit sa seule entrée (sortie plus haute) est le SPAN de sa source ; les autres
-  // interpolent, la fusion de GMFSS comprise (neuf entrées, sortie au double de half0).
-  const bool upscales =
-      inputs.size() == 1 && !outputs.empty() && outputs[0].shape.dims[2] > inputs[0].shape.dims[2];
-  GpuTiming& by_role = role(upscales ? Role::Upscale : Role::Interpolation);
-  by_role.begin(stream_);
-  timing.begin(stream_);
-  auto queued = trt->enqueue(stream_, zone, inputs, outputs);
-  timing.end(stream_);
-  by_role.end(stream_);
-  if (upscales) chain_span_->finish(inputs[0].handle, stream_);
-  if (std::string notice = trt->take_notice(); !notice.empty()) {
-    log(BackendLogLevel::Warn,
-        std::format("moteur {}×{}×{} : {}", shape.dims[1], shape.dims[2], shape.dims[3], notice));
-  }
-  return queued;
+  if (auto* rife = dynamic_cast<RifeFusedEngine*>(&engine)) return enqueue_rife_fused(*rife, inputs, outputs);
+  if (auto* drba = dynamic_cast<DrbaFusedEngine*>(&engine)) return enqueue_drba_fused(*drba, inputs, outputs);
+  if (dynamic_cast<TfixWindowEngine*>(&engine) != nullptr ||
+      dynamic_cast<TfixEncoderEngine*>(&engine) != nullptr)
+    return enqueue_tfix_fused(engine, inputs, outputs);
+  if (auto* gmfss = dynamic_cast<GmfssFusedEngine*>(&engine))
+    return enqueue_gmfss_fused(*gmfss, inputs, outputs);
+  if (auto* pair = dynamic_cast<GmfssPairEngine*>(&engine)) return enqueue_gmfss_pair(*pair, inputs, outputs);
+  if (auto* artcnn = dynamic_cast<ArtcnnEngine*>(&engine)) return enqueue_artcnn(*artcnn, inputs, outputs);
+  auto* span = dynamic_cast<SpanFp8Engine*>(&engine);
+  if (span == nullptr) return refuse(RefusalCode::DeviceMismatch, "enqueue : moteur d'un autre backend");
+  return enqueue_span_fp8(*span, inputs, outputs);
 }
 
 std::expected<Fence, Refusal> TensorRtBackend::signal() {

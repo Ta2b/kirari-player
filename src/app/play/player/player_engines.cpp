@@ -266,7 +266,7 @@ gpu::BackendLog backend_log() {
         channel->info("{}", message);
         // La version de TensorRT sur la carte, en tête du rapport (B39-02) : la fin du journal la perd.
         if (message.starts_with("TensorRT ")) note_report_fact("TensorRT", readable_trt_version(message));
-        // Le début de la phrase de tensorrt_lanes.cpp (create_lanes) : au rapport et à l'écran (C37-04).
+        // Le début de la phrase de lanes.cpp (create_lanes) : au rapport et à l'écran (C37-04).
         if (message.starts_with("une seule voie de calcul")) {
           note_report_fact("Voies TensorRT", message);
           g_single_lane = true;
@@ -387,15 +387,14 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
 
 // --- SPAN : variantes offertes ---
 
-SpanVariantCaps span_loading_caps(const Player& p, const gpu::BackendCaps& caps, const ModelChoice& model,
-                                  WorkSize work) {
+SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoice& model, WorkSize work) {
   // Le SPAN natif ne quantifie rien : une source HDR ne l'exclut pas. ArtCNN natif sur tout le backend
   // TensorRT (Turing et après, jugé au chargement), le SPAN natif sur les cartes de ses noyaux.
   const bool artcnn = !span_native_model(model.path);
-  const bool native = even_dimensions(work.width, work.height) && p.options.span_native &&
-                      (artcnn ? caps.name == "tensorrt" : caps.span_fp16_cutlass);
-  if (p.options.span_native && !native && caps.name == "tensorrt")
-    log_channel("app")->info("SPAN natif : pas sur ce moteur, cette carte ou ce modèle, TensorRT FP16");
+  const bool native =
+      even_dimensions(work.width, work.height) && (artcnn ? caps.name == "tensorrt" : caps.span_fp16_cutlass);
+  if (!native && caps.name == "tensorrt")
+    log_channel("app")->info("SPAN natif : pas sur cette carte ou ce modèle, l'étage passe sans lui");
   // L'INT8 sous Vulkan seulement : le CUDA natif va déjà plus vite en FP16 (docs/moteurs.md).
   const bool int8 = caps.name == "vulkan" && caps.int8;
   return {.native16 = native, .int8 = int8};
@@ -589,17 +588,11 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
           .log = backend_log(),
           .profile_dispatches = p.options.profile_dispatches,
           .trials = warp_trials(settings, order_factor, reference_card) |
-                    (p.options.rife_hwc8 ? gpu::kTrialRifeHwc8 : 0U) |
-                    (p.options.rife_native ? gpu::kTrialRifeNative : 0U) |
                     (trials.rife_cuda_direct ? gpu::kRifeCudaDirect : 0U) |
-                    (p.options.gmfss_native ? gpu::kTrialGmfssNative : 0U) |
                     (p.options.gmfss_feature_reuse ? gpu::kTrialGmfssFeatureReuse : 0U) |
                     (reference_card ? gpu::kTrialGmfssDirectSplats : 0U) |
-                    (p.options.tfix_native ? gpu::kTrialTfixNative : 0U) |
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
-                    (trials.drba_native_tail ? 0U : gpu::kDisableDrbaNativeTail) |
                     (trials.gmfss_folded_tail ? 0U : gpu::kDisableGmfssFoldedTail) |
-                    (p.options.trt_cache_only ? gpu::kTrialTrtCacheOnly : 0U) |
                     (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
                     (settings.fast_precision ? 0U : gpu::kStrictPrecision)};
 }
