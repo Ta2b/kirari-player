@@ -251,6 +251,11 @@ class Session {
   // Ce que la barre de lecture montre : la position (la cible d'un seek en cours, sinon l'image à
   // l'écran), la durée, la pause, le plein écran, les statistiques.
   ControlsView view() const;
+  // Le début de la réplique d'avant (direction −1) ou de la suivante (+1), d'après la dernière image de
+  // sous-titres reçue ; rien sans sous-titres, ou sans réplique de ce côté (cmd::SubtitleSeek).
+  std::optional<std::int64_t> subtitle_line(int direction) const {
+    return direction < 0 ? previous_line_us_ : next_line_us_;
+  }
 
  private:
   void seek_to(std::int64_t target_us, bool exact);
@@ -360,6 +365,8 @@ class Session {
   std::vector<RingFrame> unwritten_;   // rendues par main avant d'être écrites : parties une fois écrites
   std::vector<RingFrame> unmeasured_;  // reçues, pas encore vues écrites : leur retard reste à mesurer
   SubtitleQueue subtitles_{kMaxKeptSubtitles};
+  std::optional<std::int64_t> previous_line_us_;  // subtitle_line
+  std::optional<std::int64_t> next_line_us_;
   std::size_t subtitle_requests_ = 0;  // demandes de l'époque sans réponse
   // La plus récente image dont la demande a dû attendre une réponse : la seule qui compte, les
   // précédentes auraient donné des sous-titres déjà périmés.
