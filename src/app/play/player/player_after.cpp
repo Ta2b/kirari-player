@@ -5,7 +5,9 @@
 #include <cstdint>
 #include <deque>
 #include <filesystem>
+#include <optional>
 #include <string>
+#include <utility>
 
 #include "app/play/player/pumped_task.h"
 #include "app/play/ui/recent_list.h"
@@ -65,15 +67,24 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Growi
   }
 }
 
-// L'épisode suivant, annoncé à la fin quand la lecture enchaînée le lancera ; le dossier se lit hors du
-// thread de la fenêtre, borné comme à la fin de la vidéo.
-std::string upcoming_episode_title(Player& p, const PlaySettings& running) {
-  if (!running.autoplay_next || p.options.file.empty() || p.options.bench_out) return {};
-  const auto next =
-      run_pumped_for<std::optional<std::filesystem::path>>(
-          "next-episode", kFolderIoLimit, true, [file = p.options.file] { return sibling_episode(file, 1); })
-          .value_or(std::nullopt);
-  return next ? recent_title(*next) : std::string();
+// Les voisins du dossier se lisent hors du thread de la fenêtre, bornés comme à la fin de la vidéo. L'épisode
+// suivant s'annonce à la fin seulement si la lecture enchaînée le lancera.
+void announce_episodes(Player& p, const PlaySettings& running) {
+  if (p.options.file.empty() || p.options.bench_out) {
+    p.ui.set_next_title({});
+    p.ui.set_episodes({}, {});
+    return;
+  }
+  const auto title_of = [&](int direction) {
+    const auto found = run_pumped_for<std::optional<std::filesystem::path>>(
+                           "episode-neighbour", kFolderIoLimit, true,
+                           [file = p.options.file, direction] { return sibling_episode(file, direction); })
+                           .value_or(std::nullopt);
+    return found ? recent_title(*found) : std::string();
+  };
+  std::string next = title_of(1);
+  p.ui.set_next_title(running.autoplay_next ? next : std::string());
+  p.ui.set_episodes(title_of(-1), std::move(next));
 }
 
 }  // namespace kirari::app::play

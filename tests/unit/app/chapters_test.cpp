@@ -68,3 +68,28 @@ TEST_CASE("chapitres : passer le générique mène au chapitre suivant ou à la 
   CHECK_FALSE(credits_skip_target(kChapters, 10'000'000, kDuration));            // « Avant-générique »
   CHECK_FALSE(credits_skip_target({}, 10'000'000, kDuration));
 }
+
+TEST_CASE("Lot 1 : les chapitres aux bords mènent à la fin et au début", "[app][chapters]") {
+  constexpr std::int64_t kDuration = 1'440'000'000;
+  // « Suivant » au dernier chapitre : la fin de la vidéo, donc la fin d'épisode.
+  CHECK(chapter_step_target(kChapters, 1'350'000'000, kDuration, 1) == kDuration);
+  CHECK_FALSE(chapter_step_target(kChapters, 1'350'000'000, 0, 1));  // durée inconnue
+  CHECK(chapter_step_target(kChapters, 100'000'000, kDuration, 1) == 180'000'000);
+  // « Précédent » au premier chapitre : le début.
+  CHECK(chapter_step_target(kChapters, 1'000'000, kDuration, -1) == 0);
+  CHECK(chapter_step_target(kChapters, 30'000'000, kDuration, -1) == 0);
+  CHECK_FALSE(chapter_step_target({}, 30'000'000, kDuration, -1));
+}
+
+TEST_CASE("Lot 1 : la couleur d'un chapitre sur la barre vient de son titre", "[app][chapters]") {
+  const auto kind = [](const char* title) { return chapter_kind({.start_us = 0, .title = title}); };
+  for (const char* title : {"Opening", "OP", "OP2", "Intro", "オープニング", "Générique de début"})
+    CHECK(kind(title) == ChapterKind::Opening);
+  for (const char* title :
+       {"Ending", "ED 1", "Outro", "Credits", "Générique de fin", "エンディング「花」", "スタッフロール"})
+    CHECK(kind(title) == ChapterKind::Ending);
+  for (const char* title : {"Preview", "Next Episode Preview", "次回予告", "Aperçu"})
+    CHECK(kind(title) == ChapterKind::Preview);
+  for (const char* title : {"", "Partie A", "Avant-générique", "Episode"})
+    CHECK(kind(title) == ChapterKind::Other);
+}

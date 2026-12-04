@@ -111,6 +111,8 @@ class PlayerUi {
   void set_title(std::string title);
   // L'épisode que la fin de celui-ci lancera, annoncé dans les dernières secondes ; vide : aucun.
   void set_next_title(std::string title);
+  // Les épisodes voisins du dossier (titres), vides s'il n'y en a pas : les boutons ⏮ et ⏭ de la barre.
+  void set_episodes(std::string previous, std::string next);
   void close_settings();
   bool settings_open() const { return panel_.is_open(); }
   // Rend les textures de l'interface à l'écran avant qu'il ne soit détruit.

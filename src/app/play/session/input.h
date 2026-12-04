@@ -55,7 +55,10 @@ struct ToggleSettings {};
 // Épisode suivant (+1) ou précédent (−1) du dossier (episodes.h) : « n » et Maj + « n ».
 struct StepEpisode {
   int direction = 1;
+  bool restart_first = false;  // le bouton « précédent » : d'abord le début de l'épisode (après 3 s)
 };
+// Le temps de la barre : durée totale ou temps restant, au clic (retenu dans play.toml).
+struct ToggleRemainingTime {};
 // Passer le générique (opening ou ending) : « o ».
 struct SkipCredits {};
 // Réglages du menu des paramètres : en direct, ou confirmés pour rouvrir la chaîne.
@@ -95,10 +98,11 @@ struct StartCalibration {};
 // « Réessayer » (décision 10) : les étages refusés ou annulés sont oubliés, la chaîne se rouvre au même
 // endroit telle qu'elle est demandée (stage_fallback.h).
 struct RetryStages {};
-using Input = std::variant<Command, ToggleFullscreen, LeaveFullscreen, ToggleMute, VolumeStep, SelectAudio,
-                           SelectSubtitles, CycleAudio, CycleSubtitles, SubtitleDelayStep, StepChapter,
-                           StepEpisode, SkipCredits, ToggleSettings, ApplySettings, RestartPlayer, UseEngine,
-                           OpenEngineScreen, StartExport, PlayFile, StartCalibration, RetryStages>;
+using Input =
+    std::variant<Command, ToggleFullscreen, LeaveFullscreen, ToggleMute, VolumeStep, SelectAudio,
+                 SelectSubtitles, CycleAudio, CycleSubtitles, SubtitleDelayStep, StepChapter, StepEpisode,
+                 SkipCredits, ToggleRemainingTime, ToggleSettings, ApplySettings, RestartPlayer, UseEngine,
+                 OpenEngineScreen, StartExport, PlayFile, StartCalibration, RetryStages>;
 
 // L'action d'un événement SDL, ou rien. Fermer la fenêtre vaut cmd::Quit.
 std::optional<Input> input_of(const SDL_Event& event, const core::KeyMap& keys);

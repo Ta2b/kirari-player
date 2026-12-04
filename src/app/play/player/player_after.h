@@ -19,8 +19,8 @@ namespace kirari::app::play {
 void plan_follow_up(Player& p, Chain& chain, const Session& session, const GrowingFile& opened_file,
                     std::optional<Refusal>& failure);
 
-// Le titre de l'épisode que la fin lancera (lecture enchaînée et un suivant dans le dossier), vide sinon :
-// la barre l'annonce dans les dernières secondes.
-std::string upcoming_episode_title(Player& p, const PlaySettings& running);
+// Les épisodes voisins du dossier, donnés à la barre : les boutons ⏮ et ⏭, et l'annonce de fin (le suivant,
+// seulement si la lecture enchaînée le lancera).
+void announce_episodes(Player& p, const PlaySettings& running);
 
 }  // namespace kirari::app::play

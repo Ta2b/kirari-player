@@ -33,6 +33,7 @@ inline constexpr std::int64_t kNoticeMaxUs = 8'000'000;
 inline constexpr std::size_t kNoticesKept = 6;
 inline constexpr std::int64_t kDragSeekUs = 120'000;  // seeks au plus à ce rythme pendant le glissement
 inline constexpr std::int64_t kUiFrameUs = 16'000;    // interface recomposée au plus à ~60 Hz
+inline constexpr std::int64_t kMorphUs = 160'000;     // lecture ⇄ pause : la transformation de l'icône
 inline constexpr std::int64_t kPositionStepUs =
     1'000'000;                             // position affichée : par seconde, comme l'horloge
 inline constexpr float kMaxVolume = 1.5F;  // 150 % ; cmd::SetVolume accepte jusqu'à 2
@@ -152,6 +153,8 @@ class Controls {
   // L'interface vient d'être recomposée avec view ; drawn : quelque chose était visible.
   void framed(std::int64_t now_us, const ControlsView& view, bool drawn);
   bool drawn() const { return drawn_; }
+  // L'icône de lecture qui devient pause, et l'inverse, en kMorphUs après le changement : 0 lecture, 1 pause.
+  float play_pause_shape(std::int64_t now_us, bool paused) const;
 
  private:
   bool animating(std::int64_t now_us, bool paused) const;
@@ -184,6 +187,8 @@ class Controls {
   std::optional<std::int64_t> framed_at_;
   std::int64_t framed_position_step_ = -1;
   bool framed_paused_ = false;
+  std::int64_t paused_changed_us_ =
+      0;  // le dernier changement de pause vu par framed, pour la transformation
   bool drawn_ = false;
 };
 

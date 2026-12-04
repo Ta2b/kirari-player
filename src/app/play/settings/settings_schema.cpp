@@ -248,6 +248,7 @@ std::vector<Entry> make_schema() {
       value("general", "interface_language", A::Live, field(&P::language)),
       value("general", "interface_size", A::Live, field(&P::ui_scale)),
       value("general", "next_episode", A::Live, field(&P::autoplay_next)),
+      value("general", "remaining_time", A::Live, field(&P::remaining_time)),
       named("general", "update_mode", A::Live, field(&P::update_mode), 2),
       named("general", "update_frequency", A::Live, field(&P::update_frequency), 3),
       // Vidéo > Général
