@@ -92,8 +92,9 @@ std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
     if (auto ok = arena->reserve(bytes); !ok) return ok;
   }
   arena->used(this, bytes);
-  if (auto ok = cuda_check(native_->encode(stream, fused_address(image), fused_address(traits), arena->data()),
-                           "TemporalFix natif : encodeur");
+  if (auto ok =
+          cuda_check(native_->encode(stream, fused_address(image), fused_address(traits), arena->data()),
+                     "TemporalFix natif : encodeur");
       !ok)
     return ok;
   return cuda_check(launch_tfix_pyramid(fused_address(rgb), packed_ptr, height_, width_, half_, stream),
@@ -293,7 +294,12 @@ std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
   // Les activations des noyaux natifs, sous les tampons de la fenêtre.
   arena->used(this, native_->workspace_bytes());
   const FusedGraphs::Key key{reinterpret_cast<std::uintptr_t>(arena->data()),
-                             static_cast<std::uintptr_t>(arena->generation()), scratch_offset_, 0, 0, 0, 0};
+                             static_cast<std::uintptr_t>(arena->generation()),
+                             scratch_offset_,
+                             0,
+                             0,
+                             0,
+                             0};
   auto queued = graphs_.launch(stream, key, [&] { return run(stream, arena); });
   arena->wrote(this, static_cast<std::int64_t>(scratch_offset_),
                static_cast<std::int64_t>(scratch_offset_ + layout_.bytes()));

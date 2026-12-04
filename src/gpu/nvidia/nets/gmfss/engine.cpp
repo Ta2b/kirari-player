@@ -81,7 +81,8 @@ std::span<const std::string> GmfssFusedEngine::output_names() const {
 }
 
 std::expected<void, Refusal> GmfssFusedEngine::enqueue(cudaStream_t stream, std::span<const Tensor> inputs,
-                                                       std::span<const Tensor> outputs, bool packed_features) {
+                                                       std::span<const Tensor> outputs,
+                                                       bool packed_features) {
   if (inputs.size() != kInputs || outputs.size() != 1)
     return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : neuf entrées et une sortie attendues");
   const Tensor& out = outputs[0];
@@ -132,9 +133,10 @@ std::expected<void, Refusal> GmfssFusedEngine::enqueue_native(cudaStream_t strea
   if (!good) return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : forme d'entrée ou de sortie");
   {
     KIRARI_TRACE("gmfss.fusion.ifnet.cuda");
-    if (auto ok = cuda_check(native_ifnet_->run(stream, fused_address(inputs[kHalf0]),
-                                                fused_address(inputs[kHalf1]), fused_address(inputs[kTime]), rife_),
-                             "GMFSS natif : IFNet");
+    if (auto ok =
+            cuda_check(native_ifnet_->run(stream, fused_address(inputs[kHalf0]),
+                                          fused_address(inputs[kHalf1]), fused_address(inputs[kTime]), rife_),
+                       "GMFSS natif : IFNet");
         !ok)
       return ok;
   }

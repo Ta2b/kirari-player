@@ -19,8 +19,8 @@
 #include "gpu/backend.h"
 #include "gpu/nvidia/nets/gmflow/pair_flow_net.h"
 #include "gpu/nvidia/nets/gmfss/net.h"
-#include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/sched/activations.h"
+#include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/verdict/keys.h"
 #include "prepare/gmfss_pair_split.h"
 
@@ -131,7 +131,8 @@ class GmfssPairEngine final : public Engine {
  private:
   GmfssPairEngine() = default;
   std::expected<void, Refusal> enqueue_native(cudaStream_t stream, const Tensor& frames,
-                                              std::span<const Tensor> outputs, std::span<const Tensor> reuse = {});
+                                              std::span<const Tensor> outputs,
+                                              std::span<const Tensor> reuse = {});
   std::expected<void, Refusal> enqueue_flow(cudaStream_t stream, const Tensor& frames,
                                             std::span<const Tensor> outputs,
                                             const GmflowPairFlowNet::State& state) const;

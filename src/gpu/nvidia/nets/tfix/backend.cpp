@@ -118,7 +118,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_tfix_fused
   if (!key->window) {
     auto engine = TfixEncoderEngine::load_direct(*key, *parts, arena());
     if (!engine) return std::unexpected(std::move(engine.error()));
-    log(BackendLogLevel::Info, std::format("TemporalFix CUDA direct : encodeur {}×{}", key->width, key->height));
+    log(BackendLogLevel::Info,
+        std::format("TemporalFix CUDA direct : encodeur {}×{}", key->width, key->height));
     return std::unique_ptr<Engine>(std::move(*engine));
   }
   auto engine = TfixWindowEngine::load_direct(*key, *parts, arena());

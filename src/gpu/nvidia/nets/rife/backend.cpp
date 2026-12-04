@@ -349,8 +349,8 @@ std::expected<PairScores, Refusal> TensorRtBackend::pair_read(const PairRead& sl
 
 // RIFE fusionné dans le backend CUDA (kernels/spec/rife_fused.h) : « construire » un manifeste « .rifefused »
 // rend un artefact sans rien construire ; « charger » relit les poids des morceaux qu'il nomme dans le réseau
-// natif et fait un essai de toute la chaîne. Un refus ici fait passer la chaîne sur Vulkan (chain_setup.cpp) :
-// l'ONNX d'origine n'est jamais touché.
+// natif et fait un essai de toute la chaîne. Un refus ici fait passer la chaîne sur Vulkan (chain_setup.cpp)
+// : l'ONNX d'origine n'est jamais touché.
 
 namespace kirari::gpu::cuda {
 namespace {

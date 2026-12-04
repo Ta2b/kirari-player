@@ -1,12 +1,12 @@
-// RIFE fusionné vu comme gpu::Engine (kernels/spec/rife_fused.h) : l'encodeur et les blocs (des convolutions à
-// basse résolution) par le réseau natif de nets/rife/net.h, reliés par les noyaux CUDA de nets/rife/kernels.h,
-// le tout enfilé sur le flux du backend et capturé dans un seul graphe CUDA. L'interface est celle du moteur RIFE
-// entier : une entrée 1 × 11 × H × W (rife_input) et une sortie 1 × 3 × H × W, ou, pour la variante
-// mouvement, le flot 1 × 4 × H × W et le masque 1 × 1 × H × W. Les tampons intermédiaires vivent dans la zone
-// partagée de la voie (SharedActivations), au-dessus des activations de tous les moteurs entiers qui la
-// partagent (C03-01 : la zone grandit de leur taille quand SPAN y a les plus grandes activations).
-// L'encodeur prend une image à la fois : l'encodage d'une paire se garde d'un appel à l'autre, entier pour un
-// autre instant de la même paire (next_times_only), celui de B pour A à la paire suivante
+// RIFE fusionné vu comme gpu::Engine (kernels/spec/rife_fused.h) : l'encodeur et les blocs (des convolutions
+// à basse résolution) par le réseau natif de nets/rife/net.h, reliés par les noyaux CUDA de
+// nets/rife/kernels.h, le tout enfilé sur le flux du backend et capturé dans un seul graphe CUDA. L'interface
+// est celle du moteur RIFE entier : une entrée 1 × 11 × H × W (rife_input) et une sortie 1 × 3 × H × W, ou,
+// pour la variante mouvement, le flot 1 × 4 × H × W et le masque 1 × 1 × H × W. Les tampons intermédiaires
+// vivent dans la zone partagée de la voie (SharedActivations), au-dessus des activations de tous les moteurs
+// entiers qui la partagent (C03-01 : la zone grandit de leur taille quand SPAN y a les plus grandes
+// activations). L'encodeur prend une image à la fois : l'encodage d'une paire se garde d'un appel à l'autre,
+// entier pour un autre instant de la même paire (next_times_only), celui de B pour A à la paire suivante
 // (next_pair_follows), tant qu'aucun autre moteur n'a écrit sur ces tampons : un SPAN qui passe entre deux
 // appels sur la même voie n'écrit que sous eux.
 #pragma once
@@ -24,8 +24,8 @@
 
 #include "gpu/backend.h"
 #include "gpu/nvidia/nets/rife/net.h"
-#include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/sched/activations.h"
+#include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/verdict/keys.h"
 #include "kernels/spec/rife_fused.h"
 #include "kernels/spec/warp.h"

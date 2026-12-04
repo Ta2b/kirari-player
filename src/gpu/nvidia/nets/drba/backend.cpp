@@ -1,7 +1,7 @@
 // DistilDRBA fusionné dans le backend CUDA (kernels/spec/drba_fused.h) : « construire » un manifeste
-// « .drbafused » rend un artefact sans rien construire ; « charger » relit les poids des quatre morceaux qu'il
-// nomme dans nos noyaux. Un refus ici fait passer la chaîne sur Vulkan (chain_setup.cpp) : l'ONNX d'origine
-// n'est jamais touché.
+// « .drbafused » rend un artefact sans rien construire ; « charger » relit les poids des quatre morceaux
+// qu'il nomme dans nos noyaux. Un refus ici fait passer la chaîne sur Vulkan (chain_setup.cpp) : l'ONNX
+// d'origine n'est jamais touché.
 #include <algorithm>
 #include <array>
 #include <format>
