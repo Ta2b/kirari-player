@@ -1,7 +1,6 @@
 // Parité des clés avec le fork : chaque valeur attendue a été calculée par les
 // en-têtes de animejanai-inference-rtx@118c272 (content_identity.h,
-// program_identity.h) et par engine_name de model_identity.cpp:139-155,
-// compilés tels quels. Un écart invaliderait les moteurs déjà construits.
+// program_identity.h), compilés tels quels.
 #include "prepare/identity.h"
 
 #include <chrono>
@@ -15,17 +14,6 @@
 
 using namespace kirari::prepare;
 using kirari::RefusalCode;
-
-namespace {
-
-// Le jeton du fork (avec son pilote) : les noms de moteur ci-dessous sont ceux qu'il calculait pour cette
-// chaîne.
-const std::string kRuntime = "11.3.0-headers-build99-cuda13000-driver13000";
-// Le jeton d'aujourd'hui, sans le pilote (B37-02).
-const std::string kRuntimeToken = "11.3.0-headers-build99-cuda13000";
-const std::string kDevice = "NVIDIA GeForce RTX 4070 Ti-sm8.9-00112233445566778899aabbccddeeff";
-
-}  // namespace
 
 TEST_CASE("Sha256 : vecteurs FIPS 180-4", "[prepare][identity]") {
   CHECK(sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
@@ -104,25 +92,6 @@ TEST_CASE("onnx_source_key : graphe et poids externes, comme model_identity.cpp:
         "28c16f64c24f15b28e4dd80b36a6540b803b81b9c2e91aeac4322b05752d4ab2");
 }
 
-TEST_CASE("engine_name : nom du fork pour SPAN et RIFE", "[prepare][identity]") {
-  const auto span =
-      engine_name({.content = std::string(64, 'a'),
-                   .settings = "--builderOptimizationLevel=5 --optShapes=input:1x3x1080x1920 --skipInference",
-                   .runtime = kRuntime,
-                   .device = kDevice});
-  CHECK(span.value() == "aji-v3-91b1d7d88200f111d2f0705397f1d7ee071edd02e4302dc249e0709460c43c47.engine");
-  const auto rife = engine_name(
-      {.content = std::string(64, '0'),
-       .settings = "--stronglyTyped --optShapes=input:1x11x1088x1920 --inputIOFormats=fp16:chw "
-                   "--outputIOFormats=fp16:chw --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT --skipInference",
-       .runtime = kRuntime,
-       .device = kDevice,
-       .build_environment = "LD_LIBRARY_PATH=/opt/trt"});
-  CHECK(rife.value() == "aji-v3-ec15ddeababeb8376542b59b9bc0d910b659d6930f56e3065f83cbab9223dfc0.engine");
-  CHECK(test::refusal(engine_name({.content = "pas un sha", .runtime = kRuntime, .device = kDevice})) ==
-        RefusalCode::FieldOutOfRange);
-}
-
 TEST_CASE("program_key : liaisons spécialisées triées par nom", "[prepare][identity]") {
   Program p{.format = ProgramFormat::OnnxExport,
             .source_scheme = "s",
@@ -168,31 +137,4 @@ TEST_CASE("program_key : refus des programmes incomplets", "[prepare][identity]"
   zero.io_policy = IoPolicy::Specialized;
   zero.bindings = {{"x", "f16", {0}}};
   CHECK(test::refusal(program_key(zero)) == RefusalCode::FieldOutOfRange);
-}
-
-TEST_CASE("Jetons de version TensorRT et d'appareil CUDA (aji_trt.cpp:542-582)", "[prepare][identity]") {
-  TrtRuntime runtime = decode_infer_lib_version(110300);
-  CHECK(runtime.major == 11);
-  CHECK(runtime.minor == 3);
-  CHECK(runtime.patch == 0);
-  runtime.headers_build = 99;
-  runtime.cuda_runtime = 13000;
-  runtime.cuda_driver = 13000;
-  CHECK(runtime.token() == kRuntimeToken);
-  // Une mise à jour du pilote (autre version CUDA déclarée) ne change ni le jeton ni le nom des moteurs
-  // (B37-02).
-  TrtRuntime newer_driver = runtime;
-  newer_driver.cuda_driver = 13010;
-  CHECK(newer_driver.token() == runtime.token());
-  TrtRuntime other_runtime = runtime;
-  other_runtime.cuda_runtime = 13010;
-  CHECK(other_runtime.token() != runtime.token());
-  const TrtRuntime legacy = decode_infer_lib_version(8601);
-  CHECK((legacy.major == 8 && legacy.minor == 6 && legacy.patch == 1));
-  const CudaDevice device{.name = "NVIDIA GeForce RTX 4070 Ti",
-                          .sm_major = 8,
-                          .sm_minor = 9,
-                          .uuid = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb,
-                                   0xcc, 0xdd, 0xee, 0xff}};
-  CHECK(device.token() == kDevice);
 }

@@ -17,12 +17,11 @@ Principes ([ADR 0012](docs/adr/0012-lecteur-simple.md)) :
 - **pas de profils** : `play.toml` garde la dernière chaîne, `user.toml` ne garde que `[keys]` ;
 - **menu à la Dolphin** (`kPages`, `src/app/play/ui/menu/settings_panel.cpp`) : un réglage s'applique en direct, en rechargeant la
   vidéo ou en relançant, jamais « au prochain lancement » ;
-- **moteurs** : Vulkan pour tout GPU ; sur NVIDIA RTX, noyaux CUDA natifs et TensorRT 11.5. Le natif est le défaut
-  sur Ada (RTX 40), et SPAN natif aussi sur RTX 50 (`span_native_presumed`) ; les autres générations gardent
-  TensorRT, le natif y reste une option explicite. À
-  vitesse et image égales, le natif gagne (pas de construction de moteur) ; TensorRT ne reste que s'il bat le natif
-  d'au moins 10 % sur trois séries ABBA. TensorRT-RTX ne sert qu'en secours (mesuré plus lent sur SPAN ; sa licence interdit d'en publier les chiffres). MIGraphX,
-  OpenVINO et les mélanges RIFE/GMFSS sont retirés (`docs/moteurs.md`, `docs/interpolation.md`).
+- **moteurs** ([ADR 0018](docs/adr/0018-sortie-de-tensorrt.md)) : Vulkan pour tout GPU ; sur NVIDIA RTX, le
+  backend CUDA, nos noyaux natifs seuls (plus de TensorRT), livré dans l'archive. À l'ouverture, un verdict
+  compare la sortie CUDA à la référence Vulkan (`chain_verdict.h`) ; un refus envoie la chaîne sur Vulkan. Un
+  noyau natif qui rate sur une carte est un bug à corriger. TensorRT, MIGraphX, OpenVINO et les mélanges
+  RIFE/GMFSS sont retirés (`docs/moteurs.md`, `docs/interpolation.md`).
 
 ## Où est quoi
 
@@ -32,7 +31,7 @@ Principes ([ADR 0012](docs/adr/0012-lecteur-simple.md)) :
 | `src/app/play` | lecteur, rangé par rôle : `player` (processus, options), `session` (lecture), `live` (la chaîne dans le lecteur : ouverture, bascule, retraits, statistiques), `screen`, `ui` et `ui/menu`, `i18n`, `settings` (`play.toml`), `engines`, `bench`, `export`, `system` |
 | `src/render` | libplacebo, grade, shaders `.hook`, LUT |
 | `src/chain` | la chaîne : `plan` (règles pures : moteurs, tailles, choix selon la source et la carte) et `run` (étages image par image) ; deux bibliothèques, `kirari::chain_plan` et `kirari::chain_run`, sans rien du lecteur (`check-module-graph.py`) |
-| `src/gpu` | backends chargés à l'exécution : `vulkan`, `nvidia` (noyaux natifs et TensorRT) |
+| `src/gpu` | backends chargés à l'exécution : `vulkan`, `nvidia` (backend CUDA, noyaux natifs) |
 | `src/kernels` | références processeur, vérité des tests de parité |
 | autres `src/*` | voir `docs/ARCHITECTURE.md` |
 | `tests/unit/<module>` | Catch2, un exécutable par module ; `ctest -L parite` compare chaque noyau natif à sa référence |
@@ -86,7 +85,7 @@ sans écran : `xvfb-run kirari --software-gpu --mute --no-upscale --keys=1:p --s
   se fusionne sur ses vérifications locales : `rules.yml` en local, tests des modules touchés, témoin identique au
   bit pour un déplacement, parité et mesure pour une optimisation. ci.yml tourne par lot sur main (les parties
   touchées, deux fois par jour ; complète en fin de journée) ; un lot rouge se corrige avant toute autre PR.
-- Le module CUDA est dans l'archive du lecteur (ADR 0018) : plus de paquet TensorRT séparé ni d'empreinte.
+- Le module CUDA est dans l'archive du lecteur et se reconstruit à chaque release (ADR 0018).
 - Aucun fichier de NVIDIA dans nos archives. Pas de release ni d'étiquette sans demande explicite de Tatoub
   (`docs/signature-des-releases.md`, Release rapide comprise).
 

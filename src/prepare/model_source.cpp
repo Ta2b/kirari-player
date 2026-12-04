@@ -160,6 +160,15 @@ std::vector<ShapeTwin> twins_of(const std::vector<OnnxInput>& inputs, const Onnx
 
 }  // namespace
 
+std::expected<void, Refusal> check_precision(const gpu::ModelSpec& model, const OnnxInput& input) {
+  const auto expected = static_cast<std::int32_t>(onnx_type(model.precision));
+  if (input.elem_type != expected) {
+    return refuse(RefusalCode::ModelMismatch, std::format("{} : entrée de type ONNX {} au lieu de {}",
+                                                          model.id, input.elem_type, expected));
+  }
+  return {};
+}
+
 std::expected<ModelSource, Refusal> read_model(const gpu::ModelSpec& model, std::string_view input_name) {
   if (!is_sha256_hex(model.sha256)) {
     return refuse(RefusalCode::FieldOutOfRange, "ModelSpec.sha256 de " + model.id + " n'est pas un SHA-256");
@@ -224,46 +233,6 @@ std::expected<ModelSource, Refusal> read_model(const gpu::ModelSpec& model, std:
                      .input = std::move(named),
                      .twins = std::move(twins),
                      .content_key = std::move(*content_key)};
-}
-
-std::expected<void, Refusal> check_precision(const gpu::ModelSpec& model, const OnnxInput& input) {
-  const auto expected = static_cast<std::int32_t>(onnx_type(model.precision));
-  if (input.elem_type != expected) {
-    return refuse(RefusalCode::ModelMismatch, std::format("{} : entrée de type ONNX {} au lieu de {}",
-                                                          model.id, input.elem_type, expected));
-  }
-  return {};
-}
-
-std::expected<Recipe, Refusal> recipe_for(const gpu::ModelSpec& model, const OnnxSummary& summary) {
-  if (summary.grid_samples == 0) return Recipe::Upscaler;
-  if (model.precision != gpu::TensorType::F16) {
-    return refuse(
-        RefusalCode::ModelMismatch,
-        model.id + " : un graphe à GridSample se livre en FP16 avec ses îlots FP32 (convert_rife_fp16.py)");
-  }
-  return summary.nodes <= kTunedMaxNodes && model.tuned ? Recipe::Fp32IslandsTuned : Recipe::Fp32Islands;
-}
-
-std::expected<std::optional<gpu::ShapeSet>, Refusal> profile_shapes(const OnnxInput& input,
-                                                                    const gpu::ShapeSet& shapes) {
-  if (auto ok = check_shapes(shapes); !ok) return std::unexpected(ok.error());
-  if (input.dims.size() != shapes.opt.dims.size()) {
-    return refuse(RefusalCode::ModelMismatch,
-                  std::format("entrée « {} » de rang {} au lieu de 4 (NCHW)", input.name, input.dims.size()));
-  }
-  for (std::size_t i = 0; i < input.dims.size(); ++i) {
-    const std::int64_t fixed = input.dims[i];
-    const bool fits = fixed < 0 || (shapes.min.dims[i] == fixed && shapes.opt.dims[i] == fixed &&
-                                    shapes.max.dims[i] == fixed);
-    if (!fits) {
-      return refuse(RefusalCode::ModelMismatch,
-                    std::format("entrée « {} » : dimension {} fixée à {} par le graphe, demandée {}",
-                                input.name, i, fixed, shape_text(shapes.opt)));
-    }
-  }
-  if (input.is_static()) return std::nullopt;
-  return shapes;
 }
 
 }  // namespace kirari::prepare

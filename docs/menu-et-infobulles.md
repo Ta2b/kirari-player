@@ -66,7 +66,7 @@ l'écriture, à suivre pour la réécriture de fin de plan :
 ## Pour le registre déclaratif
 
 Chaque réglage devient une entrée : clé de `play.toml`, libellé, infobulle, page et encadré, condition
-d'affichage (par exemple « RTX sous TensorRT », écrite une fois), raison de grisage, mode d'application, et nature
+d'affichage (par exemple « RTX sous CUDA », écrite une fois), raison de grisage, mode d'application, et nature
 (réglage ou essai, les essais allant dans Avancé). Comme `ConfigControl`, une fonction commune dessine la case,
 son infobulle et son badge à partir de l'entrée, et un réglage qui diffère du défaut peut s'afficher en gras. Un
 test vérifie que chaque entrée a sa traduction, sa recommandation et son mode d'application.
