@@ -90,7 +90,7 @@ std::optional<DisplayFacts> window_display(SDL_Window* window, const DisplaySdl&
 std::optional<bool> window_vrr_armed(SDL_Window* window, std::string_view connector);
 GpuFacts gpu_facts(const PlaceboScreen& screen);
 // Le backend TensorRT est-il à côté du lecteur ?
-bool tensorrt_backend_present(const PlayerPaths& paths);
+bool cuda_backend_present(const PlayerPaths& paths);
 // Les backends présents.
 EnginesHere engines_here(const PlayerPaths& paths);
 

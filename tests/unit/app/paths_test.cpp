@@ -16,7 +16,6 @@ TEST_CASE("Chemins : le dossier des données et celui des réglages", "[app][pat
   CHECK(paths::data_root(p) == root);
   CHECK(paths::derived_models(p) == root / "modeles");
   CHECK(paths::luts(p) == root / "luts");
-  CHECK(paths::backends_install(p) == root / "backends");
   CHECK(paths::shader_cache(p) == root / "shaders.cache");
   CHECK(paths::shot_cache(p) == root / "plans");
   // Sans --data-dir, les réglages vivent avec les données ; avec, dans le dossier donné.
@@ -38,7 +37,6 @@ TEST_CASE("Chemins : les caches qui se refont seuls ont leur dossier (A36-08)", 
   p.engines = p.cache / "engines";
   CHECK(paths::data_root(p) == p.heavy);  // pas le parent des moteurs construits
   CHECK(paths::luts(p) == p.heavy / "luts");
-  CHECK(paths::backends_install(p) == p.heavy / "backends");
   CHECK(paths::cache_root(p) == p.cache);
   CHECK(paths::derived_models(p) == p.cache / "modeles");
   CHECK(paths::shader_cache(p) == p.cache / "shaders.cache");

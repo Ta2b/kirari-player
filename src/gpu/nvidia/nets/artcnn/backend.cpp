@@ -7,7 +7,7 @@
 
 #include "gpu/nvidia/nets/artcnn/engine.h"
 #include "gpu/nvidia/sched/span_timing.h"
-#include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/backend.h"
 #include "gpu/span_fp8/package.h"
 #include "prepare/artcnn_native.h"
 

@@ -132,7 +132,8 @@ namespace kirari::gpu {
 // 65 : retrait du contrat de la carte de scène NVOF de KernelOps.
 // 66 : retrait de la composition par calques et du tri par caméra/doute NVOF.
 // 67 : KernelOps::write_tensor et read_tensor (le verdict des noyaux natifs, app/play/verdict).
-inline constexpr int kBackendAbi = 67;
+// 68 : le module NVIDIA devient kirari_backend_cuda, capabilities().name « cuda ».
+inline constexpr int kBackendAbi = 68;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -233,7 +234,7 @@ constexpr bool fp8_allowed(int sm_major, int sm_minor) {
 
 // Ce que sait faire le backend sur l'appareil choisi.
 struct BackendCaps {
-  std::string name;  // "tensorrt", "vulkan", "metal"…
+  std::string name;  // "cuda", "vulkan"
   std::string device_name;
   std::string driver_version;
   bool needs_host_sync = false;  // wait() attend côté hôte ; compté dans host_waits

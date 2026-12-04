@@ -8,11 +8,11 @@ kirari_add_unit_tests(app
   DEPS kirari::dep::ffmpeg kirari::dep::sdl3 kirari::dep::toml kirari::dep::imgui)
 target_include_directories(kirari_app_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../media" "${CMAKE_CURRENT_SOURCE_DIR}/../lower")
 target_sources(kirari_app_tests PRIVATE)
-if(TARGET kirari_backend_tensorrt)
-  target_compile_definitions(kirari_app_tests PRIVATE KIRARI_BACKEND_TENSORRT="$<TARGET_FILE:kirari_backend_tensorrt>")
-  add_dependencies(kirari_app_tests kirari_backend_tensorrt)
+if(TARGET kirari_backend_cuda)
+  target_compile_definitions(kirari_app_tests PRIVATE KIRARI_BACKEND_CUDA="$<TARGET_FILE:kirari_backend_cuda>")
+  add_dependencies(kirari_app_tests kirari_backend_cuda)
 else()
-  target_compile_definitions(kirari_app_tests PRIVATE KIRARI_BACKEND_TENSORRT="")
+  target_compile_definitions(kirari_app_tests PRIVATE KIRARI_BACKEND_CUDA="")
 endif()
 if(TARGET kirari_backend_vulkan)
   target_compile_definitions(kirari_app_tests PRIVATE KIRARI_BACKEND_VULKAN="$<TARGET_FILE:kirari_backend_vulkan>")
@@ -38,6 +38,6 @@ set_tests_properties("e2e: lecture de bout en bout et scénarios de recette" PRO
 
 # L'anneau CUDA vers Vulkan et la dérivation du SPAN FP8 sur la vraie carte, cachés dans leur binaire (B40-02) :
 # `ctest -L nvidia` (voir tests/CMakeLists.txt). Sans backend TensorRT construit, il n'y a rien à lancer.
-if(TARGET kirari_backend_tensorrt)
+if(TARGET kirari_backend_cuda)
   kirari_add_hardware_tests(kirari_app_tests nvidia 1800 ring_interop span_compat span_prepare span_prepare_reject)
 endif()

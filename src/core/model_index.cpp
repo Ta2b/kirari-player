@@ -21,7 +21,7 @@ namespace {
 
 constexpr std::array<std::pair<std::string_view, EngineId>, 2> kEngineNames{{
     {"vulkan", EngineId::Vulkan},
-    {"tensorrt", EngineId::TensorRt},
+    {"cuda", EngineId::Cuda},
 }};
 // Les moteurs retirés (engines.h), et les SDK de RTX HDR, retiré : un ancien fichier les nomme encore.
 constexpr std::array<std::string_view, 11> kRetiredEngines{
@@ -116,7 +116,7 @@ std::expected<std::vector<Entry>, Refusal> parse_entries(std::string_view text, 
 
 // Vulkan est livré avec le lecteur, jamais téléchargé.
 bool downloadable(EngineId engine) {
-  return engine == EngineId::TensorRt;
+  return engine == EngineId::Cuda;
 }
 
 std::expected<EnginePackage, Refusal> parse_package(const toml::table& table, const std::string& where,
@@ -195,7 +195,7 @@ std::expected<void, Refusal> parse_vendor_identity(const toml::table& table, con
 // Une entrée supplémentaire d'un index signé ne peut pas faire télécharger un autre backend, un modèle
 // ou une bibliothèque hors de ceux dont le module a besoin. Une ressource GPU doit nommer son arch.
 bool production_vendor_file(const VendorFile& file) {
-  if (file.engine != EngineId::TensorRt) return false;
+  if (file.engine != EngineId::Cuda) return false;
   constexpr std::array<std::string_view, 6> kLinux{
       "libnvinfer.so.11",      "libnvinfer_plugin.so.11",
       "libnvonnxparser.so.11", "libnvinfer_builder_resource_ptx.so.11.5.0",
@@ -292,7 +292,7 @@ std::string_view find_name(E value, const std::array<std::pair<std::string_view,
 }  // namespace
 
 bool valid_deb_trtexec(const VendorFile& file) {
-  return file.deb_trtexec && !file.deflated && file.engine == EngineId::TensorRt &&
+  return file.deb_trtexec && !file.deflated && file.engine == EngineId::Cuda &&
          file.platform == Os::Linux && file.name == "trtexec" && file.arch.empty() && file.data_offset == 0 &&
          file.packed_size > 0 && file.packed_size <= kDebTrtexecMaxBytes && file.size > 0 &&
          file.size <= kDebTrtexecMaxBytes && hex_digest(file.archive_sha256) && hex_digest(file.sha256);
@@ -380,6 +380,8 @@ std::string_view engine_name(EngineId engine) {
   return find_name(engine, kEngineNames);
 }
 std::optional<EngineId> parse_engine(std::string_view name) {
+  // Le module CUDA s'appelait « tensorrt » (ADR 0018) : un ancien fichier le nomme encore ainsi.
+  if (name == "tensorrt") return EngineId::Cuda;
   return find_value(name, kEngineNames);
 }
 bool retired_engine(std::string_view name) {

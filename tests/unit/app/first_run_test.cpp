@@ -57,7 +57,7 @@ TEST_CASE("Une RTX de 12 Go : TensorRT coché, profil 1", "[app][first_run]") {
   CHECK(gpu_line(kRtx) == "NVIDIA GeForce RTX 4070 Ti · 12 Go · cœurs Tensor");
   const FirstRunView view = first_run_view(kRtx, kHere);
   const EngineRow* vulkan = row_of(view, core::EngineId::Vulkan);
-  const EngineRow* tensorrt = row_of(view, core::EngineId::TensorRt);
+  const EngineRow* tensorrt = row_of(view, core::EngineId::Cuda);
   REQUIRE(vulkan != nullptr);
   REQUIRE(tensorrt != nullptr);
   CHECK(vulkan->chosen);
@@ -71,7 +71,7 @@ TEST_CASE("Sous Windows, TensorRT coché, sans offre DirectML", "[app][first_run
   EnginesHere here = kHere;
   here.os = core::Os::Windows;
   const FirstRunView view = first_run_view(kRtx, here);
-  const EngineRow* tensorrt = row_of(view, core::EngineId::TensorRt);
+  const EngineRow* tensorrt = row_of(view, core::EngineId::Cuda);
   REQUIRE(tensorrt != nullptr);
   CHECK(tensorrt->chosen);
   CHECK(view.engines.size() == 2);
@@ -103,8 +103,8 @@ TEST_CASE("Commencer écrit des moteurs valides pour settings.toml", "[app][firs
   const core::Settings all = settings_after(view, core::Settings{});
   CHECK(all.first_run_done);
   CHECK(core::validate_settings(all).has_value());
-  CHECK(std::ranges::contains(all.chosen_engines, core::EngineId::TensorRt));
-  CHECK(all.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::TensorRt);
+  CHECK(std::ranges::contains(all.chosen_engines, core::EngineId::Cuda));
+  CHECK(all.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda);
   CHECK(chosen_line(all) == "Vulkan, TensorRT");
 
   // Décocher TensorRT : Vulkan seul, toujours valide.
@@ -117,7 +117,7 @@ TEST_CASE("Commencer écrit des moteurs valides pour settings.toml", "[app][firs
 
   // --first-run ensuite : l'écran repart du choix enregistré, pas de la présélection.
   const FirstRunView again = first_run_view(kRtx, kHere, vulkan);
-  const EngineRow* tensorrt = row_of(again, core::EngineId::TensorRt);
+  const EngineRow* tensorrt = row_of(again, core::EngineId::Cuda);
   REQUIRE(tensorrt != nullptr);
   CHECK_FALSE(tensorrt->chosen);
 }
@@ -159,7 +159,7 @@ TEST_CASE("Sans moteur d'inférence, la chaîne garde l'image source et le dit",
 
 TEST_CASE("TensorRT n'est essayé que s'il a été choisi", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
-  const std::array<std::filesystem::path, 2> candidates{"base/kirari_backend_tensorrt.so",
+  const std::array<std::filesystem::path, 2> candidates{"base/kirari_backend_cuda.so",
                                                         "base/kirari_backend_vulkan.so"};
   core::Settings vulkan_only;
   vulkan_only.chosen_engines = {core::EngineId::Vulkan};
@@ -168,7 +168,7 @@ TEST_CASE("TensorRT n'est essayé que s'il a été choisi", "[app][first_run]") 
   CHECK(without.front().filename() == "kirari_backend_vulkan.so");
 
   core::Settings both = vulkan_only;
-  both.chosen_engines.push_back(core::EngineId::TensorRt);
+  both.chosen_engines.push_back(core::EngineId::Cuda);
   CHECK(backends_within(candidates, both).size() == 2);
 }
 
@@ -177,20 +177,20 @@ TEST_CASE("Les moteurs retirés ne sont jamais essayés", "[app][first_run]") {
   core::Settings settings;
   settings.chosen_engines = {core::EngineId::Vulkan};
   const std::array<std::filesystem::path, 5> candidates{
-      "base/kirari_backend_coreml.so", "base/kirari_backend_cuda.so", "base/kirari_backend_zml.so",
-      "base/kirari_backend_vulkan.so", "base/kirari_backend_tensorrt.so"};
+      "base/kirari_backend_coreml.so", "base/kirari_backend_tensorrt.so", "base/kirari_backend_zml.so",
+      "base/kirari_backend_vulkan.so", "base/kirari_backend_cuda.so"};
   CHECK(backends_within(candidates, settings).size() == 1);
-  settings.chosen_engines.push_back(core::EngineId::TensorRt);
+  settings.chosen_engines.push_back(core::EngineId::Cuda);
   const auto selected = backends_within(candidates, settings);
   REQUIRE(selected.size() == 2);
   CHECK(selected[0].filename() == "kirari_backend_vulkan.so");
-  CHECK(selected[1].filename() == "kirari_backend_tensorrt.so");
+  CHECK(selected[1].filename() == "kirari_backend_cuda.so");
 }
 
 TEST_CASE("Résumé : la ligne Moteurs, et le moteur recommandé qui n'est pas pris (P3.4)",
           "[app][first_run]") {
   EngineRow vulkan{.offer = {.id = kirari::core::EngineId::Vulkan}, .usable = true, .chosen = true};
-  EngineRow trt{.offer = {.id = kirari::core::EngineId::TensorRt}, .usable = true, .chosen = true};
+  EngineRow trt{.offer = {.id = kirari::core::EngineId::Cuda}, .usable = true, .chosen = true};
   const auto both = engines_summary({vulkan, trt});
   REQUIRE(both.size() == 1);
   CHECK(both[0].find("TensorRT") != std::string::npos);
@@ -251,17 +251,17 @@ TEST_CASE("Pilote trop ancien ou NVK : TensorRT dit pourquoi (A37-08, A37-11)", 
 TEST_CASE("Le module CUDA absent ou refusé par le pilote : Vulkan seul", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   const FirstRunView absent = first_run_view(kRtx, EnginesHere{.os = core::Os::Linux});
-  CHECK_FALSE(row_of(absent, core::EngineId::TensorRt)->usable);
-  CHECK_FALSE(row_of(absent, core::EngineId::TensorRt)->chosen);
+  CHECK_FALSE(row_of(absent, core::EngineId::Cuda)->usable);
+  CHECK_FALSE(row_of(absent, core::EngineId::Cuda)->chosen);
   const core::Settings after = settings_after(absent, {});
-  CHECK_FALSE(chosen(after, core::EngineId::TensorRt));
-  CHECK_FALSE(std::ranges::contains(after.installed_engines, core::EngineId::TensorRt));
+  CHECK_FALSE(chosen(after, core::EngineId::Cuda));
+  CHECK_FALSE(std::ranges::contains(after.installed_engines, core::EngineId::Cuda));
   CHECK(chosen(after, core::EngineId::Vulkan));
   GpuFacts old = kRtx;
   old.driver = std::to_string((575U << 22U) | (64U << 14U));
   const FirstRunView refused = first_run_view(old, kHere);
-  CHECK_FALSE(row_of(refused, core::EngineId::TensorRt)->usable);
-  CHECK(row_of(refused, core::EngineId::TensorRt)->status.find("575.64") != std::string::npos);
+  CHECK_FALSE(row_of(refused, core::EngineId::Cuda)->usable);
+  CHECK(row_of(refused, core::EngineId::Cuda)->status.find("575.64") != std::string::npos);
 }
 
 TEST_CASE("Assistant déjà fini : le moteur gardé prime sur la présélection (C25-04)", "[app][first_run]") {
@@ -269,13 +269,13 @@ TEST_CASE("Assistant déjà fini : le moteur gardé prime sur la présélection 
   saved.first_run_done = true;
   saved.chosen_engines = {core::EngineId::Vulkan};
   const FirstRunView declined = first_run_view(kRtx, kHere, saved);
-  CHECK_FALSE(row_of(declined, core::EngineId::TensorRt)->chosen);
-  saved.chosen_engines = {core::EngineId::Vulkan, core::EngineId::TensorRt};
+  CHECK_FALSE(row_of(declined, core::EngineId::Cuda)->chosen);
+  saved.chosen_engines = {core::EngineId::Vulkan, core::EngineId::Cuda};
   const FirstRunView kept = first_run_view(kRtx, kHere, saved);
-  CHECK(row_of(kept, core::EngineId::TensorRt)->chosen);
+  CHECK(row_of(kept, core::EngineId::Cuda)->chosen);
   // Pas encore fini : la présélection pour la carte.
   saved.first_run_done = false;
   saved.chosen_engines = {core::EngineId::Vulkan};
   const FirstRunView fresh = first_run_view(kRtx, kHere, saved);
-  CHECK(row_of(fresh, core::EngineId::TensorRt)->chosen);
+  CHECK(row_of(fresh, core::EngineId::Cuda)->chosen);
 }

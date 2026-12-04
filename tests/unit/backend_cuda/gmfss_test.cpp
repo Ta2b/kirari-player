@@ -68,7 +68,7 @@ float worst_of(const std::vector<float>& got, const std::vector<float>& expected
 }  // namespace
 
 TEST_CASE("GMFSS : normalisation des splats directement dans les canaux par pixel",
-          "[backend_tensorrt][cuda][gmfss]") {
+          "[backend_cuda][cuda][gmfss]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -145,7 +145,7 @@ TEST_CASE("GMFSS : normalisation des splats directement dans les canaux par pixe
 }
 
 TEST_CASE("Backend TensorRT : un grand splat conserve ses plans et sa couverture",
-          "[backend_tensorrt][cuda][gmfss]") {
+          "[backend_cuda][cuda][gmfss]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -196,7 +196,7 @@ TEST_CASE("Backend TensorRT : un grand splat conserve ses plans et sa couverture
 }
 
 TEST_CASE("GMFSS : un splat indexé dense réutilise les poids sans mélanger les sources",
-          "[backend_tensorrt][cuda][gmfss]") {
+          "[backend_cuda][cuda][gmfss]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -256,7 +256,7 @@ TEST_CASE("GMFSS : un splat indexé dense réutilise les poids sans mélanger le
 }
 
 TEST_CASE("Backend TensorRT : les splats d'un instant en un passage, l'instant rempli",
-          "[backend_tensorrt][cuda][gmfss][parite]") {
+          "[backend_cuda][cuda][gmfss][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -342,7 +342,7 @@ TEST_CASE("Backend TensorRT : les splats d'un instant en un passage, l'instant r
 }
 
 TEST_CASE("Backend TensorRT : l'entrée de la paire de GMFSS, a puis b dans leur fenêtre, bords recopiés",
-          "[backend_tensorrt][cuda][gmfss]") {
+          "[backend_cuda][cuda][gmfss]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -383,7 +383,7 @@ TEST_CASE("Backend TensorRT : l'entrée de la paire de GMFSS, a puis b dans leur
 }
 
 TEST_CASE("Backend TensorRT : GMFSS, splat sur la grille du mouvement et composition à la taille de travail",
-          "[backend_tensorrt][cuda][gmfss][parite]") {
+          "[backend_cuda][cuda][gmfss][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const bool pull = GENERATE(false, true);  // le splat poussé, puis tiré (spec MotionGrid)
   CAPTURE(pull);
@@ -495,7 +495,7 @@ TEST_CASE("Backend TensorRT : GMFSS, splat sur la grille du mouvement et composi
 }
 
 TEST_CASE("Backend TensorRT : GMFSS, le décor fixe de la clé repris des sources, comme la référence",
-          "[backend_tensorrt][cuda][gmfss][parite]") {
+          "[backend_cuda][cuda][gmfss][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);

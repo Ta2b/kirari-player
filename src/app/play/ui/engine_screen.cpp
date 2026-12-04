@@ -547,7 +547,7 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
     // cartes) : la cause se dit, avec où la changer (B37-01).
     const auto cards = p.screen.device_names();
     const bool rtx_elsewhere =
-        use->id == core::EngineId::TensorRt && gpu_facts(p.screen).vendor != GpuVendor::Nvidia &&
+        use->id == core::EngineId::Cuda && gpu_facts(p.screen).vendor != GpuVendor::Nvidia &&
         std::ranges::any_of(cards, [](const std::string& card) { return card.contains("RTX"); });
     p.notice = rtx_elsewhere ? i18n::ui_tr_format(
                                    "{} does not open on this GPU: choose the NVIDIA card in "
@@ -566,7 +566,7 @@ std::string fallback_note(const core::Settings& engines, const std::filesystem::
   const std::optional<core::EngineId> preferred = engines.preferred[usage(core::Usage::Upscale)];
   const std::optional<core::EngineId> in_use = engine_of_library(library);
   if (!preferred || !in_use || preferred == in_use) return {};
-  if (*preferred == core::EngineId::TensorRt) {
+  if (*preferred == core::EngineId::Cuda) {
     if (const std::string problem = tensorrt_driver_problem(gpu); !problem.empty())
       return i18n::tr_format("{}: {} replaces it.", problem, engine_label(*in_use));
   }

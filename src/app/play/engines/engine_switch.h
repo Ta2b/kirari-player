@@ -13,7 +13,7 @@
 
 namespace kirari::app::play {
 
-// Le moteur d'une bibliothèque de backend, par son nom (« kirari_backend_tensorrt.so ») ; rien
+// Le moteur d'une bibliothèque de backend, par son nom (« kirari_backend_cuda.so ») ; rien
 // pour un fichier qui n'en est pas une.
 std::optional<core::EngineId> engine_of_library(const std::filesystem::path& library);
 // La bibliothèque d'un moteur retiré laissée par une ancienne version.

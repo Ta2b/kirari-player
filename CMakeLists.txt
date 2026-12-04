@@ -5,11 +5,11 @@ project(kirari
   DESCRIPTION "Lecteur vidéo anime : upscaling, interpolation et HDR en temps réel"
   LANGUAGES CXX)
 
-# CUDA n'entre qu'avec le backend TensorRT (M1 sur le PC de référence).
+# CUDA n'entre qu'avec le module CUDA natif (ADR 0018).
 # Les architectures se passent toujours en entier : CMake prédéfinit
 # CMAKE_CUDA_ARCHITECTURES pendant enable_language(), donc un repli
 # « if(NOT DEFINED) » ne s'exécuterait jamais.
-option(KIRARI_WITH_CUDA "Construire le backend TensorRT et les noyaux CUDA" OFF)
+option(KIRARI_WITH_CUDA "Construire le module CUDA et ses noyaux" OFF)
 option(KIRARI_BUILD_TESTS "Construire les tests unitaires" ON)
 option(KIRARI_BUILD_PLAYER "Construire le lecteur ; OFF ne garde que core, kernels et leurs tests" ON)
 # Avertissements en erreurs : ON dans les préréglages de développement et de CI (base, prefix), OFF

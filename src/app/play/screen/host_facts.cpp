@@ -307,15 +307,15 @@ std::string describe_hdr(SDL_Window* window) {
 
 // --- Autres faits du poste ---
 
-bool tensorrt_backend_present(const PlayerPaths& paths) {
+bool cuda_backend_present(const PlayerPaths& paths) {
   std::error_code error;
   return std::ranges::any_of(paths.backends, [&](const std::filesystem::path& backend) {
-    return backend.filename().string().contains("tensorrt") && std::filesystem::exists(backend, error);
+    return backend.filename().string().contains("cuda") && std::filesystem::exists(backend, error);
   });
 }
 
 EnginesHere engines_here(const PlayerPaths& paths) {
-  return EnginesHere{.tensorrt = tensorrt_backend_present(paths)};
+  return EnginesHere{.tensorrt = cuda_backend_present(paths)};
 }
 
 std::string display_name(SDL_Window* window) {

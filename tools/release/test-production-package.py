@@ -38,7 +38,7 @@ class ProductionTests(unittest.TestCase):
     def stage(self, root, platform):
         ext = "so" if platform == "linux" else "dll"
         (root / f"kirari_backend_vulkan.{ext}").write_bytes(b"module")
-        (root / f"kirari_backend_tensorrt.{ext}").write_bytes(b"module CUDA")
+        (root / f"kirari_backend_cuda.{ext}").write_bytes(b"module CUDA")
         if platform == "windows":
             (root / "spdlog.dll").write_bytes(b"vcpkg")
         for name in PUBLIC:
@@ -168,10 +168,10 @@ class ProductionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.stage(root, "linux")
-            (root / "kirari_backend_tensorrt.so").unlink()
+            (root / "kirari_backend_cuda.so").unlink()
             result = self.check("--stage", root)
             self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertIn("kirari_backend_tensorrt.so", result.stderr)
+            self.assertIn("kirari_backend_cuda.so", result.stderr)
             result = subprocess.run([sys.executable, str(HERE / "check-production-package.py"), "--stage", str(root),
                                      "linux", "--without-cuda"], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)

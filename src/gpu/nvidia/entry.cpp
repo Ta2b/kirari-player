@@ -6,7 +6,7 @@
 #include "gpu/backend.h"
 #include "gpu/guarded_backend.h"
 #include "gpu/module_logs.h"
-#include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/backend.h"
 
 namespace {
 

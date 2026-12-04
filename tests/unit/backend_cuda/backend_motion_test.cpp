@@ -204,7 +204,7 @@ void check_warp(const WarpCase& wc) {
 }
 
 TEST_CASE("Backend TensorRT : warp et mélange par le mouvement, contre la référence",
-          "[backend_tensorrt][cuda][parite]") {
+          "[backend_cuda][cuda][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   // Largeurs de 80 et 120 octets, hors du pas de 32 des objets texture : la lecture exacte, à
   // l'arrondi FP16 de la sortie près.
@@ -217,7 +217,7 @@ TEST_CASE("Backend TensorRT : warp et mélange par le mouvement, contre la réf�
 }
 
 TEST_CASE("Backend TensorRT : warp exact aux largeurs de 128 et 192 octets (C01-01)",
-          "[backend_tensorrt][cuda]") {
+          "[backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   // Largeurs de 128 et 192 octets : la lecture reste exacte, à l'arrondi FP16 de la sortie près.
   check_warp({.pw = 64,
@@ -231,7 +231,7 @@ TEST_CASE("Backend TensorRT : warp exact aux largeurs de 128 et 192 octets (C01-
 // L'instant des poses au flot (kTrialPoseField, le défaut du lecteur) : calculé aux points du mouvement puis
 // interpolé ; le warp sans poses ne change pas, le warp avec poses reste près de la référence exacte.
 TEST_CASE("Backend TensorRT : warp avec l'instant des poses au flot, près de la référence",
-          "[backend_tensorrt][cuda][pose_field][parite]") {
+          "[backend_cuda][cuda][pose_field][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   check_warp({.pw = 40,
               .ph = 32,
@@ -244,7 +244,7 @@ TEST_CASE("Backend TensorRT : warp avec l'instant des poses au flot, près de la
 }
 
 TEST_CASE("Backend TensorRT : entrée de RIFE, 11 plans remplis, puis recadrage de la fenêtre",
-          "[backend_tensorrt][cuda][rife]") {
+          "[backend_cuda][cuda][rife]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 64;
   constexpr int h = 36;  // rempli à 64 : 14 lignes au-dessus (nombre pair), 14 en dessous
@@ -309,7 +309,7 @@ TEST_CASE("Backend TensorRT : entrée de RIFE, 11 plans remplis, puis recadrage 
 }
 
 TEST_CASE("Backend TensorRT : réduction Area de moitié, celle de l'échelle par paire",
-          "[backend_tensorrt][cuda][rife]") {
+          "[backend_cuda][cuda][rife]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 64;
   constexpr int h = 36;
@@ -347,7 +347,7 @@ TEST_CASE("Backend TensorRT : réduction Area de moitié, celle de l'échelle pa
 }
 
 TEST_CASE("Backend TensorRT : agrandissement Spline36, celui de l'image du milieu de GMFSS",
-          "[backend_tensorrt][cuda][gmfss]") {
+          "[backend_cuda][cuda][gmfss]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 40;  // 40x24 vers 60x36 : le rapport 1,5 de 720p à 1080p
   constexpr int h = 24;
@@ -385,7 +385,7 @@ TEST_CASE("Backend TensorRT : agrandissement Spline36, celui de l'image du milie
 }
 
 TEST_CASE("Backend TensorRT : mesures d'une paire, coupe de scène et pire bloc",
-          "[backend_tensorrt][cuda][rife]") {
+          "[backend_cuda][cuda][rife]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 64;
   constexpr int h = 36;
@@ -448,7 +448,7 @@ float drawn(int c, int x, int y, int w, int h) {
 }
 
 TEST_CASE("Backend TensorRT : le vrai SPAN d'AnimeJaNai face à l'interpréteur FP32 (B40-03)",
-          "[backend_tensorrt][cuda][span]") {
+          "[backend_cuda][cuda][span]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const std::filesystem::path model(KIRARI_SPAN_MODEL);
   if (!std::filesystem::is_regular_file(model)) SKIP("modèle AnimeJaNai absent : " + core::to_utf8(model));

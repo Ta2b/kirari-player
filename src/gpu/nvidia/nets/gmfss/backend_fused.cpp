@@ -12,7 +12,7 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/sched/graphs.h"
-#include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/backend.h"
 #include "prepare/gmfss_fused.h"
 #include "prepare/gmfss_native.h"
 #include "prepare/sha256.h"

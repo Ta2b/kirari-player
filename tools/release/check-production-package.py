@@ -60,7 +60,7 @@ def check(entries, platform, without_models, without_cuda=False):
     suffix = "so" if platform == "linux" else "dll"
     # Vulkan partout, et le module CUDA natif livré dans l'archive (ADR 0018 §2) : il ne lie que cudart en
     # statique et libcuda du pilote, aucun fichier de NVIDIA.
-    modules = {"kirari_backend_vulkan." + suffix, "kirari_backend_tensorrt." + suffix}
+    modules = {"kirari_backend_vulkan." + suffix, "kirari_backend_cuda." + suffix}
     wanted_modules = {"kirari_backend_vulkan." + suffix} if without_cuda else modules
     seen = set()
     actual = set()
