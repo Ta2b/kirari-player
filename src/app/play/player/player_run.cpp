@@ -56,6 +56,7 @@
 #include "app/play/session/cadence_watch.h"
 #include "app/play/session/episodes.h"
 #include "app/play/session/input.h"
+#include "app/play/session/interaction_yield.h"
 #include "app/play/session/loop_wait.h"
 #include "app/play/session/present_stats.h"
 #include "app/play/session/resume.h"
@@ -177,6 +178,19 @@ void prepare_screen(Player& p, const PlaySettings& settings, const render::Grade
   p.screen.set_grade(grade);
   p.screen.set_finish(settings.final_scaler, settings.deband, settings.sharpness);
   p.screen.set_grain(settings.grain);
+}
+
+// L'interface d'abord, une fois par tour : la taille de la fenêtre et le menu, sur une lecture qui peine
+// (images manquées), suspendent l'interpolation du fil du GPU (interaction_yield.h).
+void yield_tick(InteractionYield& interaction, Chain& chain, bool menu_open, std::int64_t missing) {
+  SDL_Window* window = chain.screen.window();
+  if (window == nullptr) return;
+  int w = 0, h = 0;
+  SDL_GetWindowSizeInPixels(window, &w, &h);
+  const bool yield = interaction.tick(host_now_us(), w, h, menu_open, missing);
+  if (yield != chain.live.yielding())
+    log_channel("app")->info("interface d'abord : interpolation {}", yield ? "suspendue" : "reprise");
+  chain.live.set_yield(yield);
 }
 
 }  // namespace
@@ -536,6 +550,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   bool lost_paused = false;          // C31-01 : la veille a mis en pause avant la perte du GPU
   const WindowEvents window_events;  // B31-13 : la barre de titre tenue sous Windows n'est pas une veille
   ScreenSaverHold screen_saver;      // coupé seulement pendant qu'une vidéo avance (A33-02)
+  InteractionYield interaction;      // redimensionnement, menu sur une lecture qui peine : interface d'abord
 
   // --- Boucle de main ---
   while (!session.finished() && !chain.reopen) {
@@ -598,6 +613,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     }
     follow.take();  // le relevé de l'écran fini sur son fil, s'il y en a un
     grade_tick(chain, host_now_us());
+    yield_tick(interaction, chain, p.ui.settings_open(), session.stats().missing);
     (*pipeline)->pump();
     while (auto message = try_take((*pipeline)->inbox())) session.handle(std::move(*message));
     if (chain.black_dirty && host_now_us() - chain.black_at_us >= kBlackRefreshUs) refresh_black(chain);
