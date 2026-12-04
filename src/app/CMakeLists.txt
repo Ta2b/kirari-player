@@ -30,7 +30,7 @@ kirari_add_module(app
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_regular.cpp"
     # ui/menu, screen, player, engines : ce qui entoure le plan de la chaîne (src/chain, kirari::chain_plan)
     play/ui/menu/card_advice.cpp play/ui/menu/chain_choices.cpp
-    play/ui/menu/host_choices.cpp play/screen/host_facts.cpp
+    play/ui/menu/host_choices.cpp play/screen/host_facts.cpp play/screen/windows_display.cpp play/screen/windows_hdr.cpp
     play/player/model_lookup.cpp play/engines/motion_model.cpp
     # live/ : la chaîne dans le lecteur (ouverture, bascule, retraits, garde du mouvement, statistiques)
     play/live/chain.cpp play/live/chain_gmfss.cpp play/live/chain_half.cpp

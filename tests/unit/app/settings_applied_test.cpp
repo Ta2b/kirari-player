@@ -201,6 +201,7 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"language", [](PlaySettings& s) { s.language = "fr"; }},
       {"ui_scale", [](PlaySettings& s) { s.ui_scale = 150; }},
       {"accent", [](PlaySettings& s) { s.accent = AccentColor::Violet; }},
+      {"windows_hdr", [](PlaySettings& s) { s.windows_hdr = !s.windows_hdr; }},
       {"reduce_motion", [](PlaySettings& s) { s.reduce_motion = !s.reduce_motion; }},
       {"audio_delay_ms", [](PlaySettings& s) { s.audio_delay_ms = 80; }},
       {"audio_device", [](PlaySettings& s) { s.audio_device = "casque"; }},
