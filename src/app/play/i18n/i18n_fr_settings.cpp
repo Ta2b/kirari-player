@@ -87,12 +87,13 @@ constexpr std::array kSettingsPages{
     Entry{"Autoplay next episode", "Lire l'épisode suivant"},
     Entry{"Balance", "Équilibre"},
     Entry{"Performance", "Performance"},
-    Entry{"SPAN in INT8 on cards with fast integer math (GTX 10 and 16, Radeon RX 5000 and 6000 without "
-          "matrix units, RDNA 4, RTX). A speed option: not measured, the picture may lose fine detail. Only "
-          "offered when the INT8 model is installed.",
-          "SPAN en INT8 sur les cartes rapides en calcul entier (GTX 10 et 16, Radeon RX 5000 et 6000 sans "
-          "unités matricielles, RDNA 4, RTX). Une option de vitesse : non mesurée, l'image peut perdre des "
-          "détails fins. Proposé seulement quand le modèle INT8 est installé."},
+    Entry{
+        "SPAN in INT8 on cards with fast integer math (GTX 10 and 16, Radeon RX 5000 and 6000 without "
+        "matrix units, RDNA 4, RTX 20). A speed option: not measured, the picture may lose fine detail. Only "
+        "offered when the INT8 model is installed.",
+        "SPAN en INT8 sur les cartes rapides en calcul entier (GTX 10 et 16, Radeon RX 5000 et 6000 sans "
+        "unités matricielles, RDNA 4, RTX 20). Une option de vitesse : non mesurée, l'image peut perdre des "
+        "détails fins. Proposé seulement quand le modèle INT8 est installé."},
     Entry{"Before SPAN (best quality)", "Avant SPAN (qualité maximale)"},
     Entry{"Colors", "Couleurs"},
     Entry{"Look unreadable: {}", "Look illisible : {}"},
