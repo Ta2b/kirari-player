@@ -35,7 +35,6 @@ src/gpu/vulkan/backend/net/lower_conv.cpp	kirari::gpu::vk::net::Lowerer::conv	59
 src/gpu/vulkan/backend/net/lower_conv.cpp	kirari::gpu::vk::net::Lowerer::conv_matrix	52	124
 src/gpu/vulkan/backend/net/lower_conv.cpp	kirari::gpu::vk::net::candidates	66	114
 src/gpu/vulkan/backend/nets/drba/fused_engine.cpp	kirari::gpu::vk::DrbaFusedEngine::enqueue	29	79
-src/gpu/vulkan/backend/tune/autotune.cpp	kirari::gpu::vk::net::Autotuner::choose	34	142
 src/gpu/vulkan/backend/tune/autotune.cpp	kirari::gpu::vk::net::Autotuner::measure_with	66	204
 src/gpu/vulkan/compute/spirv_access.cpp	kirari::gpu::vk::spirv_readonly_bindings	37	51
 src/kernels/ref/frame_stats.cpp	kirari::kernels::ref::frame_counts	27	83

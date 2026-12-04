@@ -36,6 +36,7 @@ kirari_add_unit_tests(vk_backend
     net_measure_test.cpp
     net_ops_test.cpp
     net_passes_test.cpp
+    net_presets_test.cpp
     net_profile_test.cpp
     net_rig.cpp
     net_runtime_test.cpp
