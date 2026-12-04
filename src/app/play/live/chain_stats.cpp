@@ -53,12 +53,6 @@ std::vector<EngineBadge> engine_badges(const std::filesystem::path& cache_dir,
   return badges;
 }
 
-std::string auto_factor_text(int centi) {
-  if (centi % 100 == 0) return std::format("{}", centi / 100);
-  if (centi % 10 == 0) return std::format("{}{}{}", centi / 100, i18n::decimal_point(), centi % 100 / 10);
-  return std::format("{}{}{:02}", centi / 100, i18n::decimal_point(), centi % 100);
-}
-
 std::string free_status_text(const core::FreeInfo& info) {
   std::string text = i18n::tr_format("Fast · {:.0f} planned fps", info.fps);
   if (info.load_pct >= 0) text += i18n::tr_format(" · GPU limit {} %", info.load_pct);
