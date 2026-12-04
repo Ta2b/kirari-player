@@ -12,7 +12,7 @@ kirari_add_module(app
     play/player/mapped_file.cpp play/player/options.cpp play/player/options_usage.cpp play/player/pipeline.cpp
     play/player/player.cpp play/player/player_after.cpp play/player/player_engines.cpp
     play/player/player_machine.cpp play/player/player_notices.cpp play/player/player_probe.cpp
-    play/player/player_run.cpp play/player/problem_report.cpp play/player/pumped_task.cpp
+    play/player/player_run.cpp play/player/player_screenshots.cpp play/player/problem_report.cpp play/player/pumped_task.cpp
     play/player/relaunch_args.cpp play/player/relaunch_target.cpp play/player/resource_usage.cpp
     play/player/modal_repaint.cpp play/player/single_instance.cpp play/player/sleep_notice.cpp
     play/player/sleep_watch.cpp
@@ -81,7 +81,7 @@ kirari_add_module(app
     play/bench/auto_bench.cpp play/bench/auto_bench_run.cpp play/bench/bench_events.cpp play/bench/bench_steps.cpp
     play/bench/machine_calibration.cpp
     # export/ : l'export
-    play/export/export_job.cpp play/export/export_run.cpp play/export/export_sink.cpp
+    play/export/export_job.cpp play/export/export_run.cpp play/export/export_sink.cpp play/export/screenshot_files.cpp play/export/screenshot_saver.cpp
     play/export/placebo_export.cpp play/export/placebo_export_vulkan.cpp
     # system/ : lecteur par défaut et mises à jour
     play/system/default_player.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/web_query.cpp play/system/update_thread.cpp play/system/updater.cpp

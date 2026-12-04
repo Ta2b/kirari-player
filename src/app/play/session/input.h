@@ -61,6 +61,10 @@ struct StepEpisode {
 struct ToggleRemainingTime {};
 // Passer le générique (opening ou ending) : « o ».
 struct SkipCredits {};
+// Capture d'écran en PNG (lot 5), comme mpv : « s » avec les sous-titres, Maj + « s » sans.
+struct TakeScreenshot {
+  bool subtitles = true;
+};
 // Réglages du menu des paramètres : en direct, ou confirmés pour rouvrir la chaîne.
 struct ApplySettings {
   PlaySettings settings;
@@ -98,11 +102,11 @@ struct StartCalibration {};
 // « Réessayer » (décision 10) : les étages refusés ou annulés sont oubliés, la chaîne se rouvre au même
 // endroit telle qu'elle est demandée (stage_fallback.h).
 struct RetryStages {};
-using Input =
-    std::variant<Command, ToggleFullscreen, LeaveFullscreen, ToggleMute, VolumeStep, SelectAudio,
-                 SelectSubtitles, CycleAudio, CycleSubtitles, SubtitleDelayStep, StepChapter, StepEpisode,
-                 SkipCredits, ToggleRemainingTime, ToggleSettings, ApplySettings, RestartPlayer, UseEngine,
-                 OpenEngineScreen, StartExport, PlayFile, StartCalibration, RetryStages>;
+using Input = std::variant<Command, ToggleFullscreen, LeaveFullscreen, ToggleMute, VolumeStep, SelectAudio,
+                           SelectSubtitles, CycleAudio, CycleSubtitles, SubtitleDelayStep, StepChapter,
+                           StepEpisode, SkipCredits, TakeScreenshot, ToggleRemainingTime, ToggleSettings,
+                           ApplySettings, RestartPlayer, UseEngine, OpenEngineScreen, StartExport, PlayFile,
+                           StartCalibration, RetryStages>;
 
 // L'action d'un événement SDL, ou rien. Fermer la fenêtre vaut cmd::Quit.
 std::optional<Input> input_of(const SDL_Event& event, const core::KeyMap& keys);
