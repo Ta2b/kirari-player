@@ -19,10 +19,10 @@ namespace kirari::gpu::cuda {
 namespace {
 
 namespace ga = gmflow_attention;
-using prepare::GmflowAttention;
-using prepare::GmflowAttentionLayer;
+using onnx::GmflowAttention;
+using onnx::GmflowAttentionLayer;
 
-static_assert(ga::kD == prepare::kGmflowModel && ga::kQkv == prepare::kGmflowQkv);
+static_assert(ga::kD == onnx::kGmflowModel && ga::kQkv == onnx::kGmflowQkv);
 
 // Les noyaux lisent et écrivent les jetons par 16 octets (cp.async, uint4) : un tampon décalé dans un espace
 // de travail partagé doit le rester.
@@ -270,7 +270,7 @@ class Net final : public GmflowAttentionNet {
 struct Projection {
   Buffer w, bias;
 
-  bool upload(const prepare::GmflowProjection& p, std::string& error) {
+  bool upload(const onnx::GmflowProjection& p, std::string& error) {
     if (p.weights.size() != static_cast<std::size_t>(ga::kD) * ga::kD || p.bias.size() != ga::kD) {
       error = "GMFlow : poids ou biais de propagation";
       return false;
@@ -299,7 +299,7 @@ struct Projection {
 
 class PropagationNet final : public GmflowPropagationNet {
  public:
-  bool build(const prepare::GmflowPropagation& weights, std::string& error) {
+  bool build(const onnx::GmflowPropagation& weights, std::string& error) {
     return q_.upload(weights.query, error) && k_.upload(weights.keys, error);
   }
 
@@ -319,7 +319,7 @@ class PropagationNet final : public GmflowPropagationNet {
 
 }  // namespace
 
-std::unique_ptr<GmflowPropagationNet> GmflowPropagationNet::create(const prepare::GmflowPropagation& weights,
+std::unique_ptr<GmflowPropagationNet> GmflowPropagationNet::create(const onnx::GmflowPropagation& weights,
                                                                    std::string& error) {
   auto net = std::make_unique<PropagationNet>();
   if (!net->build(weights, error)) return nullptr;
@@ -329,7 +329,7 @@ std::unique_ptr<GmflowPropagationNet> GmflowPropagationNet::create(const prepare
 std::unique_ptr<GmflowAttentionNet> GmflowAttentionNet::create(const GmflowAttention& attention, int scale,
                                                                int batch, int height, int width,
                                                                std::string& error, bool fast) {
-  if (scale < 0 || scale > 1 || attention.layers.size() != static_cast<std::size_t>(prepare::kGmflowLayers)) {
+  if (scale < 0 || scale > 1 || attention.layers.size() != static_cast<std::size_t>(onnx::kGmflowLayers)) {
     error = "attention de GMFlow : échelle ou couches";
     return nullptr;
   }

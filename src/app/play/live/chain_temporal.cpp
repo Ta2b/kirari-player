@@ -24,7 +24,7 @@
 #include "core/log.h"
 #include "core/utf8_path.h"
 #include "kernels/spec/tfix_fused.h"
-#include "prepare/tfix_split.h"
+#include "onnx/tfix_split.h"
 
 namespace kirari::app::play {
 namespace {
@@ -66,10 +66,10 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
   }
   const gpu::Shape shape{.dims = {1, kernels::kTfixImage, c.work.height, c.work.width}};
   const auto build =
-      [&](prepare::TfixRole role,
+      [&](onnx::TfixRole role,
           double first_build_s) -> std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> {
     auto manifest =
-        prepare::derive_tfix_fused(onnx, paths::derived_models(p.paths), role, net_height, net_width, half);
+        onnx::derive_tfix_fused(onnx, paths::derived_models(p.paths), role, net_height, net_width, half);
     if (!manifest) return std::unexpected(std::move(manifest.error()));
     return prepare_engine(p, init, *c.backend, *manifest, shape,
                           EngineLabel{.name = i18n::tr("Temporal stabilization"),
@@ -90,10 +90,10 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
     inner.failed(ChainStage::Upscale, key, refusal);
     return FusedLoad::Declined;
   };
-  auto encoder = build(prepare::TfixRole::Encoder, kTemporalFixEncoderFirstBuildS);
+  auto encoder = build(onnx::TfixRole::Encoder, kTemporalFixEncoderFirstBuildS);
   if (!encoder) return declined(std::move(encoder.error()));
   if (!*encoder) return FusedLoad::Closed;
-  auto window = build(prepare::TfixRole::Window, kTemporalFixFusedFirstBuildS);
+  auto window = build(onnx::TfixRole::Window, kTemporalFixFusedFirstBuildS);
   if (!window) return declined(std::move(window.error()));
   if (!*window) return FusedLoad::Closed;
   const std::size_t frames = 2 * static_cast<std::size_t>(kTemporalFixFrames);
@@ -157,7 +157,7 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
   }
   c.temporal_fix = std::move(**engine);
   c.temporal_encoder = std::move(**encoder);
-  c.temporal_features = prepare::feature_channels(temporal_fix_cache(half));
+  c.temporal_features = onnx::feature_channels(temporal_fix_cache(half));
   log->info("stabilisation temporelle {} : {} en {}x{}{}", name(fix), core::to_utf8(found.filename()),
             c.work.width, c.work.height, half ? ", réseau à demi-taille" : "");
   return true;

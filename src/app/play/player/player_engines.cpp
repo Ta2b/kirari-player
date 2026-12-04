@@ -41,11 +41,11 @@
 #include "gpu/rife_trials.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/rife.h"
-#include "prepare/drba_split.h"
-#include "prepare/identity.h"
-#include "prepare/rife_split.h"
-#include "prepare/sha256.h"
-#include "prepare/utf8.h"
+#include "onnx/drba_split.h"
+#include "onnx/identity.h"
+#include "onnx/rife_split.h"
+#include "onnx/sha256.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -73,16 +73,16 @@ bool keep_drop(const SDL_Event& event, std::optional<std::filesystem::path>& dro
   // en cours, minutes de travail, ne doit pas être détruite pour recommencer sur le même fichier.
   if (drop->kind == DropKind::Video && same_video_file(drop->path, current)) {
     log_channel("app")->info("vidéo glissée déjà en préparation, ignorée : {}",
-                             prepare::utf8_path(drop->path.filename()));
+                             onnx::utf8_path(drop->path.filename()));
     return false;
   }
   if (drop->kind != DropKind::Video) {
     log_channel("app")->info("fichier glissé pendant une construction, écarté : {}",
-                             prepare::utf8_path(drop->path.filename()));
+                             onnx::utf8_path(drop->path.filename()));
     return false;
   }
   log_channel("app")->info("vidéo glissée pendant une construction : {}",
-                           prepare::utf8_path(drop->path.filename()));
+                           onnx::utf8_path(drop->path.filename()));
   dropped_video = drop->path;
   return true;
 }
@@ -288,7 +288,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   // B29-09 : le hachage d'un ONNX (la première fois du lancement) et le chargement d'un moteur prennent des
   // centaines de ms à plusieurs secondes ; la fenêtre est pompée pendant ce temps.
   auto sha256 = run_pumped<std::string>(
-      "sha256", [onnx = std::filesystem::path(onnx)] { return prepare::sha256_file_known(onnx); });
+      "sha256", [onnx = std::filesystem::path(onnx)] { return onnx::sha256_file_known(onnx); });
   if (!sha256) return std::unexpected(std::move(sha256.error()));
   label.backend = backend.capabilities().name;
   label.expected_s = expected_build_seconds(p.paths.engines, onnx, std::int64_t{label.width} * label.height,
@@ -369,9 +369,9 @@ SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoic
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife_fused(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& rife_onnx,
     const std::filesystem::path& models_dir, const kernels::RifeGeometry& geometry,
-    prepare::RifeFusedOutput output) {
-  auto manifest = prepare::derive_rife_fused(rife_onnx, models_dir, geometry.padded_height,
-                                             geometry.padded_width, output);
+    onnx::RifeFusedOutput output) {
+  auto manifest =
+      onnx::derive_rife_fused(rife_onnx, models_dir, geometry.padded_height, geometry.padded_width, output);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   return prepare_engine(
       p, init, backend, *manifest,
@@ -407,8 +407,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   align = found->align;
   const auto g = kernels::rife_geometry(work_width, work_height, align);
   const gpu::Shape shape{.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}};
-  auto manifest = prepare::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height,
-                                             g.padded_width);
+  auto manifest =
+      onnx::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height, g.padded_width);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto engine = prepare_engine(p, init, backend, *manifest, shape,
                                EngineLabel{.name = "DistilDRBA CUDA",
@@ -453,8 +453,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
                           .first_build_s = kDrbaFirstBuildS};
   // Le graphe coupé d'abord : un refus de la découpe, de la construction ou du chargement garde l'entier.
   if (fused != nullptr) {
-    auto manifest = prepare::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height,
-                                               g.padded_width);
+    auto manifest =
+        onnx::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height, g.padded_width);
     if (!manifest) {
       if (!engine_may_retry(manifest.error())) return std::unexpected(std::move(manifest.error()));
       fused->declined = manifest.error().detail;
@@ -477,8 +477,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
         // Cinq fichiers par taille : seules les dernières tailles servies restent (A09-11).
         purge_sized_derivatives(
             paths::derived_models(p.paths),
-            std::format("{}-{}-", core::to_utf8(found->path.stem()), prepare::kDrbaFusedDerivation),
-            *manifest);
+            std::format("{}-{}-", core::to_utf8(found->path.stem()), onnx::kDrbaFusedDerivation), *manifest);
         return engine;
       }
     }

@@ -30,7 +30,7 @@
 #include "lower/import.h"
 #include "lower/interpreter.h"
 #include "node_parity.h"
-#include "prepare/sha256.h"
+#include "onnx/sha256.h"
 
 namespace {
 
@@ -457,7 +457,7 @@ TEST_CASE("Backend TensorRT : le vrai SPAN d'AnimeJaNai face à l'interpréteur 
   constexpr int w = 96;
   constexpr int h = 64;
   gpu::Progress progress;
-  const auto sha256 = prepare::sha256_file(model);
+  const auto sha256 = onnx::sha256_file(model);
   REQUIRE(sha256);
   const gpu::ModelSpec spec{.id = model.stem().string(), .onnx_path = model, .sha256 = *sha256};
   const gpu::Shape in_shape{.dims = {1, 3, h, w}};

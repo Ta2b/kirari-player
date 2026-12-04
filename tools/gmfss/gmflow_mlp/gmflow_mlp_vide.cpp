@@ -1,4 +1,4 @@
-// Le MLP de GMFlow lu par prepare/gmflow_mlp.h, vidé pour tools/gmfss/gmflow_mlp_emule.py : le texte
+// Le MLP de GMFlow lu par onnx/gmflow_mlp.h, vidé pour tools/gmfss/gmflow_mlp_emule.py : le texte
 // (SORTIE.txt) dit les couches (ε et place de w1 [caché][256], w2 [128][caché], gamma, beta dans SORTIE.bin,
 // en flottants) et les emplois (échelle, couche, noms ONNX de x, du message et de la sortie) ; SORTIE.bin :
 // les poids en float32 petit-boutiste, rangés comme le lecteur les rend.
@@ -10,11 +10,11 @@
 #include <string>
 #include <vector>
 
-#include "prepare/gmflow_mlp.h"
+#include "onnx/gmflow_mlp.h"
 
 namespace {
 
-using kirari::prepare::GmflowMlp;
+using kirari::onnx::GmflowMlp;
 
 void write_plan(const GmflowMlp& mlp, std::FILE* text, std::ofstream& weights) {
   std::fprintf(text, "gmflow-mlp 1\nchannels %d\nhidden %d\n", mlp.channels, mlp.hidden);
@@ -44,8 +44,7 @@ int main(int argc, char** argv) {
   }
   std::ifstream in(std::filesystem::path(argv[1]), std::ios::binary);
   const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  const auto mlp =
-      kirari::prepare::gmflow_mlp({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
+  const auto mlp = kirari::onnx::gmflow_mlp({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
   if (!mlp) {
     std::fprintf(stderr, "refusé : %s\n", mlp.error().detail.c_str());
     return 1;

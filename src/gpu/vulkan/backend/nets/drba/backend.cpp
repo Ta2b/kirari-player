@@ -12,8 +12,8 @@
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
 #include "gpu/vulkan/compute/refuse.h"
-#include "prepare/drba_split.h"
-#include "prepare/sha256.h"
+#include "onnx/drba_split.h"
+#include "onnx/sha256.h"
 
 namespace kirari::gpu::vk {
 
@@ -24,7 +24,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
   if (!file && !file.eof())
     return refuse(RefusalCode::FileUnreadable,
                   std::format("DistilDRBA fusionné : {} illisible", core::to_utf8(model.onnx_path)));
-  auto manifest = prepare::parse_drba_manifest(text);
+  auto manifest = onnx::parse_drba_manifest(text);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;
@@ -40,7 +40,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx =
         folder / core::path_from_utf8(manifest->pieces[i]);  // noms en UTF-8 (A04-04)
-    auto sha = prepare::sha256_file_known(onnx);
+    auto sha = onnx::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{
         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};

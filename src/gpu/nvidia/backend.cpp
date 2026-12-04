@@ -26,11 +26,11 @@
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 #include "gpu/nvidia/sched/activations.h"
 #include "gpu/rife_trials.h"
-#include "prepare/drba_split.h"
-#include "prepare/gmfss_fused.h"
-#include "prepare/gmfss_pair_split.h"
-#include "prepare/rife_split.h"
-#include "prepare/tfix_split.h"
+#include "onnx/drba_split.h"
+#include "onnx/gmfss_fused.h"
+#include "onnx/gmfss_pair_split.h"
+#include "onnx/rife_split.h"
+#include "onnx/tfix_split.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -342,15 +342,15 @@ std::optional<std::expected<Artifact, Refusal>> TensorRtBackend::build_special(c
   if (is_span_fp8_package(model.onnx_path)) return build_span_fp8(model, shapes);
   if (is_artcnn_native(model.onnx_path)) return build_artcnn(model, shapes);
   // RIFE coupé en six morceaux : six constructions, un seul artefact.
-  if (prepare::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
+  if (onnx::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
   // DistilDRBA coupé en quatre morceaux : quatre constructions, un seul artefact.
-  if (prepare::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
+  if (onnx::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
   // TemporalFix coupé en morceaux : l'encodeur ou la fenêtre.
-  if (prepare::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
+  if (onnx::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
   // La fusion de GMFSS coupée pour le GridNet natif : la fusion entière et son IFNet.
-  if (prepare::is_gmfss_fused_manifest(model.onnx_path)) return build_gmfss_fused(model, shapes, progress);
+  if (onnx::is_gmfss_fused_manifest(model.onnx_path)) return build_gmfss_fused(model, shapes, progress);
   // La paire de GMFSS coupée pour le FeatureNet et le MetricNet natifs : la paire entière et son flot.
-  if (prepare::is_gmfss_pair_manifest(model.onnx_path)) return build_gmfss_pair(model, shapes, progress);
+  if (onnx::is_gmfss_pair_manifest(model.onnx_path)) return build_gmfss_pair(model, shapes, progress);
   return std::nullopt;
 }
 

@@ -21,7 +21,7 @@
 #include "chain/plan/gmfss_engine.h"
 #include "chain/plan/interp_retired.h"
 #include "chain/plan/model_choice.h"
-#include "prepare/onnx_build.h"
+#include "onnx/onnx_build.h"
 
 namespace kirari::app::play {
 
@@ -152,12 +152,12 @@ TEST_CASE("GMFSS : une paire d'avant le format 2 est écartée avant la construc
   std::filesystem::create_directories(dir);
   const auto graph_with = [&](const std::filesystem::path& file,
                               std::initializer_list<std::string_view> outputs) {
-    prepare::onnx_build::Message graph;
+    onnx::onnx_build::Message graph;
     for (const std::string_view name : outputs) {
       const std::array<std::int64_t, 4> dims{1, 3, 32, 32};
-      graph.message(12, prepare::onnx_build::value_info(name, 10, dims));
+      graph.message(12, onnx::onnx_build::value_info(name, 10, dims));
     }
-    prepare::onnx_build::Message model;
+    onnx::onnx_build::Message model;
     model.varint(1, 8).message(7, graph);
     std::ofstream(dir / file, std::ios::binary)
         .write(reinterpret_cast<const char*>(model.data().data()),

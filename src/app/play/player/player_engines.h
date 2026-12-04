@@ -41,7 +41,7 @@
 #include "core/settings.h"
 #include "gpu/backend.h"
 #include "media/demuxer.h"
-#include "prepare/rife_split.h"
+#include "onnx/rife_split.h"
 
 namespace kirari::app::play {
 
@@ -235,12 +235,12 @@ SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoic
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife_fused(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& rife_onnx,
     const std::filesystem::path& models_dir, const kernels::RifeGeometry& geometry,
-    prepare::RifeFusedOutput output);
+    onnx::RifeFusedOutput output);
 // La sortie du fusionné : le flot et le masque pour la variante mouvement (son warp est celui de l'étage),
 // sinon l'image, son warp en Catmull-Rom si cubic_warp (PlaySettings).
-constexpr prepare::RifeFusedOutput rife_fused_output(bool motion, bool cubic_warp) {
-  if (motion) return prepare::RifeFusedOutput::Motion;
-  return cubic_warp ? prepare::RifeFusedOutput::ImageCubic : prepare::RifeFusedOutput::Image;
+constexpr onnx::RifeFusedOutput rife_fused_output(bool motion, bool cubic_warp) {
+  if (motion) return onnx::RifeFusedOutput::Motion;
+  return cubic_warp ? onnx::RifeFusedOutput::ImageCubic : onnx::RifeFusedOutput::Image;
 }
 
 // DistilDRBA fusionné (kernels/spec/drba_fused.h) : si fused n'est pas nul, prepare_distil_drba essaie

@@ -1,6 +1,6 @@
 // TemporalFix fusionné de bout en bout sur le backend Vulkan, en test caché (un vrai modèle lu en place) :
-// les manifestes dérivés (prepare/tfix_split.h, encodeur et fenêtre) construits et chargés, contre le graphe
-// entier (sept images, prepare/onnx_frames.h) sur le même backend, à demi-taille et à pleine taille, sur une
+// les manifestes dérivés (onnx/tfix_split.h, encodeur et fenêtre) construits et chargés, contre le graphe
+// entier (sept images, onnx/onnx_frames.h) sur le même backend, à demi-taille et à pleine taille, sur une
 // fenêtre d'images synthétiques qui bougent. La porte publiée (docs/temporalfix.md) : 52 dB contre le graphe
 // entier.
 //   kirari_vk_backend_tests "[.tfix_fused]"
@@ -19,10 +19,10 @@
 #include "backend_rig.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/tfix_fused.h"
-#include "prepare/model_source.h"
-#include "prepare/onnx_frames.h"
-#include "prepare/sha256.h"
-#include "prepare/tfix_split.h"
+#include "onnx/model_source.h"
+#include "onnx/onnx_frames.h"
+#include "onnx/sha256.h"
+#include "onnx/tfix_split.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -51,7 +51,7 @@ std::vector<std::byte> drawing(int h, int w, int frame) {
 }
 
 std::unique_ptr<Engine> built(VulkanBackend& backend, const fs::path& model, const Shape& shape) {
-  const auto sha = prepare::sha256_file(model);
+  const auto sha = onnx::sha256_file(model);
   REQUIRE(sha);
   Progress progress;
   auto artifact = backend.build(
@@ -67,9 +67,9 @@ std::unique_ptr<Engine> built(VulkanBackend& backend, const fs::path& model, con
 }
 
 fs::path whole_graph(const fs::path& model, const fs::path& dir, bool half) {
-  const auto bytes = prepare::read_onnx_bytes(model);
+  const auto bytes = onnx::read_onnx_bytes(model);
   REQUIRE(bytes);
-  const auto graph = prepare::with_frame_inputs(*bytes, prepare::FrameSplit{.half = half});
+  const auto graph = onnx::with_frame_inputs(*bytes, onnx::FrameSplit{.half = half});
   REQUIRE(graph);
   const auto path = dir / (std::string("tfix-whole-") + (half ? "half" : "full") + ".onnx");
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
@@ -133,14 +133,14 @@ void run(const fs::path& model, bool half) {
 
   const fs::path derived = dir.path() / "derived";
   fs::create_directories(derived);
-  const auto manifest = [&](prepare::TfixRole role) {
-    auto path = prepare::derive_tfix_fused(model, derived, role, kH, kW, half);
+  const auto manifest = [&](onnx::TfixRole role) {
+    auto path = onnx::derive_tfix_fused(model, derived, role, kH, kW, half);
     INFO((path ? "" : path.error().detail));
     REQUIRE(path);
     return *path;
   };
-  const auto encoder = built(*backend, manifest(prepare::TfixRole::Encoder), image_shape);
-  const auto window = built(*backend, manifest(prepare::TfixRole::Window), image_shape);
+  const auto encoder = built(*backend, manifest(onnx::TfixRole::Encoder), image_shape);
+  const auto window = built(*backend, manifest(onnx::TfixRole::Window), image_shape);
   for (std::size_t i = 0; i < kFrames; ++i) {
     const std::array in{images[i]->tensor()};
     std::array out{packed[i]->tensor()};

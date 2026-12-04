@@ -25,10 +25,10 @@ struct Expected {
 constexpr std::array<Expected, 9> kExpected{{{3, 0},
                                              {3, 0},
                                              {1, -1},
-                                             {3 + prepare::kGmfssFeatureChannels, 0},
+                                             {3 + onnx::kGmfssFeatureChannels, 0},
                                              {128, 1},
                                              {192, 2},
-                                             {3 + prepare::kGmfssFeatureChannels, 0},
+                                             {3 + onnx::kGmfssFeatureChannels, 0},
                                              {128, 1},
                                              {192, 2}}};
 
@@ -45,7 +45,7 @@ GmfssFusedEngine::~GmfssFusedEngine() {
 }
 
 std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load_direct(
-    const prepare::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int h, int w,
+    const onnx::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int h, int w,
     cudaStream_t stream, bool direct_splats) {
   std::string error;
   auto native_ifnet = GmfssIfnetNative::create(ifnet, h, w, stream, error, false);

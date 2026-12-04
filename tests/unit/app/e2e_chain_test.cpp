@@ -14,8 +14,8 @@
 
 #include "clip_writer.h"
 #include "e2e_util.h"
+#include "onnx/utf8.h"
 #include "onnx_builder.h"
-#include "prepare/utf8.h"
 
 namespace {
 
@@ -109,14 +109,14 @@ kirari::media::test::ClipSpec plain_clip(std::string name) {
 
 std::vector<std::string> base_args(const fs::path& clip, const fs::path& dir, const fs::path& snapshot) {
   return {"play",
-          kirari::prepare::utf8_path(clip),
+          kirari::onnx::utf8_path(clip),
           "--software-gpu",
           "--mute",
           "--no-resume",
           "--window=640x360",
           "--seconds=2",
-          "--data-dir=" + kirari::prepare::utf8_path(dir / "reglages"),
-          "--snapshot=" + kirari::prepare::utf8_path(snapshot),
+          "--data-dir=" + kirari::onnx::utf8_path(dir / "reglages"),
+          "--snapshot=" + kirari::onnx::utf8_path(snapshot),
           "--snapshot-at=1.5"};
 }
 
@@ -141,8 +141,8 @@ TEST_CASE("Bout en bout : SPAN ×2 et RIFE ×2 synthétiques sous Vulkan, l'imag
   // La chaîne livrée : SPAN puis RIFE ×2, au facteur fixe (pas l'Auto, qui suit l'écran de Xvfb). Le premier
   // lancement construit les moteurs (la capture peut tomber sur l'écran de préparation), le second les lit
   // du cache et capture la lecture.
-  const std::vector<std::string> engines = {"--model=" + kirari::prepare::utf8_path(span),
-                                            "--rife-model=" + kirari::prepare::utf8_path(rife), "--rife=2"};
+  const std::vector<std::string> engines = {"--model=" + kirari::onnx::utf8_path(span),
+                                            "--rife-model=" + kirari::onnx::utf8_path(rife), "--rife=2"};
   for (const char* name : {"construction.ppm", "chaine.ppm"}) {
     std::vector<std::string> full = base_args(source, dir, dir / name);
     full.insert(full.end(), engines.begin(), engines.end());

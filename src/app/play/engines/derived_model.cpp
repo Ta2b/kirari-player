@@ -13,8 +13,8 @@
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
-#include "prepare/model_source.h"
-#include "prepare/sha256.h"
+#include "onnx/model_source.h"
+#include "onnx/sha256.h"
 
 namespace kirari::app::play {
 namespace {
@@ -105,7 +105,7 @@ std::expected<std::filesystem::path, Refusal> derived_model(const std::filesyste
                                                             std::string_view suffix,
                                                             const std::filesystem::path& dir,
                                                             const ModelTransform& transform) {
-  auto sha = prepare::sha256_file_known(source);
+  auto sha = onnx::sha256_file_known(source);
   if (!sha) return std::unexpected(std::move(sha.error()));
   // La version des transformations entre dans le nom (A36-04) : un correctif de with_motion_outputs,
   // with_drba_motion_outputs ou with_fixed_dims refait les dérivés au lieu de reprendre les anciens.
@@ -117,7 +117,7 @@ std::expected<std::filesystem::path, Refusal> derived_model(const std::filesyste
   // Un fichier vide ou illisible n'est pas un modèle : un reste d'un arrêt brutal se refait.
   if (const auto size = std::filesystem::file_size(target, error); !error && size > 0) return target;
 
-  auto model = prepare::read_onnx_bytes(source);
+  auto model = onnx::read_onnx_bytes(source);
   if (!model) return std::unexpected(std::move(model.error()));
   auto derived = transform(*model);
   if (!derived) return std::unexpected(std::move(derived.error()));

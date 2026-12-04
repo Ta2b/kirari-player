@@ -13,7 +13,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "prepare/onnx_outputs.h"
+#include "onnx/onnx_outputs.h"
 
 namespace kirari::app::play {
 namespace {
@@ -108,8 +108,8 @@ TEST_CASE("RIFE mouvement : le flot final reconnu à son warp, pas à son nom", 
   REQUIRE(derived);
   // Ses sorties sont exactement le flot /Add_5 et le masque, en FP16 comme l'entrée.
   const Bytes model = read(*derived);
-  const std::vector<prepare::OnnxOutput> wanted{{.name = "/Add_5_output_0"}, {.name = "/Sigmoid_output_0"}};
-  CHECK(*prepare::with_outputs(model, wanted) == model);
+  const std::vector<onnx::OnnxOutput> wanted{{.name = "/Add_5_output_0"}, {.name = "/Sigmoid_output_0"}};
+  CHECK(*onnx::with_outputs(model, wanted) == model);
   CHECK(rife_input_planes(dir / "rife_v4.18.onnx") == 7);
 
   const auto ensemble = motion_model(write_rife(dir, true), dir / "modeles");

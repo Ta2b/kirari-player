@@ -17,8 +17,8 @@
 #include "core/log.h"
 #include "core/text.h"
 #include "media/bench_clip.h"
-#include "prepare/process.h"
-#include "prepare/utf8.h"
+#include "onnx/process.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -56,12 +56,12 @@ std::vector<std::string> bench_child_args(const BenchPlan& plan, const std::opti
                                           const std::vector<std::string>& extra) {
   std::vector<std::string> args{
       "play",
-      prepare::utf8_path(plan.video),
+      onnx::utf8_path(plan.video),
       std::format("--seconds={}", plan.seconds),
       "--mute",
       "--no-resume",
-      std::format("--data-dir={}", prepare::utf8_path(data_dir)),
-      std::format("--bench-out={}", prepare::utf8_path(out_file)),
+      std::format("--data-dir={}", onnx::utf8_path(data_dir)),
+      std::format("--bench-out={}", onnx::utf8_path(out_file)),
       std::format("--bench-level={}", level ? std::to_string(static_cast<int>(*level)) : "auto")};
   window_args(plan, args);
   args.insert(args.end(), extra.begin(), extra.end());
@@ -72,12 +72,12 @@ std::vector<std::string> variant_child_args(const BenchPlan& plan, const Variant
                                             const std::filesystem::path& data_dir,
                                             const std::filesystem::path& out_file) {
   std::vector<std::string> args{"play",
-                                prepare::utf8_path(plan.video),
+                                onnx::utf8_path(plan.video),
                                 std::format("--seconds={}", plan.seconds),
                                 "--mute",
                                 "--no-resume",
-                                std::format("--data-dir={}", prepare::utf8_path(data_dir)),
-                                std::format("--bench-out={}", prepare::utf8_path(out_file))};
+                                std::format("--data-dir={}", onnx::utf8_path(data_dir)),
+                                std::format("--bench-out={}", onnx::utf8_path(out_file))};
   window_args(plan, args);
   args.emplace_back("--debug");  // les variantes comparées sont souvent des options d'essai (P2.35)
   args.insert(args.end(), variant.args.begin(), variant.args.end());
@@ -128,15 +128,15 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
     if (error) return unprepared(what, error);
   }
   const std::chrono::seconds limit = std::chrono::seconds(plan.seconds) + allowance;
-  prepare::ProcessSpec spec{.program = plan.executable,
-                            .args = variant != nullptr
-                                        ? variant_child_args(plan, *variant, dir / "reglages", out)
-                                        : bench_child_args(plan, level, dir / "reglages", out, extra),
-                            .timeout = limit};
+  onnx::ProcessSpec spec{.program = plan.executable,
+                         .args = variant != nullptr
+                                     ? variant_child_args(plan, *variant, dir / "reglages", out)
+                                     : bench_child_args(plan, level, dir / "reglages", out, extra),
+                         .timeout = limit};
   const auto log = log_channel("app");
   ChildTail tail;
   std::string refused;  // le refus que l'enfant a dit (bench_events.h), préféré à ses dernières lignes
-  const auto exit = prepare::run_process(
+  const auto exit = onnx::run_process(
       spec,
       [&](std::string_view line) {
         tail.add(line);
@@ -155,13 +155,13 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
     trial.why = i18n::tr_format("Test {} could not start: {}", what, visible_error(exit.error()));
   } else {
     trial.elapsed = exit->elapsed;
-    if (exit->kind == prepare::ExitKind::Cancelled) {
+    if (exit->kind == onnx::ExitKind::Cancelled) {
       trial.cancelled = true;
-    } else if (exit->kind != prepare::ExitKind::Exited || exit->code != 0) {
-      trial.timed_out = exit->kind == prepare::ExitKind::TimedOut;
+    } else if (exit->kind != onnx::ExitKind::Exited || exit->code != 0) {
+      trial.timed_out = exit->kind == onnx::ExitKind::TimedOut;
       trial.why = explain_trial(what, *exit, problem, limit);
       // Le code de sortie et les dernières lignes de l'enfant : de quoi conclure sans refaire l'essai.
-      log->warn("essai {} : {} ; dernières lignes de l'enfant :\n{}", what, prepare::describe(*exit),
+      log->warn("essai {} : {} ; dernières lignes de l'enfant :\n{}", what, onnx::describe(*exit),
                 tail.text());
     } else if (auto read = load_reading(out)) {
       trial.reading = std::move(*read);

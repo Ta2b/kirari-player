@@ -31,13 +31,13 @@
 
 #include "gpu/nvidia/nets/gmflow/net.h"
 #include "kernels/ref/half.h"
-#include "prepare/gmflow_mlp.h"
+#include "onnx/gmflow_mlp.h"
 
 namespace {
 
 namespace cu = kirari::gpu::cuda;
 namespace half = kirari::kernels::ref;
-constexpr int kChannels = kirari::prepare::kGmflowMlpChannels;
+constexpr int kChannels = kirari::onnx::kGmflowMlpChannels;
 
 // Les jetons d'un lancement (lot × hauteur × largeur) : paire 1280x768 (GMFlow sur 640x384) puis 1920x1152,
 // flot entier puis demi-flot, le huitième (lot 2) puis le quart (lot 4).
@@ -257,8 +257,7 @@ int main(int argc, char** argv) {
   }
   std::ifstream in(o.pair, std::ios::binary);
   const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  const auto mlp =
-      kirari::prepare::gmflow_mlp({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
+  const auto mlp = kirari::onnx::gmflow_mlp({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
   if (!mlp) {
     std::fprintf(stderr, "refusé : %s\n", mlp.error().detail.c_str());
     return 1;

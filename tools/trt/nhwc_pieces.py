@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Les blocs d'un RIFE fusionné (morceaux « -blocN.onnx » de prepare/rife_split.h) réécrits pour des E/S NHWC
+"""Les blocs d'un RIFE fusionné (morceaux « -blocN.onnx » de onnx/rife_split.h) réécrits pour des E/S NHWC
 alignées sur 8 canaux : l'essai des E/S hwc8 (docs/bancs.md, E/S NHWC) sans --inputIOFormats, que
-trtexec 11 n'a plus (prepare/trtexec_command.h, sanitize_trt11).
+trtexec 11 n'a plus (onnx/trtexec_command.h, sanitize_trt11).
 
   python3 -I tools/trt/nhwc_pieces.py DOSSIER_DU_MANIFESTE [--verifier]
 

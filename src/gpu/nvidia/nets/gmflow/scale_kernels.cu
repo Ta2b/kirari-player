@@ -4,12 +4,12 @@
 
 #include "gpu/nvidia/nets/gmflow/kernels.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
-#include "prepare/gmflow_attention.h"
+#include "onnx/gmflow_attention.h"
 
 namespace kirari::gpu::cuda {
 namespace {
 
-constexpr int kChannels = prepare::kGmflowModel;
+constexpr int kChannels = onnx::kGmflowModel;
 constexpr int kAxisChannels = kChannels / 2;
 constexpr int kPack = 8;  // un uint4
 constexpr int kLanes = kChannels / kPack;

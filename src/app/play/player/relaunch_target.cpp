@@ -15,7 +15,7 @@
 #include "app/play/session/frame_stats.h"
 #include "core/file_sync.h"
 #include "core/log.h"
-#include "prepare/utf8.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 namespace {
@@ -60,7 +60,7 @@ std::int64_t relaunch_now_s() {
 
 std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& store,
                                                    const RelaunchTarget& target) {
-  const std::string file = prepare::utf8_path(target.file);
+  const std::string file = onnx::utf8_path(target.file);
   if (file.find_first_of("\n\r") != std::string::npos)
     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "relance : chemin à saut de ligne"});
   const std::string start = target.start_us ? std::format("start_us={}\n", *target.start_us) : std::string();
@@ -87,7 +87,7 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
       const std::string_view value = std::string_view(line).substr(equal + 1);
       std::int64_t number = 0;
       if (key == "file" && !value.empty()) {
-        target.file = prepare::path_from_utf8(value);
+        target.file = onnx::path_from_utf8(value);
         has_file = true;
       } else if (key == "start_us" && parse_int(value, number)) {
         target.start_us = number < 0 ? 0 : number;
@@ -145,7 +145,7 @@ std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPa
   }
   std::optional<RelaunchTarget> target = take_relaunch_target(store, now_s);
   if (!target) return std::nullopt;
-  log_channel("app")->info("relance : {} à {}", prepare::utf8_path(target->file.filename()),
+  log_channel("app")->info("relance : {} à {}", onnx::utf8_path(target->file.filename()),
                            target->start_us ? format_position(*target->start_us) : std::string("sa reprise"));
   options.file = target->file;
   return target;

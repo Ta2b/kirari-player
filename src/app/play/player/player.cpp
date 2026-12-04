@@ -73,8 +73,8 @@
 #include "core/thread.h"
 #include "core/utf8_path.h"
 #include "media/track.h"
-#include "prepare/sha256.h"
-#include "prepare/utf8.h"
+#include "onnx/sha256.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 

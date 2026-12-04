@@ -14,9 +14,9 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/drba/engine.h"
-#include "prepare/drba_split.h"
-#include "prepare/model_source.h"
-#include "prepare/rife_native.h"
+#include "onnx/drba_split.h"
+#include "onnx/model_source.h"
+#include "onnx/rife_native.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -28,18 +28,18 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::
   constexpr std::array output{16, 52, 52, 52};
   std::ifstream file(artifact, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  const auto manifest = prepare::parse_drba_manifest(text);
+  const auto manifest = onnx::parse_drba_manifest(text);
   if (!manifest || manifest->pieces.size() != input.size())
     return refuse(RefusalCode::ShapeInvalid, "DistilDRBA CUDA direct : manifeste invalide");
   std::array<RifeNativePiece, 4> result;
   for (std::size_t i = 0; i < result.size(); ++i) {
     const auto path = artifact.parent_path() / core::path_from_utf8(manifest->pieces[i]);
-    auto bytes = prepare::read_onnx_bytes(path);
+    auto bytes = onnx::read_onnx_bytes(path);
     if (!bytes) return std::unexpected(std::move(bytes.error()));
     // La structure de chaque morceau (couches, canaux d'entrée et de sortie) suffit : une empreinte des
     // octets cassait dès que la découpe réécrivait le même graphe autrement (mise à jour d'onnx).
-    auto layers = prepare::rife_native_layers(*bytes);
-    if (!layers || !prepare::rife_native_check(*layers, input[i], output[i]))
+    auto layers = onnx::rife_native_layers(*bytes);
+    if (!layers || !onnx::rife_native_check(*layers, input[i], output[i]))
       return refuse(RefusalCode::GraphInvalid,
                     std::format("DistilDRBA CUDA direct : couches du morceau {} incompatibles", i));
     for (auto& layer : *layers) {
@@ -57,7 +57,7 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::
 }
 
 std::expected<Artifact, Refusal> direct_artifact(const ModelSpec& model,
-                                                 const prepare::DrbaFusedManifest& manifest,
+                                                 const onnx::DrbaFusedManifest& manifest,
                                                  const Progress& progress) {
   if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA CUDA direct annulé");
   const DrbaFusedKey key{.height = manifest.height,
@@ -77,7 +77,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_drba_fused(const ModelSp
   if (!file && !file.eof())
     return refuse(RefusalCode::FileUnreadable,
                   std::format("DistilDRBA fusionné : {} illisible", core::to_utf8(model.onnx_path)));
-  auto manifest = prepare::parse_drba_manifest(text);
+  auto manifest = onnx::parse_drba_manifest(text);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;

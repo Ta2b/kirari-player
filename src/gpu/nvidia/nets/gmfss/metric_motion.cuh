@@ -3,7 +3,7 @@
 #include <cuda_fp16.h>
 #include <cuda_runtime_api.h>
 
-#include "prepare/gmfss_pair_grid.h"
+#include "onnx/gmfss_pair_grid.h"
 
 namespace kirari::gpu::cuda::gmfss_metric {
 
@@ -15,7 +15,7 @@ struct MotionPlanes {
 // paire en FP16.
 __device__ __forceinline__ float metric_at(const __half* m, int w, int y, int x, int side) {
   const __half t = __float2half(tanhf(__half2float(m[(static_cast<long>(y) * w + x) * 8 + side])));
-  return __half2float(__float2half(__half2float(t) * prepare::kGmfssMetricScale));
+  return __half2float(__float2half(__half2float(t) * onnx::kGmfssMetricScale));
 }
 
 // Un fil possède la même abscisse dans quatre lignes. Chaque Tanh et ses deux arrondis

@@ -21,7 +21,7 @@ namespace {
 
 using cn::Kind;
 
-Kind kind_of(const prepare::GmfssGridStep& step, bool image) {
+Kind kind_of(const onnx::GmfssGridStep& step, bool image) {
   if (image) return Kind::kImage;
   if (step.shuffle) return Kind::kShuffle;
   if (step.conv.transposed) return Kind::kPhase;
@@ -47,7 +47,7 @@ const char* kind_name(Kind kind) {
 }
 
 // Le poids (o, prise, c) d'une convolution, zéro dans le rembourrage des canaux.
-float weight_of(const prepare::GmfssGridConv& conv, int o, int tap, int c) {
+float weight_of(const onnx::GmfssGridConv& conv, int o, int tap, int c) {
   if (o >= conv.cout || c >= conv.cin) return 0.F;
   const int taps = conv.transposed ? 16 : 9;
   return conv.weights[(static_cast<std::size_t>(o) * taps + tap) * conv.cin + c];
@@ -56,8 +56,8 @@ float weight_of(const prepare::GmfssGridConv& conv, int o, int tap, int c) {
 // Les poids FP16 [phase][cout][prise][cin] et les biais [phase][cout] d'une convolution, que
 // cn::packed_weights range pour chaque tuile. Transposée : prises (ty, tx) aux décalages py - 1 + ty, poids
 // (3 - py - 2 ty, 3 - px - 2 tx). PixelShuffle : le canal c de la phase est le canal c · 4 + phase.
-cn::Dense dense_of(const prepare::GmfssGridStep& step, const Layer& layer) {
-  const prepare::GmfssGridConv& conv = step.conv;
+cn::Dense dense_of(const onnx::GmfssGridStep& step, const Layer& layer) {
+  const onnx::GmfssGridConv& conv = step.conv;
   cn::Dense d;
   d.phases = layer.phases;
   d.cout = layer.cout;
@@ -89,7 +89,7 @@ bool same_geometry(const Layer& a, const Layer& b) {
          (a.in_slope != 1.F) == (b.in_slope != 1.F);
 }
 
-int find_planar_head(const prepare::GmfssGrid& grid, std::span<const Layer> layers, int height, int width,
+int find_planar_head(const onnx::GmfssGrid& grid, std::span<const Layer> layers, int height, int width,
                      bool eligible) {
   if (!eligible || std::ranges::count_if(grid.steps, [](const auto& step) {
                      return step.from == 0 || step.skip == 0 || step.to == 0;
@@ -252,7 +252,7 @@ ConvNet::ConvNet(int height, int width) : height_(height), width_(width) {
   sms_ = std::max(sms_, 1);
 }
 
-Tuner ConvNet::select_plan(const prepare::GmfssGrid& grid, const Io& io, const Tuner& tuner) {
+Tuner ConvNet::select_plan(const onnx::GmfssGrid& grid, const Io& io, const Tuner& tuner) {
   const char* tail = std::getenv("KIRARI_AB_GMFSS_GRID_TAIL");  // env: banc
   Tuner plan = tuner;
   // GridNet Union 1080p sur Ada 60 SM. Un bit désigne une couche où CT64/R1
@@ -273,8 +273,8 @@ Tuner ConvNet::select_plan(const prepare::GmfssGrid& grid, const Io& io, const T
   return plan;
 }
 
-bool ConvNet::plan(const prepare::GmfssGrid& grid, const Io& io, std::span<const int> pieces,
-                   const Tuner& tuner, std::string& error) {
+bool ConvNet::plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const int> pieces, const Tuner& tuner,
+                   std::string& error) {
   if (grid.steps.empty() || (!pieces.empty() && pieces.size() != grid.steps.size())) {
     error = "réseau vide, ou morceaux pour une autre liste de convolutions";
     return false;
@@ -321,7 +321,7 @@ bool ConvNet::plan(const prepare::GmfssGrid& grid, const Io& io, std::span<const
   return plan_folded_tail(grid, try_join, tuner, error);
 }
 
-bool ConvNet::folded_tail_fits(const prepare::GmfssGridConv& first, std::size_t index) const {
+bool ConvNet::folded_tail_fits(const onnx::GmfssGridConv& first, std::size_t index) const {
   const Layer& up = layers_[index];
   const Layer& rgb = layers_.back();
   const Placed& intermediate = tensor(up.to);
@@ -332,7 +332,7 @@ bool ConvNet::folded_tail_fits(const prepare::GmfssGridConv& first, std::size_t 
          intermediate.first == static_cast<int>(index) && intermediate.last == static_cast<int>(index + 1);
 }
 
-bool ConvNet::plan_folded_tail(const prepare::GmfssGrid& grid, bool eligible, const Tuner& tuner,
+bool ConvNet::plan_folded_tail(const onnx::GmfssGrid& grid, bool eligible, const Tuner& tuner,
                                std::string& error) {
   const char* folded = std::getenv("KIRARI_AB_GMFSS_FOLDED_TAIL");  // env: banc
   if (!grid.folded_tail_verified || (folded != nullptr && std::string_view(folded) == "0") || !eligible)
@@ -582,10 +582,10 @@ __half* ConvNet::address(int id, void* zone, std::span<const void* const> bound)
   return static_cast<__half*>(const_cast<void*>(bound[static_cast<std::size_t>(t.external)]));
 }
 
-void ConvNet::lifetimes(const prepare::GmfssGrid& grid, const Io& io) {
+void ConvNet::lifetimes(const onnx::GmfssGrid& grid, const Io& io) {
   const auto steps = static_cast<int>(grid.steps.size());
   for (std::size_t s = 0; s < grid.steps.size(); ++s) {
-    const prepare::GmfssGridStep& step = grid.steps[s];
+    const onnx::GmfssGridStep& step = grid.steps[s];
     const auto now = static_cast<int>(s);
     Placed& to = tensors_[static_cast<std::size_t>(step.to)];
     to.first = std::min(to.first, now);
@@ -602,12 +602,12 @@ void ConvNet::lifetimes(const prepare::GmfssGrid& grid, const Io& io) {
 
 // La durée de vie et la place de chaque tenseur de la zone : les plus grands d'abord, chacun au plus bas de
 // la zone sans recouvrir un tenseur déjà placé qui vit en même temps.
-void ConvNet::place(const prepare::GmfssGrid& grid, const Io& io) {
+void ConvNet::place(const onnx::GmfssGrid& grid, const Io& io) {
   tensors_.assign(grid.tensors.size(), Placed{});
   for (std::size_t i = 0; i < grid.tensors.size(); ++i) {
-    const prepare::GmfssGridTensor& t = grid.tensors[i];
+    const onnx::GmfssGridTensor& t = grid.tensors[i];
     Placed& p = tensors_[i];
-    const bool full = t.level == prepare::kGmfssFullLevel;
+    const bool full = t.level == onnx::kGmfssFullLevel;
     p.height = full ? 2 * height_ : height_ >> t.level;
     p.width = full ? 2 * width_ : width_ >> t.level;
     p.channels = t.channels;
@@ -649,14 +649,13 @@ void ConvNet::pack() {
   }
 }
 
-bool ConvNet::layout(const prepare::GmfssGridStep& step, const Io& io, Layer& layer,
-                     std::string& error) const {
-  const prepare::GmfssGridConv& conv = step.conv;
+bool ConvNet::layout(const onnx::GmfssGridStep& step, const Io& io, Layer& layer, std::string& error) const {
+  const onnx::GmfssGridConv& conv = step.conv;
   const Placed& from = tensor(step.from);
   const Placed& to = tensor(step.to);
   const bool image = step.from == io.image;
   layer.kind = kind_of(step, image);
-  layer.blocked8 = io.features_c8 && step.from > 0 && step.from < prepare::kGmfssGridInputs;
+  layer.blocked8 = io.features_c8 && step.from > 0 && step.from < onnx::kGmfssGridInputs;
   if (layer.blocked8 && (layer.kind != Kind::kSame || conv.cin < 128 || conv.cin % 8 != 0)) {
     error = "entrée des caractéristiques GridNet par groupes de huit";
     return false;
@@ -716,8 +715,7 @@ bool ConvNet::validate_layout(Layer& layer, std::string& error) const {
 
 // Biais, pente et poids de chaque tuile envoyés ; les formes réglées au banc, ou reprises d'une convolution
 // jumelle (same) ; les poids des tuiles qu'aucune forme n'emploie, libérés.
-bool ConvNet::build(const prepare::GmfssGridStep& step, const Tuner& tuner, Layer& layer,
-                    std::string& error) {
+bool ConvNet::build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& layer, std::string& error) {
   const auto sent = [&](cudaError_t result) {
     if (result == cudaSuccess) return true;
     static_cast<void>(cudaGetLastError());

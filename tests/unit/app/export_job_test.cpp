@@ -12,7 +12,7 @@
 #include "app/play/export/export_depth.h"
 #include "app/play/session/scripted_input.h"
 #include "french_ui.h"
-#include "prepare/utf8.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -170,18 +170,18 @@ TEST_CASE("Export : fréquence de la source multipliée par l'interpolation, ré
 TEST_CASE("Export : nom proposé à côté de la source, numéroté s'il est pris", "[app][export]") {
   kirari::app::play::FrenchUi french;
   const TempDir dir("name");
-  const std::filesystem::path source = dir.path / prepare::path_from_utf8("Épisode 01.mkv");
+  const std::filesystem::path source = dir.path / onnx::path_from_utf8("Épisode 01.mkv");
   const ExportSize size{.width = 3840, .height = 2160};
   const std::filesystem::path first = default_export_path(source, size, {.num = 48'000, .den = 1'001});
   CHECK(first.parent_path() == dir.path);
-  CHECK(prepare::utf8_path(first.filename()) == "Épisode 01 [kirari 3840x2160 47.952fps].mkv");
-  CHECK(prepare::utf8_path(default_export_path(source, size, {.num = 48, .den = 1}).filename()) ==
+  CHECK(onnx::utf8_path(first.filename()) == "Épisode 01 [kirari 3840x2160 47.952fps].mkv");
+  CHECK(onnx::utf8_path(default_export_path(source, size, {.num = 48, .den = 1}).filename()) ==
         "Épisode 01 [kirari 3840x2160 48fps].mkv");
-  CHECK(prepare::utf8_path(default_export_path(source, size, {}).filename()) ==
+  CHECK(onnx::utf8_path(default_export_path(source, size, {}).filename()) ==
         "Épisode 01 [kirari 3840x2160].mkv");
 
   std::ofstream(first).put('x');
-  CHECK(prepare::utf8_path(default_export_path(source, size, {.num = 48'000, .den = 1'001}).filename()) ==
+  CHECK(onnx::utf8_path(default_export_path(source, size, {.num = 48'000, .den = 1'001}).filename()) ==
         "Épisode 01 [kirari 3840x2160 47.952fps] (2).mkv");
 }
 

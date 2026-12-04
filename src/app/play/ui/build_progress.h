@@ -2,7 +2,7 @@
 //
 // Le constructeur dans le processus (gpu/nvidia/trt/build_in_process.h) rapporte chaque étape de TensorRT :
 // la barre les suit. trtexec, lui (constructeur brut, recettes certifiées), ne donne que quelques repères
-// (prepare/trtexec_progress.h), et le choix des tactiques, l'essentiel du temps, n'en a aucun : la barre
+// (onnx/trtexec_progress.h), et le choix des tactiques, l'essentiel du temps, n'en a aucun : la barre
 // avance alors au temps écoulé rapporté à la durée attendue (celle des constructions précédentes du même
 // modèle, mise à l'échelle des pixels), ralentit au-delà, ne recule jamais et n'atteint 100 % qu'à la fin ;
 // ses repères servent de plancher.
@@ -17,7 +17,7 @@
 
 namespace kirari::app::play {
 
-// L'étape de construction de prepare (une clé anglaise, prepare/trtexec_progress.cpp) dans la langue de
+// L'étape de construction de prepare (une clé anglaise, onnx/trtexec_progress.cpp) dans la langue de
 // l'interface ; une étape inconnue reste telle quelle.
 std::string build_stage_text(std::string_view stage);
 

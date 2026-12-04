@@ -27,8 +27,8 @@
 #include "core/text_file.h"
 #include "core/thread.h"
 #include "core/utf8_path.h"
-#include "prepare/process.h"
-#include "prepare/utf8.h"
+#include "onnx/process.h"
+#include "onnx/utf8.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -167,9 +167,9 @@ void refresh_desktop_database(const std::filesystem::path& dir) {
   for (const char* tool : {"/usr/bin/update-desktop-database", "/usr/local/bin/update-desktop-database"}) {
     std::error_code error;
     if (!std::filesystem::exists(tool, error)) continue;
-    const prepare::ProcessSpec spec{
-        .program = tool, .args = {prepare::utf8_path(dir)}, .timeout = std::chrono::seconds(15)};
-    const bool refreshed = prepare::run_process(spec, [](std::string_view) {}, std::stop_token()).has_value();
+    const onnx::ProcessSpec spec{
+        .program = tool, .args = {onnx::utf8_path(dir)}, .timeout = std::chrono::seconds(15)};
+    const bool refreshed = onnx::run_process(spec, [](std::string_view) {}, std::stop_token()).has_value();
     static_cast<void>(refreshed);  // au mieux, voir plus haut
     return;
   }
@@ -203,12 +203,12 @@ const char* video_dialog_pattern() {
 
 std::expected<std::string, Refusal> desktop_entry(const std::filesystem::path& executable,
                                                   bool icon_installed) {
-  const std::string path = prepare::utf8_path(executable);
+  const std::string path = onnx::utf8_path(executable);
   const bool control = std::ranges::any_of(path, [](char c) {
     const auto byte = static_cast<unsigned char>(c);
     return byte < 0x20 || byte == 0x7F;
   });
-  if (path.empty() || control || !prepare::is_utf8(path)) {
+  if (path.empty() || control || !onnx::is_utf8(path)) {
     return refuse(RefusalCode::FieldOutOfRange,
                   "lecteur par défaut : le chemin du lecteur ne tient pas dans un fichier .desktop");
   }
@@ -428,7 +428,7 @@ std::filesystem::path launcher_of(const PlayerPlace& place) {
 std::expected<std::string, Refusal> register_player(const PlayerPlace& place) {
   forget_default_player();
 #if defined(_WIN32)
-  if (auto written = write_registry(registry_values(prepare::utf8_path(place.executable))); !written)
+  if (auto written = write_registry(registry_values(onnx::utf8_path(place.executable))); !written)
     return std::unexpected(std::move(written.error()));
   return i18n::tr_format(
       "Kirari is in \"Open with\". To make it the default: \"Make this the default player\" in Settings > "
@@ -452,14 +452,14 @@ std::expected<std::string, Refusal> register_player(const PlayerPlace& place) {
       "Kirari is in \"Open with\" ({}). To make it the default: \"Make this the default player\" in Settings "
       "> "
       "General > Application, or xdg-mime default {}{}",
-      prepare::utf8_path(file), kDesktopId, mime_list());
+      onnx::utf8_path(file), kDesktopId, mime_list());
 #endif
 }
 
 bool refresh_registration(const PlayerPlace& place) {
 #if defined(_WIN32)
   // Inscrit si le ProgId a sa commande ; à refaire si elle nomme un autre exécutable.
-  const std::vector<RegistryValue> values = registry_values(prepare::utf8_path(place.executable));
+  const std::vector<RegistryValue> values = registry_values(onnx::utf8_path(place.executable));
   const auto command = std::ranges::find_if(values, [](const RegistryValue& value) {
     return value.key.ends_with("Kirari.Video\\shell\\open\\command");
   });
@@ -500,7 +500,7 @@ bool refresh_registration(const PlayerPlace& place) {
 std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) {
   forget_default_player();
 #if defined(_WIN32)
-  if (auto erased = erase_registry(prepare::utf8_path(place.executable)); !erased)
+  if (auto erased = erase_registry(onnx::utf8_path(place.executable)); !erased)
     return std::unexpected(std::move(erased.error()));
   return std::string(i18n::tr("Kirari is no longer in \"Open with\"."));
 #elif defined(__APPLE__)
@@ -515,7 +515,7 @@ std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) 
   if (!std::filesystem::remove(file, error)) {
     if (error) {
       return refuse(RefusalCode::FileUnwritable,
-                    std::format("{} : {}", prepare::utf8_path(file), error.message()));
+                    std::format("{} : {}", onnx::utf8_path(file), error.message()));
     }
     return std::string(i18n::tr("Kirari was not registered: nothing to remove."));
   }
@@ -550,19 +550,19 @@ std::expected<std::string, Refusal> default_once_registered([[maybe_unused]] con
 #elif defined(__APPLE__)
   return registered;
 #else
-  // Aucune recherche dans PATH (prepare/process.h) : les emplacements des paquets xdg-utils.
+  // Aucune recherche dans PATH (onnx/process.h) : les emplacements des paquets xdg-utils.
   for (const char* tool : {"/usr/bin/xdg-mime", "/usr/local/bin/xdg-mime", "/bin/xdg-mime"}) {
     std::error_code error;
     if (!std::filesystem::exists(tool, error)) continue;
-    prepare::ProcessSpec spec{
+    onnx::ProcessSpec spec{
         .program = tool, .args = {"default", std::string(kDesktopId)}, .timeout = std::chrono::seconds(30)};
     for (const std::string_view mime : kMimeTypes) spec.args.emplace_back(mime);
     std::string last;
-    auto run = prepare::run_process(spec, [&](std::string_view line) { last = line; }, std::stop_token());
+    auto run = onnx::run_process(spec, [&](std::string_view line) { last = line; }, std::stop_token());
     if (!run) return std::unexpected(std::move(run.error()));
-    if (run->kind != prepare::ExitKind::Exited || run->code != 0) {
-      return refuse(RefusalCode::FileUnwritable, std::format("xdg-mime : {}{}{}", prepare::describe(*run),
-                                                             last.empty() ? "" : " : ", last));
+    if (run->kind != onnx::ExitKind::Exited || run->code != 0) {
+      return refuse(RefusalCode::FileUnwritable,
+                    std::format("xdg-mime : {}{}{}", onnx::describe(*run), last.empty() ? "" : " : ", last));
     }
     return std::string(i18n::tr("Kirari is now the video player (mkv, mp4, webm, avi, mov…)."));
   }
@@ -616,15 +616,15 @@ std::string associated_executable(std::string_view extension) {
 constexpr std::array<std::string_view, 2> kAskedMimes{"video/x-matroska", "video/mp4"};
 
 bool xdg_default_is_kirari(const char* tool, std::string_view mime) {
-  const prepare::ProcessSpec spec{
+  const onnx::ProcessSpec spec{
       .program = tool, .args = {"query", "default", std::string(mime)}, .timeout = std::chrono::seconds(10)};
   // Toutes les lignes (stdout et stderr mêlés) : un avertissement de Qt ou de KDE écrit après l'identifiant
   // ne doit pas faire comparer autre chose que la fiche .desktop.
   bool found = false;
-  auto run = prepare::run_process(
+  auto run = onnx::run_process(
       spec, [&](std::string_view line) { found = found || default_handler_is_kirari(line); },
       std::stop_token());
-  return run && run->kind == prepare::ExitKind::Exited && run->code == 0 && found;
+  return run && run->kind == onnx::ExitKind::Exited && run->code == 0 && found;
 }
 #endif
 

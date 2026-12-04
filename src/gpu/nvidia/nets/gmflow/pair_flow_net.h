@@ -9,14 +9,14 @@
 #include <span>
 
 #include "core/types.h"
-#include "prepare/gmfss_pair_split.h"
+#include "onnx/gmfss_pair_split.h"
 
 namespace kirari::gpu::cuda {
 
 struct GmflowPairOutput {
-  std::array<void*, 2> half;                         // deux images [3][h][w] FP16
-  std::array<void*, prepare::kGmfssPairFlows> flow;  // niveau 1/2/3, puis sens inverse, deux plans FP16
-  void* metric = nullptr;                            // 14 plans FP16 à la taille de la fusion
+  std::array<void*, 2> half;                      // deux images [3][h][w] FP16
+  std::array<void*, onnx::kGmfssPairFlows> flow;  // niveau 1/2/3, puis sens inverse, deux plans FP16
+  void* metric = nullptr;                         // 14 plans FP16 à la taille de la fusion
 };
 
 class GmflowPairFlowNet {

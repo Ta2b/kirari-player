@@ -33,10 +33,10 @@
 #include "kernels/spec/rife.h"
 #include "kernels/spec/rife_fused.h"
 #include "node_parity.h"
-#include "prepare/model_source.h"
-#include "prepare/onnx_outputs.h"
-#include "prepare/rife_split.h"
-#include "prepare/sha256.h"
+#include "onnx/model_source.h"
+#include "onnx/onnx_outputs.h"
+#include "onnx/rife_split.h"
+#include "onnx/sha256.h"
 
 namespace kirari::test {
 namespace {
@@ -481,18 +481,18 @@ void compare_engines(const std::string& file, bool motion) {
   // Le moteur entier, ou sa variante mouvement (flot et masque en sorties) : les tenseurs connus de vs-mlrt.
   fs::path reference_onnx = onnx;
   if (motion) {
-    auto bytes = prepare::read_onnx_bytes(onnx);
+    auto bytes = onnx::read_onnx_bytes(onnx);
     REQUIRE(bytes);
-    const std::vector<prepare::OnnxOutput> outputs{
+    const std::vector<onnx::OnnxOutput> outputs{
         {.name = file == "rife_v4.25.onnx" ? "/Add_7_output_0" : "/Add_5_output_0"},
         {.name = "/Sigmoid_output_0"}};
-    auto derived = prepare::with_outputs(*bytes, outputs);
+    auto derived = onnx::with_outputs(*bytes, outputs);
     REQUIRE(derived);
     reference_onnx = scratch / (onnx.stem().string() + "-mouvement.onnx");
     std::ofstream out(reference_onnx, std::ios::binary | std::ios::trunc);
     out.write(reinterpret_cast<const char*>(derived->data()), static_cast<std::streamsize>(derived->size()));
   }
-  const auto sha = prepare::sha256_file(reference_onnx);
+  const auto sha = onnx::sha256_file(reference_onnx);
   REQUIRE(sha);
   auto single = loaded.backend->build(
       gpu::ModelSpec{.id = reference_onnx.stem().string(), .onnx_path = reference_onnx, .sha256 = *sha},
@@ -501,10 +501,10 @@ void compare_engines(const std::string& file, bool motion) {
   auto reference = loaded.backend->load(*single);
   REQUIRE(reference);
 
-  const auto manifest = prepare::derive_rife_fused(
-      onnx, scratch, h, w, motion ? prepare::RifeFusedOutput::Motion : prepare::RifeFusedOutput::Image);
+  const auto manifest = onnx::derive_rife_fused(
+      onnx, scratch, h, w, motion ? onnx::RifeFusedOutput::Motion : onnx::RifeFusedOutput::Image);
   REQUIRE(manifest);
-  const auto manifest_sha = prepare::sha256_file(*manifest);
+  const auto manifest_sha = onnx::sha256_file(*manifest);
   REQUIRE(manifest_sha);
   auto fused_artifact = loaded.backend->build(
       gpu::ModelSpec{.id = manifest->stem().string(), .onnx_path = *manifest, .sha256 = *manifest_sha},

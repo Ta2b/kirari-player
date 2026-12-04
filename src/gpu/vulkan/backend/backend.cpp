@@ -27,9 +27,9 @@
 #include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "lower/graph.h"
-#include "prepare/drba_split.h"
-#include "prepare/rife_split.h"
-#include "prepare/tfix_split.h"
+#include "onnx/drba_split.h"
+#include "onnx/rife_split.h"
+#include "onnx/tfix_split.h"
 
 namespace kirari::gpu::vk {
 
@@ -421,9 +421,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
     return refuse_backend(RefusalCode::CacheIo, "aucun dossier de cache pour les artefacts");
   if (progress.stop.stop_requested()) return refuse_backend(RefusalCode::Cancelled, "construction annulée");
   if (runtime_) return build_runtime(model, shapes, progress);
-  if (prepare::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
-  if (prepare::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
-  if (prepare::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
+  if (onnx::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
+  if (onnx::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
+  if (onnx::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
   auto request = request_of(model, shapes, options_.strict_precision);
   if (!request) return std::unexpected(request.error());
   return build_request(model, *request, progress);

@@ -22,7 +22,7 @@
 #include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/verdict/keys.h"
-#include "prepare/gmfss_pair_split.h"
+#include "onnx/gmfss_pair_split.h"
 
 // --- Moteur fusionné ---
 
@@ -37,7 +37,7 @@ struct GmfssContract {
 class GmfssFusedEngine final : public Engine {
  public:
   static std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct(
-      const prepare::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int height, int width,
+      const onnx::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int height, int width,
       cudaStream_t stream, bool direct_splats);
   ~GmfssFusedEngine() override;
   GmfssFusedEngine(const GmfssFusedEngine&) = delete;
@@ -98,7 +98,7 @@ class GmfssPairEngine final : public Engine {
  public:
   // motion_height × motion_width : la taille où GMFlow estime le mouvement (0 : celle du graphe).
   static std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> load_direct(
-      std::span<const std::byte> pair, const prepare::GmfssPairNets& nets, int height, int width,
+      std::span<const std::byte> pair, const onnx::GmfssPairNets& nets, int height, int width,
       cudaStream_t stream, bool feature_reuse, bool fast, int motion_height = 0, int motion_width = 0);
   ~GmfssPairEngine() override;
   GmfssPairEngine(const GmfssPairEngine&) = delete;
@@ -147,7 +147,7 @@ class GmfssPairEngine final : public Engine {
   GmfssContract contract_;
   bool feature_reuse_ = false;
   bool reuse_next_ = false;
-  std::array<Tensor, prepare::kGmfssFeatureLevels> right_features_{};
+  std::array<Tensor, onnx::kGmfssFeatureLevels> right_features_{};
   int height_ = 0;
   int width_ = 0;
   void* metric_in_ = nullptr;  // l'entrée du MetricNet, 14 plans FP16

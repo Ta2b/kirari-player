@@ -3,12 +3,12 @@
 #include <limits>
 
 #include "gpu/nvidia/nets/gmflow/kernels.h"
-#include "prepare/gmflow_attention.h"
+#include "onnx/gmflow_attention.h"
 
 namespace kirari::gpu::cuda {
 namespace {
 
-constexpr int kD = prepare::kGmflowModel;
+constexpr int kD = onnx::kGmflowModel;
 constexpr int kWarp = 32;
 constexpr int kThreads = 128;
 constexpr int kPixels = kThreads / kWarp;

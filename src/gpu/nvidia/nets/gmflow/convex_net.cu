@@ -22,7 +22,7 @@ constexpr int kHeight = gb::kWarps * kRows;
 constexpr int kSmemLimit = 48 * 1024;
 static_assert(kInput == kChannels);
 
-bool weights_match(const prepare::GmflowConv& c, int kernel, int cin, int cout) {
+bool weights_match(const onnx::GmflowConv& c, int kernel, int cin, int cout) {
   return c.kernel == kernel && c.cin == cin && c.cout == cout &&
          c.weights.size() == static_cast<std::size_t>(kernel * kernel * cin * cout) &&
          c.bias.size() == static_cast<std::size_t>(cout);
@@ -33,7 +33,7 @@ struct Conv {
   gb::Params p;
   dim3 grid;
 
-  bool build(const prepare::GmflowConv& c, int padded_in, int ct, int height, int width, std::string& error) {
+  bool build(const onnx::GmflowConv& c, int padded_in, int ct, int height, int width, std::string& error) {
     cn::Dense dense{.cout = c.cout, .taps = c.kernel * c.kernel, .cin = padded_in, .w = {}, .bias = {}};
     const auto vectors = static_cast<std::size_t>(c.cout * dense.taps);
     const auto in = static_cast<std::size_t>(c.cin);
@@ -90,7 +90,7 @@ class Net final : public GmflowConvexNet {
  public:
   Net(int height, int width) : height_(height), width_(width) {}
 
-  bool build(const prepare::GmflowUpsampler& weights, std::string& error) {
+  bool build(const onnx::GmflowUpsampler& weights, std::string& error) {
     return first_.build(weights.first, kInput, 32, height_, width_, error) &&
            mask_.build(weights.mask, kHidden, 16, height_, width_, error);
   }
@@ -125,7 +125,7 @@ class Net final : public GmflowConvexNet {
 
 }  // namespace
 
-std::unique_ptr<GmflowConvexNet> GmflowConvexNet::create(const prepare::GmflowUpsampler& weights, int height,
+std::unique_ptr<GmflowConvexNet> GmflowConvexNet::create(const onnx::GmflowUpsampler& weights, int height,
                                                          int width, std::string& error) {
   if (const auto pixels = std::int64_t{height} * width;
       height < 1 || width < 1 || height > 65535 * kHeight ||

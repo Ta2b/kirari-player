@@ -4,14 +4,14 @@
 #include <utility>
 
 #include "gpu/nvidia/nets/gmflow/net.h"
-#include "prepare/gmflow_attention_native.h"
-#include "prepare/gmflow_mlp.h"
+#include "onnx/gmflow_attention_native.h"
+#include "onnx/gmflow_mlp.h"
 
 namespace kirari::gpu::cuda {
 namespace {
 
-constexpr auto kBlocks = static_cast<std::size_t>(prepare::kGmflowBlocks);
-constexpr std::size_t kBytesPerToken = prepare::kGmflowModel * sizeof(std::uint16_t);
+constexpr auto kBlocks = static_cast<std::size_t>(onnx::kGmflowBlocks);
+constexpr std::size_t kBytesPerToken = onnx::kGmflowModel * sizeof(std::uint16_t);
 
 bool aligned(const void* p) {
   return p != nullptr && reinterpret_cast<std::uintptr_t>(p) % 16 == 0;
@@ -22,18 +22,17 @@ bool overlaps(const void* a, std::size_t na, const void* b, std::size_t nb) {
   return x <= y ? y - x < na : x - y < nb;
 }
 
-bool check_plans(const prepare::GmflowAttention& attention, const prepare::GmflowMlp& mlp,
-                 std::string& error) {
-  if (attention.tensors != 1 + 3 * prepare::kGmflowBlocks || mlp.layers.size() != kBlocks ||
+bool check_plans(const onnx::GmflowAttention& attention, const onnx::GmflowMlp& mlp, std::string& error) {
+  if (attention.tensors != 1 + 3 * onnx::kGmflowBlocks || mlp.layers.size() != kBlocks ||
       mlp.uses.size() != 2 * kBlocks) {
     error = "transformeur de GMFlow : six blocs attendus aux deux échelles";
     return false;
   }
-  if (auto checked = prepare::gmflow_attention_check(attention); !checked) {
+  if (auto checked = onnx::gmflow_attention_check(attention); !checked) {
     error = std::move(checked.error().detail);
     return false;
   }
-  if (auto checked = prepare::gmflow_mlp_check(mlp); !checked) {
+  if (auto checked = onnx::gmflow_mlp_check(mlp); !checked) {
     error = std::move(checked.error().detail);
     return false;
   }
@@ -55,8 +54,8 @@ GmflowTransformerNet::GmflowTransformerNet(std::unique_ptr<GmflowAttentionNet> a
                                            std::size_t token_bytes)
     : attention_(std::move(attention)), mlp_(std::move(mlp)), tokens_(tokens), token_bytes_(token_bytes) {}
 
-std::unique_ptr<GmflowTransformerNet> GmflowTransformerNet::create(const prepare::GmflowAttention& attention,
-                                                                   const prepare::GmflowMlp& mlp, int scale,
+std::unique_ptr<GmflowTransformerNet> GmflowTransformerNet::create(const onnx::GmflowAttention& attention,
+                                                                   const onnx::GmflowMlp& mlp, int scale,
                                                                    int height, int width,
                                                                    GmflowMlpBlock block, std::string& error,
                                                                    bool fast) {
@@ -93,7 +92,7 @@ cudaError_t GmflowTransformerNet::run(cudaStream_t stream, const void* in, void*
   void* const self = scratch;
   void* const message = static_cast<std::byte*>(scratch) + token_bytes_;
   const void* current = in;
-  for (int block = 0; block < prepare::kGmflowBlocks; ++block) {
+  for (int block = 0; block < onnx::kGmflowBlocks; ++block) {
     if (const auto e = attention_->run_layer(stream, 2 * block, current, current, self); e != cudaSuccess)
       return e;
     if (const auto e = attention_->run_layer(stream, 2 * block + 1, self, current, message); e != cudaSuccess)

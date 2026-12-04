@@ -1,5 +1,5 @@
 // RIFE fusionné de bout en bout sur le backend Vulkan, en test caché (un vrai RIFE lu en place, quelques
-// secondes sur un GPU, des minutes sur lavapipe) : le manifeste dérivé (prepare/rife_split.h) construit et
+// secondes sur un GPU, des minutes sur lavapipe) : le manifeste dérivé (onnx/rife_split.h) construit et
 // chargé, contre le RIFE entier sur le même backend, sur une paire d'images synthétiques décalées : PSNR de
 // l'image d'au moins 50 dB, et d'au moins 55 dB contre l'interpréteur en float, qui ne partage aucun noyau
 // avec le moteur (A45-11), aussi en 1024 × 576 ; la variante mouvement, un flot borné. La CI le lance la nuit
@@ -20,8 +20,8 @@
 #include "backend_rig.h"
 #include "fused_reference.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
-#include "prepare/rife_split.h"
-#include "prepare/sha256.h"
+#include "onnx/rife_split.h"
+#include "onnx/sha256.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -55,7 +55,7 @@ ShapeSet fixed(const Shape& shape) {
 }
 
 ModelSpec spec_of(const fs::path& file) {
-  auto sha = prepare::sha256_file(file);
+  auto sha = onnx::sha256_file(file);
   REQUIRE(sha);
   return {.id = file.stem().string(), .onnx_path = file, .sha256 = *sha, .precision = TensorType::F16};
 }
@@ -68,8 +68,8 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
   if (!backend->capabilities().rife_fused) SKIP("appareil sans stockage 16 bits");
   const Shape input_shape{.dims = {1, 11, h, w}};
   Progress progress;
-  const auto manifest = prepare::derive_rife_fused(
-      onnx, dir.path(), h, w, motion ? prepare::RifeFusedOutput::Motion : prepare::RifeFusedOutput::Image);
+  const auto manifest = onnx::derive_rife_fused(
+      onnx, dir.path(), h, w, motion ? onnx::RifeFusedOutput::Motion : onnx::RifeFusedOutput::Image);
   REQUIRE(manifest);
   auto fused_artifact = backend->build(spec_of(*manifest), fixed(input_shape), progress);
   if (!fused_artifact) FAIL(fused_artifact.error().detail);
@@ -152,8 +152,8 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   constexpr int w = 128;
   const Shape input_shape{.dims = {1, 11, h, w}};
   Progress progress;
-  const auto manifest = prepare::derive_rife_fused(
-      onnx, dir.path(), h, w, motion ? prepare::RifeFusedOutput::Motion : prepare::RifeFusedOutput::Image);
+  const auto manifest = onnx::derive_rife_fused(
+      onnx, dir.path(), h, w, motion ? onnx::RifeFusedOutput::Motion : onnx::RifeFusedOutput::Image);
   REQUIRE(manifest);
   auto artifact = backend->build(spec_of(*manifest), fixed(input_shape), progress);
   if (!artifact) FAIL(artifact.error().detail);
