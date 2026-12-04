@@ -15,7 +15,7 @@ namespace {
 
 constexpr std::string_view kSpaces = " \t_.-";
 
-std::string_view trimmed(std::string_view text) {
+std::string_view strip_separators(std::string_view text) {
   const std::size_t first = text.find_first_not_of(kSpaces);
   if (first == std::string_view::npos) return {};
   return text.substr(first, text.find_last_not_of(kSpaces) - first + 1);
@@ -27,14 +27,14 @@ bool strip_tag(std::string_view& text) {
     if (text.size() > 1 && text.front() == open) {
       const std::size_t end = text.find(close);
       if (end != std::string_view::npos) {
-        text = trimmed(text.substr(end + 1));
+        text = strip_separators(text.substr(end + 1));
         return true;
       }
     }
     if (text.size() > 1 && text.back() == close) {
       const std::size_t start = text.rfind(open);
       if (start != std::string_view::npos) {
-        text = trimmed(text.substr(0, start));
+        text = strip_separators(text.substr(0, start));
         return true;
       }
     }
@@ -52,7 +52,7 @@ std::string clock(std::int64_t us) {
 
 std::string recent_title(const std::filesystem::path& file) {
   const std::string stem = core::to_utf8(file.stem());
-  std::string_view text = trimmed(stem);
+  std::string_view text = strip_separators(stem);
   while (strip_tag(text)) {
   }
   if (text.empty()) return stem;
