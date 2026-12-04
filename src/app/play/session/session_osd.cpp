@@ -145,8 +145,7 @@ ControlsView Session::view() const {
                       .fullscreen = screen_.fullscreen(),
                       .stats = show_stats_.all,
                       .chapters = config_.chapters,
-                      .on_source = current_ && current_->t_num == 0,
-                      .late_frames = stats_.dropped + stats_.missing};
+                      .on_source = current_ && current_->t_num == 0};
 }
 
 }  // namespace kirari::app::play

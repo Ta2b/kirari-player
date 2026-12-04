@@ -137,8 +137,7 @@ void language_section(PlaySettings& d) {
       {.body = i18n::tr("Shows a small picture of the video when the mouse is over the progress bar. "
                         "The picture is the nearest keyframe, a few seconds before or at the pointed "
                         "time. It costs a second decoder on the processor while the mouse is over "
-                        "the bar, nothing otherwise, and pauses itself when playback falls behind. Not for "
-                        "HDR videos. Recommended: off on a laptop, "
+                        "the bar, nothing otherwise. Not for HDR videos. Recommended: off on a laptop, "
                         "on otherwise.")});
   // La langue se pose par apply_live (lecture) ou à l'accueil quand elle change, pas ici à chaque image
   // (C23-11).

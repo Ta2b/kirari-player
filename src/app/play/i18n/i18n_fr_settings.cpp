@@ -89,14 +89,12 @@ constexpr std::array kSettingsPages{
         "nearest "
         "keyframe, a few seconds before or at the pointed time. It costs a second decoder on the processor "
         "while "
-        "the mouse is over the bar, nothing otherwise, and pauses itself when playback falls behind. Not for "
-        "HDR videos. Recommended: off on a laptop, on "
+        "the mouse is over the bar, nothing otherwise. Not for HDR videos. Recommended: off on a laptop, on "
         "otherwise.",
         "Montre une petite image de la vidéo quand la souris survole la barre de lecture. L'image est "
         "l'image "
         "clé la plus proche, au moment visé ou quelques secondes avant. Elle coûte un second décodeur sur le "
-        "processeur tant que la souris survole la barre, rien sinon, et s'arrête d'elle-même quand la "
-        "lecture peine. Pas pour les vidéos HDR. Recommandé : "
+        "processeur tant que la souris survole la barre, rien sinon. Pas pour les vidéos HDR. Recommandé : "
         "désactivé sur un portable, activé sinon."},
     Entry{"Automatic", "Automatique"},
     Entry{"Autoplay next episode", "Lire l'épisode suivant"},
