@@ -60,6 +60,12 @@ env:
   KIRARI_DEPS_PREFIX: ${{ github.workspace }}-deps
   CC: gcc-13
   CXX: g++-13
+  # ccache, comme ci.yml : sans lui, chaque release recompilait tout le lecteur en LTO (6 à 12 min).
+  CCACHE_DIR: ${{ github.workspace }}-ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_MAXSIZE: 600M
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
 
 jobs:
   rules:
@@ -103,11 +109,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # En tâche de fond (2 min) : la place n'est prise que par la construction, bien plus loin.
+      - name: Place sur le disque
+        run: nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &
+      - id: apt-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: apt-release-linux-${{ hashFiles('tools/release/versions.env') }}
       - name: Paquets système
+        env:
+          KIRARI_APT_ARCHIVES: ${{ runner.temp }}/apt-archives
         run: |
           source tools/release/versions.env
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq $APT_BUILD $APT_PLAYER $APT_PACKAGE $APT_TESTS
+          tools/ci/apt-install.sh $APT_BUILD $APT_PLAYER $APT_PACKAGE $APT_TESTS ccache
           pip install --user --require-hashes -r tools/ci/requirements/meson.txt
           echo "KIRARI_RELEASE_REPO=$KIRARI_RELEASE_REPO" >>"$GITHUB_ENV"
       # L'index du paquet TensorRT, pris AVANT toute construction : le jeton n'est jamais dans l'environnement d'un
@@ -131,23 +146,25 @@ jobs:
           fi
       # Restauration et sauvegarde séparées : les dépendances construites restent en cache même
       # quand une étape suivante échoue (quota d'artefacts atteint, paquet refusé…).
+      # La clé même de ci.yml : une recette exacte, jamais celle d'une autre (B51-13), et une seule entrée au lieu
+      # d'une par lancement dans le quota de 10 Go.
       - id: deps-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
-          key: deps-player-gcc-13-${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}-${{ github.run_id }}
-          # Une release ne restaure que les dépendances de sa recette exacte, jamais celles d'une autre (B51-13).
-          restore-keys: |
-            deps-player-gcc-13-${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
+          key: deps-player-gcc-13-${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
       - run: tools/deps/linux-from-source.sh "$KIRARI_DEPS_PREFIX" "$RUNNER_TEMP/deps-src"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: always()
+        if: always() && steps.deps-cache.outputs.cache-hit != 'true'
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
           key: ${{ steps.deps-cache.outputs.cache-primary-key }}
-      # AMD et Intel passent par Vulkan (docs/moteurs.md).
-      - name: Place sur le disque
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-release-linux-${{ github.sha }}
+          restore-keys: ccache-release-linux-
       - name: Paquet
         env:
           # Release rapide : les tests ne se compilent pas.
@@ -155,6 +172,19 @@ jobs:
         run: |
           [ -z "$KIRARI_TAG" ] || export KIRARI_RELEASE_TAG="$KIRARI_TAG"
           tools/release/package-linux.sh "$RUNNER_TEMP/package"
+          ccache -s
+      - name: Sauver ccache
+        if: always() && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Sauver les paquets système
+        if: always() && steps.apt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
       # Ce que « publier » retrouve dans la release avant de signer : le SHA-256 de l'archive telle que construite ici.
       - name: Empreinte de l'archive
         id: sums
