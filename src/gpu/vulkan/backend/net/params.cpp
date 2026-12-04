@@ -83,6 +83,42 @@ std::expected<Desc4, Refusal> desc_of(const lower::Graph& graph, lower::TensorId
   return desc;
 }
 
+std::expected<Desc4, Refusal> flat_desc(const lower::Graph& graph, lower::TensorId id) {
+  const lower::Tensor& t = graph.tensors[id];
+  if (!t.known || t.type == lower::DataType::I64 || t.layout != lower::Layout::Nchw) {
+    return std::unexpected(
+        Refusal{RefusalCode::ShapeInvalid, std::format("{} : forme inconnue, entiers ou Nhwc16", t.name)});
+  }
+  const std::size_t count = lower::element_count(t.dims);
+  if (count == 0 || count > std::numeric_limits<std::uint32_t>::max())
+    return std::unexpected(Refusal{RefusalCode::ShapeInvalid, std::format("{} : taille hors des noyaux", t.name)});
+  const auto w = static_cast<std::uint32_t>(count);
+  return Desc4{.n = 1, .c = 1, .h = 1, .w = w, .order = 0, .cp = 1};
+}
+
+std::optional<Collapsed> collapse_axes(const lower::Dims& dims, const std::vector<bool>& flags) {
+  std::vector<std::int64_t> merged;
+  std::vector<bool> kept;
+  for (std::size_t k = 0; k < dims.size(); ++k) {
+    if (dims[k] == 1) continue;
+    if (!kept.empty() && kept.back() == flags[k]) {
+      merged.back() *= dims[k];
+    } else {
+      merged.push_back(dims[k]);
+      kept.push_back(flags[k]);
+    }
+  }
+  if (merged.size() > 4) return std::nullopt;
+  std::array<std::uint32_t, 4> d{1, 1, 1, 1};
+  std::vector<bool> out(4, false);
+  const std::size_t skip = 4 - merged.size();
+  for (std::size_t k = 0; k < merged.size(); ++k) {
+    d[skip + k] = u32(merged[k]);
+    out[skip + k] = kept[k];
+  }
+  return Collapsed{.desc = {.n = d[0], .c = d[1], .h = d[2], .w = d[3], .order = 0, .cp = d[1]}, .flags = out};
+}
+
 std::uint32_t type_code(const lower::Graph& graph, lower::TensorId id) {
   return graph.tensors[id].type == lower::DataType::F16 ? 1U : 0U;
 }

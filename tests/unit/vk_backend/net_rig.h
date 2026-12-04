@@ -3,6 +3,7 @@
 // Sans Vulkan, le test est sauté avec la raison ; tout autre refus le fait échouer.
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -57,10 +58,12 @@ NetRig make_net_rig();
 void require_f16(const NetRig& rig);
 
 // Le graphe exécuté sur l'appareil avec ces choix (ceux par défaut si vide), entrées dans
-// l'ordre de graph.inputs ; sorties en float dans l'ordre de graph.outputs.
+// l'ordre de graph.inputs ; sorties en float dans l'ordre de graph.outputs. timeout : l'attente de la fin
+// (un grand graphe sous lavapipe dépasse les 10 s par défaut).
 std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower::Graph& graph,
                                                 std::span<const kirari::lower::NamedValue> inputs,
-                                                std::span<const net::KernelChoice> choices = {});
+                                                std::span<const net::KernelChoice> choices = {},
+                                                std::chrono::nanoseconds timeout = std::chrono::seconds(10));
 
 // L'interpréteur sur le même graphe.
 std::vector<kirari::lower::Value> run_reference(const kirari::lower::Graph& graph,
