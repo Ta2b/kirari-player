@@ -511,6 +511,14 @@ TEST_CASE("crans de précision : play.toml ; les clés de GMFSS d'avant se lisen
   CHECK_FALSE(parse_settings("version = 2\n[interpolation]\nprecision = 3\n"));
 }
 
+TEST_CASE("un ancien play.toml qui demande le cran FP8 du mouvement joue Équilibre", "[app][settings]") {
+  // Le cran FP8 de RIFE et DistilDRBA est retiré (ADR 0018) : la clé se relit, l'exécution la neutralise.
+  const auto old = parse_settings("version = 2\n[interpolation]\nprecision = \"performance\"\n");
+  REQUIRE(old);
+  CHECK(old->motion_precision == PrecisionTier::Performance);
+  CHECK(settings_for(*old, PlayOptions{}).motion_precision == PrecisionTier::Balanced);
+}
+
 TEST_CASE("TierSupport : Équilibre toujours, les autres selon les graphes", "[app][settings]") {
   const TierSupport none;
   CHECK(none.has(PrecisionTier::Balanced));
