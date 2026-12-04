@@ -73,6 +73,10 @@ layout(std430, binding = 3) readonly buffer Slope {
 slope;
 KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
+layout(std430, binding = 5) writeonly buffer DestinationQ {
+  f16vec4 v[];
+}
+dst_q;  // quatre float16
 
 // OpSDot (SPV_KHR_integer_dot_product) sur quatre octets signés rangés dans un mot : format
 // PackedVectorFormat 4x8Bit (0), capacités DotProduct et DotProductInput4x8BitPacked. Par les intrinsèques
@@ -151,18 +155,31 @@ void main() {
     }
   }
 
+  // Sortie float16 en Nhwc16 sans DepthToSpace fondu : chaque quad entier en une écriture de 8 octets.
+  const bool wide = TY == 1u && LY == 1u && SPACE <= 1u;
   for (uint p = 0u; p < PIX; ++p) {
     uint ox = ox0 + p;
     if (ox >= WOUT) break;
-    for (uint o = 0u; o < 16u; ++o) {
-      uint co = first_out + o;
-      if (co >= COUT) break;
-      float v = float(acc[p * 16u + o]) * bias.v[NP + co] + bias.v[co];
-      if (OUT_Q > 0.0) v = round_int8(v / OUT_Q) * OUT_Q;
-      if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
-      v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
-      if (RESIDUAL == 2u) v *= source_at(n, co, oy, ox) + KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
-      KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), v)
+    for (uint q = 0u; q < 4u; ++q) {
+      const uint c4 = first_out + 4u * q;
+      if (c4 >= COUT) break;
+      const bool packed_store = wide && c4 + 3u < COUT;
+      vec4 o4 = vec4(0.0);
+      for (uint k = 0u; k < 4u; ++k) {
+        uint co = c4 + k;
+        if (co >= COUT) break;
+        float v = float(acc[p * 16u + 4u * q + k]) * bias.v[NP + co] + bias.v[co];
+        if (OUT_Q > 0.0) v = round_int8(v / OUT_Q) * OUT_Q;
+        if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
+        v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
+        if (RESIDUAL == 2u) v *= source_at(n, co, oy, ox) + KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
+        if (packed_store) {
+          o4[k] = v;
+        } else {
+          KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), v)
+        }
+      }
+      if (packed_store) dst_q.v[t_index(yd, n, c4, oy, ox) / 4u] = to_half4(o4);
     }
   }
 }
