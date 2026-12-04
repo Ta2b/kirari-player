@@ -186,9 +186,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .source_rate = media::Rational{.num = 24000, .den = 1001},
       .display_hz = period > 0 ? 1e6 / static_cast<double>(period) : 0.0,
       .rife_available = rife.has_value() || drba,
-      .span_tiers = model
-                        ? span_tiers(model->path, native_span_here(h, tensorrt))
-                        : TierSupport{},
+      .span_tiers = model ? span_tiers(model->path, native_span_here(h, tensorrt)) : TierSupport{},
       .distil_drba_available = drba,
       .gmfss_available = gmfss.available,
       .rife_loaded = false,
