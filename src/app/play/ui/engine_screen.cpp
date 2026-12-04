@@ -312,8 +312,7 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
 // (B25-02). Les données (carte, moteurs, niveau, écran) sont copiées ici, la vue partant ailleurs.
 std::function<void(FirstRunView&)> retranslation(GpuFacts gpu, EnginesHere here, core::Settings saved,
                                                  Tier tier, int height, double hertz) {
-  return [gpu = std::move(gpu), here = std::move(here), saved = std::move(saved), tier, height,
-          hertz](FirstRunView& shown) {
+  return [gpu = std::move(gpu), here, saved = std::move(saved), tier, height, hertz](FirstRunView& shown) {
     const FirstRunView fresh = first_run_view(gpu, here, saved);
     shown.gpu = fresh.gpu;
     for (EngineRow& row : shown.engines) {
