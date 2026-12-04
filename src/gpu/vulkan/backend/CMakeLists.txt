@@ -21,6 +21,8 @@ kirari_add_module(vk_backend
     net/alias.cpp
     net/artifact.cpp
     tune/autotune.cpp
+    tune/autotune_lookup.cpp
+    tune/preset_lookup.cpp
     tune/presets.cpp
     net/build.cpp
     tune/gate.cpp

@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <optional>
@@ -568,7 +569,12 @@ std::optional<std::string> layer_report(const fs::path& path) {
 struct AttemptState {
   bool cache_complaint = false;
   std::string reported_version;
+  bool in_process_used = false;  // une passe au moins a tourné dans le processus
+  bool trtexec_only = false;     // repli : les passes suivantes passent par trtexec
 };
+
+// Le refus de check_warm_plan quand le plan final n'a pas les tactiques du préchauffage.
+constexpr std::string_view kWarmDrift = "TensorRT : tactiques ou formats modifiés après préchauffage";
 
 std::expected<void, Refusal> run_attempt(const ProcessSpec& spec, const BuildPlan& plan,
                                          const TrtexecConfig& config, gpu::Progress& progress,
@@ -593,9 +599,10 @@ std::expected<void, Refusal> run_attempt(const ProcessSpec& spec, const BuildPla
                             : "[kirari] préchauffage sans écrire de moteur\n");
   // Le constructeur dans le processus ne suit pas toutes les options de trtexec (formats d'E/S HWC8 des blocs
   // du RIFE fusionné, par exemple) : une ligne qu'il ne lit pas entière repasse par trtexec, comme avant lui.
-  const bool in_process = config.in_process && !config.raw_vendor &&
+  const bool in_process = !state.trtexec_only && config.in_process && !config.raw_vendor &&
                           config.certified_recipe == CertifiedRecipe::None &&
                           parse_trt_build_args(spec.args).has_value();
+  state.in_process_used = state.in_process_used || in_process;
   const auto run = in_process ? config.in_process : InProcessRun(run_process);
   auto exit = run(
       spec,
@@ -639,8 +646,7 @@ std::expected<void, Refusal> check_warm_plan(const fs::path& output, const fs::p
           Refusal{RefusalCode::BuilderFailed, "TensorRT : plan classique non qualifiable"});
   }
   if (first && second && *first != *second)
-    return std::unexpected(
-        Refusal{RefusalCode::BuilderFailed, "TensorRT : tactiques ou formats modifiés après préchauffage"});
+    return std::unexpected(Refusal{RefusalCode::BuilderFailed, std::string(kWarmDrift)});
   if (!first || !second) log.warn("{} {} : rapport de préchauffage incomplet", model.id, plan.label);
   if (disproportionate_zero_plan(output, model, source))
     return std::unexpected(
@@ -669,6 +675,28 @@ std::expected<void, Refusal> serialize_warm(const ProcessSpec& spec, const Build
     return std::unexpected(std::move(*changed));
   return check_warm_plan(output, prewarm_layers, staged_layers, model, source, plan, log,
                          config.classic_prewarm);
+}
+
+// Le constructeur dans le processus peut finir sur d'autres tactiques que son préchauffage (ArtCNN et le RIFE
+// entier sur RTX 4070 Ti, TensorRT 11.5) : la construction, préchauffage compris, se refait alors par
+// trtexec, qui garde les mêmes d'une passe à l'autre, comme avant le constructeur dans le processus.
+std::expected<void, Refusal> serialize_warm_or_trtexec(
+    const ProcessSpec& spec, const BuildPlan& plan, const TrtexecConfig& config, const gpu::ModelSpec& model,
+    const ModelSource& source, const fs::path& output, const fs::path& staged_cache,
+    const fs::path& prewarm_layers, const fs::path& staged_layers, gpu::Progress& progress,
+    spdlog::logger& log, AttemptState& state, const std::function<std::expected<void, Refusal>()>& rewarm) {
+  const auto serialize = [&] {
+    return serialize_warm(spec, plan, config, model, source, output, staged_cache, prewarm_layers,
+                          staged_layers, progress, log, state);
+  };
+  auto warm = serialize();
+  if (warm || warm.error().detail != kWarmDrift || !state.in_process_used || state.trtexec_only) return warm;
+  log.warn(
+      "{} {} : tactiques changées après préchauffage dans le processus, nouvelle construction par trtexec",
+      model.id, plan.label);
+  state.trtexec_only = true;
+  if (auto again = rewarm(); !again) return again;
+  return serialize();
 }
 
 // Après validation du moteur seulement : garder la nouvelle copie, ou préserver le cache historique.
@@ -777,8 +805,9 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
   if (auto changed = built_mismatch(output, model, source, config_.input_name, plan.log_file, !prewarm))
     return std::unexpected(std::move(*changed));
   if (prewarm) {
-    if (auto warm = serialize_warm(spec, plan, config_, model, source, output, staged_cache, prewarm_layers,
-                                   staged_layers, progress, *log_, state);
+    if (auto warm = serialize_warm_or_trtexec(spec, plan, config_, model, source, output, staged_cache,
+                                              prewarm_layers, staged_layers, progress, *log_, state,
+                                              [&] { return attempt(first_spec, std::ios::app, false); });
         !warm)
       return warm;
   }

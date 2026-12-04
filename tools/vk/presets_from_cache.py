@@ -3,15 +3,23 @@
 
 L'autotuner (src/gpu/vulkan/backend/tune/autotune.cpp) écrit, à chaque construction,
 « <cache>/vulkan/autotune.tsv » : une ligne par couche tranchée, « clé \\t variante \\t réglages
-\\t version du pilote », la clé valant « carte|portée|signature|version des candidats ». Ce script
-relit un ou plusieurs de ces caches, garde les lignes de la version des candidats en cours (lue
-dans tune/autotune.cpp : une ligne tranchée sous une autre liste de candidats serait remesurée), et
-écrit src/gpu/vulkan/backend/tune/presets.cpp : par famille, le choix de chaque signature de couche.
-Une signature tranchée différemment selon le modèle ou la résolution garde le choix le plus
-fréquent (le premier dans l'ordre, à égalité) ; elle est signalée.
+\\t version du pilote », la clé valant « carte|portée|signature|version des candidats ». Une couche mesurée
+(TuneMode::Full, ou la liste courte) porte deux colonnes de plus : la version de l'abaissement sous laquelle
+elle a été mesurée, et ses rangs, « variante/réglages/temps relatif » séparés par « ; », le choix d'abord
+puis les autres par temps croissant, au plus trois. Une ligne sans ces colonnes (cache plus ancien, choix
+repris d'une table ou revérifié sans mesure) n'est pas une mesure : ignorée.
+
+Ce script relit un ou plusieurs de ces caches, garde les lignes de la version des candidats et de
+l'abaissement en cours (lues dans tune/autotune.cpp et net/lower.h), et écrit
+src/gpu/vulkan/backend/tune/presets.cpp : par famille, pilote et version des candidats, les trois meilleurs
+rangs de chaque signature de couche (tune/presets.h). Une signature tranchée différemment selon le modèle ou
+la résolution garde en tête le choix le plus fréquent (le premier dans l'ordre, à égalité), puis les autres
+par temps relatif moyen ; elle est signalée. Les lignes de la porte stricte (« |strict ») sont ignorées : la
+table sert aussi sous la porte, réduite aux candidats aux sommes en float.
 
 Sur un appareil de la famille, un choix de la table n'est pas remesuré : sa sortie est vérifiée une
-fois contre le noyau direct, comme un choix repris d'une autre version du pilote.
+fois contre le noyau direct. Une table d'une autre version des candidats ou de l'abaissement est ignorée par
+le lecteur : remesurer et régénérer après chaque changement de l'une ou de l'autre.
 
 Les caches relevés se rangent dans tools/vk/presets (à créer : le dépôt n'en garde aucun pour l'instant, et la
 table livrée est vide), nommés « <Famille>-<carte>-<n>.tsv » : sans --family, le script les relit tous, et une
@@ -38,35 +46,83 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "src" / "gpu" / "vulkan" / "backend"
 OUT = BACKEND / "tune" / "presets.cpp"
 KEPT = ROOT / "tools" / "vk" / "presets"
+RANKS = 3  # kPresetRanks, tune/presets.h
+
+Choice = tuple[str, str]  # variante, réglages
 
 
-def candidate_set() -> str:
-    text = (BACKEND / "tune" / "autotune.cpp").read_text(encoding="utf-8")
+def candidate_set(backend: pathlib.Path = BACKEND) -> str:
+    text = (backend / "tune" / "autotune.cpp").read_text(encoding="utf-8")
     found = re.search(r'kCandidateSet = "([^"]+)"', text)
     if not found:
         sys.exit("kCandidateSet introuvable dans tune/autotune.cpp")
     return found.group(1)
 
 
-def families() -> set[str]:
-    text = (BACKEND / "device" / "family.h").read_text(encoding="utf-8")
+def lowering_version(backend: pathlib.Path = BACKEND) -> int:
+    text = (backend / "net" / "lower.h").read_text(encoding="utf-8")
+    found = re.search(r"kLoweringVersion = (\d+);", text)
+    if not found:
+        sys.exit("kLoweringVersion introuvable dans net/lower.h")
+    return int(found.group(1))
+
+
+def families(backend: pathlib.Path = BACKEND) -> set[str]:
+    text = (backend / "device" / "family.h").read_text(encoding="utf-8")
     body = re.search(r"enum class GpuFamily[^{]*\{(.*?)\};", text, re.S)
     if not body:
         sys.exit("GpuFamily introuvable dans family.h")
     return set(re.findall(r"^\s*(\w+)\s*,", body.group(1), re.M))
 
 
-def read_cache(path: pathlib.Path, wanted_set: str) -> tuple[dict[int, collections.Counter], set[str], int]:
-    """Les choix par signature, les cartes vues, et le nombre de lignes d'une autre version."""
-    choices: dict[int, collections.Counter] = collections.defaultdict(collections.Counter)
+def parse_ranking(text: str) -> list[tuple[Choice, float]] | None:
+    """Les rangs « variante/réglages/temps relatif ; … » d'une ligne ; rien s'ils sont illisibles."""
+    out = []
+    for item in text.split(";"):
+        parts = item.split("/")
+        if len(parts) != 3 or not re.fullmatch(r"[\w-]+", parts[0]) or not re.fullmatch(r"(\d+(,\d+)*)?", parts[1]):
+            return None
+        try:
+            relative = float(parts[2])
+        except ValueError:
+            return None
+        out.append(((parts[0], parts[1]), relative))
+    return out or None
+
+
+class Layer:
+    """Ce que les lignes d'une signature disent : le choix de chacune, les temps relatifs de chaque variante."""
+
+    def __init__(self) -> None:
+        self.first: collections.Counter[Choice] = collections.Counter()
+        self.relative: dict[Choice, list[float]] = collections.defaultdict(list)
+
+    def add(self, ranking: list[tuple[Choice, float]]) -> None:
+        self.first[ranking[0][0]] += 1
+        for choice, relative in ranking:
+            self.relative[choice].append(relative)
+
+    def ranks(self) -> list[tuple[Choice, float]]:
+        best = max(sorted(self.first), key=lambda choice: self.first[choice])
+        mean = {c: sum(v) / len(v) for c, v in self.relative.items()}
+        others = sorted((c for c in mean if c != best), key=lambda c: (mean[c], c))
+        return [(c, mean[c]) for c in [best, *others][:RANKS]]
+
+
+def read_cache(path: pathlib.Path, wanted_set: str, lowering: int) -> tuple[dict, set[str], dict[str, int]]:
+    """Les couches par (version des candidats, signature), les cartes vues, et les lignes écartées par raison."""
+    layers: dict[tuple[str, int], Layer] = collections.defaultdict(Layer)
     cards: set[str] = set()
-    stale = 0
+    skipped: dict[str, int] = collections.Counter()
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         fields = line.split("\t")
         if len(fields) < 3:
             print(f"{path}:{number} : ligne abîmée, ignorée", file=sys.stderr)
             continue
-        key, variant, tuning = fields[0], fields[1], fields[2]
+        key = fields[0]
+        if key.endswith("|strict"):
+            skipped["porte stricte"] += 1
+            continue
         parts = key.rsplit("|", 2)
         if len(parts) != 3 or "|" not in parts[0]:
             print(f"{path}:{number} : clé illisible, ignorée", file=sys.stderr)
@@ -74,17 +130,21 @@ def read_cache(path: pathlib.Path, wanted_set: str) -> tuple[dict[int, collectio
         prefix, signature, cset = parts
         # « m8 » : la même version sur un appareil à tuiles 8 × 16 × 16 (candidate_set, tune/autotune.cpp).
         if cset not in (wanted_set, wanted_set + "m8"):
-            stale += 1
+            skipped["autre version des candidats"] += 1
             continue
-        if not re.fullmatch(r"[0-9a-f]{16}", signature) or not re.fullmatch(r"(\d+(,\d+)*)?", tuning):
-            print(f"{path}:{number} : signature ou réglages illisibles, ignorés", file=sys.stderr)
+        if len(fields) < 6:
+            skipped["sans mesure (cache ancien, table, revérifiée)"] += 1
             continue
-        if not re.fullmatch(r"[\w-]+", variant):
-            print(f"{path}:{number} : variante illisible, ignorée", file=sys.stderr)
+        if fields[4] != str(lowering):
+            skipped["autre version de l'abaissement"] += 1
+            continue
+        ranking = parse_ranking(fields[5])
+        if not re.fullmatch(r"[0-9a-f]{16}", signature) or ranking is None:
+            print(f"{path}:{number} : signature ou rangs illisibles, ignorés", file=sys.stderr)
             continue
         cards.add(prefix.split("|", 1)[0])
-        choices[int(signature, 16)][(variant, tuning)] += 1
-    return choices, cards, stale
+        layers[(cset, int(signature, 16))].add(ranking)
+    return layers, cards, skipped
 
 
 DRIVERS = {"radv": "Radv", "amd": "AmdProprietary", "nvidia": "NvidiaProprietary"}
@@ -96,32 +156,65 @@ def split_name(name: str) -> tuple[str, str | None]:
     return parts[0], DRIVERS.get(parts[1]) if len(parts) > 1 else None
 
 
-def table_text(family: str, choices: dict[int, collections.Counter]) -> list[str]:
-    lines = []
-    for signature in sorted(choices):
-        counter = choices[signature]
-        best = max(sorted(counter), key=lambda choice: counter[choice])
-        if len(counter) > 1:
-            others = ", ".join(f"{v} {t} ×{n}" for (v, t), n in sorted(counter.items()))
-            print(f"{family} {signature:016x} : choix différents ({others}), gardé {best[0]} {best[1]}",
-                  file=sys.stderr)
-        lines.append(f'    {{0x{signature:016x}, "{best[0]}", "{best[1]}"}},')
-    return lines
+def entry_text(label: str, signature: int, layer: Layer) -> str:
+    if len(layer.first) > 1:
+        others = ", ".join(f"{v} {t} ×{n}" for (v, t), n in sorted(layer.first.items()))
+        print(f"{label} {signature:016x} : choix différents ({others})", file=sys.stderr)
+    ranks = ", ".join(f'{{"{v}", "{t}", {r:.3f}}}' for (v, t), r in layer.ranks())
+    return f"    {{.signature = 0x{signature:016x}, .ranked = {{{{{ranks}}}}}}},"
 
 
-def main() -> int:
+def render(merged: dict, sources: dict, wanted_set: str, lowering: int) -> str:
+    """Le texte de presets.cpp ; merged : (famille, pilote, candidats) → signature → Layer."""
+    keys = sorted(merged, key=str)
+    name = {k: f"k{k[0]}{k[1] or ''}{k[2]}" for k in keys}
+    out = [
+        "// Tables pré-réglées du moteur Vulkan (tune/presets.h), générées par tools/vk/presets_from_cache.py",
+        "// depuis le cache de l'autotuner d'un PC de référence : ne pas modifier à la main. Version des",
+        f"// candidats : {wanted_set} ; abaissement : {lowering}.",
+    ]
+    for key in keys:
+        family, driver, cset = key
+        label = family + (f" ({driver})" if driver else "") + f", {cset}"
+        out.append(f"// {label} : {', '.join(sorted(sources[key]))}, {len(merged[key])} couches.")
+    out += ["#include <array>", "#include <span>", "", '#include "gpu/vulkan/backend/tune/presets.h"', "",
+            "namespace kirari::gpu::vk::net {", ""]
+    if keys:
+        out += ["namespace {", ""]
+        for key in keys:
+            out.append(f"constexpr std::array<PresetEntry, {len(merged[key])}> {name[key]}{{{{")
+            out += [entry_text(name[key], s, merged[key][s]) for s in sorted(merged[key])]
+            out += ["}};", ""]
+        out += ["}  // namespace", ""]
+    out.append("std::span<const PresetTable> preset_tables() {")
+    if keys:
+        out.append(f"  static constexpr std::array<PresetTable, {len(keys)}> kTables{{{{")
+        for key in keys:
+            family, driver, cset = key
+            pinned = f".driver = DriverKind::{driver}, " if driver else ""
+            out.append(f'      {{.family = GpuFamily::{family}, {pinned}.candidates = "{cset}", '
+                       f".lowering = {lowering}, .entries = {name[key]}}},")
+        out.append("  }};")
+    else:
+        out.append("  static constexpr std::array<PresetTable, 0> kTables{};")
+    out += ["  return kTables;", "}", "", "}  // namespace kirari::gpu::vk::net", ""]
+    return "\n".join(out)
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--family", nargs=2, action="append", default=[], metavar=("FAMILLE", "CACHE"),
                         help="une famille de GpuFamily et le autotune.tsv d'un appareil de cette famille "
                              "(sans : tools/vk/presets/<Famille>-*.tsv)")
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
     parser.add_argument("--allow-empty", action="store_true", help="écrire une table vide quand il n'y a aucune source")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     wanted_set = candidate_set()
+    lowering = lowering_version()
     known = families()
-    merged: dict[str, dict[int, collections.Counter]] = {}
-    sources: dict[str, set[str]] = collections.defaultdict(set)
+    merged: dict[tuple, dict[int, Layer]] = {}
+    sources: dict[tuple, set[str]] = collections.defaultdict(set)
     sources_given = args.family or [(p.name, str(p)) for p in sorted(KEPT.glob("*.tsv"))]
     if not sources_given and not args.allow_empty:
         sys.exit(f"aucune source : pas de {KEPT}/*.tsv et pas de --family ; la table en place n'est pas touchée "
@@ -130,56 +223,18 @@ def main() -> int:
         family, driver = split_name(given)
         if family not in known or family in ("Unknown", "Software"):
             sys.exit(f"{family} : famille inconnue (family.h : {', '.join(sorted(known))})")
-        choices, cards, stale = read_cache(pathlib.Path(cache), wanted_set)
-        if stale:
-            print(f"{cache} : {stale} lignes d'une autre version des candidats, ignorées", file=sys.stderr)
-        table = merged.setdefault((family, driver), collections.defaultdict(collections.Counter))
-        for signature, counter in choices.items():
-            table[signature].update(counter)
-        sources[(family, driver)] |= cards
-
-    out = [
-        "// Tables pré-réglées du moteur Vulkan (tune/autotune.h : PresetTable), générées par",
-        "// tools/vk/presets_from_cache.py depuis le cache de l'autotuner d'un PC de référence : ne pas",
-        "// modifier à la main. Version des candidats : " + wanted_set + ".",
-    ]
-    for key in sorted(merged, key=str):
-        family, driver = key
-        label = family + (f" ({driver})" if driver else "")
-        out.append(f"// {label} : {', '.join(sorted(sources[key]))}, {len(merged[key])} couches.")
-    out += [
-        "#include <array>",
-        "#include <span>",
-        "",
-        '#include "gpu/vulkan/backend/tune/autotune.h"',
-        "",
-        "namespace kirari::gpu::vk::net {",
-    ]
-    if merged:
-        out += ["namespace {", ""]
-        for key in sorted(merged, key=str):
-            family, driver = key
-            out.append(f"constexpr std::array<PresetEntry, {len(merged[key])}> k{family}{driver or ''}{{{{")
-            out += table_text(family, merged[key])
-            out += ["}};", ""]
-        out += ["}  // namespace", ""]
-    else:
-        out.append("")
-    out += [
-        "std::span<const PresetTable> preset_tables() {",
-        f"  static constexpr std::array<PresetTable, {len(merged)}> kTables{{" + ("{" if merged else "}"),
-    ]
-    if merged:
-        for key in sorted(merged, key=str):
-            family, driver = key
-            pinned = f".driver = DriverKind::{driver}, " if driver else ""
-            out.append(f"      {{.family = GpuFamily::{family}, {pinned}.entries = k{family}{driver or ''}}},")
-        out.append("  }};")
-    else:
-        out[-1] += ";"
-    out += ["  return kTables;", "}", "", "}  // namespace kirari::gpu::vk::net", ""]
-    args.out.write_text("\n".join(out), encoding="utf-8")
-    print(f"{args.out} : {sum(len(t) for t in merged.values())} couches, {len(merged)} familles")
+        layers, cards, skipped = read_cache(pathlib.Path(cache), wanted_set, lowering)
+        for why, count in sorted(skipped.items()):
+            print(f"{cache} : {count} lignes ignorées ({why})", file=sys.stderr)
+        for (cset, signature), layer in layers.items():
+            table = merged.setdefault((family, driver, cset), {})
+            into = table.setdefault(signature, Layer())
+            into.first.update(layer.first)
+            for choice, values in layer.relative.items():
+                into.relative[choice].extend(values)
+            sources[(family, driver, cset)] |= cards
+    args.out.write_text(render(merged, sources, wanted_set, lowering), encoding="utf-8")
+    print(f"{args.out} : {sum(len(t) for t in merged.values())} couches, {len(merged)} tables")
     return 0
 
 
