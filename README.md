@@ -22,7 +22,7 @@ s'ouvre comme n'importe quel lecteur : double-clic sur une vidéo, et c'est tout
 - **Upscale et interpolation en temps réel, haute performance.** Agrandissement ×2 par les modèles
   **AnimeJaNai** (SPAN), interpolation par **RIFE** ou **DistilDRBA** jusqu'à la fréquence de votre écran.
   Le mode Auto règle la chaîne selon la carte, l'écran et la vidéo, et redescend tout seul quand la carte ne suit
-  plus. Moteurs coupés sur mesure, noyaux CUDA maison et FP8 sur les RTX récentes pour tenir la cadence.
+  plus. Noyaux CUDA maison sur les NVIDIA RTX, shaders Vulkan ailleurs, pour tenir la cadence.
 - **Auto HDR spécialisé anime.** L'anime SDR devient du HDR10 avec un grade pensé pour l'animation : surfaces
   à luminosité stable d'un plan à l'autre, éclats (lumières, effets) qui montent vers le pic de l'écran, noirs
   intacts. La sortie HDR ou SDR suit votre système, sans réglage ; sur un écran SDR, le même grade s'applique en
@@ -36,19 +36,19 @@ s'ouvre comme n'importe quel lecteur : double-clic sur une vidéo, et c'est tout
 
 ## Cartes graphiques
 
-**Le lecteur est surtout testé et optimisé sur NVIDIA RTX**, avec le moteur TensorRT : c'est là qu'il donne
-le meilleur et que tout a été mesuré.
+**Le lecteur est surtout testé et optimisé sur NVIDIA RTX**, avec ses propres noyaux CUDA : c'est là qu'il
+donne le meilleur et que tout a été mesuré. À l'ouverture d'une vidéo, il vérifie que ces noyaux rendent la
+bonne image sur votre carte ; sinon il passe sur Vulkan et le dit à l'écran.
 
-Les autres cartes (AMD, Intel, NVIDIA sans TensorRT) passent par le moteur **Vulkan**, livré avec le lecteur.
-Elles ont l'agrandissement et l'interpolation et **devraient fonctionner**, mais elles n'ont pas encore été
-essayées sur du vrai matériel. Quelques fonctions restent propres à TensorRT pour l'instant (stabilisation
-temporelle, GMFSS). Si quelque chose ne va pas sur votre carte, ouvrez une issue avec le journal (`kirari.log`) :
+Les autres cartes (AMD, Intel, NVIDIA GTX) passent par le moteur **Vulkan**. Elles ont l'agrandissement,
+l'interpolation et la stabilisation et **devraient fonctionner**, mais elles n'ont pas encore été essayées sur du
+vrai matériel. Si quelque chose ne va pas sur votre carte, ouvrez une issue avec le journal (`kirari.log`) :
 c'est ainsi que ces voies seront corrigées. Pour les petites cartes et les graphiques intégrés, Anime4K
 (shaders) prend la place de SPAN.
 
 | Carte | Moteur | Livraison |
 |---|---|---|
-| NVIDIA RTX | TensorRT | proposé au premier lancement, téléchargé à part |
+| NVIDIA RTX | CUDA | livré avec le lecteur |
 | AMD, Intel, autres NVIDIA | Vulkan | livré avec le lecteur |
 
 ## Installation
@@ -60,11 +60,11 @@ Téléchargez la dernière version sur la page des [releases](https://github.com
 | Windows 10 et 11 (x64) | `kirari-windows-x64-setup.exe` (installeur), ou `kirari-windows-x64.zip` |
 | Linux (x64) | `kirari-linux-x86_64.AppImage`, ou `kirari-linux-x64.tar.gz` |
 
-Mettez à jour le pilote de votre carte graphique avant le premier lancement. TensorRT et les noyaux CUDA (NVIDIA RTX) demandent le pilote NVIDIA 580.65 ou plus récent sous Linux, 580.88 sous Windows (le minimum de CUDA 13). Kirari Player s'appelait ajp jusqu'à la
-0.11 : il reprend tout seul vos réglages et vos moteurs déjà construits. macOS n'est plus publié pour
+Mettez à jour le pilote de votre carte graphique avant le premier lancement. Les noyaux CUDA (NVIDIA RTX) demandent le pilote NVIDIA 580.65 ou plus récent sous Linux, 580.88 sous Windows (le minimum de CUDA 13). Kirari Player s'appelait ajp jusqu'à la
+0.11 : il reprend tout seul vos réglages. macOS n'est plus publié pour
 l'instant.
 
-Au premier lancement, un court assistant demande vos langues, propose TensorRT sur une NVIDIA RTX, puis peut
+Au premier lancement, un court assistant demande vos langues et vos goûts, puis peut
 calibrer le lecteur sur votre machine. Ensuite, **`p`** ouvre les paramètres, **Tab** les statistiques, et
 `kirari --help` liste les options de la ligne de commande.
 

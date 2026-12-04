@@ -1,6 +1,6 @@
-// ArtCNN natif dans le backend TensorRT (nets/artcnn/engine.h) : la copie « .artcnn » de l'ONNX à la place
-// d'un moteur construit par trtexec. Tout refus ici fait reprendre la chaîne sur TensorRT FP16
-// (chain_setup.cpp, load_span) : l'ONNX d'origine n'est jamais touché.
+// ArtCNN natif dans le backend CUDA (nets/artcnn/engine.h) : la copie « .artcnn » de l'ONNX, lue par nos
+// noyaux. Un refus ici laisse l'étage passer sans lui (chain_setup.cpp, load_span) ; l'ONNX d'origine n'est
+// jamais touché.
 #include "gpu/nvidia/backend.h"
 
 #include <format>

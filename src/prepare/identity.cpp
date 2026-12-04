@@ -1,6 +1,5 @@
 // Repris de animejanai-inference-rtx@118c272 src/program_identity.h:6-80,
-// src/content_identity.h:84-113, src/model_identity.cpp:20-27 et 139-155,
-// src/aji_trt.cpp:542-582. Chaque chaîne hachée est celle du fork.
+// src/content_identity.h:84-113, src/model_identity.cpp:20-27. Chaque chaîne hachée est celle du fork.
 #include "prepare/identity.h"
 
 #include <algorithm>
@@ -150,48 +149,6 @@ std::expected<std::string, Refusal> onnx_source_key(std::span<const std::byte> g
   hash.update(graph);
   hash.text(*weights_digest);
   return hash.hex();
-}
-
-std::string TrtRuntime::token() const {
-  // Sans la version CUDA du pilote (cudaDriverGetVersion) : un moteur dépend de TensorRT et de la puce, pas
-  // de la version CUDA que le pilote déclare. Un pilote qui passe de CUDA 13.0 à 13.1 invalidait tous les
-  // moteurs et coûtait plusieurs minutes de reconstruction à chaque mise à jour. Un plan réellement illisible
-  // par le nouveau pilote est refusé au chargement (TrtEngine::load) : le lecteur met alors le moteur de côté
-  // et le reconstruit une fois (player_engines.cpp, Artifact::reused ; set_aside_entry de cache.h).
-  return std::format("{}.{}.{}-headers-build{}-cuda{}", major, minor, patch, headers_build, cuda_runtime);
-}
-
-TrtRuntime decode_infer_lib_version(std::int32_t version) {
-  if (version < 10000)
-    return {.major = version / 1000, .minor = (version / 100) % 10, .patch = version % 100};
-  return {.major = version / 10000, .minor = (version / 100) % 100, .patch = version % 100};
-}
-
-std::string CudaDevice::token() const {
-  std::string uuid_hex;
-  for (const std::uint8_t byte : uuid) uuid_hex += std::format("{:02x}", byte);
-  return std::format("{}-sm{}.{}-{}", name, sm_major, sm_minor, uuid_hex);
-}
-
-std::expected<std::string, Refusal> engine_name(const EngineIdentity& identity) {
-  // Le condensé ONNX lie les types, les contraintes et les formes de sortie ;
-  // les réglages exacts lient les profils min/opt/max. La résolution de lecture
-  // n'est pas une dépendance d'un moteur dynamique réutilisable.
-  auto key = program_key({
-      .format = ProgramFormat::TensorRt,
-      .source_scheme = identity.source_scheme,
-      .source_digest = identity.content,
-      .converter = "onnx-to-tensorrt",
-      .converter_version = 1,
-      .options = identity.settings,
-      .build_environment = identity.build_environment,
-      .io_policy = IoPolicy::SourceDefined,
-      .compiler = "trtexec/tensorrt:" + identity.runtime,
-      .runtime = identity.runtime,
-      .device = identity.device,
-  });
-  if (!key) return key;
-  return "aji-v3-" + *key + ".engine";
 }
 
 }  // namespace kirari::prepare

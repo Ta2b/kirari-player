@@ -15,17 +15,17 @@ Un dossier de `src/` = un module = une cible CMake `kirari::<nom>` (`kirari_add_
 | `core`, `core_types`, `core_log` | Cadence, choix des moteurs, raccourcis, fichiers ; contrats entre modules (`frame.h`, `ring.h`, `inbox.h`…) ; canaux du journal | main / aucun |
 | `media`, `av` | Démultiplexage, décodage matériel, horodatage, pré-analyse des plans | source |
 | `chain` | La chaîne : `plan/` décide (modèles, tailles, Auto, HDR), `run/` exécute (anneau, TemporalFix, RIFE) | prepare |
-| `gpu` | Backends chargés à l'exécution : `vulkan`, `nvidia` (TensorRT hybride CUDA) | celui qui les appelle |
+| `gpu` | Backends chargés à l'exécution : `vulkan`, `nvidia` (backend CUDA, noyaux natifs) | celui qui les appelle |
 | `lower` | Représentation des réseaux ONNX pour Vulkan (import, passes, interpréteur de référence) | appelant |
-| `prepare` | Construction et cache des moteurs TensorRT, découpe des ONNX | install |
+| `prepare` | Découpe des ONNX, lecture des poids des noyaux natifs ; à dissoudre (ADR 0018, étape 9) | install |
 | `kernels` | Spécification des noyaux et référence CPU FP32 | aucun |
 | `render` | Composition libplacebo, grade, sous-titres, OSD | main |
 | `audio`, `subs`, `export` | Sortie SDL3 et horloge ; libass ; encodage et mux | le leur |
 | `app` | Boucle SDL3, menu, interface, threads | main |
 
-Sous `src/gpu/nvidia` : `nets/` (un dossier par réseau : span, rife, drba, gmfss, gmflow, tfix), `kernels/conv`
+Sous `src/gpu/nvidia` : `nets/` (un dossier par réseau : span, artcnn, rife, drba, gmfss, gmflow, tfix), `kernels/conv`
 (le moteur de convolution commun, `conv_native`) et `kernels/warp`, `io/` (ingestion, anneau, export),
-`sched/`, `verdict/`, `trt/`.
+`sched/`, `verdict/`.
 
 Sous `src/gpu/vulkan` : `compute/` (le socle : appareil, mémoire, pipelines, enregistrements, file), `shaders/`, et
 `backend/`, rangé comme `nvidia` : `nets/` (span, rife, drba), `net/` (abaissement d'un graphe `lower` en passes,

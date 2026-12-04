@@ -6,7 +6,7 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
   1. le chantier UI/UX (rapport d'audit du 3 décembre) ;
   2. ✓ la fin de la refonte ([ADR 0017](adr/0017-runtime-et-arborescence.md)), close le 3 décembre 2026 :
      GMFSS dans le graphe compilé (#1195), verdict sans chrono pour toutes les architectures (#1196), barre
-     de construction TensorRT fidèle, construite dans le processus avec `IProgressMonitor` (#1198), Auto par
+     de construction TensorRT fidèle (#1198, retirée depuis avec TensorRT), Auto par
      génération NVIDIA, mesuré sur l'Ada et déduit ailleurs (#1199). Reste en fin de plan : la recalibration
      de l'Auto carte par carte ;
   3. Vulkan au niveau du natif, en GLSL (rapport « Méthode Vulkan et Slang » du 3 décembre) : les recettes
@@ -15,55 +15,51 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      RDNA 1/2, Steam Deck : Winograd, FP16 empaqueté, produit scalaire INT8, sous-groupes) ; TemporalFix et
      GMFSS sous Vulkan ; l'Auto des autres cartes ; Slang par un essai borné seulement. Mesuré sur la carte
      NVIDIA de Tatoub, seule machine. Visée (pas une obligation) : chaque réseau sous Vulkan à 1,3 fois au plus son temps CUDA
-     (natif, ou TensorRT quand le natif n'existe pas), même GPU, même taille, en ABBA. Atteindre ×1,3 n'arrête
+     (natif), même GPU, même taille, en ABBA. Atteindre ×1,3 n'arrête
      pas le portage : toute recette du CUDA transposable est portée et mesurée, gardée si elle gagne, sinon
      notée dans `decisions.md`. Tatoub tranche une fois toutes les recettes du CUDA essayées sous Vulkan ;
      un écart qui reste, limite du pilote prouvée au profil, s'écrit dans `decisions.md` ;
-  3 bis. la sortie de TensorRT, avant RC 22. Ordre décidé par Tatoub : le travail NVIDIA d'abord (les petits
-     blocs de RIFE plus rapides en natif que sous TensorRT, ArtCNN natif, la référence CUDA de SPAN Performance
-     à éclaircir), dont les recettes servent ensuite à RIFE et ArtCNN sous Vulkan ; le reste du point 3
-     (TemporalFix, DistilDRBA, GMFSS, cartes sans matrices, tables) continue en parallèle ; le retrait de
-     TensorRT lui-même (paquet, livraison) vient en dernier. Contenu : CUDA natif seul sur NVIDIA, Vulkan en secours,
-     un noyau natif qui rate sur une carte est un bug à corriger (inventaire dans les fichiers du projet,
-     `cuda-seul/inventaire-tensorrt.md`). Déjà fait : le mode « Toujours utiliser CUDA natif »
-     (`video.always_native_cuda`) fait RIFE, DistilDRBA (toutes tailles, #1133), GMFSS et TemporalFix sans
-     aucun moteur TensorRT. Le module ne lie plus TensorRT (étape 6 de l'ADR 0018). Verdict fait pour SPAN
-     (`live/chain_verdict.h`) : image entière à la taille de travail contre la référence Vulkan en float
-     (`gpu::kReferenceKernels`), cache par carte, pilote, module, modèle et forme, `--no-kernel-check` et case
-     Avancé, allumé par défaut ; un refus envoie la chaîne sur Vulkan. Reste : le verdict de RIFE, DistilDRBA
-     et TemporalFix, sa durée à froid mesurée sur la carte de Tatoub, puis le fil à part ;
-     le natif par défaut dès maintenant (plus de construction TensorRT des morceaux de RIFE, plus de secours
-     TensorRT de TemporalFix) ; les petits blocs de RIFE plus rapides en natif que TensorRT ; ArtCNN natif ; puis
-     le CUDA natif de Turing (SPAN en `mma` m16n8k8 sans `cp.async`, et les autres réseaux vérifiés sur la RTX
-     2070 Super de Tatoub ; en attendant, Turing passe par Vulkan) ; DistilDRBA en 720p garde son natif tel quel
-     (1,0–1,1 ms contre 0,8 : choix du 4 décembre) ; SPAN natif sous Windows (un interrupteur et une
-     qualification) ; Ampere fait (#1237, sans mesure) ; FP8 retiré partout, SPAN INT8 gardé sous Vulkan seul (#1256) ; sous Vulkan, plus de mesures de l'autotuner au chargement : tables
-     pré-réglées par famille (`tune/presets.h` : trois rangs par couche, famille × pilote × candidats ×
-     abaissement, voisine déduite pour Ampere, Blackwell et RDNA 3/4 ; mode sans mesure par défaut,
-     `TuneMode`, et liste courte ; aucune table encore dans le dépôt : `tools/vk/presets/` les attend, à relever
-     sur les cartes de Tatoub ; une famille sans table mesure comme avant), l'autotuner seulement sur demande (`--vk-autotune`,
-     `TuneMode::Full`), devenu un banc qui remplit ces tables (choix par couche,
-     puis les meilleures combinaisons de bout en bout) ; la garde de release refuse une
-     version stable (ni bêta ni RC) dont les tables sont d'une version d'abaissement antérieure, sans test en
-     CI (on les remesure sur les cartes de Tatoub) ; la méthode du réglage et du calibrage suit l'étude « Réglage automatique » (fichiers du projet,
+  3 bis. la sortie de TensorRT ([ADR 0018](adr/0018-sortie-de-tensorrt.md)), avant RC 22 : CUDA natif seul sur
+     NVIDIA, Vulkan en secours ; un noyau natif qui rate sur une carte est un bug à corriger. Étapes de l'ADR :
+     - ✓ 1, verdict des noyaux (#1285) : SPAN seul, à l'ouverture, contre la référence Vulkan ; un refus envoie
+       la chaîne sur Vulkan (écarts dans l'ADR) ;
+     - 2, petits blocs de RIFE : le natif est seul depuis l'étape 5, sans ABBA contre TensorRT au dépôt ;
+       DistilDRBA 720p garde son natif tel quel (1,0–1,1 ms contre 0,8 : choix du 4 décembre) ;
+     - ✓ 3, ArtCNN natif (non mesuré) ;
+     - ✓ 4, SPAN natif sur Ampere (#1237, sans mesure) et Turing (variante sm 7.5, justesse vérifiée sur l'Ada,
+       vitesse à mesurer sur la RTX 2070 Super) ; SPAN FP16 natif construit sous Windows (non mesuré) ;
+     - ✓ 5, natif par défaut : plus de moteur TensorRT pour RIFE ni de secours TensorRT pour TemporalFix ; FP8
+       retiré partout, SPAN INT8 gardé sous Vulkan seul (#1256) ;
+     - ✓ 6, module sans TensorRT (#1284) ;
+     - ✓ 7, module CUDA livré dans les archives Linux et Windows ; paquets `trt-*`, empreinte, `engines.lock`,
+       index `engines-nvidia.lock`, fichiers `nvidia-vendor`, `trt-package.yml` et veille `nvidia` retirés (#1287) ;
+     - ✓ 8, renommage en `kirari_backend_cuda`, `EngineId::Cuda`, canal `cuda` ; « tensorrt » relu dans
+       `settings.toml` (#1288, #1289) ; case « Always use native CUDA » retirée, interface en CUDA (#1290) ;
+     - 9, en cours : la part de `src/prepare` qui construit les moteurs TensorRT est supprimée, avec la purge de
+       son cache au lancement ; restent les
+       déplacements (découpes ONNX vers `lower/onnx`, lecteurs de poids vers `gpu/nvidia/nets`, utilitaires vers
+       `core` et `core_os`), puis le retrait du module du CMake et de `check-module-graph.py` ;
+     - ✓ 10, documents (`moteurs.md`, GUIDE.md, `signature-des-releases.md`, statut de l'ADR).
+
+     Reste : le verdict de RIFE, DistilDRBA, TemporalFix et GMFSS ; le verdict sur un fil à part, sa durée à
+     froid mesurée sur la carte de Tatoub ; page « Backend » (« Moteur ») à deux choix ; ci.yml entière sur main ;
+     les vérifications de Tatoub sur ses cartes (RTX 4070 Ti et 2070 Super, Linux et Windows : installation
+     neuve et mise à jour depuis la version d'avant, taille des archives, témoin).
+
+     Sous Vulkan, plus de mesures de l'autotuner au chargement : tables pré-réglées par famille
+     (`tune/presets.h` : trois rangs par couche, famille × pilote × candidats × abaissement, voisine déduite pour
+     Ampere, Blackwell et RDNA 3/4 ; une famille sans table mesure comme avant) ; aucune table encore dans le
+     dépôt : `tools/vk/presets/` les attend, à relever sur les cartes de Tatoub ; l'autotuner seulement sur
+     demande (`--vk-autotune`), devenu un banc qui remplit ces tables ; la garde de release refuse une version
+     stable dont les tables sont d'une version d'abaissement antérieure, sans test en CI.
+
+     La méthode du réglage et du calibrage suit l'étude « Réglage automatique » (fichiers du projet,
      `cuda-seul/`) ; idée de départ : « Calibrer cette machine » part des étages que l'utilisateur coche
      (agrandissement, interpolation, TemporalFix), essaie d'abord la chaîne la plus légère qui les respecte, ne
      monte que si elle tient, et sinon propose un compromis : variantes plus légères d'abord, puis un étage
-     retiré dans l'ordre TemporalFix, interpolation, agrandissement ; seuls les réseaux retenus se règlent ; l'interpolation s'essaie
-     en ×2, pas sans plafond, et le coût par image créée se reporte à la cadence réelle de l'écran ; livraison du module sans paquet TensorRT ; nom affiché « Backend » (« Moteur » en
-     français, comme Dolphin), choix « CUDA (NVIDIA) » et « Vulkan » ;
-     Avant le code, une ADR 0018 « Sortie de TensorRT » fixe la nouvelle forme ; ce qu'elle doit trancher :
-     dépôt : `kirari_backend_cuda` devient le backend CUDA (`EngineId`, `caps.name`, une trentaine de
-     sites ; l'ancien identifiant « tensorrt » de `settings.toml` et `play.toml` se relit, avec un test) ;
-     `src/gpu/nvidia/trt` et le routage par morceau vers TensorRT disparaissent ; `src/prepare` ne garde que ce
-     qui sert encore (à décider : module dissous ou réduit) ; la parité s'appuie sur `src/kernels` ; les essais
-     propres à TensorRT quittent `trial_options.h`. Livraison : le module CUDA ne lie que cudart (statique,
-     redistribuable selon la licence CUDA, à vérifier) et pourrait entrer dans nos archives, sans téléchargement
-     ni `engines-nvidia.lock` ; `trt-package.sh`, l'index NVIDIA, l'empreinte et leurs workflows partent.
-     Interface : Vidéo > Moteurs devient « Backend » (« Moteur » en français) avec deux choix ; « Toujours
-     utiliser CUDA natif », la barre de construction des moteurs, l'étape de téléchargement de l'assistant et
-     les réglages FP8/INT8 de TensorRT partent ; chaque texte retiré quitte aussi `i18n_fr_*`. Documents :
-     `moteurs.md` réécrit, GUIDE.md, `signature-des-releases.md` ;
+     retiré dans l'ordre TemporalFix, interpolation, agrandissement ; seuls les réseaux retenus se règlent ;
+     l'interpolation s'essaie en ×2, pas sans plafond, et le coût par image créée se reporte à la cadence réelle
+     de l'écran ;
   4. les éclats et lumières (détection et suivi) : la mémoire par bloc est faite (`hdr-anime.md`, « Suivi des
      émetteurs ») ; la détection (pente du pourtour, étincelles isolées, plafond par plan) attend un banc
      d'images étiquetées (lumières contre surfaces blanches) tiré des épisodes de Tatoub. Un premier essai de

@@ -351,7 +351,7 @@ std::optional<SpanVariant> usable_variant(SpanVariantKind kind, const ModelChoic
 // FP16 natif ; Qualité le SPAN
 // natif à sommes f32, puis le FP16 natif en repli (RTX 40 et 50). Chaque variante refusée au chargement
 // (autre GPU, taille que les noyaux ne prennent pas, erreur CUDA, essai au chargement) laisse la place à la
-// suivante, et la dernière au SPAN choisi, en FP16 sous TensorRT. Faux : la fenêtre fermée.
+// suivante, et la dernière au SPAN choisi tel quel. Faux : la fenêtre fermée.
 std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                             const PlaySettings& settings) {
   if (!c.model) return true;  // rien à charger : l'appelant ne vient qu'avec un modèle

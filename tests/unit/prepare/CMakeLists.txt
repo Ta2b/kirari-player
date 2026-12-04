@@ -1,14 +1,14 @@
-# Exécutable d'aide : faux trtexec, et processus concurrents pour le cache.
+# Exécutable d'aide : processus enfant du lanceur et du verrou de clé.
 add_executable(kirari_prepare_helper helper.cpp)
 target_link_libraries(kirari_prepare_helper PRIVATE kirari::prepare)
 kirari_set_warnings(kirari_prepare_helper)
 
 kirari_add_unit_tests(prepare
   SOURCES
-    artcnn_native_test.cpp builder_test.cpp builder_vendor_test.cpp builder_certified_test.cpp prebuilt_test.cpp cache_purge_test.cpp cache_test.cpp engine_cache_test.cpp drba_split_test.cpp identity_test.cpp onnx_dims_test.cpp onnx_frames_test.cpp onnx_outputs_test.cpp onnx_scan_test.cpp
+    artcnn_native_test.cpp key_lock_test.cpp drba_split_test.cpp identity_test.cpp onnx_dims_test.cpp onnx_frames_test.cpp onnx_outputs_test.cpp onnx_scan_test.cpp
     gmflow_mlp_test.cpp gmflow_native_test.cpp gmfss_native_test.cpp gmfss_pair_test.cpp onnx_permute_test.cpp rife_native_test.cpp rife_split_test.cpp rife_split_guards_test.cpp tfix_split_test.cpp
-    gmflow_attention_test.cpp drba4k_prewarm_test.cpp
-    process_test.cpp trtexec_command_test.cpp utf8_test.cpp
+    gmflow_attention_test.cpp
+    process_test.cpp utf8_test.cpp
   DEPS kirari::lower)
 target_compile_definitions(kirari_prepare_tests PRIVATE KIRARI_PREPARE_HELPER="$<TARGET_FILE:kirari_prepare_helper>")
 # Les ArtCNN livrés sont rangés dans le dépôt : lus en place par artcnn_native_test.cpp.

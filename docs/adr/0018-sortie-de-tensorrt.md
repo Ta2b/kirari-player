@@ -1,6 +1,7 @@
 # 0018 — Sortie de TensorRT
 
-Statut : proposée (4 décembre 2026). Amende l'ADR 0017 : §1 (`kernels` sert aussi au verdict du lecteur), §2
+Statut : acceptée, mise en œuvre (4 décembre 2026) : étapes 1 et 3 à 8 faites, 9 en cours, suivi dans
+`a-faire-1-0.md` ; écarts ci-dessous. Amende l'ADR 0017 : §1 (`kernels` sert aussi au verdict du lecteur), §2
 (`gpu/nvidia/trt` disparaît), §3 (« Moteur par architecture » et « Verdict »), §7 (workflows) et la conséquence
 « les autres générations gardent TensorRT ». Sources : `docs/a-faire-1-0.md` point 3 bis, inventaire et étude
 « Réglage automatique » du 4 décembre (hors dépôt, `cuda-seul/`). Lecture du code à `d69e853e7`, sans GPU.
@@ -221,6 +222,20 @@ table de `tune/presets.cpp` porte une version d'abaissement inférieure à `kLow
 contrôle, et la Release rapide aussi, stable comprise : elle est faite pour publier sans tests ni contrainte. Aucun test dans ci.yml : les
 tables se remesurent sur les cartes de Tatoub, pas en CI. Les tables CUDA par `sm_XY` de l'étude, quand elles
 existeront, entrent dans la même garde.
+
+## Écarts
+
+La mise en œuvre du verdict (étape 1, #1285) s'écarte du §1 sur trois points, notés dans
+`src/app/play/live/chain_verdict.h` et repris dans `a-faire-1-0.md` :
+
+- il tourne à l'ouverture, avant la lecture, et non sur un fil à part une fois la lecture commencée ;
+- un refus envoie toute la chaîne sur Vulkan, pas le seul réseau refusé : la bibliothèque du lecteur est une
+  pour toute la chaîne ;
+- seul SPAN est jugé ; RIFE, DistilDRBA, TemporalFix et GMFSS ne le sont pas encore (entrées multiples, pas de
+  manifeste Vulkan pour GMFSS).
+
+La référence est la sortie du même modèle sous Vulkan en mode référence (`gpu::kReferenceKernels` : le direct
+de chaque couche, sommes en float), seuil 30 dB, plutôt que `src/kernels` au processeur.
 
 ## Risques
 
