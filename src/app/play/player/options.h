@@ -155,33 +155,8 @@ struct PlayOptions {
   // quand un réseau se décharge (BackendInit::profile_dispatches).
   bool profile_dispatches = false;
   bool pose_field = true;  // --no-pose-field : l'instant des poses recalculé à chaque pixel de sortie
-  // Les blocs du RIFE fusionné en E/S HWC8 sous TensorRT (gpu::kTrialRifeHwc8) : même image, −19 % par passe
-  // RIFE mesuré dans le lecteur sur la RTX 4070 Ti (docs/interpolation.md) ; allumé par défaut,
-  // --no-rife-hwc8 (essai) revient aux E/S en plans.
-  bool rife_hwc8 = true;
-  // SPAN par nos noyaux natifs (docs/moteurs.md, canaux natifs, b5f48 en 48) au lieu de TensorRT FP16,
-  // sur RTX 40 et 50 : FP16 aux crans Équilibre et en repli, sommes f32 au cran Qualité ; mêmes poids, sans
-  // quantification. Allumé par défaut, plus rapide que TensorRT FP16 même en f32 ; --no-span-native (essai)
-  // revient à TensorRT, pour la mesure ABAB.
-  bool span_native = true;
-  // L'encodeur et les convolutions des blocs du RIFE fusionné par nos noyaux CUDA, morceau par morceau à côté
-  // de TensorRT (docs/moteurs.md, gpu::kTrialRifeNative), gardés à 45 dB : le défaut (4.25 et 4.22 lite
-  // plus rapides de 26 et 17 % par passe), --no-rife-native (essai) l'éteint.
-  bool rife_native = true;
-  // Le GridNet de la fusion, le FeatureNet et le MetricNet de la paire de GMFSS par nos noyaux CUDA
-  // (docs/moteurs.md, gpu::kTrialGmfssNative), l'IFNet et GMFlow restant des moteurs TensorRT ; chacun
-  // gardé à 45 dB de son graphe TensorRT entier et plus rapide que lui, sinon TensorRT le garde. Par défaut,
-  // avec GMFSS union au menu (interp_retired.h) ; --no-gmfss-native (essai) laisse tout GMFSS à TensorRT et
-  // le retire du menu.
-  bool gmfss_native = true;
   bool gmfss_feature_reuse = true;  // reprend FeatureNet quand deux paires partagent la même source
-  // Les convolutions de TemporalFix fusionné par nos noyaux CUDA (docs/temporalfix.md,
-  // gpu::kTrialTfixNative), gardées à 45 dB de TensorRT et plus rapides que lui, sinon TensorRT les garde.
-  // Par défaut (fenêtre 7,21 ms contre 7,50, 58 dB) ; --no-tfix-native (secours) les
-  // laisse à TensorRT.
-  bool tfix_native = true;
-  bool trt_cache_only = false;  // --trt-cache-only : lecture sans constructeur, pour qualification.
-  bool vk_no_matrix = false;    // --vk-no-matrix : Vulkan sans matrices coopératives (kTrialVkNoMatrix).
+  bool vk_no_matrix = false;        // --vk-no-matrix : Vulkan sans matrices coopératives (kTrialVkNoMatrix).
   // --one-lane : une seule file de calcul (UpscaleSetup::one_lane), pour profiler le coût propre
   // de chaque moteur.
   bool one_lane = false;

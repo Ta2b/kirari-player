@@ -595,13 +595,13 @@ jobs:
         shell: bash
         run: tools/ci/check-hardware-tests.sh build/windows-rtx
 
-  # Le backend TensorRT et ses noyaux CUDA, compilés sans carte dans les deux étendues (P1.17) : le kit
-  # CUDA et TensorRT viennent de NVIDIA (tools/deps/linux-tensorrt.sh) et ne sortent pas de la tâche.
+  # Le backend CUDA et ses noyaux, compilés sans carte dans les deux étendues (P1.17) : le kit CUDA vient de
+  # NVIDIA (tools/deps/linux-cuda.sh) et ne sort pas de la tâche ; plus de TensorRT (ADR 0018).
   # Construction seule (linux-prefix-cuda), pour toutes les architectures livrées et pas sm_89 seule : un
-  # noyau qui déborde sur sm_75 ou emploie un intrinsèque absent de Turing cassait le paquet TensorRT le jour
-  # de la release. Les tests TensorRT demandent un GPU NVIDIA.
+  # noyau qui déborde sur sm_75 ou emploie un intrinsèque absent de Turing cassait le paquet le jour de la
+  # release. Les tests du backend demandent un GPU NVIDIA.
   cuda:
-    name: Lecteur Linux (CUDA et TensorRT)
+    name: Lecteur Linux (CUDA)
     if: inputs.cuda
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -616,9 +616,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # La roue de TensorRT fait près de 4 Go. En tâche de fond (2 min) : rien ne la pose avant « CUDA et TensorRT ».
-      - name: Place sur le disque
-        run: nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &
       # Les .deb gardés d'un lancement à l'autre : le miroir d'Ubuntu faisait de cette étape 18 à 28 min (lancements
       # 46803487430 et 46731921976), presque tout en téléchargement. Sauvés sur main seulement, comme ccache.
       - id: apt-cache
@@ -652,10 +649,10 @@ jobs:
           key: ccache-player-cuda-${{ github.sha }}
           restore-keys: ccache-player-cuda-
       - run: tools/deps/linux-from-source.sh "$KIRARI_DEPS_PREFIX" "$RUNNER_TEMP/deps-src"
-      - name: CUDA et TensorRT
-        run: tools/deps/linux-tensorrt.sh "$RUNNER_TEMP/nvidia"
+      - name: CUDA
+        run: tools/deps/linux-cuda.sh "$RUNNER_TEMP/nvidia"
       - run: >-
-          cmake --preset linux-prefix-cuda "-DKIRARI_TENSORRT_ROOT=$KIRARI_TENSORRT_ROOT"
+          cmake --preset linux-prefix-cuda
           "-DKIRARI_CUDA_ARCHITECTURES=75-real;86-real;89-real;120-real;120-virtual"
       - run: cmake --build --preset linux-prefix-cuda -- -k 0
       - name: Sauver le cache de compilation (main)
@@ -670,8 +667,8 @@ jobs:
       - run: |
           test "$(ctest --test-dir build/linux-prefix-cuda -N -L parite | sed -n 's/^Total Tests: *//p')" -ge 1
           build/linux-prefix-cuda/tests/unit/backend_tensorrt/kirari_backend_tensorrt_tests "[parite]" --list-tests
-      # P5.8 : le backend TensorRT, que la tâche clang-tidy de Linux ne compile pas (ses .cpp ; nvcc garde les .cu).
-      - name: clang-tidy sur le backend TensorRT
+      # P5.8 : le backend CUDA, que la tâche clang-tidy de Linux ne compile pas (ses .cpp ; nvcc garde les .cu).
+      - name: clang-tidy sur le backend CUDA
         env:
           KIRARI_TIDY_ONLY: ^src/gpu/nvidia/
         run: tools/ci/clang-tidy-src.sh build/linux-prefix-cuda

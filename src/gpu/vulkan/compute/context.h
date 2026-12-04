@@ -36,7 +36,7 @@ namespace kirari::gpu::vk {
 class Recording;
 
 // Interrogation avant l'attente bloquante d'une mesure lue par l'hôte (VkContext::wait_on_host), la durée
-// de la voie CUDA (tensorrt_lanes.cpp).
+// de la voie CUDA (lanes.cpp).
 inline constexpr auto kQueryBeforeWait = std::chrono::microseconds(200);
 
 // Un appareil à créer.

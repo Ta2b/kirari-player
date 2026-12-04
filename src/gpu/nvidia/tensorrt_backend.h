@@ -1,9 +1,9 @@
-// Backend TensorRT (gpu/backend.h) : moteurs construits par trtexec (prepare), exécutés sur les
-// flux CUDA non bloquants du contexte primaire de la RTX du rendu, un par voie de calcul
+// Backend CUDA (gpu/backend.h) : les noyaux natifs des réseaux (nets/), exécutés sur les flux CUDA non
+// bloquants du contexte primaire de la RTX du rendu, un par voie de calcul
 // (gpu/lanes.h), et les noyaux de la chaîne : ingestion des images NVDEC ou du décodage logiciel
 // (slice_kernels.h), mouvement, mesures, et écriture du ring importé de Vulkan.
 //
-// Chargé à l'exécution (kirari_backend_tensorrt.so) : le lecteur démarre sans CUDA ni TensorRT.
+// Chargé à l'exécution : le lecteur démarre sans CUDA, et le module sans TensorRT (ADR 0018).
 #pragma once
 
 #include <algorithm>
@@ -32,11 +32,6 @@
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/io/ring_slot.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
-#include "prepare/builder.h"
-
-namespace nvinfer1 {
-class IRuntime;
-}
 
 namespace kirari::prepare {
 struct GmfssPairCut;
@@ -44,7 +39,6 @@ struct GmfssPairCut;
 
 namespace kirari::gpu::cuda {
 
-class TrtLog;
 class SharedActivations;
 
 // « 1×11×1088×1920 », ou « min …, opt …, max … » quand les trois diffèrent : la forme demandée, dans les
@@ -56,15 +50,12 @@ class RifeFusedEngine;
 class DrbaFusedEngine;
 class GmfssFusedEngine;
 class GmfssPairEngine;
-class TrtEngine;
 struct IngestParams;
 struct WarpBlendParams;
 
 class TensorRtBackend final : public Backend, public KernelOps {
  public:
-  // trtexec : le constructeur de moteurs livré avec le backend.
-  static std::expected<std::unique_ptr<TensorRtBackend>, Refusal> create(
-      const BackendInit& init, std::filesystem::path trtexec, std::span<const PrebuiltPlan> plans = {});
+  static std::expected<std::unique_ptr<TensorRtBackend>, Refusal> create(const BackendInit& init);
   ~TensorRtBackend() override;
   TensorRtBackend(const TensorRtBackend&) = delete;
   TensorRtBackend& operator=(const TensorRtBackend&) = delete;
@@ -82,8 +73,8 @@ class TensorRtBackend final : public Backend, public KernelOps {
                                        std::span<Tensor> outputs) override;
   std::expected<Fence, Refusal> signal() override;
   std::expected<void, Refusal> wait(const Fence& fence) override;
-  void use_lane(Lane lane) override;  // tensorrt_lanes.cpp
-  void drain() override;              // tensorrt_lanes.cpp
+  void use_lane(Lane lane) override;  // lanes.cpp
+  void drain() override;              // lanes.cpp
   // Dérivation du paquet « .span8 » (nets/span/backend.cpp).
   std::expected<SpanFp8Derivation, Refusal> derive_span_fp8(const SpanFp8Request& request,
                                                             Progress& progress) override;
@@ -159,7 +150,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // Deux paires en vol sur les voies, plus l'image lue en avance.
   static constexpr auto kHeldFrames = static_cast<std::size_t>(kMaxIngestHeldFrames);
   static constexpr std::size_t kFences = 16;
-  // Événements par voie, posés à tour de rôle après chaque opération (tensorrt_lanes.cpp).
+  // Événements par voie, posés à tour de rôle après chaque opération (lanes.cpp).
   static constexpr std::size_t kLaneMarks = 64;
   // Sous cette mémoire, une seule voie et une seule zone d'activation : la RTX 4050 mobile à 6 Go
   // ne paie pas la zone de plus (une carte de 8 Go, qui en annonce un peu moins, garde les voies).
@@ -179,7 +170,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // rife_input, et rife_pair sans le maillage (nets/rife/backend.cpp).
   std::expected<void, Refusal> fill_rife(const Tensor& a, const Tensor& b, float t, const Tensor& input,
                                          bool mesh, const char* op);
-  // Voies (tensorrt_lanes.cpp). Avant une opération de la voie courante qui lit reads et écrit
+  // Voies (lanes.cpp). Avant une opération de la voie courante qui lit reads et écrit
   // writes (des adresses : tenseurs, zone d'activation, moteur, sommes) : l'événement de
   // l'opération précédente de la voie posé, les attentes sur les autres voies enfilées. Rien
   // sous une seule voie : l'ordre de la file suffit.
@@ -219,41 +210,36 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // signal.
   std::expected<void, Refusal> enqueue_span_fp8(SpanFp8Engine& engine, std::span<const Tensor> inputs,
                                                 std::span<Tensor> outputs, const RingTarget* ring = nullptr);
-  // Paquets natifs et manifestes des réseaux coupés, sans trtexec simple ; rien pour un ONNX ordinaire.
+  // Paquets natifs et manifestes des réseaux coupés ; rien pour un ONNX ordinaire.
   std::optional<std::expected<Artifact, Refusal>> build_special(const ModelSpec& model,
                                                                 const ShapeSet& shapes, Progress& progress);
-  // ArtCNN natif (nets/artcnn/backend.cpp) : la copie « .artcnn » de l'ONNX, sans trtexec.
+  // ArtCNN natif (nets/artcnn/backend.cpp) : la copie « .artcnn » de l'ONNX.
   std::expected<Artifact, Refusal> build_artcnn(const ModelSpec& model, const ShapeSet& shapes);
   std::expected<std::unique_ptr<Engine>, Refusal> load_artcnn(const Artifact& artifact);
   std::expected<void, Refusal> enqueue_artcnn(ArtcnnEngine& engine, std::span<const Tensor> inputs,
                                               std::span<Tensor> outputs);
-  // RIFE fusionné (nets/rife/backend.cpp) : un manifeste « .rifefused » à la place de l'ONNX, six moteurs
-  // construits par trtexec, chargés ensemble.
+  // RIFE fusionné (nets/rife/backend.cpp) : un manifeste « .rifefused » à la place de l'ONNX, par les noyaux
+  // natifs.
   std::expected<Artifact, Refusal> build_rife_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
-  std::expected<std::unique_ptr<Engine>, Refusal> load_rife_fused(const Artifact& artifact);
   std::expected<std::unique_ptr<Engine>, Refusal> load_rife_cuda(const Artifact& artifact);
   static constexpr std::string_view kRifeCudaArtifact = "rife-cuda:";
-  // Le RIFE natif sur la chaîne chargée : le verdict gardé de cette identité s'il tient encore, sinon l'essai
-  // complet, dont le verdict est gardé (rife_native_verdict.h).
-  std::expected<void, Refusal> settle_rife_native(RifeFusedEngine& engine, const Artifact& artifact);
   std::expected<void, Refusal> enqueue_rife_fused(RifeFusedEngine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);
-  // DistilDRBA fusionné (nets/drba/backend.cpp) : un manifeste « .drbafused » à la place de l'ONNX, quatre
-  // moteurs construits par trtexec, chargés ensemble.
+  // DistilDRBA fusionné (nets/drba/backend.cpp) : un manifeste « .drbafused » à la place de l'ONNX, par les
+  // noyaux natifs.
   std::expected<Artifact, Refusal> build_drba_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_drba_fused(const Artifact& artifact);
   std::expected<void, Refusal> enqueue_drba_fused(DrbaFusedEngine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);
-  // TemporalFix coupé en morceaux (tensorrt_tfix_fused.cpp) : l'encodeur ou la fenêtre, selon le manifeste.
+  // TemporalFix coupé en morceaux (nets/tfix/backend.cpp) : l'encodeur ou la fenêtre, selon le manifeste.
   std::expected<Artifact, Refusal> build_tfix_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_tfix_fused(const Artifact& artifact);
   std::expected<void, Refusal> enqueue_tfix_fused(Engine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);
-  // La fusion de GMFSS au GridNet natif (nets/gmfss/backend_fused.cpp) : un manifeste « .gmfssfused », la
-  // fusion entière et son IFNet construits par trtexec, chargés ensemble, le natif essayé si demandé.
+  // La fusion de GMFSS (nets/gmfss/backend_fused.cpp) : un manifeste « .gmfssfused », par les noyaux natifs.
   std::expected<Artifact, Refusal> build_gmfss_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                      Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_gmfss_fused(const Artifact& artifact);
@@ -266,36 +252,12 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> soft_splat(std::span<const SplatJob> jobs, const Tensor& time, float t,
                                           std::span<const SplatDestination> direct,
                                           const GmfssFusedEngine* fusion);
-  // La paire de GMFSS au FeatureNet et au MetricNet natifs (nets/gmfss/backend_pair.cpp) : un manifeste
-  // « .gmfsspair », la paire entière et son flot construits par trtexec, chargés ensemble, le natif essayé si
-  // demandé.
+  // La paire de GMFSS (nets/gmfss/backend_pair.cpp) : un manifeste « .gmfsspair », par les noyaux natifs.
   std::expected<Artifact, Refusal> build_gmfss_pair(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_gmfss_pair(const Artifact& artifact);
   std::expected<void, Refusal> enqueue_gmfss_pair(GmfssPairEngine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);
-  // Les morceaux du manifeste GMFSS, paire (cut non nul) ou fusion. Même contrat de liaison à l'import
-  // et au chargement ; l'IFNet de la fusion prend les réglages de RIFE.
-  std::expected<std::vector<std::string>, Refusal> build_gmfss_pieces(const std::filesystem::path& dir,
-                                                                      std::span<const std::string> pieces,
-                                                                      std::span<const std::string> digests,
-                                                                      int height, int width,
-                                                                      const prepare::GmfssPairCut* cut,
-                                                                      Progress& progress);
-  // Liaison au graphe source : noms, type, dimensions déclarées et profil attendu.
-  std::expected<void, Refusal> check_plan_source(const TrtEngine& engine, const ModelSpec& model,
-                                                 std::string_view input_name, const ShapeSet& shapes) const;
-  // Contrat des pièces fusionnées à une entrée et une sortie, y compris les rangements spécialisés.
-  prepare::EngineCheck make_single_piece_check(ModelSpec piece, std::string input_name, std::string label,
-                                               std::function<bool(const TrtEngine&)> matches);
-  // Le seuil de l'essai des réseaux natifs de GMFSS contre TensorRT FP16 (docs/moteurs.md) ; la séance
-  // finale vise 50 dB.
-  static constexpr double kGmfssNativeMinDb = 45.0;
-  // Les réglages de trtexec de cet appareil (build, build_rife_fused, build_drba_fused).
-  prepare::TrtexecConfig trtexec_config() const;
-  bool certified_runtime_wheel() const;
-  std::expected<void, Refusal> certify_gmfss_fusion(const TrtEngine& engine,
-                                                    const std::stop_token& stop) const;
   // La voie lane le temps d'une portée.
   class LaneScope {
    public:
@@ -388,23 +350,13 @@ class TensorRtBackend final : public Backend, public KernelOps {
   void* warp_rgb_memory_ = nullptr;
   cudaStream_t warp_rgb_stream_ = nullptr;
   std::array<PackedWarpSource, 2> warp_rgb_sources_{};
-  bool span_native_ = false;             // bords du SPAN FP8 par les noyaux du FP16 natif (kTrialSpanNative)
   bool span_fp8_native_blocks_ = false;  // convolutions avec ReLU du SPAN FP8 (kTrialSpanFp8NativeBlocks)
-  bool rife_hwc8_ = false;    // blocs du RIFE fusionné en E/S HWC8 (kTrialRifeHwc8, allumé par le lecteur)
-  bool rife_native_ = false;  // encodeur et blocs du RIFE fusionné par les noyaux natifs (kTrialRifeNative)
   bool rife_cuda_direct_ = false;
-  bool gmfss_native_ = false;  // GridNet de la fusion de GMFSS par les noyaux natifs (kTrialGmfssNative)
   bool gmfss_feature_reuse_ = false;
   bool gmflow_fast_ = true;           // GMFlow rapide, toujours (−10 % sur la paire, 69,6 dB, RTX 4070 Ti)
   bool gmfss_direct_splats_ = false;  // RTX 4070 Ti seulement, comme packed_warp_
   bool sharp1_winograd_ = true;
-  bool drba_native_tail_ = true;
   bool gmfss_folded_tail_ = true;
-  bool tfix_native_ = false;  // convolutions de TemporalFix fusionné par les noyaux natifs (kTrialTfixNative)
-  bool cache_only_ = false;
-  std::filesystem::path trtexec_;
-  std::string trtexec_sha256_;  // relevé à create (A05-05)
-  std::shared_ptr<const std::vector<PrebuiltPlan>> prebuilt_plans_;
   BackendLog log_;
   cudaStream_t stream_ = nullptr;  // la file de la voie courante, l'une de streams_
  public:
@@ -434,9 +386,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // temps incluent le recouvrement.
   std::uint32_t used_lanes_ = 0;
   LaneHazards hazards_;
-  std::unique_ptr<TrtLog> trt_log_;
-  std::unique_ptr<nvinfer1::IRuntime> runtime_;
-  std::array<std::shared_ptr<SharedActivations>, 3> arenas_;  // zones d'activation (trt/engine.h)
+  std::array<std::shared_ptr<SharedActivations>, 3> arenas_;  // zones d'activation (sched/activations.h)
   std::array<Held, kHeldFrames> held_{};
   std::uint64_t held_sequence_ = 0;
   std::array<cudaEvent_t, kFences> fences_{};
@@ -459,7 +409,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::map<std::string, std::unique_ptr<GpuTiming>, std::less<>> stages_;
   // Étape 5.2 : entrées de RIFE (adresse du tenseur) que le dernier moteur à les lire était RIFE fusionné.
   // Ses noyaux calculent le maillage et lisent l'instant à l'élément 0 du plan 6 : rife_time n'y écrit qu'un
-  // demi-flottant. Un moteur TensorRT ou DistilDRBA fusionné qui lit la même adresse la retire.
+  // demi-flottant. Un DistilDRBA fusionné qui lit la même adresse la retire.
   std::vector<std::uintptr_t> compact_rife_inputs_;
   void note_rife_reader(const Tensor& input, bool compact);
   // Les plans de l'instant que rife_time n'a écrits qu'à l'élément 0 (B03-04) : un moteur entier qui lit
