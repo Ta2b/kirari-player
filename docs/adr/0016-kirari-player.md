@@ -36,6 +36,7 @@ dépôt des sources est public. Ses données étaient rangées sur deux niveaux 
 - `src/core`, `src/gpu`, `src/kernels` et `src/prepare` changent : nouveau paquet TensorRT, moteurs reconstruits.
 - Le lecteur par défaut se choisit de nouveau après la mise à jour (le ProgId devient `Kirari.Video`).
 - Un ajp 0.11 ne propose pas Kirari : Kirari s'installe à la main une fois (l'installeur Windows remplace ajp).
-- Le logo (piste « Étincelle » : le bouton lecture et l'éclat kirari sur sa pointe) a sa source dans
-  `tools/release/logo/kirari.svg` ; `node tools/release/logo/render.mjs` en refait `kirari.ico` et `kirari.png`.
-  Choisi en novembre 2026, il peut encore changer.
+- Le logo est « Kirari Lumière » (décembre 2026) : l'illustration sur une carte carrée, liseré rouge en haut à
+  droite, étalonnage éclatant ; il remplit tout le carré pour rester lisible dans la barre des tâches. Sa source est
+  `tools/release/logo/kirari-lumiere.png`, appelée par `kirari.svg` ; `node tools/release/logo/render.mjs` en refait
+  `kirari.ico` et `kirari.png`. Il a remplacé « Étincelle » (le bouton lecture et l'éclat kirari, novembre 2026).
