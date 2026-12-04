@@ -129,6 +129,15 @@ constexpr std::array kMenuTexts{
           "; Spline36 garde un peu plus de détails. Impact sur la qualité : mineur. Recommandé : Hermite."},
     Entry{"HDR", "HDR"},
     Entry{"Now: HDR10.", "En ce moment : HDR10."},
+    Entry{"Turn on Windows HDR while playing", "Allumer le HDR de Windows pendant la lecture"},
+    Entry{
+        "Turns on HDR for the display of the window when a video starts, and puts it back as it was when the "
+        "player closes, when the window moves to another display, and at the next start after a crash. Only "
+        "that display changes. Recommended: on if the desktop stays in SDR, off otherwise.",
+        "Allume le HDR de l'écran de la fenêtre quand une vidéo commence, et le rend tel qu'il était à la "
+        "fermeture du lecteur, quand la fenêtre passe sur un autre écran, et au lancement suivant après un "
+        "plantage. Seul cet écran change. Recommandé : activé si le bureau reste en SDR, désactivé sinon."},
+    Entry{"HDR is off above.", "Le HDR est désactivé ci-dessus."},
     Entry{"Now: SDR.", "En ce moment : SDR."},
     Entry{"Color intensity. Recommended: 100 %.", "L'intensité des couleurs. Recommandé : 100 %."},
     Entry{"Gap between dark and bright areas. Recommended: 100 %.",
