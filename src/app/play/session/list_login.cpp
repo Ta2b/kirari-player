@@ -7,6 +7,7 @@
 
 #include "app/play/session/list_accounts.h"
 #include "app/play/system/json_scan.h"
+#include "core/text.h"
 
 namespace kirari::app::play {
 namespace {
@@ -53,14 +54,6 @@ std::optional<std::string> parameter(std::string_view text, std::string_view nam
   return std::nullopt;
 }
 
-std::string_view trimmed(std::string_view text) {
-  while (!text.empty() && std::string_view(" \t\r\n").find(text.front()) != std::string_view::npos)
-    text.remove_prefix(1);
-  while (!text.empty() && std::string_view(" \t\r\n").find(text.back()) != std::string_view::npos)
-    text.remove_suffix(1);
-  return text;
-}
-
 }  // namespace
 
 std::string url_encoded(std::string_view text) {
@@ -82,7 +75,7 @@ std::string anilist_login_url() {
 }
 
 std::optional<std::string> anilist_pasted_token(std::string_view pasted) {
-  pasted = trimmed(pasted);
+  pasted = core::trim(pasted);
   std::string token(pasted);
   if (pasted.find("access_token=") != std::string_view::npos) {
     auto found = parameter(pasted, "access_token");
@@ -111,7 +104,7 @@ std::string mal_login_url(const MalLogin& login) {
 }
 
 std::optional<std::string> mal_returned_code(std::string_view query_or_url, const MalLogin& login) {
-  query_or_url = trimmed(query_or_url);
+  query_or_url = core::trim(query_or_url);
   const auto state = parameter(query_or_url, "state");
   auto code = parameter(query_or_url, "code");
   if (!state || *state != login.state || !code || code->empty()) return std::nullopt;

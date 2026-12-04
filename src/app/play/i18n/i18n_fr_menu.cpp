@@ -268,8 +268,10 @@ constexpr std::array kMenuTexts{
           "Recommended: on.",
           "Lit le fichier suivant du dossier à la fin. N : suivant, Maj+N : précédent, O : passer le "
           "générique. Recommandé : activé."},
-    Entry{"Every setting goes back to its default. The engines folder and the language are kept.",
-          "Chaque réglage revient à sa valeur par défaut. Le dossier des moteurs et la langue sont gardés."},
+    Entry{"Every setting goes back to its default, except the interface language. Your anime list accounts "
+          "stay connected.",
+          "Chaque réglage revient à sa valeur par défaut, sauf la langue de l'interface. Vos comptes de "
+          "listes d'anime restent connectés."},
     Entry{"Each pair judged a held drawing (blue) or a scene cut (red) tints the screen for a moment "
           "and goes to kirari.log, to check what the player detects. This session only. Recommended: "
           "off.",

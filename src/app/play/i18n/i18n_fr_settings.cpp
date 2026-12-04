@@ -113,7 +113,6 @@ constexpr std::array kSettingsPages{
         "désactivé sur un portable, activé sinon."},
     Entry{"Automatic", "Automatique"},
     Entry{"Autoplay next episode", "Lire l'épisode suivant"},
-    Entry{"Opening and ending", "Opening et ending"},
     Entry{"Offer to skip the opening and ending", "Proposer de passer l'opening et l'ending"},
     Entry{"During an opening or an ending, a button offers to skip it, like Netflix. The player finds them "
           "from the chapters, or else by comparing the episode with its neighbour in the folder, in the "
@@ -137,8 +136,21 @@ constexpr std::array kSettingsPages{
           "Les secondes du générique jouées avant qu'il soit passé ; 0 le passe dès son début. En pause, le "
           "compte attend. Recommandé : 3 s."},
     Entry{"Turn on \"Skip automatically\" first.", "Activez d'abord « Passer automatiquement »."},
-    Entry{"Internet", "Internet"},
-    Entry{"Ask AniSkip online", "Demander à AniSkip en ligne"},
+    Entry{"Online", "En ligne"},
+    Entry{"The episodes of this folder advance this series in your lists, from 85% of each episode on.",
+          "Les épisodes de ce dossier font avancer cette série dans vos listes, à partir de 85 % de chacun."},
+    Entry{"Shows the other seasons and specials AniList knows under this title.",
+          "Montre les autres saisons et épisodes spéciaux qu'AniList connaît sous ce titre."},
+    Entry{
+        "Nothing from this folder goes to your lists, and the card does not ask again. Settings > General > "
+        "Online > Change asks again.",
+        "Rien de ce dossier ne va dans vos listes, et la carte ne demande plus. Paramètres > Général > En "
+        "ligne > Changer redemande."},
+    Entry{"Nothing here leaves the computer until you turn it on.",
+          "Rien de cet onglet ne sort de l'ordinateur tant que vous ne l'activez pas."},
+    Entry{"Openings and endings", "Génériques"},
+    Entry{"Discord", "Discord"},
+    Entry{"Ask AniSkip", "Demander à AniSkip"},
     Entry{"When chapters and the comparison find nothing, the player asks AniSkip, a shared database of skip "
           "times. The series title read from the file name goes to AniList, then its MyAnimeList number, the "
           "episode number and the video length go to AniSkip; nothing else leaves the computer. Recommended: "
@@ -147,7 +159,7 @@ constexpr std::array kSettingsPages{
           "partagée de génériques à passer. Le titre de la série, lu dans le nom du fichier, part vers "
           "AniList, puis son numéro MyAnimeList, le numéro de l'épisode et la durée de la vidéo partent vers "
           "AniSkip ; rien d'autre ne sort de l'ordinateur. Recommandé : désactivé, il passe par Internet."},
-    Entry{"Find them with AnimeThemes", "Les trouver avec AnimeThemes"},
+    Entry{"Ask AnimeThemes", "Demander à AnimeThemes"},
     Entry{
         "When the rest finds nothing, the player downloads the opening and ending music of the series from "
         "AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the series title (to "
@@ -157,7 +169,7 @@ constexpr std::array kSettingsPages{
         "série depuis AnimeThemes (quelques Mo chacune) et la retrouve dans le son de l'épisode. Seuls le "
         "titre de la série (vers AniList) et son numéro MyAnimeList (vers AnimeThemes) sortent de "
         "l'ordinateur. Recommandé : désactivé, il passe par Internet."},
-    Entry{"Show on Discord what I watch", "Montrer sur Discord ce que je regarde"},
+    Entry{"Show what I watch", "Montrer ce que je regarde"},
     Entry{"Your Discord friends see \"Watching Kirari\", the series and the episode, with the time left. The "
           "series name comes from AniList (the title read from the file name goes there), else from the file "
           "name. The Discord app must run on this computer; it is found again when it starts later. "

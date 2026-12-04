@@ -8,6 +8,7 @@
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/menu/panel_tip.h"
 
 namespace kirari::app::play {
 namespace {
@@ -96,13 +97,20 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
   const float half = (inner - spacing) * 0.5F;
   if (card_button(i18n::tr("Yes"), others ? third : half, true))
     answer = SeriesAnswer{.folder = question_->folder, .chosen = series};
+  panel::tip(i18n::tr("Yes"), i18n::tr("The episodes of this folder advance this series in your lists, from "
+                                       "85% of each episode on."));
   if (others) {
     ImGui::SameLine();
     if (card_button(i18n::tr("Other season"), third, false)) choosing_ = !choosing_;
+    panel::tip(i18n::tr("Other season"),
+               i18n::tr("Shows the other seasons and specials AniList knows under this title."));
   }
   ImGui::SameLine();
   if (card_button(i18n::tr("Not this folder"), others ? third : half, false))
     answer = SeriesAnswer{.folder = question_->folder, .chosen = std::nullopt};
+  panel::tip(i18n::tr("Not this folder"),
+             i18n::tr("Nothing from this folder goes to your lists, and the card does not ask again. "
+                      "Settings > General > Online > Change asks again."));
   if (choosing_) {
     ImGui::Dummy({0.0F, pad * 0.25F});
     // Une ligne par candidate : son titre, puis l'année et les épisodes en plus pâle ; coupé à la largeur.

@@ -1,8 +1,8 @@
 // La carte en haut à gauche qui confirme la série d'un dossier avant de mettre à jour les listes d'anime
-// (list_tracker.h, choix de Tatoub) : « Sousou no Frieren (2023, 28 ép.) ? » avec Yes, Other season (les
+// (list_tracker.h) : « Sousou no Frieren (2023, 28 ép.) ? » avec Yes, Other season (les
 // autres candidates d'AniList, à choisir dans la carte) et Not this folder. Elle paraît au début d'un épisode
 // d'un dossier jamais confirmé, part seule après kSeriesCardUs sans réponse (le temps s'arrête tant que la
-// souris est dessus) et revient à l'épisode suivant. Le menu (settings_lists.h) garde de quoi changer
+// souris est dessus) et revient à l'épisode suivant. Le menu (settings_online.h) garde de quoi changer
 // ensuite.
 #pragma once
 
