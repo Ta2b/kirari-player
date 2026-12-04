@@ -203,8 +203,6 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
                                      fp8_facts.capability,  // les noyaux CUTLASS se présument sur une RTX 40
                                      native_span_here(h, fp8_facts.tensorrt_present))
                         : TierSupport{},
-      .rife_tiers = rife ? sibling_tiers(rife->path) : TierSupport{},
-      .drba_tiers = drba_file ? sibling_tiers(drba_file->path) : TierSupport{},
       .distil_drba_available = drba,
       .gmfss_available = gmfss.available,
       .rife_loaded = false,

@@ -499,13 +499,13 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> build_drba(P
   const bool smaller = motion && c.rife_size.height < c.work.height;
   const WorkSize at = smaller ? c.rife_size : c.work;
   auto loaded = prepare_distil_drba(p, init, *c.backend, c.model_places, at.width, at.height, c.drba_align,
-                                    settings.motion_precision, fused, &motion, smaller);
+                                    fused, &motion, smaller);
   // Sans variante mouvement, l'image se fait à la taille de travail : rien n'a été construit plus bas.
   if (smaller &&
       ((!loaded && loaded.error().key == kDrbaImageElsewhereKey) || (loaded && *loaded && !motion))) {
     if (fused != nullptr) *fused = DrbaFusedUse{.declined = fused->declined};
     loaded = prepare_distil_drba(p, init, *c.backend, c.model_places, c.work.width, c.work.height,
-                                 c.drba_align, settings.motion_precision, fused, &motion);
+                                 c.drba_align, fused, &motion);
   }
   c.drba_motion = loaded && *loaded && motion;
   c.drba_size = c.drba_motion ? at : c.work;
@@ -522,8 +522,7 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
                                             const std::string& library) {
   const auto log = log_channel("app");
   const bool direct = settings.experimental.rife_cuda_direct && c.backend_name == "tensorrt";
-  const std::string drba_key = inner_key(std::format("drba {}", name(settings.motion_precision)), library, {},
-                                         c.work.width, c.work.height);
+  const std::string drba_key = inner_key("drba", library, {}, c.work.width, c.work.height);
   if (!direct && inner.refused(ChainStage::Motion, drba_key) != nullptr) {
     log->info("DistilDRBA refusé plus tôt dans la séance : {}", c.rife_model ? "RIFE" : "sans interpolation");
     return true;
@@ -576,25 +575,6 @@ WorkSize motion_size(const media::TrackInfo& video, const WorkSize& work, const 
              ? work_size(video.decoded_width(), video.decoded_height(), kRifeMotionHeight)
              : work;
 }
-
-namespace {
-
-// RIFE au cran Qualité : le graphe « _fp32 » à côté du modèle quand il y est ; le modèle tel que livré sinon.
-void choose_rife_tier(ChainEngines& c, const PlaySettings& settings) {
-  if (!c.rife_model || settings.motion_engine != MotionEngine::Rife ||
-      settings.motion_precision == PrecisionTier::Balanced)
-    return;
-  const auto log = log_channel("app");
-  const PrecisionTier tier = settings.motion_precision;
-  if (const std::filesystem::path variant = tier_variant(*c.rife_model, tier); variant != *c.rife_model) {
-    log->info("RIFE {} : {}", label(tier), core::to_utf8(variant.filename()));
-    c.rife_model = variant;
-  } else {
-    log->info("RIFE {} : aucun graphe {}, Équilibre à la place", label(tier), precision_text(tier));
-  }
-}
-
-}  // namespace
 
 Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   const auto log = log_channel("app");
@@ -694,7 +674,6 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
     if (!*drba) return std::nullopt;
     c.drba_by_shot = shots_drba && c.drba != nullptr;  // RIFE se charge aussi
   }
-  choose_rife_tier(c, settings);
   auto rife = load_motion(p, init, c, settings, inner, library);
   if (!rife) return std::unexpected(std::move(rife.error()));
   if (!*rife) return std::nullopt;

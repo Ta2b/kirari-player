@@ -141,7 +141,7 @@ Partent du dépôt :
 | « · Direct CUDA » dans la chaîne affichée | `chain_setup.cpp:75` | retiré (seul mode) |
 | « GMFSS with Always use native CUDA only » | menu d'interpolation | retiré |
 | SPAN INT8 et les variantes ONNX `-int8-`, `-fp8-` (Q/DQ), `-fp32-` | `engines/span_int8.*`, `chain_choices.cpp` | retirés ; le cran Performance de SPAN reste le FP8 CUTLASS (`-fp8c-`) |
-| cran Performance de l'interpolation, absent du menu (clé cachée `interpolation.precision`, `motion_precision` de `chain_settings.h` ; `*_fp8.onnx`, `sibling_tiers`, `caps.fp8` ; note DistilDRBA « les moteurs fusionnés demandent la précision Équilibre ») | `chain/plan/model_choice.cpp`, `chain_choices.cpp` | retiré, clé relue puis ignorée : aucun RIFE FP8 n'a jamais été livré (écarté par `tools/fp8/build_interp_fp8.sh`), et les DistilDRBA FP8 facultatifs, jamais téléchargés, sont plus lents que le DistilDRBA fusionné ; partent aussi `tools/fp8/` (interpolation) et `tools/release/publier-modeles-fp8.sh` |
+| cran Performance de l'interpolation, absent du menu (clé cachée `interpolation.precision`, `motion_precision` de `chain_settings.h` ; `*_fp8.onnx`, `sibling_tiers`, `caps.fp8` ; note DistilDRBA « les moteurs fusionnés demandent la précision Équilibre ») | `chain/plan/model_choice.cpp`, `chain_choices.cpp` | retiré (#1241), puis le réglage entier (`motion_precision`, cran Qualité compris : aucun graphe « _fp32 » n'a été livré non plus) ; la clé devient inconnue, ignorée : aucun RIFE FP8 n'a jamais été livré (écarté par `tools/fp8/build_interp_fp8.sh`), et les DistilDRBA FP8 facultatifs, jamais téléchargés, sont plus lents que le DistilDRBA fusionné ; partent aussi `tools/fp8/` (interpolation) et `tools/release/publier-modeles-fp8.sh` |
 | écran « Moteur » de l'assistant | `WizardStep::Engines`, `ui/wizard.h` | retiré : CUDA est choisi seul sur une carte qui le prend, Vulkan ailleurs ; `kWizardSteps` passe à 4, et un `first_run_step` plus haut reprend au dernier écran (règle déjà écrite dans `wizard.h`) |
 
 Chaque texte retiré quitte son entrée de `i18n_fr_*.cpp` (`i18n_fr_menu`, `i18n_fr_settings`, `i18n_fr_system` et
@@ -151,8 +151,8 @@ les autres qui les portent), et `i18n_test.cpp` le vérifie.
 `experimental.drba_native_tail`) deviennent inconnues : la lecture les ignore, comme toute clé inconnue. Le
 fichier reste en version 2. Un test de `tests/unit/app/settings_persist_test.cpp` relit un `play.toml` v2 écrit par
 la version d'avant (`always_native_cuda = false`, `engines_dir` posé, `drba_native_tail = false`,
-`interpolation.precision = "performance"`) : lecture sans refus, réglages connus intacts, cran d'interpolation
-ramené au plus proche disponible.
+`interpolation.precision = "performance"`) : lecture sans refus, réglages connus intacts, la clé du cran
+d'interpolation ignorée.
 
 ### 4. Étapes
 
