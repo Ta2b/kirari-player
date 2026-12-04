@@ -65,7 +65,7 @@ TEST_CASE("play.toml v2 qui nomme GMFSS : relu tel quel, quel que soit le moteur
   // Un fichier écrit sous TensorRT (CUDA natif toujours) relu sur une carte sans NVIDIA : GMFSS reste
   // demandé, le moteur ouvert décide (chain_gmfss.cpp ignore CUDA natif hors de TensorRT).
   const auto old = parse_settings(
-      "version = 2\n[video]\nalways_native_cuda = true\n[interpolation]\nengine = \"gmfss_union\"\nfactor = "
+      "version = 2\n[video]\nnative_cuda = true\n[interpolation]\nengine = \"gmfss_union\"\nfactor = "
       "2\n");
   REQUIRE(old);
   CHECK(old->motion_engine == MotionEngine::Gmfss);
@@ -74,6 +74,14 @@ TEST_CASE("play.toml v2 qui nomme GMFSS : relu tel quel, quel que soit le moteur
   const auto again = parse_settings(format_settings(*old));
   REQUIRE(again);
   CHECK(again->motion_engine == MotionEngine::Gmfss);
+}
+
+TEST_CASE("play.toml d'avant le CUDA natif par défaut : son always_native_cuda = false est ignoré",
+          "[app][settings]") {
+  std::vector<std::string> dropped;
+  const auto old = parse_settings_lenient("version = 2\n[video]\nalways_native_cuda = false\n", &dropped);
+  REQUIRE(old);
+  CHECK(old->experimental.rife_cuda_direct);
 }
 
 TEST_CASE("GMFSS : la paire et la fusion trouvées ensemble", "[app][gmfss]") {

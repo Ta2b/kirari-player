@@ -40,8 +40,8 @@ if ($env:KIRARI_VCPKG_BUILDTREES) { $Extra += "-DVCPKG_INSTALL_OPTIONS=--x-build
 if ($Cuda -eq "ON") {
   # Le SPAN FP8 (noyaux CUTLASS) est livré sous Windows comme sous Linux.
   $SpanFp8 = if ($env:KIRARI_WITH_SPAN_FP8) { $env:KIRARI_WITH_SPAN_FP8 } else { "ON" }
-  # Le SPAN FP16 natif attend sa qualification sous MSVC : éteint sauf demande, même avec le FP8.
-  $SpanFp16 = if ($env:KIRARI_WITH_SPAN_FP16) { $env:KIRARI_WITH_SPAN_FP16 } else { "OFF" }
+  # Le SPAN FP16 natif, comme sous Linux ; sa parité au chargement en est le filet sous MSVC.
+  $SpanFp16 = if ($env:KIRARI_WITH_SPAN_FP16) { $env:KIRARI_WITH_SPAN_FP16 } else { "ON" }
   $Extra += "-DKIRARI_WITH_SPAN_FP8:BOOL=$SpanFp8", "-DKIRARI_WITH_SPAN_FP16:STRING=$SpanFp16"
 }
 if ($Cuda -eq "ON" -and $env:KIRARI_TENSORRT_ROOT) { $Extra += "-DKIRARI_TENSORRT_ROOT=$env:KIRARI_TENSORRT_ROOT" }
