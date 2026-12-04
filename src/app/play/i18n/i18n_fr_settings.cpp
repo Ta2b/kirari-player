@@ -166,6 +166,57 @@ constexpr std::array kSettingsPages{
           "de la série vient d'AniList (le titre lu dans le nom du fichier y part), sinon du nom du fichier. "
           "L'application Discord doit tourner sur cet ordinateur ; elle est retrouvée si elle démarre plus "
           "tard. Recommandé : désactivé, vos amis le voient."},
+    Entry{"Anime lists", "Listes d'anime"},
+    Entry{"Update my AniList list", "Mettre à jour ma liste AniList"},
+    Entry{
+        "When you have watched 85% of an episode, its number goes to your AniList list (never backwards: an "
+        "episode watched again changes nothing). The series of a folder is asked once, on a small card at "
+        "the top left. Recommended: off, it uses the Internet.",
+        "Quand 85 % d'un épisode est vu, son numéro part dans votre liste AniList (jamais en arrière : un "
+        "épisode revu ne change rien). La série d'un dossier est demandée une fois, sur une petite carte en "
+        "haut à gauche. Recommandé : désactivé, il passe par Internet."},
+    Entry{"Connect AniList first.", "Connectez d'abord AniList."},
+    Entry{"Update my MyAnimeList list", "Mettre à jour ma liste MyAnimeList"},
+    Entry{
+        "The same for MyAnimeList, with the series found on AniList. Recommended: off, it uses the Internet.",
+        "De même pour MyAnimeList, avec la série trouvée sur AniList. Recommandé : désactivé, il passe par "
+        "Internet."},
+    Entry{"Connect MyAnimeList first.", "Connectez d'abord MyAnimeList."},
+    Entry{"Connected as {}.", "Connecté en tant que {}."},
+    Entry{"Disconnect", "Déconnecter"},
+    Entry{"Checking with the service…", "Vérification auprès du service…"},
+    Entry{"AniList shows a long code once you allow Kirari. Copy it and paste it here:",
+          "AniList montre un long code une fois Kirari autorisé. Copiez-le et collez-le ici :"},
+    Entry{"Code from AniList", "Code d'AniList"},
+    Entry{"OK", "OK"},
+    Entry{"Allow Kirari in the MyAnimeList page of your browser; it comes back by itself. If the browser "
+          "shows an "
+          "error page instead, paste its address here:",
+          "Autorisez Kirari dans la page MyAnimeList de votre navigateur ; il revient seul. Si le navigateur "
+          "montre plutôt une page d'erreur, collez son adresse ici :"},
+    Entry{"Address of the page", "Adresse de la page"},
+    Entry{"Connect AniList", "Connecter AniList"},
+    Entry{"Connect MyAnimeList", "Connecter MyAnimeList"},
+    Entry{
+        "Opens the page of the service in your browser, where you allow Kirari to update your list. Kirari "
+        "keeps the key it gets in its settings folder, readable by your account only; Disconnect forgets it.",
+        "Ouvre la page du service dans votre navigateur, où vous autorisez Kirari à mettre à jour votre "
+        "liste. Kirari garde la clé obtenue dans son dossier de réglages, lisible de votre seul compte ; "
+        "Déconnecter l'oublie."},
+    Entry{"Not connected: {}", "Pas connecté : {}"},
+    Entry{"This folder: {}.", "Ce dossier : {}."},
+    Entry{"This folder is not tracked.", "Ce dossier n'est pas suivi."},
+    Entry{"Change", "Changer"},
+    Entry{"Forgets the series of this folder: the card asks again.",
+          "Oublie la série de ce dossier : la carte la redemande."},
+    Entry{"the service refused the key; connect again", "le service a refusé la clé ; reconnectez-vous"},
+    Entry{"this is not the code AniList shows", "ce n'est pas le code que montre AniList"},
+    Entry{"this address has no answer from MyAnimeList",
+          "cette adresse ne porte pas de réponse de MyAnimeList"},
+    Entry{"curl was not found on this computer", "curl est introuvable sur cet ordinateur"},
+    Entry{"the key could not be saved", "la clé n'a pas pu être gardée"},
+    Entry{"the service did not answer (Internet connection?)",
+          "le service n'a pas répondu (connexion Internet ?)"},
     Entry{"Screenshots", "Captures d'écran"},
     Entry{"Screenshot folder", "Dossier des captures"},
     Entry{"Where S (with subtitles) and Shift+S (without) save the picture, in SDR PNG that shows right "
