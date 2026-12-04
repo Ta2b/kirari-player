@@ -49,7 +49,7 @@ TEST_CASE("RIFE fusionné : essayé par défaut, avec la raison de chaque renonc
   CHECK(rife_fused_declined(fast, true, kernels::kRifeInputChannels, PrecisionTier::Balanced).empty());
   CHECK(rife_fused_declined(quality, true, kernels::kRifeInputChannels, PrecisionTier::Balanced).empty());
   CHECK(model_tier(std::filesystem::path("m/rife_v4.25.onnx")) == PrecisionTier::Balanced);
-  CHECK(model_tier(std::filesystem::path("m/rife_v4.25_fp8.onnx")) == PrecisionTier::Performance);
+  CHECK(model_tier(std::filesystem::path("m/rife_v4.25_fp8.onnx")) == PrecisionTier::Balanced);
   CHECK(model_tier(std::filesystem::path("m/rife_v4.25_fp32.onnx")) == PrecisionTier::Quality);
   CHECK(model_tier(std::nullopt) == PrecisionTier::Balanced);
   // Les exports v2 (7 plans) et les autres moteurs du mouvement ne sont pas coupés.
@@ -130,24 +130,18 @@ TEST_CASE("DistilDRBA : le cran rendu décide du graphe et du fusionné", "[app]
   CHECK(drba_tier(PrecisionTier::Balanced, true, both).tier == PrecisionTier::Balanced);
   CHECK(drba_tier(PrecisionTier::Balanced, true, both).why.empty());
   CHECK_FALSE(drba_tier(PrecisionTier::Balanced, false, both).fused);
-  // A31-06 : Performance sans graphe FP8 ou sans moteur FP8 (toujours sous Windows), Qualité sans graphe FP32
-  // : le modèle livré, donc fusionné, au lieu du moteur entier plus lent qu'Équilibre.
+  // A31-06 : Performance (cran FP8 retiré) ou Qualité sans graphe FP32 : le modèle livré, donc fusionné, au
+  // lieu du moteur entier plus lent qu'Équilibre.
   for (const PrecisionTier asked : {PrecisionTier::Performance, PrecisionTier::Quality}) {
     const DrbaTier plan = drba_tier(asked, true, none);
     CHECK(plan.tier == PrecisionTier::Balanced);
     CHECK(plan.fused);
     CHECK_FALSE(plan.why.empty());
   }
-  // A31-07 : Performance avec le graphe FP8 présent : la chaîne fusionnée FP16 d'abord, plus rapide et plus
-  // juste.
-  const DrbaTier fast = drba_tier(PrecisionTier::Performance, true, both);
-  CHECK(fast.tier == PrecisionTier::Balanced);
-  CHECK(fast.fused);
-  // Sans chaîne fusionnée (réglage éteint, moteur qui ne la fait pas), le graphe FP8 sert.
+  // Le cran FP8 est retiré : même un graphe annoncé ne sert plus, le modèle livré joue.
   const DrbaTier whole = drba_tier(PrecisionTier::Performance, false, both);
-  CHECK(whole.tier == PrecisionTier::Performance);
-  CHECK_FALSE(whole.fused);
-  CHECK(whole.why.empty());
+  CHECK(whole.tier == PrecisionTier::Balanced);
+  CHECK_FALSE(whole.why.empty());
   // Qualité avec son graphe : le FP32 entier, jamais la chaîne coupée du modèle FP16.
   const DrbaTier best = drba_tier(PrecisionTier::Quality, true, both);
   CHECK(best.tier == PrecisionTier::Quality);

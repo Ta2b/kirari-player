@@ -73,8 +73,8 @@ std::filesystem::path tier_variant(const std::filesystem::path& model, Precision
 // L'inverse : le cran du graphe chargé, lu à son nom (« _fp8 », « _fp32 ») ; Équilibre pour le modèle livré
 // ou absent. C'est le cran rendu, celui qui dit si la chaîne fusionnée s'applique (A31-06).
 PrecisionTier model_tier(const std::optional<std::filesystem::path>& model);
-// Les crans dont le graphe est à côté de model ; fp8_engine : le moteur calcule le FP8.
-TierSupport sibling_tiers(const std::filesystem::path& model, bool fp8_engine);
+// Les crans dont le graphe est à côté de model : Qualité (« _fp32 ») seulement, le FP8 est retiré.
+TierSupport sibling_tiers(const std::filesystem::path& model);
 struct RifeEntry {
   std::string file;
   bool present = false;  // dans le dossier du modèle par défaut

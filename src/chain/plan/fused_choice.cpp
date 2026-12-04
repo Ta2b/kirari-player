@@ -37,14 +37,9 @@ std::string drba_fused_declined(const ChainSettings& settings, bool backend_does
 DrbaTier drba_tier(PrecisionTier asked, bool fused_possible, TierSupport graphs) {
   if (asked == PrecisionTier::Quality && graphs.quality)
     return {.tier = PrecisionTier::Quality, .fused = false, .why = {}};
-  if (asked == PrecisionTier::Performance && graphs.performance && !fused_possible)
-    return {.tier = PrecisionTier::Performance, .fused = false, .why = {}};
   std::string why;
-  if (asked == PrecisionTier::Performance && fused_possible) {
-    why = "la chaîne fusionnée FP16 est plus rapide que le graphe FP8";
-  } else if (asked != PrecisionTier::Balanced) {
-    why = "graphe absent ou moteur sans FP8, Équilibre à la place";
-  }
+  if (asked == PrecisionTier::Quality) why = "graphe FP32 absent, Équilibre à la place";
+  if (asked == PrecisionTier::Performance) why = "cran FP8 retiré, Équilibre à la place";
   return {.tier = PrecisionTier::Balanced, .fused = fused_possible, .why = std::move(why)};
 }
 

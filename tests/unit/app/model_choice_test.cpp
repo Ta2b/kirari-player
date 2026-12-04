@@ -295,7 +295,7 @@ TEST_CASE(
 }
 
 TEST_CASE("Crans de précision de RIFE et DistilDRBA : le graphe à côté du modèle, repli sur l'original",
-          "[app][model_choice][fp8]") {
+          "[app][model_choice]") {
   const FakeHome fake("siblings");
   // Les noms attendus : RIFE 4.25, 4.22 lite, DistilDRBA v2 lite plein flot et _s05.
   for (const std::string_view stem :
@@ -306,20 +306,16 @@ TEST_CASE("Crans de précision de RIFE et DistilDRBA : le graphe à côté du mo
     CHECK(tier_variant(model, PrecisionTier::Balanced) == model);
     CHECK(tier_variant(model, PrecisionTier::Performance) == model);
     CHECK(tier_variant(model, PrecisionTier::Quality) == model);
-    CHECK(sibling_tiers(model, true) == TierSupport{});
-    // Le graphe FP8 présent : offert sur un moteur qui calcule le FP8, et seulement sur lui.
-    const std::filesystem::path fp8 = fake.rife / std::format("{}_fp8.onnx", stem);
-    std::ofstream(fp8) << "x";
-    CHECK(tier_variant(model, PrecisionTier::Performance) == fp8);
-    CHECK(sibling_tiers(model, true) == TierSupport{.performance = true, .quality = false});
-    CHECK(sibling_tiers(model, false) == TierSupport{});
-    CHECK(TierSupport{.performance = true}.effective(PrecisionTier::Performance) ==
-          PrecisionTier::Performance);
-    CHECK(sibling_tiers(model, false).effective(PrecisionTier::Performance) == PrecisionTier::Balanced);
-    // Le FP32 est indépendant du FP8.
-    std::ofstream(fake.rife / std::format("{}_fp32.onnx", stem)) << "x";
-    CHECK(sibling_tiers(model, false) == TierSupport{.performance = false, .quality = true});
-    CHECK(sibling_tiers(model, true) == TierSupport{.performance = true, .quality = true});
+    CHECK(sibling_tiers(model) == TierSupport{});
+    // Le cran FP8 est retiré : un ancien graphe « _fp8 » posé à côté n'est ni offert ni chargé.
+    std::ofstream(fake.rife / std::format("{}_fp8.onnx", stem)) << "x";
+    CHECK(tier_variant(model, PrecisionTier::Performance) == model);
+    CHECK(sibling_tiers(model) == TierSupport{});
+    // Le graphe FP32 présent : Qualité offerte.
+    const std::filesystem::path fp32 = fake.rife / std::format("{}_fp32.onnx", stem);
+    std::ofstream(fp32) << "x";
+    CHECK(tier_variant(model, PrecisionTier::Quality) == fp32);
+    CHECK(sibling_tiers(model) == TierSupport{.performance = false, .quality = true});
   }
 }
 

@@ -437,37 +437,6 @@ class AuditE16Fp8(unittest.TestCase):
         self.assertEqual(run.returncode, 2)
         self.assertIn("--trtexec", run.stderr)
 
-    def test_plans_drba_jamais_a_l_instant_de_l_image_1(self):  # C46-18
-        try:
-            interp = load("interp_fp8", "fp8/interp_fp8.py")
-        except ImportError as error:
-            raise unittest.SkipTest(str(error))
-        us = [u for u, _ in interp.DRBA_U]
-        self.assertNotIn(0.5, us)  # u = tau / 2 = 0,5 est tau = 1, l'image 1 elle-même
-        self.assertTrue(all(0.0 < u < 1.0 for u in us))
-        self.assertEqual(len({suffix for _, suffix in interp.DRBA_U}), len(us))
-        self.assertEqual(interp.DEPLOYED_SIZE, "1088x1920")  # C46-19
-
-    def test_echelles_fp16_nulles_refusees_et_poids_par_canal(self):  # C46-22, C46-23
-        try:
-            interp = load("interp_fp8", "fp8/interp_fp8.py")
-        except ImportError as error:
-            raise unittest.SkipTest(str(error))
-        with self.assertRaises(SystemExit):
-            interp.activation_scale("t", 1e-6, np.float16)  # 1e-6 / 448 = 2e-9 : zéro en FP16
-        with self.assertRaises(SystemExit):
-            interp.activation_scale("t", 0.0, np.float16)
-        self.assertGreater(float(interp.activation_scale("t", 3.0, np.float16)), 0.0)
-        w = np.zeros((4, 2, 3, 3), np.float32)
-        w[0] += 1.0
-        w[1] += 0.01
-        w[3] += 0.5  # le canal 2 est mort
-        per_tensor = interp.weight_scale(w, "w", np.float16, False)
-        per_channel = interp.weight_scale(w, "w", np.float16, True)
-        self.assertEqual(per_channel.shape, (4,))
-        self.assertTrue(np.all(per_channel > 0))  # un canal mort garde une échelle représentable
-        self.assertLess(float(per_channel[1]), float(per_tensor) / 50)  # le canal faible garde ses bits
-
     def test_ilot_exact_et_non_sous_chaine(self):  # C46-14
         report = load("layer_report", "trt/layer_report.py")
         self.assertTrue(report.in_island("/Cast_1", {"/Cast_1"}))

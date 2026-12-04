@@ -209,16 +209,16 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
                                      fp8_facts.capability,  // les noyaux CUTLASS se présument sur une RTX 40
                                      native_span_here(h, fp8_facts.tensorrt_present))
                         : TierSupport{},
-      .rife_tiers = rife ? sibling_tiers(rife->path, fp8_engine) : TierSupport{},
-      .drba_tiers = drba_file ? sibling_tiers(drba_file->path, fp8_engine) : TierSupport{},
+      .rife_tiers = rife ? sibling_tiers(rife->path) : TierSupport{},
+      .drba_tiers = drba_file ? sibling_tiers(drba_file->path) : TierSupport{},
       .distil_drba_available = drba,
       .gmfss_available = gmfss.available,
       .rife_loaded = false,
       .rife_models = rife ? rife->available : std::vector<std::string>{},
       .default_rife_model = rife ? rife->default_name : std::string(),
       .rife_folder = places.empty() ? std::string() : prepare::utf8_path(places.front()),
-      .refresh_motion_models = motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), fp8_engine,
-                                                     gmfss_supported, std::move(probe)),
+      .refresh_motion_models =
+          motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), gmfss_supported, std::move(probe)),
       .hdr_output = hdr_wanted(running.hdr_mode, h.options.sdr, content_peak_nits(h.screen.window())),
       .auto_peak = auto_peak_nits(content_peak_nits(h.screen.window())),
       .engines = engine_badges(h.paths.engines, {}),
