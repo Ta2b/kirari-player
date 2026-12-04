@@ -150,6 +150,10 @@ class PlayerUi {
   static constexpr std::int64_t kTooltipWindowUs = 300'000;
   bool hover_waiting_ = false;
   std::int64_t last_input_us_ = 0;
+  // L'instant (horloge de l'hôte) de la plus ancienne entrée de l'utilisateur pas encore recomposée, lu sur
+  // l'horodatage de SDL : l'attente dans la file d'événements compte (lot 0, colonne input_us de --stats).
+  std::int64_t input_at_us_ = 0;
+  void note_input(const SDL_Event& event, std::int64_t now_us);
   std::int64_t last_busy_frame_us_ = 0;  // la dernière image demandée par une tâche du panneau
   struct Click {
     int button = 0;

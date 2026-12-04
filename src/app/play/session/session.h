@@ -159,6 +159,9 @@ struct PresentRecord {
   std::int64_t visible_us = 0;
   std::int64_t vsync_k = -1;
   std::string level = "open";
+  // De la plus ancienne entrée de l'utilisateur (souris, clavier) à cette présentation qui la montre ; 0 :
+  // aucune entrée en attente (lot 0 du chantier interface : la réactivité pendant la lecture).
+  std::int64_t input_us = 0;
 };
 
 // --- Session ---
@@ -327,7 +330,8 @@ class Session {
     std::int64_t at_us = 0;
   };
   std::optional<SeekRetry> retry_seek_;
-  std::int64_t last_tick_us_ = 0;                       // instant hôte du dernier tick
+  std::int64_t last_tick_us_ = 0;  // instant hôte du dernier tick
+  std::int64_t input_at_us_ = 0;   // la plus ancienne entrée pas encore présentée (UiFrame::input_at_us)
   std::optional<std::int64_t> clock_stalled_since_us_;  // des images attendent une horloge arrêtée
   std::int64_t audio_stall_grace_us_ = 1'500'000;
 
@@ -362,6 +366,8 @@ class Session {
   // L'image tenue se représente à intervalles égaux sous le plancher du VRR : l'intervalle voulu, 0 si
   // inactif.
   std::int64_t floor_step_us_now(std::int64_t host_now) const;
+  void begin_tick(std::int64_t host_now, std::int64_t input_at_us);  // UiFrame::input_at_us gardée
+  std::int64_t input_shown(std::int64_t present_us);                 // PresentRecord::input_us, puis oubliée
 
   bool fresh_ = false;       // ce tour montre une image neuve
   bool shown_once_ = false;  // une présentation a eu lieu : la suivante seulement si ça change

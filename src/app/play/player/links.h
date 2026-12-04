@@ -161,9 +161,10 @@ struct ShowRequest {
 struct UiFrame {
   const ImDrawData* draw = nullptr;  // nullptr : rien à dessiner
   bool changed = false;
-  std::uint64_t serial = 0;  // numéro de la recomposition de draw, qui croît à chacune (B32-05)
-  int bottom = 0;            // pixels pris en bas de l'écran (barre visible), 0 sinon
-  int top = 0;               // pixels pris en haut (titre visible), 0 sinon
+  std::uint64_t serial = 0;      // numéro de la recomposition de draw, qui croît à chacune (B32-05)
+  int bottom = 0;                // pixels pris en bas de l'écran (barre visible), 0 sinon
+  int top = 0;                   // pixels pris en haut (titre visible), 0 sinon
+  std::int64_t input_at_us = 0;  // la plus ancienne entrée que cette recomposition montre ; 0 : aucune
 };
 
 class Screen {
