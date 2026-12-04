@@ -81,10 +81,8 @@ TEST_CASE("Capacités : describe distingue les matrices coopératives présentes
   CHECK(present.find("NON activées") != std::string::npos);
   caps.enabled.cooperative_matrix = true;
   caps.enabled.vulkan_memory_model = true;
-  caps.enabled.float8_matrix = true;
   const std::string active = describe(caps);
   CHECK(active.find("NON activées") == std::string::npos);
   CHECK(active.find("matrices coopératives activées") != std::string::npos);
   CHECK(active.find("modèle mémoire") != std::string::npos);
-  CHECK(active.find("FP8") != std::string::npos);
 }

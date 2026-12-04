@@ -154,6 +154,13 @@ bool native_span_here(const HomeScreen& h, bool tensorrt) {
          span_native_presumed(gpu.name);
 }
 
+// L'agrandissement présumé sous Vulkan (le moteur préféré, sinon Vulkan faute de TensorRT) : le cran
+// Performance (INT8) y est offert ; la chaîne le vérifie à l'ouverture.
+bool home_upscale_vulkan(const HomeState& st, bool tensorrt) {
+  const std::optional<core::EngineId> preferred = st.engines.preferred[usage(core::Usage::Upscale)];
+  return preferred ? *preferred == core::EngineId::Vulkan : !tensorrt;
+}
+
 // Le moteur effectif n'est connu qu'à l'ouverture : celui que la règle du plan présume (gmfss_engine.h).
 bool home_gmfss_supported(const HomeState& st, GpuVendor vendor, bool tensorrt_present) {
   return gmfss_runs_on(gmfss_engine({.vendor = vendor,
@@ -186,7 +193,10 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .source_rate = media::Rational{.num = 24000, .den = 1001},
       .display_hz = period > 0 ? 1e6 / static_cast<double>(period) : 0.0,
       .rife_available = rife.has_value() || drba,
-      .span_tiers = model ? span_tiers(model->path, native_span_here(h, tensorrt)) : TierSupport{},
+      .span_tiers = model ? span_tiers(model->path, {.native = native_span_here(h, tensorrt),
+                                                     .int8 = home_upscale_vulkan(st, tensorrt),
+                                                     .int8_dir = paths::derived_models(h.paths)})
+                          : TierSupport{},
       .distil_drba_available = drba,
       .gmfss_available = gmfss.available,
       .rife_loaded = false,

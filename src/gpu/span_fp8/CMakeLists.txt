@@ -5,6 +5,6 @@
 kirari_add_module(gpu_span_fp8 SOURCES acc16_policy.cpp derive.cpp forward.cpp hard_cases.cpp metrics.cpp package.cpp quantize.cpp
   DEPS kirari::core_types PRIVATE_DEPS kirari::kernels)
 
-# Les poids du SPAN lus dans son ONNX (onnx_weights.h), pour le lecteur, et le graphe ONNX rebâti d'un paquet
-# (package_model.h), pour le moteur Vulkan : pas le backend TensorRT, qui n'emporte pas lower.
-kirari_add_module(gpu_span_fp8_onnx SOURCES onnx_weights.cpp package_model.cpp DEPS kirari::gpu_span_fp8 kirari::lower kirari::kernels)
+# Les poids du SPAN lus dans son ONNX (onnx_weights.h), pour le lecteur : pas le backend TensorRT, qui n'emporte
+# pas lower.
+kirari_add_module(gpu_span_fp8_onnx SOURCES onnx_weights.cpp DEPS kirari::gpu_span_fp8 kirari::lower kirari::kernels)

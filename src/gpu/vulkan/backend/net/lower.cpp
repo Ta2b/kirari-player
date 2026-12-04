@@ -49,8 +49,6 @@ std::uint32_t activation_code(lower::OpKind op) {
       return 6;
     case lower::OpKind::Reciprocal:
       return 7;
-    case lower::OpKind::FakeQuantE4M3:
-      return 8;
     case lower::OpKind::FakeQuantInt8:
       return 9;
     case lower::OpKind::Abs:
@@ -82,7 +80,6 @@ bool unary_kernel(lower::OpKind op) {
     case lower::OpKind::Erf:
     case lower::OpKind::Sin:
     case lower::OpKind::Cos:
-    case lower::OpKind::FakeQuantE4M3:
     case lower::OpKind::FakeQuantInt8:
     case lower::OpKind::Cast:
     case lower::OpKind::Identity:
@@ -313,7 +310,7 @@ std::expected<void, Refusal> Lowerer::unary(std::size_t index) {
       (k == 1 ? lo : hi) = (*bound)[0];
     }
   }
-  if (n.op == lower::OpKind::FakeQuantE4M3 || n.op == lower::OpKind::FakeQuantInt8) {
+  if (n.op == lower::OpKind::FakeQuantInt8) {
     auto scale = const_floats(graph_, n, 1);
     if (!scale || scale->size() != 1 || !((*scale)[0] > 0.0F))
       return refuse_node(RefusalCode::ShapeInvalid, n, "échelle non constante");
