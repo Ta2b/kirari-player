@@ -60,9 +60,9 @@ lecture et se compare à sa référence en double de `src/kernels` (`kernels/ref
 exact (sommes f32, sans Winograd ni FP16) là où le processeur dépasse le budget. Le verdict se garde sous la clé
 carte × pilote × version des noyaux × forme, comme `verdict/rife_native_verdict.h` le fait déjà. Le verdict tourne sur un fil à part
 pendant que la lecture a commencé : le natif sert tout de suite, et un refus bascule le réseau sur Vulkan, le dit
-au journal et à l'écran. Pour l'interpolation, la référence calcule les blocs grossiers en entier (1/64 des pixels
-ou moins) et le dernier bloc par fenêtres (coins, bords, centre, quelques fenêtres au hasard) : le flot déplace un
-pixel loin de sa bande, une bande seule ne suffirait pas. L'option qui le coupe est `--no-kernel-check` (ligne de commande)
+au journal et à l'écran. La référence couvre l'image entière (choix de Tatoub :
+la vérification doit être exacte, puisqu'une option la coupe) ; une référence par fenêtres n'entre que mesurée et
+soumise à Tatoub. L'option qui le coupe est `--no-kernel-check` (ligne de commande)
 et une case de l'onglet Backend en Avancé, allumé par défaut. `verdict/span_fp8_check.cpp` (dérivation FP8 chronométrée contre
 TensorRT) prend le SPAN FP16 natif comme temps de référence.
 
