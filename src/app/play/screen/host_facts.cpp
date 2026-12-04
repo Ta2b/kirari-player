@@ -14,7 +14,6 @@
 #include <SDL3/SDL_properties.h>
 
 #include "app/play/i18n/i18n.h"
-#include "app/play/player/pumped_task.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/system_peak.h"
 #include "app/play/screen/wayland_output.h"
@@ -308,40 +307,15 @@ std::string describe_hdr(SDL_Window* window) {
 
 // --- Autres faits du poste ---
 
-bool tensorrt_backend_present(const EngineCatalog& catalog, const PlayerPaths& paths) {
-  // Le paquet téléchargé s'installe sous les données, pas à côté du lecteur : les deux se cherchent.
-  std::vector<std::filesystem::path> candidates = installed_backends(catalog);
-  candidates.insert(candidates.end(), paths.backends.begin(), paths.backends.end());
+bool tensorrt_backend_present(const PlayerPaths& paths) {
   std::error_code error;
-  return std::ranges::any_of(candidates, [&](const std::filesystem::path& backend) {
+  return std::ranges::any_of(paths.backends, [&](const std::filesystem::path& backend) {
     return backend.filename().string().contains("tensorrt") && std::filesystem::exists(backend, error);
   });
 }
 
-// Ce qui est sur ce poste pour l'écran de bienvenue : les paquets du catalogue et le backend TensorRT.
-EnginesHere engines_here(const PlayOptions& /*options*/, const PlayerPaths& paths,
-                         const EngineCatalog& catalog, std::string_view gpu_name) {
-  EnginesHere here;
-  // L'architecture du GPU ne se lit (nvidia-smi) que s'il y a des fichiers tiers à choisir.
-  const std::string arch = catalog.vendor_files.empty()
-                               ? std::string()
-                               : effective_cuda_arch(pumped_cuda_arch(gpu_name), gpu_name);
-  for (const core::EnginePackage& package : catalog.packages) {
-    here.downloads.push_back(EngineDownload{
-        .id = package.engine,
-        .installed = installed(catalog, package),
-        .bytes = download_bytes(catalog, package, arch),
-        .needed = install_space_in(catalog, package, arch, core::engine_dir(catalog.layout, package)).peak,
-        .available = free_bytes(catalog.layout.engines),
-        .license = package.license});
-  }
-  std::error_code error;
-  for (const std::filesystem::path& backend : paths.backends) {
-    if (!std::filesystem::exists(backend, error)) continue;
-    const std::string file = backend.filename().string();
-    here.tensorrt |= file.contains("tensorrt");
-  }
-  return here;
+EnginesHere engines_here(const PlayerPaths& paths) {
+  return EnginesHere{.tensorrt = tensorrt_backend_present(paths)};
 }
 
 std::string display_name(SDL_Window* window) {

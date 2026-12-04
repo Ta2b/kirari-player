@@ -1,7 +1,6 @@
-// L'écran des moteurs (first_run.h) dans la fenêtre du lecteur : au premier lancement, avec
-// --first-run, ou rouvert pendant la lecture depuis l'encadré Moteur ; puis les moteurs cochés
-// téléchargés, settings.toml écrit. Et la bibliothèque du backend qui en découle, le moteur préféré
-// des réseaux essayé en premier (engine_switch.h).
+// L'assistant (first_run.h) dans la fenêtre du lecteur : au premier lancement, avec --first-run, ou relancé
+// pendant la lecture depuis les paramètres ; puis settings.toml écrit. Et la bibliothèque du backend qui en
+// découle, le moteur préféré des réseaux essayé en premier (engine_switch.h).
 #pragma once
 
 #include <cstddef>
@@ -12,7 +11,6 @@
 #include <vector>
 
 #include "app/play/engines/backend_library.h"
-#include "app/play/engines/engine_install.h"
 #include "app/play/live/chain.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
@@ -32,17 +30,16 @@ struct EngineScreen {
   PlayerUi& ui;
   const PlayOptions& options;
   const PlayerPaths& paths;
-  const EngineCatalog& catalog;
   std::filesystem::path engines_path;  // settings.toml
   bool restart_wizard =
       false;  // rouvert depuis les paramètres : l'assistant en entier, depuis le premier écran
 };
 
-// L'écran jusqu'à « Commencer », puis les téléchargements et settings.toml. revisit : rouvert pendant la
-// lecture (« Annuler » n'y change rien, et le moteur des réseaux choisi à l'encadré Moteur reste tant
-// qu'aucun moteur n'est ajouté). false : l'utilisateur a fermé la fenêtre.
-std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Settings& engines, bool revisit,
-                                               std::size_t& next_key, SnapshotPlan& snapshot);
+// L'assistant jusqu'à « Terminer », puis settings.toml. during_playback : relancé pendant la lecture
+// (« Annuler » n'y change rien). false : l'utilisateur a fermé la fenêtre.
+std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Settings& engines,
+                                               bool during_playback, std::size_t& next_key,
+                                               SnapshotPlan& snapshot);
 
 // L'attente entre deux images de l'écran de bienvenue (A25-15) : 16 ms tant qu'un événement vient d'arriver
 // ou qu'un essai (--keys, --snapshot) attend son heure, 250 ms après une seconde sans événement.
@@ -53,23 +50,21 @@ std::int32_t welcome_wait_ms(std::int64_t since_event_us, bool scripted);
 std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
                                                 const std::filesystem::path& data_dir, PlaySettings base);
 
-// Les bibliothèques de backend du poste, par préférence : les téléchargées d'abord, puis celles
-// livrées ou de l'arbre de construction (présentes ou non).
-std::vector<std::filesystem::path> backend_candidates(const EngineCatalog& catalog, const PlayerPaths& paths);
+// Les bibliothèques de backend livrées avec le lecteur ou de l'arbre de construction (présentes ou non).
+std::vector<std::filesystem::path> backend_candidates(const PlayerPaths& paths);
 
 // Les moteurs des réseaux dont la bibliothèque est sur le poste, pour l'encadré Moteur.
-std::vector<core::EngineId> installed_switchable(const EngineCatalog& catalog, const PlayerPaths& paths);
+std::vector<core::EngineId> installed_switchable(const PlayerPaths& paths);
 
 // La bibliothèque pour les moteurs choisis, celle du moteur préféré essayée en premier ; Vulkan
 // reste le recours (BackendLibrary::choose).
-std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const EngineCatalog& catalog,
-                                                                     const PlayerPaths& paths,
+std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const PlayerPaths& paths,
                                                                      const core::Settings& engines,
                                                                      const gpu::BackendInit& probe);
 
-// Ce que l'encadré Moteur a demandé, entre deux ouvertures de la chaîne : le moteur des réseaux
-// changé, ou l'écran des moteurs rouvert ; puis la bibliothèque rouverte (l'ancienne reste si
-// aucune ne s'ouvre) et p.notice dit le résultat. false : l'utilisateur a fermé la fenêtre.
+// Ce que les paramètres ont demandé, entre deux ouvertures de la chaîne : le moteur des réseaux changé, ou
+// l'assistant relancé ; puis la bibliothèque rouverte (l'ancienne reste si aucune ne s'ouvre) et p.notice
+// dit le résultat. false : l'utilisateur a fermé la fenêtre.
 std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange& request);
 
 // La ligne de l'onglet quand le moteur préféré a refusé ce GPU et qu'un autre le remplace ; vide sinon.

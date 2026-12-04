@@ -16,7 +16,6 @@
 
 #include "app/play/engines/backend_library.h"
 #include "app/play/engines/drba_model.h"
-#include "app/play/engines/engine_install.h"
 #include "app/play/engines/span_variants.h"
 #include "app/play/export/screenshot_saver.h"
 #include "app/play/i18n/i18n.h"
@@ -105,7 +104,6 @@ struct SnapshotPlan {
 struct Player {
   const PlayOptions& options;
   const PlayerPaths& paths;
-  const EngineCatalog& catalog;  // les moteurs téléchargeables (engines.lock)
   PlaceboScreen& screen;
   PlayerUi& ui;
   std::shared_ptr<BackendLibrary> library;

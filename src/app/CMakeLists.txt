@@ -70,11 +70,11 @@ kirari_add_module(app
     play/settings/settings_toml_lenient.cpp
     # engines/ : installer, construire et dériver les moteurs
     play/engines/backend_library.cpp play/engines/derived_model.cpp play/engines/drba_model.cpp
-    play/engines/engine_build.cpp play/engines/engine_cuda_arch.cpp play/engines/nvidia_generations.cpp play/engines/engine_downloads.cpp
-    play/engines/engine_install.cpp play/engines/engine_online.cpp play/engines/engine_retry.cpp
-    play/engines/engine_space.cpp play/engines/engine_switch.cpp play/engines/engine_tools.cpp
-    play/engines/engine_vendor.cpp play/engines/engine_versions.cpp play/engines/gmfss_model.cpp
-    play/engines/prebuilt_bundle.cpp play/engines/release_refresh.cpp play/engines/span_variants.cpp play/engines/temporal_fix_model.cpp
+    play/engines/engine_build.cpp play/engines/cuda_arch.cpp play/engines/nvidia_generations.cpp
+   
+    play/engines/engine_switch.cpp play/engines/engine_tools.cpp
+    play/engines/gmfss_model.cpp
+    play/engines/span_variants.cpp play/engines/temporal_fix_model.cpp
     # bench/ : la calibration
     play/bench/auto_bench.cpp play/bench/auto_bench_run.cpp play/bench/bench_events.cpp play/bench/bench_steps.cpp
     play/bench/machine_calibration.cpp
@@ -126,10 +126,6 @@ endforeach()
 # advapi32 et shell32. Les minidumps de plantage (crash_dump.cpp) : dbghelp.
 if(WIN32)
   target_link_libraries(kirari_app PRIVATE setupapi dxgi pdh advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32)
-endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  target_sources(kirari_app PRIVATE play/engines/engine_vendor_deb.cpp)
-  target_link_libraries(kirari_app PRIVATE kirari::dep::lzma)
 endif()
 # wp_presentation (placebo_wayland.cpp) et xdg_activation_v1 (wayland_activation.cpp, C34-15) : le code
 # client des protocoles, produit par wayland-scanner depuis third_party/wayland-protocols/.
