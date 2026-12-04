@@ -12,8 +12,8 @@
 
 namespace kirari::media {
 
-// rgba : width × height pixels, ligne par ligne sans marge ; l'alpha n'est pas écrit (PNG RGB). Écrit par core::write_atomic : un PNG à moitié
-// écrit ne reste jamais sous son nom.
+// rgba : width × height pixels, ligne par ligne sans marge ; l'alpha n'est pas écrit (PNG RGB). Écrit par
+// core::write_atomic : un PNG à moitié écrit ne reste jamais sous son nom.
 std::expected<void, Refusal> write_png(const std::filesystem::path& file, int width, int height,
                                        std::span<const std::uint8_t> rgba);
 
