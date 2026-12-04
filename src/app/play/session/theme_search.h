@@ -4,6 +4,7 @@
 // (audio/common_passage.h). Rien ne sort de la machine ; seul l'audio est décodé, en fond.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -28,18 +29,26 @@ struct EpisodeAudio {
   std::int64_t duration_us = 0;
 };
 
-// Décode la première piste audio de file (début et fin) en mono 8 kHz et en tire les empreintes. Refus :
-// fichier illisible, pas d'audio décodable, durée inconnue, Cancelled.
-std::expected<EpisodeAudio, Refusal> read_episode_audio(const std::filesystem::path& file,
-                                                        const std::stop_token& stop);
+// La lecture se retient pour ne pas gêner la vidéo : un remux de Blu-ray à 40 Mb/s fait lire près de 3 Go
+// pour onze minutes d'audio, pistes vidéo sautées comprises.
+inline constexpr std::int64_t kThemeBytesPerSecond = 24LL << 20;  // au plus 24 Mio/s depuis le disque
+inline constexpr std::int64_t kThemeHoldUs = 5'000'000;           // à l'arrêt dès qu'une image saute
+
+// Décode la première piste audio de file (début et fin) en mono 8 kHz et en tire les empreintes. late_frames
+// : le compte des images sautées ou manquées de la lecture (FrameStats) ; s'il monte, la lecture du fichier
+// s'arrête kThemeHoldUs. Refus : fichier illisible, pas d'audio décodable, durée inconnue, Cancelled.
+std::expected<EpisodeAudio, Refusal> read_episode_audio(
+    const std::filesystem::path& file, const std::stop_token& stop,
+    const std::atomic<std::int64_t>* late_frames = nullptr);
 
 struct ThemePair {
   EpisodeThemes first;
   EpisodeThemes second;
 };
 
-// L'opening et l'ending communs à deux épisodes, pour chacun d'eux.
-ThemePair compare_episodes(const EpisodeAudio& first, const EpisodeAudio& second);
+// L'opening et l'ending communs à deux épisodes, pour chacun d'eux ; rien de trouvé si stop est demandé.
+ThemePair compare_episodes(const EpisodeAudio& first, const EpisodeAudio& second,
+                           const std::stop_token& stop = {});
 
 // --- Un générique seul (animethemes.h) ---
 
@@ -49,6 +58,7 @@ inline constexpr std::int64_t kThemeAudioUs = 180'000'000;  // un générique ve
 std::expected<audio::Fingerprint, Refusal> read_theme_audio(const std::filesystem::path& file,
                                                             const std::stop_token& stop);
 // Ce générique retrouvé dans le début (opening vrai) ou la fin de l'épisode ; rien s'il n'y est pas.
-EpisodeThemes find_theme(const EpisodeAudio& episode, const audio::Fingerprint& theme, bool opening);
+EpisodeThemes find_theme(const EpisodeAudio& episode, const audio::Fingerprint& theme, bool opening,
+                         const std::stop_token& stop = {});
 
 }  // namespace kirari::app::play

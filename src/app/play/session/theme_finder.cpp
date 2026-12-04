@@ -60,19 +60,20 @@ bool complete(const EpisodeThemes& themes) {
 
 std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
                                                   const std::filesystem::path& neighbour) {
-  auto mine = read_episode_audio(file_, stop);
+  auto mine = read_episode_audio(file_, stop, &late_frames_);
   if (!mine) {
     log_channel("app")->info("génériques : {}", mine.error().detail);
     return std::nullopt;
   }
   mine_ = *mine;
-  auto theirs = read_episode_audio(neighbour, stop);
+  auto theirs = read_episode_audio(neighbour, stop, &late_frames_);
   if (!theirs) {
     log_channel("app")->info("génériques : {} ({})", theirs.error().detail,
                              core::to_utf8(neighbour.filename()));
     return std::nullopt;
   }
-  const ThemePair pair = compare_episodes(*mine, *theirs);
+  const ThemePair pair = compare_episodes(*mine, *theirs, stop);
+  if (stop.stop_requested()) return std::nullopt;
   log_channel("app")->info("génériques comparés à {} : opening {}, ending {}",
                            core::to_utf8(neighbour.filename()), span_text(pair.first.opening),
                            span_text(pair.first.ending));
@@ -115,7 +116,7 @@ bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& th
 bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal_id, int episode,
                                             EpisodeThemes& themes) {
   if (!mine_) {
-    auto mine = read_episode_audio(file_, stop);
+    auto mine = read_episode_audio(file_, stop, &late_frames_);
     if (!mine) {
       log_channel("app")->info("AnimeThemes : {}", mine.error().detail);
       return false;
@@ -148,7 +149,7 @@ void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem
       fresh = true;
     }
   }
-  if (!themes) return;
+  if (!themes || stop.stop_requested()) return;
   if (fresh)
     if (auto kept = remember_themes(store_, file_, *themes); !kept)
       log_channel("app")->warn("génériques : {}", kept.error().detail);
