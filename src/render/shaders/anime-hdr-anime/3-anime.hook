@@ -275,10 +275,10 @@ vec4 hook() {
     float rise = late ? gain / an_lift : 1.0;
     float yc = dot(c, LUMA);
     if (yc > 1e-4 && an_punch != 0.0) {
-        float pivot = 0.4 * white;
+        float an_pivot = 0.4 * white;
         float yt = yc * rise;
-        float x = yt / pivot;
-        float shaped = pivot * pow(x, 1.0 + an_punch * (x >= 1.0 ? 0.55 : 0.40));
+        float x = yt / an_pivot;
+        float shaped = an_pivot * pow(x, 1.0 + an_punch * (x >= 1.0 ? 0.55 : 0.40));
         c *= shaped / yt;
         yc *= shaped / yt;
     }
