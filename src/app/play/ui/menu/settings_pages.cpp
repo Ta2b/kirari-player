@@ -158,7 +158,7 @@ void internet_section(PlaySettings& d) {
   panel::check(
       i18n::tr("Show on Discord what I watch"), d.discord, kDefaults.discord,
       {.body = i18n::tr(
-           "Your Discord friends see \"Watching Kirari\", the series and the episode, with the time watched. "
+           "Your Discord friends see \"Watching Kirari\", the series and the episode, with the time left. "
            "The series name comes from AniList (the title read from the file name goes there), else from "
            "the file name. The Discord app must run on this computer; it is found again when it starts "
            "later. Off by default because your friends see it.")});
