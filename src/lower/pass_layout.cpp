@@ -96,12 +96,17 @@ std::vector<TensorId> coupled(const Graph& graph, const Node& node) {
   return ids;
 }
 
-// Entrée du graphe que seules des Conv lisent, et seulement comme image (kConvX) : candidate à
-// une copie Nhwc16 qui leur ouvre les variantes rapides.
+// Au-delà, la copie coûte plus que ce que la Conv y gagne : mesuré sur DistilDRBA en 1080p (RTX 4070 Ti,
+// ABBA), le bloc 0 gagne, le bloc 1 (~7 Mo, copie 0,10 ms pour 0,07 rendue) et le bloc 2 (109 canaux en 480 ×
+// 272, copie 0,39 ms pour 0,17 rendue) perdent.
+constexpr std::uint64_t kNhwcCopyMaxBytes = std::uint64_t{4} << 20U;
+
+// Entrée du graphe que seules des Conv lisent, et seulement comme image (kConvX), assez petite pour que sa
+// copie Nhwc16, qui leur ouvre les variantes rapides, se paie.
 bool conv_only_input(const Graph& graph, std::span<const std::size_t> readers, TensorId id) {
   const Tensor& t = graph.tensors[id];
   if (!t.known || t.dims.size() != 4 || t.type == DataType::I64 || t.dims[1] < kNhwcMinChannels ||
-      is_graph_output(graph, id) || readers.empty())
+      is_graph_output(graph, id) || readers.empty() || storage_bytes(t) > kNhwcCopyMaxBytes)
     return false;
   return std::ranges::all_of(readers, [&](std::size_t r) {
     const Node& node = graph.nodes[r];
