@@ -1,6 +1,7 @@
 // Recherche des génériques en fond (theme_finder.h).
 #include "app/play/session/theme_finder.h"
 
+#include <future>
 #include <utility>
 
 #include "app/play/session/animethemes.h"
@@ -71,9 +72,13 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
     log_channel("app")->info("génériques : {} ({})", why.detail, core::to_utf8(file.filename()));
     return std::nullopt;
   };
+  // Les deux fichiers se lisent en même temps, chacun sur son thread de fond : sur un SSD, deux lectures
+  // vont près de deux fois plus vite qu'une.
+  auto their_head =
+      std::async(std::launch::async, [&] { return read_episode_head(neighbour, stop, &late_frames_); });
   auto mine = read_episode_head(file_, stop, &late_frames_);
+  auto theirs = their_head.get();
   if (!mine) return failed(mine.error(), file_);
-  auto theirs = read_episode_head(neighbour, stop, &late_frames_);
   if (!theirs) return failed(theirs.error(), neighbour);
   ThemePair pair;
   compare_heads(pair, *mine, *theirs, stop);
@@ -87,11 +92,13 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   if (!pair.first.opening && !stop.stop_requested() && read_my_middle())
     complete_from_middle(pair, *mine, *theirs, *my_middle, true, stop);
   publish(pair.first, true, false);
-  if (auto tail = read_episode_tail(file_, *mine, stop, &late_frames_); !tail)
-    return failed(tail.error(), file_);
+  auto their_tail = std::async(std::launch::async,
+                               [&] { return read_episode_tail(neighbour, *theirs, stop, &late_frames_); });
+  const auto my_tail = read_episode_tail(file_, *mine, stop, &late_frames_);
+  const auto their_read = their_tail.get();
+  if (!my_tail) return failed(my_tail.error(), file_);
   mine_ = *mine;
-  if (auto tail = read_episode_tail(neighbour, *theirs, stop, &late_frames_); !tail)
-    return failed(tail.error(), neighbour);
+  if (!their_read) return failed(their_read.error(), neighbour);
   compare_tails(pair, *mine, *theirs, stop);
   if (!pair.first.ending && !stop.stop_requested() && read_my_middle())
     complete_from_middle(pair, *mine, *theirs, *my_middle, true, stop);

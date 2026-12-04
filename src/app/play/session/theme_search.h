@@ -31,7 +31,7 @@ struct EpisodeAudio {
 
 // Décode la première piste audio de file (début et fin) en mono 8 kHz et en tire les empreintes. late_frames
 // : le compte des images sautées ou manquées de la lecture (FrameStats) ; s'il monte, la lecture du fichier
-// s'arrête kReadHoldUs (audio_read.h). Refus : fichier illisible, pas d'audio décodable, durée inconnue,
+// ralentit kSlowUs (audio_read.h). Refus : fichier illisible, pas d'audio décodable, durée inconnue,
 // Cancelled.
 std::expected<EpisodeAudio, Refusal> read_episode_audio(
     const std::filesystem::path& file, const std::stop_token& stop,
