@@ -23,7 +23,6 @@
 namespace kirari::gpu::vk::net {
 
 using detail::count_of;
-using detail::dims_of;
 using detail::put;
 using detail::put_f;
 using detail::refuse_node;

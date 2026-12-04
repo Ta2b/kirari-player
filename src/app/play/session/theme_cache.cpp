@@ -2,6 +2,7 @@
 // (write_text_atomically).
 #include "app/play/session/theme_cache.h"
 
+#include <array>
 #include <charconv>
 #include <format>
 #include <fstream>

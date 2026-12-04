@@ -85,7 +85,7 @@ std::expected<void, Refusal> Lowerer::reduce(std::size_t index) {
   }
   const std::uint32_t group = each >= kReduceGroupFrom ? 1 : 0;
   emit_linear(index, *name, {x->type, y->type, mode, group}, {x->binding, y->binding, Binding{}}, push_for(1),
-              outputs * (group != 0 ? 256 : 1));
+              std::uint64_t{outputs} * (group != 0 ? 256 : 1));
   return {};
 }
 
