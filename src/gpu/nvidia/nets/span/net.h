@@ -133,9 +133,9 @@ class SpanFp8Net {
   // compile aussi pour sm 12.0 (CUDA_ARCHITECTURES « 89-real;120 »), mais ils n'y sont pas pris : le FP8
   // reste éteint sur RTX 50 tant qu'aucune mesure ne l'y a jugé.
   static bool supported_device(int major, int minor);
-  // Le SPAN FP16 natif (SpanFp8Weights::fp16) : sm 8.9 (RTX 40) et 12.0 (RTX 50), les architectures de la
+  // Le SPAN FP16 natif (SpanFp8Weights::fp16) : sm 7.5, 8.6, 8.7, 8.9 et 12.0, les architectures de la
   // bibliothèque des noyaux. Le chargement les juge sur la carte contre le calcul du processeur
-  // (span_fp8_check.h) : en 12.0, personne ne les a vus tourner.
+  // (span_fp8_check.h) : hors 8.9, personne ne les a vus tourner.
   static bool supported_fp16_device(int major, int minor);
   // La version des noyaux, écrite au reçu (étape 3.7b) : à augmenter à chaque changement de ce qu'ils
   // calculent (un paquet validé avec d'autres noyaux se revalide). 1 : état après les étapes 3.1 à 3.5 ;

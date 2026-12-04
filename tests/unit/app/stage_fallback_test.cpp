@@ -254,7 +254,9 @@ TEST_CASE("Étages : l'interpolation refusée avec l'échelle par paire revient 
 }
 
 TEST_CASE("Étages : un refus RIFE reste propre au mode de chargement", "[app][stages]") {
-  const PlaySettings regular = chain(PrecisionTier::Balanced);
+  // Le mode habituel (TensorRT et noyaux natifs) contre le mode direct, devenu le défaut.
+  PlaySettings regular = chain(PrecisionTier::Balanced);
+  regular.experimental.rife_cuda_direct = false;
   PlaySettings direct = regular;
   direct.experimental.rife_cuda_direct = true;
   StageMemory memory;

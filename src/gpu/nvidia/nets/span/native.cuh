@@ -124,11 +124,22 @@ __device__ __forceinline__ std::uint32_t smem_u32(const void* p) {
   return static_cast<std::uint32_t>(__cvta_generic_to_shared(p));
 }
 
+// Copie de 16 octets vers la mémoire partagée (zéros si !ok) : cp.async dès sm_80, chargement puis écriture
+// sur sm_75 (comme kernels/conv/conv.cuh). L'attente ne vaut que pour le fil : les appelants posent déjà le
+// __syncthreads qui suit.
 __device__ __forceinline__ void cp_async16(std::uint32_t dst, const void* src, bool ok) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
   asm volatile("cp.async.cg.shared.global [%0], [%1], 16, %2;\n" ::"r"(dst), "l"(src), "r"(ok ? 16 : 0));
+#else
+  const uint4 v = ok ? __ldg(static_cast<const uint4*>(src)) : make_uint4(0U, 0U, 0U, 0U);
+  asm volatile("st.shared.v4.u32 [%0], {%1,%2,%3,%4};\n" ::"r"(dst), "r"(v.x), "r"(v.y), "r"(v.z), "r"(v.w)
+               : "memory");
+#endif
 }
 __device__ __forceinline__ void cp_async_wait_all() {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
   asm volatile("cp.async.commit_group;\ncp.async.wait_group 0;\n" ::: "memory");
+#endif
 }
 
 __device__ __forceinline__ uint4 lds128(std::uint32_t addr) {
@@ -158,7 +169,8 @@ __device__ __forceinline__ float2 unpack_half2(std::uint32_t bits) {
   return __half22float2(v);
 }
 
-// Accumulateur d'une tuile m16n8 : 2 mots (4 demi-flottants) en f16, 4 flottants en f32.
+// Accumulateur d'une tuile m16n8 : 2 mots (4 demi-flottants) en f16, 4 flottants en f32. sm_80 et après :
+// mma m16n8k16 ; sm_75 (Turing) : deux m16n8k8 (a0 a1 / b0 : k 0-7 ; a2 a3 / b1 : k 8-15), mêmes fragments.
 template <Acc A>
 struct Frag;
 template <>
@@ -166,9 +178,18 @@ struct Frag<Acc::kF16> {
   std::uint32_t r[2];
   __device__ __forceinline__ void clear() { r[0] = r[1] = 0U; }
   __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
     asm("mma.sync.aligned.m16n8k16.row.col.f16.f16.f16.f16 {%0,%1}, {%2,%3,%4,%5}, {%6,%7}, {%0,%1};\n"
         : "+r"(r[0]), "+r"(r[1])
         : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b0), "r"(b1));
+#else
+    asm("mma.sync.aligned.m16n8k8.row.col.f16.f16.f16.f16 {%0,%1}, {%2,%3}, {%4}, {%0,%1};\n"
+        : "+r"(r[0]), "+r"(r[1])
+        : "r"(a[0]), "r"(a[1]), "r"(b0));
+    asm("mma.sync.aligned.m16n8k8.row.col.f16.f16.f16.f16 {%0,%1}, {%2,%3}, {%4}, {%0,%1};\n"
+        : "+r"(r[0]), "+r"(r[1])
+        : "r"(a[2]), "r"(a[3]), "r"(b1));
+#endif
   }
   // h = 0 : ligne g, colonnes 2t et 2t + 1 ; h = 1 : ligne g + 8.
   __device__ __forceinline__ float2 pair(int h) const { return unpack_half2(r[h]); }
@@ -178,10 +199,19 @@ struct Frag<Acc::kF32> {
   float r[4];
   __device__ __forceinline__ void clear() { r[0] = r[1] = r[2] = r[3] = 0.F; }
   __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
     asm("mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, "
         "{%0,%1,%2,%3};\n"
         : "+f"(r[0]), "+f"(r[1]), "+f"(r[2]), "+f"(r[3])
         : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b0), "r"(b1));
+#else
+    asm("mma.sync.aligned.m16n8k8.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5}, {%6}, {%0,%1,%2,%3};\n"
+        : "+f"(r[0]), "+f"(r[1]), "+f"(r[2]), "+f"(r[3])
+        : "r"(a[0]), "r"(a[1]), "r"(b0));
+    asm("mma.sync.aligned.m16n8k8.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5}, {%6}, {%0,%1,%2,%3};\n"
+        : "+f"(r[0]), "+f"(r[1]), "+f"(r[2]), "+f"(r[3])
+        : "r"(a[2]), "r"(a[3]), "r"(b1));
+#endif
   }
   __device__ __forceinline__ float2 pair(int h) const { return make_float2(r[2 * h], r[2 * h + 1]); }
 };
