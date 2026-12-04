@@ -59,10 +59,11 @@ struct Wizard {
   bool online_themes = false;  // compléter avec AniSkip et AnimeThemes (le titre part sur le réseau)
   bool autoplay_next = true;   // l'épisode suivant à la fin
   // Votre image : des goûts, pas des modèles ni des crans.
-  bool sharper = true;   // agrandissement (SPAN, ou Anime4K sur une petite carte)
-  bool smoother = true;  // interpolation jusqu'à la fréquence de l'écran
-  bool steadier = true;  // TemporalFix
-  bool hdr = true;       // grade HDR anime, quand l'écran est en HDR
+  bool sharper = true;         // agrandissement (SPAN, ou Anime4K sur une petite carte)
+  bool natural_lines = false;  // le tracé d'AnimeJaNai : naturel, ou Sharp1 (le défaut)
+  bool smoother = true;        // interpolation jusqu'à la fréquence de l'écran
+  bool steadier = true;        // TemporalFix
+  bool hdr = true;             // grade HDR anime, quand l'écran est en HDR
   // Confort.
   AccentColor accent = AccentColor::Cyan;
   bool reduce_motion = false;

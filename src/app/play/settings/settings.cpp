@@ -711,8 +711,9 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
   // la hauteur de travail réduit encore l'image, sans SPAN à recharger (C22-05).
   const bool upscaling = running.upscale || wanted.upscale;
   if (running.upscale != wanted.upscale ||
-      (upscaling && (running.model != wanted.model || running.restore_lines != wanted.restore_lines ||
-                     running.work_height != wanted.work_height)))
+      (upscaling &&
+       (running.model != wanted.model || running.restore_lines != wanted.restore_lines ||
+        running.natural_lines != wanted.natural_lines || running.work_height != wanted.work_height)))
     reopen.emplace_back(upscale_reason(wanted));
   else if (running.work_height != wanted.work_height)
     reopen.emplace_back(i18n::tr("the working resolution changes"));

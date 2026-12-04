@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -13,6 +14,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/tracks.h"
+#include "app/play/settings/paths.h"
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -148,7 +150,30 @@ void application_advanced(PlaySettings& d, FolderField& screenshots) {
                "in your Pictures."));
 }
 
-bool reset_section(PlaySettings& draft) {
+namespace {
+
+// Les réglages que l'assistant a trouvés en commençant (engine_screen.cpp les copie) : un clic les reprend,
+// la langue de l'interface comprise. Rien sans copie (premier lancement, ou jamais relancé).
+bool before_wizard(PlaySettings& draft, const std::filesystem::path& settings_dir) {
+  if (settings_dir.empty()) return false;
+  const std::filesystem::path copy = paths::play_before_wizard(settings_dir);
+  std::error_code missing;
+  if (!std::filesystem::is_regular_file(copy, missing)) return false;
+  const bool chosen = ImGui::Button(i18n::tr("Restore the settings from before the assistant"));
+  panel::tip(i18n::tr("Restore the settings from before the assistant"),
+             i18n::tr("Puts back every setting as it was when the assistant last started, and undoes what "
+                      "it chose. The calibration it measured stays for the Auto preset."),
+             panel::Apply::Reload);
+  if (!chosen) return false;
+  auto before = peek_settings(copy);
+  if (!before) return false;
+  draft = std::move(*before);
+  return true;
+}
+
+}  // namespace
+
+bool reset_section(PlaySettings& draft, const std::filesystem::path& settings_dir) {
   bool reset_all = false;
   section(i18n::tr("All settings"));
   // Une confirmation avant de tout perdre (A23-05) : le premier clic demande, le second réinitialise.
@@ -174,7 +199,7 @@ bool reset_section(PlaySettings& draft) {
     ImGui::SameLine();
     if (ImGui::Button(i18n::tr("Keep my settings"))) storage->SetBool(asking_id, false);
   }
-  return reset_all;
+  return before_wizard(draft, settings_dir) || reset_all;
 }
 
 void statistics_page(PlaySettings& d) {

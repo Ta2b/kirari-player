@@ -87,6 +87,14 @@ void use_rife(ChainSettings& out, const ChainSettings& settings, const Machine& 
     out.rife_model = std::string(nearest_rife_model(machine.explored_rife_model));
 }
 
+// AnimeJaNai tel qu'entraîné à la place de sa variante Sharp1, même coût ; vide (le modèle par défaut du
+// lecteur, Sharp1 Performance) : Performance. Les autres modèles restent.
+std::string_view natural_variant(std::string_view model) {
+  if (model.empty() || model == kSpanCatalogue[3]) return kSpanCatalogue[1];
+  if (model == kSpanCatalogue[2]) return kSpanCatalogue[0];
+  return model;
+}
+
 // Les modèles légers des deux tranches du bas, une fois admis (kLightSpanInAuto) : le plus léger (C4F16, 16
 // canaux) pour la plus faible, C4F32 au-dessus. Le banc peut les échanger ou les égaler s'il mesure autre
 // chose.
@@ -105,6 +113,7 @@ void set_span(ChainSettings& out, Tier level, int work) {
   if (kLightSpanInAuto && economy) out.model = std::string(kEconomySpanModel);
   if (kLightSpanInAuto && level == Tier::Fast) out.model = std::string(kLightTierSpanModel);
   if (kAnime4kInAuto && economy) out.model = std::string(kAnime4kFast);
+  if (out.natural_lines) out.model = std::string(natural_variant(out.model));
 }
 
 // La résolution de travail du niveau, avant l'exploration et la source. Qualité et Ultra : la source telle

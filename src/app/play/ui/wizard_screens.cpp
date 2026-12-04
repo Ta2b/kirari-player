@@ -2,6 +2,7 @@
 // (docs/menu-et-infobulles.md : ce que ça fait, ce qu'on voit, la recommandation).
 #include "app/play/ui/wizard_screens.h"
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -85,6 +86,20 @@ void draw_picture(Wizard& wizard) {
   wish(i18n::tr("Sharper picture"), wizard.sharper,
        i18n::tr("Redraws the video at twice its size: firm lines and less blur on a big screen. "
                 "Recommended: on."));
+  if (wizard.sharper) {
+    ImGui::Indent();
+    const std::array<const char*, 2> names{i18n::tr("Natural"), i18n::tr("Sharper")};
+    int chosen = wizard.natural_lines ? 0 : 1;
+    if (panel::segmented(i18n::tr("Lines"), chosen, 1, names)) wizard.natural_lines = chosen == 0;
+    const std::array<panel::ChoiceLine, 2> lines{{
+        {.name = i18n::tr("Natural"), .text = i18n::tr("AnimeJaNai as trained: natural lines.")},
+        {.name = i18n::tr("Sharper"),
+         .text = i18n::tr("Crisper lines, a little harsher; a matter of taste. Recommended.")},
+    }};
+    panel::tip(i18n::tr("Lines"), i18n::tr("How the sharper picture draws lines. Both cost the same."),
+               panel::Apply::Live, {}, lines);
+    ImGui::Unindent();
+  }
   wish(i18n::tr("Smoother motion"), wizard.smoother,
        i18n::tr("Adds frames in between, up to the rate of the display: pans and movement flow. Some "
                 "prefer anime at its own rhythm. Recommended: on."));
@@ -162,7 +177,7 @@ void draw_result(const FirstRunView& view, const Wizard& wizard) {
   section(i18n::tr("Your settings"));
   const auto result = view.bench && !skipped(wizard, WizardStep::Bench) ? view.bench->result() : std::nullopt;
   if (result && *result) {
-    for (const StageVerdict& stage : stage_verdicts(wizard, **result)) {
+    for (const StageVerdict& stage : stage_verdicts(wizard, **result, view.bench->flicker_dropped())) {
       ImGui::TextColored(stage.kept ? panel::kGood : panel::kWarn, "%s",
                          stage.kept ? i18n::tr("Kept") : i18n::tr("Removed"));
       ImGui::SameLine();

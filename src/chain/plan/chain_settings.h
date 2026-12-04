@@ -130,6 +130,9 @@ struct ChainSettings {
   // SPAN, qui corrige le flou des traits pour quatre fois moins de calcul. Coupé : une telle source garde
   // tout son détail et SPAN ne la touche pas.
   bool restore_lines = true;
+  // Le tracé d'AnimeJaNai que les préréglages prennent : Sharp1 (net, le défaut) ou tel qu'entraîné
+  // (naturel). Personnalisé suit model tel quel.
+  bool natural_lines = false;
   std::string model;  // fichier ONNX de SPAN (nom seul) ; vide : celui du lecteur actuel
   // La stabilisation temporelle avant SPAN (temporal_fix.h) ; éteinte par défaut. L'Auto n'y touche pas.
   // Recharge la chaîne.
