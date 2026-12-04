@@ -48,12 +48,16 @@ constexpr bool overlay_flowing(bool paused, std::int64_t last_fresh_us, std::int
 inline constexpr std::int64_t kOverlayGuardPeriods = 2;
 
 // Le changement attend : la lecture coule, et l'image suivante (la dernière neuve plus la période de sortie)
-// est à moins de la garde, ou en retard. Sans période connue, il attend tant que la lecture coule.
+// est à moins de la garde, ou en retard d'au plus une période d'écran. Plus en retard, la chaîne ne tient
+// pas son rythme : attendre ne protège plus aucun vblank et l'interface prendrait celui de la chaîne (le
+// menu suivait la souris à 10 images par seconde sous un GPU saturé). Sans période connue, il attend tant
+// que la lecture coule.
 constexpr bool overlay_holds(bool paused, std::int64_t last_fresh_us, std::int64_t now_us,
                              std::int64_t output_period_us, std::int64_t display_period_us) {
   if (!overlay_flowing(paused, last_fresh_us, now_us)) return false;
   if (output_period_us <= 0 || display_period_us <= 0) return true;
-  return now_us > last_fresh_us + output_period_us - kOverlayGuardPeriods * display_period_us;
+  const std::int64_t next = last_fresh_us + output_period_us;
+  return now_us > next - kOverlayGuardPeriods * display_period_us && now_us <= next + display_period_us;
 }
 
 }  // namespace kirari::app::play
