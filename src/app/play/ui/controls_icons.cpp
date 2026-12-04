@@ -152,7 +152,7 @@ void icon_play_pause(const Pen& pen, ImVec2 c, float size, float shape) {
   fill_rounded(pen, right, 1.5F * u, white(pen.opacity));
 }
 
-void icon_volume(const Pen& pen, ImVec2 c, float size, float volume, bool muted) {
+void icon_volume(const Pen& pen, ImVec2 c, float size, float volume, float muted, float reach) {
   const float u = size / 24.0F;
   const ImU32 color = white(pen.opacity);
   const float stroke = stroke_of(size);
@@ -162,17 +162,26 @@ void icon_volume(const Pen& pen, ImVec2 c, float size, float volume, bool muted)
                                       at(c, 0.0F, -8.0F * u),      at(c, 0.0F, 8.0F * u),
                                       at(c, -5.0F * u, 3.5F * u),  at(c, -9.0F * u, 3.5F * u)};
   fill_rounded(pen, speaker, 2.0F * u, color);
-  if (muted || volume <= 0.0F) {
-    line_rounded(pen, at(c, 4.0F * u, -3.5F * u), at(c, 10.0F * u, 3.5F * u), stroke, color);
-    line_rounded(pen, at(c, 4.0F * u, 3.5F * u), at(c, 10.0F * u, -3.5F * u), stroke, color);
-    return;
+  // Couper : les ondes se resserrent et s'effacent pendant que la croix se trace depuis son centre.
+  const float cross = std::clamp(muted, 0.0F, 1.0F);
+  if (cross > 0.01F) {
+    const ImVec2 mid = at(c, 7.0F * u, 0.0F);
+    const float h = 3.0F * u * cross;
+    const ImU32 ink = white(pen.opacity * std::min(1.0F, cross * 1.5F));
+    line_rounded(pen, at(mid, -h, -h * 7.0F / 6.0F), at(mid, h, h * 7.0F / 6.0F), stroke, ink);
+    line_rounded(pen, at(mid, -h, h * 7.0F / 6.0F), at(mid, h, -h * 7.0F / 6.0F), stroke, ink);
   }
+  const float waves = 1.0F - cross;
+  if (waves < 0.01F || volume <= 0.0F) return;
   constexpr float kArc = 0.8F;  // demi-angle des ondes, en radians
-  arc_rounded(pen, at(c, 0.5F * u, 0.0F), 4.5F * u, -kArc, kArc, stroke, color);
-  if (volume > 0.5F) arc_rounded(pen, at(c, 0.5F * u, 0.0F), 8.5F * u, -kArc, kArc, stroke, color);
+  const ImU32 wave = white(pen.opacity * waves);
+  const float shrink = 0.6F + 0.4F * waves;
+  arc_rounded(pen, at(c, 0.5F * u, 0.0F), (4.5F + reach * 0.5F) * u * shrink, -kArc, kArc, stroke, wave);
+  if (volume > 0.5F)
+    arc_rounded(pen, at(c, 0.5F * u, 0.0F), (8.5F + reach) * u * shrink, -kArc, kArc, stroke, wave);
 }
 
-void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave) {
+void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave, float spread) {
   // Quatre équerres aux bras égaux aux coins d'un cadre de 18 × 15 unités : des bras inégaux (5 et 3,75)
   // faisaient paraître l'icône étirée, comme une image déformée, quel que soit le cadre.
   const float u = size / 24.0F;
@@ -184,11 +193,13 @@ void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave) {
       {{-1.0F, -1.0F}, {1.0F, -1.0F}, {1.0F, 1.0F}, {-1.0F, 1.0F}}};
   for (const auto& [sx, sy] : kCorners) {
     std::array<ImVec2, 3> points{};
+    // Le long de la diagonale du coin, dans le sens où pointe l'équerre.
+    const float push = (leave ? -spread : spread) * u * 0.75F;
     if (leave) {  // les équerres tournées vers le centre
-      const ImVec2 elbow = at(c, sx * (hx - arm), sy * (hy - arm));
+      const ImVec2 elbow = at(c, sx * (hx - arm + push), sy * (hy - arm + push));
       points = {at(elbow, sx * arm, 0.0F), elbow, at(elbow, 0.0F, sy * arm)};
     } else {
-      const ImVec2 elbow = at(c, sx * hx, sy * hy);
+      const ImVec2 elbow = at(c, sx * (hx + push), sy * (hy + push));
       points = {at(elbow, 0.0F, -sy * arm), elbow, at(elbow, -sx * arm, 0.0F)};
     }
     stroke_rounded(pen, points, 2.5F * u, stroke, white(pen.opacity));
@@ -211,7 +222,7 @@ void icon_subtitles(const Pen& pen, ImVec2 c, float size, bool on) {
 }
 
 // Un globe (langues de la piste audio) : cercle, méridien et équateur, au trait des autres icônes.
-void icon_audio_track(const Pen& pen, ImVec2 c, float size) {
+void icon_audio_track(const Pen& pen, ImVec2 c, float size, float turn) {
   const float u = size / 24.0F;
   // 10 unités de rayon : un contour fin de 17 unités paraissait plus petit que les autres icônes.
   const float r = 10.0F * u;
@@ -219,11 +230,19 @@ void icon_audio_track(const Pen& pen, ImVec2 c, float size) {
   const float stroke = stroke_of(size);
   pen.list->AddCircle(c, r, color, 32, stroke);
   line_rounded(pen, at(c, -r, 0.0F), at(c, r, 0.0F), stroke, color);
-  pen.list->AddEllipse(c, {r * 0.42F, r}, color, 0.0F, 24, stroke);
+  // Le méridien d'un globe qui tourne : vu de face à la longitude phi, une ellipse de demi-largeur
+  // r × |sin phi| ; 0,42 au repos.
+  const float phi = std::asin(0.42F) + turn;
+  const float half = r * std::abs(std::sin(phi));
+  if (half > stroke * 0.5F) {
+    pen.list->AddEllipse(c, {half, r}, color, 0.0F, 24, stroke);
+  } else {
+    line_rounded(pen, at(c, 0.0F, -r), at(c, 0.0F, r), stroke, color);
+  }
 }
 
 // Une roue dentée au trait : huit dents trapézoïdales sur un anneau et un moyeu, dans le carré des autres.
-void icon_gear(const Pen& pen, ImVec2 c, float size) {
+void icon_gear(const Pen& pen, ImVec2 c, float size, float angle) {
   const float u = size / 24.0F;
   const ImU32 color = white(pen.opacity);
   constexpr int kTeeth = 8;
@@ -233,7 +252,7 @@ void icon_gear(const Pen& pen, ImVec2 c, float size) {
   const float outer = 9.5F * u;
   std::array<ImVec2, static_cast<std::size_t>(kTeeth) * 4> outline{};
   for (int i = 0; i < kTeeth; ++i) {
-    const float mid = static_cast<float>(i) * kStep;
+    const float mid = static_cast<float>(i) * kStep + angle;
     // Le pied de la dent un peu plus large que sa tête : le profil d'un engrenage, pas d'une étoile.
     const std::array<std::pair<float, float>, 4> corners{{{inner, mid - kStep * 0.24F},
                                                           {outer, mid - kStep * 0.15F},

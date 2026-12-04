@@ -18,6 +18,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/chapters.h"
+#include "app/play/ui/button_motion.h"
 #include "app/play/ui/motion.h"
 #include "core/frame.h"
 #include "core/messages.h"
@@ -171,8 +172,13 @@ class Controls {
   // d'interface (kUiFrameUs), sinon l'animation suit le rythme de la vidéo, ou 30 Hz en pause.
   bool animating(std::int64_t now_us, bool paused) const;
 
+  // Les ressorts des boutons de la barre, d'une image à l'autre (button_motion.h).
+  ButtonMotions& buttons() { return buttons_; }
+
  private:
   bool fading_in(std::int64_t now_us) const;
+
+  ButtonMotions buttons_;
 
   std::optional<std::int64_t> active_at_;  // dernière activité ; rien : jamais montrée
   std::int64_t shown_since_ = 0;           // début du fondu d'apparition

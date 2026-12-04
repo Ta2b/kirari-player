@@ -6,12 +6,14 @@
 #include <cfloat>
 #include <cmath>
 #include <format>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include "app/play/i18n/french_text.h"
 #include "app/play/i18n/i18n.h"
@@ -20,6 +22,7 @@
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
+#include "app/play/ui/window_motion.h"
 #include "core/keys.h"
 
 namespace kirari::app::play {
@@ -84,17 +87,43 @@ void track_popup(const char* id, const char* heading, const std::vector<TrackEnt
   ImGui::EndPopup();
 }
 
-// Bouton rond invisible : un disque clair au survol ; true au clic.
-bool round_button(const Pen& pen, const char* id, ImVec2 center, float size) {
+// Bouton rond invisible : au survol, un disque clair qui grandit depuis le centre, un rien élastique ; à
+// l'appui, il fonce et l'icône se tasse (swell). Rend le geste du bouton, clicked au clic.
+ButtonMotion& round_button(Controls& controls, const Pen& pen, const char* id, ImVec2 center, float size,
+                           std::int64_t now_us) {
   ImGui::SetCursorScreenPos({center.x - size * 0.5F, center.y - size * 0.5F});
   const bool pressed = ImGui::InvisibleButton(id, {size, size});
-  if (ImGui::IsItemHovered() || ImGui::IsItemActive())
-    pen.list->AddCircleFilled(center, size * 0.44F, white(0.16F * pen.opacity));
-  return pressed;
+  ButtonMotion& m =
+      controls.buttons().follow(ImGui::GetItemID(), ImGui::IsItemHovered(), ImGui::IsItemActive(), pressed,
+                                ImGui::GetIO().DeltaTime, now_us);
+  const float lit = std::clamp(m.hover.value, 0.0F, 1.2F);
+  const float alpha = 0.14F * std::min(lit, 1.0F) + 0.10F * std::clamp(m.press.value, 0.0F, 1.0F);
+  if (alpha > 0.004F)
+    pen.list->AddCircleFilled(center, size * 0.44F * (0.45F + 0.55F * lit), white(alpha * pen.opacity));
+  return m;
+}
+
+// Les bulles de la barre se posent au-dessus de leur bouton, centrées, comme chez YouTube : sous le pointeur,
+// où ImGui les met, le bas de l'écran les repoussait sur l'icône, qu'elles couvraient à moitié.
+// Près d'un bord, la bulle s'aligne sur le bouton plutôt que de déborder de l'écran.
+void above_item() {
+  const ImVec2 min = ImGui::GetItemRectMin();
+  const ImVec2 max = ImGui::GetItemRectMax();
+  const float width = ImGui::GetIO().DisplaySize.x;
+  const float middle = (min.x + max.x) * 0.5F;
+  const float y = min.y - ImGui::GetFontSize() * 0.25F;
+  if (middle > width * 0.8F) {
+    ImGui::SetNextWindowPos({max.x, y}, ImGuiCond_Always, {1.0F, 1.0F});
+  } else if (middle < width * 0.2F) {
+    ImGui::SetNextWindowPos({min.x, y}, ImGuiCond_Always, {0.0F, 1.0F});
+  } else {
+    ImGui::SetNextWindowPos({middle, y}, ImGuiCond_Always, {0.5F, 1.0F});
+  }
 }
 
 void tooltip(std::string_view text) {
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
+  above_item();
   const std::string shown = french_spaces(text);  // « : », « % » ne passent pas seuls en début de ligne
   ImGui::SetTooltip("%s", shown.c_str());
 }
@@ -102,6 +131,7 @@ void tooltip(std::string_view text) {
 // La roue : sa bulle dit aussi l'étape retirée, coupée en lignes lisibles.
 void gear_tooltip(std::string_view chain_note, float scale) {
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
+  above_item();
   ImGui::BeginTooltip();
   ImGui::TextUnformatted(i18n::tr("Settings (p)"));
   if (!chain_note.empty()) {
@@ -122,12 +152,21 @@ void warn_dot(const Pen& pen, ImVec2 c) {
   pen.list->AddCircleFilled(c, r, IM_COL32(255, 194, 102, static_cast<int>(255 * pen.opacity)));
 }
 
-// La roue des réglages, avec son témoin quand la chaîne a perdu une étape.
-void gear_button(const Pen& pen, std::string_view chain_note, ImVec2 c, float row, float icon,
-                 std::vector<Input>& actions) {
-  if (round_button(pen, "##settings", c, row)) actions.emplace_back(ToggleSettings{});
+// La roue des réglages, avec son témoin quand la chaîne a perdu une étape. Elle tourne d'un quart de tour
+// quand le pointeur entre (huit dents : elle revient à son dessin), d'un tour entier au clic, chaque fois sur
+// la courbe d'élan : un départ lent, une forte accélération, une arrivée amortie.
+void gear_button(Controls& controls, const Pen& pen, std::string_view chain_note, ImVec2 c, float row,
+                 float icon, std::int64_t now_us, std::vector<Input>& actions) {
+  constexpr float kPi = std::numbers::pi_v<float>;
+  ButtonMotion& m = round_button(controls, pen, "##settings", c, row, now_us);
+  if (m.clicked) {
+    actions.emplace_back(ToggleSettings{});
+    m.spin(2.0F * kPi, 900'000, now_us);
+  } else if (m.entered) {
+    m.spin(kPi / 2.0F, 650'000, now_us);
+  }
   gear_tooltip(chain_note, pen.scale);
-  icon_gear(pen, c, icon);
+  icon_gear(pen, c, icon * m.swell(), m.turn(now_us));
   if (!chain_note.empty()) warn_dot(pen, {c.x + icon * 0.42F, c.y - icon * 0.42F});
 }
 
@@ -361,40 +400,50 @@ void draw_chapter_marks(const Pen& pen, const ControlsView& view, ImVec2 span, f
 
 // ⏮ ‹ ⏯ › ⏭ : les chapitres collés à la lecture, les épisodes voisins du dossier autour d'eux. Chacun n'est
 // là que s'il sert (des chapitres, un épisode avant ou après). Rend l'abscisse du bouton suivant.
-float draw_transport(const Controls& controls, const ControlsView& view, const UiLook& look, const Pen& pen,
+// Les flèches se penchent vers où elles mènent, au survol et plus fort à l'appui ; la lecture enfle et se
+// tasse sous le doigt.
+float draw_transport(Controls& controls, const ControlsView& view, const UiLook& look, const Pen& pen,
                      ImVec2 at, float icon, std::int64_t now_us, std::vector<Input>& actions) {
   const float row = kRow * pen.scale;
   float x = at.x;
   const float cy = at.y;
   const bool chaptered = !view.chapters.empty();
   const auto button = [&](const char* id, auto&& draw, std::string_view tip, Input action) {
-    if (round_button(pen, id, {x, cy}, row)) actions.push_back(std::move(action));
+    const ButtonMotion& m = round_button(controls, pen, id, {x, cy}, row, now_us);
+    if (m.clicked) actions.push_back(std::move(action));
     tooltip(tip);
-    draw();
+    draw(m);
     x += row;
+  };
+  const auto lean = [&](const ButtonMotion& m, int direction) {
+    const float by = (2.0F * m.hover.value + 2.5F * m.press.value) * pen.scale;
+    return ImVec2(x + (direction < 0 ? -by : by), cy);
   };
   if (!look.previous_episode.empty())
     button(
-        "##episode_back", [&] { icon_episode(pen, {x, cy}, icon, -1); },
+        "##episode_back",
+        [&](const ButtonMotion& m) { icon_episode(pen, lean(m, -1), icon * m.swell(), -1); },
         i18n::tr("Start of the episode, then the previous one (Shift+N)"),
         StepEpisode{.direction = -1, .restart_first = true});
   if (chaptered)
     button(
-        "##chapter_back", [&] { icon_chevron(pen, {x, cy}, icon, -1); },
+        "##chapter_back",
+        [&](const ButtonMotion& m) { icon_chevron(pen, lean(m, -1), icon * m.swell(), -1); },
         i18n::tr("Previous chapter (Page Down)"), StepChapter{.direction = -1});
   button(
       "##play",
-      [&] {
-        icon_play_pause(pen, {x, cy}, kPlayIcon * pen.scale, controls.play_pause_shape(now_us, view.paused));
+      [&](const ButtonMotion& m) {
+        icon_play_pause(pen, {x, cy}, kPlayIcon * pen.scale * m.swell(),
+                        controls.play_pause_shape(now_us, view.paused));
       },
       pause_tooltip(view.paused), Command{cmd::TogglePause{}});
   if (chaptered)
     button(
-        "##chapter_next", [&] { icon_chevron(pen, {x, cy}, icon, 1); }, i18n::tr("Next chapter (Page Up)"),
-        StepChapter{.direction = 1});
+        "##chapter_next", [&](const ButtonMotion& m) { icon_chevron(pen, lean(m, 1), icon * m.swell(), 1); },
+        i18n::tr("Next chapter (Page Up)"), StepChapter{.direction = 1});
   if (!look.next_episode.empty())
     button(
-        "##episode_next", [&] { icon_episode(pen, {x, cy}, icon, 1); },
+        "##episode_next", [&](const ButtonMotion& m) { icon_episode(pen, lean(m, 1), icon * m.swell(), 1); },
         i18n::tr_format("Next episode (N): {}", look.next_episode), StepEpisode{.direction = 1});
   return x;
 }
@@ -423,6 +472,59 @@ void draw_clock(const ControlsView& view, const UiLook& look, const Pen& pen, Im
   }
   pen.list->AddText(ImGui::GetFont(), font_size, {at.x, at.y - clock_size.y * 0.5F},
                     white(0.95F * pen.opacity), clock.c_str());
+}
+
+// Le bouton du son et son curseur : la croix se trace quand on coupe, les ondes s'écartent au survol ; le
+// curseur s'épaissit et sa poignée grossit au ressort. Rend l'abscisse de la fin du curseur.
+float draw_volume(Controls& controls, const Pen& pen, ImVec2 at, float icon, ImVec2 span, std::int64_t now_us,
+                  std::vector<Input>& actions) {
+  const ImGuiIO& io = ImGui::GetIO();
+  const float s = pen.scale;
+  const float opacity = pen.opacity;
+  const float row = kRow * s;
+  const float x = at.x;
+  const float cy = at.y;
+  const float x0 = span.x;
+  const float x1 = span.y;
+  {
+    ButtonMotion& m = round_button(controls, pen, "##mute", {x, cy}, row, now_us);
+    if (m.clicked) actions.emplace_back(ToggleMute{});
+    tooltip(controls.muted() ? i18n::tr("Unmute (m)") : i18n::tr("Mute (m)"));
+    const bool silent = controls.muted() || controls.volume() <= 0.0F;
+    const float muted = m.toggle.step(silent ? 1.0F : 0.0F, io.DeltaTime, 320.0F, 0.7F);
+    icon_volume(pen, {x, cy}, icon * m.swell(), controls.volume(), muted, 1.5F * m.hover.value);
+  }
+
+  const float vx0 = x + row * 0.5F + 2.0F * s;
+  const float vw = kVolumeWidth * s;
+  ImGui::SetCursorScreenPos({vx0, cy - row * 0.5F});
+  ImGui::InvisibleButton("##volume", {vw, row});
+  if (ImGui::IsItemActive()) {
+    const float wanted = std::clamp((io.MousePos.x - vx0) / vw, 0.0F, 1.0F) * kMaxVolume;
+    if (std::abs(wanted - controls.volume()) > 0.004F || controls.muted())
+      actions.emplace_back(Command{controls.set_volume(wanted)});
+  }
+  const bool volume_lit = ImGui::IsItemHovered() || ImGui::IsItemActive();
+  const ButtonMotion& volume_feel = controls.buttons().follow(
+      ImGui::GetItemID(), volume_lit, ImGui::IsItemActive(), false, io.DeltaTime, now_us);
+  const float level = controls.muted() ? 0.0F : controls.volume() / kMaxVolume;
+  const float track = (3.0F + std::max(volume_feel.hover.value, 0.0F)) * s;
+  pen.list->AddRectFilled({vx0, cy - track * 0.5F}, {vx0 + vw, cy + track * 0.5F}, white(0.3F * opacity),
+                          track * 0.5F);
+  pen.list->AddRectFilled({vx0, cy - track * 0.5F}, {vx0 + vw * level, cy + track * 0.5F}, white(opacity),
+                          track * 0.5F);
+  const float unity = vx0 + vw / kMaxVolume;  // repère des 100 %
+  pen.list->AddLine({unity, cy - 5.0F * s}, {unity, cy + 5.0F * s}, white(0.45F * opacity), 1.0F * s);
+  pen.list->AddCircleFilled({vx0 + vw * level, cy},
+                            (5.5F + 1.5F * volume_feel.hover.value + 1.5F * volume_feel.press.value) * s,
+                            white(opacity));
+  if (volume_lit) {
+    const std::string percent = controls.muted()
+                                    ? std::string(i18n::tr("Muted"))
+                                    : std::format("{} %", std::lround(controls.volume() * 100.0F));
+    bubble(pen, vx0 + vw * level, cy - 12.0F * s, percent, x0, x1);
+  }
+  return vx0 + vw;
 }
 
 }  // namespace
@@ -497,7 +599,11 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     }
     const double played = controls.drag_fraction().value_or(fraction_of(view.position_us, view.duration_us));
     const bool lit = (bar_hovered || bar_active) && seekable;
-    const float thick = (lit ? 6.0F : 3.5F) * s;
+    // La barre s'épaissit et sa poignée sort d'un point, au ressort ; elle grossit encore pendant qu'on la
+    // tire.
+    const ButtonMotion& seek_feel = controls.buttons().follow(
+        ImGui::GetID("##seek"), lit, bar_active && seekable, false, io.DeltaTime, now_us);
+    const float thick = (3.5F + 2.5F * std::max(seek_feel.hover.value, 0.0F)) * s;
     const float xp = x0 + static_cast<float>(played) * (x1 - x0);
     pen.list->AddRectFilled({x0, bar_y - thick * 0.5F}, {x1, bar_y + thick * 0.5F}, white(0.28F * opacity),
                             thick * 0.5F);
@@ -510,8 +616,9 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     pen.list->AddRectFilled({x0, bar_y - thick * 0.5F}, {std::max(xp, x0 + thick), bar_y + thick * 0.5F},
                             accent(opacity), thick * 0.5F);
     draw_chapter_marks(pen, view, {x0, x1}, bar_y, thick);
+    if (const float knob = (7.5F * seek_feel.hover.value + 2.0F * seek_feel.press.value) * s; knob > 0.5F)
+      pen.list->AddCircleFilled({xp, bar_y}, knob, accent(opacity));
     if (lit) {
-      pen.list->AddCircleFilled({xp, bar_y}, 7.5F * s, accent(opacity));
       const double shown = controls.dragging() ? played : pointer;
       const std::int64_t shown_us = time_at(shown, view.duration_us);
       std::string text = format_clock(shown_us, view.duration_us);
@@ -529,71 +636,54 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     const float icon = kIcon * s;
     float x = pad + row * 0.5F;
     x = draw_transport(controls, view, look, pen, {x, cy}, icon, now_us, actions);
-    if (round_button(pen, "##mute", {x, cy}, row)) actions.emplace_back(ToggleMute{});
-    tooltip(controls.muted() ? i18n::tr("Unmute (m)") : i18n::tr("Mute (m)"));
-    icon_volume(pen, {x, cy}, icon, controls.volume(), controls.muted());
-
-    const float vx0 = x + row * 0.5F + 2.0F * s;
-    const float vw = kVolumeWidth * s;
-    ImGui::SetCursorScreenPos({vx0, cy - row * 0.5F});
-    ImGui::InvisibleButton("##volume", {vw, row});
-    if (ImGui::IsItemActive()) {
-      const float wanted = std::clamp((io.MousePos.x - vx0) / vw, 0.0F, 1.0F) * kMaxVolume;
-      if (std::abs(wanted - controls.volume()) > 0.004F || controls.muted())
-        actions.emplace_back(Command{controls.set_volume(wanted)});
-    }
-    const bool volume_lit = ImGui::IsItemHovered() || ImGui::IsItemActive();
-    const float level = controls.muted() ? 0.0F : controls.volume() / kMaxVolume;
-    const float track = (volume_lit ? 4.0F : 3.0F) * s;
-    pen.list->AddRectFilled({vx0, cy - track * 0.5F}, {vx0 + vw, cy + track * 0.5F}, white(0.3F * opacity),
-                            track * 0.5F);
-    pen.list->AddRectFilled({vx0, cy - track * 0.5F}, {vx0 + vw * level, cy + track * 0.5F}, white(opacity),
-                            track * 0.5F);
-    const float unity = vx0 + vw / kMaxVolume;  // repère des 100 %
-    pen.list->AddLine({unity, cy - 5.0F * s}, {unity, cy + 5.0F * s}, white(0.45F * opacity), 1.0F * s);
-    pen.list->AddCircleFilled({vx0 + vw * level, cy}, (volume_lit ? 7.0F : 5.5F) * s, white(opacity));
-    if (volume_lit) {
-      const std::string percent = controls.muted()
-                                      ? std::string(i18n::tr("Muted"))
-                                      : std::format("{} %", std::lround(controls.volume() * 100.0F));
-      bubble(pen, vx0 + vw * level, cy - 12.0F * s, percent, x0, x1);
-    }
+    const float volume_end = draw_volume(controls, pen, {x, cy}, icon, {x0, x1}, now_us, actions);
 
     // Le temps et le chapitre s'arrêtent avant les boutons de droite : un titre de chapitre long est coupé.
     int right_buttons = 2;
     if (!look.tracks.audio.empty()) ++right_buttons;
     if (!look.tracks.subtitles.empty()) ++right_buttons;
-    const float clock_x = vx0 + vw + 18.0F * s;
+    const float clock_x = volume_end + 18.0F * s;
     const float clock_room = width - pad - row * static_cast<float>(right_buttons) - 8.0F * s - clock_x;
     draw_clock(view, look, pen, {clock_x, cy}, std::max(clock_room, 0.0F), actions);
 
     float rx = width - pad - row * 0.5F;
-    if (round_button(pen, "##fullscreen", {rx, cy}, row)) actions.emplace_back(ToggleFullscreen{});
-    tooltip(view.fullscreen ? i18n::tr("Exit fullscreen (f, Esc)") : i18n::tr("Fullscreen (f)"));
-    icon_fullscreen(pen, {rx, cy}, icon, view.fullscreen);
+    {
+      // Les équerres s'écartent au survol, comme celles de YouTube, et se resserrent à l'appui.
+      const ButtonMotion& m = round_button(controls, pen, "##fullscreen", {rx, cy}, row, now_us);
+      if (m.clicked) actions.emplace_back(ToggleFullscreen{});
+      tooltip(view.fullscreen ? i18n::tr("Exit fullscreen (f, Esc)") : i18n::tr("Fullscreen (f)"));
+      icon_fullscreen(pen, {rx, cy}, icon, view.fullscreen, 1.8F * m.hover.value - 2.6F * m.press.value);
+    }
     rx -= row;
-    gear_button(pen, view.chain_note, {rx, cy}, row, icon, actions);
+    gear_button(controls, pen, view.chain_note, {rx, cy}, row, icon, now_us, actions);
     const TrackMenu& tracks = look.tracks;
     if (!tracks.audio.empty()) {
       rx -= row;
-      if (round_button(pen, "##audio", {rx, cy}, row)) ImGui::OpenPopup("##audio_menu");
+      // Le globe tourne d'un demi-tour quand le pointeur entre.
+      ButtonMotion& m = round_button(controls, pen, "##audio", {rx, cy}, row, now_us);
+      if (m.clicked) ImGui::OpenPopup("##audio_menu");
+      if (m.entered) m.spin(std::numbers::pi_v<float>, 800'000, now_us);
       tooltip(i18n::tr("Audio track (a)"));
-      icon_audio_track(pen, {rx, cy}, icon);
+      icon_audio_track(pen, {rx, cy}, icon * m.swell(), m.turn(now_us));
       track_popup("##audio_menu", i18n::tr("Audio"), tracks.audio, tracks.audio_selected, nullptr,
                   rx + row * 0.5F, height - panel - 4.0F * s, s, actions, false);
     }
     if (!tracks.subtitles.empty()) {
       rx -= row;
-      if (round_button(pen, "##subtitles", {rx, cy}, row)) ImGui::OpenPopup("##subtitles_menu");
+      const ButtonMotion& m = round_button(controls, pen, "##subtitles", {rx, cy}, row, now_us);
+      if (m.clicked) ImGui::OpenPopup("##subtitles_menu");
       tooltip(i18n::tr("Subtitles (j)"));
-      icon_subtitles(pen, {rx, cy}, icon, tracks.subtitle_selected.has_value());
+      icon_subtitles(pen, {rx, cy}, icon * m.swell(), tracks.subtitle_selected.has_value());
       track_popup("##subtitles_menu", i18n::tr("Subtitles"), tracks.subtitles, tracks.subtitle_selected,
                   i18n::tr("None"), rx + row * 0.5F, height - panel - 4.0F * s, s, actions, true);
     }
     held = look.keep_visible || ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) ||
            bar_active || controls.dragging() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+    const ImGuiWindow* bar_window = ImGui::GetCurrentWindow();
     ImGui::End();
     ImGui::PopStyleVar();
+    // La barre monte un peu en paraissant, et redescend en s'effaçant.
+    transform_window(bar_window, {}, 1.0F, {0.0F, (1.0F - opacity) * 14.0F * s});
   }
   const Pills pills = draw_pills(controls, view, look, {width, height}, s, opacity, now_us, actions);
   held |= pills.hovered;

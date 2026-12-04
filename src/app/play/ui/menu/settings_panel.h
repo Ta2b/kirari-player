@@ -31,6 +31,8 @@
 #include "core/engines.h"
 #include "media/track.h"
 
+struct ImGuiWindow;
+
 namespace kirari::app::play {
 
 struct ExportDraft;       // settings_export.h
@@ -218,12 +220,16 @@ class SettingsPanel {
   // panneau (annuler, appliquer) : draw les assemble.
   void draw_categories(float scale);
   void scroll_categories();  // la molette sur la colonne : une catégorie par geste (B23-10)
-  // Pose la place de la fenêtre du panneau pour l'image (fixe ou choisie, selon ce qu'il y a derrière), rise
-  // points plus bas pendant son apparition ; rend ses drapeaux ImGui.
-  int place(float scale, PanelBackdrop backdrop, float rise);
+  // Pose la place de la fenêtre du panneau pour l'image (fixe ou choisie, selon ce qu'il y a derrière) ;
+  // rend ses drapeaux ImGui.
+  int place(float scale, PanelBackdrop backdrop);
   void draw_tabs();
   void draw_page(const PlaySettings& running, const SettingsChoices& choices, std::vector<Input>& actions,
                  Result& result, bool& delay_held, bool& sub_delay_held);
+  void draw_sliding_page(const PlaySettings& running, const SettingsChoices& shown,
+                         std::vector<Input>& actions, Result& result, bool& delay_held, bool& sub_delay_held,
+                         float footer, float scale, std::int64_t now);
+  void grow(bool fixed, float appeared) const;
   // « Annuler : Modèle » et « Rétablir », qui disent le réglage qu'ils reprennent (settings_history.h).
   void draw_undo_redo();
   void draw_footer(const PlaySettings& running, const SettingsChoices& choices, const PlaySettings& before,
@@ -234,11 +240,17 @@ class SettingsPanel {
   void measure_pending(const PlaySettings& running, const SettingsChoices& choices);
 
   bool open_ = false;
-  Appear appear_;                // le fondu d'ouverture et de fermeture
-  Appear page_motion_{200'000};  // la page qui paraît quand on en change
-  bool slid_ = false;            // le panneau glissait à l'image précédente
-  float highlight_ = -1.0F;      // le fond d'accent de la colonne, en rangées (il glisse) ; -1 : à poser
-  std::vector<float> hover_;     // le survol de chaque catégorie, 0 à 1 (fondu)
+  Appear appear_{380'000, 200'000};      // l'ouverture (il grandit) et la fermeture (il rentre)
+  const ImGuiWindow* window_ = nullptr;  // sa fenêtre ImGui, pour l'agrandir (window_motion.h)
+  Appear page_motion_{320'000};          // la page qui paraît quand on en change, en glissant
+  std::array<float, 2>
+      page_from_{};   // d'où elle arrive : (0, ±1) une autre catégorie, (±1, 0) un autre onglet
+  Spring highlight_;  // le fond d'accent de la colonne, en rangées : il glisse, un rien élastique
+  bool highlight_set_ = false;
+  Spring tab_left_;   // le trait sous l'onglet choisi, ses deux bouts : il glisse d'un onglet à
+  Spring tab_right_;  // l'autre, en s'étirant (le bout de tête part avant celui de queue)
+  int tab_category_ = -1;
+  std::vector<float> hover_;  // le survol de chaque catégorie, 0 à 1 (fondu)
   int shown_page_ = -1;
   PlaySettings draft_;       // ce que montre le panneau ; diffère de running pour ce qui attend « Appliquer »
   PlaySettings seen_;        // running au tour précédent
