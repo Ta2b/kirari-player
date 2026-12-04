@@ -164,6 +164,9 @@ void reserve_crash_stack() noexcept {
 #if defined(_WIN32)
   ULONG guarantee = kCrashStackReserve;
   SetThreadStackGuarantee(&guarantee);
+#elif defined(__SANITIZE_ADDRESS__)
+  // ASan pose déjà sa pile de secours sur chaque thread et la libère (munmap) à sa fin : remplacée par la
+  // nôtre, prise sur son tas, il échoue à la rendre et arrête le processus.
 #else
   // sigaltstack ne vaut que pour le thread qui l'appelle : chaque thread de module a la sienne, rendue à sa
   // fin. Le tas plutôt qu'un tableau thread_local : un module chargé par dlopen n'a pas de place pour 64 Kio

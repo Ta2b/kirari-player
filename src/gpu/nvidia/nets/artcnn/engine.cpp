@@ -227,7 +227,7 @@ std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::load(
   engine->inputs_ = {model->input};
   engine->outputs_ = {model->output};
   engine->input_ = Shape{.dims = {1, 3, height, width}};
-  engine->output_ = Shape{.dims = {1, 3, 2 * height, 2 * width}};
+  engine->output_ = Shape{.dims = {1, 3, std::int64_t{2} * height, std::int64_t{2} * width}};
   engine->channels_ = model->channels;
   const std::int64_t need = engine->net_->workspace_bytes();
   if (auto ok = shared->reserve(need); !ok) return std::unexpected(std::move(ok.error()));

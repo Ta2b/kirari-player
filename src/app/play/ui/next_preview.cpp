@@ -41,7 +41,8 @@ std::optional<PreviewTile> NextPreview::tile() {
   return texture_.show(image);
 }
 
-void NextPreview::run(const std::stop_token& stop, std::filesystem::path next, std::filesystem::path store) {
+void NextPreview::run(const std::stop_token& stop, const std::filesystem::path& next,
+                      const std::filesystem::path& store) {
   auto reader = media::KeyframePreview::open(next, kWidth, stop);
   if (stop.stop_requested()) return;
   if (!reader) {

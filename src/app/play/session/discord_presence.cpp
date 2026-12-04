@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdlib>
 #include <format>
+#include <tuple>
 #include <utility>
 
 #ifdef _WIN32
@@ -161,7 +162,8 @@ void DiscordPresence::run(const std::stop_token& stop) {
     const std::scoped_lock lock(mutex_);
     if (same_shown(wanted_, wanted)) asked_ = false;
   }
-  if (discord.is_open()) discord.command(discord_activity_command(std::nullopt, process_id(), "fin"));
+  if (discord.is_open())
+    std::ignore = discord.command(discord_activity_command(std::nullopt, process_id(), "fin"));
 }
 
 }  // namespace kirari::app::play

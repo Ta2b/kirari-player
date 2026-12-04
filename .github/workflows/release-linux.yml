@@ -8,7 +8,7 @@ name: Release Linux
 #
 # Rien ne s'empaquette sans les règles (rules.yml) ni, pour une étiquette, sans la garde (release-guard.yml : commit
 # et version de l'étiquette, ci.yml vert). Le paquet TensorRT Linux vit dans la release « trt-<empreinte de ses
-# entrées> » : trt-package.yml le construit et le publie s'il manque, avant le paquet du lecteur (A28-01). Une
+# entrées> » : trt-package.yml le construit et le publie s'il manque, pendant que le lecteur se compile (A28-01). Une
 # erreur de construction de ce paquet bloque aussi une préversion. Si la construction aboutit mais que l'index
 # manque, une préversion avertit et une finale échoue. Les tests tournent sur le build
 # même du paquet, rendu compris (Vulkan logiciel sous Xvfb), et les tests de découpe sur les modèles qu'il livre
@@ -90,9 +90,10 @@ jobs:
 
   package:
     name: Lecteur Linux (x64)
-    needs: [rules, guard, tensorrt]
-    # Sans étiquette, le job tensorrt est sauté : le paquet se construit quand même.
-    if: ${{ !cancelled() && (needs.rules.result == 'success' || (inputs.sans_tests && needs.rules.result == 'skipped')) && needs.guard.result == 'success' && (needs.tensorrt.result == 'success' || needs.tensorrt.result == 'skipped') }}
+    # En même temps que le job tensorrt, plus après lui : le lecteur se compile pendant ce temps et n'attend l'index
+    # TensorRT qu'au moment d'empaqueter (étape « Index TensorRT »).
+    needs: [rules, guard]
+    if: ${{ !cancelled() && (needs.rules.result == 'success' || (inputs.sans_tests && needs.rules.result == 'skipped')) && needs.guard.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     outputs:
@@ -125,25 +126,6 @@ jobs:
           tools/ci/apt-install.sh $APT_BUILD $APT_PLAYER $APT_PACKAGE $APT_TESTS ccache
           pip install --user --require-hashes -r tools/ci/requirements/meson.txt
           echo "KIRARI_RELEASE_REPO=$KIRARI_RELEASE_REPO" >>"$GITHUB_ENV"
-      # L'index du paquet TensorRT, pris AVANT toute construction : le jeton n'est jamais dans l'environnement d'un
-      # code tiers (A28-08). Le paquet vit dans la release « trt-<empreinte> » (trt-package.yml, job tensorrt) ; un
-      # paquet joint à l'étiquette elle-même (ancienne méthode) reste lu en second.
-      - name: Index TensorRT
-        if: env.KIRARI_TAG != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          fp="$(tools/release/trt-fingerprint.sh)"
-          if gh release download "trt-$fp" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP" \
-             || gh release download "$KIRARI_TAG" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP"; then
-            python3 tools/release/check-vendor.py --lock-only linux "$RUNNER_TEMP/engines-nvidia.lock"
-            echo "KIRARI_ENGINES_LOCK=$RUNNER_TEMP/engines-nvidia.lock" >>"$GITHUB_ENV"
-          elif [[ "$KIRARI_TAG" == *-* ]]; then
-            echo "::warning::pas de paquet TensorRT Linux pour l'empreinte $fp : préversion publiée sans lui"
-          else
-            echo "::error::pas de paquet TensorRT Linux pour l'empreinte $fp : une release finale en a toujours un (A28-01)"
-            exit 1
-          fi
       # Restauration et sauvegarde séparées : les dépendances construites restent en cache même
       # quand une étape suivante échoue (quota d'artefacts atteint, paquet refusé…).
       # La clé même de ci.yml : une recette exacte, jamais celle d'une autre (B51-13), et une seule entrée au lieu
@@ -165,6 +147,36 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-release-linux-${{ github.sha }}
           restore-keys: ccache-release-linux-
+      # La compilation seule d'abord : l'étape Paquet la reprend sans rien recompiler, une fois l'index TensorRT en main.
+      - name: Construction
+        env:
+          KIRARI_BUILD_TESTS: ${{ inputs.sans_tests && 'OFF' || '' }}
+          KIRARI_BUILD_ONLY: "1"
+        run: |
+          [ -z "$KIRARI_TAG" ] || export KIRARI_RELEASE_TAG="$KIRARI_TAG"
+          tools/release/package-linux.sh "$RUNNER_TEMP/package"
+      # L'index du paquet TensorRT, attendu tant que le job tensorrt de ce lancement le construit, puis pris avec le
+      # jeton du workflow, qui ne fait que lire : le jeton d'écriture ne sert qu'à « Joindre » (A28-08). Le paquet vit
+      # dans la release « trt-<empreinte> » (trt-package.yml) ; un paquet joint à l'étiquette elle-même reste lu en
+      # second. Un échec du job tensorrt arrête le lecteur, comme avant.
+      - name: Index TensorRT
+        if: env.KIRARI_TAG != ''
+        timeout-minutes: 130
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools/ci/wait-job.sh 'tensorrt / package'
+          fp="$(tools/release/trt-fingerprint.sh)"
+          if gh release download "trt-$fp" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP" \
+             || gh release download "$KIRARI_TAG" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP"; then
+            python3 tools/release/check-vendor.py --lock-only linux "$RUNNER_TEMP/engines-nvidia.lock"
+            echo "KIRARI_ENGINES_LOCK=$RUNNER_TEMP/engines-nvidia.lock" >>"$GITHUB_ENV"
+          elif [[ "$KIRARI_TAG" == *-* ]]; then
+            echo "::warning::pas de paquet TensorRT Linux pour l'empreinte $fp : préversion publiée sans lui"
+          else
+            echo "::error::pas de paquet TensorRT Linux pour l'empreinte $fp : une release finale en a toujours un (A28-01)"
+            exit 1
+          fi
       - name: Paquet
         env:
           # Release rapide : les tests ne se compilent pas.
