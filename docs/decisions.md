@@ -48,6 +48,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | Parcimonie 2:4, NvFRUC, assembleur à la main, retouche du code machine, AVX2 imposé, PGO | Réentraînement, licence, maintenance, aucun gain sur le goulot | ex-ADR 0015 |
 | MIGraphX, OpenVINO, Windows ML, DirectML | Rien ne les montrait devant Vulkan | 0.10.0 |
 | Moteur HIP pour AMD | Mêmes unités matricielles que Vulkan ; seulement si une mesure sur RX 7000/9000 montre Vulkan en retard de 20-30 % | 2 décembre 2026 |
+| Vulkan sans matrices coopératives : ConvTranspose en une Conv par phase ; Winograd à 4 tuiles par invocation, ou 2 tuiles à 2 quads | Lavapipe seulement : phases 1,0 à 1,7 fois plus lentes que la Conv unique sous Winograd (Concat et DepthToSpace en plus) ; tuiles en plus 3 à 5 fois plus lentes (registres). À remesurer sur une GTX ou une RDNA 2 | décembre 2026 |
 
 ## Fonctions retirées
 
