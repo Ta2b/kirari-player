@@ -15,7 +15,7 @@ publication de l'avis avec le correctif.
 ## Ce qui compte surtout
 
 - la mise à jour automatique : manifeste signé (Ed25519), téléchargement, installation, retour arrière ;
-- le téléchargement des modèles et des moteurs (`engines.lock`, empreintes SHA-256) ;
+- le téléchargement des modèles (empreintes SHA-256) ;
 - la lecture de fichiers non sûrs : conteneurs et flux (FFmpeg), sous-titres (libass, SRT), LUT `.cube`,
   modèles ONNX, fichiers de réglages ;
 - les bibliothèques chargées à l'exécution (moteurs, pilotes).

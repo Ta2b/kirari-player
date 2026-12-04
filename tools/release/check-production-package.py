@@ -53,11 +53,15 @@ def archive_entries(archive, platform):
                 yield relative(item.filename), "directory" if item.is_dir() else "file" if regular else "link"
 
 
-def check(entries, platform, without_models):
+def check(entries, platform, without_models, without_cuda=False):
     required = set() if without_models else manifest()
     shared_dlls = {"spdlog.dll"} if platform == "windows" else set()
     model_dirs = {parent.as_posix() for name in required for parent in PurePosixPath(name).parents if parent.name}
-    module = "kirari_backend_vulkan." + ("so" if platform == "linux" else "dll")
+    suffix = "so" if platform == "linux" else "dll"
+    # Vulkan partout, et le module CUDA natif livré dans l'archive (ADR 0018 §2) : il ne lie que cudart en
+    # statique et libcuda du pilote, aucun fichier de NVIDIA.
+    modules = {"kirari_backend_vulkan." + suffix, "kirari_backend_tensorrt." + suffix}
+    wanted_modules = {"kirari_backend_vulkan." + suffix} if without_cuda else modules
     seen = set()
     actual = set()
     for name, entry_kind in entries:
@@ -71,7 +75,6 @@ def check(entries, platform, without_models):
             raise ValueError(f"entrée de paquet dupliquée : {name}")
         seen.add(key)
 
-        # Le module TensorRT acquis séparément partage ce runtime applicatif, à côté de kirari.exe.
         if key in shared_dlls:
             if entry_kind != "file":
                 raise ValueError(f"DLL commune non régulière : {name}")
@@ -90,7 +93,7 @@ def check(entries, platform, without_models):
                 ("libzml_", "zml_", "libtriton", "triton_", "libslang", "slang-", "slang_", "libonnxruntime", "onnxruntime")):
             raise ValueError(f"runtime de recherche non autorisé : {name}")
         if basename.startswith(("kirari_backend_", "ajp_backend_")):
-            if name != module or entry_kind != "file":
+            if name not in modules or entry_kind != "file":
                 raise ValueError(f"backend non autorisé : {name}")
             actual.add(name)
         elif basename.endswith(MODEL_SUFFIXES) or basename in ("trtexec", "trtexec.exe") or basename.startswith(
@@ -100,7 +103,7 @@ def check(entries, platform, without_models):
                  "libnvfatbin", "nvfatbin", "libcufft", "cufft", "libcurand", "curand", "libcusolver", "cusolver",
                  "libcusparse", "cusparse")):
             raise ValueError(f"fichier hors du périmètre du lecteur : {name}")
-    missing = (required | {module} | shared_dlls) - actual
+    missing = (required | wanted_modules | shared_dlls) - actual
     if missing:
         raise ValueError("fichiers de production manquants : " + ", ".join(sorted(missing)))
 
@@ -112,10 +115,11 @@ def main():
     choice.add_argument("--archive", type=Path)
     parser.add_argument("platform", choices=("linux", "windows"))
     parser.add_argument("--without-models", action="store_true", help="paquet local/CI sans modèles, jamais public")
+    parser.add_argument("--without-cuda", action="store_true", help="paquet local/CI sans module CUDA, jamais public")
     args = parser.parse_args()
     try:
         entries = stage_entries(args.stage) if args.stage else archive_entries(args.archive, args.platform)
-        check(entries, args.platform, args.without_models)
+        check(entries, args.platform, args.without_models, args.without_cuda)
     except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as error:
         print(error, file=sys.stderr)
         return 1

@@ -3,9 +3,8 @@
 #
 #   tools/release/appimage.sh <kirari-linux-x64.tar.gz> [fichier-de-sortie]
 #
-# Prend l'archive de package-linux.sh (le lecteur, le backend Vulkan, leurs bibliothèques) et en fait
-# kirari-linux-x86_64.AppImage. Les moteurs (TensorRT) se téléchargent comme avant dans
-# le dossier de données de l'utilisateur ; aucun fichier de NVIDIA n'est dedans. Une nouvelle version se
+# Prend l'archive de package-linux.sh (le lecteur, le backend Vulkan, le module CUDA natif, leurs bibliothèques) et
+# en fait kirari-linux-x86_64.AppImage ; aucun fichier de NVIDIA n'est dedans. Une nouvelle version se
 # signale (notification) et se télécharge depuis la page des releases, comme pour les autres paquets. La
 # fiche « Ouvrir avec » pointe sur le fichier .AppImage (variable APPIMAGE, posée par le lanceur). appimagetool est téléchargé à la version et
 # à l'empreinte épinglées dans versions.env.

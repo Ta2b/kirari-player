@@ -20,14 +20,14 @@ aucune tâche de la CI n'a de carte NVIDIA). Sur le commit à étiqueter, sur le
 carte compris, que le runner de la CI n'exécute pas ; `windows-rtx-hardware` n'en garde que les tests cachés) ou `ctest --preset linux-prefix-cuda-hardware
 --output-junit hw.xml` (Linux), puis `python3 tools/release/hardware_report.py write --platform windows|linux --junit
 hw.xml --out hardware-report-<plateforme>.json` et `gh release upload v<VERSION> hardware-report-linux.json
-hardware-report-windows.json` (la release de l'étiquette existe après `attach-nvidia-*`). La garde vérifie le commit,
+hardware-report-windows.json` (la release de l'étiquette existe après `attach-assets.sh`). La garde vérifie le commit,
 l'absence d'échec et le plafond de tests sautés (`tools/release/hardware-skip-ceiling.txt`). Une préversion n'en a pas
 besoin.
 
 Quand rien de ce que ces tests jugent n'a bougé depuis une préversion déjà jouée sur le poste de référence, une
 **dérogation écrite** les remplace : une ligne `<étiquette> <préversion de référence> <raison>` dans
 `tools/release/hardware-waivers.txt`, poussée avant l'étiquette (elle passe par la CI complète comme tout commit). La
-garde l'accepte si l'empreinte TensorRT, Linux et Windows (`tools/release/trt-fingerprint.sh`), est la même aux deux
+garde l'accepte si `src/gpu/nvidia`, `src/kernels`, `src/lower` et `src/core` n'ont pas changé entre les deux
 commits, et affiche la raison dans le journal de la release ; sinon elle la refuse (`tools/release/hardware-waiver.sh`).
 
 Puis une seule action : pousser l'étiquette `v<VERSION>` (ou `v<VERSION>-rc.N` pour une préversion), où `<VERSION>`
@@ -41,15 +41,10 @@ Tatoub. Le workflow `release.yml` fait le reste :
    tests matériels ci-dessus, et une **clé de secours compilée** (`tools/ci/check-backup-key.sh`, voir « Clé de
    secours »).
 2. **Plateformes**, en parallèle (`release-linux.yml`, `release-windows.yml`, `release-macos.yml`) :
-   - Linux et Windows construisent d'abord leur **paquet TensorRT** s'il manque pour l'empreinte de ses entrées
-     (`tools/release/trt-fingerprint.sh`, `--windows`), et le publient dans la release fixe `trt-<empreinte>` ou
-     `trt-win-<empreinte>`. Un échec du job TensorRT bloque le paquet de la plateforme, préversions comprises.
-     Si le job réussit mais que son index manque, une préversion peut publier avec un avertissement.
-   - un paquet TensorRT publié est **immuable** : `attach-nvidia-*` refuse de réécrire une release `trt-*` qui a déjà
-     son index (le SHA-256 du paquet est dans l'index signé des releases), et un seul paquet de chaque système se
-     construit à la fois (`concurrency`) ; la liste blanche de `check-engine-archive.sh` n'admet dans l'archive que
-     notre module et, facultativement, les plans Kirari qualifiés, et exige l'entrée catalogue exacte de `trtexec`
-     téléchargé depuis NVIDIA ;
+   - Linux et Windows construisent le lecteur avec son **module CUDA** (`KIRARI_WITH_CUDA=ON`, kit CUDA de
+     `tools/deps/linux-cuda.sh` ou `windows-cuda.ps1`) et le mettent dans l'archive, à côté du module Vulkan
+     (ADR 0018). `check-production-package.py` refuse tout fichier de NVIDIA ; sous Windows,
+     `windows/cuda-imports.ps1` refuse toute DLL de NVIDIA importée autre que `nvcuda.dll` du pilote ;
    - avant de joindre quoi que ce soit, chacune **lance son paquet** tel que l'utilisateur le recevra
      (`smoke-linux.sh` : bibliothèques trouvées, `--help`, clip joué en Vulkan logiciel jusqu'à un instantané, AppImage ;
      `smoke-windows.ps1` : zip et installeur, `--help`, désinstallation) ; un échec arrête la release ;
@@ -60,15 +55,9 @@ Tatoub. Le workflow `release.yml` fait le reste :
      l'installeur Windows, ce que les utilisateurs prennent) aux SHA-256 sortis des jobs de construction : on ne
      signe que ce qui a été construit. L'AppImage et l'installeur ont leur section au manifeste (`[linux-appimage]`,
      `[windows-setup]`), que le lecteur ignore ;
-   - `tools/release/check-release.sh` lit l'`engines.lock` de Linux **dans l'archive vérifiée** (comme celui de
-     Windows) : le fichier joint à part à la release n'est lié à aucune construction, il est remplacé par celui de
-     l'archive, et une différence est une erreur ; il vérifie que les archives de Linux et de Windows sont là (celle de macOS, hors
-     cible, est facultative : son échec ne bloque pas la publication), que les index de Linux et de Windows nomment
-     TensorRT avec ses `[[vendor_file]]`, et que l'archive de chaque moteur existe avec la taille et le SHA-256 de
-     l'index ;
-   - l'index signé `engines-nvidia.lock` est écrit d'après les `engines.lock` embarqués dans les paquets (jamais un
-     index déjà joint à l'étiquette), porte `tag = "<étiquette>"`, et `tools/release/check-nvidia-index.sh` prouve
-     qu'il nomme les mêmes paquets TensorRT que ceux-ci ;
+   - `tools/release/check-release.sh` vérifie que les archives de Linux et de Windows sont là (celle de macOS, hors
+     cible, est facultative) et relit leur inventaire de production : modèles, module Vulkan et module CUDA, rien
+     d'autre ;
    - pour une release finale, `tools/release/sign-manifest.sh` écrit et signe `manifest.toml` (canal `stable`),
      `tools/release/verify-download.sh` le revérifie contre chaque archive, et les deux fichiers sont joints ;
    - la release devient finale et « latest », sauf si une release plus récente l'est déjà (relance sur une ancienne
@@ -77,9 +66,8 @@ Tatoub. Le workflow `release.yml` fait le reste :
 Relancer une étiquette : Actions > Release > Run workflow, avec l'étiquette. Une plateforme seule se relance aussi à
 la main (son workflow, avec l'étiquette) tant que la release est une préversion ; puis relancer Release pour publier.
 
-Gardes à part, dans `veille.yml` : la tâche `nvidia` (chaque mercredi) relit la roue de NVIDIA que chaque index
-`nvidia-vendor` décrit (`tools/release/check-vendor.py`) ; la tâche `manifeste` (chaque lundi) re-signe le manifeste de
-la « latest » quand il lui reste moins de 90 jours. Un échec de l'une ou l'autre ouvre une issue dans ce dépôt.
+Garde à part, dans `veille.yml` : la tâche `manifeste` (chaque lundi) re-signe le manifeste de la « latest » quand il
+lui reste moins de 90 jours. Un échec ouvre une issue dans ce dépôt.
 
 ## Release rapide (sans tests)
 
@@ -95,10 +83,9 @@ n'est lu que par sa réf et par main, et sous l'étiquette chaque release recomp
 
 - la **garde légère** : le commit construit est celui de l'étiquette, l'étiquette dit la version. Ni `ci.yml` vert, ni
   témoin complet, ni rapports matériels, ni clé de secours ;
-- les **paquets TensorRT** Linux et Windows, construits et publiés s'ils manquent pour leur empreinte ;
-- les **paquets du lecteur**, compilés sans les tests unitaires (`KIRARI_BUILD_TESTS=OFF`), l'AppImage et
+- les **paquets du lecteur**, module CUDA compris, compilés sans les tests unitaires (`KIRARI_BUILD_TESTS=OFF`), l'AppImage et
   l'installeur ;
-- la **publication** : index NVIDIA signé, et pour une étiquette finale le manifeste signé et la « latest ».
+- la **publication** : pour une étiquette finale, le manifeste signé et la « latest ».
 
 Ce qui ne tourne pas : `rules.yml`, les tests du paquet, la découpe des modèles livrés, la fumée du paquet (Linux et
 Windows). La même chose se lance aussi depuis Actions > Release, avec l'étiquette et la case « sans_tests ».
@@ -184,8 +171,7 @@ Une clé ne révoque que celles qui la précèdent dans la liste « active, seco
 l'active qui révoquerait la clé de secours est cru pour le reste, mais cette révocation-là est ignorée ; une clé qui se
 révoque elle-même est refusée. Sans cela, qui tiendrait l'active pourrait neutraliser le secours. Le manifeste ne sert
 que de ce qu'il porte (`version`, `expires`, `notes_url`, `revoked_keys`) : ses sections d'archive sont ignorées par le
-lecteur. L'index des moteurs de la release (`engines-nvidia.lock`) porte `tag = "v<version>"` et n'est cru que dans la
-release de cette étiquette (B51-06) ; `tools/release/nvidia-index.sh` l'écrit avant la signature.
+lecteur.
 
 ## Pas de canal Préversions
 

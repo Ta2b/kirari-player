@@ -64,12 +64,9 @@ essai borné seulement (`decisions.md`).
 
 ## Module NVIDIA : comment il arrive
 
-- Chaque release a un paquet TensorRT Linux et Windows, dans une release fixe `trt-<empreinte>` ; l'empreinte
-  (`tools/release/trt-fingerprint.sh`) change avec `src/core`, `src/gpu`, `src/kernels`, `src/prepare`.
-- Aucun fichier NVIDIA dans nos archives : `engines.lock` décrit chaque bibliothèque (plage HTTP dans la roue
-  NVIDIA, SHA-256) ; le lecteur la télécharge après l'accord de licence.
-- L'index `engines-nvidia.lock` n'est cru que signé (`signature-des-releases.md`). Un module d'une autre version
-  se réinstalle seul au lancement.
+- Le module CUDA est dans l'archive Linux et Windows, à côté de `kirari_backend_vulkan` (ADR 0018) : cudart lié en
+  statique, `libcuda`/`nvcuda.dll` du pilote, aucun fichier de NVIDIA (`check-production-package.py`,
+  `windows/cuda-imports.ps1`). Plus de paquet TensorRT, d'empreinte ni d'index `engines-nvidia.lock`.
 
 ## Retirés
 

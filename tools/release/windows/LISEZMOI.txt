@@ -3,9 +3,9 @@ Kirari Player pour Windows x64
 
 Lancer
   Double-cliquer kirari.exe, ou « Ouvrir avec » sur une vidéo. Le premier lancement montre l'écran de bienvenue
-  (moteurs et réglages de départ). Vulkan sert pour toute carte graphique ; TensorRT est proposé aux cartes NVIDIA
-  RTX (coché d'office, licence de NVIDIA affichée à côté) et se télécharge depuis NVIDIA elle-même : aucun fichier de
-  NVIDIA n'est dans cette archive.
+  (moteurs et réglages de départ). Vulkan sert pour toute carte graphique ; les cartes NVIDIA
+  RTX prennent le module CUDA livré dans l'archive (kirari_backend_tensorrt.dll), qui ne demande que le pilote :
+  aucun fichier de NVIDIA n'est dans cette archive.
 
 Windows demande une confirmation, ou refuse de lancer kirari.exe
   Les fichiers de cette version ne sont pas encore signés (pas de compte de signature pour l'instant). Selon les

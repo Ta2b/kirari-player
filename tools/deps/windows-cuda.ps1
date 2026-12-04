@@ -1,15 +1,12 @@
-# Le kit CUDA (nvcc, runtime, en-têtes) et TensorRT pour construire kirari_backend_tensorrt sous
-# Windows, aux versions de tools/release/versions.env, dans le dossier donné. Le lancer, c'est
-# accepter la licence du kit CUDA (https://docs.nvidia.com/cuda/eula/index.html) et celle de
-# TensorRT (https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html) : la CI ne le
-# fait que sur l'entrée tensorrt de release-windows.yml, que le propriétaire du dépôt coche.
+# Le kit CUDA (nvcc, runtime, en-têtes) pour construire le module CUDA natif sous Windows (ADR 0018 §2), à la
+# version de tools/release/versions.env, dans le dossier donné. Le lancer, c'est accepter la licence du kit CUDA
+# (https://docs.nvidia.com/cuda/eula/index.html). Rien de TensorRT.
 #
-# Le kit vient des archives redist de NVIDIA, chacune vérifiée par l'empreinte de son manifeste,
-# fusionnées en un seul dossier (bin/, include/, lib/x64/, nvvm/) ; TensorRT, de son zip.
-# Sous GitHub Actions, CUDA_PATH, CUDACXX, KIRARI_TENSORRT_ROOT et le PATH passent aux étapes
-# suivantes.
+# Le kit vient des archives redist de NVIDIA, chacune vérifiée par l'empreinte de son manifeste, fusionnées en un
+# seul dossier (bin/, include/, lib/x64/, nvvm/). Sous GitHub Actions, CUDA_PATH, CUDACXX et le PATH passent aux
+# étapes suivantes.
 #
-#   pwsh tools/deps/windows-tensorrt.ps1 C:\deps\nvidia
+#   pwsh tools/deps/windows-cuda.ps1 C:\deps\nvidia
 param([Parameter(Mandatory = $true)][string]$Dir)
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"  # Invoke-WebRequest est dix fois plus lent avec la barre
@@ -36,8 +33,6 @@ function Expand-Zip([string]$Zip, [string]$Dest) {
 $Series = Pinned "CUDA_REDIST_SERIES"
 $CudaPinned = Pinned "CUDA_REDIST_VERSION"
 $ManifestExpected = Pinned "CUDA_REDIST_MANIFEST_SHA256"
-$TrtUrl = Pinned "TENSORRT_WINDOWS_URL"
-$TrtExpected = Pinned "TENSORRT_WINDOWS_SHA256"
 
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 $Dir = (Resolve-Path $Dir).Path
@@ -61,7 +56,7 @@ New-Item -ItemType Directory -Force -Path $CudaRoot | Out-Null
 # nvcc et son frontal (nvvm, crt), le runtime et le pilote (cudart.lib, cuda.lib), les en-têtes
 # de CCCL ; les composants absents d'une version (crt, nvvm séparés depuis CUDA 13) sont passés.
 # Un composant renommé garde ses deux noms, l'ancien d'abord : cuda_cccl est devenu cccl.
-foreach ($names in @("cuda_nvcc"), @("cuda_crt"), @("libnvvm"), @("cuda_cudart"), @("cuda_cccl", "cccl"), @("cuda_nvrtc")) {
+foreach ($names in @("cuda_nvcc"), @("cuda_crt"), @("libnvvm"), @("cuda_cudart"), @("cuda_cccl", "cccl")) {
   $component = $names | Where-Object { $Manifest.$_ -and $Manifest.$_."windows-x86_64" } | Select-Object -First 1
   if (-not $component) {
     Write-Host "  $($names -join ' ou ') : absent de CUDA $Cuda"
@@ -98,27 +93,8 @@ if (Test-Path (Join-Path $Cccl "cuda/std")) {
   throw "en-têtes de CCCL (cuda/std) absents de $Include"
 }
 
-# --- TensorRT : son zip, dont le dossier racine porte la version (TensorRT-11.5.0.63). ---
-$TrtZip = Join-Path $Downloads (Split-Path $TrtUrl -Leaf)
-if (-not (Test-Path $TrtZip)) { Invoke-WebRequest -Uri $TrtUrl -OutFile $TrtZip -UseBasicParsing }
-$TrtSha = (Get-FileHash $TrtZip -Algorithm SHA256).Hash.ToLower()
-Write-Host "TensorRT : $(Split-Path $TrtUrl -Leaf), $((Get-Item $TrtZip).Length) octets, sha256 $TrtSha"
-# L'empreinte relevée dans versions.env, comparée (P1.26) : un zip changé ou abîmé est refusé, et effacé
-# pour que la relance le retélécharge.
-if ($TrtSha -ne $TrtExpected) { Remove-Item $TrtZip; throw "TensorRT : empreinte $TrtSha, attendue $TrtExpected" }
-$TrtUnpacked = Join-Path $Dir "tensorrt"
-Remove-Item -Recurse -Force $TrtUnpacked -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force -Path $TrtUnpacked | Out-Null
-Expand-Zip $TrtZip $TrtUnpacked
-$TrtRoot = (Get-ChildItem $TrtUnpacked -Directory | Where-Object { Test-Path (Join-Path $_.FullName "include/NvInfer.h") } |
-  Select-Object -First 1).FullName
-if (-not $TrtRoot) { throw "NvInfer.h absent du zip de TensorRT" }
-Get-ChildItem "$TrtRoot/lib", "$TrtRoot/bin" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.Name)" }
-
 if ($env:GITHUB_ENV) {
-  "CUDA_PATH=$CudaRoot", "CUDACXX=$Nvcc", "KIRARI_TENSORRT_ROOT=$TrtRoot" |
-    Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-  (Join-Path $CudaRoot "bin"), (Join-Path $CudaRoot "bin/x64"), "$TrtRoot/lib", "$TrtRoot/bin" |
-    Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+  "CUDA_PATH=$CudaRoot", "CUDACXX=$Nvcc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+  (Join-Path $CudaRoot "bin"), (Join-Path $CudaRoot "bin/x64") | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 }
-Write-Host "CUDA : $CudaRoot ; TensorRT : $TrtRoot"
+Write-Host "CUDA : $CudaRoot"

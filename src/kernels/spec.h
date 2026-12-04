@@ -6,8 +6,8 @@
 //
 // kSpecVersion est un repère de lecture, pas une clé de cache : il entre dans l'en-tête GLSL généré (donc
 // dans chaque SPIR-V) et dans spec_check.comp, mais rien ne le lit pour décider d'un cache. Ce qui invalide
-// un cache est le contenu : le SPIR-V embarqué pour les pipelines Vulkan, l'empreinte de src/kernels pour le
-// module TensorRT (tools/release/trt-fingerprint.sh). On l'incrémente à une modification de formule ou de
+// un cache est le contenu : le SPIR-V embarqué pour les pipelines Vulkan, le module CUDA livré
+// avec le lecteur, reconstruit à chaque version. On l'incrémente à une modification de formule ou de
 // constante qu'un lecteur du contrat doit remarquer (C50-04) ; la règle n'est pas vérifiée par la CI.
 //   1 : contrat d'origine.
 //   2 : loi de mélange A = 1, B = 2,591 ; bloc tenu de 16 ; seuil de coupe 0,120 ; mesure de paire sur le RGB
