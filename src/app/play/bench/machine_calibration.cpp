@@ -68,18 +68,6 @@ float creeping_fraction(float reported, double seconds_since_change) {
   return std::min(0.97F, reported + static_cast<float>(extra));
 }
 
-int calibration_minutes(bool builds_engines, bool laptop) {
-  const auto sizes = static_cast<double>(calibration_heights().size());
-  // Les essais : chaque palier de SPAN seul, deux ou trois de SPAN + RIFE, celui des modèles de Qualité, un
-  // rejeu sur deux ; chacun la durée de l'essai et une quinzaine de secondes d'ouverture.
-  const double trials = (sizes + 4.0) * 1.5;
-  double seconds = trials * (kBenchSeconds + 15.0);
-  // Une construction de TensorRT par taille, SPAN puis RIFE, et les deux des modèles de Qualité : 2,5 min sur
-  // une RTX 4070 Ti, le double sur un portable.
-  if (builds_engines) seconds += (sizes + 4.0) * (laptop ? 300.0 : 150.0);
-  return std::max(1, static_cast<int>(std::ceil(seconds / 60.0)));
-}
-
 bool needs_second_run(const CandidateTrial& trial) {
   if (!trial.holds) return true;
   // De justesse : plus de la moitié des pertes permises, ou une cadence moyenne sous 97 % de la visée. Les
