@@ -1,4 +1,4 @@
-// L'image de la carte « Épisode suivant » (lot 2) : une image clé du prochain épisode, prise juste après son
+// L'image de la carte « Épisode suivant » : une image clé du prochain épisode, prise juste après son
 // opening pour ne rien divulgâcher (sa fin connue par theme_cache.h, la comparaison d'épisodes l'ayant
 // gardée pour les deux), sinon à kFallbackShare de sa durée. Lue en fond dès que l'épisode suivant est connu,
 // par un décodeur logiciel d'un thread (media/keyframe_preview.h) : une seule image, quelques ms.

@@ -5,6 +5,7 @@
 // arrivent quand la recherche répond (une à quelques secondes de décodage audio).
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <mutex>
@@ -39,6 +40,11 @@ class ThemeFinder {
   const ThemeSources& sources() const { return sources_; }
   // Le résultat, dès qu'il est là (rien avant, ou si rien n'a pu être cherché).
   std::optional<EpisodeThemes> result();
+  // Le compte des images sautées ou manquées de la lecture (FrameStats) : s'il monte, la lecture des
+  // épisodes se met en pause (read_episode_audio).
+  void follow_playback(std::int64_t late_frames) {
+    late_frames_.store(late_frames, std::memory_order_relaxed);
+  }
 
  private:
   void run(const std::stop_token& stop, std::optional<std::filesystem::path> neighbour);
@@ -54,6 +60,9 @@ class ThemeFinder {
   std::optional<EpisodeAudio> mine_;  // le son de l'épisode, une fois lu
   std::mutex mutex_;
   std::optional<EpisodeThemes> found_;
+  std::atomic<std::int64_t> late_frames_{0};
+  // Chaque boucle longue de la recherche regarde l'arrêt : le destructeur, sur le thread de lecture, le
+  // demande et le rejoint sans attendre.
   std::jthread thread_;
 };
 

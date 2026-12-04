@@ -141,7 +141,7 @@ std::expected<EpisodeThemes, Refusal> ask_animethemes(int mal_id, int episode, c
       log_channel("app")->info("AnimeThemes : {} ({})", print.error().detail, theme->link);
       continue;
     }
-    const EpisodeThemes matched = find_theme(mine, *print, opening);
+    const EpisodeThemes matched = find_theme(mine, *print, opening, stop);
     if (opening)
       found.opening = matched.opening;
     else

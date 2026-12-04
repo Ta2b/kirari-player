@@ -55,7 +55,8 @@ void SeekPreviews::run(const std::stop_token& stop) {
 
     if (!reader || opened != generation) {
       reader.reset();
-      auto made = media::KeyframePreview::open(file, kWidth);
+      auto made = media::KeyframePreview::open(file, kWidth, stop);
+      if (stop.stop_requested()) return;
       if (!made) {
         log_channel("app")->info("vignettes de la barre : {}", made.error().detail);
         const std::scoped_lock failed(mutex_);
@@ -67,6 +68,7 @@ void SeekPreviews::run(const std::stop_token& stop) {
     }
     // Le milieu de la tranche : l'image clé qui le précède tombe le plus souvent dedans.
     auto image = reader->at(slice * kSliceUs + kSliceUs / 2);
+    if (stop.stop_requested()) return;
     const std::scoped_lock done(mutex_);
     if (generation_ != generation) continue;
     if (wanted_ == slice) wanted_.reset();

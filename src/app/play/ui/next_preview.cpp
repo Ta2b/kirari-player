@@ -42,7 +42,8 @@ std::optional<PreviewTile> NextPreview::tile() {
 }
 
 void NextPreview::run(const std::stop_token& stop, std::filesystem::path next, std::filesystem::path store) {
-  auto reader = media::KeyframePreview::open(next, kWidth);
+  auto reader = media::KeyframePreview::open(next, kWidth, stop);
+  if (stop.stop_requested()) return;
   if (!reader) {
     log_channel("app")->info("aperçu de l'épisode suivant : {}", reader.error().detail);
     return;
@@ -53,6 +54,7 @@ void NextPreview::run(const std::stop_token& stop, std::filesystem::path next, s
     target = themes->opening->end_us + kAfterOpeningUs;
   if (stop.stop_requested()) return;
   auto image = reader->at(target);
+  if (stop.stop_requested()) return;
   if (!image) {
     log_channel("app")->info("aperçu de l'épisode suivant : {}", image.error().detail);
     return;

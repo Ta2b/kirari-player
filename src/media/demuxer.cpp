@@ -757,4 +757,9 @@ std::uint32_t Demuxer::file_seeks() const {
   return state_->file_seeks;
 }
 
+std::int64_t Demuxer::bytes_read() const {
+  const AVIOContext* io = state_->format->pb;
+  return io != nullptr ? io->bytes_read : 0;
+}
+
 }  // namespace kirari::media

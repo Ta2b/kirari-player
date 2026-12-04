@@ -101,6 +101,8 @@ class Demuxer {
   // Repositionnements du fichier (av_seek_frame) depuis l'ouverture : chacun coûte des lectures,
   // des allers-retours sur un partage réseau.
   std::uint32_t file_seeks() const;
+  // Octets lus du fichier depuis l'ouverture, pistes sautées comprises : ce que la lecture coûte au disque.
+  std::int64_t bytes_read() const;
 
  private:
   struct State;

@@ -23,10 +23,11 @@ std::expected<VideoDecoder, Refusal> open_background_decoder(const TrackInfo& vi
 }
 
 std::optional<DecodedFrame> keyframe_at(Demuxer& demuxer, VideoDecoder& decoder, int track,
-                                        std::int64_t target_us) {
+                                        std::int64_t target_us, const std::stop_token& stop) {
   if (!demuxer.seek(target_us, track, SeekTarget::NearestKeyframe)) return std::nullopt;
   decoder.flush();
   for (int packets = 0; packets < 400; ++packets) {
+    if (stop.stop_requested()) return std::nullopt;
     auto received = decoder.receive();
     if (!received) return std::nullopt;
     if (*received) return std::move(**received);
@@ -129,6 +130,7 @@ struct KeyframePreview::State {
   VideoDecoder decoder;
   int track = -1;
   int width = 0;
+  std::stop_token stop;
 };
 
 KeyframePreview::KeyframePreview(std::unique_ptr<State> state) : state_(std::move(state)) {}
@@ -136,8 +138,9 @@ KeyframePreview::KeyframePreview(KeyframePreview&&) noexcept = default;
 KeyframePreview& KeyframePreview::operator=(KeyframePreview&&) noexcept = default;
 KeyframePreview::~KeyframePreview() = default;
 
-std::expected<KeyframePreview, Refusal> KeyframePreview::open(const std::filesystem::path& file, int width) {
-  auto demuxer = Demuxer::open(file, {.attachments = false});
+std::expected<KeyframePreview, Refusal> KeyframePreview::open(const std::filesystem::path& file, int width,
+                                                              std::stop_token stop) {
+  auto demuxer = Demuxer::open(file, {.attachments = false}, stop);
   if (!demuxer) return std::unexpected(std::move(demuxer.error()));
   const TrackInfo* video = nullptr;
   for (const TrackInfo& track : demuxer->tracks())
@@ -156,8 +159,11 @@ std::expected<KeyframePreview, Refusal> KeyframePreview::open(const std::filesys
   set_thread_role(ThreadRole::Background);
   auto decoder = VideoDecoder::open(*video, DecoderOptions{.attempts = {HwApi::Software}, .threads = 1});
   if (!decoder) return std::unexpected(std::move(decoder.error()));
-  return KeyframePreview(std::make_unique<State>(
-      State{.demuxer = std::move(*demuxer), .decoder = std::move(*decoder), .track = track, .width = width}));
+  return KeyframePreview(std::make_unique<State>(State{.demuxer = std::move(*demuxer),
+                                                       .decoder = std::move(*decoder),
+                                                       .track = track,
+                                                       .width = width,
+                                                       .stop = std::move(stop)}));
 }
 
 std::int64_t KeyframePreview::duration_us() const {
@@ -165,8 +171,8 @@ std::int64_t KeyframePreview::duration_us() const {
 }
 
 std::expected<PreviewImage, Refusal> KeyframePreview::at(std::int64_t target_us) {
-  const std::optional<DecodedFrame> frame =
-      keyframe_at(state_->demuxer, state_->decoder, state_->track, std::max<std::int64_t>(target_us, 0));
+  const std::optional<DecodedFrame> frame = keyframe_at(state_->demuxer, state_->decoder, state_->track,
+                                                        std::max<std::int64_t>(target_us, 0), state_->stop);
   if (!frame) return refuse(RefusalCode::DecodeFailed, "image clé illisible");
   return preview_of(*frame, state_->width);
 }

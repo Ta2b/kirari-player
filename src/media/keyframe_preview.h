@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <stop_token>
 #include <vector>
 
 #include "core/frame.h"
@@ -26,9 +27,9 @@ struct TrackInfo;
 std::expected<VideoDecoder, Refusal> open_background_decoder(const TrackInfo& video);
 
 // La première image décodée après un seek à l'image clé qui précède target_us ; rien si le seek ou le
-// décodage échouent (au plus 400 paquets lus).
+// décodage échouent (au plus 400 paquets lus) ou si stop est demandé.
 std::optional<DecodedFrame> keyframe_at(Demuxer& demuxer, VideoDecoder& decoder, int track,
-                                        std::int64_t target_us);
+                                        std::int64_t target_us, const std::stop_token& stop = {});
 
 // Une vignette : RGBA 8 bits, alpha plein, ligne par ligne sans marge.
 struct PreviewImage {
@@ -45,13 +46,15 @@ std::expected<PreviewImage, Refusal> preview_of(const DecodedFrame& frame, int w
 
 class KeyframePreview {
  public:
-  // Refus : fichier illisible, pas de piste vidéo, vidéo HDR, décodeur absent.
-  static std::expected<KeyframePreview, Refusal> open(const std::filesystem::path& file, int width);
+  // Refus : fichier illisible, pas de piste vidéo, vidéo HDR, décodeur absent. stop interrompt l'ouverture
+  // comme les lectures de at().
+  static std::expected<KeyframePreview, Refusal> open(const std::filesystem::path& file, int width,
+                                                      std::stop_token stop = {});
   KeyframePreview(KeyframePreview&&) noexcept;
   KeyframePreview& operator=(KeyframePreview&&) noexcept;
   ~KeyframePreview();
 
-  // La vignette de l'image clé qui précède target_us.
+  // La vignette de l'image clé qui précède target_us ; refus DecodeFailed si stop est demandé en chemin.
   std::expected<PreviewImage, Refusal> at(std::int64_t target_us);
   // La durée du fichier ; 0 : inconnue.
   std::int64_t duration_us() const;

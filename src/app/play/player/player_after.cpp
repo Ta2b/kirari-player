@@ -106,6 +106,7 @@ void follow_themes(Player& p, Chain& chain) {
                                              p.settings_path.parent_path() / "themes.tsv", sources,
                                              chain.session.view().duration_us);
   if (!p.themes) return;
+  p.themes->follow_playback(chain.session.stats().dropped + chain.session.stats().missing);
   if (auto found = p.themes->result(); found && found != chain.session.themes())
     chain.session.set_themes(*found);
 }
