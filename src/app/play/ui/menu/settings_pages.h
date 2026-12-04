@@ -22,6 +22,8 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
                       SystemNote& system, std::vector<Input>& actions);
 // Général > Application > Avancé : « Tout réinitialiser ». Vrai quand il est confirmé : le panneau rouvre
 // alors la vidéo avec les réglages par défaut, sans attendre « Appliquer ».
+// Avancé de Général › Application : les options qui passent par Internet (génériques en ligne).
+void internet_section(PlaySettings& d);
 bool reset_section(PlaySettings& draft);
 void statistics_page(PlaySettings& d);
 
