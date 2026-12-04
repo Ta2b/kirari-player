@@ -25,27 +25,6 @@
 // --- Bascule vers le natif ---
 
 namespace kirari::gpu::cuda {
-namespace {
-
-// La mesure du temps, comme celle du SPAN (span_timing.h) : des tours intercalés, chacun d'une passe de
-// chauffe puis de deux passes entre deux événements ; la médiane des tours.
-constexpr int kTimeWarmup = 1;
-constexpr int kTimeRuns = 2;
-constexpr int kTimeRounds = 11;
-
-// Un événement CUDA rendu quoi qu'il arrive.
-struct Event {
-  cudaEvent_t event = nullptr;
-  Event() = default;
-  Event(const Event&) = delete;
-  Event& operator=(const Event&) = delete;
-  ~Event() {
-    if (event != nullptr) cudaEventDestroy(event);
-  }
-};
-
-}  // namespace
-
 void RifeFusedEngine::forget_passes() {
   graphs_.clear();
   static_cast<void>(graphs_.take_notice());
@@ -227,7 +206,6 @@ constexpr std::array<RifeNativePrecision, 4> kLadder{{
     {.body = ConvSums::kF32, .head = ConvSums::kF32},
 }};
 constexpr std::array<const char*, 4> kLadderNames{"f16", "f16 et tête f32", "mixtes et tête f32", "f32"};
-constexpr std::size_t kF32 = 3;
 static_assert(kLadder.size() == static_cast<std::size_t>(rife_verdict::kOptionsMax));
 
 // L'option de chaque morceau : 0 TensorRT, 1 + n le réseau n de kLadder.
