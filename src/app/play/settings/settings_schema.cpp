@@ -285,7 +285,6 @@ std::vector<Entry> make_schema() {
       // avant) est ignorée à la lecture.
       value("video", "native_cuda", A::Reload, field(&C::experimental, &X::rife_cuda_direct)),
       value("video", "speed_before_precision", A::Restart, field(&P::fast_precision)),
-      value("video", "engines_dir", A::Restart, field(&P::engines_dir)),
       value("video", "gpu", A::Restart, field(&P::gpu)),
       named("video", "scaler", A::Live, field(&P::final_scaler), kFinalScalerCount),
       value("video", "deband", A::Live, field(&P::deband)),
