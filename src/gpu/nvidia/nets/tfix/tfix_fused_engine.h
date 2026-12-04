@@ -24,8 +24,8 @@
 
 #include "gpu/backend.h"
 #include "gpu/nvidia/nets/tfix/tfix_native_net.h"
-#include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/sched/activations.h"
+#include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/verdict/keys.h"
 #include "kernels/spec/tfix_fused.h"
 
@@ -46,7 +46,6 @@ class TfixEncoderEngine final : public Engine {
 
   std::expected<void, Refusal> enqueue(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
-
 
  private:
   TfixEncoderEngine() = default;
@@ -80,7 +79,6 @@ class TfixWindowEngine final : public Engine {
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
 
   std::string take_notice() { return graphs_.take_notice(); }
-
 
  private:
   TfixWindowEngine() = default;

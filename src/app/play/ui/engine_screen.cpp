@@ -364,7 +364,7 @@ void save_wizard_progress(const std::filesystem::path& engines_path, const std::
 // stabilité et le grade jouent pendant les essais) ; arrêté quand on le quitte avant sa fin.
 void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesystem::path& play_path,
                   Tier tier) {
-  Wizard& wizard = shown.wizard;
+  const Wizard& wizard = shown.wizard;
   if (current(wizard) != WizardStep::Bench) {
     if (shown.bench) shown.bench->cancel();
     return;

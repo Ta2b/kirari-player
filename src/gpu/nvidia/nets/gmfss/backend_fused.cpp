@@ -1,6 +1,6 @@
 // La fusion de GMFSS dans le backend CUDA (prepare/gmfss_fused.h, docs/moteurs.md) : « construire » un
-// manifeste « .gmfssfused » rend un artefact sans rien construire ; « charger » relit le GridNet et l'IFNet de
-// la fusion entière qu'il nomme dans nos noyaux. Un refus ici fait passer GMFSS sur Vulkan.
+// manifeste « .gmfssfused » rend un artefact sans rien construire ; « charger » relit le GridNet et l'IFNet
+// de la fusion entière qu'il nomme dans nos noyaux. Un refus ici fait passer GMFSS sur Vulkan.
 #include <chrono>
 #include <format>
 #include <fstream>
@@ -11,8 +11,8 @@
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
-#include "gpu/nvidia/tensorrt_backend.h"
 #include "gpu/nvidia/sched/graphs.h"
+#include "gpu/nvidia/tensorrt_backend.h"
 #include "prepare/gmfss_fused.h"
 #include "prepare/gmfss_native.h"
 #include "prepare/sha256.h"

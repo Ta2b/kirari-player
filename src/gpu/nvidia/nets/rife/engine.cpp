@@ -106,7 +106,8 @@ std::unique_ptr<RifeFusedEngine> RifeFusedEngine::for_key(const RifeFusedKey& ke
   return engine;
 }
 
-std::expected<void, Refusal> RifeFusedEngine::finish_loading(const std::shared_ptr<SharedActivations>& shared) {
+std::expected<void, Refusal> RifeFusedEngine::finish_loading(
+    const std::shared_ptr<SharedActivations>& shared) {
   layout_ = kernels::rife_fused_layout(plan_, height_, width_, true);
   own_activation_ = net_->workspace_bytes();
   scratch_offset_ = scratch_offset_for(*shared);
@@ -135,8 +136,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
   if (!net) return refuse(RefusalCode::FormatUnsupported, "RIFE CUDA : " + error);
   auto engine = for_key(key);
   engine->net_ = std::move(net);
-  if (auto ok = engine->finish_loading(shared); !ok)
-    return std::unexpected(std::move(ok.error()));
+  if (auto ok = engine->finish_loading(shared); !ok) return std::unexpected(std::move(ok.error()));
   return engine;
 }
 
@@ -335,8 +335,7 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
   const bool fused = fused_end(finish);
   for (int b = first; b < plan_.blocks; ++b) {
     const FusedFinishParams* const end = fused && b + 1 == plan_.blocks ? &finish : nullptr;
-    if (auto ok = run_block(stream, arena, in, b, base, encode_a, encode_b, end); !ok)
-      return ok;
+    if (auto ok = run_block(stream, arena, in, b, base, encode_a, encode_b, end); !ok) return ok;
     if (b + 1 < plan_.blocks && !glued(b + 1)) {
       if (auto ok = launch_glue(stream, in, b + 1, base, encode_a, encode_b); !ok) return ok;
     }

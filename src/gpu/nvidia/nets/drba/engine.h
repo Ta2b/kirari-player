@@ -21,8 +21,8 @@
 #include "gpu/nvidia/kernels/conv/bench.h"
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/rife/net.h"
-#include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/sched/activations.h"
+#include "gpu/nvidia/sched/graphs.h"
 #include "gpu/nvidia/verdict/keys.h"
 #include "kernels/spec/drba_fused.h"
 

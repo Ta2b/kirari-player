@@ -187,8 +187,7 @@ std::expected<void, Refusal> DrbaFusedEngine::block_generic(cudaStream_t stream,
 std::size_t DrbaFusedEngine::scratch_offset_for(SharedActivations& zone) {
   // Sa propre région, au-dessus des activations et des régions des autres moteurs fusionnés de la zone :
   // RIFE plein et RIFE demi-taille (échelle par paire) ne s'effacent plus l'un l'autre leur encodage gardé.
-  return static_cast<std::size_t>(
-      zone.region_offset(this, 0, static_cast<std::int64_t>(layout_.bytes)));
+  return static_cast<std::size_t>(zone.region_offset(this, 0, static_cast<std::int64_t>(layout_.bytes)));
 }
 
 std::expected<void, Refusal> DrbaFusedEngine::follow_zone(const std::shared_ptr<SharedActivations>& arena) {
