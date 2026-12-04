@@ -154,6 +154,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
     case Page::Application: {
       application_page(draft_, choices, updates_, system_, actions);
       panel::advanced_header();
+      internet_section(draft_);
       if (reset_section(draft_)) result.reopen = draft_;
       break;
     }
