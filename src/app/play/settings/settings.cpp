@@ -307,7 +307,7 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
                       std::format(" : {}/{} hors de 0 à {} (entier ou moitié)", s.rife_factor,
                                   s.rife_factor_den, limits::kRifeFactor.hi));
   }
-  const std::array<std::expected<void, Refusal>, 8> checks{
+  const std::array<std::expected<void, Refusal>, 9> checks{
       check("upscaling.work_height", s.work_height, limits::kWorkHeight),
       check("audio.delay_ms", s.audio_delay_ms, limits::kAudioDelayMs),
       check("audio.display_latency_ms", s.video_latency_ms, limits::kVideoLatencyMs),
@@ -316,6 +316,7 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
       check("upscaling.sharpness", s.sharpness, limits::kSharpness),
       check("upscaling.film_grain", s.grain, limits::kGrain),
       check_ui_scale(s.ui_scale),
+      check("general.auto_skip_delay", s.auto_skip_delay_s, limits::kAutoSkipDelayS),
   };
   for (const auto& checked : checks) {
     if (!checked) return std::unexpected(checked.error());
@@ -430,6 +431,12 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.grain = wanted.grain;
   s.autoplay_next = wanted.autoplay_next;
   s.remaining_time = wanted.remaining_time;
+  s.skip_button = wanted.skip_button;
+  s.auto_skip = wanted.auto_skip;
+  s.auto_skip_delay_s = wanted.auto_skip_delay_s;
+  s.theme_search = wanted.theme_search;
+  s.online_themes = wanted.online_themes;
+  s.animethemes = wanted.animethemes;
   s.seek_previews = wanted.seek_previews;
   s.update_mode = wanted.update_mode;
   s.update_frequency = wanted.update_frequency;

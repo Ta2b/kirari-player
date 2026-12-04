@@ -97,6 +97,32 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
       {.body = i18n::tr("Plays the next file of the folder at the end. N: next, Shift+N: previous, O: "
                         "skip credits. Recommended: on.")});
   panel::next_box();
+  section(i18n::tr("Opening and ending"));
+  panel::check(i18n::tr("\"Skip\" button"), d.skip_button, kDefaults.skip_button,
+               {.body = i18n::tr(
+                    "During an opening or an ending, a button offers to skip it, like Netflix. It shows "
+                    "alone for 8 seconds, then with the bar. Enter presses it while it shows; O skips at any "
+                    "time. Recommended: on.")});
+  panel::check(
+      i18n::tr("Skip automatically"), d.auto_skip, kDefaults.auto_skip,
+      {.body = i18n::tr("Skips the opening and the ending by itself, after the delay below. The button "
+                        "fills up meanwhile, and Escape cancels. A theme you go back into is not skipped "
+                        "again. Recommended: off.")});
+  panel::slider(
+      i18n::tr("Delay before skipping"), d.auto_skip_delay_s, kDefaults.auto_skip_delay_s,
+      limits::kAutoSkipDelayS.lo, limits::kAutoSkipDelayS.hi, std::format("{} s", d.auto_skip_delay_s),
+      {.body = i18n::tr("Seconds of the theme played before it is skipped; 0 skips it as soon as it "
+                        "starts. Paused, the count waits."),
+       .unavailable = d.auto_skip ? std::string_view() : i18n::tr("Turn on \"Skip automatically\" first.")});
+  panel::check(i18n::tr("Find them by comparing episodes"), d.theme_search, kDefaults.theme_search,
+               {.body = i18n::tr(
+                    "For a video without opening or ending chapters, the player compares the start and the "
+                    "end of the episode with the next one in the folder (or the previous one) and finds the "
+                    "passage they share. It takes a few seconds in the background, once per episode, and "
+                    "nothing leaves the computer. Chapters, when the file has them, come first. Recommended: "
+                    "on.")});
+  if (!choices.themes_note.empty()) note(choices.themes_note);
+  panel::next_box();
   updates_page(d, choices.place, updates);
   panel::next_box();
   default_player_page(choices.place, system, choices.default_player_is_kirari);
@@ -109,6 +135,26 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
   panel::next_box();
   report_problem_section(choices.place, choices.gpu_name);
   panel::end_boxes();
+}
+
+// En Avancé, ce qui passe par Internet, toujours désactivé par défaut : les génériques demandés en ligne
+// quand les chapitres et la comparaison d'épisodes ne suffisent pas.
+void internet_section(PlaySettings& d) {
+  section(i18n::tr("Internet"));
+  panel::check(
+      i18n::tr("Ask AniSkip online"), d.online_themes, kDefaults.online_themes,
+      {.body = i18n::tr(
+           "When chapters and the comparison find nothing, the player asks AniSkip, a shared database "
+           "of skip times. The series title read from the file name goes to AniList, then its "
+           "MyAnimeList number, the episode number and the video length go to AniSkip; nothing else "
+           "leaves the computer. Off by default because it uses the Internet.")});
+  panel::check(
+      i18n::tr("Find them with AnimeThemes"), d.animethemes, kDefaults.animethemes,
+      {.body = i18n::tr(
+           "When the rest finds nothing, the player downloads the opening and ending music of the "
+           "series from AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the "
+           "series title (to AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. "
+           "Off by default because it uses the Internet.")});
 }
 
 bool reset_section(PlaySettings& draft) {

@@ -250,6 +250,12 @@ std::vector<Entry> make_schema() {
       value("general", "seek_previews", A::Live, field(&P::seek_previews)),
       value("general", "next_episode", A::Live, field(&P::autoplay_next)),
       value("general", "remaining_time", A::Live, field(&P::remaining_time)),
+      value("general", "skip_button", A::Live, field(&P::skip_button)),
+      value("general", "auto_skip", A::Live, field(&P::auto_skip)),
+      value("general", "auto_skip_delay", A::Live, field(&P::auto_skip_delay_s)),
+      value("general", "theme_search", A::Live, field(&P::theme_search)),
+      value("general", "online_themes", A::Live, field(&P::online_themes)),
+      value("general", "animethemes", A::Live, field(&P::animethemes)),
       named("general", "update_mode", A::Live, field(&P::update_mode), 2),
       named("general", "update_frequency", A::Live, field(&P::update_frequency), 3),
       // Vidéo > Général

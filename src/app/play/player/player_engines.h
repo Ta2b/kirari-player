@@ -27,6 +27,7 @@
 #include "app/play/player/player.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/session/theme_finder.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/update_thread.h"
 #include "app/play/ui/build_progress.h"
@@ -172,6 +173,12 @@ struct Player {
   // B08-12 : les moteurs que prepare_engine a chargés pour la préparation en cours (ChainEngines les
   // reprend).
   std::vector<LoadedEngine> loaded_engines;
+  // L'opening et l'ending de la vidéo en cours cherchés en fond (theme_finder.h) : survit aux réouvertures
+  // de sa chaîne, remplacé à la vidéo suivante. Nul : rien à chercher (chapitres de générique, réglage
+  // coupé).
+  std::unique_ptr<ThemeFinder> themes;
+  std::optional<std::filesystem::path>
+      theme_neighbour;  // l'épisode à comparer : le suivant, sinon le précédent
 };
 
 // --- Backend, écran de chargement et refus de préparation ---

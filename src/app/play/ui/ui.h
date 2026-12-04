@@ -26,6 +26,7 @@
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/seek_previews.h"
+#include "app/play/ui/skip_offer.h"
 #include "app/play/ui/ui_fonts.h"
 #include "core/types.h"
 
@@ -112,7 +113,10 @@ class PlayerUi {
   // Le nom de la vidéo, en haut de l'image pendant la lecture.
   void set_title(std::string title);
   // Le fichier de la vidéo : les vignettes au survol de la barre le lisent (seek_previews.h).
-  void set_file(std::filesystem::path file) { previews_.set_file(std::move(file)); }
+  void set_file(std::filesystem::path file) {
+    previews_.set_file(std::move(file));
+    skip_.forget();
+  }
   // L'épisode que la fin de celui-ci lancera, annoncé dans les dernières secondes ; vide : aucun.
   void set_next_title(std::string title);
   // Les épisodes voisins du dossier (titres), vides s'il n'y en a pas : les boutons ⏮ et ⏭ de la barre.
@@ -123,13 +127,16 @@ class PlayerUi {
   void release(PlaceboScreen& screen);
 
  private:
-  bool handle_key(const SDL_Event& event);  // les touches : modificateurs, Échap sur une liste, saisie
+  // Les touches : « Skip », modificateurs, Échap sur une liste, saisie.
+  bool handle_key(const SDL_Event& event, std::vector<Input>& actions);
+  bool skip_key(const SDL_Event& event, std::vector<Input>& actions);  // Entrée et Échap du bouton « Skip »
   PlayerUi(SDL_Window* window, std::string title);
   void apply_scale();
   bool over_ui() const;
   void begin_frame(std::int64_t now_us);
   void route_clicks(std::int64_t now_us, std::vector<Input>& actions);
   void follow_text_input();
+  SkipOffer skip_;  // « Skip opening » et le passage automatique
 
   SDL_Window* window_;
   std::vector<FontFile> fonts_;  // lues par l'atlas d'ImGui tant que le contexte vit

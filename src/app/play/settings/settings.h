@@ -152,6 +152,12 @@ struct PlaySettings : ChainSettings {
   bool autoplay_next = true;    // l'épisode suivant du dossier à la fin, comme le README le promet (P3.84)
   bool seek_previews = false;   // vignettes au survol de la barre (seek_previews.h) : un décodeur de plus
   bool remaining_time = false;  // le temps de la barre en temps restant (« −22:08 ») : clic sur la durée
+  bool skip_button = true;      // « Passer l'opening » / « Passer l'ending » pendant un générique (lot 3)
+  bool auto_skip = false;       // le générique passé seul, auto_skip_delay_s après son début
+  int auto_skip_delay_s = 3;    // limits::kAutoSkipDelayS ; 0 : dès le début
+  bool theme_search = true;     // l'opening et l'ending sans chapitres, trouvés en comparant les épisodes
+  bool online_themes = false;   // ce qui manque demandé à AniSkip (aniskip.h) : le titre part sur le réseau
+  bool animethemes = false;     // puis retrouvé avec l'audio d'AnimeThemes (animethemes.h)
   int audio_delay_ms = 0;
   // Décalage des sous-titres (P3.72), de séance : z et x, ou le menu ; jamais écrit dans play.toml.
   int subtitle_delay_ms = 0;
@@ -246,6 +252,7 @@ inline constexpr std::size_t kLanguagePresets = 5;  // préréglages de langue
 inline constexpr core::Range<int> kSubtitleDelayMs{-30'000, 30'000};
 inline constexpr core::Range<int> kSharpness{0, 100};
 inline constexpr core::Range<int> kGrain{0, 100};
+inline constexpr core::Range<int> kAutoSkipDelayS{0, 10};
 }  // namespace limits
 
 // --- Validation, play.toml et options ---

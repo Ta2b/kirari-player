@@ -145,6 +145,7 @@ void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::v
     if (p.ui.handle(event, host_now_us(), actions)) continue;  // saisie dans l'interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
   }
+  follow_themes(p, chain);
 }
 
 // Seuils du vrai noir recalés au plus 5 fois par seconde pendant qu'on règle.
@@ -516,7 +517,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
                 .value_or(GrowingFile{})
                 .size;
   const GrowingFile opened_file{p.options.bench_out ? 0 : file_bytes};
-  announce_episodes(p, chain.running);
+  announce_episodes(p, chain);
   // L'interpolation coupée faute de carte, pour cette chaîne seulement : play.toml garde le choix
   // (motion_cut.h).
   MotionGuard motion_guard;

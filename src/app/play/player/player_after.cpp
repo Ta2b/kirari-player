@@ -69,22 +69,43 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Growi
 
 // Les voisins du dossier se lisent hors du thread de la fenêtre, bornés comme à la fin de la vidéo. L'épisode
 // suivant s'annonce à la fin seulement si la lecture enchaînée le lancera.
-void announce_episodes(Player& p, const PlaySettings& running) {
+void announce_episodes(Player& p, const Chain& chain) {
   if (p.options.file.empty() || p.options.bench_out) {
     p.ui.set_next_title({});
     p.ui.set_episodes({}, {});
+    p.themes.reset();
     return;
   }
-  const auto title_of = [&](int direction) {
-    const auto found = run_pumped_for<std::optional<std::filesystem::path>>(
-                           "episode-neighbour", kFolderIoLimit, true,
-                           [file = p.options.file, direction] { return sibling_episode(file, direction); })
-                           .value_or(std::nullopt);
-    return found ? recent_title(*found) : std::string();
+  const auto neighbour = [&](int direction) {
+    return run_pumped_for<std::optional<std::filesystem::path>>(
+               "episode-neighbour", kFolderIoLimit, true,
+               [file = p.options.file, direction] { return sibling_episode(file, direction); })
+        .value_or(std::nullopt);
   };
-  std::string next = title_of(1);
-  p.ui.set_next_title(running.autoplay_next ? next : std::string());
-  p.ui.set_episodes(title_of(-1), std::move(next));
+  const std::optional<std::filesystem::path> next = neighbour(1);
+  const std::optional<std::filesystem::path> previous = neighbour(-1);
+  const std::string next_title = next ? recent_title(*next) : std::string();
+  p.ui.set_next_title(chain.running.autoplay_next ? next_title : std::string());
+  p.ui.set_episodes(previous ? recent_title(*previous) : std::string(), next_title);
+  p.theme_neighbour = next ? next : previous;
+  if (p.themes && p.themes->file() != p.options.file) p.themes.reset();  // la même vidéo la garde
+}
+
+void follow_themes(Player& p, Chain& chain) {
+  // Les réglages s'appliquent en direct : allumée pendant la lecture, ou avec AniSkip en plus, la recherche
+  // (re)part au tour suivant, et son résultat remplace le précédent.
+  const ThemeSources sources{.compare = chain.running.theme_search,
+                             .aniskip = chain.running.online_themes,
+                             .animethemes = chain.running.animethemes};
+  if (p.themes && p.themes->sources() != sources) p.themes.reset();
+  if (!p.themes && (sources.compare || sources.aniskip || sources.animethemes) && !p.options.file.empty() &&
+      !p.options.bench_out && !has_credits_chapters(chain.session.file_chapters()))
+    p.themes = std::make_unique<ThemeFinder>(p.options.file, p.theme_neighbour,
+                                             p.settings_path.parent_path() / "themes.tsv", sources,
+                                             chain.session.view().duration_us);
+  if (!p.themes) return;
+  if (auto found = p.themes->result(); found && found != chain.session.themes())
+    chain.session.set_themes(*found);
 }
 
 }  // namespace kirari::app::play
