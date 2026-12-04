@@ -167,8 +167,11 @@ class Controls {
   // L'icône de lecture qui devient pause, et l'inverse, en kMorphUs après le changement : 0 lecture, 1 pause.
   float play_pause_shape(std::int64_t now_us, bool paused) const;
 
- private:
+  // Un fondu, un message, une carte ou l'icône de lecture en route : la boucle ne dort pas plus d'une image
+  // d'interface (kUiFrameUs), sinon l'animation suit le rythme de la vidéo, ou 30 Hz en pause.
   bool animating(std::int64_t now_us, bool paused) const;
+
+ private:
   bool fading_in(std::int64_t now_us) const;
 
   std::optional<std::int64_t> active_at_;  // dernière activité ; rien : jamais montrée

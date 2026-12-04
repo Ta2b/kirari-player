@@ -239,7 +239,8 @@ bool Controls::animating(std::int64_t now_us, bool paused) const {
   const float bar = opacity(now_us, paused);
   const float toast = toast_opacity(now_us);
   const bool morphing = paused_changed_us_ > 0 && now_us - paused_changed_us_ < kMorphUs;
-  return (bar > 0.0F && bar < 1.0F) || toast > 0.0F || fading_in(now_us) || (bar > 0.0F && morphing);
+  return (bar > 0.0F && bar < 1.0F) || toast > 0.0F || fading_in(now_us) || (bar > 0.0F && morphing) ||
+         next_card_.moving(now_us) || skip_pill_.moving(now_us);
 }
 
 float Controls::play_pause_shape(std::int64_t now_us, bool paused) const {

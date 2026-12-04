@@ -65,7 +65,7 @@ inline bool& group_open() {
 // fin aux coins arrondis, comme le reste de l'interface, interrompu par le titre en gras.
 inline void frame_group(const char* title, ImVec2 min, ImVec2 max) {
   ImDrawList* draw = ImGui::GetWindowDrawList();
-  const ImU32 line = ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.16F));
+  const ImU32 line = ImGui::GetColorU32(theme::kLine);
   max.x -= 1.0F;  // le filet de droite reste dans la fenêtre fille, hors de la barre de défilement
   const float unit = ImGui::GetFontSize() / 16.0F;
   if (state().bold != nullptr) ImGui::PushFont(state().bold, 0.0F);
@@ -214,7 +214,7 @@ inline void section(const char* title) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
                         ImVec2(ImGui::GetStyle().WindowPadding.x + 2.0F, ImGui::GetFontSize() * 0.7F));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0F * ImGui::GetFontSize() / 16.0F);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(1.0F, 1.0F, 1.0F, 0.045F));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::kSurface);
     if (in_boxes())
       ImGui::SetNextWindowSizeConstraints(ImVec2(0.0F, box_min_height()), ImVec2(FLT_MAX, FLT_MAX));
     // Un encadré suit son contenu et ne défile jamais : c'est la page qui défile.
@@ -374,7 +374,7 @@ inline void advanced_header() {
   ImGui::PushStyleColor(ImGuiCol_Text, theme::kHeading);
   ImGui::TextUnformatted(i18n::tr("Advanced"));
   ImGui::PopStyleColor();
-  ImGui::PushStyleColor(ImGuiCol_Separator, theme::with_alpha(theme::kHeading, 0.25F));
+  ImGui::PushStyleColor(ImGuiCol_Separator, theme::kLine);
   ImGui::Separator();
   ImGui::PopStyleColor();
 }

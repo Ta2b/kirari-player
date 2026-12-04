@@ -4,6 +4,8 @@
 #include <cstring>
 #include <memory>
 
+#include <SDL3/SDL_surface.h>
+#include <SDL3/SDL_video.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -51,6 +53,18 @@ std::optional<RgbaImage> decode_png(std::string_view bytes) {
     std::memcpy(image.pixels.data() + (row * static_cast<std::size_t>(y)),
                 frame->data[0] + (static_cast<std::ptrdiff_t>(frame->linesize[0]) * y), row);
   return image;
+}
+
+void set_window_icon(SDL_Window* window) {
+  if (window == nullptr) return;
+  std::optional<RgbaImage> image = decode_png(kLogoPng);
+  if (!image) return;
+  // SDL_PIXELFORMAT_RGBA32 : les octets dans l'ordre R, G, B, A, quel que soit le boutisme.
+  SDL_Surface* surface = SDL_CreateSurfaceFrom(image->width, image->height, SDL_PIXELFORMAT_RGBA32,
+                                               image->pixels.data(), image->width * 4);
+  if (surface == nullptr) return;
+  (void)SDL_SetWindowIcon(window, surface);  // copiée par SDL
+  SDL_DestroySurface(surface);
 }
 
 LogoTexture::LogoTexture() {
