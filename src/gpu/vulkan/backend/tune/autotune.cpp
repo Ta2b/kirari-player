@@ -37,9 +37,9 @@ namespace {
 // la précision, 1 % en sommes float (P2.45) ; 8 : boucles des matrices coopératives déroulées, dont les temps
 // relatifs changent ; 9 : mesures après 24 passes de chauffe (TunerOptions::warmup) ; 10 : Winograd des 3 × 3
 // de 64 canaux (c64_wino), sondages chauffés ; 11 : le même Winograd à 16, 32 et 48 canaux (c16_wino…
-// c48_wino), que les mesures d'avant n'ont pas vu. Un appareil à tuiles 8 × 16 × 16 y ajoute « m8 »
-// (candidate_set).
-constexpr std::string_view kCandidateSet = "c11";
+// c48_wino), que les mesures d'avant n'ont pas vu ; 12 : coopmat aux poids par tuiles de 16 × 16 et découpe
+// de K de coopmat sur les petites images. Un appareil à tuiles 8 × 16 × 16 y ajoute « m8 » (candidate_set).
+constexpr std::string_view kCandidateSet = "c12";
 
 // --- Signatures et comparaisons des sorties ---
 
