@@ -1,4 +1,4 @@
-// La carte « Épisode suivant » de la fin d'un épisode, comme Netflix (lot 2) : en bas à droite, à la place
+// La carte « Épisode suivant » de la fin d'un épisode, comme Netflix : en bas à droite, à la place
 // du bouton « Skip », l'image du prochain épisode (next_preview.h), son titre, le temps avant l'enchaînement
 // quand la lecture enchaînée est active, et deux boutons : « Play now » (comme N) et « Watch credits », qui
 // la ferme pour cet épisode. Elle paraît dans l'ending, ou dans les kNextEpisodeLeadUs dernières secondes.

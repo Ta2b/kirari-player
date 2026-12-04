@@ -69,7 +69,7 @@ TEST_CASE("chapitres : passer le générique mène au chapitre suivant ou à la 
   CHECK_FALSE(credits_skip_target({}, 10'000'000, kDuration));
 }
 
-TEST_CASE("Lot 1 : les chapitres aux bords mènent à la fin et au début", "[app][chapters]") {
+TEST_CASE("Les chapitres aux bords mènent à la fin et au début", "[app][chapters]") {
   constexpr std::int64_t kDuration = 1'440'000'000;
   // « Suivant » au dernier chapitre : la fin de la vidéo, donc la fin d'épisode.
   CHECK(chapter_step_target(kChapters, 1'350'000'000, kDuration, 1) == kDuration);
@@ -81,7 +81,7 @@ TEST_CASE("Lot 1 : les chapitres aux bords mènent à la fin et au début", "[ap
   CHECK_FALSE(chapter_step_target({}, 30'000'000, kDuration, -1));
 }
 
-TEST_CASE("Lot 1 : la couleur d'un chapitre sur la barre vient de son titre", "[app][chapters]") {
+TEST_CASE("La couleur d'un chapitre sur la barre vient de son titre", "[app][chapters]") {
   const auto kind = [](const char* title) { return chapter_kind({.start_us = 0, .title = title}); };
   for (const char* title : {"Opening", "OP", "OP2", "Intro", "オープニング", "Générique de début"})
     CHECK(kind(title) == ChapterKind::Opening);
@@ -94,7 +94,7 @@ TEST_CASE("Lot 1 : la couleur d'un chapitre sur la barre vient de son titre", "[
     CHECK(kind(title) == ChapterKind::Other);
 }
 
-TEST_CASE("Lot 3 : l'opening et l'ending trouvés deviennent des chapitres", "[app][chapters]") {
+TEST_CASE("L'opening et l'ending trouvés deviennent des chapitres", "[app][chapters]") {
   const EpisodeThemes themes{.opening = ThemeRange{.start_us = 20'000'000, .end_us = 110'000'000},
                              .ending = ThemeRange{.start_us = 1'300'000'000, .end_us = 1'390'000'000}};
   const std::vector<ChapterMark> bare = with_themes({}, themes);

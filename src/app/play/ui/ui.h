@@ -175,7 +175,7 @@ class PlayerUi {
   bool hover_waiting_ = false;
   std::int64_t last_input_us_ = 0;
   // L'instant (horloge de l'hôte) de la plus ancienne entrée de l'utilisateur pas encore recomposée, lu sur
-  // l'horodatage de SDL : l'attente dans la file d'événements compte (lot 0, colonne input_us de --stats).
+  // l'horodatage de SDL : l'attente dans la file d'événements compte (colonne input_us de --stats).
   std::int64_t input_at_us_ = 0;
   void note_input(const SDL_Event& event, std::int64_t now_us);
   void handle_wheel(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions);

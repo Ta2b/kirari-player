@@ -1,4 +1,4 @@
-// Les animations de l'interface (lot 8) : apparitions et disparitions courtes, amorties en fin de course, et
+// Les animations de l'interface : apparitions et disparitions courtes, amorties en fin de course, et
 // le réglage « Réduire les animations » qui les rend instantanées. Elles ne demandent des images que pendant
 // leur course (moving) : à l'arrêt, l'interface ne se recompose pas plus qu'avant.
 #pragma once

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Banc de l'interface (chantier interface, lot 0) : la réactivité du lecteur pendant que la chaîne tourne.
+"""Banc de l'interface : la réactivité du lecteur pendant que la chaîne tourne.
 
 Chaque scénario est un lancement de 20 s au plus (règle de docs/bancs.md), piloté par --keys, mesuré par
 --stats. Le même scénario rejoué sur deux binaires ou deux réglages se compare ligne à ligne.
@@ -67,7 +67,7 @@ def read_stats(path):
     with open(path, encoding="utf-8") as handle:
         header = handle.readline().rstrip("\n").split("\t")
         if "input_us" not in header:
-            raise ValueError(f"{path} : pas de colonne input_us (lecteur d'avant le lot 0)")
+            raise ValueError(f"{path} : pas de colonne input_us (lecteur trop ancien)")
         rows = []
         for line in handle:
             fields = line.rstrip("\n").split("\t")
