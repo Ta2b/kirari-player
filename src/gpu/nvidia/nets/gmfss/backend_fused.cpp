@@ -1,60 +1,23 @@
-// La fusion de GMFSS au GridNet natif dans le backend TensorRT (prepare/gmfss_fused.h, docs/moteurs.md) :
-// « construire » un manifeste « .gmfssfused » lance trtexec sur la fusion entière (le même moteur que sans
-// le natif, repris du cache) et sur son IFNet ; « charger » les charge ensemble et, sous --gmfss-native,
-// essaie le GridNet natif contre la fusion entière. Tout refus du natif laisse la fusion à TensorRT.
-#include <NvInferRuntime.h>
+// La fusion de GMFSS dans le backend CUDA (prepare/gmfss_fused.h, docs/moteurs.md) : « construire » un
+// manifeste « .gmfssfused » rend un artefact sans rien construire ; « charger » relit le GridNet et l'IFNet de
+// la fusion entière qu'il nomme dans nos noyaux. Un refus ici fait passer GMFSS sur Vulkan.
 #include <chrono>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <string_view>
 #include <utility>
-#if defined(__linux__)
-#include <dlfcn.h>
-#endif
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/tensorrt_backend.h"
-#include "gpu/nvidia/verdict/fused_trial_refusal.h"
-#include "gpu/nvidia/verdict/gmfss_trial.h"
+#include "gpu/nvidia/sched/graphs.h"
 #include "prepare/gmfss_fused.h"
-#include "prepare/gmfss_fusion_certified.h"
 #include "prepare/gmfss_native.h"
 #include "prepare/sha256.h"
 
 namespace kirari::gpu::cuda {
-
-bool TensorRtBackend::certified_runtime_wheel() const {
-#if defined(__linux__)
-  // Le tar et la roue 11.5 b63 n'ont pas les mêmes octets. Le symbole lié désigne la bibliothèque réellement
-  // chargée ; un seul hachage complet à la première demande de cette recette, jamais dans la boucle vidéo.
-  static const bool authentic = [this] {
-    Dl_info info{};
-    if (dladdr(reinterpret_cast<void*>(&getInferLibVersion), &info) == 0 || info.dli_fname == nullptr)
-      return false;
-    const auto sha = prepare::sha256_file(std::filesystem::path(info.dli_fname));
-    log(BackendLogLevel::Info, std::format("TensorRT 11.5 : bibliothèque chargée {}, SHA-256 {}",
-                                           info.dli_fname, sha ? *sha : "illisible"));
-    return sha && *sha == prepare::kCertifiedWheel115Sha;
-  }();
-  return authentic;
-#else
-  return false;
-#endif
-}
-
-std::expected<void, Refusal> TensorRtBackend::certify_gmfss_fusion(const TrtEngine& engine,
-                                                                   const std::stop_token& stop) const {
-  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS 11.5 : garde annulée");
-  const auto inspector = engine.inspector_sha256();
-  if (!inspector) return std::unexpected(inspector.error());
-  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS 11.5 : garde annulée");
-  if (*inspector != "8220f07aeca185dd1d2d36c348d9b7c911c38e7e36d4f9e281937ae9461993b9")
-    return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : tactiques du plan certifié différentes");
-  return {};
-}
 
 namespace {
 
@@ -70,21 +33,13 @@ std::expected<prepare::GmfssFusedManifest, Refusal> read_manifest(const std::fil
 }
 
 // Le GridNet lu dans la fusion entière que nomme le manifeste, vérifiée par son empreinte.
-std::expected<prepare::GmfssGrid, Refusal> native_grid(const std::filesystem::path& manifest_path,
-                                                       bool folded_tail) {
+std::expected<prepare::GmfssGrid, Refusal> native_grid(const std::filesystem::path& manifest_path) {
   auto manifest = read_manifest(manifest_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto bytes =
       prepare::read_gmfss_piece(manifest_path.parent_path(), manifest->pieces[0], manifest->digests[0]);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   auto grid = prepare::gmfss_grid(*bytes);
-  // Le graphe de models-interp-1, préparé pour 1920 × 1152 par la dérivation t2. La queue composée
-  // a été vérifiée sur cette version, y compris le PixelShuffle et les deux convolutions.
-  if (folded_tail && grid && manifest->digests[0] == prepare::kGmfssFusion1080T2Sha) {
-    prepare::Sha256 sha;
-    sha.update(*bytes);
-    grid->folded_tail_verified = sha.hex() == prepare::kGmfssFusion1080T2Sha;
-  }
   return grid;
 }
 
@@ -119,11 +74,11 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct_fusion(
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   if (key.height != manifest->height || key.width != manifest->width)
     return refuse(RefusalCode::ShapeInvalid, "Fusion GMFSS CUDA : taille de l'artefact incohérente");
-  auto grid = native_grid(path, false);
+  auto grid = native_grid(path);
   if (!grid) return std::unexpected(std::move(grid.error()));
   auto ifnet = native_ifnet(path);
   if (!ifnet) return std::unexpected(std::move(ifnet.error()));
-  gmfss_trial::Scratch loading;
+  FusedScratch loading;
   if (auto ok = cuda_check(cudaStreamCreateWithFlags(&loading.stream, cudaStreamNonBlocking),
                            "Fusion GMFSS CUDA : voie de chargement");
       !ok)
@@ -133,69 +88,6 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct_fusion(
 }
 
 }  // namespace
-
-std::expected<std::vector<std::string>, Refusal> TensorRtBackend::build_gmfss_pieces(
-    const std::filesystem::path& dir, std::span<const std::string> pieces,
-    std::span<const std::string> digests, int h, int w, const prepare::GmfssPairCut* cut,
-    Progress& progress) {
-  const bool pair = cut != nullptr;
-  const Shape shape =
-      pair ? Shape{.dims = {1, 6, 2 * std::int64_t{h}, 2 * std::int64_t{w}}} : Shape{.dims = {1, 3, h, w}};
-  const ShapeSet shapes{.min = shape, .opt = shape, .max = shape};
-  std::vector<std::string> engines;
-  const std::size_t count = pieces.size();
-  if (count != 2 || digests.size() != count)
-    return refuse(RefusalCode::GraphInvalid, "GMFSS natif : empreintes du manifeste");
-  for (std::size_t i = 0; i < count; ++i) {
-    const std::filesystem::path onnx = dir / core::path_from_utf8(pieces[i]);
-    auto sha = prepare::sha256_file_known(onnx);
-    if (!sha) return std::unexpected(std::move(sha.error()));
-    if (*sha != digests[i])
-      return refuse(RefusalCode::ModelUnreadable, std::format("GMFSS natif : {} a changé", pieces[i]));
-    // Le premier morceau (le graphe entier) comme le lecteur le construit sans le natif (sans pavage L2 ni
-    // niveau 5, gpu::ModelSpec::tuned) : la même clé, le moteur déjà construit est repris.
-    const ModelSpec piece{.id = core::to_utf8(onnx.stem()),
-                          .onnx_path = onnx,
-                          .sha256 = *sha,
-                          .precision = TensorType::F16,
-                          .tuned = !pair && i != 0};
-    auto config = trtexec_config();
-    const bool certified = prepare::gmfss_fusion_requires_certified(piece, config, shapes);
-    if (certified) {
-      if (!prepare::certified_115_raw_identity(config) || !certified_runtime_wheel())
-        return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : pile certifiée absente");
-      config = prepare::gmfss_certified_config(std::move(config));
-    }
-    const prepare::EngineCheck check =
-        [&](const std::filesystem::path& engine) -> std::expected<void, Refusal> {
-      if (certified) {
-        if (auto size = prepare::gmfss_certified_plan_size(engine); !size) return size;
-      }
-      if (auto ok = bind(); !ok) return ok;
-      auto loaded = TrtEngine::load(*runtime_, engine);
-      if (!loaded) return std::unexpected(std::move(loaded.error()));
-      auto contract = pair ? GmfssPairEngine::check_piece(**loaded, h, w, i == 0 ? nullptr : cut)
-                           : GmfssFusedEngine::check_piece(**loaded, h, w, i != 0);
-      if (!contract)
-        return refuse(RefusalCode::ModelMismatch,
-                      "GMFSS : contrat du plan préconstruit différent : " + contract.error().detail);
-      if (auto source = check_plan_source(**loaded, piece, config.input_name, shapes); !source) return source;
-      return certified ? certify_gmfss_fusion(**loaded, progress.stop) : std::expected<void, Refusal>{};
-    };
-    Progress part{.report =
-                      [&progress, i, count](float fraction, const std::string& stage) {
-                        if (!progress.report) return;
-                        progress.report((static_cast<float>(i) + fraction) / static_cast<float>(count),
-                                        std::format("GMFSS natif {}/{} : {}", i + 1, count, stage));
-                      },
-                  .stop = progress.stop};
-    const prepare::TrtexecBuilder builder(config, check, check);
-    auto built = builder.build(piece, shapes, part);
-    if (!built) return std::unexpected(std::move(built.error()));
-    engines.push_back(core::to_utf8(built->path.filename()));
-  }
-  return engines;
-}
 
 std::expected<Artifact, Refusal> TensorRtBackend::build_gmfss_fused(const ModelSpec& model,
                                                                     const ShapeSet& shapes,
@@ -210,16 +102,8 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_gmfss_fused(const ModelS
     return refuse(
         RefusalCode::ShapeInvalid,
         std::format("GMFSS natif : forme fixe 1×3×{}×{} attendue, demandée {}", h, w, shape_text(shapes)));
-  // L'IFNet, un RIFE à GridSample (4.26 par ifnet_rife.py, celui d'union par export_gmfss.py), prend les
-  // réglages de RIFE.
-  if (rife_cuda_direct_) {
-    const GmfssFusedKey direct{.height = h, .width = w, .engines = {kGmfssCudaTag, model.sha256}};
-    return Artifact{.cache_key = gmfss_fused_artifact_key(direct), .path = model.onnx_path};
-  }
-  auto engines = build_gmfss_pieces(model.onnx_path.parent_path(), manifest->pieces, manifest->digests, h, w,
-                                    nullptr, progress);
-  if (!engines) return std::unexpected(std::move(engines.error()));
-  const GmfssFusedKey key{.height = h, .width = w, .engines = std::move(*engines)};
+  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS annulé");
+  const GmfssFusedKey key{.height = h, .width = w, .engines = {kGmfssCudaTag, model.sha256}};
   return Artifact{.cache_key = gmfss_fused_artifact_key(key), .path = model.onnx_path};
 }
 
@@ -239,39 +123,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_fuse
                     (*direct)->direct_tail()));
     return std::unique_ptr<Engine>(std::move(*direct));
   }
-  auto engine = GmfssFusedEngine::load(*runtime_, cache_dir_, *key, arena());
-  if (!engine) return std::unexpected(std::move(engine.error()));
-  if (gmfss_native_) {
-    auto grid = native_grid(artifact.path, gmfss_folded_tail_);
-    auto ifnet = native_ifnet(artifact.path);
-    if (!ifnet) log(BackendLogLevel::Info, "GMFSS natif, IFNet : " + ifnet.error().detail);
-    const auto try_layout = [&](bool direct) {
-      if (!grid) return std::expected<std::vector<std::string>, Refusal>(std::unexpected(grid.error()));
-      const auto hint = gmfss_trial::mix_hint_path(
-          cache_dir_, properties_, driver_version_, runtime_version_, artifact.cache_key, artifact.path,
-          key->engines, std::format("fusion|{}|{}|{}", direct, gmfss_folded_tail_, static_cast<bool>(ifnet)),
-          kGmfssNativeMinDb);
-      return (*engine)->try_native(*grid, arena(), kGmfssNativeMinDb, ifnet ? &*ifnet : nullptr, direct,
-                                   hint);
-    };
-    auto kept = try_layout(splats);
-    if (splats && kept && !(*engine)->native()) {
-      log(BackendLogLevel::Info, "GMFSS natif : projections directes écartées par l'essai de fusion");
-      kept = try_layout(false);
-    }
-    // Un noyau fautif pendant l'essai perd le contexte CUDA : le chargement échoue au lieu de rendre une
-    // fusion morte. Tout autre refus laisse la fusion à TensorRT, chargée et intacte.
-    if (!kept && fused_trial::fatal(kept.error().code)) return std::unexpected(std::move(kept.error()));
-    if (kept) {
-      // Le réglage, chaque morceau, puis le verdict.
-      for (std::size_t i = 0; i < kept->size(); ++i)
-        log(i + 1 == kept->size() && !(*engine)->native() ? BackendLogLevel::Warn : BackendLogLevel::Info,
-            (*kept)[i]);
-    } else
-      log(BackendLogLevel::Warn, "GMFSS natif refusé, TensorRT garde la fusion : " + kept.error().detail);
-  }
-  (*engine)->drop_tensorrt();  // sans effet si TensorRT garde le réseau
-  return std::unique_ptr<Engine>(std::move(*engine));
+  return refuse(RefusalCode::FormatUnsupported, "GMFSS : artefact d'un moteur retiré");
 }
 
 std::expected<void, Refusal> TensorRtBackend::enqueue_gmfss_fused(GmfssFusedEngine& engine,
@@ -279,16 +131,13 @@ std::expected<void, Refusal> TensorRtBackend::enqueue_gmfss_fused(GmfssFusedEngi
                                                                   std::span<Tensor> outputs,
                                                                   bool packed_features) {
   if (auto ok = bind(); !ok) return ok;
-  const std::shared_ptr<SharedActivations>& zone = arena();
   if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) return ok;
   const Shape shape = outputs.empty() ? Shape{} : outputs[0].shape;
-  const char* mode = engine.direct()    ? (packed_features ? "CUDA direct, splats directs" : "CUDA direct")
-                     : !engine.native() ? "TensorRT"
-                                        : (packed_features ? "native, splats directs" : "native");
+  const char* mode = packed_features ? "CUDA direct, splats directs" : "CUDA direct";
   GpuTiming& timing = stage_named("GMFSS fusion {} {}×{}", mode, shape.dims[3], shape.dims[2]);
   role(Role::Interpolation).begin(stream_);
   timing.begin(stream_);
-  auto queued = engine.enqueue(stream_, zone, inputs, outputs, packed_features);
+  auto queued = engine.enqueue(stream_, inputs, outputs, packed_features);
   timing.end(stream_);
   role(Role::Interpolation).end(stream_);
   if (std::string notice = engine.take_notice(); !notice.empty())
