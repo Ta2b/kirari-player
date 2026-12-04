@@ -263,6 +263,7 @@ std::vector<Entry> make_schema() {
       // Vidéo > Général
       choice("video", "preset", A::Varies, field(&C::preset), kPresetCount, [](Preset p) { return key(p); }),
       named("video", "hdr_output", A::Live, field(&C::hdr_mode), kHdrModeCount),
+      value("video", "turn_on_windows_hdr", A::Live, field(&P::windows_hdr)),
       value("video", "always_native_cuda", A::Reload, field(&C::experimental, &X::rife_cuda_direct)),
       value("video", "speed_before_precision", A::Restart, field(&P::fast_precision)),
       value("video", "engines_dir", A::Restart, field(&P::engines_dir)),
