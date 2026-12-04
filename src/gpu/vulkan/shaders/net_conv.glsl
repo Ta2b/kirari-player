@@ -12,6 +12,8 @@
 // ajoutés en float. Une entrée float16 en Nhwc16 sans groupes (VEC) se lit par uvec4, huit
 // canaux d'un pixel par lecture. IN_Q et OUT_Q : arrondi de l'entrée et du résultat
 // (ConvAttrs::in_quant et out_quant ; > 0 grille FP8 E4M3, < 0 grille INT8, net_quant).
+// Sortie float16 en Nhwc16 (WIDE) : un quad par écriture de 8 octets, deux quads voisins par une de 16 en fp16
+// empaqueté (les lignes des épilogues CUDA) ; même conversion que to_half, donc les mêmes bits.
 // Référence : lower/op_window.cpp (eval_conv).
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
@@ -47,13 +49,46 @@ layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
 KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
 layout(std430, binding = 6) writeonly buffer Partial { float v[]; } partial;
+#ifdef KIRARI_NET_F16
+layout(std430, binding = 5) writeonly buffer DestinationQ { f16vec4 v[]; } dst_q;  // quatre float16
+// Sortie float16 en Nhwc16, sans DepthToSpace fondu, groupe unique ni découpe de K : les canaux d'un quad sont
+// contigus et alignés sur 8 octets (CYP multiple de 16, vues de canaux à des décalages multiples de 16).
+const bool WIDE = TY == 1u && LY == 1u && SPACE <= 1u && GROUPS == 1u && SPLIT == 1u;
+#endif
+#ifdef KIRARI_CONV_PACKED
+layout(std430, binding = 5) writeonly buffer DestinationO { uvec4 v[]; } dst_o;  // huit float16
+
+// Deux quads en float16 (to_half4) rangés bit à bit dans un uvec4 : une écriture de 16 octets.
+uvec4 half8_bits(vec4 a, vec4 b) {
+  const f16vec4 x = to_half4(a);
+  const f16vec4 y = to_half4(b);
+  return uvec4(packFloat2x16(x.xy), packFloat2x16(x.zw), packFloat2x16(y.xy), packFloat2x16(y.zw));
+}
+#endif
+
+// L'épilogue d'une somme du canal co : biais, arrondi du résultat, résiduel, activation, porte de SPAN.
+float finish(float a, uint n, uint co, uint oy, uint ox) {
+  const TDesc xd = TDesc(N, CIN, HIN, WIN, LX, CXP);
+  const TDesc rd = TDesc(N, COUT, HOUT, WOUT, LR, CRP);
+  float v = a + bias.v[co];
+  v = net_quant(v, OUT_Q);
+  if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
+  v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
+  // Porte de SPAN : sortie de la forme de x, lue au même élément.
+  if (RESIDUAL == 2u) v *= KIRARI_LOAD(src, TX, t_index(xd, n, co, oy, ox)) + KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
+  return v;
+}
+
+vec4 finish4(vec4 a, uint n, uint c4, uint oy, uint ox) {
+  return vec4(finish(a.x, n, c4, oy, ox), finish(a.y, n, c4 + 1u, oy, ox), finish(a.z, n, c4 + 2u, oy, ox),
+              finish(a.w, n, c4 + 3u, oy, ox));
+}
 
 void main() {
   const TDesc xd = TDesc(N, CIN, HIN, WIN, LX, CXP);
   // La sortie stockée : celle du DepthToSpace fondu quand SPACE > 1.
   const uint sb = SPACE > 1u ? SPACE : 1u;
   const TDesc yd = TDesc(N, COUT / (sb * sb), HOUT * sb, WOUT * sb, LY, CYP);
-  const TDesc rd = TDesc(N, COUT, HOUT, WOUT, LR, CRP);
   uint ox0 = gl_GlobalInvocationID.x * PIX;
   uint oy = gl_WorkGroupID.y;
   // z : (n, groupe, bloc de canaux, tranche de K), la tranche la plus rapide.
@@ -178,8 +213,25 @@ void main() {
     uint ox = ox0 + p;
     if (ox >= WOUT) break;
     for (uint q = 0u; q < QUADS; ++q) {
+      const uint c4 = first_out + 4u * q;
+#ifdef KIRARI_NET_F16
+      // Un quad entier : une écriture de 8 octets ; deux quads voisins en fp16 empaqueté : une de 16.
+      if (WIDE && c4 + 3u < COUTG) {
+        const uint at = t_index(yd, n, c4, oy, ox);
+        const vec4 o4 = finish4(acc[p * QUADS + q], n, c4, oy, ox);
+#ifdef KIRARI_CONV_PACKED
+        if (QUADS % 2u == 0u && q % 2u == 0u && c4 + 7u < COUTG) {
+          dst_o.v[at / 8u] = half8_bits(o4, finish4(acc[p * QUADS + q + 1u], n, c4 + 4u, oy, ox));
+          ++q;
+          continue;
+        }
+#endif
+        dst_q.v[at / 4u] = to_half4(o4);
+        continue;
+      }
+#endif
       for (uint k = 0u; k < 4u; ++k) {
-        uint o = first_out + 4u * q + k;
+        uint o = c4 + k;
         if (o >= COUTG) continue;
         uint co = g * COUTG + o;
         if (SPLIT > 1u) {
@@ -187,13 +239,7 @@ void main() {
           partial.v[(((split * N + n) * COUT + co) * HOUT + oy) * WOUT + ox] = acc[p * QUADS + q][k];
           continue;
         }
-        float v = acc[p * QUADS + q][k] + bias.v[co];
-        v = net_quant(v, OUT_Q);
-        if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
-        v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
-        // Porte de SPAN : sortie de la forme de x, lue au même élément.
-        if (RESIDUAL == 2u) v *= KIRARI_LOAD(src, TX, t_index(xd, n, co, oy, ox)) + KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
-        KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), v)
+        KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), finish(acc[p * QUADS + q][k], n, co, oy, ox))
       }
     }
   }

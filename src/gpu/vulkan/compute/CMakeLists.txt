@@ -17,6 +17,7 @@ kirari_add_module(vk_compute
     kernel_runner.cpp
     kernel_types.cpp
     kernels_color.cpp
+    kernels_gmfss.cpp
     kernels_planes.cpp
     kernels_slice.cpp
     kernels_window.cpp
@@ -46,6 +47,9 @@ set(tensor_shaders
   "${glsl}/drba_fused_pre.comp"
   "${glsl}/flow_max.comp"
   "${glsl}/frame_stats.comp"
+  "${glsl}/gmfss_normalize.comp"
+  "${glsl}/gmfss_splat.comp"
+  "${glsl}/gmfss_time.comp"
   "${glsl}/ingest_combine.comp"
   "${glsl}/ingest_combine_planes.comp"
   "${glsl}/output_matrix.comp"

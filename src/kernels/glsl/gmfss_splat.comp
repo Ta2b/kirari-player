@@ -1,0 +1,68 @@
+#version 450
+// Softmax splatting de GMFSS Fortuna Union (kernels/spec/gmfss.h) : chaque pixel source pousse ses plans,
+// pondérés par e^(s z) et la part bilinéaire de chaque coin, dans des sommes en float ; le plan qui suit
+// ceux de la source reçoit les poids. gmfss_normalize.comp divise ensuite. Le mouvement est lu sur la grille
+// de la source (MotionGrid par défaut).
+// L'addition atomique passe par un échange comparé sur le motif du float : l'addition de float atomique
+// (VK_EXT_shader_atomic_float) n'est pas sur toutes les cartes. L'ordre des additions reste libre, comme
+// sous CUDA.
+// L'instant s se lit dans un mot de paramètre, réécrit d'une exécution à l'autre sans réenregistrer.
+// Référence : kernels/ref/gmfss.cpp (soft_splat) ; même calcul que nets/gmfss/kernels.cu.
+#extension GL_GOOGLE_include_directive : require
+#include "tensor.glsl"
+#include "kirari_kernels_spec.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) readonly buffer Source { KIRARI_TENSOR v[]; } source;
+layout(std430, binding = 1) readonly buffer Motion { KIRARI_TENSOR v[]; } motion;
+layout(std430, binding = 2) buffer Sums { uint v[]; } sums;
+layout(std430, binding = 3) readonly buffer Params { float s; } params;
+
+layout(push_constant) uniform Push {
+  uint width;
+  uint height;
+  uint planes;  // plans de la source ; les sommes en ont un de plus, les poids
+} pc;
+
+void add(uint i, float value) {
+  uint seen = sums.v[i];
+  for (;;) {
+    uint before = atomicCompSwap(sums.v[i], seen, floatBitsToUint(uintBitsToFloat(seen) + value));
+    if (before == seen) break;
+    seen = before;
+  }
+}
+
+void main() {
+  uint x = gl_GlobalInvocationID.x;
+  uint y = gl_GlobalInvocationID.y;
+  if (x >= pc.width || y >= pc.height) return;
+  uint plane = pc.width * pc.height;
+  uint i = y * pc.width + x;
+  float s = params.s;
+  float z = float(motion.v[2u * plane + i]);
+  // NaN : la borne basse, comme fmaxf.
+  float bounded = z > -KIRARI_GMFSS_METRIC_LIMIT ? min(z, KIRARI_GMFSS_METRIC_LIMIT) : -KIRARI_GMFSS_METRIC_LIMIT;
+  float scale = exp(s * bounded);
+  float tx = float(x) + s * float(motion.v[i]);
+  float ty = float(y) + s * float(motion.v[plane + i]);
+  if (!(tx > -1.0 && tx < float(pc.width) && ty > -1.0 && ty < float(pc.height))) return;
+  int x0 = int(floor(tx));
+  int y0 = int(floor(ty));
+  float east = tx - float(x0);
+  float west = float(x0 + 1) - tx;
+  float south = ty - float(y0);
+  float north = float(y0 + 1) - ty;
+  ivec2 corners[4] = ivec2[4](ivec2(x0, y0), ivec2(x0 + 1, y0), ivec2(x0, y0 + 1), ivec2(x0 + 1, y0 + 1));
+  float shares[4] = float[4](west * north, east * north, west * south, east * south);
+  for (uint k = 0u; k < 4u; ++k) {
+    ivec2 c = corners[k];
+    if (c.x < 0 || c.x >= int(pc.width) || c.y < 0 || c.y >= int(pc.height)) continue;
+    float share = scale * shares[k];
+    if (share == 0.0) continue;  // un coin sans part : rien à ajouter
+    uint o = uint(c.y) * pc.width + uint(c.x);
+    for (uint p = 0u; p < pc.planes; ++p) add(p * plane + o, float(source.v[p * plane + i]) * share);
+    add(pc.planes * plane + o, share);
+  }
+}

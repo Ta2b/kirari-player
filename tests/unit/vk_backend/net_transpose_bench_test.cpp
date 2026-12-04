@@ -1,0 +1,180 @@
+// Banc caché des ConvTranspose 4 × 4 de pas 2 (dernière couche d'un IFBlock de RIFE ou de DistilDRBA :
+// C → 52 canaux, puis PixelShuffle 2) sur une cible sans matrices coopératives : la collecte générique
+// (net_conv_transpose), la réécriture en une Conv par phase (lower/pass_transpose.cpp) et la Conv unique
+// 3 × 3 à 4 × 52 canaux (DepthToSpace fondu). Chaque Conv prend le meilleur candidat de l'autotuner, le
+// programme entier est chronométré par ses estampilles et sa sortie comparée à l'interpréteur. Sur
+// demande seulement : « kirari_vk_backend_tests "[.transposee_banc]" ».
+#include <cstdint>
+#include <format>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "../lower/onnx_builder.h"
+#include "gpu/vulkan/backend/device/profile.h"
+#include "gpu/vulkan/backend/net/engine.h"
+#include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/tune/autotune.h"
+#include "gpu/vulkan/compute/buffer.h"
+#include "lower/graph.h"
+#include "lower/import.h"
+#include "lower/passes.h"
+#include "lower/shape.h"
+#include "net_rig.h"
+#include "test_models.h"
+
+namespace kirari::gpu::vk::test {
+namespace {
+
+namespace lw = kirari::lower;
+using lw::test::attr_ints;
+using lw::test::ModelBuilder;
+
+constexpr std::int64_t kOut = 52;  // 4 × 13 : flot, masque et canaux du bloc suivant
+constexpr std::uint32_t kWarmup = 3;
+constexpr std::uint32_t kTimedRuns = 9;
+
+// Conv 3 × 3 C → C et Relu (l'entrée de la transposée est une activation en Nhwc16, comme dans le bloc),
+// ConvTranspose 4 × 4 de pas 2, PixelShuffle 2.
+ModelBuilder ifblock_tail(std::int64_t c, std::int64_t h, std::int64_t w, bool half) {
+  ModelBuilder m;
+  const std::int32_t type = half ? lw::onnx::kFloat16 : lw::onnx::kFloat;
+  m.input("x", {1, c, h, w}, type);
+  add_weight(m, "w0", {c, c, 3, 3}, half, 71, 0.05F);
+  add_weight(m, "b0", {c}, half, 72);
+  add_weight(m, "wt", {c, kOut, 4, 4}, half, 73, 0.05F);
+  add_weight(m, "bt", {kOut}, half, 74);
+  m.node("Conv", {"x", "w0", "b0"}, {"c0"}, {attr_ints("pads", {1, 1, 1, 1})}).node("Relu", {"c0"}, {"r0"});
+  m.node("ConvTranspose", {"r0", "wt", "bt"}, {"t"},
+         {attr_ints("strides", {2, 2}), attr_ints("pads", {1, 1, 1, 1})});
+  m.node("DepthToSpace", {"t"}, {"y"}, {lw::test::attr_int("blocksize", 2)}).output("y", type);
+  return m;
+}
+
+struct Way {
+  std::string name;
+  lw::OptimizeOptions options;
+};
+
+// Le programme aux meilleurs choix de l'autotuner, sa sortie vérifiée, puis la médiane de la somme de ses
+// dispatchs ; le détail par nœud est écrit.
+double timed(NetRig& rig, const DeviceProfile& profile, lw::Graph graph, const std::string& scope) {
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                       {.warmup = 2, .passes = 5, .repeats = 1}, {});
+  std::vector<net::KernelChoice> choices;
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+    const auto options = require_value(net::candidates(graph, k, rig.target));
+    choices.push_back(options.size() > 1 ? require_value(tuner.choose(graph, k, options, scope))
+                                         : options[0]);
+  }
+  for (const std::string& line : tuner.decisions()) std::cout << "  " << line << '\n';
+  const lw::Tensor& x = graph.tensors[graph.inputs[0]];
+  const std::vector<lw::NamedValue> inputs{{"x", test_values(x.type, x.dims, 75)}};
+  check_graph(rig, graph, inputs, {.rtol = 2e-2F, .atol = 1e-2F}, choices);
+
+  net::Program program = require_value(net::lower(graph, choices, rig.target));
+  auto engine = require_value(net::NetEngine::create(*rig.context, *rig.memory, *rig.pipelines, graph,
+                                                     std::move(program), {.profile_dispatches = true}));
+  if (!engine->profiling()) SKIP("pas d'horodatage sur " << rig.context->caps().device_name);
+  Buffer input =
+      require_value(Buffer::create(*rig.context, *rig.memory, engine->input_bytes(0), MemoryUse::Device));
+  Buffer output =
+      require_value(Buffer::create(*rig.context, *rig.memory, engine->output_bytes(0), MemoryUse::Device));
+  const BufferView in_view = input.view();
+  const BufferView out_view = output.view();
+  Recording* recording = require_value(engine->recording({&in_view, 1}, {&out_view, 1}));
+  const auto run = [&] {
+    require_ok(rig.context->submit(*recording));
+    require_ok(rig.context->wait_on_host(recording->last_run(), std::chrono::seconds(60)));
+    require_ok(engine->collect_profile(*recording));
+  };
+  for (std::uint32_t k = 0; k < kWarmup; ++k) run();
+  engine->clear_profile();
+  for (std::uint32_t k = 0; k < kTimedRuns; ++k) run();
+  std::cout << net::format_node_profile(engine->node_profile()) << '\n';
+  return engine->profile_report().total_ms;
+}
+
+}  // namespace
+
+TEST_CASE("Banc : ConvTranspose d'IFBlock sans matrices coopératives", "[.transposee_banc]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  rig.target.matrix_units = false;
+  rig.target.matrix_first = false;
+  DeviceProfile profile = profile_device(*rig.context);
+  profile.target = rig.target;
+  const std::vector<Way> ways{
+      {"collecte", {}},
+      {"phases", {.transpose_conv_channels = 256, .transpose_phases = true}},
+      {"conv unique", {.transpose_conv_channels = 1024}},
+  };
+  // Le dernier en float : les blocs de RIFE gardés en FP32 (net/build.cpp), où Winograd ne s'offre pas.
+  struct Shape {
+    std::int64_t c, h, w;
+    bool half = true;
+  };
+  for (const Shape s : {Shape{96, 34, 60}, Shape{128, 34, 60}, Shape{192, 34, 60}, Shape{128, 68, 120},
+                        Shape{128, 34, 60, false}}) {
+    std::cout << std::format("\n== C {} → {}, {} × {}, {}, {} ==\n", s.c, kOut, s.h, s.w,
+                             s.half ? "float16" : "float", rig.context->caps().device_name);
+    for (const Way& way : ways) {
+      lw::Graph graph = require_value(lw::load_onnx(ifblock_tail(s.c, s.h, s.w, s.half).bytes()));
+      require_ok(lw::infer_shapes(graph));
+      (void)require_value(lw::optimize(graph, way.options));
+      std::cout << std::format("-- {} : {} nœuds\n", way.name, graph.nodes.size());
+      const double ms = timed(rig, profile, std::move(graph),
+                              std::format("banc|{}|{}x{}x{}|{}", way.name, s.c, s.h, s.w, s.half));
+      std::cout << std::format("-- {} : {:.3f} ms (somme des dispatchs, médiane de {})\n", way.name, ms,
+                               kTimedRuns);
+    }
+  }
+}
+
+// Chaque candidat Winograd (winograd, winograd_tiles, en float et en fp16 empaqueté) d'une 3 × 3 C → C après
+// une 1 × 1, puis de la Conv unique d'une transposée C → 4 × 52 : médianes de l'autotuner, nœud seul.
+TEST_CASE("Banc : Winograd à plusieurs tuiles par invocation", "[.wino_tuiles_banc]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  rig.target.matrix_units = false;
+  rig.target.matrix_first = false;
+  DeviceProfile profile = profile_device(*rig.context);
+  profile.target = rig.target;
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                       {.warmup = 3, .passes = 7, .repeats = 1}, {});
+  const auto bench = [&](const lw::Graph& graph, std::size_t node, const std::string& title) {
+    std::cout << "\n== " << title << ", " << rig.context->caps().device_name << " ==\n";
+    for (const net::KernelChoice& c : require_value(net::candidates(graph, node, rig.target))) {
+      if (!c.variant.starts_with("winograd") || c.tuning.size() > 3) continue;
+      const net::Measured m = require_value(tuner.measure(graph, node, c));
+      std::string tuning;
+      for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
+      std::cout << std::format("{:<22} {:<10} {:>10.1f} ± {:.1f} µs  {:016x}\n", c.variant, tuning,
+                               m.median_us, m.spread_us, fingerprint(m.output));
+    }
+  };
+  struct Square {
+    std::int64_t c, h, w;
+  };
+  for (const Square s : {Square{64, 136, 240}, Square{128, 68, 120}}) {
+    ModelBuilder m;
+    m.input("x", {1, 3, s.h, s.w}, lw::onnx::kFloat16);
+    add_weight(m, "w0", {s.c, 3, 1, 1}, true, 91);
+    add_weight(m, "w1", {s.c, s.c, 3, 3}, true, 92, 0.05F);
+    m.node("Conv", {"x", "w0"}, {"c0"});
+    m.node("Conv", {"c0", "w1"}, {"c1"}, {attr_ints("pads", {1, 1, 1, 1})}).node("Relu", {"c1"}, {"y"});
+    m.output("y", lw::onnx::kFloat16);
+    lw::Graph graph = require_value(lw::load_onnx(m.bytes()));
+    require_ok(lw::infer_shapes(graph));
+    (void)require_value(lw::optimize(graph));
+    bench(graph, 1, std::format("3 × 3 {} → {}, {} × {}", s.c, s.c, s.h, s.w));
+  }
+  lw::Graph graph = require_value(lw::load_onnx(ifblock_tail(128, 34, 60, true).bytes()));
+  require_ok(lw::infer_shapes(graph));
+  (void)require_value(lw::optimize(graph, {.transpose_conv_channels = 256}));
+  bench(graph, 1, "transposée 128 → 4 × 52 en Conv unique, 34 × 60");
+}
+
+}  // namespace kirari::gpu::vk::test

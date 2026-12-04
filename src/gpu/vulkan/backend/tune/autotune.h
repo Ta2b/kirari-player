@@ -68,12 +68,12 @@ inline constexpr std::uint32_t kPatternPeriodF16 = 32749;  // 65 498 octets
 inline constexpr std::uint32_t kPatternPeriodF32 = 16381;  // 65 524 octets
 float tuning_input(lower::DataType type, std::uint64_t index);
 
-// Les variantes à précision réduite (P2.45) : sommes en float16 (coopmat_acc16, *_f16p, c64_wino) ou produits
+// Les variantes à précision réduite (P2.45) : sommes en float16 (coopmat_acc16, *_f16p, cN_wino) ou produits
 // en FP8 ou en INT8. Leur sortie a droit à un écart plus large que celle des sommes en float, par couche
 // comme de bout en bout.
 inline bool low_precision(const KernelChoice& c) {
-  return c.variant == "coopmat_acc16" || c.variant == "direct_f16p" || c.variant == "winograd_f16p" ||
-         c.variant == "coopmat_fp8" || c.variant == "coopmat_int8" || c.variant == "c64_wino";
+  return c.variant == "coopmat_acc16" || c.variant.ends_with("_f16p") || c.variant == "coopmat_fp8" ||
+         c.variant == "coopmat_int8" || (c.variant.starts_with('c') && c.variant.ends_with("_wino"));
 }
 
 // Ce que disent les estampilles d'une mesure (C45-06). À l'envers : l'horloge est fausse, la mesure se
@@ -159,6 +159,10 @@ class Autotuner {
  private:
   std::expected<Measured, Refusal> measure_with(const lower::Graph& graph, std::size_t node,
                                                 const KernelChoice& choice, const TunerOptions& options);
+  // Des mesures bruitées (écart type au-delà de kNoisy de la médiane du plus rapide) se reprennent une fois,
+  // avec deux fois plus de passes ; faux si l'arrêt est demandé.
+  bool remeasure_noisy(const lower::Graph& graph, std::size_t node, std::vector<Measured>& measured,
+                       const std::stop_token& stop);
   // Les options d'une reprise de la mesure si ses estampilles ne valent rien, sinon rien (C45-06).
   std::optional<TunerOptions> stamp_retry(std::span<const std::uint64_t> ticks, const TunerOptions& options);
   // La sortie de choice concorde-t-elle avec celle d'un noyau direct des candidats ? Vrai pour un

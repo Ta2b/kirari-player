@@ -14,7 +14,32 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      NVIDIA, autotuner et liste blanche par pilote ailleurs ; un socle sans matrices coopératives (GTX 10/16,
      RDNA 1/2, Steam Deck : Winograd, FP16 empaqueté, produit scalaire INT8, sous-groupes) ; TemporalFix et
      GMFSS sous Vulkan ; l'Auto des autres cartes ; Slang par un essai borné seulement. Mesuré sur la carte
-     NVIDIA de Tatoub, seule machine ;
+     NVIDIA de Tatoub, seule machine. Objectif : chaque réseau sous Vulkan à 1,3 fois au plus son temps CUDA
+     (natif, ou TensorRT quand le natif n'existe pas), même GPU, même taille, en ABBA. Atteindre ×1,3 n'arrête
+     pas le portage : toute recette du CUDA transposable est portée et mesurée, gardée si elle gagne, sinon
+     notée dans `decisions.md`. Au-dessus de ×1,5, recettes toutes portées et limite du pilote prouvée au
+     profil, l'écart s'écrit dans `decisions.md` ;
+  3 bis. la sortie de TensorRT, juste après Vulkan et avant RC 22 : CUDA natif seul sur NVIDIA, Vulkan en secours,
+     un noyau natif qui rate sur une carte est un bug à corriger (inventaire dans les fichiers du projet,
+     `cuda-seul/inventaire-tensorrt.md`). Déjà fait : le mode « Toujours utiliser CUDA natif »
+     (`video.always_native_cuda`) fait RIFE, DistilDRBA (toutes tailles, #1133), GMFSS et TemporalFix sans
+     aucun moteur TensorRT. Reste : ce mode devient le seul, sa parité se fait contre les références processeur
+     de `src/kernels` (ou une référence GPU en float exact si le processeur est trop lent), sur l'image entière à la
+     taille réelle, une fois par carte, pilote et version (cache), avec une option qui la coupe ;
+     le natif dépasse TensorRT partout où il ne le fait pas encore (petits blocs de RIFE, DistilDRBA en 720p :
+     1,0–1,1 ms contre 0,8 ms) ; ArtCNN natif ; SPAN natif sur Turing (RTX 2070 Super de Tatoub, mesurable) et
+     Ampere (déduit) ; SPAN INT8 retiré ; sous Vulkan, plus de mesures de l'autotuner au chargement : tables
+     pré-réglées par famille (`tune/presets.cpp`, vides aujourd'hui) relevées sur les cartes de Tatoub, choix par
+     défaut ailleurs, l'autotuner seulement sur demande, devenu un banc qui remplit ces tables (choix par couche,
+     puis les meilleures combinaisons de bout en bout) ; la garde de release refuse une
+     version stable (ni bêta ni RC) dont les tables sont d'une version d'abaissement antérieure, sans test en
+     CI (on les remesure sur les cartes de Tatoub) ; la méthode du réglage et du calibrage suit l'étude « Réglage automatique » (fichiers du projet,
+     `cuda-seul/`) ; idée de départ : « Calibrer cette machine » part des étages que l'utilisateur coche
+     (agrandissement, interpolation, TemporalFix), essaie d'abord la chaîne la plus légère qui les respecte, ne
+     monte que si elle tient, et sinon propose un compromis : variantes plus légères d'abord, puis un étage
+     retiré dans l'ordre TemporalFix, interpolation, agrandissement ; seuls les réseaux retenus se règlent ; l'interpolation s'essaie
+     en ×2, pas sans plafond, et le coût par image créée se reporte à la cadence réelle de l'écran ; livraison du module sans paquet TensorRT ; nom affiché « Backend » (« Moteur » en
+     français, comme Dolphin), choix « CUDA (NVIDIA) » et « Vulkan » ;
   4. les éclats et lumières (détection et suivi) : la mémoire par bloc est faite (`hdr-anime.md`, « Suivi des
      émetteurs ») ; la détection (pente du pourtour, étincelles isolées, plafond par plan) attend un banc
      d'images étiquetées (lumières contre surfaces blanches) tiré des épisodes de Tatoub. Un premier essai de

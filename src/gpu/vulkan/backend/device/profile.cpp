@@ -130,4 +130,13 @@ DeviceProfile profile_device(const VkContext& context) {
   return profile;
 }
 
+void drop_matrices(DeviceProfile& profile) {
+  profile.matrix_hardware = false;
+  profile.matrix_shapes.clear();
+  net::Target& t = profile.target;
+  t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_f8 = t.matrix_i8 = t.matrix_m8 = false;
+  profile.stable_key += ":sans-matrices";
+  profile.key += ":sans-matrices";
+}
+
 }  // namespace kirari::gpu::vk

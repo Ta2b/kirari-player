@@ -123,10 +123,14 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
   // La grille des GridSample en float (DistilDRBA des premiers exports : A44-01), avant que le
   // pliage des constantes n'arrondisse sa base à travers son Cast.
   (void)lower::promote_grid_chains(graph);
-  // Les ConvTranspose deviennent des Conv là où celles-ci passent par les matrices coopératives
-  // (au plus 16 tuiles de 16 canaux, net/lower_conv.cpp).
-  const lower::OptimizeOptions options{.transpose_conv_channels = target.matrix_units ? 256 : 0,
-                                       .transpose_phases = target.matrix_units};
+  // Les ConvTranspose deviennent des Conv (au plus 16 tuiles de 16 canaux, net/lower_conv.cpp). Avec les
+  // matrices coopératives, une par phase quand c'est rentable ; sans, une seule 3 × 3, que Winograd prend
+  // (la collecte générique, les phases et leurs copies mesurées plus lentes sous lavapipe). Une entrée que
+  // seules des Conv lisent est recopiée en Nhwc16, la disposition qu'elles exigent (la première Conv d'un
+  // bloc de DistilDRBA).
+  const lower::OptimizeOptions options{.transpose_conv_channels = 256,
+                                       .transpose_phases = target.matrix_units,
+                                       .input_nhwc = target.matrix_units};
   if (auto ok = lower::optimize(graph, options); !ok) return std::unexpected(ok.error());
   const bool has_f16 = std::ranges::any_of(
       graph.tensors, [](const lower::Tensor& t) { return t.type == lower::DataType::F16; });

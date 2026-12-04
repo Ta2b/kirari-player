@@ -12,6 +12,7 @@ kirari_add_module(vk_backend
     device/family.cpp
     io/host_tensor.cpp
     io/frames.cpp
+    io/gmfss.cpp
     io/image.cpp
     io/kernel_ops.cpp
     io/ring.cpp
@@ -28,11 +29,15 @@ kirari_add_module(vk_backend
     net/lower.cpp
     net/conv_low_bit.cpp
     net/conv_m8.cpp
+    net/conv_matrix.cpp
     net/conv_dot4.cpp
-    net/conv_c64_wino.cpp
+    net/conv_cn_wino.cpp
+    net/conv_wino_tiles.cpp
     net/lower_conv.cpp
     net/lower_copy.cpp
     net/lower_reduce.cpp
+    net/lower_matrix.cpp
+    net/lower_strided.cpp
     tune/measure.cpp
     net/params.cpp
     tune/profile.cpp
@@ -68,10 +73,13 @@ set(net_shaders
   "${shaders}/net_cum_sum.comp"
   "${shaders}/net_depth_space.comp"
   "${shaders}/net_grid_sample.comp"
+  "${shaders}/net_mat_mul.comp"
+  "${shaders}/net_normalize.comp"
   "${shaders}/net_pad.comp"
   "${shaders}/net_phase_space.comp"
   "${shaders}/net_reduce.comp"
   "${shaders}/net_resize.comp"
+  "${shaders}/net_strided.comp"
   "${shaders}/net_unary.comp"
   "${shaders}/ring_load.comp"
   "${shaders}/ring_store.comp")
@@ -109,12 +117,21 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_coopmat_m8_f16.comp"
     "${shaders}/net_conv_coopmat_int8_f16.comp"
     "${shaders}/net_conv_dot4_int8_f16.comp"
-    "${shaders}/net_conv_c64_wino_f16.comp"
     "${shaders}/net_conv_wino_f16.comp"
     "${shaders}/net_conv_wino_f16p.comp"
   VARIANT f16
   DEFINES KIRARI_NET_F16
-  VARIANT_SHADERS ${net_shaders})
+  VARIANT_SHADERS ${net_shaders}
+  # La variante coopmat aux poids rangés par tuiles de 16 × 16 (net/conv_matrix.h, tuning[7]), un module à
+  # part que --profile-dispatches nomme ; le Winograd des corps de SPAN et d'ArtCNN, un module par largeur
+  # (net/conv_cn_wino.h, kWinoChannels).
+  NAMED
+    "net_conv_coopmat_tb_f16|${shaders}/net_conv_coopmat_f16.comp|KIRARI_COOPMAT_TILED_B"
+    "net_conv_coopmat_tb_acc16|${shaders}/net_conv_coopmat_acc16.comp|KIRARI_COOPMAT_TILED_B"
+    "net_conv_c16_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=16"
+    "net_conv_c32_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=32"
+    "net_conv_c48_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=48"
+    "net_conv_c64_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=64")
 
 # La bibliothèque chargée à l'exécution lie ces bibliothèques statiques : code indépendant de
 # la position.

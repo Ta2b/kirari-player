@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <format>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -145,6 +146,35 @@ std::string fused_stage(std::string_view model, std::span<const Tensor> inputs) 
   return std::format("moteur {} fusionné {}×{}", model, d[3], d[2]);
 }
 
+// Les moteurs fusionnés (RIFE, TemporalFix, DistilDRBA), chacun sous son nom dans le profil GPU ; rien si
+// engine n'en est pas un.
+std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, BackendQueue* queue,
+                                                          StageClock* clock, std::span<const Tensor> inputs,
+                                                          std::span<Tensor> outputs) {
+  auto* rife = dynamic_cast<RifeFusedEngine*>(&engine);
+  auto* tfix = dynamic_cast<TfixFusedEngine*>(&engine);
+  auto* drba = dynamic_cast<DrbaFusedEngine*>(&engine);
+  if (rife == nullptr && tfix == nullptr && drba == nullptr) return std::nullopt;
+  if (queue == nullptr) {
+    if (rife != nullptr) rife->drop_hint();
+    return refuse_backend(RefusalCode::DeviceUnavailable, "file du backend absente");
+  }
+  if (rife != nullptr) {
+    const StageClock::Scope role(clock, "rôle interpolation");
+    const StageClock::Scope timed(clock, fused_stage("RIFE", inputs));
+    return rife->enqueue(*queue, inputs, outputs);
+  }
+  if (tfix != nullptr) {
+    const StageClock::Scope role(clock, "rôle agrandissement");
+    const StageClock::Scope timed(
+        clock, tfix->window() ? "TemporalFix fusionné, fenêtre" : "TemporalFix fusionné, encodeur");
+    return tfix->enqueue(*queue, inputs, outputs);
+  }
+  const StageClock::Scope role(clock, "rôle interpolation");
+  const StageClock::Scope timed(clock, fused_stage("DistilDRBA", inputs));
+  return drba->enqueue(*queue, inputs, outputs);
+}
+
 }  // namespace
 
 // --- Appareil adopté et ouverture ---
@@ -267,6 +297,7 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   if (!queue) return std::unexpected(queue.error());
   BackendQueue& made = queue_.emplace(std::move(*queue));
   profile_ = profile_device(*context_);
+  if ((init.trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
   kernels_ = std::make_unique<VulkanKernelOps>(*context_, *memory_, *pipelines_, made);
   if (runtime_) {
     log(BackendLogLevel::Info,
@@ -331,6 +362,8 @@ BackendCaps VulkanBackend::capabilities() const {
           // Les noyaux de colle lisent et écrivent des tenseurs FP16.
           .rife_fused = profile_.target.f16_storage,
           .drba_fused = profile_.target.f16_storage,
+          // Les deux graphes de GMFSS passent par le chemin réseau générique, l’éclatement par CAS.
+          .gmfss = profile_.target.f16_storage,
           .matrix_units = profile_.target.matrix_units,
           .lanes = queue_ ? queue_->lanes() : 1,
           // warp_blend_ring et warp_blend_poses_ring : le warp écrit le slot, comme write_ring.
@@ -556,28 +589,7 @@ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<co
   if (runtime_) return enqueue_runtime(engine, inputs, outputs);
   // Le profil GPU (sched/stage_clock.h), aux noms de TensorRT : le moteur, et son rôle.
   StageClock* clock = kernels_ ? kernels_->clock() : nullptr;
-  if (auto* rife = dynamic_cast<RifeFusedEngine*>(&engine)) {
-    if (!queue_) {
-      rife->drop_hint();
-      return refuse_backend(RefusalCode::DeviceUnavailable, "file du backend absente");
-    }
-    const StageClock::Scope role(clock, "rôle interpolation");
-    const StageClock::Scope timed(clock, fused_stage("RIFE", inputs));
-    return rife->enqueue(*queue_, inputs, outputs);
-  }
-  if (auto* tfix = dynamic_cast<TfixFusedEngine*>(&engine)) {
-    if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "file du backend absente");
-    const StageClock::Scope role(clock, "rôle agrandissement");
-    const StageClock::Scope timed(
-        clock, tfix->window() ? "TemporalFix fusionné, fenêtre" : "TemporalFix fusionné, encodeur");
-    return tfix->enqueue(*queue_, inputs, outputs);
-  }
-  if (auto* drba = dynamic_cast<DrbaFusedEngine*>(&engine)) {
-    if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "file du backend absente");
-    const StageClock::Scope role(clock, "rôle interpolation");
-    const StageClock::Scope timed(clock, fused_stage("DistilDRBA", inputs));
-    return drba->enqueue(*queue_, inputs, outputs);
-  }
+  if (auto fused = enqueue_fused(engine, queue_ ? &*queue_ : nullptr, clock, inputs, outputs)) return *fused;
   auto* vulkan = dynamic_cast<VulkanEngine*>(&engine);
   if (vulkan == nullptr) return refuse_backend(RefusalCode::InputMismatch, "moteur d'un autre backend");
   net::NetEngine& net = vulkan->net();

@@ -27,6 +27,12 @@ std::vector<std::byte> conv_transpose_weights(const lower::Tensor& w, std::uint3
 std::vector<std::byte> matrix_weights(const lower::Tensor& w, std::uint32_t cin_padded,
                                       std::uint32_t cout_padded);
 
+// La même matrice B rangée par tuiles de 16 × 16 contiguës, dans l'ordre où le noyau les lit : la tuile
+// (k / 16, j) à partir du demi (k / 16 × Np / 16 + j) × 256, ses 16 lignes de 16 canaux de sortie à la suite
+// (modules net_conv_coopmat_tb_*, KIRARI_COOPMAT_TILED_B). Mêmes valeurs que matrix_weights, autre ordre.
+std::vector<std::byte> matrix_weights_tiled(const lower::Tensor& w, std::uint32_t cin_padded,
+                                            std::uint32_t cout_padded);
+
 // Poids d'une Conv par matrices coopératives FP8 : la même matrice B en octets E4M3
 // (fp8.bytes, lower::recover_fp8_weights), K × Np octets, rangs et colonnes de bourrage nuls.
 std::vector<std::byte> matrix_weights_fp8(const lower::Dims& dims, const std::vector<std::uint8_t>& e4m3,
