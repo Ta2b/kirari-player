@@ -102,9 +102,12 @@ TEST_CASE("ArtCNN natif : la variante FP16 native est la copie « .artcnn » de 
   CHECK(native->kind == SpanVariantKind::Fp16Native);
   CHECK(native->onnx.extension() == ".artcnn");  // le backend la calcule par ses noyaux, sans trtexec
   CHECK(native->onnx.parent_path() == dir);
-  std::ifstream copy(native->onnx, std::ios::binary);
-  CHECK(std::string(std::istreambuf_iterator<char>(copy), std::istreambuf_iterator<char>()) ==
-        "graphe ArtCNN");
+  {
+    // Le flux se ferme avant remove_all : Windows refuse d'effacer un fichier ouvert.
+    std::ifstream copy(native->onnx, std::ios::binary);
+    CHECK(std::string(std::istreambuf_iterator<char>(copy), std::istreambuf_iterator<char>()) ==
+          "graphe ArtCNN");
+  }
   // Rien que le FP16 : les sommes y sont déjà en f32.
   CHECK_FALSE(native_variant(SpanVariantKind::Fp32Native, artcnn, dir));
   std::filesystem::remove_all(root);
