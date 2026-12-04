@@ -253,7 +253,9 @@ std::vector<Entry> make_schema() {
       // Vidéo > Général
       choice("video", "preset", A::Varies, field(&C::preset), kPresetCount, [](Preset p) { return key(p); }),
       named("video", "hdr_output", A::Live, field(&C::hdr_mode), kHdrModeCount),
-      value("video", "always_native_cuda", A::Reload, field(&C::experimental, &X::rife_cuda_direct)),
+      // « native_cuda » : le CUDA natif par défaut ; l'ancienne clé « always_native_cuda » (false partout
+      // avant) est ignorée à la lecture.
+      value("video", "native_cuda", A::Reload, field(&C::experimental, &X::rife_cuda_direct)),
       value("video", "speed_before_precision", A::Restart, field(&P::fast_precision)),
       value("video", "engines_dir", A::Restart, field(&P::engines_dir)),
       value("video", "gpu", A::Restart, field(&P::gpu)),
