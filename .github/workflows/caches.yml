@@ -1,0 +1,26 @@
+# Caches : une seule copie par sorte. Chaque lancement de ci.yml et des releases sauve ses caches sous une clé
+# nouvelle (le commit ou le numéro du lancement) ; sans ménage, les anciennes copies remplissent les 10 Gio du dépôt
+# et GitHub chasse alors des caches utiles, comme le sccache de la release Windows (53 min de compilation au lieu
+# d'une dizaine). tools/ci/prune-caches.py garde la plus récente de chaque sorte, par branche.
+name: Caches
+
+on:
+  workflow_run:
+    workflows: [CI, Release Linux, Release Windows]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  menage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Une copie par sorte
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/prune-caches.py
