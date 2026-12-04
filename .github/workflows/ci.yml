@@ -376,9 +376,9 @@ jobs:
       # L'image du runner (donc la version de MSVC) entre dans la clé : vcpkg range ses paquets par une
       # empreinte qui la contient : le cache d'une autre image, restauré, ne sert plus. Une clé stable par
       # image, manifeste et ports, sans github.run_id : une entrée par combinaison au lieu d'une par
-      # exécution, que sccache évinçait du quota du dépôt. Repli sur une autre image : une mise à jour de l'image
-      # ne change pas toujours MSVC, et vcpkg ne reprend que les paquets dont l'empreinte tient encore (supposé,
-      # à vérifier au premier changement d'image : « Restored N package(s) »).
+      # exécution, que sccache évinçait du quota du dépôt. Pas de repli sur une autre image : essayé le 4 décembre
+      # 2026 (lancement 47319452247), vcpkg n'en reprenait aucun paquet (« Restored 0 package(s) ») ; sccache, lui,
+      # y retrouvait 26 % de ses objets et garde son repli.
       - id: runner-image
         shell: pwsh
         run: '"image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT'
@@ -390,7 +390,6 @@ jobs:
           # Même image, autres ports : les paquets dont l'empreinte n'a pas changé resservent.
           restore-keys: |
             vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-
-            vcpkg-windows-x64-
       - name: vcpkg à la référence du manifeste
         shell: pwsh
         run: |
@@ -510,7 +509,6 @@ jobs:
           key: vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-${{ hashFiles('vcpkg.json', 'ports/**') }}
           restore-keys: |
             vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-
-            vcpkg-windows-x64-
       - name: vcpkg à la référence du manifeste
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
