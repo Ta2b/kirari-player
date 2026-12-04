@@ -20,13 +20,17 @@
 
 namespace kirari::app::play {
 
-// La lecture se retient pour ne pas gêner la vidéo : un remux de Blu-ray à 40 Mb/s fait lire près de 3 Go
-// pour onze minutes d'audio, pistes vidéo sautées comprises.
-inline constexpr std::int64_t kReadBytesPerSecond = 24LL << 20;  // au plus 24 Mio/s depuis le disque
-inline constexpr std::int64_t kReadHoldUs = 5'000'000;           // à l'arrêt dès qu'une image saute
+// La lecture se règle sur la vidéo : à pleine allure (kFastBytesPerSecond) tant que la lecture ne saute
+// rien, ou qu'elle est en pause ; retenue à kReadBytesPerSecond pendant kSlowUs après chaque image sautée ou
+// manquée. Le thread est de fond (thread_role.h : E/S en retrait sous Windows et Linux). Un remux de Blu-ray
+// à 40 Mb/s fait lire près de 3 Go pour onze minutes d'audio, pistes vidéo sautées comprises. Komi-san 01
+// (opening à 17 min 30) : 52 s à 24 Mio/s, 12 s à 128, 4 s sans plafond.
+inline constexpr std::int64_t kFastBytesPerSecond = 256LL << 20;  // un SSD en garde l'essentiel pour la vidéo
+inline constexpr std::int64_t kReadBytesPerSecond = 24LL << 20;   // retenue, après une image sautée
+inline constexpr std::int64_t kSlowUs = 10'000'000;               // durée de la retenue
 
-// Le rythme d'une lecture : au plus kReadBytesPerSecond, et à l'arrêt kReadHoldUs quand late (le compte des
-// images sautées ou manquées de la lecture, FrameStats) monte ; late peut être nul.
+// Le rythme d'une lecture : kFastBytesPerSecond, ou kReadBytesPerSecond pendant kSlowUs quand late (le compte
+// des images sautées ou manquées de la lecture, FrameStats) monte ; late peut être nul.
 class ReadPace {
  public:
   ReadPace(const media::Demuxer& demuxer, const std::atomic<std::int64_t>* late);
@@ -42,6 +46,8 @@ class ReadPace {
   std::int64_t seen_ = 0;
   Clock::time_point start_;
   std::int64_t start_bytes_ = 0;
+  Clock::time_point slow_until_;  // retenue jusque-là
+  bool slow_ = false;
 };
 
 struct OpenedAudio {
