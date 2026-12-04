@@ -97,7 +97,7 @@ struct TunerOptions {
   // de référence de leur couche : un Winograd FP16 refusé devenait un noyau direct trois fois plus lent.
   bool strict = false;
   // Full tant que les tables livrées (tune/presets.cpp) sont vides : Tables prendrait partout le candidat par
-  // défaut, plus lent. Tables devient le défaut quand elles sont relevées sur les cartes de Tatoub.
+  // défaut, plus lent. Tables devient le défaut quand elles sont relevées sur les cartes de référence.
   TuneMode mode = TuneMode::Full;
 };
 
