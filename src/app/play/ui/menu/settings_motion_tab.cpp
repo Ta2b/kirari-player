@@ -161,9 +161,9 @@ std::string motion_description(const InterpChoice& choice) {
           "RTX.");
     case InterpLevel::GmfssUnion:
       return i18n::tr(
-          "The finest in-between frames, with the cleanest lines on large motion. Much heavier than "
-          "RIFE: on a mid-range card it may not keep up in real time (a message says so), where "
-          "DistilDRBA does. NVIDIA RTX only.");
+          "The finest in-between frames, with the cleanest lines on large motion. Very heavy, meant for "
+          "strong graphics cards: on a mid-range card it may not keep up in real time (a message says so), "
+          "where DistilDRBA does.");
   }
   return {};
 }

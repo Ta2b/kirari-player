@@ -1,0 +1,19 @@
+#version 450
+// L'entrée « time » de la fusion de GMFSS (kernels/spec/gmfss.h) : chaque élément mis à l'instant t, lu dans
+// un mot de paramètre réécrit d'une exécution à l'autre sans réenregistrer.
+#extension GL_GOOGLE_include_directive : require
+#include "tensor.glsl"
+
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) writeonly buffer Time { KIRARI_TENSOR v[]; } time;
+layout(std430, binding = 1) readonly buffer Params { float t; } params;
+
+layout(push_constant) uniform Push {
+  uint count;
+} pc;
+
+void main() {
+  uint i = gl_GlobalInvocationID.x;
+  if (i < pc.count) time.v[i] = KIRARI_TENSOR(params.t);
+}
