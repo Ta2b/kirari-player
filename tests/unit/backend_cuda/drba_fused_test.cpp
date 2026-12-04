@@ -9,7 +9,7 @@
 // Le test caché lit le modèle du lecteur en place (KIRARI_DRBA_MODEL_DIR, sans copie dans le dépôt) ; une
 // image d'anime en PPM (KIRARI_DRBA_IMAGE : une image dont une fenêtre sert de première image, la même
 // décalée de 6 puis de 12 pixels de deuxième et troisième) remplace le dessin synthétique :
-//   kirari-gpu kirari_backend_tensorrt_tests "[.drba_fused]"
+//   kirari-gpu kirari_backend_cuda_tests "[.drba_fused]"
 #include "kernels/spec/drba_fused.h"
 
 #include <algorithm>
@@ -91,7 +91,7 @@ std::uint16_t mean2x2(const std::uint16_t* plane, int w, int y0, int x0) {
 }
 
 TEST_CASE("DistilDRBA fusionné : les noyaux de réduction sont exacts",
-          "[backend_tensorrt][cuda][drba_fused]") {
+          "[backend_cuda][cuda][drba_fused]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   // La seconde taille exerce les grilles de réduction à limites partielles après l'encodeur ×4.
   const auto [h, w] = GENERATE((std::array{128, 256}), (std::array{512, 1024}));
@@ -465,7 +465,7 @@ void compare_engines(const std::string& file, int h, int w) {
 }  // namespace
 
 TEST_CASE("DistilDRBA fusionné : la chaîne contre le moteur DistilDRBA entier de TensorRT",
-          "[.drba_fused][backend_tensorrt][cuda]") {
+          "[.drba_fused][backend_cuda][cuda]") {
   SECTION("v2 lite, flot à l'échelle 1") {
     compare_engines("distil_drba_v2_lite.onnx", 384, 640);
   }

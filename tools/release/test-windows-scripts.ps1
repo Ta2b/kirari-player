@@ -17,7 +17,7 @@ Set-Content (Join-Path $fake "dumpbin.ps1") @(
   'foreach ($name in ($env:FIXTURE_IMPORTS -split ",")) { if ($name) { "    $name" } }')
 Set-Content "$system/System32/kernel32.dll" "système"
 Set-Content "$stage/spdlog.dll" "vcpkg"
-$module = Join-Path $stage "kirari_backend_tensorrt.dll"
+$module = Join-Path $stage "kirari_backend_cuda.dll"
 Set-Content $module "module"
 
 # $Want : 0 attendu réussi, 1 attendu refusé avec $Message dans la sortie.

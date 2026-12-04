@@ -18,7 +18,7 @@
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/nets/gmfss/kernels.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
-#include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/backend.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
 

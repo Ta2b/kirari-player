@@ -25,7 +25,7 @@ namespace k = kirari::kernels;
 }  // namespace
 
 TEST_CASE("Backend TensorRT : analyse d'une image pour le grade, contre la référence",
-          "[backend_tensorrt][cuda]") {
+          "[backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);

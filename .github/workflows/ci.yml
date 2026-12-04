@@ -561,7 +561,7 @@ jobs:
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
         run: |
-          cmake --build --preset windows-rtx --target kirari_backend_tensorrt -- -k 0
+          cmake --build --preset windows-rtx --target kirari_backend_cuda -- -k 0
           if ($LASTEXITCODE -ne 0) { throw "construction du backend CUDA livré" }
       # Seulement ce qui dépend de CUDA : le module NVIDIA, SPAN FP8 et leurs tests. Le lecteur et ses autres tests ne
       # changent pas avec KIRARI_WITH_CUDA (aucune garde dans src/app ni tests/unit/app) : la tâche `windows` les
@@ -575,7 +575,7 @@ jobs:
           cmake --preset windows-rtx -DKIRARI_WITH_SPAN_FP8=ON -DKIRARI_WITH_SPAN_FP16=ON
           if ($LASTEXITCODE -ne 0) { throw "configuration avec CUTLASS" }
           $targets = @('src/gpu/nvidia/all', 'src/gpu/span_fp8/all')
-          foreach ($dir in 'backend_tensorrt', 'backend_span_fp8_kernels', 'gpu_span_fp8') {
+          foreach ($dir in 'backend_cuda', 'backend_span_fp8_kernels', 'gpu_span_fp8') {
             if (Test-Path "build/windows-rtx/tests/unit/$dir") { $targets += "tests/unit/$dir/all" }
           }
           # toutes les erreurs de MSVC et de nvcc en une passe
@@ -666,7 +666,7 @@ jobs:
       # enregistrée et que ses cas existent.
       - run: |
           test "$(ctest --test-dir build/linux-prefix-cuda -N -L parite | sed -n 's/^Total Tests: *//p')" -ge 1
-          build/linux-prefix-cuda/tests/unit/backend_tensorrt/kirari_backend_tensorrt_tests "[parite]" --list-tests
+          build/linux-prefix-cuda/tests/unit/backend_cuda/kirari_backend_cuda_tests "[parite]" --list-tests
       # P5.8 : le backend CUDA, que la tâche clang-tidy de Linux ne compile pas (ses .cpp ; nvcc garde les .cu).
       - name: clang-tidy sur le backend CUDA
         env:

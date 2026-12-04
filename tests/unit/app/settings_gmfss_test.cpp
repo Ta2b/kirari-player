@@ -57,8 +57,8 @@ TEST_CASE("GMFSS : le moteur Vulkan hors d'une NVIDIA avec TensorRT", "[app][gmf
   CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .tensorrt_present = true, .tensorrt_chosen = false}) ==
         core::EngineId::Vulkan);
   CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .tensorrt_present = true, .tensorrt_chosen = true}) ==
-        core::EngineId::TensorRt);
-  CHECK(gmfss_runs_on(core::EngineId::TensorRt));
+        core::EngineId::Cuda);
+  CHECK(gmfss_runs_on(core::EngineId::Cuda));
 }
 
 TEST_CASE("play.toml v2 qui nomme GMFSS : relu tel quel, quel que soit le moteur", "[app][settings][gmfss]") {

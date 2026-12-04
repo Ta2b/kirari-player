@@ -12,7 +12,7 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/drba/engine.h"
-#include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/backend.h"
 #include "prepare/drba_split.h"
 #include "prepare/model_source.h"
 #include "prepare/rife_native.h"

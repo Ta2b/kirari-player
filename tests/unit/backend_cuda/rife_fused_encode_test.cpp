@@ -4,7 +4,7 @@
 // d'entrée, deux instants par paire ; le parcours trois fois de suite (exécution directe, capture du graphe
 // CUDA, rejeu). Un autre moteur fusionné passé entre deux appels, dans la même zone d'activation, efface
 // l'encodage gardé : l'annonce qui suit encode de nouveau, la sortie reste exacte. Test caché, sur la carte
-// NVIDIA et les modèles du lecteur : kirari_backend_tensorrt_tests "[.rife_fused]". Un SPAN sur la même voie,
+// NVIDIA et les modèles du lecteur : kirari_backend_cuda_tests "[.rife_fused]". Un SPAN sur la même voie,
 // lui, n'écrit que sous les tampons gardés (C03-01) : ils servent encore.
 #include <algorithm>
 #include <array>
@@ -274,12 +274,12 @@ void kept_encoding_survives_span(const std::string& file) {
 }  // namespace
 
 TEST_CASE("RIFE fusionné : un SPAN sur la même voie n'efface pas l'encodage gardé (C03-01)",
-          "[.rife_fused][backend_tensorrt][cuda]") {
+          "[.rife_fused][backend_cuda][cuda]") {
   kept_encoding_survives_span("rife_v4.22_lite.onnx");
 }
 
 TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mêmes octets sur TensorRT",
-          "[.rife_fused][backend_tensorrt][cuda]") {
+          "[.rife_fused][backend_cuda][cuda]") {
   SECTION("4.22 lite, image") {
     kept_encoding_is_exact("rife_v4.22_lite.onnx", false);
   }
@@ -303,7 +303,7 @@ TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mê
 // dossier les reprend du premier, sans les verdicts) rendent les mêmes octets. Test caché, sur la carte
 // NVIDIA et les modèles du lecteur.
 TEST_CASE("RIFE natif : deux réglages complets rendent les mêmes octets",
-          "[.][backend_tensorrt][cuda][rife_fused][parite]") {
+          "[.][backend_cuda][cuda][rife_fused][parite]") {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "rife_v4.22_lite.onnx";
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");

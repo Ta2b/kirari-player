@@ -53,7 +53,7 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      en ×2, pas sans plafond, et le coût par image créée se reporte à la cadence réelle de l'écran ; livraison du module sans paquet TensorRT ; nom affiché « Backend » (« Moteur » en
      français, comme Dolphin), choix « CUDA (NVIDIA) » et « Vulkan » ;
      Avant le code, une ADR 0018 « Sortie de TensorRT » fixe la nouvelle forme ; ce qu'elle doit trancher :
-     dépôt : `kirari_backend_tensorrt` devient le backend CUDA (`EngineId`, `caps.name`, une trentaine de
+     dépôt : `kirari_backend_cuda` devient le backend CUDA (`EngineId`, `caps.name`, une trentaine de
      sites ; l'ancien identifiant « tensorrt » de `settings.toml` et `play.toml` se relit, avec un test) ;
      `src/gpu/nvidia/trt` et le routage par morceau vers TensorRT disparaissent ; `src/prepare` ne garde que ce
      qui sert encore (à décider : module dissous ou réduit) ; la parité s'appuie sur `src/kernels` ; les essais

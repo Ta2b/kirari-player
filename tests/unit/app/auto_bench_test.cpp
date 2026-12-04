@@ -96,9 +96,11 @@ TEST_CASE("bench.toml : aller-retour, refus, fichier absent", "[auto_bench]") {
   CHECK(parse_bench("version = 6\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
-  CHECK(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"tensorrt\""));
+  CHECK(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"cuda\""));
+  // Mesuré sous TensorRT, d'avant le module CUDA natif (ADR 0018) : à refaire.
+  CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"tensorrt\""));
   auto trt = result;
-  trt.engine = "tensorrt";
+  trt.engine = "cuda";
   CHECK(format_bench(trt).find("version = 5") != std::string::npos);
   auto vulkan = result;
   vulkan.engine = "vulkan";
@@ -361,10 +363,10 @@ TEST_CASE("le banc juge un niveau comme la calibration juge ses essais (C07-06)"
 TEST_CASE("bench.toml note le moteur et ne vaut que pour lui (C07-06)", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti", .vendor = GpuVendor::Nvidia, .tensor_cores = true};
-  const BenchResult tensorrt{.gpu = gpu.name, .level = Tier::Ultra, .engine = "tensorrt"};
+  const BenchResult tensorrt{.gpu = gpu.name, .level = Tier::Ultra, .engine = "cuda"};
   const auto back = parse_bench(format_bench(tensorrt));
   REQUIRE(back);
-  CHECK(back->engine == "tensorrt");
+  CHECK(back->engine == "cuda");
   CHECK(effective_tier(gpu, *back, true) == Tier::Ultra);
   // Le paquet TensorRT refusé, Vulkan joue : l'estimation reprend.
   CHECK(effective_tier(gpu, *back, false) == Tier::Quality);

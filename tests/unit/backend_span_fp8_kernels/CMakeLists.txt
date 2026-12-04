@@ -5,7 +5,7 @@
 add_executable(kirari_span_fp8_kernel_tests span_fp8_kernel_test.cpp span_fp8_48_test.cpp)
 target_include_directories(kirari_span_fp8_kernel_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_span_fp8_kernel_tests PRIVATE
-  kirari::gpu_span_fp8 kirari_backend_span_net kirari_backend_tensorrt_kernels kirari::dep::cudart
+  kirari::gpu_span_fp8 kirari_backend_span_net kirari_backend_cuda_kernels kirari::dep::cudart
   Catch2::Catch2WithMain)
 target_compile_definitions(kirari_span_fp8_kernel_tests PRIVATE KIRARI_PARITE_REPORT="${CMAKE_CURRENT_BINARY_DIR}/parite.tsv")
 kirari_set_warnings(kirari_span_fp8_kernel_tests)

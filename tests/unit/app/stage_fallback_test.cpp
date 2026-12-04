@@ -14,7 +14,7 @@ namespace {
 
 constexpr int kWidth = 1920;
 constexpr int kHeight = 1080;
-constexpr std::string_view kLibrary = "libkirari_backend_tensorrt.so";
+constexpr std::string_view kLibrary = "libkirari_backend_cuda.so";
 
 PlaySettings chain(PrecisionTier span) {
   PlaySettings s;

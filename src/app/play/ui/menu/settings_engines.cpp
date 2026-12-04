@@ -150,7 +150,7 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
                       "works on every graphics card. Recommended: TensorRT on NVIDIA RTX, Vulkan elsewhere."),
              panel::Apply::Reload);
   if (!choices.engine_note.empty()) note(choices.engine_note);
-  if (shown == core::EngineId::TensorRt && choices.tensor_cores) {
+  if (shown == core::EngineId::Cuda && choices.tensor_cores) {
     panel::check(
         i18n::tr("Always use native CUDA"), native_cuda, PlaySettings{}.experimental.rife_cuda_direct,
         {.body =
@@ -167,7 +167,7 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
 
 void engines_advanced(const SettingsChoices& choices, bool& kernel_check) {
   section(i18n::tr("Engines"));
-  if (choices.engine_in_use == core::EngineId::TensorRt) {
+  if (choices.engine_in_use == core::EngineId::Cuda) {
     panel::check(i18n::tr("Check the CUDA kernels"), kernel_check, PlaySettings{}.kernel_check,
                  {.body = i18n::tr("The first time a model opens at a given size, its picture is compared "
                                    "with the Vulkan engine's reference. If our CUDA kernels give a wrong "

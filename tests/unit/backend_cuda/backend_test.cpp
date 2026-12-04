@@ -36,7 +36,7 @@ namespace {
 using namespace kirari;
 using namespace kirari::test;
 
-TEST_CASE("Backend TensorRT : ABI et refus nommés", "[backend_tensorrt][cuda]") {
+TEST_CASE("Backend TensorRT : ABI et refus nommés", "[backend_cuda][cuda]") {
   Library library;
   REQUIRE(library.handle != nullptr);
   const int abi = library.symbol<std::remove_pointer_t<gpu::BackendAbiFn>>("kirari_backend_abi")();
@@ -52,7 +52,7 @@ TEST_CASE("Backend TensorRT : ABI et refus nommés", "[backend_tensorrt][cuda]")
 
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
-  CHECK(loaded.backend->capabilities().name == "tensorrt");
+  CHECK(loaded.backend->capabilities().name == "cuda");
   CHECK(loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, 0, 4}}).error().code ==
         RefusalCode::ShapeInvalid);
   CHECK(loaded.backend->alloc_tensor(gpu::TensorType::U8, {.dims = {1, 3, 4, 4}}).error().code ==
@@ -73,7 +73,7 @@ TEST_CASE("Backend TensorRT : ABI et refus nommés", "[backend_tensorrt][cuda]")
         RefusalCode::SequenceOrder);
 }
 
-TEST_CASE("Backend TensorRT : ingestion NV12 BT.709 contre la référence", "[backend_tensorrt][cuda]") {
+TEST_CASE("Backend TensorRT : ingestion NV12 BT.709 contre la référence", "[backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 64;
   constexpr int h = 32;
@@ -116,7 +116,7 @@ TEST_CASE("Backend TensorRT : ingestion NV12 BT.709 contre la référence", "[ba
 }
 
 TEST_CASE("Backend TensorRT : ingestion avec débandage fusionné, tampons agrandis en cours de route",
-          "[backend_tensorrt][cuda]") {
+          "[backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -174,7 +174,7 @@ TEST_CASE("Backend TensorRT : ingestion avec débandage fusionné, tampons agran
 }
 
 TEST_CASE("Backend TensorRT : l'écriture de l'anneau en RGB10A2 suit kernels/spec/ring_pack.h au bit près",
-          "[backend_tensorrt][cuda][ring]") {
+          "[backend_cuda][cuda][ring]") {
   // Étape 5.5b : store_ring, seule fonction d'écriture de l'anneau, sur une surface de 32 bits par pixel.
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 1031;  // tous les codes 10 bits, et quelques valeurs hors de [0, 1]
@@ -231,7 +231,7 @@ TEST_CASE("Backend TensorRT : l'écriture de l'anneau en RGB10A2 suit kernels/sp
 }
 
 TEST_CASE("Backend TensorRT : la copie vers l'anneau hors des tuiles calculées laisse celles-ci intactes",
-          "[backend_tensorrt][cuda][ring]") {
+          "[backend_cuda][cuda][ring]") {
   // SPAN par tuiles vers un emplacement : la queue écrit ses tuiles, launch_write_rgba16_untiled le reste,
   // au code de write_rgba16.
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
@@ -285,7 +285,7 @@ TEST_CASE("Backend TensorRT : la copie vers l'anneau hors des tuiles calculées 
 }
 
 TEST_CASE("Backend TensorRT : ingestion des images du décodage logiciel, comme celles de NVDEC",
-          "[backend_tensorrt][cuda][host]") {
+          "[backend_cuda][cuda][host]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   // H.264 10 bits (Hi10P) sort en YUV 4:2:0 planaire 10 bits ; les autres formats du logiciel.
   const kernels::Format format = GENERATE(kernels::Format::Yuv420p10, kernels::Format::Yuv420p,
@@ -342,7 +342,7 @@ TEST_CASE("Backend TensorRT : ingestion des images du décodage logiciel, comme 
 }
 
 TEST_CASE("Backend TensorRT : réduction Area fusionnée à l'ingestion, rapport 1,5 (1080p vers 720p)",
-          "[backend_tensorrt][cuda]") {
+          "[backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 96;
   constexpr int h = 54;
@@ -423,7 +423,7 @@ double reduce_weight(const gpu::Reduction& r, double d) {
 }
 
 TEST_CASE("Backend TensorRT : réductions triangle et cubiques fusionnées, contre la référence",
-          "[backend_tensorrt][cuda]") {
+          "[backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 96;
   constexpr int h = 54;
@@ -491,7 +491,7 @@ TEST_CASE("Backend TensorRT : réductions triangle et cubiques fusionnées, cont
 
 // Mesure, hors de la suite (« [.bench] ») : coût de chaque filtre de la réduction 1080p → 720p
 // fusionnée à l'ingestion, moyenne sur 300 images après 30 de chauffe, sous le verrou GPU.
-TEST_CASE("Backend TensorRT : coût des réductions 1080p vers 720p", "[.bench][backend_tensorrt][cuda]") {
+TEST_CASE("Backend TensorRT : coût des réductions 1080p vers 720p", "[.bench][backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 1920;
   constexpr int h = 1080;
@@ -545,7 +545,7 @@ void hold_stream(void* opaque) {
 
 TEST_CASE(
     "Backend TensorRT : détruire un tenseur pendant 50 ms de travail en vol rend la main en moins de 2 ms",
-    "[backend_tensorrt][cuda]") {
+    "[backend_cuda][cuda]") {
   // Étape 11.4 : la libération passe derrière les voies du backend (événements, cudaFreeAsync) au lieu d'un
   // cudaFree qui attend l'appareil entier, ici une file tierce tenue 50 ms.
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");

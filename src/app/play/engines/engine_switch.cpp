@@ -15,12 +15,12 @@ namespace {
 // Les moteurs des réseaux, dans l'ordre de l'onglet, et le mot de leur bibliothèque.
 constexpr std::array<std::pair<std::string_view, core::EngineId>, 2> kLibraries{{
     {"vulkan", core::EngineId::Vulkan},
-    {"tensorrt", core::EngineId::TensorRt},
+    {"cuda", core::EngineId::Cuda},
 }};
 // Les bibliothèques des moteurs retirés (core/engines.h), qu'une ancienne version a pu laisser dans le
 // dossier : jamais proposées ni ouvertes.
-constexpr std::array<std::string_view, 9> kRetiredLibraries{"migraphx", "openvino", "coreml", "metal", "zml",
-                                                            "hip",      "slang",    "triton", "cuda"};
+constexpr std::array<std::string_view, 9> kRetiredLibraries{
+    "migraphx", "openvino", "coreml", "metal", "zml", "hip", "slang", "triton", "tensorrt"};
 
 constexpr std::size_t usage(core::Usage u) {
   return static_cast<std::size_t>(u);

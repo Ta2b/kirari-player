@@ -6,9 +6,9 @@
 //   first_run_step = 8
 //   open_with_registered = true
 //   [engines]
-//   chosen = ["vulkan", "tensorrt"]
-//   installed = ["vulkan", "tensorrt"]
-//   preferred = { upscale = "tensorrt", interpolate = "tensorrt" }
+//   chosen = ["vulkan", "cuda"]
+//   installed = ["vulkan", "cuda"]
+//   preferred = { upscale = "cuda", interpolate = "cuda" }
 //   [playback]
 //   resume_position = true
 #pragma once

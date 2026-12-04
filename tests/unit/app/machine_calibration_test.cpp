@@ -192,7 +192,7 @@ TEST_CASE("calibration.toml relit les essais et la recommandation", "[calibratio
                        .date = "2026-11-01",
                        .display_height = 1440,
                        .models = calibration_models(Tier::Quality),
-                       .engine = "tensorrt",
+                       .engine = "cuda",
                        .driver = "581"};
   const auto read = parse_calibration(format_calibration(c));
   REQUIRE(read);
@@ -207,7 +207,7 @@ TEST_CASE("calibration.toml relit les essais et la recommandation", "[calibratio
   CHECK(read->display_height == 1440);
   CHECK(read->version == kCalibrationVersion);
   CHECK(read->models == c.models);
-  CHECK(read->engine == "tensorrt");
+  CHECK(read->engine == "cuda");
   CHECK(read->driver == "581");
   CHECK_FALSE(read->on_battery);
   CHECK_FALSE(parse_calibration("version = 1\n"));
@@ -258,7 +258,7 @@ TEST_CASE("une calibration faite à une autre fréquence d'écran n'est plus sui
                        .tried = {{.chain = {.span = true, .rife = true, .height = 720}, .holds = true}},
                        .gpu = "RTX 4070 Ti",
                        .display_height = 1440,
-                       .engine = "tensorrt",
+                       .engine = "cuda",
                        .display_hz = 60.0};
   const auto read = parse_calibration(format_calibration(c));
   REQUIRE(read);
@@ -289,7 +289,7 @@ TEST_CASE("une calibration par hauteur d'écran, l'ancien fichier unique relu (A
                           .gpu = "RTX 4070 Ti",
                           .display_height = 1440,
                           .models = calibration_models(Tier::Quality),
-                          .engine = "tensorrt"};
+                          .engine = "cuda"};
   const CalibrationHost at_desk{.gpu = "RTX 4070 Ti", .display_height = 1440, .tensorrt = true};
   const CalibrationHost at_tv{.gpu = "RTX 4070 Ti", .display_height = 2160, .tensorrt = true};
   // L'ancien calibration.toml (1440p) sert encore au bureau, pas à la télé.
@@ -362,7 +362,7 @@ namespace {
 
 // Une lecture de dix secondes sur un écran à 60 Hz : sans perte, fps images neuves par seconde.
 BenchReading reading_at(double fps, std::int64_t uninterpolated = 0) {
-  BenchReading reading{.gpu = "RTX 4070 Ti", .driver = "581", .engine = "tensorrt"};
+  BenchReading reading{.gpu = "RTX 4070 Ti", .driver = "581", .engine = "cuda"};
   reading.run = {.presents = 600, .lag_p95_us = 4000, .period_us = 16'667};
   reading.interval_mean_us = static_cast<std::int64_t>(1e6 / fps);
   reading.interval_p99_us = reading.interval_mean_us * 2;
@@ -432,7 +432,7 @@ TEST_CASE("la recherche descend SPAN + RIFE jusqu'au palier où RIFE tourne vrai
   REQUIRE(trials);
   CHECK(trials->gpu == "RTX 4070 Ti");
   CHECK(trials->driver == "581");
-  CHECK(trials->engine == "tensorrt");
+  CHECK(trials->engine == "cuda");
   CHECK(best_candidate(trials->tried) == ChainCandidate{.span = true, .rife = true, .height = 480});
   // Un essai qui ne tient pas se rejoue une fois ; celui qui tient avec marge, non.
   CHECK(played[720] == 2);
@@ -548,7 +548,7 @@ holds = true
   REQUIRE(vulkan);
   CHECK(calibration_use(*vulkan, {.gpu = "RX 7900 XTX", .display_height = 1440, .tensorrt = false}) ==
         CalibrationUse::OldVersion);
-  const auto tensorrt = parse("tensorrt");
+  const auto tensorrt = parse("cuda");
   REQUIRE(tensorrt);
   CHECK(calibration_use(*tensorrt, {.gpu = "RX 7900 XTX", .display_height = 1440, .tensorrt = true}) ==
         CalibrationUse::OldVersion);
@@ -560,7 +560,7 @@ TEST_CASE("la nouvelle voie RIFE ne périme que la calibration Vulkan", "[calibr
   CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
   measure.version = kCalibrationVersion;
   CHECK(calibration_use(measure, host) == CalibrationUse::Followed);
-  measure.engine = "tensorrt";
+  measure.engine = "cuda";
   measure.version = 6;
   host.tensorrt = true;
   CHECK(calibration_use(measure, host) == CalibrationUse::Followed);

@@ -33,7 +33,7 @@ std::vector<EngineOffer> recommend_engines(const SystemInfo& system) {
                                .preselected = true});
 
   if (rtx && system.os != Os::MacOs)
-    offers.push_back(vendor_engine(EngineId::TensorRt, Badge::NvidiaOnly, rtx));
+    offers.push_back(vendor_engine(EngineId::Cuda, Badge::NvidiaOnly, rtx));
 
   // Vulkan est recommandé quand aucun moteur plus rapide ne convient à ce GPU.
   bool faster_engine = false;

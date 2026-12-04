@@ -64,7 +64,7 @@ def main():
     p.add_argument("--verrou", default=os.path.expanduser("~/kirari-reports/gpu-bench.lock"))
     args = p.parse_args()
     lecteur_dir = os.path.dirname(os.path.realpath(args.lecteur))
-    args.module_installe = os.path.realpath(os.path.join(lecteur_dir, "kirari_backend_tensorrt.so"))
+    args.module_installe = os.path.realpath(os.path.join(lecteur_dir, "kirari_backend_cuda.so"))
     out_dir = args.sortie or tempfile.mkdtemp(prefix="temoin-")
     os.makedirs(out_dir, exist_ok=True)
     garde = os.path.join(out_dir, "module-installe.so")

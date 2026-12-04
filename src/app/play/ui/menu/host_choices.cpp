@@ -30,7 +30,7 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
   choices.calibration_host = {
       .gpu = machine.name,
       .display_height = display_height(screen.window()),
-      .tensorrt = choices.engine_in_use == core::EngineId::TensorRt && tensorrt_backend_present(paths),
+      .tensorrt = choices.engine_in_use == core::EngineId::Cuda && cuda_backend_present(paths),
       .driver = machine.driver,
       .display_hz = display_refresh_hz(screen.window())};
   const bool tensorrt = choices.calibration_host.tensorrt;

@@ -280,7 +280,7 @@ TEST_CASE("Les moteurs et caches d'une version d'avant passent dans le dossier l
   const fs::path roaming = root / "Roaming" / "kirari" / "kirari";
   const fs::path local = root / "Local" / "kirari" / "kirari";
   fs::create_directories(roaming / "engines");
-  fs::create_directories(roaming / "backends" / "tensorrt");
+  fs::create_directories(roaming / "backends" / "cuda");
   std::ofstream(roaming / "engines" / "span.plan") << "plan";
   std::ofstream(roaming / "play.toml") << "[playlist]";
   fs::create_directories(local / "backends");  // déjà là : gardé tel quel, l'ancien n'écrase rien
@@ -288,7 +288,7 @@ TEST_CASE("Les moteurs et caches d'une version d'avant passent dans le dossier l
   CHECK(move_heavy_data(roaming, local, [&](const std::string& line) { said.push_back(line); }) == 1);
   CHECK(fs::is_regular_file(local / "engines" / "span.plan"));
   CHECK_FALSE(fs::exists(roaming / "engines"));
-  CHECK(fs::exists(roaming / "backends" / "tensorrt"));
+  CHECK(fs::exists(roaming / "backends" / "cuda"));
   CHECK(fs::is_regular_file(roaming / "play.toml"));
   CHECK(said.size() == 1);
   CHECK(move_heavy_data(roaming, roaming) == 0);

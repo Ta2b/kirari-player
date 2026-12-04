@@ -6,7 +6,7 @@
 //
 //   cmake -DKIRARI_SPAN_FP8_MODEL=.../2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx
 //         -DKIRARI_SPAN_DERIVE_IMAGES=a/s5.ppm,a/s9.ppm,b/s14.ppm ...
-//   kirari-gpu kirari_backend_tensorrt_tests "[.span_derive]"
+//   kirari-gpu kirari_backend_cuda_tests "[.span_derive]"
 //
 // Douze découpes (huit calibrent, quatre sont mises de côté). Le positif passe toute la porte, puis le
 // réseau FP8 doit gagner au moins 25 % sur le moteur TensorRT FP16 du même modèle, en trois tours.
@@ -287,7 +287,7 @@ void check_derive(const fs::path& model, std::vector<gpu::SpanStill> stills, Cor
 }  // namespace
 
 TEST_CASE("Backend TensorRT : la dérivation native du SPAN FP8 sur un corpus positif, contre TensorRT FP16",
-          "[.span_derive][backend_tensorrt][cuda][span]") {
+          "[.span_derive][backend_cuda][cuda][span]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const fs::path model(KIRARI_SPAN_FP8_MODEL), video(KIRARI_SPAN_DERIVE_VIDEO);
   const auto paths = split(KIRARI_SPAN_DERIVE_IMAGES);
@@ -297,7 +297,7 @@ TEST_CASE("Backend TensorRT : la dérivation native du SPAN FP8 sur un corpus po
 }
 
 TEST_CASE("Backend TensorRT : les centiles du corpus sombre refusent la dérivation native du SPAN FP8",
-          "[.span_derive_reject][backend_tensorrt][cuda][span]") {
+          "[.span_derive_reject][backend_cuda][cuda][span]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const fs::path model(KIRARI_SPAN_FP8_MODEL);
   const auto paths = split(KIRARI_SPAN_DERIVE_REJECT_IMAGES);
