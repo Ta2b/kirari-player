@@ -21,7 +21,6 @@
 
 namespace kirari::app::play {
 
-struct EngineCatalog;
 struct PlayerPaths;
 
 // La machine vue de l'écran où est la fenêtre : à l'ouverture, et quand elle change d'écran (B29-01).
@@ -37,8 +36,7 @@ std::optional<std::int64_t> resume_from(const std::filesystem::path& store,
 // C37-08).
 CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const BackendLibrary* library,
                                  const std::optional<core::EngineId>& opened_for,
-                                 const core::Settings& engines, const EngineCatalog& catalog,
-                                 const PlayerPaths& paths);
+                                 const core::Settings& engines, const PlayerPaths& paths);
 // B29-01 : la chaîne du préréglage pour le nouvel écran ; Personnalisé reste tel quel (apply_preset). Un
 // raccourci de séance (Ctrl+I) garde son interpolation.
 PlaySettings rederived(const PlaySettings& settings, const Machine& machine, const core::SourceInfo& source,

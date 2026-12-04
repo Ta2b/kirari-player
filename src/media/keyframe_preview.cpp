@@ -30,7 +30,7 @@ std::optional<DecodedFrame> keyframe_at(Demuxer& demuxer, VideoDecoder& decoder,
     if (stop.stop_requested()) return std::nullopt;
     auto received = decoder.receive();
     if (!received) return std::nullopt;
-    if (*received) return std::move(**received);
+    if (*received) return std::move(*received);
     if (decoder.drained()) return std::nullopt;
     auto packet = demuxer.read();
     if (!packet) return std::nullopt;

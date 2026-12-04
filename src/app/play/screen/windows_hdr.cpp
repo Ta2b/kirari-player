@@ -152,9 +152,9 @@ void WindowsHdr::run(const std::stop_token& stop) {
     std::unique_lock lock(mutex_);
     wake_.wait(lock, stop, [&] { return pending_.has_value(); });
     if (stop.stop_requested()) return;
-    const Request request = *std::exchange(pending_, std::nullopt);
+    const std::optional<Request> request = std::exchange(pending_, std::nullopt);
     lock.unlock();
-    apply(request);
+    if (request) apply(*request);
   }
 }
 
@@ -164,7 +164,7 @@ void WindowsHdr::apply(const Request& request) {
       request.window != nullptr ? window_screen(request.window) : std::nullopt;
   const HdrMove move = hdr_move(request.wanted, switched_, here);
   if (move == HdrMove::Restore || move == HdrMove::Swap) restore();
-  if (move != HdrMove::TurnOn && move != HdrMove::Swap) return;
+  if ((move != HdrMove::TurnOn && move != HdrMove::Swap) || !here) return;
   // Le fichier d'abord : un plantage pendant la bascule laisse de quoi rendre l'écran au lancement suivant.
   write_marker(marker_, here->monitor);
   if (!set_hdr(here->monitor, true)) {

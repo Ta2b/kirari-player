@@ -8,6 +8,114 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kWizardTexts{
+    Entry{"Restore the settings from before the assistant", "Revenir aux réglages d'avant l'assistant"},
+    Entry{
+        "Puts back every setting as it was when the assistant last started, and undoes what it chose. The "
+        "calibration it measured stays for the Auto preset.",
+        "Remet chaque réglage tel qu'il était quand l'assistant a commencé, et défait ce qu'il a choisi. La "
+        "calibration qu'il a mesurée reste pour le préréglage Auto."},
+    Entry{"Natural", "Naturel"},
+    Entry{"Crisper lines, a little harsher; a matter of taste. Recommended.",
+          "Des traits plus nets, un peu plus durs ; une affaire de goût. Recommandé."},
+    Entry{"How the sharper picture draws lines. Both cost the same.",
+          "Comment l'image plus nette trace les traits. Les deux coûtent pareil."},
+    Entry{"Removed first, so that the card keeps up with the rest.",
+          "Retiré en premier, pour que la carte tienne le reste."},
+    Entry{"Play the next episode", "Lancer l'épisode suivant"},
+    Entry{"Redraws the video at twice its size: firm lines and less blur on a big screen. Recommended: on.",
+          "Redessine la vidéo à deux fois sa taille : des traits fermes et moins de flou sur un grand écran. "
+          "Recommandé : activé."},
+    Entry{"Apply and start", "Appliquer et commencer"},
+    Entry{"What you watch", "Ce que vous regardez"},
+    Entry{"Your picture", "Votre image"},
+    Entry{"Finishing touches", "Finitions"},
+    Entry{"Measuring your card", "Kirari mesure votre carte"},
+    Entry{"Your settings", "Vos réglages"},
+    Entry{"Opening and ending: offered, found online too (General > Online)",
+          "Opening et ending : proposés, cherchés aussi en ligne (Général > En ligne)"},
+    Entry{"Opening and ending: offered, found on this computer (General > Application)",
+          "Opening et ending : proposés, trouvés sur cet ordinateur (Général > Application)"},
+    Entry{"Sharper picture", "Image plus nette"},
+    Entry{"Smoother motion", "Mouvement plus fluide"},
+    Entry{"Less flicker", "Moins de scintillement"},
+    Entry{"HDR colours", "Couleurs HDR"},
+    Entry{"Played during every trial: the measures above include it.",
+          "Joué pendant chaque essai : les mesures ci-dessus le comprennent."},
+    Entry{"The card does not keep up with it at any size.", "La carte ne le tient à aucune taille."},
+    Entry{"The card does not keep up with it on top of the rest.",
+          "La carte ne le tient pas en plus du reste."},
+    Entry{"{:.1f} frames per second for {:.0f}", "{:.1f} images par seconde pour {:.0f}"},
+    Entry{"{}p working size · {}", "taille de travail {}p · {}"},
+    Entry{"A Skip button while the opening or the ending plays. Recommended: on.",
+          "Un bouton Passer pendant l'opening ou l'ending. Recommandé : activé."},
+    Entry{"A notification when a new version is out; you install it yourself. Recommended: on.",
+          "Une notification quand une nouvelle version sort ; vous l'installez vous-même. Recommandé : "
+          "activé."},
+    Entry{"Adds frames in between, up to the rate of the display: pans and movement flow. Some prefer anime "
+          "at its own rhythm. Recommended: on.",
+          "Ajoute des images intermédiaires, jusqu'à la fréquence de l'écran : panoramiques et mouvements "
+          "coulent. Certains préfèrent l'anime à son propre rythme. Recommandé : activé."},
+    Entry{
+        "At the end of an episode, the next one in the folder starts after a short countdown. Recommended: "
+        "on.",
+        "À la fin d'un épisode, le suivant du dossier démarre après un court décompte. Recommandé : activé."},
+    Entry{"Brighter highlights and deeper colours on this HDR display, the same from one scene to the next. "
+          "Recommended: on.",
+          "Des éclats plus lumineux et des couleurs plus profondes sur cet écran HDR, les mêmes d'une scène "
+          "à l'autre. Recommandé : activé."},
+    Entry{"Cancel and keep the estimate", "Annuler et garder l'estimation"},
+    Entry{"Customize", "Personnaliser"},
+    Entry{"Done. The next screen shows what was kept.", "Terminé. L'écran suivant montre ce qui est gardé."},
+    Entry{"Episodes", "Épisodes"},
+    Entry{"Keep the recommended settings", "Garder les réglages recommandés"},
+    Entry{"Kept", "Gardé"},
+    Entry{"Removed", "Retiré"},
+    Entry{"Kirari already has settings for this card. Keep them, or say what you like and let it measure "
+          "your card, about two minutes.",
+          "Kirari a déjà des réglages pour cette carte. Gardez-les, ou dites ce que vous aimez et laissez-le "
+          "mesurer votre carte, environ deux minutes."},
+    Entry{"Kirari plays a short clip with what you ticked, from the finest settings down, and keeps the "
+          "finest that stays smooth. The window may flicker.",
+          "Kirari joue un court extrait avec ce que vous avez coché, des réglages les plus fins vers les "
+          "plus légers, et garde le plus fin qui reste fluide. La fenêtre peut clignoter."},
+    Entry{"Look", "Apparence"},
+    Entry{"Look them up online too", "Les chercher aussi en ligne"},
+    Entry{"Nothing to measure: neither a sharper picture nor smoother motion is ticked.",
+          "Rien à mesurer : ni l'image plus nette ni le mouvement plus fluide ne sont cochés."},
+    Entry{"Offer to skip them", "Proposer de les passer"},
+    Entry{"Sends the series title to AniSkip and AnimeThemes to find the opening and ending when the video "
+          "does not mark them. Recommended: on if you agree to it; off, nothing leaves the computer.",
+          "Envoie le titre de la série à AniSkip et AnimeThemes pour trouver l'opening et l'ending quand la "
+          "vidéo ne les marque pas. Recommandé : activé si vous l'acceptez ; désactivé, rien ne quitte "
+          "l'ordinateur."},
+    Entry{"Sharper picture: off, as you chose", "Image plus nette : désactivée, comme choisi"},
+    Entry{"Smoother motion: off, as you chose", "Mouvement plus fluide : désactivé, comme choisi"},
+    Entry{"Steadies lines and colours that tremble from one frame to the next. Recommended: on.",
+          "Stabilise les traits et les couleurs qui tremblent d'une image à l'autre. Recommandé : activé."},
+    Entry{"Stops measuring: the settings estimated for this card are kept. Settings > Video > General can "
+          "measure again later.",
+          "Arrête la mesure : les réglages estimés pour cette carte sont gardés. Paramètres > Vidéo > "
+          "Général peut mesurer à nouveau plus tard."},
+    Entry{"Tell me when a new version is out", "Me prévenir quand une nouvelle version sort"},
+    Entry{"The estimate for this card, without measuring: the player starts at once. Settings (p) can change "
+          "everything later.",
+          "L'estimation pour cette carte, sans mesurer : le lecteur démarre tout de suite. Les paramètres "
+          "(p) changent tout ensuite."},
+    Entry{"The measurement did not finish: the estimate for this card is kept (see log).",
+          "La mesure n'a pas abouti : l'estimation pour cette carte est gardée (voir le journal)."},
+    Entry{"Three short screens of tastes, then Kirari measures what this card plays smoothly. Recommended: "
+          "for a dedicated graphics card.",
+          "Trois courts écrans de goûts, puis Kirari mesure ce que cette carte joue de façon fluide. "
+          "Recommandé : pour une carte graphique dédiée."},
+    Entry{"Tick what you like: Kirari then measures your card and keeps what it plays smoothly.",
+          "Cochez ce que vous aimez : Kirari mesure ensuite votre carte et garde ce qu'elle joue de façon "
+          "fluide."},
+    Entry{"Videos open in Kirari on a double click. Kirari is added to \"Open with\" in any case. "
+          "Recommended: your choice.",
+          "Les vidéos s'ouvrent dans Kirari d'un double clic. Kirari s'ajoute à « Ouvrir avec » dans tous "
+          "les cas. Recommandé : à votre choix."},
+    Entry{"skipping is off", "le bouton Passer est désactivé"},
+    Entry{"updated by your system", "mis à jour par votre système"},
     Entry{"Calibrating this machine", "Calibration de la machine"},
     Entry{"New graphics card: calibrate this PC again (Video > General)",
           "Nouvelle carte graphique : refaites la calibration de ce PC (Vidéo > Général)"},
@@ -15,27 +123,12 @@ constexpr std::array kWizardTexts{
           "La calibration de la machine a échoué : réglages inchangés (voir le journal)"},
     Entry{"Default video player: asked at the end of the assistant (General > Application)",
           "Lecteur vidéo par défaut : demandé à la fin de l'assistant (Général > Application)"},
-    Entry{"Integration", "Intégration"},
     Entry{"Make it the default video player", "En faire le lecteur vidéo par défaut"},
-    Entry{"Kirari is added to \"Open with\" in any case.",
-          "Kirari s'ajoute à « Ouvrir avec » dans tous les cas."},
-    Entry{"Ready", "Prêt"},
-    Entry{"Vulkan works on every GPU. Checked engines install at the end of the assistant, verified by hash; "
-          "Vulkan takes over if one fails.",
-          "Vulkan sert tous les GPU. Les moteurs cochés s'installent à la fin de l'assistant, vérifiés par "
-          "empreinte ; Vulkan prend le relais si l'un échoue."},
     Entry{" · Tensor cores", " · cœurs Tensor"},
     Entry{" · matrix units (WMMA)", " · unités matricielles (WMMA)"},
-    Entry{"Always available", "Toujours présent"},
     Entry{"Back", "Précédent"},
     Entry{"Cancel", "Annuler"},
-    Entry{"Checked engines install, then playback resumes at the same spot.",
-          "Les moteurs cochés s'installent, puis la lecture reprend au même endroit."},
-    Entry{"Compare with Vulkan", "À comparer avec Vulkan"},
-    Entry{"Compatibility", "Compatibilité"},
     Entry{"Display {}p · {:.0f} Hz", "Écran {}p · {:.0f} Hz"},
-    Entry{"Does not suit this GPU", "Ne convient pas à ce GPU"},
-    Entry{"{:.1f} GB", "{:.1f} Go"},
     Entry{"{} GB", "{} Go"},
     Entry{"{} MB", "{} Mo"},
     Entry{"active", "actif"},
@@ -44,8 +137,6 @@ constexpr std::array kWizardTexts{
     Entry{"Estimated level: {}", "Niveau estimé : {}"},
     Entry{"Everything can be changed later in Settings (p). To redo this: kirari --first-run.",
           "Tout se change ensuite dans les paramètres (p). Pour le refaire : kirari --first-run."},
-    Entry{"Fastest for this GPU", "Le plus rapide pour ce GPU"},
-    Entry{"I accept its licence", "J'accepte sa licence"},
     Entry{"Languages", "Langues"},
     Entry{"Languages: skipped (Languages > Languages)", "Langues : sauté (Langues > Langues)"},
     Entry{"Loading the engine", "Chargement du moteur"},
@@ -53,51 +144,26 @@ constexpr std::array kWizardTexts{
     Entry{"Loading the engines", "Chargement des moteurs"},
     Entry{"Opening the export", "Ouverture de l'export"},
     Entry{"Next", "Suivant"},
-    Entry{"Read the licence", "Lire la licence"},
-    Entry{"Not installed until its licence is accepted.",
-          "Pas installé tant que sa licence n'est pas acceptée."},
-    Entry{"Continuing installs it under this licence; untick the box to skip it.",
-          "Continuer l'installe sous cette licence ; décochez la case pour l'éviter."},
     Entry{"{} is not available here: {}", "{} n'est pas disponible ici : {}"},
     Entry{"{}: recommended for this card but not selected. Playback will use a slower engine.",
           "{} : recommandé pour cette carte mais pas coché. La lecture prendra un moteur plus lent."},
-    Entry{"{}: licence not accepted, it will not be installed",
-          "{} : licence non acceptée, il ne s'installera pas"},
-    Entry{"Engines: {} ({} to download)", "Moteurs : {} ({} à télécharger)"},
     Entry{"Engines: {}", "Moteurs : {}"},
     Entry{"NVIDIA driver {}.{:02} is too old: TensorRT needs {}.{:02} or newer",
           "pilote NVIDIA {}.{:02} trop ancien : TensorRT demande le {}.{:02} ou plus récent"},
     Entry{"TensorRT needs the NVIDIA driver (nvidia or nvidia-open)",
           "TensorRT demande le pilote de NVIDIA (nvidia ou nvidia-open)"},
     Entry{"{}: {} replaces it.", "{} : {} le remplace."},
-    Entry{"Resume playback", "Continuer la lecture"},
     Entry{"Skip", "Passer"},
     Entry{"Cancel and watch", "Annuler et regarder"},
-    Entry{"Start", "Commencer"},
-    Entry{"The player chose for this GPU; change anything later in Settings (p).",
-          "Le lecteur a choisi pour ce GPU ; tout se change ensuite dans les paramètres (p)."},
-    Entry{"The player picks the settings for this machine; everything is in Settings (p) afterwards.",
-          "Le lecteur choisit seul les réglages pour cette machine ; tout se retrouve ensuite dans les "
-          "paramètres (p)."},
     Entry{"Unknown GPU", "GPU inconnu"},
     Entry{"Updates: {} (General > Application)", "Mises à jour : {} (Général > Application)"},
-    Entry{"Vulkan works on every GPU. Checked engines install after \"{}\", verified by hash; Vulkan takes "
-          "over if one fails.",
-          "Vulkan sert tous les GPU. Les moteurs cochés s'installent après « {} », vérifiés par empreinte ; "
-          "Vulkan prend le relais si l'un échoue."},
     Entry{"Welcome", "Bienvenue"},
+    Entry{"not in this build", "absent de cette version"},
     Entry{"bundled with the player", "livré avec le lecteur"},
-    Entry{"installed", "installé"},
     Entry{"neither TensorRT nor Vulkan chosen: no SPAN or RIFE",
           "ni TensorRT ni Vulkan choisis : ni SPAN ni RIFE"},
     Entry{"never", "jamais"},
-    Entry{"not enough disk space: {} needed ({} to download), {} left",
-          "espace disque insuffisant : il faut {} (dont {} à télécharger), il reste {}"},
-    Entry{"not published for this version yet", "pas encore publié pour cette version"},
     Entry{"notify me", "me prévenir"},
-    Entry{"to download ({}) · needs {} of space, {} free",
-          "à télécharger ({}) · demande {} d'espace, {} libres"},
-    Entry{"to download ({})", "à télécharger ({})"},
     Entry{"{} is chosen but does not open on this GPU (see log): {} replaces it.",
           "{} est choisi mais ne s'ouvre pas sur ce GPU (journal) : {} le remplace."},
     Entry{"{} needs a newer graphics driver: update it. {} replaces it until then.",
@@ -132,10 +198,6 @@ constexpr std::array kWizardTexts{
           "Pris à l'ouverture d'un fichier : le premier choix dont l'audio et les sous-titres sont tous deux "
           "dans le fichier. La piste en cours se change depuis la barre."},
     Entry{"Show the exact track choices", "Voir le choix exact des pistes"},
-    Entry{"Settings for this card", "Réglages pour cette carte"},
-    Entry{"The Quality preset in Video > General changes it at any time.",
-          "Le préréglage de qualité, dans Vidéo > Général, le change à tout moment."},
-    Entry{"Finish", "Terminer"},
     Entry{"Recommended: {} (level {} of this card).", "Recommandé : {} (niveau {} de cette carte)."},
     Entry{"turned on", "activé"},
     Entry{"turned off", "désactivé"},
@@ -160,9 +222,6 @@ constexpr std::array kWizardTexts{
           "Langues : {}, VO sous-titrée (Langues > Langues)"},
     Entry{"Languages: chosen track by track (Languages > Languages)",
           "Langues : choisies piste par piste (Langues > Langues)"},
-    Entry{"An engine did not install: Vulkan is used. Install it again in Settings > Video > General.",
-          "Un moteur ne s'est pas installé : Vulkan le remplace. Réinstallez-le dans Paramètres > Vidéo > "
-          "Général."},
 };
 
 }  // namespace

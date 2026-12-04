@@ -145,10 +145,6 @@ struct PlaySettings : ChainSettings {
   AccentColor accent = AccentColor::Cyan;  // en direct
   bool system_hdr = false;  // le HDR du système allumé le temps de la lecture (Windows seul : windows_hdr.h)
   bool reduce_motion = false;  // « Réduire les animations » : fondus et glissements instantanés (motion.h)
-  // Le dossier où s'installent les moteurs téléchargés (TensorRT) et leurs téléchargements ; vide : le
-  // dossier des données de l'utilisateur. Le changer relance le lecteur ; les moteurs déjà installés ne
-  // sont pas déplacés.
-  std::string engines_dir;
   // La carte graphique de la lecture (P3.16, portables à deux cartes) : son nom Vulkan ; vide, le choix de
   // libplacebo (la carte dédiée d'abord). Le changer relance le lecteur.
   std::string gpu;
@@ -172,6 +168,8 @@ struct PlaySettings : ChainSettings {
   bool animethemes = false;    // puis retrouvé avec l'audio d'AnimeThemes (animethemes.h)
   std::string screenshot_dir;  // le dossier des captures (UTF-8, absolu) ; vide : Images/Kirari
   bool discord = false;        // l'épisode regardé montré sur Discord (discord_presence.h), lot 9
+  bool anilist_list = false;   // la liste AniList avancée à chaque épisode vu (list_tracker.h)
+  bool mal_list = false;       // la liste MyAnimeList, de même
   int audio_delay_ms = 0;
   // Décalage des sous-titres (P3.72), de séance : z et x, ou le menu ; jamais écrit dans play.toml.
   int subtitle_delay_ms = 0;
@@ -251,8 +249,8 @@ inline constexpr core::Range<int> kSurfaceWhite{30, 100};
 // Auto : les surfaces à ce multiple du blanc SDR du système.
 inline constexpr double kSurfaceOverSystemWhite = 2.0;
 
-// La longueur d'un chemin de dossier d'installation que le menu et play.toml acceptent (A22-09).
-inline constexpr std::size_t kMaxEnginesDirBytes = 4096;
+// La longueur d'un chemin de dossier (captures) que le menu et play.toml acceptent (A22-09).
+inline constexpr std::size_t kMaxFolderBytes = 4096;
 
 namespace limits {
 inline constexpr core::Range<int> kAudioDelayMs{-5000, 5000};

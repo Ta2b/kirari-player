@@ -58,10 +58,10 @@ auto& at_const(const At& at, const PlaySettings& s) {
 }
 
 template <class At>
-Entry with_value_ops(SettingKey key, const At& at, Read read, Write write) {
+Entry with_value_ops(SettingKey key, const At& at, const Read& read, const Write& write) {
   return {.key = key,
-          .read = std::move(read),
-          .write = std::move(write),
+          .read = read,
+          .write = write,
           .same = [at](const PlaySettings& a,
                        const PlaySettings& b) { return at_const(at, a) == at_const(at, b); },
           .copy = [at](const PlaySettings& from, PlaySettings& to) { at(to) = at_const(at, from); }};
@@ -79,6 +79,7 @@ Entry value(std::string_view section, std::string_view name, SettingApply apply,
   using T = std::remove_reference_t<decltype(at(std::declval<PlaySettings&>()))>;
   const SettingKey key{.section = section, .name = name, .apply = apply};
   Read read = [at, key, decimals](const toml::node& node, PlaySettings& s) -> std::expected<void, Refusal> {
+    static_cast<void>(decimals);  // les réels seuls l'emploient
     if constexpr (std::is_same_v<T, bool>) {
       if (auto v = node.value_exact<bool>()) {
         at(s) = *v;
@@ -103,13 +104,14 @@ Entry value(std::string_view section, std::string_view name, SettingApply apply,
     return refuse_key(RefusalCode::FieldType, path_of(key));
   };
   Write write = [at, name, decimals](const PlaySettings& s, toml::table& out) {
+    static_cast<void>(decimals);  // les réels seuls l'emploient
     const T& v = at_const(at, s);
     if constexpr (std::is_floating_point_v<T>)
       out.insert(name, rounded(static_cast<double>(v), decimals));
     else
       out.insert(name, v);
   };
-  return with_value_ops(key, at, std::move(read), std::move(write));
+  return with_value_ops(key, at, read, write);
 }
 
 // Un énuméré écrit par son nom ; un autre nom est refusé.
@@ -133,7 +135,7 @@ Entry choice(std::string_view section, std::string_view name, SettingApply apply
   Write write = [at, name, name_of](const PlaySettings& s, toml::table& out) {
     out.insert(name, std::string(name_of(at_const(at, s))));
   };
-  return with_value_ops(key, at, std::move(read), std::move(write));
+  return with_value_ops(key, at, read, write);
 }
 
 template <class At>
@@ -203,7 +205,7 @@ Entry delays_entry() {
     }
     out.insert("device_delays", std::move(delays));
   };
-  return with_value_ops(key, field(&PlaySettings::audio_device_delays_ms), std::move(read), std::move(write));
+  return with_value_ops(key, field(&PlaySettings::audio_device_delays_ms), read, write);
 }
 
 // Les préférences de langue : un tableau de { audio, subtitles }, de la plus voulue à la moins voulue.
@@ -230,7 +232,7 @@ Entry presets_entry() {
       list.push_back(toml::table{{"audio", preset.audio}, {"subtitles", preset.subtitles}});
     out.insert("presets", std::move(list));
   };
-  return with_value_ops(key, field(&PlaySettings::language_presets), std::move(read), std::move(write));
+  return with_value_ops(key, field(&PlaySettings::language_presets), read, write);
 }
 
 // --- La table ---
@@ -259,6 +261,8 @@ std::vector<Entry> make_schema() {
       value("general", "online_themes", A::Live, field(&P::online_themes)),
       value("general", "animethemes", A::Live, field(&P::animethemes)),
       value("general", "discord_activity", A::Live, field(&P::discord)),
+      value("general", "anilist_list", A::Live, field(&P::anilist_list)),
+      value("general", "mal_list", A::Live, field(&P::mal_list)),
       value("general", "screenshot_folder", A::Live, field(&P::screenshot_dir)),
       // Général > À l'écran (le temps restant se choisit d'un clic sur la barre)
       value("general", "seek_previews", A::Live, field(&P::seek_previews)),
@@ -281,7 +285,6 @@ std::vector<Entry> make_schema() {
       // avant) est ignorée à la lecture.
       value("video", "native_cuda", A::Reload, field(&C::experimental, &X::rife_cuda_direct)),
       value("video", "speed_before_precision", A::Restart, field(&P::fast_precision)),
-      value("video", "engines_dir", A::Restart, field(&P::engines_dir)),
       value("video", "gpu", A::Restart, field(&P::gpu)),
       named("video", "scaler", A::Live, field(&P::final_scaler), kFinalScalerCount),
       value("video", "deband", A::Live, field(&P::deband)),
@@ -302,6 +305,7 @@ std::vector<Entry> make_schema() {
       value("upscaling", "model", A::Reload, field(&C::model)),
       named("upscaling", "precision", A::Reload, field(&C::span_precision), kPrecisionTierCount),
       value("upscaling", "restore_lines", A::Reload, field(&C::restore_lines)),
+      value("upscaling", "natural_lines", A::Reload, field(&C::natural_lines)),
       named("upscaling", "stabilization", A::Reload, field(&C::temporal_fix), kTemporalFixCount),
       value("upscaling", "stabilization_full_size", A::Varies, field(&C::temporal_fix_full)),
       value("upscaling", "work_height", A::Reload, field(&C::work_height)),

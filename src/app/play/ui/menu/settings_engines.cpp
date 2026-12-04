@@ -23,7 +23,7 @@ using panel::kWarn;
 using panel::note;
 using panel::section;
 
-// --- Dossier d'installation et carte de la lecture ---
+// --- Champ de dossier et carte de la lecture ---
 
 std::string clean_folder_text(std::string_view typed) {
   const auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
@@ -126,26 +126,12 @@ void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
              panel::Apply::Restart);
 }
 
-void install_folder_row(const SettingsChoices& choices, std::string& engines_dir, FolderField& folder) {
-  ImGui::TextUnformatted(i18n::tr("Install folder"));
-  // Un moteur téléchargé (TensorRT : 1,3 Go installés pour une RTX 4070 Ti) et ses téléchargements
-  // s'installent ici ; l'espace libre se vérifie AVANT chaque téléchargement. Vide : le dossier des données
-  // du lecteur.
-  folder_field("moteurs", engines_dir, folder);
-  panel::tip(
-      i18n::tr("Install folder"),
-      i18n::tr("Where downloaded engines go. Installed engines are not moved. Recommended: the default "
-               "folder."),
-      panel::Apply::Restart);
-  note(i18n::tr_format("Default: {}. Free: {}.", choices.engines_dir_default, choices.engines_dir_free));
-}
-
 }  // namespace
 
 // --- Encadrés ---
 
-void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft,
-                    std::vector<Input>& actions, std::string& gpu, bool& native_cuda) {
+void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft, std::string& gpu,
+                    bool& native_cuda) {
   section(i18n::tr("Engine"));
   const std::optional<core::EngineId> in_use = choices.engine_in_use;
   const core::EngineId shown = draft.value_or(in_use.value_or(core::EngineId::Vulkan));
@@ -177,18 +163,10 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
          .apply = panel::Apply::Reload});
   }
   gpu_choice(gpu, choices.gpus);
-  if (ImGui::Button(i18n::tr("Install more engines…"))) actions.emplace_back(OpenEngineScreen{});
-  panel::tip(i18n::tr("Install more engines…"),
-             i18n::tr("Opens the engines screen. Playback resumes at the same spot."));
-  ImGui::SameLine();
-  ImGui::PushStyleColor(ImGuiCol_Text, kNote);
-  ImGui::TextUnformatted(i18n::tr_format("Installed: {}", choices.chosen_engines).c_str());
-  ImGui::PopStyleColor();
 }
 
-void engines_advanced(const SettingsChoices& choices, std::string& engines_dir, FolderField& folder) {
+void engines_advanced(const SettingsChoices& choices) {
   section(i18n::tr("Engines"));
-  install_folder_row(choices, engines_dir, folder);
   if (ImGui::TreeNodeEx(i18n::tr("Built engines"), ImGuiTreeNodeFlags_SpanAvailWidth)) {
     if (choices.engines.empty()) note(i18n::tr("No engine built yet."));
     for (const EngineBadge& engine : choices.engines) {

@@ -170,6 +170,7 @@ void upscale_variant(PlaySettings& d, const SettingsChoices& choices) {
   }
   if (shown.empty()) shown = {0, 1};
   std::vector<const char*> names;
+  names.reserve(shown.size());
   for (int i : shown) names.push_back(i18n::tr(entry.variants.at(static_cast<std::size_t>(i)).name));
   const int now = variant_of(entry, current);
   const int reference = static_cast<int>(std::ranges::find(shown, entry.preferred) - shown.begin());
@@ -207,6 +208,8 @@ void lines_choice(PlaySettings& d, const SettingsChoices& choices) {
   if (panel::segmented(i18n::tr("Lines"), chosen, reference, names) && usable) {
     const int variant = variant_of(entry_of(UpscaleEngine::AnimeJaNai), current);
     set_model(d, choices, upscale_engine_model(UpscaleEngine::AnimeJaNai, variant, chosen == 1));
+    // Retenu aussi pour l'Auto, qui refait le modèle à chaque vidéo : le tracé choisi reste le sien.
+    d.natural_lines = chosen == 0;
   }
   ImGui::EndDisabled();
   std::array<std::string, 2> texts{

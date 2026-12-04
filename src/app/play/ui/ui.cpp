@@ -521,8 +521,10 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
       .button = running_.skip_button, .automatic = running_.auto_skip, .delay_s = running_.auto_skip_delay_s};
   const bool offer_due =
       skip_.follow(now_us, view, skip_choice, controls_.shown(now_us, view.paused), actions);
+  const bool card_due =
+      lists_ && series_card_.follow(now_us, lists_->question(), panel_.is_open() || look_.keep_visible);
   if (input_pending_) last_input_us_ = now_us;
-  if (!offer_due && !controls_.needs_frame(now_us, view, redraw_asked(now_us)))
+  if (!offer_due && !card_due && !controls_.needs_frame(now_us, view, redraw_asked(now_us)))
     return UiFrame{.draw = draw_, .changed = false, .serial = serial_, .bottom = bottom_, .top = top_};
   settle_ = input_pending_ ? kSettleFrames : std::max(settle_ - 1, 0);
   input_pending_ = false;
@@ -541,16 +543,9 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   shown.toast_slot = panel_.toast_slot();
   shown.chain_note = choices_.stage_note;
   bool drawn = draw_controls(controls_, shown, look_, now_us, actions);
+  if (card_due) drawn = draw_series_card(now_us) || drawn;
   if (panel_.wants_draw()) {
-    refresh_choices(now_us);
-    choices_.themes_note = themes_note(view.chapters, view.duration_us);
-    choices_.subtitle_file = look_.tracks.subtitle_file;
-    const SettingsPanel::Result result =
-        panel_.draw(running_, choices_, look_.scale, actions, PanelBackdrop::Video);
-    if (result.live) actions.emplace_back(ApplySettings{.settings = *result.live});
-    if (result.reopen) actions.emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
-    if (result.restart) actions.emplace_back(RestartPlayer{.settings = *result.restart});
-    look_.keep_visible = panel_.is_open();  // fermé par sa croix
+    draw_panel_over_video(now_us, view, actions);
     drawn = true;
   }
   hover_waiting_ = ImGui::IsAnyItemHovered();
@@ -568,6 +563,31 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
                  .bottom = bottom_,
                  .top = top_,
                  .input_at_us = std::exchange(input_at_us_, 0)};
+}
+
+void PlayerUi::draw_panel_over_video(std::int64_t now_us, const ControlsView& view,
+                                     std::vector<Input>& actions) {
+  refresh_choices(now_us);
+  choices_.lists = lists_;
+  choices_.themes_note = themes_note(view.chapters, view.duration_us);
+  choices_.subtitle_file = look_.tracks.subtitle_file;
+  const SettingsPanel::Result result =
+      panel_.draw(running_, choices_, look_.scale, actions, PanelBackdrop::Video);
+  if (result.live) actions.emplace_back(ApplySettings{.settings = *result.live});
+  if (result.reopen) actions.emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
+  if (result.restart) actions.emplace_back(RestartPlayer{.settings = *result.restart});
+  look_.keep_visible = panel_.is_open();  // fermé par sa croix
+}
+
+bool PlayerUi::draw_series_card(std::int64_t now_us) {
+  const float s = look_.scale;
+  // Toujours sous la place du titre : elle ne saute pas quand la barre paraît.
+  const float top = title_height(s) + 12.0F * s;
+  bool hovered = false;
+  if (auto answer = series_card_.draw(now_us, 12.0F * s, top, s, hovered))
+    lists_->answer(answer->folder, answer->chosen);
+  if (hovered) controls_.activity(now_us);
+  return true;
 }
 
 const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& view,
@@ -632,12 +652,11 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
 
 // --- Réglages, pistes et titre ---
 
-void PlayerUi::set_settings(const PlaySettings& running, SettingsChoices choices,
-                            const EngineCatalog* catalog) {
+void PlayerUi::set_settings(const PlaySettings& running, SettingsChoices choices, bool refresh_host) {
   const bool rescale = restyle(running, running_);
   running_ = running;
   if (rescale) apply_scale();
-  catalog_ = catalog;
+  refresh_host_ = refresh_host;
   choices_ = std::move(choices);
   input_pending_ = true;
 }
@@ -671,9 +690,9 @@ void PlayerUi::set_running(const PlaySettings& running) {
 }
 
 void PlayerUi::refresh_choices(std::int64_t now_us) {
-  if (catalog_ == nullptr || (!refresh_pending_ && now_us - refreshed_us_ < kChoicesRefreshUs)) return;
+  if (!refresh_host_ || (!refresh_pending_ && now_us - refreshed_us_ < kChoicesRefreshUs)) return;
   if (refresh_pending_ && choices_.refresh_motion_models) choices_.refresh_motion_models(choices_, running_);
-  refresh_host_choices(choices_, *catalog_);
+  refresh_host_choices(choices_);
   refreshed_us_ = now_us;
   refresh_pending_ = false;
 }

@@ -218,7 +218,7 @@ std::vector<std::byte> cn_wino_weights(const lower::Tensor& w) {
         const std::array<float, 4> u{g0, (g0 + g1 + g2) * 0.5F, (g0 - g1 + g2) * 0.5F, g2};
         for (std::uint32_t p = 0; p < 4; ++p) {
           const std::size_t tile = ((((dx * 4) + p) * tiles + (i / 16)) * tiles) + (o / 16);
-          const std::size_t at = (tile * 256) + ((i % 16) * 16) + (o % 16);
+          const std::size_t at = (tile * 256) + (static_cast<std::size_t>(i % 16) * 16) + (o % 16);
           const std::uint16_t bits = kernels::ref::float_to_half(u[p]);
           std::memcpy(out.data() + (at * 2), &bits, 2);
         }
@@ -323,7 +323,7 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
     // vie commence ainsi dès ce nœud, et le plan mémoire ne lui donne pas la place d'un tenseur que ce
     // dispatch lit encore.
     absorbed_.resize(graph_.nodes.size(), false);
-    absorbed_[*gate] = true;
+    absorbed_[static_cast<std::size_t>(g - graph_.nodes.data())] = true;  // la porte, sans relire gate
     aliases_.resize(graph_.tensors.size());
     aliases_[n.outputs[0]] = {.parent = g->outputs[0]};
   }

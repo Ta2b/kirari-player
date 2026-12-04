@@ -1,0 +1,200 @@
+// Le banc de l'assistant (wizard_bench.h).
+#include "app/play/ui/wizard_bench.h"
+
+#include <format>
+#include <utility>
+
+#include "app/play/i18n/i18n.h"
+#include "core/clock.h"
+#include "core/log.h"
+#include "core/thread.h"
+
+namespace kirari::app::play {
+
+struct WizardBench::BenchTarget {
+  int height = 0;
+  Tier tier = Tier::Normal;
+  CalibrationWish wish;
+};
+
+namespace {
+
+// Les étages voulus que la chaîne retenue garde.
+int wished_kept(const ChainCandidate& chosen, const CalibrationWish& wish) {
+  return (wish.span && chosen.span ? 1 : 0) + (wish.rife && chosen.rife ? 1 : 0);
+}
+
+}  // namespace
+
+// Le banc, sur son thread. Une exception devient un refus ThreadFailed, remis au rapporteur (core/thread.h).
+// Un étage voulu retiré alors que la stabilité tournait : un second passage sans elle, gardé s'il retire
+// moins (la stabilité part la première, puis la fluidité, puis la netteté).
+void WizardBench::run_bench(Shared& shared, const BenchPlan& plan, const PlaySettings& base,
+                            const BenchTarget& target, const std::stop_token& stop) {
+  const auto progress = [&shared](float fraction) {
+    const std::scoped_lock lock(shared.mutex);
+    shared.fraction = fraction;
+    shared.changed_us = host_now_us();
+  };
+  auto done = calibrate_machine(plan, base, target.height, target.tier, stop, progress, target.wish);
+  const bool all_kept =
+      done && wished_kept(done->chosen, target.wish) == wished_kept(ChainCandidate{}, target.wish);
+  if (done && !all_kept && base.temporal_fix != TemporalFix::Off && !stop.stop_requested()) {
+    log_channel("app")->info("assistant, banc : un étage retiré, second passage sans la stabilité");
+    PlaySettings steadier_off = base;
+    steadier_off.temporal_fix = TemporalFix::Off;
+    BenchPlan unsaved = plan;
+    unsaved.data.clear();  // calibration.toml n'est récrit que si ce passage est retenu
+    auto again =
+        calibrate_machine(unsaved, steadier_off, target.height, target.tier, stop, progress, target.wish);
+    if (again && wished_kept(again->chosen, target.wish) > wished_kept(done->chosen, target.wish)) {
+      if (auto saved = save_calibration(calibration_file(plan.data, again->display_height), *again); !saved)
+        log_channel("app")->warn("calibration.toml : {}", saved.error().detail);
+      const std::scoped_lock lock(shared.mutex);
+      shared.flicker_dropped = true;
+      shared.result = std::move(again);
+      return;
+    }
+  }
+  const std::scoped_lock lock(shared.mutex);
+  shared.result = std::move(done);
+}
+
+WizardBench::WizardBench(BenchPlan plan, int display_height, Tier tier)
+    : plan_(std::move(plan)),
+      display_height_(display_height),
+      tier_(tier),
+      shared_(std::make_shared<Shared>()) {
+  plan_.shown = &shared_->progress;  // vit autant que shared_, que le thread garde
+}
+
+WizardBench::~WizardBench() {
+  cancel();
+}
+
+void WizardBench::start(const PlaySettings& base, const CalibrationWish& wish) {
+  cancel();
+  if (worker_ && worker_->joinable()) worker_->join();
+  worker_.reset();
+  wish_ = wish;
+  shared_ = std::make_shared<Shared>();
+  plan_.shown = &shared_->progress;
+  shared_->changed_us = host_now_us();
+  auto worker = start_thread("calibration", ThreadReport([shared = shared_](const Refusal& refusal) {
+                               const std::scoped_lock lock(shared->mutex);
+                               if (!shared->result) shared->result = std::unexpected(refusal);
+                             }),
+                             [shared = shared_, plan = plan_, base, height = display_height_, tier = tier_,
+                              wish](const std::stop_token& stop, const ThreadReport&) {
+                               run_bench(*shared, plan, base, BenchTarget{height, tier, wish}, stop);
+                             });
+  if (!worker) {
+    log_channel("app")->warn("assistant, banc : {}", worker.error().detail);
+    const std::scoped_lock lock(shared_->mutex);
+    shared_->result = std::unexpected(std::move(worker.error()));
+    return;
+  }
+  worker_ = std::move(*worker);
+}
+
+void WizardBench::cancel() {
+  if (worker_) worker_->request_stop();
+}
+
+WizardBenchView WizardBench::view() const {
+  const std::scoped_lock lock(shared_->mutex);
+  if (!worker_ || shared_->result) return {.running = false, .fraction = shared_->result ? 1.0F : 0.0F};
+  // La barre avance aussi pendant un essai long (une construction), sans atteindre l'étape suivante.
+  const double waited = static_cast<double>(host_now_us() - shared_->changed_us) / 1e6;
+  return {.running = true,
+          .fraction = creeping_fraction(shared_->fraction, waited),
+          .note = shared_->progress.get().note};
+}
+
+bool WizardBench::flicker_dropped() const {
+  const std::scoped_lock lock(shared_->mutex);
+  return shared_->flicker_dropped;
+}
+
+bool WizardBench::finished() const {
+  const std::scoped_lock lock(shared_->mutex);
+  return shared_->result.has_value();
+}
+
+std::optional<std::expected<MachineCalibration, Refusal>> WizardBench::result() const {
+  const std::scoped_lock lock(shared_->mutex);
+  return shared_->result;
+}
+
+// --- Résultat ---
+
+namespace {
+
+// Le meilleur essai joué de la chaîne retenue : sa cadence obtenue contre celle visée.
+const CandidateTrial* trial_of(const MachineCalibration& calibration, const ChainCandidate& chain) {
+  for (const CandidateTrial& trial : calibration.tried)
+    if (trial.chain == chain) return &trial;
+  return nullptr;
+}
+
+std::string measured(const CandidateTrial* trial) {
+  if (trial == nullptr || trial->target_fps <= 0.0) return {};
+  return i18n::tr_format("{:.1f} frames per second for {:.0f}", trial->fps, trial->target_fps);
+}
+
+}  // namespace
+
+std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCalibration& calibration,
+                                         bool flicker_dropped) {
+  std::vector<StageVerdict> out;
+  const ChainCandidate& chosen = calibration.chosen;
+  const CandidateTrial* trial = trial_of(calibration, chosen);
+  const CalibrationWish wish = calibration_wish(wizard);
+  if (wish.span) {
+    out.push_back({.name = i18n::tr("Sharper picture"),
+                   .kept = chosen.span,
+                   .detail = chosen.span
+                                 ? i18n::tr_format("{}p working size · {}", chosen.height, measured(trial))
+                                 : i18n::tr("The card does not keep up with it at any size.")});
+  }
+  if (wish.rife) {
+    out.push_back({.name = i18n::tr("Smoother motion"),
+                   .kept = chosen.rife,
+                   .detail = chosen.rife
+                                 ? measured(trial)
+                                 : i18n::tr("The card does not keep up with it on top of the rest.")});
+  }
+  if (!skipped(wizard, WizardStep::Picture) && wizard.steadier)
+    out.push_back({.name = i18n::tr("Less flicker"),
+                   .kept = !flicker_dropped,
+                   .detail = flicker_dropped
+                                 ? i18n::tr("Removed first, so that the card keeps up with the rest.")
+                                 : i18n::tr("Played during every trial: the measures above include it.")});
+  if (!skipped(wizard, WizardStep::Picture) && wizard.hdr_display && wizard.hdr)
+    out.push_back({.name = i18n::tr("HDR colours"),
+                   .kept = true,
+                   .detail = i18n::tr("Played during every trial: the measures above include it.")});
+  return out;
+}
+
+PlaySettings settings_after_bench(const Wizard& wizard, PlaySettings chosen,
+                                  const std::optional<MachineCalibration>& calibration, Tier tier,
+                                  bool flicker_dropped) {
+  if (calibration && flicker_dropped) chosen.temporal_fix = TemporalFix::Off;
+  if (calibration) {
+    // Auto calibré : le lecteur relit les bornes mesurées (calibration.toml) et refait la chaîne pour chaque
+    // vidéo ; la chaîne mesurée, ses modèles compris, reste écrite pour qui repasse en Personnalisé.
+    PlaySettings out = candidate_settings(calibration->chosen, std::move(chosen), calibration->models);
+    out.preset = Preset::Auto;
+    return out;
+  }
+  const CalibrationWish wish = calibration_wish(wizard);
+  if (wish.span && wish.rife) return chosen;  // l'Auto estimé
+  // Sans banc, l'Auto jouerait les deux étages : la chaîne du niveau, sans l'étage décoché, en Personnalisé.
+  return candidate_settings(
+      ChainCandidate{
+          .span = wish.span, .rife = wish.rife, .height = wish.span ? calibration_start_height(tier) : 0},
+      std::move(chosen), calibration_models(tier));
+}
+
+}  // namespace kirari::app::play

@@ -204,19 +204,18 @@ std::optional<fs::path> wizard_clip(const std::string& name) {
 }  // namespace
 
 // A25-14, A25-18 : run_engine_screen de bout en bout, au clavier seul. « q » n'y ferme plus le lecteur,
-// Entrée vaut « Suivant », Tab mène à « Terminer » ; les choix s'écrivent et la lecture suit.
+// Entrée vaut « Suivant », Tab mène à « Appliquer et commencer » ; les choix s'écrivent et la lecture suit.
 TEST_CASE("Bout en bout : l'assistant se parcourt au clavier, « q » ne le ferme pas", "[.e2e][app]") {
   const auto clip = wizard_clip("e2e-assistant.mkv");
   REQUIRE(clip);
   const fs::path dir = first_launch_dir("kirari-e2e-assistant");
-  // Entrée vaut « Suivant » sur chaque écran sauf Prêt, où elle ne fait rien (first_run_wizard.cpp) : quatre
-  // Entrée mènent à Prêt que l'écran Moteur soit là (carte NVIDIA avec le module TensorRT) ou non (CI). Sur
-  // Prêt, Tab deux fois (Précédent, Terminer) puis Entrée ; l'assistant ne calibre plus. Le dernier « q »,
-  // lui, tombe pendant la lecture.
+  // Bienvenue : Tab parcourt les boutons du bas, la langue, « Personnaliser » puis « Garder les réglages
+  // recommandés », qu'Entrée choisit : les goûts et le banc sont sautés, l'assistant ne calibre pas. Le
+  // résultat rend le focus à « Appliquer et commencer », qu'Entrée choisit. Le dernier « q » tombe pendant la
+  // lecture.
   const Run run =
       play(alone(*clip, dir), dir,
-           {"--first-run",
-            "--keys=0.5:q,1:Return,1.5:Return,2:Return,2.5:Return,3.1:Tab,3.5:Tab,3.9:Return,6.5:q"});
+           {"--first-run", "--keys=0.5:q,1:Tab,1.3:Tab,1.6:Tab,1.9:Tab,2.2:Return,3:Return,6.5:q"});
   INFO(run.output);
   CHECK(run.code == 0);
   CHECK(run.output.find("assistant : ") != std::string::npos);
