@@ -129,13 +129,19 @@ inline void note_box_bottom(float bottom) {
 inline void end_group() {
   if (group_open()) {
     ImGui::PopItemWidth();
-    const ImGuiWindow* box = ImGui::GetCurrentWindow();
+    ImGuiWindow* box = ImGui::GetCurrentWindow();
     const float bottom = box->DC.CursorMaxPos.y + box->WindowPadding.y;
+    // Le cadre et son titre se dessinent dans l'encadré, par-dessus son fond opaque : dessinés derrière, dans
+    // la page, le fond cachait la moitié basse du titre. Le titre déborde au-dessus de l'encadré : la découpe
+    // est celle de la page.
+    if (state().group_title != nullptr) {
+      const ImGuiWindow* page = box->ParentWindow != nullptr ? box->ParentWindow : box;
+      ImGui::PushClipRect(page->ClipRect.Min, page->ClipRect.Max, false);
+      frame_group(state().group_title, box->Pos, ImVec2(box->Pos.x + box->Size.x, box->Pos.y + box->Size.y));
+      ImGui::PopClipRect();
+    }
     ImGui::EndChild();
     if (in_boxes()) note_box_bottom(bottom);
-    const ImVec2 min = ImGui::GetItemRectMin();
-    const ImVec2 max = ImGui::GetItemRectMax();
-    if (state().group_title != nullptr) frame_group(state().group_title, min, max);
   }
   group_open() = false;
 }

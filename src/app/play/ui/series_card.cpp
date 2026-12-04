@@ -8,6 +8,7 @@
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_tip.h"
 #include "app/play/ui/theme.h"
 
@@ -21,7 +22,7 @@ const ImVec4 kDim(1.0F, 1.0F, 1.0F, 0.6F);
 // Un bouton de la carte, comme ceux de la carte « Épisode suivant » : plein pour l'action principale.
 bool card_button(const char* label, float width, bool primary) {
   const ImVec4 fill = primary ? ImVec4(0.95F, 0.95F, 0.96F, 1.0F) : theme::kRaised;
-  const ImVec4 hover = primary ? ImVec4(1.0F, 1.0F, 1.0F, 1.0F) : theme::kRaisedHover;
+  const ImVec4 hover = inked(primary ? ImVec4(1.0F, 1.0F, 1.0F, 1.0F) : theme::kRaisedHover);
   ImGui::PushStyleColor(ImGuiCol_Button, fill);
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover);
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, hover);

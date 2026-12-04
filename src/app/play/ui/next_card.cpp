@@ -7,6 +7,7 @@
 #include "app/play/session/chapters.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/controls_icons.h"
+#include "app/play/ui/hover_ink.h"
 #include "app/play/ui/theme.h"
 
 namespace kirari::app::play {
@@ -29,7 +30,7 @@ constexpr float kPad = 12.0F;
 // Un bouton de la carte : plein et clair pour l'action principale, sombre pour l'autre.
 bool card_button(const char* label, float width, bool primary) {
   const ImVec4 fill = primary ? ImVec4(0.95F, 0.95F, 0.96F, 1.0F) : theme::kRaised;
-  const ImVec4 hover = primary ? ImVec4(1.0F, 1.0F, 1.0F, 1.0F) : theme::kRaisedHover;
+  const ImVec4 hover = inked(primary ? ImVec4(1.0F, 1.0F, 1.0F, 1.0F) : theme::kRaisedHover);
   ImGui::PushStyleColor(ImGuiCol_Button, fill);
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover);
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, hover);

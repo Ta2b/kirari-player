@@ -22,6 +22,7 @@
 
 #include "app/play/screen/placebo_imgui.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
@@ -69,10 +70,10 @@ void apply_theme(ImGuiStyle& style) {
   colors[ImGuiCol_PopupBg] = theme::kPopup;
   colors[ImGuiCol_Border] = theme::kLine;
   colors[ImGuiCol_FrameBg] = theme::kRaised;
-  colors[ImGuiCol_FrameBgHovered] = theme::kRaisedHover;
+  colors[ImGuiCol_FrameBgHovered] = theme::mix(theme::kRaisedHover, accent, 0.14F);
   colors[ImGuiCol_FrameBgActive] = theme::kRaisedActive;
   colors[ImGuiCol_Button] = theme::kRaised;
-  colors[ImGuiCol_ButtonHovered] = theme::kRaisedHover;
+  colors[ImGuiCol_ButtonHovered] = theme::mix(theme::kRaisedHover, accent, 0.14F);
   colors[ImGuiCol_ButtonActive] = deep;
   colors[ImGuiCol_Header] = deep;
   colors[ImGuiCol_HeaderHovered] = theme::mix(deep, accent, 0.25F);
@@ -86,7 +87,7 @@ void apply_theme(ImGuiStyle& style) {
   colors[ImGuiCol_Tab] = theme::kRaised;
   colors[ImGuiCol_TabHovered] = theme::mix(deep, accent, 0.25F);
   colors[ImGuiCol_TabSelected] = deep;
-  colors[ImGuiCol_TabSelectedOverline] = accent;
+  colors[ImGuiCol_TabSelectedOverline] = with(accent, 0.0F);  // le trait sous l'onglet le remplace
   colors[ImGuiCol_TabDimmed] = theme::kRaised;
   colors[ImGuiCol_TabDimmedSelected] = deep;
   colors[ImGuiCol_TitleBg] = colors[ImGuiCol_WindowBg];
@@ -100,6 +101,7 @@ void apply_theme(ImGuiStyle& style) {
   colors[ImGuiCol_ResizeGripActive] = accent;
   colors[ImGuiCol_TextSelectedBg] = with(deep, 0.85F);
   colors[ImGuiCol_NavCursor] = accent;
+  mark_hover_colors(style);
 }
 
 // La taille ou l'accent changé : le style ImGui est à refaire (apply_scale).
@@ -573,6 +575,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     drawn = true;
   }
   hover_waiting_ = ImGui::IsAnyItemHovered();
+  spread_hover_ink(now_us);
   ImGui::Render();
   ++serial_;
   controls_.framed(now_us, view, drawn);
@@ -629,6 +632,7 @@ const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& 
     if (result.reopen) actions->emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
     if (result.restart) actions->emplace_back(RestartPlayer{.settings = *result.restart});
   }
+  spread_hover_ink(now_us);
   ImGui::Render();
   draw_ = nullptr;  // la barre de lecture se recompose à son premier tour
   controls_.framed(now_us, ControlsView{}, false);
@@ -641,6 +645,7 @@ const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
   begin_frame(now_us);
   clicks_.clear();
   draw_first_run(view, look_.scale);
+  spread_hover_ink(now_us);
   ImGui::Render();
   draw_ = nullptr;
   controls_.framed(now_us, ControlsView{}, false);
@@ -667,6 +672,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
     if (result.reopen) actions.emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
     if (result.restart) actions.emplace_back(RestartPlayer{.settings = *result.restart});
   }
+  spread_hover_ink(now_us);
   ImGui::Render();
   follow_text_input();
   draw_ = nullptr;  // la barre de lecture se recompose à son premier tour
