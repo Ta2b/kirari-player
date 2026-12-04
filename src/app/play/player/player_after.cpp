@@ -94,7 +94,8 @@ void announce_episodes(Player& p, const Chain& chain) {
 }
 
 void follow_series(Player& p, const Chain& chain) {
-  const bool wanted = (chain.running.online_themes || chain.running.animethemes || chain.running.discord) &&
+  const bool wanted = (chain.running.online_themes || chain.running.animethemes || chain.running.discord ||
+                       chain.running.anilist_list || chain.running.mal_list) &&
                       !p.options.file.empty() && !p.options.bench_out;
   if (!wanted) {
     p.series.reset();
@@ -102,6 +103,31 @@ void follow_series(Player& p, const Chain& chain) {
   }
   if (!p.series || p.series->file() != p.options.file)
     p.series = std::make_shared<SeriesLookup>(p.options.file);
+}
+
+void follow_lists(Player& p, const Chain& chain) {
+  const bool wanted = chain.running.anilist_list || chain.running.mal_list;
+  if (!wanted && !p.lists) return;
+  if (!p.lists) {
+    p.lists = std::make_shared<ListTracker>(p.settings_path.parent_path());
+    p.ui.set_lists(p.lists);
+  }
+  const ControlsView view = chain.session.view();
+  p.lists->follow({.file = p.series ? p.series->file() : std::filesystem::path(),
+                   .name = p.series ? p.series->name() : std::nullopt,
+                   .position_us = view.position_us,
+                   .duration_us = view.duration_us,
+                   .anilist = chain.running.anilist_list,
+                   .mal = chain.running.mal_list});
+  for (const ListSent& sent : p.lists->take_sent()) {
+    const char* service = sent.service == ListService::AniList ? "AniList" : "MyAnimeList";
+    p.ui.controls().notify(
+        sent.signed_out
+            ? i18n::ui_tr_format("{}: the key was refused, connect again in the settings", service)
+        : sent.completed ? i18n::ui_tr_format("{}: series completed", service)
+                         : i18n::ui_tr_format("{}: episode {} marked as watched", service, sent.progress),
+        host_now_us());
+  }
 }
 
 void follow_discord(Player& p, const Chain& chain) {

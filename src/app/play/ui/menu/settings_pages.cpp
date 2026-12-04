@@ -117,7 +117,8 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
   panel::end_boxes();
 }
 
-void application_advanced(PlaySettings& d, FolderField& screenshots) {
+void application_advanced(PlaySettings& d, FolderField& screenshots, ListsNote& lists, ListTracker* tracker,
+                          const std::filesystem::path& settings_dir) {
   section(i18n::tr("Opening and ending"));
   const std::string_view no_offer = d.skip_button
                                         ? std::string_view()
@@ -160,6 +161,7 @@ void application_advanced(PlaySettings& d, FolderField& screenshots) {
            "The series name comes from AniList (the title read from the file name goes there), else from "
            "the file name. The Discord app must run on this computer; it is found again when it starts "
            "later. Recommended: off, your friends see it.")});
+  lists_section(d, lists, tracker, settings_dir);
   // Le format (SDR seul) n'a pas de liste : une capture HDR (PNG marqué PQ) n'est pas encore écrite.
   section(i18n::tr("Screenshots"));
   ImGui::TextUnformatted(i18n::tr("Screenshot folder"));

@@ -10,6 +10,7 @@
 
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
+#include "app/play/ui/menu/settings_lists.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/menu/settings_system.h"
 #include "core/engines.h"
@@ -21,8 +22,10 @@ namespace kirari::app::play {
 void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNote& updates,
                       SystemNote& system, std::vector<Input>& actions);
 // Général > Application > Avancé : les génériques passés seuls, ce qui passe par Internet (génériques en
-// ligne) et le dossier des captures (screenshots, son champ de saisie).
-void application_advanced(PlaySettings& d, FolderField& screenshots);
+// ligne, Discord), les listes d'anime (settings_lists.h) et le dossier des captures (screenshots, son champ
+// de saisie).
+void application_advanced(PlaySettings& d, FolderField& screenshots, ListsNote& lists, ListTracker* tracker,
+                          const std::filesystem::path& settings_dir);
 // Général > Application > Avancé : « Tout réinitialiser ». Vrai quand il est confirmé : le panneau rouvre
 // alors la vidéo avec les réglages par défaut, sans attendre « Appliquer ».
 bool reset_section(PlaySettings& draft);
