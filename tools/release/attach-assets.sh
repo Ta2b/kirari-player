@@ -32,7 +32,7 @@ pre="$(gh release view "$tag" -R "$repo" --json isPrerelease -q .isPrerelease)"
 clobber=()
 if [ "$pre" = true ]; then
   clobber=(--clobber)
-  # Les notes reprennent celles du dépôt, même si la release a été créée avant (paquet TensorRT joint).
+  # Les notes reprennent celles du dépôt, même si la release a été créée avant (par une construction précédente).
   [ "$notes" = /dev/null ] || gh release edit "$tag" -R "$repo" --notes-file "$notes"
 fi
 gh release upload "$tag" -R "$repo" "${clobber[@]}" "$@"

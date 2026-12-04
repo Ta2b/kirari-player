@@ -5,7 +5,7 @@ Contenu
   kirari                       le lecteur
   kirari_backend_vulkan.so     le moteur Vulkan, pour tout GPU (AMD, Intel, NVIDIA)
   lib/                      FFmpeg, libplacebo, SDL3, libass et leurs dépendances
-  engines.lock              l'index des moteurs facultatifs téléchargeables
+  kirari_backend_tensorrt.so  le module CUDA, pour les cartes NVIDIA RTX (le pilote suffit, aucun fichier de NVIDIA)
   models/onnx/              SPAN AnimeJaNai HD V3.1 (Sharp1 et normal, Performance et Balanced), ArtCNN C4F32 et C4F16
   models/rife/              RIFE 4.25, 4.22 lite, DistilDRBA v2 lite et son demi-flot (fp16)
                             GMFSS Fortuna Union (fp16, TensorRT)

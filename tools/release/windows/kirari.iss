@@ -63,8 +63,8 @@ Filename: "{app}\kirari.exe"; Description: "Lancer Kirari Player"; Flags: nowait
 Filename: "{app}\kirari.exe"; Parameters: "--unregister"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "kirari-unregister"
 
 [Code]
-// Les données du lecteur ne sont pas dans {app} : réglages et journaux (%APPDATA%\kirari), moteurs construits,
-// paquet TensorRT, modèles dérivés et caches (%LOCALAPPDATA%\kirari), souvent plusieurs Go. La désinstallation
+// Les données du lecteur ne sont pas dans {app} : réglages et journaux (%APPDATA%\kirari), verdicts des noyaux,
+// modèles dérivés et caches (%LOCALAPPDATA%\kirari), souvent plusieurs Go. La désinstallation
 // le dit et propose de les retirer (A36-07) ; une désinstallation silencieuse les garde.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
