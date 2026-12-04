@@ -92,6 +92,9 @@ class TensorRtBackend final : public Backend, public KernelOps {
                                           const Tensor& out) override;
   std::expected<void, Refusal> write_ring(const Tensor& rgb, const RingSlotDesc& slot,
                                           const RingWrite& sync) override;
+  // Le verdict des noyaux (io/kernel_ops.cpp) : copies hôte d'un tenseur dense, sur la voie courante.
+  std::expected<void, Refusal> write_tensor(const Tensor& tensor, std::span<const std::byte> bytes) override;
+  std::expected<void, Refusal> read_tensor(const Tensor& tensor, std::span<std::byte> bytes) override;
   // Le grade avant le warp : un emplacement RGBA16 relu dans un tenseur RGB FP16.
   std::expected<void, Refusal> read_ring(const RingSlotDesc& slot, const RingWrite& sync,
                                          const Tensor& rgb) override;

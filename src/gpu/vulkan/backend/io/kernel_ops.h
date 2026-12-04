@@ -162,6 +162,9 @@ class VulkanKernelOps final : public KernelOps {
   std::expected<void, Refusal> read_ring(const RingSlotDesc& slot, const RingWrite& sync,
                                          const Tensor& rgb) override;
   std::expected<void, Refusal> health() override { return queue_.health(); }
+  // Copies hôte du verdict des noyaux (io/tensor_copy.cpp) : attendent la fin de toutes les voies.
+  std::expected<void, Refusal> write_tensor(const Tensor& tensor, std::span<const std::byte> bytes) override;
+  std::expected<void, Refusal> read_tensor(const Tensor& tensor, std::span<std::byte> bytes) override;
   // Le profil GPU de la lecture, étape par étape (sched/stage_clock.h) ; vide sans horodatage sur la file.
   std::vector<GpuStageSummary> gpu_profile() override;
   // L'horloge des étapes, pour les moteurs que le backend soumet ; nullptr sans horodatage.
@@ -309,6 +312,9 @@ class VulkanKernelOps final : public KernelOps {
   // Attend que tout envoi en file soit fait : avant la soumission du lot (VkContext::before_flush)
   // et avant de rendre un tampon d'envoi. Refus : le fil d'envoi a cédé.
   std::expected<void, Refusal> uploads_wait();
+  std::expected<void, Refusal> settle_lanes();
+  std::expected<void, Refusal> copy_now(VkBuffer from, VkDeviceSize from_offset, VkBuffer to,
+                                        VkDeviceSize to_offset, VkDeviceSize size);
   std::uint64_t uploads_done() const;
   void serve_uploads(const std::stop_token& stop);
   // Passage de l'image en GENERAL sur notre file (barrière depuis son état), puis sa copie plan

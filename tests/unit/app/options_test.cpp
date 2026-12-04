@@ -81,6 +81,9 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   CHECK(parse({"épisode.mkv", "--grain-split"})->retired_flags == std::vector<std::string>{"--grain-split"});
   CHECK(parse({"épisode.mkv"})->skip_held);
   CHECK_FALSE(parse({"épisode.mkv", "--debug", "--no-skip-held"})->skip_held);
+  // Le verdict des noyaux CUDA, allumé par défaut (ADR 0018) ; --no-kernel-check le coupe, sans --debug.
+  CHECK(parse({"épisode.mkv"})->kernel_check);
+  CHECK_FALSE(parse({"épisode.mkv", "--no-kernel-check"})->kernel_check);
   CHECK_FALSE(options->smooth_drawings);
   const auto smooth = parse({"épisode.mkv", "--smooth-drawings"});
   REQUIRE(smooth);

@@ -686,6 +686,9 @@ Change settle(const PlaySettings& running, const PlaySettings& wanted, std::vect
   }
   if (running.face_skin != wanted.face_skin)
     reopen.emplace_back(i18n::tr("the video is analysed again for faces"));
+  if (running.kernel_check != wanted.kernel_check)
+    reopen.emplace_back(wanted.kernel_check ? i18n::tr("the CUDA kernels are checked against Vulkan")
+                                            : i18n::tr("the CUDA kernels serve without their check"));
   if (running.experimental != wanted.experimental)
     reopen.emplace_back(i18n::tr("experimental settings change"));
   std::vector<std::string> all = restart_reasons(running, wanted);

@@ -2,7 +2,7 @@
 """Tests de presets_from_cache.py sur un petit cache factice, sans GPU : python3 -I tools/vk/test_presets_from_cache.py
 
 Le cache imite celui de l'autotuner (tune/autotune_lookup.cpp, Autotuner::save) : couches mesurées à six
-colonnes, lignes sans mesure, d'une autre version des candidats ou de l'abaissement, de la porte stricte."""
+colonnes, lignes sans mesure, d'une autre version des candidats ou de l'abaissement, de la porte stricte (gardées)."""
 import importlib.util
 import pathlib
 import subprocess
@@ -56,6 +56,7 @@ class PresetsFromCache(unittest.TestCase):
         self.assertNotIn('"wino"', text)
         self.assertIn(f'.candidates = "{CSET}", .lowering = {LOWERING}, .entries = kNvidiaAda{CSET}', text)
         self.assertIn(f"// NvidiaAda, {CSET} : {CARD}, 1 couches.", text)
+        self.assertIn(f'.driver_build = "{DRIVER}", .cards = "{CARD}"', text)
 
     def test_ecarte_les_lignes_sans_mesure_ou_perimees(self):
         rows = [
@@ -67,9 +68,10 @@ class PresetsFromCache(unittest.TestCase):
         ]
         text, err = self.run_script("\n".join(rows))
         self.assertIn("0x0000000000000005", text)
-        for absent in (1, 2, 3, 4):
+        self.assertIn("0x0000000000000004", text)  # porte stricte : des rangs aux sommes en float, gardés
+        for absent in (1, 2, 3):
             self.assertNotIn(f"0x{absent:016x}", text)
-        for why in ("sans mesure", "abaissement", "candidats", "porte stricte"):
+        for why in ("sans mesure", "abaissement", "candidats"):
             self.assertIn(why, err)
 
     def test_fusionne_les_portees_et_signale_les_desaccords(self):

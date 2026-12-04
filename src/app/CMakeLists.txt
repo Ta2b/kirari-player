@@ -35,7 +35,7 @@ kirari_add_module(app
     # live/ : la chaîne dans le lecteur (ouverture, bascule, retraits, garde du mouvement, statistiques)
     play/live/chain.cpp play/live/chain_gmfss.cpp play/live/chain_half.cpp
     play/live/chain_hdr.cpp play/live/chain_retreat.cpp play/live/chain_rife.cpp
-    play/live/chain_setup.cpp play/live/chain_facts.cpp play/live/chain_shot_plan.cpp play/live/chain_shots.cpp
+    play/live/chain_setup.cpp play/live/chain_verdict.cpp play/live/chain_facts.cpp play/live/chain_shot_plan.cpp play/live/chain_shots.cpp
     play/live/chain_stats.cpp play/live/chain_temporal.cpp play/live/chain_upscaler.cpp
     play/live/motion_cut.cpp play/live/stage_fallback.cpp
     # screen/ : l'écran (libplacebo, Wayland, écran physique, VRR)
@@ -74,7 +74,7 @@ kirari_add_module(app
    
     play/engines/engine_switch.cpp play/engines/engine_tools.cpp
     play/engines/gmfss_model.cpp
-    play/engines/span_variants.cpp play/engines/temporal_fix_model.cpp
+    play/engines/kernel_verdict.cpp play/engines/span_variants.cpp play/engines/temporal_fix_model.cpp
     # bench/ : la calibration
     play/bench/auto_bench.cpp play/bench/auto_bench_run.cpp play/bench/bench_events.cpp play/bench/bench_steps.cpp
     play/bench/machine_calibration.cpp
@@ -84,7 +84,7 @@ kirari_add_module(app
     # system/ : lecteur par défaut et mises à jour
     play/system/default_player.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
     play/system/updater_state.cpp
-  DEPS kirari::chain_plan kirari::chain_run kirari::core kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::prepare kirari::audio kirari::subs
+  DEPS kirari::chain_plan kirari::chain_run kirari::core kirari::kernels kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::prepare kirari::audio kirari::subs
        kirari::render kirari::export
   PRIVATE_DEPS kirari::av kirari::dep::ffmpeg kirari::dep::placebo kirari::dep::sdl3 kirari::dep::spdlog kirari::dep::vulkan
                kirari::dep::imgui kirari::dep::toml ${CMAKE_DL_LIBS})

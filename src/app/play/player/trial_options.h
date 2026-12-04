@@ -76,6 +76,7 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--smooth-drawings",        Trial::Outil,   "",           "docs/interpolation.md"},
     {"--pause-at",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
     {"--vk-no-matrix",           Trial::Outil,   "",           "docs/moteurs.md"},
+    {"--vk-autotune",            Trial::Outil,   "",           "docs/moteurs.md"},
 };
 
 // Les cases « (test) » du menu, gardées dans play.toml ([experimental]). Leurs options de ligne de commande
