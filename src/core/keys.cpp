@@ -64,8 +64,9 @@ constexpr std::array<std::pair<std::string_view, Key>, 29> kNamedKeys{{
 }};
 
 constexpr std::array<std::string_view, kActionCount> kActionNames{
-    "pause",          "seek_backward", "seek_forward",         "step_forward", "step_backward",
-    "processing_off", "toggle_grade",  "toggle_interpolation", "toggle_osd",
+    "pause",         "seek_backward",     "seek_forward",  "step_forward",
+    "step_backward", "processing_off",    "toggle_grade",  "toggle_interpolation",
+    "toggle_osd",    "previous_subtitle", "next_subtitle",
 };
 
 std::optional<Key> parse_key(std::string_view text) {
@@ -177,6 +178,10 @@ Command command_for(Action action) {
       return cmd::ToggleInterpolation{};
     case Action::ToggleOsd:
       return cmd::ToggleOsd{};
+    case Action::PreviousSubtitle:
+      return cmd::SubtitleSeek{.direction = -1};
+    case Action::NextSubtitle:
+      return cmd::SubtitleSeek{.direction = 1};
       // Chaque cas est nommé : une action ajoutée sans commande fait échouer -Wswitch.
   }
   return cmd::TogglePause{};  // inatteignable : le switch couvre chaque action
@@ -195,6 +200,8 @@ KeyMap KeyMap::defaults() {
   map.chords_[index(Action::ToggleGrade)] = ctrl(Key::G);
   map.chords_[index(Action::ToggleInterpolation)] = ctrl(Key::I);
   map.chords_[index(Action::ToggleOsd)] = Chord{.key = Key::Tab};
+  map.chords_[index(Action::PreviousSubtitle)] = ctrl(Key::Left);
+  map.chords_[index(Action::NextSubtitle)] = ctrl(Key::Right);
   return map;
 }
 
