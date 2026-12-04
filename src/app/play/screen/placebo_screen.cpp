@@ -7,7 +7,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <mutex>
@@ -222,28 +221,15 @@ void PlaceboScreen::Impl::keep_pass_times(bool graded_now) const {
 std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image, const pl_frame& target) {
   KIRARI_TRACE("composition");
   pl_render_params params = pl_render_default_params;
-  // Banc A/B : le grade source a déjà borné le PQ. La mesure de pic de l'écran
-  // peut imposer une relecture synchrone entre deux passes de la composition.
-  enum class GradedPeak { Default, Off, Delayed };
-  static const GradedPeak graded_peak = [] {
-    const char* value = std::getenv("KIRARI_AB_GRADED_PQ_PEAK");  // env: banc
-    const std::string_view mode = value != nullptr ? std::string_view(value) : std::string_view{};
-    if (mode == "off") return GradedPeak::Off;
-    if (mode == "delayed") return GradedPeak::Delayed;
-    return GradedPeak::Default;
-  }();
-  if (graded_peak != GradedPeak::Default && frame_graded && image != nullptr &&
-      target.color.transfer == PL_COLOR_TRC_PQ && target.color.hdr.max_luma > 0.0F &&
-      std::isfinite(target.color.hdr.max_luma) && pl_color_space_equal(&image->color, &target.color)) {
-    static const pl_peak_detect_params delayed_peak = [this, &target] {
-      channel->info("banc pic PQ après grade : mode {}, cible {:.0f} nits",
-                    graded_peak == GradedPeak::Off ? "off" : "delayed", target.color.hdr.max_luma);
-      pl_peak_detect_params peak = pl_peak_detect_default_params;
-      peak.allow_delayed = true;
-      return peak;
-    }();
-    params.peak_detect_params = graded_peak == GradedPeak::Off ? nullptr : &delayed_peak;
-  }
+  // Une image déjà gradée dans l'espace exact de la cible (PQ borné au pic de l'écran) n'a rien à mesurer :
+  // la détection de pic de libplacebo y ajoutait une passe pleine taille et une relecture synchrone du GPU
+  // sur le thread d'affichage. Sous une chaîne CUDA chargée, RTX 4070 Ti, 165 Hz, HDR10 : rendu p50/p99
+  // 2,7/21 ms avec elle, 0,2/0,6 ms sans ; pertes à l'affichage 167 à 272 contre 108 sur 20 s, sortie
+  // identique (mesures/enquete-2026-12-04). La détection différée (allow_delayed) ne tenait pas : 148 pertes.
+  if (frame_graded && image != nullptr && target.color.transfer == PL_COLOR_TRC_PQ &&
+      target.color.hdr.max_luma > 0.0F && std::isfinite(target.color.hdr.max_luma) &&
+      pl_color_space_equal(&image->color, &target.color))
+    params.peak_detect_params = nullptr;
   switch (final_scaler) {
     case FinalScaler::Default:
       break;

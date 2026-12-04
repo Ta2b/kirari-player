@@ -18,6 +18,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | Présentation en boucle fermée par un correctif de libplacebo, pas une swapchain maison | ex-ADR 0011 |
 | Vérification Ed25519 maison gardée (vérification seule, vecteurs RFC 8032 et Wycheproof) | ex-ADR 0013, 0014 |
 | La chaîne suit la source : pas de grade sur une source HDR, pas d'interpolation hors des cadences d'anime, jamais plus que la 4K | novembre 2026 |
+| Une image déjà gradée dans l'espace de la cible HDR10 ne passe plus par la détection de pic de libplacebo (rendu p99 21 → 0,6 ms) | décembre 2026 |
 | Grain AV1 toujours retiré au décodage, remis par l'écran ; curseur à 100 % par défaut | #1108, 2 décembre 2026 |
 | Branches au nom clair, sans chiffres ni nom d'outil ; anciennes branches en étiquettes `archive/*` | 2 décembre 2026 |
 | Graphe compilé de la chaîne avant Vulkan ; Vulkan au niveau du natif après la fin du plan ; mesures Windows à la toute fin | Tatoub, 2 décembre 2026 |
