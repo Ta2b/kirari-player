@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <unistd.h>
@@ -88,6 +89,28 @@ TEST_CASE("SPAN INT8 : trouvé à côté du SPAN ou dans « modeles », au SHA-2
         "2x_AnimeJaNai_HD_V3.1_Sharp1_Performance.onnx");
   CHECK(kind == SpanVariantKind::Int8);
   CHECK(variant_text(SpanVariantKind::Int8) == "INT8");
+  std::filesystem::remove_all(root);
+}
+
+TEST_CASE("ArtCNN natif : la variante FP16 native est la copie « .artcnn » de l'ONNX",
+          "[app][span_variants]") {
+  const std::filesystem::path root =
+      std::filesystem::temp_directory_path() / std::format("kirari-artcnn-{}", ::getpid());
+  std::filesystem::remove_all(root);
+  std::filesystem::create_directories(root);
+  const std::filesystem::path artcnn = root / "2x_ArtCNN_C4F16_rgb_fp16.onnx";
+  std::ofstream(artcnn, std::ios::binary) << "graphe ArtCNN";
+  const std::filesystem::path dir = root / "modeles";
+  const auto native = native_variant(SpanVariantKind::Fp16Native, artcnn, dir);
+  REQUIRE(native);
+  CHECK(native->kind == SpanVariantKind::Fp16Native);
+  CHECK(native->onnx.extension() == ".artcnn");  // le backend la calcule par ses noyaux, sans trtexec
+  CHECK(native->onnx.parent_path() == dir);
+  std::ifstream copy(native->onnx, std::ios::binary);
+  CHECK(std::string(std::istreambuf_iterator<char>(copy), std::istreambuf_iterator<char>()) ==
+        "graphe ArtCNN");
+  // Rien que le FP16 : les sommes y sont déjà en f32.
+  CHECK_FALSE(native_variant(SpanVariantKind::Fp32Native, artcnn, dir));
   std::filesystem::remove_all(root);
 }
 

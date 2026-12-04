@@ -51,6 +51,7 @@ class SharedActivations;
 // refus de construction (C03-08).
 std::string shape_text(const ShapeSet& shapes);
 class SpanFp8Engine;
+class ArtcnnEngine;
 class RifeFusedEngine;
 class DrbaFusedEngine;
 class GmfssFusedEngine;
@@ -218,6 +219,14 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // signal.
   std::expected<void, Refusal> enqueue_span_fp8(SpanFp8Engine& engine, std::span<const Tensor> inputs,
                                                 std::span<Tensor> outputs, const RingTarget* ring = nullptr);
+  // Paquets natifs et manifestes des réseaux coupés, sans trtexec simple ; rien pour un ONNX ordinaire.
+  std::optional<std::expected<Artifact, Refusal>> build_special(const ModelSpec& model,
+                                                                const ShapeSet& shapes, Progress& progress);
+  // ArtCNN natif (nets/artcnn/backend.cpp) : la copie « .artcnn » de l'ONNX, sans trtexec.
+  std::expected<Artifact, Refusal> build_artcnn(const ModelSpec& model, const ShapeSet& shapes);
+  std::expected<std::unique_ptr<Engine>, Refusal> load_artcnn(const Artifact& artifact);
+  std::expected<void, Refusal> enqueue_artcnn(ArtcnnEngine& engine, std::span<const Tensor> inputs,
+                                              std::span<Tensor> outputs);
   // RIFE fusionné (nets/rife/backend.cpp) : un manifeste « .rifefused » à la place de l'ONNX, six moteurs
   // construits par trtexec, chargés ensemble.
   std::expected<Artifact, Refusal> build_rife_fused(const ModelSpec& model, const ShapeSet& shapes,
