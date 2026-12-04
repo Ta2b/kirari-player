@@ -39,6 +39,7 @@ kirari_add_unit_tests(vk_backend
     net_sums_test.cpp
     drba_fused_chain_test.cpp
     rife_fused_chain_test.cpp
+    tfix_fused_chain_test.cpp
     rife_fused_test.cpp
     ring_warp_test.cpp
     runtime_queue_test.cpp
@@ -64,6 +65,7 @@ set(KIRARI_RIFE_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Dossier des RIFE ON
 target_compile_definitions(kirari_vk_backend_tests PRIVATE
   KIRARI_ARTCNN_MODEL_DIR="${PROJECT_SOURCE_DIR}/tools/upscale/models"
   KIRARI_RIFE_MODEL_DIR="${KIRARI_RIFE_MODEL_DIR}"
+  KIRARI_TFIX_MODEL_DIR="${KIRARI_TFIX_MODEL_DIR}"
   KIRARI_TEST_BACKEND="$<TARGET_FILE:kirari_backend_vulkan>"
   KIRARI_TEST_FAKE_BACKEND="$<TARGET_FILE:kirari_vk_backend_fake>"
   KIRARI_TEST_REFERENCE_DIR="${CMAKE_CURRENT_BINARY_DIR}/reference"

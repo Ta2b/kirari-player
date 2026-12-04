@@ -23,11 +23,13 @@
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "gpu/vulkan/backend/nets/span/span8.h"
+#include "gpu/vulkan/backend/nets/tfix/fused_engine.h"
 #include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "lower/graph.h"
 #include "prepare/drba_split.h"
 #include "prepare/rife_split.h"
+#include "prepare/tfix_split.h"
 
 namespace kirari::gpu::vk {
 
@@ -360,6 +362,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
     return build_rife_fused(model, shapes, progress);
   }
   if (prepare::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
+  if (prepare::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
   auto request = request_of(model, shapes, options_.strict_precision);
   if (!request) return std::unexpected(request.error());
   const std::uint64_t key = net::artifact_key(*request, profile_);
@@ -475,6 +478,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
     return load_rife_fused(artifact);
   }
   if (drba_fused_artifact_key_parse(artifact.cache_key)) return load_drba_fused(artifact);
+  if (tfix_fused_artifact_key_parse(artifact.cache_key)) return load_tfix_fused(artifact);
   // Celui que build() vient de vérifier, s'il est de ce chemin : ni relu, ni désérialisé, ni revérifié
   // (C45-07).
   std::optional<Checked> taken;
@@ -555,6 +559,13 @@ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<co
     const StageClock::Scope role(clock, "rôle interpolation");
     const StageClock::Scope timed(clock, fused_stage("RIFE", inputs));
     return rife->enqueue(*queue_, inputs, outputs);
+  }
+  if (auto* tfix = dynamic_cast<TfixFusedEngine*>(&engine)) {
+    if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "file du backend absente");
+    const StageClock::Scope role(clock, "rôle agrandissement");
+    const StageClock::Scope timed(
+        clock, tfix->window() ? "TemporalFix fusionné, fenêtre" : "TemporalFix fusionné, encodeur");
+    return tfix->enqueue(*queue_, inputs, outputs);
   }
   if (auto* drba = dynamic_cast<DrbaFusedEngine*>(&engine)) {
     if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "file du backend absente");

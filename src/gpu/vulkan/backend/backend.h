@@ -150,6 +150,12 @@ class VulkanBackend final : public Backend {
   std::expected<Artifact, Refusal> build_drba_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_drba_fused(const Artifact& artifact);
+  // TemporalFix fusionné (nets/tfix/backend.cpp) : un manifeste « .tfixfused » construit ses morceaux
+  // (l'encodeur, ou les trois blocs et la tête) ; load les relie par les noyaux de colle
+  // (nets/tfix/fused_engine.h).
+  std::expected<Artifact, Refusal> build_tfix_fused(const ModelSpec& model, const ShapeSet& shapes,
+                                                    Progress& progress);
+  std::expected<std::unique_ptr<Engine>, Refusal> load_tfix_fused(const Artifact& artifact);
   // Le chemin d'un runtime (backend_runtime.cpp).
   std::expected<Artifact, Refusal> build_runtime(const ModelSpec& model, const ShapeSet& shapes,
                                                  Progress& progress);
