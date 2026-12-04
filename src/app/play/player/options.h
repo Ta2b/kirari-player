@@ -185,6 +185,7 @@ struct PlayOptions {
   // laisse à TensorRT.
   bool tfix_native = true;
   bool trt_cache_only = false;  // --trt-cache-only : lecture sans constructeur, pour qualification.
+  bool vk_no_matrix = false;    // --vk-no-matrix : Vulkan sans matrices coopératives (kTrialVkNoMatrix).
   // --one-lane : une seule file de calcul (UpscaleSetup::one_lane), pour profiler le coût propre
   // de chaque moteur.
   bool one_lane = false;

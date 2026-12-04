@@ -129,6 +129,7 @@ std::string trial_usage() {
          "  --no-tfix-native       fused stabilization wholly by TensorRT (default: our CUDA kernels\n"
          "                         where they pass their load-time trial)\n"
          "  --trt-cache-only       trial: reuse TensorRT plans, never launch their builder\n"
+         "  --vk-no-matrix         tool: Vulkan as on a card without cooperative matrices (RX 6500)\n"
          "  --no-span-tiles        measurement: whole-frame SPAN only (--span-tiles-check: 1 in 24 tiled\n"
          "                         frames also computed whole and compared)\n"
          "  --rife-at-slot         measurement: each RIFE pass of a strong pair waits for the ring slot\n"
