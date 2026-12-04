@@ -11,7 +11,6 @@ src/app/play/player/player.cpp	kirari::app::play::play	119	445
 src/app/play/player/player_run.cpp	kirari::app::play::run_chain	142	545
 src/app/play/screen/placebo_open.cpp	kirari::app::play::PlaceboScreen::open	44	196
 src/app/play/screen/placebo_screen.cpp	kirari::app::play::PlaceboScreen::show	28	111
-src/app/play/session/input.cpp	kirari::app::play::input_of	49	61
 src/app/play/session/session.cpp	kirari::app::play::Session::tick	35	81
 src/app/play/ui/controls_draw.cpp	kirari::app::play::draw_controls	44	163
 src/app/play/ui/engine_screen.cpp	kirari::app::play::run_engine_screen	30	72

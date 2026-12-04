@@ -274,9 +274,9 @@ std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
 // --- Touches gardées par le lecteur ---
 
 bool fixed_key(Key key) {
-  constexpr std::array fixed{Key::Q, Key::F,      Key::Escape,   Key::M,  Key::J,
-                             Key::Z, Key::X,      Key::A,        Key::P,  Key::N,
-                             Key::O, Key::PageUp, Key::PageDown, Key::Up, Key::Down};
+  constexpr std::array fixed{Key::Q,      Key::F,        Key::Escape, Key::M,   Key::J, Key::Z,
+                             Key::X,      Key::A,        Key::P,      Key::N,   Key::O, Key::S,
+                             Key::PageUp, Key::PageDown, Key::Up,     Key::Down};
   return std::ranges::find(fixed, key) != fixed.end();
 }
 

@@ -1,0 +1,43 @@
+// Captures d'écran : le dossier de la série, l'instant dans le nom, les caractères refusés par Windows, et
+// le PNG écrit.
+#include "app/play/export/screenshot_files.h"
+
+#include <fstream>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "media/png_writer.h"
+
+namespace kirari::app::play {
+namespace {
+
+TEST_CASE("Capture : un nom sûr partout, l'instant lisible", "[app][screenshot]") {
+  CHECK(file_name_safe(R"(Re:Zero? "Kara" <1/2>)") == "Re_Zero_ _Kara_ _1_2_");
+  CHECK(file_name_safe(" . ") == "Kirari");
+  CHECK(screenshot_clock(723'250'000) == "12-03.250");
+  CHECK(screenshot_clock(3'723'250'000) == "1-02-03.250");
+}
+
+TEST_CASE("Capture : rangée par série, sans écraser une capture du même instant", "[app][screenshot]") {
+  const std::filesystem::path pictures = std::filesystem::temp_directory_path() / "kirari-screenshot-test";
+  std::filesystem::remove_all(pictures);
+  const std::filesystem::path video = "/anime/Frieren/[SubsPlease] Sousou no Frieren - 01 (1080p).mkv";
+  const std::filesystem::path first = screenshot_path(pictures, video, 723'250'000);
+  CHECK(first == pictures / "Kirari" / "Sousou no Frieren" /
+                     "[SubsPlease] Sousou no Frieren - 01 (1080p) 12-03.250.png");
+  const std::vector<std::uint8_t> pixels(4 * 3 * 2, 200);
+  REQUIRE(media::write_png(first, 3, 2, pixels));
+  std::ifstream written(first, std::ios::binary);
+  std::string signature(8, '\0');
+  written.read(signature.data(), 8);
+  CHECK(signature == "\x89PNG\r\n\x1a\n");
+  CHECK(screenshot_path(pictures, video, 723'250'000).filename() ==
+        "[SubsPlease] Sousou no Frieren - 01 (1080p) 12-03.250 (2).png");
+  CHECK(screenshot_path(pictures, "/videos/notes.mkv", 0).parent_path() == pictures / "Kirari" / "videos");
+  CHECK_FALSE(media::write_png(first, 3, 3, pixels));
+  std::filesystem::remove_all(pictures);
+}
+
+}  // namespace
+}  // namespace kirari::app::play
