@@ -76,7 +76,9 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
                              core::to_utf8(neighbour.filename()));
     return std::nullopt;
   }
-  const ThemePair pair = compare_episodes(*mine, *theirs, stop);
+  ThemePair pair = compare_episodes(*mine, *theirs, stop);
+  if (!stop.stop_requested() && (!pair.first.opening || !pair.first.ending))
+    search_middles(stop, neighbour, *mine, *theirs, pair);
   if (stop.stop_requested()) return std::nullopt;
   log_channel("app")->info("génériques comparés à {} : opening {}, ending {}",
                            core::to_utf8(neighbour.filename()), span_text(pair.first.opening),
@@ -84,6 +86,22 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   if (auto kept = remember_neighbour_themes(store_, neighbour, pair.second); !kept)
     log_channel("app")->warn("génériques : {}", kept.error().detail);
   return pair.first;
+}
+
+// Un générique hors des fenêtres de début et de fin : l'opening joué tard d'un premier épisode. Seulement
+// quand la comparaison des fenêtres n'a pas tout trouvé : relire les milieux coûte une lecture de plus.
+void ThemeFinder::search_middles(const std::stop_token& stop, const std::filesystem::path& neighbour,
+                                 const EpisodeAudio& mine, const EpisodeAudio& theirs, ThemePair& pair) {
+  auto my_middle = read_episode_middle(file_, mine, stop, &late_frames_);
+  auto their_middle = my_middle ? read_episode_middle(neighbour, theirs, stop, &late_frames_) : my_middle;
+  if (!my_middle || !their_middle) {
+    const Refusal& why = my_middle ? their_middle.error() : my_middle.error();
+    log_channel("app")->info("génériques, milieu des épisodes : {}", why.detail);
+    return;
+  }
+  if (complete_from_middles(pair, mine, *my_middle, theirs, *their_middle, stop))
+    log_channel("app")->info("génériques trouvés au milieu d'un épisode : opening {}, ending {}",
+                             span_text(pair.first.opening), span_text(pair.first.ending));
 }
 
 // --- En ligne, pour ce qui manque ---

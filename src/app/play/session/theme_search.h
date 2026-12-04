@@ -46,6 +46,19 @@ struct ThemePair {
 ThemePair compare_episodes(const EpisodeAudio& first, const EpisodeAudio& second,
                            const std::stop_token& stop = {});
 
+// L'empreinte du milieu de l'épisode, entre son début et sa fin déjà lus : un premier épisode joue souvent
+// son opening tard, après une longue introduction (Komi-san, épisode 1 : à 17 min 30). Vide pour un épisode
+// court dont le début et la fin se touchent. Même refus que read_episode_audio.
+std::expected<audio::Fingerprint, Refusal> read_episode_middle(
+    const std::filesystem::path& file, const EpisodeAudio& episode, const std::stop_token& stop,
+    const std::atomic<std::int64_t>* late_frames = nullptr);
+
+// Ce que compare_episodes n'a pas trouvé, cherché dans les milieux : le début (fin) de l'un contre le
+// milieu de l'autre. Vrai si quelque chose a été ajouté.
+bool complete_from_middles(ThemePair& pair, const EpisodeAudio& first, const audio::Fingerprint& first_middle,
+                           const EpisodeAudio& second, const audio::Fingerprint& second_middle,
+                           const std::stop_token& stop = {});
+
 // --- Un générique seul (animethemes.h) ---
 
 inline constexpr std::int64_t kThemeAudioUs = 180'000'000;  // un générique version longue tient en 3 min

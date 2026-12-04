@@ -21,6 +21,11 @@ struct EpisodeName {
 std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder = {});
 std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file);
 
+// Deux fichiers de la même série : un titre et une saison lus dans les deux noms, égaux sans tenir compte de
+// la casse. Un dossier mélangé (des épisodes de séries différentes, un film) n'a pas de voisin pour les
+// génériques.
+bool same_series(const std::filesystem::path& a, const std::filesystem::path& b);
+
 // Ce qu'on cherche dans AniList : le titre, et « Season N » au-delà de la première saison.
 std::string series_search(const EpisodeName& name);
 

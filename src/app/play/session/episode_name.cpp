@@ -156,6 +156,15 @@ std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file) 
   return episode_name(onnx::utf8_path(file.stem()), onnx::utf8_path(file.parent_path().filename()));
 }
 
+bool same_series(const std::filesystem::path& a, const std::filesystem::path& b) {
+  const std::optional<EpisodeName> first = file_episode_name(a);
+  const std::optional<EpisodeName> second = file_episode_name(b);
+  if (!first || !second || first->season != second->season || first->title.empty()) return false;
+  return std::ranges::equal(first->title, second->title, [](char x, char y) {
+    return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+  });
+}
+
 std::string series_search(const EpisodeName& name) {
   return name.season > 1 ? std::format("{} Season {}", name.title, name.season) : name.title;
 }
