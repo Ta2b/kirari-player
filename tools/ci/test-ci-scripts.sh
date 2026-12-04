@@ -96,13 +96,4 @@ printf 'const char* v = std::getenv("KIRARI_AB_NOUVEAU");  // env: banc\n' > "$w
 expect 1 "check-trial-options : variable de banc hors registre refusée" "variable de banc absente" \
   python3 -I "$banc" --today=2026-12-02
 
-# wait-job : le lecteur Windows n'empaquette qu'après un paquet TensorRT réussi ou sauté, jamais après un échec.
-mkdir -p "$work/gh-stub"
-printf '#!/bin/sh\necho "$STUB_STATE"\n' > "$work/gh-stub/gh"
-chmod +x "$work/gh-stub/gh"
-wait_job() { env PATH="$work/gh-stub:$PATH" STUB_STATE="$1" WAIT_JOB_DELAY=0 GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 "$here/wait-job.sh" "TensorRT Windows (x64)"; }
-expect 0 "wait-job : job réussi" "" wait_job "completed success"
-expect 0 "wait-job : job sauté" "" wait_job "completed skipped"
-expect 1 "wait-job : job en échec refusé" "a fini en failure" wait_job "completed failure"
-expect 1 "wait-job : job absent refusé" "aucun job" wait_job " "
 exit "$fail"

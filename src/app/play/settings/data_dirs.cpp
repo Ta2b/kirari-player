@@ -301,6 +301,26 @@ int purge_bench_leftovers(const std::filesystem::path& data,
   return removed;
 }
 
+int purge_tensorrt_packages(const std::filesystem::path& data,
+                            const std::function<void(const std::string&)>& said) {
+  namespace fs = std::filesystem;
+  if (data.empty()) return 0;
+  const fs::path backends = data / "backends";
+  const fs::path packages = backends / "tensorrt";
+  std::error_code error;
+  if (!fs::is_directory(packages, error)) return 0;
+  const auto count = fs::remove_all(packages, error);
+  if (error) {
+    if (said) said(std::format("{} : {}", core::to_utf8(packages), error.message()));  // i18n-ok : journal
+    return 0;
+  }
+  if (fs::is_empty(backends, error) && !error) fs::remove(backends, error);
+  if (said && count > 0)
+    said(std::format("{} retiré, paquet TensorRT d'une version d'avant",  // i18n-ok : journal
+                     core::to_utf8(packages)));
+  return count > 0 ? 1 : 0;
+}
+
 void tidy_at_launch(const std::filesystem::path& data, const std::filesystem::path& engines,
                     const std::function<void(const std::string&)>& said) {
   purge_update_leftovers(data, said);

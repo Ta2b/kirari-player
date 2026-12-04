@@ -18,7 +18,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "../../support/span_fp8_synthetic.h"
-#include "../backend_tensorrt/node_parity.h"
+#include "../backend_cuda/node_parity.h"
 #include "gpu/nvidia/io/slice_kernels.h"
 #include "gpu/nvidia/nets/span/net.h"
 #include "gpu/nvidia/nets/span/ref.h"

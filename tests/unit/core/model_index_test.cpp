@@ -119,12 +119,12 @@ TEST_CASE("Index des moteurs : un paquet par moteur et par plateforme", "[model_
   REQUIRE(read);
   const std::vector<EnginePackage>* index = &read->packages;
   REQUIRE(index->size() == 2);
-  CHECK((*index)[0].engine == EngineId::TensorRt);
+  CHECK((*index)[0].engine == EngineId::Cuda);
   CHECK((*index)[0].version == "11.3.0");
-  CHECK(find_package(*index, EngineId::TensorRt, Os::Linux) == &(*index)[1]);
-  CHECK(find_package(*index, EngineId::TensorRt, Os::MacOs) == nullptr);
+  CHECK(find_package(*index, EngineId::Cuda, Os::Linux) == &(*index)[1]);
+  CHECK(find_package(*index, EngineId::Cuda, Os::MacOs) == nullptr);
 
-  CHECK(index_refusal("version = 1\n[[engine]]\nid = \"cuda\"\nplatform = \"linux\"\n" + package) ==
+  CHECK(index_refusal("version = 1\n[[engine]]\nid = \"nvenc\"\nplatform = \"linux\"\n" + package) ==
         RefusalCode::FieldOutOfRange);
   CHECK(index_refusal("version = 1\n[[engine]]\nid = \"tensorrt\"\nplatform = \"beos\"\n" + package) ==
         RefusalCode::FieldOutOfRange);
@@ -190,7 +190,7 @@ TEST_CASE("Index des moteurs : celui de la release Linux, tel que package-linux.
   REQUIRE(index);
   CHECK(index->skipped.size() == 3);
   CHECK(index->packages.size() == 1);
-  const EnginePackage* trt = find_package(index->packages, EngineId::TensorRt, Os::Linux);
+  const EnginePackage* trt = find_package(index->packages, EngineId::Cuda, Os::Linux);
   REQUIRE(trt != nullptr);
   CHECK(trt->size == 1215541550U);
   CHECK(trt->license.starts_with("https://docs.nvidia.com/"));
@@ -206,7 +206,7 @@ TEST_CASE("Index des moteurs : une entrée inconnue est écartée seule à la le
   auto index = read_engine_index(lock);
   REQUIRE(index);
   REQUIRE(index->packages.size() == 1);
-  CHECK(index->packages[0].engine == EngineId::TensorRt);
+  CHECK(index->packages[0].engine == EngineId::Cuda);
   REQUIRE(index->skipped.size() == 2);
   CHECK(index->skipped[0].detail.contains("moteur_futur"));
   CHECK(index->skipped[1].detail.contains("openvino"));
@@ -232,12 +232,12 @@ TEST_CASE("Fichiers tiers d'un moteur : lus avec leur architecture, choisis pour
   REQUIRE(index->vendor_files.size() == 3);
   CHECK(index->vendor_files[0].deflated);
   CHECK(index->vendor_files[0].data_offset == 1000);
-  const auto ada = vendor_files_for(index->vendor_files, EngineId::TensorRt, Os::Linux, "sm89");
+  const auto ada = vendor_files_for(index->vendor_files, EngineId::Cuda, Os::Linux, "sm89");
   REQUIRE(ada.size() == 2);
   CHECK(ada[0].name == "libnvinfer.so.11");
   CHECK(ada[1].arch == "sm89");
-  CHECK(vendor_files_for(index->vendor_files, EngineId::TensorRt, Os::Linux, "").size() == 3);
-  CHECK(vendor_files_for(index->vendor_files, EngineId::TensorRt, Os::Windows, "sm89").empty());
+  CHECK(vendor_files_for(index->vendor_files, EngineId::Cuda, Os::Linux, "").size() == 3);
+  CHECK(vendor_files_for(index->vendor_files, EngineId::Cuda, Os::Windows, "sm89").empty());
   // Un doublon de nom, un nom ou une méthode invalides sont écartés seuls.
   const std::string bad = head + file("libnvinfer.so.11", "") + file("libnvinfer.so.11", "") +
                           file("../evil", "") +
@@ -262,7 +262,7 @@ TEST_CASE("Index : aucun modèle ONNX ni backend tiers dans les fichiers du mote
     const auto index = read_engine_index(file(name, "linux"));
     REQUIRE(index);
     CHECK(index->vendor_files.empty());
-    CHECK(vendor_file_skipped(*index, EngineId::TensorRt, Os::Linux));
+    CHECK(vendor_file_skipped(*index, EngineId::Cuda, Os::Linux));
   }
   const auto correct = read_engine_index(file("libnvinfer_builder_resource_sm89.so.11.5.0", "linux", "sm89"));
   REQUIRE(correct);
@@ -293,7 +293,7 @@ TEST_CASE("Constructeur Linux : archive officielle bornée", "[model_index][buil
     const auto index = read_engine_index(entry);
     REQUIRE(index);
     REQUIRE(index->vendor_files.size() == 1);
-    const auto ada = vendor_files_for(index->vendor_files, EngineId::TensorRt, Os::Linux, "sm89");
+    const auto ada = vendor_files_for(index->vendor_files, EngineId::Cuda, Os::Linux, "sm89");
     REQUIRE(ada.size() == 1);
     CHECK(ada.front().name == "trtexec");
     CHECK(ada.front().packed_size == 903518);
@@ -301,10 +301,10 @@ TEST_CASE("Constructeur Linux : archive officielle bornée", "[model_index][buil
     CHECK(ada.front().data_offset == 0);
     CHECK(ada.front().arch.empty());
     CHECK(ada.front().sha256 == "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85");
-    CHECK_FALSE(vendor_file_skipped(*index, EngineId::TensorRt, Os::Linux));
+    CHECK_FALSE(vendor_file_skipped(*index, EngineId::Cuda, Os::Linux));
   }
   SECTION("champs incohérents écartés") {
-    const auto rejected = [&](std::string text, Os os = Os::Linux, EngineId engine = EngineId::TensorRt) {
+    const auto rejected = [&](std::string text, Os os = Os::Linux, EngineId engine = EngineId::Cuda) {
       const auto parsed = read_engine_index(text);
       REQUIRE(parsed);
       CHECK(parsed->vendor_files.empty());
@@ -339,20 +339,20 @@ TEST_CASE("Fichiers tiers Windows : noms réservés et doublons sans égard à l
   const auto alternate = read_engine_index(std::string(head) + file("windows", "TRTEXEC.ExE"));
   REQUIRE(alternate);
   CHECK(alternate->vendor_files.empty());
-  CHECK(vendor_file_skipped(*alternate, EngineId::TensorRt, Os::Windows));
+  CHECK(vendor_file_skipped(*alternate, EngineId::Cuda, Os::Windows));
 
   const auto windows = read_engine_index(std::string(head) + file("windows", "NvInfer_11.dll") +
                                          file("windows", "nvinfer_11.DLL"));
   REQUIRE(windows);
   CHECK(windows->vendor_files.size() == 1);
-  CHECK(vendor_file_skipped(*windows, EngineId::TensorRt, Os::Windows));
+  CHECK(vendor_file_skipped(*windows, EngineId::Cuda, Os::Windows));
 
   // Sur Linux, la casse du nom de bibliothèque autorisé est significative.
   const auto linux = read_engine_index(std::string(head) + file("linux", "libnvinfer.so.11") +
                                        file("linux", "libNvInfer.so.11"));
   REQUIRE(linux);
   CHECK(linux->vendor_files.size() == 1);
-  CHECK(vendor_file_skipped(*linux, EngineId::TensorRt, Os::Linux));
+  CHECK(vendor_file_skipped(*linux, EngineId::Cuda, Os::Linux));
 }
 
 TEST_CASE("Index des moteurs : un fichier tiers écarté se sait, pour son moteur et sa plateforme (B06-02)",
@@ -366,16 +366,16 @@ TEST_CASE("Index des moteurs : un fichier tiers écarté se sait, pour son moteu
   };
   // Une méthode inconnue d'une release plus récente sur un fichier de TensorRT pour Linux ; un moteur inconnu
   // n'est pas un des nôtres.
-  const std::string lock = "version = 1\n" + file("tensorrt", "linux", "zstd") +
-                           file("moteur_futur", "linux", "zstd") + file("tensorrt", "windows", "deflate");
+  const std::string lock = "version = 1\n" + file("cuda", "linux", "zstd") +
+                           file("moteur_futur", "linux", "zstd") + file("cuda", "windows", "deflate");
   auto index = read_engine_index(lock);
   REQUIRE(index);
   CHECK(index->skipped.size() == 2);
   REQUIRE(index->skipped_vendor.size() == 1);
-  CHECK(vendor_file_skipped(*index, EngineId::TensorRt, Os::Linux));
-  CHECK_FALSE(vendor_file_skipped(*index, EngineId::TensorRt, Os::Windows));
+  CHECK(vendor_file_skipped(*index, EngineId::Cuda, Os::Linux));
+  CHECK_FALSE(vendor_file_skipped(*index, EngineId::Cuda, Os::Windows));
   CHECK_FALSE(vendor_file_skipped(*index, EngineId::Vulkan, Os::Linux));
-  CHECK_FALSE(vendor_file_skipped(*read_engine_index("version = 1\n"), EngineId::TensorRt, Os::Linux));
+  CHECK_FALSE(vendor_file_skipped(*read_engine_index("version = 1\n"), EngineId::Cuda, Os::Linux));
 }
 
 TEST_CASE("Index des moteurs : un nom de périphérique de Windows est écarté (A35-04)", "[model_index]") {
@@ -400,7 +400,7 @@ TEST_CASE("Index des moteurs : un nom de périphérique de Windows est écarté 
 }
 
 TEST_CASE("Noms des moteurs et des OS : stables et réciproques", "[model_index]") {
-  for (const EngineId id : {EngineId::Vulkan, EngineId::TensorRt}) {
+  for (const EngineId id : {EngineId::Vulkan, EngineId::Cuda}) {
     CHECK(parse_engine(engine_name(id)) == id);
     CHECK_FALSE(retired_engine(engine_name(id)));
   }
@@ -409,20 +409,20 @@ TEST_CASE("Noms des moteurs et des OS : stables et réciproques", "[model_index]
     CHECK_FALSE(parse_engine(retired));
     CHECK(retired_engine(retired));
   }
-  CHECK(engine_name(EngineId::TensorRt) == "tensorrt");
+  CHECK(engine_name(EngineId::Cuda) == "cuda");
   CHECK_FALSE(parse_engine("TensorRT"));
-  CHECK_FALSE(parse_engine("cuda"));  // alias des réglages, pas d'un manifeste
+  CHECK(parse_engine("tensorrt") == EngineId::Cuda);  // l'ancien nom du module CUDA
   for (const Os os : {Os::Windows, Os::Linux, Os::MacOs}) CHECK(parse_os(os_name(os)) == os);
 }
 
 TEST_CASE("Installation : chemins sous le dossier de données passé par app", "[model_index]") {
   const fs::path data = fs::path("donnees") / "kirari";
-  const EnginePackage trt{.engine = EngineId::TensorRt, .version = "11.3.0"};
+  const EnginePackage trt{.engine = EngineId::Cuda, .version = "11.3.0"};
 
   const InstallLayout windows = install_layout(Os::Windows, data);
-  CHECK(engine_dir(windows, trt) == data / "backends" / "tensorrt" / "11.3.0");
-  CHECK(backend_library(windows, trt).filename() == "kirari_backend_tensorrt.dll");
-  CHECK(backend_library(install_layout(Os::Linux, data), trt).filename() == "kirari_backend_tensorrt.so");
-  CHECK(backend_library(install_layout(Os::MacOs, data), trt).filename() == "kirari_backend_tensorrt.so");
+  CHECK(engine_dir(windows, trt) == data / "backends" / "cuda" / "11.3.0");
+  CHECK(backend_library(windows, trt).filename() == "kirari_backend_cuda.dll");
+  CHECK(backend_library(install_layout(Os::Linux, data), trt).filename() == "kirari_backend_cuda.so");
+  CHECK(backend_library(install_layout(Os::MacOs, data), trt).filename() == "kirari_backend_cuda.so");
   CHECK(download_path(windows, kSha) == data / "downloads" / (kSha + ".part"));
 }

@@ -4,7 +4,7 @@
 // est appliqué l'un après l'autre, sans le raccourci des noyaux (qui ne calculent le flot et le warp que
 // sur les deux fois deux pixels que le Resize d'entrée du bloc suivant relit). Sans arrondi fp16.
 // Tests : tests/unit/kernels/rife_fused_test.cpp ; les noyaux CUDA s'y comparent
-// (tests/unit/backend_tensorrt/rife_fused_test.cpp).
+// (tests/unit/backend_cuda/rife_fused_test.cpp).
 #pragma once
 
 #include <vector>

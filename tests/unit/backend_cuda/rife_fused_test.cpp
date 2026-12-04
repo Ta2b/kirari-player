@@ -9,7 +9,7 @@
 // Le test caché lit les modèles du lecteur en place (KIRARI_RIFE_MODEL_DIR, sans copie dans le dépôt) ; une
 // paire d'images d'anime en PPM (KIRARI_RIFE_IMAGE : une image dont une fenêtre sert de première image et la
 // même fenêtre décalée de 12 pixels de seconde) remplace le dessin synthétique :
-//   kirari-gpu kirari_backend_tensorrt_tests "[.rife_fused]"
+//   kirari-gpu kirari_backend_cuda_tests "[.rife_fused]"
 #include "kernels/ref/rife_fused.h"
 
 #include <algorithm>
@@ -600,7 +600,7 @@ void compare_engines(const std::string& file, bool motion) {
 }  // namespace
 
 TEST_CASE("RIFE fusionné : la chaîne contre le moteur RIFE entier de TensorRT",
-          "[.rife_fused][backend_tensorrt][cuda]") {
+          "[.rife_fused][backend_cuda][cuda]") {
   SECTION("4.25, image") {
     compare_engines("rife_v4.25.onnx", false);
   }
@@ -616,7 +616,7 @@ TEST_CASE("RIFE fusionné : la chaîne contre le moteur RIFE entier de TensorRT"
 }
 
 TEST_CASE("RIFE fusionné : les noyaux CUDA suivent la référence CPU en double",
-          "[backend_tensorrt][cuda][rife_fused][parite]") {
+          "[backend_cuda][cuda][rife_fused][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   // RIFE 4.25 : cinq blocs réduits 8, 8, 4, 2, 1 ; 4.22 lite : quatre blocs réduits 8, 4, 2, 1.
   const kernels::RifeFusedPlan v425{.blocks = 5, .reduce = {8, 8, 4, 2, 1}};

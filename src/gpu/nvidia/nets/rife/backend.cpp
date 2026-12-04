@@ -22,7 +22,7 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/rife/engine.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
-#include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/backend.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/detect.h"
 #include "kernels/spec/rife.h"

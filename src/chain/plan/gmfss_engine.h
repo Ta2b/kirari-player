@@ -18,14 +18,14 @@ struct GmfssTarget {
 constexpr core::EngineId gmfss_engine(const GmfssTarget& target) {
   const bool tensorrt =
       target.vendor == GpuVendor::Nvidia && target.tensorrt_present && target.tensorrt_chosen;
-  return tensorrt ? core::EngineId::TensorRt : core::EngineId::Vulkan;
+  return tensorrt ? core::EngineId::Cuda : core::EngineId::Vulkan;
 }
 
 // Les moteurs qui font tourner GMFSS : tous ceux du lecteur.
 constexpr bool gmfss_runs_on(core::EngineId engine) {
   switch (engine) {
     case core::EngineId::Vulkan:
-    case core::EngineId::TensorRt:
+    case core::EngineId::Cuda:
       return true;
   }
   return false;

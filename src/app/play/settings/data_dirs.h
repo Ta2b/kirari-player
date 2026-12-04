@@ -61,6 +61,12 @@ int purge_update_leftovers(const std::filesystem::path& data,
 int purge_bench_leftovers(const std::filesystem::path& data,
                           const std::function<void(const std::string&)>& said = {});
 
+// Les paquets TensorRT téléchargés par les versions d'avant (<données>/backends/tensorrt, souvent plus d'un
+// Go) : le module CUDA est livré avec le lecteur (ADR 0018). Le dossier backends part s'il reste vide. Rend 1
+// si le paquet est retiré.
+int purge_tensorrt_packages(const std::filesystem::path& data,
+                            const std::function<void(const std::string&)>& said = {});
+
 // Au lancement, hors essai : purge_update_leftovers, purge_bench_leftovers, puis le cache des moteurs
 // TensorRT de engines borné (A33-04, prepare/cache_purge.h) ; said reçoit ce qui part et la taille gardée.
 void tidy_at_launch(const std::filesystem::path& data, const std::filesystem::path& engines,

@@ -23,15 +23,15 @@ constexpr std::size_t usage(core::Usage u) {
 }  // namespace
 
 TEST_CASE("Le moteur d'une bibliothèque se lit à son nom", "[app][engine_switch]") {
-  CHECK(engine_of_library("base/kirari_backend_tensorrt.so") == core::EngineId::TensorRt);
+  CHECK(engine_of_library("base/kirari_backend_cuda.so") == core::EngineId::Cuda);
   CHECK(engine_of_library("C:/kirari/kirari_backend_vulkan.dll") == core::EngineId::Vulkan);
   // MIGraphX et OpenVINO, retirés : une ancienne bibliothèque n'est d'aucun moteur, et reconnue retirée.
   CHECK_FALSE(engine_of_library("build/libkirari_backend_migraphx.so").has_value());
   CHECK(retired_library("build/libkirari_backend_migraphx.so"));
   CHECK(retired_library("base/kirari_backend_openvino.dll"));
-  CHECK_FALSE(retired_library("base/kirari_backend_tensorrt.so"));
+  CHECK_FALSE(retired_library("base/kirari_backend_cuda.so"));
   CHECK_FALSE(retired_library("base/openvino.dll"));
-  for (const auto* retired : {"coreml", "metal", "cuda", "zml", "hip", "slang", "triton"}) {
+  for (const auto* retired : {"coreml", "metal", "tensorrt", "zml", "hip", "slang", "triton"}) {
     const std::string path = std::string("base/kirari_backend_") + retired + ".so";
     CHECK_FALSE(engine_of_library(path));
     CHECK(retired_library(path));
@@ -41,9 +41,9 @@ TEST_CASE("Le moteur d'une bibliothèque se lit à son nom", "[app][engine_switc
 
 TEST_CASE("L'onglet propose les moteurs présents, Vulkan d'abord, sans doublon", "[app][engine_switch]") {
   const std::array<std::filesystem::path, 4> candidates{
-      "data/backends/tensorrt/10/kirari_backend_tensorrt.so", "base/kirari_backend_tensorrt.so",
+      "data/backends/tensorrt/10/kirari_backend_cuda.so", "base/kirari_backend_cuda.so",
       "base/kirari_backend_openvino.so", "base/kirari_backend_vulkan.so"};
-  const std::vector<core::EngineId> expected{core::EngineId::Vulkan, core::EngineId::TensorRt};
+  const std::vector<core::EngineId> expected{core::EngineId::Vulkan, core::EngineId::Cuda};
   CHECK(switchable_engines(candidates) == expected);
 }
 
@@ -51,9 +51,9 @@ TEST_CASE("Changer de moteur le choisit, l'installe et le préfère pour SPAN et
           "[app][engine_switch]") {
   core::Settings settings;
   settings.first_run_done = true;
-  const core::Settings tensorrt = using_engine(settings, core::EngineId::TensorRt);
-  CHECK(tensorrt.preferred[usage(core::Usage::Upscale)] == core::EngineId::TensorRt);
-  CHECK(tensorrt.preferred[usage(core::Usage::Interpolate)] == core::EngineId::TensorRt);
+  const core::Settings tensorrt = using_engine(settings, core::EngineId::Cuda);
+  CHECK(tensorrt.preferred[usage(core::Usage::Upscale)] == core::EngineId::Cuda);
+  CHECK(tensorrt.preferred[usage(core::Usage::Interpolate)] == core::EngineId::Cuda);
   CHECK(core::validate_settings(tensorrt).has_value());
 
   // Revenir à Vulkan ne retire pas TensorRT : il reste proposé à l'onglet.
@@ -65,15 +65,15 @@ TEST_CASE("Changer de moteur le choisit, l'installe et le préfère pour SPAN et
 
 TEST_CASE("La bibliothèque du moteur préféré s'essaie en premier", "[app][engine_switch]") {
   const std::vector<std::filesystem::path> candidates{
-      "base/kirari_backend_tensorrt.so", "base/kirari_backend_migraphx.so", "base/kirari_backend_vulkan.so"};
+      "base/kirari_backend_cuda.so", "base/kirari_backend_migraphx.so", "base/kirari_backend_vulkan.so"};
   core::Settings settings = using_engine(core::Settings{}, core::EngineId::Vulkan);
   const auto vulkan = preferred_first(candidates, settings);
   REQUIRE(vulkan.size() == 3);
   CHECK(vulkan[0].filename() == "kirari_backend_vulkan.so");
-  CHECK(vulkan[1].filename() == "kirari_backend_tensorrt.so");
+  CHECK(vulkan[1].filename() == "kirari_backend_cuda.so");
   CHECK(vulkan[2].filename() == "kirari_backend_migraphx.so");
 
-  settings = using_engine(settings, core::EngineId::TensorRt);
+  settings = using_engine(settings, core::EngineId::Cuda);
   CHECK(preferred_first(candidates, settings) == candidates);
 }
 

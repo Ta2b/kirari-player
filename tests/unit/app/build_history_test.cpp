@@ -10,7 +10,7 @@
 namespace kirari::app::play {
 
 TEST_CASE("historique des préparations : relu, dernière mesure, autre taille", "[build_progress]") {
-  const BuildKey span{.model = "span.onnx", .width = 1280, .height = 720, .backend = "tensorrt"};
+  const BuildKey span{.model = "span.onnx", .width = 1280, .height = 720, .backend = "cuda"};
   std::vector<BuildRecord> records{{.key = span, .seconds = 90.0}, {.key = span, .seconds = 60.0}};
   const auto back = parse_build_history(format_build_history(records));
   REQUIRE(back.size() == 1);  // une ligne par clé, la plus récente
@@ -35,7 +35,7 @@ TEST_CASE("historique des préparations : écrit à côté des moteurs", "[build
   const auto dir = std::filesystem::temp_directory_path() / "kirari-build-history";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
-  const BuildKey rife{.model = "rife.rifefused", .width = 1920, .height = 1088, .backend = "tensorrt"};
+  const BuildKey rife{.model = "rife.rifefused", .width = 1920, .height = 1088, .backend = "cuda"};
   CHECK(read_build_history(dir).empty());
   record_build(dir, rife, 142.0);
   CHECK(recorded_build_seconds(read_build_history(dir), rife) == Catch::Approx(142.0));

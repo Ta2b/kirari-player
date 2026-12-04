@@ -371,8 +371,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
           }
           slots = sink->slots();
         } else {
-          auto ring = p.screen.create_ring(output.width, output.height, depth.ring_slots,
-                                           c.backend_name == "tensorrt");
+          auto ring =
+              p.screen.create_ring(output.width, output.height, depth.ring_slots, c.backend_name == "cuda");
           if (!ring) return std::unexpected(std::move(ring.error()));
           slots = std::move(*ring);
         }

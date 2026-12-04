@@ -45,7 +45,7 @@ std::string rebar_text(const GpuFacts& gpu);
 struct EnginesHere {
   // Le système dont l'écran propose les moteurs : celui de l'hôte, ou celui qu'un test vérifie.
   core::Os os = core::kHostOs;
-  bool tensorrt = false;  // backend kirari_backend_tensorrt trouvé
+  bool tensorrt = false;  // backend kirari_backend_cuda trouvé
 };
 
 struct EngineRow {

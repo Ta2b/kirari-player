@@ -211,7 +211,7 @@ std::expected<bool, StageFailure> RifeLoad::cuda_direct() {
 
 std::expected<bool, StageFailure> RifeLoad::selected(bool use_rife) {
   const auto log = log_channel("app");
-  if (use_rife && settings.experimental.rife_cuda_direct && c.backend->capabilities().name == "tensorrt")
+  if (use_rife && settings.experimental.rife_cuda_direct && c.backend->capabilities().name == "cuda")
     return cuda_direct();
   // Le fusionné quand fused_choice.h le veut et que le modèle se coupe ; tout échec garde le RIFE
   // entier.

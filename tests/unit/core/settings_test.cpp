@@ -36,9 +36,9 @@ void write(const fs::path& path, const std::string& text) {
 Settings full() {
   Settings settings;
   settings.first_run_done = true;
-  settings.chosen_engines = {EngineId::Vulkan, EngineId::TensorRt};
-  settings.installed_engines = {EngineId::Vulkan, EngineId::TensorRt};
-  settings.preferred = {EngineId::TensorRt, EngineId::Vulkan};
+  settings.chosen_engines = {EngineId::Vulkan, EngineId::Cuda};
+  settings.installed_engines = {EngineId::Vulkan, EngineId::Cuda};
+  settings.preferred = {EngineId::Cuda, EngineId::Vulkan};
   settings.resume_position = false;
   return settings;
 }
@@ -78,8 +78,8 @@ TEST_CASE("Réglages : les SDK de RTX HDR d'un ancien settings.toml sont oublié
       "installed = [\"vulkan\", \"tensorrt\", \"rtx_video_sdk\", \"maxine_vfx\"]\n"
       "preferred = { upscale = \"tensorrt\", interpolate = \"tensorrt\", truehdr = \"maxine_vfx\" }\n");
   REQUIRE(settings);
-  CHECK(settings->chosen_engines == std::vector{EngineId::Vulkan, EngineId::TensorRt});
-  CHECK(settings->installed_engines == std::vector{EngineId::Vulkan, EngineId::TensorRt});
+  CHECK(settings->chosen_engines == std::vector{EngineId::Vulkan, EngineId::Cuda});
+  CHECK(settings->installed_engines == std::vector{EngineId::Vulkan, EngineId::Cuda});
   auto text = format_settings(*settings, "version = 1\n[engines.preferred]\ntruehdr = \"maxine_vfx\"\n");
   REQUIRE(text);
   CHECK(text->find("truehdr") == std::string::npos);
@@ -95,9 +95,9 @@ TEST_CASE("Réglages : MIGraphX, OpenVINO et DirectML d'un ancien settings.toml 
       &skipped);
   REQUIRE(settings);
   CHECK(settings->chosen_engines == std::vector{EngineId::Vulkan});
-  CHECK(settings->installed_engines == std::vector{EngineId::Vulkan, EngineId::TensorRt});
+  CHECK(settings->installed_engines == std::vector{EngineId::Vulkan, EngineId::Cuda});
   CHECK_FALSE(settings->preferred[static_cast<std::size_t>(Usage::Upscale)].has_value());
-  CHECK(settings->preferred[static_cast<std::size_t>(Usage::Interpolate)] == EngineId::TensorRt);
+  CHECK(settings->preferred[static_cast<std::size_t>(Usage::Interpolate)] == EngineId::Cuda);
   CHECK(skipped.empty());
 }
 
@@ -117,7 +117,7 @@ TEST_CASE("Réglages : écrire puis relire rend les mêmes valeurs", "[settings]
   CHECK(*reread == none);
 }
 
-TEST_CASE("Réglages : les anciens moteurs migrent vers le couple Vulkan et TensorRT", "[settings]") {
+TEST_CASE("Réglages : les anciens moteurs migrent vers le couple Vulkan et CUDA", "[settings]") {
   const std::string old =
       "version = 1\n[engines]\nchosen = [\"metal\", \"cuda\", \"tensorrt\", \"zml\"]\n"
       "installed = [\"coreml\", \"cuda\", \"hip\", \"slang\", \"triton\"]\n"
@@ -126,13 +126,13 @@ TEST_CASE("Réglages : les anciens moteurs migrent vers le couple Vulkan et Tens
   const auto settings = parse_settings(old, &skipped);
   REQUIRE(settings);
   CHECK(skipped.empty());
-  CHECK(settings->chosen_engines == std::vector{EngineId::Vulkan, EngineId::TensorRt});
-  CHECK(settings->installed_engines == std::vector{EngineId::Vulkan, EngineId::TensorRt});
-  CHECK(settings->preferred[static_cast<std::size_t>(Usage::Upscale)] == EngineId::TensorRt);
+  CHECK(settings->chosen_engines == std::vector{EngineId::Vulkan, EngineId::Cuda});
+  CHECK(settings->installed_engines == std::vector{EngineId::Vulkan, EngineId::Cuda});
+  CHECK(settings->preferred[static_cast<std::size_t>(Usage::Upscale)] == EngineId::Cuda);
   CHECK_FALSE(settings->preferred[static_cast<std::size_t>(Usage::Interpolate)]);
   const auto text = format_settings(*settings, old);
   REQUIRE(text);
-  CHECK(text->find("\"cuda\"") == std::string::npos);
+  CHECK(text->find("\"tensorrt\"") == std::string::npos);
   CHECK(text->find("\"metal\"") == std::string::npos);
   CHECK(text->find("\"coreml\"") == std::string::npos);
   CHECK(text->find("\"zml\"") == std::string::npos);
@@ -151,7 +151,7 @@ TEST_CASE("Réglages : une valeur fausse est écartée seule, le fichier vaut (P
   // Vulkan, livré avec le lecteur, revient de lui-même dans une liste qui l'oublie.
   auto without_vulkan = parse_settings("version = 1\n[engines]\nchosen = [\"tensorrt\"]\n");
   REQUIRE(without_vulkan);
-  CHECK(without_vulkan->chosen_engines == std::vector{EngineId::Vulkan, EngineId::TensorRt});
+  CHECK(without_vulkan->chosen_engines == std::vector{EngineId::Vulkan, EngineId::Cuda});
 
   auto missing = parse_settings("first_run_done = true\n");
   REQUIRE_FALSE(missing);
@@ -168,7 +168,7 @@ TEST_CASE("Réglages : une valeur fausse est écartée seule, le fichier vaut (P
   CHECK(invalid(settings) == RefusalCode::FieldOutOfRange);
   settings = full();
   settings.installed_engines = {EngineId::Vulkan};
-  settings.preferred[static_cast<std::size_t>(Usage::Upscale)] = EngineId::TensorRt;
+  settings.preferred[static_cast<std::size_t>(Usage::Upscale)] = EngineId::Cuda;
   CHECK(invalid(settings) == RefusalCode::FieldOutOfRange);
 }
 
@@ -248,7 +248,7 @@ TEST_CASE("Réglages : une version plus récente se lit, sans être abaissée (A
       parse_settings("version = 7\nfirst_run_done = true\n[engines]\nchosen = [\"tensorrt\"]\n", &skipped);
   REQUIRE(newer);
   CHECK(newer->first_run_done);
-  CHECK(newer->chosen_engines == std::vector{EngineId::Vulkan, EngineId::TensorRt});
+  CHECK(newer->chosen_engines == std::vector{EngineId::Vulkan, EngineId::Cuda});
   REQUIRE(skipped.size() == 1);
   CHECK(skipped[0].find("version = 7") != std::string::npos);
 

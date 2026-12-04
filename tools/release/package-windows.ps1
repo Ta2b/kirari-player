@@ -99,10 +99,10 @@ Copy-Item "$Root/data/luts" (Join-Path $Stage "luts") -Recurse
 # Il n'importe de NVIDIA que nvcuda.dll, du pilote (windows/cuda-imports.ps1). Signé avec le reste ci-dessous.
 $CudaCheck = @("--without-cuda")
 if ($Cuda -eq "ON") {
-  $module = "$Build/src/gpu/nvidia/kirari_backend_tensorrt.dll"
+  $module = "$Build/src/gpu/nvidia/kirari_backend_cuda.dll"
   if (-not (Test-Path $module)) { throw "module CUDA absent ($module)" }
   Copy-Item $module $Stage
-  $module = Join-Path $Stage "kirari_backend_tensorrt.dll"
+  $module = Join-Path $Stage "kirari_backend_cuda.dll"
   pwsh (Join-Path $PSScriptRoot "windows/cuda-imports.ps1") $module $Stage
   if ($LASTEXITCODE -ne 0) { throw "importations du module CUDA refusées" }
   $CudaCheck = @()

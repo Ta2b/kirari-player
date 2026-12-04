@@ -21,7 +21,7 @@
 #include "gpu/nvidia/nets/span/net.h"
 #include "gpu/nvidia/nets/span/ref.h"
 #include "gpu/nvidia/sched/span_timing.h"
-#include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/backend.h"
 #include "gpu/span_fp8/derive.h"
 #include "gpu/span_fp8/metrics.h"
 #include "gpu/span_fp8/package.h"
@@ -207,7 +207,7 @@ std::expected<void, Refusal> TensorRtBackend::enqueue_span_fp8(SpanFp8Engine& en
 //   plus vite (C02-03).
 //
 // La référence est le SPAN en FP16 par les convolutions CUTLASS : ses tenseurs intermédiaires sont ceux des
-// noyaux FP8. Le test caché [.span_derive] (tests/unit/backend_tensorrt/span_derive_test.cpp) et l'outil
+// noyaux FP8. Le test caché [.span_derive] (tests/unit/backend_cuda/span_derive_test.cpp) et l'outil
 // kirari_span_fp8_run comparent les deux.
 
 namespace kirari::gpu::cuda {

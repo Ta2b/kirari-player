@@ -19,8 +19,8 @@ TEST_CASE("RIFE Vulkan stable : seulement le réseau image, sans changer les cho
           "[app][rife_fused]") {
   CHECK(rife_image_required(false, "vulkan"));
   CHECK(rife_image_required(true, "vulkan"));
-  CHECK_FALSE(rife_image_required(false, "tensorrt"));
-  CHECK(rife_image_required(true, "tensorrt"));
+  CHECK_FALSE(rife_image_required(false, "cuda"));
+  CHECK(rife_image_required(true, "cuda"));
   CHECK_FALSE(rife_image_required(false, "autre"));
 }
 

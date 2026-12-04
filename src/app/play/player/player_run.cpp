@@ -247,7 +247,7 @@ void mask_before_teardown(Player& p, bool closing, bool reopening) {
 // l'écran le demandent.
 UpscaleSetup graded(UpscaleSetup setup, const ChainEngines& c, Player& p) {
   if (!setup.slots.empty()) {
-    setup.grader = p.screen.source_grader(c.backend_name == "tensorrt", fps_of(p.video.frame_rate),
+    setup.grader = p.screen.source_grader(c.backend_name == "cuda", fps_of(p.video.frame_rate),
                                           setup.slots.front().generation);
   }
   return setup;
@@ -367,7 +367,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
                                            ? RingFormat::Rgb10a2Unorm
                                            : RingFormat::Rgba16Unorm;
         auto slots = out.create_ring(sized.width * factor, sized.height * factor, c.opened.shape.ring,
-                                     c.backend_name == "tensorrt", ring_format);
+                                     c.backend_name == "cuda", ring_format);
         if (!slots) {
           stage_refused = true;
           return std::unexpected(std::move(slots.error()));

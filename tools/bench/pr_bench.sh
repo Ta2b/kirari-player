@@ -23,7 +23,7 @@ NAME=$(echo "$REF" | tr '/:' '__')
 OUT=${KIRARI_BENCH_OUT:-$HOME/kirari-reports/pr-bench}/$NAME
 mkdir -p "$OUT"
 APP=$BUILD/src/app
-MOD=$BUILD/src/gpu/nvidia/kirari_backend_tensorrt.so
+MOD=$BUILD/src/gpu/nvidia/kirari_backend_cuda.so
 
 build() {  # build SIDE REF : construit REF et range le lecteur et le module dans $OUT/SIDE
   local side=$1 ref=$2
@@ -37,15 +37,15 @@ build() {  # build SIDE REF : construit REF et range le lecteur et le module dan
   git -C "$TREE" rev-parse --short HEAD > "$OUT/$side.sha"
   # Les copies d'un côté précédent sont plus récentes que les sources : sans elles, ninja relie bien ce côté-ci.
   rm -f "$APP/kirari" "$MOD"
-  cmake --build "$BUILD" --target kirari kirari_backend_tensorrt -j 8 > "$OUT/$side.build.log" 2>&1
+  cmake --build "$BUILD" --target kirari kirari_backend_cuda -j 8 > "$OUT/$side.build.log" 2>&1
   mkdir -p "$OUT/$side"
   cp "$APP/kirari" "$OUT/$side/kirari"
-  cp "$MOD" "$OUT/$side/kirari_backend_tensorrt.so"
+  cp "$MOD" "$OUT/$side/kirari_backend_cuda.so"
 }
 
 install() {  # install SIDE : le lecteur et le module de ce côté à leur place dans l'arbre de construction
   cp "$OUT/$1/kirari" "$APP/kirari"
-  cp "$OUT/$1/kirari_backend_tensorrt.so" "$MOD"
+  cp "$OUT/$1/kirari_backend_cuda.so" "$MOD"
 }
 
 data() {  # data TAG : une copie neuve des réglages (le lecteur réécrit play.toml)

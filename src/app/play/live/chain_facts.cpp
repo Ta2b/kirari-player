@@ -53,7 +53,7 @@ void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output
 
 std::vector<media::HwApi> decoder_attempts(std::string_view backend, bool shared_vulkan,
                                            [[maybe_unused]] bool nvidia_gpu) {
-  if (backend == "tensorrt") return {media::HwApi::Cuda, media::HwApi::Software};
+  if (backend == "cuda") return {media::HwApi::Cuda, media::HwApi::Software};
   std::vector<media::HwApi> attempts;
 #if defined(__APPLE__)
   // Le bloc média de la puce : MoltenVK n'offre pas Vulkan Video.
@@ -74,7 +74,7 @@ std::vector<media::HwApi> decoder_attempts(std::string_view backend, bool shared
 
 media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice& render,
                                       const media::HwDeviceSource* shared, HeldExtras extras) {
-  const bool tensorrt = backend == "tensorrt";
+  const bool tensorrt = backend == "cuda";
   return {.attempts = decoder_attempts(backend, shared != nullptr, render.vendor() == GpuVendor::Nvidia),
           .render_device = render.uuid,
           .render_luid = render.luid,
