@@ -29,6 +29,7 @@
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/screen/windows_hdr.h"
+#include "app/play/session/discord_presence.h"
 #include "app/play/session/theme_finder.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/update_thread.h"
@@ -175,12 +176,16 @@ struct Player {
   // B08-12 : les moteurs que prepare_engine a chargés pour la préparation en cours (ChainEngines les
   // reprend).
   std::vector<LoadedEngine> loaded_engines;
+  // La série de la vidéo en cours sur AniList (series_lookup.h), que partagent les génériques en ligne et
+  // Discord : remplacée à la vidéo suivante ; nulle quand aucun des deux ne la veut.
+  std::shared_ptr<SeriesLookup> series;
   // L'opening et l'ending de la vidéo en cours cherchés en fond (theme_finder.h) : survit aux réouvertures
   // de sa chaîne, remplacé à la vidéo suivante. Nul : rien à chercher (chapitres de générique, réglage
   // coupé).
   std::unique_ptr<ThemeFinder> themes;
   std::optional<std::filesystem::path>
       theme_neighbour;          // l'épisode à comparer : le suivant, sinon le précédent
+  DiscordPresence discord;      // l'épisode montré sur Discord, si le réglage le veut (lot 9)
   ScreenshotSaver screenshots;  // les captures d'écran écrites en fond (touche s)
   WindowsHdr windows_hdr;       // le HDR de Windows allumé le temps de la lecture, rendu à la fin (lot 7)
 };

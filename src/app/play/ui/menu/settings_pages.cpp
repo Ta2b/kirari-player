@@ -137,8 +137,8 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
   panel::end_boxes();
 }
 
-// En Avancé, ce qui passe par Internet, toujours désactivé par défaut : les génériques demandés en ligne
-// quand les chapitres et la comparaison d'épisodes ne suffisent pas.
+// En Avancé, ce qui passe par Internet ou se montre ailleurs, toujours désactivé par défaut : les génériques
+// demandés en ligne quand les chapitres et la comparaison d'épisodes ne suffisent pas, l'activité Discord.
 void internet_section(PlaySettings& d) {
   section(i18n::tr("Internet"));
   panel::check(
@@ -155,6 +155,13 @@ void internet_section(PlaySettings& d) {
            "series from AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the "
            "series title (to AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. "
            "Off by default because it uses the Internet.")});
+  panel::check(
+      i18n::tr("Show on Discord what I watch"), d.discord, kDefaults.discord,
+      {.body = i18n::tr(
+           "Your Discord friends see \"Watching Kirari\", the series and the episode, with the time left. "
+           "The series name comes from AniList (the title read from the file name goes there), else from "
+           "the file name. The Discord app must run on this computer; it is found again when it starts "
+           "later. Off by default because your friends see it.")});
 }
 
 bool reset_section(PlaySettings& draft) {
