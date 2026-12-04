@@ -29,6 +29,8 @@ constexpr std::array kPlayer{
     Entry{"Next episode", "Épisode suivant"},
     Entry{"Screenshot saved in {}", "Capture enregistrée dans {}"},
     Entry{"Screenshot failed (see the log)", "Capture impossible (voir le journal)"},
+    Entry{"Screenshot skipped: the previous ones are still being saved",
+          "Capture laissée : les précédentes s'enregistrent encore"},
     Entry{"Starts in {}", "Commence dans {}"},
     Entry{"Play now", "Lire maintenant"},
     Entry{"Watch credits", "Voir le générique"},
