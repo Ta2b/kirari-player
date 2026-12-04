@@ -90,7 +90,7 @@ endif()
 add_library(kirari_backend_tensorrt MODULE
   nets/drba/guard.cpp nets/drba/engine.cpp nets/drba/native.cpp entry.cpp sched/graphs.cpp nets/gmflow/pair_flow_net.cpp nets/gmflow/transformer_net.cpp nets/gmfss/engine.cpp verdict/gmfss_fused_trial.cpp nets/gmfss/pair_engine.cpp verdict/gmfss_pair_trial.cpp verdict/gmfss_trial.cpp sched/gpu_timing.cpp io/host_upload.cpp io/ring_slot.cpp nets/rife/engine.cpp nets/rife/native.cpp
   verdict/rife_native_trial.cpp
-  io/ingest_chroma.cpp trt/activations.cpp verdict/span_fp8_check.cpp nets/span/engine.cpp tensorrt_backend.cpp io/export.cpp io/kernel_ops.cpp
+  io/ingest_chroma.cpp sched/activations.cpp verdict/span_fp8_check.cpp nets/span/engine.cpp tensorrt_backend.cpp io/export.cpp io/kernel_ops.cpp
   nets/gmfss/backend.cpp nets/gmfss/backend_fused.cpp nets/gmfss/backend_pair.cpp sched/tensorrt_lanes.cpp nets/drba/backend.cpp nets/rife/backend.cpp nets/span/backend.cpp nets/artcnn/backend.cpp nets/artcnn/engine.cpp
   sched/span_timing.cpp io/stats.cpp nets/tfix/tensorrt_tfix_fused.cpp kernels/warp/tensorrt_warp.cpp nets/tfix/tfix_fused_engine.cpp nets/tfix/tfix_fused_native.cpp
   trt/engine.cpp trt/build_in_process.cpp)

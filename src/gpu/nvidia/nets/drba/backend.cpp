@@ -1,10 +1,9 @@
-// DistilDRBA fusionné dans le backend TensorRT (kernels/spec/drba_fused.h) : « construire » un manifeste
-// « .drbafused » lance trtexec sur chacun des quatre morceaux qu'il nomme ; « charger » les charge ensemble
-// et fait un essai de toute la chaîne. Tout refus ici fait reprendre la chaîne sur le moteur DistilDRBA
-// entier (chain_setup.cpp) : l'ONNX d'origine n'est jamais touché.
+// DistilDRBA fusionné dans le backend CUDA (kernels/spec/drba_fused.h) : « construire » un manifeste
+// « .drbafused » rend un artefact sans rien construire ; « charger » relit les poids des quatre morceaux qu'il
+// nomme dans nos noyaux. Un refus ici fait passer la chaîne sur Vulkan (chain_setup.cpp) : l'ONNX d'origine
+// n'est jamais touché.
 #include <algorithm>
 #include <array>
-#include <cstdlib>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -14,11 +13,9 @@
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/drba/engine.h"
 #include "gpu/nvidia/tensorrt_backend.h"
-#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "prepare/drba_split.h"
 #include "prepare/model_source.h"
 #include "prepare/rife_native.h"
-#include "prepare/sha256.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -58,36 +55,6 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::
   return result;
 }
 
-RifeNativePiece native_tail_recipe(const std::filesystem::path& artifact, const DrbaFusedKey& key) {
-  if (key.height != 1088 || key.width != 1920 || key.plan.tail != 4) return {};
-  const char* setting = std::getenv("KIRARI_AB_DRBA_NATIVE_TAIL");  // env: banc
-  if (setting != nullptr && std::string_view(setting) == "0") return {};
-  std::ifstream file(artifact, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  auto manifest = prepare::parse_drba_manifest(text);
-  if (!manifest || manifest->pieces.empty()) return {};
-  const auto path = artifact.parent_path() / core::path_from_utf8(manifest->pieces.back());
-  const auto bytes = prepare::read_onnx_bytes(path);
-  if (!bytes) return {};
-  // Le dernier bloc de distil_drba_v2_lite en 1920×1088, reconnu à sa structure (109 canaux en entrée, 52 en
-  // sortie) : l'empreinte de ses octets changeait dès que la découpe réécrivait le même graphe autrement.
-  auto layers = prepare::rife_native_layers(*bytes);
-  if (!layers || !prepare::rife_native_check(*layers, 109, 52)) return {};
-  RifeNativePiece native;
-  native.reserve(layers->size());
-  for (auto& layer : *layers) {
-    native.push_back({.transposed = layer.transposed,
-                      .cin = layer.cin,
-                      .cout = layer.cout,
-                      .stride = layer.stride,
-                      .weights = std::move(layer.weights),
-                      .bias = std::move(layer.bias),
-                      .slope = std::move(layer.slope),
-                      .scale = std::move(layer.scale)});
-  }
-  return native;
-}
-
 std::expected<Artifact, Refusal> direct_artifact(const ModelSpec& model,
                                                  const prepare::DrbaFusedManifest& manifest,
                                                  const Progress& progress) {
@@ -120,80 +87,22 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_drba_fused(const ModelSp
                               "demandée {}",
                               h, w, shape_text(shapes)));
   }
-  if (rife_cuda_direct_) return direct_artifact(model, *manifest, progress);
-  // Un plan importé ou construit doit respecter le contrat exact de sa pièce, y compris le rangement.
-  const auto make_check = [this](ModelSpec piece, std::string input_name, DrbaPieceContract contract) {
-    return make_single_piece_check(
-        std::move(piece), std::move(input_name), "DistilDRBA",
-        [contract](const TrtEngine& engine) { return drba_piece_matches(engine, contract); });
-  };
-  const auto config = trtexec_config();
-  const bool measured_hwc8 =
-      h == 1088 && w == 1920 && manifest->plan.tail == 4 && properties_.major == 8 && properties_.minor == 9;
-  const std::filesystem::path folder = model.onnx_path.parent_path();
-  const std::size_t count = manifest->pieces.size();
-  DrbaFusedKey key{.height = h, .width = w, .plan = manifest->plan};
-  for (std::size_t i = 0; i < count; ++i) {
-    const std::filesystem::path onnx =
-        folder / core::path_from_utf8(manifest->pieces[i]);  // noms en UTF-8 (A04-04)
-    auto sha = prepare::sha256_file_known(onnx);
-    if (!sha) return std::unexpected(std::move(sha.error()));
-    const ModelSpec piece{
-        .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
-    const auto planar = drba_piece_contract(key, i, false);
-    const auto& input = planar.input;
-    // La progression de la chaîne : le morceau i occupe le i-ième quart.
-    Progress part{.report =
-                      [&progress, i, count](float fraction, const std::string& stage) {
-                        if (!progress.report) return;
-                        progress.report((static_cast<float>(i) + fraction) / static_cast<float>(count),
-                                        std::format("DistilDRBA fusionné {}/{} : {}", i + 1, count, stage));
-                      },
-                  .stop = progress.stop};
-    const ShapeSet fixed{.min = input, .opt = input, .max = input};
-    const bool packed_tail = measured_hwc8 && i + 1 == count;
-    auto piece_config = config;
-    piece_config.hwc8_io = packed_tail;
-    const auto contract = drba_piece_contract(key, i, packed_tail);
-    const auto check = make_check(piece, piece_config.input_name, contract);
-    auto built = prepare::TrtexecBuilder(piece_config, check, check).build(piece, fixed, part);
-    if (!built && packed_tail && !part.stop.stop_requested() && !fused_trial::fatal(built.error().code)) {
-      log(BackendLogLevel::Warn, "DistilDRBA : bloc final HWC8 refusé, essai en plans");
-      const auto planar_check = make_check(piece, config.input_name, planar);
-      built = prepare::TrtexecBuilder(config, planar_check, planar_check).build(piece, fixed, part);
-    }
-    if (!built) return std::unexpected(std::move(built.error()));
-    key.engines.push_back(core::to_utf8(built->path.filename()));
-  }
-  return Artifact{.cache_key = drba_fused_artifact_key(key), .path = model.onnx_path};
+  return direct_artifact(model, *manifest, progress);
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_drba_fused(const Artifact& artifact) {
   const std::optional<DrbaFusedKey> key = drba_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "DistilDRBA fusionné : clé d'artefact illisible");
-  const bool direct = std::ranges::all_of(key->engines, [](const auto& e) { return e == kCudaDirect; });
-  if (direct != rife_cuda_direct_)
-    return refuse(RefusalCode::GraphInvalid,
-                  "DistilDRBA : la clé de l'artefact ne correspond pas au moteur choisi");
-  if (direct) {
-    auto recipe = direct_recipe(artifact.path);
-    if (!recipe) return std::unexpected(std::move(recipe.error()));
-    auto engine =
-        DrbaFusedEngine::load_cuda(*key, arena(), *recipe, properties_.major == 8 && properties_.minor == 9);
-    if (!engine) return std::unexpected(std::move(engine.error()));
-    log(BackendLogLevel::Info,
-        std::format("DistilDRBA CUDA direct chargé : {}×{}, {}", key->width, key->height,
-                    (*engine)->generic() ? "moteur de convolution commun" : "noyaux dédiés au 1920×1088"));
-    return std::unique_ptr<Engine>(std::move(*engine));
-  }
-  const auto native_tail = drba_native_tail_ && properties_.major == 8 && properties_.minor == 9
-                               ? native_tail_recipe(artifact.path, *key)
-                               : RifeNativePiece{};
-  auto engine = DrbaFusedEngine::load(*runtime_, cache_dir_, *key, arena(), native_tail);
+  if (!std::ranges::all_of(key->engines, [](const auto& e) { return e == kCudaDirect; }))
+    return refuse(RefusalCode::FormatUnsupported, "DistilDRBA : artefact d'un moteur retiré");
+  auto recipe = direct_recipe(artifact.path);
+  if (!recipe) return std::unexpected(std::move(recipe.error()));
+  auto engine =
+      DrbaFusedEngine::load_cuda(*key, arena(), *recipe, properties_.major == 8 && properties_.minor == 9);
   if (!engine) return std::unexpected(std::move(engine.error()));
-  if (!(*engine)->tail_notice().empty()) log(BackendLogLevel::Info, (*engine)->tail_notice());
-  log(BackendLogLevel::Info, std::format("DistilDRBA fusionné chargé : {}×{}, réduction {}", key->width,
-                                         key->height, key->plan.tail));
+  log(BackendLogLevel::Info,
+      std::format("DistilDRBA CUDA direct chargé : {}×{}, {}", key->width, key->height,
+                  (*engine)->generic() ? "moteur de convolution commun" : "noyaux dédiés au 1920×1088"));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 

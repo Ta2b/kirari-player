@@ -4,10 +4,8 @@
 #include <format>
 #include <utility>
 
-#include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/drba/kernels.h"
-#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -18,78 +16,8 @@ constexpr int kLastBlock = kernels::kDrbaFusedBlocks - 1;
 
 }  // namespace
 
-DrbaPieceContract drba_piece_contract(const DrbaFusedKey& key, std::size_t piece, bool hwc8) {
-  const int h = key.height;
-  const int w = key.width;
-  const int t = key.plan.tail;
-  if (piece == 0)
-    return {.input = {.dims = {3, 3, h / t, w / t}},
-            .output = {.dims = {3, kernels::kDrbaFusedEncodeChannels, h / t, w / t}}};
-  const int b = static_cast<int>(piece) - 1;
-  const auto x = kernels::drba_fused_x(key.plan, b, h, w);
-  const auto y = kernels::drba_fused_y(key.plan, b, h, w);
-  const bool packed = hwc8 && b == kLastBlock && t == 4 && h == 1088 && w == 1920;
-  return {.input = {.dims = {1, x.channels, x.height, x.width}},
-          .output = {.dims = {1, y.channels, y.height, y.width}},
-          .input_pitch = packed ? kPackedX2 : 0,
-          .output_pitch = packed ? kPackedY2 : 0};
-}
-
-static bool drba_piece_shapes_match(const TrtEngine& engine, const DrbaPieceContract& contract) {
-  return engine.input_names().size() == 1 && engine.output_names().size() == 1 && engine.static_inputs() &&
-         engine.input_shape(0) == contract.input && engine.output_shape(0) == contract.output;
-}
-
-bool drba_piece_matches(const TrtEngine& engine, const DrbaPieceContract& contract) {
-  return drba_piece_shapes_match(engine, contract) && engine.input_pitch(0) == contract.input_pitch &&
-         engine.output_pitch(0) == contract.output_pitch;
-}
-
 DrbaFusedEngine::~DrbaFusedEngine() {
   if (zone_) zone_->drop_region(this);  // sa région ne repousse plus celles des autres moteurs fusionnés
-}
-
-std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load(
-    nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const DrbaFusedKey& key,
-    const std::shared_ptr<SharedActivations>& shared, std::span<const RifeNativeConv> native_tail) {
-  if (!shared) return refuse(RefusalCode::GraphInvalid, "DistilDRBA fusionné : zone d'activation absente");
-  if (!kernels::drba_fused_size_valid(key.plan, key.height, key.width) ||
-      key.engines.size() != static_cast<std::size_t>(kernels::kDrbaFusedBlocks) + 1)
-    return refuse(RefusalCode::GraphInvalid,
-                  "DistilDRBA fusionné : découpage ou taille que les noyaux ne prennent pas");
-  std::unique_ptr<DrbaFusedEngine> engine(new DrbaFusedEngine());
-  engine->plan_ = key.plan;
-  engine->height_ = key.height;
-  engine->width_ = key.width;
-  const int h = key.height;
-  const int w = key.width;
-  if (h == 1088 && w == 1920) {
-    int device = 0, major = 0, minor = 0;
-    engine->ada_1080p_ =
-        cudaGetDevice(&device) == cudaSuccess &&
-        cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) == cudaSuccess &&
-        cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device) == cudaSuccess &&
-        major == 8 && minor == 9;
-  }
-  std::int64_t activation = 0;
-
-  auto encode = TrtEngine::load(runtime, cache_dir / core::path_from_utf8(key.engines[0]), shared);
-  if (!encode) return std::unexpected(std::move(encode.error()));
-  const bool encode_ok = drba_piece_matches(**encode, drba_piece_contract(key, 0, false));
-  if (!encode_ok)
-    return refuse(RefusalCode::ShapeInvalid, "DistilDRBA fusionné : moteur d'encodage de forme inattendue");
-  activation = std::max(activation, (*encode)->activation_bytes());
-  engine->encode_ = std::move(*encode);
-  auto blocks = engine->load_blocks(runtime, cache_dir, key, shared);
-  if (!blocks) return std::unexpected(std::move(blocks.error()));
-  activation = std::max(activation, *blocks);
-  engine->set_layout();
-  engine->own_activation_ = activation;
-  engine->scratch_offset_ = engine->scratch_offset_for(*shared);
-  if (auto ok = engine->use_zone(shared); !ok) return std::unexpected(std::move(ok.error()));
-
-  if (auto ok = engine->check_loaded(shared, native_tail); !ok) return std::unexpected(std::move(ok.error()));
-  return engine;
 }
 
 void DrbaFusedEngine::set_layout() {
@@ -205,8 +133,8 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_g
   return engine;
 }
 
-// Les trois images réduites, une à une : l'encodeur commun écrit 16 canaux par pixel, remis en plans là où
-// l'encodeur de TensorRT les écrit ; drba_post fait ensuite les échelles 1/2 et 1/4.
+// Les trois images réduites, une à une : l'encodeur commun écrit 16 canaux par pixel, remis en plans à leur
+// place dans X_2 ; drba_post fait ensuite les échelles 1/2 et 1/4.
 std::expected<void, Refusal> DrbaFusedEngine::encode_generic(cudaStream_t stream, std::byte* base) {
   const int t = plan_.tail, eh = height_ / t, ew = width_ / t;
   const std::size_t plane = static_cast<std::size_t>(eh) * static_cast<std::size_t>(ew) * 2U;
@@ -256,115 +184,11 @@ std::expected<void, Refusal> DrbaFusedEngine::block_generic(cudaStream_t stream,
                     "drba_pixels_to_planes<<<>>>");
 }
 
-std::expected<std::int64_t, Refusal> DrbaFusedEngine::load_blocks(
-    nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const DrbaFusedKey& key,
-    const std::shared_ptr<SharedActivations>& shared) {
-  const int t = key.plan.tail;
-  std::int64_t activation = 0;
-  for (int b = 0; b < kernels::kDrbaFusedBlocks; ++b) {
-    auto block = TrtEngine::load(
-        runtime, cache_dir / core::path_from_utf8(key.engines[static_cast<std::size_t>(b) + 1]), shared);
-    if (!block) return std::unexpected(std::move(block.error()));
-    const auto piece = static_cast<std::size_t>(b) + 1;
-    const auto planar = drba_piece_contract(key, piece, false);
-    const bool ok = drba_piece_shapes_match(**block, planar);
-    if (!ok)
-      return refuse(RefusalCode::ShapeInvalid,
-                    std::format("DistilDRBA fusionné : moteur du bloc {} de forme inattendue", b));
-    const bool packed = b == kLastBlock && t == 4 && ada_1080p_ &&
-                        drba_piece_matches(**block, drba_piece_contract(key, piece, true));
-    if (!packed && !drba_piece_matches(**block, planar)) {
-      return refuse(RefusalCode::FormatUnsupported,
-                    std::format("DistilDRBA fusionné : rangement inattendu du bloc {}", b));
-    }
-    packed_tail_ |= packed;
-    activation = std::max(activation, (*block)->activation_bytes());
-    blocks_[static_cast<std::size_t>(b)] = std::move(*block);
-  }
-  return activation;
-}
-
-std::expected<void, Refusal> DrbaFusedEngine::check_loaded(const std::shared_ptr<SharedActivations>& shared,
-                                                           std::span<const RifeNativeConv> native_tail) {
-  const int h = height_;
-  const int w = width_;
-  // Une paire de zéros trois fois par toute la chaîne, sur un flux à part : exécution à froid, capture,
-  // rejeu.
-  const std::size_t in_bytes = std::size_t{kernels::kDrbaFusedInputPlanes} * static_cast<std::size_t>(h) *
-                               static_cast<std::size_t>(w) * 2U;
-  // Cinq plans : l'image (trois) pour la variante image, le flot (quatre) et le masque (un) pour la variante
-  // mouvement.
-  const std::size_t plane_bytes = static_cast<std::size_t>(h) * static_cast<std::size_t>(w) * 2U;
-  const std::size_t out_bytes = std::size_t{5} * plane_bytes;
-  FusedScratch scratch;
-  void*& scratch_input01 = scratch.buffers[0];
-  void*& scratch_input12 = scratch.buffers[1];
-  void*& scratch_output = scratch.buffers[2];
-  const auto failed = [](cudaError_t error, const char* step) {
-    return std::unexpected(
-        trial_cuda_refusal(error, std::format("DistilDRBA fusionné : essai au chargement ({})", step)));
-  };
-  for (void** buffer : {&scratch_input01, &scratch_input12}) {
-    if (cudaError_t e = cudaMalloc(buffer, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
-    if (cudaError_t e = cudaMemset(*buffer, 0, in_bytes); e != cudaSuccess) return failed(e, "cudaMemset");
-  }
-  if (cudaError_t e = cudaMalloc(&scratch_output, out_bytes); e != cudaSuccess)
-    return failed(e, "cudaMalloc");
-  if (cudaError_t e = cudaMemset(scratch_output, 0, out_bytes); e != cudaSuccess)
-    return failed(e, "cudaMemset");
-  if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
-    return failed(e, "cudaStreamCreate");
-  // L'essai écrit dans la zone d'activation partagée de la voie, sur un flux à lui : le travail encore
-  // en vol sur les voies (SPAN, un autre moteur) finit avant (A03-05). enqueue déclare ce qu'il y écrit :
-  // un autre moteur qui y gardait ses tampons les refait.
-  if (auto ok = drain_trial_device("DistilDRBA fusionné : fin des voies avant essai"); !ok) return ok;
-  if (packed_tail_ && !native_tail.empty()) {
-    auto trial = try_native_tail(scratch.stream, shared, native_tail);
-    if (!trial && fused_trial::fatal(trial.error().code)) return std::unexpected(std::move(trial.error()));
-    tail_notice_ = trial ? std::move(*trial) : std::move(trial.error().detail);
-  }
-  const auto out = reinterpret_cast<std::uintptr_t>(scratch_output);
-  const Tensor inputs[]{fused_tensor(reinterpret_cast<std::uintptr_t>(scratch_input01), 0,
-                                     kernels::kDrbaFusedInputPlanes, h, w),
-                        fused_tensor(reinterpret_cast<std::uintptr_t>(scratch_input12), 0,
-                                     kernels::kDrbaFusedInputPlanes, h, w)};
-  const Tensor image[]{fused_tensor(out, 0, 3, h, w)};
-  const Tensor motion[]{fused_tensor(out, 0, 4, h, w), fused_tensor(out + 4U * plane_bytes, 0, 1, h, w)};
-  // Les deux variantes, chacune exécutée, capturée et rejouée (C03-06) : l'appelant choisit la sienne à
-  // chaque appel (le warp après SPAN prend le flot et le masque), un noyau qui ne tourne pas se voit ici.
-  for (const std::span<const Tensor> outputs :
-       {std::span<const Tensor>(image), std::span<const Tensor>(motion)}) {
-    for (int pass = 0; pass < 3; ++pass) {
-      auto queued = enqueue(scratch.stream, shared, inputs, outputs);
-      auto checked = fused_trial::finish_outcome(
-          std::move(queued), drain_trial(scratch.stream, "DistilDRBA fusionné : fin de l'essai"));
-      if (!checked) return checked;
-    }
-  }
-  if (tail_) {
-    const auto trial = verify_glue(scratch.stream, shared, inputs, motion);
-    if (!trial && fused_trial::fatal(trial.error().code)) return std::unexpected(trial.error());
-    tail_notice_ += cold_glue_  ? ", colles froide et chaude exactes XOR"
-                    : hot_xor_  ? ", colle chaude exacte XOR"
-                    : hot_glue_ ? ", colle chaude exacte"
-                                : ", colle chaude écartée";
-  }
-  // Une capture refusée pendant l'essai laisse la chaîne tourner sans graphe : ce n'est pas un refus. Les
-  // graphes de l'essai, sur des adresses qui disparaissent, ne servent plus ; les séries d'échecs repartent
-  // de zéro, et sa notice part avec eux. Ce que l'essai a gardé dans la zone (D6) désignait ses tampons,
-  // libérés au retour : une paire de la chaîne allouée à la même adresse ne doit pas le reprendre.
-  graphs_.clear();
-  static_cast<void>(graphs_.take_notice());
-  kept_.reset();
-  times_only_next_ = false;
-  return {};
-}
-
 std::size_t DrbaFusedEngine::scratch_offset_for(SharedActivations& zone) {
   // Sa propre région, au-dessus des activations et des régions des autres moteurs fusionnés de la zone :
   // RIFE plein et RIFE demi-taille (échelle par paire) ne s'effacent plus l'un l'autre leur encodage gardé.
   return static_cast<std::size_t>(
-      zone.region_offset(this, own_activation_, static_cast<std::int64_t>(layout_.bytes)));
+      zone.region_offset(this, 0, static_cast<std::int64_t>(layout_.bytes)));
 }
 
 std::expected<void, Refusal> DrbaFusedEngine::follow_zone(const std::shared_ptr<SharedActivations>& arena) {
@@ -396,7 +220,6 @@ std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
   const int w = width_;
   const int t = plan_.tail;
   auto* base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
-  const auto at = [base](std::size_t offset) { return reinterpret_cast<std::uintptr_t>(base + offset); };
   const auto at_ptr = [base](std::size_t offset) { return static_cast<void*>(base + offset); };
   const void* const pair01 = fused_address(inputs[0]);
   const void* const pair12 = fused_address(inputs[1]);
@@ -424,36 +247,13 @@ std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
     const std::size_t enc_plane = static_cast<std::size_t>(h / t) * static_cast<std::size_t>(w / t);
     if (generic_) {
       if (auto ok = encode_generic(stream, base); !ok) return ok;
-    } else if (cuda_encode_) {
+    } else {
       const auto offset = kernels::kDrbaFusedImagePlanes * enc_plane * 2U;
       if (auto ok = cuda_check(
               cuda_encode_->enqueue(stream, at_ptr(layout_.x[2]), at_ptr(layout_.x[2] + offset),
                                     at_ptr(layout_.x[1] + offset / 4U), at_ptr(layout_.x[0] + offset / 16U),
                                     at_ptr(cuda_encode_offset_)),
               "DistilDRBA CUDA direct : encodeur");
-          !ok)
-        return ok;
-    } else {
-      const Tensor images = fused_tensor(at(layout_.x[2]), 0, 3, h / t, w / t, 3);
-      const Tensor encoded = fused_tensor(at(layout_.x[2]), kernels::kDrbaFusedImagePlanes * enc_plane * 2U,
-                                          kernels::kDrbaFusedEncodeChannels, h / t, w / t, 3);
-      if (auto ok = encode_->enqueue_plain(stream, arena, std::span(&images, 1), std::span(&encoded, 1)); !ok)
-        return ok;
-      if (auto ok = cuda_check(launch_drba_post({.enc_height = h / t,
-                                                 .enc_width = w / t,
-                                                 .x2 = at_ptr(layout_.x[2]),
-                                                 .x1 = at_ptr(layout_.x[1]),
-                                                 .x0 = at_ptr(layout_.x[0])},
-                                                stream),
-                               "drba_post<<<>>>");
-          !ok)
-        return ok;
-    }
-    // Le dernier bloc natif lit directement les plans fixes à la sortie de l'encodeur.
-    if (packed_tail_ && !tail_) {
-      if (auto ok = cuda_check(
-              launch_drba_pack_x2(at_ptr(layout_.x[kLastBlock]), at_ptr(packed_x_), h / t, w / t, stream),
-              "drba_pack_x2<<<>>>");
           !ok)
         return ok;
     }
@@ -471,9 +271,7 @@ std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
                             .out = outputs.size() == 1 ? fused_address(outputs[0]) : nullptr,
                             .flow = outputs.size() == 2 ? fused_address(outputs[0]) : nullptr,
                             .mask = outputs.size() == 2 ? fused_address(outputs[1]) : nullptr,
-                            .y_pitch = tail_          ? DrbaTailNative::kOutputPitch
-                                       : packed_tail_ ? kPackedY2
-                                                      : 0,
+                            .y_pitch = tail_ ? DrbaTailNative::kOutputPitch : 0,
                             .shared_resize = ada_1080p_,
                         },
                         stream),
@@ -486,7 +284,6 @@ std::expected<void, Refusal> DrbaFusedEngine::run_blocks(cudaStream_t stream,
                                                          bool scalar_time) {
   const int h = height_, w = width_;
   auto* base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
-  const auto at = [base](std::size_t offset) { return reinterpret_cast<std::uintptr_t>(base + offset); };
   const auto at_ptr = [base](std::size_t offset) { return static_cast<void*>(base + offset); };
   DrbaGlueParams fused{};
   for (int b = 0; b < kernels::kDrbaFusedBlocks; ++b) {
@@ -502,20 +299,10 @@ std::expected<void, Refusal> DrbaFusedEngine::run_blocks(cudaStream_t stream,
     }
     if (generic_) {
       if (auto ok = block_generic(stream, base, b); !ok) return ok;
-    } else if (cuda_encode_) {
+    } else {
       if (auto ok =
               cuda_check(coarse_[i]->enqueue(stream, at_ptr(layout_.x[i]), at_ptr(layout_.y[i]), times_only),
                          "DistilDRBA CUDA direct : bloc intermédiaire");
-          !ok)
-        return ok;
-    } else {
-      const kernels::DrbaFusedDims x = kernels::drba_fused_x(plan_, b, h, w);
-      const kernels::DrbaFusedDims y = kernels::drba_fused_y(plan_, b, h, w);
-      const auto in = packed_tail_ && b == kLastBlock ? packed_x_ : layout_.x[i];
-      const Tensor block_in = fused_tensor(at(in), 0, x.channels, x.height, x.width);
-      const Tensor block_out = fused_tensor(at(layout_.y[i]), 0, y.channels, y.height, y.width);
-      if (auto ok =
-              blocks_[i]->enqueue_plain(stream, arena, std::span(&block_in, 1), std::span(&block_out, 1));
           !ok)
         return ok;
     }

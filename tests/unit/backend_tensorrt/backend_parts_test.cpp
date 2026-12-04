@@ -14,7 +14,7 @@
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
 #include "gpu/nvidia/tensorrt_backend.h"
-#include "gpu/nvidia/trt/activations.h"
+#include "gpu/nvidia/sched/activations.h"
 
 namespace {
 
