@@ -94,6 +94,37 @@ void restore_rife_interface(lower::Graph& graph) {
   }
 }
 
+// ArtCNN (tools/upscale/wrap_luma_rgb.py) : interfaces FP16, calcul en FP32 dans le fichier (le réseau
+// d'Artoriuz est en FP32). Comme TensorRT (--fp16), le moteur le calcule en FP16 : en FP32, ni float16 ni
+// matrices coopératives, 18,8 ms par 3 × 3 en 1080p sur une RTX 4070 Ti.
+bool artcnn_half(const lower::Graph& graph, const std::string& model_id, bool fp16) {
+  const auto half = [&](lower::TensorId id) { return graph.tensors[id].type == lower::DataType::F16; };
+  return fp16 && model_id.contains("ArtCNN") && !graph.inputs.empty() &&
+         std::ranges::all_of(graph.inputs, half) && std::ranges::all_of(graph.outputs, half);
+}
+
+// Les activations et les poids des Conv en float16, les Cast vers le float retournés vers le float16 (ils
+// deviennent des Cast identiques, que fold_float_casts retire) ; les autres constantes (échelles du Resize,
+// bornes du Clip, poids de la luma) gardent leur type, que les noyaux lisent tel quel.
+void demote_to_half(lower::Graph& graph) {
+  std::vector<bool> weight(graph.tensors.size(), false);
+  for (const lower::Node& node : graph.nodes) {
+    if (node.op != lower::OpKind::Conv) continue;
+    for (const lower::TensorId id : node.inputs)
+      if (id != lower::kNoTensor && graph.tensors[id].kind == lower::TensorKind::Constant) weight[id] = true;
+  }
+  for (lower::TensorId id = 0; id < graph.tensors.size(); ++id) {
+    lower::Tensor& t = graph.tensors[id];
+    if (t.type != lower::DataType::F32 || (t.kind != lower::TensorKind::Activation && !weight[id])) continue;
+    t.type = lower::DataType::F16;
+    if (weight[id]) t.value.type = lower::DataType::F16;
+  }
+  for (lower::Node& node : graph.nodes) {
+    if (auto* cast = std::get_if<lower::CastAttrs>(&node.attrs); cast && cast->to == lower::DataType::F32)
+      cast->to = lower::DataType::F16;
+  }
+}
+
 // Chaque sortie du graphe vient d'un nœud : une entrée ou une constante rendue telle quelle
 // n'a pas de noyau.
 std::expected<void, Refusal> check_interface(const lower::Graph& graph) {
@@ -119,6 +150,8 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
     if (!target.f16_storage)
       return refuse(RefusalCode::FeatureUnavailable, "RIFE : stockage 16 bits aux interfaces indisponible");
     promote_rife(graph);
+  } else if (artcnn_half(graph, model_id, fp16)) {
+    demote_to_half(graph);
   }
   // La grille des GridSample en float (DistilDRBA des premiers exports : A44-01), avant que le
   // pliage des constantes n'arrondisse sa base à travers son Cast.
