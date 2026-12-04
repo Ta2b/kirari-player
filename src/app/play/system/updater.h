@@ -116,6 +116,11 @@ std::optional<int> curl_status_line(std::string_view line);
 // Internet »… ; un fichier absent du serveur (HTTP 404) est refusé TrackUnavailable.
 Refusal curl_failure(int code, int http_status);
 
+// Les arguments de curl communs à fetch_https et query_https (web_query.h) : -q en premier (aucun .curlrc ne
+// change ce que fait curl), https seulement, redirections comprises, taille et durée bornées, puis le proxy
+// et la révocation du système (curl_system_args).
+std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_bytes, int max_seconds);
+
 // Où mène « Download page » : la page de notes de la release si elle est sous https://github.com/<repo>/,
 // sinon la page des releases du dépôt (un manifeste, ou update.toml, ne mène pas l'utilisateur ailleurs).
 std::string download_page_url(std::string_view notes_url, std::string_view repo);

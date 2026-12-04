@@ -11,6 +11,7 @@
 #include "app/play/system/json_scan.h"
 #include "app/play/system/updater.h"
 #include "app/play/system/web_query.h"
+#include "core/charconv.h"
 #include "core/log.h"
 
 namespace kirari::app::play {
@@ -26,7 +27,7 @@ constexpr std::size_t kAnswerBytes = std::size_t{1} << 20;
 int number_at(std::string_view text, std::size_t& i) {
   while (i < text.size() && text[i] == ' ') ++i;
   int value = 0;
-  const auto [end, ec] = std::from_chars(text.data() + i, text.data() + text.size(), value);
+  const auto [end, ec] = core::from_chars(text.data() + i, text.data() + text.size(), value);
   if (ec != std::errc{}) return -1;
   i = static_cast<std::size_t>(end - text.data());
   return value;
