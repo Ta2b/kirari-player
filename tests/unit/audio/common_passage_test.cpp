@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <random>
+#include <stop_token>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -83,4 +84,21 @@ TEST_CASE("un passage commun trop court n'est pas un générique", "[audio][pass
   append(second, jingle);
   append(second, notes(40.0, 4));
   CHECK_FALSE(longest_common_passage(fingerprint(first), fingerprint(second)));
+}
+
+TEST_CASE("deux silences numériques ne font pas un passage commun", "[audio][passage]") {
+  std::vector<float> first = notes(30.0, 21);
+  append(first, silence(40.0));
+  append(first, notes(30.0, 22));
+  std::vector<float> second = notes(50.0, 23);
+  append(second, silence(40.0));
+  append(second, notes(20.0, 24));
+  CHECK_FALSE(longest_common_passage(fingerprint(first), fingerprint(second)));
+}
+
+TEST_CASE("la recherche du passage commun s'arrête sur demande", "[audio][passage]") {
+  const std::vector<float> theme = notes(60.0, 7);
+  std::stop_source stop;
+  stop.request_stop();
+  CHECK_FALSE(longest_common_passage(fingerprint(theme), fingerprint(theme), {}, stop.get_token()));
 }
