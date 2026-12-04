@@ -45,7 +45,6 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
   choices.display_width = display_width(screen.window());  // un écran 21:9 se mesure à sa vraie taille
   choices.calibrated = calibrated_chain(settings_dir, choices.calibration_host);
   choices.gpu_name = machine.name;
-  choices.span_fp8 = span_fp8_default(machine.name, tensorrt);
   choices.gpus = screen.device_names();
   choices.tensor_cores = machine.tensor_cores;
   choices.luts_dir = paths::luts(paths);

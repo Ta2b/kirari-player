@@ -391,25 +391,18 @@ TEST_CASE("un préréglage restaure les traits, comme la calibration les mesure 
   CHECK(preset_chain_differs(out, moved));
 }
 
-TEST_CASE("Ada aux noyaux FP8 : le lecteur stable garde le modèle FP16 du niveau", "[auto_config]") {
-  // Ne pas promouvoir un b8f64 pour un mode FP8 qui ne fait plus partie de la lecture stable.
+TEST_CASE("Auto garde le modèle du niveau, en FP16, et le modèle d'une calibration", "[auto_config]") {
   for (const Tier tier : {Tier::Fast, Tier::Normal}) {
-    const Machine ada{.tier = tier, .display_height = 1080, .display_hz = 60.0, .span_fp8 = true};
-    const ChainSettings s = apply_preset(with(Preset::Auto), ada, k1080p24);
+    const Machine machine{.tier = tier, .display_height = 1080, .display_hz = 60.0};
+    const ChainSettings s = apply_preset(with(Preset::Auto), machine, k1080p24);
     CHECK(s.model.empty());
     CHECK(s.span_precision == PrecisionTier::Balanced);
-    CHECK(applied(Preset::Auto, tier, 1080, 60.0).model.empty());  // ailleurs, le modèle par défaut
   }
-  CHECK(level_span_model(Tier::Normal, true) == kQualitySpanModel);
   CHECK(level_span_model(Tier::Normal).empty());
   // Une calibration faite avec le modèle par défaut (vide) le garde ; un modèle nommé reste.
   CalibratedChain measured{.span = true, .rife = false, .height = 720};
-  Machine ada{.tier = Tier::Normal, .display_height = 1080, .display_hz = 60.0, .calibrated = measured};
-  ada.span_fp8 = true;
-  CHECK(apply_preset(with(Preset::Auto), ada, k1080p24).model.empty());
-  ada.span_fp8 = false;
-  CHECK(apply_preset(with(Preset::Auto), ada, k1080p24).model.empty());
-  ada.span_fp8 = true;
-  ada.calibrated->span_model = "autre.onnx";
-  CHECK(apply_preset(with(Preset::Auto), ada, k1080p24).model == "autre.onnx");
+  Machine machine{.tier = Tier::Normal, .display_height = 1080, .display_hz = 60.0, .calibrated = measured};
+  CHECK(apply_preset(with(Preset::Auto), machine, k1080p24).model.empty());
+  machine.calibrated->span_model = "autre.onnx";
+  CHECK(apply_preset(with(Preset::Auto), machine, k1080p24).model == "autre.onnx");
 }

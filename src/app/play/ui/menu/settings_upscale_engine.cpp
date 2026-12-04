@@ -87,9 +87,6 @@ int variant_of(const EngineEntry& entry, std::string_view model) {
 
 void set_model(PlaySettings& d, const SettingsChoices& choices, std::string_view model) {
   d.model = model == choices.default_model ? std::string() : std::string(model);
-  // Le FP8 n'existe que pour SPAN d'AnimeJaNai (model_choice) : ailleurs, Équilibre.
-  if (d.span_precision == PrecisionTier::Performance && upscale_engine(model) != UpscaleEngine::AnimeJaNai)
-    d.span_precision = PrecisionTier::Balanced;
 }
 
 // Le modèle que prend un moteur choisi dans la liste : celui par défaut s'il en est, sinon sa variante

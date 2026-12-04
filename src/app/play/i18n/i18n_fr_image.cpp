@@ -49,7 +49,6 @@ constexpr std::array kImageTabs{
     Entry{"GMFSS frame rate limit: {:.0f} fps.", "GMFSS est limité à {:.0f} i/s."},
     Entry{"GMFSS could not load for this video. RIFE is running instead.",
           "GMFSS n’a pas pu se charger pour cette vidéo. RIFE est utilisé à la place."},
-    Entry{"FP8", "FP8"},
     Entry{"Variant", "Variante"},
     Entry{"The lighter or finer version of the chosen engine.",
           "La version plus légère ou plus fine du moteur choisi."},

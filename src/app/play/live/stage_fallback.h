@@ -4,7 +4,7 @@
 //
 // La mémoire de la séance (StageMemory) retient chaque refus par la signature de l'étage (modèle, cran,
 // taille, moteur) : la vidéo suivante, ou une réouverture, ne relance pas une construction de 20 minutes déjà
-// refusée (A31-04). Un cran FP8 ou FP32 refusé ne fait retomber que son étage à Équilibre (A08-16) ; une
+// refusée (A31-04). Un cran Qualité refusé ne fait retomber que son étage à Équilibre (A08-16) ; une
 // annulation ne fait rien retomber du tout, elle retire l'étage annulé seul, pour la vidéo en cours (A08-01,
 // A31-05, A31-15).
 #pragma once
@@ -107,8 +107,8 @@ class StageMemory {
   std::vector<Inner> inner_;
 };
 
-// La clé d'un repli interne : ce qui a été refusé (« rife-fused », « span-variant FP8 »…), le module du
-// moteur, le modèle et la forme. Deux réouvertures de même clé construiraient le même moteur.
+// La clé d'un repli interne : ce qui a été refusé (« rife-fused », « span-variant FP32 native »…), le module
+// du moteur, le modèle et la forme. Deux réouvertures de même clé construiraient le même moteur.
 std::string inner_key(std::string_view what, std::string_view library, const std::filesystem::path& model,
                       int width, int height);
 

@@ -18,7 +18,6 @@ std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh
                                                                                  bool gmfss_supported,
                                                                                  GmfssMenuProbe probe);
 
-SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepare& span_prepare,
-                              int auto_peak, bool source_hdr = false);
+SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, bool source_hdr = false);
 
 }  // namespace kirari::app::play

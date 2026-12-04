@@ -171,8 +171,6 @@ constexpr Flag kFlags[]{
     {"--no-pose-field", &PlayOptions::pose_field, false},
     {"--no-rife-hwc8", &PlayOptions::rife_hwc8, false},
     {"--no-span-native", &PlayOptions::span_native, false},
-    {"--span-native-edges", &PlayOptions::span_native_edges, true},
-    {"--span-fp8-native-blocks", &PlayOptions::span_fp8_native_blocks, true},
     {"--no-rife-native", &PlayOptions::rife_native, false},
     {"--no-gmfss-native", &PlayOptions::gmfss_native, false},
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},
@@ -260,11 +258,8 @@ std::expected<PlayOptions, Refusal> validate_play_options(PlayOptions options) {
   if (options.registration != Registration::None && !options.file.empty()) {
     return refuse(RefusalCode::OptionUnknown, "--register and --unregister take no video file");
   }
-  if ((options.span_fp8_native_blocks || (options.model && options.model->extension() == ".span8")) &&
-      !span_package_research(options))
-    return refuse(RefusalCode::OptionUnknown,
-                  "SPAN package research requires --debug --bench-out=FILE --span-fp8-native-blocks "
-                  "--model=FILE.span8");
+  if (options.model && options.model->extension() == ".span8")
+    return refuse(RefusalCode::OptionUnknown, kSpanPackageRefusal);
   return options;  // sans fichier : l'écran d'accueil (home_screen.h)
 }
 
@@ -434,11 +429,6 @@ bool PlayOptions::was_given(std::string_view name) const {
   return std::ranges::find(given, name) != given.end();
 }
 
-bool span_package_research(const PlayOptions& options) {
-  return options.debug && options.bench_out.has_value() && options.span_fp8_native_blocks &&
-         options.was_given("--model") && options.model && options.model->extension() == ".span8";
-}
-
 // --- Lecture de « bench » et « compare » ---
 
 std::expected<BenchOptions, Refusal> parse_bench_options(std::span<const std::string_view> args) {
@@ -602,10 +592,7 @@ std::expected<std::filesystem::path, Refusal> find_model(const PlayOptions& opti
                                                          std::span<const std::filesystem::path> candidates) {
   auto found = find_file(options.model, "--model", "AnimeJaNai model", candidates);
   // La garde de sélection vaut aussi sans passer par le parseur (options internes, candidat du catalogue).
-  if (found && found->extension() == ".span8" && !span_package_research(options))
-    return refuse(RefusalCode::OptionUnknown,
-                  "SPAN package research requires --debug --bench-out=FILE --span-fp8-native-blocks "
-                  "--model=FILE.span8");
+  if (found && found->extension() == ".span8") return refuse(RefusalCode::OptionUnknown, kSpanPackageRefusal);
   return found;
 }
 

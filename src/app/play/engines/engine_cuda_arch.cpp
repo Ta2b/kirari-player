@@ -1,5 +1,5 @@
 // L'architecture CUDA du GPU (« sm89 ») : lue de nvidia-smi, sinon déduite du nom de la carte. Elle choisit
-// les fichiers tiers de NVIDIA à tirer (engine_install.cpp) et dit si le FP8 est présumé.
+// les fichiers tiers de NVIDIA à tirer (engine_install.cpp) et dit si le SPAN natif est présumé.
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -60,18 +60,9 @@ std::string cuda_arch_from_name(std::string_view gpu_name) {
   return {};
 }
 
-bool span_fp8_presumed(std::string_view gpu_name) {
-  const auto row = generation_of_arch(cuda_arch_from_name(gpu_name));
-  return row && row->span_fp8;
-}
-
 bool span_native_presumed(std::string_view gpu_name) {
   const auto row = generation_of_arch(cuda_arch_from_name(gpu_name));
   return row && row->span_native;
-}
-
-bool span_fp8_default(std::string_view gpu_name, bool tensorrt) {
-  return tensorrt && span_fp8_presumed(gpu_name);
 }
 
 std::string effective_cuda_arch(std::string_view detected, std::string_view gpu_name) {
