@@ -4,7 +4,8 @@
 // de même pas : le dépliage d'un Gather d'indices affines ; pas permutés : Transpose). OP 0 copie a ; 1 Add,
 // 2 Sub, 3 Mul, 4 Div de a et b ; 5 et 6 Where d'une condition b constante (0 ou 1) entre a et la valeur
 // scalaire (5 : la valeur où b vaut 1, 6 : a où b vaut 1) ; 7 Greater, 8 Less, 9 GreaterOrEqual, 10 Equal de a et
-// b, rendus en 0 ou 1 (le Cast qui suit la comparaison). Une invocation par élément. Références :
+// b, rendus en 0 ou 1 (le Cast qui suit la comparaison) ; 11 Not de a, 12 And de a et b, sur des booléens rangés
+// en 0 ou 1. Une invocation par élément. Références :
 // lower/op_elementwise.cpp, op_shape.cpp (Transpose, Gather), op_logic.cpp (comparaisons, Where).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
@@ -67,6 +68,10 @@ void main() {
     v = a >= b ? 1.0 : 0.0;
   } else if (OP == 10u) {
     v = a == b ? 1.0 : 0.0;
+  } else if (OP == 11u) {
+    v = a == 0.0 ? 1.0 : 0.0;
+  } else if (OP == 12u) {
+    v = a != 0.0 && b != 0.0 ? 1.0 : 0.0;
   }
   KIRARI_STORE(dst, TY, i, v)
 }
