@@ -5,6 +5,7 @@
 compile_commands.json
 *.onnx
 !tools/upscale/models/*.onnx
+!tools/span/models/*.onnx
 *.engine
 *.plan
 *.spv.inc
