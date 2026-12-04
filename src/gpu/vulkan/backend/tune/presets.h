@@ -46,6 +46,10 @@ struct PresetTable {
   std::string_view candidates;  // candidate_set() de la carte relevée
   std::uint32_t lowering = 0;   // kLoweringVersion du relevé
   std::span<const PresetEntry> entries;
+  // L'identité du relevé, pour le journal et une garde de release qui la comparerait : les versions du
+  // pilote (DeviceProfile::driver_build) et les cartes des caches sources. Ne choisit rien.
+  std::string_view driver_build;
+  std::string_view cards;
 };
 std::span<const PresetTable> preset_tables();
 
@@ -66,6 +70,10 @@ struct PresetSelection {
 };
 PresetSelection select_presets(std::span<const PresetTable> tables, GpuFamily family, DriverKind driver,
                                std::string_view candidates, std::uint32_t lowering);
+
+// Une ligne de journal : la table de la famille et celle de la voisine retenues, avec leur identité, ou
+// l'absence de table (choix par défaut, sans mesure).
+std::string describe(const PresetSelection& selection, GpuFamily family);
 
 // Les rangs d'une signature dans la table, dans son ordre, réduits à ceux qui sont parmi les candidats ;
 // des réglages illisibles sont ignorés.

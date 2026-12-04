@@ -594,6 +594,7 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
                     (trials.gmfss_folded_tail ? 0U : gpu::kDisableGmfssFoldedTail) |
                     (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
+                    (p.options.vk_autotune ? gpu::kTrialVkAutotune : 0U) |
                     (settings.fast_precision ? 0U : gpu::kStrictPrecision)};
 }
 

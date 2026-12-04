@@ -38,8 +38,9 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      qualification) ; Ampere fait (#1237, sans mesure) ; FP8 retiré partout, SPAN INT8 gardé sous Vulkan seul (#1256) ; sous Vulkan, plus de mesures de l'autotuner au chargement : tables
      pré-réglées par famille (`tune/presets.h` : trois rangs par couche, famille × pilote × candidats ×
      abaissement, voisine déduite pour Ampere, Blackwell et RDNA 3/4 ; mode sans mesure par défaut,
-     `TuneMode`, et liste courte ; `tune/presets.cpp` encore vide) à relever sur les cartes de Tatoub,
-     l'autotuner seulement sur demande (`TuneMode::Full`, que le lecteur ne sait pas encore demander), devenu un banc qui remplit ces tables (choix par couche,
+     `TuneMode`, et liste courte ; aucune table encore dans le dépôt : `tools/vk/presets/` les attend, à relever
+     sur les cartes de Tatoub ; une famille sans table mesure comme avant), l'autotuner seulement sur demande (`--vk-autotune`,
+     `TuneMode::Full`), devenu un banc qui remplit ces tables (choix par couche,
      puis les meilleures combinaisons de bout en bout) ; la garde de release refuse une
      version stable (ni bêta ni RC) dont les tables sont d'une version d'abaissement antérieure, sans test en
      CI (on les remesure sur les cartes de Tatoub) ; la méthode du réglage et du calibrage suit l'étude « Réglage automatique » (fichiers du projet,

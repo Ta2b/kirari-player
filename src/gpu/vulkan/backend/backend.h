@@ -178,6 +178,7 @@ class VulkanBackend final : public Backend {
   std::filesystem::path cache_dir_;
   std::filesystem::path pipeline_cache_file_;  // vide : sans dossier de cache
   BackendOptions options_;
+  bool remeasure_ = false;  // --vk-autotune : les artefacts en cache se reconstruisent, mesurés
   std::unique_ptr<VkContext> context_;
   std::unique_ptr<MemoryAllocator> memory_;
   std::unique_ptr<PipelineCache> pipelines_;
