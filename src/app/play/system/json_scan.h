@@ -17,6 +17,10 @@ std::optional<double> json_number(std::string_view text, std::string_view key);
 // pas) ; rien sans clé ou si la valeur n'est pas une chaîne.
 std::optional<std::string_view> json_string(std::string_view text, std::string_view key);
 
+// La même chaîne, ses échappements lus (\n, \", \uXXXX et ses paires en UTF-8) : un texte à montrer, comme
+// un titre d'AniList. Rien sans clé, si la valeur n'est pas une chaîne ou si un échappement est faux.
+std::optional<std::string> json_text(std::string_view text, std::string_view key);
+
 // L'objet JSON qui contient la position at : de l'accolade ouvrante à sa fermante (les chaînes comprises) ;
 // vide s'il n'y en a pas.
 std::string_view json_enclosing_object(std::string_view json, std::size_t at);

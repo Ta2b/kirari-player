@@ -171,6 +171,7 @@ struct PlaySettings : ChainSettings {
   bool online_themes = false;  // ce qui manque demandé à AniSkip (aniskip.h) : le titre part sur le réseau
   bool animethemes = false;    // puis retrouvé avec l'audio d'AnimeThemes (animethemes.h)
   std::string screenshot_dir;  // le dossier des captures (UTF-8, absolu) ; vide : Images/Kirari
+  bool discord = false;        // l'épisode regardé montré sur Discord (discord_presence.h), lot 9
   int audio_delay_ms = 0;
   // Décalage des sous-titres (P3.72), de séance : z et x, ou le menu ; jamais écrit dans play.toml.
   int subtitle_delay_ms = 0;
