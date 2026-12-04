@@ -139,8 +139,7 @@ TEST_CASE("Autotuner : ordre de recherche sans mesure", "[vk_backend][autotune]"
   REQUIRE(floats.size() >= 2);
   const std::uint64_t signature = net::layer_signature(graph, 0);
   const std::string cset = net::candidate_set(profile.target);
-  const net::TunerOptions tables_only{};  // le défaut : TuneMode::Tables
-  REQUIRE(tables_only.mode == net::TuneMode::Tables);
+  const net::TunerOptions tables_only{.mode = net::TuneMode::Tables};
 
   // Sans table : le candidat par défaut, sans rien chronométrer.
   {
@@ -208,8 +207,8 @@ TEST_CASE("Autotuner : table périmée ignorée, repli sur la voisine", "[vk_bac
   for (const auto& [candidates, lowering] :
        {std::pair{cset, net::kLoweringVersion - 1}, std::pair{cset + "x", net::kLoweringVersion}}) {
     const OneLayerTable stale(profile.family, signature, {*chosen}, candidates, lowering);
-    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, {},
-                         std::span(&stale.table, 1));
+    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                         net::TunerOptions{.mode = net::TuneMode::Tables}, std::span(&stale.table, 1));
     CHECK(require_value(tuner.choose(graph, 0, options, "test")) == options.front());
     CHECK(tuner.from_table() == 0);
     CHECK(tuner.defaulted() == 1);
@@ -226,7 +225,8 @@ TEST_CASE("Autotuner : table périmée ignorée, repli sur la voisine", "[vk_bac
     ranks.push_back(*low);
   ranks.push_back(*chosen);
   const OneLayerTable ada(GpuFamily::NvidiaAda, signature, ranks, cset);
-  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, ampere, {}, {}, std::span(&ada.table, 1));
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, ampere, {},
+                       net::TunerOptions{.mode = net::TuneMode::Tables}, std::span(&ada.table, 1));
   CHECK(require_value(tuner.choose(graph, 0, options, "test")) == *chosen);
   CHECK(tuner.from_neighbour() == 1);
   CHECK(tuner.timings() == 0);
@@ -234,7 +234,8 @@ TEST_CASE("Autotuner : table périmée ignorée, repli sur la voisine", "[vk_bac
   // Turing n'a pas de voisine : le défaut.
   DeviceProfile turing = profile;
   turing.family = GpuFamily::NvidiaTuring;
-  net::Autotuner alone(*rig.context, *rig.memory, *rig.pipelines, turing, {}, {}, std::span(&ada.table, 1));
+  net::Autotuner alone(*rig.context, *rig.memory, *rig.pipelines, turing, {},
+                       net::TunerOptions{.mode = net::TuneMode::Tables}, std::span(&ada.table, 1));
   CHECK(require_value(alone.choose(graph, 0, options, "test")) == options.front());
   CHECK(alone.defaulted() == 1);
 }
