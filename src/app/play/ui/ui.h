@@ -130,6 +130,15 @@ class PlayerUi {
   void begin_frame(std::int64_t now_us);
   void route_clicks(std::int64_t now_us, std::vector<Input>& actions);
   void follow_text_input();
+  // Un générique commence (credits_skip_target) : « Passer l'opening » paraît seul kSkipOfferUs, comme
+  // Netflix, puis s'efface ; la souris le fait revenir avec la barre.
+  // Vrai quand l'offre demande une image.
+  bool follow_skip_offer(std::int64_t now_us, const ControlsView& view);
+  static constexpr std::int64_t kSkipOfferUs = 8'000'000;
+  static constexpr std::int64_t kSkipFadeUs = 300'000;
+  std::optional<std::int64_t> skip_key_;  // le début du générique offert
+  std::int64_t skip_since_us_ = 0;
+  std::int64_t skip_drawn_us_ = 0;
 
   SDL_Window* window_;
   std::vector<FontFile> fonts_;  // lues par l'atlas d'ImGui tant que le contexte vit

@@ -97,6 +97,31 @@ constexpr std::array kSettingsPages{
         "désactivé sur un portable, activé sinon."},
     Entry{"Automatic", "Automatique"},
     Entry{"Autoplay next episode", "Lire l'épisode suivant"},
+    Entry{"Opening and ending", "Opening et ending"},
+    Entry{"\"Skip\" button", "Bouton « Passer »"},
+    Entry{
+        "During an opening or an ending, a button offers to skip it (o), like Netflix. It shows alone for 8 "
+        "seconds, then with the bar. Nothing is ever skipped by itself. Recommended: on.",
+        "Pendant un opening ou un ending, un bouton propose de le passer (o), comme Netflix. Il paraît seul "
+        "8 secondes, puis avec la barre. Rien n'est jamais passé tout seul. Recommandé : activé."},
+    Entry{"Find them by comparing episodes", "Les trouver en comparant les épisodes"},
+    Entry{"For a video without opening or ending chapters, the player compares the start and the end of the "
+          "episode "
+          "with the next one in the folder (or the previous one) and finds the passage they share. It takes "
+          "a few "
+          "seconds in the background, once per episode, and nothing leaves the computer. Chapters, when the "
+          "file "
+          "has them, come first. Recommended: on.",
+          "Pour une vidéo sans chapitres d'opening ou d'ending, le lecteur compare le début et la fin de "
+          "l'épisode "
+          "avec le suivant du dossier (ou le précédent) et trouve le passage qu'ils partagent. Cela prend "
+          "quelques "
+          "secondes en fond, une fois par épisode, et rien ne sort de l'ordinateur. Les chapitres du "
+          "fichier, quand "
+          "il en a, passent avant. Recommandé : activé."},
+    Entry{"This video: opening {}.", "Cette vidéo : opening {}."},
+    Entry{"This video: ending {}.", "Cette vidéo : ending {}."},
+    Entry{"This video: opening {}, ending {}.", "Cette vidéo : opening {}, ending {}."},
     Entry{"Balance", "Équilibre"},
     Entry{"Before SPAN (best quality)", "Avant SPAN (qualité maximale)"},
     Entry{"Colors", "Couleurs"},

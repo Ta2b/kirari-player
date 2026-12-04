@@ -97,6 +97,21 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
       {.body = i18n::tr("Plays the next file of the folder at the end. N: next, Shift+N: previous, O: "
                         "skip credits. Recommended: on.")});
   panel::next_box();
+  section(i18n::tr("Opening and ending"));
+  panel::check(
+      i18n::tr("\"Skip\" button"), d.skip_button, kDefaults.skip_button,
+      {.body = i18n::tr("During an opening or an ending, a button offers to skip it (o), like Netflix. It "
+                        "shows alone for 8 seconds, then with the bar. Nothing is ever skipped by itself. "
+                        "Recommended: on.")});
+  panel::check(i18n::tr("Find them by comparing episodes"), d.theme_search, kDefaults.theme_search,
+               {.body = i18n::tr(
+                    "For a video without opening or ending chapters, the player compares the start and the "
+                    "end of the episode with the next one in the folder (or the previous one) and finds the "
+                    "passage they share. It takes a few seconds in the background, once per episode, and "
+                    "nothing leaves the computer. Chapters, when the file has them, come first. Recommended: "
+                    "on.")});
+  if (!choices.themes_note.empty()) note(choices.themes_note);
+  panel::next_box();
   updates_page(d, choices.place, updates);
   panel::next_box();
   default_player_page(choices.place, system, choices.default_player_is_kirari);

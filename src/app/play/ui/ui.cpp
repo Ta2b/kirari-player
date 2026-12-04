@@ -416,6 +416,49 @@ void PlayerUi::route_clicks(std::int64_t now_us, std::vector<Input>& actions) {
 
 // --- Images de l'interface ---
 
+namespace {
+
+// « This video: opening 1:32–3:02, ending 21:02–22:32. » d'après les chapitres Opening et Ending.
+std::string themes_note(std::span<const ChapterMark> chapters, std::int64_t duration_us) {
+  std::string opening;
+  std::string ending;
+  for (std::size_t k = 0; k < chapters.size(); ++k) {
+    const ChapterKind kind = chapter_kind(chapters[k]);
+    if (kind != ChapterKind::Opening && kind != ChapterKind::Ending) continue;
+    const std::int64_t end = k + 1 < chapters.size() ? chapters[k + 1].start_us : duration_us;
+    std::string& text = kind == ChapterKind::Opening ? opening : ending;
+    if (text.empty())
+      text = format_clock(chapters[k].start_us, duration_us) + "–" + format_clock(end, duration_us);
+  }
+  if (opening.empty() && ending.empty()) return {};
+  if (ending.empty()) return i18n::tr_format("This video: opening {}.", opening);
+  if (opening.empty()) return i18n::tr_format("This video: ending {}.", ending);
+  return i18n::tr_format("This video: opening {}, ending {}.", opening, ending);
+}
+
+}  // namespace
+
+bool PlayerUi::follow_skip_offer(std::int64_t now_us, const ControlsView& view) {
+  std::optional<std::int64_t> key;
+  if (credits_skip_target(view.chapters, view.position_us, view.duration_us))
+    if (const auto here = chapter_at(view.chapters, view.position_us)) key = view.chapters[*here].start_us;
+  if (key != skip_key_) {
+    skip_key_ = key;
+    skip_since_us_ = now_us;
+    if (key) input_pending_ = true;  // l'offre paraît même barre cachée, sans attendre la souris
+  }
+  const std::int64_t age = now_us - skip_since_us_;
+  look_.skip_offer =
+      !skip_key_ || age >= kSkipOfferUs + kSkipFadeUs
+          ? 0.0F
+          : std::clamp(static_cast<float>(kSkipOfferUs + kSkipFadeUs - age) / static_cast<float>(kSkipFadeUs),
+                       0.0F, 1.0F);
+  // Barre cachée, Controls ne recompose rien : l'offre demande ses images elle-même, à ~60 Hz.
+  if (look_.skip_offer <= 0.0F || now_us - skip_drawn_us_ < kUiFrameUs) return false;
+  skip_drawn_us_ = now_us;
+  return true;
+}
+
 UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions) {
   const bool hide_cursor = controls_.cursor_hidden(now_us, view.paused);
   if (hide_cursor != cursor_hidden_) {
@@ -433,10 +476,11 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     input_pending_ = true;
   }
   if (running_.seek_previews && previews_.take_fresh()) input_pending_ = true;  // une vignette arrivée
+  const bool offer_due = follow_skip_offer(now_us, view);
   if (input_pending_) last_input_us_ = now_us;
   const bool tooltip_due = hover_waiting_ && now_us - last_input_us_ < kTooltipWindowUs;
-  if (!controls_.needs_frame(now_us, view,
-                             input_pending_ || settle_ > 0 || tooltip_due || pending_pause_us_ != 0))
+  if (!offer_due && !controls_.needs_frame(
+                        now_us, view, input_pending_ || settle_ > 0 || tooltip_due || pending_pause_us_ != 0))
     return UiFrame{.draw = draw_, .changed = false, .serial = serial_, .bottom = bottom_, .top = top_};
   settle_ = input_pending_ ? kSettleFrames : std::max(settle_ - 1, 0);
   input_pending_ = false;
@@ -446,6 +490,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   begin_frame(now_us);
   route_clicks(now_us, actions);
   look_.remaining_time = running_.remaining_time;
+  look_.skip_button = running_.skip_button;
   look_.previews = running_.seek_previews && previews_.usable() ? &previews_ : nullptr;
   ControlsView shown = view;
   shown.toast_slot = panel_.toast_slot();
@@ -453,6 +498,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   bool drawn = draw_controls(controls_, shown, look_, now_us, actions);
   if (panel_.wants_draw()) {
     refresh_choices(now_us);
+    choices_.themes_note = themes_note(view.chapters, view.duration_us);
     const SettingsPanel::Result result =
         panel_.draw(running_, choices_, look_.scale, actions, PanelBackdrop::Video);
     if (result.live) actions.emplace_back(ApplySettings{.settings = *result.live});

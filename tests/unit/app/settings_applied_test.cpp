@@ -218,6 +218,8 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"autoplay_next", [](PlaySettings& s) { s.autoplay_next = !s.autoplay_next; }},
       {"seek_previews", [](PlaySettings& s) { s.seek_previews = !s.seek_previews; }},
       {"remaining_time", [](PlaySettings& s) { s.remaining_time = !s.remaining_time; }},
+      {"skip_button", [](PlaySettings& s) { s.skip_button = !s.skip_button; }},
+      {"theme_search", [](PlaySettings& s) { s.theme_search = !s.theme_search; }},
       {"update_mode", [](PlaySettings& s) { s.update_mode = UpdateMode::Never; }},
   };
   for (const auto& [name, change] : changes) {

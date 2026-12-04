@@ -22,6 +22,8 @@ constexpr std::array kPlayer{
     Entry{"Chinese", "Chinois"},
     Entry{"Credits skipped", "Générique passé"},
     Entry{"Skip credits (o)", "Passer le générique (o)"},
+    Entry{"Skip opening (o)", "Passer l'opening (o)"},
+    Entry{"Skip ending (o)", "Passer l'ending (o)"},
     Entry{"Next: {} (N)", "Suivant : {} (N)"},
     Entry{"Next episode (N): {}", "Épisode suivant (N) : {}"},
     Entry{"Start of the episode, then the previous one (Shift+N)",
