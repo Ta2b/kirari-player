@@ -7,7 +7,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("HDR de Windows : allumé pour la lecture, rendu ensuite (lot 7)", "[windows_hdr]") {
+TEST_CASE("HDR de Windows : allumé pour la lecture, rendu ensuite", "[windows_hdr]") {
   const HdrScreen sdr{.monitor = "A", .supported = true, .active = false};
   const HdrScreen hdr{.monitor = "A", .supported = true, .active = true};
   const HdrScreen plain{.monitor = "B", .supported = false, .active = false};
