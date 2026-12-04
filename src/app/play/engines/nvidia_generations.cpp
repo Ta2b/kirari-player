@@ -17,9 +17,11 @@ constexpr std::array kRows{
     GenerationRow{.generation = NvidiaGeneration::Turing,
                   .name = "Turing (RTX 20, GTX 16)",
                   .archs = kTuring,
+                  .span_native = true,
                   .measured = "rien",
-                  .deduced = "TensorRT FP16 et les mélanges natifs fixés de l'Ada (mma m16n8k8 au lieu de "
-                             "m16n8k16) ; ni FP8, ni SPAN natif, ni GMFlow rapide (noyaux de l'Ada)"},
+                  .deduced = "TensorRT FP16, le SPAN natif FP16 et les mélanges natifs fixés de l'Ada (mma "
+                             "m16n8k8 au lieu de m16n8k16, copies synchrones au lieu de cp.async) ; ni FP8, "
+                             "ni GMFlow rapide (noyaux de l'Ada)"},
     GenerationRow{.generation = NvidiaGeneration::Ampere,
                   .name = "Ampere (RTX 30, RTX A)",
                   .archs = kAmpere,
