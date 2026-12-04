@@ -34,6 +34,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
 
+#include "app/play/system/unix_socket.h"
 #include "core/log.h"
 #include "core/thread.h"
 #include "core/utf8_path.h"
@@ -382,84 +383,7 @@ InstanceClaim claim_instance(const std::filesystem::path& /*channel_dir*/, std::
 
 // --- POSIX : socket Unix ---
 
-namespace {
-
-class Fd {
- public:
-  explicit Fd(int fd = -1) : fd_(fd) {}
-  Fd(Fd&& other) noexcept : fd_(std::exchange(other.fd_, -1)) {}
-  Fd& operator=(Fd&& other) noexcept {
-    if (this != &other) {
-      reset();
-      fd_ = std::exchange(other.fd_, -1);
-    }
-    return *this;
-  }
-  Fd(const Fd&) = delete;
-  Fd& operator=(const Fd&) = delete;
-  ~Fd() { reset(); }
-  int get() const { return fd_; }
-  explicit operator bool() const { return fd_ >= 0; }
-
- private:
-  void reset() {
-    if (fd_ >= 0) ::close(fd_);
-    fd_ = -1;
-  }
-  int fd_;
-};
-
-#ifdef MSG_NOSIGNAL
-constexpr int kNoSignal = MSG_NOSIGNAL;  // un pair parti ne tue pas le lecteur par SIGPIPE
-#else
-constexpr int kNoSignal = 0;  // macOS : SO_NOSIGPIPE sur le socket
-#endif
-
-Fd unix_socket() {
-  Fd fd(::socket(AF_UNIX, SOCK_STREAM, 0));
-  if (!fd) return fd;
-  ::fcntl(fd.get(), F_SETFD, FD_CLOEXEC);  // les enfants (banc, trtexec) n'en héritent pas
-#ifdef SO_NOSIGPIPE
-  const int on = 1;
-  ::setsockopt(fd.get(), SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
-#endif
-  return fd;
-}
-
-std::optional<sockaddr_un> socket_address(const std::filesystem::path& path) {
-  sockaddr_un address{};
-  address.sun_family = AF_UNIX;
-  const std::string text = core::to_utf8(path);
-  if (text.size() >= sizeof(address.sun_path)) {
-    // A19-10 : le lecteur marche sans instance unique, mais le journal dit pourquoi.
-    const auto log = log_channel("app");
-    log->warn("instance : chemin du socket trop long ({} octets sur {}), instance unique éteinte : {}",
-              text.size(), sizeof(address.sun_path) - 1, text);
-    return std::nullopt;
-  }
-  std::memcpy(static_cast<char*>(address.sun_path), text.c_str(), text.size() + 1);
-  return address;
-}
-
-const sockaddr* as_sockaddr(const sockaddr_un& address) {
-  return reinterpret_cast<const sockaddr*>(&address);  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-}
-
-bool wait_readable(int fd, std::chrono::milliseconds timeout) {
-  pollfd watched{.fd = fd, .events = POLLIN, .revents = 0};
-  return ::poll(&watched, 1, static_cast<int>(timeout.count())) > 0;
-}
-
-bool write_all(int fd, std::string_view text) {
-  while (!text.empty()) {
-    const ssize_t sent = ::send(fd, text.data(), text.size(), kNoSignal);
-    if (sent <= 0) return false;
-    text.remove_prefix(static_cast<std::size_t>(sent));
-  }
-  return true;
-}
-
-}  // namespace
+using namespace local_socket;  // Fd, unix_socket, socket_address… (unix_socket.h)
 
 class InstanceListener {
  public:
@@ -541,7 +465,13 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
   try {
     const std::filesystem::path path = channel_dir / "instance.sock";
     const auto address = socket_address(path);
-    if (!address) return {};
+    if (!address) {
+      // A19-10 : le lecteur marche sans instance unique, mais le journal dit pourquoi.
+      log_channel("app")->warn(
+          "instance : chemin du socket trop long ({} octets), instance unique éteinte : {}",
+          core::to_utf8(path).size(), core::to_utf8(path));
+      return {};
+    }
     // Deux lancements simultanés (A19-13) : sans verrou, le second peut trouver le socket du premier lié mais
     // pas encore à l'écoute (ECONNREFUSED), le prendre pour orphelin et le retirer. Le verrou tient de la
     // connexion à l'écoute ; il tombe avec le descripteur, même si le lecteur est tué.
