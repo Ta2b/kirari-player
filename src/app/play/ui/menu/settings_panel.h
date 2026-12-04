@@ -61,7 +61,7 @@ struct SettingsChoices {
   bool rife_available = false;      // une interpolation possible : RIFE, DistilDRBA
   // Les crans de précision (precision.h) que le poste rend : Équilibre toujours ; Performance (FP8) et
   // Qualité (FP32) selon les graphes installés.
-  TierSupport span_tiers;              // pour le modèle SPAN en cours (span_int8.h)
+  TierSupport span_tiers;              // pour le modèle SPAN en cours (span_variants.h)
   TierSupport rife_tiers;              // le graphe « _fp32 » du modèle RIFE en cours
   TierSupport drba_tiers;              // ceux de DistilDRBA
   bool distil_drba_available = false;  // le graphe de DistilDRBA

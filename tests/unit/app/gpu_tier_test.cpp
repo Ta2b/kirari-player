@@ -121,29 +121,28 @@ TEST_CASE("les décisions par famille NVIDIA, du nom à la tranche et au FP8 (A3
     const char* name;
     Tier tier;
     const char* arch;
-    bool fp8;
     bool span_fp8;
   };
   constexpr std::array kRows{
-      Row{"NVIDIA GeForce RTX 2060", Tier::Fast, "sm75", false, false},
-      Row{"NVIDIA GeForce RTX 2070 with Max-Q Design", Tier::Fast, "sm75", false, false},
-      Row{"NVIDIA GeForce RTX 2050", Tier::Economy, "sm86", false, false},
-      Row{"NVIDIA GeForce RTX 3050 Laptop GPU", Tier::Fast, "sm86", false, false},
-      Row{"NVIDIA GeForce RTX 3050 A Laptop GPU", Tier::Fast, "sm89", true, true},
-      Row{"NVIDIA GeForce RTX 3080", Tier::Normal, "sm86", false, false},
-      Row{"NVIDIA GeForce RTX 4060 Laptop GPU", Tier::Fast, "sm89", true, true},
-      Row{"NVIDIA GeForce RTX 4070 Ti", Tier::Quality, "sm89", true, true},
-      Row{"NVIDIA GeForce RTX 4090", Tier::Ultra, "sm89", true, true},
-      Row{"NVIDIA GeForce RTX 5070 Laptop GPU", Tier::Normal, "sm120", false, false},
-      Row{"NVIDIA GeForce RTX 5090", Tier::Ultra, "sm120", false, false},
-      Row{"NVIDIA RTX A2000", Tier::Fast, "sm86", false, false},
-      Row{"NVIDIA RTX 4000 Ada Generation", Tier::Normal, "sm89", true, true},
-      Row{"NVIDIA RTX PRO 6000 Blackwell Workstation Edition", Tier::Ultra, "sm120", false, false},
-      Row{"NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition", Tier::Ultra, "sm120", false, false},
-      Row{"NVIDIA RTX PRO 4000 Blackwell", Tier::Quality, "sm120", false, false},
-      Row{"NVIDIA RTX PRO 2000 Blackwell", Tier::Normal, "sm120", false, false},
-      Row{"NVIDIA RTX PRO 5000 Blackwell Generation Laptop GPU", Tier::Quality, "sm120", false, false},
-      Row{"NVIDIA RTX PRO 1000 Blackwell Generation Laptop GPU", Tier::Fast, "sm120", false, false},
+      Row{"NVIDIA GeForce RTX 2060", Tier::Fast, "sm75", false},
+      Row{"NVIDIA GeForce RTX 2070 with Max-Q Design", Tier::Fast, "sm75", false},
+      Row{"NVIDIA GeForce RTX 2050", Tier::Economy, "sm86", false},
+      Row{"NVIDIA GeForce RTX 3050 Laptop GPU", Tier::Fast, "sm86", false},
+      Row{"NVIDIA GeForce RTX 3050 A Laptop GPU", Tier::Fast, "sm89", true},
+      Row{"NVIDIA GeForce RTX 3080", Tier::Normal, "sm86", false},
+      Row{"NVIDIA GeForce RTX 4060 Laptop GPU", Tier::Fast, "sm89", true},
+      Row{"NVIDIA GeForce RTX 4070 Ti", Tier::Quality, "sm89", true},
+      Row{"NVIDIA GeForce RTX 4090", Tier::Ultra, "sm89", true},
+      Row{"NVIDIA GeForce RTX 5070 Laptop GPU", Tier::Normal, "sm120", false},
+      Row{"NVIDIA GeForce RTX 5090", Tier::Ultra, "sm120", false},
+      Row{"NVIDIA RTX A2000", Tier::Fast, "sm86", false},
+      Row{"NVIDIA RTX 4000 Ada Generation", Tier::Normal, "sm89", true},
+      Row{"NVIDIA RTX PRO 6000 Blackwell Workstation Edition", Tier::Ultra, "sm120", false},
+      Row{"NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition", Tier::Ultra, "sm120", false},
+      Row{"NVIDIA RTX PRO 4000 Blackwell", Tier::Quality, "sm120", false},
+      Row{"NVIDIA RTX PRO 2000 Blackwell", Tier::Normal, "sm120", false},
+      Row{"NVIDIA RTX PRO 5000 Blackwell Generation Laptop GPU", Tier::Quality, "sm120", false},
+      Row{"NVIDIA RTX PRO 1000 Blackwell Generation Laptop GPU", Tier::Fast, "sm120", false},
   };
   for (const Row& row : kRows) {
     INFO(row.name);
@@ -151,7 +150,6 @@ TEST_CASE("les décisions par famille NVIDIA, du nom à la tranche et au FP8 (A3
     CHECK(estimate.matched);
     CHECK(estimate.tier == row.tier);
     CHECK(cuda_arch_from_name(row.name) == row.arch);
-    CHECK(fp8_presumed(row.name) == row.fp8);
     CHECK(span_fp8_presumed(row.name) == row.span_fp8);
   }
 }
@@ -214,7 +212,7 @@ TEST_CASE("Générations NVIDIA : une ligne par génération, seule l'Ada mesur�
   CHECK(generation_of_arch("sm120")->span_native);
   CHECK(generation_of_arch("sm86")->span_native);
   CHECK_FALSE(generation_of_arch("sm75")->span_native);
-  CHECK_FALSE(generation_of_arch("sm86")->fp8);
+  CHECK_FALSE(generation_of_arch("sm86")->span_fp8);
   CHECK_FALSE(generation_of_arch("sm61"));
 }
 
