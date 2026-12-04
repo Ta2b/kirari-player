@@ -13,7 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/utf8_path.h"
-#include "prepare/sha256.h"
+#include "onnx/sha256.h"
 
 namespace kirari::app::play {
 namespace {
@@ -72,7 +72,7 @@ TEST_CASE("SPAN INT8 : trouvé à côté du SPAN ou dans « modeles », au SHA-2
   CHECK_FALSE(int8_variant(span, derived));
 
   // Le bon fichier, livré à côté du SPAN.
-  const auto sha = kirari::prepare::sha256_file_known(span);
+  const auto sha = kirari::onnx::sha256_file_known(span);
   REQUIRE(sha);
   const std::filesystem::path shipped = span_variant_path(SpanVariantKind::Int8, span, models, *sha);
   CHECK(shipped.extension() == ".onnx");

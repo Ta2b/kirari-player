@@ -1,6 +1,6 @@
 # Les moteurs TensorRT des bancs de GMFlow natif (gmflow_mlp_banc.sh, gmflow_attention_banc.sh), à sourcer.
 #
-# Deux recettes, telles que le lecteur construit ses moteurs (prepare/trtexec_command.cpp, prepare/builder.cpp) :
+# Deux recettes, telles que le lecteur construit ses moteurs (onnx/trtexec_command.cpp, onnx/builder.cpp) :
 #  - lecteur : celle de la paire GMFSS (gpu::ModelSpec::tuned faux, app/play/live/chain_gmfss.cpp) : --stronglyTyped,
 #    niveau d'optimisation par défaut (3), sans pavage L2 (--tilingOptimizationLevel=0) ;
 #  - reglee : celle des modèles réglés (Recipe::Fp32IslandsTuned et le pavage du lecteur) : niveau 5, pavage 3.

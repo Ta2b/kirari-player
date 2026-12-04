@@ -33,7 +33,7 @@ inline BackendLogLevel level_of(spdlog::level::level_enum level) {
 // deadlock would occur »).
 inline void route_module_logs(const BackendLog& log) {
   if (!log) return;
-  // Le nom du canal en tête (« [tensorrt] … », « [prepare] … ») : le rappel du lecteur écrit tout sous son
+  // Le nom du canal en tête (« [tensorrt] … », « [onnx] … ») : le rappel du lecteur écrit tout sous son
   // canal « backend », et le journal envoyé dit sinon de quel module vient chaque ligne (B21-08).
   auto sink = std::make_shared<spdlog::sinks::callback_sink_mt>([log](const spdlog::details::log_msg& msg) {
     const std::string_view payload(msg.payload.data(), msg.payload.size());

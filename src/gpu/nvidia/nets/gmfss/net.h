@@ -15,8 +15,8 @@
 
 #include "gpu/nvidia/nets/gmfss/parts.h"
 #include "gpu/nvidia/nets/rife/net.h"
-#include "prepare/gmfss_grid.h"
-#include "prepare/gmfss_pair_grid.h"
+#include "onnx/gmfss_grid.h"
+#include "onnx/gmfss_pair_grid.h"
 
 // --- Réseau natif fusionné ---
 
@@ -40,7 +40,7 @@ class GmfssNativeNet : public GmfssNativeParts {
   // tenseurs qui vivent ensemble ne se recouvrent pas) dans une zone allouée ici ; chaque convolution est
   // réglée au banc sur stream pour les trois sommes, celles posées étant f32 partout. Rien et error rempli si
   // une convolution sort de ce que les noyaux font, ou sur une erreur CUDA (mémoire, banc).
-  static std::unique_ptr<GmfssNativeNet> create(const prepare::GmfssGrid& grid, int height, int width,
+  static std::unique_ptr<GmfssNativeNet> create(const onnx::GmfssGrid& grid, int height, int width,
                                                 cudaStream_t stream, std::string& error,
                                                 bool features_c8 = false, bool autotune = true,
                                                 std::span<const GmfssConvTuned> known = {});
@@ -71,7 +71,7 @@ class GmfssNativeNet : public GmfssNativeParts {
 
 // Le FeatureNet et le MetricNet natifs de GMFSS (--gmfss-native, docs/moteurs.md), à la place de leur
 // part du moteur TensorRT de la paire ; GMFlow et l'entrée du MetricNet restent le moteur du « flot »
-// (prepare/gmfss_pair_split.h). Les entrées et les sorties sont celles de la paire, en plans FP16, pour que
+// (onnx/gmfss_pair_split.h). Les entrées et les sorties sont celles de la paire, en plans FP16, pour que
 // les splats et la fusion les lisent comme avant. En-tête sans std::expected : il est lu par nvcc en C++20.
 //
 // Les caractéristiques d'une image ne dépendent que d'elle : le moteur peut reprendre les trois sorties
@@ -82,7 +82,7 @@ namespace kirari::gpu::cuda {
 // Les sorties du FeatureNet pour une image : feature_1 (64 plans à la taille de la fusion), source_2 (128
 // plans à la moitié) et source_3 (192 au quart).
 struct GmfssPairFeatures {
-  std::array<void*, prepare::kGmfssFeatureLevels> levels{};
+  std::array<void*, onnx::kGmfssFeatureLevels> levels{};
 };
 
 // Les mouvements motion{k}_{l} de la paire (3 plans : le flot, que le moteur du flot écrit, puis la métrique,
@@ -101,7 +101,7 @@ class GmfssPairNativeNet : public GmfssNativeParts {
   // deux réseaux, qui tournent l'un après l'autre sur un même flux ; chaque convolution est réglée au banc
   // sur stream pour les trois sommes, celles posées étant f32 partout. Rien et error rempli si une
   // convolution sort de ce que les noyaux font, ou sur une erreur CUDA (mémoire, banc).
-  static std::unique_ptr<GmfssPairNativeNet> create(const prepare::GmfssPairNets& nets, int height, int width,
+  static std::unique_ptr<GmfssPairNativeNet> create(const onnx::GmfssPairNets& nets, int height, int width,
                                                     cudaStream_t stream, std::string& error,
                                                     bool autotune = true,
                                                     std::span<const GmfssConvTuned> known = {});

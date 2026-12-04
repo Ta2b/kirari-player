@@ -41,8 +41,8 @@ std::optional<GmfssModels> find_gmfss(std::span<const std::filesystem::path> dir
 inline constexpr std::array<std::string_view, 4> kGmfssPairLevel1{"feature0_1", "feature1_1", "half0",
                                                                   "half1"};
 
-// La paire a-t-elle les sorties de kGmfssPairLevel1 ? Refus : ceux de prepare::read_onnx_bytes et
-// prepare::read_onnx_graph, GraphInvalid (export périmé : le dire et le réexporter).
+// La paire a-t-elle les sorties de kGmfssPairLevel1 ? Refus : ceux de onnx::read_onnx_bytes et
+// onnx::read_onnx_graph, GraphInvalid (export périmé : le dire et le réexporter).
 std::expected<void, Refusal> gmfss_pair_current(const std::filesystem::path& pair);
 
 // Le premier dossier dont la paire est au format 2 (gmfss_pair_current) ; une paire périmée cède la place à
@@ -76,7 +76,7 @@ class GmfssMenuProbe {
 };
 
 // Les deux graphes aux tailles fixées pour ces plans remplis, dérivés (s'ils manquent) dans dir ; les tailles
-// d'une autre vidéo s'en vont. Refus : ceux de prepare::with_fixed_dims et de derived_model.
+// d'une autre vidéo s'en vont. Refus : ceux de onnx::with_fixed_dims et de derived_model.
 std::expected<GmfssModels, Refusal> static_gmfss(const GmfssModels& models, int padded_width,
                                                  int padded_height, const std::filesystem::path& dir);
 

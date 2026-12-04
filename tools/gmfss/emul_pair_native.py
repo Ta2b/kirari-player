@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Émulation du FeatureNet et du MetricNet natifs de GMFSS (étape 4 de docs/moteurs.md) contre ONNX Runtime.
 
-Refait en PyTorch ce que font prepare/gmfss_pair_native.cpp et nets/gmfss/pair_native_net.cu, avec
+Refait en PyTorch ce que font onnx/gmfss_pair_native.cpp et nets/gmfss/pair_native_net.cu, avec
 les arrondis FP16 aux mêmes endroits que les noyaux de nets/rife/native.cuh : PReLU de l'entrée arrondi au
 chargement de la tuile, somme et biais arrondis (stage), résiduel puis PReLU de sortie arrondis (finish8), et
 pour la queue du MetricNet tanh arrondi puis × 10 arrondi, la moitié (moyenne 2 × 2) et le quart (moyenne des
 quatre pixels du centre de chaque 4 × 4) du Resize linéaire « half_pixel ». Les sommes sont en f32 (acc32).
 
 Vérifie aussi la coupe de la paire : le morceau que garde TensorRT (frames → entrée du MetricNet, flots des trois
-niveaux, half0, half1), extrait par nom comme le fait prepare/gmfss_pair_split.cpp, rend ce que rend la paire.
+niveaux, half0, half1), extrait par nom comme le fait onnx/gmfss_pair_split.cpp, rend ce que rend la paire.
 Enfin la paire native passe par les splats et la fusion (ONNX) : PSNR de l'image finale contre la paire entière.
 
     python -I tools/gmfss/emul_pair_native.py modeles/gmfss/gmfss_fortuna_union_pair.onnx \

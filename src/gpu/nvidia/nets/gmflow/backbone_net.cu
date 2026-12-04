@@ -1,5 +1,5 @@
 // Le squelette CNN de GMFlow natif (nets/gmflow/net.h) : chaque opération du plan de
-// prepare/gmflow_backbone.h devient un lancement, planifié une fois (noyau, tuile des canaux de sortie,
+// onnx/gmflow_backbone.h devient un lancement, planifié une fois (noyau, tuile des canaux de sortie,
 // grille, poids rangés pour le mma), et chaque tenseur une place dans une zone, par durée de vie : deux
 // tenseurs qui vivent ensemble ne se recouvrent pas, deux qui se suivent partagent la mémoire. Les
 // statistiques des InstanceNorm (Σx, Σx² par image et par canal, f32) ont chacune leur place, remises à zéro
@@ -115,13 +115,13 @@ namespace kirari::gpu::cuda {
 namespace {
 
 namespace gb = gmflow_backbone;
-using prepare::GmflowBackbone;
-using prepare::GmflowConv;
-using prepare::GmflowOp;
-using prepare::GmflowOpKind;
+using onnx::GmflowBackbone;
+using onnx::GmflowConv;
+using onnx::GmflowOp;
+using onnx::GmflowOpKind;
 
-static_assert(gb::kStemK == prepare::kGmflowStemK && gb::kMaxChannels == prepare::kGmflowMaxChannels);
-static_assert(prepare::kGmflowStemTaps <= gb::kStemK);
+static_assert(gb::kStemK == onnx::kGmflowStemK && gb::kMaxChannels == onnx::kGmflowMaxChannels);
+static_assert(onnx::kGmflowStemTaps <= gb::kStemK);
 
 constexpr int kImages = 2;
 constexpr int kStatsCoefficients = kImages * gb::kMaxChannels;  // la place d'une InstanceNorm
@@ -463,7 +463,7 @@ class Net final : public GmflowBackboneNet {
     const bool stem = c.kernel == 7;
     const int taps = stem ? 1 : c.kernel * c.kernel;
     const int k = stem ? gb::kStemK : c.cin;
-    const int real = stem ? prepare::kGmflowStemTaps : c.cin;
+    const int real = stem ? onnx::kGmflowStemTaps : c.cin;
     for (int tile = 0; tile < c.cout / ct; ++tile) {
       std::vector<__half> w(static_cast<std::size_t>(ct) * taps * k, __float2half_rn(0.F));
       for (int n = 0; n < ct; ++n)
@@ -520,7 +520,7 @@ class Net final : public GmflowBackboneNet {
     p.cin = stem ? gb::kStemK : c.cin;
     p.tiles = c.cout / ct;
     if (stem) {
-      p.normalize_image = b.stem_input == prepare::GmflowStemInput::kNormalizeF16;
+      p.normalize_image = b.stem_input == onnx::GmflowStemInput::kNormalizeF16;
       for (int i = 0; i < 3; ++i) {
         p.pad[i] = b.pad[static_cast<std::size_t>(i)];
         p.deviation[i] = b.deviation[static_cast<std::size_t>(i)];
@@ -581,8 +581,8 @@ class Net final : public GmflowBackboneNet {
 
 }  // namespace
 
-std::unique_ptr<GmflowBackboneNet> GmflowBackboneNet::create(const prepare::GmflowBackbone& backbone,
-                                                             int height, int width, std::string& error) {
+std::unique_ptr<GmflowBackboneNet> GmflowBackboneNet::create(const onnx::GmflowBackbone& backbone, int height,
+                                                             int width, std::string& error) {
   if (height < 32 || width < 32 || height % 32 != 0 || width % 32 != 0) {
     error = "taille des images de GMFlow : des multiples de 32 attendus";
     return nullptr;

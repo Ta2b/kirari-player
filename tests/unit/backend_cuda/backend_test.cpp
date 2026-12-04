@@ -29,7 +29,7 @@
 #include "kernels/spec/detect.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/ring_pack.h"
-#include "prepare/sha256.h"
+#include "onnx/sha256.h"
 
 namespace {
 

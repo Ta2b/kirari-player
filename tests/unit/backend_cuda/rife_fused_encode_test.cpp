@@ -20,8 +20,8 @@
 
 #include "backend_fixture.h"
 #include "gpu/nvidia/nets/rife/engine.h"
-#include "prepare/rife_split.h"
-#include "prepare/sha256.h"
+#include "onnx/rife_split.h"
+#include "onnx/sha256.h"
 
 namespace kirari::test {
 namespace {
@@ -58,10 +58,10 @@ std::vector<std::uint16_t> bytes_of(const gpu::Tensor& tensor) {
 
 std::unique_ptr<gpu::Engine> fused_engine(gpu::Backend& backend, const fs::path& onnx, const fs::path& dir,
                                           int h, int w, bool motion) {
-  const auto manifest = prepare::derive_rife_fused(
-      onnx, dir, h, w, motion ? prepare::RifeFusedOutput::Motion : prepare::RifeFusedOutput::Image);
+  const auto manifest = onnx::derive_rife_fused(
+      onnx, dir, h, w, motion ? onnx::RifeFusedOutput::Motion : onnx::RifeFusedOutput::Image);
   REQUIRE(manifest);
-  const auto sha = prepare::sha256_file(*manifest);
+  const auto sha = onnx::sha256_file(*manifest);
   REQUIRE(sha);
   const gpu::Shape shape{.dims = {1, 11, h, w}};
   gpu::Progress progress;
@@ -215,7 +215,7 @@ void kept_encoding_survives_span(const std::string& file) {
   const fs::path scratch = fs::temp_directory_path() / "kirari-rife-fused-encode-test";
   fs::create_directories(scratch);
   const std::unique_ptr<gpu::Engine> fused = fused_engine(backend, onnx, scratch, h, w, false);
-  const auto span_sha = prepare::sha256_file(span_model);
+  const auto span_sha = onnx::sha256_file(span_model);
   REQUIRE(span_sha);
   const gpu::Shape span_in{.dims = {1, 3, h / 2, w / 2}};
   gpu::Progress progress;

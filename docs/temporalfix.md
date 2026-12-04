@@ -17,7 +17,7 @@ de vs_temporalfix. Les dessins tenus attendent la tenue suivante au lieu d'une p
 
 ## Fusionnée
 
-Le modèle est coupé en cinq morceaux de convolutions (`src/prepare/tfix_split.*`) : l'encodeur, lancé une fois
+Le modèle est coupé en cinq morceaux de convolutions (`src/onnx/tfix_split.*`) : l'encodeur, lancé une fois
 par image ingérée, puis par fenêtre les trois blocs du flot et la tête de confiance, en lots de six appuis. Entre
 eux, nos noyaux font la colle (Resize, flot doublé, warp des pyramides, Concat) et le mélange final
 (`src/gpu/nvidia/nets/tfix`) ; la fenêtre entière est un graphe CUDA. Les convolutions tournent par nos noyaux

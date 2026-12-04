@@ -11,8 +11,8 @@
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/nets/tfix/fused_engine.h"
 #include "gpu/vulkan/compute/refuse.h"
-#include "prepare/sha256.h"
-#include "prepare/tfix_split.h"
+#include "onnx/sha256.h"
+#include "onnx/tfix_split.h"
 
 namespace kirari::gpu::vk {
 
@@ -23,7 +23,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
   if (!file && !file.eof())
     return refuse(RefusalCode::FileUnreadable,
                   std::format("TemporalFix fusionné : {} illisible", core::to_utf8(model.onnx_path)));
-  auto manifest = prepare::parse_tfix_manifest(text);
+  auto manifest = onnx::parse_tfix_manifest(text);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;
@@ -33,13 +33,13 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
   if (!(shapes.min == expected) || !(shapes.opt == expected) || !(shapes.max == expected))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("TemporalFix fusionné : forme fixe 1×3×{}×{} attendue", h * scale, w * scale));
-  const bool window = manifest->role == prepare::TfixRole::Window;
+  const bool window = manifest->role == onnx::TfixRole::Window;
   TfixFusedKey key{.window = window, .height = h, .width = w, .half = manifest->half, .artifacts = {}};
   const std::filesystem::path folder = model.onnx_path.parent_path();
   const std::size_t count = manifest->pieces.size();
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx = folder / core::path_from_utf8(manifest->pieces[i]);
-    auto sha = prepare::sha256_file_known(onnx);
+    auto sha = onnx::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{
         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};

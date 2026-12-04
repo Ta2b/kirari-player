@@ -155,10 +155,10 @@ struct ChainEngines {
   bool smooth_drawings = false;         // --smooth-drawings (UpscaleSetup::smooth_drawings)
   std::unique_ptr<gpu::Engine> engine;  // SPAN
   // La stabilisation temporelle avant SPAN (chain_temporal.cpp), à la taille de travail : la fenêtre et
-  // l'encodeur de ses images (prepare/onnx_cache.h) ; nuls : éteinte ou refusée.
+  // l'encodeur de ses images (onnx/onnx_cache.h) ; nuls : éteinte ou refusée.
   std::unique_ptr<gpu::Engine> temporal_fix;
   std::unique_ptr<gpu::Engine> temporal_encoder;
-  int temporal_features = 0;  // canaux d'une entrée de traits (prepare::feature_channels)
+  int temporal_features = 0;  // canaux d'une entrée de traits (onnx::feature_channels)
   std::unique_ptr<gpu::Engine> drba;
   std::unique_ptr<gpu::Engine> rife;  // RIFE image
   std::unique_ptr<gpu::Engine> rife_motion;

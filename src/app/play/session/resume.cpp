@@ -20,7 +20,7 @@
 #include "core/text.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
-#include "prepare/key_lock.h"
+#include "onnx/key_lock.h"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -157,8 +157,7 @@ std::expected<void, Refusal> update(const std::filesystem::path& store, Change c
   const std::scoped_lock in_process(writers());
   std::filesystem::path lock_file = store;
   lock_file += ".lock";
-  const auto lock =
-      prepare::KeyLock::acquire(lock_file, {}, prepare::LockWait::Block, std::chrono::seconds(2));
+  const auto lock = onnx::KeyLock::acquire(lock_file, {}, onnx::LockWait::Block, std::chrono::seconds(2));
   if (!lock && lock.error().code == RefusalCode::CacheBusy) return std::unexpected(lock.error());
   auto loaded = load_for_update(store);
   if (!loaded) return std::unexpected(std::move(loaded.error()));

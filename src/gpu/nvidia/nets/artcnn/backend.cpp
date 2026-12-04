@@ -10,7 +10,7 @@
 #include "gpu/nvidia/nets/artcnn/engine.h"
 #include "gpu/nvidia/sched/span_timing.h"
 #include "gpu/span_fp8/package.h"
-#include "prepare/artcnn_native.h"
+#include "onnx/artcnn_native.h"
 
 namespace kirari::gpu::cuda {
 
@@ -29,8 +29,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_artcnn(const ModelSpec& 
   auto bytes = read_artcnn(model.onnx_path);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   // Un graphe qui n'est pas ArtCNN se refuse ici, avant tout envoi sur l'appareil.
-  if (auto parsed = prepare::artcnn_native(*bytes); !parsed)
-    return std::unexpected(std::move(parsed.error()));
+  if (auto parsed = onnx::artcnn_native(*bytes); !parsed) return std::unexpected(std::move(parsed.error()));
   return Artifact{.cache_key = artcnn_artifact_key(span_fp8::crc32(*bytes), static_cast<int>(shape.dims[2]),
                                                    static_cast<int>(shape.dims[3])),
                   .path = model.onnx_path};

@@ -56,7 +56,7 @@ std::expected<bool, StageFailure> load_calm_rife(Player& p, const gpu::BackendIn
   if (inner.refused(ChainStage::Motion, key) != nullptr) return true;
   auto loaded =
       cuda_direct
-          ? prepare_rife_fused(p, init, *c.backend, calm, models_dir, g, prepare::RifeFusedOutput::Motion)
+          ? prepare_rife_fused(p, init, *c.backend, calm, models_dir, g, onnx::RifeFusedOutput::Motion)
           : prepare_engine(p, init, *c.backend, *derived,
                            gpu::Shape{.dims = {1, c.rife_planes, g.padded_height, g.padded_width}},
                            EngineLabel{.name = "RIFE calme",
@@ -113,8 +113,8 @@ struct RifeLoad {
 Fused RifeLoad::try_fused(const kernels::RifeGeometry& g, bool motion, std::unique_ptr<gpu::Engine>& into) {
   if (!fused_wanted) return Fused::Declined;
   const auto log = log_channel("app");
-  const prepare::RifeFusedOutput output = rife_fused_output(motion, settings.cubic_warp);
-  const std::string key = inner_key(std::format("rife-fused {}", prepare::output_name(output)), library,
+  const onnx::RifeFusedOutput output = rife_fused_output(motion, settings.cubic_warp);
+  const std::string key = inner_key(std::format("rife-fused {}", onnx::output_name(output)), library,
                                     rife_model, g.padded_width, g.padded_height);
   if (const Refusal* before = inner.refused(ChainStage::Motion, key)) {
     c.rife_fused_refused = before->code;  // le panneau dit encore pourquoi l'entier tourne

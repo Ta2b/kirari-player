@@ -24,9 +24,9 @@ using gmfss_plan::blocks_for;
 using gmfss_plan::ConvNet;
 using gmfss_plan::Io;
 using gmfss_plan::cn::Buffer;
-using prepare::kGmfssFeatureLevels;
-using prepare::kGmfssMetricOutput;
-using prepare::kGmfssMetricPlanes;
+using onnx::kGmfssFeatureLevels;
+using onnx::kGmfssMetricOutput;
+using onnx::kGmfssMetricPlanes;
 
 __device__ __forceinline__ std::uint32_t pair_bits(__half lo, __half hi) {
   return static_cast<std::uint32_t>(__half_as_ushort(lo)) |
@@ -112,9 +112,9 @@ class Net final : public GmfssPairNativeNet {
         features_(height, width),
         metric_(height, width) {}
 
-  bool plan(const prepare::GmfssPairNets& nets, const gmfss_plan::Tuner& tuner, std::string& error) {
-    const Io feature_io{.external = {prepare::kGmfssFeatureImage},
-                        .image = prepare::kGmfssFeatureImage,
+  bool plan(const onnx::GmfssPairNets& nets, const gmfss_plan::Tuner& tuner, std::string& error) {
+    const Io feature_io{.external = {onnx::kGmfssFeatureImage},
+                        .image = onnx::kGmfssFeatureImage,
                         .written = {},
                         .kept = {1, 2, 3}};
     if (!features_.plan(nets.features, feature_io, {}, tuner, error)) {
@@ -122,7 +122,7 @@ class Net final : public GmfssPairNativeNet {
       return false;
     }
     const Io metric_io{
-        .external = {}, .image = -1, .written = {prepare::kGmfssMetricInput}, .kept = {kGmfssMetricOutput}};
+        .external = {}, .image = -1, .written = {onnx::kGmfssMetricInput}, .kept = {kGmfssMetricOutput}};
     if (!metric_.plan(nets.metric, metric_io, {}, tuner, error)) {
       error = "MetricNet, " + error;
       return false;
@@ -186,7 +186,7 @@ class Net final : public GmfssPairNativeNet {
     const long plane = static_cast<long>(height_) * width_;
     pack_metric<<<blocks_for(plane), 256, 0, stream>>>(
         static_cast<const __half*>(in), plane,
-        ConvNet::at(zone_.as<void>(), metric_.tensor(prepare::kGmfssMetricInput)));
+        ConvNet::at(zone_.as<void>(), metric_.tensor(onnx::kGmfssMetricInput)));
     metric_.run(stream, zone_.as<void>(), partial_.as<float>(), {});
     gmfss_metric::MotionPlanes planes{};
     for (int side = 0; side < 2; ++side)
@@ -209,7 +209,7 @@ class Net final : public GmfssPairNativeNet {
         return false;
       }
     }
-    const gmfss_plan::Placed& in = metric_.tensor(prepare::kGmfssMetricInput);
+    const gmfss_plan::Placed& in = metric_.tensor(onnx::kGmfssMetricInput);
     const gmfss_plan::Placed& out = metric_.tensor(kGmfssMetricOutput);
     if (in.channels != 16 || out.channels != 8 || out.height != height_ || out.width != width_) {
       error = "MetricNet : entrée ou sortie";
@@ -232,7 +232,7 @@ class Net final : public GmfssPairNativeNet {
 
 }  // namespace
 
-std::unique_ptr<GmfssPairNativeNet> GmfssPairNativeNet::create(const prepare::GmfssPairNets& nets, int height,
+std::unique_ptr<GmfssPairNativeNet> GmfssPairNativeNet::create(const onnx::GmfssPairNets& nets, int height,
                                                                int width, cudaStream_t stream,
                                                                std::string& error, bool autotune,
                                                                std::span<const GmfssConvTuned> known) {

@@ -21,11 +21,11 @@
 #include "backend_fixture.h"
 #include "core/utf8_path.h"
 #include "node_parity.h"
-#include "prepare/model_source.h"
-#include "prepare/onnx_cache.h"
-#include "prepare/onnx_frames.h"
-#include "prepare/sha256.h"
-#include "prepare/tfix_split.h"
+#include "onnx/model_source.h"
+#include "onnx/onnx_cache.h"
+#include "onnx/onnx_frames.h"
+#include "onnx/sha256.h"
+#include "onnx/tfix_split.h"
 
 namespace kirari::test {
 namespace {
@@ -92,7 +92,7 @@ std::vector<float> drawing(int h, int w, int frame) {
 
 std::unique_ptr<gpu::Engine> build(gpu::Backend& backend, const fs::path& model, const gpu::Shape& shape,
                                    bool whole) {
-  const auto sha = prepare::sha256_file(model);
+  const auto sha = onnx::sha256_file(model);
   REQUIRE(sha);
   auto min = shape;
   // Même profil que le lecteur pour le graphe entier : ne pas figer les grilles
@@ -111,11 +111,11 @@ std::unique_ptr<gpu::Engine> build(gpu::Backend& backend, const fs::path& model,
 }
 
 fs::path whole_graph(const fs::path& model, const fs::path& dir, bool half) {
-  const auto bytes = prepare::read_onnx_bytes(model);
+  const auto bytes = onnx::read_onnx_bytes(model);
   REQUIRE(bytes);
-  const auto graph = prepare::with_frame_inputs(*bytes, prepare::FrameSplit{.half = half});
+  const auto graph = onnx::with_frame_inputs(*bytes, onnx::FrameSplit{.half = half});
   REQUIRE(graph);
-  const auto sha = prepare::sha256_file(model);
+  const auto sha = onnx::sha256_file(model);
   REQUIRE(sha);
   const auto path = dir / (std::string("tfix-whole-") + (half ? "half-" : "full-") + *sha + ".onnx");
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
@@ -199,7 +199,7 @@ void run_windows(const fs::path& model, bool half) {
       // Le graphe entier peut énumérer les entrées dans un autre ordre : lier
       // par nom.
       for (std::size_t k = 0; k < kFrames; ++k) {
-        const auto name = prepare::frame_input_name("input", static_cast<int>(k));
+        const auto name = onnx::frame_input_name("input", static_cast<int>(k));
         const auto it = std::ranges::find(whole->input_names(), name);
         REQUIRE(it != whole->input_names().end());
         inputs[static_cast<std::size_t>(it - whole->input_names().begin())] = images[first + k]->tensor();
@@ -214,8 +214,8 @@ void run_windows(const fs::path& model, bool half) {
   REQUIRE_FALSE(references[0] == references[2]);
   upload(images[kChanged]->tensor(), drawing(h, w, static_cast<int>(kChanged)));
 
-  const auto encoder_path = prepare::derive_tfix_fused(model, dir, prepare::TfixRole::Encoder, kH, kW, half);
-  const auto window_path = prepare::derive_tfix_fused(model, dir, prepare::TfixRole::Window, kH, kW, half);
+  const auto encoder_path = onnx::derive_tfix_fused(model, dir, onnx::TfixRole::Encoder, kH, kW, half);
+  const auto window_path = onnx::derive_tfix_fused(model, dir, onnx::TfixRole::Window, kH, kW, half);
   REQUIRE(encoder_path);
   REQUIRE(window_path);
   const auto encoder = build(backend, *encoder_path, image_shape, false);
@@ -225,9 +225,8 @@ void run_windows(const fs::path& model, bool half) {
   REQUIRE(window->input_names().size() == 2 * kFrames);
   REQUIRE(window->output_names().size() == 1);
   for (std::size_t k = 0; k < kFrames; ++k) {
-    REQUIRE(window->input_names()[k] == prepare::frame_input_name("input", static_cast<int>(k)));
-    REQUIRE(window->input_names()[kFrames + k] ==
-            prepare::feature_input_name("features", static_cast<int>(k)));
+    REQUIRE(window->input_names()[k] == onnx::frame_input_name("input", static_cast<int>(k)));
+    REQUIRE(window->input_names()[kFrames + k] == onnx::feature_input_name("features", static_cast<int>(k)));
   }
 
   std::array<Halves, kPool> source_snapshot, packed_snapshot;

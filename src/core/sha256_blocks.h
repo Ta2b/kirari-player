@@ -1,5 +1,5 @@
 // Le cœur de SHA-256 (FIPS 180-4) : la compression de blocs de 64 octets, commune à core::Sha256 et
-// prepare::Sha256 (P4.10). Les instructions SHA des x86 quand le processeur les a (cpuid), sinon le code
+// onnx::Sha256 (P4.10). Les instructions SHA des x86 quand le processeur les a (cpuid), sinon le code
 // portable.
 #pragma once
 

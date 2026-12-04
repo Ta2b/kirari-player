@@ -25,8 +25,8 @@
 #include "core/log.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
-#include "prepare/process.h"
-#include "prepare/utf8.h"
+#include "onnx/process.h"
+#include "onnx/utf8.h"
 
 #ifndef KIRARI_RELEASE_REPO
 #define KIRARI_RELEASE_REPO "Ta2b/kirari-player"
@@ -61,7 +61,7 @@ std::expected<fs::path, Refusal> private_temp_dir() {
   }
   return refuse(RefusalCode::FileUnwritable, i18n::tr("no free name for a temporary folder"));
 #else
-  std::string pattern = prepare::utf8_path(base / "kirari-update-XXXXXX");
+  std::string pattern = onnx::utf8_path(base / "kirari-update-XXXXXX");
   if (mkdtemp(pattern.data()) == nullptr)
     return refuse(RefusalCode::FileUnwritable, i18n::tr_format("temporary folder: {}", std::strerror(errno)));
   return fs::path(pattern);
@@ -95,25 +95,25 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
     return static_cast<unsigned char>(c) < 0x80;
   });
   for (std::string arg : {std::string("--write-out"), std::string(kCurlStatusFormat), std::string("-o"),
-                          relative ? name : prepare::ansi_safe_path(file), std::string(url)})
+                          relative ? name : onnx::ansi_safe_path(file), std::string(url)})
     args.push_back(std::move(arg));
-  prepare::ProcessSpec spec{.program = *curl,
-                            .args = std::move(args),
-                            .timeout = std::chrono::seconds(max_seconds + 10),
-                            .working_dir = relative ? file.parent_path() : fs::path()};
+  onnx::ProcessSpec spec{.program = *curl,
+                         .args = std::move(args),
+                         .timeout = std::chrono::seconds(max_seconds + 10),
+                         .working_dir = relative ? file.parent_path() : fs::path()};
   int status = 0;
-  auto exit = prepare::run_process(
+  auto exit = onnx::run_process(
       spec,
       [&](std::string_view line) {
         if (const auto read = curl_status_line(line)) status = *read;
       },
       stop);
   if (!exit) return std::unexpected(exit.error());
-  if (exit->kind == prepare::ExitKind::Cancelled)
+  if (exit->kind == onnx::ExitKind::Cancelled)
     return refuse(RefusalCode::Cancelled, i18n::tr("download cancelled"));
-  if (exit->kind != prepare::ExitKind::Exited)
+  if (exit->kind != onnx::ExitKind::Exited)
     return refuse(RefusalCode::DecodeFailed,
-                  std::format("{} : {}", i18n::tr("download"), prepare::describe(*exit)));
+                  std::format("{} : {}", i18n::tr("download"), onnx::describe(*exit)));
   if (exit->code != 0) return std::unexpected(curl_failure(static_cast<int>(exit->code), status));
   // --max-filesize ne coupe pas un corps sans Content-Length (transfert découpé) : la taille se contrôle ici,
   // avant que read_all ne charge le fichier en mémoire (B26-05).

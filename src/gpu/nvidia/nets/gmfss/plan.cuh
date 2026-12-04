@@ -1,6 +1,6 @@
 #pragma once
 // La planification commune des petits réseaux natifs de GMFSS (--gmfss-native, docs/moteurs.md), faite
-// par nets/gmfss/conv_plan.cu : chaque convolution d'un réseau aux types de prepare/gmfss_grid.h planifiée
+// par nets/gmfss/conv_plan.cu : chaque convolution d'un réseau aux types de onnx/gmfss_grid.h planifiée
 // une fois, ses poids rangés dans l'ordre des fragments B du mma, et les tenseurs placés dans une zone par
 // durée de vie : deux qui vivent ensemble ne se recouvrent jamais (le résiduel n'est donc jamais la sortie),
 // deux qui se suivent partagent la mémoire. Les noyaux sont ceux du RIFE natif (nets/rife/pick.cu) ; chaque
@@ -20,7 +20,7 @@
 
 #include "gpu/nvidia/nets/gmfss/parts.h"
 #include "gpu/nvidia/nets/rife/plan.h"
-#include "prepare/gmfss_grid.h"
+#include "onnx/gmfss_grid.h"
 
 namespace kirari::gpu::cuda::gmfss_plan {
 
@@ -133,7 +133,7 @@ class ConvNet {
   // Les tenseurs placés, puis chaque convolution planifiée et réglée au banc pour chacune des sommes de
   // kSums. pieces : le morceau de chaque convolution (vide : un seul). Faux et error rempli si une
   // convolution sort de ce que les noyaux font, ou sur une erreur CUDA (envoi des poids, banc).
-  bool plan(const prepare::GmfssGrid& grid, const Io& io, std::span<const int> pieces, const Tuner& tuner,
+  bool plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const int> pieces, const Tuner& tuner,
             std::string& error);
 
   // Octets de la zone des tenseurs, et des sommes partielles de la plus grande forme réglée à K découpé.
@@ -171,11 +171,11 @@ class ConvNet {
            const std::array<const __half*, 3>* planar_head = nullptr) const;
 
  private:
-  Tuner select_plan(const prepare::GmfssGrid& grid, const Io& io, const Tuner& tuner);
+  Tuner select_plan(const onnx::GmfssGrid& grid, const Io& io, const Tuner& tuner);
   bool fp32_tail_shape(const Layer& first, const Layer& last) const;
   bool tune_fixed(std::uint64_t wide_mask, std::size_t s, Layer& layer, std::string& error);
-  void lifetimes(const prepare::GmfssGrid& grid, const Io& io);
-  void place(const prepare::GmfssGrid& grid, const Io& io);
+  void lifetimes(const onnx::GmfssGrid& grid, const Io& io);
+  void place(const onnx::GmfssGrid& grid, const Io& io);
   const char* planar_ring_blocker() const;
   void pack();
   bool residual_pair(std::size_t index) const;
@@ -183,12 +183,11 @@ class ConvNet {
   bool join_candidate(std::size_t index, std::int64_t bytes, const Tuner& tuner) const;
   bool join_lifetimes(std::size_t index, std::int64_t bytes) const;
   void plan_join_rings(std::int64_t bytes, const Tuner& tuner);
-  bool folded_tail_fits(const prepare::GmfssGridConv& first, std::size_t index) const;
-  bool plan_folded_tail(const prepare::GmfssGrid& grid, bool eligible, const Tuner& tuner,
-                        std::string& error);
-  bool layout(const prepare::GmfssGridStep& step, const Io& io, Layer& layer, std::string& error) const;
+  bool folded_tail_fits(const onnx::GmfssGridConv& first, std::size_t index) const;
+  bool plan_folded_tail(const onnx::GmfssGrid& grid, bool eligible, const Tuner& tuner, std::string& error);
+  bool layout(const onnx::GmfssGridStep& step, const Io& io, Layer& layer, std::string& error) const;
   bool validate_layout(Layer& layer, std::string& error) const;
-  bool build(const prepare::GmfssGridStep& step, const Tuner& tuner, Layer& layer, std::string& error);
+  bool build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& layer, std::string& error);
   bool tune(const Tuner& tuner, std::size_t s, Layer& layer, std::string& error);
   const Layer* twin(const Layer& layer) const;
   bool joins_at(std::size_t index) const;

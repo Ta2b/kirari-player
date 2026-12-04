@@ -1,6 +1,6 @@
 # 0018 — Sortie de TensorRT
 
-Statut : acceptée, mise en œuvre (4 décembre 2026) : étapes 1 et 3 à 8 faites, 9 en cours, suivi dans
+Statut : acceptée, mise en œuvre (4 décembre 2026) : étapes 1 et 3 à 10 faites, suivi dans
 `a-faire-1-0.md` ; écarts ci-dessous. Amende l'ADR 0017 : §1 (`kernels` sert aussi au verdict du lecteur), §2
 (`gpu/nvidia/trt` disparaît), §3 (« Moteur par architecture » et « Verdict »), §7 (workflows) et la conséquence
 « les autres générations gardent TensorRT ». Sources : `docs/a-faire-1-0.md` point 3 bis, inventaire et étude
@@ -236,6 +236,10 @@ La mise en œuvre du verdict (étape 1, #1285) s'écarte du §1 sur trois points
 
 La référence est la sortie du même modèle sous Vulkan en mode référence (`gpu::kReferenceKernels` : le direct
 de chaque couche, sommes en float), seuil 30 dB, plutôt que `src/kernels` au processeur.
+
+`src/prepare` n'est pas dissous comme le §1 le prévoit (étape 9) : sa part TensorRT est supprimée (#1291) et le
+reste devient `src/onnx`. Les lecteurs de poids, déplacés dans `gpu/nvidia`, ne se seraient plus construits
+qu'avec CUDA, et la CI sans GPU aurait perdu leurs tests (choix de Tatoub).
 
 ## Risques
 

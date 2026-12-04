@@ -60,7 +60,7 @@
 #include "core/engines.h"
 #include "core/keys.h"
 #include "core/log.h"
-#include "prepare/utf8.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -127,7 +127,7 @@ class FilePick {
     if (files == nullptr) {
       log_channel("app")->warn("Ouvrir une vidéo : {}", SDL_GetError());
     } else if (files[0] != nullptr) {
-      pick.chosen_ = prepare::path_from_utf8(files[0]);
+      pick.chosen_ = onnx::path_from_utf8(files[0]);
     }
   }
 
@@ -201,7 +201,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .rife_loaded = false,
       .rife_models = rife ? rife->available : std::vector<std::string>{},
       .default_rife_model = rife ? rife->default_name : std::string(),
-      .rife_folder = places.empty() ? std::string() : prepare::utf8_path(places.front()),
+      .rife_folder = places.empty() ? std::string() : onnx::utf8_path(places.front()),
       .refresh_motion_models =
           motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), gmfss_supported, std::move(probe)),
       .hdr_output = hdr_wanted(running.hdr_mode, h.options.sdr, content_peak_nits(h.screen.window())),
@@ -287,12 +287,12 @@ bool DeferredDrops::keep(const SDL_Event& event) {
   if (!drop) return true;
   if (drop->kind != DropKind::Video) {
     log_channel("app")->info("fichier glissé pendant une attente, écarté : {}",
-                             prepare::utf8_path(drop->path.filename()));
+                             onnx::utf8_path(drop->path.filename()));
     return true;
   }
   log_channel("app")->info("vidéo reçue pendant une attente, gardée pour la suite : {}",
-                           prepare::utf8_path(drop->path.filename()));
-  files_.push_back(prepare::utf8_path(drop->path));
+                           onnx::utf8_path(drop->path.filename()));
+  files_.push_back(onnx::utf8_path(drop->path));
   return true;
 }
 
@@ -307,7 +307,7 @@ DeferredDrops::~DeferredDrops() {
 }
 
 DropKind drop_kind(const std::filesystem::path& path) {
-  std::string extension = prepare::utf8_path(path.extension());
+  std::string extension = onnx::utf8_path(path.extension());
   std::ranges::transform(extension, extension.begin(),
                          [](char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); });
   if (std::ranges::find(video_extensions(), extension) != video_extensions().end()) return DropKind::Video;
@@ -320,7 +320,7 @@ DropKind drop_kind(const std::filesystem::path& path) {
 std::optional<Dropped> dropped(const SDL_Event& event) {
   if (event.type != SDL_EVENT_DROP_FILE || event.drop.data == nullptr) return std::nullopt;
   raise_for_forwarded(event);
-  std::filesystem::path path = prepare::path_from_utf8(event.drop.data);
+  std::filesystem::path path = onnx::path_from_utf8(event.drop.data);
   // Un dossier ou un fichier qui n'est pas une vidéo (image, texte, PDF) ne ferme pas la lecture en cours :
   // il ne se lirait pas, et la vidéo serait perdue pour rien.
   // C24-11 : le tri se fait par l'extension, sans toucher le disque (un partage réseau ou un disque
@@ -446,7 +446,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   }
   if (dirty) save();
   if (!chosen) return std::nullopt;
-  log_channel("app")->info("accueil : {}", prepare::utf8_path(chosen->filename()));
+  log_channel("app")->info("accueil : {}", onnx::utf8_path(chosen->filename()));
   if (!st.start) h.ui.close_settings();  // PlayFile : le panneau reste ouvert
   return chosen;
 }

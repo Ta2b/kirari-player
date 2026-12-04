@@ -12,7 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/utf8_path.h"
-#include "prepare/key_lock.h"
+#include "onnx/key_lock.h"
 
 using namespace kirari::app::play;
 
@@ -159,7 +159,7 @@ TEST_CASE("reprise : un verrou tenu par un autre lecteur fait refuser sans écri
   {
     // Un autre lecteur (un autre processus) tient le verrou au-delà du délai : écrire sans lui perdrait ce
     // qu'il écrit, la position est refusée et le fichier reste tel quel.
-    auto held = kirari::prepare::KeyLock::acquire(lock_file);
+    auto held = kirari::onnx::KeyLock::acquire(lock_file);
     REQUIRE(held);
     const auto refused = remember_position(place.store, second, 9 * kMinute, 4 * kEpisode);
     REQUIRE_FALSE(refused);

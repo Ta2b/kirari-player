@@ -31,7 +31,7 @@
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
-#include "prepare/utf8.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 

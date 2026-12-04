@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "core/types.h"
-#include "prepare/process.h"
+#include "onnx/process.h"
 
 namespace kirari::app::play {
 
@@ -47,7 +47,7 @@ std::optional<std::string> kde_proxy(std::string_view kioslaverc);
 
 // Lance spec et attend sa fin ; refus Cancelled, DecodeFailed (code non nul : what, la fin et
 // la dernière ligne), ceux du lanceur.
-std::expected<void, Refusal> run_tool(const prepare::ProcessSpec& spec, const prepare::LineSink& on_line,
+std::expected<void, Refusal> run_tool(const onnx::ProcessSpec& spec, const onnx::LineSink& on_line,
                                       const std::stop_token& stop, std::string_view what);
 
 }  // namespace kirari::app::play

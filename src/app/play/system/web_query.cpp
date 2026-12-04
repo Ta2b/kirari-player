@@ -9,15 +9,15 @@
 #include "app/play/engines/engine_tools.h"
 #include "app/play/system/private_file.h"
 #include "app/play/system/updater.h"
-#include "prepare/process.h"
-#include "prepare/utf8.h"
+#include "onnx/process.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 namespace {
 
 namespace fs = std::filesystem;
 
-// La ligne la plus longue que run_process transmet d'un bloc (LineSplitter, prepare/process.h).
+// La ligne la plus longue que run_process transmet d'un bloc (LineSplitter, onnx/process.h).
 constexpr std::size_t kProcessLineBytes = std::size_t{64} * 1024;
 
 struct CurlRun {
@@ -31,11 +31,11 @@ struct CurlRun {
 
 std::expected<CurlRun, Refusal> run_curl(const fs::path& curl, std::vector<std::string> args, int max_seconds,
                                          const std::stop_token& stop, std::size_t max_bytes) {
-  const prepare::ProcessSpec spec{
+  const onnx::ProcessSpec spec{
       .program = curl, .args = std::move(args), .timeout = std::chrono::seconds(max_seconds + 5)};
   CurlRun run;
   bool cut = false;
-  auto exit = prepare::run_process(
+  auto exit = onnx::run_process(
       spec,
       [&](std::string_view line) {
         if (const auto read = curl_status_line(line)) {
@@ -51,9 +51,9 @@ std::expected<CurlRun, Refusal> run_curl(const fs::path& curl, std::vector<std::
       },
       stop);
   if (!exit) return std::unexpected(exit.error());
-  if (exit->kind == prepare::ExitKind::Cancelled) return refuse(RefusalCode::Cancelled, "requête annulée");
-  if (exit->kind != prepare::ExitKind::Exited)
-    return refuse(RefusalCode::DecodeFailed, std::format("requête : {}", prepare::describe(*exit)));
+  if (exit->kind == onnx::ExitKind::Cancelled) return refuse(RefusalCode::Cancelled, "requête annulée");
+  if (exit->kind != onnx::ExitKind::Exited)
+    return refuse(RefusalCode::DecodeFailed, std::format("requête : {}", onnx::describe(*exit)));
   run.exit_code = static_cast<int>(exit->code);
   return run;
 }
@@ -136,7 +136,7 @@ std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& qu
       curl_https_args(query.url, static_cast<std::int64_t>(kMaxAnswerBytes), max_seconds);
   // Sans -f : un refus du serveur (jeton expiré, 401) rend son statut et son corps au lieu d'un échec muet.
   std::erase(args, std::string("-fsSL"));
-  for (std::string arg : {std::string("-sSL"), std::string("-K"), prepare::ansi_safe_path(file)})
+  for (std::string arg : {std::string("-sSL"), std::string("-K"), onnx::ansi_safe_path(file)})
     args.push_back(std::move(arg));
   end_with_status(args, query.url);
   auto run = run_curl(*curl, std::move(args), max_seconds, stop, kMaxAnswerBytes);

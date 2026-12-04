@@ -87,9 +87,9 @@ TEST_CASE("la dernière ligne d'erreur de l'enfant perd son horodatage et son ca
 
 TEST_CASE("un essai qui n'a rien rendu est toujours expliqué en une phrase", "[bench_steps]") {
   kirari::app::play::FrenchUi french;
-  using prepare::ExitKind;
+  using onnx::ExitKind;
   const auto exit = [](ExitKind kind, std::int64_t code) {
-    return prepare::ProcessExit{.kind = kind, .code = code, .elapsed = std::chrono::seconds(3)};
+    return onnx::ProcessExit{.kind = kind, .code = code, .elapsed = std::chrono::seconds(3)};
   };
   const std::string what = "des réglages « Rapide »";
   const std::string coded =

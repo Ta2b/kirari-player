@@ -279,8 +279,8 @@ struct ModelSpec {
   std::filesystem::path onnx_path;
   std::string sha256;  // du fichier ONNX
   TensorType precision = TensorType::F16;
-  // Réglages de construction de TensorRT au-delà du défaut : pavage L2 (prepare/trtexec_command.h,
-  // kTilingOption) et, pour un petit graphe à GridSample, niveau d'optimisation 5 (prepare/model_source.h,
+  // Réglages de construction de TensorRT au-delà du défaut : pavage L2 (onnx/trtexec_command.h,
+  // kTilingOption) et, pour un petit graphe à GridSample, niveau d'optimisation 5 (onnx/model_source.h,
   // kTunedMaxNodes). Les deux graphes de GMFSS s'en passent : le pavage fait rejeter à TensorRT 11.3 des
   // centaines de tactiques Myelin et la construction dépasse le délai (paire, fusion à 960x576) ; le niveau 5
   // triple celle de la fusion (692 s au lieu de 218 s à 640x384 sur une RTX 4070 Ti) pour un moteur 6 % plus

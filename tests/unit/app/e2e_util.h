@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-#include "prepare/process.h"
+#include "onnx/process.h"
 
 namespace kirari::e2e {
 
@@ -97,14 +97,14 @@ struct Run {
 // Le vrai lecteur, ces arguments tels quels ; sa sortie (journal compris) gardée pour INFO.
 inline Run run_player(std::vector<std::string> args) {
   Run run;
-  const auto exit = kirari::prepare::run_process(
+  const auto exit = kirari::onnx::run_process(
       {.program = fs::path(KIRARI_PLAYER_EXE), .args = std::move(args), .timeout = std::chrono::seconds(120)},
       [&run](std::string_view line) {
         run.output += line;
         run.output += '\n';
       },
       std::stop_token{});
-  if (exit && exit->kind == kirari::prepare::ExitKind::Exited) run.code = exit->code;
+  if (exit && exit->kind == kirari::onnx::ExitKind::Exited) run.code = exit->code;
   return run;
 }
 

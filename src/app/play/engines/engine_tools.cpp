@@ -254,20 +254,20 @@ std::optional<float> curl_percent(std::string_view line) {
   return value / 100.0F;
 }
 
-std::expected<void, Refusal> run_tool(const prepare::ProcessSpec& spec, const prepare::LineSink& on_line,
+std::expected<void, Refusal> run_tool(const onnx::ProcessSpec& spec, const onnx::LineSink& on_line,
                                       const std::stop_token& stop, std::string_view what) {
   std::string last;
   const auto sink = [&](std::string_view line) {
     last = line;
     if (on_line) on_line(line);
   };
-  auto exit = prepare::run_process(spec, sink, stop);
+  auto exit = onnx::run_process(spec, sink, stop);
   if (!exit) return std::unexpected(exit.error());
-  if (exit->kind == prepare::ExitKind::Cancelled)
+  if (exit->kind == onnx::ExitKind::Cancelled)
     return std::unexpected(Refusal{RefusalCode::Cancelled, std::format("{} annulé", what)});
-  if (exit->kind != prepare::ExitKind::Exited || exit->code != 0) {
-    return std::unexpected(Refusal{RefusalCode::DecodeFailed,
-                                   std::format("{} : {} ({})", what, prepare::describe(*exit), last)});
+  if (exit->kind != onnx::ExitKind::Exited || exit->code != 0) {
+    return std::unexpected(
+        Refusal{RefusalCode::DecodeFailed, std::format("{} : {} ({})", what, onnx::describe(*exit), last)});
   }
   return {};
 }

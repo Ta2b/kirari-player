@@ -17,7 +17,7 @@
 #include "app/play/bench/auto_bench.h"
 #include "app/play/settings/settings.h"
 #include "core/types.h"
-#include "prepare/process.h"
+#include "onnx/process.h"
 
 namespace kirari::app::play {
 
@@ -77,7 +77,7 @@ std::string strip_log_prefix(std::string_view line);
 // Pourquoi un essai n'a rien rendu, en une phrase : « L'essai des réglages « Rapide » n'a rien rendu : … ».
 // what : « des réglages « Rapide » » ; problem : la dernière ligne d'erreur de l'enfant (peut être vide) ;
 // limit : le délai qui lui était donné. Cancelled et une fin normale n'ont pas de phrase (vide).
-std::string explain_trial(std::string_view what, const prepare::ProcessExit& exit, std::string_view problem,
+std::string explain_trial(std::string_view what, const onnx::ProcessExit& exit, std::string_view problem,
                           std::chrono::seconds limit);
 // Fin normale sans fichier de mesures lisible.
 std::string explain_no_reading(std::string_view what, std::string_view detail);

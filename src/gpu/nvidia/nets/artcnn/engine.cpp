@@ -15,7 +15,7 @@
 #include "gpu/nvidia/verdict/span_fp8_check.h"
 #include "gpu/span_fp8/package.h"
 #include "kernels/ref/half.h"
-#include "prepare/artcnn_native.h"
+#include "onnx/artcnn_native.h"
 
 // --- Clé et fichier ---
 
@@ -59,7 +59,7 @@ std::optional<Shape> artcnn_artifact_shape(std::string_view key) {
 }
 
 bool is_artcnn_native(const std::filesystem::path& path) {
-  return path.extension() == prepare::kArtcnnNativeExtension;
+  return path.extension() == onnx::kArtcnnNativeExtension;
 }
 
 std::expected<std::vector<std::byte>, Refusal> read_artcnn(const std::filesystem::path& path) {
@@ -118,7 +118,7 @@ std::unexpected<Refusal> failed(cudaError_t error, const char* step) {
 
 // L'image d'essai (native_check_pattern) passe par net sur la carte ; son coin se compare au calcul du
 // processeur sur la découpe. Rend le PSNR ; refus sous kArtcnnCheckDb ou sur une valeur non finie.
-std::expected<double, Refusal> check(const ArtcnnNet& net, const prepare::ArtcnnNative& model, int height,
+std::expected<double, Refusal> check(const ArtcnnNet& net, const onnx::ArtcnnNative& model, int height,
                                      int width, void* workspace) {
   const int side_h = std::min(kCheckSide, height), side_w = std::min(kCheckSide, width);
   // Une découpe qui couvre tout l'axe n'a pas de bord intérieur : tout s'y compare.
@@ -156,7 +156,7 @@ std::expected<double, Refusal> check(const ArtcnnNet& net, const prepare::Artcnn
             static_cast<std::size_t>(exact_w) * 2, static_cast<std::size_t>(exact_h), cudaMemcpyDeviceToHost);
         e != cudaSuccess)
       return failed(e, "cudaMemcpy2D");
-  const std::vector<float> cpu = prepare::artcnn_forward(model, crop, side_h, side_w);
+  const std::vector<float> cpu = onnx::artcnn_forward(model, crop, side_h, side_w);
   double sum = 0.0;
   for (int c = 0; c < 3; ++c)
     for (int y = 0; y < exact_h; ++y)
@@ -181,10 +181,10 @@ std::expected<double, Refusal> check(const ArtcnnNet& net, const prepare::Artcnn
 
 // Les couches pour les noyaux : la luma repliée dans la première (3 → C, poids w · luma[c], exact en
 // réels), le reste tel quel.
-ArtcnnLayers kernel_layers(const prepare::ArtcnnNative& model) {
+ArtcnnLayers kernel_layers(const onnx::ArtcnnNative& model) {
   ArtcnnLayers out;
   for (std::size_t i = 0; i < out.conv.size(); ++i) {
-    const prepare::RifeNativeLayer& from = model.layers[i];
+    const onnx::RifeNativeLayer& from = model.layers[i];
     RifeNativeConv& to = out.conv[i];
     to.cin = from.cin;
     to.cout = from.cout;
@@ -218,7 +218,7 @@ std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::load(
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   if (span_fp8::crc32(*bytes) != crc)
     return refuse(RefusalCode::GraphInvalid, "ArtCNN natif : fichier réécrit depuis sa construction");
-  auto model = prepare::artcnn_native(*bytes);
+  auto model = onnx::artcnn_native(*bytes);
   if (!model) return std::unexpected(std::move(model.error()));
   std::unique_ptr<ArtcnnEngine> engine(new ArtcnnEngine());
   std::string why;

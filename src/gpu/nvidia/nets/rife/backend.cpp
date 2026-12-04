@@ -27,10 +27,10 @@
 #include "kernels/ref/half.h"
 #include "kernels/spec/detect.h"
 #include "kernels/spec/rife.h"
-#include "prepare/model_source.h"
-#include "prepare/rife_native.h"
-#include "prepare/rife_split.h"
-#include "prepare/sha256.h"
+#include "onnx/model_source.h"
+#include "onnx/rife_native.h"
+#include "onnx/rife_split.h"
+#include "onnx/sha256.h"
 
 // --- Entrée et mesures de RIFE ---
 
@@ -356,48 +356,48 @@ std::expected<PairScores, Refusal> TensorRtBackend::pair_read(const PairRead& sl
 namespace kirari::gpu::cuda {
 namespace {
 
-std::expected<prepare::RifeFusedManifest, Refusal> read_manifest(const std::filesystem::path& path) {
+std::expected<onnx::RifeFusedManifest, Refusal> read_manifest(const std::filesystem::path& path) {
   std::ifstream file(path, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
   if (!file && !file.eof())
     return refuse(RefusalCode::FileUnreadable,
                   std::format("RIFE fusionné : {} illisible", core::to_utf8(path)));
-  return prepare::parse_manifest(text);
+  return onnx::parse_manifest(text);
 }
 
-RifeFusedKey rife_key(const prepare::RifeFusedManifest& manifest) {
+RifeFusedKey rife_key(const onnx::RifeFusedManifest& manifest) {
   return {.height = manifest.height,
           .width = manifest.width,
-          .motion = manifest.output == prepare::RifeFusedOutput::Motion,
-          .warp = manifest.output == prepare::RifeFusedOutput::ImageCubic ? kernels::RifeWarp::CatmullRom
-                                                                          : kernels::RifeWarp::Bilinear,
+          .motion = manifest.output == onnx::RifeFusedOutput::Motion,
+          .warp = manifest.output == onnx::RifeFusedOutput::ImageCubic ? kernels::RifeWarp::CatmullRom
+                                                                       : kernels::RifeWarp::Bilinear,
           .plan = manifest.plan};
 }
 
 // Les couches de l'encodeur et des blocs, lues dans les morceaux ONNX que nomme le manifeste (poids de 4.25
 // lite déjà permutés), vérifiées par leur empreinte.
-std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(
-    const std::filesystem::path& manifest_path, const prepare::RifeFusedManifest& manifest) {
+std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::filesystem::path& manifest_path,
+                                                                   const onnx::RifeFusedManifest& manifest) {
   std::vector<RifeNativePiece> pieces;
   for (std::size_t i = 0; i < manifest.pieces.size(); ++i) {
     const std::filesystem::path onnx = manifest_path.parent_path() / core::path_from_utf8(manifest.pieces[i]);
     if (i < manifest.digests.size()) {
-      auto sha = prepare::sha256_file_known(onnx);
+      auto sha = onnx::sha256_file_known(onnx);
       if (!sha) return std::unexpected(std::move(sha.error()));
       if (*sha != manifest.digests[i])
         return refuse(RefusalCode::ModelUnreadable,
                       std::format("RIFE natif : {} a changé", manifest.pieces[i]));
     }
-    auto bytes = prepare::read_onnx_bytes(onnx);
+    auto bytes = onnx::read_onnx_bytes(onnx);
     if (!bytes) return std::unexpected(std::move(bytes.error()));
-    auto layers = prepare::rife_native_layers(*bytes);
+    auto layers = onnx::rife_native_layers(*bytes);
     if (!layers) return std::unexpected(std::move(layers.error()));
     const int in = i == 0 ? 3 : kernels::rife_fused_block_channels(static_cast<int>(i) - 1);
     const int out = i == 0 ? kernels::kFusedEncodePlanes / 2 : kernels::kFusedOutChannels;
-    if (auto ok = prepare::rife_native_check(*layers, in, out); !ok)
+    if (auto ok = onnx::rife_native_check(*layers, in, out); !ok)
       return std::unexpected(std::move(ok.error()));
     RifeNativePiece& piece = pieces.emplace_back();
-    for (prepare::RifeNativeLayer& layer : *layers) {
+    for (onnx::RifeNativeLayer& layer : *layers) {
       piece.push_back(RifeNativeConv{.transposed = layer.transposed,
                                      .cin = layer.cin,
                                      .cout = layer.cout,

@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # Les appels, pas les lignes (deux sur une ligne comptent deux), et generic_string() avec string() : sous Windows, les
-# deux passent par la page de code ANSI (C28-09). native() reste libre : il rend le wstring que prepare/utf8.cpp
+# deux passent par la page de code ANSI (C28-09). native() reste libre : il rend le wstring que onnx/utf8.cpp
 # convertit lui-même.
 readonly kMax=22
 readonly pattern='\.(generic_)?string\(\)'
