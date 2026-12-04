@@ -22,9 +22,10 @@
 namespace kirari::gpu::vk::net {
 
 // Version de l'abaissement : change à chaque changement des shaders, des constantes ou du
-// rangement des poids, ou des passes du graphe (13 : variante dot4_int8) ; un
-// artefact d'une autre version est refusé au chargement.
-inline constexpr std::uint32_t kLoweringVersion = 13;
+// rangement des poids, ou des passes du graphe (13 : variante dot4_int8 ; 14 : Winograd cN_wino à 16, 32 et
+// 48 canaux, que les artefacts d'avant n'ont jamais mesuré) ; un artefact d'une autre version est refusé au
+// chargement.
+inline constexpr std::uint32_t kLoweringVersion = 14;
 
 // Variantes candidates d'un nœud, la première étant celle par défaut ; une seule pour les
 // opérations sans réglage. Refus OperatorUnknown : opérateur sans noyau Vulkan.
@@ -45,7 +46,7 @@ class Lowerer {
   std::expected<void, Refusal> node(std::size_t index, const KernelChoice& choice);
 
   // Fusions entre nœuds (lower() seulement : l'autotuner chronomètre un nœud seul) : la porte de fin de bloc
-  // de SPAN dans la 3 × 3 c64_wino qui la précède (net/conv_c64_wino.cpp).
+  // de SPAN dans la 3 × 3 cN_wino qui la précède (net/conv_cn_wino.cpp).
   void fuse_across_nodes() { fuse_ = true; }
 
   Program take() {
@@ -88,7 +89,7 @@ class Lowerer {
   std::expected<void, Refusal> cum_sum(std::size_t index);
   std::expected<void, Refusal> expand(std::size_t index);
   std::expected<void, Refusal> average_pool(std::size_t index);
-  // Le noyau de la variante choisie : direct, coopmat, coopmat_m8, dot4_int8 ou c64_wino.
+  // Le noyau de la variante choisie : direct, coopmat, coopmat_m8, dot4_int8 ou cN_wino.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
@@ -96,8 +97,8 @@ class Lowerer {
   std::expected<void, Refusal> conv_matrix_m8(std::size_t index, const KernelChoice& choice);
   // Variante dot4_int8, produits scalaires INT8 de quatre octets (net/conv_dot4.cpp).
   std::expected<void, Refusal> conv_dot4(std::size_t index, const KernelChoice& choice);
-  // Variante c64_wino, Winograd F(2,3) vertical des 3 × 3 de 64 canaux (net/conv_c64_wino.cpp).
-  std::expected<void, Refusal> conv_c64_wino(std::size_t index, const KernelChoice& choice);
+  // Variantes cN_wino, Winograd F(2,3) vertical des 3 × 3 de 16 à 64 canaux (net/conv_cn_wino.cpp).
+  std::expected<void, Refusal> conv_cn_wino(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_transpose(std::size_t index, const KernelChoice& choice);
 
   const lower::Graph& graph_;

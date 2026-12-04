@@ -1,10 +1,13 @@
 # kirari_add_spirv(<cible> NAMESPACE <espace> SHADERS <fichier.comp>...
-#               [VARIANT <suffixe> DEFINES <MACRO[=valeur]>... VARIANT_SHADERS <fichier.comp>...])
+#               [VARIANT <suffixe> DEFINES <MACRO[=valeur]>... VARIANT_SHADERS <fichier.comp>...]
+#               [NAMED <nom>|<fichier.comp>|<MACRO[=valeur]>[,<MACRO[=valeur]>]...]...)
 #
 # Compile chaque shader compute en SPIR-V hors ligne avec KIRARI_GLSLC, le valide par spirv-val
 # s'il est trouvé, puis embarque ses mots dans la cible : un .cpp et un .h générés dans le
 # dossier de construction, rien n'entre dans le dépôt. Le shader « dossier/nom.comp » s'appelle
-# « nom » ; une variante se compile avec -D<MACRO> et s'appelle « nom_<suffixe> ».
+# « nom » ; une variante se compile avec -D<MACRO> et s'appelle « nom_<suffixe> ». Une entrée NAMED donne
+# son nom et ses définitions à un module : un même source compilé en plusieurs modules (les largeurs de
+# net_conv_cn_wino_f16.comp).
 #
 # L'en-tête généré, <cible>_spirv.h, déclare dans <espace> :
 #   std::span<const SpirvShader> shaders();          tous les shaders, dans l'ordre déclaré
@@ -46,11 +49,13 @@ if(NOT KIRARI_SPIRV_VAL)
 endif()
 # spirv-opt, au même endroit que spirv-val. Les shaders de KIRARI_SPIRV_OPT_APART sont compilés par glslc sans
 # -O puis optimisés par spirv-opt -O (les mêmes passes) : l'optimiseur intégré au glslc de shaderc 2023.8
-# (Ubuntu 24.04, image de la CI) plante en repliant une instruction de net_conv_c64_wino_f16, alors que
-# spirv-opt, seul, l'optimise. Sans spirv-opt, ils restent non optimisés (le pilote optimise de toute façon).
+# (Ubuntu 24.04, image de la CI) plante en repliant une instruction de net_conv_c64_wino_f16 (et de ses autres
+# largeurs), alors que spirv-opt, seul, l'optimise. Sans spirv-opt, ils restent non optimisés (le pilote optimise
+# de toute façon).
 find_program(KIRARI_SPIRV_OPT NAMES spirv-opt
   HINTS "$ENV{VULKAN_SDK}/bin" "${VCPKG_INSTALLED_DIR}/${VCPKG_HOST_TRIPLET}/tools/spirv-tools")
-set(KIRARI_SPIRV_OPT_APART net_conv_c64_wino_f16 CACHE INTERNAL "Shaders optimisés par spirv-opt hors de glslc")
+set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_c48_wino_f16 net_conv_c64_wino_f16
+    CACHE INTERNAL "Shaders optimisés par spirv-opt hors de glslc")
 # En cache : include_guard(GLOBAL) n'exécute ce fichier qu'une fois, et un autre dossier qui
 # appelle kirari_add_spirv ne verrait pas une variable ordinaire posée ici.
 set(KIRARI_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_FILE}" CACHE INTERNAL "Script de conversion SPIR-V vers C++")
@@ -106,7 +111,7 @@ function(_kirari_spirv_command source name defines out_dir out_inc)
 endfunction()
 
 function(kirari_add_spirv target)
-  cmake_parse_arguments(ARG "" "NAMESPACE;VARIANT" "SHADERS;DEFINES;VARIANT_SHADERS" ${ARGN})
+  cmake_parse_arguments(ARG "" "NAMESPACE;VARIANT" "SHADERS;DEFINES;VARIANT_SHADERS;NAMED" ${ARGN})
   if(NOT ARG_NAMESPACE OR NOT ARG_SHADERS)
     message(FATAL_ERROR "kirari_add_spirv(${target}) : NAMESPACE et SHADERS sont obligatoires")
   endif()
@@ -129,6 +134,17 @@ function(kirari_add_spirv target)
   foreach(source IN LISTS ARG_VARIANT_SHADERS)
     get_filename_component(stem "${source}" NAME_WE)
     list(APPEND entries "${source}|${stem}_${ARG_VARIANT}|${variant_defines}")
+  endforeach()
+  foreach(named IN LISTS ARG_NAMED)
+    string(REPLACE "|" ";" fields "${named}")
+    list(LENGTH fields field_count)
+    if(NOT field_count EQUAL 3)
+      message(FATAL_ERROR "kirari_add_spirv(${target}) : NAMED attend <nom>|<source>|<définitions>, pas ${named}")
+    endif()
+    list(GET fields 0 name)
+    list(GET fields 1 source)
+    list(GET fields 2 packed)
+    list(APPEND entries "${source}|${name}|${packed}")
   endforeach()
 
   foreach(entry IN LISTS entries)
