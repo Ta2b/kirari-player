@@ -49,6 +49,9 @@ TEST_CASE("Raccourcis : les touches par défaut du plan donnent leurs commandes"
   CHECK(std::holds_alternative<cmd::ToggleGrade>(command_of(map, ctrl(Key::G))));
   CHECK(std::holds_alternative<cmd::ToggleInterpolation>(command_of(map, ctrl(Key::I))));
   CHECK(std::holds_alternative<cmd::ToggleOsd>(command_of(map, key(Key::Tab))));
+  // La réplique d'avant et la suivante, comme le sub-seek de mpv (lot 4).
+  CHECK(std::get<cmd::SubtitleSeek>(command_of(map, ctrl(Key::Left))).direction == -1);
+  CHECK(std::get<cmd::SubtitleSeek>(command_of(map, ctrl(Key::Right))).direction == 1);
 
   CHECK_FALSE(map.command_for(key(Key::G)));
   CHECK_FALSE(map.command_for(Chord{.key = Key::Space, .shift = true}));

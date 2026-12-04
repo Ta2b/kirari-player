@@ -210,3 +210,19 @@ TEST_CASE("SubtitleTrack : substitute_font remplace la police des styles qui la 
   CHECK(gandhi == 2);
   CHECK(track->substitute_font("Trebuchet MS", "Gandhi Sans", 1.05) == 0);  // plus rien à remplacer
 }
+
+TEST_CASE("SubtitleTrack : la réplique d'avant et la suivante (Ctrl+← et Ctrl+→, lot 4)", "[track]") {
+  auto library = AssLibrary::create();
+  REQUIRE(library);
+  auto track = SubtitleTrack::from_srt(*library,
+                                       "1\n00:00:01,000 --> 00:00:02,000\nUn\n\n"
+                                       "2\n00:00:04,000 --> 00:00:05,000\nDeux\n\n"
+                                       "3\n00:00:08,000 --> 00:00:09,000\nTrois\n");
+  REQUIRE(track);
+  // Entre deux répliques, à 6,5 s : celle d'avant commence à 4 s, la suivante à 8 s.
+  CHECK(track->step_us(6'500'000, -1) == -2'500'000);
+  CHECK(track->step_us(6'500'000, 1) == 1'500'000);
+  // Au bout : rien de ce côté.
+  CHECK_FALSE(track->step_us(500'000, -1));
+  CHECK_FALSE(track->step_us(8'500'000, 1));
+}
