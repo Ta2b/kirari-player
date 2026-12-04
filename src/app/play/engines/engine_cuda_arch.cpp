@@ -60,11 +60,6 @@ std::string cuda_arch_from_name(std::string_view gpu_name) {
   return {};
 }
 
-bool fp8_presumed(std::string_view gpu_name) {
-  const auto row = generation_of_arch(cuda_arch_from_name(gpu_name));
-  return row && row->fp8;
-}
-
 bool span_fp8_presumed(std::string_view gpu_name) {
   const auto row = generation_of_arch(cuda_arch_from_name(gpu_name));
   return row && row->span_fp8;

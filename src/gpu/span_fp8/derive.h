@@ -14,8 +14,8 @@
 
 namespace kirari::gpu::span_fp8 {
 
-// Format du reçu et seuils : ceux de l'INT8 (app/play/engines/span_int8.cpp), pas ceux, lâches, du FP8 par
-// Q/DQ.
+// Format du reçu et seuils : ceux de l'INT8 (app/play/engines/span_variants.cpp), pas ceux, lâches, du FP8
+// par Q/DQ.
 inline constexpr const char* kReceiptFormat = "kirari-span-fp8c-v2";  // étape 3.7b
 // La version de la porte (judge_hardened) : un refus d'une porte plus ancienne se refait. 2 : les cas durs
 // synthétiques ne décident plus (séance de mesure).
@@ -24,7 +24,7 @@ inline constexpr const char* kReceiptFormat = "kirari-span-fp8c-v2";  // étape 
 // 5 : temps du FP8 et du FP16 de TensorRT pris de la même façon et à la taille de travail, variante f16
 // gardée seulement si elle gagne, écrêtage des images de validation refusé (chantier E01).
 inline constexpr int kGateVersion = 5;
-// Le reçu de tools/span/derive_span_fp8.py, encore lu (app/play/engines/span_int8.cpp).
+// Le reçu de tools/span/derive_span_fp8.py, encore lu (app/play/engines/span_variants.cpp).
 inline constexpr const char* kReceiptFormatV1 = "kirari-span-fp8c-v1";
 inline constexpr double kMinPsnrMeanDb = 42.0;
 inline constexpr double kMinPsnrWorstDb = 38.0;

@@ -29,7 +29,7 @@
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/span_auto.h"
 #include "app/play/engines/span_derive.h"
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "app/play/export/export_run.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain.h"
@@ -241,8 +241,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   // que le panneau montre et que play.toml garde.
   const PlaySettings& played = c.played;
   // La variante de SPAN chargée, pour la mesure d'un essai du bench (--bench-out).
-  const std::string span_variant = c.span_int8 ? std::string(variant_text(c.span_int8->kind))
-                                   : !c.model  ? std::string()
+  const std::string span_variant = c.span_variant ? std::string(variant_text(c.span_variant->kind))
+                                   : !c.model     ? std::string()
                                    : c.model->path.extension() == ".span8"
                                        ? std::string("direct SPAN package")
                                        : std::string("FP16");

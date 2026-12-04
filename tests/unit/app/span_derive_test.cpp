@@ -20,7 +20,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "app/play/bench/auto_bench.h"
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "app/play/ui/menu/settings_system.h"
 #include "chain/plan/model_choice.h"
 #include "french_ui.h"
@@ -96,12 +96,13 @@ TEST_CASE("une dérivation qui passe écrit le paquet et son reçu, que le lecte
   REQUIRE(parsed);
   CHECK(parsed->scales[0] == 0.05F);  // les échelles de la calibration, pas celles du modèle d'origine
 
-  const SpanInt8Lookup found = find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models());
+  const SpanVariantLookup found =
+      find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models());
   INFO(found.note);
   REQUIRE(found.variant);
   CHECK(found.variant->psnr_mean_db == 50.0);
-  CHECK(span_tiers(folder.model, folder.models(), false, true).performance);
-  CHECK_FALSE(span_tiers(folder.model, folder.models(), false, false).performance);  // sans le moteur CUTLASS
+  CHECK(span_tiers(folder.model, true).performance);
+  CHECK_FALSE(span_tiers(folder.model, false).performance);  // sans le moteur CUTLASS
 
   // Le reçu dit comment il a été fait.
   std::ifstream in(folder.receipt());
@@ -166,7 +167,7 @@ TEST_CASE("un paquet d'une RTX 40 n'est pas pris sur une autre architecture ni d
   REQUIRE(
       derive_span_fp8(folder.plan(), source_of(twelve()), backend.deriver(), progress, std::stop_token{}));
   const SpanFp8Context here{.gpu_arch = "sm_89", .kernels_version = 1, .width = 128, .height = 4};
-  const SpanInt8Lookup found =
+  const SpanVariantLookup found =
       find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models(), &here);
   INFO(found.note);
   REQUIRE(found.variant);
@@ -174,7 +175,7 @@ TEST_CASE("un paquet d'une RTX 40 n'est pas pris sur une autre architecture ni d
 
   SpanFp8Context blackwell = here;
   blackwell.gpu_arch = "sm_120";
-  const SpanInt8Lookup other =
+  const SpanVariantLookup other =
       find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models(), &blackwell);
   CHECK_FALSE(other.variant);
   CHECK(other.note.find("dérivé sur sm_89, ce GPU est sm_120") != std::string::npos);
@@ -185,7 +186,7 @@ TEST_CASE("un paquet d'une RTX 40 n'est pas pris sur une autre architecture ni d
   SpanFp8Context bigger = here;
   bigger.width = 256;
   bigger.height = 8;
-  const SpanInt8Lookup pending =
+  const SpanVariantLookup pending =
       find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models(), &bigger);
   CHECK_FALSE(pending.variant);
   CHECK(pending.unvalidated_size == "256x8");
@@ -228,7 +229,7 @@ TEST_CASE("une taille se valide seule, sans recalibrer, et se note au reçu (3.7
   CHECK(sizes->refused == std::vector<std::string>{"128x4"});
   CHECK(fs::exists(folder.package()));  // il vaut encore ailleurs
   const SpanFp8Context here{.gpu_arch = "sm_89", .kernels_version = 1, .width = 128, .height = 4};
-  const SpanInt8Lookup found =
+  const SpanVariantLookup found =
       find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models(), &here);
   CHECK_FALSE(found.variant);
   CHECK(found.note.find("refusé en 128x4") != std::string::npos);
@@ -245,7 +246,7 @@ TEST_CASE("une taille se valide seule, sans recalibrer, et se note au reçu (3.7
   REQUIRE(at != std::string::npos);
   text.erase(at, text.find('\n', at) - at + 1);
   std::ofstream(folder.receipt(), std::ios::trunc) << text;
-  const SpanInt8Lookup older =
+  const SpanVariantLookup older =
       find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models(), &here);
   CHECK_FALSE(older.variant);
   CHECK_FALSE(older.stale);
@@ -271,11 +272,12 @@ TEST_CASE("des garde-fous manqués écrivent le reçu refusé et retirent le paq
   CHECK(report->package.empty());
   CHECK_FALSE(fs::exists(folder.package()));
   CHECK(fs::exists(folder.receipt()));
-  const SpanInt8Lookup found = find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models());
+  const SpanVariantLookup found =
+      find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models());
   CHECK_FALSE(found.variant);
   CHECK(found.note.find("sous les garde-fous") != std::string::npos);
   // Le cran reste offert (la lecture retombe sur FP16) ; la préparation automatique ne se relance pas dessus.
-  CHECK(span_tiers(folder.model, folder.models(), false, true).performance);
+  CHECK(span_tiers(folder.model, true).performance);
   CHECK(make_span_prepare(nullptr, gpu::BackendInit{}, true, folder.model, folder.models(),
                           folder.root / "v.mkv")
             .refused);
@@ -291,7 +293,7 @@ TEST_CASE("un refus d'une porte plus ancienne, d'une autre carte ou d'autres noy
   REQUIRE(derive_span_fp8(folder.plan(), source_of(twelve()), bad.deriver(), progress, std::stop_token{}));
   const SpanFp8Context here{.gpu_arch = "sm_89", .kernels_version = 1, .width = 128, .height = 4};
   // Refusé par la porte d'aujourd'hui : pour de bon.
-  const SpanInt8Lookup now =
+  const SpanVariantLookup now =
       find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models(), &here);
   CHECK_FALSE(now.variant);
   CHECK_FALSE(now.stale);
@@ -299,7 +301,7 @@ TEST_CASE("un refus d'une porte plus ancienne, d'une autre carte ou d'autres noy
   // de noyaux faux, kKernelsVersion 4, ne vaut rien pour les noyaux corrigés).
   SpanFp8Context fixed = here;
   fixed.kernels_version = 2;
-  const SpanInt8Lookup rejudged =
+  const SpanVariantLookup rejudged =
       find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models(), &fixed);
   CHECK_FALSE(rejudged.variant);
   CHECK(rejudged.stale);
@@ -318,7 +320,7 @@ TEST_CASE("un refus d'une porte plus ancienne, d'une autre carte ou d'autres noy
   REQUIRE(at != std::string::npos);
   text.erase(at, text.find('\n', at) - at + 1);
   std::ofstream(folder.receipt(), std::ios::trunc) << text;
-  const SpanInt8Lookup old =
+  const SpanVariantLookup old =
       find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models(), &here);
   CHECK_FALSE(old.variant);
   CHECK(old.stale);
@@ -488,7 +490,7 @@ TEST_CASE("le paquet et le reçu de l'outil Python sont ceux que le lecteur pren
   fs::create_directories(dir);
   fs::copy_file(package, dir / package.filename());
   fs::copy_file(receipt, dir / receipt.filename());
-  const SpanInt8Lookup found = find_span_variant(SpanVariantKind::Fp8Cutlass, model, dir);
+  const SpanVariantLookup found = find_span_variant(SpanVariantKind::Fp8Cutlass, model, dir);
   INFO(found.note);
   REQUIRE(found.variant);
   CHECK(found.variant->onnx == dir / package.filename());
@@ -530,10 +532,10 @@ TEST_CASE("la préparation de bout en bout, par le vrai backend, sur une vraie v
   WARN((result ? result.value() : result.error().detail) << " (" << seconds << " s)");
   REQUIRE(result);
   CHECK(progress.get().first == 1.0F);
-  const SpanInt8Lookup found = find_span_variant(SpanVariantKind::Fp8Cutlass, model, out);
+  const SpanVariantLookup found = find_span_variant(SpanVariantKind::Fp8Cutlass, model, out);
   INFO(found.note);
   CHECK(found.variant);
-  CHECK(span_tiers(model, out, false, true).performance);
+  CHECK(span_tiers(model, true).performance);
 }
 
 TEST_CASE("la préparation à la main ne part qu'une fois à la fois, et seulement si elle est offerte",

@@ -11,7 +11,7 @@
 #include <thread>
 #include <vector>
 
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "app/play/i18n/i18n.h"
 #include "core/file_sync.h"
 #include "gpu/span_fp8/hard_cases.h"
@@ -446,8 +446,8 @@ SpanPrepare make_span_prepare(const std::shared_ptr<BackendLibrary>& library, co
         i18n::tr("Performance mode (FP8) is for the AnimeJaNai SPAN models: ArtCNN stays in FP16.");
     return prepare;
   }
-  const SpanInt8Lookup found = find_span_variant(SpanVariantKind::Fp8Cutlass, model, models_dir,
-                                                 context.width > 0 ? &context : nullptr);
+  const SpanVariantLookup found = find_span_variant(SpanVariantKind::Fp8Cutlass, model, models_dir,
+                                                    context.width > 0 ? &context : nullptr);
   const bool validate = !found.unvalidated_size.empty();
   if (found.variant) {
     prepare.ready = true;

@@ -61,7 +61,7 @@ struct BenchReading {
   std::int64_t render_median_us = 0;  // composition et soumission, médiane
   int work_height = 0;                // la hauteur de travail de la chaîne jouée ; 0 : inconnue
   std::string rife_model;  // le modèle RIFE joué (« rife_v4.25.onnx ») ; vide : inconnu ou autre moteur
-  // La variante de SPAN jouée : « FP8 CUTLASS », « INT8 »… (span_int8.h, variant_text), « FP16 » ; vide :
+  // La variante de SPAN jouée : « FP8 CUTLASS », « INT8 »… (span_variants.h, variant_text), « FP16 » ; vide :
   // sans SPAN ou lecteur plus ancien.
   std::string span_variant;
   // Le moteur qui a joué (« tensorrt », « vulkan ») ; vide : lecteur plus ancien.

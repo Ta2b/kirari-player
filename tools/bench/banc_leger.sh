@@ -5,8 +5,6 @@
 #
 #   econome         la source telle quelle, sans réseau (la tranche Économe d'aujourd'hui)
 #   span-fp16       SPAN V3.1 Sharp1 Performance (b5f48) en FP16
-#   span-int8       le même au cran Performance : sous TensorRT, sa variante INT8 (tools/span/quantize_span.py,
-#                   rangée dans le dossier « modeles ») ; ailleurs ou sans variante, le journal le dit
 #   artcnn-c4f32    ArtCNN C4F32 (32 canaux)
 #   artcnn-c4f16    ArtCNN C4F16 (16 canaux)
 #
@@ -22,7 +20,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EXTRAITS=""; OUT=""; ROUNDS=3; SECONDS_PLAYED=60; HEIGHT=540; SETTINGS=""; Kirari="${Kirari:-kirari}"
-VARIANTS="econome,span-fp16,span-int8,artcnn-c4f32,artcnn-c4f16"
+VARIANTS="econome,span-fp16,artcnn-c4f32,artcnn-c4f16"
 for arg in "$@"; do
   case "$arg" in
     --extraits=*) EXTRAITS="${arg#--extraits=}" ;;
@@ -44,13 +42,12 @@ SPAN=2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx
 options_of() {
   case "$1" in
     econome) echo "--no-upscale --work-height=0" ;;
-    span-fp16 | span-int8) echo "--model=$SPAN --work-height=$HEIGHT" ;;
+    span-fp16) echo "--model=$SPAN --work-height=$HEIGHT" ;;
     artcnn-c4f32) echo "--model=2x_ArtCNN_C4F32_rgb_fp16.onnx --work-height=$HEIGHT" ;;
     artcnn-c4f16) echo "--model=2x_ArtCNN_C4F16_rgb_fp16.onnx --work-height=$HEIGHT" ;;
     *) echo "variante inconnue : $1" >&2; exit 2 ;;
   esac
 }
-precision_of() { [ "$1" = span-int8 ] && echo performance || echo balanced; }
 for label in "${LABELS[@]}"; do options_of "$label" >/dev/null; done
 
 mkdir -p "$OUT"
@@ -70,7 +67,7 @@ settings_dir() {  # étiquette variante
   rm -rf "$dir" && mkdir -p "$dir"
   if [ -n "$SETTINGS" ]; then cp "$SETTINGS" "$dir/settings.toml"
   else printf 'version = 1\nfirst_run_done = true\nfirst_run_step = 8\n' >"$dir/settings.toml"; fi
-  printf 'version = 2\n\n[video]\npreset = "custom"\n\n[upscaling]\nprecision = "%s"\n' "$(precision_of "$2")" >"$dir/play.toml"
+  printf 'version = 2\n\n[video]\npreset = "custom"\n\n[upscaling]\nprecision = "balanced"\n' >"$dir/play.toml"
   echo "$dir"
 }
 
