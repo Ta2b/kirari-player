@@ -309,8 +309,8 @@ std::expected<void, Refusal> launch_splats(SplatPlan& plan, const std::optional<
 
 }  // namespace
 
-std::expected<void, Refusal> TensorRtBackend::gmfss_frames(const Tensor& a, const Tensor& b,
-                                                           const Tensor& frames) {
+std::expected<void, Refusal> CudaBackend::gmfss_frames(const Tensor& a, const Tensor& b,
+                                                       const Tensor& frames) {
   if (!fp16_planes(a, 3) || !fp16_planes(b, 3) || a.shape.dims != b.shape.dims) {
     return refuse(RefusalCode::ShapeInvalid, "gmfss_frames : deux images RGB FP16 de même taille attendues");
   }
@@ -344,7 +344,7 @@ std::expected<void, Refusal> TensorRtBackend::gmfss_frames(const Tensor& a, cons
   return launched;
 }
 
-std::expected<void, Refusal> TensorRtBackend::reserve_grid_motion(std::size_t bytes) {
+std::expected<void, Refusal> CudaBackend::reserve_grid_motion(std::size_t bytes) {
   if (bytes <= grid_motion_bytes_) return {};
   // Les splats en cours peuvent encore lire l'ancien tampon : rendu derrière toutes les voies, comme les
   // sommes.
@@ -356,7 +356,7 @@ std::expected<void, Refusal> TensorRtBackend::reserve_grid_motion(std::size_t by
   return {};
 }
 
-cudaError_t TensorRtBackend::reserve_splat_sums(std::size_t bytes) {
+cudaError_t CudaBackend::reserve_splat_sums(std::size_t bytes) {
   if (bytes <= splat_bytes_) return cudaSuccess;
   void* memory = nullptr;
   const auto allocation = cudaMallocAsync(&memory, bytes, stream_);
@@ -369,8 +369,8 @@ cudaError_t TensorRtBackend::reserve_splat_sums(std::size_t bytes) {
   return cudaSuccess;
 }
 
-std::expected<bool, Refusal> TensorRtBackend::choose_splat_sums(std::size_t sums_bytes,
-                                                                std::size_t indexed_bytes) {
+std::expected<bool, Refusal> CudaBackend::choose_splat_sums(std::size_t sums_bytes,
+                                                            std::size_t indexed_bytes) {
   if (indexed_bytes != 0) {
     const auto allocation = reserve_splat_sums(indexed_bytes);
     if (allocation != cudaErrorMemoryAllocation) {
@@ -385,16 +385,15 @@ std::expected<bool, Refusal> TensorRtBackend::choose_splat_sums(std::size_t sums
   return false;
 }
 
-std::expected<void, Refusal> TensorRtBackend::soft_splat_fill(std::span<const KernelOps::SplatJob> jobs,
-                                                              const Tensor& time, float t) {
+std::expected<void, Refusal> CudaBackend::soft_splat_fill(std::span<const KernelOps::SplatJob> jobs,
+                                                          const Tensor& time, float t) {
   return soft_splat(jobs, time, t, {}, nullptr);
 }
 
-std::expected<void, Refusal> TensorRtBackend::gmfss_fuse_splats(Engine& engine,
-                                                                std::span<const SplatJob> jobs,
-                                                                const Tensor& time, float t,
-                                                                std::span<const Tensor> inputs,
-                                                                std::span<Tensor> outputs) {
+std::expected<void, Refusal> CudaBackend::gmfss_fuse_splats(Engine& engine, std::span<const SplatJob> jobs,
+                                                            const Tensor& time, float t,
+                                                            std::span<const Tensor> inputs,
+                                                            std::span<Tensor> outputs) {
   auto* fusion = dynamic_cast<GmfssFusedEngine*>(&engine);
   const auto targets = fusion != nullptr ? fusion->packed_splats(inputs) : std::nullopt;
   if (!targets || jobs.size() != static_cast<std::size_t>(kMaxSplatJobs) || outputs.size() != 1)
@@ -422,9 +421,9 @@ std::expected<void, Refusal> TensorRtBackend::gmfss_fuse_splats(Engine& engine,
   return enqueue_gmfss_fused(*fusion, inputs, outputs, true);
 }
 
-std::expected<void, Refusal> TensorRtBackend::soft_splat(std::span<const SplatJob> jobs, const Tensor& time,
-                                                         float t, std::span<const SplatDestination> direct,
-                                                         const GmfssFusedEngine* fusion) {
+std::expected<void, Refusal> CudaBackend::soft_splat(std::span<const SplatJob> jobs, const Tensor& time,
+                                                     float t, std::span<const SplatDestination> direct,
+                                                     const GmfssFusedEngine* fusion) {
   if (auto ok = check_splat_request(jobs.size(), time, t); !ok) return ok;
   std::size_t total = 0;
   std::size_t grids = 0;  // octets des mouvements ramenés à la grille de leur source
@@ -468,7 +467,7 @@ std::expected<void, Refusal> TensorRtBackend::soft_splat(std::span<const SplatJo
   return launched;
 }
 
-std::expected<void, Refusal> TensorRtBackend::gmfss_compose(const KernelOps::ComposeJob& job) {
+std::expected<void, Refusal> CudaBackend::gmfss_compose(const KernelOps::ComposeJob& job) {
   constexpr std::int64_t kSplatted = 4;  // RGB et la couverture
   const bool shapes = fp16_planes(job.high_a, kSplatted) && fp16_planes(job.high_b, kSplatted) &&
                       fp16_planes(job.low_a, kSplatted) && fp16_planes(job.low_b, kSplatted) &&
@@ -514,7 +513,7 @@ std::expected<void, Refusal> TensorRtBackend::gmfss_compose(const KernelOps::Com
   return launched;
 }
 
-std::expected<void, Refusal> TensorRtBackend::gmfss_still(const KernelOps::StillJob& job) {
+std::expected<void, Refusal> CudaBackend::gmfss_still(const KernelOps::StillJob& job) {
   if (!fp16_planes(job.key, 3) || !fp16_planes(job.a, 3) || !fp16_planes(job.b, 3) ||
       !same_size(job.key, job.a) || !same_size(job.key, job.b)) {
     return refuse(RefusalCode::ShapeInvalid,

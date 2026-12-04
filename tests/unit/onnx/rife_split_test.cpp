@@ -19,10 +19,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "core/model_index.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/onnx_split.h"
+#include "onnx/sha256.h"
 #include "rife_fake.h"
 
 #ifndef KIRARI_RIFE_MODEL_DIR
@@ -480,11 +480,11 @@ TEST_CASE("Les morceaux RIFE ne changent pas sans que leur version monte (A04-07
   REQUIRE(parsed);
   std::string hashes;
   for (const std::string& piece : parsed->pieces) {
-    const auto sha = core::sha256_file(manifest->parent_path() / piece);
+    const auto sha = kirari::onnx::sha256_file(manifest->parent_path() / piece);
     REQUIRE(sha);
     hashes += *sha;
   }
-  const std::string fingerprint = core::sha256_hex(hashes);
+  const std::string fingerprint = kirari::onnx::sha256_hex(hashes);
   INFO("empreinte des morceaux : " << fingerprint);
   CHECK(std::string(kRifeFusedDerivation) == "fusion3");
   CHECK(fingerprint == "e48e872256365e95505145e9ab4bfffdff35d120054f1bcf31953c672ef2329e");

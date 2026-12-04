@@ -104,11 +104,11 @@ std::optional<std::string> next_rife_model(const std::string& tenu);
 // La version de bench.toml : à relever quand les chaînes des niveaux changent (modèles, hauteurs), pour
 // qu'une mesure faite avec d'autres chaînes ne décide plus (B07-06). 2 : les chaînes actuelles des niveaux ;
 // 3 : le verdict de la calibration et le moteur noté (C07-06). 4 : Vulkan deux fois plus rapide, sa mesure
-// de version 3 sous-estime la carte ; celle de TensorRT reste valable (kTensorRtBenchVersion).
+// de version 3 sous-estime la carte ; celle de TensorRT reste valable (kCudaBenchVersion).
 // 5 : chaînes des niveaux en SPAN FP16, sans promotion du modèle destiné au FP8.
 // 6 : RIFE Vulkan entier calculé en float, sans découpage ni warp mouvement ; le débit change.
 inline constexpr std::int64_t kBenchVersion = 6;
-inline constexpr std::int64_t kTensorRtBenchVersion = 5;
+inline constexpr std::int64_t kCudaBenchVersion = 5;
 std::string format_bench(const BenchResult& result);
 std::expected<BenchResult, Refusal> parse_bench(std::string_view toml);
 std::expected<BenchResult, Refusal> load_bench(
@@ -121,9 +121,9 @@ std::expected<void, Refusal> save_bench(const std::filesystem::path& file, const
 bool driver_branch_changed(std::string_view measured, std::string_view now);
 // La mesure est-elle de cette carte, de cette branche de pilote et de ce moteur ? tensorrt : TensorRT joue
 // l'agrandissement ici (CalibrationHost::tensorrt).
-bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool tensorrt);
+bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cuda);
 // La tranche à appliquer : la mesure si elle est de cette carte, de cette branche de pilote et de ce moteur,
 // sinon l'estimation.
-Tier effective_tier(const GpuFacts& gpu, const std::optional<BenchResult>& measured, bool tensorrt);
+Tier effective_tier(const GpuFacts& gpu, const std::optional<BenchResult>& measured, bool on_cuda);
 
 }  // namespace kirari::app::play

@@ -409,9 +409,8 @@ inline void badge(const char* text, ImVec4 color) {
   ImDrawList* draw = ImGui::GetWindowDrawList();
   ImVec4 fill = color;
   fill.w = 0.28F;
-  draw->AddRectFilled(at, ImVec2(at.x + box.x, at.y + box.y), ImGui::ColorConvertFloat4ToU32(fill),
-                      4.0F * unit);
-  draw->AddText(ImVec2(at.x + pad, at.y + rim), ImGui::ColorConvertFloat4ToU32(color), text);
+  draw->AddRectFilled(at, ImVec2(at.x + box.x, at.y + box.y), ImGui::GetColorU32(fill), 4.0F * unit);
+  draw->AddText(ImVec2(at.x + pad, at.y + rim), ImGui::GetColorU32(color), text);
   ImGui::Dummy(box);
 }
 

@@ -55,18 +55,18 @@ void* address(const Tensor& tensor) {
 
 }  // namespace
 
-std::expected<void, Refusal> TensorRtBackend::rife_input(const Tensor& a, const Tensor& b, float t,
-                                                         const Tensor& input) {
+std::expected<void, Refusal> CudaBackend::rife_input(const Tensor& a, const Tensor& b, float t,
+                                                     const Tensor& input) {
   return fill_rife(a, b, t, input, true, "rife_input");
 }
 
-std::expected<void, Refusal> TensorRtBackend::rife_pair(const Tensor& a, const Tensor& b, float t,
-                                                        const Tensor& input) {
+std::expected<void, Refusal> CudaBackend::rife_pair(const Tensor& a, const Tensor& b, float t,
+                                                    const Tensor& input) {
   return fill_rife(a, b, t, input, false, "rife_pair");
 }
 
-std::expected<void, Refusal> TensorRtBackend::fill_rife(const Tensor& a, const Tensor& b, float t,
-                                                        const Tensor& input, bool mesh, const char* op) {
+std::expected<void, Refusal> CudaBackend::fill_rife(const Tensor& a, const Tensor& b, float t,
+                                                    const Tensor& input, bool mesh, const char* op) {
   if (!fp16_planes(a, 3) || !fp16_planes(b, 3) || a.shape.dims != b.shape.dims) {
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("{} : deux images RGB FP16 de même taille attendues", op));
@@ -116,7 +116,7 @@ std::expected<void, Refusal> TensorRtBackend::fill_rife(const Tensor& a, const T
   return launched;
 }
 
-void TensorRtBackend::note_rife_reader(const Tensor& input, bool compact) {
+void CudaBackend::note_rife_reader(const Tensor& input, bool compact) {
   const std::uintptr_t key = input.handle + input.offset;
   const auto found = std::ranges::find(compact_rife_inputs_, key);
   if (compact && found == compact_rife_inputs_.end()) {
@@ -127,13 +127,13 @@ void TensorRtBackend::note_rife_reader(const Tensor& input, bool compact) {
   }
 }
 
-void TensorRtBackend::forget_rife_input(std::uintptr_t key) {
+void CudaBackend::forget_rife_input(std::uintptr_t key) {
   std::erase(compact_rife_inputs_, key);
   std::erase_if(rife_windows_, [key](const RifeWindow& known) { return known.key == key; });
   std::erase_if(stale_times_, [key](const StaleTime& stale) { return stale.key == key; });
 }
 
-std::expected<void, Refusal> TensorRtBackend::restore_rife_times(std::span<const Tensor> inputs) {
+std::expected<void, Refusal> CudaBackend::restore_rife_times(std::span<const Tensor> inputs) {
   for (const Tensor& input : inputs) {
     const std::uintptr_t key = input.handle + input.offset;
     const auto found = std::ranges::find(stale_times_, key, &StaleTime::key);
@@ -149,7 +149,7 @@ std::expected<void, Refusal> TensorRtBackend::restore_rife_times(std::span<const
   return {};
 }
 
-std::expected<void, Refusal> TensorRtBackend::rife_time(const Tensor& input, float t) {
+std::expected<void, Refusal> CudaBackend::rife_time(const Tensor& input, float t) {
   const std::int64_t planes = input.shape.dims[1];
   if (!kernels::is_rife_input_planes(planes) || !fp16_planes(input, planes)) {
     return refuse(RefusalCode::ShapeInvalid, "rife_time : tenseur FP16 1×(11 ou 7)×H×W attendu");
@@ -200,7 +200,7 @@ std::expected<void, Refusal> TensorRtBackend::rife_time(const Tensor& input, flo
   return {};
 }
 
-std::expected<void, Refusal> TensorRtBackend::rife_crop(const Tensor& padded, const Tensor& out) {
+std::expected<void, Refusal> CudaBackend::rife_crop(const Tensor& padded, const Tensor& out) {
   if (!fp16_planes(padded, 3) || !fp16_planes(out, 3)) {
     return refuse(RefusalCode::ShapeInvalid, "rife_crop : tenseurs RGB FP16 attendus");
   }
@@ -229,7 +229,7 @@ std::expected<void, Refusal> TensorRtBackend::rife_crop(const Tensor& padded, co
   return launched;
 }
 
-std::expected<PairScores, Refusal> TensorRtBackend::scores_now(const Tensor& a, const Tensor& b) {
+std::expected<PairScores, Refusal> CudaBackend::scores_now(const Tensor& a, const Tensor& b) {
   // Son propre emplacement, hors de l'anneau des tickets : une mesure immédiate ne périme aucune mesure en
   // vol (les deux tickets de DistilDRBA après une image sautée, puis le contrôle des tuiles de SPAN).
   PairRead& slot = pair_reads_[kPendingReadbacks];
@@ -237,7 +237,7 @@ std::expected<PairScores, Refusal> TensorRtBackend::scores_now(const Tensor& a, 
   return pair_read(slot);
 }
 
-std::expected<std::uint64_t, Refusal> TensorRtBackend::scores_start(const Tensor& a, const Tensor& b) {
+std::expected<std::uint64_t, Refusal> CudaBackend::scores_start(const Tensor& a, const Tensor& b) {
   const std::uint64_t ticket = pair_tickets_ + 1;
   PairRead& slot = pair_reads_[ticket % kPendingReadbacks];
   if (auto ok = pair_launch(slot, a, b); !ok) return std::unexpected(std::move(ok.error()));
@@ -246,7 +246,7 @@ std::expected<std::uint64_t, Refusal> TensorRtBackend::scores_start(const Tensor
   return ticket;
 }
 
-std::expected<PairScores, Refusal> TensorRtBackend::scores_take(std::uint64_t ticket) {
+std::expected<PairScores, Refusal> CudaBackend::scores_take(std::uint64_t ticket) {
   PairRead& slot = pair_reads_[ticket % kPendingReadbacks];
   if (ticket == 0 || slot.ticket != ticket)
     return refuse(RefusalCode::SequenceOrder, std::format("scores_take : ticket {} périmé", ticket));
@@ -259,7 +259,7 @@ std::expected<PairScores, Refusal> TensorRtBackend::scores_take(std::uint64_t ti
 // mesure se fait sans : count nul, les tuiles de SPAN ne peuvent pas être reprises ; l'erreur est lue
 // ici, sans quoi le cudaGetLastError du lancement suivant la prendrait pour la sienne. cudaFree et
 // cudaFreeHost attendent l'appareil : une copie en vol sur l'ancienne place finit avant.
-void TensorRtBackend::reserve_blocks(PairRead& slot, std::size_t count) {
+void CudaBackend::reserve_blocks(PairRead& slot, std::size_t count) {
   slot.blocks_count = 0;
   if (slot.blocks_room < count) {
     if (slot.blocks_device != nullptr) cudaFree(slot.blocks_device);
@@ -278,7 +278,7 @@ void TensorRtBackend::reserve_blocks(PairRead& slot, std::size_t count) {
   slot.blocks_count = count;
 }
 
-std::expected<void, Refusal> TensorRtBackend::pair_launch(PairRead& slot, const Tensor& a, const Tensor& b) {
+std::expected<void, Refusal> CudaBackend::pair_launch(PairRead& slot, const Tensor& a, const Tensor& b) {
   if (!fp16_planes(a, 3) || !fp16_planes(b, 3) || a.shape.dims != b.shape.dims) {
     return refuse(RefusalCode::ShapeInvalid, "scores_start : deux images RGB FP16 de même taille attendues");
   }
@@ -328,7 +328,7 @@ std::expected<void, Refusal> TensorRtBackend::pair_launch(PairRead& slot, const 
   return {};
 }
 
-std::expected<PairScores, Refusal> TensorRtBackend::pair_read(const PairRead& slot) {
+std::expected<PairScores, Refusal> CudaBackend::pair_read(const PairRead& slot) {
   // Attente hôte voulue : la décision de lancer RIFE dépend de cette paire (kernels/spec/detect.h).
   // Elle ne couvre que la mesure, pas ce que le flux a reçu depuis.
   if (auto ok = wait_event(slot.done); !ok) return std::unexpected(std::move(ok.error()));
@@ -413,9 +413,8 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
 
 }  // namespace
 
-std::expected<Artifact, Refusal> TensorRtBackend::build_rife_fused(const ModelSpec& model,
-                                                                   const ShapeSet& shapes,
-                                                                   Progress& progress) {
+std::expected<Artifact, Refusal> CudaBackend::build_rife_fused(const ModelSpec& model, const ShapeSet& shapes,
+                                                               Progress& progress) {
   auto manifest = read_manifest(model.onnx_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
@@ -431,7 +430,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_rife_fused(const ModelSp
   return Artifact{.cache_key = std::format("{}{}", kRifeCudaArtifact, model.sha256), .path = model.onnx_path};
 }
 
-std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_rife_cuda(const Artifact& artifact) {
+std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_rife_cuda(const Artifact& artifact) {
   auto manifest = read_manifest(artifact.path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto pieces = native_pieces(artifact.path, *manifest);
@@ -443,9 +442,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_rife_cuda(
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
-std::expected<void, Refusal> TensorRtBackend::enqueue_rife_fused(RifeFusedEngine& engine,
-                                                                 std::span<const Tensor> inputs,
-                                                                 std::span<Tensor> outputs) {
+std::expected<void, Refusal> CudaBackend::enqueue_rife_fused(RifeFusedEngine& engine,
+                                                             std::span<const Tensor> inputs,
+                                                             std::span<Tensor> outputs) {
   // Un refus avant la chaîne ne laisse pas l'annonce de cet appel au suivant.
   if (auto ok = bind(); !ok) {
     engine.drop_hint();

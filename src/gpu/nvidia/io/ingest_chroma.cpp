@@ -40,7 +40,7 @@ std::expected<void, Refusal> upload_table(const kernels::ref::Weights& table, in
 
 }  // namespace
 
-void TensorRtBackend::release_chroma_tables(bool behind_lanes) {
+void CudaBackend::release_chroma_tables(bool behind_lanes) {
   // L'ingestion qui lit ces tables peut être en vol sur une autre voie : en lecture, rendues derrière toutes
   // les voies ; à la destruction, cudaFree attend la fin de tout ce que l'appareil exécute.
   for (void* p : {static_cast<void*>(chroma_.x_start), static_cast<void*>(chroma_.x_weights),
@@ -56,8 +56,8 @@ void TensorRtBackend::release_chroma_tables(bool behind_lanes) {
   chroma_ = ChromaTables{};
 }
 
-std::expected<void, Refusal> TensorRtBackend::chroma_tables(IngestParams& params, int layout,
-                                                            kernels::Siting siting, kernels::Filter filter) {
+std::expected<void, Refusal> CudaBackend::chroma_tables(IngestParams& params, int layout,
+                                                        kernels::Siting siting, kernels::Filter filter) {
   if (filter != kernels::Filter::Spline36 && filter != kernels::Filter::Bilinear)
     return refuse(RefusalCode::FormatUnsupported, "ingestion : chroma en Spline36 ou bilinéaire attendue");
   params.chroma_layout = layout;

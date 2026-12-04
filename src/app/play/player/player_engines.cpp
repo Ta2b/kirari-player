@@ -126,6 +126,12 @@ std::string prepared_line(const std::vector<PreparedStep>& done) {
   return i18n::tr_format("Ready: {}", names);
 }
 
+// L'estimation de construction au journal, faite pour les plans de Vulkan : sous CUDA, rien ne se construit.
+std::string planned_build(const EngineLabel& engine) {
+  if (engine.backend == "cuda") return {};
+  return std::format(" (construction prévue {:.0f} s)", engine.expected_s);
+}
+
 // Tours d'attente de main pendant la construction d'un moteur : la fenêtre reste vivante et la
 // superposition montre la préparation. Rien si l'utilisateur ferme la fenêtre ou quitte (q) ; Tab
 // montre les détails (details, repris ensuite par les statistiques de la lecture).
@@ -173,8 +179,7 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
     if (auto result = build.result()) {
       if (!*result) return std::unexpected(std::move(result->error()));
       const double took = progress.elapsed_seconds(host_now_us());
-      log_channel("app")->info("moteur {} prêt en {:.1f} s (construction prévue {:.0f} s)", engine.name, took,
-                               engine.expected_s);
+      log_channel("app")->info("moteur {} prêt en {:.1f} s{}", engine.name, took, planned_build(engine));
       if (!from_cache && took >= kMeasuredBuildS) built_s = took;
       return std::optional(std::move(**result));
     }

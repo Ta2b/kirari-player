@@ -477,7 +477,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         calibration_host(here, (*screen)->window(), library.get(), library_wanted, *engines, paths);
     // Le préréglage (Auto, Rapide…) refait la chaîne pour cette carte, cet écran et cette vidéo ;
     // Personnalisé laisse les réglages tels quels.
-    Tier tier = effective_tier(here, measured_tier, host.tensorrt);
+    Tier tier = effective_tier(here, measured_tier, host.on_cuda);
     if (file_options.bench_level) {
       // Un essai du benchmark : la chaîne du niveau demandé (ou de l'estimé), sans réglage de play.toml.
       if (*file_options.bench_level >= 0) tier = static_cast<Tier>(*file_options.bench_level);
@@ -485,7 +485,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       chosen.preset = Preset::Auto;
     }
     // L'exploration du benchmark (bench.toml) ne vaut pas pour un essai.
-    const bool bench_here = measured_tier && measured_here(*measured_tier, here, host.tensorrt);
+    const bool bench_here = measured_tier && measured_here(*measured_tier, here, host.on_cuda);
     const BenchResult* explored = bench_here && !file_options.bench_level ? &*measured_tier : nullptr;
     const auto machine_now = [&] {
       return machine_of(

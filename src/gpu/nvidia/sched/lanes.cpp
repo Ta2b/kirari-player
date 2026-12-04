@@ -24,11 +24,11 @@ constexpr auto kQueryBeforeWait = std::chrono::microseconds(200);
 
 }  // namespace
 
-bool TensorRtBackend::any_lane() const {
+bool CudaBackend::any_lane() const {
   return std::ranges::any_of(streams_, [](cudaStream_t lane) { return lane != nullptr; });
 }
 
-void TensorRtBackend::release_arenas() {
+void CudaBackend::release_arenas() {
   // Les zones d'activation, la plus grosse allocation du pool, partent avant sa purge : détruites après le
   // corps du destructeur (membres), elles revenaient au pool déjà purgé et y restaient jusqu'à la fin du
   // processus. Les moteurs qui les tenaient sont déjà détruits (ChainEngines) ; une zone qu'un moteur
@@ -40,7 +40,7 @@ void TensorRtBackend::release_arenas() {
   }
 }
 
-std::expected<void, Refusal> TensorRtBackend::create_lanes() {
+std::expected<void, Refusal> CudaBackend::create_lanes() {
   // 8 Go et plus, dont assez de libres à l'ouverture : trois voies ; sinon toutes passent par la file de
   // l'agrandissement, avec une seule zone d'activation. La mémoire libre compte (B37-03) : une carte de 8 Go
   // dont le bureau, un navigateur ou un jeu tiennent déjà une part ne paie pas la seconde zone (sous WDDM,
@@ -87,7 +87,7 @@ std::expected<void, Refusal> TensorRtBackend::create_lanes() {
   return {};
 }
 
-void TensorRtBackend::drain() {
+void CudaBackend::drain() {
   // Une passe SPAN ou d'interpolation enfilée par le thread gpu juste avant son arrêt tourne encore : ses
   // moteurs, leurs graphes et leurs poids ne sont libérés qu'après elle (A30-01). Au plus une image.
   if (auto bound = bind(); !bound) return;
@@ -96,7 +96,7 @@ void TensorRtBackend::drain() {
   }
 }
 
-void TensorRtBackend::destroy_lanes() {
+void CudaBackend::destroy_lanes() {
   for (std::size_t lane = 0; lane < kLanes; ++lane) {
     if (streams_[lane] != nullptr) cudaStreamSynchronize(streams_[lane]);
   }
@@ -124,12 +124,12 @@ void TensorRtBackend::destroy_lanes() {
   static_cast<void>(clear_error());
 }
 
-void TensorRtBackend::use_lane(Lane lane) {
+void CudaBackend::use_lane(Lane lane) {
   lane_ = lanes_ > 1 ? lane : Lane::Upscale;
   if (streams_[lane_index(lane_)] != nullptr) stream_ = streams_[lane_index(lane_)];
 }
 
-const std::shared_ptr<SharedActivations>& TensorRtBackend::arena() {
+const std::shared_ptr<SharedActivations>& CudaBackend::arena() {
   // Trois zones : l'agrandissement ; la mesure et l'interpolation ; la paire de GMFSS, qui tourne pendant les
   // fusions (une zone commune les mettrait l'une après l'autre).
   const std::size_t zone = lanes_ <= 1 || lane_ == Lane::Upscale ? 0 : lane_ == Lane::Pair ? 2 : 1;
@@ -165,14 +165,14 @@ const std::shared_ptr<SharedActivations>& TensorRtBackend::arena() {
   return arenas_[zone];
 }
 
-std::expected<void, Refusal> TensorRtBackend::record(std::size_t lane) {
+std::expected<void, Refusal> CudaBackend::record(std::size_t lane) {
   const std::uint64_t mark = std::exchange(unrecorded_[lane], 0);
   if (mark == 0) return {};
   return cuda_check(cudaEventRecord(lane_events_[lane][mark % kLaneMarks], streams_[lane]),
                     "cudaEventRecord");
 }
 
-std::expected<void, Refusal> TensorRtBackend::apply(const LaneHazards::Op& op) {
+std::expected<void, Refusal> CudaBackend::apply(const LaneHazards::Op& op) {
   const std::size_t self = lane_index(lane_);
   if (auto ok = record(self); !ok) return ok;  // la fin de l'opération précédente de cette voie
   for (const LaneHazards::Wait& wait : op.waits) {
@@ -192,25 +192,25 @@ std::expected<void, Refusal> TensorRtBackend::apply(const LaneHazards::Op& op) {
   return {};
 }
 
-std::expected<void, Refusal> TensorRtBackend::order(std::initializer_list<std::uintptr_t> reads,
-                                                    std::initializer_list<std::uintptr_t> writes) {
+std::expected<void, Refusal> CudaBackend::order(std::initializer_list<std::uintptr_t> reads,
+                                                std::initializer_list<std::uintptr_t> writes) {
   return order(std::span(reads.begin(), reads.size()), std::span(writes.begin(), writes.size()));
 }
 
-std::expected<void, Refusal> TensorRtBackend::order(std::span<const std::uintptr_t> reads,
-                                                    std::span<const std::uintptr_t> writes) {
+std::expected<void, Refusal> CudaBackend::order(std::span<const std::uintptr_t> reads,
+                                                std::span<const std::uintptr_t> writes) {
   invalidate_warp_pack(writes);
   if (lanes_ == 1) return {};
   used_lanes_ |= 1U << lane_index(lane_);
   return apply(hazards_.access(lane_, reads, writes));
 }
 
-std::expected<void, Refusal> TensorRtBackend::join() {
+std::expected<void, Refusal> CudaBackend::join() {
   if (lanes_ == 1) return {};
   return apply(hazards_.join(lane_));
 }
 
-std::expected<void, Refusal> TensorRtBackend::wait_event(cudaEvent_t event) {
+std::expected<void, Refusal> CudaBackend::wait_event(cudaEvent_t event) {
   const auto until = std::chrono::steady_clock::now() + kQueryBeforeWait;
   while (true) {
     const cudaError_t state = cudaEventQuery(event);

@@ -20,7 +20,7 @@ const GpuFacts kRtx{.name = "NVIDIA GeForce RTX 4070 Ti",
                     .vram_bytes = 12 * kGiB,
                     .tensor_cores = true};
 // Les moteurs proposés dépendent du système : ces cas sont ceux de Linux, sur tout hôte.
-const EnginesHere kHere{.os = core::Os::Linux, .tensorrt = true};
+const EnginesHere kHere{.os = core::Os::Linux, .on_cuda = true};
 
 const EngineRow* row_of(const FirstRunView& view, core::EngineId id) {
   const auto found = std::ranges::find(view.engines, id, [](const EngineRow& row) { return row.offer.id; });
@@ -57,12 +57,12 @@ TEST_CASE("Une RTX de 12 Go : TensorRT coché, profil 1", "[app][first_run]") {
   CHECK(gpu_line(kRtx) == "NVIDIA GeForce RTX 4070 Ti · 12 Go · cœurs Tensor");
   const FirstRunView view = first_run_view(kRtx, kHere);
   const EngineRow* vulkan = row_of(view, core::EngineId::Vulkan);
-  const EngineRow* tensorrt = row_of(view, core::EngineId::Cuda);
+  const EngineRow* on_cuda = row_of(view, core::EngineId::Cuda);
   REQUIRE(vulkan != nullptr);
-  REQUIRE(tensorrt != nullptr);
+  REQUIRE(on_cuda != nullptr);
   CHECK(vulkan->chosen);
-  CHECK(tensorrt->chosen);
-  CHECK(std::ranges::contains(tensorrt->offer.badges, core::Badge::Recommended));
+  CHECK(on_cuda->chosen);
+  CHECK(std::ranges::contains(on_cuda->offer.badges, core::Badge::Recommended));
   CHECK(view.engines.size() == 2);  // Vulkan et TensorRT seulement
 }
 
@@ -71,9 +71,9 @@ TEST_CASE("Sous Windows, TensorRT coché, sans offre DirectML", "[app][first_run
   EnginesHere here = kHere;
   here.os = core::Os::Windows;
   const FirstRunView view = first_run_view(kRtx, here);
-  const EngineRow* tensorrt = row_of(view, core::EngineId::Cuda);
-  REQUIRE(tensorrt != nullptr);
-  CHECK(tensorrt->chosen);
+  const EngineRow* on_cuda = row_of(view, core::EngineId::Cuda);
+  REQUIRE(on_cuda != nullptr);
+  CHECK(on_cuda->chosen);
   CHECK(view.engines.size() == 2);
 }
 
@@ -117,9 +117,9 @@ TEST_CASE("Commencer écrit des moteurs valides pour settings.toml", "[app][firs
 
   // --first-run ensuite : l'écran repart du choix enregistré, pas de la présélection.
   const FirstRunView again = first_run_view(kRtx, kHere, vulkan);
-  const EngineRow* tensorrt = row_of(again, core::EngineId::Cuda);
-  REQUIRE(tensorrt != nullptr);
-  CHECK_FALSE(tensorrt->chosen);
+  const EngineRow* on_cuda = row_of(again, core::EngineId::Cuda);
+  REQUIRE(on_cuda != nullptr);
+  CHECK_FALSE(on_cuda->chosen);
 }
 
 TEST_CASE("Sans moteur d'inférence, la chaîne garde l'image source et le dit", "[app][first_run]") {
@@ -219,7 +219,7 @@ TEST_CASE("Pilote NVIDIA lu avant le téléchargement de TensorRT (P3.6)", "[app
   CHECK(old->first == 575);
   CHECK(old->second == 64);
   gpu.driver = std::to_string((580U << 22U) | (82U << 14U));
-  CHECK(nvidia_driver(gpu)->first >= kTensorRtDriverMajor);
+  CHECK(nvidia_driver(gpu)->first >= kCudaDriverMajor);
   gpu.vendor = kirari::GpuVendor::Amd;
   CHECK_FALSE(nvidia_driver(gpu));
 }
@@ -227,25 +227,25 @@ TEST_CASE("Pilote NVIDIA lu avant le téléchargement de TensorRT (P3.6)", "[app
 TEST_CASE("Pilote trop ancien ou NVK : TensorRT dit pourquoi (A37-08, A37-11)", "[app][first_run]") {
   GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti", .vendor = kirari::GpuVendor::Nvidia};
   gpu.driver = std::to_string((575U << 22U) | (64U << 14U));
-  CHECK(tensorrt_driver_problem(gpu).find("575.64") != std::string::npos);
+  CHECK(cuda_driver_problem(gpu).find("575.64") != std::string::npos);
   gpu.driver = std::to_string((580U << 22U) | (95U << 14U));
-  CHECK(tensorrt_driver_problem(gpu).empty());
+  CHECK(cuda_driver_problem(gpu).empty());
 #ifdef __linux__
   // CUDA 13 demande 580.65 sous Linux : 580.40 ne suffit pas.
   gpu.driver = std::to_string((580U << 22U) | (40U << 14U));
-  CHECK(tensorrt_driver_problem(gpu).find("580.65") != std::string::npos);
+  CHECK(cuda_driver_problem(gpu).find("580.65") != std::string::npos);
 #else
   // Et 580.88 sous Windows (B34-07) : 580.82 ne suffit pas.
   gpu.driver = std::to_string((580U << 22U) | (82U << 14U));
-  CHECK(tensorrt_driver_problem(gpu).find("580.88") != std::string::npos);
+  CHECK(cuda_driver_problem(gpu).find("580.88") != std::string::npos);
 #endif
   // NVK : la version est celle de Mesa, elle ne se lit pas comme celle de NVIDIA.
   gpu.mesa_nvk = true;
   gpu.driver = std::to_string((25U << 22U) | (2U << 12U));
   CHECK_FALSE(nvidia_driver(gpu));
-  CHECK(tensorrt_driver_problem(gpu).find("nvidia-open") != std::string::npos);
+  CHECK(cuda_driver_problem(gpu).find("nvidia-open") != std::string::npos);
   gpu.vendor = kirari::GpuVendor::Amd;
-  CHECK(tensorrt_driver_problem(gpu).empty());
+  CHECK(cuda_driver_problem(gpu).empty());
 }
 
 TEST_CASE("Le module CUDA absent ou refusé par le pilote : Vulkan seul", "[app][first_run]") {

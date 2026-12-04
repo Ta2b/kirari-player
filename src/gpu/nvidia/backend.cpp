@@ -99,7 +99,7 @@ DeviceUuid uuid_of(const cudaDeviceProp& properties) {
 class CudaTensorBuffer final : public TensorBuffer {
  public:
   CudaTensorBuffer(int device, void* memory, Tensor tensor,
-                   std::weak_ptr<TensorRtBackend::TensorReleaser> releaser)
+                   std::weak_ptr<CudaBackend::TensorReleaser> releaser)
       : device_(device), memory_(memory), tensor_(tensor), releaser_(std::move(releaser)) {}
   ~CudaTensorBuffer() override {
     cuda_warn(cudaSetDevice(device_), "cudaSetDevice");
@@ -117,12 +117,12 @@ class CudaTensorBuffer final : public TensorBuffer {
   int device_;
   void* memory_;
   Tensor tensor_;
-  std::weak_ptr<TensorRtBackend::TensorReleaser> releaser_;
+  std::weak_ptr<CudaBackend::TensorReleaser> releaser_;
 };
 
 }  // namespace
 
-std::expected<void, Refusal> TensorRtBackend::create_events() {
+std::expected<void, Refusal> CudaBackend::create_events() {
   for (Held& held : held_) {
     if (auto ok = cuda_check(cudaEventCreateWithFlags(&held.done, cudaEventDisableTiming), "cudaEventCreate");
         !ok)
@@ -140,8 +140,8 @@ std::expected<void, Refusal> TensorRtBackend::create_events() {
   return {};
 }
 
-std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create(const BackendInit& init) {
-  std::unique_ptr<TensorRtBackend> backend(new TensorRtBackend());
+std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const BackendInit& init) {
+  std::unique_ptr<CudaBackend> backend(new CudaBackend());
   backend->log_ = init.log;
   backend->cache_dir_ = init.cache_dir;
   backend->packed_warp_ = (init.trials & kTrialPackedWarp) != 0;
@@ -228,7 +228,7 @@ void free_reads(const Reads& reads) {
 
 }  // namespace
 
-TensorRtBackend::~TensorRtBackend() {
+CudaBackend::~CudaBackend() {
   releaser_->backend = nullptr;  // un tenseur détruit après le backend se libère par cudaFree
   // Rien de créé : create_lanes a échoué avant la première file. Une file créée suffit à tout passer en
   // revue (événements et files déjà créés d'une création interrompue au milieu) ; stream_ n'est posé qu'à
@@ -274,7 +274,7 @@ TensorRtBackend::~TensorRtBackend() {
 }
 
 // Le profil GPU de la séance au journal, à la destruction (--one-lane pour le coût propre de chaque moteur).
-void TensorRtBackend::log_profile() noexcept try {
+void CudaBackend::log_profile() noexcept try {
   if (const int used = std::popcount(used_lanes_); used > 1 && !stages_.empty()) {
     log(BackendLogLevel::Info,
         std::format("profil GPU · {} voies en parallèle : chaque temps court sur la file de son étape, "
@@ -300,15 +300,15 @@ void TensorRtBackend::log_profile() noexcept try {
 } catch (...) {  // NOLINT(bugprone-empty-catch) : le journal du profil est facultatif à la fermeture
 }
 
-std::expected<void, Refusal> TensorRtBackend::bind() const {
+std::expected<void, Refusal> CudaBackend::bind() const {
   return cuda_check(cudaSetDevice(device_), "cudaSetDevice");
 }
 
-void TensorRtBackend::log(BackendLogLevel level, std::string_view message) const {
+void CudaBackend::log(BackendLogLevel level, std::string_view message) const {
   if (log_) log_(level, message);
 }
 
-BackendCaps TensorRtBackend::capabilities() const {
+BackendCaps CudaBackend::capabilities() const {
   return BackendCaps{
       .name = "cuda",
       .device_name = properties_.name,
@@ -329,15 +329,15 @@ BackendCaps TensorRtBackend::capabilities() const {
       .yuv_targets = true};
 }
 
-DeviceMatch TensorRtBackend::match(const DeviceUuid& render_device) const {
+DeviceMatch CudaBackend::match(const DeviceUuid& render_device) const {
   return render_device == uuid_ ? DeviceMatch::Same : DeviceMatch::Different;
 }
 
 // Les modèles que les noyaux natifs savent prendre : paquets (SPAN, ArtCNN) et manifestes des réseaux coupés
 // en morceaux ; rien pour un ONNX ordinaire.
-std::optional<std::expected<Artifact, Refusal>> TensorRtBackend::build_special(const ModelSpec& model,
-                                                                               const ShapeSet& shapes,
-                                                                               Progress& progress) {
+std::optional<std::expected<Artifact, Refusal>> CudaBackend::build_special(const ModelSpec& model,
+                                                                           const ShapeSet& shapes,
+                                                                           Progress& progress) {
   // Une variante du SPAN en paquet de poids : les noyaux CUTLASS la lisent telle quelle.
   if (is_span_fp8_package(model.onnx_path)) return build_span_fp8(model, shapes);
   if (is_artcnn_native(model.onnx_path)) return build_artcnn(model, shapes);
@@ -354,15 +354,15 @@ std::optional<std::expected<Artifact, Refusal>> TensorRtBackend::build_special(c
   return std::nullopt;
 }
 
-std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, const ShapeSet& shapes,
-                                                        Progress& progress) {
+std::expected<Artifact, Refusal> CudaBackend::build(const ModelSpec& model, const ShapeSet& shapes,
+                                                    Progress& progress) {
   if (auto special = build_special(model, shapes, progress)) return std::move(*special);
   // Un ONNX ordinaire n'a pas de noyaux natifs ici : le lecteur le passe à Vulkan (ADR 0018).
   return refuse(RefusalCode::FeatureUnavailable, std::format("{} : pas de noyaux CUDA natifs pour ce modèle",
                                                              core::to_utf8(model.onnx_path.filename())));
 }
 
-std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load(const Artifact& artifact) {
+std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load(const Artifact& artifact) {
   if (auto ok = bind(); !ok) return std::unexpected(ok.error());
   if (span_fp8_artifact_shape(artifact.cache_key)) return load_span_fp8(artifact);
   if (artcnn_artifact_shape(artifact.cache_key)) return load_artcnn(artifact);
@@ -374,8 +374,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load(const Arti
   return refuse(RefusalCode::ModelMismatch, "artefact inconnu du backend CUDA : " + artifact.cache_key);
 }
 
-std::expected<std::unique_ptr<TensorBuffer>, Refusal> TensorRtBackend::alloc_tensor(TensorType type,
-                                                                                    const Shape& shape) {
+std::expected<std::unique_ptr<TensorBuffer>, Refusal> CudaBackend::alloc_tensor(TensorType type,
+                                                                                const Shape& shape) {
   if (type != TensorType::F16 && type != TensorType::F32) {
     return refuse(RefusalCode::FormatUnsupported, "tenseur : F16 ou F32 seulement");
   }
@@ -398,7 +398,7 @@ std::expected<std::unique_ptr<TensorBuffer>, Refusal> TensorRtBackend::alloc_ten
   return std::make_unique<CudaTensorBuffer>(device_, memory, tensor, releaser_);
 }
 
-void TensorRtBackend::free_after_lanes(void* memory) {
+void CudaBackend::free_after_lanes(void* memory) {
   if (memory == nullptr) return;
   const auto handle = reinterpret_cast<std::uintptr_t>(memory);
   invalidate_warp_pack(std::span(&handle, 1));
@@ -423,7 +423,7 @@ void TensorRtBackend::free_after_lanes(void* memory) {
   cuda_warn(cudaFree(memory), "cudaFree");  // repli : la libération synchrone d'avant
 }
 
-void TensorRtBackend::tune_pool() const {
+void CudaBackend::tune_pool() const {
   cudaMemPool_t pool = nullptr;
   if (cudaDeviceGetDefaultMemPool(&pool, device_) != cudaSuccess) {
     static_cast<void>(clear_error());
@@ -444,8 +444,8 @@ std::string shape_text(const ShapeSet& shapes) {
   return std::format("min {}, opt {}, max {}", one(shapes.min), one(shapes.opt), one(shapes.max));
 }
 
-std::expected<void, Refusal> TensorRtBackend::order_engine(const void* engine, std::span<const Tensor> inputs,
-                                                           std::span<const Tensor> outputs, bool restores) {
+std::expected<void, Refusal> CudaBackend::order_engine(const void* engine, std::span<const Tensor> inputs,
+                                                       std::span<const Tensor> outputs, bool restores) {
   order_reads_.clear();
   order_writes_.clear();
   order_writes_.push_back(reinterpret_cast<std::uintptr_t>(arena().get()));
@@ -462,7 +462,7 @@ std::expected<void, Refusal> TensorRtBackend::order_engine(const void* engine, s
   return order(order_reads_, order_writes_);
 }
 
-GpuTiming& TensorRtBackend::stage(std::string_view name) {
+GpuTiming& CudaBackend::stage(std::string_view name) {
   push_launches();
   auto found = stages_.find(name);
   if (found == stages_.end())
@@ -470,8 +470,8 @@ GpuTiming& TensorRtBackend::stage(std::string_view name) {
   return *found->second;
 }
 
-std::expected<void, Refusal> TensorRtBackend::enqueue(Engine& engine, std::span<const Tensor> inputs,
-                                                      std::span<Tensor> outputs) {
+std::expected<void, Refusal> CudaBackend::enqueue(Engine& engine, std::span<const Tensor> inputs,
+                                                  std::span<Tensor> outputs) {
   // Étape 5.2 : qui lit l'entrée de RIFE en dernier décide de ce que rife_time y écrit. Chaque entrée : la
   // deuxième de DistilDRBA (pair12) efface aussi un drapeau posé sur son adresse (B03-04).
   const bool fused_rife = dynamic_cast<RifeFusedEngine*>(&engine) != nullptr;
@@ -490,7 +490,7 @@ std::expected<void, Refusal> TensorRtBackend::enqueue(Engine& engine, std::span<
   return enqueue_span_fp8(*span, inputs, outputs);
 }
 
-std::expected<Fence, Refusal> TensorRtBackend::signal() {
+std::expected<Fence, Refusal> CudaBackend::signal() {
   cudaEvent_t event = fences_[fence_count_ % kFences];
   ++fence_count_;
   // La barrière suit le travail de toutes les voies.
@@ -503,7 +503,7 @@ std::expected<Fence, Refusal> TensorRtBackend::signal() {
   return Fence{.handle = reinterpret_cast<std::uintptr_t>(event), .value = fence_count_};
 }
 
-std::expected<void, Refusal> TensorRtBackend::wait(const Fence& fence) {
+std::expected<void, Refusal> CudaBackend::wait(const Fence& fence) {
   auto* event = reinterpret_cast<cudaEvent_t>(fence.handle);  // NOLINT(performance-no-int-to-ptr)
   if (auto ok = bind(); !ok) return ok;
   // Toutes les voies attendent : le travail enfilé après, sur n'importe laquelle, suit la barrière.
@@ -518,7 +518,7 @@ std::expected<void, Refusal> TensorRtBackend::wait(const Fence& fence) {
 
 namespace kirari::gpu::cuda {
 
-std::vector<GpuStageSummary> TensorRtBackend::gpu_profile() {
+std::vector<GpuStageSummary> CudaBackend::gpu_profile() {
   std::vector<GpuStageSummary> out;
   out.reserve(stages_.size() + role_timing_.size());
   for (auto& [name, timing] : stages_) out.push_back(timing->profile());
@@ -533,7 +533,7 @@ std::vector<GpuStageSummary> TensorRtBackend::gpu_profile() {
   return out;
 }
 
-void TensorRtBackend::push_launches() {
+void CudaBackend::push_launches() {
 #ifdef _WIN32
   // WDDM garde les lancements dans un lot logiciel jusqu'au prochain appel qui force l'envoi : chaque
   // passage d'une étape à la suivante pousse le lot, pas seulement la fin de l'image. L'état « pas

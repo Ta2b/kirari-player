@@ -177,8 +177,8 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
   const TemporalFix fix = settings.temporal_fix;
   if (fix == TemporalFix::Off) return true;
   const auto log = log_channel("app");
-  const bool tensorrt = c.backend_name == "cuda";
-  if (!tensorrt && c.backend_name != "vulkan") {
+  const bool on_cuda = c.backend_name == "cuda";
+  if (!on_cuda && c.backend_name != "vulkan") {
     log->info(
         "stabilisation temporelle : le moteur {} ne la fait pas tourner (TensorRT ou Vulkan), lecture sans "
         "elle",
@@ -233,7 +233,7 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
       break;
   }
   // CUDA natif : plus de graphe TensorRT en secours, la lecture continue sans stabilisation.
-  if (tensorrt) {
+  if (on_cuda) {
     log->warn(
         "stabilisation temporelle fusionnée refusée, sans secours TensorRT en CUDA natif : lecture sans "
         "elle");
