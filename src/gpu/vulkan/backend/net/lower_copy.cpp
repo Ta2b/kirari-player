@@ -6,6 +6,7 @@
 #include <format>
 #include <limits>
 #include <optional>
+#include <span>
 #include <variant>
 
 #include "gpu/vulkan/backend/net/alias.h"
@@ -28,32 +29,59 @@ using detail::put;
 using detail::put_f;
 using detail::refuse_node;
 
-std::optional<std::expected<void, Refusal>> Lowerer::phase_space(std::size_t index) {
-  const lower::Node& n = graph_.nodes[index];
+namespace {
+
+// Le seul lecteur du tenseur joint, si le motif y est : Concat de quatre phases sur l'axe des canaux,
+// tenseur ni sorti, ni rangé ailleurs, ni hôte d'un autre, lu une fois par un DepthToSpace DCR 2 × 2 placé
+// après lui.
+std::optional<std::size_t> phase_space_reader(const lower::Graph& graph,
+                                              const std::vector<lower::Alias>& aliases, std::size_t index) {
+  const lower::Node& n = graph.nodes[index];
   const auto* attrs = std::get_if<lower::AxisAttrs>(&n.attrs);
   if (attrs == nullptr || n.inputs.size() != 4 || n.outputs.size() != 1) return std::nullopt;
   const lower::TensorId joined = n.outputs[0];
-  const lower::Tensor& whole = graph_.tensors[joined];
-  if (whole.dims.size() != 4 || (attrs->axis != 1 && attrs->axis != -3) ||
-      std::ranges::count(graph_.outputs, joined) != 0)
+  if (graph.tensors[joined].dims.size() != 4 || (attrs->axis != 1 && attrs->axis != -3) ||
+      std::ranges::count(graph.outputs, joined) != 0)
     return std::nullopt;
-  // Le tenseur concaténé ne doit rien partager : ni rangé ailleurs, ni entrées écrites en place.
-  if (joined < aliases_.size() && aliases_[joined].parent != lower::kNoTensor) return std::nullopt;
-  if (std::ranges::any_of(aliases_, [&](const lower::Alias& a) { return a.parent == joined; }))
+  if (joined < aliases.size() && aliases[joined].parent != lower::kNoTensor) return std::nullopt;
+  if (std::ranges::any_of(aliases, [&](const lower::Alias& a) { return a.parent == joined; }))
     return std::nullopt;
   std::size_t reader = lower::kNoNode;
-  for (std::size_t k = 0; k < graph_.nodes.size(); ++k) {
-    const auto uses = std::ranges::count(graph_.nodes[k].inputs, joined);
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+    const auto uses = std::ranges::count(graph.nodes[k].inputs, joined);
     if (uses == 0) continue;
     if (reader != lower::kNoNode || uses != 1) return std::nullopt;
     reader = k;
   }
   if (reader == lower::kNoNode || reader <= index) return std::nullopt;
-  const lower::Node& space = graph_.nodes[reader];
+  const lower::Node& space = graph.nodes[reader];
   const auto* block = std::get_if<lower::BlockAttrs>(&space.attrs);
   if (space.op != lower::OpKind::DepthToSpace || block == nullptr || block->blocksize != 2 ||
       block->mode != lower::BlockMode::Dcr || space.inputs[0] != joined)
     return std::nullopt;
+  return reader;
+}
+
+// Quatre phases de même forme, sortie deux fois plus grande, au plus 64 canaux (net_phase_space.comp).
+bool phase_space_shapes(std::span<const Desc4> phases, const Desc4& y) {
+  const Desc4& x = phases.front();
+  const auto same = [&](const Desc4& b) {
+    return b.n == x.n && b.c == x.c && b.h == x.h && b.w == x.w && b.order == x.order && b.cp == x.cp;
+  };
+  return std::ranges::all_of(phases, same) && x.c <= 64 && y.n == x.n && y.c == x.c && y.h == 2 * x.h &&
+         y.w == 2 * x.w;
+}
+
+}  // namespace
+
+std::optional<std::expected<void, Refusal>> Lowerer::phase_space(std::size_t index) {
+  const std::optional<std::size_t> found = phase_space_reader(graph_, aliases_, index);
+  if (!found) return std::nullopt;
+  const std::size_t reader = *found;
+  const lower::Node& n = graph_.nodes[index];
+  const lower::TensorId joined = n.outputs[0];
+  const lower::Tensor& whole = graph_.tensors[joined];
+  const lower::Node& space = graph_.nodes[reader];
   // La sortie rangée à la place du tenseur concaténé (sa vie commence à ce nœud, net/alias.h) : elle doit le
   // contenir.
   const lower::TensorId out = space.outputs[0];
@@ -67,13 +95,8 @@ std::optional<std::expected<void, Refusal>> Lowerer::phase_space(std::size_t ind
   auto y = bind(out);
   if (!y) return std::unexpected(y.error());
   const Desc4 x = tensors[0].desc;  // une copie : tensors grandit plus bas
-  const auto same = [&](const Bound& b) {
-    return b.desc.n == x.n && b.desc.c == x.c && b.desc.h == x.h && b.desc.w == x.w &&
-           b.desc.order == x.order && b.desc.cp == x.cp;
-  };
-  if (!std::ranges::all_of(tensors, same) || x.c > 64 || y->desc.n != x.n || y->desc.c != x.c ||
-      y->desc.h != 2 * x.h || y->desc.w != 2 * x.w)
-    return std::nullopt;
+  const std::array<Desc4, 4> phases{tensors[0].desc, tensors[1].desc, tensors[2].desc, tensors[3].desc};
+  if (!phase_space_shapes(phases, y->desc)) return std::nullopt;
   std::vector<std::uint32_t> constants;
   std::vector<Binding> bindings;
   for (const Bound& b : tensors) {

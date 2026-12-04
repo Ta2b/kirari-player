@@ -44,8 +44,9 @@ mesure ABBA et une image identique au bit près.
 
 Le graphe ONNX est abaissé en shaders GLSL (`src/lower`) : convolutions directes, Winograd et matrices
 coopératives (FP16 ; FP8 et INT8 sur RDNA 4), choisies par un autotuner avec un cache par carte et pilote.
-Mesuré sur RTX 4070 Ti (novembre 2026) : SPAN à ~30 % de TensorRT, RIFE et DistilDRBA fusionnés 4 à 8 fois plus
-lents que nos noyaux CUDA. Jamais essayé sur une vraie carte AMD ou Intel. Le chantier « Vulkan au niveau du
+Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), avec la référence CUDA entre parenthèses : SPAN b8f64 15,8 ms
+(natif 8,3 ms) ; RIFE 4.25 10,9 ms la paire (natif 3,8 ms), en FP16 aux sommes en float comme le natif, sous la
+porte stricte de l'autotuner ; fenêtre TemporalFix pleine taille 15,8 ms (TensorRT 7,1 ms). Jamais essayé sur une vraie carte AMD ou Intel. Le chantier « Vulkan au niveau du
 natif » est le troisième chantier du plan (`a-faire-1-0.md`) : en GLSL, les recettes du natif portées, Slang par un
 essai borné seulement (`decisions.md`).
 
