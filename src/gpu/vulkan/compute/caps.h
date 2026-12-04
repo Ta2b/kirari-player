@@ -15,19 +15,6 @@
 
 namespace kirari::gpu::vk {
 
-// VK_EXT_shader_float8, absente des en-têtes Vulkan plus anciens : nom, type de structure et
-// structure des fonctions (deux champs d'après la spécification ; des champs de réserve la
-// protègent d'un pilote qui en écrirait davantage).
-inline constexpr const char* kShaderFloat8ExtensionName = "VK_EXT_shader_float8";
-inline constexpr auto kStructureTypeShaderFloat8Features = static_cast<VkStructureType>(1000567000);
-struct ShaderFloat8Features {
-  VkStructureType sType = kStructureTypeShaderFloat8Features;
-  void* pNext = nullptr;
-  VkBool32 shaderFloat8 = VK_FALSE;
-  VkBool32 shaderFloat8CooperativeMatrix = VK_FALSE;
-  VkBool32 reserved[6] = {};
-};
-
 // Fonctions facultatives du calcul : disponibles sur l'appareil, ou activées sur le VkDevice.
 struct Features {
   bool timeline_semaphore = false;    // obligatoire : soumission et attente par valeur
@@ -42,7 +29,6 @@ struct Features {
   // fonction : les deux vont ensemble, ou aucune des deux.
   bool vulkan_memory_model_device_scope = false;
   bool cooperative_matrix = false;   // VK_KHR_cooperative_matrix (unités matricielles)
-  bool float8_matrix = false;        // VK_EXT_shader_float8 : matrices coopératives FP8 (RDNA 4)
   bool integer_dot_product = false;  // Vulkan 1.3 : produits scalaires entiers (net_conv_dot4_int8)
 };
 

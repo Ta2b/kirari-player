@@ -49,6 +49,19 @@ std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh
   };
 }
 
+namespace {
+
+// Ce que le moteur chargé calcule pour les crans de SPAN : le SPAN natif, l'INT8 sous Vulkan.
+TierEngine span_engine(const Player& p, const ChainEngines& c) {
+  if (!c.backend) return {};
+  const gpu::BackendCaps caps = c.backend->capabilities();
+  return {.native = p.options.span_native && caps.span_fp16_cutlass,
+          .int8 = caps.name == "vulkan" && caps.int8,
+          .int8_dir = paths::derived_models(p.paths)};
+}
+
+}  // namespace
+
 SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, bool source_hdr) {
   const media::TrackInfo& video = p.video;
   const double source_fps = fps_of(video.frame_rate);
@@ -75,9 +88,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
       .display_vrr_armed = p.display && p.display->vrr_armed.value_or(false),
       .display_oled = p.display && p.display->oled,
       .rife_available = c.rife_model.has_value() || c.drba_found,
-      .span_tiers = span ? span_tiers(span->path, p.options.span_native && c.backend &&
-                                                      c.backend->capabilities().span_fp16_cutlass)
-                         : TierSupport{},
+      .span_tiers = span ? span_tiers(span->path, span_engine(p, c)) : TierSupport{},
       .distil_drba_available = c.drba_found,
       .gmfss_available = gmfss.available,
       .gmfss_loaded = c.gmfss_use != GmfssUse::Off,

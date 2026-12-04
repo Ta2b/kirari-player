@@ -4,13 +4,13 @@
 #include <string>
 #include <variant>
 
-#include "gpu/vulkan/backend/net/conv_low_bit.h"
+#include "gpu/vulkan/backend/net/conv_int8.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/params.h"
 #include "gpu/vulkan/backend/net/weights.h"
 #include "kirari_vk_backend_spirv.h"
-#include "lower/fp8_weights.h"
+#include "lower/int8_weights.h"
 #include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
@@ -41,8 +41,8 @@ bool tuning_fits(const Target& target, std::uint64_t width, std::uint32_t z, std
 
 bool dot4_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
   const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
-  if (node.op != lower::OpKind::Conv || attrs == nullptr || !target.int_dot4 ||
-      attrs->quant_grid != lower::QuantGrid::Int8 || !(attrs->in_quant > 0.0F) || attrs->group != 1)
+  if (node.op != lower::OpKind::Conv || attrs == nullptr || !target.int_dot4 || !(attrs->in_quant > 0.0F) ||
+      attrs->group != 1)
     return false;
   if (spirv::words(kDot4Int8Shader).empty()) return false;
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
@@ -127,9 +127,9 @@ std::expected<void, Refusal> Lowerer::conv_dot4(std::size_t index, const KernelC
     slope = {.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, yc.c))};
   }
   // Octets INT8 et échelles retrouvés des poids, comme coopmat_int8 ; l'entrée arrondie vaut q × in_quant.
-  auto blobs = detail::low_bit_blobs(graph_.tensors[n.inputs[lower::kConvW]],
-                                     detail::constant_input(graph_, n, lower::kConvB), lower::QuantGrid::Int8,
-                                     attrs.in_quant, ckp(x->desc), tiles * 16);
+  auto blobs = detail::int8_blobs(graph_.tensors[n.inputs[lower::kConvW]],
+                                  detail::constant_input(graph_, n, lower::kConvB), attrs.in_quant,
+                                  ckp(x->desc), tiles * 16);
   if (!blobs) return detail::refuse_node(RefusalCode::ShapeInvalid, n, "poids INT8 non retrouvés");
   // Constantes 30 à 35 de net_conv_dot4_int8_f16 : PIX, WG, SPACE, SPACE_CRD, IN_Q, OUT_Q.
   std::vector<std::uint32_t> constants = detail::conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);

@@ -182,7 +182,7 @@ void attr_fields(Ar& ar, S& a) {
   using A = std::remove_const_t<S>;
   if constexpr (std::is_same_v<A, lower::ConvAttrs>) {
     ar(a.kernel), ar(a.strides), ar(a.dilations), ar(a.pads), ar(a.auto_pad), ar(a.group), ar(a.epilogue),
-        ar(a.in_quant), ar(a.out_quant), ar(a.quant_grid);
+        ar(a.in_quant), ar(a.out_quant);
   } else if constexpr (std::is_same_v<A, lower::ConvTransposeAttrs>) {
     ar(a.kernel), ar(a.strides), ar(a.dilations), ar(a.pads), ar(a.output_padding), ar(a.output_shape);
     ar(a.auto_pad), ar(a.group);
@@ -341,8 +341,6 @@ bool enums_valid(const ArtifactData& a) {
   }
   for (const lower::Node& n : a.graph.nodes) {
     if (n.op > lower::kLastOpKind) return false;
-    const auto* conv = std::get_if<lower::ConvAttrs>(&n.attrs);
-    if (conv != nullptr && conv->quant_grid > lower::QuantGrid::Int8) return false;
     const auto* fill = std::get_if<lower::FillAttrs>(&n.attrs);
     if (fill != nullptr && fill->type > lower::DataType::I64) return false;
   }

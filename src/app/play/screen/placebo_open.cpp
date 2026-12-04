@@ -244,16 +244,9 @@ struct ComputeFeatures {
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VIDEO_MAINTENANCE_1_FEATURES_KHR,
       .pNext = &video2,
       .videoMaintenance1 = VK_TRUE};
-  // Les matrices coopératives FP8 (E4M3) : le SPAN Performance sous Vulkan
-  // (gpu/vulkan/backend/nets/span/span8.h).
-  VkPhysicalDeviceShaderFloat8FeaturesEXT float8{
-      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT8_FEATURES_EXT,
-      .pNext = &video1,
-      .shaderFloat8 = VK_TRUE,
-      .shaderFloat8CooperativeMatrix = VK_TRUE};
   VkPhysicalDeviceCooperativeMatrixFeaturesKHR matrix{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR,
-      .pNext = &float8,
+      .pNext = &video1,
       .cooperativeMatrix = VK_TRUE};
   VkPhysicalDeviceVulkan13Features v13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
                                        .pNext = &matrix,
@@ -280,15 +273,14 @@ struct ComputeFeatures {
 // Les extensions demandées si l'appareil les a : celles du backend Vulkan, puis Vulkan Video, pour
 // que FFmpeg décode et encode sur cet appareil (vulkan_share.h) ; ses files vidéo sont créées en
 // plus (extra_queues).
-constexpr std::array<const char*, 15> kOptionalExtensions{
-    VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME, VK_EXT_SHADER_FLOAT8_EXTENSION_NAME,
-    VK_EXT_MEMORY_BUDGET_EXTENSION_NAME,      VK_KHR_VIDEO_QUEUE_EXTENSION_NAME,
-    VK_KHR_VIDEO_DECODE_QUEUE_EXTENSION_NAME, VK_KHR_VIDEO_DECODE_H264_EXTENSION_NAME,
-    VK_KHR_VIDEO_DECODE_H265_EXTENSION_NAME,  VK_KHR_VIDEO_DECODE_AV1_EXTENSION_NAME,
-    VK_KHR_VIDEO_DECODE_VP9_EXTENSION_NAME,   VK_KHR_VIDEO_ENCODE_QUEUE_EXTENSION_NAME,
-    VK_KHR_VIDEO_ENCODE_H264_EXTENSION_NAME,  VK_KHR_VIDEO_ENCODE_H265_EXTENSION_NAME,
-    VK_KHR_VIDEO_ENCODE_AV1_EXTENSION_NAME,   VK_KHR_VIDEO_MAINTENANCE_1_EXTENSION_NAME,
-    VK_KHR_VIDEO_MAINTENANCE_2_EXTENSION_NAME};
+constexpr std::array<const char*, 14> kOptionalExtensions{
+    VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME,  VK_EXT_MEMORY_BUDGET_EXTENSION_NAME,
+    VK_KHR_VIDEO_QUEUE_EXTENSION_NAME,         VK_KHR_VIDEO_DECODE_QUEUE_EXTENSION_NAME,
+    VK_KHR_VIDEO_DECODE_H264_EXTENSION_NAME,   VK_KHR_VIDEO_DECODE_H265_EXTENSION_NAME,
+    VK_KHR_VIDEO_DECODE_AV1_EXTENSION_NAME,    VK_KHR_VIDEO_DECODE_VP9_EXTENSION_NAME,
+    VK_KHR_VIDEO_ENCODE_QUEUE_EXTENSION_NAME,  VK_KHR_VIDEO_ENCODE_H264_EXTENSION_NAME,
+    VK_KHR_VIDEO_ENCODE_H265_EXTENSION_NAME,   VK_KHR_VIDEO_ENCODE_AV1_EXTENSION_NAME,
+    VK_KHR_VIDEO_MAINTENANCE_1_EXTENSION_NAME, VK_KHR_VIDEO_MAINTENANCE_2_EXTENSION_NAME};
 
 // --- Choix de la carte ---
 

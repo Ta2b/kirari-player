@@ -57,11 +57,6 @@ void read_link(const VkBaseInStructure& link, Features& f) {
       f.cooperative_matrix = f.cooperative_matrix || yes(matrix.cooperativeMatrix);
       break;
     }
-    case kStructureTypeShaderFloat8Features: {
-      const auto& f8 = reinterpret_cast<const ShaderFloat8Features&>(link);
-      f.float8_matrix = f.float8_matrix || (yes(f8.shaderFloat8) && yes(f8.shaderFloat8CooperativeMatrix));
-      break;
-    }
     case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES: {
       const auto& v13 = reinterpret_cast<const VkPhysicalDeviceVulkan13Features&>(link);
       f.subgroup_size_control = f.subgroup_size_control || yes(v13.subgroupSizeControl);
@@ -188,8 +183,6 @@ Features available_features(const InstanceFunctions& fn, VkPhysicalDevice device
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR, .pNext = v12.pNext};
   const std::vector<VkExtensionProperties> extensions = device_extensions(fn, device);
   if (has_extension(extensions, VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME)) v12.pNext = &matrix;
-  ShaderFloat8Features float8{.pNext = v12.pNext};
-  if (has_extension(extensions, kShaderFloat8ExtensionName)) v12.pNext = &float8;
   VkPhysicalDeviceFeatures2 all{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &v11};
   fn.vkGetPhysicalDeviceFeatures2(device, &all);
   return features_from_chain(&all);
@@ -228,7 +221,6 @@ std::string describe(const DeviceCaps& caps) {
     matrices = ", matrices coopératives présentes mais NON activées sur ce VkDevice";
   }
   if (f.vulkan_memory_model) matrices += ", modèle mémoire Vulkan";
-  if (f.float8_matrix) matrices += ", matrices FP8";
   const auto flag = [](bool on, const char* name) { return on ? std::format(", {}", name) : std::string{}; };
   return std::format(
       "{} ({} {}), Vulkan {}, UUID {}{}{}{}{}{}{}{}{}, sous-groupes de {}, push {} o, groupe {} "

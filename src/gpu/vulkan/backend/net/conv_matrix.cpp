@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <string>
 
-#include "gpu/vulkan/backend/net/conv_low_bit.h"
+#include "gpu/vulkan/backend/net/conv_int8.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 
 namespace kirari::gpu::vk::net::detail {

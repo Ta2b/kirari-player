@@ -40,7 +40,6 @@ kirari_add_unit_tests(vk_backend
     net_profile_test.cpp
     net_rig.cpp
     net_runtime_test.cpp
-    span8_test.cpp
     net_sums_test.cpp
     net_transpose_bench_test.cpp
     drba_fused_chain_test.cpp
@@ -56,7 +55,7 @@ kirari_add_unit_tests(vk_backend
     test_models.cpp
     vendor_runtime_test.cpp
   # core : le SHA-256 du vrai modèle des références (core/model_index.h).
-  DEPS kirari::lower kirari::gpu_span_fp8_onnx kirari::kernels kirari::core kirari::prepare ${CMAKE_DL_LIBS}
+  DEPS kirari::lower kirari::kernels kirari::core kirari::prepare ${CMAKE_DL_LIBS}
   MAIN kirari_test_vulkan)
 
 # Sorties de référence par modèle (vendor_runtime_test.cpp) : enregistrées sous le dossier du

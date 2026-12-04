@@ -12,7 +12,6 @@
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/hoist.h"
 #include "gpu/vulkan/backend/net/lower.h"
-#include "gpu/vulkan/backend/nets/span/span8.h"
 #include "kernels/spec/rife.h"
 #include "kirari_vk_backend_spirv.h"
 #include "lower/graph.h"
@@ -191,14 +190,9 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
 }
 
 std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, const Target& target) {
-  auto graph = load_network_graph(request.onnx);
-  if (!graph) return std::unexpected(graph.error());
-  return prepare_imported(std::move(*graph), request, target);
-}
-
-std::expected<lower::Graph, Refusal> prepare_imported(lower::Graph imported, const BuildRequest& request,
-                                                      const Target& target) {
-  lower::Graph graph = std::move(imported);
+  auto imported = lower::load_onnx_file(request.onnx);
+  if (!imported) return std::unexpected(imported.error());
+  lower::Graph graph = std::move(*imported);
   if (graph.inputs.empty())
     return refuse(RefusalCode::InputMismatch, std::format("{} : aucune entrée", request.model_id));
   // Une entrée prend la forme demandée ; plusieurs (DistilDRBA) gardent celles du modèle, que le lecteur
@@ -250,18 +244,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
     if (report) report(fraction, stage);
   };
   progress(0.0F, "import");
-  auto graph = load_network_graph(request.onnx);
-  if (!graph) return std::unexpected(graph.error());
-  return build_imported(std::move(*graph), request, profile, tuner, report, stop);
-}
-
-std::expected<ArtifactData, Refusal> build_imported(lower::Graph imported, const BuildRequest& request,
-                                                    const DeviceProfile& profile, Autotuner* tuner,
-                                                    const BuildReport& report, const std::stop_token& stop) {
-  const auto progress = [&](float fraction, const std::string& stage) {
-    if (report) report(fraction, stage);
-  };
-  auto graph = prepare_imported(std::move(imported), request, profile.target);
+  auto graph = prepare_graph(request, profile.target);
   if (!graph) return std::unexpected(graph.error());
   if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "construction arrêtée");
 

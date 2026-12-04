@@ -37,7 +37,6 @@ bool layout_free(OpKind op) {
     case OpKind::Tanh:
     case OpKind::Clip:
     case OpKind::Reciprocal:
-    case OpKind::FakeQuantE4M3:
     case OpKind::FakeQuantInt8:
     case OpKind::Cast:
     case OpKind::Identity:
@@ -195,7 +194,7 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   if (options.transpose_conv_channels > 0)
     stats.transposes = transposes_as_convs(graph, options.transpose_conv_channels, options.transpose_phases);
   stats.bias = fuse_conv_bias(graph);
-  stats.quants = fuse_fp8_quant(graph);
+  stats.quants = fuse_int8_quant(graph);
   stats.residuals = fuse_residuals(graph);
   stats.activations = fuse_activations(graph);
   stats.gates = fuse_gates(graph);
@@ -205,7 +204,7 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.nhwc = assign_layout(graph);
   if (auto ok = validate(graph); !ok) return std::unexpected(ok.error());
   make_logger()->debug(
-      "passes : {} pliés, {} morts, {} sans effet, {} réarrangements, {} biais, {} arrondis FP8, {} "
+      "passes : {} pliés, {} morts, {} sans effet, {} réarrangements, {} biais, {} arrondis INT8, {} "
       "résiduels, "
       "{} activations, {} portes, {} DepthToSpace fondus, {} grilles repliées, {} ConvTranspose en Conv, {} "
       "entrées copiées en NHWC16, {} tenseurs NHWC16 ; "
