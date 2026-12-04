@@ -149,7 +149,9 @@ struct PlaySettings : ChainSettings {
   bool fast_precision = true;
   // À la fin de la vidéo, lire la suivante du dossier (ordre naturel des noms) ; vaut au prochain
   // fichier. Sans effet depuis l'accueil, qui ramène à la liste.
-  bool autoplay_next = true;  // l'épisode suivant du dossier à la fin, comme le README le promet (P3.84)
+  bool autoplay_next = true;    // l'épisode suivant du dossier à la fin, comme le README le promet (P3.84)
+  bool seek_previews = false;   // vignettes au survol de la barre (seek_previews.h) : un décodeur de plus
+  bool remaining_time = false;  // le temps de la barre en temps restant (« −22:08 ») : clic sur la durée
   int audio_delay_ms = 0;
   // Décalage des sous-titres (P3.72), de séance : z et x, ou le menu ; jamais écrit dans play.toml.
   int subtitle_delay_ms = 0;
