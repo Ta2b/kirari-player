@@ -83,6 +83,19 @@ constexpr std::array kSettingsPages{
     Entry{"Auto (after SPAN above 1080p or from ×3)", "Auto (après SPAN au-dessus de 1080p ou dès ×3)"},
     Entry{"Auto (from the display)", "Auto (selon l'écran)"},
     Entry{"Interface size", "Taille de l'interface"},
+    Entry{"Previews on the progress bar", "Vignettes sur la barre de lecture"},
+    Entry{
+        "Shows a small picture of the video when the mouse is over the progress bar. The picture is the "
+        "nearest "
+        "keyframe, a few seconds before or at the pointed time. It costs a second decoder on the processor "
+        "while "
+        "the mouse is over the bar, nothing otherwise. Not for HDR videos. Recommended: off on a laptop, on "
+        "otherwise.",
+        "Montre une petite image de la vidéo quand la souris survole la barre de lecture. L'image est "
+        "l'image "
+        "clé la plus proche, au moment visé ou quelques secondes avant. Elle coûte un second décodeur sur le "
+        "processeur tant que la souris survole la barre, rien sinon. Pas pour les vidéos HDR. Recommandé : "
+        "désactivé sur un portable, activé sinon."},
     Entry{"Automatic", "Automatique"},
     Entry{"Autoplay next episode", "Lire l'épisode suivant"},
     Entry{"Balance", "Équilibre"},

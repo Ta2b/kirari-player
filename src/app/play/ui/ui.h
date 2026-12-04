@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <thread>
@@ -24,6 +25,7 @@
 #include "app/play/ui/logo.h"
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/settings_panel.h"
+#include "app/play/ui/seek_previews.h"
 #include "app/play/ui/ui_fonts.h"
 #include "core/types.h"
 
@@ -109,6 +111,8 @@ class PlayerUi {
   void open_settings();
   // Le nom de la vidéo, en haut de l'image pendant la lecture.
   void set_title(std::string title);
+  // Le fichier de la vidéo : les vignettes au survol de la barre le lisent (seek_previews.h).
+  void set_file(std::filesystem::path file) { previews_.set_file(std::move(file)); }
   // L'épisode que la fin de celui-ci lancera, annoncé dans les dernières secondes ; vide : aucun.
   void set_next_title(std::string title);
   // Les épisodes voisins du dossier (titres), vides s'il n'y en a pas : les boutons ⏮ et ⏭ de la barre.
@@ -131,6 +135,7 @@ class PlayerUi {
   std::vector<FontFile> fonts_;  // lues par l'atlas d'ImGui tant que le contexte vit
   ImGuiContext* context_ = nullptr;
   std::unique_ptr<LogoTexture> logo_;  // inscrit auprès du contexte : détruit avant lui
+  SeekPreviews previews_;              // sa texture aussi
   panel::State panel_state_;           // io.UserData du contexte (panel_style.h)
   Controls controls_;
   UiLook look_;
