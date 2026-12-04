@@ -93,8 +93,13 @@ TEST_CASE("start_thread : chaque thread de module a sa pile de secours", "[threa
   {
     auto thread = start_thread("essai", reports.report(), [&](const std::stop_token&, const ThreadReport&) {
       stack_t stack{};
+#if defined(__SANITIZE_ADDRESS__)
+      // Sous ASan, sa propre pile de secours tient lieu de la nôtre (thread_role.cpp), à sa taille.
+      armed.set_value(sigaltstack(nullptr, &stack) == 0 && (stack.ss_flags & SS_DISABLE) == 0);
+#else
       armed.set_value(sigaltstack(nullptr, &stack) == 0 && (stack.ss_flags & SS_DISABLE) == 0 &&
                       stack.ss_size >= kirari::kCrashStackReserve);
+#endif
     });
     REQUIRE(thread);
     auto result = armed.get_future();
