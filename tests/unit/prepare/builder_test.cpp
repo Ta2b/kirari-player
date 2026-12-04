@@ -632,3 +632,25 @@ TEST_CASE("TrtexecBuilder : l'attente du GPU se dit et s'annule", "[prepare][bui
   CHECK(bench.builder_calls() == 0);
   CHECK(test::stage_count(bench.cache()) == 0);
 }
+
+// Le constructeur dans le processus ne lit pas les formats d'E/S HWC8 (blocs du RIFE fusionné) : ces moteurs
+// repassent par trtexec au lieu d'échouer ; les autres restent dans le processus.
+TEST_CASE("TrtexecBuilder : options non suivies par le constructeur dans le processus, repli sur trtexec",
+          "[prepare][builder]") {
+  for (const bool hwc8 : {false, true}) {
+    INFO((hwc8 ? "HWC8" : "plans"));
+    Bench bench(hwc8 ? "hwc8" : "plans");
+    int in_process = 0;
+    bench.config.hwc8_io = hwc8;
+    bench.config.in_process = [&](const ProcessSpec& spec, const LineSink& on_line,
+                                  const std::stop_token& stop) {
+      ++in_process;
+      return run_process(spec, on_line, stop);  // le faux trtexec, comme le vrai constructeur l'aurait fait
+    };
+    const TrtexecBuilder builder(bench.config);
+    Steps steps;
+    auto progress = steps.progress();
+    REQUIRE(builder.build(bench.model, kHd, progress));
+    CHECK((in_process > 0) == !hwc8);
+  }
+}
