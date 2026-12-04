@@ -115,17 +115,17 @@ constexpr int rife_fused_hwc8_pitch(int channels) {
 }
 
 // hwc8 : X_k et Y_k rangés par pixel au pas rife_fused_hwc8_pitch (les blocs TensorRT construits en E/S
-// HWC8), sinon en plans. block_bytes : octets d'un élément de X_k et Y_k (4 : les blocs Vulkan en FP32).
+// HWC8), sinon en plans.
 constexpr RifeFusedLayout rife_fused_layout(const RifeFusedPlan& plan, int height, int width,
-                                            bool hwc8 = false, std::size_t block_bytes = 2) {
+                                            bool hwc8 = false) {
   RifeFusedLayout layout;
   std::size_t at = 0;
-  const auto take = [&at](std::int64_t elements, std::size_t bytes) {
+  const auto take = [&at](std::int64_t elements) {
     const std::size_t begin = at;
-    at += fused_align(static_cast<std::size_t>(elements) * bytes);
+    at += fused_align(static_cast<std::size_t>(elements) * 2U);
     return begin;
   };
-  layout.encode = take(std::int64_t{kFusedEncodePlanes} * height * width, 2);
+  layout.encode = take(std::int64_t{kFusedEncodePlanes} * height * width);
   for (int k = 0; k < plan.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     FusedDims x = rife_fused_x(plan, k, height, width);
@@ -134,8 +134,8 @@ constexpr RifeFusedLayout rife_fused_layout(const RifeFusedPlan& plan, int heigh
       x.channels = rife_fused_hwc8_pitch(x.channels);
       y.channels = rife_fused_hwc8_pitch(y.channels);
     }
-    layout.x[i] = take(x.elements(), block_bytes);
-    layout.y[i] = take(y.elements(), block_bytes);
+    layout.x[i] = take(x.elements());
+    layout.y[i] = take(y.elements());
   }
   layout.bytes = at;
   return layout;
