@@ -261,6 +261,17 @@ TEST_CASE("GMFSS : la paire s'abaisse sans refus", "[vk_backend][net][gmfss]") {
   CHECK(refused.empty());
 }
 
+// Les encodages de position de GMFlow : Sin et Cos, l'argument hors de [-π, π] compris.
+TEST_CASE("GMFSS : Sin et Cos des encodages de position", "[vk_backend][net][gmfss]") {
+  ModelBuilder m;
+  m.input("x", {2, 8, 12});
+  m.initializer(tensor_f32("k", {}, std::vector<float>{20.0F}));
+  m.node("Mul", {"x", "k"}, {"a"});
+  m.node("Sin", {"a"}, {"s"}).output("s");
+  m.node("Cos", {"a"}, {"c"}).output("c");
+  check_model(m, {{"x", {2, 8, 12}}});
+}
+
 // Les deux graphes de production à la taille jouée (1080p : paire en 1088 × 1920, fusion à la demi-taille) :
 // les masques de l'attention de GMFlow (fenêtres décalées, bords de la corrélation), pliés à 256 × 192,
 // dépassent la borne du pliage en 1080p et doivent s'abaisser en booléens rangés en 0 et 1.
@@ -287,7 +298,7 @@ TEST_CASE("GMFSS : paire et fusion s'abaissent sans refus en 1080p", "[vk_backen
     shapes = {{.name = "frames", .dims = {1, 6, 1088, 1920}}};
   }
   require_ok(kirari::lower::infer_shapes(graph, shapes));
-  require_ok(vk::net::engine_passes(graph, fusion ? "gmfss_fusion" : "gmfss_pair", true, rig.target, false));
+  require_ok(vk::net::engine_passes(graph, fusion ? "gmfss_fusion" : "gmfss_pair", true, rig.target));
   std::map<std::string, std::string> refused;
   vk::net::Lowerer lowerer(graph, rig.target);
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
