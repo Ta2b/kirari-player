@@ -305,6 +305,7 @@ std::vector<Entry> make_schema() {
       value("upscaling", "model", A::Reload, field(&C::model)),
       named("upscaling", "precision", A::Reload, field(&C::span_precision), kPrecisionTierCount),
       value("upscaling", "restore_lines", A::Reload, field(&C::restore_lines)),
+      value("upscaling", "natural_lines", A::Reload, field(&C::natural_lines)),
       named("upscaling", "stabilization", A::Reload, field(&C::temporal_fix), kTemporalFixCount),
       value("upscaling", "stabilization_full_size", A::Varies, field(&C::temporal_fix_full)),
       value("upscaling", "work_height", A::Reload, field(&C::work_height)),

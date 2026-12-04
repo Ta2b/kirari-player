@@ -169,7 +169,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
         panel::next_box();
         application_advanced(draft_, screenshots_folder_);
         panel::next_box();
-        if (reset_section(draft_)) result.reopen = draft_;
+        if (reset_section(draft_, choices.settings_dir)) result.reopen = draft_;
         panel::end_boxes();
       }
       break;

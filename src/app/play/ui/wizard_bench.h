@@ -44,15 +44,21 @@ class WizardBench {
   // Le résultat une fois fini : la calibration, ou pourquoi elle a échoué ou a été annulée.
   std::optional<std::expected<MachineCalibration, Refusal>> result() const;
   CalibrationWish wish() const { return wish_; }
+  // La stabilité retirée pour garder un autre étage (second passage) : elle s'écrit éteinte.
+  bool flicker_dropped() const;
 
  private:
+  struct BenchTarget;
   struct Shared {
     mutable std::mutex mutex;
     float fraction = 0.0F;
     std::int64_t changed_us = 0;
     BenchProgress progress;
     std::optional<std::expected<MachineCalibration, Refusal>> result;
+    bool flicker_dropped = false;
   };
+  static void run_bench(Shared& shared, const BenchPlan& plan, const PlaySettings& base,
+                        const BenchTarget& target, const std::stop_token& stop);
   BenchPlan plan_;
   int display_height_ = 0;
   Tier tier_ = Tier::Normal;
@@ -68,11 +74,14 @@ struct StageVerdict {
   std::string detail;  // « 1080p · 23,9 i/s pour 24 » ; retiré : pourquoi
 };
 // Les lignes du résultat pour les goûts de wizard, d'après la calibration.
-std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCalibration& calibration);
+// flicker_dropped : la stabilité retirée au second passage (WizardBench::flicker_dropped).
+std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCalibration& calibration,
+                                         bool flicker_dropped = false);
 
 // Les réglages après le banc : la chaîne calibrée (Auto la suit, calibration.toml écrit par le banc), ou sans
 // banc l'Auto estimé ; un étage décoché sans banc passe en Personnalisé, la chaîne du niveau estimé sans lui.
 PlaySettings settings_after_bench(const Wizard& wizard, PlaySettings chosen,
-                                  const std::optional<MachineCalibration>& calibration, Tier tier);
+                                  const std::optional<MachineCalibration>& calibration, Tier tier,
+                                  bool flicker_dropped = false);
 
 }  // namespace kirari::app::play

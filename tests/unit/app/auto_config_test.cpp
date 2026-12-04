@@ -7,6 +7,7 @@
 #include "app/play/player/options.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/chain_labels.h"
+#include "chain/plan/model_choice.h"
 
 using namespace kirari;
 using namespace kirari::app::play;
@@ -405,4 +406,16 @@ TEST_CASE("Auto garde le modèle du niveau, en FP16, et le modèle d'une calibra
   CHECK(apply_preset(with(Preset::Auto), machine, k1080p24).model.empty());
   machine.calibrated->span_model = "autre.onnx";
   CHECK(apply_preset(with(Preset::Auto), machine, k1080p24).model == "autre.onnx");
+}
+
+TEST_CASE("le tracé naturel : AnimeJaNai tel qu'entraîné à la place de Sharp1, même taille",
+          "[auto_config]") {
+  PlaySettings s = with(Preset::Auto);
+  s.natural_lines = true;
+  const PlaySettings normal = with_chain(s, apply_preset(s, Machine{Tier::Normal, 2160, 60.0}, k1080p24));
+  CHECK(normal.model == kSpanCatalogue[1]);  // Performance, pas sa variante Sharp1 par défaut
+  const PlaySettings quality = with_chain(s, apply_preset(s, Machine{Tier::Quality, 2160, 60.0}, k1080p24));
+  CHECK(quality.model == kSpanCatalogue[0]);  // Balanced
+  CHECK(quality.work_height == applied(Preset::Auto, Tier::Quality, 2160, 60.0).work_height);
+  CHECK(applied(Preset::Auto, Tier::Quality, 2160, 60.0).model == kQualitySpanModel);  // Sharp1 par défaut
 }

@@ -23,9 +23,10 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
 // Général > Application > Avancé : le dossier des captures (screenshots, son champ de saisie). Ce qui passe
 // par Internet est dans Général > En ligne (settings_online.h).
 void application_advanced(PlaySettings& d, FolderField& screenshots);
-// Général > Application > Avancé : « Tout réinitialiser ». Vrai quand il est confirmé : le panneau rouvre
-// alors la vidéo avec les réglages par défaut, sans attendre « Appliquer ».
-bool reset_section(PlaySettings& draft);
+// Général > Application > Avancé : « Tout réinitialiser », et « Revenir aux réglages d'avant l'assistant »
+// quand l'assistant en a gardé une copie dans settings_dir. Vrai quand l'un est choisi : le panneau rouvre
+// alors la vidéo avec ces réglages, sans attendre « Appliquer ».
+bool reset_section(PlaySettings& draft, const std::filesystem::path& settings_dir);
 void statistics_page(PlaySettings& d);
 
 // Vidéo > Général : le préréglage, la sortie HDR, le moteur et la carte (engine_draft, native_cuda :
