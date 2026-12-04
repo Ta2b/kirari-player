@@ -470,6 +470,8 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.update_frequency = wanted.update_frequency;
   s.language = wanted.language;
   s.ui_scale = wanted.ui_scale;
+  s.accent = wanted.accent;
+  s.reduce_motion = wanted.reduce_motion;
   // Le délai d'un autre appareil ne vaut qu'à la réouverture : en direct, le son de l'appareil en cours ne
   // se décale pas, et ce délai ne s'enregistre pas pour lui (C23-01).
   if (wanted.audio_device == running.audio_device) s.audio_delay_ms = wanted.audio_delay_ms;

@@ -166,6 +166,9 @@ void language_section(PlaySettings& d) {
                "change shows at once. Recommended: System."));
   ui_scale_combo(d.ui_scale);
   accent_combo(d.accent);
+  panel::check(i18n::tr("Reduce animations"), d.reduce_motion, PlaySettings{}.reduce_motion,
+               {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
+                                 "sliding. Recommended: off, unless motion on screen bothers you.")});
   panel::check(
       i18n::tr("Previews on the progress bar"), d.seek_previews, PlaySettings{}.seek_previews,
       {.body = i18n::tr("Shows a small picture of the video when the mouse is over the progress bar. "

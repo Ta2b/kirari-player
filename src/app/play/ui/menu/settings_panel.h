@@ -183,13 +183,17 @@ class SettingsPanel {
 
   void open(const PlaySettings& running) {
     open_ = true;
+    appear_.follow(true, ui_now_us());
     draft_ = running;
     seen_ = running;
     history_.reset(running);
     engine_draft_.reset();
     engines_folder_ = {};
   }
-  void close() { open_ = false; }
+  void close() {
+    open_ = false;
+    appear_.follow(false, ui_now_us());
+  }
   bool is_open() const { return open_; }
   // Ouvert : ses bords gauche et droit à l'image précédente (l'écran d'accueil se pose à côté).
   std::optional<PanelSpan> span() const {
@@ -201,8 +205,13 @@ class SettingsPanel {
   }
   // Une tâche tourne dans le panneau (optimisation, préparation) : des images régulières, même en pause.
   bool busy() const;
-  // Il y a quelque chose à dessiner : le panneau ouvert.
-  bool wants_draw() const { return open_; }
+  // Il y a quelque chose à dessiner : le panneau ouvert, ou qui s'efface après sa fermeture.
+  bool wants_draw() const { return open_ || appear_.moving(ui_now_us()); }
+  // Une apparition, une disparition ou un changement de page en cours (motion.h) : une image par tour.
+  bool animating() const {
+    const std::int64_t now = ui_now_us();
+    return appear_.moving(now) || page_motion_.moving(now);
+  }
 
   struct Result {
     std::optional<PlaySettings> live;     // à appliquer tout de suite
@@ -233,6 +242,9 @@ class SettingsPanel {
   void measure_pending(const PlaySettings& running, const SettingsChoices& choices);
 
   bool open_ = false;
+  Appear appear_;                // le fondu d'ouverture et de fermeture
+  Appear page_motion_{120'000};  // la page qui paraît quand on en change
+  int shown_page_ = -1;
   PlaySettings draft_;       // ce que montre le panneau ; diffère de running pour ce qui attend « Appliquer »
   PlaySettings seen_;        // running au tour précédent
   SettingsHistory history_;  // annuler / rétablir, sans ce que le lecteur change seul (settings_history.h)

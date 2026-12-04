@@ -18,6 +18,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/chapters.h"
+#include "app/play/ui/motion.h"
 #include "core/frame.h"
 #include "core/messages.h"
 #include "core/types.h"
@@ -104,6 +105,10 @@ class Controls {
   bool next_dismissed(std::string_view next) const {
     return !dismissed_next_.empty() && dismissed_next_ == next;
   }
+  // L'apparition des pièces posées au-dessus de la barre (motion.h) : la carte de l'épisode suivant et
+  // « Skip opening ». Pendant leur course, l'interface se recompose (needs_frame).
+  Appear& next_card_motion() { return next_card_; }
+  Appear& skip_motion() { return skip_pill_; }
   // Écran OLED : la pause ne retient plus la barre au-delà de kPausedHideUs sans activité.
   void set_oled_care(bool on) { oled_care_ = on; }
 
@@ -172,6 +177,8 @@ class Controls {
   std::int64_t left_at_ = 0;
   bool held_ = false;
   std::string dismissed_next_;
+  Appear next_card_;
+  Appear skip_pill_;
   bool oled_care_ = false;
   float volume_ = 1.0F;
   bool muted_ = false;
