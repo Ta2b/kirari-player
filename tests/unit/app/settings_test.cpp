@@ -254,13 +254,13 @@ TEST_CASE("Les options données remplacent play.toml pour cette lecture", "[app]
   CHECK(applied.rife_factor == 4);
 }
 
-TEST_CASE("un ancien play.toml au cran Performance (FP8) se relit en Équilibre", "[app][settings]") {
-  // Le cran est retiré ; la clé des blocs FP8 natifs aussi, ignorée.
+TEST_CASE("le cran Performance (INT8) se relit ; la clé des blocs FP8 retirée est ignorée",
+          "[app][settings]") {
   const auto reloaded = parse_settings(
       "version = 2\n[upscaling]\nprecision = \"performance\"\nspan_fp8_native_blocks = true\n");
   REQUIRE(reloaded);
-  CHECK(reloaded->span_precision == PrecisionTier::Balanced);
-  CHECK(format_settings(*reloaded).find("performance") == std::string::npos);
+  CHECK(reloaded->span_precision == PrecisionTier::Performance);
+  CHECK(format_settings(*reloaded).find("precision = 'performance'") != std::string::npos);
   // Un cran inconnu est refusé, sans changer les autres réglages.
   CHECK_FALSE(parse_settings("version = 2\n[upscaling]\nprecision = \"fp4\"\n"));
   PlaySettings saved;
@@ -483,13 +483,18 @@ TEST_CASE("un ancien play.toml avec le cran du mouvement se relit, la clé ignor
   }
 }
 
-TEST_CASE("TierSupport : Équilibre toujours, Qualité selon le moteur", "[app][settings]") {
+TEST_CASE("TierSupport : Équilibre toujours, Performance et Qualité selon le moteur", "[app][settings]") {
   const TierSupport none;
   CHECK(none.has(PrecisionTier::Balanced));
   CHECK_FALSE(none.has(PrecisionTier::Quality));
+  CHECK_FALSE(none.has(PrecisionTier::Performance));
   CHECK(none.effective(PrecisionTier::Quality) == PrecisionTier::Balanced);
   const TierSupport native{.quality = true};
   CHECK(native.effective(PrecisionTier::Quality) == PrecisionTier::Quality);
+  CHECK(native.effective(PrecisionTier::Performance) == PrecisionTier::Balanced);
+  const TierSupport int8{.performance = true};
+  CHECK(int8.effective(PrecisionTier::Performance) == PrecisionTier::Performance);
+  CHECK(precision_text(PrecisionTier::Performance) == "INT8");
   CHECK(precision_text(PrecisionTier::Balanced) == "FP16");
   CHECK(precision_text(PrecisionTier::Quality) == "FP32");
   CHECK(label(PrecisionTier::Balanced) == "Balance");

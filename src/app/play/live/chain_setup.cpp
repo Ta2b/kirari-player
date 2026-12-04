@@ -337,15 +337,18 @@ std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<Chain
 
 // --- SPAN ---
 
-// Le paquet natif de ce genre, tiré de l'ONNX ; rien s'il ne se fait pas (ArtCNN, disque).
+// La variante de ce genre : le paquet natif tiré de l'ONNX, ou le SPAN INT8 posé à côté ; rien si elle
+// manque ou ne se fait pas (ArtCNN, disque, autre SHA).
 std::optional<SpanVariant> usable_variant(SpanVariantKind kind, const ModelChoice& model,
                                           const std::filesystem::path& variants) {
-  auto native = native_variant(kind, model.path, variants);
+  auto native = kind == SpanVariantKind::Int8 ? int8_variant(model.path, variants)
+                                              : native_variant(kind, model.path, variants);
   if (!native) log_channel("app")->info("SPAN {} : {}", variant_text(kind), native.error().detail);
   return native ? std::optional<SpanVariant>(std::move(*native)) : std::nullopt;
 }
 
-// La variante de SPAN du cran (precision.h, span_variants.h) : Équilibre le FP16 natif ; Qualité le SPAN
+// La variante de SPAN du cran (precision.h, span_variants.h) : Performance l'INT8 sous Vulkan ; Équilibre le
+// FP16 natif ; Qualité le SPAN
 // natif à sommes f32, puis le FP16 natif en repli (RTX 40 et 50). Chaque variante refusée au chargement
 // (autre GPU, taille que les noyaux ne prennent pas, erreur CUDA, essai au chargement) laisse la place à la
 // suivante, et la dernière au SPAN choisi, en FP16 sous TensorRT. Faux : la fenêtre fermée.
