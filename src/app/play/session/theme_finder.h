@@ -20,7 +20,7 @@ namespace kirari::app::play {
 
 // Les façons de chercher que les réglages permettent ; la mémoire répond toujours.
 struct ThemeSources {
-  bool compare = true;       // theme_search
+  bool compare = true;       // skip_button : la comparaison d'épisodes
   bool aniskip = false;      // online_themes
   bool animethemes = false;  // animethemes
   friend bool operator==(const ThemeSources&, const ThemeSources&) = default;

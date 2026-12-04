@@ -61,7 +61,6 @@ constexpr std::array kSystemPages{
           "{} ne s'ouvre pas sur ce GPU : choisissez la carte NVIDIA dans Paramètres > Vidéo > Moteurs ({} "
           "reste en "
           "service)"},
-    Entry{"Default##moteurs", "Par défaut##moteurs"},
     Entry{"Encoding", "Encodage"},
     Entry{"FFV1 does not fit in a MOV: use .mkv or .mp4.",
           "FFV1 ne va pas dans un MOV : choisissez .mkv ou .mp4."},

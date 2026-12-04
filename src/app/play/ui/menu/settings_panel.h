@@ -158,8 +158,9 @@ struct SettingsPage {
 // Tous les onglets, dans l'ordre de l'écran (les catégories se déduisent du changement de `category`).
 std::span<const SettingsPage> settings_pages();
 
-// Le champ « Dossier d'installation » de Vidéo > Général > Avancé : le texte en cours de saisie, repris du
-// réglage à chaque ouverture du menu (P5.27 : porté par SettingsPanel, pas par un tampon statique).
+// Un champ de dossier du menu (folder_field : le dossier des moteurs, celui des captures) : le texte en cours
+// de saisie, repris du réglage à chaque ouverture du menu (P5.27 : porté par SettingsPanel, pas par un tampon
+// statique).
 struct FolderField {
   std::array<char, 4096>
       text{};             // la longueur d'un chemin (kMaxEnginesDirBytes) : rien n'est coupé en silence
@@ -264,6 +265,7 @@ class SettingsPanel {
   std::string pending_text_;  // le texte du bandeau « Appliquer » de l'image, vide s'il n'y en a pas (C23-02)
   ChangeCost pending_cost_ = ChangeCost::None;  // Reopen ou Restart : ce que fera « Appliquer »
   FolderField engines_folder_;
+  FolderField screenshots_folder_;              // Général > Application > Avancé : le dossier des captures
   std::optional<core::EngineId> engine_draft_;  // moteur choisi dans Vidéo > Général, pas appliqué
   std::unique_ptr<ExportDraft> export_;         // l'onglet Export, gardé d'une ouverture à l'autre
   SystemNote system_;                           // le lecteur par défaut : sa dernière action

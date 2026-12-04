@@ -20,10 +20,11 @@ namespace kirari::app::play {
 // défaut, la machine, l'assistant et « Signaler un problème ».
 void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNote& updates,
                       SystemNote& system, std::vector<Input>& actions);
+// Général > Application > Avancé : les génériques passés seuls, ce qui passe par Internet (génériques en
+// ligne) et le dossier des captures (screenshots, son champ de saisie).
+void application_advanced(PlaySettings& d, FolderField& screenshots);
 // Général > Application > Avancé : « Tout réinitialiser ». Vrai quand il est confirmé : le panneau rouvre
 // alors la vidéo avec les réglages par défaut, sans attendre « Appliquer ».
-// Avancé de Général › Application : les options qui passent par Internet (génériques en ligne).
-void internet_section(PlaySettings& d);
 bool reset_section(PlaySettings& draft);
 void statistics_page(PlaySettings& d);
 

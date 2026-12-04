@@ -131,7 +131,7 @@ void DisplayFollow::follow_peak(std::optional<double> peak_now) {
 void DisplayFollow::follow_windows_hdr(bool display_changed) {
   // Allumé, le HDR est vu par le relevé suivant (au plus kHdrPollUs) : follow_peak passe alors la chaîne en
   // HDR10, comme pour une bascule faite à la main.
-  const bool wanted = chain_.running.windows_hdr && chain_.running.hdr_mode != HdrMode::Off &&
+  const bool wanted = chain_.running.system_hdr && chain_.running.hdr_mode != HdrMode::Off &&
                       !p_.options.sdr && !p_.options.bench_out;
   if (!display_changed && windows_hdr_asked_ == wanted) return;
   windows_hdr_asked_ = wanted;

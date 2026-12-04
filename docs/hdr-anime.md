@@ -17,9 +17,9 @@ Elle suit le système (`system_hdr`, `src/chain/plan/hdr_output.h`), relu toutes
 Vidéo > Général > HDR : Auto (le défaut), Activé, Désactivé (`hdr_wanted`). Une source déjà HDR (PQ, HLG) n'est
 jamais gradée.
 
-Sous Windows, « Allumer le HDR de Windows pendant la lecture » (désactivé par défaut, `windows_hdr.h`) allume le
-HDR du seul écran de la fenêtre au début d'une lecture, puis le rend tel qu'il était : à la fermeture, au
-changement d'écran, quand l'option ou la sortie HDR sont coupées, et au lancement suivant après un plantage
+Sous Windows, « Allumer le HDR du système pendant la lecture » (`video.system_hdr`, désactivé par défaut,
+`windows_hdr.h`) allume le HDR du seul écran de la fenêtre au début d'une vidéo, sur un fil à part, puis le rend
+tel qu'il était : à la fin de la vidéo, au changement d'écran, quand l'option ou la sortie HDR sont coupées, et au lancement suivant après un plantage
 (`windows-hdr.txt`). La sortie passe en HDR10 au relevé suivant, comme pour une bascule à la main.
 
 ## Niveaux à l'écran (HDR10, écran de 1 000 nits)
