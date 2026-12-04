@@ -7,12 +7,13 @@
 #                                           construit (KIRARI_WITH_CUDA=ON, TensorRT installé)
 #
 #   $env:VCPKG_ROOT = "C:\vcpkg"; [$env:KIRARI_WITH_CUDA = "ON"]; [$env:KIRARI_RELEASE_TAG = "v0.2.0"]
-#   pwsh tools/release/package-windows.ps1 [dossier-de-sortie] [-TensorRtOnly]
+#   pwsh tools/release/package-windows.ps1 [dossier-de-sortie] [-TensorRtOnly] [-BuildOnly]
+#   -BuildOnly : configure et compile sans empaqueter (release-windows.yml compile avant d'avoir l'index TensorRT).
 #
 # À lancer depuis une invite « x64 Native Tools » de Visual Studio (cl.exe dans le PATH). Les DLL
 # de vcpkg sont copiées à côté des binaires par la construction (VCPKG_APPLOCAL_DEPS).
 # KIRARI_PREBUILT_BUNDLE_DIR : plans qualifiés et signés pour la version du lecteur (optionnel).
-param([string]$Out = "", [switch]$TensorRtOnly)
+param([string]$Out = "", [switch]$TensorRtOnly, [switch]$BuildOnly)
 $ErrorActionPreference = "Stop"
 
 $Root = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -69,6 +70,7 @@ cmake --preset windows-release -S $Root -B $Build "-DKIRARI_WITH_CUDA=$Cuda" "-D
 if ($LASTEXITCODE -ne 0) { throw "configuration" }
 cmake --build $Build @BuildTargets -- -k 0  # toutes les erreurs de MSVC en une passe
 if ($LASTEXITCODE -ne 0) { throw "construction" }
+if ($BuildOnly) { exit 0 }
 $cache = Get-Content "$Build/CMakeCache.txt" -Raw
 
 # Le lecteur et ses modules utilisent le même spdlog dynamique du manifeste vcpkg (format std, pas fmt).
