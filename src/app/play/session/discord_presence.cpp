@@ -49,7 +49,8 @@ bool within_drift(const std::optional<std::int64_t>& a, const std::optional<std:
 // Le même affichage, au glissement du temps près.
 bool same_shown(const std::optional<DiscordShown>& a, const std::optional<DiscordShown>& b) {
   if (a.has_value() != b.has_value()) return false;
-  return !a || (a->lines == b->lines && within_drift(a->start_ms, b->start_ms));
+  return !a || (a->lines == b->lines && within_drift(a->start_ms, b->start_ms) &&
+                within_drift(a->end_ms, b->end_ms));
 }
 
 long process_id() {
@@ -105,7 +106,8 @@ std::string discord_activity_command(const std::optional<DiscordShown>& shown, l
                            kStatusShowsDetails, json_quoted(shown->lines.details));
     if (!shown->lines.state.empty())
       activity += std::format(R"(,"state":{})", json_quoted(shown->lines.state));
-    if (shown->start_ms) activity += std::format(R"(,"timestamps":{{"start":{}}})", *shown->start_ms);
+    if (shown->start_ms && shown->end_ms)
+      activity += std::format(R"(,"timestamps":{{"start":{},"end":{}}})", *shown->start_ms, *shown->end_ms);
     activity +=
         std::format(R"(,"assets":{{"large_image":{},"large_text":"Kirari"}}}})", json_quoted(kDiscordImage));
   }

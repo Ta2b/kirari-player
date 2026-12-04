@@ -1,5 +1,5 @@
 // L'épisode regardé montré sur Discord (lot 9, réglage désactivé par défaut) : « Regarde Kirari », la série
-// et l'épisode, avec le temps écoulé. La série vient d'AniList quand elle y est trouvée (series_lookup.h),
+// et l'épisode, avec le temps restant. La série vient d'AniList quand elle y est trouvée (series_lookup.h),
 // sinon du titre lu dans le nom du fichier, entier ; le nom du fichier seulement si aucun épisode n'y est lu
 // (un nom tronqué tromperait plus qu'il n'aide). L'application Discord est cherchée en local toutes les 15 s
 // (discord_ipc.h), sans attendre le réseau ; un fil à part lui parle, la boucle de lecture ne fait que poser
@@ -40,11 +40,11 @@ bool title_says_season(std::string_view title, int season);
 DiscordLines discord_lines(const std::filesystem::path& file, const std::optional<EpisodeName>& name,
                            const std::optional<AniListSeries>& series, bool paused);
 
-// Ce que la lecture montre : les lignes, et le début de l'épisode si elle avance (rien en pause). Discord en
-// compte le temps écoulé ; sans fin donnée, il ne montre pas le temps restant.
+// Ce que la lecture montre : les lignes, et la fin de l'épisode si elle avance (rien en pause).
 struct DiscordShown {
   DiscordLines lines;
   std::optional<std::int64_t> start_ms;  // heure Unix du début de l'épisode, à cette vitesse
+  std::optional<std::int64_t> end_ms;
   bool operator==(const DiscordShown&) const = default;
 };
 
