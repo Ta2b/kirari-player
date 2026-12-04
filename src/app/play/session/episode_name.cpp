@@ -5,6 +5,7 @@
 #include <cctype>
 #include <charconv>
 #include <format>
+#include <utility>
 #include <vector>
 
 #include "core/text.h"
