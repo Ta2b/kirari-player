@@ -259,6 +259,8 @@ std::vector<Entry> make_schema() {
       value("general", "online_themes", A::Live, field(&P::online_themes)),
       value("general", "animethemes", A::Live, field(&P::animethemes)),
       value("general", "discord_activity", A::Live, field(&P::discord)),
+      value("general", "anilist_list", A::Live, field(&P::anilist_list)),
+      value("general", "mal_list", A::Live, field(&P::mal_list)),
       value("general", "screenshot_folder", A::Live, field(&P::screenshot_dir)),
       // Général > À l'écran (le temps restant se choisit d'un clic sur la barre)
       value("general", "seek_previews", A::Live, field(&P::seek_previews)),

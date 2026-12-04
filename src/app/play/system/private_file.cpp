@@ -1,0 +1,49 @@
+// Un fichier lisible du seul utilisateur (private_file.h).
+#include "app/play/system/private_file.h"
+
+#include <format>
+#include <fstream>
+#include <random>
+#include <system_error>
+
+#include "core/file_sync.h"
+#include "core/utf8_path.h"
+
+namespace kirari::app::play {
+
+namespace fs = std::filesystem;
+
+fs::path private_scratch_name(const fs::path& dir, std::string_view prefix, std::string_view suffix) {
+  std::random_device seed;
+  return dir / std::format("{}{:08x}{:08x}{}", prefix, seed(), seed(), suffix);
+}
+
+std::expected<void, Refusal> write_private_file(const fs::path& path, std::string_view text) {
+  std::error_code error;
+  fs::create_directories(path.parent_path(), error);
+  const fs::path scratch =
+      private_scratch_name(path.parent_path(), std::format(".{}.", core::to_utf8(path.filename())), ".tmp");
+  const auto failed = [&](std::string_view what) {
+    std::error_code ignored;
+    fs::remove(scratch, ignored);
+    return refuse(RefusalCode::FileUnwritable, std::format("{} : {}", core::to_utf8(path.filename()), what));
+  };
+  {
+    std::ofstream create(scratch, std::ios::binary | std::ios::trunc);
+    if (!create) return failed("création impossible");
+  }
+  fs::permissions(scratch, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, error);
+  if (error) return failed("droits non posés");
+  {
+    std::ofstream out(scratch, std::ios::binary | std::ios::trunc);
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    out.close();
+    if (!out) return failed("écriture impossible");
+  }
+  if (core::sync_file(scratch)) return failed("écriture impossible");
+  if (core::rename_retrying(scratch, path)) return failed("renommage impossible");
+  core::sync_directory(path.parent_path());
+  return {};
+}
+
+}  // namespace kirari::app::play

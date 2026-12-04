@@ -148,6 +148,7 @@ void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::v
   follow_series(p, chain);  // avant les génériques, qui l'attendent
   follow_themes(p, chain);
   follow_discord(p, chain);
+  follow_lists(p, chain);
   follow_screenshots(p, chain);
 }
 

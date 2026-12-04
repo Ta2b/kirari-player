@@ -36,6 +36,8 @@ namespace kirari::app::play {
 struct ExportDraft;       // settings_export.h
 struct MachineNote;       // settings_bench_results.h
 struct SubtitleSyncNote;  // settings_languages.h
+struct ListsNote;         // settings_lists.h
+class ListTracker;        // list_tracker.h
 
 // Un moteur du cache, pour Vidéo > Général > Avancé.
 struct EngineBadge {
@@ -86,6 +88,7 @@ struct SettingsChoices {
   std::string display_text;                     // l'écran selon son EDID (display_edid.h : describe)
   std::filesystem::path source_file;            // le fichier lu : l'export se propose à côté
   std::filesystem::path subtitle_file;          // les sous-titres externes choisis : « Caler sur l'audio »
+  std::shared_ptr<ListTracker> lists;           // le suivi des listes d'anime, en lecture ; nul sinon
   std::string black_status;                     // seuils du vrai noir en cours
   // Vidéo > Général (auto_config.h) : la machine telle que le préréglage Auto la voit.
   int machine_tier =
@@ -262,6 +265,8 @@ class SettingsPanel {
   UpdateNote updates_;                    // Général > Application : la vérification en cours ou son résultat
   std::unique_ptr<MachineNote> machine_;  // Vidéo > Général : les résultats de la calibration
   std::unique_ptr<SubtitleSyncNote> sync_;  // Langues > Sous-titres : « Caler sur l'audio »
+  bool lists_busy() const;
+  std::unique_ptr<ListsNote> lists_;  // Général > Application > Avancé : les connexions aux listes
 };
 
 }  // namespace kirari::app::play
