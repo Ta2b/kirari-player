@@ -1,5 +1,5 @@
-// Général > Application > Avancé, « Anime lists » (settings_lists.h).
-#include "app/play/ui/menu/settings_lists.h"
+// Général > En ligne (settings_online.h).
+#include "app/play/ui/menu/settings_online.h"
 
 #include <string>
 #include <string_view>
@@ -89,10 +89,9 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
   ImGui::PopID();
 }
 
-}  // namespace
-
-void lists_section(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
-                   const std::filesystem::path& settings_dir) {
+// Un compte puis sa case : la case reste grisée tant que la ligne du compte au-dessus n'est pas connectée.
+void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
+               const std::filesystem::path& settings_dir) {
   if (!lists.job) lists.job = std::make_unique<ListLoginJob>(settings_dir);
   const ListLoginState state = lists.job->state();
   const ListAccounts accounts = lists.job->accounts();
@@ -101,6 +100,7 @@ void lists_section(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
     if (tracker) tracker->accounts_changed();
   }
   section(i18n::tr("Anime lists"));
+  account_line(ListService::AniList, lists, state, accounts.anilist);
   panel::check(
       i18n::tr("Update my AniList list"), d.anilist_list, kDefaults.anilist_list,
       {.body = i18n::tr("When you have watched 85% of an episode, its number goes to your AniList list "
@@ -108,12 +108,12 @@ void lists_section(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
                         "a folder is asked once, on a small card at the top left. Recommended: off, "
                         "it uses the Internet."),
        .unavailable = accounts.anilist ? std::string_view() : i18n::tr("Connect AniList first.")});
-  account_line(ListService::AniList, lists, state, accounts.anilist);
+  ImGui::Spacing();
+  account_line(ListService::MyAnimeList, lists, state, accounts.mal);
   panel::check(i18n::tr("Update my MyAnimeList list"), d.mal_list, kDefaults.mal_list,
                {.body = i18n::tr("The same for MyAnimeList, with the series found on AniList. Recommended: "
                                  "off, it uses the Internet."),
                 .unavailable = accounts.mal ? std::string_view() : i18n::tr("Connect MyAnimeList first.")});
-  account_line(ListService::MyAnimeList, lists, state, accounts.mal);
   const auto folder = tracker ? tracker->folder_series() : std::nullopt;
   if (!folder || !(d.anilist_list || d.mal_list)) return;
   note(folder->track ? i18n::tr_format("This folder: {}.", folder->title)
@@ -121,6 +121,43 @@ void lists_section(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   ImGui::SameLine();
   if (ImGui::SmallButton(i18n::tr("Change"))) tracker->forget_folder();
   panel::tip(i18n::tr("Change"), i18n::tr("Forgets the series of this folder: the card asks again."));
+}
+
+}  // namespace
+
+void online_page(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
+                 const std::filesystem::path& settings_dir) {
+  note(i18n::tr("Nothing here leaves the computer until you turn it on."));
+  if (!panel::begin_boxes()) return;
+  panel::next_box();
+  lists_box(d, lists, tracker, settings_dir);
+  panel::next_box();
+  // Les génériques demandés en ligne quand les chapitres et la comparaison des épisodes ne suffisent pas.
+  section(i18n::tr("Openings and endings"));
+  panel::check(
+      i18n::tr("Ask AniSkip"), d.online_themes, kDefaults.online_themes,
+      {.body = i18n::tr(
+           "When chapters and the comparison find nothing, the player asks AniSkip, a shared database "
+           "of skip times. The series title read from the file name goes to AniList, then its "
+           "MyAnimeList number, the episode number and the video length go to AniSkip; nothing else "
+           "leaves the computer. Recommended: off, it uses the Internet.")});
+  panel::check(
+      i18n::tr("Ask AnimeThemes"), d.animethemes, kDefaults.animethemes,
+      {.body = i18n::tr(
+           "When the rest finds nothing, the player downloads the opening and ending music of the "
+           "series from AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the "
+           "series title (to AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. "
+           "Recommended: off, it uses the Internet.")});
+  panel::next_box();
+  section(i18n::tr("Discord"));
+  panel::check(
+      i18n::tr("Show what I watch"), d.discord, kDefaults.discord,
+      {.body = i18n::tr(
+           "Your Discord friends see \"Watching Kirari\", the series and the episode, with the time left. "
+           "The series name comes from AniList (the title read from the file name goes there), else from "
+           "the file name. The Discord app must run on this computer; it is found again when it starts "
+           "later. Recommended: off, your friends see it.")});
+  panel::end_boxes();
 }
 
 }  // namespace kirari::app::play

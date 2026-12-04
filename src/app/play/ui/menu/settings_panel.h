@@ -36,7 +36,7 @@ namespace kirari::app::play {
 struct ExportDraft;       // settings_export.h
 struct MachineNote;       // settings_bench_results.h
 struct SubtitleSyncNote;  // settings_languages.h
-struct ListsNote;         // settings_lists.h
+struct ListsNote;         // settings_online.h
 class ListTracker;        // list_tracker.h
 
 // Un moteur du cache, pour Vidéo > Général > Avancé.
@@ -134,11 +134,11 @@ struct SettingsChoices {
 enum class Page : std::uint8_t {
   Application,
   Statistics,
+  Online,
   VideoGeneral,
   Upscaling,
   Interpolation,
   Image,
-  Engines,
   Audio,
   Languages,
   Export
@@ -242,7 +242,7 @@ class SettingsPanel {
   float wheel_ = 0.0F;       // la molette cumulée sur l'arbre (une page par geste, B23-10)
   float wheel_idle_s_ = 0.0F;
   bool wheel_locked_ = false;
-  int page_ = 2;        // l'onglet affiché (settings_panel.cpp : kPages) ; Vidéo > Général à l'ouverture
+  int page_ = 3;        // l'onglet affiché (settings_panel.cpp : kPages) ; Vidéo > Général à l'ouverture
   int select_tab_ = 2;  // l'onglet que la rangée doit sélectionner à l'image suivante ; -1 : celui du clic
   float alpha_ = 1.0F;  // l'opacité du panneau : il s'efface pendant qu'on tient un curseur en direct
   PanelSize size_;      // la place choisie pendant une vidéo ; l'accueil ne la change pas

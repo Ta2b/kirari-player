@@ -101,25 +101,8 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
                     "finds them from the chapters, or else by comparing the episode with its neighbour in "
                     "the folder, in the background and without the Internet. Enter presses the button; O "
                     "skips at any time. Recommended: on.")});
-  if (!choices.themes_note.empty()) note(choices.themes_note);
-  panel::next_box();
-  updates_page(d, choices.place, updates);
-  panel::next_box();
-  default_player_page(choices.place, system, choices.default_player_is_kirari);
-  panel::next_box();
-  section(i18n::tr("This machine"));
-  panel::wrapped(choices.gpu_name.empty() ? i18n::tr("Unknown graphics card") : choices.gpu_name.c_str());
-  if (choices.display_hz > 0.0) note(i18n::tr_format("Display {:.0f} Hz", choices.display_hz));
-  if (ImGui::Button(i18n::tr("Run the wizard again"))) actions.emplace_back(OpenWizard{});
-  panel::tip(i18n::tr("Run the wizard again"), i18n::tr("Nothing changes until \"Start\"."));
-  panel::next_box();
-  report_problem_section(choices.place, choices.gpu_name);
-  panel::end_boxes();
-}
-
-void application_advanced(PlaySettings& d, FolderField& screenshots, ListsNote& lists, ListTracker* tracker,
-                          const std::filesystem::path& settings_dir) {
-  section(i18n::tr("Opening and ending"));
+  // Le passage seul et son délai suivent l'offre qu'ils prolongent, dans le même encadré : un réglage de
+  // spectateur, pas de dépannage.
   const std::string_view no_offer = d.skip_button
                                         ? std::string_view()
                                         : i18n::tr("Turn on \"Offer to skip the opening and ending\" first.");
@@ -137,31 +120,23 @@ void application_advanced(PlaySettings& d, FolderField& screenshots, ListsNote& 
        .unavailable = !no_offer.empty() ? no_offer
                       : d.auto_skip     ? std::string_view()
                                         : i18n::tr("Turn on \"Skip automatically\" first.")});
-  // Ce qui passe par Internet ou se montre ailleurs, toujours désactivé par défaut : les génériques demandés
-  // en ligne quand les chapitres et la comparaison d'épisodes ne suffisent pas, l'activité Discord.
-  section(i18n::tr("Internet"));
-  panel::check(
-      i18n::tr("Ask AniSkip online"), d.online_themes, kDefaults.online_themes,
-      {.body = i18n::tr(
-           "When chapters and the comparison find nothing, the player asks AniSkip, a shared database "
-           "of skip times. The series title read from the file name goes to AniList, then its "
-           "MyAnimeList number, the episode number and the video length go to AniSkip; nothing else "
-           "leaves the computer. Recommended: off, it uses the Internet.")});
-  panel::check(
-      i18n::tr("Find them with AnimeThemes"), d.animethemes, kDefaults.animethemes,
-      {.body = i18n::tr(
-           "When the rest finds nothing, the player downloads the opening and ending music of the "
-           "series from AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the "
-           "series title (to AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. "
-           "Recommended: off, it uses the Internet.")});
-  panel::check(
-      i18n::tr("Show on Discord what I watch"), d.discord, kDefaults.discord,
-      {.body = i18n::tr(
-           "Your Discord friends see \"Watching Kirari\", the series and the episode, with the time left. "
-           "The series name comes from AniList (the title read from the file name goes there), else from "
-           "the file name. The Discord app must run on this computer; it is found again when it starts "
-           "later. Recommended: off, your friends see it.")});
-  lists_section(d, lists, tracker, settings_dir);
+  if (!choices.themes_note.empty()) note(choices.themes_note);
+  panel::next_box();
+  updates_page(d, choices.place, updates);
+  panel::next_box();
+  default_player_page(choices.place, system, choices.default_player_is_kirari);
+  panel::next_box();
+  section(i18n::tr("This machine"));
+  panel::wrapped(choices.gpu_name.empty() ? i18n::tr("Unknown graphics card") : choices.gpu_name.c_str());
+  if (choices.display_hz > 0.0) note(i18n::tr_format("Display {:.0f} Hz", choices.display_hz));
+  if (ImGui::Button(i18n::tr("Run the wizard again"))) actions.emplace_back(OpenWizard{});
+  panel::tip(i18n::tr("Run the wizard again"), i18n::tr("Nothing changes until \"Start\"."));
+  panel::next_box();
+  report_problem_section(choices.place, choices.gpu_name);
+  panel::end_boxes();
+}
+
+void application_advanced(PlaySettings& d, FolderField& screenshots) {
   // Le format (SDR seul) n'a pas de liste : une capture HDR (PNG marqué PQ) n'est pas encore écrite.
   section(i18n::tr("Screenshots"));
   ImGui::TextUnformatted(i18n::tr("Screenshot folder"));
@@ -182,8 +157,8 @@ bool reset_section(PlaySettings& draft) {
   if (!storage->GetBool(asking_id, false)) {
     if (ImGui::Button(i18n::tr("Reset all settings"))) storage->SetBool(asking_id, true);
     panel::tip(i18n::tr("Reset all settings"),
-               i18n::tr("Every setting goes back to its default. The engines folder and the language are "
-                        "kept."),
+               i18n::tr("Every setting goes back to its default, except the interface language. Your "
+                        "anime list accounts stay connected."),
                panel::Apply::Reload);
   } else {
     ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
@@ -249,15 +224,18 @@ void statistics_page(PlaySettings& d) {
 
 // --- Vidéo > Général ---
 
-void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions) {
+void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
+                        std::optional<core::EngineId>& engine_draft, bool& native_cuda) {
   stages_note(choices, actions);
-  // Le préréglage et la sortie, côte à côte ; le moteur a son onglet, les couleurs sont dans Image, les FPS
-  // dans Général > À l'écran.
+  // Le préréglage et la sortie côte à côte, le moteur et la carte dessous : un onglet à part restait vide
+  // hors des RTX (une liste grisée). Les couleurs sont dans Image, les FPS dans Général > À l'écran.
   if (panel::begin_boxes()) {
     panel::next_box();
     preset_section(d, choices);
     panel::next_box();
     output_section(d, choices);
+    panel::next_box();
+    engine_section(choices, engine_draft, d.gpu, native_cuda);
     panel::end_boxes();
   }
 }
