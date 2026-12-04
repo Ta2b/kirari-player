@@ -270,6 +270,8 @@ bool display_section(PlaySettings& d, const SettingsChoices& choices, const std:
   if (!panel::begin_boxes()) return false;
   panel::next_box();
   section(i18n::tr("Display"));
+  // NOLINTBEGIN(bugprone-suspicious-stringview-data-usage) : les libellés sont des littéraux, terminés par un
+  // zéro
   const std::array<panel::Option<FinalScaler>, 3> scalers{{
       {FinalScaler::Default, label(FinalScaler::Default).data(),
        i18n::tr("Light and clean. Speed: no cost.")},
@@ -278,6 +280,7 @@ bool display_section(PlaySettings& d, const SettingsChoices& choices, const std:
       {FinalScaler::EwaLanczosSharp, label(FinalScaler::EwaLanczosSharp).data(),
        i18n::tr("Sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.")},
   }};
+  // NOLINTEND(bugprone-suspicious-stringview-data-usage)
   panel::choice(i18n::tr("Scaler"), d.final_scaler, kDefaults.final_scaler, std::span(scalers),
                 {.body = i18n::tr("How the picture is stretched to the window. Recommended: the default.")});
   panel::check(
@@ -294,6 +297,8 @@ bool display_section(PlaySettings& d, const SettingsChoices& choices, const std:
 
 static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("OLED screen"));
+  // NOLINTBEGIN(bugprone-suspicious-stringview-data-usage) : les libellés sont des littéraux, terminés par un
+  // zéro
   const std::array<panel::Option<OledBlack>, 3> blacks{{
       {OledBlack::Auto, label(OledBlack::Auto).data(),
        i18n::tr("On when the display says it is an OLED, off otherwise.")},
@@ -301,6 +306,7 @@ static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
        i18n::tr("Always on, for an OLED the player does not recognize.")},
       {OledBlack::Off, label(OledBlack::Off).data(), i18n::tr("Blacks as in the video.")},
   }};
+  // NOLINTEND(bugprone-suspicious-stringview-data-usage)
   panel::choice(i18n::tr("True black"), d.oled_black, kDefaults.oled_black, std::span(blacks),
                 {.body = i18n::tr(
                      "On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very "

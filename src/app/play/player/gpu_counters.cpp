@@ -3,6 +3,7 @@
 #include "app/play/player/gpu_counters.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <format>
@@ -68,7 +69,7 @@ unsigned engine_percent(std::span<const CounterValue> engines, std::string_view 
   }
   double busiest = 0.0;
   for (const auto& [engine, percent] : by_engine) busiest = std::max(busiest, percent);
-  return static_cast<unsigned>(std::min(busiest, 100.0) + 0.5);
+  return static_cast<unsigned>(std::lround(std::min(busiest, 100.0)));
 }
 
 unsigned adapter_mib(std::span<const CounterValue> memory, std::string_view luid_text) {

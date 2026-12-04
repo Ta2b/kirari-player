@@ -326,6 +326,7 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
     texts.push_back(motion_description(choice));
   }
   std::vector<panel::ChoiceLine> lines;
+  lines.reserve(names.size());
   for (std::size_t i = 0; i < names.size(); ++i) lines.push_back({.name = names[i], .text = texts[i]});
   const std::string body =
       std::string(
