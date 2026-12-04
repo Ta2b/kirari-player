@@ -12,8 +12,6 @@
 namespace kirari::app::play::icons {
 namespace {
 
-constexpr ImVec4 kAccent = theme::kAccent;
-
 ImU32 rgba(float r, float g, float b, float a) {
   return ImGui::ColorConvertFloat4ToU32(ImVec4(r, g, b, std::clamp(a, 0.0F, 1.0F)));
 }
@@ -45,7 +43,8 @@ ImU32 black(float a) {
   return rgba(0.0F, 0.0F, 0.0F, a);
 }
 ImU32 accent(float a) {
-  return rgba(kAccent.x, kAccent.y, kAccent.z, a);
+  const ImVec4& c = theme::accent();
+  return rgba(c.x, c.y, c.z, a);
 }
 
 // --- La grille commune ---

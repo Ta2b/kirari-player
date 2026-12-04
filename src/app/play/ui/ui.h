@@ -154,6 +154,7 @@ class PlayerUi {
   Controls controls_;
   UiLook look_;
   bool applied_ui_scale_ = false;  // apply_scale a posé le style une première fois
+  AccentColor applied_accent_ = AccentColor::Cyan;
   SettingsPanel panel_;
   PlaySettings running_;
   SettingsChoices choices_;
