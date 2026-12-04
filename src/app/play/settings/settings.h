@@ -61,6 +61,13 @@ inline constexpr int kHdrModeCount = 3;
 std::string_view name(HdrMode mode);   // « auto », la clé de play.toml
 std::string_view label(HdrMode mode);  // « Auto (suit le système) », pour le menu
 
+// La couleur d'accent de l'interface (theme.h) : le cyan du logo par défaut, ou une autre teinte de même
+// clarté. Ni vert (le recommandé), ni ambre (les avertissements), ni rouge (la marque, une erreur).
+enum class AccentColor : std::uint8_t { Cyan, Blue, Violet, Sakura };
+inline constexpr int kAccentColorCount = 4;
+std::string_view name(AccentColor color);   // « cyan », la clé de play.toml
+std::string_view label(AccentColor color);  // « Cyan », pour le menu
+
 enum class OledBlack : std::uint8_t { Auto, On, Off };
 inline constexpr int kOledBlackCount = 3;
 std::string_view name(OledBlack mode);   // « auto », la clé de play.toml
@@ -135,6 +142,7 @@ struct PlaySettings : ChainSettings {
   // Taille de l'interface en pour cent (kUiScalePercent, ui_scale.h) ; 0 : automatique, l'échelle du bureau,
   // plus grande sur un grand écran que Linux laisse à 100 %. Prise en direct.
   int ui_scale = 0;
+  AccentColor accent = AccentColor::Cyan;  // en direct
   // Le dossier où s'installent les moteurs téléchargés (TensorRT) et leurs téléchargements ; vide : le
   // dossier des données de l'utilisateur. Le changer relance le lecteur ; les moteurs déjà installés ne
   // sont pas déplacés.

@@ -56,7 +56,7 @@ void apply_theme(ImGuiStyle& style) {
   style.FramePadding = {10.0F, 6.0F};
   style.ItemSpacing = {10.0F, 8.0F};
   style.ItemInnerSpacing = {8.0F, 6.0F};
-  const ImVec4 accent = theme::kAccent;
+  const ImVec4 accent = theme::accent();
   const auto with = [](ImVec4 c, float a) { return ImVec4(c.x, c.y, c.z, a); };
   ImVec4* colors = style.Colors;
   colors[ImGuiCol_Text] = theme::kText;
@@ -75,13 +75,18 @@ void apply_theme(ImGuiStyle& style) {
   colors[ImGuiCol_HeaderActive] = with(accent, 0.6F);
   colors[ImGuiCol_CheckMark] = accent;
   colors[ImGuiCol_SliderGrab] = accent;
-  colors[ImGuiCol_SliderGrabActive] = theme::kAccentActive;
+  colors[ImGuiCol_SliderGrabActive] = theme::accent_active();
   colors[ImGuiCol_Separator] = {1.0F, 1.0F, 1.0F, 0.1F};
   colors[ImGuiCol_Tab] = {1.0F, 1.0F, 1.0F, 0.06F};
   colors[ImGuiCol_TabHovered] = with(accent, 0.42F);
   colors[ImGuiCol_TabSelected] = with(accent, 0.32F);
   colors[ImGuiCol_TitleBg] = colors[ImGuiCol_WindowBg];
   colors[ImGuiCol_TitleBgActive] = colors[ImGuiCol_WindowBg];
+}
+
+// La taille ou l'accent changé : le style ImGui est à refaire (apply_scale).
+bool restyle(const PlaySettings& wanted, const PlaySettings& shown) {
+  return wanted.ui_scale != shown.ui_scale || wanted.accent != shown.accent;
 }
 
 int mouse_button(Uint8 button) {
@@ -231,8 +236,10 @@ void PlayerUi::apply_scale() {
 #endif
   const float scale =
       ui_scale(running_.ui_scale, SDL_GetWindowDisplayScale(window_), display_height, kTrustSystem);
-  if (scale == look_.scale && applied_ui_scale_) return;
+  if (scale == look_.scale && applied_ui_scale_ && applied_accent_ == running_.accent) return;
   applied_ui_scale_ = true;
+  applied_accent_ = running_.accent;
+  theme::set_accent(running_.accent);
   ImGuiStyle& style = ImGui::GetStyle();
   style = ImGuiStyle();
   apply_theme(style);
@@ -587,7 +594,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
 
 void PlayerUi::set_settings(const PlaySettings& running, SettingsChoices choices,
                             const EngineCatalog* catalog) {
-  const bool rescale = running.ui_scale != running_.ui_scale;
+  const bool rescale = restyle(running, running_);
   running_ = running;
   if (rescale) apply_scale();
   catalog_ = catalog;
@@ -609,7 +616,7 @@ void PlayerUi::set_display_output(bool hdr_output, int auto_peak) {
 }
 
 void PlayerUi::preparing(const PlaySettings& settings) {
-  const bool rescale = settings.ui_scale != running_.ui_scale;
+  const bool rescale = restyle(settings, running_);
   running_ = settings;
   if (rescale) apply_scale();
   choices_.opened.reset();
@@ -617,7 +624,7 @@ void PlayerUi::preparing(const PlaySettings& settings) {
 }
 
 void PlayerUi::set_running(const PlaySettings& running) {
-  const bool rescale = running.ui_scale != running_.ui_scale;
+  const bool rescale = restyle(running, running_);
   running_ = running;
   if (rescale) apply_scale();
   input_pending_ = true;
