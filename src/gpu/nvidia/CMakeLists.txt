@@ -1,6 +1,7 @@
-# kirari_backend_tensorrt.so : le backend TensorRT (gpu/backend.h), chargé à l'exécution.
-# Il emporte prepare (constructeur trtexec) et sa propre copie de spdlog ; ses symboles
-# restent cachés, sauf les trois points d'entrée.
+# kirari_backend_tensorrt.so : le backend CUDA (gpu/backend.h), chargé à l'exécution. Noyaux natifs seulement,
+# sans TensorRT (ADR 0018) : le module se charge sur toute machine qui a le pilote NVIDIA. Il emporte prepare
+# (manifestes des réseaux fusionnés) et sa propre copie de spdlog ; ses symboles restent cachés, sauf les trois
+# points d'entrée.
 add_library(kirari_backend_tensorrt_kernels STATIC io/deband_kernels.cu nets/drba/kernels.cu nets/drba/tail.cu nets/drba/coarse.cu nets/drba/encoder.cu io/export_kernels.cu
   nets/gmflow/attention_net.cu nets/gmflow/backbone_net.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
   nets/gmflow/mlp_net.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_tune.cu nets/gmfss/kernels.cu nets/gmfss/splat.cu
@@ -88,145 +89,16 @@ if(kirari_span_fp16)
 endif()
 
 add_library(kirari_backend_tensorrt MODULE
-  nets/drba/guard.cpp nets/drba/engine.cpp nets/drba/native.cpp entry.cpp sched/graphs.cpp nets/gmflow/pair_flow_net.cpp nets/gmflow/transformer_net.cpp nets/gmfss/engine.cpp verdict/gmfss_fused_trial.cpp nets/gmfss/pair_engine.cpp verdict/gmfss_pair_trial.cpp verdict/gmfss_trial.cpp sched/gpu_timing.cpp io/host_upload.cpp io/ring_slot.cpp nets/rife/engine.cpp nets/rife/native.cpp
-  verdict/rife_native_trial.cpp
-  io/ingest_chroma.cpp trt/activations.cpp verdict/span_fp8_check.cpp nets/span/engine.cpp tensorrt_backend.cpp io/export.cpp io/kernel_ops.cpp
-  nets/gmfss/backend.cpp nets/gmfss/backend_fused.cpp nets/gmfss/backend_pair.cpp sched/tensorrt_lanes.cpp nets/drba/backend.cpp nets/rife/backend.cpp nets/span/backend.cpp nets/artcnn/backend.cpp nets/artcnn/engine.cpp
-  sched/span_timing.cpp io/stats.cpp nets/tfix/tensorrt_tfix_fused.cpp kernels/warp/tensorrt_warp.cpp nets/tfix/tfix_fused_engine.cpp nets/tfix/tfix_fused_native.cpp
-  trt/engine.cpp trt/build_in_process.cpp)
+  entry.cpp tensorrt_backend.cpp sched/graphs.cpp sched/gpu_timing.cpp sched/activations.cpp sched/lanes.cpp sched/span_timing.cpp
+  io/host_upload.cpp io/ring_slot.cpp io/ingest_chroma.cpp io/export.cpp io/kernel_ops.cpp io/stats.cpp
+  nets/drba/engine.cpp nets/drba/backend.cpp nets/gmflow/pair_flow_net.cpp nets/gmflow/transformer_net.cpp
+  nets/gmfss/engine.cpp nets/gmfss/pair_engine.cpp nets/gmfss/backend.cpp nets/gmfss/backend_fused.cpp nets/gmfss/backend_pair.cpp
+  nets/rife/engine.cpp nets/rife/backend.cpp nets/span/engine.cpp nets/span/backend.cpp nets/artcnn/backend.cpp nets/artcnn/engine.cpp
+  nets/tfix/backend.cpp nets/tfix/tfix_fused_engine.cpp verdict/span_fp8_check.cpp kernels/warp/warp_ops.cpp)
 target_include_directories(kirari_backend_tensorrt PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_tensorrt PRIVATE
-  kirari::gpu kirari::gpu_span_fp8 kirari::cuda_fused_keys kirari::cuda_native_mix kirari::cuda_rife_mix kirari::prepare kirari::core_log kirari::dep::spdlog kirari_backend_tensorrt_kernels kirari_backend_span_net
-  kirari::dep::tensorrt CUDA::cuda_driver ${CMAKE_DL_LIBS})
-# Le trtexec du paquet est celui de la configuration : son SHA-256 entre dans le module, qui refuse
-# tout autre fichier posé à côté de lui (P1.21). Le repli sur le trtexec de la machine est réservé
-# aux builds de développement.
-set(kirari_trtexec_sha256 "")
-set(kirari_trtexec_path "")
-set(kirari_trtexec_packaged "")
-option(KIRARI_TRTEXEC_RAW_VENDOR "Constructeur officiel Linux brut, acquis par le lecteur" OFF)
-if(KIRARI_TRTEXEC_RAW_VENDOR)
-  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT KIRARI_TRTEXEC OR NOT EXISTS "${KIRARI_TRTEXEC}")
-    message(FATAL_ERROR "KIRARI_TRTEXEC_RAW_VENDOR exige le constructeur officiel Linux épinglé")
-  endif()
-  # Les mêmes octets sont acquis par l'installateur : ne jamais modifier ce binaire à la configuration.
-  set(kirari_versions "${PROJECT_SOURCE_DIR}/tools/release/versions.env")
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${kirari_versions}")
-  file(STRINGS "${kirari_versions}" kirari_builder_pin REGEX "^TENSORRT_LINUX_BUILDER_SHA256=[0-9a-f]+$")
-  string(REPLACE "TENSORRT_LINUX_BUILDER_SHA256=" "" kirari_builder_pin "${kirari_builder_pin}")
-endif()
-if(KIRARI_TRTEXEC AND EXISTS "${KIRARI_TRTEXEC}")
-  set(kirari_trtexec_path "${KIRARI_TRTEXEC}")
-  set(kirari_trtexec_packaged "${KIRARI_TRTEXEC}")
-  # Un trtexec remplacé sur place (TensorRT mis à jour dans le même dossier) refait la configuration : sinon le
-  # module garderait l'ancienne empreinte et refuserait le trtexec livré (C01-08).
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${KIRARI_TRTEXEC}")
-  # Sous Linux, le paquet range trtexec sur $ORIGIN (ses bibliothèques de NVIDIA sont à côté de lui) : la copie
-  # rangée est faite ici, une fois, et c'est son SHA-256 qui entre dans le module ; package-linux.sh livre cette
-  # copie telle quelle (KIRARI_TRTEXEC_PACKAGED). Patcher après coup changeait l'empreinte (0.10.0).
-  find_program(KIRARI_PATCHELF patchelf)
-  if(KIRARI_TRTEXEC_RAW_VENDOR)
-    # Le chargeur du constructeur reçoit le dossier du backend dans son seul processus enfant.
-  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND KIRARI_PATCHELF)
-    set(kirari_trtexec_packaged "${CMAKE_BINARY_DIR}/trtexec-paquet/trtexec")
-    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/trtexec-paquet")
-    file(COPY_FILE "${KIRARI_TRTEXEC}" "${kirari_trtexec_packaged}")
-    execute_process(COMMAND "${KIRARI_PATCHELF}" --set-rpath "$ORIGIN" "${kirari_trtexec_packaged}"
-                    RESULT_VARIABLE kirari_patchelf_result)
-    if(NOT kirari_patchelf_result EQUAL 0)
-      message(FATAL_ERROR "patchelf n'a pas rangé ${kirari_trtexec_packaged} sur $ORIGIN")
-    endif()
-  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    message(WARNING "patchelf manquant : le trtexec livré ne trouvera pas ses bibliothèques à côté de lui")
-  endif()
-  set(KIRARI_TRTEXEC_PACKAGED "${kirari_trtexec_packaged}" CACHE INTERNAL "trtexec livré, celui dont le module garde l'empreinte")
-  file(SHA256 "${kirari_trtexec_packaged}" kirari_trtexec_sha256)
-  if(KIRARI_TRTEXEC_RAW_VENDOR AND NOT "${kirari_trtexec_sha256}" STREQUAL "${kirari_builder_pin}")
-    message(FATAL_ERROR "Constructeur Linux brut : empreinte ${kirari_trtexec_sha256}, attendue ${kirari_builder_pin}")
-  endif()
-endif()
-target_compile_definitions(kirari_backend_tensorrt PRIVATE KIRARI_TRTEXEC_SHA256="${kirari_trtexec_sha256}"
-  KIRARI_TRTEXEC_PATH="${kirari_trtexec_path}" $<$<CONFIG:Release>:KIRARI_TRTEXEC_NO_FALLBACK>
-  $<$<BOOL:${KIRARI_TRTEXEC_RAW_VENDOR}>:KIRARI_TRTEXEC_RAW_VENDOR>)
-
-# Les tests et les outils ouvrent le module dans son propre dossier. Le constructeur à l'empreinte
-# scellée doit déjà y être, même en Release (aucun repli vers le SDK). Le lecteur reprend les mêmes
-# ressources à côté de son exécutable, sans changer les règles qui fabriquent les paquets.
-set(kirari_tensorrt_assets)
-if(kirari_trtexec_packaged)
-  list(APPEND kirari_tensorrt_assets "${kirari_trtexec_packaged}")
-endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  get_filename_component(nvinfer_dir "${KIRARI_NVINFER_LIBRARY}" DIRECTORY)
-  get_filename_component(parser_dir "${KIRARI_NVONNXPARSER_LIBRARY}" DIRECTORY)
-  file(GLOB trt_libraries CONFIGURE_DEPENDS "${nvinfer_dir}/libnvinfer*.so*" "${parser_dir}/libnvonnxparser*.so*")
-  list(APPEND kirari_tensorrt_assets ${trt_libraries})
-endif()
-# Sous Windows, le PATH du SDK apporte ses DLL : ne jamais les copier dans le dossier du lecteur.
-set_property(GLOBAL PROPERTY KIRARI_TENSORRT_LOCAL_ASSETS "${kirari_tensorrt_assets}")
-set(kirari_tensorrt_commands)
-foreach(asset IN LISTS kirari_tensorrt_assets)
-  get_filename_component(name "${asset}" NAME)
-  set(force_copy OFF)
-  if("${asset}" STREQUAL "${kirari_trtexec_packaged}" AND NOT "${asset}" STREQUAL "${KIRARI_TRTEXEC}")
-    # Le trtexec rangé sur $ORIGIN doit être un vrai fichier à côté du module, pas un lien vers trtexec-paquet.
-    set(force_copy ON)
-  endif()
-  list(APPEND kirari_tensorrt_commands COMMAND "${CMAKE_COMMAND}" "-Dsource=${asset}"
-    "-Ddestination=$<TARGET_FILE_DIR:kirari_backend_tensorrt>/${name}"
-    "-Dforce_copy=${force_copy}" -P "${PROJECT_SOURCE_DIR}/cmake/StageLocalAsset.cmake")
-endforeach()
-if(kirari_tensorrt_commands)
-  add_custom_target(kirari_tensorrt_local_assets ${kirari_tensorrt_commands} VERBATIM)
-  add_dependencies(kirari_backend_tensorrt kirari_tensorrt_local_assets)
-endif()
-# L'empreinte du code d'un ensemble de sources : commentaires de ligne, inclusions, #pragma once et blancs ôtés, une
-# empreinte par fichier, triées. Un déplacement, un commentaire ou une mise en forme ne la changent pas ; une
-# ligne de code, si. Une source modifiée refait la configuration.
-function(kirari_code_digest out)
-  set(digests "")
-  foreach(file ${ARGN})
-    file(READ "${file}" text)
-    string(REGEX REPLACE "//[^\n]*" "" text "${text}")
-    string(REGEX REPLACE "#include[^\n]*" "" text "${text}")
-    string(REGEX REPLACE "#pragma once" "" text "${text}")
-    string(REGEX REPLACE "[ \t\r\n]+" " " text "${text}")
-    string(SHA256 digest "${text}")
-    list(APPEND digests "${digest}")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
-  endforeach()
-  list(SORT digests)
-  string(SHA256 all "${digests}")
-  set(${out} "${all}" PARENT_SCOPE)
-endfunction()
-# Le code du RIFE natif (noyaux, réseau, essai, warp) entre dans l'identité du verdict gardé de son essai
-# (verdict/rife_native_verdict.h) : des noyaux changés refont l'essai, un rangement non.
-file(GLOB kirari_rife_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/*"
-  "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/*" "${CMAKE_CURRENT_SOURCE_DIR}/verdict/rife_*" "${CMAKE_CURRENT_SOURCE_DIR}/kernels/warp/warp.*")
-kirari_code_digest(kirari_rife_native_digest ${kirari_rife_native_files})
-string(SUBSTRING "${kirari_rife_native_digest}" 0 16 kirari_rife_native_digest)
-set_property(SOURCE nets/rife/backend.cpp APPEND PROPERTY
-  COMPILE_DEFINITIONS KIRARI_RIFE_NATIVE_SOURCES="${kirari_rife_native_digest}")
-# Le choix de précision GMFSS est un indice local, spécifique aux sources de ses noyaux et essais.
-file(GLOB kirari_gmfss_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/nets/gmfss/*"
-  "${CMAKE_CURRENT_SOURCE_DIR}/nets/gmflow/*"
-  "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/*" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/plan.h" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/net.h" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/net.cu" "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/pick.cu" "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/weights.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/glue.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/finish.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/native.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/verdict/gmfss_*" "${CMAKE_CURRENT_SOURCE_DIR}/verdict/rife_native*"
- 
-  "${PROJECT_SOURCE_DIR}/src/prepare/gmfss_*")
-# Les options de compilation des noyaux remplacent l'empreinte de ce fichier : déplacer une source n'y change
-# rien.
-get_target_property(kirari_kernel_options kirari_backend_tensorrt_kernels COMPILE_OPTIONS)
-set(kirari_gmfss_native_digest "${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_CUDA_COMPILER_VERSION}|${CMAKE_CUDA_ARCHITECTURES}|${kirari_kernel_options}|${CMAKE_CXX_FLAGS}|${CMAKE_CUDA_FLAGS}")
-foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
-  string(APPEND kirari_gmfss_native_digest "|${CMAKE_CXX_FLAGS_${config}}|${CMAKE_CUDA_FLAGS_${config}}")
-endforeach()
-kirari_code_digest(kirari_gmfss_code_digest ${kirari_gmfss_native_files})
-string(APPEND kirari_gmfss_native_digest "${kirari_gmfss_code_digest}")
-string(SHA256 kirari_gmfss_native_digest "${kirari_gmfss_native_digest}")
-set_property(SOURCE verdict/gmfss_trial.cpp APPEND PROPERTY
-  COMPILE_DEFINITIONS KIRARI_GMFSS_NATIVE_SOURCES="${kirari_gmfss_native_digest}"
-    KIRARI_GMFSS_NATIVE_CONFIG="$<CONFIG>")
+  kirari::gpu kirari::gpu_span_fp8 kirari::cuda_fused_keys kirari::prepare kirari::core_log kirari::dep::spdlog
+  kirari_backend_tensorrt_kernels kirari_backend_span_net CUDA::cuda_driver ${CMAKE_DL_LIBS})
 set_target_properties(kirari_backend_tensorrt PROPERTIES
   PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -237,8 +109,7 @@ kirari_set_warnings(kirari_backend_tensorrt)
 # Les bibliothèques statiques liées dans un objet partagé doivent être compilées en PIC. prepare
 # et les modules qu'il tire sont déclarés après gpu : la propriété se pose à la fin du projet.
 function(kirari_backend_tensorrt_pic)
-  foreach(lib kirari_prepare kirari_core kirari_core_log kirari_kernels kirari_gpu_span_fp8 kirari_cuda_fused_keys
-          kirari_cuda_native_mix kirari_cuda_rife_mix)
+  foreach(lib kirari_prepare kirari_core kirari_core_log kirari_kernels kirari_gpu_span_fp8 kirari_cuda_fused_keys)
     if(TARGET ${lib})
       set_property(TARGET ${lib} PROPERTY POSITION_INDEPENDENT_CODE ON)
     endif()

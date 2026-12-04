@@ -183,15 +183,12 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   // « Toujours utiliser CUDA natif » : ni essai ni repli sur les graphes entiers de TensorRT ; un refus
   // laisse RIFE à la place, sa raison au journal.
   auto loaded =
-      cuda_direct ? attempt(true)
-                  : gmfss_with_whole_fallback(
-                        tensorrt && p.options.gmfss_native, attempt, [&](const Refusal& failure) {
-                          // La paire native éventuellement chargée est morte avant le repli : pas de badge
-                          // actif pour elle.
-                          p.loaded_engines.resize(loaded_before);
-                          log->warn("GMFSS union natif indisponible ({}) : mêmes graphes GMFSS sous TensorRT",
-                                    failure.detail);
-                        });
+      cuda_direct ? attempt(true) : gmfss_with_whole_fallback(tensorrt, attempt, [&](const Refusal& failure) {
+        // La paire native éventuellement chargée est morte avant le repli : pas de badge
+        // actif pour elle.
+        p.loaded_engines.resize(loaded_before);
+        log->warn("GMFSS union natif indisponible ({}) : mêmes graphes GMFSS sous TensorRT", failure.detail);
+      });
   if (!loaded || !*loaded) p.loaded_engines.resize(loaded_before);
   if (!loaded) return refused(loaded.error());
   if (!*loaded) return false;

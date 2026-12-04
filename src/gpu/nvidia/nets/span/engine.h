@@ -25,7 +25,7 @@
 #include "gpu/graph_book.h"
 #include "gpu/nvidia/nets/span/net.h"
 #include "gpu/nvidia/nets/span/view.h"
-#include "gpu/nvidia/trt/engine.h"
+#include "gpu/nvidia/sched/activations.h"
 #include "gpu/span_fp8/package.h"
 
 namespace kirari::gpu::cuda {

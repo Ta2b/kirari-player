@@ -506,10 +506,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     if (library && wanted != library_wanted) library.reset();
     if (!library) {
       show_loading(**screen, **ui, i18n::ui_tr("Loading"));
-      const gpu::BackendInit probe{.render = &(*screen)->device(),
-                                   .cache_dir = paths.engines,
-                                   .log = backend_log(),
-                                   .trials = file_options.trt_cache_only ? gpu::kTrialTrtCacheOnly : 0U};
+      const gpu::BackendInit probe{
+          .render = &(*screen)->device(), .cache_dir = paths.engines, .log = backend_log()};
       auto opened = open_backend(paths, *engines, probe);
       if (!opened) {
         if (opened.error().code == RefusalCode::Cancelled) return {};  // fenêtre fermée (B30-06)

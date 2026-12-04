@@ -31,16 +31,12 @@ struct TrialOption {
 // clang-format off
 inline constexpr TrialOption kTrialOptions[]{
     // TemporalFix : sa migration ouvre la série (ADR 0017, étape 3).
-    {"--no-tfix-native",         Trial::Secours, "2027-01-05", "docs/temporalfix.md"},
     // SPAN.
-    {"--no-span-native",         Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--span-b-ahead",           Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"--no-span-reuse",          Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--no-span-tiles",          Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--span-tiles-check",       Trial::Outil,   "",           "docs/moteurs.md"},
     // RIFE, DistilDRBA et le warp.
-    {"--no-rife-native",         Trial::Secours, "2026-12-22", "docs/moteurs.md"},
-    {"--no-rife-hwc8",           Trial::Secours, "2026-12-22", "docs/interpolation.md"},
     {"--rife-encode-all",        Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--rife-at-slot",           Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--rife-warm",              Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
@@ -48,7 +44,6 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--no-pose-field",          Trial::Secours, "2026-12-22", "docs/interpolation.md"},
     {"--rife-image",             Trial::Outil,   "",           "docs/interpolation.md"},
     // GMFSS et GMFlow.
-    {"--no-gmfss-native",        Trial::Secours, "2027-01-05", "docs/moteurs.md"},
     {"--no-gmfss-feature-reuse", Trial::Secours, "2027-01-05", "docs/moteurs.md"},
     // L'ordonnancement et l'anneau (ADR 0017 : voies, réserve).
     {"--lanes",                  Trial::Essai,   "2026-12-22", "docs/adr/0017-runtime-et-arborescence.md"},
@@ -80,7 +75,6 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--effect-mask-view",       Trial::Outil,   "",           "docs/hdr-anime.md"},
     {"--smooth-drawings",        Trial::Outil,   "",           "docs/interpolation.md"},
     {"--pause-at",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
-    {"--trt-cache-only",         Trial::Outil,   "",           "docs/moteurs.md"},
     {"--vk-no-matrix",           Trial::Outil,   "",           "docs/moteurs.md"},
 };
 
@@ -89,7 +83,6 @@ inline constexpr TrialOption kTrialOptions[]{
 // réglage, pas un essai : il n'est pas ici.
 inline constexpr TrialOption kTrialSettings[]{
     {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/bancs.md"},
-    {"experimental.drba_native_tail",    Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"experimental.pose_field",          Trial::Secours, "2026-12-22", "docs/interpolation.md"},
     {"experimental.gmfss_folded_tail",   Trial::Secours, "2027-01-05", "docs/moteurs.md"},
 };
@@ -102,7 +95,6 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Essai, "2026-12-22", "docs/moteurs.md"},
     {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Essai, "2026-12-22", "docs/bancs.md"},
     {"KIRARI_AB_RIFE_RESIDENT",               Trial::Essai, "2026-12-22", "docs/moteurs.md"},
-    {"KIRARI_AB_DRBA_NATIVE_TAIL",            Trial::Essai, "2026-12-22", "docs/moteurs.md"},
     // GMFSS et GMFlow.
     {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER",  Trial::Essai, "2027-01-05", "docs/moteurs.md"},
@@ -116,7 +108,6 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_JOIN_PHASES",           Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_PACKED_SPLATS",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFSS_PLANAR_RING",           Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_SPLAT_CROP",            Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_UP192_GROUPED",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     // La présentation.

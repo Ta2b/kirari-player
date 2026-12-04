@@ -224,8 +224,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
     const gpu::Shape& shape, EngineLabel label, gpu::Lane lane);
 
 // Les chemins SPAN réellement offerts par cette carte, cette source et ce modèle.
-SpanVariantCaps span_loading_caps(const Player& p, const gpu::BackendCaps& caps, const ModelChoice& model,
-                                  WorkSize work);
+SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoice& model, WorkSize work);
 
 // RIFE fusionné (kernels/spec/rife_fused.h) pour le modèle rife_onnx à la taille remplie de geometry : le
 // modèle coupé en six morceaux (dérivés dans models_dir, un manifeste « .rifefused » les nomme), leurs six

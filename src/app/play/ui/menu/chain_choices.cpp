@@ -55,7 +55,7 @@ namespace {
 TierEngine span_engine(const Player& p, const ChainEngines& c) {
   if (!c.backend) return {};
   const gpu::BackendCaps caps = c.backend->capabilities();
-  return {.native = p.options.span_native && caps.span_fp16_cutlass,
+  return {.native = caps.span_fp16_cutlass,
           .int8 = caps.name == "vulkan" && caps.int8,
           .int8_dir = paths::derived_models(p.paths)};
 }

@@ -364,7 +364,7 @@ void save_wizard_progress(const std::filesystem::path& engines_path, const std::
 // stabilité et le grade jouent pendant les essais) ; arrêté quand on le quitte avant sa fin.
 void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesystem::path& play_path,
                   Tier tier) {
-  Wizard& wizard = shown.wizard;
+  const Wizard& wizard = shown.wizard;
   if (current(wizard) != WizardStep::Bench) {
     if (shown.bench) shown.bench->cancel();
     return;
@@ -526,10 +526,8 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
     if (!*shown) return false;
   }
   show_loading(p.screen, p.ui, i18n::ui_tr("Loading the engine"));
-  const gpu::BackendInit probe{.render = &p.screen.device(),
-                               .cache_dir = p.paths.engines,
-                               .log = backend_log(),
-                               .trials = p.options.trt_cache_only ? gpu::kTrialTrtCacheOnly : 0U};
+  const gpu::BackendInit probe{
+      .render = &p.screen.device(), .cache_dir = p.paths.engines, .log = backend_log()};
   auto library = open_backend(p.paths, p.engines, probe);
   if (!library) {
     if (library.error().code == RefusalCode::DeviceLost || library.error().code == RefusalCode::Cancelled)

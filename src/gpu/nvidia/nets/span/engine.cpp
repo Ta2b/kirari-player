@@ -19,7 +19,7 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/io/slice_kernels.h"
-#include "gpu/nvidia/trt/activations.h"
+#include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/verdict/span_fp8_check.h"
 #include "gpu/span_fp8/package.h"
 #include "kernels/ref/half.h"
