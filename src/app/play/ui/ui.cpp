@@ -367,8 +367,13 @@ bool PlayerUi::handle(const SDL_Event& event, std::int64_t now_us, std::vector<I
     case SDL_EVENT_MOUSE_WHEEL: {
       controls_.activity(now_us);
       input_pending_ = true;
-      if (over_ui() && (panel_.is_open() || wizard_ || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))) {
-        io.AddMouseWheelEvent(event.wheel.x, event.wheel.y);  // défilement d'un menu
+      if (over_ui() &&
+          (panel_.is_open() || wizard_ || home_ || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))) {
+        // Défilement d'un menu, comme le backend SDL3 d'ImGui : SDL compte l'horizontal positif vers la
+        // droite, ImGui vers la gauche. Le sens « naturel » d'un pavé tactile est gardé tel que le système le
+        // donne, les fractions de cran des gestes à deux doigts aussi (défilement doux) ; Maj + molette
+        // défile à l'horizontale (ImGui, hors macOS).
+        io.AddMouseWheelEvent(-event.wheel.x, event.wheel.y);
         return false;
       }
       // Molette : volume, un pas par cran (les pavés tactiles envoient des fractions de cran).
