@@ -171,6 +171,13 @@ bool fixed_key(Key key);
 // Idem pour un raccourci entier : fixed_key sans modificateur, plus Ctrl+Moins et Ctrl+Plus (délai audio).
 bool fixed_chord(const Chord& chord);
 
+// Les touches et les raccourcis par défaut venus après des user.toml déjà écrits : le fichier passe avant
+// eux. Une touche gardée de ce genre (S, la capture) reste à l'action que [keys] y pose, lue avant la touche
+// gardée (input_of) ; un raccourci par défaut de ce genre (Ctrl+←/→, les répliques) est retiré quand [keys]
+// le donne à une autre action.
+bool file_wins_key(Key key);
+bool file_wins_default(Action action);
+
 // La même lecture, tolérante (A24-07) : une entrée fautive (action ou touche inconnue, type, conflit) est
 // laissée de côté et nommée dans `ignored`, les autres redéfinitions tiennent. Une action dont la touche est
 // en conflit garde son raccourci par défaut s'il est libre, sinon aucun. Un fichier illisible : les
