@@ -27,42 +27,22 @@ TEST_CASE("RIFE Vulkan stable : seulement le réseau image, sans changer les cho
 TEST_CASE("RIFE fusionné : essayé par défaut, avec la raison de chaque renoncement", "[app][rife_fused]") {
   const PlaySettings defaults;
   CHECK(defaults.rife_fused);  // allumé par défaut
-  CHECK(rife_fused_declined(defaults, true, kernels::kRifeInputChannels, defaults.motion_precision).empty());
+  CHECK(rife_fused_declined(defaults, true, kernels::kRifeInputChannels).empty());
 
   PlaySettings off;
   off.rife_fused = false;
-  CHECK(rife_fused_declined(off, true, kernels::kRifeInputChannels, off.motion_precision) ==
-        "réglage éteint");
+  CHECK(rife_fused_declined(off, true, kernels::kRifeInputChannels) == "réglage éteint");
   // Un moteur qui ne le fait pas (Vulkan) : le RIFE entier, sans erreur.
-  CHECK(rife_fused_declined(defaults, false, kernels::kRifeInputChannels, defaults.motion_precision) ==
-        "ce moteur ne le fait pas");
-  // Les crans FP8 et FP32 chargent un autre graphe (« _fp8 », « _fp32 ») que la découpe ne connaît pas.
-  PlaySettings fast;
-  fast.motion_precision = PrecisionTier::Performance;
-  CHECK_FALSE(rife_fused_declined(fast, true, kernels::kRifeInputChannels, fast.motion_precision).empty());
-  PlaySettings quality;
-  quality.motion_precision = PrecisionTier::Quality;
-  CHECK_FALSE(
-      rife_fused_declined(quality, true, kernels::kRifeInputChannels, quality.motion_precision).empty());
-  // A31-06 : un cran dont le graphe manque retombe sur le modèle livré, que la découpe connaît ; c'est le
-  // cran rendu qui décide, pas celui du réglage (aucun graphe FP8 de RIFE n'est publié).
-  CHECK(rife_fused_declined(fast, true, kernels::kRifeInputChannels, PrecisionTier::Balanced).empty());
-  CHECK(rife_fused_declined(quality, true, kernels::kRifeInputChannels, PrecisionTier::Balanced).empty());
-  CHECK(model_tier(std::filesystem::path("m/rife_v4.25.onnx")) == PrecisionTier::Balanced);
-  CHECK(model_tier(std::filesystem::path("m/rife_v4.25_fp8.onnx")) == PrecisionTier::Performance);
-  CHECK(model_tier(std::filesystem::path("m/rife_v4.25_fp32.onnx")) == PrecisionTier::Quality);
-  CHECK(model_tier(std::nullopt) == PrecisionTier::Balanced);
+  CHECK(rife_fused_declined(defaults, false, kernels::kRifeInputChannels) == "ce moteur ne le fait pas");
   // Les exports v2 (7 plans) et les autres moteurs du mouvement ne sont pas coupés.
-  CHECK(rife_fused_declined(defaults, true, kernels::kRifeV2InputChannels, defaults.motion_precision) ==
-        "modèle à entrée v2");
+  CHECK(rife_fused_declined(defaults, true, kernels::kRifeV2InputChannels) == "modèle à entrée v2");
   PlaySettings apple;
   apple.motion_engine = MotionEngine::Apple;
-  CHECK_FALSE(rife_fused_declined(apple, true, kernels::kRifeInputChannels, apple.motion_precision).empty());
+  CHECK_FALSE(rife_fused_declined(apple, true, kernels::kRifeInputChannels).empty());
   // Très élevé : GMFSS au milieu, les autres instants par RIFE, fusionné comme en Élevé.
   PlaySettings very_high;
   very_high.motion_engine = MotionEngine::Gmfss;
-  CHECK(
-      rife_fused_declined(very_high, true, kernels::kRifeInputChannels, very_high.motion_precision).empty());
+  CHECK(rife_fused_declined(very_high, true, kernels::kRifeInputChannels).empty());
 }
 
 TEST_CASE("RIFE fusionné : le réglage voyage dans play.toml et recharge la lecture",
@@ -109,10 +89,6 @@ TEST_CASE("DistilDRBA fusionné : essayé par défaut avec DistilDRBA, avec la r
   CHECK(drba_fused_declined(off, true) == "réglage éteint");
   // Un moteur qui ne le fait pas (Vulkan) : le DistilDRBA entier, sans erreur.
   CHECK(drba_fused_declined(drba, false) == "ce moteur ne le fait pas");
-  // Le cran ne se juge plus ici mais sur le modèle trouvé (drba_tier).
-  PlaySettings fast = drba;
-  fast.motion_precision = PrecisionTier::Performance;
-  CHECK(drba_fused_declined(fast, true).empty());
   // Les autres moteurs du mouvement ne sont pas coupés ici.
   PlaySettings rife;
   rife.motion_engine = MotionEngine::Rife;
@@ -120,39 +96,6 @@ TEST_CASE("DistilDRBA fusionné : essayé par défaut avec DistilDRBA, avec la r
   PlaySettings apple;
   apple.motion_engine = MotionEngine::Apple;
   CHECK_FALSE(drba_fused_declined(apple, true).empty());
-}
-
-TEST_CASE("DistilDRBA : le cran rendu décide du graphe et du fusionné", "[app][drba_fused]") {
-  const TierSupport none{};
-  const TierSupport both{.performance = true, .quality = true};
-  // Équilibre : le modèle livré, fusionné s'il s'essaie, sans un mot.
-  CHECK(drba_tier(PrecisionTier::Balanced, true, both).fused);
-  CHECK(drba_tier(PrecisionTier::Balanced, true, both).tier == PrecisionTier::Balanced);
-  CHECK(drba_tier(PrecisionTier::Balanced, true, both).why.empty());
-  CHECK_FALSE(drba_tier(PrecisionTier::Balanced, false, both).fused);
-  // A31-06 : Performance sans graphe FP8 ou sans moteur FP8 (toujours sous Windows), Qualité sans graphe FP32
-  // : le modèle livré, donc fusionné, au lieu du moteur entier plus lent qu'Équilibre.
-  for (const PrecisionTier asked : {PrecisionTier::Performance, PrecisionTier::Quality}) {
-    const DrbaTier plan = drba_tier(asked, true, none);
-    CHECK(plan.tier == PrecisionTier::Balanced);
-    CHECK(plan.fused);
-    CHECK_FALSE(plan.why.empty());
-  }
-  // A31-07 : Performance avec le graphe FP8 présent : la chaîne fusionnée FP16 d'abord, plus rapide et plus
-  // juste.
-  const DrbaTier fast = drba_tier(PrecisionTier::Performance, true, both);
-  CHECK(fast.tier == PrecisionTier::Balanced);
-  CHECK(fast.fused);
-  // Sans chaîne fusionnée (réglage éteint, moteur qui ne la fait pas), le graphe FP8 sert.
-  const DrbaTier whole = drba_tier(PrecisionTier::Performance, false, both);
-  CHECK(whole.tier == PrecisionTier::Performance);
-  CHECK_FALSE(whole.fused);
-  CHECK(whole.why.empty());
-  // Qualité avec son graphe : le FP32 entier, jamais la chaîne coupée du modèle FP16.
-  const DrbaTier best = drba_tier(PrecisionTier::Quality, true, both);
-  CHECK(best.tier == PrecisionTier::Quality);
-  CHECK_FALSE(best.fused);
-  CHECK(drba_tier(PrecisionTier::Quality, false, none).tier == PrecisionTier::Balanced);
 }
 
 TEST_CASE("DistilDRBA fusionné : le réglage voyage dans play.toml et recharge la lecture",

@@ -16,7 +16,6 @@ struct GenerationRow {
   NvidiaGeneration generation;
   std::string_view name;
   std::span<const std::string_view> archs;  // « sm75 », « sm86 »…
-  bool fp8 = false;                         // FP8 de TensorRT (gpu::fp8_allowed)
   bool span_fp8 = false;                    // noyaux CUTLASS FP8 de SPAN (SpanFp8Net::supported_device)
   bool span_native = false;                 // SPAN FP16 natif (SpanFp8Net::supported_fp16_device)
   bool gmflow_fast = false;                 // noyaux f16 de GMFlow rapide (nets/gmflow/pair_flow_net.cpp)

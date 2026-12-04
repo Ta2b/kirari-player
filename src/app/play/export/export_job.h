@@ -95,7 +95,5 @@ std::filesystem::path default_export_path(const std::filesystem::path& source, E
 // exporter::label garde le français des journaux.
 const char* codec_label(exporter::Codec codec);
 const char* quality_label(exporter::Quality quality);
-// « HEVC 10 bits · très haute qualité », « FFV1 4:2:0 10 bits, sans perte du codec » : pour l'interface.
-std::string export_label(exporter::Codec codec, exporter::Quality quality);
 
 }  // namespace kirari::app::play

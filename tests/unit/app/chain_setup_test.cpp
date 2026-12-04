@@ -209,12 +209,11 @@ TEST_CASE("B22-01 : interpolation coupée puis rallumée, le moteur chargé est 
   PlaySettings run = manual(3);
   OpenedChain opened = opened_for(run);
   opened.loaded = loaded_by(run);
-  // Off, puis DistilDRBA, le cran Qualité et l'ordre Après : rien à recharger, le réglage passe et
+  // Off, puis DistilDRBA et l'ordre Après : rien à recharger, le réglage passe et
   // s'enregistre.
   PlaySettings off = run;
   off.rife_factor = 0;
   off.motion_engine = MotionEngine::DistilDrba;
-  off.motion_precision = PrecisionTier::Quality;
   off.span_order = SpanOrder::After;
   const PlaySettings live = live_part(run, off, /*rife_loaded=*/true, &opened);
   CHECK(live.motion_engine == MotionEngine::DistilDrba);
@@ -225,13 +224,6 @@ TEST_CASE("B22-01 : interpolation coupée puis rallumée, le moteur chargé est 
   const Change back = change_between(live, on, true, &opened);
   CHECK(back.cost == ChangeCost::Reopen);
   CHECK(back.reason.find("interpolation engine") != std::string::npos);
-  // Le cran de précision seul (même moteur) et l'ordre du warp aussi.
-  PlaySettings quality = run;
-  quality.rife_factor = 0;
-  quality.motion_precision = PrecisionTier::Quality;
-  PlaySettings quality_on = quality;
-  quality_on.rife_factor = 3;
-  CHECK(change_between(quality, quality_on, true, &opened).reason.find("switches to") != std::string::npos);
   // Le même moteur qu'à l'ouverture : en direct.
   PlaySettings same = run;
   same.rife_factor = 0;

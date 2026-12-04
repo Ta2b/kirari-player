@@ -93,11 +93,10 @@ std::vector<std::filesystem::path> motion_model_dirs(const PlayerPaths& paths,
   if (rife) add(rife->path.parent_path());
   for (const std::filesystem::path& candidate : default_rife_candidates(paths.home, paths.models))
     add(candidate.parent_path());
-  // Hors du paquet : les modèles rangés dans le dossier des données (~/.local/share/kirari/models/rife, ou
-  // rife comme tools/fp8/build_interp_fp8.sh), puis celui que tools/release/fetch-models.sh remplit pour les
-  // tests de moteurs (~/kirari/models/rife, tests/CMakeLists.txt). Un lecteur lancé depuis l'arbre de
-  // construction n'a pas de models/ à côté de lui : sans eux, il trouverait RIFE chez AnimeJaNai, jamais
-  // DistilDRBA.
+  // Hors du paquet : les modèles rangés dans le dossier des données (~/.local/share/kirari/models/rife), puis
+  // celui que tools/release/fetch-models.sh remplit pour les tests de moteurs (~/kirari/models/rife,
+  // tests/CMakeLists.txt). Un lecteur lancé depuis l'arbre de construction n'a pas de models/ à côté de lui :
+  // sans eux, il trouverait RIFE chez AnimeJaNai, jamais DistilDRBA.
   if (const std::filesystem::path data = paths::data_root(paths); !data.empty()) {
     add(data / "models" / "rife");
     add(data / "rife");

@@ -57,7 +57,7 @@ std::string stage_signature(ChainStage stage, const PlaySettings& settings, int 
 // Ce que la préparation a retiré ou ramené pour jouer : montré une fois à l'écran et dans le panneau.
 // Fallback (B08-02) : un repli interne à l'étage (RIFE fusionné → entier, variante de SPAN → la suivante,
 // RIFE mouvement → image, DistilDRBA → RIFE, DistilDRBA fusionné → entier) ; l'étage joue encore.
-enum class StageChange : std::uint8_t { Cancelled, Dropped, Balanced, Fallback };
+enum class StageChange : std::uint8_t { Cancelled, Dropped, Fallback };
 struct StageNote {
   ChainStage stage = ChainStage::Upscale;
   StageChange change = StageChange::Dropped;

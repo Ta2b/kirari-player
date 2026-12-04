@@ -93,6 +93,11 @@ std::expected<void, Refusal> Lowerer::transformer(std::size_t index) {
       return compare(index);
     case lower::OpKind::Where:
       return where(index);
+    case lower::OpKind::Not:
+    case lower::OpKind::And:
+      return logic(index);
+    case lower::OpKind::Tile:
+      return tile(index);
     case lower::OpKind::Softmax:
     case lower::OpKind::LayerNormalization:
     case lower::OpKind::InstanceNormalization:

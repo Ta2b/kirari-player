@@ -16,12 +16,11 @@ constexpr int kWidth = 1920;
 constexpr int kHeight = 1080;
 constexpr std::string_view kLibrary = "libkirari_backend_tensorrt.so";
 
-PlaySettings chain(PrecisionTier span, PrecisionTier motion) {
+PlaySettings chain(PrecisionTier span) {
   PlaySettings s;
   s.upscale = true;
   s.rife_factor = 2;
   s.span_precision = span;
-  s.motion_precision = motion;
   return s;
 }
 
@@ -43,7 +42,7 @@ std::optional<StagePlan> plan(const PlaySettings& wanted, const StageMemory& mem
 }
 
 TEST_CASE("Étages : rien de refusé, la chaîne demandée telle quelle", "[app][stages]") {
-  const PlaySettings wanted = chain(PrecisionTier::Quality, PrecisionTier::Quality);
+  const PlaySettings wanted = chain(PrecisionTier::Quality);
   const auto tried = plan(wanted, StageMemory{});
   REQUIRE(tried);
   CHECK(tried->settings == wanted);
@@ -52,7 +51,7 @@ TEST_CASE("Étages : rien de refusé, la chaîne demandée telle quelle", "[app]
 
 TEST_CASE("Étages : le refus SPAN d'une source impaire ne vaut pas pour sa taille de recadrage paire",
           "[app][stages][geometry]") {
-  PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  PlaySettings wanted = chain(PrecisionTier::Balanced);
   wanted.work_height = 0;
   StageMemory memory;
   const auto odd = stage_signature(ChainStage::Upscale, wanted, 1919, 1079, kLibrary);
@@ -83,7 +82,7 @@ TEST_CASE("Étages : un arrêt de préparation n'autorise aucun autre moteur", "
 }
 
 TEST_CASE("Étages : annuler TemporalFix sans SPAN ne relance ni TemporalFix ni mouvement", "[app][stages]") {
-  PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  PlaySettings wanted = chain(PrecisionTier::Balanced);
   wanted.upscale = false;
   wanted.temporal_fix = TemporalFix::Light;
   StageMemory memory;
@@ -102,7 +101,7 @@ TEST_CASE("Étages : annuler TemporalFix sans SPAN ne relance ni TemporalFix ni 
 
 TEST_CASE("Étages : annulation TemporalFix après un refus SPAN permanent reste propre à la vidéo",
           "[app][stages]") {
-  PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  PlaySettings wanted = chain(PrecisionTier::Balanced);
   wanted.temporal_fix = TemporalFix::Light;
   wanted.work_height = GENERATE(0, 720);
   StageMemory memory;
@@ -129,7 +128,7 @@ TEST_CASE("Étages : annulation TemporalFix après un refus SPAN permanent reste
 }
 
 TEST_CASE("Étages : RIFE refusé, la lecture continue avec SPAN seul (A29-01, A31-04)", "[app][stages]") {
-  const PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
   StageMemory memory;
   refuse(memory, ChainStage::Motion, wanted);
   const auto tried = plan(wanted, memory);
@@ -144,7 +143,7 @@ TEST_CASE("Étages : RIFE refusé, la lecture continue avec SPAN seul (A29-01, A
 }
 
 TEST_CASE("Étages : SPAN refusé, la source gardée à sa taille, l'interpolation continue", "[app][stages]") {
-  PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  PlaySettings wanted = chain(PrecisionTier::Balanced);
   wanted.work_height = 720;
   StageMemory memory;
   refuse(memory, ChainStage::Upscale, wanted);
@@ -157,35 +156,28 @@ TEST_CASE("Étages : SPAN refusé, la source gardée à sa taille, l'interpolati
   CHECK_FALSE(plan(wanted, memory, false));  // l'export refuse la chaîne demandée, pas de repli silencieux
 }
 
-TEST_CASE("Étages : un cran refusé ne fait retomber que son étage (A08-16)", "[app][stages]") {
-  const PlaySettings wanted = chain(PrecisionTier::Quality, PrecisionTier::Quality);
+TEST_CASE("Étages : un refus ne fait retomber que son étage (A08-16)", "[app][stages]") {
+  const PlaySettings wanted = chain(PrecisionTier::Quality);
   StageMemory memory;
-  refuse(memory, ChainStage::Motion, wanted);  // RIFE FP32 refusé
+  refuse(memory, ChainStage::Motion,
+         wanted);  // RIFE refusé : l'interpolation part, SPAN reste au cran Qualité
   const auto tried = plan(wanted, memory);
   REQUIRE(tried);
-  CHECK(tried->settings.span_precision == PrecisionTier::Quality);  // SPAN FP32 gardé
-  CHECK(tried->settings.motion_precision == PrecisionTier::Balanced);
-  CHECK(tried->settings.rife_factor == 2);
+  CHECK(tried->settings.span_precision == PrecisionTier::Quality);
+  CHECK(tried->settings.rife_factor == 0);
   REQUIRE(tried->notes.size() == 1);
-  CHECK(tried->notes[0].change == StageChange::Balanced);
-  // Le FP16 refusé à son tour : l'interpolation part, SPAN reste au cran Qualité.
-  refuse(memory, ChainStage::Motion, tried->settings);
-  const auto again = plan(wanted, memory);
-  REQUIRE(again);
-  CHECK(again->settings.span_precision == PrecisionTier::Quality);
-  CHECK(again->settings.rife_factor == 0);
+  CHECK(tried->notes[0].change == StageChange::Dropped);
 }
 
 TEST_CASE("Étages : « Annuler et regarder » ne coupe que l'étage annulé, et pour sa vidéo (A31-05, A08-01)",
           "[app][stages]") {
-  const PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Quality);
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
   StageMemory memory;
   refuse(memory, ChainStage::Motion, wanted, true);
   const auto tried = plan(wanted, memory);
   REQUIRE(tried);
   CHECK(tried->settings.upscale);  // SPAN déjà prêt reste
   CHECK(tried->settings.rife_factor == 0);
-  CHECK(tried->settings.motion_precision == PrecisionTier::Quality);  // aucun repli de cran essayé
   REQUIRE(tried->notes.size() == 1);
   CHECK(tried->notes[0].change == StageChange::Cancelled);
   // La vidéo suivante essaie de nouveau.
@@ -201,7 +193,7 @@ TEST_CASE("Étages : « Annuler et regarder » ne coupe que l'étage annulé, et
 
 TEST_CASE("Étages : « Annuler et regarder » sur SPAN vaut pour toute la préparation de la vidéo (B29-02)",
           "[app][stages]") {
-  const PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
   StageMemory memory;
   refuse(memory, ChainStage::Upscale, wanted, true);
   const auto tried = plan(wanted, memory);
@@ -225,7 +217,7 @@ TEST_CASE("Étages : « Annuler et regarder » sur SPAN vaut pour toute la prép
 
 TEST_CASE("Étages : le refus de l'interpolation suit l'ordre du warp, pas le facteur brut (B09-05)",
           "[app][stages]") {
-  PlaySettings five = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  PlaySettings five = chain(PrecisionTier::Balanced);
   five.rife_factor = 5;
   five.rife_auto = false;  // un facteur choisi à la main : il fixe l'ordre du warp (order_factor)
   StageMemory memory;
@@ -251,7 +243,7 @@ TEST_CASE("Étages : le refus de l'interpolation suit l'ordre du warp, pas le fa
 }
 
 TEST_CASE("Étages : l'interpolation refusée avec l'échelle par paire revient sans elle", "[app][stages]") {
-  PlaySettings half = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  PlaySettings half = chain(PrecisionTier::Balanced);
   half.pair_scale = true;
   StageMemory memory;
   refuse(memory, ChainStage::Motion, half);
@@ -262,7 +254,7 @@ TEST_CASE("Étages : l'interpolation refusée avec l'échelle par paire revient 
 }
 
 TEST_CASE("Étages : un refus RIFE reste propre au mode de chargement", "[app][stages]") {
-  const PlaySettings regular = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  const PlaySettings regular = chain(PrecisionTier::Balanced);
   PlaySettings direct = regular;
   direct.experimental.rife_cuda_direct = true;
   StageMemory memory;
@@ -281,7 +273,7 @@ TEST_CASE("Étages : un refus RIFE reste propre au mode de chargement", "[app][s
 }
 
 TEST_CASE("Étages : un refus vaut pour la séance, « Réessayer » l'oublie", "[app][stages]") {
-  const PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
   StageMemory memory;
   refuse(memory, ChainStage::Upscale, wanted);
   CHECK_FALSE(plan(wanted, memory, true, "ep02.mkv")->settings.upscale);  // pas 20 minutes de plus
@@ -295,7 +287,7 @@ TEST_CASE("Étages : un refus vaut pour la séance, « Réessayer » l'oublie", 
 
 TEST_CASE("Étages : une annulation ne remplace ni un refus réel ni l'annulation d'une autre vidéo (B29-03)",
           "[app][stages]") {
-  const PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
   SECTION("deux vidéos annulées gardent chacune leur annulation") {
     StageMemory memory;
     refuse(memory, ChainStage::Motion, wanted, true, "ep01.mkv");
@@ -379,7 +371,7 @@ TEST_CASE("B08-02 : « Annuler et regarder » n'est pas retenu comme un repli", 
 TEST_CASE("B31-02 : l'anneau refusé retire l'interpolation, puis SPAN, pour la réouverture",
           "[stage_fallback]") {
   StageMemory memory;
-  const PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
   const Refusal ring{.code = RefusalCode::GpuMemoryExhausted,
                      .detail = "anneau 3840x2160 x 6",
                      .key = std::string(kRingRefusalKey)};
@@ -405,7 +397,7 @@ TEST_CASE("B31-02 : l'anneau refusé retire l'interpolation, puis SPAN, pour la 
 
 TEST_CASE("B31-02 : un appareil perdu ou sans mémoire de séance ne retire rien", "[stage_fallback]") {
   StageMemory memory;
-  const PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
   CHECK_FALSE(retreat_stage(&memory, Refusal{RefusalCode::DeviceLost, "perdu"}, wanted, true, true, kWidth,
                             kHeight, kLibrary, "ep01.mkv"));
   CHECK_FALSE(retreat_stage(
@@ -420,7 +412,7 @@ TEST_CASE("B31-02 : un appareil perdu ou sans mémoire de séance ne retire rien
 TEST_CASE("C09-01 : un refus d'ingestion d'une vidéo ne retire rien aux vidéos suivantes",
           "[stage_fallback]") {
   StageMemory memory;
-  const PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
   const Refusal ingest{.code = RefusalCode::FormatUnsupported,
                        .detail = "ingestion : format ou matrice non pris en charge",
                        .key = fatal_stage_key("")};
@@ -434,7 +426,7 @@ TEST_CASE("C09-01 : un refus d'ingestion d'une vidéo ne retire rien aux vidéos
 }
 
 TEST_CASE("C09-01 : un refus d'un réseau en lecture ne retire que son étage", "[stage_fallback]") {
-  const PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
   // SPAN refusé : SPAN part, l'interpolation reste.
   StageMemory memory;
   const Refusal span{
@@ -462,7 +454,7 @@ TEST_CASE("C09-01 : un refus d'un réseau en lecture ne retire que son étage", 
 
 // C09-03 : la signature d'un refus d'interpolation prend l'ordre du warp que la chaîne prend (order_factor).
 TEST_CASE("C09-03 : la signature de l'interpolation suit l'ordre réel du warp en Auto", "[stage_fallback]") {
-  PlaySettings s = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  PlaySettings s = chain(PrecisionTier::Balanced);
   s.rife_auto = true;
   s.rife_factor = 3;
   s.span_order = SpanOrder::Auto;
@@ -485,7 +477,7 @@ TEST_CASE("C09-03 : la signature de l'interpolation suit l'ordre réel du warp e
 
 TEST_CASE("C31-09 : une mémoire vidéo pleine ne retire l'étage que pour sa vidéo", "[stage_fallback]") {
   StageMemory memory;
-  const PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
   memory.remember({.stage = ChainStage::Upscale,
                    .signature = stage_signature(ChainStage::Upscale, wanted, kWidth, kHeight, kLibrary),
                    .refusal = Refusal{RefusalCode::GpuMemoryExhausted, "un jeu tient la mémoire"},
@@ -517,7 +509,7 @@ TEST_CASE("C31-05 : un refus de l'affichage sans clé retire un étage, pas une 
       display_retreats(Refusal{.code = RefusalCode::VendorCallFailed, .detail = "x", .key = "autre"}));
   // Le repli lui-même : l'interpolation d'abord, comme pour un refus d'étage.
   StageMemory memory;
-  const PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
   CHECK(retreat_stage(&memory, Refusal{RefusalCode::VendorCallFailed, "pl_render_image"}, wanted, true, true,
                       kWidth, kHeight, kLibrary, "ep01.mkv") == ChainStage::Motion);
 }

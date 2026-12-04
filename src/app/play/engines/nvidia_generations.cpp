@@ -23,13 +23,14 @@ constexpr std::array kRows{
     GenerationRow{.generation = NvidiaGeneration::Ampere,
                   .name = "Ampere (RTX 30, RTX A)",
                   .archs = kAmpere,
+                  .span_native = true,
                   .measured = "rien",
-                  .deduced = "TensorRT FP16 et les mélanges natifs fixés de l'Ada ; pas de FP8 matériel, ni "
-                             "SPAN natif ni GMFlow rapide (réglés sur l'Ada)"},
+                  .deduced =
+                      "SPAN natif FP16 (mêmes instructions que l'Ada, sm 8.6 et 8.7) et les mélanges natifs "
+                      "fixés de l'Ada ; pas de FP8 matériel, ni GMFlow rapide (réglés sur l'Ada)"},
     GenerationRow{.generation = NvidiaGeneration::Ada,
                   .name = "Ada (RTX 40, RTX Ada)",
                   .archs = kAda,
-                  .fp8 = true,
                   .span_fp8 = true,
                   .span_native = true,
                   .gmflow_fast = true,
@@ -39,7 +40,6 @@ constexpr std::array kRows{
     GenerationRow{.generation = NvidiaGeneration::Hopper,
                   .name = "Hopper (H100, H200)",
                   .archs = kHopper,
-                  .fp8 = true,
                   .measured = "rien",
                   .deduced = "FP8 de TensorRT comme l'Ada ; ni SPAN natif ni GMFlow rapide"},
     GenerationRow{.generation = NvidiaGeneration::Blackwell,

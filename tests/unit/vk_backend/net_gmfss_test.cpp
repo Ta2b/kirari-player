@@ -203,12 +203,102 @@ TEST_CASE("GMFSS : comparaison suivie d'un Cast, Where d'une condition constante
   }
 }
 
+// Les masques calculés de l'attention en 1080p : booléens rangés en 0 et 1, lus par Not, And, Where et Tile.
+TEST_CASE("GMFSS : booléens calculés lus par Not, And, Where et Tile", "[vk_backend][net][gmfss]") {
+  namespace onnx = kirari::lower::onnx;
+  {
+    // Le masque des fenêtres décalées : Equal, Not, Cast vers le booléen, Where d'un scalaire.
+    ModelBuilder m;
+    m.input("x", {2, 6, 10}).input("z", {1, 6, 1});
+    m.initializer(tensor_f32("fill", {}, std::vector<float>{-100.0F}));
+    m.node("Greater", {"x", "z"}, {"g"});
+    m.node("Not", {"g"}, {"n"});
+    m.node("Cast", {"n"}, {"c"}, {attr_int("to", onnx::kBool)});
+    m.node("Where", {"c", "fill", "x"}, {"y"}).output("y");
+    check_model(m, {{"x", {2, 6, 10}}, {"z", {1, 6, 1}}});
+  }
+  {
+    // Les bords de la corrélation locale : deux bornes réunies par And, puis Not et Cast vers un flottant.
+    ModelBuilder m;
+    m.input("x", {2, 7, 9}).input("lo", {1, 1, 9}).input("hi", {2, 7, 1});
+    m.node("GreaterOrEqual", {"x", "lo"}, {"a"});
+    m.node("Less", {"x", "hi"}, {"b"});
+    m.node("And", {"a", "b"}, {"ab"});
+    m.node("Not", {"ab"}, {"n"});
+    m.node("Cast", {"n"}, {"y"}, {attr_int("to", onnx::kFloat)}).output("y");
+    check_model(m, {{"x", {2, 7, 9}}, {"lo", {1, 1, 9}}, {"hi", {2, 7, 1}}});
+  }
+  {
+    // Le masque répété pour chaque tête : Tile d'un flottant, puis d'un booléen avant son Cast.
+    ModelBuilder m;
+    m.input("x", {3, 4, 5}).input("z", {3, 1, 5}).ints("reps", {2, 1, 3});
+    m.node("Tile", {"x", "reps"}, {"t"}).output("t");
+    m.node("Equal", {"x", "z"}, {"e"});
+    m.node("Tile", {"e", "reps"}, {"te"});
+    m.node("Cast", {"te"}, {"y"}, {attr_int("to", onnx::kFloat)}).output("y");
+    check_model(m, {{"x", {3, 4, 5}}, {"z", {3, 1, 5}}});
+  }
+}
+
 TEST_CASE("GMFSS : la paire s'abaisse sans refus", "[vk_backend][net][gmfss]") {
   NetRig rig = make_net_rig();
   // En float, puis en float16 (les Cast entre flottants restent).
   const bool fp16 = GENERATE(false, true);
   const kirari::lower::Graph graph = pair_graph(rig, fp16);
   // Chaque refus, un par opérateur : la liste de ce qui manque encore.
+  std::map<std::string, std::string> refused;
+  vk::net::Lowerer lowerer(graph, rig.target);
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+    const std::string op(kirari::lower::name(graph.nodes[k].op));
+    auto options = vk::net::candidates(graph, k, rig.target);
+    if (!options) {
+      refused.emplace(op, describe(options.error()));
+      continue;
+    }
+    if (auto ok = lowerer.node(k, options->front()); !ok) refused.emplace(op, describe(ok.error()));
+  }
+  for (const auto& [op, why] : refused) UNSCOPED_INFO(op << " : " << why);
+  CHECK(refused.empty());
+}
+
+// Les encodages de position de GMFlow : Sin et Cos, l'argument hors de [-π, π] compris.
+TEST_CASE("GMFSS : Sin et Cos des encodages de position", "[vk_backend][net][gmfss]") {
+  ModelBuilder m;
+  m.input("x", {2, 8, 12});
+  m.initializer(tensor_f32("k", {}, std::vector<float>{20.0F}));
+  m.node("Mul", {"x", "k"}, {"a"});
+  m.node("Sin", {"a"}, {"s"}).output("s");
+  m.node("Cos", {"a"}, {"c"}).output("c");
+  check_model(m, {{"x", {2, 8, 12}}});
+}
+
+// Les deux graphes de production à la taille jouée (1080p : paire en 1088 × 1920, fusion à la demi-taille) :
+// les masques de l'attention de GMFlow (fenêtres décalées, bords de la corrélation), pliés à 256 × 192,
+// dépassent la borne du pliage en 1080p et doivent s'abaisser en booléens rangés en 0 et 1.
+TEST_CASE("GMFSS : paire et fusion s'abaissent sans refus en 1080p", "[vk_backend][net][gmfss]") {
+  NetRig rig = make_net_rig();
+  const bool fusion = GENERATE(false, true);
+  const fs::path model = fs::path(KIRARI_GMFSS_MODEL_DIR) /
+                         (fusion ? "gmfss_fortuna_union_fusion.onnx" : "gmfss_fortuna_union_pair.onnx");
+  if (!fs::exists(model)) SKIP("pas de graphe GMFSS : " << model.string());
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx_file(model));
+  std::vector<kirari::lower::InputShape> shapes;
+  if (fusion) {
+    constexpr std::int64_t kH = 544;
+    constexpr std::int64_t kW = 960;
+    shapes = {{.name = "half0", .dims = {1, 3, kH, kW}},
+              {.name = "half1", .dims = {1, 3, kH, kW}},
+              {.name = "time", .dims = {1, 1, 1, 1}}};
+    for (const std::string side : {"0", "1"}) {
+      shapes.push_back({.name = "warped" + side + "_1", .dims = {1, 67, kH, kW}});
+      shapes.push_back({.name = "warped" + side + "_2", .dims = {1, 128, kH / 2, kW / 2}});
+      shapes.push_back({.name = "warped" + side + "_3", .dims = {1, 192, kH / 4, kW / 4}});
+    }
+  } else {
+    shapes = {{.name = "frames", .dims = {1, 6, 1088, 1920}}};
+  }
+  require_ok(kirari::lower::infer_shapes(graph, shapes));
+  require_ok(vk::net::engine_passes(graph, fusion ? "gmfss_fusion" : "gmfss_pair", true, rig.target));
   std::map<std::string, std::string> refused;
   vk::net::Lowerer lowerer(graph, rig.target);
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {

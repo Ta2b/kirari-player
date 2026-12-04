@@ -145,7 +145,6 @@ TEST_CASE("un essai joue la chaîne que l'Auto calibré écrira, pas les réglag
   PlaySettings base;
   base.span_order = SpanOrder::Before;
   base.keep_poses = false;
-  base.motion_precision = PrecisionTier::Performance;
   base.restore_lines = false;  // A07-06 : sans lui un essai SPAN sous 1080p jouerait la source sans SPAN
   const ChainCandidate chain{.span = true, .rife = true, .height = 720};
   const CalibrationModels models = calibration_models(Tier::Quality);
@@ -171,7 +170,6 @@ TEST_CASE("un essai joue la chaîne que l'Auto calibré écrira, pas les réglag
   CHECK(trial.span_precision == played.span_precision);
   CHECK(trial.span_order == played.span_order);
   CHECK(trial.motion_engine == played.motion_engine);
-  CHECK(trial.motion_precision == played.motion_precision);
   CHECK(trial.rife_model == played.rife_model);
   CHECK(trial.keep_poses == played.keep_poses);
   CHECK(trial.rife_factor == played.rife_factor);  // 60 Hz sur 24 i/s : ×2, comme l'essai
@@ -353,13 +351,7 @@ target_fps = 48.0
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("la durée annoncée et la barre qui avance pendant une construction (P3.13)",
-          "[calibration-machine]") {
-  const int plain = calibration_minutes(false, false);
-  CHECK(plain >= 3);
-  CHECK(plain <= 8);
-  CHECK(calibration_minutes(true, false) > plain + 10);  // TensorRT construit ses moteurs
-  CHECK(calibration_minutes(true, true) > calibration_minutes(true, false));
+TEST_CASE("la barre qui avance pendant une construction (P3.13)", "[calibration-machine]") {
   CHECK(creeping_fraction(0.05F, 0.0) == 0.05F);
   CHECK(creeping_fraction(0.05F, 300.0) > 0.1F);   // cinq minutes de construction : la barre a bougé
   CHECK(creeping_fraction(0.05F, 1e6) <= 0.131F);  // sans rattraper l'essai suivant

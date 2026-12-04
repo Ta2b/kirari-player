@@ -19,6 +19,8 @@ const uint kActFakeInt8 = 9u;
 const uint kActAbs = 10u;
 const uint kActNeg = 11u;
 const uint kActErf = 12u;
+const uint kActSin = 13u;  // les encodages de position de GMFlow (graphe « paire » de GMFSS)
+const uint kActCos = 14u;
 
 // x arrondi à la grille FP8 E4M3 (au plus proche pair, saturant à 448), comme round_to_e4m3 de
 // lower/fp8.h : pas 2^-9 sous 2^-6, sinon 2^(e - 3) pour x dans [2^e, 2^(e+1)[.
@@ -70,6 +72,11 @@ float net_activate(uint act, float v, float alpha, float lo, float hi, float slo
   if (act == kActAbs) return abs(v);
   if (act == kActNeg) return -v;
   if (act == kActErf) return net_erf(v);
+  // sin et cos de GLSL ne garantissent leur précision que sur [-π, π] : l'argument y est ramené d'abord.
+  if (act == kActSin || act == kActCos) {
+    const float r = v - 6.28318530718 * round(v * 0.159154943092);
+    return act == kActSin ? sin(r) : cos(r);
+  }
   if (act == kActFakeE4m3) return round_e4m3(v / alpha) * alpha;
   if (act == kActFakeInt8) return round_int8(v / alpha) * alpha;
   // tanh de GLSL peut déborder par exp : au-delà de 15, tanh vaut 1 en float.

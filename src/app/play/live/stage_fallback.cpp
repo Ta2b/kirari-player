@@ -55,8 +55,8 @@ std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_
                                                   order_factor(s, rates.display_hz, rates.source_fps));
   // L'échelle par paire charge un second RIFE et réduit a et b : son refus ne vaut pas sans elle (la décocher
   // rend l'interpolation sans attendre la fermeture du lecteur).
-  return std::format("motion|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}", common, name(s.motion_engine), s.rife_model,
-                     name(s.motion_precision), s.rife_fused, s.experimental.rife_cuda_direct, s.drba_fused,
+  return std::format("motion|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}", common, name(s.motion_engine), s.rife_model,
+                     s.rife_fused, s.experimental.rife_cuda_direct, s.drba_fused,
                      s.pair_scale ? "half" : "full", s.upscale, name(s.span_order),
                      after ? "warp-after" : "warp-before");
 }
@@ -181,10 +181,6 @@ bool stage_on(ChainStage stage, const PlaySettings& s) {
   return stage == ChainStage::Upscale ? s.upscale : s.rife_factor >= 2;
 }
 
-PrecisionTier& tier_of(ChainStage stage, PlaySettings& s) {
-  return stage == ChainStage::Upscale ? s.span_precision : s.motion_precision;
-}
-
 // L'étage retiré pour cette lecture. Sans SPAN, la source garde sa taille : la réduire n'a de sens que
 // pour SPAN (A29-01).
 void drop(ChainStage stage, PlaySettings& s) {
@@ -228,26 +224,17 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
       plan.notes.push_back({.stage = stage, .change = StageChange::Cancelled, .refusal = cancelled->refusal});
       continue;
     }
-    // Au plus deux tours par étage : le cran ramené à Équilibre, puis l'étage retiré.
-    for (int turn = 0; turn < 2 && stage_on(stage, plan.settings); ++turn) {
-      const StageMemory::Entry* refused = memory.find(
-          stage, stage_signature(stage, plan.settings, source_width, source_height, library, rates), file);
-      if (refused == nullptr) break;
-      // SPAN essaie déjà ses variantes puis le FP16 livré (chain_setup.cpp) : son refus vaut pour tous les
-      // crans. L'interpolation charge le graphe du cran tel quel : le FP16 reste à essayer.
-      PrecisionTier& tier = tier_of(stage, plan.settings);
-      if (!refused->cancelled && stage == ChainStage::Motion && tier != PrecisionTier::Balanced) {
-        tier = PrecisionTier::Balanced;
-        plan.notes.push_back({.stage = stage, .change = StageChange::Balanced, .refusal = refused->refusal});
-        continue;
-      }
-      if (!allow_drop) return std::nullopt;
-      if (stage == ChainStage::Upscale && refused->cancelled) plan.settings.temporal_fix = TemporalFix::Off;
-      drop(stage, plan.settings);
-      plan.notes.push_back({.stage = stage,
-                            .change = refused->cancelled ? StageChange::Cancelled : StageChange::Dropped,
-                            .refusal = refused->refusal});
-    }
+    // SPAN essaie déjà ses variantes puis le FP16 livré (chain_setup.cpp) : un refus retenu retire l'étage.
+    if (!stage_on(stage, plan.settings)) continue;
+    const StageMemory::Entry* refused = memory.find(
+        stage, stage_signature(stage, plan.settings, source_width, source_height, library, rates), file);
+    if (refused == nullptr) continue;
+    if (!allow_drop) return std::nullopt;
+    if (stage == ChainStage::Upscale && refused->cancelled) plan.settings.temporal_fix = TemporalFix::Off;
+    drop(stage, plan.settings);
+    plan.notes.push_back({.stage = stage,
+                          .change = refused->cancelled ? StageChange::Cancelled : StageChange::Dropped,
+                          .refusal = refused->refusal});
   }
   return plan;
 }
@@ -265,9 +252,6 @@ i18n::Translated note_text(const StageNote& note) {
     case StageChange::Dropped:
       return span ? i18n::ui_tr("Upscaling unavailable: playing without it")
                   : i18n::ui_tr("Smoothing unavailable: playing without it");
-    case StageChange::Balanced:
-      return span ? i18n::ui_tr("Upscaling precision unavailable: Balanced instead")
-                  : i18n::ui_tr("Smoothing precision unavailable: Balanced instead");
     case StageChange::Fallback:
       return span ? i18n::ui_tr("Upscaling: a fallback engine runs")
                   : i18n::ui_tr("Smoothing: a fallback engine runs");

@@ -12,9 +12,11 @@
 
 namespace kirari::app::play {
 
-std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh(
-    const PlayOptions& options, const PlayerPaths& paths, const GpuFacts& gpu, bool fp8_engine,
-    bool gmfss_supported, GmfssMenuProbe probe);
+std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh(const PlayOptions& options,
+                                                                                 const PlayerPaths& paths,
+                                                                                 const GpuFacts& gpu,
+                                                                                 bool gmfss_supported,
+                                                                                 GmfssMenuProbe probe);
 
 SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepare& span_prepare,
                               int auto_peak, bool source_hdr = false);

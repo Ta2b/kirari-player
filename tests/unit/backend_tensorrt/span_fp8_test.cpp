@@ -320,7 +320,7 @@ TEST_CASE("Backend TensorRT : le SPAN FP8 CUTLASS contre le SPAN FP16 de TensorR
   UNSCOPED_INFO("sortie " << 2 * w << "x" << 2 * h << " contre TensorRT FP16 : PSNR " << score
                           << " dB, SSIM par blocs " << similarity);
   WARN("PSNR " << score << " dB, SSIM par blocs " << similarity << " contre TensorRT FP16");
-  CHECK(score >= 38.0);        // le pire cas toléré par le reçu (span_int8.h)
+  CHECK(score >= 38.0);        // le pire cas toléré par le reçu (span_variants.h)
   CHECK(similarity >= 0.985);  // idem
 }
 

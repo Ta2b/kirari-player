@@ -323,8 +323,6 @@ constexpr std::array kSettingsPages{
     Entry{"whole DistilDRBA instead of fused DistilDRBA",
           "DistilDRBA entier à la place du DistilDRBA fusionné"},
     Entry{"whole RIFE instead of fused RIFE", "RIFE entier à la place du RIFE fusionné"},
-    Entry{"{} switches to {} (built the first time for this size)",
-          "{} passe en {} (construit la première fois pour cette taille)"},
     Entry{"{} cannot be read: this session starts from the default settings and does not change the file",
           "{} ne peut pas être lu : la séance part des réglages par défaut et ne touche pas au fichier"},
     Entry{"Invalid settings in play.toml went back to their default: {}",

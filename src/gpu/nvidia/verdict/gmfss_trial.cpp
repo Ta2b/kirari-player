@@ -93,6 +93,7 @@ std::vector<std::string> piece_names(const GmfssNativeParts& parts) {
 // au natif f32, au même temps). La porte de justesse du chargement décide seule.
 std::vector<int> fixed_options(std::string_view unit, const std::vector<bool>& heads) {
   std::vector<int> options;
+  options.reserve(heads.size());
   for (const bool head : heads)
     options.push_back(head && unit == "fusion" ? gmfss_mix::kHeadF32 : gmfss_mix::kF16);
   return options;
