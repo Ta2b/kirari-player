@@ -43,7 +43,8 @@ mesure ABBA et une image identique au bit près.
 ## Vulkan
 
 Le graphe ONNX est abaissé en shaders GLSL (`src/lower`) : convolutions directes, Winograd et matrices
-coopératives (FP16 ; FP8 et INT8 sur RDNA 4), choisies par un autotuner avec un cache par carte et pilote.
+coopératives (FP16 ; INT8 par tuiles ou produits dot4 pour un graphe Q/DQ INT8), choisies par un autotuner avec
+un cache par carte et pilote. Le FP8 est retiré partout (décembre 2026) : un ONNX à Q/DQ FP8 est refusé à la lecture.
 Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), avec la référence CUDA entre parenthèses : SPAN b8f64 15,8 ms
 (natif 8,3 ms) ; RIFE 4.25 10,9 ms la paire (natif 3,8 ms), en FP16 aux sommes en float comme le natif, sous la
 porte stricte de l'autotuner ; fenêtre TemporalFix pleine taille 15,8 ms (TensorRT 7,1 ms). Jamais essayé sur une vraie carte AMD ou Intel. Le chantier « Vulkan au niveau du

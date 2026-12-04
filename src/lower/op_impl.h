@@ -15,7 +15,7 @@ namespace kirari::lower::detail {
 // op_elementwise.cpp
 KIRARI_IR_OP(binary);      // Add, Sub, Mul, Div, Mod, PRelu
 KIRARI_IR_OP(unary);       // Relu, LeakyRelu, Sigmoid, Tanh, Clip, Reciprocal, Abs, Neg, Identity, Cast
-KIRARI_IR_OP(fake_quant);  // FakeQuantE4M3, FakeQuantInt8
+KIRARI_IR_OP(fake_quant);  // FakeQuantInt8
 
 // op_window.cpp
 KIRARI_IR_OP(conv);

@@ -10,7 +10,7 @@
 
 #include "gpu/vulkan/backend/net/conv_cn_wino.h"
 #include "gpu/vulkan/backend/net/conv_dot4.h"
-#include "gpu/vulkan/backend/net/conv_low_bit.h"
+#include "gpu/vulkan/backend/net/conv_int8.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
@@ -96,14 +96,12 @@ std::vector<std::uint32_t> detail::conv_constants(const Desc4& x, std::uint32_t 
 
 namespace {
 
-using detail::add_low_bit_candidates;
 using detail::conv_constants;
 using detail::ConvConstants;
-using detail::grid_scale;
+using detail::int8_matrix_eligible;
 using detail::kMatrix;
 using detail::kMatrixAcc16;
-using detail::low_bit_eligible;
-using detail::low_bit_grid;
+using detail::kMatrixInt8;
 using detail::matrix_halo_step_channels;
 using detail::matrix_step_channels;
 using detail::matrix_subgroup;
@@ -153,8 +151,8 @@ lower::Dims result_dims(const lower::Node& node, const lower::Dims& dims) {
   return attrs != nullptr ? lower::conv_result_dims(dims, attrs->epilogue) : dims;
 }
 
-// Une Conv qui arrondit son entrée ou sa sortie à une grille FP8 E4M3 ou INT8 (ConvAttrs::in_quant et
-// out_quant) : seuls le noyau direct en float et les variantes à matrices de cette grille savent le faire.
+// Une Conv qui arrondit son entrée ou sa sortie à la grille INT8 (ConvAttrs::in_quant et out_quant) : seuls
+// le noyau direct en float et les variantes INT8 savent le faire.
 bool quantized(const lower::Node& node) {
   const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
   return attrs != nullptr && (attrs->in_quant > 0.0F || attrs->out_quant > 0.0F);
@@ -230,13 +228,13 @@ bool winograd_eligible(const lower::Graph& graph, const lower::Node& node, const
 }
 
 // Les variantes que l'autotuner seul retient, derrière le noyau direct, qui reste le choix par défaut et sa
-// référence : FP8 et INT8 (Conv quantifiées, net/conv_low_bit.h), INT8 par produits dot4 (net/conv_dot4.h),
+// référence : INT8 (Conv quantifiées, net/conv_int8.h), INT8 par produits dot4 (net/conv_dot4.h),
 // tuiles 8 × 16 × 16 (les autres, net/conv_m8.h), Winograd des 3 × 3 de 16 à 64 canaux (net/conv_cn_wino.h),
 // Winograd à plusieurs tuiles par invocation (net/conv_wino_tiles.h).
 void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out) {
   detail::add_wino_tiles_candidates(out);  // juste derrière les winograd, avant toute variante à matrices
-  add_low_bit_candidates(graph, node, target, out);
+  detail::add_int8_matrix_candidates(graph, node, target, out);
   detail::add_dot4_candidates(graph, node, target, out);
   detail::add_matrix_m8_candidates(graph, node, target, out);
   detail::add_cn_wino_candidates(graph, node, target, out);
@@ -457,8 +455,8 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   constants.push_back(wg);
   constants.push_back(pix);
   for (const std::uint32_t c : space_constants(attrs->epilogue)) constants.push_back(c);
-  constants.push_back(std::bit_cast<std::uint32_t>(grid_scale(*attrs, attrs->in_quant)));
-  constants.push_back(std::bit_cast<std::uint32_t>(grid_scale(*attrs, attrs->out_quant)));
+  constants.push_back(std::bit_cast<std::uint32_t>(attrs->in_quant));
+  constants.push_back(std::bit_cast<std::uint32_t>(attrs->out_quant));
   const Binding w{
       .kind = BindingKind::Blob,
       .index = add_blob(
@@ -505,15 +503,14 @@ std::expected<void, Refusal> Lowerer::reduce_split(std::size_t index, std::span<
 std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   const bool acc16 = choice.variant == kMatrixAcc16;
-  const std::optional<lower::QuantGrid> low_bit =
-      low_bit_grid(choice.variant);  // FP8 ou INT8 : mêmes réglages
+  const bool low_bit = choice.variant == kMatrixInt8;
   if ((!acc16 && !low_bit && choice.variant != kMatrix) || choice.tuning.size() < 2 ||
       choice.tuning.size() > (low_bit ? 3U : 8U))
     return refuse_node(RefusalCode::InputMismatch, n, "réglage coopmat incomplet");
   if (acc16 && !target_.matrix_f16_acc) {
     return refuse_node(RefusalCode::FeatureUnavailable, n, "tuiles à sommes float16 absentes du pilote");
   }
-  if (low_bit ? !low_bit_eligible(graph_, n, target_, *low_bit) : !matrix_eligible(graph_, n, target_)) {
+  if (low_bit ? !int8_matrix_eligible(graph_, n, target_) : !matrix_eligible(graph_, n, target_)) {
     return refuse_node(RefusalCode::FeatureUnavailable, n,
                        "matrices coopératives indisponibles pour ce nœud");
   }
@@ -592,11 +589,10 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   Binding w;
   Binding b;
   if (low_bit) {
-    // Octets de la grille (E4M3 ou INT8) et échelles retrouvés des poids ; l'entrée arrondie vaut
-    // q × in_quant.
-    auto blobs = detail::low_bit_blobs(*weights, constant_input(graph_, n, lower::kConvB), *low_bit,
-                                       attrs->in_quant, ckp(x->desc), tiles * 16);
-    if (!blobs) return refuse_node(RefusalCode::ShapeInvalid, n, "poids FP8 ou INT8 non retrouvés");
+    // Octets INT8 et échelles retrouvés des poids ; l'entrée arrondie vaut q × in_quant.
+    auto blobs = detail::int8_blobs(*weights, constant_input(graph_, n, lower::kConvB), attrs->in_quant,
+                                    ckp(x->desc), tiles * 16);
+    if (!blobs) return refuse_node(RefusalCode::ShapeInvalid, n, "poids INT8 non retrouvés");
     constants.push_back(std::bit_cast<std::uint32_t>(attrs->in_quant));
     constants.push_back(std::bit_cast<std::uint32_t>(attrs->out_quant));
     w = {.kind = BindingKind::Blob, .index = add_blob(std::move(blobs->weights))};
@@ -614,8 +610,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   // Le septième binding de net_conv_coopmat.glsl : les sommes partielles de la découpe de K.
   if (!low_bit) bindings.push_back(split > 1 ? Binding{.kind = BindingKind::Scratch} : Binding{});
   emit(index,
-       low_bit ? std::string(detail::low_bit_shader(*low_bit))
-               : std::string(detail::matrix_shader(acc16, tiled_b)),
+       low_bit ? std::string(detail::kMatrixInt8Shader) : std::string(detail::matrix_shader(acc16, tiled_b)),
        constants, std::move(bindings), {},
        halo == 1
            ? std::array<std::uint32_t, 3>{div_up(yc.w, 16), div_up(yc.h, rows), x->desc.n * (tiles / ntw)}

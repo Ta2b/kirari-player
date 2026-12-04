@@ -12,8 +12,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "kernels/ref/half.h"
-#include "lower/fp8.h"
-#include "lower/fp8_weights.h"
+#include "lower/import.h"
+#include "lower/int8_weights.h"
 #include "lower/passes.h"
 #include "test_util.h"
 
@@ -67,8 +67,7 @@ TEST_CASE("int8 : arrondi au plus proche pair, saturation à [-128, 127], NaN à
   CHECK(round_to_int8(-1000.0F) == -128.0F);
   CHECK(round_to_int8(std::numeric_limits<float>::infinity()) == 127.0F);
   CHECK(round_to_int8(std::numeric_limits<float>::quiet_NaN()) == 0.0F);
-  CHECK(quant_round(QuantGrid::Int8, 0.26F, 0.1F) == round_to_int8(0.26F / 0.1F) * 0.1F);
-  CHECK(quant_round(QuantGrid::E4m3, 0.26F, 0.1F) == round_to_e4m3(0.26F / 0.1F) * 0.1F);
+  CHECK(quant_round(0.26F, 0.1F) == round_to_int8(0.26F / 0.1F) * 0.1F);
 }
 
 TEST_CASE("int8 : une paire Q/DQ devient un FakeQuantInt8 et calcule l'arrondi", "[lower][int8]") {
@@ -147,36 +146,25 @@ TEST_CASE("int8 : les FakeQuantInt8 entrent dans les Conv sur la grille INT8, sa
   Graph after = before;
   REQUIRE(optimize(after));
   CHECK(count_ops(after, OpKind::FakeQuantInt8) == 0);
-  CHECK(first_conv(after).quant_grid == QuantGrid::Int8);
   CHECK(first_conv(after).in_quant == 0.02F);
   CHECK(first_conv(after).out_quant == 0.05F);
   const std::vector<NamedValue> inputs{{"x", random_floats({1, 4, 6, 6}, 3, -3.0F, 3.0F)}};
   CHECK(max_abs_diff(execute1(before, inputs).f, execute1(after, inputs).f) == 0.0F);
 }
 
-TEST_CASE("int8 : une Conv ne mêle pas les grilles FP8 et INT8", "[lower][int8]") {
+TEST_CASE("int8 : un modèle FP8 (zéros FLOAT8E4M3FN) est refusé dès la lecture", "[lower][int8]") {
+  constexpr std::int32_t kFloat8E4M3Fn = 17;  // type ONNX que le lecteur ne prend plus
   ModelBuilder m(19);
-  m.input("x", {1, 4, 6, 6});
-  m.weight("s1", {}, {0.02F}).weight("s2", {}, {0.05F});
-  m.initializer(int8_zero("z1")).initializer(int8_zero("z2"));
-  m.initializer(tensor_header("f1", onnx::kFloat8E4M3Fn, {}).bytes(9, std::string(1, '\0')));
-  m.initializer(tensor_header("f2", onnx::kFloat8E4M3Fn, {}).bytes(9, std::string(1, '\0')));
-  m.weight("w1", {4, 4, 1, 1}, sequence(16, -0.5F, 0.5F));
-  m.node("QuantizeLinear", {"x", "s1", "z1"}, {"xq"});
-  m.node("DequantizeLinear", {"xq", "s1", "z2"}, {"xd"});
-  m.node("Conv", {"xd", "w1"}, {"t1"});
-  m.node("QuantizeLinear", {"t1", "s2", "f1"}, {"t1q"});
-  m.node("DequantizeLinear", {"t1q", "s2", "f2"}, {"y"});
+  m.input("x", {1, 1, 2, 4});
+  m.weight("s", {}, {0.5F});
+  m.initializer(tensor_header("zq", kFloat8E4M3Fn, {}).bytes(9, std::string(1, '\0')));
+  m.initializer(tensor_header("zd", kFloat8E4M3Fn, {}).bytes(9, std::string(1, '\0')));
+  m.node("QuantizeLinear", {"x", "s", "zq"}, {"q"});
+  m.node("DequantizeLinear", {"q", "s", "zd"}, {"y"});
   m.output("y");
-  const Graph before = build(m);
-  Graph after = before;
-  REQUIRE(optimize(after));
-  CHECK(first_conv(after).quant_grid == QuantGrid::Int8);
-  CHECK(first_conv(after).in_quant == 0.02F);
-  CHECK(first_conv(after).out_quant == 0.0F);  // l'arrondi FP8 de sortie reste un nœud à part
-  CHECK(count_ops(after, OpKind::FakeQuantE4M3) == 1);
-  const std::vector<NamedValue> inputs{{"x", random_floats({1, 4, 6, 6}, 5, -3.0F, 3.0F)}};
-  CHECK(max_abs_diff(execute1(before, inputs).f, execute1(after, inputs).f) == 0.0F);
+  auto graph = load_onnx(m.bytes());
+  REQUIRE_FALSE(graph);
+  CHECK(graph.error().code == kirari::RefusalCode::OnnxUnsupported);
 }
 
 TEST_CASE("int8 : les entiers et les échelles des poids se retrouvent", "[lower][int8]") {
