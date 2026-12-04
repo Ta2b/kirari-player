@@ -8,7 +8,8 @@ name: Release Windows
 #
 # Le paquet TensorRT Windows (notre module, sans fichier de NVIDIA) vit dans la release
 # « trt-win-<empreinte de ses entrées> » (tools/release/trt-fingerprint.sh --windows), comme celui de Linux : il ne se
-# construit que quand l'empreinte change, ici même, avant le paquet du lecteur, qui reprend son index (A28-01, A28-17).
+# construit que quand l'empreinte change, ici même, en même temps que le paquet du lecteur, qui attend son index
+# pour empaqueter (A28-01, A28-17).
 # Pour une étiquette, le propriétaire du dépôt accepte les licences du kit CUDA et de TensorRT de NVIDIA en
 # poussant l'étiquette (décision de Tatoub : chaque release a un paquet TensorRT Windows et Linux).
 # Une erreur de construction de ce paquet bloque aussi une préversion. Si la construction aboutit mais que l'index
@@ -250,10 +251,12 @@ jobs:
 
   package:
     name: Lecteur Windows (x64)
-    needs: [trt-check, tensorrt]
-    if: ${{ !cancelled() && needs.trt-check.result == 'success' && (needs.tensorrt.result == 'success' || needs.tensorrt.result == 'skipped') }}
+    # En même temps que le paquet TensorRT, plus après lui : le lecteur se compile pendant que le module se compile et
+    # n'attend son index qu'au moment d'empaqueter (étape « Index TensorRT »). À la suite, les deux faisaient ~115 min.
+    needs: [trt-check]
+    if: ${{ !cancelled() && needs.trt-check.result == 'success' }}
     runs-on: windows-2025
-    timeout-minutes: 150
+    timeout-minutes: 180
     outputs:
       archive-sha256: ${{ steps.sums.outputs.archive }}
       setup-sha256: ${{ steps.setup.outputs.sha }}
@@ -282,26 +285,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # L'index du paquet TensorRT Windows, pris AVANT toute construction : le jeton n'est jamais dans
-      # l'environnement d'un code tiers (A28-08). Un paquet joint à l'étiquette elle-même reste lu en second.
-      - name: Index TensorRT
-        if: env.KIRARI_TAG != ''
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release download "trt-win-$FP" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP" \
-             || gh release download "$KIRARI_TAG" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP"; then
-            python tools/release/check-vendor.py --lock-only windows "$RUNNER_TEMP/engines-nvidia.lock"
-            echo "KIRARI_ENGINES_LOCK=$RUNNER_TEMP/engines-nvidia.lock" >>"$GITHUB_ENV"
-          elif [[ "$KIRARI_TAG" == *-* ]]; then
-            echo "::warning::pas de paquet TensorRT Windows pour l'empreinte $FP : préversion publiée sans lui"
-          else
-            echo "::error::pas de paquet TensorRT Windows pour l'empreinte $FP : une release finale en a toujours un (A28-01)"
-            exit 1
-          fi
       # Le même cache que ci.yml (même triplet) : une clé stable par image du runner, manifeste et ports
-      # (voir ci.yml). Sauvé seulement après un paquet construit : jamais une installation coupée.
+      # (voir ci.yml). Sauvé après une configuration complète : jamais une installation coupée.
       - id: runner-image
         shell: pwsh
         run: '"image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT'
@@ -330,7 +315,46 @@ jobs:
           restore-keys: |
             sccache-release-windows-${{ steps.runner-image.outputs.image }}-
             sccache-release-windows-
-      # AMD et Intel passent par Vulkan (docs/moteurs.md).
+      # AMD et Intel passent par Vulkan (docs/moteurs.md). La compilation seule d'abord : l'étape Paquet la reprend
+      # sans rien recompiler, une fois l'index TensorRT en main.
+      - name: Construction
+        shell: pwsh
+        env:
+          KIRARI_BUILD_TESTS: ${{ inputs.sans_tests && 'OFF' || '' }}
+        run: |
+          $env:VCPKG_ROOT = $env:KIRARI_VCPKG
+          if ($env:KIRARI_TAG) { $env:KIRARI_RELEASE_TAG = $env:KIRARI_TAG }
+          pwsh tools/release/package-windows.ps1 "$env:RUNNER_TEMP/package" -BuildOnly
+          if ($LASTEXITCODE -ne 0) { throw "construction" }
+      # Sauvé dès que vcpkg a tout installé (build.ninja n'existe qu'après une configuration complète), même si la
+      # compilation échoue ensuite : rc.21 perdait ainsi ses 36 min de vcpkg sur une erreur de MSVC.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true' && hashFiles('build/windows-release/build.ninja') != ''
+        with:
+          path: C:\vc
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+      # L'index du paquet TensorRT Windows, attendu tant que le job tensorrt de ce lancement le construit, puis pris avec
+      # le jeton du workflow, qui ne fait que lire : le jeton d'écriture ne sert qu'à « Joindre » (A28-08). Un paquet
+      # joint à l'étiquette elle-même reste lu en second. Un échec du job tensorrt arrête le lecteur, comme avant.
+      - name: Index TensorRT
+        if: env.KIRARI_TAG != ''
+        timeout-minutes: 130
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRT_BUILD: ${{ needs.trt-check.outputs.build }}
+        run: |
+          [ "$TRT_BUILD" != true ] || tools/ci/wait-job.sh 'TensorRT Windows (x64)'
+          if gh release download "trt-win-$FP" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP" \
+             || gh release download "$KIRARI_TAG" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP"; then
+            python tools/release/check-vendor.py --lock-only windows "$RUNNER_TEMP/engines-nvidia.lock"
+            echo "KIRARI_ENGINES_LOCK=$RUNNER_TEMP/engines-nvidia.lock" >>"$GITHUB_ENV"
+          elif [[ "$KIRARI_TAG" == *-* ]]; then
+            echo "::warning::pas de paquet TensorRT Windows pour l'empreinte $FP : préversion publiée sans lui"
+          else
+            echo "::error::pas de paquet TensorRT Windows pour l'empreinte $FP : une release finale en a toujours un (A28-01)"
+            exit 1
+          fi
       - name: Paquet
         id: package
         shell: pwsh
