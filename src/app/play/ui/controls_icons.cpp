@@ -22,6 +22,15 @@ ImVec2 at(ImVec2 c, float x, float y) {
   return {c.x + x, c.y + y};
 }
 
+// Un triangle plein, lissé quel que soit l'ordre de ses sommets : ImGui pose sa frange d'anticrénelage du
+// côté extérieur seulement si le tour est dans le sens des aiguilles d'une montre à l'écran ; dans l'autre
+// sens, elle tombe dedans et le bord reste en escalier (le ⏭ retourné, le ▶).
+void fill_triangle(const Pen& pen, ImVec2 a, ImVec2 b, ImVec2 c, ImU32 color) {
+  const float turn = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  if (turn < 0.0F) std::swap(b, c);
+  pen.list->AddTriangleFilled(a, b, c, color);
+}
+
 // Le trait commun : 2 unités de la grille de 24, jamais moins d'un pixel et demi.
 float stroke_of(float size) {
   return std::max(1.5F, size * 2.0F / 24.0F);
@@ -48,8 +57,8 @@ ImU32 accent(float a) {
 void icon_play(const Pen& pen, ImVec2 c, float size) {
   const float u = size / 24.0F;
   // Le centre de gravité d'un triangle est au tiers de sa base : décalé d'une unité, il paraît centré.
-  pen.list->AddTriangleFilled(at(c, -5.0F * u, -7.5F * u), at(c, -5.0F * u, 7.5F * u), at(c, 8.0F * u, 0.0F),
-                              white(pen.opacity));
+  fill_triangle(pen, at(c, -5.0F * u, -7.5F * u), at(c, -5.0F * u, 7.5F * u), at(c, 8.0F * u, 0.0F),
+                white(pen.opacity));
 }
 
 void icon_pause(const Pen& pen, ImVec2 c, float size) {
@@ -184,8 +193,8 @@ void icon_episode(const Pen& pen, ImVec2 c, float size, int direction) {
   const float u = size / 24.0F;
   const float d = direction < 0 ? -1.0F : 1.0F;
   const ImU32 color = white(pen.opacity);
-  pen.list->AddTriangleFilled(at(c, -d * 6.0F * u, -6.5F * u), at(c, -d * 6.0F * u, 6.5F * u),
-                              at(c, d * 4.0F * u, 0.0F), color);
+  fill_triangle(pen, at(c, -d * 6.0F * u, -6.5F * u), at(c, -d * 6.0F * u, 6.5F * u),
+                at(c, d * 4.0F * u, 0.0F), color);
   const float x0 = d * 4.0F * u;
   const float x1 = d * 7.0F * u;
   pen.list->AddRectFilled(at(c, std::min(x0, x1), -6.5F * u), at(c, std::max(x0, x1), 6.5F * u), color,
