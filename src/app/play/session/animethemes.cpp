@@ -37,7 +37,7 @@ int number_at(std::string_view text, std::size_t& i) {
 }  // namespace
 
 std::string animethemes_query(int mal_id) {
-  // L'API GraphQL, celle du site : l'API REST (api.animethemes.moe) répond 503 à tout depuis décembre 2026.
+  // L'API GraphQL, celle du site : l'API REST (api.animethemes.moe) répond 503 à toute question.
   return std::format(
       R"({{"query":"{{ findAnimeByExternalSite(site: MAL, id: [{}]) {{ animethemes {{ type )"
       R"(animethemeentries {{ episodes videos {{ nodes {{ audio {{ link }} }} }} }} }} }} }}"}})",
