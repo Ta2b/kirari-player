@@ -130,7 +130,7 @@ void ThemeFinder::publish(const EpisodeThemes& themes, bool keep, bool finished)
 
 // --- En ligne, pour ce qui manque ---
 
-bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& themes, bool animethemes,
+bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& themes,
                                   std::optional<std::chrono::milliseconds> patience) {
   const std::optional<EpisodeName> name = series_ ? series_->name() : std::nullopt;
   if (!name) {
@@ -149,7 +149,7 @@ bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& th
     return false;
   }
   bool added = sources_.aniskip && !aniskip_asked_ && complete_from_aniskip(stop, *name, *mal, themes);
-  if (animethemes && !complete(themes) && !stop.stop_requested())
+  if (sources_.animethemes && !animethemes_asked_ && !complete(themes) && !stop.stop_requested())
     added = complete_from_animethemes(stop, *mal, name->episode, themes) || added;
   return added;
 }
@@ -177,6 +177,7 @@ bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal
     }
     mine_ = std::move(*mine);
   }
+  animethemes_asked_ = true;
   auto found = ask_animethemes(mal_id, episode, *mine_, store_.parent_path() / "themes-audio", stop);
   if (!found) {
     log_channel("app")->info("AnimeThemes : {}", found.error().detail);
@@ -187,19 +188,23 @@ bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal
   return fill(themes, *found);
 }
 
-// AniSkip avant la comparaison : une requête répond en une seconde, là où la comparaison lit plusieurs
-// minutes de deux épisodes. La série n'est attendue que peu de temps ici ; sans réseau, la comparaison
-// passe d'abord et AniSkip est redemandé après, sans limite.
-bool ThemeFinder::ask_aniskip_first(const std::stop_token& stop, std::optional<EpisodeThemes>& themes) {
-  if (!sources_.aniskip || duration_us_ <= 0 || (themes && complete(*themes))) return false;
+// En ligne avant la comparaison : AniSkip répond en une requête, AnimeThemes en quelques Mo et la lecture
+// de cet épisode seul, quand la comparaison lit deux épisodes ; et l'un comme l'autre connaissent un
+// générique propre à un épisode, que la comparaison ne peut pas voir. La comparaison reste le dernier
+// recours, et le seul sans réseau. La série n'est attendue que peu de temps ici ; sans réponse, la
+// comparaison passe d'abord et le réseau est redemandé après, sans limite.
+bool ThemeFinder::ask_online_first(const std::stop_token& stop, std::optional<EpisodeThemes>& themes) {
+  if ((!sources_.aniskip && !sources_.animethemes) || duration_us_ <= 0 || (themes && complete(*themes)))
+    return false;
   EpisodeThemes asked = themes.value_or(EpisodeThemes{});
-  if (!complete_online(stop, asked, false, kSeriesPatience)) return false;
+  if (!complete_online(stop, asked, kSeriesPatience)) return false;
   themes = asked;
   publish(asked, true, complete(asked));
   return true;
 }
 
-// Ce que la mémoire et AniSkip n'ont pas donné, par la comparaison avec le voisin ; vrai si ajouté.
+// Ce que la mémoire, AniSkip et AnimeThemes n'ont pas donné, par la comparaison avec le voisin ; vrai si
+// ajouté.
 bool ThemeFinder::compare_missing(const std::stop_token& stop, const std::filesystem::path& neighbour,
                                   std::optional<EpisodeThemes>& themes) {
   if ((themes && complete(*themes)) || stop.stop_requested()) return false;
@@ -218,13 +223,13 @@ void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem
   std::optional<EpisodeThemes> themes = cached ? std::optional<EpisodeThemes>(cached->themes) : std::nullopt;
   if (themes) publish(*themes, false);
   const bool unfinished = !cached || !cached->finished;
-  bool fresh = unfinished && ask_aniskip_first(stop, themes);
+  bool fresh = unfinished && ask_online_first(stop, themes);
   if (unfinished && sources_.compare && neighbour) fresh = compare_missing(stop, *neighbour, themes) || fresh;
   const bool online = sources_.aniskip || sources_.animethemes;
   if (online && duration_us_ > 0 && (!themes || !complete(*themes)) && !stop.stop_requested()) {
     EpisodeThemes completed = themes.value_or(EpisodeThemes{});
     // Une réponse vide n'est pas gardée : la base peut l'apprendre plus tard.
-    if (complete_online(stop, completed, sources_.animethemes, std::nullopt)) {
+    if (complete_online(stop, completed, std::nullopt)) {
       themes = completed;
       fresh = true;
     }
