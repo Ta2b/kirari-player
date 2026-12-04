@@ -299,6 +299,12 @@ class LiveSettings {
   // P4.2 : la fenêtre ne se voit pas ; le fil du GPU n'interpole pas.
   void set_hidden(bool hidden) { hidden_.store(hidden, std::memory_order_relaxed); }
   bool hidden() const { return hidden_.load(std::memory_order_relaxed); }
+  // L'interaction d'abord (app/play/session/interaction_yield.h) : redimensionnement ou menu ouvert sur une
+  // lecture qui peine ; le fil du GPU n'interpole pas, comme fenêtre cachée.
+  void set_yield(bool yield) { yield_.store(yield, std::memory_order_relaxed); }
+  bool yielding() const { return yield_.load(std::memory_order_relaxed); }
+  // Rien à interpoler : fenêtre cachée ou interface d'abord.
+  bool quiet() const { return hidden() || yielding(); }
   // Le grade tourne à l'écran (posé par main avec lui) : gpu débande alors les sources avant SPAN, une fois
   // par source à sa taille, au lieu que l'écran le fasse sur chaque image agrandie.
   void set_deband_source(bool on) { deband_source_.store(on, std::memory_order_relaxed); }
@@ -331,6 +337,7 @@ class LiveSettings {
   PairMarks pair_marks_;
   std::atomic<bool> deband_source_{false};
   std::atomic<bool> hidden_{false};
+  std::atomic<bool> yield_{false};
   mutable std::mutex mutex_;
   gpu::Reduction reduction_;
   std::atomic<std::uint64_t> pairs_{0};

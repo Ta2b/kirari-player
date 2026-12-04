@@ -393,10 +393,13 @@ class Session {
     const bool hold =
         overlay_holds(paused_, stats_.last_new_present_us, host_now, pacing_period_us(), display_period());
     const bool ui_new = ui.changed || (ui.draw != nullptr) != shown_ui_;
+    if (ui_new && ui_since_us_ == 0) ui_since_us_ = host_now;
     const OverlayHold::Due due = overlay_.note(osd_changed, ui_new, hold, fresh_);
     osd_changed = due.osd;
+    if (due.ui) stats_.ui_wait.add(host_now - std::exchange(ui_since_us_, 0));
     return due.ui;
   }
+  std::int64_t ui_since_us_ = 0;                  // le premier changement de l'interface pas encore présenté
   bool shown_ui_ = false;                         // la dernière présentation avait une interface
   StatsSettings show_stats_;                      // mesures affichées
   std::vector<std::string> osd_;                  // relu toutes les kOsdPeriodUs

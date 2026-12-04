@@ -29,6 +29,9 @@ TEST_CASE("Interface : gardée près de l'image suivante, libre entre deux image
   CHECK_FALSE(overlay_holds(false, 1'000'000, 1'000'000 + kFrame - 2 * k144, kFrame, k144));
   CHECK(overlay_holds(false, 1'000'000, 1'000'000 + kFrame - 2 * k144 + 1, kFrame, k144));
   CHECK(overlay_holds(false, 1'000'000, 1'000'000 + kFrame + 3'000, kFrame, k144));  // image en retard
+  CHECK(overlay_holds(false, 1'000'000, 1'000'000 + kFrame + k144, kFrame, k144));
+  // Plus d'une période d'écran de retard : la chaîne ne suit pas, l'interface présente seule.
+  CHECK_FALSE(overlay_holds(false, 1'000'000, 1'000'000 + kFrame + k144 + 1, kFrame, k144));
   // Interpolation à la fréquence de l'écran : toujours gardée, l'interface suit les images.
   CHECK(overlay_holds(false, 1'000'000, 1'000'000 + 1, k144, k144));
   // Pause, aucune image encore, ou plus d'image depuis kOverlayHoldUs : elle part tout de suite.
