@@ -155,6 +155,7 @@ void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::v
 constexpr std::int64_t kBlackRefreshUs = 200'000;
 // En pause, l'attente d'un événement SDL au plus (P4.7 : 33 ms, l'interface à 30 i/s ; une image réveille).
 constexpr std::int32_t kPausedWaitMs = 33;
+
 // L'écran de la fenêtre est relu deux fois par seconde (sa fréquence, son VRR : la cadence s'y règle), sur
 // le fil de DisplayProbe ; le HDR et le pic sur événement, sinon toutes les 10 s (display_follow.cpp).
 constexpr std::int64_t kDisplayPollUs = 500'000;
@@ -165,6 +166,15 @@ constexpr std::chrono::milliseconds kFolderIoLimit{5000};
 constexpr std::chrono::seconds kSourceOpenLimit{20};
 // Le démontage d'une chaîne saine (moteurs TensorRT compris) se compte en secondes (placebo_open.cpp).
 constexpr std::chrono::seconds kTeardownLimit{60};
+
+// L'attente quand rien n'a été présenté. Une animation de l'interface (menu, barre, survol) : une image
+// d'interface par kUiFrameUs, pas au rythme de la vidéo ni des 33 ms de la pause.
+std::int64_t idle_wait(const PlayerUi& ui, Session& session) {
+  const bool paused = session.view().paused;
+  const std::int64_t wait_us =
+      paused ? std::int64_t{kPausedWaitMs} * 1000 : session.idle_wait_us(host_now_us());
+  return ui.animating(host_now_us(), paused) ? std::min(wait_us, kUiFrameUs) : wait_us;
+}
 
 // Les réglages d'une réouverture demandée, écrits une fois la chaîne rouverte (Player::unsaved), sans les
 // raccourcis de séance (A08-04).
@@ -680,8 +690,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     // lecture, la boucle dort jusqu'à l'échéance de l'image suivante (Session::idle_wait_us) ; en pause,
     // au plus kPausedWaitMs. Un message des autres threads (une image, un seek) la réveille.
     if (!*record) {
-      const std::int64_t wait_us =
-          session.view().paused ? std::int64_t{kPausedWaitMs} * 1000 : session.idle_wait_us(host_now_us());
+      const std::int64_t wait_us = idle_wait(p.ui, session);
       modal.during([&] { wait_loop(wait_us, p.options.precise_wait); });  // --precise-wait : à la µs (6.7)
     }
   }

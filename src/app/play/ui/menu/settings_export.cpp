@@ -103,9 +103,9 @@ const ExportDraft::PathCheck& checked_path(ExportDraft& draft, const std::filesy
 
 // Un en-tête repliable neutre : l'accent plein le rendait plus voyant que le bouton Exporter.
 bool neutral_header(const char* label) {
-  ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(1.0F, 1.0F, 1.0F, 0.06F));
-  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(1.0F, 1.0F, 1.0F, 0.10F));
-  ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(1.0F, 1.0F, 1.0F, 0.14F));
+  ImGui::PushStyleColor(ImGuiCol_Header, theme::kRaised);
+  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme::kRaisedHover);
+  ImGui::PushStyleColor(ImGuiCol_HeaderActive, theme::kRaisedActive);
   const bool open = ImGui::CollapsingHeader(label);
   ImGui::PopStyleColor(3);
   return open;

@@ -359,4 +359,23 @@ TEST_CASE("play.toml : le verdict des noyaux CUDA, allumé par défaut, se garde
   CHECK_FALSE(again->kernel_check);
 }
 
+TEST_CASE("Sans vidéo ouverte, l'agrandissement et l'interpolation passent sans recharger ni relancer",
+          "[app][settings]") {
+  PlaySettings running;
+  running.upscale = false;
+  running.rife_factor = 1;
+  running.temporal_fix = TemporalFix::Off;
+  PlaySettings wanted = running;
+  wanted.upscale = true;
+  wanted.rife_factor = 2;
+  wanted.temporal_fix = TemporalFix::Light;
+  REQUIRE(change_between(running, wanted, false).cost == ChangeCost::Reopen);
+  const PlaySettings idle = idle_part(running, wanted);
+  CHECK(idle == wanted);
+  CHECK(change_between(idle, wanted, false).cost == ChangeCost::None);
+  // La carte graphique, elle, ne change qu'au lancement suivant, vidéo ou pas.
+  wanted.gpu = "autre carte";
+  CHECK(change_between(idle_part(running, wanted), wanted, false).cost == ChangeCost::Restart);
+}
+
 }  // namespace kirari::app::play

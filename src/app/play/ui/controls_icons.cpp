@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <utility>
 
 #include "app/play/ui/theme.h"
@@ -20,13 +21,77 @@ ImVec2 at(ImVec2 c, float x, float y) {
   return {c.x + x, c.y + y};
 }
 
-// Un triangle plein, lissé quel que soit l'ordre de ses sommets : ImGui pose sa frange d'anticrénelage du
-// côté extérieur seulement si le tour est dans le sens des aiguilles d'une montre à l'écran ; dans l'autre
-// sens, elle tombe dedans et le bord reste en escalier (le ⏭ retourné, le ▶).
-void fill_triangle(const Pen& pen, ImVec2 a, ImVec2 b, ImVec2 c, ImU32 color) {
-  const float turn = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-  if (turn < 0.0F) std::swap(b, c);
-  pen.list->AddTriangleFilled(a, b, c, color);
+// --- Formes arrondies ---
+// Toutes les icônes ont des coins arrondis et des bouts de trait ronds, comme les jeux d'icônes courants
+// (Material Rounded, Lucide) : des pointes vives juraient avec le reste de l'interface, tout en rondeurs.
+
+ImVec2 toward(ImVec2 from, ImVec2 to, float distance) {
+  const float dx = to.x - from.x;
+  const float dy = to.y - from.y;
+  const float length = std::sqrt(dx * dx + dy * dy);
+  if (length <= 0.0F) return from;
+  const float t = std::min(distance / length, 0.5F);  // deux arrondis voisins ne se croisent pas
+  return {from.x + dx * t, from.y + dy * t};
+}
+
+// Le contour fermé de points, chaque coin arrondi sur radius (une courbe de Bézier quadratique posée sur le
+// coin), mis dans le chemin de la liste.
+void rounded_path(ImDrawList* list, std::span<const ImVec2> points, float radius) {
+  const std::size_t n = points.size();
+  for (std::size_t i = 0; i < n; ++i) {
+    const ImVec2 corner = points[i];
+    const ImVec2 before = points[(i + n - 1) % n];
+    const ImVec2 after = points[(i + 1) % n];
+    list->PathLineTo(toward(corner, before, radius));
+    list->PathBezierQuadraticCurveTo(corner, toward(corner, after, radius), 6);
+  }
+}
+
+// Une forme pleine aux coins arrondis, convexe ou non (le haut-parleur ne l'est pas).
+void fill_rounded(const Pen& pen, std::span<const ImVec2> points, float radius, ImU32 color) {
+  rounded_path(pen.list, points, radius);
+  pen.list->PathFillConcave(color);
+}
+
+// Un bout de trait rond : le demi-disque au-delà de end, dans le prolongement de from → end. Posé hors du
+// trait, il ne le recouvre pas : pas de tache plus opaque pendant un fondu.
+void round_cap(const Pen& pen, ImVec2 from, ImVec2 end, float stroke, ImU32 color) {
+  const float angle = std::atan2(end.y - from.y, end.x - from.x);
+  constexpr float kQuarter = std::numbers::pi_v<float> / 2.0F;
+  pen.list->PathArcTo(end, stroke * 0.5F, angle - kQuarter, angle + kQuarter, 8);
+  pen.list->PathFillConvex(color);
+}
+
+// Un trait ouvert : coins arrondis sur radius, bouts ronds.
+void stroke_rounded(const Pen& pen, std::span<const ImVec2> points, float radius, float stroke, ImU32 color) {
+  const std::size_t n = points.size();
+  if (n < 2) return;
+  pen.list->PathLineTo(points[0]);
+  for (std::size_t i = 1; i + 1 < n; ++i) {
+    pen.list->PathLineTo(toward(points[i], points[i - 1], radius));
+    pen.list->PathBezierQuadraticCurveTo(points[i], toward(points[i], points[i + 1], radius), 6);
+  }
+  pen.list->PathLineTo(points[n - 1]);
+  pen.list->PathStroke(color, ImDrawFlags_None, stroke);
+  round_cap(pen, points[1], points[0], stroke, color);
+  round_cap(pen, points[n - 2], points[n - 1], stroke, color);
+}
+
+void line_rounded(const Pen& pen, ImVec2 a, ImVec2 b, float stroke, ImU32 color) {
+  const std::array<ImVec2, 2> points{a, b};
+  stroke_rounded(pen, points, 0.0F, stroke, color);
+}
+
+// Un arc au trait, bouts ronds.
+void arc_rounded(const Pen& pen, ImVec2 center, float radius, float from, float to, float stroke,
+                 ImU32 color) {
+  constexpr int kSteps = 12;
+  std::array<ImVec2, kSteps + 1> points{};
+  for (int i = 0; i <= kSteps; ++i) {
+    const float t = from + (to - from) * static_cast<float>(i) / kSteps;
+    points[static_cast<std::size_t>(i)] = at(center, std::cos(t) * radius, std::sin(t) * radius);
+  }
+  stroke_rounded(pen, points, 0.0F, stroke, color);
 }
 
 // Le trait commun : 2 unités de la grille de 24, jamais moins d'un pixel et demi.
@@ -56,14 +121,15 @@ ImU32 accent(float a) {
 void icon_play(const Pen& pen, ImVec2 c, float size) {
   const float u = size / 24.0F;
   // Le centre de gravité d'un triangle est au tiers de sa base : décalé d'une unité, il paraît centré.
-  fill_triangle(pen, at(c, -5.0F * u, -7.5F * u), at(c, -5.0F * u, 7.5F * u), at(c, 8.0F * u, 0.0F),
-                white(pen.opacity));
+  const std::array<ImVec2, 3> triangle{at(c, -5.0F * u, -7.5F * u), at(c, 8.0F * u, 0.0F),
+                                       at(c, -5.0F * u, 7.5F * u)};
+  fill_rounded(pen, triangle, 3.0F * u, white(pen.opacity));
 }
 
 void icon_pause(const Pen& pen, ImVec2 c, float size) {
   // Deux barres de 4 unités, 4 d'écart, 14 de haut : serrées comme chez Netflix ou YouTube.
   const float u = size / 24.0F;
-  const float r = 1.0F * u;
+  const float r = 1.5F * u;
   pen.list->AddRectFilled(at(c, -6.0F * u, -7.0F * u), at(c, -2.0F * u, 7.0F * u), white(pen.opacity), r);
   pen.list->AddRectFilled(at(c, 2.0F * u, -7.0F * u), at(c, 6.0F * u, 7.0F * u), white(pen.opacity), r);
 }
@@ -82,31 +148,28 @@ void icon_play_pause(const Pen& pen, ImVec2 c, float size, float shape) {
                                    mix({kCut, kCutY}, {-2.0F, 7.0F}), mix({-5.0F, 7.5F}, {-6.0F, 7.0F})};
   const std::array<ImVec2, 4> right{mix({kCut, -kCutY}, {2.0F, -7.0F}), mix({8.0F, 0.0F}, {6.0F, -7.0F}),
                                     mix({8.0F, 0.0F}, {6.0F, 7.0F}), mix({kCut, kCutY}, {2.0F, 7.0F})};
-  pen.list->AddConvexPolyFilled(left.data(), 4, white(pen.opacity));
-  pen.list->AddConvexPolyFilled(right.data(), 4, white(pen.opacity));
+  fill_rounded(pen, left, 1.5F * u, white(pen.opacity));
+  fill_rounded(pen, right, 1.5F * u, white(pen.opacity));
 }
 
 void icon_volume(const Pen& pen, ImVec2 c, float size, float volume, bool muted) {
   const float u = size / 24.0F;
   const ImU32 color = white(pen.opacity);
   const float stroke = stroke_of(size);
-  // Le haut-parleur : un seul contour fermé, plein, sans détail.
+  // Le haut-parleur : un seul contour fermé, plein, aux coins arrondis. Il n'est pas convexe (le corps et le
+  // pavillon) : AddConvexPolyFilled le remplissait de travers, une encoche au raccord.
   const std::array<ImVec2, 6> speaker{at(c, -9.0F * u, -3.5F * u), at(c, -5.0F * u, -3.5F * u),
                                       at(c, 0.0F, -8.0F * u),      at(c, 0.0F, 8.0F * u),
                                       at(c, -5.0F * u, 3.5F * u),  at(c, -9.0F * u, 3.5F * u)};
-  pen.list->AddConvexPolyFilled(speaker.data(), static_cast<int>(speaker.size()), color);
+  fill_rounded(pen, speaker, 2.0F * u, color);
   if (muted || volume <= 0.0F) {
-    pen.list->AddLine(at(c, 3.0F * u, -4.5F * u), at(c, 10.0F * u, 4.5F * u), color, stroke);
-    pen.list->AddLine(at(c, 3.0F * u, 4.5F * u), at(c, 10.0F * u, -4.5F * u), color, stroke);
+    line_rounded(pen, at(c, 4.0F * u, -3.5F * u), at(c, 10.0F * u, 3.5F * u), stroke, color);
+    line_rounded(pen, at(c, 4.0F * u, 3.5F * u), at(c, 10.0F * u, -3.5F * u), stroke, color);
     return;
   }
   constexpr float kArc = 0.8F;  // demi-angle des ondes, en radians
-  pen.list->PathArcTo(at(c, 0.5F * u, 0.0F), 4.5F * u, -kArc, kArc, 8);
-  pen.list->PathStroke(color, ImDrawFlags_None, stroke);
-  if (volume > 0.5F) {
-    pen.list->PathArcTo(at(c, 0.5F * u, 0.0F), 8.5F * u, -kArc, kArc, 12);
-    pen.list->PathStroke(color, ImDrawFlags_None, stroke);
-  }
+  arc_rounded(pen, at(c, 0.5F * u, 0.0F), 4.5F * u, -kArc, kArc, stroke, color);
+  if (volume > 0.5F) arc_rounded(pen, at(c, 0.5F * u, 0.0F), 8.5F * u, -kArc, kArc, stroke, color);
 }
 
 void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave) {
@@ -128,8 +191,7 @@ void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave) {
       const ImVec2 elbow = at(c, sx * hx, sy * hy);
       points = {at(elbow, 0.0F, -sy * arm), elbow, at(elbow, -sx * arm, 0.0F)};
     }
-    pen.list->AddPolyline(points.data(), static_cast<int>(points.size()), white(pen.opacity),
-                          ImDrawFlags_None, stroke);
+    stroke_rounded(pen, points, 2.5F * u, stroke, white(pen.opacity));
   }
 }
 
@@ -140,12 +202,12 @@ void icon_subtitles(const Pen& pen, ImVec2 c, float size, bool on) {
   // Un cadre de 20 × 15 unités et deux lignes de texte centrées : plus bas, elles lisaient comme un clavier.
   pen.list->AddRect(at(c, -10.0F * u, -7.5F * u), at(c, 10.0F * u, 7.5F * u), color, 3.0F * u,
                     ImDrawFlags_None, stroke);
-  pen.list->AddLine(at(c, -6.0F * u, -1.5F * u), at(c, 1.0F * u, -1.5F * u), color, stroke);
-  pen.list->AddLine(at(c, 3.5F * u, -1.5F * u), at(c, 6.0F * u, -1.5F * u), color, stroke);
-  pen.list->AddLine(at(c, -6.0F * u, 2.5F * u), at(c, -3.5F * u, 2.5F * u), color, stroke);
-  pen.list->AddLine(at(c, -1.0F * u, 2.5F * u), at(c, 6.0F * u, 2.5F * u), color, stroke);
+  line_rounded(pen, at(c, -6.0F * u, -1.5F * u), at(c, 1.0F * u, -1.5F * u), stroke, color);
+  line_rounded(pen, at(c, 3.5F * u, -1.5F * u), at(c, 6.0F * u, -1.5F * u), stroke, color);
+  line_rounded(pen, at(c, -6.0F * u, 2.5F * u), at(c, -3.5F * u, 2.5F * u), stroke, color);
+  line_rounded(pen, at(c, -1.0F * u, 2.5F * u), at(c, 6.0F * u, 2.5F * u), stroke, color);
   if (on)  // trait sous l'icône quand une piste est choisie
-    pen.list->AddLine(at(c, -6.0F * u, 11.0F * u), at(c, 6.0F * u, 11.0F * u), accent(pen.opacity), stroke);
+    line_rounded(pen, at(c, -6.0F * u, 11.0F * u), at(c, 6.0F * u, 11.0F * u), stroke, accent(pen.opacity));
 }
 
 // Un globe (langues de la piste audio) : cercle, méridien et équateur, au trait des autres icônes.
@@ -156,7 +218,7 @@ void icon_audio_track(const Pen& pen, ImVec2 c, float size) {
   const ImU32 color = white(pen.opacity);
   const float stroke = stroke_of(size);
   pen.list->AddCircle(c, r, color, 32, stroke);
-  pen.list->AddLine(at(c, -r, 0.0F), at(c, r, 0.0F), color, stroke);
+  line_rounded(pen, at(c, -r, 0.0F), at(c, r, 0.0F), stroke, color);
   pen.list->AddEllipse(c, {r * 0.42F, r}, color, 0.0F, 24, stroke);
 }
 
@@ -182,8 +244,8 @@ void icon_gear(const Pen& pen, ImVec2 c, float size) {
       outline[static_cast<std::size_t>(i) * 4 + k] = at(c, std::cos(t) * r, std::sin(t) * r);
     }
   }
-  pen.list->AddPolyline(outline.data(), static_cast<int>(outline.size()), color, ImDrawFlags_Closed,
-                        stroke_of(size));
+  rounded_path(pen.list, outline, 0.8F * u);
+  pen.list->PathStroke(color, ImDrawFlags_Closed, stroke_of(size));
   pen.list->AddCircle(c, 3.0F * u, color, 20, stroke_of(size));
 }
 
@@ -192,12 +254,13 @@ void icon_episode(const Pen& pen, ImVec2 c, float size, int direction) {
   const float u = size / 24.0F;
   const float d = direction < 0 ? -1.0F : 1.0F;
   const ImU32 color = white(pen.opacity);
-  fill_triangle(pen, at(c, -d * 6.0F * u, -6.5F * u), at(c, -d * 6.0F * u, 6.5F * u),
-                at(c, d * 4.0F * u, 0.0F), color);
+  const std::array<ImVec2, 3> triangle{at(c, -d * 6.0F * u, -6.5F * u), at(c, d * 4.0F * u, 0.0F),
+                                       at(c, -d * 6.0F * u, 6.5F * u)};
+  fill_rounded(pen, triangle, 2.5F * u, color);
   const float x0 = d * 4.0F * u;
   const float x1 = d * 7.0F * u;
   pen.list->AddRectFilled(at(c, std::min(x0, x1), -6.5F * u), at(c, std::max(x0, x1), 6.5F * u), color,
-                          1.0F * u);
+                          1.5F * u);
 }
 
 void icon_chevron(const Pen& pen, ImVec2 c, float size, int direction) {
@@ -206,8 +269,7 @@ void icon_chevron(const Pen& pen, ImVec2 c, float size, int direction) {
   const float d = direction < 0 ? -1.0F : 1.0F;
   const std::array<ImVec2, 3> points{at(c, -d * 3.0F * u, -6.5F * u), at(c, d * 3.0F * u, 0.0F),
                                      at(c, -d * 3.0F * u, 6.5F * u)};
-  pen.list->AddPolyline(points.data(), static_cast<int>(points.size()), white(pen.opacity), ImDrawFlags_None,
-                        stroke_of(size) * 1.15F);
+  stroke_rounded(pen, points, 1.5F * u, stroke_of(size) * 1.15F, white(pen.opacity));
 }
 
 }  // namespace kirari::app::play::icons

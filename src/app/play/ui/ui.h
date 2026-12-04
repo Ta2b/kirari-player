@@ -71,6 +71,10 @@ class PlayerUi {
   // Les clics de l'interface, et le simple clic sur l'image une fois son délai passé, vont dans
   // actions.
   UiFrame frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions);
+  // Une animation de l'interface en route (barre, menu, cartes) : la boucle revient dans kUiFrameUs au plus.
+  bool animating(std::int64_t now_us, bool paused) const {
+    return panel_.animating() || controls_.animating(now_us, paused) || motion_noted();
+  }
   // L'image de la préparation des moteurs (avant la lecture), recomposée à chaque appel.
   // actions non nul : le menu des paramètres s'y dessine aussi, ses demandes vont dans actions
   // (loading_settings.h).
@@ -165,6 +169,7 @@ class PlayerUi {
   bool applied_ui_scale_ = false;  // apply_scale a posé le style une première fois
   AccentColor applied_accent_ = AccentColor::Cyan;
   SettingsPanel panel_;
+  bool panel_drawn_ = false;  // le panneau était dans la dernière image composée
   PlaySettings running_;
   SettingsChoices choices_;
   bool refresh_host_ = false;  // relire les choix du poste (B23-08)

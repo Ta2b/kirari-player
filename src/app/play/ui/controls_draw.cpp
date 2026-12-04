@@ -18,6 +18,7 @@
 #include "app/play/session/user_keys.h"
 #include "app/play/ui/controls_icons.h"
 #include "app/play/ui/next_card.h"
+#include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
 #include "core/keys.h"
 
@@ -252,7 +253,7 @@ bool pill_button(const char* id, const std::string& label, float width, float to
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, opacity);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0F, 0.0F});
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, size.y * 0.5F);
-  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.06F, 0.07F, 0.10F, 0.78F));
+  ImGui::PushStyleColor(ImGuiCol_Button, theme::with_alpha(theme::kWindow, 0.9F));
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
                                       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                                       ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
