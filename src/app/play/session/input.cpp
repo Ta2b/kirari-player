@@ -183,17 +183,21 @@ std::optional<Input> input_of(const SDL_Event& event, const core::KeyMap& keys) 
     if (std::holds_alternative<cmd::StepFrame>(*command)) return *command;
     return std::nullopt;
   }
-  if (auto fixed = fixed_input(event.key)) return fixed;
   const SDL_Keymod mod = event.key.mod;
   bool shift = (mod & SDL_KMOD_SHIFT) != 0;
   const auto key = chord_key(event.key, shift);
-  if (!key) return fullscreen_shortcut(event.key);
-  const core::Chord chord{.key = *key,
-                          .ctrl = (mod & SDL_KMOD_CTRL) != 0,
-                          .alt = (mod & SDL_KMOD_ALT) != 0,
-                          .shift = shift,
-                          .meta = (mod & SDL_KMOD_GUI) != 0};
-  if (auto command = keys.command_for(chord)) return *command;
+  const std::optional<core::Chord> chord = key ? std::optional(core::Chord{.key = *key,
+                                                                           .ctrl = (mod & SDL_KMOD_CTRL) != 0,
+                                                                           .alt = (mod & SDL_KMOD_ALT) != 0,
+                                                                           .shift = shift,
+                                                                           .meta = (mod & SDL_KMOD_GUI) != 0})
+                                               : std::nullopt;
+  // Une touche gardée venue après user.toml (core::file_wins_key) reste à l'action que [keys] y a posée.
+  const std::optional<Command> bound = chord ? keys.command_for(*chord) : std::nullopt;
+  if (!(bound && core::file_wins_key(chord->key))) {
+    if (auto fixed = fixed_input(event.key)) return fixed;
+  }
+  if (bound) return *bound;
   return fullscreen_shortcut(event.key);
 }
 
