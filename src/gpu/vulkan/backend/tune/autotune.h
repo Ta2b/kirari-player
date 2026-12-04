@@ -159,6 +159,10 @@ class Autotuner {
  private:
   std::expected<Measured, Refusal> measure_with(const lower::Graph& graph, std::size_t node,
                                                 const KernelChoice& choice, const TunerOptions& options);
+  // Des mesures bruitées (écart type au-delà de kNoisy de la médiane du plus rapide) se reprennent une fois,
+  // avec deux fois plus de passes ; faux si l'arrêt est demandé.
+  bool remeasure_noisy(const lower::Graph& graph, std::size_t node, std::vector<Measured>& measured,
+                       const std::stop_token& stop);
   // Les options d'une reprise de la mesure si ses estampilles ne valent rien, sinon rien (C45-06).
   std::optional<TunerOptions> stamp_retry(std::span<const std::uint64_t> ticks, const TunerOptions& options);
   // La sortie de choice concorde-t-elle avec celle d'un noyau direct des candidats ? Vrai pour un

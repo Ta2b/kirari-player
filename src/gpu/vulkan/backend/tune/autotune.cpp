@@ -298,6 +298,14 @@ std::optional<Measured> pick_best(std::vector<Measured>& measured, std::optional
   return best;
 }
 
+// Sous la porte stricte, les candidats aux sommes en float seuls (coopmat_acc16 en est).
+std::vector<KernelChoice> float_sums(std::span<const KernelChoice> candidates) {
+  std::vector<KernelChoice> kept;
+  for (const KernelChoice& c : candidates)
+    if (!low_precision(c) || c.variant == "coopmat_acc16") kept.push_back(c);
+  return kept;
+}
+
 }  // namespace
 
 std::string candidate_set(const Target& target) {
@@ -308,12 +316,9 @@ std::string candidate_set(const Target& target) {
 std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph, std::size_t node,
                                                        std::span<const KernelChoice> candidates,
                                                        std::string_view scope, const std::stop_token& stop) {
-  std::vector<KernelChoice> kept;
-  if (options_.strict) {
-    for (const KernelChoice& c : candidates)
-      if (!low_precision(c) || c.variant == "coopmat_acc16") kept.push_back(c);
-    if (!kept.empty()) candidates = kept;
-  }
+  const std::vector<KernelChoice> kept =
+      options_.strict ? float_sums(candidates) : std::vector<KernelChoice>{};
+  if (!kept.empty()) candidates = kept;
   if (candidates.empty()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "aucun candidat"});
   if (candidates.size() == 1) return candidates.front();
   const std::uint64_t signature = layer_signature(graph, node);
@@ -418,20 +423,8 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
     }
     measured.push_back(std::move(*m));
   }
-  // Des mesures bruitées (écart type au-delà de 10 % de la médiane du plus rapide) se reprennent une fois,
-  // avec deux fois plus de passes.
-  if (!measured.empty()) {
-    const Measured& quick = std::ranges::min(measured, {}, &Measured::median_us);
-    if (quick.spread_us > kNoisy * quick.median_us) {
-      const TunerOptions longer{
-          .warmup = options_.warmup, .passes = options_.passes * 2, .repeats = options_.repeats};
-      for (Measured& m : measured) {
-        if (stop.stop_requested())
-          return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner arrêté"});
-        if (auto again = measure_with(graph, node, m.choice, longer)) m = std::move(*again);
-      }
-    }
-  }
+  if (!remeasure_noisy(graph, node, measured, stop))
+    return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner arrêté"});
   // À vitesse proche (moins de 5 %, ou de deux écarts types du plus rapide, au plus 10 %), la variante aux
   // sommes en float l'emporte sur celle à précision réduite : la précision ne coûte alors rien, et un écart
   // de bruit ne tranche pas.
@@ -452,6 +445,20 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   }
   cache_[key] = {.choice = best->choice, .driver = profile_.driver_build};
   return best->choice;
+}
+
+bool Autotuner::remeasure_noisy(const lower::Graph& graph, std::size_t node, std::vector<Measured>& measured,
+                                const std::stop_token& stop) {
+  if (measured.empty()) return true;
+  const Measured& quick = std::ranges::min(measured, {}, &Measured::median_us);
+  if (quick.spread_us <= kNoisy * quick.median_us) return true;
+  const TunerOptions longer{
+      .warmup = options_.warmup, .passes = options_.passes * 2, .repeats = options_.repeats};
+  for (Measured& m : measured) {
+    if (stop.stop_requested()) return false;
+    if (auto again = measure_with(graph, node, m.choice, longer)) m = std::move(*again);
+  }
+  return true;
 }
 
 // --- Mesure d'un candidat ---
