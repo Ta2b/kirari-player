@@ -153,7 +153,7 @@ std::span<const SettingsPage> settings_pages();
 // statique).
 struct FolderField {
   std::array<char, 4096>
-      text{};             // la longueur d'un chemin (kMaxEnginesDirBytes) : rien n'est coupé en silence
+      text{};             // la longueur d'un chemin (kMaxFolderBytes) : rien n'est coupé en silence
   std::string committed;  // la valeur du réglage que le champ a reprise ou validée en dernier
   std::string problem;    // pourquoi la saisie n'a pas été prise ; vide : rien à dire
   bool read = false;
