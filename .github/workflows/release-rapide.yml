@@ -8,9 +8,10 @@ name: Release rapide (sans tests)
 # l'étiquette v<VERSION> ou v<VERSION>-rc.N (VERSION : project() de CMakeLists.txt). Ce workflow :
 #   1. pose l'étiquette sur ce commit, avec le jeton du workflow (une étiquette posée ainsi ne lance pas la release
 #      complète ; une étiquette qui existe déjà doit nommer ce même commit) ;
-#   2. lance Release sur l'étiquette avec « sans_tests » : garde légère (commit et version de l'étiquette), paquet
-#      TensorRT Linux et Windows construits et publiés s'ils manquent, paquets du lecteur compilés sans leurs tests,
-#      puis publication (index NVIDIA signé, et pour une étiquette finale le manifeste signé et la « latest »).
+#   2. lance Release pour l'étiquette avec « sans_tests », depuis cette branche (ses caches y restent) : garde légère
+#      (commit et version de l'étiquette), paquet TensorRT Linux et Windows construits et publiés s'ils manquent,
+#      paquets du lecteur compilés sans leurs tests, puis publication (index NVIDIA signé, et pour une étiquette
+#      finale le manifeste signé et la « latest »).
 #
 # Ne pas pousser l'étiquette soi-même avant : la poussée lancerait la voie complète.
 on:
@@ -65,5 +66,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref "$TAG" -f tag="$TAG" -f sans_tests=true
+          # Lancée sur la branche, pas sur l'étiquette : un cache GitHub n'est visible que de la réf qui l'a sauvé et de
+          # main ; sous l'étiquette, chaque release repartait sans vcpkg, sccache ni dépendances (rc.20 : 57 min pour le
+          # lecteur Windows, dont 38 de vcpkg). La garde vérifie toujours que ce commit est celui de l'étiquette.
+          gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f tag="$TAG" -f sans_tests=true
           echo "Release lancée sur $TAG sans tests : Actions > Release" | tee -a "$GITHUB_STEP_SUMMARY"
