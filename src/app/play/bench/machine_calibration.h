@@ -158,10 +158,6 @@ struct MachineCalibration {
 // La barre de la calibration (P3.13) : l'avancement dit par calibrate_machine, plus une avance lente pendant
 // un essai qui dure (une construction de moteur), au plus 8 points : elle ne reste pas figée des minutes.
 float creeping_fraction(float reported, double seconds_since_change);
-// La durée annoncée avant la calibration (P3.13), en minutes : les essais, rejeux compris, et les
-// constructions de TensorRT (une par taille essayée) quand ses moteurs ne sont pas encore construits, plus
-// longues sur un portable.
-int calibration_minutes(bool builds_engines, bool laptop);
 
 // Un essai se rejoue une fois (P3.12) : quand il ne tient pas, ou qu'il tient de justesse (plus de la
 // moitié des pertes permises par image visée, ou une cadence sous 97 % de la visée).

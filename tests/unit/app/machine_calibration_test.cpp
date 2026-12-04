@@ -351,13 +351,7 @@ target_fps = 48.0
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("la durée annoncée et la barre qui avance pendant une construction (P3.13)",
-          "[calibration-machine]") {
-  const int plain = calibration_minutes(false, false);
-  CHECK(plain >= 3);
-  CHECK(plain <= 8);
-  CHECK(calibration_minutes(true, false) > plain + 10);  // TensorRT construit ses moteurs
-  CHECK(calibration_minutes(true, true) > calibration_minutes(true, false));
+TEST_CASE("la barre qui avance pendant une construction (P3.13)", "[calibration-machine]") {
   CHECK(creeping_fraction(0.05F, 0.0) == 0.05F);
   CHECK(creeping_fraction(0.05F, 300.0) > 0.1F);   // cinq minutes de construction : la barre a bougé
   CHECK(creeping_fraction(0.05F, 1e6) <= 0.131F);  // sans rattraper l'essai suivant
