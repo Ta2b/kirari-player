@@ -10,9 +10,9 @@
 #include <optional>
 #include <vector>
 
-#include "core/thread_role.h"
 #include "kernels/spec/resample.h"
 #include "media/demuxer.h"
+#include "media/keyframe_preview.h"
 #include "media/video_decoder.h"
 #include "media/yuv_sample.h"
 
@@ -318,18 +318,6 @@ std::vector<std::size_t> pick_stills(std::span<const Still> stills, const Stills
   return usable;
 }
 
-namespace {
-
-// Le décodage logiciel seul : la préparation ne touche pas au GPU que la lecture occupe. Elle tourne pendant
-// la lecture : en fond, sur les threads de la pré-analyse (A15-11).
-std::expected<VideoDecoder, Refusal> open_background_decoder(const TrackInfo& video) {
-  set_thread_role(ThreadRole::Background);
-  return VideoDecoder::open(
-      video, DecoderOptions{.attempts = {HwApi::Software}, .threads = background_decoder_threads()});
-}
-
-}  // namespace
-
 std::expected<std::vector<Still>, Refusal> extract_stills(const std::filesystem::path& file,
                                                           const StillsSpec& spec, const std::stop_token& stop,
                                                           const std::function<void(float)>& progress) {
@@ -363,25 +351,7 @@ std::expected<std::vector<Still>, Refusal> extract_stills(const std::filesystem:
     const double position =
         0.08 + 0.84 * (static_cast<double>(i) + 0.5) / static_cast<double>(spec.candidates);
     const auto target = static_cast<std::int64_t>(position * static_cast<double>(duration));
-    if (!demuxer->seek(target, video->index, SeekTarget::NearestKeyframe)) continue;
-    decoder->flush();
-    std::optional<DecodedFrame> frame;
-    for (int packets = 0; packets < 400 && !frame; ++packets) {
-      auto received = decoder->receive();
-      if (!received) break;
-      if (*received) {
-        frame = std::move(**received);
-        break;
-      }
-      if (decoder->drained()) break;
-      auto packet = demuxer->read();
-      if (!packet) break;
-      if (!*packet) {
-        if (!decoder->send_end()) break;
-      } else if ((*packet)->track == video->index && !decoder->send(**packet)) {
-        break;
-      }
-    }
+    const std::optional<DecodedFrame> frame = keyframe_at(*demuxer, *decoder, video->index, target);
     if (!frame) continue;
     auto still = still_from_frame(*frame, spec);
     if (!still) {

@@ -216,6 +216,8 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"stats.fps", [](PlaySettings& s) { s.stats.fps = !s.stats.fps; }},
       {"oled_care", [](PlaySettings& s) { s.oled_care = !s.oled_care; }},
       {"autoplay_next", [](PlaySettings& s) { s.autoplay_next = !s.autoplay_next; }},
+      {"seek_previews", [](PlaySettings& s) { s.seek_previews = !s.seek_previews; }},
+      {"remaining_time", [](PlaySettings& s) { s.remaining_time = !s.remaining_time; }},
       {"update_mode", [](PlaySettings& s) { s.update_mode = UpdateMode::Never; }},
   };
   for (const auto& [name, change] : changes) {

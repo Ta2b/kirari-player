@@ -516,7 +516,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
                 .value_or(GrowingFile{})
                 .size;
   const GrowingFile opened_file{p.options.bench_out ? 0 : file_bytes};
-  p.ui.set_next_title(upcoming_episode_title(p, chain.running));
+  announce_episodes(p, chain.running);
   // L'interpolation coupée faute de carte, pour cette chaîne seulement : play.toml garde le choix
   // (motion_cut.h).
   MotionGuard motion_guard;

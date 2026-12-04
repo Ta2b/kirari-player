@@ -26,11 +26,11 @@ namespace {
 using icons::accent;
 using icons::black;
 using icons::icon_audio_track;
-using icons::icon_chapter;
+using icons::icon_chevron;
+using icons::icon_episode;
 using icons::icon_fullscreen;
 using icons::icon_gear;
-using icons::icon_pause;
-using icons::icon_play;
+using icons::icon_play_pause;
 using icons::icon_subtitles;
 using icons::icon_volume;
 using icons::Pen;
@@ -40,7 +40,13 @@ using icons::white;
 
 // Géométrie de la barre, en pixels à l'échelle 1.
 constexpr float kPad = 18.0F;
-constexpr float kRow = 46.0F;
+// La rangée sous la barre : boutons, icônes, volume et temps d'un même facteur ; la lecture un cran
+// au-dessus, l'action principale (YouTube, Netflix, Plex font de même).
+constexpr float kRow = 52.0F;
+constexpr float kIcon = 25.0F;
+constexpr float kPlayIcon = 30.0F;
+constexpr float kVolumeWidth = 112.0F;
+constexpr float kClockScale = 1.1F;  // le temps, × la police de l'interface
 constexpr float kBarZone = 22.0F;
 constexpr float kPanelExtra = 8.0F;
 constexpr float kTitleSize = kUiFontSize * 1.1F;  // taille du titre (police de l'interface × 1,1)
@@ -134,6 +140,26 @@ void bubble(const Pen& pen, float x, float bottom, std::string_view text, float 
   const ImVec2 p0{x0, bottom - size.y - 2.0F * pad.y};
   list->AddRectFilled(p0, {x0 + width, bottom}, black(0.82F * pen.opacity), 6.0F * pen.scale);
   list->AddText({p0.x + pad.x, p0.y + pad.y}, white(pen.opacity), text.data(), text.data() + text.size());
+}
+
+// La vignette de l'instant survolé, au-dessus de sa bulle, gardée dans la barre.
+void draw_preview(const Pen& pen, BarPreviews& previews, std::int64_t at_us, float x, float bubble_bottom,
+                  ImVec2 span) {
+  const std::optional<PreviewTile> tile = previews.tile(at_us);
+  if (!tile || tile->texture == nullptr) return;
+  const float s = pen.scale;
+  constexpr float kShownWidth = 192.0F;  // comme YouTube : lisible sans cacher l'image
+  const ImVec2 size{kShownWidth * s, kShownWidth * s * tile->height / std::max(tile->width, 1.0F)};
+  const float bottom = bubble_bottom - ImGui::GetFontSize() - 8.0F * s - 6.0F * s;
+  const float left = std::clamp(x - size.x * 0.5F, span.x, std::max(span.x, span.y - size.x));
+  ImDrawList* list = ImGui::GetForegroundDrawList();
+  const float round = 6.0F * s;
+  const ImVec2 p0{left, bottom - size.y};
+  const ImVec2 p1{left + size.x, bottom};
+  list->AddRectFilled({p0.x - 2.0F * s, p0.y - 2.0F * s}, {p1.x + 2.0F * s, p1.y + 2.0F * s},
+                      black(0.82F * pen.opacity), round + 2.0F * s);
+  list->AddImageRounded(tile->texture->GetTexRef(), p0, p1, {0.0F, 0.0F}, {tile->u1, tile->v1},
+                        white(pen.opacity), round);
 }
 
 // text coupé par « … » pour tenir dans max_width (un caractère UTF-8 entier à la fois).
@@ -238,6 +264,21 @@ bool pill_button(const char* id, const std::string& label, float width, float to
   return hovered;
 }
 
+// La couleur d'une plage de chapitre sur la barre : opening vert d'eau, ending violet, aperçu blanc.
+ImU32 chapter_color(ChapterKind kind, float alpha) {
+  switch (kind) {
+    case ChapterKind::Opening:
+      return ImGui::ColorConvertFloat4ToU32(ImVec4(0.31F, 0.82F, 0.75F, alpha));
+    case ChapterKind::Ending:
+      return ImGui::ColorConvertFloat4ToU32(ImVec4(0.75F, 0.55F, 1.0F, alpha));
+    case ChapterKind::Preview:
+      return white(0.8F * alpha);
+    case ChapterKind::Other:
+      break;
+  }
+  return white(0.0F);
+}
+
 // Les dernières secondes, ou le générique de fin : l'épisode suivant s'annonce, même barre cachée.
 constexpr std::int64_t kNextEpisodeLeadUs = 20'000'000;
 
@@ -272,6 +313,97 @@ Pills draw_pills(const ControlsView& view, const UiLook& look, ImVec2 screen, fl
       pill_button("##passer", i18n::tr("Skip credits (o)"), screen.x, top, s, opacity, pressed);
   if (pressed) actions.emplace_back(SkipCredits{});
   return {.hovered = hovered, .shown = false};
+}
+
+// --- Pièces de la barre ---
+
+// Opening, ending et aperçu en couleur sur la barre, par-dessus la progression : on les voit encore une fois
+// passés. Puis le début de chaque chapitre, en encoche.
+void draw_chapter_marks(const Pen& pen, const ControlsView& view, ImVec2 span, float bar_y, float thick) {
+  if (view.duration_us <= 0) return;
+  const float s = pen.scale;
+  const auto x_of = [&](std::int64_t us) {
+    return span.x + static_cast<float>(fraction_of(us, view.duration_us)) * (span.y - span.x);
+  };
+  for (std::size_t k = 0; k < view.chapters.size(); ++k) {
+    const ChapterKind kind = chapter_kind(view.chapters[k]);
+    if (kind == ChapterKind::Other) continue;
+    const std::int64_t end = k + 1 < view.chapters.size() ? view.chapters[k + 1].start_us : view.duration_us;
+    pen.list->AddRectFilled({x_of(view.chapters[k].start_us), bar_y - thick * 0.5F},
+                            {x_of(end), bar_y + thick * 0.5F}, chapter_color(kind, 0.7F * pen.opacity));
+  }
+  for (const ChapterMark& chapter : view.chapters) {
+    if (chapter.start_us <= 0 || chapter.start_us >= view.duration_us) continue;
+    const float xc = x_of(chapter.start_us);
+    pen.list->AddRectFilled({xc - 1.5F * s, bar_y - thick * 0.5F - 1.0F * s},
+                            {xc + 1.5F * s, bar_y + thick * 0.5F + 1.0F * s}, black(0.75F * pen.opacity));
+  }
+}
+
+// ⏮ ‹ ⏯ › ⏭ : les chapitres collés à la lecture, les épisodes voisins du dossier autour d'eux. Chacun n'est
+// là que s'il sert (des chapitres, un épisode avant ou après). Rend l'abscisse du bouton suivant.
+float draw_transport(const Controls& controls, const ControlsView& view, const UiLook& look, const Pen& pen,
+                     ImVec2 at, float icon, std::int64_t now_us, std::vector<Input>& actions) {
+  const float row = kRow * pen.scale;
+  float x = at.x;
+  const float cy = at.y;
+  const bool chaptered = !view.chapters.empty();
+  const auto button = [&](const char* id, auto&& draw, std::string_view tip, Input action) {
+    if (round_button(pen, id, {x, cy}, row)) actions.push_back(std::move(action));
+    tooltip(tip);
+    draw();
+    x += row;
+  };
+  if (!look.previous_episode.empty())
+    button(
+        "##episode_back", [&] { icon_episode(pen, {x, cy}, icon, -1); },
+        i18n::tr("Start of the episode, then the previous one (Shift+N)"),
+        StepEpisode{.direction = -1, .restart_first = true});
+  if (chaptered)
+    button(
+        "##chapter_back", [&] { icon_chevron(pen, {x, cy}, icon, -1); },
+        i18n::tr("Previous chapter (Page Down)"), StepChapter{.direction = -1});
+  button(
+      "##play",
+      [&] {
+        icon_play_pause(pen, {x, cy}, kPlayIcon * pen.scale, controls.play_pause_shape(now_us, view.paused));
+      },
+      pause_tooltip(view.paused), Command{cmd::TogglePause{}});
+  if (chaptered)
+    button(
+        "##chapter_next", [&] { icon_chevron(pen, {x, cy}, icon, 1); }, i18n::tr("Next chapter (Page Up)"),
+        StepChapter{.direction = 1});
+  if (!look.next_episode.empty())
+    button(
+        "##episode_next", [&] { icon_episode(pen, {x, cy}, icon, 1); },
+        i18n::tr_format("Next episode (N): {}", look.next_episode), StepEpisode{.direction = 1});
+  return x;
+}
+
+// Le temps, puis le chapitre en cours, coupé à la place qui reste. Un clic sur le temps : durée totale ou
+// temps restant, comme YouTube.
+void draw_clock(const ControlsView& view, const UiLook& look, const Pen& pen, ImVec2 at, float room,
+                std::vector<Input>& actions) {
+  const float row = kRow * pen.scale;
+  const std::string total =
+      look.remaining_time && view.duration_us > 0
+          ? "−" +
+                format_clock(std::max<std::int64_t>(view.duration_us - view.position_us, 0), view.duration_us)
+          : format_clock(view.duration_us, view.duration_us);
+  std::string clock = std::format("{} / {}", format_clock(view.position_us, view.duration_us), total);
+  if (const auto chapter = chapter_at(view.chapters, view.position_us);
+      chapter && !view.chapters[*chapter].title.empty())
+    clock += " · " + view.chapters[*chapter].title;
+  clock = ellipsize(std::move(clock), room / kClockScale);
+  const float font_size = ImGui::GetFontSize() * kClockScale;
+  const ImVec2 clock_size = ImGui::GetFont()->CalcTextSizeA(font_size, FLT_MAX, 0.0F, clock.c_str());
+  if (view.duration_us > 0 && clock_size.x > 0.0F) {
+    ImGui::SetCursorScreenPos({at.x, at.y - row * 0.5F});
+    if (ImGui::InvisibleButton("##clock", {clock_size.x, row})) actions.emplace_back(ToggleRemainingTime{});
+    tooltip(look.remaining_time ? i18n::tr("Show the total duration") : i18n::tr("Show the remaining time"));
+  }
+  pen.list->AddText(ImGui::GetFont(), font_size, {at.x, at.y - clock_size.y * 0.5F},
+                    white(0.95F * pen.opacity), clock.c_str());
 }
 
 }  // namespace
@@ -358,13 +490,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     }
     pen.list->AddRectFilled({x0, bar_y - thick * 0.5F}, {std::max(xp, x0 + thick), bar_y + thick * 0.5F},
                             accent(opacity), thick * 0.5F);
-    // Le début de chaque chapitre : une encoche dans la barre.
-    for (const ChapterMark& chapter : view.chapters) {
-      if (!seekable || chapter.start_us <= 0 || chapter.start_us >= view.duration_us) continue;
-      const float xc = x0 + static_cast<float>(fraction_of(chapter.start_us, view.duration_us)) * (x1 - x0);
-      pen.list->AddRectFilled({xc - 1.5F * s, bar_y - thick * 0.5F - 1.0F * s},
-                              {xc + 1.5F * s, bar_y + thick * 0.5F + 1.0F * s}, black(0.75F * opacity));
-    }
+    draw_chapter_marks(pen, view, {x0, x1}, bar_y, thick);
     if (lit) {
       pen.list->AddCircleFilled({xp, bar_y}, 7.5F * s, accent(opacity));
       const double shown = controls.dragging() ? played : pointer;
@@ -373,43 +499,23 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
       if (const auto chapter = chapter_at(view.chapters, shown_us);
           chapter && !view.chapters[*chapter].title.empty())
         text += " · " + view.chapters[*chapter].title;
-      bubble(pen, x0 + static_cast<float>(shown) * (x1 - x0), bar_y - 12.0F * s, text, x0, x1);
+      const float xs = x0 + static_cast<float>(shown) * (x1 - x0);
+      bubble(pen, xs, bar_y - 12.0F * s, text, x0, x1);
+      if (look.previews != nullptr)
+        draw_preview(pen, *look.previews, shown_us, xs, bar_y - 12.0F * s, {x0, x1});
     }
 
     // Rangée de boutons : lecture, volume, temps à gauche ; réglages et plein écran à droite.
     const float cy = height - pad - row * 0.5F;
-    const float icon = 22.0F * s;
+    const float icon = kIcon * s;
     float x = pad + row * 0.5F;
-    // Avec des chapitres, la lecture est entourée de « précédent » et « suivant ».
-    const bool chaptered = !view.chapters.empty();
-    if (chaptered) {
-      if (round_button(pen, "##chapter_back", {x, cy}, row))
-        actions.emplace_back(StepChapter{.direction = -1});
-      tooltip(i18n::tr("Previous chapter (Page Down)"));
-      icon_chapter(pen, {x, cy}, icon * 0.9F, -1);
-      x += row;
-    }
-    if (round_button(pen, "##play", {x, cy}, row)) actions.emplace_back(Command{cmd::TogglePause{}});
-    tooltip(pause_tooltip(view.paused));
-    if (view.paused) {
-      icon_play(pen, {x, cy}, icon);
-    } else {
-      icon_pause(pen, {x, cy}, icon);
-    }
-    x += row;
-    if (chaptered) {
-      if (round_button(pen, "##chapter_next", {x, cy}, row))
-        actions.emplace_back(StepChapter{.direction = 1});
-      tooltip(i18n::tr("Next chapter (Page Up)"));
-      icon_chapter(pen, {x, cy}, icon * 0.9F, 1);
-      x += row;
-    }
+    x = draw_transport(controls, view, look, pen, {x, cy}, icon, now_us, actions);
     if (round_button(pen, "##mute", {x, cy}, row)) actions.emplace_back(ToggleMute{});
     tooltip(controls.muted() ? i18n::tr("Unmute (m)") : i18n::tr("Mute (m)"));
     icon_volume(pen, {x, cy}, icon, controls.volume(), controls.muted());
 
     const float vx0 = x + row * 0.5F + 2.0F * s;
-    const float vw = 100.0F * s;
+    const float vw = kVolumeWidth * s;
     ImGui::SetCursorScreenPos({vx0, cy - row * 0.5F});
     ImGui::InvisibleButton("##volume", {vw, row});
     if (ImGui::IsItemActive()) {
@@ -434,20 +540,13 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
       bubble(pen, vx0 + vw * level, cy - 12.0F * s, percent, x0, x1);
     }
 
-    std::string clock = std::format("{} / {}", format_clock(view.position_us, view.duration_us),
-                                    format_clock(view.duration_us, view.duration_us));
-    if (const auto chapter = chapter_at(view.chapters, view.position_us);
-        chapter && !view.chapters[*chapter].title.empty())
-      clock += " · " + view.chapters[*chapter].title;
     // Le temps et le chapitre s'arrêtent avant les boutons de droite : un titre de chapitre long est coupé.
     int right_buttons = 2;
     if (!look.tracks.audio.empty()) ++right_buttons;
     if (!look.tracks.subtitles.empty()) ++right_buttons;
     const float clock_x = vx0 + vw + 18.0F * s;
     const float clock_room = width - pad - row * static_cast<float>(right_buttons) - 8.0F * s - clock_x;
-    clock = ellipsize(std::move(clock), std::max(clock_room, 0.0F));
-    const ImVec2 clock_size = ImGui::CalcTextSize(clock.c_str());
-    pen.list->AddText({clock_x, cy - clock_size.y * 0.5F}, white(0.95F * opacity), clock.c_str());
+    draw_clock(view, look, pen, {clock_x, cy}, std::max(clock_room, 0.0F), actions);
 
     float rx = width - pad - row * 0.5F;
     if (round_button(pen, "##fullscreen", {rx, cy}, row)) actions.emplace_back(ToggleFullscreen{});
@@ -472,7 +571,6 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
       track_popup("##subtitles_menu", i18n::tr("Subtitles"), tracks.subtitles, tracks.subtitle_selected,
                   i18n::tr("None"), rx + row * 0.5F, height - panel - 4.0F * s, s, actions, true);
     }
-
     held = look.keep_visible || ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) ||
            bar_active || controls.dragging() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
     ImGui::End();

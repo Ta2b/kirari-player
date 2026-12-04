@@ -1,0 +1,170 @@
+// Vignettes de la barre de lecture (keyframe_preview.h) : une image clé décodée en logiciel, réduite par
+// moyenne de 4 × 4 points par pixel, convertie en sRGB par la matrice de la source (BT.601 ou BT.709).
+#include "media/keyframe_preview.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <utility>
+
+#include "core/thread_role.h"
+#include "media/demuxer.h"
+#include "media/video_decoder.h"
+#include "media/yuv_sample.h"
+
+namespace kirari::media {
+
+// --- Décodage d'une image clé ---
+
+std::expected<VideoDecoder, Refusal> open_background_decoder(const TrackInfo& video) {
+  set_thread_role(ThreadRole::Background);
+  return VideoDecoder::open(
+      video, DecoderOptions{.attempts = {HwApi::Software}, .threads = background_decoder_threads()});
+}
+
+std::optional<DecodedFrame> keyframe_at(Demuxer& demuxer, VideoDecoder& decoder, int track,
+                                        std::int64_t target_us) {
+  if (!demuxer.seek(target_us, track, SeekTarget::NearestKeyframe)) return std::nullopt;
+  decoder.flush();
+  for (int packets = 0; packets < 400; ++packets) {
+    auto received = decoder.receive();
+    if (!received) return std::nullopt;
+    if (*received) return std::move(**received);
+    if (decoder.drained()) return std::nullopt;
+    auto packet = demuxer.read();
+    if (!packet) return std::nullopt;
+    if (!*packet) {
+      if (!decoder.send_end()) return std::nullopt;
+    } else if ((*packet)->track == track && !decoder.send(**packet)) {
+      return std::nullopt;
+    }
+  }
+  return std::nullopt;
+}
+
+// --- Réduction et couleur ---
+
+namespace {
+
+constexpr int kTaps = 4;  // points moyennés par pixel, sur chaque axe
+
+std::uint8_t to_byte(double value) {
+  return static_cast<std::uint8_t>(std::lround(std::clamp(value, 0.0, 255.0)));
+}
+
+}  // namespace
+
+std::expected<PreviewImage, Refusal> preview_of(const DecodedFrame& frame, int width) {
+  if (yuv::is_hdr(frame.color))
+    return refuse(RefusalCode::FormatUnsupported, "vidéo HDR : pas de vignette en sRGB");
+  const std::optional<yuv::Layout> layout = yuv::layout_of(frame.format);
+  if (!layout) return refuse(RefusalCode::FormatUnsupported, "format de pixel non pris pour une vignette");
+  if (frame.data == nullptr || frame.data->memory() != FrameMemory::Host)
+    return refuse(RefusalCode::FormatUnsupported, "image décodée hors de la mémoire hôte");
+  if (frame.width < 2 || frame.height < 2 || width < 2)
+    return refuse(RefusalCode::FormatUnsupported, "image trop petite pour une vignette");
+
+  PreviewImage out;
+  out.width = std::min(width, frame.width);
+  out.height = std::max(
+      2,
+      static_cast<int>(std::lround(static_cast<double>(frame.height) * out.width / frame.width / 2.0)) * 2);
+  out.pts_us = frame.pts_us;
+  out.rgba.resize(static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height) * 4U);
+
+  const bool bt709 = frame.color.matrix != ColorMatrix::Bt601;
+  const double kr = bt709 ? 0.2126 : 0.299;
+  const double kb = bt709 ? 0.0722 : 0.114;
+  const double kg = 1.0 - kr - kb;
+  const bool full = frame.color.range == ColorRange::Full;
+  const double scale = std::ldexp(1.0, layout->bits - 8);
+  const double y_off = full ? 0.0 : 16.0 * scale;
+  const double y_gain = 255.0 / ((full ? 255.0 : 219.0) * scale);
+  const double c_gain = 255.0 / ((full ? 255.0 : 224.0) * scale);
+  const double c_mid = 128.0 * scale;
+
+  const auto luma = frame.data->host_plane(0);
+  const std::size_t luma_stride = frame.data->host_stride(0);
+  const auto plane_u = frame.data->host_plane(1);
+  const std::size_t u_stride = frame.data->host_stride(1);
+  const auto plane_v = layout->semi_planar ? plane_u : frame.data->host_plane(2);
+  const std::size_t v_stride = layout->semi_planar ? u_stride : frame.data->host_stride(2);
+  const int channels = layout->semi_planar ? 2 : 1;
+
+  const double step_x = static_cast<double>(frame.width) / out.width;
+  const double step_y = static_cast<double>(frame.height) / out.height;
+  std::size_t at = 0;
+  for (int oy = 0; oy < out.height; ++oy) {
+    for (int ox = 0; ox < out.width; ++ox) {
+      double y = 0.0, u = 0.0, v = 0.0;
+      for (int ty = 0; ty < kTaps; ++ty) {
+        const int sy = std::min(frame.height - 1, static_cast<int>((oy + (ty + 0.5) / kTaps) * step_y));
+        for (int tx = 0; tx < kTaps; ++tx) {
+          const int sx = std::min(frame.width - 1, static_cast<int>((ox + (tx + 0.5) / kTaps) * step_x));
+          y += yuv::sample(luma, luma_stride, sx, sy, *layout);
+          u += yuv::sample(plane_u, u_stride, sx / 2, sy / 2, *layout, 0, channels);
+          v += yuv::sample(plane_v, v_stride, sx / 2, sy / 2, *layout, layout->semi_planar ? 1 : 0, channels);
+        }
+      }
+      constexpr double kCount = kTaps * kTaps;
+      const double yy = (y / kCount - y_off) * y_gain;
+      const double cb = (u / kCount - c_mid) * c_gain;
+      const double cr = (v / kCount - c_mid) * c_gain;
+      const double r = yy + 2.0 * (1.0 - kr) * cr;
+      const double b = yy + 2.0 * (1.0 - kb) * cb;
+      const double g = (yy - kr * r - kb * b) / kg;
+      out.rgba[at++] = to_byte(r);
+      out.rgba[at++] = to_byte(g);
+      out.rgba[at++] = to_byte(b);
+      out.rgba[at++] = 255;
+    }
+  }
+  return out;
+}
+
+// --- Lecteur de vignettes ---
+
+struct KeyframePreview::State {
+  Demuxer demuxer;
+  VideoDecoder decoder;
+  int track = -1;
+  int width = 0;
+};
+
+KeyframePreview::KeyframePreview(std::unique_ptr<State> state) : state_(std::move(state)) {}
+KeyframePreview::KeyframePreview(KeyframePreview&&) noexcept = default;
+KeyframePreview& KeyframePreview::operator=(KeyframePreview&&) noexcept = default;
+KeyframePreview::~KeyframePreview() = default;
+
+std::expected<KeyframePreview, Refusal> KeyframePreview::open(const std::filesystem::path& file, int width) {
+  auto demuxer = Demuxer::open(file, {.attachments = false});
+  if (!demuxer) return std::unexpected(std::move(demuxer.error()));
+  const TrackInfo* video = nullptr;
+  for (const TrackInfo& track : demuxer->tracks())
+    if (track.kind == TrackKind::Video && !track.attached_picture) {
+      video = &track;
+      break;
+    }
+  if (video == nullptr) return refuse(RefusalCode::TrackUnavailable, "aucune piste vidéo dans ce fichier");
+  if (const auto color = track_color(*video); color && yuv::is_hdr(*color))
+    return refuse(RefusalCode::FormatUnsupported, "vidéo HDR : pas de vignette en sRGB");
+  const int track = video->index;
+  const std::array<int, 1> keep{track};
+  if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
+  // Un seul thread, en fond : une vignette ne prend jamais plus d'un cœur, même pendant un survol rapide, et
+  // passe après la lecture (core/thread_role.h). Une image clé en 1080p reste sous la dizaine de ms.
+  set_thread_role(ThreadRole::Background);
+  auto decoder = VideoDecoder::open(*video, DecoderOptions{.attempts = {HwApi::Software}, .threads = 1});
+  if (!decoder) return std::unexpected(std::move(decoder.error()));
+  return KeyframePreview(std::make_unique<State>(
+      State{.demuxer = std::move(*demuxer), .decoder = std::move(*decoder), .track = track, .width = width}));
+}
+
+std::expected<PreviewImage, Refusal> KeyframePreview::at(std::int64_t target_us) {
+  const std::optional<DecodedFrame> frame =
+      keyframe_at(state_->demuxer, state_->decoder, state_->track, std::max<std::int64_t>(target_us, 0));
+  if (!frame) return refuse(RefusalCode::DecodeFailed, "image clé illisible");
+  return preview_of(*frame, state_->width);
+}
+
+}  // namespace kirari::media

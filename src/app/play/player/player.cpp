@@ -507,6 +507,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       (*ui)->set_title(recent_title(file));
     }
     note_crash_stage(std::format("ouverture de {}", core::to_utf8(file.filename())));  // B39-10
+    (*ui)->set_file(file);
     PlayOptions file_options = options;
     file_options.file = file;
     const core::SourceInfo source{
