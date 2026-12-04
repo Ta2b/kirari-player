@@ -124,8 +124,8 @@ constexpr std::array kPlayer{
     Entry{"Subtitles off", "Sous-titres désactivés"},
     Entry{"Subtitles refused ({}): {}", "Sous-titres refusés ({}) : {}"},
     Entry{"Subtitles: {}", "Sous-titres : {}"},
-    Entry{"TensorRT: one compute lane, not enough free video memory",
-          "TensorRT : une seule voie de calcul, mémoire vidéo libre insuffisante"},
+    Entry{"CUDA: one compute lane, not enough free video memory",
+          "CUDA : une seule voie de calcul, mémoire vidéo libre insuffisante"},
     Entry{"Thai", "Thaï"},
     Entry{"The display is on another graphics card than the one rendering: switch the laptop to dGPU only "
           "mode for G-SYNC and lower latency",

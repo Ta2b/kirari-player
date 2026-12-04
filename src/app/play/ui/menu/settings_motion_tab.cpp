@@ -70,7 +70,6 @@ std::string_view motion_precision_refusal(const PlaySettings& d, bool already_sm
   const bool gmfss = d.motion_engine == MotionEngine::Gmfss;
   if (d.motion_engine == MotionEngine::DistilDrba || d.motion_engine == MotionEngine::Rife || gmfss) {
     if (already_small) return i18n::tr("working resolution below 1080p");
-    if (gmfss && !d.experimental.rife_cuda_direct) return i18n::tr("GMFSS with Always use native CUDA only");
     return {};
   }
   return i18n::tr("RIFE, DistilDRBA or GMFSS only");

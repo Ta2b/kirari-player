@@ -29,10 +29,9 @@ void application_advanced(PlaySettings& d, FolderField& screenshots);
 bool reset_section(PlaySettings& draft, const std::filesystem::path& settings_dir);
 void statistics_page(PlaySettings& d);
 
-// Vidéo > Général : le préréglage, la sortie HDR, le moteur et la carte (engine_draft, native_cuda :
-// settings_engines.h).
+// Vidéo > Général : le préréglage, la sortie HDR, le moteur et la carte (engine_draft : settings_engines.h).
 void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
-                        std::optional<core::EngineId>& engine_draft, bool& native_cuda);
+                        std::optional<core::EngineId>& engine_draft);
 // Vidéo > Général > Avancé : la composition finale (filtre, débandage), below empilé dessous (la
 // calibration), et l'OLED à côté. Rend ce que rend below.
 bool display_section(PlaySettings& d, const SettingsChoices& choices, const std::function<bool()>& below);
