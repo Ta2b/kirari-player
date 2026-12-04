@@ -27,7 +27,8 @@ ModalRepaint::~ModalRepaint() {
 
 void ModalRepaint::exposed(bool live_resize) {
   // Une veille est appelée par le fil qui pousse l'événement : seul celui de la fenêtre repeint.
-  if (!live_resize || !armed_ || inside_ || stopped_ || std::this_thread::get_id() != owner_) return;
+  // Le fil d'abord : armed_ et les autres ne se lisent que sur le fil propriétaire.
+  if (std::this_thread::get_id() != owner_ || !live_resize || !armed_ || inside_ || stopped_) return;
   inside_ = true;
   stopped_ = !paint_();
   ++painted_;
