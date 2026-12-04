@@ -8,19 +8,65 @@
 
 namespace kirari::app::play {
 
+namespace {
+
+// Les champs d'une série, les mêmes pour une recherche et pour la liste des candidates.
+constexpr std::string_view kFields = "id idMal title{userPreferred} seasonYear episodes";
+constexpr int kAskSeconds = 10;
+
+int whole(std::string_view object, std::string_view key) {
+  const auto value = json_number(object, key);
+  return value && *value >= 1.0 && *value <= 1e9 ? static_cast<int>(*value) : 0;
+}
+
+std::expected<std::string, Refusal> ask(const std::string& body, const std::stop_token& stop) {
+  return query_https("https://graphql.anilist.co", body, kAskSeconds, stop);
+}
+
+}  // namespace
+
 std::string anilist_request(std::string_view search) {
   return std::format(
-      R"({{"query":"query($s:String){{Media(search:$s,type:ANIME){{idMal title{{userPreferred}}}}}}","variables":{{"s":{}}}}})",
-      json_quoted(search));
+      R"({{"query":"query($s:String){{Media(search:$s,type:ANIME){{{}}}}}","variables":{{"s":{}}}}})",
+      kFields, json_quoted(search));
 }
 
 std::optional<AniListSeries> anilist_series(std::string_view answer) {
   auto title = json_text(answer, "userPreferred");
   if (!title || title->empty()) return std::nullopt;
-  AniListSeries series{.title = std::move(*title)};
-  if (const auto id = json_number(answer, "idMal"); id && *id >= 1.0 && *id <= 1e9)
-    series.mal_id = static_cast<int>(*id);
+  AniListSeries series{.title = std::move(*title),
+                       .id = whole(answer, "id"),
+                       .year = whole(answer, "seasonYear"),
+                       .episodes = whole(answer, "episodes")};
+  if (const int mal = whole(answer, "idMal"); mal > 0) series.mal_id = mal;
   return series;
+}
+
+std::string anilist_candidates_request(std::string_view search) {
+  return std::format(
+      R"({{"query":"query($s:String){{Page(perPage:{}){{media(search:$s,type:ANIME){{{}}}}}}}","variables":{{"s":{}}}}})",
+      kCandidates, kFields, json_quoted(search));
+}
+
+std::vector<AniListSeries> anilist_candidates(std::string_view answer) {
+  // Chaque série de la liste est l'objet qui contient sa clé « idMal ».
+  std::vector<AniListSeries> out;
+  for (std::size_t at = answer.find("\"idMal\""); at != std::string_view::npos && out.size() < kCandidates;
+       at = answer.find("\"idMal\"", at + 1)) {
+    if (auto series = anilist_series(json_enclosing_object(answer, at)); series && series->id > 0)
+      out.push_back(std::move(*series));
+  }
+  return out;
+}
+
+std::expected<std::vector<AniListSeries>, Refusal> ask_candidates(std::string_view search,
+                                                                  const std::stop_token& stop) {
+  auto found = ask(anilist_candidates_request(search), stop);
+  if (!found) {
+    if (unknown_answer(found.error())) return std::vector<AniListSeries>();
+    return std::unexpected(found.error());
+  }
+  return anilist_candidates(*found);
 }
 
 bool unknown_answer(const Refusal& refusal) {
@@ -29,8 +75,7 @@ bool unknown_answer(const Refusal& refusal) {
 
 std::expected<std::optional<AniListSeries>, Refusal> ask_series(std::string_view search,
                                                                 const std::stop_token& stop) {
-  constexpr int kAskSeconds = 10;
-  auto found = query_https("https://graphql.anilist.co", anilist_request(search), kAskSeconds, stop);
+  auto found = ask(anilist_request(search), stop);
   if (!found) {
     if (unknown_answer(found.error())) return std::optional<AniListSeries>();
     return std::unexpected(found.error());

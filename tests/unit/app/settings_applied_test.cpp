@@ -226,6 +226,8 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"online_themes", [](PlaySettings& s) { s.online_themes = !s.online_themes; }},
       {"animethemes", [](PlaySettings& s) { s.animethemes = !s.animethemes; }},
       {"discord", [](PlaySettings& s) { s.discord = !s.discord; }},
+      {"anilist_list", [](PlaySettings& s) { s.anilist_list = !s.anilist_list; }},
+      {"mal_list", [](PlaySettings& s) { s.mal_list = !s.mal_list; }},
       {"update_mode", [](PlaySettings& s) { s.update_mode = UpdateMode::Never; }},
   };
   for (const auto& [name, change] : changes) {

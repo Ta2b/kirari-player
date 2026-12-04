@@ -482,6 +482,8 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.animethemes = wanted.animethemes;
   s.screenshot_dir = wanted.screenshot_dir;
   s.discord = wanted.discord;
+  s.anilist_list = wanted.anilist_list;
+  s.mal_list = wanted.mal_list;
   s.seek_previews = wanted.seek_previews;
   s.update_mode = wanted.update_mode;
   s.update_frequency = wanted.update_frequency;
