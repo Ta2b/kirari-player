@@ -1,6 +1,7 @@
 // Recherche des génériques en fond (theme_finder.h).
 #include "app/play/session/theme_finder.h"
 
+#include <chrono>
 #include <utility>
 
 #include "app/play/session/animethemes.h"
@@ -13,6 +14,10 @@
 
 namespace kirari::app::play {
 namespace {
+
+// L'attente de la série avant de demander AniSkip, avant la comparaison : au-delà, le réseau manque sans
+// doute, et la comparaison ne doit pas l'attendre.
+constexpr std::chrono::milliseconds kSeriesPatience{10'000};
 
 std::string span_text(const std::optional<ThemeRange>& range) {
   if (!range) return "rien";
@@ -63,7 +68,8 @@ bool complete(const EpisodeThemes& themes) {
 // --- Comparaison avec l'épisode voisin ---
 
 std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
-                                                  const std::filesystem::path& neighbour) {
+                                                  const std::filesystem::path& neighbour,
+                                                  const EpisodeThemes& known) {
   // Dans l'ordre où le spectateur en a besoin : les débuts d'abord, l'opening dit dès qu'il est trouvé
   // (publish) ; le milieu de cet épisode seulement s'il manque (opening joué tard) ; puis les fins ; le
   // milieu du voisin en dernier. Komi-san 01 : l'opening en un peu plus d'une minute au lieu de trois.
@@ -86,6 +92,7 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   };
   if (!pair.first.opening && !stop.stop_requested() && read_my_middle())
     complete_from_middle(pair, *mine, *theirs, *my_middle, true, stop);
+  fill(pair.first, known);
   publish(pair.first, true, false);
   if (auto tail = read_episode_tail(file_, *mine, stop, &late_frames_); !tail)
     return failed(tail.error(), file_);
@@ -123,36 +130,41 @@ void ThemeFinder::publish(const EpisodeThemes& themes, bool keep, bool finished)
 
 // --- En ligne, pour ce qui manque ---
 
-bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& themes) {
+bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& themes, bool animethemes,
+                                  std::optional<std::chrono::milliseconds> patience) {
   const std::optional<EpisodeName> name = series_ ? series_->name() : std::nullopt;
   if (!name) {
     log_channel("app")->info("génériques en ligne : pas de titre ni d'épisode lus dans le nom");
     return false;
   }
-  const std::string search = series_search(*name);
   // La série peut arriver tard : le réseau revenu en cours d'épisode (series_lookup.h).
-  const std::optional<AniListSeries> found = series_->wait(stop);
+  const std::optional<AniListSeries> found =
+      patience ? series_->wait_for(stop, *patience) : series_->wait(stop);
   if (stop.stop_requested()) return false;
   const std::optional<int> mal = found ? found->mal_id : std::nullopt;
   if (!mal) {
-    log_channel("app")->info("génériques en ligne : « {} » {}", search,
-                             found ? "sans identifiant MyAnimeList" : "inconnu d'AniList");
+    if (!patience)
+      log_channel("app")->info("génériques en ligne : « {} » {}", series_search(*name),
+                               found ? "sans identifiant MyAnimeList" : "inconnu d'AniList");
     return false;
   }
-  bool added = false;
-  if (sources_.aniskip) {
-    auto asked = ask_aniskip(*mal, name->episode, duration_us_, stop);
-    if (asked) {
-      log_channel("app")->info("AniSkip, {} épisode {} : opening {}, ending {}", search, name->episode,
-                               span_text(asked->opening), span_text(asked->ending));
-      added = fill(themes, *asked);
-    } else {
-      log_channel("app")->info("AniSkip : {}", asked.error().detail);
-    }
-  }
-  if (sources_.animethemes && !complete(themes) && !stop.stop_requested())
+  bool added = sources_.aniskip && !aniskip_asked_ && complete_from_aniskip(stop, *name, *mal, themes);
+  if (animethemes && !complete(themes) && !stop.stop_requested())
     added = complete_from_animethemes(stop, *mal, name->episode, themes) || added;
   return added;
+}
+
+bool ThemeFinder::complete_from_aniskip(const std::stop_token& stop, const EpisodeName& name, int mal_id,
+                                        EpisodeThemes& themes) {
+  aniskip_asked_ = true;
+  auto asked = ask_aniskip(mal_id, name.episode, duration_us_, stop);
+  if (!asked) {
+    log_channel("app")->info("AniSkip : {}", asked.error().detail);
+    return false;
+  }
+  log_channel("app")->info("AniSkip, {} épisode {} : opening {}, ending {}", series_search(name),
+                           name.episode, span_text(asked->opening), span_text(asked->ending));
+  return fill(themes, *asked);
 }
 
 bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal_id, int episode,
@@ -175,25 +187,44 @@ bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal
   return fill(themes, *found);
 }
 
+// AniSkip avant la comparaison : une requête répond en une seconde, là où la comparaison lit plusieurs
+// minutes de deux épisodes. La série n'est attendue que peu de temps ici ; sans réseau, la comparaison
+// passe d'abord et AniSkip est redemandé après, sans limite.
+bool ThemeFinder::ask_aniskip_first(const std::stop_token& stop, std::optional<EpisodeThemes>& themes) {
+  if (!sources_.aniskip || duration_us_ <= 0 || (themes && complete(*themes))) return false;
+  EpisodeThemes asked = themes.value_or(EpisodeThemes{});
+  if (!complete_online(stop, asked, false, kSeriesPatience)) return false;
+  themes = asked;
+  publish(asked, true, complete(asked));
+  return true;
+}
+
+// Ce que la mémoire et AniSkip n'ont pas donné, par la comparaison avec le voisin ; vrai si ajouté.
+bool ThemeFinder::compare_missing(const std::stop_token& stop, const std::filesystem::path& neighbour,
+                                  std::optional<EpisodeThemes>& themes) {
+  if ((themes && complete(*themes)) || stop.stop_requested()) return false;
+  const std::optional<EpisodeThemes> compared = compare(stop, neighbour, themes.value_or(EpisodeThemes{}));
+  if (!compared) return false;
+  EpisodeThemes merged = themes.value_or(EpisodeThemes{});
+  const bool added = fill(merged, *compared) || !themes;
+  themes = merged;
+  return added;
+}
+
 void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem::path> neighbour) {
   // Un épisode rouvert reprend ce qui a été gardé, même à moitié (la vidéo fermée avant la fin de la
   // recherche) : il est dit tout de suite, et seul ce qui manque se cherche encore.
   const std::optional<CachedThemes> cached = cached_search(store_, file_);
   std::optional<EpisodeThemes> themes = cached ? std::optional<EpisodeThemes>(cached->themes) : std::nullopt;
   if (themes) publish(*themes, false);
-  bool fresh = false;
-  if ((!cached || !cached->finished) && sources_.compare && neighbour && !stop.stop_requested()) {
-    if (const std::optional<EpisodeThemes> compared = compare(stop, *neighbour)) {
-      EpisodeThemes merged = themes.value_or(EpisodeThemes{});
-      fresh = fill(merged, *compared) || !themes;
-      themes = merged;
-    }
-  }
+  const bool unfinished = !cached || !cached->finished;
+  bool fresh = unfinished && ask_aniskip_first(stop, themes);
+  if (unfinished && sources_.compare && neighbour) fresh = compare_missing(stop, *neighbour, themes) || fresh;
   const bool online = sources_.aniskip || sources_.animethemes;
   if (online && duration_us_ > 0 && (!themes || !complete(*themes)) && !stop.stop_requested()) {
     EpisodeThemes completed = themes.value_or(EpisodeThemes{});
     // Une réponse vide n'est pas gardée : la base peut l'apprendre plus tard.
-    if (complete_online(stop, completed)) {
+    if (complete_online(stop, completed, sources_.animethemes, std::nullopt)) {
       themes = completed;
       fresh = true;
     }
