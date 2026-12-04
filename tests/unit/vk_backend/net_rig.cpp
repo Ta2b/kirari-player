@@ -76,7 +76,8 @@ void require_f16(const NetRig& rig) {
 
 std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower::Graph& graph,
                                                 std::span<const kirari::lower::NamedValue> inputs,
-                                                std::span<const net::KernelChoice> choices) {
+                                                std::span<const net::KernelChoice> choices,
+                                                std::chrono::nanoseconds timeout) {
   std::vector<net::KernelChoice> chosen(choices.begin(), choices.end());
   if (chosen.empty()) chosen = require_value(net::default_choices(graph, rig.target));
   net::Program program = require_value(net::lower(graph, chosen, rig.target));
@@ -105,7 +106,7 @@ std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower
   }
   Recording* recording = require_value(engine->recording(in_views, out_views));
   require_ok(rig.context->submit(*recording));
-  require_ok(rig.context->wait_on_host(recording->last_run()));
+  require_ok(rig.context->wait_on_host(recording->last_run(), timeout));
 
   std::vector<kirari::lower::Value> out;
   for (std::size_t k = 0; k < graph.outputs.size(); ++k) {

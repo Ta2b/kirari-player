@@ -1,0 +1,72 @@
+#version 450
+// Tenseurs Nchw de rang 1 à 8 (au-delà de la vue de rang 4 de net_tensor.glsl) : la sortie y, contiguë, de
+// dimensions dims ; chaque entrée lue à base + Σ coordonnée × pas, un pas par axe de y (0 : diffusé ; deux axes
+// de même pas : le dépliage d'un Gather d'indices affines ; pas permutés : Transpose). OP 0 copie a ; 1 Add,
+// 2 Sub, 3 Mul, 4 Div de a et b ; 5 et 6 Where d'une condition b constante (0 ou 1) entre a et la valeur
+// scalaire (5 : la valeur où b vaut 1, 6 : a où b vaut 1) ; 7 Greater, 8 Less, 9 GreaterOrEqual, 10 Equal de a et
+// b, rendus en 0 ou 1 (le Cast qui suit la comparaison). Une invocation par élément. Références :
+// lower/op_elementwise.cpp, op_shape.cpp (Transpose, Gather), op_logic.cpp (comparaisons, Where).
+#extension GL_GOOGLE_include_directive : require
+#include "net_tensor.glsl"
+
+layout(local_size_x = 256) in;
+
+layout(constant_id = 0) const uint TA = 0;
+layout(constant_id = 1) const uint TB = 0;
+layout(constant_id = 2) const uint TY = 0;
+layout(constant_id = 3) const uint OP = 0;
+
+KIRARI_NET_BUFFER(0, lhs, readonly)
+KIRARI_NET_BUFFER(1, rhs, readonly)
+KIRARI_NET_BUFFER(2, dst, writeonly)
+
+layout(push_constant) uniform Push {
+  uint rank;
+  uint base_a;
+  uint base_b;
+  float value;
+  uint dims[8];
+  int sa[8];
+  int sb[8];
+} pc;
+
+void main() {
+  uint count = 1u;
+  for (uint k = 0u; k < pc.rank; ++k) count *= pc.dims[k];
+  uint i = linear_invocation();
+  if (i >= count) return;
+  int ia = int(pc.base_a);
+  int ib = int(pc.base_b);
+  uint rest = i;
+  for (uint k = pc.rank; k-- > 0u;) {
+    int coord = int(rest % pc.dims[k]);
+    rest /= pc.dims[k];
+    ia += coord * pc.sa[k];
+    ib += coord * pc.sb[k];
+  }
+  float a = KIRARI_LOAD(lhs, TA, uint(ia));
+  float b = OP == 0u ? 0.0 : KIRARI_LOAD(rhs, TB, uint(ib));
+  float v = a;
+  if (OP == 1u) {
+    v = a + b;
+  } else if (OP == 2u) {
+    v = a - b;
+  } else if (OP == 3u) {
+    v = a * b;
+  } else if (OP == 4u) {
+    v = a / b;
+  } else if (OP == 5u) {
+    v = b != 0.0 ? pc.value : a;
+  } else if (OP == 6u) {
+    v = b != 0.0 ? a : pc.value;
+  } else if (OP == 7u) {
+    v = a > b ? 1.0 : 0.0;
+  } else if (OP == 8u) {
+    v = a < b ? 1.0 : 0.0;
+  } else if (OP == 9u) {
+    v = a >= b ? 1.0 : 0.0;
+  } else if (OP == 10u) {
+    v = a == b ? 1.0 : 0.0;
+  }
+  KIRARI_STORE(dst, TY, i, v)
+}
