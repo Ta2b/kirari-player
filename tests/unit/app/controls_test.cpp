@@ -2,6 +2,8 @@
 // volume, clics sur l'image, messages brefs et choix de recomposer l'interface.
 #include "app/play/ui/controls.h"
 
+#include <array>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -236,8 +238,19 @@ TEST_CASE("L'interface se recompose seulement quand elle change", "[app][control
   controls.framed(steady + kUiFrameUs, view, true);
   view.paused = true;
   CHECK(controls.needs_frame(steady + 2 * kUiFrameUs, view, false));
-  view.paused = false;
   controls.framed(steady + 2 * kUiFrameUs, view, true);
+  // En pause, l'icône posée, l'opening trouvé en fond paraît sur la barre sans attendre que la position
+  // bouge.
+  const std::int64_t still = steady + 2 * kUiFrameUs + kMorphUs;
+  controls.framed(still, view, true);
+  CHECK_FALSE(controls.needs_frame(still + kUiFrameUs, view, false));
+  const std::array<ChapterMark, 2> found{{{.start_us = 0}, {.start_us = 5 * kS, .title = "Opening"}}};
+  view.chapters = found;
+  CHECK(controls.needs_frame(still + kUiFrameUs, view, false));
+  controls.framed(still + kUiFrameUs, view, true);
+  CHECK_FALSE(controls.needs_frame(still + 2 * kUiFrameUs, view, false));
+  view.paused = false;
+  controls.framed(still + 2 * kUiFrameUs, view, true);
 
   const std::int64_t gone = kS + kHideAfterUs + kFadeUs;
   CHECK(controls.needs_frame(gone, view, false));  // une dernière fois pour l'ôter de l'écran

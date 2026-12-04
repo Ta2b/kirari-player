@@ -210,6 +210,7 @@ class Controls {
   std::optional<std::int64_t> framed_at_;
   std::int64_t framed_position_step_ = -1;
   bool framed_paused_ = false;
+  std::uint64_t framed_chapters_ = 0;  // empreinte des chapitres de la dernière image
   std::int64_t paused_changed_us_ =
       0;  // le dernier changement de pause vu par framed, pour la transformation
   bool drawn_ = false;
