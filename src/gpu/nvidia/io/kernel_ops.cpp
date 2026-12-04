@@ -482,7 +482,7 @@ namespace {
 std::expected<void*, Refusal> dense_address(const Tensor& tensor, std::size_t bytes) {
   if (tensor.handle == 0 || dense_tensor_bytes(tensor.type, tensor.shape) != bytes)
     return refuse(RefusalCode::ShapeInvalid, "copie hôte : taille du tenseur différente");
-  return reinterpret_cast<std::byte*>(tensor.handle) + tensor.offset;
+  return address(tensor);
 }
 
 }  // namespace
