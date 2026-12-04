@@ -27,7 +27,8 @@ inline constexpr std::int64_t kThemeAudioBytes = std::int64_t{12} << 20;
 
 // --- Questions et réponses (sans réseau) ---
 
-std::string animethemes_url(int mal_id);
+// Le corps JSON de la question GraphQL : les génériques de l'anime d'identifiant MyAnimeList mal_id.
+std::string animethemes_query(int mal_id);
 
 struct ThemeAudio {
   bool opening = true;   // OP, sinon ED
