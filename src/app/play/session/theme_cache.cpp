@@ -21,8 +21,13 @@ namespace {
 struct Entry {
   std::uintmax_t size = 0;
   EpisodeThemes themes;
+  bool finished = true;  // faux : une recherche encore en cours, ses manques notés -2 (kPending)
   std::string path;
 };
+
+// Un générique pas encore cherché (recherche interrompue), à distinguer de -1, cherché sans rien trouver. Une
+// version d'avant lit -2 comme -1.
+constexpr std::int64_t kPending = -2;
 
 std::optional<Entry> identify(const std::filesystem::path& file) {
   std::error_code error;
@@ -62,6 +67,7 @@ std::optional<Entry> parse_line(std::string_view line) {
   for (std::size_t i = 0; i < at.size(); ++i)
     if (!parse(fields[i + 1], at[i])) return std::nullopt;
   e.themes = EpisodeThemes{.opening = range_of(at[0], at[1]), .ending = range_of(at[2], at[3])};
+  e.finished = at[0] != kPending && at[2] != kPending;
   e.path = std::string(fields[5]);
   return e;
 }
@@ -82,21 +88,30 @@ std::mutex& writers() {
 
 }  // namespace
 
-std::optional<EpisodeThemes> cached_themes(const std::filesystem::path& store,
-                                           const std::filesystem::path& file) {
+std::optional<CachedThemes> cached_search(const std::filesystem::path& store,
+                                          const std::filesystem::path& file) {
   const auto wanted = identify(file);
   if (!wanted) return std::nullopt;
   const std::scoped_lock lock(writers());
   for (const Entry& e : load(store))
-    if (e.path == wanted->path && e.size == wanted->size) return e.themes;
+    if (e.path == wanted->path && e.size == wanted->size)
+      return CachedThemes{.themes = e.themes, .finished = e.finished};
   return std::nullopt;
 }
 
+std::optional<EpisodeThemes> cached_themes(const std::filesystem::path& store,
+                                           const std::filesystem::path& file) {
+  const auto found = cached_search(store, file);
+  return found ? std::optional<EpisodeThemes>(found->themes) : std::nullopt;
+}
+
 std::expected<void, Refusal> remember_themes(const std::filesystem::path& store,
-                                             const std::filesystem::path& file, const EpisodeThemes& themes) {
+                                             const std::filesystem::path& file, const EpisodeThemes& themes,
+                                             bool finished) {
   auto entry = identify(file);
   if (!entry) return refuse(RefusalCode::FileUnreadable, "vidéo introuvable : génériques non gardés");
   entry->themes = themes;
+  entry->finished = finished;
   const std::scoped_lock lock(writers());
   std::vector<Entry> entries = load(store);
   std::erase_if(entries, [&](const Entry& e) { return e.path == entry->path; });
@@ -104,13 +119,15 @@ std::expected<void, Refusal> remember_themes(const std::filesystem::path& store,
   if (entries.size() > kThemeEntries)
     entries.erase(entries.begin(), entries.begin() + static_cast<long>(entries.size() - kThemeEntries));
   std::string text;
-  const auto field = [](const std::optional<ThemeRange>& range, bool end) {
-    return range ? (end ? range->end_us : range->start_us) : -1;
-  };
-  for (const Entry& e : entries)
+  for (const Entry& e : entries) {
+    const std::int64_t none = e.finished ? -1 : kPending;
+    const auto field = [none](const std::optional<ThemeRange>& range, bool end) {
+      return range ? (end ? range->end_us : range->start_us) : none;
+    };
     text += std::format("{}\t{}\t{}\t{}\t{}\t{}\n", e.size, field(e.themes.opening, false),
                         field(e.themes.opening, true), field(e.themes.ending, false),
                         field(e.themes.ending, true), e.path);
+  }
   return core::write_text_atomically(store, text);
 }
 
