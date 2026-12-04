@@ -125,6 +125,8 @@ std::string trial_usage() {
          "  --rife-encode-all      measurement: fused RIFE encodes both images at every pass (same output)\n"
          "  --no-span-reuse        measurement: SPAN on every frame, held drawings included\n"
          "  --vk-no-matrix         tool: Vulkan as on a card without cooperative matrices (RX 6500)\n"
+         "  --vk-autotune          tool: Vulkan times every layer and rebuilds its networks instead of\n"
+         "                         taking the shipped tables of its GPU family (fills the tables)\n"
          "  --no-span-tiles        measurement: whole-frame SPAN only (--span-tiles-check: 1 in 24 tiled\n"
          "                         frames also computed whole and compared)\n"
          "  --rife-at-slot         measurement: each RIFE pass of a strong pair waits for the ring slot\n"

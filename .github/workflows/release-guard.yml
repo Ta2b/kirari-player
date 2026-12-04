@@ -12,6 +12,7 @@ name: Garde de release
 #   COMPLET de ci.yml sur main, sans dérogation pour Arch (C28-05) : les sanitizers sur tout le lecteur, le GCC d'Arch,
 #   clang-20 et les moteurs fusionnés ne sont que dans l'étendue complète. Le lancement courant, ou fait sur une
 #   branche dont le SHA est devenu celui de main par avance rapide, ne suffit pas ;
+# - une étiquette finale exige une table Vulkan relevée sous l'abaissement en cours (tools/ci/check-vk-presets.sh) ;
 # - une étiquette finale exige aussi les rapports des tests matériels du poste NVIDIA, Linux et Windows, joints à la
 #   release de l'étiquette (C28-02) : TensorRT, noyaux CUDA, NVDEC et FP8 ne tournent pas en CI
 #   (tools/release/hardware_report.py, docs/signature-des-releases.md), ou une dérogation écrite dont l'empreinte
@@ -62,6 +63,11 @@ jobs:
         run: |
           [ -s "tools/release/notes/$TAG.md" ] \
             || { echo "::error::tools/release/notes/$TAG.md manque ou est vide : une release finale a ses notes"; exit 1; }
+      # Une release finale sans table Vulkan à jour ferait mesurer chaque couche au premier lancement sur toute
+      # carte non NVIDIA (ADR 0018, réponse 3) ; la Release rapide ne passe pas par ici.
+      - name: Tables Vulkan
+        if: inputs.tag != '' && !contains(inputs.tag, '-') && !inputs.leger
+        run: tools/ci/check-vk-presets.sh
       - name: Clé de secours
         if: inputs.tag != '' && !inputs.leger
         env:

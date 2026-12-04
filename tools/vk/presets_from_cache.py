@@ -14,15 +14,20 @@ l'abaissement en cours (lues dans tune/autotune.cpp et net/lower.h), et écrit
 src/gpu/vulkan/backend/tune/presets.cpp : par famille, pilote et version des candidats, les trois meilleurs
 rangs de chaque signature de couche (tune/presets.h). Une signature tranchée différemment selon le modèle ou
 la résolution garde en tête le choix le plus fréquent (le premier dans l'ordre, à égalité), puis les autres
-par temps relatif moyen ; elle est signalée. Les lignes de la porte stricte (« |strict ») sont ignorées : la
-table sert aussi sous la porte, réduite aux candidats aux sommes en float.
+par temps relatif moyen ; elle est signalée. Les lignes de la porte stricte (« |strict », RIFE entre autres)
+comptent comme les autres : leurs rangs sont aux sommes en float, et la table sert sous la porte réduite à ces
+candidats (ranked_choices, tune/presets.h).
 
 Sur un appareil de la famille, un choix de la table n'est pas remesuré : sa sortie est vérifiée une
 fois contre le noyau direct. Une table d'une autre version des candidats ou de l'abaissement est ignorée par
 le lecteur : remesurer et régénérer après chaque changement de l'une ou de l'autre.
 
-Les caches relevés se rangent dans tools/vk/presets (à créer : le dépôt n'en garde aucun pour l'instant, et la
-table livrée est vide), nommés « <Famille>-<carte>-<n>.tsv » : sans --family, le script les relit tous, et une
+Un cache se relève par « kirari --vk-autotune » (TuneMode::Full : chaque couche mesurée, tables écartées, réseaux
+reconstruits) sur une carte de la famille, une lecture par réseau et taille de travail, avec un XDG_CACHE_HOME
+propre ; le fichier est <XDG_CACHE_HOME>/kirari/engines/vulkan/autotune.tsv. Chaque table garde le pilote et la carte du
+relevé (.driver_build, .cards), que le journal dit au démarrage.
+
+Les caches relevés se rangent dans tools/vk/presets, nommés « <Famille>-<carte>-<n>.tsv » : sans --family, le script les relit tous, et une
 nouvelle famille s'ajoute sans faire perdre les autres. Sans aucune source, il s'arrête en erreur plutôt que
 d'écrire une table vide par-dessus la table en place (C46-04) ; --allow-empty demande cette table vide.
 Un nom « <Famille>-<pilote>-<carte>-<n>.tsv » (pilote : radv, amd, nvidia) réserve la table à ce
@@ -109,10 +114,12 @@ class Layer:
         return [(c, mean[c]) for c in [best, *others][:RANKS]]
 
 
-def read_cache(path: pathlib.Path, wanted_set: str, lowering: int) -> tuple[dict, set[str], dict[str, int]]:
-    """Les couches par (version des candidats, signature), les cartes vues, et les lignes écartées par raison."""
+def read_cache(path: pathlib.Path, wanted_set: str, lowering: int) -> tuple[dict, set[str], set[str], dict[str, int]]:
+    """Les couches par (version des candidats, signature), les cartes et les pilotes vus, et les lignes écartées
+    par raison."""
     layers: dict[tuple[str, int], Layer] = collections.defaultdict(Layer)
     cards: set[str] = set()
+    drivers: set[str] = set()
     skipped: dict[str, int] = collections.Counter()
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         fields = line.split("\t")
@@ -120,9 +127,7 @@ def read_cache(path: pathlib.Path, wanted_set: str, lowering: int) -> tuple[dict
             print(f"{path}:{number} : ligne abîmée, ignorée", file=sys.stderr)
             continue
         key = fields[0]
-        if key.endswith("|strict"):
-            skipped["porte stricte"] += 1
-            continue
+        key = key.removesuffix("|strict")
         parts = key.rsplit("|", 2)
         if len(parts) != 3 or "|" not in parts[0]:
             print(f"{path}:{number} : clé illisible, ignorée", file=sys.stderr)
@@ -143,8 +148,9 @@ def read_cache(path: pathlib.Path, wanted_set: str, lowering: int) -> tuple[dict
             print(f"{path}:{number} : signature ou rangs illisibles, ignorés", file=sys.stderr)
             continue
         cards.add(prefix.split("|", 1)[0])
+        drivers.add(fields[3])
         layers[(cset, int(signature, 16))].add(ranking)
-    return layers, cards, skipped
+    return layers, cards, drivers, skipped
 
 
 DRIVERS = {"radv": "Radv", "amd": "AmdProprietary", "nvidia": "NvidiaProprietary"}
@@ -164,7 +170,7 @@ def entry_text(label: str, signature: int, layer: Layer) -> str:
     return f"    {{.signature = 0x{signature:016x}, .ranked = {{{{{ranks}}}}}}},"
 
 
-def render(merged: dict, sources: dict, wanted_set: str, lowering: int) -> str:
+def render(merged: dict, sources: dict, drivers: dict, wanted_set: str, lowering: int) -> str:
     """Le texte de presets.cpp ; merged : (famille, pilote, candidats) → signature → Layer."""
     keys = sorted(merged, key=str)
     name = {k: f"k{k[0]}{k[1] or ''}{k[2]}" for k in keys}
@@ -193,7 +199,8 @@ def render(merged: dict, sources: dict, wanted_set: str, lowering: int) -> str:
             family, driver, cset = key
             pinned = f".driver = DriverKind::{driver}, " if driver else ""
             out.append(f'      {{.family = GpuFamily::{family}, {pinned}.candidates = "{cset}", '
-                       f".lowering = {lowering}, .entries = {name[key]}}},")
+                       f".lowering = {lowering}, .entries = {name[key]}, "
+                       f'.driver_build = "{" ".join(sorted(drivers[key]))}", .cards = "{" ".join(sorted(sources[key]))}"}},')
         out.append("  }};")
     else:
         out.append("  static constexpr std::array<PresetTable, 0> kTables{};")
@@ -215,6 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     known = families()
     merged: dict[tuple, dict[int, Layer]] = {}
     sources: dict[tuple, set[str]] = collections.defaultdict(set)
+    drivers: dict[tuple, set[str]] = collections.defaultdict(set)
     sources_given = args.family or [(p.name, str(p)) for p in sorted(KEPT.glob("*.tsv"))]
     if not sources_given and not args.allow_empty:
         sys.exit(f"aucune source : pas de {KEPT}/*.tsv et pas de --family ; la table en place n'est pas touchée "
@@ -223,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
         family, driver = split_name(given)
         if family not in known or family in ("Unknown", "Software"):
             sys.exit(f"{family} : famille inconnue (family.h : {', '.join(sorted(known))})")
-        layers, cards, skipped = read_cache(pathlib.Path(cache), wanted_set, lowering)
+        layers, cards, seen, skipped = read_cache(pathlib.Path(cache), wanted_set, lowering)
         for why, count in sorted(skipped.items()):
             print(f"{cache} : {count} lignes ignorées ({why})", file=sys.stderr)
         for (cset, signature), layer in layers.items():
@@ -233,7 +241,8 @@ def main(argv: list[str] | None = None) -> int:
             for choice, values in layer.relative.items():
                 into.relative[choice].extend(values)
             sources[(family, driver, cset)] |= cards
-    args.out.write_text(render(merged, sources, wanted_set, lowering), encoding="utf-8")
+            drivers[(family, driver, cset)] |= seen
+    args.out.write_text(render(merged, sources, drivers, wanted_set, lowering), encoding="utf-8")
     print(f"{args.out} : {sum(len(t) for t in merged.values())} couches, {len(merged)} tables")
     return 0
 

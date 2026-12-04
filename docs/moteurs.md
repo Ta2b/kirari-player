@@ -49,8 +49,13 @@ mesure ABBA et une image identique au bit près.
 ## Vulkan
 
 Le graphe ONNX est abaissé en shaders GLSL (`src/lower`) : convolutions directes, Winograd et matrices
-coopératives (FP16 ; INT8 par tuiles ou produits dot4 pour un graphe Q/DQ INT8), choisies par un autotuner avec
-un cache par carte et pilote. Le FP8 est retiré partout (décembre 2026) : un ONNX à Q/DQ FP8 est refusé à la lecture.
+coopératives (FP16 ; INT8 par tuiles ou produits dot4 pour un graphe Q/DQ INT8), choisies sans mesure au
+chargement par les tables pré-réglées de la famille de la carte (`tune/presets.h`, tirées par
+`tools/vk/presets_from_cache.py` des caches de `tools/vk/presets/`), vérifiées contre le noyau direct puis par la
+porte de bout en bout ; une famille sans table mesure les trois rangs de la voisine, ou chaque couche sans
+voisine (aucune table n'est encore livrée). L'autotuner ne mesure que sur demande,
+`kirari --vk-autotune` (une lecture qui reconstruit les réseaux et remplit `autotune.tsv`, la source des tables) ;
+le journal dit au démarrage quelle table sert, avec le pilote et la carte du relevé. Le FP8 est retiré partout (décembre 2026) : un ONNX à Q/DQ FP8 est refusé à la lecture.
 Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), avec la référence CUDA entre parenthèses : SPAN b8f64 15,8 ms
 (natif 8,3 ms) ; RIFE 4.25 10,9 ms la paire (natif 3,8 ms), en FP16 aux sommes en float comme le natif, sous la
 porte stricte de l'autotuner ; fenêtre TemporalFix pleine taille 15,8 ms (TensorRT 7,1 ms). Jamais essayé sur une vraie carte AMD ou Intel. Le chantier « Vulkan au niveau du

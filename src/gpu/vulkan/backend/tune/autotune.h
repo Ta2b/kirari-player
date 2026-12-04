@@ -4,7 +4,8 @@
 // modèle et résolution, signature de la couche), table pré-réglée de la famille (tune/presets.h), table de la
 // famille voisine, puis le candidat par défaut. Par défaut (TuneMode::Tables), rien ne se chronomètre : un
 // choix de table ou par défaut est seulement vérifié contre le noyau direct, comme un choix du cache tranché
-// sous une autre version du pilote. Sur demande (TuneMode::Full), le reste se mesure : chaque candidat est
+// sous une autre version du pilote. Sur demande (TuneMode::Full, --vk-autotune), tout ce que le cache ne
+// connaît pas se mesure, sans les tables : chaque candidat est
 // sondé (une passe) puis, s'il n'est pas loin du plus rapide, chronométré seul, sur des entrées
 // pseudo-aléatoires, par requêtes d'horodatage : toutes ses passes (échauffement compris, plusieurs dispatchs
 // enchaînés chacune) dans une soumission, une estampille entre deux, et la médiane des passes comptées
@@ -79,7 +80,7 @@ constexpr std::uint32_t longer_repeats(std::uint32_t repeats) {
 // n'attend que la vérification des sorties. ShortList : comme Tables, sauf qu'une couche que seule la table
 // voisine connaît se tranche en mesurant ses trois rangs (et le noyau direct, référence des sorties), pas
 // tous les candidats : des secondes au lieu de minutes sur une carte inconnue. Full : l'autotuner entier, le
-// banc qui remplit les tables ; la table de la famille y sert encore, pas celle de la voisine.
+// banc qui remplit les tables ; aucune table n'y sert, pour que chaque couche reçoive ses rangs mesurés.
 enum class TuneMode : std::uint8_t { Tables, ShortList, Full };
 
 struct TunerOptions {
@@ -96,9 +97,9 @@ struct TunerOptions {
   // float (tout low_precision sauf coopmat_acc16) ne se mesurent pas. La porte les remplacerait par le noyau
   // de référence de leur couche : un Winograd FP16 refusé devenait un noyau direct trois fois plus lent.
   bool strict = false;
-  // Full tant que les tables livrées (tune/presets.cpp) sont vides : Tables prendrait partout le candidat par
-  // défaut, plus lent. Tables devient le défaut quand elles sont relevées sur les cartes de référence.
-  TuneMode mode = TuneMode::Full;
+  // Tables : rien ne se mesure au chargement. Full sur demande (--vk-autotune, kTrialVkAutotune) ; une
+  // famille sans table à elle prend ShortList ou Full (VulkanBackend::open).
+  TuneMode mode = TuneMode::Tables;
 };
 
 // Une mesure : le choix et sa médiane, en microsecondes par exécution du nœud.
