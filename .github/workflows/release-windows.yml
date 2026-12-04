@@ -1,33 +1,20 @@
 name: Release Windows
 
-# Le lecteur universel Windows (backend Vulkan) et son paquet TensorRT. Appelé par release.yml pour une étiquette v*
-# (la seule entrée des releases, qui publie ensuite le manifeste et la « latest ») ; lancé à la main sans étiquette, il
-# construit le même paquet en artefact (et TensorRT en artefact si l'entrée tensorrt est cochée). Lancé à la main avec
+# Le lecteur universel Windows (Vulkan et le module CUDA natif dans la même archive, ADR 0018 §2). Appelé par
+# release.yml pour une étiquette v* (la seule entrée des releases, qui publie ensuite le manifeste et la « latest ») ;
+# lancé à la main sans étiquette, il construit le même paquet en artefact. Lancé à la main avec
 # une étiquette, il reconstruit le paquet de cette étiquette au commit de l'étiquette (la garde refuse tout autre
 # commit) et le joint à sa release tant qu'elle n'est pas publiée.
 #
-# Le paquet TensorRT Windows (notre module, sans fichier de NVIDIA) vit dans la release
-# « trt-win-<empreinte de ses entrées> » (tools/release/trt-fingerprint.sh --windows), comme celui de Linux : il ne se
-# construit que quand l'empreinte change, ici même, en même temps que le paquet du lecteur, qui attend son index
-# pour empaqueter (A28-01, A28-17).
-# Pour une étiquette, le propriétaire du dépôt accepte les licences du kit CUDA et de TensorRT de NVIDIA en
-# poussant l'étiquette (décision de Tatoub : chaque release a un paquet TensorRT Windows et Linux).
-# Une erreur de construction de ce paquet bloque aussi une préversion. Si la construction aboutit mais que l'index
-# manque, une préversion avertit et une finale échoue.
+# Le module CUDA se compile ici avec le kit CUDA de NVIDIA (tools/deps/windows-cuda.ps1) : lancer ce workflow, c'est
+# accepter la licence du kit CUDA, ce que le propriétaire du dépôt fait en poussant l'étiquette. Plus de paquet ni
+# d'index de moteur à part.
 on:
   workflow_dispatch:
     inputs:
       tag:
         description: "Étiquette de la release où joindre le paquet (vide : artefact seulement)"
         required: false
-      tensorrt:
-        description: "Sans étiquette : construire aussi TensorRT en artefact (j'accepte les licences du kit CUDA et de TensorRT de NVIDIA)"
-        type: boolean
-        default: false
-      span_fp16:
-        description: "Sans étiquette, avec TensorRT et sans FP8 : qualifier les noyaux SPAN FP16 natifs (artefact seul)"
-        type: boolean
-        default: false
   workflow_call:
     inputs:
       tag:
@@ -66,195 +53,9 @@ jobs:
       tag: ${{ inputs.tag || '' }}
       leger: ${{ inputs.sans_tests == true }}
 
-  # L'empreinte Windows se calcule sous Linux : les fins de ligne d'une extraction Windows la changeraient.
-  trt-check:
-    name: Paquet TensorRT Windows publié ?
-    needs: [guard]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    outputs:
-      fp: ${{ steps.fp.outputs.fp }}
-      repo: ${{ steps.fp.outputs.repo }}
-      build: ${{ steps.fp.outputs.build }}
-      span-fp16: ${{ steps.fp.outputs.span-fp16 }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: fp
-        env:
-          GH_TOKEN: ${{ github.token }}
-          IN_TENSORRT: ${{ inputs.tensorrt }}
-          IN_SPAN_FP16: ${{ inputs.span_fp16 }}
-        run: |
-          source tools/release/versions.env
-          options=(--windows)
-          span_fp16=OFF
-          if [ "${IN_SPAN_FP16:-}" = true ]; then
-            if [ -n "$KIRARI_TAG" ] || [ "$IN_TENSORRT" != true ]; then
-              echo "::error::l'essai SPAN FP16 demande TensorRT, sans étiquette (qualification seule, sans FP8)"
-              exit 1
-            fi
-            span_fp16=ON
-            options+=(--span-fp16)
-          fi
-          fp="$(tools/release/trt-fingerprint.sh "${options[@]}")"
-          echo "fp=$fp" >>"$GITHUB_OUTPUT"
-          echo "repo=$KIRARI_RELEASE_REPO" >>"$GITHUB_OUTPUT"
-          echo "span-fp16=$span_fp16" >>"$GITHUB_OUTPUT"
-          build=false
-          if [ -n "$KIRARI_TAG" ]; then
-            gh release view "trt-win-$fp" -R "$KIRARI_RELEASE_REPO" --json assets -q '.assets[].name' 2>/dev/null \
-              | grep -qx engines-nvidia.lock || build=true
-          elif [ "$IN_TENSORRT" = true ]; then
-            build=true
-          fi
-          echo "build=$build" >>"$GITHUB_OUTPUT"
-          echo "empreinte TensorRT Windows : $fp ; construction : $build" | tee -a "$GITHUB_STEP_SUMMARY"
-
-  tensorrt:
-    name: TensorRT Windows (x64)
-    needs: [trt-check]
-    if: needs.trt-check.outputs.build == 'true'
-    runs-on: windows-2025
-    timeout-minutes: 120
-    # Un seul paquet TensorRT Windows à la fois, quelle que soit l'étiquette : deux étiquettes de même empreinte ne le
-    # construisent plus en même temps ; la seconde attend, puis voit le paquet de la première (B51-02).
-    concurrency:
-      group: trt-package-windows
-      cancel-in-progress: false
-    env:
-      KIRARI_VCPKG: C:\v
-      KIRARI_VCPKG_BUILDTREES: C:\vb
-      VCPKG_BINARY_SOURCES: "clear;files,C:\\vc,readwrite"
-      KIRARI_VCPKG_TRIPLET: x64-windows-release
-      # sccache sur disque, mis en cache d'un bloc (voir ci.yml) : le cache GitHub de sccache écrivait une entrée par
-      # objet dans le quota du dépôt.
-      SCCACHE_DIR: C:\sc
-      SCCACHE_CACHE_SIZE: 2G
-      KIRARI_COMPILER_LAUNCHER: sccache
-      FP: ${{ needs.trt-check.outputs.fp }}
-      KIRARI_RELEASE_REPO: ${{ needs.trt-check.outputs.repo }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Le contrôle du job trt-check date d'avant l'attente du verrou : le paquet a pu être publié entre-temps par une
-      # autre étiquette de même empreinte. Rien ne se reconstruit ni ne se réécrit alors (B51-02).
-      - name: Paquet publié depuis le contrôle ?
-        if: env.KIRARI_TAG != ''
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "trt-win-$FP" -R "$KIRARI_RELEASE_REPO" --json assets -q '.assets[].name' 2>/dev/null \
-             | grep -qx engines-nvidia.lock; then
-            echo "SKIP=1" >>"$GITHUB_ENV"
-            echo "paquet TensorRT Windows trt-win-$FP déjà publié : rien à construire" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-      # Le jeton d'écriture manque : échouer ici, pas après une à deux heures de construction (C51-12).
-      - name: Jeton de publication
-        if: env.SKIP != '1' && env.KIRARI_TAG != ''
-        shell: bash
-        env:
-          RELEASE_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
-        run: '[ -n "$RELEASE_TOKEN" ] || { echo "::error::secret AJP_RELEASE_TOKEN absent : pas de publication dans $KIRARI_RELEASE_REPO"; exit 1; }'
-      - id: runner-image
-        if: env.SKIP != '1'
-        shell: pwsh
-        run: '"image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT'
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: env.SKIP != '1'
-        with:
-          path: C:\vc
-          key: vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-${{ hashFiles('vcpkg.json', 'ports/**') }}
-          restore-keys: |
-            vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-
-      - name: vcpkg à la référence du manifeste
-        if: env.SKIP != '1'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path C:\vc | Out-Null
-          $baseline = (Get-Content vcpkg.json | ConvertFrom-Json).'builtin-baseline'
-          git clone -q https://github.com/microsoft/vcpkg $env:KIRARI_VCPKG
-          git -C $env:KIRARI_VCPKG checkout -q $baseline
-          & "$env:KIRARI_VCPKG/bootstrap-vcpkg.bat" -disableMetrics
-      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
-        if: env.SKIP != '1'
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        if: env.SKIP != '1'
-      - id: sccache
-        if: env.SKIP != '1'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: C:\sc
-          key: sccache-release-windows-trt-${{ steps.runner-image.outputs.image }}-${{ github.run_id }}
-          restore-keys: |
-            sccache-release-windows-trt-${{ steps.runner-image.outputs.image }}-
-            sccache-release-windows-trt-
-      - name: CUDA et TensorRT
-        if: env.SKIP != '1'
-        shell: pwsh
-        run: pwsh tools/deps/windows-tensorrt.ps1 "$env:RUNNER_TEMP/nvidia"
-      - name: Paquet TensorRT
-        if: env.SKIP != '1'
-        shell: pwsh
-        env:
-          IN_SPAN_FP16: ${{ needs.trt-check.outputs.span-fp16 }}
-          # Le module est chargé dans kirari.exe : signé comme lui (Add-Engine, sign.ps1) ; vide tant que le compte
-          # Trusted Signing n'existe pas (C51-10). sign.ps1 est dans l'empreinte du paquet.
-          AJP_TS_ENDPOINT: ${{ vars.AJP_TS_ENDPOINT }}
-          AJP_TS_ACCOUNT: ${{ vars.AJP_TS_ACCOUNT }}
-          AJP_TS_PROFILE: ${{ vars.AJP_TS_PROFILE }}
-          AZURE_TENANT_ID: ${{ secrets.AJP_AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AJP_AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AJP_AZURE_CLIENT_SECRET }}
-        run: |
-          $env:VCPKG_ROOT = $env:KIRARI_VCPKG
-          $env:KIRARI_WITH_CUDA = "ON"
-          # Le SPAN FP8 est dans le paquet par défaut (package-windows.ps1). Le FP16 natif sous MSVC demande
-          # encore une qualification : artefact seul, sans le FP8, jamais par défaut.
-          if ($env:IN_SPAN_FP16 -eq "ON") { $env:KIRARI_WITH_SPAN_FP16 = "ON"; $env:KIRARI_WITH_SPAN_FP8 = "OFF" }
-          # Les liens de l'index nomment la release fixe de l'empreinte, celle que lit le paquet du lecteur.
-          $env:KIRARI_RELEASE_TAG = "trt-win-$env:FP"
-          pwsh tools/release/package-windows.ps1 "$env:RUNNER_TEMP/package" -TensorRtOnly
-          if ($LASTEXITCODE -ne 0) { throw "paquet TensorRT" }
-          # Le contrôle refuse tout binaire NVIDIA dans l'archive et exige le constructeur exact dans le lock.
-          pwsh tools/release/attach-nvidia-windows.ps1 "$env:RUNNER_TEMP/package" "trt-win-$env:FP"
-          if ($LASTEXITCODE -ne 0) { throw "contrôle du paquet TensorRT" }
-      - name: Sauver sccache
-        if: always() && env.SKIP != '1' && steps.sccache.outcome == 'success'
-        shell: pwsh
-        run: sccache --stop-server; exit 0
-      - if: always() && env.SKIP != '1' && steps.sccache.outcome == 'success'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: C:\sc
-          key: ${{ steps.sccache.outputs.cache-primary-key }}
-      # Seulement l'archive du moteur (notre module) et son index : le contrôle
-      # d'attach-nvidia-windows.ps1 refuse une archive qui contient un fichier de NVIDIA.
-      - name: Publication dans trt-win-${{ env.FP }}
-        if: env.SKIP != '1' && env.KIRARI_TAG != ''
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
-        run: pwsh tools/release/attach-nvidia-windows.ps1 "$env:RUNNER_TEMP/package" "trt-win-$env:FP" -Publish
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: env.SKIP != '1'
-        continue-on-error: true
-        with:
-          retention-days: 7
-          name: kirari-engine-tensorrt-windows-x64-${{ env.FP }}
-          path: |
-            ${{ runner.temp }}/package/kirari-engine-tensorrt-windows-x64.tar.gz
-            ${{ runner.temp }}/package/engines-nvidia.lock
-
   package:
     name: Lecteur Windows (x64)
-    # En même temps que le paquet TensorRT, plus après lui : le lecteur se compile pendant que le module se compile et
-    # n'attend son index qu'au moment d'empaqueter (étape « Index TensorRT »). À la suite, les deux faisaient ~115 min.
-    needs: [trt-check]
-    if: ${{ !cancelled() && needs.trt-check.result == 'success' }}
+    needs: [guard]
     runs-on: windows-2025
     timeout-minutes: 180
     outputs:
@@ -271,8 +72,8 @@ jobs:
       SCCACHE_DIR: C:\sc
       SCCACHE_CACHE_SIZE: 2G
       KIRARI_COMPILER_LAUNCHER: sccache
-      FP: ${{ needs.trt-check.outputs.fp }}
-      KIRARI_RELEASE_REPO: ${{ needs.trt-check.outputs.repo }}
+      # Le module CUDA entre dans l'archive (package-windows.ps1 ; check-production-package.py l'exige).
+      KIRARI_WITH_CUDA: "ON"
     steps:
       # Le jeton d'écriture manque : échouer ici, pas après une heure de construction (B51-12).
       - name: Jeton de publication
@@ -315,8 +116,12 @@ jobs:
           restore-keys: |
             sccache-release-windows-${{ steps.runner-image.outputs.image }}-
             sccache-release-windows-
-      # AMD et Intel passent par Vulkan (docs/moteurs.md). La compilation seule d'abord : l'étape Paquet la reprend
-      # sans rien recompiler, une fois l'index TensorRT en main.
+      # Le kit CUDA de construction du module (nvcc, cudart statique) : il ne sort pas du runner.
+      - name: CUDA
+        shell: pwsh
+        run: pwsh tools/deps/windows-cuda.ps1 "$env:RUNNER_TEMP/nvidia"
+      # AMD et Intel passent par Vulkan, NVIDIA par le module CUDA (docs/moteurs.md). La compilation seule d'abord :
+      # le cache de vcpkg se sauve dès qu'elle a configuré, l'étape Paquet la reprend sans rien recompiler.
       - name: Construction
         shell: pwsh
         env:
@@ -333,28 +138,6 @@ jobs:
         with:
           path: C:\vc
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
-      # L'index du paquet TensorRT Windows, attendu tant que le job tensorrt de ce lancement le construit, puis pris avec
-      # le jeton du workflow, qui ne fait que lire : le jeton d'écriture ne sert qu'à « Joindre » (A28-08). Un paquet
-      # joint à l'étiquette elle-même reste lu en second. Un échec du job tensorrt arrête le lecteur, comme avant.
-      - name: Index TensorRT
-        if: env.KIRARI_TAG != ''
-        timeout-minutes: 130
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TRT_BUILD: ${{ needs.trt-check.outputs.build }}
-        run: |
-          [ "$TRT_BUILD" != true ] || tools/ci/wait-job.sh 'TensorRT Windows (x64)'
-          if gh release download "trt-win-$FP" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP" \
-             || gh release download "$KIRARI_TAG" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP"; then
-            python tools/release/check-vendor.py --lock-only windows "$RUNNER_TEMP/engines-nvidia.lock"
-            echo "KIRARI_ENGINES_LOCK=$RUNNER_TEMP/engines-nvidia.lock" >>"$GITHUB_ENV"
-          elif [[ "$KIRARI_TAG" == *-* ]]; then
-            echo "::warning::pas de paquet TensorRT Windows pour l'empreinte $FP : préversion publiée sans lui"
-          else
-            echo "::error::pas de paquet TensorRT Windows pour l'empreinte $FP : une release finale en a toujours un (A28-01)"
-            exit 1
-          fi
       - name: Paquet
         id: package
         shell: pwsh
@@ -371,8 +154,7 @@ jobs:
         # msvc-dev-cmd pose le vcpkg de Visual Studio : le nôtre, à la référence du manifeste.
         run: |
           $env:VCPKG_ROOT = $env:KIRARI_VCPKG
-          # Les liens d'engines.lock visent la release de cette étiquette : sans elle, le script
-          # prend v<version du projet>, une release qui n'existe pas.
+          # Le suffixe de préversion du binaire vient de l'étiquette (A26-04).
           if ($env:KIRARI_TAG) { $env:KIRARI_RELEASE_TAG = $env:KIRARI_TAG }
           pwsh tools/release/package-windows.ps1 "$env:RUNNER_TEMP/package"
           if ($LASTEXITCODE -ne 0) { throw "paquet" }

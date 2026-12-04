@@ -14,7 +14,7 @@ jobs:
     # clang-format-20, glslc et spirv-tools viennent de l'image des tâches Linux (tools/ci/image, ci-image.yml) : leur
     # « apt-get install » prenait 7 min au lancement 46720185361.
     container:
-      image: ghcr.io/ta2b/kirari-ci:15f7b57b3abf
+      image: ghcr.io/ta2b/kirari-ci:9edcb293890f
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -51,7 +51,7 @@ jobs:
         run: tools/ci/test-ci-scripts.sh
       - name: Mesure citée pour src/gpu et src/kernels
         run: tools/ci/check-pr-mesure.sh
-      # La liste blanche des archives de moteur sous Windows, essayée comme celle de Linux (C28-12). pwsh est sur l'image.
+      # Les importations du module CUDA livré sous Windows (C28-12). pwsh est sur l'image.
       - name: Scripts de publication de Windows
         shell: pwsh
         run: ./tools/release/test-windows-scripts.ps1

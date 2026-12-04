@@ -25,9 +25,8 @@ carte, actions épinglées par SHA, CodeQL.
 
 - **un vrai GPU** : la CI n'a que lavapipe. Tout changement de chaîne (agrandissement, interpolation, grade)
   se regarde sur une vraie carte, en lecture et en export ;
-- **TensorRT** : les tests qui construisent des moteurs ne tournent que sur un poste NVIDIA
-  (`linux-prefix-cuda`). Un changement de `src/core`, `src/gpu`, `src/kernels` ou `src/prepare` change
-  l'empreinte du module (`tools/release/trt-fingerprint.sh`) ;
+- **CUDA** : les tests des noyaux natifs (`ctest -L parite`) ne tournent que sur un poste NVIDIA
+  (`linux-prefix-cuda`) ; le module CUDA est livré dans l'archive et reconstruit à chaque version ;
 - **l'HDR** : sortie PQ sur un écran HDR réel, Windows et KDE ;
 - **les performances** : temps par image et images perdues (`--stats=FICHIER`), avant et après ;
 - **l'ouverture des anciens fichiers** : `play.toml` et `user.toml` d'une version précédente doivent

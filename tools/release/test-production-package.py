@@ -10,8 +10,6 @@ import unittest
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-TRT_VERSION = next(line.split("=", 1)[1] for line in (HERE / "versions.env").read_text().splitlines()
-                   if line.startswith("TENSORRT_LIBS_VERSION="))
 PUBLIC = {
     "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
     "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
@@ -40,6 +38,7 @@ class ProductionTests(unittest.TestCase):
     def stage(self, root, platform):
         ext = "so" if platform == "linux" else "dll"
         (root / f"kirari_backend_vulkan.{ext}").write_bytes(b"module")
+        (root / f"kirari_backend_tensorrt.{ext}").write_bytes(b"module CUDA")
         if platform == "windows":
             (root / "spdlog.dll").write_bytes(b"vcpkg")
         for name in PUBLIC:
@@ -165,34 +164,17 @@ class ProductionTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn("rife_v4.26.onnx", result.stderr)
 
-    def test_vendor_index_refuses_unlisted_onnx_even_from_vendor_host(self):
+    def test_cuda_module_required_unless_said(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "engines.lock"
-            reference = (HERE / "nvidia-vendor/tensorrt-linux-x64.lock").read_text()
-            path.write_text('version = 1\n[[engine]]\nid = "tensorrt"\nplatform = "linux"\n'
-                            'url = "https://github.com/o/r/releases/download/v1/m.tar.gz"\n' +
-                            f'version = "{TRT_VERSION}"\n' + reference +
-                            '\n[[vendor_file]]\nid = "tensorrt"\nplatform = "linux"\n'
-                            'url = "https://pypi.nvidia.com/unused.whl"\nname = "rife_v4.26.onnx"\n')
-            result = subprocess.run([sys.executable, str(HERE / "check-vendor.py"), "--release-lock", "o/r", str(path)],
-                                    capture_output=True, text=True)
+            root = Path(tmp)
+            self.stage(root, "linux")
+            (root / "kirari_backend_tensorrt.so").unlink()
+            result = self.check("--stage", root)
             self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertIn("inventaire NVIDIA", result.stderr)
-
-    def test_index_refuses_nonproduction_engine_ids_and_platforms(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "engines.lock"
-            engine = ('[[engine]]\nid = "{}"\nplatform = "{}"\nurl = "https://github.com/o/r/releases/download/v1/m.tar.gz"\n'
-                      + f'version = "{TRT_VERSION}"\n')
-            valid = 'version = 1\n' + engine.format("tensorrt", "linux") + (HERE / "nvidia-vendor/tensorrt-linux-x64.lock").read_text()
-            for entry in (engine.format("vulkan", "linux"), engine.format("triton", "linux"), engine.format("tensorrt", "macos"),
-                          '[[vendor_file]]\nid = "vulkan"\nplatform = "linux"\nurl = "https://pypi.nvidia.com/unused.whl"\nname = "bad"\n',
-                          '[[vendor_file]]\nid = "triton"\nplatform = "linux"\nurl = "https://pypi.nvidia.com/unused.whl"\nname = "bad"\n'):
-                with self.subTest(entry=entry):
-                    path.write_text(valid + "\n" + entry)
-                    result = subprocess.run([sys.executable, str(HERE / "check-vendor.py"), "--release-lock", "o/r", str(path)],
-                                            capture_output=True, text=True)
-                    self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("kirari_backend_tensorrt.so", result.stderr)
+            result = subprocess.run([sys.executable, str(HERE / "check-production-package.py"), "--stage", str(root),
+                                     "linux", "--without-cuda"], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_fetch_production_keeps_research_pins_out_of_package(self):
         if os.name != "posix":
