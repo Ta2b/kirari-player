@@ -82,6 +82,11 @@ constexpr std::array kSettingsPages{
     Entry{"Audio language", "Langue audio"},
     Entry{"Auto (after SPAN above 1080p or from ×3)", "Auto (après SPAN au-dessus de 1080p ou dès ×3)"},
     Entry{"Auto (from the display)", "Auto (selon l'écran)"},
+    Entry{"Reduce animations", "Réduire les animations"},
+    Entry{"Menus, the bar and the cards appear and go at once, without fading or sliding. Recommended: off, "
+          "unless motion on screen bothers you.",
+          "Les menus, la barre et les cartes paraissent et s'en vont d'un coup, sans fondu ni glissement. "
+          "Recommandé : désactivé, sauf si le mouvement à l'écran vous gêne."},
     Entry{"Accent colour", "Couleur d'accent"},
     Entry{"Colour of the progress bar, of checked boxes and of chosen items. Green, amber and red stay for "
           "recommended choices, warnings and errors. Recommended: Cyan, the colour of the logo.",

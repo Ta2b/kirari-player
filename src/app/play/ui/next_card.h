@@ -32,8 +32,16 @@ struct NextCardResult {
   bool dismissed = false;  // « Watch credits »
 };
 
-// bottom : le bas de la carte, en pixels ; right : son bord droit.
-NextCardResult draw_next_card(const NextCardView& card, float right, float bottom, float s,
+// Où et comment la poser : right et bottom, ses bords en pixels ; alpha pendant son apparition ; inputs
+// faux pendant qu'elle disparaît (ses boutons ne répondent plus).
+struct NextCardPlace {
+  float right = 0.0F;
+  float bottom = 0.0F;
+  float scale = 1.0F;
+  float alpha = 1.0F;
+  bool inputs = true;
+};
+NextCardResult draw_next_card(const NextCardView& card, const NextCardPlace& place,
                               std::vector<Input>& actions);
 
 }  // namespace kirari::app::play

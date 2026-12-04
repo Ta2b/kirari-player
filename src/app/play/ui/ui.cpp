@@ -256,6 +256,7 @@ bool PlayerUi::over_ui() const {
 }
 
 void PlayerUi::begin_frame(std::int64_t now_us) {
+  set_reduced_motion(running_.reduce_motion);
   ImGuiIO& io = ImGui::GetIO();
   int width = 0;
   int height = 0;
@@ -463,6 +464,11 @@ std::string themes_note(std::span<const ChapterMark> chapters, std::int64_t dura
 
 }  // namespace
 
+bool PlayerUi::redraw_asked(std::int64_t now_us) const {
+  const bool tooltip_due = hover_waiting_ && now_us - last_input_us_ < kTooltipWindowUs;
+  return input_pending_ || settle_ > 0 || tooltip_due || pending_pause_us_ != 0 || panel_.animating();
+}
+
 UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions) {
   const bool hide_cursor = controls_.cursor_hidden(now_us, view.paused);
   if (hide_cursor != cursor_hidden_) {
@@ -486,9 +492,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   const bool offer_due =
       skip_.follow(now_us, view, skip_choice, controls_.shown(now_us, view.paused), actions);
   if (input_pending_) last_input_us_ = now_us;
-  const bool tooltip_due = hover_waiting_ && now_us - last_input_us_ < kTooltipWindowUs;
-  if (!offer_due && !controls_.needs_frame(
-                        now_us, view, input_pending_ || settle_ > 0 || tooltip_due || pending_pause_us_ != 0))
+  if (!offer_due && !controls_.needs_frame(now_us, view, redraw_asked(now_us)))
     return UiFrame{.draw = draw_, .changed = false, .serial = serial_, .bottom = bottom_, .top = top_};
   settle_ = input_pending_ ? kSettleFrames : std::max(settle_ - 1, 0);
   input_pending_ = false;

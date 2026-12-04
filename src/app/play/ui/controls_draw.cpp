@@ -294,30 +294,41 @@ struct Pills {
   bool shown = false;    // l'interface se dessine, même barre cachée
 };
 Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& look, ImVec2 screen, float s,
-                 float opacity, std::vector<Input>& actions) {
+                 float opacity, std::int64_t now_us, std::vector<Input>& actions) {
   // Le menu des paramètres ouvert couvre la place des pilules : elles attendent sa fermeture.
   if (look.keep_visible) return {};
   const float top = screen.y - controls_height(s);
   bool pressed = false;
-  if (!controls.next_dismissed(look.next_episode) && next_card_due(view, look.next_episode)) {
+  // La carte glisse depuis la droite en paraissant, et repart de même (« Watch credits », fin du générique).
+  Appear& card_motion = controls.next_card_motion();
+  const bool due = !controls.next_dismissed(look.next_episode) && next_card_due(view, look.next_episode);
+  card_motion.follow(due, now_us);
+  if (const float card_shown = card_motion.amount(now_us); card_shown > 0.0F) {
     NextCardView card{.title = look.next_episode, .image = look.next_image};
     if (!look.next_title.empty())
       card.starts_in_us = std::max<std::int64_t>(view.duration_us - view.position_us, 0);
-    const NextCardResult result = draw_next_card(card, screen.x - kPad * s, top - 8.0F * s, s, actions);
+    const float right = screen.x - kPad * s + (1.0F - card_shown) * 24.0F * s;
+    const NextCardResult result = draw_next_card(
+        card, {.right = right, .bottom = top - 8.0F * s, .scale = s, .alpha = card_shown, .inputs = due},
+        actions);
     if (result.dismissed) controls.dismiss_next(look.next_episode);
     return {.hovered = result.hovered, .shown = true};
   }
   // « Passer l'opening » : avec la barre, seul les premières secondes du générique (UiLook::skip_offer), ou
-  // plein pendant le délai du passage automatique.
+  // plein pendant le délai du passage automatique. Il monte de quelques points en paraissant.
   const bool counting = look.skip_countdown >= 0.0F;
   const float shown = counting ? 1.0F : std::max(opacity, look.skip_offer);
+  Appear& pill = controls.skip_motion();
+  pill.follow(look.skip_visible && shown > 0.0F, now_us);
   if (!look.skip_visible || shown <= 0.0F) return {};
+  const float rise = pill.amount(now_us);
   const auto here = chapter_at(view.chapters, view.position_us);
   const ChapterKind kind = here ? chapter_kind(view.chapters[*here]) : ChapterKind::Other;
   const char* label = kind == ChapterKind::Opening  ? i18n::tr("Skip opening")
                       : kind == ChapterKind::Ending ? i18n::tr("Skip ending")
                                                     : i18n::tr("Skip credits");
-  const bool hovered = pill_button("##passer", label, screen.x, top, s, shown, pressed, look.skip_countdown);
+  const bool hovered = pill_button("##passer", label, screen.x, top + (1.0F - rise) * 8.0F * s, s,
+                                   shown * rise, pressed, look.skip_countdown);
   if (pressed) actions.emplace_back(SkipCredits{});
   return {.hovered = hovered, .shown = look.skip_offer > 0.0F || counting};
 }
@@ -583,7 +594,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     ImGui::End();
     ImGui::PopStyleVar();
   }
-  const Pills pills = draw_pills(controls, view, look, {width, height}, s, opacity, actions);
+  const Pills pills = draw_pills(controls, view, look, {width, height}, s, opacity, now_us, actions);
   held |= pills.hovered;
   controls.set_held(held);
   draw_toast(controls, width, height, opacity > 0.0F ? controls_height(s) : 0.0F, s, now_us, view.toast_slot);

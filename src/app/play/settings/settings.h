@@ -143,6 +143,7 @@ struct PlaySettings : ChainSettings {
   // plus grande sur un grand écran que Linux laisse à 100 %. Prise en direct.
   int ui_scale = 0;
   AccentColor accent = AccentColor::Cyan;  // en direct
+  bool reduce_motion = false;  // « Réduire les animations » : fondus et glissements instantanés (motion.h)
   // Le dossier où s'installent les moteurs téléchargés (TensorRT) et leurs téléchargements ; vide : le
   // dossier des données de l'utilisateur. Le changer relance le lecteur ; les moteurs déjà installés ne
   // sont pas déplacés.
