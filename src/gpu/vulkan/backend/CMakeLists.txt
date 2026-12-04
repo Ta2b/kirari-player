@@ -12,6 +12,7 @@ kirari_add_module(vk_backend
     device/family.cpp
     io/host_tensor.cpp
     io/frames.cpp
+    io/gmfss.cpp
     io/image.cpp
     io/kernel_ops.cpp
     io/ring.cpp

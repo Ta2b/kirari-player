@@ -39,6 +39,7 @@ kirari_add_unit_tests(vk_backend
     span8_test.cpp
     net_sums_test.cpp
     drba_fused_chain_test.cpp
+    gmfss_ops_test.cpp
     rife_fused_chain_test.cpp
     tfix_fused_chain_test.cpp
     rife_fused_test.cpp

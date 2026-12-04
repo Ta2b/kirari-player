@@ -55,6 +55,7 @@
 #include "app/play/ui/menu/chain_choices.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "audio/devices.h"
+#include "chain/plan/gmfss_engine.h"
 #include "chain/plan/model_choice.h"
 #include "core/clock.h"
 #include "core/engines.h"
@@ -154,10 +155,11 @@ bool native_span_here(const HomeScreen& h, bool tensorrt) {
          span_native_presumed(gpu.name);
 }
 
-// Le moteur effectif n'est connu qu'à l'ouverture. Vérifier les fichiers seulement si TensorRT est choisi.
+// Le moteur effectif n'est connu qu'à l'ouverture : celui que la règle du plan présume (gmfss_engine.h).
 bool home_gmfss_supported(const HomeState& st, const SpanFp8Facts& facts) {
-  return facts.tensorrt_present && facts.vendor == GpuVendor::Nvidia &&
-         chosen(st.engines, core::EngineId::TensorRt);
+  return gmfss_runs_on(gmfss_engine({.vendor = facts.vendor,
+                                     .tensorrt_present = facts.tensorrt_present,
+                                     .tensorrt_chosen = chosen(st.engines, core::EngineId::TensorRt)}));
 }
 
 // Ce que le menu propose sans vidéo ouverte : les modèles et les moteurs du poste, la source type.

@@ -18,6 +18,7 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/chain_labels.h"
 #include "chain/plan/chain_shape.h"
+#include "chain/plan/gmfss_engine.h"
 #include "chain/plan/interp_retired.h"
 #include "chain/plan/model_choice.h"
 #include "prepare/onnx_build.h"
@@ -42,6 +43,37 @@ TEST_CASE("play.toml : GMFSS union, et le demi-flot retiré", "[app][settings][g
   const auto settings = format_settings(*old);
   for (const std::string_view key : {"gmfss_motion", "gmfss_light", "gmfss_compose", "gmfss_key_floor"})
     CHECK(settings.find(key) == std::string::npos);
+}
+
+TEST_CASE("GMFSS : le moteur Vulkan hors d'une NVIDIA avec TensorRT", "[app][gmfss]") {
+  for (const GpuVendor vendor : {GpuVendor::Amd, GpuVendor::Intel, GpuVendor::Other}) {
+    const GmfssTarget target{.vendor = vendor, .tensorrt_present = true, .tensorrt_chosen = true};
+    CHECK(gmfss_engine(target) == core::EngineId::Vulkan);
+    CHECK(gmfss_runs_on(gmfss_engine(target)));
+  }
+  // Une NVIDIA sans le module, ou qui ne l'a pas choisi : Vulkan aussi.
+  CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .tensorrt_present = false, .tensorrt_chosen = true}) ==
+        core::EngineId::Vulkan);
+  CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .tensorrt_present = true, .tensorrt_chosen = false}) ==
+        core::EngineId::Vulkan);
+  CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .tensorrt_present = true, .tensorrt_chosen = true}) ==
+        core::EngineId::TensorRt);
+  CHECK(gmfss_runs_on(core::EngineId::TensorRt));
+}
+
+TEST_CASE("play.toml v2 qui nomme GMFSS : relu tel quel, quel que soit le moteur", "[app][settings][gmfss]") {
+  // Un fichier écrit sous TensorRT (CUDA natif toujours) relu sur une carte sans NVIDIA : GMFSS reste
+  // demandé, le moteur ouvert décide (chain_gmfss.cpp ignore CUDA natif hors de TensorRT).
+  const auto old = parse_settings(
+      "version = 2\n[video]\nalways_native_cuda = true\n[interpolation]\nengine = \"gmfss_union\"\nfactor = "
+      "2\n");
+  REQUIRE(old);
+  CHECK(old->motion_engine == MotionEngine::Gmfss);
+  CHECK(old->experimental.rife_cuda_direct);
+  CHECK(gmfss_wanted(*old) == GmfssUse::Only);
+  const auto again = parse_settings(format_settings(*old));
+  REQUIRE(again);
+  CHECK(again->motion_engine == MotionEngine::Gmfss);
 }
 
 TEST_CASE("GMFSS : la paire et la fusion trouvées ensemble", "[app][gmfss]") {
