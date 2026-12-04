@@ -147,7 +147,7 @@ PlaySettings with_language(PlaySettings wanted) {
   return wanted;
 }
 
-// Le SPAN natif présumé comme le FP8, sur une RTX 40 ou 50 avec le module TensorRT : il offre le cran
+// Le SPAN natif présumé, sur une RTX 30, 40 ou 50 avec le module TensorRT : il offre le cran
 // Qualité ; le moteur le confirme à l'ouverture d'une vidéo.
 bool native_span_here(const HomeScreen& h, bool tensorrt) {
   const GpuFacts gpu = gpu_facts(h.screen);
