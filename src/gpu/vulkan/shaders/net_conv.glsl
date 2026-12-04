@@ -11,7 +11,7 @@
 // fp16 de calcul) : poids float16, produits en f16vec4 sommés par paquets de 16 canaux, puis
 // ajoutés en float. Une entrée float16 en Nhwc16 sans groupes (VEC) se lit par uvec4, huit
 // canaux d'un pixel par lecture. IN_Q et OUT_Q : arrondi de l'entrée et du résultat
-// (ConvAttrs::in_quant et out_quant ; > 0 grille FP8 E4M3, < 0 grille INT8, net_quant).
+// (ConvAttrs::in_quant et out_quant ; > 0 grille INT8 de cette échelle, net_quant).
 // Sortie float16 en Nhwc16 (WIDE) : un quad par écriture de 8 octets, deux quads voisins par une de 16 en fp16
 // empaqueté (les lignes des épilogues CUDA) ; même conversion que to_half, donc les mêmes bits.
 // Référence : lower/op_window.cpp (eval_conv).
@@ -25,7 +25,7 @@ layout(local_size_x_id = 31) in;
 
 #include "net_conv_consts.glsl"
 
-// L'entrée de la Conv telle que la lit le FP8 ou l'INT8 (ConvAttrs::in_quant) ; la porte relit x brut.
+// L'entrée de la Conv telle que la lit l'INT8 (ConvAttrs::in_quant) ; la porte relit x brut.
 float quant_in(float v) {
   return net_quant(v, IN_Q);
 }

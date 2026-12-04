@@ -114,7 +114,7 @@ class KernelRunner {
   // débande, KernelOps::debands_on_ingest).
   Done deband_into(Recorder& recorder, const TensorView& in, const TensorView& out);
   // Le plus grand |valeur| de la fenêtre area de tous les plans de t, cumulé (atomicMax, motif de float) dans
-  // le mot slot de result, sans remise à zéro : la calibration du SPAN FP8 (nets/span/derive.cpp).
+  // le mot slot de result, sans remise à zéro : la calibration d'un réseau quantifié.
   Done tensor_peak(Recorder& recorder, const TensorView& t, const kernels::Window& area,
                    const BufferView& result, std::uint32_t slot);
 

@@ -265,17 +265,12 @@ Done VkContext::create_device(const CreateOptions& options) {
     enabled_extensions.emplace_back(name);
   };
   if (matrix) add_extension(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME);
-  // Les matrices coopératives FP8 (RDNA 4), avec leurs tuiles : noyau net_conv_coopmat_fp8.glsl.
-  const bool float8 = matrix && available.float8_matrix && has_extension(present, kShaderFloat8ExtensionName);
-  if (float8) add_extension(kShaderFloat8ExtensionName);
   // Le budget mémoire du pilote (device_limits) : l'extension n'a ni feature ni structure.
   if (has_extension(present, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME))
     add_extension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
-  ShaderFloat8Features float8_features{
-      .pNext = nullptr, .shaderFloat8 = VK_TRUE, .shaderFloat8CooperativeMatrix = VK_TRUE};
   VkPhysicalDeviceCooperativeMatrixFeaturesKHR matrix_features{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR,
-      .pNext = float8 ? static_cast<void*>(&float8_features) : nullptr,
+      .pNext = nullptr,
       .cooperativeMatrix = VK_TRUE};
   void* const extension_chain = matrix ? static_cast<void*>(&matrix_features) : nullptr;
   VkPhysicalDeviceVulkan13Features v13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,

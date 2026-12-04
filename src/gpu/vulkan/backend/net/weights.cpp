@@ -127,8 +127,8 @@ std::vector<std::byte> matrix_weights_tiled(const lower::Tensor& w, std::uint32_
   return out;
 }
 
-std::vector<std::byte> matrix_weights_fp8(const lower::Dims& d, const std::vector<std::uint8_t>& e4m3,
-                                          std::uint32_t cin_padded, std::uint32_t cout_padded) {
+std::vector<std::byte> matrix_weights_bytes(const lower::Dims& d, const std::vector<std::uint8_t>& bytes,
+                                            std::uint32_t cin_padded, std::uint32_t cout_padded) {
   const std::size_t rows = static_cast<std::size_t>(d[2] * d[3]) * cin_padded;
   std::vector<std::byte> out(rows * cout_padded, std::byte{0});
   for (std::int64_t ky = 0; ky < d[2]; ++ky) {
@@ -138,7 +138,7 @@ std::vector<std::byte> matrix_weights_fp8(const lower::Dims& d, const std::vecto
             (static_cast<std::size_t>((ky * d[3]) + kx) * cin_padded) + static_cast<std::size_t>(ci);
         for (std::int64_t co = 0; co < d[0]; ++co) {
           out[(row * cout_padded) + static_cast<std::size_t>(co)] =
-              static_cast<std::byte>(e4m3[at(d, co, ci, ky, kx)]);
+              static_cast<std::byte>(bytes[at(d, co, ci, ky, kx)]);
         }
       }
     }
@@ -192,8 +192,9 @@ std::vector<std::byte> constant_blob(const lower::Tensor& constant) {
   return out.take();
 }
 
-std::vector<std::byte> fp8_bias_and_scales(const lower::Tensor* bias, const std::vector<float>& channel_scale,
-                                           float in_scale, std::uint32_t count) {
+std::vector<std::byte> int8_bias_and_scales(const lower::Tensor* bias,
+                                            const std::vector<float>& channel_scale, float in_scale,
+                                            std::uint32_t count) {
   std::vector<float> values(static_cast<std::size_t>(count) * 2, 0.0F);
   if (bias != nullptr) {
     for (std::size_t c = 0; c < bias->value.f.size() && c < count; ++c) values[c] = bias->value.f[c];

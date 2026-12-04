@@ -1,8 +1,7 @@
 // Conv 2D par matrices coopératives INT8 (VK_KHR_cooperative_matrix, tuiles s8 × s8 → s32
-// 16 × 16 × 16 des RDNA 3 et 4), variante de net_conv_coopmat_fp8.glsl pour une Conv dont l'entrée
-// est arrondie à la grille INT8 (ConvAttrs::in_quant = IN_Q, quant_grid Int8) et dont les poids,
-// rangés par l'hôte en entiers INT8 (net/weights.cpp, matrix_weights_fp8, octets en complément à
-// deux), valent q × échelle de leur canal de sortie. Même découpage que la variante FP8.
+// 16 × 16 × 16 des RDNA 3 et 4 et des RTX), pour une Conv dont l'entrée est arrondie à la grille INT8
+// (ConvAttrs::in_quant = IN_Q) et dont les poids, rangés par l'hôte en entiers INT8 (net/weights.cpp,
+// matrix_weights_bytes, octets en complément à deux), valent q × échelle de leur canal de sortie.
 // A : les canaux float16 de l'image divisés par IN_Q puis arrondis à l'entier saturé, à la copie
 // (round_int8, le même arrondi que lower/int8.h) ; produits et sommes en entiers 32 bits, exacts.
 // L'épilogue convertit la somme en float, la multiplie par IN_Q × échelle du canal (rangée à la

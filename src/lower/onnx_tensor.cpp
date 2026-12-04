@@ -1,6 +1,6 @@
 // Décodeur ONNX, moitié tenseurs et attributs : TensorProto (données brutes ou typées, FLOAT, FLOAT16, INT32,
-// INT64, FLOAT8E4M3FN, INT8) et AttributeProto. Le graphe, les nœuds et les entrées sont dans
-// onnx_reader.cpp.
+// INT64, INT8) et AttributeProto ; un autre type (FLOAT8E4M3FN compris) est refusé. Le graphe, les nœuds et
+// les entrées sont dans onnx_reader.cpp.
 #include <bit>
 #include <format>
 #include <limits>
@@ -8,7 +8,6 @@
 #include <utility>
 
 #include "kernels/ref/half.h"
-#include "lower/fp8.h"
 #include "lower/graph.h"
 #include "lower/onnx_model.h"
 #include "lower/onnx_reader_detail.h"
@@ -36,7 +35,6 @@ std::size_t element_size(std::int32_t data_type) {
       return 8;
     case kFloat16:
       return 2;
-    case kFloat8E4M3Fn:
     case kInt8:
       return 1;
     default:
@@ -50,8 +48,7 @@ std::expected<void, Refusal> decode_raw(Tensor& tensor, Bytes raw, std::size_t c
     return proto::malformed(
         std::format("tenseur {} : {} octets bruts pour {} éléments", tensor.name, raw.size(), count));
   }
-  if (tensor.data_type == kFloat || tensor.data_type == kFloat16 || tensor.data_type == kFloat8E4M3Fn ||
-      tensor.data_type == kInt8) {
+  if (tensor.data_type == kFloat || tensor.data_type == kFloat16 || tensor.data_type == kInt8) {
     tensor.floats.reserve(count);
   } else {
     tensor.ints.reserve(count);
@@ -67,9 +64,6 @@ std::expected<void, Refusal> decode_raw(Tensor& tensor, Bytes raw, std::size_t c
         tensor.floats.push_back(kernels::ref::half_to_float(static_cast<std::uint16_t>(lo | (hi << 8U))));
         break;
       }
-      case kFloat8E4M3Fn:
-        tensor.floats.push_back(e4m3_to_float(std::to_integer<std::uint8_t>(raw[i])));
-        break;
       case kInt8:
         tensor.floats.push_back(
             static_cast<float>(static_cast<std::int8_t>(std::to_integer<std::uint8_t>(raw[i]))));
@@ -81,18 +75,6 @@ std::expected<void, Refusal> decode_raw(Tensor& tensor, Bytes raw, std::size_t c
         tensor.ints.push_back(static_cast<std::int64_t>(proto::read_le64(raw.subspan(8 * i, 8))));
         break;
     }
-  }
-  return {};
-}
-
-// FLOAT8E4M3FN en int32_data : un octet par élément, dans les 8 bits de poids faible.
-std::expected<void, Refusal> decode_e4m3_words(Tensor& tensor, const std::vector<std::int64_t>& words) {
-  for (const std::int64_t word : words) {
-    if (word < 0 || word > 0xFF) {
-      return proto::malformed(
-          std::format("tenseur {} : motif FLOAT8E4M3FN {} hors de 8 bits", tensor.name, word));
-    }
-    tensor.floats.push_back(e4m3_to_float(static_cast<std::uint8_t>(word)));
   }
   return {};
 }
@@ -130,10 +112,9 @@ std::expected<void, Refusal> decode_half_words(Tensor& tensor, const std::vector
   return {};
 }
 
-// int32_data selon le type du tenseur : motifs FLOAT16 ou FLOAT8E4M3FN, ou valeurs INT32.
+// int32_data selon le type du tenseur : motifs FLOAT16, valeurs INT8 ou INT32.
 std::expected<void, Refusal> decode_int32_data(Tensor& tensor, std::vector<std::int64_t>& words) {
   if (tensor.data_type == kFloat16) return decode_half_words(tensor, words);
-  if (tensor.data_type == kFloat8E4M3Fn) return decode_e4m3_words(tensor, words);
   if (tensor.data_type == kInt8) return decode_int8_words(tensor, words);
   if (tensor.data_type != kInt32) return {};
   if (auto ok = check_int32_words(tensor, words); !ok) return ok;
@@ -184,7 +165,7 @@ std::expected<Tensor, Refusal> finish_tensor(RawTensor raw) {
     case kInt64:
       placed = !has_floats && !has_int32;
       break;
-    default:  // kFloat16, kFloat8E4M3Fn, kInt8, kInt32
+    default:  // kFloat16, kInt8, kInt32
       placed = !has_floats && !has_int64;
       break;
   }

@@ -72,7 +72,6 @@ TEST_CASE("Familles : un AMD hors des plages se range d'après ses tuiles", "[vk
   const GpuFamily apu = family_from_tiles(unlisted, "AMD Radeon 890M", true, false);
   CHECK(apu == GpuFamily::Unknown);
   CHECK(matrix_units_unlisted(apu, DriverKind::AmdProprietary));
-  CHECK_FALSE(matrix_f8_allowed(apu));
   CHECK_FALSE(int8_graphs_allowed(apu));
   // Sans tuiles, l'INT8 par produits dot4 : RDNA 1 et 2, GTX 16 ; ni RDNA 3 (tuiles), ni famille inconnue.
   CHECK(int8_dot4_graphs_allowed(GpuFamily::AmdBeforeRdna3));
@@ -163,7 +162,7 @@ TEST_CASE("Familles : variante matricielle choisie ou écartée selon l'appareil
   const auto behind = require_value(net::candidates(graph, static_cast<std::size_t>(conv), target));
   REQUIRE(std::ranges::any_of(behind, [](const net::KernelChoice& c) { return c.variant == "coopmat"; }));
   CHECK(behind.front().variant != "coopmat");
-  // Derrière le noyau direct ; les variantes que l'autotuner seul retient (Winograd à tuiles, FP8…) peuvent
+  // Derrière le noyau direct ; les variantes que l'autotuner seul retient (Winograd à tuiles, INT8…) peuvent
   // suivre.
   const auto first_matrix = std::ranges::find_if(
       behind, [](const net::KernelChoice& c) { return c.variant.starts_with("coopmat"); });
@@ -362,14 +361,6 @@ TEST_CASE("Autotuner : chaque candidat contre l'hôte, entrées pseudo-aléatoir
     CHECK(wrong == 0);
     CHECK(measured.median_us > 0.0);
   }
-}
-
-TEST_CASE("Familles : pas de tuiles FP8 sur une RTX 50 sans mesure", "[vk_backend][family]") {
-  // Intention du produit : RTX 50, pas de FP8 tant qu'aucune mesure ne le justifie (B45-08).
-  CHECK_FALSE(vk::matrix_f8_allowed(vk::GpuFamily::NvidiaBlackwell));
-  CHECK(vk::matrix_f8_allowed(vk::GpuFamily::NvidiaAda));
-  // C45-05 : une famille inconnue (un RTX 50 à l'identifiant hors des tables) n'a pas de FP8 non plus.
-  CHECK_FALSE(vk::matrix_f8_allowed(vk::GpuFamily::Unknown));
 }
 
 // C45-06 : des estampilles égales (petit nœud, horloge grossière) n'accusent pas l'horloge ; à l'envers, oui.

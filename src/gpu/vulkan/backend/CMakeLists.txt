@@ -29,7 +29,7 @@ kirari_add_module(vk_backend
     net/engine.cpp
     net/hoist.cpp
     net/lower.cpp
-    net/conv_low_bit.cpp
+    net/conv_int8.cpp
     net/conv_m8.cpp
     net/conv_matrix.cpp
     net/conv_dot4.cpp
@@ -45,7 +45,6 @@ kirari_add_module(vk_backend
     tune/profile.cpp
     tune/query.cpp
     net/runtime.cpp
-    nets/span/span8.cpp
     net/weights.cpp
     sched/queue.cpp
     io/reduce_weights.cpp
@@ -57,10 +56,8 @@ kirari_add_module(vk_backend
     backend_runtime.cpp
     nets/drba/backend.cpp
     nets/rife/backend.cpp
-    nets/span/backend_span8.cpp
-    nets/span/derive.cpp
   DEPS kirari::vk_compute kirari::gpu kirari::lower kirari::core_types
-  PRIVATE_DEPS kirari::core kirari::kernels kirari::prepare kirari::gpu_span_fp8_onnx kirari::dep::spdlog)
+  PRIVATE_DEPS kirari::core kirari::kernels kirari::prepare kirari::dep::spdlog)
 
 set(shaders "${PROJECT_SOURCE_DIR}/src/gpu/vulkan/shaders")
 # Une variante « _f16 » (tenseurs float16 permis) de chaque shader de réseau.
@@ -85,34 +82,10 @@ set(net_shaders
   "${shaders}/net_unary.comp"
   "${shaders}/ring_load.comp"
   "${shaders}/ring_store.comp")
-# Le noyau à matrices coopératives FP8 exige GL_EXT_float_e4m3 (glslang 15.2 ou plus récent) : il
-# n'entre dans la construction que si le compilateur le connaît ; sans lui, la variante n'est pas
-# proposée (net/conv_low_bit.cpp, low_bit_eligible).
-set(fp8_probe "${CMAKE_CURRENT_BINARY_DIR}/fp8_probe.comp")
-file(WRITE "${fp8_probe}" "#version 450
-#extension GL_EXT_float_e4m3 : require
-#extension GL_KHR_cooperative_matrix : require
-#extension GL_KHR_memory_scope_semantics : require
-layout(local_size_x = 32) in;
-layout(std430, binding = 0) buffer B { uvec4 v[]; } b;
-void main() {
-  coopmat<floate4m3_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
-  coopMatLoad(a, b.v, 0, 1, gl_CooperativeMatrixLayoutRowMajor);
-}
-")
-execute_process(COMMAND "${KIRARI_GLSLC}" --target-env=${KIRARI_SPIRV_TARGET_ENV} -o "${CMAKE_CURRENT_BINARY_DIR}/fp8_probe.spv"
-                "${fp8_probe}" RESULT_VARIABLE fp8_probe_result OUTPUT_QUIET ERROR_QUIET)
-set(fp8_shaders "")
-if(fp8_probe_result EQUAL 0)
-  set(fp8_shaders "${shaders}/net_conv_coopmat_fp8_f16.comp")
-else()
-  message(STATUS "glslc sans GL_EXT_float_e4m3 : noyau Vulkan FP8 non construit")
-endif()
 kirari_add_spirv(kirari_vk_backend
   NAMESPACE kirari::gpu::vk::net::spirv
   SHADERS
     ${net_shaders}
-    ${fp8_shaders}
     "${shaders}/net_conv_f16p.comp"
     "${shaders}/net_conv_coopmat_f16.comp"
     "${shaders}/net_conv_coopmat_acc16.comp"
@@ -137,8 +110,7 @@ kirari_add_spirv(kirari_vk_backend
 
 # La bibliothèque chargée à l'exécution lie ces bibliothèques statiques : code indépendant de
 # la position.
-set_target_properties(kirari_vk_backend kirari_vk_compute kirari_lower kirari_kernels kirari_core_log kirari_core_os kirari_core
-  kirari_gpu_span_fp8 kirari_gpu_span_fp8_onnx PROPERTIES POSITION_INDEPENDENT_CODE ON)
+set_target_properties(kirari_vk_backend kirari_vk_compute kirari_lower kirari_kernels kirari_core_log kirari_core_os kirari_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # La bibliothèque chargée à l'exécution : kirari_backend_vulkan.so (kirari_backend_<nom>, sans
 # préfixe lib), qui n'exporte que les points d'entrée de gpu/backend.h. Les bibliothèques

@@ -33,10 +33,10 @@ std::vector<std::byte> matrix_weights(const lower::Tensor& w, std::uint32_t cin_
 std::vector<std::byte> matrix_weights_tiled(const lower::Tensor& w, std::uint32_t cin_padded,
                                             std::uint32_t cout_padded);
 
-// Poids d'une Conv par matrices coopératives FP8 : la même matrice B en octets E4M3
-// (fp8.bytes, lower::recover_fp8_weights), K × Np octets, rangs et colonnes de bourrage nuls.
-std::vector<std::byte> matrix_weights_fp8(const lower::Dims& dims, const std::vector<std::uint8_t>& e4m3,
-                                          std::uint32_t cin_padded, std::uint32_t cout_padded);
+// Poids d'une Conv INT8 (matrices coopératives, dot4) : la même matrice B en octets INT8
+// (lower::recover_int8_weights), K × Np octets, rangs et colonnes de bourrage nuls.
+std::vector<std::byte> matrix_weights_bytes(const lower::Dims& dims, const std::vector<std::uint8_t>& bytes,
+                                            std::uint32_t cin_padded, std::uint32_t cout_padded);
 
 // Poids d'une Conv 3 × 3 par Winograd F(2×2, 3×3) : U = G g Gᵀ de chaque paire (cout, cin),
 // 4 × 4 valeurs, rangées [bloc][cin][position][lanes] (en float ou en float16), un bloc portant
@@ -47,10 +47,11 @@ std::vector<std::byte> winograd_weights(const lower::Tensor& w, std::uint32_t la
 // count ; absent (nullptr) : des zéros.
 std::vector<std::byte> channel_floats(const lower::Tensor* values, std::uint32_t count);
 
-// Biais puis échelles du noyau FP8, 2 × count floats : les biais complétés de zéros, puis
-// in_scale × échelle de chaque canal de sortie (net_conv_coopmat_fp8.glsl, bias.v[count + canal]).
-std::vector<std::byte> fp8_bias_and_scales(const lower::Tensor* bias, const std::vector<float>& channel_scale,
-                                           float in_scale, std::uint32_t count);
+// Biais puis échelles des noyaux INT8, 2 × count floats : les biais complétés de zéros, puis
+// in_scale × échelle de chaque canal de sortie (net_conv_coopmat_int8.glsl, bias.v[count + canal]).
+std::vector<std::byte> int8_bias_and_scales(const lower::Tensor* bias,
+                                            const std::vector<float>& channel_scale, float in_scale,
+                                            std::uint32_t count);
 
 // Une constante lue comme tenseur par un noyau : ses valeurs dans son type, en ordre ligne.
 std::vector<std::byte> constant_blob(const lower::Tensor& constant);
