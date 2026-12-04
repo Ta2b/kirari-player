@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 #include "core/types.h"
 #include "subs/ass_library.h"
@@ -71,6 +72,12 @@ class SubtitleTrack {
   // Le décalage, en µs, de now_us au début de la réplique movement crans plus loin (−1 : celle d'avant,
   // +1 : la suivante) ; rien s'il n'y en a pas (ass_step_sub).
   std::optional<std::int64_t> step_us(std::int64_t now_us, int movement) const;
+  // Les répliques de la piste, début et fin en µs, dans l'ordre du script (le calage sur l'audio).
+  struct EventSpan {
+    std::int64_t start_us = 0;
+    std::int64_t end_us = 0;
+  };
+  std::vector<EventSpan> event_spans() const;
   int event_count() const;
   // En-tête « YCbCr Matrix » du script ; None pour une piste texte.
   ScriptMatrix script_matrix() const;
