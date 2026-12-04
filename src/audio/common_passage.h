@@ -5,6 +5,7 @@
 #pragma once
 
 #include <optional>
+#include <stop_token>
 
 #include "audio/fingerprint.h"
 
@@ -27,8 +28,9 @@ struct Passage {
 };
 
 // Le plus long passage commun, ses bords calés sur le silence le plus proche (à 1 s près) quand il y en a
-// un ; rien s'il n'en existe pas d'aussi long que spec.min_s, ou s'il dépasse spec.max_s.
+// un ; rien s'il n'en existe pas d'aussi long que spec.min_s, s'il dépasse spec.max_s, ou si stop est
+// demandé. Une trame silencieuse ne ressemble à aucune autre : deux silences ne font pas un passage commun.
 std::optional<Passage> longest_common_passage(const Fingerprint& a, const Fingerprint& b,
-                                              const PassageSpec& spec = {});
+                                              const PassageSpec& spec = {}, const std::stop_token& stop = {});
 
 }  // namespace kirari::audio
