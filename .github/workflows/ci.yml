@@ -550,6 +550,7 @@ jobs:
             -DKIRARI_WITH_SPAN_FP8=ON -DKIRARI_WITH_SPAN_FP16=OFF `
             "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$env:KIRARI_VCPKG_BUILDTREES" `
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
+            -DCMAKE_CUDA_COMPILER_LAUNCHER=sccache `
             -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
           if ($LASTEXITCODE -ne 0) { throw "configuration" }
       # Les ports compilés ici (cache absent ou chassé) servent aux lancements suivants, comme dans la tâche windows.
@@ -609,6 +610,10 @@ jobs:
     env:
       CC: gcc-13
       CXX: g++-13
+      # nvcc passait hors de ccache : 12 min de construction à chaque lancement, noyaux inchangés compris.
+      CMAKE_CUDA_COMPILER_LAUNCHER: ccache
+      # Les objets CUDA portent cinq architectures : 600 Mo ne les gardaient pas tous.
+      CCACHE_MAXSIZE: 2G
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
