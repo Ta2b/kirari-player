@@ -1,0 +1,39 @@
+#version 450
+// MatMul aux lots diffusés (rang 4 au plus, vu en n, c, h, w) : y[n, c, m, j] = Σ_k a[n, c, m, k] × b[n, c, k, j],
+// un axe de lot de taille 1 diffusé. Une invocation par élément de sortie, somme en float dans l'ordre de k,
+// comme l'interpréteur (lower/op_matrix.cpp, eval_mat_mul).
+#extension GL_GOOGLE_include_directive : require
+#include "net_tensor.glsl"
+
+layout(local_size_x = 256) in;
+
+layout(constant_id = 0) const uint TA = 0;
+layout(constant_id = 1) const uint TB = 0;
+layout(constant_id = 2) const uint TY = 0;
+
+KIRARI_NET_BUFFER(0, lhs, readonly)
+KIRARI_NET_BUFFER(1, rhs, readonly)
+KIRARI_NET_BUFFER(2, dst, writeonly)
+
+layout(push_constant) uniform Push {
+  TDesc a;
+  TDesc b;
+  TDesc y;
+} pc;
+
+void main() {
+  uint i = linear_invocation();
+  if (i >= t_count(pc.y)) return;
+  uvec4 o = t_coords(pc.y, i);
+  uint an = pc.a.n == 1u ? 0u : o.x;
+  uint ac = pc.a.c == 1u ? 0u : o.y;
+  uint bn = pc.b.n == 1u ? 0u : o.x;
+  uint bc = pc.b.c == 1u ? 0u : o.y;
+  float sum = 0.0;
+  for (uint k = 0u; k < pc.a.w; ++k) {
+    float a = KIRARI_LOAD(lhs, TA, t_index(pc.a, an, ac, o.z, k));
+    float b = KIRARI_LOAD(rhs, TB, t_index(pc.b, bn, bc, k, o.w));
+    sum += a * b;
+  }
+  KIRARI_STORE(dst, TY, t_index(pc.y, o.x, o.y, o.z, o.w), sum)
+}
