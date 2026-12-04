@@ -93,3 +93,30 @@ TEST_CASE("Lot 1 : la couleur d'un chapitre sur la barre vient de son titre", "[
   for (const char* title : {"", "Partie A", "Avant-générique", "Episode"})
     CHECK(kind(title) == ChapterKind::Other);
 }
+
+TEST_CASE("Lot 3 : l'opening et l'ending trouvés deviennent des chapitres", "[app][chapters]") {
+  const EpisodeThemes themes{.opening = ThemeRange{.start_us = 20'000'000, .end_us = 110'000'000},
+                             .ending = ThemeRange{.start_us = 1'300'000'000, .end_us = 1'390'000'000}};
+  const std::vector<ChapterMark> bare = with_themes({}, themes);
+  REQUIRE(bare.size() == 5);
+  CHECK(bare[0].start_us == 0);
+  CHECK(bare[1].title == "Opening");
+  CHECK(bare[1].start_us == 20'000'000);
+  CHECK(bare[2].start_us == 110'000'000);
+  CHECK(bare[2].title.empty());
+  CHECK(bare[3].title == "Ending");
+  CHECK(bare[4].start_us == 1'390'000'000);
+  CHECK(has_credits_chapters(bare));
+  CHECK(credits_skip_target(bare, 30'000'000, 1'440'000'000) == 110'000'000);
+
+  // Des chapitres sans générique : la plage les coupe, la suite reprend le titre du chapitre où elle tombe.
+  const std::vector<ChapterMark> parts{{.start_us = 0, .title = "Partie A"},
+                                       {.start_us = 600'000'000, .title = "Partie B"}};
+  CHECK_FALSE(has_credits_chapters(parts));
+  const std::vector<ChapterMark> mixed = with_themes(parts, EpisodeThemes{.opening = themes.opening});
+  REQUIRE(mixed.size() == 4);
+  CHECK(mixed[1].title == "Opening");
+  CHECK(mixed[2].title == "Partie A");
+  CHECK(mixed[3].title == "Partie B");
+  CHECK(with_themes(parts, EpisodeThemes{}).size() == parts.size());  // rien trouvé : rien ne change
+}

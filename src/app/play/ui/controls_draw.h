@@ -34,12 +34,15 @@ class BarPreviews {
 };
 
 struct UiLook {
-  float scale = 1.0F;               // échelle de l'écran (densité de pixels × échelle du bureau)
-  std::string title;                // nom du fichier, en haut
-  std::string next_title;           // l'épisode suivant que la fin lancera (lecture enchaînée), vide sinon
-  std::string previous_episode;     // le titre de l'épisode d'avant dans le dossier, vide s'il n'y en a pas
-  std::string next_episode;         // celui d'après, même sans lecture enchaînée
-  bool remaining_time = false;      // le temps de la barre en temps restant (PlaySettings::remaining_time)
+  float scale = 1.0F;            // échelle de l'écran (densité de pixels × échelle du bureau)
+  std::string title;             // nom du fichier, en haut
+  std::string next_title;        // l'épisode suivant que la fin lancera (lecture enchaînée), vide sinon
+  std::string previous_episode;  // le titre de l'épisode d'avant dans le dossier, vide s'il n'y en a pas
+  std::string next_episode;      // celui d'après, même sans lecture enchaînée
+  bool remaining_time = false;   // le temps de la barre en temps restant (PlaySettings::remaining_time)
+  bool skip_button = true;       // « Passer l'opening » pendant un générique (PlaySettings::skip_button)
+  // L'offre de passer le générique, barre cachée : 1 les premières secondes du générique, puis s'efface.
+  float skip_offer = 0.0F;
   TrackMenu tracks;                 // menus des pistes audio et sous-titres
   bool keep_visible = false;        // le menu des paramètres est ouvert : la barre reste
   BarPreviews* previews = nullptr;  // les vignettes au survol ; nul : réglage coupé ou vidéo sans vignette

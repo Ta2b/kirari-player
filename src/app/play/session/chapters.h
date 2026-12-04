@@ -8,6 +8,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "app/play/i18n/i18n.h"
 
@@ -51,6 +52,29 @@ bool is_credits_chapter(const ChapterMark& chapter);
 // un générique, la fin de la vidéo si c'est le dernier chapitre ; rien hors d'un générique.
 std::optional<std::int64_t> credits_skip_target(std::span<const ChapterMark> chapters,
                                                 std::int64_t position_us, std::int64_t duration_us);
+
+// --- Génériques trouvés sans chapitres (theme_search.h) ---
+
+struct ThemeRange {
+  std::int64_t start_us = 0;
+  std::int64_t end_us = 0;
+  friend bool operator==(const ThemeRange&, const ThemeRange&) = default;
+};
+
+// L'opening et l'ending d'un épisode, trouvés par comparaison d'épisodes (ou rien).
+struct EpisodeThemes {
+  std::optional<ThemeRange> opening;
+  std::optional<ThemeRange> ending;
+  friend bool operator==(const EpisodeThemes&, const EpisodeThemes&) = default;
+};
+
+// Le fichier a-t-il déjà un chapitre de générique ? Alors ses chapitres priment, rien n'est cherché.
+bool has_credits_chapters(std::span<const ChapterMark> chapters);
+
+// Les chapitres du fichier, avec l'opening et l'ending trouvés posés dedans : un chapitre « Opening » ou
+// « Ending » sur chaque plage, la suite reprend le titre du chapitre où elle tombe (sans titre sinon). La
+// barre les colore, « Passer l'opening » et les boutons de chapitre les suivent comme de vrais chapitres.
+std::vector<ChapterMark> with_themes(std::span<const ChapterMark> chapters, const EpisodeThemes& themes);
 
 // « Chapitre 3/12 · Opening », ou « Chapitre 3/12 » sans titre.
 i18n::Translated chapter_label(std::span<const ChapterMark> chapters, std::size_t index);

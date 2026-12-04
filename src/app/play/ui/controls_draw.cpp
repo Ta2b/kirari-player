@@ -308,11 +308,19 @@ Pills draw_pills(const ControlsView& view, const UiLook& look, ImVec2 screen, fl
     if (pressed) actions.emplace_back(StepEpisode{.direction = 1});
     return {.hovered = hovered, .shown = true};
   }
-  if (opacity <= 0.0F || !credits_skip_target(view.chapters, view.position_us, view.duration_us)) return {};
-  const bool hovered =
-      pill_button("##passer", i18n::tr("Skip credits (o)"), screen.x, top, s, opacity, pressed);
+  // « Passer l'opening » : avec la barre, ou seul les premières secondes du générique (UiLook::skip_offer).
+  const float shown = std::max(opacity, look.skip_offer);
+  if (!look.skip_button || shown <= 0.0F ||
+      !credits_skip_target(view.chapters, view.position_us, view.duration_us))
+    return {};
+  const auto here = chapter_at(view.chapters, view.position_us);
+  const ChapterKind kind = here ? chapter_kind(view.chapters[*here]) : ChapterKind::Other;
+  const char* label = kind == ChapterKind::Opening  ? i18n::tr("Skip opening (o)")
+                      : kind == ChapterKind::Ending ? i18n::tr("Skip ending (o)")
+                                                    : i18n::tr("Skip credits (o)");
+  const bool hovered = pill_button("##passer", label, screen.x, top, s, shown, pressed);
   if (pressed) actions.emplace_back(SkipCredits{});
-  return {.hovered = hovered, .shown = false};
+  return {.hovered = hovered, .shown = look.skip_offer > 0.0F};
 }
 
 // --- Pièces de la barre ---

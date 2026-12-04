@@ -66,8 +66,7 @@ int AudioBridge::track_for(std::uint32_t epoch) const {
   return epoch >= switch_epoch_ ? track_ : previous_;
 }
 
-bool AudioBridge::try_push(media::Packet&& packet) {
-  if (packet.track != track_for(packet.epoch)) return true;  // une autre piste : écartée
+audio::AudioPacket audio_packet(const media::Packet& packet) {
   const auto bytes = packet.data();
   audio::AudioPacket out{.pts_us = known_pts(packet.pts_us), .epoch = packet.epoch};
   out.data.resize(bytes.size());
@@ -85,7 +84,12 @@ bool AudioBridge::try_push(media::Packet&& packet) {
   }
   // A16-14 : la source dit où la lecture reprend, même quand le seek a échoué et qu'elle revient en arrière.
   out.discard_before_us = packet.discard_before_us;
-  return audio_.push_packet(std::move(out));
+  return out;
+}
+
+bool AudioBridge::try_push(media::Packet&& packet) {
+  if (packet.track != track_for(packet.epoch)) return true;  // une autre piste : écartée
+  return audio_.push_packet(audio_packet(packet));
 }
 
 std::expected<subs::SelectTrack, Refusal> subtitle_track(const media::TrackInfo& track, std::uint32_t id) {

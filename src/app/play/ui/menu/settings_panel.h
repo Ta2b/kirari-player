@@ -129,6 +129,9 @@ struct SettingsChoices {
   // L'interpolation coupée faute de carte pour cette vidéo (motion_cut.h), avec le même « Réessayer ». Vide :
   // elle n'est pas coupée.
   std::string motion_note;
+  // L'opening et l'ending de la vidéo en cours, pour Général > Application (« This video: opening 1:32–3:02,
+  // ending 21:02–22:32 ») ; vide : aucun connu.
+  std::string themes_note;
   std::filesystem::path settings_dir;  // le dossier de play.toml, bench.toml, settings.toml
   std::filesystem::path bench_clip;    // la séquence du banc (paths::bench_clip)
 };
