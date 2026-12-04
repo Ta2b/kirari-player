@@ -31,6 +31,7 @@
 #include "prepare/prebuilt_plan.h"
 #include "prepare/process.h"
 #include "prepare/sha256.h"
+#include "prepare/trt_build_args.h"
 #include "prepare/trtexec_progress.h"
 #include "prepare/utf8.h"
 
@@ -590,8 +591,11 @@ std::expected<void, Refusal> run_attempt(const ProcessSpec& spec, const BuildPla
   if (config.prewarm_cache)
     log_file << (final_pass ? "[kirari] sérialisation à cache chaud\n"
                             : "[kirari] préchauffage sans écrire de moteur\n");
-  const bool in_process =
-      config.in_process && !config.raw_vendor && config.certified_recipe == CertifiedRecipe::None;
+  // Le constructeur dans le processus ne suit pas toutes les options de trtexec (formats d'E/S HWC8 des blocs
+  // du RIFE fusionné, par exemple) : une ligne qu'il ne lit pas entière repasse par trtexec, comme avant lui.
+  const bool in_process = config.in_process && !config.raw_vendor &&
+                          config.certified_recipe == CertifiedRecipe::None &&
+                          parse_trt_build_args(spec.args).has_value();
   const auto run = in_process ? config.in_process : InProcessRun(run_process);
   auto exit = run(
       spec,
