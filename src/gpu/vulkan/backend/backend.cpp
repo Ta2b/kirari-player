@@ -23,7 +23,6 @@
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
-#include "gpu/vulkan/backend/nets/span/span8.h"
 #include "gpu/vulkan/backend/nets/tfix/fused_engine.h"
 #include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/buffer.h"
@@ -347,18 +346,11 @@ BackendCaps VulkanBackend::capabilities() const {
           .driver_version = caps.driver_info,
           .needs_host_sync = false,
           .fp16 = profile_.target.f16_storage,
-          // Les matrices coopératives INT8 (s8 → s32) : les graphes Q/DQ INT8 (onnx_fp8.h, variante INT8 du
-          // SPAN), là où elles vont plus vite que le float16 (device/family.h, int8_graphs_allowed) ; sans
-          // tuiles, les produits dot4 (int8_dot4_graphs_allowed).
+          // Les matrices coopératives INT8 (s8 → s32) : les graphes Q/DQ INT8 (onnx_quant.h), là où elles
+          // vont plus vite que le float16 (device/family.h, int8_graphs_allowed) ; sans tuiles, les produits
+          // dot4 (int8_dot4_graphs_allowed), le socle des cartes sans matrices coopératives.
           .int8 = (profile_.target.matrix_i8 && int8_graphs_allowed(profile_.family)) ||
                   (profile_.target.int_dot4 && int8_dot4_graphs_allowed(profile_.family)),
-          // Les matrices coopératives FP8 (RDNA 4, VK_EXT_shader_float8) : les graphes Q/DQ FP8 (onnx_fp8.h)
-          // et le paquet « .span8 » (nets/span/span8.h), dérivé par derive_span_fp8 (nets/span/derive.cpp).
-          .fp8 = profile_.target.matrix_f8,
-          .span_fp8_cutlass = profile_.target.matrix_f8,
-          // Un reçu v2 du paquet n'est repris que sur la même carte et le même graphe (étape 3.7b).
-          .gpu_arch = "vulkan:" + profile_.stable_key,
-          .span_fp8_kernels = static_cast<int>(net::kLoweringVersion) * 100 + net::kSpan8GraphVersion,
           // Les noyaux de colle lisent et écrivent des tenseurs FP16.
           .rife_fused = profile_.target.f16_storage,
           .drba_fused = profile_.target.f16_storage,

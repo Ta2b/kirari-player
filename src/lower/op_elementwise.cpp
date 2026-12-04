@@ -269,8 +269,7 @@ Evaluated eval_fake_quant(const Node& node, std::span<const Value* const> in,
   const float scale = in[1]->f[0];
   if (!(scale > 0.0F) || !std::isfinite(scale)) return graph_error(node, "l'échelle est positive et finie");
   Value out = make_output(outs[0]);
-  const QuantGrid grid = node.op == OpKind::FakeQuantInt8 ? QuantGrid::Int8 : QuantGrid::E4m3;
-  for (std::size_t k = 0; k < x.f.size(); ++k) out.f[k] = quant_round(grid, x.f[k], scale);
+  for (std::size_t k = 0; k < x.f.size(); ++k) out.f[k] = quant_round(x.f[k], scale);
   return std::vector<Value>{std::move(out)};
 }
 

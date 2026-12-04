@@ -14,7 +14,7 @@
 #include "core/utf8_path.h"
 #include "lower/graph.h"
 #include "lower/import_attrs.h"
-#include "lower/onnx_fp8.h"
+#include "lower/onnx_int8.h"
 #include "lower/ops.h"
 #include "lower/protobuf.h"
 
@@ -195,9 +195,9 @@ bool quantize_op(std::string_view op_type) {
   return op_type == "QuantizeLinear" || op_type == "DequantizeLinear";
 }
 
-// Zéros FP8 et entiers INT8 des Q/DQ : jamais des constantes du graphe.
+// Zéros et entiers INT8 des Q/DQ : jamais des constantes du graphe.
 bool quantized_storage(std::int32_t data_type) {
-  return data_type == onnx::kFloat8E4M3Fn || data_type == onnx::kInt8;
+  return data_type == onnx::kInt8;
 }
 
 }  // namespace
@@ -205,13 +205,13 @@ bool quantized_storage(std::int32_t data_type) {
 std::expected<Graph, Refusal> import_model(const onnx::Model& model) {
   auto opset = default_opset(model);
   if (!opset) return std::unexpected(opset.error());
-  // Les Q/DQ FP8 et INT8 deviennent des FakeQuant sur une copie du graphe, jamais sur l'original.
+  // Les Q/DQ INT8 deviennent des FakeQuantInt8 sur une copie du graphe, jamais sur l'original.
   onnx::Graph fused;
   const bool quantized =
       std::ranges::any_of(model.graph.nodes, [](const onnx::Node& n) { return quantize_op(n.op_type); });
   if (quantized) {
     fused = model.graph;
-    onnx::fuse_fp8_quant_pairs(fused);
+    onnx::fuse_int8_quant_pairs(fused);
   }
   const onnx::Graph& source = quantized ? fused : model.graph;
   Builder b;

@@ -1,4 +1,4 @@
-// Graphes INT8 (paires Q/DQ INT8 fusionnées, lower/onnx_fp8.h) sous le moteur de réseaux : le noyau direct
+// Graphes INT8 (paires Q/DQ INT8 fusionnées, lower/onnx_int8.h) sous le moteur de réseaux : le noyau direct
 // en float arrondit à la grille INT8 comme l'interpréteur ; la variante coopmat_int8
 // (net_conv_coopmat_int8.glsl) est proposée là où le pilote annonce des tuiles s8 → s32, abaissée avec ses
 // entiers et ses échelles, et, sur un appareil qui les a, rend ce que rend le noyau direct sur la même entrée
@@ -17,10 +17,10 @@
 #include "gpu/vulkan/backend/net/conv_dot4.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "kernels/ref/half.h"
-#include "lower/fp8_weights.h"
 #include "lower/graph.h"
 #include "lower/import.h"
 #include "lower/int8.h"
+#include "lower/int8_weights.h"
 #include "lower/passes.h"
 #include "lower/shape.h"
 #include "net_rig.h"
@@ -125,7 +125,6 @@ TEST_CASE("Réseau : FakeQuantInt8 seul et Conv arrondie en INT8, noyau direct c
   for (const kirari::lower::Node& node : graph.nodes) {
     const auto* attrs = std::get_if<kirari::lower::ConvAttrs>(&node.attrs);
     if (attrs == nullptr || !(attrs->in_quant > 0.0F || attrs->out_quant > 0.0F)) continue;
-    CHECK(attrs->quant_grid == kirari::lower::QuantGrid::Int8);
     ++quantized;
   }
   REQUIRE(quantized == 1);
@@ -153,7 +152,6 @@ TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissé
   const kirari::lower::Graph graph = build(int8_chain(true, 16));
   const std::size_t conv = quantized_conv(graph);
   const auto& attrs = std::get<kirari::lower::ConvAttrs>(graph.nodes[conv].attrs);
-  REQUIRE(attrs.quant_grid == kirari::lower::QuantGrid::Int8);
   const float in_scale = kirari::kernels::ref::round_to_half(kInScale);  // l'échelle du modèle float16
   REQUIRE(attrs.in_quant == in_scale);
   vk::net::Target target = rig.target;
@@ -161,10 +159,8 @@ TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissé
   target.matrix_units = true;
   if (target.subgroup_size == 0) target.subgroup_size = 32;
   target.matrix_i8 = false;
-  target.matrix_f8 = true;  // des tuiles FP8 ne servent pas une Conv de la grille INT8
   auto options = require_value(vk::net::candidates(graph, conv, target));
   CHECK_FALSE(has_variant(options, "coopmat_int8"));
-  CHECK_FALSE(has_variant(options, "coopmat_fp8"));
   CHECK_FALSE(has_variant(options, "coopmat"));  // une Conv quantifiée ne passe pas par les tuiles float16
   target.matrix_i8 = true;
   options = require_value(vk::net::candidates(graph, conv, target));

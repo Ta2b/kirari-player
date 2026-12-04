@@ -1,6 +1,6 @@
 #version 450
 // Découpe de K de la Conv directe (V1, net_conv.glsl avec SPLIT > 1) : la somme des SPLIT tranches
-// partielles d'une sortie, puis l'épilogue de la Conv (biais, arrondi FP8, résiduel, activation, porte de
+// partielles d'une sortie, puis l'épilogue de la Conv (biais, arrondi INT8, résiduel, activation, porte de
 // SPAN, DepthToSpace fondu), comme net_conv.glsl l'applique sans découpe. Une invocation par valeur de
 // sortie (n, co, oy, ox) de la forme calculée. « _f16 » : tenseurs float16 permis.
 #extension GL_GOOGLE_include_directive : require

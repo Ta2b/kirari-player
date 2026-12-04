@@ -38,6 +38,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | Tuiles d'aplats (agrandissement simple sur les aplats) | Aucun gain retenu au banc | décembre 2026 |
 | Tête de TemporalFix native | Aucun gain | décembre 2026 |
 | Synthèse CUDA du grain AV1 | Doublait libplacebo sans gain (#1102, #1103) | décembre 2026 |
+| SPAN en FP8 (noyaux CUTLASS sur RTX 40, matrices FP8 sous Vulkan) ; le FP8 retiré partout, l'INT8 gardé pour les petites cartes | b8f64 : ×1,14 pour 50,8 dB contre 67,9 en FP16 natif ; b5f48 : ×0,52 (RTX 4070 Ti, pilote 620.73.04, ABBA ×3) | Tatoub, 4 décembre 2026 |
 | Flux optique matériel NVIDIA (NVOF) : guide de RIFE, carte de la scène, calques, plaque de décor | Vecteurs faux de 11 à 45 px au-delà de 45 px de mouvement ; décision de tuiles trop bruitée ; plaque à traits fantômes. Code sur `dev/nvof` | novembre-décembre 2026 |
 | Décor glissé par la caméra (calques sans NVOF) | Abandonné par Tatoub | 2 décembre 2026 |
 | Mélanges RIFE + GMFSS | Cadence variable en lecture (code au commit `4b7e15a6`) | 29 novembre 2026 |
