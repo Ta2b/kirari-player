@@ -347,4 +347,16 @@ TEST_CASE("play.toml v2 d'avant la sortie de TensorRT : drba_native_tail est ign
   CHECK(format_settings(*old).find("drba_native_tail") == std::string::npos);
 }
 
+TEST_CASE("play.toml : le verdict des noyaux CUDA, allumé par défaut, se garde éteint", "[app][settings]") {
+  const auto fresh = parse_settings("version = 2\n");
+  REQUIRE(fresh);
+  CHECK(fresh->kernel_check);
+  const auto off = parse_settings("version = 2\n[video]\nkernel_check = false\n");
+  REQUIRE(off);
+  CHECK_FALSE(off->kernel_check);
+  const auto again = parse_settings(format_settings(*off));
+  REQUIRE(again);
+  CHECK_FALSE(again->kernel_check);
+}
+
 }  // namespace kirari::app::play

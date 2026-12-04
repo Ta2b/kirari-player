@@ -179,6 +179,9 @@ struct PlayOptions {
   // En lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3 à 4.5) : par
   // défaut (docs/interpolation.md) ; --no-skip-held, en secours, l'écrit.
   bool skip_held = true;
+  // --no-kernel-check : les noyaux CUDA natifs servent sans verdict contre la référence Vulkan (ADR 0018),
+  // comme la case de Vidéo > Général > Avancé.
+  bool kernel_check = true;
   // --no-span-reuse (mesure, avec --debug) : SPAN sur chaque image, dessins tenus compris
   // (UpscaleSetup::span_reuse, upscale_reuse.h). Pour l'ABAB du lot A.
   bool span_reuse = true;

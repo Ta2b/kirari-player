@@ -475,4 +475,41 @@ std::expected<void, Refusal> TensorRtBackend::rescale(const Tensor& in, kernels:
   return launched;
 }
 
+// --- Copies hôte du verdict ---
+
+namespace {
+
+std::expected<void*, Refusal> dense_address(const Tensor& tensor, std::size_t bytes) {
+  if (tensor.handle == 0 || dense_tensor_bytes(tensor.type, tensor.shape) != bytes)
+    return refuse(RefusalCode::ShapeInvalid, "copie hôte : taille du tenseur différente");
+  return reinterpret_cast<std::byte*>(tensor.handle) + tensor.offset;
+}
+
+}  // namespace
+
+std::expected<void, Refusal> TensorRtBackend::write_tensor(const Tensor& tensor,
+                                                           std::span<const std::byte> bytes) {
+  auto device = dense_address(tensor, bytes.size());
+  if (!device) return std::unexpected(std::move(device.error()));
+  if (auto ok = bind(); !ok) return ok;
+  if (auto ok =
+          cuda_check(cudaMemcpyAsync(*device, bytes.data(), bytes.size(), cudaMemcpyHostToDevice, stream_),
+                     "cudaMemcpyAsync");
+      !ok)
+    return ok;
+  return cuda_check(cudaStreamSynchronize(stream_), "cudaStreamSynchronize");
+}
+
+std::expected<void, Refusal> TensorRtBackend::read_tensor(const Tensor& tensor, std::span<std::byte> bytes) {
+  auto device = dense_address(tensor, bytes.size());
+  if (!device) return std::unexpected(std::move(device.error()));
+  if (auto ok = bind(); !ok) return ok;
+  if (auto ok =
+          cuda_check(cudaMemcpyAsync(bytes.data(), *device, bytes.size(), cudaMemcpyDeviceToHost, stream_),
+                     "cudaMemcpyAsync");
+      !ok)
+    return ok;
+  return cuda_check(cudaStreamSynchronize(stream_), "cudaStreamSynchronize");
+}
+
 }  // namespace kirari::gpu::cuda

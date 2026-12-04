@@ -177,6 +177,7 @@ constexpr Flag kFlags[]{
     {"--rife-at-slot", &PlayOptions::rife_at_slot, true},
     {"--span-b-ahead", &PlayOptions::span_b_ahead, true},
     {"--no-skip-held", &PlayOptions::skip_held, false},
+    {"--no-kernel-check", &PlayOptions::kernel_check, false},
     {"--no-span-reuse", &PlayOptions::span_reuse, false},
     {"--no-span-tiles", &PlayOptions::span_tiles, false},
     {"--span-tiles-check", &PlayOptions::span_tiles_check, true},

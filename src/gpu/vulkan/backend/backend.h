@@ -130,6 +130,7 @@ class VulkanBackend final : public Backend {
   // (C45-02) ; rien (rechargement), pas d'arrêt ni de progression. Un arrêt et un réseau injugeable (valeur
   // non finie du calcul de référence, C45-04) sont rendus tels quels, sans repli.
   // strict : la porte de la construction (BuildRequest::strict) ; rien, celle des options.
+  std::expected<void, Refusal> to_reference_kernels(net::ArtifactData& data) const;
   std::expected<void, Refusal> gate(const ModelSpec& model, net::ArtifactData& data,
                                     const net::Autotuner* tuner = nullptr, const Progress* progress = nullptr,
                                     std::optional<bool> strict = std::nullopt);
@@ -180,6 +181,7 @@ class VulkanBackend final : public Backend {
   BackendOptions options_;
   void take_trials(std::uint32_t trials);  // --vk-no-matrix, --vk-autotune (open)
   void settle_tables();                    // tables pré-réglées et mode de l'autotuner (open)
+  bool reference_ = false;                 // kReferenceKernels : noyaux de référence partout, cache à part
   bool remeasure_ = false;  // --vk-autotune : les artefacts en cache se reconstruisent, mesurés
   std::unique_ptr<VkContext> context_;
   std::unique_ptr<MemoryAllocator> memory_;

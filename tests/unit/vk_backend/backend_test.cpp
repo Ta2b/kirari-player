@@ -498,3 +498,54 @@ TEST_CASE("Backend : un artefact dont le programme a changé repasse la porte au
       require_value(vk::net::deserialize(require_value(vk::net::read_file(artifact.path)))),
       backend->profile()));
 }
+
+// La référence du verdict des noyaux natifs (kReferenceKernels) : un cache à part, les noyaux directs, la
+// même sortie que l'interpréteur ; les copies hôte de KernelOps (write_tensor, read_tensor) font
+// l'aller-retour.
+TEST_CASE("Backend : référence du verdict des noyaux et copies hôte des tenseurs", "[vk_backend][backend]") {
+  TempDir dir("reference");
+  Journal journal;
+  auto backend = make_logged_backend(
+      journal, BackendInit{.cache_dir = dir.path() / "cache", .trials = kReferenceKernels}, {});
+  const bool half = backend->profile().target.f16_storage;
+  const TensorType type = half ? TensorType::F16 : TensorType::F32;
+  const ModelSpec model = write_model(dir.path(), "span_ref", span_model(half), type);
+  Progress progress;
+  const Artifact artifact = require_value(backend->build(model, shapes(20, 28), progress));
+  CHECK(artifact.path.parent_path() == dir.path() / "cache" / "reference" / "vulkan");
+  CHECK_FALSE(std::filesystem::exists(dir.path() / "cache" / "reference" / "vulkan" / "autotune.tsv"));
+  auto engine = require_value(backend->load(artifact));
+
+  const kirari::lower::Value x =
+      test_values(half ? kirari::lower::DataType::F16 : kirari::lower::DataType::F32, {1, 3, 20, 28}, 11);
+  auto in = require_value(backend->alloc_tensor(type, Shape{{1, 3, 20, 28}}));
+  auto out = require_value(backend->alloc_tensor(type, Shape{{1, 3, 40, 56}}));
+  kernels::RgbImage image(28, 20);
+  for (std::size_t c = 0; c < 3; ++c)
+    std::copy_n(x.f.begin() + static_cast<std::ptrdiff_t>(c * 560), 560, image.planes[c].data.begin());
+  const std::vector<std::byte> sent = rgb_bytes(image, type);
+  KernelOps& ops = *backend->kernels();
+  require_ok(ops.write_tensor(in->tensor(), sent));
+  std::vector<std::byte> back(sent.size());
+  require_ok(ops.read_tensor(in->tensor(), back));
+  CHECK(back == sent);
+  // Une taille fausse est refusée sans copie.
+  std::vector<std::byte> short_read(sent.size() - 2);
+  require_refusal(ops.read_tensor(in->tensor(), short_read), RefusalCode::ShapeInvalid);
+
+  std::array inputs{in->tensor()};
+  std::array outputs{out->tensor()};
+  require_ok(backend->enqueue(*engine, inputs, outputs));
+  std::vector<std::byte> result((half ? 2U : 4U) * 3 * 40 * 56);
+  require_ok(ops.read_tensor(out->tensor(), result));
+  const kernels::RgbImage got = rgb_from(result, 56, 40, type);
+  const vk::net::BuildRequest request{
+      .onnx = model.onnx_path, .model_id = model.id, .input_shape = {1, 3, 20, 28}, .fp16 = half};
+  const kirari::lower::Graph graph =
+      require_value(vk::net::prepare_graph(request, backend->profile().target));
+  const std::vector<kirari::lower::NamedValue> named{{"input", x}};
+  const std::vector<kirari::lower::Value> want = run_reference(graph, named);
+  kirari::lower::Value got_value{.type = want[0].type, .dims = want[0].dims};
+  for (const auto& p : got.planes) got_value.f.insert(got_value.f.end(), p.data.begin(), p.data.end());
+  require_close(got_value, want[0], half ? kFp16 : kFp32, "SPAN de référence");
+}

@@ -163,6 +163,12 @@ class GuardedKernelOps final : public KernelOps {
   std::expected<void, Refusal> write_yuv(const Tensor& rgb, const YuvTarget& target) override {
     return guarded_detail::call("write_yuv", [&] { return in_->write_yuv(rgb, target); });
   }
+  std::expected<void, Refusal> write_tensor(const Tensor& tensor, std::span<const std::byte> bytes) override {
+    return guarded_detail::call("write_tensor", [&] { return in_->write_tensor(tensor, bytes); });
+  }
+  std::expected<void, Refusal> read_tensor(const Tensor& tensor, std::span<std::byte> bytes) override {
+    return guarded_detail::call("read_tensor", [&] { return in_->read_tensor(tensor, bytes); });
+  }
   std::expected<void, Refusal> deband(const Tensor& rgb) override {
     return guarded_detail::call("deband", [&] { return in_->deband(rgb); });
   }

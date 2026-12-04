@@ -62,6 +62,7 @@ std::string play_usage(bool debug) {
       "                         the anime grade's punch: contrast, saturation, highlights, 0 to 200% (100: "
       "as is)\n"
       "  --software-gpu         accepts a software Vulkan (lavapipe), for tests without a GPU\n"
+      "  --no-kernel-check      native CUDA kernels serve without their check against Vulkan\n"
       "  --mute                 sound off for this playback\n"
       "  --data-dir=FOLDER      settings and log in this folder (engines and models shared)\n"
       "  --bench-level=N        plays the chain of level 0 to 4 (or auto); --bench-out=FILE writes the\n"

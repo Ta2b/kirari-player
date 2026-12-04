@@ -193,7 +193,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
                           [&] { return bench_results_section(draft_, choices, *machine_, actions); }) &&
           draft_ != running)
         result.reopen = draft_;
-      engines_advanced(choices);
+      engines_advanced(choices, draft_.kernel_check);
       break;
     }
     case Page::Upscaling: {
