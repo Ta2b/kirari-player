@@ -239,7 +239,8 @@ bool Controls::animating(std::int64_t now_us, bool paused) const {
   const float bar = opacity(now_us, paused);
   const float toast = toast_opacity(now_us);
   const bool morphing = paused_changed_us_ > 0 && now_us - paused_changed_us_ < kMorphUs;
-  return (bar > 0.0F && bar < 1.0F) || toast > 0.0F || fading_in(now_us) || (bar > 0.0F && morphing);
+  return (bar > 0.0F && bar < 1.0F) || toast > 0.0F || fading_in(now_us) || (bar > 0.0F && morphing) ||
+         next_card_.moving(now_us) || skip_pill_.moving(now_us);
 }
 
 float Controls::play_pause_shape(std::int64_t now_us, bool paused) const {
@@ -251,12 +252,26 @@ float Controls::play_pause_shape(std::int64_t now_us, bool paused) const {
   return paused ? 1.0F - eased : eased;
 }
 
+namespace {
+
+// Une empreinte des chapitres montrés : l'opening ou l'ending trouvé en pause doit paraître sur la barre
+// sans attendre que la position avance.
+std::uint64_t chapters_print(std::span<const ChapterMark> chapters) {
+  std::uint64_t print = chapters.size();
+  for (const ChapterMark& chapter : chapters)
+    print = print * 1'000'003U + static_cast<std::uint64_t>(chapter.start_us);
+  return print;
+}
+
+}  // namespace
+
 bool Controls::needs_frame(std::int64_t now_us, const ControlsView& view, bool input_pending) const {
   if (framed_at_ && now_us - *framed_at_ < kUiFrameUs) return false;
   if (next_card_.moving(now_us) || skip_pill_.moving(now_us)) return true;
   const bool visible = shown(now_us, view.paused) || toast_opacity(now_us) > 0.0F || fading_in(now_us);
   if (!visible) return drawn_;  // une dernière fois, pour ôter la barre de l'écran
-  if (input_pending || !drawn_ || animating(now_us, view.paused) || view.paused != framed_paused_)
+  if (input_pending || !drawn_ || animating(now_us, view.paused) || view.paused != framed_paused_ ||
+      chapters_print(view.chapters) != framed_chapters_)
     return true;
   const std::int64_t step = view.position_us == kNoPts ? -1 : view.position_us / kPositionStepUs;
   return step != framed_position_step_;
@@ -267,6 +282,7 @@ void Controls::framed(std::int64_t now_us, const ControlsView& view, bool drawn)
   framed_position_step_ = view.position_us == kNoPts ? -1 : view.position_us / kPositionStepUs;
   if (view.paused != framed_paused_ && drawn_) paused_changed_us_ = now_us;
   framed_paused_ = view.paused;
+  framed_chapters_ = chapters_print(view.chapters);
   drawn_ = drawn;
 }
 

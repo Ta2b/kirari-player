@@ -434,6 +434,13 @@ std::string ignored_values_note(const std::vector<std::string>& ignored) {
 
 // --- Réglages en direct ---
 
+PlaySettings idle_part(const PlaySettings& running, const PlaySettings& wanted) {
+  PlaySettings s = wanted;
+  s.gpu = running.gpu;  // les champs de restart_reasons, et eux seuls
+  s.fast_precision = running.fast_precision;
+  return s;
+}
+
 PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,
                        const OpenedChain* opened) {
   PlaySettings s = running;

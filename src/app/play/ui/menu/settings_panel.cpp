@@ -28,6 +28,7 @@
 #include "app/play/ui/menu/settings_upscale_engine.h"
 #include "app/play/ui/text_fit.h"
 #include "app/play/ui/theme.h"
+#include "app/play/ui/window_motion.h"
 #include "chain/plan/auto_config.h"
 #include "core/engines.h"
 
@@ -111,30 +112,43 @@ SettingsPanel::~SettingsPanel() = default;
 void SettingsPanel::draw_categories(float scale) {
   ImDrawList* draw = ImGui::GetWindowDrawList();
   const float row_height = ImGui::GetFontSize() + 16.0F * scale;
+  const float row_step = row_height + 2.0F * scale;
   const int current = category_of(page_);
-  // GetColorU32 applique l'opacité du panneau (style.Alpha) : il s'efface avec lui à la fermeture.
+  const float dt = ImGui::GetIO().DeltaTime;
+  // Le fond d'accent glisse d'une catégorie à l'autre, le survol s'allume et s'éteint en fondu (motion.h).
+  // GetColorU32 applique l'opacité du panneau (style.Alpha) : tout s'efface avec lui à la fermeture.
+  if (!std::exchange(highlight_set_, true)) highlight_.value = static_cast<float>(current);
+  const float lit_row = highlight_.step(static_cast<float>(current), dt, 320.0F, 0.72F);
+  hover_.resize(static_cast<std::size_t>(category_count()), 0.0F);
+  const ImVec2 origin = ImGui::GetCursorScreenPos();
+  const float row_width = ImGui::GetContentRegionAvail().x;
   const ImU32 accent = ImGui::GetColorU32(theme::accent_deep());
-  const ImU32 hover = ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.07F));
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0F, 2.0F * scale});
+  // Les survols d'abord, puis le fond d'accent par-dessus, puis les textes : InvisibleButton ne dessine rien.
+  std::vector<ImVec2> rows(static_cast<std::size_t>(category_count()));
   for (int category = 0; category < category_count(); ++category) {
-    const int first = first_page(category);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const float row_width = ImGui::GetContentRegionAvail().x;
+    const auto index = static_cast<std::size_t>(category);
+    rows[index] = ImGui::GetCursorScreenPos();
     ImGui::PushID(category);
     if (ImGui::InvisibleButton("##categorie", {row_width, row_height}) && category != current) {
-      const int remembered = category_page_[static_cast<std::size_t>(category)];
-      page_ = remembered >= 0 ? remembered : first;
+      const int remembered = category_page_[index];
+      page_ = remembered >= 0 ? remembered : first_page(category);
       select_tab_ = page_;
     }
     ImGui::PopID();
-    if (category == current) {
-      draw->AddRectFilled(at, {at.x + row_width, at.y + row_height}, accent, 4.0F * scale);
-    } else if (ImGui::IsItemHovered()) {
-      draw->AddRectFilled(at, {at.x + row_width, at.y + row_height}, hover, 4.0F * scale);
-    }
+    hover_[index] =
+        approach(hover_[index], ImGui::IsItemHovered() && category != current ? 1.0F : 0.0F, dt, 20.0F);
+    if (hover_[index] > 0.0F)
+      draw->AddRectFilled(rows[index], {rows[index].x + row_width, rows[index].y + row_height},
+                          ImGui::GetColorU32(theme::with_alpha(theme::kRaised, hover_[index])), 4.0F * scale);
+  }
+  const ImVec2 lit{origin.x, origin.y + lit_row * row_step};
+  draw->AddRectFilled(lit, {lit.x + row_width, lit.y + row_height}, accent, 4.0F * scale);
+  for (int category = 0; category < category_count(); ++category) {
+    const ImVec2 at = rows[static_cast<std::size_t>(category)];
     draw->AddText({at.x + 12.0F * scale, at.y + (row_height - ImGui::GetFontSize()) * 0.5F},
                   ImGui::GetColorU32(ImGuiCol_Text),
-                  i18n::tr(kPages[static_cast<std::size_t>(first)].category));
+                  i18n::tr(kPages[static_cast<std::size_t>(first_page(category))].category));
   }
   ImGui::PopStyleVar();
 }
@@ -147,15 +161,35 @@ void SettingsPanel::draw_tabs() {
   for (int i = first; i < static_cast<int>(kPages.size()) && category_of(i) == category; ++i) ++count;
   if (count < 2) return;
   if (!ImGui::BeginTabBar("##onglets")) return;
+  ImVec2 lit_min{};
+  ImVec2 lit_max{};
   for (int i = first; i < first + count; ++i) {
     const ImGuiTabItemFlags flags = select_tab_ == i ? ImGuiTabItemFlags_SetSelected : 0;
     if (ImGui::BeginTabItem(i18n::tr(kPages[static_cast<std::size_t>(i)].name), nullptr, flags)) {
+      lit_min = ImGui::GetItemRectMin();
+      lit_max = ImGui::GetItemRectMax();
       if (select_tab_ < 0 || select_tab_ == i) page_ = i;
       ImGui::EndTabItem();
     }
   }
   select_tab_ = -1;
   ImGui::EndTabBar();
+  // Le trait d'accent sous l'onglet choisi glisse vers le suivant ; le bout qui mène part plus vite que
+  // l'autre, le trait s'étire en route puis se resserre (comme les onglets d'Android).
+  if (lit_max.x <= lit_min.x) return;
+  if (std::exchange(tab_category_, category) != category) {
+    tab_left_ = Spring{.value = lit_min.x};
+    tab_right_ = Spring{.value = lit_max.x};
+  }
+  const float dt = ImGui::GetIO().DeltaTime;
+  const bool rightward = lit_min.x > tab_left_.value;
+  const float left = tab_left_.step(lit_min.x, dt, rightward ? 170.0F : 420.0F, 0.9F);
+  const float right = tab_right_.step(lit_max.x, dt, rightward ? 420.0F : 170.0F, 0.9F);
+  const float unit = ImGui::GetFontSize() / 16.0F;
+  const float inset = 6.0F * unit;
+  ImGui::GetWindowDrawList()->AddRectFilled({left + inset, lit_max.y - 3.0F * unit},
+                                            {std::max(right - inset, left + inset), lit_max.y},
+                                            ImGui::GetColorU32(theme::accent()), 1.5F * unit);
 }
 
 void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices& choices,
@@ -232,18 +266,26 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
 
 // --- Appliquer, annuler, rétablir ---
 
+// Ce qui passe sans « Appliquer » : sans vidéo, tout sauf ce que seul un lancement prend (idle_part) ;
+// pendant une vidéo, la part directe (live_part).
+PlaySettings SettingsPanel::applied_now(const PlaySettings& running, const SettingsChoices& choices) const {
+  if (choices.no_video) return idle_part(running, draft_);
+  return live_part(running, draft_, choices.rife_loaded, choices.chain());
+}
+
 void SettingsPanel::measure_pending(const PlaySettings& running, const SettingsChoices& choices) {
   pending_text_.clear();
   pending_cost_ = ChangeCost::None;
-  const Change pending = change_between(live_part(running, draft_, choices.rife_loaded, choices.chain()),
-                                        draft_, choices.rife_loaded, choices.chain());
+  const Change pending =
+      change_between(applied_now(running, choices), draft_, choices.rife_loaded, choices.chain());
   std::string reason;
   if (pending.cost == ChangeCost::Reopen || pending.cost == ChangeCost::Restart) {
     pending_cost_ = pending.cost;
     reason = pending.reason;
   }
-  // Un autre moteur choisi dans Vidéo > Général : la vidéo se rouvre avec lui, au même endroit.
-  if (engine_draft_ && engine_draft_ != choices.engine_in_use) {
+  // Un autre moteur choisi dans Vidéo > Général : la vidéo se rouvre avec lui, au même endroit. Sans vidéo,
+  // il passe tout de suite (draw_footer).
+  if (!choices.no_video && engine_draft_ && engine_draft_ != choices.engine_in_use) {
     const std::string engine =
         i18n::tr_format("the engine changes to {} (built the first time for each model and size)",
                         engine_label(*engine_draft_));
@@ -329,7 +371,11 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
   ImGui::PopItemWidth();
 
   // La part directe s'applique tout de suite ; le reste attend « Appliquer ».
-  PlaySettings live = live_part(running, draft_, choices.rife_loaded, choices.chain());
+  PlaySettings live = applied_now(running, choices);
+  if (choices.no_video && engine_draft_) {
+    if (engine_draft_ != choices.engine_in_use) actions.emplace_back(UseEngine{.id = *engine_draft_});
+    engine_draft_.reset();
+  }
   // Chaque délai recale le son (il reprend les blocs en file) : un glissement hacherait le son à
   // chaque image, le délai s'applique donc au relâchement (saisie au clavier comprise).
   if (delay_held) live.audio_delay_ms = running.audio_delay_ms;
@@ -425,6 +471,65 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
 
 // --- Dessin du panneau ---
 
+// Le panneau grandit depuis la roue des réglages (en bas à droite, au-dessus de la barre) et y rentre ;
+// sans vidéo, depuis son centre. 92 % → 100 %, sur les courbes d'entrée et de sortie de motion.h.
+void SettingsPanel::grow(bool fixed, float appeared) const {
+  if (window_ == nullptr || appeared >= 1.0F) return;
+  const ImVec2 pos = window_->Pos;
+  const ImVec2 size = window_->Size;
+  const ImVec2 pivot =
+      fixed ? ImVec2(pos.x + size.x * 0.5F, pos.y + size.y * 0.5F) : ImVec2(pos.x + size.x, pos.y + size.y);
+  transform_window(window_, pivot, 0.92F + 0.08F * appeared, {});
+}
+
+// La page de l'onglet, qui glisse en paraissant quand on en change (page_motion_).
+void SettingsPanel::draw_sliding_page(const PlaySettings& running, const SettingsChoices& shown,
+                                      std::vector<Input>& actions, Result& result, bool& delay_held,
+                                      bool& sub_delay_held, float footer, float scale, std::int64_t now) {
+  category_page_[static_cast<std::size_t>(category_of(page_))] = page_;
+  // Une page trop étroite garde sa disposition et gagne une barre de défilement horizontale, comme chez
+  // Dolphin, plutôt que de tasser ses colonnes.
+  const float page_min = 680.0F * scale;
+  if (ImGui::GetContentRegionAvail().x < page_min) ImGui::SetNextWindowContentSize(ImVec2(page_min, 0.0F));
+  if (const int before_page = std::exchange(shown_page_, page_); before_page != page_) {
+    // La page arrive du côté où l'on va : d'en bas pour une catégorie plus bas dans la colonne, de droite
+    // pour un onglet plus à droite.
+    const int from_category = before_page >= 0 ? category_of(before_page) : category_of(page_);
+    const float sign = page_ > before_page ? 1.0F : -1.0F;
+    page_from_ = before_page < 0                       ? std::array{0.0F, 0.0F}
+                 : from_category != category_of(page_) ? std::array{0.0F, sign}
+                                                       : std::array{sign, 0.0F};
+    page_motion_.restart(now);
+  }
+  const float page_in = page_motion_.amount(now);
+  ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * page_in);
+  ImGui::BeginChild("##page", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
+  const ImGuiWindow* page_window = ImGui::GetCurrentWindow();
+  panel::begin_page();
+  ImGui::PushID(page_);
+  {
+    // Chaque ligne de la page dit si elle a changé le brouillon (note_row), pour « Annuler : … ».
+    PlaySettings seen = draft_;
+    panel::state().row_changed = [&] {
+      if (draft_ == seen) return false;
+      seen = draft_;
+      return true;
+    };
+    panel::state().row_label.clear();
+    draw_page(running, shown, actions, result, delay_held, sub_delay_held);
+    panel::note_row("");
+    panel::state().row_changed = nullptr;
+  }
+  panel::end_page();
+  ImGui::PopID();
+  ImGui::EndChild();
+  {
+    const float travel = (1.0F - page_in) * 36.0F * scale;
+    transform_window(page_window, {}, 1.0F, ImVec2(page_from_[0] * travel, page_from_[1] * travel));
+  }
+  ImGui::PopStyleVar();
+}
+
 SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const SettingsChoices& choices,
                                           float scale, std::vector<Input>& actions, PanelBackdrop backdrop) {
   Result result;
@@ -448,12 +553,14 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
   alpha_ += (target - alpha_) * std::min(1.0F, io.DeltaTime * 14.0F);
   if (std::abs(target - alpha_) < 0.01F) alpha_ = target;
   const float pad = 18.0F * scale;
+  const float appeared = appear_.amount(now);
   const int flags =
       place(scale, backdrop) | (closing ? ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav : 0);
   bool keep = true;
-  ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha_ * appear_.amount(now));
+  ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha_ * appeared);
   if (ImGui::Begin((std::string(i18n::tr("Settings")) + "###settings").c_str(), &keep, flags)) {
     span_ = {.left = ImGui::GetWindowPos().x, .right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth()};
+    window_ = ImGui::GetCurrentWindow();
     if (!fixed)
       size_.observe({.x = ImGui::GetWindowPos().x - pad,
                      .y = ImGui::GetWindowPos().y - pad,
@@ -499,40 +606,14 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     ImGui::SameLine();
     ImGui::BeginGroup();
     draw_tabs();
-    category_page_[static_cast<std::size_t>(category_of(page_))] = page_;
-    // Une page trop étroite garde sa disposition et gagne une barre de défilement horizontale, comme chez
-    // Dolphin, plutôt que de tasser ses colonnes.
-    const float page_min = 680.0F * scale;
-    if (ImGui::GetContentRegionAvail().x < page_min) ImGui::SetNextWindowContentSize(ImVec2(page_min, 0.0F));
-    if (std::exchange(shown_page_, page_) != page_) page_motion_.restart(now);
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * page_motion_.amount(now));
-    ImGui::BeginChild("##page", ImVec2(0, -footer), ImGuiChildFlags_None,
-                      ImGuiWindowFlags_HorizontalScrollbar);
-    panel::begin_page();
-    ImGui::PushID(page_);
-    {
-      // Chaque ligne de la page dit si elle a changé le brouillon (note_row), pour « Annuler : … ».
-      PlaySettings seen = draft_;
-      panel::state().row_changed = [&] {
-        if (draft_ == seen) return false;
-        seen = draft_;
-        return true;
-      };
-      panel::state().row_label.clear();
-      draw_page(running, shown, actions, result, delay_held, sub_delay_held);
-      panel::note_row("");
-      panel::state().row_changed = nullptr;
-    }
-    panel::end_page();
-    ImGui::PopID();
-    ImGui::EndChild();
-    ImGui::PopStyleVar();
+    draw_sliding_page(running, shown, actions, result, delay_held, sub_delay_held, footer, scale, now);
     ImGui::EndGroup();
     ImGui::PopStyleVar(2);
     draw_footer(running, shown, before, delay_held, sub_delay_held, actions, result);
   }
   ImGui::End();
   ImGui::PopStyleVar();
+  grow(fixed, appeared);
   if (!keep) close();
   return closing ? Result{} : result;
 }
