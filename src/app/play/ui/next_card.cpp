@@ -40,8 +40,9 @@ bool card_button(const char* label, float width, bool primary) {
 
 }  // namespace
 
-NextCardResult draw_next_card(const NextCardView& card, float right, float bottom, float s,
+NextCardResult draw_next_card(const NextCardView& card, const NextCardPlace& place,
                               std::vector<Input>& actions) {
+  const float s = place.scale;
   const float width = kWidth * s;
   const float pad = kPad * s;
   const float inner = width - 2.0F * pad;
@@ -52,8 +53,9 @@ NextCardResult draw_next_card(const NextCardView& card, float right, float botto
   const float height =
       pad + (card.image ? image_h + pad : 0.0F) + lines * (line + 4.0F * s) + pad * 0.5F + button_h + pad;
 
-  ImGui::SetNextWindowPos({right - width, bottom - height});
+  ImGui::SetNextWindowPos({place.right - width, place.bottom - height});
   ImGui::SetNextWindowSize({width, height});
+  ImGui::PushStyleVar(ImGuiStyleVar_Alpha, place.alpha);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {pad, pad});
   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0F * s);
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0F * s);
@@ -62,12 +64,12 @@ NextCardResult draw_next_card(const NextCardView& card, float right, float botto
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                       ImGuiWindowFlags_NoNav;
-  ImGui::Begin("##episode-suivant", nullptr, kFlags);
+  ImGui::Begin("##episode-suivant", nullptr, place.inputs ? kFlags : kFlags | ImGuiWindowFlags_NoInputs);
   if (card.image) {
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::GetWindowDrawList()->AddImageRounded(
         card.image->texture->GetTexRef(), at, {at.x + inner, at.y + image_h}, {0.0F, 0.0F},
-        {card.image->u1, card.image->v1}, icons::white(1.0F), 6.0F * s);
+        {card.image->u1, card.image->v1}, icons::white(place.alpha), 6.0F * s);
     ImGui::Dummy({inner, image_h + pad - ImGui::GetStyle().ItemSpacing.y});
   }
   ImGui::TextColored(ImVec4(1, 1, 1, 0.6F), "%s", i18n::tr("Next episode"));
@@ -86,10 +88,10 @@ NextCardResult draw_next_card(const NextCardView& card, float right, float botto
   if (card_button(i18n::tr("Play now"), half, true)) actions.emplace_back(StepEpisode{.direction = 1});
   ImGui::SameLine();
   result.dismissed = card_button(i18n::tr("Watch credits"), half, false);
-  result.hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+  result.hovered = place.inputs && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
   ImGui::End();
   ImGui::PopStyleColor();
-  ImGui::PopStyleVar(4);
+  ImGui::PopStyleVar(5);
   return result;
 }
 

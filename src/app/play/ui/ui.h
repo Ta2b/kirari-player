@@ -140,6 +140,8 @@ class PlayerUi {
   void apply_scale();
   bool over_ui() const;
   void begin_frame(std::int64_t now_us);
+  // Une image de plus est demandée : entrée, infobulle qui attend, pause en route, menu qui s'anime.
+  bool redraw_asked(std::int64_t now_us) const;
   void route_clicks(std::int64_t now_us, std::vector<Input>& actions);
   void follow_text_input();
   SkipOffer skip_;  // « Skip opening » et le passage automatique
