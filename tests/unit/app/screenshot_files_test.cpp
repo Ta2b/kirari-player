@@ -29,10 +29,13 @@ TEST_CASE("Capture : rangée par série, sans écraser une capture du même inst
                      "[SubsPlease] Sousou no Frieren - 01 (1080p) 12-03.250.png");
   const std::vector<std::uint8_t> pixels(4 * 3 * 2, 200);
   REQUIRE(media::write_png(first, 3, 2, pixels));
-  std::ifstream written(first, std::ios::binary);
-  std::string signature(8, '\0');
-  written.read(signature.data(), 8);
-  CHECK(signature == "\x89PNG\r\n\x1a\n");
+  {
+    // Le flux se ferme avant remove_all : Windows refuse d'effacer un fichier ouvert.
+    std::ifstream written(first, std::ios::binary);
+    std::string signature(8, '\0');
+    written.read(signature.data(), 8);
+    CHECK(signature == "\x89PNG\r\n\x1a\n");
+  }
   CHECK(screenshot_path(folder, video, 723'250'000).filename() ==
         "[SubsPlease] Sousou no Frieren - 01 (1080p) 12-03.250 (2).png");
   CHECK(screenshot_path(folder, "/videos/notes.mkv", 0).parent_path() == pictures / "Kirari" / "videos");
