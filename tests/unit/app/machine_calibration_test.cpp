@@ -221,18 +221,18 @@ TEST_CASE("calibration.toml relit les essais et la recommandation", "[calibratio
   const auto dir = std::filesystem::temp_directory_path() / "kirari-calibration-battery";
   std::filesystem::create_directories(dir);
   REQUIRE(save_calibration(calibration_file(dir), c));
-  const CalibrationHost host{.gpu = "RTX 4070 Ti", .display_height = 1440, .tensorrt = true, .driver = "581"};
+  const CalibrationHost host{.gpu = "RTX 4070 Ti", .display_height = 1440, .on_cuda = true, .driver = "581"};
   const auto followed = calibrated_chain(dir, host);
   REQUIRE(followed);
   CHECK(followed->height == 540);
   CHECK(followed->span_model == kQualitySpanModel);
   CHECK(followed->rife_model == "rife_v4.25.onnx");
-  CHECK_FALSE(calibrated_chain(dir, {.gpu = "RTX 4090", .display_height = 1440, .tensorrt = true}));
-  CHECK(calibration_use(c, {.gpu = "RTX 4070 Ti", .display_height = 2160, .tensorrt = true}) ==
+  CHECK_FALSE(calibrated_chain(dir, {.gpu = "RTX 4090", .display_height = 1440, .on_cuda = true}));
+  CHECK(calibration_use(c, {.gpu = "RTX 4070 Ti", .display_height = 2160, .on_cuda = true}) ==
         CalibrationUse::OtherMachine);
   // Mesurée sous TensorRT, jouée sous Vulkan (TensorRT refusé ou désinstallé) : pas suivie (A07-05).
   CalibrationHost vulkan = host;
-  vulkan.tensorrt = false;
+  vulkan.on_cuda = false;
   CHECK(calibration_use(c, vulkan) == CalibrationUse::OtherEngine);
   CHECK_FALSE(calibrated_chain(dir, vulkan));
   // Un autre pilote : suivie, mais le tableau le dit (A36-02). Un pilote inconnu ne dit rien.
@@ -264,7 +264,7 @@ TEST_CASE("une calibration faite à une autre fréquence d'écran n'est plus sui
   REQUIRE(read);
   CHECK(read->display_hz == 60.0);
   const CalibrationHost at60{
-      .gpu = "RTX 4070 Ti", .display_height = 1440, .tensorrt = true, .display_hz = 59.94};
+      .gpu = "RTX 4070 Ti", .display_height = 1440, .on_cuda = true, .display_hz = 59.94};
   CHECK(calibration_use(*read, at60) == CalibrationUse::Followed);
   CalibrationHost at240 = at60;
   at240.display_hz = 240.0;
@@ -290,8 +290,8 @@ TEST_CASE("une calibration par hauteur d'écran, l'ancien fichier unique relu (A
                           .display_height = 1440,
                           .models = calibration_models(Tier::Quality),
                           .engine = "cuda"};
-  const CalibrationHost at_desk{.gpu = "RTX 4070 Ti", .display_height = 1440, .tensorrt = true};
-  const CalibrationHost at_tv{.gpu = "RTX 4070 Ti", .display_height = 2160, .tensorrt = true};
+  const CalibrationHost at_desk{.gpu = "RTX 4070 Ti", .display_height = 1440, .on_cuda = true};
+  const CalibrationHost at_tv{.gpu = "RTX 4070 Ti", .display_height = 2160, .on_cuda = true};
   // L'ancien calibration.toml (1440p) sert encore au bureau, pas à la télé.
   REQUIRE(save_calibration(calibration_file(dir), desk));
   CHECK(calibrated_chain(dir, at_desk));
@@ -345,7 +345,7 @@ target_fps = 48.0
   std::filesystem::create_directories(dir);
   REQUIRE(save_calibration(calibration_file(dir), *read));  // garde sa version : toujours ancienne
   CHECK(load_calibration(calibration_file(dir))->version == 1);
-  const CalibrationHost host{.gpu = "RTX 4070 Ti", .display_height = 1440, .tensorrt = true};
+  const CalibrationHost host{.gpu = "RTX 4070 Ti", .display_height = 1440, .on_cuda = true};
   CHECK(calibration_use(*read, host) == CalibrationUse::OldVersion);
   CHECK_FALSE(calibrated_chain(dir, host));
   std::filesystem::remove_all(dir);
@@ -515,7 +515,7 @@ target_fps = 48.0
   CHECK(read->version == 2);
   CHECK(read->engine.empty());
   CHECK(read->models.rife == "rife_v4.25.onnx");
-  CHECK(calibration_use(*read, {.gpu = "RTX 4070 Ti", .display_height = 1440, .tensorrt = true}) ==
+  CHECK(calibration_use(*read, {.gpu = "RTX 4070 Ti", .display_height = 1440, .on_cuda = true}) ==
         CalibrationUse::OldVersion);
 }
 
@@ -546,23 +546,23 @@ holds = true
   };
   const auto vulkan = parse("vulkan");
   REQUIRE(vulkan);
-  CHECK(calibration_use(*vulkan, {.gpu = "RX 7900 XTX", .display_height = 1440, .tensorrt = false}) ==
+  CHECK(calibration_use(*vulkan, {.gpu = "RX 7900 XTX", .display_height = 1440, .on_cuda = false}) ==
         CalibrationUse::OldVersion);
-  const auto tensorrt = parse("cuda");
-  REQUIRE(tensorrt);
-  CHECK(calibration_use(*tensorrt, {.gpu = "RX 7900 XTX", .display_height = 1440, .tensorrt = true}) ==
+  const auto on_cuda = parse("cuda");
+  REQUIRE(on_cuda);
+  CHECK(calibration_use(*on_cuda, {.gpu = "RX 7900 XTX", .display_height = 1440, .on_cuda = true}) ==
         CalibrationUse::OldVersion);
 }
 
 TEST_CASE("la nouvelle voie RIFE ne périme que la calibration Vulkan", "[calibration-machine]") {
   MachineCalibration measure{.gpu = "RTX 4070 Ti", .display_height = 1440, .version = 6, .engine = "vulkan"};
-  CalibrationHost host{.gpu = measure.gpu, .display_height = measure.display_height, .tensorrt = false};
+  CalibrationHost host{.gpu = measure.gpu, .display_height = measure.display_height, .on_cuda = false};
   CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
   measure.version = kCalibrationVersion;
   CHECK(calibration_use(measure, host) == CalibrationUse::Followed);
   measure.engine = "cuda";
   measure.version = 6;
-  host.tensorrt = true;
+  host.on_cuda = true;
   CHECK(calibration_use(measure, host) == CalibrationUse::Followed);
   CHECK(format_calibration(measure).find("version = 6") != std::string::npos);
 }

@@ -19,8 +19,8 @@ constexpr std::size_t kCountsBytes = sizeof(kernels::FrameCounts);
 
 }  // namespace
 
-std::expected<std::uint64_t, Refusal> TensorRtBackend::frame_stats_start(const Tensor& rgb,
-                                                                         kernels::FrameTransfer transfer) {
+std::expected<std::uint64_t, Refusal> CudaBackend::frame_stats_start(const Tensor& rgb,
+                                                                     kernels::FrameTransfer transfer) {
   if ((rgb.type != TensorType::F16 && rgb.type != TensorType::F32) || rgb.handle == 0 ||
       rgb.shape.dims[0] != 1 || rgb.shape.dims[1] != 3 || rgb.shape.dims[2] <= 0 || rgb.shape.dims[3] <= 0) {
     return refuse(RefusalCode::ShapeInvalid,
@@ -55,7 +55,7 @@ std::expected<std::uint64_t, Refusal> TensorRtBackend::frame_stats_start(const T
   return ticket;
 }
 
-std::expected<std::optional<kernels::FrameStats>, Refusal> TensorRtBackend::frame_stats_take(
+std::expected<std::optional<kernels::FrameStats>, Refusal> CudaBackend::frame_stats_take(
     std::uint64_t ticket) {
   StatsRead& slot = stats_reads_[ticket % stats_reads_.size()];
   if (ticket == 0 || slot.ticket != ticket || slot.host == nullptr)

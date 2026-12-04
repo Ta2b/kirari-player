@@ -69,9 +69,8 @@ std::expected<Artifact, Refusal> direct_artifact(const ModelSpec& model,
 
 }  // namespace
 
-std::expected<Artifact, Refusal> TensorRtBackend::build_drba_fused(const ModelSpec& model,
-                                                                   const ShapeSet& shapes,
-                                                                   Progress& progress) {
+std::expected<Artifact, Refusal> CudaBackend::build_drba_fused(const ModelSpec& model, const ShapeSet& shapes,
+                                                               Progress& progress) {
   std::ifstream file(model.onnx_path, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
   if (!file && !file.eof())
@@ -91,7 +90,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_drba_fused(const ModelSp
   return direct_artifact(model, *manifest, progress);
 }
 
-std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_drba_fused(const Artifact& artifact) {
+std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_drba_fused(const Artifact& artifact) {
   const std::optional<DrbaFusedKey> key = drba_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "DistilDRBA fusionné : clé d'artefact illisible");
   if (!std::ranges::all_of(key->engines, [](const auto& e) { return e == kCudaDirect; }))
@@ -107,9 +106,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_drba_fused
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
-std::expected<void, Refusal> TensorRtBackend::enqueue_drba_fused(DrbaFusedEngine& engine,
-                                                                 std::span<const Tensor> inputs,
-                                                                 std::span<Tensor> outputs) {
+std::expected<void, Refusal> CudaBackend::enqueue_drba_fused(DrbaFusedEngine& engine,
+                                                             std::span<const Tensor> inputs,
+                                                             std::span<Tensor> outputs) {
   // Un refus avant la chaîne ne laisse pas l'annonce de cet appel au suivant (C03-05) : la paire suivante
   // réécrit les mêmes tampons pair01 et pair12.
   if (auto ok = bind(); !ok) {

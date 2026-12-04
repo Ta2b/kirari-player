@@ -68,7 +68,7 @@ TEST_CASE("C07-03 : la recommandation aux modèles de Qualité se relit et l'Aut
   REQUIRE(read->tried.size() == 3);
   CHECK(read->tried[2].chain.finer);
   CHECK_FALSE(read->tried[1].chain.finer);
-  const CalibrationHost host{.gpu = "RTX 3080", .display_height = 1440, .tensorrt = true};
+  const CalibrationHost host{.gpu = "RTX 3080", .display_height = 1440, .on_cuda = true};
   const auto followed = followed_chain(*read, host);
   REQUIRE(followed);
   CHECK(followed->height == 1080);

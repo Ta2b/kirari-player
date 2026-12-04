@@ -315,7 +315,7 @@ bool cuda_backend_present(const PlayerPaths& paths) {
 }
 
 EnginesHere engines_here(const PlayerPaths& paths) {
-  return EnginesHere{.tensorrt = cuda_backend_present(paths)};
+  return EnginesHere{.on_cuda = cuda_backend_present(paths)};
 }
 
 std::string display_name(SDL_Window* window) {

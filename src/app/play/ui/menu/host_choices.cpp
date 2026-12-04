@@ -30,13 +30,13 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
   choices.calibration_host = {
       .gpu = machine.name,
       .display_height = display_height(screen.window()),
-      .tensorrt = choices.engine_in_use == core::EngineId::Cuda && cuda_backend_present(paths),
+      .on_cuda = choices.engine_in_use == core::EngineId::Cuda && cuda_backend_present(paths),
       .driver = machine.driver,
       .display_hz = display_refresh_hz(screen.window())};
-  const bool tensorrt = choices.calibration_host.tensorrt;
-  choices.machine_tier = static_cast<int>(effective_tier(machine, measured, tensorrt));
+  const bool on_cuda = choices.calibration_host.on_cuda;
+  choices.machine_tier = static_cast<int>(effective_tier(machine, measured, on_cuda));
   choices.estimated_tier = static_cast<int>(estimate_tier(machine).tier);
-  const bool explored = measured && measured_here(*measured, machine, tensorrt);
+  const bool explored = measured && measured_here(*measured, machine, on_cuda);
   // La machine que le lecteur passe à apply_preset à l'ouverture d'une vidéo (player.cpp), pour que « Auto »
   // choisi au panneau donne la même chaîne (A23-03).
   choices.explored_work_height = explored ? measured->work_height : 0;

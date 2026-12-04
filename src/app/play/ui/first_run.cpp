@@ -103,14 +103,14 @@ std::string gpu_line(const GpuFacts& gpu) {
   return line;
 }
 
-std::string tensorrt_driver_problem(const GpuFacts& gpu) {
+std::string cuda_driver_problem(const GpuFacts& gpu) {
   if (gpu.vendor != GpuVendor::Nvidia) return {};
   // A37-11 : NVK fait tourner Vulkan, pas CUDA ; TensorRT demande le pilote de NVIDIA.
   if (gpu.mesa_nvk) return i18n::tr("CUDA needs the NVIDIA driver (nvidia or nvidia-open)");
   const auto version = nvidia_driver(gpu);
-  if (!version || *version >= kTensorRtDriverMinimum) return {};
+  if (!version || *version >= kCudaDriverMinimum) return {};
   return i18n::tr_format("NVIDIA driver {}.{:02} is too old: CUDA needs {}.{:02} or newer", version->first,
-                         version->second, kTensorRtDriverMinimum.first, kTensorRtDriverMinimum.second);
+                         version->second, kCudaDriverMinimum.first, kCudaDriverMinimum.second);
 }
 
 // --- Vue de l'écran et réglages qui en découlent ---
@@ -125,9 +125,9 @@ FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const 
         row.status = i18n::tr("bundled with the player");
         break;
       case core::EngineId::Cuda:
-        row.usable = here.tensorrt;
-        row.status = here.tensorrt ? i18n::tr("bundled with the player") : i18n::tr("not in this build");
-        if (std::string problem = tensorrt_driver_problem(gpu); row.usable && !problem.empty()) {
+        row.usable = here.on_cuda;
+        row.status = here.on_cuda ? i18n::tr("bundled with the player") : i18n::tr("not in this build");
+        if (std::string problem = cuda_driver_problem(gpu); row.usable && !problem.empty()) {
           row.usable = false;
           row.status = std::move(problem);
         }

@@ -77,7 +77,7 @@ std::expected<void, Refusal> upload(const kernels::ref::Weights& table, int*& st
 
 }  // namespace
 
-void TensorRtBackend::release_yuv_tables(bool behind_lanes) {
+void CudaBackend::release_yuv_tables(bool behind_lanes) {
   // Les écritures qui lisent ces tables peuvent être en vol : en lecture, rendues derrière toutes les voies
   // (free_after_lanes) ; à la destruction, cudaFree attend la fin de tout ce que l'appareil exécute.
   for (void* p : {static_cast<void*>(yuv_.x_start), static_cast<void*>(yuv_.x_weights),
@@ -92,7 +92,7 @@ void TensorRtBackend::release_yuv_tables(bool behind_lanes) {
   yuv_ = YuvTables{};
 }
 
-std::expected<void, Refusal> TensorRtBackend::yuv_tables(int width, int height, kernels::Siting siting) {
+std::expected<void, Refusal> CudaBackend::yuv_tables(int width, int height, kernels::Siting siting) {
   if (yuv_.rows != nullptr && yuv_.width == width && yuv_.height == height && yuv_.siting == siting)
     return {};
   release_yuv_tables(true);
@@ -121,7 +121,7 @@ std::expected<void, Refusal> TensorRtBackend::yuv_tables(int width, int height, 
   return {};
 }
 
-std::expected<void, Refusal> TensorRtBackend::write_yuv(const Tensor& rgb, const YuvTarget& target) {
+std::expected<void, Refusal> CudaBackend::write_yuv(const Tensor& rgb, const YuvTarget& target) {
   const bool ten_bit = target.format == kernels::Format::P010;
   if (!ten_bit && target.format != kernels::Format::Nv12)
     return refuse(RefusalCode::FormatUnsupported, "write_yuv : cible NV12 ou P010 attendue");
@@ -203,7 +203,7 @@ std::expected<void, Refusal> TensorRtBackend::write_yuv(const Tensor& rgb, const
   return {};
 }
 
-std::uintptr_t TensorRtBackend::mapped_fence(const void* done) const {
+std::uintptr_t CudaBackend::mapped_fence(const void* done) const {
   const auto* at = static_cast<const std::byte*>(done);
   for (const MappedFences& block : mapped_fences_) {
     if (at >= block.host && at + sizeof(std::uint64_t) <= block.host + block.bytes)
@@ -212,7 +212,7 @@ std::uintptr_t TensorRtBackend::mapped_fence(const void* done) const {
   return 0;
 }
 
-bool TensorRtBackend::map_fences(std::span<std::byte> block) {
+bool CudaBackend::map_fences(std::span<std::byte> block) {
   if (block.empty() || !bind()) return false;
   if (mapped_fence(block.data()) != 0) return true;
   if (cudaHostRegister(block.data(), block.size(), cudaHostRegisterMapped | cudaHostRegisterPortable) !=
@@ -241,7 +241,7 @@ bool TensorRtBackend::map_fences(std::span<std::byte> block) {
   return true;
 }
 
-void TensorRtBackend::unmap_fences(std::span<std::byte> block) {
+void CudaBackend::unmap_fences(std::span<std::byte> block) {
   const auto it =
       std::ranges::find_if(mapped_fences_, [&](const MappedFences& m) { return m.host == block.data(); });
   if (it == mapped_fences_.end()) return;
@@ -255,7 +255,7 @@ void TensorRtBackend::unmap_fences(std::span<std::byte> block) {
   mapped_fences_.erase(it);
 }
 
-std::expected<void, Refusal> TensorRtBackend::health() {
+std::expected<void, Refusal> CudaBackend::health() {
   if (auto ok = bind(); !ok) return ok;
   for (cudaStream_t stream : streams_) {
     if (stream == nullptr) continue;

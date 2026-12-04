@@ -33,7 +33,7 @@ class WizardBench;
 
 // A37-08, A37-11 : pourquoi le pilote empêche TensorRT (pilote NVIDIA trop ancien, ou NVK) ; vide sinon,
 // et hors NVIDIA.
-std::string tensorrt_driver_problem(const GpuFacts& gpu);
+std::string cuda_driver_problem(const GpuFacts& gpu);
 // « NVIDIA GeForce RTX 4070 Ti · 12 Go · cœurs Tensor »
 std::string gpu_line(const GpuFacts& gpu);
 
@@ -45,7 +45,7 @@ std::string rebar_text(const GpuFacts& gpu);
 struct EnginesHere {
   // Le système dont l'écran propose les moteurs : celui de l'hôte, ou celui qu'un test vérifie.
   core::Os os = core::kHostOs;
-  bool tensorrt = false;  // backend kirari_backend_cuda trouvé
+  bool on_cuda = false;  // backend kirari_backend_cuda trouvé
 };
 
 struct EngineRow {

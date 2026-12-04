@@ -78,7 +78,7 @@ Tier best_level(const std::vector<BenchRun>& runs) {
 
 std::string format_bench(const BenchResult& result) {
   toml::table root;
-  root.insert("version", result.engine == "cuda" ? kTensorRtBenchVersion : kBenchVersion);
+  root.insert("version", result.engine == "cuda" ? kCudaBenchVersion : kBenchVersion);
   root.insert("gpu", result.gpu);
   root.insert("driver", result.driver);
   root.insert("level", static_cast<std::int64_t>(result.level));
@@ -99,9 +99,9 @@ std::expected<BenchResult, Refusal> parse_bench(std::string_view text) {
   const toml::table& root = parsed.table();
   // B07-06 : une mesure faite avec d'autres chaînes (version plus ancienne) ne décide pas de la tranche ni de
   // la hauteur explorée ; l'estimation de la carte la remplace jusqu'au prochain « kirari bench ».
-  const bool tensorrt = root["engine"].value_or(std::string()) == "cuda";
+  const bool on_cuda = root["engine"].value_or(std::string()) == "cuda";
   if (const std::int64_t version = root["version"].value_or(std::int64_t{0});
-      version < (tensorrt ? kTensorRtBenchVersion : kBenchVersion))
+      version < (on_cuda ? kCudaBenchVersion : kBenchVersion))
     return refuse(RefusalCode::FieldOutOfRange,
                   std::format("bench.toml : version {} d'une chaîne plus ancienne, ignorée", version));
   BenchResult result;
@@ -256,14 +256,14 @@ bool driver_branch_changed(std::string_view measured, std::string_view now) {
   return *before != *after;
 }
 
-bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool tensorrt) {
+bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cuda) {
   if (measured.gpu != gpu.name || driver_branch_changed(measured.driver, gpu.driver)) return false;
   // Un niveau mesuré sous TensorRT déborde Vulkan, celui de Vulkan bride TensorRT (C07-06).
-  return measured.engine.empty() || (measured.engine == "cuda") == tensorrt;
+  return measured.engine.empty() || (measured.engine == "cuda") == on_cuda;
 }
 
-Tier effective_tier(const GpuFacts& gpu, const std::optional<BenchResult>& measured, bool tensorrt) {
-  if (measured && measured_here(*measured, gpu, tensorrt)) return measured->level;
+Tier effective_tier(const GpuFacts& gpu, const std::optional<BenchResult>& measured, bool on_cuda) {
+  if (measured && measured_here(*measured, gpu, on_cuda)) return measured->level;
   return estimate_tier(gpu).tier;
 }
 

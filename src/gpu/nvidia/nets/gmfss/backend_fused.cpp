@@ -87,9 +87,8 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct_fusion(
 
 }  // namespace
 
-std::expected<Artifact, Refusal> TensorRtBackend::build_gmfss_fused(const ModelSpec& model,
-                                                                    const ShapeSet& shapes,
-                                                                    Progress& progress) {
+std::expected<Artifact, Refusal> CudaBackend::build_gmfss_fused(const ModelSpec& model,
+                                                                const ShapeSet& shapes, Progress& progress) {
   auto manifest = read_manifest(model.onnx_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
@@ -105,7 +104,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_gmfss_fused(const ModelS
   return Artifact{.cache_key = gmfss_fused_artifact_key(key), .path = model.onnx_path};
 }
 
-std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_fused(const Artifact& artifact) {
+std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_fused(const Artifact& artifact) {
   const std::optional<GmfssFusedKey> key = gmfss_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "GMFSS natif : clé d'artefact illisible");
   const bool splats = gmfss_direct_splats_ && properties_.major == 8 && properties_.minor == 9 &&
@@ -124,10 +123,10 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_fuse
   return refuse(RefusalCode::FormatUnsupported, "GMFSS : artefact d'un moteur retiré");
 }
 
-std::expected<void, Refusal> TensorRtBackend::enqueue_gmfss_fused(GmfssFusedEngine& engine,
-                                                                  std::span<const Tensor> inputs,
-                                                                  std::span<Tensor> outputs,
-                                                                  bool packed_features) {
+std::expected<void, Refusal> CudaBackend::enqueue_gmfss_fused(GmfssFusedEngine& engine,
+                                                              std::span<const Tensor> inputs,
+                                                              std::span<Tensor> outputs,
+                                                              bool packed_features) {
   if (auto ok = bind(); !ok) return ok;
   if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) return ok;
   const Shape shape = outputs.empty() ? Shape{} : outputs[0].shape;

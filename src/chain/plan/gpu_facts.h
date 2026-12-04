@@ -34,15 +34,15 @@ bool amd_matrix_cores(std::string_view gpu_name);
 core::SystemInfo system_of(const GpuFacts& gpu, core::Os os);
 // P3.6 : le pilote NVIDIA que demande le TensorRT livré (CUDA 13), et la version lue du pilote (majeure,
 // mineure) ; rien hors NVIDIA, sous NVK (version de Mesa, A37-11) ou sans version lisible.
-inline constexpr int kTensorRtDriverMajor = 580;
+inline constexpr int kCudaDriverMajor = 580;
 std::optional<std::pair<int, int>> nvidia_driver(const GpuFacts& gpu);
 // A37-08, B34-07 : le minimum de CUDA 13 avec sa mineure, d'après le tableau « minimum driver version » des
 // notes de version de CUDA 13.0 : 580.65 sous Linux, 580.88 sous Windows (à revérifier avec un pilote 580.65
 // à 580.87 sous Windows : TensorRT doit être refusé avant le téléchargement).
 #ifdef __linux__
-inline constexpr std::pair<int, int> kTensorRtDriverMinimum{kTensorRtDriverMajor, 65};
+inline constexpr std::pair<int, int> kCudaDriverMinimum{kCudaDriverMajor, 65};
 #else
-inline constexpr std::pair<int, int> kTensorRtDriverMinimum{kTensorRtDriverMajor, 88};
+inline constexpr std::pair<int, int> kCudaDriverMinimum{kCudaDriverMajor, 88};
 #endif
 
 }  // namespace kirari::app::play

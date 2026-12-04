@@ -180,7 +180,7 @@ class VkContext {
 
   // Attente hôte d'une valeur (tests, outils, envoi et lecture hôte) ; chaque appel compte dans
   // host_waits. query_first : la valeur d'abord interrogée pendant au plus cette durée, puis l'attente
-  // bloquante, comme TensorRtBackend::wait_event (kQueryBeforeWait : une mesure courte est souvent finie
+  // bloquante, comme CudaBackend::wait_event (kQueryBeforeWait : une mesure courte est souvent finie
   // avant que le fil bloqué ne se réveille). Refus VulkanCallFailed au délai dépassé ou à la perte de
   // l'appareil.
   Done wait_on_host(const TimelinePoint& point, std::chrono::nanoseconds timeout = std::chrono::seconds(10),
