@@ -144,6 +144,9 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // Étape 11.5 (io/export.cpp) : chaque voie interrogée par cudaStreamQuery ; les signaux de l'export
   // dans une page enregistrée (cudaHostRegister), écrits par cuStreamWriteValue64 derrière les noyaux.
   std::expected<void, Refusal> health() override;
+  // Le verdict des noyaux (io/host_tensor.cpp) : copie hôte sur la voie courante, attendue.
+  std::expected<void, Refusal> write_tensor(const Tensor& tensor, std::span<const std::byte> bytes) override;
+  std::expected<void, Refusal> read_tensor(const Tensor& tensor, std::span<std::byte> bytes) override;
   std::vector<GpuStageSummary> gpu_profile() override;
   bool map_fences(std::span<std::byte> block) override;
   void unmap_fences(std::span<std::byte> block) override;
