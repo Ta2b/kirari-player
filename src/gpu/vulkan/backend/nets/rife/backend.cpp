@@ -47,8 +47,12 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
         folder / core::path_from_utf8(manifest->pieces[i]);  // noms en UTF-8 (A04-04)
     auto sha = prepare::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
-    const ModelSpec piece{
-        .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
+    // L'encodeur en FP16 (réseau court, comme sous CUDA) ; les blocs en FP32, sans perte : leur chaîne
+    // résiduelle ajoute de petites corrections que le FP16 arrondirait (docs/moteurs.md, RIFE en FP32).
+    const ModelSpec piece{.id = core::to_utf8(onnx.stem()),
+                          .onnx_path = onnx,
+                          .sha256 = *sha,
+                          .precision = i == 0 ? TensorType::F16 : TensorType::F32};
     Shape input{.dims = {1, 3, h, w}};  // l'encodeur, une image à la fois (fusion3)
     if (i > 0) {
       const kernels::FusedDims x = kernels::rife_fused_x(manifest->plan, static_cast<int>(i) - 1, h, w);
