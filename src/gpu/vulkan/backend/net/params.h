@@ -32,7 +32,11 @@ inline std::uint32_t ckp(const Desc4& x) {
   return (x.c + 15U) / 16U * 16U;
 }
 
-// Refus ShapeInvalid : forme inconnue, rang au-delà de 4, ou entier I64 qui atteindrait un noyau.
+// Un booléen calculé (I64 sortant d'une comparaison, de Not ou de And, ou vu à travers Cast, Tile, Expand et
+// les changements de forme) : rangé sur l'appareil en flottant, 0 ou 1 (type_code 0).
+bool boolean_tensor(const lower::Graph& graph, lower::TensorId id);
+// Refus ShapeInvalid : forme inconnue, rang au-delà de 4, ou entier I64 qui atteindrait un noyau (sauf
+// booléen).
 std::expected<Desc4, Refusal> desc_of(const lower::Graph& graph, lower::TensorId id);
 // Un tenseur Nchw de rang quelconque vu à plat (1, 1, 1, éléments) : net_strided.comp ; refus de desc_of hors
 // du rang, et Nhwc16.
