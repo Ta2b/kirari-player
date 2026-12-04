@@ -25,7 +25,6 @@
 #include "app/play/engines/backend_library.h"
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/engine_build.h"
-#include "app/play/engines/engine_install.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/span_variants.h"
 #include "app/play/export/export_run.h"
@@ -428,8 +427,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   if (start_paused) session.command(cmd::Pause{});
   p.ui.set_tracks((*pipeline)->tracks());
   SettingsChoices choices = chain_choices(p, c, auto_peak, source_hdr);
-  fill_host_choices(choices, p.screen, p.paths, p.catalog, p.settings_path.parent_path());
-  p.ui.set_settings(settings, choices, &p.catalog);
+  fill_host_choices(choices, p.screen, p.paths, p.settings_path.parent_path());
+  p.ui.set_settings(settings, choices, true);
   Chain chain{.session = session,
               .screen = out,
               .ui = p.ui,

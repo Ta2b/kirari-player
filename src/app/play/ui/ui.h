@@ -37,8 +37,6 @@ struct ImGuiContext;
 
 namespace kirari::app::play {
 
-struct EngineCatalog;
-
 class PlaceboScreen;
 
 // Les polices de l'interface, cherchées (fontconfig) et lues sur un thread pendant que l'écran
@@ -93,9 +91,8 @@ class PlayerUi {
   // Les pistes que les menus de la barre proposent, et celles choisies.
   void set_tracks(TrackMenu tracks);
   // Les réglages en cours et ce que le menu des paramètres propose.
-  // `catalog` : de quoi relire les sorties son et la place libre pendant que le menu est ouvert (B23-08).
-  void set_settings(const PlaySettings& running, SettingsChoices choices,
-                    const EngineCatalog* catalog = nullptr);
+  // `refresh_host` : relire les sorties son et le lecteur par défaut pendant que le menu est ouvert (B23-08).
+  void set_settings(const PlaySettings& running, SettingsChoices choices, bool refresh_host = false);
   // L'état du VRR relu en cours de lecture (plein écran) : l'avertissement du mode auto le suit.
   void set_display_vrr(bool capable, bool armed, bool fullscreen) {
     choices_.display_vrr = capable;
@@ -160,7 +157,7 @@ class PlayerUi {
   SettingsPanel panel_;
   PlaySettings running_;
   SettingsChoices choices_;
-  const EngineCatalog* catalog_ = nullptr;  // de quoi relire les choix du poste (B23-08)
+  bool refresh_host_ = false;  // relire les choix du poste (B23-08)
   std::int64_t refreshed_us_ = 0;
   bool refresh_pending_ = false;  // le menu vient de s'ouvrir : à relire tout de suite
   static constexpr std::int64_t kChoicesRefreshUs = 4'000'000;

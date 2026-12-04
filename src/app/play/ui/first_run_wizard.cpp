@@ -47,14 +47,6 @@ void draw_wizard_step(FirstRunView& view, Wizard& wizard) {
         }
       }
       break;
-    case WizardStep::Engines:
-      section(i18n::tr("Engines"));
-      for (EngineRow& row : view.engines) engine_row(row);
-      note(
-          i18n::tr("Vulkan works on every GPU. Checked engines install at the end of the assistant, verified "
-                   "by hash; "
-                   "Vulkan takes over if one fails."));
-      break;
     case WizardStep::Languages:
       section(i18n::tr("Languages"));
       simple_languages(wizard.own_language, wizard.language_version, wizard.language_presets);
@@ -69,8 +61,7 @@ void draw_wizard_step(FirstRunView& view, Wizard& wizard) {
                  wizard.update_mode == UpdateMode::Notify, pick);
       if (pick) wizard.update_mode = UpdateMode::Notify;
       pick = false;
-      radio_note(i18n::tr("Never"),
-                 i18n::tr("No update notifications. Engine packages of this version are still looked up."),
+      radio_note(i18n::tr("Never"), i18n::tr("No update notifications."),
                  wizard.update_mode == UpdateMode::Never, pick);
       if (pick) wizard.update_mode = UpdateMode::Never;
       section(i18n::tr("Default player"));
@@ -92,7 +83,7 @@ void draw_wizard_step(FirstRunView& view, Wizard& wizard) {
 }
 
 // Entrée sans rien de choisi au clavier vaut « Suivant » (A25-14) ; un choix en surbrillance ou une liste
-// ouverte la gardent pour eux. Pas sur Prêt : l'installation ne part pas d'une touche tapée trop vite.
+// ouverte la gardent pour eux. Pas sur Prêt : la fin ne part pas d'une touche tapée trop vite.
 bool enter_goes_next() {
   const ImGuiIO& io = ImGui::GetIO();
   return (io.ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard) != 0 && !io.NavVisible &&
@@ -131,11 +122,7 @@ void draw_wizard(FirstRunView& view, float scale) {
     ImGui::EndDisabled();
     ImGui::SameLine();
     if (!is_last(wizard)) {
-      if (ImGui::Button(i18n::tr("Skip"), {0.0F, tall})) {
-        // « Passer » sur l'écran Moteur ne vaut pas accord : rien ne se télécharge sous licence.
-        if (current(wizard) == WizardStep::Engines && view.first_time) decline_downloads(view);
-        skip(wizard);
-      }
+      if (ImGui::Button(i18n::tr("Skip"), {0.0F, tall})) skip(wizard);
       ImGui::SameLine();
     }
     ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());

@@ -33,8 +33,7 @@ struct PlayerPaths {
   std::filesystem::path
       settings;  // play.toml, user.toml, bench.toml… ; vide : le parent de engines (--data-dir)
   std::vector<std::filesystem::path>
-      backends;  // kirari_backend_tensorrt.so, kirari_backend_vulkan.so…, par préférence
-  std::filesystem::path engine_index;  // engines.lock livré avec le lecteur (engine_install.h)
+      backends;                  // kirari_backend_tensorrt.so, kirari_backend_vulkan.so…, par préférence
   std::filesystem::path models;  // modèles livrés : models/onnx (SPAN), models/rife ; cherchés en dernier
   // Écrit par play() : vrai quand un moteur vient d'être mis à jour et que le lecteur doit se relancer
   // (play() rend alors sans erreur, fenêtre fermée). nullptr : la relance n'est pas demandée.

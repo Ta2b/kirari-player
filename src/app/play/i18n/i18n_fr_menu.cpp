@@ -199,11 +199,6 @@ constexpr std::array kMenuTexts{
     Entry{"Defaults##hdr", "Par défaut##hdr"},
     Entry{"The card that plays the video. Recommended: Automatic.",
           "La carte qui lit la vidéo. Recommandé : Automatique."},
-    Entry{"Where downloaded engines go. Installed engines are not moved. Recommended: the default "
-          "folder.",
-          "Où vont les moteurs téléchargés. Les moteurs déjà installés ne sont pas déplacés. "
-          "Recommandé : le dossier par défaut."},
-    Entry{"Default: {}. Free: {}.", "Par défaut : {}. Libre : {}."},
     Entry{"Backend", "Moteur de calcul"},
     Entry{"What runs upscaling and interpolation. TensorRT is the fastest on NVIDIA RTX cards, but builds "
           "its engines once per model and size (a few minutes the first time). Vulkan works on every "
@@ -212,8 +207,6 @@ constexpr std::array kMenuTexts{
           "cartes NVIDIA RTX, mais construit ses moteurs une fois par modèle et par taille (quelques minutes "
           "la première fois). Vulkan marche sur toutes les cartes graphiques. Recommandé : TensorRT sur "
           "NVIDIA RTX, Vulkan ailleurs."},
-    Entry{"Opens the engines screen. Playback resumes at the same spot.",
-          "Ouvre l'écran des moteurs. La lecture reprend au même endroit."},
     Entry{"Prepares these engines again.", "Prépare de nouveau ces moteurs."},
     Entry{"In-between frames keep finer lines: the picture is moved with a sharper filter (Catmull-Rom). "
           "Speed: about −3 %. Quality impact: minor gain. Recommended: on. RIFE only.",
@@ -359,7 +352,6 @@ constexpr std::array kMenuTexts{
           "Le temps entre le choix d'une image et son affichage. À régler si l'image semble en avance ou en "
           "retard. Recommandé : estimée (0)."},
     Entry{"Interface", "Interface"},
-    Entry{"Installed: {}", "Installés : {}"},
 };
 
 }  // namespace

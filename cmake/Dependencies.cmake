@@ -59,12 +59,6 @@ if(NOT KIRARI_BUILD_PLAYER)
   return()
 endif()
 
-# Lecture bornée du petit paquet Debian du constructeur TensorRT (pas de tar/xz système).
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  find_package(LibLZMA REQUIRED)
-  kirari_alias_dep(lzma LibLZMA::LibLZMA)
-endif()
-
 find_package(PkgConfig REQUIRED)
 
 # Les bibliothèques d'image et de décodage que le dépôt ne fixe pas (dav1d, shaderc, lcms2, FreeType, HarfBuzz,

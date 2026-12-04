@@ -79,7 +79,6 @@ struct SettingsChoices {
   bool hdr_output = true;     // l'écran reçoit du PQ (sinon ni HDR natif ni grade)
   int auto_peak = 0;          // pic automatique de l'écran, en nits
   std::vector<EngineBadge> engines;
-  std::string chosen_engines;                   // « Vulkan, TensorRT » (settings.toml)
   std::vector<core::EngineId> switchable;       // moteurs de SPAN et RIFE installés (engine_switch.h)
   std::optional<core::EngineId> engine_in_use;  // celui de la bibliothèque chargée
   std::string engine_note;                      // le moteur préféré a refusé ce GPU : pourquoi
@@ -112,8 +111,6 @@ struct SettingsChoices {
     bool is_default = false;
   };
   std::vector<AudioOut> audio_outputs;    // les appareils de sortie du système (audio/devices.h)
-  std::string engines_dir_default;        // où s'installent les moteurs par défaut
-  std::string engines_dir_free;           // la place libre à l'endroit choisi, « 2,1 Go »
   bool default_player_is_kirari = false;  // Kirari est déjà le lecteur des vidéos (xdg-mime, Linux)
   PlayerPlace place;  // l'exécutable et le dossier de l'utilisateur (Général > Application)
   // Les étages que la chaîne joue sans eux, ou à un autre cran, et pourquoi (stage_fallback.h) : la page
@@ -182,7 +179,6 @@ class SettingsPanel {
     seen_ = running;
     history_.reset(running);
     engine_draft_.reset();
-    engines_folder_ = {};
   }
   // Ferme, et arrête un calage des sous-titres en cours (settings_languages.h).
   void close();
@@ -254,7 +250,6 @@ class SettingsPanel {
   std::array<int, 8> category_page_{-1, -1, -1, -1, -1, -1, -1, -1};  // le dernier onglet de chaque catégorie
   std::string pending_text_;  // le texte du bandeau « Appliquer » de l'image, vide s'il n'y en a pas (C23-02)
   ChangeCost pending_cost_ = ChangeCost::None;  // Reopen ou Restart : ce que fera « Appliquer »
-  FolderField engines_folder_;
   FolderField screenshots_folder_;              // Général > Application > Avancé : le dossier des captures
   std::optional<core::EngineId> engine_draft_;  // moteur choisi dans Vidéo > Général, pas appliqué
   std::unique_ptr<ExportDraft> export_;         // l'onglet Export, gardé d'une ouverture à l'autre
