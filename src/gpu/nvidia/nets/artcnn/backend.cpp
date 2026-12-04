@@ -1,13 +1,14 @@
 // ArtCNN natif dans le backend TensorRT (nets/artcnn/engine.h) : la copie « .artcnn » de l'ONNX à la place
 // d'un moteur construit par trtexec. Tout refus ici fait reprendre la chaîne sur TensorRT FP16
 // (chain_setup.cpp, load_span) : l'ONNX d'origine n'est jamais touché.
+#include "gpu/nvidia/backend.h"
+
 #include <format>
 #include <memory>
 #include <utility>
 
 #include "gpu/nvidia/nets/artcnn/engine.h"
 #include "gpu/nvidia/sched/span_timing.h"
-#include "gpu/nvidia/backend.h"
 #include "gpu/span_fp8/package.h"
 #include "prepare/artcnn_native.h"
 

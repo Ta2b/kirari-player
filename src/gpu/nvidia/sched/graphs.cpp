@@ -20,12 +20,11 @@ FusedGraphs::~FusedGraphs() {
   const GraphCounters& c = book_.counters();
   if (c.replays + c.overflow + c.capture_failures + c.launch_failures == 0) return;
   try {
-    log_channel("cuda")
-        ->info(
-            "{} : graphes CUDA, {} rejeux, {} captures, {} refusées, {} rejeux refusés, {} lancements "
-            "directs "
-            "faute de place",
-            who_, c.replays, c.captures, c.capture_failures, c.launch_failures, c.overflow);
+    log_channel("cuda")->info(
+        "{} : graphes CUDA, {} rejeux, {} captures, {} refusées, {} rejeux refusés, {} lancements "
+        "directs "
+        "faute de place",
+        who_, c.replays, c.captures, c.capture_failures, c.launch_failures, c.overflow);
   } catch (...) {  // NOLINT(bugprone-empty-catch) : un destructeur ne lève pas, le journal même a échoué
   }
 }

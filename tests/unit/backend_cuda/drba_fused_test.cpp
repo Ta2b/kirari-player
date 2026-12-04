@@ -90,8 +90,7 @@ std::uint16_t mean2x2(const std::uint16_t* plane, int w, int y0, int x0) {
                                      0.25F);
 }
 
-TEST_CASE("DistilDRBA fusionné : les noyaux de réduction sont exacts",
-          "[backend_cuda][cuda][drba_fused]") {
+TEST_CASE("DistilDRBA fusionné : les noyaux de réduction sont exacts", "[backend_cuda][cuda][drba_fused]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   // La seconde taille exerce les grilles de réduction à limites partielles après l'encodeur ×4.
   const auto [h, w] = GENERATE((std::array{128, 256}), (std::array{512, 1024}));

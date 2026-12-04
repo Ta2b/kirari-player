@@ -11,10 +11,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_fixture.h"
+#include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
-#include "gpu/nvidia/backend.h"
 
 namespace {
 

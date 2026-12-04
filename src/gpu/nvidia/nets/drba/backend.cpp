@@ -2,6 +2,8 @@
 // « .drbafused » rend un artefact sans rien construire ; « charger » relit les poids des quatre morceaux
 // qu'il nomme dans nos noyaux. Un refus ici fait passer la chaîne sur Vulkan (chain_setup.cpp) : l'ONNX
 // d'origine n'est jamais touché.
+#include "gpu/nvidia/backend.h"
+
 #include <algorithm>
 #include <array>
 #include <format>
@@ -12,7 +14,6 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/drba/engine.h"
-#include "gpu/nvidia/backend.h"
 #include "prepare/drba_split.h"
 #include "prepare/model_source.h"
 #include "prepare/rife_native.h"
