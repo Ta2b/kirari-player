@@ -4,6 +4,7 @@
 // (Cast, luma, Resize de la couleur, Clip) et les Conv en auto_pad SAME suivies d'un DepthToSpace fondu y
 // passent toutes. La référence ne tourne pas sur le graphe préparé : les Cast que fold_float_casts retire y
 // laissent des opérandes de types mêlés, que les noyaux typés lisent mais que l'interpréteur refuse.
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <filesystem>
@@ -55,6 +56,11 @@ TEST_CASE("Réseau : les ArtCNN livrés, du graphe préparé jusqu'à l'image ×
     REQUIRE(graph.outputs.size() == 1);
     const kirari::lower::Tensor& in = graph.tensors[graph.inputs[0]];
     CHECK(graph.tensors[graph.outputs[0]].dims == kirari::lower::Dims{1, 3, 36, 52});
+    // Calculé en FP16, comme sous TensorRT (net/build.cpp, demote_to_half) : le fichier est en FP32 dedans.
+    CHECK(std::ranges::all_of(graph.nodes, [&](const kirari::lower::Node& n) {
+      return n.op != kirari::lower::OpKind::Conv ||
+             graph.tensors[n.outputs[0]].type == kirari::lower::DataType::F16;
+    }));
 
     kirari::lower::Graph imported = require_value(kirari::lower::load_onnx_file(onnx));
     const std::vector<kirari::lower::InputShape> shapes{{.name = in.name, .dims = shape}};
