@@ -72,9 +72,8 @@ float tuning_input(lower::DataType type, std::uint64_t index);
 // en FP8 ou en INT8. Leur sortie a droit à un écart plus large que celle des sommes en float, par couche
 // comme de bout en bout.
 inline bool low_precision(const KernelChoice& c) {
-  return c.variant == "coopmat_acc16" || c.variant == "direct_f16p" || c.variant == "winograd_f16p" ||
-         c.variant == "coopmat_fp8" || c.variant == "coopmat_int8" ||
-         (c.variant.starts_with('c') && c.variant.ends_with("_wino"));
+  return c.variant == "coopmat_acc16" || c.variant.ends_with("_f16p") || c.variant == "coopmat_fp8" ||
+         c.variant == "coopmat_int8" || (c.variant.starts_with('c') && c.variant.ends_with("_wino"));
 }
 
 // Ce que disent les estampilles d'une mesure (C45-06). À l'envers : l'horloge est fausse, la mesure se
