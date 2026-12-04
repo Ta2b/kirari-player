@@ -38,6 +38,10 @@ class SeriesLookup {
   // Attend la réponse : la série, ou rien pour un titre inconnu (ou aucun nom lu) ; rien aussi si stop est
   // demandé avant.
   std::optional<AniListSeries> wait(const std::stop_token& stop);
+  // La même attente bornée à limit : rien (optionnel vide) si AniList n'a pas encore répondu, hors ligne
+  // par exemple ; sinon la réponse, comme wait.
+  std::optional<std::optional<AniListSeries>> wait_for(const std::stop_token& stop,
+                                                       std::chrono::seconds limit);
 
  private:
   void run(const std::stop_token& stop);

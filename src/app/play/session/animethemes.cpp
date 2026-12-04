@@ -129,6 +129,7 @@ std::expected<audio::Fingerprint, Refusal> theme_fingerprint(const ThemeAudio& t
 }  // namespace
 
 std::expected<EpisodeThemes, Refusal> ask_animethemes(int mal_id, int episode, const EpisodeAudio& mine,
+                                                      const MiddleReader& middle,
                                                       const std::filesystem::path& work,
                                                       const std::stop_token& stop) {
   constexpr int kAskSeconds = 15;
@@ -149,10 +150,12 @@ std::expected<EpisodeThemes, Refusal> ask_animethemes(int mal_id, int episode, c
       continue;
     }
     const EpisodeThemes matched = find_theme(mine, *print, opening, stop);
-    if (opening)
-      found.opening = matched.opening;
-    else
-      found.ending = matched.ending;
+    std::optional<ThemeRange> range = opening ? matched.opening : matched.ending;
+    if (!range && middle) {
+      if (const audio::Fingerprint* inside = middle())
+        range = find_in(*inside, episode_middle_us(mine), *print, stop);
+    }
+    (opening ? found.opening : found.ending) = range;
   }
   return found;
 }

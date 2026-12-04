@@ -3,6 +3,7 @@
 #include "app/play/session/theme_search.h"
 
 #include <algorithm>
+#include <future>
 #include <optional>
 #include <vector>
 
@@ -69,10 +70,21 @@ std::expected<void, Refusal> read_episode_tail(const std::filesystem::path& file
 std::expected<EpisodeAudio, Refusal> read_episode_audio(const std::filesystem::path& file,
                                                         const std::stop_token& stop,
                                                         const std::atomic<std::int64_t>* late_frames) {
+  // Le début et la fin se lisent en même temps, chacun avec son démultiplexeur : la fin ne dépend que de la
+  // durée, connue à l'ouverture.
+  auto opened = open_audio(file, stop);
+  if (!opened) return std::unexpected(std::move(opened.error()));
+  const std::int64_t duration = opened->demuxer.duration_us();
+  if (duration <= 0) return refuse(RefusalCode::SeekFailed, "durée de l'épisode inconnue");
+  EpisodeAudio tail_part{.tail_from_us = std::max(duration / 2, duration - kThemeTailUs),
+                         .duration_us = duration};
+  auto tail =
+      std::async(std::launch::async, [&] { return read_episode_tail(file, tail_part, stop, late_frames); });
   auto episode = read_episode_head(file, stop, late_frames);
+  auto tail_read = tail.get();
   if (!episode) return episode;
-  if (auto tail = read_episode_tail(file, *episode, stop, late_frames); !tail)
-    return std::unexpected(std::move(tail.error()));
+  if (!tail_read) return std::unexpected(std::move(tail_read.error()));
+  episode->tail = std::move(tail_part.tail);
   return episode;
 }
 
@@ -135,6 +147,18 @@ std::expected<audio::Fingerprint, Refusal> read_theme_audio(const std::filesyste
   auto mono = decode_span(opened->demuxer, opened->track, 0, kThemeAudioUs, stop);
   if (!mono) return std::unexpected(std::move(mono.error()));
   return audio::fingerprint(*mono);
+}
+
+std::int64_t episode_middle_us(const EpisodeAudio& episode) {
+  return head_end_us(episode.duration_us);
+}
+
+std::optional<ThemeRange> find_in(const audio::Fingerprint& where, std::int64_t where_us,
+                                  const audio::Fingerprint& theme, const std::stop_token& stop) {
+  if (where.bits.empty() || theme.bits.empty()) return std::nullopt;
+  const auto passage = audio::longest_common_passage(where, theme, {}, stop);
+  if (!passage) return std::nullopt;
+  return to_range(passage->a_start, passage->a_end, where_us);
 }
 
 EpisodeThemes find_theme(const EpisodeAudio& episode, const audio::Fingerprint& theme, bool opening,

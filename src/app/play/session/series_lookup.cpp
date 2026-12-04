@@ -33,6 +33,13 @@ std::optional<AniListSeries> SeriesLookup::series() const {
   return series_;
 }
 
+std::optional<std::optional<AniListSeries>> SeriesLookup::wait_for(const std::stop_token& stop,
+                                                                   std::chrono::seconds limit) {
+  std::unique_lock lock(mutex_);
+  if (!changed_.wait_for(lock, stop, limit, [this] { return settled_; })) return std::nullopt;
+  return series_;
+}
+
 std::optional<AniListSeries> SeriesLookup::wait(const std::stop_token& stop) {
   std::unique_lock lock(mutex_);
   changed_.wait(lock, stop, [this] { return settled_; });
