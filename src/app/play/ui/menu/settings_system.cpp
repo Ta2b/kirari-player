@@ -182,7 +182,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
   const auto is_current = [&d](const Choice& c) {
     return c.mode == d.update_mode && (c.mode == UpdateMode::Never || c.frequency == d.update_frequency);
   };
-  const auto* current = std::ranges::find_if(kChoices, is_current);
+  const auto current = std::ranges::find_if(kChoices, is_current);
   if (panel::combo(i18n::tr("Notify me"), i18n::tr(current != kChoices.end() ? current->label : "Daily"))) {
     for (const Choice& choice : kChoices) {
       if (!ImGui::Selectable(i18n::tr(choice.label), is_current(choice))) continue;
