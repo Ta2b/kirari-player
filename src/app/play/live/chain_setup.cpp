@@ -12,6 +12,7 @@
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/motion_model.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/live/chain_verdict.h"
 #include "app/play/player/model_lookup.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
@@ -403,6 +404,21 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   return true;
 }
 
+// Le SPAN, puis le verdict de ses noyaux sous CUDA (chain_verdict.h) : un refus recharge le SPAN sous Vulkan,
+// où passe toute la chaîne. Sans Vulkan pour le reprendre, le SPAN CUDA reste, au journal.
+std::expected<bool, StageFailure> load_checked_span(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                                    const PlaySettings& settings) {
+  auto loaded = load_span(p, init, c, settings);
+  if (!loaded || !*loaded) return loaded;
+  if (check_span_kernels(p, init, c, settings) != KernelCheck::Refused) return true;
+  if (auto moved = move_chain_to_vulkan(p, init, c); !moved) {
+    log_channel("app")->warn("verdict des noyaux : pas de Vulkan pour reprendre ({}) ; le SPAN CUDA reste",
+                             moved.error().detail);
+    return true;
+  }
+  return load_span(p, init, c, settings);
+}
+
 // --- DistilDRBA ---
 
 // DistilDRBA fusionné (kernels/spec/drba_fused.h) : quatre petits moteurs et des noyaux de colle à la place
@@ -596,7 +612,7 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   announce_backend(*log, *c.backend, gpu, p.library->path());
 
   if (c.model) {
-    auto upscaled = load_span(p, init, c, settings);
+    auto upscaled = load_checked_span(p, init, c, settings);
     if (!upscaled) return std::unexpected(std::move(upscaled.error()));
     if (!*upscaled) return std::nullopt;
   }

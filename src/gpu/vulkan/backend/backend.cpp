@@ -213,6 +213,13 @@ VulkanBackend::VulkanBackend(const BackendInit& init, BackendOptions options)
   // Le lecteur le demande par BackendInit (--profile-dispatches), les tests par BackendOptions (A45-08).
   options_.profile_dispatches = options_.profile_dispatches || init.profile_dispatches;
   options_.strict_precision = options_.strict_precision || (init.trials & kStrictPrecision) != 0;
+  // La référence du verdict des noyaux natifs : noyaux de référence partout, sans autotuner ni porte, dans un
+  // cache à part pour qu'un artefact de lecture ne la remplace jamais.
+  if ((init.trials & kReferenceKernels) != 0) {
+    reference_ = true;
+    options_.autotune = false;
+    if (!cache_dir_.empty()) cache_dir_ /= "reference";
+  }
   // Les temporaires d'une écriture coupée (lecteur tué pendant une construction) ne s'accumulent pas.
   if (cache_dir_.empty()) return;
   if (const int purged = net::purge_stale_temporaries(cache_dir_ / "vulkan"); purged > 0)
@@ -450,6 +457,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   auto data =
       net::build_network(request, profile_, tuner ? &*tuner : nullptr, progress.report, progress.stop);
   if (!data) return std::unexpected(data.error());
+  if (reference_) {
+    if (auto ok = to_reference_kernels(*data); !ok) return std::unexpected(ok.error());
+  }
   if (tuner) {
     for (const std::string& line : tuner->decisions()) log(BackendLogLevel::Debug, model.id + " : " + line);
     if (auto ok = gate(model, *data, tuner ? &*tuner : nullptr, &progress, request.strict); !ok)
@@ -472,6 +482,18 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
                                     tuner->reverified(), name(profile_.family), profile_.driver_build)
                       : ""));
   return artifact;
+}
+
+// Le direct de chaque couche, sommes en float (net::reference_choices) : la référence du verdict.
+std::expected<void, Refusal> VulkanBackend::to_reference_kernels(net::ArtifactData& data) const {
+  auto reference = net::reference_choices(data.graph, profile_.target);
+  if (!reference) return std::unexpected(reference.error());
+  auto program = net::lower(data.graph, *reference, profile_.target);
+  if (!program) return std::unexpected(program.error());
+  data.choices = std::move(*reference);
+  data.dispatches = std::move(program->dispatches);
+  data.shaders = net::shader_hashes(data.dispatches);
+  return {};
 }
 
 std::expected<void, Refusal> VulkanBackend::gate(const ModelSpec& model, net::ArtifactData& data,

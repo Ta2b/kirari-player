@@ -332,6 +332,15 @@ constexpr std::array kSettingsPages{
           "Laisse les lueurs qui se détachent de leur entourage (magie, lampes, écrans) briller "
           "au-dessus des surfaces au lieu d'être tenues à leur niveau. S'applique à la lecture et à "
           "l'export. Vitesse : coût négligeable. Recommandé : activé."},
+    Entry{"the CUDA kernels are checked against Vulkan", "les noyaux CUDA sont vérifiés contre Vulkan"},
+    Entry{"the CUDA kernels serve without their check", "les noyaux CUDA servent sans vérification"},
+    Entry{"Check the CUDA kernels", "Vérifier les noyaux CUDA"},
+    Entry{"The first time a model opens at a given size, its picture is compared with the Vulkan "
+          "engine's reference. If our CUDA kernels give a wrong picture on this card, Vulkan takes over. "
+          "Recommended: on.",
+          "La première fois qu'un modèle s'ouvre à une taille donnée, son image est comparée à la "
+          "référence du moteur Vulkan. Si nos noyaux CUDA donnent une image fausse sur cette carte, "
+          "Vulkan prend le relais. Recommandé : activé."},
     Entry{"Always use native CUDA", "Toujours utiliser CUDA natif"},
     Entry{
         "RIFE, DistilDRBA and GMFSS already run on our own CUDA kernels. Without this option, "
