@@ -43,13 +43,13 @@ TEST_CASE("Discord : le titre d'AniList, sinon celui du nom, sinon le fichier", 
 }
 
 TEST_CASE("Discord : la commande SET_ACTIVITY, montrée ou effacée", "[app][discord]") {
-  const DiscordShown shown{.lines = {"Sousou no \"Frieren\"", "Episode 5"}, .start_ms = 1000, .end_ms = 5000};
+  const DiscordShown shown{.lines = {"Sousou no \"Frieren\"", "Episode 5"}, .start_ms = 1000};
   const std::string sent = discord_activity_command(shown, 42, "7");
   CHECK(sent.find(R"("cmd":"SET_ACTIVITY")") != std::string::npos);
   CHECK(sent.find(R"("pid":42)") != std::string::npos);
   CHECK(sent.find(R"("type":3)") != std::string::npos);
   CHECK(sent.find(R"("details":"Sousou no \"Frieren\"")") != std::string::npos);
-  CHECK(sent.find(R"("timestamps":{"start":1000,"end":5000})") != std::string::npos);
+  CHECK(sent.find(R"("timestamps":{"start":1000})") != std::string::npos);
   CHECK(sent.find(R"("large_image":"kirari")") != std::string::npos);
   CHECK(discord_activity_command(std::nullopt, 42, "8").find(R"("activity":null)") != std::string::npos);
 }
