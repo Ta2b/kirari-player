@@ -151,7 +151,10 @@ std::expected<KeyframePreview, Refusal> KeyframePreview::open(const std::filesys
   const int track = video->index;
   const std::array<int, 1> keep{track};
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
-  auto decoder = open_background_decoder(*video);
+  // Un seul thread, en fond : une vignette ne prend jamais plus d'un cœur, même pendant un survol rapide, et
+  // passe après la lecture (core/thread_role.h). Une image clé en 1080p reste sous la dizaine de ms.
+  set_thread_role(ThreadRole::Background);
+  auto decoder = VideoDecoder::open(*video, DecoderOptions{.attempts = {HwApi::Software}, .threads = 1});
   if (!decoder) return std::unexpected(std::move(decoder.error()));
   return KeyframePreview(std::make_unique<State>(
       State{.demuxer = std::move(*demuxer), .decoder = std::move(*decoder), .track = track, .width = width}));

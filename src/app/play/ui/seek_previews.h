@@ -3,8 +3,8 @@
 // lecture continue, et les garde par tranches de 2 s ; l'interface montre la plus proche déjà prête, comme
 // YouTube, sans jamais attendre le décodage. Rien ne tourne tant que la barre n'est pas survolée.
 //
-// Coût : un démultiplexeur et un décodeur logiciel de plus, une image par vignette (quelques ms en 1080p
-// H.264 sur un cœur), au plus kCached vignettes de 224 px (moins de 10 Mo).
+// Coût : un démultiplexeur et un décodeur logiciel d'un seul thread de plus, une image par vignette (quelques
+// ms en 1080p H.264 sur un cœur), au plus kCached vignettes de 224 px (moins de 10 Mo).
 #pragma once
 
 #include <condition_variable>
