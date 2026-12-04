@@ -15,6 +15,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -320,8 +321,27 @@ bool PlayerUi::handle_key(const SDL_Event& event) {
 
 // --- Événements et clics sur l'image ---
 
+void PlayerUi::note_input(const SDL_Event& event, std::int64_t now_us) {
+  switch (event.type) {
+    case SDL_EVENT_MOUSE_MOTION:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+    case SDL_EVENT_MOUSE_WHEEL:
+    case SDL_EVENT_KEY_DOWN:
+      break;
+    default:
+      return;
+  }
+  const Uint64 now_ns = SDL_GetTicksNS();
+  const Uint64 age_ns =
+      event.common.timestamp != 0 && event.common.timestamp < now_ns ? now_ns - event.common.timestamp : 0;
+  const std::int64_t at = now_us - static_cast<std::int64_t>(age_ns / 1000U);
+  if (input_at_us_ == 0 || at < input_at_us_) input_at_us_ = at;
+}
+
 bool PlayerUi::handle(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions) {
   ImGuiIO& io = ImGui::GetIO();
+  note_input(event, now_us);
   // Les coordonnées de SDL sont en unités de fenêtre ; l'interface travaille en pixels.
   const float density = std::max(SDL_GetWindowPixelDensity(window_), 1.0F / 8.0F);
   switch (event.type) {
@@ -466,7 +486,12 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   const bool bar = controls_.shown(now_us, view.paused);
   bottom_ = bar ? static_cast<int>(std::ceil(controls_height(look_.scale))) : 0;
   top_ = bar ? static_cast<int>(std::ceil(title_height(look_.scale))) : 0;
-  return UiFrame{.draw = draw_, .changed = true, .serial = serial_, .bottom = bottom_, .top = top_};
+  return UiFrame{.draw = draw_,
+                 .changed = true,
+                 .serial = serial_,
+                 .bottom = bottom_,
+                 .top = top_,
+                 .input_at_us = std::exchange(input_at_us_, 0)};
 }
 
 const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& view,

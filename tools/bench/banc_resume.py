@@ -27,6 +27,8 @@ COLUMNS = ["seq", "host_us", "pts_us", "fresh", "acquire_us", "render_us", "queu
 # Colonnes du retour de présentation (6.3), absentes des relevés d'avant.
 MIN_TOURS = 5  # passages de chaque côté avant de conclure à un gain (B46-15)
 FEEDBACK = ["present_id", "feedback_id", "target_us", "visible_us", "vsync_k", "level"]
+# La latence des entrées (chantier interface, lot 0), absente des relevés d'avant.
+INPUT = ["input_us"]
 SCREEN_COLUMNS = ["seq", "presented_us", "refresh_ns", "msc", "flags"]
 VISIBLE = ("images_neuves_s", "visible_p95_ms", "visible_p99_ms")
 RUN_NAME = re.compile(r"extrait(\d+)-tour(\d+)-([AB])-[^.]+\.tsv")
@@ -45,7 +47,7 @@ def read_stats(path):
     rows = []
     with open(path, encoding="utf-8") as handle:
         header = handle.readline().rstrip("\n").split("\t")
-        if header not in (COLUMNS, COLUMNS + FEEDBACK):
+        if header not in (COLUMNS, COLUMNS + FEEDBACK, COLUMNS + FEEDBACK + INPUT):
             raise ValueError(f"{path} : en-tête inattendu ({len(header)} colonnes, {len(COLUMNS)} attendues)")
         for line in handle:
             fields = line.rstrip("\n").split("\t")

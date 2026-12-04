@@ -15,6 +15,7 @@ sortant, un banc sur les vrais réglages les écrase.
 | `nsys profile --cuda-graph-trace=node` | Temps par noyau, graphes CUDA compris ; `nsys stats -r cuda_gpu_kern_sum` |
 | `ncu --kernel-name … --set full` | Un noyau en détail : débit, occupation, conflits de banques |
 | `--profile-dispatches` | Moteur Vulkan : temps par shader, puis par nœud de l'IR |
+| `tools/bench/interface/banc_interface.py` | L'interface pendant la lecture : démarrage, entrée → présentation (`input_us`), seek, redimensionnement, plein écran, trous, images perdues |
 | `tools/bench/qualite/` | Qualité des réseaux contre leur référence FP32 et la vraie image, sur processeur |
 
 Pièges connus :
