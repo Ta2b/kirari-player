@@ -3,10 +3,10 @@
 // chroma_shift_up), copiés sur l'appareil une fois par taille, disposition, siting et filtre.
 #include <format>
 
+#include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/io/slice_kernels.h"
-#include "gpu/nvidia/backend.h"
 #include "kernels/ref/resample.h"
 
 namespace kirari::gpu::cuda {

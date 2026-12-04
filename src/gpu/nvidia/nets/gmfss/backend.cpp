@@ -2,6 +2,8 @@
 // (gmfss_frames, le noyau de rife_input sans ses plans constants) et softmax splatting entre les deux graphes
 // (soft_splat_fill, nets/gmfss/kernels.cu), l'instant de la fusion rempli au passage ; composition du mélange
 // à la taille de travail (gmfss_compose).
+#include "gpu/nvidia/backend.h"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -18,7 +20,6 @@
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/nets/gmfss/kernels.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
-#include "gpu/nvidia/backend.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
 

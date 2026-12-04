@@ -292,10 +292,10 @@ std::string_view find_name(E value, const std::array<std::pair<std::string_view,
 }  // namespace
 
 bool valid_deb_trtexec(const VendorFile& file) {
-  return file.deb_trtexec && !file.deflated && file.engine == EngineId::Cuda &&
-         file.platform == Os::Linux && file.name == "trtexec" && file.arch.empty() && file.data_offset == 0 &&
-         file.packed_size > 0 && file.packed_size <= kDebTrtexecMaxBytes && file.size > 0 &&
-         file.size <= kDebTrtexecMaxBytes && hex_digest(file.archive_sha256) && hex_digest(file.sha256);
+  return file.deb_trtexec && !file.deflated && file.engine == EngineId::Cuda && file.platform == Os::Linux &&
+         file.name == "trtexec" && file.arch.empty() && file.data_offset == 0 && file.packed_size > 0 &&
+         file.packed_size <= kDebTrtexecMaxBytes && file.size > 0 && file.size <= kDebTrtexecMaxBytes &&
+         hex_digest(file.archive_sha256) && hex_digest(file.sha256);
 }
 
 // --- SHA-256 ---

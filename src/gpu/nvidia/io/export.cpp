@@ -12,10 +12,10 @@
 #include <span>
 #include <string>
 
+#include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/io/export_kernels.h"
-#include "gpu/nvidia/backend.h"
 #include "kernels/ref/resample.h"
 #include "kernels/spec/color.h"
 

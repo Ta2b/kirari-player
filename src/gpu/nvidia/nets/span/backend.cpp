@@ -5,6 +5,8 @@
 // refus ici fait reprendre la chaîne sur TensorRT FP16 (chain_setup.cpp) : le SPAN d'origine n'est jamais
 // touché.
 
+#include "gpu/nvidia/backend.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -21,7 +23,6 @@
 #include "gpu/nvidia/nets/span/net.h"
 #include "gpu/nvidia/nets/span/ref.h"
 #include "gpu/nvidia/sched/span_timing.h"
-#include "gpu/nvidia/backend.h"
 #include "gpu/span_fp8/derive.h"
 #include "gpu/span_fp8/metrics.h"
 #include "gpu/span_fp8/package.h"

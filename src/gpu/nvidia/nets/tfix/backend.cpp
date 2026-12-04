@@ -2,6 +2,8 @@
 // « .tfixfused » rend un artefact sans rien construire ; « charger » relit les poids des morceaux qu'il nomme
 // (l'encodeur, ou les trois blocs et la tête de confiance) dans les noyaux natifs. Un refus ici fait passer
 // l'étage sur Vulkan (chain_temporal.cpp).
+#include "gpu/nvidia/backend.h"
+
 #include <cstdint>
 #include <format>
 #include <fstream>
@@ -9,7 +11,6 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
-#include "gpu/nvidia/backend.h"
 #include "prepare/model_source.h"
 #include "prepare/onnx_split.h"
 #include "prepare/rife_native.h"
