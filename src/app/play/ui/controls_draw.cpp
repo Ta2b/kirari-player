@@ -40,7 +40,13 @@ using icons::white;
 
 // Géométrie de la barre, en pixels à l'échelle 1.
 constexpr float kPad = 18.0F;
-constexpr float kRow = 46.0F;
+// La rangée sous la barre : boutons, icônes, volume et temps d'un même facteur ; la lecture un cran
+// au-dessus, l'action principale (YouTube, Netflix, Plex font de même).
+constexpr float kRow = 52.0F;
+constexpr float kIcon = 25.0F;
+constexpr float kPlayIcon = 30.0F;
+constexpr float kVolumeWidth = 112.0F;
+constexpr float kClockScale = 1.1F;  // le temps, × la police de l'interface
 constexpr float kBarZone = 22.0F;
 constexpr float kPanelExtra = 8.0F;
 constexpr float kTitleSize = kUiFontSize * 1.1F;  // taille du titre (police de l'interface × 1,1)
@@ -134,6 +140,26 @@ void bubble(const Pen& pen, float x, float bottom, std::string_view text, float 
   const ImVec2 p0{x0, bottom - size.y - 2.0F * pad.y};
   list->AddRectFilled(p0, {x0 + width, bottom}, black(0.82F * pen.opacity), 6.0F * pen.scale);
   list->AddText({p0.x + pad.x, p0.y + pad.y}, white(pen.opacity), text.data(), text.data() + text.size());
+}
+
+// La vignette de l'instant survolé, au-dessus de sa bulle, gardée dans la barre.
+void draw_preview(const Pen& pen, BarPreviews& previews, std::int64_t at_us, float x, float bubble_bottom,
+                  ImVec2 span) {
+  const std::optional<PreviewTile> tile = previews.tile(at_us);
+  if (!tile || tile->texture == nullptr) return;
+  const float s = pen.scale;
+  constexpr float kShownWidth = 192.0F;  // comme YouTube : lisible sans cacher l'image
+  const ImVec2 size{kShownWidth * s, kShownWidth * s * tile->height / std::max(tile->width, 1.0F)};
+  const float bottom = bubble_bottom - ImGui::GetFontSize() - 8.0F * s - 6.0F * s;
+  const float left = std::clamp(x - size.x * 0.5F, span.x, std::max(span.x, span.y - size.x));
+  ImDrawList* list = ImGui::GetForegroundDrawList();
+  const float round = 6.0F * s;
+  const ImVec2 p0{left, bottom - size.y};
+  const ImVec2 p1{left + size.x, bottom};
+  list->AddRectFilled({p0.x - 2.0F * s, p0.y - 2.0F * s}, {p1.x + 2.0F * s, p1.y + 2.0F * s},
+                      black(0.82F * pen.opacity), round + 2.0F * s);
+  list->AddImageRounded(tile->texture->GetTexRef(), p0, p1, {0.0F, 0.0F}, {tile->u1, tile->v1},
+                        white(pen.opacity), round);
 }
 
 // text coupé par « … » pour tenir dans max_width (un caractère UTF-8 entier à la fois).
@@ -338,7 +364,10 @@ float draw_transport(const Controls& controls, const ControlsView& view, const U
         "##chapter_back", [&] { icon_chevron(pen, {x, cy}, icon, -1); },
         i18n::tr("Previous chapter (Page Down)"), StepChapter{.direction = -1});
   button(
-      "##play", [&] { icon_play_pause(pen, {x, cy}, icon, controls.play_pause_shape(now_us, view.paused)); },
+      "##play",
+      [&] {
+        icon_play_pause(pen, {x, cy}, kPlayIcon * pen.scale, controls.play_pause_shape(now_us, view.paused));
+      },
       pause_tooltip(view.paused), Command{cmd::TogglePause{}});
   if (chaptered)
     button(
@@ -365,14 +394,16 @@ void draw_clock(const ControlsView& view, const UiLook& look, const Pen& pen, Im
   if (const auto chapter = chapter_at(view.chapters, view.position_us);
       chapter && !view.chapters[*chapter].title.empty())
     clock += " · " + view.chapters[*chapter].title;
-  clock = ellipsize(std::move(clock), room);
-  const ImVec2 clock_size = ImGui::CalcTextSize(clock.c_str());
+  clock = ellipsize(std::move(clock), room / kClockScale);
+  const float font_size = ImGui::GetFontSize() * kClockScale;
+  const ImVec2 clock_size = ImGui::GetFont()->CalcTextSizeA(font_size, FLT_MAX, 0.0F, clock.c_str());
   if (view.duration_us > 0 && clock_size.x > 0.0F) {
     ImGui::SetCursorScreenPos({at.x, at.y - row * 0.5F});
     if (ImGui::InvisibleButton("##clock", {clock_size.x, row})) actions.emplace_back(ToggleRemainingTime{});
     tooltip(look.remaining_time ? i18n::tr("Show the total duration") : i18n::tr("Show the remaining time"));
   }
-  pen.list->AddText({at.x, at.y - clock_size.y * 0.5F}, white(0.95F * pen.opacity), clock.c_str());
+  pen.list->AddText(ImGui::GetFont(), font_size, {at.x, at.y - clock_size.y * 0.5F},
+                    white(0.95F * pen.opacity), clock.c_str());
 }
 
 }  // namespace
@@ -468,12 +499,15 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
       if (const auto chapter = chapter_at(view.chapters, shown_us);
           chapter && !view.chapters[*chapter].title.empty())
         text += " · " + view.chapters[*chapter].title;
-      bubble(pen, x0 + static_cast<float>(shown) * (x1 - x0), bar_y - 12.0F * s, text, x0, x1);
+      const float xs = x0 + static_cast<float>(shown) * (x1 - x0);
+      bubble(pen, xs, bar_y - 12.0F * s, text, x0, x1);
+      if (look.previews != nullptr)
+        draw_preview(pen, *look.previews, shown_us, xs, bar_y - 12.0F * s, {x0, x1});
     }
 
     // Rangée de boutons : lecture, volume, temps à gauche ; réglages et plein écran à droite.
     const float cy = height - pad - row * 0.5F;
-    const float icon = 22.0F * s;
+    const float icon = kIcon * s;
     float x = pad + row * 0.5F;
     x = draw_transport(controls, view, look, pen, {x, cy}, icon, now_us, actions);
     if (round_button(pen, "##mute", {x, cy}, row)) actions.emplace_back(ToggleMute{});
@@ -481,7 +515,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     icon_volume(pen, {x, cy}, icon, controls.volume(), controls.muted());
 
     const float vx0 = x + row * 0.5F + 2.0F * s;
-    const float vw = 100.0F * s;
+    const float vw = kVolumeWidth * s;
     ImGui::SetCursorScreenPos({vx0, cy - row * 0.5F});
     ImGui::InvisibleButton("##volume", {vw, row});
     if (ImGui::IsItemActive()) {

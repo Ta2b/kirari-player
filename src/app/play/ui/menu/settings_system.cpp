@@ -132,6 +132,13 @@ void language_section(PlaySettings& d) {
       i18n::tr("System follows the language of the computer when the player has it, English otherwise. The "
                "change shows at once. Recommended: System."));
   ui_scale_combo(d.ui_scale);
+  panel::check(
+      i18n::tr("Previews on the progress bar"), d.seek_previews, PlaySettings{}.seek_previews,
+      {.body = i18n::tr("Shows a small picture of the video when the mouse is over the progress bar. "
+                        "The picture is the nearest keyframe, a few seconds before or at the pointed "
+                        "time. It costs a second decoder on the processor while the mouse is over "
+                        "the bar, nothing otherwise. Not for HDR videos. Recommended: off on a laptop, "
+                        "on otherwise.")});
   // La langue se pose par apply_live (lecture) ou à l'accueil quand elle change, pas ici à chaque image
   // (C23-11).
 }

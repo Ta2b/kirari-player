@@ -187,6 +187,7 @@ PlayerUi::PlayerUi(SDL_Window* window, std::string title) : window_(window) {
 PlayerUi::~PlayerUi() {
   if (context_ == nullptr) return;
   logo_.reset();
+  previews_.release_texture();
   ImGuiIO& io = ImGui::GetIO();
   io.BackendRendererName = nullptr;
   io.BackendPlatformName = nullptr;
@@ -431,6 +432,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     last_busy_frame_us_ = now_us;
     input_pending_ = true;
   }
+  if (running_.seek_previews && previews_.take_fresh()) input_pending_ = true;  // une vignette arrivée
   if (input_pending_) last_input_us_ = now_us;
   const bool tooltip_due = hover_waiting_ && now_us - last_input_us_ < kTooltipWindowUs;
   if (!controls_.needs_frame(now_us, view,
@@ -444,6 +446,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   begin_frame(now_us);
   route_clicks(now_us, actions);
   look_.remaining_time = running_.remaining_time;
+  look_.previews = running_.seek_previews && previews_.usable() ? &previews_ : nullptr;
   ControlsView shown = view;
   shown.toast_slot = panel_.toast_slot();
   shown.chain_note = choices_.stage_note;

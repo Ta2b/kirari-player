@@ -102,10 +102,11 @@ void icon_volume(const Pen& pen, ImVec2 c, float size, float volume, bool muted)
 }
 
 void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave) {
-  // Quatre équerres aux coins d'un écran 16:10 (18 × 12 unités), pas d'un carré.
+  // Quatre équerres aux bras égaux aux coins d'un cadre de 18 × 15 unités : des bras inégaux (5 et 3,75)
+  // faisaient paraître l'icône étirée, comme une image déformée, quel que soit le cadre.
   const float u = size / 24.0F;
   const float hx = 9.0F * u;
-  const float hy = 6.5F * u;
+  const float hy = 7.5F * u;
   const float arm = 5.0F * u;
   const float stroke = stroke_of(size);
   constexpr std::array<std::array<float, 2>, 4> kCorners{
@@ -113,11 +114,11 @@ void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave) {
   for (const auto& [sx, sy] : kCorners) {
     std::array<ImVec2, 3> points{};
     if (leave) {  // les équerres tournées vers le centre
-      const ImVec2 elbow = at(c, sx * (hx - arm), sy * (hy - arm * 0.75F));
-      points = {at(elbow, sx * arm, 0.0F), elbow, at(elbow, 0.0F, sy * arm * 0.75F)};
+      const ImVec2 elbow = at(c, sx * (hx - arm), sy * (hy - arm));
+      points = {at(elbow, sx * arm, 0.0F), elbow, at(elbow, 0.0F, sy * arm)};
     } else {
       const ImVec2 elbow = at(c, sx * hx, sy * hy);
-      points = {at(elbow, 0.0F, -sy * arm * 0.75F), elbow, at(elbow, -sx * arm, 0.0F)};
+      points = {at(elbow, 0.0F, -sy * arm), elbow, at(elbow, -sx * arm, 0.0F)};
     }
     pen.list->AddPolyline(points.data(), static_cast<int>(points.size()), white(pen.opacity),
                           ImDrawFlags_None, stroke);
@@ -128,20 +129,22 @@ void icon_subtitles(const Pen& pen, ImVec2 c, float size, bool on) {
   const float u = size / 24.0F;
   const float stroke = stroke_of(size);
   const ImU32 color = white(pen.opacity * (on ? 1.0F : 0.6F));
-  pen.list->AddRect(at(c, -9.0F * u, -6.5F * u), at(c, 9.0F * u, 6.5F * u), color, 2.5F * u, ImDrawFlags_None,
-                    stroke);
-  pen.list->AddLine(at(c, -5.0F * u, 0.5F * u), at(c, 1.0F * u, 0.5F * u), color, stroke);
-  pen.list->AddLine(at(c, 3.5F * u, 0.5F * u), at(c, 5.0F * u, 0.5F * u), color, stroke);
-  pen.list->AddLine(at(c, -5.0F * u, 3.5F * u), at(c, -3.0F * u, 3.5F * u), color, stroke);
-  pen.list->AddLine(at(c, -0.5F * u, 3.5F * u), at(c, 5.0F * u, 3.5F * u), color, stroke);
+  // Un cadre de 20 × 15 unités et deux lignes de texte centrées : plus bas, elles lisaient comme un clavier.
+  pen.list->AddRect(at(c, -10.0F * u, -7.5F * u), at(c, 10.0F * u, 7.5F * u), color, 3.0F * u,
+                    ImDrawFlags_None, stroke);
+  pen.list->AddLine(at(c, -6.0F * u, -1.5F * u), at(c, 1.0F * u, -1.5F * u), color, stroke);
+  pen.list->AddLine(at(c, 3.5F * u, -1.5F * u), at(c, 6.0F * u, -1.5F * u), color, stroke);
+  pen.list->AddLine(at(c, -6.0F * u, 2.5F * u), at(c, -3.5F * u, 2.5F * u), color, stroke);
+  pen.list->AddLine(at(c, -1.0F * u, 2.5F * u), at(c, 6.0F * u, 2.5F * u), color, stroke);
   if (on)  // trait sous l'icône quand une piste est choisie
-    pen.list->AddLine(at(c, -6.0F * u, 10.0F * u), at(c, 6.0F * u, 10.0F * u), accent(pen.opacity), stroke);
+    pen.list->AddLine(at(c, -6.0F * u, 11.0F * u), at(c, 6.0F * u, 11.0F * u), accent(pen.opacity), stroke);
 }
 
 // Un globe (langues de la piste audio) : cercle, méridien et équateur, au trait des autres icônes.
 void icon_audio_track(const Pen& pen, ImVec2 c, float size) {
   const float u = size / 24.0F;
-  const float r = 8.5F * u;
+  // 10 unités de rayon : un contour fin de 17 unités paraissait plus petit que les autres icônes.
+  const float r = 10.0F * u;
   const ImU32 color = white(pen.opacity);
   const float stroke = stroke_of(size);
   pen.list->AddCircle(c, r, color, 32, stroke);

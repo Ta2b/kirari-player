@@ -3,7 +3,7 @@ src/app/main.cpp	run_player	41	190
 src/app/play/bench/auto_bench_run.cpp	kirari::app::play::run_bench	34	103
 src/app/play/engines/engine_install.cpp	kirari::app::play::install_steps	25	130
 src/app/play/export/export_run.cpp	kirari::app::play::run_export	75	298
-src/app/play/live/chain.cpp	kirari::app::play::apply	26	158
+src/app/play/live/chain.cpp	kirari::app::play::apply	25	156
 src/app/play/live/chain.cpp	kirari::app::play::apply_live	30	66
 src/app/play/live/chain_setup.cpp	kirari::app::play::prepare_chain_once	40	109
 src/app/play/player/options.cpp	kirari::app::play::parse_play_options	72	140
@@ -13,7 +13,7 @@ src/app/play/screen/placebo_open.cpp	kirari::app::play::PlaceboScreen::open	44	1
 src/app/play/screen/placebo_screen.cpp	kirari::app::play::PlaceboScreen::show	28	111
 src/app/play/session/input.cpp	kirari::app::play::input_of	49	61
 src/app/play/session/session.cpp	kirari::app::play::Session::tick	35	81
-src/app/play/ui/controls_draw.cpp	kirari::app::play::draw_controls	57	197
+src/app/play/ui/controls_draw.cpp	kirari::app::play::draw_controls	44	163
 src/app/play/ui/engine_screen.cpp	kirari::app::play::run_engine_screen	30	72
 src/app/play/ui/home_screen.cpp	kirari::app::play::run_home	26	114
 src/app/play/ui/menu/settings_export.cpp	kirari::app::play::export_tab	30	119
@@ -49,7 +49,6 @@ src/lower/pass_transpose.cpp	kirari::lower::rewrite	49	120
 src/media/bench_clip.cpp	kirari::media::draw_frame	26	73
 src/media/bench_clip.cpp	kirari::media::write_clip_to	29	82
 src/media/shot_probe.cpp	kirari::media::ShotProbe::State::run	31	117
-src/media/stills.cpp	kirari::media::extract_stills	35	76
 src/media/video_decoder.cpp	kirari::media::VideoDecoder::receive	42	69
 src/prepare/drba_split.cpp	kirari::prepare::analyze_drba	44	82
 src/prepare/drba_split.cpp	kirari::prepare::drba_expected_wiring	6	158
