@@ -65,7 +65,12 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      lumières » ;
   5. l'export (grain AV1, `grain-av1.md`) ;
   6. une relecture finale de tout : ponytail sur tout le dépôt, tests complets (ci.yml entière), code,
-     textes de l'interface, commentaires et documents.
+     textes de l'interface, commentaires et documents. Avant ponytail, la chasse aux chemins jamais pris, qu'une
+     analyse statique ne voit pas (exemple : le cran Performance de l'interpolation, vivant dans le code mais
+     attaché à un DistilDRBA FP8 jamais téléchargé) :
+     - la couverture (gcov) des tests et de lectures réelles, pour lister le code jamais exécuté ;
+     - chaque fichier, modèle, capacité ou option dont un chemin dépend, confronté à ce que l'on livre ;
+     - ce qui reste se supprime ou se justifie, puis on découpe, factorise et retire les doublons.
 - **Après tout le plan** (essais, à mesurer chacun, étude `analyses/astuces-temps-reel-vr-et-ailleurs.md` des
   fichiers du projet) : TemporalFix léger par écrêtage de variance, à la manière de l'anticrénelage des jeux ;
   SPAN qui ne refait que les tuiles changées d'un panoramique ; voie bon marché pour les aplats sans trait.
