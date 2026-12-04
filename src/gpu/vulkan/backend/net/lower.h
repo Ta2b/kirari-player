@@ -23,9 +23,9 @@ namespace kirari::gpu::vk::net {
 
 // Version de l'abaissement : change à chaque changement des shaders, des constantes ou du
 // rangement des poids, ou des passes du graphe (14 : entrées lues par des Conv copiées en Nhwc16, et
-// Winograd cN_wino à 16, 32 et 48 canaux, que les artefacts d'avant n'ont jamais mesuré) ; un artefact d'une
-// autre version est refusé au chargement.
-inline constexpr std::uint32_t kLoweringVersion = 14;
+// Winograd cN_wino à 16, 32 et 48 canaux, que les artefacts d'avant n'ont jamais mesuré ; 15 : ConvTranspose
+// en Conv aussi sans matrices coopératives) ; un artefact d'une autre version est refusé au chargement.
+inline constexpr std::uint32_t kLoweringVersion = 15;
 
 // Variantes candidates d'un nœud, la première étant celle par défaut ; une seule pour les
 // opérations sans réglage. Refus OperatorUnknown : opérateur sans noyau Vulkan.
@@ -114,7 +114,7 @@ class Lowerer {
   std::expected<void, Refusal> gather(std::size_t index);
   std::expected<void, Refusal> compare(std::size_t index);
   std::expected<void, Refusal> where(std::size_t index);
-  // Le noyau de la variante choisie : direct, coopmat, coopmat_m8, dot4_int8 ou cN_wino.
+  // Le noyau de la variante choisie : direct, coopmat, coopmat_m8, dot4_int8, cN_wino ou winograd_tiles.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
@@ -124,6 +124,8 @@ class Lowerer {
   std::expected<void, Refusal> conv_dot4(std::size_t index, const KernelChoice& choice);
   // Variantes cN_wino, Winograd F(2,3) vertical des 3 × 3 de 16 à 64 canaux (net/conv_cn_wino.cpp).
   std::expected<void, Refusal> conv_cn_wino(std::size_t index, const KernelChoice& choice);
+  // Variantes winograd_tiles, plusieurs tuiles F(2×2, 3×3) par invocation (net/conv_wino_tiles.cpp).
+  std::expected<void, Refusal> conv_wino_tiles(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_transpose(std::size_t index, const KernelChoice& choice);
 
   const lower::Graph& graph_;
