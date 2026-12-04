@@ -14,11 +14,11 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      NVIDIA, autotuner et liste blanche par pilote ailleurs ; un socle sans matrices coopératives (GTX 10/16,
      RDNA 1/2, Steam Deck : Winograd, FP16 empaqueté, produit scalaire INT8, sous-groupes) ; TemporalFix et
      GMFSS sous Vulkan ; l'Auto des autres cartes ; Slang par un essai borné seulement. Mesuré sur la carte
-     NVIDIA de Tatoub, seule machine. Objectif : chaque réseau sous Vulkan à 1,3 fois au plus son temps CUDA
+     NVIDIA de Tatoub, seule machine. Visée (pas une obligation) : chaque réseau sous Vulkan à 1,3 fois au plus son temps CUDA
      (natif, ou TensorRT quand le natif n'existe pas), même GPU, même taille, en ABBA. Atteindre ×1,3 n'arrête
      pas le portage : toute recette du CUDA transposable est portée et mesurée, gardée si elle gagne, sinon
-     notée dans `decisions.md`. Au-dessus de ×1,5, recettes toutes portées et limite du pilote prouvée au
-     profil, l'écart s'écrit dans `decisions.md` ;
+     notée dans `decisions.md`. Tatoub tranche une fois toutes les recettes du CUDA essayées sous Vulkan ;
+     un écart qui reste, limite du pilote prouvée au profil, s'écrit dans `decisions.md` ;
   3 bis. la sortie de TensorRT, juste après Vulkan et avant RC 22 : CUDA natif seul sur NVIDIA, Vulkan en secours,
      un noyau natif qui rate sur une carte est un bug à corriger (inventaire dans les fichiers du projet,
      `cuda-seul/inventaire-tensorrt.md`). Déjà fait : le mode « Toujours utiliser CUDA natif »
