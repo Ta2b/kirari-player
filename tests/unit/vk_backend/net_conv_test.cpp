@@ -355,9 +355,11 @@ TEST_CASE("Réseau : épilogue en registres de la variante coopmat, proposé et 
       std::ranges::find(program.dispatches, static_cast<std::uint32_t>(conv), &vk::net::Dispatch::node);
   REQUIRE(d != program.dispatches.end());
   CHECK(d->shader == "net_conv_coopmat_f16");
-  CHECK(d->constants[d->constants.size() - 3] == 1U);  // DIRECT_EPI
-  CHECK(d->constants[d->constants.size() - 2] == 0U);  // HALO
-  CHECK(d->constants.back() == 0U);                    // NTG
+  REQUIRE(d->constants.size() == 41U);
+  CHECK(d->constants[37] == 1U);  // DIRECT_EPI
+  CHECK(d->constants[38] == 0U);  // HALO
+  CHECK(d->constants[39] == 0U);  // NTG
+  CHECK(d->constants[40] == 1U);  // SPLIT
   REQUIRE(d->bindings[2].kind == vk::net::BindingKind::Blob);
   const auto& bias = program.blobs[d->bindings[2].index];
   REQUIRE(bias.size() == (16 * 16 * sizeof(float)) + (256 * 2));
@@ -406,7 +408,8 @@ TEST_CASE("Réseau : tuiles à halo de la variante coopmat, proposées et abaiss
   const auto d =
       std::ranges::find(program.dispatches, static_cast<std::uint32_t>(conv), &vk::net::Dispatch::node);
   REQUIRE(d != program.dispatches.end());
-  CHECK(d->constants[d->constants.size() - 2] == 1U);  // HALO
+  REQUIRE(d->constants.size() == 41U);
+  CHECK(d->constants[38] == 1U);  // HALO
   const std::uint32_t rows = halo->tuning[0] * halo->tuning[1];
   CHECK(d->groups[0] == 2U);  // 17 colonnes
   CHECK(d->groups[1] == (13 + rows - 1) / rows);
@@ -449,7 +452,8 @@ TEST_CASE("Réseau : canaux découpés sur la grille de la variante coopmat", "[
   const auto d =
       std::ranges::find(program.dispatches, static_cast<std::uint32_t>(conv), &vk::net::Dispatch::node);
   REQUIRE(d != program.dispatches.end());
-  CHECK(d->constants.back() == 2U);
+  REQUIRE(d->constants.size() == 41U);
+  CHECK(d->constants[39] == 2U);  // NTG
   CHECK(d->groups[2] == 2U);
   // 3 tuiles par groupe ne divisent pas 4 ; 8 × 4 dépasse 16 fragments : refusés.
   choices[conv].tuning[5] = 3;

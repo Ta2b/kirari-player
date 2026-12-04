@@ -106,6 +106,27 @@ std::vector<std::byte> matrix_weights(const lower::Tensor& w, std::uint32_t cin_
   return out.take();
 }
 
+std::vector<std::byte> matrix_weights_tiled(const lower::Tensor& w, std::uint32_t cin_padded,
+                                            std::uint32_t cout_padded) {
+  const std::vector<std::byte> rows = matrix_weights(w, cin_padded, cout_padded);
+  constexpr std::size_t kHalf = 2;
+  const std::size_t cols = cout_padded;
+  const std::size_t k_tiles = rows.size() / (kHalf * cols * 16);
+  const std::size_t n_tiles = cols / 16;
+  std::vector<std::byte> out(rows.size());
+  std::size_t pos = 0;
+  for (std::size_t kt = 0; kt < k_tiles; ++kt) {
+    for (std::size_t j = 0; j < n_tiles; ++j) {
+      // Une ligne de tuile : 16 demis contigus dans les deux rangements.
+      for (std::size_t r = 0; r < 16; ++r, pos += 16 * kHalf) {
+        const std::size_t from = ((((kt * 16) + r) * cols) + (j * 16)) * kHalf;
+        std::memcpy(out.data() + pos, rows.data() + from, 16 * kHalf);
+      }
+    }
+  }
+  return out;
+}
+
 std::vector<std::byte> matrix_weights_fp8(const lower::Dims& d, const std::vector<std::uint8_t>& e4m3,
                                           std::uint32_t cin_padded, std::uint32_t cout_padded) {
   const std::size_t rows = static_cast<std::size_t>(d[2] * d[3]) * cin_padded;
