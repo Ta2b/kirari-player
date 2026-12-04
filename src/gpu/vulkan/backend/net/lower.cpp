@@ -1,6 +1,6 @@
 // Abaissement des opérations sans réglage : élément par élément, échantillonnage, moyenne en fenêtre. Les
 // copies à pas et les pixels sont dans net/lower_copy.cpp, les réductions dans net/lower_reduce.cpp, les
-// convolutions dans net/lower_conv.cpp, MatMul et les normalisations dans net/lower_matrix.cpp.
+// convolutions dans net/lower_conv.cpp, les opérations de GMFlow dans net/lower_matrix.cpp.
 #include "gpu/vulkan/backend/net/lower.h"
 
 #include <algorithm>
@@ -220,6 +220,11 @@ std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice
   }
   if (!plain)
     return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
+  return plain(index);
+}
+
+std::expected<void, Refusal> Lowerer::plain(std::size_t index) {
+  const lower::Node& n = graph_.nodes[index];
   if (takes_strided(n)) return strided(index);
   if (unary_kernel(n.op)) return unary(index);
   if (reduction_kernel(n.op)) return reduce(index);
@@ -252,23 +257,8 @@ std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice
       return expand(index);
     case lower::OpKind::AveragePool:
       return average_pool(index);
-    case lower::OpKind::MatMul:
-      return mat_mul(index);
-    case lower::OpKind::Gather:
-      return gather(index);
-    case lower::OpKind::Greater:
-    case lower::OpKind::Less:
-    case lower::OpKind::GreaterOrEqual:
-    case lower::OpKind::Equal:
-      return compare(index);
-    case lower::OpKind::Where:
-      return where(index);
-    case lower::OpKind::Softmax:
-    case lower::OpKind::LayerNormalization:
-    case lower::OpKind::InstanceNormalization:
-      return normalize(index);
     default:
-      return refuse_node(RefusalCode::OperatorUnknown, n, "aucun noyau Vulkan pour cet opérateur");
+      return transformer(index);
   }
 }
 

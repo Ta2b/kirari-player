@@ -57,8 +57,9 @@ void check_model(const ModelBuilder& m, const std::vector<std::pair<std::string,
   check_graph(rig, graph, values, kFp32);
 }
 
-// La paire à 256 × 192 (le banc du deuxième lot), passes du moteur jouées. En float16, les Cast entre flottants
-// restent pour l'interpréteur, qui exige des types égaux ; en float, tout est float et ils disparaissent.
+// La paire à 256 × 192 (le banc du deuxième lot), passes du moteur jouées. En float16, les Cast entre
+// flottants restent pour l'interpréteur, qui exige des types égaux ; en float, tout est float et ils
+// disparaissent.
 kirari::lower::Graph pair_graph(const NetRig& rig, bool fp16) {
   const fs::path model = fs::path(KIRARI_GMFSS_MODEL_DIR) / "gmfss_fortuna_union_pair.onnx";
   if (!fs::exists(model)) SKIP("pas de paire GMFSS : " << model.string());
@@ -70,7 +71,8 @@ kirari::lower::Graph pair_graph(const NetRig& rig, bool fp16) {
   // l'interpréteur, qui relit les types des attributs, doit y lire float aussi.
   for (kirari::lower::Node& node : graph.nodes) {
     auto* cast = std::get_if<kirari::lower::CastAttrs>(&node.attrs);
-    if (!fp16 && cast != nullptr && cast->to == kirari::lower::DataType::F16) cast->to = kirari::lower::DataType::F32;
+    if (!fp16 && cast != nullptr && cast->to == kirari::lower::DataType::F16)
+      cast->to = kirari::lower::DataType::F32;
   }
   return graph;
 }
@@ -109,7 +111,8 @@ TEST_CASE("GMFSS : Softmax, LayerNormalization, InstanceNormalization", "[vk_bac
   {
     ModelBuilder m;
     m.input("x", {1, 50, 128}).weight("s", {128}, weights(128, 32)).weight("b", {128}, weights(128, 33));
-    m.node("LayerNormalization", {"x", "s", "b"}, {"y"}, {attr_int("axis", -1), attr_float("epsilon", 1e-5F)});
+    m.node("LayerNormalization", {"x", "s", "b"}, {"y"},
+           {attr_int("axis", -1), attr_float("epsilon", 1e-5F)});
     m.output("y");
     check_model(m, {{"x", {1, 50, 128}}}, -2.0F, 3.0F);
   }
@@ -135,8 +138,8 @@ TEST_CASE("GMFSS : Erf", "[vk_backend][net][gmfss]") {
 }
 
 // Les fenêtres de GMFlow au-delà du rang 4 (net_strided.comp) : partition par Reshape et Transpose de rang 6,
-// dépliage des voisinages 3 × 3 par deux Gather d'indices affines, produit diffusé et somme de rang 7, Softmax
-// sur un axe intérieur de rang 7.
+// dépliage des voisinages 3 × 3 par deux Gather d'indices affines, produit diffusé et somme de rang 7,
+// Softmax sur un axe intérieur de rang 7.
 TEST_CASE("GMFSS : rangs 5 à 7 et Gather d'indices affines", "[vk_backend][net][gmfss]") {
   {
     ModelBuilder m;
@@ -157,8 +160,8 @@ TEST_CASE("GMFSS : rangs 5 à 7 et Gather d'indices affines", "[vk_backend][net]
       for (std::int64_t x = 0; x < 7; ++x) cols.push_back(k + x);
     }
     m.initializer(tensor_i64("rows", {3, 5}, rows)).initializer(tensor_i64("cols", {3, 7}, cols));
-    m.node("Gather", {"x", "rows"}, {"g"}, {attr_int("axis", 2)});   // 2 × 3 × 3 × 5 × 9
-    m.node("Gather", {"g", "cols"}, {"y"}, {attr_int("axis", 4)});   // 2 × 3 × 3 × 5 × 3 × 7
+    m.node("Gather", {"x", "rows"}, {"g"}, {attr_int("axis", 2)});  // 2 × 3 × 3 × 5 × 9
+    m.node("Gather", {"g", "cols"}, {"y"}, {attr_int("axis", 4)});  // 2 × 3 × 3 × 5 × 3 × 7
     m.output("y");
     check_model(m, {{"x", {2, 3, 7, 9}}});
   }
@@ -173,7 +176,8 @@ TEST_CASE("GMFSS : rangs 5 à 7 et Gather d'indices affines", "[vk_backend][net]
 }
 
 // Le seuil de metricnet (Greater puis Cast vers un flottant) et le masque constant de l'attention (Where).
-TEST_CASE("GMFSS : comparaison suivie d'un Cast, Where d'une condition constante", "[vk_backend][net][gmfss]") {
+TEST_CASE("GMFSS : comparaison suivie d'un Cast, Where d'une condition constante",
+          "[vk_backend][net][gmfss]") {
   {
     ModelBuilder m;
     m.input("x", {1, 6, 10}).input("z", {1, 1, 10});
@@ -236,7 +240,8 @@ TEST_CASE("GMFSS : la paire sur l'appareil contre l'interpréteur", "[vk_backend
     }
   }
   const std::vector<kirari::lower::NamedValue> inputs{{"frames", frames}};
-  const std::vector<kirari::lower::Value> got = run_on_device(rig, graph, inputs, {}, std::chrono::minutes(10));
+  const std::vector<kirari::lower::Value> got =
+      run_on_device(rig, graph, inputs, {}, std::chrono::minutes(10));
   const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
   REQUIRE(got.size() == want.size());
   for (std::size_t k = 0; k < got.size(); ++k) {

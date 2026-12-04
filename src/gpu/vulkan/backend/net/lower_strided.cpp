@@ -94,7 +94,7 @@ std::uint32_t op_code(lower::OpKind op) {
 
 // Les indices d'un Gather, s'ils sont affines en leurs coordonnées : le premier, puis un pas par axe.
 std::optional<std::pair<std::int64_t, std::vector<std::int64_t>>> affine_indices(const lower::Value& idx,
-                                                                               std::int64_t extent) {
+                                                                                 std::int64_t extent) {
   if (idx.i.empty()) return std::nullopt;
   const auto at = [&](std::size_t k) { return idx.i[k] < 0 ? idx.i[k] + extent : idx.i[k]; };
   const std::vector<std::int64_t> own = row_strides(idx.dims);
@@ -141,7 +141,8 @@ bool Lowerer::takes_strided(const lower::Node& node) const {
 }
 
 std::expected<void, Refusal> Lowerer::emit_strided(std::size_t index, const Bound& a, const Bound& b,
-                                                   const Bound& y, std::uint32_t op, const StridedArgs& args) {
+                                                   const Bound& y, std::uint32_t op,
+                                                   const StridedArgs& args) {
   const lower::Node& n = graph_.nodes[index];
   if (args.dims.size() > kMaxRank || args.dims.empty())
     return refuse_node(RefusalCode::ShapeInvalid, n, std::format("rang {}, 8 au plus", args.dims.size()));
@@ -156,8 +157,9 @@ std::expected<void, Refusal> Lowerer::emit_strided(std::size_t index, const Boun
                       .dims = args.dims,
                       .sa = args.sa,
                       .sb = args.sb};
-  emit_linear(index, *name, {a.type, b.type, y.type, op}, {a.binding, op == 0 ? Binding{} : b.binding, y.binding},
-              push_words(p), lower::element_count(args.dims));
+  emit_linear(index, *name, {a.type, b.type, y.type, op},
+              {a.binding, op == 0 ? Binding{} : b.binding, y.binding}, push_words(p),
+              lower::element_count(args.dims));
   return {};
 }
 
@@ -217,7 +219,8 @@ std::expected<void, Refusal> Lowerer::gather(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   const lower::Value* idx = lower::constant_operand(graph_, n, 1);
   if (idx == nullptr || idx->type != lower::DataType::I64)
-    return refuse_node(RefusalCode::OperatorUnknown, n, "aucun noyau Vulkan (indices calculés pendant l'exécution)");
+    return refuse_node(RefusalCode::OperatorUnknown, n,
+                       "aucun noyau Vulkan (indices calculés pendant l'exécution)");
   auto x = bind(n.inputs[0], true);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0], true);
