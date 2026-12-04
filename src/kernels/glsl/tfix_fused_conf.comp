@@ -1,0 +1,142 @@
+#version 450
+// TemporalFix fusionné, entrée de la tête de confiance (25 canaux au niveau 2) et masque moyenné : une tuile de
+// 16 × 16 points du niveau 2 par groupe, un appui par gl_WorkGroupID.z. Le flot du bloc 2 agrandi jusqu'à
+// l'image et l'appui déplacé par lui en mémoire partagée, puis le flou 5 × 5 réduit ×2. Portage de conf_kernel
+// (gpu/nvidia/nets/tfix/tfix_blend_kernels.cu). Voir tfix_fused.glsl.
+#extension GL_GOOGLE_include_directive : require
+#include "tfix_fused.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+const int kTile = 16;
+const int kLowSide = kTile + 4;
+const int kFullSide = 2 * kTile + 4;
+
+shared float low[kLowSide * kLowSide * 3];
+// Flot x, y, masque, appui déplacé (3) : six demis par cellule, en trois uint (packHalf2x16), arrondis en FP16
+// comme les __half du noyau CUDA, sans exiger le float16 de calcul (mémoire partagée).
+shared uint full[kFullSide * kFullSide * 3];
+
+// Flot x, flot y et masque du bloc 2 de l'appui k au point (qy, qx) du niveau 2 (Y2 agrandi, plus le flot
+// d'entrée de X2).
+void last_at(int k, int qy, int qx, out float v[3]) {
+  const int yh = s.yh[2];
+  const int yw = s.yw[2];
+  const int h2 = s.lh[2];
+  const int w2 = s.lw[2];
+  const Axis bx = resize_axis(qx, yw, w2);
+  const Axis by = resize_axis(qy, yh, h2);
+  const uint yplane = uint(yh * yw);
+  const uint ybase = s.y[2] + uint(k * kTfixY) * yplane;
+  for (int c = 0; c < 3; ++c) {
+    const uint b = ybase + uint(c) * yplane;
+    v[c] = lerp2(zone_at(b + uint(by.i0 * yw + bx.i0)), zone_at(b + uint(by.i0 * yw + bx.i1)),
+                 zone_at(b + uint(by.i1 * yw + bx.i0)), zone_at(b + uint(by.i1 * yw + bx.i1)), bx, by);
+  }
+  const uint lplane = uint(h2 * w2);
+  const uint flow = s.x[2] + uint(k * kTfixX) * lplane + uint(qy * w2 + qx);
+  v[0] += zone_at(flow + 24u * lplane);
+  v[1] += zone_at(flow + 25u * lplane);
+}
+
+void main() {
+  const int k = int(gl_WorkGroupID.z);
+  const int h2 = s.lh[2];
+  const int w2 = s.lw[2];
+  const int tx0 = int(gl_WorkGroupID.x) * kTile;
+  const int ty0 = int(gl_WorkGroupID.y) * kTile;
+  const int tid = int(gl_LocalInvocationIndex);
+  const int threads = kTile * kTile;
+
+  // 1. Le flot et le masque du bloc 2 sur la région du niveau 2 que lit la tuile.
+  for (int i = tid; i < kLowSide * kLowSide; i += threads) {
+    const int qy = ty0 - 2 + i / kLowSide;
+    const int qx = tx0 - 2 + i % kLowSide;
+    if (qy < 0 || qy >= h2 || qx < 0 || qx >= w2) continue;
+    float v[3];
+    last_at(k, qy, qx, v);
+    for (int c = 0; c < 3; ++c) low[i * 3 + c] = v[c];
+  }
+  barrier();
+
+  // 2. À pleine taille : le flot agrandi ×2 (FP16 comme le graphe), le masque agrandi, l'appui déplacé ; zéro
+  // hors de l'image (le bord du flou).
+  const int frame = kSupportFrame[k];
+  const uint plane = uint(s.height * s.width);
+  for (int i = tid; i < kFullSide * kFullSide; i += threads) {
+    const int py = 2 * ty0 - 2 + i / kFullSide;
+    const int px = 2 * tx0 - 2 + i % kFullSide;
+    if (py < 0 || py >= s.height || px < 0 || px >= s.width) {
+      for (int c = 0; c < 3; ++c) full[i * 3 + c] = 0u;
+      continue;
+    }
+    const Axis ax = resize_axis(px, w2, s.width);
+    const Axis ay = resize_axis(py, h2, s.height);
+    const int r0 = ay.i0 - (ty0 - 2);
+    const int r1 = ay.i1 - (ty0 - 2);
+    const int c0 = ax.i0 - (tx0 - 2);
+    const int c1 = ax.i1 - (tx0 - 2);
+    float v[3];
+    for (int c = 0; c < 3; ++c)
+      v[c] = lerp2(low[(r0 * kLowSide + c0) * 3 + c], low[(r0 * kLowSide + c1) * 3 + c],
+                   low[(r1 * kLowSide + c0) * 3 + c], low[(r1 * kLowSide + c1) * 3 + c], ax, ay);
+    const float fx = rounded(2.0 * v[0]);
+    const float fy = rounded(2.0 * v[1]);
+    const ZeroTap tap = zero_tap(float(px) + fx, float(py) + fy, s.height, s.width);
+    float warped[3];
+    for (int c = 0; c < kTfixImage; ++c) {
+      float sum = 0.0;
+      for (int j = 0; j < 4; ++j) sum += tap.weight[j] * net_image(frame, uint(c) * plane + tap.index[j]);
+      warped[c] = sum;
+    }
+    full[i * 3 + 0] = packHalf2x16(vec2(fx, fy));
+    full[i * 3 + 1] = packHalf2x16(vec2(v[2], warped[0]));
+    full[i * 3 + 2] = packHalf2x16(vec2(warped[1], warped[2]));
+  }
+  barrier();
+
+  // 3. Un fil par point du niveau 2 : le flou 5 × 5 réduit ×2 des six plans, puis la Concat de la tête.
+  const int x = tx0 + int(gl_LocalInvocationID.x);
+  const int y = ty0 + int(gl_LocalInvocationID.y);
+  if (x >= w2 || y >= h2) return;
+  float down[6] = float[6](0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  for (int r = 0; r < 6; ++r) {
+    for (int c = 0; c < 6; ++c) {
+      const float w = half_kernel(r) * half_kernel(c);
+      const int cell = ((2 * int(gl_LocalInvocationID.y) + r) * kFullSide + 2 * int(gl_LocalInvocationID.x) + c) * 3;
+      for (int q = 0; q < 3; ++q) {
+        const vec2 h = unpackHalf2x16(full[cell + q]);
+        down[2 * q] += w * h.x;
+        down[2 * q + 1] += w * h.y;
+      }
+    }
+  }
+  const float hx = rounded(0.5 * rounded(down[0]));
+  const float hy = rounded(0.5 * rounded(down[1]));
+  const uint lplane = uint(h2 * w2);
+  const uint at = uint(y * w2 + x);
+  const uint dst = s.conf_in + uint(k * kTfixConf) * lplane + at;
+  for (int c = 0; c < kTfixImage; ++c) {
+    const float ci = pyramid(kTfixCenter, 2, uint(c) * lplane + at);
+    const float wi = rounded(down[3 + c]);
+    zone.v[dst + uint(c) * lplane] = float16_t(ci);
+    zone.v[dst + uint(3 + c) * lplane] = float16_t(wi);
+    zone.v[dst + uint(6 + c) * lplane] = float16_t(abs(wi - ci));
+  }
+  const ZeroTap tap = zero_tap(float(x) + hx, float(y) + hy, h2, w2);
+  for (int c = 0; c < kTfixTraits; ++c) {
+    const uint from = uint(kTfixImage + c) * lplane;
+    const float cf = pyramid(kTfixCenter, 2, from + at);
+    float sum = 0.0;
+    for (int j = 0; j < 4; ++j) sum += tap.weight[j] * pyramid(frame, 2, from + tap.index[j]);
+    const float wf = rounded(sum);
+    zone.v[dst + uint(9 + c) * lplane] = float16_t(cf);
+    zone.v[dst + uint(13 + c) * lplane] = float16_t(wf);
+    zone.v[dst + uint(17 + c) * lplane] = float16_t(abs(wf - cf));
+  }
+  zone.v[dst + 21u * lplane] = float16_t(hx);
+  zone.v[dst + 22u * lplane] = float16_t(hy);
+  zone.v[dst + 23u * lplane] = float16_t(sqrt(hx * hx + hy * hy));
+  zone.v[dst + 24u * lplane] = float16_t(kTime[k]);
+  zone.v[s.mask_half + uint(k) * lplane + at] = float16_t(down[2]);
+}

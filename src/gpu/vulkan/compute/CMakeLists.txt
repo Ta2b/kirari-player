@@ -69,6 +69,13 @@ kirari_add_spirv(kirari_vk_compute
   SHADERS
     ${tensor_shaders}
     "${glsl}/block_diff.comp"
+    "${glsl}/tfix_fused_blend.comp"
+    "${glsl}/tfix_fused_conf.comp"
+    "${glsl}/tfix_fused_first.comp"
+    "${glsl}/tfix_fused_glue.comp"
+    "${glsl}/tfix_fused_half_out.comp"
+    "${glsl}/tfix_fused_pool.comp"
+    "${glsl}/tfix_fused_pyramid.comp"
     "${glsl}/block_diff_planes.comp"
     "${glsl}/ingest_chroma_h.comp"
     "${glsl}/ingest_chroma_h_planes.comp"

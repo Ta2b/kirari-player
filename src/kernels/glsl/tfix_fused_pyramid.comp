@@ -1,0 +1,88 @@
+#version 450
+// TemporalFix fusionné, encodeur : les trois niveaux de pyramide (s = 8, 4, 2 ; gl_WorkGroupID.z) de l'image du
+// réseau et de ses traits, flou binomial 5 × 5 (bords à zéro) puis Resize bilinéaire demi-pixel, vers le tampon
+// gardé. Portage de pyramid_kernel (gpu/nvidia/nets/tfix/tfix_fused_kernels.cu).
+#extension GL_EXT_shader_16bit_storage : require
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+// L'image du réseau : l'image de travail (taille pleine) ou le tampon gardé lui-même (demi-taille, décalage
+// source) ; les traits et la pyramide dans le tampon gardé.
+layout(std430, binding = 0) readonly buffer Source { float16_t v[]; } source;
+layout(std430, binding = 1) buffer Packed { float16_t v[]; } packed;
+
+layout(push_constant) uniform Push {
+  int height;
+  int width;
+  uint source_offset;
+  uint traits;
+  uint pyramid[3];
+} pc;
+
+struct Axis {
+  int i0;
+  int i1;
+  float w;
+};
+
+Axis resize_axis(int p, int n_in, int n_out) {
+  precise float c = (float(p) + 0.5) * (float(n_in) / float(n_out)) - 0.5;
+  c = min(max(c, 0.0), float(n_in - 1));
+  Axis a;
+  a.i0 = int(c);
+  a.i1 = min(a.i0 + 1, n_in - 1);
+  a.w = c - float(a.i0);
+  return a;
+}
+
+float plane_at(int channel, int y, int x) {
+  const uint plane = uint(pc.height * pc.width);
+  const uint at = uint(y * pc.width + x);
+  if (channel < 3) return float(source.v[pc.source_offset + uint(channel) * plane + at]);
+  return float(packed.v[pc.traits + uint(channel - 3) * plane + at]);
+}
+
+// Le flou 5 × 5 aux deux lignes et deux colonnes voisines, puis leur mélange bilinéaire.
+float blurred_sample(int channel, Axis ax, Axis ay) {
+  const float k[5] = float[5](1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0);
+  float rows[6][2];
+  for (int r = 0; r < 6; ++r) {
+    const int y = ay.i0 - 2 + r;
+    float taps[6];
+    for (int c = 0; c < 6; ++c) {
+      const int x = ax.i0 - 2 + c;
+      taps[c] = (y >= 0 && y < pc.height && x >= 0 && x < pc.width) ? plane_at(channel, y, x) : 0.0;
+    }
+    for (int d = 0; d < 2; ++d) {
+      float sum = 0.0;
+      for (int j = 0; j < 5; ++j) sum += k[j] * taps[d + j];
+      rows[r][d] = sum;
+    }
+  }
+  float v[2][2];
+  for (int d = 0; d < 2; ++d) {
+    for (int e = 0; e < 2; ++e) {
+      float sum = 0.0;
+      for (int j = 0; j < 5; ++j) sum += k[j] * rows[d + j][e];
+      v[d][e] = sum;
+    }
+  }
+  const int dx = ax.i1 - ax.i0;
+  const int dy = ay.i1 - ay.i0;
+  return (v[0][0] * (1.0 - ax.w) + v[0][dx] * ax.w) * (1.0 - ay.w) + (v[dy][0] * (1.0 - ax.w) + v[dy][dx] * ax.w) * ay.w;
+}
+
+void main() {
+  const int level = int(gl_WorkGroupID.z);
+  const int sc = 8 >> level;
+  const int lh = (pc.height + sc - 1) / sc;
+  const int lw = (pc.width + sc - 1) / sc;
+  const int x = int(gl_GlobalInvocationID.x);
+  const int y = int(gl_GlobalInvocationID.y);
+  if (x >= lw || y >= lh) return;
+  const Axis ax = resize_axis(x, pc.width, lw);
+  const Axis ay = resize_axis(y, pc.height, lh);
+  const uint lplane = uint(lh * lw);
+  for (int c = 0; c < 7; ++c)
+    packed.v[pc.pyramid[level] + uint(c) * lplane + uint(y * lw + x)] = float16_t(blurred_sample(c, ax, ay));
+}

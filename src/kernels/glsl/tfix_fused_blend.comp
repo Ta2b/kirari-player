@@ -1,0 +1,108 @@
+#version 450
+// TemporalFix fusionné, le mélange temporel prudent : une tuile de 32 × 8 pixels du réseau par groupe ; le flot
+// du bloc 2 et la confiance (sortie de la tête plus le masque moyenné) des six appuis relevés d'abord sur la
+// région du niveau 2 qu'elle lit. La sortie : l'image (taille pleine), ou en demi-taille le tampon du réseau dans
+// la zone, reporté ensuite par tfix_fused_half_out. Portage de blend_kernel
+// (gpu/nvidia/nets/tfix/tfix_blend_kernels.cu). Voir tfix_fused.glsl.
+#extension GL_GOOGLE_include_directive : require
+#include "tfix_fused.glsl"
+
+layout(local_size_x = 32, local_size_y = 8) in;
+
+const int kBlendW = 32;
+const int kBlendH = 8;
+const int kLowW = kBlendW / 2 + 3;
+const int kLowH = kBlendH / 2 + 3;
+
+shared float low[kTfixSupports * kLowH * kLowW * 3];
+
+void last_at(int k, int qy, int qx, out float v[3]) {
+  const int yh = s.yh[2];
+  const int yw = s.yw[2];
+  const int h2 = s.lh[2];
+  const int w2 = s.lw[2];
+  const Axis bx = resize_axis(qx, yw, w2);
+  const Axis by = resize_axis(qy, yh, h2);
+  const uint yplane = uint(yh * yw);
+  const uint ybase = s.y[2] + uint(k * kTfixY) * yplane;
+  for (int c = 0; c < 3; ++c) {
+    const uint b = ybase + uint(c) * yplane;
+    v[c] = lerp2(zone_at(b + uint(by.i0 * yw + bx.i0)), zone_at(b + uint(by.i0 * yw + bx.i1)),
+                 zone_at(b + uint(by.i1 * yw + bx.i0)), zone_at(b + uint(by.i1 * yw + bx.i1)), bx, by);
+  }
+  const uint lplane = uint(h2 * w2);
+  const uint flow = s.x[2] + uint(k * kTfixX) * lplane + uint(qy * w2 + qx);
+  v[0] += zone_at(flow + 24u * lplane);
+  v[1] += zone_at(flow + 25u * lplane);
+}
+
+void main() {
+  const int px0 = int(gl_WorkGroupID.x) * kBlendW;
+  const int py0 = int(gl_WorkGroupID.y) * kBlendH;
+  const int qx0 = px0 / 2 - 1;
+  const int qy0 = py0 / 2 - 1;
+  const int h2 = s.lh[2];
+  const int w2 = s.lw[2];
+  const uint lplane = uint(h2 * w2);
+  const int tid = int(gl_LocalInvocationIndex);
+  for (int i = tid; i < kTfixSupports * kLowH * kLowW; i += kBlendW * kBlendH) {
+    const int k = i / (kLowH * kLowW);
+    const int r = (i / kLowW) % kLowH;
+    const int c = i % kLowW;
+    const int qy = qy0 + r;
+    const int qx = qx0 + c;
+    if (qy < 0 || qy >= h2 || qx < 0 || qx >= w2) continue;
+    float v[3];
+    last_at(k, qy, qx, v);
+    const uint point = uint(qy * w2 + qx);
+    low[i * 3 + 0] = v[0];
+    low[i * 3 + 1] = v[1];
+    low[i * 3 + 2] = zone_at(s.conf_out + uint(k) * lplane + point) + zone_at(s.mask_half + uint(k) * lplane + point);
+  }
+  barrier();
+  const int x = px0 + int(gl_LocalInvocationID.x);
+  const int y = py0 + int(gl_LocalInvocationID.y);
+  if (x >= s.width || y >= s.height) return;
+  const Axis ax = resize_axis(x, w2, s.width);
+  const Axis ay = resize_axis(y, h2, s.height);
+  const int r0 = ay.i0 - qy0;
+  const int r1 = ay.i1 - qy0;
+  const int c0 = ax.i0 - qx0;
+  const int c1 = ax.i1 - qx0;
+  const uint plane = uint(s.height * s.width);
+  const uint at = uint(y * s.width + x);
+  float num[3] = float[3](0.0, 0.0, 0.0);
+  float sum_a = 0.0;
+  float sum_s = 0.0;
+  for (int k = 0; k < kTfixSupports; ++k) {
+    const int base = k * kLowH * kLowW;
+    float v[3];
+    for (int c = 0; c < 3; ++c)
+      v[c] = lerp2(low[(base + r0 * kLowW + c0) * 3 + c], low[(base + r0 * kLowW + c1) * 3 + c],
+                   low[(base + r1 * kLowW + c0) * 3 + c], low[(base + r1 * kLowW + c1) * 3 + c], ax, ay);
+    const float fx = rounded(2.0 * v[0]);
+    const float fy = rounded(2.0 * v[1]);
+    const ZeroTap tap = zero_tap(float(x) + fx, float(y) + fy, s.height, s.width);
+    const float w = sigmoid(v[2]) * tap.valid;
+    const float sk = sigmoid((w - 0.60009765625) * 12.0);
+    const float a = w * sk;
+    const int frame = kSupportFrame[k];
+    for (int c = 0; c < kTfixImage; ++c) {
+      float taken = 0.0;  // GridSample en FP32, comme le graphe
+      for (int j = 0; j < 4; ++j) taken += tap.weight[j] * net_image(frame, uint(c) * plane + tap.index[j]);
+      num[c] += a * taken;
+    }
+    sum_a += a;
+    sum_s += sk;
+  }
+  const float den = max(sum_a + 1.0, 1.0132789611816406e-06);
+  const float g = sigmoid((sum_s - 0.5) * 4.0);
+  for (int c = 0; c < kTfixImage; ++c) {
+    const float i = net_image(kTfixCenter, uint(c) * plane + at);
+    const float o = i + g * ((i + num[c]) / den - i);
+    if (s.half_size != 0)
+      zone.v[s.net_out + uint(c) * plane + at] = float16_t(o);
+    else
+      out_image.v[uint(c) * plane + at] = float16_t(o);
+  }
+}
