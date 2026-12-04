@@ -179,8 +179,6 @@ void drba_state_notes(const PlaySettings& d, const SettingsChoices& choices) {
   if (chain->drba_fused || !d.drba_fused) return;
   if (!chain->drba_fused_capable) {
     note(i18n::tr("Not fused: this engine cannot run it fused."));
-  } else if (d.motion_precision != PrecisionTier::Balanced) {
-    note(i18n::tr("Not fused: fused engines need Balanced precision."));
   } else if (chain->drba_fused_refused) {
     note(i18n::tr_format("Not fused: the fused engines were refused ({}); details in the log.",
                          visible_error(Refusal{*chain->drba_fused_refused, ""})));
@@ -639,7 +637,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
 
 // L'Avancé de l'onglet : les essais, chacun avec sa date au registre (trial_options.h). Les moteurs
 // fusionnés, la précision et l'ordre du warp n'ont pas de place au menu : leur réglage par défaut est le bon
-// partout, et play.toml les garde (fused, motion_precision, span_order).
+// partout, et play.toml les garde (fused, span_order).
 void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
   const bool on = now.num > now.den && interpolation_available(choices);

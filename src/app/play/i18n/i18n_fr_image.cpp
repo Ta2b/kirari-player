@@ -166,8 +166,6 @@ constexpr std::array kImageTabs{
           "Variante mouvement : une passe de SPAN par image source."},
     Entry{"Not fused: this engine cannot run it fused.",
           "Non fusionné : ce moteur ne sait pas le fusionner."},
-    Entry{"Not fused: fused engines need Balanced precision.",
-          "Non fusionné : les moteurs fusionnés demandent le cran Équilibre."},
     Entry{"Not fused: the fused engines were refused (see the log).",
           "Non fusionné : les moteurs fusionnés ont été refusés (voir le journal)."},
     Entry{"Not fused: the fused engines were refused ({}); details in the log.",
