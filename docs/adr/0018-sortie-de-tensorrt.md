@@ -18,7 +18,7 @@ natif.
 Décisions de Tatoub, prises comme données : CUDA natif seul sur NVIDIA, Vulkan en secours ; un noyau natif qui
 rate sur une carte est un bug, pas une raison de garder TensorRT ; le mode direct devient le seul ; parité contre
 des références float exactes, image entière à sa taille, une fois par carte, pilote et version, coupable par une
-option ; SPAN INT8 retiré ; le natif bat TensorRT partout (petits blocs de RIFE ; DistilDRBA 720p,
+option ; SPAN INT8 retiré sous TensorRT (revu plus bas : il revient sous Vulkan) ; le natif bat TensorRT partout (petits blocs de RIFE ; DistilDRBA 720p,
 1,0–1,1 ms contre 0,8) ; ArtCNN natif ; SPAN natif sur Turing (mesuré) et Ampere (déduit) ; le menu dit
 « Backend » (« Moteur »), choix « CUDA (NVIDIA) » et « Vulkan » ; le travail NVIDIA d'abord, le retrait du paquet en
 dernier.
@@ -140,7 +140,7 @@ Partent du dépôt :
 | messages d'installation (« TensorRT is not installed… », « TensorRT needs the NVIDIA driver… », « downloading the engine archive ») | `ui/`, `engines/` | retirés ou réécrits pour CUDA |
 | « · Direct CUDA » dans la chaîne affichée | `chain_setup.cpp:75` | retiré (seul mode) |
 | « GMFSS with Always use native CUDA only » | menu d'interpolation | retiré |
-| SPAN INT8 et les variantes ONNX `-int8-`, `-fp8-` (Q/DQ), `-fp32-` | `engines/span_int8.*`, `chain_choices.cpp` | retirés ; le cran Performance de SPAN reste le FP8 CUTLASS (`-fp8c-`) |
+| SPAN INT8 de TensorRT et les variantes ONNX `-fp8-` (Q/DQ), `-fp32-` | `engines/span_int8.*`, `chain_choices.cpp` | retirés (#1254) ; le cran Performance de SPAN devient l'INT8 Q/DQ `-int8-` sous Vulkan seul (#1256, réponse 5) |
 | cran Performance de l'interpolation, absent du menu (clé cachée `interpolation.precision`, `motion_precision` de `chain_settings.h` ; `*_fp8.onnx`, `sibling_tiers`, `caps.fp8` ; note DistilDRBA « les moteurs fusionnés demandent la précision Équilibre ») | `chain/plan/model_choice.cpp`, `chain_choices.cpp` | retiré (#1241), puis le réglage entier (`motion_precision`, cran Qualité compris : aucun graphe « _fp32 » n'a été livré non plus) ; la clé devient inconnue, ignorée : aucun RIFE FP8 n'a jamais été livré (écarté par `tools/fp8/build_interp_fp8.sh`), et les DistilDRBA FP8 facultatifs, jamais téléchargés, sont plus lents que le DistilDRBA fusionné ; partent aussi `tools/fp8/` (interpolation) et `tools/release/publier-modeles-fp8.sh` |
 | écran « Moteur » de l'assistant | `WizardStep::Engines`, `ui/wizard.h` | retiré : CUDA est choisi seul sur une carte qui le prend, Vulkan ailleurs ; `kWizardSteps` passe à 4, et un `first_run_step` plus haut reprend au dernier écran (règle déjà écrite dans `wizard.h`) |
 
@@ -243,6 +243,10 @@ existeront, entrent dans la même garde.
 3. Garde des tables : une étiquette stable sans table est refusée par `release-guard.yml` ; la Release rapide ne
    la passe pas.
 4. GTX 16 : Vulkan seul.
+5. FP8 retiré partout ; l'INT8 de SPAN gardé sous Vulkan pour les cartes faibles, sans porte de qualité ni mesure
+   (option de vitesse, Équilibre en repli) : `<nom>-int8-<sha16>.onnx` livré à côté du SPAN, noyaux dot4 et tuiles
+   INT8 (#1256, #1257). Les mentions du FP8 de SPAN ci-dessus (`span_fp8_check`, essais `--span-native-edges`,
+   `--span-fp8-native-blocks`, `gpu_span_fp8`) partent avec le FP8 natif de CUDA.
 
 ## Conséquences
 

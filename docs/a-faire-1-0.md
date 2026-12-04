@@ -35,7 +35,7 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      le CUDA natif de Turing (SPAN en `mma` m16n8k8 sans `cp.async`, et les autres réseaux vérifiés sur la RTX
      2070 Super de Tatoub ; en attendant, Turing passe par Vulkan) ; DistilDRBA en 720p garde son natif tel quel
      (1,0–1,1 ms contre 0,8 : choix du 4 décembre) ; SPAN natif sous Windows (un interrupteur et une
-     qualification) ; Ampere fait (#1237, sans mesure) ; SPAN INT8 retiré ; sous Vulkan, plus de mesures de l'autotuner au chargement : tables
+     qualification) ; Ampere fait (#1237, sans mesure) ; FP8 retiré partout, SPAN INT8 gardé sous Vulkan seul (#1256) ; sous Vulkan, plus de mesures de l'autotuner au chargement : tables
      pré-réglées par famille (`tune/presets.h` : trois rangs par couche, famille × pilote × candidats ×
      abaissement, voisine déduite pour Ampere, Blackwell et RDNA 3/4 ; mode sans mesure par défaut,
      `TuneMode`, et liste courte ; `tune/presets.cpp` encore vide) à relever sur les cartes de Tatoub,
