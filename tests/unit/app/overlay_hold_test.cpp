@@ -152,8 +152,7 @@ TEST_CASE("Interface : en pause, le changement part tout de suite", "[app][overl
   CHECK(screen.shown.back().ui);
 }
 
-TEST_CASE("Lot 0 : de l'entrée à la présentation qui la montre (input_us de --stats)",
-          "[app][overlay][session]") {
+TEST_CASE("De l'entrée à la présentation qui la montre (input_us de --stats)", "[app][overlay][session]") {
   FrenchUi french;
   FakeStages stages;
   FakeScreen screen;

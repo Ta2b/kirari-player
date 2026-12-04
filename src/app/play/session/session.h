@@ -161,7 +161,7 @@ struct PresentRecord {
   std::int64_t vsync_k = -1;
   std::string level = "open";
   // De la plus ancienne entrée de l'utilisateur (souris, clavier) à cette présentation qui la montre ; 0 :
-  // aucune entrée en attente (lot 0 du chantier interface : la réactivité pendant la lecture).
+  // aucune entrée en attente (la réactivité pendant la lecture).
   std::int64_t input_us = 0;
 };
 

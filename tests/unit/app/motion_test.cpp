@@ -4,7 +4,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("une apparition amortie, qui repart d'où elle en était (lot 8)", "[motion]") {
+TEST_CASE("une apparition amortie, qui repart d'où elle en était", "[motion]") {
   set_reduced_motion(false);
   Appear appear(100);
   CHECK(appear.amount(0) == 0.0F);

@@ -211,7 +211,7 @@ TEST_CASE("SubtitleTrack : substitute_font remplace la police des styles qui la 
   CHECK(track->substitute_font("Trebuchet MS", "Gandhi Sans", 1.05) == 0);  // plus rien à remplacer
 }
 
-TEST_CASE("SubtitleTrack : la réplique d'avant et la suivante (Ctrl+← et Ctrl+→, lot 4)", "[track]") {
+TEST_CASE("SubtitleTrack : la réplique d'avant et la suivante (Ctrl+← et Ctrl+→)", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   auto track = SubtitleTrack::from_srt(*library,

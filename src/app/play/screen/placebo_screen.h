@@ -173,7 +173,7 @@ class PlaceboScreen final : public Screen {
   // que montre la fenêtre, pour le vérifier sans capture d'écran.
   // count > 1 : autant de présentations de suite, « nom-001.pq.ppm », « nom-002.pq.ppm »…
   void snapshot_next(std::filesystem::path path, int count = 1);
-  // Capture d'écran (lot 5, touches s et Maj+S de mpv) : la prochaine présentation est rendue une fois de
+  // Capture d'écran (touches s et Maj+S de mpv) : la prochaine présentation est rendue une fois de
   // plus, en SDR, sans l'interface ni les messages, avec ou sans les sous-titres ; take_capture la rend
   // ensuite.
   void screenshot_next(bool subtitles);

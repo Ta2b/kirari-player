@@ -2,7 +2,7 @@
 // accent, le bleu-cyan du faisceau, pour ce qui se clique ou se choisit ; l'ambre pour les avertissements. Le
 // rouge du halo reste à la marque (logo, accueil), jamais sur un contrôle, où il se lirait comme une erreur.
 // Tout l'écran prend ses couleurs ici (audit UI/UX : quatre bleus différents avant). L'accent se choisit
-// (Général > Application, lot 8) ; le reste de la palette ne bouge pas.
+// (Général > Application) ; le reste de la palette ne bouge pas.
 #pragma once
 
 #include <cstdint>

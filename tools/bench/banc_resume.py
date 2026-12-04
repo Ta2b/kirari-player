@@ -27,7 +27,7 @@ COLUMNS = ["seq", "host_us", "pts_us", "fresh", "acquire_us", "render_us", "queu
 # Colonnes du retour de présentation (6.3), absentes des relevés d'avant.
 MIN_TOURS = 5  # passages de chaque côté avant de conclure à un gain (B46-15)
 FEEDBACK = ["present_id", "feedback_id", "target_us", "visible_us", "vsync_k", "level"]
-# La latence des entrées (chantier interface, lot 0), absente des relevés d'avant.
+# La latence des entrées, absente des relevés d'avant.
 INPUT = ["input_us"]
 SCREEN_COLUMNS = ["seq", "presented_us", "refresh_ns", "msc", "flags"]
 VISIBLE = ("images_neuves_s", "visible_p95_ms", "visible_p99_ms")

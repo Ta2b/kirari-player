@@ -61,7 +61,7 @@ struct StepEpisode {
 struct ToggleRemainingTime {};
 // Passer le générique (opening ou ending) : « o ».
 struct SkipCredits {};
-// Capture d'écran en PNG (lot 5), comme mpv : « s » avec les sous-titres, Maj + « s » sans.
+// Capture d'écran en PNG, comme mpv : « s » avec les sous-titres, Maj + « s » sans.
 struct TakeScreenshot {
   bool subtitles = true;
 };
