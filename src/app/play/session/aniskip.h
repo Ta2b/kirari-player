@@ -2,7 +2,7 @@
 // plages à passer), en option et éteint par défaut : l'identifiant MyAnimeList de la série (anilist.h), le
 // numéro de l'épisode (episode_name.h) et sa durée partent vers AniSkip, rien d'autre.
 //
-// Les plages d'AniSkip valent pour une version de l'épisode : mesuré le 4 décembre 2026 sur Frieren 1, trois
+// Les plages d'AniSkip valent pour une version de l'épisode : mesuré sur Frieren 1, trois
 // durées demandées (1420, 1510, 1560 s) rendent trois openings différents (34, 117 et 3 s). Une plage n'est
 // gardée que si sa durée d'épisode est à kAniSkipLengthSlackS de la nôtre.
 #pragma once

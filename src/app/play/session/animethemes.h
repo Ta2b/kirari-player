@@ -4,8 +4,8 @@
 // retrouvé dans le son de l'épisode par la même empreinte que la comparaison d'épisodes (theme_search.h).
 // Ne part sur le réseau que l'identifiant de la série.
 //
-// Non vérifié de bout en bout : le 4 décembre 2026, l'API répondait 503 (vérification Cloudflare) depuis la
-// machine de développement. Les noms de champs suivent la documentation de l'API (type, episodes, link).
+// Non vérifié de bout en bout : l'API répondait 503 (vérification Cloudflare) depuis la machine de
+// développement. Les noms de champs suivent la documentation de l'API (type, episodes, link).
 #pragma once
 
 #include <cstdint>
