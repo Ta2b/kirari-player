@@ -52,6 +52,10 @@ inline std::filesystem::path settings_dir(const PlayerPaths& p) {
 inline std::filesystem::path play_settings(const std::filesystem::path& dir) {
   return dir / "play.toml";
 }
+// play.toml tel qu'il était quand l'assistant a commencé : « Revenir aux réglages d'avant l'assistant ».
+inline std::filesystem::path play_before_wizard(const std::filesystem::path& dir) {
+  return dir / "play.avant-assistant.toml";
+}
 inline std::filesystem::path engine_settings(const std::filesystem::path& dir) {
   return dir / "settings.toml";
 }

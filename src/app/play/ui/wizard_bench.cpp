@@ -11,6 +11,55 @@
 
 namespace kirari::app::play {
 
+struct WizardBench::BenchTarget {
+  int height = 0;
+  Tier tier = Tier::Normal;
+  CalibrationWish wish;
+};
+
+namespace {
+
+// Les étages voulus que la chaîne retenue garde.
+int wished_kept(const ChainCandidate& chosen, const CalibrationWish& wish) {
+  return (wish.span && chosen.span ? 1 : 0) + (wish.rife && chosen.rife ? 1 : 0);
+}
+
+}  // namespace
+
+// Le banc, sur son thread. Une exception devient un refus ThreadFailed, remis au rapporteur (core/thread.h).
+// Un étage voulu retiré alors que la stabilité tournait : un second passage sans elle, gardé s'il retire
+// moins (la stabilité part la première, puis la fluidité, puis la netteté).
+void WizardBench::run_bench(Shared& shared, const BenchPlan& plan, const PlaySettings& base,
+                            const BenchTarget& target, const std::stop_token& stop) {
+  const auto progress = [&shared](float fraction) {
+    const std::scoped_lock lock(shared.mutex);
+    shared.fraction = fraction;
+    shared.changed_us = host_now_us();
+  };
+  auto done = calibrate_machine(plan, base, target.height, target.tier, stop, progress, target.wish);
+  const bool all_kept =
+      done && wished_kept(done->chosen, target.wish) == wished_kept(ChainCandidate{}, target.wish);
+  if (done && !all_kept && base.temporal_fix != TemporalFix::Off && !stop.stop_requested()) {
+    log_channel("app")->info("assistant, banc : un étage retiré, second passage sans la stabilité");
+    PlaySettings steadier_off = base;
+    steadier_off.temporal_fix = TemporalFix::Off;
+    BenchPlan unsaved = plan;
+    unsaved.data.clear();  // calibration.toml n'est récrit que si ce passage est retenu
+    auto again =
+        calibrate_machine(unsaved, steadier_off, target.height, target.tier, stop, progress, target.wish);
+    if (again && wished_kept(again->chosen, target.wish) > wished_kept(done->chosen, target.wish)) {
+      if (auto saved = save_calibration(calibration_file(plan.data, again->display_height), *again); !saved)
+        log_channel("app")->warn("calibration.toml : {}", saved.error().detail);
+      const std::scoped_lock lock(shared.mutex);
+      shared.flicker_dropped = true;
+      shared.result = std::move(again);
+      return;
+    }
+  }
+  const std::scoped_lock lock(shared.mutex);
+  shared.result = std::move(done);
+}
+
 WizardBench::WizardBench(BenchPlan plan, int display_height, Tier tier)
     : plan_(std::move(plan)),
       display_height_(display_height),
@@ -37,18 +86,7 @@ void WizardBench::start(const PlaySettings& base, const CalibrationWish& wish) {
                              }),
                              [shared = shared_, plan = plan_, base, height = display_height_, tier = tier_,
                               wish](const std::stop_token& stop, const ThreadReport&) {
-                               // Une exception du banc devient un refus ThreadFailed, remis au rapporteur
-                               // (core/thread.h).
-                               auto done = calibrate_machine(
-                                   plan, base, height, tier, stop,
-                                   [shared](float fraction) {
-                                     const std::scoped_lock lock(shared->mutex);
-                                     shared->fraction = fraction;
-                                     shared->changed_us = host_now_us();
-                                   },
-                                   wish);
-                               const std::scoped_lock lock(shared->mutex);
-                               shared->result = std::move(done);
+                               run_bench(*shared, plan, base, BenchTarget{height, tier, wish}, stop);
                              });
   if (!worker) {
     log_channel("app")->warn("assistant, banc : {}", worker.error().detail);
@@ -71,6 +109,11 @@ WizardBenchView WizardBench::view() const {
   return {.running = true,
           .fraction = creeping_fraction(shared_->fraction, waited),
           .note = shared_->progress.get().note};
+}
+
+bool WizardBench::flicker_dropped() const {
+  const std::scoped_lock lock(shared_->mutex);
+  return shared_->flicker_dropped;
 }
 
 bool WizardBench::finished() const {
@@ -101,7 +144,8 @@ std::string measured(const CandidateTrial* trial) {
 
 }  // namespace
 
-std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCalibration& calibration) {
+std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCalibration& calibration,
+                                         bool flicker_dropped) {
   std::vector<StageVerdict> out;
   const ChainCandidate& chosen = calibration.chosen;
   const CandidateTrial* trial = trial_of(calibration, chosen);
@@ -122,8 +166,10 @@ std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCali
   }
   if (!skipped(wizard, WizardStep::Picture) && wizard.steadier)
     out.push_back({.name = i18n::tr("Less flicker"),
-                   .kept = true,
-                   .detail = i18n::tr("Played during every trial: the measures above include it.")});
+                   .kept = !flicker_dropped,
+                   .detail = flicker_dropped
+                                 ? i18n::tr("Removed first, so that the card keeps up with the rest.")
+                                 : i18n::tr("Played during every trial: the measures above include it.")});
   if (!skipped(wizard, WizardStep::Picture) && wizard.hdr_display && wizard.hdr)
     out.push_back({.name = i18n::tr("HDR colours"),
                    .kept = true,
@@ -132,7 +178,9 @@ std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCali
 }
 
 PlaySettings settings_after_bench(const Wizard& wizard, PlaySettings chosen,
-                                  const std::optional<MachineCalibration>& calibration, Tier tier) {
+                                  const std::optional<MachineCalibration>& calibration, Tier tier,
+                                  bool flicker_dropped) {
+  if (calibration && flicker_dropped) chosen.temporal_fix = TemporalFix::Off;
   if (calibration) {
     // Auto calibré : le lecteur relit les bornes mesurées (calibration.toml) et refait la chaîne pour chaque
     // vidéo ; la chaîne mesurée, ses modèles compris, reste écrite pour qui repasse en Personnalisé.

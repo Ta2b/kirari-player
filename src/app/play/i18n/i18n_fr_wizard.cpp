@@ -8,6 +8,19 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kWizardTexts{
+    Entry{"Restore the settings from before the assistant", "Revenir aux réglages d'avant l'assistant"},
+    Entry{
+        "Puts back every setting as it was when the assistant last started, and undoes what it chose. The "
+        "calibration it measured stays for the Auto preset.",
+        "Remet chaque réglage tel qu'il était quand l'assistant a commencé, et défait ce qu'il a choisi. La "
+        "calibration qu'il a mesurée reste pour le préréglage Auto."},
+    Entry{"Natural", "Naturel"},
+    Entry{"Crisper lines, a little harsher; a matter of taste. Recommended.",
+          "Des traits plus nets, un peu plus durs ; une affaire de goût. Recommandé."},
+    Entry{"How the sharper picture draws lines. Both cost the same.",
+          "Comment l'image plus nette trace les traits. Les deux coûtent pareil."},
+    Entry{"Removed first, so that the card keeps up with the rest.",
+          "Retiré en premier, pour que la carte tienne le reste."},
     Entry{"Play the next episode", "Lancer l'épisode suivant"},
     Entry{"Redraws the video at twice its size: firm lines and less blur on a big screen. Recommended: on.",
           "Redessine la vidéo à deux fois sa taille : des traits fermes et moins de flou sur un grand écran. "
