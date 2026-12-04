@@ -69,6 +69,7 @@ set(net_shaders
   "${shaders}/net_depth_space.comp"
   "${shaders}/net_grid_sample.comp"
   "${shaders}/net_pad.comp"
+  "${shaders}/net_phase_space.comp"
   "${shaders}/net_reduce.comp"
   "${shaders}/net_resize.comp"
   "${shaders}/net_unary.comp"

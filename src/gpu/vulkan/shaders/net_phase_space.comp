@@ -1,0 +1,79 @@
+#version 450
+// Le Concat sur les canaux des quatre phases d'une ConvTranspose de pas 2 (lower::optimize) suivi de son
+// DepthToSpace DCR de blocs 2 × 2, en un passage, sans le tenseur concaténé (Lowerer::phase_space). La
+// phase p = 2 r + s donne les pixels (2 y + r, 2 x + s). Une rangée de 32 pixels des quatre phases passe par
+// la mémoire partagée : lectures et écritures contiguës d'une disposition à l'autre (phases en Nhwc16, sortie
+// en Nchw : le DepthToSpace seul y lisait au pas des canaux). Référence : lower/op_pixel.cpp.
+#extension GL_GOOGLE_include_directive : require
+#include "net_tensor.glsl"
+
+layout(local_size_x = 256) in;
+
+layout(constant_id = 0) const uint T0 = 0;
+layout(constant_id = 1) const uint T1 = 0;
+layout(constant_id = 2) const uint T2 = 0;
+layout(constant_id = 3) const uint T3 = 0;
+layout(constant_id = 4) const uint TY = 0;
+
+KIRARI_NET_BUFFER(0, p0, readonly)
+KIRARI_NET_BUFFER(1, p1, readonly)
+KIRARI_NET_BUFFER(2, p2, readonly)
+KIRARI_NET_BUFFER(3, p3, readonly)
+KIRARI_NET_BUFFER(4, dst, writeonly)
+
+layout(push_constant) uniform Push {
+  TDesc x;  // une phase (les quatre ont la même vue)
+  TDesc y;
+} pc;
+
+const uint kPixels = 32u;
+const uint kChannels = 64u;           // au plus (Lowerer::phase_space)
+const uint kStride = kChannels + 1u;  // une rangée de pixels par banque
+shared float tile[4u * kPixels * kStride];
+
+float phase(uint p, uint i) {
+  switch (p) {
+    case 0u: return KIRARI_LOAD(p0, T0, i);
+    case 1u: return KIRARI_LOAD(p1, T1, i);
+    case 2u: return KIRARI_LOAD(p2, T2, i);
+    default: return KIRARI_LOAD(p3, T3, i);
+  }
+}
+
+void main() {
+  const uint x0 = gl_WorkGroupID.x * kPixels;
+  const uint n = gl_WorkGroupID.y / pc.x.h;
+  const uint row = gl_WorkGroupID.y % pc.x.h;
+  const uint channels = pc.x.c;
+  const uint pixels = min(kPixels, pc.x.w - x0);
+  const uint count = pixels * channels;
+  for (uint p = 0u; p < 4u; ++p) {
+    for (uint j = gl_LocalInvocationIndex; j < count; j += 256u) {
+      // Dans l'ordre de la mémoire de la phase : canaux d'abord en Nhwc16, pixels d'abord en Nchw.
+      const uint px = pc.x.order == 1u ? j / channels : j % pixels;
+      const uint c = pc.x.order == 1u ? j % channels : j / pixels;
+      tile[(p * kPixels + px) * kStride + c] = phase(p, t_index(pc.x, n, c, row, x0 + px));
+    }
+  }
+  barrier();
+  const uint wide = 2u * pixels;
+  const uint total = 2u * wide * channels;
+  for (uint k = gl_LocalInvocationIndex; k < total; k += 256u) {
+    // Dans l'ordre de la mémoire de la sortie.
+    uint xo;
+    uint r;
+    uint c;
+    if (pc.y.order == 0u) {
+      xo = k % wide;
+      r = (k / wide) % 2u;
+      c = k / (2u * wide);
+    } else {
+      c = k % channels;
+      xo = (k / channels) % wide;
+      r = k / (channels * wide);
+    }
+    const uint p = 2u * r + (xo & 1u);
+    const float v = tile[(p * kPixels + (xo >> 1u)) * kStride + c];
+    KIRARI_STORE(dst, TY, t_index(pc.y, n, c, 2u * row + r, 2u * x0 + xo), v)
+  }
+}

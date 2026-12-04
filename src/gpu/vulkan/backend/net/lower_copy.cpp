@@ -5,6 +5,7 @@
 #include <cstring>
 #include <format>
 #include <limits>
+#include <optional>
 #include <variant>
 
 #include "gpu/vulkan/backend/net/alias.h"
@@ -27,7 +28,77 @@ using detail::put;
 using detail::put_f;
 using detail::refuse_node;
 
+std::optional<std::expected<void, Refusal>> Lowerer::phase_space(std::size_t index) {
+  const lower::Node& n = graph_.nodes[index];
+  const auto* attrs = std::get_if<lower::AxisAttrs>(&n.attrs);
+  if (attrs == nullptr || n.inputs.size() != 4 || n.outputs.size() != 1) return std::nullopt;
+  const lower::TensorId joined = n.outputs[0];
+  const lower::Tensor& whole = graph_.tensors[joined];
+  if (whole.dims.size() != 4 || (attrs->axis != 1 && attrs->axis != -3) ||
+      std::ranges::count(graph_.outputs, joined) != 0)
+    return std::nullopt;
+  // Le tenseur concaténé ne doit rien partager : ni rangé ailleurs, ni entrées écrites en place.
+  if (joined < aliases_.size() && aliases_[joined].parent != lower::kNoTensor) return std::nullopt;
+  if (std::ranges::any_of(aliases_, [&](const lower::Alias& a) { return a.parent == joined; }))
+    return std::nullopt;
+  std::size_t reader = lower::kNoNode;
+  for (std::size_t k = 0; k < graph_.nodes.size(); ++k) {
+    const auto uses = std::ranges::count(graph_.nodes[k].inputs, joined);
+    if (uses == 0) continue;
+    if (reader != lower::kNoNode || uses != 1) return std::nullopt;
+    reader = k;
+  }
+  if (reader == lower::kNoNode || reader <= index) return std::nullopt;
+  const lower::Node& space = graph_.nodes[reader];
+  const auto* block = std::get_if<lower::BlockAttrs>(&space.attrs);
+  if (space.op != lower::OpKind::DepthToSpace || block == nullptr || block->blocksize != 2 ||
+      block->mode != lower::BlockMode::Dcr || space.inputs[0] != joined)
+    return std::nullopt;
+  // La sortie rangée à la place du tenseur concaténé (sa vie commence à ce nœud, net/alias.h) : elle doit le
+  // contenir.
+  const lower::TensorId out = space.outputs[0];
+  if (lower::storage_bytes(whole) > lower::storage_bytes(graph_.tensors[out])) return std::nullopt;
+  std::vector<Bound> tensors;
+  for (const lower::TensorId id : n.inputs) {
+    auto x = bind(id);
+    if (!x) return std::unexpected(x.error());
+    tensors.push_back(*x);
+  }
+  auto y = bind(out);
+  if (!y) return std::unexpected(y.error());
+  const Desc4 x = tensors[0].desc;  // une copie : tensors grandit plus bas
+  const auto same = [&](const Bound& b) {
+    return b.desc.n == x.n && b.desc.c == x.c && b.desc.h == x.h && b.desc.w == x.w &&
+           b.desc.order == x.order && b.desc.cp == x.cp;
+  };
+  if (!std::ranges::all_of(tensors, same) || x.c > 64 || y->desc.n != x.n || y->desc.c != x.c ||
+      y->desc.h != 2 * x.h || y->desc.w != 2 * x.w)
+    return std::nullopt;
+  std::vector<std::uint32_t> constants;
+  std::vector<Binding> bindings;
+  for (const Bound& b : tensors) {
+    constants.push_back(b.type);
+    bindings.push_back(b.binding);
+  }
+  constants.push_back(y->type);
+  bindings.push_back(y->binding);
+  tensors.push_back(*y);
+  auto name = shader("net_phase_space", tensors);
+  if (!name) return std::unexpected(name.error());
+  std::vector<std::uint32_t> push;
+  put(push, x);
+  put(push, y->desc);
+  emit(index, *name, std::move(constants), std::move(bindings), std::move(push),
+       {(x.w + 31) / 32, x.h * x.n, 1});
+  absorbed_.resize(graph_.nodes.size(), false);
+  absorbed_[reader] = true;
+  aliases_.resize(graph_.tensors.size());
+  aliases_[joined] = {.parent = out};
+  return std::expected<void, Refusal>{};
+}
+
 std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
+  if (auto fused = phase_space(index)) return *fused;
   const lower::Node& n = graph_.nodes[index];
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
