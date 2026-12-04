@@ -17,9 +17,8 @@
 #include <thread>
 
 #include "app/play/ui/controls_draw.h"
+#include "app/play/ui/preview_texture.h"
 #include "media/keyframe_preview.h"
-
-struct ImTextureData;
 
 namespace kirari::app::play {
 
@@ -48,7 +47,6 @@ class SeekPreviews final : public BarPreviews {
 
  private:
   void run(const std::stop_token& stop);
-  void show(const media::PreviewImage& image);
 
   mutable std::mutex mutex_;
   std::condition_variable_any wake_;
@@ -60,10 +58,7 @@ class SeekPreviews final : public BarPreviews {
   bool fresh_ = false;
   std::jthread thread_;  // lancé au premier survol
 
-  // Thread de l'interface seulement.
-  std::unique_ptr<ImTextureData> texture_;
-  const media::PreviewImage* shown_ = nullptr;
-  std::shared_ptr<const media::PreviewImage> held_;  // l'image montrée, gardée même hors du cache
+  PreviewTexture texture_;  // thread de l'interface seulement
 };
 
 }  // namespace kirari::app::play

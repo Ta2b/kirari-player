@@ -160,6 +160,10 @@ std::expected<KeyframePreview, Refusal> KeyframePreview::open(const std::filesys
       State{.demuxer = std::move(*demuxer), .decoder = std::move(*decoder), .track = track, .width = width}));
 }
 
+std::int64_t KeyframePreview::duration_us() const {
+  return std::max<std::int64_t>(state_->demuxer.duration_us(), 0);
+}
+
 std::expected<PreviewImage, Refusal> KeyframePreview::at(std::int64_t target_us) {
   const std::optional<DecodedFrame> frame =
       keyframe_at(state_->demuxer, state_->decoder, state_->track, std::max<std::int64_t>(target_us, 0));

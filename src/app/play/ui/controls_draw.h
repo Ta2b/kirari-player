@@ -48,6 +48,7 @@ struct UiLook {
   TrackMenu tracks;                 // menus des pistes audio et sous-titres
   bool keep_visible = false;        // le menu des paramètres est ouvert : la barre reste
   BarPreviews* previews = nullptr;  // les vignettes au survol ; nul : réglage coupé ou vidéo sans vignette
+  std::optional<PreviewTile> next_image;  // l'image de la carte de l'épisode suivant (next_preview.h)
 };
 
 // Hauteur de la barre en bas de l'écran, en pixels : les sous-titres passent au-dessus quand elle

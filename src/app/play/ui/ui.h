@@ -25,6 +25,7 @@
 #include "app/play/ui/logo.h"
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/settings_panel.h"
+#include "app/play/ui/next_preview.h"
 #include "app/play/ui/seek_previews.h"
 #include "app/play/ui/skip_offer.h"
 #include "app/play/ui/ui_fonts.h"
@@ -116,6 +117,11 @@ class PlayerUi {
   void set_file(std::filesystem::path file) {
     previews_.set_file(std::move(file));
     skip_.forget();
+    controls_.dismiss_next({});
+  }
+  // L'épisode suivant du dossier (rien : pas de carte d'image) ; store : themes.tsv (next_preview.h).
+  void set_next_file(std::optional<std::filesystem::path> next, std::filesystem::path store) {
+    next_preview_.set(std::move(next), std::move(store));
   }
   // L'épisode que la fin de celui-ci lancera, annoncé dans les dernières secondes ; vide : aucun.
   void set_next_title(std::string title);
@@ -143,6 +149,7 @@ class PlayerUi {
   ImGuiContext* context_ = nullptr;
   std::unique_ptr<LogoTexture> logo_;  // inscrit auprès du contexte : détruit avant lui
   SeekPreviews previews_;              // sa texture aussi
+  NextPreview next_preview_;           // l'image de la carte « Épisode suivant »
   panel::State panel_state_;           // io.UserData du contexte (panel_style.h)
   Controls controls_;
   UiLook look_;
