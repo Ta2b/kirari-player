@@ -58,7 +58,7 @@ struct PreparedStep {
 struct EngineLabel {
   std::string name;     // « SPAN », « RIFE »
   std::string model;    // nom du modèle
-  std::string backend;  // « tensorrt », « vulkan »
+  std::string backend;  // « cuda », « vulkan »
   int width = 0;        // entrée du moteur
   int height = 0;
   double expected_s = kDefaultBuildSeconds;

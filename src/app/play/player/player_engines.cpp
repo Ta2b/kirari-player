@@ -173,8 +173,12 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
     if (auto result = build.result()) {
       if (!*result) return std::unexpected(std::move(result->error()));
       const double took = progress.elapsed_seconds(host_now_us());
-      log_channel("app")->info("moteur {} prêt en {:.1f} s (construction prévue {:.0f} s)", engine.name, took,
-                               engine.expected_s);
+      // Sous CUDA, rien ne se construit : l'estimation, faite pour les plans de Vulkan, ne dirait rien.
+      if (engine.backend == "cuda")
+        log_channel("app")->info("moteur {} prêt en {:.1f} s", engine.name, took);
+      else
+        log_channel("app")->info("moteur {} prêt en {:.1f} s (construction prévue {:.0f} s)", engine.name,
+                                 took, engine.expected_s);
       if (!from_cache && took >= kMeasuredBuildS) built_s = took;
       return std::optional(std::move(**result));
     }
