@@ -1,4 +1,4 @@
-// La paire de GMFSS dans le backend CUDA (prepare/gmfss_pair_split.h, docs/moteurs.md) : « construire » un
+// La paire de GMFSS dans le backend CUDA (onnx/gmfss_pair_split.h, docs/moteurs.md) : « construire » un
 // manifeste « .gmfsspair » rend un artefact sans rien construire ; « charger » relit GMFlow, le FeatureNet et
 // le MetricNet de la paire entière qu'il nomme dans nos noyaux. Un refus ici fait passer GMFSS sur Vulkan.
 #include <algorithm>
@@ -16,22 +16,22 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/sched/graphs.h"
-#include "prepare/gmfss_fused.h"
-#include "prepare/gmfss_pair_native.h"
-#include "prepare/gmfss_pair_split.h"
+#include "onnx/gmfss_fused.h"
+#include "onnx/gmfss_pair_native.h"
+#include "onnx/gmfss_pair_split.h"
 
 namespace kirari::gpu::cuda {
 namespace {
 
 constexpr char kGmfssCudaTag[] = "cuda-fixe-v1";
 
-std::expected<prepare::GmfssPairManifest, Refusal> read_manifest(const std::filesystem::path& path) {
+std::expected<onnx::GmfssPairManifest, Refusal> read_manifest(const std::filesystem::path& path) {
   std::ifstream file(path, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
   if (!file && !file.eof())
     return refuse(RefusalCode::FileUnreadable,
                   std::format("GMFSS natif : {} illisible", core::to_utf8(path)));
-  return prepare::parse_gmfss_pair_manifest(text);
+  return onnx::parse_gmfss_pair_manifest(text);
 }
 
 }  // namespace
@@ -64,10 +64,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_pair
   const auto started = std::chrono::steady_clock::now();
   if (key->height != manifest->height || key->width != manifest->width)
     return refuse(RefusalCode::ShapeInvalid, "Paire GMFSS CUDA : taille de l'artefact incohérente");
-  auto bytes =
-      prepare::read_gmfss_piece(artifact.path.parent_path(), manifest->pieces[0], manifest->digests[0]);
+  auto bytes = onnx::read_gmfss_piece(artifact.path.parent_path(), manifest->pieces[0], manifest->digests[0]);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
-  auto nets = prepare::gmfss_pair_nets(*bytes);
+  auto nets = onnx::gmfss_pair_nets(*bytes);
   if (!nets) return std::unexpected(std::move(nets.error()));
   FusedScratch loading;
   if (auto ok = cuda_check(cudaStreamCreateWithFlags(&loading.stream, cudaStreamNonBlocking),
@@ -92,7 +91,7 @@ std::expected<void, Refusal> TensorRtBackend::enqueue_gmfss_pair(GmfssPairEngine
                                                                  std::span<Tensor> outputs) {
   const std::span<const Tensor> reuse = engine.take_right_features();
   if (auto ok = bind(); !ok) return ok;
-  std::array<Tensor, 1 + prepare::kGmfssFeatureLevels> reads;
+  std::array<Tensor, 1 + onnx::kGmfssFeatureLevels> reads;
   std::array<Tensor, GmfssPairEngine::kOutputs> writes;
   std::span<const Tensor> ordered = inputs;
   std::span<const Tensor> written = outputs;

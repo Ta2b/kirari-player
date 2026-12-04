@@ -1,5 +1,5 @@
 // Le banc d'une couche d'attention native de GMFlow (docs/moteurs.md, « Attention native (PR 2) ») : la
-// couche lue dans la paire par le lecteur (prepare/gmflow_attention_native.h), exécutée par
+// couche lue dans la paire par le lecteur (onnx/gmflow_attention_native.h), exécutée par
 // GmflowAttentionNet (la GEMM QKV, puis l'attention fondue), et deux mesures.
 //
 // --check DOSSIER : les couches réelles qu'écrit gmflow_attention_emule.py --dump DOSSIER (DOSSIER/banc.txt,
@@ -38,16 +38,16 @@
 
 #include "gpu/nvidia/nets/gmflow/net.h"
 #include "kernels/ref/half.h"
-#include "prepare/gmflow_attention_native.h"
+#include "onnx/gmflow_attention_native.h"
 
 namespace {
 
 namespace fs = std::filesystem;
 namespace half = kirari::kernels::ref;
 using kirari::gpu::cuda::GmflowAttentionNet;
-using kirari::prepare::GmflowAttention;
+using kirari::onnx::GmflowAttention;
 
-constexpr int kD = kirari::prepare::kGmflowModel;
+constexpr int kD = kirari::onnx::kGmflowModel;
 
 struct Grid {
   int height = 0;
@@ -114,7 +114,7 @@ bool parse(int argc, char** argv, Options& o) {
       return false;
     }
   }
-  if (o.scale > 1 || o.layer >= kirari::prepare::kGmflowLayers) return false;
+  if (o.scale > 1 || o.layer >= kirari::onnx::kGmflowLayers) return false;
   if (o.grids.empty() && o.check.empty()) o.grids = kGrids[static_cast<std::size_t>(o.scale)];
   return true;
 }
@@ -232,7 +232,7 @@ bool check(const GmflowAttention& a, const fs::path& dir) {
     const auto ref = read_raw<float>(dir / (c.prefix + "_ref.bin"), n);
     const auto net = make_net(a, c.scale, c.batch, c.grid);
     if (query.empty() || keys.empty() || emulated.empty() || ref.empty() || net == nullptr || c.layer < 0 ||
-        c.layer >= kirari::prepare::kGmflowLayers) {
+        c.layer >= kirari::onnx::kGmflowLayers) {
       std::fprintf(stderr, "%s : fichiers incomplets ou couche hors du plan\n", c.prefix.c_str());
       return false;
     }
@@ -318,7 +318,7 @@ int main(int argc, char** argv) {
   std::ifstream in(o.pair, std::ios::binary);
   const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   const auto attention =
-      kirari::prepare::gmflow_attention({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
+      kirari::onnx::gmflow_attention({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
   if (!attention) {
     std::fprintf(stderr, "refusé : %s\n", attention.error().detail.c_str());
     return 1;

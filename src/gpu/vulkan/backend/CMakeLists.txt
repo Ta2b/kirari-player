@@ -58,7 +58,7 @@ kirari_add_module(vk_backend
     nets/drba/backend.cpp
     nets/rife/backend.cpp
   DEPS kirari::vk_compute kirari::gpu kirari::lower kirari::core_types
-  PRIVATE_DEPS kirari::core kirari::kernels kirari::prepare kirari::dep::spdlog)
+  PRIVATE_DEPS kirari::core kirari::kernels kirari::onnx kirari::dep::spdlog)
 
 set(shaders "${PROJECT_SOURCE_DIR}/src/gpu/vulkan/shaders")
 # Une variante « _f16 » (tenseurs float16 permis) de chaque shader de réseau.

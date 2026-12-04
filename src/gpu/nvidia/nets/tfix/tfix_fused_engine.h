@@ -1,5 +1,5 @@
 // TemporalFix fusionné vu comme deux gpu::Engine (kernels/spec/tfix_fused.h), avec l'interface des deux
-// moteurs du cache de l'encodeur (prepare/onnx_cache.h) qu'ils remplacent : l'étage (upscale_temporal.cpp)
+// moteurs du cache de l'encodeur (onnx/onnx_cache.h) qu'ils remplacent : l'étage (upscale_temporal.cpp)
 // ne voit pas la différence, sauf le nombre de plans de ses tampons gardés (kernels::tfix_packed_planes).
 //
 // - L'encodeur : une image de travail (1 × 3) → son tampon gardé (1 × P) : en demi-taille l'image moyennée

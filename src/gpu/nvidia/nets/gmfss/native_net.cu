@@ -2,7 +2,7 @@
 // nets/gmfss/plan.cuh (formes réglées au banc, poids rangés pour le mma, tenseurs placés dans la zone par
 // durée de vie : le résiduel n'est jamais la sortie). Ici, les entrées en plans passent d'abord par pixel
 // dans x0 à x3, et la sortie, 8 canaux par pixel, revient en trois plans bornés. Les morceaux : les trois
-// lignes du GridNet et la queue (prepare::gmfss_grid_pieces).
+// lignes du GridNet et la queue (onnx::gmfss_grid_pieces).
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -18,7 +18,7 @@ namespace kirari::gpu::cuda {
 namespace {
 
 using gmfss_plan::blocks_for;
-using prepare::GmfssGrid;
+using onnx::GmfssGrid;
 
 __device__ __forceinline__ std::uint32_t pair_bits(__half lo, __half hi) {
   return static_cast<std::uint32_t>(__half_as_ushort(lo)) |
@@ -78,9 +78,9 @@ struct InputForm {
   int level = 0;
   int channels = 0;
 };
-constexpr std::array<InputForm, prepare::kGmfssGridInputs> kInputForms{{
+constexpr std::array<InputForm, onnx::kGmfssGridInputs> kInputForms{{
     {.level = 0, .channels = 16},
-    {.level = 0, .channels = 2 * prepare::kGmfssFeatureChannels},
+    {.level = 0, .channels = 2 * onnx::kGmfssFeatureChannels},
     {.level = 1, .channels = 2 * 128},
     {.level = 2, .channels = 2 * 192},
 }};
@@ -94,9 +94,9 @@ __global__ void unpack_image(const __half* in, long plane, __half* out) {
     out[c * plane + i] = __float2half(fminf(fmaxf(__half2float(in[i * 8 + c]), 0.F), 1.F));
 }
 
-// Les noms des morceaux, dans l'ordre de prepare::gmfss_grid_pieces.
-constexpr std::array<const char*, prepare::kGmfssGridPieces> kPieceNames{"ligne 0", "ligne 1", "ligne 2",
-                                                                         "queue"};
+// Les noms des morceaux, dans l'ordre de onnx::gmfss_grid_pieces.
+constexpr std::array<const char*, onnx::kGmfssGridPieces> kPieceNames{"ligne 0", "ligne 1", "ligne 2",
+                                                                      "queue"};
 
 class Net final : public GmfssNativeNet {
  public:
@@ -104,11 +104,11 @@ class Net final : public GmfssNativeNet {
       : height_(height), width_(width), features_c8_(features_c8), net_(height, width) {}
 
   bool plan(const GmfssGrid& grid, const gmfss_plan::Tuner& tuner, std::string& error) {
-    if (grid.tensors.size() <= static_cast<std::size_t>(prepare::kGmfssGridInputs) || grid.steps.empty()) {
+    if (grid.tensors.size() <= static_cast<std::size_t>(onnx::kGmfssGridInputs) || grid.steps.empty()) {
       error = "réseau vide";
       return false;
     }
-    const std::vector<int> pieces = prepare::gmfss_grid_pieces(grid);
+    const std::vector<int> pieces = onnx::gmfss_grid_pieces(grid);
     if (pieces.empty()) {
       error = "pas de queue au PixelShuffle, ou une convolution hors des trois lignes";
       return false;
@@ -171,7 +171,7 @@ class Net final : public GmfssNativeNet {
     if (!planar_head_)
       pack_head<<<blocks_for(p0), 256, 0, stream>>>(images[0], images[1], images[2], p0, at(0));
     if (!in.packed_features) {
-      const int features = prepare::kGmfssFeatureChannels;
+      const int features = onnx::kGmfssFeatureChannels;
       const auto planes = [&](const void* a, const void* b, long n, int count, int tensor) {
         const dim3 grid(static_cast<unsigned>((n + kPackPixels - 1) / kPackPixels),
                         static_cast<unsigned>(2 * count / kPackChannels));
@@ -240,7 +240,7 @@ class Net final : public GmfssNativeNet {
 
 }  // namespace
 
-std::unique_ptr<GmfssNativeNet> GmfssNativeNet::create(const prepare::GmfssGrid& grid, int height, int width,
+std::unique_ptr<GmfssNativeNet> GmfssNativeNet::create(const onnx::GmfssGrid& grid, int height, int width,
                                                        cudaStream_t stream, std::string& error,
                                                        bool features_c8, bool autotune,
                                                        std::span<const GmfssConvTuned> known) {

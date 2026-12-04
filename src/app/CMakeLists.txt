@@ -84,7 +84,7 @@ kirari_add_module(app
     # system/ : lecteur par défaut et mises à jour
     play/system/default_player.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
     play/system/updater_state.cpp
-  DEPS kirari::chain_plan kirari::chain_run kirari::core kirari::kernels kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::prepare kirari::audio kirari::subs
+  DEPS kirari::chain_plan kirari::chain_run kirari::core kirari::kernels kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::onnx kirari::audio kirari::subs
        kirari::render kirari::export
   PRIVATE_DEPS kirari::av kirari::dep::ffmpeg kirari::dep::placebo kirari::dep::sdl3 kirari::dep::spdlog kirari::dep::vulkan
                kirari::dep::imgui kirari::dep::toml ${CMAKE_DL_LIBS})

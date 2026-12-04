@@ -12,23 +12,23 @@
 #include "gpu/nvidia/nets/gmflow/kernels.h"
 #include "gpu/nvidia/nets/gmflow/net.h"
 #include "gpu/nvidia/nets/gmfss/pair_flow_glue.h"
-#include "prepare/gmflow_attention_native.h"
-#include "prepare/gmflow_mlp.h"
-#include "prepare/gmflow_native.h"
-#include "prepare/gmflow_onnx_view.h"
-#include "prepare/gmflow_propagation.h"
+#include "onnx/gmflow_attention_native.h"
+#include "onnx/gmflow_mlp.h"
+#include "onnx/gmflow_native.h"
+#include "onnx/gmflow_onnx_view.h"
+#include "onnx/gmflow_propagation.h"
 
 namespace kirari::gpu::cuda {
 namespace {
 
-namespace onnx = lower::onnx;
+namespace ir = lower::onnx;
 
 // GMFlow lit les demi-images de la paire telles quelles (half0, half1) : le flot entier. La paire au
 // demi-flot (s05), qui les réduisait encore de moitié, est retirée.
 std::expected<void, Refusal> full_flow(std::span<const std::byte> pair) {
-  const auto model = onnx::read_onnx(pair);
+  const auto model = ir::read_onnx(pair);
   if (!model) return refuse(RefusalCode::ModelUnreadable, model.error().detail);
-  const prepare::OnnxView g(*model);
+  const onnx::OnnxView g(*model);
   const auto* a = g.node("/flownet/Sub", "Sub");
   const auto* b = g.node("/flownet/Sub_1", "Sub");
   if (a != nullptr && b != nullptr && a->inputs.size() == 2 && b->inputs.size() == 2 &&
@@ -68,7 +68,7 @@ struct Layout {
   std::size_t pictures, features8, features4, input, result, flow0, flow1, pos8, pos4, scratch, size = 0;
 };
 
-constexpr std::size_t kTokenBytes = prepare::kGmflowModel * sizeof(std::uint16_t);
+constexpr std::size_t kTokenBytes = onnx::kGmflowModel * sizeof(std::uint16_t);
 
 Layout plan(Geometry g, std::size_t pos8, std::size_t pos4, std::size_t scratch) {
   Layout p{};
@@ -99,15 +99,15 @@ class Net final : public GmflowPairFlowNet {
   }
 
   std::expected<void, Refusal> build(std::span<const std::byte> pair) {
-    auto backbone = prepare::gmflow_backbone(pair, prepare::GmflowStemInput::kNormalizeF16);
+    auto backbone = onnx::gmflow_backbone(pair, onnx::GmflowStemInput::kNormalizeF16);
     if (!backbone) return std::unexpected(std::move(backbone.error()));
-    auto attention = prepare::gmflow_attention(pair);
+    auto attention = onnx::gmflow_attention(pair);
     if (!attention) return std::unexpected(std::move(attention.error()));
-    auto mlp = prepare::gmflow_mlp(pair);
+    auto mlp = onnx::gmflow_mlp(pair);
     if (!mlp) return std::unexpected(std::move(mlp.error()));
-    auto proj = prepare::gmflow_propagation(pair);
+    auto proj = onnx::gmflow_propagation(pair);
     if (!proj) return std::unexpected(std::move(proj.error()));
-    auto up = prepare::gmflow_upsampler(pair);
+    auto up = onnx::gmflow_upsampler(pair);
     if (!up) return std::unexpected(std::move(up.error()));
     std::string error;
     backbone_ = GmflowBackboneNet::create(*backbone, g_.h(), g_.w(), error);

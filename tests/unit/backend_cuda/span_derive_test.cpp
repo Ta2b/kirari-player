@@ -32,7 +32,7 @@
 #include "gpu/span_fp8/onnx_weights.h"
 #include "gpu/span_fp8/package.h"
 #include "media/stills.h"
-#include "prepare/sha256.h"
+#include "onnx/sha256.h"
 
 namespace kirari::test {
 namespace {
@@ -148,7 +148,7 @@ void check_derive(const fs::path& model, std::vector<gpu::SpanStill> stills, Cor
   auto weights = gpu::span_fp8::package_from_onnx_file(model);
   REQUIRE(weights);
   request.package = gpu::span_fp8::serialize(*weights);
-  prepare::Sha256 calibration_sha;
+  onnx::Sha256 calibration_sha;
   for (std::size_t k = 0; k < stills.size(); ++k) {
     if (k % 3 != 2) calibration_sha.update(std::as_bytes(std::span(stills[k].rgb)));
     (k % 3 == 2 ? request.validation : request.calibration).push_back(std::move(stills[k]));
@@ -254,7 +254,7 @@ void check_derive(const fs::path& model, std::vector<gpu::SpanStill> stills, Cor
   REQUIRE(artifact);
   auto fp8 = loaded.backend->load(*artifact);
   REQUIRE(fp8);
-  const auto sha = prepare::sha256_file(model);
+  const auto sha = onnx::sha256_file(model);
   REQUIRE(sha);
   auto reference =
       loaded.backend->build(gpu::ModelSpec{.id = model.stem().string(), .onnx_path = model, .sha256 = *sha},

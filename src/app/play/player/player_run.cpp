@@ -90,8 +90,8 @@
 #include "core/vrr_floor.h"
 #include "media/demuxer.h"
 #include "media/selection.h"
-#include "prepare/sha256.h"
-#include "prepare/utf8.h"
+#include "onnx/sha256.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 

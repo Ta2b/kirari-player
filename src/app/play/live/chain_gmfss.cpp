@@ -22,8 +22,8 @@
 #include "core/utf8_path.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
-#include "prepare/gmfss_fused.h"
-#include "prepare/gmfss_pair_split.h"
+#include "onnx/gmfss_fused.h"
+#include "onnx/gmfss_pair_split.h"
 
 namespace kirari::app::play {
 namespace {
@@ -52,11 +52,11 @@ MotionSize gmfss_motion_size(const PlaySettings& settings, WorkSize work, int fu
 std::expected<void, Refusal> select_gmfss_manifests(GmfssModels& models, int height, int width,
                                                     MotionSize motion = {}) {
   if (auto pair =
-          prepare::derive_gmfss_pair(models.pair, models.pair, height, width, motion.height, motion.width))
+          onnx::derive_gmfss_pair(models.pair, models.pair, height, width, motion.height, motion.width))
     models.pair = std::move(*pair);
   else
     return std::unexpected(std::move(pair.error()));
-  if (auto fusion = prepare::derive_gmfss_fused(models.fusion, height, width))
+  if (auto fusion = onnx::derive_gmfss_fused(models.fusion, height, width))
     models.fusion = std::move(*fusion);
   else
     return std::unexpected(std::move(fusion.error()));

@@ -24,7 +24,7 @@
 #include "media/selection.h"
 #include "media/telecine.h"
 #include "media/video_decoder.h"
-#include "prepare/utf8.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -152,7 +152,7 @@ std::expected<Pipeline::SourceRead, Refusal> Pipeline::read_source(const Pipelin
   media::TrackChoice choice = choose(config, *demuxer, externals);
   if (!choice.video) {
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable,
-                                   std::format("{}: no video track", prepare::utf8_path(config.file))});
+                                   std::format("{}: no video track", onnx::utf8_path(config.file))});
   }
   // B15-01 : le télécinéma supposé d'une piste entrelacée à 29,97 i/s se vérifie ; du vrai 30i n'a pas à
   // perdre une image sur cinq. Sans conclusion, le télécinéma supposé (le cas des animes) reste.
@@ -184,7 +184,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   // read_source refuse un fichier sans vidéo ; une lecture venue d'ailleurs se vérifie ici aussi.
   if (!choice.video) {
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable,
-                                   std::format("{}: no video track", prepare::utf8_path(config.file))});
+                                   std::format("{}: no video track", onnx::utf8_path(config.file))});
   }
   p->video_track_ = *demuxer->track(*choice.video);
   p->duration_us_ = demuxer->duration_us();
@@ -253,12 +253,12 @@ media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::D
                                     const std::vector<ExternalSubtitle>& externals) {
   std::vector<media::TrackInfo> candidates(demuxer.tracks().begin(), demuxer.tracks().end());
   for (std::size_t k = 0; k < externals.size(); ++k) {
-    const std::string extension = core::ascii_lower(prepare::utf8_path(externals[k].path.extension()));
+    const std::string extension = core::ascii_lower(onnx::utf8_path(externals[k].path.extension()));
     candidates.push_back({.index = kExternalSubtitleBase + static_cast<int>(k),
                           .kind = media::TrackKind::Subtitle,
                           .codec = extension == ".srt" ? "subrip" : "ass",
                           .language = externals[k].language,
-                          .title = prepare::utf8_path(externals[k].path.filename())});
+                          .title = onnx::utf8_path(externals[k].path.filename())});
   }
   media::TrackChoice choice = media::choose_tracks(candidates, config.languages);
   // B29-11 : le choix à la main d'une vidéo d'avant passe devant les préréglages, s'il a son pareil ici.
@@ -370,7 +370,7 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
                        .kind = media::TrackKind::Subtitle,
                        .codec = "externe",
                        .language = external_[k].language,
-                       .title = prepare::utf8_path(external_[k].path.filename())});
+                       .title = onnx::utf8_path(external_[k].path.filename())});
   }
   const bool cut_by_hand = config.manual.subtitles && !*config.manual.subtitles;
   if (!subtitle && !config.subtitle_track && !cut_by_hand && !external_.empty() &&
@@ -540,12 +540,12 @@ std::expected<int, Refusal> Pipeline::add_subtitle_file(const std::filesystem::p
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "trop de sous-titres externes"});
   const int index = kExternalSubtitleBase + static_cast<int>(external_.size());
   external_.push_back(
-      {.path = file, .label = i18n::tr_format("External · {}", prepare::utf8_path(file.filename()))});
+      {.path = file, .label = i18n::tr_format("External · {}", onnx::utf8_path(file.filename()))});
   menu_.subtitles.push_back({.index = index, .label = external_.back().label});
   tracks_.push_back({.index = index,
                      .kind = media::TrackKind::Subtitle,
                      .codec = "externe",
-                     .title = prepare::utf8_path(file.filename())});
+                     .title = onnx::utf8_path(file.filename())});
   return index;
 }
 

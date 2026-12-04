@@ -16,9 +16,9 @@
 #include "core/file_sync.h"
 #include "gpu/span_fp8/onnx_weights.h"
 #include "gpu/span_fp8/package.h"
-#include "prepare/artcnn_native.h"
-#include "prepare/sha256.h"
-#include "prepare/utf8.h"
+#include "onnx/artcnn_native.h"
+#include "onnx/sha256.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 namespace {
@@ -63,7 +63,7 @@ bool native_readable(const std::filesystem::path& path, bool acc32) {
   return parsed && parsed->fp16 && parsed->acc32 == acc32;
 }
 
-// ArtCNN natif : le backend reconnaît l'ONNX à cette copie (prepare/artcnn_native.h) et le refuse lui-même
+// ArtCNN natif : le backend reconnaît l'ONNX à cette copie (onnx/artcnn_native.h) et le refuse lui-même
 // s'il n'est pas ArtCNN ; rien à ranger, le nom porte déjà le SHA-256 de la source.
 std::expected<SpanVariant, Refusal> artcnn_variant(const std::filesystem::path& span,
                                                    const std::filesystem::path& path) {
@@ -73,7 +73,7 @@ std::expected<SpanVariant, Refusal> artcnn_variant(const std::filesystem::path& 
     const std::vector<char> raw{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     if (!in.good() && !in.eof())
       return std::unexpected(
-          Refusal{RefusalCode::FileUnreadable, std::format("{} illisible", prepare::utf8_path(span))});
+          Refusal{RefusalCode::FileUnreadable, std::format("{} illisible", onnx::utf8_path(span))});
     std::filesystem::create_directories(path.parent_path(), error);
     const auto* first = reinterpret_cast<const std::byte*>(raw.data());
     if (auto written = core::write_atomic(path, std::span<const std::byte>(first, raw.size())); !written)
@@ -111,7 +111,7 @@ bool int8_variant_present(const std::filesystem::path& span, const std::filesyst
 
 std::expected<SpanVariant, Refusal> int8_variant(const std::filesystem::path& span,
                                                  const std::filesystem::path& dir) {
-  auto sha = prepare::sha256_file_known(span);
+  auto sha = onnx::sha256_file_known(span);
   if (!sha) return std::unexpected(std::move(sha.error()));
   for (const std::filesystem::path& place : int8_places(span, dir)) {
     std::filesystem::path path = span_variant_path(SpanVariantKind::Int8, span, place, *sha);
@@ -119,10 +119,9 @@ std::expected<SpanVariant, Refusal> int8_variant(const std::filesystem::path& sp
     if (std::filesystem::is_regular_file(path, error))
       return SpanVariant{.kind = SpanVariantKind::Int8, .onnx = std::move(path)};
   }
-  return std::unexpected(
-      Refusal{RefusalCode::FileUnreadable,
-              std::format("{} : pas de SPAN INT8 de ce modèle (SHA-256 {})",
-                          prepare::utf8_path(span.filename()), sha->substr(0, kShortSha))});
+  return std::unexpected(Refusal{RefusalCode::FileUnreadable,
+                                 std::format("{} : pas de SPAN INT8 de ce modèle (SHA-256 {})",
+                                             onnx::utf8_path(span.filename()), sha->substr(0, kShortSha))});
 }
 
 std::filesystem::path span_variant_path(SpanVariantKind kind, const std::filesystem::path& span,
@@ -153,13 +152,12 @@ std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const s
   if (artcnn && kind != SpanVariantKind::Fp16Native)
     return std::unexpected(
         Refusal{RefusalCode::FormatUnsupported,
-                std::format("{} : ArtCNN natif en FP16 seulement (sommes f32)", prepare::utf8_path(span))});
-  auto sha = prepare::sha256_file_known(span);
+                std::format("{} : ArtCNN natif en FP16 seulement (sommes f32)", onnx::utf8_path(span))});
+  auto sha = onnx::sha256_file_known(span);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::filesystem::path path = span_variant_path(kind, span, dir, *sha);
   if (artcnn)
-    return artcnn_variant(span,
-                          std::filesystem::path(path).replace_extension(prepare::kArtcnnNativeExtension));
+    return artcnn_variant(span, std::filesystem::path(path).replace_extension(onnx::kArtcnnNativeExtension));
   if (!native_readable(path, acc32)) {
     // Les poids du modèle tels quels, rangés pour les noyaux : rien à calibrer, une fraction de seconde.
     auto package = gpu::span_fp8::package_from_onnx_file(span);

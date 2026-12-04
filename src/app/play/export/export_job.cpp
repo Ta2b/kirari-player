@@ -23,7 +23,7 @@
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/source_fit.h"
 #include "core/text.h"
-#include "prepare/utf8.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 namespace {
@@ -153,7 +153,7 @@ std::filesystem::path default_export_path(const std::filesystem::path& source, E
   const std::string fps = rate_text(rate);
   // P3.96 : le nom de la source borné à 160 octets, coupé entre deux caractères UTF-8 : le nom complet tient
   // sous NAME_MAX (255 octets) avec le suffixe, « (999) » et l'extension.
-  std::string stem = prepare::utf8_path(source.stem());
+  std::string stem = onnx::utf8_path(source.stem());
   if (stem.size() > 160) {
     std::size_t cut = 160;
     while (cut > 0 && (static_cast<unsigned char>(stem[cut]) & 0xC0) == 0x80) --cut;
@@ -162,10 +162,10 @@ std::filesystem::path default_export_path(const std::filesystem::path& source, E
   const std::string base = std::format("{} [kirari {}x{}{}]", stem, size.width, size.height,
                                        fps.empty() ? std::string() : std::format(" {}fps", fps));
   const std::filesystem::path dir = source.parent_path();
-  std::filesystem::path path = dir / prepare::path_from_utf8(base + ".mkv");
+  std::filesystem::path path = dir / onnx::path_from_utf8(base + ".mkv");
   std::error_code error;
   for (int n = 2; std::filesystem::exists(path, error) && n < 1000; ++n)
-    path = dir / prepare::path_from_utf8(std::format("{} ({}).mkv", base, n));
+    path = dir / onnx::path_from_utf8(std::format("{} ({}).mkv", base, n));
   // P3.95 : passé « (999) », aucun nom proposé plutôt qu'un fichier existant écrasé.
   if (std::filesystem::exists(path, error)) return {};
   return path;

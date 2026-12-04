@@ -18,8 +18,8 @@
 #include "chain/run/stage_blame.h"
 #include "chain/run/upscale_stage.h"
 #include "core/log.h"
-#include "prepare/onnx_cache.h"
-#include "prepare/onnx_frames.h"
+#include "onnx/onnx_cache.h"
+#include "onnx/onnx_frames.h"
 
 namespace kirari::app::play {
 namespace {
@@ -87,8 +87,8 @@ std::expected<void, Refusal> UpscaleStage::allocate_temporal() {
     std::size_t slot = 2 * kFrames;
     for (int r = 0; r < kTemporalFixFrames; ++r) {
       const auto rank = static_cast<std::size_t>(r);
-      if (names[k] == prepare::frame_input_name(kTemporalFixInput, r)) slot = rank;
-      if (names[k] == prepare::feature_input_name(kTemporalFixFeatures, r)) slot = kFrames + rank;
+      if (names[k] == onnx::frame_input_name(kTemporalFixInput, r)) slot = rank;
+      if (names[k] == onnx::feature_input_name(kTemporalFixFeatures, r)) slot = kFrames + rank;
     }
     if (slot == 2 * kFrames) {
       return refuse(RefusalCode::ModelMismatch,
@@ -143,7 +143,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   const gpu::Lane before = lane_;
   use_lane(gpu::Lane::Upscale);
   // Les images ingérées pour cette passe sont encodées une fois, sur la voie de la fenêtre qui les lit ; les
-  // autres reprennent leurs traits gardés (prepare/onnx_cache.h).
+  // autres reprennent leurs traits gardés (onnx/onnx_cache.h).
   std::expected<void, Refusal> ok;
   for (const std::size_t index : temporal_.fresh) {
     std::array encode_in{temporal_.rgb[index]->tensor()};

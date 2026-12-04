@@ -33,7 +33,7 @@
 #include "gpu/nvidia/io/ring_slot.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
 
-namespace kirari::prepare {
+namespace kirari::onnx {
 struct GmfssPairCut;
 }
 

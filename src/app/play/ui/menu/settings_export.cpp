@@ -18,7 +18,7 @@
 #include "app/play/ui/text_fit.h"
 #include "app/play/ui/visible_error.h"
 #include "export/container.h"
-#include "prepare/utf8.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -310,7 +310,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   rate_warning(rate);
   const std::string named = std::format("{}x{} {}/{}", size.width, size.height, rate.num, rate.den);
   if (!draft.path_edited && named != draft.named_for && !choices.source_file.empty()) {
-    copy_path(draft.path, prepare::utf8_path(default_export_path(choices.source_file, size, rate)));
+    copy_path(draft.path, onnx::utf8_path(default_export_path(choices.source_file, size, rate)));
     draft.named_for = named;
   }
   // Un champ sur toute la largeur, son bouton à droite : le titre de l'encadré dit ce que c'est.
@@ -324,7 +324,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
     draft.named_for.clear();
   }
   // P3.92 : un nom seul, ou un chemin relatif, se lit depuis le dossier de la source.
-  std::filesystem::path output = prepare::path_from_utf8(draft.path.data());
+  std::filesystem::path output = onnx::path_from_utf8(draft.path.data());
   if (!output.empty() && output.is_relative()) output = choices.source_file.parent_path() / output;
   const ExportDraft::PathCheck& seen = checked_path(draft, output, choices.source_file, job.codec);
   const std::string& problem = seen.problem;

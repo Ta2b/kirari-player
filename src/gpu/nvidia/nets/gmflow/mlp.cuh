@@ -3,7 +3,7 @@
 // Le MLP fondu des couches de cross-attention du transformeur de GMFlow natif (docs/moteurs.md, « MLP
 // natif (PR 3) ») : out = x + LayerNorm(W2 · GELU(W1 · [x, message])), par jeton, 128 canaux, couche cachée
 // de hidden canaux (1024), sans biais aux deux GEMM, GELU exacte (erf), LayerNorm à échelle et décalage
-// appris : ce que fait le graphe exporté, que prepare/gmflow_mlp.h vérifie nœud par nœud.
+// appris : ce que fait le graphe exporté, que onnx/gmflow_mlp.h vérifie nœud par nœud.
 //
 // Un bloc de W warps prend 16 · W jetons : [x, message] (256 canaux FP16) en mémoire partagée, chargés une
 // fois. Chaque warp tient 16 jetons. Pour chaque tranche de 64 canaux de la couche cachée : H = X · W1

@@ -35,10 +35,9 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
        index `engines-nvidia.lock`, fichiers `nvidia-vendor`, `trt-package.yml` et veille `nvidia` retirés (#1287) ;
      - ✓ 8, renommage en `kirari_backend_cuda`, `EngineId::Cuda`, canal `cuda` ; « tensorrt » relu dans
        `settings.toml` (#1288, #1289) ; case « Always use native CUDA » retirée, interface en CUDA (#1290) ;
-     - 9, en cours : la part de `src/prepare` qui construit les moteurs TensorRT est supprimée, avec la purge de
-       son cache au lancement ; restent les
-       déplacements (découpes ONNX vers `lower/onnx`, lecteurs de poids vers `gpu/nvidia/nets`, utilitaires vers
-       `core` et `core_os`), puis le retrait du module du CMake et de `check-module-graph.py` ;
+     - ✓ 9, la construction TensorRT quitte `src/prepare` (#1291), qui devient `src/onnx` : découpes ONNX,
+       lecteurs de poids et utilitaires, testés sur la CI sans GPU (choix de Tatoub au lieu des déplacements de
+       l'ADR, qui auraient mis les lecteurs de poids dans un module construit seulement avec CUDA) ;
      - ✓ 10, documents (`moteurs.md`, GUIDE.md, `signature-des-releases.md`, statut de l'ADR).
 
      Reste : le verdict de RIFE, DistilDRBA, TemporalFix et GMFSS ; le verdict sur un fil à part, sa durée à

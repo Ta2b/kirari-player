@@ -1,4 +1,4 @@
-// Le squelette de GMFlow lu par prepare/gmflow_native.h, vidé pour tools/gmfss/gmflow_squelette_emule.py : le
+// Le squelette de GMFlow lu par onnx/gmflow_native.h, vidé pour tools/gmfss/gmflow_squelette_emule.py : le
 // plan en texte (SORTIE.txt), les poids en float32 petit-boutiste (SORTIE.bin), [cout][k²][cin] puis le biais
 // de chaque convolution, à l'endroit que dit le texte (en flottants).
 //   gmflow_squelette_vide PAIRE.onnx SORTIE
@@ -9,13 +9,13 @@
 #include <string>
 #include <vector>
 
-#include "prepare/gmflow_native.h"
+#include "onnx/gmflow_native.h"
 
 namespace {
 
-using kirari::prepare::GmflowBackbone;
-using kirari::prepare::GmflowOp;
-using kirari::prepare::GmflowOpKind;
+using kirari::onnx::GmflowBackbone;
+using kirari::onnx::GmflowOp;
+using kirari::onnx::GmflowOpKind;
 
 void write_plan(const GmflowBackbone& b, std::FILE* text, std::ofstream& weights) {
   std::fprintf(text, "gmflow-squelette 1\nimage %d\nquarter %d\neighth %d\nstats %d\nepsilon %.9g\n", b.image,
@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
   std::ifstream in(std::filesystem::path(argv[1]), std::ios::binary);
   const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   const auto backbone =
-      kirari::prepare::gmflow_backbone({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
+      kirari::onnx::gmflow_backbone({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
   if (!backbone) {
     std::fprintf(stderr, "refusé : %s\n", backbone.error().detail.c_str());
     return 1;

@@ -36,8 +36,8 @@ std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendIn
   if (inner.refused(ChainStage::Motion, key) != nullptr) return true;
   std::optional<std::unique_ptr<gpu::Engine>> engine;
   if (c.rife_fused) {
-    auto fused = prepare_rife_fused(p, init, *c.backend, *c.rife_model, models_dir, g,
-                                    prepare::RifeFusedOutput::Motion);
+    auto fused =
+        prepare_rife_fused(p, init, *c.backend, *c.rife_model, models_dir, g, onnx::RifeFusedOutput::Motion);
     if (!fused && !engine_may_retry(fused.error()))
       return std::unexpected(StageFailure{.refusal = std::move(fused.error()), .stage = ChainStage::Motion});
     if (fused) {

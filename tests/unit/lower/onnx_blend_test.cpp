@@ -1,6 +1,6 @@
 // L'ONNX synthétique à l'interface RIFE v2 : l'interface, les métadonnées et le fondu calculé par
 // l'interpréteur.
-#include "prepare/onnx_blend.h"
+#include "onnx/onnx_blend.h"
 
 #include <cstddef>
 #include <vector>
@@ -14,7 +14,7 @@
 using namespace kirari::lower;
 
 TEST_CASE("onnx : modèle synthétique à l'interface de RIFE v2, marqué", "[lower][onnx]") {
-  const std::vector<std::byte> bytes = kirari::prepare::blend_model("kirari-test-blend", "1");
+  const std::vector<std::byte> bytes = kirari::onnx::blend_model("kirari-test-blend", "1");
   auto model = onnx::read_onnx(bytes);
   REQUIRE(model);
   CHECK(model->producer_name == "kirari-test-blend");
@@ -34,7 +34,7 @@ TEST_CASE("onnx : modèle synthétique à l'interface de RIFE v2, marqué", "[lo
 }
 
 TEST_CASE("onnx : le graphe de l'interpolateur fait le fondu a + (b − a) t", "[lower][onnx]") {
-  const std::vector<std::byte> bytes = kirari::prepare::blend_model("x", "y");
+  const std::vector<std::byte> bytes = kirari::onnx::blend_model("x", "y");
   auto graph = load_onnx(bytes);
   REQUIRE(graph);
   constexpr std::int64_t kHeight = 2;

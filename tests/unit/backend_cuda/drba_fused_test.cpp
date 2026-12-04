@@ -29,10 +29,10 @@
 #include "backend_fixture.h"
 #include "gpu/nvidia/nets/drba/kernels.h"
 #include "kernels/ref/half.h"
-#include "prepare/drba_split.h"
-#include "prepare/model_source.h"
-#include "prepare/onnx_dims.h"
-#include "prepare/sha256.h"
+#include "onnx/drba_split.h"
+#include "onnx/model_source.h"
+#include "onnx/onnx_dims.h"
+#include "onnx/sha256.h"
 
 namespace kirari::test {
 namespace {
@@ -363,10 +363,10 @@ void compare_engines(const std::string& file, int h, int w) {
   gpu::Progress progress;
 
   // Le moteur entier, sur le modèle aux dimensions fixées comme le lecteur le charge.
-  const auto bytes = prepare::read_onnx_bytes(onnx);
+  const auto bytes = onnx::read_onnx_bytes(onnx);
   REQUIRE(bytes);
-  const std::vector<prepare::NamedDim> dims{{"H", h}, {"W", w}};
-  const auto fixed = prepare::with_fixed_dims(*bytes, dims);
+  const std::vector<onnx::NamedDim> dims{{"H", h}, {"W", w}};
+  const auto fixed = onnx::with_fixed_dims(*bytes, dims);
   REQUIRE(fixed);
   const fs::path static_onnx =
       scratch / (onnx.stem().string() + "-" + std::to_string(w) + "x" + std::to_string(h) + ".onnx");
@@ -374,7 +374,7 @@ void compare_engines(const std::string& file, int h, int w) {
     std::ofstream out(static_onnx, std::ios::binary | std::ios::trunc);
     out.write(reinterpret_cast<const char*>(fixed->data()), static_cast<std::streamsize>(fixed->size()));
   }
-  const auto sha = prepare::sha256_file(static_onnx);
+  const auto sha = onnx::sha256_file(static_onnx);
   REQUIRE(sha);
   auto single = loaded.backend->build(
       gpu::ModelSpec{.id = static_onnx.stem().string(), .onnx_path = static_onnx, .sha256 = *sha},
@@ -383,9 +383,9 @@ void compare_engines(const std::string& file, int h, int w) {
   auto reference = loaded.backend->load(*single);
   REQUIRE(reference);
 
-  const auto manifest = prepare::derive_drba_fused(onnx, scratch, h, w);
+  const auto manifest = onnx::derive_drba_fused(onnx, scratch, h, w);
   REQUIRE(manifest);
-  const auto manifest_sha = prepare::sha256_file(*manifest);
+  const auto manifest_sha = onnx::sha256_file(*manifest);
   REQUIRE(manifest_sha);
   auto fused_artifact = loaded.backend->build(
       gpu::ModelSpec{.id = manifest->stem().string(), .onnx_path = *manifest, .sha256 = *manifest_sha},

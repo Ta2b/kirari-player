@@ -1,4 +1,4 @@
-// La description d'une couche de convolution native, telle que prepare la lit : en-tête léger, sans code
+// La description d'une couche de convolution native, telle que onnx la lit : en-tête léger, sans code
 // de périphérique, lu aussi par le C++ de l'hôte.
 #pragma once
 
@@ -6,7 +6,7 @@
 
 namespace kirari::gpu::cuda {
 
-// Une couche, telle que prepare::RifeNativeLayer la lit (poids [cout][kernel²][cin] en flottants).
+// Une couche, telle que onnx::RifeNativeLayer la lit (poids [cout][kernel²][cin] en flottants).
 struct RifeNativeConv {
   bool transposed = false;
   int cin = 0;

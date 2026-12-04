@@ -25,7 +25,7 @@
 #include "backend_fixture.h"
 #include "gpu/span_fp8/package.h"
 #include "kernels/ref/half.h"
-#include "prepare/sha256.h"
+#include "onnx/sha256.h"
 
 namespace kirari::test {
 namespace {
@@ -286,7 +286,7 @@ TEST_CASE("Backend TensorRT : le SPAN FP8 CUTLASS contre le SPAN FP16 de TensorR
   gpu::Progress progress;
   const gpu::Shape in_shape{.dims = {1, 3, h, w}}, out_shape{.dims = {1, 3, 2 * h, 2 * w}};
 
-  const auto sha = prepare::sha256_file(model);
+  const auto sha = onnx::sha256_file(model);
   REQUIRE(sha);
   auto reference = loaded.backend->build(
       gpu::ModelSpec{.id = model.stem().string(), .onnx_path = model, .sha256 = *sha}, fixed(h, w), progress);

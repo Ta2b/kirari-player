@@ -9,7 +9,7 @@
 #include "app/play/player/problem_report.h"
 #include "app/play/screen/host_facts.h"
 #include "core/log.h"
-#include "prepare/utf8.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -45,7 +45,7 @@ void note_playback_facts(const media::TrackInfo& video, const ColorInfo& source,
 }
 
 void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output, const std::string& chain) {
-  log_channel("app")->info("{} : {}", prepare::utf8_path(p.options.file.filename()), chain);
+  log_channel("app")->info("{} : {}", onnx::utf8_path(p.options.file.filename()), chain);
   note_playback_facts(p.video, source, describe_hdr(p.screen.window()), hdr_output, chain, p.options.file);
 }
 

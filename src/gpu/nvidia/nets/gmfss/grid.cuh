@@ -13,7 +13,7 @@
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/nets/gmfss/shuffle.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
-#include "prepare/gmfss_grid.h"
+#include "onnx/gmfss_grid.h"
 
 // --- Grille : anneau de lignes ---
 
@@ -613,7 +613,7 @@ struct Packed {
   std::array<float, kPhases * kBorders * kChannels> bias{};
 };
 
-inline Packed pack(const prepare::GmfssGridConv& up, const prepare::GmfssGridConv& rgb) {
+inline Packed pack(const onnx::GmfssGridConv& up, const onnx::GmfssGridConv& rgb) {
   const auto row = [](int phase, int border, int channel) {
     return (phase * kBorders + border) * kChannels + channel;
   };

@@ -55,7 +55,7 @@ kirari_add_unit_tests(vk_backend
     test_models.cpp
     vendor_runtime_test.cpp
   # core : le SHA-256 du vrai modèle des références (core/model_index.h).
-  DEPS kirari::lower kirari::kernels kirari::core kirari::prepare ${CMAKE_DL_LIBS}
+  DEPS kirari::lower kirari::kernels kirari::core kirari::onnx ${CMAKE_DL_LIBS}
   MAIN kirari_test_vulkan)
 
 # Sorties de référence par modèle (vendor_runtime_test.cpp) : enregistrées sous le dossier du

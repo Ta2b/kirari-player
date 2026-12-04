@@ -24,7 +24,7 @@
 #include "chain/plan/source_fit.h"
 #include "core/clock.h"
 #include "core/log.h"
-#include "prepare/utf8.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -45,7 +45,7 @@ i18n::Translated volume_text(const Controls& controls) {
 // Un fichier dans le journal : son nom seul, le rapport public ne dit ni le dossier ni l'utilisateur
 // (A39-03).
 std::string file_for_log(const std::filesystem::path& file) {
-  return file.empty() ? std::string("l'accueil") : prepare::utf8_path(file.filename());
+  return file.empty() ? std::string("l'accueil") : onnx::utf8_path(file.filename());
 }
 
 std::string label_of(const std::vector<TrackEntry>& entries, int track) {
@@ -395,7 +395,7 @@ void step_episode(Chain& to, int direction, std::int64_t now_us) {
 }
 
 void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us) {
-  const std::string name = prepare::utf8_path(drop.path.filename());
+  const std::string name = onnx::utf8_path(drop.path.filename());
   if (drop.kind == DropKind::Video && same_video_file(drop.path, to.file)) {
     // La vidéo en cours, glissée ou transmise encore une fois : rouvrir la chaîne ne changerait rien.
     log_channel("app")->info("fichier glissé déjà en lecture, ignoré : {}", name);

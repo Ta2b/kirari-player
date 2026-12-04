@@ -1,4 +1,4 @@
-// Les poids des convolutions natives (kernels/conv/plan.h) : lus par prepare::RifeNativeLayer en flottants,
+// Les poids des convolutions natives (kernels/conv/plan.h) : lus par onnx::RifeNativeLayer en flottants,
 // le bêta d'un ResConv replié, arrondis en FP16 puis rangés dans l'ordre des fragments B du mma pour une
 // tuile de sorties.
 #include <cstddef>

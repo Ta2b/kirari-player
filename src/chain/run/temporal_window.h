@@ -60,7 +60,7 @@ class TemporalWindow {
 };
 
 // Les tenseurs de la fenêtre, un par tampon : l'image brute et ses traits, encodés une fois à l'ingestion
-// (prepare/onnx_cache.h) ; et ses compteurs pour le journal de fin.
+// (onnx/onnx_cache.h) ; et ses compteurs pour le journal de fin.
 struct TemporalBuffers {
   TemporalWindow window;
   std::vector<std::unique_ptr<gpu::TensorBuffer>> rgb;

@@ -98,28 +98,27 @@ std::string ChildTail::text() const {
   return out;
 }
 
-std::string explain_trial(std::string_view what, const prepare::ProcessExit& exit, std::string_view problem,
+std::string explain_trial(std::string_view what, const onnx::ProcessExit& exit, std::string_view problem,
                           std::chrono::seconds limit) {
   std::string why;
   switch (exit.kind) {
-    case prepare::ExitKind::Cancelled:
+    case onnx::ExitKind::Cancelled:
       return {};
-    case prepare::ExitKind::TimedOut:
+    case onnx::ExitKind::TimedOut:
       why = i18n::tr_format(
           "it ran over {} s without finishing, probably building an engine (slow the first time)",
           limit.count());
       break;
-    case prepare::ExitKind::Crashed:
-      why = i18n::tr_format("the test player stopped abruptly ({})", prepare::describe(exit));
+    case onnx::ExitKind::Crashed:
+      why = i18n::tr_format("the test player stopped abruptly ({})", onnx::describe(exit));
       break;
-    case prepare::ExitKind::Exited:
+    case onnx::ExitKind::Exited:
       if (exit.code == 0) return {};
-      why = i18n::tr_format("the test player stopped ({})", prepare::describe(exit));
+      why = i18n::tr_format("the test player stopped ({})", onnx::describe(exit));
       break;
   }
   // Un délai dépassé n'a pas de ligne d'erreur : la dernière ligne n'est qu'un message de progression.
-  if (!problem.empty() && exit.kind != prepare::ExitKind::TimedOut)
-    why = std::format("{} — {}", problem, why);
+  if (!problem.empty() && exit.kind != onnx::ExitKind::TimedOut) why = std::format("{} — {}", problem, why);
   return i18n::tr_format("Test {} produced nothing: {}", what, why);
 }
 
