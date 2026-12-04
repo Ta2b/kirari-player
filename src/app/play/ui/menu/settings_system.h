@@ -1,7 +1,6 @@
 // Général > Application du menu des paramètres : la langue et la taille de l'interface, les mises à jour,
 // le lecteur inscrit auprès du système pour paraître dans « Ouvrir avec » et devenir le lecteur des vidéos
-// (default_player.h), « Signaler un problème » ; et la préparation du mode Performance de SPAN
-// (Vidéo > Général > Avancé).
+// (default_player.h), « Signaler un problème ».
 #pragma once
 
 #include <chrono>
@@ -15,7 +14,6 @@
 #include <string>
 #include <vector>
 
-#include "app/play/engines/span_derive.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
 #include "app/play/system/updater.h"
@@ -30,24 +28,6 @@ struct SystemNote {
   // thread de présentation ne les attend pas.
   std::shared_ptr<std::future<std::expected<std::string, Refusal>>> pending;
 };
-
-// Vidéo > Général (réglages avancés) : « Refaire la préparation sur cette vidéo » (span_derive.h),
-// la tâche partagée avec la boucle du lecteur (span_auto.h) avec sa progression et son résultat.
-struct PrepareNote {
-  std::string text;
-  bool refused = false;
-  std::optional<Refusal> failure;
-  bool completed = false;  // la tâche vient de finir : la boucle du lecteur le lit une fois (span_auto.h)
-  std::shared_ptr<std::future<std::expected<std::string, Refusal>>> pending;
-  std::shared_ptr<SpanDeriveProgress> progress;
-  std::shared_ptr<std::stop_source> stop;  // le lecteur l'arrête en se fermant
-};
-
-// Lance la préparation ; faux si une autre est en cours ou si elle n'est pas offerte.
-bool start_span_prepare(const SpanPrepare& prepare, PrepareNote& note);
-// La section de la préparation : son état, sa progression, son résultat et « Refaire la préparation sur cette
-// vidéo ». Discrète : réglages avancés seulement.
-void span_prepare_section(const SpanPrepare& prepare, PrepareNote& note);
 
 // Général > Application : le mode, le canal, la fréquence, « Vérifier maintenant », le retour arrière.
 // Le panneau qui se ferme arrête la vérification ou le téléchargement en cours (P2.6) : le futur attendu par

@@ -14,7 +14,6 @@
 
 #include "app/play/bench/auto_bench.h"
 #include "app/play/bench/auto_bench_run.h"
-#include "app/play/engines/span_auto.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
@@ -250,60 +249,6 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
   }
   if (!state.last_error.empty() && result.text.empty())
     note(i18n::tr_format("The last check failed: {}", i18n::tr_view(state.last_error)));
-}
-
-// --- Préparation du mode Performance ---
-
-bool start_span_prepare(const SpanPrepare& prepare, PrepareNote& state) {
-  if (!prepare.offered || !prepare.run || state.pending ||
-      (state.failure && state.failure->code == RefusalCode::DeviceLost))
-    return false;
-  auto progress = std::make_shared<SpanDeriveProgress>();
-  auto stop = std::make_shared<std::stop_source>();
-  state.progress = progress;
-  state.stop = stop;
-  state.pending = start_task<std::string>(
-      "settings", [run = prepare.run, progress, stop] -> std::expected<std::string, Refusal> {
-        try {
-          return run(*progress, stop->get_token());
-        } catch (const std::exception& error) {  // un thread qui lève ne doit pas emporter le lecteur
-          return std::unexpected(Refusal{RefusalCode::ThreadFailed, error.what()});
-        }
-      });
-  state.text.clear();
-  state.refused = false;
-  state.completed = false;
-  state.failure.reset();
-  return true;
-}
-
-void span_prepare_section(const SpanPrepare& prepare, PrepareNote& state) {
-  section(i18n::tr("SPAN Performance mode (FP8)"));
-  panel::wrapped(
-      i18n::tr("With SPAN's Performance precision, the player prepares this mode by itself for the open "
-               "video (about a minute, FP16 meanwhile). Redo it by hand here."));
-  poll_prepare(state);
-  const bool busy = state.pending != nullptr;
-  note(prepare.note);
-  if (prepare.offered) {
-    ImGui::BeginDisabled(busy);
-    if (ImGui::Button(i18n::tr("Prepare again for this video"))) start_span_prepare(prepare, state);
-    ImGui::EndDisabled();
-    if (busy) {
-      ImGui::SameLine();
-      if (ImGui::Button(i18n::tr("Cancel##span_prepare")) && state.stop) state.stop->request_stop();
-    }
-  }
-  if (busy && state.progress) {
-    const auto [fraction, stage] = state.progress->get();
-    ImGui::ProgressBar(fraction, ImVec2(-1.0F, 0.0F), stage.c_str());
-  } else if (state.refused) {
-    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-    panel::wrapped(state.text.c_str());
-    ImGui::PopStyleColor();
-  } else if (!state.text.empty()) {
-    note(state.text);
-  }
 }
 
 // --- Signaler un problème ---

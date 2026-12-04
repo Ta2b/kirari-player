@@ -34,8 +34,6 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--no-tfix-native",         Trial::Secours, "2027-01-05", "docs/temporalfix.md"},
     // SPAN.
     {"--no-span-native",         Trial::Secours, "2026-12-22", "docs/moteurs.md"},
-    {"--span-native-edges",      Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
-    {"--span-fp8-native-blocks", Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"--span-b-ahead",           Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"--no-span-reuse",          Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--no-span-tiles",          Trial::Secours, "2026-12-22", "docs/moteurs.md"},

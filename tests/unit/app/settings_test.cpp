@@ -55,7 +55,7 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   s.motion_engine = MotionEngine::DistilDrba;
   s.rife_model = "rife_v4.22_lite.onnx";
   s.keep_poses = true;
-  s.span_precision = PrecisionTier::Performance;
+  s.span_precision = PrecisionTier::Quality;
   s.rife_auto = true;
   s.span_order = SpanOrder::Before;
   s.language_presets = {{"eng", ""}, {"", "fre"}};
@@ -254,36 +254,18 @@ TEST_CASE("Les options données remplacent play.toml pour cette lecture", "[app]
   CHECK(applied.rife_factor == 4);
 }
 
-TEST_CASE("le lecteur stable ne reprend jamais le SPAN FP8 d'un ancien play.toml", "[app][settings]") {
-  PlaySettings saved;
-  saved.preset = Preset::Custom;
-  saved.span_precision = PrecisionTier::Performance;
-  // Un ancien play.toml qui demandait les blocs FP8 natifs : la clé retirée est ignorée.
-  std::string text = format_settings(saved);
-  text.insert(text.find("[upscaling]\n") + 12, "span_fp8_native_blocks = true\n");
-  const auto reloaded = parse_settings(text);
+TEST_CASE("un ancien play.toml au cran Performance (FP8) se relit en Équilibre", "[app][settings]") {
+  // Le cran est retiré ; la clé des blocs FP8 natifs aussi, ignorée.
+  const auto reloaded = parse_settings(
+      "version = 2\n[upscaling]\nprecision = \"performance\"\nspan_fp8_native_blocks = true\n");
   REQUIRE(reloaded);
-  // La compatibilité du TOML reste ; c'est la politique d'exécution qui neutralise ses anciens choix.
-  CHECK(reloaded->span_precision == PrecisionTier::Performance);
-  auto options = PlayOptions{};
-  CHECK(settings_for(*reloaded, options).span_precision == PrecisionTier::Balanced);
-  CHECK_FALSE(span_package_research(options));
-  options.bench_out = "essai.json";
-  CHECK(settings_for(*reloaded, options).span_precision == PrecisionTier::Balanced);
-  // Seul l'essai explicite des blocs natifs est encore possible au banc.
-  options.span_fp8_native_blocks = true;
-  CHECK_FALSE(span_package_research(options));
-  options.debug = true;
-  CHECK_FALSE(span_package_research(options));
-  options.model = "paquet.span8";
-  CHECK_FALSE(span_package_research(options));
-  options.given.emplace_back("--model");
-  CHECK(settings_for(*reloaded, options).span_precision == PrecisionTier::Balanced);
-  CHECK(span_package_research(options));
-  options.bench_out.reset();
-  CHECK_FALSE(span_package_research(options));
+  CHECK(reloaded->span_precision == PrecisionTier::Balanced);
+  CHECK(format_settings(*reloaded).find("performance") == std::string::npos);
+  // Un cran inconnu est refusé, sans changer les autres réglages.
+  CHECK_FALSE(parse_settings("version = 2\n[upscaling]\nprecision = \"fp4\"\n"));
+  PlaySettings saved;
   saved.span_precision = PrecisionTier::Quality;
-  CHECK(settings_for(saved, options).span_precision == PrecisionTier::Quality);
+  CHECK(settings_for(saved, PlayOptions{}).span_precision == PrecisionTier::Quality);
 }
 
 TEST_CASE("Une option d'essai n'entre pas dans play.toml, un changement du menu oui", "[app][settings]") {
@@ -463,11 +445,11 @@ TEST_CASE("SPAN, RIFE et DistilDRBA : le cran de précision recharge la chaîne"
   PlaySettings running;
   running.rife_factor = 2;
   PlaySettings wanted = running;
-  wanted.span_precision = PrecisionTier::Performance;
+  wanted.span_precision = PrecisionTier::Quality;
   const Change span = change_between(running, wanted, true);
   CHECK(span.cost == ChangeCost::Reopen);
   CHECK(span.reason.find("SPAN") != std::string::npos);
-  CHECK(span.reason.find("FP8") != std::string::npos);
+  CHECK(span.reason.find("FP32") != std::string::npos);
   // Sans SPAN, rien à recharger.
   running.upscale = false;
   wanted.upscale = false;
@@ -477,10 +459,10 @@ TEST_CASE("SPAN, RIFE et DistilDRBA : le cran de précision recharge la chaîne"
 TEST_CASE("crans de précision : play.toml ; les clés de GMFSS d'avant se lisent, ignorées",
           "[app][settings]") {
   PlaySettings s;
-  s.span_precision = PrecisionTier::Performance;
+  s.span_precision = PrecisionTier::Quality;
   const auto back = parse_settings(format_settings(s));
   REQUIRE(back);
-  CHECK(back->span_precision == PrecisionTier::Performance);
+  CHECK(back->span_precision == PrecisionTier::Quality);
   CHECK(format_settings(s).find("gmfss_quality") == std::string::npos);
   CHECK(format_settings(s).find("gmfss_precision") == std::string::npos);
   const auto legacy = parse_settings(
@@ -501,15 +483,13 @@ TEST_CASE("un ancien play.toml avec le cran du mouvement se relit, la clé ignor
   }
 }
 
-TEST_CASE("TierSupport : Équilibre toujours, les autres selon les graphes", "[app][settings]") {
+TEST_CASE("TierSupport : Équilibre toujours, Qualité selon le moteur", "[app][settings]") {
   const TierSupport none;
   CHECK(none.has(PrecisionTier::Balanced));
-  CHECK_FALSE(none.has(PrecisionTier::Performance));
+  CHECK_FALSE(none.has(PrecisionTier::Quality));
   CHECK(none.effective(PrecisionTier::Quality) == PrecisionTier::Balanced);
-  const TierSupport fp8{.performance = true};
-  CHECK(fp8.effective(PrecisionTier::Performance) == PrecisionTier::Performance);
-  CHECK(fp8.effective(PrecisionTier::Quality) == PrecisionTier::Balanced);
-  CHECK(precision_text(PrecisionTier::Performance) == "FP8");
+  const TierSupport native{.quality = true};
+  CHECK(native.effective(PrecisionTier::Quality) == PrecisionTier::Quality);
   CHECK(precision_text(PrecisionTier::Balanced) == "FP16");
   CHECK(precision_text(PrecisionTier::Quality) == "FP32");
   CHECK(label(PrecisionTier::Balanced) == "Balance");

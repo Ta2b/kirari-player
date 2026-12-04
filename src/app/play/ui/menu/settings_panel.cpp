@@ -88,13 +88,10 @@ std::span<const SettingsPage> settings_pages() {
 SettingsPanel::SettingsPanel() : export_(std::make_unique<ExportDraft>()) {}
 bool SettingsPanel::busy() const {
   // alpha_ : le panneau revient après un curseur relâché, en quelques images, même en pause.
-  return open_ && (prepare_.pending != nullptr || span_job_pending_ || (machine_ && machine_->running()) ||
-                   alpha_ < 0.99F);
+  return open_ && ((machine_ && machine_->running()) || alpha_ < 0.99F);
 }
 
-SettingsPanel::~SettingsPanel() {
-  if (prepare_.stop) prepare_.stop->request_stop();  // la tâche dépend du lecteur qui ouvre ce panneau
-}
+SettingsPanel::~SettingsPanel() = default;
 
 // La colonne des catégories, comme celle de Dolphin : une ligne par catégorie, la choisie sur un fond
 // d'accent. Elle ramène à l'onglet vu en dernier dans la catégorie.
@@ -418,9 +415,6 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     history_.adopt(external, running);  // le volume des touches ne se rejoue pas avec « Annuler » (B23-01)
     seen_ = running;
   }
-  // La préparation lancée par la boucle du lecteur, pas par ce panneau : sa barre avance aussi en pause
-  // (C23-10).
-  span_job_pending_ = choices.span_job && choices.span_job->pending != nullptr;
   const ImGuiIO& io = ImGui::GetIO();
   // Un curseur en direct tenu à l'image précédente : le panneau s'efface pour laisser voir la vidéo, puis
   // revient au relâchement. Sans vidéo derrière (accueil, construction d'un moteur), il reste opaque.

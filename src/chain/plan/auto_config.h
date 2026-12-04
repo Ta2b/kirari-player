@@ -54,10 +54,7 @@ inline constexpr std::string_view kQualitySpanModel =
     "2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx";
 inline constexpr std::string_view kQualityRifeModel = "rife_v4.25.onnx";
 inline constexpr std::string_view kLightRifeModel = "rife_v4.22_lite.onnx";
-// span_fp8 : les noyaux FP8 de SPAN sont présumés sur ce poste (Machine::span_fp8) ; le b8f64 y sert à tous
-// les niveaux, seul modèle dont le paquet FP8 passe la porte (le b5f48 y est refusé sur la RTX 4070 Ti).
-std::string_view level_span_model(Tier level,
-                                  bool span_fp8 = false);  // vide : le modèle par défaut du lecteur
+std::string_view level_span_model(Tier level);  // vide : le modèle par défaut du lecteur
 std::string_view level_rife_model(Tier level);
 
 // La machine : sa tranche détectée et l'écran. display_height et display_hz à 0 : inconnus (1080p, 60 Hz).
@@ -71,8 +68,6 @@ struct Machine {
   std::string explored_rife_model;
   std::optional<CalibratedChain> calibrated;  // Auto calibré : prime sur l'exploration et le niveau
   int display_width = 0;  // 0 : inconnue, l'image prend alors toute la hauteur de l'écran (A37-06)
-  // Capacité FP8 présumée ; elle ne change ni le modèle ni la précision du préréglage stable.
-  bool span_fp8 = false;
 };
 
 // Le niveau de chaîne d'un préréglage : Auto prend la tranche de la machine ; Économe, Rapide, Normal,

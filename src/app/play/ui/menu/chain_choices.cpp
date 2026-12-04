@@ -49,8 +49,7 @@ std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh
   };
 }
 
-SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepare& span_prepare,
-                              int auto_peak, bool source_hdr) {
+SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, bool source_hdr) {
   const media::TrackInfo& video = p.video;
   const double source_fps = fps_of(video.frame_rate);
   const PlaceboScreen& out = p.screen;
@@ -77,7 +76,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
       .display_oled = p.display && p.display->oled,
       .rife_available = c.rife_model.has_value() || c.drba_found,
       .span_tiers =
-          span ? span_tiers(span->path, c.backend && c.backend->capabilities().span_fp8_cutlass,
+          span ? span_tiers(span->path,
                             p.options.span_native && c.backend && c.backend->capabilities().span_fp16_cutlass)
                : TierSupport{},
       .distil_drba_available = c.drba_found,
@@ -102,8 +101,6 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
           p.display ? describe(*p.display) : std::string(i18n::tr("EDID unreadable: OLED unknown")),
       .source_file = p.options.file,
       .display_height = display_height(out.window()),
-      .span_prepare = span_prepare,
-      .span_job = p.span_job.note,
       .stage_note = stage_panel_note(c.stage_notes)};
 }
 

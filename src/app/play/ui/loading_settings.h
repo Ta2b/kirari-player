@@ -1,4 +1,4 @@
-// Le menu des paramètres pendant une préparation (construction d'un moteur, préparation du SPAN FP8) : on
+// Le menu des paramètres pendant une préparation (construction d'un moteur) : on
 // peut y changer de moteur, de modèle ou de résolution sans attendre la fin. Un réglage en direct (couleurs,
 // son) attend que la lecture parte, puis s'applique ; un réglage qui demande de recharger arrête la
 // préparation, et la vidéo se rouvre aussitôt avec lui, au même endroit (player_run.cpp : run_chain).

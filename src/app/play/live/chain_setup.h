@@ -123,7 +123,7 @@ struct ChainEngines {
   // 1), l'écran et l'export y posent les shaders. span_list : la liste du menu, que model ne porte pas alors.
   std::optional<render::Anime4kChoice> anime4k;
   std::optional<ModelChoice> span_list;
-  std::optional<SpanVariant> span_variant;  // sa variante INT8, construite à sa place (span_variants.h)
+  std::optional<SpanVariant> span_variant;  // sa variante native, construite à sa place (span_variants.h)
   int factor = 1;                           // kSpanFactor avec SPAN
   int order_factor = 0;  // le facteur qui décide l'ordre du warp et de SPAN (0 : inconnu, en Auto)
   // La forme de cette ouverture (anneau, ordre du warp) et ses mesures : ce qu'un réglage changé en direct
@@ -224,7 +224,7 @@ bool take_upscaler(Player& p, ChainEngines& c, const PlaySettings& settings);
 
 // Le backend de p.library, puis les moteurs que settings demandent pour p.video. Rien : la fenêtre
 // fermée pendant une préparation. Un étage refusé ou annulé (SPAN, interpolation) est retenu dans memory et
-// la chaîne se prépare sans lui (ChainEngines::played, stage_notes) ; un cran FP8 ou FP32 refusé ne ramène
+// la chaîne se prépare sans lui (ChainEngines::played, stage_notes) ; un cran Qualité refusé ne ramène
 // que son étage à Équilibre. memory nullptr (export, banc) : les crans retombent encore, mais un étage refusé
 // reste un refus. Refus : backend refusé, ou étage refusé sans mémoire.
 std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, const PlaySettings& settings,

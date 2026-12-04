@@ -203,8 +203,8 @@ struct ChainSettings {
   // lite dont la structure est reconnue, le moteur entier reprenant sinon, ou si un des quatre moteurs
   // échoue. Recharge la chaîne.
   bool drba_fused = true;
-  // Les crans de précision (precision.h). SPAN : Performance prend le SPAN FP8 natif, Qualité le SPAN natif
-  // à sommes f32 (span_variants.h), Équilibre le FP16 tel que livré. Recharge la chaîne.
+  // Les crans de précision (precision.h). SPAN : Qualité prend le SPAN natif à sommes f32 (span_variants.h),
+  // Équilibre le FP16 tel que livré. Recharge la chaîne.
   PrecisionTier span_precision = PrecisionTier::Balanced;
   // Le warp avant ou après SPAN (SpanOrder) ; Auto par défaut. Recharge la chaîne.
   SpanOrder span_order = SpanOrder::Auto;

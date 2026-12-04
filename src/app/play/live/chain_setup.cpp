@@ -337,82 +337,27 @@ std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<Chain
 
 // --- SPAN ---
 
-// La variante de ce genre que SPAN peut prendre ici, rien sinon : celle qui passe ses garde-fous, ou pour le
-// banc celle pas encore jugée à cette taille ; un préréglage (strict) ne prend pas un reçu v1 du FP8 CUTLASS.
+// Le paquet natif de ce genre, tiré de l'ONNX ; rien s'il ne se fait pas (ArtCNN, disque).
 std::optional<SpanVariant> usable_variant(SpanVariantKind kind, const ModelChoice& model,
-                                          const std::filesystem::path& variants,
-                                          const SpanFp8Context& fp8_context, WorkSize work, bool bench,
-                                          bool strict) {
-  const auto log = log_channel("app");
-  if (kind == SpanVariantKind::Fp16Cutlass || kind == SpanVariantKind::Fp32Native) {  // tiré de l'ONNX
-    auto native = native_variant(kind, model.path, variants);
-    if (!native) log->info("SPAN {} : {}", variant_text(kind), native.error().detail);
-    return native ? std::optional<SpanVariant>(std::move(*native)) : std::nullopt;
-  }
-  SpanVariantLookup found = find_span_variant(kind, model.path, variants,
-                                              kind == SpanVariantKind::Fp8Cutlass ? &fp8_context : nullptr);
-  if (!found.note.empty()) log->info("SPAN {} : {}", variant_text(kind), found.note);
-  if (!found.variant && bench && found.unjudged) {
-    // Le bench mesure le temps du FP8 à cette taille ; la lecture d'un épisode la jugera sur ses images.
-    log->info("SPAN {} : pas jugé à {}x{}, joué pour le bench seulement", variant_text(kind), work.width,
-              work.height);
-    found.variant = std::move(found.unjudged);
-  }
-  if (found.variant && strict && kind == SpanVariantKind::Fp8Cutlass && !found.variant->receipt_v2) {
-    log->info("SPAN FP8 CUTLASS : reçu v1, pas pris par un préréglage (préparer de nouveau)");
-    return std::nullopt;
-  }
-  return std::move(found.variant);
+                                          const std::filesystem::path& variants) {
+  auto native = native_variant(kind, model.path, variants);
+  if (!native) log_channel("app")->info("SPAN {} : {}", variant_text(kind), native.error().detail);
+  return native ? std::optional<SpanVariant>(std::move(*native)) : std::nullopt;
 }
 
-// Le SPAN FP8 choisi à la main se prépare ici, sur l'écran de chargement ; la tâche de fond ne le refait pas.
-// Le bench (--bench-out) ne valide pas sur sa mire, trop dure pour le FP8, ni n'écrit ses refus au reçu.
-// Faux : la fenêtre fermée ; refus : une vidéo glissée pendant la préparation.
-std::expected<bool, StageFailure> prepare_manual_fp8(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                                     const PlaySettings& settings,
-                                                     const SpanFp8Context& fp8_context) {
-  if (!c.model || p.options.file.empty() || p.options.bench_out) return true;
-  auto ready =
-      prepare_span_fp8(p, init, c.model->path, paths::derived_models(p.paths),
-                       span_still_reduce(c.work.width, c.work.height, settings.downscale), fp8_context);
-  if (!ready) return stage_refused(std::move(ready.error()), ChainStage::Upscale);
-  if (!*ready && p.dropped_video) return stage_refused(dropped_video_refusal(), std::nullopt);
-  if (!*ready && p.loading.stops()) return stage_refused(settings_changed_refusal(), std::nullopt);
-  if (!*ready) return false;
-  p.span_job.attempted = prepare::utf8_path(c.model->path) + "|" + prepare::utf8_path(p.options.file);
-  return true;
-}
-
-// La variante de SPAN du cran (precision.h, span_variants.h) : Performance prend le SPAN entier en noyaux
-// CUTLASS FP8 (moteur qui l'annonce : RTX 40) quand son reçu passe ses garde-fous ; Équilibre le FP16 ;
-// Qualité le SPAN natif à sommes f32 ; le FP16 natif en repli (RTX 40 et 50). Chaque variante refusée au
-// chargement (autre GPU, taille que les noyaux ne prennent pas, erreur CUDA, essai au chargement, TensorRT
-// qui la refuse) laisse la place à la suivante, et la dernière au SPAN choisi, en FP16 sous TensorRT. Faux :
-// la fenêtre fermée.
+// La variante de SPAN du cran (precision.h, span_variants.h) : Équilibre le FP16 natif ; Qualité le SPAN
+// natif à sommes f32, puis le FP16 natif en repli (RTX 40 et 50). Chaque variante refusée au chargement
+// (autre GPU, taille que les noyaux ne prennent pas, erreur CUDA, essai au chargement) laisse la place à la
+// suivante, et la dernière au SPAN choisi, en FP16 sous TensorRT. Faux : la fenêtre fermée.
 std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                             const PlaySettings& settings) {
   if (!c.model) return true;  // rien à charger : l'appelant ne vient qu'avec un modèle
   const auto log = log_channel("app");
   const std::filesystem::path variants = paths::derived_models(p.paths);
   const gpu::BackendCaps caps = c.backend->capabilities();
-  // Le paquet direct ne doit jamais contourner la sélection FP16. Les paquets FP16 internes, fabriqués
-  // plus bas à partir d'un ONNX du catalogue, ne sont pas des modèles directs.
-  const bool direct_package = c.model->path.extension() == ".span8";
-  if (direct_package && !span_package_research(p.options))
-    return stage_refused(
-        Refusal{RefusalCode::FormatUnsupported, "paquet SPAN direct réservé au banc de recherche"},
-        ChainStage::Upscale);
-  // Défense au chargement (lecture et export) : aucun ancien reçu quantifié ne choisit le moteur stable.
-  const PrecisionTier tier = settings.span_precision == PrecisionTier::Performance ? PrecisionTier::Balanced
-                                                                                   : settings.span_precision;
-  // Un cran posé par un préréglage (Auto et les autres, auto_config.h) est strict : pas de reçu v1
-  // du FP8 CUTLASS (étape 3.6).
-  const bool strict = settings.preset != Preset::Custom;
-  const SpanVariantCaps span_caps = span_loading_caps(p, caps, *c.model, c.work, direct_package);
-  const bool cutlass = span_caps.cutlass;
-  // Au banc, mesurer le paquet explicitement demandé, jamais construire une variante de ce paquet.
-  const std::vector<SpanVariantKind> wanted =
-      direct_package ? std::vector<SpanVariantKind>{} : span_variant_order(tier, span_caps);
+  const PrecisionTier tier = settings.span_precision;
+  const SpanVariantCaps span_caps = span_loading_caps(p, caps, *c.model, c.work);
+  const std::vector<SpanVariantKind> wanted = span_variant_order(tier, span_caps);
   const auto prepare_span = [&] {
     return prepare_engine(
         p, init, *c.backend, c.span_variant ? c.span_variant->onnx : c.model->path,
@@ -426,19 +371,9 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   };
   using Loaded = decltype(prepare_span());
   std::optional<Loaded> loaded;
-  const SpanFp8Context fp8_context{.gpu_arch = caps.gpu_arch,
-                                   .kernels_version = caps.span_fp8_kernels,
-                                   .width = c.work.width,
-                                   .height = c.work.height};
-  const bool bench = p.options.bench_out.has_value();
-  if (tier == PrecisionTier::Performance && !strict && cutlass) {
-    auto ready = prepare_manual_fp8(p, init, c, settings, fp8_context);
-    if (!ready.value_or(false)) return ready;
-  }
   InnerFallbacks inner(p.stages, c.stage_notes, c.fallback_fresh);  // B08-02
   for (const SpanVariantKind kind : wanted) {
-    std::optional<SpanVariant> found =
-        usable_variant(kind, *c.model, variants, fp8_context, c.work, bench, strict);
+    std::optional<SpanVariant> found = usable_variant(kind, *c.model, variants);
     if (!found) continue;
     const std::string key = inner_key(std::format("span-variant {}", variant_text(kind)), library_name(p),
                                       c.model->path, c.work.width, c.work.height);
@@ -456,7 +391,7 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
     loaded.reset();
   }
   // Le FP16 natif, repli de chaque cran (span_variant_order), ne rend pas le cran demandé.
-  const bool tier_kept = c.span_variant && c.span_variant->kind != SpanVariantKind::Fp16Cutlass;
+  const bool tier_kept = c.span_variant && c.span_variant->kind != SpanVariantKind::Fp16Native;
   if (!tier_kept && tier != PrecisionTier::Balanced) warn_span_fallback(*log, tier);
   if (!loaded) loaded = prepare_span();
   if (!*loaded) return stage_refused(std::move(loaded->error()), ChainStage::Upscale);

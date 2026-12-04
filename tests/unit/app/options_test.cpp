@@ -384,45 +384,26 @@ TEST_CASE("Modèle : --model doit exister, sinon le premier candidat présent", 
   CHECK(bundled.front() == std::filesystem::path("/opt/kirari/models/onnx") / kDefaultModelFile);
   CHECK(default_rife_candidates("/home/x", "/opt/kirari/models").front() ==
         std::filesystem::path("/opt/kirari/models/rife/rife_v4.22_lite.onnx"));
-  // Le contrôle du sélecteur est indépendant du parseur : même un candidat brut impossible à sélectionner
-  // dans le menu ne peut pas contourner le FP16 normal.
+  // Le contrôle du sélecteur est indépendant du parseur : un paquet SPAN n'est jamais un modèle, même
+  // candidat brut ou donné par --model.
   const auto package = dir / "paquet.span8";
   std::ofstream(package) << "x";
   const std::array raw_candidates{package};
   CHECK_FALSE(find_model(PlayOptions{}, raw_candidates));
-  PlayOptions research;
-  research.model = package;
-  research.given.emplace_back("--model");
-  CHECK_FALSE(find_model(research, raw_candidates));
-  research.debug = true;
-  CHECK_FALSE(find_model(research, raw_candidates));
-  research.bench_out = "essai.json";
-  CHECK_FALSE(find_model(research, raw_candidates));
-  research.span_fp8_native_blocks = true;
-  CHECK(find_model(research, raw_candidates) == package);
-  research.given.clear();
-  CHECK_FALSE(find_model(research, raw_candidates));
+  PlayOptions given;
+  given.model = package;
+  given.given.emplace_back("--model");
+  CHECK_FALSE(find_model(given, raw_candidates));
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("le paquet SPAN direct requiert les quatre options explicites de recherche", "[app][options]") {
+TEST_CASE("un paquet SPAN n'est jamais un --model ; l'option des blocs FP8 est retirée", "[app][options]") {
   kirari::app::play::FrenchUi french;
-  const std::vector<std::string_view> full{"--debug", "--bench-out=essai.json", "--span-fp8-native-blocks",
-                                           "--model=paquet.span8", "film.mkv"};
-  const auto allowed = parse_play_options(full);
-  REQUIRE(allowed);
-  CHECK(span_package_research(*allowed));
-  for (std::size_t missing = 0; missing < 4; ++missing) {
-    std::vector<std::string_view> partial;
-    for (std::size_t i = 0; i < full.size(); ++i)
-      if (i != missing) partial.push_back(full[i]);
-    CHECK_FALSE(parse_play_options(partial));
-  }
   CHECK_FALSE(parse({"--model=paquet.span8", "film.mkv"}));
-  CHECK_FALSE(parse({"--bench-out=essai.json", "--span-fp8-native-blocks", "--model=span.onnx", "film.mkv"}));
-  // L'ONNX explicite ou le SPAN FP16 choisi normalement restent des entrées ordinaires.
+  CHECK_FALSE(parse({"--debug", "--bench-out=essai.json", "--model=paquet.span8", "film.mkv"}));
+  CHECK_FALSE(parse({"--span-fp8-native-blocks", "film.mkv"}));
+  CHECK_FALSE(parse({"--span-native-edges", "film.mkv"}));
   REQUIRE(parse_play_options(std::array<std::string_view, 2>{"--model=span.onnx", "film.mkv"}));
-  CHECK_FALSE(span_package_research(PlayOptions{}));
 }
 
 TEST_CASE("Mesures : médiane, écart type, format", "[app][stats]") {

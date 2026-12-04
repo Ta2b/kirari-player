@@ -164,10 +164,6 @@ struct PlayOptions {
   // quantification. Allumé par défaut, plus rapide que TensorRT FP16 même en f32 ; --no-span-native (essai)
   // revient à TensorRT, pour la mesure ABAB.
   bool span_native = true;
-  // --span-native-edges (essai) : les bords du SPAN FP8 (conv_1, conv_cat, to_pixel) par les mêmes noyaux
-  // (gpu::kTrialSpanNative) ; éteint jusqu'à sa mesure.
-  bool span_native_edges = false;
-  bool span_fp8_native_blocks = false;
   // L'encodeur et les convolutions des blocs du RIFE fusionné par nos noyaux CUDA, morceau par morceau à côté
   // de TensorRT (docs/moteurs.md, gpu::kTrialRifeNative), gardés à 45 dB : le défaut (4.25 et 4.22 lite
   // plus rapides de 26 et 17 % par passe), --no-rife-native (essai) l'éteint.
@@ -286,8 +282,8 @@ struct PlayOptions {
   bool was_given(std::string_view name) const;
 };
 
-// Un paquet SPAN direct ne sert qu'au banc de recherche explicite ; aucune option sauvegardée ne suffit.
-bool span_package_research(const PlayOptions& options);
+// Un paquet SPAN (« .span8 ») est interne au lecteur, tiré de l'ONNX (span_variants.h) : jamais un --model.
+inline constexpr const char* kSpanPackageRefusal = "--model takes an ONNX file, not a SPAN package (.span8)";
 
 // --- Lecture des arguments et aide ---
 
