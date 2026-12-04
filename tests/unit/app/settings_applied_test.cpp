@@ -18,7 +18,6 @@ TEST_CASE("Les essais se relisent et se rechargent sans rendre les drapeaux de b
           "[app][settings]") {
   const PlaySettings saved;
   CHECK(saved.experimental.sharp1_winograd);
-  CHECK(saved.experimental.drba_native_tail);
   CHECK(saved.experimental.gmfss_folded_tail);
   CHECK(saved.experimental.effect_glow);
   PlaySettings only_glow = saved;
@@ -33,7 +32,6 @@ TEST_CASE("Les essais se relisent et se rechargent sans rendre les drapeaux de b
 
   PlaySettings wanted = started;
   wanted.experimental.sharp1_winograd = false;
-  wanted.experimental.drba_native_tail = false;
   wanted.experimental.gmfss_folded_tail = false;
   CHECK(change_between(started, wanted, true).cost == ChangeCost::Reopen);
   CHECK(live_part(started, wanted, true).experimental == started.experimental);
@@ -335,4 +333,18 @@ TEST_CASE("play.toml : « Vitesse avant précision », absente du fichier", "[ap
 }
 
 }  // namespace
+}  // namespace kirari::app::play
+
+namespace kirari::app::play {
+
+// ADR 0018 : la queue native de DistilDRBA n'est plus un essai. Un play.toml v2 qui l'éteignait se relit sans
+// refus, ses autres essais intacts.
+TEST_CASE("play.toml v2 d'avant la sortie de TensorRT : drba_native_tail est ignoré", "[app][settings]") {
+  const auto old =
+      parse_settings("version = 2\n[experimental]\ndrba_native_tail = false\nsharp1_winograd = false\n");
+  REQUIRE(old);
+  CHECK_FALSE(old->experimental.sharp1_winograd);
+  CHECK(format_settings(*old).find("drba_native_tail") == std::string::npos);
+}
+
 }  // namespace kirari::app::play

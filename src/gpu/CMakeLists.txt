@@ -1,5 +1,5 @@
 # gpu : exécution du Plan, ring de sortie, flux de calcul. Thread gpu.
-# Les moteurs TensorRT (CUDA) et Vulkan sont des bibliothèques chargées à l'exécution.
+# Les backends CUDA et Vulkan sont des bibliothèques chargées à l'exécution.
 # Paquet de poids du SPAN entier en FP8 (C++ pur) ; ses noyaux CUTLASS sont dans nvidia/.
 add_subdirectory(span_fp8)
 if(KIRARI_WITH_CUDA)
@@ -17,9 +17,5 @@ target_compile_definitions(kirari_gpu INTERFACE KIRARI_BOUNDARY_HASH=0x${kirari_
 
 # Socle de calcul Vulkan (vk_compute), sous vulkan/compute.
 add_subdirectory(vulkan)
-# Les clés d'Artifact des moteurs fusionnés du backend TensorRT, en C++ pur : testées sans CUDA (B03-09).
+# Les clés d'Artifact des moteurs fusionnés du backend CUDA, en C++ pur : testées sans CUDA (B03-09).
 kirari_add_module(cuda_fused_keys SOURCES nvidia/verdict/keys.cpp DEPS kirari::kernels)
-# Les crans fixés des morceaux du GMFSS natif et leurs formes gardées, en C++ pur : testés sans CUDA.
-kirari_add_module(cuda_native_mix SOURCES nvidia/nets/gmfss/mix.cpp)
-# Le choix du mélange du RIFE natif, sa référence et son verdict gardé, en C++ pur : testés sans CUDA.
-kirari_add_module(cuda_rife_mix SOURCES nvidia/nets/rife/mix_choice.cpp nvidia/verdict/rife_native_verdict.cpp)

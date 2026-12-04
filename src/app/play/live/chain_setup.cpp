@@ -359,7 +359,7 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   const std::filesystem::path variants = paths::derived_models(p.paths);
   const gpu::BackendCaps caps = c.backend->capabilities();
   const PrecisionTier tier = settings.span_precision;
-  const SpanVariantCaps span_caps = span_loading_caps(p, caps, *c.model, c.work);
+  const SpanVariantCaps span_caps = span_loading_caps(caps, *c.model, c.work);
   const std::vector<SpanVariantKind> wanted = span_variant_order(tier, span_caps);
   const auto prepare_span = [&] {
     return prepare_engine(

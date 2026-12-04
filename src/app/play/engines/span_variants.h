@@ -37,7 +37,7 @@ struct SpanVariant {
 
 // Ce que le moteur sait calculer, pour l'ordre des variantes (BackendCaps).
 struct SpanVariantCaps {
-  bool native16 = false;  // span_fp16_cutlass (sauf --no-span-native) et un SPAN d'AnimeJaNai : SPAN natif
+  bool native16 = false;  // span_fp16_cutlass et un SPAN d'AnimeJaNai : SPAN natif
   bool int8 = false;      // le moteur Vulkan et ses noyaux INT8 (BackendCaps::int8)
 };
 

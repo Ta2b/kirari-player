@@ -150,8 +150,7 @@ PlaySettings with_language(PlaySettings wanted) {
 // Qualité ; le moteur le confirme à l'ouverture d'une vidéo.
 bool native_span_here(const HomeScreen& h, bool tensorrt) {
   const GpuFacts gpu = gpu_facts(h.screen);
-  return h.options.span_native && tensorrt && gpu.vendor == GpuVendor::Nvidia &&
-         span_native_presumed(gpu.name);
+  return tensorrt && gpu.vendor == GpuVendor::Nvidia && span_native_presumed(gpu.name);
 }
 
 // L'agrandissement présumé sous Vulkan (le moteur préféré, sinon Vulkan faute de TensorRT) : le cran

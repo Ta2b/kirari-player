@@ -127,7 +127,6 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
         std::vector<std::string>{"--probe-nvdec", "--span-tiles", "--rife-native", "--pair-triage"});
   CHECK(retired->probe_nvdec);
   CHECK(retired->span_tiles);
-  CHECK(retired->rife_native);
   CHECK(parse({"épisode.mkv"})->retired_flags.empty());
   CHECK(options->shot_cuts);  // défaut
   const auto cuts = parse({"épisode.mkv", "--no-shot-cuts"});
@@ -191,19 +190,12 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   // Le warp compact et les splats directs ne sont plus des options : la RTX 4070 Ti les a, les autres non.
   CHECK(parse({"épisode.mkv", "--packed-warp", "--gmfss-direct-splats"})->retired_flags.size() == 2);
   CHECK_FALSE(parse({"épisode.mkv", "--debug", "--tiled-warp"}));
-  // Les blocs du RIFE fusionné en HWC8 : allumés par défaut, --no-rife-hwc8 les remet en plans.
-  CHECK(options->rife_hwc8);
-  const auto planar = parse({"épisode.mkv", "--no-rife-hwc8"});
-  REQUIRE(planar);
-  CHECK_FALSE(planar->rife_hwc8);
-  // Le RIFE natif : allumé par défaut, --no-rife-native rend la chaîne à TensorRT, --rife-native reste lu.
-  CHECK(options->rife_native);
-  const auto trt = parse({"épisode.mkv", "--no-rife-native"});
+  // Les essais contre TensorRT, partis avec lui (ADR 0018) : lus sans --debug, sans effet.
+  const auto trt = parse_play_options(
+      std::vector<std::string_view>{"épisode.mkv", "--no-rife-hwc8", "--no-span-native", "--no-rife-native",
+                                    "--no-gmfss-native", "--no-tfix-native", "--trt-cache-only"});
   REQUIRE(trt);
-  CHECK_FALSE(trt->rife_native);
-  const auto native = parse({"épisode.mkv", "--rife-native"});
-  REQUIRE(native);
-  CHECK(native->rife_native);
+  CHECK(trt->retired_flags.size() == 6);
 }
 
 TEST_CASE("kirari play : refus nommés", "[app][options]") {
@@ -454,25 +446,13 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::OptionUnknown);
   CHECK(play_usage().find("--one-lane") == std::string::npos);
-  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--trt-cache-only"}));
-  CHECK_FALSE(parse({"video.mkv"})->trt_cache_only);
-  CHECK(parse({"video.mkv", "--trt-cache-only"})->trt_cache_only);
-  CHECK(play_usage().find("--trt-cache-only") == std::string::npos);
   // Une option retirée est lue même sans --debug, et n'est plus dans l'aide.
   CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--pair-triage"}));
   CHECK(parse({"video.mkv", "--scene-map", "--pair-triage"}));
   CHECK(usage.find("--pair-triage") == std::string::npos);
-  // GMFSS natif par défaut : --gmfss-native reste lu sans --debug, l'essai est de l'éteindre.
-  CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv"})->gmfss_native);
-  CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--gmfss-native"})->gmfss_native);
+  CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--gmfss-native"}));
   CHECK(parse({"video.mkv", "--gmflow-fast"}));  // retirée : GMFlow rapide est le défaut
-  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--no-gmfss-native"}));
-  CHECK_FALSE(parse({"video.mkv", "--no-gmfss-native"})->gmfss_native);
-  // TemporalFix natif par défaut : --no-tfix-native le laisse à TensorRT ; --tfix-native, retirée, ne fait
-  // rien.
-  CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv"})->tfix_native);
-  CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--tfix-native"})->tfix_native);
-  CHECK_FALSE(parse({"video.mkv", "--no-tfix-native"})->tfix_native);
+  CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--tfix-native"}));
   // Les tuiles de SPAN : allumées par défaut, --no-span-tiles les coupe ; --span-tiles, retirée, ne fait
   // rien.
   CHECK(parse({"video.mkv"})->span_tiles);
