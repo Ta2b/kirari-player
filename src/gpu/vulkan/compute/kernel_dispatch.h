@@ -139,6 +139,19 @@ struct RifeFramesPush {
   std::uint32_t left;
   std::uint32_t top;
   float black;
+  std::uint32_t replicate;
+};
+
+// gmfss_splat (planes : ceux de la source) et gmfss_normalize (ceux de la sortie). L'instant de gmfss_splat
+// et de gmfss_time est un mot de paramètre.
+struct GmfssSplatPush {
+  std::uint32_t width;
+  std::uint32_t height;
+  std::uint32_t planes;
+};
+
+struct GmfssTimePush {
+  std::uint32_t count;
 };
 
 struct RgbPairPush {
@@ -185,9 +198,9 @@ struct PairPush {
 
 static_assert(sizeof(ChromaPush) == 32 && sizeof(PlanesPush) == 32 && sizeof(ResamplePush) == 16);
 static_assert(sizeof(YuvWindowPush) == 44 && sizeof(RgbWindowPush) == 28 && sizeof(RifeConstantsPush) == 12);
-static_assert(sizeof(RifeFramesPush) == 28 && sizeof(RgbPairPush) == 12 && sizeof(FlowMaxPush) == 24);
+static_assert(sizeof(RifeFramesPush) == 32 && sizeof(RgbPairPush) == 12 && sizeof(FlowMaxPush) == 24);
 static_assert(sizeof(WarpPush) == 48 && sizeof(TransferPush) == 32 && sizeof(PairPush) == 24);
-static_assert(sizeof(PanPush) == 8);
+static_assert(sizeof(PanPush) == 8 && sizeof(GmfssSplatPush) == 12 && sizeof(GmfssTimePush) == 4);
 
 // Constantes 0 à 5 de yuv.glsl : format, matrice, plage, octets par échantillon, chroma
 // entrelacée, chroma 4:2:0, tirées de kernels::info.

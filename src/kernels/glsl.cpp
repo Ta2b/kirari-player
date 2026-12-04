@@ -236,6 +236,12 @@ void add_deband(Table& t) {
   t.real("DEBAND_THRESHOLD", ref::kDebandThreshold);
 }
 
+// Le softmax splatting de GMFSS (spec/gmfss.h), pour gmfss_splat.comp et gmfss_normalize.comp.
+void add_gmfss(Table& t) {
+  t.real("GMFSS_METRIC_LIMIT", kGmfssMetricLimit, "GMFSS : métrique bornée, epsilon de la normalisation");
+  t.real("GMFSS_NORMALIZE_EPSILON", kGmfssNormalizeEpsilon);
+}
+
 void add_frame_stats(Table& t) {
   namespace fs = frame_stats;
   t.integer("FS_GRID_W", fs::kGridW, "Analyse d'une image (spec/frame_stats.h)");
@@ -310,6 +316,7 @@ std::vector<GlslConstant> glsl_constants() {
   add_detect(t);
   add_frame_stats(t);
   add_deband(t);
+  add_gmfss(t);
   return t.take();
 }
 

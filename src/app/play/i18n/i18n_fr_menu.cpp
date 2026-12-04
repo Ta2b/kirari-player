@@ -236,12 +236,12 @@ constexpr std::array kMenuTexts{
     Entry{"RIFE, DistilDRBA or GMFSS only", "RIFE, DistilDRBA ou GMFSS seulement"},
     Entry{"GMFSS with Always use native CUDA only", "GMFSS avec Toujours utiliser CUDA natif seulement"},
     Entry{"working resolution below 1080p", "résolution de travail sous 1080p"},
-    Entry{"The finest in-between frames, with the cleanest lines on large motion. Much heavier than "
-          "RIFE: on a mid-range card it may not keep up in real time (a message says so), where "
-          "DistilDRBA does. NVIDIA RTX only.",
+    Entry{"The finest in-between frames, with the cleanest lines on large motion. Very heavy, meant for "
+          "strong graphics cards: on a mid-range card it may not keep up in real time (a message says so), "
+          "where DistilDRBA does.",
           "Les images intermédiaires les plus fines, aux traits les plus propres sur les grands "
-          "mouvements. Bien plus lourd que RIFE : sur une carte de milieu de gamme, il peut ne pas "
-          "tenir le temps réel (un message le dit), là où DistilDRBA tient. NVIDIA RTX seulement."},
+          "mouvements. Très lourd, pensé pour les cartes graphiques puissantes : sur une carte de milieu de "
+          "gamme, il peut ne pas tenir le temps réel (un message le dit), là où DistilDRBA tient."},
     Entry{"How many frames the export makes for each source frame: ×2 doubles the frame rate. Export "
           "skips no frame, so each created frame costs a full pass. Recommended: ×3 (72 fps from 24).",
           "Combien d'images l'export fabrique pour chaque image de la source : ×2 double la cadence. "

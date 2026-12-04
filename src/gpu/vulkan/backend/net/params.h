@@ -8,6 +8,7 @@
 #include <array>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <vector>
 
 #include "core/types.h"
@@ -33,7 +34,17 @@ inline std::uint32_t ckp(const Desc4& x) {
 
 // Refus ShapeInvalid : forme inconnue, rang au-delà de 4, ou entier I64 qui atteindrait un noyau.
 std::expected<Desc4, Refusal> desc_of(const lower::Graph& graph, lower::TensorId id);
+// Un tenseur Nchw de rang quelconque vu à plat (1, 1, 1, éléments) : net_strided.comp ; refus de desc_of hors
+// du rang, et Nhwc16.
+std::expected<Desc4, Refusal> flat_desc(const lower::Graph& graph, lower::TensorId id);
 std::uint32_t type_code(const lower::Graph& graph, lower::TensorId id);  // 0 float, 1 float16
+// Un tenseur Nchw contigu de dims vu en rang 4 au plus : les axes voisins de même drapeau (réduit ou non,
+// parcouru ou non) réunis, ceux de taille 1 retirés ; la vue et un drapeau par axe gardé. Vide au-delà de 4.
+struct Collapsed {
+  Desc4 desc;
+  std::vector<bool> flags;
+};
+std::optional<Collapsed> collapse_axes(const lower::Dims& dims, const std::vector<bool>& flags);
 // Rang de l'axe logique dans la vue de rang 4 d'un tenseur de rang rank ; refus hors de [0, rank).
 std::expected<std::uint32_t, Refusal> axis4(const lower::Node& node, std::int64_t axis, std::size_t rank);
 

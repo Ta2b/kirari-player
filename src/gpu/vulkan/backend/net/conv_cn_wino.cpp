@@ -1,9 +1,11 @@
-#include "gpu/vulkan/backend/net/conv_c64_wino.h"
+#include "gpu/vulkan/backend/net/conv_cn_wino.h"
 
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <charconv>
 #include <cstring>
+#include <format>
 #include <optional>
 #include <span>
 #include <string>
@@ -21,7 +23,6 @@ namespace detail {
 namespace {
 
 constexpr std::uint32_t kSubgroup = 32;
-constexpr std::uint32_t kChannels = 64;
 constexpr std::uint32_t kTileWidth = 32;
 constexpr std::uint32_t kMaxGroups = 65535;
 
@@ -40,10 +41,32 @@ bool subgroup_ok(const Target& target) {
          (target.subgroup_min != 0 && target.subgroup_min <= kSubgroup && target.subgroup_max >= kSubgroup);
 }
 
-bool tuning_fits(const Target& target, std::uint32_t pairs, std::uint32_t parts) {
-  return (pairs == 1 || pairs == 2) && (parts == 1 || parts == 2 || parts == 4) &&
+// Les parts divisent les C / 16 tuiles de canaux de sortie : 1, 2 ou 4 à 64 canaux, 1 ou 3 à 48.
+bool tuning_fits(const Target& target, std::uint32_t channels, std::uint32_t pairs, std::uint32_t parts) {
+  return (pairs == 1 || pairs == 2) && parts != 0 && (channels / 16) % parts == 0 &&
          pairs * parts * kSubgroup <= target.max_workgroup_invocations &&
-         c64_wino_shared_bytes(pairs) <= target.max_shared_memory;
+         cn_wino_shared_bytes(channels, pairs) <= target.max_shared_memory;
+}
+
+// Les réglages proposés, dans l'ordre : à 64 canaux, ceux d'avant la généralisation ; ailleurs, le plus de
+// sous-groupes d'abord (trois parts à 48 canaux, comme les trois warps de nets/span/wino.cuh).
+std::span<const std::array<std::uint32_t, 2>> tunings(std::uint32_t channels) {
+  static constexpr std::array<std::array<std::uint32_t, 2>, 5> k64{{{2, 2}, {2, 4}, {1, 4}, {2, 1}, {1, 2}}};
+  static constexpr std::array<std::array<std::uint32_t, 2>, 4> k48{{{2, 3}, {1, 3}, {2, 1}, {1, 1}}};
+  static constexpr std::array<std::array<std::uint32_t, 2>, 4> k32{{{2, 2}, {1, 2}, {2, 1}, {1, 1}}};
+  static constexpr std::array<std::array<std::uint32_t, 2>, 2> k16{{{2, 1}, {1, 1}}};
+  switch (channels) {
+    case 64:
+      return k64;
+    case 48:
+      return k48;
+    case 32:
+      return k32;
+    case 16:
+      return k16;
+    default:
+      return {};
+  }
 }
 
 // --- Conditions de la Conv 3 × 3 et de la porte qui la suit ---
@@ -104,40 +127,64 @@ bool gate_attrs_ok(const lower::Node& g, lower::TensorId v) {
 
 }  // namespace
 
-std::uint32_t c64_wino_shared_bytes(std::uint32_t pairs) {
-  const std::uint32_t halo = (2 * pairs + 2) * (kTileWidth + 2) * 9;
-  const std::uint32_t sums = pairs * kTileWidth * kChannels / 2;
+std::string cn_wino_variant(std::uint32_t channels) {
+  return "c" + std::to_string(channels) + "_wino";
+}
+
+std::string cn_wino_shader(std::uint32_t channels) {
+  return "net_conv_c" + std::to_string(channels) + "_wino_f16";
+}
+
+std::optional<std::uint32_t> cn_wino_channels(std::string_view variant) {
+  constexpr std::string_view kSuffix = "_wino";
+  if (!variant.starts_with('c') || !variant.ends_with(kSuffix)) return std::nullopt;
+  const std::string_view digits = variant.substr(1, variant.size() - 1 - kSuffix.size());
+  std::uint32_t channels = 0;
+  const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), channels);
+  if (error != std::errc{} || end != digits.data() + digits.size() ||
+      !std::ranges::contains(kWinoChannels, channels) || variant != cn_wino_variant(channels))
+    return std::nullopt;
+  return channels;
+}
+
+std::uint32_t cn_wino_shared_bytes(std::uint32_t channels, std::uint32_t pairs) {
+  const std::uint32_t halo = (2 * pairs + 2) * (kTileWidth + 2) * ((channels / 8) + 1);
+  const std::uint32_t sums = pairs * kTileWidth * channels / 2;
   return std::max(halo, sums) * 16;
 }
 
-bool c64_wino_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
-  if (!plain_f16_conv(node, target)) return false;
+std::optional<std::uint32_t> cn_wino_eligible(const lower::Graph& graph, const lower::Node& node,
+                                              const Target& target) {
+  if (!plain_f16_conv(node, target)) return std::nullopt;
   const auto& attrs = std::get<lower::ConvAttrs>(node.attrs);
   const lower::Tensor* w = constant_input(graph, node, lower::kConvW);
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
   const lower::Tensor& y = graph.tensors[node.outputs[0]];
   if (w == nullptr || w->dims.size() != 4 || !x.known || !y.known || y.dims.size() != 4 || x.dims.size() != 4)
-    return false;
+    return std::nullopt;
   const lower::Dims result = lower::conv_result_dims(y.dims, attrs.epilogue);
   const bool layout = x.type == lower::DataType::F16 && x.layout == lower::Layout::Nhwc16;
+  const std::int64_t c = x.dims[1];
   const bool channels =
-      x.dims[1] == kChannels && result[1] == kChannels && w->dims[0] == kChannels && w->dims[1] == kChannels;
-  return layout && channels && same_size_3x3(conv_window(graph, node)) && result[2] == x.dims[2] &&
-         result[3] == x.dims[3];
+      std::ranges::contains(kWinoChannels, c) && result[1] == c && w->dims[0] == c && w->dims[1] == c;
+  if (!layout || !channels || !same_size_3x3(conv_window(graph, node)) || result[2] != x.dims[2] ||
+      result[3] != x.dims[3])
+    return std::nullopt;
+  return static_cast<std::uint32_t>(c);
 }
 
-void add_c64_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
-                             std::vector<KernelChoice>& out) {
-  if (!c64_wino_eligible(graph, node, target)) return;
-  for (const auto& [pairs, parts] :
-       {std::array{2U, 2U}, std::array{2U, 4U}, std::array{1U, 4U}, std::array{2U, 1U}, std::array{1U, 2U}}) {
-    if (tuning_fits(target, pairs, parts))
-      out.push_back({.variant = std::string(kC64Wino), .tuning = {pairs, parts}});
+void add_cn_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
+                            std::vector<KernelChoice>& out) {
+  const std::optional<std::uint32_t> channels = cn_wino_eligible(graph, node, target);
+  if (!channels) return;
+  for (const auto& [pairs, parts] : tunings(*channels)) {
+    if (tuning_fits(target, *channels, pairs, parts))
+      out.push_back({.variant = cn_wino_variant(*channels), .tuning = {pairs, parts}});
   }
 }
 
-std::optional<std::size_t> c64_wino_gate(const lower::Graph& graph, std::size_t node,
-                                         std::span<const lower::Alias> aliases) {
+std::optional<std::size_t> cn_wino_gate(const lower::Graph& graph, std::size_t node,
+                                        std::span<const lower::Alias> aliases) {
   const lower::Node& n = graph.nodes[node];
   const lower::TensorId v = n.outputs[0];
   if (!private_result(graph, std::get<lower::ConvAttrs>(n.attrs), v, aliases)) return std::nullopt;
@@ -147,27 +194,30 @@ std::optional<std::size_t> c64_wino_gate(const lower::Graph& graph, std::size_t 
   if (!gate_attrs_ok(g, v)) return std::nullopt;
   const lower::Tensor* w = constant_input(graph, g, lower::kConvW);
   const lower::Tensor& out = graph.tensors[g.outputs[0]];
-  if (w == nullptr || w->dims != lower::Dims{kChannels, kChannels, 1, 1} ||
-      !pointwise(conv_window(graph, g)) || !out.known || out.dims != graph.tensors[v].dims)
+  const std::int64_t c = graph.tensors[v].dims.size() == 4 ? graph.tensors[v].dims[1] : 0;
+  if (w == nullptr || w->dims != lower::Dims{c, c, 1, 1} || !pointwise(conv_window(graph, g)) || !out.known ||
+      out.dims != graph.tensors[v].dims)
     return std::nullopt;
   return reader;
 }
 
-std::vector<std::byte> c64_wino_weights(const lower::Tensor& w) {
+std::vector<std::byte> cn_wino_weights(const lower::Tensor& w) {
   const lower::Dims& d = w.dims;  // [cout][cin][3][3]
-  std::vector<std::byte> out(static_cast<std::size_t>(12) * kChannels * kChannels * 2);
+  const auto channels = static_cast<std::uint32_t>(d[0]);
+  const std::uint32_t tiles = channels / 16;
+  std::vector<std::byte> out(static_cast<std::size_t>(12) * channels * channels * 2);
   const auto g = [&](std::uint32_t o, std::uint32_t i, std::uint32_t ky, std::uint32_t kx) {
     return w.value.f[static_cast<std::size_t>((((o * d[1]) + i) * 3 + ky) * 3 + kx)];
   };
   for (std::uint32_t dx = 0; dx < 3; ++dx) {
-    for (std::uint32_t o = 0; o < kChannels; ++o) {
-      for (std::uint32_t i = 0; i < kChannels; ++i) {
+    for (std::uint32_t o = 0; o < channels; ++o) {
+      for (std::uint32_t i = 0; i < channels; ++i) {
         const float g0 = g(o, i, 0, dx);
         const float g1 = g(o, i, 1, dx);
         const float g2 = g(o, i, 2, dx);
         const std::array<float, 4> u{g0, (g0 + g1 + g2) * 0.5F, (g0 - g1 + g2) * 0.5F, g2};
         for (std::uint32_t p = 0; p < 4; ++p) {
-          const std::size_t tile = ((((dx * 4) + p) * 4 + (i / 16)) * 4) + (o / 16);
+          const std::size_t tile = ((((dx * 4) + p) * tiles + (i / 16)) * tiles) + (o / 16);
           const std::size_t at = (tile * 256) + ((i % 16) * 16) + (o % 16);
           const std::uint16_t bits = kernels::ref::float_to_half(u[p]);
           std::memcpy(out.data() + (at * 2), &bits, 2);
@@ -180,21 +230,23 @@ std::vector<std::byte> c64_wino_weights(const lower::Tensor& w) {
 
 }  // namespace detail
 
-std::expected<void, Refusal> Lowerer::conv_c64_wino(std::size_t index, const KernelChoice& choice) {
+std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
-  if (choice.variant != detail::kC64Wino || choice.tuning.size() != 2)
-    return detail::refuse_node(RefusalCode::InputMismatch, n, "réglage c64_wino incomplet");
-  if (!detail::c64_wino_eligible(graph_, n, target_))
+  const std::optional<std::uint32_t> wanted = detail::cn_wino_channels(choice.variant);
+  if (!wanted || choice.tuning.size() != 2)
+    return detail::refuse_node(RefusalCode::InputMismatch, n, "réglage cN_wino incomplet");
+  const std::optional<std::uint32_t> channels = detail::cn_wino_eligible(graph_, n, target_);
+  if (channels != wanted)
     return detail::refuse_node(RefusalCode::FeatureUnavailable, n,
-                               "Winograd 64 canaux indisponible pour ce nœud");
+                               std::format("Winograd {} canaux indisponible pour ce nœud", *wanted));
   const std::uint32_t pairs = choice.tuning[0];
   const std::uint32_t parts = choice.tuning[1];
-  if (!detail::tuning_fits(target_, pairs, parts))
-    return detail::refuse_node(RefusalCode::InputMismatch, n, "réglage c64_wino hors de ses bornes");
+  if (!detail::tuning_fits(target_, *channels, pairs, parts))
+    return detail::refuse_node(RefusalCode::InputMismatch, n, "réglage cN_wino hors de ses bornes");
   const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
   // La porte de fin de bloc qui suit, fondue (lower() seulement) : la sortie est la sienne.
   const std::optional<std::size_t> gate =
-      fuse_ ? detail::c64_wino_gate(graph_, index, aliases_) : std::optional<std::size_t>{};
+      fuse_ ? detail::cn_wino_gate(graph_, index, aliases_) : std::optional<std::size_t>{};
   const lower::Node* g = gate ? &graph_.nodes[*gate] : nullptr;
   auto x = bind(n.inputs[lower::kConvX]);
   if (!x) return std::unexpected(x.error());
@@ -206,7 +258,7 @@ std::expected<void, Refusal> Lowerer::conv_c64_wino(std::size_t index, const Ker
   if (!win) return std::unexpected(win.error());
   if (x->desc.n > detail::kMaxGroups || detail::div_up(yc.h, 2 * pairs) > detail::kMaxGroups ||
       detail::div_up(yc.w, detail::kTileWidth) > target_.max_workgroup_count_x)
-    return detail::refuse_node(RefusalCode::ShapeInvalid, n, "image trop grande pour c64_wino");
+    return detail::refuse_node(RefusalCode::ShapeInvalid, n, "image trop grande pour cN_wino");
 
   detail::ConvConstants e{.act = static_cast<std::uint32_t>(attrs.epilogue.act),
                           .alpha = attrs.epilogue.alpha,
@@ -237,11 +289,11 @@ std::expected<void, Refusal> Lowerer::conv_c64_wino(std::size_t index, const Ker
         1, static_cast<std::uint32_t>(ga.epilogue.act), std::bit_cast<std::uint32_t>(ga.epilogue.alpha),
         std::bit_cast<std::uint32_t>(ga.epilogue.lo), std::bit_cast<std::uint32_t>(ga.epilogue.hi)};
     gate_w = {.kind = BindingKind::Blob,
-              .index = add_blob(matrix_weights(*detail::constant_input(graph_, *g, lower::kConvW),
-                                               detail::kChannels, detail::kChannels))};
-    gate_b = {.kind = BindingKind::Blob,
               .index = add_blob(
-                  channel_floats(detail::constant_input(graph_, *g, lower::kConvB), detail::kChannels))};
+                  matrix_weights(*detail::constant_input(graph_, *g, lower::kConvW), *channels, *channels))};
+    gate_b = {
+        .kind = BindingKind::Blob,
+        .index = add_blob(channel_floats(detail::constant_input(graph_, *g, lower::kConvB), *channels))};
   }
   Binding slope{};
   if (attrs.epilogue.act == lower::Activation::PRelu) {
@@ -258,10 +310,10 @@ std::expected<void, Refusal> Lowerer::conv_c64_wino(std::size_t index, const Ker
   constants.insert(constants.end(), gate_constants.begin(), gate_constants.end());
   const Binding w{
       .kind = BindingKind::Blob,
-      .index = add_blob(detail::c64_wino_weights(*detail::constant_input(graph_, n, lower::kConvW)))};
+      .index = add_blob(detail::cn_wino_weights(*detail::constant_input(graph_, n, lower::kConvW)))};
   const Binding b{.kind = BindingKind::Blob,
                   .index = add_blob(channel_floats(detail::constant_input(graph_, n, lower::kConvB), yc.c))};
-  emit(index, std::string(detail::kC64WinoShader), std::move(constants),
+  emit(index, detail::cn_wino_shader(*channels), std::move(constants),
        {x->binding, w, b, slope, residual, y->binding, gate_w, gate_b}, {},
        {detail::div_up(yc.w, detail::kTileWidth), detail::div_up(yc.h, 2 * pairs), x->desc.n});
   // Un sous-groupe par paire de lignes et part de canaux : 32 invocations exigées.

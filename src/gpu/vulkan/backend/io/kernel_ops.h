@@ -61,11 +61,14 @@ enum class OpCode : std::uint64_t {
   ReadRing = 52,
   Deband = 53,
   TensorPeak = 54,
+  GmfssFrames = 55,
+  GmfssSplats = 56,
 };
-constexpr std::array kOpCodes{OpCode::Resample,  OpCode::RifeCrop,    OpCode::Warp,         OpCode::Ingest,
-                              OpCode::RifeInput, OpCode::ScoresStart, OpCode::FlowMaxStart, OpCode::RifeTime,
-                              OpCode::RifePair,  OpCode::WriteRing,   OpCode::FrameStats,   OpCode::ReadRing,
-                              OpCode::Deband,    OpCode::TensorPeak};
+constexpr std::array kOpCodes{
+    OpCode::Resample,  OpCode::RifeCrop,    OpCode::Warp,         OpCode::Ingest,
+    OpCode::RifeInput, OpCode::ScoresStart, OpCode::FlowMaxStart, OpCode::RifeTime,
+    OpCode::RifePair,  OpCode::WriteRing,   OpCode::FrameStats,   OpCode::ReadRing,
+    OpCode::Deband,    OpCode::TensorPeak,  OpCode::GmfssFrames,  OpCode::GmfssSplats};
 static_assert(
     [] {
       for (std::size_t i = 0; i < kOpCodes.size(); ++i)
@@ -144,6 +147,10 @@ class VulkanKernelOps final : public KernelOps {
   std::expected<PairScores, Refusal> scores_now(const Tensor& a, const Tensor& b) override;
   std::expected<std::uint64_t, Refusal> scores_start(const Tensor& a, const Tensor& b) override;
   std::expected<PairScores, Refusal> scores_take(std::uint64_t ticket) override;
+  // GMFSS Fortuna Union (io/gmfss.cpp) : l'entrée de la paire, et les splats poussés d'un instant.
+  std::expected<void, Refusal> gmfss_frames(const Tensor& a, const Tensor& b, const Tensor& frames) override;
+  std::expected<void, Refusal> soft_splat_fill(std::span<const SplatJob> jobs, const Tensor& time,
+                                               float t) override;
   std::expected<std::uint64_t, Refusal> frame_stats_start(const Tensor& rgb,
                                                           kernels::FrameTransfer transfer) override;
   std::expected<std::optional<kernels::FrameStats>, Refusal> frame_stats_take(std::uint64_t ticket) override;
@@ -392,6 +399,11 @@ class VulkanKernelOps final : public KernelOps {
   // Le tampon d'un emplacement, agrandi au besoin une fois finie l'exécution qui l'écrit encore.
   std::expected<Buffer*, Refusal> readback(std::optional<Buffer>& buffer, VkDeviceSize bytes,
                                            std::uint64_t busy_until);
+  // Les sommes des splats de GMFSS (float, le plus grand splat d'un instant), partagées par les splats l'un
+  // après l'autre ; splat_busy_ : le ticket du dernier lot qui les a lues.
+  std::optional<Buffer> splat_sums_;
+  std::uint64_t splat_busy_ = 0;
+  std::expected<BufferView, Refusal> splat_sums(VkDeviceSize bytes);
   std::vector<TimelinePoint> waits_;  // réutilisés d'un appel à l'autre
   std::vector<TimelinePoint> signals_;
 };

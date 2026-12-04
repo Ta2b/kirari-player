@@ -23,9 +23,14 @@
 namespace kirari::gpu::vk::net {
 
 // Version de l'abaissement : change à chaque changement des shaders, des constantes ou du
-// rangement des poids, ou des passes du graphe (13 : variante dot4_int8) ; un
-// artefact d'une autre version est refusé au chargement.
-inline constexpr std::uint32_t kLoweringVersion = 13;
+// rangement des poids, ou des passes du graphe (14 : entrées lues par des Conv copiées en Nhwc16, et
+// Winograd cN_wino à 16, 32 et 48 canaux, que les artefacts d'avant n'ont jamais mesuré ; 15 : coopmat aux
+// poids par tuiles et découpe de K de coopmat, un septième binding ; 16 : ConvTranspose en Conv aussi sans
+// matrices coopératives ; 17 : écritures float16 de 8 et 16 octets des Conv directes, INT8 et transposées,
+// lectures uvec4 de Winograd, des temps que l'autotuner n'a jamais mesurés ; 18 : copie Nhwc16 des entrées
+// de 4 Mo au plus) ; un artefact d'une autre
+// version est refusé au chargement.
+inline constexpr std::uint32_t kLoweringVersion = 18;
 
 // Variantes candidates d'un nœud, la première étant celle par défaut ; une seule pour les
 // opérations sans réglage. Refus OperatorUnknown : opérateur sans noyau Vulkan.
@@ -46,7 +51,7 @@ class Lowerer {
   std::expected<void, Refusal> node(std::size_t index, const KernelChoice& choice);
 
   // Fusions entre nœuds (lower() seulement : l'autotuner chronomètre un nœud seul) : la porte de fin de bloc
-  // de SPAN dans la 3 × 3 c64_wino qui la précède (net/conv_c64_wino.cpp).
+  // de SPAN dans la 3 × 3 cN_wino qui la précède (net/conv_cn_wino.cpp).
   void fuse_across_nodes() { fuse_ = true; }
 
   Program take() {
@@ -64,7 +69,8 @@ class Lowerer {
     const lower::Tensor* tensor = nullptr;
   };
 
-  std::expected<Bound, Refusal> bind(lower::TensorId id);
+  // any_rank : un tenseur Nchw de rang 5 à 8 vu à plat (1, 1, 1, éléments), pour net_strided.comp.
+  std::expected<Bound, Refusal> bind(lower::TensorId id, bool any_rank = false);
   // La sortie du nœud est-elle une vue de sa première entrée (rien à émettre) ?
   bool viewed(const lower::Node& node) const;
   std::uint32_t add_blob(std::vector<std::byte> bytes);
@@ -92,16 +98,49 @@ class Lowerer {
   std::expected<void, Refusal> cum_sum(std::size_t index);
   std::expected<void, Refusal> expand(std::size_t index);
   std::expected<void, Refusal> average_pool(std::size_t index);
-  // Le noyau de la variante choisie : direct, coopmat, coopmat_m8, dot4_int8 ou c64_wino.
+  // Un nœud de la variante « default », hors des convolutions.
+  std::expected<void, Refusal> plain_node(std::size_t index);
+  // Les opérations de GMFlow hors des noyaux d'image : MatMul, Gather, comparaisons, Where, normalisations.
+  std::expected<void, Refusal> transformer(std::size_t index);
+  // Le transformeur de GMFlow (net/lower_matrix.cpp) : MatMul, puis Softmax et les normalisations.
+  std::expected<void, Refusal> mat_mul(std::size_t index);
+  std::expected<void, Refusal> normalize(std::size_t index);
+  // net_strided.comp (net/lower_strided.cpp) : rang 5 à 8, Gather d'indices affines, comparaisons, Where.
+  struct StridedArgs {
+    lower::Dims dims;  // la sortie, contiguë
+    std::uint32_t base_a = 0;
+    std::uint32_t base_b = 0;
+    float value = 0.0F;
+    std::vector<std::int64_t> sa;  // pas de a par axe de la sortie
+    std::vector<std::int64_t> sb;
+  };
+  // Un nœud de ces opérations qui touche un tenseur de rang 5 à 8.
+  bool takes_strided(const lower::Node& node) const;
+  std::expected<void, Refusal> emit_strided(std::size_t index, const Bound& a, const Bound& b, const Bound& y,
+                                            std::uint32_t op, const StridedArgs& args);
+  std::expected<void, Refusal> strided(std::size_t index);
+  std::expected<void, Refusal> gather(std::size_t index);
+  std::expected<void, Refusal> compare(std::size_t index);
+  std::expected<void, Refusal> where(std::size_t index);
+  // Le noyau de la variante choisie : direct, coopmat, coopmat_m8, dot4_int8, cN_wino ou winograd_tiles.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_matrix(std::size_t index, const KernelChoice& choice);
+  // Découpe de K : la somme des split tranches partielles du tampon de travail et l'épilogue
+  // (net_conv_reduce, constantes de la Conv directe), après la Conv découpée ; io : {x, biais, pente,
+  // résiduel, y}.
+  std::expected<void, Refusal> reduce_split(std::size_t index, std::span<const Bound> tensors,
+                                            std::vector<std::uint32_t> constants,
+                                            const std::array<Binding, 5>& io, std::uint64_t outputs,
+                                            std::uint32_t split);
   // Variante coopmat_m8, en tuiles 8 × 16 × 16 (net/conv_m8.cpp).
   std::expected<void, Refusal> conv_matrix_m8(std::size_t index, const KernelChoice& choice);
   // Variante dot4_int8, produits scalaires INT8 de quatre octets (net/conv_dot4.cpp).
   std::expected<void, Refusal> conv_dot4(std::size_t index, const KernelChoice& choice);
-  // Variante c64_wino, Winograd F(2,3) vertical des 3 × 3 de 64 canaux (net/conv_c64_wino.cpp).
-  std::expected<void, Refusal> conv_c64_wino(std::size_t index, const KernelChoice& choice);
+  // Variantes cN_wino, Winograd F(2,3) vertical des 3 × 3 de 16 à 64 canaux (net/conv_cn_wino.cpp).
+  std::expected<void, Refusal> conv_cn_wino(std::size_t index, const KernelChoice& choice);
+  // Variantes winograd_tiles, plusieurs tuiles F(2×2, 3×3) par invocation (net/conv_wino_tiles.cpp).
+  std::expected<void, Refusal> conv_wino_tiles(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_transpose(std::size_t index, const KernelChoice& choice);
 
   const lower::Graph& graph_;

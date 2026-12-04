@@ -2,7 +2,7 @@
 // (lower/op_window.cpp, epilogue ; op_elementwise.cpp) : 0 aucune, 1 Relu, 2 LeakyRelu,
 // 3 PRelu, 4 Sigmoid, 5 Tanh, 6 Clip, puis, pour net_unary seulement, 7 Reciprocal, 8 FakeQuantE4M3
 // (arrondi à la grille FP8 E4M3 de l'échelle alpha, lower/fp8.h) et 9 FakeQuantInt8 (grille INT8,
-// lower/int8.h), 10 Abs, 11 Neg. NaN suit fmin et fmax de C pour Clip.
+// lower/int8.h), 10 Abs, 11 Neg, 12 Erf. NaN suit fmin et fmax de C pour Clip.
 #ifndef KIRARI_NET_ACTIVATION_GLSL
 #define KIRARI_NET_ACTIVATION_GLSL
 
@@ -18,6 +18,7 @@ const uint kActFakeE4m3 = 8u;
 const uint kActFakeInt8 = 9u;
 const uint kActAbs = 10u;
 const uint kActNeg = 11u;
+const uint kActErf = 12u;
 
 // x arrondi à la grille FP8 E4M3 (au plus proche pair, saturant à 448), comme round_to_e4m3 de
 // lower/fp8.h : pas 2^-9 sous 2^-6, sinon 2^(e - 3) pour x dans [2^e, 2^(e+1)[.
@@ -50,6 +51,16 @@ float net_quant(float v, float q) {
   return v;
 }
 
+// erf(x), formule 7.1.26 d'Abramowitz et Stegun : écart de 1,5e-7 au plus, sous l'arrondi d'un float16 et
+// de l'ordre de celui du float (GLSL n'a pas d'erf).
+float net_erf(float x) {
+  float a = abs(x);
+  float t = 1.0 / (1.0 + 0.3275911 * a);
+  float p = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+  float r = 1.0 - p * exp(-a * a);
+  return x < 0.0 ? -r : r;
+}
+
 float net_activate(uint act, float v, float alpha, float lo, float hi, float slope) {
   if (act == kActRelu) return v > 0.0 ? v : 0.0;
   if (act == kActLeaky) return v < 0.0 ? v * alpha : v;
@@ -58,6 +69,7 @@ float net_activate(uint act, float v, float alpha, float lo, float hi, float slo
   if (act == kActReciprocal) return 1.0 / v;
   if (act == kActAbs) return abs(v);
   if (act == kActNeg) return -v;
+  if (act == kActErf) return net_erf(v);
   if (act == kActFakeE4m3) return round_e4m3(v / alpha) * alpha;
   if (act == kActFakeInt8) return round_int8(v / alpha) * alpha;
   // tanh de GLSL peut déborder par exp : au-delà de 15, tanh vaut 1 en float.

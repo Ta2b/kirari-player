@@ -1,0 +1,108 @@
+#version 450
+// Softmax (MODE 0), LayerNormalization (1) et InstanceNormalization (2) : un groupe de 256 fils par bloc, les
+// éléments de x dont les axes gardés égalent ceux du bloc (bit k de reduced : l'axe k de n, c, h, w parcouru).
+// Softmax : maximum, somme des exponentielles décalées, puis quotient. Normalisations : moyenne, variance
+// biaisée (seconde passe sur les écarts), puis (x − moyenne) / √(variance + ε) × échelle + biais ; l'échelle et
+// le biais de LayerNormalization sont diffusés sur le bloc (alignés à droite), ceux d'InstanceNormalization
+// lus au canal (axe CHANNEL). Réductions en arbre en mémoire partagée, en float. Référence :
+// lower/op_matrix.cpp (eval_normalize).
+#extension GL_GOOGLE_include_directive : require
+#include "net_tensor.glsl"
+
+layout(local_size_x = 256) in;
+
+layout(constant_id = 0) const uint TX = 0;
+layout(constant_id = 1) const uint TS = 0;
+layout(constant_id = 2) const uint TB = 0;
+layout(constant_id = 3) const uint TY = 0;
+layout(constant_id = 4) const uint MODE = 0;
+layout(constant_id = 5) const uint CHANNEL = 1;
+layout(constant_id = 6) const uint BIAS = 0;  // 1 : un biais est lié
+
+KIRARI_NET_BUFFER(0, src, readonly)
+KIRARI_NET_BUFFER(1, scale, readonly)
+KIRARI_NET_BUFFER(2, bias, readonly)
+KIRARI_NET_BUFFER(3, dst, writeonly)
+
+layout(push_constant) uniform Push {
+  TDesc x;
+  TDesc s;
+  TDesc b;
+  TDesc y;
+  uint reduced;
+  float epsilon;
+} pc;
+
+shared float partial[256];
+
+// La somme (ou le maximum, top) en arbre des partial[] du groupe ; tous les fils la rendent.
+float group_combine(uint lane, float v, bool top) {
+  barrier();
+  partial[lane] = v;
+  barrier();
+  for (uint s = 128u; s > 0u; s >>= 1u) {
+    if (lane < s) {
+      float other = partial[lane + s];
+      partial[lane] = top ? max(partial[lane], other) : partial[lane] + other;
+    }
+    barrier();
+  }
+  return partial[0];
+}
+
+uint broadcast_index(TDesc d, uvec4 o) {
+  return t_index(d, d.n == 1u ? 0u : o.x, d.c == 1u ? 0u : o.y, d.h == 1u ? 0u : o.z, d.w == 1u ? 0u : o.w);
+}
+
+// L'élément r du bloc d'origine o, parcouru dans l'ordre ligne de x.
+uvec4 member(uvec4 o, uvec4 extent, uint r) {
+  uint xx = r % extent.w;
+  uint t = r / extent.w;
+  uint yy = t % extent.z;
+  t /= extent.z;
+  return o + uvec4(t / extent.y, t % extent.y, yy, xx);
+}
+
+void main() {
+  uint lane = gl_LocalInvocationIndex;
+  uint block = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
+  uvec4 dims = uvec4(pc.x.n, pc.x.c, pc.x.h, pc.x.w);
+  uvec4 extent = uvec4((pc.reduced & 1u) != 0u ? dims.x : 1u, (pc.reduced & 2u) != 0u ? dims.y : 1u,
+                       (pc.reduced & 4u) != 0u ? dims.z : 1u, (pc.reduced & 8u) != 0u ? dims.w : 1u);
+  uvec4 kept = dims / extent;
+  TDesc blocks = TDesc(kept.x, kept.y, kept.z, kept.w, 0u, kept.y);
+  // Un bloc par groupe : le retour est uniforme dans le groupe.
+  if (block >= t_count(blocks)) return;
+  uvec4 o = t_coords(blocks, block);
+  uint total = extent.x * extent.y * extent.z * extent.w;
+  // Premier passage : maximum (Softmax) ou somme (moyenne).
+  float acc = MODE == 0u ? uintBitsToFloat(0xff800000u) : 0.0;
+  for (uint r = lane; r < total; r += 256u) {
+    uvec4 p = member(o, extent, r);
+    float v = KIRARI_LOAD(src, TX, t_index(pc.x, p.x, p.y, p.z, p.w));
+    acc = MODE == 0u ? max(acc, v) : acc + v;
+  }
+  float first = group_combine(lane, acc, MODE == 0u);
+  float centre = MODE == 0u ? first : first / float(total);
+  // Second passage : somme des exponentielles ou des carrés des écarts.
+  acc = 0.0;
+  for (uint r = lane; r < total; r += 256u) {
+    uvec4 p = member(o, extent, r);
+    float d = KIRARI_LOAD(src, TX, t_index(pc.x, p.x, p.y, p.z, p.w)) - centre;
+    acc += MODE == 0u ? exp(d) : d * d;
+  }
+  float second = group_combine(lane, acc, false);
+  float inv = 1.0 / sqrt(second / float(total) + pc.epsilon);
+  for (uint r = lane; r < total; r += 256u) {
+    uvec4 p = member(o, extent, r);
+    float d = KIRARI_LOAD(src, TX, t_index(pc.x, p.x, p.y, p.z, p.w)) - centre;
+    float v;
+    if (MODE == 0u) {
+      v = exp(d) / second;
+    } else {
+      v = d * inv * KIRARI_LOAD(scale, TS, MODE == 2u ? p[CHANNEL] : broadcast_index(pc.s, p));
+      if (BIAS != 0u) v += KIRARI_LOAD(bias, TB, MODE == 2u ? p[CHANNEL] : broadcast_index(pc.b, p));
+    }
+    KIRARI_STORE(dst, TY, t_index(pc.y, p.x, p.y, p.z, p.w), v)
+  }
+}

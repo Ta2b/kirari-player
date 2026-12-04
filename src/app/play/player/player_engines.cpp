@@ -695,6 +695,7 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
                     (trials.drba_native_tail ? 0U : gpu::kDisableDrbaNativeTail) |
                     (trials.gmfss_folded_tail ? 0U : gpu::kDisableGmfssFoldedTail) |
                     (p.options.trt_cache_only ? gpu::kTrialTrtCacheOnly : 0U) |
+                    (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
                     (settings.fast_precision ? 0U : gpu::kStrictPrecision)};
 }
 
