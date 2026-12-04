@@ -130,6 +130,9 @@ void PlaceboScreen::Impl::take_capture(const pl_frame* image, const pl_frame& ta
   pl_frame shown = target;
   shown.overlays = with_subtitles ? subtitles.data() : nullptr;
   shown.num_overlays = with_subtitles ? static_cast<int>(subtitles.size()) : 0;
+  // Le rendu hors écran et sa relecture (pl_tex_download) retiennent cette présentation le temps d'un rendu
+  // de plus et d'une copie de 33 Mo en 4K, une fois par appui : une relecture asynchrone (pl_buf, rendue à un
+  // tour suivant) l'éviterait. Les appuis sont rares, et ScreenshotSaver borne ce qui attend en mémoire.
   auto pixels = render_offscreen(image, shown, out, nullptr, false);
   if (!pixels) {
     channel->warn("capture d'écran : {}", pixels.error().detail);

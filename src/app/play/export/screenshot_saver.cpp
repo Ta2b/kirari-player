@@ -9,36 +9,43 @@
 namespace kirari::app::play {
 
 ScreenshotSaver::~ScreenshotSaver() {
-  writers_.clear();  // une capture en cours d'écriture finit avant la fermeture
+  thread_ = {};  // l'arrêt laisse le fil vider la file avant de finir
 }
 
-void ScreenshotSaver::save(ScreenCapture capture, std::filesystem::path file) {
+bool ScreenshotSaver::save(ScreenCapture capture, std::filesystem::path file) {
   {
     const std::scoped_lock lock(mutex_);
-    ++running_;
+    if (queue_.size() + (writing_ ? 1 : 0) >= kPending) return false;
+    queue_.push_back(Job{.capture = std::move(capture), .file = std::move(file)});
   }
-  writers_.emplace_back([this, capture = std::move(capture), file = std::move(file)] {
-    set_thread_role(ThreadRole::Background);
-    auto written = media::write_png(file, capture.width, capture.height, capture.rgba);
-    const std::scoped_lock lock(mutex_);
+  if (!thread_.joinable()) thread_ = std::jthread([this](const std::stop_token& stop) { run(stop); });
+  wake_.notify_one();
+  return true;
+}
+
+void ScreenshotSaver::run(const std::stop_token& stop) {
+  set_thread_role(ThreadRole::Background);
+  std::unique_lock lock(mutex_);
+  while (true) {
+    wake_.wait(lock, stop, [&] { return !queue_.empty(); });
+    if (queue_.empty()) return;  // arrêt demandé, rien en attente
+    const Job job = std::move(queue_.front());
+    queue_.pop_front();
+    writing_ = true;
+    lock.unlock();
+    auto written = media::write_png(job.file, job.capture.width, job.capture.height, job.capture.rgba);
+    lock.lock();
+    writing_ = false;
     if (written)
-      done_.emplace_back(file);
+      done_.emplace_back(job.file);
     else
       done_.emplace_back(std::unexpected(written.error()));
-    --running_;
-  });
+  }
 }
 
 std::vector<std::expected<std::filesystem::path, Refusal>> ScreenshotSaver::finished() {
-  std::vector<std::expected<std::filesystem::path, Refusal>> out;
-  bool idle = false;
-  {
-    const std::scoped_lock lock(mutex_);
-    out = std::exchange(done_, {});
-    idle = running_ == 0;
-  }
-  if (idle) writers_.clear();  // tous finis : rejoints sans attendre
-  return out;
+  const std::scoped_lock lock(mutex_);
+  return std::exchange(done_, {});
 }
 
 }  // namespace kirari::app::play
