@@ -118,6 +118,14 @@ void PlaceboScreen::flush() {
   pl_gpu_flush(impl_->vk->gpu);
 }
 
+void PlaceboScreen::screenshot_next(bool subtitles) {
+  impl_->capture_wanted = subtitles;
+}
+
+std::optional<ScreenCapture> PlaceboScreen::take_capture() {
+  return std::exchange(impl_->captured, std::nullopt);
+}
+
 void PlaceboScreen::snapshot_next(std::filesystem::path path, int count) {
   impl_->snapshot = std::move(path);
   impl_->snapshot_count = std::max(count, 1);
@@ -632,6 +640,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   }
   s.draw_ui(request.ui, target, request.ui_serial);
   if (s.snapshot) s.take_snapshot(frame != nullptr ? &image : nullptr, target, out, request.ui);
+  if (s.capture_wanted) s.take_capture(frame != nullptr ? &image : nullptr, target, out, overlays->subtitles);
   if (s.offscreen) {
     pl_gpu_flush(gpu);
     const std::int64_t submitted = host_now_us();

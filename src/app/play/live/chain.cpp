@@ -598,6 +598,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             to.next_paused = play.paused;
             to.reopen = to.running;
           },
+          [&](const TakeScreenshot& shot) { screen.screenshot_next(shot.subtitles); },
           [&](const SkipCredits&) {
             const ControlsView view = session.view();
             // P3.82 : seulement dans un chapitre de générique, jamais un saut à l'aveugle.

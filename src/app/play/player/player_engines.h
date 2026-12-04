@@ -19,6 +19,7 @@
 #include "app/play/engines/engine_install.h"
 #include "app/play/engines/span_auto.h"
 #include "app/play/engines/span_int8.h"
+#include "app/play/export/screenshot_saver.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_shots.h"
@@ -178,7 +179,8 @@ struct Player {
   // coupé).
   std::unique_ptr<ThemeFinder> themes;
   std::optional<std::filesystem::path>
-      theme_neighbour;  // l'épisode à comparer : le suivant, sinon le précédent
+      theme_neighbour;          // l'épisode à comparer : le suivant, sinon le précédent
+  ScreenshotSaver screenshots;  // les captures d'écran écrites en fond (touche s)
 };
 
 // --- Backend, écran de chargement et refus de préparation ---
