@@ -46,6 +46,7 @@
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_after.h"
 #include "app/play/player/player_engines.h"
+#include "app/play/player/player_screenshots.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/resource_usage.h"
@@ -146,6 +147,7 @@ void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::v
     if (auto input = input_of(event, keys)) actions.push_back(*input);
   }
   follow_themes(p, chain);
+  follow_screenshots(p, chain);
 }
 
 // Seuils du vrai noir recalés au plus 5 fois par seconde pendant qu'on règle.

@@ -162,9 +162,9 @@ class KeyMap {
 // Les actions profile_1 à profile_9 (les profils, retirés) sont ignorées.
 std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml);
 
-// Les touches que le lecteur garde pour lui (quitter, plein écran, son, pistes, menu, épisode, chapitre,
-// volume), lues avant [keys] quand ni Ctrl, ni Alt, ni Meta ne sont tenus : une action de [keys] posée dessus
-// ne répondrait jamais (A24-06). read_keys l'ignore et le dit.
+// Les touches que le lecteur garde pour lui (quitter, plein écran, son, pistes, menu, épisode, générique,
+// capture, chapitre, volume), lues avant [keys] quand ni Ctrl, ni Alt, ni Meta ne sont tenus : une action de
+// [keys] posée dessus ne répondrait jamais (A24-06). read_keys l'ignore et le dit.
 bool fixed_key(Key key);
 // Idem pour un raccourci entier : fixed_key sans modificateur, plus Ctrl+Moins et Ctrl+Plus (délai audio).
 bool fixed_chord(const Chord& chord);
