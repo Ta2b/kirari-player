@@ -143,7 +143,7 @@ struct PlaySettings : ChainSettings {
   // plus grande sur un grand écran que Linux laisse à 100 %. Prise en direct.
   int ui_scale = 0;
   AccentColor accent = AccentColor::Cyan;  // en direct
-  bool windows_hdr = false;    // Windows : le HDR de l'écran allumé le temps de la lecture (windows_hdr.h)
+  bool system_hdr = false;  // le HDR du système allumé le temps de la lecture (Windows seul : windows_hdr.h)
   bool reduce_motion = false;  // « Réduire les animations » : fondus et glissements instantanés (motion.h)
   // Le dossier où s'installent les moteurs téléchargés (TensorRT) et leurs téléchargements ; vide : le
   // dossier des données de l'utilisateur. Le changer relance le lecteur ; les moteurs déjà installés ne
@@ -162,12 +162,15 @@ struct PlaySettings : ChainSettings {
   bool autoplay_next = true;    // l'épisode suivant du dossier à la fin, comme le README le promet (P3.84)
   bool seek_previews = false;   // vignettes au survol de la barre (seek_previews.h) : un décodeur de plus
   bool remaining_time = false;  // le temps de la barre en temps restant (« −22:08 ») : clic sur la durée
-  bool skip_button = true;      // « Passer l'opening » / « Passer l'ending » pendant un générique (lot 3)
-  bool auto_skip = false;       // le générique passé seul, auto_skip_delay_s après son début
-  int auto_skip_delay_s = 3;    // limits::kAutoSkipDelayS ; 0 : dès le début
-  bool theme_search = true;     // l'opening et l'ending sans chapitres, trouvés en comparant les épisodes
-  bool online_themes = false;   // ce qui manque demandé à AniSkip (aniskip.h) : le titre part sur le réseau
-  bool animethemes = false;     // puis retrouvé avec l'audio d'AnimeThemes (animethemes.h)
+  // « Passer l'opening » / « Passer l'ending » pendant un générique ; sans chapitres, les génériques se
+  // cherchent alors en comparant les épisodes (theme_finder.h). L'ancienne clé general.theme_search est
+  // ignorée.
+  bool skip_button = true;
+  bool auto_skip = false;      // le générique passé seul, auto_skip_delay_s après son début
+  int auto_skip_delay_s = 3;   // limits::kAutoSkipDelayS ; 0 : dès le début
+  bool online_themes = false;  // ce qui manque demandé à AniSkip (aniskip.h) : le titre part sur le réseau
+  bool animethemes = false;    // puis retrouvé avec l'audio d'AnimeThemes (animethemes.h)
+  std::string screenshot_dir;  // le dossier des captures (UTF-8, absolu) ; vide : Images/Kirari
   int audio_delay_ms = 0;
   // Décalage des sous-titres (P3.72), de séance : z et x, ou le menu ; jamais écrit dans play.toml.
   int subtitle_delay_ms = 0;

@@ -54,6 +54,64 @@ bool writable_folder(const std::filesystem::path& path) {
   return true;
 }
 
+}  // namespace
+
+void folder_field(const char* id, std::string& value, FolderField& folder) {
+  // Le champ reprend le réglage quand il a changé ailleurs (Annuler, Rétablir, Tout réinitialiser, A23-16).
+  if (!folder.read || folder.committed != value) {
+    std::snprintf(folder.text.data(), folder.text.size(), "%s", value.c_str());
+    folder.committed = value;
+    folder.problem.clear();
+    folder.read = true;
+  }
+  const ImGuiStyle& style = ImGui::GetStyle();
+  ImGui::SetNextItemWidth(
+      -(ImGui::CalcTextSize(i18n::tr("Default")).x + 2.0F * style.FramePadding.x + style.ItemSpacing.x));
+  // Le dossier est pris à la fin de la saisie (Entrée ou clic ailleurs), une fois vérifié : pas à chaque
+  // frappe, où play.toml se réécrivait avec un chemin à moitié tapé (A22-09).
+  ImGui::InputTextWithHint(std::format("##{}", id).c_str(), i18n::tr("Default folder"), folder.text.data(),
+                           folder.text.size());
+  if (ImGui::IsItemDeactivatedAfterEdit()) {
+    const std::string typed = clean_folder_text(folder.text.data());
+    std::snprintf(folder.text.data(), folder.text.size(), "%s",
+                  typed.c_str());  // le champ montre ce qui compte
+    std::error_code error;
+    const std::filesystem::path path = prepare::path_from_utf8(typed);
+    // Un chemin relatif dépendrait du dossier de lancement ; le dossier doit exister (ou son parent, que la
+    // création fera) et accepter l'écriture, sinon l'écriture échouerait plus tard (B23-14).
+    if (typed.empty()) {
+      value.clear();
+      folder.committed.clear();
+      folder.problem.clear();
+    } else if (!path.is_absolute()) {
+      folder.problem = i18n::tr("Give a full path (starting at the root of a drive).");
+    } else if (!std::filesystem::is_directory(path, error) &&
+               !(path.has_parent_path() && std::filesystem::is_directory(path.parent_path(), error))) {
+      folder.problem = i18n::tr("This folder does not exist.");
+    } else if (!writable_folder(path)) {
+      folder.problem = i18n::tr("This folder cannot be written to.");
+    } else {
+      value = typed;
+      folder.committed = typed;
+      folder.problem.clear();
+    }
+  }
+  ImGui::SameLine();
+  if (ImGui::Button(std::format("{}##{}", i18n::tr("Default"), id).c_str())) {
+    value.clear();
+    folder.committed.clear();
+    folder.problem.clear();
+    folder.text[0] = '\0';
+  }
+  if (!folder.problem.empty()) {
+    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+    panel::wrapped(folder.problem.c_str());
+    ImGui::PopStyleColor();
+  }
+}
+
+namespace {
+
 // La carte de la lecture, sur un poste qui en a deux ou plus (portables).
 void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
   if (gpus.size() < 2) return;
@@ -73,56 +131,7 @@ void install_folder_row(const SettingsChoices& choices, std::string& engines_dir
   // Un moteur téléchargé (TensorRT : 1,3 Go installés pour une RTX 4070 Ti) et ses téléchargements
   // s'installent ici ; l'espace libre se vérifie AVANT chaque téléchargement. Vide : le dossier des données
   // du lecteur.
-  // Le champ reprend le réglage quand il a changé ailleurs (Annuler, Rétablir, Tout réinitialiser, A23-16).
-  if (!folder.read || folder.committed != engines_dir) {
-    std::snprintf(folder.text.data(), folder.text.size(), "%s", engines_dir.c_str());
-    folder.committed = engines_dir;
-    folder.problem.clear();
-    folder.read = true;
-  }
-  const ImGuiStyle& style = ImGui::GetStyle();
-  ImGui::SetNextItemWidth(
-      -(ImGui::CalcTextSize(i18n::tr("Default")).x + 2.0F * style.FramePadding.x + style.ItemSpacing.x));
-  // Le dossier est pris à la fin de la saisie (Entrée ou clic ailleurs), une fois vérifié : pas à chaque
-  // frappe, où play.toml se réécrivait avec un chemin à moitié tapé (A22-09).
-  ImGui::InputTextWithHint("##moteurs", i18n::tr("Default folder"), folder.text.data(), folder.text.size());
-  if (ImGui::IsItemDeactivatedAfterEdit()) {
-    const std::string typed = clean_folder_text(folder.text.data());
-    std::snprintf(folder.text.data(), folder.text.size(), "%s",
-                  typed.c_str());  // le champ montre ce qui compte
-    std::error_code error;
-    const std::filesystem::path path = prepare::path_from_utf8(typed);
-    // Un chemin relatif dépendrait du dossier de lancement ; le dossier doit exister (ou son parent, que la
-    // création fera) et accepter l'écriture, sinon le téléchargement échouerait plus tard (B23-14).
-    if (typed.empty()) {
-      engines_dir.clear();
-      folder.committed.clear();
-      folder.problem.clear();
-    } else if (!path.is_absolute()) {
-      folder.problem = i18n::tr("Give a full path (starting at the root of a drive).");
-    } else if (!std::filesystem::is_directory(path, error) &&
-               !(path.has_parent_path() && std::filesystem::is_directory(path.parent_path(), error))) {
-      folder.problem = i18n::tr("This folder does not exist.");
-    } else if (!writable_folder(path)) {
-      folder.problem = i18n::tr("This folder cannot be written to.");
-    } else {
-      engines_dir = typed;
-      folder.committed = typed;
-      folder.problem.clear();
-    }
-  }
-  ImGui::SameLine();
-  if (ImGui::Button(i18n::tr("Default##moteurs"))) {
-    engines_dir.clear();
-    folder.committed.clear();
-    folder.problem.clear();
-    folder.text[0] = '\0';
-  }
-  if (!folder.problem.empty()) {
-    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-    panel::wrapped(folder.problem.c_str());
-    ImGui::PopStyleColor();
-  }
+  folder_field("moteurs", engines_dir, folder);
   panel::tip(
       i18n::tr("Install folder"),
       i18n::tr("Where downloaded engines go. Installed engines are not moved. Recommended: the default "

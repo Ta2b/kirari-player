@@ -96,7 +96,7 @@ void announce_episodes(Player& p, const Chain& chain) {
 void follow_themes(Player& p, Chain& chain) {
   // Les réglages s'appliquent en direct : allumée pendant la lecture, ou avec AniSkip en plus, la recherche
   // (re)part au tour suivant, et son résultat remplace le précédent.
-  const ThemeSources sources{.compare = chain.running.theme_search,
+  const ThemeSources sources{.compare = chain.running.skip_button,
                              .aniskip = chain.running.online_themes,
                              .animethemes = chain.running.animethemes};
   if (p.themes && p.themes->sources() != sources) p.themes.reset();

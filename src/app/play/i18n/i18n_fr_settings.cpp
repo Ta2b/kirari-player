@@ -98,7 +98,8 @@ constexpr std::array kSettingsPages{
     Entry{"Violet", "Violet"},
     Entry{"Sakura pink", "Rose sakura"},
     Entry{"Interface size", "Taille de l'interface"},
-    Entry{"Previews on the progress bar", "Vignettes sur la barre de lecture"},
+    Entry{"Progress bar", "Barre de lecture"},
+    Entry{"Previews on the progress bar", "Aperçus sur la barre de lecture"},
     Entry{
         "Shows a small picture of the video when the mouse is over the progress bar. The picture is the "
         "nearest "
@@ -113,13 +114,16 @@ constexpr std::array kSettingsPages{
     Entry{"Automatic", "Automatique"},
     Entry{"Autoplay next episode", "Lire l'épisode suivant"},
     Entry{"Opening and ending", "Opening et ending"},
-    Entry{"\"Skip\" button", "Bouton « Passer »"},
-    Entry{
-        "During an opening or an ending, a button offers to skip it, like Netflix. It shows alone for 8 "
-        "seconds, then with the bar. Enter presses it while it shows; O skips at any time. Recommended: on.",
-        "Pendant un opening ou un ending, un bouton propose de le passer, comme Netflix. Il paraît seul "
-        "8 secondes, puis avec la barre. Entrée le presse tant qu'il est affiché ; O passe le générique à "
-        "tout moment. Recommandé : activé."},
+    Entry{"Offer to skip the opening and ending", "Proposer de passer l'opening et l'ending"},
+    Entry{"During an opening or an ending, a button offers to skip it, like Netflix. The player finds them "
+          "from the chapters, or else by comparing the episode with its neighbour in the folder, in the "
+          "background and without the Internet. Enter presses the button; O skips at any time. Recommended: "
+          "on.",
+          "Pendant un opening ou un ending, un bouton propose de le passer, comme Netflix. Le lecteur les "
+          "trouve par les chapitres, sinon en comparant l'épisode à son voisin du dossier, en fond et sans "
+          "Internet. Entrée presse le bouton ; O passe le générique à tout moment. Recommandé : activé."},
+    Entry{"Turn on \"Offer to skip the opening and ending\" first.",
+          "Activez d'abord « Proposer de passer l'opening et l'ending »."},
     Entry{"Skip automatically", "Passer automatiquement"},
     Entry{
         "Skips the opening and the ending by itself, after the delay below. The button fills up meanwhile, "
@@ -129,45 +133,36 @@ constexpr std::array kSettingsPages{
         "désactivé."},
     Entry{"Delay before skipping", "Délai avant de passer"},
     Entry{"Seconds of the theme played before it is skipped; 0 skips it as soon as it starts. Paused, the "
-          "count waits.",
+          "count waits. Recommended: 3 s.",
           "Les secondes du générique jouées avant qu'il soit passé ; 0 le passe dès son début. En pause, le "
-          "compte attend."},
+          "compte attend. Recommandé : 3 s."},
     Entry{"Turn on \"Skip automatically\" first.", "Activez d'abord « Passer automatiquement »."},
-    Entry{"Find them by comparing episodes", "Les trouver en comparant les épisodes"},
-    Entry{"For a video without opening or ending chapters, the player compares the start and the end of the "
-          "episode "
-          "with the next one in the folder (or the previous one) and finds the passage they share. It takes "
-          "a few "
-          "seconds in the background, once per episode, and nothing leaves the computer. Chapters, when the "
-          "file "
-          "has them, come first. Recommended: on.",
-          "Pour une vidéo sans chapitres d'opening ou d'ending, le lecteur compare le début et la fin de "
-          "l'épisode "
-          "avec le suivant du dossier (ou le précédent) et trouve le passage qu'ils partagent. Cela prend "
-          "quelques "
-          "secondes en fond, une fois par épisode, et rien ne sort de l'ordinateur. Les chapitres du "
-          "fichier, quand "
-          "il en a, passent avant. Recommandé : activé."},
     Entry{"Internet", "Internet"},
     Entry{"Ask AniSkip online", "Demander à AniSkip en ligne"},
     Entry{"When chapters and the comparison find nothing, the player asks AniSkip, a shared database of skip "
           "times. The series title read from the file name goes to AniList, then its MyAnimeList number, the "
-          "episode number and the video length go to AniSkip; nothing else leaves the computer. Off by "
-          "default because it uses the Internet.",
+          "episode number and the video length go to AniSkip; nothing else leaves the computer. Recommended: "
+          "off, it uses the Internet.",
           "Quand les chapitres et la comparaison ne trouvent rien, le lecteur demande à AniSkip, une base "
           "partagée de génériques à passer. Le titre de la série, lu dans le nom du fichier, part vers "
           "AniList, puis son numéro MyAnimeList, le numéro de l'épisode et la durée de la vidéo partent vers "
-          "AniSkip ; rien d'autre ne sort de l'ordinateur. Désactivé par défaut, car il passe par Internet."},
+          "AniSkip ; rien d'autre ne sort de l'ordinateur. Recommandé : désactivé, il passe par Internet."},
     Entry{"Find them with AnimeThemes", "Les trouver avec AnimeThemes"},
     Entry{
         "When the rest finds nothing, the player downloads the opening and ending music of the series from "
         "AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the series title (to "
-        "AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. Off by default because it "
-        "uses the Internet.",
+        "AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. Recommended: off, it uses "
+        "the Internet.",
         "Quand le reste ne trouve rien, le lecteur télécharge la musique de l'opening et de l'ending de la "
         "série depuis AnimeThemes (quelques Mo chacune) et la retrouve dans le son de l'épisode. Seuls le "
         "titre de la série (vers AniList) et son numéro MyAnimeList (vers AnimeThemes) sortent de "
-        "l'ordinateur. Désactivé par défaut, car il passe par Internet."},
+        "l'ordinateur. Recommandé : désactivé, il passe par Internet."},
+    Entry{"Screenshots", "Captures d'écran"},
+    Entry{"Screenshot folder", "Dossier des captures"},
+    Entry{"Where S (with subtitles) and Shift+S (without) save the picture, in SDR PNG that shows right "
+          "everywhere, one folder per series. Recommended: the default folder, Kirari in your Pictures.",
+          "Où S (avec les sous-titres) et Maj+S (sans) enregistrent l'image, en PNG SDR qui s'affiche juste "
+          "partout, un dossier par série. Recommandé : le dossier par défaut, Kirari dans vos Images."},
     Entry{"This video: opening {}.", "Cette vidéo : opening {}."},
     Entry{"This video: ending {}.", "Cette vidéo : ending {}."},
     Entry{"This video: opening {}, ending {}.", "Cette vidéo : opening {}, ending {}."},
