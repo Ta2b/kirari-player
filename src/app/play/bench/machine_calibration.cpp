@@ -217,6 +217,25 @@ ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried) {
   return ChainCandidate{.span = false, .rife = false, .height = 0};
 }
 
+std::optional<ChainCandidate> next_wished(const std::vector<CandidateTrial>& tried, int start_height,
+                                          bool try_finer, const CalibrationWish& wish) {
+  if (!wish.span) {
+    if (!wish.rife || find(tried, kRifeOnly) != nullptr) return std::nullopt;
+    return kRifeOnly;
+  }
+  const std::optional<ChainCandidate> chain = next_candidate(tried, start_height, try_finer);
+  // La famille SPAN seul passe avant toute chaîne avec RIFE : la première qui en a un la clôt.
+  if (!wish.rife && chain && chain->rife) return std::nullopt;
+  return chain;
+}
+
+ChainCandidate best_wished(const std::vector<CandidateTrial>& tried, const CalibrationWish& wish) {
+  std::vector<CandidateTrial> kept;
+  for (const CandidateTrial& trial : tried)
+    if ((wish.span || !trial.chain.span) && (wish.rife || !trial.chain.rife)) kept.push_back(trial);
+  return best_candidate(kept);
+}
+
 // --- Annonce et réglages d'une chaîne ---
 
 namespace {
@@ -457,7 +476,8 @@ std::expected<void, Refusal> save_calibration(const std::filesystem::path& file,
 std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlayer& play,
                                                                  const std::stop_token& stop,
                                                                  const std::function<void(float)>& fraction,
-                                                                 int start_height, bool try_finer) {
+                                                                 int start_height, bool try_finer,
+                                                                 const CalibrationWish& wish) {
   const auto log = log_channel("app");
   CalibrationTrials out;
   // Au plus : les paliers des deux familles SPAN, les modèles de Qualité, puis RIFE seul.
@@ -465,7 +485,7 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
   int index = 0;
   std::optional<ChainCandidate> retried;  // la chaîne déjà rejouée une fois
   std::optional<ChainCandidate> rebuilt;  // la chaîne rejouée avec le délai d'une construction
-  while (const auto chain = next_candidate(out.tried, start_height, try_finer)) {
+  while (const auto chain = next_wished(out.tried, start_height, try_finer, wish)) {
     if (fraction) fraction(std::min(0.95F, 0.05F + 0.9F * static_cast<float>(index) / most));
     // Le premier essai gardé charge, et la première fois construit, les moteurs : il a tout son temps.
     auto reading = play(*chain, index, out.tried.empty() || rebuilt == *chain);
@@ -517,7 +537,8 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
                                                              int display_height, Tier tier,
                                                              const std::stop_token& stop,
-                                                             const std::function<void(float)>& fraction) {
+                                                             const std::function<void(float)>& fraction,
+                                                             const CalibrationWish& wish) {
   const auto log = log_channel("app");
   MachineCalibration out;
   out.display_height = display_height;
@@ -562,14 +583,14 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
                         first ? plan.first_allowance : plan.build_allowance);
   };
   auto trials = run_calibration_trials(play, stop, fraction, calibration_start_height(tier),
-                                       out.models != finer_models());
+                                       out.models != finer_models(), wish);
   if (!trials) return std::unexpected(std::move(trials.error()));
   out.tried = std::move(trials->tried);
   out.gpu = std::move(trials->gpu);
   out.driver = std::move(trials->driver);
   out.engine = std::move(trials->engine);
   out.version = out.engine == "tensorrt" ? kTensorRtCalibrationVersion : kCalibrationVersion;
-  out.chosen = best_candidate(out.tried);
+  out.chosen = best_wished(out.tried, wish);
   if (out.chosen.finer) out.models = finer_models();  // la carte tient les modèles de Qualité (C07-03)
   log->info("calibration de la machine : recommandé {} (moteur {})", describe(out.chosen), out.engine);
   if (!plan.data.empty()) {
