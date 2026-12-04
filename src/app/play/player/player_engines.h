@@ -265,8 +265,7 @@ inline constexpr std::string_view kDrbaImageElsewhereKey = "drba.image-elsewhere
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_drba(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
     std::span<const std::filesystem::path> dirs, int work_width, int work_height, int& align,
-    PrecisionTier tier = PrecisionTier::Balanced, DrbaFusedUse* fused = nullptr, bool* motion = nullptr,
-    bool image_elsewhere = false);
+    DrbaFusedUse* fused = nullptr, bool* motion = nullptr, bool image_elsewhere = false);
 
 // --- Lecture du fichier ---
 

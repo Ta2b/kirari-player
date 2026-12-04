@@ -51,7 +51,6 @@ struct OpenedChain {
   struct Loaded {
     MotionEngine motion_engine = MotionEngine::Rife;
     std::string rife_model;
-    PrecisionTier motion_precision = PrecisionTier::Balanced;
     SpanOrder span_order = SpanOrder::Auto;
     bool rife_fused = true;
     bool drba_fused = true;

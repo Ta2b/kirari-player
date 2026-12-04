@@ -288,7 +288,6 @@ PlaySettings candidate_settings(const ChainCandidate& chain, PlaySettings base,
   base.work_height = chain.span ? chain.height : 0;
   base.downscale = Downscale::Hermite;
   base.motion_engine = MotionEngine::Rife;
-  base.motion_precision = PrecisionTier::Balanced;
   base.rife_model = models.rife.empty() ? std::string(kLightRifeModel) : models.rife;
   base.rife_auto = chain.rife;
   base.rife_factor = chain.rife ? 2 : 0;

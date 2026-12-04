@@ -294,29 +294,4 @@ TEST_CASE(
   CHECK(choose_model(PlayOptions{}, fake.home, settings)->path.filename().string() == kSpanCatalogue[0]);
 }
 
-TEST_CASE("Crans de précision de RIFE et DistilDRBA : le graphe à côté du modèle, repli sur l'original",
-          "[app][model_choice]") {
-  const FakeHome fake("siblings");
-  // Les noms attendus : RIFE 4.25, 4.22 lite, DistilDRBA v2 lite plein flot et _s05.
-  for (const std::string_view stem :
-       {"rife_v4.25", "rife_v4.22_lite", "distil_drba_v2_lite", "distil_drba_v2_lite_s05"}) {
-    const std::filesystem::path model = fake.rife / std::format("{}.onnx", stem);
-    std::ofstream(model) << "x";
-    // Équilibre : le modèle ; un cran sans graphe : le modèle aussi, et le cran n'est pas offert.
-    CHECK(tier_variant(model, PrecisionTier::Balanced) == model);
-    CHECK(tier_variant(model, PrecisionTier::Performance) == model);
-    CHECK(tier_variant(model, PrecisionTier::Quality) == model);
-    CHECK(sibling_tiers(model) == TierSupport{});
-    // Le cran FP8 est retiré : un ancien graphe « _fp8 » posé à côté n'est ni offert ni chargé.
-    std::ofstream(fake.rife / std::format("{}_fp8.onnx", stem)) << "x";
-    CHECK(tier_variant(model, PrecisionTier::Performance) == model);
-    CHECK(sibling_tiers(model) == TierSupport{});
-    // Le graphe FP32 présent : Qualité offerte.
-    const std::filesystem::path fp32 = fake.rife / std::format("{}_fp32.onnx", stem);
-    std::ofstream(fp32) << "x";
-    CHECK(tier_variant(model, PrecisionTier::Quality) == fp32);
-    CHECK(sibling_tiers(model) == TierSupport{.performance = false, .quality = true});
-  }
-}
-
 }  // namespace kirari::app::play

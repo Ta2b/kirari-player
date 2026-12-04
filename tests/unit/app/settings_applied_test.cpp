@@ -189,7 +189,6 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"pair_scale", [](PlaySettings& s) { s.pair_scale = !s.pair_scale; }},
       {"strong_middle", [](PlaySettings& s) { s.strong_middle = !s.strong_middle; }},
       {"span_precision", [](PlaySettings& s) { s.span_precision = PrecisionTier::Quality; }},
-      {"motion_precision", [](PlaySettings& s) { s.motion_precision = PrecisionTier::Quality; }},
       {"span_order", [](PlaySettings& s) { s.span_order = SpanOrder::After; }},
       {"final_scaler", [](PlaySettings& s) { s.final_scaler = FinalScaler::EwaLanczos; }},
       {"deband", [](PlaySettings& s) { s.deband = !s.deband; }},

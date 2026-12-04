@@ -256,7 +256,6 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   out.keep_poses = true;  // mesuré A/B (4070 Ti, ×3) : tient mieux, qualité équivalente
   // Le reçu FP8 d'une vidéo ne garantit pas la qualité des autres. Le lecteur stable reste en FP16.
   out.span_precision = PrecisionTier::Balanced;
-  out.motion_precision = PrecisionTier::Balanced;
   out.rife_model.clear();
   switch (*level) {
     case Tier::Economy:
@@ -290,11 +289,10 @@ namespace {
 
 // Les réglages avancés du mouvement que l'infobulle de Personnalisé promet de suivre (C23-06).
 bool motion_options_differ(const ChainSettings& a, const ChainSettings& b) {
-  return a.keep_poses != b.keep_poses || a.motion_precision != b.motion_precision ||
-         a.rife_model != b.rife_model || a.motion_engine != b.motion_engine || a.rife_fused != b.rife_fused ||
-         a.drba_fused != b.drba_fused || a.smooth_drawings != b.smooth_drawings ||
-         a.cubic_warp != b.cubic_warp || a.pan_lock != b.pan_lock || a.pair_scale != b.pair_scale ||
-         a.strong_middle != b.strong_middle || a.motion_720p != b.motion_720p;
+  return a.keep_poses != b.keep_poses || a.rife_model != b.rife_model || a.motion_engine != b.motion_engine ||
+         a.rife_fused != b.rife_fused || a.drba_fused != b.drba_fused ||
+         a.smooth_drawings != b.smooth_drawings || a.cubic_warp != b.cubic_warp || a.pan_lock != b.pan_lock ||
+         a.pair_scale != b.pair_scale || a.strong_middle != b.strong_middle || a.motion_720p != b.motion_720p;
 }
 
 }  // namespace

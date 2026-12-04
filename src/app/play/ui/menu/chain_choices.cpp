@@ -43,8 +43,6 @@ std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh
     choices.rife_available = rife || drba;
     choices.distil_drba_available = drba.has_value();
     choices.gmfss_available = gmfss.available;
-    choices.rife_tiers = rife ? sibling_tiers(rife->path) : TierSupport{};
-    choices.drba_tiers = drba ? sibling_tiers(drba->path) : TierSupport{};
     choices.default_rife_model = rife ? std::move(rife->default_name) : std::string();
     choices.rife_models = rife ? std::move(rife->available) : std::vector<std::string>{};
     choices.rife_folder = dirs.empty() ? std::string() : core::to_utf8(dirs.front());
@@ -82,8 +80,6 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
           span ? span_tiers(span->path, c.backend && c.backend->capabilities().span_fp8_cutlass,
                             p.options.span_native && c.backend && c.backend->capabilities().span_fp16_cutlass)
                : TierSupport{},
-      .rife_tiers = c.rife_choice ? sibling_tiers(c.rife_choice->path) : TierSupport{},
-      .drba_tiers = drba_file ? sibling_tiers(drba_file->path) : TierSupport{},
       .distil_drba_available = c.drba_found,
       .gmfss_available = gmfss.available,
       .gmfss_loaded = c.gmfss_use != GmfssUse::Off,

@@ -57,7 +57,6 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   s.rife_model = "rife_v4.22_lite.onnx";
   s.keep_poses = true;
   s.span_precision = PrecisionTier::Performance;
-  s.motion_precision = PrecisionTier::Quality;
   s.rife_auto = true;
   s.span_order = SpanOrder::Before;
   s.grade_values.highlights_rtx = 0.7;
@@ -137,7 +136,6 @@ TEST_CASE("Warp et SPAN : Auto passe après SPAN au-dessus de 1080p", "[app][set
   CHECK(PlaySettings{}.span_order == SpanOrder::Auto);
   CHECK(PlaySettings{}.span_precision == PrecisionTier::Balanced);
   CHECK(PlaySettings{}.autoplay_next);  // P3.84
-  CHECK(PlaySettings{}.motion_precision == PrecisionTier::Balanced);
   CHECK_FALSE(warp_after_span(SpanOrder::Auto, 1080));
   CHECK(warp_after_span(SpanOrder::Auto, 1440));
   CHECK(warp_after_span(SpanOrder::Auto, 2160));
@@ -476,47 +474,33 @@ TEST_CASE("SPAN, RIFE et DistilDRBA : le cran de précision recharge la chaîne"
   running.upscale = false;
   wanted.upscale = false;
   CHECK(change_between(running, wanted, true).cost != ChangeCost::Reopen);
-  // RIFE.
-  running = PlaySettings{};
-  running.rife_factor = 2;
-  wanted = running;
-  wanted.motion_precision = PrecisionTier::Quality;
-  const Change motion = change_between(running, wanted, true);
-  CHECK(motion.cost == ChangeCost::Reopen);
-  CHECK(motion.reason.find("FP32") != std::string::npos);
-  // Sans interpolation, rien à recharger.
-  running.rife_factor = 0;
-  wanted.rife_factor = 0;
-  CHECK(change_between(running, wanted, true).cost != ChangeCost::Reopen);
 }
 
 TEST_CASE("crans de précision : play.toml ; les clés de GMFSS d'avant se lisent, ignorées",
           "[app][settings]") {
   PlaySettings s;
   s.span_precision = PrecisionTier::Performance;
-  s.motion_precision = PrecisionTier::Quality;
   const auto back = parse_settings(format_settings(s));
   REQUIRE(back);
   CHECK(back->span_precision == PrecisionTier::Performance);
-  CHECK(back->motion_precision == PrecisionTier::Quality);
   CHECK(format_settings(s).find("gmfss_quality") == std::string::npos);
   CHECK(format_settings(s).find("gmfss_precision") == std::string::npos);
   const auto legacy = parse_settings(
       "version = 2\n[interpolation]\ngmfss_quality = true\ngmfss_fused = true\ngmfss_precision = "
       "\"quality\"\n");
   REQUIRE(legacy);
-  CHECK(legacy->motion_precision == PrecisionTier::Balanced);
   // Un cran inconnu est refusé, sans changer les autres réglages.
   CHECK_FALSE(parse_settings("version = 2\n[upscaling]\nprecision = \"fp4\"\n"));
-  CHECK_FALSE(parse_settings("version = 2\n[interpolation]\nprecision = 3\n"));
 }
 
-TEST_CASE("un ancien play.toml qui demande le cran FP8 du mouvement joue Équilibre", "[app][settings]") {
-  // Le cran FP8 de RIFE et DistilDRBA est retiré (ADR 0018) : la clé se relit, l'exécution la neutralise.
-  const auto old = parse_settings("version = 2\n[interpolation]\nprecision = \"performance\"\n");
-  REQUIRE(old);
-  CHECK(old->motion_precision == PrecisionTier::Performance);
-  CHECK(settings_for(*old, PlayOptions{}).motion_precision == PrecisionTier::Balanced);
+TEST_CASE("un ancien play.toml avec le cran du mouvement se relit, la clé ignorée", "[app][settings]") {
+  // Les crans de RIFE et DistilDRBA sont retirés : aucun graphe « _fp8 » ni « _fp32 » n'a été livré.
+  for (const char* old : {"performance", "quality", "balanced"}) {
+    const auto back = parse_settings(
+        std::format("version = 2\n[interpolation]\nprecision = \"{}\"\nrife_fused = false\n", old));
+    REQUIRE(back);
+    CHECK_FALSE(back->rife_fused);  // les réglages connus restent
+  }
 }
 
 TEST_CASE("TierSupport : Équilibre toujours, les autres selon les graphes", "[app][settings]") {
