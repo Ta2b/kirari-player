@@ -197,9 +197,9 @@ inline constexpr std::uint32_t kTrialVkNoMatrix = 1U << 22U;
 // tables pré-réglées de sa famille, et reconstruit ses réseaux ; son cache (autotune.tsv) est ce dont
 // tools/vk/presets_from_cache.py tire les tables. Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkAutotune = 1U << 23U;
-// La référence du verdict des noyaux natifs (app/play/verdict) : le backend Vulkan construit chaque réseau aux
-// noyaux de référence (le direct de chaque couche, sommes en float), sans autotuner ni porte ; ses artefacts
-// vivent à part. Lu par le backend Vulkan ; sans effet ailleurs.
+// La référence du verdict des noyaux natifs (app/play/live/chain_verdict.h) : le backend Vulkan construit
+// chaque réseau aux noyaux de référence (le direct de chaque couche, sommes en float), sans autotuner ni
+// porte ; ses artefacts vivent à part. Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kReferenceKernels = 1U << 24U;
 // Bit 17 : ancien guide NVOF, réservé.
 
