@@ -407,7 +407,7 @@ BackendCaps TensorRtBackend::capabilities() const {
       .driver_version = std::format("CUDA {}.{}", driver_version_ / 1000, driver_version_ % 1000 / 10),
       .needs_host_sync = false,
       .fp16 = true,
-      .int8 = true,  // graphes Q/DQ (SPAN INT8, span_int8.h) : Turing et après
+      .int8 = true,                                              // graphes Q/DQ : Turing et après
       .fp8 = fp8_allowed(properties_.major, properties_.minor),  // Ada et Hopper ; RTX 50 sans mesure, non
       .span_fp8_cutlass = SpanFp8Net::supported_device(properties_.major, properties_.minor),
       .span_fp16_cutlass = SpanFp8Net::supported_fp16_device(properties_.major, properties_.minor),

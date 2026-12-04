@@ -11,7 +11,7 @@
 #include <mutex>
 #include <utility>
 
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/resource_usage.h"
 #include "app/play/settings/settings.h"
@@ -37,14 +37,14 @@ std::vector<EngineBadge> engine_badges(const std::filesystem::path& cache_dir,
     const bool is_rife = lower_file.find("rife") != std::string::npos;
     // C08-09 : DistilDRBA (entier, mouvement ou fusionné) n'est pas un SPAN.
     const bool is_drba = lower_file.find("distil_drba") != std::string::npos;
-    SpanVariantKind variant_kind = SpanVariantKind::Int8;
-    const std::optional<std::string> int8 = span_int8_source(file, &variant_kind);
+    SpanVariantKind variant_kind = SpanVariantKind::Fp16Cutlass;
+    const std::optional<std::string> source = span_variant_source(file, &variant_kind);
     const bool loaded =
         std::ranges::any_of(loaded_engines, [&](const LoadedEngine& e) { return built_from(e, past); });
     badges.push_back(EngineBadge{
         .name = is_rife   ? std::format("RIFE · {}", core::to_utf8(past.onnx.stem()))
                 : is_drba ? std::format("DistilDRBA · {}", core::to_utf8(past.onnx.stem()))
-                : int8    ? std::format("SPAN · {} · {}", model_label(*int8), variant_text(variant_kind))
+                : source  ? std::format("SPAN · {} · {}", model_label(*source), variant_text(variant_kind))
                           : std::format("SPAN · {}", model_label(file)),
         .detail = i18n::tr_format("input {}x{} · built in {:.0f} s", past.width, past.height, past.seconds),
         .loaded = loaded});

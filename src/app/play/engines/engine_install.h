@@ -117,8 +117,7 @@ std::string detect_cuda_arch(std::string_view gpu_name = {});
 // inconnue.
 std::string cuda_arch_from_name(std::string_view gpu_name);
 // Présomptions de l'accueil, sans moteur chargé, lues dans la table des générations
-// (nvidia_generations.h) : le FP8 de TensorRT (Ada, Hopper), les noyaux CUTLASS de SPAN (Ada).
-bool fp8_presumed(std::string_view gpu_name);
+// (nvidia_generations.h) : les noyaux CUTLASS de SPAN (Ada).
 bool span_fp8_presumed(std::string_view gpu_name);
 // Le SPAN natif (cran Qualité, FP16 natif) : Ada et Blackwell.
 bool span_native_presumed(std::string_view gpu_name);

@@ -18,7 +18,7 @@
 
 #include "../../support/span_fp8_synthetic.h"
 #include "app/play/engines/span_derive.h"
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "gpu/span_fp8/package.h"
 #include "media/stills.h"
 #include "prepare/sha256.h"

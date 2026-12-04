@@ -11,9 +11,9 @@
 //   4. le paquet « .span8 » et son reçu « .toml » (mêmes formats que l'outil Python, aux mêmes garde-fous)
 //      sont écrits dans le dossier des modèles, par renommage : un fichier n'existe jamais à moitié écrit.
 //
-// Le chemin FP16 par défaut ne change pas tant que le reçu n'existe pas ou est refusé (span_int8.h) ; en cas
-// d'échec technique, rien n'est écrit. Un échec des garde-fous écrit le reçu « passed = false » (le paquet
-// d'avant ne correspond plus à lui) et laisse la lecture en FP16.
+// Le chemin FP16 par défaut ne change pas tant que le reçu n'existe pas ou est refusé (span_variants.h) ; en
+// cas d'échec technique, rien n'est écrit. Un échec des garde-fous écrit le reçu « passed = false » (le
+// paquet d'avant ne correspond plus à lui) et laisse la lecture en FP16.
 #pragma once
 
 #include <atomic>
@@ -31,7 +31,7 @@
 #include <vector>
 
 #include "app/play/engines/backend_library.h"
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "app/play/i18n/i18n.h"
 #include "core/profile.h"
 #include "core/types.h"

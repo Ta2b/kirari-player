@@ -21,7 +21,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/engines/span_derive.h"
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "french_ui.h"
 #include "gpu/span_fp8/derive.h"
 #include "span_derive_rig.h"
@@ -155,7 +155,7 @@ TEST_CASE("un FP8 qui ne va pas plus vite que le FP16 est refusé, pour de bon (
   CHECK(report->text.find("Mode Performance refusé : noyaux FP8 9,2 ms contre 9,3 ms") != std::string::npos);
   CHECK(receipt_of(folder).find("passed = false") != std::string::npos);
   const SpanFp8Context here{.gpu_arch = "sm_89", .kernels_version = 1, .width = 128, .height = 4};
-  const SpanInt8Lookup found =
+  const SpanVariantLookup found =
       find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models(), &here);
   CHECK_FALSE(found.variant);
   CHECK_FALSE(found.stale);  // la préparation automatique ne le refait pas à chaque vidéo
@@ -216,7 +216,7 @@ TEST_CASE("un paquet admis par une porte plus ancienne se refait (B02-01, B02-02
   text.replace(at, now.size(), "gate_version = 3");
   std::ofstream(folder.receipt(), std::ios::trunc) << text;
   const SpanFp8Context here{.gpu_arch = "sm_89", .kernels_version = 1, .width = 128, .height = 4};
-  const SpanInt8Lookup old =
+  const SpanVariantLookup old =
       find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models(), &here);
   CHECK_FALSE(old.variant);
   CHECK(old.stale);
@@ -270,7 +270,7 @@ TEST_CASE("les temps se prennent à la taille de travail, que le reçu range (C0
   CHECK(find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models(), &here).variant);
   // Une autre taille au-delà de la découpe n'est pas jugée par celle-ci.
   const SpanFp8Context other{.gpu_arch = "sm_89", .kernels_version = 1, .width = 3840, .height = 2160};
-  const SpanInt8Lookup found =
+  const SpanVariantLookup found =
       find_span_variant(SpanVariantKind::Fp8Cutlass, folder.model, folder.models(), &other);
   CHECK_FALSE(found.variant);
   CHECK(found.unvalidated_size == "3840x2160");

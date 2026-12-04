@@ -204,7 +204,7 @@ struct ChainSettings {
   // échoue. Recharge la chaîne.
   bool drba_fused = true;
   // Les crans de précision (precision.h). SPAN : Performance prend la variante FP8 du modèle, Qualité sa
-  // variante FP32 (span_int8.h), Équilibre le FP16 tel que livré. Recharge la chaîne.
+  // variante FP32 (span_variants.h), Équilibre le FP16 tel que livré. Recharge la chaîne.
   PrecisionTier span_precision = PrecisionTier::Balanced;
   // RIFE et DistilDRBA : Performance charge le graphe « _fp8 » à côté du modèle (rife_v4.25_fp8.onnx),
   // Qualité le « _fp32 ». Recharge la chaîne.

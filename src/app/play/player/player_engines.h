@@ -18,7 +18,7 @@
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/engine_install.h"
 #include "app/play/engines/span_auto.h"
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_shots.h"
