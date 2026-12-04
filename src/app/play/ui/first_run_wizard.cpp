@@ -114,7 +114,8 @@ void draw_wizard(FirstRunView& view, float scale) {
   Wizard& wizard = view.wizard;
   if (ImGui::Begin(i18n::tr("Welcome"), nullptr, kFlags)) {
     note(progress_text(wizard));
-    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, kAccent);  // la couleur d'accent, pas le jaune par défaut
+    ImGui::PushStyleColor(ImGuiCol_PlotHistogram,
+                          theme::accent());  // la couleur d'accent, pas le jaune par défaut
     ImGui::ProgressBar(static_cast<float>(wizard.at + 1) / static_cast<float>(wizard.steps.size()),
                        {-1.0F, 6.0F * scale}, "");
     ImGui::PopStyleColor();
@@ -137,7 +138,7 @@ void draw_wizard(FirstRunView& view, float scale) {
       }
       ImGui::SameLine();
     }
-    ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
     if (is_last(wizard)) {
       if (ImGui::Button(i18n::tr("Finish"), {0.0F, tall})) view.done = true;

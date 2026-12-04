@@ -102,7 +102,7 @@ void SettingsPanel::draw_categories(float scale) {
   ImDrawList* draw = ImGui::GetWindowDrawList();
   const float row_height = ImGui::GetFontSize() + 16.0F * scale;
   const int current = category_of(page_);
-  const ImU32 accent = ImGui::ColorConvertFloat4ToU32(theme::kAccentDeep);
+  const ImU32 accent = ImGui::ColorConvertFloat4ToU32(theme::accent_deep());
   const ImU32 hover = ImGui::ColorConvertFloat4ToU32(ImVec4(1.0F, 1.0F, 1.0F, 0.07F));
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0F, 2.0F * scale});
   for (int category = 0; category < category_count(); ++category) {

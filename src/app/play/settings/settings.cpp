@@ -227,6 +227,34 @@ std::string_view label(HdrMode mode) {
   return i18n::tr("Auto (follows the system)");
 }
 
+std::string_view name(AccentColor color) {
+  switch (color) {
+    case AccentColor::Cyan:
+      return "cyan";
+    case AccentColor::Blue:
+      return "blue";
+    case AccentColor::Violet:
+      return "violet";
+    case AccentColor::Sakura:
+      return "sakura";
+  }
+  return "cyan";
+}
+
+std::string_view label(AccentColor color) {
+  switch (color) {
+    case AccentColor::Cyan:
+      return i18n::tr("Cyan");
+    case AccentColor::Blue:
+      return i18n::tr("Blue");
+    case AccentColor::Violet:
+      return i18n::tr("Violet");
+    case AccentColor::Sakura:
+      return i18n::tr("Sakura pink");
+  }
+  return {};
+}
+
 std::string_view name(OledBlack mode) {
   switch (mode) {
     case OledBlack::Auto:

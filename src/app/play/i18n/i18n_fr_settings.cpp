@@ -82,6 +82,16 @@ constexpr std::array kSettingsPages{
     Entry{"Audio language", "Langue audio"},
     Entry{"Auto (after SPAN above 1080p or from ×3)", "Auto (après SPAN au-dessus de 1080p ou dès ×3)"},
     Entry{"Auto (from the display)", "Auto (selon l'écran)"},
+    Entry{"Accent colour", "Couleur d'accent"},
+    Entry{"Colour of the progress bar, of checked boxes and of chosen items. Green, amber and red stay for "
+          "recommended choices, warnings and errors. Recommended: Cyan, the colour of the logo.",
+          "Couleur de la barre de progression, des cases cochées et des choix faits. Le vert, l'ambre et le "
+          "rouge restent au recommandé, aux avertissements et aux erreurs. Recommandé : Cyan, la couleur du "
+          "logo."},
+    Entry{"Cyan", "Cyan"},
+    Entry{"Blue", "Bleu"},
+    Entry{"Violet", "Violet"},
+    Entry{"Sakura pink", "Rose sakura"},
     Entry{"Interface size", "Taille de l'interface"},
     Entry{"Previews on the progress bar", "Vignettes sur la barre de lecture"},
     Entry{
