@@ -30,9 +30,12 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      aucun moteur TensorRT. Reste : ce mode devient le seul, sa parité se fait contre les références processeur
      de `src/kernels` (ou une référence GPU en float exact si le processeur est trop lent), sur l'image entière à la
      taille réelle, une fois par carte, pilote et version (cache), avec une option qui la coupe ;
-     le natif dépasse TensorRT partout où il ne le fait pas encore (petits blocs de RIFE, DistilDRBA en 720p :
-     1,0–1,1 ms contre 0,8 ms) ; ArtCNN natif ; SPAN natif sur Turing (RTX 2070 Super de Tatoub, mesurable) et
-     Ampere (déduit) ; SPAN INT8 retiré ; sous Vulkan, plus de mesures de l'autotuner au chargement : tables
+     le natif par défaut dès maintenant (plus de construction TensorRT des morceaux de RIFE, plus de secours
+     TensorRT de TemporalFix) ; les petits blocs de RIFE plus rapides en natif que TensorRT ; ArtCNN natif ; puis
+     le CUDA natif de Turing (SPAN en `mma` m16n8k8 sans `cp.async`, et les autres réseaux vérifiés sur la RTX
+     2070 Super de Tatoub ; en attendant, Turing passe par Vulkan) ; DistilDRBA en 720p garde son natif tel quel
+     (1,0–1,1 ms contre 0,8 : choix du 4 décembre) ; SPAN natif sous Windows (un interrupteur et une
+     qualification) ; Ampere fait (#1237, sans mesure) ; SPAN INT8 retiré ; sous Vulkan, plus de mesures de l'autotuner au chargement : tables
      pré-réglées par famille (`tune/presets.h` : trois rangs par couche, famille × pilote × candidats ×
      abaissement, voisine déduite pour Ampere, Blackwell et RDNA 3/4 ; mode sans mesure par défaut,
      `TuneMode`, et liste courte ; `tune/presets.cpp` encore vide) à relever sur les cartes de Tatoub,
@@ -70,7 +73,10 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      attaché à un DistilDRBA FP8 jamais téléchargé) :
      - la couverture (gcov) des tests et de lectures réelles, pour lister le code jamais exécuté ;
      - chaque fichier, modèle, capacité ou option dont un chemin dépend, confronté à ce que l'on livre ;
-     - ce qui reste se supprime ou se justifie, puis on découpe, factorise et retire les doublons.
+     - les fonctions jamais appelées (cppcheck `unusedFunction`, avertissements du compilateur) ;
+     - chaque clé de `play.toml` qui n'arrive à aucun écran du menu ni à aucune option ;
+     - ce qui reste se supprime ou se justifie, puis ponytail module par module, ces listes en main, pour découper,
+       factoriser et retirer les doublons.
 - **Après tout le plan** (essais, à mesurer chacun, étude `analyses/astuces-temps-reel-vr-et-ailleurs.md` des
   fichiers du projet) : TemporalFix léger par écrêtage de variance, à la manière de l'anticrénelage des jeux ;
   SPAN qui ne refait que les tuiles changées d'un panoramique ; voie bon marché pour les aplats sans trait.

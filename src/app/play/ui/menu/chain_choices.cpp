@@ -8,7 +8,7 @@
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/gmfss_model.h"
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_stats.h"
@@ -27,11 +27,13 @@
 
 namespace kirari::app::play {
 
-std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh(
-    const PlayOptions& options, const PlayerPaths& paths, const GpuFacts& gpu, bool fp8_engine,
-    bool gmfss_supported, GmfssMenuProbe probe) {
-  return [options, paths, preference = rife_preference(gpu), fp8_engine, gmfss_supported,
-          probe = std::move(probe)](SettingsChoices& choices, const PlaySettings& running) mutable {
+std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh(const PlayOptions& options,
+                                                                                 const PlayerPaths& paths,
+                                                                                 const GpuFacts& gpu,
+                                                                                 bool gmfss_supported,
+                                                                                 GmfssMenuProbe probe) {
+  return [options, paths, preference = rife_preference(gpu), gmfss_supported, probe = std::move(probe)](
+             SettingsChoices& choices, const PlaySettings& running) mutable {
     auto found = choose_rife_model(options, paths.home, running, preference, paths.models);
     std::optional<ModelChoice> rife;
     if (found) rife = std::move(*found);
@@ -41,8 +43,6 @@ std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh
     choices.rife_available = rife || drba;
     choices.distil_drba_available = drba.has_value();
     choices.gmfss_available = gmfss.available;
-    choices.rife_tiers = rife ? sibling_tiers(rife->path, fp8_engine) : TierSupport{};
-    choices.drba_tiers = drba ? sibling_tiers(drba->path, fp8_engine) : TierSupport{};
     choices.default_rife_model = rife ? std::move(rife->default_name) : std::string();
     choices.rife_models = rife ? std::move(rife->available) : std::vector<std::string>{};
     choices.rife_folder = dirs.empty() ? std::string() : core::to_utf8(dirs.front());
@@ -55,7 +55,6 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
   const double source_fps = fps_of(video.frame_rate);
   const PlaceboScreen& out = p.screen;
   const bool rife_loaded = c.interpolates();
-  const bool fp8_engine = c.backend && c.backend->capabilities().fp8;
   const std::optional<DrbaModel> drba_file = find_distil_drba(c.model_places);
   const bool gmfss_supported = c.backend && c.backend->capabilities().gmfss;
   GmfssMenuProbe probe;
@@ -78,12 +77,9 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
       .display_oled = p.display && p.display->oled,
       .rife_available = c.rife_model.has_value() || c.drba_found,
       .span_tiers =
-          span ? span_tiers(span->path, paths::derived_models(p.paths), fp8_engine,
-                            c.backend && c.backend->capabilities().span_fp8_cutlass,
+          span ? span_tiers(span->path, c.backend && c.backend->capabilities().span_fp8_cutlass,
                             p.options.span_native && c.backend && c.backend->capabilities().span_fp16_cutlass)
                : TierSupport{},
-      .rife_tiers = c.rife_choice ? sibling_tiers(c.rife_choice->path, fp8_engine) : TierSupport{},
-      .drba_tiers = drba_file ? sibling_tiers(drba_file->path, fp8_engine) : TierSupport{},
       .distil_drba_available = c.drba_found,
       .gmfss_available = gmfss.available,
       .gmfss_loaded = c.gmfss_use != GmfssUse::Off,
@@ -93,8 +89,8 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
       .rife_models = c.rife_choice ? c.rife_choice->available : std::vector<std::string>{},
       .default_rife_model = c.rife_choice ? c.rife_choice->default_name : std::string(),
       .rife_folder = c.model_places.empty() ? std::string() : core::to_utf8(c.model_places.front()),
-      .refresh_motion_models = motion_models_refresh(p.options, p.paths, gpu_facts(p.screen), fp8_engine,
-                                                     gmfss_supported, std::move(probe)),
+      .refresh_motion_models =
+          motion_models_refresh(p.options, p.paths, gpu_facts(p.screen), gmfss_supported, std::move(probe)),
       .hdr_output = p.screen.hdr_output(),
       .auto_peak = auto_peak,
       .engines = engine_badges(p.paths.engines, c.loaded_engines),

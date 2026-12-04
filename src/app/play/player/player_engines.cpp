@@ -400,7 +400,7 @@ SpanVariantCaps span_loading_caps(const Player& p, const gpu::BackendCaps& caps,
     if (p.options.span_native && !native && caps.name == "tensorrt")
       log_channel("app")->info("SPAN natif : pas sur ce moteur, cette carte ou ce modèle, TensorRT FP16");
   }
-  return {.cutlass = cutlass, .native16 = native, .fp8 = caps.fp8, .int8 = caps.int8};
+  return {.cutlass = cutlass, .native16 = native};
 }
 
 namespace {
@@ -544,23 +544,11 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_drba(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
     std::span<const std::filesystem::path> dirs, int work_width, int work_height, int& align,
-    PrecisionTier tier, DrbaFusedUse* fused, bool* motion, bool image_elsewhere) {
+    DrbaFusedUse* fused, bool* motion, bool image_elsewhere) {
   std::optional<DrbaModel> found = find_distil_drba(dirs, drba_half_flow(work_height));
   note_drba_fallback(found, work_height);
   if ((init.trials & gpu::kRifeCudaDirect) != 0 && backend.capabilities().name == "tensorrt")
     return prepare_distil_cuda(p, init, backend, found, work_width, work_height, align, fused);
-  if (found && tier != PrecisionTier::Balanced) {
-    // Le cran rendu décide du fusionné, pas le cran demandé (A31-06, A31-07 : fused_choice.h).
-    const DrbaTier plan =
-        drba_tier(tier, fused != nullptr, sibling_tiers(found->path, backend.capabilities().fp8));
-    if (plan.tier != PrecisionTier::Balanced) found->path = tier_variant(found->path, plan.tier);
-    log_channel("app")->info("DistilDRBA {} : {}", label(tier),
-                             plan.why.empty() ? core::to_utf8(found->path.filename()) : plan.why);
-    if (!plan.fused && fused != nullptr) {
-      fused->declined = "cran de précision hors Équilibre";
-      fused = nullptr;
-    }
-  }
   if (!found) {
     std::string tried;
     for (const std::filesystem::path& dir : dirs)

@@ -59,6 +59,10 @@ std::uint32_t activation_code(lower::OpKind op) {
       return 11;
     case lower::OpKind::Erf:
       return 12;
+    case lower::OpKind::Sin:
+      return 13;
+    case lower::OpKind::Cos:
+      return 14;
     default:
       return 0;
   }
@@ -76,6 +80,8 @@ bool unary_kernel(lower::OpKind op) {
     case lower::OpKind::Abs:
     case lower::OpKind::Neg:
     case lower::OpKind::Erf:
+    case lower::OpKind::Sin:
+    case lower::OpKind::Cos:
     case lower::OpKind::FakeQuantE4M3:
     case lower::OpKind::FakeQuantInt8:
     case lower::OpKind::Cast:

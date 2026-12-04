@@ -115,10 +115,6 @@ constexpr std::array kMessages{
           "next video, with Retry, or when an interpolation setting changes.",
           "L'interpolation est coupée pour cette vidéo : la carte ne suivait pas. Elle revient à la vidéo "
           "suivante, avec Réessayer, ou quand un réglage de l'interpolation change."},
-    Entry{"Upscaling precision unavailable: Balanced instead",
-          "Précision de l'agrandissement indisponible : Équilibre à la place"},
-    Entry{"Smoothing precision unavailable: Balanced instead",
-          "Précision de la fluidité indisponible : Équilibre à la place"},
     Entry{"Upscaling: a fallback engine runs", "Agrandissement : un moteur de repli tourne"},
     Entry{"Smoothing: a fallback engine runs", "Fluidité : un moteur de repli tourne"},
     Entry{"(Video > General: Retry)", "(Vidéo > Général : Réessayer)"},

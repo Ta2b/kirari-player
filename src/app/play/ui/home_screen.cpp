@@ -30,7 +30,7 @@
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/gmfss_model.h"
 #include "app/play/engines/span_auto.h"
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/chain_stats.h"
@@ -147,7 +147,7 @@ PlaySettings with_language(PlaySettings wanted) {
   return wanted;
 }
 
-// Le SPAN natif présumé comme le FP8, sur une RTX 40 ou 50 avec le module TensorRT : il offre le cran
+// Le SPAN natif présumé, sur une RTX 30, 40 ou 50 avec le module TensorRT : il offre le cran
 // Qualité ; le moteur le confirme à l'ouverture d'une vidéo.
 bool native_span_here(const HomeScreen& h, bool tensorrt) {
   const GpuFacts gpu = gpu_facts(h.screen);
@@ -172,13 +172,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   const std::vector<std::filesystem::path> places = motion_model_dirs(h.paths, rife, h.options.gmfss_dir);
   const std::optional<DrbaModel> drba_file = find_distil_drba(places);
   const bool drba = drba_file.has_value();
-  // Sans moteur chargé, le FP8 se présume d'après le nom de la carte, avec la règle du moteur : TensorRT le
-  // calcule dès Ada (sm 8.9), pas sur une RTX 20 ou 30 (A37-02) ni 50 (B08-07) ; Vulkan sur une RDNA 4. Le
-  // moteur le confirme à l'ouverture.
   const bool rdna4 = gpu_facts(h.screen).vendor == GpuVendor::Amd && rdna4_presumed(gpu_facts(h.screen).name);
-  const bool fp8_engine =
-      rdna4 || (gpu_facts(h.screen).vendor == GpuVendor::Nvidia && gpu_facts(h.screen).tensor_cores &&
-                fp8_presumed(gpu_facts(h.screen).name));
   // Le mode Performance de SPAN (noyaux CUTLASS) : une RTX 40 (Ada, 8.9, portable compris : le nom de la
   // carte le dit, « RTX 4050 Laptop GPU » comme « RTX 4070 Ti ») et le module TensorRT, ou une RDNA 4 sous
   // Vulkan ; le moteur le confirme à l'ouverture d'une vidéo.
@@ -205,20 +199,18 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .display_hz = period > 0 ? 1e6 / static_cast<double>(period) : 0.0,
       .rife_available = rife.has_value() || drba,
       .span_tiers = model
-                        ? span_tiers(model->path, paths::derived_models(h.paths), fp8_engine,
+                        ? span_tiers(model->path,
                                      fp8_facts.capability,  // les noyaux CUTLASS se présument sur une RTX 40
                                      native_span_here(h, fp8_facts.tensorrt_present))
                         : TierSupport{},
-      .rife_tiers = rife ? sibling_tiers(rife->path, fp8_engine) : TierSupport{},
-      .drba_tiers = drba_file ? sibling_tiers(drba_file->path, fp8_engine) : TierSupport{},
       .distil_drba_available = drba,
       .gmfss_available = gmfss.available,
       .rife_loaded = false,
       .rife_models = rife ? rife->available : std::vector<std::string>{},
       .default_rife_model = rife ? rife->default_name : std::string(),
       .rife_folder = places.empty() ? std::string() : prepare::utf8_path(places.front()),
-      .refresh_motion_models = motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), fp8_engine,
-                                                     gmfss_supported, std::move(probe)),
+      .refresh_motion_models =
+          motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), gmfss_supported, std::move(probe)),
       .hdr_output = hdr_wanted(running.hdr_mode, h.options.sdr, content_peak_nits(h.screen.window())),
       .auto_peak = auto_peak_nits(content_peak_nits(h.screen.window())),
       .engines = engine_badges(h.paths.engines, {}),

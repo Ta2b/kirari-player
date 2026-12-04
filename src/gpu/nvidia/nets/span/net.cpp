@@ -74,8 +74,11 @@ bool SpanFp8Net::supported_device(int major, int minor) {
   return kSpanFp8 && major == 8 && minor == 9;
 }
 
+// Ampere (sm 8.6 et 8.7, RTX 30) sans mesure : activé pour que d'autres cartes puissent l'essayer ; la
+// parité au chargement juge. Le binaire 8.6 ne tourne pas sur le sm 8.0 (A100).
 bool SpanFp8Net::supported_fp16_device(int major, int minor) {
-  return kSpanFp16 && ((major == 8 && minor == 9) || (major == 12 && minor == 0));
+  return kSpanFp16 &&
+         ((major == 8 && (minor == 6 || minor == 7 || minor == 9)) || (major == 12 && minor == 0));
 }
 
 std::int64_t SpanFp8Net::workspace_bytes() const {

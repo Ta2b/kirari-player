@@ -18,7 +18,7 @@
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/engine_install.h"
 #include "app/play/engines/span_auto.h"
-#include "app/play/engines/span_int8.h"
+#include "app/play/engines/span_variants.h"
 #include "app/play/export/screenshot_saver.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain.h"
@@ -276,8 +276,7 @@ inline constexpr std::string_view kDrbaImageElsewhereKey = "drba.image-elsewhere
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_drba(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
     std::span<const std::filesystem::path> dirs, int work_width, int work_height, int& align,
-    PrecisionTier tier = PrecisionTier::Balanced, DrbaFusedUse* fused = nullptr, bool* motion = nullptr,
-    bool image_elsewhere = false);
+    DrbaFusedUse* fused = nullptr, bool* motion = nullptr, bool image_elsewhere = false);
 
 // --- Lecture du fichier ---
 

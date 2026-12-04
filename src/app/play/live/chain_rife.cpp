@@ -215,10 +215,9 @@ std::expected<bool, StageFailure> RifeLoad::selected(bool use_rife) {
     return cuda_direct();
   // Le fusionné quand fused_choice.h le veut et que le modèle se coupe ; tout échec garde le RIFE
   // entier.
-  const std::string fused_declined = use_rife
-                                         ? rife_fused_declined(settings, c.backend->capabilities().rife_fused,
-                                                               c.rife_planes, model_tier(c.rife_model))
-                                         : i18n::tr("no RIFE");
+  const std::string fused_declined =
+      use_rife ? rife_fused_declined(settings, c.backend->capabilities().rife_fused, c.rife_planes)
+               : i18n::tr("no RIFE");
   fused_wanted = fused_declined.empty();
   if (use_rife && settings.rife_fused && !fused_wanted)
     log->info("RIFE fusionné non utilisé : {}", fused_declined);

@@ -141,7 +141,7 @@ Partent du dépôt :
 | « · Direct CUDA » dans la chaîne affichée | `chain_setup.cpp:75` | retiré (seul mode) |
 | « GMFSS with Always use native CUDA only » | menu d'interpolation | retiré |
 | SPAN INT8 et les variantes ONNX `-int8-`, `-fp8-` (Q/DQ), `-fp32-` | `engines/span_int8.*`, `chain_choices.cpp` | retirés ; le cran Performance de SPAN reste le FP8 CUTLASS (`-fp8c-`) |
-| cran Performance de l'interpolation (`*_fp8.onnx`, `sibling_tiers`, `caps.fp8`) | `chain/plan/model_choice.cpp`, `chain_choices.cpp` | retiré : aucun RIFE FP8 n'a jamais été livré (écarté par `tools/fp8/build_interp_fp8.sh`), et les DistilDRBA FP8 facultatifs, jamais téléchargés, sont plus lents que le DistilDRBA fusionné ; partent aussi `tools/fp8/` (interpolation) et `tools/release/publier-modeles-fp8.sh` |
+| cran Performance de l'interpolation, absent du menu (clé cachée `interpolation.precision`, `motion_precision` de `chain_settings.h` ; `*_fp8.onnx`, `sibling_tiers`, `caps.fp8` ; note DistilDRBA « les moteurs fusionnés demandent la précision Équilibre ») | `chain/plan/model_choice.cpp`, `chain_choices.cpp` | retiré (#1241), puis le réglage entier (`motion_precision`, cran Qualité compris : aucun graphe « _fp32 » n'a été livré non plus) ; la clé devient inconnue, ignorée : aucun RIFE FP8 n'a jamais été livré (écarté par `tools/fp8/build_interp_fp8.sh`), et les DistilDRBA FP8 facultatifs, jamais téléchargés, sont plus lents que le DistilDRBA fusionné ; partent aussi `tools/fp8/` (interpolation) et `tools/release/publier-modeles-fp8.sh` |
 | écran « Moteur » de l'assistant | `WizardStep::Engines`, `ui/wizard.h` | retiré : CUDA est choisi seul sur une carte qui le prend, Vulkan ailleurs ; `kWizardSteps` passe à 4, et un `first_run_step` plus haut reprend au dernier écran (règle déjà écrite dans `wizard.h`) |
 
 Chaque texte retiré quitte son entrée de `i18n_fr_*.cpp` (`i18n_fr_menu`, `i18n_fr_settings`, `i18n_fr_system` et
@@ -151,8 +151,8 @@ les autres qui les portent), et `i18n_test.cpp` le vérifie.
 `experimental.drba_native_tail`) deviennent inconnues : la lecture les ignore, comme toute clé inconnue. Le
 fichier reste en version 2. Un test de `tests/unit/app/settings_persist_test.cpp` relit un `play.toml` v2 écrit par
 la version d'avant (`always_native_cuda = false`, `engines_dir` posé, `drba_native_tail = false`,
-`interpolation.precision = "performance"`) : lecture sans refus, réglages connus intacts, cran d'interpolation
-ramené au plus proche disponible.
+`interpolation.precision = "performance"`) : lecture sans refus, réglages connus intacts, la clé du cran
+d'interpolation ignorée.
 
 ### 4. Étapes
 
@@ -163,10 +163,10 @@ là où c'est dit.
 | # | Étape | Mesure |
 |---|---|---|
 | 1 | Verdict contre `src/kernels` (§1), image entière, cache, `--no-kernel-check` ; TensorRT encore présent, mais plus comme oracle | durée du verdict à froid par réseau et par taille ; au-delà de 2 s par chaîne (ADR 0017 §3), référence GPU float ; parité `ctest -L parite` |
-| 2 | Petits blocs de RIFE et DistilDRBA 720p plus rapides en natif | `trt_abba.py`, trois séries ABBA, natif au moins égal à TensorRT par passe |
+| 2 | Petits blocs de RIFE plus rapides en natif ; DistilDRBA 720p garde son natif tel quel (1,0–1,1 ms contre 0,8 : 0,2 à 0,3 ms sur un étage de quelques ms, pas un chantier) | `trt_abba.py`, trois séries ABBA, natif au moins égal à TensorRT par passe |
 | 3 | ArtCNN natif | parité, ABBA contre TensorRT et contre Vulkan |
-| 4 | SPAN natif sur Turing (`mma` m16n8k8, sans `cp.async`) et Ampere ; amende « pas de variante RTX 20 sans `cp.async` » de l'ADR 0017 §3 | 2070 Super : parité, ABBA contre TensorRT ; Ampere déduit, compilé en CI |
-| 5 | Le mode direct devient le défaut sur toutes les générations ; un refus va à Vulkan, plus à TensorRT ; SPAN INT8 retiré | témoin ; temps du premier lancement ; 2070 Super |
+| 4 | SPAN natif sur Ampere : fait sans mesure (cible `86-real` du FP16, actif pour que d'autres cartes l'essaient). Turing (`mma` m16n8k8, sans `cp.async`) vient juste après les étapes 2 et 3, mais ne bloque pas la sortie : en attendant son natif, il passe par Vulkan (choix de Tatoub) ; la variante amende « pas de variante RTX 20 sans `cp.async` » de l'ADR 0017 §3. SPAN FP16 natif allumé sous Windows (`package-windows.ps1` le laisse éteint, faute de qualification sous MSVC) | 2070 Super : parité, ABBA contre TensorRT ; Ampere déduit, compilé en CI ; Windows : parité et ABBA sur la 4070 Ti |
+| 5 | Le mode direct devient le défaut sur toutes les générations (`always_native_cuda` est éteint par défaut aujourd'hui, et TensorRT construit alors les six morceaux de RIFE même là où le natif les remplace) ; un refus va à Vulkan, plus à TensorRT ; le secours TensorRT de TemporalFix en mode direct (`chain_temporal.cpp`) part ; SPAN INT8 retiré | témoin ; temps du premier lancement ; 2070 Super |
 | 6 | Module sans TensorRT : code du §1 retiré, essais du registre retirés, plus de lien à `nvinfer` ; le module voyage encore par le canal `trt-*` existant, sans fichier NVIDIA à télécharger | le module se charge sans TensorRT installé ; témoin |
 | 7 | Livraison : module dans les archives Linux et Windows, retrait du téléchargement, de l'écran des moteurs, de l'assistant « Moteur », des workflows et outils du §2 et du §5 ; une préversion pour le vérifier | taille des archives ; durée des releases ; installation neuve et mise à jour depuis la version d'avant (purge, relecture de `settings.toml`) |
 | 8 | Renommage du §1, mécanique | témoin identique au bit |

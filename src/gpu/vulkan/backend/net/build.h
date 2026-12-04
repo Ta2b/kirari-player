@@ -27,9 +27,10 @@ struct BuildRequest {
   std::filesystem::path onnx;
   std::string model_id;
   std::string model_sha256;
-  lower::Dims input_shape;  // NCHW de l'entrée d'un modèle à une entrée ; H et W des entrées libres des autres
-  bool fp16 = true;         // false : tous les tenseurs en float
-  bool strict = false;      // la porte stricte (BackendOptions::strict_precision) : un autre artefact
+  lower::Dims
+      input_shape;      // NCHW de l'entrée d'un modèle à une entrée ; H et W des entrées libres des autres
+  bool fp16 = true;     // false : tous les tenseurs en float
+  bool strict = false;  // la porte stricte (BackendOptions::strict_precision) : un autre artefact
 };
 
 using BuildReport = std::function<void(float fraction, const std::string& stage)>;

@@ -294,8 +294,6 @@ std::vector<Entry> make_schema() {
       value("colors", "deep_blacks", A::Live, field(&P::grade_values, &G::shadows), 2),
       value("colors", "lut_contrast", A::Live, field(&P::look_contrast)),
       value("colors", "lut_highlights", A::Live, field(&P::look_highlight)),
-      value("colors", "lights", A::Live, field(&P::grade_values, &G::highlights_rtx), 2),
-      value("colors", "bright_areas", A::Live, field(&P::grade_values, &G::area_rtx), 2),
       // Agrandissement
       value("upscaling", "enabled", A::Reload, field(&C::upscale)),
       value("upscaling", "model", A::Reload, field(&C::model)),
@@ -315,7 +313,6 @@ std::vector<Entry> make_schema() {
       value("interpolation", "steady_pacing", A::Live, field(&C::steady_pacing)),
       named("interpolation", "engine", A::Varies, field(&C::motion_engine), kMotionEngineCount),
       value("interpolation", "rife_model", A::Varies, field(&C::rife_model)),
-      named("interpolation", "precision", A::Varies, field(&C::motion_precision), kPrecisionTierCount),
       value("interpolation", "keep_poses", A::Live, field(&C::keep_poses)),
       value("interpolation", "smooth_held_drawings", A::Reload, field(&C::smooth_drawings)),
       value("interpolation", "steady_slow_pans", A::Reload, field(&C::pan_lock)),

@@ -49,7 +49,6 @@ ChainShape chain_shape(const ChainSettings& settings, const OpenedChain& at) {
 OpenedChain::Loaded loaded_by(const ChainSettings& settings) {
   return {.motion_engine = settings.motion_engine,
           .rife_model = settings.rife_model,
-          .motion_precision = settings.motion_precision,
           .span_order = settings.span_order,
           .rife_fused = settings.rife_fused,
           .drba_fused = settings.drba_fused,
