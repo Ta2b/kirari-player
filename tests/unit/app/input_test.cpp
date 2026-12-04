@@ -97,7 +97,7 @@ TEST_CASE("Touches : core::fixed_key dit exactement les touches lues avant [keys
     CHECK(input_of(down, none.map).has_value() == core::fixed_key(*key));
     if (core::fixed_key(*key)) ++fixed;
   }
-  CHECK(fixed == 15);
+  CHECK(fixed == 16);
 }
 
 }  // namespace kirari::app::play

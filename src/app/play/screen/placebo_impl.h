@@ -185,8 +185,15 @@ struct PlaceboScreen::Impl {
   // L'interface par-dessus la composition ; un refus est écrit au journal une fois, la lecture
   // continue sans elle.
   void draw_ui(const ImDrawData* ui, const pl_frame& target, std::uint64_t serial = 0);
+  // La composition rendue une fois de plus dans une texture hors écran (rgba8, ou rgba16 en PQ), relue.
+  std::expected<std::vector<std::uint8_t>, Refusal> render_offscreen(const pl_frame* image,
+                                                                     const pl_frame& target, OutputSize out,
+                                                                     const ImDrawData* ui, bool pq);
   std::expected<void, Refusal> save_snapshot(const pl_frame* image, const pl_frame& target, OutputSize out,
                                              const ImDrawData* ui, const std::filesystem::path& path);
+  // La capture demandée (screenshot_next), gardée pour take_capture ; un refus est écrit au journal.
+  void take_capture(const pl_frame* image, const pl_frame& target, OutputSize out,
+                    std::span<const pl_overlay> subtitles);
   // L'instantané demandé (--snapshot), numéroté s'il y en a plusieurs ; un refus est écrit au journal.
   void take_snapshot(const pl_frame* image, const pl_frame& target, OutputSize out,
                      const ImDrawData* drawn_ui);
@@ -248,6 +255,8 @@ struct PlaceboScreen::Impl {
   std::optional<std::filesystem::path> snapshot;
   int snapshot_count = 1;  // présentations à écrire, numérotées s'il y en a plusieurs
   int snapshot_index = 0;
+  std::optional<bool> capture_wanted;  // vrai : avec les sous-titres
+  std::optional<ScreenCapture> captured;
   std::optional<render::Grade> grade;  // absent si les hooks ne se lisent pas (dit au journal)
   render::GradeChoice grade_choice;    // posé par set_grade
   // Posé par set_grade_after : le grade qui attend sa première image, et depuis quand.

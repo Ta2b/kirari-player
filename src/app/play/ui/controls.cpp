@@ -14,7 +14,9 @@ namespace {
 
 constexpr std::int64_t kSecondUs = 1'000'000;
 
+// Les fondus de la barre et des messages ; instantanés avec « Réduire les animations ».
 float ramp(std::int64_t elapsed_us) {
+  if (reduced_motion()) return elapsed_us > 0 ? 1.0F : 0.0F;
   return std::clamp(static_cast<float>(elapsed_us) / static_cast<float>(kFadeUs), 0.0F, 1.0F);
 }
 
@@ -236,11 +238,22 @@ bool Controls::fading_in(std::int64_t now_us) const {
 bool Controls::animating(std::int64_t now_us, bool paused) const {
   const float bar = opacity(now_us, paused);
   const float toast = toast_opacity(now_us);
-  return (bar > 0.0F && bar < 1.0F) || toast > 0.0F || fading_in(now_us);
+  const bool morphing = paused_changed_us_ > 0 && now_us - paused_changed_us_ < kMorphUs;
+  return (bar > 0.0F && bar < 1.0F) || toast > 0.0F || fading_in(now_us) || (bar > 0.0F && morphing);
+}
+
+float Controls::play_pause_shape(std::int64_t now_us, bool paused) const {
+  const float settled = paused ? 0.0F : 1.0F;
+  if (paused_changed_us_ <= 0 || reduced_motion()) return settled;
+  const float t =
+      std::clamp(static_cast<float>(now_us - paused_changed_us_) / static_cast<float>(kMorphUs), 0.0F, 1.0F);
+  const float eased = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);  // rapide au départ, doux à l'arrivée
+  return paused ? 1.0F - eased : eased;
 }
 
 bool Controls::needs_frame(std::int64_t now_us, const ControlsView& view, bool input_pending) const {
   if (framed_at_ && now_us - *framed_at_ < kUiFrameUs) return false;
+  if (next_card_.moving(now_us) || skip_pill_.moving(now_us)) return true;
   const bool visible = shown(now_us, view.paused) || toast_opacity(now_us) > 0.0F || fading_in(now_us);
   if (!visible) return drawn_;  // une dernière fois, pour ôter la barre de l'écran
   if (input_pending || !drawn_ || animating(now_us, view.paused) || view.paused != framed_paused_)
@@ -252,6 +265,7 @@ bool Controls::needs_frame(std::int64_t now_us, const ControlsView& view, bool i
 void Controls::framed(std::int64_t now_us, const ControlsView& view, bool drawn) {
   framed_at_ = now_us;
   framed_position_step_ = view.position_us == kNoPts ? -1 : view.position_us / kPositionStepUs;
+  if (view.paused != framed_paused_ && drawn_) paused_changed_us_ = now_us;
   framed_paused_ = view.paused;
   drawn_ = drawn;
 }

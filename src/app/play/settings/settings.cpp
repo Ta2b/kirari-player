@@ -227,6 +227,34 @@ std::string_view label(HdrMode mode) {
   return i18n::tr("Auto (follows the system)");
 }
 
+std::string_view name(AccentColor color) {
+  switch (color) {
+    case AccentColor::Cyan:
+      return "cyan";
+    case AccentColor::Blue:
+      return "blue";
+    case AccentColor::Violet:
+      return "violet";
+    case AccentColor::Sakura:
+      return "sakura";
+  }
+  return "cyan";
+}
+
+std::string_view label(AccentColor color) {
+  switch (color) {
+    case AccentColor::Cyan:
+      return i18n::tr("Cyan");
+    case AccentColor::Blue:
+      return i18n::tr("Blue");
+    case AccentColor::Violet:
+      return i18n::tr("Violet");
+    case AccentColor::Sakura:
+      return i18n::tr("Sakura pink");
+  }
+  return {};
+}
+
 std::string_view name(OledBlack mode) {
   switch (mode) {
     case OledBlack::Auto:
@@ -301,29 +329,10 @@ std::string resolution_text(int height) {
 
 // --- Validation ---
 
-std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
-  if (!valid_factor(factor_of(s))) {
-    return refuse_key(RefusalCode::FieldOutOfRange, "interpolation.rife_model",
-                      std::format(" : {}/{} hors de 0 à {} (entier ou moitié)", s.rife_factor,
-                                  s.rife_factor_den, limits::kRifeFactor.hi));
-  }
-  const std::array<std::expected<void, Refusal>, 8> checks{
-      check("upscaling.work_height", s.work_height, limits::kWorkHeight),
-      check("audio.delay_ms", s.audio_delay_ms, limits::kAudioDelayMs),
-      check("audio.display_latency_ms", s.video_latency_ms, limits::kVideoLatencyMs),
-      check("audio.volume", s.volume, limits::kVolume),
-      check("languages.subtitle_size", s.subtitle_scale, limits::kSubtitleScale),
-      check("upscaling.sharpness", s.sharpness, limits::kSharpness),
-      check("upscaling.film_grain", s.grain, limits::kGrain),
-      check_ui_scale(s.ui_scale),
-  };
-  for (const auto& checked : checks) {
-    if (!checked) return std::unexpected(checked.error());
-  }
-  if (s.auto_cap != 0 && (s.auto_cap < kAutoCapMin || s.auto_cap > kAutoCapMax))
-    return refuse_key(
-        RefusalCode::FieldOutOfRange, "interpolation.fps_limit",
-        std::format(" : {} hors de {} à {} (0 : l'écran)", s.auto_cap, kAutoCapMin, kAutoCapMax));
+namespace {
+
+// Les langues : nombre de préréglages et étiquettes de langue.
+std::expected<void, Refusal> check_language_settings(const PlaySettings& s) {
   if (s.language_presets.size() > limits::kLanguagePresets)
     return refuse_key(
         RefusalCode::FieldOutOfRange, "languages.presets",
@@ -341,6 +350,11 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
     if (auto ok = check_languages("languages.presets", tags(preset.subtitles)); !ok)
       return std::unexpected(ok.error());
   }
+  return {};
+}
+
+// Le grade, la LUT et le HDR : chaque curseur dans ses bornes.
+std::expected<void, Refusal> check_color_settings(const PlaySettings& s) {
   if (s.true_hdr_peak != 0) {
     if (auto peak = check("hdr.peak", s.true_hdr_peak, limits::kTrueHdrPeak); !peak)
       return std::unexpected(peak.error());
@@ -362,10 +376,44 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
     if (auto in = check(field, value, render::grade_limits::kAnimePercent); !in)
       return std::unexpected(in.error());
   }
-  // Un dossier d'installation sans retour à la ligne ni octet nul, d'une longueur de chemin (A22-09).
-  if (s.engines_dir.size() > kMaxEnginesDirBytes ||
-      s.engines_dir.find_first_of(std::string_view("\0\n\r", 3)) != std::string::npos)
-    return refuse_key(RefusalCode::FieldOutOfRange, "video.engines_dir", " : pas un chemin de dossier");
+  return {};
+}
+
+}  // namespace
+
+std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
+  if (!valid_factor(factor_of(s))) {
+    return refuse_key(RefusalCode::FieldOutOfRange, "interpolation.rife_model",
+                      std::format(" : {}/{} hors de 0 à {} (entier ou moitié)", s.rife_factor,
+                                  s.rife_factor_den, limits::kRifeFactor.hi));
+  }
+  const std::array<std::expected<void, Refusal>, 9> checks{
+      check("upscaling.work_height", s.work_height, limits::kWorkHeight),
+      check("audio.delay_ms", s.audio_delay_ms, limits::kAudioDelayMs),
+      check("audio.display_latency_ms", s.video_latency_ms, limits::kVideoLatencyMs),
+      check("audio.volume", s.volume, limits::kVolume),
+      check("languages.subtitle_size", s.subtitle_scale, limits::kSubtitleScale),
+      check("upscaling.sharpness", s.sharpness, limits::kSharpness),
+      check("upscaling.film_grain", s.grain, limits::kGrain),
+      check_ui_scale(s.ui_scale),
+      check("general.auto_skip_delay", s.auto_skip_delay_s, limits::kAutoSkipDelayS),
+  };
+  for (const auto& checked : checks) {
+    if (!checked) return std::unexpected(checked.error());
+  }
+  if (s.auto_cap != 0 && (s.auto_cap < kAutoCapMin || s.auto_cap > kAutoCapMax))
+    return refuse_key(
+        RefusalCode::FieldOutOfRange, "interpolation.fps_limit",
+        std::format(" : {} hors de {} à {} (0 : l'écran)", s.auto_cap, kAutoCapMin, kAutoCapMax));
+  if (auto ok = check_language_settings(s); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_color_settings(s); !ok) return std::unexpected(ok.error());
+  // Un dossier sans retour à la ligne ni octet nul, d'une longueur de chemin (A22-09).
+  for (const auto& [key, dir] : {std::pair{"video.engines_dir", &s.engines_dir},
+                                 std::pair{"general.screenshot_folder", &s.screenshot_dir}}) {
+    if (dir->size() > kMaxEnginesDirBytes ||
+        dir->find_first_of(std::string_view("\0\n\r", 3)) != std::string::npos)
+      return refuse_key(RefusalCode::FieldOutOfRange, key, " : pas un chemin de dossier");
+  }
   if (s.model.find('/') != std::string::npos || s.model.find('\\') != std::string::npos)
     return refuse_key(RefusalCode::FieldOutOfRange, "upscaling.model",
                       std::format(" : « {} » n'est pas un nom de fichier", s.model));
@@ -428,10 +476,21 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.sharpness = wanted.sharpness;
   s.grain = wanted.grain;
   s.autoplay_next = wanted.autoplay_next;
+  s.remaining_time = wanted.remaining_time;
+  s.skip_button = wanted.skip_button;
+  s.auto_skip = wanted.auto_skip;
+  s.auto_skip_delay_s = wanted.auto_skip_delay_s;
+  s.online_themes = wanted.online_themes;
+  s.animethemes = wanted.animethemes;
+  s.screenshot_dir = wanted.screenshot_dir;
+  s.seek_previews = wanted.seek_previews;
   s.update_mode = wanted.update_mode;
   s.update_frequency = wanted.update_frequency;
   s.language = wanted.language;
   s.ui_scale = wanted.ui_scale;
+  s.accent = wanted.accent;
+  s.reduce_motion = wanted.reduce_motion;
+  s.system_hdr = wanted.system_hdr;
   // Le délai d'un autre appareil ne vaut qu'à la réouverture : en direct, le son de l'appareil en cours ne
   // se décale pas, et ce délai ne s'enregistre pas pour lui (C23-01).
   if (wanted.audio_device == running.audio_device) s.audio_delay_ms = wanted.audio_delay_ms;

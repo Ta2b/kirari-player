@@ -11,7 +11,7 @@
 
 namespace kirari::app::play {
 
-inline constexpr int kStatsColumns = 20;
+inline constexpr int kStatsColumns = 21;
 
 // Les noms des colonnes, séparés par des tabulations, terminés par un saut de ligne.
 std::string stats_header();

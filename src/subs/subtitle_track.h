@@ -7,6 +7,7 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -67,6 +68,9 @@ class SubtitleTrack {
   std::expected<void, Refusal> add_packet(const SubtitlePacket& packet);
 
   TrackKind kind() const { return kind_; }
+  // Le décalage, en µs, de now_us au début de la réplique movement crans plus loin (−1 : celle d'avant,
+  // +1 : la suivante) ; rien s'il n'y en a pas (ass_step_sub).
+  std::optional<std::int64_t> step_us(std::int64_t now_us, int movement) const;
   int event_count() const;
   // En-tête « YCbCr Matrix » du script ; None pour une piste texte.
   ScriptMatrix script_matrix() const;

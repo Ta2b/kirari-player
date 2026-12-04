@@ -13,10 +13,12 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/chapters.h"
+#include "app/play/ui/motion.h"
 #include "core/frame.h"
 #include "core/messages.h"
 #include "core/types.h"
@@ -33,6 +35,7 @@ inline constexpr std::int64_t kNoticeMaxUs = 8'000'000;
 inline constexpr std::size_t kNoticesKept = 6;
 inline constexpr std::int64_t kDragSeekUs = 120'000;  // seeks au plus à ce rythme pendant le glissement
 inline constexpr std::int64_t kUiFrameUs = 16'000;    // interface recomposée au plus à ~60 Hz
+inline constexpr std::int64_t kMorphUs = 160'000;     // lecture ⇄ pause : la transformation de l'icône
 inline constexpr std::int64_t kPositionStepUs =
     1'000'000;                             // position affichée : par seconde, comme l'horloge
 inline constexpr float kMaxVolume = 1.5F;  // 150 % ; cmd::SetVolume accepte jusqu'à 2
@@ -97,6 +100,15 @@ class Controls {
   void pointer_left(std::int64_t now_us);
   // Souris sur la barre, menu ouvert ou glissement : la barre reste.
   void set_held(bool held) { held_ = held; }
+  // « Watch credits » : la carte de cet épisode suivant ne revient pas (une autre vidéo l'efface).
+  void dismiss_next(std::string next) { dismissed_next_ = std::move(next); }
+  bool next_dismissed(std::string_view next) const {
+    return !dismissed_next_.empty() && dismissed_next_ == next;
+  }
+  // L'apparition des pièces posées au-dessus de la barre (motion.h) : la carte de l'épisode suivant et
+  // « Skip opening ». Pendant leur course, l'interface se recompose (needs_frame).
+  Appear& next_card_motion() { return next_card_; }
+  Appear& skip_motion() { return skip_pill_; }
   // Écran OLED : la pause ne retient plus la barre au-delà de kPausedHideUs sans activité.
   void set_oled_care(bool on) { oled_care_ = on; }
 
@@ -152,6 +164,8 @@ class Controls {
   // L'interface vient d'être recomposée avec view ; drawn : quelque chose était visible.
   void framed(std::int64_t now_us, const ControlsView& view, bool drawn);
   bool drawn() const { return drawn_; }
+  // L'icône de lecture qui devient pause, et l'inverse, en kMorphUs après le changement : 0 lecture, 1 pause.
+  float play_pause_shape(std::int64_t now_us, bool paused) const;
 
  private:
   bool animating(std::int64_t now_us, bool paused) const;
@@ -162,6 +176,9 @@ class Controls {
   bool left_ = false;                      // souris hors de la fenêtre
   std::int64_t left_at_ = 0;
   bool held_ = false;
+  std::string dismissed_next_;
+  Appear next_card_;
+  Appear skip_pill_;
   bool oled_care_ = false;
   float volume_ = 1.0F;
   bool muted_ = false;
@@ -184,6 +201,8 @@ class Controls {
   std::optional<std::int64_t> framed_at_;
   std::int64_t framed_position_step_ = -1;
   bool framed_paused_ = false;
+  std::int64_t paused_changed_us_ =
+      0;  // le dernier changement de pause vu par framed, pour la transformation
   bool drawn_ = false;
 };
 

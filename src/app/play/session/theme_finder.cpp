@@ -1,0 +1,160 @@
+// Recherche des génériques en fond (theme_finder.h).
+#include "app/play/session/theme_finder.h"
+
+#include <utility>
+
+#include "app/play/session/anilist.h"
+#include "app/play/session/animethemes.h"
+#include "app/play/session/aniskip.h"
+#include "app/play/session/episode_name.h"
+#include "app/play/session/theme_cache.h"
+#include "app/play/session/theme_search.h"
+#include "core/log.h"
+#include "core/utf8_path.h"
+
+namespace kirari::app::play {
+namespace {
+
+std::string span_text(const std::optional<ThemeRange>& range) {
+  if (!range) return "rien";
+  return std::format("{:.1f}–{:.1f} s", static_cast<double>(range->start_us) / 1e6,
+                     static_cast<double>(range->end_us) / 1e6);
+}
+
+}  // namespace
+
+ThemeFinder::ThemeFinder(std::filesystem::path file, std::optional<std::filesystem::path> neighbour,
+                         std::filesystem::path store, ThemeSources sources, std::int64_t duration_us)
+    : file_(std::move(file)), store_(std::move(store)), sources_(sources), duration_us_(duration_us) {
+  thread_ = std::jthread([this, neighbour = std::move(neighbour)](const std::stop_token& stop) mutable {
+    run(stop, std::move(neighbour));
+  });
+}
+
+ThemeFinder::~ThemeFinder() {
+  thread_.request_stop();
+}
+
+std::optional<EpisodeThemes> ThemeFinder::result() {
+  const std::scoped_lock lock(mutex_);
+  return found_;
+}
+
+namespace {
+
+// Ce qui manque à themes pris dans found ; vrai si quelque chose a été ajouté.
+bool fill(EpisodeThemes& themes, const EpisodeThemes& found) {
+  const bool added = (!themes.opening && found.opening) || (!themes.ending && found.ending);
+  if (!themes.opening) themes.opening = found.opening;
+  if (!themes.ending) themes.ending = found.ending;
+  return added;
+}
+
+bool complete(const EpisodeThemes& themes) {
+  return themes.opening && themes.ending;
+}
+
+}  // namespace
+
+// --- Comparaison avec l'épisode voisin ---
+
+std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
+                                                  const std::filesystem::path& neighbour) {
+  auto mine = read_episode_audio(file_, stop, &late_frames_);
+  if (!mine) {
+    log_channel("app")->info("génériques : {}", mine.error().detail);
+    return std::nullopt;
+  }
+  mine_ = *mine;
+  auto theirs = read_episode_audio(neighbour, stop, &late_frames_);
+  if (!theirs) {
+    log_channel("app")->info("génériques : {} ({})", theirs.error().detail,
+                             core::to_utf8(neighbour.filename()));
+    return std::nullopt;
+  }
+  const ThemePair pair = compare_episodes(*mine, *theirs, stop);
+  if (stop.stop_requested()) return std::nullopt;
+  log_channel("app")->info("génériques comparés à {} : opening {}, ending {}",
+                           core::to_utf8(neighbour.filename()), span_text(pair.first.opening),
+                           span_text(pair.first.ending));
+  if (auto kept = remember_neighbour_themes(store_, neighbour, pair.second); !kept)
+    log_channel("app")->warn("génériques : {}", kept.error().detail);
+  return pair.first;
+}
+
+// --- En ligne, pour ce qui manque ---
+
+bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& themes) {
+  const std::optional<EpisodeName> name = file_episode_name(file_);
+  if (!name) {
+    log_channel("app")->info("génériques en ligne : pas de titre ni d'épisode lus dans le nom");
+    return false;
+  }
+  const std::string search = series_search(*name);
+  auto mal = ask_mal_id(search, stop);
+  if (!mal || !*mal) {
+    log_channel("app")->info("génériques en ligne : « {} » {}", search,
+                             mal ? std::string("inconnu d'AniList") : mal.error().detail);
+    return false;
+  }
+  bool added = false;
+  if (sources_.aniskip) {
+    auto asked = ask_aniskip(**mal, name->episode, duration_us_, stop);
+    if (asked) {
+      log_channel("app")->info("AniSkip, {} épisode {} : opening {}, ending {}", search, name->episode,
+                               span_text(asked->opening), span_text(asked->ending));
+      added = fill(themes, *asked);
+    } else {
+      log_channel("app")->info("AniSkip : {}", asked.error().detail);
+    }
+  }
+  if (sources_.animethemes && !complete(themes) && !stop.stop_requested())
+    added = complete_from_animethemes(stop, **mal, name->episode, themes) || added;
+  return added;
+}
+
+bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal_id, int episode,
+                                            EpisodeThemes& themes) {
+  if (!mine_) {
+    auto mine = read_episode_audio(file_, stop, &late_frames_);
+    if (!mine) {
+      log_channel("app")->info("AnimeThemes : {}", mine.error().detail);
+      return false;
+    }
+    mine_ = std::move(*mine);
+  }
+  auto found = ask_animethemes(mal_id, episode, *mine_, store_.parent_path() / "themes-audio", stop);
+  if (!found) {
+    log_channel("app")->info("AnimeThemes : {}", found.error().detail);
+    return false;
+  }
+  log_channel("app")->info("AnimeThemes, épisode {} : opening {}, ending {}", episode,
+                           span_text(found->opening), span_text(found->ending));
+  return fill(themes, *found);
+}
+
+void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem::path> neighbour) {
+  std::optional<EpisodeThemes> themes = cached_themes(store_, file_);
+  bool fresh = false;
+  if (!themes && sources_.compare && neighbour) {
+    themes = compare(stop, *neighbour);
+    fresh = themes.has_value();
+  }
+  const bool online = sources_.aniskip || sources_.animethemes;
+  if (online && duration_us_ > 0 && (!themes || !complete(*themes)) && !stop.stop_requested()) {
+    EpisodeThemes completed = themes.value_or(EpisodeThemes{});
+    // Une réponse vide n'est pas gardée : la base peut l'apprendre plus tard.
+    if (complete_online(stop, completed)) {
+      themes = completed;
+      fresh = true;
+    }
+  }
+  if (!themes || stop.stop_requested()) return;
+  if (fresh)
+    if (auto kept = remember_themes(store_, file_, *themes); !kept)
+      log_channel("app")->warn("génériques : {}", kept.error().detail);
+  const std::scoped_lock lock(mutex_);
+  found_ = themes;
+}
+
+}  // namespace kirari::app::play

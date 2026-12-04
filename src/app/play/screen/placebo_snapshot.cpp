@@ -15,22 +15,14 @@
 
 namespace kirari::app::play {
 
-std::expected<void, Refusal> PlaceboScreen::Impl::save_snapshot(const pl_frame* image, const pl_frame& target,
-                                                                OutputSize out, const ImDrawData* ui_data,
-                                                                const std::filesystem::path& path) {
+// --- Rendu hors écran ---
+
+std::expected<std::vector<std::uint8_t>, Refusal> PlaceboScreen::Impl::render_offscreen(
+    const pl_frame* image, const pl_frame& target, OutputSize out, const ImDrawData* ui_data, bool pq) {
   const pl_gpu gpu = vk->gpu;
   pl_tex_params params{};
   params.w = out.width;
   params.h = out.height;
-  // PQ seulement si l'écran le reçoit ; sinon l'instantané reste en SDR.
-  const bool pq = core::to_utf8(path).ends_with(".pq.ppm") && target.color.transfer == PL_COLOR_TRC_PQ;
-  // Constat 6 de l'audit du grade : le grade chargé est celui du PQ ; rendu en sRGB, l'instantané sort sans
-  // lui (coché ou décoché, le même fichier). Seul .pq.ppm est fidèle : le journal le dit.
-  if (!pq && target.color.transfer == PL_COLOR_TRC_PQ && grade && channel)
-    channel->warn(
-        "instantané {} : sortie HDR10, l'image SDR est sans grade ; un nom en .pq.ppm garde "
-        "l'image gradée telle que l'écran la reçoit",
-        core::to_utf8(path.filename()));
   params.format = pl_find_named_fmt(gpu, pq ? "rgba16" : "rgba8");
   params.renderable = true;
   params.blit_dst = true;
@@ -65,8 +57,29 @@ std::expected<void, Refusal> PlaceboScreen::Impl::save_snapshot(const pl_frame* 
   download.ptr = pixels.data();
   const bool read = rendered && pl_tex_download(gpu, &download);
   pl_tex_destroy(gpu, &tex);
-  if (!rendered) return rendered;
+  if (!rendered) return std::unexpected(std::move(rendered.error()));
   if (!read) return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_tex_download (instantané)"});
+  return pixels;
+}
+
+// --- Instantané de vérification (--snapshot) ---
+
+std::expected<void, Refusal> PlaceboScreen::Impl::save_snapshot(const pl_frame* image, const pl_frame& target,
+                                                                OutputSize out, const ImDrawData* ui_data,
+                                                                const std::filesystem::path& path) {
+  // PQ seulement si l'écran le reçoit ; sinon l'instantané reste en SDR.
+  const bool pq = core::to_utf8(path).ends_with(".pq.ppm") && target.color.transfer == PL_COLOR_TRC_PQ;
+  // Constat 6 de l'audit du grade : le grade chargé est celui du PQ ; rendu en sRGB, l'instantané sort sans
+  // lui (coché ou décoché, le même fichier). Seul .pq.ppm est fidèle : le journal le dit.
+  if (!pq && target.color.transfer == PL_COLOR_TRC_PQ && grade && channel)
+    channel->warn(
+        "instantané {} : sortie HDR10, l'image SDR est sans grade ; un nom en .pq.ppm garde "
+        "l'image gradée telle que l'écran la reçoit",
+        core::to_utf8(path.filename()));
+  auto rendered = render_offscreen(image, target, out, ui_data, pq);
+  if (!rendered) return std::unexpected(std::move(rendered.error()));
+  const std::vector<std::uint8_t>& pixels = *rendered;
+  const std::size_t bytes = pq ? 2 : 1;
   std::ofstream file(path, std::ios::binary);
   file << std::format("P6\n{} {}\n{}\n", out.width, out.height, pq ? 65535 : 255);
   for (std::size_t i = 0; i < pixels.size(); i += 4 * bytes) {
@@ -103,6 +116,29 @@ void PlaceboScreen::Impl::take_snapshot(const pl_frame* image, const pl_frame& t
     return;
   }
   note_snapshot_frame(core::to_utf8(path.filename()));
+}
+
+// --- Capture d'écran (touche s) ---
+
+void PlaceboScreen::Impl::take_capture(const pl_frame* image, const pl_frame& target, OutputSize out,
+                                       std::span<const pl_overlay> subtitles) {
+  if (!capture_wanted) return;
+  const bool with_subtitles = *capture_wanted;
+  capture_wanted.reset();
+  if (image == nullptr) return;  // rien à l'écran
+  // Ce que montre la fenêtre, sans l'interface ni les messages : la vidéo, et ses sous-titres pour « s ».
+  pl_frame shown = target;
+  shown.overlays = with_subtitles ? subtitles.data() : nullptr;
+  shown.num_overlays = with_subtitles ? static_cast<int>(subtitles.size()) : 0;
+  // Le rendu hors écran et sa relecture (pl_tex_download) retiennent cette présentation le temps d'un rendu
+  // de plus et d'une copie de 33 Mo en 4K, une fois par appui : une relecture asynchrone (pl_buf, rendue à un
+  // tour suivant) l'éviterait. Les appuis sont rares, et ScreenshotSaver borne ce qui attend en mémoire.
+  auto pixels = render_offscreen(image, shown, out, nullptr, false);
+  if (!pixels) {
+    channel->warn("capture d'écran : {}", pixels.error().detail);
+    return;
+  }
+  captured = ScreenCapture{.width = out.width, .height = out.height, .rgba = std::move(*pixels)};
 }
 
 namespace {

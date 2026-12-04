@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
+#include "core/text.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
@@ -15,26 +16,20 @@ namespace {
 
 constexpr std::string_view kSpaces = " \t_.-";
 
-std::string_view strip_separators(std::string_view text) {
-  const std::size_t first = text.find_first_not_of(kSpaces);
-  if (first == std::string_view::npos) return {};
-  return text.substr(first, text.find_last_not_of(kSpaces) - first + 1);
-}
-
 // Retire une étiquette fermée en tête ou en queue ; vrai si elle a été retirée.
 bool strip_tag(std::string_view& text) {
   for (const auto& [open, close] : {std::pair{'[', ']'}, std::pair{'(', ')'}}) {
     if (text.size() > 1 && text.front() == open) {
       const std::size_t end = text.find(close);
       if (end != std::string_view::npos) {
-        text = strip_separators(text.substr(end + 1));
+        text = core::trim(text.substr(end + 1), kSpaces);
         return true;
       }
     }
     if (text.size() > 1 && text.back() == close) {
       const std::size_t start = text.rfind(open);
       if (start != std::string_view::npos) {
-        text = strip_separators(text.substr(0, start));
+        text = core::trim(text.substr(0, start), kSpaces);
         return true;
       }
     }
@@ -52,7 +47,7 @@ std::string clock(std::int64_t us) {
 
 std::string recent_title(const std::filesystem::path& file) {
   const std::string stem = core::to_utf8(file.stem());
-  std::string_view text = strip_separators(stem);
+  std::string_view text = core::trim(stem, kSpaces);
   while (strip_tag(text)) {
   }
   if (text.empty()) return stem;
