@@ -188,6 +188,7 @@ PlayerUi::~PlayerUi() {
   if (context_ == nullptr) return;
   logo_.reset();
   previews_.release_texture();
+  next_preview_.release_texture();
   ImGuiIO& io = ImGui::GetIO();
   io.BackendRendererName = nullptr;
   io.BackendPlatformName = nullptr;
@@ -472,6 +473,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     input_pending_ = true;
   }
   if (running_.seek_previews && previews_.take_fresh()) input_pending_ = true;  // une vignette arrivée
+  if (next_preview_.take_fresh()) input_pending_ = true;
   const SkipChoice skip_choice{
       .button = running_.skip_button, .automatic = running_.auto_skip, .delay_s = running_.auto_skip_delay_s};
   const bool offer_due =
@@ -493,6 +495,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   look_.skip_offer = skip_.offer();
   look_.skip_countdown = skip_.countdown();
   look_.previews = running_.seek_previews && previews_.usable() ? &previews_ : nullptr;
+  look_.next_image = next_preview_.tile();
   ControlsView shown = view;
   shown.toast_slot = panel_.toast_slot();
   shown.chain_note = choices_.stage_note;
