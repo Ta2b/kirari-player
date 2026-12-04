@@ -78,6 +78,27 @@ void draw_wizard_step(FirstRunView& view, Wizard& wizard) {
       note(i18n::tr("Kirari is added to \"Open with\" in any case."));
       break;
     }
+    case WizardStep::Motion: {
+      // Le public de l'anime se méfie de l'interpolation (CHANTIER.md, lot 6) : la question est posée, pas
+      // tranchée pour lui ; la réponse règle l'interpolation de chaque préréglage.
+      section(i18n::tr("Smoother motion?"));
+      note(
+          i18n::tr("Kirari can add frames between those of the anime: pans and camera moves get smoother, "
+                   "but the animation no longer has quite its original rhythm."));
+      bool pick = false;
+      radio_note(i18n::tr("Yes, smoother motion"),
+                 i18n::tr("Interpolation follows the quality preset and the screen's refresh rate."),
+                 wizard.smooth_motion, pick);
+      if (pick) wizard.smooth_motion = true;
+      pick = false;
+      radio_note(i18n::tr("No, keep the original rhythm"),
+                 i18n::tr("Frames are shown as drawn. Upscaling and colours are unchanged."),
+                 !wizard.smooth_motion, pick);
+      if (pick) wizard.smooth_motion = false;
+      note(i18n::tr(
+          "Video > Interpolation changes it at any time; Ctrl+I turns it off or on for the current video."));
+      break;
+    }
     case WizardStep::Summary:
       section(i18n::tr("Ready"));
       for (const std::string& line : engines_summary(view.engines)) ImGui::BulletText("%s", line.c_str());

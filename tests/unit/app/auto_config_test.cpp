@@ -413,3 +413,22 @@ TEST_CASE("Ada aux noyaux FP8 : le lecteur stable garde le modèle FP16 du nivea
   ada.calibrated->span_model = "autre.onnx";
   CHECK(apply_preset(with(Preset::Auto), ada, k1080p24).model == "autre.onnx");
 }
+
+TEST_CASE("l'interpolation refusée reste éteinte sous chaque préréglage (lot 6)", "[auto_config]") {
+  PlaySettings s = with(Preset::Auto);
+  s.interpolate = false;
+  const PlaySettings off = with_chain(s, apply_preset(s, Machine{Tier::Ultra, 2160, 165.0}, k1080p24));
+  CHECK(off.rife_factor == 0);
+  CHECK_FALSE(off.rife_auto);
+  CHECK(off.upscale);  // le reste suit toujours la tranche
+  CHECK(off.work_height == applied(Preset::Auto, Tier::Ultra, 2160, 165.0).work_height);
+  s.preset = Preset::Quality;
+  CHECK(apply_preset(s, Machine{Tier::Ultra, 2160, 165.0}, k1080p24).rife_factor == 0);
+  // « Désactivée » au menu garde le préréglage ; un multiplicateur réglé à la main en sort.
+  const PlaySettings on = applied(Preset::Auto, Tier::Ultra, 2160, 165.0);
+  CHECK_FALSE(preset_chain_differs(on, off));
+  PlaySettings fixed = on;
+  fixed.rife_auto = false;
+  fixed.rife_factor = 2;
+  CHECK(preset_chain_differs(on, fixed));
+}

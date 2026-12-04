@@ -18,6 +18,8 @@ std::string_view title(WizardStep step) {
       return i18n::tr("Integration");
     case WizardStep::Engines:
       return i18n::tr("Engine");
+    case WizardStep::Motion:
+      return i18n::tr("Motion");
     case WizardStep::Summary:
       return i18n::tr("Ready");
   }
@@ -29,6 +31,7 @@ std::vector<WizardStep> wizard_steps(const WizardFacts& facts) {
   for (int i = 1; i <= kWizardSteps; ++i) {
     const auto step = static_cast<WizardStep>(i);
     if (step == WizardStep::Engines && !facts.engine_choice) continue;
+    if (step == WizardStep::Motion && !facts.motion_choice) continue;
     steps.push_back(step);
   }
   return steps;
@@ -104,6 +107,9 @@ std::vector<std::string> wizard_summary(const Wizard& wizard) {
       out.push_back(
           i18n::tr("Default video player: asked at the end of the assistant (General > Application)"));
   }
+  if (has(WizardStep::Motion) && !skipped(WizardStep::Motion))
+    out.push_back(wizard.smooth_motion ? i18n::tr("Smoother motion: yes (Video > Interpolation)")
+                                       : i18n::tr("Smoother motion: no (Video > Interpolation)"));
   return out;
 }
 
@@ -135,6 +141,9 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
   if (!skipped(WizardStep::Updates)) {
     settings.update_mode = wizard.update_mode;
   }
+  if (std::ranges::find(wizard.steps, WizardStep::Motion) != wizard.steps.end() &&
+      !skipped(WizardStep::Motion))
+    settings.interpolate = wizard.smooth_motion;
   if (!skipped(WizardStep::Languages)) {
     settings.own_language = wizard.own_language;
     settings.language_version = wizard.language_version;
@@ -150,6 +159,7 @@ void resume_choices(Wizard& wizard, const PlaySettings& saved) {
   wizard.language_version = saved.language_version;
   wizard.language_presets = saved.language_presets;
   wizard.advanced_languages = saved.language_version == LanguageVersion::Custom;
+  wizard.smooth_motion = saved.interpolate;
 }
 
 }  // namespace kirari::app::play

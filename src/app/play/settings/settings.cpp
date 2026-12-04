@@ -395,6 +395,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.preset = wanted.preset;
   s.downscale = wanted.downscale;
   s.rife_auto = wanted.rife_auto;
+  s.interpolate = wanted.interpolate;
   s.auto_cap = wanted.auto_cap;
   s.auto_off = wanted.auto_off;
   if (!wanted.upscale) s.span_precision = wanted.span_precision;  // sans SPAN, rien à recharger

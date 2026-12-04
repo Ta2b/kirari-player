@@ -281,6 +281,11 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   // (follow_calibration).
   if (settings.preset == Preset::Auto && machine.calibrated)
     follow_calibration(out, *machine.calibrated, source);
+  if (!settings.interpolate) {
+    out.rife_auto = false;
+    out.rife_factor = 0;
+    out.rife_factor_den = 1;
+  }
   return out;
 }
 
@@ -300,9 +305,12 @@ bool motion_options_differ(const ChainSettings& a, const ChainSettings& b) {
 }  // namespace
 
 bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b) {
+  // Allumer ou éteindre l'interpolation garde le préréglage : seul le multiplicateur réglé à la main en sort.
+  const bool factor_differs =
+      a.interpolate == b.interpolate && (a.rife_auto != b.rife_auto || a.rife_factor != b.rife_factor ||
+                                         a.rife_factor_den != b.rife_factor_den);
   return a.upscale != b.upscale || a.work_height != b.work_height || a.downscale != b.downscale ||
-         a.model != b.model || a.span_order != b.span_order || a.rife_auto != b.rife_auto ||
-         a.rife_factor != b.rife_factor || a.rife_factor_den != b.rife_factor_den ||
+         a.model != b.model || a.span_order != b.span_order || factor_differs ||
          a.span_precision != b.span_precision || a.restore_lines != b.restore_lines ||
          motion_options_differ(a, b) || a.auto_cap != b.auto_cap;  // C23-06
 }
