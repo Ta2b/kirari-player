@@ -23,7 +23,7 @@ set(KIRARI_DRBA_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Dossier des DistilD
 set(KIRARI_DRBA_IMAGE "" CACHE FILEPATH "Image PPM d'anime pour le test caché [.drba_fused]")
 # Les pièces du module testées seules (backend_parts_test.cpp, B01-09) : compilées ici, le module n'étant pas lié.
 set(kirari_trt_dir "${PROJECT_SOURCE_DIR}/src/gpu/nvidia")
-add_executable(kirari_backend_tensorrt_tests backend_fixture.cpp backend_motion_test.cpp backend_pan_test.cpp backend_parts_test.cpp backend_test.cpp cuda_status_test.cpp drba_fused_test.cpp export_test.cpp frame_stats_test.cpp gmfss_test.cpp
+add_executable(kirari_backend_tensorrt_tests artcnn_native_test.cpp backend_fixture.cpp backend_motion_test.cpp backend_pan_test.cpp backend_parts_test.cpp backend_test.cpp cuda_status_test.cpp drba_fused_test.cpp export_test.cpp frame_stats_test.cpp gmfss_test.cpp
   ingest_chroma_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp span_derive_test.cpp span_fp8_test.cpp tfix_fused_test.cpp warp_lib_test.cpp
   ${kirari_trt_dir}/sched/gpu_timing.cpp ${kirari_trt_dir}/io/host_upload.cpp ${kirari_trt_dir}/trt/activations.cpp)
 target_link_libraries(kirari_backend_tensorrt_tests PRIVATE
@@ -32,6 +32,7 @@ target_compile_definitions(kirari_backend_tensorrt_tests PRIVATE
   KIRARI_BACKEND_TENSORRT="$<TARGET_FILE:kirari_backend_tensorrt>"
   KIRARI_TEST_CACHE_DIR="${CMAKE_CURRENT_BINARY_DIR}/engines"
   KIRARI_SPAN_MODEL="${KIRARI_SPAN_MODEL}"
+  KIRARI_ARTCNN_MODEL_DIR="${PROJECT_SOURCE_DIR}/tools/upscale/models"
   KIRARI_SPAN_FP8_PACKAGE="${KIRARI_SPAN_FP8_PACKAGE}"
   KIRARI_SPAN_FP8_MODEL="${KIRARI_SPAN_FP8_MODEL}"
   KIRARI_SPAN_FP8_IMAGE="${KIRARI_SPAN_FP8_IMAGE}"
