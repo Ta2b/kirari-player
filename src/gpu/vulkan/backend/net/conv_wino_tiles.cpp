@@ -21,13 +21,9 @@ void detail::add_wino_tiles_candidates(std::vector<KernelChoice>& out) {
   std::vector<KernelChoice> added;
   for (const KernelChoice& c : out) {
     const bool packed = c.variant == "winograd_f16p";
-    if ((c.variant != "winograd" && !packed) || c.tuning.size() != 2) continue;
-    const std::uint32_t quads = c.tuning[0];
-    for (const std::uint32_t tiles : {2U, 4U}) {
-      if (tiles * quads > kWinogradTilesMax) continue;
-      added.push_back({.variant = std::string(packed ? kWinogradTilesPacked : kWinogradTiles),
-                       .tuning = {quads, c.tuning[1], tiles}});
-    }
+    if ((c.variant != "winograd" && !packed) || c.tuning.size() != 2 || c.tuning[0] != 1) continue;
+    added.push_back({.variant = std::string(packed ? kWinogradTilesPacked : kWinogradTiles),
+                     .tuning = {1, c.tuning[1], kWinogradTilesProposed}});
   }
   out.insert(out.end(), added.begin(), added.end());
 }

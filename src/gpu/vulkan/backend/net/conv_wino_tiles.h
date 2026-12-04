@@ -18,13 +18,17 @@ namespace kirari::gpu::vk::net::detail {
 
 inline constexpr std::string_view kWinogradTiles = "winograd_tiles";             // float
 inline constexpr std::string_view kWinogradTilesPacked = "winograd_tiles_f16p";  // fp16 empaqueté
+// quads × WT au plus : les sommes de 16 × 4 × quads × WT floats tiennent en registres.
 inline constexpr std::uint32_t kWinogradTilesMax = 4;
+// WT proposé, à un quad seulement : sous lavapipe, un quad et WT 4 ou deux quads et WT 2 étaient trois à
+// cinq fois plus lents que winograd (les sommes débordent des registres), un quad et WT 2 aussi rapide ou
+// plus.
+inline constexpr std::uint32_t kWinogradTilesProposed = 2;
 
 // La variante winograd de même calcul (« winograd » ou « winograd_f16p »), rien pour une autre variante.
 std::optional<std::string_view> wino_tiles_base(std::string_view variant);
 
-// Derrière chaque candidat winograd {quads, groupe} de out : {quads, groupe, WT}, WT 2 et, à un quad, 4 (au
-// delà, les sommes ne tiendraient plus en registres).
+// Derrière chaque candidat winograd {1, groupe} de out : {1, groupe, kWinogradTilesProposed}.
 void add_wino_tiles_candidates(std::vector<KernelChoice>& out);
 
 }  // namespace kirari::gpu::vk::net::detail
