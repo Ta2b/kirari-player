@@ -39,4 +39,4 @@ dépôt des sources est public. Ses données étaient rangées sur deux niveaux 
 - Le logo est « Kirari Lumière » (décembre 2026) : l'illustration sur une carte carrée, liseré rouge en haut à
   droite, étalonnage éclatant ; il remplit tout le carré pour rester lisible dans la barre des tâches. Sa source est
   `tools/release/logo/kirari-lumiere.png`, appelée par `kirari.svg` ; `node tools/release/logo/render.mjs` en refait
-  `kirari.ico` et `kirari.png`. Il a remplacé « Étincelle » (le bouton lecture et l'éclat kirari, novembre 2026).
+  `kirari.ico` et `kirari.png`, avec `kirari-petit.svg` (la carte recadrée sur les yeux) jusqu'à 32 px. Il a remplacé « Étincelle » (le bouton lecture et l'éclat kirari, novembre 2026).
