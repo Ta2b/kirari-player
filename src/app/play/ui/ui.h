@@ -178,6 +178,7 @@ class PlayerUi {
   // l'horodatage de SDL : l'attente dans la file d'événements compte (lot 0, colonne input_us de --stats).
   std::int64_t input_at_us_ = 0;
   void note_input(const SDL_Event& event, std::int64_t now_us);
+  void handle_wheel(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions);
   std::int64_t last_busy_frame_us_ = 0;  // la dernière image demandée par une tâche du panneau
   struct Click {
     int button = 0;
