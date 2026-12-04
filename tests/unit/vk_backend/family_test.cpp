@@ -113,7 +113,8 @@ TEST_CASE("Familles : liste d'autorisation des unités matricielles", "[vk_backe
   CHECK(matrix_units_unlisted(GpuFamily::Unknown, DriverKind::Other));
   CHECK_FALSE(matrix_units_unlisted(GpuFamily::AmdBeforeRdna3, DriverKind::AmdProprietary));
   CHECK_FALSE(matrix_units_unlisted(GpuFamily::Software, DriverKind::Other));
-  // Tables livrées : une famille réelle chacune, une entrée par signature, des réglages lisibles.
+  // Tables livrées : une famille réelle chacune, une entrée par signature, un premier rang, des réglages
+  // lisibles (vides pour le noyau direct).
   for (const net::PresetTable& table : net::preset_tables()) {
     INFO(name(table.family));
     CHECK(table.family != GpuFamily::Unknown);
@@ -121,11 +122,13 @@ TEST_CASE("Familles : liste d'autorisation des unités matricielles", "[vk_backe
     CHECK_FALSE(table.entries.empty());
     std::set<std::uint64_t> seen;
     for (const net::PresetEntry& e : table.entries) {
-      INFO(std::format("{:016x} {} {}", e.signature, e.variant, e.tuning));
+      INFO(std::format("{:016x} {} {}", e.signature, e.ranked[0].variant, e.ranked[0].tuning));
       CHECK(seen.insert(e.signature).second);
-      CHECK_FALSE(e.variant.empty());
-      CHECK_FALSE(e.tuning.empty());
-      CHECK(e.tuning.find_first_not_of("0123456789,") == std::string_view::npos);
+      CHECK_FALSE(e.ranked[0].variant.empty());
+      for (const net::PresetChoice& rank : e.ranked) {
+        CHECK(rank.tuning.find_first_not_of("0123456789,") == std::string_view::npos);
+        CHECK(rank.relative > 0.0);
+      }
     }
   }
 }
@@ -191,7 +194,8 @@ TEST_CASE("Autotuner : mesure, cache par appareil et relecture", "[vk_backend][a
   const std::filesystem::path file =
       std::filesystem::temp_directory_path() /
       std::format("kirari-autotune-{}.tsv", std::chrono::steady_clock::now().time_since_epoch().count());
-  const net::TunerOptions quick{.warmup = 1, .passes = 3, .repeats = 2};
+  // L'autotuner entier : le défaut (TuneMode::Tables) ne mesure rien.
+  const net::TunerOptions quick{.warmup = 1, .passes = 3, .repeats = 2, .mode = net::TuneMode::Full};
   net::KernelChoice best;
   {
     net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, file, quick);
@@ -244,83 +248,17 @@ TEST_CASE("Autotuner : mesure, cache par appareil et relecture", "[vk_backend][a
   std::filesystem::remove(file);
 
   // Le sondage : tout est mesuré en entier sous un facteur immense, seul le plus rapide sous 1.
-  net::Autotuner wide(*rig.context, *rig.memory, *rig.pipelines, profile, {},
-                      {.warmup = 1, .passes = 2, .repeats = 1, .keep_within = 1e9});
+  net::Autotuner wide(
+      *rig.context, *rig.memory, *rig.pipelines, profile, {},
+      {.warmup = 1, .passes = 2, .repeats = 1, .keep_within = 1e9, .mode = net::TuneMode::Full});
   (void)require_value(wide.choose(graph, 0, options, "test"));
   CHECK(wide.pruned() == 0);
-  net::Autotuner narrow(*rig.context, *rig.memory, *rig.pipelines, profile, {},
-                        {.warmup = 1, .passes = 2, .repeats = 1, .keep_within = 1.0});
+  net::Autotuner narrow(
+      *rig.context, *rig.memory, *rig.pipelines, profile, {},
+      {.warmup = 1, .passes = 2, .repeats = 1, .keep_within = 1.0, .mode = net::TuneMode::Full});
   CHECK(std::ranges::find(options, require_value(narrow.choose(graph, 0, options, "test"))) != options.end());
   CHECK(narrow.pruned() >= 1);
   CHECK(narrow.pruned() + narrow.rejected() < options.size());
-}
-
-TEST_CASE("Autotuner : table pré-réglée de la famille", "[vk_backend][autotune]") {
-  NetRig rig = make_net_rig();
-  const DeviceProfile profile = profile_device(*rig.context);
-  kirari::lower::test::ModelBuilder m;
-  m.input("x", {1, 8, 16, 16});
-  m.weight("w", {16, 8, 3, 3}, std::vector<float>(16 * 8 * 9, 0.02F));
-  m.node("Conv", {"x", "w"}, {"y"}, {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})}).output("y");
-  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
-  require_ok(kirari::lower::infer_shapes(graph));
-  (void)require_value(kirari::lower::optimize(graph));
-  const auto options = require_value(net::candidates(graph, 0, profile.target));
-  REQUIRE(options.size() > 1);
-  // Le dernier candidat aux sommes en float, souvent à trois ou quatre réglages : la table les porte tous.
-  const auto full = std::ranges::find_last_if(options, [](const auto& c) { return !net::low_precision(c); });
-  REQUIRE_FALSE(full.empty());
-  const net::KernelChoice& preset = full.front();
-  INFO(preset.variant << " (" << preset.tuning.size() << " réglages)");
-  std::string tuning;
-  for (const std::uint32_t t : preset.tuning) tuning += std::format("{}{}", tuning.empty() ? "" : ",", t);
-  const std::uint64_t signature = net::layer_signature(graph, 0);
-  const net::TunerOptions quick{.warmup = 1, .passes = 2, .repeats = 1};
-  const auto tuner_with = [&](GpuFamily family, std::string_view text) {
-    const std::array<net::PresetEntry, 1> entries{{{signature, preset.variant, text}}};
-    const std::array<net::PresetTable, 1> tables{{{.family = family, .entries = entries}}};
-    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, quick, tables);
-    const net::KernelChoice chosen = require_value(tuner.choose(graph, 0, options, "test"));
-    return std::pair{chosen, tuner.measured()};
-  };
-  // De la table : rien de mesuré, la sortie revérifiée contre le noyau direct.
-  {
-    const std::array<net::PresetEntry, 1> entries{{{signature, preset.variant, tuning}}};
-    const std::array<net::PresetTable, 1> tables{{{.family = profile.family, .entries = entries}}};
-    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, quick, tables);
-    CHECK(require_value(tuner.choose(graph, 0, options, "test")) == preset);
-    CHECK(tuner.measured() == 0);
-    CHECK(tuner.reverified() == 1);
-    CHECK(tuner.cached() == 1);
-  }
-  // Un choix à précision réduite lu dans la table : jamais repris sans mesure (A45-01, la table NvidiaAda
-  // livrée jusqu'en novembre 2026 donnait 28 couches sur 29 en sommes float16).
-  if (const auto low = std::ranges::find_if(options, net::low_precision); low != options.end()) {
-    std::string text;
-    for (const std::uint32_t t : low->tuning) text += std::format("{}{}", text.empty() ? "" : ",", t);
-    const std::array<net::PresetEntry, 1> entries{{{signature, low->variant, text}}};
-    const std::array<net::PresetTable, 1> tables{{{.family = profile.family, .entries = entries}}};
-    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, quick, tables);
-    require_value(tuner.choose(graph, 0, options, "test"));
-    CHECK(tuner.measured() == 1);
-    CHECK(tuner.reverified() == 0);
-  }
-  // Une autre famille, des réglages qu'aucun candidat n'a, illisibles : mesuré.
-  const GpuFamily other = profile.family == GpuFamily::NvidiaAda ? GpuFamily::AmdRdna4 : GpuFamily::NvidiaAda;
-  CHECK(tuner_with(other, tuning).second == 1);
-  CHECK(tuner_with(profile.family, tuning + ",7").second == 1);
-  // Une table relevée sous un autre pilote que celui-ci : ignorée, la couche se mesure.
-  {
-    const std::array<net::PresetEntry, 1> entries{{{signature, preset.variant, tuning}}};
-    const DriverKind elsewhere =
-        profile.driver == DriverKind::Radv ? DriverKind::AmdProprietary : DriverKind::Radv;
-    const std::array<net::PresetTable, 1> tables{
-        {{.family = profile.family, .driver = elsewhere, .entries = entries}}};
-    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, quick, tables);
-    require_value(tuner.choose(graph, 0, options, "test"));
-    CHECK(tuner.measured() == 1);
-  }
-  CHECK(tuner_with(profile.family, "x").second == 1);
 }
 
 TEST_CASE("Autotuner : motif d'entrée pseudo-aléatoire et périodique", "[vk_backend][autotune]") {

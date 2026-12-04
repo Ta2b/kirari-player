@@ -33,8 +33,10 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      le natif dépasse TensorRT partout où il ne le fait pas encore (petits blocs de RIFE, DistilDRBA en 720p :
      1,0–1,1 ms contre 0,8 ms) ; ArtCNN natif ; SPAN natif sur Turing (RTX 2070 Super de Tatoub, mesurable) et
      Ampere (déduit) ; SPAN INT8 retiré ; sous Vulkan, plus de mesures de l'autotuner au chargement : tables
-     pré-réglées par famille (`tune/presets.cpp`, vides aujourd'hui) relevées sur les cartes de Tatoub, choix par
-     défaut ailleurs, l'autotuner seulement sur demande, devenu un banc qui remplit ces tables (choix par couche,
+     pré-réglées par famille (`tune/presets.h` : trois rangs par couche, famille × pilote × candidats ×
+     abaissement, voisine déduite pour Ampere, Blackwell et RDNA 3/4 ; mode sans mesure par défaut,
+     `TuneMode`, et liste courte ; `tune/presets.cpp` encore vide) à relever sur les cartes de Tatoub,
+     l'autotuner seulement sur demande (`TuneMode::Full`, que le lecteur ne sait pas encore demander), devenu un banc qui remplit ces tables (choix par couche,
      puis les meilleures combinaisons de bout en bout) ; la garde de release refuse une
      version stable (ni bêta ni RC) dont les tables sont d'une version d'abaissement antérieure, sans test en
      CI (on les remesure sur les cartes de Tatoub) ; la méthode du réglage et du calibrage suit l'étude « Réglage automatique » (fichiers du projet,

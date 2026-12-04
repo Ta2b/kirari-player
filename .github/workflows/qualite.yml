@@ -31,6 +31,8 @@ jobs:
         run: python -I tools/bench/qualite/test_banc.py
       - name: Tests des outils (portes, seuils, modèles)
         run: python -I tools/common/test_outils.py
+      - name: Tests des tables pré-réglées Vulkan
+        run: python -I tools/vk/test_presets_from_cache.py
       - name: Auto-tests des outils (bancs, grade, émetteurs, portes HDR)
         # C46-16 : seul petits_gpu tournait (rules.yml) ; les autres auto-tests ne tournaient nulle part.
         run: |
