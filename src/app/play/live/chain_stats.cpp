@@ -37,7 +37,7 @@ std::vector<EngineBadge> engine_badges(const std::filesystem::path& cache_dir,
     const bool is_rife = lower_file.find("rife") != std::string::npos;
     // C08-09 : DistilDRBA (entier, mouvement ou fusionné) n'est pas un SPAN.
     const bool is_drba = lower_file.find("distil_drba") != std::string::npos;
-    SpanVariantKind variant_kind = SpanVariantKind::Fp16Cutlass;
+    SpanVariantKind variant_kind = SpanVariantKind::Fp16Native;
     const std::optional<std::string> source = span_variant_source(file, &variant_kind);
     const bool loaded =
         std::ranges::any_of(loaded_engines, [&](const LoadedEngine& e) { return built_from(e, past); });

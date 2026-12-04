@@ -534,7 +534,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     const BenchResult* explored = bench_here && !file_options.bench_level ? &*measured_tier : nullptr;
     const auto machine_now = [&] {
       return machine_of(
-          (*screen)->window(), tier, explored, host,
+          (*screen)->window(), tier, explored,
           file_options.bench_level ? std::nullopt : calibrated_chain(settings_path.parent_path(), host));
     };
     chosen = with_chain(chosen, apply_preset(chosen, machine_now(), source));
@@ -651,12 +651,6 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         result = std::unexpected(std::move(outcome.error()));
         break;
       }
-      // La préparation SPAN peut finir pendant la fermeture de chaîne, avant un export ou un changement de
-      // moteur.
-      if (auto lost = span_device_loss(*player.span_job.note)) {
-        result = std::unexpected(std::move(*lost));
-        break;
-      }
       if (!*outcome) break;
       if (const std::optional<EngineChange>& request = (*outcome)->engines) {
         auto handled = handle_engine_change(player, *request);
@@ -703,11 +697,6 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       player.unsaved = settings;  // écrits quand la chaîne rouverte est ouverte (run_chain)
       log->info("réouverture à {}", format_position(start_us));
     }
-    // Jointure du destructeur avancée : un DeviceLost de la préparation SPAN en arrière-plan ne se perd pas.
-    stop_and_wait(*player.span_job.note);
-    if (auto lost = span_device_loss(*player.span_job.note);
-        lost && (result || result.error().code != RefusalCode::DeviceLost))
-      result = std::unexpected(std::move(*lost));
     // Une vidéo choisie à l'accueil qui échoue y ramène avec la raison, plutôt que de fermer le
     // lecteur ; lancé sur un fichier, l'échec reste celui du programme (code de sortie, message).
     std::string failed;

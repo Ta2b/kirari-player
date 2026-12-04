@@ -26,8 +26,7 @@ struct PlayerPaths;
 
 // La machine vue de l'écran où est la fenêtre : à l'ouverture, et quand elle change d'écran (B29-01).
 // explored : l'exploration du banc quand elle vaut pour cette carte ; calibrated : la calibration de l'écran.
-// host : la carte et son moteur, d'où Machine::span_fp8 (span_fp8_default).
-Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored, const CalibrationHost& host,
+Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
                    std::optional<CalibratedChain> calibrated);
 // A31-02 : la relance après une perte du GPU, sauf une seconde dans la minute.
 bool relaunch_allowed(bool lost_recently, std::int64_t launched_s);

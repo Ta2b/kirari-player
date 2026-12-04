@@ -31,11 +31,10 @@ constexpr std::array kRows{
     GenerationRow{.generation = NvidiaGeneration::Ada,
                   .name = "Ada (RTX 40, RTX Ada)",
                   .archs = kAda,
-                  .span_fp8 = true,
                   .span_native = true,
                   .gmflow_fast = true,
                   .measured = "RTX 4070 Ti : SPAN natif 9,3 ms en 1080p, mélanges natifs fixés (RIFE, GMFSS, "
-                              "TemporalFix, DistilDRBA), GMFlow rapide −10 %, FP8 de SPAN",
+                              "TemporalFix, DistilDRBA), GMFlow rapide −10 %",
                   .deduced = "les autres cartes Ada, à l'échelle de leur débit (data/gpu_tiers.toml)"},
     GenerationRow{.generation = NvidiaGeneration::Hopper,
                   .name = "Hopper (H100, H200)",

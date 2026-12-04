@@ -40,7 +40,6 @@ constexpr std::array kSystemPages{
     Entry{"Below the playback output, libplacebo scales down with its best filter (EWA Lanczos).",
           "Sous la sortie de la lecture, libplacebo réduit avec son meilleur filtre (EWA Lanczos)."},
     Entry{"Built engines", "Moteurs construits"},
-    Entry{"Cancel##span_prepare", "Annuler##span_prepare"},
     Entry{"Check now", "Vérifier maintenant"},
     Entry{"Choose the output file.", "Choisissez le fichier exporté."},
     Entry{"Codec", "Codec"},
@@ -94,9 +93,7 @@ constexpr std::array kSystemPages{
     Entry{"Open a video: the export uses its settings and is named next to it.",
           "Ouvrez une vidéo : l'export reprend ses réglages et se nomme à côté d'elle."},
     Entry{"Playback output · {}x{}", "Sortie de la lecture · {}x{}"},
-    Entry{"Prepare again for this video", "Refaire la préparation pour cette vidéo"},
     Entry{"Remove from \"Open with\"", "Retirer de « Ouvrir avec »"},
-    Entry{"SPAN Performance mode (FP8)", "Mode Performance de SPAN (FP8)"},
     Entry{"Same engines and settings as playback, with no skipped frame.",
           "Mêmes moteurs et réglages qu'à la lecture, sans image sautée."},
     Entry{"HDR anime grade", "Étalonnage HDR anime"},
@@ -134,10 +131,6 @@ constexpr std::array kSystemPages{
     Entry{"Videos (mkv, mp4, webm, avi, mov…) open in Kirari from the file manager.",
           "Les vidéos (mkv, mp4, webm, avi, mov…) s'ouvrent dans Kirari depuis le gestionnaire de fichiers."},
     Entry{"Weekly", "Chaque semaine"},
-    Entry{"With SPAN's Performance precision, the player prepares this mode by itself for the open video "
-          "(about a minute, FP16 meanwhile). Redo it by hand here.",
-          "Avec la précision Performance de SPAN, le lecteur prépare ce mode seul pour la vidéo ouverte "
-          "(environ une minute, en FP16 entre-temps). Refaites-le à la main ici."},
     Entry{"Working…", "En cours…"},
     Entry{"Cached", "En cache"},
     Entry{"Loaded", "Chargé"},

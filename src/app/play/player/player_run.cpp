@@ -27,8 +27,6 @@
 #include "app/play/engines/engine_build.h"
 #include "app/play/engines/engine_install.h"
 #include "app/play/engines/engine_switch.h"
-#include "app/play/engines/span_auto.h"
-#include "app/play/engines/span_derive.h"
 #include "app/play/engines/span_variants.h"
 #include "app/play/export/export_run.h"
 #include "app/play/i18n/i18n.h"
@@ -214,7 +212,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const auto log = log_channel("app");
   // B31-03 : une perte du GPU pendant la préparation relance au départ demandé, pas à 0:00.
   p.stop_at(start_us, start_paused);
-  if (auto lost = span_device_loss(*p.span_job.note)) return std::unexpected(std::move(*lost));
   std::vector<std::string> unavailable;
   settings = within_engines(settings, p.engines, unavailable);
   for (const std::string& line : unavailable) log->warn("{}", line);
@@ -379,10 +376,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   log->info("{}", session_config.output);
   Session session(std::move(session_config), (*pipeline)->stages(), out, (*pipeline)->clock());
   if (start_paused) session.command(cmd::Pause{});
-  // Pas de préparation de FP8 en lecture stable, même en présence d'un ancien reçu de dérivation.
-  const SpanPrepare span_prepare;
   p.ui.set_tracks((*pipeline)->tracks());
-  SettingsChoices choices = chain_choices(p, c, span_prepare, auto_peak, source_hdr);
+  SettingsChoices choices = chain_choices(p, c, auto_peak, source_hdr);
   fill_host_choices(choices, p.screen, p.paths, p.catalog, p.settings_path.parent_path());
   p.ui.set_settings(settings, choices, &p.catalog);
   Chain chain{.session = session,
@@ -582,24 +577,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     // L'écran de la fenêtre peut changer (déplacement, mode d'affichage) : on relit sa cadence.
     if (host_now_us() - display_polled_at >= kDisplayPollUs || out.vrr_changed()) {  // 6.10 : sans attendre
       display_polled_at = host_now_us();
-      // Même sans le modèle SPAN, une préparation en arrière-plan peut partager le contexte perdu.
-      if (auto lost = span_device_loss(*p.span_job.note)) {
-        failure = std::move(*lost);
-        break;
-      }
-      // Le mode Performance de SPAN se prépare tout seul (span_auto.h), pris à la vidéo suivante (P3.24).
-      if (!p.options.file.empty() && c.model &&
-          !p.options.bench_out) {  // le bench ne valide pas sur son clip
-        const SpanAutoTick span =
-            tick_span_auto(chain.running.span_precision, span_prepare, p.span_job,
-                           prepare::utf8_path(c.model->path) + "|" + prepare::utf8_path(p.options.file),
-                           chain.running.preset != Preset::Custom);
-        if (span.device_lost) {
-          failure = *span.device_lost;
-          break;
-        }
-        if (span.notify) p.ui.controls().notify(*span.notify, host_now_us());
-      }
       // L'écran change (éteint, autre sortie, nouveau mode) : sa fréquence, son VRR et son état sont relus,
       // hors du thread qui présente (display_follow.h).
       follow.poll();
@@ -687,9 +664,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   for (const std::string& refusal : session.refusals()) log->warn("{}", refusal);
   // Un étage arrêté sur un refus fatal : un échec, jamais une fin d'épisode (pas d'épisode suivant).
   if (!failure && session.failure()) failure = *session.failure();
-  if (auto lost = span_device_loss(*p.span_job.note);
-      lost && (!failure || failure->code != RefusalCode::DeviceLost))
-    failure = std::move(*lost);
   if (failure && p.options.bench_out)
     tell_bench_parent(
         {.event = "refusal", .code = std::string(name(failure->code)), .detail = failure->detail});

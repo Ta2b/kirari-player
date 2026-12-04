@@ -59,8 +59,7 @@ struct SettingsChoices {
   bool display_oled = false;        // l'EDID dit OLED (vrai noir, soin de la barre)
   bool window_fullscreen = false;   // KDE n'arme le VRR qu'en plein écran
   bool rife_available = false;      // une interpolation possible : RIFE, DistilDRBA
-  // Les crans de précision (precision.h) que le poste rend : Équilibre toujours ; Performance (FP8) et
-  // Qualité (FP32) selon les graphes installés.
+  // Les crans de précision (precision.h) que le poste rend : Équilibre toujours ; Qualité selon le moteur.
   TierSupport span_tiers;              // pour le modèle SPAN en cours (span_variants.h)
   bool distil_drba_available = false;  // le graphe de DistilDRBA
   bool gmfss_available = false;        // les deux graphes de GMFSS union, sur un moteur qui les fait tourner
@@ -104,7 +103,6 @@ struct SettingsChoices {
   int explored_work_height = 0;
   std::string explored_rife_model;
   std::string gpu_name;           // la carte
-  bool span_fp8 = false;          // span_fp8_default : le b8f64 en FP8 par défaut (Machine::span_fp8)
   std::vector<std::string> gpus;  // toutes les cartes du système : le choix n'est montré qu'à partir de deux
   struct AudioOut {
     std::string name;
@@ -116,11 +114,6 @@ struct SettingsChoices {
   std::string engines_dir_free;           // la place libre à l'endroit choisi, « 2,1 Go »
   bool default_player_is_kirari = false;  // Kirari est déjà le lecteur des vidéos (xdg-mime, Linux)
   PlayerPlace place;  // l'exécutable et le dossier de l'utilisateur (Général > Application)
-  // Le mode Performance de SPAN (span_derive.h) : ce que la vidéo ouverte permet, pourquoi il est impossible
-  // ici (vide : possible) et la tâche que la boucle du lecteur partage avec le panneau (span_auto.h ; vide :
-  // celle du panneau seul).
-  SpanPrepare span_prepare;
-  std::shared_ptr<PrepareNote> span_job;
   // Les étages que la chaîne joue sans eux, ou à un autre cran, et pourquoi (stage_fallback.h) : la page
   // Vidéo > Général l'affiche avec « Réessayer ». Vide : la chaîne demandée tourne.
   std::string stage_note;
@@ -235,7 +228,6 @@ class SettingsPanel {
   float wheel_ = 0.0F;       // la molette cumulée sur l'arbre (une page par geste, B23-10)
   float wheel_idle_s_ = 0.0F;
   bool wheel_locked_ = false;
-  bool span_job_pending_ = false;  // la préparation de la boucle tournait à la dernière image (C23-10)
   int page_ = 2;        // l'onglet affiché (settings_panel.cpp : kPages) ; Vidéo > Général à l'ouverture
   int select_tab_ = 2;  // l'onglet que la rangée doit sélectionner à l'image suivante ; -1 : celui du clic
   float alpha_ = 1.0F;  // l'opacité du panneau : il s'efface pendant qu'on tient un curseur en direct
@@ -252,7 +244,6 @@ class SettingsPanel {
   SystemNote system_;                           // le lecteur par défaut : sa dernière action
   UpdateNote updates_;                    // Général > Application : la vérification en cours ou son résultat
   std::unique_ptr<MachineNote> machine_;  // Vidéo > Général : les résultats de la calibration
-  PrepareNote prepare_;  // « Préparer le mode Performance » : la tâche en cours ou son résultat
 };
 
 }  // namespace kirari::app::play
