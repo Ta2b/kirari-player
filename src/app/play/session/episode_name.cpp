@@ -135,13 +135,28 @@ std::string title_of(const std::vector<std::string>& words, std::size_t end, int
   return title;
 }
 
+// Un film : pas de numéro d'épisode, mais une année après au moins un mot de titre ; le titre s'arrête là.
+std::optional<EpisodeName> film_name(const std::vector<std::string>& words) {
+  for (std::size_t i = 1; i < words.size(); ++i) {
+    const bool year = words[i].size() == 4 && (words[i].starts_with("19") || words[i].starts_with("20")) &&
+                      std::ranges::all_of(words[i], digit);
+    if (!year) continue;
+    int season = 0;
+    std::string title = title_of(words, i, season);
+    if (title.empty()) return std::nullopt;
+    return EpisodeName{.title = std::move(title), .season = season, .episode = 1, .film = true};
+  }
+  return std::nullopt;
+}
+
 }  // namespace
 
 std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder) {
   const std::vector<std::string> words = words_of(stem);
   std::optional<Found> found = marked_episode(words);
   if (!found) found = bare_episode(words);
-  if (!found || found->episode < 1) return std::nullopt;
+  if (!found) return film_name(words);
+  if (found->episode < 1) return std::nullopt;
   EpisodeName name{.season = found->season, .episode = found->episode};
   name.title = title_of(words, found->at, name.season);
   if (name.title.empty()) {
