@@ -9,6 +9,7 @@
 #include <iterator>
 
 #include "core/utf8_path.h"
+#include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "prepare/drba_split.h"
@@ -55,7 +56,12 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
                                         std::format("DistilDRBA fusionné {}/{} : {}", i + 1, count, stage));
                       },
                   .stop = progress.stop};
-    auto built = build(piece, ShapeSet{.min = input, .opt = input, .max = input}, part);
+    auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
+    if (!request) return std::unexpected(std::move(request.error()));
+    // Comme le RIFE fusionné (nets/rife/backend.cpp) et le DistilDRBA natif CUDA : FP16 et sommes en float,
+    // porte stricte quel que soit le réglage « Vitesse avant précision ».
+    request->strict = true;
+    auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
     key.artifacts.push_back(core::to_utf8(built->path));
   }
