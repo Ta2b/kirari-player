@@ -73,6 +73,7 @@ layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
 layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
 KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
+layout(std430, binding = 5) writeonly buffer DestinationQ { f16vec4 v[]; } dst_q;  // quatre float16
 
 void main() {
   const TDesc xd = TDesc(N, CIN, HIN, WIN, LX, CXP);
@@ -213,16 +214,27 @@ void main() {
         for (uint w = 0u; w < 2u; ++w) {
           const uint ox = ox0 + 2u * t + w;
           if (ox >= WOUT) break;
+          // Quatre canaux float16 contigus en Nhwc16 : une écriture de 8 octets au lieu de quatre de 2 (les
+          // lignes de 16 octets des épilogues CUDA), mêmes arrondis que to_half.
+          const uint c4 = blk * 4u * QUADS + 4u * q;
+          const bool packed_store = TY == 1u && LY == 1u && SPACE <= 1u && c4 + 3u < COUT;
+          vec4 o4 = vec4(0.0);
           for (uint k = 0u; k < 4u; ++k) {
-            const uint co = blk * 4u * QUADS + 4u * q + k;
+            const uint co = c4 + k;
             if (co >= COUT) continue;
             float v = y[u * 2u + w][k] + bias.v[co];
             if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
             v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
             // Porte de SPAN : sortie de la forme de x, lue au même élément.
             if (RESIDUAL == 2u) v *= KIRARI_LOAD(src, TX, t_index(xd, n, co, oy, ox)) + KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
-            KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), v)
+            if (packed_store) {
+              o4[k] = v;
+            } else {
+              KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), v)
+            }
           }
+          // to_half par composante : plafonné au plus grand float16 fini, un NaN reste un NaN.
+          if (packed_store) dst_q.v[t_index(yd, n, c4, oy, ox) / 4u] = f16vec4(mix(clamp(o4, vec4(-65504.0), vec4(65504.0)), o4, isnan(o4)));
         }
       }
     }

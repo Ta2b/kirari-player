@@ -243,11 +243,11 @@ bool winograd_eligible(const lower::Graph& graph, const lower::Node& node, const
 // Winograd à plusieurs tuiles par invocation (net/conv_wino_tiles.h).
 void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out) {
+  detail::add_wino_tiles_candidates(out);  // juste derrière les winograd, avant toute variante à matrices
   add_low_bit_candidates(graph, node, target, out);
   detail::add_dot4_candidates(graph, node, target, out);
   detail::add_matrix_m8_candidates(graph, node, target, out);
   detail::add_cn_wino_candidates(graph, node, target, out);
-  detail::add_wino_tiles_candidates(out);
 }
 
 // Shape et Gather : des entiers calculés pendant l'exécution, sauf le Gather d'indices constants sur des
