@@ -42,12 +42,13 @@ else()
   message(FATAL_ERROR "KIRARI_WITH_SPAN_FP16 attend AUTO, ON ou OFF")
 endif()
 
-# Les cibles SPAN spécialisées gardent Ada et Blackwell grand public, avec le PTX de 120 pour le chargement
-# sur une carte plus récente. Les capacités à l'exécution restent celles de SpanFp8Net.
-function(kirari_span_kernel_target target)
+# Les cibles SPAN spécialisées : Ada et Blackwell grand public, plus Ampere pour le FP16 natif (mma m16n8k16,
+# ldmatrix et cp.async y existent ; le FP8 demande l'Ada), avec le PTX de 120 pour une carte plus récente. Les
+# capacités à l'exécution restent celles de SpanFp8Net.
+function(kirari_span_kernel_target target archs)
   target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src")
   target_link_libraries(${target} PRIVATE kirari::gpu_span_fp8 kirari::dep::cudart)
-  set_target_properties(${target} PROPERTIES CUDA_ARCHITECTURES "89-real;120" POSITION_INDEPENDENT_CODE ON)
+  set_target_properties(${target} PROPERTIES CUDA_ARCHITECTURES "${archs}" POSITION_INDEPENDENT_CODE ON)
   target_compile_options(${target} PRIVATE
     $<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr -lineinfo -Xcudafe=--diag_suppress=177
       -Xcudafe=--diag_suppress=550 --ptxas-options=--verbose,--warn-on-spills>
@@ -76,12 +77,12 @@ endif()
 if(KIRARI_WITH_SPAN_FP8)
   add_library(kirari_backend_span_fp8_kernels STATIC nets/span/fp8_64.cu nets/span/fp8_48.cu nets/span/ref.cu)
   target_include_directories(kirari_backend_span_fp8_kernels SYSTEM PRIVATE "${KIRARI_CUTLASS_INCLUDE}")
-  kirari_span_kernel_target(kirari_backend_span_fp8_kernels)
+  kirari_span_kernel_target(kirari_backend_span_fp8_kernels "89-real;120")
   target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp8_kernels)
 endif()
 if(kirari_span_fp16)
   add_library(kirari_backend_span_fp16_kernels STATIC nets/span/native16.cu)
-  kirari_span_kernel_target(kirari_backend_span_fp16_kernels)
+  kirari_span_kernel_target(kirari_backend_span_fp16_kernels "86-real;89-real;120")
   target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp16_kernels)
 endif()
 
