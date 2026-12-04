@@ -4,12 +4,10 @@
 #include "app/play/engines/span_variants.h"
 
 #include <filesystem>
-#include <format>
 #include <fstream>
 #include <iterator>
 #include <string>
 #include <string_view>
-#include <unistd.h>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -55,8 +53,7 @@ TEST_CASE("SPAN : l'ordre des variantes par cran, et les crans offerts", "[app][
 
 TEST_CASE("SPAN INT8 : trouvé à côté du SPAN ou dans « modeles », au SHA-256 du modèle",
           "[app][span_variants]") {
-  const std::filesystem::path root =
-      std::filesystem::temp_directory_path() / std::format("kirari-span-int8-{}", ::getpid());
+  const std::filesystem::path root = std::filesystem::temp_directory_path() / "kirari-span-int8-test";
   std::filesystem::remove_all(root);
   const std::filesystem::path models = root / "models";
   const std::filesystem::path derived = root / "modeles";
@@ -94,8 +91,7 @@ TEST_CASE("SPAN INT8 : trouvé à côté du SPAN ou dans « modeles », au SHA-2
 
 TEST_CASE("ArtCNN natif : la variante FP16 native est la copie « .artcnn » de l'ONNX",
           "[app][span_variants]") {
-  const std::filesystem::path root =
-      std::filesystem::temp_directory_path() / std::format("kirari-artcnn-{}", ::getpid());
+  const std::filesystem::path root = std::filesystem::temp_directory_path() / "kirari-artcnn-test";
   std::filesystem::remove_all(root);
   std::filesystem::create_directories(root);
   const std::filesystem::path artcnn = root / "2x_ArtCNN_C4F16_rgb_fp16.onnx";
