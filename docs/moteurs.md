@@ -1,75 +1,88 @@
 # Moteurs des réseaux
 
-Le lecteur fait tourner SPAN (agrandissement), TemporalFix (stabilisation) et l'interpolation (RIFE, DistilDRBA,
-GMFSS) sur l'un de deux moteurs. Le choix se fait au premier lancement ou dans Vidéo > Général, et s'enregistre
-dans `settings.toml`.
+Le lecteur fait tourner SPAN ou ArtCNN (agrandissement), TemporalFix (stabilisation) et l'interpolation (RIFE,
+DistilDRBA, GMFSS) sur l'un de deux backends, choisis au premier lancement ou dans Vidéo > Général et gardés
+dans `settings.toml` ([ADR 0018](adr/0018-sortie-de-tensorrt.md)).
 
-| Moteur | Cartes | Livraison | Code |
-|---|---|---|---|
-| **TensorRT hybride CUDA** | NVIDIA RTX | module téléchargé depuis la release, bibliothèques NVIDIA depuis pypi.nvidia.com | `src/gpu/nvidia` |
-| **Vulkan** | toutes ; le seul pour AMD et Intel | livré avec le lecteur | `src/gpu/vulkan` |
+| Backend | Cartes | Code |
+|---|---|---|
+| **CUDA** | NVIDIA RTX (Turing et après, avec cœurs Tensor) | `src/gpu/nvidia`, module `kirari_backend_cuda` |
+| **Vulkan** | toutes ; le seul pour AMD, Intel et les GTX 16 | `src/gpu/vulkan`, module `kirari_backend_vulkan` |
 
-Une NVIDIA RTX prend TensorRT, toute autre carte Vulkan ; Vulkan est aussi le repli quand le module NVIDIA ne
-s'ouvre pas. GMFSS tourne aussi sous Vulkan, ses deux graphes entiers (les noyaux natifs restent à TensorRT) et
-ses splats par nos shaders, lourd, pour les cartes fortes ; TemporalFix tourne aussi sous Vulkan, en graphe non
-fusionné.
+Une NVIDIA RTX prend CUDA, toute autre carte Vulkan. Vulkan est aussi le secours : quand le module CUDA ne
+s'ouvre pas, et quand le verdict refuse ses noyaux. Un noyau natif qui rate sur une carte est un bug à corriger,
+pas une raison de garder un autre moteur. Un ancien `settings.toml` qui dit `tensorrt` se lit comme CUDA ;
+`<données>/backends/tensorrt` est purgé au lancement.
 
-## Noyaux natifs (NVIDIA)
+## CUDA : nos noyaux seuls
 
-Dans le module NVIDIA, nos noyaux CUDA remplacent TensorRT là où ils sont plus rapides, toujours à côté d'une
-référence : SPAN natif (FP16, Winograd vertical, ~8,3 ms en 1080p → 4K sur RTX 4070 Ti), RIFE natif (colle et
-fin fondues dans les convolutions), DistilDRBA, GMFSS (GridNet et paire), TemporalFix. Les convolutions partagent
-`kernels/conv` (`conv_native`) : une forme par couche choisie au chargement par un banc qui exige les mêmes bits
-que la forme de référence. Il n'y a pas de choix « CUDA natif » séparé : c'est la voie par défaut du module.
+Le module ne lie ni TensorRT ni aucune bibliothèque de NVIDIA hors cudart, en statique : chaque réseau passe par
+nos noyaux (`src/gpu/nvidia/nets/<réseau>`), sans construction de moteur au premier lancement. Les convolutions
+partagent `kernels/conv` (`conv_native`) : une forme par couche choisie au chargement par un banc qui exige les
+mêmes bits que la forme de référence. Un modèle sans noyaux natifs est refusé au chargement.
 
-ArtCNN natif (`nets/artcnn`, non mesuré) : les sept convolutions par `conv_native` en une forme fixe (activations
-FP16, sommes f32, la luma repliée dans la première), puis un noyau pour la fin de l'enveloppe RGB (DepthToSpace,
-couleur bilinéaire, bornes). Le lecteur passe une copie « .artcnn » de l'ONNX (variante FP16 native de SPAN) ; le
-chargement juge un coin de 64 pixels contre `prepare::artcnn_forward` (50 dB), et tout refus rend ArtCNN à
-TensorRT FP16.
+- **SPAN** : FP16 natif (Winograd vertical), compilé pour `75-real;86-real;89-real;120` ; ~8,3 ms en 1080p → 4K
+  sur RTX 4070 Ti. Turing par `mma` m16n8k8 sans `cp.async` (justesse vérifiée, vitesse non mesurée sur une
+  RTX 20) ; Ampere et Blackwell déduits, non mesurés (`nvidia_generations.cpp`).
+- **ArtCNN** (`nets/artcnn`, non mesuré) : les sept convolutions par `conv_native`, puis un noyau pour la fin de
+  l'enveloppe RGB ; le lecteur passe une copie « .artcnn » de l'ONNX.
+- **RIFE, DistilDRBA, GMFSS, TemporalFix** : natifs seuls, colle et fins fondues dans les convolutions,
+  graphes CUDA.
 
-Le partage entre natif et TensorRT ne se chronomètre plus au chargement (ADR 0017 §10.4) : il est fixé par
-architecture, mesuré sur Ada (RTX 4070 Ti) et déduit ailleurs. Au chargement restent la parité contre la
-référence, le refus des NaN et la capture des graphes ; un réseau qui échoue à l'un d'eux reste sous TensorRT.
+### Verdict des noyaux
+
+À l'ouverture, le SPAN chargé sous CUDA passe une image entière à la taille de travail (aplats, traits fins,
+dégradé, bruit) ; sa sortie se compare à celle du même modèle sous Vulkan en mode référence
+(`gpu::kReferenceKernels` : le direct de chaque couche, sommes en float). Sous 30 dB de PSNR, le noyau est jugé
+faux : toute la chaîne passe sur Vulkan, avec un avis à l'écran et au journal. Le verdict se garde par carte,
+pilote, module, modèle et taille (`kernel-verdicts.tsv`) ; il se coupe par `--no-kernel-check` ou la case
+Avancé « Check the CUDA kernels », allumée par défaut. Code : `src/app/play/engines/kernel_verdict.h` et
+`src/app/play/live/chain_verdict.h`, qui note ses écarts à l'ADR (synchrone, chaîne entière, SPAN seul).
 
 ### Réservé à la RTX 4070 Ti
 
 Deux chemins ne tournent que sur la RTX 4070 Ti, la carte du poste de mesure, allumés d'office et sans option
-(`src/chain/plan/reference_card.h`). Ils n'ont été réglés et mesurés que sur elle ; les autres cartes, RTX 40
-comprises, ne les reçoivent pas.
+(`src/chain/plan/reference_card.h`), gardés en plus à sm 8.9 et à leurs tailles mesurées :
 
 - **Warp RIFE 4K compact** (`kTrialPackedWarp`) : les deux sources du warp cubique rangées en RVB par pixel, en
   ×3 et plus ; environ 1 % plus rapide, 127 Mo de mémoire vidéo en plus.
 - **Splats GMFSS directs** (`kTrialGmfssDirectSplats`) : les splats écrits directement dans l'entrée du GridNet
-  natif, à 960 × 576, au lieu d'un passage par des plans intermédiaires.
+  natif, à 960 × 576.
 
-Le backend les garde en plus à sm 8.9 et à leurs tailles mesurées. Les étendre à une autre carte demande sa
-mesure ABBA et une image identique au bit près.
+Les étendre à une autre carte demande sa mesure ABBA et une image identique au bit près.
 
 ## Vulkan
 
 Le graphe ONNX est abaissé en shaders GLSL (`src/lower`) : convolutions directes, Winograd et matrices
-coopératives (FP16 ; INT8 par tuiles ou produits dot4 pour un graphe Q/DQ INT8), choisies sans mesure au
-chargement par les tables pré-réglées de la famille de la carte (`tune/presets.h`, tirées par
-`tools/vk/presets_from_cache.py` des caches de `tools/vk/presets/`), vérifiées contre le noyau direct puis par la
-porte de bout en bout ; une famille sans table mesure les trois rangs de la voisine, ou chaque couche sans
-voisine (aucune table n'est encore livrée). L'autotuner ne mesure que sur demande,
-`kirari --vk-autotune` (une lecture qui reconstruit les réseaux et remplit `autotune.tsv`, la source des tables) ;
-le journal dit au démarrage quelle table sert, avec le pilote et la carte du relevé. Le FP8 est retiré partout (décembre 2026) : un ONNX à Q/DQ FP8 est refusé à la lecture.
-Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), avec la référence CUDA entre parenthèses : SPAN b8f64 15,8 ms
-(natif 8,3 ms) ; RIFE 4.25 10,9 ms la paire (natif 3,8 ms), en FP16 aux sommes en float comme le natif, sous la
-porte stricte de l'autotuner ; fenêtre TemporalFix pleine taille 15,8 ms (TensorRT 7,1 ms). Jamais essayé sur une vraie carte AMD ou Intel. Le chantier « Vulkan au niveau du
-natif » est le troisième chantier du plan (`a-faire-1-0.md`) : en GLSL, les recettes du natif portées, Slang par un
-essai borné seulement (`decisions.md`).
+coopératives (FP16 ; INT8 par tuiles ou produits dot4 pour un graphe Q/DQ INT8, le cran Performance de SPAN),
+choisies sans mesure au chargement par les tables pré-réglées de la famille de la carte (`tune/presets.h`, tirées
+par `tools/vk/presets_from_cache.py` des caches de `tools/vk/presets/`), vérifiées contre le noyau direct puis par
+la porte de bout en bout ; une famille sans table mesure les trois rangs de la voisine, ou chaque couche sans
+voisine (aucune table n'est encore livrée). L'autotuner ne mesure que sur demande, `kirari --vk-autotune` ; le
+journal dit au démarrage quelle table sert. La garde de release refuse une étiquette stable dont les tables sont
+d'une version d'abaissement antérieure. GMFSS (ses deux graphes entiers, splats par nos shaders) et TemporalFix
+(graphe non fusionné) y tournent aussi. Le FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
 
-## Module NVIDIA : comment il arrive
+Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), CUDA entre parenthèses : SPAN b8f64 15,8 ms (natif 8,3 ms) ;
+RIFE 4.25 10,9 ms la paire (natif 3,8 ms) ; fenêtre TemporalFix pleine taille 15,8 ms (7,1 ms, mesuré quand ses
+convolutions passaient encore par TensorRT). Jamais essayé sur une vraie carte AMD ou Intel. Le chantier
+« Vulkan au niveau du natif » est le point 3 du plan (`a-faire-1-0.md`).
 
-- Le module CUDA est dans l'archive Linux et Windows, à côté de `kirari_backend_vulkan` (ADR 0018) : cudart lié en
-  statique, `libcuda`/`nvcuda.dll` du pilote, aucun fichier de NVIDIA (`check-production-package.py`,
-  `windows/cuda-imports.ps1`). Plus de paquet TensorRT, d'empreinte ni d'index `engines-nvidia.lock`.
+## Livraison
+
+Le module CUDA est dans l'archive Linux et Windows (`package-linux.sh`, `package-windows.ps1`), à côté de
+`kirari_backend_vulkan`, et se reconstruit à chaque release : cudart lié en statique (redistribuable selon le
+CUDA EULA, annexe A), `libcuda`/`nvcuda.dll` du pilote, aucun fichier de NVIDIA. `check-production-package.py` et
+`windows/cuda-imports.ps1` le vérifient (aucun import NVIDIA hors `nvcuda.dll`). Kit de construction :
+`tools/deps/linux-cuda.sh`, `tools/deps/windows-cuda.ps1`. Pilote NVIDIA 580.65 (Linux) ou 580.88 (Windows) au
+moins, le minimum de CUDA 13.
 
 ## Retirés
 
-MIGraphX, OpenVINO et Windows ML (0.10.0) : aucune mesure ne les montrait devant Vulkan. Core ML, HIP, Slang,
-Triton et ZML restent sur les branches `dev/*`. Un ancien `settings.toml` qui les avait choisis passe à Vulkan
-sans bruit. N'en rebrancher un qu'après une mesure face à Vulkan sur la carte visée.
+- **TensorRT** (ADR 0018) : moteurs construits au premier lancement, paquets `trt-*` téléchargés, empreinte du
+  module, `engines.lock` et index `engines-nvidia.lock`, fichiers `nvidia-vendor`, `trt-package.yml` et la tâche
+  `nvidia` de la veille, le partage natif/TensorRT par morceau, SPAN INT8 et FP8 de TensorRT, la case
+  « Toujours utiliser CUDA natif » (#1290). Les mesures passées sous TensorRT restent des mesures.
+- **MIGraphX, OpenVINO, Windows ML** (0.10.0) : aucune mesure ne les montrait devant Vulkan. Core ML, HIP, Slang,
+  Triton et ZML restent sur les branches `dev/*`. Un ancien `settings.toml` qui les avait choisis passe à Vulkan
+  sans bruit. N'en rebrancher un qu'après une mesure face à Vulkan sur la carte visée.

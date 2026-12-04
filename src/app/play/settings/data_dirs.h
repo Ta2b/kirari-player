@@ -68,7 +68,7 @@ int purge_tensorrt_packages(const std::filesystem::path& data,
                             const std::function<void(const std::string&)>& said = {});
 
 // Au lancement, hors essai : purge_update_leftovers, purge_bench_leftovers, puis le cache des moteurs
-// TensorRT de engines borné (A33-04, prepare/cache_purge.h) ; said reçoit ce qui part et la taille gardée.
+// TensorRT des versions d'avant, retiré de engines ; said reçoit ce qui part.
 void tidy_at_launch(const std::filesystem::path& data, const std::filesystem::path& engines,
                     const std::function<void(const std::string&)>& said = {});
 

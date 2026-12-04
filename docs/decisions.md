@@ -59,4 +59,5 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | Profils (Ctrl+1 à 9) | `play.toml` garde la dernière chaîne, `user.toml` ne garde que `[keys]` |
 | GMFSS Fortuna base, fusionné, FP8, demi-flot | GMFSS union seul, flot entier |
 | RIFE 4.26 et 4.25 lite dans le menu | Le plus proche (`interp_retired.h`) |
+| TensorRT : moteurs construits, paquets `trt-*`, empreinte du module, index `engines-nvidia.lock` | Backend CUDA à nos noyaux seuls, livré dans l'archive, verdict contre Vulkan (ADR 0018) ; « tensorrt » de `settings.toml` se relit comme CUDA |
 | Smooth Motion du pilote NVIDIA | Notre interpolation tient le débit ; la couche du pilote vise les jeux. Un ancien `play.toml` se relit |
