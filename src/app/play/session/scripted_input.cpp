@@ -74,10 +74,11 @@ void press(const std::string& name, SDL_Window* window) {
     const std::size_t cross = text.find('x');
     int w = 0;
     int h = 0;
+    const std::string_view ws = text.substr(0, cross);
+    const std::string_view hs = cross == std::string_view::npos ? std::string_view() : text.substr(cross + 1);
     if (cross == std::string_view::npos ||
-        core::from_chars(text.data(), text.data() + cross, w).ec != std::errc{} ||
-        core::from_chars(text.data() + cross + 1, text.data() + text.size(), h).ec != std::errc{} || w <= 0 ||
-        h <= 0) {
+        core::from_chars(ws.data(), ws.data() + ws.size(), w).ec != std::errc{} ||
+        core::from_chars(hs.data(), hs.data() + hs.size(), h).ec != std::errc{} || w <= 0 || h <= 0) {
       log_channel("app")->warn("--keys : taille illisible « {} »", name);
       return;
     }

@@ -40,6 +40,7 @@ std::optional<AniListSeries> SeriesLookup::wait(const std::stop_token& stop) {
 }
 
 void SeriesLookup::run(const std::stop_token& stop) {
+  if (!name_) return;
   const std::string search = series_search(*name_);
   for (int failures = 0; !stop.stop_requested();) {
     auto asked = ask_series(search, stop);
