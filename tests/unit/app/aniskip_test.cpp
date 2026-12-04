@@ -112,23 +112,27 @@ TEST_CASE("JSON : clé suivie de blancs, chaîne échappée, objet englobant", "
 // --- AnimeThemes ---
 
 TEST_CASE("AnimeThemes : audios d'opening et d'ending, épisodes couverts", "[app][aniskip]") {
-  // Forme de la réponse d'après la documentation de l'API (non vérifiée en vrai, voir animethemes.h).
+  // La réponse de l'API GraphQL à animethemes_query(48926) (Komi-san), relevée le 4 décembre 2026, liens
+  // échappés compris, plus une vidéo dont le lien n'est pas un audio.
   constexpr std::string_view kAnswer =
-      R"({"anime":[{"name":"Frieren","animethemes":[{"type":"OP","sequence":1,"animethemeentries":[)"
-      R"({"episodes":"1-27","videos":[{"link":"https://v.animethemes.moe/Frieren-OP1.webm","audio":)"
-      R"({"link":"https://a.animethemes.moe/Frieren-OP1.ogg"}},{"link":"https://v.animethemes.moe/)"
-      R"(Frieren-OP1-NCBD.webm","audio":{"link":"https://a.animethemes.moe/Frieren-OP1.ogg"}}]}]},)"
-      R"({"type":"ED","sequence":1,"animethemeentries":[{"episodes":"2-12","videos":[{"audio":)"
-      R"({"link":"https://a.animethemes.moe/Frieren-ED1.ogg"}}]}]},{"type":"ED","sequence":2,)"
-      R"("animethemeentries":[{"episodes":"13-","videos":[{"audio":{"link":)"
-      R"("https://a.animethemes.moe/Frieren-ED2.ogg"}}]}]}]}]})";
+      R"({"data":{"findAnimeByExternalSite":[{"animethemes":[{"type":"OP","animethemeentries":[{"episodes":)"
+      R"("1-12","videos":{"nodes":[{"audio":{"link":"https:\/\/a.animethemes.moe\/KomiSanWaKomyushouDesu-OP1.ogg"}},)"
+      R"({"link":"https:\/\/v.animethemes.moe\/KomiSanWaKomyushouDesu-OP1.webm"}]}}]},{"type":"ED",)"
+      R"("animethemeentries":[{"episodes":"1","videos":{"nodes":[{"audio":{"link":)"
+      R"("https:\/\/a.animethemes.moe\/KomiSanWaKomyushouDesu-ED1.ogg"}}]}}]},{"type":"ED",)"
+      R"("animethemeentries":[{"episodes":"2-11","videos":{"nodes":[{"audio":{"link":)"
+      R"("https:\/\/a.animethemes.moe\/KomiSanWaKomyushouDesu-ED2.ogg"}}]}}]}]}]}})";
+  CHECK(
+      animethemes_query(48926) ==
+      R"({"query":"{ findAnimeByExternalSite(site: MAL, id: [48926]) { animethemes { type animethemeentries { )"
+      R"(episodes videos { nodes { audio { link } } } } } } }"})");
   const std::vector<ThemeAudio> themes = animethemes_audio(kAnswer);
   REQUIRE(themes.size() == 3);
-  CHECK(themes[0] == ThemeAudio{true, "1-27", "https://a.animethemes.moe/Frieren-OP1.ogg"});
-  CHECK(theme_for(themes, false, 1) == nullptr);
-  REQUIRE(theme_for(themes, false, 5) != nullptr);
-  CHECK(theme_for(themes, false, 5)->link.ends_with("ED1.ogg"));
-  CHECK(theme_for(themes, false, 20)->link.ends_with("ED2.ogg"));
+  CHECK(themes[0] == ThemeAudio{true, "1-12", "https://a.animethemes.moe/KomiSanWaKomyushouDesu-OP1.ogg"});
+  REQUIRE(theme_for(themes, false, 1) != nullptr);
+  CHECK(theme_for(themes, false, 1)->link.ends_with("ED1.ogg"));
+  CHECK(theme_for(themes, false, 5)->link.ends_with("ED2.ogg"));
+  CHECK(theme_for(themes, false, 12) == nullptr);
   CHECK(covers_episode("", 4));
   CHECK(covers_episode("1, 3-5", 4));
   CHECK_FALSE(covers_episode("1, 3-5", 2));
