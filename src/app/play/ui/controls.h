@@ -62,9 +62,6 @@ struct ControlsView {
   // Une étape de la chaîne ouverte sans elle (stage_panel_note) : un point ambre sur la roue, la raison en
   // bulle. Le message bref de l'ouverture passe ; ce témoin reste tant que la chaîne n'a pas changé.
   std::string_view chain_note;
-  // Images sautées ou manquées depuis l'ouverture (FrameStats) : quand le compte monte, la lecture peine et
-  // les vignettes de la barre s'arrêtent (seek_previews.h).
-  std::int64_t late_frames = 0;
 };
 
 // --pause-at : la lecture en cours montre-t-elle la première image source de pts at_us ou après ? Un instant

@@ -28,7 +28,6 @@ class SeekPreviews final : public BarPreviews {
   static constexpr int kWidth = 224;  // pixels d'une vignette ; la texture est carrée, de ce côté
   static constexpr std::int64_t kSliceUs = 2'000'000;
   static constexpr std::size_t kCached = 160;
-  static constexpr std::int64_t kHoldUs = 5'000'000;
 
   SeekPreviews();
   ~SeekPreviews() override;
@@ -43,9 +42,6 @@ class SeekPreviews final : public BarPreviews {
   bool usable() const;
 
   std::optional<PreviewTile> tile(std::int64_t at_us) override;
-  // Le compte des images sautées de la lecture (ControlsView::late_frames) : s'il monte, plus aucune
-  // vignette ne se décode pendant kHoldUs, celles déjà lues restent montrées.
-  void follow_playback(std::int64_t late_frames, std::int64_t now_us);
 
   // La texture inscrite auprès du contexte ImGui en cours ; à rendre avant lui.
   void release_texture();
@@ -65,9 +61,6 @@ class SeekPreviews final : public BarPreviews {
   std::jthread thread_;  // lancé au premier survol
 
   // Thread de l'interface seulement.
-  std::int64_t late_frames_ = -1;  // -1 : pas encore relevé
-  std::int64_t hold_until_us_ = 0;
-  bool holding_ = false;
   std::unique_ptr<ImTextureData> texture_;
   const media::PreviewImage* shown_ = nullptr;
   std::shared_ptr<const media::PreviewImage> held_;  // l'image montrée, gardée même hors du cache
