@@ -7,6 +7,7 @@
 #include <format>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -157,6 +158,23 @@ TEST_CASE("SPAN jugé : un reçu v1 sans gain mesuré sur le FP16 est refusé (C
   CHECK(slow.note.find("pas plus rapide") != std::string::npos);
   f.receipt(45.2, 41.0, 0.9931, true, {}, {}, 1.05);  // pile au seuil
   CHECK(find_span_variant(SpanVariantKind::Fp8Cutlass, f.span, f.dir()).variant);
+}
+
+TEST_CASE("ArtCNN natif : la variante FP16 native est la copie « .artcnn » de l'ONNX",
+          "[app][span_variants]") {
+  const Folder f;
+  const fs::path artcnn = f.root / "2x_ArtCNN_C4F16_rgb_fp16.onnx";
+  Folder::write(artcnn, "graphe ArtCNN");
+  const auto native = native_variant(SpanVariantKind::Fp16Cutlass, artcnn, f.dir());
+  REQUIRE(native);
+  CHECK(native->kind == SpanVariantKind::Fp16Cutlass);
+  CHECK(native->onnx.extension() == ".artcnn");  // le backend la calcule par ses noyaux, sans trtexec
+  CHECK(native->onnx.parent_path() == f.dir());
+  std::ifstream copy(native->onnx, std::ios::binary);
+  CHECK(std::string(std::istreambuf_iterator<char>(copy), std::istreambuf_iterator<char>()) ==
+        "graphe ArtCNN");
+  // Rien que le FP16 : les sommes y sont déjà en f32.
+  CHECK_FALSE(native_variant(SpanVariantKind::Fp32Native, artcnn, f.dir()));
 }
 
 }  // namespace
