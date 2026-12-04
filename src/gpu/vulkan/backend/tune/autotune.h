@@ -96,7 +96,9 @@ struct TunerOptions {
   // float (tout low_precision sauf coopmat_acc16) ne se mesurent pas. La porte les remplacerait par le noyau
   // de référence de leur couche : un Winograd FP16 refusé devenait un noyau direct trois fois plus lent.
   bool strict = false;
-  TuneMode mode = TuneMode::Tables;
+  // Full tant que les tables livrées (tune/presets.cpp) sont vides : Tables prendrait partout le candidat par
+  // défaut, plus lent. Tables devient le défaut quand elles sont relevées sur les cartes de Tatoub.
+  TuneMode mode = TuneMode::Full;
 };
 
 // Une mesure : le choix et sa médiane, en microsecondes par exécution du nœud.
