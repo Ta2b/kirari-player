@@ -14,10 +14,12 @@ struct EpisodeName {
   std::string title;  // sans groupe, qualité ni numéro ; le dossier quand le nom n'a que le numéro
   int season = 0;     // 0 : pas écrit
   int episode = 0;    // à partir de 1
+  bool film = false;  // un film (« Titre 2025 1080p ») : sans numéro, compté comme l'épisode 1 en ligne
   bool operator==(const EpisodeName&) const = default;
 };
 
-// Le titre et l'épisode d'un nom (sans extension) ; rien sans numéro d'épisode.
+// Le titre et l'épisode d'un nom (sans extension) ; sans numéro d'épisode, un film si une année suit le titre
+// (« Chainsaw.Man.The.Movie.Reze.Arc.2025.1080p ») ; rien sinon.
 std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder = {});
 std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file);
 
