@@ -581,18 +581,14 @@ WorkSize motion_size(const media::TrackInfo& video, const WorkSize& work, const 
 
 namespace {
 
-// RIFE au cran de précision demandé : le graphe « _fp8 » ou « _fp32 » à côté du modèle quand il y est (FP8
-// sur un moteur qui l'accélère seulement) ; le modèle tel que livré sinon.
+// RIFE au cran Qualité : le graphe « _fp32 » à côté du modèle quand il y est ; le modèle tel que livré sinon.
 void choose_rife_tier(ChainEngines& c, const PlaySettings& settings) {
   if (!c.rife_model || settings.motion_engine != MotionEngine::Rife ||
       settings.motion_precision == PrecisionTier::Balanced)
     return;
   const auto log = log_channel("app");
   const PrecisionTier tier = settings.motion_precision;
-  if (tier == PrecisionTier::Performance && !c.backend->capabilities().fp8) {
-    log->info("RIFE Performance (FP8) : ce moteur ne le calcule pas, Équilibre à la place");
-  } else if (const std::filesystem::path variant = tier_variant(*c.rife_model, tier);
-             variant != *c.rife_model) {
+  if (const std::filesystem::path variant = tier_variant(*c.rife_model, tier); variant != *c.rife_model) {
     log->info("RIFE {} : {}", label(tier), core::to_utf8(variant.filename()));
     c.rife_model = variant;
   } else {

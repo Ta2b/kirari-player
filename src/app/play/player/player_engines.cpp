@@ -551,8 +551,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
     return prepare_distil_cuda(p, init, backend, found, work_width, work_height, align, fused);
   if (found && tier != PrecisionTier::Balanced) {
     // Le cran rendu décide du fusionné, pas le cran demandé (A31-06, A31-07 : fused_choice.h).
-    const DrbaTier plan =
-        drba_tier(tier, fused != nullptr, sibling_tiers(found->path, backend.capabilities().fp8));
+    const DrbaTier plan = drba_tier(tier, fused != nullptr, sibling_tiers(found->path));
     if (plan.tier != PrecisionTier::Balanced) found->path = tier_variant(found->path, plan.tier);
     log_channel("app")->info("DistilDRBA {} : {}", label(tier),
                              plan.why.empty() ? core::to_utf8(found->path.filename()) : plan.why);

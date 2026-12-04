@@ -34,10 +34,8 @@ std::string drba_fused_declined(const ChainSettings& settings, bool backend_does
 
 // Ce que DistilDRBA charge pour le cran demandé (A31-06, A31-07) :
 //  - Qualité avec son graphe « _fp32 » : ce graphe, en moteur entier ;
-//  - Performance : la chaîne fusionnée FP16 quand elle s'essaie, plus rapide et plus juste que le graphe
-//    « _fp8 » entier (tools/release/publier-modeles-fp8.sh) ; ce graphe seulement sans elle, sur un moteur
-//    FP8 ;
-//  - tout le reste, dont un cran dont le graphe manque : le modèle livré, fusionné s'il s'essaie.
+//  - tout le reste (le cran FP8 est retiré, ADR 0018), dont un cran dont le graphe manque : le modèle livré,
+//    fusionné s'il s'essaie.
 struct DrbaTier {
   PrecisionTier tier = PrecisionTier::Balanced;  // le graphe à charger
   bool fused = false;                            // la chaîne fusionnée s'essaie
