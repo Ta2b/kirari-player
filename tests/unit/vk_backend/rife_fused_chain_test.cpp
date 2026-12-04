@@ -61,7 +61,7 @@ void compare_chain(const std::string& file, bool motion) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
   TempDir dir("kirari-rife-fused-vk");
-  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache", {.rife_fused_for_tests = true});
+  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache");
   if (!backend->capabilities().rife_fused) SKIP("appareil sans stockage 16 bits");
   constexpr int h = 64;
   constexpr int w = 128;
@@ -145,7 +145,7 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
   TempDir dir("kirari-rife-fused-encode-vk");
-  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache", {.rife_fused_for_tests = true});
+  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache");
   if (!backend->capabilities().rife_fused) SKIP("appareil sans stockage 16 bits");
   constexpr int h = 64;
   constexpr int w = 128;
@@ -262,24 +262,10 @@ TEST_CASE("RIFE fusionné : la chaîne Vulkan contre le RIFE entier", "[vk_backe
   }
 }
 
-TEST_CASE("RIFE Vulkan : le module stable refuse le fusionné, y compris un artefact déjà construit",
-          "[vk_backend][rife_fused]") {
-  TempDir dir("kirari-rife-fused-stable");
-  auto stable = make_backend(dir.path() / "cache");
-  CHECK_FALSE(stable->capabilities().rife_fused);
-  const ModelSpec model{.id = "rife_v4.25",
-                        .onnx_path = dir.path() / "rife_v4.25.rifefused",
-                        .sha256 = "",
-                        .precision = TensorType::F16};
-  Progress progress;
-  const auto refused = stable->build(model, fixed(Shape{.dims = {1, 11, 64, 128}}), progress);
-  REQUIRE_FALSE(refused);
-  CHECK(refused.error().code == RefusalCode::FeatureUnavailable);
-  const Artifact cached{.cache_key = "rife-fused-vk:64x128:image:2,1:/a|/b|/c", .path = model.onnx_path};
-  REQUIRE(rife_fused_artifact_key_parse(cached.cache_key));
-  const auto loaded = stable->load(cached);
-  REQUIRE_FALSE(loaded);
-  CHECK(loaded.error().code == RefusalCode::FeatureUnavailable);
+TEST_CASE("RIFE Vulkan : le fusionné est proposé dès le stockage 16 bits", "[vk_backend][rife_fused]") {
+  TempDir dir("kirari-rife-fused-caps");
+  auto backend = make_backend(dir.path() / "cache");
+  CHECK(backend->capabilities().rife_fused == backend->profile().target.f16_storage);
 }
 
 }  // namespace kirari::gpu::vk::test

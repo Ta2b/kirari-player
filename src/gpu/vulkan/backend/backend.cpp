@@ -327,7 +327,7 @@ BackendCaps VulkanBackend::capabilities() const {
           .gpu_arch = "vulkan:" + profile_.stable_key,
           .span_fp8_kernels = static_cast<int>(net::kLoweringVersion) * 100 + net::kSpan8GraphVersion,
           // Les noyaux de colle lisent et écrivent des tenseurs FP16.
-          .rife_fused = options_.rife_fused_for_tests && profile_.target.f16_storage,
+          .rife_fused = profile_.target.f16_storage,
           .drba_fused = profile_.target.f16_storage,
           .matrix_units = profile_.target.matrix_units,
           .lanes = queue_ ? queue_->lanes() : 1,
@@ -353,12 +353,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
     return refuse_backend(RefusalCode::CacheIo, "aucun dossier de cache pour les artefacts");
   if (progress.stop.stop_requested()) return refuse_backend(RefusalCode::Cancelled, "construction annulée");
   if (runtime_) return build_runtime(model, shapes, progress);
-  if (prepare::is_rife_fused_manifest(model.onnx_path)) {
-    if (!options_.rife_fused_for_tests)
-      return refuse_backend(RefusalCode::FeatureUnavailable,
-                            "RIFE fusionné Vulkan non qualifié : RIFE entier");
-    return build_rife_fused(model, shapes, progress);
-  }
+  if (prepare::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
   if (prepare::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
   auto request = request_of(model, shapes, options_.strict_precision);
   if (!request) return std::unexpected(request.error());
@@ -468,12 +463,7 @@ std::expected<void, Refusal> VulkanBackend::gate(const ModelSpec& model, net::Ar
 
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifact& artifact) {
   if (runtime_) return load_runtime(artifact);
-  if (rife_fused_artifact_key_parse(artifact.cache_key)) {
-    if (!options_.rife_fused_for_tests)
-      return refuse_backend(RefusalCode::FeatureUnavailable,
-                            "RIFE fusionné Vulkan non qualifié : RIFE entier");
-    return load_rife_fused(artifact);
-  }
+  if (rife_fused_artifact_key_parse(artifact.cache_key)) return load_rife_fused(artifact);
   if (drba_fused_artifact_key_parse(artifact.cache_key)) return load_drba_fused(artifact);
   // Celui que build() vient de vérifier, s'il est de ce chemin : ni relu, ni désérialisé, ni revérifié
   // (C45-07).
