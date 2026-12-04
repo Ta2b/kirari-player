@@ -3,7 +3,6 @@
 
 #include <utility>
 
-#include "app/play/session/anilist.h"
 #include "app/play/session/animethemes.h"
 #include "app/play/session/aniskip.h"
 #include "app/play/session/episode_name.h"
@@ -24,8 +23,13 @@ std::string span_text(const std::optional<ThemeRange>& range) {
 }  // namespace
 
 ThemeFinder::ThemeFinder(std::filesystem::path file, std::optional<std::filesystem::path> neighbour,
-                         std::filesystem::path store, ThemeSources sources, std::int64_t duration_us)
-    : file_(std::move(file)), store_(std::move(store)), sources_(sources), duration_us_(duration_us) {
+                         std::filesystem::path store, ThemeSources sources, std::int64_t duration_us,
+                         std::shared_ptr<SeriesLookup> series)
+    : file_(std::move(file)),
+      store_(std::move(store)),
+      sources_(sources),
+      duration_us_(duration_us),
+      series_(std::move(series)) {
   thread_ = std::jthread([this, neighbour = std::move(neighbour)](const std::stop_token& stop) mutable {
     run(stop, std::move(neighbour));
   });
@@ -85,21 +89,24 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
 // --- En ligne, pour ce qui manque ---
 
 bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& themes) {
-  const std::optional<EpisodeName> name = file_episode_name(file_);
+  const std::optional<EpisodeName> name = series_ ? series_->name() : std::nullopt;
   if (!name) {
     log_channel("app")->info("génériques en ligne : pas de titre ni d'épisode lus dans le nom");
     return false;
   }
   const std::string search = series_search(*name);
-  auto mal = ask_mal_id(search, stop);
-  if (!mal || !*mal) {
+  // La série peut arriver tard : le réseau revenu en cours d'épisode (series_lookup.h).
+  const std::optional<AniListSeries> found = series_->wait(stop);
+  if (stop.stop_requested()) return false;
+  const std::optional<int> mal = found ? found->mal_id : std::nullopt;
+  if (!mal) {
     log_channel("app")->info("génériques en ligne : « {} » {}", search,
-                             mal ? std::string("inconnu d'AniList") : mal.error().detail);
+                             found ? "sans identifiant MyAnimeList" : "inconnu d'AniList");
     return false;
   }
   bool added = false;
   if (sources_.aniskip) {
-    auto asked = ask_aniskip(**mal, name->episode, duration_us_, stop);
+    auto asked = ask_aniskip(*mal, name->episode, duration_us_, stop);
     if (asked) {
       log_channel("app")->info("AniSkip, {} épisode {} : opening {}, ending {}", search, name->episode,
                                span_text(asked->opening), span_text(asked->ending));
@@ -109,7 +116,7 @@ bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& th
     }
   }
   if (sources_.animethemes && !complete(themes) && !stop.stop_requested())
-    added = complete_from_animethemes(stop, **mal, name->episode, themes) || added;
+    added = complete_from_animethemes(stop, *mal, name->episode, themes) || added;
   return added;
 }
 

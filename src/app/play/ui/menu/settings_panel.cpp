@@ -88,7 +88,13 @@ std::span<const SettingsPage> settings_pages() {
 SettingsPanel::SettingsPanel() : export_(std::make_unique<ExportDraft>()) {}
 bool SettingsPanel::busy() const {
   // alpha_ : le panneau revient après un curseur relâché, en quelques images, même en pause.
-  return open_ && ((machine_ && machine_->running()) || alpha_ < 0.99F);
+  return open_ && ((machine_ && machine_->running()) || (sync_ && sync_->job.running()) || alpha_ < 0.99F);
+}
+
+void SettingsPanel::close() {
+  open_ = false;
+  appear_.follow(false, ui_now_us());
+  if (sync_) sync_->job.cancel();
 }
 
 SettingsPanel::~SettingsPanel() = default;
@@ -199,7 +205,8 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
       break;
     }
     case Page::Languages: {
-      sub_delay_held = languages_page(draft_);
+      if (!sync_) sync_ = std::make_unique<SubtitleSyncNote>();
+      sub_delay_held = languages_page(draft_, choices.source_file, choices.subtitle_file, *sync_);
       break;
     }
     case Page::Export: {

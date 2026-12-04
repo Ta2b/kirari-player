@@ -8,12 +8,14 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
 
 #include "app/play/session/chapters.h"
+#include "app/play/session/series_lookup.h"
 #include "app/play/session/theme_search.h"
 
 namespace kirari::app::play {
@@ -29,9 +31,11 @@ struct ThemeSources {
 class ThemeFinder {
  public:
   // neighbour : l'épisode suivant du dossier, sinon le précédent ; duration_us : celle de la vidéo (0 :
-  // inconnue, AniSkip n'est pas demandé).
+  // inconnue, AniSkip n'est pas demandé) ; series : la série du fichier (series_lookup.h), qu'AniSkip et
+  // AnimeThemes attendent, même longtemps si le réseau manque ; nulle sans eux.
   ThemeFinder(std::filesystem::path file, std::optional<std::filesystem::path> neighbour,
-              std::filesystem::path store, ThemeSources sources, std::int64_t duration_us);
+              std::filesystem::path store, ThemeSources sources, std::int64_t duration_us,
+              std::shared_ptr<SeriesLookup> series);
   ~ThemeFinder();
   ThemeFinder(const ThemeFinder&) = delete;
   ThemeFinder& operator=(const ThemeFinder&) = delete;
@@ -57,6 +61,7 @@ class ThemeFinder {
   std::filesystem::path store_;
   ThemeSources sources_;
   std::int64_t duration_us_ = 0;
+  std::shared_ptr<SeriesLookup> series_;
   std::optional<EpisodeAudio> mine_;  // le son de l'épisode, une fois lu
   std::mutex mutex_;
   std::optional<EpisodeThemes> found_;

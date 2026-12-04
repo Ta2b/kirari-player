@@ -93,6 +93,37 @@ void announce_episodes(Player& p, const Chain& chain) {
   if (p.themes && p.themes->file() != p.options.file) p.themes.reset();  // la même vidéo la garde
 }
 
+void follow_series(Player& p, const Chain& chain) {
+  const bool wanted = (chain.running.online_themes || chain.running.animethemes || chain.running.discord) &&
+                      !p.options.file.empty() && !p.options.bench_out;
+  if (!wanted) {
+    p.series.reset();
+    return;
+  }
+  if (!p.series || p.series->file() != p.options.file)
+    p.series = std::make_shared<SeriesLookup>(p.options.file);
+}
+
+void follow_discord(Player& p, const Chain& chain) {
+  if (!chain.running.discord || !p.series) {
+    p.discord.show(std::nullopt);
+    return;
+  }
+  const ControlsView view = chain.session.view();
+  DiscordShown shown{.lines =
+                         discord_lines(p.options.file, p.series->name(), p.series->series(), view.paused)};
+  // Le temps restant que Discord compte seul : le début et la fin de l'épisode en heure Unix, à cette
+  // position.
+  if (!view.paused && view.position_us != kNoPts && view.duration_us > 0) {
+    const std::int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                    std::chrono::system_clock::now().time_since_epoch())
+                                    .count();
+    shown.start_ms = now_ms - view.position_us / 1000;
+    shown.end_ms = *shown.start_ms + view.duration_us / 1000;
+  }
+  p.discord.show(std::move(shown));
+}
+
 void follow_themes(Player& p, Chain& chain) {
   // Les réglages s'appliquent en direct : allumée pendant la lecture, ou avec AniSkip en plus, la recherche
   // (re)part au tour suivant, et son résultat remplace le précédent.
@@ -104,7 +135,7 @@ void follow_themes(Player& p, Chain& chain) {
       !p.options.bench_out && !has_credits_chapters(chain.session.file_chapters()))
     p.themes = std::make_unique<ThemeFinder>(p.options.file, p.theme_neighbour,
                                              p.settings_path.parent_path() / "themes.tsv", sources,
-                                             chain.session.view().duration_us);
+                                             chain.session.view().duration_us, p.series);
   if (!p.themes) return;
   p.themes->follow_playback(chain.session.stats().dropped + chain.session.stats().missing);
   if (auto found = p.themes->result(); found && found != chain.session.themes())
