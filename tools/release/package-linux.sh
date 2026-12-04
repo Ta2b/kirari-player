@@ -18,6 +18,7 @@
 #     [KIRARI_RELEASE_TAG=v0.2.0] [KIRARI_BUILD_TESTS=OFF] tools/release/package-linux.sh [dossier-de-sortie]
 #
 # KIRARI_BUILD_TESTS=OFF (Release rapide) : les tests unitaires ne se compilent pas, le paquet est le même.
+# KIRARI_BUILD_ONLY=1 : configure et compile sans empaqueter (release-linux.yml compile avant d'avoir l'index TensorRT).
 # KIRARI_PREBUILT_BUNDLE_DIR : plans qualifiés et signés pour la version du lecteur (optionnel).
 #
 # patchelf range chaque binaire sur $ORIGIN : rien ne dépend du préfixe de construction.
@@ -58,6 +59,7 @@ cmake --preset linux-release -S "$ROOT" \
   ${KIRARI_TENSORRT_ROOT:+-DKIRARI_TENSORRT_ROOT="$KIRARI_TENSORRT_ROOT"} \
   ${KIRARI_BUILD_TESTS:+-DKIRARI_BUILD_TESTS="$KIRARI_BUILD_TESTS"}
 cmake --build --preset linux-release
+[ -z "${KIRARI_BUILD_ONLY:-}" ] || exit 0
 BUILD="$ROOT/build/linux-release"
 
 # Bibliothèques du système, jamais livrées : glibc, pilotes et serveurs d'affichage, chargeur
