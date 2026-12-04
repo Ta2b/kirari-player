@@ -242,6 +242,8 @@ TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "
                                         "theme_cache.cpp",
                                         "theme_finder.cpp",
                                         "theme_search.cpp",
+                                        "audio_read.cpp",
+                                        "subtitle_sync.cpp",
                                         "web_query.cpp",
                                         "aniskip.cpp",
                                         "anilist.cpp",

@@ -544,6 +544,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   if (panel_.wants_draw()) {
     refresh_choices(now_us);
     choices_.themes_note = themes_note(view.chapters, view.duration_us);
+    choices_.subtitle_file = look_.tracks.subtitle_file;
     const SettingsPanel::Result result =
         panel_.draw(running_, choices_, look_.scale, actions, PanelBackdrop::Video);
     if (result.live) actions.emplace_back(ApplySettings{.settings = *result.live});
