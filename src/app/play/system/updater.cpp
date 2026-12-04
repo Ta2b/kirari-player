@@ -81,16 +81,12 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
   const auto curl = system_tool("curl");
   if (!curl)
     return refuse(RefusalCode::LibraryUnavailable, i18n::tr("curl not found: cannot check for updates"));
-  // -q en premier : aucun .curlrc ne change ce que fait curl ; https seulement, redirections comprises ;
-  // un manifeste ou un index tient en quelques Ko (SEC-13, A35-05). Sous Windows, le proxy et la révocation
+  // Un manifeste ou un index tient en quelques Ko (SEC-13, A35-05). Sous Windows, le proxy et la révocation
   // vérifiée au mieux, comme les moteurs (A06-13).
-  std::vector<std::string> args{"-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
-                                "--max-filesize", std::to_string(max_bytes),
-                                // --max-filesize ne coupe pas un corps découpé : le débit borné limite ce
-                                // qu'un flux sans fin écrit avant le contrôle de taille (C26-07).
-                                "--limit-rate", "1M", "--retry", "2", "--max-time",
-                                std::to_string(max_seconds)};
-  for (std::string& arg : curl_system_args(url)) args.push_back(std::move(arg));
+  std::vector<std::string> args = curl_https_args(url, max_bytes, max_seconds);
+  // --max-filesize ne coupe pas un corps découpé : le débit borné limite ce qu'un flux sans fin écrit avant
+  // le contrôle de taille (C26-07).
+  for (std::string arg : {"--limit-rate", "1M", "--retry", "2"}) args.push_back(std::move(arg));
   // Le fichier s'écrit par son seul nom, dans le dossier de travail de curl : sous Windows, un dossier
   // d'utilisateur hors de la page de code ANSI n'est pas relu par curl, un nom ASCII l'est toujours (B26-06).
   // Un nom qui n'est pas ASCII garde le chemin complet.
@@ -177,6 +173,22 @@ std::vector<std::string> update_public_keys(const std::vector<std::string>& revo
   }
   return keys;
 }
+
+std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_bytes, int max_seconds) {
+  std::vector<std::string> args{"-q",
+                                "-fsSL",
+                                "--proto",
+                                "=https",
+                                "--proto-redir",
+                                "=https",
+                                "--max-filesize",
+                                std::to_string(max_bytes),
+                                "--max-time",
+                                std::to_string(max_seconds)};
+  for (std::string& arg : curl_system_args(url)) args.push_back(std::move(arg));
+  return args;
+}
+
 std::expected<void, Refusal> fetch_https(std::string_view url, const fs::path& file, int max_seconds,
                                          const std::stop_token& stop) {
   return fetch(url, file, max_seconds, stop);

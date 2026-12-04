@@ -23,18 +23,7 @@ std::expected<std::string, Refusal> query_https(std::string_view url,
                                                 const std::stop_token& stop, std::size_t max_bytes) {
   const auto curl = system_tool("curl");
   if (!curl) return refuse(RefusalCode::LibraryUnavailable, "curl introuvable");
-  // Comme fetch_https : -q d'abord (aucun .curlrc), https seulement, redirections comprises, taille bornée.
-  std::vector<std::string> args{"-q",
-                                "-fsS",
-                                "--proto",
-                                "=https",
-                                "--proto-redir",
-                                "=https",
-                                "--max-filesize",
-                                std::to_string(max_bytes),
-                                "--max-time",
-                                std::to_string(max_seconds)};
-  for (std::string& arg : curl_system_args(url)) args.push_back(std::move(arg));
+  std::vector<std::string> args = curl_https_args(url, static_cast<std::int64_t>(max_bytes), max_seconds);
   if (json_body) {
     // --data-raw : un « @ » en tête ne fait pas lire un fichier de la machine.
     for (std::string arg : {std::string("-H"), std::string("Content-Type: application/json"),
