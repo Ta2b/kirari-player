@@ -177,6 +177,7 @@ constexpr Flag kFlags[]{
     {"--no-tfix-native", &PlayOptions::tfix_native, false},
     {"--trt-cache-only", &PlayOptions::trt_cache_only, true},
     {"--vk-no-matrix", &PlayOptions::vk_no_matrix, true},
+    {"--vk-autotune", &PlayOptions::vk_autotune, true},
     {"--rife-warm", &PlayOptions::rife_warm, true},
     {"--rife-encode-all", &PlayOptions::rife_encode_all, true},
     {"--rife-at-slot", &PlayOptions::rife_at_slot, true},

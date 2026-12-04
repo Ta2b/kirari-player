@@ -297,6 +297,10 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   BackendQueue& made = queue_.emplace(std::move(*queue));
   profile_ = profile_device(*context_);
   if ((init.trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
+  if ((init.trials & kTrialVkAutotune) != 0) {
+    options_.tuner.mode = net::TuneMode::Full;
+    remeasure_ = true;
+  }
   kernels_ = std::make_unique<VulkanKernelOps>(*context_, *memory_, *pipelines_, made);
   if (runtime_) {
     log(BackendLogLevel::Info,
@@ -320,6 +324,14 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
                                      : "",
           profile_.matrix_shapes.empty() ? ""
                                          : std::format(" ; tuiles du pilote : {}", profile_.matrix_shapes)));
+  if (options_.autotune) {
+    const net::PresetSelection tables =
+        net::select_presets(net::preset_tables(), profile_.family, profile_.driver,
+                            net::candidate_set(profile_.target), net::kLoweringVersion);
+    for (const std::string& line : tables.ignored) log(BackendLogLevel::Info, line);
+    log(BackendLogLevel::Info, remeasure_ ? "--vk-autotune : chaque couche se mesure, tables écartées"
+                                          : net::describe(tables, profile_.family));
+  }
   return {};
 }
 
@@ -400,9 +412,10 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   Artifact artifact{
       .cache_key = std::format("{:016x}", key),
       .path = cache_dir_ / "vulkan" / std::format("{}-{:016x}.ajpvk", file_stem(model.id), key)};
-  // Un artefact déjà construit et toujours valable pour cet appareil et ces shaders sert tel quel.
-  // Rien ne s'abaisse ici : load le fait, une fois, pour ranger les poids.
-  if (auto bytes = net::read_file(artifact.path)) {
+  // Un artefact déjà construit et toujours valable pour cet appareil et ces shaders sert tel quel, sauf sous
+  // --vk-autotune, qui remesure ce que les tables avaient choisi. Rien ne s'abaisse ici : load le fait, une
+  // fois, pour ranger les poids.
+  if (auto bytes = net::read_file(artifact.path); bytes && !remeasure_) {
     if (auto data = net::deserialize(*bytes); data && net::check_artifact(*data, profile_)) {
       artifact.reduced = data->notice;  // dit à chaque lancement, pas seulement à la construction (C45-01)
       const std::scoped_lock lock(checked_mutex_);
@@ -433,11 +446,14 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
       std::format("{} construit en {:.1f} s : {} nœuds, {} dispatchs{}", model.id,
                   std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
                   data->graph.nodes.size(), data->dispatches.size(),
-                  tuner ? std::format(", {} couches mesurées, {} variantes écartées (sortie discordante), "
-                                      "{} dès leur sondage, {} choix revérifiés sous ce pilote ({}, {})",
-                                      tuner->measured(), tuner->rejected(), tuner->pruned(),
-                                      tuner->reverified(), name(profile_.family), profile_.driver_build)
-                        : ""));
+                  tuner
+                      ? std::format(", {} couches mesurées, {} de la table, {} de la voisine, {} par défaut, "
+                                    "{} variantes écartées (sortie discordante), "
+                                    "{} dès leur sondage, {} choix revérifiés sous ce pilote ({}, {})",
+                                    tuner->measured(), tuner->from_table(), tuner->from_neighbour(),
+                                    tuner->defaulted(), tuner->rejected(), tuner->pruned(),
+                                    tuner->reverified(), name(profile_.family), profile_.driver_build)
+                      : ""));
   return artifact;
 }
 

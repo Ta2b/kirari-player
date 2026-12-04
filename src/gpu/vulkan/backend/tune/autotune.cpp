@@ -249,20 +249,24 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   const std::string key = std::format("{}|{}|{:016x}|{}{}", profile_.stable_key, scope, signature,
                                       candidate_set(profile_.target), options_.strict ? "|strict" : "");
   if (auto hit = from_cache(graph, node, key, candidates)) return *hit;
-  // La table de la famille : ses rangs, dans l'ordre, jusqu'au premier dont la sortie concorde. Sous
-  // l'autotuner entier, son premier rang seul, jamais à précision réduite : celui-là se mesure (A45-01).
-  // Sans mesure, un rang à précision réduite se reprend : relevé sur la famille même, il n'y est en tête que
-  // s'il y battait les sommes en float de plus que kPrecisionTie, et la porte de bout en bout juge sa perte.
-  const bool full = options_.mode == TuneMode::Full;
+  // L'autotuner entier mesure tout, tables comprises : ses rangs vont au cache, d'où se refont les tables.
+  if (options_.mode == TuneMode::Full) return measure_candidates(graph, node, candidates, key, stop);
+  // La table de la famille : ses rangs, dans l'ordre, jusqu'au premier dont la sortie concorde. Un rang à
+  // précision réduite se reprend : relevé sur la famille même, il n'y est en tête que s'il y battait les
+  // sommes en float de plus que kPrecisionTie, et la porte de bout en bout juge sa perte. Un rang qui ne
+  // concorde plus ou n'est plus parmi les candidats (variante retirée, inéligible ici) est passé.
   if (tables_.own != nullptr) {
     std::vector<KernelChoice> ranks = ranked_choices(*tables_.own, signature, candidates);
-    if (full && ranks.size() > 1) ranks.resize(1);
-    if (auto chosen = from_ranks(graph, node, ranks, candidates, !full)) {
+    if (auto chosen = from_ranks(graph, node, ranks, candidates, true)) {
       ++from_table_;
       return *chosen;
     }
+    if (std::ranges::contains(tables_.own->entries, signature, &PresetEntry::signature))
+      decisions_.push_back(
+          std::format("couche {} ({:016x}) : aucun rang de la table ne sert ici (variante "
+                      "retirée, inéligible, discordante ou hors de la porte stricte), repli",
+                      node, signature));
   }
-  if (full) return measure_candidates(graph, node, candidates, key, stop);
   // La table voisine, déduite d'une autre famille : ses rangs à précision réduite ne se reprennent pas sans
   // mesure. En liste courte, ses rangs se mesurent, avec le noyau direct, référence des sorties.
   if (tables_.neighbour != nullptr) {

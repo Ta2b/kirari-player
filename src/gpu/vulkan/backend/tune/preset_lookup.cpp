@@ -73,6 +73,20 @@ PresetSelection select_presets(std::span<const PresetTable> tables, GpuFamily fa
   return out;
 }
 
+std::string describe(const PresetSelection& selection, GpuFamily family) {
+  const auto one = [](const PresetTable& t) {
+    return std::format("{} ({} couches, pilote {}, {}, candidats {}, abaissement {})", name(t.family),
+                       t.entries.size(), t.driver_build.empty() ? "?" : t.driver_build,
+                       t.cards.empty() ? "?" : t.cards, t.candidates, t.lowering);
+  };
+  if (selection.own != nullptr) return "table pré-réglée " + one(*selection.own);
+  if (selection.neighbour != nullptr) return "table pré-réglée de la voisine " + one(*selection.neighbour);
+  return std::format(
+      "aucune table pré-réglée pour {} : choix par défaut, sans mesure (--vk-autotune pour "
+      "mesurer)",
+      name(family));
+}
+
 std::vector<KernelChoice> ranked_choices(const PresetTable& table, std::uint64_t signature,
                                          std::span<const KernelChoice> candidates) {
   std::vector<KernelChoice> out;
