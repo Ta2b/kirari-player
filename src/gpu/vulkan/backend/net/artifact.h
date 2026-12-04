@@ -32,8 +32,8 @@ namespace kirari::gpu::vk::net {
 // grandes réductions en un groupe par sortie (net_reduce.comp, GROUP) ; 13 : la porte de SPAN fondue dans la
 // 3 × 3 c64_wino qui la précède ; 14 : les grandes réductions de peu de sorties en deux étages
 // (net_reduce.comp, GROUP 2 et 3) ; 15 : les phases d'une ConvTranspose et leur DepthToSpace en un passage
-// (net_phase_space.comp)
-inline constexpr std::uint32_t kArtifactVersion = 15;
+// (net_phase_space.comp) ; 16 : ArtCNN calculé en FP16 (net/build.cpp, demote_to_half)
+inline constexpr std::uint32_t kArtifactVersion = 16;
 
 struct ShaderHash {
   std::string shader;
