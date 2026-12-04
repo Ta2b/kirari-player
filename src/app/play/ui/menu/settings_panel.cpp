@@ -22,6 +22,7 @@
 #include "app/play/ui/menu/settings_engines.h"
 #include "app/play/ui/menu/settings_export.h"
 #include "app/play/ui/menu/settings_languages.h"
+#include "app/play/ui/menu/settings_lists.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "app/play/ui/menu/settings_sound.h"
 #include "app/play/ui/menu/settings_upscale_engine.h"
@@ -86,9 +87,15 @@ std::span<const SettingsPage> settings_pages() {
 // --- Colonne, onglets et page ---
 
 SettingsPanel::SettingsPanel() : export_(std::make_unique<ExportDraft>()) {}
+// Une connexion à une liste en cours : son état change sans entrée de l'utilisateur.
+bool SettingsPanel::lists_busy() const {
+  return lists_ && lists_->job && lists_->job->state().busy.has_value();
+}
+
 bool SettingsPanel::busy() const {
   // alpha_ : le panneau revient après un curseur relâché, en quelques images, même en pause.
-  return open_ && ((machine_ && machine_->running()) || (sync_ && sync_->job.running()) || alpha_ < 0.99F);
+  return open_ && ((machine_ && machine_->running()) || (sync_ && sync_->job.running()) || lists_busy() ||
+                   alpha_ < 0.99F);
 }
 
 void SettingsPanel::close() {
@@ -157,7 +164,8 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
     case Page::Application: {
       application_page(draft_, choices, updates_, system_, actions);
       panel::advanced_header();
-      application_advanced(draft_, screenshots_folder_);
+      if (!lists_) lists_ = std::make_unique<ListsNote>();
+      application_advanced(draft_, screenshots_folder_, *lists_, choices.lists.get(), choices.settings_dir);
       if (reset_section(draft_)) result.reopen = draft_;
       break;
     }
