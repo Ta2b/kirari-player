@@ -37,7 +37,8 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      `cuda-seul/`) ; idée de départ : « Calibrer cette machine » part des étages que l'utilisateur coche
      (agrandissement, interpolation, TemporalFix), essaie d'abord la chaîne la plus légère qui les respecte, ne
      monte que si elle tient, et sinon propose un compromis : variantes plus légères d'abord, puis un étage
-     retiré dans l'ordre TemporalFix, interpolation, agrandissement ; seuls les réseaux retenus se règlent ; livraison du module sans paquet TensorRT ; nom affiché « Backend » (« Moteur » en
+     retiré dans l'ordre TemporalFix, interpolation, agrandissement ; seuls les réseaux retenus se règlent ; l'interpolation s'essaie
+     en ×2, pas sans plafond, et le coût par image créée se reporte à la cadence réelle de l'écran ; livraison du module sans paquet TensorRT ; nom affiché « Backend » (« Moteur » en
      français, comme Dolphin), choix « CUDA (NVIDIA) » et « Vulkan » ;
   4. les éclats et lumières (détection et suivi) : la mémoire par bloc est faite (`hdr-anime.md`, « Suivi des
      émetteurs ») ; la détection (pente du pourtour, étincelles isolées, plafond par plan) attend un banc
