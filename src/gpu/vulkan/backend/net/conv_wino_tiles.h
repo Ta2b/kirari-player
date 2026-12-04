@@ -1,0 +1,30 @@
+// La variante winograd_tiles d'une Conv 3 × 3 de pas 1 : le Winograd F(2×2, 3×3) des cartes sans matrices
+// coopératives (net_conv_wino.glsl) à WT tuiles voisines par invocation au lieu d'une, le blocage en
+// registres des noyaux CUDA (kernels/conv/conv.cuh, Rows lignes par warp) : chaque poids lu sert WT fois, et
+// les colonnes communes à deux tuiles ne se lisent qu'une fois. Même module que winograd (constante WT), même
+// rangement des poids ; chaque tuile somme dans le même ordre, la sortie est celle de winograd au bit près.
+// Proposée derrière chaque candidat winograd, que l'autotuner seul retient. Interne à l'abaissement
+// (net/lower_conv.cpp, net/lower.cpp).
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string_view>
+#include <vector>
+
+#include "gpu/vulkan/backend/net/program.h"
+
+namespace kirari::gpu::vk::net::detail {
+
+inline constexpr std::string_view kWinogradTiles = "winograd_tiles";             // float
+inline constexpr std::string_view kWinogradTilesPacked = "winograd_tiles_f16p";  // fp16 empaqueté
+inline constexpr std::uint32_t kWinogradTilesMax = 4;
+
+// La variante winograd de même calcul (« winograd » ou « winograd_f16p »), rien pour une autre variante.
+std::optional<std::string_view> wino_tiles_base(std::string_view variant);
+
+// Derrière chaque candidat winograd {quads, groupe} de out : {quads, groupe, WT}, WT 2 et, à un quad, 4 (au
+// delà, les sommes ne tiendraient plus en registres).
+void add_wino_tiles_candidates(std::vector<KernelChoice>& out);
+
+}  // namespace kirari::gpu::vk::net::detail
