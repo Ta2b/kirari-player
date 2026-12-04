@@ -30,6 +30,9 @@ struct DeviceProfile {
   std::string driver_build;  // « 615.78.08:9a13a200 »
 };
 
+// La carte vue sans matrices coopératives (kTrialVkNoMatrix) : cibles et clés à part.
+void drop_matrices(DeviceProfile& profile);
+
 DeviceProfile profile_device(const VkContext& context);
 
 // Les tuiles de produits par sous-groupe qu'annonce le pilote
