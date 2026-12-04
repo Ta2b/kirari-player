@@ -587,8 +587,7 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
           .cache_dir = p.paths.engines,
           .log = backend_log(),
           .profile_dispatches = p.options.profile_dispatches,
-          .trials = warp_trials(settings, order_factor, reference_card) |
-                    (trials.rife_cuda_direct ? gpu::kRifeCudaDirect : 0U) |
+          .trials = warp_trials(settings, order_factor, reference_card) | gpu::kRifeCudaDirect |
                     (p.options.gmfss_feature_reuse ? gpu::kTrialGmfssFeatureReuse : 0U) |
                     (reference_card ? gpu::kTrialGmfssDirectSplats : 0U) |
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |

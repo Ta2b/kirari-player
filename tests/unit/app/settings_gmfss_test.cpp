@@ -69,19 +69,23 @@ TEST_CASE("play.toml v2 qui nomme GMFSS : relu tel quel, quel que soit le moteur
       "2\n");
   REQUIRE(old);
   CHECK(old->motion_engine == MotionEngine::Gmfss);
-  CHECK(old->experimental.rife_cuda_direct);
   CHECK(gmfss_wanted(*old) == GmfssUse::Only);
   const auto again = parse_settings(format_settings(*old));
   REQUIRE(again);
   CHECK(again->motion_engine == MotionEngine::Gmfss);
 }
 
-TEST_CASE("play.toml d'avant le CUDA natif par défaut : son always_native_cuda = false est ignoré",
+TEST_CASE("play.toml d'avant le module CUDA seul : native_cuda et always_native_cuda se relisent, ignorés",
           "[app][settings]") {
+  // La case « Toujours utiliser CUDA natif » est retirée : sous CUDA, les poids vont toujours dans nos
+  // noyaux.
   std::vector<std::string> dropped;
-  const auto old = parse_settings_lenient("version = 2\n[video]\nalways_native_cuda = false\n", &dropped);
+  const auto old = parse_settings_lenient(
+      "version = 2\n[video]\nalways_native_cuda = false\nnative_cuda = false\ndeband = false\n", &dropped);
   REQUIRE(old);
-  CHECK(old->experimental.rife_cuda_direct);
+  CHECK_FALSE(old->deband);
+  const auto again = format_settings(*old);
+  CHECK_FALSE(again.contains("native_cuda"));
 }
 
 TEST_CASE("GMFSS : la paire et la fusion trouvées ensemble", "[app][gmfss]") {

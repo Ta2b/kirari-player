@@ -143,7 +143,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const GmfssModels& chosen = *usable;
   const WorkSize size = c.work;
   const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height, kernels::kGmfssAlign);
-  const bool cuda_direct = tensorrt && settings.experimental.rife_cuda_direct;
+  const bool cuda_direct = tensorrt;
   std::string key =
       inner_key(cuda_direct ? "gmfss-cuda" : "gmfss", library, chosen.pair, g.padded_width, g.padded_height);
   // Le mouvement réduit n'existe qu'en CUDA natif direct : TensorRT garde le GMFlow du graphe, à sa taille.

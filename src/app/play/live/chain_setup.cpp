@@ -72,10 +72,9 @@ std::string ChainEngines::motion_label(const PlaySettings& settings) const {
           : std::string();
   const std::string cadence = settings.rife_auto ? i18n::tr("Auto") : factor_text(factor_of(settings));
   if (use_drba()) {
-    const std::string_view implementation = settings.experimental.rife_cuda_direct && backend_name == "cuda"
-                                                ? i18n::tr(" · Direct CUDA")
-                                            : drba_fused ? i18n::tr(" fused")
-                                                         : "";
+    const std::string_view implementation = backend_name == "cuda" ? i18n::tr(" · Direct CUDA")
+                                            : drba_fused           ? i18n::tr(" fused")
+                                                                   : "";
     return std::format("DistilDRBA {}{}{} · ", cadence, implementation, reduced);
   }
   if (gmfss_use == GmfssUse::Only) return std::format("GMFSS union {} · ", cadence);
@@ -475,7 +474,7 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
                                             const PlaySettings& settings, InnerFallbacks& inner,
                                             const std::string& library) {
   const auto log = log_channel("app");
-  const bool direct = settings.experimental.rife_cuda_direct && c.backend_name == "cuda";
+  const bool direct = c.backend_name == "cuda";
   const std::string drba_key = inner_key("drba", library, {}, c.work.width, c.work.height);
   if (!direct && inner.refused(ChainStage::Motion, drba_key) != nullptr) {
     log->info("DistilDRBA refusé plus tôt dans la séance : {}", c.rife_model ? "RIFE" : "sans interpolation");

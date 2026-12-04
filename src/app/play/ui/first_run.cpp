@@ -106,12 +106,11 @@ std::string gpu_line(const GpuFacts& gpu) {
 std::string tensorrt_driver_problem(const GpuFacts& gpu) {
   if (gpu.vendor != GpuVendor::Nvidia) return {};
   // A37-11 : NVK fait tourner Vulkan, pas CUDA ; TensorRT demande le pilote de NVIDIA.
-  if (gpu.mesa_nvk) return i18n::tr("TensorRT needs the NVIDIA driver (nvidia or nvidia-open)");
+  if (gpu.mesa_nvk) return i18n::tr("CUDA needs the NVIDIA driver (nvidia or nvidia-open)");
   const auto version = nvidia_driver(gpu);
   if (!version || *version >= kTensorRtDriverMinimum) return {};
-  return i18n::tr_format("NVIDIA driver {}.{:02} is too old: TensorRT needs {}.{:02} or newer",
-                         version->first, version->second, kTensorRtDriverMinimum.first,
-                         kTensorRtDriverMinimum.second);
+  return i18n::tr_format("NVIDIA driver {}.{:02} is too old: CUDA needs {}.{:02} or newer", version->first,
+                         version->second, kTensorRtDriverMinimum.first, kTensorRtDriverMinimum.second);
 }
 
 // --- Vue de l'écran et réglages qui en découlent ---
@@ -165,7 +164,7 @@ PlaySettings within_engines(PlaySettings settings, const core::Settings& engines
     settings.upscale = settings.upscale && shaders;
     settings.rife_factor = 0;
     settings.rife_factor_den = 1;
-    notes.emplace_back(i18n::tr("neither TensorRT nor Vulkan chosen: no SPAN or RIFE"));
+    notes.emplace_back(i18n::tr("neither CUDA nor Vulkan chosen: no SPAN or RIFE"));
   }
   return settings;
 }
@@ -184,7 +183,7 @@ std::string_view engine_label(core::EngineId id) {
     case core::EngineId::Vulkan:
       return "Vulkan";
     case core::EngineId::Cuda:
-      return "TensorRT";
+      return "CUDA";
   }
   return "?";
 }
