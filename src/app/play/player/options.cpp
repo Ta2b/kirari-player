@@ -178,6 +178,7 @@ constexpr Flag kFlags[]{
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},
     {"--no-tfix-native", &PlayOptions::tfix_native, false},
     {"--trt-cache-only", &PlayOptions::trt_cache_only, true},
+    {"--vk-no-matrix", &PlayOptions::vk_no_matrix, true},
     {"--rife-warm", &PlayOptions::rife_warm, true},
     {"--rife-encode-all", &PlayOptions::rife_encode_all, true},
     {"--rife-at-slot", &PlayOptions::rife_at_slot, true},

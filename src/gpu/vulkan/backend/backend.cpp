@@ -267,6 +267,7 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   if (!queue) return std::unexpected(queue.error());
   BackendQueue& made = queue_.emplace(std::move(*queue));
   profile_ = profile_device(*context_);
+  if ((init.trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
   kernels_ = std::make_unique<VulkanKernelOps>(*context_, *memory_, *pipelines_, made);
   if (runtime_) {
     log(BackendLogLevel::Info,
