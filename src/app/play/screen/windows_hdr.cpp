@@ -4,6 +4,7 @@
 #include <fstream>
 #include <span>
 #include <system_error>
+#include <utility>
 
 #include "core/file_sync.h"
 #include "core/log.h"
@@ -132,10 +133,36 @@ void remove_marker(const std::filesystem::path& marker) {
 
 // --- La bascule ---
 
+WindowsHdr::~WindowsHdr() {
+  thread_ = {};  // arrêté et rejoint : la bascule en cours finit, celle en attente tombe
+  restore();
+}
+
 void WindowsHdr::follow(SDL_Window* window, bool wanted, const std::filesystem::path& settings_dir) {
-  marker_ = hdr_marker(settings_dir);
-  const std::optional<HdrScreen> here = window != nullptr ? window_screen(window) : std::nullopt;
-  const HdrMove move = hdr_move(wanted, switched_, here);
+  {
+    const std::scoped_lock lock(mutex_);
+    pending_ = Request{.window = window, .wanted = wanted, .settings_dir = settings_dir};
+  }
+  if (!thread_.joinable()) thread_ = std::jthread([this](const std::stop_token& stop) { run(stop); });
+  wake_.notify_one();
+}
+
+void WindowsHdr::run(const std::stop_token& stop) {
+  while (true) {
+    std::unique_lock lock(mutex_);
+    wake_.wait(lock, stop, [&] { return pending_.has_value(); });
+    if (stop.stop_requested()) return;
+    const Request request = *std::exchange(pending_, std::nullopt);
+    lock.unlock();
+    apply(request);
+  }
+}
+
+void WindowsHdr::apply(const Request& request) {
+  marker_ = hdr_marker(request.settings_dir);
+  const std::optional<HdrScreen> here =
+      request.window != nullptr ? window_screen(request.window) : std::nullopt;
+  const HdrMove move = hdr_move(request.wanted, switched_, here);
   if (move == HdrMove::Restore || move == HdrMove::Swap) restore();
   if (move != HdrMove::TurnOn && move != HdrMove::Swap) return;
   // Le fichier d'abord : un plantage pendant la bascule laisse de quoi rendre l'écran au lancement suivant.

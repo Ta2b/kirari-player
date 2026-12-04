@@ -182,7 +182,7 @@ struct Player {
   std::optional<std::filesystem::path>
       theme_neighbour;          // l'épisode à comparer : le suivant, sinon le précédent
   ScreenshotSaver screenshots;  // les captures d'écran écrites en fond (touche s)
-  WindowsHdr windows_hdr;       // le HDR de Windows allumé le temps de la lecture, rendu à la fin (lot 7)
+  WindowsHdr windows_hdr;       // le HDR de Windows allumé le temps de la lecture, rendu à la fin
 };
 
 // --- Backend, écran de chargement et refus de préparation ---
