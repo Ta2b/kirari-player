@@ -387,6 +387,7 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
   if (!remeasure_noisy(graph, node, measured, stop))
     return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner arrêté"});
   std::vector<std::pair<KernelChoice, double>> times;
+  times.reserve(measured.size());
   for (const Measured& m : measured) times.emplace_back(m.choice, m.median_us);
   // À vitesse proche (moins de 5 %, ou de deux écarts types du plus rapide, au plus 10 %), la variante aux
   // sommes en float l'emporte sur celle à précision réduite : la précision ne coûte alors rien, et un écart

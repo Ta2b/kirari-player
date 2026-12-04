@@ -118,8 +118,9 @@ std::string title_of(const std::vector<std::string>& words, std::size_t end, int
     const std::string w = upper(words[end - 1]);
     if (w == "-") {
       --end;
-    } else if (w.size() >= 2 && w[0] == 'S' && number_in(w, 1) && season == 0) {
-      season = *number_in(w, 1);
+    } else if (const auto number = w.size() >= 2 && w[0] == 'S' ? number_in(w, 1) : std::nullopt;
+               number && season == 0) {
+      season = *number;
       --end;
     } else {
       break;

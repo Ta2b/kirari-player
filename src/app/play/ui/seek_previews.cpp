@@ -47,7 +47,7 @@ void SeekPreviews::run(const std::stop_token& stop) {
   while (true) {
     std::unique_lock lock(mutex_);
     wake_.wait(lock, stop, [&] { return wanted_.has_value() && !failed_; });
-    if (stop.stop_requested()) return;
+    if (stop.stop_requested() || !wanted_) return;
     const std::int64_t slice = *wanted_;
     const std::uint64_t generation = generation_;
     const std::filesystem::path file = file_;

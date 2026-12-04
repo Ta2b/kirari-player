@@ -169,7 +169,7 @@ void icon_gear(const Pen& pen, ImVec2 c, float size) {
   constexpr float kStep = 2.0F * kPi / kTeeth;
   const float inner = 7.0F * u;
   const float outer = 9.5F * u;
-  std::array<ImVec2, kTeeth * 4> outline{};
+  std::array<ImVec2, static_cast<std::size_t>(kTeeth) * 4> outline{};
   for (int i = 0; i < kTeeth; ++i) {
     const float mid = static_cast<float>(i) * kStep;
     // Le pied de la dent un peu plus large que sa tête : le profil d'un engrenage, pas d'une étoile.
