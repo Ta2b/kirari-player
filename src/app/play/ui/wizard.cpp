@@ -173,6 +173,7 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
     else if (settings.temporal_fix == TemporalFix::Off)
       settings.temporal_fix = TemporalFix::Normal;
     if (wizard.hdr_display) settings.grade = wizard.hdr;
+    settings.natural_lines = wizard.natural_lines;
   }
   if (!skipped(wizard, WizardStep::Comfort)) {
     settings.accent = wizard.accent;
@@ -194,6 +195,7 @@ void resume_choices(Wizard& wizard, const PlaySettings& saved) {
   wizard.autoplay_next = saved.autoplay_next;
   wizard.steadier = saved.temporal_fix != TemporalFix::Off;
   wizard.hdr = saved.grade;
+  wizard.natural_lines = saved.natural_lines;
   wizard.accent = saved.accent;
   wizard.reduce_motion = saved.reduce_motion;
 }

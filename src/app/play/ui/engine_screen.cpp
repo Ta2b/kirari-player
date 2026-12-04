@@ -289,6 +289,16 @@ void start_from_saved(Wizard& wizard, const std::filesystem::path& play_path) {
   if (auto play = load_settings(play_path)) resume_choices(wizard, *play);
 }
 
+// Les réglages d'avant l'assistant, gardés quand il commence au premier écran (pas quand il reprend en
+// route : la copie de son vrai début reste) ; Général > Application > Avancé les reprend.
+void keep_before_wizard(const std::filesystem::path& play_path) {
+  std::error_code error;
+  if (!std::filesystem::is_regular_file(play_path, error)) return;
+  const std::filesystem::path copy = paths::play_before_wizard(play_path.parent_path());
+  std::filesystem::copy_file(play_path, copy, std::filesystem::copy_options::overwrite_existing, error);
+  if (error) log_channel("app")->warn("assistant : réglages d'avant non gardés ({})", error.message());
+}
+
 // « Ouvrir avec » et le lecteur par défaut, sur un thread, la fenêtre pompée (A25-07) : sous Linux
 // update-desktop-database et xdg-mime prennent jusqu'à des dizaines de secondes sur un disque lent, et KDE
 // proposerait de tuer la fenêtre figée.
@@ -394,8 +404,8 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
   PlaySettings chosen_play;
   if (auto play = load_settings(play_path)) chosen_play = std::move(*play);
   const std::optional<MachineCalibration> calibration = wizard_calibration(view);
-  chosen_play =
-      settings_after_bench(wizard, wizard_play_settings(wizard, std::move(chosen_play)), calibration, tier);
+  chosen_play = settings_after_bench(wizard, wizard_play_settings(wizard, std::move(chosen_play)),
+                                     calibration, tier, calibration && view.bench->flicker_dropped());
   if (calibration) log->info("calibration de la machine : {}", calibration_notice(*calibration));
   integrate(s.paths, wizard, engines);
   for (const std::string& line : wizard_summary(wizard)) log->info("assistant : {}", line);
@@ -430,6 +440,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   view.retranslate = retranslation(gpu, here, engines, estimate.tier, display_height(s.screen.window()),
                                    display_refresh_hz(s.screen.window()));
   start_from_saved(view.wizard, play_path);
+  if (view.wizard.at == 0) keep_before_wizard(play_path);
   const auto on_step = [&](FirstRunView& shown) {
     if (!during_playback) save_wizard_progress(s.engines_path, play_path, shown, engines);
     follow_bench(s, shown, play_path, estimate.tier);
