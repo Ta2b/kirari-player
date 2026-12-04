@@ -219,7 +219,7 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
   }
   lock.lock();
   send_due_ = false;
-  for (ListSent& one : done) sent_.push_back(one);
+  for (const ListSent& one : done) sent_.push_back(one);
   if (retry && watch_.file == watch.file) {
     send_due_ = true;
     ++failures_;
