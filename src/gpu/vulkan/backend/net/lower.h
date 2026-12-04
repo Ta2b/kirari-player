@@ -22,9 +22,9 @@
 namespace kirari::gpu::vk::net {
 
 // Version de l'abaissement : change à chaque changement des shaders, des constantes ou du
-// rangement des poids, ou des passes du graphe (13 : variante dot4_int8) ; un
+// rangement des poids, ou des passes du graphe (14 : entrées lues par des Conv copiées en Nhwc16) ; un
 // artefact d'une autre version est refusé au chargement.
-inline constexpr std::uint32_t kLoweringVersion = 13;
+inline constexpr std::uint32_t kLoweringVersion = 14;
 
 // Variantes candidates d'un nœud, la première étant celle par défaut ; une seule pour les
 // opérations sans réglage. Refus OperatorUnknown : opérateur sans noyau Vulkan.

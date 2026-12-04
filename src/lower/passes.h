@@ -103,6 +103,13 @@ int tiles_as_expands(Graph& graph);
 // infer_shapes. Renvoie le nombre de tenseurs ramenés (pass_rank.cpp).
 int squeeze_unit_batch(Graph& graph);
 
+// Entrée du graphe de rang 4, flottante, d'au moins kNhwcMinChannels canaux (pass_layout.cpp), que seules
+// des Conv lisent comme image : une Identity la recopie juste avant son premier lecteur, et assign_layout
+// range la copie en Nhwc16. Les Conv la lisent alors dans la disposition des variantes rapides (matrices
+// coopératives, Winograd) au lieu du noyau direct sur des plans, comme l'empaquetage de X_2 du moteur
+// CUDA de DistilDRBA. Une copie de l'entrée en plus par passage. Renvoie le nombre d'entrées copiées.
+int inputs_as_nhwc(Graph& graph);
+
 struct PassStats {
   int folded = 0;
   int dead = 0;
@@ -117,6 +124,7 @@ struct PassStats {
   int grid_transposes = 0;
   int transposes = 0;
   int nhwc = 0;
+  int input_copies = 0;
   int gathers = 0;
   int ranks = 0;
   int tiles = 0;
@@ -125,6 +133,7 @@ struct PassStats {
 struct OptimizeOptions {
   std::int64_t transpose_conv_channels = 0;  // > 0 : transposes_as_convs, avant les fusions
   bool transpose_phases = false;             // et une Conv sans zéros par phase quand c'est rentable
+  bool input_nhwc = false;                   // inputs_as_nhwc, juste avant assign_layout
 };
 
 // Toutes les passes, dans l'ordre. Exige des formes connues (infer_shapes).
