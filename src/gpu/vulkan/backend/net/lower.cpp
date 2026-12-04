@@ -220,10 +220,10 @@ std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice
   }
   if (!plain)
     return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
-  return plain(index);
+  return plain_node(index);
 }
 
-std::expected<void, Refusal> Lowerer::plain(std::size_t index) {
+std::expected<void, Refusal> Lowerer::plain_node(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   if (takes_strided(n)) return strided(index);
   if (unary_kernel(n.op)) return unary(index);
