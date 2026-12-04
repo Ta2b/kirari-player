@@ -53,8 +53,9 @@ class ThemeFinder {
  private:
   void run(const std::stop_token& stop, std::optional<std::filesystem::path> neighbour);
   std::optional<EpisodeThemes> compare(const std::stop_token& stop, const std::filesystem::path& neighbour);
-  // Ce qui est déjà trouvé, rendu par result() avant la fin de la recherche.
-  void publish(const EpisodeThemes& themes);
+  // Ce qui est déjà trouvé, rendu par result() avant la fin de la recherche ; keep : gardé aussi dans le
+  // magasin, pour une vidéo rouverte, avec finished faux tant que la recherche n'est pas finie.
+  void publish(const EpisodeThemes& themes, bool keep, bool finished = false);
   // Comble l'opening ou l'ending absent de themes par AniSkip, puis AnimeThemes ; vrai s'il en a ajouté un.
   bool complete_online(const std::stop_token& stop, EpisodeThemes& themes);
   bool complete_from_animethemes(const std::stop_token& stop, int mal_id, int episode, EpisodeThemes& themes);
