@@ -1,7 +1,7 @@
 // La recherche de l'opening et de l'ending de la vidéo en cours, en fond : la mémoire d'abord
-// (theme_cache.h), puis AniSkip si l'option le veut (aniskip.h : une requête, une seconde), puis la
-// comparaison avec un épisode voisin du dossier (theme_search.h), dont le résultat est gardé pour les deux
-// épisodes ; ce qui manque encore est demandé à AnimeThemes si l'option le veut (animethemes.h). La lecture
+// (theme_cache.h), puis AniSkip et AnimeThemes si les options le veulent (aniskip.h, animethemes.h), puis,
+// pour ce qui manque encore ou sans réseau, la comparaison avec un épisode voisin du dossier
+// (theme_search.h), dont le résultat est gardé pour les deux épisodes. La lecture
 // continue pendant ce temps ; les chapitres arrivent quand la recherche répond (une à quelques secondes de
 // décodage audio).
 #pragma once
@@ -54,17 +54,17 @@ class ThemeFinder {
 
  private:
   void run(const std::stop_token& stop, std::optional<std::filesystem::path> neighbour);
-  // known : ce qu'AniSkip a déjà donné, gardé dans ce qui est dit pendant la comparaison.
+  // known : ce que le réseau a déjà donné, gardé dans ce qui est dit pendant la comparaison.
   std::optional<EpisodeThemes> compare(const std::stop_token& stop, const std::filesystem::path& neighbour,
                                        const EpisodeThemes& known);
   // Ce qui est déjà trouvé, rendu par result() avant la fin de la recherche ; keep : gardé aussi dans le
   // magasin, pour une vidéo rouverte, avec finished faux tant que la recherche n'est pas finie.
   void publish(const EpisodeThemes& themes, bool keep, bool finished = false);
-  // Comble l'opening ou l'ending absent de themes par AniSkip (une fois), puis AnimeThemes si animethemes ;
+  // Comble l'opening ou l'ending absent de themes par AniSkip, puis AnimeThemes, chacun demandé une fois ;
   // vrai s'il en a ajouté un. patience : l'attente de la série (AniList), sans limite si vide.
-  bool complete_online(const std::stop_token& stop, EpisodeThemes& themes, bool animethemes,
+  bool complete_online(const std::stop_token& stop, EpisodeThemes& themes,
                        std::optional<std::chrono::milliseconds> patience);
-  bool ask_aniskip_first(const std::stop_token& stop, std::optional<EpisodeThemes>& themes);
+  bool ask_online_first(const std::stop_token& stop, std::optional<EpisodeThemes>& themes);
   bool compare_missing(const std::stop_token& stop, const std::filesystem::path& neighbour,
                        std::optional<EpisodeThemes>& themes);
   bool complete_from_aniskip(const std::stop_token& stop, const EpisodeName& name, int mal_id,
@@ -78,6 +78,7 @@ class ThemeFinder {
   std::shared_ptr<SeriesLookup> series_;
   std::optional<EpisodeAudio> mine_;  // le son de l'épisode, une fois lu
   bool aniskip_asked_ = false;
+  bool animethemes_asked_ = false;
   std::mutex mutex_;
   std::optional<EpisodeThemes> found_;
   std::atomic<std::int64_t> late_frames_{0};
