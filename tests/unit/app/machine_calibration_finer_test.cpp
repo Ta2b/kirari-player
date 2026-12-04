@@ -113,3 +113,31 @@ TEST_CASE("C07-05 : le rejeu de justesse compte les pertes par image visée", "[
   REQUIRE(trials);
   CHECK(played == 2);
 }
+
+TEST_CASE("les goûts de l'assistant bornent la recherche (CalibrationWish)", "[calibration-machine]") {
+  using C = ChainCandidate;
+  const auto search_wished = [](const CalibrationWish& wish) {
+    std::vector<CandidateTrial> tried;
+    while (const auto chain = next_wished(tried, 720, false, wish)) {
+      REQUIRE(tried.size() < 20);
+      tried.push_back({.chain = *chain, .holds = true});
+    }
+    return tried;
+  };
+  // Sans fluidité : la famille SPAN seul, puis rien ; le meilleur garde SPAN sans RIFE.
+  auto tried = search_wished({.span = true, .rife = false});
+  REQUIRE_FALSE(tried.empty());
+  for (const CandidateTrial& trial : tried) CHECK_FALSE(trial.chain.rife);
+  CHECK(best_wished(tried, {.span = true, .rife = false}) == C{.span = true, .rife = false, .height = 1080});
+  // Sans netteté : RIFE seul, un essai.
+  tried = search_wished({.span = false, .rife = true});
+  REQUIRE(tried.size() == 1);
+  CHECK(tried[0].chain == C{.span = false, .rife = true, .height = 0});
+  // Rien de voulu : rien à essayer.
+  CHECK(search_wished({.span = false, .rife = false}).empty());
+  // Un essai qui ne garde pas les goûts n'est jamais retenu, même s'il tenait.
+  const std::vector<CandidateTrial> mixed{
+      {.chain = C{.span = true, .rife = true, .height = 720}, .holds = true},
+      {.chain = C{.span = true, .rife = false, .height = 540}, .holds = true}};
+  CHECK(best_wished(mixed, {.span = true, .rife = false}) == C{.span = true, .rife = false, .height = 540});
+}
