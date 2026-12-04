@@ -1,0 +1,13 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+entrée de RIFE	246	199.412	0.702	1.499
+ingestion	512	54.641	0.079	0.170
+mesures de la paire	612	30.228	0.035	0.095
+moteur RIFE fusionné 1920×1088	246	905.952	3.353	6.761
+moteur SPAN FP16 natif 3×1080×1920	331	2873.548	8.527	14.963
+relecture du ring	325	82.126	0.210	0.410
+warp et mélange	245	281.059	0.984	1.693
+écriture du ring	656	256.176	0.305	0.653
+rôle agrandissement	331	2874.491	8.529	14.965
+rôle interpolation	246	906.448	3.355	6.763
+rôle mesure	511	32.636	0.020	0.432
+source jusqu'à son SPAN	331	26738.101	69.002	151.220

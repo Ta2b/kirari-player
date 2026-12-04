@@ -1,0 +1,37 @@
+run	fichier	debut_s	options	cles_play_toml	images_neuves	presentations	sautees	manquees	pertes_affichage	pertes_gpu	ips_mouvement	etages_gpu_p50_p95	stats_p50_p99
+p0	KOMI	300	--no-upscale --rife=0		480	578	0	0	0	0	24.0	agrandissement 0.62/13.31; mesure 0.02/0.17	render_us 557/1000; queue_wait_us 0/8745
+p1	KOMI	300	--no-upscale		1866	1886	3	3	3	0	161.3	agrandissement 0.58/10.52; interpolation 3.97/5.49; mesure 0.02/0.03	render_us 509/854; queue_wait_us 1/4216
+p1sdr	KOMI	300	--no-upscale --sdr		1868	1930	2	2	2	0	161.4	agrandissement 0.58/10.26; interpolation 3.87/4.58; mesure 0.02/0.03	render_us 465/817; queue_wait_us 0/1668
+c1	KOMI	300	--rife=0	stabilization='off'	325	344	0	0	0	0	24.0	agrandissement 12.22/27.55; mesure 0.03/0.33	render_us 504/1616; queue_wait_us 0/1
+c2	KOMI	300	--rife=2	stabilization='off'	566	613	1	1	1	0	47.9	agrandissement 8.53/14.97; interpolation 3.36/6.76; mesure 0.02/0.43	render_us 1148/10128; queue_wait_us 0/9238
+c3	KOMI	300		stabilization='off'	1552	1564	148	159	147	11	145.5	agrandissement 8.38/8.98; interpolation 3.59/4.20; mesure 0.02/0.40	render_us 1602/15796; queue_wait_us 0/1
+c4	KOMI	300			1333	1349	272	275	272	5	123.6	agrandissement 7.62/9.42; interpolation 3.16/3.97; mesure 0.02/0.02	render_us 2754/21402; queue_wait_us 0/1
+c4b	KOMI	300			1318	1334	270	269	258	4	121.1	agrandissement 7.68/9.42; interpolation 3.18/3.94; mesure 0.02/0.02	render_us 2646/22211; queue_wait_us 0/1
+c5	KOMI	300	--motion=drba		1358	1370	188	188	188	1	126.2	agrandissement 7.24/9.30; interpolation 0.61/0.78; mesure 0.02/0.35	render_us 1886/13720; queue_wait_us 0/1
+m4	MOUV	0			1739	1746	238	250	238	15	94.1	agrandissement 8.15/9.20; interpolation 3.21/3.93; mesure 0.02/0.02	render_us 2297/23085; queue_wait_us 0/1
+m3	MOUV	0		stabilization='off'	2743	2745	248	250	248	2	148.4	agrandissement 8.49/9.18; interpolation 3.48/4.13; mesure 0.02/0.02	render_us 1704/13745; queue_wait_us 0/1
+c4sdr	KOMI	300	--sdr		1288	1306	3	5	3	3	119.7	agrandissement 7.95/12.19; interpolation 3.94/5.03; mesure 0.02/0.02	render_us 427/841; queue_wait_us 1/4907
+n4					1009	1021	165	168	165	7	110.1	agrandissement 7.94/9.73; interpolation 3.28/4.18; mesure 0.02/0.03	render_us 2840/22583; queue_wait_us 0/1
+n1					1563	1571	2	8	2	6	162.0	agrandissement 0.53/10.30; interpolation 4.69/5.50; mesure 0.02/0.03	render_us 519/986; queue_wait_us 1/5078
+v4	KOMI	300											
+v4nm	KOMI	300	--vk-no-matrix		299	315	16	204	11	193	21.1	agrandissement 7.89/17.38; interpolation 4.55/7.84; mesure 0.02/0.02	render_us 3401/56391; queue_wait_us 0/40079
+r21													
+f82	KOMI	300		fps_limit=82.5	1333	1362	224	226	224	4	123.7	agrandissement 7.62/9.63; interpolation 3.16/4.37; mesure 0.02/0.02	render_us 2812/22015; queue_wait_us 0/1
+novrr	KOMI	300	--no-vrr		1239	1259	184	189	171	7	113.1	agrandissement 7.59/9.45; interpolation 3.21/4.03; mesure 0.02/0.02	render_us 2734/22036; queue_wait_us 0/1
+mailbox	KOMI	300	--swap-mode=mailbox		1380	1394	234	234	233	1	128.3	agrandissement 7.67/9.46; interpolation 3.18/4.05; mesure 0.02/0.02	render_us 2752/21554; queue_wait_us 0/1
+nopresent	KOMI	300	--no-present		1218	1235	183	185	181	3	110.8	agrandissement 7.60/9.33; interpolation 3.22/4.03; mesure 0.02/0.02	render_us 2606/23454; queue_wait_us 0/1
+novsync	KOMI	300	--no-vsync-index		1213	1229	185	192	181	9	111.0	agrandissement 7.61/9.65; interpolation 3.21/4.06; mesure 0.02/0.02	render_us 2387/21066; queue_wait_us 0/1
+noprecise	KOMI	300	--no-precise-wait		1251	1266	189	197	182	11	114.8	agrandissement 7.66/9.54; interpolation 3.22/4.06; mesure 0.02/0.02	render_us 2578/21511; queue_wait_us 0/1
+fenetre	KOMI	300	--windowed										
+hz120	KOMI	300			1246	1258	16	14	16	0	115.2	agrandissement 7.44/8.76; interpolation 3.21/3.94; mesure 0.02/0.02	render_us 1833/17308; queue_wait_us 0/1
+sperf	KOMI	300	--rife=0	model='2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx' stabilization='off'	325	353	0	0	0	0	24.0	agrandissement 11.96/20.65; mesure 0.04/1.03	render_us 494/1145; queue_wait_us 0/1697
+tfixseul	KOMI	300	--rife=0		325	353	0	0	0	0	24.0	agrandissement 7.30/11.81; mesure 0.02/0.03	render_us 485/1657; queue_wait_us 0/4101
+lite	KOMI	300	--no-upscale --rife-model=$RIFE_DIR/rife_v4.22_lite.onnx	stabilization='off'	1839	1853	10	14	10	4	158.7	interpolation 3.37/5.28; mesure 0.02/0.05	render_us 693/4274; queue_wait_us 0/1152
+drbaseul	KOMI	300	--no-upscale --motion=drba	stabilization='off'	1873	1882	5	11	5	6	161.4	interpolation 0.65/1.03; mesure 0.02/0.04	render_us 461/893; queue_wait_us 0/6653
+gmfss360	KOMI	300	--no-upscale --motion=gmfss	stabilization='off' work_height=360	1760	1773	1	7	1	6	161.0	interpolation 1.20/1.99; mesure 0.03/0.09	render_us 461/2169; queue_wait_us 0/2
+vprof	KOMI	300	--profile-dispatches										
+pqoff					1496	1515	108	110	108	3	139.8	agrandissement 7.54/8.88; interpolation 3.15/3.91; mesure 0.02/0.02	render_us 209/643; queue_wait_us 1/17740
+pqdelayed					1333	1350	148	149	148	3	123.5	agrandissement 7.57/9.32; interpolation 3.16/3.77; mesure 0.02/0.02	render_us 379/19149; queue_wait_us 742/12469
+swap3					1357	1376	206	207	194	5	125.1	agrandissement 7.62/9.56; interpolation 3.19/4.06; mesure 0.02/0.02	render_us 2798/22544; queue_wait_us 0/1
+c4c					1260	1272	177	179	167	5	115.2	agrandissement 7.64/9.45; interpolation 3.20/4.03; mesure 0.02/0.02	render_us 2613/21303; queue_wait_us 0/1
+f165	KOMI	300		fps_limit=165	1288	1302	206	213	197	9	118.5	agrandissement 7.64/9.44; interpolation 3.20/4.00; mesure 0.02/0.02	render_us 2480/20715; queue_wait_us 0/1

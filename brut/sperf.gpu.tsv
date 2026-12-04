@@ -1,0 +1,7 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+ingestion	512	302.069	0.486	1.998
+mesures de la paire	612	52.490	0.083	0.162
+moteur SPAN FP16 natif 3×1080×1920	331	3748.356	11.955	20.652
+rôle agrandissement	331	3749.235	11.958	20.654
+rôle mesure	511	91.955	0.036	1.032
+source jusqu'à son SPAN	331	30994.996	84.301	166.214

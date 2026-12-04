@@ -1,0 +1,7 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+TemporalFix fusionné encodeur 1920×1080	496	240.180	0.519	0.557
+TemporalFix fusionné fenêtre 1920×1080	489	5723.290	12.705	13.799
+ingestion	496	51.790	0.115	0.126
+écriture du ring	488	48.404	0.115	0.133
+rôle agrandissement	985	5965.514	0.617	13.307
+rôle mesure	489	19.365	0.025	0.174

@@ -1,0 +1,127 @@
+# Réglages de « kirari play », écrits par le menu des paramètres.
+version = 2
+
+[general]
+interface_language = 'system'
+interface_size = 0
+accent_color = 'sakura'
+reduce_animations = false
+next_episode = true
+skip_button = true
+update_mode = 'notify'
+update_frequency = 'daily'
+auto_skip = false
+auto_skip_delay = 3
+online_themes = true
+animethemes = true
+discord_activity = false
+anilist_list = false
+mal_list = false
+screenshot_folder = ''
+seek_previews = true
+remaining_time = false
+
+[stats]
+all = false
+fps = true
+chain = false
+frames = false
+interpolation = false
+tracks = false
+output = false
+position = false
+memory = false
+
+[video]
+preset = 'custom'
+hdr_output = 'auto'
+system_hdr = false
+speed_before_precision = true
+kernel_check = false
+gpu = ''
+scaler = 'default'
+deband = false
+true_black = 'auto'
+true_black_threshold = 8.0
+hide_bar_when_paused = true
+steady_frame_rate = false
+always_native_cuda = false
+engines_dir = ''
+
+[colors]
+grade = true
+saturation = 100
+contrast = 100
+highlights = 100
+deep_blacks = 0.5
+lut_contrast = 0
+lut_highlights = 0
+bright_areas = 0.1
+lights = 1.0
+
+[upscaling]
+enabled = true
+model = '2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx'
+precision = 'balanced'
+restore_lines = true
+natural_lines = false
+stabilization = 'off'
+stabilization_full_size = true
+work_height = 0
+downscaler = 'hermite'
+sharpness = 100
+film_grain = 0
+
+[interpolation]
+factor = 3
+auto = true
+fps_limit = 0
+turn_off_if_behind = false
+steady_pacing = false
+engine = 'rife'
+rife_model = ''
+keep_poses = true
+smooth_held_drawings = false
+steady_slow_pans = true
+sharper_warp = true
+motion_at_720p = false
+lighter_fast_pairs = false
+fewer_fast_passes = true
+rife_fused = true
+drba_fused = true
+warp_order = 'auto'
+precision = 'balanced'
+
+[hdr]
+peak = 0
+surface_level = 0
+limit_rapid_flashes = true
+local_glows = true
+skin_from_faces = false
+
+[audio]
+device = ''
+night = false
+volume = 1.0
+delay_ms = 0
+device_delays = {}
+sync_to_display = true
+display_latency_ms = 0
+
+[languages]
+own = 'eng'
+version = 'original'
+presets = [
+    { audio = 'original', subtitles = 'eng' },
+    { audio = 'jpn', subtitles = 'eng' },
+    { audio = 'chi', subtitles = 'eng' },
+    { audio = 'eng', subtitles = '' }
+]
+subtitle_size = 1.0
+subtitle_box = false
+
+[experimental]
+sharp1_winograd = true
+gmfss_folded_tail = true
+pose_field = true
+drba_native_tail = true
