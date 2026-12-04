@@ -9,6 +9,7 @@
 #include <format>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #ifdef _WIN32
@@ -273,13 +274,15 @@ std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create
     return refuse(RefusalCode::DeviceMismatch, "aucun appareil CUDA n'a l'UUID de l'appareil de rendu");
   }
   backend->device_ = *chosen;
-  // Avant Ampere (RTX 20, GTX 16 et 10), nos noyaux CUDA natifs ne tournent pas encore : la carte passe par
-  // le backend Vulkan, que le lecteur charge après ce refus (backend_library.cpp).
-  if (backend->properties_.major < 8)
-    return refuse(
-        RefusalCode::FeatureUnavailable,
-        std::format("{} (sm {}.{}) : le CUDA natif commence aux RTX 30, cette carte passe par Vulkan",
-                    backend->properties_.name, backend->properties_.major, backend->properties_.minor));
+  // Nos noyaux CUDA natifs demandent les cœurs Tensor : à partir des RTX 20 (sm 7.5). Les GTX 16, en sm 7.5
+  // sans cœurs Tensor, et les cartes plus anciennes passent par le backend Vulkan, que le lecteur charge
+  // après ce refus (backend_library.cpp).
+  const cudaDeviceProp& card = backend->properties_;
+  const bool gtx16 = std::string_view(card.name).find("GTX 16") != std::string_view::npos;
+  if (card.major * 10 + card.minor < 75 || gtx16)
+    return refuse(RefusalCode::FeatureUnavailable,
+                  std::format("{} (sm {}.{}) : sans cœurs Tensor, cette carte passe par Vulkan", card.name,
+                              card.major, card.minor));
   backend->uuid_ = uuid_of(backend->properties_);
   if (auto ok = share_primary_context(backend->device_); !ok) return std::unexpected(ok.error());
   if (auto ok = backend->bind(); !ok) return std::unexpected(ok.error());
