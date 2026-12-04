@@ -165,8 +165,15 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
   gpu_choice(gpu, choices.gpus);
 }
 
-void engines_advanced(const SettingsChoices& choices) {
+void engines_advanced(const SettingsChoices& choices, bool& kernel_check) {
   section(i18n::tr("Engines"));
+  if (choices.engine_in_use == core::EngineId::TensorRt) {
+    panel::check(i18n::tr("Check the CUDA kernels"), kernel_check, PlaySettings{}.kernel_check,
+                 {.body = i18n::tr("The first time a model opens at a given size, its picture is compared "
+                                   "with the Vulkan engine's reference. If our CUDA kernels give a wrong "
+                                   "picture on this card, Vulkan takes over. Recommended: on."),
+                  .apply = panel::Apply::Reload});
+  }
   if (ImGui::TreeNodeEx(i18n::tr("Built engines"), ImGuiTreeNodeFlags_SpanAvailWidth)) {
     if (choices.engines.empty()) note(i18n::tr("No engine built yet."));
     for (const EngineBadge& engine : choices.engines) {

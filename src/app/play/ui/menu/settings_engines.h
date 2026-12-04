@@ -27,9 +27,9 @@ void folder_field(const char* id, std::string& value, FolderField& folder);
 // gardée pour les anciens fichiers).
 void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft, std::string& gpu,
                     bool& native_cuda);
-// Vidéo > Général > Avancé : les moteurs construits. La précision sous Vulkan est dans Agrandissement >
-// Avancé (vulkan_precision).
-void engines_advanced(const SettingsChoices& choices);
+// Vidéo > Général > Avancé : le verdict des noyaux CUDA (kernel_check, sous CUDA seulement) et les moteurs
+// construits. La précision sous Vulkan est dans Agrandissement > Avancé (vulkan_precision).
+void engines_advanced(const SettingsChoices& choices, bool& kernel_check);
 
 // En tête de Vidéo > Général : les étages que la chaîne joue sans eux (SPAN, interpolation refusés ou
 // annulés, cran ramené à Équilibre), l'interpolation coupée faute de carte (motion_cut.h) et « Réessayer »,

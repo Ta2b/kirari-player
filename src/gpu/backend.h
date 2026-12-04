@@ -131,7 +131,8 @@ namespace kirari::gpu {
 // 64 : le flux accepte une demande de guidage HDR et rend sa carte par ticket.
 // 65 : retrait du contrat de la carte de scène NVOF de KernelOps.
 // 66 : retrait de la composition par calques et du tri par caméra/doute NVOF.
-inline constexpr int kBackendAbi = 66;
+// 67 : KernelOps::write_tensor et read_tensor (le verdict des noyaux natifs, app/play/verdict).
+inline constexpr int kBackendAbi = 67;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -192,6 +193,14 @@ inline constexpr std::uint32_t kTrialTrtCacheOnly = 1U << 20U;
 // comme une RX 6500 ou une Intel UHD, pour vérifier les noyaux et l'autotuner de ces cartes sur une machine
 // qui en a. Ses artefacts et ses mesures vivent à part. Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkNoMatrix = 1U << 22U;
+// --vk-autotune (outil) : le backend Vulkan mesure chaque couche (TuneMode::Full) au lieu de prendre les
+// tables pré-réglées de sa famille, et reconstruit ses réseaux ; son cache (autotune.tsv) est ce dont
+// tools/vk/presets_from_cache.py tire les tables. Lu par le backend Vulkan ; sans effet ailleurs.
+inline constexpr std::uint32_t kTrialVkAutotune = 1U << 23U;
+// La référence du verdict des noyaux natifs (app/play/verdict) : le backend Vulkan construit chaque réseau aux
+// noyaux de référence (le direct de chaque couche, sommes en float), sans autotuner ni porte ; ses artefacts
+// vivent à part. Lu par le backend Vulkan ; sans effet ailleurs.
+inline constexpr std::uint32_t kReferenceKernels = 1U << 24U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,

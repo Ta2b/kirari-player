@@ -55,6 +55,10 @@ constexpr std::array kPlayer{
     Entry{"DistilDRBA unavailable: using RIFE", "DistilDRBA indisponible : RIFE"},
     Entry{"Downscale: {}", "Réduction : {}"},
     Entry{"Dutch", "Néerlandais"},
+    Entry{"Our CUDA kernels gave a wrong image on this card: Vulkan takes over (see log)",
+          "Nos noyaux CUDA donnent une image fausse sur cette carte : Vulkan prend le relais (voir le "
+          "journal)"},
+    Entry{"Checking the CUDA kernels", "Vérification des noyaux CUDA"},
     Entry{"Engine unchanged: no other one opens (see log)",
           "Moteur inchangé : aucun autre ne s'ouvre (journal)"},
     Entry{"Engine: {}", "Moteur : {}"},

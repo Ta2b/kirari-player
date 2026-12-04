@@ -340,6 +340,16 @@ class KernelOps {
   // attend les écritures en vol et rend le bloc ; à appeler avant de le libérer.
   virtual bool map_fences(std::span<std::byte> /*block*/) { return false; }
   virtual void unmap_fences(std::span<std::byte> /*block*/) {}
+  // Le verdict des noyaux natifs (app/play/verdict) : les octets d'un tenseur dense envoyés depuis l'hôte, ou
+  // relus vers lui, sa taille exacte (dense_tensor_bytes) ; l'appel attend la fin de la copie et de tout ce
+  // que la voie courante avait en vol. Hors de la lecture : rien ne se mesure ici.
+  virtual std::expected<void, Refusal> write_tensor(const Tensor& /*tensor*/,
+                                                    std::span<const std::byte> /*bytes*/) {
+    return refuse(RefusalCode::FormatUnsupported, "write_tensor : absent de ce backend");
+  }
+  virtual std::expected<void, Refusal> read_tensor(const Tensor& /*tensor*/, std::span<std::byte> /*bytes*/) {
+    return refuse(RefusalCode::FormatUnsupported, "read_tensor : absent de ce backend");
+  }
   // Enfile les splats et la fusion native sur la même voie. Les caractéristiques peuvent rester dans
   // la zone du GridNet. FormatUnsupported signifie que l'appelant peut encore enchaîner les deux appels.
   virtual std::expected<void, Refusal> gmfss_fuse_splats(Engine& /*fusion*/,

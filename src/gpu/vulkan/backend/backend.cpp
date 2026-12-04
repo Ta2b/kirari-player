@@ -213,6 +213,13 @@ VulkanBackend::VulkanBackend(const BackendInit& init, BackendOptions options)
   // Le lecteur le demande par BackendInit (--profile-dispatches), les tests par BackendOptions (A45-08).
   options_.profile_dispatches = options_.profile_dispatches || init.profile_dispatches;
   options_.strict_precision = options_.strict_precision || (init.trials & kStrictPrecision) != 0;
+  // La référence du verdict des noyaux natifs : noyaux de référence partout, sans autotuner ni porte, dans un
+  // cache à part pour qu'un artefact de lecture ne la remplace jamais.
+  if ((init.trials & kReferenceKernels) != 0) {
+    reference_ = true;
+    options_.autotune = false;
+    if (!cache_dir_.empty()) cache_dir_ /= "reference";
+  }
   // Les temporaires d'une écriture coupée (lecteur tué pendant une construction) ne s'accumulent pas.
   if (cache_dir_.empty()) return;
   if (const int purged = net::purge_stale_temporaries(cache_dir_ / "vulkan"); purged > 0)
@@ -296,7 +303,7 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   if (!queue) return std::unexpected(queue.error());
   BackendQueue& made = queue_.emplace(std::move(*queue));
   profile_ = profile_device(*context_);
-  if ((init.trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
+  take_trials(init.trials);
   kernels_ = std::make_unique<VulkanKernelOps>(*context_, *memory_, *pipelines_, made);
   if (runtime_) {
     log(BackendLogLevel::Info,
@@ -320,7 +327,36 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
                                      : "",
           profile_.matrix_shapes.empty() ? ""
                                          : std::format(" ; tuiles du pilote : {}", profile_.matrix_shapes)));
+  if (options_.autotune) settle_tables();
   return {};
+}
+
+// Les essais de l'outil : sans matrices coopératives (--vk-no-matrix), autotuner entier (--vk-autotune).
+void VulkanBackend::take_trials(std::uint32_t trials) {
+  if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
+  if ((trials & kTrialVkAutotune) != 0) {
+    options_.tuner.mode = net::TuneMode::Full;
+    remeasure_ = true;
+  }
+}
+
+// La table de la famille au journal, et la mesure de celle qui n'en a pas.
+void VulkanBackend::settle_tables() {
+  const net::PresetSelection tables =
+      net::select_presets(net::preset_tables(), profile_.family, profile_.driver,
+                          net::candidate_set(profile_.target), net::kLoweringVersion);
+  for (const std::string& line : tables.ignored) log(BackendLogLevel::Info, line);
+  // Sans table à elle, une famille mesure : les trois rangs de la voisine (liste courte), ou chaque couche
+  // sans voisine, comme avant les tables ; le candidat par défaut serait plus lent, et rien ne l'aurait
+  // mesuré.
+  if (!remeasure_ && tables.own == nullptr)
+    options_.tuner.mode = tables.neighbour != nullptr ? net::TuneMode::ShortList : net::TuneMode::Full;
+  log(BackendLogLevel::Info,
+      remeasure_ ? "--vk-autotune : chaque couche se mesure, tables écartées"
+      : tables.own == nullptr && tables.neighbour == nullptr
+          ? std::format("aucune table pré-réglée pour {} : chaque couche se mesure une fois",
+                        name(profile_.family))
+          : net::describe(tables, profile_.family));
 }
 
 // --- Capacités ---
@@ -400,9 +436,10 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   Artifact artifact{
       .cache_key = std::format("{:016x}", key),
       .path = cache_dir_ / "vulkan" / std::format("{}-{:016x}.ajpvk", file_stem(model.id), key)};
-  // Un artefact déjà construit et toujours valable pour cet appareil et ces shaders sert tel quel.
-  // Rien ne s'abaisse ici : load le fait, une fois, pour ranger les poids.
-  if (auto bytes = net::read_file(artifact.path)) {
+  // Un artefact déjà construit et toujours valable pour cet appareil et ces shaders sert tel quel, sauf sous
+  // --vk-autotune, qui remesure ce que les tables avaient choisi. Rien ne s'abaisse ici : load le fait, une
+  // fois, pour ranger les poids.
+  if (auto bytes = net::read_file(artifact.path); bytes && !remeasure_) {
     if (auto data = net::deserialize(*bytes); data && net::check_artifact(*data, profile_)) {
       artifact.reduced = data->notice;  // dit à chaque lancement, pas seulement à la construction (C45-01)
       const std::scoped_lock lock(checked_mutex_);
@@ -420,6 +457,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   auto data =
       net::build_network(request, profile_, tuner ? &*tuner : nullptr, progress.report, progress.stop);
   if (!data) return std::unexpected(data.error());
+  if (reference_) {
+    if (auto ok = to_reference_kernels(*data); !ok) return std::unexpected(ok.error());
+  }
   if (tuner) {
     for (const std::string& line : tuner->decisions()) log(BackendLogLevel::Debug, model.id + " : " + line);
     if (auto ok = gate(model, *data, tuner ? &*tuner : nullptr, &progress, request.strict); !ok)
@@ -433,12 +473,27 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
       std::format("{} construit en {:.1f} s : {} nœuds, {} dispatchs{}", model.id,
                   std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
                   data->graph.nodes.size(), data->dispatches.size(),
-                  tuner ? std::format(", {} couches mesurées, {} variantes écartées (sortie discordante), "
-                                      "{} dès leur sondage, {} choix revérifiés sous ce pilote ({}, {})",
-                                      tuner->measured(), tuner->rejected(), tuner->pruned(),
-                                      tuner->reverified(), name(profile_.family), profile_.driver_build)
-                        : ""));
+                  tuner
+                      ? std::format(", {} couches mesurées, {} de la table, {} de la voisine, {} par défaut, "
+                                    "{} variantes écartées (sortie discordante), "
+                                    "{} dès leur sondage, {} choix revérifiés sous ce pilote ({}, {})",
+                                    tuner->measured(), tuner->from_table(), tuner->from_neighbour(),
+                                    tuner->defaulted(), tuner->rejected(), tuner->pruned(),
+                                    tuner->reverified(), name(profile_.family), profile_.driver_build)
+                      : ""));
   return artifact;
+}
+
+// Le direct de chaque couche, sommes en float (net::reference_choices) : la référence du verdict.
+std::expected<void, Refusal> VulkanBackend::to_reference_kernels(net::ArtifactData& data) const {
+  auto reference = net::reference_choices(data.graph, profile_.target);
+  if (!reference) return std::unexpected(reference.error());
+  auto program = net::lower(data.graph, *reference, profile_.target);
+  if (!program) return std::unexpected(program.error());
+  data.choices = std::move(*reference);
+  data.dispatches = std::move(program->dispatches);
+  data.shaders = net::shader_hashes(data.dispatches);
+  return {};
 }
 
 std::expected<void, Refusal> VulkanBackend::gate(const ModelSpec& model, net::ArtifactData& data,

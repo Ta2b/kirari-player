@@ -27,9 +27,11 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      un noyau natif qui rate sur une carte est un bug à corriger (inventaire dans les fichiers du projet,
      `cuda-seul/inventaire-tensorrt.md`). Déjà fait : le mode « Toujours utiliser CUDA natif »
      (`video.always_native_cuda`) fait RIFE, DistilDRBA (toutes tailles, #1133), GMFSS et TemporalFix sans
-     aucun moteur TensorRT. Reste : ce mode devient le seul, sa parité se fait contre les références processeur
-     de `src/kernels` (ou une référence GPU en float exact si le processeur est trop lent), sur l'image entière à la
-     taille réelle, une fois par carte, pilote et version (cache), avec une option qui la coupe ;
+     aucun moteur TensorRT. Le module ne lie plus TensorRT (étape 6 de l'ADR 0018). Verdict fait pour SPAN
+     (`live/chain_verdict.h`) : image entière à la taille de travail contre la référence Vulkan en float
+     (`gpu::kReferenceKernels`), cache par carte, pilote, module, modèle et forme, `--no-kernel-check` et case
+     Avancé, allumé par défaut ; un refus envoie la chaîne sur Vulkan. Reste : le verdict de RIFE, DistilDRBA
+     et TemporalFix, sa durée à froid mesurée sur la carte de Tatoub, puis le fil à part ;
      le natif par défaut dès maintenant (plus de construction TensorRT des morceaux de RIFE, plus de secours
      TensorRT de TemporalFix) ; les petits blocs de RIFE plus rapides en natif que TensorRT ; ArtCNN natif ; puis
      le CUDA natif de Turing (SPAN en `mma` m16n8k8 sans `cp.async`, et les autres réseaux vérifiés sur la RTX
@@ -38,8 +40,9 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      qualification) ; Ampere fait (#1237, sans mesure) ; FP8 retiré partout, SPAN INT8 gardé sous Vulkan seul (#1256) ; sous Vulkan, plus de mesures de l'autotuner au chargement : tables
      pré-réglées par famille (`tune/presets.h` : trois rangs par couche, famille × pilote × candidats ×
      abaissement, voisine déduite pour Ampere, Blackwell et RDNA 3/4 ; mode sans mesure par défaut,
-     `TuneMode`, et liste courte ; `tune/presets.cpp` encore vide) à relever sur les cartes de Tatoub,
-     l'autotuner seulement sur demande (`TuneMode::Full`, que le lecteur ne sait pas encore demander), devenu un banc qui remplit ces tables (choix par couche,
+     `TuneMode`, et liste courte ; aucune table encore dans le dépôt : `tools/vk/presets/` les attend, à relever
+     sur les cartes de Tatoub ; une famille sans table mesure comme avant), l'autotuner seulement sur demande (`--vk-autotune`,
+     `TuneMode::Full`), devenu un banc qui remplit ces tables (choix par couche,
      puis les meilleures combinaisons de bout en bout) ; la garde de release refuse une
      version stable (ni bêta ni RC) dont les tables sont d'une version d'abaissement antérieure, sans test en
      CI (on les remesure sur les cartes de Tatoub) ; la méthode du réglage et du calibrage suit l'étude « Réglage automatique » (fichiers du projet,
