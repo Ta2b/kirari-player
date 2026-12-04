@@ -50,8 +50,8 @@ void SubtitleSyncJob::start(std::filesystem::path video, std::filesystem::path s
     done_.reset();
     running_ = true;
   }
-  worker_ =
-      std::jthread([this, video = std::move(video), subtitles = std::move(subtitles)](std::stop_token stop) {
+  worker_ = std::jthread(
+      [this, video = std::move(video), subtitles = std::move(subtitles)](const std::stop_token& stop) {
         auto result = sync_to_audio(video, subtitles, stop);
         if (result)
           log_channel("app")->info("sous-titres calés sur l'audio : {:+.2f} s (net à {:.2f})",
