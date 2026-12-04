@@ -217,11 +217,4 @@ const char* quality_label(exporter::Quality quality) {
   return "?";
 }
 
-std::string export_label(exporter::Codec codec, exporter::Quality quality) {
-  if (codec == exporter::Codec::Lossless) return codec_label(codec);
-  std::string level = quality_label(quality);  // « Très haute qualité » → « très haute qualité »
-  level[0] = core::ascii_lower(level[0]);
-  return std::format("{} · {}", codec_label(codec), level);
-}
-
 }  // namespace kirari::app::play
