@@ -160,7 +160,12 @@ TEST_CASE("Familles : variante matricielle choisie ou écartée selon l'appareil
   const auto behind = require_value(net::candidates(graph, static_cast<std::size_t>(conv), target));
   REQUIRE(std::ranges::any_of(behind, [](const net::KernelChoice& c) { return c.variant == "coopmat"; }));
   CHECK(behind.front().variant != "coopmat");
-  CHECK(behind.back().variant.starts_with("coopmat"));
+  // Derrière le noyau direct ; les variantes que l'autotuner seul retient (Winograd à tuiles, FP8…) peuvent
+  // suivre.
+  const auto first_matrix = std::ranges::find_if(
+      behind, [](const net::KernelChoice& c) { return c.variant.starts_with("coopmat"); });
+  CHECK(std::ranges::any_of(behind.begin(), first_matrix,
+                            [](const net::KernelChoice& c) { return c.variant == "direct"; }));
   target.matrix_first = true;
   const auto ahead = require_value(net::candidates(graph, static_cast<std::size_t>(conv), target));
   CHECK(ahead.front().variant == "coopmat");
