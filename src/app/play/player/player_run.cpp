@@ -40,9 +40,11 @@
 #include "app/play/player/gpu_profile_out.h"
 #include "app/play/player/gpu_telemetry.h"
 #include "app/play/player/latest_writer.h"
+#include "app/play/player/modal_repaint.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_after.h"
 #include "app/play/player/player_engines.h"
+#include "app/play/player/player_screenshots.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/resource_usage.h"
@@ -103,7 +105,37 @@ constexpr double kUnknownDisplayHz = 60.0;
 // La ligne de l'Auto au journal, au plus toutes les 5 s.
 constexpr std::int64_t kFreeLogEveryUs = 5'000'000;
 
-void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions) {
+// Un tour réduit de la boucle pendant la boucle modale de Windows (modal_repaint.h) : les images reçues,
+// puis une présentation sans l'interface. Le relevé des trous est nourri, pour qu'un long geste ne passe pas
+// pour un gel recalé par un seek. Une erreur arrête seulement ces tours : le tour suivant de la boucle la
+// retrouve (Session::tick) et suit son chemin habituel.
+struct ModalTurn {
+  SleepWatch& watch;
+  Pipeline& pipeline;
+  Session& session;
+  LiveSettings& live;
+  PlaceboScreen& screen;
+  std::optional<StatsSink>& stats;
+
+  bool operator()() {
+    if (watch.turn(sleep_unaware_now_us(), suspend_aware_now_us()))
+      log_channel("app")->warn("trou dans la boucle modale de la fenêtre : ignoré");
+    pipeline.pump();
+    while (auto message = try_take(pipeline.inbox())) session.handle(std::move(*message));
+    auto record = session.tick(host_now_us(), UiFrame{});
+    if (!record) {
+      log_channel("app")->warn("présentation pendant la boucle modale : {}", record.error().detail);
+      return false;
+    }
+    if (*record && (*record)->fresh) live.vsync_note((*record)->vsync_us, screen.vblank_grid());
+    if (*record && stats) stats->add(**record, host_now_us());
+    return true;
+  }
+};
+
+void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions,
+                       ModalRepaint& modal) {
+  const ModalRepaint::Armed armed(modal);
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
     if (auto drop = dropped(event)) {  // vidéo, sous-titres ou refus (P3.85)
@@ -113,6 +145,8 @@ void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::v
     if (p.ui.handle(event, host_now_us(), actions)) continue;  // saisie dans l'interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
   }
+  follow_themes(p, chain);
+  follow_screenshots(p, chain);
 }
 
 // Seuils du vrai noir recalés au plus 5 fois par seconde pendant qu'on règle.
@@ -494,7 +528,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
                 .value_or(GrowingFile{})
                 .size;
   const GrowingFile opened_file{p.options.bench_out ? 0 : file_bytes};
-  p.ui.set_next_title(upcoming_episode_title(p, chain.running));
+  announce_episodes(p, chain);
   // L'interpolation coupée faute de carte, pour cette chaîne seulement : play.toml garde le choix
   // (motion_cut.h).
   MotionGuard motion_guard;
@@ -551,6 +585,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const WindowEvents window_events;  // B31-13 : la barre de titre tenue sous Windows n'est pas une veille
   ScreenSaverHold screen_saver;      // coupé seulement pendant qu'une vidéo avance (A33-02)
   InteractionYield interaction;      // redimensionnement, menu sur une lecture qui peine : interface d'abord
+  // Sous Windows, la fenêtre tirée ou redimensionnée : la vidéo avance quand même (modal_repaint.h).
+  ModalRepaint modal(ModalTurn{sleep_watch, **pipeline, session, chain.live, out, stats_sink});
 
   // --- Boucle de main ---
   while (!session.finished() && !chain.reopen) {
@@ -588,7 +624,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     // Remis à faux avant de vider la file (P2.24) : un message arrivé pendant ce tour repousse son réveil, au
     // lieu de trouver pending vrai et de laisser l'attente suivante aller à son terme (jusqu'à 4 ms).
     wake.pending.store(false, std::memory_order_release);
-    poll_chain_inputs(p, chain, keys, actions);
+    poll_chain_inputs(p, chain, keys, actions, modal);
     // L'écran de la fenêtre peut changer (déplacement, mode d'affichage) : on relit sa cadence.
     if (host_now_us() - display_polled_at >= kDisplayPollUs || out.vrr_changed()) {  // 6.10 : sans attendre
       display_polled_at = host_now_us();
@@ -644,7 +680,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     if (!*record) {
       const std::int64_t wait_us =
           session.view().paused ? std::int64_t{kPausedWaitMs} * 1000 : session.idle_wait_us(host_now_us());
-      wait_loop(wait_us, p.options.precise_wait);  // --precise-wait : à la microseconde (6.7)
+      modal.during([&] { wait_loop(wait_us, p.options.precise_wait); });  // --precise-wait : à la µs (6.7)
     }
   }
 

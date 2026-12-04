@@ -38,6 +38,7 @@ jobs:
         run: |
           python -I tools/bench/banc_resume.py --selftest
           python -I tools/bench/banc_leger_resume.py --selftest
+          python -I tools/bench/interface/banc_interface.py --selftest
           python -I tools/bench/parite.py --selftest
           python -I tools/grade/patterns.py --selftest
           python -I tools/grade/check_hdr.py --self-test

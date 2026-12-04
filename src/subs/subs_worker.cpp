@@ -181,7 +181,12 @@ void SubsWorker::serve() {
                      renderer_.shrink(), shrink_logged_);
           shrink_logged_ = renderer_.shrink();
         }
-        deliver(std::get<SubtitleFrame>(std::move(*outcome)));
+        SubtitleFrame frame = std::get<SubtitleFrame>(std::move(*outcome));
+        // Ctrl+← et Ctrl+→ (cmd::SubtitleSeek) : les répliques voisines, à l'instant que libass a rendu.
+        const std::int64_t at = request.pts_us - request.delay_us;
+        if (const auto back = track_->step_us(at, -1)) frame.previous_line_us = request.pts_us + *back;
+        if (const auto ahead = track_->step_us(at, 1)) frame.next_line_us = request.pts_us + *ahead;
+        deliver(std::move(frame));
       }
     }
     pending_.pop_front();

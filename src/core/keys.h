@@ -116,8 +116,10 @@ enum class Action : std::uint8_t {
   ToggleGrade,
   ToggleInterpolation,
   ToggleOsd,
+  PreviousSubtitle,  // Ctrl+← : la réplique d'avant (sub-seek -1 de mpv)
+  NextSubtitle,      // Ctrl+→ : la réplique suivante
 };
-inline constexpr std::size_t kActionCount = static_cast<std::size_t>(Action::ToggleOsd) + 1;
+inline constexpr std::size_t kActionCount = static_cast<std::size_t>(Action::NextSubtitle) + 1;
 
 // Pas d'un seek par les flèches : exact, 5 s.
 inline constexpr std::int64_t kSeekStepUs = 5'000'000;
@@ -136,7 +138,7 @@ Command command_for(Action action);
 // Un raccourci au plus par action, une action au plus par raccourci.
 class KeyMap {
  public:
-  // Espace, flèches, « . » et « , », Ctrl+0, Ctrl+G, Ctrl+I, Tab.
+  // Espace, flèches, « . » et « , », Ctrl+0, Ctrl+G, Ctrl+I, Tab, Ctrl+← et Ctrl+→.
   static KeyMap defaults();
 
   const std::optional<Chord>& chord(Action action) const;
@@ -162,12 +164,19 @@ class KeyMap {
 // Les actions profile_1 à profile_9 (les profils, retirés) sont ignorées.
 std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml);
 
-// Les touches que le lecteur garde pour lui (quitter, plein écran, son, pistes, menu, épisode, chapitre,
-// volume), lues avant [keys] quand ni Ctrl, ni Alt, ni Meta ne sont tenus : une action de [keys] posée dessus
-// ne répondrait jamais (A24-06). read_keys l'ignore et le dit.
+// Les touches que le lecteur garde pour lui (quitter, plein écran, son, pistes, menu, épisode, générique,
+// capture, chapitre, volume), lues avant [keys] quand ni Ctrl, ni Alt, ni Meta ne sont tenus : une action de
+// [keys] posée dessus ne répondrait jamais (A24-06). read_keys l'ignore et le dit.
 bool fixed_key(Key key);
 // Idem pour un raccourci entier : fixed_key sans modificateur, plus Ctrl+Moins et Ctrl+Plus (délai audio).
 bool fixed_chord(const Chord& chord);
+
+// Les touches et les raccourcis par défaut venus après des user.toml déjà écrits : le fichier passe avant
+// eux. Une touche gardée de ce genre (S, la capture) reste à l'action que [keys] y pose, lue avant la touche
+// gardée (input_of) ; un raccourci par défaut de ce genre (Ctrl+←/→, les répliques) est retiré quand [keys]
+// le donne à une autre action.
+bool file_wins_key(Key key);
+bool file_wins_default(Action action);
 
 // La même lecture, tolérante (A24-07) : une entrée fautive (action ou touche inconnue, type, conflit) est
 // laissée de côté et nommée dans `ignored`, les autres redéfinitions tiennent. Une action dont la touche est

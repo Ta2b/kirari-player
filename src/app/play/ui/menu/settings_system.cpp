@@ -21,6 +21,7 @@
 #include "app/play/system/updater.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/theme.h"
 #include "app/play/ui/ui_scale.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/auto_config.h"
@@ -121,6 +122,38 @@ void ui_scale_combo(int& percent) {
                       "Automatic."));
 }
 
+// Une pastille de la teinte devant son nom : la couleur se voit avant d'être choisie.
+bool accent_item(AccentColor color, bool selected) {
+  const float side = ImGui::GetTextLineHeight();
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  const std::string text = std::format("##accent{}", static_cast<int>(color));
+  const bool picked = ImGui::Selectable(text.c_str(), selected);
+  ImDrawList* draw = ImGui::GetWindowDrawList();
+  const float pad = ImGui::GetStyle().FramePadding.y * 0.5F;
+  draw->AddCircleFilled({at.x + side * 0.5F, at.y + side * 0.5F + pad}, side * 0.4F,
+                        ImGui::GetColorU32(theme::accent_of(color).accent));
+  draw->AddText({at.x + side * 1.4F, at.y + pad}, ImGui::GetColorU32(ImGuiCol_Text), label(color).data());
+  return picked;
+}
+
+// La couleur d'accent : quatre teintes de même clarté (theme.cpp), prises en direct.
+void accent_combo(AccentColor& color) {
+  constexpr AccentColor kDefault = AccentColor::Cyan;  // PlaySettings::accent
+  if (panel::combo(i18n::tr("Accent colour"), label(color).data(), color != kDefault)) {
+    for (int i = 0; i < kAccentColorCount; ++i) {
+      const auto each = static_cast<AccentColor>(i);
+      if (accent_item(each, color == each)) color = each;
+    }
+    ImGui::EndCombo();
+  }
+  panel::reset_on_right_click(color, kDefault);
+  panel::tip(
+      i18n::tr("Accent colour"),
+      i18n::tr("Colour of the progress bar, of checked boxes and of chosen items. Green, amber and red "
+               "stay for recommended choices, warnings and errors. Recommended: Cyan, the colour of "
+               "the logo."));
+}
+
 }  // namespace
 
 void language_section(PlaySettings& d) {
@@ -131,6 +164,10 @@ void language_section(PlaySettings& d) {
       i18n::tr("System follows the language of the computer when the player has it, English otherwise. The "
                "change shows at once. Recommended: System."));
   ui_scale_combo(d.ui_scale);
+  accent_combo(d.accent);
+  panel::check(i18n::tr("Reduce animations"), d.reduce_motion, PlaySettings{}.reduce_motion,
+               {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
+                                 "sliding. Recommended: off, unless motion on screen bothers you.")});
   // La langue se pose par apply_live (lecture) ou à l'accueil quand elle change, pas ici à chaque image
   // (C23-11).
 }

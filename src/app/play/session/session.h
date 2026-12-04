@@ -22,6 +22,7 @@
 
 #include "app/play/player/links.h"
 #include "app/play/session/cadence_watch.h"
+#include "app/play/session/chapters.h"
 #include "app/play/session/edition_plan.h"
 #include "app/play/session/frame_queue.h"
 #include "app/play/session/frame_stats.h"
@@ -159,6 +160,9 @@ struct PresentRecord {
   std::int64_t visible_us = 0;
   std::int64_t vsync_k = -1;
   std::string level = "open";
+  // De la plus ancienne entrée de l'utilisateur (souris, clavier) à cette présentation qui la montre ; 0 :
+  // aucune entrée en attente (la réactivité pendant la lecture).
+  std::int64_t input_us = 0;
 };
 
 // --- Session ---
@@ -187,6 +191,18 @@ class Session {
   // si rien d'autre n'a bougé (la présentation est à la demande).
   void request_present() { present_requested_ = true; }
   void set_video_latency(std::int64_t latency_us) { config_.video_latency_us = latency_us; }
+  // L'opening et l'ending trouvés sans chapitres (theme_finder.h), posés une fois dans les chapitres.
+  // Les génériques trouvés, posés sur les chapitres du fichier (une nouvelle recherche remplace la
+  // précédente).
+  void set_themes(const EpisodeThemes& themes) {
+    if (!themes_) file_chapters_ = config_.chapters;
+    config_.chapters = with_themes(file_chapters_, themes);
+    themes_ = themes;
+  }
+  const std::optional<EpisodeThemes>& themes() const { return themes_; }
+  const std::vector<ChapterMark>& file_chapters() const {
+    return themes_ ? file_chapters_ : config_.chapters;
+  }
   double speed() const { return speed_; }  // vitesse de lecture appliquée (1 : aucun calage)
   const StatsSettings& stats_settings() const { return show_stats_; }
   // Les pistes et la sortie ont changé (piste choisie, HDR) : relues au tour suivant.
@@ -235,6 +251,11 @@ class Session {
   // Ce que la barre de lecture montre : la position (la cible d'un seek en cours, sinon l'image à
   // l'écran), la durée, la pause, le plein écran, les statistiques.
   ControlsView view() const;
+  // Le début de la réplique d'avant (direction −1) ou de la suivante (+1), d'après la dernière image de
+  // sous-titres reçue ; rien sans sous-titres, ou sans réplique de ce côté (cmd::SubtitleSeek).
+  std::optional<std::int64_t> subtitle_line(int direction) const {
+    return direction < 0 ? previous_line_us_ : next_line_us_;
+  }
 
  private:
   void seek_to(std::int64_t target_us, bool exact);
@@ -301,6 +322,8 @@ class Session {
   std::int64_t seek_lost_wait_us_ = 2'000'000;
 
   SessionConfig config_;
+  std::optional<EpisodeThemes> themes_;     // set_themes déjà passé
+  std::vector<ChapterMark> file_chapters_;  // les chapitres d'avant set_themes
   Stages& stages_;
   Screen& screen_;
   const MasterClock& clock_;
@@ -327,7 +350,8 @@ class Session {
     std::int64_t at_us = 0;
   };
   std::optional<SeekRetry> retry_seek_;
-  std::int64_t last_tick_us_ = 0;                       // instant hôte du dernier tick
+  std::int64_t last_tick_us_ = 0;  // instant hôte du dernier tick
+  std::int64_t input_at_us_ = 0;   // la plus ancienne entrée pas encore présentée (UiFrame::input_at_us)
   std::optional<std::int64_t> clock_stalled_since_us_;  // des images attendent une horloge arrêtée
   std::int64_t audio_stall_grace_us_ = 1'500'000;
 
@@ -341,6 +365,8 @@ class Session {
   std::vector<RingFrame> unwritten_;   // rendues par main avant d'être écrites : parties une fois écrites
   std::vector<RingFrame> unmeasured_;  // reçues, pas encore vues écrites : leur retard reste à mesurer
   SubtitleQueue subtitles_{kMaxKeptSubtitles};
+  std::optional<std::int64_t> previous_line_us_;  // subtitle_line
+  std::optional<std::int64_t> next_line_us_;
   std::size_t subtitle_requests_ = 0;  // demandes de l'époque sans réponse
   // La plus récente image dont la demande a dû attendre une réponse : la seule qui compte, les
   // précédentes auraient donné des sous-titres déjà périmés.
@@ -362,6 +388,8 @@ class Session {
   // L'image tenue se représente à intervalles égaux sous le plancher du VRR : l'intervalle voulu, 0 si
   // inactif.
   std::int64_t floor_step_us_now(std::int64_t host_now) const;
+  void begin_tick(std::int64_t host_now, std::int64_t input_at_us);  // UiFrame::input_at_us gardée
+  std::int64_t input_shown(std::int64_t present_us);                 // PresentRecord::input_us, puis oubliée
 
   bool fresh_ = false;       // ce tour montre une image neuve
   bool shown_once_ = false;  // une présentation a eu lieu : la suivante seulement si ça change

@@ -437,7 +437,7 @@ void draw_first_run(FirstRunView& view, float scale) {
     ImGui::EndChild();
     ImGui::Separator();
     note(kFooter);
-    ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
     const char* start = view.revisit ? i18n::tr("Resume playback") : i18n::tr("Start");
     const float tall = ImGui::GetFrameHeight() * 1.4F;

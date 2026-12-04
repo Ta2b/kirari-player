@@ -1,0 +1,158 @@
+// AniSkip sans réseau : le titre et l'épisode lus dans les noms de fichiers, les questions posées à AniList
+// et AniSkip, et la lecture de leurs réponses (réponses réelles du 4 décembre 2026, Frieren épisode 1).
+#include "app/play/session/aniskip.h"
+
+#include <cmath>
+#include <random>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "app/play/session/anilist.h"
+#include "app/play/session/animethemes.h"
+#include "app/play/session/episode_name.h"
+#include "app/play/system/json_scan.h"
+
+namespace kirari::app::play {
+namespace {
+
+TEST_CASE("Nom d'épisode : groupe, qualité et somme de contrôle écartés", "[app][aniskip]") {
+  CHECK(episode_name("[SubsPlease] Sousou no Frieren - 01 (1080p) [ABCD1234]") ==
+        EpisodeName{"Sousou no Frieren", 0, 1});
+  CHECK(episode_name("[Erai-raws] Kusuriya no Hitorigoto - 12v2 [1080p][Multiple Subtitle]") ==
+        EpisodeName{"Kusuriya no Hitorigoto", 0, 12});
+  CHECK(episode_name("Mushoku.Tensei.S02E05.1080p.WEB.x264") == EpisodeName{"Mushoku Tensei", 2, 5});
+  CHECK(episode_name("Bocchi_the_Rock_EP03") == EpisodeName{"Bocchi the Rock", 0, 3});
+  CHECK(episode_name("Bocchi the Rock Episode 4") == EpisodeName{"Bocchi the Rock", 0, 4});
+  CHECK(episode_name("[Group] Spy x Family S2 - 07 [1080p]") == EpisodeName{"Spy x Family", 2, 7});
+  CHECK(episode_name("Cowboy Bebop (1998) 05") == EpisodeName{"Cowboy Bebop", 0, 5});
+}
+
+TEST_CASE("Nom d'épisode : le dossier donne le titre d'un nom qui n'a que le numéro", "[app][aniskip]") {
+  CHECK(episode_name("05", "[Group] Frieren (BD 1080p)") == EpisodeName{"Frieren", 0, 5});
+  CHECK(episode_name("Episode 05", "Frieren") == EpisodeName{"Frieren", 0, 5});
+  CHECK_FALSE(episode_name("05"));
+  CHECK_FALSE(episode_name("Frieren Movie"));
+}
+
+TEST_CASE("Recherche AniList : la saison au-delà de la première, le titre échappé", "[app][aniskip]") {
+  CHECK(series_search({"Mushoku Tensei", 2, 5}) == "Mushoku Tensei Season 2");
+  CHECK(series_search({"Frieren", 1, 5}) == "Frieren");
+  const std::string body = anilist_request(R"(Say "hi" \ now)");
+  CHECK(body.find(R"("s":"Say \"hi\" \\ now")") != std::string::npos);
+  CHECK(anilist_mal_id(R"({"data":{"Media":{"idMal":52991}}})") == 52991);
+  CHECK_FALSE(anilist_mal_id(R"({"data":{"Media":{"idMal":null}}})"));
+  CHECK_FALSE(anilist_mal_id(R"({"errors":[{"message":"Not Found."}],"data":{"Media":null}})"));
+}
+
+TEST_CASE("Réponse d'AniSkip : seules les plages de cette version de l'épisode", "[app][aniskip]") {
+  // Réponse réelle sans durée demandée : trois versions de l'épisode.
+  constexpr std::string_view kAnswer =
+      R"({"found":true,"results":[{"interval":{"startTime":3.221,"endTime":93.221},"skipType":"op",)"
+      R"("skipId":"c2ca","episodeLength":1559.949},{"interval":{"startTime":1417.135,"endTime":1507.135},)"
+      R"("skipType":"ed","skipId":"9296","episodeLength":1510.102},{"interval":{"startTime":58.713,)"
+      R"("endTime":148.713},"skipType":"mixed-op","skipId":"6d85","episodeLength":1470}],"statusCode":200})";
+  const EpisodeThemes for_1510 = aniskip_themes(kAnswer, 1511.0);
+  CHECK_FALSE(for_1510.opening);
+  REQUIRE(for_1510.ending);
+  CHECK(for_1510.ending->start_us == 1'417'135'000);
+  CHECK(for_1510.ending->end_us == 1'507'135'000);
+
+  const EpisodeThemes for_1470 = aniskip_themes(kAnswer, 1470.0);
+  REQUIRE(for_1470.opening);
+  CHECK(for_1470.opening->start_us == 58'713'000);
+  CHECK_FALSE(for_1470.ending);
+
+  CHECK(aniskip_themes(R"({"found":false,"results":[],"statusCode":404})", 1400.0) == EpisodeThemes{});
+  CHECK(
+      aniskip_url(52991, 1, 1510.1) ==
+      "https://api.aniskip.com/v2/skip-times/52991/1?types[]=op&types[]=ed&types[]=mixed-op&types[]=mixed-ed"
+      "&episodeLength=1510.100");
+}
+
+TEST_CASE("Réponse d'AniSkip : « op » l'emporte sur « mixed-op »", "[app][aniskip]") {
+  constexpr std::string_view kAnswer =
+      R"({"results":[{"interval":{"startTime":10,"endTime":100},"skipType":"mixed-op","episodeLength":1400},)"
+      R"({"interval":{"startTime":0,"endTime":90},"skipType":"op","episodeLength":1400}]})";
+  const EpisodeThemes themes = aniskip_themes(kAnswer, 1400.0);
+  REQUIRE(themes.opening);
+  CHECK(themes.opening->start_us == 0);
+  CHECK(themes.opening->end_us == 90'000'000);
+}
+
+TEST_CASE("JSON : clé suivie de blancs, chaîne échappée, objet englobant", "[app][aniskip]") {
+  CHECK(json_number(R"({"a" : 0})", "a") == 0.0);
+  CHECK_FALSE(json_number(R"({"a":null})", "a"));
+  CHECK(json_string(R"({"t":"a\"b"})", "t") == R"(a\"b)");
+  CHECK_FALSE(json_string(R"({"t":3})", "t"));
+  const std::string_view json = R"({"x":[{"k":"}","v":1},{"v":2}]})";
+  CHECK(json_enclosing_object(json, json.find("\"v\":2")) == R"({"v":2})");
+  CHECK(json_quoted("a\nb") == R"("a\u000ab")");
+}
+
+// --- AnimeThemes ---
+
+TEST_CASE("AnimeThemes : audios d'opening et d'ending, épisodes couverts", "[app][aniskip]") {
+  // Forme de la réponse d'après la documentation de l'API (non vérifiée en vrai, voir animethemes.h).
+  constexpr std::string_view kAnswer =
+      R"({"anime":[{"name":"Frieren","animethemes":[{"type":"OP","sequence":1,"animethemeentries":[)"
+      R"({"episodes":"1-27","videos":[{"link":"https://v.animethemes.moe/Frieren-OP1.webm","audio":)"
+      R"({"link":"https://a.animethemes.moe/Frieren-OP1.ogg"}},{"link":"https://v.animethemes.moe/)"
+      R"(Frieren-OP1-NCBD.webm","audio":{"link":"https://a.animethemes.moe/Frieren-OP1.ogg"}}]}]},)"
+      R"({"type":"ED","sequence":1,"animethemeentries":[{"episodes":"2-12","videos":[{"audio":)"
+      R"({"link":"https://a.animethemes.moe/Frieren-ED1.ogg"}}]}]},{"type":"ED","sequence":2,)"
+      R"("animethemeentries":[{"episodes":"13-","videos":[{"audio":{"link":)"
+      R"("https://a.animethemes.moe/Frieren-ED2.ogg"}}]}]}]}]})";
+  const std::vector<ThemeAudio> themes = animethemes_audio(kAnswer);
+  REQUIRE(themes.size() == 3);
+  CHECK(themes[0] == ThemeAudio{true, "1-27", "https://a.animethemes.moe/Frieren-OP1.ogg"});
+  CHECK(theme_for(themes, false, 1) == nullptr);
+  REQUIRE(theme_for(themes, false, 5) != nullptr);
+  CHECK(theme_for(themes, false, 5)->link.ends_with("ED1.ogg"));
+  CHECK(theme_for(themes, false, 20)->link.ends_with("ED2.ogg"));
+  CHECK(covers_episode("", 4));
+  CHECK(covers_episode("1, 3-5", 4));
+  CHECK_FALSE(covers_episode("1, 3-5", 2));
+  CHECK_FALSE(covers_episode("abc", 2));
+}
+
+// Des notes au hasard, comme une musique (le même générateur que common_passage_test.cpp).
+std::vector<float> notes(double seconds, std::uint32_t seed) {
+  std::mt19937 random(seed);
+  std::uniform_real_distribution<double> pitch(200.0, 1800.0);
+  const auto count = static_cast<std::size_t>(seconds * audio::kFingerprintRate);
+  std::vector<float> out(count);
+  double f1 = 0.0;
+  double f2 = 0.0;
+  for (std::size_t i = 0; i < count; ++i) {
+    if (i % (audio::kFingerprintRate / 4) == 0) {
+      f1 = pitch(random);
+      f2 = pitch(random);
+    }
+    const double t = static_cast<double>(i) / audio::kFingerprintRate;
+    out[i] = static_cast<float>(0.3 * std::sin(6.2831853 * f1 * t) + 0.2 * std::sin(6.2831853 * f2 * t));
+  }
+  return out;
+}
+
+TEST_CASE("AnimeThemes : la musique du générique retrouvée dans l'épisode", "[app][aniskip]") {
+  const std::vector<float> theme = notes(90.0, 7);
+  std::vector<float> head = notes(40.0, 1);
+  for (const float s : theme) head.push_back(0.7F * s);  // un autre gain que la version d'AnimeThemes
+  const std::vector<float> after = notes(60.0, 2);
+  head.insert(head.end(), after.begin(), after.end());
+  const EpisodeAudio episode{.head = audio::fingerprint(head),
+                             .tail = audio::fingerprint(notes(120.0, 3)),
+                             .tail_from_us = 1'200'000'000,
+                             .duration_us = 1'320'000'000};
+  const audio::Fingerprint print = audio::fingerprint(theme);
+
+  const EpisodeThemes opening = find_theme(episode, print, true);
+  REQUIRE(opening.opening);
+  CHECK(std::abs(opening.opening->start_us - 40'000'000) < 1'000'000);
+  CHECK(std::abs(opening.opening->end_us - 130'000'000) < 1'000'000);
+  CHECK(find_theme(episode, print, false) == EpisodeThemes{});
+}
+
+}  // namespace
+}  // namespace kirari::app::play

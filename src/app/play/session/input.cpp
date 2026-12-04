@@ -117,6 +117,39 @@ bool seek_key_released(SDL_Scancode released) {
   return true;
 }
 
+// Les touches que le lecteur garde pour lui (core::fixed_key), lues avant [keys] : sans Ctrl, Alt ni Meta ;
+// Maj change n (épisode précédent) et s (capture sans sous-titres).
+std::optional<Input> fixed_input(const SDL_KeyboardEvent& key) {
+  if (auto step = audio_delay_step(key)) return step;
+  if ((key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) != 0) return std::nullopt;
+  const bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
+  struct Fixed {
+    SDL_Keycode code;
+    Input input;
+  };
+  const std::array<Fixed, 16> fixed{{
+      {SDLK_Q, Command{cmd::Quit{}}},
+      {SDLK_F, ToggleFullscreen{}},
+      {SDLK_ESCAPE, LeaveFullscreen{}},
+      {SDLK_M, ToggleMute{}},
+      {SDLK_J, CycleSubtitles{}},
+      {SDLK_Z, SubtitleDelayStep{.delta_ms = -100}},
+      {SDLK_X, SubtitleDelayStep{.delta_ms = 100}},
+      {SDLK_A, CycleAudio{}},
+      {SDLK_P, ToggleSettings{}},
+      {SDLK_N, StepEpisode{.direction = shift ? -1 : 1}},
+      {SDLK_O, SkipCredits{}},
+      {SDLK_S, TakeScreenshot{.subtitles = !shift}},
+      {SDLK_PAGEUP, StepChapter{.direction = 1}},
+      {SDLK_PAGEDOWN, StepChapter{.direction = -1}},
+      {SDLK_UP, VolumeStep{.delta = kVolumeStep}},
+      {SDLK_DOWN, VolumeStep{.delta = -kVolumeStep}},
+  }};
+  for (const Fixed& entry : fixed)
+    if (entry.code == key.key) return entry.input;
+  return std::nullopt;
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -151,34 +184,20 @@ std::optional<Input> input_of(const SDL_Event& event, const core::KeyMap& keys) 
     return std::nullopt;
   }
   const SDL_Keymod mod = event.key.mod;
-  const bool plain = (mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) == 0;
-  if (plain && event.key.key == SDLK_Q) return Command{cmd::Quit{}};
-  if (plain && event.key.key == SDLK_F) return ToggleFullscreen{};
-  if (plain && event.key.key == SDLK_ESCAPE) return LeaveFullscreen{};
-  if (plain && event.key.key == SDLK_M) return ToggleMute{};
-  if (plain && event.key.key == SDLK_J) return CycleSubtitles{};
-  if (plain && (event.key.key == SDLK_Z || event.key.key == SDLK_X))
-    return SubtitleDelayStep{.delta_ms = event.key.key == SDLK_Z ? -100 : 100};
-  if (auto step = audio_delay_step(event.key)) return step;
-  if (plain && event.key.key == SDLK_A) return CycleAudio{};
-  if (plain && event.key.key == SDLK_P) return ToggleSettings{};
-  if (plain && event.key.key == SDLK_N) {
-    return StepEpisode{.direction = (mod & SDL_KMOD_SHIFT) != 0 ? -1 : 1};
-  }
-  if (plain && event.key.key == SDLK_O) return SkipCredits{};
-  if (plain && event.key.key == SDLK_PAGEUP) return StepChapter{.direction = 1};
-  if (plain && event.key.key == SDLK_PAGEDOWN) return StepChapter{.direction = -1};
-  if (plain && event.key.key == SDLK_UP) return VolumeStep{.delta = kVolumeStep};
-  if (plain && event.key.key == SDLK_DOWN) return VolumeStep{.delta = -kVolumeStep};
   bool shift = (mod & SDL_KMOD_SHIFT) != 0;
   const auto key = chord_key(event.key, shift);
-  if (!key) return fullscreen_shortcut(event.key);
-  const core::Chord chord{.key = *key,
-                          .ctrl = (mod & SDL_KMOD_CTRL) != 0,
-                          .alt = (mod & SDL_KMOD_ALT) != 0,
-                          .shift = shift,
-                          .meta = (mod & SDL_KMOD_GUI) != 0};
-  if (auto command = keys.command_for(chord)) return *command;
+  const std::optional<core::Chord> chord = key ? std::optional(core::Chord{.key = *key,
+                                                                           .ctrl = (mod & SDL_KMOD_CTRL) != 0,
+                                                                           .alt = (mod & SDL_KMOD_ALT) != 0,
+                                                                           .shift = shift,
+                                                                           .meta = (mod & SDL_KMOD_GUI) != 0})
+                                               : std::nullopt;
+  // Une touche gardée venue après user.toml (core::file_wins_key) reste à l'action que [keys] y a posée.
+  const std::optional<Command> bound = chord ? keys.command_for(*chord) : std::nullopt;
+  if (!(bound && core::file_wins_key(chord->key))) {
+    if (auto fixed = fixed_input(event.key)) return fixed;
+  }
+  if (bound) return *bound;
   return fullscreen_shortcut(event.key);
 }
 

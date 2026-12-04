@@ -204,6 +204,13 @@ int SubtitleTrack::substitute_font(std::string_view family, std::string_view rep
   return count;
 }
 
+std::optional<std::int64_t> SubtitleTrack::step_us(std::int64_t now_us, int movement) const {
+  // libass rend 0 quand rien ne se trouve de ce côté (et une réplique qui commence à cet instant même).
+  const long long shift_ms = ass_step_sub(track_.get(), now_us / 1000, movement);
+  if (shift_ms == 0) return std::nullopt;
+  return std::int64_t{shift_ms} * 1000 - now_us % 1000;
+}
+
 int SubtitleTrack::event_count() const {
   return track_->n_events;
 }

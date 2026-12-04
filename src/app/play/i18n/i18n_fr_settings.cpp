@@ -82,9 +82,90 @@ constexpr std::array kSettingsPages{
     Entry{"Audio language", "Langue audio"},
     Entry{"Auto (after SPAN above 1080p or from ×3)", "Auto (après SPAN au-dessus de 1080p ou dès ×3)"},
     Entry{"Auto (from the display)", "Auto (selon l'écran)"},
+    Entry{"Reduce animations", "Réduire les animations"},
+    Entry{"Menus, the bar and the cards appear and go at once, without fading or sliding. Recommended: off, "
+          "unless motion on screen bothers you.",
+          "Les menus, la barre et les cartes paraissent et s'en vont d'un coup, sans fondu ni glissement. "
+          "Recommandé : désactivé, sauf si le mouvement à l'écran vous gêne."},
+    Entry{"Accent colour", "Couleur d'accent"},
+    Entry{"Colour of the progress bar, of checked boxes and of chosen items. Green, amber and red stay for "
+          "recommended choices, warnings and errors. Recommended: Cyan, the colour of the logo.",
+          "Couleur de la barre de progression, des cases cochées et des choix faits. Le vert, l'ambre et le "
+          "rouge restent au recommandé, aux avertissements et aux erreurs. Recommandé : Cyan, la couleur du "
+          "logo."},
+    Entry{"Cyan", "Cyan"},
+    Entry{"Blue", "Bleu"},
+    Entry{"Violet", "Violet"},
+    Entry{"Sakura pink", "Rose sakura"},
     Entry{"Interface size", "Taille de l'interface"},
+    Entry{"Progress bar", "Barre de lecture"},
+    Entry{"Previews on the progress bar", "Aperçus sur la barre de lecture"},
+    Entry{
+        "Shows a small picture of the video when the mouse is over the progress bar. The picture is the "
+        "nearest "
+        "keyframe, a few seconds before or at the pointed time. It uses one processor core while "
+        "the mouse is over the bar, nothing otherwise. Not for HDR videos. Recommended: off on a laptop, on "
+        "otherwise.",
+        "Montre une petite image de la vidéo quand la souris survole la barre de lecture. L'image est "
+        "l'image "
+        "clé la plus proche, au moment visé ou quelques secondes avant. Elle occupe un cœur du processeur "
+        "tant que la souris survole la barre, rien sinon. Pas pour les vidéos HDR. Recommandé : "
+        "désactivé sur un portable, activé sinon."},
     Entry{"Automatic", "Automatique"},
     Entry{"Autoplay next episode", "Lire l'épisode suivant"},
+    Entry{"Opening and ending", "Opening et ending"},
+    Entry{"Offer to skip the opening and ending", "Proposer de passer l'opening et l'ending"},
+    Entry{"During an opening or an ending, a button offers to skip it, like Netflix. The player finds them "
+          "from the chapters, or else by comparing the episode with its neighbour in the folder, in the "
+          "background and without the Internet. Enter presses the button; O skips at any time. Recommended: "
+          "on.",
+          "Pendant un opening ou un ending, un bouton propose de le passer, comme Netflix. Le lecteur les "
+          "trouve par les chapitres, sinon en comparant l'épisode à son voisin du dossier, en fond et sans "
+          "Internet. Entrée presse le bouton ; O passe le générique à tout moment. Recommandé : activé."},
+    Entry{"Turn on \"Offer to skip the opening and ending\" first.",
+          "Activez d'abord « Proposer de passer l'opening et l'ending »."},
+    Entry{"Skip automatically", "Passer automatiquement"},
+    Entry{
+        "Skips the opening and the ending by itself, after the delay below. The button fills up meanwhile, "
+        "and Escape cancels. A theme you go back into is not skipped again. Recommended: off.",
+        "Passe l'opening et l'ending tout seul, après le délai ci-dessous. Le bouton se remplit pendant ce "
+        "temps, et Échap annule. Un générique où l'on revient n'est pas passé une seconde fois. Recommandé : "
+        "désactivé."},
+    Entry{"Delay before skipping", "Délai avant de passer"},
+    Entry{"Seconds of the theme played before it is skipped; 0 skips it as soon as it starts. Paused, the "
+          "count waits. Recommended: 3 s.",
+          "Les secondes du générique jouées avant qu'il soit passé ; 0 le passe dès son début. En pause, le "
+          "compte attend. Recommandé : 3 s."},
+    Entry{"Turn on \"Skip automatically\" first.", "Activez d'abord « Passer automatiquement »."},
+    Entry{"Internet", "Internet"},
+    Entry{"Ask AniSkip online", "Demander à AniSkip en ligne"},
+    Entry{"When chapters and the comparison find nothing, the player asks AniSkip, a shared database of skip "
+          "times. The series title read from the file name goes to AniList, then its MyAnimeList number, the "
+          "episode number and the video length go to AniSkip; nothing else leaves the computer. Recommended: "
+          "off, it uses the Internet.",
+          "Quand les chapitres et la comparaison ne trouvent rien, le lecteur demande à AniSkip, une base "
+          "partagée de génériques à passer. Le titre de la série, lu dans le nom du fichier, part vers "
+          "AniList, puis son numéro MyAnimeList, le numéro de l'épisode et la durée de la vidéo partent vers "
+          "AniSkip ; rien d'autre ne sort de l'ordinateur. Recommandé : désactivé, il passe par Internet."},
+    Entry{"Find them with AnimeThemes", "Les trouver avec AnimeThemes"},
+    Entry{
+        "When the rest finds nothing, the player downloads the opening and ending music of the series from "
+        "AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the series title (to "
+        "AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. Recommended: off, it uses "
+        "the Internet.",
+        "Quand le reste ne trouve rien, le lecteur télécharge la musique de l'opening et de l'ending de la "
+        "série depuis AnimeThemes (quelques Mo chacune) et la retrouve dans le son de l'épisode. Seuls le "
+        "titre de la série (vers AniList) et son numéro MyAnimeList (vers AnimeThemes) sortent de "
+        "l'ordinateur. Recommandé : désactivé, il passe par Internet."},
+    Entry{"Screenshots", "Captures d'écran"},
+    Entry{"Screenshot folder", "Dossier des captures"},
+    Entry{"Where S (with subtitles) and Shift+S (without) save the picture, in SDR PNG that shows right "
+          "everywhere, one folder per series. Recommended: the default folder, Kirari in your Pictures.",
+          "Où S (avec les sous-titres) et Maj+S (sans) enregistrent l'image, en PNG SDR qui s'affiche juste "
+          "partout, un dossier par série. Recommandé : le dossier par défaut, Kirari dans vos Images."},
+    Entry{"This video: opening {}.", "Cette vidéo : opening {}."},
+    Entry{"This video: ending {}.", "Cette vidéo : ending {}."},
+    Entry{"This video: opening {}, ending {}.", "Cette vidéo : opening {}, ending {}."},
     Entry{"Balance", "Équilibre"},
     Entry{"Performance", "Performance"},
     Entry{

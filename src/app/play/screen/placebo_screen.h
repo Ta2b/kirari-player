@@ -40,6 +40,13 @@ inline constexpr int kSwapchainDepth = 2;
 class LiveSettings;
 class SourceGrader;
 
+// Une capture d'écran relue de la carte : RGBA 8 bits sRGB, ligne par ligne sans marge.
+struct ScreenCapture {
+  int width = 0;
+  int height = 0;
+  std::vector<std::uint8_t> rgba;
+};
+
 struct ScreenOptions {
   std::string title = "kirari";
   int width = 1280;
@@ -166,6 +173,11 @@ class PlaceboScreen final : public Screen {
   // que montre la fenêtre, pour le vérifier sans capture d'écran.
   // count > 1 : autant de présentations de suite, « nom-001.pq.ppm », « nom-002.pq.ppm »…
   void snapshot_next(std::filesystem::path path, int count = 1);
+  // Capture d'écran (touches s et Maj+S de mpv) : la prochaine présentation est rendue une fois de
+  // plus, en SDR, sans l'interface ni les messages, avec ou sans les sous-titres ; take_capture la rend
+  // ensuite.
+  void screenshot_next(bool subtitles);
+  std::optional<ScreenCapture> take_capture();
   // --effect-mask-view : le grade HDR montre les lumières et lueurs (3-anime.hook, fx_view) ;
   // glow : une lueur vue dans l'image monte comme un effet sûr (GradeParams::fx_glow, --no-effect-highlights
   // l'éteint).

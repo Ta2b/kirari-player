@@ -11,7 +11,6 @@
 
 namespace kirari::app::play {
 
-using panel::kAccent;
 using panel::kWarn;
 using panel::note;
 
@@ -45,7 +44,8 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
     const ImVec2 from{at.x + pad, at.y + height - bar - (2.0F * scale)};
     const float span = width - (2.0F * pad);
     draw->AddRectFilled(from, {from.x + span, from.y + bar}, ImGui::GetColorU32(ImGuiCol_FrameBg));
-    draw->AddRectFilled(from, {from.x + (span * row.progress), from.y + bar}, ImGui::GetColorU32(kAccent));
+    draw->AddRectFilled(from, {from.x + (span * row.progress), from.y + bar},
+                        ImGui::GetColorU32(theme::accent()));
   }
   ImGui::SameLine();
   ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ((height - cross) * 0.5F));
@@ -123,7 +123,7 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
     ImGui::Spacing();
     const float tall = ImGui::GetFrameHeight() * 1.6F;
     ImGui::BeginDisabled(view.dialog_open);
-    ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
     if (ImGui::Button(i18n::tr("Open a video"), {-1.0F, tall})) view.open_file = true;
     ImGui::PopStyleColor(2);

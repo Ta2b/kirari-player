@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "core/types.h"
@@ -82,6 +83,10 @@ struct SubtitleFrame {
   float line_lift = 0.0F;  // la montée des dialogues à laquelle ils sont placés (RenderTarget::line_lift)
   std::shared_ptr<const SubtitleAtlas> atlas;  // nullptr : rien à dessiner à ce pts
   std::vector<SubtitleRect> rects;
+  // Le début de la réplique d'avant et de la suivante, sur l'horloge de pts_us (délai compris) ; rien : pas
+  // de réplique de ce côté parmi celles que la piste a reçues (ass_step_sub, comme le sub-seek de mpv).
+  std::optional<std::int64_t> previous_line_us;
+  std::optional<std::int64_t> next_line_us;
 };
 
 // Ce que subs appelle pour livrer, depuis son thread ; render l'implémente par sa boîte.

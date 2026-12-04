@@ -68,3 +68,55 @@ TEST_CASE("chapitres : passer le générique mène au chapitre suivant ou à la 
   CHECK_FALSE(credits_skip_target(kChapters, 10'000'000, kDuration));            // « Avant-générique »
   CHECK_FALSE(credits_skip_target({}, 10'000'000, kDuration));
 }
+
+TEST_CASE("Les chapitres aux bords mènent à la fin et au début", "[app][chapters]") {
+  constexpr std::int64_t kDuration = 1'440'000'000;
+  // « Suivant » au dernier chapitre : la fin de la vidéo, donc la fin d'épisode.
+  CHECK(chapter_step_target(kChapters, 1'350'000'000, kDuration, 1) == kDuration);
+  CHECK_FALSE(chapter_step_target(kChapters, 1'350'000'000, 0, 1));  // durée inconnue
+  CHECK(chapter_step_target(kChapters, 100'000'000, kDuration, 1) == 180'000'000);
+  // « Précédent » au premier chapitre : le début.
+  CHECK(chapter_step_target(kChapters, 1'000'000, kDuration, -1) == 0);
+  CHECK(chapter_step_target(kChapters, 30'000'000, kDuration, -1) == 0);
+  CHECK_FALSE(chapter_step_target({}, 30'000'000, kDuration, -1));
+}
+
+TEST_CASE("La couleur d'un chapitre sur la barre vient de son titre", "[app][chapters]") {
+  const auto kind = [](const char* title) { return chapter_kind({.start_us = 0, .title = title}); };
+  for (const char* title : {"Opening", "OP", "OP2", "Intro", "オープニング", "Générique de début"})
+    CHECK(kind(title) == ChapterKind::Opening);
+  for (const char* title :
+       {"Ending", "ED 1", "Outro", "Credits", "Générique de fin", "エンディング「花」", "スタッフロール"})
+    CHECK(kind(title) == ChapterKind::Ending);
+  for (const char* title : {"Preview", "Next Episode Preview", "次回予告", "Aperçu"})
+    CHECK(kind(title) == ChapterKind::Preview);
+  for (const char* title : {"", "Partie A", "Avant-générique", "Episode"})
+    CHECK(kind(title) == ChapterKind::Other);
+}
+
+TEST_CASE("L'opening et l'ending trouvés deviennent des chapitres", "[app][chapters]") {
+  const EpisodeThemes themes{.opening = ThemeRange{.start_us = 20'000'000, .end_us = 110'000'000},
+                             .ending = ThemeRange{.start_us = 1'300'000'000, .end_us = 1'390'000'000}};
+  const std::vector<ChapterMark> bare = with_themes({}, themes);
+  REQUIRE(bare.size() == 5);
+  CHECK(bare[0].start_us == 0);
+  CHECK(bare[1].title == "Opening");
+  CHECK(bare[1].start_us == 20'000'000);
+  CHECK(bare[2].start_us == 110'000'000);
+  CHECK(bare[2].title.empty());
+  CHECK(bare[3].title == "Ending");
+  CHECK(bare[4].start_us == 1'390'000'000);
+  CHECK(has_credits_chapters(bare));
+  CHECK(credits_skip_target(bare, 30'000'000, 1'440'000'000) == 110'000'000);
+
+  // Des chapitres sans générique : la plage les coupe, la suite reprend le titre du chapitre où elle tombe.
+  const std::vector<ChapterMark> parts{{.start_us = 0, .title = "Partie A"},
+                                       {.start_us = 600'000'000, .title = "Partie B"}};
+  CHECK_FALSE(has_credits_chapters(parts));
+  const std::vector<ChapterMark> mixed = with_themes(parts, EpisodeThemes{.opening = themes.opening});
+  REQUIRE(mixed.size() == 4);
+  CHECK(mixed[1].title == "Opening");
+  CHECK(mixed[2].title == "Partie A");
+  CHECK(mixed[3].title == "Partie B");
+  CHECK(with_themes(parts, EpisodeThemes{}).size() == parts.size());  // rien trouvé : rien ne change
+}

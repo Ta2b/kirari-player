@@ -2,7 +2,6 @@
 // bibliothèque, et l'énumération des sorties DXGI.
 #include "app/play/screen/system_peak.h"
 
-#include <charconv>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -12,7 +11,7 @@
 
 #include <SDL3/SDL_filesystem.h>
 
-#include "core/charconv.h"
+#include "app/play/system/json_scan.h"
 #include "core/log.h"
 #include "render/display_model.h"
 
@@ -26,52 +25,11 @@ namespace {
 
 // --- JSON de KWin ---
 
-// Le nombre qui suit « "key": » dans text ; rien s'il n'y est pas (ou s'il vaut null, 0).
+// Une luminance du JSON de KWin : positive, sinon rien (null ou 0 : pas de réglage).
 std::optional<double> number_after(std::string_view text, std::string_view key) {
-  const std::string quoted = std::string("\"") + std::string(key) + "\"";
-  const std::size_t at = text.find(quoted);
-  if (at == std::string_view::npos) return std::nullopt;
-  std::size_t i = text.find(':', at + quoted.size());
-  if (i == std::string_view::npos) return std::nullopt;
-  ++i;
-  while (i < text.size() && (text[i] == ' ' || text[i] == '\t' || text[i] == '\n' || text[i] == '\r')) ++i;
-  double value = 0.0;
-  const auto [end, ec] = core::from_chars(text.data() + i, text.data() + text.size(), value);
-  if (ec != std::errc{} || end == text.data() + i || !(value > 0.0)) return std::nullopt;
+  const std::optional<double> value = json_number(text, key);
+  if (!value || !(*value > 0.0)) return std::nullopt;
   return value;
-}
-
-// L'objet JSON qui contient la position at : de l'accolade ouvrante à sa fermante (les chaînes comprises).
-std::string_view enclosing_object(std::string_view json, std::size_t at) {
-  int depth = 0;
-  std::size_t open = std::string_view::npos;
-  for (std::size_t i = at; i-- > 0;) {
-    if (json[i] == '}') ++depth;
-    if (json[i] == '{') {
-      if (depth == 0) {
-        open = i;
-        break;
-      }
-      --depth;
-    }
-  }
-  if (open == std::string_view::npos) return {};
-  depth = 0;
-  bool in_string = false;
-  for (std::size_t i = open; i < json.size(); ++i) {
-    const char c = json[i];
-    if (in_string) {
-      if (c == '\\')
-        ++i;
-      else if (c == '"')
-        in_string = false;
-      continue;
-    }
-    if (c == '"') in_string = true;
-    if (c == '{') ++depth;
-    if (c == '}' && --depth == 0) return json.substr(open, i - open + 1);
-  }
-  return {};
 }
 
 // « "highDynamicRange": true » dans l'objet.
@@ -117,7 +75,7 @@ std::optional<KwinOutput> parse_kwin_output(std::string_view json, std::string_v
     const std::size_t q2 = q1 == std::string_view::npos ? q1 : json.find('"', q1 + 1);
     if (q2 == std::string_view::npos) break;
     if (json.substr(q1 + 1, q2 - q1 - 1) != connector) continue;
-    const std::string_view object = enclosing_object(json, at);
+    const std::string_view object = json_enclosing_object(json, at);
     if (object.empty()) continue;
     KwinOutput out;
     out.peak_override = number_after(object, "maxPeakBrightnessOverride");

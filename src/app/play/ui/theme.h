@@ -1,17 +1,35 @@
 // La palette de l'interface, tirée du logo (tools/release/logo/kirari-lumiere.png) : un fond marine, un seul
 // accent, le bleu-cyan du faisceau, pour ce qui se clique ou se choisit ; l'ambre pour les avertissements. Le
 // rouge du halo reste à la marque (logo, accueil), jamais sur un contrôle, où il se lirait comme une erreur.
-// Tout l'écran prend ses couleurs ici (audit UI/UX : quatre bleus différents avant).
+// Tout l'écran prend ses couleurs ici (audit UI/UX : quatre bleus différents avant). L'accent se choisit
+// (Général > Application) ; le reste de la palette ne bouge pas.
 #pragma once
+
+#include <cstdint>
 
 #include <imgui.h>
 
+namespace kirari::app::play {
+enum class AccentColor : std::uint8_t;  // settings.h
+}
+
 namespace kirari::app::play::theme {
 
-inline constexpr ImVec4 kAccent{0.36F, 0.78F, 1.0F, 1.0F};        // le faisceau, #5CC6FF
-inline constexpr ImVec4 kAccentActive{0.62F, 0.88F, 1.0F, 1.0F};  // poignée tenue
-inline constexpr ImVec4 kAccentDeep{0.16F, 0.36F, 0.56F, 1.0F};   // fond d'une sélection, texte blanc dessus
-inline constexpr ImVec4 kWindow{0.06F, 0.075F, 0.13F, 0.97F};     // marine, #0F1322
+// L'accent : ce qui se clique ou se choisit. active : poignée tenue ; deep : fond d'une sélection, texte
+// blanc dessus.
+struct Accent {
+  ImVec4 accent;
+  ImVec4 active;
+  ImVec4 deep;
+};
+
+Accent accent_of(AccentColor color);
+void set_accent(AccentColor color);  // avant apply_theme : le style ImGui en prend une copie
+const ImVec4& accent();
+const ImVec4& accent_active();
+const ImVec4& accent_deep();
+
+inline constexpr ImVec4 kWindow{0.06F, 0.075F, 0.13F, 0.97F};  // marine, #0F1322
 inline constexpr ImVec4 kPopup{0.08F, 0.095F, 0.15F, 0.97F};
 inline constexpr ImVec4 kText{0.95F, 0.96F, 0.98F, 1.0F};
 inline constexpr ImVec4 kTextSecondary{0.64F, 0.67F, 0.74F, 1.0F};  // états et unités, sous les réglages
