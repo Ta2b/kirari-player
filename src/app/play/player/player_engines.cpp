@@ -394,7 +394,9 @@ SpanVariantCaps span_loading_caps(const Player& p, const gpu::BackendCaps& caps,
                       caps.span_fp16_cutlass && span_native_model(model.path);
   if (p.options.span_native && !native && caps.name == "tensorrt")
     log_channel("app")->info("SPAN natif : pas sur ce moteur, cette carte ou ce modèle, TensorRT FP16");
-  return {.native16 = native};
+  // L'INT8 sous Vulkan seulement : le CUDA natif va déjà plus vite en FP16 (docs/moteurs.md).
+  const bool int8 = caps.name == "vulkan" && caps.int8;
+  return {.native16 = native, .int8 = int8};
 }
 
 // --- RIFE fusionné et DistilDRBA ---

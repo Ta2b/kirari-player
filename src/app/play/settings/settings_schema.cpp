@@ -233,19 +233,6 @@ Entry presets_entry() {
   return with_value_ops(key, field(&PlaySettings::language_presets), std::move(read), std::move(write));
 }
 
-// La précision de SPAN : le cran Performance (FP8) est retiré, « performance » se relit Équilibre.
-Entry span_precision_entry() {
-  Entry entry = named("upscaling", "precision", SettingApply::Reload, field(&ChainSettings::span_precision),
-                      kPrecisionTierCount);
-  entry.read = [inner = std::move(entry.read)](const toml::node& node,
-                                               PlaySettings& s) -> std::expected<void, Refusal> {
-    if (node.value_or(std::string_view{}) != "performance") return inner(node, s);
-    s.span_precision = PrecisionTier::Balanced;
-    return {};
-  };
-  return entry;
-}
-
 // --- La table ---
 
 // NOLINTNEXTLINE(readability-function-size) : une ligne par réglage, dans l'ordre du menu
@@ -287,7 +274,7 @@ std::vector<Entry> make_schema() {
       // Agrandissement
       value("upscaling", "enabled", A::Reload, field(&C::upscale)),
       value("upscaling", "model", A::Reload, field(&C::model)),
-      span_precision_entry(),
+      named("upscaling", "precision", A::Reload, field(&C::span_precision), kPrecisionTierCount),
       value("upscaling", "restore_lines", A::Reload, field(&C::restore_lines)),
       named("upscaling", "stabilization", A::Reload, field(&C::temporal_fix), kTemporalFixCount),
       value("upscaling", "stabilization_full_size", A::Varies, field(&C::temporal_fix_full)),
