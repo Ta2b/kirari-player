@@ -90,7 +90,7 @@ class Lowerer {
   std::expected<void, Refusal> expand(std::size_t index);
   std::expected<void, Refusal> average_pool(std::size_t index);
   // Un nœud de la variante « default », hors des convolutions.
-  std::expected<void, Refusal> plain(std::size_t index);
+  std::expected<void, Refusal> plain_node(std::size_t index);
   // Les opérations de GMFlow hors des noyaux d'image : MatMul, Gather, comparaisons, Where, normalisations.
   std::expected<void, Refusal> transformer(std::size_t index);
   // Le transformeur de GMFlow (net/lower_matrix.cpp) : MatMul, puis Softmax et les normalisations.
