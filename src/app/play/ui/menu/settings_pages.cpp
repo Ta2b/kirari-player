@@ -121,20 +121,6 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
                     "passage they share. It takes a few seconds in the background, once per episode, and "
                     "nothing leaves the computer. Chapters, when the file has them, come first. Recommended: "
                     "on.")});
-  panel::check(
-      i18n::tr("Ask AniSkip online"), d.online_themes, kDefaults.online_themes,
-      {.body = i18n::tr(
-           "When chapters and the comparison find nothing, the player asks AniSkip, a shared database "
-           "of skip times. The series title read from the file name goes to AniList, then its "
-           "MyAnimeList number, the episode number and the video length go to AniSkip; nothing else "
-           "leaves the computer. Off by default because it uses the Internet.")});
-  panel::check(
-      i18n::tr("Find them with AnimeThemes"), d.animethemes, kDefaults.animethemes,
-      {.body = i18n::tr(
-           "When the rest finds nothing, the player downloads the opening and ending music of the "
-           "series from AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the "
-           "series title (to AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. "
-           "Off by default because it uses the Internet.")});
   if (!choices.themes_note.empty()) note(choices.themes_note);
   panel::next_box();
   updates_page(d, choices.place, updates);
@@ -149,6 +135,26 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
   panel::next_box();
   report_problem_section(choices.place, choices.gpu_name);
   panel::end_boxes();
+}
+
+// En Avancé, ce qui passe par Internet, toujours désactivé par défaut : les génériques demandés en ligne
+// quand les chapitres et la comparaison d'épisodes ne suffisent pas.
+void internet_section(PlaySettings& d) {
+  section(i18n::tr("Internet"));
+  panel::check(
+      i18n::tr("Ask AniSkip online"), d.online_themes, kDefaults.online_themes,
+      {.body = i18n::tr(
+           "When chapters and the comparison find nothing, the player asks AniSkip, a shared database "
+           "of skip times. The series title read from the file name goes to AniList, then its "
+           "MyAnimeList number, the episode number and the video length go to AniSkip; nothing else "
+           "leaves the computer. Off by default because it uses the Internet.")});
+  panel::check(
+      i18n::tr("Find them with AnimeThemes"), d.animethemes, kDefaults.animethemes,
+      {.body = i18n::tr(
+           "When the rest finds nothing, the player downloads the opening and ending music of the "
+           "series from AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the "
+           "series title (to AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. "
+           "Off by default because it uses the Internet.")});
 }
 
 bool reset_section(PlaySettings& draft) {
