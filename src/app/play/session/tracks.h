@@ -2,6 +2,7 @@
 // montre : un libellé lisible (langue, titre) et la piste choisie.
 #pragma once
 
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -22,6 +23,7 @@ struct TrackMenu {
   std::vector<TrackEntry> subtitles;
   std::optional<int> audio_selected;     // index du flux
   std::optional<int> subtitle_selected;  // rien : sous-titres désactivés
+  std::filesystem::path subtitle_file;   // les sous-titres choisis, quand c'est un fichier externe
 };
 
 // Une langue que l'interface nomme. code : ISO 639-2/B, la forme de media::canonical_language.

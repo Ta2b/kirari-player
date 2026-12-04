@@ -24,6 +24,13 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Growi
 // opening et son ending (Player::theme_neighbour : le suivant, sinon le précédent).
 void announce_episodes(Player& p, const Chain& chain);
 
+// La série de la vidéo sur AniList (Player::series), demandée dès qu'un réglage la veut (génériques en ligne,
+// Discord) et redemandée à chaque nouvelle vidéo.
+void follow_series(Player& p, const Chain& chain);
+
+// L'épisode montré sur Discord (Player::discord) quand le réglage le veut ; effacé sinon.
+void follow_discord(Player& p, const Chain& chain);
+
 // L'opening et l'ending d'une vidéo sans chapitres de générique : la recherche en fond lancée si le réglage
 // le veut (Player::themes), puis son résultat posé dans les chapitres de la lecture dès qu'il arrive.
 void follow_themes(Player& p, Chain& chain);

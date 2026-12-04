@@ -136,8 +136,8 @@ void application_advanced(PlaySettings& d, FolderField& screenshots) {
        .unavailable = !no_offer.empty() ? no_offer
                       : d.auto_skip     ? std::string_view()
                                         : i18n::tr("Turn on \"Skip automatically\" first.")});
-  // Ce qui passe par Internet, toujours désactivé par défaut : les génériques demandés en ligne quand les
-  // chapitres et la comparaison d'épisodes ne suffisent pas.
+  // Ce qui passe par Internet ou se montre ailleurs, toujours désactivé par défaut : les génériques demandés
+  // en ligne quand les chapitres et la comparaison d'épisodes ne suffisent pas, l'activité Discord.
   section(i18n::tr("Internet"));
   panel::check(
       i18n::tr("Ask AniSkip online"), d.online_themes, kDefaults.online_themes,
@@ -153,6 +153,13 @@ void application_advanced(PlaySettings& d, FolderField& screenshots) {
            "series from AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the "
            "series title (to AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. "
            "Recommended: off, it uses the Internet.")});
+  panel::check(
+      i18n::tr("Show on Discord what I watch"), d.discord, kDefaults.discord,
+      {.body = i18n::tr(
+           "Your Discord friends see \"Watching Kirari\", the series and the episode, with the time left. "
+           "The series name comes from AniList (the title read from the file name goes there), else from "
+           "the file name. The Discord app must run on this computer; it is found again when it starts "
+           "later. Recommended: off, your friends see it.")});
   // Le format (SDR seul) n'a pas de liste : une capture HDR (PNG marqué PQ) n'est pas encore écrite.
   section(i18n::tr("Screenshots"));
   ImGui::TextUnformatted(i18n::tr("Screenshot folder"));

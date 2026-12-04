@@ -145,7 +145,9 @@ void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::v
     if (p.ui.handle(event, host_now_us(), actions)) continue;  // saisie dans l'interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
   }
+  follow_series(p, chain);  // avant les génériques, qui l'attendent
   follow_themes(p, chain);
+  follow_discord(p, chain);
   follow_screenshots(p, chain);
 }
 
@@ -686,6 +688,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
 
   // --- Fin de la boucle : écritures, mesures, refus ---
   screen_saver.want(false);
+  if (!chain.reopen) p.discord.show(std::nullopt);  // l'accueil ou la sortie : plus d'épisode à montrer
   if (chain.dirty) {
     writer.post("play.toml", save_job(p.settings_path, saved_settings()));
   }
