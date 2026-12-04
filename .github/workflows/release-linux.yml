@@ -193,7 +193,7 @@ jobs:
           done
           cmake --preset linux-release -DKIRARI_RIFE_MODEL_DIR="$models" -DKIRARI_DRBA_MODEL_DIR="$models" \
             -DKIRARI_TFIX_MODEL_DIR="$tfix"
-          cmake --build --preset linux-release --target kirari_prepare_tests
+          cmake --build --preset linux-release --target kirari_onnx_tests
           ctest --test-dir build/linux-release -R 'du catalogue se coupent|GMFSS natif : (la paire exportée se lit|le GridNet et les quatre blocs)' \
             --no-tests=error --output-on-failure \
             --output-junit "$RUNNER_TEMP/models-junit.xml"

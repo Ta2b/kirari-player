@@ -1,5 +1,5 @@
 // DistilDRBA fusionné de bout en bout sur le backend Vulkan (D7), en test caché (le vrai DistilDRBA v2 lite
-// lu en place ; des minutes sur lavapipe) : le manifeste dérivé (prepare/drba_split.h) construit et chargé,
+// lu en place ; des minutes sur lavapipe) : le manifeste dérivé (onnx/drba_split.h) construit et chargé,
 // contre le DistilDRBA entier sur le même backend, sur trois images synthétiques décalées, des deux côtés de
 // l'image du milieu (tau 0,5 et 1,25) : PSNR d'au moins 50 dB ; la variante mouvement, un flot borné.
 // Aussi contre l'interpréteur en float, qui ne partage aucun noyau avec le moteur : au moins 55 dB (A45-11).
@@ -19,10 +19,10 @@
 
 #include "backend_rig.h"
 #include "fused_reference.h"
-#include "prepare/drba_split.h"
-#include "prepare/model_source.h"
-#include "prepare/onnx_dims.h"
-#include "prepare/sha256.h"
+#include "onnx/drba_split.h"
+#include "onnx/model_source.h"
+#include "onnx/onnx_dims.h"
+#include "onnx/sha256.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -63,7 +63,7 @@ ShapeSet fixed(const Shape& shape) {
 }
 
 ModelSpec spec_of(const fs::path& file) {
-  auto sha = prepare::sha256_file(file);
+  auto sha = onnx::sha256_file(file);
   REQUIRE(sha);
   return {.id = file.stem().string(), .onnx_path = file, .sha256 = *sha, .precision = TensorType::F16};
 }
@@ -80,7 +80,7 @@ TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier"
   constexpr int w = 128;
   const Shape input_shape{.dims = {1, 7, h, w}};
   Progress progress;
-  const auto manifest = prepare::derive_drba_fused(onnx, dir.path(), h, w);
+  const auto manifest = onnx::derive_drba_fused(onnx, dir.path(), h, w);
   REQUIRE(manifest);
   auto fused_artifact = backend->build(spec_of(*manifest), fixed(input_shape), progress);
   if (!fused_artifact) FAIL(fused_artifact.error().detail);
@@ -88,10 +88,10 @@ TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier"
   if (!fused) FAIL(fused.error().detail);
   REQUIRE((*fused)->input_names().size() == 2);
   // Le DistilDRBA entier, aux dimensions fixées comme le lecteur le charge (deux entrées : figé).
-  const auto bytes = prepare::read_onnx_bytes(onnx);
+  const auto bytes = onnx::read_onnx_bytes(onnx);
   REQUIRE(bytes);
-  const std::vector<prepare::NamedDim> dims{{"H", h}, {"W", w}};
-  const auto static_bytes = prepare::with_fixed_dims(*bytes, dims);
+  const std::vector<onnx::NamedDim> dims{{"H", h}, {"W", w}};
+  const auto static_bytes = onnx::with_fixed_dims(*bytes, dims);
   REQUIRE(static_bytes);
   const fs::path static_onnx = dir.path() / "distil_drba_v2_lite-fixe.onnx";
   {

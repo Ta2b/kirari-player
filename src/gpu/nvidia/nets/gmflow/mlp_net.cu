@@ -18,11 +18,10 @@ namespace kirari::gpu::cuda {
 namespace {
 
 namespace gm = gmflow_mlp;
-using prepare::GmflowMlp;
-using prepare::GmflowMlpLayer;
+using onnx::GmflowMlp;
+using onnx::GmflowMlpLayer;
 
-static_assert(gm::kChannels == prepare::kGmflowMlpChannels &&
-              gm::kHiddenTile == prepare::kGmflowMlpHiddenTile);
+static_assert(gm::kChannels == onnx::kGmflowMlpChannels && gm::kHiddenTile == onnx::kGmflowMlpHiddenTile);
 
 constexpr int kMaxSplits = 8;
 constexpr int kLastFastScaleLayer = 5;
@@ -341,7 +340,7 @@ class Net final : public GmflowMlpNet {
 
 }  // namespace
 
-std::unique_ptr<GmflowMlpNet> GmflowMlpNet::create(const prepare::GmflowMlp& mlp, long max_tokens,
+std::unique_ptr<GmflowMlpNet> GmflowMlpNet::create(const onnx::GmflowMlp& mlp, long max_tokens,
                                                    GmflowMlpBlock block, std::string& error, bool fast) {
   if (max_tokens < 1) {
     error = "MLP de GMFlow : au moins un jeton";

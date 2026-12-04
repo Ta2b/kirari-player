@@ -12,8 +12,8 @@
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "gpu/vulkan/compute/refuse.h"
-#include "prepare/rife_split.h"
-#include "prepare/sha256.h"
+#include "onnx/rife_split.h"
+#include "onnx/sha256.h"
 
 namespace kirari::gpu::vk {
 namespace {}  // namespace
@@ -25,7 +25,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
   if (!file && !file.eof())
     return refuse(RefusalCode::FileUnreadable,
                   std::format("RIFE fusionné : {} illisible", core::to_utf8(model.onnx_path)));
-  auto manifest = prepare::parse_manifest(text);
+  auto manifest = onnx::parse_manifest(text);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;
@@ -38,15 +38,15 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
   const std::size_t count = manifest->pieces.size();
   RifeFusedKey key{.height = h,
                    .width = w,
-                   .motion = manifest->output == prepare::RifeFusedOutput::Motion,
-                   .warp = manifest->output == prepare::RifeFusedOutput::ImageCubic
+                   .motion = manifest->output == onnx::RifeFusedOutput::Motion,
+                   .warp = manifest->output == onnx::RifeFusedOutput::ImageCubic
                                ? kernels::RifeWarp::CatmullRom
                                : kernels::RifeWarp::Bilinear,
                    .plan = manifest->plan};
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx =
         folder / core::path_from_utf8(manifest->pieces[i]);  // noms en UTF-8 (A04-04)
-    auto sha = prepare::sha256_file_known(onnx);
+    auto sha = onnx::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{
         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};

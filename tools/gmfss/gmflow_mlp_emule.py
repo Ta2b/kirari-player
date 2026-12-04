@@ -2,7 +2,7 @@
 """Le MLP natif de GMFlow rejoué tel que le C++ le lit, contre ONNX Runtime (docs/moteurs.md, PR 3).
 
 Les couches (poids rangés, ε) et leurs douze emplois (échelle, couche, noms ONNX de x, du message et de la sortie)
-viennent de gmflow_mlp_vide (tools/gmfss/gmflow_mlp), qui appelle la lecture du lecteur (prepare/gmflow_mlp.h) sur
+viennent de gmflow_mlp_vide (tools/gmfss/gmflow_mlp), qui appelle la lecture du lecteur (onnx/gmflow_mlp.h) sur
 la paire ONNX. La paire FP32 tourne sous ONNX Runtime sur de vraies paires d'images (data/calibration/
 calibration.mkv, deux images à 2/24 s d'écart) en rendant, pour chaque emploi, x, le message et la sortie de la
 couche (après le résiduel) et la branche (norm2) : la vérité. Sur ces entrées :

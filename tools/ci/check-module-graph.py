@@ -8,8 +8,8 @@ Refusé :
 Les fichiers d'un module : ses SOURCES et les en-têtes du même nom ; un en-tête seul se rattache au module de
 son dossier qui n'a pas de sources (module d'interface), sinon au module qui porte le dossier.
 
-gpu et prepare (P5.24) : kirari::gpu est l'interface des moteurs (backend.h, kernel_ops.h), sans source ; prepare
-la lit, et les backends chargés à l'exécution (vulkan/backend, cuda) lient prepare. Le dossier gpu/ porte les
+gpu et onnx (P5.24) : kirari::gpu est l'interface des moteurs (backend.h, kernel_ops.h), sans source ; onnx
+la lit, et les backends chargés à l'exécution (vulkan/backend, cuda) lient onnx. Le dossier gpu/ porte les
 deux côtés, le graphe des modules n'a pas de cycle, et ce script le garde ainsi.
 """
 import os
@@ -109,7 +109,7 @@ def main():
                 files.add(header)
         if not mod["sources"]:
             files = {os.path.join(mod["dir"], f) for f in os.listdir(mod["dir"]) if f.endswith(".h")}
-        # Les en-têtes internes du module sans source à eux (prepare/protobuf_fields.h) : leurs
+        # Les en-têtes internes du module sans source à eux (onnx/protobuf_fields.h) : leurs
         # inclusions comptent aussi, suivies d'en-tête en en-tête.
         pending = list(files)
         while pending:

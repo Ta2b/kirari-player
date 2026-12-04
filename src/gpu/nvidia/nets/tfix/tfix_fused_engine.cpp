@@ -11,8 +11,8 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
-#include "prepare/onnx_cache.h"
-#include "prepare/onnx_frames.h"
+#include "onnx/onnx_cache.h"
+#include "onnx/onnx_frames.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -127,10 +127,9 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   engine->height_ = key.height;
   engine->width_ = key.width;
   engine->half_ = key.half;
+  for (int r = 0; r < kernels::kTfixFrames; ++r) engine->inputs_.push_back(onnx::frame_input_name(kInput, r));
   for (int r = 0; r < kernels::kTfixFrames; ++r)
-    engine->inputs_.push_back(prepare::frame_input_name(kInput, r));
-  for (int r = 0; r < kernels::kTfixFrames; ++r)
-    engine->inputs_.push_back(prepare::feature_input_name(kFeatures, r));
+    engine->inputs_.push_back(onnx::feature_input_name(kFeatures, r));
   std::string error;
   engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, ConvSums::kF16, error);
   if (!engine->native_) return refuse(RefusalCode::FormatUnsupported, "TemporalFix CUDA direct : " + error);

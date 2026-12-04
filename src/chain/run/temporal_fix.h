@@ -13,7 +13,7 @@ namespace kirari::app::play {
 
 enum class TemporalFix : std::uint8_t { Off, Light, Normal, Strong };
 
-// Le nom de l'entrée des modèles livrés, et celui des entrées de traits de la fenêtre (prepare/onnx_cache.h).
+// Le nom de l'entrée des modèles livrés, et celui des entrées de traits de la fenêtre (onnx/onnx_cache.h).
 inline constexpr std::string_view kTemporalFixInput = "input";
 inline constexpr std::string_view kTemporalFixFeatures = "features";
 inline constexpr int kTemporalFixCount = 4;

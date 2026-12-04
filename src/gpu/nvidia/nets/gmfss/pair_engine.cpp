@@ -19,7 +19,7 @@ constexpr std::array<std::string_view, GmfssPairEngine::kOutputs> kOutputNames{
     "source1_3", "motion0_1", "motion0_2",  "motion0_3", "motion1_1", "motion1_2",  "motion1_3"};
 
 // Les plans des caractéristiques d'une image à chaque niveau (feature_1, source_2, source_3).
-constexpr std::array<std::int64_t, prepare::kGmfssFeatureLevels> kFeaturePlanes{64, 128, 192};
+constexpr std::array<std::int64_t, onnx::kGmfssFeatureLevels> kFeaturePlanes{64, 128, 192};
 constexpr std::int64_t kMotionPlanes = 3;  // flot et métrique
 constexpr std::int64_t kImagePlanes = 3;
 
@@ -44,7 +44,7 @@ GmfssPairEngine::~GmfssPairEngine() {
 }
 
 std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_direct(
-    std::span<const std::byte> pair, const prepare::GmfssPairNets& nets, int h, int w, cudaStream_t stream,
+    std::span<const std::byte> pair, const onnx::GmfssPairNets& nets, int h, int w, cudaStream_t stream,
     bool feature_reuse, bool fast, int motion_height, int motion_width) {
   auto flow = GmflowPairFlowNet::create(pair, h, w, fast, motion_height, motion_width);
   // GMFlow rapide n'existe que sur Ada : ailleurs, le GMFlow natif ordinaire.
@@ -65,7 +65,7 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
   engine->contract_.outputs.assign(kOutputNames.begin(), kOutputNames.end());
   for (std::size_t o = 0; o < kOutputs; ++o)
     engine->contract_.output_shapes.push_back(output_shape_of(o, h, w));
-  const auto bytes = static_cast<std::size_t>(prepare::kGmfssMetricPlanes) * static_cast<std::size_t>(h) *
+  const auto bytes = static_cast<std::size_t>(onnx::kGmfssMetricPlanes) * static_cast<std::size_t>(h) *
                      static_cast<std::size_t>(w) * sizeof(std::uint16_t);
   if (auto ok = cuda_check(cudaMalloc(&engine->metric_in_, bytes), "GMFSS CUDA : entrée du MetricNet"); !ok)
     return std::unexpected(std::move(ok.error()));

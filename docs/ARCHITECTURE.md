@@ -14,10 +14,10 @@ Un dossier de `src/` = un module = une cible CMake `kirari::<nom>` (`kirari_add_
 |---|---|---|
 | `core`, `core_types`, `core_log` | Cadence, choix des moteurs, raccourcis, fichiers ; contrats entre modules (`frame.h`, `ring.h`, `inbox.h`…) ; canaux du journal | main / aucun |
 | `media`, `av` | Démultiplexage, décodage matériel, horodatage, pré-analyse des plans | source |
-| `chain` | La chaîne : `plan/` décide (modèles, tailles, Auto, HDR), `run/` exécute (anneau, TemporalFix, RIFE) | prepare |
+| `chain` | La chaîne : `plan/` décide (modèles, tailles, Auto, HDR), `run/` exécute (anneau, TemporalFix, RIFE) | onnx |
 | `gpu` | Backends chargés à l'exécution : `vulkan`, `nvidia` (backend CUDA, noyaux natifs) | celui qui les appelle |
 | `lower` | Représentation des réseaux ONNX pour Vulkan (import, passes, interpréteur de référence) | appelant |
-| `prepare` | Découpe des ONNX, lecture des poids des noyaux natifs ; à dissoudre (ADR 0018, étape 9) | install |
+| `onnx` | Découpe et réécriture des ONNX, lecture des poids des noyaux natifs, processus, SHA-256, chemins (l'ancien `prepare`, ADR 0018) | install |
 | `kernels` | Spécification des noyaux et référence CPU FP32 | aucun |
 | `render` | Composition libplacebo, grade, sous-titres, OSD | main |
 | `audio`, `subs`, `export` | Sortie SDL3 et horloge ; libass ; encodage et mux | le leur |
@@ -37,7 +37,7 @@ tranche, statistiques), `sched/` (file, étapes différées, horloge), `device/`
 
 Un thread se lance par `start_thread()` (`core/thread.h`) ; une exception qui s'en échappe devient `ThreadFailed`
 sans emporter le processus. Chaque thread n'attend que sa boîte `Inbox`. Threads : main (SDL, interface, rendu),
-source, audio, sous-titres, prepare (la chaîne GPU), et ceux des backends.
+source, audio, sous-titres, onnx (la chaîne GPU), et ceux des backends.
 
 ## Journal
 

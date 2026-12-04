@@ -8,8 +8,8 @@
 
 #include "app/play/engines/derived_model.h"
 #include "core/utf8_path.h"
-#include "prepare/drba_split.h"
-#include "prepare/onnx_dims.h"
+#include "onnx/drba_split.h"
+#include "onnx/onnx_dims.h"
 
 namespace kirari::app::play {
 
@@ -33,14 +33,14 @@ bool drba_half_flow(int work_height) {
 
 std::expected<std::filesystem::path, Refusal> drba_motion_model(const std::filesystem::path& model,
                                                                 const std::filesystem::path& dir) {
-  return derived_model(model, "mouvement", dir, prepare::with_drba_motion_outputs);
+  return derived_model(model, "mouvement", dir, onnx::with_drba_motion_outputs);
 }
 
 std::expected<std::filesystem::path, Refusal> static_distil_drba(const std::filesystem::path& model,
                                                                  int padded_width, int padded_height,
                                                                  const std::filesystem::path& dir) {
-  const std::vector<prepare::NamedDim> dims{{"H", padded_height}, {"W", padded_width}};
-  const auto fix = [&](std::span<const std::byte> bytes) { return prepare::with_fixed_dims(bytes, dims); };
+  const std::vector<onnx::NamedDim> dims{{"H", padded_height}, {"W", padded_width}};
+  const auto fix = [&](std::span<const std::byte> bytes) { return onnx::with_fixed_dims(bytes, dims); };
   auto fixed = derived_model(model, std::format("{}x{}", padded_width, padded_height), dir, fix);
   // Une taille par définition de vidéo lue : les anciennes s'en vont (A09-11).
   if (fixed) purge_sized_derivatives(dir, core::to_utf8(model.stem()) + "-", *fixed);

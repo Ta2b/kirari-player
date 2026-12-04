@@ -1,5 +1,5 @@
 // La variante « mouvement » d'un modèle RIFE : le même réseau, dont le graphe sort le flot (1 × 4)
-// et le masque (1 × 1) au lieu de l'image (prepare/onnx_outputs.h), pour le warp de
+// et le masque (1 × 1) au lieu de l'image (onnx/onnx_outputs.h), pour le warp de
 // kernels/spec/warp.h. Dérivée une fois dans le dossier de données du lecteur, jamais à côté du
 // modèle ni dans le dépôt ; son nom porte l'empreinte du modèle source.
 #pragma once

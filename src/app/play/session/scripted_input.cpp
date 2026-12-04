@@ -13,7 +13,7 @@
 #include "core/charconv.h"
 #include "core/log.h"
 #include "export/encoder_choice.h"
-#include "prepare/utf8.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -151,9 +151,9 @@ std::optional<ExportJob> scripted_export(std::string_view name, const PlaySettin
                                       {.width = video.width, .height = video.height}, job.height);
   const Factor factor = export_factor(job.chain, fps_of(video.frame_rate));
   job.output = name.size() > key.size() + 1
-                   ? prepare::path_from_utf8(name.substr(key.size() + 1))
+                   ? onnx::path_from_utf8(name.substr(key.size() + 1))
                    : default_export_path(source, size, export_rate(video.frame_rate, factor));
-  log_channel("app")->info("--keys : export vers {}", prepare::utf8_path(job.output.filename()));
+  log_channel("app")->info("--keys : export vers {}", onnx::utf8_path(job.output.filename()));
   return job;
 }
 

@@ -1,5 +1,5 @@
 # kirari_backend_cuda.so : le backend CUDA (gpu/backend.h), chargé à l'exécution. Noyaux natifs seulement,
-# sans TensorRT (ADR 0018) : le module se charge sur toute machine qui a le pilote NVIDIA. Il emporte prepare
+# sans TensorRT (ADR 0018) : le module se charge sur toute machine qui a le pilote NVIDIA. Il emporte onnx
 # (manifestes des réseaux fusionnés) et sa propre copie de spdlog ; ses symboles restent cachés, sauf les trois
 # points d'entrée.
 add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/kernels.cu nets/drba/tail.cu nets/drba/coarse.cu nets/drba/encoder.cu io/export_kernels.cu
@@ -97,7 +97,7 @@ add_library(kirari_backend_cuda MODULE
   nets/tfix/backend.cpp nets/tfix/tfix_fused_engine.cpp verdict/span_fp8_check.cpp kernels/warp/warp_ops.cpp)
 target_include_directories(kirari_backend_cuda PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_cuda PRIVATE
-  kirari::gpu kirari::gpu_span_fp8 kirari::cuda_fused_keys kirari::prepare kirari::core_log kirari::dep::spdlog
+  kirari::gpu kirari::gpu_span_fp8 kirari::cuda_fused_keys kirari::onnx kirari::core_log kirari::dep::spdlog
   kirari_backend_cuda_kernels kirari_backend_span_net CUDA::cuda_driver ${CMAKE_DL_LIBS})
 set_target_properties(kirari_backend_cuda PROPERTIES
   PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
@@ -106,10 +106,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 kirari_set_warnings(kirari_backend_cuda)
 
-# Les bibliothèques statiques liées dans un objet partagé doivent être compilées en PIC. prepare
+# Les bibliothèques statiques liées dans un objet partagé doivent être compilées en PIC. onnx
 # et les modules qu'il tire sont déclarés après gpu : la propriété se pose à la fin du projet.
 function(kirari_backend_cuda_pic)
-  foreach(lib kirari_prepare kirari_core kirari_core_log kirari_kernels kirari_gpu_span_fp8 kirari_cuda_fused_keys)
+  foreach(lib kirari_onnx kirari_core kirari_core_log kirari_kernels kirari_gpu_span_fp8 kirari_cuda_fused_keys)
     if(TARGET ${lib})
       set_property(TARGET ${lib} PROPERTY POSITION_INDEPENDENT_CODE ON)
     endif()

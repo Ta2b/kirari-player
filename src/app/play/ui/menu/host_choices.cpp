@@ -15,7 +15,7 @@
 #include "app/play/ui/engine_screen.h"
 #include "audio/devices.h"
 #include "core/gpu_device.h"
-#include "prepare/utf8.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 

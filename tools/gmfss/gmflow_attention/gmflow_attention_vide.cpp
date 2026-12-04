@@ -1,4 +1,4 @@
-// Les couches d'attention de GMFlow lues par prepare/gmflow_attention_native.h, vidées pour
+// Les couches d'attention de GMFlow lues par onnx/gmflow_attention_native.h, vidées pour
 // tools/gmfss/gmflow_attention_emule.py : le plan en texte (SORTIE.txt), les poids en float32 petit-boutiste
 // (SORTIE.bin), par couche qkv [384][128], fusion [128][128], γ puis β de la LayerNorm, à l'endroit que dit
 // le texte (en flottants).
@@ -10,13 +10,13 @@
 #include <string>
 #include <vector>
 
-#include "prepare/gmflow_attention_native.h"
+#include "onnx/gmflow_attention_native.h"
 
 namespace {
 
-using kirari::prepare::GmflowAttention;
-using kirari::prepare::GmflowAttnOp;
-using kirari::prepare::GmflowAttnOpKind;
+using kirari::onnx::GmflowAttention;
+using kirari::onnx::GmflowAttnOp;
+using kirari::onnx::GmflowAttnOpKind;
 
 void write_plan(const GmflowAttention& a, std::FILE* text, std::ofstream& weights) {
   std::fprintf(text, "gmflow-attention 1\nscale %.9g\nmask %.9g\nepsilon %.9g\nsplits %d %d\n",
@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
   std::ifstream in(std::filesystem::path(argv[1]), std::ios::binary);
   const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   const auto attention =
-      kirari::prepare::gmflow_attention({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
+      kirari::onnx::gmflow_attention({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
   if (!attention) {
     std::fprintf(stderr, "refusé : %s\n", attention.error().detail.c_str());
     return 1;

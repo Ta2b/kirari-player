@@ -15,7 +15,7 @@
 #include "app/play/ui/first_run.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
-#include "prepare/sha256.h"
+#include "onnx/sha256.h"
 
 namespace kirari::app::play {
 
@@ -34,9 +34,9 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> vulkan_library(const Pla
 // artefacts à part (gpu::kReferenceKernels), le réseau en F32 de bout en bout.
 std::expected<kernels::RgbImage, Refusal> reference_output(std::shared_ptr<BackendLibrary> library,
                                                            gpu::BackendInit init, const ChainEngines& c,
+                                                           const std::filesystem::path& onnx,
                                                            const kernels::RgbImage& input) {
   init.trials |= gpu::kReferenceKernels;
-  const std::filesystem::path onnx = c.model->path;
   const gpu::Shape shape{.dims = {1, 3, c.work.height, c.work.width}};
   const int out_width = c.work.width * c.factor;
   const int out_height = c.work.height * c.factor;
@@ -44,7 +44,7 @@ std::expected<kernels::RgbImage, Refusal> reference_output(std::shared_ptr<Backe
       "verdict",
       [library = std::move(library), init, onnx, shape, input, out_width,
        out_height]() -> std::expected<kernels::RgbImage, Refusal> {
-        auto sha = prepare::sha256_file_known(onnx);
+        auto sha = onnx::sha256_file_known(onnx);
         if (!sha) return std::unexpected(std::move(sha.error()));
         auto backend = BackendLibrary::create(library, init);
         if (!backend) return std::unexpected(std::move(backend.error()));
@@ -89,7 +89,7 @@ KernelCheck check_span_kernels(Player& p, const gpu::BackendInit& init, const Ch
   }
   show_loading(p.screen, p.ui, i18n::ui_tr("Checking the CUDA kernels"));
   const kernels::RgbImage input = verdict_image(c.work.width, c.work.height);
-  auto reference = reference_output(*library, init, c, input);
+  auto reference = reference_output(*library, init, c, c.model->path, input);
   if (!reference) {
     log->info("verdict des noyaux : référence Vulkan refusée ({}) ; SPAN sans verdict",
               reference.error().detail);

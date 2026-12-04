@@ -17,8 +17,8 @@
 
 #include "clip_writer.h"
 #include "e2e_util.h"
-#include "prepare/process.h"
-#include "prepare/utf8.h"
+#include "onnx/process.h"
+#include "onnx/utf8.h"
 
 namespace {
 
@@ -27,14 +27,14 @@ using namespace kirari::e2e;  // NOLINT(google-build-using-namespace)
 // Le vrai lecteur sur un fichier, sous Vulkan logiciel, réglages dans dir/reglages.
 Run play(const fs::path& file, const fs::path& dir, std::vector<std::string> extra) {
   std::vector<std::string> args = {"play",
-                                   kirari::prepare::utf8_path(file),
+                                   kirari::onnx::utf8_path(file),
                                    "--software-gpu",
                                    "--mute",
                                    "--no-upscale",
                                    "--rife=0",
                                    "--no-resume",
                                    "--window=320x180",
-                                   "--data-dir=" + kirari::prepare::utf8_path(dir / "reglages")};
+                                   "--data-dir=" + kirari::onnx::utf8_path(dir / "reglages")};
   args.insert(args.end(), extra.begin(), extra.end());
   return run_player(std::move(args));
 }
@@ -62,7 +62,7 @@ TEST_CASE("Bout en bout : fichier tronqué lu jusqu'à sa fin, fichier illisible
         .write(bytes.data(), static_cast<std::streamsize>(bytes.size() / 2));
   }
   const fs::path stats = dir / "stats.tsv";
-  const Run cut = play(truncated, dir, {"--seconds=3", "--stats=" + kirari::prepare::utf8_path(stats)});
+  const Run cut = play(truncated, dir, {"--seconds=3", "--stats=" + kirari::onnx::utf8_path(stats)});
   INFO(cut.output);
   CHECK(cut.code == 0);
   CHECK(read_stats(stats).fresh >= 5);
@@ -87,8 +87,7 @@ TEST_CASE("Bout en bout : une source 853×480 se lit", "[.e2e][app]") {
   REQUIRE(clip);
   const fs::path dir = fresh_dir("kirari-e2e-853");
   const fs::path stats = dir / "stats.tsv";
-  const Run run =
-      play(alone(*clip, dir), dir, {"--seconds=1", "--stats=" + kirari::prepare::utf8_path(stats)});
+  const Run run = play(alone(*clip, dir), dir, {"--seconds=1", "--stats=" + kirari::onnx::utf8_path(stats)});
   INFO(run.output);
   CHECK(run.code == 0);
   CHECK(read_stats(stats).fresh >= 3);
@@ -136,13 +135,13 @@ TEST_CASE("Bout en bout : le lecteur joue un clip de 2 s, image juste, images sa
   const fs::path snapshot = dir / "capture.ppm";
   const fs::path stats = dir / "stats.tsv";
   std::string output;
-  const auto exit = kirari::prepare::run_process(
+  const auto exit = kirari::onnx::run_process(
       {.program = player,
-       .args = {"play", kirari::prepare::utf8_path(alone(*clip, dir)), "--software-gpu", "--mute",
+       .args = {"play", kirari::onnx::utf8_path(alone(*clip, dir)), "--software-gpu", "--mute",
                 "--no-upscale", "--rife=0", "--no-resume", "--window=640x360", "--seconds=2",
-                "--data-dir=" + kirari::prepare::utf8_path(dir / "reglages"),
-                "--stats=" + kirari::prepare::utf8_path(stats),
-                "--snapshot=" + kirari::prepare::utf8_path(snapshot), "--snapshot-at=1.5"},
+                "--data-dir=" + kirari::onnx::utf8_path(dir / "reglages"),
+                "--stats=" + kirari::onnx::utf8_path(stats),
+                "--snapshot=" + kirari::onnx::utf8_path(snapshot), "--snapshot-at=1.5"},
        .timeout = std::chrono::seconds(120)},
       [&output](std::string_view line) {
         output += line;
@@ -151,7 +150,7 @@ TEST_CASE("Bout en bout : le lecteur joue un clip de 2 s, image juste, images sa
       std::stop_token{});
   INFO(output);
   REQUIRE(exit);
-  REQUIRE(exit->kind == kirari::prepare::ExitKind::Exited);
+  REQUIRE(exit->kind == kirari::onnx::ExitKind::Exited);
   REQUIRE(exit->code == 0);
   const Picture picture = read_ppm(snapshot);
   REQUIRE(picture.width > 0);

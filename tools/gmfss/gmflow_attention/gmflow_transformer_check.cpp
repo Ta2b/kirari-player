@@ -15,8 +15,8 @@
 
 #include "gpu/nvidia/nets/gmflow/net.h"
 #include "kernels/ref/half.h"
-#include "prepare/gmflow_attention_native.h"
-#include "prepare/gmflow_mlp.h"
+#include "onnx/gmflow_attention_native.h"
+#include "onnx/gmflow_mlp.h"
 
 namespace {
 
@@ -55,9 +55,9 @@ struct Device {
 
 void run(const std::filesystem::path& path, int scale, int height, int width) {
   const auto pair = read_pair(path);
-  const auto attention = kirari::prepare::gmflow_attention(pair);
+  const auto attention = kirari::onnx::gmflow_attention(pair);
   if (!attention) throw std::runtime_error(attention.error().detail);
-  const auto mlp = kirari::prepare::gmflow_mlp(pair);
+  const auto mlp = kirari::onnx::gmflow_mlp(pair);
   if (!mlp) throw std::runtime_error(mlp.error().detail);
   constexpr auto kBlock = GmflowMlpBlock::k64;
   std::string error;
@@ -83,7 +83,7 @@ void run(const std::filesystem::path& path, int scale, int height, int width) {
   const void* current = input.p;
   void* dest = ref0.p;
   void* alternate = ref1.p;
-  for (int block = 0; block < kirari::prepare::kGmflowBlocks; ++block) {
+  for (int block = 0; block < kirari::onnx::kGmflowBlocks; ++block) {
     checked(attn_ref->run_layer(nullptr, 2 * block, current, current, self.p));
     checked(attn_ref->run_layer(nullptr, 2 * block + 1, self.p, current, message.p));
     checked(mlp_ref->run(nullptr, block, self.p, message.p, dest, tokens));

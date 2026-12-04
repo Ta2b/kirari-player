@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "app/play/engines/derived_model.h"
-#include "prepare/onnx_cache.h"
-#include "prepare/onnx_frames.h"
+#include "onnx/onnx_cache.h"
+#include "onnx/onnx_frames.h"
 
 namespace kirari::app::play {
 
@@ -25,8 +25,8 @@ std::optional<std::filesystem::path> find_temporal_fix(TemporalFix fix,
   return std::nullopt;
 }
 
-prepare::EncoderCache temporal_fix_cache(bool half) {
-  return prepare::EncoderCache{.features = kTemporalFixFeatures, .frames = kTemporalFixFrames, .half = half};
+onnx::EncoderCache temporal_fix_cache(bool half) {
+  return onnx::EncoderCache{.features = kTemporalFixFeatures, .frames = kTemporalFixFrames, .half = half};
 }
 
 std::expected<std::filesystem::path, Refusal> temporal_fix_graph(const std::filesystem::path& model,
@@ -34,12 +34,12 @@ std::expected<std::filesystem::path, Refusal> temporal_fix_graph(const std::file
                                                                  const std::filesystem::path& dir) {
   const auto derive =
       [half](std::span<const std::byte> bytes) -> std::expected<std::vector<std::byte>, Refusal> {
-    auto frames = prepare::with_frame_inputs(bytes, prepare::FrameSplit{.input = kTemporalFixInput,
-                                                                        .frames = kTemporalFixFrames,
-                                                                        .half = half,
-                                                                        .center = kTemporalFixRadius});
+    auto frames = onnx::with_frame_inputs(bytes, onnx::FrameSplit{.input = kTemporalFixInput,
+                                                                  .frames = kTemporalFixFrames,
+                                                                  .half = half,
+                                                                  .center = kTemporalFixRadius});
     if (!frames) return frames;
-    return prepare::with_cached_encoder(*frames, temporal_fix_cache(half));
+    return onnx::with_cached_encoder(*frames, temporal_fix_cache(half));
   };
   return derived_model(model, half ? "window-half" : "window", dir, derive);
 }
@@ -48,7 +48,7 @@ std::expected<std::filesystem::path, Refusal> temporal_fix_encoder(const std::fi
                                                                    bool half,
                                                                    const std::filesystem::path& dir) {
   const auto derive = [half](std::span<const std::byte> bytes) {
-    return prepare::cached_encoder(bytes, temporal_fix_cache(half));
+    return onnx::cached_encoder(bytes, temporal_fix_cache(half));
   };
   return derived_model(model, half ? "encoder-half" : "encoder", dir, derive);
 }

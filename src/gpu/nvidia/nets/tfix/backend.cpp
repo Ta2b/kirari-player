@@ -11,11 +11,11 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
-#include "prepare/model_source.h"
-#include "prepare/onnx_split.h"
-#include "prepare/rife_native.h"
-#include "prepare/sha256.h"
-#include "prepare/tfix_split.h"
+#include "onnx/model_source.h"
+#include "onnx/onnx_split.h"
+#include "onnx/rife_native.h"
+#include "onnx/sha256.h"
+#include "onnx/tfix_split.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -23,18 +23,18 @@ namespace {
 // Les couches des morceaux que nomme le manifeste, vérifiés par
 // leur empreinte, rangées pour TfixNativeNet : l'encodeur seul (coupé avant son Resize), ou les blocs et la
 // tête, les autres places vides.
-std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(
-    const std::filesystem::path& path, const prepare::TfixFusedManifest& manifest) {
-  const bool window = manifest.role == prepare::TfixRole::Window;
+std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::filesystem::path& path,
+                                                                   const onnx::TfixFusedManifest& manifest) {
+  const bool window = manifest.role == onnx::TfixRole::Window;
   std::vector<RifeNativePiece> pieces(2 + kernels::kTfixLevels);
   for (std::size_t i = 0; i < manifest.pieces.size(); ++i) {
     const std::filesystem::path onnx = path.parent_path() / core::path_from_utf8(manifest.pieces[i]);
-    auto sha = prepare::sha256_file_known(onnx);
+    auto sha = onnx::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
     if (i < manifest.digests.size() && *sha != manifest.digests[i])
       return refuse(RefusalCode::ModelUnreadable,
                     std::format("TemporalFix natif : {} a changé", manifest.pieces[i]));
-    auto bytes = prepare::read_onnx_bytes(onnx);
+    auto bytes = onnx::read_onnx_bytes(onnx);
     if (!bytes) return std::unexpected(std::move(bytes.error()));
     int in = kernels::kTfixImage;
     int out = kernels::kTfixTraits;
@@ -44,20 +44,20 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(
       out = b < kernels::kTfixLevels ? kernels::kTfixY : 1;
     } else {
       // L'encodeur sans son Resize : les noyaux natifs l'agrandissent eux-mêmes.
-      const prepare::TfixSplit split;
-      const prepare::SplitTensor from{.name = split.encode_input,
-                                      .dims = {1, kernels::kTfixImage, manifest.height, manifest.width}};
-      const prepare::SplitTensor to{.name = split.encode_last};
-      auto cut = prepare::extract_subgraph(*bytes, std::span(&from, 1), std::span(&to, 1), "encode_native");
+      const onnx::TfixSplit split;
+      const onnx::SplitTensor from{.name = split.encode_input,
+                                   .dims = {1, kernels::kTfixImage, manifest.height, manifest.width}};
+      const onnx::SplitTensor to{.name = split.encode_last};
+      auto cut = onnx::extract_subgraph(*bytes, std::span(&from, 1), std::span(&to, 1), "encode_native");
       if (!cut) return std::unexpected(std::move(cut.error()));
       bytes = std::move(*cut);
     }
-    auto layers = prepare::rife_native_layers(*bytes);
+    auto layers = onnx::rife_native_layers(*bytes);
     if (!layers) return std::unexpected(std::move(layers.error()));
-    if (auto ok = prepare::conv_chain_check(*layers, in, out); !ok)
+    if (auto ok = onnx::conv_chain_check(*layers, in, out); !ok)
       return std::unexpected(std::move(ok.error()));
     RifeNativePiece& piece = pieces[window ? i + 1 : 0];
-    for (prepare::RifeNativeLayer& layer : *layers) {
+    for (onnx::RifeNativeLayer& layer : *layers) {
       piece.push_back(RifeNativeConv{.transposed = layer.transposed,
                                      .cin = layer.cin,
                                      .cout = layer.cout,
@@ -81,7 +81,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_tfix_fused(const ModelSp
   if (!file && !file.eof())
     return refuse(RefusalCode::FileUnreadable,
                   std::format("TemporalFix fusionné : {} illisible", core::to_utf8(model.onnx_path)));
-  auto manifest = prepare::parse_tfix_manifest(text);
+  auto manifest = onnx::parse_tfix_manifest(text);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;
@@ -95,7 +95,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_tfix_fused(const ModelSp
   }
   if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "TemporalFix fusionné annulé");
   // Les poids sont relus du manifeste au chargement.
-  const bool window = manifest->role == prepare::TfixRole::Window;
+  const bool window = manifest->role == onnx::TfixRole::Window;
   const TfixFusedKey key{.window = window,
                          .height = h,
                          .width = w,
@@ -112,7 +112,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_tfix_fused
     return refuse(RefusalCode::FormatUnsupported, "TemporalFix fusionné : artefact d'un moteur retiré");
   std::ifstream file(artifact.path, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  auto manifest = prepare::parse_tfix_manifest(text);
+  auto manifest = onnx::parse_tfix_manifest(text);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto parts = native_pieces(artifact.path, *manifest);
   if (!parts) return std::unexpected(std::move(parts.error()));

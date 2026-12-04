@@ -1,6 +1,6 @@
 // Les modèles de la stabilisation temporelle (temporal_fix.h) : les ONNX de pifroggi/vs_temporalfix (Apache
 // 2.0), livrés dans models/temporalfix, puis leur variante de lecture (derived_model.h) : l'entrée des sept
-// images empilées (1 × 21 × H × W) coupée en sept entrées 1 × 3 × H × W (prepare/onnx_frames.h), que l'étage
+// images empilées (1 × 21 × H × W) coupée en sept entrées 1 × 3 × H × W (onnx/onnx_frames.h), que l'étage
 // gpu fait tourner sans copie, et, par défaut, le réseau à demi-taille. H et W restent libres : figées, les
 // grilles du réseau deviennent 6,5 Go de constantes dans le moteur TensorRT (docs/temporalfix.md).
 #pragma once
@@ -13,7 +13,7 @@
 
 #include "chain/run/temporal_fix.h"
 #include "core/types.h"
-#include "prepare/onnx_cache.h"
+#include "onnx/onnx_cache.h"
 
 namespace kirari::app::play {
 
@@ -25,16 +25,16 @@ inline constexpr std::string_view kTemporalFixDir = "temporalfix";
 std::optional<std::filesystem::path> find_temporal_fix(TemporalFix fix,
                                                        std::span<const std::filesystem::path> dirs);
 
-// La découpe de l'encodeur (prepare/onnx_cache.h) : chaque image n'est encodée qu'une fois, ses traits
+// La découpe de l'encodeur (onnx/onnx_cache.h) : chaque image n'est encodée qu'une fois, ses traits
 // gardés à côté d'elle dans la fenêtre (temporal_window.h).
-prepare::EncoderCache temporal_fix_cache(bool half);
+onnx::EncoderCache temporal_fix_cache(bool half);
 
 // La fenêtre à construire : entrée coupée en kTemporalFixFrames images, suivies de leurs kTemporalFixFrames
 // traits gardés, à demi-taille si half, dans dir. Un fichier par modèle et par variante, quelle que soit la
 // taille de travail. Refus : ceux de derived_model et des découpes.
 std::expected<std::filesystem::path, Refusal> temporal_fix_graph(const std::filesystem::path& model,
                                                                  bool half, const std::filesystem::path& dir);
-// L'encodeur à construire : une image 1 × 3 × H × W → ses traits (prepare::feature_channels canaux).
+// L'encodeur à construire : une image 1 × 3 × H × W → ses traits (onnx::feature_channels canaux).
 std::expected<std::filesystem::path, Refusal> temporal_fix_encoder(const std::filesystem::path& model,
                                                                    bool half,
                                                                    const std::filesystem::path& dir);

@@ -1,4 +1,4 @@
-// La fusion de GMFSS dans le backend CUDA (prepare/gmfss_fused.h, docs/moteurs.md) : « construire » un
+// La fusion de GMFSS dans le backend CUDA (onnx/gmfss_fused.h, docs/moteurs.md) : « construire » un
 // manifeste « .gmfssfused » rend un artefact sans rien construire ; « charger » relit le GridNet et l'IFNet
 // de la fusion entière qu'il nomme dans nos noyaux. Un refus ici fait passer GMFSS sur Vulkan.
 #include <chrono>
@@ -13,9 +13,9 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/sched/graphs.h"
-#include "prepare/gmfss_fused.h"
-#include "prepare/gmfss_native.h"
-#include "prepare/sha256.h"
+#include "onnx/gmfss_fused.h"
+#include "onnx/gmfss_native.h"
+#include "onnx/sha256.h"
 
 namespace kirari::gpu::cuda {
 
@@ -23,23 +23,22 @@ namespace {
 
 constexpr char kGmfssCudaTag[] = "cuda-fixe-v1";
 
-std::expected<prepare::GmfssFusedManifest, Refusal> read_manifest(const std::filesystem::path& path) {
+std::expected<onnx::GmfssFusedManifest, Refusal> read_manifest(const std::filesystem::path& path) {
   std::ifstream file(path, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
   if (!file && !file.eof())
     return refuse(RefusalCode::FileUnreadable,
                   std::format("GMFSS natif : {} illisible", core::to_utf8(path)));
-  return prepare::parse_gmfss_manifest(text);
+  return onnx::parse_gmfss_manifest(text);
 }
 
 // Le GridNet lu dans la fusion entière que nomme le manifeste, vérifiée par son empreinte.
-std::expected<prepare::GmfssGrid, Refusal> native_grid(const std::filesystem::path& manifest_path) {
+std::expected<onnx::GmfssGrid, Refusal> native_grid(const std::filesystem::path& manifest_path) {
   auto manifest = read_manifest(manifest_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
-  auto bytes =
-      prepare::read_gmfss_piece(manifest_path.parent_path(), manifest->pieces[0], manifest->digests[0]);
+  auto bytes = onnx::read_gmfss_piece(manifest_path.parent_path(), manifest->pieces[0], manifest->digests[0]);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
-  auto grid = prepare::gmfss_grid(*bytes);
+  auto grid = onnx::gmfss_grid(*bytes);
   return grid;
 }
 
@@ -47,14 +46,13 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> native_ifnet(
     const std::filesystem::path& manifest_path) {
   auto manifest = read_manifest(manifest_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
-  auto bytes =
-      prepare::read_gmfss_piece(manifest_path.parent_path(), manifest->pieces[1], manifest->digests[1]);
+  auto bytes = onnx::read_gmfss_piece(manifest_path.parent_path(), manifest->pieces[1], manifest->digests[1]);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
-  auto layers = prepare::gmfss_ifnet_blocks(*bytes, manifest->height, manifest->width);
+  auto layers = onnx::gmfss_ifnet_blocks(*bytes, manifest->height, manifest->width);
   if (!layers) return std::unexpected(std::move(layers.error()));
   std::array<RifeNativePiece, 4> pieces;
   for (std::size_t k = 0; k < pieces.size(); ++k) {
-    for (prepare::RifeNativeLayer& layer : (*layers)[k]) {
+    for (onnx::RifeNativeLayer& layer : (*layers)[k]) {
       pieces[k].push_back({.transposed = layer.transposed,
                            .cin = layer.cin,
                            .cout = layer.cout,

@@ -14,7 +14,7 @@
 #include "app/play/session/folder_scan.h"
 #include "app/play/system/default_player.h"
 #include "core/text.h"
-#include "prepare/utf8.h"
+#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -173,7 +173,7 @@ std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path
   std::filesystem::path dir = current.parent_path();
   if (dir.empty()) dir = ".";
   // Les bonus restent hors de la liste, sauf si l'on en lit un : on passe alors d'un bonus à l'autre.
-  const bool among_extras = extra(prepare::utf8_path(current.stem()));
+  const bool among_extras = extra(onnx::utf8_path(current.stem()));
   struct Video {
     std::filesystem::path path;
     std::string key;  // le nom sans extension ni version : « 12 » avant « 12.5 » (P3.81)
@@ -184,11 +184,11 @@ std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path
   for (std::filesystem::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
     // B35-07 : plafond de lecture d'un dossier (partage réseau), l'extension avant tout stat.
     if (++scanned > kMaxScannedEntries) break;
-    std::string extension = prepare::utf8_path(it->path().extension());
+    std::string extension = onnx::utf8_path(it->path().extension());
     std::ranges::transform(extension, extension.begin(), folded);
     if (std::ranges::find(video_extensions(), extension) == video_extensions().end()) continue;
     if (!it->is_regular_file(error)) continue;  // un lien cassé n'est pas un fichier : sauté
-    const std::string stem = prepare::utf8_path(it->path().stem());
+    const std::string stem = onnx::utf8_path(it->path().stem());
     if (extra(stem) != among_extras) continue;
     auto [key, version] = without_version(stem);
     videos.push_back({it->path(), std::move(key), version});

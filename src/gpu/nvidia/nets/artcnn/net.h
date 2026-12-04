@@ -14,7 +14,7 @@
 
 namespace kirari::gpu::cuda {
 
-// Les couches telles que les noyaux les prennent (nets/artcnn/engine.cpp les tire de prepare::ArtcnnNative) :
+// Les couches telles que les noyaux les prennent (nets/artcnn/engine.cpp les tire de onnx::ArtcnnNative) :
 // la première lit les trois plans R'G'B', la luma repliée dans ses poids (3 → C) ; les quatre suivantes ont
 // leur Relu (slope) ; la sixième reçoit la sortie de la première ; la dernière rend les quatre phases.
 struct ArtcnnLayers {

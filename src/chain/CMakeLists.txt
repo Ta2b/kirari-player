@@ -27,5 +27,5 @@ kirari_add_module(chain_run
     run/upscale_gmfss.cpp run/upscale_half.cpp run/upscale_late.cpp run/upscale_motion.cpp
     run/upscale_reuse.cpp run/upscale_shot.cpp run/upscale_smooth.cpp run/upscale_span.cpp
     run/upscale_stage.cpp run/upscale_start.cpp run/upscale_temporal.cpp run/upscale_tiles.cpp
-  DEPS kirari::chain_plan kirari::core kirari::core_types kirari::gpu kirari::kernels kirari::prepare
+  DEPS kirari::chain_plan kirari::core kirari::core_types kirari::gpu kirari::kernels kirari::onnx
   PRIVATE_DEPS kirari::core_log kirari::core_os)

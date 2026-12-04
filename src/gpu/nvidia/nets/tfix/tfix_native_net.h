@@ -1,5 +1,5 @@
 // TemporalFix natif (--tfix-native, docs/temporalfix.md) : les cinq morceaux de convolutions de TemporalFix
-// fusionné (prepare/tfix_split.h : l'encodeur, les blocs 0 à 2, la tête de confiance) par les noyaux de
+// fusionné (onnx/tfix_split.h : l'encodeur, les blocs 0 à 2, la tête de confiance) par les noyaux de
 // nets/rife/native.cuh, à la place des cinq moteurs TensorRT. La colle, les warps et le mélange restent
 // ceux de tfix_fused_kernels.h, qui écrivent et lisent alors X, Y et la tête par pixel (TfixShape::native).
 //
@@ -25,7 +25,7 @@ namespace kirari::gpu::cuda {
 class TfixNativeNet {
  public:
   virtual ~TfixNativeNet() = default;
-  // pieces : l'encodeur, les blocs 0 à 2 et la tête (couches de prepare::rife_native_layers, sans
+  // pieces : l'encodeur, les blocs 0 à 2 et la tête (couches de onnx::rife_native_layers, sans
   // transposée) ; height × width : le réseau (pair, kernels::tfix_size_valid). sums : f16, mixtes ou f32.
   // Rien et error rempli si une couche sort de ce que les noyaux font, ou si les poids ne s'envoient pas.
   static std::unique_ptr<TfixNativeNet> create(const std::vector<RifeNativePiece>& pieces, int height,

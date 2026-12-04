@@ -1,5 +1,5 @@
 // ArtCNN natif (nets/artcnn/net.h) vu comme gpu::Engine : le backend TensorRT le charge à la place d'un
-// moteur TensorRT quand le lecteur lui passe la copie « .artcnn » de l'ONNX (prepare/artcnn_native.h). Pas
+// moteur TensorRT quand le lecteur lui passe la copie « .artcnn » de l'ONNX (onnx/artcnn_native.h). Pas
 // de trtexec : « construire » lit le graphe et la taille, « charger » envoie les poids et juge la sortie de
 // la carte contre le calcul du processeur ; tout refus fait reprendre la chaîne sur TensorRT FP16. Les
 // activations vivent dans la zone de la voie (SharedActivations), comme celles d'un moteur TensorRT.
@@ -29,7 +29,7 @@ std::string artcnn_artifact_key(std::uint32_t crc, int height, int width);
 // Hauteur, largeur et CRC d'une telle clé ; rien pour la clé d'un autre moteur.
 std::optional<Shape> artcnn_artifact_shape(std::string_view key);
 std::optional<std::uint32_t> artcnn_artifact_crc(std::string_view key);
-// L'extension de la copie : prepare::kArtcnnNativeExtension.
+// L'extension de la copie : onnx::kArtcnnNativeExtension.
 bool is_artcnn_native(const std::filesystem::path& path);
 // Le fichier entier. Refus FileUnreadable.
 std::expected<std::vector<std::byte>, Refusal> read_artcnn(const std::filesystem::path& path);

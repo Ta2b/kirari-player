@@ -1,5 +1,5 @@
 # Les couches d'attention de GMFlow natif hors du lecteur (docs/moteurs.md, « Attention native (PR 2) ») :
-#  - gmflow_attention_vide : l'attention telle que la lit prepare/gmflow_attention_native.h (poids et plan), vidée
+#  - gmflow_attention_vide : l'attention telle que la lit onnx/gmflow_attention_native.h (poids et plan), vidée
 #    pour gmflow_attention_emule.py et gmflow_attention_onnx.py ; sans GPU ni dépendance, la lecture et le
 #    décodeur ONNX compilés depuis src/ ;
 #  - gmflow_attention_banc (avec -DKIRARI_BANC_CUDA=ON, nvcc et le runtime CUDA) : une couche native chronométrée
@@ -10,9 +10,9 @@
 cmake_minimum_required(VERSION 3.24)
 project(gmflow_attention LANGUAGES CXX)
 set(KIRARI_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../../../src")
-set(gmflow_attention_lecture "${KIRARI_SRC}/prepare/gmflow_attention_native.cpp"
-    "${KIRARI_SRC}/prepare/gmflow_attention_check.cpp" "${KIRARI_SRC}/prepare/gmflow_attention_mask.cpp"
-    "${KIRARI_SRC}/prepare/gmflow_onnx_view.cpp"
+set(gmflow_attention_lecture "${KIRARI_SRC}/onnx/gmflow_attention_native.cpp"
+    "${KIRARI_SRC}/onnx/gmflow_attention_check.cpp" "${KIRARI_SRC}/onnx/gmflow_attention_mask.cpp"
+    "${KIRARI_SRC}/onnx/gmflow_onnx_view.cpp"
     "${KIRARI_SRC}/lower/onnx_reader.cpp" "${KIRARI_SRC}/lower/onnx_tensor.cpp" "${KIRARI_SRC}/lower/protobuf.cpp"
     "${KIRARI_SRC}/kernels/ref/half.cpp")
 add_executable(gmflow_attention_vide gmflow_attention_vide.cpp ${gmflow_attention_lecture})
@@ -41,7 +41,7 @@ if(KIRARI_BANC_CUDA)
                  "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/transformer_net.cpp"
                  "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/attention_net.cu"
                  "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/mlp_net.cu"
-                 "${KIRARI_SRC}/prepare/gmflow_mlp.cpp" ${gmflow_attention_lecture})
+                 "${KIRARI_SRC}/onnx/gmflow_mlp.cpp" ${gmflow_attention_lecture})
   set_target_properties(gmflow_transformer_check PROPERTIES
                         CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CUDA_STANDARD 20 CUDA_STANDARD_REQUIRED ON)
   target_include_directories(gmflow_transformer_check PRIVATE "${KIRARI_SRC}")

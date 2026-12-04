@@ -12,17 +12,17 @@
 
 #include "app/play/engines/derived_model.h"
 #include "core/utf8_path.h"
-#include "prepare/model_source.h"
-#include "prepare/onnx_dims.h"
-#include "prepare/onnx_split.h"
+#include "onnx/model_source.h"
+#include "onnx/onnx_dims.h"
+#include "onnx/onnx_split.h"
 
 namespace kirari::app::play {
 namespace {
 
 // Les dimensions nommées des deux graphes pour des plans remplis de padded_width × padded_height (multiples
 // de 64) : « H », « W », puis « H/2 » à « W/8 ».
-std::vector<prepare::NamedDim> gmfss_dims(int padded_width, int padded_height) {
-  std::vector<prepare::NamedDim> dims{{"H", padded_height}, {"W", padded_width}};
+std::vector<onnx::NamedDim> gmfss_dims(int padded_width, int padded_height) {
+  std::vector<onnx::NamedDim> dims{{"H", padded_height}, {"W", padded_width}};
   for (const int scale : {2, 4, 8}) {
     dims.push_back({std::format("H/{}", scale), padded_height / scale});
     dims.push_back({std::format("W/{}", scale), padded_width / scale});
@@ -71,9 +71,9 @@ std::optional<GmfssModels> find_gmfss(std::span<const std::filesystem::path> dir
 }
 
 std::expected<void, Refusal> gmfss_pair_current(const std::filesystem::path& pair) {
-  auto bytes = prepare::read_onnx_bytes(pair);
+  auto bytes = onnx::read_onnx_bytes(pair);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
-  auto graph = prepare::read_onnx_graph(*bytes);
+  auto graph = onnx::read_onnx_graph(*bytes);
   if (!graph) return std::unexpected(std::move(graph.error()));
   for (const std::string_view name : kGmfssPairLevel1) {
     if (std::ranges::find(graph->outputs, name) == graph->outputs.end())
@@ -132,8 +132,8 @@ GmfssAvailability GmfssMenuProbe::read(std::span<const std::filesystem::path> di
 
 std::expected<GmfssModels, Refusal> static_gmfss(const GmfssModels& models, int padded_width,
                                                  int padded_height, const std::filesystem::path& dir) {
-  const std::vector<prepare::NamedDim> dims = gmfss_dims(padded_width, padded_height);
-  const auto fix = [&](std::span<const std::byte> model) { return prepare::with_fixed_dims(model, dims); };
+  const std::vector<onnx::NamedDim> dims = gmfss_dims(padded_width, padded_height);
+  const auto fix = [&](std::span<const std::byte> model) { return onnx::with_fixed_dims(model, dims); };
   const std::string size = std::format("{}x{}", padded_width, padded_height);
   GmfssModels fixed;
   for (const auto& [from, into] :

@@ -2,8 +2,8 @@
 """Émulation des sommes du GMFSS natif, morceau par morceau, contre ONNX Runtime (docs/moteurs.md, « Essai par
 morceaux et réglage »).
 
-Refait en PyTorch le GridNet de la fusion (prepare/gmfss_native.cpp), le FeatureNet et le MetricNet de la paire
-(prepare/gmfss_pair_native.cpp), avec les arrondis FP16 des noyaux de nets/rife/native.cuh : poids en FP16,
+Refait en PyTorch le GridNet de la fusion (onnx/gmfss_native.cpp), le FeatureNet et le MetricNet de la paire
+(onnx/gmfss_pair_native.cpp), avec les arrondis FP16 des noyaux de nets/rife/native.cuh : poids en FP16,
 PReLU de l'entrée arrondi au chargement de la tuile, somme et biais arrondis (stage), résiduel puis PReLU de
 sortie arrondis (finish8). Les sommes suivent l'accumulateur des noyaux, dans leur ordre (tranche de Kc canaux,
 prise, pas de 16 canaux) :
@@ -131,7 +131,7 @@ def conv_transposed(x, wb, sums, in_slope=None):
     return out
 
 
-# Le GridNet de FusionNet_u, colonne par colonne (kBlocks de prepare/gmfss_native.cpp) : module, genre, entrée,
+# Le GridNet de FusionNet_u, colonne par colonne (kBlocks de onnx/gmfss_native.cpp) : module, genre, entrée,
 # résiduel, sortie. Le niveau d'un tenseur : la ligne du GridNet, le morceau des convolutions qui l'écrivent.
 BLOCKS = [
     ("residual_model_head1", "same", "X1", None, "P"), ("residual_model_head0", "same", "X0", "P", "A"),
