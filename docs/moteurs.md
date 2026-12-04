@@ -22,6 +22,12 @@ fin fondues dans les convolutions), DistilDRBA, GMFSS (GridNet et paire), Tempor
 `kernels/conv` (`conv_native`) : une forme par couche choisie au chargement par un banc qui exige les mêmes bits
 que la forme de référence. Il n'y a pas de choix « CUDA natif » séparé : c'est la voie par défaut du module.
 
+ArtCNN natif (`nets/artcnn`, non mesuré) : les sept convolutions par `conv_native` en une forme fixe (activations
+FP16, sommes f32, la luma repliée dans la première), puis un noyau pour la fin de l'enveloppe RGB (DepthToSpace,
+couleur bilinéaire, bornes). Le lecteur passe une copie « .artcnn » de l'ONNX (variante FP16 native de SPAN) ; le
+chargement juge un coin de 64 pixels contre `prepare::artcnn_forward` (50 dB), et tout refus rend ArtCNN à
+TensorRT FP16.
+
 Le partage entre natif et TensorRT ne se chronomètre plus au chargement (ADR 0017 §10.4) : il est fixé par
 architecture, mesuré sur Ada (RTX 4070 Ti) et déduit ailleurs. Au chargement restent la parité contre la
 référence, le refus des NaN et la capture des graphes ; un réseau qui échoue à l'un d'eux reste sous TensorRT.
