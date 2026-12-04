@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Tests de presets_from_cache.py sur un petit cache factice, sans GPU : python3 -I tools/vk/test_presets_from_cache.py
+
+Le cache imite celui de l'autotuner (tune/autotune_lookup.cpp, Autotuner::save) : couches mesurées à six
+colonnes, lignes sans mesure, d'une autre version des candidats ou de l'abaissement, de la porte stricte."""
+import importlib.util
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+SCRIPT = HERE / "presets_from_cache.py"
+
+
+def load():
+    spec = importlib.util.spec_from_file_location("presets_from_cache", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["presets_from_cache"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+presets = load()
+CSET = presets.candidate_set()
+LOWERING = presets.lowering_version()
+CARD = "10de:2782:NVIDIA"
+DRIVER = "615.78.08:9a13a200"
+
+
+def line(scope, signature, ranking, cset=CSET, lowering=LOWERING, strict=False, measured=True):
+    key = f"{CARD}|{scope}|{signature:016x}|{cset}" + ("|strict" if strict else "")
+    variant, tuning, _ = ranking.split(";")[0].split("/")
+    cells = [key, variant, tuning, DRIVER]
+    if measured:
+        cells += [str(lowering), ranking]
+    return "\t".join(cells)
+
+
+class PresetsFromCache(unittest.TestCase):
+    def run_script(self, cache_text, *extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = pathlib.Path(tmp, "autotune.tsv")
+            cache.write_text(cache_text + "\n", encoding="utf-8")
+            out = pathlib.Path(tmp, "presets.cpp")
+            run = subprocess.run([sys.executable, "-I", str(SCRIPT), "--family", "NvidiaAda", str(cache),
+                                  "--out", str(out), *extra], capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            return out.read_text(encoding="utf-8"), run.stderr
+
+    def test_garde_les_trois_premiers_rangs(self):
+        text, _ = self.run_script(line("span-720p", 0xA, "coopmat/64,2/1.000;direct/4,64/1.200;pix/2/1.500;wino//2.0"))
+        self.assertIn('{.signature = 0x000000000000000a, .ranked = {{{"coopmat", "64,2", 1.000}, '
+                      '{"direct", "4,64", 1.200}, {"pix", "2", 1.500}}}},', text)
+        self.assertNotIn('"wino"', text)
+        self.assertIn(f'.candidates = "{CSET}", .lowering = {LOWERING}, .entries = kNvidiaAda{CSET}', text)
+        self.assertIn(f"// NvidiaAda, {CSET} : {CARD}, 1 couches.", text)
+
+    def test_ecarte_les_lignes_sans_mesure_ou_perimees(self):
+        rows = [
+            line("a", 0x1, "direct/4,64/1.000", measured=False),
+            line("a", 0x2, "direct/4,64/1.000", lowering=LOWERING - 1),
+            line("a", 0x3, "direct/4,64/1.000", cset="c0"),
+            line("a", 0x4, "direct/4,64/1.000", strict=True),
+            line("a", 0x5, "coopmat/64,2/1.000"),
+        ]
+        text, err = self.run_script("\n".join(rows))
+        self.assertIn("0x0000000000000005", text)
+        for absent in (1, 2, 3, 4):
+            self.assertNotIn(f"0x{absent:016x}", text)
+        for why in ("sans mesure", "abaissement", "candidats", "porte stricte"):
+            self.assertIn(why, err)
+
+    def test_fusionne_les_portees_et_signale_les_desaccords(self):
+        rows = [
+            line("span-720p", 0xB, "coopmat/64,2/1.000;direct/4,64/1.300"),
+            line("span-1080p", 0xB, "coopmat/64,2/1.000;pix/2/1.100;direct/4,64/1.100"),
+            line("rife", 0xB, "pix/2/1.000;coopmat/64,2/1.050"),
+        ]
+        text, err = self.run_script("\n".join(rows))
+        # coopmat en tête (deux fois sur trois), puis les autres par temps relatif moyen.
+        self.assertIn('.ranked = {{{"coopmat", "64,2", 1.017}, {"pix", "2", 1.050}, {"direct", "4,64", 1.200}}}', text)
+        self.assertIn("choix différents", err)
+
+    def test_table_m8_a_part(self):
+        text, _ = self.run_script("\n".join([line("a", 0xC, "coopmat_m8/1/1.000", cset=CSET + "m8"),
+                                             line("a", 0xD, "direct/4,64/1.000")]))
+        self.assertIn(f'.candidates = "{CSET}m8"', text)
+        self.assertIn(f'.candidates = "{CSET}"', text)
+
+
+if __name__ == "__main__":
+    unittest.main()

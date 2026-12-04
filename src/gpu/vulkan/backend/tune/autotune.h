@@ -1,13 +1,14 @@
 // Autotuner du moteur Vulkan : pour chaque nœud qui a plusieurs variantes (convolutions), garde
-// la plus rapide sur cet appareil parmi celles dont la sortie concorde avec celle du noyau direct
-// (un pilote dont les matrices coopératives se trompent ne casse pas l'image). Ordre de recherche : cache
-// (par GPU et nom de pilote, modèle et résolution, signature de la couche), table pré-réglée de la
-// famille, puis mesure. Un choix du cache tranché sous une autre version du pilote, ou lu dans la
-// table, n'est pas remesuré : sa sortie est revérifiée une fois par version contre le noyau direct. En
-// mesure : chaque candidat est sondé (une passe) puis, s'il n'est pas loin du plus rapide, chronométré
-// seul, sur des entrées pseudo-aléatoires, par requêtes d'horodatage : toutes ses passes
-// (échauffement compris, plusieurs dispatchs enchaînés chacune) dans une soumission, une estampille
-// entre deux, et la médiane des passes comptées l'emporte.
+// une variante dont la sortie concorde avec celle du noyau direct (un pilote dont les matrices coopératives
+// se trompent ne casse pas l'image). Ordre de recherche : cache de l'utilisateur (par GPU et nom de pilote,
+// modèle et résolution, signature de la couche), table pré-réglée de la famille (tune/presets.h), table de la
+// famille voisine, puis le candidat par défaut. Par défaut (TuneMode::Tables), rien ne se chronomètre : un
+// choix de table ou par défaut est seulement vérifié contre le noyau direct, comme un choix du cache tranché
+// sous une autre version du pilote. Sur demande (TuneMode::Full), le reste se mesure : chaque candidat est
+// sondé (une passe) puis, s'il n'est pas loin du plus rapide, chronométré seul, sur des entrées
+// pseudo-aléatoires, par requêtes d'horodatage : toutes ses passes (échauffement compris, plusieurs dispatchs
+// enchaînés chacune) dans une soumission, une estampille entre deux, et la médiane des passes comptées
+// l'emporte. TuneMode::ShortList ne mesure que les trois premiers de la table voisine.
 #pragma once
 
 #include <algorithm>
@@ -27,6 +28,7 @@
 #include "gpu/vulkan/backend/device/family.h"
 #include "gpu/vulkan/backend/device/profile.h"
 #include "gpu/vulkan/backend/net/program.h"
+#include "gpu/vulkan/backend/tune/presets.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
@@ -43,22 +45,6 @@ std::uint64_t layer_signature(const lower::Graph& graph, std::size_t node);
 // variante coopmat_m8 s'ajoute aux candidats (Target::matrix_m8) : ces appareils seuls remesurent ce qu'ils
 // avaient tranché sans elle, les autres gardent leurs mesures.
 std::string candidate_set(const Target& target);
-
-// Réglages connus d'avance pour une famille, relevés dans le cache d'un PC de référence
-// (tune/presets.cpp, tools/vk/presets_from_cache.py) : le choix d'une couche de même signature.
-struct PresetEntry {
-  std::uint64_t signature = 0;
-  std::string_view variant;
-  std::string_view tuning;  // comme au cache : « 64,2,1 »
-};
-// driver : le pilote sous lequel la table a été relevée ; rien, une table valable pour tous (RADV et
-// le pilote AMD classent différemment les variantes matricielles).
-struct PresetTable {
-  GpuFamily family = GpuFamily::Unknown;
-  std::optional<DriverKind> driver;
-  std::span<const PresetEntry> entries;
-};
-std::span<const PresetTable> preset_tables();
 
 // Les entrées d'une mesure : une valeur pseudo-aléatoire de [-1, 1] par élément, hachage de son
 // index modulo la période du type, arrondie au type (float16 ou float). Une période première : un
@@ -89,6 +75,13 @@ constexpr std::uint32_t longer_repeats(std::uint32_t repeats) {
   return grown > kMaxStampRepeats ? kMaxStampRepeats : grown;
 }
 
+// Ce que l'autotuner chronomètre. Tables, le défaut : rien ; le premier lancement sur une famille connue
+// n'attend que la vérification des sorties. ShortList : comme Tables, sauf qu'une couche que seule la table
+// voisine connaît se tranche en mesurant ses trois rangs (et le noyau direct, référence des sorties), pas
+// tous les candidats : des secondes au lieu de minutes sur une carte inconnue. Full : l'autotuner entier, le
+// banc qui remplit les tables ; la table de la famille y sert encore, pas celle de la voisine.
+enum class TuneMode : std::uint8_t { Tables, ShortList, Full };
+
 struct TunerOptions {
   // Passes non comptées : assez pour que la carte, au repos pendant la compilation du candidat, remonte en
   // fréquence (2 laissaient une RTX 4070 Ti mesurer à basse fréquence et choisir des variantes plus lentes en
@@ -103,6 +96,7 @@ struct TunerOptions {
   // float (tout low_precision sauf coopmat_acc16) ne se mesurent pas. La porte les remplacerait par le noyau
   // de référence de leur couche : un Winograd FP16 refusé devenait un noyau direct trois fois plus lent.
   bool strict = false;
+  TuneMode mode = TuneMode::Tables;
 };
 
 // Une mesure : le choix et sa médiane, en microsecondes par exécution du nœud.
@@ -127,7 +121,8 @@ struct ReducedChoice {
 
 class Autotuner {
  public:
-  // presets : les tables pré-réglées (celles du lecteur hors tests).
+  // presets : les tables pré-réglées (celles du lecteur hors tests). Celles d'une autre version des
+  // candidats ou de l'abaissement sont écartées ici, une ligne de decisions() chacune.
   Autotuner(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, DeviceProfile profile,
             std::filesystem::path cache_file, TunerOptions options = {},
             std::span<const PresetTable> presets = preset_tables());
@@ -142,21 +137,56 @@ class Autotuner {
   std::expected<Measured, Refusal> measure(const lower::Graph& graph, std::size_t node,
                                            const KernelChoice& choice);
 
-  // Écrit le cache, une entrée par ligne. Refus CacheIo.
+  // Écrit le cache, une entrée par ligne : « clé, variante, réglages, version du pilote » et, pour une couche
+  // mesurée, « version de l'abaissement, rangs ». Un choix de table ou par défaut ne s'y écrit pas : une
+  // table plus récente prend effet sans que le cache la masque. Refus CacheIo.
   std::expected<void, Refusal> save() const;
 
-  std::size_t measured() const { return measured_; }  // choix tranchés par mesure
-  std::size_t cached() const { return cached_; }      // choix lus dans le cache ou une table
-  std::size_t rejected() const { return rejected_; }  // candidats écartés : sortie discordante
-  std::size_t pruned() const { return pruned_; }      // candidats écartés dès leur sondage
+  std::size_t measured() const { return measured_; }      // choix tranchés par mesure
+  std::size_t timings() const { return timings_; }        // candidats chronométrés (sondage et mesure)
+  std::size_t from_table() const { return from_table_; }  // choix de la table de la famille
+  std::size_t from_neighbour() const { return from_neighbour_; }  // choix de la table voisine
+  std::size_t defaulted() const { return defaulted_; }            // candidat par défaut, faute de table
+  std::size_t cached() const { return cached_; }                  // choix lus dans le cache ou une table
+  std::size_t rejected() const { return rejected_; }              // candidats écartés : sortie discordante
+  std::size_t pruned() const { return pruned_; }                  // candidats écartés dès leur sondage
   // choix repris d'une autre version du pilote ou de la table, sortie revérifiée (comptés dans cached)
   std::size_t reverified() const { return reverified_; }
-  // Une ligne par choix tranché par mesure (couche, variante, médiane et écart type), pour le journal.
+  // Une ligne par choix tranché par mesure (couche, variante, médiane et écart type), et une par table
+  // pré-réglée ignorée (autre version des candidats ou de l'abaissement), pour le journal.
   const std::vector<std::string>& decisions() const { return decisions_; }
   // Les couches dont le choix est à précision réduite, dans l'ordre où choose() les a tranchées.
   const std::vector<ReducedChoice>& reduced() const { return reduced_; }
 
  private:
+  // --- Recherche sans mesure (tune/autotune_lookup.cpp) ---
+  // Le choix du cache de l'utilisateur : tel quel sous la même version du pilote ; sous une autre, sa sortie
+  // revérifiée, et rien s'il est à précision réduite (son gain ne se reprend pas d'un pilote à l'autre).
+  std::optional<KernelChoice> from_cache(const lower::Graph& graph, std::size_t node, const std::string& key,
+                                         std::span<const KernelChoice> candidates);
+  // Le premier des rangs d'une table dont la sortie concorde avec le noyau direct ; low : les variantes à
+  // précision réduite admises.
+  std::optional<KernelChoice> from_ranks(const lower::Graph& graph, std::size_t node,
+                                         std::span<const KernelChoice> ranks,
+                                         std::span<const KernelChoice> candidates, bool low);
+  // Le candidat par défaut (le premier) ; si sa sortie diffère de celle du noyau direct, le noyau direct.
+  KernelChoice default_choice(const lower::Graph& graph, std::size_t node,
+                              std::span<const KernelChoice> candidates);
+
+  // --- Mesure (tune/autotune.cpp) ---
+  // Sonde, mesure et départage les candidats ; le choix et ses rangs vont au cache.
+  std::expected<KernelChoice, Refusal> measure_candidates(const lower::Graph& graph, std::size_t node,
+                                                          std::span<const KernelChoice> candidates,
+                                                          const std::string& key,
+                                                          const std::stop_token& stop);
+  // Chaque candidat sondé (une passe) et sa sortie comparée à celle du noyau direct ; les concordants.
+  std::expected<std::vector<Measured>, Refusal> probe_candidates(const lower::Graph& graph, std::size_t node,
+                                                                 std::span<const KernelChoice> candidates,
+                                                                 const std::stop_token& stop);
+  // Une mesure qui chronomètre (sondage, mesure, reprise), comptée dans timings() ; les vérifications de
+  // sortie passent par measure_with seule.
+  std::expected<Measured, Refusal> timed(const lower::Graph& graph, std::size_t node,
+                                         const KernelChoice& choice, const TunerOptions& options);
   std::expected<Measured, Refusal> measure_with(const lower::Graph& graph, std::size_t node,
                                                 const KernelChoice& choice, const TunerOptions& options);
   // Des mesures bruitées (écart type au-delà de kNoisy de la médiane du plus rapide) se reprennent une fois,
@@ -180,7 +210,7 @@ class Autotuner {
   DeviceProfile profile_;
   std::filesystem::path cache_file_;
   TunerOptions options_;
-  std::span<const PresetTable> presets_;
+  PresetSelection tables_;
   double period_ns_ = 0.0;  // 0 : pas de requêtes d'horodatage, mesure hôte
   // Relevés d'estampilles qui n'avancent pas : chacun se remesure ; au troisième, la mesure passe à l'hôte.
   std::uint32_t bad_stamps_ = 0;
@@ -191,6 +221,10 @@ class Autotuner {
   struct Remembered {
     KernelChoice choice;
     std::string driver;  // DeviceProfile::driver_build sous lequel sa sortie a été vérifiée
+    // Pour une couche mesurée seulement : kLoweringVersion de la mesure, et ses rangs
+    // (« variante/réglages/temps relatif » séparés par « ; »), que tools/vk/presets_from_cache.py relit.
+    std::uint32_t lowering = 0;
+    std::string ranking;
   };
   std::map<std::string, Remembered> cache_;
   // Les lignes du fichier de cache, ajoutées à `into` sans écraser ce qu'elle contient déjà.
@@ -201,6 +235,10 @@ class Autotuner {
   std::size_t rejected_ = 0;
   std::size_t pruned_ = 0;
   std::size_t reverified_ = 0;
+  std::size_t timings_ = 0;
+  std::size_t from_table_ = 0;
+  std::size_t from_neighbour_ = 0;
+  std::size_t defaulted_ = 0;
   std::optional<Buffer> pattern_f16_;
   std::optional<Buffer> pattern_f32_;
 };

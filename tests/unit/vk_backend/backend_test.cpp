@@ -112,8 +112,9 @@ std::unique_ptr<vk::VulkanBackend> make_logged_backend(Journal& journal, Backend
 TEST_CASE("Backend : construction, chargement et enqueue d'un SPAN contre l'interpréteur",
           "[vk_backend][backend]") {
   TempDir dir("span");
-  auto backend = make_backend(dir.path() / "cache",
-                              {.autotune = true, .tuner = {.warmup = 1, .passes = 2, .repeats = 1}});
+  auto backend = make_backend(
+      dir.path() / "cache",
+      {.autotune = true, .tuner = {.warmup = 1, .passes = 2, .repeats = 1, .mode = vk::net::TuneMode::Full}});
   const bool half = backend->profile().target.f16_storage;
   const TensorType type = half ? TensorType::F16 : TensorType::F32;
   const ModelSpec model = write_model(dir.path(), "span_test", span_model(half), type);
