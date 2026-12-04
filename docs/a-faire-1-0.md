@@ -24,9 +24,12 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      `cuda-seul/inventaire-tensorrt.md`). Déjà fait : le mode « Toujours utiliser CUDA natif »
      (`video.always_native_cuda`) fait RIFE, DistilDRBA (toutes tailles, #1133), GMFSS et TemporalFix sans
      aucun moteur TensorRT. Reste : ce mode devient le seul, sa parité se fait contre les références processeur
-     de `src/kernels` ; les petits blocs de RIFE, laissés à TensorRT parce que plus rapides, se mesurent en natif ;
-     ArtCNN natif ; SPAN natif sur Turing (RTX 2070 Super de Tatoub, mesurable) et Ampere (déduit) ; SPAN INT8
-     porté ou retiré ; livraison du module sans paquet TensorRT ; nom affiché « Backend » (« Moteur » en
+     de `src/kernels` sur une petite tuile, gardée en cache par carte, pilote et version, et une option la coupe ;
+     le natif dépasse TensorRT partout où il ne le fait pas encore (petits blocs de RIFE, DistilDRBA en 720p :
+     1,0–1,1 ms contre 0,8 ms) ; ArtCNN natif ; SPAN natif sur Turing (RTX 2070 Super de Tatoub, mesurable) et
+     Ampere (déduit) ; SPAN INT8 retiré ; sous Vulkan, plus de mesures de l'autotuner au chargement : tables
+     pré-réglées par famille (`tune/presets.cpp`, vides aujourd'hui) relevées sur les cartes de Tatoub, choix par
+     défaut ailleurs, l'autotuner seulement sur demande ; livraison du module sans paquet TensorRT ; nom affiché « Backend » (« Moteur » en
      français, comme Dolphin), choix « CUDA (NVIDIA) » et « Vulkan » ;
   4. les éclats et lumières (détection et suivi) : la mémoire par bloc est faite (`hdr-anime.md`, « Suivi des
      émetteurs ») ; la détection (pente du pourtour, étincelles isolées, plafond par plan) attend un banc
