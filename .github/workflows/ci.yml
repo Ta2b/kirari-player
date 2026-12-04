@@ -248,7 +248,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(!inputs.complete && '[{"name":"lavapipe","preset":"linux-prefix","tidy":false,"tests":true,"validation":"require"},{"name":"clang-tidy","preset":"linux-prefix","tidy":true,"tests":false,"validation":"require"},{"name":"tsan-pr","preset":"linux-prefix-tsan-player","test_preset":"linux-prefix-tsan-pr","tidy":false,"tests":true,"validation":"require"},{"name":"asan-fuzz","preset":"linux-prefix-asan","test_preset":"linux-prefix-asan-fuzz","tidy":false,"tests":true,"validation":"off"}]' || '[{"name":"lavapipe","preset":"linux-prefix","tidy":false,"tests":true,"validation":"require"},{"name":"clang-tidy","preset":"linux-prefix","tidy":true,"tests":false,"validation":"require"},{"name":"asan-ubsan","preset":"linux-prefix-asan","tidy":false,"tests":true,"validation":"off"},{"name":"tsan","preset":"linux-prefix-tsan-player","tidy":false,"tests":true,"validation":"require"}]') }}
+        include: ${{ fromJSON(!inputs.complete && '[{"name":"lavapipe","preset":"linux-prefix","tidy":false,"tests":true,"validation":"require"},{"name":"clang-tidy-1","preset":"linux-prefix","tidy":true,"tidy_shard":"1/3","tests":false,"validation":"require"},{"name":"clang-tidy-2","preset":"linux-prefix","tidy":true,"tidy_shard":"2/3","tests":false,"validation":"require"},{"name":"clang-tidy-3","preset":"linux-prefix","tidy":true,"tidy_shard":"3/3","tests":false,"validation":"require"},{"name":"tsan-pr","preset":"linux-prefix-tsan-player","test_preset":"linux-prefix-tsan-pr","tidy":false,"tests":true,"validation":"require"},{"name":"asan-fuzz","preset":"linux-prefix-asan","test_preset":"linux-prefix-asan-fuzz","tidy":false,"tests":true,"validation":"off"}]' || '[{"name":"lavapipe","preset":"linux-prefix","tidy":false,"tests":true,"validation":"require"},{"name":"clang-tidy-1","preset":"linux-prefix","tidy":true,"tidy_shard":"1/3","tests":false,"validation":"require"},{"name":"clang-tidy-2","preset":"linux-prefix","tidy":true,"tidy_shard":"2/3","tests":false,"validation":"require"},{"name":"clang-tidy-3","preset":"linux-prefix","tidy":true,"tidy_shard":"3/3","tests":false,"validation":"require"},{"name":"asan-ubsan","preset":"linux-prefix-asan","tidy":false,"tests":true,"validation":"off"},{"name":"tsan","preset":"linux-prefix-tsan-player","tidy":false,"tests":true,"validation":"require"}]') }}
     env:
       CC: gcc-13
       CXX: g++-13
@@ -340,11 +340,12 @@ jobs:
           echo "moteurs fusionnés : $ran cas, $skipped sautés"
           [ "$ran" -ge 2 ] && [ "$skipped" -eq 0 ] || { echo "::error::moteurs fusionnés sautés ou absents ($skipped sautés sur $ran)"; exit 1; }
       # Hors de main, seulement les fichiers qui diffèrent de main et ceux qui incluent un en-tête changé ; sur main,
-      # tout src/.
+      # tout src/. En trois tâches (tidy_shard) : une seule prenait 20 min sur main.
       - name: clang-tidy sur src/
         if: matrix.tidy
         env:
           KIRARI_TIDY_BASE: ${{ github.ref != 'refs/heads/main' && 'origin/main' || '' }}
+          KIRARI_TIDY_SHARD: ${{ matrix.tidy_shard }}
         run: tools/ci/clang-tidy-src.sh build/linux-prefix
 
   # MSVC et vcpkg, sans GPU : la construction avec /WX (une rupture de MSVC ou d'un port paraît ici
@@ -375,7 +376,9 @@ jobs:
       # L'image du runner (donc la version de MSVC) entre dans la clé : vcpkg range ses paquets par une
       # empreinte qui la contient : le cache d'une autre image, restauré, ne sert plus. Une clé stable par
       # image, manifeste et ports, sans github.run_id : une entrée par combinaison au lieu d'une par
-      # exécution, que sccache évinçait du quota du dépôt.
+      # exécution, que sccache évinçait du quota du dépôt. Pas de repli sur une autre image : essayé le 4 décembre
+      # 2026 (lancement 47319452247), vcpkg n'en reprenait aucun paquet (« Restored 0 package(s) ») ; sccache, lui,
+      # y retrouvait 26 % de ses objets et garde son repli.
       - id: runner-image
         shell: pwsh
         run: '"image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT'
@@ -404,7 +407,9 @@ jobs:
         with:
           path: C:\sc
           key: sccache-windows-ci-${{ steps.runner-image.outputs.image }}-${{ github.sha }}
-          restore-keys: sccache-windows-ci-${{ steps.runner-image.outputs.image }}-
+          restore-keys: |
+            sccache-windows-ci-${{ steps.runner-image.outputs.image }}-
+            sccache-windows-ci-
       - name: Configuration
         id: configure
         shell: pwsh
@@ -523,7 +528,9 @@ jobs:
         with:
           path: C:\sc
           key: sccache-windows-cuda-${{ steps.runner-image.outputs.image }}-${{ github.sha }}
-          restore-keys: sccache-windows-cuda-${{ steps.runner-image.outputs.image }}-
+          restore-keys: |
+            sccache-windows-cuda-${{ steps.runner-image.outputs.image }}-
+            sccache-windows-cuda-
       # Le kit CUDA et TensorRT de NVIDIA (versions épinglées dans versions.env, empreintes vérifiées) : jetés avec la
       # tâche, rien n'en entre dans un paquet. Les lancer ici, c'est accepter leurs licences, comme release-windows.yml.
       - name: CUDA et TensorRT
@@ -541,6 +548,7 @@ jobs:
             -DKIRARI_WITH_SPAN_FP8=ON -DKIRARI_WITH_SPAN_FP16=OFF `
             "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$env:KIRARI_VCPKG_BUILDTREES" `
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
+            -DCMAKE_CUDA_COMPILER_LAUNCHER=sccache `
             -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
           if ($LASTEXITCODE -ne 0) { throw "configuration" }
       # Les ports compilés ici (cache absent ou chassé) servent aux lancements suivants, comme dans la tâche windows.
@@ -600,18 +608,36 @@ jobs:
     env:
       CC: gcc-13
       CXX: g++-13
+      # nvcc passait hors de ccache : 12 min de construction à chaque lancement, noyaux inchangés compris.
+      CMAKE_CUDA_COMPILER_LAUNCHER: ccache
+      # Les objets CUDA portent cinq architectures : 600 Mo ne les gardaient pas tous.
+      CCACHE_MAXSIZE: 2G
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # La roue de TensorRT fait près de 4 Go.
+      # La roue de TensorRT fait près de 4 Go. En tâche de fond (2 min) : rien ne la pose avant « CUDA et TensorRT ».
       - name: Place sur le disque
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+        run: nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &
+      # Les .deb gardés d'un lancement à l'autre : le miroir d'Ubuntu faisait de cette étape 18 à 28 min (lancements
+      # 46803487430 et 46731921976), presque tout en téléchargement. Sauvés sur main seulement, comme ccache.
+      - id: apt-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: apt-ci-cuda-${{ hashFiles('tools/release/versions.env') }}
       - name: Paquets système
+        env:
+          KIRARI_APT_ARCHIVES: ${{ runner.temp }}/apt-archives
         run: |
           source tools/release/versions.env
           tools/ci/apt-install.sh $APT_BUILD $APT_PLAYER ccache clang-tidy-20
           pip install --user --require-hashes -r tools/ci/requirements/meson.txt
+      - if: github.ref == 'refs/heads/main' && steps.apt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
