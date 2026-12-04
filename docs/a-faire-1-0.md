@@ -19,7 +19,11 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      pas le portage : toute recette du CUDA transposable est portée et mesurée, gardée si elle gagne, sinon
      notée dans `decisions.md`. Tatoub tranche une fois toutes les recettes du CUDA essayées sous Vulkan ;
      un écart qui reste, limite du pilote prouvée au profil, s'écrit dans `decisions.md` ;
-  3 bis. la sortie de TensorRT, juste après Vulkan et avant RC 22 : CUDA natif seul sur NVIDIA, Vulkan en secours,
+  3 bis. la sortie de TensorRT, avant RC 22. Ordre décidé par Tatoub : le travail NVIDIA d'abord (les petits
+     blocs de RIFE plus rapides en natif que sous TensorRT, ArtCNN natif, la référence CUDA de SPAN Performance
+     à éclaircir), dont les recettes servent ensuite à RIFE et ArtCNN sous Vulkan ; le reste du point 3
+     (TemporalFix, DistilDRBA, GMFSS, cartes sans matrices, tables) continue en parallèle ; le retrait de
+     TensorRT lui-même (paquet, livraison) vient en dernier. Contenu : CUDA natif seul sur NVIDIA, Vulkan en secours,
      un noyau natif qui rate sur une carte est un bug à corriger (inventaire dans les fichiers du projet,
      `cuda-seul/inventaire-tensorrt.md`). Déjà fait : le mode « Toujours utiliser CUDA natif »
      (`video.always_native_cuda`) fait RIFE, DistilDRBA (toutes tailles, #1133), GMFSS et TemporalFix sans
