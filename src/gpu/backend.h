@@ -188,6 +188,10 @@ inline constexpr std::uint32_t kDisableDrbaNativeTail = 1U << 14U;
 inline constexpr std::uint32_t kDisableGmfssFoldedTail = 1U << 15U;
 // Cache TensorRT seul, option de diagnostic ; les bits 16 à 19 ont d'autres usages historiques.
 inline constexpr std::uint32_t kTrialTrtCacheOnly = 1U << 20U;
+// --vk-no-matrix (outil) : le backend Vulkan fait comme si la carte n'avait pas de matrices coopératives,
+// comme une RX 6500 ou une Intel UHD, pour vérifier les noyaux et l'autotuner de ces cartes sur une machine
+// qui en a. Ses artefacts et ses mesures vivent à part. Lu par le backend Vulkan ; sans effet ailleurs.
+inline constexpr std::uint32_t kTrialVkNoMatrix = 1U << 22U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,
