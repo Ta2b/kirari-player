@@ -194,7 +194,6 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"deband", [](PlaySettings& s) { s.deband = !s.deband; }},
       {"sharpness", [](PlaySettings& s) { s.sharpness = 40; }},
       {"grain", [](PlaySettings& s) { s.grain = 40; }},
-      {"engines_dir", [](PlaySettings& s) { s.engines_dir = "/srv/moteurs"; }},
       {"gpu", [](PlaySettings& s) { s.gpu = "Une carte"; }},
       {"fast_precision", [](PlaySettings& s) { s.fast_precision = !s.fast_precision; }},
       {"language", [](PlaySettings& s) { s.language = "fr"; }},
@@ -308,13 +307,13 @@ TEST_CASE("Écriture refusée : save_settings le dit au lieu de se taire", "[app
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Un dossier d'installation absurde est refusé à l'écriture (A22-09)", "[app][settings]") {
+TEST_CASE("Un dossier de captures absurde est refusé à l'écriture (A22-09)", "[app][settings]") {
   PlaySettings s;
-  s.engines_dir = std::string(kMaxEnginesDirBytes + 1, 'x');
+  s.screenshot_dir = std::string(kMaxFolderBytes + 1, 'x');
   CHECK_FALSE(validate(s));
-  s.engines_dir = "/tmp/a\nb";
+  s.screenshot_dir = "/tmp/a\nb";
   CHECK_FALSE(validate(s));
-  s.engines_dir = "/srv/moteurs";
+  s.screenshot_dir = "/srv/captures";
   CHECK(validate(s));
 }
 

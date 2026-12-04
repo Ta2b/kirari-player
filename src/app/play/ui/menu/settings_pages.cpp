@@ -189,7 +189,6 @@ bool reset_section(PlaySettings& draft) {
     ImGui::PopStyleColor();
     if (ImGui::Button(i18n::tr("Yes, reset everything"))) {
       PlaySettings fresh;
-      fresh.engines_dir = draft.engines_dir;
       fresh.language = draft.language;
       draft = fresh;
       reset_all = true;

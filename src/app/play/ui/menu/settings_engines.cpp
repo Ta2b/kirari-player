@@ -23,7 +23,7 @@ using panel::kWarn;
 using panel::note;
 using panel::section;
 
-// --- Dossier d'installation et carte de la lecture ---
+// --- Champ de dossier et carte de la lecture ---
 
 std::string clean_folder_text(std::string_view typed) {
   const auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
