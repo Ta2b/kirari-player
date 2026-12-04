@@ -361,6 +361,8 @@ BackendCaps VulkanBackend::capabilities() const {
           // Les noyaux de colle lisent et écrivent des tenseurs FP16.
           .rife_fused = profile_.target.f16_storage,
           .drba_fused = profile_.target.f16_storage,
+          // Les deux graphes de GMFSS passent par le chemin réseau générique, l’éclatement par CAS.
+          .gmfss = profile_.target.f16_storage,
           .matrix_units = profile_.target.matrix_units,
           .lanes = queue_ ? queue_->lanes() : 1,
           // warp_blend_ring et warp_blend_poses_ring : le warp écrit le slot, comme write_ring.
