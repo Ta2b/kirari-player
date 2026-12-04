@@ -2,8 +2,8 @@
 // matricielles (Arc intégré des Core Ultra, Radeon RDNA2, UHD) : 16 produits par tuile de 2 × 2
 // pixels et par paire (cin, cout) au lieu de 36, soit 2,25 fois moins. Chaque invocation calcule
 // une tuile de sortie pour QUADS × 4 canaux : la tuile d'entrée 4 × 4 de deux canaux à la fois
-// (un uint, deux float16), V = Bᵀ d B, puis M += U ⊙ V avec U = G g Gᵀ calculé par l'hôte
-// (net/weights.cpp, winograd_weights, rangé [bloc][cin][position][quad] en vec4, lu à l'identique
+// (un uint, deux float16 ; huit canaux par uvec4 à un quad et cin multiple de 8), V = Bᵀ d B, puis
+// M += U ⊙ V avec U = G g Gᵀ calculé par l'hôte (net/weights.cpp, winograd_weights, rangé [bloc][cin][position][quad] en vec4, lu à l'identique
 // par tout le groupe de travail), enfin Y = Aᵀ M A et l'épilogue de net_conv.glsl (biais,
 // résiduel ou porte de SPAN, activation, DepthToSpace fondu). Entrée float16 en Nhwc16, groupe
 // unique ; les canaux de bourrage ne sont pas lus. L'autotuner compare sa sortie au noyau direct.
@@ -14,6 +14,7 @@
 // colonnes communes à deux tuiles ne se lisent qu'une fois. Chaque tuile somme dans le même ordre qu'à WT 1.
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
+#extension GL_EXT_control_flow_attributes : require
 #ifdef KIRARI_CONV_PACKED
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #define WINO_D f16vec2
@@ -64,6 +65,7 @@ const uint COLS = 2u * WT + 2u;                          // colonnes d'entrée l
 
 KIRARI_NET_BUFFER(0, src, readonly)
 layout(std430, binding = 0) readonly buffer SourceU { uint v[]; } src_u;  // deux float16 par uint
+layout(std430, binding = 0) readonly buffer SourceQ { uvec4 v[]; } src_q;  // huit float16
 #ifdef KIRARI_CONV_PACKED
 layout(std430, binding = 1) readonly buffer Weights { f16vec4 w[]; } weights;
 #else
@@ -112,83 +114,100 @@ void main() {
   for (uint a = 0u; a < 16u * QUADS * WT; ++a) part[a] = f16vec4(0.0);
 #endif
   const uint pairs = CIN / 2u;
-  for (uint cp = 0u; cp <= pairs; ++cp) {
-    // Deux canaux par uint ; le dernier, seul, quand cin est impair.
-    const bool single = cp == pairs;
-    if (single && CIN % 2u == 0u) break;
-    const uint ci = cp * 2u;
-    WINO_D e[4 * COLS];
-    for (uint r = 0u; r < 4u; ++r) {
-      for (uint c = 0u; c < COLS; ++c) {
-        WINO_D v = WINO_D(0.0);
-        if (row_in[r] && col_in[c]) {
-          if (single) {
-            const uint iy = oy0 + r - PT;
-            const uint ix = ox0 + c - PL;
-            v.x = WINO_SCALAR(KIRARI_LOAD(src, TX, t_index(xd, n, ci, iy, ix)));
-          } else {
-            v = WINO_UNPACK(src_u.v[row_at[r] + col_at[c] + cp]);
+  // cin multiple de 8, un quad et une tuile : les huit canaux d'un pixel en une lecture uvec4 (16 octets, comme
+  // les noyaux CUDA), puis leurs quatre paires dans le même ordre qu'une lecture par paire. Au-delà d'un quad
+  // ou d'une tuile, les 4 × COLS uvec4 gardés s'ajoutent à des sommes déjà nombreuses : lavapipe y perd de 30
+  // à 60 % (gagne de 7 à 23 % à un quad) ; une lecture par paire, comme avant.
+  const uint STEP = CIN % 8u == 0u && QUADS == 1u && WT == 1u ? 4u : 1u;
+  for (uint cb = 0u; cb < (STEP == 4u ? pairs : pairs + 1u); cb += STEP) {
+    uvec4 e8[4 * COLS];
+    if (STEP == 4u) {
+      for (uint r = 0u; r < 4u; ++r) {
+        for (uint c = 0u; c < COLS; ++c)
+          e8[r * COLS + c] = row_in[r] && col_in[c] ? src_q.v[(row_at[r] + col_at[c] + cb) / 4u] : uvec4(0u);
+      }
+    }
+    [[unroll]] for (uint h = 0u; h < STEP; ++h) {
+      // Deux canaux par uint ; le dernier, seul, quand cin est impair.
+      const uint cp = cb + h;
+      const bool single = cp == pairs;
+      if (single && CIN % 2u == 0u) break;
+      const uint ci = cp * 2u;
+      WINO_D e[4 * COLS];
+      for (uint r = 0u; r < 4u; ++r) {
+        for (uint c = 0u; c < COLS; ++c) {
+          WINO_D v = WINO_D(0.0);
+          if (STEP == 4u) {
+            v = WINO_UNPACK(e8[r * COLS + c][h]);
+          } else if (row_in[r] && col_in[c]) {
+            if (single) {
+              const uint iy = oy0 + r - PT;
+              const uint ix = ox0 + c - PL;
+              v.x = WINO_SCALAR(KIRARI_LOAD(src, TX, t_index(xd, n, ci, iy, ix)));
+            } else {
+              v = WINO_UNPACK(src_u.v[row_at[r] + col_at[c] + cp]);
+            }
+          }
+          e[r * COLS + c] = v;
+        }
+      }
+      WINO_D d[16 * WT];
+      for (uint t = 0u; t < WT; ++t) {
+        // V = Bᵀ d B : les lignes, puis les colonnes ; Bᵀ = [1 0 -1 0 ; 0 1 1 0 ; 0 -1 1 0 ; 0 1 0 -1].
+        for (uint c = 0u; c < 4u; ++c) {
+          const WINO_D d0 = e[c + 2u * t];
+          const WINO_D d1 = e[COLS + c + 2u * t];
+          const WINO_D d2 = e[2u * COLS + c + 2u * t];
+          const WINO_D d3 = e[3u * COLS + c + 2u * t];
+          d[t * 16u + c] = d0 - d2;
+          d[t * 16u + 4u + c] = d1 + d2;
+          d[t * 16u + 8u + c] = d2 - d1;
+          d[t * 16u + 12u + c] = d1 - d3;
+        }
+        for (uint r = 0u; r < 4u; ++r) {
+          const uint b = t * 16u + r * 4u;
+          const WINO_D t0 = d[b];
+          const WINO_D t1 = d[b + 1u];
+          const WINO_D t2 = d[b + 2u];
+          const WINO_D t3 = d[b + 3u];
+          d[b] = t0 - t2;
+          d[b + 1u] = t1 + t2;
+          d[b + 2u] = t2 - t1;
+          d[b + 3u] = t1 - t3;
+        }
+      }
+      const uint w0 = (blk * CIN + ci) * 16u * QUADS;
+#ifdef KIRARI_CONV_PACKED
+      for (uint p = 0u; p < 16u; ++p) {
+        for (uint q = 0u; q < QUADS; ++q) {
+          const f16vec4 wx = weights.w[w0 + p * QUADS + q];
+          const f16vec4 wy = single ? f16vec4(0.0) : weights.w[w0 + (16u + p) * QUADS + q];
+          for (uint t = 0u; t < WT; ++t) {
+            part[(t * 16u + p) * QUADS + q] += d[t * 16u + p].x * wx;
+            if (!single) part[(t * 16u + p) * QUADS + q] += d[t * 16u + p].y * wy;
           }
         }
-        e[r * COLS + c] = v;
       }
-    }
-    WINO_D d[16 * WT];
-    for (uint t = 0u; t < WT; ++t) {
-      // V = Bᵀ d B : les lignes, puis les colonnes ; Bᵀ = [1 0 -1 0 ; 0 1 1 0 ; 0 -1 1 0 ; 0 1 0 -1].
-      for (uint c = 0u; c < 4u; ++c) {
-        const WINO_D d0 = e[c + 2u * t];
-        const WINO_D d1 = e[COLS + c + 2u * t];
-        const WINO_D d2 = e[2u * COLS + c + 2u * t];
-        const WINO_D d3 = e[3u * COLS + c + 2u * t];
-        d[t * 16u + c] = d0 - d2;
-        d[t * 16u + 4u + c] = d1 + d2;
-        d[t * 16u + 8u + c] = d2 - d1;
-        d[t * 16u + 12u + c] = d1 - d3;
-      }
-      for (uint r = 0u; r < 4u; ++r) {
-        const uint b = t * 16u + r * 4u;
-        const WINO_D t0 = d[b];
-        const WINO_D t1 = d[b + 1u];
-        const WINO_D t2 = d[b + 2u];
-        const WINO_D t3 = d[b + 3u];
-        d[b] = t0 - t2;
-        d[b + 1u] = t1 + t2;
-        d[b + 2u] = t2 - t1;
-        d[b + 3u] = t1 - t3;
-      }
-    }
-    const uint w0 = (blk * CIN + ci) * 16u * QUADS;
-#ifdef KIRARI_CONV_PACKED
-    for (uint p = 0u; p < 16u; ++p) {
-      for (uint q = 0u; q < QUADS; ++q) {
-        const f16vec4 wx = weights.w[w0 + p * QUADS + q];
-        const f16vec4 wy = single ? f16vec4(0.0) : weights.w[w0 + (16u + p) * QUADS + q];
-        for (uint t = 0u; t < WT; ++t) {
-          part[(t * 16u + p) * QUADS + q] += d[t * 16u + p].x * wx;
-          if (!single) part[(t * 16u + p) * QUADS + q] += d[t * 16u + p].y * wy;
+      // Tous les 16 canaux, et au dernier : les sommes float16 passent en float.
+      if (cp % 8u == 7u || cp + 1u >= pairs + (CIN % 2u)) {
+        for (uint a = 0u; a < 16u * QUADS * WT; ++a) {
+          m[a] += clamp(vec4(part[a]), vec4(-60000.0), vec4(60000.0));  // somme float16 plafonnée (B49-01)
+          part[a] = f16vec4(0.0);
         }
       }
-    }
-    // Tous les 16 canaux, et au dernier : les sommes float16 passent en float.
-    if (cp % 8u == 7u || cp + 1u >= pairs + (CIN % 2u)) {
-      for (uint a = 0u; a < 16u * QUADS * WT; ++a) {
-        m[a] += clamp(vec4(part[a]), vec4(-60000.0), vec4(60000.0));  // somme float16 plafonnée (B49-01)
-        part[a] = f16vec4(0.0);
-      }
-    }
 #else
-    for (uint p = 0u; p < 16u; ++p) {
-      for (uint q = 0u; q < QUADS; ++q) {
-        const vec4 wx = weights.w[w0 + p * QUADS + q];
-        const vec4 wy = single ? vec4(0.0) : weights.w[w0 + (16u + p) * QUADS + q];
-        for (uint t = 0u; t < WT; ++t) {
-          m[(t * 16u + p) * QUADS + q] += d[t * 16u + p].x * wx;
-          if (!single) m[(t * 16u + p) * QUADS + q] += d[t * 16u + p].y * wy;
+      for (uint p = 0u; p < 16u; ++p) {
+        for (uint q = 0u; q < QUADS; ++q) {
+          const vec4 wx = weights.w[w0 + p * QUADS + q];
+          const vec4 wy = single ? vec4(0.0) : weights.w[w0 + (16u + p) * QUADS + q];
+          for (uint t = 0u; t < WT; ++t) {
+            m[(t * 16u + p) * QUADS + q] += d[t * 16u + p].x * wx;
+            if (!single) m[(t * 16u + p) * QUADS + q] += d[t * 16u + p].y * wy;
+          }
         }
       }
-    }
 #endif
+    }
   }
 
   for (uint t = 0u; t < WT; ++t) {
@@ -233,8 +252,7 @@ void main() {
               KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), v)
             }
           }
-          // to_half par composante : plafonné au plus grand float16 fini, un NaN reste un NaN.
-          if (packed_store) dst_q.v[t_index(yd, n, c4, oy, ox) / 4u] = f16vec4(mix(clamp(o4, vec4(-65504.0), vec4(65504.0)), o4, isnan(o4)));
+          if (packed_store) dst_q.v[t_index(yd, n, c4, oy, ox) / 4u] = to_half4(o4);
         }
       }
     }

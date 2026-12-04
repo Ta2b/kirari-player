@@ -3,6 +3,7 @@
 // Sans Vulkan, le test est sauté avec la raison ; tout autre refus le fait échouer.
 #pragma once
 
+#include <bit>
 #include <chrono>
 #include <cstdint>
 #include <expected>
@@ -87,6 +88,17 @@ void check_graph(NetRig& rig, const kirari::lower::Graph& graph,
                  std::span<const net::KernelChoice> choices = {});
 
 // Valeurs déterministes de la forme donnée, dans [lo, hi[, arrondies en float16 si type F16.
+// Empreinte FNV-1a des bits d'une sortie : les bancs l'écrivent, pour comparer deux versions d'un shader au
+// bit près.
+inline std::uint64_t fingerprint(std::span<const float> values) {
+  std::uint64_t h = 1469598103934665603ULL;
+  for (const float v : values) {
+    h ^= std::bit_cast<std::uint32_t>(v);
+    h *= 1099511628211ULL;
+  }
+  return h;
+}
+
 kirari::lower::Value test_values(kirari::lower::DataType type, const kirari::lower::Dims& dims,
                                  std::size_t seed, float lo = -1.0F, float hi = 1.0F);
 

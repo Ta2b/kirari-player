@@ -71,6 +71,9 @@ uint linear_invocation() {
 // Conversion en float16 saturée (B49-02) : au-delà de ±65 504, float16_t(v) donne ±Inf, que les couches
 // suivantes propagent en NaN ; ici la valeur se plafonne au plus grand float16 fini. Un NaN reste un NaN.
 float16_t to_half(float v) { return float16_t(isnan(v) ? v : clamp(v, -65504.0, 65504.0)); }
+// to_half par composante, pour les écritures larges (quatre ou huit canaux Nhwc16 d'un coup) : même plafond,
+// même conversion, donc les mêmes bits.
+f16vec4 to_half4(vec4 v) { return f16vec4(mix(clamp(v, vec4(-65504.0), vec4(65504.0)), v, isnan(v))); }
 #define KIRARI_NET_BUFFER(b, name, access)                                       \
   layout(std430, binding = b) access buffer name##F { float v[]; } name##_f; \
   layout(std430, binding = b) access buffer name##H { float16_t v[]; } name##_h;

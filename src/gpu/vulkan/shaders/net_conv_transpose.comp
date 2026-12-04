@@ -53,6 +53,9 @@ layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
 layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
 KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
+#ifdef KIRARI_NET_F16
+layout(std430, binding = 5) writeonly buffer DestinationQ { f16vec4 v[]; } dst_q;  // quatre float16
+#endif
 
 void main() {
   const TDesc xd = TDesc(N, CIN, HIN, WIN, LX, CXP);
@@ -84,6 +87,15 @@ void main() {
   }
 
   for (uint q = 0u; q < QUADS; ++q) {
+#ifdef KIRARI_NET_F16
+    // Sortie float16 en Nhwc16, groupe unique : un quad entier en une écriture de 8 octets.
+    const uint c4 = first_out + 4u * q;
+    if (TY == 1u && LY == 1u && GROUPS == 1u && c4 + 3u < COUTG) {
+      const vec4 b = vec4(bias.v[c4], bias.v[c4 + 1u], bias.v[c4 + 2u], bias.v[c4 + 3u]);
+      dst_q.v[t_index(yd, n, c4, oy, ox) / 4u] = to_half4(acc[q] + b);
+      continue;
+    }
+#endif
     for (uint k = 0u; k < 4u; ++k) {
       uint o = first_out + 4u * q + k;
       if (o >= COUTG) return;

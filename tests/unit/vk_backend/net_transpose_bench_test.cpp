@@ -151,8 +151,8 @@ TEST_CASE("Banc : Winograd à plusieurs tuiles par invocation", "[.wino_tuiles_b
       const net::Measured m = require_value(tuner.measure(graph, node, c));
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
-      std::cout << std::format("{:<22} {:<10} {:>10.1f} ± {:.1f} µs\n", c.variant, tuning, m.median_us,
-                               m.spread_us);
+      std::cout << std::format("{:<22} {:<10} {:>10.1f} ± {:.1f} µs  {:016x}\n", c.variant, tuning,
+                               m.median_us, m.spread_us, fingerprint(m.output));
     }
   };
   struct Square {
