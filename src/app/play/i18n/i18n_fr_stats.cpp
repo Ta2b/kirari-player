@@ -36,8 +36,6 @@ constexpr std::array kStatsTexts{
           "Arrêter l'export ? Le fichier en cours d'écriture sera effacé."},
     Entry{"Stop the export", "Arrêter l'export"},
     Entry{"Continue", "Continuer"},
-    Entry{"Open a video: the player prepares Performance mode on its frames.",
-          "Ouvrez une vidéo : le lecteur prépare le mode Performance sur ses images."},
     Entry{"True black: 0 below {:.4f} nit, toe up to {:.4f} nit (source black was {:.4f} nit).",
           "Noir absolu : 0 sous {:.4f} nit, pied jusqu'à {:.4f} nit (noir de la source à {:.4f} nit avant)."},
     Entry{"True black: cannot measure (see the log).", "Noir absolu : mesure impossible (voir le journal)."},

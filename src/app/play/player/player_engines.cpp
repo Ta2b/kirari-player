@@ -1,6 +1,5 @@
 // Les moteurs d'une lecture : le contrat est dans player_engines.h ; ici, l'attente d'une construction avec
-// la fenêtre vivante, le chargement et ses replis, et la préparation de SPAN FP8, RIFE fusionné et
-// DistilDRBA.
+// la fenêtre vivante, le chargement et ses replis, les variantes de SPAN, RIFE fusionné et DistilDRBA.
 #include "app/play/player/player_engines.h"
 
 #include <algorithm>
@@ -386,100 +385,16 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   }
 }
 
-// --- SPAN : variantes offertes et préparation du FP8 ---
+// --- SPAN : variantes offertes ---
 
 SpanVariantCaps span_loading_caps(const Player& p, const gpu::BackendCaps& caps, const ModelChoice& model,
-                                  WorkSize work, bool direct_package) {
-  const bool aligned = even_dimensions(work.width, work.height);
-  const bool cutlass = aligned && caps.span_fp8_cutlass && !hdr_source(p.video);
-  // Le SPAN natif ne quantifie rien : une source HDR ne l'exclut pas. Un paquet de banc ne demande
-  // aucune autre variante du modèle.
-  bool native = false;
-  if (!direct_package && aligned) {
-    native = p.options.span_native && caps.span_fp16_cutlass && span_fp8_cutlass_model(model.path);
-    if (p.options.span_native && !native && caps.name == "tensorrt")
-      log_channel("app")->info("SPAN natif : pas sur ce moteur, cette carte ou ce modèle, TensorRT FP16");
-  }
-  return {.cutlass = cutlass, .native16 = native};
-}
-
-namespace {
-
-std::expected<std::optional<bool>, Refusal> stop_span_opening(PrepareNote& note) {
-  stop_and_wait(note);
-  if (auto lost = span_device_loss(note)) return std::unexpected(std::move(*lost));
-  return std::nullopt;
-}
-
-}  // namespace
-
-std::expected<std::optional<bool>, Refusal> prepare_span_fp8(Player& p, const gpu::BackendInit& init,
-                                                             const std::filesystem::path& model,
-                                                             const std::filesystem::path& models_dir,
-                                                             const media::StillReduce& reduce,
-                                                             const SpanFp8Context& context) {
-  const auto log = log_channel("app");
-  const SpanPrepare prepare =
-      make_span_prepare(p.library, init, true, model, models_dir, p.options.file, {}, reduce, context);
-  if (prepare.ready) return true;
-  if (!prepare.offered || prepare.refused) {
-    log->info("SPAN FP8 : {}", prepare.note);
-    return false;
-  }
-  log->info("SPAN FP8 : preparation a l'ouverture ({})", prepare.note);
-  PrepareNote note;
-  if (!start_span_prepare(prepare, note)) return false;
-  const auto stopped_device = [&]() {
-    stop_and_wait(note);
-    return span_device_loss(note);
-  };
-  const core::KeyMap& keys = configured_keys();
-  std::vector<Input> actions;
-  bool watch_now = false;  // A08-08 : « Annuler et regarder » aussi pendant la préparation du FP8
-  bool open_settings = false;
-  while (note.pending) {
-    if (std::exchange(open_settings, false)) actions.emplace_back(ToggleSettings{});
-    if (watch_now) {
-      log->info("SPAN FP8 : préparation annulée, la vidéo part sans elle");
-      if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
-      return std::unexpected(Refusal{.code = RefusalCode::Cancelled,
-                                     .detail = i18n::tr("engine build cancelled"),
-                                     .key = std::string(kWatchNowKey)});
-    }
-    SDL_Event event;
-    while (SDL_PollEvent(&event)) {
-      if (keep_drop(event, p.dropped_video, p.options.file)) return stop_span_opening(note);
-      if (p.ui.handle(event, host_now_us(), actions)) continue;
-      if (auto input = input_of(event, keys)) actions.push_back(*input);
-    }
-    take_loading_inputs(p.ui, actions, p.loading);
-    if (p.loading.stops()) return stop_span_opening(note);
-    for (const Input& input : actions) {
-      const auto* command = std::get_if<Command>(&input);
-      if (command != nullptr && std::holds_alternative<cmd::Quit>(*command)) return stop_span_opening(note);
-    }
-    actions.clear();
-    const auto [fraction, stage] = note.progress ? note.progress->get() : std::pair<float, std::string>{};
-    const PrepareView view{.label = i18n::ui_tr_format("Preparing engine {}", "SPAN"),
-                           .fraction = fraction,
-                           .details = {stage, core::to_utf8(model.stem())},
-                           .show_details = p.details,
-                           .watch_now = &watch_now,
-                           .open_settings = &open_settings};
-    if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(host_now_us(), view, &actions)});
-        !shown) {
-      if (!engine_may_retry(shown.error())) {
-        if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
-        return std::unexpected(std::move(shown.error()));
-      }
-      log->warn("SPAN FP8 : {}", shown.error().detail);
-    }
-    (void)SDL_WaitEventTimeout(nullptr, kBuildFrameMs);
-    poll_prepare(note);
-  }
-  if (note.failure && !engine_may_retry(*note.failure)) return std::unexpected(std::move(*note.failure));
-  if (!note.refused) log->info("SPAN FP8 : {}", note.text);
-  return !note.refused;
+                                  WorkSize work) {
+  // Le SPAN natif ne quantifie rien : une source HDR ne l'exclut pas.
+  const bool native = even_dimensions(work.width, work.height) && p.options.span_native &&
+                      caps.span_fp16_cutlass && span_native_model(model.path);
+  if (p.options.span_native && !native && caps.name == "tensorrt")
+    log_channel("app")->info("SPAN natif : pas sur ce moteur, cette carte ou ce modèle, TensorRT FP16");
+  return {.native16 = native};
 }
 
 // --- RIFE fusionné et DistilDRBA ---
@@ -671,8 +586,6 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
           .profile_dispatches = p.options.profile_dispatches,
           .trials = warp_trials(settings, order_factor, reference_card) |
                     (p.options.rife_hwc8 ? gpu::kTrialRifeHwc8 : 0U) |
-                    (p.options.span_native_edges ? gpu::kTrialSpanNative : 0U) |
-                    (span_package_research(p.options) ? gpu::kTrialSpanFp8NativeBlocks : 0U) |
                     (p.options.rife_native ? gpu::kTrialRifeNative : 0U) |
                     (trials.rife_cuda_direct ? gpu::kRifeCudaDirect : 0U) |
                     (p.options.gmfss_native ? gpu::kTrialGmfssNative : 0U) |

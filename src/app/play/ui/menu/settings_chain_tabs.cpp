@@ -89,12 +89,12 @@ void stability_section(PlaySettings& d) {
 
 // --- Cran de précision ---
 
-// Le sélecteur de cran de précision : « Performance · FP8 », « Équilibre · FP16 », « Qualité · FP32 ». Il ne
+// Le sélecteur de cran de précision : « Équilibre · FP16 », « Qualité · FP32 ». Il ne
 // montre que les crans que ce poste rend pour ce réseau (Équilibre l'est toujours) et rien du tout quand
 // Équilibre est le seul : un cran qui n'est pas une option n'apparaît pas, grisé ni « absent ». Un cran
 // choisi dans play.toml puis devenu indisponible se lit « Équilibre » : la chaîne le prend.
 bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& support) {
-  if (!support.performance && !support.quality) return false;
+  if (!support.quality) return false;
   const auto text = [](PrecisionTier t) {
     return std::format("{} · {}", i18n::tr_view(label(t)), precision_text(t));
   };
@@ -265,11 +265,8 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
   if (vulkan) {
     vulkan_precision(d);
   } else if (choices.span_tiers.quality && !anime4k_size(d.model)) {
-    TierSupport tiers = choices.span_tiers;
-    // Les recettes quantifiées ne sont pas des options du lecteur stable.
-    tiers.performance = false;
     ImGui::BeginDisabled(!upscale_on(d, choices));
-    precision_combo(i18n::tr("Precision"), d.span_precision, tiers);
+    precision_combo(i18n::tr("Precision"), d.span_precision, choices.span_tiers);
     ImGui::EndDisabled();
   }
 }

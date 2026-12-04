@@ -177,8 +177,8 @@ void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const co
 
 // --- Modèles des niveaux et noms ---
 
-std::string_view level_span_model(Tier level, bool span_fp8) {
-  return keeps_source(level) || span_fp8 ? kQualitySpanModel : std::string_view{};
+std::string_view level_span_model(Tier level) {
+  return keeps_source(level) ? kQualitySpanModel : std::string_view{};
 }
 std::string_view level_rife_model(Tier level) {
   return keeps_source(level) ? kQualityRifeModel : kLightRifeModel;
@@ -254,7 +254,6 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   out.rife_factor = factor >= 2 ? factor : 0;
   out.rife_factor_den = 1;
   out.keep_poses = true;  // mesuré A/B (4070 Ti, ×3) : tient mieux, qualité équivalente
-  // Le reçu FP8 d'une vidéo ne garantit pas la qualité des autres. Le lecteur stable reste en FP16.
   out.span_precision = PrecisionTier::Balanced;
   out.rife_model.clear();
   switch (*level) {

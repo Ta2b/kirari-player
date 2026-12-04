@@ -29,7 +29,6 @@
 #include "app/play/engines/engine_install.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/gmfss_model.h"
-#include "app/play/engines/span_auto.h"
 #include "app/play/engines/span_variants.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain_setup.h"
@@ -156,9 +155,9 @@ bool native_span_here(const HomeScreen& h, bool tensorrt) {
 }
 
 // Le moteur effectif n'est connu qu'à l'ouverture : celui que la règle du plan présume (gmfss_engine.h).
-bool home_gmfss_supported(const HomeState& st, const SpanFp8Facts& facts) {
-  return gmfss_runs_on(gmfss_engine({.vendor = facts.vendor,
-                                     .tensorrt_present = facts.tensorrt_present,
+bool home_gmfss_supported(const HomeState& st, GpuVendor vendor, bool tensorrt_present) {
+  return gmfss_runs_on(gmfss_engine({.vendor = vendor,
+                                     .tensorrt_present = tensorrt_present,
                                      .tensorrt_chosen = chosen(st.engines, core::EngineId::TensorRt)}));
 }
 
@@ -172,19 +171,8 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   const std::vector<std::filesystem::path> places = motion_model_dirs(h.paths, rife, h.options.gmfss_dir);
   const std::optional<DrbaModel> drba_file = find_distil_drba(places);
   const bool drba = drba_file.has_value();
-  const bool rdna4 = gpu_facts(h.screen).vendor == GpuVendor::Amd && rdna4_presumed(gpu_facts(h.screen).name);
-  // Le mode Performance de SPAN (noyaux CUTLASS) : une RTX 40 (Ada, 8.9, portable compris : le nom de la
-  // carte le dit, « RTX 4050 Laptop GPU » comme « RTX 4070 Ti ») et le module TensorRT, ou une RDNA 4 sous
-  // Vulkan ; le moteur le confirme à l'ouverture d'une vidéo.
-  const SpanFp8Facts fp8_facts{
-      .backend_name = tensorrt_backend_present(h.catalog, h.paths) ? "tensorrt" : "vulkan",
-      .gpu_name = gpu_facts(h.screen).name,
-      .vendor = gpu_facts(h.screen).vendor,
-      .tensorrt_present = tensorrt_backend_present(h.catalog, h.paths),
-      .capability = rdna4 || (gpu_facts(h.screen).vendor == GpuVendor::Nvidia &&
-                              span_fp8_presumed(gpu_facts(h.screen).name) &&
-                              tensorrt_backend_present(h.catalog, h.paths))};
-  const bool gmfss_supported = home_gmfss_supported(st, fp8_facts);
+  const bool tensorrt = tensorrt_backend_present(h.catalog, h.paths);
+  const bool gmfss_supported = home_gmfss_supported(st, gpu_facts(h.screen).vendor, tensorrt);
   GmfssMenuProbe probe;
   const GmfssAvailability gmfss = gmfss_supported ? probe.read(places) : GmfssAvailability{};
   const std::int64_t period = display_period_us(h.screen.window());
@@ -199,9 +187,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .display_hz = period > 0 ? 1e6 / static_cast<double>(period) : 0.0,
       .rife_available = rife.has_value() || drba,
       .span_tiers = model
-                        ? span_tiers(model->path,
-                                     fp8_facts.capability,  // les noyaux CUTLASS se présument sur une RTX 40
-                                     native_span_here(h, fp8_facts.tensorrt_present))
+                        ? span_tiers(model->path, native_span_here(h, tensorrt))
                         : TierSupport{},
       .distil_drba_available = drba,
       .gmfss_available = gmfss.available,
@@ -218,9 +204,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .engine_in_use = st.engines.preferred[usage(core::Usage::Upscale)],
       .display_text = display ? describe(*display) : std::string(i18n::tr("EDID unreadable: OLED unknown")),
       .source_file = {},
-      .display_height = display_height(h.screen.window()),
-      .span_prepare = {.note =
-                           i18n::tr("Open a video: the player prepares Performance mode on its frames.")}};
+      .display_height = display_height(h.screen.window())};
   // Vidéo > Général sans vidéo ouverte : la carte, sa tranche, les sorties son, comme en lecture.
   fill_host_choices(choices, h.screen, h.paths, h.catalog, h.settings_path.parent_path());
   return choices;
