@@ -62,7 +62,7 @@ TEST_CASE("le menu des réglages garde les onglets que les autres écrans citent
 TEST_CASE("le résumé de l'assistant renvoie à des pages qui existent", "[settings][pages][wizard]") {
   const auto pages = settings_pages();
   i18n::set_language(i18n::Language::French);  // le résumé de l'assistant est encore en français
-  Wizard wizard = begin_wizard({.engine_choice = true}, 0);
+  Wizard wizard = begin_wizard({}, 0);
   const auto lines = wizard_summary(wizard);
   REQUIRE(lines.size() >= 2);
   for (const std::string& line : lines) {

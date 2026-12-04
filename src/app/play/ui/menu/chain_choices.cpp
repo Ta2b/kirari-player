@@ -103,7 +103,6 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
       .hdr_output = p.screen.hdr_output(),
       .auto_peak = auto_peak,
       .engines = engine_badges(p.paths.engines, c.loaded_engines),
-      .chosen_engines = chosen_line(p.engines),
       .engine_in_use = engine_of_library(p.library->path()),
       .engine_note =
           fallback_note(p.engines, p.library->path(), gpu_facts(p.screen), p.library->passed_over_code()),

@@ -110,7 +110,7 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
   section(i18n::tr("This machine"));
   panel::wrapped(choices.gpu_name.empty() ? i18n::tr("Unknown graphics card") : choices.gpu_name.c_str());
   if (choices.display_hz > 0.0) note(i18n::tr_format("Display {:.0f} Hz", choices.display_hz));
-  if (ImGui::Button(i18n::tr("Run the wizard again"))) actions.emplace_back(OpenEngineScreen{.wizard = true});
+  if (ImGui::Button(i18n::tr("Run the wizard again"))) actions.emplace_back(OpenWizard{});
   panel::tip(i18n::tr("Run the wizard again"), i18n::tr("Nothing changes until \"Start\"."));
   panel::next_box();
   report_problem_section(choices.place, choices.gpu_name);

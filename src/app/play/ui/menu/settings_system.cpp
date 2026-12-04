@@ -229,8 +229,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
     ImGui::EndCombo();
   }
   const std::array<panel::ChoiceLine, 2> lines{{
-      {.name = i18n::tr("Never"),
-       .text = i18n::tr("No update notifications. Engine packages of this version are still looked up.")},
+      {.name = i18n::tr("Never"), .text = i18n::tr("No update notifications.")},
       {.name = i18n::tr("At every launch, Daily, Weekly"),
        .text = i18n::tr("A notification when a new version is out; you install it yourself.")},
   }};

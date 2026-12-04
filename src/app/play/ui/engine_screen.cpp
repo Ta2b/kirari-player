@@ -1,6 +1,5 @@
-// L'écran des moteurs et l'assistant dans la fenêtre du lecteur (engine_screen.h) : boucle de l'écran,
-// calibration, enregistrement des choix, intégration au système, ouverture du backend et changement de
-// moteur pendant la lecture.
+// L'assistant dans la fenêtre du lecteur (engine_screen.h) : boucle de l'écran, calibration, enregistrement
+// des choix, intégration au système, ouverture du backend et changement de moteur pendant la lecture.
 #include "app/play/ui/engine_screen.h"
 
 #include <algorithm>
@@ -22,7 +21,6 @@
 #include <SDL3/SDL_timer.h>
 
 #include "app/play/bench/machine_calibration.h"
-#include "app/play/engines/engine_downloads.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/problem_report.h"
@@ -34,7 +32,6 @@
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
-#include "app/play/system/updater.h"
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
@@ -51,9 +48,9 @@ namespace kirari::app::play {
 
 namespace {
 
-// L'écran des moteurs suit la souris : ~60 images par seconde tant qu'un événement vient d'arriver. Sans
-// événement depuis une seconde (une licence qu'on lit), quatre images par seconde suffisent au texte et ne
-// tiennent pas la carte éveillée (A25-15).
+// L'assistant suit la souris : ~60 images par seconde tant qu'un événement vient d'arriver. Sans événement
+// depuis une seconde, quatre images par seconde suffisent au texte et ne tiennent pas la carte éveillée
+// (A25-15).
 constexpr std::int32_t kWelcomeFrameMs = 16;
 constexpr std::int32_t kWelcomeIdleFrameMs = 250;
 constexpr std::int64_t kWelcomeIdleAfterUs = 1'000'000;
@@ -132,11 +129,6 @@ std::int32_t welcome_wait_ms(std::int64_t since_event_us, bool scripted) {
 }
 
 namespace {
-
-// Un moteur des réseaux ajouté entre before et after.
-bool network_added(const core::Settings& before, const core::Settings& after) {
-  return chosen(after, core::EngineId::TensorRt) && !chosen(before, core::EngineId::TensorRt);
-}
 
 // « Laptop GPU » depuis les RTX 30, « with Max-Q Design » sur les portables RTX 20 (A37-04).
 bool laptop_gpu(std::string_view name) {
@@ -267,7 +259,7 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
 
 namespace {
 
-// Ce que l'assistant dit de cet hôte : un portable (construction des moteurs deux fois plus longue, A25-03).
+// Ce que l'assistant dit de cet hôte : l'écran, et s'il s'agit d'un portable (A25-03).
 std::string display_text(int height, double hertz) {
   return height > 0 ? i18n::tr_format("Display {}p · {:.0f} Hz", height, hertz) : std::string();
 }
@@ -285,16 +277,6 @@ void start_from_saved(Wizard& wizard, const std::filesystem::path& play_path) {
   std::error_code missing;
   if (!std::filesystem::exists(play_path, missing)) return;
   if (auto play = load_settings(play_path)) resume_choices(wizard, *play);
-}
-
-// Le choix des moteurs écrit avant leur téléchargement (A25-10) : la fenêtre fermée pendant les 650 Mo de
-// TensorRT, l'assistant reprend avec la case cochée et la licence acceptée (first_run_view), au lieu de
-// calibrer sous Vulkan. first_run_done garde sa valeur : l'assistant n'est pas fini.
-void save_choice_before_download(const std::filesystem::path& engines_path, core::Settings chosen_engines,
-                                 bool first_run_done) {
-  chosen_engines.first_run_done = first_run_done;
-  if (auto written = core::save_settings(engines_path, chosen_engines); !written)
-    log_channel("app")->warn("{}", written.error().detail);
 }
 
 // « Ouvrir avec » et le lecteur par défaut, sur un thread, la fenêtre pompée (A25-07) : sous Linux
@@ -355,29 +337,14 @@ void save_wizard_progress(const std::filesystem::path& engines_path, const std::
   if (auto written = save_settings(play_path, wizard_play_settings(wizard, std::move(saved))); !written)
     log->warn("{}", written.error().detail);
   engines.first_run_step = std::max(engines.first_run_step, wizard.seen);
-  // Les cases de l'écran Moteur, une fois passé, s'écrivent avec lui : fermer la fenêtre avant la fin
-  // reprend avec les mêmes cases au lieu de la présélection (first_run_view).
-  core::Settings picked = engines;
-  if (wizard.seen >= static_cast<int>(WizardStep::Engines)) {
-    picked = settings_after(shown, engines);
-    picked.first_run_done = engines.first_run_done;
-    picked.first_run_step = engines.first_run_step;
-  }
-  if (auto written = core::save_settings(engines_path, picked); !written)
+  if (auto written = core::save_settings(engines_path, engines); !written)
     log->warn("{}", written.error().detail);
 }
 
-// La fin de l'assistant : réglages (le préréglage Auto de la carte) et inscription. Un moteur coché qui n'a
-// pas pu s'installer (install_failed) : Auto prend Vulkan, et l'avis dit où réinstaller le moteur.
+// La fin de l'assistant : réglages (le préréglage Auto de la carte) et inscription.
 void finish_wizard(const EngineScreen& s, const Wizard& wizard, core::Settings& engines,
-                   const std::filesystem::path& play_path, bool install_failed) {
+                   const std::filesystem::path& play_path) {
   const auto log = log_channel("app");
-  if (install_failed) {
-    log->warn("assistant : un moteur n'a pas pu s'installer");
-    s.ui.controls().defer(
-        i18n::ui_tr("An engine did not install: Vulkan is used. Install it again in Settings > Video > "
-                    "General."));
-  }
   engines = wizard_settings(std::move(engines));
   PlaySettings chosen_play;
   if (auto play = load_settings(play_path)) chosen_play = std::move(*play);
@@ -391,42 +358,32 @@ void finish_wizard(const EngineScreen& s, const Wizard& wizard, core::Settings& 
 
 }  // namespace
 
-// --- L'écran des moteurs ---
+// --- L'assistant ---
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Settings& engines, bool revisit,
-                                               std::size_t& next_key, SnapshotPlan& snapshot) {
+std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Settings& engines,
+                                               bool during_playback, std::size_t& next_key,
+                                               SnapshotPlan& snapshot) {
   const auto log = log_channel("app");
   const GpuFacts gpu = gpu_facts(s.screen);
-  log->info("{} : {}", revisit ? "écran des moteurs" : "bienvenue", gpu_line(gpu));
+  log->info("assistant : {}", gpu_line(gpu));
   // La langue d'avant l'assistant : choisie à l'écran Bienvenue, appliquée en direct, elle revient si l'on
   // annule (B25-03).
   const i18n::Language language_before = i18n::language();
-  FirstRunView view = first_run_view(gpu, engines_here(s.options, s.paths, s.catalog, gpu.name), engines);
-  // L'assistant du premier lancement (ou de --first-run, ou relancé depuis les paramètres) ; rouvert depuis
-  // l'encadré Moteur, l'écran des seuls moteurs.
-  const bool wizard_mode = !revisit || s.restart_wizard;
+  const EnginesHere here = engines_here(s.paths);
+  FirstRunView view = first_run_view(gpu, here, engines);
   const std::filesystem::path play_path = paths::play_settings(s.engines_path.parent_path());
-  view.revisit = revisit && !wizard_mode;
-  view.during_playback = revisit;
-  if (wizard_mode) {
-    const TierEstimate estimate = estimate_tier(gpu);
-    view.facts = WizardFacts{.engine_choice = std::ranges::any_of(view.engines, [](const EngineRow& row) {
-                               return row.offer.id != core::EngineId::Vulkan && row.usable;
-                             })};
-    view.wizard =
-        begin_wizard(view.facts, s.options.first_run || s.restart_wizard ? 0 : engines.first_run_step);
-    view.tier_line = i18n::tr_format("Estimated level: {}", tier_label(estimate.tier));
-    view.tier_detail = std::string(tier_summary(estimate.tier));
-    host_notes(view, gpu, s.screen.window());
-    view.retranslate =
-        retranslation(gpu, engines_here(s.options, s.paths, s.catalog, gpu.name), engines, estimate.tier,
-                      display_height(s.screen.window()), display_refresh_hz(s.screen.window()));
-    start_from_saved(view.wizard, play_path);
-  }
-  view.first_time = wizard_mode && !revisit && !engines.first_run_done;
+  view.during_playback = during_playback;
+  const TierEstimate estimate = estimate_tier(gpu);
+  const bool from_start = s.options.first_run || s.restart_wizard;
+  view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
+  view.tier_line = i18n::tr_format("Estimated level: {}", tier_label(estimate.tier));
+  view.tier_detail = std::string(tier_summary(estimate.tier));
+  host_notes(view, gpu, s.screen.window());
+  view.retranslate = retranslation(gpu, here, engines, estimate.tier, display_height(s.screen.window()),
+                                   display_refresh_hz(s.screen.window()));
+  start_from_saved(view.wizard, play_path);
   const auto on_step = [&](const FirstRunView& shown) {
-    if (wizard_mode && !revisit) save_wizard_progress(s.engines_path, play_path, shown, engines);
+    if (!during_playback) save_wizard_progress(s.engines_path, play_path, shown, engines);
   };
   int furthest = engines.first_run_step;
   auto chosen_view =
@@ -434,7 +391,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   if (!chosen_view) return std::unexpected(std::move(chosen_view.error()));
   if (!*chosen_view) {
     // Fermé en route : l'assistant reprendra après le dernier écran vu.
-    if (wizard_mode && !revisit && furthest > engines.first_run_step) {
+    if (!during_playback && furthest > engines.first_run_step) {
       engines.first_run_step = furthest;
       if (auto written = core::save_settings(s.engines_path, engines); !written)
         log->warn("{}", written.error().detail);
@@ -445,68 +402,43 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
     i18n::set_language(language_before);
     return true;
   }
-  const core::Settings before = engines;
-  // Un assistant dont l'écran Moteur n'a jamais été passé par « Suivant » : la licence n'a pas été montrée.
-  if ((*chosen_view)->first_time && !engines_reviewed((*chosen_view)->wizard, before.first_run_step))
-    decline_downloads(**chosen_view);
   engines = settings_after(**chosen_view, engines);
-  if (!revisit) save_choice_before_download(s.engines_path, engines, before.first_run_done);
-  std::vector<core::EngineId> failed;
-  auto downloaded = install_chosen(s.screen, s.ui, s.catalog, **chosen_view, engines, &failed);
-  if (!downloaded) return std::unexpected(std::move(downloaded.error()));
-  if (!*downloaded) return false;
-  // Le moteur des réseaux choisi à l'encadré Moteur reste, sauf si un moteur vient d'arriver : le
-  // plus rapide des choisis prend alors sa place (settings_after).
-  const std::optional<core::EngineId> kept = before.preferred[usage(core::Usage::Upscale)];
-  if (revisit && kept && chosen(engines, *kept) && !network_added(before, engines))
-    engines = using_engine(std::move(engines), *kept);
-  if (wizard_mode) finish_wizard(s, (*chosen_view)->wizard, engines, play_path, !failed.empty());
-  if (auto written = core::save_settings(s.engines_path, engines); !written)
-    log->warn("{}", written.error().detail);
+  finish_wizard(s, (*chosen_view)->wizard, engines, play_path);
   log->info("moteurs choisis : {}", chosen_line(engines));
   return true;
 }
 
 // --- Bibliothèque du backend ---
 
-std::vector<std::filesystem::path> backend_candidates(const EngineCatalog& catalog,
-                                                      const PlayerPaths& paths) {
-  std::vector<std::filesystem::path> out = installed_backends(catalog);
+std::vector<std::filesystem::path> backend_candidates(const PlayerPaths& paths) {
+  std::vector<std::filesystem::path> out;
   for (const std::filesystem::path& backend : paths.backends) {
     if (engine_of_library(backend)) out.push_back(backend);
   }
   return out;
 }
 
-std::vector<core::EngineId> installed_switchable(const EngineCatalog& catalog, const PlayerPaths& paths) {
-  std::vector<std::filesystem::path> present = backend_candidates(catalog, paths);
+std::vector<core::EngineId> installed_switchable(const PlayerPaths& paths) {
+  std::vector<std::filesystem::path> present = backend_candidates(paths);
   std::error_code error;
   std::erase_if(present,
                 [&](const std::filesystem::path& path) { return !std::filesystem::exists(path, error); });
   return switchable_engines(present);
 }
 
-std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const EngineCatalog& catalog,
-                                                                     const PlayerPaths& paths,
+std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const PlayerPaths& paths,
                                                                      const core::Settings& engines,
                                                                      const gpu::BackendInit& probe) {
-  const std::vector<std::filesystem::path> candidates =
-      preferred_first(backend_candidates(catalog, paths), engines);
+  const std::vector<std::filesystem::path> candidates = preferred_first(backend_candidates(paths), engines);
   // Charger TensorRT et créer l'instance d'essai prend plusieurs secondes : sur un thread, la fenêtre
   // pompée (P2.12).
   // Des copies : la croix laisse ce thread à son sort, l'appelant rend la main (pumped_task.h).
   auto library = run_pumped<std::shared_ptr<BackendLibrary>>(
-      "backend",
-      [within = backends_within(candidates, engines), probe, update_state = paths::update_state(paths.data)] {
-        return BackendLibrary::choose(within, probe, update_state);
+      "backend", [within = backends_within(candidates, engines), probe] {
+        return BackendLibrary::choose(within, probe);
       });
   // Un moteur préféré qui refuse l'appareil laisse sa place sans bruit : sa raison va au journal.
-  // Le module avec le dossier de sa version (<moteurs>/<moteur>/<version>/<module>) : quel paquet est
-  // installé (B39-02).
-  const auto module_name = [](const std::filesystem::path& path) {
-    return core::to_utf8(path.parent_path().filename()) + "/" + core::to_utf8(path.filename());
-  };
-  if (library) note_engine_facts(module_name((*library)->path()), (*library)->passed_over());
+  if (library) note_engine_facts(core::to_utf8((*library)->path().filename()), (*library)->passed_over());
   if (library && !(*library)->passed_over().empty())
     log_channel("app")->warn("moteurs : refus avant {} :{}", core::to_utf8((*library)->path().filename()),
                              (*library)->passed_over());
@@ -517,14 +449,12 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const Engin
 
 std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange& request) {
   const auto log = log_channel("app");
-  const auto* open = std::get_if<OpenEngineScreen>(&request);
   const EngineScreen screen{.screen = p.screen,
                             .ui = p.ui,
                             .options = p.options,
                             .paths = p.paths,
-                            .catalog = p.catalog,
                             .engines_path = paths::engine_settings(p.settings_path.parent_path()),
-                            .restart_wizard = open != nullptr && open->wizard};
+                            .restart_wizard = true};
   const auto* use = std::get_if<UseEngine>(&request);
   if (use != nullptr) {
     p.engines = using_engine(std::move(p.engines), use->id);
@@ -535,30 +465,12 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
     if (!shown) return std::unexpected(std::move(shown.error()));
     if (!*shown) return false;
   }
-  // Le moteur choisi en cours de lecture, installé par une version précédente : son module se met à jour
-  // ici comme au lancement, sinon il serait refusé (interface changée) et Vulkan resterait en service.
-  bool updated = false;
-  auto stale = update_stale_engines(p.screen, p.ui, p.catalog, p.engines, updated);
-  if (!stale) return std::unexpected(std::move(stale.error()));
-  if (!*stale) return false;
-  if (updated && p.paths.relaunch != nullptr) {
-    log->info("moteurs mis à jour : le lecteur se relance");
-    *p.paths.relaunch = true;
-    return false;
-  }
   show_loading(p.screen, p.ui, i18n::ui_tr("Loading the engine"));
   const gpu::BackendInit probe{.render = &p.screen.device(),
                                .cache_dir = p.paths.engines,
                                .log = backend_log(),
                                .trials = p.options.trt_cache_only ? gpu::kTrialTrtCacheOnly : 0U};
-  // Le module en service remplacé par l'écran des moteurs (mise à jour) : le nouveau ne se chargerait pas
-  // dans ce processus, le lecteur se relance.
-  if (p.library->replaced_on_disk() && p.paths.relaunch != nullptr) {
-    log->info("moteur mis à jour : le lecteur se relance");
-    *p.paths.relaunch = true;
-    return false;
-  }
-  auto library = open_backend(p.catalog, p.paths, p.engines, probe);
+  auto library = open_backend(p.paths, p.engines, probe);
   if (!library) {
     if (library.error().code == RefusalCode::DeviceLost || library.error().code == RefusalCode::Cancelled)
       return std::unexpected(std::move(library.error()));

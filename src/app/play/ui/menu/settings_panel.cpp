@@ -195,9 +195,9 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
     }
     case Page::Engines: {
       // Le moteur en haut ; en avancé, le dossier et les moteurs construits.
-      engine_section(choices, engine_draft_, actions, draft_.gpu, draft_.experimental.rife_cuda_direct);
+      engine_section(choices, engine_draft_, draft_.gpu, draft_.experimental.rife_cuda_direct);
       panel::advanced_header();
-      engines_advanced(choices, draft_.engines_dir, engines_folder_);
+      engines_advanced(choices);
       break;
     }
     case Page::Audio: {

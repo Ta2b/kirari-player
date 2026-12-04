@@ -87,11 +87,9 @@ struct PlayFile {
   std::int64_t start_us = 0;
   bool paused = false;
 };
-struct OpenEngineScreen {
-  bool wizard = false;  // Vidéo > Général > « Relancer l'assistant » : les huit écrans, pas seulement
-                        // les moteurs
-};
-using EngineChange = std::variant<UseEngine, OpenEngineScreen>;
+// Général > « Relancer l'assistant ».
+struct OpenWizard {};
+using EngineChange = std::variant<UseEngine, OpenWizard>;
 // Onglet Export : la lecture se ferme, l'export se fait (export_run.h), puis la lecture reprend.
 struct StartExport {
   ExportJob job;
@@ -102,11 +100,11 @@ struct StartCalibration {};
 // « Réessayer » (décision 10) : les étages refusés ou annulés sont oubliés, la chaîne se rouvre au même
 // endroit telle qu'elle est demandée (stage_fallback.h).
 struct RetryStages {};
-using Input = std::variant<Command, ToggleFullscreen, LeaveFullscreen, ToggleMute, VolumeStep, SelectAudio,
-                           SelectSubtitles, CycleAudio, CycleSubtitles, SubtitleDelayStep, StepChapter,
-                           StepEpisode, SkipCredits, TakeScreenshot, ToggleRemainingTime, ToggleSettings,
-                           ApplySettings, RestartPlayer, UseEngine, OpenEngineScreen, StartExport, PlayFile,
-                           StartCalibration, RetryStages>;
+using Input =
+    std::variant<Command, ToggleFullscreen, LeaveFullscreen, ToggleMute, VolumeStep, SelectAudio,
+                 SelectSubtitles, CycleAudio, CycleSubtitles, SubtitleDelayStep, StepChapter, StepEpisode,
+                 SkipCredits, TakeScreenshot, ToggleRemainingTime, ToggleSettings, ApplySettings,
+                 RestartPlayer, UseEngine, OpenWizard, StartExport, PlayFile, StartCalibration, RetryStages>;
 
 // L'action d'un événement SDL, ou rien. Fermer la fenêtre vaut cmd::Quit.
 std::optional<Input> input_of(const SDL_Event& event, const core::KeyMap& keys);

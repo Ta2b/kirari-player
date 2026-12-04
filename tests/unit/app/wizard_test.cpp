@@ -10,18 +10,15 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("l'assistant : le léger d'abord, les moteurs en dernier, puis Prêt (P3.18)", "[wizard]") {
-  const auto all = wizard_steps({.engine_choice = true});
+TEST_CASE("l'assistant : quatre écrans, sans écran Moteur, puis Prêt (P3.18)", "[wizard]") {
+  const auto all = wizard_steps({});
   CHECK(all == std::vector<WizardStep>{WizardStep::Welcome, WizardStep::Languages, WizardStep::Updates,
-                                       WizardStep::Engines, WizardStep::Summary});
-  const auto plain = wizard_steps({.engine_choice = false});
-  CHECK(plain.size() == 4);  // pas de moteur à choisir
-  CHECK(std::ranges::find(plain, WizardStep::Engines) == plain.end());
+                                       WizardStep::Summary});
 }
 
 TEST_CASE("l'assistant avance, recule, passe et reprend en route", "[wizard]") {
   kirari::app::play::FrenchUi french;
-  const WizardFacts facts{.engine_choice = true};
+  const WizardFacts facts{};
   Wizard wizard = begin_wizard(facts, 0);
   CHECK(current(wizard) == WizardStep::Welcome);
   previous(wizard);
@@ -29,19 +26,19 @@ TEST_CASE("l'assistant avance, recule, passe et reprend en route", "[wizard]") {
   next(wizard);
   skip(wizard);  // les langues passées
   CHECK(current(wizard) == WizardStep::Updates);
-  CHECK(progress_text(wizard) == "Étape 3 sur 5 : Intégration");
+  CHECK(progress_text(wizard) == "Étape 3 sur 4 : Intégration");
   CHECK(wizard.skipped == std::vector<WizardStep>{WizardStep::Languages});
   previous(wizard);  // revenue puis « Suivant » : elle n'est plus passée (P3.16)
   next(wizard);
   CHECK(wizard.skipped.empty());
-  CHECK(current(begin_wizard(facts, 3)) == WizardStep::Engines);
+  CHECK(current(begin_wizard(facts, 3)) == WizardStep::Summary);
   CHECK(current(begin_wizard(facts, 8)) == WizardStep::Summary);  // rang d'une version d'avant
 }
 
 TEST_CASE("Prêt : le préréglage Auto de la carte, sans calibration ; un écran sauté n'écrase rien",
           "[wizard]") {
   kirari::app::play::FrenchUi french;
-  Wizard wizard = begin_wizard({.engine_choice = true}, 0);
+  Wizard wizard = begin_wizard({}, 0);
   wizard.update_mode = UpdateMode::Never;
   wizard.interface_language = "fr";
   CHECK(wizard_settings({}).first_run_step == kWizardSteps);
@@ -95,7 +92,7 @@ TEST_CASE("l'assistant relancé part des réglages en place et ne les efface pas
 }
 
 TEST_CASE("Lecteur par défaut : pas demandé quand l'écran Intégration est passé (A25-04)", "[wizard]") {
-  Wizard wizard = begin_wizard({.engine_choice = true}, 0);
+  Wizard wizard = begin_wizard({}, 0);
   CHECK_FALSE(make_default_requested(wizard));
   wizard.make_default = true;
   CHECK(make_default_requested(wizard));
@@ -110,23 +107,4 @@ TEST_CASE("Bienvenue : au repos l'écran ne se redessine plus 60 fois par second
   CHECK(welcome_wait_ms(1'000'000, false) == 250);
   // Un essai (--keys, --snapshot) garde sa précision.
   CHECK(welcome_wait_ms(5'000'000, true) == 16);
-}
-
-TEST_CASE("l'écran Moteur n'est vu que par « Suivant » (C25-01)", "[wizard]") {
-  const WizardFacts facts{.engine_choice = true};
-  Wizard wizard = begin_wizard(facts, 0);
-  CHECK_FALSE(engines_reviewed(wizard, 0));  // rien de vu : aucune licence montrée
-  skip(wizard);                              // Bienvenue passé, l'écran Moteur pas atteint
-  CHECK_FALSE(engines_reviewed(wizard, 0));
-  wizard = begin_wizard(facts, 3);
-  REQUIRE(current(wizard) == WizardStep::Engines);
-  skip(wizard);
-  CHECK_FALSE(engines_reviewed(wizard, 0));  // passé : ni accord ni téléchargement
-  previous(wizard);
-  next(wizard);  // revu, puis « Suivant »
-  CHECK(engines_reviewed(wizard, 0));
-  // Repris en route : l'écran vu dans la séance précédente compte.
-  CHECK(engines_reviewed(begin_wizard(facts, 4), static_cast<int>(WizardStep::Engines)));
-  // Sans écran Moteur, rien à relire.
-  CHECK(engines_reviewed(begin_wizard({.engine_choice = false}, 0), 0));
 }

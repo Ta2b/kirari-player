@@ -1,11 +1,8 @@
-// L'écran des moteurs (first_run.h) : lignes des moteurs et leur dessin, faits de la carte et du pilote,
-// réglages qui découlent du choix, libellés et résumé de l'assistant.
+// Les moteurs de l'assistant (first_run.h) : lignes des moteurs, faits de la carte et du pilote, réglages qui
+// découlent du choix, libellés et résumé de l'assistant.
 #include "app/play/ui/first_run.h"
 
 #include <algorithm>
-#include <array>
-#include <cctype>
-#include <cfloat>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -15,7 +12,6 @@
 #include <imgui.h>
 
 #include "app/play/bench/machine_calibration.h"
-#include "app/play/engines/engine_install.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/ui/first_run_draw.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -31,7 +27,6 @@ namespace kirari::app::play {
 namespace {
 
 constexpr ImVec4 kNote{0.66F, 0.68F, 0.74F, 1.0F};
-constexpr ImVec4 kWarnColor{1.0F, 0.78F, 0.42F, 1.0F};
 constexpr std::uint64_t kGiB = std::uint64_t{1} << 30U;
 
 }  // namespace
@@ -50,110 +45,9 @@ void section(const char* title) {
   ImGui::Separator();
 }
 
-namespace {
-
-ImU32 badge_color(core::Badge badge) {
-  switch (badge) {
-    case core::Badge::Recommended:  // le vert de « Recommandé », comme au menu
-      return ImGui::ColorConvertFloat4ToU32(theme::with_alpha(theme::kGood, 0.75F));
-    case core::Badge::Compatibility:
-      return IM_COL32(110, 110, 124, 255);
-    case core::Badge::NvidiaOnly:
-      return IM_COL32(92, 140, 30, 255);
-    case core::Badge::AmdOnly:
-      return IM_COL32(170, 40, 40, 255);
-    case core::Badge::IntelOnly:
-      return IM_COL32(20, 110, 180, 255);
-    default:
-      return IM_COL32(80, 84, 96, 255);
-  }
-}
-
-// Une étiquette arrondie sur la ligne en cours.
-void chip(core::Badge badge) {
-  const std::string_view text = badge_label(badge);
-  const ImVec2 size = ImGui::CalcTextSize(text.data(), text.data() + text.size());
-  const ImGuiStyle& style = ImGui::GetStyle();
-  const ImVec2 pad{style.FramePadding.x * 0.8F, 1.0F};
-  ImVec2 at = ImGui::GetCursorScreenPos();
-  at.y += (ImGui::GetFrameHeight() - size.y - pad.y * 2.0F) * 0.5F;  // centrée sur la case à cocher
-  const ImVec2 end{at.x + size.x + pad.x * 2.0F, at.y + size.y + pad.y * 2.0F};
-  ImDrawList* list = ImGui::GetWindowDrawList();
-  list->AddRectFilled(at, end, badge_color(badge), size.y * 0.5F);
-  list->AddText({at.x + pad.x, at.y + pad.y}, IM_COL32(255, 255, 255, 240), text.data(),
-                text.data() + text.size());
-  ImGui::Dummy({end.x - at.x, ImGui::GetFrameHeight()});
-}
-
-}  // namespace
-
-void engine_row(EngineRow& row) {
-  ImGui::PushID(static_cast<int>(row.offer.id));
-  const bool locked = row.offer.id == core::EngineId::Vulkan || !row.usable;
-  ImGui::BeginDisabled(locked);
-  ImGui::Checkbox("##chosen", &row.chosen);
-  ImGui::EndDisabled();
-  ImGui::SameLine();
-  ImGui::AlignTextToFramePadding();
-  const std::string_view label = engine_label(row.offer.id);
-  ImGui::TextUnformatted(label.data(), label.data() + label.size());
-  for (const core::Badge badge : row.offer.badges) {
-    ImGui::SameLine();
-    chip(badge);
-  }
-  ImGui::Indent(ImGui::GetFrameHeightWithSpacing());
-  note(std::format("{} · {}", reason_label(row.offer.reason), row.status));
-  // La licence d'un moteur coché à télécharger : lue et acceptée par l'utilisateur, sinon le
-  // moteur reste hors du choix.
-  if (row.download && row.chosen && !row.license.empty()) {
-    ImGui::Checkbox(i18n::tr("I accept its licence"), &row.license_accepted);
-    ImGui::SameLine();
-    ImGui::TextLinkOpenURL(i18n::tr("Read the licence"), row.license.c_str());
-    if (!row.license_accepted) {
-      ImGui::TextColored(kWarnColor, "%s", i18n::tr("Not installed until its licence is accepted."));
-    } else {
-      note(i18n::tr("Continuing installs it under this licence; untick the box to skip it."));
-    }
-  }
-  ImGui::Unindent(ImGui::GetFrameHeightWithSpacing());
-  ImGui::Spacing();
-  ImGui::PopID();
-}
-
 // --- Moteurs proposés et choisis ---
 
 namespace {
-
-// Une ligne d'un moteur téléchargeable : installé ici (arbre de construction, ou extrait), à
-// télécharger, ou absent de l'index de cette version.
-void downloadable_row(EngineRow& row, const EnginesHere& here) {
-  const bool built = row.offer.id == core::EngineId::TensorRt && here.tensorrt;
-  const auto found = std::ranges::find(here.downloads, row.offer.id, &EngineDownload::id);
-  const EngineDownload* download = found == here.downloads.end() ? nullptr : &*found;
-  if (built || (download != nullptr && download->installed)) {
-    row.usable = true;
-    row.status = i18n::tr("installed");
-  } else if (download != nullptr) {
-    row.license = download->license;
-    row.bytes = download->bytes;
-    const bool fits = download->needed == 0 || download->available >= download->needed;
-    row.usable = fits;
-    row.download = fits;
-    // Avant tout téléchargement : ce qui sera tiré, la place que l'installation demande en tout, et celle qui
-    // reste.
-    row.status =
-        download->needed == 0
-            ? i18n::tr_format("to download ({})", shown_size(download->bytes))
-            : i18n::tr_format("to download ({}) · needs {} of space, {} free", shown_size(download->bytes),
-                              shown_size(download->needed), shown_size(download->available));
-    if (!fits)
-      row.status = i18n::tr_format("not enough disk space: {} needed ({} to download), {} left",
-                                   shown_size(download->needed), shown_size(download->bytes),
-                                   shown_size(download->available));
-  } else {
-    row.status = i18n::tr("not published for this version yet");
-  }
-}
 
 // Les préférés qui découlent des moteurs choisis : le plus rapide pour les réseaux.
 void prefer_chosen(core::Settings& settings) {
@@ -232,41 +126,21 @@ FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const 
         row.status = i18n::tr("bundled with the player");
         break;
       case core::EngineId::TensorRt:
-        downloadable_row(row, here);
-        // P3.6 : le pilote se lit avant 650 Mo de téléchargement ; trop ancien, la case reste verrouillée.
-        if (offer.id == core::EngineId::TensorRt && row.download) {
-          if (std::string problem = tensorrt_driver_problem(gpu); !problem.empty()) {
-            row.usable = false;
-            row.download = false;
-            row.status = std::move(problem);
-          }
+        row.usable = here.tensorrt;
+        row.status = here.tensorrt ? i18n::tr("bundled with the player") : i18n::tr("not in this build");
+        if (std::string problem = tensorrt_driver_problem(gpu); row.usable && !problem.empty()) {
+          row.usable = false;
+          row.status = std::move(problem);
         }
         break;
     }
-    // Premier passage : le moteur recommandé pour cette carte (TensorRT sur une RTX) est coché d'office, sa
-    // licence affichée à côté et acceptée par le geste « Suivant ». Décochée ou refusée à l'écran (ou
-    // l'écran passé par « Passer »), elle reste hors du choix. Une fois l'écran Moteur passé, le choix qui
-    // y a été fait (écrit à chaque pas, ou avant le téléchargement) prime sur la présélection : la fenêtre
-    // fermée en route, l'assistant reprend avec les mêmes cases.
-    const bool decided = current.first_run_step >= static_cast<int>(WizardStep::Engines);
-    const bool settled = current.first_run_done || decided;
-    const bool implied = !settled && offer.preselected;
-    const bool agreed = row.download && (chosen(current, offer.id) || (implied && row.usable));
-    const bool wanted = settled ? chosen(current, offer.id) : offer.preselected || agreed;
-    row.chosen =
-        offer.id == core::EngineId::Vulkan || (wanted && row.usable && (row.license.empty() || agreed));
-    row.license_accepted = agreed;
+    // Le moteur se choisit seul : celui que recommend_engines présélectionne pour cette carte au premier
+    // lancement, ensuite celui que l'encadré Moteur garde (using_engine).
+    const bool wanted = current.first_run_done ? chosen(current, offer.id) : offer.preselected;
+    row.chosen = offer.id == core::EngineId::Vulkan || (wanted && row.usable);
     view.engines.push_back(std::move(row));
   }
   return view;
-}
-
-void decline_downloads(FirstRunView& view) {
-  for (EngineRow& row : view.engines) {
-    if (!row.download) continue;
-    row.chosen = false;
-    row.license_accepted = false;
-  }
 }
 
 core::Settings settings_after(const FirstRunView& view, core::Settings settings) {
@@ -274,20 +148,10 @@ core::Settings settings_after(const FirstRunView& view, core::Settings settings)
   settings.chosen_engines.clear();
   settings.installed_engines.clear();
   for (const EngineRow& row : view.engines) {
-    // Un moteur à télécharger compte comme installé une fois coché (install_chosen le télécharge,
-    // without_engine le retire s'il échoue) ; avec sa licence acceptée seulement.
-    const bool taken =
-        row.usable && (row.chosen || row.offer.id == core::EngineId::Vulkan) && engine_installs(row);
-    if (row.usable && (!row.download || taken)) settings.installed_engines.push_back(row.offer.id);
-    if (taken) settings.chosen_engines.push_back(row.offer.id);
+    if (!row.usable) continue;
+    settings.installed_engines.push_back(row.offer.id);
+    if (row.chosen || row.offer.id == core::EngineId::Vulkan) settings.chosen_engines.push_back(row.offer.id);
   }
-  prefer_chosen(settings);
-  return settings;
-}
-
-core::Settings without_engine(core::Settings settings, core::EngineId id) {
-  std::erase(settings.chosen_engines, id);
-  std::erase(settings.installed_engines, id);
   prefer_chosen(settings);
   return settings;
 }
@@ -325,49 +189,8 @@ std::string_view engine_label(core::EngineId id) {
   return "?";
 }
 
-std::string_view badge_label(core::Badge badge) {
-  switch (badge) {
-    case core::Badge::Recommended:
-      return i18n::tr("Recommended");
-    case core::Badge::Compatibility:
-      return i18n::tr("Compatibility");
-    case core::Badge::NvidiaOnly:
-      return "NVIDIA";
-    case core::Badge::AmdOnly:
-      return "AMD";
-    case core::Badge::IntelOnly:
-      return "Intel";
-    case core::Badge::AppleOnly:
-      return "Apple";
-    case core::Badge::WindowsOnly:
-      return "Windows";
-    case core::Badge::LinuxOnly:
-      return "Linux";
-  }
-  return "?";
-}
-
-std::string_view reason_label(core::Reason reason) {
-  switch (reason) {
-    case core::Reason::AlwaysIncluded:
-      return i18n::tr("Always available");
-    case core::Reason::FastestForThisGpu:
-      return i18n::tr("Fastest for this GPU");
-    case core::Reason::CompareWithVulkan:
-      return i18n::tr("Compare with Vulkan");
-    case core::Reason::NoMatchingGpu:
-      return i18n::tr("Does not suit this GPU");
-  }
-  return "?";
-}
-
-bool engine_installs(const EngineRow& row) {
-  return !row.download || row.license.empty() || row.license_accepted;
-}
-
 std::vector<std::string> engines_summary(const std::vector<EngineRow>& rows) {
   std::string kept;
-  std::uint64_t bytes = 0;
   std::vector<std::string> refused;
   for (const EngineRow& row : rows) {
     const std::string_view label = engine_label(row.offer.id);
@@ -377,22 +200,16 @@ std::vector<std::string> engines_summary(const std::vector<EngineRow>& rows) {
         row.offer.id != core::EngineId::Vulkan)
       refused.push_back(i18n::tr_format(
           "{}: recommended for this card but not selected. Playback will use a slower engine.", label));
-    // Le moteur recommandé que ce poste ne peut pas installer : sa raison (pilote trop ancien, place, paquet
-    // non publié) se lit ici, l'écran Moteurs étant sauté quand Vulkan est le seul choix (A25-13).
+    // Le moteur recommandé que ce poste ne peut pas prendre : sa raison (pilote trop ancien, module absent)
+    // se lit ici (A25-13).
     if (!row.usable && !row.status.empty() && row.offer.id != core::EngineId::Vulkan &&
         std::ranges::contains(row.offer.badges, core::Badge::Recommended))
       refused.push_back(i18n::tr_format("{} is not available here: {}", label, row.status));
     if (!row.chosen || !row.usable) continue;
-    if (row.download && !row.license.empty() && !row.license_accepted) {
-      refused.push_back(i18n::tr_format("{}: licence not accepted, it will not be installed", label));
-      continue;
-    }
     kept += (kept.empty() ? "" : ", ") + std::string(label);
-    if (row.download) bytes += row.bytes;
   }
   std::vector<std::string> out;
-  out.push_back(bytes > 0 ? i18n::tr_format("Engines: {} ({} to download)", kept, shown_size(bytes))
-                          : i18n::tr_format("Engines: {}", kept));
+  out.push_back(i18n::tr_format("Engines: {}", kept));
   out.insert(out.end(), refused.begin(), refused.end());
   return out;
 }
@@ -400,56 +217,7 @@ std::vector<std::string> engines_summary(const std::vector<EngineRow>& rows) {
 // --- Dessin de l'écran ---
 
 void draw_first_run(FirstRunView& view, float scale) {
-  if (!view.revisit && !view.wizard.steps.empty()) {
-    draw_wizard(view, scale);
-    return;
-  }
-  // Le bouton qui lance les téléchargements porte le nom du bouton de cet écran.
-  const std::string footer_text = i18n::tr_format(
-      "Vulkan works on every GPU. Checked engines install after \"{}\", verified by hash; Vulkan takes over "
-      "if one fails.",
-      view.revisit ? i18n::tr("Resume playback") : i18n::tr("Start"));
-  const char* const kFooter = footer_text.c_str();
-  const ImGuiIO& io = ImGui::GetIO();
-  const float pad = 24.0F * scale;
-  // La fenêtre suit son contenu (une ou deux lignes de moteurs) : une largeur de lecture, une hauteur qui
-  // grandit jusqu'à l'écran, la liste défilant au-delà.
-  const float width = std::min(760.0F * scale, io.DisplaySize.x - 2.0F * pad);
-  const float tallest = io.DisplaySize.y - 2.0F * pad;
-  ImGui::SetNextWindowPos({io.DisplaySize.x * 0.5F, io.DisplaySize.y * 0.5F}, ImGuiCond_Always, {0.5F, 0.5F});
-  ImGui::SetNextWindowSizeConstraints({width, 0.0F}, {width, tallest});
-  constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
-                                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
-                                      ImGuiWindowFlags_AlwaysAutoResize;
-  if (ImGui::Begin(view.revisit ? i18n::tr("Engines") : i18n::tr("Welcome"), nullptr, kFlags)) {
-    ImGui::TextUnformatted(view.gpu.c_str());
-    note(view.revisit ? i18n::tr("Checked engines install, then playback resumes at the same spot.")
-                      : i18n::tr("The player chose for this GPU; change anything later in Settings (p)."));
-    const ImGuiStyle& style = ImGui::GetStyle();
-    const float room = width - 2.0F * style.WindowPadding.x;
-    const float fixed = ImGui::GetCursorPosY() + ImGui::CalcTextSize(kFooter, nullptr, false, room).y +
-                        ImGui::GetFrameHeight() * 1.4F + style.ItemSpacing.y * 4.0F + style.WindowPadding.y;
-    ImGui::SetNextWindowSizeConstraints({0.0F, 0.0F},
-                                        {FLT_MAX, std::max(tallest - fixed, ImGui::GetFrameHeight() * 4.0F)});
-    ImGui::BeginChild("##moteurs", {0.0F, 0.0F}, ImGuiChildFlags_AutoResizeY);
-    section(i18n::tr("Engines"));
-    for (EngineRow& row : view.engines) engine_row(row);
-    ImGui::EndChild();
-    ImGui::Separator();
-    note(kFooter);
-    ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
-    const char* start = view.revisit ? i18n::tr("Resume playback") : i18n::tr("Start");
-    const float tall = ImGui::GetFrameHeight() * 1.4F;
-    if (ImGui::Button(start, {ImGui::CalcTextSize(start).x + style.FramePadding.x * 6.0F, tall}))
-      view.done = true;
-    ImGui::PopStyleColor(2);
-    if (view.revisit) {
-      ImGui::SameLine();
-      if (ImGui::Button(i18n::tr("Cancel"), {0.0F, tall})) view.cancelled = true;
-    }
-  }
-  ImGui::End();
+  draw_wizard(view, scale);
 }
 
 }  // namespace kirari::app::play

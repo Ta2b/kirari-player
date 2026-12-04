@@ -12,7 +12,6 @@
 #include <string>
 #include <vector>
 
-#include "app/play/engines/engine_install.h"
 #include "app/play/live/chain.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
@@ -38,7 +37,6 @@ struct HomeScreen {
   PlayerUi& ui;
   const PlayOptions& options;
   const PlayerPaths& paths;
-  const EngineCatalog& catalog;
   std::filesystem::path settings_path;  // play.toml
 };
 

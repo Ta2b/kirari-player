@@ -25,8 +25,8 @@
 #include <SDL3/SDL_video.h>
 
 #include "app/play/bench/auto_bench.h"
+#include "app/play/engines/cuda_arch.h"
 #include "app/play/engines/drba_model.h"
-#include "app/play/engines/engine_install.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/gmfss_model.h"
 #include "app/play/engines/span_variants.h"
@@ -178,7 +178,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   const std::vector<std::filesystem::path> places = motion_model_dirs(h.paths, rife, h.options.gmfss_dir);
   const std::optional<DrbaModel> drba_file = find_distil_drba(places);
   const bool drba = drba_file.has_value();
-  const bool tensorrt = tensorrt_backend_present(h.catalog, h.paths);
+  const bool tensorrt = tensorrt_backend_present(h.paths);
   const bool gmfss_supported = home_gmfss_supported(st, gpu_facts(h.screen).vendor, tensorrt);
   GmfssMenuProbe probe;
   const GmfssAvailability gmfss = gmfss_supported ? probe.read(places) : GmfssAvailability{};
@@ -208,13 +208,12 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .hdr_output = hdr_wanted(running.hdr_mode, h.options.sdr, content_peak_nits(h.screen.window())),
       .auto_peak = auto_peak_nits(content_peak_nits(h.screen.window())),
       .engines = engine_badges(h.paths.engines, {}),
-      .chosen_engines = chosen_line(st.engines),
       .engine_in_use = st.engines.preferred[usage(core::Usage::Upscale)],
       .display_text = display ? describe(*display) : std::string(i18n::tr("EDID unreadable: OLED unknown")),
       .source_file = {},
       .display_height = display_height(h.screen.window())};
   // Vidéo > Général sans vidéo ouverte : la carte, sa tranche, les sorties son, comme en lecture.
-  fill_host_choices(choices, h.screen, h.paths, h.catalog, h.settings_path.parent_path());
+  fill_host_choices(choices, h.screen, h.paths, h.settings_path.parent_path());
   return choices;
 }
 
@@ -229,23 +228,19 @@ bool home_busy(const HomeScreen& h, const HomeView& view) {
   return scripted || view.dialog_open || h.ui.controls().toast(host_now_us()).has_value();
 }
 
-// L'écran des moteurs depuis l'accueil, ou l'assistant en entier pour « Relancer l'assistant »
-// (A24-24). L'assistant écrit play.toml : st.saved le relit, sans quoi
-// l'accueil réécrirait par-dessus ses réglages d'avant. Rend faux quand la fenêtre se ferme.
-bool home_engines(const HomeScreen& h, HomeState& st, bool wizard, LatestWriter& writer) {
+// L'assistant depuis l'accueil, pour « Relancer l'assistant » (A24-24). Il écrit play.toml : st.saved le
+// relit, sans quoi l'accueil réécrirait par-dessus ses réglages d'avant. Rend faux quand la fenêtre se ferme.
+bool home_wizard(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
   writer.flush();  // l'écran qui s'ouvre lit et écrit play.toml : la dernière écriture de l'accueil d'abord
   const EngineScreen screen{.screen = h.screen,
                             .ui = h.ui,
                             .options = h.options,
                             .paths = h.paths,
-                            .catalog = h.catalog,
                             .engines_path = paths::engine_settings(h.settings_path.parent_path()),
-                            .restart_wizard = wizard};
+                            .restart_wizard = true};
   auto shown = run_engine_screen(screen, st.engines, true, st.next_key, st.snapshot);
-  if (!shown) log_channel("app")->warn("écran des moteurs : {}", shown.error().detail);
-  if (wizard) {
-    if (auto reread = load_settings(h.settings_path)) st.saved = std::move(*reread);
-  }
+  if (!shown) log_channel("app")->warn("assistant : {}", shown.error().detail);
+  if (auto reread = load_settings(h.settings_path)) st.saved = std::move(*reread);
   return !shown || *shown;
 }
 
@@ -350,7 +345,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   PlaySettings from_file = st.saved;
   PlaySettings running = home_settings(h, st.saved);
   PlaySettings started = running;
-  const auto refresh = [&] { h.ui.set_settings(running, home_choices(h, st, running), &h.catalog); };
+  const auto refresh = [&] { h.ui.set_settings(running, home_choices(h, st, running), true); };
   refresh();
   h.ui.open_settings();
   const auto pick = std::make_shared<FilePick>();
@@ -423,13 +418,12 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                               keep_engine(h, st, use.id);
                               refresh();
                             },
-                            [&](const OpenEngineScreen& open) {
-                              if (open.wizard) save();  // l'assistant part des réglages à jour
-                              quit = !home_engines(h, st, open.wizard, writer);
-                              if (open.wizard) {  // et l'accueil repart de ce qu'il a écrit
-                                from_file = st.saved;
-                                started = running = home_settings(h, st.saved);
-                              }
+                            [&](const OpenWizard&) {
+                              save();  // l'assistant part des réglages à jour
+                              quit = !home_wizard(h, st, writer);
+                              // et l'accueil repart de ce qu'il a écrit
+                              from_file = st.saved;
+                              started = running = home_settings(h, st.saved);
                               refresh();
                             },
                             [&](const PlayFile& play) {

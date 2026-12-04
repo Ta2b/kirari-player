@@ -5,7 +5,6 @@
 #include <string>
 #include <utility>
 
-#include "app/play/engines/engine_install.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/player/player.h"
 #include "app/play/player/pumped_task.h"
@@ -57,14 +56,12 @@ PlaySettings rederived(const PlaySettings& settings, const Machine& machine, con
 // installé.
 CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const BackendLibrary* library,
                                  const std::optional<core::EngineId>& opened_for,
-                                 const core::Settings& engines, const EngineCatalog& catalog,
-                                 const PlayerPaths& paths) {
+                                 const core::Settings& engines, const PlayerPaths& paths) {
   const std::optional<core::EngineId> preferred =
       engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)];
-  const bool tensorrt =
-      library != nullptr && preferred == opened_for
-          ? engine_of_library(library->path()) == core::EngineId::TensorRt
-          : preferred == core::EngineId::TensorRt && tensorrt_backend_present(catalog, paths);
+  const bool tensorrt = library != nullptr && preferred == opened_for
+                            ? engine_of_library(library->path()) == core::EngineId::TensorRt
+                            : preferred == core::EngineId::TensorRt && tensorrt_backend_present(paths);
   return {.gpu = here.name,
           .display_height = display_height(window),
           .tensorrt = tensorrt,

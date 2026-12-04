@@ -1,6 +1,5 @@
 // Ce que le poste et l'écran de la fenêtre disent d'eux-mêmes : rafraîchissement et marge HDR
-// selon SDL, nom de l'écran (pour son EDID), GPU selon Vulkan, moteurs présents pour l'écran de
-// bienvenue.
+// selon SDL, nom de l'écran (pour son EDID), GPU selon Vulkan, moteurs présents pour l'assistant.
 #pragma once
 
 #include <algorithm>
@@ -11,7 +10,6 @@
 
 #include <SDL3/SDL_video.h>
 
-#include "app/play/engines/engine_install.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
 #include "app/play/screen/display_edid.h"
@@ -91,10 +89,9 @@ std::optional<DisplayFacts> window_display(SDL_Window* window, const DisplaySdl&
 // Rien : le système ne le dit pas (carte AMD ou Intel sous Windows, macOS), le retour de présentation reste.
 std::optional<bool> window_vrr_armed(SDL_Window* window, std::string_view connector);
 GpuFacts gpu_facts(const PlaceboScreen& screen);
-// Le backend TensorRT est-il là : téléchargé (engines.lock) ou à côté du lecteur ?
-bool tensorrt_backend_present(const EngineCatalog& catalog, const PlayerPaths& paths);
-// Les backends présents ou téléchargeables (catalog).
-EnginesHere engines_here(const PlayOptions& options, const PlayerPaths& paths, const EngineCatalog& catalog,
-                         std::string_view gpu_name);
+// Le backend TensorRT est-il à côté du lecteur ?
+bool tensorrt_backend_present(const PlayerPaths& paths);
+// Les backends présents.
+EnginesHere engines_here(const PlayerPaths& paths);
 
 }  // namespace kirari::app::play
