@@ -43,7 +43,6 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   s.stats.frames = true;
   s.stats.memory = true;
   s.grade_values.shadows = 0.55;
-  s.grade_values.area_rtx = 0.25;
   s.oled_black = OledBlack::On;
   s.final_scaler = FinalScaler::EwaLanczosSharp;
   s.deband = true;
@@ -59,7 +58,6 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   s.span_precision = PrecisionTier::Performance;
   s.rife_auto = true;
   s.span_order = SpanOrder::Before;
-  s.grade_values.highlights_rtx = 0.7;
   s.language_presets = {{"eng", ""}, {"", "fre"}};
   s.language_version = LanguageVersion::Custom;
   const auto back = parse_settings(format_settings(s));

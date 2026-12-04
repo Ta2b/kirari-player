@@ -319,16 +319,26 @@ TEST_CASE("une valeur fautive n'invalide que sa clé", "[settings][lenient]") {
   CHECK_FALSE(parse_settings_lenient("[video\nbroken").has_value());  // un TOML illisible reste refusé
 }
 
+TEST_CASE("les clés cachées du grade d'avant se relisent, ignorées", "[settings]") {
+  // colors.lights et colors.bright_areas n'avaient aucun écran : le grade garde ses valeurs par défaut.
+  const auto old =
+      parse_settings("version = 2\n[colors]\nlights = 0.2\nbright_areas = 0.9\ndeep_blacks = 0.4\n");
+  REQUIRE(old);
+  CHECK(old->grade_values.highlights_rtx == PlaySettings{}.grade_values.highlights_rtx);
+  CHECK(old->grade_values.area_rtx == PlaySettings{}.grade_values.area_rtx);
+  CHECK(old->grade_values.shadows == 0.4);
+}
+
 TEST_CASE("une langue fautive n'écarte que les préférences, grade compris", "[settings][lenient]") {
   const std::string text =
-      "version = 2\n[colors]\ngrade = true\ndeep_blacks = 0.42\nbright_areas = 0.31\n[languages]\n"
+      "version = 2\n[colors]\ngrade = true\ndeep_blacks = 0.42\nlut_contrast = 31\n[languages]\n"
       "own = \"fre\"\nversion = \"custom\"\n"
       "presets = [{ audio = \"pas une langue !\", subtitles = \"eng\" }]\n";
   std::vector<std::string> dropped;
   const auto lenient = parse_settings_lenient(text, &dropped);
   if (!lenient) UNSCOPED_INFO(lenient.error().detail);
   REQUIRE(lenient.has_value());
-  CHECK(lenient->grade_values.area_rtx == 0.31);
+  CHECK(lenient->look_contrast == 31);
   CHECK(lenient->grade_values.shadows == 0.42);
   CHECK(lenient->own_language == "fre");
   CHECK(dropped.size() == 1);

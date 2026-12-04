@@ -29,8 +29,6 @@ namespace kirari::app::play {
 std::vector<EngineBadge> engine_badges(const std::filesystem::path& cache_dir,
                                        std::span<const LoadedEngine> loaded);
 
-// Le multiplicateur en centièmes (250) écrit à la française : « 2,5 », « 3,75 », « 4 ».
-std::string auto_factor_text(int centi);
 // L'état du mode Rapide : sa cadence planifiée, à part de la cadence affichée, puis la limite GPU, l'écart de
 // service, la pression et les images perdues.
 std::string free_status_text(const core::FreeInfo& info);
