@@ -62,7 +62,8 @@ TEST_CASE("Génériques : l'opening joué tard dans un épisode se retrouve dans
 
   ThemePair pair = compare_episodes(first, second);
   CHECK_FALSE(pair.first.opening);  // les fenêtres de début seules ne le voient pas
-  REQUIRE(complete_from_middles(pair, first, first_middle, second, second_middle));
+  REQUIRE(complete_from_middle(pair, first, second, first_middle, true));
+  CHECK_FALSE(complete_from_middle(pair, first, second, second_middle, false));
   REQUIRE(pair.first.opening);
   REQUIRE(pair.second.opening);
   CHECK(std::abs(static_cast<double>(pair.first.opening->start_us) / kSecondUs - (360.0 + 40.0)) < 2.0);

@@ -64,21 +64,41 @@ bool complete(const EpisodeThemes& themes) {
 
 std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
                                                   const std::filesystem::path& neighbour) {
-  auto mine = read_episode_audio(file_, stop, &late_frames_);
-  if (!mine) {
-    log_channel("app")->info("génériques : {}", mine.error().detail);
+  // Dans l'ordre où le spectateur en a besoin : les débuts d'abord, l'opening dit dès qu'il est trouvé
+  // (publish) ; le milieu de cet épisode seulement s'il manque (opening joué tard) ; puis les fins ; le
+  // milieu du voisin en dernier. Komi-san 01 : l'opening en un peu plus d'une minute au lieu de trois.
+  const auto failed = [&](const Refusal& why, const std::filesystem::path& file) {
+    log_channel("app")->info("génériques : {} ({})", why.detail, core::to_utf8(file.filename()));
     return std::nullopt;
-  }
+  };
+  auto mine = read_episode_head(file_, stop, &late_frames_);
+  if (!mine) return failed(mine.error(), file_);
+  auto theirs = read_episode_head(neighbour, stop, &late_frames_);
+  if (!theirs) return failed(theirs.error(), neighbour);
+  ThemePair pair;
+  compare_heads(pair, *mine, *theirs, stop);
+  std::optional<audio::Fingerprint> my_middle;
+  const auto read_my_middle = [&] {
+    if (my_middle) return true;
+    auto read = read_episode_middle(file_, *mine, stop, &late_frames_);
+    if (read) my_middle = std::move(*read);
+    return my_middle.has_value();
+  };
+  if (!pair.first.opening && !stop.stop_requested() && read_my_middle())
+    complete_from_middle(pair, *mine, *theirs, *my_middle, true, stop);
+  publish(pair.first);
+  if (auto tail = read_episode_tail(file_, *mine, stop, &late_frames_); !tail)
+    return failed(tail.error(), file_);
   mine_ = *mine;
-  auto theirs = read_episode_audio(neighbour, stop, &late_frames_);
-  if (!theirs) {
-    log_channel("app")->info("génériques : {} ({})", theirs.error().detail,
-                             core::to_utf8(neighbour.filename()));
-    return std::nullopt;
+  if (auto tail = read_episode_tail(neighbour, *theirs, stop, &late_frames_); !tail)
+    return failed(tail.error(), neighbour);
+  compare_tails(pair, *mine, *theirs, stop);
+  if (!pair.first.ending && !stop.stop_requested() && read_my_middle())
+    complete_from_middle(pair, *mine, *theirs, *my_middle, true, stop);
+  if ((!pair.first.opening || !pair.first.ending) && !stop.stop_requested()) {
+    if (auto their_middle = read_episode_middle(neighbour, *theirs, stop, &late_frames_))
+      complete_from_middle(pair, *mine, *theirs, *their_middle, false, stop);
   }
-  ThemePair pair = compare_episodes(*mine, *theirs, stop);
-  if (!stop.stop_requested() && (!pair.first.opening || !pair.first.ending))
-    search_middles(stop, neighbour, *mine, *theirs, pair);
   if (stop.stop_requested()) return std::nullopt;
   log_channel("app")->info("génériques comparés à {} : opening {}, ending {}",
                            core::to_utf8(neighbour.filename()), span_text(pair.first.opening),
@@ -88,20 +108,12 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   return pair.first;
 }
 
-// Un générique hors des fenêtres de début et de fin : l'opening joué tard d'un premier épisode. Seulement
-// quand la comparaison des fenêtres n'a pas tout trouvé : relire les milieux coûte une lecture de plus.
-void ThemeFinder::search_middles(const std::stop_token& stop, const std::filesystem::path& neighbour,
-                                 const EpisodeAudio& mine, const EpisodeAudio& theirs, ThemePair& pair) {
-  auto my_middle = read_episode_middle(file_, mine, stop, &late_frames_);
-  auto their_middle = my_middle ? read_episode_middle(neighbour, theirs, stop, &late_frames_) : my_middle;
-  if (!my_middle || !their_middle) {
-    const Refusal& why = my_middle ? their_middle.error() : my_middle.error();
-    log_channel("app")->info("génériques, milieu des épisodes : {}", why.detail);
-    return;
-  }
-  if (complete_from_middles(pair, mine, *my_middle, theirs, *their_middle, stop))
-    log_channel("app")->info("génériques trouvés au milieu d'un épisode : opening {}, ending {}",
-                             span_text(pair.first.opening), span_text(pair.first.ending));
+void ThemeFinder::publish(const EpisodeThemes& themes) {
+  if (!themes.opening && !themes.ending) return;
+  log_channel("app")->info("génériques déjà trouvés : opening {}, ending {}", span_text(themes.opening),
+                           span_text(themes.ending));
+  const std::scoped_lock lock(mutex_);
+  found_ = themes;
 }
 
 // --- En ligne, pour ce qui manque ---
