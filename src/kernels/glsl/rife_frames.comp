@@ -1,7 +1,8 @@
 #version 450
 // Plans 0 à 5 de l'entrée de RIFE depuis deux images RGB déjà ingérées (gpu/kernel_ops.h,
 // rife_input) : a puis b dans la fenêtre de rife_geometry, le noir de studio de la chaîne
-// autour. Les plans 6 à 10 viennent de rife_constants.comp.
+// autour, ou le pixel le plus proche de l'image (replicate : l'entrée de la paire de GMFSS, gmfss_frames).
+// Les plans 6 à 10 viennent de rife_constants.comp.
 // Référence : kernels/ref/rife.cpp (rife_input) ; même calcul que rife_kernels.cu (rife_input).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
@@ -20,6 +21,7 @@ layout(push_constant) uniform Push {
   uint left;
   uint top;
   float black;  // noir de studio en RGB
+  uint replicate;  // 1 : le bord recopie le pixel le plus proche de l'image, sans noir
 } pc;
 
 void main() {
@@ -31,6 +33,12 @@ void main() {
   bool inside = x >= pc.left && y >= pc.top && x - pc.left < pc.width && y - pc.top < pc.height;
   uint source_plane = pc.width * pc.height;
   uint j = inside ? (y - pc.top) * pc.width + (x - pc.left) : 0u;
+  if (pc.replicate != 0u) {
+    uint sx = uint(clamp(int(x) - int(pc.left), 0, int(pc.width) - 1));
+    uint sy = uint(clamp(int(y) - int(pc.top), 0, int(pc.height) - 1));
+    j = sy * pc.width + sx;
+    inside = true;
+  }
   for (uint c = 0u; c < 3u; ++c) {
     input_planes.v[c * plane + i] = inside ? a.v[c * source_plane + j] : KIRARI_TENSOR(pc.black);
     input_planes.v[(3u + c) * plane + i] = inside ? b.v[c * source_plane + j] : KIRARI_TENSOR(pc.black);

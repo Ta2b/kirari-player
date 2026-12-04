@@ -22,7 +22,7 @@ std::expected<BackendQueue, Refusal> BackendQueue::create(VkContext& context, bo
     auto timeline = TimelineSemaphore::create(context, 0);
     if (!timeline) return std::unexpected(timeline.error());
     std::size_t file = 0;
-    // La paire de GMFSS (TensorRT seulement) partagerait la file de l'interpolation.
+    // La paire de GMFSS partage la file de l'interpolation.
     if ((lane == lane_index(Lane::Interpolate) || lane == lane_index(Lane::Pair)) && files >= 2) file = 1;
     if (lane == lane_index(Lane::Measure) && files >= 3) file = 2;
     states.push_back(LaneState{.timeline = std::move(*timeline), .file = file});

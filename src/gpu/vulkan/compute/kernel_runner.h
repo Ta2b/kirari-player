@@ -83,9 +83,20 @@ class KernelRunner {
   // Extensions de la tranche verticale (gpu/kernel_ops.h), sur des tenseurs RGB déjà ingérés.
   //
   // Plans 0 à 5 de l'entrée de RIFE : a et b (w × h) dans la fenêtre de rife_geometry(w, h) de
-  // input (planes plans : 11 pour RIFE, dont les plans 6 à 10 restent à rife_constants), black autour.
+  // input (planes plans : 11 pour RIFE, dont les plans 6 à 10 restent à rife_constants), black autour, ou
+  // le pixel le plus proche de l'image si replicate (l'entrée de la paire de GMFSS).
   Done rife_frames(Recorder& recorder, const TensorView& a, const TensorView& b, const TensorView& input,
-                   float black, std::uint32_t planes = kernels::kRifeInputChannels);
+                   float black, std::uint32_t planes = kernels::kRifeInputChannels, bool replicate = false);
+  // GMFSS Fortuna Union (kernels_gmfss.cpp, kernels/spec/gmfss.h). Le softmax splatting de source par motion
+  // (3 plans fx, fy, z de même taille, pour t = 1) à l'instant s de [0, 1], dans out (les plans de source,
+  // une tranche d'un tenseur plus grand possible) : sums (au moins splat_sums_bytes) remis à zéro, les sommes
+  // atomiques, puis la normalisation. s est un mot de paramètre.
+  Done soft_splat(Recorder& recorder, const TensorView& source, const TensorView& motion, float s,
+                  const TensorView& out, const BufferView& sums);
+  // L'entrée « time » de la fusion : chaque élément de time à t de [0, 1], mot de paramètre.
+  Done gmfss_time(Recorder& recorder, const TensorView& time, float t);
+  // Octets des sommes de soft_splat pour une source de planes plans w × h : ses plans et les poids, en float.
+  static VkDeviceSize splat_sums_bytes(std::uint32_t width, std::uint32_t height, std::uint32_t planes);
   // Écarts de luma BT.709 tirée du RGB par bloc 32 × 32 : sums reçoit la somme de chaque bloc
   // (block_count float), worst[0] le pire bloc en 1/256 de niveau (levels pas entre noir et
   // blanc), remis à zéro à chaque exécution.
