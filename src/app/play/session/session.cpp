@@ -521,8 +521,7 @@ bool Session::refresh_osd(std::int64_t host_now) {
 
 std::expected<std::optional<PresentRecord>, Refusal> Session::tick(std::int64_t host_now, const UiFrame& ui) {
   if (auto lost = screen_.device_lost()) return std::unexpected(std::move(*lost));  // relance, pas de gel
-  fresh_ = std::exchange(stepped_, false);
-  last_tick_us_ = host_now;
+  begin_tick(host_now, ui.input_at_us);
   retry_pending(host_now);
   measure_latency(host_now);
   retire_written();
@@ -595,10 +594,23 @@ std::expected<std::optional<PresentRecord>, Refusal> Session::tick(std::int64_t 
                            .target_us = timing->target_us,
                            .visible_us = timing->visible_us,
                            .vsync_k = timing->vsync_k,
-                           .level = std::string(name(timing->level))};
+                           .level = std::string(name(timing->level)),
+                           .input_us = input_shown(timing->present_us)};
   }
   check_end(host_now);
   return record;
+}
+
+// Le début d'un tour : l'image avancée par un pas, l'heure du tour, et l'entrée la plus ancienne que montre
+// une recomposition, gardée jusqu'à la présentation qui la montre.
+void Session::begin_tick(std::int64_t host_now, std::int64_t input_at_us) {
+  fresh_ = std::exchange(stepped_, false);
+  last_tick_us_ = host_now;
+  if (input_at_us > 0 && (input_at_us_ == 0 || input_at_us < input_at_us_)) input_at_us_ = input_at_us;
+}
+
+std::int64_t Session::input_shown(std::int64_t present_us) {
+  return input_at_us_ > 0 ? present_us - std::exchange(input_at_us_, 0) : 0;
 }
 
 std::int64_t Session::floor_step_us_now(std::int64_t host_now) const {

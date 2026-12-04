@@ -9,16 +9,17 @@
 namespace kirari::app::play {
 
 TEST_CASE("Option --stats : l'en-tête nomme chaque colonne écrite, dans l'ordre", "[app][stats]") {
-  const PresentRecord record{.seq = 7, .host_us = 1000, .why = "i", .display_gpu_us = 42};
+  const PresentRecord record{.seq = 7, .host_us = 1000, .why = "i", .display_gpu_us = 42, .input_us = 9};
   const std::string header = stats_header();
   const std::string line = stats_line(record);
   const auto tabs = [](const std::string& text) { return std::count(text.begin(), text.end(), '\t'); };
   CHECK(tabs(header) == kStatsColumns - 1);
   CHECK(tabs(line) == kStatsColumns - 1);
   CHECK(header.starts_with("seq\thost_us\t"));
-  CHECK(header.ends_with("display_gpu_us\tpresent_id\tfeedback_id\ttarget_us\tvisible_us\tvsync_k\tlevel\n"));
+  CHECK(header.ends_with(
+      "display_gpu_us\tpresent_id\tfeedback_id\ttarget_us\tvisible_us\tvsync_k\tlevel\tinput_us\n"));
   CHECK(line.starts_with("7\t1000\t"));
-  CHECK(line.ends_with("\t42\t0\t0\t0\t0\t-1\topen\n"));
+  CHECK(line.ends_with("\t42\t0\t0\t0\t0\t-1\topen\t9\n"));
 }
 
 TEST_CASE("B32-04 : --stats s'écrit sur le fil d'écriture, toutes les lignes, dans l'ordre", "[app][stats]") {
