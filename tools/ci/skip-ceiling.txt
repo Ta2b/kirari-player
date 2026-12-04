@@ -2,10 +2,12 @@
 # modèles : NVDEC (5), Vulkan Video (1), découpe des modèles du catalogue (3), runtimes du fabricant (1).
 # L'interop de mémoire exportée (2) est retirée (C14, A45-10). Novembre 2026 : GMFSS et GMFlow natifs, sans les
 # graphes exportés de GMFSS union (3 : la fusion, #902 ; la paire, #923 ; le squelette de GMFlow, #930, qui lit
-# aussi l'attention et le MLP de GMFlow natif dans la paire), d'où 13. Le relever demande une raison.
-lavapipe 13
-asan-ubsan 13
-tsan 13
+# aussi l'attention et le MLP de GMFlow natif dans la paire), d'où 13. Décembre 2026 : GMFSS sous Vulkan, la paire et
+la fusion abaissées sans refus (2, net_gmfss_test.cpp, sans les mêmes graphes) ; les runtimes du fabricant ne
+sautent plus (1) : 14. Le relever demande une raison.
+lavapipe 14
+asan-ubsan 14
+tsan 14
 tsan-pr 0
 # Le rejeu du corpus de fuzz sous ASan, sur chaque pull request : aucun saut.
 asan-fuzz 0
