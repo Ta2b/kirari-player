@@ -271,8 +271,6 @@ std::vector<Entry> make_schema() {
       value("colors", "deep_blacks", A::Live, field(&P::grade_values, &G::shadows), 2),
       value("colors", "lut_contrast", A::Live, field(&P::look_contrast)),
       value("colors", "lut_highlights", A::Live, field(&P::look_highlight)),
-      value("colors", "lights", A::Live, field(&P::grade_values, &G::highlights_rtx), 2),
-      value("colors", "bright_areas", A::Live, field(&P::grade_values, &G::area_rtx), 2),
       // Agrandissement
       value("upscaling", "enabled", A::Reload, field(&C::upscale)),
       value("upscaling", "model", A::Reload, field(&C::model)),
