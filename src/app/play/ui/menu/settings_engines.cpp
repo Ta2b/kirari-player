@@ -18,7 +18,6 @@
 
 namespace kirari::app::play {
 
-using panel::kAccent;
 using panel::kNote;
 using panel::kWarn;
 using panel::note;
@@ -186,7 +185,7 @@ void engines_advanced(const SettingsChoices& choices, std::string& engines_dir, 
     for (const EngineBadge& engine : choices.engines) {
       // L'état d'abord, sur sa ligne ; le nom, long, passe à la ligne sans déborder ni cacher l'état
       // (B23-11).
-      ImGui::PushStyleColor(ImGuiCol_Text, engine.loaded ? kAccent : kNote);
+      ImGui::PushStyleColor(ImGuiCol_Text, engine.loaded ? theme::accent() : kNote);
       ImGui::TextUnformatted(engine.loaded ? i18n::tr("Loaded") : i18n::tr("Cached"));
       ImGui::PopStyleColor();
       panel::wrapped(engine.name.c_str());

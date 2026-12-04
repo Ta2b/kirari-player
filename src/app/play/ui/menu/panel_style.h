@@ -20,7 +20,6 @@ using play::french_spaces;
 
 // --- Couleurs et texte ---
 
-inline constexpr ImVec4 kAccent = theme::kAccent;
 inline constexpr ImVec4 kNote = theme::kTextSecondary;  // un état, pas un réglage
 inline constexpr ImVec4 kWarn{1.0F, 0.76F, 0.40F, 1.0F};
 inline constexpr ImVec4 kTitle{0.86F, 0.90F, 1.0F, 1.0F};  // titres des encadrés
