@@ -1,17 +1,14 @@
 #include "gpu/vulkan/backend/tune/autotune.h"
 
 #include <algorithm>
-#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <format>
-#include <fstream>
 #include <functional>
 #include <optional>
 #include <ranges>
 #include <span>
-#include <sstream>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -132,46 +129,6 @@ constexpr double kNoiseTieCap = 0.10;
 // Écart type relatif au-delà duquel une mesure se reprend.
 constexpr double kNoisy = 0.10;
 
-// --- Cache texte et tables pré-réglées ---
-
-std::string tuning_text(const KernelChoice& c) {
-  std::string out;
-  for (const std::uint32_t t : c.tuning) out += std::format("{}{}", out.empty() ? "" : ",", t);
-  return out;
-}
-
-// L'inverse de tuning_text ; une valeur illisible : rien.
-std::optional<std::vector<std::uint32_t>> tuning_of(std::string_view text) {
-  std::vector<std::uint32_t> out;
-  if (text.empty()) return out;
-  for (const auto part : std::views::split(text, ',')) {
-    const std::string_view item(part.begin(), part.end());
-    std::uint32_t v = 0;
-    const auto [ptr, ec] = std::from_chars(item.data(), item.data() + item.size(), v);
-    if (ec != std::errc{} || ptr != item.data() + item.size()) return std::nullopt;
-    out.push_back(v);
-  }
-  return out;
-}
-
-// Le choix que la table pré-réglée de la famille (et du pilote, si elle en nomme un) donne à cette signature,
-// s'il est parmi les candidats.
-std::optional<KernelChoice> preset_choice(std::span<const PresetTable> presets, const DeviceProfile& profile,
-                                          std::uint64_t signature, std::span<const KernelChoice> candidates) {
-  for (const PresetTable& table : presets) {
-    if (table.family != profile.family) continue;
-    if (table.driver && *table.driver != profile.driver) continue;
-    for (const PresetEntry& e : table.entries) {
-      if (e.signature != signature) continue;
-      auto tuning = tuning_of(e.tuning);
-      if (!tuning) continue;
-      KernelChoice c{.variant = std::string(e.variant), .tuning = std::move(*tuning)};
-      if (std::ranges::find(candidates, c) != candidates.end()) return c;
-    }
-  }
-  return std::nullopt;
-}
-
 }  // namespace
 
 // --- Entrées de mesure et signature d'une couche ---
@@ -218,7 +175,7 @@ std::uint64_t layer_signature(const lower::Graph& graph, std::size_t node) {
   return s.value();
 }
 
-// --- Cache de l'autotuner ---
+// --- Tables pré-réglées ---
 
 Autotuner::Autotuner(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines,
                      DeviceProfile profile, std::filesystem::path cache_file, TunerOptions options,
@@ -229,45 +186,11 @@ Autotuner::Autotuner(VkContext& context, MemoryAllocator& memory, PipelineCache&
       profile_(std::move(profile)),
       cache_file_(std::move(cache_file)),
       options_(options),
-      presets_(presets),
+      tables_(select_presets(presets, profile_.family, profile_.driver, candidate_set(profile_.target),
+                             kLoweringVersion)),
       period_ns_(timestamp_period(context)) {
+  decisions_ = tables_.ignored;
   load_cache();
-}
-
-void Autotuner::read_cache(std::map<std::string, Remembered>& into) const {
-  if (cache_file_.empty()) return;
-  std::ifstream in(cache_file_);
-  std::string line;
-  while (std::getline(in, line)) {
-    const std::size_t a = line.find('\t');
-    const std::size_t b = a == std::string::npos ? a : line.find('\t', a + 1);
-    if (b == std::string::npos) continue;  // ligne abîmée : ignorée, elle se remesurera
-    // Quatrième colonne, la version du pilote ; absente des caches plus anciens : revérifiée.
-    const std::size_t c = line.find('\t', b + 1);
-    auto tuning = tuning_of(std::string_view(line).substr(b + 1, c == std::string::npos ? c : c - b - 1));
-    if (tuning) {
-      into.try_emplace(
-          line.substr(0, a),
-          Remembered{.choice = {.variant = line.substr(a + 1, b - a - 1), .tuning = std::move(*tuning)},
-                     .driver = c == std::string::npos ? std::string() : line.substr(c + 1)});
-    }
-  }
-}
-
-std::expected<void, Refusal> Autotuner::save() const {
-  if (cache_file_.empty()) return {};
-  // Par write_file : nom de travail propre à cet écrivain, puis renommage.
-  // Les mesures qu'un autre processus (le lecteur, un export) a écrites depuis la lecture sont
-  // gardées : les nôtres priment, les siennes s'ajoutent.
-  std::map<std::string, Remembered> merged = cache_;
-  read_cache(merged);
-  std::ostringstream text;
-  for (const auto& [key, entry] : merged) {
-    text << key << '\t' << entry.choice.variant << '\t' << tuning_text(entry.choice) << '\t' << entry.driver
-         << '\n';
-  }
-  const std::string bytes = text.str();
-  return write_file(cache_file_, std::as_bytes(std::span(bytes)));
 }
 
 // --- Choix d'une couche ---
@@ -312,7 +235,6 @@ std::string candidate_set(const Target& target) {
   return std::format("{}{}", kCandidateSet, target.matrix_m8 ? "m8" : "");
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph, std::size_t node,
                                                        std::span<const KernelChoice> candidates,
                                                        std::string_view scope, const std::stop_token& stop) {
@@ -322,57 +244,78 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   if (candidates.empty()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "aucun candidat"});
   if (candidates.size() == 1) return candidates.front();
   const std::uint64_t signature = layer_signature(graph, node);
-  const auto known = [&](const KernelChoice& c) {
-    return std::ranges::find(candidates, c) != candidates.end();
-  };
   // La carte et le nom du pilote, pas sa version : une mise à jour du pilote ne remesure rien. La
   // version des candidats : une entrée tranchée avant l'ajout d'une variante est remesurée.
   const std::string key = std::format("{}|{}|{:016x}|{}{}", profile_.stable_key, scope, signature,
                                       candidate_set(profile_.target), options_.strict ? "|strict" : "");
-  std::optional<KernelChoice> remembered;
-  if (const auto found = cache_.find(key); found != cache_.end() && known(found->second.choice)) {
-    if (found->second.driver == profile_.driver_build) {
-      ++cached_;
-      if (low_precision(found->second.choice))
-        reduced_.push_back({.node = node, .variant = found->second.choice.variant});
-      return found->second.choice;
+  if (auto hit = from_cache(graph, node, key, candidates)) return *hit;
+  // La table de la famille : ses rangs, dans l'ordre, jusqu'au premier dont la sortie concorde. Sous
+  // l'autotuner entier, son premier rang seul, jamais à précision réduite : celui-là se mesure (A45-01).
+  // Sans mesure, un rang à précision réduite se reprend : relevé sur la famille même, il n'y est en tête que
+  // s'il y battait les sommes en float de plus que kPrecisionTie, et la porte de bout en bout juge sa perte.
+  const bool full = options_.mode == TuneMode::Full;
+  if (tables_.own != nullptr) {
+    std::vector<KernelChoice> ranks = ranked_choices(*tables_.own, signature, candidates);
+    if (full && ranks.size() > 1) ranks.resize(1);
+    if (auto chosen = from_ranks(graph, node, ranks, candidates, !full)) {
+      ++from_table_;
+      return *chosen;
     }
-    remembered = found->second.choice;
   }
-  if (!remembered) remembered = preset_choice(presets_, profile_, signature, candidates);
-  // Tranché sous une autre version du pilote, ou lu dans la table : sa sortie, pas son temps, se
-  // revérifie. Discordante, le nœud se remesure. Un choix à précision réduite se remesure toujours : il ne
-  // vaut que par son gain de temps (kPrecisionTie), que rien ne garantit sous un autre pilote ni sur une
-  // autre carte de la famille (A45-01).
-  if (remembered && low_precision(*remembered)) remembered.reset();
-  if (remembered) {
-    // Un choix qui ne s'exécute plus (pilote changé, limite dépassée) est discordant : on remesure.
-    const auto same = agrees_with_direct(graph, node, *remembered, candidates);
-    if (same && *same) {
-      ++cached_;
-      ++reverified_;
-      cache_[key] = {.choice = *remembered, .driver = profile_.driver_build};
-      return *remembered;
+  if (full) return measure_candidates(graph, node, candidates, key, stop);
+  // La table voisine, déduite d'une autre famille : ses rangs à précision réduite ne se reprennent pas sans
+  // mesure. En liste courte, ses rangs se mesurent, avec le noyau direct, référence des sorties.
+  if (tables_.neighbour != nullptr) {
+    std::vector<KernelChoice> ranks = ranked_choices(*tables_.neighbour, signature, candidates);
+    if (options_.mode == TuneMode::ShortList && !ranks.empty()) {
+      const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
+      if (direct != candidates.end() && !std::ranges::contains(ranks, *direct))
+        ranks.insert(ranks.begin(), *direct);
+      return measure_candidates(graph, node, ranks, key, stop);
     }
-    ++rejected_;
+    if (auto chosen = from_ranks(graph, node, ranks, candidates, false)) {
+      ++from_neighbour_;
+      return *chosen;
+    }
   }
-  // Le noyau direct d'abord : sa sortie sert de référence aux autres variantes. Chaque candidat
-  // est sondé (échauffement de la mesure, sinon la carte reste à basse fréquence et c64_wino était élagué) et
-  // comparé ; seuls ceux à moins de keep_within fois le meilleur sondage sont mesurés en entier.
+  return default_choice(graph, node, candidates);
+}
+
+namespace {
+
+// Les rangs d'une couche mesurée pour le cache : le choix d'abord, puis les autres par temps croissant, au
+// plus kPresetRanks, chacun « variante/réglages/temps rapporté au plus rapide ».
+std::string ranking_text(const KernelChoice& chosen, std::vector<std::pair<KernelChoice, double>> times) {
+  if (times.empty()) return std::format("{}/{}/1.000", chosen.variant, tuning_text(chosen));
+  std::ranges::stable_sort(times, {}, &std::pair<KernelChoice, double>::second);
+  std::ranges::stable_partition(times, [&](const auto& t) { return t.first == chosen; });
+  const double fastest = std::ranges::min(times, {}, &std::pair<KernelChoice, double>::second).second;
+  std::string out;
+  for (std::size_t i = 0; i < std::min(times.size(), kPresetRanks); ++i) {
+    const auto& [choice, us] = times[i];
+    out += std::format("{}{}/{}/{:.3f}", out.empty() ? "" : ";", choice.variant, tuning_text(choice),
+                       fastest > 0.0 ? us / fastest : 1.0);
+  }
+  return out;
+}
+
+}  // namespace
+
+// Le noyau direct d'abord : sa sortie sert de référence aux autres variantes. Chaque candidat est sondé
+// (échauffement de la mesure, sinon la carte reste à basse fréquence et c64_wino était élagué) et comparé.
+std::expected<std::vector<Measured>, Refusal> Autotuner::probe_candidates(
+    const lower::Graph& graph, std::size_t node, std::span<const KernelChoice> candidates,
+    const std::stop_token& stop) {
   std::vector<KernelChoice> order(candidates.begin(), candidates.end());
   std::ranges::stable_partition(order, [](const KernelChoice& c) { return c.variant == "direct"; });
-  struct Probe {
-    KernelChoice choice;
-    double us = 0.0;
-  };
-  std::vector<Probe> probes;
+  std::vector<Measured> probes;
   std::optional<Refusal> last_error;
   std::optional<std::vector<float>> reference;
   bool direct_reference = false;  // la référence vient du noyau direct, pas d'une variante seule
   const TunerOptions probe{.warmup = options_.warmup, .passes = 1, .repeats = 1};
   for (const KernelChoice& c : order) {
     if (stop.stop_requested()) return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner arrêté"});
-    auto m = measure_with(graph, node, c, probe);
+    auto m = timed(graph, node, c, probe);
     if (!m) {
       last_error = m.error();
       continue;
@@ -387,7 +330,8 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
                   std::format("{} {} : sortie discordante du noyau direct", c.variant, tuning_text(c))};
       continue;
     }
-    probes.push_back({.choice = c, .us = m->median_us});
+    m->output.clear();
+    probes.push_back(std::move(*m));
   }
   if (probes.empty()) {
     return std::unexpected(last_error.value_or(Refusal{RefusalCode::InputMismatch, "aucun candidat mesuré"}));
@@ -401,22 +345,39 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
                             last_error ? last_error->detail : std::string("?"), probes.front().choice.variant,
                             tuning_text(probes.front().choice))});
   }
+  return probes;
+}
+
+// Seuls les candidats sondés à moins de keep_within fois le meilleur sondage sont mesurés en entier.
+std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::Graph& graph,
+                                                                   std::size_t node,
+                                                                   std::span<const KernelChoice> candidates,
+                                                                   const std::string& key,
+                                                                   const std::stop_token& stop) {
+  auto probed = probe_candidates(graph, node, candidates, stop);
+  if (!probed) return std::unexpected(probed.error());
+  const std::vector<Measured>& probes = *probed;
   if (probes.size() == 1) {  // un seul candidat concordant : rien à départager
+    const KernelChoice& only = probes.front().choice;
     ++measured_;
     decisions_.push_back(std::format("nœud {} ({}) : {} {}, seul concordant", node, graph.nodes[node].name,
-                                     probes.front().choice.variant, tuning_text(probes.front().choice)));
-    cache_[key] = {.choice = probes.front().choice, .driver = profile_.driver_build};
-    return probes.front().choice;
+                                     only.variant, tuning_text(only)));
+    cache_[key] = {.choice = only,
+                   .driver = profile_.driver_build,
+                   .lowering = kLoweringVersion,
+                   .ranking = ranking_text(only, {})};
+    return only;
   }
-  const double fastest = std::ranges::min(probes, {}, &Probe::us).us;
+  const double fastest = std::ranges::min(probes, {}, &Measured::median_us).median_us;
   std::vector<Measured> measured;
-  for (const Probe& p : probes) {
-    if (p.us > options_.keep_within * fastest) {
+  std::optional<Refusal> last_error;
+  for (const Measured& p : probes) {
+    if (p.median_us > options_.keep_within * fastest) {
       ++pruned_;
       continue;
     }
     if (stop.stop_requested()) return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner arrêté"});
-    auto m = measure(graph, node, p.choice);
+    auto m = timed(graph, node, p.choice, options_);
     if (!m) {
       last_error = m.error();
       continue;
@@ -425,6 +386,8 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   }
   if (!remeasure_noisy(graph, node, measured, stop))
     return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner arrêté"});
+  std::vector<std::pair<KernelChoice, double>> times;
+  for (const Measured& m : measured) times.emplace_back(m.choice, m.median_us);
   // À vitesse proche (moins de 5 %, ou de deux écarts types du plus rapide, au plus 10 %), la variante aux
   // sommes en float l'emporte sur celle à précision réduite : la précision ne coûte alors rien, et un écart
   // de bruit ne tranche pas.
@@ -443,7 +406,10 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
                         .chosen_us = best->median_us,
                         .full_precision_us = full_precision_us});
   }
-  cache_[key] = {.choice = best->choice, .driver = profile_.driver_build};
+  cache_[key] = {.choice = best->choice,
+                 .driver = profile_.driver_build,
+                 .lowering = kLoweringVersion,
+                 .ranking = ranking_text(best->choice, std::move(times))};
   return best->choice;
 }
 
@@ -456,7 +422,7 @@ bool Autotuner::remeasure_noisy(const lower::Graph& graph, std::size_t node, std
       .warmup = options_.warmup, .passes = options_.passes * 2, .repeats = options_.repeats};
   for (Measured& m : measured) {
     if (stop.stop_requested()) return false;
-    if (auto again = measure_with(graph, node, m.choice, longer)) m = std::move(*again);
+    if (auto again = timed(graph, node, m.choice, longer)) m = std::move(*again);
   }
   return true;
 }
@@ -504,7 +470,13 @@ std::expected<const Buffer*, Refusal> Autotuner::pattern(lower::DataType type) {
 
 std::expected<Measured, Refusal> Autotuner::measure(const lower::Graph& graph, std::size_t node,
                                                     const KernelChoice& choice) {
-  return measure_with(graph, node, choice, options_);
+  return timed(graph, node, choice, options_);
+}
+
+std::expected<Measured, Refusal> Autotuner::timed(const lower::Graph& graph, std::size_t node,
+                                                  const KernelChoice& choice, const TunerOptions& options) {
+  ++timings_;
+  return measure_with(graph, node, choice, options);
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
