@@ -46,8 +46,9 @@ struct SpanVariantCaps {
 std::vector<SpanVariantKind> span_variant_order(PrecisionTier tier, const SpanVariantCaps& caps);
 
 // Le paquet du SPAN natif de span dans dir (kind : Fp16Native, ou Fp32Native pour les sommes f32), écrit
-// depuis l'ONNX s'il manque ou ne se lit plus (écriture atomique). Refus : modèle qui n'est pas un SPAN
-// d'AnimeJaNai, ONNX illisible, disque.
+// depuis l'ONNX s'il manque ou ne se lit plus (écriture atomique). ArtCNN (span_native_model faux) : en
+// Fp16Native seulement, la copie « .artcnn » de l'ONNX que le backend calcule par ses noyaux
+// (nets/artcnn). Refus : ONNX illisible, disque, Fp32Native pour ArtCNN.
 std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const std::filesystem::path& span,
                                                    const std::filesystem::path& dir);
 

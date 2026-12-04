@@ -389,9 +389,11 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
 
 SpanVariantCaps span_loading_caps(const Player& p, const gpu::BackendCaps& caps, const ModelChoice& model,
                                   WorkSize work) {
-  // Le SPAN natif ne quantifie rien : une source HDR ne l'exclut pas.
+  // Le SPAN natif ne quantifie rien : une source HDR ne l'exclut pas. ArtCNN natif sur tout le backend
+  // TensorRT (Turing et après, jugé au chargement), le SPAN natif sur les cartes de ses noyaux.
+  const bool artcnn = !span_native_model(model.path);
   const bool native = even_dimensions(work.width, work.height) && p.options.span_native &&
-                      caps.span_fp16_cutlass && span_native_model(model.path);
+                      (artcnn ? caps.name == "tensorrt" : caps.span_fp16_cutlass);
   if (p.options.span_native && !native && caps.name == "tensorrt")
     log_channel("app")->info("SPAN natif : pas sur ce moteur, cette carte ou ce modèle, TensorRT FP16");
   // L'INT8 sous Vulkan seulement : le CUDA natif va déjà plus vite en FP16 (docs/moteurs.md).

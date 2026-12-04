@@ -20,6 +20,7 @@
 #include "gpu/gmfss_trials.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
+#include "gpu/nvidia/nets/artcnn/engine.h"
 #include "gpu/nvidia/nets/drba/engine.h"
 #include "gpu/nvidia/nets/drba/guard.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
@@ -505,10 +506,14 @@ std::expected<void, Refusal> TensorRtBackend::check_plan_source(const TrtEngine&
   return check_imported_full_plan(engine, *source, shapes);
 }
 
-std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, const ShapeSet& shapes,
-                                                        Progress& progress) {
+// Les modèles qui ne passent pas par une construction trtexec simple : paquets natifs (SPAN, ArtCNN) et
+// manifestes des réseaux coupés en morceaux ; rien pour un ONNX ordinaire.
+std::optional<std::expected<Artifact, Refusal>> TensorRtBackend::build_special(const ModelSpec& model,
+                                                                               const ShapeSet& shapes,
+                                                                               Progress& progress) {
   // Une variante du SPAN en paquet de poids FP8 : pas de trtexec, les noyaux CUTLASS la lisent telle quelle.
   if (is_span_fp8_package(model.onnx_path)) return build_span_fp8(model, shapes);
+  if (is_artcnn_native(model.onnx_path)) return build_artcnn(model, shapes);  // ArtCNN natif, sans trtexec
   // RIFE coupé en six morceaux : six constructions, un seul artefact.
   if (prepare::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
   // DistilDRBA coupé en quatre morceaux : quatre constructions, un seul artefact.
@@ -519,6 +524,12 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, 
   if (prepare::is_gmfss_fused_manifest(model.onnx_path)) return build_gmfss_fused(model, shapes, progress);
   // La paire de GMFSS coupée pour le FeatureNet et le MetricNet natifs : la paire entière et son flot.
   if (prepare::is_gmfss_pair_manifest(model.onnx_path)) return build_gmfss_pair(model, shapes, progress);
+  return std::nullopt;
+}
+
+std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, const ShapeSet& shapes,
+                                                        Progress& progress) {
+  if (auto special = build_special(model, shapes, progress)) return std::move(*special);
   // Pas de vérification ici : désérialiser le plan sur le GPU juste après sa construction, pour le jeter et
   // le charger de nouveau à l'ouverture, coûtait un chargement de trop (C05-03). Un plan refusé à ce
   // chargement est mis de côté et reconstruit par le lecteur (player_engines.cpp, Artifact::reused, C05-01).
@@ -571,6 +582,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, 
 std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load(const Artifact& artifact) {
   if (auto ok = bind(); !ok) return std::unexpected(ok.error());
   if (span_fp8_artifact_shape(artifact.cache_key)) return load_span_fp8(artifact);
+  if (artcnn_artifact_shape(artifact.cache_key)) return load_artcnn(artifact);
   if (artifact.cache_key.starts_with(kRifeCudaArtifact)) return load_rife_cuda(artifact);
   if (rife_fused_artifact_key_parse(artifact.cache_key)) return load_rife_fused(artifact);
   if (drba_fused_artifact_key_parse(artifact.cache_key)) return load_drba_fused(artifact);
@@ -699,6 +711,7 @@ std::expected<void, Refusal> TensorRtBackend::enqueue(Engine& engine, std::span<
       return enqueue_gmfss_fused(*gmfss, inputs, outputs);
     if (auto* pair = dynamic_cast<GmfssPairEngine*>(&engine))
       return enqueue_gmfss_pair(*pair, inputs, outputs);
+    if (auto* artcnn = dynamic_cast<ArtcnnEngine*>(&engine)) return enqueue_artcnn(*artcnn, inputs, outputs);
     auto* fused = dynamic_cast<SpanFp8Engine*>(&engine);
     if (fused == nullptr) return refuse(RefusalCode::DeviceMismatch, "enqueue : moteur d'un autre backend");
     return enqueue_span_fp8(*fused, inputs, outputs);
