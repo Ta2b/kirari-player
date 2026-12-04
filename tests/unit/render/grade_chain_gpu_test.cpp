@@ -317,6 +317,21 @@ TEST_CASE("chaîne HDR : sans pile, la dernière passe ne compresse plus l'image
   CHECK(graded(gpu, halo(), params)[128] > 1.3 * 195.0 * kAnimeLift);
 }
 
+TEST_CASE("chaîne HDR : un écran hors bornes est borné une fois, shader et dernière passe ensemble",
+          "[render][gpu][chain]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  gpu.grade->set_kwin_match(Grade::KwinMatch{.reference = 1000.0, .peak = 10000.0});
+  const auto bounded = gpu.grade->output();
+  // Une luminosité SDR de 1 200 nits et un pic de 12 000 : la même courbe qu'aux bornes.
+  gpu.grade->set_kwin_match(Grade::KwinMatch{.reference = 1200.0, .peak = 12000.0});
+  REQUIRE(bounded);
+  CHECK(gpu.grade->output() == bounded);
+  CHECK(gpu.grade->param("kwin_ref") == 1000.0F);
+  gpu.grade->set_kwin_match(std::nullopt);
+}
+
 TEST_CASE("sortie SDR de l'anime : le vrai noir OLED s'applique (A41-07)", "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);

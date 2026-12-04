@@ -15,6 +15,8 @@
 #include <spdlog/details/log_msg.h>
 #include <spdlog/sinks/sink.h>
 
+#include "core/text.h"
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -49,7 +51,7 @@ constexpr bool kFoldCase =
 #endif
 
 char fold(char c) {
-  return kFoldCase && c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+  return kFoldCase ? core::ascii_lower(c) : c;
 }
 
 bool same_at(std::string_view text, std::size_t at, std::string_view form) {
@@ -195,8 +197,7 @@ bool is_system_path(std::string_view path) {
        {"/usr/", "/lib/", "/lib64/", "/opt/", "/etc/", "/dev/", "/sys/", "/proc/"})
     if (path.starts_with(prefix)) return true;
   if (path.size() > 3 && path[1] == ':' && is_separator(path[2])) {
-    std::string lower(path.substr(3, 20));
-    for (char& c : lower) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    const std::string lower = core::ascii_lower(path.substr(3, 20));
     for (const std::string_view prefix : {"windows\\", "windows/", "program files"})
       if (lower.starts_with(prefix)) return true;
   }
