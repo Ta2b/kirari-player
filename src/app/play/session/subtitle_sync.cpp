@@ -1,0 +1,85 @@
+// Le calage d'un sous-titre externe sur l'audio (subtitle_sync.h).
+#include "app/play/session/subtitle_sync.h"
+
+#include <vector>
+
+#include "app/play/session/audio_read.h"
+#include "audio/speech.h"
+#include "core/log.h"
+#include "core/utf8_path.h"
+#include "subs/ass_library.h"
+#include "subs/subtitle_track.h"
+
+namespace kirari::app::play {
+
+std::expected<audio::OffsetFound, Refusal> sync_to_audio(const std::filesystem::path& video,
+                                                         const std::filesystem::path& subtitles,
+                                                         const std::stop_token& stop) {
+  auto library = subs::AssLibrary::create();
+  if (!library) return std::unexpected(std::move(library.error()));
+  auto track = subs::SubtitleTrack::load(*library, subtitles);
+  if (!track) return std::unexpected(std::move(track.error()));
+  std::vector<audio::CueSpan> cues;
+  for (const subs::SubtitleTrack::EventSpan& span : track->event_spans())
+    cues.push_back({.start_us = span.start_us, .end_us = span.end_us});
+  if (cues.empty()) return refuse(RefusalCode::TrackUnavailable, "sous-titres sans réplique");
+  auto opened = open_audio(video);
+  if (!opened) return std::unexpected(std::move(opened.error()));
+  const std::int64_t duration = opened->demuxer.duration_us();
+  if (duration <= 0) return refuse(RefusalCode::SeekFailed, "durée de la vidéo inconnue");
+  audio::SpeechDetector detector;
+  auto read = decode_each(opened->demuxer, opened->track, 0, duration, stop,
+                          [&](std::span<const float> samples) { detector.feed(samples); });
+  if (!read) return std::unexpected(std::move(read.error()));
+  const auto found = audio::best_offset(detector.finish(), cues, kSyncMaxShiftUs);
+  if (!found)
+    return refuse(RefusalCode::TrackUnavailable,
+                  "calage incertain : des répliques semées au hasard s'en approchent");
+  return *found;
+}
+
+// --- En fond ---
+
+void SubtitleSyncJob::start(std::filesystem::path video, std::filesystem::path subtitles) {
+  cancel();
+  {
+    const std::scoped_lock lock(mutex_);
+    done_.reset();
+    running_ = true;
+  }
+  worker_ =
+      std::jthread([this, video = std::move(video), subtitles = std::move(subtitles)](std::stop_token stop) {
+        auto result = sync_to_audio(video, subtitles, stop);
+        if (result)
+          log_channel("app")->info("sous-titres calés sur l'audio : {:+.2f} s (net à {:.2f})",
+                                   static_cast<double>(result->offset_us) / 1e6, result->strength);
+        else
+          log_channel("app")->warn("calage des sous-titres ({}) : {}", core::to_utf8(subtitles.filename()),
+                                   result.error().detail);
+        const std::scoped_lock lock(mutex_);
+        if (stop.stop_requested()) return;
+        done_ = std::move(result);
+        running_ = false;
+      });
+}
+
+void SubtitleSyncJob::cancel() {
+  if (worker_.joinable()) {
+    worker_.request_stop();
+    worker_.join();
+  }
+  const std::scoped_lock lock(mutex_);
+  running_ = false;
+}
+
+bool SubtitleSyncJob::running() const {
+  const std::scoped_lock lock(mutex_);
+  return running_;
+}
+
+std::optional<std::expected<audio::OffsetFound, Refusal>> SubtitleSyncJob::finished() {
+  const std::scoped_lock lock(mutex_);
+  return std::exchange(done_, std::nullopt);
+}
+
+}  // namespace kirari::app::play
