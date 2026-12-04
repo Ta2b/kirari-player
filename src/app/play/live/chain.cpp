@@ -450,6 +450,37 @@ void retry_stages(Chain& to) {
   to.reopen = to.running;
 }
 
+// Le bouton « précédent » de la barre : au début de l'épisode s'il a joué plus de 3 s, sinon l'épisode
+// d'avant, comme une piste de lecteur audio. Maj+N va toujours à l'épisode d'avant.
+void step_episode_from(Chain& to, const StepEpisode& step, std::int64_t now_us) {
+  if (const ControlsView view = to.session.view();
+      step.restart_first && step.direction < 0 && view.position_us > kChapterRestartUs) {
+    to.session.command(Command{cmd::Seek{.target_us = 0}});
+    to.ui.controls().activity(now_us);
+    to.ui.controls().notify(i18n::ui_tr("Start of the episode"), now_us);
+    return;
+  }
+  step_episode(to, step.direction, now_us);
+}
+
+// Chapitre voisin ; aux bords, le début ou la fin de l'épisode.
+void step_chapter(Chain& to, int direction, std::int64_t now_us) {
+  const ControlsView view = to.session.view();
+  const auto target = chapter_step_target(view.chapters, view.position_us, view.duration_us, direction);
+  if (!target) return;
+  to.session.command(Command{cmd::Seek{.target_us = *target}});
+  Controls& controls = to.ui.controls();
+  controls.activity(now_us);
+  const auto chapter = chapter_at(view.chapters, *target);
+  if (view.duration_us > 0 && *target >= view.duration_us) {
+    controls.notify(i18n::ui_tr("End of the episode"), now_us);
+  } else if (chapter && view.chapters[*chapter].start_us == *target) {
+    controls.notify(chapter_label(view.chapters, *chapter), now_us);
+  } else {
+    controls.notify(i18n::ui_tr("Start of the episode"), now_us);
+  }
+}
+
 }  // namespace
 
 // Une action du clavier ou de l'interface. La barre paraît aussi après un seek au clavier.
@@ -546,7 +577,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             if (auto next = next_audio(to.pipeline.tracks())) switch_audio(to, *next, now_us);
           },
           [&](const CycleSubtitles&) { switch_subtitles(to, next_subtitle(to.pipeline.tracks()), now_us); },
-          [&](const StepEpisode& step) { step_episode(to, step.direction, now_us); },
+          [&](const StepEpisode& step) { step_episode_from(to, step, now_us); },
           [&](const PlayFile& play) {
             log_channel("app")->info("lecture de {}", file_for_log(play.file));
             to.next_file = play.file;
@@ -568,13 +599,11 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             session.command(Command{cmd::Seek{.target_us = target}});
             controls.activity(now_us);
           },
-          [&](const StepChapter& step) {
-            const ControlsView view = session.view();
-            const auto chapter = chapter_step(view.chapters, view.position_us, step.direction);
-            if (!chapter) return;
-            session.command(Command{cmd::Seek{.target_us = view.chapters[*chapter].start_us}});
-            controls.activity(now_us);
-            controls.notify(chapter_label(view.chapters, *chapter), now_us);
+          [&](const StepChapter& step) { step_chapter(to, step.direction, now_us); },
+          [&](const ToggleRemainingTime&) {
+            PlaySettings wanted = to.running;
+            wanted.remaining_time = !wanted.remaining_time;
+            apply_live(to, wanted, now_us);
           },
           [&](const ToggleSettings&) { to.ui.toggle_settings(); },
           [&](const ApplySettings& apply) {

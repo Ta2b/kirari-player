@@ -33,13 +33,19 @@ std::optional<std::size_t> chapter_step(std::span<const ChapterMark> chapters, s
   return *here - 1;
 }
 
-bool is_credits_chapter(const ChapterMark& chapter) {
-  std::string title = chapter.title;
-  title = core::ascii_lower(title);
-  // Le É capital (U+00C9) en é : la mise en minuscules ASCII le laisse, et « GÉNÉRIQUE » doit se reconnaître.
+namespace {
+
+// Le titre en minuscules ASCII, É capital (U+00C9) compris : la mise en minuscules ASCII le laisse, et
+// « GÉNÉRIQUE » doit se reconnaître.
+std::string lowered_title(const ChapterMark& chapter) {
+  std::string title = core::ascii_lower(chapter.title);
   for (std::size_t at = title.find("\xC3\x89"); at != std::string::npos; at = title.find("\xC3\x89", at + 2))
     title.replace(at, 2, "\xC3\xA9");
-  // Les mots du titre : lettres seules, « OP2 » donne « op ».
+  return title;
+}
+
+// Les mots du titre : lettres seules, « OP2 » donne « op ».
+std::vector<std::string_view> title_words(std::string_view title) {
   std::vector<std::string_view> words;
   std::size_t at = 0;
   while (at < title.size()) {
@@ -49,6 +55,20 @@ bool is_credits_chapter(const ChapterMark& chapter) {
     if (end > at) words.emplace_back(title.data() + at, end - at);
     at = end;
   }
+  return words;
+}
+
+template <std::size_t N>
+bool has_word(const std::vector<std::string_view>& words, const std::string_view (&list)[N]) {
+  return std::ranges::any_of(
+      words, [&](std::string_view word) { return std::ranges::find(list, word) != std::end(list); });
+}
+
+}  // namespace
+
+bool is_credits_chapter(const ChapterMark& chapter) {
+  const std::string title = lowered_title(chapter);
+  const std::vector<std::string_view> words = title_words(title);
   // « Avant-générique », « Pre-credits », « Preview » : ce qui précède un générique n'en est pas un. « Pré »
   // s'écrit « pr » une fois le é écarté du découpage en lettres ASCII (C14-03).
   constexpr std::string_view kBefore[] = {"avant", "pre", "pr", "preview", "recap"};
@@ -57,17 +77,36 @@ bool is_credits_chapter(const ChapterMark& chapter) {
   constexpr std::string_view kBeforeJa[] = {"アバン", "予告"};
   constexpr std::string_view kCreditsJa[] = {"オープニング", "エンディング", "スタッフ"};
   const auto contains = [&](std::string_view part) { return title.contains(part); };
-  if (std::ranges::any_of(
-          words,
-          [&](std::string_view word) { return std::ranges::find(kBefore, word) != std::end(kBefore); }) ||
-      std::ranges::any_of(kBeforeJa, contains))
-    return false;
+  if (has_word(words, kBefore) || std::ranges::any_of(kBeforeJa, contains)) return false;
   constexpr std::string_view kWords[] = {"op",    "ed",      "opening", "ending",   "intro",
                                          "outro", "credits", "credit",  "generique"};
-  return std::ranges::any_of(
-             words,
-             [&](std::string_view word) { return std::ranges::find(kWords, word) != std::end(kWords); }) ||
-         title.contains("générique") || std::ranges::any_of(kCreditsJa, contains);
+  return has_word(words, kWords) || title.contains("générique") || std::ranges::any_of(kCreditsJa, contains);
+}
+
+ChapterKind chapter_kind(const ChapterMark& chapter) {
+  const std::string title = lowered_title(chapter);
+  const std::vector<std::string_view> words = title_words(title);
+  constexpr std::string_view kPreview[] = {"preview", "next", "apercu", "aper", "suivant"};
+  if (has_word(words, kPreview) || title.contains("予告")) return ChapterKind::Preview;
+  if (!is_credits_chapter(chapter)) return ChapterKind::Other;
+  constexpr std::string_view kOpening[] = {"op", "opening", "intro"};
+  if (has_word(words, kOpening) || title.contains("オープニング") || title.contains("début"))
+    return ChapterKind::Opening;
+  return ChapterKind::Ending;  // « ED », « Ending », « Outro », « Credits », « Générique de fin », スタッフ
+}
+
+std::optional<std::int64_t> chapter_step_target(std::span<const ChapterMark> chapters,
+                                                std::int64_t position_us, std::int64_t duration_us,
+                                                int direction) {
+  if (chapters.empty()) return std::nullopt;
+  const std::optional<std::size_t> step = chapter_step(chapters, position_us, direction);
+  if (direction > 0) {
+    if (step) return chapters[*step].start_us;
+    return duration_us > 0 ? std::optional(duration_us) : std::nullopt;
+  }
+  // Au premier chapitre (ou avant lui), « précédent » ramène au début de la vidéo, même si le premier
+  // chapitre commence plus loin.
+  return step && *step > 0 ? chapters[*step].start_us : 0;
 }
 
 std::optional<std::int64_t> credits_skip_target(std::span<const ChapterMark> chapters,

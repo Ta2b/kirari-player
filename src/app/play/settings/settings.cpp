@@ -429,6 +429,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.sharpness = wanted.sharpness;
   s.grain = wanted.grain;
   s.autoplay_next = wanted.autoplay_next;
+  s.remaining_time = wanted.remaining_time;
   s.update_mode = wanted.update_mode;
   s.update_frequency = wanted.update_frequency;
   s.language = wanted.language;

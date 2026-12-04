@@ -443,6 +443,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
 
   begin_frame(now_us);
   route_clicks(now_us, actions);
+  look_.remaining_time = running_.remaining_time;
   ControlsView shown = view;
   shown.toast_slot = panel_.toast_slot();
   shown.chain_note = choices_.stage_note;
@@ -602,6 +603,12 @@ void PlayerUi::set_title(std::string title) {
 
 void PlayerUi::set_next_title(std::string title) {
   look_.next_title = std::move(title);
+}
+
+void PlayerUi::set_episodes(std::string previous, std::string next) {
+  look_.previous_episode = std::move(previous);
+  look_.next_episode = std::move(next);
+  input_pending_ = true;
 }
 
 void PlayerUi::close_settings() {
