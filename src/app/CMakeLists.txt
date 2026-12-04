@@ -24,7 +24,7 @@ kirari_add_module(app
     play/session/scripted_input.cpp play/session/session.cpp play/session/session_display.cpp
     play/session/session_osd.cpp play/session/session_steps.cpp play/session/session_subtitles.cpp
     play/session/subtitle_fonts.cpp play/session/subtitle_lead.cpp play/session/subtitle_queue.cpp
-    play/session/theme_cache.cpp play/session/theme_finder.cpp play/session/theme_search.cpp play/session/tracks.cpp play/session/user_keys.cpp "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold.cpp"
+    play/session/anilist.cpp play/session/animethemes.cpp play/session/aniskip.cpp play/session/episode_name.cpp play/session/theme_cache.cpp play/session/theme_finder.cpp play/session/theme_search.cpp play/session/tracks.cpp play/session/user_keys.cpp "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold_italic.cpp" "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_italic.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_regular.cpp"
     # ui/menu, screen, player, engines : ce qui entoure le plan de la chaîne (src/chain, kirari::chain_plan)
@@ -49,7 +49,7 @@ kirari_add_module(app
     # ui/ : ce qu'on dessine (contrôles, accueil, assistant, erreurs visibles)
     play/ui/build_progress.cpp play/ui/build_history.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp
     play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/home_screen.cpp
-    play/ui/home_recent.cpp play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/seek_previews.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp
+    play/ui/home_recent.cpp play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp
     play/ui/wizard.cpp "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp" "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
     # ui/menu/ : le menu des paramètres
     play/ui/menu/panel_size.cpp play/ui/menu/panel_tip.cpp play/ui/menu/settings_bench_results.cpp
@@ -83,7 +83,7 @@ kirari_add_module(app
     play/export/export_job.cpp play/export/export_run.cpp play/export/export_sink.cpp
     play/export/placebo_export.cpp play/export/placebo_export_vulkan.cpp
     # system/ : lecteur par défaut et mises à jour
-    play/system/default_player.cpp play/system/ed25519.cpp play/system/update_thread.cpp play/system/updater.cpp
+    play/system/default_player.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/web_query.cpp play/system/update_thread.cpp play/system/updater.cpp
     play/system/updater_state.cpp
   DEPS kirari::chain_plan kirari::chain_run kirari::core kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::prepare kirari::audio kirari::subs
        kirari::render kirari::export

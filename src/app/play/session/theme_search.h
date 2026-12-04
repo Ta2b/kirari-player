@@ -41,4 +41,14 @@ struct ThemePair {
 // L'opening et l'ending communs à deux épisodes, pour chacun d'eux.
 ThemePair compare_episodes(const EpisodeAudio& first, const EpisodeAudio& second);
 
+// --- Un générique seul (animethemes.h) ---
+
+inline constexpr std::int64_t kThemeAudioUs = 180'000'000;  // un générique version longue tient en 3 min
+
+// L'empreinte d'un fichier audio de générique, ses kThemeAudioUs premières secondes au plus.
+std::expected<audio::Fingerprint, Refusal> read_theme_audio(const std::filesystem::path& file,
+                                                            const std::stop_token& stop);
+// Ce générique retrouvé dans le début (opening vrai) ou la fin de l'épisode ; rien s'il n'y est pas.
+EpisodeThemes find_theme(const EpisodeAudio& episode, const audio::Fingerprint& theme, bool opening);
+
 }  // namespace kirari::app::play

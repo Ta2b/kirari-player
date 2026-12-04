@@ -244,7 +244,11 @@ TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "
                                         "cadence_watch.cpp",
                                         "theme_cache.cpp",
                                         "theme_finder.cpp",
-                                        "theme_search.cpp"};
+                                        "theme_search.cpp",
+                                        "web_query.cpp",
+                                        "aniskip.cpp",
+                                        "anilist.cpp",
+                                        "animethemes.cpp"};
   // Un journal, un refus interne ou une étiquette de débogage : du texte de développeur, même dans un fichier
   // qui dessine l'interface.
   const std::regex diagnostic(

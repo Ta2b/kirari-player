@@ -243,7 +243,7 @@ void draw_toast(const Controls& controls, float width, float height, float botto
 // Un bouton en pilule au-dessus de la barre, à droite, comme sur les plateformes de streaming. Vrai si la
 // souris le survole (la barre reste).
 bool pill_button(const char* id, const std::string& label, float width, float top, float s, float opacity,
-                 bool& pressed) {
+                 bool& pressed, float fill = -1.0F) {
   const ImVec2 text = ImGui::CalcTextSize(label.c_str());
   const ImVec2 size{text.x + 28.0F * s, text.y + 16.0F * s};
   ImGui::SetNextWindowPos({width - kPad * s - size.x, top - size.y - 8.0F * s});
@@ -257,6 +257,13 @@ bool pill_button(const char* id, const std::string& label, float width, float to
                                       ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
   ImGui::Begin(id, nullptr, kFlags);
   pressed = ImGui::Button(label.c_str(), size);
+  // Le passage automatique remplit la pilule de gauche à droite, sous un voile clair qui laisse lire le
+  // texte.
+  if (fill > 0.0F) {
+    const ImVec2 at = ImGui::GetItemRectMin();
+    ImGui::GetWindowDrawList()->AddRectFilled(at, {at.x + size.x * std::min(fill, 1.0F), at.y + size.y},
+                                              white(0.3F * opacity), size.y * 0.5F);
+  }
   const bool hovered = ImGui::IsWindowHovered();
   ImGui::End();
   ImGui::PopStyleColor();
@@ -308,19 +315,19 @@ Pills draw_pills(const ControlsView& view, const UiLook& look, ImVec2 screen, fl
     if (pressed) actions.emplace_back(StepEpisode{.direction = 1});
     return {.hovered = hovered, .shown = true};
   }
-  // « Passer l'opening » : avec la barre, ou seul les premières secondes du générique (UiLook::skip_offer).
-  const float shown = std::max(opacity, look.skip_offer);
-  if (!look.skip_button || shown <= 0.0F ||
-      !credits_skip_target(view.chapters, view.position_us, view.duration_us))
-    return {};
+  // « Passer l'opening » : avec la barre, seul les premières secondes du générique (UiLook::skip_offer), ou
+  // plein pendant le délai du passage automatique.
+  const bool counting = look.skip_countdown >= 0.0F;
+  const float shown = counting ? 1.0F : std::max(opacity, look.skip_offer);
+  if (!look.skip_visible || shown <= 0.0F) return {};
   const auto here = chapter_at(view.chapters, view.position_us);
   const ChapterKind kind = here ? chapter_kind(view.chapters[*here]) : ChapterKind::Other;
-  const char* label = kind == ChapterKind::Opening  ? i18n::tr("Skip opening (o)")
-                      : kind == ChapterKind::Ending ? i18n::tr("Skip ending (o)")
-                                                    : i18n::tr("Skip credits (o)");
-  const bool hovered = pill_button("##passer", label, screen.x, top, s, shown, pressed);
+  const char* label = kind == ChapterKind::Opening  ? i18n::tr("Skip opening")
+                      : kind == ChapterKind::Ending ? i18n::tr("Skip ending")
+                                                    : i18n::tr("Skip credits");
+  const bool hovered = pill_button("##passer", label, screen.x, top, s, shown, pressed, look.skip_countdown);
   if (pressed) actions.emplace_back(SkipCredits{});
-  return {.hovered = hovered, .shown = look.skip_offer > 0.0F};
+  return {.hovered = hovered, .shown = look.skip_offer > 0.0F || counting};
 }
 
 // --- Pièces de la barre ---

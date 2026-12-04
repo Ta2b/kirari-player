@@ -62,10 +62,13 @@ ThemeRange to_range(double start_s, double end_s, std::int64_t offset_us) {
                     .end_us = offset_us + static_cast<std::int64_t>(end_s * 1e6)};
 }
 
-}  // namespace
+struct OpenedAudio {
+  media::Demuxer demuxer;
+  media::TrackInfo track;
+};
 
-std::expected<EpisodeAudio, Refusal> read_episode_audio(const std::filesystem::path& file,
-                                                        const std::stop_token& stop) {
+// Le fichier ouvert sur sa première piste audio décodable, seule lue.
+std::expected<OpenedAudio, Refusal> open_audio(const std::filesystem::path& file) {
   set_thread_role(ThreadRole::Background);
   auto demuxer = media::Demuxer::open(file, {.attachments = false});
   if (!demuxer) return std::unexpected(std::move(demuxer.error()));
@@ -76,11 +79,22 @@ std::expected<EpisodeAudio, Refusal> read_episode_audio(const std::filesystem::p
       break;
     }
   if (track == nullptr) return refuse(RefusalCode::TrackUnavailable, "aucune piste audio décodable");
-  const std::int64_t duration = demuxer->duration_us();
-  if (duration <= 0) return refuse(RefusalCode::SeekFailed, "durée de l'épisode inconnue");
   const media::TrackInfo audio_track = *track;
   const std::array<int, 1> keep{audio_track.index};
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
+  return OpenedAudio{std::move(*demuxer), audio_track};
+}
+
+}  // namespace
+
+std::expected<EpisodeAudio, Refusal> read_episode_audio(const std::filesystem::path& file,
+                                                        const std::stop_token& stop) {
+  auto opened = open_audio(file);
+  if (!opened) return std::unexpected(std::move(opened.error()));
+  media::Demuxer* demuxer = &opened->demuxer;
+  const media::TrackInfo& audio_track = opened->track;
+  const std::int64_t duration = demuxer->duration_us();
+  if (duration <= 0) return refuse(RefusalCode::SeekFailed, "durée de l'épisode inconnue");
 
   EpisodeAudio out{.duration_us = duration};
   // Un épisode court : la moitié chacun, pour que l'ending ne soit pas cherché dans l'opening.
@@ -92,6 +106,25 @@ std::expected<EpisodeAudio, Refusal> read_episode_audio(const std::filesystem::p
   if (!tail) return std::unexpected(std::move(tail.error()));
   out.tail = audio::fingerprint(*tail);
   return out;
+}
+
+std::expected<audio::Fingerprint, Refusal> read_theme_audio(const std::filesystem::path& file,
+                                                            const std::stop_token& stop) {
+  auto opened = open_audio(file);
+  if (!opened) return std::unexpected(std::move(opened.error()));
+  auto mono = decode_span(opened->demuxer, opened->track, 0, kThemeAudioUs, stop);
+  if (!mono) return std::unexpected(std::move(mono.error()));
+  return audio::fingerprint(*mono);
+}
+
+EpisodeThemes find_theme(const EpisodeAudio& episode, const audio::Fingerprint& theme, bool opening) {
+  EpisodeThemes found;
+  const audio::Fingerprint& where = opening ? episode.head : episode.tail;
+  const std::int64_t offset = opening ? 0 : episode.tail_from_us;
+  if (const auto passage = audio::longest_common_passage(where, theme)) {
+    (opening ? found.opening : found.ending) = to_range(passage->a_start, passage->a_end, offset);
+  }
+  return found;
 }
 
 ThemePair compare_episodes(const EpisodeAudio& first, const EpisodeAudio& second) {

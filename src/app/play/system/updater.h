@@ -123,6 +123,10 @@ std::string download_page_url(std::string_view notes_url, std::string_view repo)
 // Le téléchargement du lecteur : curl du système, https seulement (un 404 est refusé TrackUnavailable).
 std::expected<void, Refusal> fetch_https(std::string_view url, const std::filesystem::path& file,
                                          int max_seconds, const std::stop_token& stop);
+// La même, pour un fichier plus gros que les manifestes (l'audio d'un générique, aniskip.h).
+std::expected<void, Refusal> fetch_https_up_to(std::string_view url, const std::filesystem::path& file,
+                                               std::int64_t max_bytes, int max_seconds,
+                                               const std::stop_token& stop);
 // Les clés publiques que le lecteur croit : l'active, puis celle de secours si elle est compilée, moins les
 // révoquées.
 std::vector<std::string> update_public_keys(const std::vector<std::string>& revoked);

@@ -100,10 +100,24 @@ constexpr std::array kSettingsPages{
     Entry{"Opening and ending", "Opening et ending"},
     Entry{"\"Skip\" button", "Bouton « Passer »"},
     Entry{
-        "During an opening or an ending, a button offers to skip it (o), like Netflix. It shows alone for 8 "
-        "seconds, then with the bar. Nothing is ever skipped by itself. Recommended: on.",
-        "Pendant un opening ou un ending, un bouton propose de le passer (o), comme Netflix. Il paraît seul "
-        "8 secondes, puis avec la barre. Rien n'est jamais passé tout seul. Recommandé : activé."},
+        "During an opening or an ending, a button offers to skip it, like Netflix. It shows alone for 8 "
+        "seconds, then with the bar. Enter presses it while it shows; O skips at any time. Recommended: on.",
+        "Pendant un opening ou un ending, un bouton propose de le passer, comme Netflix. Il paraît seul "
+        "8 secondes, puis avec la barre. Entrée le presse tant qu'il est affiché ; O passe le générique à "
+        "tout moment. Recommandé : activé."},
+    Entry{"Skip automatically", "Passer automatiquement"},
+    Entry{
+        "Skips the opening and the ending by itself, after the delay below. The button fills up meanwhile, "
+        "and Escape cancels. A theme you go back into is not skipped again. Recommended: off.",
+        "Passe l'opening et l'ending tout seul, après le délai ci-dessous. Le bouton se remplit pendant ce "
+        "temps, et Échap annule. Un générique où l'on revient n'est pas passé une seconde fois. Recommandé : "
+        "désactivé."},
+    Entry{"Delay before skipping", "Délai avant de passer"},
+    Entry{"Seconds of the theme played before it is skipped; 0 skips it as soon as it starts. Paused, the "
+          "count waits.",
+          "Les secondes du générique jouées avant qu'il soit passé ; 0 le passe dès son début. En pause, le "
+          "compte attend."},
+    Entry{"Turn on \"Skip automatically\" first.", "Activez d'abord « Passer automatiquement »."},
     Entry{"Find them by comparing episodes", "Les trouver en comparant les épisodes"},
     Entry{"For a video without opening or ending chapters, the player compares the start and the end of the "
           "episode "
@@ -119,6 +133,25 @@ constexpr std::array kSettingsPages{
           "secondes en fond, une fois par épisode, et rien ne sort de l'ordinateur. Les chapitres du "
           "fichier, quand "
           "il en a, passent avant. Recommandé : activé."},
+    Entry{"Ask AniSkip online", "Demander à AniSkip en ligne"},
+    Entry{"When chapters and the comparison find nothing, the player asks AniSkip, a shared database of skip "
+          "times. The series title read from the file name goes to AniList, then its MyAnimeList number, the "
+          "episode number and the video length go to AniSkip; nothing else leaves the computer. Off by "
+          "default because it uses the Internet.",
+          "Quand les chapitres et la comparaison ne trouvent rien, le lecteur demande à AniSkip, une base "
+          "partagée de génériques à passer. Le titre de la série, lu dans le nom du fichier, part vers "
+          "AniList, puis son numéro MyAnimeList, le numéro de l'épisode et la durée de la vidéo partent vers "
+          "AniSkip ; rien d'autre ne sort de l'ordinateur. Désactivé par défaut, car il passe par Internet."},
+    Entry{"Find them with AnimeThemes", "Les trouver avec AnimeThemes"},
+    Entry{
+        "When the rest finds nothing, the player downloads the opening and ending music of the series from "
+        "AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the series title (to "
+        "AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. Off by default because it "
+        "uses the Internet.",
+        "Quand le reste ne trouve rien, le lecteur télécharge la musique de l'opening et de l'ending de la "
+        "série depuis AnimeThemes (quelques Mo chacune) et la retrouve dans le son de l'épisode. Seuls le "
+        "titre de la série (vers AniList) et son numéro MyAnimeList (vers AnimeThemes) sortent de "
+        "l'ordinateur. Désactivé par défaut, car il passe par Internet."},
     Entry{"This video: opening {}.", "Cette vidéo : opening {}."},
     Entry{"This video: ending {}.", "Cette vidéo : ending {}."},
     Entry{"This video: opening {}, ending {}.", "Cette vidéo : opening {}, ending {}."},
