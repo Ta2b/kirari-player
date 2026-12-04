@@ -24,16 +24,17 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      `cuda-seul/inventaire-tensorrt.md`). Déjà fait : le mode « Toujours utiliser CUDA natif »
      (`video.always_native_cuda`) fait RIFE, DistilDRBA (toutes tailles, #1133), GMFSS et TemporalFix sans
      aucun moteur TensorRT. Reste : ce mode devient le seul, sa parité se fait contre les références processeur
-     de `src/kernels` sur une bande à la largeur réelle, une fois par carte, pilote et version (cache), sans
-     option pour la couper ;
+     de `src/kernels` (ou une référence GPU en float exact si le processeur est trop lent), sur l'image entière à la
+     taille réelle, une fois par carte, pilote et version (cache), avec une option qui la coupe ;
      le natif dépasse TensorRT partout où il ne le fait pas encore (petits blocs de RIFE, DistilDRBA en 720p :
      1,0–1,1 ms contre 0,8 ms) ; ArtCNN natif ; SPAN natif sur Turing (RTX 2070 Super de Tatoub, mesurable) et
      Ampere (déduit) ; SPAN INT8 retiré ; sous Vulkan, plus de mesures de l'autotuner au chargement : tables
      pré-réglées par famille (`tune/presets.cpp`, vides aujourd'hui) relevées sur les cartes de Tatoub, choix par
      défaut ailleurs, l'autotuner seulement sur demande, devenu un banc qui remplit ces tables (choix par couche,
      puis les meilleures combinaisons de bout en bout) ; la garde de release refuse une
-     étiquette dont les tables sont d'une version d'abaissement antérieure (on les remesure sur les cartes de
-     Tatoub, la CI n'a pas de GPU) ; « Calibrer cette machine » part des étages que l'utilisateur coche
+     version stable (ni bêta ni RC) dont les tables sont d'une version d'abaissement antérieure, sans test en
+     CI (on les remesure sur les cartes de Tatoub) ; la méthode du réglage et du calibrage suit l'étude « Réglage automatique » (fichiers du projet,
+     `cuda-seul/`) ; idée de départ : « Calibrer cette machine » part des étages que l'utilisateur coche
      (agrandissement, interpolation, TemporalFix), essaie d'abord la chaîne la plus légère qui les respecte, ne
      monte que si elle tient, et sinon propose un compromis : variantes plus légères d'abord, puis un étage
      retiré dans l'ordre TemporalFix, interpolation, agrandissement ; seuls les réseaux retenus se règlent ; livraison du module sans paquet TensorRT ; nom affiché « Backend » (« Moteur » en
