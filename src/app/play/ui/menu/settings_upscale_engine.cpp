@@ -170,6 +170,7 @@ void upscale_variant(PlaySettings& d, const SettingsChoices& choices) {
   }
   if (shown.empty()) shown = {0, 1};
   std::vector<const char*> names;
+  names.reserve(shown.size());
   for (int i : shown) names.push_back(i18n::tr(entry.variants.at(static_cast<std::size_t>(i)).name));
   const int now = variant_of(entry, current);
   const int reference = static_cast<int>(std::ranges::find(shown, entry.preferred) - shown.begin());

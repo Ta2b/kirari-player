@@ -226,6 +226,7 @@ std::optional<Graph> squeezed(const Graph& graph) {
   }
   // Vérification : les formes recalculées sont celles qu'on a posées.
   std::vector<Dims> expected;
+  expected.reserve(out.tensors.size());
   for (const Tensor& t : out.tensors) expected.push_back(t.dims);
   if (!infer_shapes(out)) return std::nullopt;
   for (TensorId id = 0; id < expected.size(); ++id) {
