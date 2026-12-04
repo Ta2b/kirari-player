@@ -14,7 +14,8 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      NVIDIA, autotuner et liste blanche par pilote ailleurs ; un socle sans matrices coopératives (GTX 10/16,
      RDNA 1/2, Steam Deck : Winograd, FP16 empaqueté, produit scalaire INT8, sous-groupes) ; TemporalFix et
      GMFSS sous Vulkan ; l'Auto des autres cartes ; Slang par un essai borné seulement. Mesuré sur la carte
-     NVIDIA de Tatoub, seule machine ;
+     NVIDIA de Tatoub, seule machine. Objectif : chaque réseau sous Vulkan à 1,3 fois au plus son temps CUDA
+     (natif, ou TensorRT quand le natif n'existe pas), même GPU, même taille, en ABBA ;
   4. les éclats et lumières (détection et suivi) : la mémoire par bloc est faite (`hdr-anime.md`, « Suivi des
      émetteurs ») ; la détection (pente du pourtour, étincelles isolées, plafond par plan) attend un banc
      d'images étiquetées (lumières contre surfaces blanches) tiré des épisodes de Tatoub. Un premier essai de
