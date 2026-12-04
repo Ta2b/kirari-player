@@ -9,7 +9,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("Lot 3 : les génériques trouvés se gardent par vidéo", "[app][themes]") {
+TEST_CASE("Les génériques trouvés se gardent par vidéo", "[app][themes]") {
   const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-theme-cache-test";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -29,5 +29,27 @@ TEST_CASE("Lot 3 : les génériques trouvés se gardent par vidéo", "[app][them
 
   std::ofstream(video) << "une autre vidéo, plus longue";  // remplacée : autre taille
   CHECK_FALSE(cached_themes(store, video));
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Une comparaison vaine ne se garde pas pour l'épisode voisin", "[app][themes]") {
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-theme-neighbour-test";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path store = dir / "themes.tsv";
+  const std::filesystem::path episode2 = dir / "Épisode 02.mkv";
+  std::ofstream(episode2) << "vidéo";
+
+  // L'épisode 1, sans opening, ne trouve rien en commun avec l'épisode 2 : l'épisode 2 reste à chercher.
+  REQUIRE(remember_neighbour_themes(store, episode2, EpisodeThemes{}));
+  CHECK_FALSE(cached_themes(store, episode2));
+  const EpisodeThemes partial{.opening = ThemeRange{.start_us = 0, .end_us = 90'000'000}};
+  REQUIRE(remember_neighbour_themes(store, episode2, partial));
+  CHECK_FALSE(cached_themes(store, episode2));
+
+  const EpisodeThemes both{.opening = ThemeRange{.start_us = 0, .end_us = 90'000'000},
+                           .ending = ThemeRange{.start_us = 1'300'000'000, .end_us = 1'390'000'000}};
+  REQUIRE(remember_neighbour_themes(store, episode2, both));
+  CHECK(cached_themes(store, episode2) == both);
   std::filesystem::remove_all(dir);
 }

@@ -1,5 +1,5 @@
 // L'opening et l'ending d'un épisode sans chapitres, trouvés en comparant son audio à celui d'un épisode
-// voisin du dossier (lot 3 du chantier interface ; la méthode du plugin Intro Skipper de Jellyfin) : les six
+// voisin du dossier (la méthode du plugin Intro Skipper de Jellyfin) : les six
 // premières minutes de l'un contre celles de l'autre donnent l'opening, les cinq dernières l'ending
 // (audio/common_passage.h). Rien ne sort de la machine ; seul l'audio est décodé, en fond.
 #pragma once
