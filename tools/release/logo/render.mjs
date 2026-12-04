@@ -1,4 +1,5 @@
 // Rend kirari.svg en kirari.png (256 px, Linux) et kirari.ico (16 à 256 px, Windows, images PNG dedans).
+// Jusqu'à 32 px, l'icône vient de kirari-petit.svg, recadré sur les yeux : la carte entière n'y est plus qu'une tache.
 // Demande rsvg-convert. Lancer node tools/release/logo/render.mjs.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -9,8 +10,9 @@ const ici = dirname(fileURLToPath(import.meta.url));
 const release = dirname(ici);
 const tailles = [16, 24, 32, 48, 64, 128, 256];
 const svg = join(ici, "kirari.svg");
+const petit = join(ici, "kirari-petit.svg");
 const images = tailles.map((t) =>
-  execFileSync("rsvg-convert", ["--width", String(t), "--height", String(t), svg], {
+  execFileSync("rsvg-convert", ["--width", String(t), "--height", String(t), t <= 32 ? petit : svg], {
     stdio: ["ignore", "pipe", "inherit"],
   }));
 

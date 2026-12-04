@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100">
-  <!-- Kirari Lumière. Le PNG détouré garde la transparence et le halo du faisceau. -->
-  <image x="1" y="1" width="98" height="98" xlink:href="kirari-lumiere.png"/>
+  <!-- Kirari Lumière, carte carrée : l'illustration recadrée sur le visage, liseré rouge, étalonnage éclatant.
+       Le PNG remplit tout le carré, pour que l'icône garde sa taille dans la barre des tâches. -->
+  <image width="100" height="100" xlink:href="kirari-lumiere.png"/>
 </svg>
