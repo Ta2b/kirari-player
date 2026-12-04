@@ -21,9 +21,20 @@ inline constexpr std::size_t kThemeEntries = 2000;
 std::optional<EpisodeThemes> cached_themes(const std::filesystem::path& store,
                                            const std::filesystem::path& file);
 
-// Garde le résultat d'une recherche pour ce fichier (il remplace le précédent).
+// La même chose, avec finished faux pour une recherche interrompue (la vidéo fermée avant la fin) : ses
+// manques restent à chercher.
+struct CachedThemes {
+  EpisodeThemes themes;
+  bool finished = true;
+};
+std::optional<CachedThemes> cached_search(const std::filesystem::path& store,
+                                          const std::filesystem::path& file);
+
+// Garde le résultat d'une recherche pour ce fichier (il remplace le précédent) ; finished faux : une
+// recherche pas encore finie, ce qui manque sera cherché à la prochaine ouverture.
 std::expected<void, Refusal> remember_themes(const std::filesystem::path& store,
-                                             const std::filesystem::path& file, const EpisodeThemes& themes);
+                                             const std::filesystem::path& file, const EpisodeThemes& themes,
+                                             bool finished = true);
 
 // Garde pour l'épisode voisin ce que la comparaison lui a trouvé, seulement si l'opening et l'ending y sont :
 // une entrée vide ou partielle l'empêcherait de se comparer à son autre voisin.

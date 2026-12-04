@@ -2,6 +2,8 @@
 // part de la lecture, sortie mono 8 kHz par libswresample, empreinte et passage commun du module audio.
 #include "app/play/session/theme_search.h"
 
+#include <algorithm>
+#include <optional>
 #include <vector>
 
 #include "app/play/session/audio_read.h"
@@ -16,29 +18,114 @@ ThemeRange to_range(double start_s, double end_s, std::int64_t offset_us) {
                     .end_us = offset_us + static_cast<std::int64_t>(end_s * 1e6)};
 }
 
+std::int64_t head_end_us(std::int64_t duration_us) {
+  return std::min(duration_us / 2, kThemeHeadUs);
+}
+
+// Un passage de where (qui commence à where_us) retrouvé dans other (à other_us) : les deux plages ; faux
+// s'il n'y en a pas.
+bool place(const audio::Fingerprint& where, std::int64_t where_us, const audio::Fingerprint& other,
+           std::int64_t other_us, std::optional<ThemeRange>& where_range,
+           std::optional<ThemeRange>& other_range, const std::stop_token& stop) {
+  if (where.bits.empty() || other.bits.empty()) return false;
+  const auto passage = audio::longest_common_passage(where, other, {}, stop);
+  if (!passage) return false;
+  where_range = to_range(passage->a_start, passage->a_end, where_us);
+  other_range = to_range(passage->b_start, passage->b_end, other_us);
+  return true;
+}
+
 }  // namespace
+
+std::expected<EpisodeAudio, Refusal> read_episode_head(const std::filesystem::path& file,
+                                                       const std::stop_token& stop,
+                                                       const std::atomic<std::int64_t>* late_frames) {
+  auto opened = open_audio(file, stop);
+  if (!opened) return std::unexpected(std::move(opened.error()));
+  const std::int64_t duration = opened->demuxer.duration_us();
+  if (duration <= 0) return refuse(RefusalCode::SeekFailed, "durée de l'épisode inconnue");
+  // Un épisode court : la moitié chacun, pour que l'ending ne soit pas cherché dans l'opening.
+  EpisodeAudio out{.tail_from_us = std::max(duration / 2, duration - kThemeTailUs), .duration_us = duration};
+  ReadPace pace(opened->demuxer, late_frames);
+  auto head = decode_span(opened->demuxer, opened->track, 0, head_end_us(duration), stop, &pace);
+  if (!head) return std::unexpected(std::move(head.error()));
+  out.head = audio::fingerprint(*head);
+  return out;
+}
+
+std::expected<void, Refusal> read_episode_tail(const std::filesystem::path& file, EpisodeAudio& episode,
+                                               const std::stop_token& stop,
+                                               const std::atomic<std::int64_t>* late_frames) {
+  auto opened = open_audio(file, stop);
+  if (!opened) return std::unexpected(std::move(opened.error()));
+  ReadPace pace(opened->demuxer, late_frames);
+  auto tail =
+      decode_span(opened->demuxer, opened->track, episode.tail_from_us, episode.duration_us, stop, &pace);
+  if (!tail) return std::unexpected(std::move(tail.error()));
+  episode.tail = audio::fingerprint(*tail);
+  return {};
+}
 
 std::expected<EpisodeAudio, Refusal> read_episode_audio(const std::filesystem::path& file,
                                                         const std::stop_token& stop,
                                                         const std::atomic<std::int64_t>* late_frames) {
+  auto episode = read_episode_head(file, stop, late_frames);
+  if (!episode) return episode;
+  if (auto tail = read_episode_tail(file, *episode, stop, late_frames); !tail)
+    return std::unexpected(std::move(tail.error()));
+  return episode;
+}
+
+ThemePair compare_episodes(const EpisodeAudio& first, const EpisodeAudio& second,
+                           const std::stop_token& stop) {
+  ThemePair pair;
+  compare_heads(pair, first, second, stop);
+  compare_tails(pair, first, second, stop);
+  return pair;
+}
+
+void compare_heads(ThemePair& pair, const EpisodeAudio& first, const EpisodeAudio& second,
+                   const std::stop_token& stop) {
+  place(first.head, 0, second.head, 0, pair.first.opening, pair.second.opening, stop);
+}
+
+void compare_tails(ThemePair& pair, const EpisodeAudio& first, const EpisodeAudio& second,
+                   const std::stop_token& stop) {
+  place(first.tail, first.tail_from_us, second.tail, second.tail_from_us, pair.first.ending,
+        pair.second.ending, stop);
+}
+
+std::expected<audio::Fingerprint, Refusal> read_episode_middle(const std::filesystem::path& file,
+                                                               const EpisodeAudio& episode,
+                                                               const std::stop_token& stop,
+                                                               const std::atomic<std::int64_t>* late_frames) {
+  const std::int64_t from = head_end_us(episode.duration_us);
+  if (episode.tail_from_us <= from) return audio::Fingerprint{};
   auto opened = open_audio(file, stop);
   if (!opened) return std::unexpected(std::move(opened.error()));
-  media::Demuxer* demuxer = &opened->demuxer;
-  const media::TrackInfo& audio_track = opened->track;
-  const std::int64_t duration = demuxer->duration_us();
-  if (duration <= 0) return refuse(RefusalCode::SeekFailed, "durée de l'épisode inconnue");
+  ReadPace pace(opened->demuxer, late_frames);
+  auto mono = decode_span(opened->demuxer, opened->track, from, episode.tail_from_us, stop, &pace);
+  if (!mono) return std::unexpected(std::move(mono.error()));
+  return audio::fingerprint(*mono);
+}
 
-  EpisodeAudio out{.duration_us = duration};
-  ReadPace pace(*demuxer, late_frames);
-  // Un épisode court : la moitié chacun, pour que l'ending ne soit pas cherché dans l'opening.
-  auto head = decode_span(*demuxer, audio_track, 0, std::min(duration / 2, kThemeHeadUs), stop, &pace);
-  if (!head) return std::unexpected(std::move(head.error()));
-  out.head = audio::fingerprint(*head);
-  out.tail_from_us = std::max(duration / 2, duration - kThemeTailUs);
-  auto tail = decode_span(*demuxer, audio_track, out.tail_from_us, duration, stop, &pace);
-  if (!tail) return std::unexpected(std::move(tail.error()));
-  out.tail = audio::fingerprint(*tail);
-  return out;
+bool complete_from_middle(ThemePair& pair, const EpisodeAudio& first, const EpisodeAudio& second,
+                          const audio::Fingerprint& middle, bool middle_of_first,
+                          const std::stop_token& stop) {
+  const EpisodeAudio& owner = middle_of_first ? first : second;
+  const EpisodeAudio& other = middle_of_first ? second : first;
+  EpisodeThemes& in_owner = middle_of_first ? pair.first : pair.second;
+  EpisodeThemes& in_other = middle_of_first ? pair.second : pair.first;
+  const std::int64_t middle_us = head_end_us(owner.duration_us);
+  bool added = false;
+  // L'opening : le début de l'autre, joué tard dans celui-ci ; l'ending : sa fin, jouée plus tôt.
+  if (!pair.first.opening)
+    added = place(other.head, 0, middle, middle_us, in_other.opening, in_owner.opening, stop);
+  if (!pair.first.ending)
+    added =
+        place(other.tail, other.tail_from_us, middle, middle_us, in_other.ending, in_owner.ending, stop) ||
+        added;
+  return added;
 }
 
 std::expected<audio::Fingerprint, Refusal> read_theme_audio(const std::filesystem::path& file,
@@ -59,20 +146,6 @@ EpisodeThemes find_theme(const EpisodeAudio& episode, const audio::Fingerprint& 
     (opening ? found.opening : found.ending) = to_range(passage->a_start, passage->a_end, offset);
   }
   return found;
-}
-
-ThemePair compare_episodes(const EpisodeAudio& first, const EpisodeAudio& second,
-                           const std::stop_token& stop) {
-  ThemePair pair;
-  if (const auto opening = audio::longest_common_passage(first.head, second.head, {}, stop)) {
-    pair.first.opening = to_range(opening->a_start, opening->a_end, 0);
-    pair.second.opening = to_range(opening->b_start, opening->b_end, 0);
-  }
-  if (const auto ending = audio::longest_common_passage(first.tail, second.tail, {}, stop)) {
-    pair.first.ending = to_range(ending->a_start, ending->a_end, first.tail_from_us);
-    pair.second.ending = to_range(ending->b_start, ending->b_end, second.tail_from_us);
-  }
-  return pair;
 }
 
 }  // namespace kirari::app::play
