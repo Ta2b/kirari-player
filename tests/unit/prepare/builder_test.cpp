@@ -654,3 +654,29 @@ TEST_CASE("TrtexecBuilder : options non suivies par le constructeur dans le proc
     CHECK((in_process > 0) == !hwc8);
   }
 }
+
+// Le constructeur dans le processus finit sur d'autres tactiques que son préchauffage : la construction se
+// refait par trtexec, préchauffage compris, au lieu d'échouer.
+TEST_CASE("TrtexecBuilder : tactiques changées dans le processus, repli sur trtexec", "[prepare][builder]") {
+  Bench bench("prewarm-needed");
+  bench.config.prewarm_cache = true;
+  int in_process = 0;
+  bench.config.in_process = [&](const ProcessSpec& spec, const LineSink& on_line,
+                                const std::stop_token& stop) {
+    ++in_process;
+    auto exit = run_process(spec, on_line, stop);
+    const auto final_pass =
+        std::ranges::any_of(spec.args, [](const std::string& a) { return a.starts_with("--saveEngine="); });
+    for (const std::string& a : spec.args) {
+      if (final_pass && a.starts_with("--exportLayerInfo="))
+        std::ofstream(a.substr(std::string_view("--exportLayerInfo=").size()))
+            << R"j({"Layers":[{"Name":"autre","LayerType":"CaskConvolution"}]})j";
+    }
+    return exit;
+  };
+  Steps steps;
+  auto progress = steps.progress();
+  REQUIRE(TrtexecBuilder(bench.config).build(bench.model, kHd, progress));
+  CHECK(in_process == 2);             // préchauffage et sérialisation dans le processus
+  CHECK(bench.builder_calls() == 4);  // puis les deux mêmes par trtexec
+}
