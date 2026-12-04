@@ -73,8 +73,7 @@ bool wait_done(const std::atomic<std::uint64_t>& done, std::uint64_t value) {
 
 }  // namespace
 
-TEST_CASE("Backend TensorRT : sortie YUV de l'export contre la référence",
-          "[backend_cuda][cuda][export]") {
+TEST_CASE("Backend TensorRT : sortie YUV de l'export contre la référence", "[backend_cuda][cuda][export]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const Format format = GENERATE(Format::Nv12, Format::P010);
   const Dither dither = GENERATE(Dither::None, Dither::Bayer8);

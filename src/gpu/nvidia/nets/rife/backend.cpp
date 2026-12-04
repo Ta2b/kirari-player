@@ -4,6 +4,8 @@
 // instant seul par rife_time, les paires suivantes sans le maillage par rife_pair), recadrage de
 // la sortie (rife_crop, du contrat) et mesures d'une paire (scores_start, scores_take).
 
+#include "gpu/nvidia/backend.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -22,7 +24,6 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/rife/engine.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
-#include "gpu/nvidia/backend.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/detect.h"
 #include "kernels/spec/rife.h"

@@ -72,10 +72,10 @@ std::string ChainEngines::motion_label(const PlaySettings& settings) const {
           : std::string();
   const std::string cadence = settings.rife_auto ? i18n::tr("Auto") : factor_text(factor_of(settings));
   if (use_drba()) {
-    const std::string_view implementation =
-        settings.experimental.rife_cuda_direct && backend_name == "cuda" ? i18n::tr(" · Direct CUDA")
-        : drba_fused                                                         ? i18n::tr(" fused")
-                                                                             : "";
+    const std::string_view implementation = settings.experimental.rife_cuda_direct && backend_name == "cuda"
+                                                ? i18n::tr(" · Direct CUDA")
+                                            : drba_fused ? i18n::tr(" fused")
+                                                         : "";
     return std::format("DistilDRBA {}{}{} · ", cadence, implementation, reduced);
   }
   if (gmfss_use == GmfssUse::Only) return std::format("GMFSS union {} · ", cadence);

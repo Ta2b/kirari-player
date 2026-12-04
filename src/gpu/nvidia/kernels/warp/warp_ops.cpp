@@ -10,9 +10,9 @@
 #include <string>
 #include <utility>
 
+#include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/kernels/warp/warp.h"
-#include "gpu/nvidia/backend.h"
 #include "kernels/spec/warp.h"
 
 namespace kirari::gpu::cuda {
