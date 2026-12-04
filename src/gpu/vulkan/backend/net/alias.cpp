@@ -233,7 +233,21 @@ class Planner {
     }
   }
 
+  // Le Concat des quatre phases d'une ConvTranspose que lit seul un DepthToSpace DCR 2 × 2 :
+  // Lowerer::phase_space fait les deux en un passage, sans écrire le tenseur concaténé, rangé alors dans la
+  // sortie du DepthToSpace ; ses entrées n'y vont pas.
+  bool phase_concat(const lower::Node& node) const {
+    if (node.inputs.size() != 4 || node.outputs.size() != 1 || readers_[node.outputs[0]] != 1) return false;
+    return std::ranges::any_of(graph_.nodes, [&](const lower::Node& reader) {
+      const auto* block = std::get_if<lower::BlockAttrs>(&reader.attrs);
+      return reader.op == lower::OpKind::DepthToSpace && block != nullptr && block->blocksize == 2 &&
+             block->mode == lower::BlockMode::Dcr && !reader.inputs.empty() &&
+             reader.inputs[0] == node.outputs[0];
+    });
+  }
+
   void concat(const lower::Node& node) {
+    if (phase_concat(node)) return;
     const lower::TensorId out = node.outputs[0];
     const lower::Tensor& y = graph_.tensors[out];
     const auto* attrs = std::get_if<lower::AxisAttrs>(&node.attrs);

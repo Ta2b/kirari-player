@@ -31,8 +31,9 @@ namespace kirari::gpu::vk::net {
 // TemporalFix (CumSumAttrs, FillAttrs) et net_reduce.comp qui remplace net_reduce_mean.comp ; 12 : les
 // grandes réductions en un groupe par sortie (net_reduce.comp, GROUP) ; 13 : la porte de SPAN fondue dans la
 // 3 × 3 c64_wino qui la précède ; 14 : les grandes réductions de peu de sorties en deux étages
-// (net_reduce.comp, GROUP 2 et 3)
-inline constexpr std::uint32_t kArtifactVersion = 14;
+// (net_reduce.comp, GROUP 2 et 3) ; 15 : les phases d'une ConvTranspose et leur DepthToSpace en un passage
+// (net_phase_space.comp)
+inline constexpr std::uint32_t kArtifactVersion = 15;
 
 struct ShaderHash {
   std::string shader;
