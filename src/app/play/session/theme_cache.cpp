@@ -113,4 +113,11 @@ std::expected<void, Refusal> remember_themes(const std::filesystem::path& store,
   return core::write_text_atomically(store, text);
 }
 
+std::expected<void, Refusal> remember_neighbour_themes(const std::filesystem::path& store,
+                                                       const std::filesystem::path& neighbour,
+                                                       const EpisodeThemes& themes) {
+  if (!themes.opening || !themes.ending) return {};
+  return remember_themes(store, neighbour, themes);
+}
+
 }  // namespace kirari::app::play

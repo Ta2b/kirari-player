@@ -25,4 +25,10 @@ std::optional<EpisodeThemes> cached_themes(const std::filesystem::path& store,
 std::expected<void, Refusal> remember_themes(const std::filesystem::path& store,
                                              const std::filesystem::path& file, const EpisodeThemes& themes);
 
+// Garde pour l'épisode voisin ce que la comparaison lui a trouvé, seulement si l'opening et l'ending y sont :
+// une entrée vide ou partielle l'empêcherait de se comparer à son autre voisin.
+std::expected<void, Refusal> remember_neighbour_themes(const std::filesystem::path& store,
+                                                       const std::filesystem::path& neighbour,
+                                                       const EpisodeThemes& themes);
+
 }  // namespace kirari::app::play

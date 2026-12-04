@@ -76,7 +76,7 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   log_channel("app")->info("génériques comparés à {} : opening {}, ending {}",
                            core::to_utf8(neighbour.filename()), span_text(pair.first.opening),
                            span_text(pair.first.ending));
-  if (auto kept = remember_themes(store_, neighbour, pair.second); !kept)
+  if (auto kept = remember_neighbour_themes(store_, neighbour, pair.second); !kept)
     log_channel("app")->warn("génériques : {}", kept.error().detail);
   return pair.first;
 }
