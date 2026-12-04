@@ -91,7 +91,8 @@ std::expected<Desc4, Refusal> flat_desc(const lower::Graph& graph, lower::Tensor
   }
   const std::size_t count = lower::element_count(t.dims);
   if (count == 0 || count > std::numeric_limits<std::uint32_t>::max())
-    return std::unexpected(Refusal{RefusalCode::ShapeInvalid, std::format("{} : taille hors des noyaux", t.name)});
+    return std::unexpected(
+        Refusal{RefusalCode::ShapeInvalid, std::format("{} : taille hors des noyaux", t.name)});
   const auto w = static_cast<std::uint32_t>(count);
   return Desc4{.n = 1, .c = 1, .h = 1, .w = w, .order = 0, .cp = 1};
 }
@@ -116,7 +117,8 @@ std::optional<Collapsed> collapse_axes(const lower::Dims& dims, const std::vecto
     d[skip + k] = u32(merged[k]);
     out[skip + k] = kept[k];
   }
-  return Collapsed{.desc = {.n = d[0], .c = d[1], .h = d[2], .w = d[3], .order = 0, .cp = d[1]}, .flags = out};
+  return Collapsed{.desc = {.n = d[0], .c = d[1], .h = d[2], .w = d[3], .order = 0, .cp = d[1]},
+                   .flags = out};
 }
 
 std::uint32_t type_code(const lower::Graph& graph, lower::TensorId id) {

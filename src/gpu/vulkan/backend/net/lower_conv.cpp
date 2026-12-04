@@ -247,6 +247,17 @@ void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node,
   detail::add_c64_wino_candidates(graph, node, target, out);
 }
 
+// Shape et Gather : des entiers calculés pendant l'exécution, sauf le Gather d'indices constants sur des
+// flottants (net_strided.comp, net/lower_strided.cpp).
+std::expected<std::vector<KernelChoice>, Refusal> index_candidates(const lower::Graph& graph,
+                                                                   const lower::Node& node) {
+  if (node.op == lower::OpKind::Gather && lower::constant_operand(graph, node, 1) != nullptr &&
+      graph.tensors[node.inputs[0]].type != lower::DataType::I64)
+    return std::vector<KernelChoice>{{.variant = "default"}};
+  return refuse_node(RefusalCode::OperatorUnknown, node,
+                     "aucun noyau Vulkan (entiers calculés pendant l'exécution)");
+}
+
 }  // namespace
 
 // --- Candidats d'une couche ---
@@ -256,15 +267,9 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
                                                              const Target& target) {
   const lower::Node& node = graph.nodes[index];
   switch (node.op) {
-    case lower::OpKind::Gather:
-      // Des indices constants sur des flottants : net_strided.comp (net/lower_strided.cpp).
-      if (lower::constant_operand(graph, node, 1) != nullptr &&
-          graph.tensors[node.inputs[0]].type != lower::DataType::I64)
-        return std::vector<KernelChoice>{{.variant = "default"}};
-      [[fallthrough]];
     case lower::OpKind::Shape:
-      return refuse_node(RefusalCode::OperatorUnknown, node,
-                         "aucun noyau Vulkan (entiers calculés pendant l'exécution)");
+    case lower::OpKind::Gather:
+      return index_candidates(graph, node);
     case lower::OpKind::Conv:
     case lower::OpKind::ConvTranspose:
       break;
