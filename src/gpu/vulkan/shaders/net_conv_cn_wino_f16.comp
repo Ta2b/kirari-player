@@ -1,14 +1,17 @@
 #version 450
-// Conv 3 × 3 de 64 canaux vers 64 (pas 1, bord 1) par Winograd F(2,3) vertical et matrices coopératives, sommes en
-// float16 : le noyau des corps de SPAN. Un groupe couvre 32 colonnes et 2 × PAIRS lignes de sortie ; la fenêtre
-// de ces lignes (avec une ligne et une colonne de bord de chaque côté) et de ses 64 canaux est copiée une fois en
-// mémoire partagée (lignes de 72 demis, contre les conflits de bancs). Pour chaque paire de lignes, les quatre
-// lignes d'entrée d0…d3 d'une colonne de prise dx donnent v0 = d0 − d2, v1 = d1 + d2, v2 = d2 − d1, v3 = d1 − d3,
-// multipliées par les poids transformés de l'hôte (g0, (g0 + g1 + g2) / 2, (g0 − g1 + g2) / 2, g2 de la colonne
-// dx, net/conv_c64_wino.cpp) : 12 produits par paire de lignes au lieu de 18. La sortie se reconstruit en
-// y0 = m0 + m1 + m2, y1 = m1 − m2 − m3, puis passe par l'épilogue de net_conv_coopmat.glsl (biais, résiduel ou
-// porte de SPAN, activation, DepthToSpace fondu). Un sous-groupe de 32 calcule une paire de lignes et 64 / CG
-// canaux de sortie. Repris du noyau Slang de tools/bench/kernel_portable (c64_winograd.slang).
+// Conv 3 × 3 de C canaux vers C (pas 1, bord 1) par Winograd F(2,3) vertical et matrices coopératives, sommes en
+// float16 : le noyau des corps de SPAN. C, multiple de 16 jusqu'à 64, vient de la compilation
+// (-DKIRARI_WINO_CHANNELS, un module par largeur nommé net_conv_c<C>_wino_f16, backend/CMakeLists.txt) : 64 pour
+// SPAN C64, 48 pour AnimeJaNai Performance (b5f48), 32 et 16 pour ArtCNN. Un groupe couvre 32 colonnes et
+// 2 × PAIRS lignes de sortie ; la fenêtre de ces lignes (avec une ligne et une colonne de bord de chaque côté) et
+// de ses C canaux est copiée une fois en mémoire partagée (lignes de C + 8 demis, un nombre impair de 16 octets,
+// contre les conflits de bancs). Pour chaque paire de lignes, les quatre lignes d'entrée d0…d3 d'une colonne de
+// prise dx donnent v0 = d0 − d2, v1 = d1 + d2, v2 = d2 − d1, v3 = d1 − d3, multipliées par les poids transformés
+// de l'hôte (g0, (g0 + g1 + g2) / 2, (g0 − g1 + g2) / 2, g2 de la colonne dx, net/conv_cn_wino.cpp) : 12 produits
+// par paire de lignes au lieu de 18. La sortie se reconstruit en y0 = m0 + m1 + m2, y1 = m1 − m2 − m3, puis passe
+// par l'épilogue de net_conv_coopmat.glsl (biais, résiduel ou porte de SPAN, activation, DepthToSpace fondu).
+// Un sous-groupe de 32 calcule une paire de lignes et C / CG canaux de sortie (trois parts à 48 canaux, comme les
+// trois warps de nets/span/wino.cuh). Repris du noyau Slang de tools/bench/kernel_portable (c64_winograd.slang).
 #extension GL_GOOGLE_include_directive : require
 #define KIRARI_NET_F16
 #extension GL_KHR_cooperative_matrix : require
@@ -18,6 +21,10 @@
 #extension GL_EXT_control_flow_attributes : require
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
+
+#ifndef KIRARI_WINO_CHANNELS
+#error "KIRARI_WINO_CHANNELS, le nombre de canaux (16, 32, 48 ou 64), se donne à la compilation"
+#endif
 
 layout(local_size_x_id = 31) in;
 
@@ -53,10 +60,10 @@ layout(constant_id = 27) const float LO = 0.0;
 layout(constant_id = 28) const float HI = 0.0;
 layout(constant_id = 29) const uint RESIDUAL = 0;
 layout(constant_id = 30) const uint PAIRS = 2;      // paires de lignes de sortie d'un groupe
-layout(constant_id = 32) const uint CG = 2;         // parts des 64 canaux de sortie (sous-groupes par paire)
+layout(constant_id = 32) const uint CG = 2;         // parts des C canaux de sortie (sous-groupes par paire)
 layout(constant_id = 33) const uint SPACE = 0;      // DepthToSpace fondu : blocs de SPACE × SPACE
 layout(constant_id = 34) const uint SPACE_CRD = 0;  // 1 : ordre CRD, 0 : DCR
-// 1 : la porte de fin de bloc de SPAN fondue (net/conv_c64_wino.cpp, c64_wino_gate) ; res est alors r, ni
+// 1 : la porte de fin de bloc de SPAN fondue (net/conv_cn_wino.cpp, cn_wino_gate) ; res est alors r, ni
 // résiduel ni porte de la 3 × 3 (RESIDUAL = 0), ni DepthToSpace.
 layout(constant_id = 35) const uint GATE = 0;
 layout(constant_id = 36) const uint G_ACT = 0;
@@ -64,13 +71,16 @@ layout(constant_id = 37) const float G_ALPHA = 0.0;
 layout(constant_id = 38) const float G_LO = 0.0;
 layout(constant_id = 39) const float G_HI = 0.0;
 
+const uint C = KIRARI_WINO_CHANNELS;               // canaux d'entrée et de sortie
+const uint NT = C / 16u;             // tuiles de 16 canaux
+const uint CQ = C / 8u;              // uvec4 des canaux d'un pixel
 const uint TW = 32u;                 // colonnes de sortie d'un groupe
 const uint HW = TW + 2u;             // colonnes de la fenêtre
 const uint HROWS = 2u * PAIRS + 2u;  // lignes de la fenêtre
-const uint PITCH = 9u;               // uvec4 d'un pixel de la fenêtre : 64 demis + 8 de décalage
+const uint PITCH = CQ + 1u;          // uvec4 d'un pixel de la fenêtre : C demis + 8 de décalage
 const uint FM = TW / 16u;            // tuiles de 16 pixels d'une ligne
-const uint FN = 4u / CG;             // tuiles de 16 canaux de sortie d'un sous-groupe
-const uint PLANE = PAIRS * TW * 64u;  // demis d'un plan de sommes
+const uint FN = NT / CG;             // tuiles de 16 canaux de sortie d'un sous-groupe
+const uint PLANE = PAIRS * TW * C;   // demis d'un plan de sommes
 const uint HALO_Q = HROWS * HW * PITCH;
 const uint SUMS_Q = PLANE / 2u;      // quatre plans de sommes, en uvec4
 const uint SCRATCH = HALO_Q > SUMS_Q ? HALO_Q : SUMS_Q;
@@ -83,7 +93,7 @@ KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
 layout(std430, binding = 4) readonly buffer ResQ { uvec4 v[]; } res4;
 layout(std430, binding = 5) writeonly buffer DstQ { uvec4 v[]; } dst4;
-layout(std430, binding = 6) readonly buffer GateW { float16_t w[]; } gate_w;  // GATE : [cin][cout], 64 × 64
+layout(std430, binding = 6) readonly buffer GateW { float16_t w[]; } gate_w;  // GATE : [cin][cout], C × C
 layout(std430, binding = 7) readonly buffer GateB { float v[]; } gate_b;
 
 // La fenêtre, puis les quatre plans de sommes : la même mémoire, l'une après l'autre.
@@ -140,21 +150,21 @@ void main() {
   const uint pair = gl_SubgroupID / CG;
   const uint nc = (gl_SubgroupID % CG) * FN;
 
-  for (uint i = gl_LocalInvocationIndex; i < HROWS * HW * 8u; i += gl_WorkGroupSize.x) {
-    const uint p = i / 8u;
+  for (uint i = gl_LocalInvocationIndex; i < HROWS * HW * CQ; i += gl_WorkGroupSize.x) {
+    const uint p = i / CQ;
     const int iy = int(y0 + p / HW) - 1;
     const int ix = int(x0 + p % HW) - 1;
     uvec4 v = uvec4(0u);
     if (iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN))
-      v = src4.v[((n * HIN + uint(iy)) * WIN + uint(ix)) * (CXP / 8u) + i % 8u];
-    scratch[p * PITCH + i % 8u] = v;
+      v = src4.v[((n * HIN + uint(iy)) * WIN + uint(ix)) * (CXP / 8u) + i % CQ];
+    scratch[p * PITCH + i % CQ] = v;
   }
   barrier();
 
   WINO_C acc[4u * FM * FN];
   [[unroll]] for (uint i = 0u; i < 4u * FM * FN; ++i) acc[i] = WINO_C(0.0);
   [[unroll]] for (uint dx = 0u; dx < 3u; ++dx) {
-    [[unroll]] for (uint k = 0u; k < 64u; k += 16u) {
+    [[unroll]] for (uint k = 0u; k < C; k += 16u) {
       WINO_A v[4u * FM];
       [[unroll]] for (uint m = 0u; m < FM; ++m) {
         const uint base = (pair * 2u * HW + dx + m * 16u) * PITCH + k / 8u;
@@ -171,7 +181,7 @@ void main() {
       [[unroll]] for (uint p = 0u; p < 4u; ++p) {
         [[unroll]] for (uint j = 0u; j < FN; ++j) {
           // Tuile 16 × 16 des poids : [dx × 4 + p][k / 16][canaux de sortie / 16], en lignes de 16.
-          const uint tile = ((dx * 4u + p) * 4u + k / 16u) * 4u + nc + j;
+          const uint tile = ((dx * 4u + p) * NT + k / 16u) * NT + nc + j;
           WINO_B b;
           coopMatLoad(b, weights.w, tile * 256u, 16u, gl_CooperativeMatrixLayoutRowMajor);
           [[unroll]] for (uint m = 0u; m < FM; ++m)
@@ -187,7 +197,7 @@ void main() {
         WINO_C s = acc[(p * FM + m) * FN + j];
         // Une somme float16 qui a débordé est ±Inf : plafonnée comme dans net_conv_coopmat.glsl (B49-01).
         for (int e = 0; e < s.length(); ++e) s[e] = clamp(s[e], float16_t(-60000.0), float16_t(60000.0));
-        coopMatStore(s, scratch, (p * PLANE + (pair * TW + m * 16u) * 64u + (nc + j) * 16u) / 8u, 8u,
+        coopMatStore(s, scratch, (p * PLANE + (pair * TW + m * 16u) * C + (nc + j) * 16u) / 8u, CQ,
                      gl_CooperativeMatrixLayoutRowMajor);
       }
     }
@@ -195,8 +205,8 @@ void main() {
   barrier();
   for (uint i = gl_LocalInvocationIndex; i < PLANE / 8u; i += gl_WorkGroupSize.x) {
     const uint e = 8u * i;
-    const uint c0 = e % 64u;
-    const uint q = e / 64u;
+    const uint c0 = e % C;
+    const uint q = e / C;
     const uint ox = x0 + q % TW;
     const uint oy = y0 + (q / TW) * 2u;
     if (ox >= WOUT || oy >= HOUT) continue;
@@ -238,14 +248,14 @@ void main() {
   barrier();
   WINO_C point[2u * FM * FN];
   [[unroll]] for (uint i = 0u; i < 2u * FM * FN; ++i) point[i] = WINO_C(0.0);
-  [[unroll]] for (uint k = 0u; k < 64u; k += 16u) {
+  [[unroll]] for (uint k = 0u; k < C; k += 16u) {
     [[unroll]] for (uint j = 0u; j < FN; ++j) {
       WINO_B b;
-      coopMatLoad(b, gate_w.w, k * 64u + (nc + j) * 16u, 64u, gl_CooperativeMatrixLayoutRowMajor);
+      coopMatLoad(b, gate_w.w, k * C + (nc + j) * 16u, C, gl_CooperativeMatrixLayoutRowMajor);
       [[unroll]] for (uint line = 0u; line < 2u; ++line) {
         [[unroll]] for (uint m = 0u; m < FM; ++m) {
           WINO_A a;
-          coopMatLoad(a, scratch, (line * PLANE + (pair * TW + m * 16u) * 64u + k) / 8u, 8u,
+          coopMatLoad(a, scratch, (line * PLANE + (pair * TW + m * 16u) * C + k) / 8u, CQ,
                       gl_CooperativeMatrixLayoutRowMajor);
           point[(line * FM + m) * FN + j] = coopMatMulAdd(a, b, point[(line * FM + m) * FN + j]);
         }
@@ -258,7 +268,7 @@ void main() {
       [[unroll]] for (uint j = 0u; j < FN; ++j) {
         WINO_C s = point[(line * FM + m) * FN + j];
         for (int e = 0; e < s.length(); ++e) s[e] = clamp(s[e], float16_t(-60000.0), float16_t(60000.0));
-        coopMatStore(s, scratch, ((line + 2u) * PLANE + (pair * TW + m * 16u) * 64u + (nc + j) * 16u) / 8u, 8u,
+        coopMatStore(s, scratch, ((line + 2u) * PLANE + (pair * TW + m * 16u) * C + (nc + j) * 16u) / 8u, CQ,
                      gl_CooperativeMatrixLayoutRowMajor);
       }
     }
@@ -266,8 +276,8 @@ void main() {
   barrier();
   for (uint i = gl_LocalInvocationIndex; i < PLANE / 8u; i += gl_WorkGroupSize.x) {
     const uint e = 8u * i;
-    const uint c0 = e % 64u;
-    const uint q = e / 64u;
+    const uint c0 = e % C;
+    const uint q = e / C;
     const uint ox = x0 + q % TW;
     const uint oy = y0 + (q / TW) * 2u;
     if (ox >= WOUT || oy >= HOUT) continue;
