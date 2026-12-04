@@ -1,4 +1,4 @@
-#include "gpu/nvidia/trt/activations.h"
+#include "gpu/nvidia/sched/activations.h"
 
 #include <cuda_runtime_api.h>
 #include <format>

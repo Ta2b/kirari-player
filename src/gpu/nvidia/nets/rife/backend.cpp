@@ -1,6 +1,6 @@
-// Sections : RIFE v1 sous TensorRT ; RIFE fusionné.
+// Sections : Entrée et mesures de RIFE ; RIFE fusionné.
 //
-// RIFE dans le backend TensorRT de la tranche verticale : entrée remplie (rife_input, puis son
+// RIFE dans le backend CUDA : entrée remplie (rife_input, puis son
 // instant seul par rife_time, les paires suivantes sans le maillage par rife_pair), recadrage de
 // la sortie (rife_crop, du contrat) et mesures d'une paire (scores_start, scores_take).
 
@@ -18,24 +18,20 @@
 #include <utility>
 #include <vector>
 
-#include "core/file_sync.h"
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/rife/engine.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/tensorrt_backend.h"
-#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/detect.h"
 #include "kernels/spec/rife.h"
-#include "prepare/derived_files.h"
 #include "prepare/model_source.h"
-#include "prepare/onnx_split.h"
 #include "prepare/rife_native.h"
 #include "prepare/rife_split.h"
 #include "prepare/sha256.h"
 
-// --- RIFE v1 sous TensorRT ---
+// --- Entrée et mesures de RIFE ---
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -351,16 +347,13 @@ std::expected<PairScores, Refusal> TensorRtBackend::pair_read(const PairRead& sl
 
 // --- RIFE fusionné ---
 
-// RIFE fusionné dans le backend TensorRT (kernels/spec/rife_fused.h) : « construire » un manifeste «
-// .rifefused » lance trtexec sur chacun des six morceaux qu'il nomme ; « charger » les charge ensemble et
-// fait un essai de toute la chaîne. Tout refus ici fait reprendre la chaîne sur le moteur RIFE entier
-// (chain_setup.cpp) : l'ONNX d'origine n'est jamais touché.
+// RIFE fusionné dans le backend CUDA (kernels/spec/rife_fused.h) : « construire » un manifeste « .rifefused »
+// rend un artefact sans rien construire ; « charger » relit les poids des morceaux qu'il nomme dans le réseau
+// natif et fait un essai de toute la chaîne. Un refus ici fait passer la chaîne sur Vulkan (chain_setup.cpp) :
+// l'ONNX d'origine n'est jamais touché.
 
 namespace kirari::gpu::cuda {
 namespace {
-
-// Le seuil de l'essai du RIFE natif contre TensorRT FP16 (docs/moteurs.md) ; la séance finale vise 50 dB.
-constexpr double kNativeMinDb = 45.0;
 
 std::expected<prepare::RifeFusedManifest, Refusal> read_manifest(const std::filesystem::path& path) {
   std::ifstream file(path, std::ios::binary);
@@ -380,8 +373,8 @@ RifeFusedKey rife_key(const prepare::RifeFusedManifest& manifest) {
           .plan = manifest.plan};
 }
 
-// Les couches de l'encodeur et des blocs, lues dans les morceaux ONNX que nomme le manifeste (le même
-// découpage que les moteurs TensorRT, poids de 4.25 lite déjà permutés), vérifiées par leur empreinte.
+// Les couches de l'encodeur et des blocs, lues dans les morceaux ONNX que nomme le manifeste (poids de 4.25
+// lite déjà permutés), vérifiées par leur empreinte.
 std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(
     const std::filesystem::path& manifest_path, const prepare::RifeFusedManifest& manifest) {
   std::vector<RifeNativePiece> pieces;
@@ -417,71 +410,6 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(
   return pieces;
 }
 
-// Le préfixe de l'encodeur Lite livré, coupé juste avant sa transposée.
-std::expected<ModelSpec, Refusal> lite_encoder_body(const std::filesystem::path& source, int h, int w) {
-  auto bytes = prepare::read_onnx_bytes(source);
-  if (!bytes) return std::unexpected(std::move(bytes.error()));
-  const prepare::SplitTensor in{.name = "/Reshape_output_0", .dims = {1, 3, h, w}};
-  const prepare::SplitTensor out{.name = "/encode/relu_2/LeakyRelu_output_0", .dims = {1, 16, h / 2, w / 2}};
-  auto cut = prepare::extract_subgraph(*bytes, std::span(&in, 1), std::span(&out, 1), "encode-body");
-  if (!cut) return std::unexpected(std::move(cut.error()));
-  const auto digest = prepare::sha256_hex(prepare::byte_text(*cut));
-  const auto onnx =
-      source.parent_path() / core::path_from_utf8(std::format("{}-body-{}.onnx", core::to_utf8(source.stem()),
-                                                              digest.substr(0, 16)));
-  if (!prepare::file_matches(onnx, cut->size(), digest)) {
-    if (auto stored = core::write_atomic(onnx, *cut); !stored)
-      return std::unexpected(std::move(stored.error()));
-  }
-  return ModelSpec{.id = core::to_utf8(onnx.stem()),
-                   .onnx_path = onnx,
-                   .sha256 = digest,
-                   .precision = TensorType::F16,
-                   .tuned = false};
-}
-
-bool supports_lite_encoder_body(const cudaDeviceProp& device, const RifeFusedKey& key,
-                                const std::filesystem::path& manifest) {
-  // L'empreinte du Lite livré fait partie du nom dérivé (prepare/rife_split.cpp).
-  return device.major == 8 && device.minor == 9 && key.motion && key.height == 1088 && key.width == 1920 &&
-         core::to_utf8(manifest.stem()).ends_with("-8b30b93ef8ab0b3c-motion");
-}
-
-template <class MakeCheck>
-std::expected<std::string, Refusal> build_lite_encoder_body(const std::filesystem::path& source,
-                                                            const RifeFusedKey& key,
-                                                            prepare::TrtexecConfig config,
-                                                            const MakeCheck& make_check, Progress& progress) {
-  auto body = lite_encoder_body(source, key.height, key.width);
-  if (!body) return std::unexpected(std::move(body.error()));
-  config.hwc8_output = true;
-  const auto contract = rife_encoder_body_contract(key);
-  const auto check = make_check(*body, config.input_name, contract);
-  const prepare::TrtexecBuilder builder(std::move(config), check, check);
-  const Shape& in = contract.input;
-  const auto count = static_cast<float>(key.engines.size());
-  Progress part{.report =
-                    [&progress, count](float fraction, const std::string& stage) {
-                      if (progress.report)
-                        progress.report((count + fraction) / (count + 1.0F),
-                                        "RIFE Lite : encodeur hybride : " + stage);
-                    },
-                .stop = progress.stop};
-  auto built = builder.build(*body, ShapeSet{.min = in, .opt = in, .max = in}, part);
-  if (!built) return std::unexpected(std::move(built.error()));
-  return core::to_utf8(built->path.filename());
-}
-
-// L'identité d'un verdict gardé (rife_native_verdict.h) : la carte (nom, architecture, UUID), le pilote, les
-// moteurs de la chaîne (clé d'artefact : taille, variante, warp, plan, noms des moteurs), les sources des
-// noyaux natifs et le seuil. Un changement de l'un refait l'essai.
-std::string verdict_identity(const cudaDeviceProp& device, int driver, const std::string& artifact_key) {
-  std::string uuid;
-  for (const char byte : device.uuid.bytes) uuid += std::format("{:02x}", static_cast<std::uint8_t>(byte));
-  return std::format("{}|sm{}.{}|{}|CUDA {}|{}|{}|{:.1f}", device.name, device.major, device.minor, uuid,
-                     driver, artifact_key, KIRARI_RIFE_NATIVE_SOURCES, kNativeMinDb);
-}
-
 }  // namespace
 
 std::expected<Artifact, Refusal> TensorRtBackend::build_rife_fused(const ModelSpec& model,
@@ -498,62 +426,8 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_rife_fused(const ModelSp
         std::format("RIFE fusionné : forme fixe 1×11×{}×{} (celle du manifeste) attendue, demandée {}", h, w,
                     shape_text(shapes)));
   }
-  if (rife_cuda_direct_) {
-    return Artifact{.cache_key = std::format("{}{}", kRifeCudaArtifact, model.sha256),
-                    .path = model.onnx_path};
-  }
-  // Un plan importé ou construit doit présenter exactement le contrat du consommateur, pas seulement se
-  // charger.
-  const auto make_check = [this](ModelSpec piece, std::string input_name, RifePieceContract contract) {
-    return make_single_piece_check(
-        std::move(piece), std::move(input_name), "RIFE",
-        [contract](const TrtEngine& engine) { return rife_piece_matches(engine, contract); });
-  };
-  const auto config = trtexec_config();
-  // Les blocs, sous --rife-hwc8, en E/S HWC8 (kTrialRifeHwc8) ; l'encodeur reste en plans : sa sortie est
-  // relue par plans par les noyaux de colle, et ses copies ne pèsent que 2 % de la passe.
-  auto block_config = config;
-  block_config.hwc8_io = rife_hwc8_ || rife_native_;  // le natif lit et écrit X et Y en HWC8
-  const std::filesystem::path folder = model.onnx_path.parent_path();
-  const std::size_t count = manifest->pieces.size();
-  RifeFusedKey key = rife_key(*manifest);
-  const bool try_body = rife_native_ && supports_lite_encoder_body(properties_, key, model.onnx_path);
-  const auto total = count + (try_body ? 1U : 0U);
-  for (std::size_t i = 0; i < count; ++i) {
-    const std::filesystem::path onnx =
-        folder / core::path_from_utf8(manifest->pieces[i]);  // noms en UTF-8 (A04-04)
-    auto sha = prepare::sha256_file_known(onnx);
-    if (!sha) return std::unexpected(std::move(sha.error()));
-    const ModelSpec piece{
-        .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
-    auto piece_config = i == 0 ? config : block_config;
-    const auto contract = rife_piece_contract(key, i, piece_config.hwc8_io);
-    const auto check = make_check(piece, piece_config.input_name, contract);
-    const prepare::TrtexecBuilder builder(piece_config, check, check);
-    const Shape& input = contract.input;
-    // La progression de la chaîne : le morceau i occupe le i-ième sixième.
-    Progress part{.report =
-                      [&progress, i, total](float fraction, const std::string& stage) {
-                        if (!progress.report) return;
-                        progress.report((static_cast<float>(i) + fraction) / static_cast<float>(total),
-                                        std::format("RIFE fusionné {}/{} : {}", i + 1, total, stage));
-                      },
-                  .stop = progress.stop};
-    auto built = builder.build(piece, ShapeSet{.min = input, .opt = input, .max = input}, part);
-    if (!built) return std::unexpected(std::move(built.error()));
-    key.engines.push_back(core::to_utf8(built->path.filename()));
-  }
-  if (try_body) {
-    auto body = build_lite_encoder_body(folder / core::path_from_utf8(manifest->pieces.front()), key, config,
-                                        make_check, progress);
-    if (body)
-      key.encode_body = std::move(*body);
-    else if (fused_trial::fatal(body.error().code))
-      return std::unexpected(std::move(body.error()));
-    else
-      log(BackendLogLevel::Warn, "RIFE Lite : préfixe hybride écarté : " + body.error().detail);
-  }
-  return Artifact{.cache_key = rife_fused_artifact_key(key), .path = model.onnx_path};
+  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "RIFE fusionné annulé");
+  return Artifact{.cache_key = std::format("{}{}", kRifeCudaArtifact, model.sha256), .path = model.onnx_path};
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_rife_cuda(const Artifact& artifact) {
@@ -561,75 +435,11 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_rife_cuda(
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto pieces = native_pieces(artifact.path, *manifest);
   if (!pieces) return std::unexpected(std::move(pieces.error()));
-  auto engine = RifeFusedEngine::load_native(rife_key(*manifest), *pieces, arena());
+  auto engine = RifeFusedEngine::load(rife_key(*manifest), *pieces, arena());
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info, std::format("RIFE CUDA direct : {}×{}, {} blocs", manifest->width,
                                          manifest->height, manifest->plan.blocks));
   return std::unique_ptr<Engine>(std::move(*engine));
-}
-
-std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_rife_fused(const Artifact& artifact) {
-  const std::optional<RifeFusedKey> key = rife_fused_artifact_key_parse(artifact.cache_key);
-  if (!key) return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : clé d'artefact illisible");
-  auto engine = RifeFusedEngine::load(*runtime_, cache_dir_, *key, arena());
-  if (!engine) return std::unexpected(std::move(engine.error()));
-  if (rife_native_) {
-    // Un refus laisse la chaîne à TensorRT, chargée et intacte, sauf un contexte perdu : un noyau fautif
-    // pendant l'essai (accès hors limites) le perd, TensorRT n'y peut plus rien non plus, le chargement
-    // échoue au lieu de rendre une chaîne morte.
-    auto kept = settle_rife_native(**engine, artifact);
-    if (!kept && fused_trial::fatal(kept.error().code)) return std::unexpected(std::move(kept.error()));
-    if (!kept)
-      log(BackendLogLevel::Warn, "RIFE natif refusé, TensorRT garde la chaîne : " + kept.error().detail);
-  }
-  log(BackendLogLevel::Info,
-      std::format(
-          "RIFE fusionné chargé : {}×{}, {} blocs, sortie {}", key->width, key->height, key->plan.blocks,
-          key->motion ? "flot et masque"
-                      : (key->warp == kernels::RifeWarp::CatmullRom ? "image (warp Catmull-Rom)" : "image")));
-  return std::unique_ptr<Engine>(std::move(*engine));
-}
-
-std::expected<void, Refusal> TensorRtBackend::settle_rife_native(RifeFusedEngine& engine,
-                                                                 const Artifact& artifact) {
-  auto manifest = read_manifest(artifact.path);
-  if (!manifest) return std::unexpected(std::move(manifest.error()));
-  auto pieces = native_pieces(artifact.path, *manifest);
-  if (!pieces) return std::unexpected(std::move(pieces.error()));
-  const auto finish = [&]() -> std::expected<void, Refusal> {
-    if (!engine.can_try_hybrid_encoder()) return {};
-    auto hybrid = engine.try_hybrid_encoder(pieces->front().back(), arena());
-    if (!hybrid && fused_trial::fatal(hybrid.error().code)) return std::unexpected(std::move(hybrid.error()));
-    if (hybrid)
-      log(BackendLogLevel::Info, *hybrid);
-    else
-      log(BackendLogLevel::Info, "RIFE Lite : encodeur complet conservé (" + hybrid.error().detail + ")");
-    return {};
-  };
-  const std::filesystem::path file = cache_dir_ / rife_verdict::file_name(verdict_identity(
-                                                      properties_, driver_version_, artifact.cache_key));
-  std::ifstream in(file, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-  // Le mélange fixé (ADR 0017 §10.4), le même pour toutes les architectures : un verdict gardé ne sert que
-  // s'il est ce mélange (ses formes réglées s'y reprennent) ; sinon la chaîne se contrôle une fois contre
-  // TensorRT, sans chrono, et TensorRT garde tout si elle ne tient pas le seuil.
-  const rife_verdict::Verdict fixed = engine.fixed_verdict(kNativeMinDb);
-  if (const auto verdict = rife_verdict::parse(text, pieces->size(), rife_verdict::kOptionsMax);
-      verdict && verdict->options == fixed.options && verdict->fused_end == fixed.fused_end) {
-    auto cached = engine.try_cached(*pieces, arena(), *verdict);
-    if (!cached) return std::unexpected(std::move(cached.error()));
-    for (const std::string& line : cached->lines)
-      log(cached->held ? BackendLogLevel::Info : BackendLogLevel::Warn, line);
-    if (cached->held) return finish();
-  }
-  auto tried = engine.try_cached(*pieces, arena(), fixed);
-  if (!tried) return std::unexpected(std::move(tried.error()));
-  for (const std::string& line : tried->lines)
-    log(tried->held ? BackendLogLevel::Info : BackendLogLevel::Warn, line);
-  if (!tried->held) return {};
-  if (auto saved = core::write_text_atomically(file, rife_verdict::text_of(tried->verdict)); !saved)
-    log(BackendLogLevel::Warn, "RIFE natif : verdict non gardé : " + saved.error().detail);
-  return finish();
 }
 
 std::expected<void, Refusal> TensorRtBackend::enqueue_rife_fused(RifeFusedEngine& engine,

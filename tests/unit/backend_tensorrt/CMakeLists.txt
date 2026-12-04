@@ -25,7 +25,7 @@ set(KIRARI_DRBA_IMAGE "" CACHE FILEPATH "Image PPM d'anime pour le test caché [
 set(kirari_trt_dir "${PROJECT_SOURCE_DIR}/src/gpu/nvidia")
 add_executable(kirari_backend_tensorrt_tests artcnn_native_test.cpp backend_fixture.cpp backend_motion_test.cpp backend_pan_test.cpp backend_parts_test.cpp backend_test.cpp cuda_status_test.cpp drba_fused_test.cpp export_test.cpp frame_stats_test.cpp gmfss_test.cpp
   ingest_chroma_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp span_derive_test.cpp span_fp8_test.cpp tfix_fused_test.cpp warp_lib_test.cpp
-  ${kirari_trt_dir}/sched/gpu_timing.cpp ${kirari_trt_dir}/io/host_upload.cpp ${kirari_trt_dir}/trt/activations.cpp)
+  ${kirari_trt_dir}/sched/gpu_timing.cpp ${kirari_trt_dir}/io/host_upload.cpp ${kirari_trt_dir}/sched/activations.cpp)
 target_link_libraries(kirari_backend_tensorrt_tests PRIVATE
   kirari::gpu kirari::lower kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::kernels kirari::media kirari::prepare kirari::core_log kirari_backend_tensorrt_kernels kirari::dep::cudart ${CMAKE_DL_LIBS} Catch2::Catch2WithMain)
 target_compile_definitions(kirari_backend_tensorrt_tests PRIVATE

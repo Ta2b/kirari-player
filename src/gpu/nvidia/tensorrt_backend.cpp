@@ -27,7 +27,7 @@
 #include "gpu/nvidia/nets/rife/engine.h"
 #include "gpu/nvidia/nets/span/engine.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
-#include "gpu/nvidia/trt/activations.h"
+#include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/trt/build_in_process.h"
 #include "gpu/nvidia/trt/engine.h"
 #include "gpu/rife_trials.h"

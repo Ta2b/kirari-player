@@ -6,41 +6,12 @@
 #include <optional>
 #include <utility>
 
-#include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {
 
-RifePieceContract rife_piece_contract(const RifeFusedKey& key, std::size_t piece, bool hwc8) {
-  if (piece == 0)
-    return {.input = {.dims = {1, 3, key.height, key.width}},
-            .output = {.dims = {1, 4, key.height, key.width}}};
-  const auto b = static_cast<int>(piece) - 1;
-  const auto x = kernels::rife_fused_x(key.plan, b, key.height, key.width);
-  const auto y = kernels::rife_fused_y(key.plan, b, key.height, key.width);
-  return {.input = {.dims = {1, x.channels, x.height, x.width}},
-          .output = {.dims = {1, y.channels, y.height, y.width}},
-          .input_pitch = hwc8 ? kernels::rife_fused_hwc8_pitch(x.channels) : 0,
-          .output_pitch = hwc8 ? kernels::rife_fused_hwc8_pitch(y.channels) : 0};
-}
-
-RifePieceContract rife_encoder_body_contract(const RifeFusedKey& key) {
-  return {.input = {.dims = {1, 3, key.height, key.width}},
-          .output = {.dims = {1, 16, key.height / 2, key.width / 2}},
-          .output_pitch = 16};
-}
-
-static bool rife_piece_shapes_match(const TrtEngine& engine, const RifePieceContract& contract) {
-  return engine.input_names().size() == 1 && engine.output_names().size() == 1 && engine.static_inputs() &&
-         engine.input_shape(0) == contract.input && engine.output_shape(0) == contract.output;
-}
-
-bool rife_piece_matches(const TrtEngine& engine, const RifePieceContract& contract) {
-  return rife_piece_shapes_match(engine, contract) && engine.input_pitch(0) == contract.input_pitch &&
-         engine.output_pitch(0) == contract.output_pitch;
-}
 namespace {
 
 // Relevé hors lecture sur RTX 4070 Ti à 1920×1088. Les choix contrôlent
@@ -135,49 +106,15 @@ std::unique_ptr<RifeFusedEngine> RifeFusedEngine::for_key(const RifeFusedKey& ke
   return engine;
 }
 
-std::expected<void, Refusal> RifeFusedEngine::finish_loading(const std::shared_ptr<SharedActivations>& shared,
-                                                             std::int64_t activation) {
-  layout_ = kernels::rife_fused_layout(plan_, height_, width_, hwc8_);
-  own_activation_ = activation;
+std::expected<void, Refusal> RifeFusedEngine::finish_loading(const std::shared_ptr<SharedActivations>& shared) {
+  layout_ = kernels::rife_fused_layout(plan_, height_, width_, true);
+  own_activation_ = net_->workspace_bytes();
   scratch_offset_ = scratch_offset_for(*shared);
   if (auto ok = use_zone(shared); !ok) return ok;
   return check_loaded(shared);
 }
 
 std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
-    nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const RifeFusedKey& key,
-    const std::shared_ptr<SharedActivations>& shared) {
-  if (!shared) return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : zone d'activation absente");
-  if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width) ||
-      key.engines.size() != static_cast<std::size_t>(key.plan.blocks) + 1)
-    return refuse(RefusalCode::GraphInvalid,
-                  "RIFE fusionné : découpage ou taille que les noyaux ne prennent pas");
-  auto engine = for_key(key);
-  std::int64_t activation = 0;
-
-  auto encode = TrtEngine::load(runtime, cache_dir / core::path_from_utf8(key.engines[0]), shared);
-  if (!encode) return std::unexpected(std::move(encode.error()));
-  // Une image à la fois (fusion3) : un moteur d'encodage de l'ancienne découpe, en lot de 2, est refusé.
-  const bool encode_ok = rife_piece_matches(**encode, rife_piece_contract(key, 0, false));
-  if (!encode_ok)
-    return refuse(RefusalCode::ShapeInvalid, "RIFE fusionné : moteur d'encodage de forme inattendue");
-  activation = std::max(activation, (*encode)->activation_bytes());
-  engine->encode_ = std::move(*encode);
-  auto blocks = engine->load_blocks(runtime, cache_dir, key, shared);
-  if (!blocks) return std::unexpected(std::move(blocks.error()));
-  activation = std::max(activation, *blocks);
-  if (!key.encode_body.empty()) {
-    auto body = TrtEngine::load(runtime, cache_dir / core::path_from_utf8(key.encode_body), shared);
-    if (body && rife_piece_matches(**body, rife_encoder_body_contract(key)) &&
-        (*body)->activation_bytes() <= activation)
-      engine->encode_body_ = std::move(*body);
-  }
-  if (auto ok = engine->finish_loading(shared, activation); !ok)
-    return std::unexpected(std::move(ok.error()));
-  return engine;
-}
-
-std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load_native(
     const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces,
     const std::shared_ptr<SharedActivations>& shared) {
   if (!shared) return refuse(RefusalCode::GraphInvalid, "RIFE CUDA : zone d'activation absente");
@@ -197,10 +134,8 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load_n
                                    error, false);
   if (!net) return refuse(RefusalCode::FormatUnsupported, "RIFE CUDA : " + error);
   auto engine = for_key(key);
-  engine->hwc8_ = true;
-  engine->natives_.push_back(std::move(net));
-  engine->set_route(std::vector<int>(pieces.size(), 0));
-  if (auto ok = engine->finish_loading(shared, engine->native_workspace_); !ok)
+  engine->net_ = std::move(net);
+  if (auto ok = engine->finish_loading(shared); !ok)
     return std::unexpected(std::move(ok.error()));
   return engine;
 }
@@ -260,55 +195,10 @@ std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr
   return {};
 }
 
-// Les moteurs des blocs, de formes vérifiées, tous en plans ou tous en HWC8 (hwc8_) ; rend leurs plus
-// grandes activations.
-std::expected<std::int64_t, Refusal> RifeFusedEngine::load_blocks(
-    nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const RifeFusedKey& key,
-    const std::shared_ptr<SharedActivations>& shared) {
-  std::int64_t activation = 0;
-  for (int b = 0; b < key.plan.blocks; ++b) {
-    auto block = TrtEngine::load(
-        runtime, cache_dir / core::path_from_utf8(key.engines[static_cast<std::size_t>(b) + 1]), shared);
-    if (!block) return std::unexpected(std::move(block.error()));
-    // Tous les blocs en plans, ou tous en HWC8 (construits ensemble, --inputIOFormats=hwc8) : les noyaux
-    // écrivent X et lisent Y comme les moteurs les rangent.
-    const auto piece = static_cast<std::size_t>(b) + 1;
-    if (!rife_piece_shapes_match(**block, rife_piece_contract(key, piece, false)))
-      return refuse(RefusalCode::ShapeInvalid,
-                    std::format("RIFE fusionné : moteur du bloc {} de forme inattendue", b));
-    const bool hwc8 = rife_piece_matches(**block, rife_piece_contract(key, piece, true));
-    const bool planes = rife_piece_matches(**block, rife_piece_contract(key, piece, false));
-    if (!(hwc8 || planes) || (b > 0 && hwc8 != hwc8_))
-      return refuse(RefusalCode::FormatUnsupported,
-                    std::format("RIFE fusionné : bloc {} rangé autrement que les autres", b));
-    hwc8_ = hwc8;
-    activation = std::max(activation, (*block)->activation_bytes());
-    blocks_.push_back(std::move(*block));
-  }
-  return activation;
-}
-
 void RifeFusedEngine::set_window(const kernels::Window& window) {
   const bool inside = window.x >= 0 && window.y >= 0 && window.width >= 1 && window.height >= 1 &&
                       window.x + window.width <= width_ && window.y + window.height <= height_;
   window_ = inside ? window : kernels::Window{.x = 0, .y = 0, .width = width_, .height = height_};
-}
-
-std::expected<void, Refusal> RifeFusedEngine::run_trt_encoder(cudaStream_t stream,
-                                                              const std::shared_ptr<SharedActivations>& arena,
-                                                              const Tensor& image, const Tensor& encoded,
-                                                              bool hwc4) {
-  if (!encode_hybrid_)
-    return encode_->enqueue_plain(stream, arena, std::span(&image, 1), std::span(&encoded, 1));
-  // X du dernier bloc, encore libre : le corps de l'encodeur y range 16 canaux à demi-taille.
-  const auto last = static_cast<std::size_t>(plan_.blocks - 1);
-  const auto base = reinterpret_cast<std::uintptr_t>(arena->data());
-  const Tensor hidden = fused_tensor(base, scratch_offset_ + layout_.x[last], 16, height_ / 2, width_ / 2);
-  if (auto ok = encode_body_->enqueue_plain(stream, arena, std::span(&image, 1), std::span(&hidden, 1)); !ok)
-    return ok;
-  return cuda_check(
-      encode_tail_->encode(stream, fused_address(hidden), fused_address(encoded), arena->data(), hwc4),
-      "RIFE Lite : transposée de l'encodeur hybride");
 }
 
 std::size_t RifeFusedEngine::scratch_offset_for(SharedActivations& zone) {
@@ -347,7 +237,7 @@ FusedGlueParams RifeFusedEngine::glue_params(const void* in, int block, std::byt
       .encode_b = at_ptr(encode_b),
       .x = at_ptr(layout_.x[i]),
       .x_pitch = native && block + 1 == plan_.blocks ? kRifeCompactFlowPitch : pitch(next.channels),
-      .encode_hwc4 = piece_net(0) != nullptr || encode_hybrid_};
+      .encode_hwc4 = true};
   for (int k = 0; k < block; ++k) {
     const auto j = static_cast<std::size_t>(k);
     const kernels::FusedDims yk = kernels::rife_fused_y(plan_, k, h, w);
@@ -371,22 +261,13 @@ std::expected<void, Refusal> RifeFusedEngine::run_block(cudaStream_t stream,
                                                         const std::shared_ptr<SharedActivations>& arena,
                                                         const void* in, int b, std::byte* base,
                                                         std::size_t encode_a, std::size_t encode_b,
-                                                        const RifeNativeNet* net,
                                                         const FusedFinishParams* finish) {
   const auto i = static_cast<std::size_t>(b);
-  if (net != nullptr) {
-    std::optional<FusedGlueParams> glue;
-    if (net->glues(b)) glue = glue_params(in, b, base, encode_a, encode_b, true);
-    return cuda_check(net->block(stream, b, base + layout_.x[i], base + layout_.y[i], arena->data(),
-                                 glue ? &*glue : nullptr, finish),
-                      "RIFE natif : bloc");
-  }
-  const kernels::FusedDims x = kernels::rife_fused_x(plan_, b, height_, width_);
-  const kernels::FusedDims y = kernels::rife_fused_y(plan_, b, height_, width_);
-  const auto at = [base](std::size_t offset) { return reinterpret_cast<std::uintptr_t>(base + offset); };
-  const Tensor block_in = fused_tensor(at(layout_.x[i]), 0, x.channels, x.height, x.width);
-  const Tensor block_out = fused_tensor(at(layout_.y[i]), 0, y.channels, y.height, y.width);
-  return blocks_[i]->enqueue_plain(stream, arena, std::span(&block_in, 1), std::span(&block_out, 1));
+  std::optional<FusedGlueParams> glue;
+  if (net_->glues(b)) glue = glue_params(in, b, base, encode_a, encode_b, true);
+  return cuda_check(net_->block(stream, b, base + layout_.x[i], base + layout_.y[i], arena->data(),
+                                glue ? &*glue : nullptr, finish),
+                    "RIFE natif : bloc");
 }
 
 std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
@@ -398,7 +279,6 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
   const int h = height_;
   const int w = width_;
   auto* base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
-  const auto at = [base](std::size_t offset) { return reinterpret_cast<std::uintptr_t>(base + offset); };
   const auto at_ptr = [base](std::size_t offset) { return static_cast<void*>(base + offset); };
   const void* const in = fused_address(input);
 
@@ -411,13 +291,9 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
       std::size_t{4} * static_cast<std::size_t>(h) * static_cast<std::size_t>(w) * 2U;
   const auto encode_image = [&](std::uint64_t image_offset,
                                 std::size_t encode_offset) -> std::expected<void, Refusal> {
-    if (const RifeNativeNet* net = piece_net(0))
-      return cuda_check(net->encode(stream, static_cast<const std::byte*>(in) + image_offset,
-                                    at_ptr(encode_offset), arena->data(), true),
-                        "RIFE natif : encodeur");
-    const Tensor image = fused_tensor(input.handle, input.offset + image_offset, 3, h, w);
-    const Tensor encoded = fused_tensor(at(encode_offset), 0, 4, h, w);
-    return run_trt_encoder(stream, arena, image, encoded, encode_hybrid_);
+    return cuda_check(net_->encode(stream, static_cast<const std::byte*>(in) + image_offset,
+                                   at_ptr(encode_offset), arena->data(), true),
+                      "RIFE natif : encodeur");
   };
   const std::size_t encode_a = layout_.encode + a_slot * encode_bytes;
   const std::size_t encode_b = layout_.encode + (a_slot ^ 1U) * encode_bytes;
@@ -447,7 +323,7 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
                                                  .encode_b = at_ptr(encode_b),
                                                  .x = at_ptr(layout_.x[0]),
                                                  .x_pitch = pitch(x0.channels),
-                                                 .encode_hwc4 = piece_net(0) != nullptr || encode_hybrid_},
+                                                 .encode_hwc4 = true},
                                                 stream),
                              "fused_entry<<<>>>");
         !ok)
@@ -459,7 +335,7 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
   const bool fused = fused_end(finish);
   for (int b = first; b < plan_.blocks; ++b) {
     const FusedFinishParams* const end = fused && b + 1 == plan_.blocks ? &finish : nullptr;
-    if (auto ok = run_block(stream, arena, in, b, base, encode_a, encode_b, piece_net(b + 1), end); !ok)
+    if (auto ok = run_block(stream, arena, in, b, base, encode_a, encode_b, end); !ok)
       return ok;
     if (b + 1 < plan_.blocks && !glued(b + 1)) {
       if (auto ok = launch_glue(stream, in, b + 1, base, encode_a, encode_b); !ok) return ok;
@@ -546,8 +422,8 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(cudaStream_t stream,
   warm_ready_ = false;  // repris si la chaîne est enfilée jusqu'au bout
   kept_.reset();
   ++encodes_[static_cast<std::size_t>(pass.encode)];
-  // Les activations des noyaux natifs, sous les tampons de la chaîne : comme celles d'un moteur entier.
-  if (native_on_) arena->used(this, native_workspace_);
+  // La zone de travail du réseau, sous les tampons de la chaîne.
+  arena->used(this, own_activation_);
   auto queued = enqueue_chain(stream, arena, inputs, outputs, pass);
   // Ses tampons, au-dessus des activations de ses morceaux (qui se sont déclarés) : le gardien d'avant, s'il
   // était un autre moteur fusionné, les refera.
@@ -562,6 +438,15 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(cudaStream_t stream,
     warm_ready_ = true;
   }
   return queued;
+}
+
+void RifeFusedEngine::forget_passes() {
+  graphs_.clear();
+  static_cast<void>(graphs_.take_notice());
+  kept_.reset();
+  hint_ = Hint::None;
+  warm_ready_ = false;
+  warm_next_ = false;
 }
 
 bool RifeFusedEngine::kept_intact(const SharedActivations& arena) const {
@@ -597,7 +482,7 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue_chain(cudaStream_t stream,
       reinterpret_cast<std::uintptr_t>(arena->data()),
       static_cast<std::uintptr_t>(arena->generation()),
       static_cast<std::uintptr_t>(pass.encode) | static_cast<std::uintptr_t>(pass.a_slot) << 8U |
-          static_cast<std::uintptr_t>(pass.first_block) << 16U | route_code_ << 25U};
+          static_cast<std::uintptr_t>(pass.first_block) << 16U};
   const auto chain = [&] { return run(stream, arena, inputs[0], outputs, pass); };
   return graphs_.launch(stream, key, chain);
 }

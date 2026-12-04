@@ -1,4 +1,4 @@
-// La zone d'activation commune aux moteurs TensorRT d'une voie (kUSER_MANAGED). Sans TensorRT : se teste
+// La zone d'activation commune aux moteurs d'une voie. Se teste
 // avec un pool simulé (set_pool), sans carte.
 #pragma once
 
