@@ -16,6 +16,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "../lower/onnx_builder.h"
 #include "gpu/vulkan/backend/net/build.h"
@@ -204,7 +205,9 @@ TEST_CASE("GMFSS : comparaison suivie d'un Cast, Where d'une condition constante
 
 TEST_CASE("GMFSS : la paire s'abaisse sans refus", "[vk_backend][net][gmfss]") {
   NetRig rig = make_net_rig();
-  const kirari::lower::Graph graph = pair_graph(rig, false);
+  // En float, puis en float16 (les Cast entre flottants restent).
+  const bool fp16 = GENERATE(false, true);
+  const kirari::lower::Graph graph = pair_graph(rig, fp16);
   // Chaque refus, un par opérateur : la liste de ce qui manque encore.
   std::map<std::string, std::string> refused;
   vk::net::Lowerer lowerer(graph, rig.target);
