@@ -329,6 +329,58 @@ std::string resolution_text(int height) {
 
 // --- Validation ---
 
+namespace {
+
+// Les langues : nombre de préréglages et étiquettes de langue.
+std::expected<void, Refusal> check_language_settings(const PlaySettings& s) {
+  if (s.language_presets.size() > limits::kLanguagePresets)
+    return refuse_key(
+        RefusalCode::FieldOutOfRange, "languages.presets",
+        std::format(" : {} préréglages, {} au plus", s.language_presets.size(), limits::kLanguagePresets));
+  // Une langue fautive écarte la liste des préférences seule (lecture tolérante) : la langue et la version
+  // restent.
+  if (auto ok = check_languages("languages.own", {s.own_language}); !ok) return std::unexpected(ok.error());
+  for (std::size_t i = 0; i < s.language_presets.size(); ++i) {
+    const media::LanguagePreset& preset = s.language_presets[i];
+    const auto tags = [](const std::string& tag) {
+      return tag.empty() ? std::vector<std::string>{} : std::vector{tag};
+    };
+    if (auto ok = check_languages("languages.presets", tags(preset.audio)); !ok)
+      return std::unexpected(ok.error());
+    if (auto ok = check_languages("languages.presets", tags(preset.subtitles)); !ok)
+      return std::unexpected(ok.error());
+  }
+  return {};
+}
+
+// Le grade, la LUT et le HDR : chaque curseur dans ses bornes.
+std::expected<void, Refusal> check_color_settings(const PlaySettings& s) {
+  if (s.true_hdr_peak != 0) {
+    if (auto peak = check("hdr.peak", s.true_hdr_peak, limits::kTrueHdrPeak); !peak)
+      return std::unexpected(peak.error());
+  }
+  if (auto grade = render::check_grade_settings(s.grade_values); !grade)
+    return std::unexpected(grade.error());
+  if (auto steps = check("video.true_black_threshold", s.oled_black_steps, render::grade_limits::kBlackSteps);
+      !steps)
+    return std::unexpected(steps.error());
+  constexpr core::Range<int> kLookSlider{-100, 100};
+  for (const auto& [field, value, range] : {std::tuple{"colors.lut_contrast", s.look_contrast, kLookSlider},
+                                            {"colors.lut_highlights", s.look_highlight, kLookSlider},
+                                            {"hdr.surface_level", surface_checked(s), kSurfaceWhite}}) {
+    if (auto in = check(field, value, range); !in) return std::unexpected(in.error());
+  }
+  for (const auto& [field, value] : {std::pair{"colors.contrast", s.grade_values.anime_contrast},
+                                     std::pair{"colors.saturation", s.grade_values.anime_saturation},
+                                     std::pair{"colors.highlights", s.grade_values.anime_highlights}}) {
+    if (auto in = check(field, value, render::grade_limits::kAnimePercent); !in)
+      return std::unexpected(in.error());
+  }
+  return {};
+}
+
+}  // namespace
+
 std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
   if (!valid_factor(factor_of(s))) {
     return refuse_key(RefusalCode::FieldOutOfRange, "interpolation.rife_model",
@@ -353,44 +405,8 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
     return refuse_key(
         RefusalCode::FieldOutOfRange, "interpolation.fps_limit",
         std::format(" : {} hors de {} à {} (0 : l'écran)", s.auto_cap, kAutoCapMin, kAutoCapMax));
-  if (s.language_presets.size() > limits::kLanguagePresets)
-    return refuse_key(
-        RefusalCode::FieldOutOfRange, "languages.presets",
-        std::format(" : {} préréglages, {} au plus", s.language_presets.size(), limits::kLanguagePresets));
-  // Une langue fautive écarte la liste des préférences seule (lecture tolérante) : la langue et la version
-  // restent.
-  if (auto ok = check_languages("languages.own", {s.own_language}); !ok) return std::unexpected(ok.error());
-  for (std::size_t i = 0; i < s.language_presets.size(); ++i) {
-    const media::LanguagePreset& preset = s.language_presets[i];
-    const auto tags = [](const std::string& tag) {
-      return tag.empty() ? std::vector<std::string>{} : std::vector{tag};
-    };
-    if (auto ok = check_languages("languages.presets", tags(preset.audio)); !ok)
-      return std::unexpected(ok.error());
-    if (auto ok = check_languages("languages.presets", tags(preset.subtitles)); !ok)
-      return std::unexpected(ok.error());
-  }
-  if (s.true_hdr_peak != 0) {
-    if (auto peak = check("hdr.peak", s.true_hdr_peak, limits::kTrueHdrPeak); !peak)
-      return std::unexpected(peak.error());
-  }
-  if (auto grade = render::check_grade_settings(s.grade_values); !grade)
-    return std::unexpected(grade.error());
-  if (auto steps = check("video.true_black_threshold", s.oled_black_steps, render::grade_limits::kBlackSteps);
-      !steps)
-    return std::unexpected(steps.error());
-  constexpr core::Range<int> kLookSlider{-100, 100};
-  for (const auto& [field, value, range] : {std::tuple{"colors.lut_contrast", s.look_contrast, kLookSlider},
-                                            {"colors.lut_highlights", s.look_highlight, kLookSlider},
-                                            {"hdr.surface_level", surface_checked(s), kSurfaceWhite}}) {
-    if (auto in = check(field, value, range); !in) return std::unexpected(in.error());
-  }
-  for (const auto& [field, value] : {std::pair{"colors.contrast", s.grade_values.anime_contrast},
-                                     std::pair{"colors.saturation", s.grade_values.anime_saturation},
-                                     std::pair{"colors.highlights", s.grade_values.anime_highlights}}) {
-    if (auto in = check(field, value, render::grade_limits::kAnimePercent); !in)
-      return std::unexpected(in.error());
-  }
+  if (auto ok = check_language_settings(s); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_color_settings(s); !ok) return std::unexpected(ok.error());
   // Un dossier sans retour à la ligne ni octet nul, d'une longueur de chemin (A22-09).
   for (const auto& [key, dir] : {std::pair{"video.engines_dir", &s.engines_dir},
                                  std::pair{"general.screenshot_folder", &s.screenshot_dir}}) {
