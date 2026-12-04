@@ -133,6 +133,7 @@ constexpr std::array kSettingsPages{
           "secondes en fond, une fois par épisode, et rien ne sort de l'ordinateur. Les chapitres du "
           "fichier, quand "
           "il en a, passent avant. Recommandé : activé."},
+    Entry{"Internet", "Internet"},
     Entry{"Ask AniSkip online", "Demander à AniSkip en ligne"},
     Entry{"When chapters and the comparison find nothing, the player asks AniSkip, a shared database of skip "
           "times. The series title read from the file name goes to AniList, then its MyAnimeList number, the "
