@@ -14,7 +14,7 @@ La CI ne tourne plus d'elle-même (en-tête de `.github/workflows/ci.yml`). Avan
 main, sur le commit à étiqueter : Actions > CI > Run workflow, branche `main`, « Étendue complète » cochée pour une
 release finale. Attendre qu'elle soit verte : sans elle, la garde refuse la release.
 
-Une release finale demande aussi les **tests matériels du poste de référence** (TensorRT, noyaux CUDA, NVDEC, FP8 :
+Une release finale demande aussi les **tests matériels du poste de référence** (noyaux CUDA, NVDEC :
 aucune tâche de la CI n'a de carte NVIDIA). Sur le commit à étiqueter, sur le PC Windows 11 et sur CachyOS :
 `ctest --preset windows-rtx --output-junit hw.xml` (Windows : tous les tests, rendu et Vulkan de repli sur la vraie
 carte compris, que le runner de la CI n'exécute pas ; `windows-rtx-hardware` n'en garde que les tests cachés) ou `ctest --preset linux-prefix-cuda-hardware

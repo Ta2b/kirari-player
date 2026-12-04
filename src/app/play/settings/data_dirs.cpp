@@ -15,7 +15,6 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/settings/legacy_dirs.h"
 #include "core/utf8_path.h"
-#include "prepare/cache_purge.h"
 
 #ifdef _WIN32
 #include <shlobj.h>
@@ -326,16 +325,21 @@ void tidy_at_launch(const std::filesystem::path& data, const std::filesystem::pa
   purge_update_leftovers(data, said);
   purge_bench_leftovers(data, said);
   if (engines.empty()) return;
-  const prepare::CachePurgeResult purged = prepare::purge_engine_cache(engines);
-  constexpr double kMib = 1024.0 * 1024.0;
-  constexpr std::string_view kKept = "cache des moteurs : {} gardé(s), {:.0f} Mio";  // i18n-ok : journal
-  constexpr std::string_view kGone =
-      " ; {} retiré(s), {:.0f} Mio ; {} travail, {} verrou";  // i18n-ok : journal
-  if (said &&
-      (purged.removed > 0 || purged.kept > 0 || purged.removed_stages > 0 || purged.removed_locks > 0))
-    said(std::format(kKept, purged.kept, static_cast<double>(purged.kept_bytes) / kMib) +
-         std::format(kGone, purged.removed, static_cast<double>(purged.removed_bytes) / kMib,
-                     purged.removed_stages, purged.removed_locks));
+  // Le cache des moteurs TensorRT des versions d'avant (« aji-v3-*.engine », leurs voisins, les caches de
+  // temps et les dossiers de travail) : plus rien ne le lit (ADR 0018). Le reste de engines (Vulkan) reste.
+  namespace fs = std::filesystem;
+  int removed = 0;
+  std::error_code error;
+  fs::directory_iterator it(engines, error);
+  for (; !error && it != fs::directory_iterator(); it.increment(error)) {
+    const std::string name = core::to_utf8(it->path().filename());
+    if (!name.starts_with("aji-v3-") && !name.starts_with("aji-timing-") && !name.starts_with(".aji-build-"))
+      continue;
+    std::error_code gone;
+    if (fs::remove_all(it->path(), gone) > 0 && !gone) ++removed;
+  }
+  if (said && removed > 0)
+    said(std::format("cache des moteurs TensorRT : {} entrée(s) retirée(s)", removed));  // i18n-ok : journal
 }
 
 }  // namespace kirari::app::play

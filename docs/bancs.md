@@ -19,8 +19,8 @@ sortant, un banc sur les vrais réglages les écrase.
 | `tools/bench/qualite/` | Qualité des réseaux contre leur référence FP32 et la vraie image, sur processeur |
 
 Pièges connus :
-- le mélange natif et TensorRT est fixé par architecture, sans essai minuté (`moteurs.md`) : un changement de
-  code ne change plus l'image par un autre choix au chargement ;
+- sous CUDA, chaque couche prend au chargement une forme de `conv_native` qui rend les mêmes bits que la
+  référence (`moteurs.md`) : un changement de code ne change pas l'image par un autre choix au chargement ;
 - le lecteur enchaîne l'épisode suivant du dossier : un dossier d'extraits joue tous les extraits ;
 - bruit du temps GPU d'une passe à l'autre : ±2 % ; ABBA obligatoire pour un écart sous 5 %.
 

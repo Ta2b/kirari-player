@@ -19,7 +19,7 @@ constexpr std::array kRows{
                   .archs = kTuring,
                   .span_native = true,
                   .measured = "rien",
-                  .deduced = "TensorRT FP16, le SPAN natif FP16 et les mélanges natifs fixés de l'Ada (mma "
+                  .deduced = "le SPAN natif FP16 et les mélanges natifs fixés de l'Ada (mma "
                              "m16n8k8 au lieu de m16n8k16, copies synchrones au lieu de cp.async) ; ni FP8, "
                              "ni GMFlow rapide (noyaux de l'Ada)"},
     GenerationRow{.generation = NvidiaGeneration::Ampere,
@@ -42,7 +42,7 @@ constexpr std::array kRows{
                   .name = "Hopper (H100, H200)",
                   .archs = kHopper,
                   .measured = "rien",
-                  .deduced = "FP8 de TensorRT comme l'Ada ; ni SPAN natif ni GMFlow rapide"},
+                  .deduced = "ni SPAN natif ni GMFlow rapide (noyaux de l'Ada)"},
     GenerationRow{.generation = NvidiaGeneration::Blackwell,
                   .name = "Blackwell (RTX 50, RTX PRO)",
                   .archs = kBlackwell,

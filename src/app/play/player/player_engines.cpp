@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <charconv>
 #include <chrono>
 #include <format>
 #include <string_view>
@@ -42,7 +41,6 @@
 #include "gpu/rife_trials.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/rife.h"
-#include "prepare/cache.h"
 #include "prepare/drba_split.h"
 #include "prepare/identity.h"
 #include "prepare/rife_split.h"
@@ -215,19 +213,6 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
   }
 }
 
-// « TensorRT 101300 sur … » (l'entier brut de getInferLibVersion) devient « TensorRT 10.13.0 sur … »
-// (C39-05).
-std::string readable_trt_version(std::string_view message) {
-  constexpr std::string_view kPrefix = "TensorRT ";
-  const std::string_view rest = message.substr(kPrefix.size());
-  std::int32_t raw = 0;
-  const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), raw);
-  if (error != std::errc{} || raw <= 0) return std::string(message);
-  const prepare::TrtRuntime runtime = prepare::decode_infer_lib_version(raw);
-  return std::format("{}{}.{}.{}{}", kPrefix, runtime.major, runtime.minor, runtime.patch,
-                     std::string_view(end, rest.data() + rest.size()));
-}
-
 }  // namespace
 
 // --- Refus, journal du backend, écran de chargement ---
@@ -264,11 +249,9 @@ gpu::BackendLog backend_log() {
         break;
       case gpu::BackendLogLevel::Info:
         channel->info("{}", message);
-        // La version de TensorRT sur la carte, en tête du rapport (B39-02) : la fin du journal la perd.
-        if (message.starts_with("TensorRT ")) note_report_fact("TensorRT", readable_trt_version(message));
         // Le début de la phrase de lanes.cpp (create_lanes) : au rapport et à l'écran (C37-04).
         if (message.starts_with("une seule voie de calcul")) {
-          note_report_fact("Voies TensorRT", message);
+          note_report_fact("Voies CUDA", message);
           g_single_lane = true;
         }
         break;
@@ -318,71 +301,52 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
     label.expected_s = *measured;
     label.expected_known = true;
   }
-  // Un moteur repris du cache que le runtime refuse au chargement (pilote mis à jour ou changé, plan abîmé
-  // sans changer de taille) est mis de côté et reconstruit une fois : sans cela, « Réessayer » rendrait le
-  // même fichier à chaque ouverture, jusqu'à un effacement du cache à la main (C05-01).
-  for (int attempt = 0;; ++attempt) {
-    LoopWake ready{.event = loop_wake_event()};  // B08-03 : le résultat réveille l'attente ; vit après build
-    auto build = EngineBuild::start(EngineRequest{
-        .library = p.library,
-        .init = init,
-        .model =
-            {.id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha256, .tuned = label.tuned},
-        .shapes = {.min = loosened(shape, label.loose_width), .opt = shape, .max = shape},
-        .builder = p.builder,
-        .wake = &LoopWake::push,
-        .wake_context = &ready});
-    if (!build) return std::unexpected(std::move(build.error()));
-    note_crash_stage(std::format("construction du moteur {} ({})", label.name, label.backend));
-    std::optional<double> built_s;
-    auto artifact = wait_engine(**build, p.screen, p.ui, label, p.details, p.snapshot, p.dropped_video,
-                                p.options.file, p.loading, built_s, p.prepared);
-    if (artifact && *artifact && built_s) {
-      record_build(p.paths.engines, key, *built_s);
-      p.prepared.push_back(PreparedStep{.name = label.name, .seconds = *built_s});
-    }
-    if (!artifact) return std::unexpected(std::move(artifact.error()));
-    if (!*artifact) return std::nullopt;  // fenêtre fermée pendant la construction
-    log_channel("app")->info("moteur {} {}", label.name, core::to_utf8((*artifact)->path.filename()));
-    // C45-01 : une perte de précision consentie à la vitesse (repli Vulkan) se dit à l'écran, pas au journal
-    // seul, sauf quand elle est mesurée sous ce que l'œil peut voir (60 dB et plus, sous le pas d'un code
-    // 8 bits) : le journal suffit alors, l'écran garde ses avis pour ce qui se voit.
-    const gpu::PrecisionNotice& precision = (*artifact)->reduced;
-    if (const i18n::Translated reduced = reduced_precision_notice(label.name, precision); !reduced.empty()) {
-      if (precision.loss_measured && precision.loss_db >= kInvisibleLossDb)
-        log_channel("app")->info(
-            "moteur {} : précision réduite sur {} couche(s), {:.1f} dB contre le calcul en "
-            "float, sans avis à l'écran",
-            label.name, precision.layers, precision.loss_db);
-      else
-        p.notice = p.notice.empty() ? reduced : p.notice + i18n::Translated::data(" · ") + reduced;
-    }
-    show_loading(p.screen, p.ui, i18n::ui_tr("Loading the engines"));
-    backend.use_lane(lane);
-    note_crash_stage(std::format("chargement du moteur {} ({})", label.name, label.backend));
-    // backend et artifact sont à l'appelant : la croix attend la fin du chargement (quelques secondes) au
-    // lieu de laisser le thread les lire détruits.
-    auto loaded = run_pumped_borrowing<std::unique_ptr<gpu::Engine>>(
-        "engine-load", [&backend, &artifact] { return backend.load(**artifact); });
-    backend.use_lane(gpu::Lane::Upscale);
-    if (!loaded) {
-      // Seul un plan refusé par le runtime (VendorCallFailed) accuse le fichier : pas un manque de mémoire
-      // vidéo, pas un appareil perdu.
-      const bool plan_refused = loaded.error().code == RefusalCode::VendorCallFailed &&
-                                (*artifact)->cache_key.starts_with("aji-v3-");
-      if (plan_refused) {
-        const auto aside = prepare::set_aside_entry(
-            prepare::CacheEntry{.destination = (*artifact)->path, .max_wait = std::chrono::seconds(10)});
-        log_channel("app")->warn("moteur {} refusé au chargement ({}), mis de côté{}", label.name,
-                                 loaded.error().detail, aside ? "" : " : " + aside.error().detail);
-        if (aside && (*artifact)->reused && attempt == 0) continue;  // une reconstruction, une seule
-      }
-      return std::unexpected(std::move(loaded.error()));
-    }
-    p.loaded_engines.push_back(
-        {.onnx = onnx, .width = static_cast<int>(shape.dims[3]), .height = static_cast<int>(shape.dims[2])});
-    return std::optional(std::move(*loaded));
+  LoopWake ready{.event = loop_wake_event()};  // B08-03 : le résultat réveille l'attente ; vit après build
+  auto build = EngineBuild::start(EngineRequest{
+      .library = p.library,
+      .init = init,
+      .model = {.id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha256, .tuned = label.tuned},
+      .shapes = {.min = loosened(shape, label.loose_width), .opt = shape, .max = shape},
+      .builder = p.builder,
+      .wake = &LoopWake::push,
+      .wake_context = &ready});
+  if (!build) return std::unexpected(std::move(build.error()));
+  note_crash_stage(std::format("construction du moteur {} ({})", label.name, label.backend));
+  std::optional<double> built_s;
+  auto artifact = wait_engine(**build, p.screen, p.ui, label, p.details, p.snapshot, p.dropped_video,
+                              p.options.file, p.loading, built_s, p.prepared);
+  if (artifact && *artifact && built_s) {
+    record_build(p.paths.engines, key, *built_s);
+    p.prepared.push_back(PreparedStep{.name = label.name, .seconds = *built_s});
   }
+  if (!artifact) return std::unexpected(std::move(artifact.error()));
+  if (!*artifact) return std::nullopt;  // fenêtre fermée pendant la construction
+  log_channel("app")->info("moteur {} {}", label.name, core::to_utf8((*artifact)->path.filename()));
+  // C45-01 : une perte de précision consentie à la vitesse (repli Vulkan) se dit à l'écran, pas au journal
+  // seul, sauf quand elle est mesurée sous ce que l'œil peut voir (60 dB et plus, sous le pas d'un code
+  // 8 bits) : le journal suffit alors, l'écran garde ses avis pour ce qui se voit.
+  const gpu::PrecisionNotice& precision = (*artifact)->reduced;
+  if (const i18n::Translated reduced = reduced_precision_notice(label.name, precision); !reduced.empty()) {
+    if (precision.loss_measured && precision.loss_db >= kInvisibleLossDb)
+      log_channel("app")->info(
+          "moteur {} : précision réduite sur {} couche(s), {:.1f} dB contre le calcul en "
+          "float, sans avis à l'écran",
+          label.name, precision.layers, precision.loss_db);
+    else
+      p.notice = p.notice.empty() ? reduced : p.notice + i18n::Translated::data(" · ") + reduced;
+  }
+  show_loading(p.screen, p.ui, i18n::ui_tr("Loading the engines"));
+  backend.use_lane(lane);
+  note_crash_stage(std::format("chargement du moteur {} ({})", label.name, label.backend));
+  // backend et artifact sont à l'appelant : la croix attend la fin du chargement (quelques secondes) au
+  // lieu de laisser le thread les lire détruits.
+  auto loaded = run_pumped_borrowing<std::unique_ptr<gpu::Engine>>(
+      "engine-load", [&backend, &artifact] { return backend.load(**artifact); });
+  backend.use_lane(gpu::Lane::Upscale);
+  if (!loaded) return std::unexpected(std::move(loaded.error()));
+  p.loaded_engines.push_back(
+      {.onnx = onnx, .width = static_cast<int>(shape.dims[3]), .height = static_cast<int>(shape.dims[2])});
+  return std::optional(std::move(*loaded));
 }
 
 // --- SPAN : variantes offertes ---
