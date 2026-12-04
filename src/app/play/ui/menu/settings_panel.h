@@ -36,6 +36,8 @@ namespace kirari::app::play {
 struct ExportDraft;       // settings_export.h
 struct MachineNote;       // settings_bench_results.h
 struct SubtitleSyncNote;  // settings_languages.h
+struct ListsNote;         // settings_online.h
+class ListTracker;        // list_tracker.h
 
 // Un moteur du cache, pour Vidéo > Général > Avancé.
 struct EngineBadge {
@@ -85,6 +87,7 @@ struct SettingsChoices {
   std::string display_text;                     // l'écran selon son EDID (display_edid.h : describe)
   std::filesystem::path source_file;            // le fichier lu : l'export se propose à côté
   std::filesystem::path subtitle_file;          // les sous-titres externes choisis : « Caler sur l'audio »
+  std::shared_ptr<ListTracker> lists;           // le suivi des listes d'anime, en lecture ; nul sinon
   std::string black_status;                     // seuils du vrai noir en cours
   // Vidéo > Général (auto_config.h) : la machine telle que le préréglage Auto la voit.
   int machine_tier =
@@ -131,11 +134,11 @@ struct SettingsChoices {
 enum class Page : std::uint8_t {
   Application,
   Statistics,
+  Online,
   VideoGeneral,
   Upscaling,
   Interpolation,
   Image,
-  Engines,
   Audio,
   Languages,
   Export
@@ -239,7 +242,7 @@ class SettingsPanel {
   float wheel_ = 0.0F;       // la molette cumulée sur l'arbre (une page par geste, B23-10)
   float wheel_idle_s_ = 0.0F;
   bool wheel_locked_ = false;
-  int page_ = 2;        // l'onglet affiché (settings_panel.cpp : kPages) ; Vidéo > Général à l'ouverture
+  int page_ = 3;        // l'onglet affiché (settings_panel.cpp : kPages) ; Vidéo > Général à l'ouverture
   int select_tab_ = 2;  // l'onglet que la rangée doit sélectionner à l'image suivante ; -1 : celui du clic
   float alpha_ = 1.0F;  // l'opacité du panneau : il s'efface pendant qu'on tient un curseur en direct
   PanelSize size_;      // la place choisie pendant une vidéo ; l'accueil ne la change pas
@@ -256,6 +259,8 @@ class SettingsPanel {
   UpdateNote updates_;                    // Général > Application : la vérification en cours ou son résultat
   std::unique_ptr<MachineNote> machine_;  // Vidéo > Général : les résultats de la calibration
   std::unique_ptr<SubtitleSyncNote> sync_;  // Langues > Sous-titres : « Caler sur l'audio »
+  bool lists_busy() const;
+  std::unique_ptr<ListsNote> lists_;  // Général > Application > Avancé : les connexions aux listes
 };
 
 }  // namespace kirari::app::play

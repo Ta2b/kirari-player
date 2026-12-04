@@ -22,6 +22,7 @@
 #include "app/play/ui/menu/settings_engines.h"
 #include "app/play/ui/menu/settings_export.h"
 #include "app/play/ui/menu/settings_languages.h"
+#include "app/play/ui/menu/settings_online.h"
 #include "app/play/ui/menu/settings_pages.h"
 #include "app/play/ui/menu/settings_sound.h"
 #include "app/play/ui/menu/settings_upscale_engine.h"
@@ -43,16 +44,16 @@ constexpr std::array<SettingsPage, 10> kPages{{
     {Page::Application, "General",
      "Application"},                             // langue, épisode suivant, mises à jour, lecteur par défaut
     {Page::Statistics, "General", "On screen"},  // FPS, statistiques
-    {Page::VideoGeneral, "Video", "General"},    // préréglage, moteur, sortie HDR
+    {Page::Online, "General", "Online"},         // listes d'anime, génériques en ligne, Discord
+    {Page::VideoGeneral, "Video", "General"},    // préréglage, sortie HDR, moteur et carte
     {Page::Upscaling, "Video", "Upscaling"},
     {Page::Interpolation, "Video", "Interpolation"},
-    {Page::Image, "Video", "Image"},      // couleurs, HDR ; LUT et grade en avancé
-    {Page::Engines, "Video", "Engines"},  // moteur, carte ; dossier et moteurs construits en avancé
+    {Page::Image, "Video", "Image"},  // couleurs, HDR ; LUT et grade en avancé
     {Page::Audio, "Audio", "Audio"},
     {Page::Languages, "Languages", "Languages"},  // langues préférées, sous-titres
     {Page::Export, "Export", "Export"},
 }};
-static_assert(kPages[2].id == Page::VideoGeneral);  // l'onglet ouvert d'abord (settings_panel.h : page_)
+static_assert(kPages[3].id == Page::VideoGeneral);  // l'onglet ouvert d'abord (settings_panel.h : page_)
 
 // La catégorie d'un onglet, comptée de 0 dans l'ordre de la colonne.
 int category_of(int page) {
@@ -86,9 +87,15 @@ std::span<const SettingsPage> settings_pages() {
 // --- Colonne, onglets et page ---
 
 SettingsPanel::SettingsPanel() : export_(std::make_unique<ExportDraft>()) {}
+// Une connexion à une liste en cours : son état change sans entrée de l'utilisateur.
+bool SettingsPanel::lists_busy() const {
+  return lists_ && lists_->job && lists_->job->state().busy.has_value();
+}
+
 bool SettingsPanel::busy() const {
   // alpha_ : le panneau revient après un curseur relâché, en quelques images, même en pause.
-  return open_ && ((machine_ && machine_->running()) || (sync_ && sync_->job.running()) || alpha_ < 0.99F);
+  return open_ && ((machine_ && machine_->running()) || (sync_ && sync_->job.running()) || lists_busy() ||
+                   alpha_ < 0.99F);
 }
 
 void SettingsPanel::close() {
@@ -157,16 +164,27 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
     case Page::Application: {
       application_page(draft_, choices, updates_, system_, actions);
       panel::advanced_header();
-      application_advanced(draft_, screenshots_folder_);
-      if (reset_section(draft_)) result.reopen = draft_;
+      // Les captures et « Tout réinitialiser » côte à côte : deux encadrés courts.
+      if (panel::begin_boxes()) {
+        panel::next_box();
+        application_advanced(draft_, screenshots_folder_);
+        panel::next_box();
+        if (reset_section(draft_)) result.reopen = draft_;
+        panel::end_boxes();
+      }
       break;
     }
     case Page::Statistics: {
       statistics_page(draft_);
       break;
     }
+    case Page::Online: {
+      if (!lists_) lists_ = std::make_unique<ListsNote>();
+      online_page(draft_, *lists_, choices.lists.get(), choices.settings_dir);
+      break;
+    }
     case Page::VideoGeneral: {
-      video_general_page(draft_, choices, actions);
+      video_general_page(draft_, choices, actions, engine_draft_, draft_.experimental.rife_cuda_direct);
       panel::advanced_header();
       // Une ligne de la calibration appliquée l'est tout de suite, sans « Appliquer » : c'est ce qu'on a
       // demandé. Son encadré s'empile sous l'Affichage.
@@ -175,6 +193,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
                           [&] { return bench_results_section(draft_, choices, *machine_, actions); }) &&
           draft_ != running)
         result.reopen = draft_;
+      engines_advanced(choices);
       break;
     }
     case Page::Upscaling: {
@@ -191,13 +210,6 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
     }
     case Page::Image: {
       image_page(draft_, choices);
-      break;
-    }
-    case Page::Engines: {
-      // Le moteur en haut ; en avancé, le dossier et les moteurs construits.
-      engine_section(choices, engine_draft_, draft_.gpu, draft_.experimental.rife_cuda_direct);
-      panel::advanced_header();
-      engines_advanced(choices);
       break;
     }
     case Page::Audio: {
@@ -229,7 +241,7 @@ void SettingsPanel::measure_pending(const PlaySettings& running, const SettingsC
     pending_cost_ = pending.cost;
     reason = pending.reason;
   }
-  // Un autre moteur choisi dans Vidéo > Moteurs : la vidéo se rouvre avec lui, au même endroit.
+  // Un autre moteur choisi dans Vidéo > Général : la vidéo se rouvre avec lui, au même endroit.
   if (engine_draft_ && engine_draft_ != choices.engine_in_use) {
     const std::string engine =
         i18n::tr_format("the engine changes to {} (built the first time for each model and size)",
