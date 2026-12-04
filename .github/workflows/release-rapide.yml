@@ -9,9 +9,8 @@ name: Release rapide (sans tests)
 #   1. pose l'étiquette sur ce commit, avec le jeton du workflow (une étiquette posée ainsi ne lance pas la release
 #      complète ; une étiquette qui existe déjà doit nommer ce même commit) ;
 #   2. lance Release pour l'étiquette avec « sans_tests », depuis cette branche (ses caches y restent) : garde légère
-#      (commit et version de l'étiquette), paquet TensorRT Linux et Windows construits et publiés s'ils manquent,
-#      paquets du lecteur compilés sans leurs tests, puis publication (index NVIDIA signé, et pour une étiquette
-#      finale le manifeste signé et la « latest »).
+#      (commit et version de l'étiquette), paquets du lecteur (module CUDA compris) compilés sans leurs tests,
+#      puis publication (pour une étiquette finale, le manifeste signé et la « latest »).
 #
 # Ne pas pousser l'étiquette soi-même avant : la poussée lancerait la voie complète.
 on:

@@ -1,16 +1,14 @@
 name: Release Linux
 
-# Le lecteur Linux (Vulkan) et son paquet TensorRT. Appelé par release.yml pour une étiquette v* (la seule entrée des
+# Le lecteur Linux (Vulkan et le module CUDA natif dans la même archive, ADR 0018 §2). Appelé par release.yml pour une étiquette v* (la seule entrée des
 # releases, qui publie ensuite le manifeste et la « latest ») ; lancé à la main sans étiquette, ou par une poussée sur
 # la branche release/linux, il construit le même paquet sans release : il reste en artefact de l'exécution. Lancé à
 # la main avec une étiquette, il reconstruit le paquet de cette étiquette au commit de l'étiquette (la garde refuse
 # tout autre commit) et le joint à sa release tant qu'elle n'est pas publiée.
 #
 # Rien ne s'empaquette sans les règles (rules.yml) ni, pour une étiquette, sans la garde (release-guard.yml : commit
-# et version de l'étiquette, ci.yml vert). Le paquet TensorRT Linux vit dans la release « trt-<empreinte de ses
-# entrées> » : trt-package.yml le construit et le publie s'il manque, pendant que le lecteur se compile (A28-01). Une
-# erreur de construction de ce paquet bloque aussi une préversion. Si la construction aboutit mais que l'index
-# manque, une préversion avertit et une finale échoue. Les tests tournent sur le build
+# et version de l'étiquette, ci.yml vert). Le module CUDA se compile ici, avec le kit CUDA de NVIDIA
+# (tools/deps/linux-cuda.sh) ; il n'y a plus de paquet ni d'index de moteur à part. Les tests tournent sur le build
 # même du paquet, rendu compris (Vulkan logiciel sous Xvfb), et les tests de découpe sur les modèles qu'il livre
 # (A28-07). ci.yml n'a plus de tâche « version livrée » : c'était la même configuration, testée ici. Versions, paquets et dépôt
 # des releases : tools/release/versions.env.
@@ -63,9 +61,13 @@ env:
   # ccache, comme ci.yml : sans lui, chaque release recompilait tout le lecteur en LTO (6 à 12 min).
   CCACHE_DIR: ${{ github.workspace }}-ccache
   CCACHE_BASEDIR: ${{ github.workspace }}
-  CCACHE_MAXSIZE: 600M
+  # Les objets CUDA portent cinq architectures (comme la tâche cuda de ci.yml).
+  CCACHE_MAXSIZE: 2G
   CMAKE_C_COMPILER_LAUNCHER: ccache
   CMAKE_CXX_COMPILER_LAUNCHER: ccache
+  CMAKE_CUDA_COMPILER_LAUNCHER: ccache
+  # Le module CUDA entre dans l'archive (package-linux.sh ; check-production-package.py l'exige).
+  KIRARI_WITH_CUDA: "ON"
 
 jobs:
   rules:
@@ -78,20 +80,8 @@ jobs:
       tag: ${{ inputs.tag || '' }}
       leger: ${{ inputs.sans_tests == true }}
 
-  # Le paquet TensorRT de l'empreinte courante : rien à faire s'il existe déjà, sinon construit et publié (A28-01).
-  tensorrt:
-    if: ${{ !cancelled() && inputs.tag != '' && needs.guard.result == 'success' && (needs.rules.result == 'success' || (inputs.sans_tests && needs.rules.result == 'skipped')) }}
-    needs: [rules, guard]
-    uses: ./.github/workflows/trt-package.yml
-    with:
-      publier: true
-      seulement-si-absent: true
-    secrets: inherit
-
   package:
     name: Lecteur Linux (x64)
-    # En même temps que le job tensorrt, plus après lui : le lecteur se compile pendant ce temps et n'attend l'index
-    # TensorRT qu'au moment d'empaqueter (étape « Index TensorRT »).
     needs: [rules, guard]
     if: ${{ !cancelled() && (needs.rules.result == 'success' || (inputs.sans_tests && needs.rules.result == 'skipped')) && needs.guard.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -147,36 +137,9 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-release-linux-${{ github.sha }}
           restore-keys: ccache-release-linux-
-      # La compilation seule d'abord : l'étape Paquet la reprend sans rien recompiler, une fois l'index TensorRT en main.
-      - name: Construction
-        env:
-          KIRARI_BUILD_TESTS: ${{ inputs.sans_tests && 'OFF' || '' }}
-          KIRARI_BUILD_ONLY: "1"
-        run: |
-          [ -z "$KIRARI_TAG" ] || export KIRARI_RELEASE_TAG="$KIRARI_TAG"
-          tools/release/package-linux.sh "$RUNNER_TEMP/package"
-      # L'index du paquet TensorRT, attendu tant que le job tensorrt de ce lancement le construit, puis pris avec le
-      # jeton du workflow, qui ne fait que lire : le jeton d'écriture ne sert qu'à « Joindre » (A28-08). Le paquet vit
-      # dans la release « trt-<empreinte> » (trt-package.yml) ; un paquet joint à l'étiquette elle-même reste lu en
-      # second. Un échec du job tensorrt arrête le lecteur, comme avant.
-      - name: Index TensorRT
-        if: env.KIRARI_TAG != ''
-        timeout-minutes: 130
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tools/ci/wait-job.sh 'tensorrt / package'
-          fp="$(tools/release/trt-fingerprint.sh)"
-          if gh release download "trt-$fp" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP" \
-             || gh release download "$KIRARI_TAG" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP"; then
-            python3 tools/release/check-vendor.py --lock-only linux "$RUNNER_TEMP/engines-nvidia.lock"
-            echo "KIRARI_ENGINES_LOCK=$RUNNER_TEMP/engines-nvidia.lock" >>"$GITHUB_ENV"
-          elif [[ "$KIRARI_TAG" == *-* ]]; then
-            echo "::warning::pas de paquet TensorRT Linux pour l'empreinte $fp : préversion publiée sans lui"
-          else
-            echo "::error::pas de paquet TensorRT Linux pour l'empreinte $fp : une release finale en a toujours un (A28-01)"
-            exit 1
-          fi
+      # Le kit CUDA de construction du module (nvcc, cudart statique) : il ne sort pas du runner.
+      - name: CUDA
+        run: tools/deps/linux-cuda.sh "$RUNNER_TEMP/nvidia"
       - name: Paquet
         env:
           # Release rapide : les tests ne se compilent pas.
@@ -271,7 +234,6 @@ jobs:
           path: |
             ${{ runner.temp }}/package/kirari-linux-x64.tar.gz
             ${{ runner.temp }}/package/kirari-linux-x86_64.AppImage
-            ${{ runner.temp }}/package/engines.lock
             ${{ runner.temp }}/package/SHA256SUMS
           compression-level: 0
       # Joint à la release de l'étiquette, créée en préversion si elle n'existe pas. Elle reste une préversion : seul
@@ -280,12 +242,11 @@ jobs:
       - name: Joindre à la release
         if: env.KIRARI_TAG != ''
         env:
-          # Le dépôt des releases (KIRARI_RELEASE_REPO, versions.env ; public, le lecteur télécharge ses moteurs
+          # Le dépôt des releases (KIRARI_RELEASE_REPO, versions.env ; public, le lecteur y lit ses mises à jour
           # sans compte) : secret AJP_RELEASE_TOKEN qui peut y écrire. Seule étape à porter ce jeton, après toute construction (A28-08).
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
         # Bloc « | » : dans un scalaire simple, YAML replie le saut de ligne en espace et la barre oblique échappait
         # cette espace (« \ /chemin… », fichier introuvable : v0.11.0-rc.2).
         run: |
           tools/release/attach-assets.sh "$KIRARI_TAG" "$RUNNER_TEMP"/package/kirari-*.tar.gz \
-            "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" "$RUNNER_TEMP/package/engines.lock" \
-            "$RUNNER_TEMP/package/SHA256SUMS"
+            "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" "$RUNNER_TEMP/package/SHA256SUMS"

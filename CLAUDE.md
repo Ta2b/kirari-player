@@ -86,8 +86,7 @@ sans écran : `xvfb-run kirari --software-gpu --mute --no-upscale --keys=1:p --s
   se fusionne sur ses vérifications locales : `rules.yml` en local, tests des modules touchés, témoin identique au
   bit pour un déplacement, parité et mesure pour une optimisation. ci.yml tourne par lot sur main (les parties
   touchées, deux fois par jour ; complète en fin de journée) ; un lot rouge se corrige avant toute autre PR.
-- Toute modification de `src/core`, `src/gpu`, `src/kernels` ou `src/prepare` change l'empreinte du module
-  TensorRT (`tools/release/trt-fingerprint.sh`) et demande un nouveau paquet.
+- Le module CUDA est dans l'archive du lecteur (ADR 0018) : plus de paquet TensorRT séparé ni d'empreinte.
 - Aucun fichier de NVIDIA dans nos archives. Pas de release ni d'étiquette sans demande explicite de Tatoub
   (`docs/signature-des-releases.md`, Release rapide comprise).
 

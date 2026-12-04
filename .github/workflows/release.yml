@@ -2,8 +2,7 @@ name: Release
 
 # La seule entrée d'une release du lecteur : une étiquette v* poussée (ou donnée à la main). Dans l'ordre :
 #   1. la garde (commit, version de l'étiquette, ci.yml vert) ;
-#   2. Linux et Windows en parallèle, chacun avec son paquet TensorRT (construit et publié s'il manque : A28-01) ;
-#      chacun joint ses fichiers à la release de l'étiquette, qui reste une préversion. macOS n'est plus construit : son
+#   2. Linux et Windows en parallèle, le module CUDA natif dans chaque archive (ADR 0018 §2) ; chacun joint ses fichiers à la release de l'étiquette, qui reste une préversion. macOS n'est plus construit : son
 #      support est délaissé pour l'instant (décision de Tatoub, novembre 2026) ; release-macos.yml reste lançable à
 #      la main ;
 #   3. « publier », quand Linux et Windows ont réussi : vérifie que la
@@ -15,7 +14,7 @@ name: Release
 # Deux voies, au choix de Tatoub (19 novembre 2026) :
 #   - complète (une étiquette poussée, ou lancée à la main sans cocher « sans_tests ») : tout ce qui précède ;
 #   - rapide (release-rapide.yml, ou « sans_tests » coché) : la garde légère (commit et version de l'étiquette
-#     seulement, ci.yml n'est pas demandé), le paquet TensorRT construit s'il manque, les paquets du lecteur, la
+#     seulement, ci.yml n'est pas demandé), les paquets du lecteur, la
 #     publication. Aucun test, ni règles, ni fumée, ni découpe des modèles livrés.
 #
 # Aucune étiquette ne se pose sans la demande de Tatoub (CLAUDE.md). Configuration du dépôt : docs/signature-des-releases.md.
@@ -94,7 +93,7 @@ jobs:
           dir="$RUNNER_TEMP/release"
           mkdir -p "$dir"
           gh release download "$TAG" -R "$KIRARI_RELEASE_REPO" -D "$dir" \
-            -p kirari-linux-x64.tar.gz -p kirari-windows-x64.zip -p kirari-macos-arm64.zip -p engines.lock \
+            -p kirari-linux-x64.tar.gz -p kirari-windows-x64.zip -p kirari-macos-arm64.zip \
             -p kirari-linux-x86_64.AppImage -p kirari-windows-x64-setup.exe
           # macOS non construite (échec, hors cible) : une archive restée d'un essai précédent ne se signe pas.
           [ -n "$BUILT_MACOS" ] || rm -f "$dir/kirari-macos-arm64.zip"
@@ -103,25 +102,6 @@ jobs:
             "kirari-windows-x64.zip=$BUILT_WINDOWS" "kirari-macos-arm64.zip=$BUILT_MACOS" \
             "kirari-linux-x86_64.AppImage=$BUILT_APPIMAGE" "kirari-windows-x64-setup.exe=$BUILT_SETUP"
           tools/release/check-release.sh "$TAG" "$dir"
-      - name: Index NVIDIA signé
-        env:
-          UPDATE_KEY: ${{ secrets.AJP_UPDATE_KEY }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          [ -n "$UPDATE_KEY" ] || { echo "::error::secret AJP_UPDATE_KEY absent de l'environnement release (docs/signature-des-releases.md)"; exit 1; }
-          dir="$RUNNER_TEMP/release"
-          # L'index nomme le paquet TensorRT de l'engines.lock du paquet de chaque plateforme, jamais un
-          # engines-nvidia.lock déjà joint à l'étiquette : celui-ci pouvait nommer un autre module (étiquette reposée
-          # après un correctif) et gagner sur l'index du jour (B51-01).
-          KIRARI_RELEASE_TAG="$TAG" tools/release/nvidia-index.sh "$dir/engines-nvidia.lock" "$dir/engines.lock" "$dir/engines-windows.lock"
-          # Et l'index le prouve : même adresse, même SHA-256, même taille que ce que les paquets embarquent.
-          tools/release/check-nvidia-index.sh "$dir/engines-nvidia.lock" "$dir/engines.lock" "$dir/engines-windows.lock"
-          key="$RUNNER_TEMP/kirari-update-key.pem"
-          trap 'rm -f "$key"' EXIT
-          # PEM normalisé et vérifié contre la clé publique du lecteur (collage abîmé, base64 : update-key.sh).
-          tools/release/update-key.sh "$key"
-          # Le lecteur ne croit l'index que signé (A26-02).
-          AJP_UPDATE_KEY="$key" tools/release/sign-file.sh "$dir/engines-nvidia.lock"
       - name: Manifeste signé
         if: ${{ !contains(env.TAG, '-') }}
         env:
@@ -149,7 +129,6 @@ jobs:
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
         run: |
           dir="$RUNNER_TEMP/release"
-          gh release upload "$TAG" -R "$KIRARI_RELEASE_REPO" --clobber "$dir/engines-nvidia.lock" "$dir/engines-nvidia.lock.sig"
           if [[ "$TAG" == *-* ]]; then
             gh release edit "$TAG" -R "$KIRARI_RELEASE_REPO" --prerelease=true --latest=false
             echo "préversion $TAG publiée (sans manifeste)" | tee -a "$GITHUB_STEP_SUMMARY"
