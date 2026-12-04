@@ -188,7 +188,9 @@ jobs:
         with:
           path: C:\sc
           key: sccache-release-windows-trt-${{ steps.runner-image.outputs.image }}-${{ github.run_id }}
-          restore-keys: sccache-release-windows-trt-${{ steps.runner-image.outputs.image }}-
+          restore-keys: |
+            sccache-release-windows-trt-${{ steps.runner-image.outputs.image }}-
+            sccache-release-windows-trt-
       - name: CUDA et TensorRT
         if: env.SKIP != '1'
         shell: pwsh
@@ -325,7 +327,9 @@ jobs:
         with:
           path: C:\sc
           key: sccache-release-windows-${{ steps.runner-image.outputs.image }}-${{ github.run_id }}
-          restore-keys: sccache-release-windows-${{ steps.runner-image.outputs.image }}-
+          restore-keys: |
+            sccache-release-windows-${{ steps.runner-image.outputs.image }}-
+            sccache-release-windows-
       # AMD et Intel passent par Vulkan (docs/moteurs.md).
       - name: Paquet
         id: package
