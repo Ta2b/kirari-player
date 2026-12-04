@@ -115,7 +115,8 @@ TEST_CASE("les RTX portables sans règle à leur nom passent sous la carte de bu
 // A37-12 : une table par famille NVIDIA, la tranche, l'architecture présumée et le FP8 présumé (moteur,
 // et SPAN FP8) ensemble : un nom qui change de règle ou d'architecture se voit ici. RTX 50 (sm120) : pas de
 // FP8 tant qu'aucune mesure ne le justifie (B21-01).
-TEST_CASE("les décisions par famille NVIDIA, du nom à la tranche et à l'architecture (A37-12)", "[gpu_tier]") {
+TEST_CASE("les décisions par famille NVIDIA, du nom à la tranche et à l'architecture (A37-12)",
+          "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   struct Row {
     const char* name;
