@@ -46,6 +46,18 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      retiré dans l'ordre TemporalFix, interpolation, agrandissement ; seuls les réseaux retenus se règlent ; l'interpolation s'essaie
      en ×2, pas sans plafond, et le coût par image créée se reporte à la cadence réelle de l'écran ; livraison du module sans paquet TensorRT ; nom affiché « Backend » (« Moteur » en
      français, comme Dolphin), choix « CUDA (NVIDIA) » et « Vulkan » ;
+     Avant le code, une ADR 0018 « Sortie de TensorRT » fixe la nouvelle forme ; ce qu'elle doit trancher :
+     dépôt : `kirari_backend_tensorrt` devient le backend CUDA (`EngineId`, `caps.name`, une trentaine de
+     sites ; l'ancien identifiant « tensorrt » de `settings.toml` et `play.toml` se relit, avec un test) ;
+     `src/gpu/nvidia/trt` et le routage par morceau vers TensorRT disparaissent ; `src/prepare` ne garde que ce
+     qui sert encore (à décider : module dissous ou réduit) ; la parité s'appuie sur `src/kernels` ; les essais
+     propres à TensorRT quittent `trial_options.h`. Livraison : le module CUDA ne lie que cudart (statique,
+     redistribuable selon la licence CUDA, à vérifier) et pourrait entrer dans nos archives, sans téléchargement
+     ni `engines-nvidia.lock` ; `trt-package.sh`, l'index NVIDIA, l'empreinte et leurs workflows partent.
+     Interface : Vidéo > Moteurs devient « Backend » (« Moteur » en français) avec deux choix ; « Toujours
+     utiliser CUDA natif », la barre de construction des moteurs, l'étape de téléchargement de l'assistant et
+     les réglages FP8/INT8 de TensorRT partent ; chaque texte retiré quitte aussi `i18n_fr_*`. Documents :
+     `moteurs.md` réécrit, GUIDE.md, `signature-des-releases.md` ;
   4. les éclats et lumières (détection et suivi) : la mémoire par bloc est faite (`hdr-anime.md`, « Suivi des
      émetteurs ») ; la détection (pente du pourtour, étincelles isolées, plafond par plan) attend un banc
      d'images étiquetées (lumières contre surfaces blanches) tiré des épisodes de Tatoub. Un premier essai de
