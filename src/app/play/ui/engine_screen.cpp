@@ -411,9 +411,11 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   view.during_playback = revisit;
   if (wizard_mode) {
     const TierEstimate estimate = estimate_tier(gpu);
-    view.facts = WizardFacts{.engine_choice = std::ranges::any_of(view.engines, [](const EngineRow& row) {
-                               return row.offer.id != core::EngineId::Vulkan && row.usable;
-                             })};
+    view.facts = WizardFacts{
+        .engine_choice = std::ranges::any_of(
+            view.engines,
+            [](const EngineRow& row) { return row.offer.id != core::EngineId::Vulkan && row.usable; }),
+        .motion_choice = estimate.tier != Tier::Economy};
     view.wizard =
         begin_wizard(view.facts, s.options.first_run || s.restart_wizard ? 0 : engines.first_run_step);
     view.tier_line = i18n::tr_format("Estimated level: {}", tier_label(estimate.tier));

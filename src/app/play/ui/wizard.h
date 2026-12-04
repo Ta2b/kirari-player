@@ -22,16 +22,19 @@ enum class WizardStep : std::uint8_t {
   Languages,    // sa langue, version originale ou doublée (Avancé : les pistes une à une)
   Updates,      // intégration : mises à jour (Me prévenir / Jamais), lecteur par défaut
   Engines,      // moteurs à installer (TensorRT sur RTX)
+  Motion,       // rendre le mouvement plus fluide (l'interpolation) : oui ou non (lot 6)
   Summary,      // Prêt : ce qui a été choisi, les réglages de la carte
 };
-inline constexpr int kWizardSteps = 5;
+inline constexpr int kWizardSteps = 6;
 
-std::string_view title(WizardStep step);  // « Bienvenue », « Langues », « Intégration », « Moteur », « Prêt »
+// « Bienvenue », « Langues », « Intégration », « Moteur », « Mouvement », « Prêt »
+std::string_view title(WizardStep step);
 
 // Ce que la machine permet : les écrans sans objet sont sautés.
 struct WizardFacts {
   bool engine_choice = true;     // un moteur autre que Vulkan est possible (sinon pas d'écran Moteur)
   bool updates_managed = false;  // paquet de distribution, Flatpak : mis à jour ailleurs (écran grisé, gardé)
+  bool motion_choice = true;     // la carte peut interpoler (pas Économe) : sinon pas d'écran Mouvement
 };
 
 // Les écrans de cette machine, dans l'ordre.
@@ -52,7 +55,9 @@ struct Wizard {
   bool advanced_languages = false;
   std::string interface_language;  // « system », « en » ou « fr » ; vide : celle de play.toml, inchangée
   bool make_default = false;       // lecteur par défaut des vidéos, demandé à « Terminer »
-  int seen = 0;                    // le plus loin atteint (rang de WizardStep), pour reprendre en route
+  // L'interpolation voulue (ChainSettings::interpolate) : oui par défaut, comme le lecteur sans assistant.
+  bool smooth_motion = true;
+  int seen = 0;  // le plus loin atteint (rang de WizardStep), pour reprendre en route
 };
 
 // L'écran Moteur a-t-il été passé par « Suivant » (dans cette séance, ou dans une séance précédente dont

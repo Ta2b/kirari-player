@@ -137,6 +137,10 @@ struct ChainSettings {
   bool temporal_fix_full = false;  // à pleine taille de travail ; sinon à demi-taille, le détail gardé
   int work_height = 720;
   Downscale downscale = Downscale::Hermite;
+  // L'interpolation voulue (« Rendre le mouvement plus fluide ? » du premier lancement, Désactivée du menu) :
+  // éteinte, aucun préréglage ne la rallume ; les autres réglages de la chaîne suivent toujours le
+  // préréglage.
+  bool interpolate = true;
   int rife_factor = kDefaultRifeFactor;  // 0 : aucune interpolation
   int rife_factor_den = 1;               // 2 : ×rife_factor / 2 (×1,5 : 3 et 2)
   // Mode auto : chaque image est calculée pour l'instant où elle sera vue (core/free_grid.h), au rythme que

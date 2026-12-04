@@ -13,9 +13,9 @@ using namespace kirari::app::play;
 TEST_CASE("l'assistant : le léger d'abord, les moteurs en dernier, puis Prêt (P3.18)", "[wizard]") {
   const auto all = wizard_steps({.engine_choice = true});
   CHECK(all == std::vector<WizardStep>{WizardStep::Welcome, WizardStep::Languages, WizardStep::Updates,
-                                       WizardStep::Engines, WizardStep::Summary});
+                                       WizardStep::Engines, WizardStep::Motion, WizardStep::Summary});
   const auto plain = wizard_steps({.engine_choice = false});
-  CHECK(plain.size() == 4);  // pas de moteur à choisir
+  CHECK(plain.size() == 5);  // pas de moteur à choisir
   CHECK(std::ranges::find(plain, WizardStep::Engines) == plain.end());
 }
 
@@ -29,7 +29,7 @@ TEST_CASE("l'assistant avance, recule, passe et reprend en route", "[wizard]") {
   next(wizard);
   skip(wizard);  // les langues passées
   CHECK(current(wizard) == WizardStep::Updates);
-  CHECK(progress_text(wizard) == "Étape 3 sur 5 : Intégration");
+  CHECK(progress_text(wizard) == "Étape 3 sur 6 : Intégration");
   CHECK(wizard.skipped == std::vector<WizardStep>{WizardStep::Languages});
   previous(wizard);  // revenue puis « Suivant » : elle n'est plus passée (P3.16)
   next(wizard);
@@ -129,4 +129,28 @@ TEST_CASE("l'écran Moteur n'est vu que par « Suivant » (C25-01)", "[wizard]")
   CHECK(engines_reviewed(begin_wizard(facts, 4), static_cast<int>(WizardStep::Engines)));
   // Sans écran Moteur, rien à relire.
   CHECK(engines_reviewed(begin_wizard({.engine_choice = false}, 0), 0));
+}
+
+TEST_CASE("Mouvement : la réponse règle l'interpolation de chaque préréglage (lot 6)", "[wizard]") {
+  kirari::app::play::FrenchUi french;
+  Wizard wizard = begin_wizard({.engine_choice = false}, 0);
+  CHECK(wizard_play_settings(wizard, PlaySettings{}).interpolate);  // oui par défaut, comme sans assistant
+  wizard.smooth_motion = false;
+  CHECK_FALSE(wizard_play_settings(wizard, PlaySettings{}).interpolate);
+  CHECK(std::ranges::contains(wizard_summary(wizard),
+                              std::string("Mouvement plus fluide : non (Vidéo > Interpolation)")));
+  // Passé, l'écran n'écrase rien.
+  while (current(wizard) != WizardStep::Motion) next(wizard);
+  skip(wizard);
+  PlaySettings off;
+  off.interpolate = false;
+  wizard.smooth_motion = true;
+  CHECK_FALSE(wizard_play_settings(wizard, off).interpolate);
+  // Une carte Économe n'interpole pas : la question n'est pas posée.
+  const auto light = wizard_steps({.engine_choice = false, .motion_choice = false});
+  CHECK(std::ranges::find(light, WizardStep::Motion) == light.end());
+  // Reprise : la réponse enregistrée revient.
+  Wizard again = begin_wizard({}, 0);
+  resume_choices(again, off);
+  CHECK_FALSE(again.smooth_motion);
 }

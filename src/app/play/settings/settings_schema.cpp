@@ -293,6 +293,7 @@ std::vector<Entry> make_schema() {
       value("upscaling", "sharpness", A::Live, field(&P::sharpness)),
       value("upscaling", "film_grain", A::Live, field(&P::grain)),
       // Interpolation
+      value("interpolation", "enabled", A::Live, field(&C::interpolate)),
       factor_entry(),
       value("interpolation", "auto", A::Varies, field(&C::rife_auto)),
       value("interpolation", "fps_limit", A::Varies, field(&C::auto_cap)),

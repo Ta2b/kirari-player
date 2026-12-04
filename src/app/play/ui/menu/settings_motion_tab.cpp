@@ -268,6 +268,7 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
     if (!level_present(choice, choices)) continue;
     if (ImGui::Selectable(level_text(choice).c_str(), on && level_now == choice.level)) {
       d.motion_engine = choice.engine;
+      d.interpolate = true;
       if (choice.engine == MotionEngine::Rife)
         d.rife_model =
             choice.rife_model == choices.default_rife_model ? std::string() : std::string(choice.rife_model);
@@ -311,6 +312,7 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
   ImGui::BeginDisabled(!available);
   if (panel::combo(i18n::tr("Interpolation"), shown.c_str())) {
     if (ImGui::Selectable(i18n::tr("Off"), !on)) {
+      d.interpolate = false;
       d.rife_auto = false;
       d.rife_factor = 0;
       d.rife_factor_den = 1;

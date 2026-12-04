@@ -41,6 +41,26 @@ constexpr std::array kWizardTexts{
     Entry{"active", "actif"},
     Entry{"inactive", "inactif"},
     Entry{"Engine", "Moteur"},
+    Entry{"Motion", "Mouvement"},
+    Entry{"Smoother motion?", "Rendre le mouvement plus fluide ?"},
+    Entry{
+        "Kirari can add frames between those of the anime: pans and camera moves get smoother, but the "
+        "animation no longer has quite its original rhythm.",
+        "Kirari peut ajouter des images entre celles de l'anime : panoramiques et mouvements de caméra plus "
+        "fluides, mais l'animation n'a plus tout à fait son rythme d'origine."},
+    Entry{"Yes, smoother motion", "Oui, plus fluide"},
+    Entry{"Interpolation follows the quality preset and the screen's refresh rate.",
+          "L'interpolation suit le préréglage de qualité et la fréquence de l'écran."},
+    Entry{"No, keep the original rhythm", "Non, garder le rythme d'origine"},
+    Entry{"Frames are shown as drawn. Upscaling and colours are unchanged.",
+          "Les images sont montrées telles que dessinées. L'agrandissement et les couleurs ne changent pas."},
+    Entry{"Video > Interpolation changes it at any time; Ctrl+I turns it off or on for the current video.",
+          "Vidéo > Interpolation le change à tout moment ; Ctrl+I la coupe ou la remet pour la vidéo en "
+          "cours."},
+    Entry{"Smoother motion: yes (Video > Interpolation)",
+          "Mouvement plus fluide : oui (Vidéo > Interpolation)"},
+    Entry{"Smoother motion: no (Video > Interpolation)",
+          "Mouvement plus fluide : non (Vidéo > Interpolation)"},
     Entry{"Estimated level: {}", "Niveau estimé : {}"},
     Entry{"Everything can be changed later in Settings (p). To redo this: kirari --first-run.",
           "Tout se change ensuite dans les paramètres (p). Pour le refaire : kirari --first-run."},
