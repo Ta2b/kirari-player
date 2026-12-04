@@ -120,6 +120,9 @@ TEST_CASE("une LUT d'HDR se reconnaît à son nom ou à son titre", "[render][lu
   CHECK(look_is_pq("look.cube", "PQ Rec2020"));
   CHECK(look_is_pq("rec2020-warm.cube", ""));
   CHECK_FALSE(look_is_pq("teal-orange.cube", "Teal Orange"));
+  CHECK_FALSE(look_is_pq("ete_2020.cube", ""));  // une date, pas BT.2020
+  CHECK(look_is_pq("Resolve_ST2084_look.cube", ""));
+  CHECK_FALSE(look_is_pq("graphql.cube", ""));  // « pq » au milieu d'un mot
 }
 
 }  // namespace kirari::render

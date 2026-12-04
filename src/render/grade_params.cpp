@@ -43,10 +43,8 @@ void apply_scene_light(const GradeSettings& s, GradeParams& p) {
   p.fs_apl = std::max(s.scene_light->apl_nits, 0.0) * p.sdr_white / grade_limits::kSdrWhiteNits;
 }
 
-// La saturation du préréglage, le pivot et le peps de la passe anime (100 % : la méthode telle quelle).
+// Le peps de la passe anime (100 % : la méthode telle quelle).
 void apply_anime(const GradeSettings& s, GradeParams& p) {
-  p.chroma = 1.0 + s.chroma_base;
-  p.pivot = 0.4 * grade_limits::kSdrWhiteNits;
   p.an_punch = std::clamp((s.anime_contrast - 100) / 100.0, -1.0, 2.0);
   p.an_chroma = std::clamp(s.anime_saturation / 100.0, 0.0, 2.0);
   p.an_spec = std::clamp(s.anime_highlights / 100.0, 0.0, 2.0);
