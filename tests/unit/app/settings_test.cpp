@@ -189,6 +189,20 @@ TEST_CASE("Une clé absente garde son défaut, une clé inconnue est ignorée", 
   REQUIRE(old);
   CHECK(*old == *parse_settings("[autre]\nx = 1\n"));
   CHECK(format_settings(*old).find("dismissed") == std::string::npos);
+  // Le dossier des moteurs téléchargés est retiré avec les téléchargements : la clé se relit sans refus.
+  const auto engines = parse_settings("[video]\nengines_dir = \"/srv/moteurs\"\n");
+  REQUIRE(engines);
+  CHECK(*engines == PlaySettings{});
+  CHECK(format_settings(*engines).find("engines_dir") == std::string::npos);
+}
+
+TEST_CASE("le tracé naturel s'écrit et se relit", "[app][settings]") {
+  PlaySettings natural;
+  natural.natural_lines = true;
+  const auto back = parse_settings(format_settings(natural));
+  REQUIRE(back);
+  CHECK(back->natural_lines);
+  CHECK_FALSE(PlaySettings{}.natural_lines);  // Sharp1 par défaut, comme avant
 }
 
 TEST_CASE("Hors plage, type faux ou TOML invalide : refus nommé", "[app][settings]") {

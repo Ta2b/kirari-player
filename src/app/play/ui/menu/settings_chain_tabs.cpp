@@ -60,6 +60,7 @@ void stability_section(PlaySettings& d) {
   std::array<panel::Option<TemporalFix>, kTemporalFixCount> levels{};
   for (int i = 0; i < kTemporalFixCount; ++i) {
     const auto level = static_cast<TemporalFix>(i);
+    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage) : label rend un littéral
     levels[static_cast<std::size_t>(i)] = {.value = level, .name = i18n::tr(label(level).data())};
   }
   panel::choice(i18n::tr("Temporal stabilization"), d.temporal_fix, kDefaults.temporal_fix,

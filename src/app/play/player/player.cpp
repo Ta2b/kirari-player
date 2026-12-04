@@ -27,11 +27,7 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/backend_library.h"
 #include "app/play/engines/engine_build.h"
-#include "app/play/engines/engine_downloads.h"
-#include "app/play/engines/engine_install.h"
-#include "app/play/engines/engine_online.h"
 #include "app/play/engines/engine_switch.h"
-#include "app/play/engines/release_refresh.h"
 #include "app/play/export/export_run.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain.h"
@@ -134,8 +130,7 @@ std::expected<PlaySettings, Refusal> load_with_notes(const std::filesystem::path
 // vidéo se rouvre comme un fichier qu'on ouvre, au même endroit : réglages relus, préréglage rejoué, et
 // l'ancienne chaîne en mémoire ne réécrit pas ses choix (Reopen::settings_written).
 void follow_wizard(const EngineChange& request, Reopen& reopen, const std::filesystem::path& file) {
-  const auto* open = std::get_if<OpenEngineScreen>(&request);
-  if (open == nullptr || !open->wizard) return;
+  if (!std::holds_alternative<OpenWizard>(request)) return;
   reopen.next_file = file;
   reopen.next_start_us = reopen.position_us;
   reopen.next_paused = reopen.paused;
@@ -252,18 +247,6 @@ bool scripted_open(const PlayOptions& options) {
   return options.hidden || options.bench_out || options.snapshot || !options.keys.empty();
 }
 
-// Le marqueur est la seule garde contre une boucle de relances : sans lui (disque plein, dossier en
-// lecture seule), pas de relance, le lancement continue (Vulkan prend la suite si le module reste périmé).
-bool write_relaunch_marker(const std::filesystem::path& marker_path) {
-  std::ofstream marker(marker_path);
-  marker << "1\n";
-  marker.flush();
-  if (marker) return true;
-  log_channel("app")->warn("moteurs mis à jour : marqueur {} non écrit, pas de relance",
-                           core::to_utf8(marker_path.filename()));
-  return false;
-}
-
 // La position de reprise (resume_from) n'est lue que plus bas : la relance la calcule ici, sinon la vidéo
 // rouverte repartirait de 0:00 (la cible de relance vaut toujours « forcée »).
 std::int64_t relaunch_position(const std::optional<std::int64_t>& forced_start,
@@ -341,9 +324,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     startup_notes.push_back(set_aside(settings_path, saved.error()));
     saved = PlaySettings{};
   }
-  ReleaseRefresh release_index = start_release_refresh(options, paths, *saved);  // A18-02
-  const std::jthread resource_log = start_resource_log();                        // A33-08
-  load_user_keys(paths::user_keys(settings_path.parent_path()));                 // [keys] seul
+  const std::jthread resource_log = start_resource_log();         // A33-08
+  load_user_keys(paths::user_keys(settings_path.parent_path()));  // [keys] seul
   const std::string title = window_title(given ? options.file : std::filesystem::path());
   auto screen = PlaceboScreen::open(screen_options(options, *saved, paths, title));
   if (!screen) return std::unexpected(std::move(screen.error()));
@@ -373,7 +355,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                         .pause_at_us = options.pause_at_us};
   std::size_t next_key = 0;
 
-  // --- Moteurs : assistant et mise à jour ---
+  // --- Moteurs : assistant ---
   // Les moteurs : settings.toml, choisis à l'écran de bienvenue au premier lancement.
   const std::filesystem::path engines_path = paths::engine_settings(settings_path.parent_path());
   std::vector<std::string> engines_skipped;  // les valeurs écartées une à une (P2.21)
@@ -385,13 +367,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     engines = core::Settings{};
   }
   // Un moteur retiré (MIGraphX, OpenVINO) est écarté dès la lecture de settings.toml (core::retired_engine).
-  const EngineCatalog catalog = engine_catalog(paths, *saved, release_index);
-  const EngineScreen engine_screen{.screen = **screen,
-                                   .ui = **ui,
-                                   .options = options,
-                                   .paths = paths,
-                                   .catalog = catalog,
-                                   .engines_path = engines_path};
+  const EngineScreen engine_screen{
+      .screen = **screen, .ui = **ui, .options = options, .paths = paths, .engines_path = engines_path};
   // L'assistant s'ouvre au premier lancement dans tous les cas, double-clic compris (P3.1) : la vidéo
   // demandée attend, puis se lance à la fin. Seuls les lancements pilotés (essais, captures, banc, dossier de
   // réglages à part) le sautent.
@@ -409,25 +386,6 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // Après l'assistant, qui choisit le mode des mises à jour (A18-03).
   const bool automatic_updates = !options.bench_out && !options.data_dir;
   if (automatic_updates) update_check = start_update_check(settings_path, paths, playing, update_news);
-  // Un moteur d'une version précédente ne s'ouvrirait pas : il se met à jour d'abord (une relance au plus).
-  const std::filesystem::path relaunch_marker = paths.data / "engines-relaunched";
-  std::error_code marker_error;
-  const bool relaunched = std::filesystem::remove(relaunch_marker, marker_error);
-  bool engines_updated = false;
-  auto updated = refresh_chosen_engines(**screen, **ui, catalog, *engines, engines_path, automatic_updates,
-                                        engines_updated);
-  // Le moteur vérifié ici : un autre choisi ensuite à l'accueil se vérifie à son ouverture.
-  const std::optional<core::EngineId> checked_engine =
-      engines->preferred[static_cast<std::size_t>(core::Usage::Upscale)];
-  if (!updated) return std::unexpected(std::move(updated.error()));
-  if (!*updated) return {};
-  // Le module remplacé ne se charge pas sous le même nom dans ce processus : le lecteur repart, et le moteur
-  // choisi s'ouvre au lancement suivant sans autre geste.
-  if (engines_updated && !relaunched && paths.relaunch != nullptr && write_relaunch_marker(relaunch_marker)) {
-    log->info("moteurs mis à jour : le lecteur se relance");
-    *paths.relaunch = true;
-    return {};
-  }
 
   // --- Vidéos, une à une ---
   // Lancé sans fichier, l'accueil choisit la vidéo, et il revient à la fin de chacune. Une vidéo
@@ -464,12 +422,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   }
   relaunch_note = relaunch_notice(options, reopened_after, !file.empty() && given, problem);  // C31-07
   Announced announced;  // la mise à jour vue, la calibration d'une autre carte
-  const HomeScreen home{.screen = **screen,
-                        .ui = **ui,
-                        .options = options,
-                        .paths = paths,
-                        .catalog = catalog,
-                        .settings_path = settings_path};
+  const HomeScreen home{
+      .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
   while (true) {
     if (file.empty()) {
       HomeState state{.saved = *saved, .engines = *engines, .next_key = next_key, .snapshot = snapshot};
@@ -520,7 +474,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // La carte et le moteur de cette ouverture : la mesure ne vaut que pour eux (A37-09, C07-06).
     const GpuFacts here = gpu_facts(**screen);
     const CalibrationHost host =
-        calibration_host(here, (*screen)->window(), library.get(), library_wanted, *engines, catalog, paths);
+        calibration_host(here, (*screen)->window(), library.get(), library_wanted, *engines, paths);
     // Le préréglage (Auto, Rapide…) refait la chaîne pour cette carte, cet écran et cette vidéo ;
     // Personnalisé laisse les réglages tels quels.
     Tier tier = effective_tier(here, measured_tier, host.tensorrt);
@@ -542,41 +496,21 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     PlaySettings settings = settings_for(chosen, file_options);
     if (auto valid = validate(settings); !valid) return std::unexpected(std::move(valid.error()));
     static_cast<void>((*ui)->controls().set_volume(settings.volume));
-    // Le module chargé a été remplacé sur le disque (moteur mis à jour depuis l'écran des moteurs) : il ne se
-    // recharge pas sous le même nom dans ce processus, le lecteur se relance sur cette vidéo.
     const auto relaunch_start_us = [&] {
       return relaunch_position(forced_start, file_options, *engines, settings_path, file);
     };
-    if (library && library->replaced_on_disk() && paths.relaunch != nullptr) {
-      log->info("moteur mis à jour : le lecteur se relance");
-      ask_relaunch(paths, file, relaunch_start_us(), forced_paused, RelaunchReason::EngineUpdated);
-      return {};
-    }
     // Un autre moteur choisi depuis (accueil, Paramètres) : la bibliothèque se rouvre sur lui, sinon le choix
     // serait enregistré sans être appliqué.
     const std::optional<core::EngineId> wanted =
         engines->preferred[static_cast<std::size_t>(core::Usage::Upscale)];
     if (library && wanted != library_wanted) library.reset();
     if (!library) {
-      // Un moteur choisi à l'accueil depuis le lancement, installé par une version précédente : mis à jour
-      // avant d'ouvrir, comme au lancement (une seule relance).
-      bool stale_updated = false;
-      if (wanted != checked_engine) {
-        auto stale = update_stale_engines(**screen, **ui, catalog, *engines, stale_updated);
-        if (!stale) return std::unexpected(std::move(stale.error()));
-        if (!*stale) return {};
-      }
-      if (stale_updated && paths.relaunch != nullptr) {
-        log->info("moteurs mis à jour : le lecteur se relance");
-        ask_relaunch(paths, file, relaunch_start_us(), forced_paused, RelaunchReason::EngineUpdated);
-        return {};
-      }
       show_loading(**screen, **ui, i18n::ui_tr("Loading"));
       const gpu::BackendInit probe{.render = &(*screen)->device(),
                                    .cache_dir = paths.engines,
                                    .log = backend_log(),
                                    .trials = file_options.trt_cache_only ? gpu::kTrialTrtCacheOnly : 0U};
-      auto opened = open_backend(catalog, paths, *engines, probe);
+      auto opened = open_backend(paths, *engines, probe);
       if (!opened) {
         if (opened.error().code == RefusalCode::Cancelled) return {};  // fenêtre fermée (B30-06)
         if (relaunch_after_loss(opened.error(), file, relaunch_start_us(), forced_paused)) return {};
@@ -598,7 +532,6 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
 
     Player player{.options = file_options,
                   .paths = paths,
-                  .catalog = catalog,
                   .screen = **screen,
                   .ui = **ui,
                   .library = std::move(library),

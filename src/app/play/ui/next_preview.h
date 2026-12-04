@@ -36,7 +36,8 @@ class NextPreview {
   void release_texture() { texture_.release(); }
 
  private:
-  void run(const std::stop_token& stop, std::filesystem::path next, std::filesystem::path store);
+  void run(const std::stop_token& stop, const std::filesystem::path& next,
+           const std::filesystem::path& store);
 
   std::mutex mutex_;
   std::optional<std::filesystem::path> next_;

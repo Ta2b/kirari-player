@@ -7,15 +7,18 @@
 namespace kirari::app::play {
 namespace {
 
-bool g_reduced = false;
+bool& reduced_flag() {
+  static bool reduced = false;
+  return reduced;
+}
 
 }  // namespace
 
 void set_reduced_motion(bool reduced) {
-  g_reduced = reduced;
+  reduced_flag() = reduced;
 }
 bool reduced_motion() {
-  return g_reduced;
+  return reduced_flag();
 }
 
 std::int64_t ui_now_us() {

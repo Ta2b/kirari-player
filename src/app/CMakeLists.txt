@@ -25,7 +25,7 @@ kirari_add_module(app
     play/session/scripted_input.cpp play/session/session.cpp play/session/session_display.cpp
     play/session/session_osd.cpp play/session/session_steps.cpp play/session/session_subtitles.cpp
     play/session/subtitle_fonts.cpp play/session/subtitle_lead.cpp play/session/subtitle_queue.cpp
-    play/session/anilist.cpp play/session/animethemes.cpp play/session/aniskip.cpp play/session/series_lookup.cpp play/session/discord_presence.cpp play/session/episode_name.cpp play/session/theme_cache.cpp play/session/theme_finder.cpp play/session/theme_search.cpp play/session/audio_read.cpp play/session/subtitle_sync.cpp play/session/tracks.cpp play/session/user_keys.cpp "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold.cpp"
+    play/session/anilist.cpp play/session/animethemes.cpp play/session/aniskip.cpp play/session/series_lookup.cpp play/session/series_folders.cpp play/session/list_sync.cpp play/session/list_accounts.cpp play/session/list_login.cpp play/session/list_client.cpp play/session/list_tracker.cpp play/session/list_login_job.cpp play/session/discord_presence.cpp play/session/episode_name.cpp play/session/theme_cache.cpp play/session/theme_finder.cpp play/session/theme_search.cpp play/session/audio_read.cpp play/session/subtitle_sync.cpp play/session/tracks.cpp play/session/user_keys.cpp "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold_italic.cpp" "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_italic.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_regular.cpp"
     # ui/menu, screen, player, engines : ce qui entoure le plan de la chaîne (src/chain, kirari::chain_plan)
@@ -49,13 +49,13 @@ kirari_add_module(app
     play/screen/wayland_activation.cpp play/screen/wayland_output.cpp play/screen/window_vrr.cpp
     # ui/ : ce qu'on dessine (contrôles, accueil, assistant, erreurs visibles)
     play/ui/build_progress.cpp play/ui/build_history.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp play/ui/theme.cpp play/ui/motion.cpp
-    play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/home_screen.cpp
-    play/ui/home_recent.cpp play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/next_card.cpp play/ui/next_preview.cpp play/ui/preview_texture.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp
+    play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/wizard_screens.cpp play/ui/wizard_bench.cpp play/ui/home_screen.cpp
+    play/ui/home_recent.cpp play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/next_card.cpp play/ui/series_card.cpp play/ui/next_preview.cpp play/ui/preview_texture.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp
     play/ui/wizard.cpp "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp" "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
     # ui/menu/ : le menu des paramètres
     play/ui/menu/panel_size.cpp play/ui/menu/panel_tip.cpp play/ui/menu/settings_bench_results.cpp
     play/ui/menu/settings_chain_tabs.cpp play/ui/menu/settings_color_tabs.cpp play/ui/menu/settings_engines.cpp
-    play/ui/menu/settings_export.cpp play/ui/menu/settings_history.cpp play/ui/menu/settings_languages.cpp
+    play/ui/menu/settings_export.cpp play/ui/menu/settings_history.cpp play/ui/menu/settings_languages.cpp play/ui/menu/settings_online.cpp
     play/ui/menu/settings_motion_tab.cpp play/ui/menu/settings_pages.cpp play/ui/menu/settings_panel.cpp
     play/ui/menu/settings_sound.cpp play/ui/menu/settings_system.cpp play/ui/menu/settings_upscale_engine.cpp
     # i18n/ : les traductions
@@ -70,11 +70,11 @@ kirari_add_module(app
     play/settings/settings_toml_lenient.cpp
     # engines/ : installer, construire et dériver les moteurs
     play/engines/backend_library.cpp play/engines/derived_model.cpp play/engines/drba_model.cpp
-    play/engines/engine_build.cpp play/engines/engine_cuda_arch.cpp play/engines/nvidia_generations.cpp play/engines/engine_downloads.cpp
-    play/engines/engine_install.cpp play/engines/engine_online.cpp play/engines/engine_retry.cpp
-    play/engines/engine_space.cpp play/engines/engine_switch.cpp play/engines/engine_tools.cpp
-    play/engines/engine_vendor.cpp play/engines/engine_versions.cpp play/engines/gmfss_model.cpp
-    play/engines/prebuilt_bundle.cpp play/engines/release_refresh.cpp play/engines/span_variants.cpp play/engines/temporal_fix_model.cpp
+    play/engines/engine_build.cpp play/engines/cuda_arch.cpp play/engines/nvidia_generations.cpp
+   
+    play/engines/engine_switch.cpp play/engines/engine_tools.cpp
+    play/engines/gmfss_model.cpp
+    play/engines/span_variants.cpp play/engines/temporal_fix_model.cpp
     # bench/ : la calibration
     play/bench/auto_bench.cpp play/bench/auto_bench_run.cpp play/bench/bench_events.cpp play/bench/bench_steps.cpp
     play/bench/machine_calibration.cpp
@@ -82,7 +82,7 @@ kirari_add_module(app
     play/export/export_job.cpp play/export/export_run.cpp play/export/export_sink.cpp play/export/screenshot_files.cpp play/export/screenshot_saver.cpp
     play/export/placebo_export.cpp play/export/placebo_export_vulkan.cpp
     # system/ : lecteur par défaut et mises à jour
-    play/system/default_player.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/update_thread.cpp play/system/updater.cpp
+    play/system/default_player.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
     play/system/updater_state.cpp
   DEPS kirari::chain_plan kirari::chain_run kirari::core kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::prepare kirari::audio kirari::subs
        kirari::render kirari::export
@@ -123,13 +123,10 @@ foreach(kirari_style IN ITEMS "regular;Regular" "italic;Italic" "bold;Bold" "bol
 endforeach()
 # L'EDID des écrans sous Windows (display_edid.cpp) : SetupAPI.
 # Le registre et SHChangeNotify de l'inscription comme lecteur par défaut (default_player.cpp) :
-# advapi32 et shell32. Les minidumps de plantage (crash_dump.cpp) : dbghelp.
+# advapi32 et shell32. Les minidumps de plantage (crash_dump.cpp) : dbghelp. Le retour de connexion à
+# MyAnimeList sur 127.0.0.1 (loopback_http.cpp) : ws2_32.
 if(WIN32)
-  target_link_libraries(kirari_app PRIVATE setupapi dxgi pdh advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32)
-endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  target_sources(kirari_app PRIVATE play/engines/engine_vendor_deb.cpp)
-  target_link_libraries(kirari_app PRIVATE kirari::dep::lzma)
+  target_link_libraries(kirari_app PRIVATE setupapi dxgi pdh advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32 ws2_32)
 endif()
 # wp_presentation (placebo_wayland.cpp) et xdg_activation_v1 (wayland_activation.cpp, C34-15) : le code
 # client des protocoles, produit par wayland-scanner depuis third_party/wayland-protocols/.

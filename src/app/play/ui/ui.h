@@ -27,6 +27,7 @@
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/next_preview.h"
 #include "app/play/ui/seek_previews.h"
+#include "app/play/ui/series_card.h"
 #include "app/play/ui/skip_offer.h"
 #include "app/play/ui/ui_fonts.h"
 #include "core/types.h"
@@ -36,8 +37,6 @@ union SDL_Event;
 struct ImGuiContext;
 
 namespace kirari::app::play {
-
-struct EngineCatalog;
 
 class PlaceboScreen;
 
@@ -93,9 +92,8 @@ class PlayerUi {
   // Les pistes que les menus de la barre proposent, et celles choisies.
   void set_tracks(TrackMenu tracks);
   // Les réglages en cours et ce que le menu des paramètres propose.
-  // `catalog` : de quoi relire les sorties son et la place libre pendant que le menu est ouvert (B23-08).
-  void set_settings(const PlaySettings& running, SettingsChoices choices,
-                    const EngineCatalog* catalog = nullptr);
+  // `refresh_host` : relire les sorties son et le lecteur par défaut pendant que le menu est ouvert (B23-08).
+  void set_settings(const PlaySettings& running, SettingsChoices choices, bool refresh_host = false);
   // L'état du VRR relu en cours de lecture (plein écran) : l'avertissement du mode auto le suit.
   void set_display_vrr(bool capable, bool armed, bool fullscreen) {
     choices_.display_vrr = capable;
@@ -118,7 +116,10 @@ class PlayerUi {
     previews_.set_file(std::move(file));
     skip_.forget();
     controls_.dismiss_next({});
+    series_card_.new_file();
   }
+  // Le suivi des listes d'anime (list_tracker.h) : sa carte en haut à gauche et le menu ; nul : aucun.
+  void set_lists(std::shared_ptr<ListTracker> lists) { lists_ = std::move(lists); }
   // L'épisode suivant du dossier (rien : pas de carte d'image) ; store : themes.tsv (next_preview.h).
   void set_next_file(std::optional<std::filesystem::path> next, std::filesystem::path store) {
     next_preview_.set(std::move(next), std::move(store));
@@ -144,7 +145,13 @@ class PlayerUi {
   bool redraw_asked(std::int64_t now_us) const;
   void route_clicks(std::int64_t now_us, std::vector<Input>& actions);
   void follow_text_input();
-  SkipOffer skip_;  // « Skip opening » et le passage automatique
+  SkipOffer skip_;          // « Skip opening » et le passage automatique
+  SeriesCard series_card_;  // la série du dossier à confirmer, en haut à gauche
+  std::shared_ptr<ListTracker> lists_;
+  // La carte de la série, si elle est due ; vrai si elle est à l'écran.
+  bool draw_series_card(std::int64_t now_us);
+  // Le menu des paramètres par-dessus la vidéo ; ses demandes vont dans actions.
+  void draw_panel_over_video(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions);
 
   SDL_Window* window_;
   std::vector<FontFile> fonts_;  // lues par l'atlas d'ImGui tant que le contexte vit
@@ -160,7 +167,7 @@ class PlayerUi {
   SettingsPanel panel_;
   PlaySettings running_;
   SettingsChoices choices_;
-  const EngineCatalog* catalog_ = nullptr;  // de quoi relire les choix du poste (B23-08)
+  bool refresh_host_ = false;  // relire les choix du poste (B23-08)
   std::int64_t refreshed_us_ = 0;
   bool refresh_pending_ = false;  // le menu vient de s'ouvrir : à relire tout de suite
   static constexpr std::int64_t kChoicesRefreshUs = 4'000'000;

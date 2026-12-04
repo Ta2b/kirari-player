@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -13,6 +14,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/tracks.h"
+#include "app/play/settings/paths.h"
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -101,24 +103,8 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
                     "finds them from the chapters, or else by comparing the episode with its neighbour in "
                     "the folder, in the background and without the Internet. Enter presses the button; O "
                     "skips at any time. Recommended: on.")});
-  if (!choices.themes_note.empty()) note(choices.themes_note);
-  panel::next_box();
-  updates_page(d, choices.place, updates);
-  panel::next_box();
-  default_player_page(choices.place, system, choices.default_player_is_kirari);
-  panel::next_box();
-  section(i18n::tr("This machine"));
-  panel::wrapped(choices.gpu_name.empty() ? i18n::tr("Unknown graphics card") : choices.gpu_name.c_str());
-  if (choices.display_hz > 0.0) note(i18n::tr_format("Display {:.0f} Hz", choices.display_hz));
-  if (ImGui::Button(i18n::tr("Run the wizard again"))) actions.emplace_back(OpenEngineScreen{.wizard = true});
-  panel::tip(i18n::tr("Run the wizard again"), i18n::tr("Nothing changes until \"Start\"."));
-  panel::next_box();
-  report_problem_section(choices.place, choices.gpu_name);
-  panel::end_boxes();
-}
-
-void application_advanced(PlaySettings& d, FolderField& screenshots) {
-  section(i18n::tr("Opening and ending"));
+  // Le passage seul et son délai suivent l'offre qu'ils prolongent, dans le même encadré : un réglage de
+  // spectateur, pas de dépannage.
   const std::string_view no_offer = d.skip_button
                                         ? std::string_view()
                                         : i18n::tr("Turn on \"Offer to skip the opening and ending\" first.");
@@ -136,30 +122,23 @@ void application_advanced(PlaySettings& d, FolderField& screenshots) {
        .unavailable = !no_offer.empty() ? no_offer
                       : d.auto_skip     ? std::string_view()
                                         : i18n::tr("Turn on \"Skip automatically\" first.")});
-  // Ce qui passe par Internet ou se montre ailleurs, toujours désactivé par défaut : les génériques demandés
-  // en ligne quand les chapitres et la comparaison d'épisodes ne suffisent pas, l'activité Discord.
-  section(i18n::tr("Internet"));
-  panel::check(
-      i18n::tr("Ask AniSkip online"), d.online_themes, kDefaults.online_themes,
-      {.body = i18n::tr(
-           "When chapters and the comparison find nothing, the player asks AniSkip, a shared database "
-           "of skip times. The series title read from the file name goes to AniList, then its "
-           "MyAnimeList number, the episode number and the video length go to AniSkip; nothing else "
-           "leaves the computer. Recommended: off, it uses the Internet.")});
-  panel::check(
-      i18n::tr("Find them with AnimeThemes"), d.animethemes, kDefaults.animethemes,
-      {.body = i18n::tr(
-           "When the rest finds nothing, the player downloads the opening and ending music of the "
-           "series from AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the "
-           "series title (to AniList) and its MyAnimeList number (to AnimeThemes) leave the computer. "
-           "Recommended: off, it uses the Internet.")});
-  panel::check(
-      i18n::tr("Show on Discord what I watch"), d.discord, kDefaults.discord,
-      {.body = i18n::tr(
-           "Your Discord friends see \"Watching Kirari\", the series and the episode, with the time left. "
-           "The series name comes from AniList (the title read from the file name goes there), else from "
-           "the file name. The Discord app must run on this computer; it is found again when it starts "
-           "later. Recommended: off, your friends see it.")});
+  if (!choices.themes_note.empty()) note(choices.themes_note);
+  panel::next_box();
+  updates_page(d, choices.place, updates);
+  panel::next_box();
+  default_player_page(choices.place, system, choices.default_player_is_kirari);
+  panel::next_box();
+  section(i18n::tr("This machine"));
+  panel::wrapped(choices.gpu_name.empty() ? i18n::tr("Unknown graphics card") : choices.gpu_name.c_str());
+  if (choices.display_hz > 0.0) note(i18n::tr_format("Display {:.0f} Hz", choices.display_hz));
+  if (ImGui::Button(i18n::tr("Run the wizard again"))) actions.emplace_back(OpenWizard{});
+  panel::tip(i18n::tr("Run the wizard again"), i18n::tr("Nothing changes until \"Start\"."));
+  panel::next_box();
+  report_problem_section(choices.place, choices.gpu_name);
+  panel::end_boxes();
+}
+
+void application_advanced(PlaySettings& d, FolderField& screenshots) {
   // Le format (SDR seul) n'a pas de liste : une capture HDR (PNG marqué PQ) n'est pas encore écrite.
   section(i18n::tr("Screenshots"));
   ImGui::TextUnformatted(i18n::tr("Screenshot folder"));
@@ -171,7 +150,30 @@ void application_advanced(PlaySettings& d, FolderField& screenshots) {
                "in your Pictures."));
 }
 
-bool reset_section(PlaySettings& draft) {
+namespace {
+
+// Les réglages que l'assistant a trouvés en commençant (engine_screen.cpp les copie) : un clic les reprend,
+// la langue de l'interface comprise. Rien sans copie (premier lancement, ou jamais relancé).
+bool before_wizard(PlaySettings& draft, const std::filesystem::path& settings_dir) {
+  if (settings_dir.empty()) return false;
+  const std::filesystem::path copy = paths::play_before_wizard(settings_dir);
+  std::error_code missing;
+  if (!std::filesystem::is_regular_file(copy, missing)) return false;
+  const bool chosen = ImGui::Button(i18n::tr("Restore the settings from before the assistant"));
+  panel::tip(i18n::tr("Restore the settings from before the assistant"),
+             i18n::tr("Puts back every setting as it was when the assistant last started, and undoes what "
+                      "it chose. The calibration it measured stays for the Auto preset."),
+             panel::Apply::Reload);
+  if (!chosen) return false;
+  auto before = peek_settings(copy);
+  if (!before) return false;
+  draft = std::move(*before);
+  return true;
+}
+
+}  // namespace
+
+bool reset_section(PlaySettings& draft, const std::filesystem::path& settings_dir) {
   bool reset_all = false;
   section(i18n::tr("All settings"));
   // Une confirmation avant de tout perdre (A23-05) : le premier clic demande, le second réinitialise.
@@ -180,8 +182,8 @@ bool reset_section(PlaySettings& draft) {
   if (!storage->GetBool(asking_id, false)) {
     if (ImGui::Button(i18n::tr("Reset all settings"))) storage->SetBool(asking_id, true);
     panel::tip(i18n::tr("Reset all settings"),
-               i18n::tr("Every setting goes back to its default. The engines folder and the language are "
-                        "kept."),
+               i18n::tr("Every setting goes back to its default, except the interface language. Your "
+                        "anime list accounts stay connected."),
                panel::Apply::Reload);
   } else {
     ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
@@ -189,7 +191,6 @@ bool reset_section(PlaySettings& draft) {
     ImGui::PopStyleColor();
     if (ImGui::Button(i18n::tr("Yes, reset everything"))) {
       PlaySettings fresh;
-      fresh.engines_dir = draft.engines_dir;
       fresh.language = draft.language;
       draft = fresh;
       reset_all = true;
@@ -198,7 +199,7 @@ bool reset_section(PlaySettings& draft) {
     ImGui::SameLine();
     if (ImGui::Button(i18n::tr("Keep my settings"))) storage->SetBool(asking_id, false);
   }
-  return reset_all;
+  return before_wizard(draft, settings_dir) || reset_all;
 }
 
 void statistics_page(PlaySettings& d) {
@@ -248,15 +249,18 @@ void statistics_page(PlaySettings& d) {
 
 // --- Vidéo > Général ---
 
-void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions) {
+void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
+                        std::optional<core::EngineId>& engine_draft, bool& native_cuda) {
   stages_note(choices, actions);
-  // Le préréglage et la sortie, côte à côte ; le moteur a son onglet, les couleurs sont dans Image, les FPS
-  // dans Général > À l'écran.
+  // Le préréglage et la sortie côte à côte, le moteur et la carte dessous : un onglet à part restait vide
+  // hors des RTX (une liste grisée). Les couleurs sont dans Image, les FPS dans Général > À l'écran.
   if (panel::begin_boxes()) {
     panel::next_box();
     preset_section(d, choices);
     panel::next_box();
     output_section(d, choices);
+    panel::next_box();
+    engine_section(choices, engine_draft, d.gpu, native_cuda);
     panel::end_boxes();
   }
 }
@@ -270,6 +274,8 @@ bool display_section(PlaySettings& d, const SettingsChoices& choices, const std:
   if (!panel::begin_boxes()) return false;
   panel::next_box();
   section(i18n::tr("Display"));
+  // NOLINTBEGIN(bugprone-suspicious-stringview-data-usage) : les libellés sont des littéraux, terminés par un
+  // zéro
   const std::array<panel::Option<FinalScaler>, 3> scalers{{
       {FinalScaler::Default, label(FinalScaler::Default).data(),
        i18n::tr("Light and clean. Speed: no cost.")},
@@ -278,6 +284,7 @@ bool display_section(PlaySettings& d, const SettingsChoices& choices, const std:
       {FinalScaler::EwaLanczosSharp, label(FinalScaler::EwaLanczosSharp).data(),
        i18n::tr("Sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.")},
   }};
+  // NOLINTEND(bugprone-suspicious-stringview-data-usage)
   panel::choice(i18n::tr("Scaler"), d.final_scaler, kDefaults.final_scaler, std::span(scalers),
                 {.body = i18n::tr("How the picture is stretched to the window. Recommended: the default.")});
   panel::check(
@@ -294,6 +301,8 @@ bool display_section(PlaySettings& d, const SettingsChoices& choices, const std:
 
 static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("OLED screen"));
+  // NOLINTBEGIN(bugprone-suspicious-stringview-data-usage) : les libellés sont des littéraux, terminés par un
+  // zéro
   const std::array<panel::Option<OledBlack>, 3> blacks{{
       {OledBlack::Auto, label(OledBlack::Auto).data(),
        i18n::tr("On when the display says it is an OLED, off otherwise.")},
@@ -301,6 +310,7 @@ static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
        i18n::tr("Always on, for an OLED the player does not recognize.")},
       {OledBlack::Off, label(OledBlack::Off).data(), i18n::tr("Blacks as in the video.")},
   }};
+  // NOLINTEND(bugprone-suspicious-stringview-data-usage)
   panel::choice(i18n::tr("True black"), d.oled_black, kDefaults.oled_black, std::span(blacks),
                 {.body = i18n::tr(
                      "On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very "

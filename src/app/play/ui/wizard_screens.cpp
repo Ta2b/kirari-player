@@ -1,0 +1,198 @@
+// Les écrans de l'assistant (wizard_screens.h) : des goûts en phrases, chaque case avec son infobulle
+// (docs/menu-et-infobulles.md : ce que ça fait, ce qu'on voit, la recommandation).
+#include "app/play/ui/wizard_screens.h"
+
+#include <array>
+#include <string>
+#include <vector>
+
+#include <imgui.h>
+
+#include "app/play/i18n/i18n.h"
+#include "app/play/ui/first_run_draw.h"
+#include "app/play/ui/menu/panel_controls.h"
+#include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/menu/settings_languages.h"
+#include "app/play/ui/menu/settings_system.h"
+#include "app/play/ui/wizard_bench.h"
+
+namespace kirari::app::play {
+
+namespace {
+
+void wish(const char* label, bool& value, const char* body) {
+  panel::check(label, value, true, {.body = body});
+}
+
+}  // namespace
+
+// --- Bienvenue ---
+
+void draw_welcome(FirstRunView& view, Wizard& wizard) {
+  section(i18n::tr("Welcome"));
+  panel::wrapped(view.gpu.c_str());
+  note(view.tier_line);
+  if (!view.display_line.empty()) note(view.display_line);
+  // La langue de l'interface : celle du système par défaut, confirmée ici ; prise en direct.
+  if (interface_language_combo(i18n::tr("Interface language"), wizard.interface_language)) {
+    const i18n::Language wanted = interface_language(wizard.interface_language);
+    if (wanted != i18n::language()) {
+      i18n::set_language(wanted);
+      if (view.retranslate) view.retranslate(view);
+    }
+  }
+  ImGui::Spacing();
+  note(
+      i18n::tr("Kirari already has settings for this card. Keep them, or say what you like and let it "
+               "measure your card, about two minutes."));
+  const float tall = ImGui::GetFrameHeight() * 1.4F;
+  if (ImGui::Button(i18n::tr("Customize"), {0.0F, tall})) next(wizard);
+  panel::tip(i18n::tr("Customize"),
+             i18n::tr("Three short screens of tastes, then Kirari measures what this card plays smoothly. "
+                      "Recommended: for a dedicated graphics card."));
+  ImGui::SameLine();
+  if (ImGui::Button(i18n::tr("Keep the recommended settings"), {0.0F, tall})) keep_recommended(wizard);
+  panel::tip(i18n::tr("Keep the recommended settings"),
+             i18n::tr("The estimate for this card, without measuring: the player starts at once. Settings "
+                      "(p) can change everything later."));
+}
+
+// --- Ce que vous regardez ---
+
+void draw_watching(Wizard& wizard) {
+  section(i18n::tr("Languages"));
+  simple_languages(wizard.own_language, wizard.language_version, wizard.language_presets);
+  ImGui::Checkbox(i18n::tr("Show the exact track choices"), &wizard.advanced_languages);
+  if (wizard.advanced_languages) track_choices(wizard.language_presets, wizard.language_version);
+  section(i18n::tr("Openings and endings"));
+  wish(i18n::tr("Offer to skip them"), wizard.skip_offer,
+       i18n::tr("A Skip button while the opening or the ending plays. Recommended: on."));
+  panel::check(i18n::tr("Look them up online too"), wizard.online_themes, false,
+               {.body = i18n::tr("Sends the series title to AniSkip and AnimeThemes to find the opening "
+                                 "and ending when the video does not mark them. Recommended: on if you "
+                                 "agree to it; off, nothing leaves the computer."),
+                .unavailable = panel::unless(wizard.skip_offer, i18n::tr("skipping is off"))});
+  section(i18n::tr("Episodes"));
+  wish(i18n::tr("Play the next episode"), wizard.autoplay_next,
+       i18n::tr("At the end of an episode, the next one in the folder starts after a short countdown. "
+                "Recommended: on."));
+}
+
+// --- Votre image ---
+
+void draw_picture(Wizard& wizard) {
+  section(i18n::tr("Your picture"));
+  note(i18n::tr("Tick what you like: Kirari then measures your card and keeps what it plays smoothly."));
+  wish(i18n::tr("Sharper picture"), wizard.sharper,
+       i18n::tr("Redraws the video at twice its size: firm lines and less blur on a big screen. "
+                "Recommended: on."));
+  if (wizard.sharper) {
+    ImGui::Indent();
+    const std::array<const char*, 2> names{i18n::tr("Natural"), i18n::tr("Sharper")};
+    int chosen = wizard.natural_lines ? 0 : 1;
+    if (panel::segmented(i18n::tr("Lines"), chosen, 1, names)) wizard.natural_lines = chosen == 0;
+    const std::array<panel::ChoiceLine, 2> lines{{
+        {.name = i18n::tr("Natural"), .text = i18n::tr("AnimeJaNai as trained: natural lines.")},
+        {.name = i18n::tr("Sharper"),
+         .text = i18n::tr("Crisper lines, a little harsher; a matter of taste. Recommended.")},
+    }};
+    panel::tip(i18n::tr("Lines"), i18n::tr("How the sharper picture draws lines. Both cost the same."),
+               panel::Apply::Live, {}, lines);
+    ImGui::Unindent();
+  }
+  wish(i18n::tr("Smoother motion"), wizard.smoother,
+       i18n::tr("Adds frames in between, up to the rate of the display: pans and movement flow. Some "
+                "prefer anime at its own rhythm. Recommended: on."));
+  wish(i18n::tr("Less flicker"), wizard.steadier,
+       i18n::tr("Steadies lines and colours that tremble from one frame to the next. Recommended: on."));
+  if (wizard.hdr_display)
+    wish(i18n::tr("HDR colours"), wizard.hdr,
+         i18n::tr("Brighter highlights and deeper colours on this HDR display, the same from one scene to "
+                  "the next. Recommended: on."));
+}
+
+// --- Confort ---
+
+void draw_comfort(const FirstRunView& view, Wizard& wizard) {
+  section(i18n::tr("Look"));
+  accent_combo(wizard.accent);
+  panel::check(i18n::tr("Reduce animations"), wizard.reduce_motion, false,
+               {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
+                                 "sliding. Recommended: off, unless motion on screen bothers you.")});
+  section(i18n::tr("Updates"));
+  const std::string_view managed =
+      panel::unless(!view.facts.updates_managed, i18n::tr("updated by your system"));
+  bool notify = wizard.update_mode == UpdateMode::Notify;
+  if (panel::check(i18n::tr("Tell me when a new version is out"), notify, true,
+                   {.body = i18n::tr("A notification when a new version is out; you install it yourself. "
+                                     "Recommended: on."),
+                    .unavailable = managed}))
+    wizard.update_mode = notify ? UpdateMode::Notify : UpdateMode::Never;
+  section(i18n::tr("Default player"));
+  panel::check(i18n::tr("Make it the default video player"), wizard.make_default, false,
+               {.body = i18n::tr("Videos open in Kirari on a double click. Kirari is added to \"Open "
+                                 "with\" in any case. Recommended: your choice.")});
+}
+
+// --- Le banc ---
+
+bool bench_running(const FirstRunView& view) {
+  return view.bench && view.bench->view().running;
+}
+
+void draw_bench(FirstRunView& view, Wizard& wizard) {
+  section(i18n::tr("Measuring your card"));
+  if (!view.bench) {
+    note(i18n::tr("Nothing to measure: neither a sharper picture nor smoother motion is ticked."));
+    return;
+  }
+  const WizardBenchView shown = view.bench->view();
+  if (shown.running) {
+    note(
+        i18n::tr("Kirari plays a short clip with what you ticked, from the finest settings down, and "
+                 "keeps the finest that stays smooth. The window may flicker."));
+    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, theme::accent());
+    ImGui::ProgressBar(shown.fraction, {-1.0F, 0.0F});
+    ImGui::PopStyleColor();
+    if (!shown.note.empty()) note(shown.note);
+    if (ImGui::Button(i18n::tr("Cancel and keep the estimate"))) {
+      view.bench->cancel();
+      skip(wizard);
+    }
+    panel::tip(i18n::tr("Cancel and keep the estimate"),
+               i18n::tr("Stops measuring: the settings estimated for this card are kept. Settings > Video "
+                        "> General can measure again later."));
+    return;
+  }
+  const auto result = view.bench->result();
+  if (result && *result)
+    note(i18n::tr("Done. The next screen shows what was kept."));
+  else
+    note(i18n::tr("The measurement did not finish: the estimate for this card is kept (see log)."));
+}
+
+// --- Le résultat ---
+
+void draw_result(const FirstRunView& view, const Wizard& wizard) {
+  section(i18n::tr("Your settings"));
+  const auto result = view.bench && !skipped(wizard, WizardStep::Bench) ? view.bench->result() : std::nullopt;
+  if (result && *result) {
+    for (const StageVerdict& stage : stage_verdicts(wizard, **result, view.bench->flicker_dropped())) {
+      ImGui::TextColored(stage.kept ? panel::kGood : panel::kWarn, "%s",
+                         stage.kept ? i18n::tr("Kept") : i18n::tr("Removed"));
+      ImGui::SameLine();
+      ImGui::TextUnformatted(stage.name.c_str());
+      if (!stage.detail.empty()) note(stage.detail);
+    }
+  } else {
+    ImGui::BulletText("%s", view.tier_line.c_str());
+    if (!view.tier_detail.empty()) note(view.tier_detail);
+  }
+  const CalibrationWish wished = calibration_wish(wizard);
+  if (!wished.span) ImGui::BulletText("%s", i18n::tr("Sharper picture: off, as you chose"));
+  if (!wished.rife) ImGui::BulletText("%s", i18n::tr("Smoother motion: off, as you chose"));
+  for (const std::string& line : wizard_summary(wizard)) ImGui::BulletText("%s", line.c_str());
+  note(i18n::tr("Everything can be changed later in Settings (p). To redo this: kirari --first-run."));
+}
+
+}  // namespace kirari::app::play

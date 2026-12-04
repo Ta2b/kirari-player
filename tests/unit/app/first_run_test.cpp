@@ -6,7 +6,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/engines/engine_install.h"
 #include "core/settings.h"
 #include "french_ui.h"
 
@@ -41,20 +40,16 @@ TEST_CASE("Resizable BAR : actif si le tas visible approche la VRAM, inactif à 
   CHECK(gpu_line(gpu) == "NVIDIA GeForce RTX 4070 Ti · 12 Go · Resizable BAR actif, 12 Go · cœurs Tensor");
   gpu.host_visible_vram_bytes = 256ULL << 20U;
   CHECK(rebar_text(gpu) == "inactif, 256 Mo");
-  CHECK(shown_size(1536ULL << 20U) == "1,5 Go");
   gpu.vendor = GpuVendor::Intel;
   CHECK(rebar_text(gpu).empty());
 }
 
-TEST_CASE("Bienvenue : la ligne du GPU et les tailles suivent la langue de l'interface (A25-12)",
-          "[app][first_run]") {
+TEST_CASE("Bienvenue : la ligne du GPU suit la langue de l'interface (A25-12)", "[app][first_run]") {
   GpuFacts gpu = kRtx;
   gpu.host_visible_vram_bytes = 12ULL << 30U;
   CHECK(gpu_line(gpu) == "NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores");
   gpu.host_visible_vram_bytes = 256ULL << 20U;
   CHECK(rebar_text(gpu) == "inactive, 256 MB");
-  CHECK(shown_size(900ULL << 20U) == "900 MB");
-  CHECK(shown_size(1536ULL << 20U) == "1.5 GB");
 }
 
 TEST_CASE("Une RTX de 12 Go : TensorRT coché, profil 1", "[app][first_run]") {
@@ -192,94 +187,13 @@ TEST_CASE("Les moteurs retirés ne sont jamais essayés", "[app][first_run]") {
   CHECK(selected[1].filename() == "kirari_backend_tensorrt.so");
 }
 
-TEST_CASE("Moteur à télécharger : licence acceptée avant tout choix", "[app][first_run]") {
-  kirari::app::play::FrenchUi french;
-  EnginesHere here{.os = core::Os::Linux};
-  here.downloads.push_back(EngineDownload{
-      .id = core::EngineId::TensorRt, .bytes = 900ULL << 20, .license = "https://example.org/sla"});
-  FirstRunView view = first_run_view(kRtx, here);
-  EngineRow* tensorrt = nullptr;
-  for (EngineRow& row : view.engines) {
-    if (row.offer.id == core::EngineId::TensorRt) tensorrt = &row;
-  }
-  REQUIRE(tensorrt != nullptr);
-  CHECK(tensorrt->usable);
-  CHECK(tensorrt->download);
-  // Coché d'office sur une RTX, licence affichée et acceptée par « Suivant » (décision de Tatoub, B25-01).
-  CHECK(tensorrt->chosen);
-  CHECK(tensorrt->license_accepted);
-  CHECK(tensorrt->status == "à télécharger (900 Mo)");
-  CHECK(chosen(settings_after(view, {}), core::EngineId::TensorRt));
-
-  tensorrt->license_accepted = false;  // l'utilisateur décoche « J'accepte sa licence »
-  const core::Settings refused = settings_after(view, {});
-  CHECK_FALSE(chosen(refused, core::EngineId::TensorRt));
-  CHECK_FALSE(std::ranges::contains(refused.installed_engines, core::EngineId::TensorRt));
-
-  tensorrt->license_accepted = true;
-  const core::Settings accepted = settings_after(view, {});
-  CHECK(chosen(accepted, core::EngineId::TensorRt));
-  CHECK(accepted.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::TensorRt);
-
-  const core::Settings failed = without_engine(accepted, core::EngineId::TensorRt);
-  CHECK_FALSE(chosen(failed, core::EngineId::TensorRt));
-  CHECK(failed.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Vulkan);
-}
-
-TEST_CASE("Assistant fermé pendant le téléchargement : la case et la licence reviennent (A25-10)",
-          "[app][first_run]") {
-  EnginesHere here{.os = core::Os::Linux};
-  here.downloads.push_back(EngineDownload{
-      .id = core::EngineId::TensorRt, .bytes = 900ULL << 20, .license = "https://example.org/sla"});
-  FirstRunView view = first_run_view(kRtx, here);
-  for (EngineRow& row : view.engines) {
-    if (row.offer.id != core::EngineId::TensorRt) continue;
-    row.chosen = true;
-    row.license_accepted = true;
-  }
-  // Ce que l'écran écrit avant le téléchargement : le choix, l'assistant pas encore fini.
-  core::Settings written = settings_after(view, {});
-  written.first_run_done = false;
-  const auto tensorrt_of = [](const FirstRunView& v) {
-    const auto row = std::ranges::find_if(
-        v.engines, [](const EngineRow& r) { return r.offer.id == core::EngineId::TensorRt; });
-    REQUIRE(row != v.engines.end());
-    return *row;
-  };
-  const EngineRow resumed = tensorrt_of(first_run_view(kRtx, here, written));
-  CHECK(resumed.chosen);
-  CHECK(resumed.license_accepted);
-  CHECK(chosen(settings_after(first_run_view(kRtx, here, written), {}), core::EngineId::TensorRt));
-  // Sans ce choix écrit, premier passage : coché d'office, licence acceptée par le geste « Suivant ».
-  const EngineRow fresh = tensorrt_of(first_run_view(kRtx, here));
-  CHECK(fresh.chosen);
-  CHECK(fresh.license_accepted);
-  // Assistant déjà fini avec TensorRT décoché : rouvrir l'écran ne le recoche pas.
-  core::Settings done = written;
-  done.first_run_done = true;
-  done.chosen_engines = {core::EngineId::Vulkan};
-  const EngineRow declined = tensorrt_of(first_run_view(kRtx, here, done));
-  CHECK_FALSE(declined.chosen);
-  CHECK_FALSE(declined.license_accepted);
-}
-
-TEST_CASE("Résumé : la ligne Moteurs donne la taille, une licence refusée est dite (P3.4)",
+TEST_CASE("Résumé : la ligne Moteurs, et le moteur recommandé qui n'est pas pris (P3.4)",
           "[app][first_run]") {
   EngineRow vulkan{.offer = {.id = kirari::core::EngineId::Vulkan}, .usable = true, .chosen = true};
-  EngineRow trt{.offer = {.id = kirari::core::EngineId::TensorRt},
-                .usable = true,
-                .chosen = true,
-                .download = true,
-                .license = "https://exemple/licence",
-                .license_accepted = true,
-                .bytes = 650'000'000};
-  const auto accepted = engines_summary({vulkan, trt});
-  REQUIRE(accepted.size() == 1);
-  CHECK(accepted[0].find("TensorRT") != std::string::npos);
-  trt.license_accepted = false;
-  const auto refused = engines_summary({vulkan, trt});
-  REQUIRE(refused.size() == 2);
-  CHECK(refused[0].find("TensorRT") == std::string::npos);
+  EngineRow trt{.offer = {.id = kirari::core::EngineId::TensorRt}, .usable = true, .chosen = true};
+  const auto both = engines_summary({vulkan, trt});
+  REQUIRE(both.size() == 1);
+  CHECK(both[0].find("TensorRT") != std::string::npos);
   // Le moteur recommandé pour la carte laissé décoché : dit, la lecture prendrait l'autre (A25-02).
   trt.chosen = false;
   CHECK(engines_summary({vulkan, trt}).size() == 1);  // sans badge Recommandé : rien à dire
@@ -334,51 +248,34 @@ TEST_CASE("Pilote trop ancien ou NVK : TensorRT dit pourquoi (A37-08, A37-11)", 
   CHECK(tensorrt_driver_problem(gpu).empty());
 }
 
-TEST_CASE("Un moteur sous licence non acceptée ne compte pas comme installé (B25-05)", "[app][first_run]") {
-  EngineRow trt{.offer = {.id = core::EngineId::TensorRt},
-                .usable = true,
-                .chosen = true,
-                .download = true,
-                .license = "https://exemple/licence"};
-  CHECK_FALSE(engine_installs(trt));
-  trt.license_accepted = true;
-  CHECK(engine_installs(trt));
-  trt.license_accepted = false;
-  trt.download = false;  // déjà installé : rien à accepter
-  CHECK(engine_installs(trt));
-}
-
-TEST_CASE("« Passer » sur l'écran Moteur ne télécharge rien sous licence (C25-01)", "[app][first_run]") {
-  EnginesHere here{.os = core::Os::Linux};
-  here.downloads.push_back(EngineDownload{
-      .id = core::EngineId::TensorRt, .bytes = 900ULL << 20, .license = "https://example.org/sla"});
-  FirstRunView view = first_run_view(kRtx, here);
-  REQUIRE(chosen(settings_after(view, {}), core::EngineId::TensorRt));  // la présélection
-  decline_downloads(view);
-  const core::Settings after = settings_after(view, {});
+TEST_CASE("Le module CUDA absent ou refusé par le pilote : Vulkan seul", "[app][first_run]") {
+  kirari::app::play::FrenchUi french;
+  const FirstRunView absent = first_run_view(kRtx, EnginesHere{.os = core::Os::Linux});
+  CHECK_FALSE(row_of(absent, core::EngineId::TensorRt)->usable);
+  CHECK_FALSE(row_of(absent, core::EngineId::TensorRt)->chosen);
+  const core::Settings after = settings_after(absent, {});
   CHECK_FALSE(chosen(after, core::EngineId::TensorRt));
   CHECK_FALSE(std::ranges::contains(after.installed_engines, core::EngineId::TensorRt));
-  CHECK(chosen(after, core::EngineId::Vulkan));  // Vulkan, déjà là, reste
-  CHECK_FALSE(row_of(view, core::EngineId::TensorRt)->license_accepted);
+  CHECK(chosen(after, core::EngineId::Vulkan));
+  GpuFacts old = kRtx;
+  old.driver = std::to_string((575U << 22U) | (64U << 14U));
+  const FirstRunView refused = first_run_view(old, kHere);
+  CHECK_FALSE(row_of(refused, core::EngineId::TensorRt)->usable);
+  CHECK(row_of(refused, core::EngineId::TensorRt)->status.find("575.64") != std::string::npos);
 }
 
-TEST_CASE("Écran Moteur déjà passé : le choix écrit prime sur la présélection (C25-04)", "[app][first_run]") {
-  EnginesHere here{.os = core::Os::Linux};
-  here.downloads.push_back(EngineDownload{
-      .id = core::EngineId::TensorRt, .bytes = 900ULL << 20, .license = "https://example.org/sla"});
-  core::Settings saved;  // assistant pas fini, écran Moteur (rang 4) passé avec TensorRT décoché
-  saved.first_run_step = static_cast<int>(WizardStep::Engines);
+TEST_CASE("Assistant déjà fini : le moteur gardé prime sur la présélection (C25-04)", "[app][first_run]") {
+  core::Settings saved;
+  saved.first_run_done = true;
   saved.chosen_engines = {core::EngineId::Vulkan};
-  FirstRunView declined = first_run_view(kRtx, here, saved);
+  const FirstRunView declined = first_run_view(kRtx, kHere, saved);
   CHECK_FALSE(row_of(declined, core::EngineId::TensorRt)->chosen);
-  CHECK_FALSE(row_of(declined, core::EngineId::TensorRt)->license_accepted);
-  saved.chosen_engines = {core::EngineId::Vulkan, core::EngineId::TensorRt};  // ou coché
-  FirstRunView kept = first_run_view(kRtx, here, saved);
+  saved.chosen_engines = {core::EngineId::Vulkan, core::EngineId::TensorRt};
+  const FirstRunView kept = first_run_view(kRtx, kHere, saved);
   CHECK(row_of(kept, core::EngineId::TensorRt)->chosen);
-  CHECK(row_of(kept, core::EngineId::TensorRt)->license_accepted);
-  // L'écran pas encore vu (rang 3) : la présélection vaut toujours.
-  saved.first_run_step = static_cast<int>(WizardStep::Updates);
+  // Pas encore fini : la présélection pour la carte.
+  saved.first_run_done = false;
   saved.chosen_engines = {core::EngineId::Vulkan};
-  const FirstRunView before_step = first_run_view(kRtx, here, saved);
-  CHECK(row_of(before_step, core::EngineId::TensorRt)->chosen);
+  const FirstRunView fresh = first_run_view(kRtx, kHere, saved);
+  CHECK(row_of(fresh, core::EngineId::TensorRt)->chosen);
 }

@@ -113,7 +113,6 @@ constexpr std::array kSettingsPages{
         "désactivé sur un portable, activé sinon."},
     Entry{"Automatic", "Automatique"},
     Entry{"Autoplay next episode", "Lire l'épisode suivant"},
-    Entry{"Opening and ending", "Opening et ending"},
     Entry{"Offer to skip the opening and ending", "Proposer de passer l'opening et l'ending"},
     Entry{"During an opening or an ending, a button offers to skip it, like Netflix. The player finds them "
           "from the chapters, or else by comparing the episode with its neighbour in the folder, in the "
@@ -137,8 +136,21 @@ constexpr std::array kSettingsPages{
           "Les secondes du générique jouées avant qu'il soit passé ; 0 le passe dès son début. En pause, le "
           "compte attend. Recommandé : 3 s."},
     Entry{"Turn on \"Skip automatically\" first.", "Activez d'abord « Passer automatiquement »."},
-    Entry{"Internet", "Internet"},
-    Entry{"Ask AniSkip online", "Demander à AniSkip en ligne"},
+    Entry{"Online", "En ligne"},
+    Entry{"The episodes of this folder advance this series in your lists, from 85% of each episode on.",
+          "Les épisodes de ce dossier font avancer cette série dans vos listes, à partir de 85 % de chacun."},
+    Entry{"Shows the other seasons and specials AniList knows under this title.",
+          "Montre les autres saisons et épisodes spéciaux qu'AniList connaît sous ce titre."},
+    Entry{
+        "Nothing from this folder goes to your lists, and the card does not ask again. Settings > General > "
+        "Online > Change asks again.",
+        "Rien de ce dossier ne va dans vos listes, et la carte ne demande plus. Paramètres > Général > En "
+        "ligne > Changer redemande."},
+    Entry{"Nothing here leaves the computer until you turn it on.",
+          "Rien de cet onglet ne sort de l'ordinateur tant que vous ne l'activez pas."},
+    Entry{"Openings and endings", "Génériques"},
+    Entry{"Discord", "Discord"},
+    Entry{"Ask AniSkip", "Demander à AniSkip"},
     Entry{"When chapters and the comparison find nothing, the player asks AniSkip, a shared database of skip "
           "times. The series title read from the file name goes to AniList, then its MyAnimeList number, the "
           "episode number and the video length go to AniSkip; nothing else leaves the computer. Recommended: "
@@ -147,7 +159,7 @@ constexpr std::array kSettingsPages{
           "partagée de génériques à passer. Le titre de la série, lu dans le nom du fichier, part vers "
           "AniList, puis son numéro MyAnimeList, le numéro de l'épisode et la durée de la vidéo partent vers "
           "AniSkip ; rien d'autre ne sort de l'ordinateur. Recommandé : désactivé, il passe par Internet."},
-    Entry{"Find them with AnimeThemes", "Les trouver avec AnimeThemes"},
+    Entry{"Ask AnimeThemes", "Demander à AnimeThemes"},
     Entry{
         "When the rest finds nothing, the player downloads the opening and ending music of the series from "
         "AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the series title (to "
@@ -157,7 +169,7 @@ constexpr std::array kSettingsPages{
         "série depuis AnimeThemes (quelques Mo chacune) et la retrouve dans le son de l'épisode. Seuls le "
         "titre de la série (vers AniList) et son numéro MyAnimeList (vers AnimeThemes) sortent de "
         "l'ordinateur. Recommandé : désactivé, il passe par Internet."},
-    Entry{"Show on Discord what I watch", "Montrer sur Discord ce que je regarde"},
+    Entry{"Show what I watch", "Montrer ce que je regarde"},
     Entry{"Your Discord friends see \"Watching Kirari\", the series and the episode, with the time left. The "
           "series name comes from AniList (the title read from the file name goes there), else from the file "
           "name. The Discord app must run on this computer; it is found again when it starts later. "
@@ -166,6 +178,57 @@ constexpr std::array kSettingsPages{
           "de la série vient d'AniList (le titre lu dans le nom du fichier y part), sinon du nom du fichier. "
           "L'application Discord doit tourner sur cet ordinateur ; elle est retrouvée si elle démarre plus "
           "tard. Recommandé : désactivé, vos amis le voient."},
+    Entry{"Anime lists", "Listes d'anime"},
+    Entry{"Update my AniList list", "Mettre à jour ma liste AniList"},
+    Entry{
+        "When you have watched 85% of an episode, its number goes to your AniList list (never backwards: an "
+        "episode watched again changes nothing). The series of a folder is asked once, on a small card at "
+        "the top left. Recommended: off, it uses the Internet.",
+        "Quand 85 % d'un épisode est vu, son numéro part dans votre liste AniList (jamais en arrière : un "
+        "épisode revu ne change rien). La série d'un dossier est demandée une fois, sur une petite carte en "
+        "haut à gauche. Recommandé : désactivé, il passe par Internet."},
+    Entry{"Connect AniList first.", "Connectez d'abord AniList."},
+    Entry{"Update my MyAnimeList list", "Mettre à jour ma liste MyAnimeList"},
+    Entry{
+        "The same for MyAnimeList, with the series found on AniList. Recommended: off, it uses the Internet.",
+        "De même pour MyAnimeList, avec la série trouvée sur AniList. Recommandé : désactivé, il passe par "
+        "Internet."},
+    Entry{"Connect MyAnimeList first.", "Connectez d'abord MyAnimeList."},
+    Entry{"Connected as {}.", "Connecté en tant que {}."},
+    Entry{"Disconnect", "Déconnecter"},
+    Entry{"Checking with the service…", "Vérification auprès du service…"},
+    Entry{"AniList shows a long code once you allow Kirari. Copy it and paste it here:",
+          "AniList montre un long code une fois Kirari autorisé. Copiez-le et collez-le ici :"},
+    Entry{"Code from AniList", "Code d'AniList"},
+    Entry{"OK", "OK"},
+    Entry{"Allow Kirari in the MyAnimeList page of your browser; it comes back by itself. If the browser "
+          "shows an "
+          "error page instead, paste its address here:",
+          "Autorisez Kirari dans la page MyAnimeList de votre navigateur ; il revient seul. Si le navigateur "
+          "montre plutôt une page d'erreur, collez son adresse ici :"},
+    Entry{"Address of the page", "Adresse de la page"},
+    Entry{"Connect AniList", "Connecter AniList"},
+    Entry{"Connect MyAnimeList", "Connecter MyAnimeList"},
+    Entry{
+        "Opens the page of the service in your browser, where you allow Kirari to update your list. Kirari "
+        "keeps the key it gets in its settings folder, readable by your account only; Disconnect forgets it.",
+        "Ouvre la page du service dans votre navigateur, où vous autorisez Kirari à mettre à jour votre "
+        "liste. Kirari garde la clé obtenue dans son dossier de réglages, lisible de votre seul compte ; "
+        "Déconnecter l'oublie."},
+    Entry{"Not connected: {}", "Pas connecté : {}"},
+    Entry{"This folder: {}.", "Ce dossier : {}."},
+    Entry{"This folder is not tracked.", "Ce dossier n'est pas suivi."},
+    Entry{"Change", "Changer"},
+    Entry{"Forgets the series of this folder: the card asks again.",
+          "Oublie la série de ce dossier : la carte la redemande."},
+    Entry{"the service refused the key; connect again", "le service a refusé la clé ; reconnectez-vous"},
+    Entry{"this is not the code AniList shows", "ce n'est pas le code que montre AniList"},
+    Entry{"this address has no answer from MyAnimeList",
+          "cette adresse ne porte pas de réponse de MyAnimeList"},
+    Entry{"curl was not found on this computer", "curl est introuvable sur cet ordinateur"},
+    Entry{"the key could not be saved", "la clé n'a pas pu être gardée"},
+    Entry{"the service did not answer (Internet connection?)",
+          "le service n'a pas répondu (connexion Internet ?)"},
     Entry{"Screenshots", "Captures d'écran"},
     Entry{"Screenshot folder", "Dossier des captures"},
     Entry{"Where S (with subtitles) and Shift+S (without) save the picture, in SDR PNG that shows right "

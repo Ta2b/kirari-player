@@ -680,7 +680,6 @@ int run_player(int argc, char** argv) {
       .heavy = heavy,
       .cache = cache,
       .settings = settings_dir,
-      .engine_index = base / "engines.lock",
       .models = base / "models",
       .relaunch = &engines_updated,
       .relaunch_reason = &relaunch_reason,

@@ -408,12 +408,10 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
   if (auto ok = check_language_settings(s); !ok) return std::unexpected(ok.error());
   if (auto ok = check_color_settings(s); !ok) return std::unexpected(ok.error());
   // Un dossier sans retour à la ligne ni octet nul, d'une longueur de chemin (A22-09).
-  for (const auto& [key, dir] : {std::pair{"video.engines_dir", &s.engines_dir},
-                                 std::pair{"general.screenshot_folder", &s.screenshot_dir}}) {
-    if (dir->size() > kMaxEnginesDirBytes ||
-        dir->find_first_of(std::string_view("\0\n\r", 3)) != std::string::npos)
-      return refuse_key(RefusalCode::FieldOutOfRange, key, " : pas un chemin de dossier");
-  }
+  if (s.screenshot_dir.size() > kMaxFolderBytes ||
+      s.screenshot_dir.find_first_of(std::string_view("\0\n\r", 3)) != std::string::npos)
+    return refuse_key(RefusalCode::FieldOutOfRange, "general.screenshot_folder",
+                      " : pas un chemin de dossier");
   if (s.model.find('/') != std::string::npos || s.model.find('\\') != std::string::npos)
     return refuse_key(RefusalCode::FieldOutOfRange, "upscaling.model",
                       std::format(" : « {} » n'est pas un nom de fichier", s.model));
@@ -484,6 +482,8 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.animethemes = wanted.animethemes;
   s.screenshot_dir = wanted.screenshot_dir;
   s.discord = wanted.discord;
+  s.anilist_list = wanted.anilist_list;
+  s.mal_list = wanted.mal_list;
   s.seek_previews = wanted.seek_previews;
   s.update_mode = wanted.update_mode;
   s.update_frequency = wanted.update_frequency;
@@ -646,7 +646,6 @@ void add_fused_reasons(std::vector<std::string>& reopen, const PlaySettings& bas
 std::vector<std::string> restart_reasons(const PlaySettings& running, const PlaySettings& wanted) {
   std::vector<std::string> out;
   if (running.gpu != wanted.gpu) out.emplace_back(i18n::tr("the graphics card changes"));
-  if (running.engines_dir != wanted.engines_dir) out.emplace_back(i18n::tr("the engines folder changes"));
   if (running.fast_precision != wanted.fast_precision)
     out.emplace_back(i18n::tr("Vulkan engines are built again with the new precision"));
   return out;
@@ -712,8 +711,9 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
   // la hauteur de travail réduit encore l'image, sans SPAN à recharger (C22-05).
   const bool upscaling = running.upscale || wanted.upscale;
   if (running.upscale != wanted.upscale ||
-      (upscaling && (running.model != wanted.model || running.restore_lines != wanted.restore_lines ||
-                     running.work_height != wanted.work_height)))
+      (upscaling &&
+       (running.model != wanted.model || running.restore_lines != wanted.restore_lines ||
+        running.natural_lines != wanted.natural_lines || running.work_height != wanted.work_height)))
     reopen.emplace_back(upscale_reason(wanted));
   else if (running.work_height != wanted.work_height)
     reopen.emplace_back(i18n::tr("the working resolution changes"));

@@ -36,6 +36,8 @@ namespace kirari::app::play {
 struct ExportDraft;       // settings_export.h
 struct MachineNote;       // settings_bench_results.h
 struct SubtitleSyncNote;  // settings_languages.h
+struct ListsNote;         // settings_online.h
+class ListTracker;        // list_tracker.h
 
 // Un moteur du cache, pour Vidéo > Général > Avancé.
 struct EngineBadge {
@@ -79,13 +81,13 @@ struct SettingsChoices {
   bool hdr_output = true;     // l'écran reçoit du PQ (sinon ni HDR natif ni grade)
   int auto_peak = 0;          // pic automatique de l'écran, en nits
   std::vector<EngineBadge> engines;
-  std::string chosen_engines;                   // « Vulkan, TensorRT » (settings.toml)
   std::vector<core::EngineId> switchable;       // moteurs de SPAN et RIFE installés (engine_switch.h)
   std::optional<core::EngineId> engine_in_use;  // celui de la bibliothèque chargée
   std::string engine_note;                      // le moteur préféré a refusé ce GPU : pourquoi
   std::string display_text;                     // l'écran selon son EDID (display_edid.h : describe)
   std::filesystem::path source_file;            // le fichier lu : l'export se propose à côté
   std::filesystem::path subtitle_file;          // les sous-titres externes choisis : « Caler sur l'audio »
+  std::shared_ptr<ListTracker> lists;           // le suivi des listes d'anime, en lecture ; nul sinon
   std::string black_status;                     // seuils du vrai noir en cours
   // Vidéo > Général (auto_config.h) : la machine telle que le préréglage Auto la voit.
   int machine_tier =
@@ -112,8 +114,6 @@ struct SettingsChoices {
     bool is_default = false;
   };
   std::vector<AudioOut> audio_outputs;    // les appareils de sortie du système (audio/devices.h)
-  std::string engines_dir_default;        // où s'installent les moteurs par défaut
-  std::string engines_dir_free;           // la place libre à l'endroit choisi, « 2,1 Go »
   bool default_player_is_kirari = false;  // Kirari est déjà le lecteur des vidéos (xdg-mime, Linux)
   PlayerPlace place;  // l'exécutable et le dossier de l'utilisateur (Général > Application)
   // Les étages que la chaîne joue sans eux, ou à un autre cran, et pourquoi (stage_fallback.h) : la page
@@ -134,11 +134,11 @@ struct SettingsChoices {
 enum class Page : std::uint8_t {
   Application,
   Statistics,
+  Online,
   VideoGeneral,
   Upscaling,
   Interpolation,
   Image,
-  Engines,
   Audio,
   Languages,
   Export
@@ -155,10 +155,9 @@ std::span<const SettingsPage> settings_pages();
 // de saisie, repris du réglage à chaque ouverture du menu (P5.27 : porté par SettingsPanel, pas par un tampon
 // statique).
 struct FolderField {
-  std::array<char, 4096>
-      text{};             // la longueur d'un chemin (kMaxEnginesDirBytes) : rien n'est coupé en silence
-  std::string committed;  // la valeur du réglage que le champ a reprise ou validée en dernier
-  std::string problem;    // pourquoi la saisie n'a pas été prise ; vide : rien à dire
+  std::array<char, 4096> text{};  // la longueur d'un chemin (kMaxFolderBytes) : rien n'est coupé en silence
+  std::string committed;          // la valeur du réglage que le champ a reprise ou validée en dernier
+  std::string problem;            // pourquoi la saisie n'a pas été prise ; vide : rien à dire
   bool read = false;
 };
 
@@ -182,7 +181,6 @@ class SettingsPanel {
     seen_ = running;
     history_.reset(running);
     engine_draft_.reset();
-    engines_folder_ = {};
   }
   // Ferme, et arrête un calage des sous-titres en cours (settings_languages.h).
   void close();
@@ -244,7 +242,7 @@ class SettingsPanel {
   float wheel_ = 0.0F;       // la molette cumulée sur l'arbre (une page par geste, B23-10)
   float wheel_idle_s_ = 0.0F;
   bool wheel_locked_ = false;
-  int page_ = 2;        // l'onglet affiché (settings_panel.cpp : kPages) ; Vidéo > Général à l'ouverture
+  int page_ = 3;        // l'onglet affiché (settings_panel.cpp : kPages) ; Vidéo > Général à l'ouverture
   int select_tab_ = 2;  // l'onglet que la rangée doit sélectionner à l'image suivante ; -1 : celui du clic
   float alpha_ = 1.0F;  // l'opacité du panneau : il s'efface pendant qu'on tient un curseur en direct
   PanelSize size_;      // la place choisie pendant une vidéo ; l'accueil ne la change pas
@@ -254,7 +252,6 @@ class SettingsPanel {
   std::array<int, 8> category_page_{-1, -1, -1, -1, -1, -1, -1, -1};  // le dernier onglet de chaque catégorie
   std::string pending_text_;  // le texte du bandeau « Appliquer » de l'image, vide s'il n'y en a pas (C23-02)
   ChangeCost pending_cost_ = ChangeCost::None;  // Reopen ou Restart : ce que fera « Appliquer »
-  FolderField engines_folder_;
   FolderField screenshots_folder_;              // Général > Application > Avancé : le dossier des captures
   std::optional<core::EngineId> engine_draft_;  // moteur choisi dans Vidéo > Général, pas appliqué
   std::unique_ptr<ExportDraft> export_;         // l'onglet Export, gardé d'une ouverture à l'autre
@@ -262,6 +259,8 @@ class SettingsPanel {
   UpdateNote updates_;                    // Général > Application : la vérification en cours ou son résultat
   std::unique_ptr<MachineNote> machine_;  // Vidéo > Général : les résultats de la calibration
   std::unique_ptr<SubtitleSyncNote> sync_;  // Langues > Sous-titres : « Caler sur l'audio »
+  bool lists_busy() const;
+  std::unique_ptr<ListsNote> lists_;  // Général > Application > Avancé : les connexions aux listes
 };
 
 }  // namespace kirari::app::play

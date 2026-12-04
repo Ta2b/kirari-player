@@ -46,7 +46,7 @@ std::string clock(std::int64_t us) {
 }  // namespace
 
 std::string recent_title(const std::filesystem::path& file) {
-  const std::string stem = core::to_utf8(file.stem());
+  std::string stem = core::to_utf8(file.stem());
   std::string_view text = core::trim(stem, kSpaces);
   while (strip_tag(text)) {
   }

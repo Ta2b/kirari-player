@@ -68,7 +68,6 @@ constexpr std::array kMenuTexts{
     Entry{"Bright", "Lumineux"},
     Entry{"Auto (follows the system)", "Auto (suit le système)"},
     Entry{"the graphics card changes", "la carte graphique change"},
-    Entry{"the engines folder changes", "le dossier des moteurs change"},
     Entry{"Vulkan engines are built again with the new precision",
           "les moteurs Vulkan se reconstruisent avec la nouvelle précision"},
     Entry{"the video is analysed again for faces", "la vidéo est de nouveau analysée pour les visages"},
@@ -199,11 +198,6 @@ constexpr std::array kMenuTexts{
     Entry{"Defaults##hdr", "Par défaut##hdr"},
     Entry{"The card that plays the video. Recommended: Automatic.",
           "La carte qui lit la vidéo. Recommandé : Automatique."},
-    Entry{"Where downloaded engines go. Installed engines are not moved. Recommended: the default "
-          "folder.",
-          "Où vont les moteurs téléchargés. Les moteurs déjà installés ne sont pas déplacés. "
-          "Recommandé : le dossier par défaut."},
-    Entry{"Default: {}. Free: {}.", "Par défaut : {}. Libre : {}."},
     Entry{"Backend", "Moteur de calcul"},
     Entry{"What runs upscaling and interpolation. TensorRT is the fastest on NVIDIA RTX cards, but builds "
           "its engines once per model and size (a few minutes the first time). Vulkan works on every "
@@ -212,8 +206,6 @@ constexpr std::array kMenuTexts{
           "cartes NVIDIA RTX, mais construit ses moteurs une fois par modèle et par taille (quelques minutes "
           "la première fois). Vulkan marche sur toutes les cartes graphiques. Recommandé : TensorRT sur "
           "NVIDIA RTX, Vulkan ailleurs."},
-    Entry{"Opens the engines screen. Playback resumes at the same spot.",
-          "Ouvre l'écran des moteurs. La lecture reprend au même endroit."},
     Entry{"Prepares these engines again.", "Prépare de nouveau ces moteurs."},
     Entry{"In-between frames keep finer lines: the picture is moved with a sharper filter (Catmull-Rom). "
           "Speed: about −3 %. Quality impact: minor gain. Recommended: on. RIFE only.",
@@ -276,8 +268,10 @@ constexpr std::array kMenuTexts{
           "Recommended: on.",
           "Lit le fichier suivant du dossier à la fin. N : suivant, Maj+N : précédent, O : passer le "
           "générique. Recommandé : activé."},
-    Entry{"Every setting goes back to its default. The engines folder and the language are kept.",
-          "Chaque réglage revient à sa valeur par défaut. Le dossier des moteurs et la langue sont gardés."},
+    Entry{"Every setting goes back to its default, except the interface language. Your anime list accounts "
+          "stay connected.",
+          "Chaque réglage revient à sa valeur par défaut, sauf la langue de l'interface. Vos comptes de "
+          "listes d'anime restent connectés."},
     Entry{"Each pair judged a held drawing (blue) or a scene cut (red) tints the screen for a moment "
           "and goes to kirari.log, to check what the player detects. This session only. Recommended: "
           "off.",
@@ -359,7 +353,6 @@ constexpr std::array kMenuTexts{
           "Le temps entre le choix d'une image et son affichage. À régler si l'image semble en avance ou en "
           "retard. Recommandé : estimée (0)."},
     Entry{"Interface", "Interface"},
-    Entry{"Installed: {}", "Installés : {}"},
 };
 
 }  // namespace

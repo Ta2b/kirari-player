@@ -132,13 +132,18 @@ bool accent_item(AccentColor color, bool selected) {
   const float pad = ImGui::GetStyle().FramePadding.y * 0.5F;
   draw->AddCircleFilled({at.x + side * 0.5F, at.y + side * 0.5F + pad}, side * 0.4F,
                         ImGui::GetColorU32(theme::accent_of(color).accent));
-  draw->AddText({at.x + side * 1.4F, at.y + pad}, ImGui::GetColorU32(ImGuiCol_Text), label(color).data());
+  const std::string_view name = label(color);
+  draw->AddText({at.x + side * 1.4F, at.y + pad}, ImGui::GetColorU32(ImGuiCol_Text), name.data(),
+                name.data() + name.size());
   return picked;
 }
+
+}  // namespace
 
 // La couleur d'accent : quatre teintes de même clarté (theme.cpp), prises en direct.
 void accent_combo(AccentColor& color) {
   constexpr AccentColor kDefault = AccentColor::Cyan;  // PlaySettings::accent
+  // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage) : label rend un littéral
   if (panel::combo(i18n::tr("Accent colour"), label(color).data(), color != kDefault)) {
     for (int i = 0; i < kAccentColorCount; ++i) {
       const auto each = static_cast<AccentColor>(i);
@@ -153,8 +158,6 @@ void accent_combo(AccentColor& color) {
                "stay for recommended choices, warnings and errors. Recommended: Cyan, the colour of "
                "the logo."));
 }
-
-}  // namespace
 
 void language_section(PlaySettings& d) {
   section(i18n::tr("Interface"));
@@ -229,8 +232,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
     ImGui::EndCombo();
   }
   const std::array<panel::ChoiceLine, 2> lines{{
-      {.name = i18n::tr("Never"),
-       .text = i18n::tr("No update notifications. Engine packages of this version are still looked up.")},
+      {.name = i18n::tr("Never"), .text = i18n::tr("No update notifications.")},
       {.name = i18n::tr("At every launch, Daily, Weekly"),
        .text = i18n::tr("A notification when a new version is out; you install it yourself.")},
   }};

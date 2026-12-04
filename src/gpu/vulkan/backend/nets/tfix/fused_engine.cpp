@@ -44,7 +44,7 @@ struct ShapePush {
   std::array<std::int32_t, 3> yh{};
   std::array<std::int32_t, 3> yw{};
 };
-static_assert(sizeof(ShapePush) == 31 * 4);
+static_assert(sizeof(ShapePush) == std::size_t{31} * 4);
 
 struct PoolPush {
   std::int32_t height = 0;
@@ -303,8 +303,9 @@ std::expected<TfixFusedEngine::Steps*, Refusal> TfixFusedEngine::steps_for(std::
   // Bindings des noyaux (tfix_fused.glsl) : 0-6 tampons gardés, 7-13 images, 14 zone, 15 sortie.
   std::array<BufferView, 16> buffers{};
   for (int r = 0; r < kTfixFrames; ++r) {
-    buffers[static_cast<std::size_t>(r)] = io[static_cast<std::size_t>(kTfixFrames + r)];
-    buffers[static_cast<std::size_t>(7 + r)] = io[static_cast<std::size_t>(r)];
+    buffers[static_cast<std::size_t>(r)] =
+        io[static_cast<std::size_t>(kTfixFrames) + static_cast<std::size_t>(r)];
+    buffers[7 + static_cast<std::size_t>(r)] = io[static_cast<std::size_t>(r)];
   }
   buffers[14] = zone(0, static_cast<std::int64_t>(layout_.elements));
   buffers[15] = io[14];
@@ -338,8 +339,8 @@ std::expected<TfixFusedEngine::Steps*, Refusal> TfixFusedEngine::steps_for(std::
       !ok)
     return std::unexpected(ok.error());
   if (half_) {
-    if (auto ok = record("tfix_fused_half_out",
-                         {detail::groups_for(u32(2 * width_)), detail::groups_for(u32(2 * height_)), 1});
+    if (auto ok = record("tfix_fused_half_out", {detail::groups_for(u32(std::int64_t{2} * width_)),
+                                                 detail::groups_for(u32(std::int64_t{2} * height_)), 1});
         !ok)
       return std::unexpected(ok.error());
   }

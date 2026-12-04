@@ -12,7 +12,6 @@
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_video.h>
 
-#include "app/play/engines/engine_install.h"
 #include "app/play/player/close_watch.h"
 #include "app/play/player/relaunch_target.h"
 #include "core/log.h"
@@ -105,12 +104,6 @@ bool settle_abandoned_threads(std::chrono::milliseconds grace) {
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
   return true;
-}
-
-std::string pumped_cuda_arch(std::string_view gpu_name) {
-  return run_pumped<std::string>("nvidia-smi",
-                                 [name = std::string(gpu_name)] { return detect_cuda_arch(name); })
-      .value_or(std::string());
 }
 
 }  // namespace kirari::app::play

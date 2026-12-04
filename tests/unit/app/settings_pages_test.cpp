@@ -36,8 +36,8 @@ TEST_CASE("le menu des réglages tient en cinq catégories, Général d'abord", 
     previous = page.category;
   }
   CHECK(categories == std::vector<std::string_view>{"General", "Video", "Audio", "Languages", "Export"});
-  // Le panneau s'ouvre sur Vidéo > Général (settings_panel.h : page_ = 2).
-  CHECK(pages[2].id == Page::VideoGeneral);
+  // Le panneau s'ouvre sur Vidéo > Général (settings_panel.h : page_ = 3).
+  CHECK(pages[3].id == Page::VideoGeneral);
 }
 
 TEST_CASE("le menu des réglages garde les onglets que les autres écrans citent", "[settings][pages]") {
@@ -54,15 +54,16 @@ TEST_CASE("le menu des réglages garde les onglets que les autres écrans citent
   CHECK(has("Video", "Interpolation"));
   CHECK(has("Video", "Image"));  // couleurs et HDR
   CHECK(has("Languages", "Languages"));
-  CHECK(has("Video", "Engines"));  // les messages des moteurs y renvoient (Paramètres > Vidéo > Moteurs)
-  CHECK_FALSE(has("General", "Engines"));
+  CHECK(has("Video", "General"));   // les messages des moteurs y renvoient (Paramètres > Vidéo > Général)
+  CHECK(has("General", "Online"));  // tout ce qui passe par Internet, en un onglet
+  CHECK_FALSE(has("Video", "Engines"));  // le moteur et la carte sont un encadré de Vidéo > Général
   CHECK_FALSE(has("General", "Export"));
 }
 
 TEST_CASE("le résumé de l'assistant renvoie à des pages qui existent", "[settings][pages][wizard]") {
   const auto pages = settings_pages();
   i18n::set_language(i18n::Language::French);  // le résumé de l'assistant est encore en français
-  Wizard wizard = begin_wizard({.engine_choice = true}, 0);
+  Wizard wizard = begin_wizard({}, 0);
   const auto lines = wizard_summary(wizard);
   REQUIRE(lines.size() >= 2);
   for (const std::string& line : lines) {
