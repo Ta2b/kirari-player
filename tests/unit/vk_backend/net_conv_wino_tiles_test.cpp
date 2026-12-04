@@ -71,10 +71,17 @@ TEST_CASE("Réseau : Winograd à plusieurs tuiles par invocation", "[vk_backend]
     const auto options = require_value(net::candidates(graph, node, rig.target));
     const std::vector<lw::NamedValue> inputs{{"x", test_values(lw::DataType::F16, {1, 3, 7, c.w}, 85)}};
     std::vector<net::KernelChoice> choices = require_value(net::default_choices(graph, rig.target));
-    std::size_t tried = 0;
-    for (const net::KernelChoice& tiled : options) {
+    std::vector<net::KernelChoice> tiles;
+    for (const net::KernelChoice& o : options) {
+      if (net::detail::wino_tiles_base(o.variant)) tiles.push_back(o);
+    }
+    // Proposés : WT 2 à un quad, en float et en fp16 empaqueté.
+    CHECK(tiles.size() >= 2);
+    // Hors des candidats mais permis : WT 4, et deux quads à WT 2.
+    tiles.push_back({.variant = "winograd_tiles", .tuning = {1, 64, 4}});
+    tiles.push_back({.variant = "winograd_tiles_f16p", .tuning = {2, 64, 2}});
+    for (const net::KernelChoice& tiled : tiles) {
       const auto base = net::detail::wino_tiles_base(tiled.variant);
-      if (!base) continue;
       INFO(tiled.variant << " " << tiled.tuning[0] << "," << tiled.tuning[1] << "," << tiled.tuning[2]);
       choices[node] = tiled;
       check_graph(rig, graph, inputs, kFp16, choices);
@@ -83,10 +90,7 @@ TEST_CASE("Réseau : Winograd à plusieurs tuiles par invocation", "[vk_backend]
       REQUIRE(std::ranges::find(options, choices[node]) != options.end());
       const auto want = run_on_device(rig, graph, inputs, choices);
       CHECK(got[0].f == want[0].f);  // même ordre des sommes : au bit près
-      ++tried;
     }
-    // Chaque candidat winograd {quads, groupe} à un quad en a deux (WT 2 et 4), à deux quads un seul.
-    CHECK(tried >= 2);
   }
 }
 

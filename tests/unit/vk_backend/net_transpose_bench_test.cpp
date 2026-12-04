@@ -133,4 +133,48 @@ TEST_CASE("Banc : ConvTranspose d'IFBlock sans matrices coopératives", "[.trans
   }
 }
 
+// Chaque candidat Winograd (winograd, winograd_tiles, en float et en fp16 empaqueté) d'une 3 × 3 C → C après
+// une 1 × 1, puis de la Conv unique d'une transposée C → 4 × 52 : médianes de l'autotuner, nœud seul.
+TEST_CASE("Banc : Winograd à plusieurs tuiles par invocation", "[.wino_tuiles_banc]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  rig.target.matrix_units = false;
+  rig.target.matrix_first = false;
+  DeviceProfile profile = profile_device(*rig.context);
+  profile.target = rig.target;
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                       {.warmup = 3, .passes = 7, .repeats = 1}, {});
+  const auto bench = [&](const lw::Graph& graph, std::size_t node, const std::string& title) {
+    std::cout << "\n== " << title << ", " << rig.context->caps().device_name << " ==\n";
+    for (const net::KernelChoice& c : require_value(net::candidates(graph, node, rig.target))) {
+      if (!c.variant.starts_with("winograd") || c.tuning.size() > 3) continue;
+      const net::Measured m = require_value(tuner.measure(graph, node, c));
+      std::string tuning;
+      for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
+      std::cout << std::format("{:<22} {:<10} {:>10.1f} ± {:.1f} µs\n", c.variant, tuning, m.median_us,
+                               m.spread_us);
+    }
+  };
+  struct Square {
+    std::int64_t c, h, w;
+  };
+  for (const Square s : {Square{64, 136, 240}, Square{128, 68, 120}}) {
+    ModelBuilder m;
+    m.input("x", {1, 3, s.h, s.w}, lw::onnx::kFloat16);
+    add_weight(m, "w0", {s.c, 3, 1, 1}, true, 91);
+    add_weight(m, "w1", {s.c, s.c, 3, 3}, true, 92, 0.05F);
+    m.node("Conv", {"x", "w0"}, {"c0"});
+    m.node("Conv", {"c0", "w1"}, {"c1"}, {attr_ints("pads", {1, 1, 1, 1})}).node("Relu", {"c1"}, {"y"});
+    m.output("y", lw::onnx::kFloat16);
+    lw::Graph graph = require_value(lw::load_onnx(m.bytes()));
+    require_ok(lw::infer_shapes(graph));
+    (void)require_value(lw::optimize(graph));
+    bench(graph, 1, std::format("3 × 3 {} → {}, {} × {}", s.c, s.c, s.h, s.w));
+  }
+  lw::Graph graph = require_value(lw::load_onnx(ifblock_tail(128, 34, 60, true).bytes()));
+  require_ok(lw::infer_shapes(graph));
+  (void)require_value(lw::optimize(graph, {.transpose_conv_channels = 256}));
+  bench(graph, 1, "transposée 128 → 4 × 52 en Conv unique, 34 × 60");
+}
+
 }  // namespace kirari::gpu::vk::test
