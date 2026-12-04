@@ -102,7 +102,8 @@ void ListLoginJob::paste_anilist(std::string pasted) {
 
 std::string ListLoginJob::start_mal() {
   const MalLogin login = new_mal_login();
-  const std::stop_source wait;
+  // Pas const : le lambda mutable qui la copie l'arrête (request_stop), ce que MSVC refuse sur un const.
+  std::stop_source wait;  // NOLINT(misc-const-correctness)
   launch(
       ListService::MyAnimeList,
       [this, login, wait](const std::stop_token& stop) {

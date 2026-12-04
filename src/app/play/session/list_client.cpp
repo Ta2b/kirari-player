@@ -13,7 +13,7 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr int kAskSeconds = 15;
-constexpr std::int64_t kRenewBeforeS = 24 * 3600;
+constexpr std::int64_t kRenewBeforeS = std::int64_t{24} * 3600;
 constexpr std::string_view kAniListApi = "https://graphql.anilist.co";
 constexpr std::string_view kMalToken = "https://myanimelist.net/v1/oauth2/token";
 constexpr std::string_view kMalApi = "https://api.myanimelist.net/v2";
