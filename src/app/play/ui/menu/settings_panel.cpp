@@ -184,7 +184,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
       break;
     }
     case Page::VideoGeneral: {
-      video_general_page(draft_, choices, actions, engine_draft_, draft_.experimental.rife_cuda_direct);
+      video_general_page(draft_, choices, actions, engine_draft_);
       panel::advanced_header();
       // Une ligne de la calibration appliquée l'est tout de suite, sans « Appliquer » : c'est ce qu'on a
       // demandé. Son encadré s'empile sous l'Affichage.

@@ -85,13 +85,13 @@ constexpr std::array kMenuTexts{
     Entry{"Output: {} (no upscaling).", "Sortie : {} (sans agrandissement)."},
     Entry{"Quality sums in full precision (FP32) instead of FP16, with the same weights, so the picture "
           "stays closest to the model. Speed: on an RTX 40 or 50 (our own kernels), about 3 ms more per "
-          "frame with AnimeJaNai Balanced and 0.3 ms with Performance (1080p to 4K, RTX 4070 Ti), still "
-          "faster than TensorRT FP16; elsewhere it needs an FP32 version of the model, 2 to 3× slower. "
+          "frame with AnimeJaNai Balanced and 0.3 ms with Performance (1080p to 4K, RTX 4070 Ti); "
+          "elsewhere it needs an FP32 version of the model, 2 to 3× slower. "
           "Quality impact: very slight. Recommended: Quality if the card keeps up, otherwise Balanced.",
           "Qualité fait ses sommes en pleine précision (FP32) au lieu du FP16, avec les mêmes poids : "
           "l'image reste au plus près du modèle. Vitesse : sur une RTX 40 ou 50 (nos propres noyaux), "
           "environ 3 ms de plus par image avec AnimeJaNai Balanced et 0,3 ms avec Performance (1080p vers "
-          "4K, RTX 4070 Ti), toujours plus rapide que TensorRT FP16 ; ailleurs, il faut une version FP32 du "
+          "4K, RTX 4070 Ti) ; ailleurs, il faut une version FP32 du "
           "modèle, 2 à 3× plus lente. Impact sur la qualité : très léger. Recommandé : Qualité si la carte "
           "suit, sinon Équilibré."},
     Entry{"Restore line art", "Restaurer les traits"},
@@ -199,13 +199,12 @@ constexpr std::array kMenuTexts{
     Entry{"The card that plays the video. Recommended: Automatic.",
           "La carte qui lit la vidéo. Recommandé : Automatique."},
     Entry{"Backend", "Moteur de calcul"},
-    Entry{"What runs upscaling and interpolation. TensorRT is the fastest on NVIDIA RTX cards, but builds "
-          "its engines once per model and size (a few minutes the first time). Vulkan works on every "
-          "graphics card. Recommended: TensorRT on NVIDIA RTX, Vulkan elsewhere.",
-          "Ce qui fait tourner l'agrandissement et l'interpolation. TensorRT est le plus rapide sur les "
-          "cartes NVIDIA RTX, mais construit ses moteurs une fois par modèle et par taille (quelques minutes "
-          "la première fois). Vulkan marche sur toutes les cartes graphiques. Recommandé : TensorRT sur "
-          "NVIDIA RTX, Vulkan ailleurs."},
+    Entry{"What runs upscaling and interpolation. CUDA runs our own kernels on NVIDIA RTX cards, the "
+          "fastest there, with nothing to build. Vulkan works on every graphics card. Recommended: CUDA on "
+          "NVIDIA RTX, Vulkan elsewhere.",
+          "Ce qui fait tourner l'agrandissement et l'interpolation. CUDA fait tourner nos propres noyaux "
+          "sur les cartes NVIDIA RTX, le plus rapide là, sans rien à construire. Vulkan marche sur toutes "
+          "les cartes graphiques. Recommandé : CUDA sur NVIDIA RTX, Vulkan ailleurs."},
     Entry{"Prepares these engines again.", "Prépare de nouveau ces moteurs."},
     Entry{"In-between frames keep finer lines: the picture is moved with a sharper filter (Catmull-Rom). "
           "Speed: about −3 %. Quality impact: minor gain. Recommended: on. RIFE only.",
@@ -235,7 +234,6 @@ constexpr std::array kMenuTexts{
           "intermédiaires gardent la taille de travail. À partir de 1080p de travail, avec RIFE, "
           "DistilDRBA et GMFSS (GMFSS avec Toujours utiliser CUDA natif)."},
     Entry{"RIFE, DistilDRBA or GMFSS only", "RIFE, DistilDRBA ou GMFSS seulement"},
-    Entry{"GMFSS with Always use native CUDA only", "GMFSS avec Toujours utiliser CUDA natif seulement"},
     Entry{"working resolution below 1080p", "résolution de travail sous 1080p"},
     Entry{"The finest in-between frames, with the cleanest lines on large motion. Very heavy, meant for "
           "strong graphics cards: on a mid-range card it may not keep up in real time (a message says so), "

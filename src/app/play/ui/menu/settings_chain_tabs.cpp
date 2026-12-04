@@ -70,7 +70,7 @@ void stability_section(PlaySettings& d) {
                      "flickering grain) by comparing each frame with the three before and the three after. "
                      "Upscaling and interpolation then work on a steady picture. Stronger also smooths very "
                      "small movements. Speed: about half the cost of upscaling, as it works at half size and "
-                     "keeps the full detail; without TensorRT (Vulkan), it runs unfused and costs more. "
+                     "keeps the full detail; without CUDA (Vulkan), it runs unfused and costs more. "
                      "Recommended: Off, or Normal on an RTX card."),
                  .apply = panel::Apply::Reload});
   // La taille où elle travaille, juste dessous : le même échange coût contre finesse que le niveau.
@@ -118,7 +118,7 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
              i18n::tr("Quality sums in full precision (FP32) instead of FP16, with the same weights, so the "
                       "picture stays closest to the model. Speed: on an RTX 40 or 50 (our own kernels), "
                       "about 3 ms more per frame with AnimeJaNai Balanced and 0.3 ms with Performance "
-                      "(1080p to 4K, RTX 4070 Ti), still faster than TensorRT FP16; elsewhere it needs an "
+                      "(1080p to 4K, RTX 4070 Ti); elsewhere it needs an "
                       "FP32 version of the model, 2 to 3× slower. Quality impact: very slight. "
                       "Recommended: Quality if the card keeps up, otherwise Balanced."),
              panel::Apply::Reload);

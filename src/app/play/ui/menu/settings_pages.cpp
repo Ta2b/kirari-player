@@ -250,7 +250,7 @@ void statistics_page(PlaySettings& d) {
 // --- Vidéo > Général ---
 
 void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
-                        std::optional<core::EngineId>& engine_draft, bool& native_cuda) {
+                        std::optional<core::EngineId>& engine_draft) {
   stages_note(choices, actions);
   // Le préréglage et la sortie côte à côte, le moteur et la carte dessous : un onglet à part restait vide
   // hors des RTX (une liste grisée). Les couleurs sont dans Image, les FPS dans Général > À l'écran.
@@ -260,7 +260,7 @@ void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::ve
     panel::next_box();
     output_section(d, choices);
     panel::next_box();
-    engine_section(choices, engine_draft, d.gpu, native_cuda);
+    engine_section(choices, engine_draft, d.gpu);
     panel::end_boxes();
   }
 }

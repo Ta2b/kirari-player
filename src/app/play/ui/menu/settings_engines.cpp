@@ -130,8 +130,7 @@ void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
 
 // --- Encadrés ---
 
-void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft, std::string& gpu,
-                    bool& native_cuda) {
+void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft, std::string& gpu) {
   section(i18n::tr("Engine"));
   const std::optional<core::EngineId> in_use = choices.engine_in_use;
   const core::EngineId shown = draft.value_or(in_use.value_or(core::EngineId::Vulkan));
@@ -145,23 +144,11 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
   }
   ImGui::EndDisabled();
   panel::tip(i18n::tr("Backend"),
-             i18n::tr("What runs upscaling and interpolation. TensorRT is the fastest on NVIDIA RTX cards, "
-                      "but builds its engines once per model and size (a few minutes the first time). Vulkan "
-                      "works on every graphics card. Recommended: TensorRT on NVIDIA RTX, Vulkan elsewhere."),
+             i18n::tr("What runs upscaling and interpolation. CUDA runs our own kernels on NVIDIA RTX cards, "
+                      "the fastest there, with nothing to build. Vulkan works on every graphics card. "
+                      "Recommended: CUDA on NVIDIA RTX, Vulkan elsewhere."),
              panel::Apply::Reload);
   if (!choices.engine_note.empty()) note(choices.engine_note);
-  if (shown == core::EngineId::Cuda && choices.tensor_cores) {
-    panel::check(
-        i18n::tr("Always use native CUDA"), native_cuda, PlaySettings{}.experimental.rife_cuda_direct,
-        {.body =
-             i18n::tr("RIFE, DistilDRBA and GMFSS already run on our own CUDA kernels. Without this option, "
-                      "the player still builds the TensorRT plans of these models the first time (a few "
-                      "minutes per model and size): it compares our kernels against them when loading and "
-                      "falls back on them if our kernels are refused. With it, the weights go straight "
-                      "into our kernels: no build, no waiting at first launch, but no TensorRT fallback "
-                      "either. DistilDRBA needs Balanced precision."),
-         .apply = panel::Apply::Reload});
-  }
   gpu_choice(gpu, choices.gpus);
 }
 
