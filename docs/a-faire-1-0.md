@@ -70,7 +70,10 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      attaché à un DistilDRBA FP8 jamais téléchargé) :
      - la couverture (gcov) des tests et de lectures réelles, pour lister le code jamais exécuté ;
      - chaque fichier, modèle, capacité ou option dont un chemin dépend, confronté à ce que l'on livre ;
-     - ce qui reste se supprime ou se justifie, puis on découpe, factorise et retire les doublons.
+     - les fonctions jamais appelées (cppcheck `unusedFunction`, avertissements du compilateur) ;
+     - chaque clé de `play.toml` qui n'arrive à aucun écran du menu ni à aucune option ;
+     - ce qui reste se supprime ou se justifie, puis ponytail module par module, ces listes en main, pour découper,
+       factoriser et retirer les doublons.
 - **Après tout le plan** (essais, à mesurer chacun, étude `analyses/astuces-temps-reel-vr-et-ailleurs.md` des
   fichiers du projet) : TemporalFix léger par écrêtage de variance, à la manière de l'anticrénelage des jeux ;
   SPAN qui ne refait que les tuiles changées d'un panoramique ; voie bon marché pour les aplats sans trait.
