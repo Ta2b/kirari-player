@@ -107,6 +107,14 @@ void Session::command(const Command& command) {
                           .refusal = {RefusalCode::PacketBacklog, "délai audio : boîte audio pleine"}});
                    }
                  },
+                 [this](const cmd::SubtitleSeek& line) {
+                   const auto target = subtitle_line(line.direction);
+                   if (!target) return;
+                   // Les voisines d'avant le saut ne valent plus : un second appui attend l'image suivante.
+                   previous_line_us_.reset();
+                   next_line_us_.reset();
+                   seek_to(*target, true);
+                 },
                  [this](const cmd::ToggleOsd&) {
                    show_stats_.all = !show_stats_.all;
                    osd_at_us_.reset();  // relu au tour suivant
@@ -152,7 +160,10 @@ void Session::set_output(std::string output) {
 
 void Session::set_subtitles(bool on) {
   config_.subtitles = on;
-  if (!on) subtitles_.clear();
+  if (on) return;
+  subtitles_.clear();
+  previous_line_us_.reset();
+  next_line_us_.reset();
 }
 
 void Session::toggle_fullscreen() {
@@ -247,6 +258,8 @@ void Session::on_subtitles(subs::SubtitleFrame&& frame) {
     request_subtitles(waiting);
   }
   if (!config_.subtitles) return;  // désactivés depuis la demande
+  previous_line_us_ = frame.previous_line_us;
+  next_line_us_ = frame.next_line_us;
   subtitles_.push(std::move(frame), current_ ? current_->pts_us : kNoPts);
 }
 
