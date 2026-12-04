@@ -31,7 +31,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// Le FP8 sur Ada seulement ; le FP16 natif aussi sur RTX 50 (SpanFp8Net::supported_fp16_device).
+// Le FP8 sur Ada seulement ; le FP16 natif aussi sur RTX 30 et 50 (SpanFp8Net::supported_fp16_device).
 std::expected<void, Refusal> device_refusal(const cudaDeviceProp& properties, bool fp16) {
   const bool supported = fp16 ? SpanFp8Net::supported_fp16_device(properties.major, properties.minor)
                               : SpanFp8Net::supported_device(properties.major, properties.minor);

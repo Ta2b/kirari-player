@@ -423,7 +423,8 @@ std::expected<DataType, Refusal> data_type_of(std::int32_t onnx_type, std::strin
       return DataType::F16;
     case onnx::kInt64:
     case onnx::kInt32:
-    case onnx::kBool:  // les booléens de GMFlow viennent de comparaisons (0 ou 1) : un Cast vers bool les garde
+    case onnx::kBool:  // les booléens de GMFlow viennent de comparaisons (0 ou 1) : un Cast vers bool les
+                       // garde
       return DataType::I64;
     default:
       return std::unexpected(
