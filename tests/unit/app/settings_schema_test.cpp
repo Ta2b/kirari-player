@@ -119,4 +119,25 @@ TEST_CASE("play.toml v2 : une clé changée seule se relit et coûte ce que la t
   CHECK(tried > 50);  // booléens et nombres ; textes et listes à part
 }
 
+TEST_CASE("play.toml : les clés retirées ou renommées d'un ancien fichier sont ignorées",
+          "[app][settings][schema]") {
+  // general.theme_search suit désormais skip_button ; video.turn_on_windows_hdr est devenue video.system_hdr.
+  const auto read = parse_settings(R"(version = 2
+[general]
+skip_button = true
+theme_search = false
+seek_previews = true
+[video]
+turn_on_windows_hdr = true
+)");
+  REQUIRE(read);
+  CHECK(read->skip_button);
+  CHECK(read->seek_previews);
+  CHECK_FALSE(read->system_hdr);
+  CHECK(read->screenshot_dir.empty());
+  const auto renamed = parse_settings("version = 2\n[video]\nsystem_hdr = true\n");
+  REQUIRE(renamed);
+  CHECK(renamed->system_hdr);
+}
+
 }  // namespace kirari::app::play

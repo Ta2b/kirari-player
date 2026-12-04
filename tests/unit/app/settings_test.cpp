@@ -44,6 +44,7 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   s.stats.memory = true;
   s.grade_values.shadows = 0.55;
   s.oled_black = OledBlack::On;
+  s.accent = AccentColor::Sakura;
   s.final_scaler = FinalScaler::EwaLanczosSharp;
   s.deband = true;
   s.oled_black_steps = 3.5;
@@ -166,6 +167,8 @@ TEST_CASE("Grade : plus de préréglages, les clés retirées sont ignorées", "
   CHECK_FALSE(parse_settings("[video]\ntrue_black = \"peut-etre\"\n"));
   CHECK_FALSE(parse_settings("[video]\ntrue_black_threshold = 20.0\n"));
   CHECK(defaults.oled_black == OledBlack::Auto);
+  CHECK(defaults.accent == AccentColor::Cyan);
+  CHECK_FALSE(parse_settings("[general]\naccent_color = \"rouge\"\n"));
   CHECK(parse_settings("[grade]\npreset = \"perso\"\n[colors]\ndeep_blacks = 2.0\n")
             .error()
             .detail.find("shadows") != std::string::npos);

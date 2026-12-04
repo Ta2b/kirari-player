@@ -39,6 +39,15 @@ void output_section(PlaySettings& d, const SettingsChoices& choices) {
       i18n::tr("HDR"), d.hdr_mode, PlaySettings{}.hdr_mode, std::span(modes),
       {.body = i18n::tr("The picture sent to the display. HDR needs HDR turned on in the system.")});
   note(choices.hdr_output ? i18n::tr("Now: HDR10.") : i18n::tr("Now: SDR."));
+#if defined(_WIN32)
+  panel::check(
+      i18n::tr("Turn on the system's HDR during playback"), d.system_hdr, PlaySettings{}.system_hdr,
+      {.body = i18n::tr("Turns on HDR for the display of the window when a video starts, and puts it back as "
+                        "it was when the video ends, when the window moves to another display, and at the "
+                        "next start after a crash. Only that display changes. Recommended: on if the desktop "
+                        "stays in SDR, off otherwise."),
+       .unavailable = d.hdr_mode == HdrMode::Off ? i18n::tr("HDR is off above.") : std::string_view()});
+#endif
 }
 
 // Un curseur en % du grade anime (100 % : la méthode telle que réglée), qui efface le panneau tant qu'il est

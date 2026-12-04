@@ -17,6 +17,10 @@ namespace kirari::app::play {
 // Le chemin tel que l'Explorateur le donne (« Copier comme chemin » met des guillemets) : blancs et
 // guillemets doubles de part et d'autre retirés (C23-08).
 std::string clean_folder_text(std::string_view typed);
+// Un champ de dossier et son bouton « Par défaut » (vide) : la saisie est prise une fois finie, si le chemin
+// est complet, existe (ou son parent) et s'écrit ; sinon folder.problem le dit sous le champ. id distingue
+// les champs d'un même écran.
+void folder_field(const char* id, std::string& value, FolderField& folder);
 
 // Vidéo > Général, l'encadré Moteur : le moteur des réseaux (draft : choisi et pas encore appliqué, rien :
 // celui en service ; le pied du panneau pousse UseEngine à « Appliquer »), la carte de la lecture (gpu) et

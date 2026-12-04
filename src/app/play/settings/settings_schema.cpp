@@ -244,15 +244,38 @@ std::vector<Entry> make_schema() {
   using G = render::GradeSettings;
   using St = StatsSettings;
   return {
-      // Général
+      // Général > Application (general.theme_search, retirée, est ignorée)
       value("general", "interface_language", A::Live, field(&P::language)),
       value("general", "interface_size", A::Live, field(&P::ui_scale)),
+      named("general", "accent_color", A::Live, field(&P::accent), kAccentColorCount),
+      value("general", "reduce_animations", A::Live, field(&P::reduce_motion)),
       value("general", "next_episode", A::Live, field(&P::autoplay_next)),
+      value("general", "skip_button", A::Live, field(&P::skip_button)),
       named("general", "update_mode", A::Live, field(&P::update_mode), 2),
       named("general", "update_frequency", A::Live, field(&P::update_frequency), 3),
+      // Général > Application > Avancé
+      value("general", "auto_skip", A::Live, field(&P::auto_skip)),
+      value("general", "auto_skip_delay", A::Live, field(&P::auto_skip_delay_s)),
+      value("general", "online_themes", A::Live, field(&P::online_themes)),
+      value("general", "animethemes", A::Live, field(&P::animethemes)),
+      value("general", "screenshot_folder", A::Live, field(&P::screenshot_dir)),
+      // Général > À l'écran (le temps restant se choisit d'un clic sur la barre)
+      value("general", "seek_previews", A::Live, field(&P::seek_previews)),
+      value("general", "remaining_time", A::Live, field(&P::remaining_time)),
+      // Statistiques à l'écran
+      value("stats", "all", A::Live, field(&P::stats, &St::all)),
+      value("stats", "fps", A::Live, field(&P::stats, &St::fps)),
+      value("stats", "chain", A::Live, field(&P::stats, &St::chain)),
+      value("stats", "frames", A::Live, field(&P::stats, &St::frames)),
+      value("stats", "interpolation", A::Live, field(&P::stats, &St::rife)),
+      value("stats", "tracks", A::Live, field(&P::stats, &St::tracks)),
+      value("stats", "output", A::Live, field(&P::stats, &St::output)),
+      value("stats", "position", A::Live, field(&P::stats, &St::position)),
+      value("stats", "memory", A::Live, field(&P::stats, &St::memory)),
       // Vidéo > Général
       choice("video", "preset", A::Varies, field(&C::preset), kPresetCount, [](Preset p) { return key(p); }),
       named("video", "hdr_output", A::Live, field(&C::hdr_mode), kHdrModeCount),
+      value("video", "system_hdr", A::Live, field(&P::system_hdr)),
       // « native_cuda » : le CUDA natif par défaut ; l'ancienne clé « always_native_cuda » (false partout
       // avant) est ignorée à la lecture.
       value("video", "native_cuda", A::Reload, field(&C::experimental, &X::rife_cuda_direct)),
@@ -323,16 +346,6 @@ std::vector<Entry> make_schema() {
       presets_entry(),
       value("languages", "subtitle_size", A::Live, field(&P::subtitle_scale), 2),
       value("languages", "subtitle_box", A::Reload, field(&P::subtitle_box)),
-      // Statistiques à l'écran
-      value("stats", "all", A::Live, field(&P::stats, &St::all)),
-      value("stats", "fps", A::Live, field(&P::stats, &St::fps)),
-      value("stats", "chain", A::Live, field(&P::stats, &St::chain)),
-      value("stats", "frames", A::Live, field(&P::stats, &St::frames)),
-      value("stats", "interpolation", A::Live, field(&P::stats, &St::rife)),
-      value("stats", "tracks", A::Live, field(&P::stats, &St::tracks)),
-      value("stats", "output", A::Live, field(&P::stats, &St::output)),
-      value("stats", "position", A::Live, field(&P::stats, &St::position)),
-      value("stats", "memory", A::Live, field(&P::stats, &St::memory)),
       // Essais et secours (player/trial_options.h)
       value("experimental", "sharp1_winograd", A::Reload, field(&C::experimental, &X::sharp1_winograd)),
       value("experimental", "drba_native_tail", A::Reload, field(&C::experimental, &X::drba_native_tail)),
