@@ -88,6 +88,16 @@ void SeekPreviews::run(const std::stop_token& stop) {
 
 // --- Côté interface ---
 
+void SeekPreviews::follow_playback(std::int64_t late_frames, std::int64_t now_us) {
+  if (late_frames_ >= 0 && late_frames > late_frames_) {
+    if (now_us >= hold_until_us_)
+      log_channel("app")->info("vignettes de la barre : en pause, la lecture peine");
+    hold_until_us_ = now_us + kHoldUs;
+  }
+  late_frames_ = late_frames;
+  holding_ = now_us < hold_until_us_;
+}
+
 std::optional<PreviewTile> SeekPreviews::tile(std::int64_t at_us) {
   const std::int64_t slice = std::max<std::int64_t>(at_us, 0) / kSliceUs;
   std::shared_ptr<const media::PreviewImage> found;
@@ -97,7 +107,7 @@ std::optional<PreviewTile> SeekPreviews::tile(std::int64_t at_us) {
     if (const auto it = cache_.find(slice); it != cache_.end() && it->second) {
       found = it->second;
     } else {
-      if (it == cache_.end()) wanted_ = slice;
+      if (it == cache_.end() && !holding_) wanted_ = slice;
       // En attendant : la plus proche déjà lue.
       std::int64_t best = -1;
       for (const auto& [at, image] : cache_)
@@ -107,7 +117,8 @@ std::optional<PreviewTile> SeekPreviews::tile(std::int64_t at_us) {
         }
     }
   }
-  if (!thread_.joinable()) thread_ = std::jthread([this](const std::stop_token& stop) { run(stop); });
+  if (!thread_.joinable() && !holding_)
+    thread_ = std::jthread([this](const std::stop_token& stop) { run(stop); });
   wake_.notify_one();
   if (!found) return std::nullopt;
   if (found.get() != shown_) {

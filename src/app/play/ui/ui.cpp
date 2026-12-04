@@ -447,6 +447,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   route_clicks(now_us, actions);
   look_.remaining_time = running_.remaining_time;
   look_.previews = running_.seek_previews && previews_.usable() ? &previews_ : nullptr;
+  previews_.follow_playback(view.late_frames, now_us);
   ControlsView shown = view;
   shown.toast_slot = panel_.toast_slot();
   shown.chain_note = choices_.stage_note;
