@@ -196,6 +196,15 @@ TEST_CASE("Une clé absente garde son défaut, une clé inconnue est ignorée", 
   CHECK(format_settings(*engines).find("engines_dir") == std::string::npos);
 }
 
+TEST_CASE("le tracé naturel s'écrit et se relit", "[app][settings]") {
+  PlaySettings natural;
+  natural.natural_lines = true;
+  const auto back = parse_settings(format_settings(natural));
+  REQUIRE(back);
+  CHECK(back->natural_lines);
+  CHECK_FALSE(PlaySettings{}.natural_lines);  // Sharp1 par défaut, comme avant
+}
+
 TEST_CASE("Hors plage, type faux ou TOML invalide : refus nommé", "[app][settings]") {
   const auto out = parse_settings("[audio]\ndelay_ms = 99999\n");
   REQUIRE_FALSE(out);

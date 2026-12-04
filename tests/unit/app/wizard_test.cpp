@@ -178,3 +178,19 @@ TEST_CASE("Bienvenue : au repos l'écran ne se redessine plus 60 fois par second
   // Un essai (--keys, --snapshot) garde sa précision.
   CHECK(welcome_wait_ms(5'000'000, true) == 16);
 }
+
+TEST_CASE("le banc : la stabilité retirée au second passage s'écrit éteinte et se dit", "[wizard]") {
+  kirari::app::play::FrenchUi french;
+  Wizard wizard = begin_wizard({}, 0);
+  wizard.natural_lines = true;
+  MachineCalibration calibration;
+  calibration.chosen = ChainCandidate{.span = true, .rife = true, .height = 720};
+  PlaySettings base = wizard_play_settings(wizard, PlaySettings{});
+  CHECK(base.natural_lines);
+  CHECK(base.temporal_fix == TemporalFix::Normal);
+  CHECK(settings_after_bench(wizard, base, calibration, Tier::Normal, true).temporal_fix == TemporalFix::Off);
+  CHECK(settings_after_bench(wizard, base, calibration, Tier::Normal).temporal_fix == TemporalFix::Normal);
+  const std::vector<StageVerdict> stages = stage_verdicts(wizard, calibration, true);
+  REQUIRE(stages.size() == 3);
+  CHECK_FALSE(stages[2].kept);  // moins de scintillement : retiré le premier
+}
