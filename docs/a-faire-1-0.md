@@ -31,7 +31,12 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      Ampere (déduit) ; SPAN INT8 retiré ; sous Vulkan, plus de mesures de l'autotuner au chargement : tables
      pré-réglées par famille (`tune/presets.cpp`, vides aujourd'hui) relevées sur les cartes de Tatoub, choix par
      défaut ailleurs, l'autotuner seulement sur demande, devenu un banc qui remplit ces tables (choix par couche,
-     puis les meilleures combinaisons de bout en bout) ; livraison du module sans paquet TensorRT ; nom affiché « Backend » (« Moteur » en
+     puis les meilleures combinaisons de bout en bout) ; la garde de release refuse une
+     étiquette dont les tables sont d'une version d'abaissement antérieure (on les remesure sur les cartes de
+     Tatoub, la CI n'a pas de GPU) ; « Calibrer cette machine » part des étages que l'utilisateur coche
+     (agrandissement, interpolation, TemporalFix), essaie d'abord la chaîne la plus légère qui les respecte, ne
+     monte que si elle tient, et sinon propose un compromis : variantes plus légères d'abord, puis un étage
+     retiré dans l'ordre TemporalFix, interpolation, agrandissement ; seuls les réseaux retenus se règlent ; livraison du module sans paquet TensorRT ; nom affiché « Backend » (« Moteur » en
      français, comme Dolphin), choix « CUDA (NVIDIA) » et « Vulkan » ;
   4. les éclats et lumières (détection et suivi) : la mémoire par bloc est faite (`hdr-anime.md`, « Suivi des
      émetteurs ») ; la détection (pente du pourtour, étincelles isolées, plafond par plan) attend un banc
