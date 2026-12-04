@@ -1,6 +1,10 @@
 // Disposition NHWC à canaux alignés sur 16, et enchaînement des passes.
 #include <algorithm>
 #include <format>
+#include <functional>
+#include <span>
+#include <utility>
+#include <vector>
 
 #include "lower/graph.h"
 #include "lower/log.h"
@@ -92,7 +96,44 @@ std::vector<TensorId> coupled(const Graph& graph, const Node& node) {
   return ids;
 }
 
+// Entrée du graphe que seules des Conv lisent, et seulement comme image (kConvX) : candidate à
+// une copie Nhwc16 qui leur ouvre les variantes rapides.
+bool conv_only_input(const Graph& graph, std::span<const std::size_t> readers, TensorId id) {
+  const Tensor& t = graph.tensors[id];
+  if (!t.known || t.dims.size() != 4 || t.type == DataType::I64 || t.dims[1] < kNhwcMinChannels ||
+      is_graph_output(graph, id) || readers.empty())
+    return false;
+  return std::ranges::all_of(readers, [&](std::size_t r) {
+    const Node& node = graph.nodes[r];
+    if (node.op != OpKind::Conv || node.inputs[kConvX] != id) return false;
+    return std::ranges::count(node.inputs, id) == 1;
+  });
+}
+
 }  // namespace
+
+int inputs_as_nhwc(Graph& graph) {
+  const std::vector<std::vector<std::size_t>> readers = consumers(graph);
+  std::vector<std::pair<std::size_t, TensorId>> copies;
+  for (const TensorId id : graph.inputs) {
+    if (!conv_only_input(graph, readers[id], id)) continue;
+    copies.emplace_back(*std::ranges::min_element(readers[id]), id);
+  }
+  // Chaque insertion décale les nœuds qui suivent : du dernier premier lecteur au premier.
+  std::ranges::sort(copies, std::greater{});
+  for (const auto& [first, id] : copies) {
+    Tensor copy = graph.tensors[id];
+    copy.name += "/nhwc16";
+    copy.kind = TensorKind::Activation;
+    const TensorId inner = add_tensor(graph, std::move(copy));
+    replace_uses(graph, id, inner);
+    // Juste avant le premier lecteur : la copie ne vit pas plus longtemps que nécessaire.
+    graph.nodes.insert(
+        graph.nodes.begin() + static_cast<std::ptrdiff_t>(first),
+        Node{.name = graph.tensors[inner].name, .op = OpKind::Identity, .inputs = {id}, .outputs = {inner}});
+  }
+  return static_cast<int>(copies.size());
+}
 
 int assign_layout(Graph& graph) {
   std::vector<bool> nhwc(graph.tensors.size(), false);
@@ -155,17 +196,18 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.gates = fuse_gates(graph);
   stats.spaces = fuse_spaces(graph);
   stats.dead += eliminate_dead_code(graph);
+  if (options.input_nhwc) stats.input_copies = inputs_as_nhwc(graph);
   stats.nhwc = assign_layout(graph);
   if (auto ok = validate(graph); !ok) return std::unexpected(ok.error());
   make_logger()->debug(
       "passes : {} pliés, {} morts, {} sans effet, {} réarrangements, {} biais, {} arrondis FP8, {} "
       "résiduels, "
       "{} activations, {} portes, {} DepthToSpace fondus, {} grilles repliées, {} ConvTranspose en Conv, {} "
-      "tenseurs NHWC16 ; "
+      "entrées copiées en NHWC16, {} tenseurs NHWC16 ; "
       "{} nœuds restants",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.quants,
       stats.residuals, stats.activations, stats.gates, stats.spaces, stats.grid_transposes, stats.transposes,
-      stats.nhwc, graph.nodes.size());
+      stats.input_copies, stats.nhwc, graph.nodes.size());
   return stats;
 }
 

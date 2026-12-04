@@ -13,6 +13,7 @@
 
 #include "../lower/test_util.h"
 #include "gpu/vulkan/backend/net/build.h"
+#include "gpu/vulkan/backend/net/lower.h"
 #include "kernels/ref/half.h"
 #include "lower/graph.h"
 #include "lower/onnx_model.h"
@@ -92,6 +93,22 @@ kirari::lower::test::ModelBuilder scaled_blocks(bool half, int channels = 8) {
   return m;
 }
 
+// La première Conv d'un bloc de DistilDRBA en petit : x [1, 24, 12, 16] → Conv 3 × 3 de pas 2 vers
+// 16 canaux, Relu.
+kirari::lower::test::ModelBuilder input_conv(bool half) {
+  kirari::lower::test::ModelBuilder m(17);
+  const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
+  m.input("x", {1, 24, 12, 16}, type);
+  add_weight(m, "w", {16, 24, 3, 3}, half, 91, 0.2F);
+  add_weight(m, "b", {16}, half, 92, 0.1F);
+  m.node("Conv", {"x", "w", "b"}, {"c"},
+         {kirari::lower::test::attr_ints("strides", {2, 2}),
+          kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})});
+  m.node("Relu", {"c"}, {"y"});
+  m.output("y", type);
+  return m;
+}
+
 }  // namespace
 
 TEST_CASE("Réseau : les passes du moteur gardent la sortie de RIFE et de SPAN en float",
@@ -154,4 +171,40 @@ TEST_CASE(
   CHECK(std::ranges::any_of(other.tensors, [](const kirari::lower::Tensor& t) {
     return t.kind == kirari::lower::TensorKind::Constant && t.type == kirari::lower::DataType::F16;
   }));
+}
+
+// L'entrée copiée en Nhwc16 (OptimizeOptions::input_nhwc, forcée ici : lavapipe n'a pas de matrices
+// coopératives) : chaque variante de la Conv qui lit la copie contre l'interpréteur, et la sortie contre
+// celle du graphe sans la copie.
+TEST_CASE("Réseau : une entrée lue par une Conv seule passe en Nhwc16", "[vk_backend][net][passes]") {
+  NetRig rig = make_net_rig();
+  for (const bool half : {false, true}) {
+    CAPTURE(half);
+    if (half) require_f16(rig);
+    const auto type = half ? kirari::lower::DataType::F16 : kirari::lower::DataType::F32;
+    const Tolerance tolerance = half ? kFp16 : kFp32;
+    const std::vector<kirari::lower::NamedValue> inputs{{"x", test_values(type, {1, 24, 12, 16}, 93)}};
+    kirari::lower::Graph plain = kirari::lower::test::build(input_conv(half));
+    (void)require_value(kirari::lower::optimize(plain));
+    kirari::lower::Graph copied = kirari::lower::test::build(input_conv(half));
+    const auto stats = require_value(kirari::lower::optimize(copied, {.input_nhwc = true}));
+    CHECK(stats.input_copies == 1);
+    REQUIRE(copied.nodes.size() == 2);
+    REQUIRE(copied.nodes[0].op == kirari::lower::OpKind::Identity);
+    const kirari::lower::TensorId x = copied.nodes[1].inputs[kirari::lower::kConvX];
+    CHECK(copied.tensors[x].layout == kirari::lower::Layout::Nhwc16);
+    const std::vector<kirari::lower::Value> want = run_on_device(rig, plain, inputs);
+    const std::vector<vk::net::KernelChoice> defaults =
+        require_value(vk::net::default_choices(copied, rig.target));
+    const auto options = require_value(vk::net::candidates(copied, 1, rig.target));
+    for (const vk::net::KernelChoice& option : options) {
+      INFO("variante " << option.variant);
+      std::vector<vk::net::KernelChoice> choices = defaults;
+      choices[1] = option;
+      check_graph(rig, copied, inputs, tolerance, choices);
+      const std::vector<kirari::lower::Value> got = run_on_device(rig, copied, inputs, choices);
+      REQUIRE(got.size() == 1);
+      require_close(got[0], want[0], tolerance, "sans la copie");
+    }
+  }
 }
