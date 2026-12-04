@@ -608,6 +608,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   target.overlays = overlays->all.data();
   target.num_overlays = static_cast<int>(overlays->all.size());
 
+  const pl_frame* shown = frame != nullptr ? &image : nullptr;  // rien à l'écran sans image décodée
   // La composition gardée : seulement si d'autres présentations de la même image suivent.
   bool kept = false;
   if (request.redraws_expected) {
@@ -623,7 +624,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
                              .max_luma = target.color.hdr.max_luma};
     const ComposeKey key = compose_key(frame, request.subtitles, out.width, out.height,
                                        request.ui != nullptr ? request.ui_bottom : 0, state);
-    auto done = s.compose_kept(frame != nullptr ? &image : nullptr, target, key, overlays->subtitles);
+    auto done = s.compose_kept(shown, target, key, overlays->subtitles);
     if (!done) return std::unexpected(std::move(done.error()));
     kept = *done;
     if (kept) {
@@ -634,13 +635,11 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
     s.composed_key.reset();
   }
   if (!kept) {
-    if (auto drawn = s.compose(frame != nullptr ? &image : nullptr, target); !drawn) {
-      return std::unexpected(std::move(drawn.error()));
-    }
+    if (auto drawn = s.compose(shown, target); !drawn) return std::unexpected(std::move(drawn.error()));
   }
   s.draw_ui(request.ui, target, request.ui_serial);
-  if (s.snapshot) s.take_snapshot(frame != nullptr ? &image : nullptr, target, out, request.ui);
-  if (s.capture_wanted) s.take_capture(frame != nullptr ? &image : nullptr, target, out, overlays->subtitles);
+  s.take_snapshot(shown, target, out, request.ui);
+  s.take_capture(shown, target, out, overlays->subtitles);
   if (s.offscreen) {
     pl_gpu_flush(gpu);
     const std::int64_t submitted = host_now_us();
