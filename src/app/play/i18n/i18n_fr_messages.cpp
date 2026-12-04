@@ -1,5 +1,6 @@
 // Table française des messages (i18n_fr.h) : arrêts de la lecture, lecteur par défaut, mises à jour,
-// benchmark, installation des moteurs, étages en repli. Chaque entrée : (clé anglaise, français).
+// benchmark, installation des moteurs, étages en repli, activité Discord. Chaque entrée : (clé anglaise,
+// français).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"
@@ -11,6 +12,10 @@ constexpr std::array kMessages{
     Entry{"\"{}\" stopped: {}", "« {} » s'est arrêtée : {}"},
     Entry{"Playback stopped: {}.", "La lecture s'est arrêtée : {}."},
     Entry{"Details in {}", "Détails dans {}"},
+    // L'activité Discord (discord_presence.h).
+    Entry{"Paused", "En pause"},
+    Entry{"Season {} · ", "Saison {} · "},
+    Entry{"Episode {}", "Épisode {}"},
     Entry{"The player could not restart: open it again.", "Le lecteur n'a pas pu se relancer : rouvrez-le."},
     Entry{"The player stopped on an internal error.", "Le lecteur s'est arrêté sur une erreur interne."},
     Entry{"  {:<24} {:>5.1f} % lost, p95 delay {:>6.1f} ms, frame {:>6.1f} ms (p95 {:>6.1f}), compositing "

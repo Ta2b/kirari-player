@@ -258,6 +258,7 @@ std::vector<Entry> make_schema() {
       value("general", "theme_search", A::Live, field(&P::theme_search)),
       value("general", "online_themes", A::Live, field(&P::online_themes)),
       value("general", "animethemes", A::Live, field(&P::animethemes)),
+      value("general", "discord_activity", A::Live, field(&P::discord)),
       named("general", "update_mode", A::Live, field(&P::update_mode), 2),
       named("general", "update_frequency", A::Live, field(&P::update_frequency), 3),
       // Vidéo > Général

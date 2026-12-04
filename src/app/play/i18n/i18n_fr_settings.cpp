@@ -168,6 +168,15 @@ constexpr std::array kSettingsPages{
         "série depuis AnimeThemes (quelques Mo chacune) et la retrouve dans le son de l'épisode. Seuls le "
         "titre de la série (vers AniList) et son numéro MyAnimeList (vers AnimeThemes) sortent de "
         "l'ordinateur. Désactivé par défaut, car il passe par Internet."},
+    Entry{"Show on Discord what I watch", "Montrer sur Discord ce que je regarde"},
+    Entry{"Your Discord friends see \"Watching Kirari\", the series and the episode, with the time left. The "
+          "series name comes from AniList (the title read from the file name goes there), else from the file "
+          "name. The Discord app must run on this computer; it is found again when it starts later. Off by "
+          "default because your friends see it.",
+          "Vos amis Discord voient « Regarde Kirari », la série et l'épisode, avec le temps restant. Le nom "
+          "de la série vient d'AniList (le titre lu dans le nom du fichier y part), sinon du nom du fichier. "
+          "L'application Discord doit tourner sur cet ordinateur ; elle est retrouvée si elle démarre plus "
+          "tard. Désactivé par défaut, car vos amis le voient."},
     Entry{"This video: opening {}.", "Cette vidéo : opening {}."},
     Entry{"This video: ending {}.", "Cette vidéo : ending {}."},
     Entry{"This video: opening {}, ending {}.", "Cette vidéo : opening {}, ending {}."},
