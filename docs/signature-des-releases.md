@@ -90,7 +90,8 @@ complète ci-dessus.
 
 `release-rapide.yml` vérifie que l'étiquette dit la version de `CMakeLists.txt`, la pose sur ce commit avec le jeton
 du workflow (une étiquette posée ainsi ne lance pas de workflow ; une étiquette qui existe déjà doit nommer ce même
-commit), puis lance `release.yml` sur l'étiquette avec `sans_tests`. Ce qui tourne alors :
+commit), puis lance `release.yml` pour l'étiquette avec `sans_tests`, depuis la même branche : un cache GitHub
+n'est lu que par sa réf et par main, et sous l'étiquette chaque release recompilait tout. Ce qui tourne alors :
 
 - la **garde légère** : le commit construit est celui de l'étiquette, l'étiquette dit la version. Ni `ci.yml` vert, ni
   témoin complet, ni rapports matériels, ni clé de secours ;
