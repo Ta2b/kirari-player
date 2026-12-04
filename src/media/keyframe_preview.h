@@ -53,6 +53,8 @@ class KeyframePreview {
 
   // La vignette de l'image clé qui précède target_us.
   std::expected<PreviewImage, Refusal> at(std::int64_t target_us);
+  // La durée du fichier ; 0 : inconnue.
+  std::int64_t duration_us() const;
 
  private:
   struct State;

@@ -2,17 +2,13 @@
 #include "app/play/ui/seek_previews.h"
 
 #include <algorithm>
-#include <cstring>
 #include <utility>
-
-#include <imgui.h>
-#include <imgui_internal.h>
 
 #include "core/log.h"
 
 namespace kirari::app::play {
 
-SeekPreviews::SeekPreviews() = default;
+SeekPreviews::SeekPreviews() : texture_(kWidth) {}
 
 SeekPreviews::~SeekPreviews() {
   if (thread_.joinable()) {
@@ -20,7 +16,6 @@ SeekPreviews::~SeekPreviews() {
     wake_.notify_all();
     thread_.join();
   }
-  release_texture();
 }
 
 void SeekPreviews::set_file(std::filesystem::path file) {
@@ -110,50 +105,11 @@ std::optional<PreviewTile> SeekPreviews::tile(std::int64_t at_us) {
   if (!thread_.joinable()) thread_ = std::jthread([this](const std::stop_token& stop) { run(stop); });
   wake_.notify_one();
   if (!found) return std::nullopt;
-  if (found.get() != shown_) {
-    show(*found);
-    held_ = found;
-    shown_ = found.get();
-  }
-  const float side = static_cast<float>(kWidth);
-  const float height = static_cast<float>(std::min(found->height, kWidth));
-  return PreviewTile{.texture = texture_.get(),
-                     .u1 = static_cast<float>(found->width) / side,
-                     .v1 = height / side,
-                     .width = static_cast<float>(found->width),
-                     .height = height};
-}
-
-// Une texture carrée de kWidth de côté, réécrite à chaque vignette : la vignette en occupe le coin haut
-// gauche (une vidéo plus haute que large est coupée en bas).
-void SeekPreviews::show(const media::PreviewImage& image) {
-  const bool created = texture_ == nullptr;
-  if (created) {
-    texture_ = std::make_unique<ImTextureData>();
-    texture_->Create(ImTextureFormat_RGBA32, kWidth, kWidth);
-  }
-  const int rows = std::min(image.height, kWidth);
-  const auto row_bytes = static_cast<std::size_t>(std::min(image.width, kWidth)) * 4U;
-  for (int y = 0; y < rows; ++y)
-    std::memcpy(texture_->GetPixelsAt(0, y),
-                image.rgba.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(image.width) * 4U,
-                row_bytes);
-  if (created) {
-    ImGui::RegisterUserTexture(texture_.get());
-    return;
-  }
-  if (texture_->Status != ImTextureStatus_OK) return;  // création pas encore faite : elle enverra tout
-  const ImTextureRect all{0, 0, static_cast<unsigned short>(kWidth), static_cast<unsigned short>(kWidth)};
-  texture_->Updates.push_back(all);
-  texture_->UpdateRect = all;
-  texture_->SetStatus(ImTextureStatus_WantUpdates);
+  return texture_.show(found);
 }
 
 void SeekPreviews::release_texture() {
-  if (texture_ && ImGui::GetCurrentContext() != nullptr) ImGui::UnregisterUserTexture(texture_.get());
-  texture_.reset();
-  shown_ = nullptr;
-  held_.reset();
+  texture_.release();
 }
 
 }  // namespace kirari::app::play

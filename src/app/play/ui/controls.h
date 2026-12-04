@@ -13,6 +13,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "app/play/i18n/i18n.h"
@@ -98,6 +99,11 @@ class Controls {
   void pointer_left(std::int64_t now_us);
   // Souris sur la barre, menu ouvert ou glissement : la barre reste.
   void set_held(bool held) { held_ = held; }
+  // « Watch credits » : la carte de cet épisode suivant ne revient pas (une autre vidéo l'efface).
+  void dismiss_next(std::string next) { dismissed_next_ = std::move(next); }
+  bool next_dismissed(std::string_view next) const {
+    return !dismissed_next_.empty() && dismissed_next_ == next;
+  }
   // Écran OLED : la pause ne retient plus la barre au-delà de kPausedHideUs sans activité.
   void set_oled_care(bool on) { oled_care_ = on; }
 
@@ -165,6 +171,7 @@ class Controls {
   bool left_ = false;                      // souris hors de la fenêtre
   std::int64_t left_at_ = 0;
   bool held_ = false;
+  std::string dismissed_next_;
   bool oled_care_ = false;
   float volume_ = 1.0F;
   bool muted_ = false;
