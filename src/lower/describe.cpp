@@ -48,9 +48,8 @@ std::string node_params(const Graph& graph, const Node& node) {
     std::string out = w.size() == 4 ? std::format("k{}x{} ", w[2], w[3]) : std::string{};
     out += std::format("s{}x{} g{}", conv->strides[0], conv->strides[1], conv->group);
     if (node.inputs.size() > kConvB && node.inputs[kConvB] != kNoTensor) out += " +biais";
-    const char* grid = conv->quant_grid == QuantGrid::Int8 ? "INT8" : "E4M3";
-    if (conv->in_quant > 0.0F) out += std::format(" +entrée {} {}", grid, conv->in_quant);
-    if (conv->out_quant > 0.0F) out += std::format(" +sortie {} {}", grid, conv->out_quant);
+    if (conv->in_quant > 0.0F) out += std::format(" +entrée INT8 {}", conv->in_quant);
+    if (conv->out_quant > 0.0F) out += std::format(" +sortie INT8 {}", conv->out_quant);
     if (conv->epilogue.residual) out += " +résiduel";
     if (conv->epilogue.act != Activation::None)
       out += std::format(" +{}", activation_name(conv->epilogue.act));
@@ -117,7 +116,7 @@ std::string describe_nodes(const Graph& graph) {
 
 std::string describe_stats(const PassStats& stats) {
   return std::format(
-      "  pliés {}, morts {}, sans effet {}, réarrangements {}, biais {}, FP8 repliés {}, résiduels {}, "
+      "  pliés {}, morts {}, sans effet {}, réarrangements {}, biais {}, INT8 repliés {}, résiduels {}, "
       "activations {}, portes {}, DepthToSpace fondus {}, grilles repliées {}, ConvTranspose en Conv {}, "
       "tenseurs NHWC16 {}\n",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.quants,

@@ -1,4 +1,4 @@
-// Médiane commune au profil Vulkan, à l'autotuner et à la dérivation du SPAN FP8.
+// Médiane commune au profil Vulkan et à l'autotuner.
 #pragma once
 
 #include <span>

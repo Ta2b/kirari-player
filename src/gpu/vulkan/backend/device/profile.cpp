@@ -109,7 +109,6 @@ DeviceProfile profile_device(const VkContext& context) {
       .matrix_units = offered,
       .matrix_first = offered && !profile.matrix_unlisted,
       .matrix_f16_acc = offered && tiles.f16_sums,
-      .matrix_f8 = offered && tiles.f8_e4m3 && f.float8_matrix && matrix_f8_allowed(profile.family),
       .matrix_i8 = offered && tiles.s8 && f.shader_int8,
       .matrix_m8 = m8,
       .int_dot4 = f.integer_dot_product && f.storage_buffer_16bit && caps.int_dot4_accelerated,
@@ -134,7 +133,7 @@ void drop_matrices(DeviceProfile& profile) {
   profile.matrix_hardware = false;
   profile.matrix_shapes.clear();
   net::Target& t = profile.target;
-  t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_f8 = t.matrix_i8 = t.matrix_m8 = false;
+  t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_i8 = t.matrix_m8 = false;
   profile.stable_key += ":sans-matrices";
   profile.key += ":sans-matrices";
 }

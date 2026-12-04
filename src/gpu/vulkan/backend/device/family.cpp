@@ -204,11 +204,4 @@ bool int8_dot4_graphs_allowed(GpuFamily family) {
          family == GpuFamily::NvidiaTuring;
 }
 
-bool matrix_f8_allowed(GpuFamily family) {
-  // Une famille inconnue peut être une RTX 50 dont l'identifiant PCI sort des plages des tables (C45-05) :
-  // pas de FP8 sur RTX 50 tant qu'aucune mesure ne le justifie, donc seulement sur une famille connue et
-  // qualifiée.
-  return family != GpuFamily::NvidiaBlackwell && family != GpuFamily::Unknown;
-}
-
 }  // namespace kirari::gpu::vk

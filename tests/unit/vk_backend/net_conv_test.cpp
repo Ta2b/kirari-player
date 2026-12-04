@@ -258,9 +258,9 @@ TEST_CASE("Réseau : graphe façon SPAN de bout en bout", "[vk_backend][net][gra
   check_all_variants(rig, graph, inputs, kFp16);
 }
 
-// Paires Q/DQ FP8 fusionnées dans les Conv (in_quant, out_quant) : le noyau direct en float arrondit
+// Paires Q/DQ INT8 fusionnées dans les Conv (in_quant, out_quant) : le noyau direct en float arrondit
 // comme l'interpréteur, avec résiduel et activation fondus après l'arrondi de sortie.
-TEST_CASE("Réseau : Conv à entrée et sortie arrondies en FP8 E4M3", "[vk_backend][net][conv][fp8]") {
+TEST_CASE("Réseau : Conv à entrée et sortie arrondies en INT8", "[vk_backend][net][conv][int8]") {
   NetRig rig = make_net_rig();
   ModelBuilder m;
   m.input("x", {1, 6, 10, 12});
@@ -269,9 +269,9 @@ TEST_CASE("Réseau : Conv à entrée et sortie arrondies en FP8 E4M3", "[vk_back
   add_weight(m, "w2", {8, 8, 1, 1}, false, 73, 0.3F);
   m.initializer(kirari::lower::test::tensor_f32("s1", {}, std::vector<float>{0.02F}));
   m.initializer(kirari::lower::test::tensor_f32("s2", {}, std::vector<float>{0.05F}));
-  m.node("FakeQuantE4M3", {"x", "s1"}, {"xq"});
+  m.node("FakeQuantInt8", {"x", "s1"}, {"xq"});
   m.node("Conv", {"xq", "w1", "b1"}, {"t1"}, {attr_ints("pads", {1, 1, 1, 1})});
-  m.node("FakeQuantE4M3", {"t1", "s2"}, {"t1q"});
+  m.node("FakeQuantInt8", {"t1", "s2"}, {"t1q"});
   m.node("Conv", {"t1q", "w2"}, {"t2"});
   m.node("Add", {"t2", "t1q"}, {"sum"});
   m.node("Relu", {"sum"}, {"y"});

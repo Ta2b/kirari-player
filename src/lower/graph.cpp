@@ -4,13 +4,12 @@
 #include <format>
 #include <utility>
 
-#include "lower/fp8.h"
 #include "lower/int8.h"
 
 namespace kirari::lower {
 
-float quant_round(QuantGrid grid, float v, float scale) {
-  return grid == QuantGrid::Int8 ? round_to_int8(v / scale) * scale : round_to_e4m3(v / scale) * scale;
+float quant_round(float v, float scale) {
+  return round_to_int8(v / scale) * scale;
 }
 
 std::string_view name(DataType type) {
