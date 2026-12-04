@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <expected>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -80,6 +81,9 @@ class Lowerer {
   std::expected<void, Refusal> unary(std::size_t index);
   std::expected<void, Refusal> binary(std::size_t index);
   std::expected<void, Refusal> concat(std::size_t index);
+  // Le Concat des quatre phases d'une ConvTranspose de pas 2 que lit seul un DepthToSpace DCR 2 × 2 : les
+  // deux en un passage (net_phase_space.comp), le DepthToSpace absorbé. Rien si le motif n'y est pas.
+  std::optional<std::expected<void, Refusal>> phase_space(std::size_t index);
   std::expected<void, Refusal> split(std::size_t index);
   std::expected<void, Refusal> slice(std::size_t index);
   std::expected<void, Refusal> transpose(std::size_t index);

@@ -37,6 +37,10 @@
 
 namespace kirari::gpu::vk {
 
+namespace net {
+struct BuildRequest;
+}  // namespace net
+
 struct HostViews;  // backend_detail.h
 struct Span8Run;   // nets/span/derive.cpp
 
@@ -138,9 +142,15 @@ class VulkanBackend final : public Backend {
   // mesuré. progress : l'arrêt est lu entre deux rejeux et la fin de la barre (95 à 100 %) avance avec eux
   // (C45-02) ; rien (rechargement), pas d'arrêt ni de progression. Un arrêt et un réseau injugeable (valeur
   // non finie du calcul de référence, C45-04) sont rendus tels quels, sans repli.
+  // strict : la porte de la construction (BuildRequest::strict) ; rien, celle des options.
   std::expected<void, Refusal> gate(const ModelSpec& model, net::ArtifactData& data,
-                                    const net::Autotuner* tuner = nullptr,
-                                    const Progress* progress = nullptr);
+                                    const net::Autotuner* tuner = nullptr, const Progress* progress = nullptr,
+                                    std::optional<bool> strict = std::nullopt);
+  // build() d'un réseau seul, sur une requête déjà faite : les morceaux du RIFE fusionné y passent avec leur
+  // propre précision (nets/rife/backend.cpp).
+  std::expected<net::BuildRequest, Refusal> request_for(const ModelSpec& model, const ShapeSet& shapes) const;
+  std::expected<Artifact, Refusal> build_request(const ModelSpec& model, const net::BuildRequest& request,
+                                                 Progress& progress);
   std::expected<Artifact, Refusal> build_rife_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_rife_fused(const Artifact& artifact);

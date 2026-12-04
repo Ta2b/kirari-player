@@ -308,6 +308,12 @@ std::string candidate_set(const Target& target) {
 std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph, std::size_t node,
                                                        std::span<const KernelChoice> candidates,
                                                        std::string_view scope, const std::stop_token& stop) {
+  std::vector<KernelChoice> kept;
+  if (options_.strict) {
+    for (const KernelChoice& c : candidates)
+      if (!low_precision(c) || c.variant == "coopmat_acc16") kept.push_back(c);
+    if (!kept.empty()) candidates = kept;
+  }
   if (candidates.empty()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "aucun candidat"});
   if (candidates.size() == 1) return candidates.front();
   const std::uint64_t signature = layer_signature(graph, node);
@@ -316,8 +322,8 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   };
   // La carte et le nom du pilote, pas sa version : une mise à jour du pilote ne remesure rien. La
   // version des candidats : une entrée tranchée avant l'ajout d'une variante est remesurée.
-  const std::string key =
-      std::format("{}|{}|{:016x}|{}", profile_.stable_key, scope, signature, candidate_set(profile_.target));
+  const std::string key = std::format("{}|{}|{:016x}|{}{}", profile_.stable_key, scope, signature,
+                                      candidate_set(profile_.target), options_.strict ? "|strict" : "");
   std::optional<KernelChoice> remembered;
   if (const auto found = cache_.find(key); found != cache_.end() && known(found->second.choice)) {
     if (found->second.driver == profile_.driver_build) {
