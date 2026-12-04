@@ -210,7 +210,7 @@ TEST_CASE("Générations NVIDIA : une ligne par génération, seule l'Ada mesur�
   CHECK(generation_of_arch("sm89")->generation == NvidiaGeneration::Ada);
   CHECK(generation_of_arch("sm120")->span_native);
   CHECK(generation_of_arch("sm86")->span_native);
-  CHECK_FALSE(generation_of_arch("sm75")->span_native);
+  CHECK(generation_of_arch("sm75")->span_native);
   CHECK_FALSE(generation_of_arch("sm61"));
 }
 

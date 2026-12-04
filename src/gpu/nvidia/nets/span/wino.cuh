@@ -451,8 +451,12 @@ __device__ __forceinline__ void load_halo(std::uint32_t shared, const Params& p,
     const auto* from = valid ? p.in[0] + (static_cast<long>(y) * p.fw + x) * C + c : p.in[0];
     const auto dst = shared + static_cast<std::uint32_t>((pixel * kStride<C> + c) * 2);
     if constexpr (L1Input) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
       asm volatile("cp.async.ca.shared.global [%0], [%1], 16, %2;" ::"r"(dst), "l"(from),
                    "r"(valid ? 16 : 0));
+#else
+      cp_async16(dst, from, valid);  // sm_75 : pas de cp.async, la copie synchrone de native.cuh
+#endif
     } else {
       cp_async16(dst, from, valid);
     }

@@ -43,8 +43,9 @@ else()
 endif()
 
 # Les cibles SPAN spécialisées : Ada et Blackwell grand public, plus Ampere pour le FP16 natif (mma m16n8k16,
-# ldmatrix et cp.async y existent ; le FP8 demande l'Ada), avec le PTX de 120 pour une carte plus récente. Les
-# capacités à l'exécution restent celles de SpanFp8Net.
+# ldmatrix et cp.async y existent ; le FP8 demande l'Ada) et Turing (deux mma m16n8k8 et des copies synchrones,
+# native.cuh), avec le PTX de 120 pour une carte plus récente. Les capacités à l'exécution restent celles de
+# SpanFp8Net.
 function(kirari_span_kernel_target target archs)
   target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src")
   target_link_libraries(${target} PRIVATE kirari::gpu_span_fp8 kirari::dep::cudart)
@@ -82,7 +83,7 @@ if(KIRARI_WITH_SPAN_FP8)
 endif()
 if(kirari_span_fp16)
   add_library(kirari_backend_span_fp16_kernels STATIC nets/span/native16.cu)
-  kirari_span_kernel_target(kirari_backend_span_fp16_kernels "86-real;89-real;120")
+  kirari_span_kernel_target(kirari_backend_span_fp16_kernels "75-real;86-real;89-real;120")
   target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp16_kernels)
 endif()
 
