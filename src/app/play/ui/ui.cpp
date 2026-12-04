@@ -295,7 +295,8 @@ bool escapes_popup(const SDL_Event& event) {
 
 }  // namespace
 
-bool PlayerUi::handle_key(const SDL_Event& event) {
+bool PlayerUi::handle_key(const SDL_Event& event, std::vector<Input>& actions) {
+  if (event.type == SDL_EVENT_KEY_DOWN && skip_key(event, actions)) return true;
   ImGuiIO& io = ImGui::GetIO();
   // Les modificateurs arrivent toujours à ImGui (Ctrl + clic sur un curseur ouvre sa saisie,
   // et un Ctrl relâché hors saisie ne reste pas enfoncé) ; les touches, seulement en saisie.
@@ -317,6 +318,22 @@ bool PlayerUi::handle_key(const SDL_Event& event) {
   if (key != ImGuiKey_None) io.AddKeyEvent(key, event.type == SDL_EVENT_KEY_DOWN);
   input_pending_ = true;
   return true;
+}
+
+// Comme le bouton qui a le focus sur une télé : Entrée presse « Skip opening » quand il est à l'écran ; Échap
+// annule le passage automatique en cours (sinon, elle quitte le plein écran).
+bool PlayerUi::skip_key(const SDL_Event& event, std::vector<Input>& actions) {
+  const bool plain = (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_SHIFT | SDL_KMOD_GUI)) == 0;
+  if (!plain || event.key.repeat || text_input_ || panel_.is_open()) return false;
+  if ((event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) && skip_.visible()) {
+    actions.emplace_back(SkipCredits{});
+    return true;
+  }
+  if (event.key.key == SDLK_ESCAPE && skip_.cancel()) {
+    input_pending_ = true;
+    return true;
+  }
+  return false;
 }
 
 // --- Événements et clics sur l'image ---
@@ -381,7 +398,7 @@ bool PlayerUi::handle(const SDL_Event& event, std::int64_t now_us, std::vector<I
       return true;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
-      return handle_key(event);
+      return handle_key(event, actions);
     default:
       return false;
   }
@@ -438,27 +455,6 @@ std::string themes_note(std::span<const ChapterMark> chapters, std::int64_t dura
 
 }  // namespace
 
-bool PlayerUi::follow_skip_offer(std::int64_t now_us, const ControlsView& view) {
-  std::optional<std::int64_t> key;
-  if (credits_skip_target(view.chapters, view.position_us, view.duration_us))
-    if (const auto here = chapter_at(view.chapters, view.position_us)) key = view.chapters[*here].start_us;
-  if (key != skip_key_) {
-    skip_key_ = key;
-    skip_since_us_ = now_us;
-    if (key) input_pending_ = true;  // l'offre paraît même barre cachée, sans attendre la souris
-  }
-  const std::int64_t age = now_us - skip_since_us_;
-  look_.skip_offer =
-      !skip_key_ || age >= kSkipOfferUs + kSkipFadeUs
-          ? 0.0F
-          : std::clamp(static_cast<float>(kSkipOfferUs + kSkipFadeUs - age) / static_cast<float>(kSkipFadeUs),
-                       0.0F, 1.0F);
-  // Barre cachée, Controls ne recompose rien : l'offre demande ses images elle-même, à ~60 Hz.
-  if (look_.skip_offer <= 0.0F || now_us - skip_drawn_us_ < kUiFrameUs) return false;
-  skip_drawn_us_ = now_us;
-  return true;
-}
-
 UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions) {
   const bool hide_cursor = controls_.cursor_hidden(now_us, view.paused);
   if (hide_cursor != cursor_hidden_) {
@@ -476,7 +472,10 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     input_pending_ = true;
   }
   if (running_.seek_previews && previews_.take_fresh()) input_pending_ = true;  // une vignette arrivée
-  const bool offer_due = follow_skip_offer(now_us, view);
+  const SkipChoice skip_choice{
+      .button = running_.skip_button, .automatic = running_.auto_skip, .delay_s = running_.auto_skip_delay_s};
+  const bool offer_due =
+      skip_.follow(now_us, view, skip_choice, controls_.shown(now_us, view.paused), actions);
   if (input_pending_) last_input_us_ = now_us;
   const bool tooltip_due = hover_waiting_ && now_us - last_input_us_ < kTooltipWindowUs;
   if (!offer_due && !controls_.needs_frame(
@@ -490,7 +489,9 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   begin_frame(now_us);
   route_clicks(now_us, actions);
   look_.remaining_time = running_.remaining_time;
-  look_.skip_button = running_.skip_button;
+  look_.skip_visible = skip_.visible();
+  look_.skip_offer = skip_.offer();
+  look_.skip_countdown = skip_.countdown();
   look_.previews = running_.seek_previews && previews_.usable() ? &previews_ : nullptr;
   ControlsView shown = view;
   shown.toast_slot = panel_.toast_slot();

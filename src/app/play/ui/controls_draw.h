@@ -40,9 +40,11 @@ struct UiLook {
   std::string previous_episode;  // le titre de l'épisode d'avant dans le dossier, vide s'il n'y en a pas
   std::string next_episode;      // celui d'après, même sans lecture enchaînée
   bool remaining_time = false;   // le temps de la barre en temps restant (PlaySettings::remaining_time)
-  bool skip_button = true;       // « Passer l'opening » pendant un générique (PlaySettings::skip_button)
-  // L'offre de passer le générique, barre cachée : 1 les premières secondes du générique, puis s'efface.
+  // « Skip opening » (skip_offer.h) : à l'écran ; seul, barre cachée (1 au début du générique, puis s'efface)
+  // ; rempli de 0 à 1 pendant le délai du passage automatique, négatif sans lui.
+  bool skip_visible = false;
   float skip_offer = 0.0F;
+  float skip_countdown = -1.0F;
   TrackMenu tracks;                 // menus des pistes audio et sous-titres
   bool keep_visible = false;        // le menu des paramètres est ouvert : la barre reste
   BarPreviews* previews = nullptr;  // les vignettes au survol ; nul : réglage coupé ou vidéo sans vignette

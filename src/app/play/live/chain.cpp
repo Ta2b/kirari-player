@@ -95,6 +95,19 @@ std::pair<int, int> toggled_interpolation(int factor, int den,
 
 namespace {
 
+// Ce que dit l'écran après « Skip » : le générique passé, d'après le chapitre où l'on était.
+i18n::Translated skipped_toast(const ControlsView& view) {
+  const auto here = chapter_at(view.chapters, view.position_us);
+  switch (here ? chapter_kind(view.chapters[*here]) : ChapterKind::Other) {
+    case ChapterKind::Opening:
+      return i18n::ui_tr("Opening skipped");
+    case ChapterKind::Ending:
+      return i18n::ui_tr("Ending skipped");
+    default:
+      return i18n::ui_tr("Credits skipped");
+  }
+}
+
 // Un raccourci change la chaîne pour la séance : play.toml garde ce qu'il avait avant.
 void keep_for_file(Chain& to, bool grade, bool rife) {
   if (grade && !to.kept.grade) to.kept.grade = to.running.grade;
@@ -594,7 +607,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
               return;
             }
             std::int64_t target = *credits;
-            controls.notify(i18n::ui_tr("Credits skipped"), now_us);
+            controls.notify(skipped_toast(view), now_us);
             if (view.duration_us > 0) target = std::min(target, view.duration_us);
             session.command(Command{cmd::Seek{.target_us = target}});
             controls.activity(now_us);

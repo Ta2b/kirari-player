@@ -92,14 +92,20 @@ void announce_episodes(Player& p, const Chain& chain) {
 }
 
 void follow_themes(Player& p, Chain& chain) {
-  if (chain.session.themed()) return;
-  // Le réglage s'applique en direct : allumé pendant la lecture, la recherche part au tour suivant.
-  if (!p.themes && chain.running.theme_search && !p.options.file.empty() && !p.options.bench_out &&
-      !has_credits_chapters(chain.session.view().chapters))
+  // Les réglages s'appliquent en direct : allumée pendant la lecture, ou avec AniSkip en plus, la recherche
+  // (re)part au tour suivant, et son résultat remplace le précédent.
+  const ThemeSources sources{.compare = chain.running.theme_search,
+                             .aniskip = chain.running.online_themes,
+                             .animethemes = chain.running.animethemes};
+  if (p.themes && p.themes->sources() != sources) p.themes.reset();
+  if (!p.themes && (sources.compare || sources.aniskip || sources.animethemes) && !p.options.file.empty() &&
+      !p.options.bench_out && !has_credits_chapters(chain.session.file_chapters()))
     p.themes = std::make_unique<ThemeFinder>(p.options.file, p.theme_neighbour,
-                                             p.settings_path.parent_path() / "themes.tsv");
+                                             p.settings_path.parent_path() / "themes.tsv", sources,
+                                             chain.session.view().duration_us);
   if (!p.themes) return;
-  if (auto found = p.themes->result()) chain.session.add_themes(*found);
+  if (auto found = p.themes->result(); found && found != chain.session.themes())
+    chain.session.set_themes(*found);
 }
 
 }  // namespace kirari::app::play
