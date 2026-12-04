@@ -409,7 +409,6 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
     s.motion_engine = wanted.motion_engine;
     s.rife_model = wanted.rife_model;
     s.span_order = wanted.span_order;
-    s.motion_precision = wanted.motion_precision;
     s.rife_fused =
         wanted.rife_fused;  // sans interpolation, rien à recharger : le réglage s'enregistre (A22-01)
     s.drba_fused = wanted.drba_fused;
@@ -487,7 +486,6 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
   keep(&PlaySettings::motion_engine);
   keep(&PlaySettings::rife_model);
   keep(&PlaySettings::span_order);
-  keep(&PlaySettings::motion_precision);
   keep(&PlaySettings::rife_fused);
   keep(&PlaySettings::drba_fused);
   keep(&PlaySettings::smooth_drawings);
@@ -604,7 +602,6 @@ static PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, c
   if (!rife_loaded || opened == nullptr || !opened->loaded) return base;
   base.motion_engine = opened->loaded->motion_engine;
   base.rife_model = opened->loaded->rife_model;
-  base.motion_precision = opened->loaded->motion_precision;
   base.span_order = opened->loaded->span_order;
   base.rife_fused = opened->loaded->rife_fused;
   base.drba_fused = opened->loaded->drba_fused;
@@ -677,12 +674,6 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
   if (wanted.upscale && running.span_precision != wanted.span_precision)
     reopen.emplace_back(i18n::tr_format("SPAN switches to {} (built the first time for this size)",
                                         precision_text(wanted.span_precision)));
-  if (wanted.rife_factor >= 2 && base.motion_engine == wanted.motion_engine &&
-      base.motion_precision != wanted.motion_precision) {
-    reopen.emplace_back(i18n::tr_format("{} switches to {} (built the first time for this size)",
-                                        label(wanted.motion_engine),
-                                        precision_text(wanted.motion_precision)));
-  }
   add_shape_reasons(reopen, base, wanted, opened);
   return settle(running, wanted, std::move(reopen));
 }

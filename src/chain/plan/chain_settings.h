@@ -203,12 +203,9 @@ struct ChainSettings {
   // lite dont la structure est reconnue, le moteur entier reprenant sinon, ou si un des quatre moteurs
   // échoue. Recharge la chaîne.
   bool drba_fused = true;
-  // Les crans de précision (precision.h). SPAN : Performance prend la variante FP8 du modèle, Qualité sa
-  // variante FP32 (span_variants.h), Équilibre le FP16 tel que livré. Recharge la chaîne.
+  // Les crans de précision (precision.h). SPAN : Performance prend le SPAN FP8 natif, Qualité le SPAN natif
+  // à sommes f32 (span_variants.h), Équilibre le FP16 tel que livré. Recharge la chaîne.
   PrecisionTier span_precision = PrecisionTier::Balanced;
-  // RIFE et DistilDRBA : Performance charge le graphe « _fp8 » à côté du modèle (rife_v4.25_fp8.onnx),
-  // Qualité le « _fp32 ». Recharge la chaîne.
-  PrecisionTier motion_precision = PrecisionTier::Balanced;
   // Le warp avant ou après SPAN (SpanOrder) ; Auto par défaut. Recharge la chaîne.
   SpanOrder span_order = SpanOrder::Auto;
   // Le pic visé par le grade HDR, en nits (section hdr de play.toml) ; 0 : la crête que l'écran annonce.

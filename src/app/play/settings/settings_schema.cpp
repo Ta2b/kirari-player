@@ -292,7 +292,6 @@ std::vector<Entry> make_schema() {
       value("interpolation", "steady_pacing", A::Live, field(&C::steady_pacing)),
       named("interpolation", "engine", A::Varies, field(&C::motion_engine), kMotionEngineCount),
       value("interpolation", "rife_model", A::Varies, field(&C::rife_model)),
-      named("interpolation", "precision", A::Varies, field(&C::motion_precision), kPrecisionTierCount),
       value("interpolation", "keep_poses", A::Live, field(&C::keep_poses)),
       value("interpolation", "smooth_held_drawings", A::Reload, field(&C::smooth_drawings)),
       value("interpolation", "steady_slow_pans", A::Reload, field(&C::pan_lock)),
