@@ -11,12 +11,16 @@
 #include "app/play/session/anilist.h"
 #include "app/play/session/animethemes.h"
 #include "app/play/session/episode_name.h"
+#include "app/play/session/series_lookup.h"
 #include "app/play/system/json_scan.h"
 
 namespace kirari::app::play {
 namespace {
 
 TEST_CASE("Nom d'épisode : groupe, qualité et somme de contrôle écartés", "[app][aniskip]") {
+  // Le titre entier, jamais un mot pris dedans (Tatoub, 4 décembre : « Chainsaw Man », pas « Man »).
+  CHECK(episode_name("[SubsPlease] Chainsaw Man - 03 (1080p) [ABCD1234]") ==
+        EpisodeName{"Chainsaw Man", 0, 3});
   CHECK(episode_name("[SubsPlease] Sousou no Frieren - 01 (1080p) [ABCD1234]") ==
         EpisodeName{"Sousou no Frieren", 0, 1});
   CHECK(episode_name("[Erai-raws] Kusuriya no Hitorigoto - 12v2 [1080p][Multiple Subtitle]") ==
@@ -40,9 +44,24 @@ TEST_CASE("Recherche AniList : la saison au-delà de la première, le titre éch
   CHECK(series_search({"Frieren", 1, 5}) == "Frieren");
   const std::string body = anilist_request(R"(Say "hi" \ now)");
   CHECK(body.find(R"("s":"Say \"hi\" \\ now")") != std::string::npos);
-  CHECK(anilist_mal_id(R"({"data":{"Media":{"idMal":52991}}})") == 52991);
-  CHECK_FALSE(anilist_mal_id(R"({"data":{"Media":{"idMal":null}}})"));
-  CHECK_FALSE(anilist_mal_id(R"({"errors":[{"message":"Not Found."}],"data":{"Media":null}})"));
+  CHECK(body.find("title{userPreferred}") != std::string::npos);
+  CHECK(
+      anilist_series(R"({"data":{"Media":{"idMal":52991,"title":{"userPreferred":"Sousou no Frieren"}}}})") ==
+      AniListSeries{.title = "Sousou no Frieren", .mal_id = 52991});
+  // Un titre sans identifiant MyAnimeList reste un titre (Discord le montre) ; échappements lus.
+  CHECK(anilist_series(
+            R"({"data":{"Media":{"idMal":null,"title":{"userPreferred":"Kaguya-sama \u2014 \"Love\""}}}})") ==
+        AniListSeries{.title = "Kaguya-sama \u2014 \"Love\"", .mal_id = std::nullopt});
+  CHECK_FALSE(anilist_series(R"({"errors":[{"message":"Not Found."}],"data":{"Media":null}})"));
+}
+
+TEST_CASE("Série sur AniList : les attentes après un échec, 30 s, 1, 2 puis 5 min", "[app][aniskip]") {
+  CHECK(series_retry_delay(1) == std::chrono::seconds(30));
+  CHECK(series_retry_delay(2) == std::chrono::seconds(60));
+  CHECK(series_retry_delay(3) == std::chrono::seconds(120));
+  CHECK(series_retry_delay(4) == std::chrono::seconds(240));
+  CHECK(series_retry_delay(5) == std::chrono::seconds(300));
+  CHECK(series_retry_delay(40) == std::chrono::seconds(300));
 }
 
 TEST_CASE("Réponse d'AniSkip : seules les plages de cette version de l'épisode", "[app][aniskip]") {

@@ -258,6 +258,7 @@ std::vector<Entry> make_schema() {
       value("general", "auto_skip_delay", A::Live, field(&P::auto_skip_delay_s)),
       value("general", "online_themes", A::Live, field(&P::online_themes)),
       value("general", "animethemes", A::Live, field(&P::animethemes)),
+      value("general", "discord_activity", A::Live, field(&P::discord)),
       value("general", "screenshot_folder", A::Live, field(&P::screenshot_dir)),
       // Général > À l'écran (le temps restant se choisit d'un clic sur la barre)
       value("general", "seek_previews", A::Live, field(&P::seek_previews)),

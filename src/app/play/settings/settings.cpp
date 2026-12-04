@@ -483,6 +483,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.online_themes = wanted.online_themes;
   s.animethemes = wanted.animethemes;
   s.screenshot_dir = wanted.screenshot_dir;
+  s.discord = wanted.discord;
   s.seek_previews = wanted.seek_previews;
   s.update_mode = wanted.update_mode;
   s.update_frequency = wanted.update_frequency;
