@@ -33,16 +33,22 @@ bool sleep_unless_stopped(std::chrono::steady_clock::duration time, const std::s
 }  // namespace
 
 bool ReadPace::wait(const std::stop_token& stop) {
+  const auto now = Clock::now();
   if (late_ != nullptr) {
     if (const std::int64_t late = late_->load(std::memory_order_relaxed); late > seen_) {
       seen_ = late;
-      if (!sleep_unless_stopped(std::chrono::microseconds(kReadHoldUs), stop)) return false;
-      restart();
+      slow_until_ = now + std::chrono::microseconds(kSlowUs);
     }
   }
-  const auto due = start_ + std::chrono::microseconds((demuxer_.bytes_read() - start_bytes_) * 1'000'000 /
-                                                      kReadBytesPerSecond);
-  if (const auto now = Clock::now(); due > now) return sleep_unless_stopped(due - now, stop);
+  // Un changement d'allure repart de zéro : l'avance prise à pleine allure ne se paie pas en retenue.
+  if (const bool slow = now < slow_until_; slow != slow_) {
+    slow_ = slow;
+    restart();
+  }
+  const std::int64_t rate = slow_ ? kReadBytesPerSecond : kFastBytesPerSecond;
+  const auto due =
+      start_ + std::chrono::microseconds((demuxer_.bytes_read() - start_bytes_) * 1'000'000 / rate);
+  if (due > now) return sleep_unless_stopped(due - now, stop);
   return !stop.stop_requested();
 }
 
