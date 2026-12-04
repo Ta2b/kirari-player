@@ -1,6 +1,6 @@
 // Abaissement des opérations sans réglage : élément par élément, échantillonnage, moyenne en fenêtre. Les
 // copies à pas et les pixels sont dans net/lower_copy.cpp, les réductions dans net/lower_reduce.cpp, les
-// convolutions dans net/lower_conv.cpp.
+// convolutions dans net/lower_conv.cpp, MatMul et les normalisations dans net/lower_matrix.cpp.
 #include "gpu/vulkan/backend/net/lower.h"
 
 #include <algorithm>
@@ -56,6 +56,8 @@ std::uint32_t activation_code(lower::OpKind op) {
       return 10;
     case lower::OpKind::Neg:
       return 11;
+    case lower::OpKind::Erf:
+      return 12;
     default:
       return 0;
   }
@@ -72,6 +74,7 @@ bool unary_kernel(lower::OpKind op) {
     case lower::OpKind::Reciprocal:
     case lower::OpKind::Abs:
     case lower::OpKind::Neg:
+    case lower::OpKind::Erf:
     case lower::OpKind::FakeQuantE4M3:
     case lower::OpKind::FakeQuantInt8:
     case lower::OpKind::Cast:
@@ -134,11 +137,11 @@ void put_f(std::vector<std::uint32_t>& push, float value) {
 
 // --- Liaison et émission des passes ---
 
-std::expected<Lowerer::Bound, Refusal> Lowerer::bind(lower::TensorId id) {
+std::expected<Lowerer::Bound, Refusal> Lowerer::bind(lower::TensorId id, bool any_rank) {
   if (id == lower::kNoTensor || id >= graph_.tensors.size()) {
     return std::unexpected(Refusal{RefusalCode::GraphInvalid, "tenseur absent"});
   }
-  auto desc = desc_of(graph_, id);
+  auto desc = any_rank && graph_.tensors[id].dims.size() > 4 ? flat_desc(graph_, id) : desc_of(graph_, id);
   if (!desc) return std::unexpected(desc.error());
   const lower::Tensor& t = graph_.tensors[id];
   Binding binding{.kind = BindingKind::Tensor, .index = id};
@@ -217,6 +220,7 @@ std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice
   }
   if (!plain)
     return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
+  if (takes_strided(n)) return strided(index);
   if (unary_kernel(n.op)) return unary(index);
   if (reduction_kernel(n.op)) return reduce(index);
   switch (n.op) {
@@ -248,6 +252,21 @@ std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice
       return expand(index);
     case lower::OpKind::AveragePool:
       return average_pool(index);
+    case lower::OpKind::MatMul:
+      return mat_mul(index);
+    case lower::OpKind::Gather:
+      return gather(index);
+    case lower::OpKind::Greater:
+    case lower::OpKind::Less:
+    case lower::OpKind::GreaterOrEqual:
+    case lower::OpKind::Equal:
+      return compare(index);
+    case lower::OpKind::Where:
+      return where(index);
+    case lower::OpKind::Softmax:
+    case lower::OpKind::LayerNormalization:
+    case lower::OpKind::InstanceNormalization:
+      return normalize(index);
     default:
       return refuse_node(RefusalCode::OperatorUnknown, n, "aucun noyau Vulkan pour cet opérateur");
   }

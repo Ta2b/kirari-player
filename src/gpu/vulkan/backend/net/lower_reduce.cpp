@@ -32,11 +32,18 @@ std::expected<void, Refusal> Lowerer::reduce(std::size_t index) {
   auto reduced = reduced_axes(graph_, n);
   if (!reduced) return std::unexpected(reduced.error());
   if (reduced->empty()) return unary(index);  // noop_with_empty_axes : une copie
-  auto x = bind(n.inputs[0]);
+  auto x = bind(n.inputs[0], true);
   if (!x) return std::unexpected(x.error());
-  auto y = bind(n.outputs[0]);
+  auto y = bind(n.outputs[0], true);
   if (!y) return std::unexpected(y.error());
   if (y->desc.order != 0) return refuse_node(RefusalCode::ShapeInvalid, n, "sortie Nhwc16");
+  // Au-delà du rang 4 (la fusion des fenêtres de GMFlow) : les axes voisins réduits ensemble réunis.
+  if (x->tensor->dims.size() > 4) {
+    auto view = collapse_axes(x->tensor->dims, *reduced);
+    if (!view) return refuse_node(RefusalCode::ShapeInvalid, n, "plus de quatre groupes d'axes");
+    x->desc = view->desc;
+    *reduced = view->flags;
+  }
   // La sortie vue avec 1 sur chaque axe réduit : keepdims ne change pas la mémoire.
   std::array<std::uint32_t, 4> kept = dims_of(x->desc);
   std::uint32_t mask = 0;

@@ -63,7 +63,8 @@ class Lowerer {
     const lower::Tensor* tensor = nullptr;
   };
 
-  std::expected<Bound, Refusal> bind(lower::TensorId id);
+  // any_rank : un tenseur Nchw de rang 5 à 8 vu à plat (1, 1, 1, éléments), pour net_strided.comp.
+  std::expected<Bound, Refusal> bind(lower::TensorId id, bool any_rank = false);
   // La sortie du nœud est-elle une vue de sa première entrée (rien à émettre) ?
   bool viewed(const lower::Node& node) const;
   std::uint32_t add_blob(std::vector<std::byte> bytes);
@@ -88,6 +89,26 @@ class Lowerer {
   std::expected<void, Refusal> cum_sum(std::size_t index);
   std::expected<void, Refusal> expand(std::size_t index);
   std::expected<void, Refusal> average_pool(std::size_t index);
+  // Le transformeur de GMFlow (net/lower_matrix.cpp) : MatMul, puis Softmax et les normalisations.
+  std::expected<void, Refusal> mat_mul(std::size_t index);
+  std::expected<void, Refusal> normalize(std::size_t index);
+  // net_strided.comp (net/lower_strided.cpp) : rang 5 à 8, Gather d'indices affines, comparaisons, Where.
+  struct StridedArgs {
+    lower::Dims dims;  // la sortie, contiguë
+    std::uint32_t base_a = 0;
+    std::uint32_t base_b = 0;
+    float value = 0.0F;
+    std::vector<std::int64_t> sa;  // pas de a par axe de la sortie
+    std::vector<std::int64_t> sb;
+  };
+  // Un nœud de ces opérations qui touche un tenseur de rang 5 à 8.
+  bool takes_strided(const lower::Node& node) const;
+  std::expected<void, Refusal> emit_strided(std::size_t index, const Bound& a, const Bound& b, const Bound& y,
+                                            std::uint32_t op, const StridedArgs& args);
+  std::expected<void, Refusal> strided(std::size_t index);
+  std::expected<void, Refusal> gather(std::size_t index);
+  std::expected<void, Refusal> compare(std::size_t index);
+  std::expected<void, Refusal> where(std::size_t index);
   // Le noyau de la variante choisie : direct, coopmat, coopmat_m8, dot4_int8 ou c64_wino.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
