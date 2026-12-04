@@ -136,14 +136,19 @@ TEST_CASE("Réseau : les passes du moteur gardent la sortie de RIFE et de SPAN e
   }
 }
 
-TEST_CASE("Réseau : les passes du moteur réécrivent la ConvTranspose pour les matrices coopératives",
+TEST_CASE("Réseau : les passes du moteur réécrivent la ConvTranspose, avec ou sans matrices coopératives",
           "[vk_backend][net][passes]") {
   kirari::lower::Graph graph = kirari::lower::test::build(rife_like(false));
   require_ok(vk::net::engine_passes(graph, "essai", false, {.f16_storage = true, .matrix_units = true}));
   CHECK(kirari::lower::test::count_ops(graph, kirari::lower::OpKind::ConvTranspose) == 0);
+  // Sans matrices : une seule Conv, jamais de phases (elles coûtent un Concat et un DepthToSpace).
   kirari::lower::Graph plain = kirari::lower::test::build(rife_like(false));
+  const std::size_t convs = kirari::lower::test::count_ops(plain, kirari::lower::OpKind::Conv);
+  const std::size_t concats = kirari::lower::test::count_ops(plain, kirari::lower::OpKind::Concat);
   require_ok(vk::net::engine_passes(plain, "essai", false, {.f16_storage = true, .matrix_units = false}));
-  CHECK(kirari::lower::test::count_ops(plain, kirari::lower::OpKind::ConvTranspose) == 1);
+  CHECK(kirari::lower::test::count_ops(plain, kirari::lower::OpKind::ConvTranspose) == 0);
+  CHECK(kirari::lower::test::count_ops(plain, kirari::lower::OpKind::Conv) == convs + 1);
+  CHECK(kirari::lower::test::count_ops(plain, kirari::lower::OpKind::Concat) <= concats);
 }
 
 TEST_CASE(

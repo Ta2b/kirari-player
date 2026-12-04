@@ -13,6 +13,7 @@
 #include "gpu/vulkan/backend/net/conv_low_bit.h"
 #include "gpu/vulkan/backend/net/conv_m8.h"
 #include "gpu/vulkan/backend/net/conv_matrix.h"
+#include "gpu/vulkan/backend/net/conv_wino_tiles.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/params.h"
@@ -230,9 +231,11 @@ bool winograd_eligible(const lower::Graph& graph, const lower::Node& node, const
 
 // Les variantes que l'autotuner seul retient, derrière le noyau direct, qui reste le choix par défaut et sa
 // référence : FP8 et INT8 (Conv quantifiées, net/conv_low_bit.h), INT8 par produits dot4 (net/conv_dot4.h),
-// tuiles 8 × 16 × 16 (les autres, net/conv_m8.h), Winograd des 3 × 3 de 16 à 64 canaux (net/conv_cn_wino.h).
+// tuiles 8 × 16 × 16 (les autres, net/conv_m8.h), Winograd des 3 × 3 de 16 à 64 canaux (net/conv_cn_wino.h),
+// Winograd à plusieurs tuiles par invocation (net/conv_wino_tiles.h).
 void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out) {
+  detail::add_wino_tiles_candidates(out);  // juste derrière les winograd, avant toute variante à matrices
   add_low_bit_candidates(graph, node, target, out);
   detail::add_dot4_candidates(graph, node, target, out);
   detail::add_matrix_m8_candidates(graph, node, target, out);
