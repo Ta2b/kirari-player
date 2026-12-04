@@ -21,7 +21,6 @@
 #include "gpu/nvidia/nets/span/ref.h"
 #include "gpu/nvidia/sched/span_timing.h"
 #include "gpu/nvidia/tensorrt_backend.h"
-#include "gpu/nvidia/trt/engine.h"
 #include "gpu/span_fp8/derive.h"
 #include "gpu/span_fp8/metrics.h"
 #include "gpu/span_fp8/package.h"
@@ -198,18 +197,14 @@ std::expected<void, Refusal> TensorRtBackend::enqueue_span_fp8(SpanFp8Engine& en
 //      sortie est jugée contre celle de la même référence FP16 (PSNR, SSIM de gpu/span_fp8/metrics.h).
 //      Les maxima des tenseurs se relèvent aussi sur elles : un tenseur au-delà de 448 × son échelle y serait
 //      écrêté, et la porte refuse (span_fp8::judge_peaks, C02-04).
-//   3. Le temps du réseau FP8, à la taille de travail de la lecture (C02-05), contre celui du SPAN FP16 de
-//      TensorRT que la requête apporte : mesurés ensemble, sur le même flux, par tours intercalés
-//      (span_timing.h, C02-01). Le lecteur exige le gain (B02-01).
+//   3. Le temps du réseau FP8, à la taille de travail de la lecture (C02-05), par tours intercalés
+//      (span_timing.h, C02-01). Le moteur FP16 de SpanFp8Request::fp16 n'est plus chronométré :
+//      trt_fp16_ms reste à 0 (ADR 0018).
 //   La variante à accumulateur f16 hors blocs (conv_cat et to_pixel, étape 3.5a) passe les mêmes images et la
 //   même mesure ; l'application la garde si sa porte passe, que le PSNR moyen perd ≤ 0,3 dB et qu'elle va
 //   plus vite (C02-03).
 //
-// La référence est le SPAN en FP16 par les convolutions CUTLASS, pas le moteur TensorRT : construire un
-// moteur TensorRT pour la dériver coûterait une minute, et ses échelles seraient relevées sur un graphe fondu
-// dont les tenseurs intermédiaires ne sont plus ceux des noyaux. La comparaison au FP16 de TensorRT se fait
-// par le test caché [.span_derive] (tests/unit/backend_tensorrt/span_derive_test.cpp) et l'outil
-// kirari_span_fp8_run.
+// La référence est le SPAN en FP16 par les convolutions CUTLASS.
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -219,7 +214,6 @@ struct Scratch {
   void* input = nullptr;
   void* output_ref = nullptr;
   void* output_fp8 = nullptr;
-  void* output_trt = nullptr;  // la sortie du SPAN FP16 de TensorRT chronométré
   void* workspace = nullptr;
   cudaStream_t stream = nullptr;
   Scratch() = default;
@@ -230,7 +224,7 @@ struct Scratch {
     release();
   }
   void release() {
-    for (void** p : {&input, &output_ref, &output_fp8, &output_trt, &workspace}) {
+    for (void** p : {&input, &output_ref, &output_fp8, &workspace}) {
       if (*p != nullptr) cudaFree(*p);
       *p = nullptr;
     }
@@ -290,29 +284,6 @@ std::expected<void, Refusal> resize_nets(SpanFp8Weights& weights, bool acc16, bo
   if (auto e = cudaMemsetAsync(scratch.input, 0x38, in_bytes, scratch.stream); e != cudaSuccess)
     return cuda_refusal(e, "cudaMemset");
   return {};
-}
-
-// Le moteur SPAN FP16 de TensorRT lu, sa forme vérifiée (une entrée width × height, une sortie), et la sortie
-// ×2 allouée dans scratch.output_trt.
-std::expected<std::unique_ptr<TrtEngine>, Refusal> load_fp16(nvinfer1::IRuntime& runtime,
-                                                             const std::filesystem::path& path, int width,
-                                                             int height, Scratch& scratch) {
-  auto loaded = TrtEngine::load(runtime, path);
-  if (!loaded) return std::unexpected(std::move(loaded.error()));
-  std::unique_ptr<TrtEngine> trt = std::move(*loaded);
-  const Shape expected{.dims = {1, 3, height, width}};
-  if (trt->input_names().size() != 1 || trt->output_names().size() != 1 || !(trt->input_shape(0) == expected))
-    return refuse(
-        RefusalCode::ShapeInvalid,
-        std::format("temps du SPAN FP16 : moteur de forme {}, {}x{} attendu",
-                    shape_text(ShapeSet{
-                        .min = trt->input_shape(0), .opt = trt->input_shape(0), .max = trt->input_shape(0)}),
-                    width, height));
-  const std::size_t out_bytes =
-      12 * static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * sizeof(__half);
-  if (auto e = cudaMalloc(&scratch.output_trt, out_bytes); e != cudaSuccess)
-    return cuda_refusal(e, "cudaMalloc");
-  return trt;
 }
 
 // Après la validation et les cas durs : une image dont une somme de l'accumulateur f16 a débordé
@@ -537,26 +508,16 @@ std::expected<SpanFp8Derivation, Refusal> TensorRtBackend::derive_span_fp8(const
         !ok)
       return std::unexpected(std::move(ok.error()));
   }
-  // Le SPAN FP16 de TensorRT, avec sa mémoire propre (aucune zone de voie) : la sortie de la même taille.
-  std::unique_ptr<TrtEngine> trt;
-  if (request.fp16) {
-    auto loaded = load_fp16(*runtime_, request.fp16->path, timing_width, timing_height, scratch);
-    if (!loaded) return std::unexpected(std::move(loaded.error()));
-    trt = std::move(*loaded);
-  }
   const SpanTimingSet set{.fp8 = net.get(),
                           .fp8_acc16 = net16.get(),
-                          .trt = trt.get(),
                           .width = timing_width,
                           .height = timing_height,
                           .input = scratch.input,
-                          .output_fp8 = scratch.output_fp8,
-                          .output_trt = scratch.output_trt};
+                          .output_fp8 = scratch.output_fp8};
   auto times = time_span_set(set, scratch.stream, progress, 0.6F, 0.98F);
   if (!times) return std::unexpected(std::move(times.error()));
   result.kernels_ms = times->fp8_ms;
   result.kernels_ms_acc16 = times->fp8_acc16_ms;
-  result.trt_fp16_ms = times->trt_ms;
   result.timed_size = std::format("{}x{}", timing_width, timing_height);
   result.reference = "cutlass-fp16";
   report(1.0F, "terminé");

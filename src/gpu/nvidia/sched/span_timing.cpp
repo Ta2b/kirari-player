@@ -9,7 +9,6 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/span/net.h"
-#include "gpu/nvidia/trt/engine.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -66,15 +65,7 @@ void capture_body(SpanFp8Net& net, const void* input, cudaStream_t stream, Graph
 class Timer {
  public:
   Timer(const SpanTimingSet& set, cudaStream_t stream)
-      : set_(set),
-        stream_(stream),
-        trt_in_{Tensor{.type = TensorType::F16,
-                       .shape = Shape{.dims = {1, 3, set.height, set.width}},
-                       .handle = reinterpret_cast<std::uintptr_t>(set.input)}},
-        trt_out_{
-            Tensor{.type = TensorType::F16,
-                   .shape = Shape{.dims = {1, 3, std::int64_t{set.height} * 2, std::int64_t{set.width} * 2}},
-                   .handle = reinterpret_cast<std::uintptr_t>(set.output_trt)}} {
+      : set_(set), stream_(stream) {
     capture_body(*set.fp8, set.input, stream, graphs_[0]);
     if (set.fp8_acc16 != nullptr) capture_body(*set.fp8_acc16, set.input, stream, graphs_[1]);
   }
@@ -107,9 +98,8 @@ class Timer {
   }
 
  private:
-  // Une passe de la variante : 0 FP8, 1 FP8 f16, 2 TensorRT FP16.
+  // Une passe de la variante : 0 FP8, 1 FP8 f16.
   std::expected<void, Refusal> pass(int variant) {
-    if (variant == 2) return set_.trt->enqueue(stream_, nullptr, trt_in_, trt_out_);
     SpanFp8Net& net = variant == 0 ? *set_.fp8 : *set_.fp8_acc16;
     const Graph& graph = graphs_[static_cast<std::size_t>(variant)];
     if (graph.exec != nullptr) {
@@ -125,8 +115,6 @@ class Timer {
 
   const SpanTimingSet& set_;
   cudaStream_t stream_;
-  std::array<Tensor, 1> trt_in_;
-  std::array<Tensor, 1> trt_out_;
   std::array<Graph, 2> graphs_;
   Event start_;
   Event stop_;
@@ -150,8 +138,7 @@ std::expected<SpanTimes, Refusal> time_span_set(const SpanTimingSet& set, cudaSt
 
   std::vector<int> variants{0};
   if (set.fp8_acc16 != nullptr) variants.push_back(1);
-  if (set.trt != nullptr) variants.push_back(2);
-  std::array<std::vector<double>, 3> times;
+  std::array<std::vector<double>, 2> times;
   const auto batches = static_cast<float>(kTimingRounds * static_cast<int>(variants.size()));
   float done = 0.0F;
   for (int round = 0; round < kTimingRounds; ++round) {
@@ -167,7 +154,7 @@ std::expected<SpanTimes, Refusal> time_span_set(const SpanTimingSet& set, cudaSt
       if (progress.report) progress.report(from + (to - from) * done / batches, "mesure du temps");
     }
   }
-  return SpanTimes{.fp8_ms = median(times[0]), .fp8_acc16_ms = median(times[1]), .trt_ms = median(times[2])};
+  return SpanTimes{.fp8_ms = median(times[0]), .fp8_acc16_ms = median(times[1])};
 }
 
 }  // namespace kirari::gpu::cuda
