@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <span>
 #include <string>
 
 #include <imgui.h>
@@ -123,41 +124,60 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
   return changed;
 }
 
-// La précision sous Vulkan, dans la même liste que les crans de NVIDIA : Équilibre laisse la porte du moteur
-// prendre le FP16 là où la perte ne se voit pas (fast_precision, gpu::kStrictPrecision), Qualité garde la
-// pleine précision partout. Rend vrai si le choix a changé.
-bool vulkan_precision(PlaySettings& d) {
+// La précision sous Vulkan, dans la même liste que les crans de NVIDIA : Performance charge le SPAN INT8
+// quand il est là (int8 : span_tiers, une option de vitesse sans porte de qualité) ; Équilibre laisse la
+// porte du moteur prendre le FP16 là où la perte ne se voit pas (fast_precision, gpu::kStrictPrecision) ;
+// Qualité garde la pleine précision partout. Rend vrai si le choix a changé.
+bool vulkan_precision(PlaySettings& d, bool int8) {
+  const std::string performance = std::format("{} · INT8", i18n::tr_view(label(PrecisionTier::Performance)));
   const std::string balanced =
       std::format("{} · {}", i18n::tr_view(label(PrecisionTier::Balanced)), i18n::tr("FP16 where invisible"));
   const std::string quality = std::format("{} · FP32", i18n::tr_view(label(PrecisionTier::Quality)));
+  const bool on_int8 = int8 && d.span_precision == PrecisionTier::Performance;
+  const std::string& shown = on_int8 ? performance : d.fast_precision ? balanced : quality;
   bool changed = false;
   bool open = false;
   {
-    const panel::BoldIf bold(d.fast_precision != kDefaults.fast_precision);
-    open = ImGui::BeginCombo(panel::left(i18n::tr("Precision")).c_str(),
-                             d.fast_precision ? balanced.c_str() : quality.c_str());
+    const panel::BoldIf bold(on_int8 || d.fast_precision != kDefaults.fast_precision);
+    open = ImGui::BeginCombo(panel::left(i18n::tr("Precision")).c_str(), shown.c_str());
   }
+  // Le choix d'une ligne : le cran de SPAN et la porte du moteur ensemble.
+  const auto pick = [&](const std::string& text, bool selected, PrecisionTier tier, bool fast) {
+    if (!ImGui::Selectable(text.c_str(), selected) || selected) return;
+    d.span_precision = tier;
+    d.fast_precision = fast;
+    changed = true;
+  };
   if (open) {
-    if (ImGui::Selectable(balanced.c_str(), d.fast_precision) && !d.fast_precision) {
-      d.fast_precision = true;
-      changed = true;
-    }
-    if (ImGui::Selectable(quality.c_str(), !d.fast_precision) && d.fast_precision) {
-      d.fast_precision = false;
-      changed = true;
-    }
+    if (int8) pick(performance, on_int8, PrecisionTier::Performance, true);
+    pick(balanced, !on_int8 && d.fast_precision, PrecisionTier::Balanced, true);
+    pick(quality, !on_int8 && !d.fast_precision, PrecisionTier::Balanced, false);
     ImGui::EndCombo();
   }
-  changed = panel::reset_on_right_click(d.fast_precision, kDefaults.fast_precision) || changed;
-  const std::array<panel::ChoiceLine, 2> lines{{
+  // Le défaut des deux ensemble : Équilibre et la porte du moteur.
+  if ((on_int8 || d.fast_precision != kDefaults.fast_precision) && ImGui::BeginPopupContextItem()) {
+    if (ImGui::MenuItem(i18n::tr("Reset to default"))) {
+      d.span_precision = PrecisionTier::Balanced;
+      d.fast_precision = kDefaults.fast_precision;
+      changed = true;
+    }
+    ImGui::EndPopup();
+  }
+  const std::array<panel::ChoiceLine, 3> lines{{
+      {.name = performance,
+       .text = i18n::tr("SPAN in INT8 on cards with fast integer math (GTX 10 and 16, Radeon RX 5000 and "
+                        "6000 without matrix units, RDNA 4, RTX). A speed option: not measured, the picture "
+                        "may lose fine detail. Only offered when the INT8 model is installed.")},
       {.name = balanced,
        .text = i18n::tr("Reduced precision where the player finds no visible difference, full precision "
                         "elsewhere. Up to about 2× faster; none with the current SPAN models. "
                         "Recommended.")},
       {.name = quality, .text = i18n::tr("Full precision everywhere. Only if you see banding or artifacts.")},
   }};
+  const std::span<const panel::ChoiceLine> shown_lines =
+      int8 ? std::span<const panel::ChoiceLine>(lines) : std::span<const panel::ChoiceLine>(lines).subspan(1);
   panel::tip(i18n::tr("Precision"), i18n::tr("How precisely the Vulkan engine computes the networks."),
-             panel::Apply::Restart, {}, lines);
+             panel::Apply::Restart, {}, shown_lines);
   return changed;
 }
 
@@ -263,7 +283,7 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
   // Une seule commande Précision : les crans de nos noyaux sous NVIDIA, la porte FP16 sous Vulkan.
   const bool vulkan = !choices.engine_in_use || *choices.engine_in_use == core::EngineId::Vulkan;
   if (vulkan) {
-    vulkan_precision(d);
+    vulkan_precision(d, choices.span_tiers.performance && !anime4k_size(d.model));
   } else if (choices.span_tiers.quality && !anime4k_size(d.model)) {
     ImGui::BeginDisabled(!upscale_on(d, choices));
     precision_combo(i18n::tr("Precision"), d.span_precision, choices.span_tiers);
