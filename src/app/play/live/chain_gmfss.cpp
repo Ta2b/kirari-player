@@ -130,7 +130,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   }
   // Les noyaux natifs (manifestes « .gmfssfused », « .gmfsspair ») n'existent que sous TensorRT : Vulkan
   // construit les deux graphes entiers.
-  const bool tensorrt = caps.name == "tensorrt";
+  const bool tensorrt = caps.name == "cuda";
   // Un ancien export peut rester dans un dossier personnel devant les modèles neufs du paquet.
   std::string dropped;
   const auto usable = find_usable_gmfss(c.model_places, dropped);

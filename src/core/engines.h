@@ -36,12 +36,12 @@ struct SystemInfo {
   std::vector<GpuInfo> gpus;  // le premier est le GPU de rendu
 };
 
-// Vulkan, livré partout, et TensorRT, le moteur NVIDIA hybride avec nos noyaux CUDA.
+// Vulkan, livré partout, et CUDA, nos noyaux natifs pour les cartes NVIDIA RTX (ADR 0018).
 // Les anciens moteurs sont reconnus et écartés sans bruit (retired_engine, model_index.h).
 // Tout GPU hors RTX passe par Vulkan (docs/moteurs.md).
 enum class EngineId : std::uint8_t {
   Vulkan,
-  TensorRt,
+  Cuda,
 };
 
 enum class Delivery : std::uint8_t {

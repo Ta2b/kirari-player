@@ -164,7 +164,7 @@ bool home_upscale_vulkan(const HomeState& st, bool tensorrt) {
 bool home_gmfss_supported(const HomeState& st, GpuVendor vendor, bool tensorrt_present) {
   return gmfss_runs_on(gmfss_engine({.vendor = vendor,
                                      .tensorrt_present = tensorrt_present,
-                                     .tensorrt_chosen = chosen(st.engines, core::EngineId::TensorRt)}));
+                                     .tensorrt_chosen = chosen(st.engines, core::EngineId::Cuda)}));
 }
 
 // Ce que le menu propose sans vidéo ouverte : les modèles et les moteurs du poste, la source type.
@@ -177,7 +177,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   const std::vector<std::filesystem::path> places = motion_model_dirs(h.paths, rife, h.options.gmfss_dir);
   const std::optional<DrbaModel> drba_file = find_distil_drba(places);
   const bool drba = drba_file.has_value();
-  const bool tensorrt = tensorrt_backend_present(h.paths);
+  const bool tensorrt = cuda_backend_present(h.paths);
   const bool gmfss_supported = home_gmfss_supported(st, gpu_facts(h.screen).vendor, tensorrt);
   GmfssMenuProbe probe;
   const GmfssAvailability gmfss = gmfss_supported ? probe.read(places) : GmfssAvailability{};

@@ -12,7 +12,7 @@
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/io/slice_kernels.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
-#include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/backend.h"
 #include "kernels/spec/color.h"
 
 namespace kirari::gpu::cuda {

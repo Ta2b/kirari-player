@@ -76,7 +76,7 @@ std::vector<float> reference(const fs::path& onnx, const std::vector<float>& rgb
 }  // namespace
 
 TEST_CASE("Backend TensorRT : ArtCNN natif rend l'image du graphe livré, sans trtexec",
-          "[backend_tensorrt][cuda][artcnn]") {
+          "[backend_cuda][cuda][artcnn]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -122,7 +122,7 @@ TEST_CASE("Backend TensorRT : ArtCNN natif rend l'image du graphe livré, sans t
 }
 
 TEST_CASE("Backend TensorRT : une copie « .artcnn » qui n'est pas ArtCNN est refusée à la construction",
-          "[backend_tensorrt][cuda][artcnn]") {
+          "[backend_cuda][cuda][artcnn]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);

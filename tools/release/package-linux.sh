@@ -135,12 +135,12 @@ cp "$BUILD/src/gpu/vulkan/backend/kirari_backend_vulkan.so" "$STAGE/"
 MODULES=("$STAGE/kirari_backend_vulkan.so")
 # Le module CUDA natif, à côté du lecteur (main.cpp le cherche là) : il ne demande au système que libcuda.so.1,
 # du pilote.
-CUDA_MODULE="$BUILD/src/gpu/nvidia/kirari_backend_tensorrt.so"
+CUDA_MODULE="$BUILD/src/gpu/nvidia/kirari_backend_cuda.so"
 CUDA_CHECK=(--without-cuda)
 if [ "${KIRARI_WITH_CUDA:-OFF}" = ON ]; then
   [ -f "$CUDA_MODULE" ] || { echo "module CUDA absent : $CUDA_MODULE" >&2; exit 1; }
   cp "$CUDA_MODULE" "$STAGE/"
-  MODULES+=("$STAGE/kirari_backend_tensorrt.so")
+  MODULES+=("$STAGE/kirari_backend_cuda.so")
   CUDA_CHECK=()
 fi
 copy_deps "$STAGE/lib" "$STAGE/kirari" "${MODULES[@]}"

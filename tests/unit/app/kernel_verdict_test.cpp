@@ -56,7 +56,7 @@ TEST_CASE("Verdict : les octets d'un tenseur F16 et F32 font l'aller-retour", "[
 TEST_CASE("Verdict : gardé par clé, remplacé, perdu quand le modèle change", "[app][kernel_verdict]") {
   const std::filesystem::path dir = fresh_dir("cache");
   const std::filesystem::path model = dir / "span.onnx";
-  const std::filesystem::path module = dir / "libkirari_backend_tensorrt.so";
+  const std::filesystem::path module = dir / "libkirari_backend_cuda.so";
   std::ofstream(model) << "modele";
   std::ofstream(module) << "module";
   const KernelVerdictKey key{

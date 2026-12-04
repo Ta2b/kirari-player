@@ -58,6 +58,7 @@ DataPlaces settle_data(const std::filesystem::path& data, const PlayerPlace& pla
   // C18-05 : la purge précède toute construction de moteur, elle reste avant la fenêtre ; sa durée se dit
   // quand elle se voit, pour mesurer ce qu'elle coûte au lancement sur un disque lent.
   const auto tidy_from = std::chrono::steady_clock::now();
+  purge_tensorrt_packages(places.heavy, said);
   tidy_at_launch(data, places.cache / "engines",
                  [](const std::string& line) { log_channel("app")->info("{}", line); });
   if (const auto took = std::chrono::steady_clock::now() - tidy_from; took > std::chrono::milliseconds(100))

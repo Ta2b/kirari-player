@@ -40,7 +40,7 @@ find_package(spdlog 1.17 CONFIG REQUIRED)
 kirari_alias_dep(spdlog spdlog::spdlog)
 target_compile_definitions(kirari_dep_spdlog INTERFACE SPDLOG_USE_STD_FORMAT)
 
-# CUDA 13.5 (au moins ; la version exacte livrée est épinglée dans tools/release/versions.env), seulement avec KIRARI_WITH_CUDA (backend TensorRT et ses noyaux). Le runtime statique
+# CUDA 13.5 (au moins ; la version exacte livrée est épinglée dans tools/release/versions.env), seulement avec KIRARI_WITH_CUDA (module CUDA et ses noyaux). Le runtime statique
 # charge le pilote (libcuda) à l'exécution : sans pilote, un binaire démarre et refuse proprement.
 if(KIRARI_WITH_CUDA)
   find_package(CUDAToolkit 13.5 REQUIRED)

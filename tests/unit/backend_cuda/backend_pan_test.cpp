@@ -20,7 +20,7 @@ using namespace kirari::test;
 }  // namespace
 
 TEST_CASE("Backend TensorRT : warp avec le mouvement d'ensemble, contre la référence",
-          "[backend_tensorrt][cuda][pan]") {
+          "[backend_cuda][cuda][pan]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 64;
   constexpr int h = 48;

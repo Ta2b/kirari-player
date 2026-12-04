@@ -14,7 +14,7 @@ namespace {
 TEST_CASE("decoder_options : surfaces directes sous TensorRT seulement", "[app][decoder]") {
   GpuDevice render;
   render.uuid[0] = 7;
-  const media::DecoderOptions trt = decoder_options("tensorrt", render, nullptr);
+  const media::DecoderOptions trt = decoder_options("cuda", render, nullptr);
   // Le logiciel prend ce que NVDEC refuse : le backend envoie ses images (host_upload.h).
   CHECK(trt.attempts == std::vector<media::HwApi>{media::HwApi::Cuda, media::HwApi::Software});
   CHECK(trt.render_device == render.uuid);

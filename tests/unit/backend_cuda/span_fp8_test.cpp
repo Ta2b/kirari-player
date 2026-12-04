@@ -7,7 +7,7 @@
 // Une image d'anime en PPM (KIRARI_SPAN_FP8_IMAGE, hauteur et largeur que les noyaux prennent) remplace le
 // dessin synthétique et donne le PSNR et le SSIM de la sortie contre TensorRT FP16 :
 //   cmake -DKIRARI_SPAN_FP8_PACKAGE=.../xxx-fp8c-....span8 -DKIRARI_SPAN_FP8_MODEL=.../xxx.onnx ...
-//   kirari-gpu kirari_backend_tensorrt_tests "[.span_fp8]"
+//   kirari-gpu kirari_backend_cuda_tests "[.span_fp8]"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -145,7 +145,7 @@ double psnr(const std::vector<float>& a, const std::vector<float>& b) {
 }  // namespace
 
 TEST_CASE("Backend TensorRT : un paquet SPAN FP8 inutilisable est refusé par son nom, sans noyau lancé",
-          "[backend_tensorrt][cuda][span_fp8]") {
+          "[backend_cuda][cuda][span_fp8]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -183,7 +183,7 @@ TEST_CASE("Backend TensorRT : un paquet SPAN FP8 inutilisable est refusé par so
 }
 
 TEST_CASE("Backend TensorRT : le SPAN FP8 rejoué par graphe rend la même image que le lancement direct",
-          "[backend_tensorrt][cuda][span_fp8]") {
+          "[backend_cuda][cuda][span_fp8]") {
   // Étape 3.3 : premier lancement direct, deuxième capturé puis rejoué, troisième rejoué ; octet pour octet.
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
@@ -216,7 +216,7 @@ TEST_CASE("Backend TensorRT : le SPAN FP8 rejoué par graphe rend la même image
 }
 
 TEST_CASE("Backend TensorRT : le SPAN reprend un même masque avec un nouveau fond",
-          "[backend_tensorrt][cuda][span_fp8]") {
+          "[backend_cuda][cuda][span_fp8]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -266,7 +266,7 @@ TEST_CASE("Backend TensorRT : le SPAN reprend un même masque avec un nouveau fo
 }
 
 TEST_CASE("Backend TensorRT : le SPAN FP8 CUTLASS contre le SPAN FP16 de TensorRT",
-          "[.span_fp8][backend_tensorrt][cuda][span]") {
+          "[.span_fp8][backend_cuda][cuda][span]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const fs::path package(KIRARI_SPAN_FP8_PACKAGE), model(KIRARI_SPAN_FP8_MODEL);
   if (!fs::is_regular_file(package) || !fs::is_regular_file(model))

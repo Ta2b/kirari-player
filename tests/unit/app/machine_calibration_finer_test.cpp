@@ -61,7 +61,7 @@ TEST_CASE("C07-03 : la recommandation aux modèles de Qualité se relit et l'Aut
                        .gpu = "RTX 3080",
                        .display_height = 1440,
                        .models = finer_models(),
-                       .engine = "tensorrt"};
+                       .engine = "cuda"};
   const auto read = parse_calibration(format_calibration(c));
   REQUIRE(read);
   CHECK(read->chosen == finer);
@@ -98,7 +98,7 @@ TEST_CASE("C07-05 : le rejeu de justesse compte les pertes par image visée", "[
   int played = 0;
   const TrialPlayer play = [&](const ChainCandidate& chain, int,
                                bool) -> std::expected<BenchReading, kirari::Refusal> {
-    BenchReading reading{.gpu = "RTX 4070 Ti", .driver = "581", .engine = "tensorrt"};
+    BenchReading reading{.gpu = "RTX 4070 Ti", .driver = "581", .engine = "cuda"};
     reading.run = {.presents = 600, .lag_p95_us = 4000, .period_us = 16'667};
     const double fps = chain.rife ? 48.0 : 24.0;
     reading.interval_mean_us = static_cast<std::int64_t>(1e6 / fps);

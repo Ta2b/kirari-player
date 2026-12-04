@@ -392,8 +392,8 @@ SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoic
   // TensorRT (Turing et après, jugé au chargement), le SPAN natif sur les cartes de ses noyaux.
   const bool artcnn = !span_native_model(model.path);
   const bool native =
-      even_dimensions(work.width, work.height) && (artcnn ? caps.name == "tensorrt" : caps.span_fp16_cutlass);
-  if (!native && caps.name == "tensorrt")
+      even_dimensions(work.width, work.height) && (artcnn ? caps.name == "cuda" : caps.span_fp16_cutlass);
+  if (!native && caps.name == "cuda")
     log_channel("app")->info("SPAN natif : pas sur cette carte ou ce modèle, l'étage passe sans lui");
   // L'INT8 sous Vulkan seulement : le CUDA natif va déjà plus vite en FP16 (docs/moteurs.md).
   const bool int8 = caps.name == "vulkan" && caps.int8;
@@ -465,7 +465,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
     DrbaFusedUse* fused, bool* motion, bool image_elsewhere) {
   std::optional<DrbaModel> found = find_distil_drba(dirs, drba_half_flow(work_height));
   note_drba_fallback(found, work_height);
-  if ((init.trials & gpu::kRifeCudaDirect) != 0 && backend.capabilities().name == "tensorrt")
+  if ((init.trials & gpu::kRifeCudaDirect) != 0 && backend.capabilities().name == "cuda")
     return prepare_distil_cuda(p, init, backend, found, work_width, work_height, align, fused);
   if (!found) {
     std::string tried;

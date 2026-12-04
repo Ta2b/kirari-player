@@ -38,7 +38,7 @@ expect 1 "archive non construite mais présente" "aucun job de construction n'en
 # Une release complète : les archives Linux et Windows, chacune avec le lecteur, ses modèles, Vulkan et le module CUDA.
 public_stage() {  # dossier de lecteur, suffixe des modules
   mkdir -p "$1"
-  touch "$1/kirari_backend_vulkan.$2" "$1/kirari_backend_tensorrt.$2"
+  touch "$1/kirari_backend_vulkan.$2" "$1/kirari_backend_cuda.$2"
   if [ "$2" = dll ]; then touch "$1/spdlog.dll"; fi
   while IFS= read -r name; do
     case "$name" in ''|\#*) continue;; esac
@@ -63,9 +63,9 @@ touch stale_model_rel.stage/kirari-linux-x64/models/rife/rife_v4.26.onnx
 tar -C stale_model_rel.stage -czf stale_model_rel/kirari-linux-x64.tar.gz kirari-linux-x64
 expect 1 "release finale : modèle historique interdit" "rife_v4.26.onnx" "$R/check-release.sh" v1.0.0 stale_model_rel
 release_dir no_cuda_rel
-rm no_cuda_rel.stage/kirari-linux-x64/kirari_backend_tensorrt.so
+rm no_cuda_rel.stage/kirari-linux-x64/kirari_backend_cuda.so
 tar -C no_cuda_rel.stage -czf no_cuda_rel/kirari-linux-x64.tar.gz kirari-linux-x64
-expect 1 "release sans module CUDA refusée" "kirari_backend_tensorrt.so" "$R/check-release.sh" v1.0.0 no_cuda_rel
+expect 1 "release sans module CUDA refusée" "kirari_backend_cuda.so" "$R/check-release.sh" v1.0.0 no_cuda_rel
 release_dir nvidia_rel
 touch nvidia_rel.stage/kirari/cudart64_13.dll
 zip_stage nvidia_rel.stage/kirari nvidia_rel/kirari-windows-x64.zip

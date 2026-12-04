@@ -1,4 +1,4 @@
-#include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/backend.h"
 
 #include <algorithm>
 #include <bit>
@@ -310,7 +310,7 @@ void TensorRtBackend::log(BackendLogLevel level, std::string_view message) const
 
 BackendCaps TensorRtBackend::capabilities() const {
   return BackendCaps{
-      .name = "tensorrt",
+      .name = "cuda",
       .device_name = properties_.name,
       .driver_version = std::format("CUDA {}.{}", driver_version_ / 1000, driver_version_ % 1000 / 10),
       .needs_host_sync = false,

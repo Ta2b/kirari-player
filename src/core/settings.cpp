@@ -62,14 +62,8 @@ std::optional<std::vector<std::string>> strings(const toml::table& table, std::s
   return values;
 }
 
-// L'ancien choix CUDA natif direct devient TensorRT hybride. L'alias ne s'applique qu'aux
-// réglages locaux, jamais à un manifeste de paquet téléchargeable.
-std::optional<EngineId> settings_engine(std::string_view name) {
-  return name == "cuda" ? std::optional{EngineId::TensorRt} : parse_engine(name);
-}
-
 std::optional<EngineId> engine(const std::string& name, const std::string& where, const Reader& reader) {
-  const std::optional<EngineId> id = settings_engine(name);
+  const std::optional<EngineId> id = parse_engine(name);
   if (!id) reader.skip(std::format("{} = « {} »", where, name));
   return id;
 }
@@ -140,7 +134,7 @@ toml::array names_of(const std::vector<EngineId>& engines, const toml::array* on
   if (on_disk == nullptr) return names;
   for (const toml::node& item : *on_disk) {
     const std::optional<std::string> name = item.value_exact<std::string>();
-    if (!name || settings_engine(*name) || retired_engine(*name)) continue;
+    if (!name || parse_engine(*name) || retired_engine(*name)) continue;
     const bool known = std::ranges::any_of(
         names, [&](const toml::node& other) { return other.value_exact<std::string>() == name; });
     if (!known) names.push_back(*name);
@@ -241,7 +235,7 @@ std::expected<std::string, Refusal> format_settings(const Settings& settings,
     } else if (const std::optional<std::string> stored =
                    preferred.contains(kUsageNames[i]) ? preferred[kUsageNames[i]].value_exact<std::string>()
                                                       : std::nullopt;
-               !stored || settings_engine(*stored) || retired_engine(*stored)) {
+               !stored || parse_engine(*stored) || retired_engine(*stored)) {
       // Un moteur qu'une version plus récente a choisi (nom inconnu d'ici) reste dans le fichier.
       preferred.erase(kUsageNames[i]);
     }

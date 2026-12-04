@@ -340,6 +340,21 @@ TEST_CASE("mises à jour : les archives préparées d'avant la simple notificati
   fs::remove_all(root);
 }
 
+TEST_CASE("données : les paquets TensorRT d'avant le module CUDA livré se retirent", "[updater]") {
+  const fs::path root = fs::temp_directory_path() / "kirari-tensorrt-packages";
+  fs::remove_all(root);
+  write(root / "backends" / "tensorrt" / "11.5" / "kirari_backend_tensorrt.so", "module");
+  CHECK(purge_tensorrt_packages(root) == 1);
+  CHECK_FALSE(fs::exists(root / "backends"));
+  // Un autre contenu de backends reste, avec son dossier.
+  write(root / "backends" / "tensorrt" / "x", "x");
+  write(root / "backends" / "notes.txt", "à moi");
+  CHECK(purge_tensorrt_packages(root) == 1);
+  CHECK(fs::exists(root / "backends" / "notes.txt"));
+  CHECK(purge_tensorrt_packages(root) == 0);
+  fs::remove_all(root);
+}
+
 TEST_CASE("banc : les restes d'une calibration tuée et des clips d'avant se retirent (B36-09)", "[updater]") {
   const fs::path root = fs::temp_directory_path() / "kirari-bench-leftovers";
   fs::remove_all(root);

@@ -32,7 +32,7 @@ TEST_CASE("Moteurs : RTX 4070 Ti sous Windows", "[engines]") {
   CHECK(vulkan->preselected);
   CHECK(has(*vulkan, Badge::Compatibility));
 
-  const EngineOffer* trt = find(offers, EngineId::TensorRt);
+  const EngineOffer* trt = find(offers, EngineId::Cuda);
   REQUIRE(trt);
   CHECK(trt->preselected);
   CHECK(has(*trt, Badge::Recommended));
@@ -59,7 +59,7 @@ TEST_CASE("Moteurs : Mac, Vulkan seul recommandé", "[engines]") {
   SystemInfo system{.os = Os::MacOs, .gpus = {GpuInfo{.vendor = GpuVendor::Apple, .name = "M3"}}};
   auto offers = recommend_engines(system);
   CHECK(offers.size() == 1);
-  CHECK_FALSE(find(offers, EngineId::TensorRt));
+  CHECK_FALSE(find(offers, EngineId::Cuda));
   CHECK(has(*find(offers, EngineId::Vulkan), Badge::Recommended));
 }
 
@@ -80,7 +80,7 @@ TEST_CASE("Moteurs : une NVIDIA sans tensor cores (GTX) n'a ni TensorRT ni case 
                  .gpus = {GpuInfo{.vendor = GpuVendor::Nvidia, .name = "GTX 1080", .tensor_cores = false}}}};
   for (const SystemInfo& system : systems) {
     const auto offers = recommend_engines(system);
-    CHECK_FALSE(find(offers, EngineId::TensorRt));
+    CHECK_FALSE(find(offers, EngineId::Cuda));
     CHECK(offers.size() == 1);
     CHECK(has(*find(offers, EngineId::Vulkan), Badge::Recommended));
   }

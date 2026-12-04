@@ -93,7 +93,7 @@
     },
     {
       "name": "windows-release",
-      "displayName": "Windows, lecteur universel (Vulkan ; TensorRT si KIRARI_WITH_CUDA), vcpkg",
+      "displayName": "Windows, lecteur universel (Vulkan ; CUDA si KIRARI_WITH_CUDA), vcpkg",
       "inherits": "base",
       "condition": {
         "type": "equals",
@@ -111,7 +111,7 @@
     },
     {
       "name": "windows-rtx",
-      "displayName": "Windows, backend TensorRT (PC de référence) : windows-release plus CUDA, rien d'autre",
+      "displayName": "Windows, module CUDA (PC de référence) : windows-release plus CUDA, rien d'autre",
       "inherits": "windows-release",
       "cacheVariables": {
         "KIRARI_WITH_CUDA": "ON",
@@ -404,7 +404,7 @@
     },
     {
       "name": "windows-rtx",
-      "displayName": "Windows RTX : tous les tests, TensorRT compris (ce que le filtre de windows-release exclut)",
+      "displayName": "Windows RTX : tous les tests, CUDA compris (ce que le filtre de windows-release exclut)",
       "configurePreset": "windows-rtx",
       "output": {
         "outputOnFailure": true
@@ -541,7 +541,7 @@
       "name": "linux-release",
       "configurePreset": "linux-release",
       "output": {"outputOnFailure": true},
-      "filter": {"exclude": {"name": "^(backend_tensorrt|span_fp8_kernels): "}},
+      "filter": {"exclude": {"name": "^(backend_cuda|span_fp8_kernels): "}},
       "execution": {"noTestsAction": "error"}
     },
     {
@@ -566,7 +566,7 @@
       "output": {
         "outputOnFailure": true
       },
-      "filter": {"exclude": {"name": "^(backend_tensorrt|span_fp8_kernels): "}},
+      "filter": {"exclude": {"name": "^(backend_cuda|span_fp8_kernels): "}},
       "execution": {
         "noTestsAction": "error"
       }

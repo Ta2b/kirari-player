@@ -52,7 +52,7 @@ namespace {
 // Les préférés qui découlent des moteurs choisis : le plus rapide pour les réseaux.
 void prefer_chosen(core::Settings& settings) {
   const core::EngineId networks =
-      chosen(settings, core::EngineId::TensorRt) ? core::EngineId::TensorRt : core::EngineId::Vulkan;
+      chosen(settings, core::EngineId::Cuda) ? core::EngineId::Cuda : core::EngineId::Vulkan;
   const auto usage = [](core::Usage u) { return static_cast<std::size_t>(u); };
   settings.preferred[usage(core::Usage::Upscale)] = networks;
   settings.preferred[usage(core::Usage::Interpolate)] = networks;
@@ -125,7 +125,7 @@ FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const 
         row.usable = true;
         row.status = i18n::tr("bundled with the player");
         break;
-      case core::EngineId::TensorRt:
+      case core::EngineId::Cuda:
         row.usable = here.tensorrt;
         row.status = here.tensorrt ? i18n::tr("bundled with the player") : i18n::tr("not in this build");
         if (std::string problem = tensorrt_driver_problem(gpu); row.usable && !problem.empty()) {
@@ -158,7 +158,7 @@ core::Settings settings_after(const FirstRunView& view, core::Settings settings)
 
 PlaySettings within_engines(PlaySettings settings, const core::Settings& engines,
                             std::vector<std::string>& notes) {
-  const bool inference = chosen(engines, core::EngineId::TensorRt) || chosen(engines, core::EngineId::Vulkan);
+  const bool inference = chosen(engines, core::EngineId::Cuda) || chosen(engines, core::EngineId::Vulkan);
   // Anime4K ne demande aucun moteur de réseau (anime4k_choice.h) : son agrandissement reste.
   const bool shaders = anime4k_size(settings.model).has_value();
   if (!inference && ((settings.upscale && !shaders) || settings.rife_factor >= 2)) {
@@ -183,7 +183,7 @@ std::string_view engine_label(core::EngineId id) {
   switch (id) {
     case core::EngineId::Vulkan:
       return "Vulkan";
-    case core::EngineId::TensorRt:
+    case core::EngineId::Cuda:
       return "TensorRT";
   }
   return "?";

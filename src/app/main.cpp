@@ -691,9 +691,9 @@ int run_player(int argc, char** argv) {
       paths.backends.push_back(
           dir / (std::string("kirari_backend_") + std::string(backend) + std::string(kModuleSuffix)));
   };
-  beside("tensorrt");
-#ifdef KIRARI_BACKEND_TENSORRT
-  paths.backends.emplace_back(KIRARI_BACKEND_TENSORRT);
+  beside("cuda");
+#ifdef KIRARI_BACKEND_CUDA
+  paths.backends.emplace_back(KIRARI_BACKEND_CUDA);
 #endif
   beside("vulkan");
 #ifdef KIRARI_BACKEND_VULKAN

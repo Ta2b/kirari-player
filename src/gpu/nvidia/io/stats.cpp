@@ -9,7 +9,7 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/io/stats_kernels.h"
-#include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/backend.h"
 #include "kernels/ref/frame_stats.h"
 
 namespace kirari::gpu::cuda {

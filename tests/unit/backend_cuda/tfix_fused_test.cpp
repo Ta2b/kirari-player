@@ -290,7 +290,7 @@ void run_windows(const fs::path& model, bool half) {
 TEST_CASE(
     "TemporalFix Strong fusionné : graphe entier, fenêtres et adresses "
     "rotatives",
-    "[.tfix_fused][backend_tensorrt][cuda][parite]") {
+    "[.tfix_fused][backend_cuda][cuda][parite]") {
   const auto model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s3_v1_op18_fp16.onnx";
   if (!fs::is_regular_file(model)) SKIP("modèle TemporalFix Strong absent : " << core::to_utf8(model));
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");

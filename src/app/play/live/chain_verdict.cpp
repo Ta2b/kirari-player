@@ -66,7 +66,7 @@ std::expected<kernels::RgbImage, Refusal> reference_output(std::shared_ptr<Backe
 KernelCheck check_span_kernels(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
                                const PlaySettings& settings) {
   if (!p.options.kernel_check || !settings.kernel_check) return KernelCheck::Skipped;
-  if (c.backend_name != "tensorrt" || !c.engine || !c.model) return KernelCheck::Skipped;
+  if (c.backend_name != "cuda" || !c.engine || !c.model) return KernelCheck::Skipped;
   const auto log = log_channel("app");
   const gpu::BackendCaps caps = c.backend->capabilities();
   const KernelVerdictKey key{.card = caps.device_name,

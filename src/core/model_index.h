@@ -52,7 +52,7 @@ std::expected<std::string, Refusal> sha256_file(const std::filesystem::path& pat
 // --- Noms stables ---
 
 // Écrits dans les index, settings.toml et la ligne de commande.
-std::string_view engine_name(EngineId engine);  // « vulkan », « tensorrt », « metal »
+std::string_view engine_name(EngineId engine);  // « vulkan », « cuda », « metal »
 std::optional<EngineId> parse_engine(std::string_view name);
 // Un moteur retiré (« migraphx », « openvino », « directml », « rtx_video_sdk »…) : son nom est reconnu
 // dans un ancien fichier et écarté sans bruit (engines.h).
@@ -80,7 +80,7 @@ struct EnginePackage {
 // de la même plateforme (EnginePackage) apporte notre module ; ces fichiers se joignent à lui dans son
 // dossier de version.
 struct VendorFile {
-  EngineId engine = EngineId::TensorRt;
+  EngineId engine = EngineId::Cuda;
   Os platform = Os::Linux;
   std::string url;                // https : l'archive
   std::string name;               // nom du fichier installé (lettres, chiffres, « . », « _ », « - »)
@@ -113,7 +113,7 @@ inline constexpr Range<std::int64_t> kDownloadSize{1, 64LL << 30};  // 64 Gio au
 // publié par une release plus récente) est écartée seule, et les autres restent téléchargeables.
 // Refus : TOML illisible, version d'index inconnue, [[engine]] qui n'est pas un tableau.
 struct SkippedVendorFile {
-  EngineId engine = EngineId::TensorRt;
+  EngineId engine = EngineId::Cuda;
   std::optional<Os> platform;  // rien : la plateforme de l'entrée ne se lit pas, elle compte pour toutes
 };
 struct EngineIndex {

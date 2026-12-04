@@ -73,7 +73,7 @@ std::string ChainEngines::motion_label(const PlaySettings& settings) const {
   const std::string cadence = settings.rife_auto ? i18n::tr("Auto") : factor_text(factor_of(settings));
   if (use_drba()) {
     const std::string_view implementation =
-        settings.experimental.rife_cuda_direct && backend_name == "tensorrt" ? i18n::tr(" · Direct CUDA")
+        settings.experimental.rife_cuda_direct && backend_name == "cuda" ? i18n::tr(" · Direct CUDA")
         : drba_fused                                                         ? i18n::tr(" fused")
                                                                              : "";
     return std::format("DistilDRBA {}{}{} · ", cadence, implementation, reduced);
@@ -475,7 +475,7 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
                                             const PlaySettings& settings, InnerFallbacks& inner,
                                             const std::string& library) {
   const auto log = log_channel("app");
-  const bool direct = settings.experimental.rife_cuda_direct && c.backend_name == "tensorrt";
+  const bool direct = settings.experimental.rife_cuda_direct && c.backend_name == "cuda";
   const std::string drba_key = inner_key("drba", library, {}, c.work.width, c.work.height);
   if (!direct && inner.refused(ChainStage::Motion, drba_key) != nullptr) {
     log->info("DistilDRBA refusé plus tôt dans la séance : {}", c.rife_model ? "RIFE" : "sans interpolation");
@@ -516,7 +516,7 @@ void announce_backend(spdlog::logger& log, const gpu::Backend& backend, const Gp
            core::to_utf8(library.parent_path().filename()), core::to_utf8(library.filename()));
   note_report_fact("Backend",
                    std::format("{} sur {} · {}", caps.name, caps.device_name, caps.driver_version));
-  if (const std::string rebar = rebar_text(facts); caps.name != "tensorrt" && rebar.rfind("inactif", 0) == 0)
+  if (const std::string rebar = rebar_text(facts); caps.name != "cuda" && rebar.rfind("inactif", 0) == 0)
     log.warn("Resizable BAR inactif : activer Above 4G Decoding et Resizable BAR dans le BIOS");
 }
 

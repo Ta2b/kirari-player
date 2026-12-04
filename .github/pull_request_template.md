@@ -10,5 +10,4 @@
      « Sans effet sur l'image » se démontre aussi. -->
 
 ## Risques
-<!-- Ce qui peut casser, ce qui n'a pas été vérifié, l'empreinte du module TensorRT si src/core, src/gpu,
-     src/kernels ou src/prepare changent. -->
+<!-- Ce qui peut casser, ce qui n'a pas été vérifié ; pour src/gpu ou src/kernels, la mesure et la parité. -->

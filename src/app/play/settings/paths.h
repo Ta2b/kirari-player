@@ -27,10 +27,6 @@ inline std::filesystem::path derived_models(const PlayerPaths& p) {
 inline std::filesystem::path luts(const PlayerPaths& p) {
   return data_root(p) / "luts";
 }
-// Le dossier d'installation des moteurs téléchargés, quand le réglage est vide.
-inline std::filesystem::path backends_install(const PlayerPaths& p) {
-  return data_root(p) / "backends";
-}
 // Le cache des shaders de libplacebo et celui de la pré-analyse des plans.
 inline std::filesystem::path shader_cache(const PlayerPaths& p) {
   return cache_root(p) / "shaders.cache";
