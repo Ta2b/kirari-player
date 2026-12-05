@@ -435,7 +435,23 @@ Done VkContext::run_once(const std::function<void(VkCommandBuffer)>& record) {
                                        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
   if (auto ok = check(device_fn_.vkBeginCommandBuffer(once.buffer, &begin), "vkBeginCommandBuffer"); !ok)
     return ok;
+  // Les barrières sont ici et pas chez les appelants : à l'entrée, tout ce que le GPU a écrit avant (et une
+  // plage de l'allocateur réutilisée) est vu par la copie ; à la sortie, ce qu'elle écrit est vu par l'hôte
+  // (l'attente du sémaphore ne rend pas visible à l'hôte, spécification Vulkan, « Fences ») et par le travail
+  // suivant. Hors lecture, une barrière globale ne coûte rien.
+  const VkMemoryBarrier enter{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+                              .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT,
+                              .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
+  device_fn_.vkCmdPipelineBarrier(once.buffer, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                  VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &enter, 0, nullptr, 0, nullptr);
   record(once.buffer);
+  const VkMemoryBarrier leave{
+      .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+      .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT,
+      .dstAccessMask = VK_ACCESS_HOST_READ_BIT | VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
+  device_fn_.vkCmdPipelineBarrier(once.buffer, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                  VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1,
+                                  &leave, 0, nullptr, 0, nullptr);
   if (auto ok = check(device_fn_.vkEndCommandBuffer(once.buffer), "vkEndCommandBuffer"); !ok) return ok;
 
   const std::uint64_t value = ++once_count_;
