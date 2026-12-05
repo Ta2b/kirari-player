@@ -543,9 +543,10 @@ jobs:
         shell: pwsh
         run: |
           $env:VCPKG_ROOT = $env:KIRARI_VCPKG
-          # Sous Windows comme sous Linux, la release lie le backend avec les noyaux CUTLASS du SPAN FP8.
+          # Les options de package-windows.ps1 : le module livré porte les noyaux SPAN FP16 natifs (le chemin
+          # rapide de SPAN), avec le FP8 CUTLASS encore construit.
           cmake --preset windows-rtx "-DKIRARI_CUDA_ARCHITECTURES=89-real" `
-            -DKIRARI_WITH_SPAN_FP8=ON -DKIRARI_WITH_SPAN_FP16=OFF `
+            -DKIRARI_WITH_SPAN_FP8=ON -DKIRARI_WITH_SPAN_FP16=ON `
             "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$env:KIRARI_VCPKG_BUILDTREES" `
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
             -DCMAKE_CUDA_COMPILER_LAUNCHER=sccache `
@@ -570,7 +571,7 @@ jobs:
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
         run: |
-          # Réutiliser les objets du backend livré et compiler aussi les noyaux SPAN FP16 natifs (pas encore livrés).
+          # Réutiliser les objets du backend livré et construire aussi les tests du module.
           $env:VCPKG_ROOT = $env:KIRARI_VCPKG
           cmake --preset windows-rtx -DKIRARI_WITH_SPAN_FP8=ON -DKIRARI_WITH_SPAN_FP16=ON
           if ($LASTEXITCODE -ne 0) { throw "configuration avec CUTLASS" }

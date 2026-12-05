@@ -32,7 +32,8 @@ else()
 endif()
 option(KIRARI_WITH_SPAN_FP8 "Construire les noyaux CUTLASS du SPAN entier en FP8 (sm 8.9)" ${kirari_span_fp8_default})
 # AUTO suit le choix FP8 à chaque configuration, y compris lorsque la CI le reconfigure dans le même build.
-# ON et OFF permettent d'isoler le FP16 natif et le FP8. Le paquet Windows prend le FP8 seul (FP16 à OFF).
+# ON et OFF permettent d'isoler le FP16 natif et le FP8. Le paquet Windows demande les deux (package-windows.ps1),
+# comme la tâche windows-cuda de ci.yml.
 set(KIRARI_WITH_SPAN_FP16 AUTO CACHE STRING "Noyaux SPAN FP16 natifs : AUTO, ON ou OFF")
 set_property(CACHE KIRARI_WITH_SPAN_FP16 PROPERTY STRINGS AUTO ON OFF)
 if(KIRARI_WITH_SPAN_FP16 STREQUAL "AUTO")
