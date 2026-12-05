@@ -188,7 +188,8 @@ class VkContext {
   std::uint64_t host_waits() const { return host_waits_; }
 
   // Enregistre, soumet et attend sur l'hôte un command buffer jetable : envoi et lecture hôte,
-  // transitions d'images à la création. Compte une attente hôte.
+  // transitions d'images à la création. Compte une attente hôte. Entoure record de deux barrières globales :
+  // l'appelant n'en pose que pour changer la disposition d'une image.
   Done run_once(const std::function<void(VkCommandBuffer)>& record);
 
   // Fin de vie d'une ressource que le GPU lit peut-être encore (tenseur, enregistrement) :
