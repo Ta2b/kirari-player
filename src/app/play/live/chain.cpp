@@ -668,10 +668,10 @@ void log_summary(const Session& session) {
       "dessein (coupes, dessins tenus), {} jetées au seek, {} sans sous-titres en attente ; "
       "temps par image médian {} (σ {}), p95 {} ; retard p95 {} ; composition médiane {}",
       stats.new_frames, stats.presents, stats.dropped, stats.missing, stats.uninterpolated, stats.stale,
-      stats.subtitle_gaps, format_ms(stats.frame_interval.median()),
-      format_ms(static_cast<std::int64_t>(stats.frame_interval.stddev())),
-      format_ms(stats.frame_interval.percentile(95)), format_ms(stats.lag.percentile(95)),
-      format_ms(stats.render.median()));
+      stats.subtitle_gaps, format_ms(stats.all_interval.median()),
+      format_ms(static_cast<std::int64_t>(stats.all_interval.stddev())),
+      format_ms(stats.all_interval.percentile(95)), format_ms(stats.all_lag.percentile(95)),
+      format_ms(stats.all_render.median()));
   if (stats.ui_wait.count() > 0)
     log_channel("app")->info("interface : changement présenté en {} (médiane), p95 {}, au pire {}",
                              format_ms(stats.ui_wait.median()), format_ms(stats.ui_wait.percentile(95)),
