@@ -178,7 +178,7 @@ void UpscaleStage::log_interpolation() const {
   if (early_.passes > 0)
     log_channel("gpu")->info("RIFE : {} passes enfilées à l'arrivée de {} paires, sans attendre leur slot",
                              early_.passes, early_.pairs);
-  if (setup_.span_b_ahead)
+  if (setup_.span_b_ahead || setup_.span_early)
     log_channel("gpu")->info(
         "SPAN B : {} lancés avant le premier slot, {} parvenus à une soumission d'écriture, "
         "{:.1f} ms d'avance hôte cumulée jusqu'à cette soumission",

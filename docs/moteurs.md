@@ -69,6 +69,17 @@ RIFE 4.25 10,9 ms la paire (natif 3,8 ms) ; fenêtre TemporalFix pleine taille 1
 convolutions passaient encore par TensorRT). Jamais essayé sur une vraie carte AMD ou Intel. Le chantier
 « Vulkan au niveau du natif » est le point 3 du plan (`a-faire-1-0.md`).
 
+## Essais de l'ordonnancement
+
+Une ligne par essai, au registre `src/app/play/player/trial_options.h` ; mêmes images au bit près, seul l'ordre
+sur l'appareil change. Sans `--lanes`, toute la chaîne passe par une seule file CUDA.
+
+- `--span-early` (31 décembre 2026) : SPAN de b part à l'arrivée de la paire, avant ce que la suivante enfile
+  (sous DistilDRBA, la fenêtre de TemporalFix de c, 8,7 ms) ; le grade avant le warp suit sur la voie du warp.
+  Sur une voie, SPAN part seulement pendant l'attente d'un emplacement.
+- `--interpolate-first` (31 décembre 2026, CUDA) : la file de l'interpolation devant celle de
+  l'agrandissement, puisque le warp après SPAN sort six images sur sept ; sans effet sans `--lanes`.
+
 ## Livraison
 
 Le module CUDA est dans l'archive Linux et Windows (`package-linux.sh`, `package-windows.ps1`), à côté de

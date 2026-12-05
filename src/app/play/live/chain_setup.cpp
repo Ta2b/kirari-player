@@ -134,6 +134,8 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .rife_encode_all = rife_encode_all,
       .rife_at_slot = rife_at_slot,
       .span_b_ahead = span_b_ahead && clock != nullptr,
+      .measure_lane = measure_lane,
+      .span_early = span_early && clock != nullptr,
       .live = std::move(live),
       .clock = clock,
       .source_width = width,
@@ -323,6 +325,8 @@ void take_trials(ChainEngines& c, const PlayOptions& o) {
   c.rife_encode_all = o.rife_encode_all;
   c.rife_at_slot = o.rife_at_slot;
   c.span_b_ahead = o.span_b_ahead;
+  c.measure_lane = o.measure_lane;
+  c.span_early = o.span_early;
   c.skip_held = o.skip_held;
   c.span_reuse = o.span_reuse;
   c.span_tiles = o.span_tiles || o.span_tiles_check;  // le contrôle n'a rien à voir sans tuiles

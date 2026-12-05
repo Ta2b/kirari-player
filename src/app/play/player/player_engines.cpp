@@ -563,6 +563,7 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
                     (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
                     (p.options.vk_autotune ? gpu::kTrialVkAutotune : 0U) |
                     (p.options.vk_int8_dot4 ? gpu::kTrialVkInt8Dot4 : 0U) |
+                    (p.options.interpolate_first ? gpu::kTrialInterpolateFirst : 0U) |
                     (settings.fast_precision ? 0U : gpu::kStrictPrecision)};
 }
 

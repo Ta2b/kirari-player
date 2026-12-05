@@ -165,6 +165,9 @@ struct PlayOptions {
   // --lanes : les trois voies (agrandissement, interpolation, mesure) au lieu d'une seule, le défaut
   // (chain_setup.cpp).
   bool lanes = false;
+  // --interpolate-first (essai, avec --lanes) : la voie de l'interpolation passe devant celle de
+  // l'agrandissement (gpu::kTrialInterpolateFirst).
+  bool interpolate_first = false;
   // --rife-warm (essai, P6.15) : la passe du milieu d'une paire calme reprend les blocs grossiers de RIFE de
   // la paire précédente (RIFE fusionné sous Vulkan) ; UpscaleSetup::rife_warm.
   bool rife_warm = false;
@@ -177,6 +180,12 @@ struct PlayOptions {
   bool rife_at_slot = false;
   // --span-b-ahead : enfile le SPAN de la source B quand le premier slot de la paire manque.
   bool span_b_ahead = false;
+  // --measure-lane (essai) : les mesures de la paire relues par l'hôte sur la voie de mesure, même à une
+  // seule voie ; mêmes scores, l'attente ne couvre plus la queue de la file (UpscaleSetup::measure_lane).
+  bool measure_lane = false;
+  // --span-early (essai) : SPAN de b enfilé à l'arrivée de la paire, avant ce que la suivante enfile
+  // (TemporalFix de c sous DistilDRBA) ; avec --lanes, le grade avant le warp part sur la voie du warp.
+  bool span_early = false;
   // En lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3 à 4.5) : par
   // défaut (docs/interpolation.md) ; --no-skip-held, en secours, l'écrit.
   bool skip_held = true;

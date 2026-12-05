@@ -207,6 +207,10 @@ inline constexpr std::uint32_t kReferenceKernels = 1U << 24U;
 // (device/family.h, int8_dot4_graphs_allowed). Fermé par défaut tant qu'aucune de ces cartes n'est mesurée.
 // Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkInt8Dot4 = 1U << 25U;
+// --interpolate-first (essai) : la file de l'interpolation passe devant celle de l'agrandissement
+// (gpu::lane_rank), pour une chaîne dont le warp suit SPAN. Même calcul, autre ordre sur l'appareil ; sans
+// effet sur une seule voie. Lu par le backend CUDA ; sans effet ailleurs.
+inline constexpr std::uint32_t kTrialInterpolateFirst = 1U << 26U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,

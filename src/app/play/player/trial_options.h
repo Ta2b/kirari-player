@@ -33,6 +33,7 @@ inline constexpr TrialOption kTrialOptions[]{
     // TemporalFix : sa migration ouvre la série (ADR 0017, étape 3).
     // SPAN.
     {"--span-b-ahead",           Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
+    {"--span-early",             Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
     {"--no-span-reuse",          Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--no-span-tiles",          Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--span-tiles-check",       Trial::Outil,   "",           "docs/moteurs.md"},
@@ -47,6 +48,8 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--no-gmfss-feature-reuse", Trial::Secours, "2027-01-05", "docs/moteurs.md"},
     // L'ordonnancement et l'anneau (ADR 0017 : voies, réserve).
     {"--lanes",                  Trial::Essai,   "2026-12-22", "docs/adr/0017-runtime-et-arborescence.md"},
+    {"--measure-lane",           Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
+    {"--interpolate-first",      Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
     {"--ring-rgb10a2",           Trial::Essai,   "2027-01-15", "docs/decisions.md"},
     {"--no-ring-rgb10a2",        Trial::Essai,   "2027-01-15", "docs/decisions.md"},
     {"--no-skip-held",           Trial::Secours, "2027-01-31", "docs/interpolation.md"},

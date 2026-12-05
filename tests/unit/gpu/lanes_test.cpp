@@ -41,6 +41,18 @@ TEST_CASE("Voies : la mesure d'abord, puis l'agrandissement, puis l'interpolatio
   CHECK(lane_priority(Lane::Interpolate, 0, 0) == 0);
 }
 
+TEST_CASE("Voies : --interpolate-first, l'interpolation devant l'agrandissement", "[gpu][lanes]") {
+  CHECK(lane_priority(Lane::Measure, 0, -5, true) == -5);
+  CHECK(lane_priority(Lane::Interpolate, 0, -5, true) == -4);
+  CHECK(lane_priority(Lane::Upscale, 0, -5, true) == -3);
+  // La paire de GMFSS reste en bas.
+  CHECK(lane_priority(Lane::Pair, 0, -5, true) == -3);
+  // Deux niveaux : la mesure et l'interpolation en haut, l'agrandissement en dessous.
+  CHECK(lane_priority(Lane::Measure, 0, -1, true) == -1);
+  CHECK(lane_priority(Lane::Interpolate, 0, -1, true) == -1);
+  CHECK(lane_priority(Lane::Upscale, 0, -1, true) == 0);
+}
+
 }  // namespace
 
 TEST_CASE("Voies : sur une même voie, l'ordre de la file suffit", "[gpu][lanes]") {
