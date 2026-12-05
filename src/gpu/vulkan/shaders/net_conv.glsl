@@ -8,9 +8,9 @@
 // registres : l'autotuner tranche. Les poids sont rangés par l'hôte en [groupe × bloc][kh][kw][cin][4 × QUADS]
 // (net/weights.cpp), lus en vec4 identiques pour tout le groupe de travail.
 // Variante « _f16 » : tenseurs float16 permis, calcul en float. Variante « _f16p » (KIRARI_CONV_PACKED,
-// fp16 de calcul) : poids float16, produits en f16vec4 sommés par paquets de 16 canaux (8, une lecture
-// uvec4, sur le chemin VEC), puis ajoutés en float. Une entrée float16 en Nhwc16 sans groupes (VEC) se lit
-// par uvec4, huit canaux d'un pixel par lecture. IN_Q et OUT_Q : arrondi de l'entrée et du résultat
+// fp16 de calcul) : poids float16, produits en f16vec4 sommés par paquets de FLUSH canaux (16 par défaut, 8
+// par uvec4 lu dans le chemin VEC), puis ajoutés en float. Une entrée float16 en Nhwc16 sans groupes (VEC) se
+// lit par uvec4, huit canaux d'un pixel par lecture. IN_Q et OUT_Q : arrondi de l'entrée et du résultat
 // (ConvAttrs::in_quant et out_quant ; > 0 grille INT8 de cette échelle, net_quant).
 // Sortie float16 en Nhwc16 (WIDE) : un quad par écriture de 8 octets, deux quads voisins par une de 16 en fp16
 // empaqueté (les lignes des épilogues CUDA) ; même conversion que to_half, donc les mêmes bits.
@@ -19,6 +19,7 @@
 #include "net_activation.glsl"
 #ifdef KIRARI_CONV_PACKED
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_control_flow_attributes : require
 #endif
 
 layout(local_size_x_id = 31) in;
@@ -40,6 +41,13 @@ layout(std430, binding = 0) readonly buffer SourceV { uvec4 v[]; } src_v;
 const bool VEC = TX == 1u && LX == 1u && GROUPS == 1u;
 #endif
 #ifdef KIRARI_CONV_PACKED
+// Canaux d'entrée sommés en float16 entre deux vidages vers le float (essai KIRARI_AB_VK_F16P_FLUSH,
+// Target::f16p_flush : 16, 32 ou 64). 0 : le vidage d'avant l'essai, à chaque uvec4 lu dans le chemin VEC
+// (8 canaux), tous les 16 ailleurs. Chaque vidage coûte une conversion, un plafond et une addition par somme : 43 % des instructions de
+// la boucle sur RDNA 2 à 8 canaux (ACO, navi24).
+layout(constant_id = 38) const uint FLUSH = 0;
+const uint VEC_FLUSH = FLUSH == 0u ? 1u : FLUSH / 8u;  // uvec4 lus entre deux vidages
+const uint SCALAR_FLUSH = FLUSH == 0u ? 16u : FLUSH;
 layout(std430, binding = 1) readonly buffer Weights { f16vec4 w[]; } weights;
 #else
 layout(std430, binding = 1) readonly buffer Weights { vec4 w[]; } weights;
@@ -130,17 +138,18 @@ void main() {
           base[p] = inside[p] ? (((n * HIN + uint(iy)) * WIN + uint(ix[p])) * CXP) / 8u : 0u;
         uint full = CING / 8u;
         uint c8_hi = min(full, c_hi / 8u);
-        for (uint c8 = c_lo / 8u; c8 < c8_hi; ++c8) {
+#ifdef KIRARI_CONV_PACKED
+        // Vidage tous les VEC_FLUSH uvec4 et au dernier : la condition se plie à la spécialisation une fois la
+        // boucle déroulée (sans [[unroll]], ACO la garde en boucle dès que le vidage n'est plus à chaque tour).
+        const uint c8_lo = c_lo / 8u;
+        f16vec4 part[PIX * QUADS];
+        for (uint a = 0u; a < PIX * QUADS; ++a) part[a] = f16vec4(0.0);
+        [[unroll]] for (uint c8 = c8_lo; c8 < c8_hi; ++c8) {
           uvec4 packed[PIX];
           for (uint p = 0u; p < PIX; ++p) packed[p] = inside[p] ? src_v.v[base[p] + c8] : uvec4(0u);
-#ifdef KIRARI_CONV_PACKED
-          f16vec4 part[PIX * QUADS];
-          for (uint a = 0u; a < PIX * QUADS; ++a) part[a] = f16vec4(0.0);
-#endif
           for (uint h = 0u; h < 4u; ++h) {
             uint ci = c8 * 8u + 2u * h;
             for (uint q = 0u; q < QUADS; ++q) {
-#ifdef KIRARI_CONV_PACKED
               f16vec4 w0 = weights.w[row + ci * QUADS + q];
               f16vec4 w1 = weights.w[row + (ci + 1u) * QUADS + q];
               for (uint p = 0u; p < PIX; ++p) {
@@ -149,7 +158,22 @@ void main() {
                 part[p * QUADS + q] += xv.x * w0;
                 part[p * QUADS + q] += xv.y * w1;
               }
+            }
+          }
+          if ((c8 + 1u - c8_lo) % VEC_FLUSH == 0u || c8 + 1u == c8_hi) {
+            for (uint a = 0u; a < PIX * QUADS; ++a) {
+              acc[a] += clamp(vec4(part[a]), vec4(-60000.0), vec4(60000.0));
+              part[a] = f16vec4(0.0);
+            }
+          }
+        }
 #else
+        for (uint c8 = c_lo / 8u; c8 < c8_hi; ++c8) {
+          uvec4 packed[PIX];
+          for (uint p = 0u; p < PIX; ++p) packed[p] = inside[p] ? src_v.v[base[p] + c8] : uvec4(0u);
+          for (uint h = 0u; h < 4u; ++h) {
+            uint ci = c8 * 8u + 2u * h;
+            for (uint q = 0u; q < QUADS; ++q) {
               vec4 w0 = weights.w[row + ci * QUADS + q];
               vec4 w1 = weights.w[row + (ci + 1u) * QUADS + q];
               for (uint p = 0u; p < PIX; ++p) {
@@ -158,13 +182,10 @@ void main() {
                 acc[p * QUADS + q] += xv.x * w0;
                 acc[p * QUADS + q] += xv.y * w1;
               }
-#endif
             }
           }
-#ifdef KIRARI_CONV_PACKED
-          for (uint a = 0u; a < PIX * QUADS; ++a) acc[a] += clamp(vec4(part[a]), vec4(-60000.0), vec4(60000.0));
-#endif
         }
+#endif
         for (uint ci = max(full * 8u, c_lo); ci < c_hi; ++ci) {
           float xv[PIX];
           for (uint p = 0u; p < PIX; ++p)
@@ -178,10 +199,10 @@ void main() {
       }
 #endif
 #ifdef KIRARI_CONV_PACKED
-      for (uint c0 = c_lo; c0 < c_hi; c0 += 16u) {
+      for (uint c0 = c_lo; c0 < c_hi; c0 += SCALAR_FLUSH) {
         f16vec4 part[PIX * QUADS];
         for (uint a = 0u; a < PIX * QUADS; ++a) part[a] = f16vec4(0.0);
-        uint c1 = min(c0 + 16u, c_hi);
+        uint c1 = min(c0 + SCALAR_FLUSH, c_hi);
         for (uint ci = c0; ci < c1; ++ci) {
           float16_t xv[PIX];
           for (uint p = 0u; p < PIX; ++p) {

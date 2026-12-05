@@ -45,7 +45,8 @@ struct MatrixShape {
 
 // Les candidats de la variante, dans l'ordre : sommes en float, B partagée, sommes en float16 ; tuiles à
 // halo ; épilogue en registres ; canaux découpés sur la grille ; les mêmes aux poids par tuiles ; découpe de
-// K. Tous derrière le premier, que l'autotuner seul départage.
+// K. Tous derrière le premier, que l'autotuner seul départage. Avec Target::weights_columns, pas de jumeaux
+// aux poids par tuiles : chaque candidat lit déjà ses poids par tuiles, en colonnes.
 void add_matrix_candidates(const Target& target, const MatrixShape& shape, std::vector<KernelChoice>& out);
 
 // Tuiles de 16 canaux de sortie.
@@ -68,5 +69,13 @@ std::vector<std::uint32_t> matrix_reduce_constants(std::span<const std::uint32_t
 
 // Le module du noyau : net_conv_coopmat_f16 ou _acc16, « _tb » aux poids par tuiles.
 std::string_view matrix_shader(bool acc16, bool tiled_b);
+
+// La matrice B d'une Conv en float16 (net/weights.h) : en colonnes avec Target::weights_columns, sinon par
+// tuiles (tiled) ou en lignes.
+std::vector<std::byte> matrix_b_blob(const lower::Tensor& w, std::uint32_t cin_padded,
+                                     std::uint32_t cout_padded, bool tiled, const Target& target);
+// B_COLS, la constante qui suit les dernières de coopmat et de cN_wino, ajoutée seulement avec
+// Target::weights_columns : sans l'essai, le programme d'avant reste le même.
+void add_b_columns(std::vector<std::uint32_t>& constants, const Target& target);
 
 }  // namespace kirari::gpu::vk::net::detail

@@ -45,7 +45,10 @@ std::uint32_t cn_wino_shared_bytes(std::uint32_t channels, std::uint32_t pairs);
 std::optional<std::uint32_t> cn_wino_eligible(const lower::Graph& graph, const lower::Node& node,
                                               const Target& target);
 
-// Les candidats, ajoutés à out : tuning {paires de lignes, parts des canaux de sortie}.
+// Les candidats, ajoutés à out : tuning {paires de lignes, parts des canaux de sortie}. Là où chaque somme
+// float16 d'une tuile prend un registre de 32 bits (Target::matrix_f16_sums_wide, RDNA 3), pas plus de deux
+// tuiles de 16 canaux de sortie par sous-groupe : à trois et quatre (48 et 64 canaux en une part), ACO
+// déverse 211 et 1 116 VGPR sur gfx1152 (porte fondue, Mesa 25.2.8, appareil RADV nul).
 void add_cn_wino_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                             std::vector<KernelChoice>& out);
 
@@ -59,7 +62,9 @@ std::optional<std::size_t> cn_wino_gate(const lower::Graph& graph, std::size_t n
 
 // Poids transformés, en float16 : pour chaque colonne de prise dx et chaque point p (g0, (g0 + g1 + g2) / 2,
 // (g0 − g1 + g2) / 2, g2, gi la prise de la ligne i), la matrice C × C (canal d'entrée, canal de sortie)
-// rangée en tuiles 16 × 16 : [dx × 4 + p][entrée / 16][sortie / 16][16][16]. C : w.dims[0], égal à w.dims[1].
-std::vector<std::byte> cn_wino_weights(const lower::Tensor& w);
+// rangée en tuiles 16 × 16 : [dx × 4 + p][entrée / 16][sortie / 16][16][16], chaque tuile en lignes (entrée,
+// sortie), ou en colonnes (sortie, entrée) avec columns (B_COLS, essai --vk-weights-columns). C : w.dims[0],
+// égal à w.dims[1].
+std::vector<std::byte> cn_wino_weights(const lower::Tensor& w, bool columns = false);
 
 }  // namespace kirari::gpu::vk::net::detail

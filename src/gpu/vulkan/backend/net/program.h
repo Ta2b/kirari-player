@@ -81,6 +81,18 @@ struct Target {
   // Essai --vk-float-twins (net/conv_float_twins.h) : les réglages du fp16 empaqueté (pixels, sous-groupe,
   // découpe de K) proposés aussi en sommes float, que la porte stricte garde.
   bool float_twins = false;
+  // Essai --vk-weights-columns : les poids des variantes coopmat et cN_wino rangés en colonnes dans chaque
+  // tuile de 16 × 16 (net/weights.h, matrix_weights_columns), lus ainsi (B_COLS) ; posé seulement sur les
+  // familles dont chaque voie lit une colonne de B (device/family.h, matrix_b_columns_suited).
+  bool weights_columns = false;
+  // Sommes float16 d'une tuile 16 × 16 rangées une par registre de 32 bits (WMMA de RDNA 3 en wave32 : 8 VGPR
+  // par tuile, contre 4 sur RDNA 4) : les réglages cN_wino à plus de deux tuiles de sortie par sous-groupe y
+  // déversent leurs registres (net/conv_cn_wino.h).
+  bool matrix_f16_sums_wide = false;
+  // Essai KIRARI_AB_VK_F16P_FLUSH : canaux d'entrée sommés en float16 avant chaque vidage vers le float dans
+  // le noyau direct en fp16 empaqueté (net_conv.glsl, FLUSH) ; 0 : le vidage d'avant (8 canaux par uvec4 lu,
+  // 16 sinon).
+  std::uint32_t f16p_flush = 0;
   std::uint32_t subgroup_size = 0;
   // Tailles de sous-groupe qu'un dispatch peut exiger ; 0 : aucune (le pilote choisit).
   std::uint32_t subgroup_min = 0;

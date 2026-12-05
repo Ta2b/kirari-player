@@ -295,6 +295,12 @@ TEST_CASE("SPAN ne double jamais au-delà de la 4K : la source est réduite avan
   }
 }
 
+// L'essai Vulkan des poids en colonnes : éteint par défaut.
+TEST_CASE("kirari play : --vk-weights-columns", "[app][options]") {
+  CHECK_FALSE(parse({"a.mkv"})->vk_weights_columns);
+  CHECK(parse({"a.mkv", "--vk-weights-columns"})->vk_weights_columns);
+}
+
 TEST_CASE("kirari play : RIFE ×3 par défaut, --rife et --rife-model", "[app][options]") {
   CHECK(parse({"a.mkv"})->rife_factor == kDefaultRifeFactor);
   CHECK(parse({"a.mkv", "--rife=4"})->rife_factor == 4);

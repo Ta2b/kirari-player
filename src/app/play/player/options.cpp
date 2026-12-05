@@ -177,6 +177,7 @@ constexpr Flag kFlags[]{
     {"--vk-autotune", &PlayOptions::vk_autotune, true},
     {"--vk-int8-dot4", &PlayOptions::vk_int8_dot4, true},
     {"--vk-float-twins", &PlayOptions::vk_float_twins, true},
+    {"--vk-weights-columns", &PlayOptions::vk_weights_columns, true},
     {"--rife-warm", &PlayOptions::rife_warm, true},
     {"--rife-encode-all", &PlayOptions::rife_encode_all, true},
     {"--rife-at-slot", &PlayOptions::rife_at_slot, true},
