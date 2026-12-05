@@ -15,6 +15,7 @@
 
 extern "C" {
 #include <libavcodec/packet.h>
+#include <libavutil/frame.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_vulkan.h>
 #include <libavutil/mastering_display_metadata.h>
@@ -186,13 +187,16 @@ std::string describe(const std::vector<EncoderOption>& options) {
 }
 
 // HDR10 : l'affichage de mastering (ST 2086) et les niveaux de lumière de la source, joints au
-// flux pour que le lecteur du fichier exporté ne perde pas le réglage de l'écran.
+// flux pour que le lecteur du fichier exporté ne perde pas le réglage de l'écran. L'entrée d'un encodeur
+// est decoded_side_data (avcodec.h : « may be set by user before calling avcodec_open2() for encoder
+// configuration ») ; coded_side_data est sa sortie, que NVENC et SVT-AV1 ne lisent pas. FFmpeg la recopie
+// dans coded_side_data à l'ouverture, d'où le conteneur la reçoit.
 void hdr_side_data(AVCodecContext& c, const HdrMetadata& hdr) {
   const auto rational = [](float value) { return av_d2q(static_cast<double>(value), 1'000'000); };
   if (hdr.max_luminance > 0.0F) {
-    AVPacketSideData* side = av_packet_side_data_new(&c.coded_side_data, &c.nb_coded_side_data,
-                                                     AV_PKT_DATA_MASTERING_DISPLAY_METADATA,
-                                                     sizeof(AVMasteringDisplayMetadata), 0);
+    AVFrameSideData* side = av_frame_side_data_new(&c.decoded_side_data, &c.nb_decoded_side_data,
+                                                   AV_FRAME_DATA_MASTERING_DISPLAY_METADATA,
+                                                   sizeof(AVMasteringDisplayMetadata), 0);
     if (side != nullptr) {
       auto* mastering = reinterpret_cast<AVMasteringDisplayMetadata*>(side->data);
       for (std::size_t i = 0; i < 3; ++i) {
@@ -209,9 +213,9 @@ void hdr_side_data(AVCodecContext& c, const HdrMetadata& hdr) {
     }
   }
   if (hdr.max_cll > 0.0F || hdr.max_fall > 0.0F) {
-    AVPacketSideData* side =
-        av_packet_side_data_new(&c.coded_side_data, &c.nb_coded_side_data, AV_PKT_DATA_CONTENT_LIGHT_LEVEL,
-                                sizeof(AVContentLightMetadata), 0);
+    AVFrameSideData* side =
+        av_frame_side_data_new(&c.decoded_side_data, &c.nb_decoded_side_data,
+                               AV_FRAME_DATA_CONTENT_LIGHT_LEVEL, sizeof(AVContentLightMetadata), 0);
     if (side != nullptr) {
       auto* light = reinterpret_cast<AVContentLightMetadata*>(side->data);
       light->MaxCLL = static_cast<unsigned>(std::lround(hdr.max_cll));
