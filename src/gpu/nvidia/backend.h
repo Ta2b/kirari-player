@@ -308,8 +308,11 @@ class CudaBackend final : public Backend, public KernelOps {
   };
   std::expected<void, Refusal> warp(const Tensor& a, const Tensor& b, const Motion& motion,
                                     const Poses& poses, float t, const Target& target);
-  // Le noyau du warp, précédé de l'estimation du mouvement d'ensemble quand pan (kernels/spec/warp_pan.h).
-  std::expected<void, Refusal> launch_warp(const WarpBlendParams& params, bool pan, bool packed);
+  // Le mouvement d'ensemble de la paire (kernels/spec/warp_pan.h), a et b de params en plans FP16, donc avant
+  // pack_warp_sources : params.pan y pointe ensuite.
+  std::expected<void, Refusal> estimate_pan(WarpBlendParams& params);
+  // Le noyau du warp, plans FP16 ou rangement RVB intercalé (packed).
+  std::expected<void, Refusal> launch_warp(const WarpBlendParams& params, bool packed);
   std::expected<bool, Refusal> pack_warp_sources(const Tensor& a, const Tensor& b, const Tensor* out,
                                                  WarpBlendParams& params);
   bool can_pack_warp(const WarpBlendParams& params) const;
