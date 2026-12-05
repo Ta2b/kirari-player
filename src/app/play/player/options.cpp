@@ -167,6 +167,7 @@ constexpr Flag kFlags[]{
     {"--display-loss-pressure", &PlayOptions::display_loss_pressure, true},
     {"--one-lane", &PlayOptions::one_lane, true},
     {"--lanes", &PlayOptions::lanes, true},
+    {"--interpolate-first", &PlayOptions::interpolate_first, true},
     {"--profile-dispatches", &PlayOptions::profile_dispatches, true},
     {"--no-pose-field", &PlayOptions::pose_field, false},
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},

@@ -152,6 +152,7 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
   backend->gmfss_folded_tail_ = (init.trials & kDisableGmfssFoldedTail) == 0;
   backend->span_fp8_native_blocks_ = (init.trials & kTrialSpanFp8NativeBlocks) != 0;
+  backend->interpolate_first_ = (init.trials & kTrialInterpolateFirst) != 0;
   int count = 0;
   if (auto ok = cuda_check(cudaGetDeviceCount(&count), "cudaGetDeviceCount"); !ok) {
     // C31-04 : le pilote trop ancien et l'absence de carte gardent leur code ; le reste dit un composant
