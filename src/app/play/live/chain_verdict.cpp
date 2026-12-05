@@ -2,6 +2,7 @@
 // (chain_verdict.h).
 #include "app/play/live/chain_verdict.h"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <utility>
@@ -74,7 +75,9 @@ KernelCheck check_span_kernels(Player& p, const gpu::BackendInit& init, const Ch
                              .module = p.library->path(),
                              .model = c.model->path,
                              .width = c.work.width,
-                             .height = c.work.height};
+                             .height = c.work.height,
+                             .variant = c.span_variant ? static_cast<int>(c.span_variant->kind) : -1,
+                             .trials = init.trials};
   const std::filesystem::path file = p.paths.engines / kVerdictFile;
   if (const std::optional<KernelVerdictRecord> kept = cached_verdict(file, key)) {
     if (!kept->passed)
@@ -103,12 +106,16 @@ KernelCheck check_span_kernels(Player& p, const gpu::BackendInit& init, const Ch
     return KernelCheck::Refused;  // un moteur qui ne tourne pas sur une image ne tournera pas en lecture
   }
   const double db = verdict_psnr(*reference, *native);
-  const bool passed = db >= kKernelVerdictMinDb;
+  const double tile_db = verdict_worst_tile_psnr(*reference, *native);
+  const bool passed = db >= kKernelVerdictMinDb && tile_db >= kKernelVerdictTileMinDb;
   const std::string_view said = passed ? "conforme" : "refusé";  // i18n-ok : journal
-  log->info("verdict des noyaux : SPAN {} {}x{}, {:.1f} dB contre la référence Vulkan (seuil {:.0f}) : {}",
-            core::to_utf8(c.model->path.stem()), c.work.width, c.work.height, std::isfinite(db) ? db : 999.0,
-            kKernelVerdictMinDb, said);
-  if (auto kept = keep_verdict(file, key, {.passed = passed, .psnr_db = db}); !kept)
+  const auto shown = [](double value) { return std::isfinite(value) ? value : 999.0; };
+  log->info(
+      "verdict des noyaux : SPAN {} {}x{}, {:.1f} dB contre la référence Vulkan (seuil {:.0f}), pire tuile "
+      "{:.1f} dB (seuil {:.0f}) : {}",
+      core::to_utf8(c.model->path.stem()), c.work.width, c.work.height, shown(db), kKernelVerdictMinDb,
+      shown(tile_db), kKernelVerdictTileMinDb, said);
+  if (auto kept = keep_verdict(file, key, {.passed = passed, .psnr_db = std::min(db, tile_db)}); !kept)
     log->warn("verdict des noyaux : non gardé ({})", kept.error().detail);
   return passed ? KernelCheck::Passed : KernelCheck::Refused;
 }

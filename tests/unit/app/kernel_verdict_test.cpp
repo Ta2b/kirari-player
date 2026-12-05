@@ -42,6 +42,23 @@ TEST_CASE("Verdict : un léger écart passe le seuil, une image fausse non", "[a
   CHECK(verdict_psnr(a, verdict_image(32, 48)) == 0.0);
 }
 
+TEST_CASE("Verdict : une tuile fausse passe le PSNR global, pas le jugement par tuile",
+          "[app][kernel_verdict]") {
+  // 1024 × 576 : une tuile de 32 × 32 noire dilue son erreur dans le global, comme une tuile 128 × 128 en 4K.
+  const kernels::RgbImage a = verdict_image(1024, 576);
+  kernels::RgbImage hole = a;
+  for (kernels::PlaneF& plane : hole.planes)
+    for (int y = 200; y < 232; ++y)
+      for (int x = 300; x < 332; ++x) plane.data[plane.index(x, y)] = 0.0F;
+  CHECK(verdict_psnr(a, hole) > kKernelVerdictMinDb);
+  CHECK(verdict_worst_tile_psnr(a, hole) < kKernelVerdictTileMinDb);
+  // Le FP16 seul reste loin au-dessus des deux seuils.
+  const auto f16 = tensor_bytes(a, gpu::TensorType::F16);
+  const kernels::RgbImage near = image_from_bytes(f16, 1024, 576, gpu::TensorType::F16);
+  CHECK(verdict_worst_tile_psnr(a, near) > 60.0);
+  CHECK(std::isinf(verdict_worst_tile_psnr(a, a)));
+}
+
 TEST_CASE("Verdict : les octets d'un tenseur F16 et F32 font l'aller-retour", "[app][kernel_verdict]") {
   const kernels::RgbImage a = verdict_image(20, 12);
   const auto f32 = tensor_bytes(a, gpu::TensorType::F32);
@@ -64,6 +81,12 @@ TEST_CASE("Verdict : gardé par clé, remplacé, perdu quand le modèle change",
   const std::filesystem::path file = dir / "kernel-verdicts.tsv";
   CHECK_FALSE(cached_verdict(file, key));
   REQUIRE(keep_verdict(file, key, {.passed = false, .psnr_db = 12.5}));
+  KernelVerdictKey variant = key;
+  variant.variant = 1;
+  KernelVerdictKey trials = key;
+  trials.trials = 1U << 30U;
+  CHECK(verdict_key_text(variant) != verdict_key_text(key));
+  CHECK(verdict_key_text(trials) != verdict_key_text(key));
   KernelVerdictKey other = key;
   other.width = 1920;
   REQUIRE(keep_verdict(file, other, {.passed = true, .psnr_db = INFINITY}));
