@@ -225,30 +225,37 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
                          poses.previous != nullptr ? poses.previous->flow.handle : std::uintptr_t{0}};
   const std::array writes{out != nullptr ? out->handle : 0};
   if (auto ok = order(reads, std::span(writes).first(out != nullptr ? 1 : 0)); !ok) return ok;
+  // Le mouvement d'ensemble lit a et b en plans FP16 : avant que pack_warp_sources ne les remplace par le
+  // rangement RVB intercalé, qu'il lirait comme des plans (luminance fausse, décalage arbitraire).
+  if (motion.pan_lock && !poses.keep) {
+    if (auto ok = estimate_pan(params); !ok) return ok;
+  }
   const auto packed = pack_warp_sources(a, b, out, params);
   if (!packed) return std::unexpected(packed.error());
   return launch_into(target, "warp et mélange", [&](RingSurface surface) {
     WarpBlendParams into = params;
     into.surface = surface;
-    return launch_warp(into, motion.pan_lock && !poses.keep, *packed);
+    return launch_warp(into, *packed);
   });
 }
 
-std::expected<void, Refusal> CudaBackend::launch_warp(const WarpBlendParams& base, bool pan, bool packed) {
-  WarpBlendParams params = base;
-  if (pan) {  // une estimation par warp, relue par tous ses pixels
-    if (pan_estimate_ == nullptr) {
-      if (auto ok = cuda_check(
-              cudaMallocAsync(reinterpret_cast<void**>(&pan_estimate_), 4 * sizeof(float), stream_),
-              "cudaMallocAsync");
-          !ok) {
-        return ok;
-      }
-    }
-    if (auto ok = cuda_check(launch_pan_global(params, pan_estimate_, stream_), "pan_global<<<>>>"); !ok)
+std::expected<void, Refusal> CudaBackend::estimate_pan(WarpBlendParams& params) {
+  if (pan_estimate_ == nullptr) {
+    if (auto ok =
+            cuda_check(cudaMallocAsync(reinterpret_cast<void**>(&pan_estimate_), 4 * sizeof(float), stream_),
+                       "cudaMallocAsync");
+        !ok) {
       return ok;
-    params.pan = pan_estimate_;
+    }
   }
+  if (auto ok = cuda_check(launch_pan_global(params, pan_estimate_, stream_), "pan_global<<<>>>"); !ok)
+    return ok;
+  params.pan = pan_estimate_;
+  return {};
+}
+
+std::expected<void, Refusal> CudaBackend::launch_warp(const WarpBlendParams& base, bool packed) {
+  WarpBlendParams params = base;
   if (pose_field_on_ && params.keep_poses && params.from_middle) {
     const auto points =
         static_cast<std::size_t>(params.window_width) * static_cast<std::size_t>(params.window_height);
