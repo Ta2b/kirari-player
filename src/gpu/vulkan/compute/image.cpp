@@ -184,12 +184,7 @@ std::expected<std::vector<std::uint16_t>, Refusal> read_rgba16(VkContext& contex
   auto staging = Buffer::create(context, memory, samples * sizeof(std::uint16_t), MemoryUse::Readback);
   if (!staging) return std::unexpected(staging.error());
   const DeviceFunctions& fn = context.fn();
-  auto copied = context.run_once([&](VkCommandBuffer cb) {
-    const VkMemoryBarrier before{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
-                                 .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT,
-                                 .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT};
-    fn.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1,
-                            &before, 0, nullptr, 0, nullptr);
+  auto copied = context.run_once([&](VkCommandBuffer cb) {  // run_once pose les barrières
     const VkBufferImageCopy region{
         .bufferOffset = 0,
         .bufferRowLength = 0,
@@ -201,11 +196,6 @@ std::expected<std::vector<std::uint16_t>, Refusal> read_rgba16(VkContext& contex
         .imageOffset = {.x = 0, .y = 0, .z = 0},
         .imageExtent = {.width = image.width(), .height = image.height(), .depth = 1}};
     fn.vkCmdCopyImageToBuffer(cb, image.image(), VK_IMAGE_LAYOUT_GENERAL, staging->handle(), 1, &region);
-    const VkMemoryBarrier after{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
-                                .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
-                                .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
-    fn.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &after, 0,
-                            nullptr, 0, nullptr);
   });
   if (!copied) return std::unexpected(copied.error());
   std::vector<std::uint16_t> codes(samples);

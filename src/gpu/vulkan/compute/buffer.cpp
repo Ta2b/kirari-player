@@ -19,15 +19,6 @@ Done check_range(const Buffer& buffer, VkDeviceSize offset, VkDeviceSize size, s
   return {};
 }
 
-// Barrière globale : tout ce qui précède, dans l'ordre de soumission, avant la copie ; la copie
-// avant ce qui suit (les noyaux, ou l'hôte).
-void barrier(const DeviceFunctions& fn, VkCommandBuffer cb, VkPipelineStageFlags src,
-             VkAccessFlags src_access, VkPipelineStageFlags dst, VkAccessFlags dst_access) {
-  const VkMemoryBarrier memory{
-      .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = src_access, .dstAccessMask = dst_access};
-  fn.vkCmdPipelineBarrier(cb, src, dst, 0, 1, &memory, 0, nullptr, 0, nullptr);
-}
-
 }  // namespace
 
 std::expected<Buffer, Refusal> Buffer::create(const VkContext& context, MemoryAllocator& memory,
@@ -107,14 +98,9 @@ Done upload(VkContext& context, MemoryAllocator& memory, const Buffer& buffer, V
   if (!staging) return std::unexpected(staging.error());
   std::memcpy(staging->mapped(), bytes.data(), bytes.size());
   const DeviceFunctions& fn = context.fn();
-  return context.run_once([&](VkCommandBuffer cb) {
-    barrier(fn, cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-            VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-            VK_ACCESS_TRANSFER_WRITE_BIT);
+  return context.run_once([&](VkCommandBuffer cb) {  // run_once pose les barrières
     const VkBufferCopy region{.srcOffset = 0, .dstOffset = offset, .size = bytes.size()};
     fn.vkCmdCopyBuffer(cb, staging->handle(), buffer.handle(), 1, &region);
-    barrier(fn, cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
-            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
   });
 }
 
@@ -128,13 +114,9 @@ Done download(VkContext& context, MemoryAllocator& memory, const Buffer& buffer,
   auto staging = Buffer::create(context, memory, out.size(), MemoryUse::Readback);
   if (!staging) return std::unexpected(staging.error());
   const DeviceFunctions& fn = context.fn();
-  auto copied = context.run_once([&](VkCommandBuffer cb) {
-    barrier(fn, cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_WRITE_BIT,
-            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+  auto copied = context.run_once([&](VkCommandBuffer cb) {  // run_once pose les barrières
     const VkBufferCopy region{.srcOffset = offset, .dstOffset = 0, .size = out.size()};
     fn.vkCmdCopyBuffer(cb, buffer.handle(), staging->handle(), 1, &region);
-    barrier(fn, cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_HOST_BIT,
-            VK_ACCESS_HOST_READ_BIT);
   });
   if (!copied) return copied;
   std::memcpy(out.data(), staging->mapped(), out.size());
