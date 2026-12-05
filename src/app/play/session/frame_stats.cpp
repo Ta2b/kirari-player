@@ -55,6 +55,7 @@ double Window::stddev() const {
 void FrameStats::presented(std::int64_t render_us, std::int64_t present_us, bool fresh) {
   ++presents;
   render.add(render_us);
+  all_render.add(render_us);
   if (last_present_us != 0) present_interval.add(present_us - last_present_us);
   last_present_us = present_us;
   // Les images neuves après le début de la fenêtre, jusqu'à celle-ci comprise.
@@ -70,7 +71,10 @@ void FrameStats::presented(std::int64_t render_us, std::int64_t present_us, bool
   }
   if (!fresh) return;
   ++new_frames;
-  if (last_new_present_us != 0) frame_interval.add(present_us - last_new_present_us);
+  if (last_new_present_us != 0) {
+    frame_interval.add(present_us - last_new_present_us);
+    all_interval.add(present_us - last_new_present_us);
+  }
   last_new_present_us = present_us;
 }
 
@@ -99,6 +103,7 @@ void FrameStats::paced(std::int64_t pts_us, std::int64_t lag_us, std::int64_t pe
   }
   last_new_pts_us = pts_us;
   lag.add(std::max<std::int64_t>(lag_us, 0));
+  all_lag.add(std::max<std::int64_t>(lag_us, 0));
 }
 
 void FrameStats::restart_pacing() {

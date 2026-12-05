@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "app/play/session/tally.h"
 #include "core/frame.h"
 
 namespace kirari::app::play {
@@ -62,6 +63,11 @@ struct FrameStats {
   std::int64_t moving_frames = 0;
   std::int64_t moving_us = 0;
   Window lag;  // retard des images neuves sur l'horloge à leur présentation, ≥ 0
+  // Les mêmes mesures sur toute la lecture, pour le banc et le bilan de fin : les Window ne voient que les
+  // 240 dernières valeurs.
+  Tally all_interval;
+  Tally all_render;
+  Tally all_lag;
   // Délai d'un changement de l'interface (souris, menu, clavier) jusqu'à sa présentation (overlay_hold.h).
   Window ui_wait;
   double shown_fps = 0.0;                 // images neuves par seconde, relu chaque seconde

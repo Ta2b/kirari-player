@@ -3,6 +3,7 @@
 #include <array>
 #include <chrono>
 #include <filesystem>
+#include <format>
 #include <future>
 #include <optional>
 #include <string>
@@ -71,6 +72,24 @@ TEST_CASE(
   CHECK(push_forwarded_files({"/a.mkv"}, "jeton-9"));
   CHECK(take_forwarded_activation() == "jeton-9");
   CHECK(take_forwarded_activation().empty());
+  SDL_Quit();
+}
+
+TEST_CASE("Instance unique : un message de plus de 64 fichiers garde tous ses chemins jusqu'à leur lecture",
+          "[app][instance]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  std::vector<std::string> files;
+  for (int i = 0; i < 100; ++i) files.push_back(std::format("/saison/episode-{:03}.mkv", i));
+  REQUIRE(push_forwarded_files(files, {}));
+  SDL_Event event{};
+  int read = 0;
+  while (SDL_PollEvent(&event)) {
+    if (event.type != SDL_EVENT_DROP_FILE) continue;
+    CHECK(std::string_view(event.drop.data) == files[static_cast<std::size_t>(read)]);
+    ++read;
+  }
+  CHECK(read == 100);
   SDL_Quit();
 }
 
