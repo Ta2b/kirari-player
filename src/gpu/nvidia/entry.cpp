@@ -29,9 +29,8 @@ namespace {
 kirari::gpu::Backend* create_backend(int abi, const kirari::gpu::BackendInit* init) noexcept {
   if (init == nullptr) return nullptr;
   if (abi != kirari::gpu::kBackendAbi) {
-    tell(init,
-         {kirari::RefusalCode::AbiMismatch,
-          std::format("backend tensorrt : ABI {} demandée, {} fournie", abi, kirari::gpu::kBackendAbi)});
+    tell(init, {kirari::RefusalCode::AbiMismatch,
+                std::format("backend cuda : ABI {} demandée, {} fournie", abi, kirari::gpu::kBackendAbi)});
     return nullptr;
   }
   try {
@@ -44,7 +43,7 @@ kirari::gpu::Backend* create_backend(int abi, const kirari::gpu::BackendInit* in
     }
     return new kirari::gpu::GuardedBackend(std::move(*backend));  // NOLINT(cppcoreguidelines-owning-memory)
   } catch (...) {
-    tell(init, kirari::refusal_from_exception(kirari::RefusalCode::LibraryUnavailable, "backend tensorrt"));
+    tell(init, kirari::refusal_from_exception(kirari::RefusalCode::LibraryUnavailable, "backend cuda"));
     return nullptr;
   }
 }

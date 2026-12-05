@@ -134,7 +134,9 @@ namespace kirari::gpu {
 // 67 : KernelOps::write_tensor et read_tensor (le verdict des noyaux natifs, app/play/verdict).
 // 68 : le module NVIDIA devient kirari_backend_cuda, capabilities().name « cuda ».
 // 69 : retrait de Backend::derive_span_fp8 et de ses types (le SPAN FP8 est retiré du lecteur).
-inline constexpr int kBackendAbi = 69;
+// 70 : retrait de KernelOps::gmfss_compose, gmfss_still et de la grille, de la couverture et du splat tiré de
+// SplatJob (le mélange RIFE/GMFSS abandonné).
+inline constexpr int kBackendAbi = 70;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -156,41 +158,17 @@ inline constexpr std::uint32_t kStrictPrecision = 1U << 1U;
 // 1U << 2U : l'ancien --tiled-warp (mouvement du milieu par point du flot de la tuile), retiré faute de gain
 // (docs/interpolation.md) ; un bit libre, que plus rien ne lit.
 // 1U << 3U : l'ancien --warp-l2 (flot du warp en L2 persistant), retiré avec --l2-keep ; un bit libre.
-// --rife-hwc8 : les blocs du RIFE fusionné construits en E/S HWC8 (--inputIOFormats=hwc8), leurs noyaux de
-// colle écrivant et lisant ce format : plus de copies de reformatage (41 % du dernier bloc). Même calcul, au
-// rangement près. Lu par le backend TensorRT ; sans effet ailleurs.
-inline constexpr std::uint32_t kTrialRifeHwc8 = 1U << 4U;
-// --span-native-edges : le SPAN FP8 prend conv_1 (dégroupage fondu), conv_cat et to_pixel aux noyaux du FP16
-// natif (docs/moteurs.md) ; le SPAN natif lui-même passe par son paquet (SpanVariantKind::Fp16Cutlass,
-// Fp32Native). Lu par le backend TensorRT ; sans effet ailleurs.
-inline constexpr std::uint32_t kTrialSpanNative = 1U << 5U;
-// --rife-native : l'encodeur et les convolutions des blocs du RIFE fusionné par nos noyaux
-// (docs/moteurs.md) au lieu des moteurs TensorRT, gardés s'ils tiennent 45 dB contre eux à l'essai au
-// chargement ; les blocs TensorRT se construisent alors en E/S HWC8. Lu par le backend TensorRT ; sans effet
-// ailleurs.
-inline constexpr std::uint32_t kTrialRifeNative = 1U << 6U;
-// --gmfss-native : le GridNet de la fusion, le FeatureNet et le MetricNet de la paire de GMFSS par nos noyaux
-// (docs/moteurs.md), l'IFNet et GMFlow restant des moteurs TensorRT ; chaque graphe natif gardé s'il
-// tient 45 dB contre son moteur TensorRT entier à l'essai au chargement et le bat en temps. Le lecteur passe
-// alors les manifestes « .gmfssfused » et « .gmfsspair » à la place de la fusion et de la paire. Lu par le
-// backend TensorRT ; sans effet ailleurs.
-inline constexpr std::uint32_t kTrialGmfssNative = 1U << 7U;
-// --tfix-native : les convolutions de TemporalFix fusionné (l'encodeur, les trois blocs, la tête) par nos
-// noyaux (docs/temporalfix.md) au lieu des moteurs TensorRT, gardées si elles tiennent 45 dB contre eux à
-// l'essai au chargement ; la colle écrit et lit alors X, Y et la tête par pixel. Lu par le backend TensorRT ;
-// sans effet ailleurs.
-inline constexpr std::uint32_t kTrialTfixNative = 1U << 8U;
+// Bits 4 à 8 et 10 : les anciens essais TensorRT et SPAN FP8 (--rife-hwc8, --span-native-edges,
+// --rife-native, --gmfss-native, --tfix-native, --span-fp8-native-blocks), retirés (ADR 0018) ; réservés.
 // Bit 9 : ancien essai NVOF, réservé.
-// --span-fp8-native-blocks : essaie les deux convolutions ReLU E4M3 natives par bloc de SPAN C48.
-inline constexpr std::uint32_t kTrialSpanFp8NativeBlocks = 1U << 10U;
 // --gmfss-feature-reuse : reprend les trois sorties de FeatureNet de B lorsqu'elle devient A.
 inline constexpr std::uint32_t kTrialGmfssFeatureReuse = 1U << 11U;
 // Bit 12 : ancien essai GMFlow rapide, réservé.
 inline constexpr std::uint32_t kDisableSharp1Winograd = 1U << 13U;
-inline constexpr std::uint32_t kDisableDrbaNativeTail = 1U << 14U;
+// Bit 14 : l'ancienne coupure de la queue native de DistilDRBA, que rien ne lisait ; réservé.
 inline constexpr std::uint32_t kDisableGmfssFoldedTail = 1U << 15U;
-// Cache TensorRT seul, option de diagnostic ; les bits 16 à 19 ont d'autres usages historiques.
-inline constexpr std::uint32_t kTrialTrtCacheOnly = 1U << 20U;
+// Bits 16, 18 et 21 : gmfss_trials.h et rife_trials.h. Bit 19 : l'ancien RIFE CUDA direct, toujours posé
+// et jamais lu ; bit 20 : l'ancien cache TensorRT seul (--trt-cache-only) ; réservés.
 // --vk-no-matrix (outil) : le backend Vulkan fait comme si la carte n'avait pas de matrices coopératives,
 // comme une RX 6500 ou une Intel UHD, pour vérifier les noyaux et l'autotuner de ces cartes sur une machine
 // qui en a. Ses artefacts et ses mesures vivent à part. Lu par le backend Vulkan ; sans effet ailleurs.
@@ -429,7 +407,7 @@ class Backend {
   virtual void drain() {}
   // enqueue, puis l'image de outputs[0] dans l'emplacement de target, au protocole de write_ring (attente de
   // wait_value, signal de signal_value). Un backend qui sait écrire l'emplacement depuis le moteur même (le
-  // SPAN FP8 du backend TensorRT, étape 3.4b) le fait sans écriture à part ; outputs[0] est écrit aussi.
+  // SPAN natif du backend CUDA) le fait sans écriture à part ; outputs[0] est écrit aussi.
   virtual std::expected<void, Refusal> enqueue_ring(Engine& engine, std::span<const Tensor> inputs,
                                                     std::span<Tensor> outputs, const RingTarget& target) {
     if (outputs.empty() || target.slot == nullptr)

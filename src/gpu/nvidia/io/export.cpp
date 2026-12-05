@@ -1,4 +1,4 @@
-// Export par puits CUDA du backend TensorRT (KernelOps::write_yuv, export_kernels.h) : la sortie
+// Export par puits CUDA du backend CUDA (KernelOps::write_yuv, export_kernels.h) : la sortie
 // de la chaîne écrite en NV12 ou P010 dans l'image du pool de NVENC, sur la voie courante, puis
 // l'image dite finie par un rappel hôte du flux.
 #include <algorithm>

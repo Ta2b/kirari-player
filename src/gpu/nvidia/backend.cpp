@@ -147,12 +147,10 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   backend->cache_dir_ = init.cache_dir;
   backend->packed_warp_ = (init.trials & kTrialPackedWarp) != 0;
   backend->pose_field_on_ = (init.trials & kTrialPoseField) != 0;
-  backend->rife_cuda_direct_ = (init.trials & kRifeCudaDirect) != 0;
   backend->gmfss_feature_reuse_ = (init.trials & kTrialGmfssFeatureReuse) != 0;
   backend->gmfss_direct_splats_ = (init.trials & kTrialGmfssDirectSplats) != 0;
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
   backend->gmfss_folded_tail_ = (init.trials & kDisableGmfssFoldedTail) == 0;
-  backend->span_fp8_native_blocks_ = (init.trials & kTrialSpanFp8NativeBlocks) != 0;
   backend->interpolate_first_ = (init.trials & kTrialInterpolateFirst) != 0;
   backend->tfix_tile48_ = (init.trials & kTrialTfixTile48) != 0;
   backend->tfix_conf_fused_ = (init.trials & kTrialTfixConfFused) != 0;
@@ -264,7 +262,7 @@ CudaBackend::~CudaBackend() {
   }
   free_reads(flow_reads_);
   free_reads(stats_reads_);
-  for (void* scratch : {static_cast<void*>(ingest_rows_), static_cast<void*>(splat_sums_), grid_motion_,
+  for (void* scratch : {static_cast<void*>(ingest_rows_), static_cast<void*>(splat_sums_),
                         static_cast<void*>(pan_estimate_), static_cast<void*>(pose_field_), deband_out_}) {
     if (scratch != nullptr) cudaFree(scratch);
   }

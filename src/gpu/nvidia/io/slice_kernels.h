@@ -1,4 +1,4 @@
-// Noyaux CUDA de l'ingestion du backend TensorRT : NV12, P010 ou P016 (mémoire linéaire de NVDEC), ou YUV
+// Noyaux CUDA de l'ingestion du backend CUDA : NV12, P010 ou P016 (mémoire linéaire de NVDEC), ou YUV
 // 4:2:0, 4:2:2 et 4:4:4 planaire du décodage logiciel envoyé par host_upload.h, vers RGB planaire FP16,
 // réduction comprise quand le tenseur est plus petit que l'image (1080p vers 720p, une seule passe), et
 // écriture RGB FP16 vers un slot RGBA16 UNORM du ring importé de Vulkan.

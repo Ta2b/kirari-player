@@ -43,10 +43,6 @@ bool same_memory(const TensorView& a, const TensorView& b) {
 }
 
 std::expected<SplatViews, Refusal> splat_views(const KernelOps::SplatJob& job) {
-  const bool own_grid = job.grid.scale == 1.0F && job.grid.x == 0.0F && job.grid.y == 0.0F;
-  if (job.pull || job.coverage || !own_grid)
-    return refuse_gmfss(RefusalCode::FormatUnsupported,
-                        "soft_splat : splat tiré, couverture ou autre grille absents du moteur Vulkan");
   auto source = tensor_view(job.source, 0, "soft_splat : source");
   if (!source) return std::unexpected(source.error());
   auto motion = tensor_view(job.motion, kernels::kGmfssMotionChannels, "soft_splat : mouvement");

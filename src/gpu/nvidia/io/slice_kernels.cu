@@ -1,4 +1,4 @@
-// Noyaux de l'ingestion du backend TensorRT (voir slice_kernels.h).
+// Noyaux de l'ingestion du backend CUDA (voir slice_kernels.h).
 #include <cuda_fp16.h>
 
 #include "gpu/nvidia/io/deband_kernels.cuh"
