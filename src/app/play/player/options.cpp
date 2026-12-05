@@ -168,6 +168,8 @@ constexpr Flag kFlags[]{
     {"--one-lane", &PlayOptions::one_lane, true},
     {"--lanes", &PlayOptions::lanes, true},
     {"--interpolate-first", &PlayOptions::interpolate_first, true},
+    {"--tfix-tile48", &PlayOptions::tfix_tile48, true},
+    {"--tfix-conf-fused", &PlayOptions::tfix_conf_fused, true},
     {"--profile-dispatches", &PlayOptions::profile_dispatches, true},
     {"--no-pose-field", &PlayOptions::pose_field, false},
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},

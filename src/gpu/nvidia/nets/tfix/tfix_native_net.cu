@@ -31,6 +31,9 @@ namespace cn = conv_native;
 
 // --- Tampons et tailles ---
 
+// L'entrée de la tête au pas de 24 (--tfix-conf-fused) : ses 25 canaux sans le temps ni le rembourrage.
+constexpr int kHeadCompactLd = 24;
+
 constexpr int pad16(int c) {
   return (c + 15) / 16 * 16;
 }
@@ -81,12 +84,14 @@ void launch_one(dim3 grid, int smem, cudaStream_t stream, const cn::BatchParams&
 }
 
 // La tuile de 64 colonnes n'existe qu'en sommes f16 : en f32 ou mixtes, ses 128 registres d'accumulateurs
-// f32 débordent.
+// f32 débordent. Celle de 48 (--tfix-tile48, le même conv_kernel que la queue de DistilDRBA) aussi : seules
+// les sommes f16 de la fenêtre la prennent.
 template <int Kc, int S, int Rows, cn::In I, cn::Acc A>
 Launch by_tile(int ct) {
   if (ct == 16) return launch_one<Kc, 16, S, Rows, I, A>;
   if (ct == 32) return launch_one<Kc, 32, S, Rows, I, A>;
   if constexpr (A == cn::Acc::kF16) {
+    if (ct == 48) return launch_one<Kc, 48, S, Rows, I, A>;
     if (ct == 64) return launch_one<Kc, 64, S, Rows, I, A>;
   }
   return nullptr;
@@ -274,7 +279,7 @@ bool build_single(const Folded& folded, Layer& layer, std::string& error) {
 
 class Net final : public TfixNativeNet {
  public:
-  explicit Net(ConvSums sums) : sums_(sums) {
+  Net(ConvSums sums, TfixNativeTrials trials) : sums_(sums), trials_(trials) {
     int device = 0;
     if (cudaGetDevice(&device) == cudaSuccess)
       static_cast<void>(cudaDeviceGetAttribute(&sms_, cudaDevAttrMultiProcessorCount, device));
@@ -345,6 +350,21 @@ class Net final : public TfixNativeNet {
     return most;
   }
   ConvSums sums() const override { return sums_; }
+  // Le pas 24 n'existe que pour la tête fondue en sommes f16 (tfix_head.cu) ; la tête couche par couche lit
+  // le pas 32 des convolutions.
+  int head_in_ld() const override {
+    const bool fused = uses_fused_head(static_cast<std::size_t>(kernels::kTfixLevels) + 1);
+    return trials_.conf_fused && fused && sums_ == ConvSums::kF16
+               ? kHeadCompactLd
+               : kernels::tfix_in_ld(kernels::kTfixConf, true);
+  }
+  int tile48_layers() const override {
+    int count = 0;
+    for (const Piece& piece : pieces_)
+      count +=
+          static_cast<int>(std::ranges::count_if(piece.layers, [](const Layer& l) { return l.ct == 48; }));
+    return count;
+  }
 
   cudaError_t encode(cudaStream_t stream, const void* image, void* traits, void* workspace) const override {
     if (pieces_.empty() || pieces_[0].layers.empty()) return cudaErrorInvalidValue;
@@ -363,7 +383,7 @@ class Net final : public TfixNativeNet {
     const auto index = static_cast<std::size_t>(k) + 1;
     if (uses_fused_head(index)) {
       const Layer& first = pieces_[index].layers.front();
-      return head_->run(stream, x, y, first.ih, first.iw, pieces_[index].batch);
+      return head_->run(stream, x, y, first.ih, first.iw, pieces_[index].batch, head_in_ld());
     }
     return run(stream, index, x, y, workspace);
   }
@@ -472,13 +492,19 @@ class Net final : public TfixNativeNet {
   }
 
   // La plus large tuile de sortie (64, ou 32 en f32) qui laisse assez de blocs pour remplir la carte (deux
-  // vagues), lot compris.
+  // vagues), lot compris. Sous --tfix-tile48, 48 après 32 : seules les couches dont 32 ne divise pas les
+  // sorties (le bloc 2, 48 canaux) la prennent, au lieu de trois tuiles de 16 qui rechargeaient chacune
+  // l'entrée ; celles de 96 gardent leurs trois tuiles de 32. La condition des deux vagues est celle de
+  // split_for : une couche qui prend 48 n'a pas de K découpé, pas plus qu'avec 16, et chaque sortie garde ses
+  // sommes dans le même ordre (tranche, prise, demi-K), au bit près.
   int choose_tile(const Layer& layer, int cout, int batch) const {
     const int th = cn::kWarps * rows_of(layer.kind);
     const long cells =
         static_cast<long>((layer.ow + cn::kTW - 1) / cn::kTW) * ((layer.oh + th - 1) / th) * batch;
-    for (const int ct : {64, 32}) {
-      if ((sums_ != ConvSums::kF16 && ct == 64) || cout % ct != 0) continue;
+    for (const int ct : {64, 32, 48}) {
+      if ((sums_ != ConvSums::kF16 && (ct == 64 || ct == 48)) || (ct == 48 && !trials_.tile48) ||
+          cout % ct != 0)
+        continue;
       if (cells * (cout / ct) >= 2L * sms_) return ct;
     }
     return 16;
@@ -543,6 +569,7 @@ class Net final : public TfixNativeNet {
   }
 
   ConvSums sums_;
+  TfixNativeTrials trials_;
   int sms_ = 1;
   std::vector<Piece> pieces_;
   std::unique_ptr<TfixHead> head_;
@@ -551,7 +578,8 @@ class Net final : public TfixNativeNet {
 }  // namespace
 
 std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativePiece>& pieces, int height,
-                                                     int width, ConvSums sums, std::string& error) {
+                                                     int width, ConvSums sums, std::string& error,
+                                                     TfixNativeTrials trials) {
   if (pieces.size() != 2 + kernels::kTfixLevels || !kernels::tfix_size_valid(height, width)) {
     error = "l'encodeur, trois blocs et la tête attendus, à une taille paire";
     return nullptr;
@@ -565,7 +593,7 @@ std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativ
     return nullptr;
   }
   const bool encoder = *role;
-  auto net = std::make_unique<Net>(sums);
+  auto net = std::make_unique<Net>(sums, trials);
   if (!encoder) net->skip();
   if (encoder &&
       !net->plan(pieces[0], height, width, 0, 1, height / 2, width / 2, kernels::kTfixTraits, error)) {

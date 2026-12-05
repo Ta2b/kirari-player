@@ -215,6 +215,15 @@ inline constexpr std::uint32_t kTrialInterpolateFirst = 1U << 26U;
 // qu'en fp16 empaqueté (plusieurs pixels, sous-groupe exigé, découpe de K), que la porte stricte de RIFE et
 // DistilDRBA garde ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkFloatTwins = 1U << 27U;
+// --tfix-tile48 (essai) : les couches à 48 sorties de TemporalFix natif (bloc 2) prennent la tuile de 48
+// canaux de conv_native::conv_kernel au lieu de trois tuiles de 16, qui rechargeaient chacune toute l'entrée.
+// Mêmes sommes dans le même ordre, même sortie. Lu par le backend CUDA ; sans effet ailleurs.
+inline constexpr std::uint32_t kTrialTfixTile48 = 1U << 28U;
+// --tfix-conf-fused (essai) : le flot du bloc 2 de TemporalFix natif rangé à part (deux canaux par point au
+// lieu de deux sur trente-deux), l'entrée de la tête au pas de 24 (la tête refait le temps et les zéros), le
+// flou de conf_kernel lu par paires. Mêmes valeurs, même sortie. Lu par le backend CUDA ; sans effet
+// ailleurs.
+inline constexpr std::uint32_t kTrialTfixConfFused = 1U << 29U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,
