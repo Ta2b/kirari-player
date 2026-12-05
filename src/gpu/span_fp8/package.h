@@ -1,5 +1,6 @@
-// Le paquet de poids du SPAN entier en FP8 : ce que tools/span/derive_span_fp8.py écrit et ce que les noyaux
-// CUTLASS du backend TensorRT chargent (docs/moteurs.md). Un fichier « .span8 », petit-boutiste :
+// Le paquet de poids du SPAN entier : ce que le lecteur tire de l'ONNX (span_variants.cpp) et ce que les
+// noyaux natifs du backend CUDA chargent (docs/moteurs.md). Seul le drapeau fp16 se calcule encore : un
+// paquet FP8 (sans lui) se lit, puis le backend le refuse. Un fichier « .span8 », petit-boutiste :
 //
 //   en-tête de 40 octets : « AJPSPAN8 », version (u32 = 2 ; 1 reste lue), blocs (u32, 2 à 8 ; 8 en
 //   version 1), canaux rangés (u32 = 64), canaux réels du modèle (u32 : 48 ou 64 ; 0 en version 1, lu 64),
@@ -10,13 +11,11 @@
 //   activations (f32, voir ci-dessous), puis conv_1, les blocs, conv_cat et to_pixel. Un modèle à 48 canaux
 //   (b5f48) est rangé en 64 canaux remplis de zéros (étape 3.2b) : Relu(0) = 0 et (t + x)·tanh(0) = 0, les
 //   canaux ajoutés restent nuls d'un bout à l'autre. Poids en FP16 (ceux du modèle, sans perte), rangés
-//   [sortie][ligne][colonne][entrée] ; biais en f32. Les poids des convolutions de bloc sont ramenés en FP8
-//   au chargement, à une échelle par canal de sortie (maximum de |poids| du canal / 448, quantize.h) : le
-//   paquet ne porte donc que des valeurs que le modèle d'origine contient.
+//   [sortie][ligne][colonne][entrée] ; biais en f32 : le paquet ne porte que des valeurs que le modèle
+//   d'origine contient.
 //
 // Échelles : [0] sortie de conv_1 ; pour le bloc b (0 à 7) : [1+3b] sortie du premier Relu, [2+3b] du second,
-// [3+3b] sortie du bloc. Une échelle est « maximum observé × kScaleHeadroom (1,25) / 448 » sur le corpus de
-// calibration (derive.h, scales_from_peaks).
+// [3+3b] sortie du bloc. Elles ne servaient qu'au FP8 ; le paquet FP16 les porte à 1.
 #pragma once
 
 #include <array>
@@ -28,7 +27,6 @@
 #include <vector>
 
 #include "core/types.h"
-#include "gpu/span_fp8/e4m3.h"
 
 namespace kirari::gpu::span_fp8 {
 
@@ -64,8 +62,7 @@ struct Package {
   int real_channels = kChannels;  // 48 (b5f48, rangé en 64 avec des zéros) ou 64
   Conv concat;                    // conv_cat : 1×1, 256 → 64
   Conv pixel;                     // to_pixel : 3×3, 64 → 48
-  // conv_cat et to_pixel accumulent en f16 (étape 3.5a, mesuré −2,7 % au banc) ; posé par la dérivation
-  // seulement si la porte passe et que le PSNR moyen perd au plus kMaxAcc16PsnrLossDb (derive.h).
+  // Drapeau du FP8 (conv_cat et to_pixel en f16), encore lu et écrit pour garder le format.
   bool acc16 = false;
   // Les blocs en FP16, sans quantification (SpanFp8Weights::fp16) : le SPAN FP16 natif, tiré de l'ONNX sans
   // calibration ni porte ; les échelles valent alors 1 et ne servent pas.
@@ -79,10 +76,8 @@ inline constexpr std::uint32_t kFlagAcc16 = 1U;
 inline constexpr std::uint32_t kFlagFp16 = 2U;
 inline constexpr std::uint32_t kFlagAcc32 = 4U;
 
-// Le dégroupage prend des blocs 2×2 : hauteur et largeur paires. La dernière tuile de 128 lignes des noyaux
-// garde ses lignes au-delà de M (étape 3.1) : plus de multiple de 128. Plafonds (B02-04) : kMaxSide par côté,
-// et kMaxPixels en tout, parce que Launcher::init calcule les pas CUTLASS en int (256 canaux × W/2 × H/2 ne
-// tient plus au-delà de 33,5 Mpx).
+// Le dégroupage prend des blocs 2×2 : hauteur et largeur paires, sans autre multiple. Plafonds (B02-04) :
+// kMaxSide par côté, et kMaxPixels en tout.
 inline constexpr int kMaxSide = 16384;
 inline constexpr long long kMaxPixels = 7680LL * 4320LL;  // 8K UHD
 bool size_supported(int height, int width);

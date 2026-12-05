@@ -136,7 +136,8 @@ namespace kirari::gpu {
 // 69 : retrait de Backend::derive_span_fp8 et de ses types (le SPAN FP8 est retiré du lecteur).
 // 70 : retrait de KernelOps::gmfss_compose, gmfss_still et de la grille, de la couverture et du splat tiré de
 // SplatJob (le mélange RIFE/GMFSS abandonné).
-inline constexpr int kBackendAbi = 70;
+// 71 : retrait de BackendCaps::fp8, span_fp8_cutlass, gpu_arch et span_fp8_kernels (le SPAN FP8 de CUTLASS).
+inline constexpr int kBackendAbi = 71;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -233,13 +234,6 @@ struct BackendInit {
   Refusal* refusal = nullptr;
 };
 
-// Les architectures CUDA où le FP8 (graphes Q/DQ) est permis : Ada (sm 8.9) et Hopper (sm 9.0). Blackwell
-// (sm 10.x, sm 12.x : RTX 50) attend une mesure de qualité et de vitesse qui le justifie (intention du
-// produit) ; avant Ada, pas d'unités FP8.
-constexpr bool fp8_allowed(int sm_major, int sm_minor) {
-  return (sm_major == 8 && sm_minor >= 9) || sm_major == 9;
-}
-
 // Ce que sait faire le backend sur l'appareil choisi.
 struct BackendCaps {
   std::string name;  // "cuda", "vulkan"
@@ -248,18 +242,9 @@ struct BackendCaps {
   bool needs_host_sync = false;  // wait() attend côté hôte ; compté dans host_waits
   bool fp16 = false;
   bool int8 = false;
-  bool fp8 =
-      false;  // graphes Q/DQ FP8 (E4M3) par les unités matricielles : fp8_allowed (Ada, Hopper ; pas RTX 50)
-  // Le SPAN entier en FP8 par noyaux CUTLASS (paquet « .span8 » à la place de l'ONNX) : sm 8.9 seulement,
-  // dans un backend construit avec CUTLASS.
-  bool span_fp8_cutlass = false;
   // Le SPAN FP16 natif par nos noyaux (paquet « .span8 » au drapeau fp16 ; sommes f32 au cran Qualité) :
-  // sm 8.9 et 12.0 (SpanFp8Net::supported_fp16_device), jugé sur la carte au chargement.
+  // sm 7.5 à 12.0 (SpanFp8Net::supported_fp16_device), jugé sur la carte au chargement.
   bool span_fp16_cutlass = false;
-  // L'architecture de l'appareil (« sm_89 ») et la version des noyaux du SPAN FP8
-  // (SpanFp8Net::kKernelsVersion) : un reçu v2 n'est pris que sur les mêmes (étape 3.7b).
-  std::string gpu_arch;
-  int span_fp8_kernels = 0;
   // RIFE coupé en six moteurs TensorRT et noyaux de colle (manifeste « .rifefused » à la place de l'ONNX,
   // kernels/spec/rife_fused.h).
   bool rife_fused = false;
@@ -356,7 +341,7 @@ class Engine {
   // paire voisine, même instant) au lieu de les recalculer. Vrai si le moteur le fera ; faux : calcul entier.
   virtual bool next_warm() { return false; }
   // Tuiles qui bougent (kernels/spec/span_tiles.h) : la grille de tuiles du moteur à sa taille ; tile_w nul
-  // pour un moteur qui ne sait calculer que l'image entière (TensorRT, corps CUTLASS).
+  // pour un moteur qui ne sait calculer que l'image entière.
   virtual kernels::SpanTileGrid span_tile_grid() const { return {}; }
   // L'appel suivant (enqueue seulement, jamais enqueue_ring) ne calcule que les tuiles non nulles de core
   // (span_tile_grid().count() octets) et n'écrit outputs[0] que là. Avant, si previous n'est pas nul et

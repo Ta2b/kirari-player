@@ -1,6 +1,5 @@
-// Les poids du SPAN lus dans son ONNX, rangés comme le paquet « .span8 » les veut : ce que
-// tools/span/derive_span_fp8.py fait avec numpy et onnx (weights_from_onnx, krsc, build_package), en C++ et
-// sur le lecteur ONNX du module lower. Sans GPU : les échelles d'activation viennent de la calibration.
+// Les poids du SPAN lus dans son ONNX, rangés comme le paquet « .span8 » les veut, sur le lecteur ONNX du
+// module lower. Sans GPU ; les échelles d'activation restent à 1.
 #pragma once
 
 #include <expected>
