@@ -153,6 +153,7 @@ struct ChainEngines {
   bool rife_at_slot = false;            // --rife-at-slot (UpscaleSetup::rife_at_slot)
   bool span_b_ahead = false;            // --span-b-ahead (UpscaleSetup::span_b_ahead)
   bool measure_lane = false;            // --measure-lane (UpscaleSetup::measure_lane)
+  bool span_early = false;              // --span-early (UpscaleSetup::span_early)
   bool smooth_drawings = false;         // --smooth-drawings (UpscaleSetup::smooth_drawings)
   std::unique_ptr<gpu::Engine> engine;  // SPAN
   // La stabilisation temporelle avant SPAN (chain_temporal.cpp), à la taille de travail : la fenêtre et

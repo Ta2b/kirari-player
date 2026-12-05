@@ -268,15 +268,10 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   if (intermediates_ > 0 && !copy_pair_ && (setup_.rife != nullptr || by_motion())) {
     if (auto ok = prepare_rife_input(); !ok) return std::unexpected(std::move(ok.error()));
   }
-  if (drba()) {
-    // Mesurée et sans coupe, la paire laisse a comme image d'avant à la paire suivante.
-    drba_.continuous = facts.scores.has_value() && !pair_cut(facts);
-    if (auto ok = drba_next(frame, spec, facts.same_epoch); !ok)
-      return std::unexpected(std::move(ok.error()));
-  }
   spanned_now_ = false;  // SPAN de cette image : à sa première utilisation (span_current)
   span_body_queued_ = false;
   span_body_enqueued_us_ = 0;
+  if (auto ok = before_next(frame, spec, facts); !ok) return std::unexpected(std::move(ok.error()));
   // Avant RIFE et SPAN de cette image : la suivante, si elle attend, ingérée et mesurée. SPAN seul, l'avance
   // ne sert qu'à la mesure : un refus attend l'arrivée de la suivante, qui le redira.
   ahead_.ticket = 0;
@@ -284,6 +279,15 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
       !ok && !reuse_.alone)
     return std::unexpected(std::move(ok.error()));
   return run_early().transform([this] { return outputs_; });  // passes RIFE sans slot (upscale_early.cpp)
+}
+
+std::expected<void, Refusal> UpscaleStage::before_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
+                                                       const PairFacts& facts) {
+  if (auto ok = span_b_early(); !ok) return ok;
+  if (!drba()) return {};
+  // Mesurée et sans coupe, la paire laisse a comme image d'avant à la paire suivante.
+  drba_.continuous = facts.scores.has_value() && !pair_cut(facts);
+  return drba_next(frame, spec, facts.same_epoch);
 }
 
 // --- Grille libre et images sautées ---

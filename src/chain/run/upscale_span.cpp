@@ -294,16 +294,36 @@ void UpscaleStage::pick_span_buffer() {
   span_of_[current_] = reuse_span_ ? span_of_[current_ ^ 1U] : span_of_[current_ ^ 1U] ^ 1U;
 }
 
-std::expected<void, Refusal> UpscaleStage::before_slot_wait(std::uint32_t output) {
+bool UpscaleStage::span_b_may_lead(std::uint32_t output) const {
   // B est sur la grille : même si tous les instants deviennent Late, late() prépare son SPAN
   // pour la paire suivante. Le grade reste au premier usage (span_current).
-  if (!setup_.span_b_ahead || output != 0 || intermediates_ == 0 || instants_[outputs_ - 1].t < 1.0F ||
-      copy_pair_ || reuse_span_ || reuse_.check || spanned_now_ || span_body_queued_)
-    return {};
-  if (setup_.engine == nullptr || !by_motion() || !warps_spanned() || setup_.drba_by_shot ||
-      setup_.gmfss.use != GmfssUse::Off || setup_.smooth_drawings || setup_.temporal_fix != nullptr)
+  if (output != 0 || intermediates_ == 0 || instants_[outputs_ - 1].t < 1.0F || copy_pair_ || reuse_span_ ||
+      reuse_.check || spanned_now_ || span_body_queued_)
+    return false;
+  return setup_.engine != nullptr && warps_spanned() && !setup_.drba_by_shot &&
+         setup_.gmfss.use == GmfssUse::Off && !setup_.smooth_drawings;
+}
+
+std::expected<void, Refusal> UpscaleStage::before_slot_wait(std::uint32_t output) {
+  // Essai d'origine : RIFE mouvement sans TemporalFix, mesuré ainsi seulement.
+  if (!setup_.span_b_ahead || !span_b_may_lead(output) || !by_motion() || setup_.temporal_fix != nullptr)
     return {};
   KIRARI_TRACE("span.B");
+  return span_b_lead();
+}
+
+// --span-early : SPAN de b part à l'arrivée de la paire, après la passe de TemporalFix de b (différée ou
+// faite à la paire d'avant) et avant ce que la suivante enfile sur la voie de l'agrandissement (look_ahead
+// ou drba_next : l'encodeur de c et, sous DistilDRBA, sa fenêtre). Même file, même zone d'activation que
+// TemporalFix : l'ordre suffit, sans zone à part. Les sorties ne changent pas : SPAN lit
+// rgb_[current_] et écrit son tampon de spanned_, que rien d'autre ne touche avant son premier usage.
+std::expected<void, Refusal> UpscaleStage::span_b_early() {
+  if (!setup_.span_early || !span_b_may_lead(0)) return {};
+  KIRARI_TRACE("span.B.early");
+  return span_b_lead();
+}
+
+std::expected<void, Refusal> UpscaleStage::span_b_lead() {
   const std::int64_t started = host_now_us();
   const gpu::Lane back = lane_;
   use_lane(gpu::Lane::Upscale);
@@ -356,6 +376,10 @@ std::expected<void, Refusal> UpscaleStage::span_current() {
     use_lane(back);
     return ok;
   }
+  // --span-early : appelé par un warp, le grade part sur la voie de l'interpolation, où il n'attend que SPAN
+  // (par événement) et non la fenêtre de TemporalFix de la suivante, enfilée derrière SPAN sur
+  // l'agrandissement. Jamais sur la voie des mesures, qu'il retiendrait. Une seule voie : la même file.
+  if (span_body_queued_ && setup_.span_early && back == gpu::Lane::Interpolate) use_lane(back);
   auto ok = span_body_queued_ ? std::expected<void, Refusal>{} : span_body();
   if (ok) ok = grade_spanned(span_of_[current_], head_, debanded_);
   use_lane(back);
