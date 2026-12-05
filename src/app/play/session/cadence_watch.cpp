@@ -57,9 +57,8 @@ void CadenceWatch::sample(bool active, const core::FreeInfo& info, std::int64_t 
 
 void CadenceWatch::poll(LiveSettings& live, const FrameStats& shown, std::int64_t now_us) {
   // Une suspension voulue (menu ouvert sur une lecture qui peine, fenêtre cachée) laisse des trous dans les
-  // pts : comptés comme pertes, ils doublaient la contre-pression et la lecture restait sous 20 i/s plus
-  // d'une minute après la fermeture du menu (journal de Tatoub, 4 décembre : pression ×2,00, 273 pertes,
-  // 7 i/s planifiées).
+  // pts : comptés comme pertes, ils doublaient la contre-pression, et la lecture restait planifiée sous 40
+  // i/s une quinzaine de secondes après la fermeture du menu (pression ×2,00, 273 pertes, 7 i/s au plus bas).
   if (live.quiet()) quiet_until_us_ = now_us + kQuietTailUs;
   const std::int64_t lost =
       take_losses({.missing = shown.missing, .dropped = shown.dropped, .dropped_ready = shown.dropped_ready},
