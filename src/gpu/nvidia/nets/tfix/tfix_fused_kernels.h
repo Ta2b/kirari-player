@@ -47,8 +47,11 @@ struct TfixShape {
   bool native = false;
   int xld[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays)
   int yld = 0;
-  int conf_ld = 0;
+  int conf_ld = 0;  // 24 avec flow_compact : la tête fondue refait le canal du temps et le rembourrage
   int conf_out_ld = 0;
+  // --tfix-conf-fused, colle du niveau 2 et tête fondues (par pixel) : le flot de X2 rangé seul au début de
+  // sa place, deux canaux par point (tfix::level2_flow), et conf_ld de 24.
+  bool flow_compact = false;
   void* zone = nullptr;              // le début des tampons de la fenêtre (TfixLayout)
   const TfixTable* table = nullptr;  // dans la zone (TfixLayout::table)
 };

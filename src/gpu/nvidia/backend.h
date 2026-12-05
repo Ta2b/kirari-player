@@ -355,6 +355,8 @@ class CudaBackend final : public Backend, public KernelOps {
   std::array<PackedWarpSource, 2> warp_rgb_sources_{};
   bool span_fp8_native_blocks_ = false;  // convolutions avec ReLU du SPAN FP8 (kTrialSpanFp8NativeBlocks)
   bool interpolate_first_ = false;       // l'interpolation devant l'agrandissement (kTrialInterpolateFirst)
+  bool tfix_tile48_ = false;             // la tuile de 48 sorties de TemporalFix natif (kTrialTfixTile48)
+  bool tfix_conf_fused_ = false;         // flot du bloc 2 à part, tête au pas 24 (kTrialTfixConfFused)
   bool rife_cuda_direct_ = false;
   bool gmfss_feature_reuse_ = false;
   bool gmflow_fast_ = true;           // GMFlow rapide, toujours (−10 % sur la paire, 69,6 dB, RTX 4070 Ti)

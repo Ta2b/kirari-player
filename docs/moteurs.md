@@ -97,6 +97,20 @@ sur l'appareil change. Sans `--lanes`, toute la chaîne passe par une seule file
 - `--interpolate-first` (31 décembre 2026, CUDA) : la file de l'interpolation devant celle de
   l'agrandissement, puisque le warp après SPAN sort six images sur sept ; sans effet sans `--lanes`.
 
+## Essais des noyaux de TemporalFix (CUDA)
+
+Mêmes images au bit près, éteints par défaut ; le journal du chargement de la fenêtre les nomme. Tests
+`[tfix_trials]` de `kirari_backend_cuda_tests`, dans `ctest -L parite`.
+
+- `--tfix-tile48` (31 décembre 2026) : les couches à 48 sorties du bloc 2 prennent la tuile de 48 canaux de
+  `conv_kernel` (celle de la queue de DistilDRBA) au lieu de trois tuiles de 16 qui relisaient chacune l'entrée ;
+  0,1 à 0,2 ms par fenêtre attendus [déduit].
+- `--tfix-conf-fused` (31 décembre 2026) : le flot du bloc 2 rangé à part (4 octets par point au lieu d'un
+  point de 64 lu par `conf_kernel` et `blend_kernel`), l'entrée de la tête au pas de 24 (la tête refait le
+  temps et les zéros, 149 Mo au lieu de 199 en pleine taille 1080p), le flou de `conf_kernel` lu par paires ;
+  0,3 à 0,5 ms par fenêtre attendus [déduit]. Les 12 collectes de l'image déplacée restent : les images sont
+  en plans, une collecte par canal.
+
 ## Livraison
 
 Le module CUDA est dans l'archive Linux et Windows (`package-linux.sh`, `package-windows.ps1`), à côté de

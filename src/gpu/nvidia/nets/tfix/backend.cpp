@@ -115,17 +115,19 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(con
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto parts = native_pieces(artifact.path, *manifest);
   if (!parts) return std::unexpected(std::move(parts.error()));
+  const TfixNativeTrials trials{.tile48 = tfix_tile48_, .conf_fused = tfix_conf_fused_};
   if (!key->window) {
-    auto engine = TfixEncoderEngine::load_direct(*key, *parts, arena());
+    auto engine = TfixEncoderEngine::load_direct(*key, *parts, arena(), trials);
     if (!engine) return std::unexpected(std::move(engine.error()));
     log(BackendLogLevel::Info,
         std::format("TemporalFix CUDA direct : encodeur {}×{}", key->width, key->height));
     return std::unique_ptr<Engine>(std::move(*engine));
   }
-  auto engine = TfixWindowEngine::load_direct(*key, *parts, arena());
+  auto engine = TfixWindowEngine::load_direct(*key, *parts, arena(), trials);
   if (!engine) return std::unexpected(std::move(engine.error()));
-  log(BackendLogLevel::Info, std::format("TemporalFix CUDA direct : fenêtre {}×{}{}", key->width, key->height,
-                                         key->half ? ", demi-taille" : ""));
+  log(BackendLogLevel::Info,
+      std::format("TemporalFix CUDA direct : fenêtre {}×{}{}{}", key->width, key->height,
+                  key->half ? ", demi-taille" : "", (*engine)->trials_note()));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
