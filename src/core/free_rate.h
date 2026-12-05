@@ -20,10 +20,15 @@
 //   lieu du milieu et des poses). Son temps de service se mesure à part, et le lecteur, qui sait une paire à
 //   l'avance qu'elle sera lourde, planifie son écart sur ce temps-là, avant que la chaîne ne décroche. Sans
 //   mesure lourde encore, l'écart est celui d'une paire calme × kHeavyGuess.
+// - Coût fixe et coût marginal (essai --marginal-service, free_split.h) : mesurés à côté du temps moyen ;
+//   l'essai allumé, la grille budgète chaque paire sur les deux au lieu du pas moyen (plan).
 #pragma once
 
 #include <array>
 #include <cstdint>
+#include <optional>
+
+#include "core/free_split.h"
 
 namespace kirari::core {
 
@@ -35,6 +40,18 @@ struct FreeInfo {
   std::int64_t heavy_service_us = 0;  // le même, en mouvement fort ; 0 : pas encore mesuré
   double pressure = 1.0;              // contre-pression (1 : aucune)
   std::uint32_t lost = 0;             // images perdues depuis le début
+  // Essai --marginal-service : le coût fixe d'une paire et le coût d'une image, mesurés ; 0 : inconnus ou
+  // essai éteint.
+  std::int64_t fixed_us = 0;
+  std::int64_t marginal_us = 0;
+};
+
+// Ce que la grille reçoit pour la paire suivante, en µs de temps réel, marge et contre-pression comprises.
+struct FreePlan {
+  std::int64_t step_us = 0;  // le pas moyen (au moins l'écart minimal) ; l'essai, le coût d'une image seul
+  // Essai --marginal-service, les deux coûts mesurés : le coût fixe de la paire, et step_us est alors le coût
+  // marginal, sans l'écart minimal (FreeInputs::fixed_us). Vide : le pas moyen.
+  std::optional<std::int64_t> fixed_us;
 };
 
 class FreeRate {
@@ -71,6 +88,12 @@ class FreeRate {
   // est interpolée : une source seule (coupe, dessin tenu) ne dit rien du coût d'une image interpolée, à
   // l'appelant de ne pas la donner. `heavy` : une paire en mouvement fort, mesurée à part.
   void cost(int images, std::int64_t busy_us, std::int64_t now_us, bool heavy = false);
+  // La même paire, image par image (free_split.h) : le coût fixe et le coût marginal. Mesurés toujours, ils
+  // ne planifient qu'avec l'essai (set_marginal).
+  void cost_split(const PairSplit& pair, std::int64_t now_us, bool heavy = false);
+  // Essai --marginal-service : plan() budgète la paire sur le coût fixe et le coût marginal.
+  void set_marginal(bool on) { marginal_ = on; }
+  bool marginal() const { return marginal_; }
   // Une paire interpolée où l'écart n'a laissé que la source : rien n'est mesuré, donc rien ne confirme
   // l'estimation. Elle redescend de kStarvedDecay, jusqu'à ce qu'une paire porte de nouveau une image
   // interpolée et la mesure. `heavy` : la paire était planifiée sur le temps du mouvement fort.
@@ -87,6 +110,8 @@ class FreeRate {
   // Le temps de service d'une image, avec marge et pression, en µs de temps réel ; au moins l'écart
   // minimal. 0 tant qu'aucune mesure n'existe. `heavy` : pour une paire annoncée en mouvement fort.
   std::int64_t step_us(std::int64_t now_us, bool heavy = false) const;
+  // Le pas de la paire suivante, et avec l'essai les deux coûts dès qu'ils sont mesurés.
+  FreePlan plan(std::int64_t now_us, bool heavy = false) const;
   double pressure(std::int64_t now_us) const;
   FreeInfo info(std::int64_t now_us) const;
 
@@ -99,6 +124,8 @@ class FreeRate {
   int produced_in(std::int64_t now_us, std::int64_t span_us) const;  // les images des tranches de la durée
 
   std::int64_t min_gap_us_ = 0;
+  bool marginal_ = false;
+  FreeSplit split_;
   double service_us_ = 0.0;
   double heavy_us_ = 0.0;  // temps de service d'une image en mouvement fort ; 0 : jamais mesuré
   double pressure_ = 1.0;

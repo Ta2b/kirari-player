@@ -16,6 +16,14 @@ std::int64_t up_to_vsync(std::int64_t x, std::int64_t period, std::int64_t origi
   return r == 0 ? x : x + (period - r);
 }
 
+// L'horloge prédite où peut tomber la première image de la paire. Essai --marginal-service : elle attend
+// aussi le coût fixe de la paire, que le retard mesuré ne porte pas (médiane de FrameLatency, faite surtout
+// des images suivantes).
+std::int64_t first_ready(const FreeInputs& inputs) {
+  if (!inputs.fixed_us || inputs.ready_us == INT64_MIN) return inputs.ready_us;
+  return inputs.ready_us + std::max<std::int64_t>(*inputs.fixed_us, 0);
+}
+
 }  // namespace
 
 CadenceStep FreeGrid::origin(const SourceStamp& source, GridEvent event) {
@@ -75,13 +83,12 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
     return up_to_vsync(std::max(x, after_last), vsync, inputs.vsync_origin_us);
   };
   const bool phase = vsync > 0 && next_due_.has_value();  // écran fixe, phase reportée : `base` la garde
-  std::int64_t base =
-      std::max({next_due_.value_or(INT64_MIN), phase ? INT64_MIN : after_last, inputs.ready_us, g + 1});
+  const std::int64_t ready = first_ready(inputs);
+  std::int64_t base = std::max({next_due_.value_or(INT64_MIN), phase ? INT64_MIN : after_last, ready, g + 1});
   std::int64_t t = on_vsync(base);
   // Le même premier instant sans l'échéance reportée : ce que la paire aurait eu si le pas ne l'avait pas
   // repoussée.
-  const std::int64_t unheld =
-      on_vsync(std::max({last_emitted_.value_or(INT64_MIN) + spacing, inputs.ready_us, g + 1}));
+  const std::int64_t unheld = on_vsync(std::max({last_emitted_.value_or(INT64_MIN) + spacing, ready, g + 1}));
   CadenceStep out(GridEvent::Pair, pair->left, source.id);
   std::size_t emitted = 0;
   std::size_t interpolated = 0;
@@ -148,7 +155,8 @@ std::int64_t FreeGrid::pair_step(std::int64_t gap, const FreeInputs& inputs, std
                                  std::int64_t min_gap) {
   const auto limit =
       static_cast<std::int64_t>(std::clamp<std::size_t>(inputs.max_instants, 1, kMaxInstantsPerPair));
-  const std::int64_t wanted = inputs.step_us > 0 ? inputs.step_us : gap / 2;
+  std::int64_t wanted = inputs.step_us > 0 ? inputs.step_us : gap / 2;
+  if (inputs.fixed_us && inputs.step_us > 0) wanted = budget_step(gap, *inputs.fixed_us, inputs.step_us);
   // Le pas que le GPU et la limite d'instants demandent, puis l'écart minimal de l'écran.
   const std::int64_t need = std::max(wanted, (gap + limit - 1) / limit);
   if (!inputs.steady || vsync <= 0) {
@@ -158,6 +166,16 @@ std::int64_t FreeGrid::pair_step(std::int64_t gap, const FreeInputs& inputs, std
   // Le plafond aussi en périodes entières (144 i/s à 165 Hz : deux), hors de l'hystérésis du pas du GPU.
   const std::int64_t cap = std::max<std::int64_t>((min_gap - vsync / 32 + vsync - 1) / vsync, 1) * vsync;
   return std::max(cap, steady_step(need, vsync));
+}
+
+std::int64_t FreeGrid::budget_step(std::int64_t gap, std::int64_t fixed_us, std::int64_t marginal_us) {
+  // Le compte n'est pas arrondi : la phase reportée d'une paire à l'autre alterne 4 et 5 images pour 4,7, et
+  // le GPU, en avance de plusieurs slots, tient la moyenne. À l'équilibre, le pas moyen donne le même compte
+  // (n · pas = écart, pas = F/n + c) ; il y arrive par la mesure des paires qu'il a lui-même réduites,
+  // celui-ci d'une paire à la suivante.
+  const std::int64_t room = gap - std::max<std::int64_t>(fixed_us, 0);
+  if (room <= marginal_us) return gap;  // la source seule, ou une image
+  return (gap * marginal_us + room - 1) / room;
 }
 
 std::int64_t FreeGrid::steady_step(std::int64_t step, std::int64_t vsync) {

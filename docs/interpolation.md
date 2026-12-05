@@ -29,6 +29,10 @@ tout coupe l'interpolation pour la vidéo (`motion_cut.h`, case « Turn off if t
 Sur écran à fréquence fixe, « Frame pacing » choisit Stable (le défaut : un nombre entier de rafraîchissements
 entre deux images) ou Maximale ; sans effet en VRR.
 
+- `--marginal-service` (essai, 31 décembre 2026) : le Rapide budgète chaque paire sur son coût fixe (TemporalFix,
+  SPAN, grade avant le warp, avant la première image) et le coût d'une image, au lieu du temps de service moyen
+  qui dépend du nombre d'images qu'il a lui-même choisi (`core/free_split.h`). Mêmes images, cadence différente.
+
 ## Mesures de référence
 
 Contre mpv-AnimeJaNai (RTX 4070 Ti, décembre 2026) : PSNR des images interpolées 22,48 dB contre 22,37 sur

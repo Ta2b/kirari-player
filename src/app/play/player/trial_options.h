@@ -50,6 +50,7 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--lanes",                  Trial::Essai,   "2026-12-22", "docs/adr/0017-runtime-et-arborescence.md"},
     {"--measure-lane",           Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
     {"--interpolate-first",      Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
+    {"--marginal-service",       Trial::Essai,   "2026-12-31", "docs/interpolation.md"},
     {"--ring-rgb10a2",           Trial::Essai,   "2027-01-15", "docs/decisions.md"},
     {"--no-ring-rgb10a2",        Trial::Essai,   "2027-01-15", "docs/decisions.md"},
     {"--no-skip-held",           Trial::Secours, "2027-01-31", "docs/interpolation.md"},

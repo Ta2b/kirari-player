@@ -119,4 +119,40 @@ TEST_CASE("Mode Rapide : une paire d'une image ne compte que si elle est interpo
   CHECK(live.free_info(now).service_us == 17'600);
 }
 
+TEST_CASE("Mode Rapide, essai --marginal-service : la première image écrite porte le coût fixe",
+          "[app][free][marginal]") {
+  for (const bool marginal : {false, true}) {
+    LiveSettings live(LiveTrials{.marginal_service = marginal});
+    live.set_free(true, 6061, 0);
+    std::int64_t now = 20'000'000;
+    for (std::uint32_t pair = 1; pair <= 40; ++pair) {
+      // Une attente des mesures de 1 ms, puis 18 ms de coût fixe et 4 ms par image ; une copie, sans calcul.
+      live.auto_expect(pair, 5, 1'000);
+      for (int image = 0; image < 5; ++image) {
+        const bool copy = image == 4;
+        const std::int64_t submitted = now;
+        now += copy ? 100 : (image == 0 ? 22'000 : 4'000);
+        live.auto_written(pair - 1, pair, submitted, now, copy);
+      }
+      now += 10'000;  // le GPU attend un slot : rien ne se compte
+    }
+    const core::FreeInfo info = live.free_info(now);
+    const auto [plan, gap] = live.free_plan(now);
+    CHECK(gap == 6061);
+    // Le temps moyen ne change pas : (1 + 22 + 3 × 4) / 4 ms.
+    CHECK(info.service_us == 8'750);
+    if (!marginal) {
+      CHECK(info.fixed_us == 0);
+      CHECK_FALSE(plan.fixed_us.has_value());
+      CHECK(plan.step_us == std::llround(8'750 * core::FreeRate::kMargin));
+      continue;
+    }
+    CHECK(info.fixed_us == 19'000);
+    CHECK(info.marginal_us == 4'000);
+    REQUIRE(plan.fixed_us.has_value());
+    CHECK(*plan.fixed_us == std::llround(19'000 * core::FreeRate::kMargin));
+    CHECK(plan.step_us == std::llround(4'000 * core::FreeRate::kMargin));
+  }
+}
+
 }  // namespace kirari::app::play

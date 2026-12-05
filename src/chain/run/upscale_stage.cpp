@@ -297,7 +297,7 @@ std::expected<void, Refusal> UpscaleStage::before_next(const DecodedFrame& frame
 core::FreeInputs UpscaleStage::free_inputs(const DecodedFrame& frame) const {
   core::FreeInputs inputs;
   const std::int64_t at = host_now_us();
-  const auto [step_real, gap_real] = setup_.live->free_step(at, heavy_pair_);
+  const auto [plan, gap_real] = setup_.live->free_plan(at, heavy_pair_);
   double rate = 1.0;
   const ClockSnapshot now = setup_.clock != nullptr ? setup_.clock->snapshot() : ClockSnapshot{};
   const bool running = now.valid && now.epoch == frame.epoch && now.rate > 0.0;
@@ -306,7 +306,8 @@ core::FreeInputs UpscaleStage::free_inputs(const DecodedFrame& frame) const {
     return static_cast<std::int64_t>(std::llround(static_cast<double>(real_us) * rate));
   };
   inputs.min_gap_us = std::max<std::int64_t>(media(gap_real), 1);
-  inputs.step_us = media(step_real);
+  inputs.step_us = media(plan.step_us);
+  if (plan.fixed_us) inputs.fixed_us = media(*plan.fixed_us);  // essai --marginal-service
   inputs.max_instants = free_instants_limit(engine_kind());
   inputs.steady = setup_.live->steady_pacing();
   if (running) {

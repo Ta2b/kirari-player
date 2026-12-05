@@ -32,13 +32,15 @@ void FreeRate::cost(int images, std::int64_t busy_us, std::int64_t now_us, bool 
   double& service = heavy ? heavy_us_ : service_us_;
   if (service <= 0.0) {
     service = sample;
-  } else if (starting) {
-    service += kStartFollow * (sample - service);  // démarrage : vite, dans les deux sens
-  } else if (sample > service) {
-    service += 0.6 * (sample - service);  // une scène lourde : tout de suite
   } else {
-    service += 0.12 * (sample - service);  // une scène légère : lentement
+    follow_cost(service, sample, starting);
   }
+}
+
+void FreeRate::cost_split(const PairSplit& pair, std::int64_t now_us, bool heavy) {
+  const bool starting = now_us < started_until_us_;
+  if (!starting && now_us < settled_until_us_) return;
+  split_.observe(pair, starting, starting ? kStartCapUs : kMaxSampleUs, heavy);
 }
 
 void FreeRate::starved(std::int64_t now_us, bool heavy) {
@@ -46,6 +48,7 @@ void FreeRate::starved(std::int64_t now_us, bool heavy) {
   // Le temps qui a fixé l'écart de cette paire (step_us) : c'est lui qui l'a affamée.
   double& service = heavy && heavy_us_ > service_us_ ? heavy_us_ : service_us_;
   service *= 1.0 - kStarvedDecay;
+  split_.starved(kStarvedDecay, heavy);
 }
 
 void FreeRate::produced(int images, std::int64_t now_us) {
@@ -67,8 +70,10 @@ void FreeRate::settle(std::int64_t now_us) {
 
 void FreeRate::reset(std::int64_t now_us) {
   const std::int64_t gap = min_gap_us_;
+  const bool marginal = marginal_;
   *this = FreeRate{};
   min_gap_us_ = gap;
+  marginal_ = marginal;
   settled_until_us_ = now_us + kStartUs;  // le démarrage perd toujours quelques images
   started_until_us_ = now_us + kStartUs;
 }
@@ -90,6 +95,15 @@ std::int64_t FreeRate::step_us(std::int64_t now_us, bool heavy) const {
   return std::max(step, min_gap_us_);
 }
 
+FreePlan FreeRate::plan(std::int64_t now_us, bool heavy) const {
+  if (!marginal_ || !split_.known()) return {.step_us = step_us(now_us, heavy)};
+  // La contre-pression élargit les deux coûts comme elle élargit le pas moyen : la paire tient le même
+  // nombre d'images qu'avec le temps moyen à l'équilibre, sans dépendre du nombre que l'écart a choisi.
+  const double scale = kMargin * pressure(now_us);
+  return {.step_us = std::llround(split_.marginal_us(heavy, kHeavyGuess) * scale),
+          .fixed_us = std::llround(split_.fixed_us() * scale)};
+}
+
 FreeInfo FreeRate::info(std::int64_t now_us) const {
   FreeInfo out;
   // Les tranches finies seules (B12-05) : la tranche en cours, à peine entamée, ferait sous-compter la
@@ -101,6 +115,10 @@ FreeInfo FreeRate::info(std::int64_t now_us) const {
   out.step_us = step_us(now_us);
   out.pressure = pressure(now_us);
   out.lost = lost_total_;
+  if (marginal_ && split_.known()) {
+    out.fixed_us = std::llround(split_.fixed_us());
+    out.marginal_us = std::llround(split_.marginal_us(false, kHeavyGuess));
+  }
   if (service_us_ > 0.0 && out.fps > 0.0)
     out.load_pct = static_cast<int>(std::lround(service_us_ * out.fps / 10'000.0));
   return out;
