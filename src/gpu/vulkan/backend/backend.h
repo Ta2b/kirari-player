@@ -26,7 +26,6 @@
 #include "gpu/vulkan/backend/io/kernel_ops.h"
 #include "gpu/vulkan/backend/net/artifact.h"
 #include "gpu/vulkan/backend/net/engine.h"
-#include "gpu/vulkan/backend/net/runtime.h"
 #include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/compute/context.h"
@@ -39,8 +38,6 @@ namespace net {
 struct BuildRequest;
 }  // namespace net
 
-struct HostViews;  // backend_detail.h
-
 // Réglages hors contrat, pour les tests et le banc.
 struct BackendOptions {
   bool autotune = true;  // false : le premier candidat de chaque nœud, sans mesure
@@ -50,8 +47,6 @@ struct BackendOptions {
   // La porte stricte (kStrictPrecision) : aussi par BackendInit::trials. Entre dans la clé des artefacts.
   bool strict_precision = false;
   net::TunerOptions tuner;
-  // Runtime hôte facultatif (net/runtime.h), utilisé par les tests du contrat d'interopérabilité.
-  net::RuntimeFactory runtime;
   // Couche de validation Vulkan sur l'appareil que le backend crée lui-même (sans appareil de
   // rendu) : ses messages vont au journal et à validation_sink (tests : chaque erreur en échec).
   bool validation = false;
@@ -113,8 +108,6 @@ class VulkanBackend final : public Backend {
   const DeviceProfile& profile() const { return profile_; }
   // NOLINTNEXTLINE(bugprone-unchecked-optional-access) : posée par create, avant tout appel.
   BackendQueue& queue() { return *queue_; }
-  // Chemin de l'artefact de ce modèle à cette forme, construit ou non.
-  std::filesystem::path artifact_path(const ModelSpec& model, const ShapeSet& shapes) const;
 
  private:
   explicit VulkanBackend(const BackendInit& init, BackendOptions options);
@@ -153,18 +146,6 @@ class VulkanBackend final : public Backend {
   std::expected<Artifact, Refusal> build_tfix_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_tfix_fused(const Artifact& artifact);
-  // Le chemin d'un runtime (backend_runtime.cpp).
-  std::expected<Artifact, Refusal> build_runtime(const ModelSpec& model, const ShapeSet& shapes,
-                                                 Progress& progress);
-  std::expected<std::unique_ptr<Engine>, Refusal> load_runtime(const Artifact& artifact);
-  std::expected<std::unique_ptr<TensorBuffer>, Refusal> alloc_runtime_tensor(TensorType type,
-                                                                             const Shape& shape);
-  std::expected<void, Refusal> enqueue_runtime(Engine& engine, std::span<const Tensor> inputs,
-                                               std::span<Tensor> outputs);
-  // Fin d'une étape faite par le runtime sur son propre fil (RuntimeNet::run_deferred) : son
-  // échec éventuel est gardé pour le prochain enqueue, et l'étape est signalée quoi qu'il
-  // arrive, sans quoi la file attendrait sans fin.
-  void finish_host_step(BackendQueue& queue, std::uint64_t signal, std::expected<void, Refusal> ran);
 
   // L'artefact que build() vient de lire, vérifier et trouver valable : load() le reprend au lieu de le
   // relire, de le désérialiser et de le revérifier (C45-07). Consommé par load(), jamais gardé au-delà.
@@ -190,15 +171,6 @@ class VulkanBackend final : public Backend {
   DeviceProfile profile_;
   std::optional<BackendQueue> queue_;
   std::unique_ptr<VulkanKernelOps> kernels_;
-  std::shared_ptr<net::Runtime> runtime_;
-  std::shared_ptr<HostViews> host_views_;  // projections des tenseurs d'un runtime
-  // Alignement des mémoires hôte du runtime que Vulkan importe (GPU intégré) ; 0 : sans import.
-  std::uint64_t host_alignment_ = 0;
-  bool host_import_checked_ = false;  // le GPU a relu un premier import (host_imported_tensor)
-  // Le premier échec d'une étape différée, écrit par le fil du runtime, rendu au prochain enqueue.
-  std::mutex runtime_mutex_;
-  std::optional<Refusal> runtime_failure_;  // figé après kMaxStepFailures échecs de suite
-  int step_failures_ = 0;                   // échecs de suite des étapes différées
 };
 
 // Le contexte d'un appareil de rendu Vulkan partagé : sa file compute, son verrou de file.

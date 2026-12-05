@@ -63,7 +63,6 @@ set(tensor_shaders
   "${glsl}/rife_fused_finish.comp"
   "${glsl}/rife_fused_glue.comp"
   "${glsl}/rife_frames.comp"
-  "${glsl}/tensor_peak.comp"
   "${glsl}/transfer.comp"
   "${glsl}/pan_global.comp"
   "${glsl}/warp_blend.comp"

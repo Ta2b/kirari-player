@@ -1,5 +1,5 @@
 // Extensions de la tranche verticale (gpu/kernel_ops.h) sur le backend Vulkan, contre les mêmes
-// références que le backend TensorRT : réduction fusionnée à l'ingestion, entrée de RIFE depuis
+// références que le backend CUDA : réduction fusionnée à l'ingestion, entrée de RIFE depuis
 // le RGB, mesures de la paire, plus grand déplacement, warp à poses gardées.
 #include <algorithm>
 #include <array>
@@ -57,7 +57,7 @@ double reduce_weight(const Reduction& r, double d) {
   return 0.0;
 }
 
-// La réduction filtrée telle que le backend TensorRT la définit, en double, bords répétés.
+// La réduction filtrée telle que le backend CUDA la définit, en double, bords répétés.
 k::RgbImage reduce(const k::RgbImage& in, int ow, int oh, const Reduction& r) {
   const int w = in.width();
   const int h = in.height();

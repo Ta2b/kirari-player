@@ -1,5 +1,5 @@
-// Le profil GPU de la lecture sous Vulkan (KernelOps::gpu_profile, gpu/gpu_profile.h), comme celui de
-// TensorRT : chaque étape de la chaîne (ingestion, écriture du ring, moteur SPAN…) bornée par deux
+// Le profil GPU de la lecture sous Vulkan (KernelOps::gpu_profile, gpu/gpu_profile.h), comme celui du
+// backend CUDA : chaque étape de la chaîne (ingestion, écriture du ring, moteur SPAN…) bornée par deux
 // estampilles, résumée en nombre de mesures, total, médiane et 95e centile.
 //
 // Une estampille est un petit enregistrement à part (réinitialise sa requête, l'écrit en fin de pipeline),

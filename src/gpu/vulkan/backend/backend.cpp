@@ -17,9 +17,7 @@
 #include <vector>
 
 #include "core/utf8_path.h"
-#include "gpu/vulkan/backend/backend_detail.h"
 #include "gpu/vulkan/backend/device/family.h"
-#include "gpu/vulkan/backend/io/host_tensor.h"
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/lower.h"
@@ -37,26 +35,15 @@ namespace kirari::gpu::vk {
 
 // --- Outils communs ---
 
-namespace detail {
+namespace {
 
 std::unexpected<Refusal> refuse_backend(RefusalCode code, std::string text) {
   return std::unexpected(Refusal{.code = code, .detail = std::move(text)});
 }
 
-std::size_t element_bytes(TensorType type) {
-  switch (type) {
-    case TensorType::F32:
-      return 4;
-    case TensorType::F16:
-      return 2;
-    case TensorType::U8:
-    case TensorType::I8:
-      return 1;
-  }
-  return 0;
-}
-
-std::expected<std::uint64_t, Refusal> tensor_bytes(TensorType type, const Shape& shape) {
+// Octets denses d'un tenseur NCHW ; refus FormatUnsupported, ShapeInvalid (dimensions hors de
+// [1, 2^24], plus de 2^32 éléments).
+std::expected<std::uint64_t, Refusal> dense_bytes(TensorType type, const Shape& shape) {
   if (tensor_element_bytes(type) == 0)
     return refuse_backend(RefusalCode::FormatUnsupported, "type de tenseur inconnu");
   const std::uint64_t bytes = dense_tensor_bytes(type, shape);  // la borne commune (gpu/tensor.h)
@@ -68,6 +55,7 @@ std::expected<std::uint64_t, Refusal> tensor_bytes(TensorType type, const Shape&
   return bytes;
 }
 
+// Nom de fichier sûr pour l'identifiant d'un modèle.
 std::string file_stem(std::string_view id) {
   std::string out;
   for (const char c : id) {
@@ -77,13 +65,6 @@ std::string file_stem(std::string_view id) {
   }
   return out.empty() ? std::string{"model"} : out;
 }
-
-}  // namespace detail
-
-namespace {
-
-using detail::file_stem;
-using detail::refuse_backend;
 
 std::uintptr_t handle_value(VkSemaphore semaphore) {
   return static_cast<std::uintptr_t>(detail::to_bits(semaphore));
@@ -127,7 +108,7 @@ std::expected<net::BuildRequest, Refusal> request_of(const ModelSpec& model, con
                            .strict = strict};
 }
 
-// Les noms du profil GPU (sched/stage_clock.h), ceux de TensorRT. Un moteur qui agrandit (sortie plus haute
+// Les noms du profil GPU (sched/stage_clock.h). Un moteur qui agrandit (sortie plus haute
 // que l'entrée) est le SPAN de sa source ; les autres interpolent.
 std::string_view engine_role(std::span<const Tensor> inputs, std::span<const Tensor> outputs) {
   const bool upscales =
@@ -307,30 +288,12 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   auto pipelines = PipelineCache::create(*context_, saved);
   if (!pipelines) return std::unexpected(pipelines.error());
   pipelines_ = std::move(*pipelines);
-  if (options_.runtime) {
-    auto runtime = options_.runtime(context_->caps());
-    if (!runtime) return std::unexpected(runtime.error());
-    runtime_ = std::move(*runtime);
-    host_views_ = std::make_shared<HostViews>();
-    // GPU intégré seulement : sur une carte, la mémoire hôte se lit par le bus, et le runtime
-    // copie mieux vers la mémoire de la carte que ses noyaux ne la liraient de loin.
-    if (context_->caps().type == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)
-      host_alignment_ = host_import_alignment(*context_);
-  }
-  // Plusieurs voies sans runtime seulement : ses étapes s'ordonnent sur la timeline principale.
-  auto queue = BackendQueue::create(*context_, !runtime_);
+  auto queue = BackendQueue::create(*context_);
   if (!queue) return std::unexpected(queue.error());
   BackendQueue& made = queue_.emplace(std::move(*queue));
   profile_ = profile_device(*context_);
   take_trials(init.trials);
   kernels_ = std::make_unique<VulkanKernelOps>(*context_, *memory_, *pipelines_, made);
-  if (runtime_) {
-    log(BackendLogLevel::Info,
-        std::format("réseaux par {} {} sur {}{}", runtime_->name(), runtime_->version(),
-                    runtime_->device_name(),
-                    host_alignment_ != 0 ? ", tenseurs dans la mémoire hôte du runtime, importée"
-                                         : ", tenseurs par l'hôte"));
-  }
   log(BackendLogLevel::Info,
       std::format(
           "backend Vulkan : {}, famille {}, unités matricielles {}{}{}", context_->caps().device_name,
@@ -405,16 +368,6 @@ void VulkanBackend::log(BackendLogLevel level, std::string_view message) const {
 
 BackendCaps VulkanBackend::capabilities() const {
   const DeviceCaps& caps = context_->caps();
-  if (runtime_) {
-    // Le réseau passe par le runtime, attendu sur l'hôte ; la chaîne reste sur Vulkan.
-    return {.name = std::string(runtime_->name()),
-            .device_name = std::format("{} (chaîne Vulkan : {})", runtime_->device_name(), caps.device_name),
-            .driver_version = runtime_->version(),
-            .needs_host_sync = true,
-            .fp16 = true,
-            .int8 = false,
-            .matrix_units = false};
-  }
   return {
       .name = "vulkan",
       .device_name = caps.device_name,
@@ -445,12 +398,6 @@ DeviceMatch VulkanBackend::match(const DeviceUuid& render_device) const {
 
 // --- Construction et porte de qualité ---
 
-std::filesystem::path VulkanBackend::artifact_path(const ModelSpec& model, const ShapeSet& shapes) const {
-  auto request = request_of(model, shapes, options_.strict_precision);
-  const std::uint64_t key = request ? net::artifact_key(*request, profile_) : 0;
-  return cache_dir_ / "vulkan" / std::format("{}-{:016x}.ajpvk", file_stem(model.id), key);
-}
-
 std::expected<net::BuildRequest, Refusal> VulkanBackend::request_for(const ModelSpec& model,
                                                                      const ShapeSet& shapes) const {
   return request_of(model, shapes, options_.strict_precision);
@@ -461,7 +408,6 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
   if (cache_dir_.empty())
     return refuse_backend(RefusalCode::CacheIo, "aucun dossier de cache pour les artefacts");
   if (progress.stop.stop_requested()) return refuse_backend(RefusalCode::Cancelled, "construction annulée");
-  if (runtime_) return build_runtime(model, shapes, progress);
   if (onnx::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
   if (onnx::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
   if (onnx::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
@@ -601,7 +547,6 @@ std::expected<void, Refusal> VulkanBackend::gate(const ModelSpec& model, net::Ar
 // --- Chargement d'un moteur ---
 
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifact& artifact) {
-  if (runtime_) return load_runtime(artifact);
   if (rife_fused_artifact_key_parse(artifact.cache_key)) return load_rife_fused(artifact);
   if (drba_fused_artifact_key_parse(artifact.cache_key)) return load_drba_fused(artifact);
   if (tfix_fused_artifact_key_parse(artifact.cache_key)) return load_tfix_fused(artifact);
@@ -662,8 +607,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
 
 std::expected<std::unique_ptr<TensorBuffer>, Refusal> VulkanBackend::alloc_tensor(TensorType type,
                                                                                   const Shape& shape) {
-  if (runtime_) return alloc_runtime_tensor(type, shape);
-  auto dense = detail::tensor_bytes(type, shape);
+  auto dense = dense_bytes(type, shape);
   if (!dense) return std::unexpected(dense.error());
   // Arrondi à 4 octets : les noyaux lisent et écrivent des mots de 32 bits.
   const std::uint64_t bytes = (*dense + 3) / 4 * 4;
@@ -674,8 +618,7 @@ std::expected<std::unique_ptr<TensorBuffer>, Refusal> VulkanBackend::alloc_tenso
 
 std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<const Tensor> inputs,
                                                     std::span<Tensor> outputs) {
-  if (runtime_) return enqueue_runtime(engine, inputs, outputs);
-  // Le profil GPU (sched/stage_clock.h), aux noms de TensorRT : le moteur, et son rôle.
+  // Le profil GPU (sched/stage_clock.h) : le moteur, et son rôle.
   StageClock* clock = kernels_ ? kernels_->clock() : nullptr;
   if (auto fused = enqueue_fused(engine, queue_ ? &*queue_ : nullptr, clock, inputs, outputs)) return *fused;
   auto* vulkan = dynamic_cast<VulkanEngine*>(&engine);
