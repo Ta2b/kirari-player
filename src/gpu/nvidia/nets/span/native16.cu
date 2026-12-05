@@ -20,6 +20,8 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/nets/span/band_plan.h"
+#include "gpu/nvidia/nets/span/l2_discard.cuh"
 #include "gpu/nvidia/nets/span/native.cuh"
 #include "gpu/nvidia/nets/span/net.h"
 #include "gpu/nvidia/nets/span/wino.cuh"
@@ -56,29 +58,8 @@ class Buffer {
   void* ptr_ = nullptr;
 };
 
-// Des lignes de demi-résolution [from, to) d'une couche.
-struct Rows {
-  int from = 0, to = 0;
-};
-
-// Le front d'une vague de couches (les bandes) : end, la fin des lignes que la couche d'avant a faites ;
-// next(r) rend les lignes que la suivante, de rayon r, peut faire maintenant, sans attendre, et avance. Une
-// couche finit r lignes avant celle qu'elle lit (son halo), sauf au bas de l'image, où tout est là. done : la
-// fin atteinte par chaque couche à la vague d'avant, d'où elle reprend.
-struct Front {
-  int fh = 0;
-  int end = 0;
-  int* done = nullptr;
-  int layer = 0;
-  Rows next(int radius, int quantum = 1) {
-    const int available = std::max(0, end - radius);
-    const int to = std::max(done[layer], end >= fh ? fh : available / quantum * quantum);
-    const Rows rows{done[layer], to};
-    done[layer++] = to;
-    end = to;
-    return rows;
-  }
-};
+using span_bands::Front;
+using span_bands::Rows;
 
 // Les bandes par défaut (SpanFp8Weights::kBandAuto) : le plus de lignes, par pas de 32, tel que deux
 // tranches, la couche lue et la couche écrite, tiennent dans les deux tiers du L2 ; l'image entière si elle y
@@ -192,9 +173,13 @@ class NativeBody final : public SpanFp8Body {
     const bool bands = (region_ == nullptr || rolling_rows_ != 0) && band_ > 0;
     const int band = bands ? band_ : fh_;
     std::array<int, kLayers> done{};
+    // Les tuiles qui bougent lisent hors de leur région ce que l'image d'avant a laissé : rien n'y est
+    // abandonné. La zone compacte réutilise déjà ses lignes.
+    std::array<int, kLayers> dropped{};
+    int* const drop = l2_discard_ && region_ == nullptr && rolling_rows_ == 0 ? dropped.data() : nullptr;
     for (int top = 0; top < fh_; top += band)
       wave(stream, static_cast<const __half*>(input),
-           Front{.fh = fh_, .end = std::min(fh_, top + band), .done = done.data()});
+           Front{.fh = fh_, .end = std::min(fh_, top + band), .done = done.data()}, drop);
     return !failed(error);
   }
 
@@ -308,6 +293,18 @@ class NativeBody final : public SpanFp8Body {
       }
     }
     configure_bands(weights);
+    l2_discard_ = weights.l2_discard && discard_supported();
+  }
+
+  // discard.global.L2 demande sm_80 ; avant, le noyau est vide et l'essai reste éteint.
+  static bool discard_supported() {
+    int device = 0, major = 0;
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) != cudaSuccess) {
+      static_cast<void>(cudaGetLastError());
+      return false;
+    }
+    return major >= 8;
   }
 
   void configure_gates(SpanWinograd winograd) {
@@ -377,7 +374,11 @@ class NativeBody final : public SpanFp8Body {
   // entre couches (T1, T2, X0 et X1 d'un bloc à l'autre) restent justes : la couche qui réécrit un tampon
   // suit de trois lignes au moins celle qui le lit encore, qui n'y revient jamais en arrière
   // (docs/moteurs.md).
-  void wave(cudaStream_t stream, const __half* input, Front front) const {
+  //
+  // drop non nul (essai --span-l2-discard) : après la porte de chaque bloc, les lignes de ses tampons que
+  // plus rien ne lit sont abandonnées dans le L2 (span_bands::dead_rows), avant que le bloc suivant ne les
+  // réécrive ; drop garde, par couche lectrice, jusqu'où c'est fait.
+  void wave(cudaStream_t stream, const __half* input, Front front, int* drop) const {
     sn::Params p = params(first_, t_[kS0]);
     p.in[0] = input;
     run<sn::kImageCh, C, 9, 1, S::kImage, M::kPlain, false>(stream, p, front.next(0));
@@ -394,6 +395,7 @@ class NativeBody final : public SpanFp8Body {
     const int quantum =
         vertical_ ? 2 : 1;  // la paire Winograd doit avoir toutes ses entrées avant le lancement
     for (int b = 0; b < used_; ++b) {
+      if (drop != nullptr && b > 0) discard_dead(stream, b - 1, front.done, drop);
       const __half* in = b == 0 ? t_[kS0] : b == 1 ? t_[kK1] : x[b % 2];
       __half* out = b == 0 ? t_[kK1] : b == last ? x[used_ % 2] : x[(b + 1) % 2];
       sn::Params c1 = params(conv_[b][0], t_[kT1], 3 * b + 1);
@@ -453,10 +455,28 @@ class NativeBody final : public SpanFp8Body {
       }
       block<M::kGate, false>(stream, c3, rows);
     }
+    if (drop != nullptr) discard_dead(stream, last, front.done, drop);
     // Les tranches de la concaténation du SPAN : sortie de conv_1, du dernier bloc, du premier bloc, premier
     // Relu du dernier bloc (l'ordre des poids de conv_cat). La sortie s'écrit sur S0, sur place : une 1×1 ne
     // lit que ses propres pixels, et les blocs ont fini de lire S0 sur ces lignes.
     if (!fused) run<C, C, 1, 4, S::kNhwc, M::kPlain, false>(stream, cat, front.next(0));
+  }
+
+  void discard_dead(cudaStream_t stream, int b, const int* done, int* drop) const {
+    const span_bands::DeadRows dead = span_bands::dead_rows(b, used_, fh_, done, drop);
+    const std::int64_t row = std::int64_t{fw_} * C * 2;
+    const auto* const input = reinterpret_cast<const std::uint8_t*>(b % 2 == 0 ? t_[kX0] : t_[kX1]);
+    sn::L2Discard lines;
+    int ranges = 0;
+    for (int i = 0; i < dead.count; ++i) {
+      const span_bands::DeadRange& range = dead.ranges[static_cast<std::size_t>(i)];
+      const auto* base =
+          range.buffer == span_bands::Buffer::kT1   ? reinterpret_cast<const std::uint8_t*>(t_[kT1])
+          : range.buffer == span_bands::Buffer::kT2 ? reinterpret_cast<const std::uint8_t*>(t_[kT2])
+                                                    : input;
+      sn::add_discard(lines, ranges, base + range.from * row, base + range.to * row);
+    }
+    sn::launch_discard(stream, lines);
   }
 
   void run_second_direct(cudaStream_t stream, sn::Params p, Rows rows) const {
@@ -586,6 +606,7 @@ class NativeBody final : public SpanFp8Body {
   bool vertical_gate_cat_ = false;  // dernière porte et concaténation dans la même tuile
   bool vertical_l1_input_ = false;  // les halos voisins du chemin Ada dense peuvent rester en L1
   bool gate_cat_ = false;           // banc de la porte finale suivie de conv_cat
+  bool l2_discard_ = false;         // essai --span-l2-discard (SpanFp8Weights::l2_discard)
   bool bound_ = false;
   const std::uint32_t* region_ = nullptr;  // tuiles qui bougent : masques d'appareil, nuls hors d'un appel
   const std::uint32_t* core_ = nullptr;

@@ -126,7 +126,12 @@ std::expected<void, Refusal> CudaBackend::warp_blend_poses_ring(const Tensor& a,
 }
 
 void CudaBackend::invalidate_warp_pack(std::span<const std::uintptr_t> writes) {
-  if (warp_rgb_memory_ == nullptr || writes.empty()) return;
+  if (writes.empty()) return;
+  const auto written = [&](std::uintptr_t handle) {
+    return handle != 0 && std::ranges::find(writes, handle) != writes.end();
+  };
+  if (written(pan_source_.a.handle) || written(pan_source_.b.handle)) pan_source_ = {};
+  if (warp_rgb_memory_ == nullptr) return;
   for (auto& source : warp_rgb_sources_) {
     if (source.handle != 0 && std::ranges::find(writes, source.handle) != writes.end()) source = {};
   }
@@ -228,7 +233,7 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
   // Le mouvement d'ensemble lit a et b en plans FP16 : avant que pack_warp_sources ne les remplace par le
   // rangement RVB intercalé, qu'il lirait comme des plans (luminance fausse, décalage arbitraire).
   if (motion.pan_lock && !poses.keep) {
-    if (auto ok = estimate_pan(params); !ok) return ok;
+    if (auto ok = estimate_pan(a, b, params); !ok) return ok;
   }
   const auto packed = pack_warp_sources(a, b, out, params);
   if (!packed) return std::unexpected(packed.error());
@@ -239,7 +244,11 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
   });
 }
 
-std::expected<void, Refusal> CudaBackend::estimate_pan(WarpBlendParams& params) {
+// pan_global ne dépend que de a et b (pan_time n'entre qu'au warp) : sous KIRARI_AB_WARP_PAN_ONCE,
+// l'estimation de la paire sert à tous ses warps tant qu'aucune des deux images n'est réécrite. Même noyau,
+// mêmes entrées, même réduction en mémoire partagée : la même estimation.
+std::expected<void, Refusal> CudaBackend::estimate_pan(const Tensor& a, const Tensor& b,
+                                                       WarpBlendParams& params) {
   if (pan_estimate_ == nullptr) {
     if (auto ok =
             cuda_check(cudaMallocAsync(reinterpret_cast<void**>(&pan_estimate_), 4 * sizeof(float), stream_),
@@ -248,8 +257,14 @@ std::expected<void, Refusal> CudaBackend::estimate_pan(WarpBlendParams& params) 
       return ok;
     }
   }
-  if (auto ok = cuda_check(launch_pan_global(params, pan_estimate_, stream_), "pan_global<<<>>>"); !ok)
-    return ok;
+  const PanSource source{
+      .a = {a.handle, a.offset, a.shape}, .b = {b.handle, b.offset, b.shape}, .stream = stream_};
+  if (!warp_pan_once_ || pan_source_ != source) {
+    pan_source_ = {};
+    if (auto ok = cuda_check(launch_pan_global(params, pan_estimate_, stream_), "pan_global<<<>>>"); !ok)
+      return ok;
+    if (warp_pan_once_) pan_source_ = source;
+  }
   params.pan = pan_estimate_;
   return {};
 }

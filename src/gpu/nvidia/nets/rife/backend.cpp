@@ -278,6 +278,22 @@ void CudaBackend::reserve_blocks(PairRead& slot, std::size_t count) {
   slot.blocks_count = count;
 }
 
+// La place des sommes de chaque bloc (KIRARI_AB_ORDERED_REDUCTIONS), comme reserve_blocks ; nulle si refusée.
+float* CudaBackend::reserve_partials(PairRead& slot, std::size_t count) {
+  if (slot.partials_room < count) {
+    if (slot.partials_device != nullptr) cudaFree(slot.partials_device);
+    slot.partials_device = nullptr;
+    slot.partials_room = 0;
+    if (cudaMalloc(reinterpret_cast<void**>(&slot.partials_device), count * sizeof(float)) != cudaSuccess) {
+      static_cast<void>(cudaGetLastError());
+      slot.partials_device = nullptr;
+      return nullptr;
+    }
+    slot.partials_room = count;
+  }
+  return slot.partials_device;
+}
+
 std::expected<void, Refusal> CudaBackend::pair_launch(PairRead& slot, const Tensor& a, const Tensor& b) {
   if (!fp16_planes(a, 3) || !fp16_planes(b, 3) || a.shape.dims != b.shape.dims) {
     return refuse(RefusalCode::ShapeInvalid, "scores_start : deux images RGB FP16 de même taille attendues");
@@ -288,7 +304,9 @@ std::expected<void, Refusal> CudaBackend::pair_launch(PairRead& slot, const Tens
     return static_cast<std::uint32_t>((side + kernels::kHeldBlock - 1) / kernels::kHeldBlock);
   };
   slot.blocks_x = blocks_of(width_of(a));
-  if (ready) reserve_blocks(slot, std::size_t{slot.blocks_x} * blocks_of(height_of(a)));
+  const std::size_t blocks = std::size_t{slot.blocks_x} * blocks_of(height_of(a));
+  if (ready) reserve_blocks(slot, blocks);
+  float* const partials = ready && ordered_reductions_ ? reserve_partials(slot, blocks) : nullptr;
   // Le flux ordonne les emplacements : un ticket périmé n'est plus relu, rien n'est à attendre.
   if (ready) ready = order({a.handle, b.handle}, {reinterpret_cast<std::uintptr_t>(slot.device)});
   if (ready)
@@ -303,7 +321,8 @@ std::expected<void, Refusal> CudaBackend::pair_launch(PairRead& slot, const Tens
                                 .kb = pair_k_.kb,
                                 .total = &slot.device->total,
                                 .worst = &slot.device->worst,
-                                .blocks = slot.blocks_count > 0 ? slot.blocks_device : nullptr};
+                                .blocks = slot.blocks_count > 0 ? slot.blocks_device : nullptr,
+                                .partials = partials};
     GpuTiming& timing = stage("mesures de la paire");
     timing.begin(stream_);
     ready = cuda_check(launch_pair_diff(params, stream_), "pair_diff<<<>>>");

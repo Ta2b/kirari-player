@@ -184,6 +184,7 @@ constexpr Flag kFlags[]{
     {"--measure-lane", &PlayOptions::measure_lane, true},
     {"--span-early", &PlayOptions::span_early, true},
     {"--marginal-service", &PlayOptions::marginal_service, true},
+    {"--span-l2-discard", &PlayOptions::span_l2_discard, true},
     {"--no-skip-held", &PlayOptions::skip_held, false},
     {"--no-kernel-check", &PlayOptions::kernel_check, false},
     {"--no-span-reuse", &PlayOptions::span_reuse, false},

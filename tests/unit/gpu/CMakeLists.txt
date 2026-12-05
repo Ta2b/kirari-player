@@ -1,7 +1,7 @@
 # Contrats de gpu : interface des backends et noyaux de la chaîne, sans GPU (conv_stream_test : le calendrier
 # de la forme en flux des convolutions natives, et le noyau rejoué sur l'hôte en FP16).
 kirari_add_unit_tests(gpu
-  SOURCES graph_book_test.cpp backend_test.cpp conv_stream_test.cpp cuda_fused_keys_test.cpp
+  SOURCES graph_book_test.cpp backend_test.cpp conv_stream_test.cpp cuda_fused_keys_test.cpp span_band_plan_test.cpp
     lanes_test.cpp gpu_profile_test.cpp guarded_relay_test.cpp fused_trial_refusal_test.cpp trial_bits_test.cpp
   DEPS kirari::media kirari::cuda_fused_keys kirari::kernels)
 # A21-04 : guarded_relay_test.cpp lit les en-têtes de la frontière.

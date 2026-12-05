@@ -1,7 +1,12 @@
 // Mouvement d'ensemble du warp sous TensorRT (pan_global et warp_pixel de warp.cu) contre
-// kernels/ref. Sans GPU NVIDIA, le test se SKIP.
+// kernels/ref ; puis l'essai KIRARI_AB_WARP_PAN_ONCE=1 (variable de banc), qui garde l'estimation de la paire
+// d'un warp à l'autre : mêmes images au bit près, y compris après une image b réécrite. Sans GPU NVIDIA, le
+// test se SKIP.
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <span>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -16,6 +21,60 @@ namespace {
 
 using namespace kirari;
 using namespace kirari::test;
+
+constexpr int kW = 64;
+constexpr int kH = 48;
+
+std::vector<float> planes_of(const kernels::RgbImage& image) {
+  std::vector<float> v(static_cast<std::size_t>(3 * kW * kH));
+  for (int c = 0; c < 3; ++c)
+    for (int y = 0; y < kH; ++y)
+      for (int x = 0; x < kW; ++x)
+        v[static_cast<std::size_t>((c * kH + y) * kW + x)] =
+            image.planes[static_cast<std::size_t>(c)].at(x, y);
+  return v;
+}
+
+// Trois warps sur la paire (a, b), puis b réécrite par le backend (write_tensor) et trois autres : les six
+// sorties bout à bout.
+std::vector<float> pan_sequence(bool once) {
+  const BenchVariable variable("KIRARI_AB_WARP_PAN_ONCE", once ? "1" : "0");
+  Loaded loaded;
+  REQUIRE(loaded.backend != nullptr);
+  auto alloc = [&](std::int64_t c) {
+    auto t = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, c, kH, kW}});
+    REQUIRE(t);
+    return std::move(*t);
+  };
+  auto ta = alloc(3);
+  auto tb = alloc(3);
+  auto out = alloc(3);
+  auto tflow = alloc(4);
+  auto tmask = alloc(1);
+  upload(ta->tensor(), planes_of(pan_image(kW, kH, 0.0F, 0.0F)));
+  upload(tb->tensor(), planes_of(pan_image(kW, kH, kPanDx, kPanDy)));
+  upload(tflow->tensor(), std::vector<float>(static_cast<std::size_t>(4 * kW * kH), 0.0F));
+  upload(tmask->tensor(), std::vector<float>(static_cast<std::size_t>(kW * kH), 0.5F));
+  const kernels::ref::Motion motion = pan_motion(kW, kH, 0.0F, 0.0F, 0.0F, 0.0F);
+  const gpu::Motion gm{
+      .flow = tflow->tensor(), .mask = tmask->tensor(), .area = motion.area, .pan_lock = true};
+  std::vector<float> outputs;
+  const auto warps = [&] {
+    for (const float t : {0.25F, 0.5F, 0.75F}) {
+      REQUIRE(loaded.backend->kernels()->warp_blend(ta->tensor(), tb->tensor(), gm, t, out->tensor()));
+      const auto got = download(out->tensor());
+      outputs.insert(outputs.end(), got.begin(), got.end());
+    }
+  };
+  warps();
+  // Un autre décalage : une estimation gardée de la première paire se verrait.
+  const std::vector<float> moved = planes_of(pan_image(kW, kH, -2.0F * kPanDx, 3.0F * kPanDy));
+  std::vector<std::uint16_t> half(moved.size());
+  for (std::size_t i = 0; i < moved.size(); ++i) half[i] = kernels::ref::float_to_half(moved[i]);
+  REQUIRE(loaded.backend->kernels()->write_tensor(tb->tensor(), std::as_bytes(std::span(half))));
+  warps();
+  return outputs;
+}
 
 }  // namespace
 
@@ -96,4 +155,19 @@ TEST_CASE("Backend TensorRT : warp avec le mouvement d'ensemble, contre la réf�
       }
     }
   }
+}
+
+TEST_CASE(
+    "Backend CUDA : le mouvement d'ensemble gardé par paire rend les mêmes images que l'estimation à chaque "
+    "warp",
+    "[backend_cuda][cuda][pan]") {
+  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  const std::vector<float> each = pan_sequence(false);
+  const std::vector<float> once = pan_sequence(true);
+  REQUIRE(each.size() == once.size());
+  // La seconde paire bouge autrement que la première : la comparaison voit une estimation périmée.
+  const std::size_t half = each.size() / 2;
+  CHECK_FALSE(std::equal(each.begin(), each.begin() + static_cast<std::ptrdiff_t>(half),
+                         each.begin() + static_cast<std::ptrdiff_t>(half)));
+  CHECK(each == once);
 }

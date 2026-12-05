@@ -34,6 +34,7 @@ inline constexpr TrialOption kTrialOptions[]{
     // SPAN.
     {"--span-b-ahead",           Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"--span-early",             Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
+    {"--span-l2-discard",        Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
     {"--no-span-reuse",          Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--no-span-tiles",          Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--span-tiles-check",       Trial::Outil,   "",           "docs/moteurs.md"},
@@ -105,6 +106,8 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Essai, "2026-12-22", "docs/moteurs.md"},
     {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Essai, "2026-12-22", "docs/bancs.md"},
     {"KIRARI_AB_RIFE_RESIDENT",               Trial::Essai, "2026-12-22", "docs/moteurs.md"},
+    {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2026-12-31", "docs/moteurs.md"},
+    {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2026-12-31", "docs/moteurs.md"},
     // GMFSS et GMFlow.
     {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER",  Trial::Essai, "2027-01-05", "docs/moteurs.md"},
