@@ -23,6 +23,11 @@ namespace kirari::app::play {
 // FP16 natif mesure bien au-dessus contre le calcul en float (plus de 40 dB attendus : déduit, à mesurer sur
 // la carte).
 inline constexpr double kKernelVerdictMinDb = 30.0;
+// Le même jugement tuile par tuile : un PSNR global se dilue sur une image 4K (une tuile 128 × 128 fausse y
+// garde 33 dB, une ligne de jointure fausse 39 dB). Une tuile de 64 × 64 sous 25 dB (écart quadratique de
+// 0,056) n'est plus un écart de FP16, qui reste vers 40 dB et au-delà sur une tuile de traits.
+inline constexpr double kKernelVerdictTileMinDb = 25.0;
+inline constexpr int kKernelVerdictTile = 64;
 
 // L'image du verdict : aplats, traits sombres d'un pixel, dégradé et bruit fin, comme une image d'anime ;
 // la même à chaque appel pour une taille donnée.
@@ -30,13 +35,17 @@ kernels::RgbImage verdict_image(int width, int height);
 
 // PSNR de b contre a (crête 1,0) ; infini si égales. Tailles différentes : 0.
 double verdict_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b);
+// Le plus bas PSNR des tuiles de tile × tile pixels (celles du bord, plus petites, comptent aussi).
+double verdict_worst_tile_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b,
+                               int tile = kKernelVerdictTile);
 
 // Les octets d'un tenseur NCHW (lot 1) de l'image, en F16 ou F32 ; et l'inverse.
 std::vector<std::byte> tensor_bytes(const kernels::RgbImage& image, gpu::TensorType type);
 kernels::RgbImage image_from_bytes(std::span<const std::byte> bytes, int width, int height,
                                    gpu::TensorType type);
 
-// Ce qui identifie un verdict : changer de carte, de pilote, de module ou de modèle le refait.
+// Ce qui identifie un verdict : changer de carte, de pilote, de module, de modèle, de variante native ou de
+// bits d'essai (certains changent de noyau : Winograd, rejet du L2, précision stricte) le refait.
 struct KernelVerdictKey {
   std::string card;
   std::string driver;
@@ -44,6 +53,8 @@ struct KernelVerdictKey {
   std::filesystem::path model;   // le modèle (taille et date aussi)
   int width = 0;
   int height = 0;
+  int variant = 0;           // SpanVariantKind de la variante native, -1 sans variante
+  std::uint32_t trials = 0;  // gpu::BackendInit::trials
 };
 
 // La clé en une ligne, sans tabulation.
