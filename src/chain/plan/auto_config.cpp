@@ -60,7 +60,8 @@ int image_height(int display_height, int display_width, const core::SourceInfo& 
 }
 
 // La plus grande résolution de travail que la tranche tient. Qualité et Ultra tiennent la 1080p (A49-02) :
-// le b8f64 FP16 y prend 14,25 ms sur une RTX 4070 Ti pour 41,7 ms par image source.
+// le b8f64 FP16 y prenait 14,25 ms sur une RTX 4070 Ti sous TensorRT pour 41,7 ms par image source (8,4 ms
+// en natif, à remesurer).
 constexpr std::array<int, kTierCount> kWorkCap{720, 540, 720, 1080, 1080};
 // Pas de résolution par rapport à l'idéal de l'écran (la moitié de sa hauteur), pour Léger et Normal : chaque
 // niveau travaille plus haut que le précédent (480p, 540p sur un écran 1080p). Qualité et Ultra ne suivent

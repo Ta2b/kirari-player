@@ -1,4 +1,5 @@
-# Les couches d'attention de GMFlow natif hors du lecteur (docs/moteurs.md, « Attention native (PR 2) ») :
+# Les couches d'attention de GMFlow natif hors du lecteur
+# (archive/docs-avant-tri:docs/gmflow-natif.md, « Attention native (PR 2) ») :
 #  - gmflow_attention_vide : l'attention telle que la lit onnx/gmflow_attention_native.h (poids et plan), vidée
 #    pour gmflow_attention_emule.py et gmflow_attention_onnx.py ; sans GPU ni dépendance, la lecture et le
 #    décodeur ONNX compilés depuis src/ ;

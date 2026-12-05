@@ -1,6 +1,6 @@
-// Le banc d'une couche d'attention native de GMFlow (docs/moteurs.md, « Attention native (PR 2) ») : la
-// couche lue dans la paire par le lecteur (onnx/gmflow_attention_native.h), exécutée par
-// GmflowAttentionNet (la GEMM QKV, puis l'attention fondue), et deux mesures.
+// Le banc d'une couche d'attention native de GMFlow (archive/docs-avant-tri:docs/gmflow-natif.md, « Attention
+// native (PR 2) ») : la couche lue dans la paire par le lecteur (onnx/gmflow_attention_native.h), exécutée
+// par GmflowAttentionNet (la GEMM QKV, puis l'attention fondue), et deux mesures.
 //
 // --check DOSSIER : les couches réelles qu'écrit gmflow_attention_emule.py --dump DOSSIER (DOSSIER/banc.txt,
 // une ligne « échelle couche lot hauteur largeur préfixe » ; préfixe_query.bin et _keys.bin, les entrées

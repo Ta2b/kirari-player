@@ -2,11 +2,10 @@
 // Rapide quand le GPU suit. Mesure de référence (RTX 4070 Ti, QD-OLED 165 Hz VRR, RIFE 4.25 seul) : un
 // plafond vers 107 i/s avec 3,8 ms de GPU par image créée, donc le calcul n'est pas la limite.
 //
-// - Pertes à l'écran contre pertes du GPU. Une image sautée à la présentation alors qu'elle était déjà écrite
-// à
-//   un tour d'avant n'est pas en retard : main l'a vue prête, puis une plus récente est devenue due avant
-//   qu'il la montre (tour de boucle trop long, acquisition qui attend l'écran, gigue de l'horloge à la
-//   fréquence même de l'écran). Comptée comme une image que le GPU n'a pas livrée, elle élargirait l'écart du
+// - Pertes à l'écran contre pertes du GPU. Une image sautée à l'écran alors qu'elle était écrite avant
+//   de devenir due n'est pas en retard (ReadySeen) : une plus récente est devenue due avant que main la
+//   montre (tour de boucle trop long, acquisition qui attend l'écran, gigue de l'horloge à la fréquence même
+//   de l'écran). Comptée comme une image que le GPU n'a pas livrée, elle élargirait l'écart du
 //   mode Rapide (×1,12 par image, jusqu'à ×2) : à 165 Hz, quelques pertes d'affichage par seconde suffiraient
 //   à tenir la contre-pression haute et la cadence vers 110 i/s. Elles sont donc comptées à part et laissées
 //   hors de la contre-pression (--display-loss-pressure les y remet).
@@ -87,7 +86,7 @@ class ReadySeen {
 struct LossCounts {
   std::int64_t missing = 0;        // trous dans les pts
   std::int64_t dropped = 0;        // sautées à la présentation
-  std::int64_t dropped_ready = 0;  // dont prêtes à un tour d'avant : perdues par l'affichage
+  std::int64_t dropped_ready = 0;  // dont écrites avant d'être dues : perdues par l'affichage
 };
 
 // Les pertes qui élargissent l'écart du mode Rapide, entre deux relevés (deltas). Une image sautée laisse

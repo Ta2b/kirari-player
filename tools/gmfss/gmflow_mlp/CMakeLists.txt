@@ -1,5 +1,5 @@
-# Le MLP de GMFlow natif hors du lecteur (docs/moteurs.md, « MLP natif (PR 3) »), la lecture et le décodeur
-# ONNX compilés tels quels depuis src/ :
+# Le MLP de GMFlow natif hors du lecteur (archive/docs-avant-tri:docs/gmflow-natif.md, « MLP natif (PR 3) »),
+# la lecture et le décodeur ONNX compilés tels quels depuis src/ :
 #  - gmflow_mlp_vide (sans GPU) : les poids et les emplois que lit onnx/gmflow_mlp.h, vidés pour
 #    gmflow_mlp_emule.py, qui les rejoue avec les arrondis du noyau contre ONNX Runtime ;
 #  - gmflow_mlp_banc (avec nvcc) : le noyau de nets/gmflow/mlp_net.cu chronométré, et ses sorties comparées à celles de

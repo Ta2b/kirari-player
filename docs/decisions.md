@@ -12,7 +12,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | Refonte en quatre étages (nets, kernels, io, chain) ; plan et cibles | ADR 0017 |
 | RTX HDR, Maxine et TrueHDR retirés : le HDR vient du grade, le même partout | ex-ADR 0001 |
 | SPAN une fois par image source ; le warp déforme les images agrandies | ex-ADR 0002 |
-| Un seul mode Auto : Rapide par défaut (N images constant par plan), Stable au choix | ex-ADR 0003, 0010 |
+| Un seul mode Auto, Rapide : ni multiplicateur ni cadence visée (`free_rate.h`) ; cadence Stable par défaut sur écran fixe | ex-ADR 0003, 0010 |
 | SPAN à la plus basse précision qui passe la porte de qualité | ex-ADR 0007 |
 | Anneau RGB10A2 ; TensorRT n'écrit pas dans l'anneau (pointeur linéaire exigé) ; grade exact dans l'anneau | ex-ADR 0008, 0009 |
 | Présentation en boucle fermée par un correctif de libplacebo, pas une swapchain maison | ex-ADR 0011 |
@@ -35,6 +35,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | Réserve d'avance (calcul en avance quand le GPU a de la marge) | Négative : le mode Rapide consomme déjà la marge, la réserve doublait l'ingestion | décembre 2026 |
 | Winograd sur nos convolutions de RIFE et GMFSS | Aucun gain mesuré ; reste un cran de précision, pas une forme | décembre 2026 |
 | Poids à l'avance Kc16 | Aucun gain | décembre 2026 |
+| Sommes promues de SPAN natif (chaque mma en f16 depuis zéro, total en f32) | 14,39 ms et 71,5 dB contre 14,74 ms et 77,9 dB en f32 (b8f64, RTX 4070 Ti) ; détail dans `docs/span-native16.md` de l'étiquette `archive/docs-avant-tri` | novembre 2026 |
 | Warp à l'affichage (réseau une fois par paire, warp au vsync) | En pause : pas de gain mesuré face à la chaîne actuelle | décembre 2026 |
 | Tuiles d'aplats (agrandissement simple sur les aplats) | Aucun gain retenu au banc | décembre 2026 |
 | Tête de TemporalFix native | Aucun gain | décembre 2026 |

@@ -31,8 +31,9 @@ constexpr std::size_t lane_index(Lane lane) {
 
 // Le rang de priorité d'une voie, 0 la plus pressée. La mesure d'abord : ses noyaux font 0,02 à 0,3 ms et
 // l'hôte attend ses relectures pour décider de la paire ; à la plus basse priorité, elle attendait que SPAN
-// rende les SM (p95 de l'attente hôte : 14 ms, la durée d'un SPAN). Puis l'agrandissement, qui porte
-// l'échéance d'affichage, puis l'interpolation.
+// rende les SM (p95 de l'attente hôte : 14 ms, la durée d'un SPAN). Puis l'agrandissement, puis
+// l'interpolation : l'agrandissement ne porte l'échéance d'affichage que sans warp après lui ; avec le warp
+// après SPAN, la plupart des images sortent de l'interpolation (interpolate_first).
 //
 // interpolate_first (--interpolate-first, essai) : l'interpolation passe devant l'agrandissement. Avec le
 // warp après SPAN, six images sur sept sortent de la voie de l'interpolation, et SPAN ou TemporalFix de la

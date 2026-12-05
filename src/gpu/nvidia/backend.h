@@ -202,8 +202,8 @@ class CudaBackend final : public Backend, public KernelOps {
   // La zone d'activation de la voie courante : l'agrandissement a la sienne, l'interpolation et
   // la mesure l'autre ; une seule sous une voie.
   const std::shared_ptr<SharedActivations>& arena();
-  // Le SPAN entier en FP8 (noyaux CUTLASS, nets/span/backend.cpp) : un paquet « .span8 » à la place de
-  // l'ONNX.
+  // Le SPAN natif (nets/span/backend.cpp) : un paquet « .span8 » à la place de l'ONNX, en FP16 dans le
+  // lecteur.
   std::expected<Artifact, Refusal> build_span_fp8(const ModelSpec& model, const ShapeSet& shapes);
   std::expected<std::unique_ptr<Engine>, Refusal> load_span_fp8(const Artifact& artifact);
   // ring non nul (étape 3.4b) : corps du réseau, attente de l'emplacement, queue qui écrit aussi sa surface,

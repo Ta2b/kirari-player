@@ -48,7 +48,8 @@ constexpr bool span_unshuffle_fits(std::string_view filename, WorkSize work) {
 }
 
 // Les versions de RIFE que le lecteur connaît. Le menu n'en nomme que deux, RIFE 4.25 (le plus précis : 7,1
-// ms par passe à 720p sur une 4070 Ti) et RIFE 4.22 lite (le plus léger, aux traits fins). 4.26 et 4.25 lite
+// ms par passe à 720p sur une 4070 Ti) et RIFE 4.22 lite (le plus léger en paramètres, aux traits fins ; en
+// temps à peine moins cher en natif sur une 4070 Ti, 3,37 ms la passe contre 3,6 à 4,0). 4.26 et 4.25 lite
 // sont hors du menu (interp_retired.h) : un ancien play.toml qui les nomme tombe sur le plus proche, et ils
 // ne servent que par --rife-model, pour les essais. Les exports ONNX de vs-mlrt à 11 plans d'entrée,
 // en FP16 : 4.26, 4.25 et 4.22 lite tels que convertis par animejanai-inference

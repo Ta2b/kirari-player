@@ -57,8 +57,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
     }
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
     if (!request) return std::unexpected(std::move(request.error()));
-    // Comme le RIFE natif CUDA : tenseurs FP16 et sommes en float, porte stricte (une variante à sommes
-    // réduites ne reste que sans perte), quel que soit le réglage « Vitesse avant précision ».
+    // Tenseurs FP16 et porte stricte, quel que soit le réglage « Vitesse avant précision » : seules se
+    // mesurent les variantes à sommes en float et coopmat_acc16 (sommes float16), que la porte de bout en
+    // bout rend à sa tuile en float si elle perd (tune/gate.h).
     request->strict = true;
     Progress part{.report =
                       [&progress, i, count](float fraction, const std::string& stage) {
