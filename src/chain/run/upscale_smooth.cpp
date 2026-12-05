@@ -120,7 +120,10 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::smooth_find_b(const DecodedF
       smooth_far_debanded_ = *debanded;
     }
     const gpu::Tensor& far = smooth_far_small_ ? smooth_far_small_->tensor() : smooth_far_rgb_->tensor();
-    auto scores = ops.scores_now(decision_source(rife_source(current_)), decision_source(far));
+    auto scores = [&] {
+      const MeasureLane measuring = on_measure_lane();
+      return ops.scores_now(decision_source(rife_source(current_)), decision_source(far));
+    }();
     if (!scores) return std::unexpected(std::move(scores.error()));
     if (cut_measured(*scores, frame.pts_us, candidate->pts_us)) return 0U;
     if (!kernels::is_held(scores->worst_block)) {  // b : le dessin nouveau

@@ -30,6 +30,7 @@
 #include "chain/plan/free_engines.h"
 #include "chain/plan/shot_plan.h"
 #include "chain/run/live_settings.h"
+#include "chain/run/measure_lane.h"
 #include "chain/run/rife_plan.h"
 #include "chain/run/ring_stage.h"
 #include "chain/run/source_grade.h"
@@ -105,6 +106,10 @@ struct UpscaleSetup {
   // les passes à l'arrivée (upscale_early.cpp). Pour mesurer leur gain en ABAB.
   bool rife_at_slot = false;
   bool span_b_ahead = false;  // avance de B pendant l'attente du premier slot, pour une comparaison
+  // --measure-lane, essai : les mesures de la paire relues par l'hôte sur la voie de mesure, même à une seule
+  // voie (measure_lane.h).
+  bool measure_lane = false;
+  bool span_early = false;  // --span-early : SPAN de b à l'arrivée de la paire, avant la suivante
   // Réglages changés en cours de lecture (facteur RIFE, réduction, débandage) et compteurs de RIFE ;
   // nullptr : rife_factor et Area pour toute la lecture.
   std::shared_ptr<LiveSettings> live;
@@ -235,6 +240,9 @@ class UpscaleStage final : public RingStage {
   std::expected<gpu::PairScores, Refusal> drba_scores(const DecodedFrame& frame);
   std::expected<void, Refusal> drba_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                          bool measure);
+  // Avant la suivante : SPAN de b en avance (span_b_early), puis drba_next sous DistilDRBA.
+  std::expected<void, Refusal> before_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
+                                           const PairFacts& facts);
   // timed : l'attente hôte de la relecture va au profil de fin (keep_scores_wait).
   std::expected<void, Refusal> settle_after_scores(bool timed = true);
   void keep_scores_wait(std::int64_t waited_us);
@@ -375,6 +383,10 @@ class UpscaleStage final : public RingStage {
   // celui de la précédente).
   std::expected<void, Refusal> span_current();
   std::expected<void, Refusal> before_slot_wait(std::uint32_t output) override;
+  // SPAN de b avant son premier usage (--span-b-ahead, --span-early) : le grade reste à ce premier usage.
+  bool span_b_may_lead(std::uint32_t output) const;
+  std::expected<void, Refusal> span_b_lead();
+  std::expected<void, Refusal> span_b_early();
   // Enfile le SPAN sur la voie Upscale ; le grade reste au premier usage de la source.
   std::expected<void, Refusal> span_body();
   // Le tampon de SPAN de l'image arrivée, dès les mesures de sa paire (reuse_span_ connu), et non à son
@@ -420,6 +432,8 @@ class UpscaleStage final : public RingStage {
     setup_.backend->use_lane(lane_);
   }
   gpu::Lane lane_ = gpu::Lane::Upscale;
+  // La portée d'une mesure relue par l'hôte (scores_start, scores_now) : sur la voie de mesure sous l'essai.
+  MeasureLane on_measure_lane() const { return {*setup_.backend, lane_, setup_.measure_lane}; }
   // Deux images de travail RGB, à tour de rôle : current_ vient d'être ingérée, l'autre est la
   // précédente (valable si previous_ est rempli).
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> rgb_;

@@ -354,6 +354,7 @@ class CudaBackend final : public Backend, public KernelOps {
   cudaStream_t warp_rgb_stream_ = nullptr;
   std::array<PackedWarpSource, 2> warp_rgb_sources_{};
   bool span_fp8_native_blocks_ = false;  // convolutions avec ReLU du SPAN FP8 (kTrialSpanFp8NativeBlocks)
+  bool interpolate_first_ = false;       // l'interpolation devant l'agrandissement (kTrialInterpolateFirst)
   bool rife_cuda_direct_ = false;
   bool gmfss_feature_reuse_ = false;
   bool gmflow_fast_ = true;           // GMFlow rapide, toujours (−10 % sur la paire, 69,6 dB, RTX 4070 Ti)

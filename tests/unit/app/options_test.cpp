@@ -184,6 +184,10 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   const auto lanes = parse({"épisode.mkv", "--lanes"});
   REQUIRE(lanes);
   CHECK(lanes->lanes);
+  CHECK_FALSE(options->measure_lane);
+  const auto measured = parse({"épisode.mkv", "--measure-lane"});
+  REQUIRE(measured);
+  CHECK(measured->measure_lane);
   CHECK_FALSE(options->profile_dispatches);
   const auto profiled = parse({"épisode.mkv", "--profile-dispatches"});
   REQUIRE(profiled);
