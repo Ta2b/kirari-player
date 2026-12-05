@@ -114,6 +114,8 @@ std::string trial_usage() {
          "  --one-lane             a single compute queue (the default): the GPU profile gives each\n"
          "                         engine's own cost\n"
          "  --lanes                three compute queues instead of one\n"
+         "  --interpolate-first    trial, with --lanes: the interpolation queue before the upscaling\n"
+         "                         one (CUDA stream priorities); same output\n"
          "  --profile-dispatches   Vulkan engine: GPU time and dispatch count per shader of each network,\n"
          "                         logged when the network is unloaded\n"
          "  --no-skip-held         playback: an instant identical to the shown frame is written again\n"

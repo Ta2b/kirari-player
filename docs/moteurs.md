@@ -77,6 +77,8 @@ sur l'appareil change. Sans `--lanes`, toute la chaîne passe par une seule file
 - `--span-early` (31 décembre 2026) : SPAN de b part à l'arrivée de la paire, avant ce que la suivante enfile
   (sous DistilDRBA, la fenêtre de TemporalFix de c, 8,7 ms) ; le grade avant le warp suit sur la voie du warp.
   Sur une voie, SPAN part seulement pendant l'attente d'un emplacement.
+- `--interpolate-first` (31 décembre 2026, CUDA) : la file de l'interpolation devant celle de
+  l'agrandissement, puisque le warp après SPAN sort six images sur sept ; sans effet sans `--lanes`.
 
 ## Livraison
 
