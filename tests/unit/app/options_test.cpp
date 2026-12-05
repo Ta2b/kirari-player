@@ -188,6 +188,10 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   const auto measured = parse({"épisode.mkv", "--measure-lane"});
   REQUIRE(measured);
   CHECK(measured->measure_lane);
+  CHECK_FALSE(options->marginal_service);
+  const auto marginal = parse({"épisode.mkv", "--marginal-service"});
+  REQUIRE(marginal);
+  CHECK(marginal->marginal_service);
   CHECK_FALSE(options->profile_dispatches);
   const auto profiled = parse({"épisode.mkv", "--profile-dispatches"});
   REQUIRE(profiled);
