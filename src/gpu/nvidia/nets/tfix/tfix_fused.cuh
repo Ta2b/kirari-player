@@ -119,9 +119,12 @@ __device__ __forceinline__ void load_point(const View& v, long long at, float (&
 // Le point at de v, canaux [0, N) de src. Par pixel, écrit en 16 octets jusqu'au pas des entrées natives
 // (kernels::tfix_in_ld), les canaux en trop à zéro : la convolution les lit (poids nuls, mais 0 · NaN ferait
 // NaN). Un fil par canal écrivait 2 octets au pas du point : trois à quatre fois le temps de la colle.
-template <int N>
+// Ld : les canaux écrits par point, au plus le pas de v (24 pour l'entrée de la tête sous --tfix-conf-fused,
+// dont la tête refait le canal 24).
+template <int N, int Ld = (N + 15) / 16 * 16>  // kernels::tfix_in_ld(N, true), hôte seulement
 __device__ __forceinline__ void store_point(const View& v, long long at, const __half (&src)[N]) {
-  constexpr int kLd = (N + 15) / 16 * 16;  // kernels::tfix_in_ld(N, true), hôte seulement
+  static_assert(Ld % 8 == 0, "points écrits en 16 octets");
+  constexpr int kLd = Ld;
   if (!v.pixel()) {
 #pragma unroll
     for (int c = 0; c < N; ++c) v(c, at) = src[c];
@@ -141,6 +144,20 @@ __device__ __forceinline__ void store_point(const View& v, long long at, const _
     }
     point[q] = raw;
   }
+}
+
+// Le flot d'entrée du bloc level + 1 d'un appui (canaux 24 et 25 de X_level), au canal c de v : dans X_level,
+// ou au niveau 2 sous TfixShape::flow_compact rangé seul au début de la place de X2, deux canaux par point.
+// La colle fondue du niveau 2 seule l'écrit alors, conf_kernel et blend_kernel le lisent : 4 octets par
+// point au lieu d'un secteur de 32 pris dans un point de 64 octets.
+struct FlowView {
+  View v;
+  int c;
+};
+template <bool Compact>
+__device__ __forceinline__ FlowView level2_flow(const TfixShape& s, long long plane, int k, int level = 2) {
+  if constexpr (Compact) return {view(s, s.x[2], 2, plane, k), 0};
+  return {view(s, s.x[level], s.xld[level], plane, k), 24};
 }
 
 // Le Resize d'un canal de v (h × w, largeur width) au point d'arrivée dont les axes sont donnés.

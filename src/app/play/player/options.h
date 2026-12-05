@@ -169,6 +169,12 @@ struct PlayOptions {
   // --interpolate-first (essai, avec --lanes) : la voie de l'interpolation passe devant celle de
   // l'agrandissement (gpu::kTrialInterpolateFirst).
   bool interpolate_first = false;
+  // --tfix-tile48 (essai) : les couches à 48 sorties de TemporalFix natif en une tuile de 48 au lieu de trois
+  // de 16 (gpu::kTrialTfixTile48) ; même sortie.
+  bool tfix_tile48 = false;
+  // --tfix-conf-fused (essai) : le flot du bloc 2 de TemporalFix natif à part et l'entrée de la tête au pas
+  // de 24 (gpu::kTrialTfixConfFused) ; même sortie.
+  bool tfix_conf_fused = false;
   // --rife-warm (essai, P6.15) : la passe du milieu d'une paire calme reprend les blocs grossiers de RIFE de
   // la paire précédente (RIFE fusionné sous Vulkan) ; UpscaleSetup::rife_warm.
   bool rife_warm = false;

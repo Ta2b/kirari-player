@@ -11,6 +11,10 @@
 // mises bout à bout ; ldmatrix prend une adresse par ligne, la prise décalant chacune. Les poids sont rangés
 // dans l'ordre des fragments B : un uint2 par lane, par prise, demi-K et tuile de huit sorties. La dernière
 // (un canal) se fait sur les cœurs CUDA, un fil par point, sommes f32, comme single_kernel.
+//
+// Sous --tfix-conf-fused, l'entrée arrive au pas de 24 : ses canaux 24 à 31 (le temps de l'appui, puis le
+// rembourrage nul) ne dépendent pas du point, et la tête les écrit elle-même dans sa tuile. Un quart de
+// moins des 199 Mo de l'entrée à écrire puis relire en pleine taille 1080p ; la tuile garde les mêmes demis.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +25,7 @@
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/nets/tfix/tfix_head.h"
+#include "kernels/spec/tfix_fused.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -46,6 +51,11 @@ constexpr int kM2W = kTW + 2;
 constexpr int kM2H = kTH + 2;
 constexpr int kNt = kC / 8;                   // tuiles n8 d'une couche
 constexpr int kFragWords = 9 * 2 * kNt * 32;  // uint2 rangés d'une couche
+constexpr int kCompactLd = 24;                // l'entrée sans le temps ni le rembourrage
+// Le temps de chaque appui (kernels::kTfixTime), le canal 24 de l'entrée que conf_kernel écrivait. En mémoire
+// constante : un tableau des paramètres lu à un indice variable passait par la pile.
+__constant__ float kTimes[kernels::kTfixSupports] = {-1.0F,           -0.66650390625F, -0.333251953125F,
+                                                     0.333251953125F, 0.66650390625F,  1.0F};
 
 struct HeadParams {
   const __half* in = nullptr;
@@ -136,7 +146,8 @@ __device__ __forceinline__ void conv(const __half* src, __half* dst, const uint2
   }
 }
 
-template <cn::Acc A>
+// Compact : l'entrée au pas de 24, le canal du temps et les zéros posés ici, comme conf_kernel les écrivait.
+template <cn::Acc A, bool Compact = false>
 __global__ void __launch_bounds__(kThreads, 2) head_kernel(HeadParams p) {
   __shared__ __align__(16) __half big[kInW * kInH * kStride];  // l'entrée, puis la deuxième activation
   __shared__ __align__(16) __half mid[kM1W * kM1H * kStride];
@@ -145,7 +156,8 @@ __global__ void __launch_bounds__(kThreads, 2) head_kernel(HeadParams p) {
   const int tx0 = static_cast<int>(blockIdx.x) * kTW;
   const int ty0 = static_cast<int>(blockIdx.y) * kTH;
   const long plane = static_cast<long>(p.h) * p.w;
-  const __half* in = p.in + static_cast<long>(blockIdx.z) * plane * kC;
+  constexpr int kLd = Compact ? kCompactLd : kC;
+  const __half* in = p.in + static_cast<long>(blockIdx.z) * plane * kLd;
   for (int i = tid; i < 9 * kC; i += kThreads) last[i] = p.w3[i];
   for (int i = tid; i < kInW * kInH * 4; i += kThreads) {
     const int point = i >> 2;
@@ -153,7 +165,17 @@ __global__ void __launch_bounds__(kThreads, 2) head_kernel(HeadParams p) {
     const int gx = tx0 - 3 + point % kInW;
     const int gy = ty0 - 3 + point / kInW;
     const bool ok = gx >= 0 && gx < p.w && gy >= 0 && gy < p.h;
-    const __half* from = ok ? in + (static_cast<long>(gy) * p.w + gx) * kC + part * 8 : in;
+    if constexpr (Compact) {
+      if (part == kCompactLd / 8) {
+        // Hors de l'image, le halo reste nul, temps compris.
+        const __half2 tail = __halves2half2(ok ? __float2half_rn(kTimes[blockIdx.z]) : __float2half_rn(0.F),
+                                            __float2half_rn(0.F));
+        *reinterpret_cast<uint4*>(big + point * kStride + kCompactLd) =
+            make_uint4(*reinterpret_cast<const std::uint32_t*>(&tail), 0U, 0U, 0U);
+        continue;
+      }
+    }
+    const __half* from = ok ? in + (static_cast<long>(gy) * p.w + gx) * kLd + part * 8 : in;
     cn::cp_async16(cn::smem_u32(big + point * kStride + part * 8), from, ok);
   }
   cn::cp_async_wait_all();
@@ -282,7 +304,11 @@ class Head final : public TfixHead {
            w3_.upload(taps, error);
   }
 
-  cudaError_t run(cudaStream_t stream, const void* in, void* out, int h, int w, int batch) const override {
+  cudaError_t run(cudaStream_t stream, const void* in, void* out, int h, int w, int batch,
+                  int in_ld) const override {
+    if ((in_ld != kC && in_ld != kCompactLd) || (in_ld == kCompactLd && sums_ != ConvSums::kF16) ||
+        batch > kernels::kTfixSupports)
+      return cudaErrorInvalidValue;
     HeadParams p;
     p.in = static_cast<const __half*>(in);
     p.out = static_cast<__half*>(out);
@@ -300,7 +326,10 @@ class Head final : public TfixHead {
                     static_cast<unsigned>(batch));
     switch (sums_) {
       case ConvSums::kF16:
-        head_kernel<cn::Acc::kF16><<<grid, kThreads, 0, stream>>>(p);
+        if (in_ld == kCompactLd)
+          head_kernel<cn::Acc::kF16, true><<<grid, kThreads, 0, stream>>>(p);
+        else
+          head_kernel<cn::Acc::kF16><<<grid, kThreads, 0, stream>>>(p);
         break;
       case ConvSums::kMixed:
         head_kernel<cn::Acc::kMixed><<<grid, kThreads, 0, stream>>>(p);
