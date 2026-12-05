@@ -22,6 +22,12 @@
 
 namespace kirari::gpu::cuda {
 
+// Les essais de TemporalFix natif (gpu/backend.h), éteints par défaut ; aucun ne change la sortie.
+struct TfixNativeTrials {
+  bool tile48 = false;      // kTrialTfixTile48 : la tuile de 48 sorties pour les couches à 48 canaux
+  bool conf_fused = false;  // kTrialTfixConfFused : flot du bloc 2 à part, entrée de la tête au pas 24
+};
+
 class TfixNativeNet {
  public:
   virtual ~TfixNativeNet() = default;
@@ -29,7 +35,8 @@ class TfixNativeNet {
   // transposée) ; height × width : le réseau (pair, kernels::tfix_size_valid). sums : f16, mixtes ou f32.
   // Rien et error rempli si une couche sort de ce que les noyaux font, ou si les poids ne s'envoient pas.
   static std::unique_ptr<TfixNativeNet> create(const std::vector<RifeNativePiece>& pieces, int height,
-                                               int width, ConvSums sums, std::string& error);
+                                               int width, ConvSums sums, std::string& error,
+                                               TfixNativeTrials trials = {});
   // La zone de travail (activations entre les couches, sommes partielles) : octets, de l'encodeur seul, et de
   // tous les morceaux (le plus grand).
   virtual std::int64_t encoder_workspace_bytes() const = 0;
@@ -44,6 +51,11 @@ class TfixNativeNet {
   virtual cudaError_t window_glued(cudaStream_t stream, int k, const TfixShape& shape, void* y,
                                    void* workspace) const = 0;
   virtual ConvSums sums() const = 0;
+  // Le pas de l'entrée de la tête que la tête lit : 32 (kernels::tfix_in_ld), ou 24 sous --tfix-conf-fused
+  // quand la tête est fondue (le canal du temps et les zéros refaits par elle).
+  virtual int head_in_ld() const = 0;
+  // Les couches à la tuile de 48 sorties (--tfix-tile48), pour le journal.
+  virtual int tile48_layers() const = 0;
 };
 
 }  // namespace kirari::gpu::cuda

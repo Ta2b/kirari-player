@@ -40,7 +40,9 @@ __global__ void __launch_bounds__(cn::kThreads, 2)
   // sorties dont le cœur (les 8 × 64 points sans halo) contient un point en écrit aussi le flot.
   const int y0 = ty0 * kS - 1, x0 = tx0 * kS - 1;
   const long long plane = static_cast<long long>(p.ih) * p.iw;
-  const tfix::View x_level = tfix::view(s, s.x[level], s.xld[level], plane, k);
+  const tfix::FlowView flow = level != 2       ? tfix::level2_flow<false>(s, plane, k, level)
+                              : s.flow_compact ? tfix::level2_flow<true>(s, plane, k)
+                                               : tfix::level2_flow<false>(s, plane, k);
   for (int q = static_cast<int>(threadIdx.x); q < G::kIR * G::kIC; q += cn::kThreads) {
     const int r = q / G::kIC, col = q - r * G::kIC;
     const int y = y0 + r, x = x0 + col;
@@ -59,7 +61,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2)
     for (int j = 0; j < kKc / 8; ++j) to[j] = reinterpret_cast<const uint4*>(padded)[j];
     if (tile == 0 && r >= 1 && r <= G::kTH * kS && col >= 1 && col <= cn::kTW * kS) {
       const long long at = static_cast<long long>(y) * p.iw + x;
-      *reinterpret_cast<__half2*>(&x_level(24, at)) = __halves2half2(o[24], o[25]);
+      *reinterpret_cast<__half2*>(&flow.v(flow.c, at)) = __halves2half2(o[24], o[25]);
     }
   }
   __syncthreads();
