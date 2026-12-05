@@ -1,6 +1,6 @@
 kirari_add_unit_tests(core
   SOURCES cadence_test.cpp contracts_test.cpp moving_area_test.cpp
-          auto_limits_test.cpp cadence_bounds_test.cpp free_test.cpp free_pacing_test.cpp free_heavy_test.cpp free_starved_test.cpp engines_test.cpp headers_test.cpp inbox_test.cpp inflate_test.cpp keys_test.cpp log_test.cpp
+          auto_limits_test.cpp cadence_bounds_test.cpp free_test.cpp free_pacing_test.cpp free_heavy_test.cpp free_marginal_test.cpp free_starved_test.cpp engines_test.cpp headers_test.cpp inbox_test.cpp inflate_test.cpp keys_test.cpp log_test.cpp
           engine_names_test.cpp sha256_blocks_test.cpp pacing_test.cpp core_basics_test.cpp
 
           file_sync_test.cpp file_space_test.cpp settings_test.cpp thread_test.cpp update_manifest_test.cpp text_file_test.cpp vrr_floor_test.cpp present_test.cpp present_ledger_test.cpp sample_reservoir_test.cpp
