@@ -112,6 +112,7 @@ DeviceProfile profile_device(const VkContext& context) {
       .matrix_i8 = offered && tiles.s8 && f.shader_int8,
       .matrix_m8 = m8,
       .int_dot4 = f.integer_dot_product && f.storage_buffer_16bit && caps.int_dot4_accelerated,
+      .matrix_f16_sums_wide = offered && profile.family == GpuFamily::AmdRdna3,
       .subgroup_size = caps.subgroup_size,
       // Taille exigée seulement avec des sous-groupes pleins garantis.
       .subgroup_min = sized ? caps.min_subgroup_size : 0,
@@ -133,7 +134,8 @@ void drop_matrices(DeviceProfile& profile) {
   profile.matrix_hardware = false;
   profile.matrix_shapes.clear();
   net::Target& t = profile.target;
-  t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_i8 = t.matrix_m8 = false;
+  t.matrix_units = t.matrix_first = t.matrix_f16_acc = t.matrix_i8 = t.matrix_m8 = t.matrix_f16_sums_wide =
+      false;
   profile.stable_key += ":sans-matrices";
   profile.key += ":sans-matrices";
 }
@@ -142,6 +144,21 @@ void allow_float_twins(DeviceProfile& profile) {
   profile.target.float_twins = true;
   profile.stable_key += ":jumeaux-float";
   profile.key += ":jumeaux-float";
+}
+
+bool allow_weights_columns(DeviceProfile& profile) {
+  if (!matrix_b_columns_suited(profile.family) || !profile.target.matrix_units) return false;
+  profile.target.weights_columns = true;
+  profile.stable_key += ":poids-colonnes";
+  profile.key += ":poids-colonnes";
+  return true;
+}
+
+void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels) {
+  profile.target.f16p_flush = channels;
+  const std::string suffix = std::format(":vidage-f16p-{}", channels);
+  profile.stable_key += suffix;
+  profile.key += suffix;
 }
 
 }  // namespace kirari::gpu::vk

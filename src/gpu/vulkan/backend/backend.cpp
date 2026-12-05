@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <limits>
@@ -174,6 +176,23 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
   return drba->enqueue(*queue, inputs, outputs);
 }
 
+// L'essai du vidage du fp16 empaqueté (KIRARI_AB_VK_F16P_FLUSH=16|32|64, registre des essais) : une variable
+// de banc plutôt qu'un bit de BackendInit::trials, tous pris. Rien sans elle ; une autre valeur est écartée,
+// au journal.
+struct BenchFlush {
+  std::uint32_t channels = 0;
+  std::string_view refused;
+};
+
+BenchFlush f16p_flush_from_bench() {
+  const char* value = std::getenv("KIRARI_AB_VK_F16P_FLUSH");  // env: banc
+  if (value == nullptr) return {};
+  const std::string_view text(value);
+  for (const std::uint32_t channels : {16U, 32U, 64U})
+    if (text == std::to_string(channels)) return {.channels = channels};
+  return {.refused = text};
+}
+
 }  // namespace
 
 // --- Appareil adopté et ouverture ---
@@ -332,10 +351,26 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
 }
 
 // Les essais de l'outil : sans matrices coopératives (--vk-no-matrix), autotuner entier (--vk-autotune), SPAN
-// INT8 en dot4 (--vk-int8-dot4), jumeaux en sommes float (--vk-float-twins).
+// INT8 en dot4 (--vk-int8-dot4), jumeaux en sommes float (--vk-float-twins), poids en colonnes
+// (--vk-weights-columns) ; et le vidage du fp16 empaqueté, par sa variable de banc (KIRARI_AB_VK_F16P_FLUSH).
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
   if ((trials & kTrialVkFloatTwins) != 0) allow_float_twins(profile_);
+  if ((trials & kTrialVkWeightsColumns) != 0) {
+    log(BackendLogLevel::Info,
+        allow_weights_columns(profile_)
+            ? "--vk-weights-columns : poids des matrices rangés en colonnes"
+            : std::format("--vk-weights-columns : sans effet sur la famille {}", name(profile_.family)));
+  }
+  if (const BenchFlush flush = f16p_flush_from_bench(); flush.channels != 0) {
+    set_f16p_flush(profile_, flush.channels);
+    log(BackendLogLevel::Info,
+        std::format("KIRARI_AB_VK_F16P_FLUSH : sommes float16 du direct empaqueté vidées tous les {} canaux",
+                    flush.channels));
+  } else if (!flush.refused.empty()) {
+    log(BackendLogLevel::Warn,
+        std::format("KIRARI_AB_VK_F16P_FLUSH={} écartée : 16, 32 ou 64", flush.refused));
+  }
   int8_dot4_ = (trials & kTrialVkInt8Dot4) != 0;
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;

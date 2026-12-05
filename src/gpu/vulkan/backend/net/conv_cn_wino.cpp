@@ -11,6 +11,7 @@
 #include <string>
 #include <variant>
 
+#include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "gpu/vulkan/backend/net/params.h"
@@ -43,7 +44,9 @@ bool subgroup_ok(const Target& target) {
 
 // Les parts divisent les C / 16 tuiles de canaux de sortie : 1, 2 ou 4 à 64 canaux, 1 ou 3 à 48.
 bool tuning_fits(const Target& target, std::uint32_t channels, std::uint32_t pairs, std::uint32_t parts) {
+  constexpr std::uint32_t kWideSumsTiles = 2;  // tuiles de sortie par sous-groupe sans déversement (RDNA 3)
   return (pairs == 1 || pairs == 2) && parts != 0 && (channels / 16) % parts == 0 &&
+         (!target.matrix_f16_sums_wide || channels / 16 / parts <= kWideSumsTiles) &&
          pairs * parts * kSubgroup <= target.max_workgroup_invocations &&
          cn_wino_shared_bytes(channels, pairs) <= target.max_shared_memory;
 }
@@ -201,7 +204,7 @@ std::optional<std::size_t> cn_wino_gate(const lower::Graph& graph, std::size_t n
   return reader;
 }
 
-std::vector<std::byte> cn_wino_weights(const lower::Tensor& w) {
+std::vector<std::byte> cn_wino_weights(const lower::Tensor& w, bool columns) {
   const lower::Dims& d = w.dims;  // [cout][cin][3][3]
   const auto channels = static_cast<std::uint32_t>(d[0]);
   const std::uint32_t tiles = channels / 16;
@@ -218,7 +221,9 @@ std::vector<std::byte> cn_wino_weights(const lower::Tensor& w) {
         const std::array<float, 4> u{g0, (g0 + g1 + g2) * 0.5F, (g0 - g1 + g2) * 0.5F, g2};
         for (std::uint32_t p = 0; p < 4; ++p) {
           const std::size_t tile = ((((dx * 4) + p) * tiles + (i / 16)) * tiles) + (o / 16);
-          const std::size_t at = (tile * 256) + (static_cast<std::size_t>(i % 16) * 16) + (o % 16);
+          const std::size_t at =
+              (tile * 256) + (columns ? (static_cast<std::size_t>(o % 16) * 16) + (i % 16)
+                                      : (static_cast<std::size_t>(i % 16) * 16) + (o % 16));
           const std::uint16_t bits = kernels::ref::float_to_half(u[p]);
           std::memcpy(out.data() + (at * 2), &bits, 2);
         }
@@ -289,8 +294,8 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
         1, static_cast<std::uint32_t>(ga.epilogue.act), std::bit_cast<std::uint32_t>(ga.epilogue.alpha),
         std::bit_cast<std::uint32_t>(ga.epilogue.lo), std::bit_cast<std::uint32_t>(ga.epilogue.hi)};
     gate_w = {.kind = BindingKind::Blob,
-              .index = add_blob(
-                  matrix_weights(*detail::constant_input(graph_, *g, lower::kConvW), *channels, *channels))};
+              .index = add_blob(detail::matrix_b_blob(*detail::constant_input(graph_, *g, lower::kConvW),
+                                                      *channels, *channels, false, target_))};
     gate_b = {
         .kind = BindingKind::Blob,
         .index = add_blob(channel_floats(detail::constant_input(graph_, *g, lower::kConvB), *channels))};
@@ -301,16 +306,18 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
     if (s == nullptr) return detail::refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
     slope = {.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, yc.c))};
   }
-  // Constantes 30 à 39 du noyau : PAIRS, WG, CG, SPACE, SPACE_CRD, puis GATE et l'activation de la porte.
+  // Constantes 30 à 39 du noyau : PAIRS, WG, CG, SPACE, SPACE_CRD, puis GATE et l'activation de la porte ;
+  // 40, B_COLS, seulement sur essai (le programme d'avant reste le même).
   std::vector<std::uint32_t> constants = detail::conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);
   constants.push_back(pairs);
   constants.push_back(pairs * parts * detail::kSubgroup);
   constants.push_back(parts);
   for (const std::uint32_t c : detail::space_constants(attrs.epilogue)) constants.push_back(c);
   constants.insert(constants.end(), gate_constants.begin(), gate_constants.end());
-  const Binding w{
-      .kind = BindingKind::Blob,
-      .index = add_blob(detail::cn_wino_weights(*detail::constant_input(graph_, n, lower::kConvW)))};
+  detail::add_b_columns(constants, target_);
+  const Binding w{.kind = BindingKind::Blob,
+                  .index = add_blob(detail::cn_wino_weights(*detail::constant_input(graph_, n, lower::kConvW),
+                                                            target_.weights_columns))};
   const Binding b{.kind = BindingKind::Blob,
                   .index = add_blob(channel_floats(detail::constant_input(graph_, n, lower::kConvB), yc.c))};
   emit(index, detail::cn_wino_shader(*channels), std::move(constants),

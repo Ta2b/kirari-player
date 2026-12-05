@@ -2,6 +2,7 @@
 // que les noyaux peuvent y faire (net::Target), plus la clé des caches (autotuner, artefacts).
 #pragma once
 
+#include <cstdint>
 #include <span>
 #include <string>
 
@@ -35,6 +36,12 @@ void drop_matrices(DeviceProfile& profile);
 // Les jumeaux en sommes float des réglages du fp16 empaqueté (kTrialVkFloatTwins) : cible, et clés à part
 // (artefacts et cache de l'autotuner ne se mêlent pas à ceux d'avant l'essai).
 void allow_float_twins(DeviceProfile& profile);
+// Les poids des variantes coopmat et cN_wino en colonnes (kTrialVkWeightsColumns), là seulement où la famille
+// s'y prête (matrix_b_columns_suited) : cible et clés à part. Rend vrai s'il a été posé.
+bool allow_weights_columns(DeviceProfile& profile);
+// Les sommes float16 du noyau direct en fp16 empaqueté vidées tous les channels canaux (16, 32 ou 64,
+// variable de banc KIRARI_AB_VK_F16P_FLUSH) : cible et clés à part.
+void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels);
 
 DeviceProfile profile_device(const VkContext& context);
 
