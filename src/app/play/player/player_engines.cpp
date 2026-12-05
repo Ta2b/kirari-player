@@ -42,7 +42,6 @@
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/rife.h"
 #include "onnx/drba_split.h"
-#include "onnx/identity.h"
 #include "onnx/rife_split.h"
 #include "onnx/sha256.h"
 #include "onnx/utf8.h"
@@ -307,14 +306,14 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
     label.expected_known = true;
   }
   LoopWake ready{.event = loop_wake_event()};  // B08-03 : le résultat réveille l'attente ; vit après build
-  auto build = EngineBuild::start(EngineRequest{
-      .library = p.library,
-      .init = init,
-      .model = {.id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha256, .tuned = label.tuned},
-      .shapes = {.min = loosened(shape, label.loose_width), .opt = shape, .max = shape},
-      .builder = p.builder,
-      .wake = &LoopWake::push,
-      .wake_context = &ready});
+  auto build = EngineBuild::start(
+      EngineRequest{.library = p.library,
+                    .init = init,
+                    .model = {.id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha256},
+                    .shapes = {.min = loosened(shape, label.loose_width), .opt = shape, .max = shape},
+                    .builder = p.builder,
+                    .wake = &LoopWake::push,
+                    .wake_context = &ready});
   if (!build) return std::unexpected(std::move(build.error()));
   note_crash_stage(std::format("construction du moteur {} ({})", label.name, label.backend));
   std::optional<double> built_s;

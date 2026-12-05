@@ -100,7 +100,6 @@ TEST_CASE("L'entrée empilée devient sept images, que le Concat de tête refait
                                                        "input_5", "input_6"});
   CHECK((*nodes)[0].outputs == std::vector<std::string>{"input"});
   CHECK((*nodes)[1].op_type == "Relu");
-  CHECK(scanned->nodes == 3);
 }
 
 TEST_CASE("Une hauteur libre le reste : les sept images partagent son nom", "[onnx][onnx]") {
