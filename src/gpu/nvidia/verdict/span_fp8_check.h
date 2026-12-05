@@ -1,7 +1,8 @@
 // Le SPAN FP16 natif jugé sur la carte au chargement (docs/moteurs.md) : ses noyaux sont aussi compilés
 // pour les RTX 50 sans y avoir jamais tourné devant nous. Une image d'essai passe par le réseau chargé ; le
 // coin haut-gauche de sa sortie se compare au SPAN f32 du processeur (span_fp8::forward), un calcul écrit à
-// part, sur la même découpe. Sous kNativeCheckDb, refus : la chaîne reprend TensorRT FP16.
+// part, sur la même découpe. Sous kNativeCheckDb, le chargement est refusé et le lecteur passe à la variante
+// de SPAN suivante (load_span, app/play/live/chain_setup.cpp).
 #pragma once
 
 #include <expected>

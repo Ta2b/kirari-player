@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Émulation des sommes du GMFSS natif, morceau par morceau, contre ONNX Runtime (docs/moteurs.md, « Essai par
-morceaux et réglage »).
+"""Émulation des sommes du GMFSS natif, morceau par morceau, contre ONNX Runtime
+(archive/docs-avant-tri:docs/gmfss-natif.md, « Essai par morceaux et réglage »).
 
 Refait en PyTorch le GridNet de la fusion (onnx/gmfss_native.cpp), le FeatureNet et le MetricNet de la paire
 (onnx/gmfss_pair_native.cpp), avec les arrondis FP16 des noyaux de nets/rife/native.cuh : poids en FP16,

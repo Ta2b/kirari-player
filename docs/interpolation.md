@@ -22,9 +22,12 @@ RIFE 4.26 et 4.25 lite ont quitté le menu : un `rife_model` retiré tombe sur l
 
 ## Mode Auto
 
-Rapide (le défaut) : un nombre constant d'images par image source dans chaque plan, calé sur l'écran (VRR par
-demi-pas, sinon un facteur qui tombe juste). Stable le remplace là où Rapide ne tient pas. Si la chaîne prend du
-retard, l'Auto baisse le multiplicateur.
+Rapide (le défaut) n'a ni multiplicateur ni cadence visée : chaque image sort dès que le GPU peut la livrer à
+l'instant où elle sera vue, à un écart au moins égal au temps de service mesuré × 1,10 (`src/core/free_rate.h`,
+`free_grid.h`). Une image perdue à l'écran élargit cet écart (contre-pression) ; une carte qui ne suit plus du
+tout coupe l'interpolation pour la vidéo (`motion_cut.h`, case « Turn off if the graphics card can't keep up »).
+Sur écran à fréquence fixe, « Frame pacing » choisit Stable (le défaut : un nombre entier de rafraîchissements
+entre deux images) ou Maximale ; sans effet en VRR.
 
 ## Mesures de référence
 

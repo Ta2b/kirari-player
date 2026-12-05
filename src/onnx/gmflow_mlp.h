@@ -1,11 +1,12 @@
 // Le MLP des couches de cross-attention du transformeur de GMFlow lu pour le noyau natif du backend TensorRT
-// (docs/moteurs.md, « MLP natif (PR 3) »). Les nœuds se trouvent par leurs noms dans la paire ONNX
-// qu'exporte tools/gmfss/export_gmfss.py (« /flownet/transformer/layers.<i>/cross_attn_ffn/mlp/mlp.0/MatMul
-// », … ; suffixe « _1 » au second appel du transformeur, le quart), l'échelle et le décalage de la LayerNorm
-// par les leurs (« gmfss.flownet.transformer.layers.<i>.cross_attn_ffn.norm2.weight ») ; les poids des deux
-// MatMul, que l'export renomme (« onnx::MatMul_… », un Identity au second appel), par l'entrée de leur nœud.
-// Le reste du chemin (Concat, GELU, résiduel) se suit d'arête en arête : un autre graphe se trahit par un
-// nom, une forme, un attribut, une constante ou un lecteur de trop.
+// (archive/docs-avant-tri:docs/gmflow-natif.md, « MLP natif (PR 3) »). Les nœuds se trouvent par leurs noms
+// dans la paire ONNX qu'exporte tools/gmfss/export_gmfss.py
+// (« /flownet/transformer/layers.<i>/cross_attn_ffn/mlp/mlp.0/MatMul », … ; suffixe « _1 » au second appel
+// du transformeur, le quart), l'échelle et le décalage de la LayerNorm par les leurs
+// (« gmfss.flownet.transformer.layers.<i>.cross_attn_ffn.norm2.weight ») ; les poids des deux MatMul, que
+// l'export renomme (« onnx::MatMul_… », un Identity au second appel), par l'entrée de leur nœud. Le reste du
+// chemin (Concat, GELU, résiduel) se suit d'arête en arête : un autre graphe se trahit par un nom, une forme,
+// un attribut, une constante ou un lecteur de trop.
 #pragma once
 
 #include <cstddef>

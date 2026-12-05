@@ -221,7 +221,8 @@ std::optional<Measured> pick_best(std::vector<Measured>& measured, std::optional
   return best;
 }
 
-// Sous la porte stricte, les candidats aux sommes en float seuls (coopmat_acc16 en est).
+// Sous la porte stricte, les candidats aux sommes en float, plus coopmat_acc16 : ses sommes sont en float16,
+// mais la porte de bout en bout peut la rendre à sa tuile en float (tune/gate.h, full_precision).
 std::vector<KernelChoice> float_sums(std::span<const KernelChoice> candidates) {
   std::vector<KernelChoice> kept;
   for (const KernelChoice& c : candidates)

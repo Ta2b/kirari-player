@@ -319,7 +319,8 @@ void settle_chain(ChainEngines& c, const PlayOptions& o) {
 void take_trials(ChainEngines& c, const PlayOptions& o) {
   // Une seule voie par défaut : sur une 4070 Ti (SPAN ×2 vers la 4K, RIFE ×8, look en table), Vulkan fait
   // 40,6 images neuves par seconde au lieu de 37, TensorRT 142,8 i/s au lieu de 140,4 ; les trois voies se
-  // disputent la carte sans rien recouvrir de plus. --lanes garde les trois voies.
+  // disputent la carte sans rien recouvrir de plus. Mesure sans TemporalFix, sous TensorRT et Vulkan : à
+  // refaire en CUDA natif. --lanes garde les trois voies.
   c.one_lane = o.one_lane || !o.lanes;
   c.rife_warm = o.rife_warm;
   c.rife_encode_all = o.rife_encode_all;

@@ -1,5 +1,5 @@
 // TemporalFix fusionné sur le backend Vulkan (kernels/spec/tfix_fused.h, docs/temporalfix.md) : les deux
-// moteurs du cache de l'encodeur, avec l'interface de ceux du backend TensorRT
+// moteurs du cache de l'encodeur, avec l'interface de ceux du backend CUDA
 // (gpu/nvidia/nets/tfix/tfix_fused_engine.h), que l'étage ne distingue pas.
 //
 // - L'encodeur : une image de travail (1 × 3) → son tampon gardé (1 × P plans) : en demi-taille l'image

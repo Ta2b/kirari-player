@@ -160,7 +160,7 @@ __device__ __forceinline__ void ldmatrix4(std::uint32_t (&a)[4], std::uint32_t a
 //   kF16 : en f16, le débit plein des tensor cores des GeForce ;
 //   kF32 : en f32, la moitié de ce débit : le f32 du cran Qualité y bute sur le calcul.
 // Promues (chaque mma en f16 depuis zéro, ajoutée en f32), elles ont perdu au banc : 14,39 ms et 71,5 dB
-// contre 14,74 ms et 77,9 dB en f32 (docs/moteurs.md, « Sommes promues »).
+// contre 14,74 ms et 77,9 dB en f32 (docs/decisions.md).
 enum class Acc : int { kF16, kF32 };
 
 __device__ __forceinline__ float2 unpack_half2(std::uint32_t bits) {

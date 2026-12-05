@@ -1,8 +1,9 @@
 // Le MLP des couches de cross-attention du transformeur de GMFlow (le flot du graphe « paire » de GMFSS
-// Fortuna union) tel que le noyau natif le fait (docs/moteurs.md, « MLP natif (PR 3) ») : les poids des
-// six couches, lus par onnx/gmflow_mlp.h dans l'ONNX de la paire, et leurs emplois aux deux échelles du
-// transformeur, que le backend exécute à la lettre et que tools/gmfss/gmflow_mlp_emule.py rejoue. Sans
-// std::expected, car nvcc lit cet en-tête en C++20.
+// Fortuna union) tel que le noyau natif le fait
+// (archive/docs-avant-tri:docs/gmflow-natif.md, « MLP natif (PR 3) ») : les poids des six couches, lus par
+// onnx/gmflow_mlp.h dans l'ONNX de la paire, et leurs emplois aux deux échelles du transformeur, que le
+// backend exécute à la lettre et que tools/gmfss/gmflow_mlp_emule.py rejoue. Sans std::expected, car nvcc lit
+// cet en-tête en C++20.
 #pragma once
 
 #include <string>

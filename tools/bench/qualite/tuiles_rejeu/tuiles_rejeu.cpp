@@ -1,5 +1,5 @@
 // tuiles_rejeu : la reprise entière de SPAN (lot A) et ses tuiles qui bougent, rejouées hors du lecteur sur
-// processeur (CMakeLists.txt à côté ; docs/moteurs.md, « Rejeu sur processeur »).
+// processeur (CMakeLists.txt à côté ; archive/docs-avant-tri:docs/tuiles-span.md, « Rejeu sur processeur »).
 //
 //   tuiles_rejeu [--diviseur D] [--blocs N] [--debande] [--sans-reprise] [--sans-tuiles] [--detail]
 //                [--dossier DOSSIER]

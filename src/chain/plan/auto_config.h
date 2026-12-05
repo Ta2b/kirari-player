@@ -48,8 +48,9 @@ std::optional<Preset> preset_from_key(std::string_view text);
 // (Tier::Quality et Tier::Ultra), le SPAN par défaut (Performance Sharp, b5f48 ; rendu vide) et RIFE 4.22
 // lite en dessous. La calibration joue ces mêmes modèles (machine_calibration.h), puis ceux de Qualité quand
 // la chaîne tient au plus haut palier : calibrer ne baisse jamais le modèle (A49-01, A38-02) et peut le
-// monter (C07-03). Le b8f64 FP16 est mesuré à 14,25 ms en 1088 × 1920 sur une RTX 4070 Ti
-// (docs/moteurs.md), pour un seul SPAN par image source (41,7 ms à 24 i/s), avec RIFE 4.25.
+// monter (C07-03). Le b8f64 FP16 était mesuré à 14,25 ms en 1088 × 1920 sur une RTX 4070 Ti sous TensorRT,
+// pour un seul SPAN par image source (41,7 ms à 24 i/s), avec RIFE 4.25 ; le natif fait 8,4 ms sur la même
+// carte (docs/moteurs.md) : les plafonds sont à remesurer en natif.
 inline constexpr std::string_view kQualitySpanModel =
     "2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx";
 inline constexpr std::string_view kQualityRifeModel = "rife_v4.25.onnx";
