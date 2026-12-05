@@ -24,8 +24,9 @@ mêmes bits que la forme de référence. Un modèle sans noyaux natifs est refus
 - **SPAN** : FP16 natif (Winograd vertical), compilé pour `75-real;86-real;89-real;120` ; ~8,3 ms en 1080p → 4K
   sur RTX 4070 Ti. Turing par `mma` m16n8k8 sans `cp.async` (justesse vérifiée, vitesse non mesurée sur une
   RTX 20) ; Ampere et Blackwell déduits, non mesurés (`nvidia_generations.cpp`).
-- **ArtCNN** (`nets/artcnn`, non mesuré) : les sept convolutions par `conv_native`, puis un noyau pour la fin de
-  l'enveloppe RGB ; le lecteur passe une copie « .artcnn » de l'ONNX.
+- **ArtCNN** (`nets/artcnn`) : 6,27 ms cités en 1080p → 4K, sans trace ni recette, à mesurer sous nsys. Les
+  sept convolutions par `conv_native`, puis un noyau pour la fin de l'enveloppe RGB ; le lecteur passe une copie
+  « .artcnn » de l'ONNX.
 - **RIFE, DistilDRBA, GMFSS, TemporalFix** : natifs seuls, colle et fins fondues dans les convolutions,
   graphes CUDA.
 
@@ -49,6 +50,13 @@ Deux chemins ne tournent que sur la RTX 4070 Ti, la carte du poste de mesure, al
 - **Splats GMFSS directs** (`kTrialGmfssDirectSplats`) : les splats écrits directement dans l'entrée du GridNet
   natif, à 960 × 576.
 
+D'autres choix de noyaux réglés sur elle sont gardés par ses traits, 60 SM (et sm 8.9 pour la plupart), et non
+par son nom : DistilDRBA (`ada_60_sm_`, `nets/drba/coarse.cu`, `tail.cu`), les masques de tuiles de GMFSS en
+1080p (GridNet et FeatureNet à 960 × 576, `nets/gmfss/conv_plan.cu`), la colle de RIFE (`nets/rife/net.cu`), le
+MLP compact de GMFlow (`nets/gmflow/mlp_net.cu`) et la seconde convolution de SPAN b5f48
+(`nets/span/native16.cu`). La colle de DistilDRBA en 1080p (`hot_glue_`, `hot_xor_`, `cold_glue_`,
+`nets/drba/engine.cpp`) vaut sur toute Ada.
+
 Les étendre à une autre carte demande sa mesure ABBA et une image identique au bit près.
 
 ## Vulkan
@@ -64,7 +72,8 @@ candidat matriciel quand la voisine n'en a pas (RDNA 3 et 4 devant une table RDN
 voisine (aucune table n'est encore livrée). L'autotuner ne mesure que sur demande, `kirari --vk-autotune` ; le
 journal dit au démarrage quelle table sert. La garde de release refuse une étiquette stable dont les tables sont
 d'une version d'abaissement antérieure. GMFSS (ses deux graphes entiers, splats par nos shaders) et TemporalFix
-(graphe non fusionné) y tournent aussi. Le FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
+(fondu par morceaux, `nets/tfix/fused_engine.h`, le graphe à cache de l'encodeur en secours) y tournent aussi. Le
+FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
 
 - **`--vk-float-twins`** (essai, 22 décembre) : les réglages proposés seulement en fp16 empaqueté (plusieurs
   pixels, sous-groupe exigé, découpe de K) le sont aussi en sommes float, que la porte stricte de RIFE et
@@ -72,9 +81,10 @@ d'une version d'abaissement antérieure. GMFSS (ses deux graphes entiers, splats
   depuis la porte stricte, 50 avant).
 
 Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), CUDA entre parenthèses : SPAN b8f64 15,8 ms (natif 8,3 ms) ;
-RIFE 4.25 10,9 ms la paire (natif 3,8 ms) ; fenêtre TemporalFix pleine taille 15,8 ms (7,1 ms, mesuré quand ses
-convolutions passaient encore par TensorRT). Jamais essayé sur une vraie carte AMD ou Intel. Le chantier
-« Vulkan au niveau du natif » est le point 3 du plan (`a-faire-1-0.md`).
+RIFE 4.25 10,9 ms la paire (natif 3,8 ms) ; fenêtre TemporalFix pleine taille 15,8 ms, peut-être d'avant sa
+version fondue sous Vulkan, à refaire (natif 6,1 ms au plancher, 8,6 ms en médiane sous charge ; les 7,1 ms
+d'avant dataient de ses convolutions sous TensorRT, recette non notée). Jamais essayé sur une vraie carte AMD ou
+Intel. Le chantier « Vulkan au niveau du natif » est le point 3 du plan (`a-faire-1-0.md`).
 
 ## Essais de l'ordonnancement
 

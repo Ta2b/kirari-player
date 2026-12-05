@@ -47,7 +47,7 @@ struct Scratch {
 };
 
 // Une image de zéros par les noyaux, sur un flux à part, et un coup d'œil à la sortie : finie, ou le
-// chargement est refusé et la chaîne reprend TensorRT FP16.
+// chargement est refusé et le lecteur passe à la variante de SPAN suivante (load_span, chain_setup.cpp).
 std::expected<void, Refusal> smoke_test(SpanFp8Net& net, int height, int width) {
   const std::size_t in_bytes =
       std::size_t{3} * static_cast<std::size_t>(height) * static_cast<std::size_t>(width) * 2;

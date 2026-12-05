@@ -1,10 +1,10 @@
 // Sections : Bords en FP16 ; 3×3 avec ReLU en FP8 ; Corps du réseau.
 //
 // Les bords du SPAN FP8 (conv_1, conv_cat, to_pixel, tous en FP16) par les noyaux du SPAN FP16 natif
-// (docs/moteurs.md, « Le FP8 ») : le dégroupage fondu dans le chargement de conv_1, qui écrit en une
-// passe l'entrée E4M3 du premier bloc et la tranche 0 de la concaténation ; conv_cat qui lit les quatre
-// tranches ; to_pixel avec DepthToSpace et l'anneau. Les blocs restent les noyaux CUTLASS FP8. Pris par
-// nets/span/fp8_body.cuh quand SpanFp8Weights::native_edges (--span-native).
+// (archive/docs-avant-tri:docs/span-native16.md, « Le FP8 ») : le dégroupage fondu dans le chargement de
+// conv_1, qui écrit en une passe l'entrée E4M3 du premier bloc et la tranche 0 de la concaténation ; conv_cat
+// qui lit les quatre tranches ; to_pixel avec DepthToSpace et l'anneau. Les blocs restent les noyaux CUTLASS
+// FP8. Pris par nets/span/fp8_body.cuh quand SpanFp8Weights::native_edges (--span-native).
 
 #pragma once
 

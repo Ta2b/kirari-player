@@ -111,11 +111,12 @@ class GmflowConvexNet {
 
 // --- MLP ---
 
-// Le MLP fondu des couches de cross-attention du transformeur de GMFlow natif (docs/moteurs.md, « MLP
-// natif (PR 3) ») : les couches de onnx/gmflow_mlp_plan.h exécutées par le noyau de
-// nets/gmflow/mlp.cuh. Pas encore branché : le transformeur reste dans la paire TensorRT ;
-// tools/gmfss/gmflow_mlp/gmflow_mlp_banc.cpp le chronomètre. Sans std::expected, car nvcc lit cet en-tête en
-// C++20.
+// Le MLP fondu des couches de cross-attention du transformeur de GMFlow natif
+// (archive/docs-avant-tri:docs/gmflow-natif.md, « MLP natif (PR 3) ») : les couches de
+// onnx/gmflow_mlp_plan.h
+// exécutées par le noyau de nets/gmflow/mlp.cuh. Pas encore branché : le transformeur reste dans la paire
+// TensorRT ; tools/gmfss/gmflow_mlp/gmflow_mlp_banc.cpp le chronomètre. Sans std::expected, car nvcc lit cet
+// en-tête en C++20.
 
 namespace kirari::gpu::cuda {
 
