@@ -1,4 +1,4 @@
-// Le SPAN entier en FP8 (noyaux CUTLASS, docs/moteurs.md) dans le backend TensorRT : refus nommés
+// Le SPAN entier en FP8 (noyaux CUTLASS, docs/moteurs.md) dans le backend CUDA : refus nommés
 // d'un paquet inutilisable (sans passer par les noyaux) et, en test caché [.span_fp8], l'image de sortie
 // contre celle du SPAN d'origine en FP16 par TensorRT.
 //
@@ -144,7 +144,7 @@ double psnr(const std::vector<float>& a, const std::vector<float>& b) {
 
 }  // namespace
 
-TEST_CASE("Backend TensorRT : un paquet SPAN FP8 inutilisable est refusé par son nom, sans noyau lancé",
+TEST_CASE("Backend CUDA : un paquet SPAN FP8 inutilisable est refusé par son nom, sans noyau lancé",
           "[backend_cuda][cuda][span_fp8]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
@@ -182,7 +182,7 @@ TEST_CASE("Backend TensorRT : un paquet SPAN FP8 inutilisable est refusé par so
   }
 }
 
-TEST_CASE("Backend TensorRT : le SPAN FP8 rejoué par graphe rend la même image que le lancement direct",
+TEST_CASE("Backend CUDA : le SPAN FP8 rejoué par graphe rend la même image que le lancement direct",
           "[backend_cuda][cuda][span_fp8]") {
   // Étape 3.3 : premier lancement direct, deuxième capturé puis rejoué, troisième rejoué ; octet pour octet.
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
@@ -215,7 +215,7 @@ TEST_CASE("Backend TensorRT : le SPAN FP8 rejoué par graphe rend la même image
   CHECK(std::memcmp(outputs[0].data(), outputs[2].data(), outputs[0].size() * sizeof(float)) == 0);
 }
 
-TEST_CASE("Backend TensorRT : le SPAN reprend un même masque avec un nouveau fond",
+TEST_CASE("Backend CUDA : le SPAN reprend un même masque avec un nouveau fond",
           "[backend_cuda][cuda][span_fp8]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
@@ -265,7 +265,7 @@ TEST_CASE("Backend TensorRT : le SPAN reprend un même masque avec un nouveau fo
   }
 }
 
-TEST_CASE("Backend TensorRT : le SPAN FP8 CUTLASS contre le SPAN FP16 de TensorRT",
+TEST_CASE("Backend CUDA : le SPAN FP8 CUTLASS contre le SPAN FP16 de TensorRT",
           "[.span_fp8][backend_cuda][cuda][span]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const fs::path package(KIRARI_SPAN_FP8_PACKAGE), model(KIRARI_SPAN_FP8_MODEL);

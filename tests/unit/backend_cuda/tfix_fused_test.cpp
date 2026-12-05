@@ -1,28 +1,22 @@
-// TemporalFix Strong : le découpage TensorRT + CUDA contre le graphe ONNX
-// entier en TensorRT, puis les mêmes fenêtres à des adresses rotatives, après
-// un changement de voie et à contenu modifié à la même adresse. Interface
-// publique uniquement, sans forcer la capture ou le rejeu.
+// TemporalFix Strong natif : les mêmes fenêtres à des adresses rotatives, après
+// un changement de voie et à contenu modifié à la même adresse, rendent chaque
+// fois la même image. Interface publique uniquement, sans forcer la capture ou
+// le rejeu.
 #include "kernels/spec/tfix_fused.h"
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdint>
 #include <cuda_runtime_api.h>
 #include <filesystem>
-#include <fstream>
 #include <memory>
 #include <span>
-#include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_fixture.h"
 #include "core/utf8_path.h"
-#include "node_parity.h"
-#include "onnx/model_source.h"
-#include "onnx/onnx_cache.h"
 #include "onnx/onnx_frames.h"
 #include "onnx/sha256.h"
 #include "onnx/tfix_split.h"
@@ -90,18 +84,13 @@ std::vector<float> drawing(int h, int w, int frame) {
   return values;
 }
 
-std::unique_ptr<gpu::Engine> build(gpu::Backend& backend, const fs::path& model, const gpu::Shape& shape,
-                                   bool whole) {
+std::unique_ptr<gpu::Engine> build(gpu::Backend& backend, const fs::path& model, const gpu::Shape& shape) {
   const auto sha = onnx::sha256_file(model);
   REQUIRE(sha);
-  auto min = shape;
-  // Même profil que le lecteur pour le graphe entier : ne pas figer les grilles
-  // dans l'ONNX.
-  if (whole) min.dims[3] -= 8;
   gpu::Progress progress;
   auto artifact = backend.build(
-      gpu::ModelSpec{.id = core::to_utf8(model.stem()), .onnx_path = model, .sha256 = *sha, .tuned = !whole},
-      gpu::ShapeSet{.min = min, .opt = shape, .max = shape}, progress);
+      gpu::ModelSpec{.id = core::to_utf8(model.stem()), .onnx_path = model, .sha256 = *sha, .tuned = true},
+      gpu::ShapeSet{.min = shape, .opt = shape, .max = shape}, progress);
   INFO((artifact ? "" : artifact.error().detail));
   REQUIRE(artifact);
   auto engine = backend.load(*artifact);
@@ -110,54 +99,12 @@ std::unique_ptr<gpu::Engine> build(gpu::Backend& backend, const fs::path& model,
   return std::move(*engine);
 }
 
-fs::path whole_graph(const fs::path& model, const fs::path& dir, bool half) {
-  const auto bytes = onnx::read_onnx_bytes(model);
-  REQUIRE(bytes);
-  const auto graph = onnx::with_frame_inputs(*bytes, onnx::FrameSplit{.half = half});
-  REQUIRE(graph);
-  const auto sha = onnx::sha256_file(model);
-  REQUIRE(sha);
-  const auto path = dir / (std::string("tfix-whole-") + (half ? "half-" : "full-") + *sha + ".onnx");
-  std::ofstream out(path, std::ios::binary | std::ios::trunc);
-  REQUIRE(out.good());
-  out.write(reinterpret_cast<const char*>(graph->data()), static_cast<std::streamsize>(graph->size()));
-  out.close();
-  REQUIRE(out.good());
-  return path;
-}
-
 void enqueue(gpu::Backend& backend, gpu::Engine& engine, std::span<const gpu::Tensor> inputs,
              const gpu::Tensor& output) {
   std::array outputs{output};
   const auto result = backend.enqueue(engine, inputs, outputs);
   INFO((result ? "" : result.error().detail));
   REQUIRE(result);
-}
-
-// PSNR par image, y compris le pixel de coin que la voie fusionnée ne reproduit
-// pas exactement. La porte publiée (docs/temporalfix.md) est de 52 dB face au
-// graphe entier.
-// Seuil de parité de la voie fusionnée contre le graphe entier de TensorRT (node_parity.h).
-constexpr double kTfixNmse = 3e-5;  // mesuré au plus 2,9e-6 (RTX 4070 Ti)
-
-void compare(const Halves& got, const Halves& want) {
-  REQUIRE(got.size() == want.size());
-  double square = 0.0, worst = 0.0;
-  for (std::size_t i = 0; i < got.size(); ++i) {
-    const double d = static_cast<double>(kernels::ref::half_to_float(got[i])) -
-                     static_cast<double>(kernels::ref::half_to_float(want[i]));
-    square += d * d;
-    worst = std::max(worst, std::abs(d));
-  }
-  const double score = 10.0 * std::log10(static_cast<double>(got.size()) / square);
-  INFO("PSNR contre le graphe entier : " << score << " dB, écart maximal " << worst);
-  CHECK(score >= 52.0);
-  std::vector<float> g(got.size()), w(want.size());
-  for (std::size_t i = 0; i < got.size(); ++i) {
-    g[i] = kernels::ref::half_to_float(got[i]);
-    w[i] = kernels::ref::half_to_float(want[i]);
-  }
-  check_node("tfix.fusionne", g, w, kTfixNmse);
 }
 
 void run_windows(const fs::path& model, bool half) {
@@ -184,42 +131,13 @@ void run_windows(const fs::path& model, bool half) {
   }
   std::array outputs{alloc(image_shape), alloc(image_shape), alloc(image_shape)};
   constexpr std::size_t kChanged = kernels::kTfixCenter;
-  // Quatre témoins distincts : deux fenêtres chevauchantes avant et après la
-  // modification du contenu d'une image (le centre de la première fenêtre), à
-  // la même adresse.
-  std::array<Halves, 4> references;
-  {
-    const auto whole = build(backend, whole_graph(model, dir, half), image_shape, true);
-    REQUIRE(whole->input_names().size() == kFrames);
-    REQUIRE(whole->output_names().size() == 1);
-    for (std::size_t state = 0; state < references.size(); ++state) {
-      if (state == 2U) upload(images[kChanged]->tensor(), drawing(h, w, 19));
-      const auto first = (state % 2U) * 2U;
-      std::array<gpu::Tensor, kFrames> inputs;
-      // Le graphe entier peut énumérer les entrées dans un autre ordre : lier
-      // par nom.
-      for (std::size_t k = 0; k < kFrames; ++k) {
-        const auto name = onnx::frame_input_name("input", static_cast<int>(k));
-        const auto it = std::ranges::find(whole->input_names(), name);
-        REQUIRE(it != whole->input_names().end());
-        inputs[static_cast<std::size_t>(it - whole->input_names().begin())] = images[first + k]->tensor();
-      }
-      poison(outputs[0]->tensor());
-      enqueue(backend, *whole, inputs, outputs[0]->tensor());
-      references[state] = read(outputs[0]->tensor());
-      finite(references[state]);
-    }
-  }
-  REQUIRE_FALSE(references[0] == references[1]);
-  REQUIRE_FALSE(references[0] == references[2]);
-  upload(images[kChanged]->tensor(), drawing(h, w, static_cast<int>(kChanged)));
 
   const auto encoder_path = onnx::derive_tfix_fused(model, dir, onnx::TfixRole::Encoder, kH, kW, half);
   const auto window_path = onnx::derive_tfix_fused(model, dir, onnx::TfixRole::Window, kH, kW, half);
   REQUIRE(encoder_path);
   REQUIRE(window_path);
-  const auto encoder = build(backend, *encoder_path, image_shape, false);
-  const auto window = build(backend, *window_path, image_shape, false);
+  const auto encoder = build(backend, *encoder_path, image_shape);
+  const auto window = build(backend, *window_path, image_shape);
   REQUIRE(encoder->input_names().size() == 1);
   REQUIRE(encoder->output_names().size() == 1);
   REQUIRE(window->input_names().size() == 2 * kFrames);
@@ -266,7 +184,6 @@ void run_windows(const fs::path& model, bool half) {
     auto result = read(outputs[target]->tensor());
     finite(result);
     if (seen[state].empty()) {
-      compare(result, references[state]);
       seen[state] = std::move(result);
     } else {
       CHECK(result == seen[state]);

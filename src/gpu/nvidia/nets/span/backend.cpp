@@ -68,8 +68,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_span_fp8(const
   const std::optional<Shape> shape = span_fp8_artifact_shape(artifact.cache_key);
   const std::optional<std::uint32_t> crc = span_fp8_artifact_crc(artifact.cache_key);
   if (!shape || !crc) return refuse(RefusalCode::GraphInvalid, "SPAN FP8 : clé d'artefact illisible");
-  const bool native_blocks =
-      span_fp8_native_blocks_ && SpanFp8Net::supported_device(properties_.major, properties_.minor);
+  constexpr bool native_blocks = false;
   const bool vertical_winograd = properties_.major == 8 && properties_.minor == 9;
   // Les bords du FP8 par les noyaux du FP16 natif, toujours : c'était le défaut du lecteur sur Ada.
   constexpr bool kNativeEdges = true;
@@ -91,8 +90,6 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_span_fp8(const
   if (const auto notice = (*engine)->winograd_notice(); !notice.empty()) log(BackendLogLevel::Info, notice);
   if (span_l2_discard_ && (*engine)->fp16())
     log(BackendLogLevel::Info, "SPAN FP16 natif : lignes mortes abandonnées dans le L2 (--span-l2-discard)");
-  if (span_fp8_native_blocks_ && !native_blocks)
-    log(BackendLogLevel::Info, "SPAN FP8 : option des ReLU natives disponible sur Ada");
   if (const std::optional<double> db = (*engine)->native_check_db())
     log(BackendLogLevel::Info,
         std::format(

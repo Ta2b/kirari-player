@@ -1,4 +1,4 @@
-// ArtCNN natif (nets/artcnn/net.h) vu comme gpu::Engine : le backend TensorRT le charge à la place d'un
+// ArtCNN natif (nets/artcnn/net.h) vu comme gpu::Engine : le backend CUDA le charge à la place d'un
 // moteur TensorRT quand le lecteur lui passe la copie « .artcnn » de l'ONNX (onnx/artcnn_native.h). Pas
 // de trtexec : « construire » lit le graphe et la taille, « charger » envoie les poids et juge la sortie de
 // la carte contre le calcul du processeur ; tout refus fait reprendre la chaîne sur TensorRT FP16. Les

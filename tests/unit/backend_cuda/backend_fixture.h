@@ -1,4 +1,4 @@
-// Le backend TensorRT chargé par son chemin (dlopen, LoadLibrary), comme le lecteur le charge, et
+// Le backend CUDA chargé par son chemin (dlopen, LoadLibrary), comme le lecteur le charge, et
 // l'aller-retour des tenseurs FP16 avec l'hôte : partagés par les tests du backend.
 #pragma once
 

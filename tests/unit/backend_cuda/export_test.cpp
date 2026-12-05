@@ -1,4 +1,4 @@
-// Export par puits CUDA du backend TensorRT : write_yuv contre ref::rgb_to_yuv, aux formats, tramages
+// Export par puits CUDA du backend CUDA : write_yuv contre ref::rgb_to_yuv, aux formats, tramages
 // et sitings de l'export, sur une image dont la taille n'est pas un multiple des blocs.
 #include <algorithm>
 #include <array>
@@ -73,7 +73,7 @@ bool wait_done(const std::atomic<std::uint64_t>& done, std::uint64_t value) {
 
 }  // namespace
 
-TEST_CASE("Backend TensorRT : sortie YUV de l'export contre la référence", "[backend_cuda][cuda][export]") {
+TEST_CASE("Backend CUDA : sortie YUV de l'export contre la référence", "[backend_cuda][cuda][export]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const Format format = GENERATE(Format::Nv12, Format::P010);
   const Dither dither = GENERATE(Dither::None, Dither::Bayer8);
@@ -148,7 +148,7 @@ TEST_CASE("Backend TensorRT : sortie YUV de l'export contre la référence", "[b
   CHECK(differ * 100 <= luma.size());  // les écarts restent des égalités basculées par la FMA
 }
 
-TEST_CASE("Backend TensorRT : write_yuv refuse une cible hors contrat", "[backend_cuda][cuda][export]") {
+TEST_CASE("Backend CUDA : write_yuv refuse une cible hors contrat", "[backend_cuda][cuda][export]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -181,7 +181,7 @@ TEST_CASE("Backend TensorRT : write_yuv refuse une cible hors contrat", "[backen
   CHECK(wait_done(done, 1));
 }
 
-TEST_CASE("Backend TensorRT : signaux de l'export écrits par le GPU dans une page enregistrée",
+TEST_CASE("Backend CUDA : signaux de l'export écrits par le GPU dans une page enregistrée",
           "[backend_cuda][cuda][export]") {
   // Étape 11.5 : cuStreamWriteValue64 au lieu du rappel hôte ; un signal hors du bloc garde le rappel.
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");

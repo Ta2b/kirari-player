@@ -1,4 +1,4 @@
-// Règles communes des noyaux pixel du backend TensorRT (étude 3) : blocs de 256 fils (16 × 16, mesure
+// Règles communes des noyaux pixel du backend CUDA (étude 3) : blocs de 256 fils (16 × 16, mesure
 // comprise), au moins quatre blocs résidents par SM, soit 64 registres au plus par fil ;
 // trois pour les noyaux lourds (warp, Area : 85 registres, la moitié des fils d'un SM d'Ada). ptxas
 // refuse tout débordement de registres (--warn-on-spills en erreur, CMakeLists.txt).

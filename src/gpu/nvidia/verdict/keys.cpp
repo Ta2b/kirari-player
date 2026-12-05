@@ -8,7 +8,6 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-constexpr std::string_view kRifePrefix = "rife-fused:";
 constexpr std::string_view kDrbaPrefix = "drba-fused:";
 
 std::optional<int> parse_int(std::string_view text) {
@@ -34,57 +33,6 @@ bool plain_file_name(std::string_view part) {
 }
 
 }  // namespace
-
-std::string rife_fused_artifact_key(const RifeFusedKey& key) {
-  std::string reduce;
-  for (int b = 0; b < key.plan.blocks; ++b)
-    reduce += std::format("{}{}", b == 0 ? "" : ",", key.plan.reduce[static_cast<std::size_t>(b)]);
-  std::string engines;
-  for (const std::string& engine : key.engines)
-    engines += std::format("{}{}", engines.empty() ? "" : ",", engine);
-  const std::string_view output =
-      key.motion ? "motion" : (key.warp == kernels::RifeWarp::CatmullRom ? "image-cubic" : "image");
-  std::string text =
-      std::format("{}{}x{}:{}:{}:{}", kRifePrefix, key.height, key.width, output, reduce, engines);
-  if (!key.encode_body.empty()) text += std::format(":{}", key.encode_body);
-  return text;
-}
-
-std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text) {
-  if (!text.starts_with(kRifePrefix)) return std::nullopt;
-  text.remove_prefix(kRifePrefix.size());
-  const std::vector<std::string_view> fields = split(text, ':');
-  if (fields.size() != 4 && fields.size() != 5) return std::nullopt;
-  const std::vector<std::string_view> size = split(fields[0], 'x');
-  if (size.size() != 2) return std::nullopt;
-  const auto height = parse_int(size[0]);
-  const auto width = parse_int(size[1]);
-  if (!height || !width || (fields[1] != "image" && fields[1] != "motion" && fields[1] != "image-cubic"))
-    return std::nullopt;
-  RifeFusedKey key{
-      .height = *height,
-      .width = *width,
-      .motion = fields[1] == "motion",
-      .warp = fields[1] == "image-cubic" ? kernels::RifeWarp::CatmullRom : kernels::RifeWarp::Bilinear};
-  for (const std::string_view part : split(fields[2], ',')) {
-    const auto d = parse_int(part);
-    if (!d || key.plan.blocks >= kernels::kFusedMaxBlocks) return std::nullopt;
-    key.plan.reduce[static_cast<std::size_t>(key.plan.blocks++)] = *d;
-  }
-  for (const std::string_view part : split(fields[3], ',')) {
-    if (!plain_file_name(part)) return std::nullopt;
-    key.engines.emplace_back(part);
-  }
-  if (fields.size() == 5) {
-    if (!plain_file_name(fields[4]) || !key.motion || key.height != 1088 || key.width != 1920)
-      return std::nullopt;
-    key.encode_body = fields[4];
-  }
-  if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width) ||
-      key.engines.size() != static_cast<std::size_t>(key.plan.blocks) + 1)
-    return std::nullopt;
-  return key;
-}
 
 std::string drba_fused_artifact_key(const DrbaFusedKey& key) {
   std::string engines;

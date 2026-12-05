@@ -236,11 +236,6 @@ __global__ void gather_splat(SoftSplatParams p, SplatIndex index) {
   }
   const float denominator = weight_sum + kernels::kGmfssNormalizeEpsilon;
   store_sums<Layout>(p, channel, dest, pixels, numerator, denominator);
-  if constexpr (Layout == Order::Planar) {
-    if (p.coverage != 0 && channel == 0)
-      static_cast<__half*>(p.out)[static_cast<std::size_t>(p.channels) * pixels + dest] =
-          __float2half_rn(weight_sum / denominator);
-  }
 }
 
 __global__ void fill_instant(__half* out, std::size_t count, float value) {
@@ -272,8 +267,7 @@ void launch_gather(const SoftSplatParams& p, SplatIndex index, std::size_t pixel
 bool valid_job(const SoftSplatParams& p, std::size_t bytes) {
   const auto required = indexed_splat_bytes(p.width, p.height);
   if (required == 0 || required > bytes || p.channels <= 0 || p.channels > kMaxIndexedSplatChannels ||
-      p.source == nullptr || p.motion == nullptr || p.out == nullptr || p.reuse_weights ||
-      (p.out_pitch != 0 && p.coverage != 0))
+      p.source == nullptr || p.motion == nullptr || p.out == nullptr || p.reuse_weights)
     return false;
   if (p.out_pitch >= 0) return p.out_pitch == 0 || p.out_pitch >= p.channels;
   return p.out_pitch % 16 == 0 && p.out_first >= 0 && p.out_first <= -(p.out_pitch / 2) - p.channels;
