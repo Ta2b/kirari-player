@@ -19,6 +19,6 @@ kirari_add_module(core_os
 kirari_add_module(core
   SOURCES cadence.cpp engines.cpp moving_area.cpp
           keys.cpp engine_names.cpp sha256_blocks.cpp pacing.cpp
-          free_rate.cpp free_grid.cpp vsync_phase.cpp vblank_clock.cpp present_ledger.cpp file_sync.cpp inflate.cpp settings.cpp update_manifest.cpp text_file.cpp
+          free_rate.cpp free_split.cpp free_grid.cpp vsync_phase.cpp vblank_clock.cpp present_ledger.cpp file_sync.cpp inflate.cpp settings.cpp update_manifest.cpp text_file.cpp
   DEPS kirari::core_types
   PRIVATE_DEPS kirari::dep::toml kirari::dep::zlib)
