@@ -1,6 +1,8 @@
 // Le grade avant le warp (source_grade.h), côté libplacebo : deux images au protocole du ring (core/ring.h),
 // l'entrée que le backend écrit et la sortie qu'il relit, un renderer et un grade à part. Tout tourne sur le
 // fil de l'agrandissement ; pl_gpu y est sûr (pl_gpu_limits.thread_safe sous Vulkan).
+#include <chrono>
+#include <cstdlib>
 #include <format>
 #include <string>
 #include <string_view>
@@ -53,9 +55,11 @@ class PlaceboSourceGrader final : public SourceGrader {
     // Aussi sans aucune image gradée : la mesure dit alors pourquoi l'écran a tout gradé.
     if (graded_ > 0 || left_ > 0) {
       log_channel("app")->info(
-          "grade avant le warp : {} images sources gradées, moyenne GPU {:.3f} ms ; {} laissées à l'écran{}",
-          graded_, timed_ > 0 ? static_cast<double>(gpu_ns_) / 1e6 / static_cast<double>(timed_) : 0.0, left_,
-          left_ > 0 ? std::format(" ({})", left_why_) : std::string());
+          "grade avant le warp : {} images sources gradées, moyenne GPU {:.3f} ms, entrée attendue {:.2f} ms "
+          "({} trop tard) ; {} laissées à l'écran{}",  // i18n-ok : journal
+          graded_, timed_ > 0 ? static_cast<double>(gpu_ns_) / 1e6 / static_cast<double>(timed_) : 0.0,
+          graded_ > 0 ? static_cast<double>(wait_ns_) / 1e6 / static_cast<double>(graded_) : 0.0,
+          late_inputs_, left_, left_ > 0 ? std::format(" ({})", left_why_) : std::string());
     }
     ring_.clear(gpu_);
     pl_renderer_destroy(&renderer_);
@@ -86,6 +90,7 @@ class PlaceboSourceGrader final : public SourceGrader {
     in_ready_ = in_ready;
     const RingFrame in{.slot = kIn, .generation = ring_generation_, .ready_value = in_ready};
     const RingFrame out{.slot = kOut, .generation = ring_generation_, .ready_value = out_free_};
+    wait_input(in);
     auto in_tex = ring_.acquire(gpu_, in);
     if (!in_tex) return std::unexpected(std::move(in_tex.error()));
     auto out_tex = ring_.acquire(gpu_, out);
@@ -108,6 +113,27 @@ class PlaceboSourceGrader final : public SourceGrader {
   }
 
  private:
+  // L'entrée attendue sur l'hôte avant de soumettre le grade. Soumis tout de suite, il attendait CUDA
+  // (TemporalFix puis SPAN : 15,9 ms en médiane) dans la seule VkQueue de libplacebo, celle de l'écran :
+  // chaque composition partie pendant ce temps restait derrière (15,1 ms en médiane au lieu de 1,9 ms) et
+  // 163 des 165 images sautées d'une trace nsys suivaient une telle composition (RTX 4070 Ti, HDR10,
+  // TFix + SPAN + RIFE 4.25, 165 Hz ; mesures/enquete-2026-12-04). Ce fil n'a rien d'autre à soumettre
+  // avant : la suite de la file CUDA attend de toute façon la sortie du grade. Au-delà du délai, le grade
+  // part comme avant. KIRARI_AB_GRADE_QUEUE_WAIT=1 : l'attente dans la file, pour le banc A/B.
+  void wait_input(const RingFrame& in) {
+    static const bool in_queue = [] {
+      const char* value = std::getenv("KIRARI_AB_GRADE_QUEUE_WAIT");  // env: banc
+      return value != nullptr && std::string_view(value) == "1";
+    }();
+    if (in_queue) return;
+    constexpr std::uint64_t kInputWaitNs = 250'000'000;
+    const auto start = std::chrono::steady_clock::now();
+    if (!ring_.wait_ready(in, kInputWaitNs)) ++late_inputs_;
+    wait_ns_ += static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start)
+            .count());
+  }
+
   // Les deux images à la taille des slots du ring de l'écran ; refaites si elle change.
   std::expected<void, Refusal> open(int width, int height) {
     if (!slots_.empty() && slots_[kIn].width == width && slots_[kIn].height == height) return {};
@@ -194,6 +220,8 @@ class PlaceboSourceGrader final : public SourceGrader {
   std::uint64_t gpu_ns_ = 0;
   std::uint64_t timed_ = 0;
   std::uint64_t left_ = 0;     // images laissées à l'écran : rien publié à grader (SourceGradeState::off)
+  std::uint64_t wait_ns_ = 0;  // attente de l'entrée sur l'hôte (wait_input)
+  std::uint64_t late_inputs_ = 0;
   std::string_view left_why_;  // la dernière raison
 };
 
