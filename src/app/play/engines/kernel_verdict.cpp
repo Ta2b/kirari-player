@@ -68,6 +68,32 @@ double verdict_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b) {
   return 10.0 * std::log10(static_cast<double>(count) / sum);
 }
 
+double verdict_worst_tile_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b, int tile) {
+  if (a.width() != b.width() || a.height() != b.height() || a.width() <= 0 || a.height() <= 0 || tile <= 0)
+    return 0.0;
+  const int across = (a.width() + tile - 1) / tile;
+  const int down = (a.height() + tile - 1) / tile;
+  std::vector<double> sums(static_cast<std::size_t>(across) * static_cast<std::size_t>(down), 0.0);
+  std::vector<std::size_t> counts(sums.size(), 0);
+  for (std::size_t c = 0; c < 3; ++c) {
+    for (int y = 0; y < a.height(); ++y) {
+      for (int x = 0; x < a.width(); ++x) {
+        const std::size_t i = a.planes[c].index(x, y);
+        const double d = static_cast<double>(a.planes[c].data[i]) - static_cast<double>(b.planes[c].data[i]);
+        const auto cell = static_cast<std::size_t>((y / tile) * across + x / tile);
+        sums[cell] += std::isfinite(d) ? d * d : 1.0;
+        ++counts[cell];
+      }
+    }
+  }
+  double worst = std::numeric_limits<double>::infinity();
+  for (std::size_t cell = 0; cell < sums.size(); ++cell) {
+    if (sums[cell] == 0.0) continue;
+    worst = std::min(worst, 10.0 * std::log10(static_cast<double>(counts[cell]) / sums[cell]));
+  }
+  return worst;
+}
+
 // --- Octets des tenseurs ---
 
 std::vector<std::byte> tensor_bytes(const kernels::RgbImage& image, gpu::TensorType type) {
@@ -141,8 +167,8 @@ std::vector<std::string> lines_of(const std::filesystem::path& file) {
 }  // namespace
 
 std::string verdict_key_text(const KernelVerdictKey& key) {
-  return clean(std::format("{}|{}|{}|{}|{}x{}", key.card, key.driver, file_stamp(key.module),
-                           file_stamp(key.model), key.width, key.height));
+  return clean(std::format("{}|{}|{}|{}|{}x{}|v{}|t{:08x}", key.card, key.driver, file_stamp(key.module),
+                           file_stamp(key.model), key.width, key.height, key.variant, key.trials));
 }
 
 std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& file,
