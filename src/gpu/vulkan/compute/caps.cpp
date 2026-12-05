@@ -221,6 +221,10 @@ std::string describe(const DeviceCaps& caps) {
     matrices = ", matrices coopératives présentes mais NON activées sur ce VkDevice";
   }
   if (f.vulkan_memory_model) matrices += ", modèle mémoire Vulkan";
+  // shaderIntegerDotProduct activé : la condition de la variante dot4_int8 (--vk-int8-dot4) que le journal
+  // laisse vérifier sur la carte.
+  if (f.integer_dot_product)
+    matrices += caps.int_dot4_accelerated ? ", produits dot4 INT8 accélérés" : ", produits dot4 INT8 lents";
   const auto flag = [](bool on, const char* name) { return on ? std::format(", {}", name) : std::string{}; };
   return std::format(
       "{} ({} {}), Vulkan {}, UUID {}{}{}{}{}{}{}{}{}, sous-groupes de {}, push {} o, groupe {} "

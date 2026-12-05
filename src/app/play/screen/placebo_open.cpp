@@ -233,7 +233,7 @@ VulkanDevice vulkan_description(pl_vulkan vk) {
 }
 
 // Ce que le backend Vulkan demande à l'appareil qu'il adopte (tenseurs float16, matrices
-// coopératives, FP8 compris sur RDNA 4) et ce que FFmpeg attend du même
+// coopératives, produits dot4 INT8 des cartes sans matrices) et ce que FFmpeg attend du même
 // appareil pour Vulkan Video (video maintenance 1 et 2), activé par libplacebo seulement là où le pilote le
 // propose.
 struct ComputeFeatures {
@@ -251,7 +251,10 @@ struct ComputeFeatures {
   VkPhysicalDeviceVulkan13Features v13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
                                        .pNext = &matrix,
                                        .subgroupSizeControl = VK_TRUE,
-                                       .computeFullSubgroups = VK_TRUE};
+                                       .computeFullSubgroups = VK_TRUE,
+                                       // net_conv_dot4_int8 (--vk-int8-dot4) ; en Vulkan 1.2, libplacebo
+                                       // la reporte sur la structure de VK_KHR_shader_integer_dot_product.
+                                       .shaderIntegerDotProduct = VK_TRUE};
   VkPhysicalDeviceVulkan12Features v12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                        .pNext = &v13,
                                        .shaderFloat16 = VK_TRUE,
@@ -273,14 +276,15 @@ struct ComputeFeatures {
 // Les extensions demandées si l'appareil les a : celles du backend Vulkan, puis Vulkan Video, pour
 // que FFmpeg décode et encode sur cet appareil (vulkan_share.h) ; ses files vidéo sont créées en
 // plus (extra_queues).
-constexpr std::array<const char*, 14> kOptionalExtensions{
-    VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME,  VK_EXT_MEMORY_BUDGET_EXTENSION_NAME,
-    VK_KHR_VIDEO_QUEUE_EXTENSION_NAME,         VK_KHR_VIDEO_DECODE_QUEUE_EXTENSION_NAME,
-    VK_KHR_VIDEO_DECODE_H264_EXTENSION_NAME,   VK_KHR_VIDEO_DECODE_H265_EXTENSION_NAME,
-    VK_KHR_VIDEO_DECODE_AV1_EXTENSION_NAME,    VK_KHR_VIDEO_DECODE_VP9_EXTENSION_NAME,
-    VK_KHR_VIDEO_ENCODE_QUEUE_EXTENSION_NAME,  VK_KHR_VIDEO_ENCODE_H264_EXTENSION_NAME,
-    VK_KHR_VIDEO_ENCODE_H265_EXTENSION_NAME,   VK_KHR_VIDEO_ENCODE_AV1_EXTENSION_NAME,
-    VK_KHR_VIDEO_MAINTENANCE_1_EXTENSION_NAME, VK_KHR_VIDEO_MAINTENANCE_2_EXTENSION_NAME};
+constexpr std::array<const char*, 15> kOptionalExtensions{
+    VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME, VK_KHR_SHADER_INTEGER_DOT_PRODUCT_EXTENSION_NAME,
+    VK_EXT_MEMORY_BUDGET_EXTENSION_NAME,      VK_KHR_VIDEO_QUEUE_EXTENSION_NAME,
+    VK_KHR_VIDEO_DECODE_QUEUE_EXTENSION_NAME, VK_KHR_VIDEO_DECODE_H264_EXTENSION_NAME,
+    VK_KHR_VIDEO_DECODE_H265_EXTENSION_NAME,  VK_KHR_VIDEO_DECODE_AV1_EXTENSION_NAME,
+    VK_KHR_VIDEO_DECODE_VP9_EXTENSION_NAME,   VK_KHR_VIDEO_ENCODE_QUEUE_EXTENSION_NAME,
+    VK_KHR_VIDEO_ENCODE_H264_EXTENSION_NAME,  VK_KHR_VIDEO_ENCODE_H265_EXTENSION_NAME,
+    VK_KHR_VIDEO_ENCODE_AV1_EXTENSION_NAME,   VK_KHR_VIDEO_MAINTENANCE_1_EXTENSION_NAME,
+    VK_KHR_VIDEO_MAINTENANCE_2_EXTENSION_NAME};
 
 // --- Choix de la carte ---
 

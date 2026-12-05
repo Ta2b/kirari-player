@@ -85,4 +85,10 @@ TEST_CASE("Capacités : describe distingue les matrices coopératives présentes
   CHECK(active.find("NON activées") == std::string::npos);
   CHECK(active.find("matrices coopératives activées") != std::string::npos);
   CHECK(active.find("modèle mémoire") != std::string::npos);
+  // Les produits dot4 INT8 : dits seulement quand le VkDevice les a activés.
+  CHECK(active.find("dot4") == std::string::npos);
+  caps.int_dot4_accelerated = true;
+  CHECK(describe(caps).find("dot4") == std::string::npos);
+  caps.enabled.integer_dot_product = true;
+  CHECK(describe(caps).find("produits dot4 INT8 accélérés") != std::string::npos);
 }
