@@ -4,6 +4,7 @@
 #include <map>
 #include <vector>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/free_grid.h"
@@ -21,10 +22,10 @@ SourceStamp stamp(std::uint32_t id, std::int64_t pts) {
 
 // Les écarts entre images consécutives, en périodes d'écran, sur `pairs` paires au pas `step_us`.
 std::map<std::int64_t, int> gaps(bool steady, std::int64_t step_us, int pairs = 240,
-                                 std::int64_t vsync = kPeriod) {
+                                 std::int64_t vsync = kPeriod, std::int64_t min_gap = 0) {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
-  const FreeInputs inputs{.min_gap_us = vsync > 0 ? vsync : kPeriod,
+  const FreeInputs inputs{.min_gap_us = min_gap > 0 ? min_gap : (vsync > 0 ? vsync : kPeriod),
                           .step_us = step_us,
                           .vsync_period_us = vsync,
                           .vsync_origin_us = 777,
@@ -102,4 +103,25 @@ TEST_CASE("Cadence Stable : l'hystérésis ne redescend qu'avec une marge", "[co
   CHECK(grid.steady_periods() == 3);
   grid.reset();
   CHECK(grid.steady_periods() == 1);
+}
+
+TEST_CASE("Écran fixe : un plafond entre une et deux périodes garde sa cadence moyenne",
+          "[core][free][pacing]") {
+  // 144 i/s sur un écran fixe de 165 Hz : deux périodes à chaque image donnaient 82,5 i/s.
+  const std::int64_t cap = 1'000'000 / 144;
+  const auto highest = gaps(false, 3'000, 240, kPeriod, cap);
+  int frames = 0;
+  std::int64_t periods = 0;
+  for (const auto& [n, count] : highest) {
+    CHECK(n >= 1);
+    frames += count;
+    periods += n * count;
+  }
+  const double mean_us = static_cast<double>(periods * kPeriod) / frames;
+  CHECK(mean_us == Catch::Approx(static_cast<double>(cap)).epsilon(0.03));
+  CHECK(highest.at(1) > highest.at(2));
+  // Stable : un nombre entier de périodes, le plus petit qui tient le plafond.
+  const auto steady = gaps(true, 3'000, 240, kPeriod, cap);
+  REQUIRE(steady.size() == 1);
+  CHECK(steady.begin()->first == 2);
 }
