@@ -34,6 +34,9 @@ TEST_CASE("Cadence haute : pertes de l'affichage, images prêtes, bornes", "[app
   CadenceWatch watch({.swap_mode = SwapMode::Mailbox});
   CHECK(watch.take_losses({.missing = 4, .dropped = 4, .dropped_ready = 4}) == 0);
   CHECK(watch.take_losses({.missing = 6, .dropped = 5, .dropped_ready = 4}) == 2);  // deltas
+  // Interpolation suspendue : les trous ne sont pas des pertes, et le relevé avance quand même.
+  CHECK(watch.take_losses({.missing = 96, .dropped = 5, .dropped_ready = 4}, false) == 0);
+  CHECK(watch.take_losses({.missing = 97, .dropped = 5, .dropped_ready = 4}) == 1);
   CHECK(watch.summary().find("mode Rapide inactif") != std::string::npos);
   // Écart minimal 6,1 ms : un relevé borné par l'écran, un par le service, deux par la contre-pression.
   watch.sample(true, {.fps = 163.0, .step_us = 6'100, .service_us = 3'800, .pressure = 1.0}, 6'100);
@@ -44,7 +47,7 @@ TEST_CASE("Cadence haute : pertes de l'affichage, images prêtes, bornes", "[app
   const std::string text = watch.summary();
   CHECK(text.find("présentation mailbox") != std::string::npos);
   CHECK(text.find("pertes de l'affichage 4 (hors de la contre-pression)") != std::string::npos);
-  CHECK(text.find("pertes du GPU 2") != std::string::npos);
+  CHECK(text.find("pertes du GPU 3") != std::string::npos);  // la suspension ne compte pas
   CHECK(text.find("borné par l'écran 25 %, par le temps de service 25 %, par la contre-pression 50 %") !=
         std::string::npos);
 
