@@ -113,6 +113,7 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_GMFSS_SPLAT_CROP",            Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_UP192_GROUPED",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     // La présentation.
+    {"KIRARI_AB_GRADE_QUEUE_WAIT",            Trial::Essai, "2026-12-31", "docs/interpolation.md"},
     {"KIRARI_AB_SWAP_DEPTH",                  Trial::Essai, "2026-12-31", "docs/interpolation.md"},
 };
 // clang-format on
