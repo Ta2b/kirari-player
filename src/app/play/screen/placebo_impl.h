@@ -70,6 +70,9 @@ class PlaceboRing {
   // Le sémaphore du slot a atteint ready_value : l'image est écrite. Lu sans attendre.
   // A31-13 : l'appareil perdu à la lecture du sémaphore rend faux (l'image n'est pas prise) et le retient.
   bool ready(const RingFrame& frame) const;
+  // Attend sur l'hôte, timeout_ns au plus, que frame soit écrite ; vrai si elle l'est. Sans moyen d'attendre
+  // (vkWaitSemaphores absent), rend ready().
+  bool wait_ready(const RingFrame& frame, std::uint64_t timeout_ns) const;
   bool lost() const { return lost_; }
   void clear(pl_gpu gpu);
   // Le sémaphore du slot d'un RingFrame du ring courant, sinon VK_NULL_HANDLE.
@@ -97,6 +100,7 @@ class PlaceboRing {
   bool external_ = true;
   VkDevice device_ = VK_NULL_HANDLE;
   PFN_vkGetSemaphoreCounterValue counter_ = nullptr;
+  PFN_vkWaitSemaphores wait_ = nullptr;
   RingWatcher* watcher_ = nullptr;
   // vkGetSemaphoreCounterValue a rendu VK_ERROR_DEVICE_LOST, ou l'anneau a perdu kMaxRefusedSlots slots
   // (retire) : la lecture se relance comme sur une perte du GPU.

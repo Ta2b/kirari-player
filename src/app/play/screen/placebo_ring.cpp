@@ -121,6 +121,7 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
   const pl_vulkan vk = pl_vulkan_get(gpu);
   device_ = VK_NULL_HANDLE;
   counter_ = nullptr;
+  wait_ = nullptr;
   PFN_vkGetImageMemoryRequirements2 requirements = nullptr;
   if (vk != nullptr) {
     const auto device_proc =
@@ -138,6 +139,9 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
         counter_ = reinterpret_cast<PFN_vkGetSemaphoreCounterValue>(
             device_proc(vk->device, "vkGetSemaphoreCounterValueKHR"));
       }
+      wait_ = reinterpret_cast<PFN_vkWaitSemaphores>(device_proc(vk->device, "vkWaitSemaphores"));
+      if (wait_ == nullptr)
+        wait_ = reinterpret_cast<PFN_vkWaitSemaphores>(device_proc(vk->device, "vkWaitSemaphoresKHR"));
     }
     device_ = vk->device;
   }
@@ -253,6 +257,24 @@ bool PlaceboRing::ready(const RingFrame& frame) const {
   if (read != VK_SUCCESS) return true;
   slot.seen_value = std::max(slot.seen_value, value);
   return value >= frame.ready_value;
+}
+
+bool PlaceboRing::wait_ready(const RingFrame& frame, std::uint64_t timeout_ns) const {
+  if (ready(frame) || lost_) return !lost_;
+  if (wait_ == nullptr) return false;
+  const Slot& slot = slots_[frame.slot];
+  const VkSemaphoreWaitInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
+                                 .semaphoreCount = 1,
+                                 .pSemaphores = &slot.semaphore,
+                                 .pValues = &frame.ready_value};
+  const VkResult waited = wait_(device_, &info, timeout_ns);
+  if (waited == VK_ERROR_DEVICE_LOST) {
+    lost_ = true;
+    return false;
+  }
+  if (waited != VK_SUCCESS) return false;
+  slot.seen_value = std::max(slot.seen_value, frame.ready_value);
+  return true;
 }
 
 SlotFree PlaceboRing::retire(pl_gpu gpu, const RingFrame& frame) {
