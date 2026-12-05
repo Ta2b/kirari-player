@@ -378,7 +378,7 @@ void Session::measure_latency(std::int64_t host_now) {
     if (!screen_.ready(frame)) return false;
     // L'heure où le veilleur l'a vue écrite, sinon celle de ce tour (au plus une attente de main plus tard).
     const std::int64_t written = screen_.written_at(frame).value_or(host_now);
-    ready_seen_.note({frame.generation, frame.slot, frame.ready_value}, host_now);
+    ready_seen_.note({frame.generation, frame.slot, frame.ready_value}, written);
     config_.latency->observe(written - frame.submitted_us);
     if (config_.on_written) config_.on_written(frame, written);
     return true;
@@ -425,9 +425,10 @@ void Session::choose(std::int64_t host_now) {
   // lieu d'attendre le GPU des moteurs à chaque présentation.
   const std::optional<RingFrame> picked = pick(now, host_now, lead_us);
   for (const RingFrame& frame : late_) {
-    // Déjà écrite à un tour d'avant : main l'a vue prête, l'affichage l'a perdue (cadence_watch.h).
-    if (ready_seen_.before({frame.generation, frame.slot, frame.ready_value}, host_now))
-      ++stats_.dropped_ready;
+    // Écrite avant de devenir due : le GPU l'a livrée à temps, l'affichage l'a perdue (cadence_watch.h).
+    const std::int64_t due =
+        frame.pts_us != kNoPts ? host_of(now, host_now, frame.pts_us) - lead_us : host_now;
+    if (ready_seen_.before({frame.generation, frame.slot, frame.ready_value}, due)) ++stats_.dropped_ready;
     retire(frame);
     ++stats_.dropped;
   }
@@ -438,15 +439,16 @@ void Session::choose(std::int64_t host_now) {
   last_fresh_host_us_ = host_now;
 }
 
+std::int64_t Session::host_of(const ClockSnapshot& now, std::int64_t host_now, std::int64_t pts_us) {
+  return host_now + static_cast<std::int64_t>(std::llround(
+                        static_cast<double>(pts_us - now.media_at(host_now)) / std::max(now.rate, 1e-6)));
+}
+
 std::optional<RingFrame> Session::pick(const ClockSnapshot& now, std::int64_t host_now,
                                        std::int64_t lead_us) {
   const auto ready = [this](const RingFrame& frame) { return screen_.ready(frame); };
   // L'instant hôte où le pts d'une image tombe sur l'horloge.
-  const auto host_of = [&](const RingFrame& frame) {
-    return host_now +
-           static_cast<std::int64_t>(std::llround(static_cast<double>(frame.pts_us - now.media_at(host_now)) /
-                                                  std::max(now.rate, 1e-6)));
-  };
+  const auto host_of = [&](const RingFrame& frame) { return Session::host_of(now, host_now, frame.pts_us); };
   std::optional<RingFrame> picked;
   const std::optional<core::VblankGrid> grid = config_.vsync_index ? screen_.vblank_grid() : std::nullopt;
   if (grid && grid->period_us > 0.0 && now.rate > 0.0) {
