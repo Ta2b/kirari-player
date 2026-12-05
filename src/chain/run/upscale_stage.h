@@ -30,6 +30,7 @@
 #include "chain/plan/free_engines.h"
 #include "chain/plan/shot_plan.h"
 #include "chain/run/live_settings.h"
+#include "chain/run/measure_lane.h"
 #include "chain/run/rife_plan.h"
 #include "chain/run/ring_stage.h"
 #include "chain/run/source_grade.h"
@@ -105,6 +106,9 @@ struct UpscaleSetup {
   // les passes à l'arrivée (upscale_early.cpp). Pour mesurer leur gain en ABAB.
   bool rife_at_slot = false;
   bool span_b_ahead = false;  // avance de B pendant l'attente du premier slot, pour une comparaison
+  // --measure-lane, essai : les mesures de la paire relues par l'hôte sur la voie de mesure, même à une seule
+  // voie (measure_lane.h).
+  bool measure_lane = false;
   // Réglages changés en cours de lecture (facteur RIFE, réduction, débandage) et compteurs de RIFE ;
   // nullptr : rife_factor et Area pour toute la lecture.
   std::shared_ptr<LiveSettings> live;
@@ -420,6 +424,8 @@ class UpscaleStage final : public RingStage {
     setup_.backend->use_lane(lane_);
   }
   gpu::Lane lane_ = gpu::Lane::Upscale;
+  // La portée d'une mesure relue par l'hôte (scores_start, scores_now) : sur la voie de mesure sous l'essai.
+  MeasureLane on_measure_lane() const { return {*setup_.backend, lane_, setup_.measure_lane}; }
   // Deux images de travail RGB, à tour de rôle : current_ vient d'être ingérée, l'autre est la
   // précédente (valable si previous_ est rempli).
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> rgb_;
