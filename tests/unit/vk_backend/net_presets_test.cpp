@@ -126,6 +126,30 @@ TEST_CASE("Tables pré-réglées : rangs d'une signature parmi les candidats", "
   CHECK(net::ranked_choices(table, 8, candidates).empty());
 }
 
+TEST_CASE("Tables pré-réglées : une voisine sans matrices ne les retire pas", "[vk_backend][autotune]") {
+  // Une Radeon 860M (RDNA 3.5, matrices permises et en tête) qui n'a que la table d'une RX 6500 (RDNA 2).
+  const std::vector<net::KernelChoice> matrices{{.variant = "coopmat", .tuning = {1, 8}},
+                                                {.variant = "coopmat", .tuning = {2, 4}},
+                                                {.variant = "direct", .tuning = {4, 64}},
+                                                {.variant = "direct", .tuning = {4, 64, 2}},
+                                                {.variant = "winograd", .tuning = {2, 64}}};
+  const std::vector<net::KernelChoice> rdna2{matrices[4], matrices[3]};
+  CHECK(net::drops_matrices(rdna2, matrices));
+  CHECK(net::short_list(rdna2, matrices) ==
+        std::vector<net::KernelChoice>{matrices[2], matrices[4], matrices[3], matrices[0]});
+  // Une voisine qui en porte (Ada pour une Ampere) : ses rangs seuls, avec le noyau direct.
+  const std::vector<net::KernelChoice> ada{matrices[1], matrices[4]};
+  CHECK_FALSE(net::drops_matrices(ada, matrices));
+  CHECK(net::short_list(ada, matrices) ==
+        std::vector<net::KernelChoice>{matrices[2], matrices[1], matrices[4]});
+  // Une carte sans matrices (la RX 6500 elle-même) : rien n'est ajouté.
+  const std::vector<net::KernelChoice> plain(matrices.begin() + 2, matrices.end());
+  CHECK_FALSE(net::drops_matrices(rdna2, plain));
+  CHECK(net::short_list(rdna2, plain).size() == 3);
+  CHECK(net::matrix_variant({.variant = "c64_wino", .tuning = {}}));
+  CHECK_FALSE(net::matrix_variant({.variant = "winograd_tiles", .tuning = {}}));
+}
+
 TEST_CASE("Autotuner : ordre de recherche sans mesure", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   const DeviceProfile profile = profile_device(*rig.context);
@@ -265,11 +289,13 @@ TEST_CASE("Autotuner : liste courte d'une carte sans table", "[vk_backend][autot
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, file, shortlist,
                        std::span(&ada.table, 1));
   const net::KernelChoice chosen = require_value(tuner.choose(graph, 0, options, "test"));
-  // Les rangs de la voisine et le noyau direct, référence des sorties : sondés puis mesurés, rien d'autre.
-  CHECK((chosen.variant == "direct" || std::ranges::contains(top, chosen)));
+  // Les rangs de la voisine et le noyau direct, référence des sorties (et le premier candidat matriciel si la
+  // carte en a) : sondés puis mesurés, rien d'autre.
+  const std::vector<net::KernelChoice> listed_choices = net::short_list(top, options);
+  CHECK(std::ranges::contains(listed_choices, chosen));
   CHECK(tuner.measured() == 1);
   CHECK(tuner.from_neighbour() == 0);
-  const std::size_t listed = top.size() + 1;
+  const std::size_t listed = listed_choices.size();
   CHECK(tuner.timings() >= listed);
   CHECK(tuner.timings() <= 3 * listed);  // sondage, mesure, reprise d'une mesure bruitée
   if (options.size() > listed) {

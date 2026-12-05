@@ -268,15 +268,14 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
                       node, signature));
   }
   // La table voisine, déduite d'une autre famille : ses rangs à précision réduite ne se reprennent pas sans
-  // mesure. En liste courte, ses rangs se mesurent, avec le noyau direct, référence des sorties.
+  // mesure. En liste courte, ses rangs se mesurent, avec le noyau direct, référence des sorties, et le
+  // premier candidat matriciel si la voisine n'en a pas. Sans mesure, une voisine sans matrices laisse le
+  // défaut, qui les met en tête.
   if (tables_.neighbour != nullptr) {
-    std::vector<KernelChoice> ranks = ranked_choices(*tables_.neighbour, signature, candidates);
-    if (options_.mode == TuneMode::ShortList && !ranks.empty()) {
-      const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
-      if (direct != candidates.end() && !std::ranges::contains(ranks, *direct))
-        ranks.insert(ranks.begin(), *direct);
-      return measure_candidates(graph, node, ranks, key, stop);
-    }
+    const std::vector<KernelChoice> ranks = ranked_choices(*tables_.neighbour, signature, candidates);
+    if (options_.mode == TuneMode::ShortList && !ranks.empty())
+      return measure_candidates(graph, node, short_list(ranks, candidates), key, stop);
+    if (drops_matrices(ranks, candidates)) return default_choice(graph, node, candidates);
     if (auto chosen = from_ranks(graph, node, ranks, candidates, false)) {
       ++from_neighbour_;
       return *chosen;

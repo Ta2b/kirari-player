@@ -211,6 +211,10 @@ inline constexpr std::uint32_t kTrialVkInt8Dot4 = 1U << 25U;
 // (gpu::lane_rank), pour une chaîne dont le warp suit SPAN. Même calcul, autre ordre sur l'appareil ; sans
 // effet sur une seule voie. Lu par le backend CUDA ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialInterpolateFirst = 1U << 26U;
+// --vk-float-twins (essai) : le backend Vulkan propose aussi en sommes float les réglages qu'il ne proposait
+// qu'en fp16 empaqueté (plusieurs pixels, sous-groupe exigé, découpe de K), que la porte stricte de RIFE et
+// DistilDRBA garde ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet ailleurs.
+inline constexpr std::uint32_t kTrialVkFloatTwins = 1U << 27U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,

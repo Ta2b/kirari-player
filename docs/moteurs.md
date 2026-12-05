@@ -55,14 +55,21 @@ Les étendre à une autre carte demande sa mesure ABBA et une image identique au
 
 Le graphe ONNX est abaissé en shaders GLSL (`src/lower`) : convolutions directes, Winograd et matrices
 coopératives (FP16 ; INT8 par tuiles ou produits dot4 pour un graphe Q/DQ INT8, le cran Performance de SPAN ; les
-produits dot4 sur essai seulement, `--vk-int8-dot4`, jamais mesurés sur une carte sans matrices),
+produits dot4 sur essai seulement, `--vk-int8-dot4`, jamais mesurés sur une carte sans matrices ; le VkDevice du
+lecteur demande `shaderIntegerDotProduct` à libplacebo là où le pilote l'a),
 choisies sans mesure au chargement par les tables pré-réglées de la famille de la carte (`tune/presets.h`, tirées
 par `tools/vk/presets_from_cache.py` des caches de `tools/vk/presets/`), vérifiées contre le noyau direct puis par
-la porte de bout en bout ; une famille sans table mesure les trois rangs de la voisine, ou chaque couche sans
+la porte de bout en bout ; une famille sans table mesure les trois rangs de la voisine, plus le premier
+candidat matriciel quand la voisine n'en a pas (RDNA 3 et 4 devant une table RDNA 2), ou chaque couche sans
 voisine (aucune table n'est encore livrée). L'autotuner ne mesure que sur demande, `kirari --vk-autotune` ; le
 journal dit au démarrage quelle table sert. La garde de release refuse une étiquette stable dont les tables sont
 d'une version d'abaissement antérieure. GMFSS (ses deux graphes entiers, splats par nos shaders) et TemporalFix
 (graphe non fusionné) y tournent aussi. Le FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
+
+- **`--vk-float-twins`** (essai, 22 décembre) : les réglages proposés seulement en fp16 empaqueté (plusieurs
+  pixels, sous-groupe exigé, découpe de K) le sont aussi en sommes float, que la porte stricte de RIFE et
+  DistilDRBA garde (`net/conv_float_twins.h`) ; à juger par ABBA de DistilDRBA 720p sur une RX 6500 (22 i/s
+  depuis la porte stricte, 50 avant).
 
 Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), CUDA entre parenthèses : SPAN b8f64 15,8 ms (natif 8,3 ms) ;
 RIFE 4.25 10,9 ms la paire (natif 3,8 ms) ; fenêtre TemporalFix pleine taille 15,8 ms (7,1 ms, mesuré quand ses

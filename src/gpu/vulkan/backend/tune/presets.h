@@ -55,8 +55,8 @@ std::span<const PresetTable> preset_tables();
 
 // La famille dont la table sert à une famille sans table. Déduit, non mesuré : Ampere et Blackwell prennent
 // Ada (mêmes cœurs tensoriels à tuiles 16 × 16 × 16, même compilateur de shaders du pilote) ; RDNA 3 et 4
-// prennent RDNA 2 (AmdBeforeRdna3), dont la table ne porte aucune variante matricielle, ce qui suit l'étude :
-// pas de matrices coopératives sur une carte voisine tant que sa liste blanche n'est pas qualifiée.
+// prennent RDNA 2 (AmdBeforeRdna3), dont la table ne porte aucune variante matricielle : ses rangs ne servent
+// qu'aux couches sans matrices (drops_matrices, short_list).
 std::optional<GpuFamily> neighbour_family(GpuFamily family);
 
 // Les tables qui servent à une carte : celle de sa famille, celle de la voisine. Une table de la famille ou
@@ -79,6 +79,18 @@ std::string describe(const PresetSelection& selection, GpuFamily family);
 // des réglages illisibles sont ignorés.
 std::vector<KernelChoice> ranked_choices(const PresetTable& table, std::uint64_t signature,
                                          std::span<const KernelChoice> candidates);
+
+// Une variante à matrices coopératives : coopmat et ses déclinaisons, Winograd à tuiles (cN_wino).
+bool matrix_variant(const KernelChoice& choice);
+
+// Les rangs d'une voisine retirent-ils les matrices ? Vrai quand les candidats de la couche en portent (la
+// carte les a, permises) et les rangs aucun : une table RDNA 2 servie à une Radeon 860M (RDNA 3.5).
+bool drops_matrices(std::span<const KernelChoice> ranks, std::span<const KernelChoice> candidates);
+
+// La liste courte (TuneMode::ShortList) d'une couche que seule la voisine connaît : le noyau direct,
+// référence des sorties, puis les rangs, puis le premier candidat matriciel quand les rangs n'en ont aucun.
+std::vector<KernelChoice> short_list(std::span<const KernelChoice> ranks,
+                                     std::span<const KernelChoice> candidates);
 
 // Les réglages d'un choix comme au cache (« 64,2,1 ») et l'inverse ; une valeur illisible : rien.
 std::string tuning_text(const KernelChoice& choice);
