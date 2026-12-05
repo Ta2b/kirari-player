@@ -158,6 +158,7 @@ struct PlayOptions {
   bool gmfss_feature_reuse = true;  // reprend FeatureNet quand deux paires partagent la même source
   bool vk_no_matrix = false;        // --vk-no-matrix : Vulkan sans matrices coopératives (kTrialVkNoMatrix).
   bool vk_int8_dot4 = false;        // --vk-int8-dot4 : SPAN INT8 en dot4 sans matrices (kTrialVkInt8Dot4).
+  bool vk_float_twins = false;      // --vk-float-twins : réglages fp16 en sommes float (kTrialVkFloatTwins).
   bool vk_autotune = false;         // --vk-autotune : Vulkan mesure chaque couche (kTrialVkAutotune).
   // --one-lane : une seule file de calcul (UpscaleSetup::one_lane), pour profiler le coût propre
   // de chaque moteur.

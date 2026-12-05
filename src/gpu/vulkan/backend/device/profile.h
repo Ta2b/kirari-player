@@ -32,6 +32,9 @@ struct DeviceProfile {
 
 // La carte vue sans matrices coopératives (kTrialVkNoMatrix) : cibles et clés à part.
 void drop_matrices(DeviceProfile& profile);
+// Les jumeaux en sommes float des réglages du fp16 empaqueté (kTrialVkFloatTwins) : cible, et clés à part
+// (artefacts et cache de l'autotuner ne se mêlent pas à ceux d'avant l'essai).
+void allow_float_twins(DeviceProfile& profile);
 
 DeviceProfile profile_device(const VkContext& context);
 

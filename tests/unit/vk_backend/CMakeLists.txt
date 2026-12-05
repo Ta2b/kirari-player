@@ -29,6 +29,7 @@ kirari_add_unit_tests(vk_backend
     net_conv_test.cpp
     net_conv_store_test.cpp
     net_conv_wino_tiles_test.cpp
+    net_float_twins_test.cpp
     net_int8_test.cpp
     net_gate_test.cpp
     net_gmfss_test.cpp

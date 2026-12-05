@@ -66,6 +66,11 @@ journal dit au démarrage quelle table sert. La garde de release refuse une éti
 d'une version d'abaissement antérieure. GMFSS (ses deux graphes entiers, splats par nos shaders) et TemporalFix
 (graphe non fusionné) y tournent aussi. Le FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
 
+- **`--vk-float-twins`** (essai, 22 décembre) : les réglages proposés seulement en fp16 empaqueté (plusieurs
+  pixels, sous-groupe exigé, découpe de K) le sont aussi en sommes float, que la porte stricte de RIFE et
+  DistilDRBA garde (`net/conv_float_twins.h`) ; à juger par ABBA de DistilDRBA 720p sur une RX 6500 (22 i/s
+  depuis la porte stricte, 50 avant).
+
 Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), CUDA entre parenthèses : SPAN b8f64 15,8 ms (natif 8,3 ms) ;
 RIFE 4.25 10,9 ms la paire (natif 3,8 ms) ; fenêtre TemporalFix pleine taille 15,8 ms (7,1 ms, mesuré quand ses
 convolutions passaient encore par TensorRT). Jamais essayé sur une vraie carte AMD ou Intel. Le chantier
