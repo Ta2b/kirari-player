@@ -39,7 +39,8 @@ std::expected<std::uint64_t, Refusal> CudaBackend::frame_stats_start(const Tenso
         .width = static_cast<int>(rgb.shape.dims[3]),
         .height = static_cast<int>(rgb.shape.dims[2]),
         .transfer = static_cast<int>(transfer),
-        .counts = slot.device};
+        .counts = slot.device,
+        .ordered = ordered_reductions_};
     role(Role::Measure).begin(stream_);
     ready = cuda_check(launch_frame_stats(params, stream_), "frame_stats<<<>>>");
     role(Role::Measure).end(stream_);

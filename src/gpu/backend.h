@@ -224,6 +224,10 @@ inline constexpr std::uint32_t kTrialTfixTile48 = 1U << 28U;
 // flou de conf_kernel lu par paires. Mêmes valeurs, même sortie. Lu par le backend CUDA ; sans effet
 // ailleurs.
 inline constexpr std::uint32_t kTrialTfixConfFused = 1U << 29U;
+// --span-l2-discard (essai) : le SPAN FP16 natif abandonne dans le L2 les lignes de ses tampons que plus rien
+// ne lit (discard.global.L2, sm 8.0 et plus), au lieu de les laisser réécrire en mémoire à leur éviction.
+// Même sortie au bit près. Lu par le backend CUDA ; sans effet ailleurs.
+inline constexpr std::uint32_t kTrialSpanL2Discard = 1U << 30U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,

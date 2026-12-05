@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstdint>
+#include <cstdlib>
 #include <cuda.h>
 #include <format>
 #include <memory>
@@ -155,6 +156,12 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   backend->interpolate_first_ = (init.trials & kTrialInterpolateFirst) != 0;
   backend->tfix_tile48_ = (init.trials & kTrialTfixTile48) != 0;
   backend->tfix_conf_fused_ = (init.trials & kTrialTfixConfFused) != 0;
+  backend->span_l2_discard_ = (init.trials & kTrialSpanL2Discard) != 0;
+  // Deux essais de banc, sans bit de BackendInit::trials (trial_options.h, kTrialEnv).
+  const char* const ordered = std::getenv("KIRARI_AB_ORDERED_REDUCTIONS");  // env: banc
+  const char* const pan_once = std::getenv("KIRARI_AB_WARP_PAN_ONCE");      // env: banc
+  backend->ordered_reductions_ = ordered != nullptr && std::string_view(ordered) == "1";
+  backend->warp_pan_once_ = pan_once != nullptr && std::string_view(pan_once) == "1";
   int count = 0;
   if (auto ok = cuda_check(cudaGetDeviceCount(&count), "cudaGetDeviceCount"); !ok) {
     // C31-04 : le pilote trop ancien et l'absence de carte gardent leur code ; le reste dit un composant
@@ -253,6 +260,7 @@ CudaBackend::~CudaBackend() {
   for (const PairRead& read : pair_reads_) {
     if (read.blocks_device != nullptr) cudaFree(read.blocks_device);
     if (read.blocks_host != nullptr) cudaFreeHost(read.blocks_host);
+    if (read.partials_device != nullptr) cudaFree(read.partials_device);
   }
   free_reads(flow_reads_);
   free_reads(stats_reads_);

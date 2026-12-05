@@ -1,9 +1,10 @@
 // Portage CUDA de frame_stats.comp (io/stats_kernels.h) : mêmes points, mêmes cases, mêmes sommes ;
-// seules les sommes flottantes s'additionnent dans un autre ordre.
+// seules les sommes flottantes s'additionnent dans un autre ordre (fixe sous KIRARI_AB_ORDERED_REDUCTIONS).
 #include <cstddef>
 #include <cstdint>
 #include <cuda_fp16.h>
 
+#include "gpu/nvidia/io/ordered_sum.cuh"
 #include "gpu/nvidia/io/stats_kernels.h"
 #include "kernels/spec/color.h"
 #include "kernels/spec/frame_stats.h"
@@ -161,7 +162,8 @@ constexpr unsigned kBlocks = (kPoints + kThreads - 1U) / kThreads;
 struct Scratch {
   unsigned column_max[kGw];
   unsigned row_max[kGh];
-  float maxrgb_grid[kPoints];  // le maxRGB en cd/m² de chaque point (C01-04)
+  float maxrgb_grid[kPoints];      // le maxRGB en cd/m² de chaque point (C01-04)
+  float partials[kBlocks][kSums];  // les sommes de chaque bloc (FrameStatsParams::ordered)
 };
 constexpr std::size_t kScratchAt = (sizeof(kernels::FrameCounts) + 255U) / 256U * 256U;
 
@@ -281,7 +283,9 @@ __global__ void __launch_bounds__(kThreads) frame_stats_count(FrameStatsParams p
       if (tid < step) reduce[tid] += reduce[tid + step];
       __syncthreads();
     }
-    if (tid == 0U && reduce[0] != 0.0F)
+    if (tid == 0U && p.ordered)
+      scratch_of(p).partials[blockIdx.x][s] = reduce[0];
+    else if (tid == 0U && reduce[0] != 0.0F)
       atomicAdd(&out_sums[s < 5U ? kAtSums + s : kAtZoneSum + (s - 5U)], reduce[0]);
     __syncthreads();
   }
@@ -298,6 +302,18 @@ __global__ void __launch_bounds__(kThreads) frame_stats_count(FrameStatsParams p
   if (blockIdx.x == 0U && tid < 4U) out[kAtFrame + tid] = c.frame[tid];
 }
 
+// Sous FrameStatsParams::ordered : un bloc par somme, les parts des blocs de frame_stats_count dans leur
+// ordre.
+constexpr unsigned kSumThreads = 64;
+
+__global__ void __launch_bounds__(kSumThreads) frame_stats_sums(FrameStatsParams p) {
+  const unsigned s = blockIdx.x;
+  const double sum = ordered_sum<kSumThreads>(&scratch_of(p).partials[0][s], kBlocks, kSums);
+  if (threadIdx.x == 0U)
+    reinterpret_cast<float*>(p.counts)[s < 5U ? kAtSums + s : kAtZoneSum + (s - 5U)] =
+        static_cast<float>(sum);
+}
+
 }  // namespace
 
 std::size_t frame_stats_device_bytes() {
@@ -310,6 +326,7 @@ cudaError_t launch_frame_stats(const FrameStatsParams& params, cudaStream_t stre
   if (cudaError_t e = cudaMemsetAsync(params.counts, 0, zeroed, stream); e != cudaSuccess) return e;
   frame_stats_trace<<<kBlocks, kThreads, 0, stream>>>(params);
   frame_stats_count<<<kBlocks, kThreads, 0, stream>>>(params);
+  if (params.ordered) frame_stats_sums<<<kSums, kSumThreads, 0, stream>>>(params);
   return cudaGetLastError();
 }
 

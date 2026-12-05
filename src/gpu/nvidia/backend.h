@@ -310,7 +310,7 @@ class CudaBackend final : public Backend, public KernelOps {
                                     const Poses& poses, float t, const Target& target);
   // Le mouvement d'ensemble de la paire (kernels/spec/warp_pan.h), a et b de params en plans FP16, donc avant
   // pack_warp_sources : params.pan y pointe ensuite.
-  std::expected<void, Refusal> estimate_pan(WarpBlendParams& params);
+  std::expected<void, Refusal> estimate_pan(const Tensor& a, const Tensor& b, WarpBlendParams& params);
   // Le noyau du warp, plans FP16 ou rangement RVB intercalé (packed).
   std::expected<void, Refusal> launch_warp(const WarpBlendParams& params, bool packed);
   std::expected<bool, Refusal> pack_warp_sources(const Tensor& a, const Tensor& b, const Tensor* out,
@@ -357,6 +357,10 @@ class CudaBackend final : public Backend, public KernelOps {
   bool interpolate_first_ = false;       // l'interpolation devant l'agrandissement (kTrialInterpolateFirst)
   bool tfix_tile48_ = false;             // la tuile de 48 sorties de TemporalFix natif (kTrialTfixTile48)
   bool tfix_conf_fused_ = false;         // flot du bloc 2 à part, tête au pas 24 (kTrialTfixConfFused)
+  bool span_l2_discard_ = false;         // lignes mortes du SPAN abandonnées dans le L2 (kTrialSpanL2Discard)
+  bool ordered_reductions_ =
+      false;  // sommes de pair_diff et frame_stats à ordre fixe (KIRARI_AB_ORDERED_REDUCTIONS)
+  bool warp_pan_once_ = false;  // pan_global une fois par paire (KIRARI_AB_WARP_PAN_ONCE)
   bool rife_cuda_direct_ = false;
   bool gmfss_feature_reuse_ = false;
   bool gmflow_fast_ = true;           // GMFlow rapide, toujours (−10 % sur la paire, 69,6 dB, RTX 4070 Ti)
@@ -475,6 +479,10 @@ class CudaBackend final : public Backend, public KernelOps {
     std::size_t blocks_room = 0;
     std::size_t blocks_count = 0;
     std::uint32_t blocks_x = 0;
+    // La somme de chaque bloc (KIRARI_AB_ORDERED_REDUCTIONS) : partials_room blocs pris, nul si refusé (la
+    // mesure revient alors aux atomiques).
+    float* partials_device = nullptr;
+    std::size_t partials_room = 0;
   };
   struct FlowRead {
     unsigned int* device = nullptr;  // histogramme des déplacements (kernels::kFlowBins cases)
@@ -499,6 +507,7 @@ class CudaBackend final : public Backend, public KernelOps {
   // La mesure de la paire lancée dans slot, puis relue (attente hôte de cette mesure seule).
   std::expected<void, Refusal> pair_launch(PairRead& slot, const Tensor& a, const Tensor& b);
   static void reserve_blocks(PairRead& slot, std::size_t count);
+  static float* reserve_partials(PairRead& slot, std::size_t count);
   std::expected<PairScores, Refusal> pair_read(const PairRead& slot);
   // Lignes filtrées de l'ingestion à filtre étiré (slice_kernels.h, IngestParams::rows).
   float* ingest_rows_ = nullptr;
@@ -511,6 +520,15 @@ class CudaBackend final : public Backend, public KernelOps {
   // Les mouvements ramenés à la grille de leur source (SplatJob::grid), avant le splat.
   void* grid_motion_ = nullptr;
   float* pan_estimate_ = nullptr;  // mouvement d'ensemble de la paire du warp en cours (4 flottants)
+  // Les images dont pan_estimate_ tient l'estimation (KIRARI_AB_WARP_PAN_ONCE) : pan_global ne lit qu'elles.
+  // Oubliée dès que l'une est écrite ou libérée (invalidate_warp_pack), comme le rangement RVB du warp ; la
+  // file en fait partie, l'estimation n'étant ordonnée que sur la sienne.
+  struct PanSource {
+    PackedWarpSource a, b;
+    cudaStream_t stream = nullptr;
+    bool operator==(const PanSource&) const = default;
+  };
+  PanSource pan_source_{};
   // Instant des poses au flot (kTrialPoseField) : le champ d'un warp, pose_field_points_ flottants.
   bool pose_field_on_ = false;
   float* pose_field_ = nullptr;
