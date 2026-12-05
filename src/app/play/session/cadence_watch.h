@@ -96,6 +96,9 @@ constexpr std::int64_t pressure_losses(const LossCounts& delta, bool display_cou
   return std::max<std::int64_t>({missing, dropped, 0});
 }
 
+// Après une suspension de l'interpolation, le temps que les images d'avant la reprise sortent de l'anneau.
+inline constexpr std::int64_t kQuietTailUs = 500'000;
+
 struct CadenceOptions {
   SwapMode swap_mode = SwapMode::Fifo;
   bool display_loss_pressure = false;  // --display-loss-pressure : pertes de l'affichage comptées
@@ -106,8 +109,10 @@ class CadenceWatch {
  public:
   explicit CadenceWatch(const CadenceOptions& options) : options_(options) {}
 
-  // Les pertes du mode Rapide depuis le relevé précédent, à partir des totaux de FrameStats.
-  std::int64_t take_losses(const LossCounts& totals);
+  // Les pertes du mode Rapide depuis le relevé précédent, à partir des totaux de FrameStats. counted faux :
+  // l'interpolation était suspendue (fenêtre cachée, interface d'abord), les images qu'elle n'a pas faites ne
+  // sont pas des pertes ; le relevé avance quand même.
+  std::int64_t take_losses(const LossCounts& totals, bool counted = true);
   // Un relevé du mode Rapide (active : le mode tourne), au rythme du sondage de l'écran.
   void sample(bool active, const core::FreeInfo& info, std::int64_t min_gap_us);
   // Le relevé de main : les pertes à donner au mode Rapide (LiveSettings::free_missed), puis sa cadence.
@@ -124,6 +129,7 @@ class CadenceWatch {
  private:
   CadenceOptions options_;
   LossCounts seen_;
+  std::int64_t quiet_until_us_ = 0;  // fin de la suspension, plus le temps que l'anneau se vide
   std::int64_t gpu_losses_ = 0;
   std::int64_t display_losses_ = 0;
   int samples_ = 0;

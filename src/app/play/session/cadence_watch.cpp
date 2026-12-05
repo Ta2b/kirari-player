@@ -24,11 +24,12 @@ bool ReadySeen::before(const Key& key, std::int64_t tick_us) const {
   return false;  // inconnue : comptée comme une perte du GPU
 }
 
-std::int64_t CadenceWatch::take_losses(const LossCounts& totals) {
+std::int64_t CadenceWatch::take_losses(const LossCounts& totals, bool counted) {
   const LossCounts delta{.missing = totals.missing - seen_.missing,
                          .dropped = totals.dropped - seen_.dropped,
                          .dropped_ready = totals.dropped_ready - seen_.dropped_ready};
   seen_ = totals;
+  if (!counted) return 0;
   const std::int64_t lost = pressure_losses(delta, options_.display_loss_pressure);
   display_losses_ += std::max<std::int64_t>(delta.dropped_ready, 0);
   gpu_losses_ += pressure_losses(delta, false);
@@ -55,8 +56,14 @@ void CadenceWatch::sample(bool active, const core::FreeInfo& info, std::int64_t 
 }
 
 void CadenceWatch::poll(LiveSettings& live, const FrameStats& shown, std::int64_t now_us) {
+  // Une suspension voulue (menu ouvert sur une lecture qui peine, fenêtre cachée) laisse des trous dans les
+  // pts : comptés comme pertes, ils doublaient la contre-pression et la lecture restait sous 20 i/s plus
+  // d'une minute après la fermeture du menu (journal de Tatoub, 4 décembre : pression ×2,00, 273 pertes,
+  // 7 i/s planifiées).
+  if (live.quiet()) quiet_until_us_ = now_us + kQuietTailUs;
   const std::int64_t lost =
-      take_losses({.missing = shown.missing, .dropped = shown.dropped, .dropped_ready = shown.dropped_ready});
+      take_losses({.missing = shown.missing, .dropped = shown.dropped, .dropped_ready = shown.dropped_ready},
+                  now_us >= quiet_until_us_);
   const bool active = live.free_active();
   if (active) live.free_missed(now_us, lost);
   sample(active, live.free_info(now_us), live.free_step(now_us).second);
