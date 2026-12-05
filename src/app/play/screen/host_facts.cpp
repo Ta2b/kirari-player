@@ -18,6 +18,7 @@
 #include "app/play/screen/system_peak.h"
 #include "app/play/screen/wayland_output.h"
 #include "app/play/screen/windows_display.h"
+#include "core/utf8_path.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -310,7 +311,7 @@ std::string describe_hdr(SDL_Window* window) {
 bool cuda_backend_present(const PlayerPaths& paths) {
   std::error_code error;
   return std::ranges::any_of(paths.backends, [&](const std::filesystem::path& backend) {
-    return backend.filename().string().contains("cuda") && std::filesystem::exists(backend, error);
+    return core::to_utf8(backend.filename()).contains("cuda") && std::filesystem::exists(backend, error);
   });
 }
 

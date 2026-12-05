@@ -82,7 +82,7 @@ kirari_add_module(app
     play/export/export_job.cpp play/export/export_run.cpp play/export/export_sink.cpp play/export/screenshot_files.cpp play/export/screenshot_saver.cpp
     play/export/placebo_export.cpp play/export/placebo_export_vulkan.cpp
     # system/ : lecteur par défaut et mises à jour
-    play/system/default_player.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
+    play/system/config_home.cpp play/system/default_player.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
     play/system/updater_state.cpp
   DEPS kirari::chain_plan kirari::chain_run kirari::core kirari::kernels kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::onnx kirari::audio kirari::subs
        kirari::render kirari::export

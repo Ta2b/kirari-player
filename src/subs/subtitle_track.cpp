@@ -92,6 +92,15 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::create(const AssLibrary& li
   if (track->track_type == ass_track::TRACK_TYPE_UNKNOWN) {
     return refuse(RefusalCode::SubtitleFormat, "en-tête sans ScriptType ni section de styles reconnus");
   }
+  if (kind == TrackKind::Text) {
+    // Une piste texte (SRT, texte Matroska) n'a pas été écrite pour VSFilter : les coupures de ligne Unicode
+    // (une réplique CJK sans espace se coupe enfin), les paires de crochets bidirectionnels et la mise en
+    // page du texte entier, comme mpv pour les sous-titres convertis (libass ass.h, ASS_Feature). Une
+    // fonction absente de cette libass (sans libunibreak ou FriBidi récent) rend -1 : la piste reste lisible.
+    for (const ASS_Feature feature :
+         {ASS_FEATURE_WRAP_UNICODE, ASS_FEATURE_BIDI_BRACKETS, ASS_FEATURE_WHOLE_TEXT_LAYOUT})
+      ass_track_set_feature(track.get(), feature, 1);
+  }
   return SubtitleTrack(std::move(track), kind, has_fonts_section(header));
 }
 

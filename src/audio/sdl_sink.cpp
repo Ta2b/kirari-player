@@ -43,7 +43,7 @@ class AudioSubsystem {
  public:
   // B16-06 : le flux est un film pour le système (PipeWire, PulseAudio), pas un jeu : rôle et routage justes.
   AudioSubsystem() {
-    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_ROLE, "movie");
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_ROLE, "Movie");
     ready_ = SDL_InitSubSystem(SDL_INIT_AUDIO);
   }
   ~AudioSubsystem() {
