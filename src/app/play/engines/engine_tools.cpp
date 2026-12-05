@@ -16,8 +16,7 @@
 #include <string_view>
 #include <system_error>
 
-#include <SDL3/SDL_filesystem.h>
-
+#include "app/play/system/config_home.h"
 #include "core/charconv.h"
 
 #if defined(_WIN32)
@@ -108,12 +107,11 @@ std::optional<std::string> kde_proxy(std::string_view kioslaverc) {
 namespace {
 
 #if defined(__linux__)
-// Le proxy manuel de KDE, lu dans ~/.config/kioslaverc (C34-12). Comme pour le fichier de KWin
-// (system_peak.cpp), XDG_CONFIG_HOME n'est pas lu.
+// Le proxy manuel de KDE, lu dans kioslaverc du dossier de configuration (C34-12).
 std::optional<std::string> linux_proxy() {
-  const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);
-  if (home == nullptr) return std::nullopt;
-  std::ifstream in(std::filesystem::path(home) / ".config" / "kioslaverc", std::ios::binary);
+  const auto config = config_home();
+  if (!config) return std::nullopt;
+  std::ifstream in(*config / "kioslaverc", std::ios::binary);
   if (!in) return std::nullopt;
   const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
   return kde_proxy(text);
