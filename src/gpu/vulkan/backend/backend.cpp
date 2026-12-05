@@ -332,9 +332,10 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
 }
 
 // Les essais de l'outil : sans matrices coopératives (--vk-no-matrix), autotuner entier (--vk-autotune), SPAN
-// INT8 en dot4 (--vk-int8-dot4).
+// INT8 en dot4 (--vk-int8-dot4), jumeaux en sommes float (--vk-float-twins).
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
+  if ((trials & kTrialVkFloatTwins) != 0) allow_float_twins(profile_);
   int8_dot4_ = (trials & kTrialVkInt8Dot4) != 0;
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;

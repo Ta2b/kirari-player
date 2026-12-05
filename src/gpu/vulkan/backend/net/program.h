@@ -78,6 +78,9 @@ struct Target {
   // Produits scalaires INT8 de quatre octets accélérés (VK_KHR_shader_integer_dot_product, Vulkan 1.3) : la
   // variante dot4_int8 des Conv quantifiées en INT8 (net/conv_dot4.h), pour les cartes sans tuiles INT8.
   bool int_dot4 = false;
+  // Essai --vk-float-twins (net/conv_float_twins.h) : les réglages du fp16 empaqueté (pixels, sous-groupe,
+  // découpe de K) proposés aussi en sommes float, que la porte stricte garde.
+  bool float_twins = false;
   std::uint32_t subgroup_size = 0;
   // Tailles de sous-groupe qu'un dispatch peut exiger ; 0 : aucune (le pilote choisit).
   std::uint32_t subgroup_min = 0;
