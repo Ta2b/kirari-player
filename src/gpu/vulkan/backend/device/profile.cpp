@@ -138,4 +138,10 @@ void drop_matrices(DeviceProfile& profile) {
   profile.key += ":sans-matrices";
 }
 
+void allow_float_twins(DeviceProfile& profile) {
+  profile.target.float_twins = true;
+  profile.stable_key += ":jumeaux-float";
+  profile.key += ":jumeaux-float";
+}
+
 }  // namespace kirari::gpu::vk

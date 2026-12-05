@@ -9,7 +9,7 @@
 // sondé (une passe) puis, s'il n'est pas loin du plus rapide, chronométré seul, sur des entrées
 // pseudo-aléatoires, par requêtes d'horodatage : toutes ses passes (échauffement compris, plusieurs dispatchs
 // enchaînés chacune) dans une soumission, une estampille entre deux, et la médiane des passes comptées
-// l'emporte. TuneMode::ShortList ne mesure que les trois premiers de la table voisine.
+// l'emporte. TuneMode::ShortList ne mesure que les trois premiers de la table voisine (short_list).
 #pragma once
 
 #include <algorithm>

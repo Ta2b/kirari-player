@@ -81,6 +81,7 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--vk-no-matrix",           Trial::Outil,   "",           "docs/moteurs.md"},
     {"--vk-autotune",            Trial::Outil,   "",           "docs/moteurs.md"},
     {"--vk-int8-dot4",           Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
+    {"--vk-float-twins",         Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
 };
 
 // Les cases « (test) » du menu, gardées dans play.toml ([experimental]). Leurs options de ligne de commande

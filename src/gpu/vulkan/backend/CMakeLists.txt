@@ -36,6 +36,7 @@ kirari_add_module(vk_backend
     net/conv_dot4.cpp
     net/conv_cn_wino.cpp
     net/conv_wino_tiles.cpp
+    net/conv_float_twins.cpp
     net/lower_conv.cpp
     net/lower_copy.cpp
     net/lower_reduce.cpp
