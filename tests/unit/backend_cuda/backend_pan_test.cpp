@@ -1,4 +1,4 @@
-// Mouvement d'ensemble du warp sous TensorRT (pan_global et warp_pixel de warp.cu) contre
+// Mouvement d'ensemble du warp par le backend CUDA (pan_global et warp_pixel de warp.cu) contre
 // kernels/ref ; puis l'essai KIRARI_AB_WARP_PAN_ONCE=1 (variable de banc), qui garde l'estimation de la paire
 // d'un warp à l'autre : mêmes images au bit près, y compris après une image b réécrite. Sans GPU NVIDIA, le
 // test se SKIP.
@@ -78,7 +78,7 @@ std::vector<float> pan_sequence(bool once) {
 
 }  // namespace
 
-TEST_CASE("Backend TensorRT : warp avec le mouvement d'ensemble, contre la référence",
+TEST_CASE("Backend CUDA : warp avec le mouvement d'ensemble, contre la référence",
           "[backend_cuda][cuda][pan]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 64;

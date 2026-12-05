@@ -1,6 +1,6 @@
 // Le SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/moteurs.md) derrière SpanFp8Body : les
-// noyaux de nets/span/native.cuh, sans CUTLASS. 3 · blocs + 3 lancements par image, comme le corps
-// CUTLASS, mais :
+// noyaux de nets/span/native.cuh. 3 · blocs + 3 lancements par image, comme un SPAN lancé couche par
+// couche, mais :
 //   - le dégroupage est fondu au chargement de conv_1 (un lancement de moins) ;
 //   - la concaténation n'existe plus : conv_cat lit les quatre tenseurs là où leurs convolutions les ont
 //     écrits (trois écritures de 2·C octets par pixel en moins) ;
@@ -262,9 +262,6 @@ class NativeBody final : public SpanFp8Body {
     error = "décalage de la sortie : " + error;
     return false;
   }
-
-  SpanFp8AccChange poll_accumulator() override { return SpanFp8AccChange::None; }
-  int overflow_frames() const override { return 0; }
 
  private:
   void configure(const SpanFp8Weights& weights) {

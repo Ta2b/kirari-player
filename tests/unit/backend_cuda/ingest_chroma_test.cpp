@@ -1,4 +1,4 @@
-// L'ingestion du backend TensorRT contre la référence CPU, chroma comprise (B01-03, B03-02) : le 4:2:0 de
+// L'ingestion du backend CUDA contre la référence CPU, chroma comprise (B01-03, B03-02) : le 4:2:0 de
 // NVDEC au filtre demandé (Spline36 de la chaîne, bilinéaire) et à chaque siting, le 4:4:4 et le 4:2:2 du
 // décodage logiciel sans réduction de la chroma. Sans GPU NVIDIA, chaque test se SKIP.
 #include <algorithm>
@@ -44,7 +44,7 @@ kernels::Siting siting_of(ChromaSiting siting) {
 
 }  // namespace
 
-TEST_CASE("Backend TensorRT : l'ingestion suit le filtre de chroma et le siting (B03-02)",
+TEST_CASE("Backend CUDA : l'ingestion suit le filtre de chroma et le siting (B03-02)",
           "[backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const kernels::Filter filter = GENERATE(kernels::Filter::Spline36, kernels::Filter::Bilinear);
@@ -84,7 +84,7 @@ TEST_CASE("Backend TensorRT : l'ingestion suit le filtre de chroma et le siting 
             .code == RefusalCode::FormatUnsupported);
 }
 
-TEST_CASE("Backend TensorRT : le 4:4:4 du décodage logiciel garde sa chroma entière (B01-03)",
+TEST_CASE("Backend CUDA : le 4:4:4 du décodage logiciel garde sa chroma entière (B01-03)",
           "[backend_cuda][cuda][host]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 70;
@@ -114,7 +114,7 @@ TEST_CASE("Backend TensorRT : le 4:4:4 du décodage logiciel garde sa chroma ent
   CHECK(worst_gap(download((*rgb)->tensor()), *expected, w, h) < 2e-3);
 }
 
-TEST_CASE("Backend TensorRT : le 4:2:2 du décodage logiciel n'est suréchantillonné qu'en largeur (B01-03)",
+TEST_CASE("Backend CUDA : le 4:2:2 du décodage logiciel n'est suréchantillonné qu'en largeur (B01-03)",
           "[backend_cuda][cuda][host]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const ChromaSiting siting = GENERATE(ChromaSiting::Left, ChromaSiting::Center);

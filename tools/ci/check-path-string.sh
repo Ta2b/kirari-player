@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 # Les appels, pas les lignes (deux sur une ligne comptent deux), et generic_string() avec string() : sous Windows, les
 # deux passent par la page de code ANSI (C28-09). native() reste libre : il rend le wstring que onnx/utf8.cpp
 # convertit lui-même.
-readonly kMax=22
+readonly kMax=21
 readonly pattern='\.(generic_)?string\(\)'
 count="$({ git grep -h -o -E "$pattern" -- 'src/*.cpp' 'src/*.h' || true; } | wc -l)"
 if ((count > kMax)); then

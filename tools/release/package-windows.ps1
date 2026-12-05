@@ -26,14 +26,6 @@ $Extra = @()
 # Arbre de construction de vcpkg ailleurs (un chemin court : les sources de certains ports
 # dépassent les 260 caractères de MSVC sous build/).
 if ($env:KIRARI_VCPKG_BUILDTREES) { $Extra += "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$env:KIRARI_VCPKG_BUILDTREES" }
-# Un build réutilisé peut avoir servi à un essai CUTLASS. Rétablir le défaut Windows à chaque appel.
-if ($Cuda -eq "ON") {
-  # Le SPAN FP8 (noyaux CUTLASS) est livré sous Windows comme sous Linux.
-  $SpanFp8 = if ($env:KIRARI_WITH_SPAN_FP8) { $env:KIRARI_WITH_SPAN_FP8 } else { "ON" }
-  # Le SPAN FP16 natif, comme sous Linux ; sa parité au chargement en est le filet sous MSVC.
-  $SpanFp16 = if ($env:KIRARI_WITH_SPAN_FP16) { $env:KIRARI_WITH_SPAN_FP16 } else { "ON" }
-  $Extra += "-DKIRARI_WITH_SPAN_FP8:BOOL=$SpanFp8", "-DKIRARI_WITH_SPAN_FP16:STRING=$SpanFp16"
-}
 # sccache sur la CI (release-windows.yml) : les objets de cl.exe repris d'une construction à l'autre.
 if ($env:KIRARI_COMPILER_LAUNCHER) {
   $Extra += "-DCMAKE_C_COMPILER_LAUNCHER=$env:KIRARI_COMPILER_LAUNCHER", "-DCMAKE_CXX_COMPILER_LAUNCHER=$env:KIRARI_COMPILER_LAUNCHER"

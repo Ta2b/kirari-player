@@ -1,5 +1,5 @@
 // Parité par nœud, sur le modèle de test-backend-ops de llama.cpp : chaque noyau natif (SPAN, RIFE, warp,
-// TemporalFix, GMFSS) est comparé à sa référence (CPU en double ou TensorRT) par la même mesure, l'erreur
+// TemporalFix, GMFSS) est comparé à sa référence (CPU en double) par la même mesure, l'erreur
 // quadratique normalisée NMSE = Σ (got − want)² / Σ want², sous un seuil propre au nœud. Les cas portent le
 // tag [parite] : `kirari_backend_cuda_tests "[parite]"` les lance tous sur un poste CUDA, et le test
 // CTest « parite: noeuds natifs » en fait autant. Chaque mesure s'écrit aussi dans le journal du test (INFO)

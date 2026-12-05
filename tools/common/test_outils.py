@@ -425,16 +425,6 @@ for arg in sys.argv[1:]:
 
 
 class AuditE16Fp8(unittest.TestCase):
-    def test_derive_span_fp8_exige_trtexec(self):  # C46-17
-        try:
-            import onnx  # noqa: F401
-        except ImportError as error:
-            raise unittest.SkipTest(str(error))
-        run = subprocess.run([sys.executable, "-I", str(TOOLS / "span/derive_span_fp8.py"), "m.onnx", "--corpus", "c",
-                              "--out", "o", "--runner", "r"], capture_output=True, text=True, timeout=120)
-        self.assertEqual(run.returncode, 2)
-        self.assertIn("--trtexec", run.stderr)
-
     def test_ilot_exact_et_non_sous_chaine(self):  # C46-14
         report = load("layer_report", "trt/layer_report.py")
         self.assertTrue(report.in_island("/Cast_1", {"/Cast_1"}))

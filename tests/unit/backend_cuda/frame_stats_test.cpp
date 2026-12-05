@@ -1,4 +1,4 @@
-// L'analyse d'une image pour le grade sous TensorRT (io/stats_kernels.cu) contre la référence
+// L'analyse d'une image pour le grade par le backend CUDA (io/stats_kernels.cu) contre la référence
 // kernels/ref/frame_stats.cpp, comme le noyau Vulkan (slice_ops_test.cpp). Sans GPU NVIDIA : SKIP.
 #include "kernels/ref/frame_stats.h"
 
@@ -24,8 +24,7 @@ namespace k = kirari::kernels;
 
 }  // namespace
 
-TEST_CASE("Backend TensorRT : analyse d'une image pour le grade, contre la référence",
-          "[backend_cuda][cuda]") {
+TEST_CASE("Backend CUDA : analyse d'une image pour le grade, contre la référence", "[backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);

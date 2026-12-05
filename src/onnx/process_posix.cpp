@@ -6,7 +6,6 @@
 // ouverts en O_CLOEXEC ; l'enfant ne reçoit que stdin (nul), stdout et stderr.
 // Sous Linux, l'enfant meurt avec le lecteur (PR_SET_PDEATHSIG) : un trtexec orphelin
 // fausserait la construction suivante (A05-01), comme l'objet Job de Windows l'empêche.
-#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <fcntl.h>
@@ -57,27 +56,6 @@ char** inherited_environment() {
 #else
   return environ;  // env: hérité
 #endif
-}
-
-// L'environnement hérité, chaque nom de extra remplacé par sa valeur, en tableau pour posix_spawn.
-struct Environment {
-  std::vector<std::string> storage;
-  std::vector<char*> pointers;
-};
-Environment environment_with(const std::vector<std::string>& extra) {
-  Environment env;
-  for (char** e = inherited_environment(); *e != nullptr; ++e) {
-    const std::string_view entry(*e);
-    const std::string_view name = entry.substr(0, entry.find('='));
-    const bool replaced = std::ranges::any_of(extra, [&](const std::string& x) {
-      return x.size() > name.size() && x.starts_with(name) && x[name.size()] == '=';
-    });
-    if (!replaced) env.storage.emplace_back(entry);
-  }
-  env.storage.insert(env.storage.end(), extra.begin(), extra.end());
-  for (std::string& s : env.storage) env.pointers.push_back(s.data());
-  env.pointers.push_back(nullptr);
-  return env;
 }
 
 class Fd {
@@ -191,8 +169,7 @@ bool drain(int fd, LineSplitter& lines) {
 }
 
 [[noreturn]] void exec_child(const char* program, char* const* argv, char* const* envp,
-                             const char* working_dir, int output, int report, pid_t parent,
-                             rlim_t file_limit) {
+                             const char* working_dir, int output, int report, pid_t parent) {
   const auto fail = [report] { child_failed(report); };
   // Le lecteur meurt (plantage, kill -9, session fermée) : l'enfant reçoit SIGKILL (A05-01). Le
   // signal suit le thread qui a forké ; run_process l'y garde jusqu'à la fin de l'enfant. Un
@@ -204,14 +181,6 @@ bool drain(int fd, LineSplitter& lines) {
   // à trtexec ni à curl, qui travaillent pour le fond. Comme sous Windows, où un enfant part en priorité
   // normale : jamais au-dessus du nice 0. getpriority ne peut échouer sur soi-même ; -1 est un nice valable.
   if (::getpriority(PRIO_PROCESS, 0) < 0) ::setpriority(PRIO_PROCESS, 0, 0);
-  if (file_limit != 0) {
-    struct rlimit limit{};
-    if (::getrlimit(RLIMIT_FSIZE, &limit) != 0) fail();
-    if (limit.rlim_cur > file_limit) {
-      limit.rlim_cur = file_limit;
-      if (::setrlimit(RLIMIT_FSIZE, &limit) != 0) fail();
-    }
-  }
   struct sigaction fallback{};
   fallback.sa_handler = SIG_DFL;
   sigemptyset(&fallback.sa_mask);
@@ -230,8 +199,8 @@ bool drain(int fd, LineSplitter& lines) {
 
 // Lance l'enfant ; rend son pid, ou l'errno de fork ou d'exec (comme posix_spawn).
 std::expected<pid_t, int> spawn_child(const std::filesystem::path& program, char* const* argv,
-                                      char* const* envp, const std::filesystem::path& working_dir, int output,
-                                      rlim_t file_limit) {
+                                      char* const* envp, const std::filesystem::path& working_dir,
+                                      int output) {
   std::array<int, 2> report{};
   if (::pipe2(report.data(), O_CLOEXEC) != 0) return std::unexpected(errno);
   const Fd report_read(above_stdio(report[0]));
@@ -245,7 +214,7 @@ std::expected<pid_t, int> spawn_child(const std::filesystem::path& program, char
   if (pid < 0) return std::unexpected(errno);
   if (pid == 0)
     exec_child(program.c_str(), argv, envp, working_dir.empty() ? nullptr : working_dir.c_str(), output,
-               report_write.get(), parent, file_limit);
+               report_write.get(), parent);
   report_write.reset();
   // exec réussi : le tube se ferme (O_CLOEXEC) et read rend 0.
   int error = 0;
@@ -265,13 +234,10 @@ std::expected<pid_t, int> spawn_child(const std::filesystem::path& program, char
 
 // L'enfant de spec, sa sortie sur output : son pid, ou l'errno du lancement.
 std::expected<pid_t, int> spawn(const ProcessSpec& spec, char* const* argv, int output) {
-  Environment env;
-  if (!spec.extra_env.empty()) env = environment_with(spec.extra_env);
-  char** const envp = spec.extra_env.empty() ? inherited_environment() : env.pointers.data();
+  char** const envp = inherited_environment();
 #ifdef __linux__
-  return spawn_child(spec.program, argv, envp, spec.working_dir, output, spec.max_file_bytes);
+  return spawn_child(spec.program, argv, envp, spec.working_dir, output);
 #else
-  if (spec.max_file_bytes != 0) return std::unexpected(ENOTSUP);
   const SpawnSetup setup(output, spec.working_dir);
   pid_t pid = 0;
   const int error =

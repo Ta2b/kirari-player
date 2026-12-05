@@ -8,7 +8,6 @@
 #include <utility>
 
 #include "gpu/nvidia/nets/artcnn/engine.h"
-#include "gpu/nvidia/sched/span_timing.h"
 #include "gpu/span_fp8/package.h"
 #include "onnx/artcnn_native.h"
 

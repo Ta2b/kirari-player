@@ -1,4 +1,4 @@
-// Le MLP des couches de cross-attention du transformeur de GMFlow lu pour le noyau natif du backend TensorRT
+// Le MLP des couches de cross-attention du transformeur de GMFlow lu pour le noyau natif du backend CUDA
 // (archive/docs-avant-tri:docs/gmflow-natif.md, « MLP natif (PR 3) »). Les nœuds se trouvent par leurs noms
 // dans la paire ONNX qu'exporte tools/gmfss/export_gmfss.py
 // (« /flownet/transformer/layers.<i>/cross_attn_ffn/mlp/mlp.0/MatMul », … ; suffixe « _1 » au second appel

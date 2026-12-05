@@ -1,4 +1,4 @@
-// Les deux ArtCNN livrés (tools/upscale/models) lus pour les noyaux natifs du backend TensorRT
+// Les deux ArtCNN livrés (tools/upscale/models) lus pour les noyaux natifs du backend CUDA
 // (onnx/artcnn_native.h) : les couches, leurs canaux et l'enveloppe RGB, puis le calcul du processeur,
 // référence de l'essai au chargement, contre l'interpréteur de l'IR sur le graphe tel quel.
 #include "onnx/artcnn_native.h"

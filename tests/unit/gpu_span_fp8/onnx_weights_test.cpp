@@ -1,5 +1,4 @@
-// Les poids du SPAN lus dans son ONNX : refus des autres réseaux, rangement des poids, et (test caché
-// [.span_compat]) accord octet pour octet avec le paquet de tools/span/derive_span_fp8.py.
+// Les poids du SPAN lus dans son ONNX : refus des autres réseaux, rangement des poids.
 #include "gpu/span_fp8/onnx_weights.h"
 
 #include <cstring>
@@ -303,29 +302,6 @@ TEST_CASE("structure du SPAN b5f48, lue sur son ONNX", "[.span_b5f48][span_fp8][
   }
   const auto package = package_from_onnx(*model);
   WARN("package_from_onnx : " << (package ? std::string("pris") : package.error().detail));
-}
-
-TEST_CASE("les poids lus ici sont ceux du paquet de derive_span_fp8.py", "[.span_compat][span_fp8][onnx]") {
-  const std::string model_path = KIRARI_SPAN_FP8_MODEL;
-  const std::string package_path = KIRARI_SPAN_FP8_PYTHON_PACKAGE;
-  if (model_path.empty() || package_path.empty())
-    SKIP(
-        "-DKIRARI_SPAN_FP8_MODEL=… -DKIRARI_SPAN_FP8_PYTHON_PACKAGE=… (paquet écrit par derive_span_fp8.py)");
-  const std::vector<std::byte> theirs = read_file(package_path.c_str());
-  const auto parsed = parse(theirs);
-  REQUIRE(parsed);  // un paquet de l'outil Python se lit avec le lecteur C++
-  auto mine = package_from_onnx_file(model_path);
-  REQUIRE(mine);
-  mine->scales = parsed->scales;  // la calibration est ce qui diffère ; les poids doivent être les mêmes
-  std::vector<std::byte> rewritten = serialize(*mine);
-  REQUIRE(rewritten.size() == theirs.size());
-  // Un paquet Python de version 1 : l'en-tête C++ (version 2) ne diffère que par la version et les canaux
-  // réels.
-  if (theirs[8] == std::byte{1}) {
-    rewritten[8] = std::byte{1};
-    for (std::size_t i = 20; i < 24; ++i) rewritten[i] = std::byte{0};
-  }
-  CHECK(std::memcmp(rewritten.data(), theirs.data(), theirs.size()) == 0);  // en-tête, CRC et charge compris
 }
 
 }  // namespace kirari::gpu::span_fp8

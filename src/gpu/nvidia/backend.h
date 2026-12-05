@@ -111,13 +111,11 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<float, Refusal> flow_max_take(std::uint64_t ticket) override;
   // GMFSS Fortuna Union (nets/gmfss/backend.cpp) : entrée du graphe « paire » et softmax splatting.
   std::expected<void, Refusal> gmfss_frames(const Tensor& a, const Tensor& b, const Tensor& frames) override;
-  std::expected<void, Refusal> gmfss_still(const StillJob& job) override;
   std::expected<void, Refusal> soft_splat_fill(std::span<const KernelOps::SplatJob> jobs, const Tensor& time,
                                                float t) override;
   std::expected<void, Refusal> gmfss_fuse_splats(Engine& fusion, std::span<const SplatJob> jobs,
                                                  const Tensor& time, float t, std::span<const Tensor> inputs,
                                                  std::span<Tensor> outputs) override;
-  std::expected<void, Refusal> gmfss_compose(const KernelOps::ComposeJob& job) override;
   // L'analyse d'une image pour le grade (io/stats.cpp), relue sans attente.
   std::expected<std::uint64_t, Refusal> frame_stats_start(const Tensor& rgb,
                                                           kernels::FrameTransfer transfer) override;
@@ -353,15 +351,13 @@ class CudaBackend final : public Backend, public KernelOps {
   void* warp_rgb_memory_ = nullptr;
   cudaStream_t warp_rgb_stream_ = nullptr;
   std::array<PackedWarpSource, 2> warp_rgb_sources_{};
-  bool span_fp8_native_blocks_ = false;  // convolutions avec ReLU du SPAN FP8 (kTrialSpanFp8NativeBlocks)
-  bool interpolate_first_ = false;       // l'interpolation devant l'agrandissement (kTrialInterpolateFirst)
-  bool tfix_tile48_ = false;             // la tuile de 48 sorties de TemporalFix natif (kTrialTfixTile48)
-  bool tfix_conf_fused_ = false;         // flot du bloc 2 à part, tête au pas 24 (kTrialTfixConfFused)
-  bool span_l2_discard_ = false;         // lignes mortes du SPAN abandonnées dans le L2 (kTrialSpanL2Discard)
+  bool interpolate_first_ = false;  // l'interpolation devant l'agrandissement (kTrialInterpolateFirst)
+  bool tfix_tile48_ = false;        // la tuile de 48 sorties de TemporalFix natif (kTrialTfixTile48)
+  bool tfix_conf_fused_ = false;    // flot du bloc 2 à part, tête au pas 24 (kTrialTfixConfFused)
+  bool span_l2_discard_ = false;    // lignes mortes du SPAN abandonnées dans le L2 (kTrialSpanL2Discard)
   bool ordered_reductions_ =
       false;  // sommes de pair_diff et frame_stats à ordre fixe (KIRARI_AB_ORDERED_REDUCTIONS)
   bool warp_pan_once_ = false;  // pan_global une fois par paire (KIRARI_AB_WARP_PAN_ONCE)
-  bool rife_cuda_direct_ = false;
   bool gmfss_feature_reuse_ = false;
   bool gmflow_fast_ = true;           // GMFlow rapide, toujours (−10 % sur la paire, 69,6 dB, RTX 4070 Ti)
   bool gmfss_direct_splats_ = false;  // RTX 4070 Ti seulement, comme packed_warp_
@@ -517,8 +513,6 @@ class CudaBackend final : public Backend, public KernelOps {
   std::size_t splat_bytes_ = 0;
   cudaError_t reserve_splat_sums(std::size_t bytes);
   std::expected<bool, Refusal> choose_splat_sums(std::size_t sums_bytes, std::size_t indexed_bytes);
-  // Les mouvements ramenés à la grille de leur source (SplatJob::grid), avant le splat.
-  void* grid_motion_ = nullptr;
   float* pan_estimate_ = nullptr;  // mouvement d'ensemble de la paire du warp en cours (4 flottants)
   // Les images dont pan_estimate_ tient l'estimation (KIRARI_AB_WARP_PAN_ONCE) : pan_global ne lit qu'elles.
   // Oubliée dès que l'une est écrite ou libérée (invalidate_warp_pack), comme le rangement RVB du warp ; la
@@ -533,8 +527,6 @@ class CudaBackend final : public Backend, public KernelOps {
   bool pose_field_on_ = false;
   float* pose_field_ = nullptr;
   std::size_t pose_field_points_ = 0;
-  std::size_t grid_motion_bytes_ = 0;
-  std::expected<void, Refusal> reserve_grid_motion(std::size_t bytes);
   std::size_t ingest_rows_size_ = 0;
   // Image ingérée avant son débandage (ingest avec IngestSpec::deband), à la taille de la plus grande vue.
   void* deband_out_ = nullptr;

@@ -68,7 +68,6 @@ struct EngineLabel {
   // expected_s vient d'une préparation mesurée de ce modèle sur cette machine (build_history.h) : le temps
   // restant se dit ; sinon, l'écran annonce une première préparation, à la durée approximative.
   bool expected_known = false;
-  bool tuned = true;  // gpu::ModelSpec::tuned
   // Plus que 0 : le profil de construction descend jusqu'à width - loose_width (libre), la forme du moteur
   // restant width × height. Une forme figée laisse TensorRT plier les calculs de forme en constantes
   // (TemporalFix : 6,5 Go de grilles, temporal_fix_model.h).

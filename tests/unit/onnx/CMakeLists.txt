@@ -5,7 +5,7 @@ kirari_set_warnings(kirari_onnx_helper)
 
 kirari_add_unit_tests(onnx
   SOURCES
-    artcnn_native_test.cpp key_lock_test.cpp drba_split_test.cpp identity_test.cpp onnx_dims_test.cpp onnx_frames_test.cpp onnx_outputs_test.cpp onnx_scan_test.cpp
+    artcnn_native_test.cpp key_lock_test.cpp drba_split_test.cpp onnx_dims_test.cpp onnx_frames_test.cpp onnx_outputs_test.cpp onnx_scan_test.cpp
     gmflow_mlp_test.cpp gmflow_native_test.cpp gmfss_native_test.cpp gmfss_pair_test.cpp onnx_permute_test.cpp rife_native_test.cpp rife_split_test.cpp rife_split_guards_test.cpp tfix_split_test.cpp
     gmflow_attention_test.cpp
     process_test.cpp utf8_test.cpp
