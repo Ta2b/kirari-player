@@ -1,4 +1,4 @@
-// Les images des tests du backend TensorRT : une image NV12 dans la mémoire CUDA, comme NVDEC la
+// Les images des tests du backend CUDA : une image NV12 dans la mémoire CUDA, comme NVDEC la
 // livre, une rampe RGB, et la DecodedFrame qui les porte. Partagées par backend_test.cpp et
 // backend_motion_test.cpp.
 #pragma once

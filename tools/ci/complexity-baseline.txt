@@ -20,8 +20,6 @@ src/export/av_handles.cpp	kirari::exporter::color_of	34	105
 src/export/muxer.cpp	kirari::exporter::Muxer::begin	38	114
 src/gpu/nvidia/io/kernel_ops.cpp	kirari::gpu::cuda::CudaBackend::ingest	44	126
 src/gpu/nvidia/io/ring_slot.cpp	kirari::gpu::cuda::ImportedSlot::import	27	115
-src/gpu/nvidia/nets/span/fp8.cuh	kirari::gpu::cuda::span_fp8_kernels::net_kernel	37	139
-src/gpu/nvidia/nets/span/run.cpp	main	29	74
 src/gpu/span_fp8/package.cpp	kirari::gpu::span_fp8::parse	29	54
 src/gpu/vulkan/backend/io/frames.cpp	kirari::gpu::vk::VulkanKernelOps::staging_for	26	67
 src/gpu/vulkan/backend/net/alias.cpp	kirari::gpu::vk::net::Planner::slice_channels	26	24
@@ -48,7 +46,7 @@ src/onnx/drba_split.cpp	kirari::onnx::drba_expected_wiring	6	158
 src/onnx/onnx_scan.cpp	kirari::onnx::child_kind	28	32
 src/onnx/onnx_split.cpp	kirari::onnx::extract_subgraph	42	105
 src/onnx/onnx_split.cpp	kirari::onnx::read_tensor	33	55
-src/onnx/process_win.cpp	kirari::onnx::run_process	30	109
+src/onnx/process_win.cpp	kirari::onnx::run_process	28	105
 src/onnx/rife_split.cpp	kirari::onnx::analyze_rife	75	131
 src/onnx/rife_split.cpp	kirari::onnx::parse_manifest	30	66
 src/render/cube_lut.cpp	kirari::render::fill_unreachable	28	56

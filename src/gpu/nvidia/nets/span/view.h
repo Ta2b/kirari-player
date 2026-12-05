@@ -1,5 +1,5 @@
 // Les pointeurs d'un paquet « .span8 » pour SpanFp8Net::create : un seul endroit pour le lecteur, la
-// dérivation native et l'outil kirari_span_fp8_run, qui en avait une copie sans acc16 (A02-11).
+// référence FP16 et l'outil kirari_span_fp8_run (A02-11).
 #pragma once
 
 #include <cstddef>
@@ -16,7 +16,6 @@ inline SpanFp8Weights span_fp8_view(const span_fp8::Package& package) {
   };
   SpanFp8Weights weights;
   weights.blocks = static_cast<int>(package.blocks.size());
-  weights.scales = package.scales.data();
   weights.first = view(package.first);
   for (std::size_t b = 0; b < package.blocks.size(); ++b) {
     for (std::size_t i = 0; i < 3; ++i) weights.conv[b][i] = view(package.blocks[b].conv[i]);
@@ -24,8 +23,6 @@ inline SpanFp8Weights span_fp8_view(const span_fp8::Package& package) {
   }
   weights.concat = view(package.concat);
   weights.pixel = view(package.pixel);
-  weights.acc16 = package.acc16;
-  weights.fp16 = package.fp16;
   weights.sums = package.acc32 ? SpanNativeSums::F32 : SpanNativeSums::F16;
   weights.channels = package.real_channels;
   return weights;

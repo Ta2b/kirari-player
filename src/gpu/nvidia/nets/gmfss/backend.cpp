@@ -1,7 +1,6 @@
-// GMFSS Fortuna Union dans le backend TensorRT : entrée du graphe « paire » depuis deux images RGB
+// GMFSS Fortuna Union dans le backend CUDA : entrée du graphe « paire » depuis deux images RGB
 // (gmfss_frames, le noyau de rife_input sans ses plans constants) et softmax splatting entre les deux graphes
-// (soft_splat_fill, nets/gmfss/kernels.cu), l'instant de la fusion rempli au passage ; composition du mélange
-// à la taille de travail (gmfss_compose).
+// (soft_splat_fill, nets/gmfss/kernels.cu), l'instant de la fusion rempli au passage.
 #include "gpu/nvidia/backend.h"
 
 #include <algorithm>
@@ -44,9 +43,9 @@ void* address(const Tensor& tensor) {
   return reinterpret_cast<void*>(tensor.handle + tensor.offset);  // NOLINT(performance-no-int-to-ptr)
 }
 
-// Les plans poussés par un travail : la source, ou le flot (fx, fy) d'un splat tiré.
+// Les plans poussés par un travail : ceux de la source.
 int pushed_planes(const KernelOps::SplatJob& job) {
-  return job.pull ? 2 : static_cast<int>(job.source.shape.dims[1]);
+  return static_cast<int>(job.source.shape.dims[1]);
 }
 
 // Les sommes d'un travail, alignées comme cudaMalloc l'aurait fait : les travaux se suivent dans un tampon.
@@ -55,34 +54,17 @@ std::size_t aligned_sums(const KernelOps::SplatJob& job) {
       soft_splat_sums_bytes(width_of(job.source), height_of(job.source), pushed_planes(job)));
 }
 
-// Le mouvement d'un travail ramené à la taille de sa source, FP16, aligné comme ses sommes.
-std::size_t aligned_motion(const KernelOps::SplatJob& job) {
-  constexpr std::size_t kAlign = 256;
-  const std::size_t bytes = static_cast<std::size_t>(kernels::kGmfssMotionChannels) *
-                            static_cast<std::size_t>(width_of(job.source)) *
-                            static_cast<std::size_t>(height_of(job.source)) * sizeof(std::uint16_t);
-  return (bytes + kAlign - 1) / kAlign * kAlign;
-}
-
 bool same_size(const Tensor& a, const Tensor& b) {
   return a.shape.dims[2] == b.shape.dims[2] && a.shape.dims[3] == b.shape.dims[3];
 }
 
-// Le mouvement lu tel quel, sur la grille de la source (MotionGrid par défaut).
-bool own_grid(const KernelOps::SplatJob& job) {
-  return job.grid.scale == 1.0F && job.grid.x == 0.0F && job.grid.y == 0.0F;
-}
-
 std::expected<void, Refusal> check_job(const KernelOps::SplatJob& job, const Tensor& time) {
-  const std::int64_t planes = job.source.shape.dims[1] + (job.coverage ? 1 : 0);
   if (!fp16_planes(job.source, 0) || !fp16_planes(job.motion, kernels::kGmfssMotionChannels) ||
-      !fp16_planes(job.out, planes) || (own_grid(job) && !same_size(job.motion, job.source)) ||
+      !fp16_planes(job.out, job.source.shape.dims[1]) || !same_size(job.motion, job.source) ||
       !same_size(job.out, job.source)) {
     return refuse(RefusalCode::ShapeInvalid,
                   "soft_splat : source, mouvement (3 plans) et sortie FP16 de même taille attendus");
   }
-  if (!(job.grid.scale > 0.0F))
-    return refuse(RefusalCode::FieldOutOfRange, std::format("soft_splat : échelle {}", job.grid.scale));
   // La sortie n'est jamais une entrée : le splat lit la source et le mouvement de tous les travaux pendant
   // que la normalisation écrit les sorties. L'instant n'est ni lu ni écrit par un splat.
   const auto same = [](const Tensor& a, const Tensor& b) {
@@ -110,61 +92,20 @@ std::expected<void, Refusal> check_splat_request(std::size_t jobs, const Tensor&
   return {};
 }
 
-// Les paramètres des lancements d'un lot de splats, travail par travail : le mouvement ramené à la grille de
-// la source, le splat, et pour un splat tiré le flot poussé dans le tampon des grilles puis la source tirée.
+// Les paramètres des lancements d'un lot de splats, travail par travail.
 struct SplatPlan {
   SoftSplatBatch& batch;
-  char* grid_base = nullptr;
-  std::size_t grid_offset = 0;
-  std::vector<MotionGridParams> regrids;
-  std::vector<PullParams> pulls;
   std::vector<std::uintptr_t> reads;
   std::vector<std::uintptr_t> writes;
 
-  void* take_grid(const KernelOps::SplatJob& job) {
-    void* at = grid_base + grid_offset;
-    grid_offset += aligned_motion(job);
-    return at;
-  }
-
   void add(const KernelOps::SplatJob& job, void* pixels, int pitch) {
-    const void* motion = address(job.motion);
-    if (!own_grid(job)) {  // le mouvement ramené d'abord à la grille de la source (motion_on_grid)
-      void* regridded = take_grid(job);
-      regrids.push_back({.motion = motion,
-                         .motion_width = width_of(job.motion),
-                         .motion_height = height_of(job.motion),
-                         .scale = job.grid.scale,
-                         .x = job.grid.x,
-                         .y = job.grid.y,
-                         .out = regridded,
-                         .width = width_of(job.source),
-                         .height = height_of(job.source)});
-      motion = regridded;
-    }
-    const void* pushed = address(job.source);
-    void* out = address(job.out);
-    if (job.pull) {  // le flot (les deux premiers plans du mouvement) poussé vers le tampon, puis tiré
-      void* flow = take_grid(job);
-      pulls.push_back({.source = address(job.source),
-                       .channels = static_cast<int>(job.source.shape.dims[1]),
-                       .flow = flow,
-                       .width = width_of(job.source),
-                       .height = height_of(job.source),
-                       .s = job.s,
-                       .out = out,
-                       .coverage = job.coverage ? 1 : 0});
-      pushed = motion;
-      out = flow;
-    }
-    batch.jobs[batch.count++] = SoftSplatParams{.source = pushed,
-                                                .motion = motion,
+    batch.jobs[batch.count++] = SoftSplatParams{.source = address(job.source),
+                                                .motion = address(job.motion),
                                                 .width = width_of(job.source),
                                                 .height = height_of(job.source),
                                                 .channels = pushed_planes(job),
                                                 .s = job.s,
-                                                .out = pixels != nullptr ? pixels : out,
-                                                .coverage = job.pull || job.coverage ? 1 : 0,
+                                                .out = pixels != nullptr ? pixels : address(job.out),
                                                 .out_pitch = pitch};
     reads.push_back(job.source.handle);
     reads.push_back(job.motion.handle);
@@ -234,7 +175,7 @@ std::optional<SplatStaging> stage_splats(std::span<const KernelOps::SplatJob> jo
 std::size_t index_splats(std::span<const KernelOps::SplatJob> jobs) {
   std::size_t bytes = 0;
   for (const auto& job : jobs) {
-    if (job.pull || job.coverage || !own_grid(job) || pushed_planes(job) > kMaxIndexedSplatChannels) return 0;
+    if (pushed_planes(job) > kMaxIndexedSplatChannels) return 0;
     const std::size_t needed = indexed_splat_bytes(width_of(job.source), height_of(job.source));
     if (needed == 0) return 0;
     bytes = std::max(bytes, needed);
@@ -254,7 +195,7 @@ cudaError_t launch_splat_batch(SoftSplatBatch& batch, float* sums, std::size_t b
 }
 
 // Chaque étape applique le même splat FP32. Le premier lot accumule le dénominateur commun à tous les
-// canaux. Les suivants effacent leurs numérateurs seulement. Le dernier écrit aussi la couverture.
+// canaux. Les suivants effacent leurs numérateurs seulement.
 cudaError_t launch_staged_splats(const SoftSplatBatch& batch, const SplatStaging& plan, float* sums,
                                  cudaStream_t stream) {
   SoftSplatBatch stage{
@@ -277,7 +218,6 @@ cudaError_t launch_staged_splats(const SoftSplatBatch& batch, const SplatStaging
       p.weight_planes = stage_planes;
       p.reuse_weights = first != 0;
       first += count;
-      p.coverage = first == job.channels ? job.coverage : 0;
       stage.jobs[0] = p;
       const auto planes_to_clear = static_cast<std::size_t>(count) + (p.reuse_weights ? 0U : 1U);
       const auto bytes = planes_to_clear * plane * sizeof(float);
@@ -292,19 +232,12 @@ cudaError_t launch_staged_splats(const SoftSplatBatch& batch, const SplatStaging
 std::expected<void, Refusal> launch_splats(SplatPlan& plan, const std::optional<SplatStaging>& staging,
                                            float* sums, std::size_t bytes, bool indexed,
                                            cudaStream_t stream) {
-  for (const MotionGridParams& regrid : plan.regrids) {
-    if (auto ok = cuda_check(launch_motion_on_grid(regrid, stream), "motion_on_grid<<<>>>"); !ok) return ok;
-  }
   const auto push = [&] {
     if (indexed) return launch_indexed_splats(plan.batch, sums, bytes, stream);
     if (staging) return launch_staged_splats(plan.batch, *staging, sums, stream);
     return launch_splat_batch(plan.batch, sums, bytes, stream);
   };
-  if (auto ok = cuda_check(push(), "soft_splat<<<>>>"); !ok) return ok;
-  for (const PullParams& pull : plan.pulls) {
-    if (auto ok = cuda_check(launch_soft_pull(pull, stream), "soft_pull<<<>>>"); !ok) return ok;
-  }
-  return {};
+  return cuda_check(push(), "soft_splat<<<>>>");
 }
 
 }  // namespace
@@ -342,18 +275,6 @@ std::expected<void, Refusal> CudaBackend::gmfss_frames(const Tensor& a, const Te
   auto launched = cuda_check(launch_rife_input(params, stream_), "rife_input<<<>>> (GMFSS)");
   timing.end(stream_);
   return launched;
-}
-
-std::expected<void, Refusal> CudaBackend::reserve_grid_motion(std::size_t bytes) {
-  if (bytes <= grid_motion_bytes_) return {};
-  // Les splats en cours peuvent encore lire l'ancien tampon : rendu derrière toutes les voies, comme les
-  // sommes.
-  if (grid_motion_ != nullptr) free_after_lanes(grid_motion_);
-  grid_motion_ = nullptr;
-  grid_motion_bytes_ = 0;
-  if (auto ok = cuda_check(cudaMallocAsync(&grid_motion_, bytes, stream_), "cudaMallocAsync"); !ok) return ok;
-  grid_motion_bytes_ = bytes;
-  return {};
 }
 
 cudaError_t CudaBackend::reserve_splat_sums(std::size_t bytes) {
@@ -410,7 +331,7 @@ std::expected<void, Refusal> CudaBackend::gmfss_fuse_splats(Engine& engine, std:
     });
     if (found == targets->end()) continue;  // les deux images RVB restent en plans
     const auto rank = static_cast<std::size_t>(found - targets->begin());
-    if (matched[rank] || job.pull || job.coverage || !own_grid(job))
+    if (matched[rank])
       return refuse(RefusalCode::FormatUnsupported, "GMFSS : une tranche de GridNet par splat poussé");
     matched[rank] = true;
     direct[i] = {.pixels = found->pixels, .pitch = found->pitch};
@@ -426,15 +347,11 @@ std::expected<void, Refusal> CudaBackend::soft_splat(std::span<const SplatJob> j
                                                      const GmfssFusedEngine* fusion) {
   if (auto ok = check_splat_request(jobs.size(), time, t); !ok) return ok;
   std::size_t total = 0;
-  std::size_t grids = 0;  // octets des mouvements ramenés à la grille de leur source
   for (const KernelOps::SplatJob& job : jobs) {
     if (auto ok = check_job(job, time); !ok) return ok;
     total += aligned_sums(job);
-    if (!own_grid(job)) grids += aligned_motion(job);
-    if (job.pull) grids += aligned_motion(job);  // le flot poussé et sa couverture
   }
   if (auto ok = bind(); !ok) return ok;
-  if (auto ok = reserve_grid_motion(grids); !ok) return ok;
   const auto staging = stage_splats(jobs, total);
   const std::size_t sums_bytes = staging ? staging->bytes : total;
   // Les huit splats de la fusion peuvent sortir en plans ou directement en C8. stage_splats a vérifié que
@@ -448,91 +365,19 @@ std::expected<void, Refusal> CudaBackend::soft_splat(std::span<const SplatJob> j
   if (!indexed) return std::unexpected(indexed.error());
   const std::size_t bytes = *indexed ? indexed_bytes : sums_bytes;
   SoftSplatBatch batch{};
-  SplatPlan plan{.batch = batch, .grid_base = static_cast<char*>(grid_motion_)};
+  SplatPlan plan{.batch = batch};
   // Les sommes sous une clé fixe : elles changent d'adresse en grandissant.
   plan.writes.push_back(reinterpret_cast<std::uintptr_t>(&splat_sums_));
   if (fusion != nullptr) plan.writes.push_back(reinterpret_cast<std::uintptr_t>(fusion));
-  if (grids > 0) plan.writes.push_back(reinterpret_cast<std::uintptr_t>(&grid_motion_));
   plan.fill_at(time, t);
   for (std::size_t i = 0; i < jobs.size(); ++i) {
     const SplatDestination out = direct.empty() ? SplatDestination{} : direct[i];
     plan.add(jobs[i], out.pixels, out.pitch);
   }
   if (auto ok = order(plan.reads, plan.writes); !ok) return ok;
-  // La composition de clé pousse aussi des splats, mais ne pose pas l'instant du GridNet.
-  GpuTiming& timing = stage(time.handle != 0 ? "splatting de GMFSS" : "splats de composition GMFSS");
+  GpuTiming& timing = stage("splatting de GMFSS");
   timing.begin(stream_);
   auto launched = launch_splats(plan, staging, splat_sums_, bytes, *indexed, stream_);
-  timing.end(stream_);
-  return launched;
-}
-
-std::expected<void, Refusal> CudaBackend::gmfss_compose(const KernelOps::ComposeJob& job) {
-  constexpr std::int64_t kSplatted = 4;  // RGB et la couverture
-  const bool shapes = fp16_planes(job.high_a, kSplatted) && fp16_planes(job.high_b, kSplatted) &&
-                      fp16_planes(job.low_a, kSplatted) && fp16_planes(job.low_b, kSplatted) &&
-                      fp16_planes(job.fusion, 3) && fp16_planes(job.out, 3) &&
-                      same_size(job.high_a, job.out) && same_size(job.high_b, job.out) &&
-                      same_size(job.low_a, job.low_b);
-  const int w = width_of(job.low_a);
-  const int h = height_of(job.low_a);
-  if (!shapes || job.window.width != w || job.window.height != h || job.window.x < 0 || job.window.y < 0 ||
-      job.window.x + w > width_of(job.fusion) || job.window.y + h > height_of(job.fusion) ||
-      width_of(job.out) < w || height_of(job.out) < h) {
-    return refuse(RefusalCode::ShapeInvalid,
-                  "gmfss_compose : sources splattées (4 plans), fusion et sortie FP16 cohérentes attendues");
-  }
-  if (!(job.t >= 0.0F && job.t <= 1.0F))
-    return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("gmfss_compose : instant {} hors de [0, 1]", job.t));
-  if (auto ok = bind(); !ok) return ok;
-  const ComposeParams params{.high_a = address(job.high_a),
-                             .high_b = address(job.high_b),
-                             .low_a = address(job.low_a),
-                             .low_b = address(job.low_b),
-                             .fusion = address(job.fusion),
-                             .width = w,
-                             .height = h,
-                             .out_width = width_of(job.out),
-                             .out_height = height_of(job.out),
-                             .fusion_width = width_of(job.fusion),
-                             .fusion_height = height_of(job.fusion),
-                             .left = job.window.x,
-                             .top = job.window.y,
-                             .t = job.t,
-                             .out = address(job.out)};
-  if (auto ok =
-          order({job.high_a.handle, job.high_b.handle, job.low_a.handle, job.low_b.handle, job.fusion.handle},
-                {job.out.handle});
-      !ok)
-    return ok;
-  GpuTiming& timing = stage("composition de GMFSS");
-  timing.begin(stream_);
-  auto launched = cuda_check(launch_gmfss_compose(params, stream_), "gmfss_compose<<<>>>");
-  timing.end(stream_);
-  return launched;
-}
-
-std::expected<void, Refusal> CudaBackend::gmfss_still(const KernelOps::StillJob& job) {
-  if (!fp16_planes(job.key, 3) || !fp16_planes(job.a, 3) || !fp16_planes(job.b, 3) ||
-      !same_size(job.key, job.a) || !same_size(job.key, job.b)) {
-    return refuse(RefusalCode::ShapeInvalid,
-                  "gmfss_still : clé et sources RGB FP16 de même taille attendues");
-  }
-  if (!(job.t >= 0.0F && job.t <= 1.0F))
-    return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("gmfss_still : instant {} hors de [0, 1]", job.t));
-  if (auto ok = bind(); !ok) return ok;
-  const StillParams params{.key = address(job.key),
-                           .a = address(job.a),
-                           .b = address(job.b),
-                           .width = width_of(job.key),
-                           .height = height_of(job.key),
-                           .t = job.t};
-  if (auto ok = order({job.key.handle, job.a.handle, job.b.handle}, {job.key.handle}); !ok) return ok;
-  GpuTiming& timing = stage("décor fixe de GMFSS");
-  timing.begin(stream_);
-  auto launched = cuda_check(launch_gmfss_still(params, stream_), "gmfss_still<<<>>>");
   timing.end(stream_);
   return launched;
 }

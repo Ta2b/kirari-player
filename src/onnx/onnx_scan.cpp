@@ -189,11 +189,9 @@ std::expected<void, Refusal> read_graph(Bytes data, OnnxSummary& summary) {
       const std::uint32_t wanted = field.number == 1 ? 4 : 8;
       while (inner.next(item)) {
         if (!item.delimited || item.number != wanted) continue;
-        if (field.number == 1 && as_text(item.payload) == "GridSample") ++summary.grid_samples;
         if (field.number == 5) initializers.insert(as_text(item.payload));
       }
       if (!inner.ok()) return malformed("nœud ou initialiseur ONNX malformé");
-      if (field.number == 1) ++summary.nodes;
     } else if (field.number == 11) {
       OnnxInput input;
       if (!read_input(field.payload, input)) return malformed("entrée ONNX malformée");
@@ -209,10 +207,6 @@ std::expected<void, Refusal> read_graph(Bytes data, OnnxSummary& summary) {
 
 }  // namespace
 
-bool OnnxInput::is_static() const {
-  return !dims.empty() && std::ranges::all_of(dims, [](std::int64_t d) { return d > 0; });
-}
-
 std::expected<std::vector<std::string>, Refusal> onnx_external_locations(Bytes model) {
   if (model.empty()) return malformed("ONNX vide");
   LocationWalker walker;
@@ -221,9 +215,9 @@ std::expected<std::vector<std::string>, Refusal> onnx_external_locations(Bytes m
 }
 
 std::expected<OnnxSummary, Refusal> scan_onnx(Bytes model) {
-  auto locations = onnx_external_locations(model);
-  if (!locations) return std::unexpected(locations.error());
-  OnnxSummary summary{.external_locations = std::move(*locations)};
+  // Les emplacements ne servent pas ici : leur lecture refuse des métadonnées de poids malformées.
+  if (auto locations = onnx_external_locations(model); !locations) return std::unexpected(locations.error());
+  OnnxSummary summary;
   Reader top(model);
   Field field;
   while (top.next(field)) {
@@ -232,26 +226,6 @@ std::expected<OnnxSummary, Refusal> scan_onnx(Bytes model) {
   }
   if (!top.ok()) return malformed("ONNX malformé");
   return summary;
-}
-
-std::expected<std::vector<OnnxInput>, Refusal> onnx_declared_outputs(Bytes model) {
-  std::vector<OnnxInput> outputs;
-  Reader top(model);
-  Field field;
-  while (top.next(field)) {
-    if (!field.delimited || field.number != 7) continue;
-    Reader graph(field.payload);
-    Field item;
-    while (graph.next(item)) {
-      if (!item.delimited || item.number != 12) continue;  // GraphProto.output
-      OnnxInput output;
-      if (!read_input(item.payload, output)) return malformed("sortie ONNX malformée");
-      outputs.push_back(std::move(output));
-    }
-    if (!graph.ok()) return malformed("graphe ONNX malformé");
-  }
-  if (!top.ok() || outputs.empty()) return malformed("ONNX sans sorties déclarées");
-  return outputs;
 }
 
 std::expected<std::map<std::string, std::string, std::less<>>, Refusal> initializer_digests(

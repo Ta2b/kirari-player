@@ -14,6 +14,7 @@
 //       ingéré à la plage de la source (pair_levels) ; Catmull-Rom borné par ses quatre points centraux.
 //   3 : GMFSS, splat sur la grille de son mouvement (MotionGrid, couverture) et composition à la taille de
 //       travail (gmfss_compose).
+//   4 : retrait de la grille, de la couverture, du splat tiré, de la composition et du décor fixe de GMFSS.
 #pragma once
 
 #include "kernels/spec/color.h"        // IWYU pragma: export
@@ -31,6 +32,6 @@
 
 namespace kirari::kernels {
 
-inline constexpr int kSpecVersion = 3;
+inline constexpr int kSpecVersion = 4;
 
 }  // namespace kirari::kernels

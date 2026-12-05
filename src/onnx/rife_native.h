@@ -1,5 +1,5 @@
 // Les poids d'un morceau de RIFE fusionné (rife_split.h : l'encodeur ou un bloc) lus pour les noyaux natifs
-// du backend TensorRT (--rife-native, docs/moteurs.md). Un morceau est une chaîne de convolutions : depuis
+// du backend CUDA (--rife-native, docs/moteurs.md). Un morceau est une chaîne de convolutions : depuis
 // son entrée unique jusqu'à sa sortie unique, des Conv 3 × 3 (pas 1 ou 2, bord 1) suivies ou non d'une
 // activation (LeakyRelu, PRelu, Relu), d'une échelle par canal (Mul) et d'une addition résiduelle de l'entrée
 // de la convolution (Add), puis une ConvTranspose 4 × 4 de pas 2 à la fin. C'est l'encodeur de RIFE 4.2x

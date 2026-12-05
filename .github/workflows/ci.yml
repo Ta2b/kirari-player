@@ -490,7 +490,7 @@ jobs:
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "run=true" >>"$GITHUB_OUTPUT"; exit 0; fi
           # Le second build compile le module NVIDIA et ce dont il dépend (core, lower, prepare…), avec ses tests.
-          if git diff --name-only "$BASE...HEAD" | grep -E '^(src/|tests/|third_party/cutlass/|cmake/|CMakeLists\.txt|CMakePresets\.json|vcpkg\.json|ports/|tools/deps/windows-cuda\.ps1|tools/release/versions\.env|tools/ci/check-hardware-tests\.sh|\.github/workflows/ci\.yml)'; then
+          if git diff --name-only "$BASE...HEAD" | grep -E '^(src/|tests/|cmake/|CMakeLists\.txt|CMakePresets\.json|vcpkg\.json|ports/|tools/deps/windows-cuda\.ps1|tools/release/versions\.env|tools/ci/check-hardware-tests\.sh|\.github/workflows/ci\.yml)'; then
             echo "run=true" >>"$GITHUB_OUTPUT"
           else
             echo "Aucun changement dans les entrées du build Windows CUDA : tâche sautée." | tee -a "$GITHUB_STEP_SUMMARY"
@@ -543,10 +543,8 @@ jobs:
         shell: pwsh
         run: |
           $env:VCPKG_ROOT = $env:KIRARI_VCPKG
-          # Les options de package-windows.ps1 : le module livré porte les noyaux SPAN FP16 natifs (le chemin
-          # rapide de SPAN), avec le FP8 CUTLASS encore construit.
+          # Les options de package-windows.ps1 : le module livré porte les noyaux SPAN FP16 natifs.
           cmake --preset windows-rtx "-DKIRARI_CUDA_ARCHITECTURES=89-real" `
-            -DKIRARI_WITH_SPAN_FP8=ON -DKIRARI_WITH_SPAN_FP16=ON `
             "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$env:KIRARI_VCPKG_BUILDTREES" `
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
             -DCMAKE_CUDA_COMPILER_LAUNCHER=sccache `
@@ -564,24 +562,21 @@ jobs:
         run: |
           cmake --build --preset windows-rtx --target kirari_backend_cuda -- -k 0
           if ($LASTEXITCODE -ne 0) { throw "construction du backend CUDA livré" }
-      # Seulement ce qui dépend de CUDA : le module NVIDIA, SPAN FP8 et leurs tests. Le lecteur et ses autres tests ne
+      # Seulement ce qui dépend de CUDA : le module NVIDIA, le SPAN natif et leurs tests. Le lecteur et ses autres tests ne
       # changent pas avec KIRARI_WITH_CUDA (aucune garde dans src/app ni tests/unit/app) : la tâche `windows` les
       # construit déjà sous MSVC. Les dossiers « <chemin>/all » sont les cibles de Ninja par dossier.
-      - name: Construction du module NVIDIA avec CUTLASS
+      - name: Construction du module NVIDIA et de ses tests
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
         run: |
           # Réutiliser les objets du backend livré et construire aussi les tests du module.
-          $env:VCPKG_ROOT = $env:KIRARI_VCPKG
-          cmake --preset windows-rtx -DKIRARI_WITH_SPAN_FP8=ON -DKIRARI_WITH_SPAN_FP16=ON
-          if ($LASTEXITCODE -ne 0) { throw "configuration avec CUTLASS" }
           $targets = @('src/gpu/nvidia/all', 'src/gpu/span_fp8/all')
-          foreach ($dir in 'backend_cuda', 'backend_span_fp8_kernels', 'gpu_span_fp8') {
+          foreach ($dir in 'backend_cuda', 'backend_span_fp16_kernels', 'gpu_span_fp8') {
             if (Test-Path "build/windows-rtx/tests/unit/$dir") { $targets += "tests/unit/$dir/all" }
           }
           # toutes les erreurs de MSVC et de nvcc en une passe
           cmake --build --preset windows-rtx --target @targets -- -k 0
-          if ($LASTEXITCODE -ne 0) { throw "construction avec CUTLASS" }
+          if ($LASTEXITCODE -ne 0) { throw "construction du module NVIDIA" }
       - if: steps.touched.outputs.run == 'true'
         run: sccache --stop-server; exit 0
       - name: Sauver sccache (main)

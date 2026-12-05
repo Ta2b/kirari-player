@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compile la partie CUDA sans GPU, comme la tâche `cuda` de ci.yml : toutes les cibles (noyaux .cu, noyaux CUTLASS
+# Compile la partie CUDA sans GPU, comme la tâche `cuda` de ci.yml : toutes les cibles (noyaux .cu, noyaux natifs
 # du SPAN, module CUDA, leurs tests) et les architectures que la CI livre (sm_75 à sm_120), pas la seule
 # carte locale. La CI ne peut pas les lancer faute de GPU NVIDIA. Ce script sert en local, avant une poussée qui
 # touche src/gpu/nvidia, src/kernels ou les contrats du backend, là où le kit CUDA est installé ; il
@@ -25,6 +25,6 @@ arch=()
 [[ "$preset" == windows-* ]] || arch=("-DKIRARI_CUDA_ARCHITECTURES=$archs")
 cmake --preset "$preset" "${arch[@]}" >/dev/null
 # Construction seule : les tests du backend demandent un GPU NVIDIA pour tourner. Sans --target : tout ce que la
-# tâche `cuda` de la CI construit (noyaux CUTLASS du SPAN et leurs tests compris).
+# tâche `cuda` de la CI construit (noyaux natifs du SPAN et leurs tests compris).
 cmake --build --preset "$preset"
 echo "CUDA : tout compilé ($preset, architectures ${arch[*]:-du préréglage})"

@@ -1,4 +1,4 @@
-// Voies de calcul du backend TensorRT (gpu/lanes.h) : une file CUDA non bloquante par voie, et
+// Voies de calcul du backend CUDA (gpu/lanes.h) : une file CUDA non bloquante par voie, et
 // les dépendances entre elles d'après les ressources de chaque opération (LaneHazards). Chaque
 // opération d'une voie y laisse un événement, posé à l'opération suivante de la voie (sa fin est
 // alors enfilée) ou quand une autre voie doit l'attendre. kLaneMarks événements par voie servent

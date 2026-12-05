@@ -12,7 +12,7 @@
 // Demi-taille (app/play/engines/temporal_fix_model.h) : l'encodeur moyenne d'abord son image 2 × 2, et ses
 // traits à demi-taille sont rangés en DepthToSpace (C / 4 canaux à pleine taille) ; la fenêtre les remet en
 // place par SpaceToDepth. Toutes les entrées gardent ainsi les dimensions H et W des images : le profil de
-// construction les donne à toutes (ModelSource::twins).
+// construction les donne à toutes.
 #pragma once
 
 #include <cstddef>
