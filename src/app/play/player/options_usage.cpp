@@ -134,6 +134,8 @@ std::string trial_usage() {
          "  --rife-at-slot         measurement: each RIFE pass of a strong pair waits for the ring slot\n"
          "                         of its image instead of being queued when the pair arrives (same output)\n"
          "  --span-b-ahead         trial: enqueue source B SPAN before waiting for its first slot\n"
+         "  --measure-lane         trial: pair measurements read back by the host on their own queue,\n"
+         "                         even with a single compute queue (same scores)\n"
          "  --no-gmfss-feature-reuse trial: recompute FeatureNet on both sides of every GMFSS pair\n"
          "  --no-effect-highlights no higher highlights on glows seen in the picture\n"
          "  --effect-mask-view     trial: the grade shows lights in red and local glows in green\n"

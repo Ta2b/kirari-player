@@ -270,6 +270,7 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
   const bool anchored = in_row == 0 || reuse_.anchor_ready();
   if (candidate && reuse_.anchor_measure && reuse_.wants_anchor(pair_measured) && anchored) {
     std::int64_t waited = 0;
+    const MeasureLane measuring = on_measure_lane();
     rf.anchor = measure_anchor(*setup_.backend->kernels(), in_row == 0 ? previous : reuse_.anchor->tensor(),
                                decision_source(rife_source(current_)), block_px, reuse_, waited);
     keep_scores_wait(waited);

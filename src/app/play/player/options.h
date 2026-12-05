@@ -177,6 +177,9 @@ struct PlayOptions {
   bool rife_at_slot = false;
   // --span-b-ahead : enfile le SPAN de la source B quand le premier slot de la paire manque.
   bool span_b_ahead = false;
+  // --measure-lane (essai) : les mesures de la paire relues par l'hôte sur la voie de mesure, même à une
+  // seule voie ; mêmes scores, l'attente ne couvre plus la queue de la file (UpscaleSetup::measure_lane).
+  bool measure_lane = false;
   // En lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3 à 4.5) : par
   // défaut (docs/interpolation.md) ; --no-skip-held, en secours, l'écrit.
   bool skip_held = true;
