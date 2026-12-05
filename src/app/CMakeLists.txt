@@ -21,7 +21,7 @@ kirari_add_module(app
     play/session/cadence_watch.cpp play/session/chapters.cpp play/session/edition_plan.cpp
     play/session/episodes.cpp play/session/external_subtitles.cpp play/session/frame_queue.cpp
     play/session/frame_stats.cpp play/session/input.cpp play/session/loop_wait.cpp play/session/osd_text.cpp
-    play/session/present_stats.cpp play/session/present_watch.cpp play/session/resume.cpp
+    play/session/present_stats.cpp play/session/tally.cpp play/session/present_watch.cpp play/session/resume.cpp
     play/session/scripted_input.cpp play/session/session.cpp play/session/session_display.cpp
     play/session/session_osd.cpp play/session/session_steps.cpp play/session/session_subtitles.cpp
     play/session/subtitle_fonts.cpp play/session/subtitle_lead.cpp play/session/subtitle_queue.cpp

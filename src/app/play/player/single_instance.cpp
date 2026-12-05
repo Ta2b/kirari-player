@@ -86,11 +86,13 @@ bool push_forwarded_files(const std::vector<std::string>& files, std::string_vie
   // Sans fichier (l'icône relancée), un dépôt vide : la fenêtre passe devant, rien ne s'ouvre.
   const std::vector<std::string> dropped = files.empty() ? std::vector<std::string>{std::string()} : files;
   bool all = true;
-  // Les 64 derniers seulement (C33-06) : SDL a lu les plus anciens depuis longtemps. deque ne déplace pas les
-  // autres éléments en retirant le premier, leurs pointeurs restent bons.
+  // Les 64 derniers des messages d'avant seulement (C33-06) : SDL a lu les plus anciens depuis longtemps. Le
+  // message en cours reste entier, même au-delà de 64 fichiers (une saison par « Ouvrir avec ») : SDL ne
+  // copie pas la chaîne, et ses événements ne sont pas encore lus. deque ne déplace pas les autres éléments
+  // en retirant le premier, leurs pointeurs restent bons.
   constexpr std::size_t kHeldFiles = 64;
+  while (!held.empty() && held.size() + dropped.size() > kHeldFiles) held.pop_front();
   for (const std::string& file : dropped) {
-    while (held.size() >= kHeldFiles) held.pop_front();
     held.push_back(file);
     SDL_Event drop{};
     drop.type = SDL_EVENT_DROP_FILE;
