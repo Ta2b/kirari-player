@@ -73,11 +73,12 @@ bool matrix_units_allowed(GpuFamily family, DriverKind driver);
 bool int8_graphs_allowed(GpuFamily family);
 
 // Les mêmes graphes INT8 sans tuiles, par produits dot4 (Target::int_dot4, net/conv_dot4.h) : là où les
-// fiches donnent l'INT8 en dot4 au double du float16 empaqueté, RDNA 1 et 2 (sauf Navi 10, qui ne les
-// accélère pas) et GTX 16 (Turing sans cœurs tensoriels) ; GTX 10 (Pascal, dp4a de sm_61), dont le float16
+// fiches donnent l'INT8 en dot4 au double du float16 empaqueté, RDNA 1 et 2, rangées dans AmdBeforeRdna3 avec
+// GCN et Vega, et GTX 16 (Turing sans cœurs tensoriels) ; GTX 10 (Pascal, dp4a de sm_61), dont le float16
 // de calcul ne vaut rien et où l'INT8 est la seule voie rapide. Déduit des fiches, non mesuré : aucune de ces
-// cartes au banc. Le pilote doit encore dire les produits accélérés (DeviceCaps::int_dot4_accelerated), et
-// l'essai --vk-int8-dot4 les ouvrir (kTrialVkInt8Dot4).
+// cartes au banc. Le pilote doit encore dire les produits accélérés (DeviceCaps::int_dot4_accelerated) : lui
+// seul écarte Navi 10, qui ne les accélère pas, et les autres puces de la famille sans dot4. L'essai
+// --vk-int8-dot4 doit enfin les ouvrir (kTrialVkInt8Dot4).
 bool int8_dot4_graphs_allowed(GpuFamily family);
 
 // Permises sur une famille inconnue (puce hors des plages PCI) : proposées et vérifiées par l'autotuner,

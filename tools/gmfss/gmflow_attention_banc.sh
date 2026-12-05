@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Banc de l'attention native de GMFlow contre la même couche sous TensorRT (docs/moteurs.md, « Attention native
-# (PR 2) »), sur la carte. Le script mesure et dit chaque ligne face au seuil de la doc, sans rien conclure d'autre.
+# Banc de l'attention native de GMFlow contre la même couche sous TensorRT
+# (archive/docs-avant-tri:docs/gmflow-natif.md, « Attention native (PR 2) »), sur la carte. Le script mesure et
+# dit chaque ligne face au seuil de la doc, sans rien conclure d'autre.
 #   flock ~/kirari-reports/gpu-bench.lock tools/gmfss/gmflow_attention_banc.sh PAIRE_FP16.onnx DOSSIER [CONTROLE]
 # PAIRE_FP16.onnx : la paire du lecteur (gmfss_fortuna_union_pair.onnx). CONTROLE (facultatif) : le dossier qu'écrit
 # gmflow_attention_emule.py --dump, pour contrôler d'abord les sorties de la carte : un contrôle non tenu arrête le
@@ -43,7 +44,8 @@ fi
 
 # étiquette|échelle|hauteur|largeur. Seuil de chaque couche : le natif ne perd nulle part (≤ 1,00 × le meilleur
 # TensorRT) ; la décision, sur la couche entière du transformeur au quart de 720p (attention et MLP, ≤ 0,80), se
-# fait avec le rapport du MLP (docs/moteurs.md, « Séance sur le PC »).
+# fait avec le rapport du MLP (archive/docs-avant-tri:docs/gmflow-natif.md, « Séance sur le PC (attention et
+# MLP) »).
 ROWS=("720p flot entier|0|48|80" "720p flot entier|1|96|160" "720p demi-flot|0|24|40" "720p demi-flot|1|48|80"
       "1080p flot entier|0|72|120" "1080p flot entier|1|144|240" "1080p demi-flot|0|36|60" "1080p demi-flot|1|72|120")
 SEUIL=1.00

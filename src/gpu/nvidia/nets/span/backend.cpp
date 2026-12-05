@@ -150,8 +150,9 @@ std::expected<void, Refusal> CudaBackend::enqueue_span_fp8(SpanFp8Engine& engine
                     .and_then([&]() -> std::expected<void, Refusal> {
                       span_part(SpanPart::Body).end(stream_);
                       if (ring != nullptr) {
-                        // L'attente de l'emplacement vient après le corps : SPAN n'est pas retenu derrière un
-                        // emplacement que l'affichage tient encore, seule la queue l'est.
+                        // L'attente de l'emplacement vient après le corps : ce SPAN n'est pas retenu derrière
+                        // un emplacement que l'affichage tient encore, seule sa queue l'est. Ce qui suit sur
+                        // le même flux (TemporalFix, le SPAN suivant) attend avec elle.
                         span_part(SpanPart::SlotWait).begin(stream_);
                         auto begun = begin_slot(*ring->slot, ring->sync);
                         span_part(SpanPart::SlotWait).end(stream_);

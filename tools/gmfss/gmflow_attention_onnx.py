@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Une couche d'attention de GMFlow seule en ONNX, pour la chronométrer sous TensorRT (trtexec) face au banc natif
-gmflow_attention_banc (docs/moteurs.md, « Attention native (PR 2) »).
+gmflow_attention_banc (archive/docs-avant-tri:docs/gmflow-natif.md, « Attention native (PR 2) »).
 
 La couche vient du plan vidé par gmflow_attention_vide (les poids tels que le lecteur les lit) et s'écrit comme
 l'export de la paire l'écrit : projections sans biais, décalage de Swin par torch.roll, fenêtres par Reshape et

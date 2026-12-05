@@ -5,8 +5,8 @@
 // l'enregistrement, lit les résultats une fois l'exécution finie, et journalise à sa destruction un tableau
 // par shader, puis un par nœud de l'IR dans l'ordre du programme (où le temps va, couche par couche).
 // Désactivée, aucun pool n'est créé et l'enregistrement est celui de toujours. Chaque dispatch est encadré de
-// deux commandes d'horodatage, donc de deux barrières : la somme des intervalles mesure les noyaux, pas les
-// trous entre eux (voir ProfileReport::span_ms pour la durée d'ensemble).
+// deux estampilles de fin de pipeline, la barrière qui le précède comprise : un intervalle compte le noyau,
+// sa barrière et son lancement, pas le noyau seul (ProfileReport::span_ms pour la durée d'ensemble).
 #pragma once
 
 #include <cstddef>

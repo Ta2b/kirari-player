@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Deux leviers du GridNet de la fusion GMFSS jugés sur processeur avant tout noyau : Winograd et le FP8 (E4M3)
-(docs/moteurs.md, « Winograd et FP8 du GridNet, émulés »).
+(archive/docs-avant-tri:docs/gmfss-bilan.md, ligne « Winograd et FP8 du GridNet »).
 
 Rejoue le GridNet comme emul_mix_native.py (mêmes arrondis FP16 des noyaux : poids en FP16, PReLU de l'entrée
 arrondi au chargement, somme et biais arrondis, résiduel puis PReLU de sortie arrondis), morceau par morceau

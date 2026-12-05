@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Ce que Winograd et le FP8 ôteraient au plafond du GridNet de la fusion (docs/moteurs.md, « Winograd et FP8
-du GridNet, émulés »), au modèle de plafond_gmfss.py.
+"""Ce que Winograd et le FP8 ôteraient au plafond du GridNet de la fusion
+(archive/docs-avant-tri:docs/gmfss-bilan.md, ligne « Winograd et FP8 du GridNet »), au modèle de plafond_gmfss.py.
 
 Compte chaque convolution du GridNet (transposées comprises, que plafond_gmfss.py laisse de côté) aux formes d'une
 lecture en 1080p, la range dans son morceau (lignes 0, 1, 2 et queue, comme emul_gridnet_leviers.py) et donne

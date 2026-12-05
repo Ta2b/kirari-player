@@ -1,11 +1,9 @@
-// Le SPAN entier en FP8 (noyaux CUTLASS, nets/span/net.h) vu comme gpu::Engine : le backend TensorRT le
-// charge à la place d'un moteur TensorRT quand la variante du modèle est un paquet « .span8 »
-// (docs/moteurs.md). Les noyaux tournent sur le flux du backend ; leurs tampons intermédiaires
-// vivent dans la zone d'activation de la voie (SharedActivations), comme ceux d'un moteur TensorRT. Étape 3.3
-// : le corps du réseau est capturé en graphe CUDA par adresse d'entrée (kMaxGraphs au plus par mode
-// entier ou masqué), la queue
-// (to_pixel, DepthToSpace fondu depuis l'étape 3.4a) lancée en direct avec l'adresse de sortie : un
-// cudaGraphLaunch et un lancement par image.
+// Le SPAN natif (nets/span/net.h) vu comme gpu::Engine : le backend CUDA le charge depuis un paquet
+// « .span8 » tiré de l'ONNX, en FP16 (docs/moteurs.md). Les noyaux tournent sur le flux du backend ; leurs
+// tampons intermédiaires vivent dans la zone d'activation de la voie (SharedActivations), partagée avec les
+// autres réseaux. Le corps du réseau est capturé en graphe CUDA par adresse d'entrée (kMaxGraphs au plus par
+// mode entier ou masqué), la queue (to_pixel, DepthToSpace fondu) lancée en direct avec l'adresse de sortie :
+// un cudaGraphLaunch et un lancement par image.
 #pragma once
 
 #include <array>

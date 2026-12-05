@@ -6,7 +6,8 @@
 //     écrits (trois écritures de 2·C octets par pixel en moins) ;
 //   - sommes en f16 par défaut, le débit plein des tensor cores ; en f32 avec SpanFp8Weights::sums ;
 //   - le corps en bandes (SpanFp8Weights::band) : chaque couche lit ce que la précédente vient d'écrire,
-//     encore en L2, au lieu de 4 Go par image en mémoire (docs/moteurs.md, « Bandes »).
+//     encore en L2, au lieu de 4 Go par image en mémoire
+//     (archive/docs-avant-tri:docs/span-native16.md, « Bandes »).
 // La zone de travail tient six tenseurs de C canaux FP16 (768 o par pixel à 64 canaux, comme avant).
 #include <algorithm>
 #include <array>
