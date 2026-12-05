@@ -74,7 +74,7 @@ using detail::tensor_view;
 
 namespace {
 
-// Les noms de TensorRT pour ses deux filtres, pour que les profils se comparent.
+// Les noms du backend CUDA pour ses deux filtres, pour que les profils se comparent.
 std::string_view resample_stage(kernels::Filter filter) {
   switch (filter) {
     case kernels::Filter::Spline36:

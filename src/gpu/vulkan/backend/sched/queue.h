@@ -11,11 +11,10 @@
 // timeline et sa file (l'agrandissement sur la principale, l'interpolation et la mesure sur les
 // autres). use_lane choisit la voie des soumissions suivantes ; l'ordre entre voies vient de ce que
 // chaque enregistrement lit et écrit (Recording::reads, writes) par LaneHazards. Sans files en
-// plus, ou lanes éteintes (runtime, --one-lane) : une seule voie, comme avant.
+// plus : une seule voie.
 #pragma once
 
 #include <array>
-#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <expected>
@@ -34,8 +33,8 @@ namespace kirari::gpu::vk {
 
 class BackendQueue {
  public:
-  // lanes : voies sur plusieurs files quand le contexte en a (sinon une seule).
-  static std::expected<BackendQueue, Refusal> create(VkContext& context, bool lanes = false);
+  // Voies sur plusieurs files quand le contexte en a (sinon une seule).
+  static std::expected<BackendQueue, Refusal> create(VkContext& context);
 
   // Voies qui se recouvrent vraiment (BackendCaps::lanes) : 1, 2 ou 3.
   int lanes() const { return files_; }
@@ -77,22 +76,6 @@ class BackendQueue {
   // Soumet le lot : last() devient attendable par une autre file ou une autre API.
   Done flush() { return context_->flush(); }
 
-  // Une étape d'un runtime, faite par l'hôte sur son propre fil : elle attend wait
-  // par wait_elsewhere et signale signal par signal_on_host. Les attentes de wait() restent à
-  // la prochaine soumission : l'étape ne lit que du travail déjà soumis, que flush() a fait
-  // partir.
-  struct Step {
-    std::uint64_t wait = 0;
-    std::uint64_t signal = 0;
-  };
-  Step host_step();
-  // Signal d'une étape par l'hôte, quand l'autre API ne l'a pas mise en file. Appelable depuis
-  // un autre fil que celui du contexte.
-  Done signal_on_host(std::uint64_t value) { return lanes_[kMain].timeline.signal(value); }
-  // Attente de value depuis un autre fil que celui du contexte : ni lot (l'appelant a fait
-  // flush() avant), ni compteur host_waits. Refus VulkanCallFailed au délai dépassé.
-  Done wait_elsewhere(std::uint64_t value, std::chrono::nanoseconds timeout = std::chrono::seconds(10)) const;
-  VkSemaphore semaphore() const { return lanes_[kMain].timeline.handle(); }
   // Valeur atteinte à cet instant : les soumissions jusqu'à elle sont finies (constat, sans
   // attente).
   // En tickets : toutes les soumissions jusqu'à lui sont finies.
@@ -102,7 +85,7 @@ class BackendQueue {
   Done health() const;
 
  private:
-  static constexpr std::size_t kMain = lane_index(Lane::Upscale);  // la timeline des runtimes
+  static constexpr std::size_t kMain = lane_index(Lane::Upscale);
   static constexpr std::size_t kMarks = 1024;  // rangs gardés par voie (LaneHazards → valeur)
   // Une voie : sa timeline, sa file (indice de VkContext::queue_lanes), ses attentes en suspens et
   // la valeur de ses derniers rangs.

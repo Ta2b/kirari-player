@@ -14,10 +14,8 @@ kirari_add_unit_tests(vk_backend
     backend_rig.cpp
     backend_test.cpp
     deband_test.cpp
-    deferred_steps_test.cpp
     entry_test.cpp
     family_test.cpp
-    host_import_test.cpp
     kernel_ops_test.cpp
     pan_warp_test.cpp
     kernel_planes_test.cpp
@@ -41,7 +39,6 @@ kirari_add_unit_tests(vk_backend
     net_presets_test.cpp
     net_profile_test.cpp
     net_rig.cpp
-    net_runtime_test.cpp
     net_sums_test.cpp
     net_transpose_bench_test.cpp
     net_weights_columns_test.cpp
@@ -51,7 +48,6 @@ kirari_add_unit_tests(vk_backend
     tfix_fused_chain_test.cpp
     rife_fused_test.cpp
     ring_warp_test.cpp
-    runtime_queue_test.cpp
     slice_ops_test.cpp
     spirv_shared.cpp
     stage_clock_test.cpp

@@ -1,6 +1,6 @@
 // DistilDRBA fusionné sur le backend Vulkan (kernels/spec/drba_fused.h, D7 de l'audit) : les quatre petits
 // réseaux du découpage (l'encodeur en lot de trois images, et les blocs 0 à 2, chacun un NetEngine) reliés
-// par les noyaux de colle GLSL (kernels/glsl/drba_fused_*.comp, portage des noyaux CUDA du backend TensorRT).
+// par les noyaux de colle GLSL (kernels/glsl/drba_fused_*.comp, portage des noyaux du backend CUDA).
 // L'interface est celle du moteur DistilDRBA entier : deux entrées « pair01 » et « pair12 » de 1 × 7 × H × W
 // et une sortie de 1 × 3 × H × W ; ou, variante mouvement, deux sorties : le flot 1 × 4 et le masque 1 × 1 du
 // warp final. Les tampons intermédiaires (X_k, Y_k) vivent dans un tampon du moteur (drba_fused_layout).

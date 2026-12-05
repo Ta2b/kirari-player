@@ -1,6 +1,6 @@
 // Tables de poids de la réduction fusionnée à l'ingestion (gpu/kernel_ops.h, IngestSpec.reduce),
-// pour les passes séparables de vk_compute : le même filtre que le backend TensorRT
-// (slice_kernels.cu, filtered_at et area_at), calculé une fois sur l'hôte.
+// pour les passes séparables de vk_compute : le même filtre que le backend CUDA
+// (gpu/nvidia/io/slice_kernels.cu, reduce_weight et area_at), calculé une fois sur l'hôte.
 #pragma once
 
 #include <expected>
