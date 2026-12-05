@@ -65,7 +65,10 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   // L'écart au dernier instant émis borne l'instant calé, jamais `base` : y recaler `base` perdrait l'avance
   // de l'arrondi à chaque vsync monté, et un pas à peine plus long que la période en sauterait un sur cinq
   // (mesuré sans VRR à 165 Hz : pas de 6,5 ms, 120 i/s au lieu de 153).
-  const std::int64_t spacing = vsync > 0 ? min_gap - vsync / 8 : min_gap;
+  // Sur écran fixe, l'écart dur ne dépasse pas une période : un plafond entre une et deux périodes (144 i/s à
+  // 165 Hz) en aurait fait deux à chaque image, 82,5 i/s. Le pas de `base` garde la moyenne du plafond (des
+  // écarts d'une et de deux périodes) ; la cadence Stable l'arrondit d'abord à un nombre entier de périodes.
+  const std::int64_t spacing = vsync > 0 ? std::min(min_gap, vsync) - vsync / 8 : min_gap;
   const std::int64_t after_last = last_emitted_.value_or(INT64_MIN) + spacing;
   // Sans vsync (VRR), l'instant tel quel : il n'est jamais avant after_last.
   const auto on_vsync = [&](std::int64_t x) {
@@ -152,7 +155,9 @@ std::int64_t FreeGrid::pair_step(std::int64_t gap, const FreeInputs& inputs, std
     periods_ = 1;
     return std::max(need, min_gap);
   }
-  return std::max(min_gap, steady_step(need, vsync));
+  // Le plafond aussi en périodes entières (144 i/s à 165 Hz : deux), hors de l'hystérésis du pas du GPU.
+  const std::int64_t cap = std::max<std::int64_t>((min_gap - vsync / 32 + vsync - 1) / vsync, 1) * vsync;
+  return std::max(cap, steady_step(need, vsync));
 }
 
 std::int64_t FreeGrid::steady_step(std::int64_t step, std::int64_t vsync) {
