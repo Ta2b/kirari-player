@@ -103,4 +103,26 @@ std::vector<KernelChoice> ranked_choices(const PresetTable& table, std::uint64_t
   return out;
 }
 
+// --- Rangs de la voisine ---
+
+bool matrix_variant(const KernelChoice& choice) {
+  return choice.variant.starts_with("coopmat") ||
+         (choice.variant.starts_with('c') && choice.variant.ends_with("_wino"));
+}
+
+bool drops_matrices(std::span<const KernelChoice> ranks, std::span<const KernelChoice> candidates) {
+  return std::ranges::any_of(candidates, matrix_variant) && std::ranges::none_of(ranks, matrix_variant);
+}
+
+std::vector<KernelChoice> short_list(std::span<const KernelChoice> ranks,
+                                     std::span<const KernelChoice> candidates) {
+  std::vector<KernelChoice> out(ranks.begin(), ranks.end());
+  const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
+  if (direct != candidates.end() && !std::ranges::contains(out, *direct)) out.insert(out.begin(), *direct);
+  // Le premier candidat matriciel est celui que le défaut prendrait (Target::matrix_first) : une voisine
+  // relevée sans matrices ne le retire pas de la mesure.
+  if (drops_matrices(ranks, candidates)) out.push_back(*std::ranges::find_if(candidates, matrix_variant));
+  return out;
+}
+
 }  // namespace kirari::gpu::vk::net

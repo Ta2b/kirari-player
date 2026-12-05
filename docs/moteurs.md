@@ -58,7 +58,8 @@ coopératives (FP16 ; INT8 par tuiles ou produits dot4 pour un graphe Q/DQ INT8,
 produits dot4 sur essai seulement, `--vk-int8-dot4`, jamais mesurés sur une carte sans matrices),
 choisies sans mesure au chargement par les tables pré-réglées de la famille de la carte (`tune/presets.h`, tirées
 par `tools/vk/presets_from_cache.py` des caches de `tools/vk/presets/`), vérifiées contre le noyau direct puis par
-la porte de bout en bout ; une famille sans table mesure les trois rangs de la voisine, ou chaque couche sans
+la porte de bout en bout ; une famille sans table mesure les trois rangs de la voisine, plus le premier
+candidat matriciel quand la voisine n'en a pas (RDNA 3 et 4 devant une table RDNA 2), ou chaque couche sans
 voisine (aucune table n'est encore livrée). L'autotuner ne mesure que sur demande, `kirari --vk-autotune` ; le
 journal dit au démarrage quelle table sert. La garde de release refuse une étiquette stable dont les tables sont
 d'une version d'abaissement antérieure. GMFSS (ses deux graphes entiers, splats par nos shaders) et TemporalFix
