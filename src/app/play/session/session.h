@@ -438,7 +438,7 @@ class Session {
   std::int64_t last_repeat_host_us_ = 0;  // instant hôte de la dernière présentation sans image neuve
   bool fullscreen_done_ = false;
   FrameStats stats_;
-  ReadySeen ready_seen_;               // le premier tour où chaque image a été vue écrite (cadence_watch.h)
+  ReadySeen ready_seen_;               // l'heure où chaque image a été vue écrite (cadence_watch.h)
   std::vector<std::string> refusals_;  // derniers refus, pour l'OSD
   std::optional<Refusal> notice_;      // voir take_notice()
 
@@ -456,6 +456,8 @@ class Session {
   std::int64_t display_delay_us(std::int64_t period) const;
   // L'avance du choix d'image par seuil de pts : le délai d'affichage et une demi-période d'arrondi.
   std::int64_t pick_lead_us(std::int64_t period) const { return display_delay_us(period) + period / 2; }
+  // L'instant hôte où pts tombe sur l'horloge.
+  static std::int64_t host_of(const ClockSnapshot& now, std::int64_t host_now, std::int64_t pts_us);
   // Du choix à l'apparition, sans l'attente moyenne du vsync (C13-04) : le vblank où paraît une image
   // présentée maintenant est le premier après ce délai.
   std::int64_t appear_delay_us(std::int64_t period) const;

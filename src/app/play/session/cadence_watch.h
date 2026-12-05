@@ -56,9 +56,11 @@ constexpr std::string_view name(SwapMode mode) {
   return "fifo";
 }
 
-// Le premier tour de main où chaque image de l'anneau a été vue écrite, pour les dernières images reçues.
-// Une image se reconnaît à sa génération d'anneau, son slot et sa valeur de sémaphore : un anneau recréé
-// en cours de séance repart de valeurs déjà vues.
+// L'heure où chaque image de l'anneau a été vue écrite (le veilleur de l'écran, sinon le tour de main qui l'a
+// vue), pour les dernières images reçues. Une image sautée écrite avant de devenir due est une perte de
+// l'affichage, même vue à ce tour seulement : un tour de main bloqué (acquisition, composition) ne la rend
+// pas au GPU. Une image se reconnaît à sa génération d'anneau, son slot et sa valeur de sémaphore : un anneau
+// recréé en cours de séance repart de valeurs déjà vues.
 class ReadySeen {
  public:
   struct Key {
@@ -67,14 +69,15 @@ class ReadySeen {
     std::uint64_t value = 0;
     friend bool operator==(const Key&, const Key&) = default;
   };
-  void note(const Key& key, std::int64_t tick_us);
-  // Vrai si l'image était déjà vue écrite à un tour d'avant tick_us.
-  bool before(const Key& key, std::int64_t tick_us) const;
+  void note(const Key& key, std::int64_t written_us);
+  // Vrai si l'image était écrite à due_us ou avant.
+  bool before(const Key& key, std::int64_t due_us) const;
 
  private:
   struct Entry {
     Key key;
-    std::int64_t tick_us = 0;  // 0 : case libre
+    std::int64_t written_us = 0;
+    bool used = false;
   };
   std::array<Entry, 32> entries_{};
   std::size_t next_ = 0;
