@@ -30,8 +30,18 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
         for (bool first = true; !stop.stop_requested(); first = false) {
           // B36-02 : relu sans toucher à la base de fusion de play.toml, que seul le lecteur avance.
           const auto saved = peek_settings(settings_path);
-          const UpdateMode mode = saved ? saved->update_mode : UpdateMode::Notify;
-          const UpdateFrequency frequency = saved ? saved->update_frequency : UpdateFrequency::Daily;
+          if (!saved) {
+            // Un play.toml présent mais illisible (antivirus, droits) : « Jamais » y est peut-être écrit, le
+            // tour ne vérifie rien. Un fichier absent, lui, rend les défauts.
+            log_channel("app")->info(
+                "mise à jour : réglages illisibles, tour sauté ({})",  // i18n-ok : journal
+                saved.error().detail);
+            std::unique_lock lock(mutex);
+            wake.wait_for(lock, stop, std::chrono::minutes(30), [] { return false; });
+            continue;
+          }
+          const UpdateMode mode = saved->update_mode;
+          const UpdateFrequency frequency = saved->update_frequency;
           const std::int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
                                        std::chrono::system_clock::now().time_since_epoch())
                                        .count();

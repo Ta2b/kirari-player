@@ -70,9 +70,9 @@ std::optional<ScreenCard> screen_card([[maybe_unused]] SDL_Window* window,
     return std::nullopt;
   std::optional<ScreenCard> found;
   IDXGIAdapter1* adapter = nullptr;
-  for (UINT a = 0; !found && factory->EnumAdapters1(a, &adapter) != DXGI_ERROR_NOT_FOUND; ++a) {
+  for (UINT a = 0; !found && SUCCEEDED(factory->EnumAdapters1(a, &adapter)) && adapter != nullptr; ++a) {
     IDXGIOutput* output = nullptr;
-    for (UINT o = 0; !found && adapter->EnumOutputs(o, &output) != DXGI_ERROR_NOT_FOUND; ++o) {
+    for (UINT o = 0; !found && SUCCEEDED(adapter->EnumOutputs(o, &output)) && output != nullptr; ++o) {
       DXGI_OUTPUT_DESC desc{};
       if (SUCCEEDED(output->GetDesc(&desc)) && desc.Monitor == monitor) {
         DXGI_ADAPTER_DESC1 card{};

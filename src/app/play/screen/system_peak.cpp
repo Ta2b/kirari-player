@@ -9,8 +9,7 @@
 #include <mutex>
 #include <string>
 
-#include <SDL3/SDL_filesystem.h>
-
+#include "app/play/system/config_home.h"
 #include "app/play/system/json_scan.h"
 #include "core/log.h"
 #include "render/display_model.h"
@@ -198,9 +197,9 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
 namespace {
 
 [[maybe_unused]] std::optional<std::filesystem::path> kwin_config_path() {  // Linux seulement
-  const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);
-  if (home == nullptr) return std::nullopt;
-  return std::filesystem::path(home) / ".config" / "kwinoutputconfig.json";
+  const auto config = config_home();
+  if (!config) return std::nullopt;
+  return *config / "kwinoutputconfig.json";
 }
 
 }  // namespace

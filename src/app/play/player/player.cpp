@@ -43,6 +43,7 @@
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/resource_usage.h"
+#include "app/play/player/sleep_watch.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/screen/look_catalog.h"
@@ -154,7 +155,10 @@ void save_before_next(const Player& player, const Reopen& reopen, const PlaySett
 bool leaves_after(Player& player, const PlayerPaths& paths, const Reopen& outcome,
                   const std::filesystem::path& file, const PlayOptions& file_options) {
   if (outcome.export_job) {
-    const ExportOutcome exported = run_export(player, *outcome.export_job);
+    const ExportOutcome exported = [&] {
+      const AwakeWhile awake;  // ni veille ni écran éteint pendant un export, comme pendant une construction
+      return run_export(player, *outcome.export_job);
+    }();
     player.quit = exported.end == ExportEnd::Quit;
     if (player.quit) return true;
     player.notice = exported.notice;
