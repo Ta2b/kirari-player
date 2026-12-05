@@ -27,6 +27,7 @@
 #include "gpu/span_fp8/acc16_policy.h"
 #include "gpu/span_fp8/derive.h"
 #include "gpu/span_fp8/package.h"
+#include "span_random.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -51,51 +52,6 @@ struct DeviceBytes {
   DeviceBytes& operator=(const DeviceBytes&) = delete;
   ~DeviceBytes() { cudaFree(data); }
 };
-
-class Random {
- public:
-  float next() {  // [-0,5, 0,5)
-    state_ = state_ * 1664525U + 1013904223U;
-    return static_cast<float>(state_ >> 8U) / static_cast<float>(1U << 24U) - 0.5F;
-  }
-
- private:
-  std::uint32_t state_ = 0x85EBCA6BU;
-};
-
-// Poids aléatoires sur les canaux réels, zéros ailleurs, comme le paquet range un b5f48 : sorties au-delà de
-// real_outs nulles, et dans chaque groupe de kStored entrées, celles au-delà de real_ins. tail : la valeur
-// tirée élevée à cette puissance impaire, pour des poids à queue lourde comme ceux d'un réseau entraîné.
-void randomize(span_fp8::Conv& conv, std::size_t outs, std::size_t real_outs, std::size_t ins,
-               std::size_t real_ins, float spread, Random& random, int tail = 1) {
-  const std::size_t per_out = conv.weights.size() / outs;
-  for (std::size_t i = 0; i < conv.weights.size(); ++i) {
-    const bool real = i / per_out < real_outs && (i % per_out) % ins < real_ins;
-    const float r = random.next();
-    float shaped = r;
-    for (int k = 1; k < tail; ++k) shaped *= 2.0F * r;  // r dans [-0,5, 0,5) : même borne, queue plus lourde
-    const __half value = __float2half(real ? shaped * spread : 0.0F);
-    std::memcpy(&conv.weights[i], &value, sizeof(std::uint16_t));
-  }
-  for (std::size_t o = 0; o < conv.bias.size(); ++o)
-    conv.bias[o] = o < real_outs ? random.next() * 0.05F : 0.0F;
-}
-
-// real : 48 (un b5f48, rangé en 64 avec des zéros) ou 64. tail : voir randomize (les convolutions des blocs).
-span_fp8::Package random_package(Random& random, int real = kReal, int blocks = 5, int tail = 1) {
-  span_fp8::Package package = span_fp8::testing::synthetic(0.01F, blocks);
-  package.real_channels = real;
-  const auto live = static_cast<std::size_t>(real);
-  randomize(package.first, kStored, live, span_fp8::kUnshuffledPadded, 12, 0.2F, random);
-  for (span_fp8::Block& block : package.blocks) {
-    for (span_fp8::Conv& conv : block.conv)
-      randomize(conv, kStored, live, kStored, live, 0.16F, random, tail);
-    randomize(block.attention, kStored, live, kStored, live, 0.45F, random);
-  }
-  randomize(package.concat, kStored, live, kStored, live, 0.2F, random);
-  randomize(package.pixel, span_fp8::kPixelChannels, span_fp8::kPixelChannels, kStored, live, 0.16F, random);
-  return package;
-}
 
 // Un lancement de net sur in, la sortie 3 × 2H × 2W avec ses bits FP16 d'origine.
 std::vector<__half> launch_half(SpanFp8Net& net, const DeviceBytes& in) {

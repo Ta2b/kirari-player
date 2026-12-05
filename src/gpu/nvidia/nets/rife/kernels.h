@@ -198,6 +198,9 @@ struct PairDiffParams {
   double* total = nullptr;
   unsigned int* worst = nullptr;
   unsigned int* blocks = nullptr;  // l'écart de chaque bloc, ligne par ligne, comme worst ; nul : non écrit
+  // KIRARI_AB_ORDERED_REDUCTIONS : la somme de chaque bloc, ligne par ligne, additionnées ensuite dans un
+  // ordre fixe (io/ordered_sum.cuh) ; nul : total par atomicAdd, dans l'ordre des blocs.
+  float* partials = nullptr;
 };
 
 cudaError_t launch_pair_diff(const PairDiffParams& params, cudaStream_t stream);

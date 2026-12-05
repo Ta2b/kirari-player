@@ -491,6 +491,8 @@ std::expected<void, Refusal> CudaBackend::write_tensor(const Tensor& tensor,
   auto device = dense_address(tensor, bytes.size());
   if (!device) return std::unexpected(std::move(device.error()));
   if (auto ok = bind(); !ok) return ok;
+  // Les copies gardées du warp (rangement RVB, mouvement d'ensemble) ne valent plus pour ce tenseur.
+  invalidate_warp_pack(std::span(&tensor.handle, 1));
   if (auto ok =
           cuda_check(cudaMemcpyAsync(*device, bytes.data(), bytes.size(), cudaMemcpyHostToDevice, stream_),
                      "cudaMemcpyAsync");

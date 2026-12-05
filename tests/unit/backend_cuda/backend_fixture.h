@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdlib>
 #include <cuda_runtime_api.h>
 #include <filesystem>
 #include <type_traits>
@@ -14,6 +15,27 @@
 #include "kernels/ref/half.h"
 
 namespace kirari::test {
+
+// Une variable de banc KIRARI_AB_ posée le temps d'un test (le backend la lit à sa création), puis retirée.
+struct BenchVariable {
+  const char* name;
+  BenchVariable(const char* variable, const char* value) : name(variable) {
+#ifdef _WIN32
+    _putenv_s(name, value);
+#else
+    setenv(name, value, 1);
+#endif
+  }
+  BenchVariable(const BenchVariable&) = delete;
+  BenchVariable& operator=(const BenchVariable&) = delete;
+  ~BenchVariable() {
+#ifdef _WIN32
+    _putenv_s(name, "");
+#else
+    unsetenv(name);
+#endif
+  }
+};
 
 // Dans backend_fixture.cpp : <windows.h> y reste, ses macros (small, near, far…) hors des tests.
 void* open_backend_library();

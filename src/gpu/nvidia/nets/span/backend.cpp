@@ -75,7 +75,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_span_fp8(const
   constexpr bool kNativeEdges = true;
   auto engine = SpanFp8Engine::load(artifact.path, *crc, static_cast<int>(shape->dims[2]),
                                     static_cast<int>(shape->dims[3]), arena(), kNativeEdges, native_blocks,
-                                    vertical_winograd, sharp1_winograd_);
+                                    vertical_winograd, sharp1_winograd_, span_l2_discard_);
   if (!engine) return std::unexpected(std::move(engine.error()));
   if ((*engine)->fp16())
     log(BackendLogLevel::Info,
@@ -89,6 +89,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_span_fp8(const
   if (const auto notice = (*engine)->native_blocks_notice(); !notice.empty())
     log(BackendLogLevel::Info, notice);
   if (const auto notice = (*engine)->winograd_notice(); !notice.empty()) log(BackendLogLevel::Info, notice);
+  if (span_l2_discard_ && (*engine)->fp16())
+    log(BackendLogLevel::Info, "SPAN FP16 natif : lignes mortes abandonnées dans le L2 (--span-l2-discard)");
   if (span_fp8_native_blocks_ && !native_blocks)
     log(BackendLogLevel::Info, "SPAN FP8 : option des ReLU natives disponible sur Ada");
   if (const std::optional<double> db = (*engine)->native_check_db())
