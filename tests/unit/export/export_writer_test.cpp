@@ -26,6 +26,7 @@
 
 #include "clip_writer.h"
 #include "export/av_handles.h"
+#include "export/partial_file.h"
 #include "export/video_encoder.h"
 
 namespace kirari::exporter {
@@ -498,6 +499,15 @@ TEST_CASE("Écriture : un export refusé laisse intact le fichier qui portait d�
     std::ofstream previous(output, std::ios::binary | std::ios::trunc);
     previous << "ancien export";
   }
+  // Les temporaires d'export du dossier : leur nom (partial_path_for) ne se devine pas, on les compte.
+  const auto partials = [&] {
+    std::error_code error;
+    int count = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(output.parent_path(), error))
+      count += is_partial_file(entry.path()) ? 1 : 0;
+    return count;
+  };
+  const int partials_before = partials();
   {
     auto writer = ExportWriter::open(config_for(output), std::make_unique<RefusingEncoder>());
     REQUIRE(writer);
@@ -509,8 +519,8 @@ TEST_CASE("Écriture : un export refusé laisse intact le fichier qui portait d�
   std::ifstream kept(output, std::ios::binary);
   std::string content((std::istreambuf_iterator<char>(kept)), std::istreambuf_iterator<char>());
   CHECK(content == "ancien export");
+  CHECK(partials() == partials_before);
   std::error_code error;
-  CHECK_FALSE(std::filesystem::exists(std::filesystem::path(output).concat(".partial"), error));
   std::filesystem::remove(output, error);
 }
 
