@@ -1,5 +1,5 @@
 // GMFSS Fortuna Union entre ses deux graphes (kernels/spec/gmfss.h) : le softmax splatting et l'instant de
-// la fusion. Mêmes calculs que les noyaux CUDA du backend TensorRT (nets/gmfss/kernels.cu), référence
+// la fusion. Mêmes calculs que les noyaux du backend CUDA (gpu/nvidia/nets/gmfss/kernels.cu), référence
 // kernels/ref/gmfss.cpp.
 #include <array>
 #include <bit>

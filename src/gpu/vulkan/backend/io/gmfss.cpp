@@ -1,5 +1,5 @@
 // GMFSS Fortuna Union entre ses deux graphes (gpu/kernel_ops.h, kernels/spec/gmfss.h) : l'entrée de la paire
-// et le softmax splatting d'un instant, comme le backend TensorRT. Ses deux graphes ONNX passent par le
+// et le softmax splatting d'un instant, comme le backend CUDA. Ses deux graphes ONNX passent par le
 // chemin commun des réseaux (net/). Seul le splat poussé, sur la grille de sa source et sans couverture, est
 // là : c'est celui de GMFSS seul (chain/run/upscale_gmfss.cpp) ; le reste est refusé en FormatUnsupported.
 #include "kernels/spec/gmfss.h"

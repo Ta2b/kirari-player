@@ -1,6 +1,6 @@
 // Extensions de la tranche verticale (gpu/kernel_ops.h) sur des tenseurs RGB déjà ingérés :
 // entrée de RIFE depuis deux images, puis les deux mesures relues par l'hôte (mesures de la paire,
-// plus grand déplacement), enfilées sans attente puis attendues seules, comme le backend TensorRT.
+// plus grand déplacement), enfilées sans attente puis attendues seules, comme le backend CUDA.
 #include <algorithm>
 #include <bit>
 #include <chrono>
