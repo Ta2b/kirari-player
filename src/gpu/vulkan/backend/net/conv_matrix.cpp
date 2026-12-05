@@ -5,6 +5,7 @@
 
 #include "gpu/vulkan/backend/net/conv_int8.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
+#include "gpu/vulkan/backend/net/weights.h"
 
 namespace kirari::gpu::vk::net::detail {
 namespace {
@@ -163,7 +164,8 @@ void add_matrix_candidates(const Target& target, const MatrixShape& shape, std::
   add_halo(target, shape, matrix);
   if (shape.direct_epilogue) add_direct_epilogue(matrix);
   add_channel_split(target, shape, matrix);
-  add_tiled_b(matrix);
+  // Les poids en colonnes (essai) sont déjà rangés par tuiles : leurs jumeaux « _tb » seraient les mêmes.
+  if (!target.weights_columns) add_tiled_b(matrix);
   add_k_split(target, shape, matrix);
   out.insert(out.end(), matrix.begin(), matrix.end());
 }
@@ -201,6 +203,17 @@ std::vector<std::uint32_t> matrix_reduce_constants(std::span<const std::uint32_t
   for (const std::uint32_t c : space_constants(e)) out.push_back(c);
   out.insert(out.end(), {0U, 0U, split});
   return out;
+}
+
+std::vector<std::byte> matrix_b_blob(const lower::Tensor& w, std::uint32_t cin_padded,
+                                     std::uint32_t cout_padded, bool tiled, const Target& target) {
+  if (target.weights_columns) return matrix_weights_columns(w, cin_padded, cout_padded);
+  return tiled ? matrix_weights_tiled(w, cin_padded, cout_padded)
+               : matrix_weights(w, cin_padded, cout_padded);
+}
+
+void add_b_columns(std::vector<std::uint32_t>& constants, const Target& target) {
+  if (target.weights_columns) constants.push_back(1);
 }
 
 std::string_view matrix_shader(bool acc16, bool tiled_b) {

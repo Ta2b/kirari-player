@@ -12,6 +12,8 @@
 // par l'épilogue de net_conv_coopmat.glsl (biais, résiduel ou porte de SPAN, activation, DepthToSpace fondu).
 // Un sous-groupe de 32 calcule une paire de lignes et C / CG canaux de sortie (trois parts à 48 canaux, comme les
 // trois warps de nets/span/wino.cuh). Repris du noyau Slang de tools/bench/kernel_portable (c64_winograd.slang).
+// Avec B_COLS, les tuiles de poids (et celles de la porte) sont rangées en colonnes et lues ainsi : sur RDNA 3,
+// chaque voie d'un WMMA lit alors sa colonne de B en deux fois 16 octets au lieu de 16 lectures de 2 octets.
 #extension GL_GOOGLE_include_directive : require
 #define KIRARI_NET_F16
 #extension GL_KHR_cooperative_matrix : require
@@ -70,6 +72,9 @@ layout(constant_id = 36) const uint G_ACT = 0;
 layout(constant_id = 37) const float G_ALPHA = 0.0;
 layout(constant_id = 38) const float G_LO = 0.0;
 layout(constant_id = 39) const float G_HI = 0.0;
+// 1 : tuiles de poids rangées en colonnes (net/conv_cn_wino.cpp, cn_wino_weights ; la porte en
+// matrix_weights_columns), essai --vk-weights-columns.
+layout(constant_id = 40) const uint B_COLS = 0;
 
 const uint C = KIRARI_WINO_CHANNELS;               // canaux d'entrée et de sortie
 const uint NT = C / 16u;             // tuiles de 16 canaux
@@ -102,6 +107,13 @@ shared uvec4 scratch[SCRATCH];
 #define WINO_A coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
 #define WINO_B coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
 #define WINO_C coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+// Une tuile de B, dans le sens de son rangement (le sens d'un coopMatLoad est une constante du module).
+#define KIRARI_LOAD_B(b, buf, at, stride)                                       \
+  if (B_COLS == 1u) {                                                          \
+    coopMatLoad(b, buf, at, stride, gl_CooperativeMatrixLayoutColumnMajor);    \
+  } else {                                                                     \
+    coopMatLoad(b, buf, at, stride, gl_CooperativeMatrixLayoutRowMajor);       \
+  }
 
 // x au pixel (y, x) et au canal c, pour la porte de SPAN (sortie de la forme de x).
 float source_at(uint n, uint c, uint y, uint x) {
@@ -180,10 +192,10 @@ void main() {
       }
       [[unroll]] for (uint p = 0u; p < 4u; ++p) {
         [[unroll]] for (uint j = 0u; j < FN; ++j) {
-          // Tuile 16 × 16 des poids : [dx × 4 + p][k / 16][canaux de sortie / 16], en lignes de 16.
+          // Tuile 16 × 16 des poids : [dx × 4 + p][k / 16][canaux de sortie / 16], en lignes (ou colonnes) de 16.
           const uint tile = ((dx * 4u + p) * NT + k / 16u) * NT + nc + j;
           WINO_B b;
-          coopMatLoad(b, weights.w, tile * 256u, 16u, gl_CooperativeMatrixLayoutRowMajor);
+          KIRARI_LOAD_B(b, weights.w, tile * 256u, 16u)
           [[unroll]] for (uint m = 0u; m < FM; ++m)
             acc[(p * FM + m) * FN + j] = coopMatMulAdd(v[p * FM + m], b, acc[(p * FM + m) * FN + j]);
         }
@@ -251,7 +263,12 @@ void main() {
   [[unroll]] for (uint k = 0u; k < C; k += 16u) {
     [[unroll]] for (uint j = 0u; j < FN; ++j) {
       WINO_B b;
-      coopMatLoad(b, gate_w.w, k * C + (nc + j) * 16u, C, gl_CooperativeMatrixLayoutRowMajor);
+      // En colonnes, la matrice de la porte est rangée par tuiles de 16 × 16 (matrix_weights_columns).
+      if (B_COLS == 1u) {
+        coopMatLoad(b, gate_w.w, (k / 16u * NT + nc + j) * 256u, 16u, gl_CooperativeMatrixLayoutColumnMajor);
+      } else {
+        coopMatLoad(b, gate_w.w, k * C + (nc + j) * 16u, C, gl_CooperativeMatrixLayoutRowMajor);
+      }
       [[unroll]] for (uint line = 0u; line < 2u; ++line) {
         [[unroll]] for (uint m = 0u; m < FM; ++m) {
           WINO_A a;

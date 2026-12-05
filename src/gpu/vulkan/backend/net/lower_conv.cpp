@@ -5,6 +5,7 @@
 #include <bit>
 #include <cstring>
 #include <format>
+#include <initializer_list>
 #include <optional>
 #include <variant>
 
@@ -103,6 +104,7 @@ using detail::int8_matrix_eligible;
 using detail::kMatrix;
 using detail::kMatrixAcc16;
 using detail::kMatrixInt8;
+using detail::matrix_b_blob;
 using detail::matrix_halo_step_channels;
 using detail::matrix_step_channels;
 using detail::matrix_subgroup;
@@ -202,6 +204,23 @@ std::vector<std::byte> replicated_bias(const std::vector<std::byte>& row, std::u
   constexpr std::uint16_t kOne = 0x3C00;  // 1.0 en float16
   for (std::size_t i = 0; i < 16; ++i) std::memcpy(out.data() + (16 * line) + ((i * 17) * 2), &kOne, 2);
   return out;
+}
+
+// Les constantes de net_conv_reduce (celles de la Conv directe jusqu'à SPLIT), rendues ; puis FLUSH, la
+// constante 38 du direct en fp16 empaqueté, ajoutée à celles de la Conv seule et seulement sur essai
+// (Target::f16p_flush) : sans lui, le programme d'avant reste le même.
+std::vector<std::uint32_t> reduce_then_flush(std::vector<std::uint32_t>& constants, const Target& target,
+                                             bool packed) {
+  std::vector<std::uint32_t> reduce = constants;
+  if (packed && target.f16p_flush != 0) constants.push_back(target.f16p_flush);
+  return reduce;
+}
+
+// Les constantes 37 à 40 de coopmat (DIRECT_EPI, HALO, NTG, SPLIT), puis B_COLS sur essai.
+void add_matrix_tail(std::vector<std::uint32_t>& constants, std::initializer_list<std::uint32_t> tail,
+                     const Target& target) {
+  constants.insert(constants.end(), tail);
+  detail::add_b_columns(constants, target);
 }
 
 // Ce qu'un réglage coopmat a d'impossible en lui-même, vide s'il tient : bornes de tm et des sous-groupes,
@@ -479,7 +498,7 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   // l'épilogue (net_conv_reduce), une invocation par valeur de sortie.
   const Binding scratch = split > 1 ? Binding{.kind = BindingKind::Scratch} : Binding{};
   constants.push_back(split);
-  std::vector<std::uint32_t> reduce_constants = constants;
+  std::vector<std::uint32_t> reduce_constants = reduce_then_flush(constants, target_, packed);
   emit(index, *name, std::move(constants), {x->binding, w, b, slope, residual, y->binding, scratch}, {},
        {div_up(across, wg), yc.h, z});
   program_.dispatches.back().subgroup = sg;
@@ -587,7 +606,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   constants.insert(constants.end(), {tm, wg, sgs, kc});
   for (const std::uint32_t c : space_constants(attrs->epilogue)) constants.push_back(c);
   constants.push_back(shared_b);
-  if (!low_bit) constants.insert(constants.end(), {direct, halo, ntg, split});
+  if (!low_bit) add_matrix_tail(constants, {direct, halo, ntg, split}, target_);
   const lower::Tensor* weights = constant_input(graph_, n, lower::kConvW);
   Binding w;
   Binding b;
@@ -602,8 +621,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
     b = {.kind = BindingKind::Blob, .index = add_blob(std::move(blobs->bias))};
   } else {
     w = {.kind = BindingKind::Blob,
-         .index = add_blob(tiled_b == 1 ? matrix_weights_tiled(*weights, ckp(x->desc), tiles * 16)
-                                        : matrix_weights(*weights, ckp(x->desc), tiles * 16))};
+         .index = add_blob(matrix_b_blob(*weights, ckp(x->desc), tiles * 16, tiled_b == 1, target_))};
     auto bias = channel_floats(constant_input(graph_, n, lower::kConvB), yc.c);
     if (direct == 1) bias = replicated_bias(bias, tiles * 16);
     b = {.kind = BindingKind::Blob, .index = add_blob(std::move(bias))};

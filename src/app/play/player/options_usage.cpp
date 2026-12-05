@@ -137,6 +137,8 @@ std::string trial_usage() {
          "  --vk-int8-dot4         trial: SPAN Performance (INT8) on a card without cooperative matrices\n"
          "  --vk-float-twins       trial: Vulkan also offers float-sum twins of the packed fp16 tunings\n"
          "                         (several pixels, subgroup size, K split), kept by the strict gate\n"
+         "  --vk-weights-columns   trial: on RDNA 3 and 4, Vulkan stores matrix weights by column (same\n"
+         "                         output, fewer loads)\n"
          "  --no-span-tiles        measurement: whole-frame SPAN only (--span-tiles-check: 1 in 24 tiled\n"
          "                         frames also computed whole and compared)\n"
          "  --rife-at-slot         measurement: each RIFE pass of a strong pair waits for the ring slot\n"
