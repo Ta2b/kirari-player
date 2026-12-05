@@ -228,6 +228,10 @@ inline constexpr std::uint32_t kTrialTfixConfFused = 1U << 29U;
 // ne lit (discard.global.L2, sm 8.0 et plus), au lieu de les laisser réécrire en mémoire à leur éviction.
 // Même sortie au bit près. Lu par le backend CUDA ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialSpanL2Discard = 1U << 30U;
+// --vk-weights-columns (essai) : sur RDNA 3 et 4 (device/family.h, matrix_b_columns_suited), le backend
+// Vulkan range les poids des variantes coopmat et cN_wino en colonnes dans chaque tuile, et les lit ainsi.
+// Même calcul, autre rangement ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet ailleurs.
+inline constexpr std::uint32_t kTrialVkWeightsColumns = 1U << 31U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,

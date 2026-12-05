@@ -33,6 +33,13 @@ std::vector<std::byte> matrix_weights(const lower::Tensor& w, std::uint32_t cin_
 std::vector<std::byte> matrix_weights_tiled(const lower::Tensor& w, std::uint32_t cin_padded,
                                             std::uint32_t cout_padded);
 
+// Les mêmes tuiles, dans le même ordre, chacune rangée en colonnes : l'élément (r, c) de la tuile au demi
+// c × 16 + r (net_conv_coopmat.glsl et net_conv_cn_wino_f16.comp avec B_COLS, essai --vk-weights-columns).
+// Sur RDNA 3 et 4, chaque voie d'un WMMA lit une colonne de B : ses demis sont alors contigus. Mêmes valeurs,
+// autre ordre.
+std::vector<std::byte> matrix_weights_columns(const lower::Tensor& w, std::uint32_t cin_padded,
+                                              std::uint32_t cout_padded);
+
 // Poids d'une Conv INT8 (matrices coopératives, dot4) : la même matrice B en octets INT8
 // (lower::recover_int8_weights), K × Np octets, rangs et colonnes de bourrage nuls.
 std::vector<std::byte> matrix_weights_bytes(const lower::Dims& dims, const std::vector<std::uint8_t>& bytes,

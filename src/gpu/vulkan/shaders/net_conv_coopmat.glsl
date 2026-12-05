@@ -10,7 +10,10 @@
 // matrix_weights) est lue dans le tampon, ou copiée elle aussi en mémoire partagée et en double
 // tampon (SHARED_B, au choix de l'autotuner). Avec KIRARI_COOPMAT_TILED_B (modules « _tb »), B est
 // rangée par tuiles de 16 × 16 contiguës (matrix_weights_tiled) : chaque coopMatLoad de B lit 512
-// octets d'un bloc au lieu de 16 lignes de 32 octets au pas Np. Produits en float16, sommes en float. L'épilogue
+// octets d'un bloc au lieu de 16 lignes de 32 octets au pas Np. Avec B_COLS, chaque tuile est en plus rangée
+// en colonnes (matrix_weights_columns) et lue ainsi : sur RDNA 3, où chaque voie d'un WMMA tient une colonne de
+// B, ses 16 demis sont contigus et se lisent en deux fois 16 octets au lieu de 16 lectures de 2 octets
+// (RADV, ACO). Produits en float16, sommes en float. L'épilogue
 // (biais, résiduel, activation, porte de SPAN quand RESIDUAL = 2) passe tuile par tuile par la
 // mémoire partagée, puis écrit la sortie dans sa disposition et son type, à sa place après le
 // DepthToSpace fondu quand SPACE > 1. Avec DIRECT_EPI (sommes en float seulement), une tuile
@@ -119,6 +122,10 @@ layout(constant_id = 39) const uint NTG = 0;
 // tranche en premier rang, et chaque groupe parcourt les étapes [s × STEPS / SPLIT, (s + 1) × STEPS / SPLIT).
 // L'hôte ne la propose qu'avec HALO = 0 et DIRECT_EPI = 0, jamais dans la variante _m8.
 layout(constant_id = 40) const uint SPLIT = 1;
+// 1 : poids rangés par tuiles de 16 × 16 et en colonnes dans chaque tuile (net/weights.h,
+// matrix_weights_columns ; essai --vk-weights-columns, Target::weights_columns). Même ordre des tuiles que
+// TILED_B, donc même copie de SHARED_B ; seul le sens de lecture de chaque tuile change.
+layout(constant_id = 41) const uint B_COLS = 0;
 
 const uint NT = (COUT + 15u) / 16u;
 const uint NP = NT * 16u;
@@ -142,11 +149,19 @@ const uint STEPS = TAPS * CSTEPS;
 const uint QB = KC * NP / 8u;                   // uvec4 de B par étape
 const uint BBUF = SHARED_B == 1u ? QB : 1u;     // un tampon de B
 // Lecture de B dans le tampon des poids, en demis : début de la tuile (k, j) (k multiple de 16) et pas.
-const uint B_STRIDE = TILED_B == 1u ? 16u : NP;
-uint b_at(uint k, uint j) { return k * NP + j * (TILED_B == 1u ? 256u : 16u); }
+const uint B_TILES = (TILED_B == 1u || B_COLS == 1u) ? 1u : 0u;
+const uint B_STRIDE = B_TILES == 1u ? 16u : NP;
+uint b_at(uint k, uint j) { return k * NP + j * (B_TILES == 1u ? 256u : 16u); }
 // La même en mémoire partagée (SHARED_B), en uvec4, la ligne c16 de l'étape.
-const uint BS_STRIDE = TILED_B == 1u ? 2u : NP / 8u;
-uint bs_at(uint buf, uint c16, uint j) { return buf * BBUF + c16 * (NP / 8u) + j * (TILED_B == 1u ? 32u : 2u); }
+const uint BS_STRIDE = B_TILES == 1u ? 2u : NP / 8u;
+uint bs_at(uint buf, uint c16, uint j) { return buf * BBUF + c16 * (NP / 8u) + j * (B_TILES == 1u ? 32u : 2u); }
+// Une tuile de B, dans le sens de son rangement (le sens d'un coopMatLoad est une constante du module).
+#define KIRARI_LOAD_B(b, buf, at, stride)                                       \
+  if (B_COLS == 1u) {                                                          \
+    coopMatLoad(b, buf, at, stride, gl_CooperativeMatrixLayoutColumnMajor);    \
+  } else {                                                                     \
+    coopMatLoad(b, buf, at, stride, gl_CooperativeMatrixLayoutRowMajor);       \
+  }
 
 layout(std430, binding = 0) readonly buffer Source { uvec4 v[]; } src4;
 layout(std430, binding = 1) readonly buffer Weights { float16_t w[]; } weights;
@@ -283,7 +298,7 @@ void main() {
           [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
             uint j = j0 + jl;
             coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
-            coopMatLoad(b, weights.w, b_at(k0 + c16, j), B_STRIDE, gl_CooperativeMatrixLayoutRowMajor);
+            KIRARI_LOAD_B(b, weights.w, b_at(k0 + c16, j), B_STRIDE)
             [[unroll]] for (uint t = 0u; t < TM; ++t) acc[t * NTW + jl] = coopMatMulAdd(a[t], b, acc[t * NTW + jl]);
           }
         }
@@ -314,9 +329,9 @@ void main() {
         uint j = j0 + jl;
         coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
         if (SHARED_B == 1u) {
-          coopMatLoad(b, tile_b, bs_at(buf, c16, j), BS_STRIDE, gl_CooperativeMatrixLayoutRowMajor);
+          KIRARI_LOAD_B(b, tile_b, bs_at(buf, c16, j), BS_STRIDE)
         } else {
-          coopMatLoad(b, weights.w, b_at(k, j), B_STRIDE, gl_CooperativeMatrixLayoutRowMajor);
+          KIRARI_LOAD_B(b, weights.w, b_at(k, j), B_STRIDE)
         }
         [[unroll]] for (uint t = 0u; t < TM; ++t) acc[t * NTW + jl] = coopMatMulAdd(a[t], b, acc[t * NTW + jl]);
       }

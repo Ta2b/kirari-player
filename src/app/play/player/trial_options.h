@@ -87,6 +87,7 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--vk-autotune",            Trial::Outil,   "",           "docs/moteurs.md"},
     {"--vk-int8-dot4",           Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"--vk-float-twins",         Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
+    {"--vk-weights-columns",     Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
 };
 
 // Les cases « (test) » du menu, gardées dans play.toml ([experimental]). Leurs options de ligne de commande
@@ -108,6 +109,8 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_RIFE_RESIDENT",               Trial::Essai, "2026-12-22", "docs/moteurs.md"},
     {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2026-12-31", "docs/moteurs.md"},
     {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2026-12-31", "docs/moteurs.md"},
+    // Vulkan : sommes float16 du direct empaqueté vidées tous les 16, 32 ou 64 canaux (device/profile.h).
+    {"KIRARI_AB_VK_F16P_FLUSH",               Trial::Essai, "2026-12-31", "docs/moteurs.md"},
     // GMFSS et GMFlow.
     {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER",  Trial::Essai, "2027-01-05", "docs/moteurs.md"},

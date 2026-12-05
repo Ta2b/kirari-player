@@ -81,6 +81,12 @@ bool int8_graphs_allowed(GpuFamily family);
 // --vk-int8-dot4 doit enfin les ouvrir (kTrialVkInt8Dot4).
 bool int8_dot4_graphs_allowed(GpuFamily family);
 
+// Les familles où chaque voie d'un produit matriciel lit une colonne de la matrice B (WMMA de RDNA 3 et 4,
+// GPUOpen) : les poids rangés en colonnes s'y lisent par blocs de 16 octets au lieu de demi par demi (essai
+// --vk-weights-columns, net::Target::weights_columns). Compilé par ACO sur des appareils RADV nuls (gfx1152,
+// gfx1201), non mesuré ; le pilote AMD de Windows compile autrement.
+bool matrix_b_columns_suited(GpuFamily family);
+
 // Permises sur une famille inconnue (puce hors des plages PCI) : proposées et vérifiées par l'autotuner,
 // jamais en tête des candidats.
 bool matrix_units_unlisted(GpuFamily family, DriverKind driver);

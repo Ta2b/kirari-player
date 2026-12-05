@@ -204,4 +204,8 @@ bool int8_dot4_graphs_allowed(GpuFamily family) {
          family == GpuFamily::NvidiaTuring;
 }
 
+bool matrix_b_columns_suited(GpuFamily family) {
+  return family == GpuFamily::AmdRdna3 || family == GpuFamily::AmdRdna4;
+}
+
 }  // namespace kirari::gpu::vk
