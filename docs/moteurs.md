@@ -55,7 +55,8 @@ Les étendre à une autre carte demande sa mesure ABBA et une image identique au
 
 Le graphe ONNX est abaissé en shaders GLSL (`src/lower`) : convolutions directes, Winograd et matrices
 coopératives (FP16 ; INT8 par tuiles ou produits dot4 pour un graphe Q/DQ INT8, le cran Performance de SPAN ; les
-produits dot4 sur essai seulement, `--vk-int8-dot4`, jamais mesurés sur une carte sans matrices),
+produits dot4 sur essai seulement, `--vk-int8-dot4`, jamais mesurés sur une carte sans matrices ; le VkDevice du
+lecteur demande `shaderIntegerDotProduct` à libplacebo là où le pilote l'a),
 choisies sans mesure au chargement par les tables pré-réglées de la famille de la carte (`tune/presets.h`, tirées
 par `tools/vk/presets_from_cache.py` des caches de `tools/vk/presets/`), vérifiées contre le noyau direct puis par
 la porte de bout en bout ; une famille sans table mesure les trois rangs de la voisine, plus le premier
