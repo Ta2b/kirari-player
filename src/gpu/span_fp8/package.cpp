@@ -110,8 +110,7 @@ std::string size_refusal(int height, int width) {
                        width, height);
   if (height % 2 != 0 || width % 2 != 0)
     return std::format("taille {}x{} : hauteur et largeur paires attendues (dégroupage 2x2)", width, height);
-  // Toute taille paire (étape 3.1) : la dernière tuile de 128 lignes déborde de M, l'épilogue garde ses
-  // lignes (row < rows) et les itérateurs CUTLASS masquent déjà leurs lectures.
+  // Toute taille paire est acceptée (étape 3.1).
   return {};
 }
 

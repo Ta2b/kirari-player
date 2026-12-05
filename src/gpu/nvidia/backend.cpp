@@ -324,10 +324,7 @@ BackendCaps CudaBackend::capabilities() const {
       .driver_version = std::format("CUDA {}.{}", driver_version_ / 1000, driver_version_ % 1000 / 10),
       .needs_host_sync = false,
       .fp16 = true,
-      .span_fp8_cutlass = SpanFp8Net::supported_device(properties_.major, properties_.minor),
       .span_fp16_cutlass = SpanFp8Net::supported_fp16_device(properties_.major, properties_.minor),
-      .gpu_arch = std::format("sm_{}{}", properties_.major, properties_.minor),
-      .span_fp8_kernels = SpanFp8Net::kKernelsVersion,
       .rife_fused = true,
       .drba_fused = true,
       .gmfss = true,
@@ -347,7 +344,7 @@ DeviceMatch CudaBackend::match(const DeviceUuid& render_device) const {
 std::optional<std::expected<Artifact, Refusal>> CudaBackend::build_special(const ModelSpec& model,
                                                                            const ShapeSet& shapes,
                                                                            Progress& progress) {
-  // Une variante du SPAN en paquet de poids : les noyaux CUTLASS la lisent telle quelle.
+  // Une variante du SPAN en paquet de poids : les noyaux natifs la lisent telle quelle.
   if (is_span_fp8_package(model.onnx_path)) return build_span_fp8(model, shapes);
   if (is_artcnn_native(model.onnx_path)) return build_artcnn(model, shapes);
   // RIFE coupé en six morceaux : six constructions, un seul artefact.

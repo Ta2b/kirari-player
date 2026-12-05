@@ -22,32 +22,9 @@ target_compile_options(kirari_backend_cuda_kernels PRIVATE
   $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<PLATFORM_ID:Windows>>:-Xcompiler=/W3>)
 set_target_properties(kirari_backend_cuda_kernels PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# CUTLASS FP8 est activé par défaut sous Linux avec ses en-têtes intégrés. Windows le construit à la demande,
-# avec le préprocesseur conforme de MSVC ; le paquet Windows le demande (package-windows.ps1).
-set(KIRARI_CUTLASS_INCLUDE "${PROJECT_SOURCE_DIR}/third_party/cutlass/include")
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND EXISTS "${KIRARI_CUTLASS_INCLUDE}/cutlass/cutlass.h")
-  set(kirari_span_fp8_default ON)
-else()
-  set(kirari_span_fp8_default OFF)
-endif()
-option(KIRARI_WITH_SPAN_FP8 "Construire les noyaux CUTLASS du SPAN entier en FP8 (sm 8.9)" ${kirari_span_fp8_default})
-# AUTO suit le choix FP8 à chaque configuration, y compris lorsque la CI le reconfigure dans le même build.
-# ON et OFF permettent d'isoler le FP16 natif et le FP8. Le paquet Windows demande les deux (package-windows.ps1),
-# comme la tâche windows-cuda de ci.yml.
-set(KIRARI_WITH_SPAN_FP16 AUTO CACHE STRING "Noyaux SPAN FP16 natifs : AUTO, ON ou OFF")
-set_property(CACHE KIRARI_WITH_SPAN_FP16 PROPERTY STRINGS AUTO ON OFF)
-if(KIRARI_WITH_SPAN_FP16 STREQUAL "AUTO")
-  set(kirari_span_fp16 ${KIRARI_WITH_SPAN_FP8})
-elseif(KIRARI_WITH_SPAN_FP16 STREQUAL "ON" OR KIRARI_WITH_SPAN_FP16 STREQUAL "OFF")
-  set(kirari_span_fp16 ${KIRARI_WITH_SPAN_FP16})
-else()
-  message(FATAL_ERROR "KIRARI_WITH_SPAN_FP16 attend AUTO, ON ou OFF")
-endif()
-
-# Les cibles SPAN spécialisées : Ada et Blackwell grand public, plus Ampere pour le FP16 natif (mma m16n8k16,
-# ldmatrix et cp.async y existent ; le FP8 demande l'Ada) et Turing (deux mma m16n8k8 et des copies synchrones,
-# native.cuh), avec le PTX de 120 pour une carte plus récente. Les capacités à l'exécution restent celles de
-# SpanFp8Net.
+# Le SPAN FP16 natif (nets/span/native16.cu) : Ada et Blackwell grand public, Ampere (mma m16n8k16, ldmatrix
+# et cp.async) et Turing (deux mma m16n8k8 et des copies synchrones, native.cuh), avec le PTX de 120 pour une
+# carte plus récente. Les capacités à l'exécution restent celles de SpanFp8Net.
 function(kirari_span_kernel_target target archs)
   target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src")
   target_link_libraries(${target} PRIVATE kirari::gpu_span_fp8 kirari::dep::cudart)
@@ -60,34 +37,17 @@ function(kirari_span_kernel_target target archs)
     $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<PLATFORM_ID:Windows>>:-Xcompiler=/Zc:preprocessor>)
 endfunction()
 
-add_library(kirari_backend_span_net STATIC)
+add_library(kirari_backend_span_net STATIC nets/span/net.cpp)
 target_include_directories(kirari_backend_span_net PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_span_net PRIVATE kirari::gpu_span_fp8 kirari::dep::cudart)
 set_target_properties(kirari_backend_span_net PROPERTIES POSITION_INDEPENDENT_CODE ON)
 kirari_set_warnings(kirari_backend_span_net)
-if(KIRARI_WITH_SPAN_FP8 OR kirari_span_fp16)
-  target_sources(kirari_backend_span_net PRIVATE nets/span/net.cpp)
-  target_compile_definitions(kirari_backend_span_net PRIVATE
-    KIRARI_SPAN_FP8_KERNELS=$<BOOL:${KIRARI_WITH_SPAN_FP8}> KIRARI_SPAN_FP16_KERNELS=$<BOOL:${kirari_span_fp16}>)
-else()
-  target_sources(kirari_backend_span_net PRIVATE nets/span/net_none.cpp)
-endif()
-# La référence sert seulement à la dérivation FP8 ; sans CUTLASS, sa version vide la remplace.
-if(NOT KIRARI_WITH_SPAN_FP8)
-  target_sources(kirari_backend_span_net PRIVATE nets/span/ref_none.cpp)
-endif()
-
-if(KIRARI_WITH_SPAN_FP8)
-  add_library(kirari_backend_span_fp8_kernels STATIC nets/span/fp8_64.cu nets/span/fp8_48.cu nets/span/ref.cu)
-  target_include_directories(kirari_backend_span_fp8_kernels SYSTEM PRIVATE "${KIRARI_CUTLASS_INCLUDE}")
-  kirari_span_kernel_target(kirari_backend_span_fp8_kernels "89-real;120")
-  target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp8_kernels)
-endif()
-if(kirari_span_fp16)
-  add_library(kirari_backend_span_fp16_kernels STATIC nets/span/native16.cu)
-  kirari_span_kernel_target(kirari_backend_span_fp16_kernels "75-real;86-real;89-real;120")
-  target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp16_kernels)
-endif()
+add_library(kirari_backend_span_fp16_kernels STATIC nets/span/native16.cu)
+kirari_span_kernel_target(kirari_backend_span_fp16_kernels "75-real;86-real;89-real;120")
+target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp16_kernels)
+# La référence FP16 (nets/span/ref.h) : pour la parité des tests et kirari_span_fp8_run, pas pour le module.
+add_library(kirari_backend_span_ref STATIC nets/span/ref.cu)
+kirari_span_kernel_target(kirari_backend_span_ref "75-real;86-real;89-real;120")
 
 add_library(kirari_backend_cuda MODULE
   entry.cpp backend.cpp sched/graphs.cpp sched/gpu_timing.cpp sched/activations.cpp sched/lanes.cpp
@@ -118,22 +78,9 @@ function(kirari_backend_cuda_pic)
 endfunction()
 cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL kirari_backend_cuda_pic)
 
-# Outil de contrôle du SPAN FP8 : tools/span/derive_span_fp8.py y passe les images de validation et chronomètre.
-if(KIRARI_WITH_SPAN_FP8)
-  add_executable(kirari_span_fp8_run nets/span/run.cpp)
-  target_include_directories(kirari_span_fp8_run PRIVATE "${PROJECT_SOURCE_DIR}/src")
-  target_link_libraries(kirari_span_fp8_run PRIVATE kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari_backend_span_net
-    kirari::dep::cudart)
-  kirari_set_warnings(kirari_span_fp8_run)
-  # Le banc des formes de tuile (nets/span/tile_bench.cu) : des formes que le lecteur ne prend pas, dont certaines
-  # débordent de registres ; ptxas le dit (--warn-on-spills) sans arrêter la construction.
-  add_executable(kirari_span_tile_bench nets/span/tile_bench.cu)
-  target_include_directories(kirari_span_tile_bench PRIVATE "${PROJECT_SOURCE_DIR}/src")
-  target_include_directories(kirari_span_tile_bench SYSTEM PRIVATE "${KIRARI_CUTLASS_INCLUDE}")
-  target_link_libraries(kirari_span_tile_bench PRIVATE kirari::dep::cudart)
-  set_target_properties(kirari_span_tile_bench PROPERTIES CUDA_ARCHITECTURES "89-real;120")
-  target_compile_options(kirari_span_tile_bench PRIVATE
-    $<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr -lineinfo -Xcudafe=--diag_suppress=177
-      -Xcudafe=--diag_suppress=550 --ptxas-options=--warn-on-spills>
-    $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<PLATFORM_ID:Windows>>:-Xcompiler=/Zc:preprocessor>)
-endif()
+# Outil de contrôle du SPAN FP16 natif : passe des images par le réseau et chronomètre (docs/moteurs.md).
+add_executable(kirari_span_fp8_run nets/span/run.cpp)
+target_include_directories(kirari_span_fp8_run PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(kirari_span_fp8_run PRIVATE kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari_backend_span_net
+  kirari_backend_span_ref kirari::dep::cudart)
+kirari_set_warnings(kirari_span_fp8_run)

@@ -25,7 +25,7 @@ using kirari::Refusal;
 using kirari::RefusalCode;
 using namespace kirari::gpu;
 
-static_assert(kBackendAbi == 70);
+static_assert(kBackendAbi == 71);
 // Aucune exception ne traverse les points d'entrée : sous MSVC, une exception sortie d'une
 // fonction extern "C" est un comportement indéfini chez l'appelant.
 static_assert(std::is_nothrow_invocable_r_v<int, BackendAbiFn>);
@@ -143,15 +143,6 @@ TEST_CASE("Backend : BackendInit et IngestSpec ne supposent rien", "[backend]") 
   CHECK(chain.chroma == kirari::kernels::kChainChromaFilter);
   CHECK(RingWrite{}.wait_value == 0);
   CHECK_FALSE(PairScores{}.identical);
-}
-
-TEST_CASE("Backend : le FP8 est permis sur Ada et Hopper, pas sur RTX 50 sans mesure (B21-01)", "[backend]") {
-  STATIC_CHECK(fp8_allowed(8, 9));         // Ada : RTX 40, L40
-  STATIC_CHECK(fp8_allowed(9, 0));         // Hopper
-  STATIC_CHECK_FALSE(fp8_allowed(8, 6));   // Ampere : pas d'unités FP8
-  STATIC_CHECK_FALSE(fp8_allowed(7, 5));   // Turing
-  STATIC_CHECK_FALSE(fp8_allowed(12, 0));  // RTX 50 : pas avant une mesure
-  STATIC_CHECK_FALSE(fp8_allowed(10, 0));  // Blackwell des centres de calcul
 }
 
 TEST_CASE("Backend : un backend complet s'écrit contre l'interface", "[backend]") {
