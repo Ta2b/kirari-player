@@ -121,10 +121,8 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
   const auto log = log_channel("app");
   auto graph = temporal_fix_graph(found, half, paths::derived_models(p.paths));
   if (!graph) return refused(graph.error());
-  // La forme d'une image ; les traits gardés suivent le même profil, avec leurs canaux (ModelSource::twins).
-  // Le profil laisse la largeur libre de quelques pixels (loose_width), le niveau d'optimisation 3 sans
-  // pavage (tuned = false) : 28 ms au lieu de 42 en 1080p, construit en 79 s au lieu de 8 min (RTX 4070 Ti,
-  // docs/temporalfix.md).
+  // La forme d'une image ; les traits gardés suivent le même profil, avec leurs canaux.
+  // Le profil laisse la largeur libre de quelques pixels (loose_width, docs/temporalfix.md).
   const gpu::Shape shape{.dims = {1, 3, c.work.height, c.work.width}};
   const auto build = [&](const std::filesystem::path& onnx, double first_build_s) {
     return prepare_engine(p, init, *c.backend, onnx, shape,
@@ -133,7 +131,6 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
                                       .width = c.work.width,
                                       .height = c.work.height,
                                       .first_build_s = first_build_s,
-                                      .tuned = false,
                                       .loose_width = kTemporalFixLooseWidth},
                           gpu::Lane::Upscale);
   };

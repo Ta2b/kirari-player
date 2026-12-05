@@ -137,7 +137,8 @@ namespace kirari::gpu {
 // 70 : retrait de KernelOps::gmfss_compose, gmfss_still et de la grille, de la couverture et du splat tiré de
 // SplatJob (le mélange RIFE/GMFSS abandonné).
 // 71 : retrait de BackendCaps::fp8, span_fp8_cutlass, gpu_arch et span_fp8_kernels (le SPAN FP8 de CUTLASS).
-inline constexpr int kBackendAbi = 71;
+// 72 : retrait de ModelSpec::tuned (réglages de construction de TensorRT).
+inline constexpr int kBackendAbi = 72;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -272,13 +273,6 @@ struct ModelSpec {
   std::filesystem::path onnx_path;
   std::string sha256;  // du fichier ONNX
   TensorType precision = TensorType::F16;
-  // Réglages de construction de TensorRT au-delà du défaut : pavage L2 (onnx/trtexec_command.h,
-  // kTilingOption) et, pour un petit graphe à GridSample, niveau d'optimisation 5 (onnx/model_source.h,
-  // kTunedMaxNodes). Les deux graphes de GMFSS s'en passent : le pavage fait rejeter à TensorRT 11.3 des
-  // centaines de tactiques Myelin et la construction dépasse le délai (paire, fusion à 960x576) ; le niveau 5
-  // triple celle de la fusion (692 s au lieu de 218 s à 640x384 sur une RTX 4070 Ti) pour un moteur 6 % plus
-  // lent.
-  bool tuned = true;
 };
 
 // Formes d'entrée pour lesquelles construire le moteur (min, opt, max), NCHW.

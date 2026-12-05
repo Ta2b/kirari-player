@@ -71,7 +71,6 @@ using GmfssLoad = std::expected<std::optional<GmfssNetworks>, Refusal>;
 
 GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
                                const GmfssModels& models, const kernels::RifeGeometry& g, bool direct) {
-  // Les deux graphes sans pavage L2 ni niveau 5 (gpu::ModelSpec::tuned).
   const auto build = [&](const std::filesystem::path& model, const gpu::Shape& shape, std::string name,
                          gpu::Lane lane, double first_s) {
     return prepare_engine(p, init, backend, model, shape,
@@ -79,8 +78,7 @@ GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, gpu::Bac
                                       .model = core::to_utf8(model.stem()),
                                       .width = static_cast<int>(shape.dims[3]),
                                       .height = static_cast<int>(shape.dims[2]),
-                                      .first_build_s = direct ? 1.0 : first_s,
-                                      .tuned = false},
+                                      .first_build_s = direct ? 1.0 : first_s},
                           lane);
   };
   auto pair =

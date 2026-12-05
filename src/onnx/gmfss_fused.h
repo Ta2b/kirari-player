@@ -14,7 +14,6 @@
 #include <vector>
 
 #include "core/types.h"
-#include "onnx/identity.h"
 #include "onnx/rife_native.h"
 
 namespace kirari::onnx {

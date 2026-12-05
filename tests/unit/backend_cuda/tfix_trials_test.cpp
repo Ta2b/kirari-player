@@ -301,9 +301,9 @@ std::unique_ptr<gpu::Engine> build_fused(gpu::Backend& backend, const fs::path& 
   const auto sha = onnx::sha256_file(model);
   REQUIRE(sha);
   gpu::Progress progress;
-  auto artifact = backend.build(
-      gpu::ModelSpec{.id = core::to_utf8(model.stem()), .onnx_path = model, .sha256 = *sha, .tuned = true},
-      gpu::ShapeSet{.min = shape, .opt = shape, .max = shape}, progress);
+  auto artifact =
+      backend.build(gpu::ModelSpec{.id = core::to_utf8(model.stem()), .onnx_path = model, .sha256 = *sha},
+                    gpu::ShapeSet{.min = shape, .opt = shape, .max = shape}, progress);
   INFO((artifact ? "" : artifact.error().detail));
   REQUIRE(artifact);
   auto engine = backend.load(*artifact);

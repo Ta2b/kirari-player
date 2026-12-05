@@ -46,7 +46,7 @@ src/onnx/drba_split.cpp	kirari::onnx::drba_expected_wiring	6	158
 src/onnx/onnx_scan.cpp	kirari::onnx::child_kind	28	32
 src/onnx/onnx_split.cpp	kirari::onnx::extract_subgraph	42	105
 src/onnx/onnx_split.cpp	kirari::onnx::read_tensor	33	55
-src/onnx/process_win.cpp	kirari::onnx::run_process	30	109
+src/onnx/process_win.cpp	kirari::onnx::run_process	28	105
 src/onnx/rife_split.cpp	kirari::onnx::analyze_rife	75	131
 src/onnx/rife_split.cpp	kirari::onnx::parse_manifest	30	66
 src/render/cube_lut.cpp	kirari::render::fill_unreachable	28	56
