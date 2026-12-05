@@ -111,6 +111,28 @@ Mêmes images au bit près, éteints par défaut ; le journal du chargement de l
   0,3 à 0,5 ms par fenêtre attendus [déduit]. Les 12 collectes de l'image déplacée restent : les images sont
   en plans, une collecte par canal.
 
+## Essais des noyaux CUDA
+
+Une ligne par essai, au registre `src/app/play/player/trial_options.h`, éteints par défaut, à juger au
+31 décembre 2026 sur la RTX 4070 Ti.
+
+- `--span-l2-discard` (`kTrialSpanL2Discard`, `kirari_span_fp8_run --l2-discard`) : après la porte de chaque
+  bloc, `discard.global.L2` sur les lignes de T1, T2 et de l'entrée X que plus rien ne lit
+  (`nets/span/band_plan.h`, `l2_discard.cuh`), au lieu de leur réécriture en mémoire à l'éviction (1,23 Go par
+  image selon le modèle du L2, gain déduit de 0,5 à 1,5 ms). Image entière en bandes seulement, sm 8.0 et plus ;
+  même sortie au bit près. Mesure : `ncu --metrics dram__bytes_write.sum` sur `vertical::convolution`, puis
+  ABBA du banc et de la lecture.
+- `KIRARI_AB_WARP_PAN_ONCE=1` (variable de banc, `kTrialEnv`, lue à la création du backend CUDA) : `pan_global`
+  une fois par paire, gardé tant que ni a ni b n'est réécrite, au lieu d'une fois par warp (31,7 µs sur un SM
+  chacun) ; même estimation. Lancement : `KIRARI_AB_WARP_PAN_ONCE=1 kirari --debug …`.
+- `KIRARI_AB_ORDERED_REDUCTIONS=1` (variable de banc, même lecture) : les sommes de `pair_diff` et de
+  `frame_stats` en deux passes à ordre fixe (`io/ordered_sum.cuh`), pour une lecture rejouable au bit près ;
+  elles bougent d'un arrondi (relatif ~1e-16 pour la paire, ~1e-7 pour l'analyse du grade).
+
+Le balayage des bandes (queues de vague, 990 blocs pour 180 places à 128 lignes) se fait au banc :
+`kirari_span_fp8_run --fp16 --winograd-unrolled --bench 200 --band N` (`--winograd-unrolled` : la forme du
+lecteur, que `--winograd-vertical` ne prend pas).
+
 ## Livraison
 
 Le module CUDA est dans l'archive Linux et Windows (`package-linux.sh`, `package-windows.ps1`), à côté de

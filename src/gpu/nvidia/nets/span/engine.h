@@ -49,11 +49,12 @@ class SpanFp8Engine final : public Engine {
   // mémoire. native_edges : les bords du FP8 par les noyaux du FP16 natif. native_blocks : essaie les
   // deux 3×3 avec ReLU du FP8 C48 ou C64, puis compare au même réseau CUTLASS avant de les retenir.
   // vertical_winograd : essaie sur Ada les paires de lignes en 1080p du SPAN FP16 C64 à huit blocs et du
-  // des paquets officiels Performance C48, dont Sharp1 avec sa deuxième 3×3 directe.
+  // des paquets officiels Performance C48, dont Sharp1 avec sa deuxième 3×3 directe. l2_discard : essai
+  // --span-l2-discard (SpanFp8Weights::l2_discard).
   static std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> load(
       const std::filesystem::path& package, std::uint32_t crc, int height, int width,
       const std::shared_ptr<SharedActivations>& shared, bool native_edges = false, bool native_blocks = false,
-      bool vertical_winograd = false, bool sharp1_winograd = true);
+      bool vertical_winograd = false, bool sharp1_winograd = true, bool l2_discard = false);
   ~SpanFp8Engine() override;
   SpanFp8Engine(const SpanFp8Engine&) = delete;
   SpanFp8Engine& operator=(const SpanFp8Engine&) = delete;

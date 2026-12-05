@@ -16,6 +16,10 @@ struct FrameStatsParams {
   int height = 0;
   int transfer = 0;        // kernels::FrameTransfer : 0 SDR, 1 PQ, 2 HLG
   void* counts = nullptr;  // kernels::FrameCounts, puis la mémoire de travail : frame_stats_device_bytes()
+  // KIRARI_AB_ORDERED_REDUCTIONS : les sommes flottantes de chaque bloc gardées à part, puis additionnées
+  // dans un ordre fixe (io/ordered_sum.cuh) ; sinon par atomicAdd, dans l'ordre des blocs. Les comptes
+  // entiers sont exacts dans les deux cas.
+  bool ordered = false;
 };
 
 // La taille du tampon d'appareil de counts : les comptes et la mémoire de travail des deux passes.

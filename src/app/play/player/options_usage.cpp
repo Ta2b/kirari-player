@@ -148,6 +148,8 @@ std::string trial_usage() {
          "                         source (TemporalFix, DistilDRBA too); same output\n"
          "  --marginal-service     trial: Fast mode plans each pair from its fixed cost and the cost of\n"
          "                         one image instead of the mean service time; same images, more of them\n"
+         "  --span-l2-discard      trial, CUDA: native SPAN drops dead rows of its buffers from the L2\n"
+         "                         instead of writing them back to memory; same output\n"
          "  --no-gmfss-feature-reuse trial: recompute FeatureNet on both sides of every GMFSS pair\n"
          "  --no-effect-highlights no higher highlights on glows seen in the picture\n"
          "  --effect-mask-view     trial: the grade shows lights in red and local glows in green\n"

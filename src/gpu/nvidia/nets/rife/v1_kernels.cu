@@ -1,6 +1,7 @@
 // Noyaux de RIFE de la tranche verticale (voir nets/rife/kernels.h).
 #include <cuda_fp16.h>
 
+#include "gpu/nvidia/io/ordered_sum.cuh"
 #include "gpu/nvidia/io/pixel_kernels.cuh"
 #include "gpu/nvidia/nets/rife/kernels.h"
 
@@ -219,12 +220,23 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) pair_diff(Pa
   if (threadIdx.x == 0 && threadIdx.y == 0) {
     const int w = min(kTile, p.width - static_cast<int>(blockIdx.x) * kTile);
     const int h = min(kTile, p.height - y0);
-    atomicAdd(p.total, static_cast<double>(sum));
+    if (p.partials != nullptr)
+      p.partials[blockIdx.y * gridDim.x + blockIdx.x] = sum;
+    else
+      atomicAdd(p.total, static_cast<double>(sum));
     const float mean = sum / static_cast<float>(w * h);
     const auto deviation = static_cast<unsigned int>(mean * p.levels * 256.0F);
     atomicMax(p.worst, deviation);
     if (p.blocks != nullptr) p.blocks[blockIdx.y * gridDim.x + blockIdx.x] = deviation;
   }
+}
+
+constexpr unsigned kTotalThreads = 256;
+
+__global__ void __launch_bounds__(kTotalThreads)
+    pair_total(const float* partials, unsigned count, double* total) {
+  const double sum = ordered_sum<kTotalThreads>(partials, count, 1U);
+  if (threadIdx.x == 0) *total = sum;
 }
 
 }  // namespace
@@ -255,6 +267,8 @@ cudaError_t launch_pair_diff(const PairDiffParams& params, cudaStream_t stream) 
   const dim3 grid(static_cast<unsigned>((params.width + kTile - 1) / kTile),
                   static_cast<unsigned>((params.height + kTile - 1) / kTile));
   pair_diff<<<grid, dim3(kTile, kTileRows), 0, stream>>>(params);
+  if (params.partials != nullptr)
+    pair_total<<<1, kTotalThreads, 0, stream>>>(params.partials, grid.x * grid.y, params.total);
   return cudaGetLastError();
 }
 

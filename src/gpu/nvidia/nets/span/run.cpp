@@ -5,7 +5,7 @@
 //   kirari_span_fp8_run PAQUET|MODELE.onnx HAUTEUR LARGEUR ENTREE.f32 SORTIE.f32 [--bench N] [--reference]
 //                    [--padded | --per-tap] [--fp16] [--acc16] [--acc32] [--band N] [--native-blocks]
 //                    [--shared-weights | --no-shared-weights] [--winograd | --winograd-vertical |
-//                    --no-winograd] [--compare]
+//                    --winograd-unrolled | --no-winograd] [--l2-discard] [--compare]
 //
 // ENTREE : 3×H×W float32 (NCHW, valeurs de 0 à 1) ; SORTIE : 3×2H×2W float32. --bench N : N lancements
 // chronométrés dans un graphe CUDA, la médiane sur la sortie standard. --reference : le SPAN en FP16 de la
@@ -20,7 +20,10 @@
 // sans l'option, SpanFp8Weights::band, celle du lecteur). --shared-weights, --no-shared-weights : le FP16
 // natif prend ou non les poids de chaque pas en mémoire partagée ; sans l'option, le choix du lecteur
 // (SpanFp8Weights::shared_weights). --winograd : F(2×2, 3×3). --winograd-vertical : F(2,3) par paire
-// de lignes. --no-winograd ou sans option : convolutions directes. Le lecteur les compare au chargement.
+// de lignes. --winograd-unrolled : la forme que le lecteur retient pour b8f64 en 1080p sur Ada (déroulée,
+// porte finale et conv_cat fondues, halos en L1) ; --winograd-vertical n'en prend aucune des trois.
+// --no-winograd ou sans option : convolutions directes. Le lecteur les compare au chargement.
+// --l2-discard : l'essai --span-l2-discard du lecteur (SpanFp8Weights::l2_discard), même sortie.
 // --native-blocks : les c1 et c2 en FP8 natif pour C48, la porte et les bords en CUTLASS.
 // --compare : la sortie est aussi calculée par la référence FP16 (sommes f32) et l'écart dit sur la sortie
 // standard (PSNR, plus grand écart, valeurs non finies) : un seul lancement juge la vitesse et la justesse.
@@ -93,6 +96,7 @@ struct Options {
   bool native_relu = false;
   kirari::gpu::cuda::SpanNativeSums sums = kirari::gpu::cuda::SpanNativeSums::F16;
   bool compare = false;
+  bool l2_discard = false;
   int band = -1;  // --band ; négatif : celle du lecteur
   kirari::gpu::cuda::SpanSharedWeights shared_weights = kirari::gpu::cuda::SpanSharedWeights::Auto;
   kirari::gpu::cuda::SpanWinograd winograd = kirari::gpu::cuda::SpanWinograd::Auto;
@@ -122,6 +126,10 @@ std::string read_options(int argc, char* const* argv, Options& options) {
       options.winograd = kirari::gpu::cuda::SpanWinograd::On;
     } else if (option == "--winograd-vertical") {
       options.winograd = kirari::gpu::cuda::SpanWinograd::Vertical;
+    } else if (option == "--winograd-unrolled") {
+      options.winograd = kirari::gpu::cuda::SpanWinograd::VerticalUnrolled;
+    } else if (option == "--l2-discard") {
+      options.l2_discard = true;
     } else if (option == "--no-winograd") {
       options.winograd = kirari::gpu::cuda::SpanWinograd::Off;
     } else if (option == "--compare") {
@@ -166,6 +174,7 @@ kirari::gpu::cuda::SpanFp8Weights weights_for(const kirari::gpu::span_fp8::Packa
   if (options.band >= 0) weights.band = options.band;
   weights.shared_weights = options.shared_weights;
   weights.winograd = options.winograd;
+  weights.l2_discard = options.l2_discard;
   return weights;
 }
 

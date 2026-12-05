@@ -196,6 +196,9 @@ struct PlayOptions {
   // --marginal-service (essai) : le mode Rapide budgète chaque paire sur son coût fixe et le coût d'une image
   // au lieu du temps de service moyen (core/free_split.h) ; la cadence change, pas les images.
   bool marginal_service = false;
+  // --span-l2-discard (essai, CUDA) : le SPAN FP16 natif abandonne dans le L2 les lignes de ses tampons que
+  // plus rien ne lit, au lieu de les réécrire en mémoire ; même sortie (gpu::kTrialSpanL2Discard).
+  bool span_l2_discard = false;
   // En lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3 à 4.5) : par
   // défaut (docs/interpolation.md) ; --no-skip-held, en secours, l'écrit.
   bool skip_held = true;
