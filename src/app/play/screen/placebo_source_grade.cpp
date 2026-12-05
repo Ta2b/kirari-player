@@ -125,7 +125,9 @@ class PlaceboSourceGrader final : public SourceGrader {
       const char* value = std::getenv("KIRARI_AB_GRADE_QUEUE_WAIT");  // env: banc
       return value != nullptr && std::string_view(value) == "1";
     }();
-    if (in_queue) return;
+    // Seulement face à CUDA, qui lance l'écriture dès qu'elle est enfilée ; le backend Vulkan peut la garder
+    // dans un lot pas encore soumis, et l'hôte l'attendrait jusqu'au délai.
+    if (in_queue || !external_) return;
     constexpr std::uint64_t kInputWaitNs = 250'000'000;
     const auto start = std::chrono::steady_clock::now();
     if (!ring_.wait_ready(in, kInputWaitNs)) ++late_inputs_;
