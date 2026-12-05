@@ -175,9 +175,7 @@ bool same_series(const std::filesystem::path& a, const std::filesystem::path& b)
   const std::optional<EpisodeName> first = file_episode_name(a);
   const std::optional<EpisodeName> second = file_episode_name(b);
   if (!first || !second || first->season != second->season || first->title.empty()) return false;
-  return std::ranges::equal(first->title, second->title, [](char x, char y) {
-    return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
-  });
+  return core::iequal(first->title, second->title);
 }
 
 std::string series_search(const EpisodeName& name) {
