@@ -1,7 +1,6 @@
 #include "gpu/vulkan/backend/sched/queue.h"
 
 #include <algorithm>
-#include <format>
 #include <utility>
 
 namespace kirari::gpu::vk {
@@ -13,10 +12,10 @@ constexpr std::uintptr_t kUnknownAccess = 2;
 
 }  // namespace
 
-std::expected<BackendQueue, Refusal> BackendQueue::create(VkContext& context, bool lanes) {
+std::expected<BackendQueue, Refusal> BackendQueue::create(VkContext& context) {
   // Les voies sur les files : l'agrandissement sur la principale (0), l'interpolation sur la
   // deuxième, la mesure sur la troisième ou, à défaut, avec l'agrandissement.
-  const std::size_t files = lanes ? std::min<std::size_t>(context.queue_lanes(), 3) : 1;
+  const std::size_t files = std::min<std::size_t>(context.queue_lanes(), 3);
   std::vector<LaneState> states;
   for (std::size_t lane = 0; lane < kLanes; ++lane) {
     auto timeline = TimelineSemaphore::create(context, 0);
@@ -143,27 +142,6 @@ std::expected<TimelinePoint, Refusal> BackendQueue::joined() {
   keep_mark(current_, op.mark);
   state.pending.clear();
   return last();
-}
-
-BackendQueue::Step BackendQueue::host_step() {
-  LaneState& state = lanes_[kMain];  // la timeline de signal_on_host et de wait_elsewhere
-  const Step step{.wait = state.value, .signal = state.value + 1};
-  ++state.value;
-  return step;
-}
-
-Done BackendQueue::wait_elsewhere(std::uint64_t value, std::chrono::nanoseconds timeout) const {
-  if (value == 0) return {};
-  // La timeline des runtimes, celle que signal_on_host signale (P2.26) : current_ appartient au fil qui
-  // soumet, le lire ici, depuis un autre fil, était une course.
-  const VkSemaphore semaphore = lanes_[kMain].timeline.handle();
-  const VkSemaphoreWaitInfo wait{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
-                                 .semaphoreCount = 1,
-                                 .pSemaphores = &semaphore,
-                                 .pValues = &value};
-  const auto nanoseconds = static_cast<std::uint64_t>(timeout.count() < 0 ? 0 : timeout.count());
-  return context_->observe(context_->fn().vkWaitSemaphores(context_->device(), &wait, nanoseconds),
-                           std::format("vkWaitSemaphores(valeur {}, autre fil)", value));
 }
 
 Done BackendQueue::health() const {
