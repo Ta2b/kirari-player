@@ -1,6 +1,6 @@
 // RIFE fusionné sur le backend Vulkan (kernels/spec/rife_fused.h) : les six petits réseaux du découpage
 // (l'encodeur et les blocs, des convolutions à basse résolution, chacun un NetEngine) reliés par les noyaux
-// de colle GLSL (kernels/glsl/rife_fused_*.comp, portage des noyaux CUDA du backend TensorRT). L'interface
+// de colle GLSL (kernels/glsl/rife_fused_*.comp, portage des noyaux du backend CUDA). L'interface
 // est celle du RIFE entier : une entrée 1 × 11 × H × W (rife_input) et une sortie 1 × 3 × H × W, ou, pour la
 // variante mouvement, le flot 1 × 4 × H × W et le masque 1 × 1 × H × W. Les tampons intermédiaires (encodage,
 // X_k et Y_k) vivent dans un tampon du moteur, rangé par rife_fused_layout. Ce qui travaille en pleine

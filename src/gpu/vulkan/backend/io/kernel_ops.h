@@ -60,15 +60,13 @@ enum class OpCode : std::uint64_t {
   FrameStats = 51,
   ReadRing = 52,
   Deband = 53,
-  TensorPeak = 54,
   GmfssFrames = 55,
   GmfssSplats = 56,
 };
-constexpr std::array kOpCodes{
-    OpCode::Resample,  OpCode::RifeCrop,    OpCode::Warp,         OpCode::Ingest,
-    OpCode::RifeInput, OpCode::ScoresStart, OpCode::FlowMaxStart, OpCode::RifeTime,
-    OpCode::RifePair,  OpCode::WriteRing,   OpCode::FrameStats,   OpCode::ReadRing,
-    OpCode::Deband,    OpCode::TensorPeak,  OpCode::GmfssFrames,  OpCode::GmfssSplats};
+constexpr std::array kOpCodes{OpCode::Resample,  OpCode::RifeCrop,    OpCode::Warp,         OpCode::Ingest,
+                              OpCode::RifeInput, OpCode::ScoresStart, OpCode::FlowMaxStart, OpCode::RifeTime,
+                              OpCode::RifePair,  OpCode::WriteRing,   OpCode::FrameStats,   OpCode::ReadRing,
+                              OpCode::Deband,    OpCode::GmfssFrames, OpCode::GmfssSplats};
 static_assert(
     [] {
       for (std::size_t i = 0; i < kOpCodes.size(); ++i)
@@ -134,11 +132,6 @@ class VulkanKernelOps final : public KernelOps {
   std::expected<void, Refusal> deband(const Tensor& rgb) override;
   // ingest() débande en une passe quand IngestSpec::deband est posé (même résultat que deband()).
   bool debands_on_ingest() const override { return true; }
-  // Hors de KernelOps, pour la calibration d'un réseau quantifié : le plus grand |valeur| de
-  // la fenêtre area de chaque tenseur de tensors (1 × C × H × W), cumulé dans le mot k de result (motifs de
-  // float, atomicMax), sans remise à zéro.
-  std::expected<void, Refusal> tensor_peaks(std::span<const Tensor> tensors, const kernels::Window& area,
-                                            const BufferView& result);
   std::expected<void, Refusal> rife_input(const Tensor& a, const Tensor& b, float t,
                                           const Tensor& input) override;
   std::expected<void, Refusal> rife_time(const Tensor& input, float t) override;
@@ -173,7 +166,6 @@ class VulkanKernelOps final : public KernelOps {
   std::optional<DeviceMemory> device_memory() override;
 
   std::size_t recordings() const { return recordings_.size(); }
-  std::size_t retained_frames() const { return retained_.size(); }
   std::size_t uploads_pending() const;   // copies d'images hôte en file ou en cours sur le fil d'envoi
   std::uint64_t uploads_queued() const;  // copies d'images hôte mises en file, depuis le début
   std::size_t plane_views() const { return plane_views_.size(); }  // images décodées lues en place
@@ -282,7 +274,7 @@ class VulkanKernelOps final : public KernelOps {
   void forget_destroyed();
   // Détruit une vue après l'avoir notée au journal des destructions (C45-03).
   void destroy_view(VkImageView view);
-  // stage : le nom de l'étape au profil GPU (gpu_profile), le même que sous TensorRT quand il y en a un.
+  // stage : le nom de l'étape au profil GPU (gpu_profile), le même que sous CUDA quand il y en a un.
   std::expected<void, Refusal> submit(std::string_view stage, Recording& recording,
                                       std::span<const TimelinePoint> waits = {},
                                       std::span<const TimelinePoint> signals = {});

@@ -1,5 +1,5 @@
 // Le profil GPU de la lecture sous Vulkan (sched/stage_clock.h, KernelOps::gpu_profile) : chaque étape de la
-// chaîne et chaque moteur mesurés aux noms de TensorRT, sans rien changer à ce que la file signale ni à
+// chaîne et chaque moteur mesurés aux noms du backend CUDA, sans rien changer à ce que la file signale ni à
 // l'image.
 #include "gpu/vulkan/backend/sched/stage_clock.h"
 
@@ -55,7 +55,7 @@ void check_measured(const GpuStageSummary& s, std::size_t count) {
 
 }  // namespace
 
-TEST_CASE("Profil GPU : les noyaux de la chaîne, aux noms de TensorRT", "[vk_backend][stage_clock]") {
+TEST_CASE("Profil GPU : les noyaux de la chaîne, aux noms du backend CUDA", "[vk_backend][stage_clock]") {
   TempDir dir("profil");
   auto backend = make_backend(dir.path());
   auto& ops = static_cast<vk::VulkanKernelOps&>(*backend->kernels());
