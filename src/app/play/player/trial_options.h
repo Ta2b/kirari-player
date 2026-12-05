@@ -33,6 +33,7 @@ inline constexpr TrialOption kTrialOptions[]{
     // TemporalFix : sa migration ouvre la série (ADR 0017, étape 3).
     // SPAN.
     {"--span-b-ahead",           Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
+    {"--span-early",             Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
     {"--no-span-reuse",          Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--no-span-tiles",          Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--span-tiles-check",       Trial::Outil,   "",           "docs/moteurs.md"},

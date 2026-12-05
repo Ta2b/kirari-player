@@ -165,6 +165,10 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     const std::scoped_lock lock(mutex_);
     lane_ = lane;
   }
+  gpu::Lane lane() const {  // la voie des appels suivants
+    const std::scoped_lock lock(mutex_);
+    return lane_;
+  }
   std::expected<void, Refusal> enqueue(gpu::Engine& engine, std::span<const gpu::Tensor> inputs,
                                        std::span<gpu::Tensor> outputs) override;
   // Note « enqueue_ring » puis le chemin commun (enqueue et write_ring, chacun dans le journal).
