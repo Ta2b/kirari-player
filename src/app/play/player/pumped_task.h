@@ -1,4 +1,4 @@
-// Un travail long du thread de la fenêtre (chargement de TensorRT, nvidia-smi) passé sur un thread, la
+// Un travail long du thread de la fenêtre (chargement d'un backend, nvidia-smi) passé sur un thread, la
 // fenêtre pompée pendant l'attente (P2.12) : Windows ne la marque pas « Ne répond pas » au bout de cinq
 // secondes. Les événements restent dans la file de SDL, lus ensuite par la boucle qui les attend.
 #pragma once
@@ -84,7 +84,7 @@ bool window_close_requested();
 inline constexpr std::string_view kWindowClosedKey = "window.closed";
 
 // C30-01 : la fenêtre fermée pendant un travail sans délai (run_pumped). Ce travail lit des objets de son
-// appelant (backend TensorRT, artefact, chemins) : il n'est pas laissé à son sort. Les fenêtres se cachent
+// appelant (backend, artefact, chemins) : il n'est pas laissé à son sort. Les fenêtres se cachent
 // (la croix répond tout de suite), puis l'attente continue, pompée, jusqu'à ce que finished soit vrai. Un
 // travail qui ne rend jamais la main (cuInit après un TDR) est borné par kCloseWaitLimit : la sortie du
 // processus par exit_stuck, comme une fermeture bloquée sur le GPU.
@@ -231,7 +231,7 @@ std::expected<T, Refusal> run_pumped_until(std::string_view name,
 }  // namespace detail
 
 // Le travail sur un thread, la fenêtre pompée pendant l'attente. Fermer la fenêtre pendant ce temps
-// (chargement de TensorRT, cuInit bloqué après un TDR) cache la fenêtre tout de suite (B30-06) et rend
+// (chargement d'un backend, cuInit bloqué après un TDR) cache la fenêtre tout de suite (B30-06) et rend
 // Cancelled une fois le travail fini (C30-01 : il lit des objets de l'appelant), au plus kCloseWaitLimit.
 template <class T, class Fn>
 std::expected<T, Refusal> run_pumped(std::string_view name, Fn fn) {

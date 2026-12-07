@@ -18,7 +18,7 @@ namespace {
 constexpr std::uint32_t kIn = 0;
 constexpr std::uint32_t kOut = 1;
 // Le numéro de slot que le backend voit pour ces deux images. Elles portent la génération du ring de
-// l'écran, et le backend TensorRT reconnaît un slot importé à son seul numéro dans la génération
+// l'écran, et le backend CUDA reconnaît un slot importé à son seul numéro dans la génération
 // (CudaBackend::slot) : avec 0 et 1, il écrirait dans les slots 0 et 1 de l'écran et attendrait leurs
 // sémaphores, et la lecture se figerait. Les deux derniers numéros (64 au plus) restent hors du ring.
 constexpr std::uint32_t kBackendIndex = 62;
@@ -139,7 +139,7 @@ class PlaceboSourceGrader final : public SourceGrader {
   // Les deux images à la taille des slots du ring de l'écran ; refaites si elle change.
   std::expected<void, Refusal> open(int width, int height) {
     if (!slots_.empty() && slots_[kIn].width == width && slots_[kIn].height == height) return {};
-    // La sortie est la cible de pl_render_image : sans renderable, libplacebo la refuse (rc.13, TensorRT).
+    // La sortie est la cible de pl_render_image : sans renderable, libplacebo la refuse (rc.13).
     auto slots = ring_.create(gpu_, width, height, 2, external_, RingFormat::Rgba16Unorm, true);
     if (!slots) return std::unexpected(std::move(slots.error()));
     ring_generation_ = slots->front().generation;

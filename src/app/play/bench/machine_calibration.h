@@ -46,8 +46,8 @@ namespace kirari::app::play {
 // 4 : une chaîne ne tient qu'avec au plus kMaxLossPerImage de pertes par image visée (B07-02) ; une version
 // 3 a pu retenir une chaîne qui perd une image par seconde.
 // 5 : Vulkan est deux fois plus rapide (noyaux de SPAN, autotuneur, réseaux fusionnés, docs/moteurs.md) ; une
-// mesure Vulkan de version 4 borne la carte trop bas. TensorRT n'a pas changé : sa version 4 reste suivie
-// (kCudaCalibrationVersion).
+// mesure Vulkan de version 4 borne la carte trop bas. Le moteur NVIDIA n'a pas changé : sa version 4 reste
+// suivie (kCudaCalibrationVersion).
 // 6 : SPAN FP16 pour tous les préréglages ; les temps des variantes quantifiées ne bornent pas l'Auto.
 // 7 : RIFE Vulkan entier calculé en float, sans découpage ni warp mouvement.
 inline constexpr int kCalibrationVersion = 7;
@@ -161,7 +161,7 @@ struct MachineCalibration {
   // Les modèles de la chaîne recommandée : ceux du niveau, ou finer_models() quand chosen.finer. Les essais
   // de la famille 3 (finer) ont joué finer_models(), les autres ceux du niveau.
   CalibrationModels models;
-  std::string engine;       // le moteur qui a joué les essais (« tensorrt », « vulkan »…) ; vide : inconnu
+  std::string engine;       // le moteur qui a joué les essais (« cuda », « vulkan ») ; vide : inconnu
   std::string driver;       // le pilote de la carte pendant la mesure ; vide : inconnu
   bool on_battery = false;  // mesurée sur batterie (P3.12) : gardée au tableau, pas suivie par l'Auto
   double display_hz = 0.0;  // la fréquence de l'écran pendant la mesure (C37-08) ; 0 : inconnue

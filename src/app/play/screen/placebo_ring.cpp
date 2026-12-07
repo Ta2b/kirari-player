@@ -22,7 +22,7 @@ namespace {
 
 constexpr VkImageLayout kLayout = VK_IMAGE_LAYOUT_GENERAL;
 
-// Les poignées que le backend TensorRT importe dans CUDA : descripteurs sous Linux, HANDLE NT
+// Les poignées que le backend CUDA importe : descripteurs sous Linux, HANDLE NT
 // sous Windows.
 #ifdef _WIN32
 constexpr HandleKind kExportKind = HandleKind::OpaqueWin32;
@@ -152,7 +152,7 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
   VkSemaphore handover = pl_vulkan_sem_create(gpu, &temp_params);
   if (handover == VK_NULL_HANDLE) return refuse(RefusalCode::VendorCallFailed, "pl_vulkan_sem_create");
 
-  // Exporter la mémoire et les sémaphores ne sert qu'au backend TensorRT (import dans CUDA) ; le
+  // Exporter la mémoire et les sémaphores ne sert qu'au backend CUDA, qui les importe ; le
   // backend Vulkan écrit sur l'appareil même du rendu. Un appareil qui n'exporte pas (lavapipe)
   // garde un ring sans poignées.
   const bool exported =
