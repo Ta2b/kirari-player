@@ -1,9 +1,13 @@
-// La paire de GMFSS coupée pour le FeatureNet et le MetricNet natifs (onnx/gmfss_pair_split.h,
-// onnx/gmfss_pair_native.h) : le manifeste relu et ses refus, la vérification de deux réseaux écrits à la
-// main, et sur la paire exportée quand elle est là (KIRARI_RIFE_MODEL_DIR) : les réseaux lus, la coupe
-// relevée et le flot extrait.
+// La paire de GMFSS pour le FeatureNet et le MetricNet natifs (onnx/gmfss_pair_split.h,
+// onnx/gmfss_pair_native.h) : le manifeste relu et ses refus, sa dérivation, la vérification de deux réseaux
+// écrits à la main, et sur la paire exportée quand elle est là (KIRARI_RIFE_MODEL_DIR) : les réseaux lus.
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -32,15 +36,7 @@ GmfssGridConv conv(int cin, int cout, int stride = 1) {
 }
 
 GmfssPairManifest manifest() {
-  GmfssPairManifest m{.height = 384,
-                      .width = 640,
-                      .pieces = {"pair.onnx", "pair-flow.onnx"},
-                      .sizes = {10, 20},
-                      .digests = {kDigest, kDigest}};
-  m.cut.metric_input = "/metricnet/Concat_output_0";
-  for (int i = 0; i < kGmfssPairFlows; ++i)
-    m.cut.flows[static_cast<std::size_t>(i)] = "/flow_" + std::to_string(i);
-  return m;
+  return {.height = 384, .width = 640, .pieces = {"pair.onnx"}, .sizes = {10}, .digests = {kDigest}};
 }
 
 // Le FeatureNet (l'image, ses trois sorties, puis les tenseurs des blocs) et le MetricNet (l'entrée, la
@@ -69,9 +65,7 @@ TEST_CASE("GMFSS natif : le manifeste de la paire se relit, un manifeste abîmé
   CHECK(parsed->width == 640);
   CHECK(parsed->pieces == m.pieces);
   CHECK(parsed->digests == m.digests);
-  CHECK(parsed->cut.metric_input == m.cut.metric_input);
-  CHECK(parsed->cut.flows == m.cut.flows);
-  CHECK(is_gmfss_pair_manifest("a/b-natif1.gmfsspair"));
+  CHECK(is_gmfss_pair_manifest("a/b-natif2.gmfsspair"));
   CHECK_FALSE(is_gmfss_pair_manifest("a/b.gmfssfused"));
 
   const auto without = [&](std::string_view line) {
@@ -81,11 +75,13 @@ TEST_CASE("GMFSS natif : le manifeste de la paire se relit, un manifeste abîmé
     cut.erase(at, cut.find('\n', at) + 1 - at);
     return cut;
   };
-  CHECK_FALSE(parse_gmfss_pair_manifest(without("flow /flow_5")));          // un flot manque
-  CHECK_FALSE(parse_gmfss_pair_manifest(without("metric ")));               // l'entrée du MetricNet manque
-  CHECK_FALSE(parse_gmfss_pair_manifest(text + "flow /de_trop\n"));         // un flot de trop
-  CHECK_FALSE(parse_gmfss_pair_manifest(text + "inconnu 1\n"));             // champ inconnu
-  CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair-flow.onnx")));  // le flot manque
+  CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx")));     // la paire manque
+  CHECK_FALSE(parse_gmfss_pair_manifest(text + "piece de-trop.onnx\n"));  // un morceau de trop
+  CHECK_FALSE(parse_gmfss_pair_manifest(text + "inconnu 1\n"));           // champ inconnu
+  // La première version, qui nommait un flot pour TensorRT, n'est plus lue : le manifeste se refait.
+  std::string first = text;
+  first.replace(first.find(" 2\n"), 3, " 1\n");
+  CHECK_FALSE(parse_gmfss_pair_manifest(first));
   GmfssPairManifest odd = m;
   odd.width = 630;
   CHECK_FALSE(parse_gmfss_pair_manifest(format_gmfss_pair_manifest(odd)));  // pas un multiple de 32
@@ -125,7 +121,34 @@ TEST_CASE("GMFSS natif : les réseaux de la paire se vérifient, leurs fautes so
   CHECK_FALSE(gmfss_pair_check(wide));
 }
 
-TEST_CASE("GMFSS natif : la paire exportée se lit et se coupe", "[onnx][gmfss]") {
+TEST_CASE("GMFSS natif : le manifeste se dérive à côté de la paire, l'ancien flot s'efface",
+          "[onnx][gmfss]") {
+  const std::filesystem::path dir =
+      std::filesystem::temp_directory_path() / std::format("kirari-gmfss-pair-{}", std::random_device{}());
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path pair = dir / "pair-640x384-0123456789abcdef.onnx";
+  std::ofstream(pair, std::ios::binary) << "poids";
+  const std::filesystem::path old_flow = dir / "pair-640x384-0123456789abcdef-natif1-384x640-aaaa-flow.onnx";
+  std::ofstream(old_flow, std::ios::binary) << "flot";
+  const auto derived = derive_gmfss_pair(pair, 384, 640);
+  REQUIRE(derived);
+  CHECK(derived->parent_path() == dir);
+  CHECK_FALSE(std::filesystem::exists(old_flow));
+  std::ifstream in(*derived);
+  const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  const auto parsed = parse_gmfss_pair_manifest(text);
+  REQUIRE(parsed);
+  CHECK(parsed->pieces == std::vector<std::string>{"pair-640x384-0123456789abcdef.onnx"});
+  CHECK(parsed->sizes == std::vector<std::uint64_t>{5});
+  // Déjà là et intact : gardé tel quel.
+  const auto again = derive_gmfss_pair(pair, 384, 640);
+  REQUIRE(again);
+  CHECK(*again == *derived);
+  CHECK_FALSE(derive_gmfss_pair(pair, 380, 640));  // pas un multiple de 32
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("GMFSS natif : la paire exportée se lit", "[onnx][gmfss]") {
   const std::filesystem::path dir(KIRARI_RIFE_MODEL_DIR);
   const std::filesystem::path pair = dir / "gmfss_fortuna_union_pair.onnx";
   CAPTURE(pair);
@@ -138,13 +161,6 @@ TEST_CASE("GMFSS natif : la paire exportée se lit et se coupe", "[onnx][gmfss]"
   CHECK(nets->features.steps.size() == 6);  // trois blocs de deux convolutions
   CHECK(nets->metric.steps.size() == 5);    // metric_in, trois résiduels, metric_out
   CHECK(nets->features.steps[0].conv.stride == 2);
-  const auto cut = gmfss_pair_cut(*bytes);
-  REQUIRE(cut);
-  CHECK_FALSE(cut->metric_input.empty());
-  for (const std::string& flow : cut->flows) CHECK_FALSE(flow.empty());
-  const auto flow = gmfss_flow_piece(*bytes, *cut, 96, 128);
-  REQUIRE(flow);
-  CHECK(flow->size() < bytes->size());  // ni le FeatureNet ni le MetricNet
 }
 
 }  // namespace kirari::onnx

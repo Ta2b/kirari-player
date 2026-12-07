@@ -443,6 +443,24 @@ TEST_CASE("la recherche descend SPAN + RIFE jusqu'au palier où RIFE tourne vrai
     if (trial.chain.rife && trial.chain.height > 480) CHECK_FALSE(trial.holds);
 }
 
+TEST_CASE("la recherche : un essai joué sur un autre moteur que le premier ne tient pas",
+          "[calibration-machine]") {
+  // Tout tient, mais SPAN + RIFE tombe sur Vulkan (le verdict refuse CUDA) : ces essais ne comptent pas, et
+  // le moteur noté reste celui du premier.
+  const TrialPlayer play = [](const ChainCandidate& chain, int,
+                              bool) -> std::expected<BenchReading, kirari::Refusal> {
+    BenchReading reading = reading_at(chain.rife ? 47.9 : 24.0);
+    if (chain.rife) reading.engine = "vulkan";
+    return reading;
+  };
+  const auto trials = run_calibration_trials(play, std::stop_token{}, {});
+  REQUIRE(trials);
+  CHECK(trials->engine == "cuda");
+  for (const CandidateTrial& trial : trials->tried)
+    if (trial.chain.rife) CHECK_FALSE(trial.holds);
+  CHECK_FALSE(best_candidate(trials->tried).rife);
+}
+
 TEST_CASE("la recherche : arrêt demandé, premier essai vide, délai dépassé rejoué (A07-11)",
           "[calibration-machine]") {
   std::stop_source stop;

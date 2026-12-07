@@ -500,13 +500,22 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
       ++index;
       continue;
     }
+    // Un essai joué sur un autre moteur que le premier (un verdict qui renvoie la chaîne de CUDA sur Vulkan)
+    // ne dit rien de la machine que les autres ont mesurée : il ne tient pas.
+    if (reading && !out.tried.empty() && reading->engine != out.engine) {
+      log->warn("calibration de la machine : {} joué sur {} au lieu de {}, écarté", describe(*chain),
+                reading->engine, out.engine);
+      reading = std::unexpected(Refusal{RefusalCode::DecodeFailed, "autre moteur"});
+    }
     if (!reading && out.tried.empty()) return std::unexpected(std::move(reading.error()));
     CandidateTrial trial{.chain = *chain,
                          .target_fps = trial_target_fps(*chain, reading ? reading->run.period_us : 0)};
     if (reading) {
-      out.gpu = reading->gpu;
-      out.driver = reading->driver;
-      out.engine = reading->engine;
+      if (out.tried.empty()) {  // la carte, le pilote et le moteur du premier essai, que les autres gardent
+        out.gpu = reading->gpu;
+        out.driver = reading->driver;
+        out.engine = reading->engine;
+      }
       trial.holds = trial_holds(*chain, *reading, trial.target_fps);
       trial.lost_per_image = loss_per_image(*reading, trial.target_fps);
       const auto presents = std::max<std::int64_t>(reading->run.presents, 1);
