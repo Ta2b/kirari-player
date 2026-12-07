@@ -17,6 +17,7 @@
 
 #include "backend_fixture.h"
 #include "core/utf8_path.h"
+#include "onnx/onnx_cache.h"
 #include "onnx/onnx_frames.h"
 #include "onnx/sha256.h"
 #include "onnx/tfix_split.h"

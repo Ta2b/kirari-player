@@ -59,6 +59,11 @@ struct Params {
   int y0 = 0, y1 = 0;
   // Pas d'un pixel des sources et de out en demi-flottants ; 0 : Cin et Cout.
   int in_ld = 0, out_ld = 0;
+  // Sommes f16 : mot mis à 1 quand une somme a débordé (bornée de même, sums) ; nul : rien n'est noté.
+  // Aucun appelant ne le pose depuis le retrait du FP8, mais sans cette écriture ptxas 13.5 choisit
+  // 80 registres et déborde de 12 octets sur sm_120 (conv_1, poids partagés) : le retirer demande une
+  // mesure sur RTX 50. Gardé, le code machine reste celui d'avant sur les quatre architectures.
+  int* overflow = nullptr;
   RingSurface surface{};  // kPixel : emplacement de l'anneau, object 0 : aucun
   int surf_w = 0, surf_h = 0;
   // Tuiles qui bougent (kernels/spec/span_tiles.h) : un bit par tuile kTH × kTW de la grille du lancement,
@@ -597,6 +602,9 @@ __device__ __forceinline__ void finish(const Frag<A> (&acc)[kMF][Cout / 8], __ha
     if constexpr (PackedNoStatus) static_assert(A == Acc::kF16 && M == Mode::kPlain);
     plain<Cout, Relu, A, PackedNoStatus>(acc, s, p.bias, warp, lane, hit);
   }
+  // Rare : plusieurs fils écrivent la même valeur, sans atomique.
+  if constexpr (A == Acc::kF16)
+    if (hit && p.overflow != nullptr) *reinterpret_cast<volatile int*>(p.overflow) = 1;
   __syncthreads();
   if constexpr (M == Mode::kPixel)
     store_pixel(s, p, ty0, tx0);
