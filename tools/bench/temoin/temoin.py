@@ -9,6 +9,11 @@ exportée par les deux modules ; RIFE et DistilDRBA se jugent au bit (framemd5),
   temoin.py --lecteur build/…/src/app/kirari --avant avant.so --apres apres.so \\
             --donnees <dossier de réglages> --clip clip.mkv [--sortie dossier] [--interp rife,drba,gmfss]
 
+Chaque export doit avoir tourné sur le moteur attendu (--moteur, cuda par défaut) : sinon, si le verdict des noyaux
+envoie la chaîne sur Vulkan, les deux exports sont Vulkan et « identiques au bit » ne prouve rien. Le journal du
+lancement doit nommer ce moteur dans la ligne « export : » (le SPAN de la chaîne, « · cuda · », ou DistilDRBA
+« Direct CUDA ») et ne pas dire « la chaîne passe sur » : la chaîne des réglages garde donc SPAN, ou DistilDRBA direct.
+
 Le dossier de réglages est recopié pour chaque lancement (play.toml, settings.toml : la chaîne voulue). Le
 verdict du RIFE natif est gardé par identité de code (verdict/rife_native_verdict.h) : un changement qui ne
 touche pas le code de RIFE le reprend tel quel. Les lancements se sérialisent sur le verrou du banc GPU
@@ -23,6 +28,20 @@ import sys
 import tempfile
 
 
+def moteur_refuse(journal, moteur):
+    """La raison pour laquelle ce journal ne prouve pas un export sur le moteur voulu, ou None."""
+    if "verdict des noyaux : la chaîne passe sur" in journal:
+        return "le verdict des noyaux a envoyé la chaîne sur Vulkan"
+    lignes = [l for l in journal.splitlines() if "export : " in l and " ; " in l]
+    if not lignes:
+        return "aucune ligne « export : » au journal"
+    # « Direct CUDA » passe par i18n::tr : le journal le porte dans la langue de l'interface.
+    nommes = [f" · {moteur} · "] + ([" · Direct CUDA", " · CUDA direct"] if moteur == "cuda" else [])
+    if not any(n in l for l in lignes for n in nommes):
+        return f"la chaîne exportée ne nomme pas le moteur {moteur} : {lignes[0].split(' ; ')[-1]}"
+    return None
+
+
 def export(args, module, interp, out_dir, tag):
     data = os.path.join(out_dir, f"donnees-{tag}")
     shutil.rmtree(data, ignore_errors=True)
@@ -35,6 +54,13 @@ def export(args, module, interp, out_dir, tag):
         subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=False)
     if not os.path.exists(mkv):
         sys.exit(f"{tag} : pas d'export (voir {tag}.log)")
+    journal_path = os.path.join(data, "kirari.log")
+    if not os.path.exists(journal_path):
+        journal_path = os.path.join(out_dir, f"{tag}.log")
+    with open(journal_path, encoding="utf-8", errors="replace") as f:
+        refus = moteur_refuse(f.read(), args.moteur)
+    if refus:
+        sys.exit(f"{tag} : {refus} (voir {journal_path})")
     return mkv
 
 
@@ -61,6 +87,7 @@ def main():
     p.add_argument("--clip", required=True)
     p.add_argument("--sortie", default=None)
     p.add_argument("--interp", default="rife,drba,gmfss")
+    p.add_argument("--moteur", default="cuda", help="le moteur que chaque export doit nommer au journal")
     p.add_argument("--verrou", default=os.path.expanduser("~/kirari-reports/gpu-bench.lock"))
     args = p.parse_args()
     lecteur_dir = os.path.dirname(os.path.realpath(args.lecteur))
