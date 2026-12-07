@@ -55,7 +55,7 @@ struct Playing {
   std::optional<Session> session;
 
   Playing() {
-    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
     REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
     auto opened =
         Pipeline::open(PipelineConfig{.file = clip(), .decoder = {.attempts = {media::HwApi::Software}}},
@@ -120,7 +120,7 @@ TEST_CASE("Sous-titres externes : en concurrence avec le conteneur, à leur lang
   const std::filesystem::path video = clip();
   const std::filesystem::path srt = video.parent_path() / "app-pipeline.eng.srt";
   std::ofstream(srt) << "1\n00:00:00,000 --> 00:00:01,000\nHello\n";
-  SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+  SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
   REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
   {
     // L'anglais voulu : le fichier .eng.srt passe devant la piste française du conteneur.
@@ -139,7 +139,7 @@ TEST_CASE("Sous-titres externes : en concurrence avec le conteneur, à leur lang
 // A13-01 : un index externe gardé d'une autre ouverture (fichier glissé d'ailleurs, épisode
 // précédent) n'existe plus ici ; l'ouverture l'oublie au lieu de déréférencer une piste absente.
 TEST_CASE("Sous-titres externes : un index gardé qui n'existe plus est oublié (A13-01)", "[app][pipeline]") {
-  SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+  SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
   REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
   {
     auto opened =

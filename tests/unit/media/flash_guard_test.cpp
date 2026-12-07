@@ -61,9 +61,27 @@ TEST_CASE("flashs : un quart de l'écran suffit, moins ne compte pas (A42-08)", 
   CHECK(first_limit(quarter, 4, 20.0F, 60.0F, 4.0));
   FlashGuard less;
   CHECK_FALSE(first_limit(less, 3, 20.0F, 60.0F, 4.0));
-  // L'image la plus sombre au-dessus de 160 cd/m² : pas un flash.
+}
+
+TEST_CASE("flashs : au-dessus de 160 cd/m², le contraste de Michelson (BT.1702-3)", "[flash_guard]") {
+  using kirari::media::flash_step;
+  // Les deux règles se rejoignent à 160 : 160 → 180 est un contraste de 1/17 (note 6), et 20 cd/m².
+  CHECK(flash_step(159.0, 179.0));
+  CHECK_FALSE(flash_step(159.0, 178.0));
+  CHECK(flash_step(160.0, 180.0));
+  CHECK_FALSE(flash_step(160.0, 179.0));
+  CHECK(flash_step(1000.0, 1125.0));  // 125 / 2125 = 1/17
+  CHECK_FALSE(flash_step(1000.0, 1120.0));
+  // 170 ↔ 200 cd/m² : Michelson 0,081, un flash en HDR.
   FlashGuard bright;
-  CHECK_FALSE(first_limit(bright, 16, 170.0F, 200.0F, 6.0));
+  CHECK(first_limit(bright, 16, 170.0F, 200.0F, 6.0));
+  FlashGuard faint;
+  CHECK_FALSE(first_limit(faint, 16, 170.0F, 180.0F, 6.0));
+  // Une source de 50 ↔ 100 cd/m² que le grade porte à 170 ↔ 340 : le flash reste vu (le défaut d'avant :
+  // les deux images au-dessus de 160 cd/m², plus rien ne comptait).
+  FlashGuard graded;
+  graded.set_gain(3.4);
+  CHECK(first_limit(graded, 16, 50.0F, 100.0F, 6.0));
 }
 
 TEST_CASE("flashs : la lumière jugée est celle que le grade montre", "[flash_guard]") {

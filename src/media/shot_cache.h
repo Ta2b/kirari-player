@@ -30,7 +30,7 @@ struct CachedShots {
 // à chaque changement qui donnerait d'autres plans ; un fichier d'une autre version se refait, comme celui
 // d'un autre chemin de décodage (`variant` : 0 logiciel, 1 NVDEC réduit, qui ne mesurent pas la même image ;
 // app/play/live/chain_shots.cpp y ajoute le gain des flashs et la recherche des visages).
-inline constexpr std::uint32_t kShotAnalysis = 7;
+inline constexpr std::uint32_t kShotAnalysis = 8;   // 8 : flashs HDR au contraste de Michelson
 inline constexpr std::size_t kShotCacheKeep = 400;  // fichiers gardés
 
 // Écrit les plans sous dir (créé au besoin), par un fichier temporaire renommé ; faux si l'écriture

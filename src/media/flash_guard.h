@@ -1,16 +1,19 @@
-// Détection des flashs selon la recommandation UIT-R BT.1702-2 (P3.51) : un flash est une paire de variations
-// opposées de luminance d'au moins 20 cd/m² sur un quart de l'écran au moins, l'image la plus sombre sous
-// 160 cd/m². Plus de trois flashs dans une seconde rendent la séquence dangereuse pour les personnes
-// photosensibles.
+// Détection des flashs selon la recommandation UIT-R BT.1702-3 (P3.51) : un flash est une paire de variations
+// opposées de luminance sur un quart de l'écran au moins. L'image la plus sombre sous 160 cd/m², la variation
+// compte à 20 cd/m² ; à 160 cd/m² ou plus (le HDR), à un contraste de Michelson (haut − bas) / (haut + bas)
+// d'au moins 1/17, le seuil où les deux règles se rejoignent (Annexe 1, Guideline 1 et note 6 ; « 1/17 or
+// more » à l'Annexe 2). Plus de trois flashs dans une seconde rendent la séquence dangereuse pour les
+// personnes photosensibles.
 //
 // Le lecteur juge les seize zones de l'analyse (la grille 4 × 4 de FrameStats), chacune en cd/m² : une
 // variation compte quand quatre zones au moins (le quart de l'écran) tournent dans le même sens à 150 ms
 // près (A42-08 : la moyenne de toute l'image manquerait un quart d'écran passant de 20 à 60 cd/m²). Les
 // luminances sont celles de la source multipliées par `gain` : le grade HDR éclaircit, et la recommandation
-// parle de ce que l'écran montre.
+// parle de ce que l'écran montre. Sans la règle de Michelson, un grade qui porte les deux images au-dessus de
+// 160 cd/m² ferait disparaître les flashs qu'il amplifie.
 //
 // Le plafond que le lecteur pose alors (250 nits) retire l'amplification du grade ; il ne rend pas sûre une
-// source déjà dangereuse.
+// source déjà dangereuse. Il ne joue que sur la sortie PQ (chain_hdr.cpp), où la règle de Michelson vaut.
 #pragma once
 
 #include <algorithm>
@@ -31,6 +34,13 @@ inline constexpr std::int64_t kFlashHoldUs = 1'000'000;
 inline constexpr std::size_t kFlashZones = 16;
 inline constexpr int kFlashQuarter = 4;                    // zones : le quart de l'écran
 inline constexpr std::int64_t kFlashTogetherUs = 150'000;  // des zones qui tournent ensemble
+inline constexpr double kFlashMichelson = 1.0 / 17.0;      // au-dessus de kFlashDarkNits
+
+// Vrai si passer de dark à bright (cd/m²) est la moitié d'un flash, selon la luminance de l'image sombre.
+constexpr bool flash_step(double dark, double bright) {
+  if (dark < kFlashDarkNits) return bright - dark >= kFlashStepNits;
+  return bright - dark >= kFlashMichelson * (bright + dark);
+}
 
 class FlashGuard {
  public:
@@ -50,13 +60,13 @@ class FlashGuard {
         zone = Zone{.low = nits, .high = nits};
         continue;
       }
-      // Suit l'extrême du sens courant ; une variation opposée d'au moins kFlashStepNits fait tourner la
-      // zone. Au départ le sens est inconnu : la première variation compte, montée ou descente (A42-17).
+      // Suit l'extrême du sens courant ; une variation opposée qui fait flash_step fait tourner la zone. Au
+      // départ le sens est inconnu : la première variation compte, montée ou descente (A42-17).
       if (zone.turned >= 0) zone.high = std::max(zone.high, nits);
       if (zone.turned <= 0) zone.low = std::min(zone.low, nits);
-      if (zone.turned >= 0 && zone.high - nits >= kFlashStepNits && nits < kFlashDarkNits) {
+      if (zone.turned >= 0 && flash_step(nits, zone.high)) {
         zone = Zone{.low = nits, .high = nits, .at_us = pts_us, .turned = -1};
-      } else if (zone.turned <= 0 && nits - zone.low >= kFlashStepNits && zone.low < kFlashDarkNits) {
+      } else if (zone.turned <= 0 && flash_step(zone.low, nits)) {
         zone = Zone{.low = nits, .high = nits, .at_us = pts_us, .turned = 1};
       }
       if (zone.turned != 0 && pts_us - zone.at_us <= kFlashTogetherUs) ++(zone.turned > 0 ? ups : downs);
