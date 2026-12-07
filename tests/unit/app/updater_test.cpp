@@ -304,6 +304,57 @@ TEST_CASE("mises à jour : une release sans manifeste n'est jamais lue « à jou
   CHECK_FALSE(state.last_error.empty());
 }
 
+TEST_CASE("mises à jour : une réponse purge les clés révoquées que ce binaire ne compile pas (C26-05)",
+          "[updater]") {
+  const UpdateFetch missing = [](std::string_view, const fs::path&, int,
+                                 const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    return std::unexpected(curl_failure(22, 404));
+  };
+  const std::vector<std::string> compiled = update_public_keys({});
+  REQUIRE_FALSE(compiled.empty());
+  const std::string unknown(64, '1');
+  UpdateState state{.revoked_keys = {unknown, compiled.back()}};
+  REQUIRE_FALSE(run_update_check(state, std::stop_token{}, missing, 5000));
+  CHECK(state.revoked_keys == std::vector<std::string>{compiled.back()});
+}
+
+TEST_CASE("mises à jour : les clés révoquées s'ajoutent sans doublon, seize au plus", "[updater]") {
+  std::vector<std::string> kept{"a"};
+  std::vector<std::string> fresh{"a"};
+  for (int i = 0; i < 20; ++i) fresh.push_back(std::format("k{}", i));
+  keep_revoked_keys(kept, fresh);
+  REQUIRE(kept.size() == 16);
+  CHECK(kept[0] == "a");
+  CHECK(kept[1] == "k0");
+  CHECK(kept.back() == "k14");
+}
+
+TEST_CASE("mises à jour : un update.toml illisible fait sauter la vérification (C36-03)", "[updater]") {
+  const fs::path dir = fs::temp_directory_path() / "kirari-update-due-unreadable";
+  fs::remove_all(dir);
+  const fs::path file = dir / "update.toml";
+  fs::create_directories(file);  // présent, illisible
+  int calls = 0;
+  const UpdateFetch counted = [&calls](std::string_view, const fs::path&, int,
+                                       const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    ++calls;
+    return std::unexpected(curl_failure(22, 404));
+  };
+  check_updates_if_due(file, UpdateMode::Notify, UpdateFrequency::Launch, true, 5000, std::stop_token{},
+                       counted);
+  CHECK(calls == 0);
+  CHECK(fs::is_directory(file));
+  // Lisible (absent : l'état neuf), la vérification due part ; may_check faux la retient.
+  fs::remove_all(file);
+  check_updates_if_due(file, UpdateMode::Notify, UpdateFrequency::Launch, false, 5000, std::stop_token{},
+                       counted);
+  CHECK(calls == 0);
+  check_updates_if_due(file, UpdateMode::Notify, UpdateFrequency::Launch, true, 5000, std::stop_token{},
+                       counted);
+  CHECK(calls > 0);
+  fs::remove_all(dir);
+}
+
 TEST_CASE("mises à jour : sans réseau, seule la tentative est notée", "[updater]") {
   const UpdateFetch offline = [](std::string_view, const fs::path&, int,
                                  const std::stop_token&) -> std::expected<void, kirari::Refusal> {

@@ -141,6 +141,10 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
                                                      const std::vector<std::string>& keys,
                                                      std::string_view installed);
 
+// Les clés qu'un manifeste vérifié révoque, ajoutées à kept sans doublon et jusqu'à 16 en tout : un manifeste
+// démesuré ne fait pas grossir update.toml sans fin.
+void keep_revoked_keys(std::vector<std::string>& kept, std::vector<std::string> fresh);
+
 // La vérification en arrière-plan : met à jour state (tentative, dernière réponse, version vue, clés
 // révoquées). Rend le message. À lancer hors de la lecture.
 std::expected<std::string, Refusal> run_update_check(UpdateState& state, const std::stop_token& stop,
