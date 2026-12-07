@@ -245,7 +245,7 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
   // Le grade chargé est celui du PQ ou du SDR : sur une autre cible (instantané SDR d'une sortie
   // HDR10), il est sauté.
   const bool graded_now = grade.has_value() && graded(target.color) && !frame_graded;
-  // La case Débandage décide sur tous les moteurs (P3.56) : une image déjà débandée avant SPAN (TensorRT) ne
+  // La case Débandage décide sur tous les moteurs (P3.56) : une image déjà débandée avant SPAN (CUDA) ne
   // l'est pas deux fois ; sinon libplacebo débande ici. Sous le grade, son grain fabriquerait du bruit dans
   // les aplats sombres que le grade étire (écart-type 16x16 de 1,0 contre 0,0) : il y débande sans grain.
   static const pl_deband_params kQuietDeband = [] {

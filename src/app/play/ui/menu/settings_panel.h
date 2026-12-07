@@ -39,13 +39,6 @@ struct SubtitleSyncNote;  // settings_languages.h
 struct ListsNote;         // settings_online.h
 class ListTracker;        // list_tracker.h
 
-// Un moteur du cache, pour Vidéo > Général > Avancé.
-struct EngineBadge {
-  std::string name;    // « SPAN · HD V3.1 Sharp1 Performance »
-  std::string detail;  // « entrée 1280x720 · construit en 60 s »
-  bool loaded = false;
-};
-
 // Ce que le panneau propose, fixé par le lecteur.
 struct SettingsChoices {
   std::filesystem::path luts_dir;   // les .cube de l'utilisateur (look_catalog.h)
@@ -77,10 +70,9 @@ struct SettingsChoices {
   std::string default_rife_model;        // celui qu'un nom vide désigne
   std::string rife_folder;               // le dossier des modèles RIFE (et de DistilDRBA)
   std::function<void(SettingsChoices&, const PlaySettings&)> refresh_motion_models;
-  bool tensor_cores = false;  // une NVIDIA RTX (GpuFacts) : les conseils de card_advice.h
-  bool hdr_output = true;     // l'écran reçoit du PQ (sinon ni HDR natif ni grade)
-  int auto_peak = 0;          // pic automatique de l'écran, en nits
-  std::vector<EngineBadge> engines;
+  bool tensor_cores = false;                    // une NVIDIA RTX (GpuFacts) : les conseils de card_advice.h
+  bool hdr_output = true;                       // l'écran reçoit du PQ (sinon ni HDR natif ni grade)
+  int auto_peak = 0;                            // pic automatique de l'écran, en nits
   std::vector<core::EngineId> switchable;       // moteurs de SPAN et RIFE installés (engine_switch.h)
   std::optional<core::EngineId> engine_in_use;  // celui de la bibliothèque chargée
   std::string engine_note;                      // le moteur préféré a refusé ce GPU : pourquoi

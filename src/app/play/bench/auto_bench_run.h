@@ -47,7 +47,7 @@ struct BenchPlan {
   // niveau dont les moteurs sont longs à construire est dit « non testé », il ne gèle pas l'évaluation.
   std::chrono::seconds first_allowance{20 * 60};
   std::chrono::seconds build_allowance{4 * 60};
-  // Une hauteur explorée demande un moteur de plus sous TensorRT (un par forme) : l'exploration a le délai
+  // Une hauteur explorée demande un moteur de plus (un par forme) : l'exploration a le délai
   // d'une construction, sinon elle est tuée avant la fin et ne garde jamais rien (B07-07).
   std::chrono::seconds explore_allowance{4 * 60};
   BenchProgress* shown = nullptr;  // l'avancement montré à l'utilisateur (étapes, barre)

@@ -438,7 +438,7 @@ CalibrationUse calibration_use(const MachineCalibration& calibration, const Cali
   if (calibration.display_hz > 0.0 && host.display_hz > 0.0 &&
       std::abs(calibration.display_hz - host.display_hz) > 0.05 * host.display_hz)
     return CalibrationUse::OtherMachine;
-  // Les bornes de Vulkan sous TensorRT brident la carte, celles de TensorRT sous Vulkan la débordent
+  // Les bornes de Vulkan sous CUDA brident la carte, celles de CUDA sous Vulkan la débordent
   // (A25-02, A07-05).
   if ((calibration.engine == "cuda") != host.on_cuda) return CalibrationUse::OtherEngine;
   return CalibrationUse::Followed;

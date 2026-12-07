@@ -21,9 +21,5 @@ std::string_view tier_label(Tier tier);
 std::string_view tier_summary(Tier tier);
 // « ×3 », « ×1,5 ».
 std::string factor_text(Factor factor);
-// Pourquoi l'Auto (core/free_grid.h) ne peut pas tourner : il lui faut un moteur qui calcule à un instant
-// libre (pas le moteur Apple). Vide : il le peut ; sinon l'interpolation reste à ×1. Un écran de fréquence
-// inconnue ne l'empêche pas : 60 Hz y sont supposés (player_run.cpp).
-std::string free_refusal(MotionEngine engine);
 
 }  // namespace kirari::app::play

@@ -43,7 +43,7 @@ class BackendLibrary {
   };
   using Instance = std::unique_ptr<gpu::Backend, Destroy>;
 
-  // Le premier backend de candidates qui accepte l'appareil de rendu de init : TensorRT sur une
+  // Le premier backend de candidates qui accepte l'appareil de rendu de init : CUDA sur une
   // carte NVIDIA, Vulkan ailleurs (AMD, Intel). Chaque candidat est ouvert puis essayé par une
   // instance aussitôt détruite ; un candidat absent, d'une autre ABI ou qui refuse l'appareil
   // laisse sa place au suivant. Refus : LibraryUnavailable, avec la raison de chaque candidat.
@@ -51,7 +51,7 @@ class BackendLibrary {
       std::span<const std::filesystem::path> candidates, const gpu::BackendInit& init);
 
   // Garde library ouverte jusqu'au prochain choose (P2.12) : open du même fichier, inchangé, la rend au lieu
-  // de recharger TensorRT (plusieurs secondes sous Windows) entre la vérification de version et le choix.
+  // de recharger le backend (plusieurs secondes sous Windows) entre la vérification de version et le choix.
   static void keep_open(std::shared_ptr<BackendLibrary> library);
 
   // Une instance de plus, pour un seul thread. Refus : celui du backend.

@@ -136,7 +136,7 @@ Partent du dépôt :
 | « Always use native CUDA » | `settings_engines.cpp:161` ; clé `video.always_native_cuda` | retirés |
 | « Install folder » | `settings_engines.cpp:73` ; clé `video.engines_dir` | retirés |
 | « Install more engines… », écran des moteurs | `settings_engines.cpp:172`, `ui/engine_screen.cpp` | retirés |
-| « Built engines » et « No engine built yet. » | `settings_engines.cpp:184` | retirés, sauf s'ils listent aussi les plans Vulkan (à vérifier) |
+| « Built engines » et « No engine built yet. » | `settings_engines.cpp:184` | retirés : la liste ne lisait que les journaux de trtexec (`*.build.log`), jamais les plans Vulkan |
 | barre et écran de construction (« Building a compute engine… », « Serializing the engine », « Engine built », « Waiting for another build of this engine », « Engine build cancelled… ») | `engine_build`, `ui/build_history`, écran de chargement | retirés |
 | messages d'installation (« TensorRT is not installed… », « TensorRT needs the NVIDIA driver… », « downloading the engine archive ») | `ui/`, `engines/` | retirés ou réécrits pour CUDA |
 | « · Direct CUDA » dans la chaîne affichée | `chain_setup.cpp:75` | retiré (seul mode) |
