@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -150,4 +151,62 @@ TEST_CASE("at_instant : flot et masque lus tels quels à tout instant", "[warp][
   const auto faded = ref::warp_blend_at(white, black, still, 0.3F);
   REQUIRE(faded);
   CHECK_THAT(faded->planes[0].at(8, 4), WithinAbs(0.7, 1e-5));
+}
+TEST_CASE("mouvement d'ensemble : sur un flot nul, l'image vraie de l'instant", "[warp][pan]") {
+  // Comparer à un flot exact ne suffit pas : lui aussi est remplacé par g, et un g faux (signe, instant,
+  // axes) passe des deux côtés. Ici la vérité : la texture décalée de t D. D sous le pixel (le fondu agit),
+  // puis d'un pixel et demi (le flot seul) ; grille du mouvement pleine, puis à 32 × 16 pour une image 64 ×
+  // 48 (pas 2 et 3 : des axes échangés se voient). L'écart permis couvre l'échantillonnage bilinéaire (3e-3
+  // à 7,6e-3 mesurés) ; un g faux en donne plusieurs fois plus.
+  for (const auto& [dx, dy] : {std::pair{kPanDx, kPanDy}, std::pair{1.5F, 0.3F}}) {
+    const RgbImage a = pan_image(64, 48, 0.0F, 0.0F);
+    const RgbImage b = pan_image(64, 48, dx, dy);
+    for (const bool instant : {false, true}) {
+      for (const auto& [gw, gh] : {std::pair{64, 48}, std::pair{32, 16}}) {
+        for (const float t : {0.25F, 0.75F}) {
+          CAPTURE(dx, instant, gw, t);
+          ref::Motion blind = pan_motion(gw, gh, 0.0F, 0.0F, 0.0F, 0.0F);
+          blind.pan_lock = true;
+          blind.at_instant = instant;
+          const auto got = ref::warp_blend_at(a, b, blind, t);
+          REQUIRE(got);
+          const RgbImage truth = pan_image(64, 48, t * dx, t * dy);
+          float worst = 0.0F;
+          for (std::size_t c = 0; c < 3; ++c) {
+            for (int y = 4; y < 44; ++y) {
+              for (int x = 4; x < 60; ++x)
+                worst = std::max(worst, std::fabs(got->planes[c].at(x, y) - truth.planes[c].at(x, y)));
+            }
+          }
+          CHECK(worst < 1e-2F);
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("mouvement d'ensemble : une grille de pas inégaux garde ses axes", "[warp][pan]") {
+  // Grille 32 × 16 pour une image 64 × 48 (pas 2 et 3) et un mouvement de 3,6 px : le fondu lent n'y agit
+  // presque plus (1,8 maille), le masque décide, et un g aux axes échangés ne se compense plus entre a et b.
+  // Mesuré : 2,2e-3 et 3,2e-3 justes, 2,7e-2 et 1,0e-2 aux axes échangés.
+  const RgbImage a = pan_image(64, 48, 0.0F, 0.0F);
+  const RgbImage b = pan_image(64, 48, 3.6F, 0.3F);
+  REQUIRE(ref::pan_estimate(a, b).sure);
+  for (const float t : {0.25F, 0.75F}) {
+    CAPTURE(t);
+    ref::Motion blind = pan_motion(32, 16, 0.0F, 0.0F, 0.0F, 0.0F);
+    blind.mask = PlaneF(32, 16, 0.9F);
+    blind.pan_lock = true;
+    const auto got = ref::warp_blend_at(a, b, blind, t);
+    REQUIRE(got);
+    const RgbImage truth = pan_image(64, 48, t * 3.6F, t * 0.3F);
+    float worst = 0.0F;
+    for (std::size_t c = 0; c < 3; ++c) {
+      for (int y = 4; y < 44; ++y) {
+        for (int x = 6; x < 58; ++x)
+          worst = std::max(worst, std::fabs(got->planes[c].at(x, y) - truth.planes[c].at(x, y)));
+      }
+    }
+    CHECK(worst < 6e-3F);
+  }
 }

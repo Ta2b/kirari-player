@@ -350,3 +350,22 @@ TEST_CASE("poses : instant et mouvements hors contrat refusés", "[warp][poses]"
   CHECK(pose_time(0.75F, 0.5F) == 0.75F);
   CHECK(pose_time(0.5F, 0.0F) == 1.0F);
 }
+
+TEST_CASE("warp : une grille de pas inégaux déplace chaque axe à son pas", "[warp]") {
+  // Image 48 × 32 et grille 24 × 8 : pas 2 en x, 4 en y. Un flot de 0,25 maille vers le bas, a et b
+  // pareils : chaque pixel lit la rampe verticale un pixel plus bas (0,25 × 4), à mi-chemin si le pas de x
+  // servait en y.
+  RgbImage image(48, 32);
+  for (PlaneF& p : image.planes) {
+    for (int y = 0; y < 32; ++y) {
+      for (int x = 0; x < 48; ++x) p.at(x, y) = static_cast<float>(y);
+    }
+  }
+  ref::Motion motion{
+      .flow = {PlaneF(24, 8, 0.0F), PlaneF(24, 8, 0.25F), PlaneF(24, 8, 0.0F), PlaneF(24, 8, 0.25F)},
+      .mask = PlaneF(24, 8, 0.5F),
+      .area = {0, 0, 24, 8}};
+  const auto out = ref::warp_blend(image, image, motion);
+  REQUIRE(out);
+  for (const int y : {4, 12, 20, 28}) CHECK_THAT(out->planes[1].at(20, y), WithinAbs(y + 1.0, 1e-4));
+}
