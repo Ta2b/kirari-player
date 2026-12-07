@@ -55,7 +55,6 @@ constexpr std::array kStatsTexts{
     Entry{"smoothness {}{} fps · missed {}{} · p95 delay {}{}",
           "fluidité {}{} i/s · manquées {}{} · retard p95 {}{}"},
     Entry{"video memory {:.0f} / {:.0f} MiB", "mémoire vidéo {:.0f} / {:.0f} Mio"},
-    Entry{"{} cannot compute at a free instant", "{} ne calcule pas à un instant libre"},
     Entry{"{} frames · {:.1f} fps · elapsed {} · left ~{}", "{} images · {:.1f} i/s · écoulé {} · reste ~{}"},
     Entry{"{} {}: {} pairs, {} interpolated, {} held drawings, {} cuts, {} late",
           "{} {} : {} paires, {} interpolées, {} dessins tenus, {} coupes, {} en retard"},
