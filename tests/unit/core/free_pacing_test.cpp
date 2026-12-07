@@ -65,6 +65,39 @@ TEST_CASE("Cadence Stable : rien ne change tant que le pas tient dans une pério
   CHECK(rounding.begin()->first == 1);
 }
 
+// D04-6 (M7) : un plafond d'une période et quelques µs (arrondis) reste une période en cadence Stable.
+TEST_CASE("Cadence Stable : un plafond d'une période et quelques µs garde une période",
+          "[core][free][pacing]") {
+  const auto capped = gaps(true, 5'000, 240, kPeriod, kPeriod + 20);
+  REQUIRE(capped.size() == 1);
+  CHECK(capped.begin()->first == 1);
+}
+
+// D04-6 (M5) : la phase mesurée de l'écran bouge de quelques µs d'une paire à l'autre (arrondis du retour de
+// présentation). Le dernier instant émis, calé sur l'ancienne grille, plus une période tombe alors juste
+// après un vsync de la nouvelle : sans la marge d'un huitième de période, l'instant suivant en sauterait un.
+TEST_CASE("Cadence Maximale : une phase d'écran qui tremble de 3 µs ne saute aucun vsync",
+          "[core][free][pacing]") {
+  FreeGrid grid;
+  grid.push(stamp(1, 0), {});
+  std::map<std::int64_t, int> out;
+  std::int64_t previous = -1;
+  for (std::uint32_t k = 1; k <= 240; ++k) {
+    const FreeInputs inputs{.min_gap_us = kPeriod,
+                            .step_us = kPeriod,
+                            .vsync_period_us = kPeriod,
+                            .vsync_origin_us = 777 + (k % 2 == 0 ? 3 : -3)};
+    const CadenceStep step = grid.push(stamp(k + 1, k * kSourcePeriod), inputs);
+    for (const OutputInstant& at : step.instants()) {
+      if (previous >= 0) ++out[(*at.pts_us - previous + kPeriod / 2) / kPeriod];
+      previous = *at.pts_us;
+    }
+  }
+  CAPTURE(out);
+  REQUIRE_FALSE(out.empty());
+  CHECK(out.rbegin()->first == 1);  // une image à chaque vsync, aucune tenue deux
+}
+
 TEST_CASE("Cadence Stable : sans effet en VRR", "[core][free][pacing]") {
   FreeGrid steady;
   FreeGrid highest;
