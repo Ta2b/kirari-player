@@ -42,6 +42,18 @@ TEST_CASE("B31-01 : une boucle qui ne répond pas ne retient pas la veille", "[s
   CHECK_FALSE(gate.take());  // l'annonce échue ne vaut plus au réveil
 }
 
+TEST_CASE("C2-10 : une deuxième veille attend sa propre pause, pas celle de la première", "[sleep]") {
+  std::atomic<int> wakes{0};
+  SleepGate gate(&count, &wakes);
+  auto first = std::async(std::launch::async, [&] { return gate.announce(2000ms); });
+  while (wakes.load() == 0) std::this_thread::sleep_for(1ms);
+  CHECK(gate.take());
+  gate.ready();
+  CHECK(first.get());
+  // La pause de la première veille ne vaut pas pour la seconde : sans nouvelle pause, l'annonce échoit.
+  CHECK_FALSE(gate.announce(30ms));
+}
+
 TEST_CASE("C29-06 : un réveil dit par le système se prend une fois et réveille la boucle", "[sleep]") {
   std::atomic<int> wakes{0};
   SleepGate gate(&count, &wakes);

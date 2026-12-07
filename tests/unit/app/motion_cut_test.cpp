@@ -84,6 +84,20 @@ TEST_CASE("motion cut : seeks, pauses et plans presque fixes ne comptent pas", "
   CHECK(feed.play(static_cast<double>(MotionWatch::kCutWindows - before), 12, 0));
 }
 
+TEST_CASE("motion cut : le seuil de paires dues qui permet de juger une seconde", "[app][motion_cut]") {
+  Feed feed;
+  CHECK_FALSE(feed.play(3.0, 12, 30));
+  // Deux paires dues par seconde, aucune interpolée : sous kMinOwed, la seconde reste sans verdict.
+  CHECK_FALSE(feed.play(30.0, 1, 0));
+  CHECK(feed.watch.behind() == 0);
+  // Trois par seconde (2 puis 1 par relevé), deux interpolées : la seconde se juge, en retard.
+  for (int i = 0; i < 4; ++i) {
+    CHECK_FALSE(feed.play(0.5, 2, 1));
+    CHECK_FALSE(feed.play(0.5, 1, 1));
+  }
+  CHECK(feed.watch.behind() >= 3);
+}
+
 TEST_CASE("motion cut : le choix d'interpolation qui garde la coupure", "[app][motion_cut]") {
   PlaySettings s;
   const InterpolationChoice cut = interpolation_choice(s);
