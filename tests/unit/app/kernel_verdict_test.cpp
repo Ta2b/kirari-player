@@ -87,6 +87,18 @@ TEST_CASE("Verdict : gardé par clé, remplacé, perdu quand le modèle change",
   trials.trials = 1U << 30U;
   CHECK(verdict_key_text(variant) != verdict_key_text(key));
   CHECK(verdict_key_text(trials) != verdict_key_text(key));
+  // Un autre pilote, une autre carte ou un autre module rejouent le verdict.
+  KernelVerdictKey driver = key;
+  driver.driver = "580.2";
+  KernelVerdictKey card = key;
+  card.card = "RTX 5070";
+  KernelVerdictKey library = key;
+  library.module = dir / "autre_module.so";
+  std::ofstream(library.module) << "module";
+  for (const KernelVerdictKey* changed : {&driver, &card, &library}) {
+    CHECK(verdict_key_text(*changed) != verdict_key_text(key));
+    CHECK_FALSE(cached_verdict(file, *changed));
+  }
   KernelVerdictKey other = key;
   other.width = 1920;
   REQUIRE(keep_verdict(file, other, {.passed = true, .psnr_db = INFINITY}));

@@ -229,6 +229,10 @@ TEST_CASE("plans : le départ d'une analyse après un saut", "[media][shots]") {
   CHECK_FALSE(restart_for_seek(timeline, 30'000'000, 10'000'000, 120'200'000, kSkip));
   // À moins de skip_known_us du bout connu : l'analyse part de la cible.
   CHECK(restart_for_seek(timeline, 117'000'000, 10'000'000, 600'000'000, kSkip) == 117'000'000);
+  // Une seconde zone connue, plus loin, où l'analyse se trouve : un saut dans la première la fait revenir
+  // combler le trou entre les deux, que la lecture traversera.
+  timeline.add(Shot{.start_us = 200'000'000, .end_us = 260'000'000});
+  CHECK(restart_for_seek(timeline, 30'000'000, 260'000'000, 600'000'000, kSkip) == 120'000'000);
 }
 
 // C42-01 : à pleine vitesse jusqu'à l'avance libre, puis au rythme demandé ; de même derrière la lecture.

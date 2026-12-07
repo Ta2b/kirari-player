@@ -13,6 +13,8 @@ namespace kirari::media {
 // Un saut de la lecture vers `to` : l'instant d'où l'analyse doit repartir, rien si elle continue où elle en
 // est. Déjà analysé assez loin : rien. B42-09 : connu jusqu'à la fin du fichier (les dernières secondes),
 // rien ; une cible connue devant l'analyse la fait partir du bout de la zone connue, sans redécoder la zone.
+// De même quand l'analyse est plus loin, au bout d'une autre zone connue : le trou entre les deux, que la
+// lecture traversera, ne serait jamais analysé.
 inline std::optional<std::int64_t> restart_for_seek(const ShotTimeline& timeline, std::int64_t to,
                                                     std::int64_t frontier, std::int64_t file_end_us,
                                                     std::int64_t skip_known_us) {
@@ -21,6 +23,10 @@ inline std::optional<std::int64_t> restart_for_seek(const ShotTimeline& timeline
   if (file_end_us > 0 && known >= file_end_us - kEndSlackUs) return std::nullopt;
   if (known - to < skip_known_us) return to;
   if (to > frontier) return known;
+  const auto shots = timeline.shots_snapshot();
+  const bool gap_behind =
+      std::ranges::any_of(*shots, [&](const Shot& s) { return s.start_us > known && s.start_us < frontier; });
+  if (gap_behind) return known;
   return std::nullopt;
 }
 
