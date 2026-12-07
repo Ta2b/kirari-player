@@ -1,6 +1,7 @@
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <format>
 #include <utility>
@@ -245,8 +246,9 @@ std::expected<Recording*, Refusal> RifeFusedEngine::shift_encoding() {
     const VkBufferCopy region{.srcOffset = second.offset, .dstOffset = first.offset, .size = first.size};
     fn.vkCmdCopyBuffer(cb, buffer, buffer, 1, &region);
   };
-  if (auto ok = recorder->commands(copy, std::span(&first, 1), false); !ok)
-    return std::unexpected(ok.error());
+  // second est lu : déclaré avec first, l'ordre entre voies voit aussi la lecture.
+  const std::array touched{first, second};
+  if (auto ok = recorder->commands(copy, touched, false); !ok) return std::unexpected(ok.error());
   auto recording = recorder->finish();
   if (!recording) return std::unexpected(std::move(recording.error()));
   shift_ = std::move(*recording);
