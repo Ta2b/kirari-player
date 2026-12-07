@@ -1,11 +1,10 @@
 // Le FeatureNet et le MetricNet de la paire de GMFSS Fortuna Union lus pour les noyaux natifs du backend
-// TensorRT (--gmfss-native, docs/moteurs.md) : les poids des convolutions et les pentes des PReLU, pris
-// par leurs noms dans l'ONNX qu'exporte tools/gmfss/export_gmfss.py.
-//   initialiseurs : gmfss.feat_ext.<bloc>.<i>, gmfss.metricnet.<module> ;
-//   PReLU (Relu, Neg, Relu, Mul par une constante, Sub) : /feat_ext/<bloc>/<bloc>.<i>/Mul,
-//   /metricnet/<module>/<module>.0/Mul.
-// La structure est celle du code de la roue, relevée une fois et tenue ici en table, comme pour le GridNet
-// (gmfss_native.h). Le FeatureNet n'est lu qu'une fois : les deux images passent par les mêmes poids.
+// CUDA (--gmfss-native, docs/moteurs.md) : les poids des convolutions et les pentes des PReLU, pris dans
+// l'ONNX qu'exporte tools/gmfss/export_gmfss.py (initialiseurs gmfss.feat_ext.<bloc>.<i>,
+// gmfss.metricnet.<module>). La structure est celle du code de la roue, tenue ici en table comme pour le
+// GridNet (gmfss_native.h) et relue dans le graphe : chaque convolution par ses nœuds et leurs attributs, le
+// PReLU décomposé devant, le tenseur lu et, au MetricNet, la somme du résiduel. Le FeatureNet n'est lu qu'une
+// fois : les deux images passent par les mêmes poids.
 //
 // Les poids se lisent dans une paire FP16 (gmfss_fortuna_union_pair.onnx) : ils y sont les mêmes à
 // toutes les échelles du flot.
@@ -20,8 +19,8 @@
 
 namespace kirari::onnx {
 
-// Les deux réseaux. Refus : ModelUnreadable (ONNX illisible), FieldMissing (un poids ou une pente manque, ou
-// n'a pas la forme attendue, avec son nom ; un réseau qui ne se tient pas).
+// Les deux réseaux. Refus : ModelUnreadable (ONNX illisible), FieldMissing (un poids, un nœud ou un lien
+// manque, ou n'a pas la forme attendue, avec son nom ; un réseau qui ne se tient pas).
 std::expected<GmfssPairNets, Refusal> gmfss_pair_nets(std::span<const std::byte> pair);
 
 // Les réseaux se tiennent-ils ? Chaque convolution lit un tenseur déjà écrit, de ses canaux (rembourrés à

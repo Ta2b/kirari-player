@@ -1,16 +1,14 @@
 # Plancher du nombre de cas par rapport JUnit, par tâche (check-skips.sh, B40-09) : un rapport plus court est une
-# cible absente ou un filtre qui a tout retiré, pas un succès. Valeur provisoire volontairement basse, à serrer à
-# 95 % du compte réel relevé dans les journaux de la CI (le compte monte quand on ajoute des tests, jamais
-# l'inverse) : 1890 cas pour le lecteur entier (lavapipe, asan-ubsan, tsan, GCC d'Arch), 322 pour le cœur (gcc, clang,
-# asan-ubsan, Arch), 19 pour le rejeu du corpus de fuzz (un par cible). Restent bas, faute de relevé : tsan-pr et
-# core-tsan (des sous-ensembles filtrés par nom), windows et linux-release (à relever sur le prochain lancement
-# complet, C28-08).
-lavapipe 1795
+# cible absente ou un filtre qui a tout retiré, pas un succès. À 95 % du compte réel relevé dans les journaux de la
+# CI (le compte monte quand on ajoute des tests, jamais l'inverse ; check-skips.sh dit quand un plancher passe sous
+# 95 %) : lavapipe 2439 cas, windows environ 1970, tsan-pr environ 210. Les autres tâches gardent leur ancien
+# plancher, faute de relevé récent : asan-ubsan, tsan et Arch lancent le lecteur entier, core-tsan un sous-ensemble.
+lavapipe 2310
 asan-ubsan 1795
 tsan 1795
-tsan-pr 5
+tsan-pr 200
 asan-fuzz 18
-windows 50
+windows 1870
 core-gcc-13 305
 core-clang-20 305
 core-asan-ubsan 305
