@@ -7,10 +7,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 using namespace kirari::app::play;
 
 TEST_CASE("Les génériques trouvés se gardent par vidéo", "[app][themes]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-theme-cache-test";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-theme-cache-test";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const std::filesystem::path store = dir / "themes.tsv";
@@ -33,7 +35,7 @@ TEST_CASE("Les génériques trouvés se gardent par vidéo", "[app][themes]") {
 }
 
 TEST_CASE("Une comparaison vaine ne se garde pas pour l'épisode voisin", "[app][themes]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-theme-neighbour-test";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-theme-neighbour-test";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const std::filesystem::path store = dir / "themes.tsv";
@@ -56,7 +58,7 @@ TEST_CASE("Une comparaison vaine ne se garde pas pour l'épisode voisin", "[app]
 
 TEST_CASE("Une recherche interrompue garde ce qu'elle a trouvé, et ses manques restent à chercher",
           "[app][themes]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-theme-pending-test";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-theme-pending-test";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const std::filesystem::path store = dir / "themes.tsv";

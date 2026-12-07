@@ -13,6 +13,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "lower/memory_plan.h"
 #include "test_util.h"
 
@@ -242,7 +243,7 @@ TEST_CASE("robustesse : entrée donnée hors de la forme déclarée", "[lower][r
 }
 
 TEST_CASE("robustesse : lecture d'un modèle sur disque", "[lower][robust]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path();
+  const std::filesystem::path dir = kirari::test::scratch_root();
   const std::filesystem::path path = dir / "kirari_gpu_ir_robustness_model.onnx";
   ModelBuilder m;
   m.input("x", {1, 1, 2, 2}).node("Relu", {"x"}, {"y"}).output("y");

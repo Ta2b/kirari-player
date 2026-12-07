@@ -15,6 +15,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "../lower/onnx_builder.h"
 #include "gpu/vulkan/backend/device/profile.h"
 #include "gpu/vulkan/backend/net/lower.h"
@@ -185,7 +186,7 @@ TEST_CASE("Autotuner : ordre de recherche sans mesure", "[vk_backend][autotune]"
   }
   // Le cache de l'utilisateur passe avant la table.
   const std::filesystem::path file =
-      std::filesystem::temp_directory_path() /
+      kirari::test::scratch_root() /
       std::format("kirari-presets-{}.tsv", std::chrono::steady_clock::now().time_since_epoch().count());
   {
     std::ofstream out(file);
@@ -281,7 +282,7 @@ TEST_CASE("Autotuner : liste courte d'une carte sans table", "[vk_backend][autot
   const std::uint64_t signature = net::layer_signature(graph, 0);
   const OneLayerTable ada(GpuFamily::NvidiaAda, signature, top, net::candidate_set(profile.target));
   const std::filesystem::path file =
-      std::filesystem::temp_directory_path() /
+      kirari::test::scratch_root() /
       std::format("kirari-short-{}.tsv", std::chrono::steady_clock::now().time_since_epoch().count());
   const net::TunerOptions quick{.warmup = 1, .passes = 2, .repeats = 1, .keep_within = 1e9};
   net::TunerOptions shortlist = quick;

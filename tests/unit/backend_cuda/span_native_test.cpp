@@ -13,6 +13,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "../../support/span_fp8_synthetic.h"
 #include "backend_fixture.h"
 #include "gpu/span_fp8/package.h"
@@ -24,7 +25,7 @@ namespace fs = std::filesystem;
 
 struct Scratch {
   Scratch() {
-    const auto parent = fs::temp_directory_path();
+    const auto parent = kirari::test::scratch_root();
     std::random_device random;
     do {
       root =

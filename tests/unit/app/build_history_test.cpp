@@ -7,6 +7,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 namespace kirari::app::play {
 
 TEST_CASE("historique des préparations : relu, dernière mesure, autre taille", "[build_progress]") {
@@ -32,7 +34,7 @@ TEST_CASE("historique des préparations : relu, dernière mesure, autre taille",
 }
 
 TEST_CASE("historique des préparations : écrit à côté des moteurs", "[build_progress]") {
-  const auto dir = std::filesystem::temp_directory_path() / "kirari-build-history";
+  const auto dir = kirari::test::scratch_root() / "kirari-build-history";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const BuildKey rife{.model = "rife.rifefused", .width = 1920, .height = 1088, .backend = "cuda"};

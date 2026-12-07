@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "../../support/scratch_dir.h"
 #include "grade_chain_support.h"
 #include "render/grade_params.h"
 
@@ -305,7 +306,7 @@ TEST_CASE("grade avant le warp : l'écart au grade de l'image affichée, plans e
 // Les images réelles : les plans de data/calibration/calibration.mkv, découpés en kSide × kSide par
 // tools/grade/warp_stills.sh (RGB 8 bits brut, à la file), dans le dossier temporaire. Sans eux, sautée.
 TEST_CASE("mesure : grade avant le warp sur les plans de calibration", "[.mesure]") {
-  const std::filesystem::path file = std::filesystem::temp_directory_path() / "kirari-warp-stills.rgb";
+  const std::filesystem::path file = kirari::test::scratch_root() / "kirari-warp-stills.rgb";
   std::ifstream in(file, std::ios::binary);
   if (!in) SKIP("pas de " + file.string() + " : lancer tools/grade/warp_stills.sh");
   std::vector<Image> stills;

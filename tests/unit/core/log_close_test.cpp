@@ -8,10 +8,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <spdlog/sinks/basic_file_sink.h>
 
+#include "../../support/scratch_dir.h"
 #include "core/log.h"
 
 TEST_CASE("Journal : close_log vide le fichier, et un journal après lui ne plante pas (A18-01)", "[log]") {
-  const std::filesystem::path file = std::filesystem::temp_directory_path() / "kirari-log-close-test.log";
+  const std::filesystem::path file = kirari::test::scratch_root() / "kirari-log-close-test.log";
   std::filesystem::remove(file);
   // Comme main.cpp : un puits fichier derrière un journal asynchrone.
   kirari::install_log_sinks({std::make_shared<spdlog::sinks::basic_file_sink_mt>(file.string(), true)},

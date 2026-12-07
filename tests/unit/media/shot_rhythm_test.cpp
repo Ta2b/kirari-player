@@ -11,6 +11,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "media/shot_cache.h"
 #include "media/shot_cutter.h"
 
@@ -96,7 +97,7 @@ TEST_CASE("rythme : paire, plan en deux et cache", "[media][shots]") {
   CHECK(rhythm.strong == 0);
 
   // Le cache garde le rythme.
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-shot-rhythm";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-rhythm";
   std::filesystem::remove_all(dir);
   const std::string key = "dddddddddddddddd";
   REQUIRE(save_shot_cache(dir, key, shots, true));

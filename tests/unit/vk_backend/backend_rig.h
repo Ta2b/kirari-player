@@ -13,6 +13,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "core/frame.h"
 #include "gpu/backend.h"
 #include "gpu/vulkan/backend/backend.h"
@@ -21,19 +22,7 @@
 namespace kirari::gpu::vk::test {
 
 // Un dossier temporaire neuf, supprimé à la destruction.
-class TempDir {
- public:
-  explicit TempDir(std::string_view name);
-  TempDir(const TempDir&) = delete;
-  TempDir& operator=(const TempDir&) = delete;
-  TempDir(TempDir&&) = delete;
-  TempDir& operator=(TempDir&&) = delete;
-  ~TempDir();
-  const std::filesystem::path& path() const { return path_; }
-
- private:
-  std::filesystem::path path_;
-};
+using TempDir = kirari::test::ScratchDir;
 
 // Saute sans Vulkan ; tout autre refus fait échouer le test.
 std::unique_ptr<VulkanBackend> make_backend(const std::filesystem::path& cache_dir,

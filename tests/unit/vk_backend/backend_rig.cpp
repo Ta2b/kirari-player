@@ -61,17 +61,6 @@ void copy_buffers(VulkanBackend& backend, VkBuffer from, VkDeviceSize from_offse
 
 }  // namespace
 
-TempDir::TempDir(std::string_view name) {
-  const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-  path_ = std::filesystem::temp_directory_path() / std::format("kirari-{}-{}", name, stamp);
-  std::filesystem::create_directories(path_);
-}
-
-TempDir::~TempDir() {
-  std::error_code error;
-  std::filesystem::remove_all(path_, error);
-}
-
 std::unique_ptr<VulkanBackend> make_backend(const std::filesystem::path& cache_dir, BackendOptions options) {
   auto backend = kirari::test::with_validation([&](bool validation, kirari::test::ValidationSink sink) {
     BackendOptions wanted = options;

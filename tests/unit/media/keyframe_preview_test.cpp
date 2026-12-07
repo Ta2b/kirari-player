@@ -8,6 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "media/bench_clip.h"
 
 using namespace kirari::media;
@@ -86,7 +87,7 @@ TEST_CASE("une image HDR ne donne pas de vignette", "[media][preview]") {
 }
 
 TEST_CASE("les vignettes d'une vraie vidéo suivent l'instant demandé", "[media][preview]") {
-  const std::filesystem::path file = std::filesystem::temp_directory_path() / "kirari-preview-test.mkv";
+  const std::filesystem::path file = kirari::test::scratch_root() / "kirari-preview-test.mkv";
   std::filesystem::remove(file);
   const auto written =
       write_bench_clip(file, BenchClipSpec{.width = 640, .height = 360, .fps = 24, .seconds = 12});

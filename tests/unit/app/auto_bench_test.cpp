@@ -7,6 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/bench/auto_bench_run.h"
 #include "app/play/player/options.h"
 #include "french_ui.h"
@@ -111,9 +112,9 @@ TEST_CASE("bench.toml : aller-retour, refus, fichier absent", "[auto_bench]") {
   CHECK_FALSE(parse_bench("version = 3\nlevel = 3\ngpu = \"x\"\nengine = \"tensorrt\""));
   CHECK_FALSE(parse_bench("level = 1"));
   CHECK_FALSE(parse_bench("gpu = ["));
-  CHECK_FALSE(load_bench(std::filesystem::temp_directory_path() / "kirari-no-such-bench.toml"));
+  CHECK_FALSE(load_bench(kirari::test::scratch_root() / "kirari-no-such-bench.toml"));
 
-  const auto file = std::filesystem::temp_directory_path() / "kirari-bench-test.toml";
+  const auto file = kirari::test::scratch_root() / "kirari-bench-test.toml";
   REQUIRE(save_bench(file, result));
   const auto loaded = load_bench(file);
   REQUIRE(loaded);

@@ -12,6 +12,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/bench/auto_bench_run.h"
 #include "app/play/bench/bench_events.h"
 #include "french_ui.h"
@@ -24,7 +25,7 @@ namespace {
 
 [[maybe_unused]] fs::path scratch(const std::string& name) {
   static std::atomic<int> counter{0};
-  const fs::path dir = fs::temp_directory_path() / std::format("kirari-bench-test-{}-{}", name, counter++);
+  const fs::path dir = kirari::test::scratch_root() / std::format("kirari-bench-test-{}-{}", name, counter++);
   fs::remove_all(dir);
   fs::create_directories(dir);
   return dir;

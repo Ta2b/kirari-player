@@ -8,6 +8,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 namespace kirari::exporter {
 namespace {
 
@@ -32,7 +34,7 @@ TEST_CASE("Export : le temporaire donné est celui que le ménage reconnaît", "
 }
 
 TEST_CASE("Export : seuls les temporaires d'export de plus d'un jour sont retirés", "[export]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-export-partials";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-export-partials";
   std::error_code ignored;
   std::filesystem::remove_all(dir, ignored);
   std::filesystem::create_directories(dir);

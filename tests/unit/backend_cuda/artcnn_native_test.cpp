@@ -14,6 +14,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "backend_fixture.h"
 #include "lower/import.h"
 #include "lower/interpreter.h"
@@ -28,7 +29,7 @@ struct Scratch {
   Scratch() {
     std::random_device random;
     do {
-      root = fs::temp_directory_path() /
+      root = kirari::test::scratch_root() /
              ("kirari-artcnn-native-" + std::to_string(random()) + "-" + std::to_string(random()));
     } while (!fs::create_directory(root));
   }

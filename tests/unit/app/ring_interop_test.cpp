@@ -21,6 +21,7 @@
 #include <libplacebo/shaders/sampling.h>
 #include <libplacebo/vulkan.h>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/engines/backend_library.h"
 #include "app/play/screen/placebo_impl.h"
 #include "core/frame.h"
@@ -112,7 +113,7 @@ TEST_CASE("Anneau : une rampe écrite par le backend TensorRT se relit par libpl
     auto library = BackendLibrary::open(candidates);
     REQUIRE(library);
     Refusal refusal{};
-    const gpu::BackendInit init{.cache_dir = std::filesystem::temp_directory_path() / "kirari-ring-interop",
+    const gpu::BackendInit init{.cache_dir = kirari::test::scratch_root() / "kirari-ring-interop",
                                 .refusal = &refusal};
     auto backend = BackendLibrary::create(*library, init);
     REQUIRE(backend);

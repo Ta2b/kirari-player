@@ -11,6 +11,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/engines/temporal_fix_model.h"
 #include "app/play/settings/settings.h"
 #include "chain/run/temporal_window.h"
@@ -126,7 +127,7 @@ TEST_CASE("Stabilisation sautée : la sortie ne renvoie plus à l'image brute d'
 
 TEST_CASE("play.toml : la stabilisation temporelle, absente d'un ancien fichier, s'enregistre",
           "[app][settings][temporal]") {
-  const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-temporal.toml";
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-temporal.toml";
   REQUIRE(save_settings(path, PlaySettings{}));
   std::string text = read_text(path);
   const std::string key = "stabilization = 'off'\n";

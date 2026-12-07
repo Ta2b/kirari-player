@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../support/scratch_dir.h"
 #include "onnx/process.h"
 
 namespace kirari::e2e {
@@ -109,7 +110,7 @@ inline Run run_player(std::vector<std::string> args) {
 }
 
 inline fs::path fresh_dir(const std::string& name) {
-  const fs::path dir = fs::temp_directory_path() / name;
+  const fs::path dir = kirari::test::scratch_root() / name;
   fs::remove_all(dir);
   fs::create_directories(dir);
   return dir;

@@ -15,6 +15,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 TEST_CASE("Plantage : l'étape en cours est retenue, bornée (B39-10)", "[app][crash]") {
   kirari::app::play::note_crash_stage("ouverture de ep.mkv");
   CHECK(kirari::app::play::crash_stage() == "ouverture de ep.mkv");
@@ -25,7 +27,7 @@ TEST_CASE("Plantage : l'étape en cours est retenue, bornée (B39-10)", "[app][c
 }
 
 TEST_CASE("Minidump : écrit sous Windows, absent ailleurs", "[app][crash]") {
-  const std::filesystem::path file = std::filesystem::temp_directory_path() / "kirari-crash-dump-test.dmp";
+  const std::filesystem::path file = kirari::test::scratch_root() / "kirari-crash-dump-test.dmp";
   std::error_code error;
   std::filesystem::remove(file, error);
 #ifdef _WIN32
@@ -42,7 +44,7 @@ TEST_CASE("Minidump : écrit sous Windows, absent ailleurs", "[app][crash]") {
 // Un signal fatal laisse sa ligne dans kirari.log (A39-04) : le processus de l'essai se termine par ce
 // signal, le système garde la main (core), et le journal d'à côté dit « plantage : signal 8 ».
 TEST_CASE("Plantage sous POSIX : une ligne dans kirari.log, puis la fin normale du signal", "[app][crash]") {
-  const std::filesystem::path root = std::filesystem::temp_directory_path() / "kirari-crash-signal-test";
+  const std::filesystem::path root = kirari::test::scratch_root() / "kirari-crash-signal-test";
   std::error_code error;
   std::filesystem::remove_all(root, error);
   std::filesystem::create_directories(root / "crashes", error);

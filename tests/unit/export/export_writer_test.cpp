@@ -24,6 +24,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "clip_writer.h"
 #include "export/av_handles.h"
 #include "export/partial_file.h"
@@ -204,7 +205,7 @@ void wait_seen(const HoldingEncoder& encoder, int count) {
 }
 
 std::filesystem::path output_path(const char* name) {
-  const std::filesystem::path path = std::filesystem::temp_directory_path() / name;
+  const std::filesystem::path path = kirari::test::scratch_root() / name;
   std::filesystem::remove(path);
   return path;
 }
@@ -449,8 +450,7 @@ TEST_CASE("Écriture : FFV1 refusé dans un MOV, une extension inconnue aussi", 
                                       std::make_unique<HoldingEncoder>(1));
   REQUIRE_FALSE(mov);
   CHECK(mov.error().code == RefusalCode::EncodeFailed);
-  CHECK_FALSE(
-      std::filesystem::exists(std::filesystem::temp_directory_path() / "kirari-export-writer-ffv1.mov"));
+  CHECK_FALSE(std::filesystem::exists(kirari::test::scratch_root() / "kirari-export-writer-ffv1.mov"));
   const auto avi = ExportWriter::open(config_for(output_path("kirari-export-writer.avi")),
                                       std::make_unique<HoldingEncoder>(1));
   REQUIRE_FALSE(avi);
