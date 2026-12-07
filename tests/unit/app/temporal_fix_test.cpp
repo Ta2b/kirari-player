@@ -166,6 +166,7 @@ TEST_CASE("Stabilisation : l'allumer, l'éteindre ou changer sa taille recharge 
   PlaySettings off_full = running;
   off_full.temporal_fix_full = true;
   CHECK(change_between(running, off_full, true).cost != ChangeCost::Reopen);
+  CHECK(live_part(running, off_full, true).temporal_fix_full);  // gardé, pas perdu
 }
 
 }  // namespace kirari::app::play
