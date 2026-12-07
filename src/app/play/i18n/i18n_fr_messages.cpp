@@ -69,6 +69,8 @@ constexpr std::array kMessages{
           "Les réglages « {} » n'ont pas été testés : leurs moteurs sont longs à construire. Relancez "
           "l'optimisation pour continuer."},
     Entry{"The player is up to date", "Le lecteur est à jour"},
+    Entry{"A test ran on another engine than the first one: it is not counted.",
+          "Un essai a joué sur un autre moteur que le premier : il n'est pas compté."},
     Entry{"The search for a finer picture is left to the next optimization: the engines were just built.",
           "La recherche d'une image plus fine est remise à la prochaine optimisation : les moteurs viennent "
           "d'être construits."},

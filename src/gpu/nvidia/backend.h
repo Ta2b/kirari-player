@@ -33,10 +33,6 @@
 #include "gpu/nvidia/io/ring_slot.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
 
-namespace kirari::onnx {
-struct GmfssPairCut;
-}
-
 namespace kirari::gpu::cuda {
 
 class SharedActivations;

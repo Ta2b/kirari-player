@@ -6,7 +6,6 @@
 #include <format>
 #include <fstream>
 #include <iterator>
-#include <map>
 #include <optional>
 #include <system_error>
 #include <utility>
@@ -14,45 +13,13 @@
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
 #include "onnx/derived_files.h"
-#include "onnx/model_source.h"
 #include "onnx/onnx_scan.h"
-#include "onnx/onnx_split.h"
 #include "onnx/sha256.h"
 
 namespace kirari::onnx {
 namespace {
 
 constexpr std::string_view kHeader = "kirari-gmfss-pair";
-constexpr std::size_t kPieces = 2;
-constexpr std::string_view kMetricWeight = "gmfss.metricnet.metric_in.weight";
-
-std::unexpected<Refusal> missing(std::string detail) {
-  return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "GMFSS natif : coupe de la paire : " + std::move(detail)});
-}
-
-// Un nom que le manifeste écrit sur une ligne « clé nom » : ni vide, ni blanc, ni fin de ligne.
-bool name_writable(std::string_view name) {
-  return !name.empty() &&
-         std::ranges::none_of(name, [](char c) { return c == ' ' || c == '\n' || c == '\r'; });
-}
-
-// Le tenseur d'où vient name, en remontant les QuantizeLinear et DequantizeLinear (paire FP8).
-std::string before_qdq(const std::map<std::string_view, const OnnxFullNode*>& producers, std::string name) {
-  for (int hops = 0; hops < 8; ++hops) {
-    const auto found = producers.find(name);
-    if (found == producers.end()) break;
-    const OnnxFullNode& node = *found->second;
-    if ((node.op_type != "QuantizeLinear" && node.op_type != "DequantizeLinear") || node.inputs.empty())
-      break;
-    name = node.inputs[0];
-  }
-  return name;
-}
-
-std::string motion_name(int index) {
-  return std::format("motion{}_{}", index / 3, index % 3 + 1);
-}
 
 // Les noyaux prennent une fusion dont les deux côtés sont des multiples de 32 (comme gmfss_fused.cpp), et au
 // plus 4K.
@@ -83,14 +50,13 @@ std::optional<std::string> read_size(std::string_view rest, int& height, int& wi
 struct Seen {
   bool header = false;
   bool size = false;
-  std::size_t flows = 0;
 };
 
 // Une ligne « clé reste » du manifeste ; rien : lue.
 std::optional<std::string> read_field(std::string_view key, std::string_view rest,
                                       GmfssPairManifest& manifest, Seen& seen) {
   if (key == kHeader) {
-    if (rest != "1") return "version " + std::string(rest);
+    if (rest != "2") return "version " + std::string(rest);
     seen.header = true;
   } else if (key == "size") {
     if (auto problem = read_size(rest, manifest.height, manifest.width)) return problem;
@@ -108,11 +74,6 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
     auto digests = parse_digests(rest);
     if (!digests) return "empreintes illisibles";
     manifest.digests = std::move(*digests);
-  } else if (key == "metric" && name_writable(rest)) {
-    manifest.cut.metric_input = rest;
-  } else if (key == "flow" && name_writable(rest)) {
-    if (seen.flows >= manifest.cut.flows.size()) return "flots en trop";
-    manifest.cut.flows[seen.flows++] = rest;
   } else {
     return "champ « " + std::string(key) + " » inconnu";
   }
@@ -121,54 +82,14 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
 
 }  // namespace
 
-std::expected<GmfssPairCut, Refusal> gmfss_pair_cut(std::span<const std::byte> pair) {
-  auto graph = read_onnx_graph(pair);
-  if (!graph) return std::unexpected(std::move(graph.error()));
-  std::map<std::string_view, const OnnxFullNode*> producers;
-  for (const OnnxFullNode& node : graph->nodes) {
-    for (const std::string& output : node.outputs) producers.emplace(output, &node);
-  }
-  GmfssPairCut cut;
-  for (const OnnxFullNode& node : graph->nodes) {
-    if (node.op_type != "Conv" || node.inputs.size() < 2) continue;
-    if (before_qdq(producers, node.inputs[1]) == kMetricWeight)
-      cut.metric_input = before_qdq(producers, node.inputs[0]);
-  }
-  if (cut.metric_input.empty()) return missing("pas de convolution metric_in");
-  for (int i = 0; i < kGmfssPairFlows; ++i) {
-    const std::string motion = motion_name(i);
-    const auto found = producers.find(motion);
-    if (found == producers.end() || found->second->op_type != "Concat" || found->second->inputs.size() != 2)
-      return missing(motion + " : un Concat du flot et de la métrique attendu");
-    cut.flows[static_cast<std::size_t>(i)] = before_qdq(producers, found->second->inputs[0]);
-  }
-  if (!name_writable(cut.metric_input) || !std::ranges::all_of(cut.flows, name_writable))
-    return missing("un nom de tenseur à blanc");
-  return cut;
-}
-
-std::expected<std::vector<std::byte>, Refusal> gmfss_flow_piece(std::span<const std::byte> pair,
-                                                                const GmfssPairCut& cut, int height,
-                                                                int width) {
-  const std::vector<SplitTensor> inputs{
-      {.name = "frames", .dims = {1, 6, 2 * std::int64_t{height}, 2 * std::int64_t{width}}}};
-  std::vector<SplitTensor> outputs{{.name = cut.metric_input}};
-  for (const std::string& flow : cut.flows) outputs.push_back({.name = flow});
-  outputs.push_back({.name = "half0"});
-  outputs.push_back({.name = "half1"});
-  return extract_subgraph(pair, inputs, outputs, "gmfss_flow");
-}
-
 std::string format_gmfss_pair_manifest(const GmfssPairManifest& manifest) {
-  std::string text = std::format("{} 1\n", kHeader);
+  std::string text = std::format("{} 2\n", kHeader);
   text += std::format("size {} {}\n", manifest.height, manifest.width);
   if (manifest.motion_height > 0)
     text += std::format("motion {} {}\n", manifest.motion_height, manifest.motion_width);
   for (const std::string& piece : manifest.pieces) text += std::format("piece {}\n", piece);
   text += format_sizes(manifest.sizes);
   text += format_digests(manifest.digests);
-  text += std::format("metric {}\n", manifest.cut.metric_input);
-  for (const std::string& flow : manifest.cut.flows) text += std::format("flow {}\n", flow);
   return text;
 }
 
@@ -193,11 +114,9 @@ std::expected<GmfssPairManifest, Refusal> parse_gmfss_pair_manifest(std::string_
   if (!seen.header || !seen.size) return bad("en-tête ou taille absents");
   if (!size_valid(manifest.height, manifest.width)) return bad("taille que les noyaux ne prennent pas");
   if (!motion_valid(manifest)) return bad("taille du mouvement que GMFlow ne prend pas");
-  if (manifest.pieces.size() != kPieces) return bad("la paire des poids et le flot attendus");
-  if (manifest.sizes.size() != kPieces || manifest.digests.size() != kPieces)
-    return bad("une taille et une empreinte par morceau attendues");
-  if (manifest.cut.metric_input.empty() || seen.flows != manifest.cut.flows.size())
-    return bad("l'entrée du MetricNet et six flots attendus");
+  if (manifest.pieces.size() != 1) return bad("la paire des poids seule attendue");
+  if (manifest.sizes.size() != 1 || manifest.digests.size() != 1)
+    return bad("une taille et une empreinte attendues");
   return manifest;
 }
 
@@ -205,9 +124,8 @@ bool is_gmfss_pair_manifest(const std::filesystem::path& path) {
   return path.extension() == kGmfssPairExtension;
 }
 
-std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::filesystem::path& pair,
-                                                                const std::filesystem::path& weights,
-                                                                int height, int width, int motion_height,
+std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::filesystem::path& pair, int height,
+                                                                int width, int motion_height,
                                                                 int motion_width) {
   if (!size_valid(height, width))
     return refuse(RefusalCode::ShapeInvalid,
@@ -216,20 +134,23 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
           {.height = height, .width = width, .motion_height = motion_height, .motion_width = motion_width}))
     return refuse(RefusalCode::ShapeInvalid, std::format("GMFSS natif : mouvement de {}x{} hors de la fusion",
                                                          motion_width, motion_height));
-  if (weights.parent_path() != pair.parent_path())
-    return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : la paire des poids hors du dossier de la paire");
   auto sha = sha256_file_known(pair);
   if (!sha) return std::unexpected(std::move(sha.error()));
-  auto weights_sha = weights == pair ? sha : sha256_file_known(weights);
-  if (!weights_sha) return std::unexpected(std::move(weights_sha.error()));
   const std::filesystem::path dir = pair.parent_path();
+  const std::string stem = core::to_utf8(pair.stem());
   const std::string motion = motion_height > 0 ? std::format("-m{}x{}", motion_height, motion_width) : "";
-  const std::string stem = std::format("{}-{}-{}x{}{}-{}", core::to_utf8(pair.stem()), kGmfssPairDerivation,
-                                       height, width, motion, sha->substr(0, 16));
-  std::filesystem::path manifest_path =
-      dir / core::path_from_utf8(std::format("{}{}", stem, kGmfssPairExtension));
-  const std::string weights_name = core::to_utf8(weights.filename());
-  // Déjà dérivé : le manifeste est écrit en dernier, sa présence dit que le flot y est.
+  const std::string name =
+      std::format("{}-{}-{}x{}{}-{}", stem, kGmfssPairDerivation, height, width, motion, sha->substr(0, 16));
+  std::filesystem::path manifest_path = dir / core::path_from_utf8(name + std::string(kGmfssPairExtension));
+  const std::string weights_name = core::to_utf8(pair.filename());
+  // La première dérivation ajoutait un « flot » que TensorRT construisait : ses fichiers s'en vont.
+  std::error_code error;
+  for (std::filesystem::directory_iterator it(dir, error), last; !error && it != last; it.increment(error)) {
+    if (core::to_utf8(it->path().filename()).starts_with(stem + "-natif1-")) {
+      std::error_code gone;
+      std::filesystem::remove(it->path(), gone);
+    }
+  }
   if (std::ifstream known(manifest_path); known) {
     const std::string text{std::istreambuf_iterator<char>(known), std::istreambuf_iterator<char>()};
     if (const auto parsed = parse_gmfss_pair_manifest(text);
@@ -238,29 +159,15 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
         parsed->pieces.front() == weights_name && pieces_intact(dir, *parsed))
       return manifest_path;
   }
-  auto bytes = read_onnx_bytes(pair);
-  if (!bytes) return std::unexpected(std::move(bytes.error()));
-  auto cut = gmfss_pair_cut(*bytes);
-  if (!cut) return std::unexpected(std::move(cut.error()));
-  auto flow = gmfss_flow_piece(*bytes, *cut, height, width);
-  if (!flow) return std::unexpected(std::move(flow.error()));
-  const std::string file = std::format("{}-flow.onnx", stem);
-  const std::string digest = sha256_hex(byte_text(*flow));
-  if (!file_matches(dir / core::path_from_utf8(file), flow->size(), digest)) {
-    if (auto written = core::write_atomic(dir / core::path_from_utf8(file), *flow); !written)
-      return std::unexpected(std::move(written.error()));
-  }
-  std::error_code error;
-  const auto weights_size = std::filesystem::file_size(weights, error);
+  const auto weights_size = std::filesystem::file_size(pair, error);
   if (error) return refuse(RefusalCode::ModelUnreadable, "GMFSS natif : taille de " + weights_name);
   const GmfssPairManifest manifest{.height = height,
                                    .width = width,
                                    .motion_height = motion_height,
                                    .motion_width = motion_width,
-                                   .pieces = {weights_name, file},
-                                   .sizes = {weights_size, flow->size()},
-                                   .digests = {*weights_sha, digest},
-                                   .cut = std::move(*cut)};
+                                   .pieces = {weights_name},
+                                   .sizes = {weights_size},
+                                   .digests = {*sha}};
   const std::string text = format_gmfss_pair_manifest(manifest);
   const auto* raw = reinterpret_cast<const std::byte*>(text.data());
   if (auto written = core::write_atomic(manifest_path, std::span(raw, text.size())); !written)
