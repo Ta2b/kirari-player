@@ -7,7 +7,9 @@
 namespace kirari::audio::test {
 
 inline void use_dummy_audio() {
-  SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+  // OVERRIDE : un SDL_AUDIODRIVER exporté passerait sinon devant l'indice (SDL_SetHint cède à
+  // l'environnement).
+  SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
 }
 
 }  // namespace kirari::audio::test
