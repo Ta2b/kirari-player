@@ -22,8 +22,14 @@ namespace kirari::test {
 struct NodeParity {
   double nmse = 0.0;
   double worst = 0.0;  // plus grand écart absolu
+  // La NMSE du pire morceau de kLocalSpan valeurs contiguës, rapportée à l'énergie moyenne du tenseur (un
+  // morceau sombre ne divise pas par presque rien). Une tuile, un bord ou une bande faux se diluent dans la
+  // NMSE globale (un bloc 8 × 8 faux de 0,44 passe le seuil 1e-2 du warp) : celle-ci les voit.
+  double local_nmse = 0.0;
   std::size_t count = 0;
 };
+
+inline constexpr std::size_t kLocalSpan = 4096;
 
 template <typename A, typename B>
 NodeParity node_parity(std::span<const A> got, std::span<const B> want) {
@@ -39,6 +45,19 @@ NodeParity node_parity(std::span<const A> got, std::span<const B> want) {
     p.worst = std::max(p.worst, std::abs(d));
   }
   p.nmse = energy > 0.0 ? error / energy : error;
+  const double mean_energy = got.empty() ? 0.0 : energy / static_cast<double>(got.size());
+  for (std::size_t from = 0; from < got.size(); from += kLocalSpan) {
+    const std::size_t to = std::min(got.size(), from + kLocalSpan);
+    double local_error = 0.0;
+    double local_energy = 0.0;
+    for (std::size_t i = from; i < to; ++i) {
+      const double w = static_cast<double>(want[i]);
+      const double d = static_cast<double>(got[i]) - w;
+      local_error += d * d;
+      local_energy += std::max(w * w, mean_energy);
+    }
+    if (local_energy > 0.0) p.local_nmse = std::max(p.local_nmse, local_error / local_energy);
+  }
   return p;
 }
 
@@ -47,10 +66,13 @@ template <typename A, typename B>
 void check_node(const std::string& node, const std::vector<A>& got, const std::vector<B>& want,
                 double max_nmse) {
   const NodeParity p = node_parity(std::span<const A>(got), std::span<const B>(want));
-  INFO("parité " << node << " : NMSE " << p.nmse << " (seuil " << max_nmse << "), écart maximal " << p.worst);
+  INFO("parité " << node << " : NMSE " << p.nmse << " (seuil " << max_nmse << "), écart maximal " << p.worst
+                 << ", NMSE locale " << p.local_nmse);
 #ifdef KIRARI_PARITE_REPORT
+  // La NMSE locale s'écrit sans seuil, en dernière colonne : un plafond se fixera sur ses mesures CUDA.
   std::ofstream(KIRARI_PARITE_REPORT, std::ios::app)
-      << node << '\t' << p.nmse << '\t' << max_nmse << '\t' << p.worst << '\t' << p.count << '\n';
+      << node << '\t' << p.nmse << '\t' << max_nmse << '\t' << p.worst << '\t' << p.count << '\t'
+      << p.local_nmse << '\n';
 #endif
   CHECK(p.nmse <= max_nmse);
 }
