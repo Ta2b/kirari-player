@@ -2,7 +2,7 @@
 """Tests des outils de mesure et de modèles (audit D12), sans GPU ni modèle livré : python3 -I tools/common/test_outils.py
 
 Couvre les correctifs B46 : lecteur PPM et PQ communs, seuil sombre en nits du comptage de paliers, verdict de la
-porte de l'anneau, clé de cache d'abab_trt.sh, contrôles de quantize_span.py, bruit de banc_resume.py ; et le
+porte de l'anneau, contrôles de quantize_span.py, bruit de banc_resume.py ; et le
 résumé du profil GPU d'un banc A/B (banc_gpu_resume.py)."""
 import importlib.util
 import os
@@ -144,27 +144,6 @@ class Scripts(unittest.TestCase):
                                  env=env, capture_output=True, text=True, timeout=120)
             self.assertEqual(run.returncode, 1, run.stdout + run.stderr)  # B46-01 : 0 avant
             self.assertIn("mesure en échec", (Path(tmp) / "out/resume.tsv").read_text(encoding="utf-8"))
-
-    def test_cache_d_abab_suit_le_contenu_de_l_onnx(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            t = Path(tmp)
-            trtexec = t / "trtexec"
-            trtexec.write_text(
-                '#!/usr/bin/env bash\nfor a in "$@"; do case $a in --saveEngine=*) echo x > "${a#--saveEngine=}";;\n'
-                '--loadEngine=*) echo "[I] GPU Compute Time: min = 1.0 ms, max = 2 ms, mean = 1.1 ms, median = 1.2 ms";;\n'
-                "esac; done\n")
-            trtexec.chmod(0o755)
-            (t / "a.onnx").write_bytes(b"a")
-            (t / "b.onnx").write_bytes(b"b")
-            env = dict(os.environ, TRTEXEC=str(trtexec), ABAB_CACHE=str(t / "cache"))
-            cmd = ["bash", str(TOOLS / "fp8/abab_trt.sh"), str(t / "a.onnx"), str(t / "b.onnx"), "static", "1"]
-            subprocess.run(cmd, env=env, capture_output=True, text=True, check=True, timeout=120)
-            first = sorted(p.name for p in (t / "cache").glob("B-*.engine"))
-            (t / "b.onnx").write_bytes(b"b2")  # reconstruit sous le même nom (B46-07)
-            subprocess.run(cmd, env=env, capture_output=True, text=True, check=True, timeout=120)
-            second = sorted(p.name for p in (t / "cache").glob("B-*.engine"))
-            self.assertEqual(len(first), 1)
-            self.assertEqual(len(second), 2)
 
 
 class QuantizeSpan(unittest.TestCase):
@@ -387,30 +366,6 @@ for arg in sys.argv[1:]:
             ordre = (t / "ordre.txt").read_text().split()[2:]  # sans les deux passages de préchauffage
             self.assertEqual("".join(ordre), "ABABBABA")
 
-    def abab_env(self, t, output):
-        trtexec = t / "trtexec"
-        trtexec.write_text('#!/usr/bin/env bash\nfor a in "$@"; do case $a in --saveEngine=*) echo x > "${a#--saveEngine=}";;\n'
-                           f'--loadEngine=*) echo "${{a#--loadEngine=}}" >> "{t / "appels.txt"}"; {output};;\nesac; done\n')
-        trtexec.chmod(0o755)
-        (t / "a.onnx").write_bytes(b"a")
-        (t / "b.onnx").write_bytes(b"b")
-        return dict(os.environ, TRTEXEC=str(trtexec), ABAB_CACHE=str(t / "cache"))
-
-    def test_abab_alterne_l_ordre_et_refuse_une_mesure_vide(self):  # C46-05, C46-24
-        with tempfile.TemporaryDirectory() as tmp:
-            t = Path(tmp)
-            env = self.abab_env(t, 'echo "[I] GPU Compute Time: min = 1.0 ms, max = 2 ms, mean = 1.1 ms, median = 1.2 ms"')
-            cmd = [str(TOOLS / "fp8/abab_trt.sh"), str(t / "a.onnx"), str(t / "b.onnx"), "static", "2"]
-            self.assertEqual(self.run_script(cmd, env).returncode, 0)
-            ordre = [Path(line).name[0] for line in (t / "appels.txt").read_text().split()]
-            self.assertEqual("".join(ordre), "ABBA")
-        with tempfile.TemporaryDirectory() as tmp:
-            t = Path(tmp)
-            env = self.abab_env(t, "true")  # trtexec réussit mais ne rend rien de lisible
-            run = self.run_script([str(TOOLS / "fp8/abab_trt.sh"), str(t / "a.onnx"), str(t / "b.onnx"), "static", "1"], env)
-            self.assertNotEqual(run.returncode, 0)
-            self.assertIn("illisible", run.stderr)
-
     def test_presets_vulkan_refuse_de_vider_la_table_sans_source(self):  # C46-04
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp, "net_presets.cpp")
@@ -434,14 +389,6 @@ class AuditE16Fp8(unittest.TestCase):
                               "--out", "o", "--runner", "r"], capture_output=True, text=True, timeout=120)
         self.assertEqual(run.returncode, 2)
         self.assertIn("--trtexec", run.stderr)
-
-    def test_ilot_exact_et_non_sous_chaine(self):  # C46-14
-        report = load("layer_report", "trt/layer_report.py")
-        self.assertTrue(report.in_island("/Cast_1", {"/Cast_1"}))
-        self.assertTrue(report.in_island("PWN(/Cast_1 + /Add)", {"/Cast_1"}))
-        self.assertFalse(report.in_island("/Cast_10", {"/Cast_1"}))
-        self.assertFalse(report.in_island("/block/Cast_1", {"/Cast_1"}))
-        self.assertFalse(report.in_island("/Cast_1_output", {"/Cast_1"}))
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ paires et les six couches, et le pire.
 paire_fp32.onnx : la paire union exportée en FP32 pur (gmflow_natif_emule.py --work DOSSIER l'écrit ; paire_s05 pour
 le demi-flot). --banc DOSSIER : les entrées réelles de la première paire (couches 0 et 5 aux deux échelles) pour
 gmflow_mlp_banc --check. --sous-graphe : le MLP de la couche 0 seul (entrées x et message [lot, jetons, 128] FP16,
-sortie out), pour trtexec (gmflow_mlp_banc.sh).
+sortie out).
 """
 
 from __future__ import annotations

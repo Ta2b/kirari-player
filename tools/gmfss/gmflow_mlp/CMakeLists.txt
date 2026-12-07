@@ -3,7 +3,7 @@
 #  - gmflow_mlp_vide (sans GPU) : les poids et les emplois que lit onnx/gmflow_mlp.h, vidés pour
 #    gmflow_mlp_emule.py, qui les rejoue avec les arrondis du noyau contre ONNX Runtime ;
 #  - gmflow_mlp_banc (avec nvcc) : le noyau de nets/gmflow/mlp_net.cu chronométré, et ses sorties comparées à celles de
-#    l'émulation (gmflow_mlp_banc.sh le lance face à trtexec).
+#    l'émulation.
 #
 #   cmake -S tools/gmfss/gmflow_mlp -B build/gmflow_mlp -DCMAKE_BUILD_TYPE=Release [-DCMAKE_CUDA_ARCHITECTURES=89]
 #   cmake --build build/gmflow_mlp
