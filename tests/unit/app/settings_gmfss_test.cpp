@@ -219,12 +219,6 @@ TEST_CASE("GMFSS : la cadence Auto plafonnée à ×2 de la source", "[app][gmfss
 
 }  // namespace kirari::app::play
 
-TEST_CASE("GMFSS : l'Auto tourne avec tous les moteurs sauf Apple", "[app][gmfss]") {
-  CHECK(kirari::app::play::free_refusal(kirari::app::play::MotionEngine::Rife).empty());
-  CHECK(kirari::app::play::free_refusal(kirari::app::play::MotionEngine::Gmfss).empty());
-  CHECK_FALSE(kirari::app::play::free_refusal(kirari::app::play::MotionEngine::Apple).empty());
-}
-
 TEST_CASE("GMFSS : toujours seul ou désactivé", "[app][gmfss]") {
   using namespace kirari::app::play;
   PlaySettings s;

@@ -7,7 +7,6 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
-#include "chain/plan/free_engines.h"
 
 namespace kirari::app::play {
 
@@ -58,12 +57,6 @@ std::string factor_text(Factor factor) {
   // Un facteur de l'Auto (palier fin ou fraction exacte d'un écran fixe) : deux décimales, « ×3,44 ».
   const long centi = std::lround(100.0 * factor.num / factor.den);
   return std::format("×{}{}{:02}", centi / 100, i18n::decimal_point(), centi % 100);
-}
-
-std::string free_refusal(MotionEngine engine) {
-  if (free_instants_limit(engine) == 0)
-    return i18n::tr_format("{} cannot compute at a free instant", label(engine));
-  return {};
 }
 
 }  // namespace kirari::app::play
