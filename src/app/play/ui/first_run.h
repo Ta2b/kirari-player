@@ -40,6 +40,8 @@ std::string gpu_line(const GpuFacts& gpu);
 // Resizable BAR (ou Smart Access Memory) : « actif, 16 Go », « inactif, 256 Mo », ou rien quand la
 // carte n'est pas une carte à mémoire dédiée ou que le pilote n'expose pas de tas visible.
 std::string rebar_text(const GpuFacts& gpu);
+// Resizable BAR connu et inactif, quelle que soit la langue de rebar_text.
+bool rebar_inactive(const GpuFacts& gpu);
 
 // Ce qui est déjà sur ce poste.
 struct EnginesHere {

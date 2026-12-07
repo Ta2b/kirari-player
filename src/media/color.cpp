@@ -125,15 +125,17 @@ std::expected<Primaries, Refusal> map_primaries(AVColorPrimaries primaries, Colo
       return Primaries::Bt2020;
     case AVCOL_PRI_SMPTE431:
       return Primaries::DciP3;
+    case AVCOL_PRI_SMPTE432:
+      return Primaries::DisplayP3;
     case AVCOL_PRI_UNSPECIFIED:
       if (matrix == ColorMatrix::Bt2020Ncl) return Primaries::Bt2020;
       if (matrix != ColorMatrix::Bt601 || !kernels::sd_size(width, height)) return Primaries::Bt709;
       if (height == 576) return Primaries::Bt601_625;
       if (height == 480 || height == 486) return Primaries::Bt601_525;
       return Primaries::Bt709;
-    default: {  // BT.470M, FILM, SMPTE428, SMPTE432 (P3 D65), EBU3213 : les plus proches
+    default: {  // BT.470M, FILM, SMPTE428, EBU3213 : les plus proches
       static std::atomic<std::uint64_t> warned{0};
-      const bool p3 = primaries == AVCOL_PRI_SMPTE428 || primaries == AVCOL_PRI_SMPTE432;
+      const bool p3 = primaries == AVCOL_PRI_SMPTE428;
       const Primaries used = p3                               ? Primaries::DciP3
                              : primaries == AVCOL_PRI_EBU3213 ? Primaries::Bt601_625
                              : primaries == AVCOL_PRI_BT470M  ? Primaries::Bt601_525

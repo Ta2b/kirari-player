@@ -369,6 +369,11 @@ TEST_CASE("Neg et Tile de GMFSS", "[lower][ops][gmfss]") {
   const Value t = run_node(tile, floats({2, 2}, {1, 2, 3, 4}), "Tile", {"x", "repeats"});
   CHECK(t.dims == Dims{4, 6});
   CHECK(t.f == std::vector<float>{1, 2, 1, 2, 1, 2, 3, 4, 3, 4, 3, 4, 1, 2, 1, 2, 1, 2, 3, 4, 3, 4, 3, 4});
+  // Une répétition dont le produit déborde d'un int64 est refusée, pas enroulée.
+  ModelBuilder huge;
+  huge.ints("repeats", {std::int64_t{1} << 62, 1});
+  huge.input("x", {4, 2}).node("Tile", {"x", "repeats"}, {"y"}).output("y");
+  CHECK(refusal(huge).code == RefusalCode::ShapeInvalid);
 }
 
 TEST_CASE("Abs, Expand, Equal, Where, ConstantOfShape", "[lower][ops][temporal]") {

@@ -124,9 +124,8 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
   panel::tip(
       i18n::tr("Motion precision"),
       i18n::tr("Estimates motion on a smaller copy of the picture to save card time; the in-between frames "
-               "keep the working size. From 1080p of work, with RIFE, DistilDRBA and GMFSS (GMFSS with "
-               "Always use native "
-               "CUDA)."),
+               "keep the working size. From 1080p of work, with RIFE, DistilDRBA and GMFSS (GMFSS with the "
+               "CUDA engine only)."),
       panel::Apply::Reload, why, lines);
 }
 

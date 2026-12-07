@@ -234,6 +234,8 @@ void RingStage::emit(const ThreadReport& report) {
           break;
         }
         ++front_done_;
+        // Une sortie manquée après l'écart voulu : la prochaine écrite vient après un vrai manque.
+        gap_ = false;
         continue;
       }
       const auto count = static_cast<std::uint32_t>(free_.size());

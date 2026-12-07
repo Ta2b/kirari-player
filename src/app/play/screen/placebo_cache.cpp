@@ -41,10 +41,16 @@ void purge_cache_parts(const std::filesystem::path& file) {
 // disque, puis renommé) : une fermeture brutale ne laisse jamais un fichier à moitié écrit. pl_cache est sûr
 // d'un thread à l'autre (libplacebo/cache.h).
 void write_cache(pl_cache cache, const std::filesystem::path& file, spdlog::logger& channel) {
-  const std::size_t size = pl_cache_save(cache, nullptr, 0);
-  if (size == 0) return;
-  std::vector<std::byte> bytes(size);
-  bytes.resize(pl_cache_save(cache, reinterpret_cast<std::uint8_t*>(bytes.data()), bytes.size()));
+  // En un seul passage : deux pl_cache_save (la taille, puis les octets) laissaient le cache grandir entre
+  // les deux, et le second rendait la taille voulue, pas celle écrite, d'où un fichier tronqué puis comblé de
+  // zéros.
+  std::vector<std::byte> bytes;
+  const auto append = [](void* priv, std::size_t size, const void* ptr) {
+    auto& out = *static_cast<std::vector<std::byte>*>(priv);
+    const auto* from = static_cast<const std::byte*>(ptr);
+    out.insert(out.end(), from, from + size);
+  };
+  if (pl_cache_save_ex(cache, append, &bytes) <= 0 || bytes.empty()) return;
   if (auto written = core::write_atomic(file, bytes); !written)
     channel.warn("cache des shaders non écrit : {}", written.error().detail);
 }

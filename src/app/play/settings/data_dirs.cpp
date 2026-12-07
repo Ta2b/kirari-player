@@ -180,9 +180,9 @@ int move_entries(const std::filesystem::path& from, const std::filesystem::path&
 // B36-08 : le journal, ses parts et les séances gardées (main.cpp), les minidumps et la séquence du banc se
 // refont ou se jettent : ils ne voyagent pas avec le profil itinérant.
 constexpr std::array<std::string_view, 14> kDiagnostics{
-    "kirari.log",     "kirari.log.1",   "kirari.log.2",   "kirari.log.3",     "kirari.1.log",
-    "kirari.1.log.1", "kirari.1.log.2", "kirari.1.log.3", "kirari.2.log",     "kirari.2.log.1",
-    "kirari.2.log.2", "kirari.2.log.3", "crashes",        "bench-clip-v4.mkv"};
+    "kirari.log",     "kirari.log.1",   "kirari.log.2",   "kirari.log.3", "kirari.1.log",
+    "kirari.1.log.1", "kirari.1.log.2", "kirari.1.log.3", "kirari.2.log", "kirari.2.log.1",
+    "kirari.2.log.2", "kirari.2.log.3", "crashes",        kBenchClipName};
 
 }  // namespace
 

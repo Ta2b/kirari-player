@@ -1,5 +1,5 @@
 //!BUFFER AJG_HOLD_STATE
-//!VAR vec2 hold[131072]
+//!VAR vec2 hold[262144]
 //!STORAGE
 
 //!HOOK OUTPUT
@@ -27,6 +27,8 @@ float hold_gate(float local, float h) {
     return smoothstep(an_gate_lo - down, an_gate_hi - down, local);
 }
 
+// La memoire tient 262144 blocs : une sortie de 5120 x 2880 (640 x 360 blocs). Au-dela, les blocs en trop
+// n'ont pas de memoire (h = 0), comme avant l'hysteresis.
 void hook() {
     ivec2 size = imageSize(out_image);
     ivec2 p = ivec2(gl_GlobalInvocationID.xy);
@@ -36,7 +38,7 @@ void hook() {
     float area = AJG_AREAT_tex(pos).x;
     int idx = p.y * size.x + p.x;
     float h = 0.0;
-    if (idx < 131072) {
+    if (idx < 262144) {
         // Le niveau garde vaut le niveau + 1 : 0, jamais ecrit.
         vec2 kept = hold[idx];
         if (kept.y > 0.5 && abs(kept.y - 1.0 - local) <= 0.12) h = kept.x;

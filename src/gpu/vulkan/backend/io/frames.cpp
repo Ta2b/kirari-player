@@ -361,7 +361,9 @@ std::uint64_t VulkanKernelOps::uploads_queued() const {
 
 std::size_t VulkanKernelOps::uploads_pending() const {
   const std::scoped_lock lock(uploads_mutex_);
-  return static_cast<std::size_t>(uploads_queued_ - uploads_done_);
+  // Le fil d'envoi peut finir un envoi avant que l'émetteur l'ait compté (++uploads_queued_ suit try_push) :
+  // l'écart passe un instant sous zéro.
+  return uploads_queued_ > uploads_done_ ? static_cast<std::size_t>(uploads_queued_ - uploads_done_) : 0;
 }
 
 // --- Ingestion ---
