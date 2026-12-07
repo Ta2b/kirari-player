@@ -202,8 +202,8 @@ target_compile_definitions(kirari_app PRIVATE KIRARI_VERSION="${PROJECT_VERSION}
                            KIRARI_UPDATE_PUBKEY_BACKUP="${KIRARI_UPDATE_PUBKEY_BACKUP}"
                            KIRARI_SYSTEM_LIBS="${KIRARI_SYSTEM_LIBS_TEXT}")
 
-# kirari : l'exécutable. Les backends TensorRT et Vulkan se cherchent à côté de lui, puis dans
-# l'arbre de construction quand ils y sont construits (TensorRT : KIRARI_WITH_CUDA).
+# kirari : l'exécutable. Les backends CUDA et Vulkan se cherchent à côté de lui, puis dans
+# l'arbre de construction quand ils y sont construits (CUDA : KIRARI_WITH_CUDA).
 add_executable(kirari main.cpp)
 # Windows : une application fenêtrée, sans la console qu'un double clic ouvrait un instant (le lecteur
 # semblait s'ouvrir deux fois). main() reste le point d'entrée ; d'un terminal, leave_lone_console() reprend
@@ -227,7 +227,7 @@ option(KIRARI_DEV_BACKEND_PATHS "Chercher aussi les backends dans l'arbre de con
        ${kirari_dev_backend_paths_default})
 set(kirari_local_commands)
 set(kirari_local_targets)
-foreach(runtime tensorrt vulkan)
+foreach(runtime cuda vulkan)
   if(TARGET kirari_backend_${runtime})
     string(TOUPPER "${runtime}" upper)
     if(KIRARI_DEV_BACKEND_PATHS)
