@@ -44,11 +44,11 @@ TEST_CASE("Les poids d'une convolution se permutent sur leur axe d'entrée", "[o
   REQUIRE(parsed);
   CHECK(parsed->constants.at("k") == std::vector<double>{2, 0, 1, 12, 10, 11});
   CHECK(parsed->nodes.size() == 1);
-  CHECK(permute_input_channels(model, "absent", source).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(permute_input_channels(model, "absent", source)) == RefusalCode::FieldMissing);
   const std::array<int, 3> twice{0, 0, 1};
-  CHECK(permute_input_channels(model, "k", twice).error().code == RefusalCode::FormatUnsupported);
+  CHECK(test::refusal(permute_input_channels(model, "k", twice)) == RefusalCode::FormatUnsupported);
   const std::array<int, 2> short_one{1, 0};
-  CHECK(permute_input_channels(model, "k", short_one).error().code == RefusalCode::FormatUnsupported);
+  CHECK(test::refusal(permute_input_channels(model, "k", short_one)) == RefusalCode::FormatUnsupported);
 }
 
 }  // namespace kirari::onnx

@@ -128,6 +128,11 @@ Inferred infer_normalize(const Node& node, std::span<const Operand> in) {
   } else {
     auto axis = normalize_axis(node, (*attrs)->axis, x.size());
     if (!axis) return std::unexpected(axis.error());
+    // Avant l'opset 13, Softmax normalise x[axis:] d'un seul bloc ; seul le cas où ce bloc est l'axe même
+    // (les suivants de taille 1) se calcule comme aujourd'hui.
+    if ((*attrs)->flattened && std::any_of(x.begin() + static_cast<std::ptrdiff_t>(*axis) + 1, x.end(),
+                                           [](std::int64_t d) { return d != 1; }))
+      return shape_error(node, "Softmax d'avant l'opset 13 sur plusieurs axes : non pris en charge");
     if (node.op == OpKind::LayerNormalization) {
       // L'échelle et le biais se diffusent sur x[axis:] : un autre rang, une autre taille ou un autre type
       // ferait lire eval_normalize hors de leurs valeurs.

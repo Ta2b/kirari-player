@@ -307,7 +307,9 @@ std::expected<ImportedAttrs, Refusal> norm_attrs(const AttrReader& r, OpKind op,
   if (!axis) return std::unexpected(axis.error());
   auto epsilon = r.real("epsilon", 1e-5F);
   if (!epsilon) return std::unexpected(epsilon.error());
-  return ImportedAttrs{.attrs = NormAttrs{.axis = *axis, .epsilon = *epsilon}};
+  return ImportedAttrs{
+      .attrs =
+          NormAttrs{.axis = *axis, .epsilon = *epsilon, .flattened = op == OpKind::Softmax && opset < 13}};
 }
 
 // Les réductions et les opérations de TemporalFix, hors de l'aiguillage principal ; nullopt pour les autres.
