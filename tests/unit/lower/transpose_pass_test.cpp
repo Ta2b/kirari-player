@@ -15,20 +15,26 @@ using namespace kirari::lower::test;
 
 namespace {
 
-// x [1, 8, 5, 6] → ConvTranspose (8 → cout, noyau k, pas s, marges pad) → DepthToSpace facultatif.
-ModelBuilder transpose_model(std::int64_t cout, std::int64_t k, std::int64_t s, std::int64_t pad,
-                             const std::string& shuffle_mode) {
+// x [1, 8, 5, 6] → ConvTranspose (8 → cout, noyau k, pas s, marges pads : haut, gauche, bas, droite) →
+// DepthToSpace facultatif.
+ModelBuilder transpose_model(std::int64_t cout, std::int64_t k, std::int64_t s,
+                             const std::vector<std::int64_t>& pads, const std::string& shuffle_mode) {
   ModelBuilder m(17);
   m.input("x", {1, 8, 5, 6})
       .weight("w", {8, cout, k, k}, sequence(static_cast<std::size_t>(8 * cout * k * k), -0.5F, 0.5F, 41))
       .weight("b", {cout}, sequence(static_cast<std::size_t>(cout), -0.2F, 0.2F, 42));
   m.node("ConvTranspose", {"x", "w", "b"}, {shuffle_mode.empty() ? "y" : "t"},
-         {attr_ints("strides", {s, s}), attr_ints("pads", {pad, pad, pad, pad})});
+         {attr_ints("strides", {s, s}), attr_ints("pads", pads)});
   if (!shuffle_mode.empty()) {
     m.node("DepthToSpace", {"t"}, {"y"}, {attr_int("blocksize", 2), attr_string("mode", shuffle_mode)});
   }
   m.output("y");
   return m;
+}
+
+ModelBuilder transpose_model(std::int64_t cout, std::int64_t k, std::int64_t s, std::int64_t pad,
+                             const std::string& shuffle_mode) {
+  return transpose_model(cout, k, s, {pad, pad, pad, pad}, shuffle_mode);
 }
 
 PassStats check(const ModelBuilder& model, std::int64_t max_channels, Graph& after, bool phases = false) {
@@ -82,6 +88,17 @@ TEST_CASE("ConvTranspose 2 × 2 de pas 2 : Conv 1 × 1", "[lower][passes]") {
   const PassStats stats = check(transpose_model(4, 2, 2, 0, ""), 256, after);
   CHECK(stats.transposes == 1);
   CHECK(std::get<ConvAttrs>(after.nodes[0].attrs).kernel == Pair{1, 1});
+}
+
+// Marges inégales au début et à la fin, et d'un axe à l'autre (noyau 3, pas 2 : la sortie reste au double si
+// les deux marges d'un axe font 1) : chaque phase prend sa marge de début, pas celle de fin.
+TEST_CASE("ConvTranspose 3 × 3 de pas 2 aux marges inégales : mêmes sorties", "[lower][passes]") {
+  for (const std::vector<std::int64_t>& pads : {std::vector<std::int64_t>{1, 0, 0, 1}, {0, 1, 1, 0}}) {
+    CAPTURE(pads);
+    Graph after;
+    CHECK(check(transpose_model(3, 3, 2, pads, ""), 256, after).transposes == 1);
+    CHECK(count_ops(after, OpKind::ConvTranspose) == 0);
+  }
 }
 
 // V3 : une Conv 2 × 2 par phase au lieu de la Conv 3 × 3 aux prises nulles (4 sur 9 utiles), quand chaque

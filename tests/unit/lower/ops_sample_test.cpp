@@ -159,6 +159,12 @@ TEST_CASE("Resize au plus proche : asymmetric floor et half_pixel", "[lower][ops
   // 3x : coordonnées (x + 0.5) / 3 - 0.5 = -1/3, 0, 1/3, 2/3, 1, 4/3.
   const Value triple = resize(floats({1, 1, 1, 2}, {5, 7}), {}, {1, 1, 1, 3});
   CHECK(triple.f == std::vector<float>{5, 5, 5, 7, 7, 7});
+  // 0,5x half_pixel : coordonnées 2x + 0,5 = 0,5 et 2,5, deux égalités exactes. round_prefer_floor (le
+  // défaut) descend, round_prefer_ceil monte ; std::round monterait aussi.
+  const Value line = floats({1, 1, 1, 4}, {1, 2, 3, 4});
+  CHECK(resize(line, {}, {1, 1, 1, 0.5F}).f == std::vector<float>{1, 3});
+  CHECK(resize(line, {attr_string("nearest_mode", "round_prefer_ceil")}, {1, 1, 1, 0.5F}).f ==
+        std::vector<float>{2, 4});
 }
 
 TEST_CASE("Resize : axes de l'opset 18 et facteurs refusés", "[lower][ops][resize]") {

@@ -147,6 +147,15 @@ inline ProtoWriter attr_ints(std::string_view name, std::vector<std::int64_t> va
   return ProtoWriter{}.bytes(1, name).packed_varints(8, values).varint(20, 7);
 }
 
+// La forme qu'écrit torch.onnx (et de tous les modèles livrés) : un varint par entier, non empaqueté.
+inline ProtoWriter attr_ints_unpacked(std::string_view name, const std::vector<std::int64_t>& values) {
+  ProtoWriter attr;
+  attr.bytes(1, name);
+  for (const std::int64_t v : values) attr.varint(8, v);
+  attr.varint(20, 7);
+  return attr;
+}
+
 inline ProtoWriter attr_floats(std::string_view name, std::vector<float> values) {
   return ProtoWriter{}.bytes(1, name).packed_floats(7, values).varint(20, 6);
 }
