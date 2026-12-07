@@ -111,6 +111,19 @@ TEST_CASE("Stabilisation : les mesures de la paire retrouvent l'image brute derr
   CHECK_FALSE(t.origin_of(out_a));
 }
 
+TEST_CASE("Stabilisation sautée : la sortie ne renvoie plus à l'image brute d'avant", "[app][temporal]") {
+  TemporalBuffers t;
+  t.window = TemporalWindow(3);
+  const gpu::Tensor out{.handle = 0x1000};
+  const std::size_t raw1 = t.window.claim(frame(1), {}, false);
+  t.note_origin(out, raw1, frame(1));
+  REQUIRE(t.origin_of(out) == raw1);
+  // L'image 2 est écrite dans out sans passe (--shot-plan) : le tampon brut garde l'image 1, toujours valide,
+  // mais ce n'est plus celle de out.
+  t.forget_origin(out);
+  CHECK_FALSE(t.origin_of(out));
+}
+
 TEST_CASE("play.toml : la stabilisation temporelle, absente d'un ancien fichier, s'enregistre",
           "[app][settings][temporal]") {
   const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-temporal.toml";
