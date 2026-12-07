@@ -14,7 +14,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | SPAN une fois par image source ; le warp déforme les images agrandies | ex-ADR 0002 |
 | Un seul mode Auto, Rapide : ni multiplicateur ni cadence visée (`free_rate.h`) ; cadence Stable par défaut sur écran fixe | ex-ADR 0003, 0010 |
 | SPAN à la plus basse précision qui passe la porte de qualité | ex-ADR 0007 |
-| Anneau RGB10A2 ; TensorRT n'écrit pas dans l'anneau (pointeur linéaire exigé) ; grade exact dans l'anneau | ex-ADR 0008, 0009 |
+| Anneau RGBA16 (RGB10A2 en essai, `--ring-rgb10a2` : la porte de banding de l'ADR 0008 n'est pas mesurée) ; grade exact dans l'anneau | ex-ADR 0008, 0009 |
 | Présentation en boucle fermée par un correctif de libplacebo, pas une swapchain maison | ex-ADR 0011 |
 | Vérification Ed25519 maison gardée (vérification seule, vecteurs RFC 8032 et Wycheproof) | ex-ADR 0013, 0014 |
 | La chaîne suit la source : pas de grade sur une source HDR, pas d'interpolation hors des cadences d'anime, jamais plus que la 4K | novembre 2026 |

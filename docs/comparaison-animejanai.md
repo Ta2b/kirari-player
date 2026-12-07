@@ -3,7 +3,8 @@
 La comparaison finale de la refonte (ADR 0017). Elle a été faite le 2 décembre 2026 sur le PC de référence
 (RTX 4070 Ti, Linux, TensorRT 11.5), avec un bureau qui occupe ~17 % du GPU au repos. mpv-AnimeJaNai enchaîne
 les mêmes réseaux sous vs-mlrt (TensorRT). Ici, ses moteurs sont reconstruits par trtexec à partir des mêmes
-ONNX. Kirari est mesuré par son propre profil (`gpu.tsv`).
+ONNX. Kirari est mesuré par son propre profil (`gpu.tsv`). Kirari avait alors encore TensorRT, sorti depuis
+([ADR 0018](adr/0018-sortie-de-tensorrt.md)) : ses chiffres sont d'avant les noyaux natifs seuls, à refaire.
 
 ## Agrandissement
 
@@ -14,8 +15,8 @@ Même modèle des deux côtés : 2x_AnimeJaNai_HD_V3.1 Balanced (SPAN b8f64), 10
 | TensorRT (trtexec, ONNX FP16, graphe CUDA) | 16,0 ms (médiane) |
 | Kirari, SPAN natif FP16 (Winograd vertical) | 8,3 ms (médiane en lecture) |
 
-Le SPAN natif rend l'image de TensorRT à 54,8 dB (parité vérifiée au chargement). La qualité est donc la même
-et le coût est divisé par deux.
+Le SPAN natif rendait l'image de TensorRT à 54,8 dB (parité alors vérifiée au chargement ; le verdict le compare
+aujourd'hui à Vulkan). La qualité est donc la même et le coût est divisé par deux.
 
 ## Interpolation
 

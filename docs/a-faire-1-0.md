@@ -45,11 +45,11 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      les vérifications de Tatoub sur ses cartes (RTX 4070 Ti et 2070 Super, Linux et Windows : installation
      neuve et mise à jour depuis la version d'avant, taille des archives, témoin).
 
-     Sous Vulkan, plus de mesures de l'autotuner au chargement : tables pré-réglées par famille
-     (`tune/presets.h` : trois rangs par couche, famille × pilote × candidats × abaissement, voisine déduite pour
-     Ampere, Blackwell et RDNA 3/4 ; une famille sans table mesure comme avant) ; aucune table encore dans le
-     dépôt : `tools/vk/presets/` les attend, à relever sur les cartes de Tatoub ; l'autotuner seulement sur
-     demande (`--vk-autotune`), devenu un banc qui remplit ces tables ; la garde de release refuse une version
+     Sous Vulkan, tables pré-réglées par famille (`tune/presets.h` : trois rangs par couche, famille × pilote ×
+     candidats × abaissement, voisine déduite pour Ampere, Blackwell et RDNA 3/4 ; une famille sans table mesure
+     comme avant) ; aucune table encore dans le dépôt : `tools/vk/presets/` les attend, à relever sur les cartes
+     de Tatoub, et d'ici là toute carte mesure chaque couche à sa première ouverture (`settle_tables`) ;
+     `--vk-autotune`, le banc qui remplit ces tables, remesure tout ; la garde de release refuse une version
      stable dont les tables sont d'une version d'abaissement antérieure, sans test en CI.
 
      La méthode du réglage et du calibrage suit l'étude « Réglage automatique » (fichiers du projet,
