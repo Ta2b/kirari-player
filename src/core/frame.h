@@ -50,7 +50,8 @@ enum class PixelFormat : std::uint8_t {
 enum class ColorMatrix : std::uint8_t { Bt601, Bt709, Bt2020Ncl, Rgb };
 enum class ColorRange : std::uint8_t { Limited, Full };
 enum class Transfer : std::uint8_t { Bt1886, Srgb, Linear, Pq, Hlg };
-enum class Primaries : std::uint8_t { Bt709, Bt601_625, Bt601_525, Bt2020, DciP3 };
+// DciP3 : SMPTE 431 (blanc DCI) ; DisplayP3 : SMPTE 432 (mêmes primaires, blanc D65).
+enum class Primaries : std::uint8_t { Bt709, Bt601_625, Bt601_525, Bt2020, DciP3, DisplayP3 };
 enum class ChromaSiting : std::uint8_t { Left, Center, TopLeft };
 
 // Métadonnées HDR10 : affichage de mastering (SMPTE ST 2086) et niveaux de lumière.

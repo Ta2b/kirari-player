@@ -50,6 +50,12 @@ TEST_CASE("Bienvenue : la ligne du GPU suit la langue de l'interface (A25-12)", 
   CHECK(gpu_line(gpu) == "NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores");
   gpu.host_visible_vram_bytes = 256ULL << 20U;
   CHECK(rebar_text(gpu) == "inactive, 256 MB");
+  // L'état ne dépend pas de la langue : le conseil BIOS du journal sort aussi en anglais.
+  CHECK(rebar_inactive(gpu));
+  gpu.host_visible_vram_bytes = 12ULL << 30U;
+  CHECK_FALSE(rebar_inactive(gpu));
+  gpu.host_visible_vram_bytes = 0;
+  CHECK_FALSE(rebar_inactive(gpu));  // inconnu : rien à conseiller
 }
 
 TEST_CASE("Une RTX de 12 Go : TensorRT coché, profil 1", "[app][first_run]") {

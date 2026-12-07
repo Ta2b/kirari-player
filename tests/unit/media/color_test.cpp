@@ -183,9 +183,9 @@ TEST_CASE("color : ce que core/frame.h ne sait pas dire est refusé ou approché
   f->color_trc = AVCOL_TRC_LOG;
   CHECK(refusal_of(*f) == RefusalCode::FormatUnsupported);
   f->color_trc = AVCOL_TRC_BT709;
-  f->color_primaries = AVCOL_PRI_SMPTE432;  // P3 D65 : lu comme DCI-P3, avec un avertissement
+  f->color_primaries = AVCOL_PRI_SMPTE432;  // P3 D65 : Display P3, pas DCI-P3 (autre blanc)
   CHECK(refusal_of(*f) == std::nullopt);
-  CHECK(color_info(*f, AV_PIX_FMT_YUV420P)->primaries == Primaries::DciP3);
+  CHECK(color_info(*f, AV_PIX_FMT_YUV420P)->primaries == Primaries::DisplayP3);
   f->color_primaries = AVCOL_PRI_BT709;
   f->color_trc = AVCOL_TRC_SMPTE240M;
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P)->transfer == Transfer::Bt1886);
