@@ -150,6 +150,7 @@ class Planner {
     std::int64_t start = 0;
     for (const lower::TensorId out : node.outputs) {
       const lower::Tensor& y = graph_.tensors[out];
+      if (y.dims.size() != 4) return;  // le rang d'abord : dims[1] n'existe pas toujours
       const std::int64_t offset = start;
       start += y.dims[1];
       const std::uint64_t bytes = static_cast<std::uint64_t>(offset) * lower::element_size(x.type);
@@ -215,6 +216,7 @@ class Planner {
     for (std::size_t k = 0; k < node.inputs.size(); ++k) {
       const lower::TensorId in = node.inputs[k];
       const lower::Tensor& x = graph_.tensors[in];
+      if (x.dims.size() != 4) return;  // le rang d'abord : dims[1] n'existe pas toujours
       const std::int64_t channels = x.dims[1];
       const std::int64_t offset = start;
       start += channels;

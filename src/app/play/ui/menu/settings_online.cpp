@@ -59,7 +59,10 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
       lists.anilist_pasted.fill('\0');
       lists.anilist_opened = false;
     }
-    if (ImGui::SmallButton(i18n::tr("Cancel"))) lists.anilist_opened = false;
+    if (ImGui::SmallButton(i18n::tr("Cancel"))) {
+      lists.anilist_pasted.fill('\0');  // un code à moitié collé ne reste pas en mémoire
+      lists.anilist_opened = false;
+    }
   } else if (!anilist && state.busy == service) {
     panel::wrapped(
         i18n::tr("Allow Kirari in the MyAnimeList page of your browser; it comes back by itself. If "
@@ -68,7 +71,10 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
       lists.job->paste_mal(lists.mal_pasted.data());
       lists.mal_pasted.fill('\0');
     }
-    if (ImGui::SmallButton(i18n::tr("Cancel"))) lists.job->cancel();
+    if (ImGui::SmallButton(i18n::tr("Cancel"))) {
+      lists.mal_pasted.fill('\0');
+      lists.job->cancel();
+    }
   } else {
     if (ImGui::Button(anilist ? i18n::tr("Connect AniList") : i18n::tr("Connect MyAnimeList"))) {
       if (anilist) {

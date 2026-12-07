@@ -1,7 +1,9 @@
 // Opérations de TemporalFix hors des familles habituelles : Equal et Where (sur les formes, pliés une fois la
 // taille fixée), Expand (diffusion vers une forme), ConstantOfShape et CumSum (somme courante sur un axe).
 // Les booléens d'ONNX vivent en I64, 0 ou 1 : Equal en rend, Where lit toute valeur non nulle comme vraie.
+#include <cstdint>
 #include <format>
+#include <limits>
 #include <utility>
 
 #include "lower/graph.h"
@@ -182,6 +184,8 @@ Inferred infer_tile(const Node& node, std::span<const Operand> in) {
   Dims out = dims;
   for (std::size_t a = 0; a < dims.size(); ++a) {
     if ((*repeats)[a] < 0) return shape_error(node, std::format("répétition {} négative", (*repeats)[a]));
+    if (dims[a] > 0 && (*repeats)[a] > std::numeric_limits<std::int64_t>::max() / dims[a])
+      return shape_error(node, std::format("axe {} : {} × {} déborde", a, dims[a], (*repeats)[a]));
     out[a] = dims[a] * (*repeats)[a];
   }
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = std::move(out)}};

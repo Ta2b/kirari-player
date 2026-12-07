@@ -186,8 +186,8 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
   ProcessExit exit{.code = code, .elapsed = std::chrono::duration_cast<milliseconds>(Clock::now() - start)};
   if (killed) {
     exit.kind = *killed;
-  } else if ((code & 0xF0000000U) == 0xC0000000U) {
-    exit.kind = ExitKind::Crashed;  // NTSTATUS d'erreur : violation d'accès, pile épuisée…
+  } else if ((code & 0xD0000000U) == 0xC0000000U) {
+    exit.kind = ExitKind::Crashed;  // NTSTATUS « erreur », bit client compris (C++ : 0xE06D7363)
   }
   return exit;
 }

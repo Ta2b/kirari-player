@@ -100,16 +100,19 @@ constexpr int kCudaUsePrimaryContext = 1;
 // tampons, la file d'écriture), plus deux (celle qu'on copie, celle qu'on encode). Allouées
 // d'avance, aucun cuMemAlloc ne tombe pendant les premières images, quand les moteurs de la chaîne
 // capturent leurs graphes CUDA.
+// Une option répétée (« bf » 3, puis 4 sur Ada) ne compte qu'une fois : FFmpeg garde la dernière.
 int cuda_pool_frames(const std::vector<EncoderOption>& options, int export_held) {
   constexpr int kInFlight = 2;
-  int held = std::max(export_held, 0);
+  int lookahead = 0;
+  int b_frames = 0;
   for (const EncoderOption& option : options) {
     if (option.key != "rc-lookahead" && option.key != "bf") continue;
     int value = 0;
     const char* end = option.value.data() + option.value.size();
-    if (std::from_chars(option.value.data(), end, value).ec == std::errc() && value > 0) held += value;
+    if (std::from_chars(option.value.data(), end, value).ec != std::errc()) continue;
+    (option.key == "bf" ? b_frames : lookahead) = std::max(value, 0);
   }
-  return held + kInFlight;
+  return std::max(export_held, 0) + lookahead + b_frames + kInFlight;
 }
 
 // Le contexte d'images d'un encodeur matériel ; renderable : images Vulkan de l'appareil du rendu

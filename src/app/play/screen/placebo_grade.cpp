@@ -85,6 +85,9 @@ pl_color_space color_space_of(const ColorInfo& color) {
     case Primaries::DciP3:
       space.primaries = PL_COLOR_PRIM_DCI_P3;
       break;
+    case Primaries::DisplayP3:
+      space.primaries = PL_COLOR_PRIM_DISPLAY_P3;
+      break;
   }
   switch (color.transfer) {
     case Transfer::Bt1886:

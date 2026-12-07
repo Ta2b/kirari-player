@@ -102,3 +102,28 @@ TEST_CASE("la recherche du passage commun s'arrête sur demande", "[audio][passa
   stop.request_stop();
   CHECK_FALSE(longest_common_passage(fingerprint(theme), fingerprint(theme), {}, stop.get_token()));
 }
+
+TEST_CASE("le bord se pose sur la trame la plus silencieuse, même quand c'est le bord lui-même",
+          "[audio][passage]") {
+  // 60 s d'empreintes opposées bit à bit, sauf 30 s communes : le passage finit juste sur une trame à
+  // -100 dBFS, suivie à 5 trames d'une autre à -50 dBFS, plus bruyante, qui ne doit pas la remplacer.
+  std::mt19937 random(7);
+  const auto frames = static_cast<long>(60.0 / kFingerprintFrameS);
+  const auto first = static_cast<long>(15.0 / kFingerprintFrameS);
+  const auto last = static_cast<long>(45.0 / kFingerprintFrameS);
+  Fingerprint a;
+  Fingerprint b;
+  for (long i = 0; i < frames; ++i) {
+    const auto bits = static_cast<std::uint32_t>(random());
+    a.bits.push_back(bits);
+    b.bits.push_back(i >= first && i < last ? bits : ~bits);
+  }
+  a.loudness.assign(static_cast<std::size_t>(frames), -20.0F);
+  b.loudness = a.loudness;
+  a.loudness[static_cast<std::size_t>(last)] = -100.0F;
+  a.loudness[static_cast<std::size_t>(last + 5)] = -50.0F;
+  const auto passage = longest_common_passage(a, b, {}, {});
+  REQUIRE(passage);
+  CHECK(passage->a_start == Catch::Approx(static_cast<double>(first) * kFingerprintFrameS));
+  CHECK(passage->a_end == Catch::Approx(static_cast<double>(last) * kFingerprintFrameS));
+}

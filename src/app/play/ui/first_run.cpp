@@ -77,12 +77,28 @@ std::vector<std::filesystem::path> backends_within(std::span<const std::filesyst
 
 // --- La carte et son pilote ---
 
-std::string rebar_text(const GpuFacts& gpu) {
+namespace {
+
+// Une carte dédiée NVIDIA ou AMD dont la fenêtre visible de l'hôte est connue.
+bool rebar_known(const GpuFacts& gpu) {
   constexpr std::uint64_t kDedicated = 3 * kGiB;  // en dessous, mémoire partagée ou carte sans intérêt
-  if ((gpu.vendor != GpuVendor::Nvidia && gpu.vendor != GpuVendor::Amd) || gpu.vram_bytes < kDedicated ||
-      gpu.host_visible_vram_bytes == 0)
-    return {};
-  const bool wide = gpu.host_visible_vram_bytes >= gpu.vram_bytes / 4 * 3;
+  return (gpu.vendor == GpuVendor::Nvidia || gpu.vendor == GpuVendor::Amd) && gpu.vram_bytes >= kDedicated &&
+         gpu.host_visible_vram_bytes > 0;
+}
+
+bool rebar_wide(const GpuFacts& gpu) {
+  return gpu.host_visible_vram_bytes >= gpu.vram_bytes / 4 * 3;
+}
+
+}  // namespace
+
+bool rebar_inactive(const GpuFacts& gpu) {
+  return rebar_known(gpu) && !rebar_wide(gpu);
+}
+
+std::string rebar_text(const GpuFacts& gpu) {
+  if (!rebar_known(gpu)) return {};
+  const bool wide = rebar_wide(gpu);
   const double size = static_cast<double>(gpu.host_visible_vram_bytes);
   const std::string text = gpu.host_visible_vram_bytes >= kGiB
                                ? i18n::tr_format("{} GB", std::lround(size / static_cast<double>(kGiB)))

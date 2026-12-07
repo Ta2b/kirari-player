@@ -15,10 +15,15 @@
 
 #include <expected>
 #include <filesystem>
+#include <string_view>
 
 #include "core/types.h"
 
 namespace kirari::media {
+
+// Le nom du clip dans le dossier des données : une version de plus change ce nom, et purge_bench_leftovers
+// retire les clips des versions d'avant (B36-09).
+inline constexpr std::string_view kBenchClipName = "bench-clip-v4.mkv";
 
 struct BenchClipSpec {
   int width = 1920;

@@ -121,7 +121,10 @@ std::string telemetry_line(const GpuSample& s) {
     line += std::format(" · {} / {} W", s.power_mw / 1000, s.power_limit_mw / 1000);
   else if (s.power_mw > 0)
     line += std::format(" · {} W", s.power_mw / 1000);
-  if (clocks) line += std::format(" · {} °C · {} %", s.temperature_c, s.gpu_percent);
+  if (clocks) {
+    if (s.temperature_c > 0) line += std::format(" · {} °C", s.temperature_c);  // 0 : non lue
+    line += std::format(" · {} %", s.gpu_percent);
+  }
   if (s.pcie_generation > 0) line += std::format(" · PCIe {} x{}", s.pcie_generation, s.pcie_width);
   if (s.vram_total_mib > 0) {
     std::string vram = std::format("{:.1f} / {:.1f}", static_cast<double>(s.vram_used_mib) / 1024.0,
