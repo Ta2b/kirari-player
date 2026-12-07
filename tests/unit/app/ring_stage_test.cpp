@@ -72,6 +72,7 @@ class ProbeStage final : public RingStage {
   void wait_for_next(bool on) { waits_.store(on ? 1 : 0); }
   void wait_for_ahead(std::size_t frames) { waits_.store(frames); }
   void same_output(int output) { same_.store(output); }
+  void late_output(int output) { late_.store(output); }
   int skipped() const { return skipped_.load(); }
   void lose_device(bool on) { lost_.store(on); }
   int health_checks() const { return health_checks_.load(); }
@@ -89,6 +90,7 @@ class ProbeStage final : public RingStage {
  private:
   std::size_t frames_ahead() const override { return waits_.load(); }
   Fate fate(const DecodedFrame& /*frame*/, std::uint32_t output) override {
+    if (late_.load() == static_cast<int>(output)) return Fate::Late;
     return same_.load() == static_cast<int>(output) ? Fate::Same : Fate::Write;
   }
   void skip(const DecodedFrame& /*frame*/, std::uint32_t /*output*/) override { ++skipped_; }
@@ -123,6 +125,7 @@ class ProbeStage final : public RingStage {
   std::uint32_t outputs_;
   std::atomic<bool> holding_{false};
   std::atomic<int> same_{-1};
+  std::atomic<int> late_{-1};
   std::atomic<int> skipped_{0};
   std::atomic<std::size_t> waits_{0};
   std::atomic<bool> lost_{false};
@@ -280,6 +283,19 @@ TEST_CASE("Ring : une sortie Same ne prend ni slot ni RingFrame, la suivante por
   REQUIRE(kept.size() == 2);
   CHECK_FALSE(kept[0].uninterpolated);
   CHECK(kept[1].uninterpolated);
+}
+
+TEST_CASE("Ring : une sortie Late après une Same : la suivante vient après un vrai manque", "[app][ring]") {
+  Bench bench;
+  ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/4);
+  stage.same_output(1);
+  stage.late_output(2);
+  REQUIRE(stage.frames().try_push(frame(1)));
+  REQUIRE(wait_for([&] { return bench.ring.size() == 2; }));
+  const std::vector<RingFrame> kept = bench.ring.all();
+  REQUIRE(kept.size() == 2);
+  CHECK_FALSE(kept[0].uninterpolated);
+  CHECK_FALSE(kept[1].uninterpolated);
 }
 
 TEST_CASE(

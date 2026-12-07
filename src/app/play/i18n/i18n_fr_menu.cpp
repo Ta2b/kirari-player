@@ -228,11 +228,11 @@ constexpr std::array kMenuTexts{
           "Comme 720p, et les paires rapides sont estimées à la moitié de cette taille. Économise davantage "
           "sur les mouvements rapides, où la perte se voit en lecture. RIFE seulement."},
     Entry{"Estimates motion on a smaller copy of the picture to save card time; the in-between frames "
-          "keep the working size. From 1080p of work, with RIFE, DistilDRBA and GMFSS (GMFSS with Always "
-          "use native CUDA).",
+          "keep the working size. From 1080p of work, with RIFE, DistilDRBA and GMFSS (GMFSS with the CUDA "
+          "engine only).",
           "Estime le mouvement sur une copie réduite de l'image pour épargner la carte ; les images "
           "intermédiaires gardent la taille de travail. À partir de 1080p de travail, avec RIFE, "
-          "DistilDRBA et GMFSS (GMFSS avec Toujours utiliser CUDA natif)."},
+          "DistilDRBA et GMFSS (GMFSS avec le moteur CUDA seulement)."},
     Entry{"RIFE, DistilDRBA or GMFSS only", "RIFE, DistilDRBA ou GMFSS seulement"},
     Entry{"working resolution below 1080p", "résolution de travail sous 1080p"},
     Entry{"The finest in-between frames, with the cleanest lines on large motion. Very heavy, meant for "

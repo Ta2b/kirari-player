@@ -59,6 +59,9 @@ AvColor av_color(const ColorInfo& color) {
     case Primaries::DciP3:
       out.primaries = AVCOL_PRI_SMPTE431;
       break;
+    case Primaries::DisplayP3:
+      out.primaries = AVCOL_PRI_SMPTE432;
+      break;
   }
   switch (color.transfer) {
     case Transfer::Bt1886:
@@ -106,6 +109,34 @@ AvColor av_color(const ColorInfo& color) {
 
 // --- Couleur de la source ---
 
+namespace {
+
+// Les primaires du conteneur ; non dites, celles que la matrice suppose.
+Primaries primaries_of(const AVCodecParameters& video, ColorMatrix matrix) {
+  switch (video.color_primaries) {
+    case AVCOL_PRI_BT709:
+      return Primaries::Bt709;
+    case AVCOL_PRI_BT470BG:
+      return Primaries::Bt601_625;
+    case AVCOL_PRI_SMPTE170M:
+    case AVCOL_PRI_SMPTE240M:
+      return Primaries::Bt601_525;
+    case AVCOL_PRI_BT2020:
+      return Primaries::Bt2020;
+    case AVCOL_PRI_SMPTE431:
+      return Primaries::DciP3;
+    case AVCOL_PRI_SMPTE432:
+      return Primaries::DisplayP3;
+    default:
+      if (matrix == ColorMatrix::Bt2020Ncl) return Primaries::Bt2020;
+      if (matrix == ColorMatrix::Bt601)
+        return video.height == 576 ? Primaries::Bt601_625 : Primaries::Bt601_525;
+      return Primaries::Bt709;
+  }
+}
+
+}  // namespace
+
 ColorInfo color_of(const AVCodecParameters& video) {
   ColorInfo out;  // niveaux vidéo, BT.709, BT.1886, chroma à gauche
   const bool sd = kernels::sd_size(video.width, video.height);
@@ -124,31 +155,7 @@ ColorInfo color_of(const AVCodecParameters& video) {
       if (sd) out.matrix = ColorMatrix::Bt601;
       break;
   }
-  switch (video.color_primaries) {
-    case AVCOL_PRI_BT709:
-      break;
-    case AVCOL_PRI_BT470BG:
-      out.primaries = Primaries::Bt601_625;
-      break;
-    case AVCOL_PRI_SMPTE170M:
-    case AVCOL_PRI_SMPTE240M:
-      out.primaries = Primaries::Bt601_525;
-      break;
-    case AVCOL_PRI_BT2020:
-      out.primaries = Primaries::Bt2020;
-      break;
-    case AVCOL_PRI_SMPTE431:
-    case AVCOL_PRI_SMPTE432:
-      out.primaries = Primaries::DciP3;
-      break;
-    default:
-      if (out.matrix == ColorMatrix::Bt2020Ncl) {
-        out.primaries = Primaries::Bt2020;
-      } else if (out.matrix == ColorMatrix::Bt601) {
-        out.primaries = video.height == 576 ? Primaries::Bt601_625 : Primaries::Bt601_525;
-      }
-      break;
-  }
+  out.primaries = primaries_of(video, out.matrix);
   switch (video.color_trc) {
     case AVCOL_TRC_SMPTE2084:
       out.transfer = Transfer::Pq;

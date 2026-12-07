@@ -73,10 +73,11 @@ long snap_to_silence(const Fingerprint& print, long edge) {
   const long lo = std::max(0L, edge - kSnapFrames);
   const long hi = std::min(static_cast<long>(print.loudness.size()) - 1, edge + kSnapFrames);
   long quietest = edge;
-  float level = 0.0F;
+  // Le seuil pour départ : une trame retenue, fût-ce le bord lui-même, ne cède qu'à une plus silencieuse.
+  float level = kSilenceDb;
   for (long i = lo; i <= hi; ++i) {
     const float db = print.loudness[static_cast<std::size_t>(i)];
-    if (db < kSilenceDb && (quietest == edge || db < level)) {
+    if (db < level) {
       quietest = i;
       level = db;
     }

@@ -518,7 +518,7 @@ void announce_backend(spdlog::logger& log, const gpu::Backend& backend, const Gp
            core::to_utf8(library.parent_path().filename()), core::to_utf8(library.filename()));
   note_report_fact("Backend",
                    std::format("{} sur {} · {}", caps.name, caps.device_name, caps.driver_version));
-  if (const std::string rebar = rebar_text(facts); caps.name != "cuda" && rebar.rfind("inactif", 0) == 0)
+  if (caps.name != "cuda" && rebar_inactive(facts))
     log.warn("Resizable BAR inactif : activer Above 4G Decoding et Resizable BAR dans le BIOS");
 }
 
