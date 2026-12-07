@@ -46,7 +46,7 @@ using Dims = std::vector<std::int64_t>;
 
 // Le modèle optimisé, ses entrées de valeurs déterministes dans [lo, hi[, contre l'interpréteur.
 void check_model(const ModelBuilder& m, const std::vector<std::pair<std::string, Dims>>& inputs,
-                 float lo = -1.0F, float hi = 1.0F) {
+                 float lo = -1.0F, float hi = 1.0F, Tolerance tolerance = kFp32) {
   NetRig rig = make_net_rig();
   kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
   require_ok(kirari::lower::infer_shapes(graph));
@@ -55,7 +55,7 @@ void check_model(const ModelBuilder& m, const std::vector<std::pair<std::string,
   std::size_t seed = 21;
   for (const auto& [name, dims] : inputs)
     values.push_back({name, test_values(kirari::lower::DataType::F32, dims, seed++, lo, hi)});
-  check_graph(rig, graph, values, kFp32);
+  check_graph(rig, graph, values, tolerance);
 }
 
 // La paire à 256 × 192 (le banc du deuxième lot), passes du moteur jouées. En float16, les Cast entre
@@ -108,6 +108,8 @@ TEST_CASE("GMFSS : Softmax, LayerNormalization, InstanceNormalization", "[vk_bac
     ModelBuilder m;
     m.input("x", {2, 3, 4, 300}).node("Softmax", {"x"}, {"y"}, {attr_int("axis", axis)}).output("y");
     check_model(m, {{"x", {2, 3, 4, 300}}}, -4.0F, 4.0F);
+    // Au-delà de 88, exp déborde en float : seul le décalage par le maximum tient (S3-09).
+    check_model(m, {{"x", {2, 3, 4, 300}}}, -100.0F, 100.0F);
   }
   {
     ModelBuilder m;
@@ -116,6 +118,10 @@ TEST_CASE("GMFSS : Softmax, LayerNormalization, InstanceNormalization", "[vk_bac
            {attr_int("axis", -1), attr_float("epsilon", 1e-5F)});
     m.output("y");
     check_model(m, {{"x", {1, 50, 128}}}, -2.0F, 3.0F);
+    // Une moyenne loin de zéro : E[x²] − E[x]² y perdrait la variance, deux passes la gardent (S3-09).
+    // L'entrée float à 1000 près ne vaut qu'à 6e-5 près, soit 7e-5 après division par l'écart type (0,87) :
+    // la marge absolue en tient compte, une variance en une passe s'en écarte de 1e-2 et plus.
+    check_model(m, {{"x", {1, 50, 128}}}, 1000.0F, 1003.0F, {.rtol = 1e-4F, .atol = 2e-4F});
   }
   {
     // Deux axes normalisés ensemble, sans biais.

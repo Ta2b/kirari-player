@@ -372,38 +372,49 @@ TEST_CASE("KernelOps : les enregistrements d'un ring changé de génération s'o
 
 TEST_CASE("Voies : les dépendances d'une voie à l'autre se déduisent des tampons", "[vk_backend][kernels]") {
   // Les voies en plus reprennent la file principale si l'appareil manque de files physiques. Chacune a
-  // sa timeline et ses attentes, que la couche de validation vérifie.
+  // sa timeline et ses attentes, que la couche de validation vérifie (sa validation de synchronisation
+  // aussi, VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT). Sous lavapipe,
+  // une seule file : l'ordre de soumission y suffit, le test ne mord que sur un appareil à plusieurs files.
   TempDir dir("voies");
   auto backend = make_backend(dir.path(), {.alias_lanes = true});
   REQUIRE(backend->capabilities().lanes == 3);
   KernelOps& ops = *backend->kernels();
-  const k::RgbImage image = stored(synthetic_rgb(40, 24, 9), TensorType::F32);
-  auto in = rgb_tensor(*backend, 40, 24, TensorType::F32);
-  auto half = rgb_tensor(*backend, 20, 12, TensorType::F32);
-  auto other = rgb_tensor(*backend, 20, 12, TensorType::F32);
-  write_tensor(*backend, in->tensor(), rgb_bytes(image, TensorType::F32));
-  const auto want = k::ref::resize(image, 20, 12, k::Filter::Area);
-  REQUIRE(want);
-  for (int round = 0; round < 3; ++round) {
-    // Écrit sur une voie, lu sur une autre, réécrit sur une troisième pendant qu'on le lit.
-    backend->use_lane(Lane::Upscale);
-    require_ok(ops.resample(in->tensor(), k::Filter::Area, half->tensor()));
-    backend->use_lane(Lane::Interpolate);
-    require_ok(ops.resample(in->tensor(), k::Filter::Area, half->tensor()));
-    backend->use_lane(Lane::Measure);
-    const auto scores = ops.scores_now(half->tensor(), half->tensor());
-    REQUIRE(scores);
-    CHECK(scores->identical);
-    backend->use_lane(Lane::Upscale);
-    require_ok(ops.resample(in->tensor(), k::Filter::Area, other->tensor()));
-    backend->use_lane(Lane::Interpolate);
-    const auto fence = backend->signal();
-    REQUIRE(fence);
-    require_ok(backend->wait(*fence));
+  // Deux images d'entrée aux valeurs distinctes, et leurs témoins à 20 × 12 puis 10 × 6 (S3-07 : les deux
+  // voies écrivaient les mêmes valeurs, et l'image se comparait à elle-même).
+  struct Source {
+    std::unique_ptr<TensorBuffer> in;
+    k::RgbImage half;     // la réduction de in
+    k::RgbImage quarter;  // celle de half
+  };
+  std::array<Source, 2> sources;
+  for (std::size_t i = 0; i < sources.size(); ++i) {
+    const k::RgbImage image =
+        stored(synthetic_rgb(40, 24, 9 + static_cast<std::uint32_t>(i)), TensorType::F32);
+    sources[i].in = rgb_tensor(*backend, 40, 24, TensorType::F32);
+    write_tensor(*backend, sources[i].in->tensor(), rgb_bytes(image, TensorType::F32));
+    const auto half = k::ref::resize(image, 20, 12, k::Filter::Area);
+    REQUIRE(half);
+    sources[i].half = stored(*half, TensorType::F32);
+    const auto quarter = k::ref::resize(sources[i].half, 10, 6, k::Filter::Area);
+    REQUIRE(quarter);
+    sources[i].quarter = stored(*quarter, TensorType::F32);
   }
-  backend->use_lane(Lane::Upscale);
-  CHECK(max_abs_diff(download(*backend, *half, 20, 12), stored(*want, TensorType::F32)) <=
-        k::tolerance::kRgbF16);
-  CHECK(max_abs_diff(download(*backend, *other, 20, 12), stored(*want, TensorType::F32)) <=
-        k::tolerance::kRgbF16);
+  auto half = rgb_tensor(*backend, 20, 12, TensorType::F32);
+  auto quarter = rgb_tensor(*backend, 10, 6, TensorType::F32);
+  for (int round = 0; round < 4; ++round) {
+    const Source& now = sources[static_cast<std::size_t>(round % 2)];
+    const Source& next = sources[static_cast<std::size_t>((round + 1) % 2)];
+    // Écrit sur une voie, lu sur une deuxième, réécrit sur une troisième pendant que la deuxième le lit.
+    backend->use_lane(Lane::Upscale);
+    require_ok(ops.resample(now.in->tensor(), k::Filter::Area, half->tensor()));
+    backend->use_lane(Lane::Interpolate);
+    require_ok(ops.resample(half->tensor(), k::Filter::Area, quarter->tensor()));
+    backend->use_lane(Lane::Measure);
+    require_ok(ops.resample(next.in->tensor(), k::Filter::Area, half->tensor()));
+    backend->use_lane(Lane::Upscale);
+    INFO("tour " << round);
+    // La lecture a vu l'écriture de la première voie, et pas celle de la troisième.
+    CHECK(max_abs_diff(download(*backend, *quarter, 10, 6), now.quarter) <= k::tolerance::kRgbF16);
+    CHECK(max_abs_diff(download(*backend, *half, 20, 12), next.half) <= k::tolerance::kRgbF16);
+  }
 }

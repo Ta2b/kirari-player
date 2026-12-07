@@ -2,10 +2,10 @@
 // secondes sur un GPU, des minutes sur lavapipe) : le manifeste dérivé (onnx/rife_split.h) construit et
 // chargé, contre le RIFE entier sur le même backend, sur une paire d'images synthétiques décalées : PSNR de
 // l'image d'au moins 50 dB, et d'au moins 55 dB contre l'interpréteur en float, qui ne partage aucun noyau
-// avec le moteur (A45-11), aussi en 1024 × 576 ; la variante mouvement, un flot borné. ci.yml le lance,
-// lancé à la main, sur les modèles téléchargés ; sans modèle il est sauté. Et l'encodage gardé d'un
-// appel à l'autre (même paire à un autre instant, paire qui suit), bit à bit contre la chaîne qui encode
-// tout.
+// avec le moteur (A45-11), aussi en 1024 × 576 ; la variante mouvement, rejouée par le warp de référence
+// contre l'image du RIFE entier. ci.yml le lance, lancé à la main, sur les modèles téléchargés ; sans modèle
+// il est sauté. Et l'encodage gardé d'un appel à l'autre (même paire à un autre instant, paire qui suit), bit
+// à bit contre la chaîne qui encode tout.
 //   kirari_vk_backend_tests "[.rife_fused]"
 #include <algorithm>
 #include <array>
@@ -76,7 +76,7 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
   auto fused = backend->load(*fused_artifact);
   if (!fused) FAIL(fused.error().detail);
 
-  // Le RIFE entier, référence de l'image ; la variante mouvement vérifie seulement que son flot reste borné.
+  // Le RIFE entier, référence de l'image ; la variante mouvement s'y compare par le warp de référence.
   auto whole_artifact = backend->build(spec_of(onnx), fixed(input_shape), progress);
   if (!whole_artifact) FAIL(whole_artifact.error().detail);
   auto whole = backend->load(*whole_artifact);
@@ -104,12 +104,29 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
                        h, planes, TensorType::F16);
   };
   if (motion) {
-    // Le flot du chemin fusionné, dans les bornes d'un mouvement de quelques pixels.
-    const auto flow = run(**fused, 4);
+    // Le flot et le masque du chemin fusionné, rejoués par le warp de référence sur a et b : l'image du
+    // RIFE entier (S4-05).
+    auto flow_out = rgb_tensor(*backend, w, h, TensorType::F16, 4);
+    auto mask_out = rgb_tensor(*backend, w, h, TensorType::F16, 1);
+    std::array outputs{flow_out->tensor(), mask_out->tensor()};
+    REQUIRE(backend->enqueue(**fused, inputs, outputs));
+    const auto flow =
+        planes_from(read_tensor(*backend, flow_out->tensor(), static_cast<std::size_t>(4 * h * w * 2)), w, h,
+                    4, TensorType::F16);
+    const auto mask =
+        planes_from(read_tensor(*backend, mask_out->tensor(), static_cast<std::size_t>(h * w * 2)), w, h, 1,
+                    TensorType::F16);
     float largest = 0.0F;
     for (const auto& plane : flow)
       for (const float v : plane.data) largest = std::max(largest, std::abs(v));
     CHECK(largest < 64.0F);
+    const kernels::RgbImage first = stored(drawing(h, w, 0), TensorType::F16);
+    const kernels::RgbImage second = stored(drawing(h, w, 6), TensorType::F16);
+    const auto replayed = motion_image({first.planes.begin(), first.planes.end()},
+                                       {second.planes.begin(), second.planes.end()}, flow, mask[0], false);
+    const double psnr = planes_psnr(replayed, run(**whole, 3));
+    WARN(file << " mouvement : PSNR " << psnr << " dB, le warp de référence contre le RIFE entier");
+    CHECK(psnr >= 55.0);  // 67,5 dB mesurés sous lavapipe ; masque inversé : 39 dB, flot inversé : 20 dB
     return;
   }
   const auto want = run(**whole, 3);

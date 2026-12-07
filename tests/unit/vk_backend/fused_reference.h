@@ -15,6 +15,7 @@
 
 #include "kernels/image.h"
 #include "kernels/ref/half.h"
+#include "kernels/ref/warp.h"
 #include "lower/graph.h"
 #include "lower/import.h"
 #include "lower/interpreter.h"
@@ -73,6 +74,33 @@ inline double planes_psnr(const std::vector<kernels::PlaneF>& got, const std::ve
   }
   if (square == 0.0) return 200.0;
   return 10.0 * std::log10(static_cast<double>(count) / square);
+}
+
+// L'image que rend un mouvement : a déformé par le flot 0-1 et pondéré par le masque, b par le flot 2-3 (le
+// warp final que la chaîne refait après SPAN, kernels/ref/warp.h). Juge une variante mouvement contre l'image
+// du réseau entier : un flot nul, de signe inversé, aux canaux permutés, ou un masque faux s'y voient, ce
+// que la borne |flot| < 64 ne voyait pas (S3-06, S4-05). at_instant : le mouvement est celui de l'instant.
+inline std::vector<kernels::PlaneF> motion_image(const std::vector<kernels::PlaneF>& a,
+                                                 const std::vector<kernels::PlaneF>& b,
+                                                 const std::vector<kernels::PlaneF>& flow,
+                                                 const kernels::PlaneF& mask, bool at_instant) {
+  REQUIRE(a.size() == 3);
+  REQUIRE(b.size() == 3);
+  REQUIRE(flow.size() == 4);
+  kernels::RgbImage first;
+  kernels::RgbImage second;
+  for (std::size_t c = 0; c < 3; ++c) {
+    first.planes[c] = a[c];
+    second.planes[c] = b[c];
+  }
+  const kernels::ref::Motion motion{
+      .flow = {flow[0], flow[1], flow[2], flow[3]},
+      .mask = mask,
+      .area = kernels::Window{.x = 0, .y = 0, .width = mask.width, .height = mask.height},
+      .at_instant = at_instant};
+  const auto out = kernels::ref::warp_blend(first, second, motion);
+  REQUIRE(out);
+  return {out->planes.begin(), out->planes.end()};
 }
 
 }  // namespace kirari::gpu::vk::test
