@@ -96,4 +96,18 @@ printf 'const char* v = std::getenv("KIRARI_AB_NOUVEAU");  // env: banc\n' > "$w
 expect 1 "check-trial-options : variable de banc hors registre refusée" "variable de banc absente" \
   python3 -I "$banc" --today=2026-12-02
 
+# Les tests cachés : un groupe caché sans enregistrement échoue, un groupe enregistré sans TEST_CASE aussi.
+hidden_repo() {  # nom groupes-enregistrés
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci" "$dir/tests/unit/m" "$dir/.github/workflows"
+  cp "$here/check-hidden-tests.py" "$dir/tools/ci/"
+  printf 'TEST_CASE("un cas caché",\n          "[m][.essai]") {\n}\n' > "$dir/tests/unit/m/a_test.cpp"
+  printf 'kirari_add_hardware_tests(kirari_m_tests gpu 60 %s)\n' "$2" > "$dir/tests/unit/m/CMakeLists.txt"
+  echo "$dir/tools/ci/check-hidden-tests.py"
+}
+expect 0 "check-hidden-tests : groupe caché enregistré" "" python3 -I "$(hidden_repo ho essai)"
+expect 1 "check-hidden-tests : groupe caché oublié refusé" "enregistré nulle part" python3 -I "$(hidden_repo hn autre)"
+expect 1 "check-hidden-tests : groupe enregistré sans cas refusé" "n'a aucun TEST_CASE" \
+  python3 -I "$(hidden_repo hv 'essai disparu')"
+
 exit "$fail"

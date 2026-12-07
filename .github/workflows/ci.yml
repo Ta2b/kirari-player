@@ -290,6 +290,25 @@ jobs:
       - run: tools/deps/linux-from-source.sh "$KIRARI_DEPS_PREFIX" "$RUNNER_TEMP/deps-src"
         env:
           KIRARI_LIBASS_CFLAGS: ${{ startsWith(matrix.name, 'tsan') && '-fsanitize=thread -g -O1' || '-O2 -g' }}
+      # Les modèles livrés, étendue complète seulement (322 Mo, jamais versionnés, l'archive RIFE gardée en cache) :
+      # avant la configuration, qui fixe les dossiers des tests (KIRARI_TFIX_MODEL_DIR suit le rangement trouvé),
+      # et avant ctest, qui joue alors les cas sur les vrais modèles (découpes du catalogue, GMFlow, GMFSS).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.name == 'lavapipe' && inputs.complete
+        with:
+          path: ~/.cache/kirari-release-models
+          key: modeles-${{ hashFiles('tools/release/fetch-models.sh') }}
+      - name: Modèles livrés
+        if: matrix.name == 'lavapipe' && inputs.complete
+        run: |
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends p7zip-full
+          tools/release/fetch-models.sh "$HOME/kirari/models"
+          # Sans modèle, les tests se sauteraient en silence : leur présence se vérifie ici.
+          for model in rife/rife_v4.26.onnx rife/rife_v4.25.onnx rife/rife_v4.22_lite.onnx rife/rife_v4.25_lite.onnx \
+            rife/distil_drba_v2_lite.onnx rife/distil_drba_v2_lite_s05.onnx rife/gmfss_fortuna_union_pair.onnx \
+            rife/gmfss_fortuna_union_fusion.onnx temporalfix/temporalfix_s2_v1_op18_fp16.onnx; do
+            test -f "$HOME/kirari/models/$model" || { echo "modèle absent : $model" >&2; exit 1; }
+          done
       - run: cmake --preset ${{ matrix.preset }}
       - if: ${{ !matrix.tidy }}
         run: cmake --build --preset ${{ matrix.preset }}
@@ -310,35 +329,22 @@ jobs:
       - name: Tests sautés
         if: matrix.tests
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" ${{ matrix.name }}
-      # Les moteurs fusionnés Vulkan (RIFE, DistilDRBA) contre le réseau entier et contre l'interpréteur en
-      # float, sur les modèles livrés (A45-11). Étendue complète seulement : les modèles (322 Mo,
-      # jamais versionnés) se téléchargent et restent en cache, les deux tests prennent quelques minutes sur
-      # lavapipe. Ailleurs ces tests restent cachés, et sautés sans modèle.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.name == 'lavapipe' && inputs.complete
-        with:
-          path: ~/.cache/kirari-release-models
-          key: modeles-${{ hashFiles('tools/release/fetch-models.sh') }}
+      # Les moteurs fusionnés Vulkan (RIFE, DistilDRBA, TemporalFix) contre le réseau entier et, pour RIFE, contre
+      # l'interpréteur en float, sur les modèles livrés (A45-11), téléchargés avant la configuration. Ailleurs ces
+      # tests restent cachés, et sautés sans modèle.
       - name: Moteurs fusionnés sur les modèles livrés
         if: matrix.name == 'lavapipe' && inputs.complete
         run: |
-          apt-get update -qq && apt-get install -y -qq --no-install-recommends p7zip-full
-          tools/release/fetch-models.sh "$HOME/kirari/models"
-          # Sans modèle, les tests se sauteraient en silence : leur présence se vérifie ici.
-          for model in rife_v4.26.onnx rife_v4.25.onnx rife_v4.22_lite.onnx rife_v4.25_lite.onnx distil_drba_v2_lite.onnx \
-            distil_drba_v2_lite_s05.onnx; do
-            test -f "$HOME/kirari/models/rife/$model" || { echo "modèle absent : $model" >&2; exit 1; }
-          done
           # Lancés hors de ctest, donc hors de check-skips.sh : leur rapport JUnit est lu ici. Un cas sauté (stockage
           # 16 bits perdu par une mise à jour de Mesa, modèle introuvable) fait échouer le lancement au lieu de le laisser
           # vert, quel que soit le code de sortie de cette version de Catch2 quand tout est sauté (B28-04).
           fused="$RUNNER_TEMP/fused-junit.xml"
-          xvfb-run -a build/linux-prefix/tests/unit/vk_backend/kirari_vk_backend_tests "[.rife_fused],[.drba_fused]" \
-            -r junit -o "$fused"
+          xvfb-run -a build/linux-prefix/tests/unit/vk_backend/kirari_vk_backend_tests \
+            "[.rife_fused],[.drba_fused],[.tfix_fused]" -r junit -o "$fused"
           ran="$(grep -c '<testcase' "$fused" || true)"
           skipped="$(grep -c '<skipped' "$fused" || true)"
           echo "moteurs fusionnés : $ran cas, $skipped sautés"
-          [ "$ran" -ge 2 ] && [ "$skipped" -eq 0 ] || { echo "::error::moteurs fusionnés sautés ou absents ($skipped sautés sur $ran)"; exit 1; }
+          [ "$ran" -ge 3 ] && [ "$skipped" -eq 0 ] || { echo "::error::moteurs fusionnés sautés ou absents ($skipped sautés sur $ran)"; exit 1; }
       # Hors de main, seulement les fichiers qui diffèrent de main et ceux qui incluent un en-tête changé ; sur main,
       # tout src/. En trois tâches (tidy_shard) : une seule prenait 20 min sur main.
       - name: clang-tidy sur src/
