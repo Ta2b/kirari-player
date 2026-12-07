@@ -86,6 +86,26 @@ TEST_CASE("onnx : ModelProto complet relu champ par champ", "[lower][onnx]") {
   CHECK(g.initializers[0].floats == std::vector<float>{1, 2, 3, 4, 5, 6});
 }
 
+TEST_CASE("onnx : entiers d'attribut empaquetés ou un par un, même lecture", "[lower][onnx]") {
+  // torch.onnx écrit les ints d'attribut un varint par entier : c'est la forme des modèles livrés.
+  ModelBuilder m(13);
+  m.input("img", {1, 3, 8, 8})
+      .weight("w", {2, 3, 3, 3}, std::vector<float>(54, 0.5F))
+      .node("Conv", {"img", "w", ""}, {"y"},
+            {test::attr_ints_unpacked("pads", {1, 0, 1, 2}), test::attr_ints("strides", {2, 1}),
+             test::attr_ints_unpacked("kernel_shape", {3, 3})})
+      .output("y");
+  auto model = onnx::read_onnx(m.bytes());
+  REQUIRE(model);
+  REQUIRE(model->graph.nodes.size() == 1);
+  const auto& attrs = model->graph.nodes[0].attributes;
+  REQUIRE(attrs.size() == 3);
+  CHECK(attrs[0].type == onnx::AttributeType::Ints);
+  CHECK(attrs[0].ints == std::vector<std::int64_t>{1, 0, 1, 2});
+  CHECK(attrs[1].ints == std::vector<std::int64_t>{2, 1});
+  CHECK(attrs[2].ints == std::vector<std::int64_t>{3, 3});
+}
+
 TEST_CASE("onnx : FLOAT en float_data, élément par élément ou empaqueté", "[lower][onnx]") {
   ProtoWriter t = test::tensor_header("w", onnx::kFloat, std::vector<std::int64_t>{3});
   t.f32(4, 1.0F).packed_floats(4, std::vector<float>{2.0F, -0.5F});
