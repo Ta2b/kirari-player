@@ -10,6 +10,7 @@
 
 #include "onnx/onnx_outputs.h"
 #include "onnx/onnx_scan.h"
+#include "support.h"
 
 namespace kirari::onnx {
 namespace {
@@ -134,22 +135,22 @@ TEST_CASE("Demi-taille : le réseau lit les images moyennées, sa correction agr
   const auto scanned = scan_onnx(*split);
   REQUIRE(scanned);
   CHECK(scanned->inputs.size() == 7);  // l'initialiseur des échelles n'est pas une entrée
-  CHECK(with_frame_inputs(model(), FrameSplit{.half = true, .center = 7}).error().code ==
+  CHECK(test::refusal(with_frame_inputs(model(), FrameSplit{.half = true, .center = 7})) ==
         RefusalCode::FieldOutOfRange);
-  CHECK(with_frame_inputs(model(), FrameSplit{.half = true, .output = "y"}).error().code ==
+  CHECK(test::refusal(with_frame_inputs(model(), FrameSplit{.half = true, .output = "y"})) ==
         RefusalCode::FieldMissing);
 }
 
 TEST_CASE("Une entrée absente ou indivisible est refusée", "[onnx][onnx]") {
-  CHECK(with_frame_inputs(model(), "x", 7).error().code == RefusalCode::FieldMissing);
-  CHECK(with_frame_inputs(model(), "input", 5).error().code == RefusalCode::FormatUnsupported);
-  CHECK(with_frame_inputs(model(), "input", 1).error().code == RefusalCode::FieldOutOfRange);
+  CHECK(test::refusal(with_frame_inputs(model(), "x", 7)) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(with_frame_inputs(model(), "input", 5)) == RefusalCode::FormatUnsupported);
+  CHECK(test::refusal(with_frame_inputs(model(), "input", 1)) == RefusalCode::FieldOutOfRange);
   const Bytes broken{std::byte{0x3a}, std::byte{0xff}};
   CHECK_FALSE(with_frame_inputs(broken, "input", 7));
   // Coupé une fois, il n'a plus d'entrée « input » : une seconde coupe est refusée.
   const auto split = with_frame_inputs(model(), "input", 7);
   REQUIRE(split);
-  CHECK(with_frame_inputs(*split, "input", 7).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(with_frame_inputs(*split, "input", 7)) == RefusalCode::FieldMissing);
 }
 
 }  // namespace

@@ -22,6 +22,7 @@
 #include "onnx/onnx_scan.h"
 #include "onnx/onnx_split.h"
 #include "onnx/sha256.h"
+#include "support.h"
 
 #ifndef KIRARI_DRBA_MODEL_DIR
 #define KIRARI_DRBA_MODEL_DIR ""
@@ -261,7 +262,7 @@ TEST_CASE("Un graphe à la structure de DistilDRBA se reconnaît et se coupe", "
     REQUIRE(block0);
     CHECK(block0->inputs[0].dims == std::vector<std::int64_t>{1, 58, h / (4 * tail), w / (4 * tail)});
     // Une taille que les noyaux ne prennent pas : refusée avant toute coupe.
-    CHECK(split_drba(model, *split, h + 8, w).error().code == RefusalCode::ShapeInvalid);
+    CHECK(test::refusal(split_drba(model, *split, h + 8, w)) == RefusalCode::ShapeInvalid);
   }
 }
 
@@ -274,10 +275,10 @@ TEST_CASE("Un DistilDRBA aux grilles calculées en FP32 se reconnaît (A03-18)",
   // La grille doit bien être en FP32 : un Cast vers FP16, ou un autre nœud, n'est pas le même graphe.
   Edit half = fp32;
   half.grid_to = 10;
-  CHECK(analyze_drba(fake_drba(half)).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_drba(fake_drba(half))) == RefusalCode::FieldMissing);
   Edit other;
   other.grid_op = "Identity";
-  CHECK(analyze_drba(fake_drba(other)).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_drba(fake_drba(other))) == RefusalCode::FieldMissing);
 }
 
 TEST_CASE("DistilDRBA « mouvement » sort le flot et le masque du warp final", "[onnx][onnx][drba_fused]") {
@@ -297,23 +298,23 @@ TEST_CASE("DistilDRBA « mouvement » sort le flot et le masque du warp final", 
 TEST_CASE("Un graphe qui s'écarte de DistilDRBA n'est pas coupé", "[onnx][onnx][drba_fused]") {
   Edit grid;
   grid.align_corners = 0;
-  CHECK(analyze_drba(fake_drba(grid)).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_drba(fake_drba(grid))) == RefusalCode::FieldMissing);
   Edit extra;
   extra.extra_resize = true;
-  CHECK(analyze_drba(fake_drba(extra)).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_drba(fake_drba(extra))) == RefusalCode::FieldMissing);
   Edit renamed;
   renamed.rename_node = "/GridSample_5";
-  CHECK(analyze_drba(fake_drba(renamed)).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_drba(fake_drba(renamed))) == RefusalCode::FieldMissing);
   // Une échelle fausse sur le flot du bloc 1, un Resize d'entrée d'une autre réduction, un temps mal doublé.
   for (const char* wrong : {"/Mul_7", "/Resize_14", "/Mul_59", "/Slice_16", "/Clip"}) {
     INFO(wrong);
     Edit edit;
     edit.scale_node = wrong;
-    CHECK(analyze_drba(fake_drba(edit)).error().code == RefusalCode::FieldMissing);
+    CHECK(test::refusal(analyze_drba(fake_drba(edit))) == RefusalCode::FieldMissing);
   }
   Edit pair;
   pair.pair_name_wrong = true;
-  CHECK(analyze_drba(fake_drba(pair)).error().code == RefusalCode::InputMismatch);
+  CHECK(test::refusal(analyze_drba(fake_drba(pair))) == RefusalCode::InputMismatch);
   Edit tail;
   tail.tail = 6;  // une réduction que les noyaux ne font pas
   CHECK_FALSE(analyze_drba(fake_drba(tail)).has_value());
@@ -421,7 +422,7 @@ TEST_CASE("La dérivation écrit quatre morceaux et leur manifeste une fois, pui
   // Une taille que les noyaux ne prennent pas : refusée, rien d'écrit pour elle.
   const auto odd = derive_drba_fused(source, folder, 100, 192);
   REQUIRE_FALSE(odd);
-  CHECK(odd.error().code == RefusalCode::ShapeInvalid);
+  REQUIRE(test::refusal(odd) == RefusalCode::ShapeInvalid);
   // Un modèle qui n'est pas un DistilDRBA reconnu : refusé, pour que la lecture garde le moteur entier.
   Edit other;
   other.align_corners = 0;
@@ -433,7 +434,7 @@ TEST_CASE("La dérivation écrit quatre morceaux et leur manifeste une fois, pui
   }
   const auto refused = derive_drba_fused(strange_file, folder, 128, 192);
   REQUIRE_FALSE(refused);
-  CHECK(refused.error().code == RefusalCode::FieldMissing);
+  REQUIRE(test::refusal(refused) == RefusalCode::FieldMissing);
   CHECK_FALSE(derive_drba_fused(dir / "absent.onnx", folder, 128, 192));
   std::error_code ignored;
   fs::remove_all(dir, ignored);
@@ -538,7 +539,7 @@ TEST_CASE("C04-05 : les trois encodeurs de DistilDRBA doivent partager leurs poi
   CHECK(analyze_drba(fake_drba(twin)).has_value());
   Edit distinct;
   distinct.encoder_weights = "w_alt";
-  CHECK(analyze_drba(fake_drba(distinct)).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_drba(fake_drba(distinct))) == RefusalCode::FieldMissing);
 }
 
 TEST_CASE("C04-04 : le mode mouvement exige le câblage de DistilDRBA", "[onnx][drba_fused]") {
