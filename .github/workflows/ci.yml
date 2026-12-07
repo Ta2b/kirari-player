@@ -669,6 +669,11 @@ jobs:
       - run: |
           test "$(ctest --test-dir build/linux-prefix-cuda -N -L parite | sed -n 's/^Total Tests: *//p')" -ge 1
           build/linux-prefix-cuda/tests/unit/backend_cuda/kirari_backend_cuda_tests "[parite]" --list-tests
+      # Les pièces du module qui ne demandent aucune carte (refus CUDA, zone d'activation sur un pool simulé, voies,
+      # disposition des envois) : lancées ici, sans pilote. Un cas qui toucherait la carte échouerait faute de
+      # libcuda.so.1, ce qui le sortirait de [sans_gpu].
+      - name: Tests du module sans carte
+        run: build/linux-prefix-cuda/tests/unit/backend_cuda/kirari_backend_cuda_tests "[sans_gpu]"
       # P5.8 : le backend CUDA, que la tâche clang-tidy de Linux ne compile pas (ses .cpp ; nvcc garde les .cu).
       - name: clang-tidy sur le backend CUDA
         env:
