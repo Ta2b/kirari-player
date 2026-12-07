@@ -31,7 +31,7 @@ int move_diagnostics(const std::filesystem::path& from, const std::filesystem::p
 // Le dossier des caches qui se refont seuls (moteurs construits, modèles dérivés, plans, cache des shaders).
 // Sous Linux, <xdg_cache>/kirari, sinon <home>/.cache/kirari : les outils de sauvegarde l'excluent, pas
 // ~/.local/share (A36-08). xdg_cache : $XDG_CACHE_HOME (C34-13), que main lit comme un fait du système (les
-// moteurs TensorRT, plusieurs Gio, suivent le disque que l'utilisateur a choisi pour ses caches) ; un chemin
+// moteurs construits suivent le disque que l'utilisateur a choisi pour ses caches) ; un chemin
 // relatif est ignoré, comme la norme XDG le demande. Ailleurs, et sans dossier personnel : heavy.
 std::filesystem::path cache_data(const std::filesystem::path& home, const std::filesystem::path& heavy,
                                  const std::filesystem::path& xdg_cache = {});

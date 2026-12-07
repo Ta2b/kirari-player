@@ -289,7 +289,7 @@ constexpr std::array<const char*, 15> kOptionalExtensions{
 // --- Choix de la carte ---
 
 // B37-01 : sur un poste à deux cartes (portable RTX + iGPU : Optimus, PRIME), libplacebo prend la première
-// que le système lui donne, souvent l'iGPU, et TensorRT refuse alors la carte. Sans carte demandée, la carte
+// que le système lui donne, souvent l'iGPU, et CUDA refuse alors la carte. Sans carte demandée, la carte
 // NVIDIA RTX discrète est préférée ; seulement quand une autre carte existe, un poste à une carte ne change
 // pas. Rien si elle ne peut pas présenter : pl_vulkan_create échoue et le choix automatique reprend.
 std::string preferred_rtx_name(pl_vk_inst inst) {
@@ -429,13 +429,13 @@ void log_gpu_profile(spdlog::logger& channel, std::string_view what,
                median / 1000.0, p95 / 1000.0, samples.seen(), kept.size());
 }
 
-// Le démontage d'un pilote sain se compte en secondes (moteurs TensorRT compris) ; au-delà, il ne finira pas.
+// Le démontage d'un pilote sain se compte en secondes (moteurs CUDA compris) ; au-delà, il ne finira pas.
 constexpr std::chrono::seconds kCloseLimit{60};
 }  // namespace
 
 PlaceboScreen::Impl::~Impl() {
   // La fermeture : la fenêtre est d'abord cachée et le compositeur attendu (SDL_SyncWindow), avant le
-  // démontage du GPU, qui peut durer (pilote NVIDIA, moteurs TensorRT). Sous Wayland, une fenêtre que le
+  // démontage du GPU, qui peut durer (pilote NVIDIA, moteurs CUDA). Sous Wayland, une fenêtre que le
   // processus garde encore pendant ce démontage reste affichée avec son dernier tampon (contours, ombre des
   // décorations côté client) ; cachée d'abord, elle disparaît tout de suite. Le temps du démontage est au
   // journal.
@@ -617,7 +617,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
                         share.error().detail);
   }
   if ((gpu->export_caps.tex & kRingHandle) == 0 || (gpu->export_caps.sync & kRingHandle) == 0) {
-    // Sans export, le backend TensorRT ne peut pas importer le ring ; le backend Vulkan s'en passe. La
+    // Sans export, le backend CUDA ne peut pas importer le ring ; le backend Vulkan s'en passe. La
     // poignée est celle du système (kRingHandle) : sous Windows, un HANDLE NT, jamais un descripteur.
     impl->channel->info("l'appareil n'exporte pas ses images ni ses sémaphores ({}) : ring sans poignées",
                         kRingHandle == PL_HANDLE_FD ? "fd" : "HANDLE NT");

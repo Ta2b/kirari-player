@@ -1,6 +1,5 @@
-// Construction du moteur SPAN en arrière-plan (trtexec, une minute la première fois, puis lu
-// dans le cache) sur une instance de backend à elle : main garde la fenêtre vivante et
-// affiche la progression pendant ce temps.
+// Préparation d'un moteur en arrière-plan (construction la première fois, puis lu dans le cache) sur une
+// instance de backend à elle : main garde la fenêtre vivante et affiche la progression pendant ce temps.
 #pragma once
 
 #include <atomic>
@@ -44,15 +43,15 @@ std::expected<gpu::Artifact, Refusal> with_space_reason(std::expected<gpu::Artif
 class EngineBuild {
  public:
   static std::expected<std::unique_ptr<EngineBuild>, Refusal> start(EngineRequest request);
-  ~EngineBuild();  // demande l'arrêt : trtexec est interrompu, la construction refusée (Cancelled)
+  ~EngineBuild();  // demande l'arrêt : la construction est interrompue, refusée (Cancelled)
   EngineBuild(const EngineBuild&) = delete;
   EngineBuild& operator=(const EngineBuild&) = delete;
 
   // Le résultat, une fois la construction finie ; rien avant.
   std::optional<std::expected<gpu::Artifact, Refusal>> result();
-  // « 37 % : Building engine », pour l'OSD.
+  // « 37 % : noyaux : 12 / 37 », pour l'OSD.
   std::string progress() const;
-  // Le dernier repère de trtexec : fraction et étape.
+  // Le dernier repère du backend : fraction et étape.
   struct Status {
     float fraction = 0.0F;
     std::string stage;

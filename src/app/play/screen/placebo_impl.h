@@ -154,7 +154,7 @@ class Overlays {
 
 // --- Poignées du ring et état de l'écran ---
 
-// Les poignées du ring que le backend TensorRT importe dans CUDA : HANDLE NT sous Windows, descripteurs
+// Les poignées du ring que le backend CUDA importe : HANDLE NT sous Windows, descripteurs
 // ailleurs (placebo_ring.cpp les exporte, placebo_open.cpp vérifie que l'appareil les offre).
 #ifdef _WIN32
 inline constexpr pl_handle_type kRingHandle = PL_HANDLE_WIN32;

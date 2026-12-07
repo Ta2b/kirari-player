@@ -1,4 +1,4 @@
-// L'export par puits CUDA (étude 1, 5.3) : sous TensorRT, quand l'encodeur lit la mémoire CUDA
+// L'export par puits CUDA (étude 1, 5.3) : sous CUDA, quand l'encodeur lit la mémoire CUDA
 // (NVENC) et que le fichier a la taille de la sortie de la chaîne, l'étage gpu écrit chaque image en
 // NV12 ou P010 tramé (KernelOps::write_yuv) directement dans une image du pool de l'encodeur : ni
 // ring Vulkan, ni rendu libplacebo, ni copie, et l'export ne dépend pas de l'écran.
