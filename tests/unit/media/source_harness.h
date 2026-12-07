@@ -99,6 +99,10 @@ class TestListener final : public SourceListener {
     std::unique_lock lock(mutex_);
     return changed_.wait_for(lock, kTimeout, [&] { return std::ranges::find(ends_, epoch) != ends_.end(); });
   }
+  bool ended(std::uint32_t epoch) const {
+    std::scoped_lock lock(mutex_);
+    return std::ranges::find(ends_, epoch) != ends_.end();
+  }
   std::optional<Refusal> wait_failure() {
     std::unique_lock lock(mutex_);
     if (!changed_.wait_for(lock, kTimeout, [&] { return !failures_.empty(); })) return std::nullopt;
