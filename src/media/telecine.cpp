@@ -26,9 +26,9 @@ namespace {
 constexpr int kRowStep = 8;
 constexpr int kColumnStep = 4;
 // En unités de 8 bits : en deçà d'une différence moyenne de kMoving, rien n'a bougé ; un champ est « répété »
-// s'il diffère d'au plus kRepeatShare de l'autre et de moins de kRepeated en valeur.
+// s'il diffère d'au plus kRepeatShare de l'autre. Pas de seuil absolu : après un encodeur MPEG-2, un champ
+// répété diffère encore de 1 à 6 niveaux de sa copie, quand l'autre champ bouge de dizaines.
 constexpr double kMoving = 1.0;
-constexpr double kRepeated = 0.6;
 constexpr double kRepeatShare = 0.3;
 // Au moins kMinCompared images comparées dont kMinMoving en mouvement pour conclure ; un 2:3 répète deux fois
 // sur cinq (0,4 des images en mouvement), un vrai 30i n'en répète aucune.
@@ -97,7 +97,7 @@ void TelecineMeter::push(const std::uint8_t* luma, std::ptrdiff_t stride, int wi
     ++compared_;
     if (high >= kMoving) {
       ++moving_;
-      if (low <= kRepeatShare * high && low <= kRepeated) ++repeats_;
+      if (low <= kRepeatShare * high) ++repeats_;
     }
   }
   top_ = std::move(top);

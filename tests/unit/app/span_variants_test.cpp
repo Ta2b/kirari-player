@@ -1,4 +1,4 @@
-// Les variantes d'un SPAN : natives (« -fp16c- », « -fp32n- ») et INT8 (« -int8- », sous Vulkan) ; leurs
+// Les variantes d'un SPAN : natives (« -fp16c2- », « -fp32n2- ») et INT8 (« -int8- », sous Vulkan) ; leurs
 // noms, l'ordre des crans, les crans offerts. Les variantes FP8 (« -fp8c- », « -fp8- ») et le FP32 de
 // TensorRT (« -fp32- ») ne se lisent plus.
 #include "app/play/engines/span_variants.h"
@@ -20,18 +20,20 @@ namespace {
 
 TEST_CASE("SPAN : le nom d'une variante native rend son modèle d'origine", "[app][span_variants]") {
   SpanVariantKind kind = SpanVariantKind::Fp32Native;
-  CHECK(span_variant_source("2x_AnimeJaNai_HD_V3.1_Sharp1_Performance-fp16c-0123456789abcdef.span8", &kind) ==
-        "2x_AnimeJaNai_HD_V3.1_Sharp1_Performance.onnx");
+  CHECK(span_variant_source("2x_AnimeJaNai_HD_V3.1_Sharp1_Performance-fp16c2-0123456789abcdef.span8",
+                            &kind) == "2x_AnimeJaNai_HD_V3.1_Sharp1_Performance.onnx");
   CHECK(kind == SpanVariantKind::Fp16Native);
-  CHECK(span_variant_source("modele-fp32n-0123456789abcdef.span8", &kind) == "modele.onnx");
+  CHECK(span_variant_source("modele-fp32n2-0123456789abcdef.span8", &kind) == "modele.onnx");
   CHECK(kind == SpanVariantKind::Fp32Native);
-  CHECK_FALSE(span_variant_source("modele-fp16c-0123456789ABCDEF.span8"));  // écrit en minuscules
-  CHECK_FALSE(span_variant_source("modele-fp16c-0123456789abcde.span8"));
+  CHECK_FALSE(span_variant_source("modele-fp16c2-0123456789ABCDEF.span8"));  // écrit en minuscules
+  CHECK_FALSE(span_variant_source("modele-fp16c2-0123456789abcde.span8"));
 }
 
+// Les paquets natifs d'un rangement d'avant (-fp16c-, -fp32n-) ne se relisent pas non plus.
 TEST_CASE("SPAN : les variantes quantifiées d'avant ne se lisent plus", "[app][span_variants]") {
   for (const std::string_view old :
-       {"modele-fp8c-0123456789abcdef.span8", "modele-fp8-0123456789abcdef.onnx",
+       {"modele-fp16c-0123456789abcdef.span8", "modele-fp32n-0123456789abcdef.span8",
+        "modele-fp8c-0123456789abcdef.span8", "modele-fp8-0123456789abcdef.onnx",
         "modele-fp32-0123456789abcdef.onnx", "modele-int8-0123456789abcdef.span8"})
     CHECK_FALSE(span_variant_source(std::string(old)));
 }

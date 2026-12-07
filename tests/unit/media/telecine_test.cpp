@@ -27,13 +27,16 @@ struct Image {
   int bits;
 };
 
-// Un champ de chaque parité pris au temps `top_time` et `bottom_time`.
-Image interlaced(int top_time, int bottom_time, int bits) {
+// Un champ de chaque parité pris au temps `top_time` et `bottom_time` ; noise : un bruit de ±noise niveaux
+// propre à chaque image (seed), comme celui qu'un encodeur MPEG-2 laisse sur un champ répété.
+Image interlaced(int top_time, int bottom_time, int bits, int noise = 0, int seed = 0) {
   Image image{.bytes = {}, .sample_bytes = bits > 8 ? 2 : 1, .bits = bits};
   image.bytes.resize(static_cast<std::size_t>(kWidth * kHeight * image.sample_bytes));
   for (int y = 0; y < kHeight; ++y) {
     for (int x = 0; x < kWidth; ++x) {
-      const int value = film(x, y, y % 2 == 0 ? top_time : bottom_time) << (bits - 8);
+      const auto hash = static_cast<unsigned>((x * 73856093) ^ (y * 19349663) ^ (seed * 83492791));
+      const int grain = noise > 0 ? static_cast<int>(hash % static_cast<unsigned>(2 * noise + 1)) - noise : 0;
+      const int value = (film(x, y, y % 2 == 0 ? top_time : bottom_time) + grain) << (bits - 8);
       const auto at = static_cast<std::size_t>((y * kWidth + x) * image.sample_bytes);
       image.bytes[at] = static_cast<std::uint8_t>(value & 0xFF);
       if (image.sample_bytes == 2) image.bytes[at + 1] = static_cast<std::uint8_t>(value >> 8);
@@ -48,11 +51,12 @@ void push(TelecineMeter& meter, const Image& image) {
 }
 
 // 2:3 : les images du film A B C D donnent (A A) (B B) (B C) (C D) (D D).
-void telecined(TelecineMeter& meter, int cycles, int bits) {
+void telecined(TelecineMeter& meter, int cycles, int bits, int noise = 0) {
   constexpr std::array<std::array<int, 2>, 5> kPattern{{{0, 0}, {1, 1}, {1, 2}, {2, 3}, {3, 3}}};
+  int seed = 0;
   for (int cycle = 0; cycle < cycles; ++cycle)
     for (const auto& [top, bottom] : kPattern)
-      push(meter, interlaced(4 * cycle + top, 4 * cycle + bottom, bits));
+      push(meter, interlaced(4 * cycle + top, 4 * cycle + bottom, bits, noise, ++seed));
 }
 
 }  // namespace
@@ -68,6 +72,24 @@ TEST_CASE("TelecineMeter : un 2:3 sur 10 bits aussi", "[media][telecine]") {
   TelecineMeter meter;
   telecined(meter, 20, 10);
   CHECK(meter.verdict() == TelecineMeter::Verdict::Telecine);
+}
+
+// Après un vrai encodeur MPEG-2, un champ répété diffère de 1 à 6 niveaux de sa copie : le seuil absolu
+// d'avant (0,6) donnait Native, et l'IVTC était coupé.
+TEST_CASE("TelecineMeter : un 2:3 bruité comme après MPEG-2 est reconnu", "[media][telecine]") {
+  for (const int noise : {2, 4, 6}) {
+    CAPTURE(noise);
+    TelecineMeter meter;
+    telecined(meter, 20, 8, noise);
+    CHECK(meter.verdict() == TelecineMeter::Verdict::Telecine);
+  }
+}
+
+TEST_CASE("TelecineMeter : un vrai 30i bruité reste natif", "[media][telecine]") {
+  TelecineMeter meter;
+  for (int frame = 0; frame < 100; ++frame)
+    push(meter, interlaced(2 * frame, 2 * frame + 1, 8, 4, frame + 1));
+  CHECK(meter.verdict() == TelecineMeter::Verdict::Native);
 }
 
 // B15-01 : du vrai 30i, deux champs de deux instants, qui bougent tous les deux d'une image à l'autre.

@@ -1,6 +1,6 @@
 // Les variantes du SPAN : « <nom>-<infixe><16 premiers chiffres du SHA-256 du modèle>.<extension> ».
-// - « -fp16c- » et « -fp32n- » (« .span8 », un paquet de poids) : le SPAN natif en FP16, à sommes f16 ou f32
-//   (cran Qualité), que le lecteur tire de l'ONNX dans le dossier « modeles » de ses données, sans
+// - « -fp16c2- » et « -fp32n2- » (« .span8 », un paquet de poids) : le SPAN natif en FP16, à sommes f16
+//   ou f32 (cran Qualité), que le lecteur tire de l'ONNX dans le dossier « modeles » de ses données, sans
 //   calibration ni reçu ;
 // - « -int8- » (« .onnx », Q/DQ INT8 que lower/onnx_int8.h plie) : le cran Performance, sous Vulkan
 //   seulement (noyaux dot4 et tuiles INT8). Fabriqué hors du lecteur (tools/span/quantize_span.py), livré à
@@ -24,9 +24,9 @@
 
 namespace kirari::app::play {
 
-// Fp16Native : le SPAN entier en FP16 par les noyaux natifs (docs/moteurs.md), paquet « -fp16c- » en
+// Fp16Native : le SPAN entier en FP16 par les noyaux natifs (docs/moteurs.md), paquet « -fp16c2- » en
 // « .span8 » tiré de l'ONNX (drapeau fp16 du paquet), sans calibration, ni porte, ni reçu : il ne quantifie
-// rien. Fp32Native : le même à sommes f32 (drapeau acc32), paquet « -fp32n- », le cran Qualité.
+// rien. Fp32Native : le même à sommes f32 (drapeau acc32), paquet « -fp32n2- », le cran Qualité.
 // Int8 : l'ONNX à Q/DQ INT8 (« -int8- »), cran Performance sous Vulkan.
 enum class SpanVariantKind : std::uint8_t { Fp16Native, Fp32Native, Int8 };
 
@@ -86,7 +86,7 @@ std::filesystem::path span_variant_path(SpanVariantKind kind, const std::filesys
 // « FP16 native », « FP32 native », « INT8 » : pour les libellés de la chaîne.
 std::string_view variant_text(SpanVariantKind kind);
 
-// « 2x_…_Performance.onnx » pour « 2x_…_Performance-fp16c-0123456789abcdef.span8 » (ou -fp32n-, et
+// « 2x_…_Performance.onnx » pour « 2x_…_Performance-fp16c2-0123456789abcdef.span8 » (ou -fp32n2-, et
 // -int8- en « .onnx ») ; rien pour un autre nom. Les badges du cache nomment ainsi le modèle d'origine.
 // kind rend la variante reconnue.
 std::optional<std::string> span_variant_source(const std::string& file, SpanVariantKind* kind = nullptr);
