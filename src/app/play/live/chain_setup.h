@@ -214,6 +214,10 @@ struct ChainEngines {
 
 // --- Préparation de la chaîne et de ses étages ---
 
+// Les options d'essai de la ligne de commande que la chaîne porte telles quelles (--one-lane, --lanes,
+// --span-tiles-check…).
+void take_trials(ChainEngines& c, const PlayOptions& o);
+
 // Le module du moteur (CUDA, Vulkan) : il entre dans les signatures des refus retenus.
 std::string library_name(const Player& p);
 

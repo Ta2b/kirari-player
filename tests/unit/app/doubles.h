@@ -74,6 +74,7 @@ struct FakeScreen final : Screen {
   std::int64_t queue_wait_us = 0;  // temps passé dans swap_buffers, rendu à chaque présentation
   std::int64_t acquire_us = 0;     // attente d'acquisition (file FIFO pleine), rendue à chaque présentation
   bool is_fullscreen = false;
+  bool hidden = false;  // fenêtre cachée ou réduite : ScreenTiming::presented faux
   std::vector<Shown> shown;
   std::vector<RingFrame> retired;
   std::vector<std::uint32_t> unwritten;  // slots dont l'écriture n'est pas finie (ready faux)

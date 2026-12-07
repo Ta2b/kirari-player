@@ -56,5 +56,22 @@ TEST_CASE("Départ : en pause avant le premier rendu, l'horloge attend la repris
   CHECK(stages.log == std::vector<std::string>{"pause", "play 0 0"});
 }
 
+// D01-21 (S1) : fenêtre réduite dès l'ouverture, la première image n'est pas présentée. L'horloge part quand
+// même à son rendu (le son joue sous la fenêtre réduite), et l'image se représente au tour suivant.
+TEST_CASE("Départ : une première image rendue mais pas présentée lance l'horloge", "[app][session]") {
+  test::FakeStages stages;
+  test::FakeScreen screen;
+  test::FakeClock clock;
+  Session session(SessionConfig{}, stages, screen, clock);
+  session.handle(ring_frame(0, 0));
+  screen.hidden = true;
+  REQUIRE(session.tick(screen.now_us));
+  CHECK(stages.log == std::vector<std::string>{"play 0 0"});
+  CHECK(screen.shown.size() == 1);
+  REQUIRE(session.tick(screen.now_us));
+  CHECK(screen.shown.size() == 2);  // pas tenue pour affichée : redemandée
+  CHECK(stages.log.size() == 1);
+}
+
 }  // namespace
 }  // namespace kirari::app::play

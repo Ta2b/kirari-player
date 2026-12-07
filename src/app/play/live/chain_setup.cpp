@@ -313,7 +313,8 @@ void settle_chain(ChainEngines& c, const PlayOptions& o) {
   settle_shot_plan(c);
 }
 
-// Les options d'essai que la chaîne porte telles quelles.
+}  // namespace
+
 void take_trials(ChainEngines& c, const PlayOptions& o) {
   // Une seule voie par défaut : sur une 4070 Ti (SPAN ×2 vers la 4K, RIFE ×8, look en table), Vulkan fait
   // 40,6 images neuves par seconde au lieu de 37, l'ancien backend TensorRT 142,8 i/s au lieu de 140,4 ; les
@@ -332,6 +333,8 @@ void take_trials(ChainEngines& c, const PlayOptions& o) {
   c.span_tiles_check = o.span_tiles_check;
   c.shot_plan = o.shot_plan;
 }
+
+namespace {
 
 // Un refus de l'étage qui le rend : la chaîne peut se préparer sans lui (stage_fallback.h).
 std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<ChainStage> stage) {
