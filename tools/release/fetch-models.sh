@@ -68,21 +68,25 @@ INTERP=(
   "8b50ad681f7c32ece405bd6a950f2e509931b0acc62f0064ef8efaa0b988e4b3 gmfss_fortuna_union_fusion.onnx"
 )
 
-check() {  # sha256 fichier
-  echo "$1  $2" | "${SHA256[@]}" -c --status - || { echo "SHA-256 inattendu : $2" >&2; exit 1; }
+check() {  # sha256 fichier : un fichier à la somme fausse est effacé, pour qu'aucune relance ne le prenne pour bon
+  echo "$1  $2" | "${SHA256[@]}" -c --status - || { rm -f -- "$2"; echo "SHA-256 inattendu : $2" >&2; exit 1; }
+}
+fetch() {  # url fichier sha256 : téléchargé à côté, vérifié, puis mis en place ; un échec ne laisse rien à sa place
+  rm -f -- "$2.part"
+  curl -fsSL --retry 5 --retry-delay 5 -o "$2.part" "$1" || { rm -f -- "$2.part"; exit 1; }
+  check "$3" "$2.part"
+  mv -f -- "$2.part" "$2"
 }
 
 for entry in "${SPAN[@]}"; do
   read -r sha name <<<"$entry"
   selected "onnx/$name" || continue
-  curl -fsSL --retry 5 --retry-delay 5 -o "$DEST/onnx/$name" "$SPAN_URL/$name"
-  check "$sha" "$DEST/onnx/$name"
+  fetch "$SPAN_URL/$name" "$DEST/onnx/$name" "$sha"
 done
 
 archive="$CACHE/rife-fp16-1.7z"
 if ! echo "$RIFE_ARCHIVE_SHA  $archive" | "${SHA256[@]}" -c --status - >/dev/null 2>&1; then  # pas encore en cache
-  curl -fsSL --retry 5 --retry-delay 5 -o "$archive" "$RIFE_URL"
-  check "$RIFE_ARCHIVE_SHA" "$archive"
+  fetch "$RIFE_URL" "$archive" "$RIFE_ARCHIVE_SHA"
 fi
 for entry in "${RIFE[@]}"; do
   read -r sha name <<<"$entry"
@@ -129,8 +133,7 @@ done
 for entry in "${INTERP[@]}"; do
   read -r sha name <<<"$entry"
   selected "rife/$name" || continue
-  curl -fsSL --retry 5 --retry-delay 5 -o "$DEST/rife/$name" "$INTERP_URL/$name"
-  check "$sha" "$DEST/rife/$name"
+  fetch "$INTERP_URL/$name" "$DEST/rife/$name" "$sha"
 done
 GMFSS_LICENCES="$(cd "$(dirname "${BASH_SOURCE[0]}")/../gmfss/licenses" && pwd)"
 for licence in "$GMFSS_LICENCES/"*.txt; do
@@ -149,11 +152,9 @@ TEMPORALFIX=(
 for entry in "${TEMPORALFIX[@]}"; do
   read -r sha name <<<"$entry"
   selected "temporalfix/$name" || continue
-  curl -fsSL --retry 5 --retry-delay 5 -o "$DEST/temporalfix/$name" "$TEMPORALFIX_URL/vs_temporalfix/models/$name"
-  check "$sha" "$DEST/temporalfix/$name"
+  fetch "$TEMPORALFIX_URL/vs_temporalfix/models/$name" "$DEST/temporalfix/$name" "$sha"
 done
-curl -fsSL --retry 5 --retry-delay 5 -o "$DEST/temporalfix/LICENSE.txt" "$TEMPORALFIX_URL/LICENSE"
-check ac39d19ec56e24af87037923712ca84d1a1125c04a9312069c6721f3b8b52921 "$DEST/temporalfix/LICENSE.txt"
+fetch "$TEMPORALFIX_URL/LICENSE" "$DEST/temporalfix/LICENSE.txt" ac39d19ec56e24af87037923712ca84d1a1125c04a9312069c6721f3b8b52921
 
 cat > "$DEST/LICENCES.txt" <<'TXT'
 Modèles livrés avec le lecteur
