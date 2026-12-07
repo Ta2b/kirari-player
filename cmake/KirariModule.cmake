@@ -53,13 +53,15 @@ function(kirari_add_module name)
   add_library(kirari::${name} ALIAS ${target})
 endfunction()
 
-# kirari_add_unit_tests(<module> SOURCES ... [DEPS ...] [MAIN <cible>])
+# kirari_add_unit_tests(<module> SOURCES ... [DEPS ...] [MAIN <cible>] [FUZZ])
 #
 # Un exécutable Catch2 par module, kirari_<module>_tests, découvert par CTest.
 # Les tests vivent dans tests/unit/<module>/, à côté de rien d'autre.
 # MAIN : une cible qui apporte son propre main à la place de celui de Catch2 (tests/support).
+# FUZZ : les cas étiquetés [fuzz] portent aussi le label CTest fuzz, que le préréglage linux-prefix-asan-fuzz
+# rejoue sous ASan et UBSan (une étiquette Catch2 ne devient pas un label CTest).
 function(kirari_add_unit_tests module)
-  cmake_parse_arguments(ARG "" "MAIN" "SOURCES;DEPS" ${ARGN})
+  cmake_parse_arguments(ARG "FUZZ" "MAIN" "SOURCES;DEPS" ${ARGN})
   set(target kirari_${module}_tests)
   add_executable(${target} ${ARG_SOURCES})
   if(ARG_MAIN)
@@ -80,5 +82,11 @@ function(kirari_add_unit_tests module)
   if(NOT MSVC)
     target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-ffp-contract=off>)
   endif()
-  catch_discover_tests(${target} TEST_PREFIX "${module}: " DISCOVERY_MODE PRE_TEST)
+  if(ARG_FUZZ)
+    catch_discover_tests(${target} TEST_SPEC "~[fuzz]" TEST_PREFIX "${module}: " DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(${target} TEST_SPEC "[fuzz]" TEST_PREFIX "${module}: " DISCOVERY_MODE PRE_TEST
+                         PROPERTIES LABELS fuzz)
+  else()
+    catch_discover_tests(${target} TEST_PREFIX "${module}: " DISCOVERY_MODE PRE_TEST)
+  endif()
 endfunction()

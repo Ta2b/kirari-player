@@ -5,4 +5,5 @@ kirari_add_unit_tests(lower
     ops_sample_test.cpp ops_tensor_test.cpp ops_matrix_test.cpp passes_test.cpp grid_pass_test.cpp property_test.cpp protobuf_test.cpp
     transpose_pass_test.cpp input_layout_test.cpp
     robustness_test.cpp
-  DEPS kirari::kernels kirari::onnx)
+  DEPS kirari::kernels kirari::onnx
+  FUZZ)

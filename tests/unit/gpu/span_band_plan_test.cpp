@@ -179,4 +179,30 @@ TEST_CASE("Bandes du SPAN : l'abandon couvre presque tous les tampons morts", "[
   CHECK(rig.dead(Buffer::kT1) <= (kBlocks - 1) * kFh);
 }
 
+// D05-N13 : en une seule vague, chaque lecteur finit l'image : tout son tampon meurt, jusqu'à la dernière
+// ligne (sans la fin d'image, kDeadMargin lignes resteraient au L2).
+TEST_CASE("Bandes du SPAN : une seule vague abandonne les tampons morts jusqu'à la dernière ligne",
+          "[gpu][span]") {
+  const bool vertical = GENERATE(false, true);
+  constexpr int kFh = 135, kBlocks = 8;
+  Rig rig(Shape{.fh = kFh, .band = 0, .blocks = kBlocks, .vertical = vertical, .fused = vertical});
+  rig.frame(1);
+  REQUIRE(rig.failures() == 0);
+  CHECK(rig.dead(Buffer::kT1) == (kBlocks - 1) * kFh);
+  CHECK(rig.dead(Buffer::kT2) == kBlocks * kFh);
+  CHECK(rig.dead(Buffer::kInput) == (kBlocks - 2) * kFh);
+}
+
+// Une couche déjà plus loin que ce que la vague lui permet ne recule pas : ses lignes restent faites, et la
+// suivante part de là.
+TEST_CASE("Bandes du SPAN : le front ne recule jamais", "[gpu][span]") {
+  std::array<int, 2> done{10, 0};
+  Front front{.fh = 64, .end = 9, .done = done.data()};
+  const Rows rows = front.next(1);
+  CHECK(rows.from == 10);
+  CHECK(rows.to == 10);
+  CHECK(done[0] == 10);
+  CHECK(front.end == 10);
+}
+
 }  // namespace kirari::gpu::cuda::span_bands
