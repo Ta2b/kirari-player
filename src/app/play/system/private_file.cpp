@@ -6,6 +6,12 @@
 #include <random>
 #include <system_error>
 
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
 
@@ -29,8 +35,16 @@ std::expected<void, Refusal> write_private_file(const fs::path& path, std::strin
     return refuse(RefusalCode::FileUnwritable, std::format("{} : {}", core::to_utf8(path.filename()), what));
   };
   {
+#if defined(_WIN32)
     std::ofstream create(scratch, std::ios::binary | std::ios::trunc);
     if (!create) return failed("création impossible");
+#else
+    // Créé d'emblée en 0600, et neuf : un fichier ouvert par un autre pendant qu'il était lisible de tous,
+    // avant les droits posés, lirait ensuite le texte écrit par le même descripteur.
+    const int fd = ::open(scratch.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
+    if (fd < 0) return failed("création impossible");
+    ::close(fd);
+#endif
   }
   fs::permissions(scratch, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, error);
   if (error) return failed("droits non posés");

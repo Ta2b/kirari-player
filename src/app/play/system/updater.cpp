@@ -86,7 +86,12 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
   std::vector<std::string> args = curl_https_args(url, max_bytes, max_seconds);
   // --max-filesize ne coupe pas un corps découpé : le débit borné limite ce qu'un flux sans fin écrit avant
   // le contrôle de taille (C26-07).
-  for (std::string arg : {"--limit-rate", "1M", "--retry", "2"}) args.push_back(std::move(arg));
+  // --max-time borne chaque essai et repart à chaque reprise : --retry-max-time arrête les reprises une
+  // fois max_seconds passées, un essai commencé pouvant encore durer max_seconds. Au plus 2 × max_seconds en
+  // tout, sous le délai du processus : curl n'est plus tué au milieu de ses propres reprises.
+  for (std::string arg : {std::string("--limit-rate"), std::string("1M"), std::string("--retry"),
+                          std::string("2"), std::string("--retry-max-time"), std::to_string(max_seconds)})
+    args.push_back(std::move(arg));
   // Le fichier s'écrit par son seul nom, dans le dossier de travail de curl : sous Windows, un dossier
   // d'utilisateur hors de la page de code ANSI n'est pas relu par curl, un nom ASCII l'est toujours (B26-06).
   // Un nom qui n'est pas ASCII garde le chemin complet.
@@ -99,7 +104,7 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
     args.push_back(std::move(arg));
   onnx::ProcessSpec spec{.program = *curl,
                          .args = std::move(args),
-                         .timeout = std::chrono::seconds(max_seconds + 10),
+                         .timeout = std::chrono::seconds((2 * max_seconds) + 10),
                          .working_dir = relative ? file.parent_path() : fs::path()};
   int status = 0;
   auto exit = onnx::run_process(

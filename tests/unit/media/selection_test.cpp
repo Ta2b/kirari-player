@@ -90,6 +90,18 @@ TEST_CASE("selection : la piste de dialogue avant Signs & Songs, commentaire et 
   CHECK(choose_tracks(only_signs, en).subtitle == 2);
 }
 
+TEST_CASE("selection : « Full Subtitles (Dialogue + Signs) » est complète, pas une piste de panneaux",
+          "[media][selection]") {
+  TrackInfo signs = track(2, TrackKind::Subtitle, "eng");
+  signs.title = "Signs & Songs";
+  TrackInfo full = track(3, TrackKind::Subtitle, "eng");
+  full.title = "Full Subtitles (Dialogue + Signs)";
+  const LanguagePriorities en{.audio = {"jpn"}, .subtitles = {"en"}};
+  // Panneaux d'abord dans le fichier : la piste complète gagne quand même.
+  CHECK(choose_tracks(std::vector<TrackInfo>{track(1, TrackKind::Audio, "jpn"), signs, full}, en).subtitle ==
+        3);
+}
+
 TEST_CASE("selection : les sous-titres image ne sont jamais choisis", "[media][selection]") {
   TrackInfo pgs = track(2, TrackKind::Subtitle, "eng", true);
   pgs.codec = "hdmv_pgs_subtitle";
