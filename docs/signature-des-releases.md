@@ -27,8 +27,9 @@ besoin.
 Quand rien de ce que ces tests jugent n'a bougé depuis une préversion déjà jouée sur le poste de référence, une
 **dérogation écrite** les remplace : une ligne `<étiquette> <préversion de référence> <raison>` dans
 `tools/release/hardware-waivers.txt`, poussée avant l'étiquette (elle passe par la CI complète comme tout commit). La
-garde l'accepte si `src/gpu/nvidia`, `src/kernels`, `src/lower` et `src/core` n'ont pas changé entre les deux
-commits, et affiche la raison dans le journal de la release ; sinon elle la refuse (`tools/release/hardware-waiver.sh`).
+garde l'accepte si rien n'a changé entre les deux commits dans `src/gpu`, `src/kernels`, `src/lower`, `src/core`,
+`src/onnx`, `src/media`, `src/chain`, la construction (`cmake/`, `CMakeLists.txt`, `CMakePresets.json`) et les
+modèles livrés (`fetch-models.sh`, `models-production.txt`, `tools/upscale/models`, `tools/span/models`), et affiche la raison dans le journal de la release ; sinon elle la refuse (`tools/release/hardware-waiver.sh`).
 
 Puis une seule action : pousser l'étiquette `v<VERSION>` (ou `v<VERSION>-rc.N` pour une préversion), où `<VERSION>`
 est celle de `project()` dans `CMakeLists.txt`, sur ce même commit. Aucune étiquette ne se pose sans la demande de

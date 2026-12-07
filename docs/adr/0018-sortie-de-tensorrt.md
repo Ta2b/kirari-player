@@ -203,7 +203,7 @@ Le gain en CI est faible : environ 2 min par lancement (téléchargements et net
 | `release-windows.yml` | `trt-check`, puis `tensorrt` (16 à 57 min, groupe `trt-package-windows`, cache `sccache-release-windows-trt-*`, entrées `tensorrt` et `span_fp16`) avant `package` (15 à 61 min) | un seul job `package` avec le kit CUDA ; `trt-check`, `tensorrt`, leurs entrées, leur cache et leur groupe partent |
 | `release.yml` | « Linux et Windows en parallèle, chacun avec son paquet TensorRT » ; publication de `engines-nvidia.lock` et de sa signature | plus de paquet ni d'index NVIDIA ; `check-release.sh` et `check-built-sums.sh` gardent les archives du lecteur |
 | `release-rapide.yml` | « paquets TensorRT construits et publiés s'ils manquent » | ce passage part |
-| `release-guard.yml` | dérogation aux tests matériels comparée par l'empreinte TensorRT (`hardware-waiver.sh`) | la dérogation compare `git diff` de la préversion de référence sur `src/gpu/nvidia`, `src/kernels`, `src/lower` et `src/core` (vide exigé) ; nouvelle garde des tables (ci-dessous) |
+| `release-guard.yml` | dérogation aux tests matériels comparée par l'empreinte TensorRT (`hardware-waiver.sh`) | la dérogation compare `git diff` de la préversion de référence sur la liste `judged` de `hardware-waiver.sh` (noyaux, backends, `src/onnx`, `src/media`, `src/chain`, construction et modèles ; vide exigé) ; nouvelle garde des tables (ci-dessous) |
 | `veille.yml` | tâche `nvidia` (mercredi 05:43, roues de pypi.nvidia.com) | supprimée avec son horaire ; `dependances` suit `CUDA_*` de `versions.env`, plus `TENSORRT_*` |
 | `release-macos.yml`, `ci-image.yml`, `qualite.yml`, `rules.yml` | — | inchangés (`check-release-scripts.sh` perd les scripts retirés) |
 
