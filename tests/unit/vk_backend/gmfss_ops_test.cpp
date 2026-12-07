@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -146,6 +147,45 @@ TEST_CASE("KernelOps : splats de GMFSS d'un instant contre kernels/ref", "[vk_ba
       CHECK(std::fabs(instant[0].data[0] - t) <= tolerance);
     }
   }
+}
+
+// Les huit splats d'un instant, le plus que la chaîne demande, passent en un enregistrement ; neuf sont
+// refusés, comme sous CUDA.
+TEST_CASE("KernelOps : huit splats de GMFSS en un passage, neuf refusés", "[vk_backend][kernels][gmfss]") {
+  TempDir dir("gmfss_eight");
+  auto backend = make_backend(dir.path());
+  KernelOps& ops = *backend->kernels();
+  constexpr int kJobs = 9;
+  std::vector<SplatCase> cases;
+  std::vector<std::unique_ptr<TensorBuffer>> outs;
+  std::vector<KernelOps::SplatJob> jobs;
+  for (int i = 0; i < kJobs; ++i) {
+    cases.push_back(splat_case(*backend, TensorType::F32, 16, 8, 3, 200 + static_cast<std::uint32_t>(i)));
+    outs.push_back(rgb_tensor(*backend, 16, 8, TensorType::F32, 3));
+  }
+  for (int i = 0; i < kJobs; ++i) {
+    const auto at = static_cast<std::size_t>(i);
+    jobs.push_back({.source = cases[at].source_tensor->tensor(),
+                    .motion = cases[at].motion_tensor->tensor(),
+                    .s = k::gmfss_side_time(i % 2, 0.5F),
+                    .out = outs[at]->tensor()});
+  }
+  auto time = rgb_tensor(*backend, 1, 1, TensorType::F32, 1);
+  const auto eight = ops.soft_splat_fill(std::span(jobs).first(8), time->tensor(), 0.5F);
+  INFO((eight ? std::string() : eight.error().detail));
+  REQUIRE(eight);
+  const auto want = k::ref::soft_splat(cases[7].source, cases[7].motion, k::gmfss_side_time(1, 0.5F));
+  REQUIRE(want);
+  const auto got =
+      planes_from(read_tensor(*backend, outs[7]->tensor(), 4 * 16 * 8 * 3), 16, 8, 3, TensorType::F32);
+  float worst = 0.0F;
+  for (std::size_t p = 0; p < want->size(); ++p)
+    for (std::size_t i = 0; i < (*want)[p].data.size(); ++i)
+      worst = std::max(worst, std::fabs(got[p].data[i] - (*want)[p].data[i]));
+  CHECK(worst <= 1e-5F);
+  const auto nine = ops.soft_splat_fill(jobs, time->tensor(), 0.5F);
+  REQUIRE_FALSE(nine);
+  CHECK(nine.error().code == RefusalCode::FieldOutOfRange);
 }
 
 TEST_CASE("KernelOps : un splat de GMFSS qui écrit dans sa source est refusé",
