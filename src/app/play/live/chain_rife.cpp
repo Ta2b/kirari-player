@@ -1,5 +1,6 @@
-// RIFE dans la chaîne : le modèle au cran de précision, le fusionné, la variante mouvement et ses passes à
-// l'essai (paires calmes, demi-taille), sinon RIFE image.
+// RIFE dans la chaîne. Sous CUDA, le fusionné de nos noyaux, en mouvement (flot et masque) sauf --rife-image,
+// avec ses passes à l'essai (paires calmes, demi-taille) ; un refus arrête l'étage. Sous Vulkan, RIFE image :
+// le fusionné, sinon le réseau entier.
 #include <cstdint>
 #include <filesystem>
 #include <format>
@@ -9,7 +10,6 @@
 #include <utility>
 
 #include "app/play/engines/motion_model.h"
-#include "app/play/i18n/i18n.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/settings/paths.h"
 #include "chain/plan/fused_choice.h"
@@ -25,14 +25,14 @@ std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<Chain
 
 // --- RIFE des paires calmes (essai) ---
 
-// P6.17, essai (--rife-calm-model) : la variante mouvement d'un RIFE plus léger, à la forme de rife_motion,
-// pour la passe du milieu des paires calmes. Facultative : un modèle aux autres plans ou à un autre
-// remplissage, une dérivation ou une construction refusée la laissent de côté, la raison au journal (essai :
-// un refus n'arrête pas la lecture). C08-12 : un refus de construction est retenu pour la séance (inner_key),
-// la réouverture suivante ne la refait pas. Faux : la fenêtre fermée pendant la construction.
+// P6.17, essai (--rife-calm-model) : le fusionné en mouvement d'un RIFE plus léger, à la forme de
+// rife_motion, pour la passe du milieu des paires calmes. Facultatif : un modèle aux autres plans ou à un
+// autre remplissage, une construction refusée le laissent de côté, la raison au journal (essai : un refus
+// n'arrête pas la lecture). C08-12 : un refus de construction est retenu pour la séance (inner_key), la
+// réouverture suivante ne la refait pas. Faux : la fenêtre fermée pendant la construction.
 std::expected<bool, StageFailure> load_calm_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                                  InnerFallbacks& inner, const std::string& library,
-                                                 const std::filesystem::path& models_dir, bool cuda_direct) {
+                                                 const std::filesystem::path& models_dir) {
   if (!c.rife_motion || !p.options.rife_calm_model) return true;
   const auto log = log_channel("app");
   const std::filesystem::path& calm = *p.options.rife_calm_model;
@@ -42,28 +42,10 @@ std::expected<bool, StageFailure> load_calm_rife(Player& p, const gpu::BackendIn
               core::to_utf8(calm.filename()));
     return true;
   }
-  auto derived =
-      cuda_direct ? std::expected<std::filesystem::path, Refusal>(calm) : motion_model(calm, models_dir);
-  if (!derived) {
-    if (!engine_may_retry(derived.error()))
-      return stage_refused(std::move(derived.error()), ChainStage::Motion);
-    log->warn("RIFE des paires calmes ignoré : {}", derived.error().detail);
-    return true;
-  }
   const kernels::RifeGeometry& g = c.geometry;
-  const std::string key = inner_key(cuda_direct ? "rife-calm-cuda" : "rife-calm", library, *derived,
-                                    g.padded_width, g.padded_height);
+  const std::string key = inner_key("rife-calm-cuda", library, calm, g.padded_width, g.padded_height);
   if (inner.refused(ChainStage::Motion, key) != nullptr) return true;
-  auto loaded =
-      cuda_direct
-          ? prepare_rife_fused(p, init, *c.backend, calm, models_dir, g, onnx::RifeFusedOutput::Motion)
-          : prepare_engine(p, init, *c.backend, *derived,
-                           gpu::Shape{.dims = {1, c.rife_planes, g.padded_height, g.padded_width}},
-                           EngineLabel{.name = "RIFE calme",
-                                       .model = core::to_utf8(derived->stem()),
-                                       .width = g.padded_width,
-                                       .height = g.padded_height},
-                           gpu::Lane::Interpolate);
+  auto loaded = prepare_rife_fused(p, init, *c.backend, calm, models_dir, g, onnx::RifeFusedOutput::Motion);
   if (!loaded) {
     if (!engine_may_retry(loaded.error()))
       return stage_refused(std::move(loaded.error()), ChainStage::Motion);
@@ -73,17 +55,17 @@ std::expected<bool, StageFailure> load_calm_rife(Player& p, const gpu::BackendIn
   }
   if (!*loaded) return false;
   c.rife_motion_calm = std::move(**loaded);
-  log->info("RIFE des paires calmes : {}", core::to_utf8(derived->stem()));
+  log->info("RIFE des paires calmes : {}", core::to_utf8(calm.stem()));
   return true;
 }
 
-// --- Fusionné, variante mouvement, RIFE image ---
+// --- CUDA, RIFE image ---
 
 // Rien (fenêtre fermée pendant la construction) : « arrêt » ; un refus : journal et RIFE entier ; une
 // annulation (« Annuler et regarder ») : l'interpolation part sans autre construction (A08-01, A31-15).
 enum class Fused : std::uint8_t { Loaded, Declined, Closed, Stopped };
 
-// Un chargement de RIFE : ce que partagent le fusionné, la variante mouvement et RIFE image.
+// Un chargement de RIFE : ce que partagent le fusionné et RIFE image.
 struct RifeLoad {
   Player& p;
   const gpu::BackendInit& init;
@@ -96,24 +78,21 @@ struct RifeLoad {
   bool fused_wanted = false;
   std::optional<Refusal> stopped;
 
-  // RIFE fusionné (kernels/spec/rife_fused.h) à la place du moteur entier, à la géométrie g.
-  Fused try_fused(const kernels::RifeGeometry& g, bool motion, std::unique_ptr<gpu::Engine>& into);
+  // RIFE image fusionné (kernels/spec/rife_fused.h) à la place du moteur entier, à la géométrie g.
+  Fused try_fused(const kernels::RifeGeometry& g, std::unique_ptr<gpu::Engine>& into);
   // Un moteur RIFE entier de `model` à la géométrie g.
   std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> engine(
       const std::filesystem::path& model, const kernels::RifeGeometry& g);
-  // RIFE par son mouvement : une passe au milieu de la paire la sert toute quand le mouvement est faible ;
-  // sans variante dérivable, RIFE image.
-  std::expected<bool, StageFailure> motion_variant();
-  // RIFE image, fusionné sinon entier, quand la variante mouvement ne tourne pas.
+  // RIFE image, fusionné sinon entier.
   std::expected<bool, StageFailure> image();
   std::expected<bool, StageFailure> cuda_direct();
   std::expected<bool, StageFailure> selected(bool use_rife);
 };
 
-Fused RifeLoad::try_fused(const kernels::RifeGeometry& g, bool motion, std::unique_ptr<gpu::Engine>& into) {
+Fused RifeLoad::try_fused(const kernels::RifeGeometry& g, std::unique_ptr<gpu::Engine>& into) {
   if (!fused_wanted) return Fused::Declined;
   const auto log = log_channel("app");
-  const onnx::RifeFusedOutput output = rife_fused_output(motion, settings.cubic_warp);
+  const onnx::RifeFusedOutput output = rife_fused_output(false, settings.cubic_warp);
   const std::string key = inner_key(std::format("rife-fused {}", onnx::output_name(output)), library,
                                     rife_model, g.padded_width, g.padded_height);
   if (const Refusal* before = inner.refused(ChainStage::Motion, key)) {
@@ -134,7 +113,7 @@ Fused RifeLoad::try_fused(const kernels::RifeGeometry& g, bool motion, std::uniq
   if (!*fused) return Fused::Closed;
   into = std::move(**fused);
   c.rife_fused = true;
-  log->info("RIFE fusionné : six moteurs et noyaux de colle, {}", motion ? "flot et masque" : "image");
+  log->info("RIFE fusionné : six moteurs et noyaux de colle, image");
   return Fused::Loaded;
 }
 
@@ -149,41 +128,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> RifeLoad::en
                         gpu::Lane::Interpolate);
 }
 
-std::expected<bool, StageFailure> RifeLoad::motion_variant() {
-  const auto log = log_channel("app");
-  auto derived = motion_model(rife_model, models_dir);
-  if (!derived) {
-    if (!engine_may_retry(derived.error()))
-      return stage_refused(std::move(derived.error()), ChainStage::Motion);
-    log->warn("RIFE mouvement indisponible ({}) : RIFE image", derived.error().detail);
-    return true;
-  }
-  const Fused tried = try_fused(c.geometry, true, c.rife_motion);
-  if (tried == Fused::Closed) return false;
-  if (tried == Fused::Stopped) return stage_refused(std::move(*stopped), ChainStage::Motion);
-  if (tried == Fused::Loaded) return true;
-  const std::string key =
-      inner_key("rife-motion", library, *derived, c.geometry.padded_width, c.geometry.padded_height);
-  if (inner.refused(ChainStage::Motion, key) != nullptr) {
-    log->info("RIFE mouvement refusé plus tôt dans la séance : RIFE image");
-    return true;
-  }
-  auto loaded = engine(*derived, c.geometry);
-  if (!loaded && !engine_may_retry(loaded.error()))
-    return stage_refused(std::move(loaded.error()), ChainStage::Motion);
-  if (!loaded) {
-    // La variante mouvement refusée (construction, mémoire) : RIFE image reste à essayer (A29-01).
-    log->warn("RIFE mouvement refusé ({}) : RIFE image", loaded.error().detail);
-    inner.failed(ChainStage::Motion, key, loaded.error());
-    return true;
-  }
-  if (!*loaded) return false;
-  c.rife_motion = std::move(**loaded);
-  return true;
-}
-
 std::expected<bool, StageFailure> RifeLoad::image() {
-  const Fused tried = try_fused(c.image_geometry, false, c.rife);
+  const Fused tried = try_fused(c.image_geometry, c.rife);
   if (tried == Fused::Closed) return false;
   if (tried == Fused::Stopped) return stage_refused(std::move(*stopped), ChainStage::Motion);
   if (c.rife) return true;
@@ -204,42 +150,23 @@ std::expected<bool, StageFailure> RifeLoad::cuda_direct() {
   (motion ? c.rife_motion : c.rife) = std::move(**loaded);
   c.rife_fused = true;
   c.rife_cuda_direct = true;
-  auto calm = load_calm_rife(p, init, c, inner, library, models_dir, true);
+  auto calm = load_calm_rife(p, init, c, inner, library, models_dir);
   if (!calm || !*calm) return calm;
-  return load_half_rife(p, init, c, settings, inner, library, models_dir, true);
+  return load_half_rife(p, init, c, settings, inner, library, models_dir);
 }
 
 std::expected<bool, StageFailure> RifeLoad::selected(bool use_rife) {
+  if (!use_rife) return true;
+  if (c.backend->capabilities().name == "cuda") return cuda_direct();
+  // Vulkan : RIFE image, la voie mouvement n'y est pas qualifiée. Le fusionné quand fused_choice.h le veut
+  // et que le modèle se coupe ; tout échec garde le RIFE entier.
   const auto log = log_channel("app");
-  if (use_rife && c.backend->capabilities().name == "cuda") return cuda_direct();
-  // Le fusionné quand fused_choice.h le veut et que le modèle se coupe ; tout échec garde le RIFE
-  // entier.
   const std::string fused_declined =
-      use_rife ? rife_fused_declined(settings, c.backend->capabilities().rife_fused, c.rife_planes)
-               : i18n::tr("no RIFE");
+      rife_fused_declined(settings, c.backend->capabilities().rife_fused, c.rife_planes);
   fused_wanted = fused_declined.empty();
-  if (use_rife && settings.rife_fused && !fused_wanted)
-    log->info("RIFE fusionné non utilisé : {}", fused_declined);
-  const bool image_only = rife_image_required(p.options.rife_image, c.backend->capabilities().name);
-  if (use_rife && image_only && !p.options.rife_image)
-    log->info("RIFE Vulkan : image du réseau entier (voie mouvement non qualifiée)");
-  if (use_rife && !image_only) {
-    auto motion = motion_variant();
-    if (!motion || !*motion) return motion;
-  }
-  auto calm = load_calm_rife(p, init, c, inner, library, models_dir, false);
-  if (!calm || !*calm) return calm;
-  auto half = load_half_rife(p, init, c, settings, inner, library, models_dir, false);
-  if (!half || !*half) return half;
-  if (use_rife && !c.rife_motion) {
-    auto loaded = image();
-    if (!loaded || !*loaded) return loaded;
-  }
-  if (c.rife_motion) {
-    log->info("RIFE mouvement : estimé en {}x{}, warp en {}x{}", c.rife_size.width, c.rife_size.height,
-              c.work.width, c.work.height);
-  }
-  return true;
+  if (settings.rife_fused && !fused_wanted) log->info("RIFE fusionné non utilisé : {}", fused_declined);
+  if (!p.options.rife_image) log->info("RIFE Vulkan : image du réseau entier (voie mouvement non qualifiée)");
+  return image();
 }
 
 }  // namespace

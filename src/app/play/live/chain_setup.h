@@ -238,7 +238,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
 std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                                  const PlaySettings& settings, InnerFallbacks& inner,
                                                  const std::string& library,
-                                                 const std::filesystem::path& models_dir, bool cuda_direct);
+                                                 const std::filesystem::path& models_dir);
 
 // GMFSS (chain_gmfss.cpp) : gmfss_wanted dit s'il est demandé ; load_gmfss charge ses deux moteurs à c.work,
 // avant RIFE. Rien si
