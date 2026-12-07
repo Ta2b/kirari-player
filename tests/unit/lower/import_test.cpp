@@ -256,4 +256,23 @@ TEST_CASE("formes : LayerNormalization sans échelle est refusée, comme ONNX l'
       .node("LayerNormalization", {"x", "scale"}, {"y"}, {attr_int("axis", -1)})
       .output("y");
   CHECK(inferred(scaled));
+
+  // Une échelle d'une autre taille que les axes normalisés, ou de rang plus grand, ferait lire hors d'elle.
+  for (const std::vector<std::int64_t>& dims :
+       {std::vector<std::int64_t>{4}, std::vector<std::int64_t>{2, 1, 8}, std::vector<std::int64_t>{4, 8}}) {
+    std::int64_t count = 1;
+    for (const std::int64_t d : dims) count *= d;
+    ModelBuilder wrong;
+    wrong.input("x", {1, 4, 8})
+        .weight("scale", dims, std::vector<float>(static_cast<std::size_t>(count), 1.F))
+        .node("LayerNormalization", {"x", "scale"}, {"y"}, {attr_int("axis", -1)})
+        .output("y");
+    CHECK_FALSE(inferred(wrong));
+  }
+  ModelBuilder spread;  // diffusée : un 1 sur un axe normalisé reste permis
+  spread.input("x", {1, 4, 8})
+      .weight("scale", {1, 8}, std::vector<float>(8, 1.F))
+      .node("LayerNormalization", {"x", "scale"}, {"y"}, {attr_int("axis", -2)})
+      .output("y");
+  CHECK(inferred(spread));
 }

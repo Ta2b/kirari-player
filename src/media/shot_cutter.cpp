@@ -297,16 +297,16 @@ void ShotCutter::keep(const ShotFrame& frame) {
 float ShotCutter::limit(std::int64_t pts_us) {
   while (!recent_.empty() && (recent_.size() > kRecent || recent_.front().pts_us < pts_us - kRecentUs))
     recent_.pop_front();
-  std::vector<float> distances;
-  std::vector<float> drawn;  // sans les sauts des coupes, les plus récentes à la fin
-  distances.reserve(recent_.size());
-  for (const Motion& m : recent_) {
-    distances.push_back(m.distance);
+  // Sans les sauts des coupes, les plus récentes à la fin : dans des plans fixes, le saut d'une coupe serait
+  // la seule distance et porterait le seuil au plafond, cachant la coupe suivante.
+  std::vector<float> drawn;
+  drawn.reserve(recent_.size());
+  for (const Motion& m : recent_)
     if (!m.cut) drawn.push_back(m.distance);
-  }
+  const float middle = median(drawn);
   if (drawn.size() > kTrendPairs) drawn.erase(drawn.begin(), drawn.end() - kTrendPairs);
-  const float moving = std::max(kCutMotion * median(std::move(distances)),
-                                kTrendMotion * (drawn.size() >= kTrendMin ? trend(drawn) : 0.0F));
+  const float moving =
+      std::max(kCutMotion * middle, kTrendMotion * (drawn.size() >= kTrendMin ? trend(drawn) : 0.0F));
   return std::min(std::max(kCutBase, moving), kCutCap);
 }
 

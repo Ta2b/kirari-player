@@ -6,7 +6,6 @@
 #pragma once
 
 #include <string>
-#include <string_view>
 
 #include "chain/plan/chain_settings.h"
 
@@ -17,10 +16,6 @@ namespace kirari::app::play {
 // Vide : RIFE fusionné s'essaie. Sinon la raison, pour le journal. RIFE l'est aussi quand son entrée est
 // celle de v1 (11 plans).
 std::string rife_fused_declined(const ChainSettings& settings, bool backend_does_it, int rife_planes);
-
-// La voie image du RIFE entier est la seule qualifiée pour Vulkan stable. L'option explicite du banc
-// la demande toujours aussi sur les autres moteurs (notamment TensorRT).
-bool rife_image_required(bool explicit_image, std::string_view backend_name);
 
 // --- DistilDRBA ---
 
