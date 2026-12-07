@@ -1,6 +1,6 @@
 // Données que l'hôte prépare pour les noyaux : tables de poids du rééchantillonnage séparable et
-// paramètres d'écran des fonctions de transfert, calculés depuis kernels/spec.h. Les noyaux ne
-// les recalculent pas : les tables sont faites en double, puis rangées en float, une fois.
+// paramètres d'écran des fonctions de transfert, rendus par la référence (kernels/ref) : les noyaux ne les
+// recalculent pas, et ils sont au bit près ceux des tests de parité.
 #pragma once
 
 #include <cstdint>
@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/types.h"
+#include "kernels/ref/transfer.h"
 #include "kernels/spec/resample.h"
 
 namespace kirari::gpu::vk {
@@ -26,20 +27,10 @@ struct WeightTable {
 // FieldOutOfRange (décalage non fini ou hors de [−1, 1], Area décalé).
 std::expected<WeightTable, Refusal> compute_weights(int src, int dst, double shift, kernels::Filter filter);
 
-// Écran HLG : pic Lw dans [400, 2000] cd/m², γ = 1,2 + 0,42 log10(Lw / 1000).
-struct HlgDisplay {
-  float peak = 1000.0F;
-  float gamma = 1.2F;
-};
-std::expected<HlgDisplay, Refusal> hlg_display(float peak_nits);  // refus FieldOutOfRange
-
-// Écran BT.1886 : blanc Lw > noir Lb ≥ 0, a et b précalculés (spec/transfer.h).
-struct Bt1886Display {
-  float white = 1.0F;
-  float black = 0.0F;
-  float a = 1.0F;
-  float b = 0.0F;
-};
+// Écrans HLG (pic Lw dans [400, 2000] cd/m²) et BT.1886 (blanc Lw > noir Lb ≥ 0) : ceux de la référence.
+using HlgDisplay = kernels::ref::HlgDisplay;
+using Bt1886Display = kernels::ref::Bt1886Display;
+std::expected<HlgDisplay, Refusal> hlg_display(float peak_nits);                 // refus FieldOutOfRange
 std::expected<Bt1886Display, Refusal> bt1886_display(float white, float black);  // refus FieldOutOfRange
 
 }  // namespace kirari::gpu::vk

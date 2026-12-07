@@ -121,8 +121,8 @@ constexpr int tfix_packed_planes(int net_height, int net_width, bool half) {
       (static_cast<std::int64_t>(tfix_packed(net_height, net_width, half).elements) + work - 1) / work);
 }
 
-// Le pas des tampons des blocs et de la tête (TfixLayout) : en plans (moteurs TensorRT), le nombre de canaux
-// ; par pixel (noyaux natifs, --tfix-native, docs/temporalfix.md), une entrée complétée à 16 canaux (15 → 16,
+// Le pas des tampons des blocs et de la tête (TfixLayout) : en plans (Vulkan), le nombre de canaux ; par
+// pixel (noyaux natifs CUDA, docs/temporalfix.md), une entrée complétée à 16 canaux (15 → 16,
 // 26 et 25 → 32, canaux en trop à zéro) et une sortie à 8 (11 → 16, 1 → 8), ce que lisent et écrivent les
 // convolutions natives.
 constexpr int tfix_in_ld(int channels, bool native) {
@@ -147,7 +147,7 @@ struct TfixLayout {
   constexpr std::size_t bytes() const { return elements * 2U; }
 };
 
-constexpr TfixLayout tfix_layout(int height, int width, bool half, bool native = false) {
+constexpr TfixLayout tfix_layout(int height, int width, bool half, bool native) {
   TfixLayout layout;
   std::size_t at = 0;
   const auto take = [&at](std::int64_t n) {

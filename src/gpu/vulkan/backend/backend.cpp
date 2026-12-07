@@ -438,6 +438,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   if (auto bytes = net::read_file(artifact.path); bytes && !remeasure_) {
     if (auto data = net::deserialize(*bytes); data && net::check_artifact(*data, profile_)) {
       artifact.reduced = data->notice;  // dit à chaque lancement, pas seulement à la construction (C45-01)
+      artifact.reused = true;
       const std::scoped_lock lock(checked_mutex_);
       checked_ = Checked{.path = artifact.path, .data = std::move(*data)};  // pour load() (C45-07)
       return artifact;

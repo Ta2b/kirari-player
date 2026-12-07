@@ -83,7 +83,8 @@ std::expected<std::vector<SliceAxis>, Refusal> slice_plan(const lower::Graph& gr
 // Marges du début de chaque axe de l'entrée (négatives : découpe) et valeur de remplissage.
 std::expected<std::vector<std::int64_t>, Refusal> pad_begins(const lower::Graph& graph,
                                                              const lower::Node& node);
-float pad_value(const lower::Graph& graph, const lower::Node& node);
+// Remplissage : 0 sans troisième entrée, sinon une constante flottante ; une valeur calculée est refusée.
+std::expected<float, Refusal> pad_value(const lower::Graph& graph, const lower::Node& node);
 
 // Axes réduits par ReduceMean, un drapeau par axe de l'entrée ; vide quand le nœud ne fait rien
 // (noop_with_empty_axes).

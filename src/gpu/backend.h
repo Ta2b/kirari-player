@@ -306,8 +306,8 @@ struct PrecisionNotice {
 struct Artifact {
   std::string cache_key;
   std::filesystem::path path;
-  // Vrai quand le moteur vient du cache, pas de cette construction : s'il est refusé au chargement, il peut
-  // être périmé (pilote changé) ou abîmé, et le reconstruire a un sens (C05-01).
+  // Vrai quand le moteur vient du cache, pas de cette construction : sa durée n'est pas celle d'une
+  // construction (build_history.h).
   bool reused = false;
   PrecisionNotice reduced;  // vide hors du repli Vulkan
 };
