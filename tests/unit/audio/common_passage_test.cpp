@@ -127,3 +127,48 @@ TEST_CASE("le bord se pose sur la trame la plus silencieuse, même quand c'est l
   CHECK(passage->a_start == Catch::Approx(static_cast<double>(first) * kFingerprintFrameS));
   CHECK(passage->a_end == Catch::Approx(static_cast<double>(last) * kFingerprintFrameS));
 }
+
+// Des empreintes construites à la main, sans le flou des vraies : A et B de 3000 trames au hasard,
+// A[1000, 2000) recopié dans B à partir de 500 (32 s environ), partout -20 dB.
+namespace {
+
+struct Copied {
+  Fingerprint a, b;
+  Copied() {
+    std::mt19937 random(7);
+    for (Fingerprint* f : {&a, &b}) {
+      f->bits.resize(3000);
+      for (auto& v : f->bits) v = static_cast<std::uint32_t>(random());
+      f->loudness.assign(3000, -20.0F);
+    }
+    for (long i = 0; i < 1000; ++i)
+      b.bits[static_cast<std::size_t>(500 + i)] = a.bits[static_cast<std::size_t>(1000 + i)];
+  }
+};
+
+double at(long frame) {
+  return static_cast<double>(frame) * kFingerprintFrameS;
+}
+
+}  // namespace
+
+// S1-04 : le recalage sur le silence voisin, à la trame près.
+TEST_CASE("Passage : le début se cale sur un silence à dix trames avant", "[audio][passage]") {
+  Copied p;
+  p.a.loudness[990] = -70.0F;  // hors du passage, à 0,32 s de son début
+  const auto got = longest_common_passage(p.a, p.b);
+  REQUIRE(got);
+  CHECK(got->a_start == Catch::Approx(at(990)));
+  CHECK(got->b_start == Catch::Approx(at(490)));
+  CHECK(got->a_end == Catch::Approx(at(2000)));  // aucun silence près de la fin : le bord reste
+}
+
+// E-06 : un bord déjà sur le silence le plus bas n'est pas déplacé vers une trame plus forte.
+TEST_CASE("Passage : un bord au silence le plus bas y reste", "[audio][passage]") {
+  Copied p;
+  p.a.loudness[2000] = -90.0F;  // la trame juste après le passage : vrai silence
+  p.a.loudness[2005] = -50.0F;  // plus loin, à peine sous le seuil
+  const auto got = longest_common_passage(p.a, p.b);
+  REQUIRE(got);
+  CHECK(got->a_end == Catch::Approx(at(2000)));
+}

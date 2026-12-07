@@ -20,13 +20,13 @@ using namespace gpu_test;
 
 namespace {
 
-// Un halo clair de 48 colonnes (195 nits par défaut) sur un fond sombre (3 nits), comme
+// Un halo clair de 48 colonnes (195 nits par défaut) sur un fond sombre (3 nits par défaut), comme
 // grade_gpu_anime_test.cpp.
-std::vector<std::uint16_t> halo(double level = 195.0) {
+std::vector<std::uint16_t> halo(double level = 195.0, double ground = 3.0) {
   std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4);
   for (std::size_t y = 0; y < static_cast<std::size_t>(kSide); ++y) {
     for (std::size_t x = 0; x < static_cast<std::size_t>(kSide); ++x) {
-      const double nits = x >= 104 && x < 152 ? level : 3.0;
+      const double nits = x >= 104 && x < 152 ? level : ground;
       const auto code =
           static_cast<std::uint16_t>(std::lround(std::clamp(nits_to_pq(nits), 0.0, 1.0) * 65535.0));
       std::uint16_t* px = &pixels[(y * static_cast<std::size_t>(kSide) + x) * 4];
@@ -75,6 +75,27 @@ TEST_CASE("Éclats des effets : une lueur vue dans l'image monte sans la carte",
   const std::vector<Rgb> view = graded_rgb(gpu, source, p);
   CHECK(view[128][1] > 2.0 * view[128][2]);
   CHECK(view[16][1] == Catch::Approx(view[16][0]).epsilon(0.05));
+}
+
+// S1-03 : le lissage temporel de la zone (2-area.hook) mélange l'historique avec 1 − 0,7^(48/video_fps). Le
+// même enchaînement, un fond plus clair (moins de 0,12 en PQ d'écart, pas une coupe) puis le fond d'arrivée,
+// rendu à 1 i/s (l'historique est oublié) et à 1000 i/s (il est gardé) : seule la passe de zone lit la
+// cadence, l'écart vient d'elle (43 nits sur le halo à l'essai).
+TEST_CASE("Zone du grade : le lissage temporel suit la cadence vidéo", "[render][gpu]") {
+  const auto after = [](double fps) {
+    Gpu gpu;
+    require_device(gpu);
+    REQUIRE(gpu.grade);
+    gpu.grade->set_video_fps(fps);
+    static_cast<void>(graded_rgb(gpu, halo(150.0, 40.0), params()));
+    return graded_rgb(gpu, halo(150.0, 20.0), params());
+  };
+  const std::vector<Rgb> slow = after(1.0);
+  const std::vector<Rgb> fast = after(1000.0);
+  double worst = 0.0;
+  for (std::size_t x = 0; x < slow.size(); ++x) worst = std::max(worst, std::abs(slow[x][0] - fast[x][0]));
+  CAPTURE(worst, slow[128][0], fast[128][0]);
+  CHECK(worst > 0.5);
 }
 
 TEST_CASE("Éclats des effets : extinction sans trace dans les images suivantes", "[render][gpu]") {
