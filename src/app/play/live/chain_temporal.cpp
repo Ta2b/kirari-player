@@ -1,14 +1,14 @@
 // La stabilisation temporelle dans la chaîne (temporal_fix.h, upscale_temporal.cpp) : le modèle de la force
 // choisie, fixé à la taille de travail et son entrée coupée en sept images, construit puis chargé, sous
-// TensorRT ou Vulkan. Un refus laisse la lecture sans elle, la raison au journal, retenu pour la séance
+// CUDA ou Vulkan. Un refus laisse la lecture sans elle, la raison au journal, retenu pour la séance
 // (C08-12).
 //
 // La version fusionnée passe d'abord (kernels/spec/tfix_fused.h, docs/temporalfix.md) : le modèle coupé en
-// cinq petits moteurs reliés par nos noyaux de colle (CUDA sous TensorRT, la fenêtre en un graphe CUDA ; GLSL
-// sous Vulkan), les six appuis en un lot. Si elle ne s'applique pas (structure du modèle inconnue, taille,
-// construction refusée), la raison va au journal (retenue pour la séance) et le graphe à cache de l'encodeur
-// prend la place (sous Vulkan, rang 5 ramené au rang 4, lower/pass_rank.cpp) ; une préparation arrêtée par
-// l'utilisateur ne lance pas ce graphe.
+// cinq petits moteurs reliés par nos noyaux de colle (CUDA, la fenêtre en un graphe CUDA ; GLSL sous
+// Vulkan), les six appuis en un lot. Si elle ne s'applique pas (structure du modèle inconnue, taille,
+// construction refusée), la raison va au journal (retenue pour la séance) ; sous Vulkan, le graphe à cache
+// de l'encodeur prend la place (rang 5 ramené au rang 4, lower/pass_rank.cpp), sous CUDA la lecture continue
+// sans elle. Une préparation arrêtée par l'utilisateur ne lance pas ce graphe.
 #include <cstdint>
 #include <format>
 #include <functional>
@@ -34,8 +34,6 @@ namespace {
 constexpr double kTemporalFixFirstBuildS = 80.0;
 // L'encodeur seul : quatre convolutions et un Resize, construit en quelques secondes.
 constexpr double kTemporalFixEncoderFirstBuildS = 10.0;
-// La largeur que le profil laisse libre sous celle du travail : comme vs_temporalfix (width - 8).
-constexpr int kTemporalFixLooseWidth = 8;
 // La fenêtre fusionnée : quatre petits moteurs à forme fixe (blocs et tête, lots de six).
 constexpr double kTemporalFixFusedFirstBuildS = 40.0;
 
@@ -121,10 +119,7 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
   const auto log = log_channel("app");
   auto graph = temporal_fix_graph(found, half, paths::derived_models(p.paths));
   if (!graph) return refused(graph.error());
-  // La forme d'une image ; les traits gardés suivent le même profil, avec leurs canaux (ModelSource::twins).
-  // Le profil laisse la largeur libre de quelques pixels (loose_width), le niveau d'optimisation 3 sans
-  // pavage (tuned = false) : 28 ms au lieu de 42 en 1080p, construit en 79 s au lieu de 8 min (RTX 4070 Ti,
-  // docs/temporalfix.md).
+  // La forme d'une image.
   const gpu::Shape shape{.dims = {1, 3, c.work.height, c.work.width}};
   const auto build = [&](const std::filesystem::path& onnx, double first_build_s) {
     return prepare_engine(p, init, *c.backend, onnx, shape,
@@ -132,9 +127,7 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
                                       .model = core::to_utf8(found.stem()),
                                       .width = c.work.width,
                                       .height = c.work.height,
-                                      .first_build_s = first_build_s,
-                                      .tuned = false,
-                                      .loose_width = kTemporalFixLooseWidth},
+                                      .first_build_s = first_build_s},
                           gpu::Lane::Upscale);
   };
   auto engine = build(*graph, kTemporalFixFirstBuildS);
@@ -180,7 +173,7 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
   const bool on_cuda = c.backend_name == "cuda";
   if (!on_cuda && c.backend_name != "vulkan") {
     log->info(
-        "stabilisation temporelle : le moteur {} ne la fait pas tourner (TensorRT ou Vulkan), lecture sans "
+        "stabilisation temporelle : le moteur {} ne la fait pas tourner (CUDA ou Vulkan), lecture sans "
         "elle",
         c.backend_name);
     return true;
@@ -232,10 +225,10 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
     case FusedLoad::Declined:
       break;
   }
-  // CUDA natif : plus de graphe TensorRT en secours, la lecture continue sans stabilisation.
+  // CUDA natif : pas de graphe en secours, la lecture continue sans stabilisation.
   if (on_cuda) {
     log->warn(
-        "stabilisation temporelle fusionnée refusée, sans secours TensorRT en CUDA natif : lecture sans "
+        "stabilisation temporelle fusionnée refusée, sans graphe de secours en CUDA natif : lecture sans "
         "elle");
     return true;
   }

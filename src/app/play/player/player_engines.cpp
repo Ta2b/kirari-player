@@ -92,8 +92,8 @@ bool keep_drop(const SDL_Event& event, std::optional<std::filesystem::path>& dro
 constexpr double kMeasuredBuildS = 3.0;
 
 // Le titre de l'écran de préparation, avec un décompte (BuildProgress::remaining_seconds) : il se corrige
-// sur la vitesse observée quand TensorRT dit ses étapes. Décompte épuisé : « finalisation » si les étapes
-// avancent encore, sinon le temps écoulé plutôt qu'un chiffre inventé.
+// sur la vitesse observée quand le constructeur dit ses étapes. Décompte épuisé : « finalisation » si les
+// étapes avancent encore, sinon le temps écoulé plutôt qu'un chiffre inventé.
 i18n::Translated preparation_text(const EngineLabel& engine, const BuildProgress& progress,
                                   std::int64_t now) {
   const auto clock = [](std::int64_t s) { return format_clock(s * 1'000'000, 0); };
@@ -148,7 +148,6 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
   bool watch_now = false;
   bool open_settings = false;  // le bouton « Paramètres » de l'écran de préparation
   bool show_failed = false;    // une ligne de journal, pas une toutes les 100 ms
-  bool from_cache = false;     // repris du cache : rien à mesurer pour la prochaine fois
   while (true) {
     if (std::exchange(open_settings, false)) actions.emplace_back(ToggleSettings{});
     if (watch_now) {
@@ -180,11 +179,10 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
       if (!*result) return std::unexpected(std::move(result->error()));
       const double took = progress.elapsed_seconds(host_now_us());
       log_channel("app")->info("moteur {} prêt en {:.1f} s{}", engine.name, took, planned_build(engine));
-      if (!from_cache && took >= kMeasuredBuildS) built_s = took;
+      if (took >= kMeasuredBuildS) built_s = took;
       return std::optional(std::move(**result));
     }
     const EngineBuild::Status status = build.status();
-    from_cache = from_cache || status.stage == "Engine in cache";
     progress.marker(status.fraction, status.stage);
     const std::int64_t now = host_now_us();
     if (now - started >= kQuietBuildUs) {
@@ -236,7 +234,7 @@ Refusal settings_changed_refusal() {
 
 namespace {
 
-// TensorRT ouvert avec une seule voie de calcul, faute de mémoire vidéo libre (C37-04) : dit à l'écran une
+// CUDA ouvert avec une seule voie de calcul, faute de mémoire vidéo libre (C37-04) : dit à l'écran une
 // fois, au début de la lecture suivante. État du processus, atomique : posé par une préparation.
 std::atomic<bool> g_single_lane{false};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
@@ -278,15 +276,6 @@ void show_loading(PlaceboScreen& screen, PlayerUi& ui, i18n::Translated label) {
 
 // --- Construction et chargement d'un moteur ---
 
-namespace {
-
-gpu::Shape loosened(gpu::Shape shape, int loose_width) {
-  if (loose_width > 0 && shape.dims[3] > loose_width) shape.dims[3] -= loose_width;
-  return shape;
-}
-
-}  // namespace
-
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engine(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& onnx,
     const gpu::Shape& shape, EngineLabel label, gpu::Lane lane) {
@@ -296,8 +285,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
       "sha256", [onnx = std::filesystem::path(onnx)] { return onnx::sha256_file_known(onnx); });
   if (!sha256) return std::unexpected(std::move(sha256.error()));
   label.backend = backend.capabilities().name;
-  label.expected_s = expected_build_seconds(p.paths.engines, onnx, std::int64_t{label.width} * label.height,
-                                            label.first_build_s);
+  label.expected_s = expected_build_seconds(std::int64_t{label.width} * label.height, label.first_build_s);
   const BuildKey key{.model = core::to_utf8(onnx.filename()),
                      .width = label.width,
                      .height = label.height,
@@ -307,14 +295,14 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
     label.expected_known = true;
   }
   LoopWake ready{.event = loop_wake_event()};  // B08-03 : le résultat réveille l'attente ; vit après build
-  auto build = EngineBuild::start(EngineRequest{
-      .library = p.library,
-      .init = init,
-      .model = {.id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha256, .tuned = label.tuned},
-      .shapes = {.min = loosened(shape, label.loose_width), .opt = shape, .max = shape},
-      .builder = p.builder,
-      .wake = &LoopWake::push,
-      .wake_context = &ready});
+  auto build = EngineBuild::start(
+      EngineRequest{.library = p.library,
+                    .init = init,
+                    .model = {.id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha256},
+                    .shapes = {.min = shape, .opt = shape, .max = shape},
+                    .builder = p.builder,
+                    .wake = &LoopWake::push,
+                    .wake_context = &ready});
   if (!build) return std::unexpected(std::move(build.error()));
   note_crash_stage(std::format("construction du moteur {} ({})", label.name, label.backend));
   std::optional<double> built_s;
@@ -349,8 +337,6 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
       "engine-load", [&backend, &artifact] { return backend.load(**artifact); });
   backend.use_lane(gpu::Lane::Upscale);
   if (!loaded) return std::unexpected(std::move(loaded.error()));
-  p.loaded_engines.push_back(
-      {.onnx = onnx, .width = static_cast<int>(shape.dims[3]), .height = static_cast<int>(shape.dims[2])});
   return std::optional(std::move(*loaded));
 }
 
@@ -358,7 +344,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
 
 SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoice& model, WorkSize work) {
   // Le SPAN natif ne quantifie rien : une source HDR ne l'exclut pas. ArtCNN natif sur tout le backend
-  // TensorRT (Turing et après, jugé au chargement), le SPAN natif sur les cartes de ses noyaux.
+  // CUDA (Turing et après, jugé au chargement), le SPAN natif sur les cartes de ses noyaux.
   const bool artcnn = !span_native_model(model.path);
   const bool native =
       even_dimensions(work.width, work.height) && (artcnn ? caps.name == "cuda" : caps.span_fp16_cutlass);
@@ -405,7 +391,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::optional<DrbaModel>& found,
     int work_width, int work_height, int& align, DrbaFusedUse* fused) {
   // Toutes les tailles et tous les crans : les noyaux dédiés en 1920×1088, le moteur commun ailleurs, leurs
-  // sommes fixées (le cran de précision ne vaut que pour TensorRT).
+  // sommes fixées (le cran de précision n'y change rien).
   if (!found)
     return std::unexpected(
         Refusal{RefusalCode::FormatUnsupported, "DistilDRBA CUDA direct : poids introuvables"});

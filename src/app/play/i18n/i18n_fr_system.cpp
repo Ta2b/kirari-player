@@ -39,7 +39,6 @@ constexpr std::array kSystemPages{
     Entry{"Available: {}", "Disponible : {}"},
     Entry{"Below the playback output, libplacebo scales down with its best filter (EWA Lanczos).",
           "Sous la sortie de la lecture, libplacebo réduit avec son meilleur filtre (EWA Lanczos)."},
-    Entry{"Built engines", "Moteurs construits"},
     Entry{"Check now", "Vérifier maintenant"},
     Entry{"Choose the output file.", "Choisissez le fichier exporté."},
     Entry{"Codec", "Codec"},
@@ -84,7 +83,6 @@ constexpr std::array kSystemPages{
     Entry{"Make this the default player", "Faire de ce lecteur le lecteur par défaut"},
     Entry{"Never", "Jamais"},
     Entry{"No update notifications.", "Aucune notification de mise à jour."},
-    Entry{"No engine built yet.", "Aucun moteur construit."},
     Entry{"Notify me", "Me prévenir"},
     Entry{"Open a video: the export uses its settings and is named next to it.",
           "Ouvrez une vidéo : l'export reprend ses réglages et se nomme à côté d'elle."},
@@ -128,8 +126,6 @@ constexpr std::array kSystemPages{
           "Les vidéos (mkv, mp4, webm, avi, mov…) s'ouvrent dans Kirari depuis le gestionnaire de fichiers."},
     Entry{"Weekly", "Chaque semaine"},
     Entry{"Working…", "En cours…"},
-    Entry{"Cached", "En cache"},
-    Entry{"Loaded", "Chargé"},
 };
 
 }  // namespace

@@ -1,6 +1,6 @@
-# Fuzz des entrées venues de l'extérieur : settings.toml et play.toml, l'EDID de l'écran, les
-# journaux de construction du cache, la mémoire de reprise, le texte de l'OSD échappé en ASS, les scripts ASS rendus
-# par libass, [keys] de user.toml, le paquet .span8, les chapitres d'un fichier Matroska.
+# Fuzz des entrées venues de l'extérieur : settings.toml et play.toml, l'EDID de l'écran, la mémoire
+# de reprise, le texte de l'OSD échappé en ASS, les scripts ASS rendus par libass, [keys] de user.toml, le
+# paquet .span8, les chapitres d'un fichier Matroska.
 # Chaque cible (fuzz_<cible>.cpp, fuzz_targets.h) lit des octets quelconques et vérifie aussi ses
 # propriétés (fuzz_check.h : relecture à l'identique, plages, rien ne sort d'une ligne ASS).
 #
@@ -14,7 +14,7 @@
 # POSIX seulement (le pilote nomme l'entrée fautive depuis un gestionnaire de signal).
 option(KIRARI_FUZZ_LIBFUZZER "Cibles libFuzzer en plus du rejeu (Clang : -fsanitize=fuzzer)" OFF)
 
-set(kirari_fuzz_targets settings play_settings edid build_log resume osd_script ass_render mkv_chapters)
+set(kirari_fuzz_targets settings play_settings edid resume osd_script ass_render mkv_chapters)
 # Les lecteurs de fichiers et de flux (P1.29) : une source pour toutes, fuzz_parsers.cpp (keys et span_package :
 # fuzz_formats.cpp).
 set(kirari_fuzz_parser_targets onnx srt cube inflate manifest options update_state prepare_onnx keys

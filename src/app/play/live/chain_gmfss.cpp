@@ -1,7 +1,7 @@
 // GMFSS Fortuna Union dans la chaîne (upscale_gmfss.cpp) : ses deux graphes trouvés à côté de RIFE, fixés aux
 // plans remplis de la lecture, construits puis chargés à la taille de travail. Sur un moteur qui a ses
-// noyaux (BackendCaps::gmfss) : TensorRT, natif ou entier, et Vulkan, entier. Un refus laisse RIFE seul, la
-// raison au journal, retenu pour la séance (C08-12).
+// noyaux (BackendCaps::gmfss) : CUDA, natif, et Vulkan, entier. Un refus laisse RIFE seul, la raison au
+// journal, retenu pour la séance (C08-12).
 #include <algorithm>
 #include <cmath>
 #include <expected>
@@ -12,7 +12,6 @@
 #include <string>
 #include <utility>
 
-#include "app/play/engines/gmfss_fallback.h"
 #include "app/play/engines/gmfss_model.h"
 #include "app/play/engines/motion_model.h"
 #include "app/play/i18n/i18n.h"
@@ -28,12 +27,13 @@
 namespace kirari::app::play {
 namespace {
 
-// Premières constructions mesurées dans le lecteur sur une RTX 4070 Ti (travail 720p) :
-// paire 1280x768 en 179 s, fusion 640x384 en 218 s (trtexec, mêmes réglages).
+// Durées annoncées à la première préparation, faute de préparation mesurée (build_history.h les remplace
+// ensuite) : mesurées sur une RTX 4070 Ti (travail 720p) avec l'ancien constructeur TensorRT, paire
+// 1280x768 en 179 s, fusion 640x384 en 218 s.
 constexpr double kGmfssPairFirstBuildS = 170.0;    // 179 s à 1280x768, ramenés à 1280x720
 constexpr double kGmfssFusionFirstBuildS = 220.0;  // à 640x384, sous kReferencePixels : telle quelle
 
-// Une paire de manifestes cohérente, ou les deux ONNX entiers au repli.
+// Une paire de manifestes cohérente, pour les noyaux natifs.
 // motion_720p : GMFlow estime le mouvement comme si le travail était en 720p (360p en 1080p de travail,
 // jamais sous 360p), en multiples de 32 ; 0 × 0 jusqu'à 720p de travail, où le mouvement est déjà en 360p.
 struct MotionSize {
@@ -71,7 +71,6 @@ using GmfssLoad = std::expected<std::optional<GmfssNetworks>, Refusal>;
 
 GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
                                const GmfssModels& models, const kernels::RifeGeometry& g, bool direct) {
-  // Les deux graphes sans pavage L2 ni niveau 5 (gpu::ModelSpec::tuned).
   const auto build = [&](const std::filesystem::path& model, const gpu::Shape& shape, std::string name,
                          gpu::Lane lane, double first_s) {
     return prepare_engine(p, init, backend, model, shape,
@@ -79,8 +78,7 @@ GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, gpu::Bac
                                       .model = core::to_utf8(model.stem()),
                                       .width = static_cast<int>(shape.dims[3]),
                                       .height = static_cast<int>(shape.dims[2]),
-                                      .first_build_s = direct ? 1.0 : first_s,
-                                      .tuned = false},
+                                      .first_build_s = direct ? 1.0 : first_s},
                           lane);
   };
   auto pair =
@@ -128,7 +126,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
     log->warn("GMFSS union : le moteur {} ne le fait pas tourner, {}", c.backend_name, without);
     return true;
   }
-  // Les noyaux natifs (manifestes « .gmfssfused », « .gmfsspair ») n'existent que sous TensorRT : Vulkan
+  // Les noyaux natifs (manifestes « .gmfssfused », « .gmfsspair ») n'existent que sous CUDA : Vulkan
   // construit les deux graphes entiers.
   const bool on_cuda = caps.name == "cuda";
   // Un ancien export peut rester dans un dossier personnel devant les modèles neufs du paquet.
@@ -146,7 +144,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const bool cuda_direct = on_cuda;
   std::string key =
       inner_key(cuda_direct ? "gmfss-cuda" : "gmfss", library, chosen.pair, g.padded_width, g.padded_height);
-  // Le mouvement réduit n'existe qu'en CUDA natif direct : TensorRT garde le GMFlow du graphe, à sa taille.
+  // Le mouvement réduit n'existe qu'en CUDA natif : Vulkan garde le GMFlow du graphe, à sa taille.
   MotionSize motion = gmfss_motion_size(settings, size, g.padded_height / 2, g.padded_width / 2);
   if (motion.height > 0 && !cuda_direct) {
     log->info(
@@ -163,7 +161,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
     return true;
   }
   const auto refused = [&](const Refusal& refusal) -> std::expected<bool, StageFailure> {
-    if (!gmfss_may_retry(refusal))
+    if (!engine_may_retry(refusal))
       return std::unexpected(StageFailure{.refusal = refusal, .stage = ChainStage::Motion});
     log->warn("GMFSS union refusé ({}) : {}", refusal.detail, without);
     inner.failed(ChainStage::Motion, key, refusal);
@@ -171,7 +169,6 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   };
   auto fixed = static_gmfss(chosen, g.padded_width, g.padded_height, paths::derived_models(p.paths));
   if (!fixed) return refused(fixed.error());
-  const std::size_t loaded_before = p.loaded_engines.size();
   const auto attempt = [&](bool native) -> GmfssLoad {
     if (!native) return build_gmfss_networks(p, init, *c.backend, *fixed, g, false);
     GmfssModels cut = *fixed;
@@ -180,16 +177,9 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
       return std::unexpected(std::move(manifests.error()));
     return build_gmfss_networks(p, init, *c.backend, cut, g, cuda_direct);
   };
-  // « Toujours utiliser CUDA natif » : ni essai ni repli sur les graphes entiers de TensorRT ; un refus
-  // laisse RIFE à la place, sa raison au journal.
-  auto loaded =
-      cuda_direct ? attempt(true) : gmfss_with_whole_fallback(on_cuda, attempt, [&](const Refusal& failure) {
-        // La paire native éventuellement chargée est morte avant le repli : pas de badge
-        // actif pour elle.
-        p.loaded_engines.resize(loaded_before);
-        log->warn("GMFSS union natif indisponible ({}) : mêmes graphes GMFSS sous TensorRT", failure.detail);
-      });
-  if (!loaded || !*loaded) p.loaded_engines.resize(loaded_before);
+  // Sous CUDA, les noyaux natifs seuls, sans repli sur les graphes entiers ; un refus laisse RIFE à la place,
+  // sa raison au journal. Vulkan construit les deux graphes entiers.
+  auto loaded = attempt(cuda_direct);
   if (!loaded) return refused(loaded.error());
   if (!*loaded) return false;
   c.gmfss_pair = std::move((**loaded).pair);
