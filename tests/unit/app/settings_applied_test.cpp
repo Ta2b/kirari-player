@@ -140,6 +140,25 @@ TEST_CASE("Réglages du menu : les panoramiques stables rechargent aussi DistilD
 }
 
 // A22-05 : `--rife` coupe le mode auto pour la lecture ; play.toml garde le mode auto du fichier.
+TEST_CASE("Accueil : ×2 fixe choisi à la place de l'Auto ×3, RIFE non chargé, est appliqué",
+          "[app][settings]") {
+  const PlaySettings running;  // play.toml par défaut : Auto, ×3
+  PlaySettings draft = running;
+  draft.rife_auto = false;
+  draft.rife_factor = 2;
+  const PlaySettings live = live_part(running, draft, false);
+  CHECK(live.rife_factor == 2);
+  CHECK_FALSE(live.rife_auto);
+  CHECK(change_between(live, draft, false).cost == ChangeCost::None);  // rien ne reste en attente
+  // De rien à ×2 sans moteur : le chargement reste annoncé, le multiplicateur n'est pas posé en direct.
+  PlaySettings off = running;
+  off.rife_factor = 0;
+  PlaySettings on = off;
+  on.rife_factor = 2;
+  CHECK(live_part(off, on, false).rife_factor == 0);
+  CHECK(change_between(off, on, false).cost == ChangeCost::Reopen);
+}
+
 TEST_CASE("L'option --rife n'enregistre pas la coupure du mode auto", "[app][settings]") {
   PlaySettings from_file;
   from_file.rife_auto = true;
