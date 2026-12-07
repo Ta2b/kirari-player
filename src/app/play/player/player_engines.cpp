@@ -178,7 +178,7 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
       if (!*result) return std::unexpected(std::move(result->error()));
       const double took = progress.elapsed_seconds(host_now_us());
       log_channel("app")->info("moteur {} prêt en {:.1f} s{}", engine.name, took, planned_build(engine));
-      if (took >= kMeasuredBuildS) built_s = took;
+      if (took >= kMeasuredBuildS && !(*result)->reused) built_s = took;  // une relecture n'est pas mesurée
       return std::optional(std::move(**result));
     }
     const EngineBuild::Status status = build.status();

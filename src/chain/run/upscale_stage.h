@@ -547,6 +547,8 @@ class UpscaleStage final : public RingStage {
   // GMFSS (upscale_gmfss.cpp) : ses tenseurs, une fusion à chaque instant dans middle().
   GmfssBuffers gmfss_;
   bool gmfss_only() const { return setup_.gmfss.use == GmfssUse::Only; }
+  // Les entrées et sorties de RIFE (rife_ins_, rife_out_, flux et masques) : GMFSS seul n'en lit aucune.
+  bool rife_buffers() const { return interpolates() && !gmfss_only(); }
   std::expected<void, Refusal> allocate_gmfss();
   std::expected<void, Refusal> run_gmfss(float t, const gpu::Tensor& into);
   std::expected<void, Refusal> fuse_gmfss(float t, const gpu::Tensor& padded);  // la fusion, sans recadrage

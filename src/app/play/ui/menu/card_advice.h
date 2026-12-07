@@ -15,6 +15,7 @@ struct SettingsChoices;
 struct CardAdvice {
   Tier tier = Tier::Normal;
   bool tensor_cores = false;  // une NVIDIA RTX : GMFSS et CUDA
+  int display_height = 0;     // 0 : écran inconnu
 };
 CardAdvice card_advice(const SettingsChoices& choices);
 
@@ -24,7 +25,7 @@ std::string recommended_for(const CardAdvice& card, std::string_view value);
 // Les valeurs conseillées, comme le préréglage Auto de la tranche les règle (auto_config.cpp).
 std::string upscale_advice(const CardAdvice& card);      // « désactivé » en Économe, sinon « activé »
 std::string model_advice(const CardAdvice& card);        // le modèle de la tranche
-std::string work_height_advice(const CardAdvice& card);  // 540p, 720p, la source jusqu'à 1080p
+std::string work_height_advice(const CardAdvice& card);  // celle de l'Auto sur cet écran, ou la source
 std::string interpolation_level_advice(const CardAdvice& card);
 
 // La phrase de recommandation d'une valeur conseillée pour la carte de choices.

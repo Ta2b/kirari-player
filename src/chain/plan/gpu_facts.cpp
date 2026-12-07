@@ -13,8 +13,9 @@ namespace kirari::app::play {
 bool amd_matrix_cores(std::string_view gpu_name) {
   const std::string name = core::ascii_lower(gpu_name);
   // RADV nomme la puce : NAVI3x pour RDNA3, GFX1200 et GFX1201 pour RDNA4 (Mesa ne leur donne
-  // pas de nom de code).
-  constexpr std::array kWmmaChips{"navi31", "navi32", "navi33", "gfx11", "gfx12"};
+  // pas de nom de code). Des APU RDNA3, seule Strix Halo (GFX1151) compte : Phoenix (GFX1103), Strix Point
+  // (GFX1150) et Krackan (GFX1152) ont l'instruction sans la puissance qui fait préférer un réseau lourd.
+  constexpr std::array kWmmaChips{"navi31", "navi32", "navi33", "gfx1151", "gfx12"};
   if (name.contains("(radv ")) {
     return std::ranges::any_of(kWmmaChips, [&](std::string_view chip) { return name.contains(chip); });
   }

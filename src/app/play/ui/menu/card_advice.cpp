@@ -2,6 +2,7 @@
 #include "app/play/ui/menu/card_advice.h"
 
 #include <algorithm>
+#include <format>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
@@ -13,7 +14,8 @@ namespace kirari::app::play {
 
 CardAdvice card_advice(const SettingsChoices& choices) {
   return {.tier = static_cast<Tier>(std::clamp(choices.machine_tier, 0, kTierCount - 1)),
-          .tensor_cores = choices.tensor_cores};
+          .tensor_cores = choices.tensor_cores,
+          .display_height = choices.display_height};
 }
 
 std::string recommended_for(const CardAdvice& card, std::string_view value) {
@@ -41,14 +43,13 @@ std::string work_height_advice(const CardAdvice& card) {
     case Tier::Economy:
       return i18n::tr("upscaling off");
     case Tier::Fast:
-      return "540p";
     case Tier::Normal:
-      return "720p";
+      return std::format("{}p", level_work_height(card.tier, card.display_height));
     case Tier::Quality:
     case Tier::Ultra:
       return i18n::tr("the source, up to 1080p");
   }
-  return "720p";
+  return i18n::tr("the source, up to 1080p");
 }
 
 std::string interpolation_level_advice(const CardAdvice& card) {

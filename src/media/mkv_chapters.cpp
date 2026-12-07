@@ -170,19 +170,27 @@ void read_atom(Block atom, ChapterLayout& layout, int depth) {
   }
 }
 
-// Un chapitre de premier niveau d'une édition ordonnée : une partie, s'il est activé et dans ce fichier.
-std::optional<ChapterPart> part_of(Block atom) {
+// Les parties d'un chapitre d'une édition ordonnée, dans ce fichier et activées : le chapitre lui-même, ou,
+// s'il en contient, ses chapitres imbriqués dans l'ordre (RFC 9559, 20.2.4 : la fin d'un parent ne compte pas
+// pour la lecture). Un parent désactivé ou d'un autre segment retire ses enfants avec lui.
+void parts_of(Block atom, std::vector<ChapterPart>& parts, int depth) {
   ChapterPart part;
   bool enabled = true;
   bool elsewhere = false;
+  std::vector<Block> nested;
   while (const auto e = atom.next()) {
     if (e->id == kChapterTimeStart) part.start_us = static_cast<std::int64_t>(atom.uint(*e) / kNsPerUs);
     if (e->id == kChapterTimeEnd) part.end_us = static_cast<std::int64_t>(atom.uint(*e) / kNsPerUs);
     if (e->id == kChapterFlagEnabled) enabled = atom.uint(*e) != 0;
     if (e->id == kChapterSegmentUid || e->id == kChapterSegmentEditionUid) elsewhere = true;
+    if (e->id == kChapterAtom && depth < 8) nested.push_back(atom.inside(*e));
   }
-  if (!enabled || elsewhere || part.end_us <= part.start_us) return std::nullopt;
-  return part;
+  if (!enabled || elsewhere) return;
+  if (!nested.empty()) {
+    for (const Block& child : nested) parts_of(child, parts, depth + 1);
+    return;
+  }
+  if (part.end_us > part.start_us && parts.size() < kMaxParts) parts.push_back(part);
 }
 
 struct Edition {
@@ -198,8 +206,7 @@ Edition read_edition(Block entry, ChapterLayout& layout) {
     if (e->id == kEditionFlagDefault) edition.by_default = entry.uint(*e) != 0;
     if (e->id != kChapterAtom) continue;
     read_atom(entry.inside(*e), layout, 0);
-    if (const auto part = part_of(entry.inside(*e)); part && edition.parts.size() < kMaxParts)
-      edition.parts.push_back(*part);
+    parts_of(entry.inside(*e), edition.parts, 0);
   }
   return edition;
 }
