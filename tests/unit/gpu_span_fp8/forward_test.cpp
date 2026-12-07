@@ -161,7 +161,7 @@ TEST_CASE("le SPAN du processeur rend ce que l'interpréteur de l'IR rend du vra
   float worst = 0.0F;
   for (std::size_t i = 0; i < mine.size(); ++i) worst = std::max(worst, std::abs(mine[i] - theirs[i]));
   WARN("écart maximal au b5f48 : " << worst);
-  CHECK(worst < 1e-3F);
+  CHECK(worst < 1e-5F);  // 4,1e-6 mesuré sur processeur (Debug, GCC)
 }
 
 }  // namespace kirari::gpu::span_fp8

@@ -1,6 +1,7 @@
 // Les poids du SPAN lus dans son ONNX : refus des autres réseaux, rangement des poids.
 #include "gpu/span_fp8/onnx_weights.h"
 
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -132,6 +133,63 @@ TEST_CASE("un SPAN b8f64 se range comme le paquet le veut", "[span_fp8][onnx]") 
   Package ready = *package;
   ready.scales.fill(0.05F);
   CHECK(parse(serialize(ready)));
+}
+
+TEST_CASE("A06-S3 : chaque tenseur d'un b5f48 va à sa place, sans échange ni transposition",
+          "[span_fp8][onnx]") {
+  Model model = synthetic_model(48, 5);
+  const auto find = [&](const std::string& name) -> Tensor& {
+    for (Tensor& t : model.graph.initializers)
+      if (t.name == name) return t;
+    FAIL("tenseur absent : " << name);
+    return model.graph.initializers[0];
+  };
+  // Chaque poids a sa valeur, exacte en demi-précision : un échange de deux convolutions se voit.
+  const auto fill_of = [](int block, int conv) { return static_cast<float>(10 * block + conv) / 64.0F; };
+  for (int k = 1; k <= 5; ++k) {
+    int i = 0;
+    for (const char* n : {"c1_r", "c2_r", "c3_r"})
+      std::ranges::fill(find(std::format("block_{}.{}.eval_conv.weight", k, n)).floats, fill_of(k, i++));
+    std::ranges::fill(find(std::format("block_{}.att_conv.weight", k)).floats, fill_of(k, 3));
+  }
+  std::ranges::fill(find("conv_cat.weight").floats, fill_of(6, 0));
+  std::ranges::fill(find("to_pixel.eval_conv.weight").floats, fill_of(6, 1));
+  // Un élément marqué par tenseur, hors diagonale : une transposition l'envoie ailleurs.
+  find("block_2.c2_r.eval_conv.weight").floats[((3 * 48 + 7) * 3 + 2) * 3 + 0] = 0.5F;
+  find("block_4.att_conv.weight").floats[5 * 48 + 9] = 0.5F;
+  find("conv_cat.weight").floats[2 * 192 + 48 + 3] = 0.5F;  // groupe 1 (le dernier bloc), canal 3
+  find("to_pixel.eval_conv.weight").floats[((40 * 48 + 10) * 3 + 1) * 3 + 2] = 0.5F;
+  find("block_3.c3_r.eval_conv.bias").floats[47] = -2.0F;
+
+  const auto package = package_from_onnx(model);
+  REQUIRE(package);
+  CHECK(package->real_channels == 48);
+  const auto half = [](float v) { return kernels::ref::float_to_half(v); };
+  for (std::size_t k = 0; k < 5; ++k) {
+    const Block& block = package->blocks[k];
+    for (std::size_t i = 0; i < 3; ++i) {
+      INFO("bloc " << k + 1 << ", convolution " << i + 1);
+      CHECK(block.conv[i].weights[0] == half(fill_of(static_cast<int>(k) + 1, static_cast<int>(i))));
+      CHECK(block.conv[i].weights[47] != 0);
+      CHECK(block.conv[i].weights[48] == 0);  // entrées complétées de 48 à 64
+    }
+    CHECK(block.attention.weights[0] == half(fill_of(static_cast<int>(k) + 1, 3)));
+  }
+  CHECK(package->blocks[0].conv[0].weights[std::size_t{50} * 9 * 64] == 0);  // sorties complétées
+  CHECK(package->blocks[1].conv[1].weights[((3 * 3 + 2) * 3 + 0) * 64 + 7] == 0x3800);
+  CHECK(package->blocks[1].conv[1].weights[((7 * 3 + 2) * 3 + 0) * 64 + 3] == half(fill_of(2, 1)));
+  CHECK(package->blocks[3].attention.weights[5 * 64 + 9] == 0x3800);
+  CHECK(package->blocks[3].attention.weights[9 * 64 + 5] == half(fill_of(4, 3)));
+  // conv_cat : la colonne s·48 + j va en s·64 + j.
+  CHECK(package->concat.weights[0] == half(fill_of(6, 0)));
+  CHECK(package->concat.weights[2 * 256 + 64 + 3] == 0x3800);
+  CHECK(package->concat.weights[2 * 256 + 51] == 0);
+  CHECK(package->concat.weights[2 * 256 + 48] == 0);
+  CHECK(package->pixel.weights[0] == half(fill_of(6, 1)));
+  CHECK(package->pixel.weights[((40 * 3 + 1) * 3 + 2) * 64 + 10] == 0x3800);
+  CHECK(package->blocks[2].conv[2].bias[47] == -2.0F);
+  CHECK(package->blocks[2].conv[2].bias.size() == 64U);
+  CHECK(package->blocks[2].conv[2].bias[48] == 0.0F);
 }
 
 TEST_CASE("un SPAN de forme inconnue est refusé avant tout calcul", "[span_fp8][onnx]") {
