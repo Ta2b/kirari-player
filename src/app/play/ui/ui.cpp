@@ -322,6 +322,15 @@ bool PlayerUi::handle_key(const SDL_Event& event, std::vector<Input>& actions) {
     return true;
   }
   const ImGuiKey key = imgui_key(event.key.key);
+  // Menu ouvert, Ctrl+Z, Ctrl+Y et Ctrl+Maj+Z vont à ImGui : settings_panel y lit Annuler et Rétablir. Le
+  // relâché passe toujours, pour qu'aucune touche ne reste enfoncée si Ctrl est lâché avant.
+  const bool history_key = settings_open() && (key == ImGuiKey_Z || key == ImGuiKey_Y);
+  if (history_key && event.type == SDL_EVENT_KEY_UP) io.AddKeyEvent(key, false);
+  if (history_key && event.type == SDL_EVENT_KEY_DOWN && (mod & SDL_KMOD_CTRL) != 0 && !text_input_) {
+    io.AddKeyEvent(key, true);
+    input_pending_ = true;
+    return true;
+  }
   // Hors saisie, l'assistant au clavier (A25-14) garde pour lui les touches qu'ImGui connaît : « q » n'y
   // ferme pas le lecteur. Les autres (F11) suivent le chemin des raccourcis.
   if (!text_input_ && (!keyboard_nav_ || key == ImGuiKey_None)) return false;
@@ -606,7 +615,9 @@ const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& 
     if (result.restart) actions->emplace_back(RestartPlayer{.settings = *result.restart});
   }
   ImGui::Render();
-  draw_ = nullptr;  // la barre de lecture se recompose à son premier tour
+  follow_text_input();  // un champ du menu ouvert pendant la préparation reçoit les lettres, pas les
+                        // raccourcis
+  draw_ = nullptr;      // la barre de lecture se recompose à son premier tour
   controls_.framed(now_us, ControlsView{}, false);
   return ImGui::GetDrawData();
 }

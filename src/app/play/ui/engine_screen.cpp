@@ -433,6 +433,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   view.during_playback = during_playback;
   const TierEstimate estimate = estimate_tier(gpu);
   const bool from_start = s.options.first_run || s.restart_wizard;
+  view.facts.hdr_display = s.screen.hdr_output();  // « Couleurs HDR » n'est proposé qu'à un écran en HDR
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
   view.tier_line = i18n::tr_format("Estimated level: {}", tier_label(estimate.tier));
   view.tier_detail = std::string(tier_summary(estimate.tier));
