@@ -446,7 +446,11 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   if (!running.upscale && !wanted.upscale) {  // idem pour le modèle et les traits (C22-05)
     s.model = wanted.model;
     s.restore_lines = wanted.restore_lines;
+    s.natural_lines = wanted.natural_lines;
   }
+  // Stabilisation éteinte des deux côtés : sa taille attend qu'on l'allume (settle n'annonce rien).
+  if (running.temporal_fix == TemporalFix::Off && wanted.temporal_fix == TemporalFix::Off)
+    s.temporal_fix_full = wanted.temporal_fix_full;
   // Sans moteur chargé (accueil, préparation, source sans interpolation), un multiplicateur qui passe d'une
   // valeur ≥ 2 à une autre n'a rien à recharger : l'ouverture suivante le lira. De < 2 à ≥ 2, change_between
   // annonce le chargement.
@@ -470,6 +474,9 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   // Le modèle RIFE ne sert pas à un autre moteur du mouvement : le changer ne recharge rien.
   if (running.motion_engine == wanted.motion_engine && wanted.motion_engine != MotionEngine::Rife)
     s.rife_model = wanted.rife_model;
+  // De même, DistilDRBA fusionné ne sert qu'à DistilDRBA.
+  if (running.motion_engine == wanted.motion_engine && wanted.motion_engine != MotionEngine::DistilDrba)
+    s.drba_fused = wanted.drba_fused;
   s.true_hdr_peak = wanted.true_hdr_peak;  // hdr_native reste celui de la sortie (il suit le système)
   s.hdr_mode = wanted.hdr_mode;            // la boucle du lecteur en tire hdr_native (display_follow.cpp)
   s.final_scaler = wanted.final_scaler;
