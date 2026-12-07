@@ -9,11 +9,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 namespace kirari::app::play {
 namespace {
 
 std::filesystem::path fresh_dir(const std::string& name) {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("kirari-verdict-" + name);
+  const std::filesystem::path dir = kirari::test::scratch_root() / ("kirari-verdict-" + name);
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   return dir;

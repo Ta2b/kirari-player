@@ -14,6 +14,7 @@
 #include <spdlog/sinks/null_sink.h>
 #include <spdlog/spdlog.h>
 
+#include "../../support/scratch_dir.h"
 #include "core/log_file.h"
 #include "core/log_redact.h"
 
@@ -175,7 +176,7 @@ TEST_CASE("Journal nettoyé : les chemins sont réduits au nom de leur fichier (
 
 TEST_CASE("Journal : le fichier s'ouvre par son chemin et tourne en parts (B33-06)", "[log]") {
   namespace fs = std::filesystem;
-  const fs::path dir = fs::temp_directory_path() / "kirari-log-file-test" / "données ユーザー";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-log-file-test" / "données ユーザー";
   fs::remove_all(dir.parent_path());
   fs::create_directories(dir);
   const fs::path file = dir / "kirari.log";
@@ -207,7 +208,7 @@ TEST_CASE("Journal : le fichier s'ouvre par son chemin et tourne en parts (B33-0
 
 TEST_CASE("Journal : les séances d'avant tournent avec leurs parts (C18-10)", "[log]") {
   namespace fs = std::filesystem;
-  const fs::path dir = fs::temp_directory_path() / "kirari-log-rotate-test";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-log-rotate-test";
   fs::remove_all(dir);
   fs::create_directories(dir);
   const auto put = [&](const char* name, const char* text) { std::ofstream(dir / name) << text; };

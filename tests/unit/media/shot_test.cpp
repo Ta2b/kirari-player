@@ -16,6 +16,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "clips.h"
 #include "kernels/ref/frame_stats.h"
 #include "media/flash_guard.h"
@@ -455,7 +456,7 @@ TEST_CASE("plans : l'analyse partie d'un saut revient combler le début", "[medi
 }
 
 TEST_CASE("plans : le cache rend les plans gardés, et rien pour une autre vidéo", "[media][shots]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-shot-cache-test";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-test";
   std::filesystem::remove_all(dir);
   const std::filesystem::path clip = test::require_clip(test::shots_clip());
   const std::string key = shot_cache_key(clip);

@@ -8,6 +8,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 using namespace kirari::app::play;
 
 namespace {
@@ -218,7 +220,7 @@ TEST_CASE("calibration.toml relit les essais et la recommandation", "[calibratio
   close.lost_percent = 1.6;
   CHECK(needs_second_run(close));
   // Sur secteur, à cette version : l'Auto la suit, avec ses modèles.
-  const auto dir = std::filesystem::temp_directory_path() / "kirari-calibration-battery";
+  const auto dir = kirari::test::scratch_root() / "kirari-calibration-battery";
   std::filesystem::create_directories(dir);
   REQUIRE(save_calibration(calibration_file(dir), c));
   const CalibrationHost host{.gpu = "RTX 4070 Ti", .display_height = 1440, .on_cuda = true, .driver = "581"};
@@ -281,7 +283,7 @@ TEST_CASE("une calibration faite à une autre fréquence d'écran n'est plus sui
 
 TEST_CASE("une calibration par hauteur d'écran, l'ancien fichier unique relu (A37-10)",
           "[calibration-machine]") {
-  const auto dir = std::filesystem::temp_directory_path() / "kirari-calibration-ecrans";
+  const auto dir = kirari::test::scratch_root() / "kirari-calibration-ecrans";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   MachineCalibration desk{.chosen = {.span = true, .rife = true, .height = 720},
@@ -341,7 +343,7 @@ target_fps = 48.0
   CHECK(read->version == 1);
   CHECK(read->chosen == ChainCandidate{.span = true, .rife = true, .height = 720});
   CHECK(read->models.span.empty());
-  const auto dir = std::filesystem::temp_directory_path() / "kirari-calibration-v1";
+  const auto dir = kirari::test::scratch_root() / "kirari-calibration-v1";
   std::filesystem::create_directories(dir);
   REQUIRE(save_calibration(calibration_file(dir), *read));  // garde sa version : toujours ancienne
   CHECK(load_calibration(calibration_file(dir))->version == 1);
@@ -587,7 +589,7 @@ TEST_CASE("la nouvelle voie RIFE ne périme que la calibration Vulkan", "[calibr
 
 TEST_CASE("calibration : le dossier des essais est propre au lancement, sous les données (A25-11)",
           "[app][calibration]") {
-  const std::filesystem::path data = std::filesystem::temp_directory_path() / "kirari-donnees";
+  const std::filesystem::path data = kirari::test::scratch_root() / "kirari-donnees";
   const std::filesystem::path first = calibration_work_dir(data);
   CHECK(first.parent_path() == data);
   CHECK(first.is_absolute());

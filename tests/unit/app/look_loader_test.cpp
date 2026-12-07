@@ -8,6 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/live/chain.h"
 
 namespace kirari::app::play {
@@ -16,7 +17,7 @@ namespace {
 using namespace std::chrono_literals;
 
 TEST_CASE("LookLoader détruit juste après une demande, puis pendant une rafale (A30-07)", "[app][looks]") {
-  const std::filesystem::path luts = std::filesystem::temp_directory_path() / "kirari-look-loader-vide";
+  const std::filesystem::path luts = kirari::test::scratch_root() / "kirari-look-loader-vide";
   for (int round = 0; round < 20; ++round) {
     LookLoader loader;
     loader.request(PlaySettings{}, luts);

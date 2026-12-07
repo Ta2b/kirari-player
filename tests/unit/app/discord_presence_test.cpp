@@ -7,6 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/system/discord_ipc.h"
 
 #ifndef _WIN32
@@ -79,7 +80,7 @@ std::string read_frame(int fd) {
 
 TEST_CASE("Discord : présentation et commande contre un faux Discord local", "[app][discord]") {
   const std::filesystem::path dir =
-      std::filesystem::temp_directory_path() / std::format("kirari-discord-{}", ::getpid());
+      kirari::test::scratch_root() / std::format("kirari-discord-{}", ::getpid());
   std::filesystem::create_directories(dir);
   const std::filesystem::path path = dir / "discord-ipc-0";
   std::filesystem::remove(path);

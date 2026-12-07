@@ -11,6 +11,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/player/trial_options.h"
 #include "app/play/session/frame_stats.h"
 #include "app/play/ui/chain_labels.h"
@@ -363,7 +364,7 @@ TEST_CASE("kirari play : le peps de --hdr-anime en %, 100 par défaut, refus hor
 }
 
 TEST_CASE("Modèle : --model doit exister, sinon le premier candidat présent", "[app][options]") {
-  const auto dir = std::filesystem::temp_directory_path() / "kirari-app-model-test";
+  const auto dir = kirari::test::scratch_root() / "kirari-app-model-test";
   std::filesystem::create_directories(dir);
   const auto present = dir / "present.onnx";
   std::ofstream(present) << "x";

@@ -22,6 +22,7 @@ extern "C" {
 #include <libavutil/pixdesc.h>
 }
 
+#include "../../support/scratch_dir.h"
 #include "clips.h"
 #include "kernels/ref/transfer.h"
 #include "media/frame_data.h"
@@ -260,7 +261,7 @@ TEST_CASE("plans : le rythme de l'analyse au-delà de son avance libre (C42-01)"
 
 // C42-05 : chaque variante (écran d'un autre pic, visages) a son fichier : l'une n'efface pas l'autre.
 TEST_CASE("plans : le cache garde une variante par fichier (C42-05)", "[media][shots]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-shot-variant-test";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-variant-test";
   std::filesystem::remove_all(dir);
   const std::string key = "0123456789abcdef";
   const std::array<Shot, 1> first{Shot{.start_us = 0, .end_us = 1'000'000}};

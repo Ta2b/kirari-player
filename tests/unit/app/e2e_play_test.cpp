@@ -15,6 +15,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "clip_writer.h"
 #include "e2e_util.h"
 #include "onnx/process.h"
@@ -129,7 +130,7 @@ TEST_CASE("Bout en bout : le lecteur joue un clip de 2 s, image juste, images sa
                                                                                   .shot_frames = 50,
                                                                                   .shot_lumas = {200}});
   REQUIRE(clip);
-  const fs::path dir = fs::temp_directory_path() / "kirari-e2e";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-e2e";
   fs::remove_all(dir);
   fs::create_directories(dir);
   const fs::path snapshot = dir / "capture.ppm";

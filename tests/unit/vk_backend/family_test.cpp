@@ -17,6 +17,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "../lower/onnx_builder.h"
 #include "core/gpu_device.h"
 #include "gpu/vulkan/backend/device/profile.h"
@@ -191,7 +192,7 @@ TEST_CASE("Autotuner : mesure, cache par appareil et relecture", "[vk_backend][a
   const auto options = require_value(net::candidates(graph, 0, profile.target));
   REQUIRE(options.size() > 1);
   const std::filesystem::path file =
-      std::filesystem::temp_directory_path() /
+      kirari::test::scratch_root() /
       std::format("kirari-autotune-{}.tsv", std::chrono::steady_clock::now().time_since_epoch().count());
   // L'autotuner entier : le défaut (TuneMode::Tables) ne mesure rien.
   const net::TunerOptions quick{.warmup = 1, .passes = 3, .repeats = 2, .mode = net::TuneMode::Full};

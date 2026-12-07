@@ -10,6 +10,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
 #include "app/play/player/relaunch_args.h"
@@ -19,7 +20,7 @@ namespace kirari::app::play {
 namespace {
 
 std::filesystem::path fresh_dir(std::string_view name) {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / name;
+  const std::filesystem::path dir = kirari::test::scratch_root() / name;
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   return dir;
