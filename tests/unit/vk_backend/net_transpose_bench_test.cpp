@@ -61,8 +61,10 @@ struct Way {
 // Le programme aux meilleurs choix de l'autotuner, sa sortie vérifiée, puis la médiane de la somme de ses
 // dispatchs ; le détail par nœud est écrit.
 double timed(NetRig& rig, const DeviceProfile& profile, lw::Graph graph, const std::string& scope) {
+  // Full : sans table ni mode, l'autotuner rend le candidat par défaut sans rien mesurer (TuneMode::Tables).
+  // 24 passes d'échauffement, comme TunerOptions : moins laissait la carte mesurer à basse fréquence.
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
-                       {.warmup = 2, .passes = 5, .repeats = 1}, {});
+                       {.warmup = 24, .passes = 5, .repeats = 1, .mode = net::TuneMode::Full}, {});
   std::vector<net::KernelChoice> choices;
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     const auto options = require_value(net::candidates(graph, k, rig.target));
@@ -143,7 +145,7 @@ TEST_CASE("Banc : Winograd à plusieurs tuiles par invocation", "[.wino_tuiles_b
   DeviceProfile profile = profile_device(*rig.context);
   profile.target = rig.target;
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
-                       {.warmup = 3, .passes = 7, .repeats = 1}, {});
+                       {.warmup = 24, .passes = 7, .repeats = 1}, {});
   const auto bench = [&](const lw::Graph& graph, std::size_t node, const std::string& title) {
     std::cout << "\n== " << title << ", " << rig.context->caps().device_name << " ==\n";
     for (const net::KernelChoice& c : require_value(net::candidates(graph, node, rig.target))) {

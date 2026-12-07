@@ -56,6 +56,13 @@ class Hdr(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hdr.read_ppm16(path)  # strict : 65535 attendu
             self.assertEqual(hdr.read_ppm16(path, strict16=False).shape, (1, 1, 3))
+            # Un en-tête coupé (sans blanc après le maximum, ou au milieu d'un commentaire) : refusé, pas une
+            # boucle sans fin.
+            for header in (b"P6\n4 4\n65535", b"P6\n4 4\n", b"P6\n# coupe"):
+                with open(path, "wb") as f:
+                    f.write(header)
+                with self.assertRaises(ValueError):
+                    hdr.read_ppm16(path)
 
 
 class GlowDirectional(unittest.TestCase):

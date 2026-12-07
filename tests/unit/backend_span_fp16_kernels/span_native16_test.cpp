@@ -1,6 +1,7 @@
 // Le SPAN FP16 natif (docs/moteurs.md) sur des poids aléatoires fixes : il suit la référence FP16
 // (nets/span/ref.h), les poids partagés rendent la même sortie au bit près, et Winograd suit le chemin direct
-// sans que les bandes ou les tuiles qui bougent changent un bit. Sans GPU sm 8.9 : SKIP.
+// sans que les bandes ou les tuiles qui bougent changent un bit. Sans GPU où le lecteur active ce SPAN
+// (sm 7.5, 8.6, 8.7, 8.9 et 12.0) : SKIP.
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -29,11 +30,14 @@ namespace {
 constexpr int kHeight = 96, kWidth = 160;
 constexpr std::size_t kInCount = std::size_t{3} * kHeight * kWidth;
 
-bool has_sm89() {
+// Vrai si le premier GPU est une carte où le lecteur active le SPAN FP16 natif
+// (SpanFp8Net::supported_fp16_device).
+bool native_fp16_device() {
   int count = 0;
   if (cudaGetDeviceCount(&count) != cudaSuccess || count == 0) return false;
   cudaDeviceProp props{};
-  return cudaGetDeviceProperties(&props, 0) == cudaSuccess && props.major == 8 && props.minor == 9;
+  return cudaGetDeviceProperties(&props, 0) == cudaSuccess &&
+         SpanFp8Net::supported_fp16_device(props.major, props.minor);
 }
 
 struct DeviceBytes {
@@ -84,8 +88,7 @@ double snr_db(const std::vector<double>& expected, const std::vector<double>& go
 // sommes en f32. À 48 canaux réels, le corps natif calcule en 48. Il ne reste que
 // l'ordre des sommes et leur f16, ou f32 (SpanNativeSums).
 TEST_CASE("SPAN FP16 natif : suit la référence FP16", "[cuda][span_native]") {
-  if (!has_sm89() || !SpanFp8Net::supported_fp16_device(8, 9))
-    SKIP("noyaux SPAN FP16 natifs indisponibles sur Ada");
+  if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
   const int real = GENERATE(48, 64);
   const SpanNativeSums sums = GENERATE(SpanNativeSums::F16, SpanNativeSums::F32);
   INFO(real << " canaux, sommes " << static_cast<int>(sums));
@@ -125,8 +128,7 @@ TEST_CASE("SPAN FP16 natif : suit la référence FP16", "[cuda][span_native]") {
 // Les poids partagés (SpanFp8Weights::shared_weights) ne changent que d'où viennent les poids de chaque pas :
 // mêmes produits, même ordre des sommes. La sortie doit être celle du chemin ordinaire, au bit près.
 TEST_CASE("SPAN FP16 natif : les poids partagés rendent la même sortie au bit près", "[cuda][span_native]") {
-  if (!has_sm89() || !SpanFp8Net::supported_fp16_device(8, 9))
-    SKIP("noyaux SPAN FP16 natifs indisponibles sur Ada");
+  if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
   const int real = GENERATE(48, 64);
   const SpanNativeSums sums = GENERATE(SpanNativeSums::F16, SpanNativeSums::F32);
   INFO(real << " canaux, sommes " << static_cast<int>(sums));
@@ -208,8 +210,7 @@ void check_layered_tiles(SpanFp8Net& net, const DeviceBytes& in, const DeviceByt
 // de hauteur impaire doit garder la même phase et les mêmes bits que le calcul sans bandes.
 TEST_CASE("SPAN FP16 natif : Winograd suit le chemin direct, et les bandes ne le changent pas",
           "[cuda][span_native]") {
-  if (!has_sm89() || !SpanFp8Net::supported_fp16_device(8, 9))
-    SKIP("noyaux SPAN FP16 natifs indisponibles sur Ada");
+  if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
   const auto [channels, mode] =
       GENERATE(std::pair(64, SpanWinograd::On), std::pair(64, SpanWinograd::Vertical),
                std::pair(48, SpanWinograd::Vertical), std::pair(48, SpanWinograd::VerticalSecondDirect));

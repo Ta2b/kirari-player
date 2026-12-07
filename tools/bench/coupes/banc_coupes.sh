@@ -27,7 +27,14 @@ build() {  # build RÉF NOM
   mkdir -p "$work/$2/media"
   git -C "$root" show "$1:src/media/shot_cutter.h" > "$work/$2/media/shot_cutter.h"
   git -C "$root" show "$1:src/media/shot_cutter.cpp" > "$work/$2/shot_cutter.cpp"
-  local flux=()
+  local flux=() rythme=()
+  # Le rythme des plans (RhythmTotals) vit hors de shot_cutter.cpp depuis qu'il a son fichier : pris de la même
+  # révision, sans quoi l'édition de liens échoue.
+  if git -C "$root" cat-file -e "$1:src/media/shot_rhythm.cpp" 2>/dev/null; then
+    git -C "$root" show "$1:src/media/shot_rhythm.h" > "$work/$2/media/shot_rhythm.h"
+    git -C "$root" show "$1:src/media/shot_rhythm.cpp" > "$work/$2/shot_rhythm.cpp"
+    rythme=("$work/$2/shot_rhythm.cpp")
+  fi
   if grep -q 'probe_motion.h' "$work/$2/media/shot_cutter.h"; then
     git -C "$root" show "$1:src/media/probe_motion.h" > "$work/$2/media/probe_motion.h"
   fi
@@ -48,7 +55,7 @@ build() {  # build RÉF NOM
   fi
   g++ -std=c++23 -O2 -I"$work/$2" -I"$root/src" -o "$work/$2/banc" "$here/banc_coupes.cpp" \
     "$work/$2/shot_cutter.cpp" "$root/src/kernels/ref/frame_stats.cpp" "$root/src/kernels/ref/transfer.cpp" \
-    "$root/src/media/faces.cpp" "${flux[@]}"
+    "$root/src/media/faces.cpp" "${rythme[@]}" "${flux[@]}"
 }
 mode=$([[ ${BANC_SANS_FLUX:-0} == 1 ]] && echo sans-flux || echo avec-flux)
 build "$ref_a" a
