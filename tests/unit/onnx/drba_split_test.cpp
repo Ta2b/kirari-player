@@ -18,6 +18,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/onnx_split.h"
@@ -376,7 +377,7 @@ TEST_CASE("Le manifeste d'un DistilDRBA fusionné s'écrit, se relit et refuse l
 TEST_CASE("La dérivation écrit quatre morceaux et leur manifeste une fois, puis les relit",
           "[onnx][drba_fused]") {
   namespace fs = std::filesystem;
-  const fs::path dir = fs::temp_directory_path() / "kirari-drba-split-test";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-drba-split-test";
   fs::remove_all(dir);
   fs::create_directories(dir);
   const Bytes model = fake_drba(Edit{});
@@ -491,7 +492,7 @@ TEST_CASE("Les DistilDRBA du catalogue se coupent en quatre morceaux", "[onnx][o
 TEST_CASE("Les morceaux DistilDRBA ne changent pas sans que leur version monte (A04-07)",
           "[onnx][drba_fused]") {
   namespace fs = std::filesystem;
-  const fs::path dir = fs::temp_directory_path() / "kirari-drba-empreinte";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-drba-empreinte";
   fs::remove_all(dir);
   fs::create_directories(dir);
   const Bytes model = fake_drba(Edit{});

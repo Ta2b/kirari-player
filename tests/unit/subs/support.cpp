@@ -9,6 +9,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 namespace kirari::subs::test {
 namespace {
 
@@ -214,8 +216,7 @@ std::vector<Refusal> RecordingSink::refusals() const {
 }
 
 TempFile::TempFile(std::string_view name, std::string_view contents)
-    : path_(std::filesystem::temp_directory_path() /
-            std::format("kirari-subs-{}-{}", std::random_device{}(), name)) {
+    : path_(kirari::test::scratch_root() / std::format("kirari-subs-{}-{}", std::random_device{}(), name)) {
   std::ofstream file(path_, std::ios::binary);
   file.write(contents.data(), static_cast<std::streamsize>(contents.size()));
 }

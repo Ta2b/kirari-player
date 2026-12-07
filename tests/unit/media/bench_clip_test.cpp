@@ -4,12 +4,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "media/demuxer.h"
 
 using namespace kirari::media;
 
 TEST_CASE("la séquence de l'évaluation s'écrit et se rouvre", "[media][bench_clip]") {
-  const std::filesystem::path file = std::filesystem::temp_directory_path() / "kirari-bench-clip-test.mkv";
+  const std::filesystem::path file = kirari::test::scratch_root() / "kirari-bench-clip-test.mkv";
   std::filesystem::remove(file);
   const auto written =
       write_bench_clip(file, BenchClipSpec{.width = 320, .height = 180, .fps = 24, .seconds = 2});

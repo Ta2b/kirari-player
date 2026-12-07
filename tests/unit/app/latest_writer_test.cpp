@@ -13,23 +13,37 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/settings/save_failure.h"
 
 namespace kirari::app::play {
+namespace {
+
+// Attend que le fil d'écriture ait pris le premier travail, au lieu de supposer qu'il le fait en 20 ms
+// (C1-07).
+void wait_started(const std::atomic<bool>& started) {
+  for (int i = 0; i < 10'000 && !started.load(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  REQUIRE(started.load());
+}
+
+}  // namespace
 
 TEST_CASE("Écritures : la dernière version de chaque fichier, faite avant la fin de flush", "[app][writer]") {
   std::mutex mutex;
   std::vector<std::string> written;
   std::atomic<bool> release{false};
+  std::atomic<bool> started{false};
   LatestWriter writer;
   // La première écriture tient le thread : les suivantes de même clé se remplacent pendant ce temps.
   writer.post("a", [&]() -> std::expected<void, Refusal> {
+    started = true;
     while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     const std::scoped_lock lock(mutex);
     written.emplace_back("a0");
     return {};
   });
-  std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  wait_started(started);
   for (int i = 1; i <= 3; ++i) {
     writer.post("a", [&, i]() -> std::expected<void, Refusal> {
       const std::scoped_lock lock(mutex);
@@ -68,15 +82,17 @@ TEST_CASE("Écritures : un job qui lève ne bloque ni flush ni les suivantes", "
 TEST_CASE("Écritures : flush borné, une écriture lente ne retient pas l'affichage (B30-05, B36-11)",
           "[app][writer]") {
   std::atomic<bool> release{false};
+  std::atomic<bool> started{false};
   std::atomic<bool> finished{false};
   {
     LatestWriter writer;
     writer.post("lente", [&]() -> std::expected<void, Refusal> {
+      started = true;
       while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
       finished = true;
       return {};
     });
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    wait_started(started);
     const auto begun = std::chrono::steady_clock::now();
     CHECK_FALSE(writer.flush(std::chrono::milliseconds(100)));
     const auto waited = std::chrono::steady_clock::now() - begun;
@@ -129,7 +145,7 @@ TEST_CASE("Écritures : tous les refus sont relevés d'un coup (C22-02)", "[app]
 // C22-02 : à la sortie, le dernier essai de play.toml a lieu même si une autre clé a échoué avant lui.
 TEST_CASE("Écritures : un refus d'une autre clé ne cache pas celui de play.toml à la sortie (C22-02)",
           "[app][writer]") {
-  const auto dir = std::filesystem::temp_directory_path() / "kirari-finish-writes";
+  const auto dir = kirari::test::scratch_root() / "kirari-finish-writes";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   LatestWriter writer;
@@ -146,15 +162,17 @@ TEST_CASE("Écritures : un refus d'une autre clé ne cache pas celui de play.tom
 TEST_CASE("Écritures : détruit pendant une écriture lente, le writer rend la main et la finit seule",
           "[app][writer]") {
   std::atomic<bool> release{false};
+  std::atomic<bool> started{false};
   std::atomic<bool> finished{false};
   {
     LatestWriter writer;
     writer.post("lente", [&]() -> std::expected<void, Refusal> {
+      started = true;
       while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
       finished = true;
       return {};
     });
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    wait_started(started);
     release = true;  // l'écriture finit pendant la destruction ou juste après
   }
   LatestWriter::wait_abandoned(std::chrono::seconds(5));

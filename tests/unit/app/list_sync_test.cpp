@@ -7,6 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/session/anilist.h"
 #include "app/play/session/series_folders.h"
 
@@ -52,7 +53,7 @@ TEST_CASE("Suivi : les séries candidates d'une recherche AniList", "[app][list_
 }
 
 TEST_CASE("Suivi : la série d'un dossier retenue, « pas ce dossier » aussi", "[app][list_sync]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-series-folders";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-folders";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir / "Frieren");
   std::filesystem::create_directories(dir / "Autre");

@@ -11,6 +11,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/screen/queue_lanes.h"
 #include "app/play/session/present_watch.h"
 
@@ -235,7 +236,7 @@ TEST_CASE("Garde de présentation : la carte et le pilote du fichier present-sta
   CHECK(key == "NVIDIA GeForce RTX 4070 Laptop GPU · 9b404000");
   CHECK(key != present_stall_key("NVIDIA GeForce RTX 4070 Laptop GPU", (621U << 22U) | (2U << 14U)));
 
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-present-stall-test";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-present-stall-test";
   std::filesystem::create_directories(dir);
   const std::filesystem::path file = dir / "present-stall.txt";
   std::filesystem::remove(file);
@@ -251,7 +252,7 @@ TEST_CASE("Garde de présentation : la carte et le pilote du fichier present-sta
 TEST_CASE("Garde de présentation : un appel court ne déclenche rien", "[app][present]") {
   using namespace kirari::app::play;
   const std::filesystem::path file =
-      std::filesystem::temp_directory_path() / "kirari-present-stall-short" / "present-stall.txt";
+      kirari::test::scratch_root() / "kirari-present-stall-short" / "present-stall.txt";
   {
     PresentWatch watch(file, "carte · 00000000", false);
     for (int i = 0; i < 3; ++i) {

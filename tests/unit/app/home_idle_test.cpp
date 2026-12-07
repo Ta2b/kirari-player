@@ -12,6 +12,7 @@
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/ui/home_screen.h"
 
 namespace kirari::app::play {
@@ -75,7 +76,7 @@ TEST_CASE(
     "(B29-04)",
     "[app][home]") {
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-deferred-drops";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-deferred-drops";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const std::string video = (dir / "ep02.mkv").string();

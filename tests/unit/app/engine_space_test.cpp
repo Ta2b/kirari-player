@@ -5,6 +5,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/engines/engine_build.h"
 #include "app/play/ui/visible_error.h"
 
@@ -13,7 +14,7 @@ namespace {
 
 TEST_CASE("Construction refusée à l'écriture, disque plein : InsufficientSpace", "[app][engines]") {
   std::error_code error;
-  const std::filesystem::path cache = std::filesystem::temp_directory_path(error) / "kirari-engines";
+  const std::filesystem::path cache = kirari::test::scratch_root() / "kirari-engines";
   const std::uintmax_t huge = std::numeric_limits<std::uintmax_t>::max() / 2;
   const std::expected<gpu::Artifact, Refusal> refused =
       std::unexpected(Refusal{RefusalCode::BuilderFailed, "trtexec : écriture du plan refusée"});

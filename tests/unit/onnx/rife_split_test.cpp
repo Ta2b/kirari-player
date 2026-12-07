@@ -19,6 +19,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/onnx_split.h"
@@ -322,7 +323,7 @@ TEST_CASE("Le manifeste d'un RIFE fusionné s'écrit, se relit et refuse l'inatt
 TEST_CASE("La dérivation écrit six morceaux et leur manifeste une fois, puis les relit",
           "[onnx][rife_fused]") {
   namespace fs = std::filesystem;
-  const fs::path dir = fs::temp_directory_path() / "kirari-rife-split-test";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-rife-split-test";
   fs::remove_all(dir);
   fs::create_directories(dir);
   const Bytes model = fake_rife(Fake{});
@@ -461,7 +462,7 @@ TEST_CASE("Les RIFE du catalogue se coupent en six morceaux", "[onnx][onnx][rife
 // Sans cela, une installation existante garderait les anciens morceaux et une neuve aurait les nouveaux.
 TEST_CASE("Les morceaux RIFE ne changent pas sans que leur version monte (A04-07)", "[onnx][rife_fused]") {
   namespace fs = std::filesystem;
-  const fs::path dir = fs::temp_directory_path() / "kirari-rife-empreinte";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-rife-empreinte";
   fs::remove_all(dir);
   fs::create_directories(dir);
   const Bytes model = fake_rife(Fake{});

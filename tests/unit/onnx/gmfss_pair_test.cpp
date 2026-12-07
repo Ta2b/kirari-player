@@ -14,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "onnx/gmfss_pair_native.h"
 #include "onnx/gmfss_pair_split.h"
 #include "onnx/model_source.h"
@@ -124,7 +125,7 @@ TEST_CASE("GMFSS natif : les réseaux de la paire se vérifient, leurs fautes so
 TEST_CASE("GMFSS natif : le manifeste se dérive à côté de la paire, l'ancien flot s'efface",
           "[onnx][gmfss]") {
   const std::filesystem::path dir =
-      std::filesystem::temp_directory_path() / std::format("kirari-gmfss-pair-{}", std::random_device{}());
+      kirari::test::scratch_root() / std::format("kirari-gmfss-pair-{}", std::random_device{}());
   std::filesystem::create_directories(dir);
   const std::filesystem::path pair = dir / "pair-640x384-0123456789abcdef.onnx";
   std::ofstream(pair, std::ios::binary) << "poids";

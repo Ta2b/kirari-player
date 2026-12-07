@@ -8,6 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/live/chain.h"
 #include "app/play/settings/settings.h"
 #include "app/play/settings/settings_options.h"
@@ -345,7 +346,7 @@ TEST_CASE("Réglages : « Lisser les dessins tenus » rouvre la lecture, l'optio
 }
 
 TEST_CASE("Écriture refusée : save_settings le dit au lieu de se taire", "[app][settings]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-settings-refused";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-settings-refused";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   // Le « dossier » du fichier est un fichier : l'écriture ne peut pas aboutir.

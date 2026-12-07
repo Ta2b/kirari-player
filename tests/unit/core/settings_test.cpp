@@ -8,6 +8,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 using kirari::RefusalCode;
 using namespace kirari::core;
 namespace fs = std::filesystem;
@@ -15,7 +17,7 @@ namespace fs = std::filesystem;
 namespace {
 
 fs::path scratch(const std::string& name) {
-  const fs::path dir = fs::temp_directory_path() / "kirari-test-tmp" / name;
+  const fs::path dir = kirari::test::scratch_root() / "kirari-test-tmp" / name;
   fs::remove_all(dir);
   fs::create_directories(dir);
   return dir;

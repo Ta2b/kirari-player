@@ -12,11 +12,14 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+
 #endif
 
 namespace fs = std::filesystem;
@@ -40,7 +43,7 @@ int entries(const fs::path& dir) {
 }  // namespace
 
 TEST_CASE("Écriture atomique : le nouveau contenu remplace l'ancien, sans temporaire laissé", "[core]") {
-  const fs::path dir = fs::temp_directory_path() / "kirari-write-atomic";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-write-atomic";
   fs::remove_all(dir);
   const fs::path file = dir / "sous" / "play.toml";
   REQUIRE(kirari::core::write_text_atomically(file, "a = 1\n"));
@@ -51,7 +54,7 @@ TEST_CASE("Écriture atomique : le nouveau contenu remplace l'ancien, sans tempo
 }
 
 TEST_CASE("Écriture atomique : un refus est rendu et le temporaire retiré", "[core]") {
-  const fs::path dir = fs::temp_directory_path() / "kirari-write-refused";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-write-refused";
   fs::remove_all(dir);
   // La destination est un dossier non vide : le renommage est refusé, sur tous les systèmes.
   fs::create_directories(dir / "play.toml" / "dedans");
@@ -75,7 +78,7 @@ TEST_CASE(
     "Écriture atomique : une destination tenue sans partage de suppression est remplacée après sa "
     "fermeture (A20-01)",
     "[core]") {
-  const fs::path dir = fs::temp_directory_path() / "kirari-write-held";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-write-held";
   fs::remove_all(dir);
   fs::create_directories(dir);
   const fs::path file = dir / "update.toml";
@@ -98,7 +101,7 @@ TEST_CASE(
 
 TEST_CASE("Écriture atomique : un lien symbolique reste un lien, le fichier nommé change (A20-08)",
           "[core]") {
-  const fs::path dir = fs::temp_directory_path() / "kirari-write-symlink";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-write-symlink";
   fs::remove_all(dir);
   fs::create_directories(dir / "dotfiles");
   const fs::path real = dir / "dotfiles" / "play.toml";
@@ -115,7 +118,7 @@ TEST_CASE("Écriture atomique : un lien symbolique reste un lien, le fichier nom
 
 TEST_CASE("Écriture atomique : les temporaires abandonnés depuis plus d'une heure sont retirés (A20-08)",
           "[core]") {
-  const fs::path dir = fs::temp_directory_path() / "kirari-write-orphans";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-write-orphans";
   fs::remove_all(dir);
   fs::create_directories(dir);
   const fs::path old_temp = dir / ".play.toml.1-2.tmp";

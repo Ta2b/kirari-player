@@ -15,6 +15,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 using kirari::media::read_chapter_layout;
 
 namespace {
@@ -46,7 +48,7 @@ Bytes chapters(bool ordered, bool linked) {
 }
 
 std::filesystem::path write(const std::string& name, const Bytes& segment_payload) {
-  const std::filesystem::path path = std::filesystem::temp_directory_path() / name;
+  const std::filesystem::path path = kirari::test::scratch_root() / name;
   const Bytes file =
       join({element({0x1A, 0x45, 0xDF, 0xA3}, {}), element({0x18, 0x53, 0x80, 0x67}, segment_payload)});
   std::ofstream(path, std::ios::binary)
@@ -85,8 +87,8 @@ TEST_CASE("Chapitres Matroska : trouvés par le SeekHead après un premier Clust
 }
 
 TEST_CASE("Chapitres Matroska : autre format ou fichier tronqué, disposition simple", "[media][chapters]") {
-  CHECK(read_chapter_layout(std::filesystem::temp_directory_path() / "kirari-chap-absent.mkv").plain());
-  const std::filesystem::path text = std::filesystem::temp_directory_path() / "kirari-chap-text.mkv";
+  CHECK(read_chapter_layout(kirari::test::scratch_root() / "kirari-chap-absent.mkv").plain());
+  const std::filesystem::path text = kirari::test::scratch_root() / "kirari-chap-text.mkv";
   std::ofstream(text) << "pas du Matroska";
   CHECK(read_chapter_layout(text).plain());
   Bytes cut = chapters(true, false);

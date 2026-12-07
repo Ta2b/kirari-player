@@ -18,6 +18,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "backend_fixture.h"
 #include "gpu/nvidia/nets/rife/engine.h"
 #include "onnx/rife_split.h"
@@ -84,7 +85,7 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   gpu::Backend& backend = *loaded.backend;
   constexpr int h = 384;
   constexpr int w = 640;
-  const fs::path scratch = fs::temp_directory_path() / "kirari-rife-fused-encode-test";
+  const fs::path scratch = kirari::test::scratch_root() / "kirari-rife-fused-encode-test";
   fs::create_directories(scratch);
   const std::unique_ptr<gpu::Engine> fused = fused_engine(backend, onnx, scratch, h, w, motion);
   // L'autre variante, qui partage la zone d'activation de la voie.
@@ -212,7 +213,7 @@ void kept_encoding_survives_span(const std::string& file) {
   backend.use_lane(gpu::Lane::Upscale);  // tout sur la voie Upscale : une seule zone, comme --one-lane
   constexpr int h = 384;
   constexpr int w = 640;
-  const fs::path scratch = fs::temp_directory_path() / "kirari-rife-fused-encode-test";
+  const fs::path scratch = kirari::test::scratch_root() / "kirari-rife-fused-encode-test";
   fs::create_directories(scratch);
   const std::unique_ptr<gpu::Engine> fused = fused_engine(backend, onnx, scratch, h, w, false);
   const auto span_sha = onnx::sha256_file(span_model);
@@ -311,11 +312,11 @@ TEST_CASE("RIFE natif : deux réglages complets rendent les mêmes octets",
   constexpr int w = 640;
   std::array<std::vector<std::uint16_t>, 2> runs;
   for (std::size_t run = 0; run < runs.size(); ++run) {
-    const fs::path dir = fs::temp_directory_path() / ("kirari-rife-reglage-" + std::to_string(run));
+    const fs::path dir = kirari::test::scratch_root() / ("kirari-rife-reglage-" + std::to_string(run));
     fs::remove_all(dir);
     if (run > 0) {
       // Les moteurs du premier passage, sans ses verdicts du RIFE natif : seul le réglage se refait.
-      fs::copy(fs::temp_directory_path() / "kirari-rife-reglage-0", dir, fs::copy_options::recursive);
+      fs::copy(kirari::test::scratch_root() / "kirari-rife-reglage-0", dir, fs::copy_options::recursive);
       for (const auto& entry : fs::directory_iterator(dir))
         if (entry.path().filename().string().starts_with("rife-natif-")) fs::remove(entry.path());
     }
@@ -346,7 +347,7 @@ TEST_CASE("RIFE natif : deux réglages complets rendent les mêmes octets",
   }
   CHECK(runs[0] == runs[1]);
   for (std::size_t run = 0; run < runs.size(); ++run)
-    fs::remove_all(fs::temp_directory_path() / ("kirari-rife-reglage-" + std::to_string(run)));
+    fs::remove_all(kirari::test::scratch_root() / ("kirari-rife-reglage-" + std::to_string(run)));
 }
 
 }  // namespace kirari::test
