@@ -24,6 +24,7 @@
 #include "onnx/onnx_split.h"
 #include "onnx/sha256.h"
 #include "rife_fake.h"
+#include "support.h"
 
 #ifndef KIRARI_RIFE_MODEL_DIR
 #define KIRARI_RIFE_MODEL_DIR ""
@@ -71,12 +72,12 @@ TEST_CASE("Un morceau de graphe est extrait avec ses constantes et ses poids", "
 
   // Une sortie que personne ne produit, un tenseur qu'aucune entrée ni constante ne fournit.
   const SplitTensor nothing{.name = "nothing", .elem_type = 10};
-  CHECK(extract_subgraph(model, std::span(&in, 1), std::span(&nothing, 1), "p").error().code ==
+  CHECK(test::refusal(extract_subgraph(model, std::span(&in, 1), std::span(&nothing, 1), "p")) ==
         RefusalCode::FieldMissing);
   const SplitTensor other{.name = "x", .elem_type = 10, .dims = {1}};
   CHECK(extract_subgraph(model, std::span(&other, 1), std::span(&out, 1), "p").has_value());
   const SplitTensor lost{.name = "zzz", .elem_type = 10, .dims = {1}};
-  CHECK(extract_subgraph(model, std::span(&lost, 1), std::span(&out, 1), "p").error().code ==
+  CHECK(test::refusal(extract_subgraph(model, std::span(&lost, 1), std::span(&out, 1), "p")) ==
         RefusalCode::FieldMissing);
 }
 
@@ -110,26 +111,26 @@ TEST_CASE("Un graphe à la structure de RIFE se reconnaît et se coupe", "[onnx]
   REQUIRE(encode);
   CHECK(encode->inputs[0].dims == std::vector<std::int64_t>{1, 3, 128, 256});
   // Une taille que les noyaux ne prennent pas : refusée avant toute coupe.
-  CHECK(split_rife(model, *split, 100, 256).error().code == RefusalCode::ShapeInvalid);
+  CHECK(test::refusal(split_rife(model, *split, 100, 256)) == RefusalCode::ShapeInvalid);
 }
 
 TEST_CASE("Un graphe qui s'écarte de RIFE n'est pas coupé", "[onnx][onnx][rife_fused]") {
   Fake wrong_scale;
   wrong_scale.resize_in_scale_override = 0.3;
-  CHECK(analyze_rife(fake_rife(wrong_scale)).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_rife(fake_rife(wrong_scale))) == RefusalCode::FieldMissing);
   Fake wrong_grid;
   wrong_grid.align_corners = 0;
-  CHECK(analyze_rife(fake_rife(wrong_grid)).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_rife(fake_rife(wrong_grid))) == RefusalCode::FieldMissing);
   Fake wrong_sizes;
   wrong_sizes.wrong_split_sizes = true;
-  CHECK(analyze_rife(fake_rife(wrong_sizes)).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_rife(fake_rife(wrong_sizes))) == RefusalCode::FieldMissing);
   Fake last_reduces;
   last_reduces.reduce = {8, 4, 2};  // le dernier bloc doit retrouver la pleine résolution
   CHECK_FALSE(analyze_rife(fake_rife(last_reduces)).has_value());
   // Une constante FP16 fausse sur le flot (1/8 au lieu de 1/4 devant le bloc 1) est vue.
   Fake wrong_flow;
   wrong_flow.flow_scale_override = 0.125;
-  CHECK(analyze_rife(fake_rife(wrong_flow)).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(analyze_rife(fake_rife(wrong_flow))) == RefusalCode::FieldMissing);
   const Bytes broken{std::byte{0x3a}, std::byte{0xff}};
   CHECK_FALSE(analyze_rife(broken).has_value());
 }
@@ -162,7 +163,7 @@ TEST_CASE("Un graphe aux noms de RIFE mais d'une autre colle n'est pas coupé (B
   }
   const auto split = analyze_rife(fake_rife(fake));
   REQUIRE_FALSE(split.has_value());
-  CHECK(split.error().code == RefusalCode::FieldMissing);
+  REQUIRE(test::refusal(split) == RefusalCode::FieldMissing);
   if (by_glue_check) CHECK(split.error().detail.find("colle des noyaux") != std::string::npos);
   CHECK(split.error().detail.find(which) != std::string::npos);
   // Le même graphe, sans défaut, se reconnaît (le contrôle ne refuse pas tout).
@@ -234,7 +235,7 @@ TEST_CASE("Les constantes d'un tenseur se lisent aussi dans int64_data, int32_da
   delimited(truncated, 8, text("c"));
   const auto refused = read_onnx_graph(model_with(truncated));
   REQUIRE_FALSE(refused.has_value());
-  CHECK(refused.error().code == RefusalCode::ModelUnreadable);
+  REQUIRE(test::refusal(refused) == RefusalCode::ModelUnreadable);
 }
 
 // 4.26 (1/16) et 4.25 lite (1/32, colle entrelacée), convertis par tools/rife/convert_rife_fp16.py (Cast
@@ -260,7 +261,7 @@ TEST_CASE("Les variantes de RIFE 4.26 et 4.25 lite se reconnaissent", "[onnx][on
   CHECK(cut->interleaved);
   CHECK(cut->block_weight[1] == "w28");
   CHECK(split_rife(model, *cut, 128, 256).has_value());
-  CHECK(split_rife(model, *cut, 64, 256).error().code == RefusalCode::ShapeInvalid);  // 1/128 : pas entier
+  CHECK(test::refusal(split_rife(model, *cut, 64, 256)) == RefusalCode::ShapeInvalid);  // 1/128 : pas entier
 
   // Au-delà du 1/32, les noyaux ne suivent plus.
   Fake too_deep = lite;
@@ -390,7 +391,7 @@ TEST_CASE("La dérivation écrit six morceaux et leur manifeste une fois, puis l
   // Une taille que les noyaux ne prennent pas : refusée, rien d'écrit pour elle.
   const auto odd = derive_rife_fused(source, folder, 100, 256, RifeFusedOutput::Image);
   REQUIRE_FALSE(odd);
-  CHECK(odd.error().code == RefusalCode::ShapeInvalid);
+  REQUIRE(test::refusal(odd) == RefusalCode::ShapeInvalid);
   // Un modèle qui n'est pas un RIFE reconnu : refusé, pour que la lecture garde le moteur entier.
   Fake other;
   other.align_corners = 0;
@@ -402,7 +403,7 @@ TEST_CASE("La dérivation écrit six morceaux et leur manifeste une fois, puis l
   }
   const auto refused = derive_rife_fused(strange_file, folder, 128, 256, RifeFusedOutput::Image);
   REQUIRE_FALSE(refused);
-  CHECK(refused.error().code == RefusalCode::FieldMissing);
+  REQUIRE(test::refusal(refused) == RefusalCode::FieldMissing);
   CHECK_FALSE(derive_rife_fused(dir / "absent.onnx", folder, 128, 256, RifeFusedOutput::Image));
   std::error_code ignored;
   fs::remove_all(dir, ignored);

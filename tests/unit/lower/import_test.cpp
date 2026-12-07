@@ -276,3 +276,19 @@ TEST_CASE("formes : LayerNormalization sans échelle est refusée, comme ONNX l'
       .output("y");
   CHECK(inferred(spread));
 }
+
+TEST_CASE("formes : Softmax d'avant l'opset 13 n'est pris que sur un seul axe", "[lower][import]") {
+  // Avant l'opset 13, Softmax normalise x[axis:] d'un bloc ; le calcul par axe ne vaut que si ce bloc est
+  // l'axe même.
+  const auto inferred = [](std::int64_t opset, std::vector<std::int64_t> dims, std::int64_t axis) {
+    ModelBuilder m(opset);
+    m.input("x", std::move(dims)).node("Softmax", {"x"}, {"y"}, {attr_int("axis", axis)}).output("y");
+    auto graph = load_onnx(m.bytes());
+    REQUIRE(graph);
+    return infer_shapes(*graph).has_value();
+  };
+  CHECK_FALSE(inferred(11, {1, 4, 8}, 1));  // [4, 8] d'un bloc : refusé
+  CHECK(inferred(11, {1, 4, 8}, -1));       // le dernier axe : le même calcul
+  CHECK(inferred(11, {1, 4, 1}, 1));        // les axes suivants de taille 1
+  CHECK(inferred(13, {1, 4, 8}, 1));        // dès l'opset 13 : l'axe seul
+}

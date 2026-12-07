@@ -77,9 +77,10 @@ class Pipeline {
 // Le fichier du cache de pipelines (P2.17) : les octets du pilote suivis de leur somme FNV-1a sur 64 bits.
 std::vector<std::byte> seal_pipeline_cache(std::vector<std::byte> driver);
 // Les octets du pilote d'un fichier scellé, s'il est entier (somme juste) et que son en-tête
-// (VkPipelineCacheHeaderVersionOne) est celui de cet appareil ; vide sinon : le cache repart de rien.
+// (VkPipelineCacheHeaderVersionOne) est celui de cet appareil et de ce pilote (pipelineCacheUUID) ; vide
+// sinon : le cache repart de rien. Des pilotes ont planté sur le cache d'une autre de leurs versions.
 std::span<const std::byte> open_pipeline_cache(std::span<const std::byte> file, std::uint32_t vendor_id,
-                                               std::uint32_t device_id);
+                                               std::uint32_t device_id, const DeviceUuid& cache_uuid);
 
 class PipelineCache {
  public:

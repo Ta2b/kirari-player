@@ -229,12 +229,19 @@ VulkanBackend::VulkanBackend(const BackendInit& init, BackendOptions options)
 VulkanBackend::~VulkanBackend() {
   kernels_.reset();                                           // attend la file, rend images et vues
   if (queue_ && context_) context_->settle(queue_->lasts());  // la dernière soumission de chaque voie
-  if (pipelines_ && !pipeline_cache_file_.empty()) {
-    const std::vector<std::byte> bytes = seal_pipeline_cache(pipelines_->serialize());
-    // Un cache perdu se refait.
-    if (!bytes.empty() && !net::write_file(pipeline_cache_file_, bytes))
-      log(BackendLogLevel::Warn, "cache de pipelines non écrit");
-  }
+  save_pipelines();
+}
+
+void VulkanBackend::save_pipelines() {
+  if (!pipelines_ || pipeline_cache_file_.empty()) return;
+  const std::scoped_lock lock(pipelines_saved_mutex_);
+  const std::vector<std::byte> bytes = seal_pipeline_cache(pipelines_->serialize());
+  // Écrit dès qu'il a grandi, pas seulement à la fermeture : un plantage après un autotune ne le perd pas.
+  if (bytes.size() <= pipelines_saved_) return;
+  if (net::write_file(pipeline_cache_file_, bytes))
+    pipelines_saved_ = bytes.size();
+  else
+    log(BackendLogLevel::Warn, "cache de pipelines non écrit");  // un cache perdu se refait
 }
 
 std::expected<std::unique_ptr<VulkanBackend>, Refusal> VulkanBackend::create(const BackendInit& init,
@@ -275,13 +282,15 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   if (!pipeline_cache_file_.empty()) {
     if (auto bytes = net::read_file(pipeline_cache_file_)) {
       const DeviceCaps& caps = context_->caps();
-      const std::span<const std::byte> driver = open_pipeline_cache(*bytes, caps.vendor_id, caps.device_id);
+      const std::span<const std::byte> driver =
+          open_pipeline_cache(*bytes, caps.vendor_id, caps.device_id, caps.pipeline_cache_uuid);
       if (driver.empty()) {
         log(BackendLogLevel::Warn, "cache de pipelines illisible : effacé");
         std::error_code removed;
         std::filesystem::remove(pipeline_cache_file_, removed);
       } else {
         saved.assign(driver.begin(), driver.end());
+        pipelines_saved_ = bytes->size();
       }
     }
   }
@@ -454,6 +463,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   }
   if (auto ok = net::write_file(artifact.path, net::serialize(*data)); !ok)
     return std::unexpected(ok.error());
+  save_pipelines();  // les pipelines de l'autotune et de la porte
   artifact.reduced = data->notice;
   if (progress.report) progress.report(1.0F, "terminé");
   log(BackendLogLevel::Info,
@@ -600,6 +610,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   auto engine = net::NetEngine::create(*context_, *memory_, *pipelines_, std::move(data->graph),
                                        std::move(*program), std::move(engine_options));
   if (!engine) return std::unexpected(engine.error());
+  save_pipelines();
   return std::make_unique<VulkanEngine>(std::move(*engine));
 }
 

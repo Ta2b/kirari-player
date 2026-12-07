@@ -15,6 +15,7 @@
 #include "onnx/model_source.h"
 #include "onnx/onnx_split.h"
 #include "onnx/rife_native.h"
+#include "support.h"
 
 #ifndef KIRARI_TFIX_MODEL_DIR
 #define KIRARI_TFIX_MODEL_DIR ""
@@ -52,6 +53,17 @@ TEST_CASE("Le manifeste de TemporalFix fusionné se relit", "[onnx][tfix_fused]"
   CHECK_FALSE(parse_tfix_manifest("kirari-tfix-fused 1\nrole window\nsize 540 960\n"));
   CHECK_FALSE(parse_tfix_manifest(format_tfix_manifest(window) + "inconnu 1\n"));
   CHECK(is_tfix_fused_manifest("x/m.tfixfused"));
+}
+
+TEST_CASE("TemporalFix : un export qui n'est pas en FP16 est refusé avant la découpe", "[onnx][tfix_fused]") {
+  // Les morceaux sont découpés en FP16 : un export FP32 donnerait des entrées du mauvais type.
+  const std::string fp32 = test::onnx({.inputs = {{.elem_type = 1}}});
+  CHECK(test::refusal(analyze_tfix(test::as_bytes(fp32))) == RefusalCode::InputMismatch);
+  // En FP16, le refus vient du graphe, qui n'est pas celui de TemporalFix.
+  const std::string fp16 = test::onnx({});
+  const auto other = analyze_tfix(test::as_bytes(fp16));
+  REQUIRE_FALSE(other);
+  CHECK(other.error().code != RefusalCode::InputMismatch);
 }
 
 TEST_CASE("Les TemporalFix du catalogue se coupent en morceaux", "[onnx][onnx][tfix_fused]") {

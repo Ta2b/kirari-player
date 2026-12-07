@@ -51,7 +51,8 @@ struct DeviceCaps {
   std::uint32_t device_id = 0;
   VkPhysicalDeviceType type = VK_PHYSICAL_DEVICE_TYPE_OTHER;
   DeviceUuid uuid{};
-  std::optional<PciAddress> pci;  // sans VK_EXT_pci_bus_info (lavapipe, MoltenVK) : absente
+  DeviceUuid pipeline_cache_uuid{};  // celui que le pilote écrit dans l'en-tête de son cache de pipelines
+  std::optional<PciAddress> pci;     // sans VK_EXT_pci_bus_info (lavapipe, MoltenVK) : absente
   Features enabled;
   // Sous-groupes (Vulkan 1.1) : taille et opérations en calcul ; 0 si le calcul n'y a pas accès.
   std::uint32_t subgroup_size = 0;

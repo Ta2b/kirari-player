@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "onnx/onnx_scan.h"
+#include "support.h"
 
 namespace kirari::onnx {
 namespace {
@@ -105,10 +106,10 @@ TEST_CASE("Un tenseur que personne ne produit est refusé par son nom", "[onnx][
   const std::vector<OnnxOutput> wanted{{.name = "/Add_7_output_0"}};
   const auto derived = with_outputs(model(), wanted);
   REQUIRE_FALSE(derived);
-  CHECK(derived.error().code == RefusalCode::FieldMissing);
+  REQUIRE(test::refusal(derived) == RefusalCode::FieldMissing);
   CHECK(derived.error().detail.find("/Add_7_output_0") != std::string::npos);
   const Bytes broken{std::byte{0x3a}, std::byte{0xff}};
-  CHECK(with_outputs(broken, wanted).error().code == RefusalCode::ModelUnreadable);
+  CHECK(test::refusal(with_outputs(broken, wanted)) == RefusalCode::ModelUnreadable);
 }
 
 }  // namespace

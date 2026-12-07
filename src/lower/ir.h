@@ -284,6 +284,7 @@ struct FillAttrs {  // ConstantOfShape : un seul élément, 0.0 en F32 par défa
 struct NormAttrs {  // Softmax, LayerNormalization (axis), InstanceNormalization (epsilon seul)
   std::int64_t axis = -1;
   float epsilon = 1e-5F;
+  bool flattened = false;  // Softmax d'avant l'opset 13 : x[axis:] normalisé d'un bloc, pas l'axe seul
 };
 
 struct PoolAttrs {

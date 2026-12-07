@@ -39,6 +39,8 @@ bool watch_now(const Refusal& refusal);
 bool engine_may_retry(const Refusal& refusal);
 // Pour la vidéo seulement, sans collision avec le refus permanent d'un SPAN à la même taille.
 std::string temporal_cancel_signature(std::string_view library);
+// Un refus de TemporalFix pendant la lecture (kTemporalRefusalKey) : il retire TemporalFix seul, SPAN reste.
+std::string temporal_refusal_signature(std::string_view library, int source_width, int source_height);
 
 // L'écran et la cadence de la source d'une ouverture : en Auto, ils fixent l'ordre du warp (order_factor,
 // chain_shape.h). 0 : inconnus.
@@ -149,7 +151,8 @@ bool display_retreats(const Refusal& refusal);
 // B31-02 : un refus venu après la préparation retire un étage comme un refus de la préparation, s'il en nomme
 // un (C09-01, links.h) : l'anneau refusé à l'ouverture du pipeline (kRingRefusalKey : l'interpolation
 // d'abord, l'anneau le plus profond et le moteur le plus lourd, puis SPAN), ou le refus d'un réseau pendant
-// la lecture (kSpanRefusalKey, kMotionRefusalKey : cet étage seul). Un refus qui ne nomme aucun étage
+// la lecture (kSpanRefusalKey, kMotionRefusalKey : cet étage seul ; kTemporalRefusalKey : TemporalFix seul,
+// SPAN reste). Un refus qui ne nomme aucun étage
 // (ingestion d'un format refusé, mesure) ne retire rien : il arrête la vidéo, et les suivantes jouent leur
 // chaîne. played : les réglages que la chaîne jouait ; motion et upscale : les étages chargés. Rend l'étage
 // retenu dans memory, rien quand il n'y a rien à retirer ou que le refus n'est pas celui d'un étage (appareil

@@ -89,10 +89,15 @@ struct TemporalBuffers {
   // repris) se font sur elle et non sur la sortie, que la stabilisation retouche à chaque image : un dessin
   // tenu n'y paraîtrait presque plus tenu. Notée à chaque passe, pour le tenseur qui reçoit la sortie.
   void note_origin(const gpu::Tensor& out, std::size_t raw, const DecodedFrame& frame) {
-    for (Origin& o : origins)
-      if (o.handle == out.handle && o.offset == out.offset) o = Origin{};
+    forget_origin(out);
     origins[next_origin++ % origins.size()] =
         Origin{.handle = out.handle, .offset = out.offset, .raw = raw, .id = frame.id, .epoch = frame.epoch};
+  }
+  // out reçoit une image sans la stabilisation (passe sautée) : il ne vient plus d'aucun tampon brut, dont
+  // l'image, encore gardée, n'est pas la sienne.
+  void forget_origin(const gpu::Tensor& out) {
+    for (Origin& o : origins)
+      if (o.handle == out.handle && o.offset == out.offset) o = Origin{};
   }
   // Le tampon brut de la dernière image écrite dans t, s'il la garde encore ; nullopt si t n'est pas une
   // sortie de la stabilisation ou si le tampon a reçu une autre image depuis.

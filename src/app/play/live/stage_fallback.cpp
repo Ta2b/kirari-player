@@ -37,6 +37,10 @@ std::string temporal_cancel_signature(std::string_view library) {
   return std::format("temporal-fix-cancelled|{}", library);
 }
 
+std::string temporal_refusal_signature(std::string_view library, int source_width, int source_height) {
+  return std::format("temporal-fix-refused|{}|{}x{}", library, source_width, source_height);
+}
+
 std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_width, int source_height,
                             std::string_view library, const StageRates& rates) {
   // La taille de travail et la source fixent la forme des moteurs ; le modèle, le cran et le module, le
@@ -151,6 +155,18 @@ std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refu
   // Seul l'étage que le refus nomme part (C09-01) ; l'anneau ou l'affichage (C31-05), l'interpolation
   // d'abord.
   const std::string_view blamed = blamed_stage_key(refusal.key);
+  // TemporalFix refusé : lui seul part, SPAN reste (plan_stages l'éteint à la réouverture).
+  if (blamed == kTemporalRefusalKey && upscale_on && played.temporal_fix != TemporalFix::Off) {
+    memory->remember({.stage = ChainStage::Upscale,
+                      .signature = temporal_refusal_signature(library, source_width, source_height),
+                      .refusal = refusal,
+                      .file = file});
+    log_channel("app")->warn(
+        "stabilisation temporelle refusée après la préparation ({}) : la chaîne se "
+        "rouvre sans elle",
+        refusal.detail);
+    return ChainStage::Upscale;
+  }
   std::optional<ChainStage> stage;
   if (blamed == kMotionRefusalKey && motion_on) {
     stage = ChainStage::Motion;
@@ -199,6 +215,17 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
                                      const std::filesystem::path& file, bool allow_drop,
                                      const StageRates& rates) {
   StagePlan plan{.settings = wanted, .notes = {}};
+  // TemporalFix refusé en lecture : il part seul, avant la signature de SPAN qui pourrait le compter.
+  if (plan.settings.temporal_fix != TemporalFix::Off) {
+    const auto* refused = memory.find(ChainStage::Upscale,
+                                      temporal_refusal_signature(library, source_width, source_height), file);
+    if (refused != nullptr) {
+      if (!allow_drop) return std::nullopt;
+      plan.settings.temporal_fix = TemporalFix::Off;
+      plan.notes.push_back(
+          {.stage = ChainStage::Upscale, .change = StageChange::Fallback, .refusal = refused->refusal});
+    }
+  }
   // SPAN d'abord : le retirer change la taille de travail, donc la signature de l'interpolation.
   for (const ChainStage stage : {ChainStage::Upscale, ChainStage::Motion}) {
     // TemporalFix peut tourner après un refus permanent de SPAN qui a changé la taille de travail.

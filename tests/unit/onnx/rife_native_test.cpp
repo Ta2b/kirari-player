@@ -13,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "rife_fake.h"
+#include "support.h"
 
 namespace kirari::onnx {
 namespace {
@@ -131,8 +132,8 @@ TEST_CASE("Les couches d'un bloc de RIFE se lisent pour les noyaux natifs", "[on
   // [cout][ky·4 + kx][cin] depuis [cin][cout][ky][kx].
   CHECK(last.weights[(3 * 16 + 9) * 8 + 6] == b.wt[(6 * 4 + 3) * 16 + 9]);
   CHECK(rife_native_check(*layers, 4, 4));
-  CHECK(rife_native_check(*layers, 5, 4).error().code == RefusalCode::FieldMissing);
-  CHECK(rife_native_check(*layers, 4, 52).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(rife_native_check(*layers, 5, 4)) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(rife_native_check(*layers, 4, 52)) == RefusalCode::FieldMissing);
 }
 
 TEST_CASE("Un morceau hors de la chaîne de convolutions est refusé", "[onnx][onnx][rife_native]") {
@@ -144,7 +145,7 @@ TEST_CASE("Un morceau hors de la chaîne de convolutions est refusé", "[onnx][o
   b.middle = "Sigmoid";
   const auto sigmoid = rife_native_layers(block_model(b));
   REQUIRE_FALSE(sigmoid);
-  CHECK(sigmoid.error().code == RefusalCode::FieldMissing);
+  REQUIRE(test::refusal(sigmoid) == RefusalCode::FieldMissing);
   const std::vector<std::byte> garbage(16, std::byte{0xff});
   CHECK_FALSE(rife_native_layers(garbage));
 }
@@ -159,7 +160,7 @@ TEST_CASE("Un bêta ou une transposée que la diffusion d'ONNX lirait autrement 
     b.beta_dims = dims;
     const auto layers = rife_native_layers(block_model(b));
     REQUIRE_FALSE(layers);
-    CHECK(layers.error().code == RefusalCode::FieldMissing);
+    REQUIRE(test::refusal(layers) == RefusalCode::FieldMissing);
   }
   b.beta_dims = {1, 8, 1, 1};
   b.output_shape = true;
@@ -219,8 +220,8 @@ TEST_CASE("Une convolution séparable se replie en une seule 3 × 3", "[onnx][on
     CHECK(std::abs(static_cast<double>(l.bias[o]) - b) < 1e-6);
   }
   CHECK(conv_chain_check(*layers, 4, 4));
-  CHECK(conv_chain_check(*layers, 4, 5).error().code == RefusalCode::FieldMissing);
-  CHECK(conv_chain_check(*layers, 3, 4).error().code == RefusalCode::FieldMissing);
+  CHECK(test::refusal(conv_chain_check(*layers, 4, 5)) == RefusalCode::FieldMissing);
+  CHECK(test::refusal(conv_chain_check(*layers, 3, 4)) == RefusalCode::FieldMissing);
 }
 
 }  // namespace
