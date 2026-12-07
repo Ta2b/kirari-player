@@ -227,6 +227,12 @@ struct Reading {
   std::array<std::array<const ir::Tensor*, 2>, kLayers> weights;  // W1 et W2 de chaque couche au huitième
 };
 
+// Le quart relit les poids du huitième : le même initialiseur, ou un autre aux mêmes valeurs (un export qui
+// le duplique sous un autre nom). Comme l'attention (same_layer) et DistilDRBA (C04-05).
+bool same_tensor(const ir::Tensor* a, const ir::Tensor* b) {
+  return a == b || (a->dims == b->dims && a->floats == b->floats);
+}
+
 std::expected<void, Refusal> read_use(Reading& r, int scale, int layer) {
   auto nodes = find_nodes(r.g, layer, scale);
   if (!nodes) return std::unexpected(std::move(nodes.error()));
@@ -253,7 +259,7 @@ std::expected<void, Refusal> read_use(Reading& r, int scale, int layer) {
     fresh.epsilon = *eps;
     r.mlp.layers.push_back(std::move(fresh));
     r.weights[at] = {weights->w1, weights->w2};
-  } else if (weights->w1 != r.weights[at][0] || weights->w2 != r.weights[at][1] ||
+  } else if (!same_tensor(weights->w1, r.weights[at][0]) || !same_tensor(weights->w2, r.weights[at][1]) ||
              *eps != r.mlp.layers[at].epsilon) {
     return missing(where + " : pas les poids ni l'ε du huitième");
   }
