@@ -4,6 +4,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <string_view>
 #include <thread>
 #include <tuple>
@@ -53,8 +54,11 @@ struct Running {
 
   Running(const std::filesystem::path& path, std::size_t capacity, int refuse_first = 0,
           std::vector<PacketRoute> routes = {}, int threads = 0,
-          std::size_t reserve_bytes = kDefaultReserveBytes, ReadFault fault = {})
+          std::size_t reserve_bytes = kDefaultReserveBytes, ReadFault fault = {},
+          const std::function<void(SourceInbox&)>& before = {})
       : sink(capacity, refuse_first) {
+    // Des messages déjà dans la boîte au démarrage du fil : traités avant la première image tenue.
+    if (before) before(inbox);
     SourceMedia media = open_media(path, threads);
     media.demuxer.fail_reads(fault);
     auto started = SourceThread::start(std::move(media),
@@ -622,6 +626,27 @@ TEST_CASE("SourceThread : l'audio d'après un seek est rogné là où la lecture
   REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 5 * kFrameUs, .exact = false}}));
   std::ignore = source.pop_epoch(3);
   for (const auto& trim : trims_of(3)) CHECK_FALSE(trim.has_value());  // seek rapide : rien à rogner
+}
+
+// MM1 (S4-07) : un seek refusé avant la première image tenue reprend au début, recalé : l'audio repart de 0
+// (rogné à 0) au lieu de continuer sans position, ses premiers paquets jetés par le Flush.
+TEST_CASE("SourceThread : un seek refusé avant la première image reprend au début", "[media][source][seek]") {
+  auto audio =
+      PacketQueue::create({.max_duration_us = kMaxQueueDurationUs, .max_bytes = kMaxQueueBytes}, [] {});
+  REQUIRE(audio.has_value());
+  const auto before = [](SourceInbox& inbox) {
+    REQUIRE(inbox.try_push(Flush{.epoch = 1}));
+    REQUIRE(inbox.try_push(Command{cmd::Seek{.target_us = 3'600'000'000, .exact = true}}));
+  };
+  Running source(require_clip(seek_clip()), 4, 0, {{.track = 1, .sink = audio->get()}}, 0,
+                 kDefaultReserveBytes, {}, before);
+  const DecodedFrame first = source.pop_epoch(1);
+  CHECK(first.pts_us == 0);
+  std::vector<std::optional<std::int64_t>> trims;
+  while (auto packet = (*audio)->try_pop())
+    if (packet->epoch == 1) trims.push_back(packet->discard_before_us);
+  REQUIRE_FALSE(trims.empty());
+  for (const auto& trim : trims) CHECK(trim == std::optional<std::int64_t>{0});
 }
 
 // Seek exact loin dans un long GOP à images B : les images non référencées à plus d'une seconde de la cible
