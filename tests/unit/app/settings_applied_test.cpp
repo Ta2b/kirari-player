@@ -265,6 +265,35 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
   CHECK(live_part(off, off_wanted, false) != off);
 }
 
+// Un réglage d'un étage éteint ne recharge rien : il doit passer en direct au lieu d'être perdu (C2-03).
+TEST_CASE(
+    "Réglages d'un étage éteint : les traits naturels, la taille de la stabilisation, DistilDRBA fusionné",
+    "[app][settings]") {
+  PlaySettings base;
+  base.rife_factor = 3;
+  base.rife_auto = false;
+  base.temporal_fix = TemporalFix::Off;
+  const auto kept = [](const PlaySettings& running, const PlaySettings& wanted) {
+    const ChangeCost cost = change_between(running, wanted, true).cost;
+    CHECK(cost != ChangeCost::Reopen);
+    CHECK(cost != ChangeCost::Restart);
+    CHECK(live_part(running, wanted, true) == wanted);
+  };
+  PlaySettings no_upscale = base;
+  no_upscale.upscale = false;
+  PlaySettings lines = no_upscale;
+  lines.natural_lines = !lines.natural_lines;
+  kept(no_upscale, lines);
+  PlaySettings full = base;
+  full.temporal_fix_full = !full.temporal_fix_full;
+  kept(base, full);
+  PlaySettings rife = base;
+  rife.motion_engine = MotionEngine::Rife;
+  PlaySettings drba = rife;
+  drba.drba_fused = !drba.drba_fused;
+  kept(rife, drba);
+}
+
 // « Lisser les dessins tenus » : recharge la chaîne avec RIFE (l'étage lit cinq images en avance), passe en
 // direct sans interpolation, l'emporte sur les poses gardées, et --smooth-drawings ne s'enregistre pas.
 TEST_CASE("Réglages : « Lisser les dessins tenus » rouvre la lecture, l'option de séance ne s'écrit pas",
