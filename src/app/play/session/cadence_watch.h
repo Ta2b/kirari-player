@@ -115,6 +115,8 @@ class CadenceWatch {
   // l'interpolation était suspendue (fenêtre cachée, interface d'abord), les images qu'elle n'a pas faites ne
   // sont pas des pertes ; le relevé avance quand même.
   std::int64_t take_losses(const LossCounts& totals, bool counted = true);
+  // Les pertes de ce relevé comptent-elles ? Non pendant une suspension (quiet), ni kQuietTailUs après.
+  bool counted(bool quiet, std::int64_t now_us);
   // Un relevé du mode Rapide (active : le mode tourne), au rythme du sondage de l'écran.
   void sample(bool active, const core::FreeInfo& info, std::int64_t min_gap_us);
   // Le relevé de main : les pertes à donner au mode Rapide (LiveSettings::free_missed), puis sa cadence.
