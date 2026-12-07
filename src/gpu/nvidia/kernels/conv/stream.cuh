@@ -5,8 +5,9 @@
 // suivante se charge par cp.async pendant les mma de la courante, et les deux lignes du bord ne se relisent
 // pas.
 //
-// Les sommes sont celles de conv_kernel<Kc, CT, 3, 1, Rows, …> (nets/rife/native.cuh) à une seule tranche,
-// dans le même ordre (prise, puis pas de 16 canaux, poids du pas suivant chargés pendant les mma du courant),
+// Les sommes sont celles de conv_kernel<Kc, CT, 3, 1, Rows, …> (kernels/conv/conv.cuh) à une seule
+// tranche, dans le même ordre (prise, puis pas de 16 canaux, poids du pas suivant chargés pendant les mma du
+// courant),
 // avec le même PReLU à la lecture, le même biais arrondi en FP16 et la même fin (finish8) : la sortie est
 // celle de cette forme, au bit près. Seules changent les adresses en mémoire partagée (les lignes de
 // l'anneau) et le moment des chargements. Sur sm_75, cp_async16 lit puis écrit la mémoire partagée, et

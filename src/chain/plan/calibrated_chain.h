@@ -12,7 +12,7 @@ namespace kirari::app::play {
 // Les hauteurs de travail que la calibration essaie, de la plus légère à la plus lourde, jusqu'à celle de la
 // séquence (media/bench_clip.h : 1080p). 900p n'y est pas : un essai et un moteur de plus pour une réduction
 // de la source 1080p qu'aucun écran n'appelle. L'Auto calibré ne descend que sur ces paliers : un autre
-// construirait sous TensorRT un moteur que la calibration n'a jamais mesuré (C07-01).
+// jouerait une taille que la calibration n'a jamais mesurée (C07-01).
 inline constexpr std::array<int, 5> kCalibrationHeights{360, 480, 540, 720, 1080};
 // La cadence de la séquence de la calibration (media/bench_clip.h) : ses hauteurs tiennent à ce débit
 // d'images.
@@ -32,7 +32,7 @@ struct CalibratedChain {
 struct CalibrationHost {
   std::string gpu;
   int display_height = 0;   // 0 : inconnue, non comparée
-  bool on_cuda = false;     // SPAN et RIFE passent par TensorRT (sinon Vulkan)
+  bool on_cuda = false;     // SPAN et RIFE passent par CUDA (sinon Vulkan)
   std::string driver;       // vide : inconnu, non comparé
   double display_hz = 0.0;  // la fréquence de l'écran (C37-08) ; 0 : inconnue, non comparée
 };
@@ -44,7 +44,7 @@ enum class CalibrationUse : std::uint8_t {
   OldVersion,    // écrite par une version dont les essais ou le verdict diffèrent de ceux-ci
   OnBattery,     // mesurée sur batterie : carte bridée
   OtherMachine,  // une autre carte ou un autre écran (sa hauteur, sa fréquence)
-  OtherEngine,   // mesurée sous Vulkan et jouée sous TensorRT, ou l'inverse : ses bornes ne valent pas
+  OtherEngine,   // mesurée sous Vulkan et jouée sous CUDA, ou l'inverse : ses bornes ne valent pas
 };
 
 }  // namespace kirari::app::play

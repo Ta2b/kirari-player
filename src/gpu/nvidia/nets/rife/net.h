@@ -1,11 +1,10 @@
-// Le RIFE natif (--rife-native, docs/moteurs.md) : l'encodeur et les convolutions des blocs de RIFE
-// fusionné par les noyaux de nets/rife/native.cuh, à la place des six moteurs TensorRT. Les formats sont
-// ceux des moteurs en E/S HWC8 : l'encodeur lit les trois plans d'une image et écrit ses quatre plans
-// d'encodage, un bloc lit X_k rangé par pixel (pas 16 ou 32) et écrit Y_k par pixel au pas 56. La colle, les
-// warps et la fin restent ceux de nets/rife/kernels.h : RifeFusedEngine appelle ce réseau là où il appelait
-// TensorRT. La colle du dernier bloc (pleine résolution) et de l'avant-dernier (moitié) fait exception quand
-// la première couche du bloc sait la refaire à la volée (nets/rife/glue.cu) et que l'essai garde cette
-// variante (use_glue). En-tête sans std::expected : il est lu par nvcc en C++20.
+// Le RIFE natif (docs/moteurs.md) : l'encodeur et les convolutions des blocs de RIFE fusionné par les noyaux
+// de kernels/conv/conv.cuh. Les entrées et sorties sont rangées par pixel (HWC8) : l'encodeur lit les trois
+// plans d'une image et écrit ses quatre plans d'encodage, un bloc lit X_k rangé par pixel (pas 16 ou 32) et
+// écrit Y_k par pixel au pas 56. La colle, les warps et la fin sont ceux de nets/rife/kernels.h, que
+// RifeFusedEngine enchaîne avec ce réseau. La colle du dernier bloc (pleine résolution) et de l'avant-dernier
+// (moitié) fait exception quand la première couche du bloc sait la refaire à la volée (nets/rife/glue.cu) et
+// que l'essai garde cette variante (use_glue). En-tête sans std::expected : il est lu par nvcc en C++20.
 #pragma once
 
 #include <array>

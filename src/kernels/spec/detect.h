@@ -52,7 +52,7 @@ constexpr bool is_held(std::uint32_t worst_block, std::uint32_t threshold = kHel
 }
 
 // La mesure que le lecteur fait réellement (C50-01). Il ne compare pas les codes YUV ci-dessus mais le RGB
-// qu'il a ingéré (rgb_pair_diff.comp côté Vulkan, pair_diff côté TensorRT) :
+// qu'il a ingéré (rgb_pair_diff.comp côté Vulkan, pair_diff côté CUDA) :
 //   Y  = kr R + (1 − kr − kb) G + kb B en float, aux coefficients de la source (BT.709 en repli Vulkan) ;
 //   s  = Σ |Ya − Yb| sur un bloc 16 × 16 tronqué aux bords, réduit en float ;
 //   total = Σ des s des blocs, en double sur l'hôte ;

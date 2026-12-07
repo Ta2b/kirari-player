@@ -27,10 +27,10 @@ using Downscale = core::DownscaleFilter;
 
 // Ce qui fait les images intermédiaires : RIFE (réseau, 4.25 ou 4.22 lite, avec ou sans garder les poses),
 // DistilDRBA (kernels/spec/distil_drba.h : un RIFE à trois images entraîné à imiter DRBA, les poses gardées
-// par le réseau lui-même, une image de retard) ou GMFSS Fortuna Union seul (upscale_gmfss.cpp, TensorRT
-// seulement ; RIFE le remplace ailleurs ou sans ses graphes, pour toute la séance). Les noms de l'ancien
-// GMFSS (0.10.0) : « gmfss » se lit en RIFE, « gmfss_union » en GMFSS seul. La valeur numérique n'est
-// écrite nulle part : play.toml porte le nom.
+// par le réseau lui-même, une image de retard) ou GMFSS Fortuna Union seul (upscale_gmfss.cpp, sous CUDA
+// comme sous Vulkan ; RIFE le remplace sans ses graphes ou sur un moteur qui ne le fait pas, pour toute la
+// séance). Les noms de l'ancien GMFSS (0.10.0) : « gmfss » se lit en RIFE, « gmfss_union » en GMFSS seul. La
+// valeur numérique n'est écrite nulle part : play.toml porte le nom.
 enum class MotionEngine : std::uint8_t { Rife, DistilDrba, Apple, Gmfss };
 inline constexpr int kMotionEngineCount = 4;
 // Apple n'est conservé que pour relire les anciens play.toml (interp_retired.h).
@@ -182,10 +182,10 @@ struct ChainSettings {
   // panoramique de moins d'un pixel par image la copie 720p fait coller le milieu de 4.25 lite à la source et
   // le panoramique ondule (docs/interpolation.md). Recharge la chaîne.
   bool motion_720p = false;
-  // RIFE fusionné (kernels/spec/rife_fused.h) : le réseau coupé en six petits moteurs TensorRT reliés par des
-  // noyaux CUDA, à la place du moteur RIFE entier (2,2 ms au lieu de 6,5 ms par passe à 768×1280 sur une RTX
-  // 4070 Ti) ; seulement sous TensorRT et pour un RIFE dont la structure est reconnue (4.25, 4.22 lite), le
-  // RIFE entier reprenant sinon, ou si un des six moteurs échoue. Recharge la chaîne.
+  // RIFE fusionné (kernels/spec/rife_fused.h) : le réseau coupé en petits morceaux reliés par des noyaux de
+  // colle, à la place du réseau entier. Ne décide que sous Vulkan (fused_choice.h), pour un RIFE dont la
+  // structure est reconnue (4.25, 4.22 lite), le RIFE entier reprenant sinon ou sur un échec ; sous CUDA,
+  // RIFE est toujours natif et le réglage sans effet (live/chain_rife.cpp). Recharge la chaîne.
   bool rife_fused = true;
   // Le warp final de l'interpolation en Catmull-Rom (kernels::RifeWarp : 4 × 4 points, a = −0,5) au lieu du
   // bilinéaire du réseau : des traits fins plus nets dans les images intermédiaires, pour un peu plus de
@@ -198,11 +198,11 @@ struct ChainSettings {
   // lents (docs/interpolation.md, « Mouvement d'ensemble »). RIFE seulement, hors garder les poses. Éteint
   // par défaut ; recharge la chaîne.
   bool pan_lock = false;
-  // DistilDRBA fusionné (kernels/spec/drba_fused.h) : le réseau coupé en quatre petits moteurs TensorRT
-  // reliés par des noyaux CUDA, à la place du moteur DistilDRBA entier (0,92 ms au lieu de 2,10 ms par passe
-  // à 1088×1920 sur une RTX 4070 Ti) ; seulement sous TensorRT, au cran Équilibre et pour un DistilDRBA v2
-  // lite dont la structure est reconnue, le moteur entier reprenant sinon, ou si un des quatre moteurs
-  // échoue. Recharge la chaîne.
+  // DistilDRBA fusionné (kernels/spec/drba_fused.h) : le réseau coupé en quatre morceaux reliés par des
+  // noyaux de colle, à la place du réseau entier. Ne décide que sous Vulkan (fused_choice.h), pour un
+  // DistilDRBA v2 lite dont la structure est reconnue, le réseau entier reprenant sinon ou sur un échec ;
+  // sous CUDA, DistilDRBA est toujours natif et le réglage sans effet (live/chain_setup.cpp). Recharge la
+  // chaîne.
   bool drba_fused = true;
   // Les crans de précision (precision.h). SPAN : Qualité prend le SPAN natif à sommes f32 (span_variants.h),
   // Équilibre le FP16 tel que livré. Recharge la chaîne.
