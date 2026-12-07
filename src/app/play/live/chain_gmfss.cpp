@@ -51,8 +51,7 @@ MotionSize gmfss_motion_size(const PlaySettings& settings, WorkSize work, int fu
 
 std::expected<void, Refusal> select_gmfss_manifests(GmfssModels& models, int height, int width,
                                                     MotionSize motion = {}) {
-  if (auto pair =
-          onnx::derive_gmfss_pair(models.pair, models.pair, height, width, motion.height, motion.width))
+  if (auto pair = onnx::derive_gmfss_pair(models.pair, height, width, motion.height, motion.width))
     models.pair = std::move(*pair);
   else
     return std::unexpected(std::move(pair.error()));
