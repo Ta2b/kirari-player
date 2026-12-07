@@ -30,6 +30,7 @@
 #include "net_rig.h"
 #include "spirv_shared.h"
 #include "test_models.h"
+#include "worse.h"
 
 using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
@@ -257,10 +258,10 @@ TEST_CASE("Réseau : poids transformés de cN_wino contre la Conv directe", "[vk
           }
           const double y_top = m[0] + m[1] + m[2];
           const double y_bottom = m[1] - m[2] - m[3];
-          worst = std::max(worst, std::abs(y_top - direct_conv(w.value.f, image, static_cast<int>(c), kH, kW,
-                                                               static_cast<int>(o), y0, x)));
-          worst = std::max(worst, std::abs(y_bottom - direct_conv(w.value.f, image, static_cast<int>(c), kH,
-                                                                  kW, static_cast<int>(o), y0 + 1, x)));
+          worst = worse(worst, std::abs(y_top - direct_conv(w.value.f, image, static_cast<int>(c), kH, kW,
+                                                            static_cast<int>(o), y0, x)));
+          worst = worse(worst, std::abs(y_bottom - direct_conv(w.value.f, image, static_cast<int>(c), kH, kW,
+                                                               static_cast<int>(o), y0 + 1, x)));
         }
       }
     }
