@@ -11,10 +11,12 @@
 #include <format>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <stop_token>
 #include <system_error>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -73,6 +75,24 @@ std::string take_forwarded_activation() {
   return std::exchange(g_activation, {});
 }
 
+namespace {
+
+// Les dépôts transmis encore dans la file de SDL, au plus `held` ; `held` si la file en contient trop pour
+// les compter (rien ne sera alors libéré).
+std::size_t forwarded_in_queue(std::size_t held) {
+  if (held == 0) return 0;
+  std::vector<SDL_Event> queued(held + 256);
+  const int got = SDL_PeepEvents(queued.data(), static_cast<int>(queued.size()), SDL_PEEKEVENT,
+                                 SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_FILE);
+  if (got < 0 || static_cast<std::size_t>(got) == queued.size()) return held;
+  const auto ours =
+      std::ranges::count_if(std::span(queued).first(static_cast<std::size_t>(got)),
+                            [](const SDL_Event& e) { return e.drop.source == kForwardedDrop.data(); });
+  return std::min(held, static_cast<std::size_t>(ours));
+}
+
+}  // namespace
+
 // Les fichiers reçus vont dans la file de SDL comme un glisser-déposer ; SDL garde le pointeur jusqu'à la
 // lecture de l'événement, les textes restent donc ici (quelques chemins par session).
 bool push_forwarded_files(const std::vector<std::string>& files, std::string_view activation_token) {
@@ -86,12 +106,14 @@ bool push_forwarded_files(const std::vector<std::string>& files, std::string_vie
   // Sans fichier (l'icône relancée), un dépôt vide : la fenêtre passe devant, rien ne s'ouvre.
   const std::vector<std::string> dropped = files.empty() ? std::vector<std::string>{std::string()} : files;
   bool all = true;
-  // Les 64 derniers des messages d'avant seulement (C33-06) : SDL a lu les plus anciens depuis longtemps. Le
-  // message en cours reste entier, même au-delà de 64 fichiers (une saison par « Ouvrir avec ») : SDL ne
-  // copie pas la chaîne, et ses événements ne sont pas encore lus. deque ne déplace pas les autres éléments
+  // SDL ne copie pas la chaîne : un texte dont l'événement attend encore dans la file reste gardé, quel que
+  // soit le nombre de messages arrivés avant la lecture (une saison par « Ouvrir avec », deux lancements
+  // pendant une attente pompée). La file est dans l'ordre : ces textes-là sont les derniers poussés. Au-delà,
+  // 64 de marge pour un événement tiré mais pas encore lu (C33-06). deque ne déplace pas les autres éléments
   // en retirant le premier, leurs pointeurs restent bons.
   constexpr std::size_t kHeldFiles = 64;
-  while (!held.empty() && held.size() + dropped.size() > kHeldFiles) held.pop_front();
+  const std::size_t queued = forwarded_in_queue(held.size());
+  while (held.size() > queued + kHeldFiles) held.pop_front();
   for (const std::string& file : dropped) {
     held.push_back(file);
     SDL_Event drop{};

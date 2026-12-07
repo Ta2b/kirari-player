@@ -418,4 +418,15 @@ TEST_CASE("le tracé naturel : AnimeJaNai tel qu'entraîné à la place de Sharp
   CHECK(quality.model == kSpanCatalogue[0]);  // Balanced
   CHECK(quality.work_height == applied(Preset::Auto, Tier::Quality, 2160, 60.0).work_height);
   CHECK(applied(Preset::Auto, Tier::Quality, 2160, 60.0).model == kQualitySpanModel);  // Sharp1 par défaut
+  // Auto calibré : la Sharp1 mesurée cède aussi la place à sa variante naturelle, à la même hauteur.
+  const Machine calibrated{
+      .tier = Tier::Quality,
+      .display_height = 2160,
+      .display_hz = 60.0,
+      .calibrated = CalibratedChain{
+          .span = true, .rife = false, .height = 1080, .span_model = std::string(kQualitySpanModel)}};
+  const ChainSettings natural = apply_preset(s, calibrated, k1080p24);
+  CHECK(natural.model == kSpanCatalogue[0]);
+  CHECK(natural.work_height == apply_preset(with(Preset::Auto), calibrated, k1080p24).work_height);
+  CHECK(apply_preset(with(Preset::Auto), calibrated, k1080p24).model == kQualitySpanModel);
 }
