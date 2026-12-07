@@ -438,8 +438,12 @@ inline constexpr std::uint64_t kStdLibrary = 0;
 // Empreinte de tout ce qui traverse la frontière. kBackendAbi date le contrat ; l'empreinte
 // trahit ce que kBackendAbi laisse passer : une bibliothèque construite contre d'autres
 // en-têtes sans changement de version, ou avec une autre bibliothèque standard.
-// KIRARI_BOUNDARY_HASH : le texte des en-têtes de la frontière (cmake/BoundaryHash.cmake), posé par
-// kirari::gpu. Il voit ce que les tailles ne voient pas : l'ordre des virtuelles, une signature changée.
+// KIRARI_BOUNDARY_HASH : le texte des en-têtes de la frontière (cmake/BoundaryHash.cmake), dans l'en-tête que
+// la configuration écrit pour kirari::gpu. Il voit ce que les tailles ne voient pas : l'ordre des virtuelles,
+// une signature changée. Un outil hors du lecteur peut le poser lui-même.
+#if !defined(KIRARI_BOUNDARY_HASH) && __has_include("gpu/boundary_hash.h")
+#include "gpu/boundary_hash.h"
+#endif
 #ifndef KIRARI_BOUNDARY_HASH
 #error "KIRARI_BOUNDARY_HASH manque : lier kirari::gpu"
 #endif

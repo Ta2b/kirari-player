@@ -13,7 +13,11 @@ include(BoundaryHash)
 list(TRANSFORM KIRARI_BOUNDARY_HEADERS PREPEND "${PROJECT_SOURCE_DIR}/" OUTPUT_VARIABLE kirari_boundary_files)
 kirari_boundary_hash(kirari_boundary ${kirari_boundary_files})
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${kirari_boundary_files})
-target_compile_definitions(kirari_gpu INTERFACE KIRARI_BOUNDARY_HASH=0x${kirari_boundary}ULL)
+# Écrite dans un en-tête que seul gpu/backend.h lit, réécrit seulement s'il change : posée en définition sur
+# kirari::gpu, elle changeait la ligne de commande des 543 unités qui le lient, à chaque retouche de la frontière.
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/gpu/boundary_hash.h"
+     CONTENT "// Écrit par src/gpu/CMakeLists.txt : l'empreinte de la frontière (cmake/BoundaryHash.cmake).\n#pragma once\n#define KIRARI_BOUNDARY_HASH 0x${kirari_boundary}ULL\n")
+target_include_directories(kirari_gpu INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 # Socle de calcul Vulkan (vk_compute), sous vulkan/compute.
 add_subdirectory(vulkan)
