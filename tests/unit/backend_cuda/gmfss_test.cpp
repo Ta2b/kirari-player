@@ -1,4 +1,4 @@
-// GMFSS Fortuna Union par le backend TensorRT (gpu/kernel_ops.h) contre kernels/ref : l'entrée de la paire et
+// GMFSS Fortuna Union par le backend CUDA (gpu/kernel_ops.h) contre kernels/ref : l'entrée de la paire et
 // le softmax splatting par additions atomiques CUDA, sur sa grille avec couverture, et la composition à la
 // taille de travail. Sans GPU NVIDIA, le test se SKIP.
 #include "kernels/ref/gmfss.h"
@@ -144,8 +144,7 @@ TEST_CASE("GMFSS : normalisation des splats directement dans les canaux par pixe
   }
 }
 
-TEST_CASE("Backend TensorRT : un grand splat conserve ses plans et sa couverture",
-          "[backend_cuda][cuda][gmfss]") {
+TEST_CASE("Backend CUDA : un grand splat conserve ses plans", "[backend_cuda][cuda][gmfss]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -161,7 +160,7 @@ TEST_CASE("Backend TensorRT : un grand splat conserve ses plans et sa couverture
   };
   auto source = alloc(kChannels);
   auto motion = alloc(k::kGmfssMotionChannels);
-  auto output = alloc(kChannels + 1);
+  auto output = alloc(kChannels);
   auto time = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 1, 1, 1}});
   REQUIRE(time);
   const auto tone = [](int c) { return static_cast<float>(c + 1) / 64.0F; };
@@ -176,19 +175,16 @@ TEST_CASE("Backend TensorRT : un grand splat conserve ses plans et sa couverture
     std::fill_n(flow.begin(), kPlane, 1.0F);  // une seule contribution par destination, décalée à droite
     upload(motion->tensor(), flow);
   }
-  const std::array jobs{gpu::KernelOps::SplatJob{.source = source->tensor(),
-                                                 .motion = motion->tensor(),
-                                                 .s = 1.0F,
-                                                 .out = output->tensor(),
-                                                 .coverage = true}};
+  const std::array jobs{gpu::KernelOps::SplatJob{
+      .source = source->tensor(), .motion = motion->tensor(), .s = 1.0F, .out = output->tensor()}};
   REQUIRE(loaded.backend->kernels()->soft_splat_fill(jobs, (*time)->tensor(), 0.5F));
   CHECK(download((*time)->tensor()) == std::vector<float>{0.5F});
   const auto got = download(output->tensor());
-  REQUIRE(got.size() == kPlane * (kChannels + 1));
-  for (int c = 0; c <= kChannels; ++c) {
+  REQUIRE(got.size() == kPlane * kChannels);
+  for (int c = 0; c < kChannels; ++c) {
     CAPTURE(c);
     const std::size_t base = static_cast<std::size_t>(c) * kPlane;
-    const float value = c == kChannels ? 1.0F : tone(c);
+    const float value = tone(c);
     CHECK(got[base] == 0.0F);
     CHECK(got[base + 1] == value);
     CHECK(got[base + kPlane - 1] == value);
@@ -212,7 +208,7 @@ TEST_CASE("GMFSS : un splat indexé dense réutilise les poids sans mélanger le
   auto motion = allocate(gpu::TensorType::F16, 3 * plane);
   auto a = allocate(gpu::TensorType::F16, channels * plane);
   auto b = allocate(gpu::TensorType::F16, channels * plane);
-  auto planar = allocate(gpu::TensorType::F16, (channels + 1) * plane);
+  auto planar = allocate(gpu::TensorType::F16, channels * plane);
   auto packed = allocate(gpu::TensorType::F16, 8 * plane);
   auto time = allocate(gpu::TensorType::F16, 4);
   const auto bytes = cuda::indexed_splat_bytes(width, height);
@@ -234,19 +230,16 @@ TEST_CASE("GMFSS : un splat indexé dense réutilise les poids sans mélanger le
                    .height = height,
                    .channels = channels,
                    .s = 1.F,
-                   .out = pointer(planar),
-                   .coverage = 1};
+                   .out = pointer(planar)};
   batch.jobs[1] = batch.jobs[0];
   batch.jobs[1].source = pointer(b);
   batch.jobs[1].out = pointer(packed);
-  batch.jobs[1].coverage = 0;
   batch.jobs[1].out_pitch = -16;
   batch.jobs[1].out_first = 4;
   CHECK(cuda::launch_indexed_splats(batch, pointer(scratch), bytes - 1, nullptr) == cudaErrorInvalidValue);
   REQUIRE(cuda::launch_indexed_splats(batch, pointer(scratch), bytes, nullptr) == cudaSuccess);
-  std::vector<float> expected_planar((channels + 1) * plane, 0.F), expected_packed(8 * plane, -4.F);
+  std::vector<float> expected_planar(channels * plane, 0.F), expected_packed(8 * plane, -4.F);
   for (std::size_t c = 0; c < channels; ++c) expected_planar[c * plane + center] = 0.125F;
-  expected_planar[channels * plane + center] = 1.F;
   for (std::size_t px = 0; px < plane; ++px) {
     for (std::size_t c = 4; c < 8; ++c) expected_packed[px * 8 + c] = px == center ? 0.5F : 0.F;
   }
@@ -255,7 +248,7 @@ TEST_CASE("GMFSS : un splat indexé dense réutilise les poids sans mélanger le
   CHECK(download(time->tensor()) == std::vector<float>(4, 0.25F));
 }
 
-TEST_CASE("Backend TensorRT : les splats d'un instant en un passage, l'instant rempli",
+TEST_CASE("Backend CUDA : les splats d'un instant en un passage, l'instant rempli",
           "[backend_cuda][cuda][gmfss][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
@@ -341,7 +334,7 @@ TEST_CASE("Backend TensorRT : les splats d'un instant en un passage, l'instant r
   }
 }
 
-TEST_CASE("Backend TensorRT : l'entrée de la paire de GMFSS, a puis b dans leur fenêtre, bords recopiés",
+TEST_CASE("Backend CUDA : l'entrée de la paire de GMFSS, a puis b dans leur fenêtre, bords recopiés",
           "[backend_cuda][cuda][gmfss]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
@@ -380,161 +373,4 @@ TEST_CASE("Backend TensorRT : l'entrée de la paire de GMFSS, a puis b dans leur
   const auto odd = ops.gmfss_frames((*a)->tensor(), (*frames)->tensor(), (*frames)->tensor());
   REQUIRE_FALSE(odd);
   CHECK(odd.error().code == RefusalCode::ShapeInvalid);
-}
-
-TEST_CASE("Backend TensorRT : GMFSS, splat sur la grille du mouvement et composition à la taille de travail",
-          "[backend_cuda][cuda][gmfss][parite]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  const bool pull = GENERATE(false, true);  // le splat poussé, puis tiré (spec MotionGrid)
-  CAPTURE(pull);
-  Loaded loaded;
-  REQUIRE(loaded.backend != nullptr);
-  gpu::KernelOps& ops = *loaded.backend->kernels();
-  auto alloc = [&](int channels, int w, int h) {
-    auto t = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, channels, h, w}});
-    REQUIRE(t);
-    return std::move(*t);
-  };
-  // Le mouvement sur 24 × 16 (le niveau 1 de plans remplis 48 × 32), l'image de RIFE 40 × 24 dans la
-  // fenêtre (4, 4), celle de travail 60 × 36 (×1,5).
-  constexpr int kMw = 24;
-  constexpr int kMh = 16;
-  constexpr int kRw = 40;
-  constexpr int kRh = 24;
-  constexpr int kOw = 60;
-  constexpr int kOh = 36;
-  const k::Window window{.x = 4, .y = 4, .width = kRw, .height = kRh};
-  const k::MotionGrid low_grid{.scale = 2.0F, .x = 2.0F, .y = 2.0F};
-  const k::MotionGrid high_grid{.scale = 2.0F * kOw / kRw, .x = 2.0F, .y = 2.0F};
-  std::vector<std::unique_ptr<gpu::TensorBuffer>> keep;
-  std::vector<gpu::KernelOps::SplatJob> jobs;
-  std::array<k::ref::Splatted, 4> want;  // haut a, haut b, bas a, bas b
-  for (int side = 0; side < 2; ++side) {
-    const std::vector<k::PlaneF> flow = planes(2, 40 + side, -3.0F, 3.0F, kMw, kMh);
-    const std::vector<k::PlaneF> metric = planes(1, 50 + side, -4.0F, 4.0F, kMw, kMh);
-    const k::ref::SplatMotion motion{{flow[0], flow[1], metric[0]}};
-    keep.push_back(alloc(3, kMw, kMh));
-    upload(keep.back()->tensor(), flat({flow[0], flow[1], metric[0]}));
-    const gpu::Tensor motion_tensor = keep.back()->tensor();
-    const float s = k::gmfss_side_time(side, 0.5F);
-    for (const bool high : {true, false}) {
-      const int w = high ? kOw : kRw;
-      const int h = high ? kOh : kRh;
-      const std::vector<k::PlaneF> source = planes(3, 60 + side + (high ? 2 : 0), 0.0F, 1.0F, w, h);
-      const k::MotionGrid grid = high ? high_grid : low_grid;
-      auto expected = pull ? k::ref::soft_pull_at(source, motion, s, grid)
-                           : k::ref::soft_splat_at(source, motion, s, grid);
-      REQUIRE(expected);
-      want[static_cast<std::size_t>((high ? 0 : 2) + side)] = std::move(*expected);
-      keep.push_back(alloc(3, w, h));
-      upload(keep.back()->tensor(), flat(source));
-      const gpu::Tensor source_tensor = keep.back()->tensor();
-      keep.push_back(alloc(4, w, h));
-      jobs.push_back({.source = source_tensor,
-                      .motion = motion_tensor,
-                      .s = s,
-                      .out = keep.back()->tensor(),
-                      .grid = grid,
-                      .coverage = true,
-                      .pull = pull});
-    }
-  }
-  REQUIRE(ops.soft_splat_fill(jobs, gpu::Tensor{}, 0.5F));
-  // Ordre des travaux : côté a haut, a bas, b haut, b bas.
-  const std::array<std::size_t, 4> order{0, 2, 1, 3};
-  for (std::size_t j = 0; j < jobs.size(); ++j) {
-    CAPTURE(j);
-    const k::ref::Splatted& expected = want[order[j]];
-    std::vector<k::PlaneF> all = expected.planes;
-    all.push_back(expected.coverage);
-    // Le mouvement lu en FP32 sur la carte comme dans la référence ; une contribution qui tombe au bord d'un
-    // pixel peut changer de voisin à l'arrondi près : la tolérance des splats, sur la moyenne.
-    const std::vector<float> got = download(jobs[j].out);
-    CHECK(worst_of(got, flat(all)) <= 0.05F);
-  }
-  const std::vector<k::PlaneF> fusion = planes(3, 70, 0.0F, 1.0F, 48, 32);
-  auto fusion_tensor = alloc(3, 48, 32);
-  upload(fusion_tensor->tensor(), flat(fusion));
-  auto out = alloc(3, kOw, kOh);
-  // Les sorties de la carte, relues, composées par la référence : la composition seule est jugée.
-  const auto read_back = [&](std::size_t j, int w, int h) {
-    const std::vector<float> data = download(jobs[j].out);
-    k::ref::Splatted s{.planes = std::vector<k::PlaneF>(3, k::PlaneF(w, h)), .coverage = k::PlaneF(w, h)};
-    const std::size_t plane = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
-    for (std::size_t c = 0; c < 4; ++c) {
-      k::PlaneF& into = c < 3 ? s.planes[c] : s.coverage;
-      std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(c * plane), plane, into.data.begin());
-    }
-    return s;
-  };
-  const auto composed =
-      k::ref::gmfss_compose(read_back(0, kOw, kOh), read_back(2, kOw, kOh), read_back(1, kRw, kRh),
-                            read_back(3, kRw, kRh), fusion, window, 0.5F);
-  REQUIRE(composed);
-  REQUIRE(ops.gmfss_compose({.high_a = jobs[0].out,
-                             .high_b = jobs[2].out,
-                             .low_a = jobs[1].out,
-                             .low_b = jobs[3].out,
-                             .fusion = fusion_tensor->tensor(),
-                             .window = window,
-                             .t = 0.5F,
-                             .out = out->tensor()}));
-  CHECK(worst_of(download(out->tensor()), flat(*composed)) <= k::tolerance::kRgbF16);
-  check_node("gmfss.composition", download(out->tensor()), flat(*composed), kGmfssNmse);
-  // Une fenêtre qui sort de la fusion : refus.
-  const auto outside = ops.gmfss_compose({.high_a = jobs[0].out,
-                                          .high_b = jobs[2].out,
-                                          .low_a = jobs[1].out,
-                                          .low_b = jobs[3].out,
-                                          .fusion = fusion_tensor->tensor(),
-                                          .window = {.x = 10, .y = 10, .width = kRw, .height = kRh},
-                                          .t = 0.5F,
-                                          .out = out->tensor()});
-  REQUIRE_FALSE(outside);
-  CHECK(outside.error().code == RefusalCode::ShapeInvalid);
-}
-
-TEST_CASE("Backend TensorRT : GMFSS, le décor fixe de la clé repris des sources, comme la référence",
-          "[backend_cuda][cuda][gmfss][parite]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  Loaded loaded;
-  REQUIRE(loaded.backend != nullptr);
-  gpu::KernelOps& ops = *loaded.backend->kernels();
-  constexpr int w = 40;
-  constexpr int h = 24;
-  // a et b égaux sur la moitié gauche, différents à droite : les deux côtés du masque et sa pente.
-  const std::vector<k::PlaneF> pa = planes(3, 61, 0.2F, 0.8F, w, h);
-  std::vector<k::PlaneF> pb = pa;
-  const std::vector<k::PlaneF> noise = planes(3, 62, -0.05F, 0.05F, w, h);
-  for (std::size_t c = 0; c < 3; ++c) {
-    for (int y = 0; y < h; ++y) {
-      for (int x = w / 2; x < w; ++x) pb[c].at(x, y) += noise[c].at(x, y);
-    }
-  }
-  const std::vector<k::PlaneF> pk = planes(3, 63, 0.0F, 1.0F, w, h);
-  auto a = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, h, w}});
-  auto b = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, h, w}});
-  auto key = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, h, w}});
-  REQUIRE((a && b && key));
-  upload((*a)->tensor(), flat(pa));
-  upload((*b)->tensor(), flat(pb));
-  upload((*key)->tensor(), flat(pk));
-  // La référence sur les valeurs FP16 téléversées.
-  const auto as_planes = [&](const gpu::Tensor& t) {
-    const std::vector<float> values = download(t);
-    std::vector<k::PlaneF> out(3, k::PlaneF(w, h));
-    for (std::size_t c = 0; c < 3; ++c)
-      std::copy_n(values.begin() + static_cast<std::ptrdiff_t>(c * w * h), w * h, out[c].data.begin());
-    return out;
-  };
-  const auto want = k::ref::gmfss_still(as_planes((*key)->tensor()), as_planes((*a)->tensor()),
-                                        as_planes((*b)->tensor()), 0.3F);
-  REQUIRE(want);
-  REQUIRE(ops.gmfss_still({.key = (*key)->tensor(), .a = (*a)->tensor(), .b = (*b)->tensor(), .t = 0.3F}));
-  CHECK(worst_of(download((*key)->tensor()), flat(*want)) <= k::tolerance::kRgbF16);
-  check_node("gmfss.decor", download((*key)->tensor()), flat(*want), kGmfssNmse);
-  const auto odd =
-      ops.gmfss_still({.key = (*key)->tensor(), .a = (*a)->tensor(), .b = (*b)->tensor(), .t = 2.0F});
-  REQUIRE_FALSE(odd);
-  CHECK(odd.error().code == RefusalCode::FieldOutOfRange);
 }

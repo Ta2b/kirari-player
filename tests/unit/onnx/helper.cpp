@@ -5,7 +5,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -63,12 +62,6 @@ int direct(std::string_view mode, const std::vector<std::string>& args) {
   if (mode == "args") {
     for (const std::string& arg : args) say("[" + arg + "]");
     return 0;
-  }
-  if (mode == "file-size") {
-    std::ofstream file(args.at(0), std::ios::binary);
-    file << std::string(8192, 'x');
-    file.flush();
-    return file ? 0 : 1;
   }
   if (mode == "hold-lock") return hold_lock(args);
   return 64;

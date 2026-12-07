@@ -8,7 +8,7 @@
 using namespace kirari::onnx;
 using kirari::RefusalCode;
 
-TEST_CASE("scan_onnx : entrées, types, dimensions et GridSample", "[onnx][onnx]") {
+TEST_CASE("scan_onnx : entrées, types et dimensions, initialiseurs exclus", "[onnx][onnx]") {
   const std::string model =
       test::onnx({.inputs = {{.name = "input", .elem_type = 10, .dims = {1, 11, -1, -1}}},
                   .ops = {"Conv", "GridSample", "Add", "GridSample"},
@@ -19,32 +19,14 @@ TEST_CASE("scan_onnx : entrées, types, dimensions et GridSample", "[onnx][onnx]
   CHECK(summary->inputs[0].name == "input");
   CHECK(summary->inputs[0].elem_type == static_cast<int>(OnnxType::Float16));
   CHECK(summary->inputs[0].dims == std::vector<std::int64_t>{1, 11, -1, -1});
-  CHECK_FALSE(summary->inputs[0].is_static());
-  CHECK(summary->grid_samples == 2);
-  CHECK(summary->nodes == 4);
-  CHECK(summary->external_locations.empty());
 }
 
-TEST_CASE("scan_onnx : une entrée entièrement fixée est statique", "[onnx][onnx]") {
+TEST_CASE("scan_onnx : une entrée entièrement fixée garde ses dimensions", "[onnx][onnx]") {
   const std::string model = test::onnx({.inputs = {{.elem_type = 1, .dims = {1, 3, 720, 1280}}}});
   const auto summary = scan_onnx(test::as_bytes(model));
   REQUIRE(summary);
-  CHECK(summary->inputs[0].is_static());
+  CHECK(summary->inputs[0].dims == std::vector<std::int64_t>{1, 3, 720, 1280});
   CHECK(summary->inputs[0].elem_type == static_cast<int>(OnnxType::Float));
-}
-
-TEST_CASE("onnx_declared_outputs : sorties ordonnées et dimensions déclarées", "[onnx][onnx]") {
-  const std::string graph =
-      test::field(12, test::value_info({.name = "flow", .elem_type = 10, .dims = {1, 4, -1, -1}})) +
-      test::field(12, test::value_info({.name = "mask", .elem_type = 10, .dims = {1, 1, 720, 1280}}));
-  const auto outputs = onnx_declared_outputs(test::as_bytes(test::field(7, graph)));
-  REQUIRE(outputs);
-  REQUIRE(outputs->size() == 2);
-  CHECK((*outputs)[0].name == "flow");
-  CHECK((*outputs)[0].elem_type == static_cast<int>(OnnxType::Float16));
-  CHECK((*outputs)[0].dims == std::vector<std::int64_t>{1, 4, -1, -1});
-  CHECK((*outputs)[1].name == "mask");
-  CHECK((*outputs)[1].is_static());
 }
 
 TEST_CASE("onnx_external_locations : triés, dédoublonnés", "[onnx][onnx]") {

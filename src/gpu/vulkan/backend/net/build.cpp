@@ -94,8 +94,8 @@ void restore_rife_interface(lower::Graph& graph) {
 }
 
 // ArtCNN (tools/upscale/wrap_luma_rgb.py) : interfaces FP16, calcul en FP32 dans le fichier (le réseau
-// d'Artoriuz est en FP32). Comme TensorRT (--fp16), le moteur le calcule en FP16 : en FP32, ni float16 ni
-// matrices coopératives, 18,8 ms par 3 × 3 en 1080p sur une RTX 4070 Ti.
+// d'Artoriuz est en FP32). Le moteur le calcule en FP16 : en FP32, ni float16 ni matrices coopératives,
+// 18,8 ms par 3 × 3 en 1080p sur une RTX 4070 Ti.
 bool artcnn_half(const lower::Graph& graph, const std::string& model_id, bool fp16) {
   const auto half = [&](lower::TensorId id) { return graph.tensors[id].type == lower::DataType::F16; };
   return fp16 && model_id.contains("ArtCNN") && !graph.inputs.empty() &&

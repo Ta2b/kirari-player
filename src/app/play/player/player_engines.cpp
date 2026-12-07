@@ -42,7 +42,6 @@
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/rife.h"
 #include "onnx/drba_split.h"
-#include "onnx/identity.h"
 #include "onnx/rife_split.h"
 #include "onnx/sha256.h"
 #include "onnx/utf8.h"
@@ -307,14 +306,14 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
     label.expected_known = true;
   }
   LoopWake ready{.event = loop_wake_event()};  // B08-03 : le résultat réveille l'attente ; vit après build
-  auto build = EngineBuild::start(EngineRequest{
-      .library = p.library,
-      .init = init,
-      .model = {.id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha256, .tuned = label.tuned},
-      .shapes = {.min = loosened(shape, label.loose_width), .opt = shape, .max = shape},
-      .builder = p.builder,
-      .wake = &LoopWake::push,
-      .wake_context = &ready});
+  auto build = EngineBuild::start(
+      EngineRequest{.library = p.library,
+                    .init = init,
+                    .model = {.id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha256},
+                    .shapes = {.min = loosened(shape, label.loose_width), .opt = shape, .max = shape},
+                    .builder = p.builder,
+                    .wake = &LoopWake::push,
+                    .wake_context = &ready});
   if (!build) return std::unexpected(std::move(build.error()));
   note_crash_stage(std::format("construction du moteur {} ({})", label.name, label.backend));
   std::optional<double> built_s;
@@ -434,7 +433,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
     DrbaFusedUse* fused, bool* motion, bool image_elsewhere) {
   std::optional<DrbaModel> found = find_distil_drba(dirs, drba_half_flow(work_height));
   note_drba_fallback(found, work_height);
-  if ((init.trials & gpu::kRifeCudaDirect) != 0 && backend.capabilities().name == "cuda")
+  if (backend.capabilities().name == "cuda")
     return prepare_distil_cuda(p, init, backend, found, work_width, work_height, align, fused);
   if (!found) {
     std::string tried;
@@ -555,7 +554,7 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
           .cache_dir = p.paths.engines,
           .log = backend_log(),
           .profile_dispatches = p.options.profile_dispatches,
-          .trials = warp_trials(settings, order_factor, reference_card) | gpu::kRifeCudaDirect |
+          .trials = warp_trials(settings, order_factor, reference_card) |
                     (p.options.gmfss_feature_reuse ? gpu::kTrialGmfssFeatureReuse : 0U) |
                     (reference_card ? gpu::kTrialGmfssDirectSplats : 0U) |
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |

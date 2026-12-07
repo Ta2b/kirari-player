@@ -22,7 +22,6 @@
 
 #include <cstdint>
 #include <cuda_fp16.h>
-#include <cuda_fp8.h>
 #include <cuda_runtime_api.h>
 #include <type_traits>
 #include <vector>
@@ -58,14 +57,12 @@ struct Params {
   // Lignes [y0, y1) de la sortie que le lancement calcule (bandes, docs/moteurs.md) ; y1 = 0 : toutes.
   // La grille couvre ces lignes seulement ; les lectures prennent toute l'image (halo hors de la bande).
   int y0 = 0, y1 = 0;
-  // Pas d'un pixel des sources et de out en demi-flottants ; 0 : Cin et Cout. Le FP8 lit et écrit les
-  // tranches de sa concaténation (pas 4·C).
+  // Pas d'un pixel des sources et de out en demi-flottants ; 0 : Cin et Cout.
   int in_ld = 0, out_ld = 0;
-  // Sortie E4M3 de plus (NHWC, pas Cout octets), à l'échelle inv_s8 : l'entrée du premier bloc FP8.
-  std::uint8_t* out8 = nullptr;
-  float inv_s8 = 1.F;
-  // Sommes f16 seulement : le mot de débordement du FP8 (KP::overflow, mémoire de l'hôte projetée), mis à 1
-  // quand une somme a débordé ; nul : rien n'est noté (la somme est bornée de même, sums).
+  // Sommes f16 : mot mis à 1 quand une somme a débordé (bornée de même, sums) ; nul : rien n'est noté.
+  // Aucun appelant ne le pose depuis le retrait du FP8, mais sans cette écriture ptxas 13.5 choisit
+  // 80 registres et déborde de 12 octets sur sm_120 (conv_1, poids partagés) : le retirer demande une
+  // mesure sur RTX 50. Gardé, le code machine reste celui d'avant sur les quatre architectures.
   int* overflow = nullptr;
   RingSurface surface{};  // kPixel : emplacement de l'anneau, object 0 : aucun
   int surf_w = 0, surf_h = 0;
@@ -224,7 +221,7 @@ __device__ __forceinline__ __half2 to_half2(float lo, float hi) {
 }
 
 // Deux sommes de l'accumulateur (ligne g ou g + 8, pair). En f16, une somme débordée, infinie ou NaN (un
-// débordement des deux signes), est bornée comme acc_value du FP8 : ±65504, NaN à 0 ; hit le note.
+// débordement des deux signes), est bornée à ±65504, NaN à 0 ; hit le note.
 template <Acc A>
 __device__ __forceinline__ float2 sums(const Frag<A>& frag, int h, bool& hit) {
   float2 s = frag.pair(h);
@@ -349,7 +346,6 @@ __device__ __forceinline__ void accumulate(Frag<A> (&acc)[kMF][Cout / 8], const 
 }
 
 // La sortie NHWC (Cout canaux) de la tuile, depuis la mémoire partagée au pas Cout + 8, en lignes entières.
-// Et, si p.out8, la même en E4M3 à l'échelle p.inv_s8.
 template <int Cout, int Rows = kTH, bool Rolling = false>
 __device__ __forceinline__ void store_nhwc(const __half* o, const Params& p, int ty0, int tx0) {
   constexpr int kChunks = Cout / 8, kLdo = Cout + 8;
@@ -362,20 +358,6 @@ __device__ __forceinline__ void store_nhwc(const __half* o, const Params& p, int
     const long pixel = static_cast<long>(row) * p.fw + x;
     const uint4 v = *reinterpret_cast<const uint4*>(o + q * kLdo + c * 8);
     if (p.out != nullptr) *reinterpret_cast<uint4*>(p.out + pixel * ld + c * 8) = v;
-    if (p.out8 != nullptr) {
-      const std::uint32_t w[4] = {v.x, v.y, v.z, v.w};
-      std::uint16_t q8[4];
-#pragma unroll
-      for (int j = 0; j < 4; ++j) {
-        __half2 h;
-        *reinterpret_cast<std::uint32_t*>(&h) = w[j];
-        const float2 f = __half22float2(h);
-        q8[j] =
-            __nv_cvt_float2_to_fp8x2(make_float2(f.x * p.inv_s8, f.y * p.inv_s8), __NV_SATFINITE, __NV_E4M3);
-      }
-      *reinterpret_cast<uint2*>(p.out8 + pixel * Cout + c * 8) =
-          make_uint2(q8[0] | (std::uint32_t{q8[1]} << 16U), q8[2] | (std::uint32_t{q8[3]} << 16U));
-    }
   }
 }
 
@@ -617,18 +599,10 @@ __device__ __forceinline__ void finish(const Frag<A> (&acc)[kMF][Cout / 8], __ha
   if constexpr (M == Mode::kGate) {
     gate_tile<Cout, A, CacheV, Rolling>(acc, s, p, ty0, tx0, warp, lane, hit);
   } else {
-    if constexpr (PackedNoStatus) {
-      static_assert(A == Acc::kF16 && M == Mode::kPlain);
-      if (p.overflow == nullptr) {
-        plain<Cout, Relu, A, true>(acc, s, p.bias, warp, lane, hit);
-      } else {
-        plain<Cout, Relu, A>(acc, s, p.bias, warp, lane, hit);
-      }
-    } else {
-      plain<Cout, Relu, A>(acc, s, p.bias, warp, lane, hit);
-    }
+    if constexpr (PackedNoStatus) static_assert(A == Acc::kF16 && M == Mode::kPlain);
+    plain<Cout, Relu, A, PackedNoStatus>(acc, s, p.bias, warp, lane, hit);
   }
-  // Rare : plusieurs fils écrivent la même valeur, sans atomique (note_overflow du FP8).
+  // Rare : plusieurs fils écrivent la même valeur, sans atomique.
   if constexpr (A == Acc::kF16)
     if (hit && p.overflow != nullptr) *reinterpret_cast<volatile int*>(p.overflow) = 1;
   __syncthreads();

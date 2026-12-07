@@ -45,16 +45,14 @@ class SpanFp8Engine final : public Engine {
   // Lit le paquet, vérifie qu'il est celui de la clé (crc, B02-06), envoie les poids, fait passer une image
   // de zéros par les noyaux (un noyau qui ne tourne pas sur cet appareil se voit ici, au chargement, pas en
   // pleine lecture), puis prend sa zone de travail dans shared. Refus : fichier ou paquet illisible, paquet
-  // réécrit depuis la construction (GraphInvalid), taille ou appareil que les noyaux ne prennent pas,
-  // mémoire. native_edges : les bords du FP8 par les noyaux du FP16 natif. native_blocks : essaie les
-  // deux 3×3 avec ReLU du FP8 C48 ou C64, puis compare au même réseau CUTLASS avant de les retenir.
-  // vertical_winograd : essaie sur Ada les paires de lignes en 1080p du SPAN FP16 C64 à huit blocs et du
-  // des paquets officiels Performance C48, dont Sharp1 avec sa deuxième 3×3 directe. l2_discard : essai
-  // --span-l2-discard (SpanFp8Weights::l2_discard).
+  // FP8 (sans le drapeau fp16), paquet réécrit depuis la construction (GraphInvalid), taille ou appareil que
+  // les noyaux ne prennent pas, mémoire. vertical_winograd : essaie sur Ada les paires de lignes en 1080p du
+  // SPAN FP16 C64 à huit blocs et des paquets officiels Performance C48, dont Sharp1 avec sa deuxième 3×3
+  // directe. l2_discard : essai --span-l2-discard (SpanFp8Weights::l2_discard).
   static std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> load(
       const std::filesystem::path& package, std::uint32_t crc, int height, int width,
-      const std::shared_ptr<SharedActivations>& shared, bool native_edges = false, bool native_blocks = false,
-      bool vertical_winograd = false, bool sharp1_winograd = true, bool l2_discard = false);
+      const std::shared_ptr<SharedActivations>& shared, bool vertical_winograd = false,
+      bool sharp1_winograd = true, bool l2_discard = false);
   ~SpanFp8Engine() override;
   SpanFp8Engine(const SpanFp8Engine&) = delete;
   SpanFp8Engine& operator=(const SpanFp8Engine&) = delete;
@@ -76,7 +74,7 @@ class SpanFp8Engine final : public Engine {
                                             std::span<const Tensor> inputs, std::span<const Tensor> outputs,
                                             bool ring = false);
 
-  // Tuiles qui bougent (gpu::Engine, nets/span/engine.cpp) : seul le SPAN FP16 natif les calcule.
+  // Tuiles qui bougent (gpu::Engine, nets/span/engine.cpp).
   kernels::SpanTileGrid span_tile_grid() const override;
   bool next_span_tiles(std::span<const std::uint8_t> core, int shift_x, int shift_y,
                        const Tensor* previous) override;
@@ -86,8 +84,7 @@ class SpanFp8Engine final : public Engine {
   std::expected<void, Refusal> enqueue_tail(cudaStream_t stream, std::span<const Tensor> outputs,
                                             const SpanFp8Ring& ring);
 
-  // Le mot du moteur pour le journal (accumulateur, graphes ou zone compacte), une fois ;
-  // vide sinon.
+  // Le mot du moteur pour le journal (graphes ou zone compacte), une fois ; vide sinon.
   std::string take_notice() {
     if (!runtime_notice_.empty()) return std::exchange(runtime_notice_, {});
     auto notice = full_graphs_.book.take_notice();
@@ -96,16 +93,11 @@ class SpanFp8Engine final : public Engine {
   const GraphCounters& graph_counters(bool tiled = false) const {
     return (tiled ? tiled_graphs_ : full_graphs_).book.counters();
   }
-  // SPAN FP16 natif : le PSNR de la carte contre le calcul du processeur au chargement (span_fp8_check.h) ;
-  // vide pour un paquet FP8, ou une image trop petite pour en juger.
+  // Le PSNR de la carte contre le calcul du processeur au chargement (span_fp8_check.h) ; vide pour une
+  // image trop petite pour en juger.
   std::optional<double> native_check_db() const { return native_check_db_; }
-  // Le paquet chargé est le SPAN FP16 natif (drapeau fp16), pas le FP8, et ses sommes : f32 avec acc32 (cran
-  // Qualité) ; native_edges : les bords du FP8 par les noyaux natifs (--span-native-edges). Pour le journal.
-  bool fp16() const { return fp16_; }
+  // Les sommes du paquet chargé : f32 avec acc32 (cran Qualité). Pour le journal.
   SpanNativeSums sums() const { return sums_; }
-  bool native_edges() const { return native_edges_; }
-  bool native_blocks() const { return native_blocks_; }
-  std::string_view native_blocks_notice() const { return native_blocks_notice_; }
   std::string_view winograd_notice() const { return winograd_notice_; }
 
  private:
@@ -114,13 +106,11 @@ class SpanFp8Engine final : public Engine {
                                                 void* workspace);
   std::expected<void, Refusal> try_direct_relu(SpanFp8Weights weights, void* workspace, int height,
                                                int width);
-  std::expected<void, Refusal> try_relu_net(SpanFp8Weights weights, void* workspace);
   std::expected<void, Refusal> validate_nets(const span_fp8::Package& package, const SpanFp8Weights& weights,
-                                             void* workspace, bool native_blocks, bool vertical_winograd);
+                                             void* workspace, bool vertical_winograd);
   std::expected<void, Refusal> place_for_load(const span_fp8::Package& package, const SpanFp8Weights& weights,
                                               const std::shared_ptr<SharedActivations>& shared,
-                                              bool native_blocks, bool vertical_winograd,
-                                              bool& allocation_refused);
+                                              bool vertical_winograd, bool& allocation_refused);
   std::expected<void, Refusal> use_zone(const std::shared_ptr<SharedActivations>& zone);
   // Le corps sur stream : rejoué, capturé ou lancé en direct selon le registre.
   std::expected<void, Refusal> body(cudaStream_t stream, const void* source, bool tiled);
@@ -158,13 +148,9 @@ class SpanFp8Engine final : public Engine {
   // Un refus ou une autre adresse dans le chemin masqué ne perturbe pas les graphes de l'image entière.
   BodyGraphs full_graphs_, tiled_graphs_;
   std::optional<double> native_check_db_;
-  bool fp16_ = false;
   enum class PerformanceFp16 : std::uint8_t { None, Standard, Sharp1 };
   PerformanceFp16 performance_fp16_ = PerformanceFp16::None;
   SpanNativeSums sums_ = SpanNativeSums::F16;
-  bool native_edges_ = false;
-  bool native_blocks_ = false;
-  std::string native_blocks_notice_;
   std::string winograd_notice_;
   std::string runtime_notice_;
 

@@ -2,8 +2,7 @@
 //
 // Repris de animejanai-inference-rtx@118c272 src/onnx_flow.cpp:14-58 (lecteur
 // protobuf) et 104-176 (aji_onnx_external_locations). Le résumé du graphe
-// (entrées, nombre de GridSample) est propre à kirari : il sert à choisir les
-// réglages de construction et à refuser une précision qui ne correspond pas.
+// (ses entrées) est propre à kirari : les découpes et les dérivés y lisent leurs noms, types et dimensions.
 #pragma once
 
 #include <cstddef>
@@ -32,14 +31,10 @@ struct OnnxInput {
   std::string name;
   std::int32_t elem_type = 0;      // OnnxType, ou un autre code ONNX
   std::vector<std::int64_t> dims;  // -1 : dimension symbolique ou absente
-  bool is_static() const;
 };
 
 struct OnnxSummary {
-  std::vector<OnnxInput> inputs;                // entrées du graphe, initialiseurs exclus
-  std::vector<std::string> external_locations;  // triés, sans doublon
-  std::size_t grid_samples = 0;                 // nœuds GridSample du graphe principal
-  std::size_t nodes = 0;                        // nœuds du graphe principal
+  std::vector<OnnxInput> inputs;  // entrées du graphe, initialiseurs exclus
 };
 
 // Emplacements de tous les poids externes (graphes imbriqués, tenseurs creux et
@@ -47,9 +42,6 @@ struct OnnxSummary {
 std::expected<std::vector<std::string>, Refusal> onnx_external_locations(std::span<const std::byte> model);
 
 std::expected<OnnxSummary, Refusal> scan_onnx(std::span<const std::byte> model);
-
-// Sorties du graphe principal, dans l'ordre des ValueInfoProto et avec les dimensions déclarées.
-std::expected<std::vector<OnnxInput>, Refusal> onnx_declared_outputs(std::span<const std::byte> model);
 
 // L'empreinte (SHA-256 du type, des dimensions et des octets) de chaque initialiseur de ce nom du graphe
 // principal. Un nom absent n'y figure pas. Sert à savoir si deux noms portent les mêmes poids (C04-05).

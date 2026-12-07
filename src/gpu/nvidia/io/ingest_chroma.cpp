@@ -1,4 +1,4 @@
-// Ingestion du backend TensorRT : les tables du suréchantillonnage de la chroma (B03-02). Mêmes poids que
+// Ingestion du backend CUDA : les tables du suréchantillonnage de la chroma (B03-02). Mêmes poids que
 // l'ingestion Vulkan et que kernels/ref/color.cpp (kernels::ref::compute_weights, décalages de
 // chroma_shift_up), copiés sur l'appareil une fois par taille, disposition, siting et filtre.
 #include <format>

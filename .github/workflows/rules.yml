@@ -63,8 +63,6 @@ jobs:
         run: tools/ci/check-utilities.sh
       - name: Mêmes dépendances sous Linux, macOS et Windows
         run: tools/ci/check-deps-versions.sh
-      - name: Copie de CUTLASS intacte
-        run: tools/deps/cutlass-copy.sh --check
       - name: Copie d'Anime4K intacte
         run: tools/deps/anime4k-copy.sh --check
       - name: Cibles de la campagne de fuzz

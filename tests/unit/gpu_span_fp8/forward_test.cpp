@@ -1,4 +1,4 @@
-// Le SPAN f32 du processeur (forward.h), juge des noyaux CUTLASS au chargement : un paquet construit pour
+// Le SPAN f32 du processeur (forward.h), juge des noyaux natifs au chargement : un paquet construit pour
 // rendre l'agrandissement au plus proche, et (test caché [.span_b5f48]) l'accord avec l'interpréteur de l'IR
 // sur le vrai b5f48.
 #include "gpu/span_fp8/forward.h"

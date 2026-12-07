@@ -1,10 +1,9 @@
-// Verrou de clé et écriture atomique (key_lock.h, cache_io.h) : la reprise de lecture s'en sert ; le verrou
+// Verrou de clé et messages du cache (key_lock.h, cache_io.h) : la reprise de lecture s'en sert ; le verrou
 // est essayé entre threads et entre processus.
 #include "onnx/key_lock.h"
 
 #include <chrono>
 #include <thread>
-#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -15,21 +14,6 @@
 using namespace kirari::onnx;
 using kirari::RefusalCode;
 using namespace std::chrono_literals;
-
-namespace {
-
-constexpr std::string_view kStagePrefix = ".aji-build-";
-
-// Un dossier de travail de ce propriétaire reste-t-il dans parent ?
-bool has_owned_stages(const test::fs::path& parent, std::string_view prefix, std::string_view owner) {
-  std::error_code error;
-  for (const auto& entry : test::fs::directory_iterator(parent, error)) {
-    if (entry.path().filename().string().starts_with(prefix) && owns_stage(entry.path(), owner)) return true;
-  }
-  return false;
-}
-
-}  // namespace
 
 TEST_CASE("KeyLock : exclusif entre deux ouvertures, rendu à la destruction", "[onnx][cache]") {
   const test::TempDir dir;
@@ -98,34 +82,6 @@ TEST_CASE("KeyLock : tenu par un autre processus", "[onnx][cache]") {
   CHECK(exit->code == 0);
   CHECK(busy_seen);
   CHECK(KeyLock::acquire(file, {}, LockWait::TryOnly));  // rendu à la mort du processus
-}
-
-TEST_CASE("Dossiers de travail : marqueur du fork, propriétaire exact", "[onnx][cache]") {
-  const test::TempDir dir;
-  auto stage = reserve_stage(dir.path(), kStagePrefix, "engine:a.engine");
-  REQUIRE(stage);
-  CHECK(test::read_file(*stage / ".aji-stage-owner") == "aji-stage-owner-v1\nengine:a.engine\n");
-  CHECK(owns_stage(*stage, "engine:a.engine"));
-  CHECK_FALSE(owns_stage(*stage, "engine:b.engine"));
-  auto other = reserve_stage(dir.path(), kStagePrefix, "engine:b.engine");
-  REQUIRE(other);
-  CHECK(has_owned_stages(dir.path(), kStagePrefix, "engine:a.engine"));
-  REQUIRE(recover_owned_stages(dir.path(), kStagePrefix, "engine:a.engine"));
-  CHECK_FALSE(test::fs::exists(*stage));
-  CHECK(test::fs::exists(*other));  // le dossier d'une autre clé reste
-}
-
-TEST_CASE("sync_file et publish_file : écrit sur disque, puis publié", "[onnx][cache]") {
-  const test::TempDir dir;
-  test::write_file(dir / "travail", "octets");
-  REQUIRE(sync_file(dir / "travail"));
-  CHECK(test::refusal(sync_file(dir / "absent")) == RefusalCode::CacheIo);
-  test::write_file(dir / "final", "ancien");
-  REQUIRE(publish_file(dir / "travail", dir / "final"));
-  CHECK(test::read_file(dir / "final") == "octets");
-  CHECK_FALSE(test::fs::exists(dir / "travail"));
-  CHECK(test::refusal(publish_file(dir / "absent", dir / "final")) == RefusalCode::CacheIo);
-  CHECK(test::read_file(dir / "final") == "octets");
 }
 
 TEST_CASE("io_message : conseil selon l'erreur", "[onnx][cache]") {

@@ -1,15 +1,12 @@
 // Noyaux du softmax splatting de GMFSS (voir nets/gmfss/kernels.h) ; référence kernels/ref/gmfss.cpp. Un lot
 // : gridDim.z est le travail, chaque bloc une tuile 16 × 16 de sa source ; les tuiles hors d'un travail plus
-// petit que le plus grand sortent aussitôt. Les lectures (mouvement sur une autre grille, splat tiré,
-// composition) passent par la bibliothèque de warp (warp.cuh) : une prise bornée par point, partagée par
-// tous les plans qu'il lit.
+// petit que le plus grand sortent aussitôt.
 #include <cstdint>
 #include <cstdlib>
 #include <cuda_fp16.h>
 #include <string_view>
 
 #include "gpu/nvidia/io/pixel_kernels.cuh"
-#include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/gmfss/kernels.h"
 #include "kernels/spec/gmfss.h"
 
@@ -109,11 +106,6 @@ struct SplatTarget {
   float z = 0.0F;
   bool active = false;
 };
-
-// La prise bilinéaire bornée au plan w × h en (x, y) (spec/warp.h : bornes en clamp, NaN donne le bord bas).
-__device__ __forceinline__ warp::Tap plane_tap(float x, float y, int w, int h) {
-  return warp::tap_at(0, 0, x, y, warp::Bounds{0, 0, w, h});
-}
 
 __device__ __forceinline__ SplatTarget splat_target(const SoftSplatParams& p, int x, int y,
                                                     std::size_t plane) {
@@ -311,26 +303,6 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) splat_all(So
   }
 }
 
-// Le mouvement lu sur sa grille (kernels::MotionGrid), écrit à la taille de la source : le splat le lit
-// ensuite pixel par pixel, comme celui de son propre niveau.
-__global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) motion_on_grid(MotionGridParams p) {
-  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  if (x >= p.width || y >= p.height) return;
-  const auto* motion = static_cast<const __half*>(p.motion);
-  const std::size_t grid =
-      static_cast<std::size_t>(p.motion_width) * static_cast<std::size_t>(p.motion_height);
-  const std::size_t plane = static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height);
-  const float u = (static_cast<float>(x) + 0.5F) / p.scale - 0.5F + p.x;
-  const float v = (static_cast<float>(y) + 0.5F) / p.scale - 0.5F + p.y;
-  auto* out = static_cast<__half*>(p.out);
-  const std::size_t i = at(x, y, p.width);
-  const warp::Tap tap = plane_tap(u, v, p.motion_width, p.motion_height);  // une prise pour les trois plans
-  out[i] = __float2half_rn(warp::bilinear(motion, tap, p.motion_width) * p.scale);
-  out[plane + i] = __float2half_rn(warp::bilinear(motion + grid, tap, p.motion_width) * p.scale);
-  out[2 * plane + i] = __float2half_rn(warp::bilinear(motion + 2 * grid, tap, p.motion_width));
-}
-
 // Deux pixels voisins par fil : sommes lues en float2 et sorties écrites en half2 quand le travail
 // le permet (pairs), un pixel puis l'autre sinon. Les blocs du premier travail remplissent aussi le
 // tenseur de l'instant (fill) quand le lot en a un, sans bloc de plus.
@@ -362,10 +334,6 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) normalize_al
       const float2 sum = *reinterpret_cast<const float2*>(p.sums + k);
       out[k / 2] = __floats2half2_rn(sum.x / total.x, sum.y / total.y);
     }
-    if (p.coverage != 0) {
-      const std::size_t k = static_cast<std::size_t>(p.channels) * plane + i;
-      out[k / 2] = __floats2half2_rn(weight.x / total.x, weight.y / total.y);
-    }
     return;
   }
   auto* out = static_cast<__half*>(p.out);
@@ -376,8 +344,6 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) normalize_al
       const std::size_t k = static_cast<std::size_t>(c) * plane + i + e;
       out[k] = __float2half_rn(p.sums[k] / total);
     }
-    if (p.coverage != 0)
-      out[static_cast<std::size_t>(p.channels) * plane + i + e] = __float2half_rn(weight / total);
   }
 }
 
@@ -457,111 +423,9 @@ __global__ void normalize_grid_c8(SoftSplatParams p) {
     *reinterpret_cast<uint2*>(out) = lo;
 }
 
-// Un fil par pixel de sortie : les deux côtés agrandis au pixel, ceux de RIFE et la fusion en bilinéaire.
-__global__ void __launch_bounds__(kPixelThreads) compose(ComposeParams p) {
-  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  if (x >= p.out_width || y >= p.out_height) return;
-  const std::size_t out_plane =
-      static_cast<std::size_t>(p.out_width) * static_cast<std::size_t>(p.out_height);
-  const std::size_t low_plane = static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height);
-  const std::size_t fusion_plane =
-      static_cast<std::size_t>(p.fusion_width) * static_cast<std::size_t>(p.fusion_height);
-  const float xw =
-      (static_cast<float>(x) + 0.5F) * static_cast<float>(p.width) / static_cast<float>(p.out_width) - 0.5F;
-  const float yw =
-      (static_cast<float>(y) + 0.5F) * static_cast<float>(p.height) / static_cast<float>(p.out_height) - 0.5F;
-  const auto* ha = static_cast<const __half*>(p.high_a);
-  const auto* hb = static_cast<const __half*>(p.high_b);
-  const auto* la = static_cast<const __half*>(p.low_a);
-  const auto* lb = static_cast<const __half*>(p.low_b);
-  const auto* fusion = static_cast<const __half*>(p.fusion);
-  const std::size_t i = at(x, y, p.out_width);
-  // Une prise pour les huit lectures de RIFE, une pour les trois de la fusion (bornée à sa fenêtre).
-  const warp::Tap rife_tap = plane_tap(xw, yw, p.width, p.height);
-  const float w0h = (1.0F - p.t) * __half2float(ha[3 * out_plane + i]);
-  const float w1h = p.t * __half2float(hb[3 * out_plane + i]);
-  const float w0l = (1.0F - p.t) * warp::bilinear(la + 3 * low_plane, rife_tap, p.width);
-  const float w1l = p.t * warp::bilinear(lb + 3 * low_plane, rife_tap, p.width);
-  const float high_total = w0h + w1h + kernels::kGmfssNormalizeEpsilon;
-  const float low_total = w0l + w1l + kernels::kGmfssNormalizeEpsilon;
-  // La fusion dans sa fenêtre : coordonnées bornées à l'image de RIFE, décalées du coin.
-  const warp::Tap fused_tap =
-      warp::tap_at(p.left, p.top, xw, yw, warp::Bounds{p.left, p.top, p.left + p.width, p.top + p.height});
-  auto* out = static_cast<__half*>(p.out);
-#pragma unroll
-  for (int c = 0; c < 3; ++c) {
-    const std::size_t oc = static_cast<std::size_t>(c) * out_plane;
-    const std::size_t lc = static_cast<std::size_t>(c) * low_plane;
-    const float high = (w0h * __half2float(ha[oc + i]) + w1h * __half2float(hb[oc + i])) / high_total;
-    const float low = (w0l * warp::bilinear(la + lc, rife_tap, p.width) +
-                       w1l * warp::bilinear(lb + lc, rife_tap, p.width)) /
-                      low_total;
-    const float fused =
-        warp::bilinear(fusion + static_cast<std::size_t>(c) * fusion_plane, fused_tap, p.fusion_width);
-    out[oc + i] = __float2half_rn(fminf(fmaxf(high + fused - low, 0.0F), 1.0F));
-  }
-}
-
-// Un fil par pixel de sortie : la source lue là d'où vient le pixel, d'après le flot poussé.
-__global__ void __launch_bounds__(kPixelThreads) pull(PullParams p) {
-  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  if (x >= p.width || y >= p.height) return;
-  const std::size_t plane = static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height);
-  const std::size_t i = at(x, y, p.width);
-  const auto* flow = static_cast<const __half*>(p.flow);
-  // Catmull-Rom de warp.cuh (spec/warp.h, RifeWarp::CatmullRom) : une prise pour tous les plans.
-  const warp::Bounds bounds{0, 0, p.width, p.height};
-  const warp::Tap tap =
-      warp::tap_at(x, y, -p.s * __half2float(flow[i]), -p.s * __half2float(flow[plane + i]), bounds);
-  const auto* source = static_cast<const __half*>(p.source);
-  auto* out = static_cast<__half*>(p.out);
-  for (int c = 0; c < p.channels; ++c) {
-    const std::size_t pc = static_cast<std::size_t>(c) * plane;
-    out[pc + i] = __float2half_rn(warp::catmull_rom(source + pc, tap, p.width, bounds));
-  }
-  if (p.coverage != 0) out[static_cast<std::size_t>(p.channels) * plane + i] = flow[2 * plane + i];
-}
-
-// Un fil par pixel : l'écart des sources sur son voisinage 3 × 3, puis la clé tirée vers leur mélange.
-__global__ void __launch_bounds__(kPixelThreads) still(StillParams p) {
-  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  if (x >= p.width || y >= p.height) return;
-  const std::size_t plane = static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height);
-  const auto* a = static_cast<const __half*>(p.a);
-  const auto* b = static_cast<const __half*>(p.b);
-  float d = 0.0F;
-  for (int dy = -1; dy <= 1; ++dy) {
-    const int sy = min(max(y + dy, 0), p.height - 1);
-    for (int dx = -1; dx <= 1; ++dx) {
-      const std::size_t j = at(min(max(x + dx, 0), p.width - 1), sy, p.width);
-#pragma unroll
-      for (int c = 0; c < 3; ++c) {
-        const std::size_t k = static_cast<std::size_t>(c) * plane + j;
-        d = fmaxf(d, fabsf(__half2float(a[k]) - __half2float(b[k])));
-      }
-    }
-  }
-  const float m = fminf(
-      fmaxf((kernels::kGmfssStillHigh - d) / (kernels::kGmfssStillHigh - kernels::kGmfssStillLow), 0.0F),
-      1.0F);
-  if (m <= 0.0F) return;  // la clé telle quelle
-  auto* key = static_cast<__half*>(p.key);
-  const std::size_t i = at(x, y, p.width);
-#pragma unroll
-  for (int c = 0; c < 3; ++c) {
-    const std::size_t k = static_cast<std::size_t>(c) * plane + i;
-    const float value = __half2float(key[k]);
-    const float source = (1.0F - p.t) * __half2float(a[k]) + p.t * __half2float(b[k]);
-    key[k] = __float2half_rn(fminf(fmaxf(value + m * (source - value), 0.0F), 1.0F));
-  }
-}
-
 bool valid_splat_output(const SoftSplatParams& p) {
   if (p.out_pitch == 0) return true;
-  if (p.channels < 4 || p.channels % 4 != 0 || p.coverage != 0) return false;
+  if (p.channels < 4 || p.channels % 4 != 0) return false;
   const auto address = reinterpret_cast<std::uintptr_t>(p.out);
   if (p.out_pitch > 0)
     return p.out_pitch % 4 == 0 && p.out_pitch >= p.channels && address % alignof(uint2) == 0;
@@ -641,47 +505,6 @@ cudaError_t launch_soft_splat_all(SoftSplatBatch& batch, void* sums, std::size_t
     normalize_packed(p, stream);
     if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;
   }
-  return cudaGetLastError();
-}
-
-cudaError_t launch_motion_on_grid(const MotionGridParams& params, cudaStream_t stream) {
-  if (params.width < 1 || params.height < 1 || params.motion_width < 1 || params.motion_height < 1 ||
-      !(params.scale > 0.0F))
-    return cudaErrorInvalidValue;
-  const dim3 block(kBlock, kBlock);
-  motion_on_grid<<<dim3(static_cast<unsigned>(tiles_across(params.width)),
-                        static_cast<unsigned>(tiles_across(params.height))),
-                   block, 0, stream>>>(params);
-  return cudaGetLastError();
-}
-
-cudaError_t launch_gmfss_compose(const ComposeParams& params, cudaStream_t stream) {
-  if (params.width < 1 || params.height < 1 || params.out_width < params.width ||
-      params.out_height < params.height || params.left < 0 || params.top < 0 ||
-      params.left + params.width > params.fusion_width || params.top + params.height > params.fusion_height)
-    return cudaErrorInvalidValue;
-  const dim3 block(kBlock, kBlock);
-  const dim3 grid(static_cast<unsigned>(tiles_across(params.out_width)),
-                  static_cast<unsigned>(tiles_across(params.out_height)));
-  compose<<<grid, block, 0, stream>>>(params);
-  return cudaGetLastError();
-}
-
-cudaError_t launch_gmfss_still(const StillParams& params, cudaStream_t stream) {
-  if (params.width < 1 || params.height < 1) return cudaErrorInvalidValue;
-  const dim3 block(kBlock, kBlock);
-  const dim3 grid(static_cast<unsigned>(tiles_across(params.width)),
-                  static_cast<unsigned>(tiles_across(params.height)));
-  still<<<grid, block, 0, stream>>>(params);
-  return cudaGetLastError();
-}
-
-cudaError_t launch_soft_pull(const PullParams& params, cudaStream_t stream) {
-  if (params.width < 1 || params.height < 1 || params.channels < 1) return cudaErrorInvalidValue;
-  const dim3 block(kBlock, kBlock);
-  const dim3 grid(static_cast<unsigned>(tiles_across(params.width)),
-                  static_cast<unsigned>(tiles_across(params.height)));
-  pull<<<grid, block, 0, stream>>>(params);
   return cudaGetLastError();
 }
 

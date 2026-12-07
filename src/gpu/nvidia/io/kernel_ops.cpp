@@ -1,4 +1,4 @@
-// KernelOps du backend TensorRT : ingestion des images NVDEC ou du décodage logiciel (4:2:0, 4:2:2 et
+// KernelOps du backend CUDA : ingestion des images NVDEC ou du décodage logiciel (4:2:0, 4:2:2 et
 // 4:4:4, chroma suréchantillonnée au filtre demandé), et écriture du ring.
 #include <algorithm>
 #include <array>
@@ -19,7 +19,7 @@ namespace kirari::gpu::cuda {
 namespace {
 
 std::unexpected<Refusal> not_here(std::string_view kernel) {
-  return refuse(RefusalCode::FormatUnsupported, std::format("{} : pas dans le backend TensorRT", kernel));
+  return refuse(RefusalCode::FormatUnsupported, std::format("{} : pas dans le backend CUDA", kernel));
 }
 
 // Les formats lus par l'ingestion : ceux de NVDEC (4:2:0 entrelacé), et le YUV planaire du décodage logiciel

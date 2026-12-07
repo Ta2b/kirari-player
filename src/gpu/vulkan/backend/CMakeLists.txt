@@ -6,11 +6,9 @@ include(KirariSpirv)
 
 kirari_add_module(vk_backend
   SOURCES
-    sched/deferred_steps.cpp
     nets/drba/fused_engine.cpp
     device/profile.cpp
     device/family.cpp
-    io/host_tensor.cpp
     io/frames.cpp
     io/gmfss.cpp
     io/image.cpp
@@ -46,7 +44,6 @@ kirari_add_module(vk_backend
     net/params.cpp
     tune/profile.cpp
     tune/query.cpp
-    net/runtime.cpp
     net/weights.cpp
     sched/queue.cpp
     io/reduce_weights.cpp
@@ -55,7 +52,6 @@ kirari_add_module(vk_backend
     nets/tfix/backend.cpp
     sched/stage_clock.cpp
     backend.cpp
-    backend_runtime.cpp
     nets/drba/backend.cpp
     nets/rife/backend.cpp
   DEPS kirari::vk_compute kirari::gpu kirari::lower kirari::core_types

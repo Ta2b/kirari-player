@@ -1,6 +1,6 @@
-// RIFE fusionné sur TensorRT : l'encodage gardé d'un appel à l'autre (gpu::Engine::next_times_only, un autre
-// instant de la même paire ; next_pair_follows, B reprise comme A à la paire suivante) rend les octets exacts
-// de la chaîne qui encode les deux images à chaque appel. Trois images, deux paires dans deux tampons
+// RIFE fusionné par le backend CUDA : l'encodage gardé d'un appel à l'autre (gpu::Engine::next_times_only, un
+// autre instant de la même paire ; next_pair_follows, B reprise comme A à la paire suivante) rend les octets
+// exacts de la chaîne qui encode les deux images à chaque appel. Trois images, deux paires dans deux tampons
 // d'entrée, deux instants par paire ; le parcours trois fois de suite (exécution directe, capture du graphe
 // CUDA, rejeu). Un autre moteur fusionné passé entre deux appels, dans la même zone d'activation, efface
 // l'encodage gardé : l'annonce qui suit encode de nouveau, la sortie reste exacte. Test caché, sur la carte
@@ -278,7 +278,7 @@ TEST_CASE("RIFE fusionné : un SPAN sur la même voie n'efface pas l'encodage ga
   kept_encoding_survives_span("rife_v4.22_lite.onnx");
 }
 
-TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mêmes octets sur TensorRT",
+TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mêmes octets",
           "[.rife_fused][backend_cuda][cuda]") {
   SECTION("4.22 lite, image") {
     kept_encoding_is_exact("rife_v4.22_lite.onnx", false);
@@ -299,7 +299,7 @@ TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mê
 }
 
 // Le réglage du RIFE natif choisit la forme de chaque couche au chronomètre ; il ne doit choisir que la
-// vitesse, jamais l'image (ADR 0017). Deux réglages complets sur les mêmes moteurs TensorRT (le second
+// vitesse, jamais l'image (ADR 0017). Deux réglages complets sur les mêmes moteurs (le second
 // dossier les reprend du premier, sans les verdicts) rendent les mêmes octets. Test caché, sur la carte
 // NVIDIA et les modèles du lecteur.
 TEST_CASE("RIFE natif : deux réglages complets rendent les mêmes octets",
@@ -319,7 +319,7 @@ TEST_CASE("RIFE natif : deux réglages complets rendent les mêmes octets",
       for (const auto& entry : fs::directory_iterator(dir))
         if (entry.path().filename().string().starts_with("rife-natif-")) fs::remove(entry.path());
     }
-    Loaded loaded(gpu::kTrialRifeNative, dir);
+    Loaded loaded(0, dir);
     REQUIRE(loaded.backend != nullptr);
     gpu::Backend& backend = *loaded.backend;
     const std::unique_ptr<gpu::Engine> fused = fused_engine(backend, onnx, dir, h, w, true);

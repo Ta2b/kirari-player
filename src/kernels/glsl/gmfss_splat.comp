@@ -1,8 +1,8 @@
 #version 450
 // Softmax splatting de GMFSS Fortuna Union (kernels/spec/gmfss.h) : chaque pixel source pousse ses plans,
 // pondérés par e^(s z) et la part bilinéaire de chaque coin, dans des sommes en float ; le plan qui suit
-// ceux de la source reçoit les poids. gmfss_normalize.comp divise ensuite. Le mouvement est lu sur la grille
-// de la source (MotionGrid par défaut).
+// ceux de la source reçoit les poids. gmfss_normalize.comp divise ensuite. Le mouvement a la taille de la
+// source.
 // L'addition atomique passe par un échange comparé sur le motif du float : l'addition de float atomique
 // (VK_EXT_shader_atomic_float) n'est pas sur toutes les cartes. L'ordre des additions reste libre, comme
 // sous CUDA.

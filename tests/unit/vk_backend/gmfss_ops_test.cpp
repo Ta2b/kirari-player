@@ -148,24 +148,18 @@ TEST_CASE("KernelOps : splats de GMFSS d'un instant contre kernels/ref", "[vk_ba
   }
 }
 
-TEST_CASE("KernelOps : splats de GMFSS hors du chemin Vulkan refusés", "[vk_backend][kernels][gmfss]") {
+TEST_CASE("KernelOps : un splat de GMFSS qui écrit dans sa source est refusé",
+          "[vk_backend][kernels][gmfss]") {
   TempDir dir("gmfss_refused");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
   SplatCase c = splat_case(*backend, TensorType::F32, 16, 8, 3, 5);
-  auto out = rgb_tensor(*backend, 16, 8, TensorType::F32, 3);
   const Tensor none{};
   KernelOps::SplatJob job{.source = c.source_tensor->tensor(),
                           .motion = c.motion_tensor->tensor(),
                           .s = 0.5F,
-                          .out = out->tensor(),
-                          .coverage = true};
-  auto refused = ops.soft_splat_fill(std::span(&job, 1), none, 0.5F);
-  REQUIRE_FALSE(refused);
-  CHECK(refused.error().code == RefusalCode::FormatUnsupported);
-  job.coverage = false;
-  job.out = c.source_tensor->tensor();
-  refused = ops.soft_splat_fill(std::span(&job, 1), none, 0.5F);
+                          .out = c.source_tensor->tensor()};
+  const auto refused = ops.soft_splat_fill(std::span(&job, 1), none, 0.5F);
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::ShapeInvalid);
 }

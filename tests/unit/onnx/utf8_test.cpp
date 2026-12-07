@@ -6,7 +6,6 @@
 #include <fstream>
 #include <optional>
 #include <string>
-#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -16,9 +15,6 @@
 #endif
 #include <windows.h>
 #endif
-
-#include "onnx/identity.h"
-#include "support.h"
 
 using namespace kirari::onnx;
 
@@ -43,18 +39,6 @@ TEST_CASE("utf8_path et path_from_utf8 : aller-retour sans perte", "[onnx][utf8]
   CHECK(utf8_path(path) == text);
   CHECK(utf8_path(path.filename()) == "aji-v3-x.engine");
   CHECK(path.u8string() == std::u8string(u8"moteurs/日本 é/aji-v3-x.engine"));
-}
-
-TEST_CASE("onnx_source_key : emplacement de poids non ASCII, comme fs::u8path du fork",
-          "[onnx][utf8][identity]") {
-  // Valeur calculée par content_identity.h et model_identity.cpp:20-27 du fork
-  // (118c272), avec fs::u8path pour l'emplacement.
-  const test::TempDir dir;
-  const std::string location = "poids/é 日本.bin";
-  test::write_file(dir.path() / path_from_utf8(location), "poids É");
-  const std::vector<std::string> locations{location};
-  CHECK(onnx_source_key(test::as_bytes("graphe ONNX factice"), dir.path(), locations).value() ==
-        "e6a98b327e65651e802f17f4f369dce23d081ecd208906c22d895d584bfd66a5");
 }
 
 TEST_CASE("ansi_safe_path : un chemin hors de la page ANSI prend son nom court (A05-11, A06-02)",
