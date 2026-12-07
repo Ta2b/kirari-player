@@ -9,6 +9,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "media/png_writer.h"
 
 namespace kirari::app::play {
@@ -22,7 +23,7 @@ TEST_CASE("Capture : un nom sûr partout, l'instant lisible", "[app][screenshot]
 }
 
 TEST_CASE("Capture : rangée par série, sans écraser une capture du même instant", "[app][screenshot]") {
-  const std::filesystem::path pictures = std::filesystem::temp_directory_path() / "kirari-screenshot-test";
+  const std::filesystem::path pictures = kirari::test::scratch_root() / "kirari-screenshot-test";
   const std::filesystem::path folder = pictures / "Kirari";  // le dossier des captures par défaut
   std::filesystem::remove_all(pictures);
   const std::filesystem::path video = "/anime/Frieren/[SubsPlease] Sousou no Frieren - 01 (1080p).mkv";

@@ -9,11 +9,14 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+
 #endif
 
 using namespace kirari::onnx;
@@ -44,7 +47,7 @@ TEST_CASE("utf8_path et path_from_utf8 : aller-retour sans perte", "[onnx][utf8]
 TEST_CASE("ansi_safe_path : un chemin hors de la page ANSI prend son nom court (A05-11, A06-02)",
           "[onnx][utf8]") {
   namespace fs = std::filesystem;
-  const fs::path dir = fs::temp_directory_path() / fs::path(u8"kirari-ansi-Юля-テスト");
+  const fs::path dir = kirari::test::scratch_root() / fs::path(u8"kirari-ansi-Юля-テスト");
   fs::remove_all(dir);
   fs::create_directories(dir);
   const fs::path existing = dir / "model.onnx";

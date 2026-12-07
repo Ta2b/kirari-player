@@ -11,6 +11,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/engines/gmfss_model.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/player/model_lookup.h"
@@ -89,7 +90,7 @@ TEST_CASE("play.toml d'avant le module CUDA seul : native_cuda et always_native_
 }
 
 TEST_CASE("GMFSS : la paire et la fusion trouvées ensemble", "[app][gmfss]") {
-  const auto dir = std::filesystem::temp_directory_path() / "kirari-gmfss-pair";
+  const auto dir = kirari::test::scratch_root() / "kirari-gmfss-pair";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const auto touch = [&](std::string_view name) { std::ofstream(dir / name) << "onnx"; };
@@ -111,7 +112,7 @@ TEST_CASE("GMFSS : la paire et la fusion trouvées ensemble", "[app][gmfss]") {
 // dossier de RIFE.
 TEST_CASE("GMFSS : cherché dans --gmfss-dir, puis à côté de RIFE et dans le dossier gmfss voisin",
           "[app][gmfss]") {
-  const auto home = std::filesystem::temp_directory_path() / "kirari-gmfss-places";
+  const auto home = kirari::test::scratch_root() / "kirari-gmfss-places";
   std::filesystem::remove_all(home);
   const auto touch_both = [](const std::filesystem::path& dir) {
     std::filesystem::create_directories(dir);
@@ -147,7 +148,7 @@ TEST_CASE("GMFSS : cherché dans --gmfss-dir, puis à côté de RIFE et dans le 
 // refuser GMFSS au chargement du moteur, après sa construction. Elle cède maintenant la place à la paire du
 // dossier suivant ; sans paire au format 2, GMFSS est écarté avant toute construction.
 TEST_CASE("GMFSS : une paire d'avant le format 2 est écartée avant la construction", "[app][gmfss]") {
-  const auto dir = std::filesystem::temp_directory_path() / "kirari-gmfss-format";
+  const auto dir = kirari::test::scratch_root() / "kirari-gmfss-format";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const auto graph_with = [&](const std::filesystem::path& file,

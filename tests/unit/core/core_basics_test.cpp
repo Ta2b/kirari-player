@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "core/dynamic_library.h"
 #include "core/file_sync.h"
 #include "core/inbox.h"
@@ -19,7 +20,8 @@ TEST_CASE("DynamicLibrary : chemin relatif refusé, fichier absent refusé, symb
   CHECK(relative.error().code == kirari::RefusalCode::LibraryUnavailable);
   CHECK(relative.error().detail.find("chemin relatif") != std::string::npos);
 
-  const auto absent = kirari::DynamicLibrary::open(fs::temp_directory_path() / "kirari-absente" / "libx.so");
+  const auto absent =
+      kirari::DynamicLibrary::open(kirari::test::scratch_root() / "kirari-absente" / "libx.so");
   REQUIRE_FALSE(absent);
   CHECK(absent.error().code == kirari::RefusalCode::LibraryUnavailable);
 #ifndef _WIN32
@@ -46,7 +48,7 @@ TEST_CASE("text.h : trim et iequal", "[core]") {
 
 #ifndef _WIN32
 TEST_CASE("Écriture atomique : les droits de l'ancien fichier restent (C20-08)", "[core]") {
-  const fs::path dir = fs::temp_directory_path() / "kirari-write-perms";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-write-perms";
   fs::remove_all(dir);
   const fs::path file = dir / "play.toml";
   REQUIRE(kirari::core::write_text_atomically(file, "a = 1\n"));

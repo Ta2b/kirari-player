@@ -5,6 +5,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 using namespace kirari::app::play;
 
 TEST_CASE("HDR de Windows : allumé pour la lecture, rendu ensuite", "[windows_hdr]") {
@@ -30,7 +32,7 @@ TEST_CASE("HDR de Windows : allumé pour la lecture, rendu ensuite", "[windows_h
 }
 
 TEST_CASE("HDR de Windows : le fichier d'un plantage est retiré au lancement", "[windows_hdr]") {
-  const auto dir = std::filesystem::temp_directory_path() / "kirari-windows-hdr-test";
+  const auto dir = kirari::test::scratch_root() / "kirari-windows-hdr-test";
   std::filesystem::create_directories(dir);
   std::ofstream(hdr_marker(dir)) << "\\\\?\\DISPLAY#ABC#1\n";
   restore_left_hdr(dir);

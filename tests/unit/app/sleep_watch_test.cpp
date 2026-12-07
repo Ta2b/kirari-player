@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/player/player_machine.h"
 #include "app/play/player/relaunch_target.h"
 
@@ -74,7 +75,7 @@ TEST_CASE("Économiseur : coupé seulement quand une vidéo avance", "[app][slee
 TEST_CASE("Relance : la vidéo et l'instant relus une fois, pas un fichier d'une autre séance",
           "[app][relaunch]") {
   std::error_code error;
-  const std::filesystem::path dir = std::filesystem::temp_directory_path(error) / "kirari-relaunch-test";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-relaunch-test";
   std::filesystem::remove_all(dir, error);
   std::filesystem::create_directories(dir, error);
   const std::filesystem::path store = relaunch_target_file(dir);

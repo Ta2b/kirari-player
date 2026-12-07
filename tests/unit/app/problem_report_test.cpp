@@ -9,6 +9,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/settings/settings.h"
 
 using namespace kirari::app::play;
@@ -17,7 +18,7 @@ namespace fs = std::filesystem;
 namespace {
 
 fs::path fresh_dir(const char* name) {
-  const fs::path dir = fs::temp_directory_path() / name;
+  const fs::path dir = kirari::test::scratch_root() / name;
   std::error_code error;
   fs::remove_all(dir, error);
   fs::create_directories(dir, error);

@@ -7,6 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/player/launch_data.h"
 
 namespace fs = std::filesystem;
@@ -20,7 +21,7 @@ TEST_CASE("Dossiers d'ajp : l'ancien dossier à deux niveaux d'après le nouveau
 }
 
 TEST_CASE("Dossiers d'ajp : repris une fois, réglages et moteurs compris", "[app][legacy_dirs]") {
-  const fs::path root = fs::temp_directory_path() / "kirari-legacy-dirs-test";
+  const fs::path root = kirari::test::scratch_root() / "kirari-legacy-dirs-test";
   fs::remove_all(root);
   const fs::path legacy = root / "ajp" / "ajp";
   const fs::path target = root / "kirari";
@@ -40,7 +41,7 @@ TEST_CASE("Dossiers d'ajp : repris une fois, réglages et moteurs compris", "[ap
 }
 
 TEST_CASE("Dossiers d'ajp : un dossier Kirari déjà servi n'est pas écrasé", "[app][legacy_dirs]") {
-  const fs::path root = fs::temp_directory_path() / "kirari-legacy-dirs-kept-test";
+  const fs::path root = kirari::test::scratch_root() / "kirari-legacy-dirs-kept-test";
   fs::remove_all(root);
   const fs::path legacy = root / "ajp" / "ajp";
   const fs::path target = root / "kirari";
@@ -59,7 +60,7 @@ TEST_CASE("Dossiers d'ajp : un dossier Kirari déjà servi n'est pas écrasé", 
 }
 
 TEST_CASE("Dossiers d'ajp : un seul niveau pour les caches (~/.cache/ajp)", "[app][legacy_dirs]") {
-  const fs::path root = fs::temp_directory_path() / "kirari-legacy-cache-test";
+  const fs::path root = kirari::test::scratch_root() / "kirari-legacy-cache-test";
   fs::remove_all(root);
   fs::create_directories(root / "ajp" / "engines");
   CHECK(adopt_legacy_dir(root / "ajp", root / "kirari"));  // la cible n'existe pas encore
@@ -71,7 +72,7 @@ TEST_CASE("Dossiers d'ajp : un seul niveau pour les caches (~/.cache/ajp)", "[ap
 #if defined(__linux__)
 TEST_CASE("Le banc à XDG isolé laisse la migration des caches à la prochaine lecture normale",
           "[app][legacy_dirs][migration_xdg]") {
-  const fs::path root = fs::temp_directory_path() / "kirari-xdg-cache-migration";
+  const fs::path root = kirari::test::scratch_root() / "kirari-xdg-cache-migration";
   fs::remove_all(root);
   const auto home = root / "utilisateur";
   const auto data = home / ".local/share/kirari";

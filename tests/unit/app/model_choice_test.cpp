@@ -15,6 +15,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/engines/derived_model.h"
 #include "app/play/engines/drba_model.h"
 #include "app/play/player/model_lookup.h"
@@ -29,7 +30,7 @@ struct FakeHome {
   std::filesystem::path home;
   std::filesystem::path rife;
   explicit FakeHome(std::string_view test)
-      : home(std::filesystem::temp_directory_path() / std::format("kirari-model-choice-{}", test)),
+      : home(kirari::test::scratch_root() / std::format("kirari-model-choice-{}", test)),
         rife(home / ".local/share/AnimeJaNai-HDR-linux/animejanai/rife") {
     std::filesystem::remove_all(home);
     std::filesystem::create_directories(rife);
@@ -84,7 +85,7 @@ TEST_CASE("Modèle RIFE : la liste relue ignore un dossier de même nom", "[app]
 }
 
 TEST_CASE("Modèle RIFE introuvable : refus qui cite les chemins essayés", "[app][model_choice]") {
-  const auto home = std::filesystem::temp_directory_path() / "kirari-model-choice-empty";
+  const auto home = kirari::test::scratch_root() / "kirari-model-choice-empty";
   std::filesystem::remove_all(home);
   const auto refused = choose_rife_model(PlayOptions{}, home, PlaySettings{});
   REQUIRE_FALSE(refused);

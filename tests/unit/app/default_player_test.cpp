@@ -11,6 +11,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/player/player.h"
 #include "app/play/session/episodes.h"
 #include "app/play/settings/data_dirs.h"
@@ -146,7 +147,7 @@ TEST_CASE("Lecteur par défaut : le retrait couvre tout ce que l'inscription éc
 TEST_CASE("Lecteur par défaut : inscrit puis retiré dans le dossier de l'utilisateur",
           "[app][default_player]") {
   kirari::app::play::FrenchUi french;
-  const fs::path home = fs::temp_directory_path() / "kirari-default-player-test";
+  const fs::path home = kirari::test::scratch_root() / "kirari-default-player-test";
   std::error_code error;
   fs::remove_all(home, error);
   const PlayerPlace place{.executable = "/opt/kirari-linux-x64/kirari", .home = home};
@@ -188,7 +189,7 @@ TEST_CASE("Lecteur par défaut : inscrit puis retiré dans le dossier de l'utili
 TEST_CASE("Lecteur par défaut : deux installations ne se disputent pas la fiche (B19-07)",
           "[app][default_player]") {
   kirari::app::play::FrenchUi french;
-  const fs::path home = fs::temp_directory_path() / "kirari-default-player-two-test";
+  const fs::path home = kirari::test::scratch_root() / "kirari-default-player-two-test";
   std::error_code error;
   fs::remove_all(home, error);
   fs::create_directories(home / "a", error);
@@ -208,7 +209,7 @@ TEST_CASE("Lecteur par défaut : deux installations ne se disputent pas la fiche
 TEST_CASE("Lecteur par défaut : dans les données de l'utilisateur ($XDG_DATA_HOME)",
           "[app][default_player]") {
   kirari::app::play::FrenchUi french;
-  const fs::path root = fs::temp_directory_path() / "kirari-default-player-data-test";
+  const fs::path root = kirari::test::scratch_root() / "kirari-default-player-data-test";
   std::error_code error;
   fs::remove_all(root, error);
   // SDL_GetPrefPath("", "kirari") : <données>/kirari/, barre finale comprise.
@@ -275,7 +276,7 @@ TEST_CASE("Les moteurs et caches d'une version d'avant passent dans le dossier l
           "[app]") {
   namespace fs = std::filesystem;
   using kirari::app::play::move_heavy_data;
-  const fs::path root = fs::temp_directory_path() / "kirari-local-data";
+  const fs::path root = kirari::test::scratch_root() / "kirari-local-data";
   fs::remove_all(root);
   const fs::path roaming = root / "Roaming" / "kirari" / "kirari";
   const fs::path local = root / "Local" / "kirari" / "kirari";
@@ -300,7 +301,7 @@ TEST_CASE("Les moteurs et caches d'une version d'avant passent dans le dossier l
 
 TEST_CASE("Journaux, minidumps et séquence du banc quittent le profil itinérant (B36-08)", "[app]") {
   namespace fs = std::filesystem;
-  const fs::path root = fs::temp_directory_path() / "kirari-local-diagnostics";
+  const fs::path root = kirari::test::scratch_root() / "kirari-local-diagnostics";
   fs::remove_all(root);
   const fs::path roaming = root / "Roaming";
   const fs::path local = root / "Local";
@@ -327,7 +328,7 @@ TEST_CASE("Journaux, minidumps et séquence du banc quittent le profil itinéran
 TEST_CASE("Une migration coupée ne passe jamais pour finie : la copie recommence (A19-01)", "[app]") {
   namespace fs = std::filesystem;
   using kirari::app::play::move_heavy_data;
-  const fs::path root = fs::temp_directory_path() / "kirari-local-cut";
+  const fs::path root = kirari::test::scratch_root() / "kirari-local-cut";
   fs::remove_all(root);
   const fs::path roaming = root / "Roaming";
   const fs::path local = root / "Local";
@@ -352,7 +353,7 @@ TEST_CASE("Une migration coupée ne passe jamais pour finie : la copie recommenc
 TEST_CASE("Dans le dossier partagé, un updates/ d'un autre programme aux noms de version reste (C19-07)",
           "[app]") {
   namespace fs = std::filesystem;
-  const fs::path shared = fs::temp_directory_path() / "kirari-purge-foreign" / "AppData";
+  const fs::path shared = kirari::test::scratch_root() / "kirari-purge-foreign" / "AppData";
   fs::remove_all(shared.parent_path());
   fs::create_directories(shared / "updates" / "2.1");
   std::ofstream(shared / "updates" / "2.1" / "installer.bin") << "x";
@@ -364,7 +365,7 @@ TEST_CASE("Dans le dossier partagé, un updates/ d'un autre programme aux noms d
 TEST_CASE("Les fichiers d'une version d'avant partent du dossier partagé, ceux des autres restent (P3.70)",
           "[app]") {
   namespace fs = std::filesystem;
-  const fs::path shared = fs::temp_directory_path() / "kirari-purge" / "AppData";
+  const fs::path shared = kirari::test::scratch_root() / "kirari-purge" / "AppData";
   fs::remove_all(shared.parent_path());
   fs::create_directories(shared / "plans");
   fs::create_directories(shared / "updates" / "previous");  // ce que l'ancien lecteur y rangeait
@@ -389,7 +390,7 @@ TEST_CASE("Les fichiers d'une version d'avant partent du dossier partagé, ceux 
 }
 
 TEST_CASE("un fichier encore en téléchargement n'est pas fini (P3.27)", "[episodes]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-growing";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-growing";
   std::filesystem::create_directories(dir);
   const std::filesystem::path file = dir / "ep01.mkv";
   {
@@ -407,7 +408,7 @@ TEST_CASE("un fichier encore en téléchargement n'est pas fini (P3.27)", "[epis
 TEST_CASE("Sous Linux, les caches qui se refont seuls passent dans ~/.cache/kirari, le reste reste (A36-08)",
           "[app]") {
   namespace fs = std::filesystem;
-  const fs::path root = fs::temp_directory_path() / "kirari-cache-data";
+  const fs::path root = kirari::test::scratch_root() / "kirari-cache-data";
   fs::remove_all(root);
   const fs::path home = root / "home";
   const fs::path heavy = home / ".local" / "share" / "kirari" / "kirari";

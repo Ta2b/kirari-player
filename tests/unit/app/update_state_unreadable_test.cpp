@@ -5,13 +5,14 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/system/updater.h"
 
 using namespace kirari::app::play;
 namespace fs = std::filesystem;
 
 TEST_CASE("mises à jour : un update.toml illisible est un refus, rien n'est réécrit (C36-03)", "[updater]") {
-  const fs::path dir = fs::temp_directory_path() / "kirari-update-unreadable";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-update-unreadable";
   fs::remove_all(dir);
   const fs::path file = dir / "update.toml";
   fs::create_directories(file);  // présent, illisible

@@ -11,6 +11,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "core/utf8_path.h"
 #include "onnx/key_lock.h"
 
@@ -25,7 +26,7 @@ struct Place {
   std::filesystem::path dir;
   std::filesystem::path store;
   explicit Place(const std::string& name)
-      : dir(std::filesystem::temp_directory_path() / ("kirari_resume_" + name)), store(dir / "resume.tsv") {
+      : dir(kirari::test::scratch_root() / ("kirari_resume_" + name)), store(dir / "resume.tsv") {
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
   }

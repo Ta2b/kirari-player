@@ -9,6 +9,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/export/export_depth.h"
 #include "app/play/session/scripted_input.h"
 #include "french_ui.h"
@@ -36,7 +37,7 @@ namespace {
 // Un dossier vide, effacé à la fin du test.
 struct TempDir {
   explicit TempDir(const char* test)
-      : path(std::filesystem::temp_directory_path() / std::format("kirari-export-job-{}", test)) {
+      : path(kirari::test::scratch_root() / std::format("kirari-export-job-{}", test)) {
     std::filesystem::remove_all(path);
     std::filesystem::create_directories(path);
   }

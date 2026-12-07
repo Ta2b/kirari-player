@@ -11,6 +11,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/session/list_accounts.h"
 #include "app/play/session/list_tracker.h"
 #include "app/play/session/series_folders.h"
@@ -22,6 +23,7 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
+
 #endif
 
 using namespace kirari::app::play;
@@ -30,7 +32,7 @@ namespace {
 
 std::filesystem::path scratch_dir(std::string_view name) {
   const auto dir =
-      std::filesystem::temp_directory_path() /
+      kirari::test::scratch_root() /
       std::format("kirari-{}-{}", name, std::chrono::steady_clock::now().time_since_epoch().count());
   std::filesystem::create_directories(dir);
   return dir;

@@ -17,6 +17,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "kernels/ref/frame_stats.h"
 #include "media/live_scenes.h"
 #include "media/shot_cache.h"
@@ -104,7 +105,7 @@ TEST_CASE("plans : un flux vidéo qui commence tard ne laisse pas de trou en tê
 }
 
 TEST_CASE("plans : un cache tronqué au compte énorme est refusé (B42-06)", "[media][shots]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-shot-cache-edges";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-edges";
   std::filesystem::remove_all(dir);
   const std::string key = "cccccccccccccccc";
   std::vector<Shot> shots(1);
@@ -129,7 +130,7 @@ TEST_CASE("plans : un cache tronqué au compte énorme est refusé (B42-06)", "[
 // D04-24 (MM2) : un cache dont les plans se chevauchent ou reculent n'est pas relu ; la chronologie les veut
 // dans l'ordre, bord à bord au plus.
 TEST_CASE("plans : un cache aux plans qui se chevauchent est refait", "[media][shots]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-shot-cache-order";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-order";
   std::filesystem::remove_all(dir);
   std::vector<Shot> shots(2);
   shots.at(0) = Shot{.start_us = 0, .end_us = 1'000'000};
@@ -146,7 +147,7 @@ TEST_CASE("plans : un cache aux plans qui se chevauchent est refait", "[media][s
 
 TEST_CASE("plans : les restes d'une écriture coupée du cache sont retirés (B33-07, B36-04)",
           "[media][shots]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-shot-cache-orphans";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-orphans";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const auto touch = [&](const std::string& name, std::chrono::hours age) {
@@ -252,7 +253,7 @@ TEST_CASE("plans : chaque plan garde la peau de ses visages, et seulement la sie
 
 TEST_CASE("C36-02 : deux variantes du même épisode (deux écrans) gardent chacune leur analyse",
           "[media][shots]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-shot-cache-variants";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-variants";
   std::filesystem::remove_all(dir);
   const std::string key = "abababababababab";
   std::vector<Shot> hdr(1);

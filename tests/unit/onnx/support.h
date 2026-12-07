@@ -17,6 +17,7 @@
 #include <string_view>
 #include <vector>
 
+#include "../../support/scratch_dir.h"
 #include "core/types.h"
 
 namespace kirari::onnx::test {
@@ -24,26 +25,7 @@ namespace kirari::onnx::test {
 namespace fs = std::filesystem;
 
 // Dossier neuf, supprimé avec son contenu à la fin du test.
-class TempDir {
- public:
-  TempDir() {
-    std::random_device random;
-    path_ = fs::temp_directory_path() /
-            ("kirari-onnx-" + std::to_string(random()) + "-" + std::to_string(random()));
-    fs::create_directories(path_);
-  }
-  TempDir(const TempDir&) = delete;
-  TempDir& operator=(const TempDir&) = delete;
-  ~TempDir() {
-    std::error_code ignored;
-    fs::remove_all(path_, ignored);
-  }
-  const fs::path& path() const { return path_; }
-  fs::path operator/(const fs::path& name) const { return path_ / name; }
-
- private:
-  fs::path path_;
-};
+using TempDir = kirari::test::ScratchDir;
 
 inline void write_file(const fs::path& file, std::string_view bytes) {
   fs::create_directories(file.parent_path());

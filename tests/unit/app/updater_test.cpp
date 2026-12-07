@@ -14,6 +14,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/settings/data_dirs.h"
 
@@ -132,7 +133,7 @@ TEST_CASE("mises à jour : l'état fait l'aller-retour", "[updater]") {
   const auto read_back = parse_update_state(format_update_state(state));
   REQUIRE(read_back);
   CHECK(*read_back == state);
-  CHECK(load_update_state(fs::temp_directory_path() / "kirari-no-update.toml") == UpdateState{});
+  CHECK(load_update_state(kirari::test::scratch_root() / "kirari-no-update.toml") == UpdateState{});
 }
 
 TEST_CASE("mises à jour : la version installée ne s'annonce plus après l'installation (B26-01)",
@@ -154,7 +155,7 @@ TEST_CASE("mises à jour : la version installée ne s'annonce plus après l'inst
 
   // Par le fichier : le lecteur relancé après l'installation lit update.toml tel que la vérification l'a
   // laissé.
-  const fs::path file = fs::temp_directory_path() / "kirari-update-installed" / "update.toml";
+  const fs::path file = kirari::test::scratch_root() / "kirari-update-installed" / "update.toml";
   write(file, std::format("latest_version = \"{}\"\nnotes_url = \"https://x/y\"\nrevoked_keys = [\"cd\"]\n",
                           installed_version()));
   const UpdateState read_back = load_update_state(file);
@@ -216,7 +217,7 @@ TEST_CASE("mises à jour : la réécriture garde les clés d'une version future,
 
 TEST_CASE("mises à jour : deux fils qui changent update.toml ne perdent rien de l'autre (A26-10)",
           "[updater]") {
-  const std::filesystem::path file = std::filesystem::temp_directory_path() / "kirari-update-concurrent.toml";
+  const std::filesystem::path file = kirari::test::scratch_root() / "kirari-update-concurrent.toml";
   std::filesystem::remove(file);
   std::vector<std::thread> writers;
   std::atomic<int> refused = 0;  // Catch2 ne vérifie pas depuis un autre fil
@@ -330,7 +331,7 @@ TEST_CASE("mises à jour : les clés révoquées s'ajoutent sans doublon, seize 
 }
 
 TEST_CASE("mises à jour : un update.toml illisible fait sauter la vérification (C36-03)", "[updater]") {
-  const fs::path dir = fs::temp_directory_path() / "kirari-update-due-unreadable";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-update-due-unreadable";
   fs::remove_all(dir);
   const fs::path file = dir / "update.toml";
   fs::create_directories(file);  // présent, illisible
@@ -378,7 +379,7 @@ TEST_CASE("mises à jour : une clé révoquée n'est plus crue", "[updater]") {
 }
 
 TEST_CASE("mises à jour : les archives préparées d'avant la simple notification se retirent", "[updater]") {
-  const fs::path root = fs::temp_directory_path() / "kirari-update-leftovers";
+  const fs::path root = kirari::test::scratch_root() / "kirari-update-leftovers";
   fs::remove_all(root);
   write(root / "updates" / "0.10.3" / "kirari-linux-x64.tar.gz", "archive");
   write(root / "updates" / "previous" / "kirari", "ancien");
@@ -392,7 +393,7 @@ TEST_CASE("mises à jour : les archives préparées d'avant la simple notificati
 }
 
 TEST_CASE("données : les paquets TensorRT d'avant le module CUDA livré se retirent", "[updater]") {
-  const fs::path root = fs::temp_directory_path() / "kirari-tensorrt-packages";
+  const fs::path root = kirari::test::scratch_root() / "kirari-tensorrt-packages";
   fs::remove_all(root);
   write(root / "backends" / "tensorrt" / "11.5" / "kirari_backend_tensorrt.so", "module");
   CHECK(purge_tensorrt_packages(root) == 1);
@@ -407,7 +408,7 @@ TEST_CASE("données : les paquets TensorRT d'avant le module CUDA livré se reti
 }
 
 TEST_CASE("banc : les restes d'une calibration tuée et des clips d'avant se retirent (B36-09)", "[updater]") {
-  const fs::path root = fs::temp_directory_path() / "kirari-bench-leftovers";
+  const fs::path root = kirari::test::scratch_root() / "kirari-bench-leftovers";
   fs::remove_all(root);
   write(root / "calibration-essais-1a" / "essai.log", "vieux");
   write(root / "calibration-essais-2b" / "essai.log", "récent");
@@ -535,7 +536,7 @@ TEST_CASE("mises à jour : une clé révoquée s'écrit en majuscules ou en minu
 
 TEST_CASE("mises à jour : un update.toml illisible garde ses clés révoquées et sa copie (B26-10)",
           "[updater]") {
-  const fs::path root = fs::temp_directory_path() / "kirari-update-corrupt";
+  const fs::path root = kirari::test::scratch_root() / "kirari-update-corrupt";
   fs::remove_all(root);
   const std::string revoked(64, 'a');
   const fs::path file = root / "update.toml";
@@ -557,7 +558,9 @@ TEST_CASE("mises à jour : un update.toml illisible garde ses clés révoquées 
 
 TEST_CASE("mises à jour : le verrou de l'état n'est pas tenu pendant le téléchargement (B26-09, B30-02)",
           "[updater]") {
-  const fs::path root = fs::temp_directory_path() / "kirari-update-lock";
+  // Une construction sans clé publique ne télécharge rien : le cas n'a pas lieu (C2-07).
+  if (update_public_keys({}).empty()) SKIP("construction sans clé publique de mise à jour");
+  const fs::path root = kirari::test::scratch_root() / "kirari-update-lock";
   fs::remove_all(root);
   const fs::path file = root / "update.toml";
   std::atomic<bool> downloading{false};
@@ -569,7 +572,12 @@ TEST_CASE("mises à jour : le verrou de l'état n'est pas tenu pendant le télé
     return std::unexpected(curl_failure(6, 0));  // pas de réseau
   };
   std::thread checking([&] { (void)check_updates_now(file, std::stop_token{}, slow); });
-  while (!downloading) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  for (int i = 0; i < 2000 && !downloading; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  if (!downloading) {  // sans téléchargement, le fil ne doit pas rester à attendre la fin du test
+    release = true;
+    checking.join();
+    FAIL("la vérification n'a pas téléchargé le manifeste");
+  }
   // Pendant que curl attend, une autre tâche (le bouton, la fermeture) lit et écrit l'état sans attendre.
   auto other = std::async(std::launch::async, [&] {
     return change_update_state(file,

@@ -7,6 +7,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+
 using kirari::app::play::find_external_subtitles;
 
 namespace {
@@ -18,7 +20,7 @@ void touch(const std::filesystem::path& path) {
 }  // namespace
 
 TEST_CASE("Sous-titres externes : le nom de la vidéo, suivi de rien ou d'un point", "[subtitles]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-external-subs";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   touch(dir / "Episode 01.mkv");
@@ -42,7 +44,7 @@ TEST_CASE("Sous-titres externes : le nom de la vidéo, suivi de rien ou d'un poi
 }
 
 TEST_CASE("Sous-titres externes : dossiers Subs/ et noms proches (P3.80)", "[subtitles]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-external-subs-near";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-near";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir / "Subs" / "[G] Show - 01 [1080p]");
   touch(dir / "[G] Show - 01 [1080p].mkv");
@@ -58,7 +60,7 @@ TEST_CASE("Sous-titres externes : dossiers Subs/ et noms proches (P3.80)", "[sub
 }
 
 TEST_CASE("Sous-titres externes : la langue voulue passe avant la coupe à 16 (A17-11)", "[subtitles]") {
-  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-external-subs-many";
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-many";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir / "Subs" / "Episode 01");
   touch(dir / "Episode 01.mkv");

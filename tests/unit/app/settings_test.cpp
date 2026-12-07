@@ -17,6 +17,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
 #include "app/play/export/export_job.h"
 #include "app/play/live/chain.h"
 #include "app/play/settings/settings_options.h"
@@ -439,7 +440,7 @@ TEST_CASE("Panneau : Auto choisi sans RIFE chargé reste choisi", "[app][setting
 }
 
 TEST_CASE("Écrire puis relire play.toml ; absent : les défauts", "[app][settings]") {
-  const auto dir = std::filesystem::temp_directory_path() / "kirari-settings-test";
+  const auto dir = kirari::test::scratch_root() / "kirari-settings-test";
   std::filesystem::remove_all(dir);
   const auto path = dir / "play.toml";
   const auto missing = load_settings(path);
@@ -685,7 +686,7 @@ TEST_CASE("play.toml : blanc des surfaces en Auto, anciennes clés ignorées, bo
 }
 
 TEST_CASE("play.toml : une version plus récente garde ses clés à la réécriture (P2.22)", "[app][settings]") {
-  const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-future.toml";
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-future.toml";
   {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out << "version = 2\nfuture_option = 7\n[upscaling]\nenabled = false\n[image]\nfuture_filter = "
@@ -733,7 +734,7 @@ TEST_CASE("Délai audio mémorisé par appareil, relu de play.toml (P2.7)", "[ap
   tv.audio_device = "Casque";  // une autre carte : le délai de la TV est gardé pour elle
   kirari::app::play::switch_device_delay(tv, "", "HDMI");
   CHECK(tv.audio_delay_ms == 0);
-  const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-delays.toml";
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-delays.toml";
   REQUIRE(kirari::app::play::save_settings(path, s));
   auto reread = kirari::app::play::load_settings(path);
   REQUIRE(reread);
