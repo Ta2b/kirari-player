@@ -1,5 +1,6 @@
 #include "chain/plan/auto_config.h"
 
+#include <format>
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
@@ -7,6 +8,7 @@
 #include "app/play/player/options.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/chain_labels.h"
+#include "app/play/ui/menu/card_advice.h"
 #include "chain/plan/model_choice.h"
 
 using namespace kirari;
@@ -54,6 +56,18 @@ TEST_CASE("Auto suit la tranche de la machine", "[auto_config]") {
   CHECK(normal.rife_model == "rife_v4.22_lite.onnx");
   const PlaySettings light = applied(Preset::Auto, Tier::Fast, 1080, 60.0);
   CHECK(light.rife_model == "rife_v4.22_lite.onnx");
+}
+
+// L'infobulle de la résolution de travail conseillait 720p en Normal sur un écran 1080p, où l'Auto règle
+// 540p.
+TEST_CASE("l'infobulle conseille la résolution que l'Auto règle sur cet écran", "[auto_config][advice]") {
+  for (const int display : {0, 1080, 1440, 2160}) {
+    for (const Tier tier : {Tier::Fast, Tier::Normal}) {
+      CAPTURE(display, static_cast<int>(tier));
+      CHECK(work_height_advice(CardAdvice{.tier = tier, .display_height = display}) ==
+            std::format("{}p", applied(Preset::Auto, tier, display, 60.0).work_height));
+    }
+  }
 }
 
 TEST_CASE("la résolution de travail suit l'écran et la tranche", "[auto_config]") {

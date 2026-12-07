@@ -28,9 +28,14 @@ void Fd::reset() {
 }
 
 Fd unix_socket() {
+#ifdef SOCK_CLOEXEC
+  Fd fd(::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));  // les enfants (banc, curl) n'en héritent pas
+  if (!fd) return fd;
+#else
   Fd fd(::socket(AF_UNIX, SOCK_STREAM, 0));
   if (!fd) return fd;
   ::fcntl(fd.get(), F_SETFD, FD_CLOEXEC);  // les enfants (banc, curl) n'en héritent pas
+#endif
 #ifdef SO_NOSIGPIPE
   const int on = 1;
   ::setsockopt(fd.get(), SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));

@@ -84,10 +84,22 @@ class Socket {
 
 // 127.0.0.1 seulement : un autre ordinateur du réseau ne joint pas ce port.
 Socket listen_loopback(std::uint16_t port) {
+#ifdef SOCK_CLOEXEC
+  // Fermée à la création pour les enfants (banc, curl) : pas de fenêtre entre socket et fcntl.
+  Socket s(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0));
+#else
   Socket s(::socket(AF_INET, SOCK_STREAM, 0));
+#endif
   if (!s) return s;
-#ifndef _WIN32
+#ifdef _WIN32
+  // Aucun autre programme ne peut se lier au même port pour lire le code d'autorisation.
+  const BOOL exclusive = TRUE;
+  ::setsockopt(s.get(), SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&exclusive),
+               sizeof exclusive);
+#else
+#ifndef SOCK_CLOEXEC
   ::fcntl(s.get(), F_SETFD, FD_CLOEXEC);
+#endif
   // Une connexion de la minute précédente, encore en TIME_WAIT, ne bloque pas une nouvelle écoute. Pas sous
   // Windows, où SO_REUSEADDR laisserait un autre programme prendre le port à côté.
   const int reuse = 1;
@@ -161,7 +173,11 @@ std::expected<std::string, Refusal> await_loopback_return(std::uint16_t port, st
   while (!stop.stop_requested()) {
     if (Clock::now() >= until) return refuse(RefusalCode::Cancelled, "connexion abandonnée : délai écoulé");
     if (!wait_readable(server.get(), kStopCheck)) continue;
+#ifdef SOCK_CLOEXEC
+    const Socket client(::accept4(server.get(), nullptr, nullptr, SOCK_CLOEXEC));
+#else
     const Socket client(::accept(server.get(), nullptr, nullptr));
+#endif
     if (!client) continue;
     const auto query = loopback_query(read_request_line(client.get()), path);
     if (!query) {

@@ -271,7 +271,10 @@ namespace {
 
 // Ce que l'assistant dit de cet hôte : l'écran, et s'il s'agit d'un portable (A25-03).
 std::string display_text(int height, double hertz) {
-  return height > 0 ? i18n::tr_format("Display {}p · {:.0f} Hz", height, hertz) : std::string();
+  if (height <= 0) return {};
+  // Une fréquence non lue (0) n'est pas dite : « 0 Hz » se lirait comme un écran éteint.
+  return hertz > 0.0 ? i18n::tr_format("Display {}p · {:.0f} Hz", height, hertz)
+                     : i18n::tr_format("Display {}p", height);
 }
 
 void host_notes(FirstRunView& view, const GpuFacts& gpu, SDL_Window* window) {

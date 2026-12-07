@@ -71,6 +71,10 @@ struct Machine {
   int display_width = 0;  // 0 : inconnue, l'image prend alors toute la hauteur de l'écran (A37-06)
 };
 
+// La hauteur de travail d'un niveau sur cet écran, avant l'exploration et la source (0 : écran inconnu,
+// 1080p) : celle que le préréglage Auto règle, et que l'infobulle conseille (card_advice.h).
+int level_work_height(Tier level, int display_height);
+
 // Le niveau de chaîne d'un préréglage : Auto prend la tranche de la machine ; Économe, Rapide, Normal,
 // Qualité et Ultra donnent les niveaux 0 à 4. Personnalisé : rien.
 std::optional<Tier> chain_level(Preset preset, Tier detected);

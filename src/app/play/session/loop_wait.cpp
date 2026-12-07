@@ -59,14 +59,13 @@ void sleep_until_precise(std::int64_t until_us) {
   thread_local const Timer owned;
   const HANDLE timer = owned.handle;
   const std::int64_t room_us = until_us - host_now_us() - kSpinUs;
-  if (room_us > 0 && timer != nullptr) {
-    LARGE_INTEGER due{};
-    due.QuadPart = -room_us * 10;  // relatif, en 100 ns
-    if (SetWaitableTimerEx(timer, &due, 0, nullptr, nullptr, nullptr, 0) != 0)
-      (void)WaitForSingleObject(timer, INFINITE);
-  } else if (room_us > 2000) {  // minuteur refusé (Windows trop ancien) : Sleep jusqu'à 2 ms de l'échéance
-    std::this_thread::sleep_for(std::chrono::microseconds(room_us - 2000));
-  }
+  LARGE_INTEGER due{};
+  due.QuadPart = -room_us * 10;  // relatif, en 100 ns
+  const bool waited = room_us > 0 && timer != nullptr &&
+                      SetWaitableTimerEx(timer, &due, 0, nullptr, nullptr, nullptr, 0) != 0 &&
+                      WaitForSingleObject(timer, INFINITE) == WAIT_OBJECT_0;
+  // Minuteur absent (Windows trop ancien) ou refusé : Sleep jusqu'à 2 ms de l'échéance, pas d'attente active.
+  if (!waited && room_us > 2000) std::this_thread::sleep_for(std::chrono::microseconds(room_us - 2000));
   while (host_now_us() < until_us) YieldProcessor();
 #else
   // host_now_us est steady_clock : la même horloge, une échéance absolue.
