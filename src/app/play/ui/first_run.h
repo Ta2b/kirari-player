@@ -3,7 +3,7 @@
 // (Vulkan toujours). Sa fin écrit settings.toml (moteurs choisis, first_run_done) ; --first-run le remontre,
 // comme « Relancer l'assistant » pendant la lecture.
 //
-// SPAN et RIFE passent par TensorRT sur une carte NVIDIA qui l'a choisi, sinon par le backend
+// SPAN et RIFE passent par CUDA sur une carte NVIDIA qui l'a choisi, sinon par le backend
 // Vulkan. Ce qui change se dit au journal.
 #pragma once
 
@@ -31,7 +31,7 @@ namespace kirari::app::play {
 
 class WizardBench;
 
-// A37-08, A37-11 : pourquoi le pilote empêche TensorRT (pilote NVIDIA trop ancien, ou NVK) ; vide sinon,
+// A37-08, A37-11 : pourquoi le pilote empêche CUDA (pilote NVIDIA trop ancien, ou NVK) ; vide sinon,
 // et hors NVIDIA.
 std::string cuda_driver_problem(const GpuFacts& gpu);
 // « NVIDIA GeForce RTX 4070 Ti · 12 Go · cœurs Tensor »
@@ -93,16 +93,16 @@ core::Settings settings_after(const FirstRunView& view, core::Settings settings)
 // id fait partie des moteurs choisis à l'écran de bienvenue.
 bool chosen(const core::Settings& settings, core::EngineId id);
 
-// Les bibliothèques de backend à essayer, dans l'ordre : celles de TensorRT seulement si
+// Les bibliothèques de backend à essayer, dans l'ordre : celle de CUDA seulement si
 // leur moteur a été choisi, Vulkan restant le recours.
 std::vector<std::filesystem::path> backends_within(std::span<const std::filesystem::path> candidates,
                                                    const core::Settings& engines);
 
-// La chaîne que les moteurs choisis permettent : sans TensorRT ni Vulkan, ni SPAN ni RIFE. notes dit ce
+// La chaîne que les moteurs choisis permettent : sans CUDA ni Vulkan, ni SPAN ni RIFE. notes dit ce
 // qui a changé.
 PlaySettings within_engines(PlaySettings settings, const core::Settings& engines,
                             std::vector<std::string>& notes);
-// « Vulkan, TensorRT », pour l'encadré Moteur.
+// « Vulkan, CUDA », pour l'encadré Moteur.
 std::string chosen_line(const core::Settings& engines);
 
 std::string_view engine_label(core::EngineId id);

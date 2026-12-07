@@ -538,14 +538,14 @@ bool scripted_launch(const kirari::app::play::PlayOptions& options, std::span<co
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 int run_player(int argc, char** argv) {
-  // Les trois voies CUDA, le flux de décodage, celui des copies et les flux auxiliaires de TensorRT se
+  // Les trois voies CUDA, le flux de décodage, celui des copies et les flux auxiliaires des réseaux se
   // partagent 8 files matérielles par défaut : des flux sans lien s'y alignent. 32 en donne une à chacun,
   // sous Linux comme sous Windows (où le CRT de MSVC reporte la variable dans l'environnement du processus,
   // que lit nvcuda.dll). Lue au premier appel CUDA : posée ici, avant toute bibliothèque ; une valeur de
   // l'utilisateur prime.
   SDL_setenv_unsafe("CUDA_DEVICE_MAX_CONNECTIONS", "32", 0);
 #ifdef _WIN32
-  // Les DLL qu'une bibliothèque chargée demande par son seul nom (TensorRT, ses ressources, NVRTC) ne se
+  // Les DLL qu'une bibliothèque chargée demande par son seul nom (le runtime CUDA, NVRTC) ne se
   // cherchent plus dans le PATH ni le dossier courant (A20-07) : dossier du lecteur, System32, et les
   // dossiers que core/dynamic_library.cpp ajoute pour chaque bibliothèque ouverte.
   SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
@@ -684,7 +684,7 @@ int run_player(int argc, char** argv) {
       .relaunch = &engines_updated,
       .relaunch_reason = &relaunch_reason,
   };
-  // TensorRT d'abord (cartes NVIDIA), puis Vulkan (le recours partout) ; chacun à côté de l'exécutable,
+  // CUDA d'abord (cartes NVIDIA), puis Vulkan (le recours partout) ; chacun à côté de l'exécutable,
   // puis dans l'arbre de construction.
   const auto beside = [&](std::string_view backend) {
     for (const std::filesystem::path& dir : module_dirs(base))

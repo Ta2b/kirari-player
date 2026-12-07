@@ -258,7 +258,7 @@ bool driver_branch_changed(std::string_view measured, std::string_view now) {
 
 bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cuda) {
   if (measured.gpu != gpu.name || driver_branch_changed(measured.driver, gpu.driver)) return false;
-  // Un niveau mesuré sous TensorRT déborde Vulkan, celui de Vulkan bride TensorRT (C07-06).
+  // Un niveau mesuré sous CUDA déborde Vulkan, celui de Vulkan bride CUDA (C07-06).
   return measured.engine.empty() || (measured.engine == "cuda") == on_cuda;
 }
 

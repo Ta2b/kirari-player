@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Banc GPU d'une branche contre sa base (ADR 0017 §7, « banc GPU automatique des PR ») : le lecteur et le module
-# TensorRT construits des deux côtés dans un même arbre de construction, puis
+# CUDA construits des deux côtés dans un même arbre de construction, puis
 #   images : un export sans perte du même clip par chaque côté, réduit à un framemd5 (identiques au bit ou non) ;
 #   temps  : la lecture d'un clip sous nsys, en ABBA, le temps GPU total des noyaux de chaque passe.
 # Le rapport (markdown) dit les deux ; il ne juge pas une baisse de temps voulue ni un changement d'image voulu.
@@ -10,7 +10,7 @@
 # Variables : KIRARI_BENCH_TREE (arbre git de construction, détaché à chaque côté), KIRARI_BENCH_BUILD (son dossier
 # de construction CUDA Release), KIRARI_BENCH_DATA (réglages de lecture : play.toml, settings.toml),
 # KIRARI_BENCH_CLIP (clip), KIRARI_BENCH_OUT (rapports), KIRARI_BENCH_LOCK (verrou du banc GPU),
-# LD_LIBRARY_PATH (TensorRT). Un seul banc à la fois sur la carte : tout lancement GPU prend le verrou.
+# LD_LIBRARY_PATH. Un seul banc à la fois sur la carte : tout lancement GPU prend le verrou.
 set -euo pipefail
 REF=${1:?usage: pr_bench.sh REF [BASE]}
 BASE=${2:-origin/main}

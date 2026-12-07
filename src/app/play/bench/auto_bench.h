@@ -64,7 +64,7 @@ struct BenchReading {
   // La variante de SPAN jouée : « FP16 native », « FP32 native » (span_variants.h, variant_text), « FP16 » ;
   // vide : sans SPAN ou lecteur plus ancien.
   std::string span_variant;
-  // Le moteur qui a joué (« tensorrt », « vulkan ») ; vide : lecteur plus ancien.
+  // Le moteur qui a joué (« cuda », « vulkan ») ; vide : lecteur plus ancien.
   std::string engine;
   // Les images neuves montrées, et les instants laissés sans image à dessein (coupes, dessins tenus :
   // FrameStats::uninterpolated) ; 0 image neuve : lecteur plus ancien. Le verdict d'un essai avec RIFE s'en
@@ -90,7 +90,7 @@ struct BenchResult {
   // vide : la chaîne du niveau telle quelle.
   int work_height = 0;
   std::string rife_model;
-  // Le moteur qui a joué les essais (« tensorrt », « vulkan ») : un niveau mesuré sous un autre moteur
+  // Le moteur qui a joué les essais (« cuda », « vulkan ») : un niveau mesuré sous un autre moteur
   // ne vaut pas ici (C07-06, même règle que calibration_use). Vide : inconnu.
   std::string engine;
 };
@@ -104,7 +104,7 @@ std::optional<std::string> next_rife_model(const std::string& tenu);
 // La version de bench.toml : à relever quand les chaînes des niveaux changent (modèles, hauteurs), pour
 // qu'une mesure faite avec d'autres chaînes ne décide plus (B07-06). 2 : les chaînes actuelles des niveaux ;
 // 3 : le verdict de la calibration et le moteur noté (C07-06). 4 : Vulkan deux fois plus rapide, sa mesure
-// de version 3 sous-estime la carte ; celle de TensorRT reste valable (kCudaBenchVersion).
+// de version 3 sous-estime la carte ; celle du moteur NVIDIA reste valable (kCudaBenchVersion).
 // 5 : chaînes des niveaux en SPAN FP16, sans promotion du modèle destiné au FP8.
 // 6 : RIFE Vulkan entier calculé en float, sans découpage ni warp mouvement ; le débit change.
 inline constexpr std::int64_t kBenchVersion = 6;
@@ -119,8 +119,8 @@ std::expected<void, Refusal> save_bench(const std::filesystem::path& file, const
 // mineure du pilote et se marque « à refaire » quand sa branche change : la majeure de driverVersion, codée
 // au bit 22 par NVIDIA (580.82) comme par Mesa (25.2.4). Pilote inconnu d'un côté : rien n'a changé.
 bool driver_branch_changed(std::string_view measured, std::string_view now);
-// La mesure est-elle de cette carte, de cette branche de pilote et de ce moteur ? tensorrt : TensorRT joue
-// l'agrandissement ici (CalibrationHost::tensorrt).
+// La mesure est-elle de cette carte, de cette branche de pilote et de ce moteur ? on_cuda : CUDA joue
+// l'agrandissement ici (CalibrationHost::on_cuda).
 bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cuda);
 // La tranche à appliquer : la mesure si elle est de cette carte, de cette branche de pilote et de ce moteur,
 // sinon l'estimation.

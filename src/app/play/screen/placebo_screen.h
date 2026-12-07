@@ -131,7 +131,7 @@ class PlaceboScreen final : public Screen {
   // ring (external : cédées à CUDA), les lissages réglés pour source_fps, la génération du ring courant.
   std::shared_ptr<SourceGrader> source_grader(bool external, double source_fps, std::uint32_t generation);
   // Détruit le ring et l'image composée gardée (A33-01) : à la fermeture d'une chaîne, après le backend qui
-  // importait le ring, pour que l'accueil, la calibration et trtexec retrouvent la mémoire vidéo.
+  // importait le ring, pour que l'accueil et la calibration retrouvent la mémoire vidéo.
   void release_ring();
   // Couleur des images du ring : celle de la source (l'agrandissement ne la change pas).
   void set_source_color(const ColorInfo& color);

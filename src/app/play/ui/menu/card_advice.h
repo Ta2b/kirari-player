@@ -14,7 +14,7 @@ struct SettingsChoices;
 
 struct CardAdvice {
   Tier tier = Tier::Normal;
-  bool tensor_cores = false;  // une NVIDIA RTX : GMFSS et TensorRT
+  bool tensor_cores = false;  // une NVIDIA RTX : GMFSS et CUDA
 };
 CardAdvice card_advice(const SettingsChoices& choices);
 

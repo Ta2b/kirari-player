@@ -1,8 +1,6 @@
 // Les durées réelles des préparations de moteurs, de la demande au moteur prêt, quel que soit le backend
-// (TensorRT, noyaux natifs, Vulkan) : la barre de préparation s'y règle (build_progress.h). Les journaux de
-// trtexec ne donnent que le temps de trtexec seul, et rien pour les autres backends : la barre y prenait une
-// durée par défaut, filait à 30 % puis sautait à 100 %, ou rampait à 99 % pendant le chargement et l'essai
-// du natif qui suivent.
+// (CUDA, Vulkan) : la barre de préparation s'y règle (build_progress.h). Sans elles, la barre prend une
+// durée par défaut, file puis saute à 100 %, ou rampe à 99 % pendant le chargement qui suit.
 //
 // Un fichier texte à côté des moteurs (build-times.tsv) : modèle, largeur, hauteur, backend, secondes ; la
 // dernière ligne d'une clé l'emporte.
@@ -21,7 +19,7 @@ struct BuildKey {
   std::string model;  // le nom du fichier du modèle, sans dossier
   int width = 0;
   int height = 0;
-  std::string backend;  // « tensorrt », « vulkan »
+  std::string backend;  // « cuda », « vulkan »
 };
 
 struct BuildRecord {
@@ -40,7 +38,7 @@ inline constexpr std::size_t kMaxBuildRecords = 256;
 std::optional<double> recorded_build_seconds(const std::vector<BuildRecord>& records, const BuildKey& key);
 
 // Lecture et écriture du fichier du dossier des moteurs. L'écriture est atomique ; un échec n'est que dit
-// au journal (la barre retombe sur les journaux de trtexec).
+// au journal (la barre retombe sur la durée par défaut).
 std::vector<BuildRecord> read_build_history(const std::filesystem::path& engines_dir);
 void record_build(const std::filesystem::path& engines_dir, const BuildKey& key, double seconds);
 

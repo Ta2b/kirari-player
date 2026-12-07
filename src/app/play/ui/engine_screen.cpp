@@ -491,8 +491,8 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const Playe
                                                                      const core::Settings& engines,
                                                                      const gpu::BackendInit& probe) {
   const std::vector<std::filesystem::path> candidates = preferred_first(backend_candidates(paths), engines);
-  // Charger TensorRT et créer l'instance d'essai prend plusieurs secondes : sur un thread, la fenêtre
-  // pompée (P2.12).
+  // Charger un backend et créer l'instance d'essai peut prendre plusieurs secondes : sur un thread, la
+  // fenêtre pompée (P2.12).
   // Des copies : la croix laisse ce thread à son sort, l'appelant rend la main (pumped_task.h).
   auto library = run_pumped<std::shared_ptr<BackendLibrary>>(
       "backend", [within = backends_within(candidates, engines), probe] {
@@ -544,7 +544,7 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
   const std::string name =
       now ? std::string(engine_label(*now)) : core::to_utf8(p.library->path().filename());
   if (use != nullptr && now != use->id) {
-    // TensorRT refusé sur une carte qui n'est pas NVIDIA alors qu'une RTX est dans le poste (portable à deux
+    // CUDA refusé sur une carte qui n'est pas NVIDIA alors qu'une RTX est dans le poste (portable à deux
     // cartes) : la cause se dit, avec où la changer (B37-01).
     const auto cards = p.screen.device_names();
     const bool rtx_elsewhere =
