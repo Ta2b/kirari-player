@@ -235,7 +235,7 @@ FrameExportSetup frame_setup(exporter::ExportWriter& writer, ExportSize size, co
                           .grain_percent = grain};
 }
 
-// Sous TensorRT avec NVENC à la taille de la chaîne, l'étage gpu écrit les images de l'encodeur
+// Sous CUDA avec NVENC à la taille de la chaîne, l'étage gpu écrit les images de l'encodeur
 // lui-même (export_sink.h) ; sinon le ring, rendu par libplacebo (placebo_export.h).
 std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool yuv_targets, ExportSize size,
                                             ExportSize chain_size, const ExportDepth& depth,

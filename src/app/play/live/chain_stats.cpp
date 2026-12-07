@@ -3,7 +3,6 @@
 #include "app/play/live/chain_stats.h"
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -11,47 +10,16 @@
 #include <mutex>
 #include <utility>
 
-#include "app/play/engines/span_variants.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/resource_usage.h"
-#include "app/play/settings/settings.h"
-#include "app/play/ui/build_progress.h"
 #include "app/play/ui/chain_labels.h"
 #include "core/clock.h"
 #include "core/log.h"
-#include "core/text.h"
 #include "core/thread.h"
-#include "core/utf8_path.h"
 
 namespace kirari::app::play {
 
-// --- Moteurs du cache et textes ---
-
-std::vector<EngineBadge> engine_badges(const std::filesystem::path& cache_dir,
-                                       std::span<const LoadedEngine> loaded_engines) {
-  std::vector<EngineBadge> badges;
-  for (const PastBuild& past : past_builds(cache_dir)) {
-    std::string file = core::to_utf8(past.onnx.filename());
-    std::string lower_file = file;
-    lower_file = core::ascii_lower(lower_file);
-    const bool is_rife = lower_file.find("rife") != std::string::npos;
-    // C08-09 : DistilDRBA (entier, mouvement ou fusionné) n'est pas un SPAN.
-    const bool is_drba = lower_file.find("distil_drba") != std::string::npos;
-    SpanVariantKind variant_kind = SpanVariantKind::Fp16Native;
-    const std::optional<std::string> source = span_variant_source(file, &variant_kind);
-    const bool loaded =
-        std::ranges::any_of(loaded_engines, [&](const LoadedEngine& e) { return built_from(e, past); });
-    badges.push_back(EngineBadge{
-        .name = is_rife   ? std::format("RIFE · {}", core::to_utf8(past.onnx.stem()))
-                : is_drba ? std::format("DistilDRBA · {}", core::to_utf8(past.onnx.stem()))
-                : source  ? std::format("SPAN · {} · {}", model_label(*source), variant_text(variant_kind))
-                          : std::format("SPAN · {}", model_label(file)),
-        .detail = i18n::tr_format("input {}x{} · built in {:.0f} s", past.width, past.height, past.seconds),
-        .loaded = loaded});
-  }
-  std::ranges::stable_partition(badges, &EngineBadge::loaded);
-  return badges;
-}
+// --- Textes ---
 
 std::string free_status_text(const core::FreeInfo& info) {
   std::string text = i18n::tr_format("Fast · {:.0f} planned fps", info.fps);

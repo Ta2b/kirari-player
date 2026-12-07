@@ -20,7 +20,7 @@ std::optional<core::EngineId> engine_of_library(const std::filesystem::path& lib
 bool retired_library(const std::filesystem::path& library);
 
 // Les moteurs des réseaux dont la bibliothèque est parmi candidates, sans doublon, dans l'ordre de
-// l'onglet : Vulkan, TensorRT.
+// l'onglet : Vulkan, CUDA.
 std::vector<core::EngineId> switchable_engines(std::span<const std::filesystem::path> candidates);
 
 // settings avec id choisi, installé et préféré pour SPAN et RIFE.

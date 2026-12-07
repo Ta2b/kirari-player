@@ -249,7 +249,6 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
                 : note.change == StageChange::Dropped ? "refusé, lecture sans lui"
                                                       : "cran refusé, Équilibre (FP16) à la place",
                 note.refusal.detail);
-    p.loaded_engines.clear();  // C08-05 : les moteurs de ce tour seulement, sans doublons des tours d'avant
     auto chain = prepare_chain_once(p, plan->settings);
     if (chain) {
       if (*chain) {
@@ -260,7 +259,6 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
         if (p.notice.empty() && c.fallback_fresh) p.notice = fused_refusal_notice(c.opened);
         c.played = std::move(plan->settings);
         c.stage_notes.insert(c.stage_notes.begin(), plan->notes.begin(), plan->notes.end());
-        c.loaded_engines = std::exchange(p.loaded_engines, {});
       }
       return std::move(*chain);
     }
@@ -318,9 +316,9 @@ void settle_chain(ChainEngines& c, const PlayOptions& o) {
 // Les options d'essai que la chaîne porte telles quelles.
 void take_trials(ChainEngines& c, const PlayOptions& o) {
   // Une seule voie par défaut : sur une 4070 Ti (SPAN ×2 vers la 4K, RIFE ×8, look en table), Vulkan fait
-  // 40,6 images neuves par seconde au lieu de 37, TensorRT 142,8 i/s au lieu de 140,4 ; les trois voies se
-  // disputent la carte sans rien recouvrir de plus. Mesure sans TemporalFix, sous TensorRT et Vulkan : à
-  // refaire en CUDA natif. --lanes garde les trois voies.
+  // 40,6 images neuves par seconde au lieu de 37, l'ancien backend TensorRT 142,8 i/s au lieu de 140,4 ; les
+  // trois voies se disputent la carte sans rien recouvrir de plus. Mesure sans TemporalFix : à refaire en
+  // CUDA natif. --lanes garde les trois voies.
   c.one_lane = o.one_lane || !o.lanes;
   c.rife_warm = o.rife_warm;
   c.rife_encode_all = o.rife_encode_all;

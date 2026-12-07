@@ -1,12 +1,9 @@
-// Les outils du système que le lecteur appelle (engine_tools.h) : curl en https seulement, proxys manuels de
-// Windows et de KDE.
+// Les outils du système que le lecteur appelle (engine_tools.h) : proxys manuels de Windows et de KDE, hôte
+// d'une URL.
 #include "app/play/engines/engine_tools.h"
 
-#include <algorithm>
-#include <iterator>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -36,22 +33,8 @@ TEST_CASE("Proxy manuel de KDE : lu dans kioslaverc comme sous Windows (C34-12)"
   CHECK_FALSE(kde_proxy(""));
 }
 
-TEST_CASE("curl du lecteur : https seulement, file:// réservé aux tests (B06-10)", "[app][install]") {
-  const auto proto = [](const std::vector<std::string>& args) {
-    const auto it = std::ranges::find(args, "--proto");
-    return it == args.end() ? std::string() : *std::next(it);
-  };
-  CHECK(proto(curl_download_args()) == "=https");
-  CHECK(proto(curl_download_args(true)) == "=https,file");
-  const std::vector<std::string> args = curl_download_args();
-  const auto redir = std::ranges::find(args, "--proto-redir");
-  REQUIRE(redir != args.end());
-  CHECK(*std::next(redir) == "=https");
-}
-
 TEST_CASE("curl : le proxy se demande pour l'hôte réellement tiré (C06-08)", "[app][install]") {
   CHECK(url_host("https://github.com/o/r/releases/download/v1/x.tar.gz") == "github.com");
-  CHECK(url_host("https://pypi.nvidia.com/tensorrt/x.whl") == "pypi.nvidia.com");
   CHECK(url_host("https://user@objects.example.net:8443/a?b#c") == "objects.example.net");
   CHECK(url_host("file:///tmp/x").empty());
   CHECK(url_host("sans-schema").empty());

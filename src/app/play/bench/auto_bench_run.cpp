@@ -116,7 +116,7 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
   std::filesystem::create_directories(dir / "reglages", error);
   if (!plan.data.empty() && std::filesystem::exists(plan.data / "settings.toml", error)) {
     // Le moteur choisi par l'utilisateur, celui auquel l'Auto compare la calibration (calibration_host) :
-    // imposer TensorRT quand il a choisi Vulkan rendrait une mesure que l'Auto ne suit jamais (B07-05).
+    // imposer CUDA quand il a choisi Vulkan rendrait une mesure que l'Auto ne suit jamais (B07-05).
     std::filesystem::copy_file(plan.data / "settings.toml", dir / "reglages" / "settings.toml", error);
     if (error) return unprepared(what, error);
   } else {

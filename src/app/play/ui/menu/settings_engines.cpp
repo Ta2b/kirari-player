@@ -18,7 +18,6 @@
 
 namespace kirari::app::play {
 
-using panel::kNote;
 using panel::kWarn;
 using panel::note;
 using panel::section;
@@ -153,30 +152,13 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
 }
 
 void engines_advanced(const SettingsChoices& choices, bool& kernel_check) {
+  if (choices.engine_in_use != core::EngineId::Cuda) return;
   section(i18n::tr("Engines"));
-  if (choices.engine_in_use == core::EngineId::Cuda) {
-    panel::check(i18n::tr("Check the CUDA kernels"), kernel_check, PlaySettings{}.kernel_check,
-                 {.body = i18n::tr("The first time a model opens at a given size, its picture is compared "
-                                   "with the Vulkan engine's reference. If our CUDA kernels give a wrong "
-                                   "picture on this card, Vulkan takes over. Recommended: on."),
-                  .apply = panel::Apply::Reload});
-  }
-  if (ImGui::TreeNodeEx(i18n::tr("Built engines"), ImGuiTreeNodeFlags_SpanAvailWidth)) {
-    if (choices.engines.empty()) note(i18n::tr("No engine built yet."));
-    for (const EngineBadge& engine : choices.engines) {
-      // L'état d'abord, sur sa ligne ; le nom, long, passe à la ligne sans déborder ni cacher l'état
-      // (B23-11).
-      ImGui::PushStyleColor(ImGuiCol_Text, engine.loaded ? theme::accent() : kNote);
-      ImGui::TextUnformatted(engine.loaded ? i18n::tr("Loaded") : i18n::tr("Cached"));
-      ImGui::PopStyleColor();
-      panel::wrapped(engine.name.c_str());
-      ImGui::PushStyleColor(ImGuiCol_Text, kNote);
-      panel::wrapped(engine.detail.c_str());
-      ImGui::PopStyleColor();
-      ImGui::Spacing();
-    }
-    ImGui::TreePop();
-  }
+  panel::check(i18n::tr("Check the CUDA kernels"), kernel_check, PlaySettings{}.kernel_check,
+               {.body = i18n::tr("The first time a model opens at a given size, its picture is compared "
+                                 "with the Vulkan engine's reference. If our CUDA kernels give a wrong "
+                                 "picture on this card, Vulkan takes over. Recommended: on."),
+                .apply = panel::Apply::Reload});
 }
 
 void stages_note(const SettingsChoices& choices, std::vector<Input>& actions) {

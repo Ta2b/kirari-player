@@ -49,7 +49,7 @@ struct StageRates {
 
 // Ce qui distingue un moteur d'un autre pour cet étage : un refus retenu sous cette signature vaut pour la
 // même vidéo rouverte comme pour la suivante de même taille. source : largeur et hauteur de la vidéo ;
-// library : le module du moteur (TensorRT, Vulkan) ; rates : ceux de l'ouverture, pour l'ordre du warp que la
+// library : le module du moteur (CUDA, Vulkan) ; rates : ceux de l'ouverture, pour l'ordre du warp que la
 // chaîne prend (C09-03).
 std::string stage_signature(ChainStage stage, const PlaySettings& settings, int source_width,
                             int source_height, std::string_view library, const StageRates& rates = {});
