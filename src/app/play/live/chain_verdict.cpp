@@ -70,14 +70,17 @@ KernelCheck check_span_kernels(Player& p, const gpu::BackendInit& init, const Ch
   if (c.backend_name != "cuda" || !c.engine || !c.model) return KernelCheck::Skipped;
   const auto log = log_channel("app");
   const gpu::BackendCaps caps = c.backend->capabilities();
-  const KernelVerdictKey key{.card = caps.device_name,
-                             .driver = caps.driver_version,
-                             .module = p.library->path(),
-                             .model = c.model->path,
-                             .width = c.work.width,
-                             .height = c.work.height,
-                             .variant = c.span_variant ? static_cast<int>(c.span_variant->kind) : -1,
-                             .trials = init.trials};
+  // CUDA ne dit que la version de son API (« CUDA 13.0 »), la même d'un pilote 580 à un 590 : la version
+  // complète du pilote, lue par Vulkan, rejoue le verdict après une mise à jour.
+  const KernelVerdictKey key{
+      .card = caps.device_name,
+      .driver = std::format("{} · {}", caps.driver_version, p.screen.device().driver_version),
+      .module = p.library->path(),
+      .model = c.model->path,
+      .width = c.work.width,
+      .height = c.work.height,
+      .variant = c.span_variant ? static_cast<int>(c.span_variant->kind) : -1,
+      .trials = init.trials};
   const std::filesystem::path file = p.paths.engines / kVerdictFile;
   if (const std::optional<KernelVerdictRecord> kept = cached_verdict(file, key)) {
     if (!kept->passed)
