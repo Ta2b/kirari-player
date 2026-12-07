@@ -11,7 +11,6 @@ namespace kirari::fuzz {
 int settings(const std::uint8_t* data, std::size_t size);       // settings.toml
 int play_settings(const std::uint8_t* data, std::size_t size);  // play.toml
 int edid(const std::uint8_t* data, std::size_t size);           // EDID de l'écran
-int build_log(const std::uint8_t* data, std::size_t size);      // *.build.log du cache
 int resume(const std::uint8_t* data, std::size_t size);         // resume.tsv
 int osd_script(const std::uint8_t* data, std::size_t size);     // texte de l'OSD en ASS
 // fuzz_ass_render.cpp, fuzz_formats.cpp

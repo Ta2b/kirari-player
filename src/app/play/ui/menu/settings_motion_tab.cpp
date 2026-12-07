@@ -64,8 +64,8 @@ void pan_lock_checkbox(PlaySettings& d) {
 
 // --- Précision du mouvement ---
 
-// Pourquoi le réglage est grisé, ou vide s'il s'applique. GMFSS ne réduit son mouvement qu'en CUDA natif
-// direct : sous TensorRT, son GMFlow garde la taille du graphe.
+// Pourquoi le réglage est grisé, ou vide s'il s'applique. GMFSS ne réduit son mouvement qu'en CUDA natif :
+// sous Vulkan, son GMFlow garde la taille du graphe.
 std::string_view motion_precision_refusal(const PlaySettings& d, bool already_small) {
   const bool gmfss = d.motion_engine == MotionEngine::Gmfss;
   if (d.motion_engine == MotionEngine::DistilDrba || d.motion_engine == MotionEngine::Rife || gmfss) {

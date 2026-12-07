@@ -163,7 +163,7 @@ constexpr std::int64_t kDisplayPollUs = 500'000;
 constexpr std::chrono::milliseconds kFolderIoLimit{5000};
 // L'ouverture du fichier par le pipeline (démuxeur, télécinéma, sous-titres) : la borne de la sonde.
 constexpr std::chrono::seconds kSourceOpenLimit{20};
-// Le démontage d'une chaîne saine (moteurs TensorRT compris) se compte en secondes (placebo_open.cpp).
+// Le démontage d'une chaîne saine (moteurs CUDA compris) se compte en secondes (placebo_open.cpp).
 constexpr std::chrono::seconds kTeardownLimit{60};
 
 // Les réglages d'une réouverture demandée, écrits une fois la chaîne rouverte (Player::unsaved), sans les
@@ -191,7 +191,7 @@ std::optional<ChainStage> retreat(Player& p, const ChainEngines& c, const Refusa
                        {.display_hz = c.opened.display_hz, .source_fps = c.opened.source_fps});
 }
 
-// Les annonces de début de lecture : la reprise là où elle s'était arrêtée, et TensorRT ouvert avec une
+// Les annonces de début de lecture : la reprise là où elle s'était arrêtée, et CUDA ouvert avec une
 // seule voie de calcul faute de mémoire vidéo libre (C37-04).
 void announce_start(Player& p, std::int64_t start_us, std::int64_t duration_us) {
   if (p.resumed) {
@@ -231,7 +231,7 @@ void yield_tick(InteractionYield& interaction, Chain& chain, bool menu_open, std
 
 }  // namespace
 
-// Le démontage qui suit se compte en secondes (jointure des fils, attente du GPU, moteurs TensorRT) :
+// Le démontage qui suit se compte en secondes (jointure des fils, attente du GPU, moteurs) :
 // fenêtre visible et figée, Windows la marque « Ne répond pas » au bout de cinq secondes. La croix la cache
 // d'abord ; une réouverture montre « Chargement » au lieu d'une image qui ne répond plus.
 void mask_before_teardown(Player& p, bool closing, bool reopening) {
@@ -519,8 +519,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const double& known_hz = screen_state.known_hz;
   const std::int64_t& known_period_us = screen_state.known_period_us;
   const bool& vrr_armed = screen_state.vrr_armed;
-  // Pourquoi le mode Rapide ne tourne pas alors qu'il est choisi (vide : il tourne ou n'est pas voulu).
-  std::string free_note;
   // B31-12 : la taille du fichier hors du thread de la fenêtre, bornée (un partage réseau muet).
   const std::uintmax_t file_bytes =
       p.options.file.empty()
@@ -536,20 +534,13 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   MotionGuard motion_guard;
   const auto auto_cap = [&] { return gmfss_auto_cap(c, chain.running.auto_cap, fps_of(video.frame_rate)); };
   const auto apply_auto = [&] {
-    const bool on = !motion_guard.held(chain) && chain.running.rife_auto && chain.opened.rife_loaded &&
-                    chain.running.rife_factor >= 2;
+    const bool free = !motion_guard.held(chain) && chain.running.rife_auto && chain.opened.rife_loaded &&
+                      chain.running.rife_factor >= 2;
     // Écran de fréquence inconnue : 60 Hz supposés, sans grille de vsync (comme un écran VRR), pour que
     // l'Auto tourne partout ; le plafond choisi, ou celui de GMFSS, borne la cadence (A12-04, A31-10).
     const bool display_known = known_hz > 0.0 && (vrr_armed || known_period_us > 0);
     const double screen_hz = display_known ? known_hz : kUnknownDisplayHz;
     const double limit_hz = core::auto_limit_hz(screen_hz, auto_cap());
-    const std::string why = on ? free_refusal(chain.running.motion_engine) : std::string();
-    const bool free = on && why.empty();
-    if (why != free_note) {
-      free_note = why;
-      if (!why.empty()) log->info("Auto indisponible ({}) : interpolation à ×1", why);
-    }
-    if (on && !free) chain.live.set_rife_factor(Factor{.num = 1, .den = 1});
     const std::int64_t refresh_us =
         session.display_period_us() > 0 ? session.display_period_us() : known_period_us;
     // Écart minimal : la période de l'écran ou du plafond, à 1 % près ; à fréquence fixe, sur les vsyncs.

@@ -105,7 +105,7 @@ std::string gpu_line(const GpuFacts& gpu) {
 
 std::string cuda_driver_problem(const GpuFacts& gpu) {
   if (gpu.vendor != GpuVendor::Nvidia) return {};
-  // A37-11 : NVK fait tourner Vulkan, pas CUDA ; TensorRT demande le pilote de NVIDIA.
+  // A37-11 : NVK fait tourner Vulkan, pas CUDA, qui demande le pilote de NVIDIA.
   if (gpu.mesa_nvk) return i18n::tr("CUDA needs the NVIDIA driver (nvidia or nvidia-open)");
   const auto version = nvidia_driver(gpu);
   if (!version || *version >= kCudaDriverMinimum) return {};

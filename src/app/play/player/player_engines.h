@@ -62,16 +62,12 @@ struct EngineLabel {
   int width = 0;        // entrée du moteur
   int height = 0;
   double expected_s = kDefaultBuildSeconds;
-  // Durée annoncée sans construction passée du même modèle (expected_build_seconds) : GMFSS dure bien
+  // Durée annoncée sans préparation mesurée du même modèle (expected_build_seconds) : GMFSS dure bien
   // plus que les autres.
   double first_build_s = kDefaultBuildSeconds;
   // expected_s vient d'une préparation mesurée de ce modèle sur cette machine (build_history.h) : le temps
   // restant se dit ; sinon, l'écran annonce une première préparation, à la durée approximative.
   bool expected_known = false;
-  // Plus que 0 : le profil de construction descend jusqu'à width - loose_width (libre), la forme du moteur
-  // restant width × height. Une forme figée laisse TensorRT plier les calculs de forme en constantes
-  // (TemporalFix : 6,5 Go de grilles, temporal_fix_model.h).
-  int loose_width = 0;
 };
 
 // Instantané demandé (--snapshot) : pris pendant la première construction de moteur qui dure jusqu'à
@@ -165,11 +161,8 @@ struct Player {
   // prepare_chain et rendue à sa fin : elle ne garde pas un contexte CUDA pendant la lecture.
   std::shared_ptr<BackendLibrary::Instance> builder;
   // C08-05 : le backend d'un tour de prepare_chain qui a échoué (un étage refusé), repris par le tour suivant
-  // au lieu d'un nouveau contexte CUDA et d'un nouveau runtime TensorRT ; rendu à la fin de prepare_chain.
+  // au lieu d'un nouveau contexte CUDA ; rendu à la fin de prepare_chain.
   BackendLibrary::Instance spare_backend;
-  // B08-12 : les moteurs que prepare_engine a chargés pour la préparation en cours (ChainEngines les
-  // reprend).
-  std::vector<LoadedEngine> loaded_engines;
   // La série de la vidéo en cours sur AniList (series_lookup.h), que partagent les génériques en ligne,
   // Discord et le suivi des listes : remplacée à la vidéo suivante ; nulle quand aucun ne la veut.
   std::shared_ptr<SeriesLookup> series;
@@ -193,7 +186,7 @@ struct Player {
 gpu::BackendLog backend_log();
 gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int order_factor,
                                     bool reference_card);
-// Vrai une fois après une ouverture de TensorRT réduite à une seule voie de calcul (C37-04).
+// Vrai une fois après une ouverture de CUDA réduite à une seule voie de calcul (C37-04).
 bool take_single_lane_notice();
 
 // Une image de la superposition avant une étape bloquante (chargement d'un moteur) : la

@@ -1,8 +1,8 @@
 // « Signaler un problème » (A39-01, A39-02, A39-03, A38-01) : ce que le bouton copie pour une issue publique.
-// Un bloc de faits (version, système, carte, pilote, préréglage, moteur, refus de TensorRT) tenu pendant la
-// séance et placé en tête, donc jamais perdu quand la fin du journal est coupée ; la fin de la séance d'avant
-// quand elle s'est mal terminée ; le dernier minidump nommé ; et un nettoyage des chemins, qui ne laisse que
-// le nom du fichier : le nom d'utilisateur et les dossiers des vidéos ne partent pas.
+// Un bloc de faits (version, système, carte, pilote, préréglage, moteur, refus d'une construction) tenu
+// pendant la séance et placé en tête, donc jamais perdu quand la fin du journal est coupée ; la fin de la
+// séance d'avant quand elle s'est mal terminée ; le dernier minidump nommé ; et un nettoyage des chemins, qui
+// ne laisse que le nom du fichier : le nom d'utilisateur et les dossiers des vidéos ne partent pas.
 #pragma once
 
 #include <cstddef>
@@ -30,10 +30,7 @@ void forget_report_fact(std::string_view name);
 void note_system_library_facts();  // appelée par note_engine_facts
 // Le moteur retenu et ceux qui ont refusé l'appareil avant lui, avec leurs raisons (vide : aucun refus).
 void note_engine_facts(std::string_view engine, std::string_view passed_over);
-// Le dernier refus d'une construction de moteur : sa cause en une ligne et la fin du journal de trtexec que
-// son détail nomme (« ; journal : <chemin> »), tenues comme le fait « Construction ». Ce journal est le seul
-// endroit où se lit pourquoi un moteur ne se construit pas, et personne ne retrouve ce fichier dans le cache
-// (B39-03). Sans journal nommé ni lisible, seule la cause est gardée.
+// Le dernier refus d'une construction de moteur, sa cause en une ligne, tenu comme le fait « Construction ».
 void note_build_failure(std::string_view code, std::string_view detail);
 std::vector<std::pair<std::string, std::string>> report_facts();
 void clear_report_facts();

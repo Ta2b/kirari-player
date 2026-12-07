@@ -2,7 +2,7 @@
 // 2.0), livrés dans models/temporalfix, puis leur variante de lecture (derived_model.h) : l'entrée des sept
 // images empilées (1 × 21 × H × W) coupée en sept entrées 1 × 3 × H × W (onnx/onnx_frames.h), que l'étage
 // gpu fait tourner sans copie, et, par défaut, le réseau à demi-taille. H et W restent libres : figées, les
-// grilles du réseau deviennent 6,5 Go de constantes dans le moteur TensorRT (docs/temporalfix.md).
+// grilles du réseau devenaient 6,5 Go de constantes dans l'ancien moteur TensorRT (docs/temporalfix.md).
 #pragma once
 
 #include <expected>

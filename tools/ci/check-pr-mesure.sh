@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Une branche qui touche src/gpu ou src/kernels cite une mesure dans un de ses messages de commit (modèle de PR :
-# .github/pull_request_template.md) : un temps, un banc (trt_abba, nsys, ncu), une parité, ou, pour un déplacement
+# .github/pull_request_template.md) : un temps, un banc (pr_bench, nsys, ncu), une parité, ou, pour un déplacement
 # sans changement de calcul, le témoin (ADR 0017 §7 : empreinte des images identique au bit). Léger exprès : il
 # demande qu'une mesure soit dite, pas qu'elle soit bonne. Sur main, ou sans historique de main, rien à faire.
 set -euo pipefail
@@ -18,7 +18,7 @@ if [[ -z "$touched" ]]; then
   echo "mesure : ni src/gpu ni src/kernels touchés"
   exit 0
 fi
-if git log --format=%B "$base..HEAD" | grep -qiE 'mesur|trt_abba|nsys|ncu|banc|parit|t(e|é)moin|[0-9]+([,.][0-9]+)? ?(ms|µs|us|dB|%)'; then
+if git log --format=%B "$base..HEAD" | grep -qiE 'mesur|pr_bench|nsys|ncu|banc|parit|t(e|é)moin|[0-9]+([,.][0-9]+)? ?(ms|µs|us|dB|%)'; then
   echo "mesure : citée"
   exit 0
 fi

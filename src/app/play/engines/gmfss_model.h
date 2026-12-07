@@ -1,7 +1,7 @@
 // GMFSS Fortuna Union (kernels/spec/gmfss.h) : ses deux graphes ONNX, exportés par
 // tools/gmfss/export_gmfss.py (poids de la roue vsgmfss_fortuna 1.0.0, MIT ; flot entier) et rangés dans le
 // dossier de --gmfss-dir, un dossier des modèles RIFE ou son voisin « gmfss », puis leurs variantes aux
-// tailles fixées pour les plans remplis de la lecture (derived_model.h), que TensorRT construit sans profil.
+// tailles fixées pour les plans remplis de la lecture (derived_model.h), construites à forme fixe.
 #pragma once
 
 #include <array>

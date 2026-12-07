@@ -50,8 +50,8 @@ DataPlaces settle_data(const std::filesystem::path& data, const PlayerPlace& pla
 #endif
   const DataPlaces places = locate_launch_data(data, place.home, xdg_cache, normal_launch);
   // La mise à jour n'est plus qu'une notification : les archives préparées et la copie de l'ancienne
-  // installation des versions qui s'appliquaient elles-mêmes se retirent (A26-06) ; le cache des moteurs
-  // TensorRT est borné (A33-04).
+  // installation des versions qui s'appliquaient elles-mêmes se retirent (A26-06), comme les paquets TensorRT
+  // des versions d'avant ; le cache des moteurs est borné (A33-04).
   if (!normal_launch) return places;
   const auto said = [](const std::string& line) { log_channel("app")->info("données : {}", line); };
   purge_misplaced(user_data(data), said);

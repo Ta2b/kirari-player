@@ -14,7 +14,7 @@
 // celles de GMFlow dans les paires 1280x768 et 1920x1152, flot entier puis demi-flot). Entrées FP16
 // aléatoires ; une couche (QKV puis attention) capturée dans un graphe CUDA, rejouée --iterations fois,
 // chaque rejeu entre deux événements (comme trtexec --useCudaGraph) : médiane et minimum, et une ligne «
-// temps H W médiane min » (ms) pour gmflow_attention_banc.sh. --check sans --grid ne chronomètre rien.
+// temps H W médiane min » (ms). --check sans --grid ne chronomètre rien.
 //
 //   gmflow_attention_banc PAIRE.onnx [--scale 0|1] [--layer N] [--grid HxW ...] [--iterations N]
 //                         [--check DOSSIER]

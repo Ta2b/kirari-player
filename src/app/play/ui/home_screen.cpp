@@ -146,14 +146,14 @@ PlaySettings with_language(PlaySettings wanted) {
   return wanted;
 }
 
-// Le SPAN natif présumé, sur une RTX 30, 40 ou 50 avec le module TensorRT : il offre le cran
+// Le SPAN natif présumé, sur une RTX 30, 40 ou 50 avec le module CUDA : il offre le cran
 // Qualité ; le moteur le confirme à l'ouverture d'une vidéo.
 bool native_span_here(const HomeScreen& h, bool on_cuda) {
   const GpuFacts gpu = gpu_facts(h.screen);
   return on_cuda && gpu.vendor == GpuVendor::Nvidia && span_native_presumed(gpu.name);
 }
 
-// L'agrandissement présumé sous Vulkan (le moteur préféré, sinon Vulkan faute de TensorRT) : le cran
+// L'agrandissement présumé sous Vulkan (le moteur préféré, sinon Vulkan faute de CUDA) : le cran
 // Performance (INT8) y est offert ; la chaîne le vérifie à l'ouverture.
 bool home_upscale_vulkan(const HomeState& st, bool on_cuda) {
   const std::optional<core::EngineId> preferred = st.engines.preferred[usage(core::Usage::Upscale)];
@@ -209,7 +209,6 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
           motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), gmfss_supported, std::move(probe)),
       .hdr_output = hdr_wanted(running.hdr_mode, h.options.sdr, content_peak_nits(h.screen.window())),
       .auto_peak = auto_peak_nits(content_peak_nits(h.screen.window())),
-      .engines = engine_badges(h.paths.engines, {}),
       .engine_in_use = st.engines.preferred[usage(core::Usage::Upscale)],
       .display_text = display ? describe(*display) : std::string(i18n::tr("EDID unreadable: OLED unknown")),
       .source_file = {},

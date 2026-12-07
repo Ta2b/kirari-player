@@ -3,7 +3,8 @@
 
 ## Mesure avant / après
 <!-- Obligatoire si src/gpu ou src/kernels change (tools/ci/check-pr-mesure.sh lit les messages de commit) :
-     tools/bench/trt_abba.py, nsys ou ncu, sur un clip de tools/bench/clips.toml ; carte, pilote, réglages. -->
+     tools/bench/pr_bench.sh (ABBA sous nsys), nsys ou ncu, sur un clip de tools/bench/clips.toml ; carte, pilote,
+     réglages. -->
 
 ## Fidélité
 <!-- Aux mêmes PTS contre main (export FFV1 ou --snapshot) : PSNR ou identique au bit, sur les clips concernés.
