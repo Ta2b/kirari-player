@@ -78,11 +78,11 @@ expect 0 "check-pr-mesure : un témoin cité passe" "" bash -c "cd '$dir' && KIR
 # Le registre des essais : une date passée échoue, une date à venir passe, une case du menu oubliée échoue.
 trials_repo() {  # nom date champ-de-ExperimentalSettings
   local dir="$work/$1"
-  mkdir -p "$dir/tools/ci" "$dir/src/app/play/player" "$dir/src/app/play/settings" "$dir/docs"
+  mkdir -p "$dir/tools/ci" "$dir/src/app/play/player" "$dir/src/chain/plan" "$dir/docs"
   cp "$here/check-trial-options.py" "$dir/tools/ci/"
   : > "$dir/docs/a.md"
   printf '{"--essai", Trial::Essai, "%s", "docs/a.md"},\n' "$2" > "$dir/src/app/play/player/trial_options.h"
-  printf 'struct ExperimentalSettings {\n  bool %s = true;\n};\n' "$3" > "$dir/src/app/play/settings/settings.h"
+  printf 'struct ExperimentalSettings {\n  bool %s = true;\n};\n' "$3" > "$dir/src/chain/plan/chain_settings.h"
   echo "$dir/tools/ci/check-trial-options.py"
 }
 expect 1 "check-trial-options : date passée refusée" "décision attendue" \
