@@ -71,6 +71,39 @@ TEST_CASE("Veilleur d'écriture : retard à l'heure exacte, plus de sondage de l
   CHECK(rig.session.idle_wait_us(rig.screen.now_us) == 4'000);
 }
 
+// D01-21 (S3) : par seuil de pts, main se réveille une demi-milliseconde (kCadenceSlackUs) avant l'échéance
+// de la tête, pour ne pas manquer le vsync. Délai d'affichage imposé (8 ms) : l'avance du choix vaut 16 ms.
+TEST_CASE("Attente : réveil une demi-milliseconde avant l'échéance de l'image suivante", "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  Rig rig(SessionConfig{.display_period_us = 16'000, .video_latency_us = 8'000});
+  rig.session.handle(ring_frame(0, 0));
+  rig.tick();
+  rig.run_clock(0);
+  rig.session.handle(ring_frame(1, 19'000));  // due dans 3 ms : 19 ms moins l'avance de 16 ms
+  CHECK(rig.session.idle_wait_us(rig.screen.now_us) == 3'000 - kCadenceSlackUs);
+}
+
+// D01-21 (S2) : par numéro de vblank (B13-07), l'image devient due quand l'instant de présentation dépasse le
+// vblank qui précède le sien. Réveillé pile sur ce vblank, main la trouverait encore en avance (l'arrondi
+// supérieur de pick() rend le vblank lui-même) : l'attente le dépasse d'une microseconde.
+TEST_CASE("Attente par numéro de vblank : le réveil tombe juste après le vblank qui rend l'image due",
+          "[app][session][present]") {
+  kirari::app::play::FrenchUi french;
+  Rig rig(SessionConfig{.display_period_us = 16'000, .video_latency_us = 8'000, .vsync_index = true});
+  rig.screen.grid = core::VblankGrid{.phase_us = 0.0, .period_us = 16'000.0};
+  rig.session.handle(ring_frame(0, 0));
+  rig.tick();
+  rig.screen.now_us = 141'000;
+  rig.run_clock(141'000);                      // le pts suit l'heure hôte
+  rig.session.handle(ring_frame(1, 160'000));  // vblank 10 : due après le vblank 9, à 144 ms
+  const std::int64_t wait = rig.session.idle_wait_us(rig.screen.now_us);
+  CHECK(wait == 3'001);
+  rig.screen.now_us += wait;
+  rig.tick();
+  REQUIRE(rig.screen.shown.back().frame);
+  CHECK(rig.screen.shown.back().frame->pts_us == 160'000);
+}
+
 TEST_CASE("Synchro sur l'écran : la fréquence mesurée remplace l'annoncée", "[app][session][present]") {
   kirari::app::play::FrenchUi french;
   OutputRate rate;
