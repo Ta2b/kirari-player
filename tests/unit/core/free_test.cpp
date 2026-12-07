@@ -7,6 +7,7 @@
 #include <random>
 #include <vector>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/free_grid.h"
@@ -219,6 +220,27 @@ TEST_CASE("free rate : la contre-pression élargit tout de suite et ne se relâc
   CHECK(rate.step_us(t0 + 60'000'000) == calm);   // jusqu'au calme
   for (int i = 0; i < 30; ++i) rate.missed(t0 + 1'000 * i, 5);
   CHECK(rate.pressure(t0 + 30'000) <= FreeRate::kPressureMax);
+}
+
+// D04-6 (M2) : une rafale compte au plus cinq pertes ; sinon une seule saccade porterait la pression au
+// plafond.
+TEST_CASE("free rate : une rafale de vingt pertes ne compte que pour cinq", "[free]") {
+  FreeRate rate;
+  rate.missed(5'000'000, 20);
+  CHECK(rate.pressure(5'000'000) == Catch::Approx(std::pow(FreeRate::kPressureStep, 5.0)));
+  CHECK(rate.pressure(5'000'000) < FreeRate::kPressureMax);
+  CHECK(rate.info(5'000'000).lost == 20);  // le compte du journal, lui, est entier
+}
+
+// D04-6 (M3) : un seek pendant le démarrage ne raccourcit pas la mise en route.
+TEST_CASE("free rate : un settle n'écourte pas une attente plus longue", "[free]") {
+  FreeRate rate;
+  rate.reset(0);  // le démarrage ignore les pertes kStartUs
+  rate.settle(1'000'000);
+  rate.missed(3'000'000, 1);  // après le settle, mais pendant le démarrage
+  CHECK(rate.pressure(3'000'000) == 1.0);
+  rate.missed(FreeRate::kStartUs + 1, 1);
+  CHECK(rate.pressure(FreeRate::kStartUs + 1) > 1.0);
 }
 
 TEST_CASE("free : dix minutes simulées, GPU de 67 à 55 puis 120 i/s, sans dérive ni retard", "[free]") {

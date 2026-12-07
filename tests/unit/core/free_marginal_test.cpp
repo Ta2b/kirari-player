@@ -193,6 +193,16 @@ TEST_CASE("Coût fixe et coût marginal : la première image porte le coût fixe
   CHECK(split.marginal_us(true, 2.0) == Catch::Approx(8'000.0));
 }
 
+// D04-6 (M9) : une tête plus rapide qu'une image de la queue (mesures qui se recouvrent) ne donne pas un coût
+// fixe négatif, qui rendrait le budget plus large que l'écart de la paire.
+TEST_CASE("Coût fixe et coût marginal : une tête moins chère qu'une image, coût fixe nul",
+          "[core][free][marginal]") {
+  FreeSplit split;
+  split.observe({.head_us = 3'000, .tail_us = 12'000, .tail_images = 3}, false, 300'000, false);
+  CHECK(split.fixed_us() == 0.0);
+  CHECK(split.marginal_us(false, 2.0) == Catch::Approx(4'000.0));
+}
+
 TEST_CASE("Coût fixe et coût marginal : sans l'essai, le plan est le pas moyen", "[core][free][marginal]") {
   FreeRate rate;
   rate.set_min_gap(kPeriod);

@@ -244,6 +244,31 @@ TEST_CASE("SourceThread : paquets audio et sous-titres livrés par piste", "[med
   CHECK(sub_packets[2].duration_us == 200'000);
 }
 
+// D04-24 (MM3) : la fin du flux ne se dit qu'une fois la réserve des paquets annexes livrée ; dite avant, la
+// source se met au repos et l'audio de la fin du fichier reste dans sa réserve.
+TEST_CASE("SourceThread : la fin du flux attend que l'audio de la réserve soit livré", "[media][source]") {
+  SourceInbox* inbox = nullptr;
+  auto credit = [&inbox] { std::ignore = inbox->try_push(Credit{}); };
+  auto audio = PacketQueue::create({.max_duration_us = 80'000}, credit);  // 4 paquets de 20 ms
+  REQUIRE(audio.has_value());
+  Running source(seek_clip(), 4, 0, {{.track = 1, .sink = audio->get()}});
+  inbox = &source.inbox;
+  // Toute la vidéo, sans retirer l'audio : la file audio est pleine, le reste attend dans la réserve.
+  int frames = 0;
+  while (frames < 30 && source.sink.pop(source.inbox)) ++frames;
+  REQUIRE(frames == 30);
+  std::this_thread::sleep_for(200ms);
+  CHECK_FALSE(source.listener.ended(0));
+  std::vector<Packet> audio_packets;
+  const auto deadline = std::chrono::steady_clock::now() + kTimeout;
+  while (audio_packets.size() < 60 && std::chrono::steady_clock::now() < deadline) {
+    while (auto packet = (*audio)->try_pop()) audio_packets.push_back(std::move(*packet));
+    std::this_thread::sleep_for(1ms);
+  }
+  CHECK(audio_packets.size() == 60);
+  CHECK(source.listener.wait_end(0));
+}
+
 // Régression du blocage de la vague 1 : 16 threads d'images retiennent la première image
 // jusqu'au 16e paquet vidéo, et 30 paquets audio le précèdent dans le fichier. Sans la
 // réserve d'amorçage, la source attendait sur la file audio pleine (8 paquets) un Credit

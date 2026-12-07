@@ -126,6 +126,24 @@ TEST_CASE("plans : un cache tronqué au compte énorme est refusé (B42-06)", "[
   std::filesystem::remove_all(dir);
 }
 
+// D04-24 (MM2) : un cache dont les plans se chevauchent ou reculent n'est pas relu ; la chronologie les veut
+// dans l'ordre, bord à bord au plus.
+TEST_CASE("plans : un cache aux plans qui se chevauchent est refait", "[media][shots]") {
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-shot-cache-order";
+  std::filesystem::remove_all(dir);
+  std::vector<Shot> shots(2);
+  shots.at(0) = Shot{.start_us = 0, .end_us = 1'000'000};
+  shots.at(1) = Shot{.start_us = 500'000, .end_us = 1'500'000};
+  REQUIRE(save_shot_cache(dir, "1111111111111111", shots, true));  // l'écriture ne juge pas
+  CHECK_FALSE(load_shot_cache(dir, "1111111111111111"));
+  shots.at(1) = Shot{.start_us = 1'000'000, .end_us = 1'500'000};  // bord à bord : relu
+  REQUIRE(save_shot_cache(dir, "2222222222222222", shots, true));
+  const auto kept = load_shot_cache(dir, "2222222222222222");
+  REQUIRE(kept);
+  CHECK(kept->shots.size() == 2);
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("plans : les restes d'une écriture coupée du cache sont retirés (B33-07, B36-04)",
           "[media][shots]") {
   const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-shot-cache-orphans";
