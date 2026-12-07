@@ -12,6 +12,7 @@
 // compte cette attente. Toutes les paires en vol : l'étape n'est pas mesurée, rien n'attend. Une étape
 // fermée sur une autre file que celle de son ouverture est abandonnée (ses deux estampilles ne se
 // comparent pas). Sans horodatage sur la file de calcul, create() rend nullptr : gpu_profile reste vide.
+// Sinon KernelOps le crée toujours : il tourne à chaque lecture, que --stats soit demandé ou non.
 #pragma once
 
 #include <cstddef>

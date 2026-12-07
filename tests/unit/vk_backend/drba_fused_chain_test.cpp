@@ -3,7 +3,7 @@
 // contre le DistilDRBA entier sur le même backend, sur trois images synthétiques décalées, des deux côtés de
 // l'image du milieu (tau 0,5 et 1,25) : PSNR d'au moins 50 dB ; la variante mouvement, un flot borné.
 // Aussi contre l'interpréteur en float, qui ne partage aucun noyau avec le moteur : au moins 55 dB (A45-11).
-// La CI le lance la nuit et à la demande, sur le modèle téléchargé (ci.yml) ; sans modèle il est sauté.
+// ci.yml le lance, lancé à la main, sur le modèle téléchargé ; sans modèle il est sauté.
 //   kirari_vk_backend_tests "[.drba_fused]"
 #include <algorithm>
 #include <array>

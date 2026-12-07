@@ -42,8 +42,8 @@ constexpr std::string_view kSharpBalanced = kSpanCatalogue[2];
 constexpr std::array<EngineEntry, 3> kEngines{{
     {UpscaleEngine::Anime4k,
      "Anime4K",
-     "Shaders without a network: runs on any graphics card, even integrated. Quality impact: modest gain "
-     "over plain scaling.",
+     "Small networks written as shaders: runs on any graphics card, even integrated. Quality impact: "
+     "modest gain over plain scaling.",
      {{{kAnime4kFast, kAnime4kFast, "Fast", "Small networks: the lightest."},
        {kAnime4kQuality, kAnime4kQuality, "HQ",
         "Larger networks: cleaner lines, about four times the cost."}}},
@@ -212,11 +212,8 @@ void lines_choice(PlaySettings& d, const SettingsChoices& choices) {
     d.natural_lines = chosen == 0;
   }
   ImGui::EndDisabled();
-  std::array<std::string, 2> texts{
-      i18n::tr("AnimeJaNai as trained: natural lines."),
-      i18n::tr(
-          "Crisper lines, a little harsher; a matter of taste. Its engine is prepared once the first time, "
-          "which takes a few minutes.")};
+  std::array<std::string, 2> texts{i18n::tr("AnimeJaNai as trained: natural lines."),
+                                   i18n::tr("Crisper lines, a little harsher; a matter of taste.")};
   texts.at(static_cast<std::size_t>(reference)) += std::string(" ") + i18n::tr("Recommended.");
   const std::array<panel::ChoiceLine, 2> lines{{
       {.name = i18n::tr("Standard"), .text = texts[0]},

@@ -626,7 +626,7 @@ void add_warp_order_reason(std::vector<std::string>& reopen, const PlaySettings&
 // Ce que recharge un agrandissement changé : SPAN, ou Anime4K, qui n'a rien à construire.
 std::string upscale_reason(const PlaySettings& wanted) {
   if (wanted.upscale && anime4k_size(wanted.model)) return i18n::tr("the upscaler changes to Anime4K");
-  return i18n::tr("SPAN reloads (built the first time for this size)");
+  return i18n::tr("SPAN reloads (prepared the first time for this size)");
 }
 
 // La réouverture et ses raisons, jointes pour l'encadré du panneau.
@@ -643,12 +643,11 @@ void add_fused_reasons(std::vector<std::string>& reopen, const PlaySettings& bas
   if (wanted.rife_factor < 2) return;
   const bool rife = wanted.motion_engine == MotionEngine::Rife || wanted.motion_engine == MotionEngine::Gmfss;
   if (rife && base.rife_fused != wanted.rife_fused)
-    reopen.emplace_back(wanted.rife_fused
-                            ? i18n::tr("fused RIFE (six engines, built the first time for this size)")
-                            : i18n::tr("whole RIFE instead of fused RIFE"));
+    reopen.emplace_back(wanted.rife_fused ? i18n::tr("fused RIFE (prepared the first time for this size)")
+                                          : i18n::tr("whole RIFE instead of fused RIFE"));
   if (wanted.motion_engine == MotionEngine::DistilDrba && base.drba_fused != wanted.drba_fused)
     reopen.emplace_back(wanted.drba_fused
-                            ? i18n::tr("fused DistilDRBA (four engines, built the first time for this size)")
+                            ? i18n::tr("fused DistilDRBA (prepared the first time for this size)")
                             : i18n::tr("whole DistilDRBA instead of fused DistilDRBA"));
 }
 
@@ -687,12 +686,14 @@ namespace {
 // La fin de change_between : la stabilisation, les visages, puis relancer, recharger, en direct ou rien.
 Change settle(const PlaySettings& running, const PlaySettings& wanted, std::vector<std::string> reopen) {
   if (running.temporal_fix != wanted.temporal_fix) {
-    reopen.emplace_back(wanted.temporal_fix == TemporalFix::Off
-                            ? i18n::tr("temporal stabilization turns off")
-                            : i18n::tr("temporal stabilization loads (built the first time for this size)"));
+    reopen.emplace_back(
+        wanted.temporal_fix == TemporalFix::Off
+            ? i18n::tr("temporal stabilization turns off")
+            : i18n::tr("temporal stabilization loads (prepared the first time for this size)"));
   } else if (wanted.temporal_fix != TemporalFix::Off &&
              running.temporal_fix_full != wanted.temporal_fix_full) {
-    reopen.emplace_back(i18n::tr("temporal stabilization changes size (built the first time for this size)"));
+    reopen.emplace_back(
+        i18n::tr("temporal stabilization changes size (prepared the first time for this size)"));
   }
   if (running.face_skin != wanted.face_skin)
     reopen.emplace_back(i18n::tr("the video is analysed again for faces"));
@@ -735,17 +736,17 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
   if (running.subtitle_box != wanted.subtitle_box)
     reopen.emplace_back(i18n::tr("the subtitle style changes"));
   if (wanted.rife_factor >= 2 && running.rife_factor < 2 && !rife_loaded)
-    reopen.emplace_back(i18n::tr("the interpolation engine loads (built the first time for this size)"));
+    reopen.emplace_back(i18n::tr("the interpolation engine loads (prepared the first time for this size)"));
   if (wanted.rife_factor >= 2 && base.motion_engine != wanted.motion_engine)
     reopen.emplace_back(i18n::tr("the interpolation engine changes"));
   add_fused_reasons(reopen, base, wanted);
   add_rife_option_reasons(reopen, base, wanted);
   if (wanted.rife_factor >= 2 && wanted.motion_engine == MotionEngine::Rife &&
       base.rife_model != wanted.rife_model)
-    reopen.emplace_back(i18n::tr("the RIFE model loads (built the first time for this size)"));
+    reopen.emplace_back(i18n::tr("the RIFE model loads (prepared the first time for this size)"));
   add_warp_order_reason(reopen, base, wanted);
   if (wanted.upscale && running.span_precision != wanted.span_precision)
-    reopen.emplace_back(i18n::tr_format("SPAN switches to {} (built the first time for this size)",
+    reopen.emplace_back(i18n::tr_format("SPAN switches to {} (prepared the first time for this size)",
                                         precision_text(wanted.span_precision)));
   add_shape_reasons(reopen, base, wanted, opened);
   return settle(running, wanted, std::move(reopen));

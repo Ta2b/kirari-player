@@ -4,7 +4,8 @@
 // référence aux tolérances de kernels/conv/sums.h et chronométrée en graphe ; la plus rapide de celles qui
 // rendent la sortie de la référence est gardée. Une grande couche ne passe au banc que sur une bande de ses
 // lignes. Aux formes du RIFE natif s'ajoutent celles en flux (cn::stream_configs, kernels/conv/stream.cuh),
-// mesurées de même. Les formes retenues servent ensuite à choisir et placer les anneaux du GridNet.
+// mesurées de même. Les formes retenues servent ensuite à choisir et placer les anneaux du GridNet. Le
+// lecteur ne le lance pas : il crée ces réseaux sans banc (engine.cpp, pair_engine.cpp).
 #include <algorithm>
 #include <array>
 #include <cmath>

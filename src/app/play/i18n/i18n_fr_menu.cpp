@@ -333,8 +333,8 @@ constexpr std::array kMenuTexts{
           "outline.",
           "Pour les fichiers SRT et les pistes texte ; les sous-titres stylés (ASS) gardent leur allure. "
           "Recommandé : contour."},
-    Entry{"the engine changes to {} (built the first time for each model and size)",
-          "le moteur passe à {} (construit la première fois pour chaque modèle et chaque taille)"},
+    Entry{"the engine changes to {} (prepared the first time for each model and size)",
+          "le moteur passe à {} (préparé la première fois pour chaque modèle et chaque taille)"},
     Entry{"Apply (restarts the player)", "Appliquer (relance le lecteur)"},
     Entry{"Apply (reloads the video)", "Appliquer (recharge la vidéo)"},
     Entry{"Positive delays the sound. Kept for this output device. Ctrl+click to type a value (up to ±5,000 "

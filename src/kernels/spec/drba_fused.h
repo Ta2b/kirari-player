@@ -1,8 +1,9 @@
-// DistilDRBA « fusionné » : le réseau (v2 lite, trois blocs aux échelles 16, 8 et 4) coupé en quatre petits
-// moteurs TensorRT (l'encodeur, en lot de trois images, et les blocs 0 à 2, des convolutions à basse
-// résolution) reliés par des noyaux CUDA maison pour tout ce qui n'est pas convolution (réductions d'images,
-// choix du côté de la paire, Resize, DepthToSpace, flot, grille, GridSample, Concat, mélange à masque). Ce
-// fichier donne la forme du découpage et la disposition des tenseurs intermédiaires ; les noyaux la lisent.
+// DistilDRBA « fusionné » : le réseau (v2 lite, trois blocs aux échelles 16, 8 et 4) coupé en quatre
+// morceaux (l'encodeur, en lot de trois images, et les blocs 0 à 2, des convolutions à basse résolution)
+// reliés par nos noyaux de colle, CUDA ou Vulkan, pour tout ce qui n'est pas convolution (réductions
+// d'images, choix du côté de la paire, Resize, DepthToSpace, flot, grille, GridSample, Concat, mélange à
+// masque). Ce fichier donne la forme du découpage et la disposition des tenseurs intermédiaires ; les noyaux
+// la lisent.
 //
 // Échelles (reduce) : s0, s1, s2 = 4 t, 2 t, t pour t = 4 (graphe normal : 16, 8, 4) ou t = 8 (flot à
 // l'échelle 0,5, 4K : 32, 16, 8). L'encodeur travaille sur les images réduites de t, comme le bloc 2.

@@ -96,7 +96,7 @@ TEST_CASE("Flux : les bandes à essayer", "[gpu][conv_stream]") {
   REQUIRE(band_counts(4, 1, 1, 60).empty());
 }
 
-// Le noyau rejoué : sommes comme les noyaux du RIFE natif (nets/rife/native.cuh), un mma de 16 produits
+// Le noyau rejoué : sommes comme les noyaux du RIFE natif (kernels/conv/conv.cuh), un mma de 16 produits
 // sommés en f32 puis ajoutés à l'accumulateur.
 enum class Sums { kF16, kMixed };
 

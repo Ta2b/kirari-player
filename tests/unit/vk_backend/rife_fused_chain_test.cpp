@@ -2,8 +2,8 @@
 // secondes sur un GPU, des minutes sur lavapipe) : le manifeste dérivé (onnx/rife_split.h) construit et
 // chargé, contre le RIFE entier sur le même backend, sur une paire d'images synthétiques décalées : PSNR de
 // l'image d'au moins 50 dB, et d'au moins 55 dB contre l'interpréteur en float, qui ne partage aucun noyau
-// avec le moteur (A45-11), aussi en 1024 × 576 ; la variante mouvement, un flot borné. La CI le lance la nuit
-// et à la demande, sur les modèles téléchargés (ci.yml) ; sans modèle il est sauté. Et l'encodage gardé d'un
+// avec le moteur (A45-11), aussi en 1024 × 576 ; la variante mouvement, un flot borné. ci.yml le lance,
+// lancé à la main, sur les modèles téléchargés ; sans modèle il est sauté. Et l'encodage gardé d'un
 // appel à l'autre (même paire à un autre instant, paire qui suit), bit à bit contre la chaîne qui encode
 // tout.
 //   kirari_vk_backend_tests "[.rife_fused]"

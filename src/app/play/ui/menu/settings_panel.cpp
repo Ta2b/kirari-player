@@ -245,7 +245,7 @@ void SettingsPanel::measure_pending(const PlaySettings& running, const SettingsC
   // Un autre moteur choisi dans Vidéo > Général : la vidéo se rouvre avec lui, au même endroit.
   if (engine_draft_ && engine_draft_ != choices.engine_in_use) {
     const std::string engine =
-        i18n::tr_format("the engine changes to {} (built the first time for each model and size)",
+        i18n::tr_format("the engine changes to {} (prepared the first time for each model and size)",
                         engine_label(*engine_draft_));
     reason =
         reason.empty() ? engine + i18n::tr(" ; playback resumes at the same spot") : engine + " ; " + reason;

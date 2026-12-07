@@ -7,7 +7,7 @@
 // valent zéro, comme le bord de la convolution suivante.
 //
 // Les deux premières passent par les tensor cores (mma m16n8k16, sommes f16, mixtes ou f32 comme
-// nets/rife/native.cuh) : un fragment m16 est seize points consécutifs de la sortie, lignes de la tuile
+// kernels/conv/conv.cuh) : un fragment m16 est seize points consécutifs de la sortie, lignes de la tuile
 // mises bout à bout ; ldmatrix prend une adresse par ligne, la prise décalant chacune. Les poids sont rangés
 // dans l'ordre des fragments B : un uint2 par lane, par prise, demi-K et tuile de huit sorties. La dernière
 // (un canal) se fait sur les cœurs CUDA, un fil par point, sommes f32, comme single_kernel.
@@ -72,7 +72,7 @@ struct HeadParams {
 };
 
 __device__ __forceinline__ __half2 activated(float2 v, float2 bias, float2 slope) {
-  // Comme nets/rife/native.cuh : la somme et le biais arrondis en f16, puis l'activation.
+  // Comme kernels/conv/conv.cuh : la somme et le biais arrondis en f16, puis l'activation.
   const float2 r = __half22float2(__floats2half2_rn(v.x + bias.x, v.y + bias.y));
   return __floats2half2_rn(r.x < 0.F ? r.x * slope.x : r.x, r.y < 0.F ? r.y * slope.y : r.y);
 }
