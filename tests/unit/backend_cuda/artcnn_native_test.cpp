@@ -1,4 +1,4 @@
-// ArtCNN natif (nets/artcnn) dans le backend TensorRT : les deux ArtCNN livrés (tools/upscale/models), passés
+// ArtCNN natif (nets/artcnn) dans le backend CUDA : les deux ArtCNN livrés (tools/upscale/models), passés
 // en copie « .artcnn » comme le lecteur les passe, se construisent sans trtexec, se chargent (l'essai contre
 // le processeur compris) et rendent l'image de l'interpréteur de l'IR sur le graphe tel quel ; un fichier qui
 // n'est pas ArtCNN est refusé à la construction. Sans GPU NVIDIA, SKIP.
@@ -75,7 +75,7 @@ std::vector<float> reference(const fs::path& onnx, const std::vector<float>& rgb
 
 }  // namespace
 
-TEST_CASE("Backend TensorRT : ArtCNN natif rend l'image du graphe livré, sans trtexec",
+TEST_CASE("Backend CUDA : ArtCNN natif rend l'image du graphe livré, sans trtexec",
           "[backend_cuda][cuda][artcnn]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
@@ -121,7 +121,7 @@ TEST_CASE("Backend TensorRT : ArtCNN natif rend l'image du graphe livré, sans t
   }
 }
 
-TEST_CASE("Backend TensorRT : une copie « .artcnn » qui n'est pas ArtCNN est refusée à la construction",
+TEST_CASE("Backend CUDA : une copie « .artcnn » qui n'est pas ArtCNN est refusée à la construction",
           "[backend_cuda][cuda][artcnn]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;

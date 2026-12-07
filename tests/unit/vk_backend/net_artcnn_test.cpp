@@ -56,7 +56,7 @@ TEST_CASE("Réseau : les ArtCNN livrés, du graphe préparé jusqu'à l'image ×
     REQUIRE(graph.outputs.size() == 1);
     const kirari::lower::Tensor& in = graph.tensors[graph.inputs[0]];
     CHECK(graph.tensors[graph.outputs[0]].dims == kirari::lower::Dims{1, 3, 36, 52});
-    // Calculé en FP16, comme sous TensorRT (net/build.cpp, demote_to_half) : le fichier est en FP32 dedans.
+    // Calculé en FP16 (net/build.cpp, demote_to_half) : le fichier est en FP32 dedans.
     CHECK(std::ranges::all_of(graph.nodes, [&](const kirari::lower::Node& n) {
       return n.op != kirari::lower::OpKind::Conv ||
              graph.tensors[n.outputs[0]].type == kirari::lower::DataType::F16;

@@ -11,7 +11,6 @@
 #endif
 #include <algorithm>
 #include <array>
-#include <cwchar>
 #include <optional>
 #include <string_view>
 #include <system_error>
@@ -66,28 +65,6 @@ std::wstring widen(std::string_view utf8) {
   return wide;
 }
 
-// Bloc Unicode hérité, avec les valeurs spécifiques au constructeur.
-std::wstring child_environment(const std::vector<std::string>& assignments) {
-  if (assignments.empty()) return {};
-  std::vector<std::wstring> extra;
-  extra.reserve(assignments.size());
-  for (const std::string& entry : assignments) extra.push_back(widen(entry));
-  std::wstring block;
-  LPWCH parent = GetEnvironmentStringsW();  // env: hérité
-  for (const wchar_t* e = parent; e != nullptr && *e != L'\0'; e += std::wcslen(e) + 1) {
-    const std::wstring_view entry(e);
-    const std::wstring_view name = entry.substr(0, entry.find(L'=', 1));
-    const bool replaced = std::ranges::any_of(extra, [&](const std::wstring& x) {
-      return x.size() > name.size() && x.starts_with(name) && x[name.size()] == L'=';
-    });
-    if (!replaced) block.append(entry).push_back(L'\0');
-  }
-  if (parent != nullptr) FreeEnvironmentStringsW(parent);
-  for (const std::wstring& entry : extra) block.append(entry).push_back(L'\0');
-  block.push_back(L'\0');
-  return block;
-}
-
 enum class PipeState { Idle, Drained, Closed };
 
 // Lit les octets déjà en attente. Laisser les écritures suivantes au prochain tour fait repasser par
@@ -111,8 +88,6 @@ PipeState drain(HANDLE pipe, LineSplitter& lines) {
 
 std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const LineSink& on_line,
                                                 const std::stop_token& stop) {
-  if (spec.max_file_bytes != 0)
-    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "limite de fichier enfant non disponible"});
   if (spec.timeout <= milliseconds::zero()) {
     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "délai du constructeur nul ou négatif"});
   }
@@ -162,14 +137,12 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
   std::wstring command = widen(windows_command_line(argv));  // CreateProcessW peut la modifier
   const std::wstring application = spec.program.wstring();
   const std::wstring working_dir = spec.working_dir.wstring();
-  std::wstring env_block = child_environment(spec.extra_env);
   PROCESS_INFORMATION started{};
   const auto start = Clock::now();
-  const BOOL ok = CreateProcessW(
-      application.c_str(), command.data(), nullptr, nullptr, TRUE,
-      CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
-      env_block.empty() ? nullptr : env_block.data(), working_dir.empty() ? nullptr : working_dir.c_str(),
-      &info.StartupInfo, &started);
+  const BOOL ok =
+      CreateProcessW(application.c_str(), command.data(), nullptr, nullptr, TRUE,
+                     CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr,
+                     working_dir.empty() ? nullptr : working_dir.c_str(), &info.StartupInfo, &started);
   if (!ok) {
     auto error = failure(spec.program, "CreateProcessW");
     DeleteProcThreadAttributeList(list);

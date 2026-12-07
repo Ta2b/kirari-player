@@ -28,10 +28,6 @@ struct ProcessSpec {
   std::vector<std::string> args;        // en UTF-8, sans argv[0]
   std::chrono::milliseconds timeout{};  // strictement positif
   std::filesystem::path working_dir;    // vide : celui du lecteur
-  // « NOM=valeur » ajoutés à l'environnement hérité (une clé passée à un script sans paraître
-  // dans sa ligne de commande) ; un nom déjà présent est remplacé.
-  std::vector<std::string> extra_env;
-  std::uint64_t max_file_bytes = 0;  // Linux : limite par fichier de l'enfant, 0 = héritée
 };
 
 enum class ExitKind : std::uint8_t {
@@ -54,11 +50,6 @@ using LineSink = std::function<void(std::string_view line)>;
 // si l'exécutable ne se lance pas, FieldOutOfRange si le délai n'est pas positif.
 std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const LineSink& on_line,
                                                 const std::stop_token& stop);
-
-// Une construction lancée dans le processus à la place de program (le constructeur de TensorRT,
-// gpu/nvidia/trt/build_in_process.h) : mêmes arguments, mêmes lignes, même fin.
-using InProcessRun = std::function<std::expected<ProcessExit, Refusal>(
-    const ProcessSpec& spec, const LineSink& on_line, const std::stop_token& stop)>;
 
 // « code 3 », « signal 6 », « délai dépassé »… pour les journaux et les refus.
 std::string describe(const ProcessExit& exit);

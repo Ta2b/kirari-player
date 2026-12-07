@@ -1,26 +1,12 @@
-// DistilDRBA fusionné (kernels/spec/drba_fused.h) dans le backend TensorRT :
-//   - les noyaux de réduction (pre et post, des moyennes 2 × 2 exactes) contre un calcul sur l'hôte, bit à
-//   bit ;
-//   - en test caché [.drba_fused], la chaîne complète (quatre moteurs construits par trtexec et noyaux)
-//   contre le
-//     moteur DistilDRBA entier de TensorRT, sur une paire d'images : PSNR de l'image interpolée d'au moins 50
-//     dB, des deux côtés de l'image du milieu (tau 0,5 et 1,25).
-//
-// Le test caché lit le modèle du lecteur en place (KIRARI_DRBA_MODEL_DIR, sans copie dans le dépôt) ; une
-// image d'anime en PPM (KIRARI_DRBA_IMAGE : une image dont une fenêtre sert de première image, la même
-// décalée de 6 puis de 12 pixels de deuxième et troisième) remplace le dessin synthétique :
-//   kirari-gpu kirari_backend_cuda_tests "[.drba_fused]"
+// DistilDRBA fusionné (kernels/spec/drba_fused.h) dans le backend CUDA : les noyaux de réduction (pre et
+// post, des moyennes 2 × 2 exactes) contre un calcul sur l'hôte, bit à bit.
 #include "kernels/spec/drba_fused.h"
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdint>
 #include <cuda_runtime_api.h>
-#include <filesystem>
-#include <fstream>
 #include <random>
-#include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -29,15 +15,10 @@
 #include "backend_fixture.h"
 #include "gpu/nvidia/nets/drba/kernels.h"
 #include "kernels/ref/half.h"
-#include "onnx/drba_split.h"
-#include "onnx/model_source.h"
-#include "onnx/onnx_dims.h"
-#include "onnx/sha256.h"
 
 namespace kirari::test {
 namespace {
 
-namespace fs = std::filesystem;
 using gpu::cuda::DrbaPostParams;
 using gpu::cuda::DrbaPreParams;
 
@@ -243,235 +224,6 @@ TEST_CASE("DistilDRBA fusionné : les noyaux de réduction sont exacts", "[backe
   }
 }
 
-// PSNR (dB) de got contre want, le pic étant 1 (images de 0 à 1) ; écart maximal en sortie.
-double psnr_of(const std::vector<float>& got, const std::vector<float>& want, double& worst) {
-  REQUIRE(got.size() == want.size());
-  double square = 0.0;
-  worst = 0.0;
-  for (std::size_t i = 0; i < got.size(); ++i) {
-    const double d = static_cast<double>(got[i]) - static_cast<double>(want[i]);
-    square += d * d;
-    worst = std::max(worst, std::abs(d));
-  }
-  const double mse = square / static_cast<double>(got.size());
-  return mse == 0.0 ? 200.0 : 10.0 * std::log10(1.0 / mse);
-}
-
-// Une image d'anime en PPM binaire (P6, 255) en plans RGB de 0 à 1 ; vide si illisible.
-std::vector<float> read_ppm(const fs::path& path, int& h, int& w) {
-  std::ifstream file(path, std::ios::binary);
-  std::string magic;
-  int maxval = 0;
-  file >> magic >> w >> h >> maxval;
-  if (!file || magic != "P6" || maxval != 255 || w <= 0 || h <= 0) return {};
-  file.get();
-  std::vector<unsigned char> raw(static_cast<std::size_t>(3 * h * w));
-  file.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(raw.size()));
-  if (!file) return {};
-  std::vector<float> planes(raw.size());
-  for (int y = 0; y < h; ++y)
-    for (int x = 0; x < w; ++x)
-      for (int c = 0; c < 3; ++c)
-        planes[static_cast<std::size_t>((c * h + y) * w + x)] =
-            static_cast<float>(raw[static_cast<std::size_t>((y * w + x) * 3 + c)]) / 255.F;
-  return planes;
-}
-
-// Un dessin d'anime synthétique : aplats, dégradé, traits nets, grain ; shift le décale vers la droite.
-std::vector<float> drawing(int h, int w, int shift) {
-  std::vector<float> plane(static_cast<std::size_t>(3 * h * w));
-  for (int c = 0; c < 3; ++c) {
-    for (int y = 0; y < h; ++y) {
-      for (int x = 0; x < w; ++x) {
-        const int u = std::max(0, x - shift);
-        float v = 0.25F + 0.1F * static_cast<float>(c);
-        if (u > w / 3 && u < 2 * w / 3 && y > h / 4) v = 0.7F - 0.1F * static_cast<float>(c);
-        if (y > h / 2) v += 0.25F * static_cast<float>(u) / static_cast<float>(w);
-        if ((u + 2 * y) % 97 < 2) v = 0.05F;
-        v += 0.004F * static_cast<float>((u * 7 + y * 13 + c * 5) % 5);
-        plane[static_cast<std::size_t>((c * h + y) * w + x)] = std::clamp(v, 0.F, 1.F);
-      }
-    }
-  }
-  return plane;
-}
-
-// Les trois images en plans RGB h × w : une fenêtre de l'image PPM puis la même décalée de 6 et de 12 pixels,
-// ou trois dessins décalés.
-std::array<std::vector<float>, 3> picture_triple(int h, int w) {
-  constexpr int kShift = 6;
-  if (const fs::path image(KIRARI_DRBA_IMAGE); !image.empty() && fs::is_regular_file(image)) {
-    int ih = 0, iw = 0;
-    const std::vector<float> whole = read_ppm(image, ih, iw);
-    if (!whole.empty() && ih >= h && iw >= w + 2 * kShift) {
-      const auto window = [&](int x0) {
-        std::vector<float> out(static_cast<std::size_t>(3 * h * w));
-        for (int c = 0; c < 3; ++c)
-          for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x)
-              out[static_cast<std::size_t>((c * h + y) * w + x)] =
-                  whole[static_cast<std::size_t>((c * ih + y) * iw + x0 + x)];
-        return out;
-      };
-      return {window(0), window(kShift), window(2 * kShift)};
-    }
-  }
-  return {drawing(h, w, 0), drawing(h, w, kShift), drawing(h, w, 2 * kShift)};
-}
-
-// Vrai si KIRARI_DRBA_IMAGE fournit les trois fenêtres h × w.
-bool picture_available(int h, int w) {
-  const fs::path image(KIRARI_DRBA_IMAGE);
-  if (image.empty() || !fs::is_regular_file(image)) return false;
-  int ih = 0, iw = 0;
-  return !read_ppm(image, ih, iw).empty() && ih >= h && iw >= w + 12;
-}
-
-// pair01 = (image 0, image 1, tau / 2), pair12 = (image 1, image 2, tau / 2), comme rife_input en 7 plans.
-std::pair<std::vector<float>, std::vector<float>> pairs_of(const std::array<std::vector<float>, 3>& images,
-                                                           int h, int w, float tau) {
-  const std::size_t area = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
-  std::vector<float> a(7 * area, tau / 2);
-  std::vector<float> b(7 * area, tau / 2);
-  std::copy(images[0].begin(), images[0].end(), a.begin());
-  std::copy(images[1].begin(), images[1].end(), a.begin() + static_cast<std::ptrdiff_t>(3 * area));
-  std::copy(images[1].begin(), images[1].end(), b.begin());
-  std::copy(images[2].begin(), images[2].end(), b.begin() + static_cast<std::ptrdiff_t>(3 * area));
-  return {std::move(a), std::move(b)};
-}
-
-gpu::ShapeSet fixed_input(int h, int w) {
-  const gpu::Shape shape{.dims = {1, 7, h, w}};
-  return {.min = shape, .opt = shape, .max = shape};
-}
-
-// Compare la chaîne fusionnée au DistilDRBA entier de TensorRT sur une paire de paires, des deux côtés.
-void compare_engines(const std::string& file, int h, int w) {
-  const fs::path onnx = fs::path(KIRARI_DRBA_MODEL_DIR) / file;
-  if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  // Le dessin synthétique décale ses traits d'un pixel par pas de la grille FP16 en 4K. La comparaison
-  // y exige une vraie image d'anime. Vérifier sa présence avant de construire les moteurs.
-  if (w > 1920 && !picture_available(h, w))
-    SKIP("4K : une image d'anime (KIRARI_DRBA_IMAGE) assez grande est nécessaire");
-  Loaded loaded;
-  INFO(loaded.refusal.detail);
-  REQUIRE(loaded.backend != nullptr);
-  REQUIRE(loaded.backend->capabilities().drba_fused);
-  const fs::path scratch = fs::temp_directory_path() / "kirari-drba-fused-test";
-  fs::create_directories(scratch);
-  gpu::Progress progress;
-
-  // Le moteur entier, sur le modèle aux dimensions fixées comme le lecteur le charge.
-  const auto bytes = onnx::read_onnx_bytes(onnx);
-  REQUIRE(bytes);
-  const std::vector<onnx::NamedDim> dims{{"H", h}, {"W", w}};
-  const auto fixed = onnx::with_fixed_dims(*bytes, dims);
-  REQUIRE(fixed);
-  const fs::path static_onnx =
-      scratch / (onnx.stem().string() + "-" + std::to_string(w) + "x" + std::to_string(h) + ".onnx");
-  {
-    std::ofstream out(static_onnx, std::ios::binary | std::ios::trunc);
-    out.write(reinterpret_cast<const char*>(fixed->data()), static_cast<std::streamsize>(fixed->size()));
-  }
-  const auto sha = onnx::sha256_file(static_onnx);
-  REQUIRE(sha);
-  auto single = loaded.backend->build(
-      gpu::ModelSpec{.id = static_onnx.stem().string(), .onnx_path = static_onnx, .sha256 = *sha},
-      fixed_input(h, w), progress);
-  REQUIRE(single);
-  auto reference = loaded.backend->load(*single);
-  REQUIRE(reference);
-
-  const auto manifest = onnx::derive_drba_fused(onnx, scratch, h, w);
-  REQUIRE(manifest);
-  const auto manifest_sha = onnx::sha256_file(*manifest);
-  REQUIRE(manifest_sha);
-  auto fused_artifact = loaded.backend->build(
-      gpu::ModelSpec{.id = manifest->stem().string(), .onnx_path = *manifest, .sha256 = *manifest_sha},
-      fixed_input(h, w), progress);
-  REQUIRE(fused_artifact);
-  auto fused = loaded.backend->load(*fused_artifact);
-  REQUIRE(fused);
-  REQUIRE((*fused)->input_names().size() == 2);
-  CHECK((*fused)->input_names()[0] == "pair01");
-  CHECK((*fused)->input_names()[1] == "pair12");
-
-  const auto images = picture_triple(h, w);
-  const gpu::Shape seven{.dims = {1, 7, h, w}};
-  const gpu::Shape rgb{.dims = {1, 3, h, w}};
-  auto in01 = loaded.backend->alloc_tensor(gpu::TensorType::F16, seven);
-  auto in12 = loaded.backend->alloc_tensor(gpu::TensorType::F16, seven);
-  REQUIRE(in01);
-  REQUIRE(in12);
-  const std::array inputs{(*in01)->tensor(), (*in12)->tensor()};
-  const auto run = [&](gpu::Engine& engine) {
-    auto buffer = loaded.backend->alloc_tensor(gpu::TensorType::F16, rgb);
-    REQUIRE(buffer);
-    std::vector<gpu::Tensor> outs{(*buffer)->tensor()};
-    // Trois lancements de suite : exécution à froid, capture du graphe CUDA, rejeu ; le dernier est celui
-    // qu'on lit.
-    for (int i = 0; i < 3; ++i) REQUIRE(loaded.backend->enqueue(engine, inputs, outs));
-    return download(outs[0]);
-  };
-  for (const float tau : {0.5F, 1.25F}) {
-    const auto [a, b] = pairs_of(images, h, w, tau);
-    upload(inputs[0], a);
-    upload(inputs[1], b);
-    const auto want = run(**reference);
-    const auto got = run(**fused);
-    double worst = 0.0;
-    const double score = psnr_of(got, want, worst);
-    WARN(file << " tau " << tau << " : PSNR " << score << " dB contre TensorRT entier, écart maximal "
-              << worst);
-    CHECK(score >= 50.0);
-  }
-  // D6 : les mêmes images à un autre instant, annoncé par next_times_only : pre n'écrit que le temps,
-  // l'encodeur et post sont sautés. Le moteur entier d'abord (il écrit la zone : le suivant repart de zéro),
-  // puis un appel complet à tau 0,5 et trois appels « temps seul » (à froid, capture, rejeu).
-  for (const float tau : {0.75F, 0.25F}) {
-    const auto [a, b] = pairs_of(images, h, w, tau);
-    upload(inputs[0], a);
-    upload(inputs[1], b);
-    const auto want = run(**reference);
-    const auto fused_dense = run(**fused);
-    const auto [a0, b0] = pairs_of(images, h, w, 0.5F);
-    upload(inputs[0], a0);
-    upload(inputs[1], b0);
-    auto buffer = loaded.backend->alloc_tensor(gpu::TensorType::F16, rgb);
-    REQUIRE(buffer);
-    std::vector<gpu::Tensor> outs{(*buffer)->tensor()};
-    REQUIRE(loaded.backend->enqueue(**fused, inputs, outs));
-    // Les deux adresses sont désormais connues du backend : seule la première valeur est changée
-    // dans chaque plan, et le moteur entier peut reprendre les entrées après restauration.
-    REQUIRE(loaded.backend->kernels() != nullptr);
-    REQUIRE(loaded.backend->kernels()->rife_time(inputs[0], tau / 2.0F));
-    REQUIRE(loaded.backend->kernels()->rife_time(inputs[1], tau / 2.0F));
-    for (int i = 0; i < 3; ++i) {
-      (*fused)->next_times_only();
-      REQUIRE(loaded.backend->enqueue(**fused, inputs, outs));
-    }
-    const auto got = download(outs[0]);
-    CHECK(got == fused_dense);
-    CHECK(run(**reference) == want);
-    double worst = 0.0;
-    const double score = psnr_of(got, want, worst);
-    WARN(file << " tau " << tau << " (temps seul) : PSNR " << score << " dB contre TensorRT entier");
-    CHECK(score >= 50.0);
-  }
-}
-
 }  // namespace
-
-TEST_CASE("DistilDRBA fusionné : la chaîne contre le moteur DistilDRBA entier de TensorRT",
-          "[.drba_fused][backend_cuda][cuda]") {
-  SECTION("v2 lite, flot à l'échelle 1") {
-    compare_engines("distil_drba_v2_lite.onnx", 384, 640);
-  }
-  SECTION("v2 lite, flot à l'échelle 0,5") {
-    // Le modèle d'échelle 0,5 du lecteur est dérivé à 2176 × 3840 : la chaîne se compare à cette taille.
-    compare_engines("distil_drba_v2_lite_s05.onnx", 2176, 3840);
-  }
-}
 
 }  // namespace kirari::test

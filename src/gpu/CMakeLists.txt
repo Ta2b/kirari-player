@@ -1,6 +1,6 @@
 # gpu : exécution du Plan, ring de sortie, flux de calcul. Thread gpu.
 # Les backends CUDA et Vulkan sont des bibliothèques chargées à l'exécution.
-# Paquet de poids du SPAN entier en FP8 (C++ pur) ; ses noyaux CUTLASS sont dans nvidia/.
+# Paquet de poids du SPAN entier (C++ pur) ; ses noyaux natifs sont dans nvidia/.
 add_subdirectory(span_fp8)
 if(KIRARI_WITH_CUDA)
   add_subdirectory(nvidia)

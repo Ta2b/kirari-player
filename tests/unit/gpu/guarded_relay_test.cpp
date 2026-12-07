@@ -54,9 +54,9 @@ TEST_CASE("GuardedKernelOps relaie chaque virtuelle de KernelOps (A21-04)", "[gp
   CHECK(relayed == virtuals);
 }
 
-// B21-06 : de même pour Backend et GuardedBackend. derive_span_fp8 et enqueue_ring ont un corps par défaut ;
-// oubliée dans le mandataire, enqueue_ring retomberait sur enqueue puis write_ring, et contournerait en
-// silence l'épilogue du SPAN FP8.
+// B21-06 : de même pour Backend et GuardedBackend. enqueue_ring a un corps par défaut ; oubliée dans le
+// mandataire, elle retomberait sur enqueue puis write_ring, et contournerait en silence l'épilogue du SPAN
+// natif.
 TEST_CASE("GuardedBackend relaie chaque virtuelle de Backend (B21-06)", "[gpu][guarded]") {
   const std::string interface = between(read_source("backend.h"), "class Backend {", "\n};");
   const std::string relay = between(read_source("guarded_backend.h"), "class GuardedBackend", "\n};");

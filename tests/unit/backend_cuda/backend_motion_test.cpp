@@ -1,4 +1,4 @@
-// Backend TensorRT chargé comme le lecteur le charge (par son chemin), sur la RTX : warp et mélange par le
+// Backend CUDA chargé comme le lecteur le charge (par son chemin), sur la RTX : warp et mélange par le
 // mouvement, entrée de RIFE, mesures d'une paire, RTX HDR, et le vrai modèle SPAN d'AnimeJaNai
 // s'il est installé (lu en place, jamais copié). Sans GPU NVIDIA, chaque test se SKIP.
 #include <algorithm>
@@ -8,6 +8,7 @@
 #include <cstring>
 #include <cuda_runtime_api.h>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <type_traits>
 #include <vector>
@@ -19,6 +20,8 @@
 #include "core/utf8_path.h"
 #include "gpu/backend.h"
 #include "gpu/rife_trials.h"
+#include "gpu/span_fp8/onnx_weights.h"
+#include "gpu/span_fp8/package.h"
 #include "kernels/ref/color.h"
 #include "kernels/ref/half.h"
 #include "kernels/ref/resample.h"
@@ -203,7 +206,7 @@ void check_warp(const WarpCase& wc) {
             .code == RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("Backend TensorRT : warp et mélange par le mouvement, contre la référence",
+TEST_CASE("Backend CUDA : warp et mélange par le mouvement, contre la référence",
           "[backend_cuda][cuda][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   // Largeurs de 80 et 120 octets, hors du pas de 32 des objets texture : la lecture exacte, à
@@ -216,8 +219,7 @@ TEST_CASE("Backend TensorRT : warp et mélange par le mouvement, contre la réf�
               .tolerance = 2e-3});
 }
 
-TEST_CASE("Backend TensorRT : warp exact aux largeurs de 128 et 192 octets (C01-01)",
-          "[backend_cuda][cuda]") {
+TEST_CASE("Backend CUDA : warp exact aux largeurs de 128 et 192 octets (C01-01)", "[backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   // Largeurs de 128 et 192 octets : la lecture reste exacte, à l'arrondi FP16 de la sortie près.
   check_warp({.pw = 64,
@@ -230,7 +232,7 @@ TEST_CASE("Backend TensorRT : warp exact aux largeurs de 128 et 192 octets (C01-
 
 // L'instant des poses au flot (kTrialPoseField, le défaut du lecteur) : calculé aux points du mouvement puis
 // interpolé ; le warp sans poses ne change pas, le warp avec poses reste près de la référence exacte.
-TEST_CASE("Backend TensorRT : warp avec l'instant des poses au flot, près de la référence",
+TEST_CASE("Backend CUDA : warp avec l'instant des poses au flot, près de la référence",
           "[backend_cuda][cuda][pose_field][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   check_warp({.pw = 40,
@@ -243,7 +245,7 @@ TEST_CASE("Backend TensorRT : warp avec l'instant des poses au flot, près de la
               .trials = gpu::kTrialPoseField});
 }
 
-TEST_CASE("Backend TensorRT : entrée de RIFE, 11 plans remplis, puis recadrage de la fenêtre",
+TEST_CASE("Backend CUDA : entrée de RIFE, 11 plans remplis, puis recadrage de la fenêtre",
           "[backend_cuda][cuda][rife]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 64;
@@ -308,7 +310,7 @@ TEST_CASE("Backend TensorRT : entrée de RIFE, 11 plans remplis, puis recadrage 
         RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("Backend TensorRT : réduction Area de moitié, celle de l'échelle par paire",
+TEST_CASE("Backend CUDA : réduction Area de moitié, celle de l'échelle par paire",
           "[backend_cuda][cuda][rife]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 64;
@@ -346,7 +348,7 @@ TEST_CASE("Backend TensorRT : réduction Area de moitié, celle de l'échelle pa
       loaded.backend->kernels()->resample((*full)->tensor(), kernels::Filter::Spline36, (*half)->tensor()));
 }
 
-TEST_CASE("Backend TensorRT : agrandissement Spline36, celui de l'image du milieu de GMFSS",
+TEST_CASE("Backend CUDA : agrandissement Spline36, celui de l'image du milieu de GMFSS",
           "[backend_cuda][cuda][gmfss]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 40;  // 40x24 vers 60x36 : le rapport 1,5 de 720p à 1080p
@@ -384,8 +386,7 @@ TEST_CASE("Backend TensorRT : agrandissement Spline36, celui de l'image du milie
   CHECK(worst < 2e-3);  // FP16 en sortie, poids float d'un seul passage au lieu de deux
 }
 
-TEST_CASE("Backend TensorRT : mesures d'une paire, coupe de scène et pire bloc",
-          "[backend_cuda][cuda][rife]") {
+TEST_CASE("Backend CUDA : mesures d'une paire, coupe de scène et pire bloc", "[backend_cuda][cuda][rife]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 64;
   constexpr int h = 36;
@@ -447,7 +448,7 @@ float drawn(int c, int x, int y, int w, int h) {
   return c == 0 ? 0.15F + 0.7F * fx : c == 1 ? 0.2F + 0.6F * fy : 0.3F + 0.5F * fx * fy;
 }
 
-TEST_CASE("Backend TensorRT : le vrai SPAN d'AnimeJaNai face à l'interpréteur FP32 (B40-03)",
+TEST_CASE("Backend CUDA : le vrai SPAN d'AnimeJaNai en FP16 natif face à l'interpréteur FP32 (B40-03)",
           "[backend_cuda][cuda][span]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const std::filesystem::path model(KIRARI_SPAN_MODEL);
@@ -459,7 +460,18 @@ TEST_CASE("Backend TensorRT : le vrai SPAN d'AnimeJaNai face à l'interpréteur 
   gpu::Progress progress;
   const auto sha256 = onnx::sha256_file(model);
   REQUIRE(sha256);
-  const gpu::ModelSpec spec{.id = model.stem().string(), .onnx_path = model, .sha256 = *sha256};
+  // Le paquet que le lecteur tire du modèle (span_variants.cpp) : les poids tels quels, en FP16.
+  auto package = gpu::span_fp8::package_from_onnx_file(model);
+  REQUIRE(package);
+  package->fp16 = true;
+  const std::vector<std::byte> bytes = gpu::span_fp8::serialize(*package);
+  const auto packed = loaded.cache / (core::to_utf8(model.stem()) + "-fp16.span8");
+  {
+    std::ofstream out(packed, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    REQUIRE(out.good());
+  }
+  const gpu::ModelSpec spec{.id = core::to_utf8(model.stem()), .onnx_path = packed, .sha256 = *sha256};
   const gpu::Shape in_shape{.dims = {1, 3, h, w}};
   auto artifact = loaded.backend->build(spec, {.min = in_shape, .opt = in_shape, .max = in_shape}, progress);
   REQUIRE(artifact);
@@ -470,7 +482,7 @@ TEST_CASE("Backend TensorRT : le vrai SPAN d'AnimeJaNai face à l'interpréteur 
   REQUIRE(input);
   REQUIRE(output);
 
-  // L'entrée arrondie en FP16 une fois : TensorRT et l'interpréteur lisent les mêmes valeurs.
+  // L'entrée arrondie en FP16 une fois : les noyaux et l'interpréteur lisent les mêmes valeurs.
   std::vector<std::uint16_t> halves(static_cast<std::size_t>(3 * w * h));
   kirari::lower::Value value{.type = kirari::lower::DataType::F16, .dims = {1, 3, h, w}};
   value.f.resize(halves.size());

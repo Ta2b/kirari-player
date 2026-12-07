@@ -1,4 +1,4 @@
-// Les pièces du backend TensorRT testées seules (B01-09) : la zone d'activation commune avec un pool simulé
+// Les pièces du backend CUDA testées seules (B01-09) : la zone d'activation commune avec un pool simulé
 // (sans carte), la disposition des plans envoyés depuis l'hôte, et les paires de minutage (avec carte).
 #include <cstddef>
 #include <cstdint>

@@ -1,5 +1,5 @@
 // GMFSS Fortuna Union entre ses deux graphes (gpu/kernel_ops.h, kernels/spec/gmfss.h) : l'entrée de la paire
-// et le softmax splatting d'un instant, comme le backend TensorRT. Ses deux graphes ONNX passent par le
+// et le softmax splatting d'un instant, comme le backend CUDA. Ses deux graphes ONNX passent par le
 // chemin commun des réseaux (net/). Seul le splat poussé, sur la grille de sa source et sans couverture, est
 // là : c'est celui de GMFSS seul (chain/run/upscale_gmfss.cpp) ; le reste est refusé en FormatUnsupported.
 #include "kernels/spec/gmfss.h"
@@ -43,10 +43,6 @@ bool same_memory(const TensorView& a, const TensorView& b) {
 }
 
 std::expected<SplatViews, Refusal> splat_views(const KernelOps::SplatJob& job) {
-  const bool own_grid = job.grid.scale == 1.0F && job.grid.x == 0.0F && job.grid.y == 0.0F;
-  if (job.pull || job.coverage || !own_grid)
-    return refuse_gmfss(RefusalCode::FormatUnsupported,
-                        "soft_splat : splat tiré, couverture ou autre grille absents du moteur Vulkan");
   auto source = tensor_view(job.source, 0, "soft_splat : source");
   if (!source) return std::unexpected(source.error());
   auto motion = tensor_view(job.motion, kernels::kGmfssMotionChannels, "soft_splat : mouvement");

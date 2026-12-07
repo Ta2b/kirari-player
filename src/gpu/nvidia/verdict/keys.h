@@ -1,6 +1,6 @@
-// Les clés d'Artifact des moteurs fusionnés du backend TensorRT (RIFE, DistilDRBA, TemporalFix, GMFSS) : ce
-// que load() doit savoir, écrit et relu sans CUDA (kirari::cuda_fused_keys, testé sur toutes les plateformes,
-// B03-09).
+// Les clés d'Artifact des moteurs fusionnés du backend CUDA (DistilDRBA, TemporalFix, GMFSS) et ce que le
+// RIFE natif lit de son manifeste : ce que load() doit savoir, écrit et relu sans CUDA
+// (kirari::cuda_fused_keys, testé sur toutes les plateformes, B03-09).
 #pragma once
 
 #include <optional>
@@ -14,21 +14,15 @@
 
 namespace kirari::gpu::cuda {
 
-// La clé d'un Artifact de ce moteur : « rife-fused:<h>x<w>:<image|motion|image-cubic>:<d0,d1…>:<moteur0>,… »,
-// les moteurs étant les fichiers du cache, dans l'ordre encodeur, blocs 0 à N-1. Artifact ne porte que la clé
-// et un chemin : la clé dit tout ce que load() doit savoir.
+// Ce que le RIFE natif doit savoir de son manifeste (nets/rife/backend.cpp, rife_key) : la taille, la sortie,
+// le warp de l'image et le découpage des blocs. L'Artifact ne porte que « rife-cuda:<sha> » et le manifeste.
 struct RifeFusedKey {
   int height = 0;
   int width = 0;
   bool motion = false;
   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;  // le warp de l'image (sortie « image-cubic »)
   kernels::RifeFusedPlan plan;
-  std::vector<std::string> engines;
-  std::string encode_body;  // éventuel moteur hybride, après les moteurs obligatoires
 };
-std::string rife_fused_artifact_key(const RifeFusedKey& key);
-// Rien si la clé est celle d'un autre moteur ou illisible.
-std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text);
 
 // La clé d'un Artifact de ce moteur : « drba-fused:<h>x<w>:<t>:<moteur0>,<moteur1>,<moteur2>,<moteur3> », les
 // moteurs étant les fichiers du cache, dans l'ordre encodeur, blocs 0 à 2. Artifact ne porte que la clé et un
