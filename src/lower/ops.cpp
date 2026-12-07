@@ -72,7 +72,7 @@ constexpr std::array<OpInfo, 57> kOps{{
     {OpKind::Not, "Not", 1, 1, 1, 1, 1, infer_not, eval_not},
     {OpKind::MatMul, "MatMul", 2, 2, 2, 1, 1, infer_mat_mul, eval_mat_mul},
     {OpKind::Softmax, "Softmax", 1, 1, 1, 1, 1, infer_normalize, eval_normalize},
-    {OpKind::LayerNormalization, "LayerNormalization", 1, 3, 3, 1, 1, infer_normalize, eval_normalize},
+    {OpKind::LayerNormalization, "LayerNormalization", 2, 3, 3, 1, 1, infer_normalize, eval_normalize},
     {OpKind::InstanceNormalization, "InstanceNormalization", 3, 3, 3, 1, 1, infer_normalize, eval_normalize},
 }};
 

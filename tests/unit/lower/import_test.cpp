@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "lower/ops.h"
+#include "lower/shape.h"
 #include "test_util.h"
 
 using kirari::Refusal;
@@ -236,4 +237,23 @@ TEST_CASE("formes : une forme impossible est refusée au nœud fautif", "[lower]
   const Refusal refused = refusal(m);
   CHECK(refused.code == RefusalCode::ShapeInvalid);
   CHECK(refused.detail.find("Conv") != std::string::npos);
+}
+
+TEST_CASE("formes : LayerNormalization sans échelle est refusée, comme ONNX l'exige", "[lower][import]") {
+  // L'échelle est obligatoire (opset 17) : sans elle, la normalisation lirait une entrée absente.
+  const auto inferred = [](const ModelBuilder& m) {
+    auto graph = load_onnx(m.bytes());
+    REQUIRE(graph);
+    return infer_shapes(*graph).has_value();
+  };
+  ModelBuilder alone;
+  alone.input("x", {1, 4, 8}).node("LayerNormalization", {"x"}, {"y"}, {attr_int("axis", -1)}).output("y");
+  CHECK_FALSE(inferred(alone));
+
+  ModelBuilder scaled;
+  scaled.input("x", {1, 4, 8})
+      .weight("scale", {8}, std::vector<float>(8, 1.F))
+      .node("LayerNormalization", {"x", "scale"}, {"y"}, {attr_int("axis", -1)})
+      .output("y");
+  CHECK(inferred(scaled));
 }

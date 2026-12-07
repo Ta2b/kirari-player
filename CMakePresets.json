@@ -530,7 +530,7 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|core_log|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_ir): "
+          "name": "^(core|core_log|media|onnx|subs|app|audio|render|export|kernels|gpu|lower): "
         }
       },
       "execution": {
@@ -553,7 +553,7 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|core_log|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_ir): "
+          "name": "^(core|core_log|media|onnx|subs|app|audio|render|export|kernels|gpu|lower): "
         }
       },
       "execution": {
@@ -579,7 +579,7 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|core_log|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_ir): "
+          "name": "^(core|core_log|media|onnx|subs|app|audio|render|export|kernels|gpu|lower): "
         }
       },
       "execution": {

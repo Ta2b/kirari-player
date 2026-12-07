@@ -19,7 +19,7 @@ import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 REGISTRY = "src/app/play/player/trial_options.h"
-SETTINGS = "src/app/play/settings/settings.h"
+SETTINGS = "src/chain/plan/chain_settings.h"
 NOT_TRIALS = {
     "effect_glow",  # « Enhance local glows » : un réglage du menu Couleur, pas un essai
 }
@@ -34,7 +34,9 @@ def read(path):
 
 def experimental_fields(text):
     block = re.search(r"struct ExperimentalSettings \{(.*?)\n\};", text, re.S)
-    return re.findall(r"^\s*bool (\w+) =", block.group(1), re.M) if block else []
+    if block is None:  # la structure a quitté SETTINGS : le contrôle ne doit pas s'éteindre en silence
+        sys.exit(f"::error::{SETTINGS} : struct ExperimentalSettings introuvable")
+    return re.findall(r"^\s*bool (\w+) =", block.group(1), re.M)
 
 
 def bench_envs():
