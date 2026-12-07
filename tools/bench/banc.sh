@@ -6,7 +6,8 @@
 #     --a="OPTIONS" --b="OPTIONS" --extraits=extraits.tsv --sortie=DOSSIER [--tours=3] [--secondes=60] [--kirari=CHEMIN]
 #
 # extraits.tsv : « fichier<TAB>début en secondes » par ligne (tools/bench/extraits.exemple.tsv).
-# Lancé sur le poste NVIDIA, GPU sans autre charge ; les horloges sont relevées (nvidia-smi), jamais forcées.
+# Lancé sur le poste NVIDIA, GPU sans autre charge ; les horloges sont relevées pendant chaque passage (nvidia-smi,
+# <étiquette>.smi), jamais forcées.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 A=""; B=""; EXTRAITS=""; OUT=""; ROUNDS=3; SECONDS_PLAYED=60; Kirari="${Kirari:-kirari}"
@@ -37,15 +38,20 @@ mkdir -p "$OUT"
 
 play() { # variante options fichier début étiquette
   local label="$1" options="$2" file="$3" start="$4" tag="$5"
-  local base="$OUT/$tag"
+  local base="$OUT/$tag" smi="" status=0
+  # Les horloges relevées pendant la lecture, une ligne par seconde : relevées après, elles étaient au repos.
+  if command -v nvidia-smi >/dev/null; then
+    nvidia-smi --query-gpu=timestamp,clocks.sm,clocks.mem,power.draw,utilization.gpu --format=csv,noheader \
+      --loop-ms=1000 >"$base.smi" 2>/dev/null &
+    smi=$!
+  fi
   # shellcheck disable=SC2086
   "$Kirari" play "$file" --start="$start" --seconds="$SECONDS_PLAYED" --fullscreen --mute --no-resume \
-    --data-dir="$OUT/data-$label" --stats="$base.tsv" $options </dev/null >"$base.log" 2>&1 || {
+    --data-dir="$OUT/data-$label" --stats="$base.tsv" $options </dev/null >"$base.log" 2>&1 || status=$?
+  if [ -n "$smi" ]; then kill "$smi" 2>/dev/null || true; wait "$smi" 2>/dev/null || true; fi
+  if [ "$status" -ne 0 ]; then
     echo "échec : $tag — voir $base.log" >&2
     return 1
-  }
-  if command -v nvidia-smi >/dev/null; then
-    nvidia-smi --query-gpu=clocks.sm,clocks.mem,power.draw,utilization.gpu --format=csv,noheader >"$base.smi" || true
   fi
 }
 

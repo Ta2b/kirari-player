@@ -5,7 +5,7 @@
 namespace kirari::gpu::cuda {
 
 TEST_CASE("CUDA : une erreur collante est un appareil perdu, les autres un appel refusé",
-          "[backend_cuda][cuda]") {
+          "[backend_cuda][cuda][sans_gpu]") {
   CHECK(sticky(cudaErrorIllegalAddress));
   CHECK(sticky(cudaErrorLaunchFailure));
   CHECK(sticky(cudaErrorLaunchTimeout));
@@ -22,11 +22,16 @@ TEST_CASE("CUDA : une erreur collante est un appareil perdu, les autres un appel
   CHECK_FALSE(sticky(cudaErrorInvalidValue));
   CHECK(cuda_refusal(cudaErrorIllegalAddress, "cudaGraphLaunch").code == RefusalCode::DeviceLost);
   CHECK(cuda_refusal(cudaErrorInvalidValue, "cudaGraphLaunch").code == RefusalCode::VendorCallFailed);
-  CHECK(clear_error() == cudaSuccess);  // aucune erreur en attente dans ce processus
+}
+
+// Sans pilote, cudaGetLastError peut rendre l'échec d'initialisation du runtime : ce cas reste aux postes
+// CUDA.
+TEST_CASE("CUDA : aucune erreur en attente dans un processus neuf", "[backend_cuda][cuda]") {
+  CHECK(clear_error() == cudaSuccess);
 }
 
 TEST_CASE("CUDA : l'erreur collante de l'essai est conservée sans état runtime ni flux",
-          "[backend_cuda][cuda]") {
+          "[backend_cuda][cuda][sans_gpu]") {
   CHECK(trial_cuda_refusal(cudaErrorIllegalAddress, "essai").code == RefusalCode::DeviceLost);
   CHECK(trial_cuda_refusal(cudaErrorLaunchTimeout, "essai").code == RefusalCode::DeviceLost);
   CHECK(drain_trial(nullptr, "aucun flux"));

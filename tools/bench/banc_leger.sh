@@ -76,15 +76,25 @@ play() {  # variante fichier début étiquette secondes [capture]
   local base="$OUT/$tag" dir extra=""
   dir="$(settings_dir "$tag" "$label")"
   [ -n "$shot" ] && extra="--snapshot=$OUT/capture-$shot-$label.ppm --snapshot-at=$((seconds / 2))"
+  local smi="" status=0
+  # Les horloges relevées pendant la lecture, une ligne par seconde : relevées après, elles étaient au repos.
+  if command -v nvidia-smi >/dev/null; then
+    nvidia-smi --query-gpu=timestamp,clocks.sm,clocks.mem,power.draw,utilization.gpu --format=csv,noheader \
+      --loop-ms=1000 >"$base.smi" 2>/dev/null &
+    smi=$!
+  fi
   # shellcheck disable=SC2046,SC2086
   "$Kirari" play "$file" --start="$start" --seconds="$seconds" --fullscreen --mute --no-resume --rife=0 \
     --debug --profile-dispatches --data-dir="$dir" --stats="$base.tsv" $(options_of "$label") $extra \
-    </dev/null >"$base.log" 2>&1 || echo "échec : $tag" >&2
+    </dev/null >"$base.log" 2>&1 || status=$?
+  if [ -n "$smi" ]; then kill "$smi" 2>/dev/null || true; wait "$smi" 2>/dev/null || true; fi
   [ -f "$dir/kirari.log" ] && cp "$dir/kirari.log" "$base.kirari.log"
-  if command -v nvidia-smi >/dev/null; then
-    nvidia-smi --query-gpu=clocks.sm,clocks.mem,power.draw,utilization.gpu --format=csv,noheader >"$base.smi" || true
-  fi
   rm -rf "$dir"
+  # Un passage qui échoue arrête le banc : continuer donnait un résumé fait des seuls passages réussis.
+  if [ "$status" -ne 0 ]; then
+    echo "échec : $tag (code $status) — voir $base.log" >&2
+    exit 1
+  fi
 }
 
 n=0

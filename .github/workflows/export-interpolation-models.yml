@@ -1,6 +1,6 @@
 # Exporte les graphes ONNX de DistilDRBA et GMFSS Fortuna Union (flot entier et demi-flot), convertit RIFE 4.25 lite en
 # FP16 (tools/rife/convert_rife_fp16.py, depuis l'export FP32 de vs-mlrt), et les range en artefact. Avec
-# « publier », les joint aussi à la release models-interp-1 du dépôt de releases, d'où
+# « publier », les joint aussi à une release models-interp-<N> du dépôt de releases (entrée « release »), d'où
 # tools/release/fetch-models.sh les prend pour les paquets.
 #
 # Les graphes sont comparés au réseau d'origine par le script lui-même : un écart fait échouer l'étape.
@@ -8,6 +8,11 @@
 # doit avoir l'empreinte épinglée dans tools/release/fetch-models.sh. Un autre graphe (nouvelle version d'un outil,
 # voulue) ne se publie qu'avec « nouvelle-empreinte » coché ; mettre alors à jour fetch-models.sh dans le même
 # changement, sinon les paquets le refusent.
+#
+# Une release publiée ne change plus : les étiquettes déjà livrées épinglent ses fichiers, et reconstruire l'une d'elles
+# échouerait au contrôle d'empreinte. La publication ajoute les fichiers absents, saute ceux qui sont identiques et
+# refuse d'en remplacer un qui diffère : un graphe nouveau va dans une autre release (entrée « release »,
+# models-interp-<N>), que fetch-models.sh nomme dans le même changement.
 name: Exporter les modèles d'interpolation
 
 on:
@@ -21,6 +26,10 @@ on:
         description: "Accepter des graphes dont l'empreinte diffère de celle épinglée dans fetch-models.sh"
         type: boolean
         default: false
+      release:
+        description: "Release où publier (une autre que models-interp-1 pour des graphes nouveaux)"
+        type: string
+        default: models-interp-1
 
 permissions:
   contents: read
@@ -112,14 +121,32 @@ jobs:
           name: modeles-interpolation
           path: out/
           compression-level: 0
-      - name: Release models-interp-1
+      - name: Release des modèles
         if: inputs.publier
         env:
           KIRARI_RELEASE_REPO: ${{ vars.AJP_RELEASE_REPO || github.repository }}
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN || github.token }}
+          RELEASE: ${{ inputs.release }}
         run: |
-          gh release view models-interp-1 -R "$KIRARI_RELEASE_REPO" >/dev/null 2>&1 \
-            || gh release create models-interp-1 -R "$KIRARI_RELEASE_REPO" --latest=false \
+          [[ "$RELEASE" =~ ^models-interp-[0-9]+$ ]] || { echo "::error::release « $RELEASE » : models-interp-<N> attendu"; exit 1; }
+          gh release view "$RELEASE" -R "$KIRARI_RELEASE_REPO" >/dev/null 2>&1 \
+            || gh release create "$RELEASE" -R "$KIRARI_RELEASE_REPO" --latest=false \
                  --title "Modèles d'interpolation (DistilDRBA, RIFE 4.25 lite, GMFSS Fortuna Union)" \
                  --notes "Graphes ONNX exportés par .github/workflows/export-interpolation-models.yml. DistilDRBA (routineLife1, MIT), RIFE 4.25 lite (hzwer, MIT ; export ONNX de vs-mlrt), GMFSS Fortuna Union (98mxr et HolyWu, MIT ; GMFlow, Apache 2.0)."
-          gh release upload models-interp-1 out/* -R "$KIRARI_RELEASE_REPO" --clobber
+          present="$(gh release view "$RELEASE" -R "$KIRARI_RELEASE_REPO" --json assets --jq '.assets[].name')"
+          mkdir -p "$RUNNER_TEMP/publie"
+          nouveaux=()
+          for file in out/*; do
+            name="$(basename "$file")"
+            if grep -Fxq -- "$name" <<<"$present"; then
+              gh release download "$RELEASE" -R "$KIRARI_RELEASE_REPO" -p "$name" -D "$RUNNER_TEMP/publie" --clobber
+              if cmp -s "$file" "$RUNNER_TEMP/publie/$name"; then
+                echo "$name : déjà publié, identique"
+                continue
+              fi
+              echo "::error::$name diffère de celui de $RELEASE, qu'épinglent les étiquettes livrées : publier sous une autre release"
+              exit 1
+            fi
+            nouveaux+=("$file")
+          done
+          if [ "${#nouveaux[@]}" -gt 0 ]; then gh release upload "$RELEASE" "${nouveaux[@]}" -R "$KIRARI_RELEASE_REPO"; fi
