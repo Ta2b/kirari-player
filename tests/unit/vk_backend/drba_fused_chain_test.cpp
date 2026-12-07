@@ -23,6 +23,7 @@
 #include "onnx/model_source.h"
 #include "onnx/onnx_dims.h"
 #include "onnx/sha256.h"
+#include "worse.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -146,7 +147,7 @@ TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier"
       for (std::size_t i = 0; i < want[c].data.size(); ++i) {
         const double d = static_cast<double>(got[c].data[i]) - static_cast<double>(want[c].data[i]);
         square += d * d;
-        worst = std::max(worst, std::abs(d));
+        worst = worse(worst, std::abs(d));
         ++count;
       }
     }

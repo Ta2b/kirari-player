@@ -22,6 +22,7 @@
 #include "gpu/vulkan/compute/library.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/sync.h"
+#include "kernels/spec/transfer.h"
 #include "rig.h"
 
 using namespace kirari;
@@ -227,7 +228,17 @@ TEST_CASE("adoption : appareil du test utilisé puis laissé intact", "[vk_compu
     record_and_run(rig, [&](Recorder& r) {
       return rig.kernels().transfer(r, TransferOp::Bt709ToBt2020, src.view, dst.view);
     });
-    CHECK(max_abs_diff(download_rgb(rig, dst), image) > 0.0F);
+    // La sortie comparée à la matrice appliquée sur l'hôte : un appareil adopté qui ne lancerait rien
+    // laisserait la cible telle quelle (A07-S4 S4-03).
+    kernels::RgbImage expected = image;
+    const kernels::Mat3& m = kernels::kBt709ToBt2020;
+    for (int y = 0; y < 6; ++y)
+      for (int x = 0; x < 8; ++x)
+        for (int c = 0; c < 3; ++c)
+          expected.planes[static_cast<std::size_t>(c)].at(x, y) = static_cast<float>(
+              m.at(c, 0) * image.planes[0].at(x, y) + m.at(c, 1) * image.planes[1].at(x, y) +
+              m.at(c, 2) * image.planes[2].at(x, y));
+    CHECK(max_abs_diff(download_rgb(rig, dst), expected) < 1e-5F);
     CHECK(locks > 0);
     CHECK(locks == unlocks);
   }

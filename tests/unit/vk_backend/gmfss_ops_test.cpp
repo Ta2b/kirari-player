@@ -17,6 +17,7 @@
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/tolerance.h"
+#include "worse.h"
 
 using namespace kirari;
 using namespace kirari::gpu;
@@ -89,8 +90,8 @@ TEST_CASE("KernelOps : entrée de la paire de GMFSS, bord recopié", "[vk_backen
         const int sx = std::clamp(x - g.left, 0, w - 1);
         const int sy = std::clamp(y - g.top, 0, h - 1);
         for (std::size_t c = 0; c < 3; ++c) {
-          worst = std::max(worst, std::fabs(got[c].at(x, y) - a.planes[c].at(sx, sy)));
-          worst = std::max(worst, std::fabs(got[c + 3].at(x, y) - b.planes[c].at(sx, sy)));
+          worst = worse(worst, std::fabs(got[c].at(x, y) - a.planes[c].at(sx, sy)));
+          worst = worse(worst, std::fabs(got[c + 3].at(x, y) - b.planes[c].at(sx, sy)));
         }
       }
     }
@@ -136,7 +137,7 @@ TEST_CASE("KernelOps : splats de GMFSS d'un instant contre kernels/ref", "[vk_ba
         float worst = 0.0F;
         for (std::size_t p = 0; p < want->size(); ++p) {
           for (std::size_t i = 0; i < (*want)[p].data.size(); ++i)
-            worst = std::max(worst, std::fabs(got[p].data[i] - (*want)[p].data[i]));
+            worst = worse(worst, std::fabs(got[p].data[i] - (*want)[p].data[i]));
         }
         CHECK(worst <= tolerance);
       };
@@ -181,7 +182,7 @@ TEST_CASE("KernelOps : huit splats de GMFSS en un passage, neuf refusés", "[vk_
   float worst = 0.0F;
   for (std::size_t p = 0; p < want->size(); ++p)
     for (std::size_t i = 0; i < (*want)[p].data.size(); ++i)
-      worst = std::max(worst, std::fabs(got[p].data[i] - (*want)[p].data[i]));
+      worst = worse(worst, std::fabs(got[p].data[i] - (*want)[p].data[i]));
   CHECK(worst <= 1e-5F);
   const auto nine = ops.soft_splat_fill(jobs, time->tensor(), 0.5F);
   REQUIRE_FALSE(nine);

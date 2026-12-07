@@ -179,7 +179,15 @@ TEST_CASE("mesure de paire RGB : score, blocs et pire bloc contre pair_scores, a
     CHECK(std::fabs(k::pair_scene_score(total, levels, area) - want->scene_score) <=
           k::tolerance::kSceneScoreRelative * want->scene_score);
     const std::uint32_t got_worst = read_as<std::uint32_t>(rig, worst, 1U)[0];
-    // La troncature du pire bloc peut différer d'un pas selon l'ordre des sommes.
+    // La troncature du pire bloc peut différer de deux pas selon l'ordre des sommes.
     CHECK(std::abs(static_cast<int>(got_worst) - static_cast<int>(want->worst_block)) <= 2);
+    // Rejouée sur les mêmes tampons pour une paire identique : le pire bloc repart de zéro au lieu de garder
+    // celui de la mesure d'avant (A07-S4 S4-15).
+    REQUIRE(got_worst > 0U);
+    record_and_run(rig, [&](Recorder& r) {
+      return rig.kernels().rgb_pair_diff(r, ga.view, ga.view, sums.view(), worst.view(), levels);
+    });
+    CHECK(read_as<std::uint32_t>(rig, worst, 1U)[0] == 0U);
+    for (const float sum : read_as<float>(rig, sums, count)) CHECK(sum == 0.0F);
   }
 }
