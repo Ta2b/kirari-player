@@ -6,6 +6,7 @@
 // seule règle du lot A, écart à l'ancre qui n'additionne pas le grain, reprise imposée, tuiles coupées).
 #include "chain/run/upscale_tiles.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -252,6 +253,40 @@ TEST_CASE("Tuiles qui bougent : limite d'âge, refus et bilan", "[app][tiles]") 
   CHECK_FALSE(none.active());
   CHECK(none.summary() == "SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière");
   CHECK(SpanTiles{}.summary().empty());
+}
+
+// C3-01 : une bande changée qui descend l'image, chaque tuile recalculée avant kMaxAge, et la région jamais
+// trop large : seule la règle des kFullEvery images rend une image entière. --span-tiles-check contrôle la
+// première image par tuiles, puis une sur kCheckEvery.
+TEST_CASE("Tuiles qui bougent : une image entière toutes les kFullEvery, le contrôle une sur kCheckEvery",
+          "[app][tiles]") {
+  Blocks blocks;
+  SpanTiles t;
+  t.set_grid(kGrid);
+  const auto band = [&blocks](int i) {
+    std::ranges::fill(blocks.deviation, 0U);
+    for (int r = (i % 4) * 8; r < (i % 4 + 1) * 8; ++r)
+      for (int c = 0; c < 64; ++c) blocks.at(c, r) = 15 * 256;
+    return blocks.facts();
+  };
+  CHECK_FALSE(t.plan(band(0)).tiled);  // la première : entière, l'état part d'elle
+  int tiled = 0;
+  std::vector<int> checks;
+  for (int i = 1; i < SpanTiles::kFullEvery; ++i) {
+    tiled += t.plan(band(i)).tiled ? 1 : 0;
+    if (t.check_due()) checks.push_back(i);
+  }
+  CHECK(tiled == SpanTiles::kFullEvery - 1);
+  CHECK(checks == std::vector<int>{1, 25, 49, 73, 97});
+  CHECK_FALSE(t.plan(band(SpanTiles::kFullEvery)).tiled);
+  CHECK(t.plan(band(SpanTiles::kFullEvery + 1)).tiled);  // le compte repart de l'image entière
+  t.checked(3 * 256, 0.004);
+  t.checked(256, 0.002);
+  const std::string summary = t.summary();
+  CHECK(summary.contains("images entières : 1 début, saut ou image abîmée, 1 rafraîchissement ;"));
+  CHECK(
+      summary.contains("contrôle sur 2 images contre un calcul complet : pire bloc 3.00 niveau, écart moyen "
+                       "0.004 niveau au plus"));
 }
 
 TEST_CASE("Tuiles qui bougent : dans la reprise du lot A", "[app][tiles]") {
