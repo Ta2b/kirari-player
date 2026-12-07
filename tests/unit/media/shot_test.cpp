@@ -211,6 +211,19 @@ TEST_CASE("plans : un plan fixe oublie le seuil du panoramique d'avant", "[media
   REQUIRE(cut(frames).size() == 2);
 }
 
+// Le saut d'une coupe n'entre pas dans la médiane du seuil : dans des plans fixes, il le porterait à 0,6
+// pendant une seconde et demie et cacherait la coupe moins franche qui suit.
+TEST_CASE("plans : une coupe nette n'en cache pas une plus faible une seconde après", "[media][shots]") {
+  std::vector<ShotFrame> frames;
+  for (int i = 0; i < 48; ++i) frames.push_back(flat(i, 0.12F, 0));
+  for (int i = 48; i < 74; ++i) frames.push_back(flat(i, 0.65F, 1));  // 26 images, à peine plus d'une seconde
+  for (int i = 74; i < 122; ++i) frames.push_back(flat(i, 0.65F, 0));  // même lumière, autre cadrage
+  const std::vector<Shot> shots = cut(frames);
+  REQUIRE(shots.size() == 3);
+  CHECK(shots.at(1).start_us == 48 * kFrame);
+  CHECK(shots.at(2).start_us == 74 * kFrame);
+}
+
 TEST_CASE("plans : un fondu au noir reste un plan, suivi du début à la fin", "[media][shots]") {
   std::vector<ShotFrame> frames;
   for (int i = 0; i < 72; ++i) frames.push_back(flat(i, 0.6F * (1.0F - static_cast<float>(i) / 72.0F)));

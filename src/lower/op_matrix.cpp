@@ -126,8 +126,23 @@ Inferred infer_normalize(const Node& node, std::span<const Operand> in) {
         return shape_error(node, "échelle et biais d'un élément par canal");
     }
   } else {
-    if (auto axis = normalize_axis(node, (*attrs)->axis, x.size()); !axis)
-      return std::unexpected(axis.error());
+    auto axis = normalize_axis(node, (*attrs)->axis, x.size());
+    if (!axis) return std::unexpected(axis.error());
+    if (node.op == OpKind::LayerNormalization) {
+      // L'échelle et le biais se diffusent sur x[axis:] : un autre rang, une autre taille ou un autre type
+      // ferait lire eval_normalize hors de leurs valeurs.
+      const Dims tail(x.begin() + static_cast<std::ptrdiff_t>(*axis), x.end());
+      for (std::size_t k = 1; k < 3; ++k) {
+        if (!present(in, k)) continue;
+        const Dims& d = *in[k].dims;
+        bool spread = d.size() <= tail.size();
+        for (std::size_t j = 0; spread && j < d.size(); ++j)
+          spread = d[j] == 1 || d[j] == tail[tail.size() - d.size() + j];
+        if (in[k].type != in[0].type || !spread)
+          return shape_error(node,
+                             "échelle et biais du type de l'entrée, diffusables sur les axes normalisés");
+      }
+    }
   }
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = x}};
 }

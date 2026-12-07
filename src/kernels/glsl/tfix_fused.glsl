@@ -7,6 +7,8 @@
 #ifndef KIRARI_TFIX_FUSED_GLSL
 #define KIRARI_TFIX_FUSED_GLSL
 
+#include "half.glsl"
+
 #extension GL_EXT_shader_16bit_storage : require
 
 const int kTfixSupports = 6;
@@ -101,7 +103,7 @@ float zone_at(uint i) {
 }
 
 float rounded(float v) {
-  return unpackHalf2x16(packHalf2x16(vec2(v, 0.0))).x;
+  return half_rounded(v);
 }
 
 // Le Resize demi-pixel du graphe (warp::coarse_axis) : les deux voisins et le poids d'un point p de la grille
