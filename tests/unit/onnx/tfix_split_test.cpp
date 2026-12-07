@@ -1,12 +1,16 @@
-// Découpe de TemporalFix en cinq morceaux (onnx/tfix_split.h) : le manifeste et ses refus, et, quand les
-// modèles du lecteur sont sur la machine (KIRARI_TFIX_MODEL_DIR), la reconnaissance et la découpe
-// des vrais s1, s2 et s3, et leurs morceaux lus pour les noyaux natifs (--tfix-native).
+// Découpe de TemporalFix en cinq morceaux (onnx/tfix_split.h) : le manifeste et ses refus, un TemporalFix en
+// miniature reconnu et coupé, et, quand les modèles du lecteur sont sur la machine (KIRARI_TFIX_MODEL_DIR),
+// la reconnaissance et la découpe des vrais s1, s2 et s3, et leurs morceaux lus pour les noyaux natifs
+// (--tfix-native).
 #include "onnx/tfix_split.h"
 
 #include <array>
+#include <cstring>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -15,6 +19,7 @@
 #include "onnx/model_source.h"
 #include "onnx/onnx_split.h"
 #include "onnx/rife_native.h"
+#include "rife_fake.h"
 #include "support.h"
 
 #ifndef KIRARI_TFIX_MODEL_DIR
@@ -64,6 +69,134 @@ TEST_CASE("TemporalFix : un export qui n'est pas en FP16 est refusé avant la d�
   const auto other = analyze_tfix(test::as_bytes(fp16));
   REQUIRE_FALSE(other);
   CHECK(other.error().code != RefusalCode::InputMismatch);
+}
+
+// Un TemporalFix en miniature : les noms, opérateurs, constantes et attributs que l'analyse reconnaît, sans
+// ses poids ; chaque morceau est une chaîne de convolutions de la frontière d'entrée à celle de sortie. Sans
+// lui, la découpe n'était couverte que sur une machine qui a les vrais modèles (A08-S2 n° 10).
+struct FakeTfix {
+  int blocks = kernels::kTfixLevels;
+  std::size_t first_concat = 5;  // entrées du Concat du bloc 0
+  std::size_t conf_concat = 9;   // entrées du Concat de la tête
+  int grids = 5;                 // GridSample
+  float sub_6 = 0.60009765625F;  // constante du mélange
+  std::string resize_mode = "linear";
+  std::int64_t align_corners = 0;
+  bool fp32 = false;
+};
+
+Bytes fake_tfix(const FakeTfix& f) {
+  Bytes graph;
+  const auto add = [&](const Bytes& n) { delimited(graph, 1, n); };
+  const auto f32 = [](std::span<const float> values) {
+    Bytes raw(values.size() * 4);
+    std::memcpy(raw.data(), values.data(), raw.size());
+    return raw;
+  };
+  delimited(graph, 5, tensor("w", 1, 1, floats({0.0F})));
+  delimited(graph, 5, tensor("scales", 1, 4, floats({1.0F, 1.0F, 2.0F, 2.0F})));
+  const std::vector<Attr> linear{
+      {.name = "mode", .str = f.resize_mode, .is_text = true},
+      {.name = "coordinate_transformation_mode", .str = "half_pixel", .is_text = true}};
+  const auto conv = [&](const std::string& name, const std::string& in) {
+    add(node(name, "Conv", {in, "w"}, {name + "_output_0"}));
+    return name + "_output_0";
+  };
+  const auto concat = [&](const std::string& name, std::size_t arity) {
+    add(node(name, "Concat", std::vector<std::string>(arity, "x"), {name + "_output_0"},
+             {{.name = "axis", .num = 1}}));
+    return name + "_output_0";
+  };
+  // L'encodeur : Reshape, convolutions, Resize ×2.
+  add(node("/Reshape_1", "Reshape", {"x", "w"}, {"/Reshape_1_output_0"}));
+  const std::string proj = conv("/encode/proj/Conv", conv("/encode/cnn0/Conv", "/Reshape_1_output_0"));
+  add(node("/encode/Resize", "Resize", {proj, "", "scales"}, {"/encode/Resize_output_0"}, linear));
+  // Les blocs du flot : Concat d'entrée, puis conv0 … out_conv.
+  for (int b = 0; b < f.blocks; ++b) {
+    const std::string prefix = std::format("/aligner/blocks.{}/", b);
+    const std::string in = concat(prefix + "Concat", b == 0 ? f.first_concat : 2);
+    conv(prefix + "out_conv/Conv", conv(prefix + "conv0/conv0.0/conv0.0.0/Conv", in));
+  }
+  // La tête de confiance.
+  const std::string head = concat("/conf_head/Concat", f.conf_concat);
+  conv("/conf_head/net/net.2/Conv", conv("/conf_head/net/net.0/net.0.0/Conv", head));
+  // Les temps des appuis et les constantes du mélange.
+  delimited(graph, 5, tensor("times", 1, kernels::kTfixSupports, f32(kernels::kTfixTime)));
+  add(node("/Expand", "Expand", {"times", "w"}, {"/Expand_output_0"}));
+  const std::pair<const char*, float> mix[] = {
+      {"/Sub_6", f.sub_6}, {"/Mul_16", 12.0F}, {"/Add_7", 1.0F}, {"/Add_8", 0.5F}, {"/Mul_19", 4.0F}};
+  for (const auto& [name, value] : mix) {
+    const std::string constant = std::string(name) + "_c";
+    delimited(graph, 5, tensor(constant, 1, 1, f32(std::span(&value, 1))));
+    add(node(name, std::string(name).substr(1, 3), {"x", constant}, {std::string(name) + "_output_0"}));
+  }
+  for (int g = 0; g < f.grids; ++g) {
+    add(node(std::format("/GridSample_{}", g), "GridSample", {"x", "x"}, {std::format("/grid_{}", g)},
+             {{.name = "mode", .str = "bilinear", .is_text = true},
+              {.name = "align_corners", .num = f.align_corners}}));
+  }
+  delimited(graph, 11, value_info("x", f.fp32 ? 1 : 10, {1, 3, 68, 120}));
+  delimited(graph, 12, value_info("/conf_head/net/net.2/Conv_output_0", 10, {}));
+  Bytes model;
+  integer(model, 1, 9);
+  delimited(model, 7, graph);
+  Bytes opset;
+  integer(opset, 2, 18);
+  delimited(model, 8, opset);
+  return model;
+}
+
+TEST_CASE("TemporalFix en miniature : reconnu, coupé en cinq morceaux, chaque écart refusé",
+          "[onnx][tfix_fused]") {
+  const Bytes model = fake_tfix({});
+  const auto split = analyze_tfix(model);
+  REQUIRE(split);
+  CHECK(split->block_input == std::vector<std::string>{"/aligner/blocks.0/Concat_output_0",
+                                                       "/aligner/blocks.1/Concat_output_0",
+                                                       "/aligner/blocks.2/Concat_output_0"});
+  CHECK(split->block_output.size() == 3);
+  CHECK(split->block_output[2] == "/aligner/blocks.2/out_conv/Conv_output_0");
+
+  const auto window = split_tfix(model, *split, TfixRole::Window, 68, 120);
+  REQUIRE(window);
+  REQUIRE(window->size() == 4);
+  const char* names[] = {"bloc0", "bloc1", "bloc2", "conf"};
+  for (std::size_t i = 0; i < 4; ++i) {
+    INFO((*window)[i].name);
+    CHECK((*window)[i].name == names[i]);
+    const auto piece = read_onnx_graph((*window)[i].model);
+    REQUIRE(piece);
+    CHECK(piece->nodes.size() == 2);  // les deux convolutions, ni le Concat ni ce qui suit
+    const auto inputs = scan_onnx((*window)[i].model);
+    REQUIRE(inputs);
+    REQUIRE(inputs->inputs.size() == 1);
+    CHECK(inputs->inputs[0].dims.front() == kernels::kTfixSupports);
+  }
+  const auto encoder = split_tfix(model, *split, TfixRole::Encoder, 68, 120);
+  REQUIRE(encoder);
+  REQUIRE(encoder->size() == 1);
+  const auto encode = scan_onnx((*encoder)[0].model);
+  REQUIRE(encode);
+  CHECK(encode->inputs[0].dims == std::vector<std::int64_t>{1, kernels::kTfixImage, 68, 120});
+  CHECK(read_onnx_graph((*encoder)[0].model)->outputs == std::vector<std::string>{"/encode/Resize_output_0"});
+  CHECK(test::refusal(split_tfix(model, *split, TfixRole::Window, 67, 120)) == RefusalCode::ShapeInvalid);
+
+  // Chaque maillon que les noyaux refont en dur : un écart, un refus qui le nomme.
+  const auto refused = [](const FakeTfix& f, std::string_view what) {
+    const auto got = analyze_tfix(fake_tfix(f));
+    REQUIRE_FALSE(got);
+    INFO(got.error().detail);
+    CHECK(got.error().detail.find(what) != std::string::npos);
+  };
+  refused({.blocks = 4}, "plus de trois blocs");
+  refused({.blocks = 2}, "bloc 2");
+  refused({.first_concat = 4}, "bloc 0 : Concat");
+  refused({.conf_concat = 8}, "tête de confiance");
+  refused({.grids = 4}, "4 GridSample");
+  refused({.sub_6 = 0.6F}, "/Sub_6");
+  refused({.resize_mode = "nearest"}, "Resize");
+  refused({.align_corners = 1}, "GridSample autre");
+  CHECK(test::refusal(analyze_tfix(fake_tfix({.fp32 = true}))) == RefusalCode::InputMismatch);
 }
 
 TEST_CASE("Les TemporalFix du catalogue se coupent en morceaux", "[onnx][onnx][tfix_fused]") {

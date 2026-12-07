@@ -8,7 +8,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "lower/onnx_model.h"
 #include "onnx/onnx_scan.h"
+#include "onnx/onnx_split.h"
 #include "support.h"
 
 namespace kirari::onnx {
@@ -85,6 +87,15 @@ TEST_CASE("Les sorties du graphe sont remplacées, le reste du modèle recopié"
   REQUIRE(scanned->inputs.size() == 1);
   CHECK(scanned->inputs[0].name == "x");
   CHECK(*onnx_node_outputs(*derived) == std::vector<std::string>{"a", "y"});
+  // Les sorties déclarées sont celles demandées, dans l'ordre et avec leur type (A08-S2 n° 3).
+  CHECK(read_onnx_graph(original)->outputs == std::vector<std::string>{"y"});
+  const auto declared = lower::onnx::read_onnx(*derived);
+  REQUIRE(declared);
+  REQUIRE(declared->graph.outputs.size() == 2);
+  CHECK(declared->graph.outputs[0].name == "a");
+  CHECK(declared->graph.outputs[0].elem_type == 10);
+  CHECK(declared->graph.outputs[1].name == "y");
+  CHECK(declared->graph.outputs[1].elem_type == 1);
   // Recommencer avec les mêmes sorties ne change plus rien.
   const auto again = with_outputs(*derived, wanted);
   REQUIRE(again);
