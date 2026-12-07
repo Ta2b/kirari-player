@@ -31,6 +31,11 @@ TEST_CASE("Cadence haute : pertes de l'affichage, images prêtes, bornes", "[app
   CHECK_FALSE(seen.before({2, 1, 10}, 5'000));  // anneau recréé : mêmes slot et valeur, autre image
   for (std::uint64_t v = 0; v < 40; ++v) seen.note({1, 3, v}, 3'000);  // l'anneau des 32 dernières
   CHECK_FALSE(seen.before({1, 1, 10}, 9'000));
+  // Les 32 dernières restent : la plus ancienne des 32 est encore connue, puis oubliée à la suivante.
+  CHECK(seen.before({1, 3, 8}, 3'000));
+  seen.note({1, 4, 0}, 3'000);
+  CHECK_FALSE(seen.before({1, 3, 8}, 3'000));
+  CHECK(seen.before({1, 3, 9}, 3'000));
 
   CadenceWatch watch({.swap_mode = SwapMode::Mailbox});
   CHECK(watch.take_losses({.missing = 4, .dropped = 4, .dropped_ready = 4}) == 0);
@@ -39,6 +44,13 @@ TEST_CASE("Cadence haute : pertes de l'affichage, images prêtes, bornes", "[app
   CHECK(watch.take_losses({.missing = 96, .dropped = 5, .dropped_ready = 4}, false) == 0);
   CHECK(watch.take_losses({.missing = 97, .dropped = 5, .dropped_ready = 4}) == 1);
   CHECK(watch.summary().find("mode Rapide inactif") != std::string::npos);
+  // La suspension et sa traîne de 500 ms, le temps que l'anneau rende les images d'avant la reprise (#1302).
+  CadenceWatch quiet({});
+  CHECK(quiet.counted(false, 1'000));
+  CHECK_FALSE(quiet.counted(true, 1'000));
+  CHECK_FALSE(quiet.counted(false, 400'000));
+  CHECK_FALSE(quiet.counted(false, 500'999));
+  CHECK(quiet.counted(false, 501'000));
   // Écart minimal 6,1 ms : un relevé borné par l'écran, un par le service, deux par la contre-pression.
   watch.sample(true, {.fps = 163.0, .step_us = 6'100, .service_us = 3'800, .pressure = 1.0}, 6'100);
   watch.sample(true, {.fps = 120.0, .step_us = 8'000, .service_us = 7'000, .pressure = 1.0}, 6'100);
