@@ -2,9 +2,11 @@
 // elle garde son défaut ; changée seule, elle demande ce que la table annonce (change_between).
 #include "app/play/settings/settings_schema.h"
 
+#include <algorithm>
 #include <format>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -32,9 +34,21 @@ ChangeCost cost_of(SettingApply apply) {
   return ChangeCost::None;
 }
 
-// Une autre valeur pour ce nœud, de même type : le booléen inversé, le nombre décalé ; nul pour un texte ou
-// une liste, que ce test ne sait pas changer.
-bool changed(toml::node& node, int step) {
+// Une autre valeur pour ce nœud, de même type : le booléen inversé, le nombre décalé, l'énuméré au nom
+// suivant (names, setting_names), un texte libre remplacé par un code de langue ; nul pour une liste.
+bool changed(toml::node& node, int step, const std::vector<std::string>& names = {}) {
+  if (auto* text = node.as_string(); text != nullptr && !names.empty()) {
+    const auto at = std::ranges::find(names, text->get());
+    if (at == names.end()) return false;
+    const auto count = static_cast<int>(names.size());
+    const int index = static_cast<int>(at - names.begin());
+    *text = names[static_cast<std::size_t>((((index + step) % count) + count) % count)];
+    return true;
+  }
+  if (auto* text = node.as_string()) {  // un texte libre : un code de langue, que la lecture peut refuser
+    *text = step == 1 ? "ja" : (step == -1 ? "en" : "fr");
+    return true;
+  }
   if (auto* b = node.as_boolean()) {
     *b = !b->get();
     return true;
@@ -99,14 +113,17 @@ TEST_CASE("play.toml v2 : une clé changée seule se relit et coûte ce que la t
       toml::table root = default_table();
       toml::node* node = root[key.section].as_table()->get(key.name);
       REQUIRE(node != nullptr);
-      if (!changed(*node, step)) break;
+      if (!changed(*node, step, setting_names(key))) break;
       const auto read = settings_from_table(root);
       if (!read || !setting_differs(key, PlaySettings{}, *read)) continue;  // hors plage, ou arrondi
       CAPTURE(key.section, key.name, step);
       ++tried;
-      // Seule cette clé a changé, et elle se relit telle quelle.
+      // Seule cette clé a changé, et elle se relit telle quelle. La langue et la version des langues posent
+      // aussi les langues qu'elles choisissent (settings_from_table) : leur copie seule ne les suit pas.
       PlaySettings copied;
       copy_setting(key, *read, copied);
+      const bool derived = key.section == "languages" && (key.name == "version" || key.name == "own");
+      if (derived) copied.language_presets = read->language_presets;
       CHECK(copied == *read);
       const auto again = parse_settings(format_settings(*read));
       REQUIRE(again);
@@ -117,6 +134,51 @@ TEST_CASE("play.toml v2 : une clé changée seule se relit et coûte ce que la t
     }
   }
   CHECK(tried > 50);  // booléens et nombres ; textes et listes à part
+}
+
+// C2-04 : un réglage changé dans le menu est appliqué en direct (live_part le recopie, donc il s'enregistre)
+// ou annoncé (change_between demande de rouvrir ou de relancer), jamais perdu, dans les seize états d'où le
+// menu peut partir : moteur chargé ou non, agrandissement, interpolation, stabilisation. Une clé « Live »
+// se recopie toujours.
+TEST_CASE("play.toml v2 : chaque clé changée est appliquée ou annoncée, dans seize états",
+          "[app][settings][schema]") {
+  std::vector<PlaySettings> bases;
+  for (const bool upscale : {true, false})
+    for (const int factor : {0, 2})
+      for (const TemporalFix fix : {TemporalFix::Off, TemporalFix::Normal}) {
+        PlaySettings base;
+        base.upscale = upscale;
+        base.rife_factor = factor;
+        base.rife_auto = false;
+        base.temporal_fix = fix;
+        bases.push_back(base);
+      }
+  int tried = 0;
+  for (const SettingKey& key : setting_keys()) {
+    for (const int step : {1, -1, 10}) {
+      toml::table root = default_table();
+      toml::node* node = root[key.section].as_table()->get(key.name);
+      REQUIRE(node != nullptr);
+      if (!changed(*node, step, setting_names(key))) break;
+      const auto read = settings_from_table(root);
+      if (!read || !setting_differs(key, PlaySettings{}, *read)) continue;
+      for (const PlaySettings& base : bases) {
+        PlaySettings wanted = base;
+        copy_setting(key, *read, wanted);
+        if (!setting_differs(key, base, wanted)) continue;
+        for (const bool loaded : {true, false}) {
+          CAPTURE(key.section, key.name, step, base.upscale, base.rife_factor, base.temporal_fix, loaded);
+          ++tried;
+          const bool applied = !setting_differs(key, live_part(base, wanted, loaded), wanted);
+          const ChangeCost cost = change_between(base, wanted, loaded).cost;
+          CHECK((applied || cost == ChangeCost::Reopen || cost == ChangeCost::Restart));
+          if (key.apply == SettingApply::Live) CHECK(applied);
+        }
+      }
+      break;
+    }
+  }
+  CHECK(tried > 800);
 }
 
 TEST_CASE("play.toml : les clés retirées ou renommées d'un ancien fichier sont ignorées",

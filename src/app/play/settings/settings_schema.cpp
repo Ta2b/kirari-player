@@ -36,6 +36,7 @@ struct Entry {
   Write write;
   Same same;
   Copy copy;
+  std::vector<std::string> names;  // un énuméré : les noms qu'il écrit, dans l'ordre ; vide sinon
 };
 
 std::string path_of(const SettingKey& key) {
@@ -135,7 +136,9 @@ Entry choice(std::string_view section, std::string_view name, SettingApply apply
   Write write = [at, name, name_of](const PlaySettings& s, toml::table& out) {
     out.insert(name, std::string(name_of(at_const(at, s))));
   };
-  return with_value_ops(key, at, read, write);
+  Entry entry = with_value_ops(key, at, read, write);
+  for (int i = 0; i < count; ++i) entry.names.emplace_back(name_of(static_cast<E>(i)));
+  return entry;
 }
 
 template <class At>
@@ -391,6 +394,11 @@ bool setting_differs(const SettingKey& key, const PlaySettings& a, const PlaySet
 
 void copy_setting(const SettingKey& key, const PlaySettings& from, PlaySettings& to) {
   if (const Entry* e = entry_of(key)) e->copy(from, to);
+}
+
+std::vector<std::string> setting_names(const SettingKey& key) {
+  const Entry* e = entry_of(key);
+  return e != nullptr ? e->names : std::vector<std::string>{};
 }
 
 // --- Lecture et écriture ---
