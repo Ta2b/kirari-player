@@ -131,6 +131,14 @@ std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& qu
   auto config = curl_private_config(query);
   if (!config) return std::unexpected(config.error());
   const fs::path file = private_scratch_name(private_dir, ".curl-", ".conf");
+  // Le jeton ne reste pas sur le disque, quelle que soit la sortie.
+  const struct Erase {
+    const fs::path& file;
+    ~Erase() {
+      std::error_code ignored;
+      fs::remove(file, ignored);
+    }
+  } erase{file};
   if (auto written = write_private_file(file, *config); !written) return std::unexpected(written.error());
   std::vector<std::string> args =
       curl_https_args(query.url, static_cast<std::int64_t>(kMaxAnswerBytes), max_seconds);
@@ -140,8 +148,6 @@ std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& qu
     args.push_back(std::move(arg));
   end_with_status(args, query.url);
   auto run = run_curl(*curl, std::move(args), max_seconds, stop, kMaxAnswerBytes);
-  std::error_code error;
-  fs::remove(file, error);
   if (!run) return std::unexpected(run.error());
   if (run->exit_code != 0) return std::unexpected(curl_failure(run->exit_code, run->status));
   if (run->too_long) return refuse(RefusalCode::DecodeFailed, "réponse plus longue que prévu");

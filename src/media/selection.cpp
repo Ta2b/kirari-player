@@ -26,7 +26,9 @@ namespace {
 using Rank = std::tuple<int, bool, bool, bool, int>;
 
 // Une piste de panneaux, de chansons seules, de commentaire ou pour malentendants n'est pas la
-// piste de dialogue : elle ne passe qu'après une piste complète de la même langue.
+// piste de dialogue : elle ne passe qu'après une piste complète de la même langue. Une piste qui se dit
+// complète ou de dialogue l'est, même si son titre nomme aussi les panneaux (« Full Subtitles (Dialogue +
+// Signs) »).
 bool is_full_dialogue(const TrackInfo& track) {
   std::string word;
   const auto special = [&] {
@@ -36,11 +38,17 @@ bool is_full_dialogue(const TrackInfo& track) {
         "panneau", "panneaux", "chanson", "chansons", "karaoke", "malentendants", "sourds"};
     return std::ranges::find(kWords, word) != std::end(kWords);
   };
+  const auto whole = [&] {
+    static constexpr std::string_view kWords[] = {"full",    "dialogue", "dialogues", "dialog",
+                                                  "dialogs", "complet",  "complets",  "complete"};
+    return std::ranges::find(kWords, word) != std::end(kWords);
+  };
   bool found = false;
   for (const char c : track.title + ' ') {
     if (std::isalnum(static_cast<unsigned char>(c)) != 0) {
       word += core::ascii_lower(c);
     } else {
+      if (!word.empty() && whole()) return true;
       found = found || (!word.empty() && special());
       word.clear();
     }
