@@ -101,6 +101,10 @@ std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower
   for (std::size_t k = 0; k < graph.outputs.size(); ++k) {
     Buffer buffer =
         require_value(Buffer::create(*rig.context, *rig.memory, engine->output_bytes(k), MemoryUse::Device));
+    // Une sentinelle (0x7F : NaN en FP16, 3,4e38 en FP32), comme vk_compute : une région que le moteur
+    // n'écrit pas ne passe pas pour un zéro de la référence, quoi que l'allocateur rende (S4-08).
+    require_ok(upload(*rig.context, *rig.memory, buffer, 0,
+                      std::vector<std::byte>(engine->output_bytes(k), std::byte{0x7F})));
     out_views.push_back(buffer.view());
     out_buffers.push_back(std::move(buffer));
   }

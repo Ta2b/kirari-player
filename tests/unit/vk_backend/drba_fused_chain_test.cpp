@@ -1,7 +1,8 @@
 // DistilDRBA fusionné de bout en bout sur le backend Vulkan (D7), en test caché (le vrai DistilDRBA v2 lite
 // lu en place ; des minutes sur lavapipe) : le manifeste dérivé (onnx/drba_split.h) construit et chargé,
 // contre le DistilDRBA entier sur le même backend, sur trois images synthétiques décalées, des deux côtés de
-// l'image du milieu (tau 0,5 et 1,25) : PSNR d'au moins 50 dB ; la variante mouvement, un flot borné.
+// l'image du milieu (tau 0,5 et 1,25) : PSNR d'au moins 50 dB ; la variante mouvement, rejouée par le warp
+// de référence contre l'image du DistilDRBA entier.
 // Aussi contre l'interpréteur en float, qui ne partage aucun noyau avec le moteur : au moins 55 dB (A45-11).
 // ci.yml le lance, lancé à la main, sur le modèle téléchargé ; sans modèle il est sauté.
 //   kirari_vk_backend_tests "[.drba_fused]"
@@ -165,12 +166,35 @@ TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier"
       CHECK(fidelity >= 55.0);
     }
   }
-  // La variante mouvement : le flot du warp final, dans les bornes d'un mouvement de quelques pixels.
-  const auto flow = run(**fused, 4);
+  // La variante mouvement, à tau 0,5 : le flot et le masque du warp final, rejoués par le warp de référence
+  // (l'image du centre par le flot 0-1 et le masque, celle du côté par le flot 2-3, comme
+  // interpolate_drba_motion), contre l'image du DistilDRBA entier (S3-06).
+  write_tensor(*backend, in01->tensor(), planes_bytes(pair_of(img0, img1, h, w, 0.5F), TensorType::F16));
+  write_tensor(*backend, in12->tensor(), planes_bytes(pair_of(img1, img2, h, w, 0.5F), TensorType::F16));
+  auto flow_out = rgb_tensor(*backend, w, h, TensorType::F16, 4);
+  auto mask_out = rgb_tensor(*backend, w, h, TensorType::F16, 1);
+  std::array outputs{flow_out->tensor(), mask_out->tensor()};
+  REQUIRE(backend->enqueue(**fused, inputs, outputs));
+  const auto flow =
+      planes_from(read_tensor(*backend, flow_out->tensor(), static_cast<std::size_t>(4 * h * w * 2)), w, h, 4,
+                  TensorType::F16);
+  const auto mask =
+      planes_from(read_tensor(*backend, mask_out->tensor(), static_cast<std::size_t>(h * w * 2)), w, h, 1,
+                  TensorType::F16);
   float largest = 0.0F;
   for (const auto& plane : flow)
     for (const float v : plane.data) largest = std::max(largest, std::abs(v));
   CHECK(largest < 64.0F);
+  const auto half = [](const std::vector<kernels::PlaneF>& image) {
+    std::vector<kernels::PlaneF> out = image;
+    for (kernels::PlaneF& plane : out)
+      for (float& v : plane.data) v = kernels::ref::round_to_half(v);
+    return out;
+  };
+  const auto replayed = motion_image(half(img1), half(img0), flow, mask[0], true);
+  const double psnr = planes_psnr(replayed, run(**whole, 3));
+  WARN("mouvement : PSNR " << psnr << " dB, le warp de référence contre le DistilDRBA entier");
+  CHECK(psnr >= 55.0);  // 76,7 dB mesurés sous lavapipe
 }
 
 }  // namespace kirari::gpu::vk::test

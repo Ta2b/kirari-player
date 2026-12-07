@@ -4,6 +4,7 @@
 // internes en Nhwc16 quand l'opération le permet.
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <optional>
 #include <string>
@@ -53,6 +54,8 @@ struct OpCase {
   std::vector<std::string> extra_inputs;  // noms d'initialiseurs déjà posés par setup
   std::vector<kirari::lower::test::ProtoWriter> attrs;
   std::function<void(ModelBuilder&)> setup;
+  float lo = -1.0F;  // plage de l'entrée
+  float hi = 1.0F;
 };
 
 ModelBuilder single(const OpCase& c, bool wrapped) {
@@ -79,7 +82,7 @@ void check_op(const OpCase& c, kirari::lower::DataType type = kirari::lower::Dat
   for (const bool wrapped : {false, true}) {
     const kirari::lower::Graph graph = build(single(c, wrapped));
     INFO(c.op << (wrapped ? " entouré" : " seul") << ", tenseurs Nhwc16 : " << nhwc_count(graph));
-    const std::vector<kirari::lower::NamedValue> inputs{{"x", test_values(type, c.x, 1)}};
+    const std::vector<kirari::lower::NamedValue> inputs{{"x", test_values(type, c.x, 1, c.lo, c.hi)}};
     check_graph(rig, graph, inputs, kFp32);
   }
 }
@@ -90,6 +93,10 @@ TEST_CASE("Réseau : opérations élément par élément et diffusion", "[vk_bac
   check_op({.op = "Relu", .x = {1, 3, 7, 9}});
   check_op({.op = "Sigmoid", .x = {1, 4, 5, 6}});
   check_op({.op = "Tanh", .x = {2, 3, 4, 5}});
+  // Loin de zéro, là où exp déborde sans les bornes des noyaux (S3-09 ; ggml essaie ses unaires sur
+  // [-150, 150]).
+  check_op({.op = "Tanh", .x = {2, 3, 4, 5}, .lo = -60.0F, .hi = 60.0F});
+  check_op({.op = "Sigmoid", .x = {1, 4, 5, 6}, .lo = -150.0F, .hi = 150.0F});
   // Paire Q/DQ INT8 fusionnée : arrondi entier à l'échelle posée, saturé à [-128, 127] × s.
   check_op({.op = "FakeQuantInt8", .x = {1, 3, 7, 9}, .extra_inputs = {"s"}, .setup = [](ModelBuilder& m) {
               m.initializer(tensor_f32("s", {}, std::vector<float>{0.004F}));
@@ -463,8 +470,21 @@ TEST_CASE("Réseau : un tampon détruit fait oublier son jeu", "[vk_backend][net
   CHECK(engine->recordings() == 1);
   run(again);
   CHECK(engine->recordings() == 2);
-  // Le jeu refait sur le nouveau tampon calcule juste.
+  // Le jeu refait sur le nouveau tampon calcule juste : again, prérempli d'une sentinelle, reçoit le
+  // calcul de l'entrée envoyée (S3-08 ; check_graph créait un moteur neuf et ne relisait pas again).
   const kirari::lower::Value x = test_values(kirari::lower::DataType::F32, {1, 3, 8, 8}, 7);
+  std::vector<std::byte> bytes(x.f.size() * sizeof(float));
+  std::memcpy(bytes.data(), x.f.data(), bytes.size());
+  require_ok(vk::upload(*rig.context, *rig.memory, in, 0, bytes));
+  require_ok(vk::upload(*rig.context, *rig.memory, again, 0,
+                        std::vector<std::byte>(engine->output_bytes(0), std::byte{0x7F})));
+  run(again);
+  CHECK(engine->recordings() == 2);
+  std::vector<std::byte> read(engine->output_bytes(0));
+  require_ok(vk::download(*rig.context, *rig.memory, again, 0, read));
+  kirari::lower::Value got{.type = kirari::lower::DataType::F32, .dims = x.dims};
+  got.f.resize(x.f.size());
+  std::memcpy(got.f.data(), read.data(), read.size());
   const std::vector<kirari::lower::NamedValue> inputs{{"x", x}};
-  check_graph(rig, graph, inputs, kFp32);
+  require_close(got, run_reference(graph, inputs).at(0), kFp32, "again");
 }
