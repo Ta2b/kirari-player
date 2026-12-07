@@ -31,6 +31,7 @@
 #include "app/play/settings/settings_toml_lenient.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/interp_retired.h"
+#include "core/file_sync.h"
 #include "core/log.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
@@ -226,7 +227,15 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
     kept += std::format(".v{}", version);
     std::error_code moved;
     std::filesystem::rename(path, kept, moved);
-    if (moved) std::filesystem::remove(path, moved);
+    // Le renommage refusé (fichier tenu, droits) : une copie du texte déjà lu, sinon le premier
+    // enregistrement l'écraserait ; rien n'est effacé.
+    if (moved) {
+      if (const auto copied = core::write_text_atomically(kept, text); !copied) {
+        log_channel("app")->warn("{} : ancienne version {}, ni renommée ni copiée ({}) ; réglages par défaut",
+                                 core::to_utf8(path.filename()), version, copied.error().detail);
+        return PlaySettings{};
+      }
+    }
     log_channel("app")->info("{} : ancienne version {}, mise de côté sous {} ; réglages par défaut",
                              core::to_utf8(path.filename()), version, core::to_utf8(kept.filename()));
     return PlaySettings{};

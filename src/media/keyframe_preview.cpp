@@ -26,18 +26,28 @@ std::optional<DecodedFrame> keyframe_at(Demuxer& demuxer, VideoDecoder& decoder,
                                         std::int64_t target_us, const std::stop_token& stop) {
   if (!demuxer.seek(target_us, track, SeekTarget::NearestKeyframe)) return std::nullopt;
   decoder.flush();
+  bool ended = false;  // fin du flux envoyée : plus de paquet, le décodeur rend ce qu'il tient
   for (int packets = 0; packets < 400; ++packets) {
     if (stop.stop_requested()) return std::nullopt;
     auto received = decoder.receive();
     if (!received) return std::nullopt;
     if (*received) return std::move(*received);
     if (decoder.drained()) return std::nullopt;
+    if (ended) continue;
     auto packet = demuxer.read();
     if (!packet) return std::nullopt;
     if (!*packet) {
       if (!decoder.send_end()) return std::nullopt;
-    } else if ((*packet)->track == track && !decoder.send(**packet)) {
-      return std::nullopt;
+      ended = true;
+    } else if ((*packet)->track == track) {
+      if (!decoder.send(**packet)) return std::nullopt;
+      // L'image clé envoyée, la fin du flux la fait rendre tout de suite : le décodeur la tiendrait sinon
+      // jusqu'à l'image suivante, et le réordonnancement des images B ajoute des paquets (3,5 à 4 fois plus
+      // long, sept paquets décodés au lieu d'un). Le flush() de l'appel suivant reprend après cette fin.
+      if ((*packet)->keyframe) {
+        if (!decoder.send_end()) return std::nullopt;
+        ended = true;
+      }
     }
   }
   return std::nullopt;
