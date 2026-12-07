@@ -14,6 +14,7 @@
 
 #include "kernels/ref/half.h"
 #include "lower/onnx_model.h"
+#include "onnx/onnx_conv_node.h"
 
 namespace kirari::onnx {
 namespace {
@@ -44,31 +45,6 @@ const ir::Attribute* attribute(const ir::Node& node, std::string_view name) {
   return found != node.attributes.end() ? &*found : nullptr;
 }
 
-// Un attribut INTS : celui du nœud, ou absent (implicit : la valeur par défaut d'ONNX qu'il prendrait).
-bool ints_are(const ir::Node& node, std::string_view name, const std::vector<std::int64_t>& want,
-              const std::vector<std::int64_t>& implicit) {
-  const ir::Attribute* a = attribute(node, name);
-  return a != nullptr ? a->ints == want : implicit == want;
-}
-
-// La Conv fait-elle une convolution carrée kernel × kernel de pas stride, de bord kernel / 2, sans groupes ni
-// dilatation ? Rien : oui.
-const char* conv_problem(const ir::Node& node, int kernel, int stride) {
-  const std::int64_t k = kernel, s = stride, pad = kernel / 2;
-  if (const ir::Attribute* shape = attribute(node, "kernel_shape");
-      shape != nullptr && shape->ints != std::vector{k, k})
-    return "kernel_shape";
-  if (!ints_are(node, "strides", {s, s}, {1, 1})) return "strides";
-  if (!ints_are(node, "pads", {pad, pad, pad, pad}, {0, 0, 0, 0})) return "pads";
-  if (!ints_are(node, "dilations", {1, 1}, {1, 1})) return "dilations";
-  if (const ir::Attribute* group = attribute(node, "group"); group != nullptr && group->i != 1)
-    return "group";
-  if (const ir::Attribute* pad_mode = attribute(node, "auto_pad");
-      pad_mode != nullptr && pad_mode->s != "NOTSET")
-    return "auto_pad";
-  return nullptr;
-}
-
 // Les poids ONNX [cout][cin][k][k] rangés [cout][k²][cin].
 std::vector<float> reorder(const std::vector<float>& from, int cout, int cin, int kernel) {
   const auto taps = static_cast<std::size_t>(kernel) * static_cast<std::size_t>(kernel);
@@ -92,7 +68,7 @@ std::expected<GmflowConv, Refusal> read_conv(const Model& model, std::string_vie
       bias ? std::vector{input, weight_name, bias_name} : std::vector{input, weight_name};
   if (node->inputs != inputs || node->outputs.size() != 1)
     return missing(std::format("{} : entrées ou sorties inattendues", node_name));
-  if (const char* why = conv_problem(*node, kernel, stride); why != nullptr)
+  if (const char* why = onnx_conv_problem(*node, kernel, stride, kernel / 2); why != nullptr)
     return missing(
         std::format("{} : {} hors de la {}×{} de pas {} attendue", node_name, why, kernel, kernel, stride));
   const auto weight = model.constants.find(weight_name);
