@@ -24,8 +24,9 @@ namespace {
 using detail::add_view;
 using detail::tensor_view;
 
-// Les huit splats d'un instant de GMFSS seul, avec de la marge.
-constexpr std::size_t kMaxSplatJobs = 16;
+// Les huit splats d'un instant de GMFSS seul, comme CUDA (nets/gmfss/kernels.h). Au-delà de treize, la clé
+// d'enregistrement (256 mots, 10 plus 18 par splat avec l'instant) déborderait de toute façon.
+constexpr std::size_t kMaxSplatJobs = 8;
 
 std::unexpected<Refusal> refuse_gmfss(RefusalCode code, std::string text) {
   return std::unexpected(Refusal{.code = code, .detail = std::move(text)});

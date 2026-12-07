@@ -228,8 +228,13 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_encoder(BackendQueue& queu
   };
   Steps* steps = nullptr;
   const std::array<BufferView, 2> io{rgb, packed};
-  for (auto& s : steps_) {
-    if (same(s->io[0], io[0]) && same(s->io[1], io[1])) steps = s.get();
+  // Le plus récent à la fin, comme pour la fenêtre (steps_for) : l'éviction retire le moins servi.
+  for (auto found = steps_.begin(); found != steps_.end(); ++found) {
+    if (same((*found)->io[0], io[0]) && same((*found)->io[1], io[1])) {
+      std::rotate(found, found + 1, steps_.end());
+      steps = steps_.back().get();
+      break;
+    }
   }
   if (steps == nullptr) {
     auto made = std::make_unique<Steps>();
@@ -391,6 +396,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_window(BackendQueue& queue
 
 std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
+  retired_.collect();  // les enregistrements évincés dont la file a fini, comme RIFE et DRBA
   const int scale = half_ ? 2 : 1;
   const int wh = scale * height_;
   const int ww = scale * width_;

@@ -159,6 +159,11 @@ class VulkanBackend final : public Backend {
   BackendLog log_;
   std::filesystem::path cache_dir_;
   std::filesystem::path pipeline_cache_file_;  // vide : sans dossier de cache
+  // Écrit le cache de pipelines s'il a grandi depuis sa lecture ou sa dernière écriture (après une
+  // construction, un chargement, et à la fermeture).
+  void save_pipelines();
+  std::mutex pipelines_saved_mutex_;
+  std::size_t pipelines_saved_ = 0;  // taille du fichier lu ou écrit
   BackendOptions options_;
   void take_trials(std::uint32_t trials);  // --vk-no-matrix, --vk-autotune (open)
   void settle_tables();                    // tables pré-réglées et mode de l'autotuner (open)

@@ -425,16 +425,6 @@ std::expected<void, Refusal> VulkanKernelOps::ingest(const DecodedFrame& frame, 
                         std::format("ingestion : image {}x{}, tenseur {}x{} plus grand", frame.width,
                                     frame.height, dst->width, dst->height));
   }
-  std::optional<WeightTable> wx;
-  std::optional<WeightTable> wy;
-  if (reduced) {
-    auto x = reduction_weights(frame.width, static_cast<int>(dst->width), spec.reduce);
-    if (!x) return std::unexpected(x.error());
-    auto y = reduction_weights(frame.height, static_cast<int>(dst->height), spec.reduce);
-    if (!y) return std::unexpected(y.error());
-    wx = std::move(*x);
-    wy = std::move(*y);
-  }
   auto src = source(frame);
   if (!src) return std::unexpected(src.error());
   detail::AccessGuard pending;
@@ -477,6 +467,12 @@ std::expected<void, Refusal> VulkanKernelOps::ingest(const DecodedFrame& frame, 
       const TensorView image{
           .buffer = *full, .width = w, .height = h, .planes = 3, .precision = Precision::F32};
       if (auto ok = ingest(image); !ok) return ok;
+      // Les tables de réduction, seulement quand l'enregistrement se fait : les calculer à chaque image
+      // coûtait 0,33 ms et quelque 3 000 allocations en 4K vers 1080p, pour un enregistrement déjà en cache.
+      auto wx = reduction_weights(frame.width, static_cast<int>(dst->width), spec.reduce);
+      if (!wx) return std::unexpected(wx.error());
+      auto wy = reduction_weights(frame.height, static_cast<int>(dst->height), spec.reduce);
+      if (!wy) return std::unexpected(wy.error());
       if (auto ok = runner_.resize(r, image, target, *wx, *wy); !ok) return ok;
     }
     return spec.deband ? runner_.deband_into(r, target, *dst) : Done{};

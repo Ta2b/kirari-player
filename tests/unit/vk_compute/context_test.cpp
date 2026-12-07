@@ -262,17 +262,25 @@ TEST_CASE("adoption : appareil incomplet, version, timeline ou file refusés", "
 }
 
 TEST_CASE("Cache de pipelines : un fichier abîmé ou d'un autre appareil n'est pas rendu au pilote", "[vk]") {
-  // Un en-tête VkPipelineCacheHeaderVersionOne de 32 octets (appareil 0x10de:0x2782), puis des données.
+  // Un en-tête VkPipelineCacheHeaderVersionOne de 32 octets (appareil 0x10de:0x2782, UUID du cache 7…7),
+  // puis des données.
   std::vector<std::byte> driver(48, std::byte{7});
   const std::array<std::uint32_t, 4> head{32, VK_PIPELINE_CACHE_HEADER_VERSION_ONE, 0x10de, 0x2782};
   std::memcpy(driver.data(), head.data(), sizeof(head));
+  kirari::gpu::vk::DeviceUuid uuid{};
+  uuid.fill(7);
   const std::vector<std::byte> file = kirari::gpu::vk::seal_pipeline_cache(driver);
-  CHECK(kirari::gpu::vk::open_pipeline_cache(file, 0x10de, 0x2782).size() == driver.size());
-  CHECK(kirari::gpu::vk::open_pipeline_cache(file, 0x1002, 0x2782).empty());
-  CHECK(kirari::gpu::vk::open_pipeline_cache(std::span(file).first(file.size() - 1), 0x10de, 0x2782).empty());
+  CHECK(kirari::gpu::vk::open_pipeline_cache(file, 0x10de, 0x2782, uuid).size() == driver.size());
+  CHECK(kirari::gpu::vk::open_pipeline_cache(file, 0x1002, 0x2782, uuid).empty());
+  CHECK(kirari::gpu::vk::open_pipeline_cache(std::span(file).first(file.size() - 1), 0x10de, 0x2782, uuid)
+            .empty());
   std::vector<std::byte> damaged = file;
   damaged.at(40) = std::byte{8};
-  CHECK(kirari::gpu::vk::open_pipeline_cache(damaged, 0x10de, 0x2782).empty());
+  CHECK(kirari::gpu::vk::open_pipeline_cache(damaged, 0x10de, 0x2782, uuid).empty());
+  // Même appareil, autre pilote : son UUID de cache diffère, les octets ne lui sont pas rendus.
+  kirari::gpu::vk::DeviceUuid other = uuid;
+  other[15] = 8;
+  CHECK(kirari::gpu::vk::open_pipeline_cache(file, 0x10de, 0x2782, other).empty());
 }
 
 TEST_CASE("contexte : appareil perdu, soumissions refusées en DeviceLost (P2.8)", "[vk_compute][context]") {
