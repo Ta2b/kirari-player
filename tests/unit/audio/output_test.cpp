@@ -154,7 +154,7 @@ TEST_CASE("AudioOutput SDL : ouverture du pilote dummy au format demandé ou pr�
 // demandé ; quand un pilote devient disponible, reopen_default() la réveille sans rien relancer.
 TEST_CASE("AudioOutput SDL : sans pilote au lancement, la sortie dormante se réveille plus tard",
           "[audio][output][sdl]") {
-  SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "pas-un-pilote");
+  SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "pas-un-pilote", SDL_HINT_OVERRIDE);
   auto opened = AudioOutput::open_sdl({.sample_rate = 48'000, .channels = 2});
   REQUIRE(opened);
   AudioOutput& output = **opened;
