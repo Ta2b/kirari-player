@@ -9,6 +9,7 @@
 #include "app/play/ui/chain_notices.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/source_fit.h"
+#include "doubles.h"
 #include "stage_rig.h"
 
 namespace kirari::app::play {
@@ -340,6 +341,77 @@ TEST_CASE("ChainEngines::upscale câble le warp de Catmull-Rom et les options à
   ChainEngines whole;
   whole.span_tiles = false;
   CHECK_FALSE(whole.upscale(s, nullptr, nullptr, 1920, 1080, {}).span_reuse.tiles);
+}
+
+// S1-03 : en lecture, l'horloge présente, ce que l'étage reçoit ; à l'export, sans elle, ces décisions
+// s'éteignent.
+TEST_CASE("ChainEngines::upscale en lecture : instants passés, images tenues et SPAN en avance",
+          "[app][chain]") {
+  const test::FakeClock clock;
+  PlaySettings s;
+  ChainEngines c;
+  c.skip_held = true;
+  c.span_b_ahead = true;
+  c.span_early = true;
+  const UpscaleSetup playing = c.upscale(s, nullptr, &clock, 1920, 1080, {});
+  CHECK(playing.late_fate);  // audit F11 : un instant déjà passé n'est ni calculé ni écrit
+  CHECK(playing.skip_held);
+  CHECK(playing.span_b_ahead);
+  CHECK(playing.span_early);
+  const UpscaleSetup exporting = c.upscale(s, nullptr, nullptr, 1920, 1080, {});
+  CHECK_FALSE(exporting.late_fate);
+  CHECK_FALSE(exporting.skip_held);
+  CHECK_FALSE(exporting.span_b_ahead);
+  CHECK_FALSE(exporting.span_early);
+}
+
+TEST_CASE("ChainEngines::upscale : warp après SPAN au-dessus de 1080 lignes, mouvement d'ensemble avec RIFE",
+          "[app][chain]") {
+  PlaySettings s;
+  ChainEngines plain;
+  // En Auto, une sortie 1080p (540p ×2) garde le warp avant SPAN ; la 4K le passe après.
+  CHECK_FALSE(plain.upscale(s, nullptr, nullptr, 960, 540, {}).warp_after_span);
+  CHECK(plain.upscale(s, nullptr, nullptr, 1920, 1080, {}).warp_after_span);
+  s.span_order = SpanOrder::Before;
+  CHECK_FALSE(plain.upscale(s, nullptr, nullptr, 1920, 1080, {}).warp_after_span);
+
+  s = PlaySettings{};
+  s.pan_lock = true;
+  CHECK_FALSE(plain.upscale(s, nullptr, nullptr, 1920, 1080, {}).pan_lock);  // aucun warp à caler
+  ChainEngines motion;
+  motion.rife_motion = std::make_unique<test::FakeEngine>("rife", std::vector<std::string>{"a"},
+                                                          std::vector<std::string>{"b"});
+  CHECK(motion.upscale(s, nullptr, nullptr, 1920, 1080, {}).pan_lock);
+  s.pan_lock = false;
+  CHECK_FALSE(motion.upscale(s, nullptr, nullptr, 1920, 1080, {}).pan_lock);
+}
+
+TEST_CASE("Options d'essai : une voie par défaut, --lanes en garde trois, le contrôle des tuiles les allume",
+          "[app][chain]") {
+  PlayOptions o;
+  ChainEngines c;
+  take_trials(c, o);
+  CHECK(c.one_lane);
+  CHECK(c.upscale(PlaySettings{}, nullptr, nullptr, 1920, 1080, {}).one_lane);
+  o.lanes = true;
+  take_trials(c, o);
+  CHECK_FALSE(c.one_lane);
+  CHECK_FALSE(c.upscale(PlaySettings{}, nullptr, nullptr, 1920, 1080, {}).one_lane);
+  o.one_lane = true;  // --one-lane l'emporte, pour profiler
+  take_trials(c, o);
+  CHECK(c.one_lane);
+
+  o = PlayOptions{};
+  o.span_tiles = false;
+  take_trials(c, o);
+  CHECK_FALSE(c.span_tiles);
+  o.span_tiles_check = true;  // le contrôle n'a rien à voir sans tuiles
+  take_trials(c, o);
+  CHECK(c.span_tiles);
+  CHECK(c.span_tiles_check);
+  const UpscaleSetup setup = c.upscale(PlaySettings{}, nullptr, nullptr, 1920, 1080, {});
+  CHECK(setup.span_reuse.tiles);
+  CHECK(setup.span_reuse.check);
 }
 
 }  // namespace kirari::app::play

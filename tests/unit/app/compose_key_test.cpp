@@ -79,6 +79,20 @@ TEST_CASE("Clé de composition : change avec les sous-titres, la taille, le grad
   CHECK(changed([](ComposeState& s) { s.transfer = 16; }));
   CHECK(changed([](ComposeState& s) { s.primaries = 7; }));
   CHECK(changed([](ComposeState& s) { s.max_luma = 1000.0F; }));
+  // En pause, la netteté ou Anime4K changés se voient aussitôt (S1-04).
+  CHECK(changed([](ComposeState& s) { s.sharpness = 3; }));
+  CHECK(changed([](ComposeState& s) { s.anime4k = 1; }));
+
+  // Un sous-titre qui ne change que de couleur, ou que de place dans l'atlas, se recompose.
+  subs::SubtitleFrame recolored = a;
+  recolored.rects[0].color = {255, 255, 0, 255};
+  CHECK_FALSE(reusable(with_a, compose_key(&frame, &recolored, 1920, 1080, 0, state)));
+  subs::SubtitleFrame translucent = a;
+  translucent.rects[0].color.a = 128;
+  CHECK_FALSE(reusable(with_a, compose_key(&frame, &translucent, 1920, 1080, 0, state)));
+  subs::SubtitleFrame shifted = a;
+  shifted.rects[0].src.y = 10;
+  CHECK_FALSE(reusable(with_a, compose_key(&frame, &shifted, 1920, 1080, 0, state)));
 }
 
 }  // namespace
