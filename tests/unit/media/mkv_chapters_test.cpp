@@ -112,6 +112,14 @@ Bytes atom(std::uint64_t start_s, std::uint64_t end_s, bool disabled = false, bo
                                linked ? element({0x6E, 0x67}, Bytes(16, 0xAB)) : Bytes{}}));
 }
 
+// Un chapitre parent qui commence à start_s, sans fin (RFC 9559, 20.2.4), et ses chapitres imbriqués.
+Bytes parent(std::uint64_t start_s, std::initializer_list<Bytes> nested, bool disabled = false) {
+  Bytes body = join({element({0x73, 0xC4}, {0x02}), element({0x91}, ns(start_s * 1'000'000'000)),
+                     disabled ? element({0x45, 0x98}, {0x00}) : Bytes{}});
+  for (const Bytes& a : nested) body.insert(body.end(), a.begin(), a.end());
+  return element({0xB6}, body);
+}
+
 Bytes edition(bool ordered, bool by_default, std::initializer_list<Bytes> atoms) {
   Bytes body = join({element({0x45, 0xDD}, {ordered ? std::uint8_t{1} : std::uint8_t{0}}),
                      element({0x45, 0xDB}, {by_default ? std::uint8_t{1} : std::uint8_t{0}})});
@@ -176,4 +184,20 @@ TEST_CASE("Chapitres Matroska : lus par une source d'octets (C14-09)", "[media][
   CHECK(layout.linked);
   MemorySource empty(Bytes{});
   CHECK(read_chapter_layout(empty).plain());
+}
+
+TEST_CASE("Chapitres Matroska : une édition ordonnée joue les chapitres imbriqués d'un parent",
+          "[media][chapters]") {
+  // RFC 9559, 20.2.4 : la fin d'un parent ne compte pas, ses chapitres imbriqués sont les parties jouées,
+  // dans leur ordre ; un parent désactivé retire les siens.
+  const Bytes nested =
+      element({0x10, 0x43, 0xA7, 0x70}, edition(true, true,
+                                                {atom(0, 2), parent(4, {atom(8, 9), parent(4, {atom(4, 5)})}),
+                                                 parent(20, {atom(20, 30)}, true)}));
+  const auto layout = read_chapter_layout(write("kirari-chap-nested.mkv", nested));
+  REQUIRE(layout.parts.size() == 3);
+  CHECK(layout.parts[0].end_us == 2'000'000);
+  CHECK(layout.parts[1].start_us == 8'000'000);
+  CHECK(layout.parts[2].start_us == 4'000'000);
+  CHECK(layout.parts[2].end_us == 5'000'000);
 }

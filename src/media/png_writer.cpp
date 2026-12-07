@@ -33,6 +33,9 @@ std::expected<void, Refusal> write_png(const std::filesystem::path& file, int wi
   frame->width = width;
   frame->height = height;
   frame->format = AV_PIX_FMT_RGB24;
+  // La capture est en sRGB (ScreenCapture) : le dire au fichier, que l'encodeur marque d'un bloc sRGB.
+  frame->color_primaries = AVCOL_PRI_BT709;
+  frame->color_trc = AVCOL_TRC_IEC61966_2_1;
   if (const int error = av_frame_get_buffer(frame.get(), 0); error < 0)
     return refuse_av(RefusalCode::DecodeFailed, "av_frame_get_buffer (PNG)", error);
   // L'alpha de l'écran est plein : un PNG RGB est un quart plus léger.

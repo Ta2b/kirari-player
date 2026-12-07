@@ -117,6 +117,8 @@ void set_span(ChainSettings& out, Tier level, int work) {
   if (out.natural_lines) out.model = std::string(natural_variant(out.model));
 }
 
+}  // namespace
+
 // La résolution de travail du niveau, avant l'exploration et la source. Qualité et Ultra : la source telle
 // quelle jusqu'à 1080p, sur tout écran (keeps_source). Léger et Normal
 // : SPAN double, la sortie vise l'écran (écran 1080p : 540p ; 1440p et 4K : 720p), jamais plus que la tranche
@@ -129,6 +131,8 @@ int level_work_height(Tier level, int display_height) {
   int step = std::clamp(step_below(ideal) + kWorkOffset[at], 0, step_of(kWorkCap[at]));
   return kWorkHeights[static_cast<std::size_t>(step)];
 }
+
+namespace {
 
 // Le budget par image (C07-02) : SPAN tourne une fois par image source, et son coût suit le nombre de pixels
 // (la hauteur au carré, à rapport d'image égal). Une hauteur tenue à kCalibrationFps (la calibration, ou le

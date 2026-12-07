@@ -347,6 +347,8 @@ std::expected<void, Refusal> Lowerer::pad(std::size_t index) {
   if (!y) return std::unexpected(y.error());
   auto begins = pad_begins(graph_, n);
   if (!begins) return std::unexpected(begins.error());
+  auto fill = pad_value(graph_, n);
+  if (!fill) return std::unexpected(fill.error());
   std::uint32_t mode = 0;
   if (const auto* attrs = std::get_if<lower::PadAttrs>(&n.attrs)) {
     mode = attrs->mode == lower::PadMode::Reflect ? 1U : (attrs->mode == lower::PadMode::Edge ? 2U : 0U);
@@ -361,7 +363,7 @@ std::expected<void, Refusal> Lowerer::pad(std::size_t index) {
   const std::size_t skip = 4 - begins->size();
   for (std::size_t k = 0; k < begins->size(); ++k) begin4[skip + k] = static_cast<std::int32_t>((*begins)[k]);
   for (const std::int32_t v : begin4) push.push_back(std::bit_cast<std::uint32_t>(v));
-  put_f(push, pad_value(graph_, n));
+  put_f(push, *fill);
   emit_linear(index, *name, {x->type, y->type, mode}, {x->binding, y->binding}, push, count_of(y->desc));
   return {};
 }

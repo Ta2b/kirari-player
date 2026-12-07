@@ -4,6 +4,7 @@
 // Tranche verticale : la ligne de commande complète (export, bench, engines…) vient du
 // chantier app-shell ; ici, seulement la lecture.
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_messagebox.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
@@ -100,6 +101,9 @@ void prepare_libraries() {
   SDL_SetAppMetadata(std::string(kirari::app::play::kAppName).c_str(),
                      std::string(kirari::app::play::installed_version()).c_str(),
                      std::string(kirari::app::play::kAppId).c_str());
+  // Le double clic de SDL au même intervalle que la pause différée (ui.h, kDoubleClickUs) : un second clic
+  // après la pause ne bascule plus le plein écran.
+  SDL_SetHint(SDL_HINT_MOUSE_DOUBLE_CLICK_TIME, "300");
 }
 
 // SDL rend ses chemins en UTF-8, quel que soit le système.

@@ -286,7 +286,9 @@ std::expected<std::array<float, 2>, Refusal> resize_scales(const lower::Graph& g
   if (!attrs) return std::unexpected(attrs.error());
   std::vector<std::size_t> axes;
   for (const std::int64_t axis : (*attrs)->axes) {
-    axes.push_back(static_cast<std::size_t>(axis < 0 ? axis + static_cast<std::int64_t>(rank) : axis));
+    const std::int64_t at = axis < 0 ? axis + static_cast<std::int64_t>(rank) : axis;
+    if (at < 0 || at >= static_cast<std::int64_t>(rank)) return node_refusal(node, "axe hors du rang");
+    axes.push_back(static_cast<std::size_t>(at));
   }
   if (axes.empty()) {
     axes.resize(rank);
@@ -300,10 +302,11 @@ std::expected<std::array<float, 2>, Refusal> resize_scales(const lower::Graph& g
     if (given->size() != axes.size()) return node_refusal(node, "une échelle par axe");
     for (std::size_t k = 0; k < axes.size(); ++k) scales[axes[k]] = (*given)[k];
   } else {
-    for (const std::size_t axis : axes) {
-      if (axis >= rank) return node_refusal(node, "axe hors du rang");
+    for (const std::size_t axis : axes)
       scales[axis] = static_cast<float>(y[axis]) / static_cast<float>(x[axis]);
-    }
+  }
+  for (const float scale : scales) {
+    if (!std::isfinite(scale) || scale <= 0.0F) return node_refusal(node, std::format("échelle {}", scale));
   }
   return std::array<float, 2>{scales[rank - 2], scales[rank - 1]};
 }
@@ -380,10 +383,12 @@ std::expected<std::vector<std::int64_t>, Refusal> pad_begins(const lower::Graph&
   return begins;
 }
 
-float pad_value(const lower::Graph& graph, const lower::Node& node) {
+std::expected<float, Refusal> pad_value(const lower::Graph& graph, const lower::Node& node) {
   if (!has_input(node, 2)) return 0.0F;
-  const lower::Tensor& t = input_tensor(graph, node, 2);
-  return t.value.f.empty() ? 0.0F : t.value.f[0];
+  auto value = const_floats(graph, node, 2);
+  if (!value) return std::unexpected(value.error());
+  if (value->size() != 1) return node_refusal(node, "valeur de remplissage scalaire attendue");
+  return value->front();
 }
 
 std::expected<std::vector<bool>, Refusal> reduced_axes(const lower::Graph& graph, const lower::Node& node) {

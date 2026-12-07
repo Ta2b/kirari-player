@@ -398,12 +398,32 @@ std::optional<std::string> encoder_unavailable(const ClipSpec& spec) {
   return std::nullopt;
 }
 
+namespace {
+
+// Un clip déjà écrit après la construction de cet exécutable vient du même ClipSpec : chaque processus de
+// ctest le reprend au lieu de le réencoder. Linux seulement (/proc/self/exe) ; ailleurs, toujours réécrit.
+bool written_after_build(const std::filesystem::path& clip) {
+#ifdef __linux__
+  std::error_code ec;
+  const auto exe = std::filesystem::last_write_time(std::filesystem::read_symlink("/proc/self/exe", ec), ec);
+  if (ec) return false;
+  const auto written = std::filesystem::last_write_time(clip, ec);
+  return !ec && written > exe;
+#else
+  (void)clip;
+  return false;
+#endif
+}
+
+}  // namespace
+
 std::expected<std::filesystem::path, std::string> write_clip(const ClipSpec& spec) {
   const std::filesystem::path dir = KIRARI_MEDIA_CLIP_DIR;
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
   if (ec) return fail(std::format("dossier {} : {}", dir.string(), ec.message()));
   const std::filesystem::path path = dir / spec.name;
+  if (written_after_build(path)) return path;
   // Les tests tournent en processus parallèles : chacun écrit son temporaire.
   const std::filesystem::path temporary = dir / std::format("{}.{}.tmp", spec.name, std::random_device{}());
   {

@@ -3,6 +3,8 @@
 #include "app/play/export/screenshot_files.h"
 
 #include <fstream>
+#include <iterator>
+#include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -35,6 +37,9 @@ TEST_CASE("Capture : rangée par série, sans écraser une capture du même inst
     std::string signature(8, '\0');
     written.read(signature.data(), 8);
     CHECK(signature == "\x89PNG\r\n\x1a\n");
+    // La capture est en sRGB : le fichier le dit (bloc sRGB), sinon une visionneuse gérée devine.
+    const std::string rest{std::istreambuf_iterator<char>(written), std::istreambuf_iterator<char>()};
+    CHECK(rest.contains("sRGB"));
   }
   CHECK(screenshot_path(folder, video, 723'250'000).filename() ==
         "[SubsPlease] Sousou no Frieren - 01 (1080p) 12-03.250 (2).png");

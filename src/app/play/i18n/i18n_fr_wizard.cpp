@@ -129,6 +129,7 @@ constexpr std::array kWizardTexts{
     Entry{"Back", "Précédent"},
     Entry{"Cancel", "Annuler"},
     Entry{"Display {}p · {:.0f} Hz", "Écran {}p · {:.0f} Hz"},
+    Entry{"Display {}p", "Écran {}p"},
     Entry{"{} GB", "{} Go"},
     Entry{"{} MB", "{} Mo"},
     Entry{"active", "actif"},

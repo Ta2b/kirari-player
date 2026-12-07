@@ -56,7 +56,7 @@ struct TfixShape {
   const TfixTable* table = nullptr;  // dans la zone (TfixLayout::table)
 };
 
-TfixShape tfix_shape(int height, int width, bool half, void* zone, bool native = false);
+TfixShape tfix_shape(int height, int width, bool half, void* zone, bool native);
 
 // L'encodeur fusionné, avant le moteur de l'encodeur (demi-taille) : l'image de travail (3 plans,
 // 2H × 2W) moyennée 2 × 2 dans packed (TfixPacked::image).
