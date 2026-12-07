@@ -301,9 +301,8 @@ TEST_CASE("Réseau : la porte de SPAN fondue dans la 3 × 3 c64_wino qui la pré
 TEST_CASE("Réseau : c64_wino contre l'interpréteur sur l'appareil", "[vk_backend][net][conv][wino64]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_f16_acc) {
-    WARN("pas de tuiles à sommes float16 sur " << rig.context->caps().device_name
+    SKIP("pas de tuiles à sommes float16 sur " << rig.context->caps().device_name
                                                << " : les variantes cN_wino ne sont pas exécutées ici");
-    return;
   }
   constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {

@@ -1,0 +1,24 @@
+version = 2
+
+[upscaling]
+enabled = true
+restore_lines = true
+natural_lines = false
+stabilization_full_size = true
+work_height = 1080
+sharpness = 20
+
+[interpolation]
+auto = false
+engine = "rife"
+drba_fused = true
+rife_fused = true
+motion_at_720p = false
+
+[hdr]
+peak = 1000
+limit_rapid_flashes = true
+
+[audio]
+volume = 0.8
+delay_ms = 40
