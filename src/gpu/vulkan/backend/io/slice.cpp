@@ -46,7 +46,9 @@ core::MovingArea moving_of(std::span<const float> sums, std::uint32_t width, std
     const auto y = static_cast<std::uint32_t>(i / bx) * kBlock;
     const float pixels =
         static_cast<float>((std::min(x + kBlock, width) - x) * (std::min(y + kBlock, height) - y));
-    deviation[i] = static_cast<std::uint32_t>(sums[i] / pixels * levels * 256.0F);
+    // Borné avant la conversion : un NaN, un négatif ou un dépassement n'ont pas d'entier.
+    const float value = sums[i] / pixels * levels * 256.0F;
+    deviation[i] = value > 0.0F ? static_cast<std::uint32_t>(std::min(value, 4.0e9F)) : 0U;
   }
   return core::moving_area(deviation, bx, core::moving_limit(kernels::kHeldThreshold));
 }
