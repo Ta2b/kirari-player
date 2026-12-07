@@ -15,12 +15,14 @@ Windows demande une confirmation, ou refuse de lancer kirari.exe
     portent alors plus la marque du téléchargement.
   - Contrôle intelligent des applications (Sécurité Windows, Contrôle des applications et du navigateur) en mode
     « Activé » : il bloque tout exécutable non signé sans réputation, et ne se contourne pas fichier par fichier.
-    Il se règle sur « Évaluation » ou « Désactivé » (Windows ne le rallume plus ensuite sans réinstallation).
-  Les archives se vérifient sans les lancer : tools/release/verify-download.sh (signature Ed25519 du manifeste de la
-  release, puis SHA-256 de l'archive) ou le SHA256SUMS-windows.txt de la release.
+    Il se règle sur « Évaluation » ou « Désactivé » (les mises à jour récentes de Windows permettent de le
+    rallumer ensuite sans réinstallation).
+  Les archives se vérifient sans les lancer : tools/release/verify-download.sh du dépôt, hors de cette archive
+  (signature Ed25519 du manifeste de la release, puis SHA-256 de l'archive), ou le SHA256SUMS-windows.txt de la
+  release.
 
 Désinstaller
   Zip : supprimer le dossier, après « kirari.exe --unregister » (retire « Ouvrir avec » et le lecteur par défaut).
   Installeur : « Applications installées », ou le désinstalleur du dossier d'installation.
-  Les données du lecteur restent à part : %APPDATA%\kirari (réglages, journaux) et %LOCALAPPDATA%\kirari (moteurs,
-  modèles dérivés, caches ; plusieurs Go possibles).
+  Les données du lecteur restent à part : %APPDATA%\kirari (réglages) et %LOCALAPPDATA%\kirari (journaux,
+  modèles, modèles dérivés, caches ; plusieurs Go possibles).

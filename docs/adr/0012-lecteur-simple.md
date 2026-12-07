@@ -1,5 +1,10 @@
 # 0012 — Un lecteur simple : un seul HDR, qui suit le système, et un menu en trois catégories
 
+Statut : accepté. Changé depuis : le menu suit Dolphin en cinq catégories (Général, Vidéo, Audio, Langues,
+Export ; `kPages`, [`menu-et-infobulles.md`](../menu-et-infobulles.md)) ; la sortie HDR se règle en Auto,
+Activé ou Désactivé ; GMFSS est revenu dans la lecture, MIGraphX et OpenVINO sont retirés des sources
+([`moteurs.md`](../moteurs.md)).
+
 ## Contexte
 Avant la release, Tatoub a demandé un grand nettoyage : un code qu'une autre personne (ou une IA) puisse
 reprendre, et un menu très léger. Le lecteur portait plusieurs HDR (RTX HDR, émulation TrueHDR, HDR adaptatif

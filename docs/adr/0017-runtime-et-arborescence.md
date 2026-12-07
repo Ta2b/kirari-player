@@ -1,8 +1,8 @@
 # 0017 — Runtime et arborescence de la refonte
 
-Statut : accepté (1er décembre 2026). Remplace, pour l'organisation de `src/gpu`, `src/kernels` et de la chaîne du
-lecteur, les décisions dispersées dans les documents de chaque réseau. Inventaire de départ :
-inventaire du 1er décembre (hors dépôt).
+Statut : accepté (1er décembre 2026), amendé par l'[ADR 0018](0018-sortie-de-tensorrt.md) (sortie de TensorRT).
+Remplace, pour l'organisation de `src/gpu`, `src/kernels` et de la chaîne du lecteur, les décisions dispersées
+dans les documents de chaque réseau. Inventaire de départ : inventaire du 1er décembre (hors dépôt).
 
 ## Contexte
 

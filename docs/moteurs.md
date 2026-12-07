@@ -18,8 +18,10 @@ pas une raison de garder un autre moteur. Un ancien `settings.toml` qui dit `ten
 
 Le module ne lie ni TensorRT ni aucune bibliothèque de NVIDIA hors cudart, en statique : chaque réseau passe par
 nos noyaux (`src/gpu/nvidia/nets/<réseau>`), sans construction de moteur au premier lancement. Les convolutions
-partagent `kernels/conv` (`conv_native`) : une forme par couche choisie au chargement par un banc qui exige les
-mêmes bits que la forme de référence. Un modèle sans noyaux natifs est refusé au chargement.
+partagent `kernels/conv` (`conv_native`). RIFE et GMFSS y prennent des formes fixes (préréglages de la
+RTX 4070 Ti en 1080p, sinon la forme de référence), sans banc ni contrôle des bits ; seul le chemin générique de
+DistilDRBA règle chaque couche au chargement, par un banc qui exige les mêmes bits que la forme de référence. Un
+modèle sans noyaux natifs est refusé au chargement.
 
 - **SPAN** : FP16 natif (Winograd vertical), compilé pour `75-real;86-real;89-real;120` ; ~8,3 ms en 1080p → 4K
   sur RTX 4070 Ti. Turing par `mma` m16n8k8 sans `cp.async` (justesse vérifiée, vitesse non mesurée sur une
@@ -65,12 +67,13 @@ Le graphe ONNX est abaissé en shaders GLSL (`src/lower`) : convolutions directe
 coopératives (FP16 ; INT8 par tuiles ou produits dot4 pour un graphe Q/DQ INT8, le cran Performance de SPAN ; les
 produits dot4 sur essai seulement, `--vk-int8-dot4`, jamais mesurés sur une carte sans matrices ; le VkDevice du
 lecteur demande `shaderIntegerDotProduct` à libplacebo là où le pilote l'a),
-choisies sans mesure au chargement par les tables pré-réglées de la famille de la carte (`tune/presets.h`, tirées
+choisies au chargement par les tables pré-réglées de la famille de la carte (`tune/presets.h`, tirées
 par `tools/vk/presets_from_cache.py` des caches de `tools/vk/presets/`), vérifiées contre le noyau direct puis par
 la porte de bout en bout ; une famille sans table mesure les trois rangs de la voisine, plus le premier
 candidat matriciel quand la voisine n'en a pas (RDNA 3 et 4 devant une table RDNA 2), ou chaque couche sans
-voisine (aucune table n'est encore livrée). L'autotuner ne mesure que sur demande, `kirari --vk-autotune` ; le
-journal dit au démarrage quelle table sert. La garde de release refuse une étiquette stable dont les tables sont
+voisine (`settle_tables`, `backend.cpp`). Aucune table n'est encore livrée : toute carte mesure donc chaque
+couche à la première ouverture, puis relit son cache (`autotune.tsv`). `kirari --vk-autotune` mesure de nouveau,
+tables écartées ; le journal dit au démarrage quelle table sert. La garde de release refuse une étiquette stable dont les tables sont
 d'une version d'abaissement antérieure. GMFSS (ses deux graphes entiers, splats par nos shaders) et TemporalFix
 (fondu par morceaux, `nets/tfix/fused_engine.h`, le graphe à cache de l'encodeur en secours) y tournent aussi. Le
 FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
