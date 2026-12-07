@@ -1,12 +1,9 @@
-// curl, tar et le proxy du système ; le contrat est dans engine_tools.h.
+// Les outils du système et son proxy ; le contrat est dans engine_tools.h.
 #include "app/play/engines/engine_tools.h"
 
 #include <array>
-#include <cctype>
-#include <charconv>
 #include <chrono>
 #include <filesystem>
-#include <format>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -17,8 +14,6 @@
 #include <system_error>
 
 #include <SDL3/SDL_filesystem.h>
-
-#include "core/charconv.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -214,62 +209,6 @@ std::vector<std::string> curl_system_args(std::string_view url) {
     args.push_back(*proxy);
   }
   return args;
-}
-
-// --- Arguments de curl, progression et lancement ---
-
-std::vector<std::string> curl_download_args(bool allow_local_files, std::string_view url) {
-  std::vector<std::string> args{"-q",
-                                "--proto",
-                                allow_local_files ? "=https,file" : "=https",
-                                "--proto-redir",
-                                "=https",
-                                "--fail",
-                                "--location",
-                                "--retry",
-                                "5",
-                                "--retry-delay",
-                                "3",
-                                "--retry-all-errors",
-                                "--speed-limit",
-                                "1024",
-                                "--speed-time",
-                                "60",
-                                "--connect-timeout",
-                                "30"};
-  for (std::string& arg : curl_system_args(url)) args.push_back(std::move(arg));
-  return args;
-}
-
-std::optional<float> curl_percent(std::string_view line) {
-  const std::size_t percent = line.rfind('%');
-  if (percent == std::string_view::npos) return std::nullopt;
-  std::size_t start = percent;
-  while (start > 0 &&
-         (std::isdigit(static_cast<unsigned char>(line[start - 1])) != 0 || line[start - 1] == '.'))
-    --start;
-  float value = 0;
-  const auto [end, error] = core::from_chars(line.data() + start, line.data() + percent, value);
-  if (error != std::errc{} || end != line.data() + percent) return std::nullopt;
-  return value / 100.0F;
-}
-
-std::expected<void, Refusal> run_tool(const onnx::ProcessSpec& spec, const onnx::LineSink& on_line,
-                                      const std::stop_token& stop, std::string_view what) {
-  std::string last;
-  const auto sink = [&](std::string_view line) {
-    last = line;
-    if (on_line) on_line(line);
-  };
-  auto exit = onnx::run_process(spec, sink, stop);
-  if (!exit) return std::unexpected(exit.error());
-  if (exit->kind == onnx::ExitKind::Cancelled)
-    return std::unexpected(Refusal{RefusalCode::Cancelled, std::format("{} annulé", what)});
-  if (exit->kind != onnx::ExitKind::Exited || exit->code != 0) {
-    return std::unexpected(
-        Refusal{RefusalCode::DecodeFailed, std::format("{} : {} ({})", what, onnx::describe(*exit), last)});
-  }
-  return {};
 }
 
 }  // namespace kirari::app::play
