@@ -120,29 +120,32 @@ def read_anime4k(log):
     return None
 
 
+def schedule(plays, tours):
+    """L'ordre des lectures : un tour joue chaque variante une fois, puis le suivant (A, B, A, B…), pour que la dérive
+    thermique ou d'horloge se répartisse sur toutes les variantes au lieu de se confondre avec l'une d'elles."""
+    return [(round_, name, options) for round_ in range(1, tours + 1) for name, options in plays]
+
+
 def timing(args, plays):
-    rows = {}
-    for name, options in plays:
+    rows = {name: [] for name, _ in plays}
+    for round_, name, options in schedule(plays, args.tours):
         # Économe joue la source telle quelle ; les autres travaillent à la hauteur d'Économe.
         height = "--work-height=0" if name == "econome" else f"--work-height={args.hauteur}"
-        runs = []
-        for round_ in range(1, args.tours + 1):
-            base = os.path.join(args.sortie, "temps", f"{name}-{round_}")
-            command = [args.kirari, "play", args.video, f"--start={args.debut}", f"--seconds={args.secondes}",
-                       "--fullscreen", "--mute", "--no-resume", "--rife=0",
-                       f"--data-dir={os.path.join(args.sortie, 'donnees')}", f"--stats={base}.tsv", height,
-                       *options, *args.option]
-            code = run(command, f"{base}.log")
-            if code != 0 or not os.path.exists(f"{base}.tsv"):
-                print(f"échec : {name}, tour {round_} (voir {base}.log)", file=sys.stderr)
-                continue
-            shown, dropped, display = read_stats(f"{base}.tsv")
-            runs.append({"images": shown, "perdues": dropped,
-                         "affichage_ms": percentile(display, 50) / 1000.0,
-                         "affichage_p95_ms": percentile(display, 95) / 1000.0,
-                         "moteurs_ms": read_engines(f"{base}.gpu.tsv"),
-                         "anime4k": read_anime4k(f"{base}.log")})
-        rows[name] = runs
+        base = os.path.join(args.sortie, "temps", f"{name}-{round_}")
+        command = [args.kirari, "play", args.video, f"--start={args.debut}", f"--seconds={args.secondes}",
+                   "--fullscreen", "--mute", "--no-resume", "--rife=0",
+                   f"--data-dir={os.path.join(args.sortie, 'donnees')}", f"--stats={base}.tsv", height,
+                   *options, *args.option]
+        code = run(command, f"{base}.log")
+        if code != 0 or not os.path.exists(f"{base}.tsv"):
+            print(f"échec : {name}, tour {round_} (voir {base}.log)", file=sys.stderr)
+            continue
+        shown, dropped, display = read_stats(f"{base}.tsv")
+        rows[name].append({"images": shown, "perdues": dropped,
+                           "affichage_ms": percentile(display, 50) / 1000.0,
+                           "affichage_p95_ms": percentile(display, 95) / 1000.0,
+                           "moteurs_ms": read_engines(f"{base}.gpu.tsv"),
+                           "anime4k": read_anime4k(f"{base}.log")})
     return rows
 
 
@@ -217,6 +220,8 @@ def selftest():
     text = table(rows, {"anime4k-fast": {"psnr": 38.5, "ssim": 0.98}})
     assert "| anime4k-fast | 3 sur 103 (2.9 %) | 4.00 / 6.00 | 0.00 | 3.00 | 38.50 | 0.9800 |" in text, text
     assert "| econome | 0 sur 100 (0.0 %)" in text, text
+    order = [name for _, name, _ in schedule([("a", []), ("b", [])], 2)]
+    assert order == ["a", "b", "a", "b"], order
     print("selftest : ok")
 
 
