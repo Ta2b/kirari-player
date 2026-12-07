@@ -96,6 +96,21 @@ printf 'const char* v = std::getenv("KIRARI_AB_NOUVEAU");  // env: banc\n' > "$w
 expect 1 "check-trial-options : variable de banc hors registre refusée" "variable de banc absente" \
   python3 -I "$banc" --today=2026-12-02
 
+# Les marques « env: » de check-no-getenv n'exemptent que la variable qu'elles nomment (le script lit le src/ du
+# dossier courant).
+getenv_in() { bash -c 'cd "$(dirname "$1")/../.." && tools/ci/check-no-getenv.sh' _ "$1"; }
+script="$(repo ge check-no-getenv.sh 'const char* h = std::getenv("HOME");  // env: système')"
+expect 1 "check-no-getenv : HOME marqué système refusé" "l'environnement ne se lit pas" getenv_in "$script"
+script="$(repo gl check-no-getenv.sh 'const char* p = getenv("PATH");  // env: lanceur')"
+expect 1 "check-no-getenv : PATH marqué lanceur refusé" "l'environnement ne se lit pas" getenv_in "$script"
+script="$(repo gh check-no-getenv.sh 'char** e = environ; const char* v = getenv("A");  // env: hérité')"
+expect 1 "check-no-getenv : une valeur lue sur une ligne héritée refusée" "l'environnement ne se lit pas" getenv_in "$script"
+script="$(repo gx check-no-getenv.sh 'const char* x = std::getenv("XDG_CACHE_HOME");  // env: système')"
+expect 0 "check-no-getenv : XDG_CACHE_HOME marqué système passe" "" getenv_in "$script"
+script="$(repo ga check-no-getenv.sh 'const char* i = std::getenv("APPIMAGE");  // env: lanceur')"
+expect 0 "check-no-getenv : APPIMAGE marqué lanceur passe" "" getenv_in "$script"
+script="$(repo gb check-no-getenv.sh 'const char* b = std::getenv("KIRARI_AB_ESSAI");  // env: banc')"
+expect 0 "check-no-getenv : KIRARI_AB_ marqué banc passe" "" getenv_in "$script"
 # Les tests cachés : un groupe caché sans enregistrement échoue, un groupe enregistré sans TEST_CASE aussi.
 hidden_repo() {  # nom groupes-enregistrés
   local dir="$work/$1"
