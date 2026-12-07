@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -30,5 +31,7 @@ std::vector<SettingKey> setting_keys();
 // La valeur de cette clé diffère-t-elle entre a et b ? copy_setting pose dans `to` la valeur de `from`.
 bool setting_differs(const SettingKey& key, const PlaySettings& a, const PlaySettings& b);
 void copy_setting(const SettingKey& key, const PlaySettings& from, PlaySettings& to);
+// Les noms qu'un énuméré écrit dans le fichier, dans l'ordre de ses valeurs ; vide pour une autre clé.
+std::vector<std::string> setting_names(const SettingKey& key);
 
 }  // namespace kirari::app::play
