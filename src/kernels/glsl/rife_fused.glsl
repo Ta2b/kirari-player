@@ -6,9 +6,11 @@
 #ifndef KIRARI_RIFE_FUSED_GLSL
 #define KIRARI_RIFE_FUSED_GLSL
 
+#include "half.glsl"
+
 // L'arrondi FP16 d'une sortie du graphe (Resize, Mul, Add, Cast, Sigmoid…).
 float rounded(float v) {
-  return unpackHalf2x16(packHalf2x16(vec2(v, 0.0))).x;
+  return half_rounded(v);
 }
 
 // GridSample (coins alignés, bords répétés) : les quatre voisins et les fractions, depuis la position en

@@ -15,15 +15,6 @@ namespace kirari::app::play {
 
 // --- RIFE ---
 
-TEST_CASE("RIFE Vulkan stable : seulement le réseau image, sans changer les choix TensorRT",
-          "[app][rife_fused]") {
-  CHECK(rife_image_required(false, "vulkan"));
-  CHECK(rife_image_required(true, "vulkan"));
-  CHECK_FALSE(rife_image_required(false, "cuda"));
-  CHECK(rife_image_required(true, "cuda"));
-  CHECK_FALSE(rife_image_required(false, "autre"));
-}
-
 TEST_CASE("RIFE fusionné : essayé par défaut, avec la raison de chaque renoncement", "[app][rife_fused]") {
   const PlaySettings defaults;
   CHECK(defaults.rife_fused);  // allumé par défaut

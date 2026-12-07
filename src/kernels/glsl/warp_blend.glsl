@@ -14,6 +14,7 @@
 
 #include "kirari_kernels_spec.glsl"
 #include "common.glsl"
+#include "half.glsl"
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
@@ -279,20 +280,6 @@ Displacement from_middle(float u, float v, float t, vec4 at_uv) {
   return Displacement(vec4(-t * tx, -t * ty, (1.0 - t) * tx, (1.0 - t) * ty), weight);
 }
 
-#if defined(KIRARI_WARP_RING) && defined(KIRARI_TENSOR_F16)
-// v arrondi au float16 le plus proche, moitié vers le pair : la valeur que l'écriture d'un float16_t dans le
-// tenseur garde (conversion au plus proche des pilotes visés). Écrit en float : le stockage 16 bits seul n'a pas
-// de float16_t en calcul, et unpackHalf2x16(packHalf2x16(v)) se simplifie en v chez certains compilateurs
-// (llvmpipe). Multiplier et diviser par une puissance de deux sont exacts. Au-delà de 65504, l'infini ou NaN :
-// rendus tels quels, unorm16 les borne de même.
-float half_rounded(float v) {
-  float a = abs(v);
-  if (!(a < 65504.0)) return v;
-  int e = a < 6.103515625e-05 ? -14 : ((floatBitsToInt(a) >> 23) - 127);
-  float scale = ldexp(1.0, 10 - e);
-  return roundEven(v * scale) / scale;
-}
-#endif
 
 void main() {
   uint x = gl_GlobalInvocationID.x;
