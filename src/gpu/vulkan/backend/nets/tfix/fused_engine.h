@@ -36,7 +36,7 @@
 
 namespace kirari::gpu::vk {
 
-// La clé d'un Artifact de ce moteur : « tfix-fused-vk:<encoder|window>:<h>x<w>:<half|full>:<a0>|<a1>… », la
+// La clé d'un Artifact de ce moteur : « tfix-fused-vk:<encoder|window>:<w>x<h>:<half|full>:<a0>|<a1>… », la
 // taille du réseau et les artefacts des morceaux (chemins complets, dans l'ordre du manifeste).
 struct TfixFusedKey {
   bool window = false;

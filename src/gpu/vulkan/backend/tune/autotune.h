@@ -2,10 +2,11 @@
 // une variante dont la sortie concorde avec celle du noyau direct (un pilote dont les matrices coopératives
 // se trompent ne casse pas l'image). Ordre de recherche : cache de l'utilisateur (par GPU et nom de pilote,
 // modèle et résolution, signature de la couche), table pré-réglée de la famille (tune/presets.h), table de la
-// famille voisine, puis le candidat par défaut. Par défaut (TuneMode::Tables), rien ne se chronomètre : un
-// choix de table ou par défaut est seulement vérifié contre le noyau direct, comme un choix du cache tranché
-// sous une autre version du pilote. Sur demande (TuneMode::Full, --vk-autotune), tout ce que le cache ne
-// connaît pas se mesure, sans les tables : chaque candidat est
+// famille voisine, puis le candidat par défaut. En TuneMode::Tables, rien ne se chronomètre : un choix de
+// table ou par défaut est seulement vérifié contre le noyau direct, comme un choix du cache tranché sous une
+// autre version du pilote. Le lecteur ne s'en tient là que pour une famille qui a sa table : sans elle, il
+// passe en ShortList ou en Full (VulkanBackend::settle_tables). En TuneMode::Full (aussi --vk-autotune), tout
+// ce que le cache ne connaît pas se mesure, sans les tables : chaque candidat est
 // sondé (une passe) puis, s'il n'est pas loin du plus rapide, chronométré seul, sur des entrées
 // pseudo-aléatoires, par requêtes d'horodatage : toutes ses passes (échauffement compris, plusieurs dispatchs
 // enchaînés chacune) dans une soumission, une estampille entre deux, et la médiane des passes comptées

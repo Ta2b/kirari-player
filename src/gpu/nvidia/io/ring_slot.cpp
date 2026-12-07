@@ -95,7 +95,7 @@ std::expected<std::unique_ptr<ImportedSlot>, Refusal> ImportedSlot::import(const
   const auto map_any = [&]() -> std::expected<void, Refusal> {
     // Le drapeau « dédiée » seulement si Vulkan l'a vraiment dédiée : sur une page partagée d'un bloc
     // (décalage 0 compris), le pilote Windows accepte le mappage dédié et range mal les tuiles de l'image
-    // (bandes verticales sous SPAN TensorRT dès que l'anneau est plus petit que 2160 lignes).
+    // (bandes verticales sous SPAN, vues avec TensorRT, dès que l'anneau est plus petit que 2160 lignes).
     if (slot.dedicated && slot.memory_offset == 0 && map(cudaExternalMemoryDedicated)) return {};
     return map(0);
   };

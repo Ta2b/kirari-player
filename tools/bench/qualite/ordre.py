@@ -19,7 +19,7 @@ image créée se compare :
   python3 -I tools/bench/qualite/ordre.py --modeles ~/.cache/kirari-release-models/modeles --md ordre.md
 
 Limites : un mouvement de translation de calques (pas de déformation ni d'animation « sur deux »), à l'échelle ½
-(les traits sont deux fois plus fins que ceux que SPAN a appris) ; ONNX Runtime sur processeur, pas TensorRT ;
+(les traits sont deux fois plus fins que ceux que SPAN a appris) ; ONNX Runtime sur processeur, pas le lecteur ;
 le warp en float64, sans l'arrondi du warp CUDA par texture.
 """
 import argparse

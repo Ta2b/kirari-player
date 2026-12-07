@@ -199,7 +199,7 @@ TEST_CASE("run_process : la sortie arrive même quand le lecteur n'a ni stdin, n
   CHECK(WEXITSTATUS(status) == 0);
 }
 
-// A05-01 : un lecteur tué (plantage, kill -9) ne laisse pas trtexec tourner seul.
+// A05-01 : un lecteur tué (plantage, kill -9) ne laisse pas un processus enfant tourner seul.
 TEST_CASE("run_process : l'enfant meurt avec le lecteur", "[onnx][process]") {
   std::array<int, 2> report{};
   REQUIRE(::pipe(report.data()) == 0);

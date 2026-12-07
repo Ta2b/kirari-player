@@ -56,7 +56,7 @@ TEST_CASE("Changer de moteur le choisit, l'installe et le préfère pour SPAN et
   CHECK(on_cuda.preferred[usage(core::Usage::Interpolate)] == core::EngineId::Cuda);
   CHECK(core::validate_settings(on_cuda).has_value());
 
-  // Revenir à Vulkan ne retire pas TensorRT : il reste proposé à l'onglet.
+  // Revenir à Vulkan ne retire pas CUDA : il reste proposé à l'onglet.
   const core::Settings back = using_engine(on_cuda, core::EngineId::Vulkan);
   CHECK(back.preferred[usage(core::Usage::Upscale)] == core::EngineId::Vulkan);
   CHECK(back.chosen_engines.size() == 2);

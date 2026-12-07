@@ -24,7 +24,8 @@ enum class LockWait : std::uint8_t {
 };
 
 // Au-delà, une attente Block rend CacheBusy (P2.31) : un autre processus figé ne bloque pas pour toujours.
-// Plus long que la plus longue construction TensorRT mesurée (une vingtaine de minutes).
+// Plus long que la plus longue construction mesurée, celle d'un moteur TensorRT (une vingtaine de minutes),
+// sorti depuis ; non remesuré pour les constructions Vulkan.
 inline constexpr std::chrono::minutes kMaxLockWait{45};
 
 class KeyLock {

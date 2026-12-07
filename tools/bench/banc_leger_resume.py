@@ -6,7 +6,7 @@
 
 Colonnes : images neuves par seconde d'après Wayland si disponible, intervalle p95 mesuré côté lecteur,
 pertes signalées par le lecteur, temps
-GPU du réseau par passe (Vulkan : « de la première estampille à la dernière » de --profile-dispatches ; TensorRT :
+GPU du réseau par passe (Vulkan : « de la première estampille à la dernière » de --profile-dispatches ; CUDA :
 la médiane de chaque étape du .gpu.tsv), et la précision que le journal dit avoir prise pour SPAN (INT8 ou non).
 Le verdict de l'Auto se lit avec les captures (capture-N-variante.ppm) : une variante légère n'entre dans
 l'Auto que si elle rend mieux qu'« econome » sans perdre d'images.

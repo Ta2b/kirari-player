@@ -1,4 +1,4 @@
-// Les options du décodeur par backend : TensorRT lit les surfaces NVDEC en place, sans copie de
+// Les options du décodeur par backend : CUDA lit les surfaces NVDEC en place, sans copie de
 // sécurité ni copie en mémoire hôte ; les autres backends gardent la copie de FFmpeg.
 #include <algorithm>
 
@@ -11,7 +11,7 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("decoder_options : surfaces directes sous TensorRT seulement", "[app][decoder]") {
+TEST_CASE("decoder_options : surfaces directes sous CUDA seulement", "[app][decoder]") {
   GpuDevice render;
   render.uuid[0] = 7;
   const media::DecoderOptions trt = decoder_options("cuda", render, nullptr);
@@ -26,7 +26,7 @@ TEST_CASE("decoder_options : surfaces directes sous TensorRT seulement", "[app][
   CHECK(vulkan.download);
   // Le 4:4:4 et les 12 bits d'une source logicielle : gardés là où l'ingestion les lit (A15-07, A49-13).
   CHECK(vulkan.full_host_formats);
-  CHECK(trt.full_host_formats);  // l'ingestion TensorRT lit aussi le 4:4:4 et les 12 bits (B01-03)
+  CHECK(trt.full_host_formats);  // l'ingestion CUDA lit aussi le 4:4:4 et les 12 bits (B01-03)
   CHECK(trt.host_422);
   CHECK_FALSE(vulkan.host_422);
   CHECK(vulkan.direct_surfaces == 0);

@@ -4,7 +4,7 @@
 // Conv que net_conv_coopmat_int8.glsl (entrée float16 en Nhwc16 divisée par IN_Q et arrondie à l'entier
 // saturé, poids entiers et échelle par canal, sommes entières exactes, même épilogue), sans tuiles : chaque
 // invocation calcule PIX pixels voisins d'une ligne pour un bloc de 16 canaux de sortie. Les poids sont
-// rangés par l'hôte en [prise][16 canaux d'entrée][canal de sortie][16 octets] (net/conv_low_bit.cpp,
+// rangés par l'hôte en [prise][16 canaux d'entrée][canal de sortie][16 octets] (net/conv_dot4.cpp,
 // dot4_weights), un uvec4 par canal de sortie et par paquet de 16 canaux d'entrée, identique pour tout le
 // groupe de travail. Référence : lower/op_window.cpp (eval_conv).
 #extension GL_GOOGLE_include_directive : require

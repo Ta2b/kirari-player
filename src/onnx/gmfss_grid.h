@@ -1,6 +1,6 @@
-// Le GridNet de la fusion de GMFSS Fortuna Union, tel que les noyaux natifs le font (--gmfss-native,
-// docs/moteurs.md) : des tenseurs à quatre tailles et une liste de convolutions qui les lient, lue dans
-// l'ONNX de la fusion par onnx/gmfss_native.h. En-tête sans std::expected : nvcc le lit en C++20.
+// Le GridNet de la fusion de GMFSS Fortuna Union, tel que les noyaux natifs le font (docs/moteurs.md) : des
+// tenseurs à quatre tailles et une liste de convolutions qui les lient, lue dans l'ONNX de la fusion par
+// onnx/gmfss_native.h. En-tête sans std::expected : nvcc le lit en C++20.
 #pragma once
 
 #include <vector>

@@ -50,8 +50,9 @@ std::array<float, 3> sample_chain(const LookChain& chain, std::array<float, 3> c
 
 // Une pile de LUT réduite à une seule table de size³ points (--bake-looks, pour un autre lecteur). Une
 // approximation : entre deux points la table interpole la pile entière au lieu de la parcourir, jusqu'à 18
-// codes PQ 10 bits d'écart à 65 points pour la pile livrée (A41-01). Le lecteur, lui, parcourt la pile
-// dans son shader. Une pile d'une seule LUT de 17 ou 33 points se refait à 65 points sans écart.
+// codes PQ 10 bits d'écart à 65 points pour la pile livrée (A41-01). Le lecteur, lui, la lit dans une table
+// de 129 points construite sur le GPU (render/look_table.h), la pile exacte en secours. Une pile d'une seule
+// LUT de 17 ou 33 points se refait à 65 points sans écart.
 CubeLut compose_luts(std::span<const CubeLut* const> luts, std::span<const double> mixes,
                      int size = kLutMaxSize);
 
