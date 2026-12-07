@@ -32,17 +32,25 @@ TEST_CASE("mémoire : portions d'un même bloc, recousues à la libération", "[
   Rig rig = make_rig();
   auto memory =
       require_value(MemoryAllocator::create(*rig.context, {.block_size = kMiB, .budget = 4 * kMiB}));
+  // Le bloc rempli : seize portions de 64 Kio, aucune queue libre où loger la suivante.
   std::vector<std::optional<Buffer>> buffers;
-  for (int i = 0; i < 4; ++i) {
+  for (int i = 0; i < 16; ++i) {
     buffers.emplace_back(require_value(Buffer::create(*rig.context, *memory, 64 * kKiB, MemoryUse::Device)));
   }
-  CHECK(memory->block_count() == 1);
+  REQUIRE(memory->block_count() == 1);
   CHECK(memory->reserved() == kMiB);
-  CHECK(memory->used() >= 4 * 64 * kKiB);
-  // Deux voisines libérées laissent une place de 128 Kio dans le même bloc.
-  buffers[1].reset();
+  CHECK(memory->used() == kMiB);
+  // Deux voisines libérées, recousues, laissent une place de 128 Kio dans le même bloc (A07-S4 S4-02) : la
+  // seconde rendue rejoint la suivante.
   buffers[2].reset();
+  buffers[1].reset();
   buffers.emplace_back(require_value(Buffer::create(*rig.context, *memory, 128 * kKiB, MemoryUse::Device)));
+  CHECK(memory->block_count() == 1);
+  // Trois voisines, celle du milieu rendue en dernier : recousue des deux côtés, 192 Kio.
+  buffers[5].reset();
+  buffers[7].reset();
+  buffers[6].reset();
+  buffers.emplace_back(require_value(Buffer::create(*rig.context, *memory, 192 * kKiB, MemoryUse::Device)));
   CHECK(memory->block_count() == 1);
   buffers.clear();
   // Le bloc vide reste en réserve ; la demande suivante le reprend.
