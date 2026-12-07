@@ -109,6 +109,9 @@ TEST_CASE("Un Play refusé est redit, et oublié si la pause revient d'abord (A1
   rig.session.command(cmd::Play{});  // la pause refusée est dépassée : seule la reprise compte
   rig.tick();
   CHECK(rig.count("play 0 40000") == 1);
+  // Ni redite au tour suivant : l'horloge audio arrêtée sous une barre « lecture » (S1-02).
+  rig.tick();
+  CHECK(rig.stages.log == std::vector<std::string>{"pause refusée", "play 0 40000"});
 }
 
 TEST_CASE("Reprise après des pas pris dans la file : un seek exact recale l'audio (A13-07)",
