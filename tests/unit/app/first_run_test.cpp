@@ -93,7 +93,7 @@ TEST_CASE("Sur Mac, seul Vulkan est proposé", "[app][first_run]") {
   CHECK(view.engines.front().usable);
 }
 
-TEST_CASE("Unités matricielles AMD : RDNA3 et RDNA4 seulement", "[app][first_run]") {
+TEST_CASE("Unités matricielles AMD : RDNA3 et RDNA4 dédiées, et Strix Halo", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   CHECK(amd_matrix_cores("AMD Radeon RX 9070 XT"));
   CHECK(amd_matrix_cores("AMD Radeon RX 9070 XT (RADV GFX1201)"));
@@ -101,6 +101,11 @@ TEST_CASE("Unités matricielles AMD : RDNA3 et RDNA4 seulement", "[app][first_ru
   CHECK(amd_matrix_cores("AMD Radeon RX 7600S"));
   CHECK_FALSE(amd_matrix_cores("AMD Radeon RX 6800 XT"));
   CHECK_FALSE(amd_matrix_cores("AMD Radeon RX 6500M (RADV NAVI24)"));
+  // Les APU RDNA3 hors Strix Halo : l'instruction, pas la puissance.
+  CHECK(amd_matrix_cores("AMD Radeon 8060S Graphics (RADV GFX1151)"));
+  CHECK_FALSE(amd_matrix_cores("AMD Radeon 780M Graphics (RADV GFX1103_R1)"));
+  CHECK_FALSE(amd_matrix_cores("AMD Radeon 890M Graphics (RADV GFX1150)"));
+  CHECK_FALSE(amd_matrix_cores("AMD Radeon 860M Graphics (RADV GFX1152)"));
 }
 
 TEST_CASE("Commencer écrit des moteurs valides pour settings.toml", "[app][first_run]") {

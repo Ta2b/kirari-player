@@ -580,8 +580,7 @@ std::expected<std::filesystem::path, Refusal> derive_drba_fused(const std::files
   if (!split) return std::unexpected(std::move(split.error()));
   auto pieces = split_drba(*bytes, *split, height, width);
   if (!pieces) return std::unexpected(std::move(pieces.error()));
-  std::error_code error;
-  std::filesystem::create_directories(dir, error);
+  // Le dossier : write_atomic le crée, et son refus dit pourquoi il manque.
   DrbaFusedManifest manifest{.height = height, .width = width, .plan = split->plan};
   for (const DrbaPiece& piece : *pieces) {
     const std::string file = std::format("{}-{}.onnx", stem, piece.name);

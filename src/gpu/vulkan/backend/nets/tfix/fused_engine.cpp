@@ -195,7 +195,7 @@ std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> TfixFusedEngine::create
     for (int r = 0; r < kTfixFrames; ++r) engine->inputs_.push_back(std::format("input_{}", r));
     for (int r = 0; r < kTfixFrames; ++r) engine->inputs_.push_back(std::format("features_{}", r));
     engine->outputs_ = {"output"};
-    engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half);
+    engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, false);
     auto zone = Buffer::create(context, memory, engine->layout_.bytes(), MemoryUse::Device);
     if (!zone) return std::unexpected(std::move(zone.error()));
     engine->zone_.emplace(std::move(*zone));
