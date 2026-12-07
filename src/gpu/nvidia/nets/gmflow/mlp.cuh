@@ -24,7 +24,7 @@
 // (blockIdx.y), chacun écrit sa part de O en f32 dans partial, et finish_kernel somme les parts dans un ordre
 // fixe (déterministe), puis fait LayerNorm et résiduel.
 //
-// Sommes (Acc de nets/rife/native.cuh) : nets/gmflow/mlp_net.cu n'instancie que kF32 ; kMixed reporterait en
+// Sommes (Acc de kernels/conv/conv.cuh) : nets/gmflow/mlp_net.cu n'instancie que kF32 ; kMixed reporterait en
 // f32 tous les quatre pas k de la première GEMM et à la fin de chaque tranche de la seconde (promote).
 
 #pragma once

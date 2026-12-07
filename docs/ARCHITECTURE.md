@@ -28,10 +28,10 @@ Sous `src/gpu/nvidia` : `nets/` (un dossier par réseau : span, artcnn, rife, dr
 `sched/`, `verdict/`.
 
 Sous `src/gpu/vulkan` : `compute/` (le socle : appareil, mémoire, pipelines, enregistrements, file), `shaders/`, et
-`backend/`, rangé comme `nvidia` : `nets/` (span, rife, drba), `net/` (abaissement d'un graphe `lower` en passes,
-programme, poids, artefact), `tune/` (autotuner, tables pré-réglées, porte de qualité), `io/` (ingestion, anneau,
-tranche, statistiques), `sched/` (file, étapes différées, horloge), `device/` (famille et profil de la carte),
-`tools/`.
+`backend/`, rangé comme `nvidia` : `nets/` (les moteurs fondus de rife, drba, tfix), `net/` (abaissement d'un
+graphe `lower` en passes, programme, poids, artefact), `tune/` (autotuner, tables pré-réglées, porte de qualité),
+`io/` (ingestion, anneau, tranche, statistiques), `sched/` (file, étapes différées, horloge), `device/` (famille et
+profil de la carte), `tools/`.
 
 ## Threads
 

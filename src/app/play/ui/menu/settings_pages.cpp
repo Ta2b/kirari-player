@@ -187,7 +187,8 @@ bool reset_section(PlaySettings& draft, const std::filesystem::path& settings_di
                panel::Apply::Reload);
   } else {
     ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-    panel::wrapped(i18n::tr("Every setting goes back to its default. This cannot be undone."));
+    panel::wrapped(
+        i18n::tr("Every setting goes back to its default. Undo brings them back until the panel closes."));
     ImGui::PopStyleColor();
     if (ImGui::Button(i18n::tr("Yes, reset everything"))) {
       PlaySettings fresh;

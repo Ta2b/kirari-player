@@ -49,8 +49,8 @@ const char* codec_note(exporter::Codec codec) {
       return i18n::tr("HEVC 10-bit: plays almost everywhere, encoded by the GPU.");
     case exporter::Codec::Av1:
       return i18n::tr(
-          "AV1 10-bit: smaller at equal quality; needs a GPU AV1 encoder (RTX 40/50, Radeon RX 7000/9000, "
-          "Intel Arc).");
+          "AV1 10-bit: smaller at equal quality; encoded by the GPU (RTX 40/50, Radeon RX 7000/9000, Intel "
+          "Arc), otherwise by the CPU, more slowly.");
     case exporter::Codec::H264:
       return i18n::tr("H.264 8-bit: for older players; gradients are coarser.");
     case exporter::Codec::Lossless:

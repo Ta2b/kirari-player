@@ -2,13 +2,15 @@
 
 Le grade HDR anime (`docs/hdr-anime.md`) passe l'image par une pile de LUT 3D d'HDR (`anime_look_layers`,
 `src/app/play/screen/look_catalog.cpp`), appliquée par `anime-hdr-look.hook` après le grade et avant le vrai noir
-OLED. Le shader parcourt la pile LUT par LUT, chacune lue telle quelle et mélangée à son intensité (19
-emplacements fixes : 11 LUT servent par défaut, 19 aux curseurs à 100, les autres sont à intensité 0 et sautés ;
-quatre textures, une par fichier). Jusqu'en novembre 2026 la pile était réduite
-à une table de 65 points : entre deux points, une table interpole la pile entière au lieu de la parcourir, et
-l'image s'en écartait jusqu'à 12,7 codes PQ sur 1 023 (7,5 avec 129 points ; mesure cachée
-`mesure : écart de la table composée à la pile exacte` de `tests/unit/render`, audit A41-01). Un curseur du
-look ne change que des intensités, sans rien recalculer ni relire. `--bake-looks` écrit toujours cette table de 65 points, pour un autre lecteur.
+OLED. La pile enchaîne les LUT, chacune lue telle quelle et mélangée à son intensité (19 emplacements fixes :
+11 LUT servent par défaut, 19 aux curseurs à 100, les autres sont à intensité 0 et sautés ; quatre textures, une
+par fichier). Le lecteur la lit toujours dans une table de 129 points construite sur le GPU
+(`render/look_table.h`, `look_table` posé par `live/chain_hdr.cpp`) : entre deux points, la table interpole la
+pile entière au lieu de la parcourir, à quelques codes PQ au pire (12,7 sur 1 023 à 65 points, 7,5 à 129 ;
+mesure cachée `mesure : écart de la table composée à la pile exacte` de `tests/unit/render`, audit A41-01), pour
+quatre fois moins de GPU. La pile exacte, LUT par LUT dans le shader, ne revient que si le GPU refuse la table.
+Un curseur du look ne change que des intensités, et la table se refait sur le GPU sans rien relire.
+`--bake-looks` écrit une table de 65 points, pour un autre lecteur.
 
 Une correction entoure la pile depuis novembre 2026 (`docs/hdr-anime.md`, « Niveaux à l'écran ») : sous RVB 48,
 un pied adouci remplace le bas de la LUT de base, qui rendait noir tout ce qui était sous RVB 16. La dernière

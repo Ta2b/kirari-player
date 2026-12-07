@@ -1,4 +1,4 @@
-// Ingestion des images décodées en mémoire hôte sous TensorRT (M1) : le décodage logiciel prend le
+// Ingestion des images décodées en mémoire hôte sous CUDA (M1) : le décodage logiciel prend le
 // relais de NVDEC pour ce qu'il ne décode pas (H.264 10 bits des fansubs, H.264 4:4:4, VP9 profils
 // 1 et 3, et toute piste 4:2:2 ou 4:4:4, que la chaîne garde entière). Les plans sont recopiés dans un
 // tampon hôte épinglé, envoyés vers l'appareil sur une file de transfert, puis lus par le noyau

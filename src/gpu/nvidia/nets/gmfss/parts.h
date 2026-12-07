@@ -1,6 +1,6 @@
-// Ce que l'essai au chargement du GMFSS natif (gmfss_trial.h, docs/moteurs.md) voit d'un réseau natif, le
-// GridNet de la fusion ou la paire : des morceaux dont les sommes se choisissent à part (nets/gmfss/mix.h),
-// et le compte du réglage de leurs convolutions au banc (nets/gmfss/plan.cuh). En-tête sans std::expected :
+// Ce que l'on voit d'un réseau natif de GMFSS (docs/moteurs.md), le GridNet de la fusion ou la paire : des
+// morceaux dont les sommes se choisissent à part, et le compte du réglage de leurs convolutions au banc
+// (nets/gmfss/plan.cuh), vide quand le banc ne tourne pas. En-tête sans std::expected :
 // il est lu par nvcc en C++20.
 #pragma once
 

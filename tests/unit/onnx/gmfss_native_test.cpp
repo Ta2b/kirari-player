@@ -179,7 +179,7 @@ TEST_CASE("GMFSS natif : l'IFNet se trouve et s'extrait dans les fusions des deu
     REQUIRE(graph->nodes.size() == 3);  // Sub, Mul, Add : rien du GridNet
     CHECK(graph->nodes.back().op_type == "Add");
   }
-  // Sans GridNet d'union, ou devant une fusion de base (quatre images) : refusée, TensorRT garde la fusion.
+  // Sans GridNet d'union, ou devant une fusion de base (quatre images) : refusée, pas de fusion native.
   const auto headless = gmfss_ifnet_tensor(mini_fusion("rife", "gmfss.fusionnet.autre.weight"));
   REQUIRE_FALSE(headless);
   CHECK(headless.error().code == RefusalCode::FieldMissing);

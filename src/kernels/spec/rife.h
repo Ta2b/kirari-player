@@ -30,7 +30,8 @@ namespace kirari::kernels {
 
 // RIFE travaille sur des dimensions multiples de 64. 4.25 lite en demande 128 (vsmlrt.py,
 // tilesize_requirement) : son premier bloc travaille au 1/32 de l'image, puis deux convolutions de
-// pas 2 ; à 1088 lignes, TensorRT refuse son graphe. Toute taille remplie est un multiple de 64.
+// pas 2 ; à 1088 lignes, son graphe ne tombe pas juste (TensorRT le refusait). Toute taille remplie est un
+// multiple de 64.
 inline constexpr int kRifeAlign = 64;
 inline constexpr int kRifeAlignLite = 128;
 

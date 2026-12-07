@@ -2,8 +2,8 @@
 //
 // Les couches d'attention du transformeur de GMFlow natif (docs/moteurs.md, PR 2) : une couche du plan
 // de onnx/gmflow_attention.h exécutée par les noyaux de nets/gmflow/attention.cuh (la GEMM QKV, puis
-// l'attention fondue avec la fusion, la LayerNorm et le résiduel). Pas encore branché : le MLP (PR 3) et le
-// reste de GMFlow restent dans la paire TensorRT. Sans std::expected, car nvcc lit cet en-tête en C++20.
+// l'attention fondue avec la fusion, la LayerNorm et le résiduel). GmflowTransformerNet l'enchaîne avec le
+// MLP pour le flot de la paire (pair_flow_net.h). Sans std::expected, car nvcc lit cet en-tête en C++20.
 
 #pragma once
 
@@ -114,9 +114,9 @@ class GmflowConvexNet {
 // Le MLP fondu des couches de cross-attention du transformeur de GMFlow natif
 // (archive/docs-avant-tri:docs/gmflow-natif.md, « MLP natif (PR 3) ») : les couches de
 // onnx/gmflow_mlp_plan.h
-// exécutées par le noyau de nets/gmflow/mlp.cuh. Pas encore branché : le transformeur reste dans la paire
-// TensorRT ; tools/gmfss/gmflow_mlp/gmflow_mlp_banc.cpp le chronomètre. Sans std::expected, car nvcc lit cet
-// en-tête en C++20.
+// exécutées par le noyau de nets/gmflow/mlp.cuh, enchaîné par GmflowTransformerNet ;
+// tools/gmfss/gmflow_mlp/gmflow_mlp_banc.cpp le chronomètre. Sans std::expected, car nvcc lit cet en-tête en
+// C++20.
 
 namespace kirari::gpu::cuda {
 

@@ -1,13 +1,14 @@
 #pragma once
-// La planification commune des petits réseaux natifs de GMFSS (--gmfss-native, docs/moteurs.md), faite
+// La planification commune des petits réseaux natifs de GMFSS (docs/moteurs.md), faite
 // par nets/gmfss/conv_plan.cu : chaque convolution d'un réseau aux types de onnx/gmfss_grid.h planifiée
 // une fois, ses poids rangés dans l'ordre des fragments B du mma, et les tenseurs placés dans une zone par
 // durée de vie : deux qui vivent ensemble ne se recouvrent jamais (le résiduel n'est donc jamais la sortie),
-// deux qui se suivent partagent la mémoire. Les noyaux sont ceux du RIFE natif (nets/rife/pick.cu) ; chaque
+// deux qui se suivent partagent la mémoire. Les noyaux sont ceux de kernels/conv (pick.cu) ; chaque
 // convolution y prend, pour chacune des trois sommes, sa forme (tranche, tuile, lignes par warp, K découpé,
-// poids à l'avance), ou la forme en flux (kernels/conv/stream.cuh), réglée au banc du RIFE natif
-// (nets/rife/plan.h), avec son garde-fou NaN et ses tolérances. Les convolutions se rangent en morceaux,
-// dont les sommes se choisissent à part (nets/gmfss/mix.h) ; la tête : les convolutions qui écrivent une
+// poids à l'avance), ou la forme en flux (kernels/conv/stream.cuh), réglée au banc (conv_tune.cu) quand
+// create le demande, avec son garde-fou NaN et ses tolérances ; le lecteur ne le demande pas (engine.cpp,
+// pair_engine.cpp) et garde la forme de référence ou celles données. Les convolutions se rangent en
+// morceaux, dont les sommes se choisissent à part ; la tête : les convolutions qui écrivent une
 // sortie du réseau. Pour la paire (nets/gmfss/pair_native_net.cu) : des tenseurs externes, donnés au
 // lancement ; une image en trois plans lue par In::kImage en pas 2 ; la zone donnée au lancement, que deux
 // réseaux partagent. Lu par nvcc seulement (C++20).

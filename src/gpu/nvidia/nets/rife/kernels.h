@@ -1,15 +1,15 @@
 // Sections : Noyaux du RIFE fusionné ; Noyaux du RIFE v1.
 //
 // Noyaux CUDA de RIFE fusionné (kernels/spec/rife_fused.h) : tout ce que le réseau fait en pleine résolution
-// entre ses moteurs TensorRT. Un noyau par bloc remplace DepthToSpace, Resize ×d, mise à l'échelle du flot,
-// accumulation, grille, GridSample, Cast, Split/Reshape/Concat et le Resize d'entrée du bloc suivant. Ce
-// Resize (échelle 1/d, demi-pixel, linéaire) est une moyenne exacte de 2 × 2 pixels pleine résolution (d ≥ 2)
-// ou l'identité (d = 1) : les noyaux n'évaluent le flot et le warp que sur les pixels que le bloc suivant
-// lira (4/64 des pixels pour d = 8, 4/16 pour d = 4), puis moyennent. Rien de pleine résolution n'est écrit
-// hors de l'entrée du dernier bloc. Les arrondis FP16 du graphe (sortie du Resize, Mul, Add, Cast, Sigmoid…)
-// sont reproduits aux mêmes endroits. Une exception voulue : la grille des warps, calculée en FP32 depuis la
-// position en pixels et non lue dans le maillage FP16 de l'entrée v1 (A03-20). L'écart au graphe vient de là
-// et de l'ordre des sommes.
+// entre ses blocs natifs (nets/rife/net.h). Un noyau par bloc remplace DepthToSpace, Resize ×d, mise à
+// l'échelle du flot, accumulation, grille, GridSample, Cast, Split/Reshape/Concat et le Resize d'entrée du
+// bloc suivant. Ce Resize (échelle 1/d, demi-pixel, linéaire) est une moyenne exacte de 2 × 2 pixels pleine
+// résolution (d ≥ 2) ou l'identité (d = 1) : les noyaux n'évaluent le flot et le warp que sur les pixels que
+// le bloc suivant lira (4/64 des pixels pour d = 8, 4/16 pour d = 4), puis moyennent. Rien de pleine
+// résolution n'est écrit hors de l'entrée du dernier bloc. Les arrondis FP16 du graphe (sortie du Resize,
+// Mul, Add, Cast, Sigmoid…) sont reproduits aux mêmes endroits. Une exception voulue : la grille des warps,
+// calculée en FP32 depuis la position en pixels et non lue dans le maillage FP16 de l'entrée v1 (A03-20).
+// L'écart au graphe vient de là et de l'ordre des sommes.
 //
 // X_k et Y_k sont rangés en plans (pitch 0, NCHW) ou par pixel (pitch > 0 : les canaux du pixel se suivent,
 // complétés de zéros jusqu'à pitch, un multiple de 8). Le second est le format HWC8 de TensorRT en FP16 :

@@ -6,7 +6,7 @@
 
 Un réseau s'ouvre tel que livré (FP16) ou en référence FP32 (fp32.py). Sur processeur, ONNX Runtime range les
 tenseurs FP16 en demi-précision mais fait les sommes de chaque couche en FP32 : la mesure « livré contre FP32 » est
-donc un plancher de ce que perd un moteur qui somme aussi en FP16 (TensorRT, Vulkan).
+donc un plancher de ce que perd un moteur qui somme aussi en FP16 (CUDA, Vulkan).
 """
 import os
 import time

@@ -1,5 +1,5 @@
-// RIFE « fusionné » : le réseau coupé en six petits moteurs TensorRT (l'encodeur et les blocs 0 à N-1,
-// des convolutions à basse résolution) reliés par des noyaux CUDA maison pour tout ce qui travaille en
+// RIFE « fusionné » : le réseau coupé en petits morceaux (l'encodeur et les blocs 0 à N-1, des convolutions
+// à basse résolution) reliés par nos noyaux de colle, CUDA ou Vulkan, pour tout ce qui travaille en
 // pleine résolution (DepthToSpace, Resize, flot, grille, GridSample, Concat, mélange à masque). Ce fichier
 // donne la forme du découpage et la disposition des tenseurs intermédiaires ; les noyaux et leur référence
 // CPU (kernels/ref/rife_fused.h) la lisent.
@@ -108,14 +108,14 @@ constexpr std::size_t fused_align(std::size_t bytes) {
   return (bytes + 255U) / 256U * 256U;
 }
 
-// Canaux rangés par pixel d'un tenseur de C canaux au format HWC8 de TensorRT (FP16) : C arrondi au multiple
-// de 8 supérieur (15 → 16, 28 → 32, 52 → 56).
+// Canaux rangés par pixel d'un tenseur de C canaux au format HWC8 (FP16, celui des blocs natifs) : C arrondi
+// au multiple de 8 supérieur (15 → 16, 28 → 32, 52 → 56).
 constexpr int rife_fused_hwc8_pitch(int channels) {
   return (channels + 7) / 8 * 8;
 }
 
-// hwc8 : X_k et Y_k rangés par pixel au pas rife_fused_hwc8_pitch (les blocs TensorRT construits en E/S
-// HWC8), sinon en plans.
+// hwc8 : X_k et Y_k rangés par pixel au pas rife_fused_hwc8_pitch (les blocs natifs, nets/rife/net.h),
+// sinon en plans.
 constexpr RifeFusedLayout rife_fused_layout(const RifeFusedPlan& plan, int height, int width,
                                             bool hwc8 = false) {
   RifeFusedLayout layout;

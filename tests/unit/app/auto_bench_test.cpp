@@ -161,7 +161,7 @@ TEST_CASE("la mesure est refaite quand le pilote change", "[auto_bench]") {
 TEST_CASE("la lecture d'un essai : aller-retour et refus", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const BenchReading reading{
-      .gpu = "g", .driver = "7", .run = run(Tier::Quality, 10), .span_variant = "FP8 CUTLASS"};
+      .gpu = "g", .driver = "7", .run = run(Tier::Quality, 10), .span_variant = "FP16 natif"};
   const auto read = parse_reading(format_reading(reading));
   REQUIRE(read);
   CHECK(read->gpu == "g");
@@ -171,7 +171,7 @@ TEST_CASE("la lecture d'un essai : aller-retour et refus", "[auto_bench]") {
   CHECK(read->run.dropped + read->run.missing == 10);
   CHECK(read->run.lag_p95_us == 3000);
   CHECK(read->run.period_us == 6060);
-  CHECK(read->span_variant == "FP8 CUTLASS");
+  CHECK(read->span_variant == "FP16 natif");
   CHECK_FALSE(parse_reading("level = 12"));
   CHECK_FALSE(parse_reading("gpu = ["));
 }
@@ -368,7 +368,7 @@ TEST_CASE("bench.toml note le moteur et ne vaut que pour lui (C07-06)", "[auto_b
   REQUIRE(back);
   CHECK(back->engine == "cuda");
   CHECK(effective_tier(gpu, *back, true) == Tier::Ultra);
-  // Le paquet TensorRT refusé, Vulkan joue : l'estimation reprend.
+  // CUDA refusé, Vulkan joue : l'estimation reprend.
   CHECK(effective_tier(gpu, *back, false) == Tier::Quality);
   CHECK_FALSE(measured_here(*back, gpu, false));
   const BenchResult vulkan{.gpu = gpu.name, .level = Tier::Normal, .engine = "vulkan"};

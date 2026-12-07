@@ -13,10 +13,10 @@ constexpr std::array kSystemPages{
     Entry{"Kirari is already the default video player.", "Kirari est déjà le lecteur par défaut des vidéos."},
     Entry{"Download page", "Page de téléchargement"},
     Entry{"The last check failed: {}", "La dernière vérification a échoué : {}"},
-    Entry{"AV1 10-bit: smaller at equal quality; needs a GPU AV1 encoder (RTX 40/50, Radeon RX 7000/9000, "
-          "Intel Arc).",
-          "AV1 10 bits : plus compact à qualité égale ; demande un encodeur AV1 dans le GPU (RTX 40/50, "
-          "Radeon RX 7000/9000, Intel Arc)."},
+    Entry{"AV1 10-bit: smaller at equal quality; encoded by the GPU (RTX 40/50, Radeon RX 7000/9000, Intel "
+          "Arc), otherwise by the CPU, more slowly.",
+          "AV1 10 bits : plus compact à qualité égale ; encodé par le GPU (RTX 40/50, Radeon RX 7000/9000, "
+          "Intel Arc), sinon par le processeur, plus lentement."},
     Entry{
         "Above the playback output, libplacebo scales further (EWA Lanczos): a bigger file, no more detail.",
         "Au-dessus de la sortie de la lecture, libplacebo agrandit encore (EWA Lanczos) : fichier plus "

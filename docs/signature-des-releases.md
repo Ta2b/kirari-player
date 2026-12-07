@@ -161,8 +161,9 @@ gh release upload <étiquette> -R Ta2b/kirari-player --clobber rel/manifest.toml
 `--revoke` écrit `revoked_keys` avant la signature (une ligne ajoutée après coup invaliderait la signature).
 `update-key.sh` accepte l'active ou la secours de `src/app/CMakeLists.txt`. Les lecteurs croient ce manifeste,
 retiennent la révocation dans `update.toml`, et ne croient plus aucun manifeste signé par l'ancienne clé. Retirer
-aussi le secret `AJP_UPDATE_KEY` de GitHub (sinon la tâche `manifeste` de `veille.yml` re-signerait avec la clé volée, sans la
-révocation), puis préparer la release suivante avec une nouvelle active et une nouvelle secours.
+aussi le secret `AJP_UPDATE_KEY` de GitHub (sinon la tâche `manifeste` de `veille.yml` re-signerait avec la clé volée ;
+`resign-manifest.sh` reprend `revoked_keys`, ce manifeste révoque donc sa propre clé et le lecteur le refuse : plus
+de mise à jour), puis préparer la release suivante avec une nouvelle active et une nouvelle secours.
 `tools/release/test-signing.sh` (CI, `rules.yml`) rejoue cette procédure avec deux paires jetables.
 
 Tant que `KIRARI_UPDATE_PUBKEY_BACKUP` est vide, aucun lecteur livré ne connaît de clé de secours et cette procédure

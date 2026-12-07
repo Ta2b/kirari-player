@@ -8,8 +8,8 @@ Contenu
   kirari_backend_cuda.so       le module CUDA, pour les cartes NVIDIA RTX (le pilote suffit, aucun fichier de NVIDIA)
   models/onnx/              SPAN AnimeJaNai HD V3.1 (Sharp1 et normal, Performance et Balanced), ArtCNN C4F32 et C4F16
   models/rife/              RIFE 4.25, 4.22 lite, DistilDRBA v2 lite et son demi-flot (fp16)
-                            GMFSS Fortuna Union (fp16, module CUDA)
-  models/temporalfix/       TemporalFix s1, s2 et s3 (fp16), la stabilisation temporelle (module CUDA)
+                            GMFSS Fortuna Union (fp16)
+  models/temporalfix/       TemporalFix s1, s2 et s3 (fp16), la stabilisation temporelle
   models/LICENCES.txt       licences des modèles (AnimeJaNai : CC BY-NC-SA 4.0 ; RIFE, DistilDRBA, ArtCNN : MIT ;
                             GMFSS Fortuna Union : MIT et Apache 2.0 ; TemporalFix : Apache 2.0)
 
@@ -27,7 +27,7 @@ Modèles
   Livrés dans models/ : rien à installer. Une installation d'AnimeJaNai
   (~/.local/share/AnimeJaNai-HDR-linux/animejanai/onnx/ et rife/) passe devant s'il y en a une.
   Un autre fichier : --model=FICHIER.onnx et --rife-model=FICHIER.onnx.
-  GMFSS Fortuna Union se sélectionne dans Vidéo > Interpolation quand le module CUDA est actif sur une carte RTX.
+  GMFSS Fortuna Union se sélectionne dans Vidéo > Interpolation, sous CUDA comme sous Vulkan (FP16 exigé).
 
 Lancer
   ./kirari play "épisode.mkv" --fullscreen

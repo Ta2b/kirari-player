@@ -1,6 +1,6 @@
-// Le moteur de calcul de GMFSS Fortuna Union (docs/interpolation.md) : TensorRT sur une NVIDIA où son module
-// est installé et choisi (noyaux natifs ou graphes entiers), Vulkan partout ailleurs, ses deux graphes ONNX
-// par le chemin commun des réseaux et les splats par nos noyaux. Le menu le propose dès que ses graphes sont
+// Le moteur de calcul de GMFSS Fortuna Union (docs/interpolation.md) : CUDA (nos noyaux natifs) sur une
+// NVIDIA où son module est présent et choisi, Vulkan partout ailleurs, ses deux graphes ONNX par le chemin
+// commun des réseaux et les splats par nos noyaux. Le menu le propose dès que ses graphes sont
 // là ; le moteur ouvert le confirme (BackendCaps::gmfss).
 #pragma once
 
@@ -11,7 +11,7 @@ namespace kirari::app::play {
 
 struct GmfssTarget {
   GpuVendor vendor = GpuVendor::Other;
-  bool cuda_present = false;  // le module TensorRT installé
+  bool cuda_present = false;  // le module CUDA présent
   bool cuda_chosen = false;   // et choisi pour la lecture
 };
 

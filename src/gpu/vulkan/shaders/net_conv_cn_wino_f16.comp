@@ -11,7 +11,7 @@
 // par paire de lignes au lieu de 18. La sortie se reconstruit en y0 = m0 + m1 + m2, y1 = m1 − m2 − m3, puis passe
 // par l'épilogue de net_conv_coopmat.glsl (biais, résiduel ou porte de SPAN, activation, DepthToSpace fondu).
 // Un sous-groupe de 32 calcule une paire de lignes et C / CG canaux de sortie (trois parts à 48 canaux, comme les
-// trois warps de nets/span/wino.cuh). Repris du noyau Slang de tools/bench/kernel_portable (c64_winograd.slang).
+// trois warps de nets/span/wino.cuh, backend CUDA). Repris d'un noyau Slang d'essai, retiré du dépôt.
 // Avec B_COLS, les tuiles de poids (et celles de la porte) sont rangées en colonnes et lues ainsi : sur RDNA 3,
 // chaque voie d'un WMMA lit alors sa colonne de B en deux fois 16 octets au lieu de 16 lectures de 2 octets.
 #extension GL_GOOGLE_include_directive : require

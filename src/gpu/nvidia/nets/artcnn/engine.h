@@ -1,8 +1,8 @@
-// ArtCNN natif (nets/artcnn/net.h) vu comme gpu::Engine : le backend CUDA le charge à la place d'un
-// moteur TensorRT quand le lecteur lui passe la copie « .artcnn » de l'ONNX (onnx/artcnn_native.h). Pas
-// de trtexec : « construire » lit le graphe et la taille, « charger » envoie les poids et juge la sortie de
-// la carte contre le calcul du processeur ; tout refus fait reprendre la chaîne sur TensorRT FP16. Les
-// activations vivent dans la zone de la voie (SharedActivations), comme celles d'un moteur TensorRT.
+// ArtCNN natif (nets/artcnn/net.h) vu comme gpu::Engine : le backend CUDA le charge quand le lecteur lui
+// passe la copie « .artcnn » de l'ONNX (onnx/artcnn_native.h). « Construire » lit le graphe et la taille,
+// « charger » envoie les poids et juge la sortie de la carte contre le calcul du processeur ; un écart rend
+// un refus au lecteur. Les activations vivent dans la zone de la voie (SharedActivations), comme celles des
+// autres réseaux natifs.
 #pragma once
 
 #include <cstddef>
