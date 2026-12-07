@@ -40,7 +40,8 @@ TEST_CASE("Étage gpu : RIFE des paires calmes, la passe du milieu change de mot
   REQUIRE(rig.collect(19));
   rig.stage.reset();
   CHECK(rig.backend.count("engine rife_calm") == 3);  // la paire (4, 5) se décide encore sur le calme
-  CHECK(rig.backend.count("engine rife_motion") > 1);
+  // La première paire, puis les deux instants de chacune des paires (5, 6) et (6, 7).
+  CHECK(rig.backend.count("engine rife_motion") == 5);
   CHECK(rig.reported().empty());
 }
 
