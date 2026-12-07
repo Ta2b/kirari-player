@@ -111,6 +111,10 @@ TEST_CASE("transfert : HLG, OETF et OOTF", "[transfer]") {
   const Rgb peak = ref::hlg_ootf({1.0F, 1.0F, 1.0F}, *display);
   CHECK_THAT(peak.r, WithinRel(1000.0, 1e-5));
   CHECK(ref::hlg_ootf({0, 0, 0}, *display).b == 0.0F);
+  // Le gain suit la luminance BT.2020 de la scène (BT.2100, tableau 5 : 0,2627 R + 0,6780 G + 0,0593 B) :
+  // un vert pur la distingue de celle de BT.709 (0,7152).
+  const Rgb green = ref::hlg_ootf({0.0F, 0.5F, 0.0F}, *display);
+  CHECK_THAT(green.g, WithinRel(1000.0 * std::pow(0.6780 * 0.5, 0.2) * 0.5, 1e-4));
   const auto dim = ref::hlg_display(400.0F);
   REQUIRE(dim);
   CHECK_THAT(dim->gamma, WithinAbs(1.2 + 0.42 * std::log10(0.4), 1e-6));
