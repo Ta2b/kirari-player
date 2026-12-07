@@ -3,10 +3,18 @@
 # et les modèles installés (étiquettes nvidia|gpu|models), un JUnit, et un test matériel sauté compte comme un
 # échec (C40-01, C40-04). À lancer avant chaque étiquette ; le résultat se joint à la release.
 #   tools/test-pc.sh            construit linux-prefix-cuda (sm_89), puis teste.
-# Prérequis : KIRARI_DEPS_PREFIX, KIRARI_MODELS_DIR (le dossier de tools/release/fetch-models.sh).
+# Prérequis : KIRARI_DEPS_PREFIX, KIRARI_MODELS_DIR (le dossier rife/ que remplit tools/release/fetch-models.sh).
+# KIRARI_MODELS_DIR est une variable du cache de CMake, pas de l'environnement : elle est passée ici, avec les dossiers
+# qui en dérivent et qu'une construction déjà configurée garderait sinon (TemporalFix et GMFSS suivent les voisins).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cmake --preset linux-prefix-cuda -DKIRARI_HARDWARE_TESTS_STRICT=ON
+models="${KIRARI_MODELS_DIR:?KIRARI_MODELS_DIR : le dossier rife/ de tools/release/fetch-models.sh}"
+[ -d "$models" ] || { echo "test-pc : $models n'est pas un dossier" >&2; exit 1; }
+gmfss="$models"
+[ -f "$models/gmfss_fortuna_union_pair.onnx" ] || [ ! -d "$(dirname "$models")/gmfss" ] || gmfss="$(dirname "$models")/gmfss"
+cmake --preset linux-prefix-cuda -DKIRARI_HARDWARE_TESTS_STRICT=ON -DKIRARI_MODELS_DIR="$models" \
+  -DKIRARI_RIFE_MODEL_DIR="$models" -DKIRARI_DRBA_MODEL_DIR="$models" -DKIRARI_GMFSS_MODEL_DIR="$gmfss" \
+  -DKIRARI_TFIX_MODEL_DIR="$(dirname "$models")/temporalfix"
 cmake --build --preset linux-prefix-cuda
 tools/ci/check-hardware-tests.sh build/linux-prefix-cuda
 junit="build/linux-prefix-cuda/junit-pc.xml"
