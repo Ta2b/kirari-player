@@ -104,7 +104,8 @@ TEST_CASE("les vignettes d'une vraie vidéo suivent l'instant demandé", "[media
       REQUIRE(preview);
       CHECK(preview->width == 160);
       CHECK(preview->height == 90);
-      CHECK(preview->pts_us <= target);  // l'image clé qui précède
+      CHECK(preview->pts_us <= target);             // l'image clé qui précède
+      CHECK(preview->pts_us > target - 1'000'000);  // à moins d'un GOP (une seconde, bench_clip.cpp)
       CHECK(preview->pts_us >= last);
       last = preview->pts_us;
     }

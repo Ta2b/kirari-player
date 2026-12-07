@@ -108,6 +108,21 @@ TEST_CASE("PLL : la gigue est filtrée, un saut est recalé, une dérive suivie"
   CHECK(drift.update(8000.0, 20'000.0).speed <= 1.0005);
 }
 
+// D04-6 (M10) : la première lecture après une pause d'une seconde ne compte que pour kMaxIntervalUs ; sinon
+// le gain intégral recevrait cinquante fois sa part d'un seul écart.
+TEST_CASE("PLL : un long intervalle compte comme kMaxIntervalUs", "[core][clock]") {
+  const auto after = [](double interval_us) {
+    ClockPll pll;
+    static_cast<void>(pll.update(0.0, 20'000.0));
+    return pll.update(1'000.0, interval_us);
+  };
+  const auto paused = after(1'000'000.0);
+  const auto capped = after(ClockPll::kMaxIntervalUs);
+  CHECK(paused.offset_us == Approx(capped.offset_us));
+  CHECK(paused.speed == Approx(capped.speed));
+  CHECK(capped.offset_us == Approx(ClockPll::kKp * 5.0 * 1'000.0));  // la moitié de l'écart, pas tout
+}
+
 TEST_CASE("attente : grossière jusqu'à 1,5 ms avant l'échéance, puis précise", "[core][present]") {
   CHECK(wait_plan(0, 10'000).coarse_ms == 8);
   CHECK(wait_plan(0, 10'000).precise_until_us == 10'000);
