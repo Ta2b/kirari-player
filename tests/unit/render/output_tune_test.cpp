@@ -106,6 +106,16 @@ TEST_CASE("Blanc des surfaces Auto : deux fois le blanc SDR du système, à l'é
   const double full = output_tune(high, stack.luts, 300.0, 400.0).white;
   high.surface_over_reference = 2.0;
   CHECK(output_tune(high, stack.luts, 300.0, 400.0).white == Approx(full));
+  // Un multiple trop bas tient au plancher kSurfaceShareMin : la même sortie qu'une part de 30 % à la main
+  // (S1-10).
+  GradeParams low = gpu_test::player_params(1000.0);
+  low.surface_over_reference = 0.1;
+  GradeParams manual = gpu_test::player_params(1000.0);
+  manual.surface_over_reference = 0.0;
+  manual.surface_white = kSurfaceShareMin;
+  const double floor_white = output_tune(manual, stack.luts, 203.0, 1000.0).white;
+  CHECK(floor_white < output_tune(gpu_test::player_params(1000.0), stack.luts, 203.0, 1000.0).white);
+  CHECK(output_tune(low, stack.luts, 203.0, 1000.0).white == Approx(floor_white));
 }
 
 // B10-03 : sous Reinhard seul, la courbe ne descendait plus ; tous les crans du curseur rendaient le même
