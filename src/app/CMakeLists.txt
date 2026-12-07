@@ -196,11 +196,15 @@ set(KIRARI_VERSION_SUFFIX "" CACHE STRING "Suffixe de préversion de la version 
 if(KIRARI_VERSION_SUFFIX AND NOT KIRARI_VERSION_SUFFIX MATCHES "^-[0-9A-Za-z.]+$")
   message(FATAL_ERROR "KIRARI_VERSION_SUFFIX « ${KIRARI_VERSION_SUFFIX} » : attendu -<lettres, chiffres, points>")
 endif()
-target_compile_definitions(kirari_app PRIVATE KIRARI_VERSION="${PROJECT_VERSION}${KIRARI_VERSION_SUFFIX}"
-                           KIRARI_RELEASE_REPO="${KIRARI_RELEASE_REPO}"
-                           KIRARI_UPDATE_PUBKEY="${KIRARI_UPDATE_PUBKEY}"
-                           KIRARI_UPDATE_PUBKEY_BACKUP="${KIRARI_UPDATE_PUBKEY_BACKUP}"
-                           KIRARI_SYSTEM_LIBS="${KIRARI_SYSTEM_LIBS_TEXT}")
+# Sur les deux seules sources qui les lisent : posées sur kirari_app, un changement de version recompilait ses
+# 230 unités.
+set_property(SOURCE play/system/updater.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+             KIRARI_VERSION="${PROJECT_VERSION}${KIRARI_VERSION_SUFFIX}"
+             KIRARI_RELEASE_REPO="${KIRARI_RELEASE_REPO}"
+             KIRARI_UPDATE_PUBKEY="${KIRARI_UPDATE_PUBKEY}"
+             KIRARI_UPDATE_PUBKEY_BACKUP="${KIRARI_UPDATE_PUBKEY_BACKUP}")
+set_property(SOURCE play/player/problem_report.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+             KIRARI_SYSTEM_LIBS="${KIRARI_SYSTEM_LIBS_TEXT}")
 
 # kirari : l'exécutable. Les backends CUDA et Vulkan se cherchent à côté de lui, puis dans
 # l'arbre de construction quand ils y sont construits (CUDA : KIRARI_WITH_CUDA).
