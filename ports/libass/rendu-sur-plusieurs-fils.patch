@@ -800,7 +800,7 @@ index 47069c1..cb93d7f 100644
  }
  
 diff --git a/libass/ass_font.c b/libass/ass_font.c
-index aa12ca1..aa717ed 100644
+index aa12ca1..f80bfc7 100644
 --- a/libass/ass_font.c
 +++ b/libass/ass_font.c
 @@ -504,13 +504,16 @@ size_t ass_font_construct(void *key, void *value, void *priv)
@@ -838,6 +838,24 @@ index aa12ca1..aa717ed 100644
      // FIXME: make sure we have a valid face_index. this is a HACK.
      *face_index  = FFMAX(*face_index, 0);
      *glyph_index = index;
+@@ -752,12 +759,17 @@ bool ass_font_get_glyph(ASS_Font *font, int face_index, int index,
+ void ass_font_clear(ASS_Font *font)
+ {
+     int i;
++    // FT_Done_Face touches the shared FT_Library: FreeType requires the same
++    // mutex around it as around FT_New_Face. A thread that loses the
++    // construction race in ass_cache_get clears its font while others render.
++    ass_rmutex_lock(font->lock);
+     for (i = 0; i < font->n_faces; ++i) {
+         if (font->faces[i])
+             FT_Done_Face(font->faces[i]);
+         if (font->hb_fonts[i])
+             hb_font_destroy(font->hb_fonts[i]);
+     }
++    ass_rmutex_unlock(font->lock);
+     free((char *) font->desc.family.str);
+ }
+ 
 diff --git a/libass/ass_font.h b/libass/ass_font.h
 index 2388249..ce56eb3 100644
 --- a/libass/ass_font.h

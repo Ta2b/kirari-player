@@ -399,9 +399,8 @@ TEST_CASE("Autotuner et artefacts : un appareil à tuiles 8 × 16 × 16 remesure
 TEST_CASE("Réseau : coopmat_m8 contre l'interpréteur sur l'appareil", "[vk_backend][net][conv][m8]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_m8) {
-    WARN("pas de tuiles 8 × 16 × 16 sur " << rig.context->caps().device_name
+    SKIP("pas de tuiles 8 × 16 × 16 sur " << rig.context->caps().device_name
                                           << " : la variante coopmat_m8 n'est pas exécutée ici");
-    return;
   }
   for (const auto& [cin, mid] : {std::pair<std::int64_t, std::int64_t>{16, 16}, {12, 48}, {16, 20}}) {
     INFO("cin " << cin << ", mid " << mid);
