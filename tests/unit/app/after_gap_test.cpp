@@ -106,6 +106,19 @@ TEST_CASE("C12-09 : GPU refusé au réveil, la chaîne se rouvre ; perdu, la rel
         after_gap_seen(rig.session, rig.controls, kGapUs, true, lost, announced, rig.screen.now_us);
     REQUIRE(out.lost);
     CHECK(out.lost->code == RefusalCode::DeviceLost);
+    CHECK(out.paused);  // C31-01 : la relance garde la pause de la veille
+  }
+  {
+    // B31-18 : un refus du GPU après un gel, sans veille, rouvre aussi la chaîne, sans pause ni seek.
+    Rig rig;
+    bool announced = false;
+    const Health refused{std::unexpected(Refusal{RefusalCode::GpuMemoryExhausted, "tampons perdus"})};
+    const AfterGap out =
+        after_gap_seen(rig.session, rig.controls, kGapUs, false, refused, announced, rig.screen.now_us);
+    CHECK(out.reopen);
+    CHECK_FALSE(out.paused);
+    CHECK_FALSE(rig.session.paused());
+    CHECK_FALSE(rig.sought_exact());
   }
 }
 

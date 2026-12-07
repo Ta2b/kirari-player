@@ -358,6 +358,12 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
   return result;
 }
 
+void keep_revoked_keys(std::vector<std::string>& kept, std::vector<std::string> fresh) {
+  for (std::string& key : fresh)
+    if (kept.size() < kMaxRevokedKeys && std::ranges::find(kept, key) == kept.end())
+      kept.push_back(std::move(key));
+}
+
 std::expected<std::string, Refusal> run_update_check(UpdateState& state, const std::stop_token& stop,
                                                      const UpdateFetch& fetch, std::int64_t now_unix) {
   state.last_attempt_unix = now_unix;
@@ -379,11 +385,7 @@ std::expected<std::string, Refusal> run_update_check(UpdateState& state, const s
       return std::ranges::find(compiled, core::ascii_lower(key)) == compiled.end();
     });
   }
-  if (checked)
-    for (std::string& key : checked->revoked_keys)
-      if (state.revoked_keys.size() < kMaxRevokedKeys &&
-          std::ranges::find(state.revoked_keys, key) == state.revoked_keys.end())
-        state.revoked_keys.push_back(std::move(key));
+  if (checked) keep_revoked_keys(state.revoked_keys, std::move(checked->revoked_keys));
   if (!checked) {
     state.last_error = checked.error().detail;
     return std::unexpected(checked.error());
