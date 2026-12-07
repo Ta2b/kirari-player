@@ -210,7 +210,8 @@ jobs:
           # Ce que « publier » retrouve dans la release avant de le signer au manifeste (C51-08).
           echo "sha=$(sha256sum "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       # Le paquet lancé tel que l'utilisateur le recevra (B51-04) : extrait dans un dossier propre, ses bibliothèques
-      # trouvées, le lecteur qui répond puis joue un clip en Vulkan logiciel jusqu'à un instantané, l'AppImage de même.
+      # trouvées (module CUDA compris), le lecteur qui répond puis joue un clip en Vulkan logiciel jusqu'à un instantané,
+      # l'AppImage de même, puis SPAN Performance du paquet sur le moteur Vulkan (64 × 64, environ une minute).
       # Un échec arrête tout avant la release.
       - name: Fumée du paquet
         if: ${{ !inputs.sans_tests }}
