@@ -155,6 +155,8 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
       .max_image_dimension_2d = limits.maxImageDimension2D,
   };
   std::copy(std::begin(ids.deviceUUID), std::end(ids.deviceUUID), caps.uuid.begin());
+  std::copy(std::begin(base.pipelineCacheUUID), std::end(base.pipelineCacheUUID),
+            caps.pipeline_cache_uuid.begin());
   if (has_pci) {
     caps.pci = PciAddress{
         .domain = pci.pciDomain, .bus = pci.pciBus, .device = pci.pciDevice, .function = pci.pciFunction};

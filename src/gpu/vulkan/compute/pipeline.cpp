@@ -62,7 +62,7 @@ std::vector<std::byte> seal_pipeline_cache(std::vector<std::byte> driver) {
 }
 
 std::span<const std::byte> open_pipeline_cache(std::span<const std::byte> file, std::uint32_t vendor_id,
-                                               std::uint32_t device_id) {
+                                               std::uint32_t device_id, const DeviceUuid& cache_uuid) {
   if (file.size() < kHeaderBytes + kSumBytes) return {};
   const std::span<const std::byte> driver = file.first(file.size() - kSumBytes);
   std::uint64_t sum = 0;
@@ -72,6 +72,7 @@ std::span<const std::byte> open_pipeline_cache(std::span<const std::byte> file, 
   if (header_size < kHeaderBytes || header_size > driver.size()) return {};
   if (word_at(driver, 4) != VK_PIPELINE_CACHE_HEADER_VERSION_ONE) return {};
   if (word_at(driver, 8) != vendor_id || word_at(driver, 12) != device_id) return {};
+  if (std::memcmp(driver.data() + 16, cache_uuid.data(), cache_uuid.size()) != 0) return {};
   return driver;
 }
 

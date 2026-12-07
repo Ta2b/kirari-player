@@ -433,6 +433,38 @@ TEST_CASE("C09-01 : un refus d'un réseau en lecture ne retire que son étage", 
   CHECK_FALSE(retreat_stage(&none, span, wanted, true, false, kWidth, kHeight, kLibrary, "ep01.mkv"));
 }
 
+TEST_CASE("Un refus de TemporalFix en lecture ne retire que lui, SPAN reste", "[stage_fallback]") {
+  PlaySettings wanted = chain(PrecisionTier::Balanced);
+  wanted.temporal_fix = TemporalFix::Normal;
+  StageMemory memory;
+  const Refusal temporal{.code = RefusalCode::VendorCallFailed,
+                         .detail = "enqueue",
+                         .key = fatal_stage_key(kTemporalRefusalKey)};
+  CHECK(blamed_stage_key(temporal.key) == kTemporalRefusalKey);
+  REQUIRE(retreat_stage(&memory, temporal, wanted, true, true, kWidth, kHeight, kLibrary, "ep01.mkv") ==
+          ChainStage::Upscale);
+  auto plan = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep01.mkv", true);
+  REQUIRE(plan);
+  CHECK(plan->settings.upscale);
+  CHECK(plan->settings.temporal_fix == TemporalFix::Off);
+  CHECK(plan->settings.rife_factor == 2);
+  REQUIRE(plan->notes.size() == 1);
+  CHECK(plan->notes[0].change == StageChange::Fallback);
+  // La vidéo suivante de même taille ne le reconstruit pas ; une autre taille l'essaie de nouveau.
+  plan = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep02.mkv", true);
+  REQUIRE(plan);
+  CHECK(plan->settings.temporal_fix == TemporalFix::Off);
+  plan = plan_stages(wanted, memory, kWidth / 2, kHeight / 2, kLibrary, "ep03.mkv", true);
+  REQUIRE(plan);
+  CHECK(plan->settings.temporal_fix == TemporalFix::Normal);
+  // TemporalFix déjà éteint : rien à retirer.
+  StageMemory none;
+  PlaySettings off = wanted;
+  off.temporal_fix = TemporalFix::Off;
+  CHECK_FALSE(retreat_stage(&none, temporal, off, true, true, kWidth, kHeight, kLibrary, "ep01.mkv"));
+  CHECK(none.empty());
+}
+
 // C09-03 : la signature d'un refus d'interpolation prend l'ordre du warp que la chaîne prend (order_factor).
 TEST_CASE("C09-03 : la signature de l'interpolation suit l'ordre réel du warp en Auto", "[stage_fallback]") {
   PlaySettings s = chain(PrecisionTier::Balanced);

@@ -9,6 +9,7 @@
 
 #include "onnx/onnx_outputs.h"
 #include "onnx/onnx_scan.h"
+#include "support.h"
 
 namespace kirari::onnx {
 namespace {
@@ -107,12 +108,12 @@ TEST_CASE("Une entrée ou une sortie qui garde un nom sans valeur est refusée",
   const std::vector<NamedDim> partial{{"H", 192}, {"W", 256}};
   const auto fixed = with_fixed_dims(model(), partial);
   REQUIRE_FALSE(fixed);
-  CHECK(fixed.error().code == RefusalCode::FieldMissing);
+  REQUIRE(test::refusal(fixed) == RefusalCode::FieldMissing);
   CHECK(fixed.error().detail.find("H/2") != std::string::npos);
   const std::vector<NamedDim> zero{{"H", 0}};
-  CHECK(with_fixed_dims(model(), zero).error().code == RefusalCode::FieldOutOfRange);
+  CHECK(test::refusal(with_fixed_dims(model(), zero)) == RefusalCode::FieldOutOfRange);
   const Bytes broken{std::byte{0x3a}, std::byte{0xff}};
-  CHECK(with_fixed_dims(broken, kSize).error().code == RefusalCode::ModelUnreadable);
+  CHECK(test::refusal(with_fixed_dims(broken, kSize)) == RefusalCode::ModelUnreadable);
 }
 
 }  // namespace

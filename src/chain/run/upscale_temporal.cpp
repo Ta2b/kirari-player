@@ -104,8 +104,10 @@ std::expected<void, Refusal> UpscaleStage::allocate_temporal() {
 
 std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& frame, gpu::IngestSpec spec,
                                                          const gpu::Tensor& rgb) {
-  if (setup_.temporal_fix == nullptr || frame.pts_us == kNoPts || !temporal_wanted(frame))
+  if (setup_.temporal_fix == nullptr || frame.pts_us == kNoPts || !temporal_wanted(frame)) {
+    temporal_.forget_origin(rgb);
     return ingest_plain(frame, spec, rgb);
+  }
   const std::size_t rank = rank_of(frame, frames_ahead(), [this](std::size_t q) { return next(q); });
   TemporalWindow& window = temporal_.window;
   const auto raw = [&](const DecodedFrame& source) -> std::expected<std::size_t, Refusal> {
@@ -165,7 +167,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   use_lane(before);
   if (!ok) {
     window.clear();  // des traits peut-être pas écrits : rien n'est repris
-    return std::unexpected(std::move(blame_stage(std::move(ok), kSpanRefusalKey).error()));
+    return std::unexpected(std::move(blame_stage(std::move(ok), kTemporalRefusalKey).error()));
   }
   if (!defer) {
     ++temporal_.runs;
@@ -194,7 +196,7 @@ std::expected<void, Refusal> UpscaleStage::temporal_settle(const DecodedFrame& f
   use_lane(before);
   if (!ok) {
     temporal_.window.clear();
-    return std::unexpected(std::move(blame_stage(std::move(ok), kSpanRefusalKey).error()));
+    return std::unexpected(std::move(blame_stage(std::move(ok), kTemporalRefusalKey).error()));
   }
   ++(skip ? temporal_.held : temporal_.runs);
   if (!skip && deferred->mirrored) ++temporal_.mirrored;

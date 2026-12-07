@@ -1,5 +1,6 @@
 #include "onnx/tfix_split.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -131,6 +132,16 @@ std::size_t tfix_piece_count(TfixRole role) {
 }
 
 std::expected<TfixSplit, Refusal> analyze_tfix(std::span<const std::byte> model) {
+  // Les morceaux sont découpés en FP16 (split_tfix) : un export en FP32 donnerait des entrées du mauvais
+  // type.
+  auto summary = scan_onnx(model);
+  if (!summary) return std::unexpected(std::move(summary.error()));
+  if (summary->inputs.empty() || std::ranges::any_of(summary->inputs, [](const OnnxInput& in) {
+        return in.elem_type != static_cast<std::int32_t>(OnnxType::Float16);
+      })) {
+    return std::unexpected(
+        Refusal{RefusalCode::InputMismatch, "TemporalFix : entrées en FP16 attendues pour la découpe"});
+  }
   auto graph = read_onnx_graph(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
   if (graph->has_external_data || graph->has_sparse_initializers || graph->has_subgraphs)
@@ -164,8 +175,9 @@ std::expected<std::vector<TfixPiece>, Refusal> split_tfix(std::span<const std::b
   std::vector<TfixPiece> pieces;
   const auto cut = [&](std::string name, const std::string& input, std::vector<std::int64_t> dims,
                        const std::string& output) -> std::expected<void, Refusal> {
-    const SplitTensor in{.name = input, .elem_type = 10, .dims = std::move(dims)};
-    const SplitTensor out{.name = output, .elem_type = 10};
+    constexpr auto kHalf = static_cast<std::int32_t>(OnnxType::Float16);
+    const SplitTensor in{.name = input, .elem_type = kHalf, .dims = std::move(dims)};
+    const SplitTensor out{.name = output, .elem_type = kHalf};
     auto piece = extract_subgraph(model, std::span(&in, 1), std::span(&out, 1), name);
     if (!piece) return std::unexpected(std::move(piece.error()));
     pieces.push_back({.name = std::move(name), .model = std::move(*piece)});
