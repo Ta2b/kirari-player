@@ -354,9 +354,8 @@ TEST_CASE("Réseau : coopmat par tuiles et découpe de K contre l'interpréteur 
           "[vk_backend][net][conv][coopmat_tb]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units) {
-    WARN("pas de matrices coopératives sur " << rig.context->caps().device_name
+    SKIP("pas de matrices coopératives sur " << rig.context->caps().device_name
                                              << " : poids par tuiles et découpe de K non exécutés ici");
-    return;
   }
   constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
   for (const auto& [cin, mid] : {std::pair<std::int64_t, std::int64_t>{16, 16}, {12, 48}, {16, 64}}) {

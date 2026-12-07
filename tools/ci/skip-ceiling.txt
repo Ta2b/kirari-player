@@ -4,10 +4,12 @@
 # graphes exportés de GMFSS union (3 : la fusion, #902 ; la paire, #923 ; le squelette de GMFlow, #930, qui lit
 # aussi l'attention et le MLP de GMFlow natif dans la paire), d'où 13. Décembre 2026 : GMFSS sous Vulkan, la paire et
 la fusion abaissées sans refus (2, net_gmfss_test.cpp, sans les mêmes graphes) ; les runtimes du fabricant ne
-sautent plus (1) : 14. Le relever demande une raison.
-lavapipe 14
-asan-ubsan 14
-tsan 14
+sautent plus (1) : 14. Puis les trois variantes à matrices coopératives (c64_wino, coopmat par tuiles,
+coopmat_m8), que lavapipe n'a pas : elles passaient en WARN puis return, sans rien exécuter ; elles se disent
+sautées : 17. Le relever demande une raison.
+lavapipe 17
+asan-ubsan 17
+tsan 17
 tsan-pr 0
 # Le rejeu du corpus de fuzz sous ASan, sur chaque pull request : aucun saut.
 asan-fuzz 0
@@ -31,7 +33,7 @@ core-asan-ubsan 0
 core-tsan 0
 arch 0
 # Le lecteur entier sous le GCC d'Arch, lavapipe : comme la tâche lavapipe.
-arch-player 14
+arch-player 17
 # La version livrée (Release, LTO) sous lavapipe, dans release-linux.yml : comme la tâche lavapipe (les 14 de
-# décembre, oubliés ici jusqu'au paquet de contrôle sans étiquette).
-linux-release 14
+# décembre, oubliés ici jusqu'au paquet de contrôle sans étiquette, et les trois matrices coopératives).
+linux-release 17

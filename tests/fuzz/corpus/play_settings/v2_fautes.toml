@@ -1,0 +1,16 @@
+version = 2
+
+[upscaling]
+work_height = "haut"
+sharpness = 900
+
+[interpolation]
+engine = 3
+fps_limit = -5
+
+[audio]
+volume = 7.5
+delay_ms = 40
+
+[languages]
+subtitle_size = 1.2
