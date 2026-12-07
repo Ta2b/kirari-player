@@ -63,7 +63,7 @@ void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output
 
 // --- Décodeur ---
 
-// Les décodeurs à essayer pour un backend : NVDEC en mémoire CUDA pour TensorRT, puis le décodage
+// Les décodeurs à essayer pour un backend : NVDEC en mémoire CUDA pour le backend CUDA, puis le décodage
 // logiciel pour ce que NVDEC refuse (H.264 10 bits, VP9 profils 1 et 3…), envoyé par le backend
 // (host_upload.h) ; ailleurs, Vulkan Video sur l'appareil de l'écran quand FFmpeg le partage
 // (shared_vulkan : les images restent sur le GPU, le backend Vulkan les lit en place), puis, sous
@@ -95,7 +95,7 @@ static_assert(held_decoded_frames({.smooth_drawings = true, .temporal_fix = true
               "NVDEC: 32 extra surfaces at most, the one frame the decoder still holds included (B15-03)");
 
 // Les options du décodeur pour ce backend et cet écran : les essais de decoder_attempts ; sous
-// TensorRT, qui lit les images NVDEC en place, les surfaces directes ; ailleurs, la copie en
+// CUDA, qui lit les images NVDEC en place, les surfaces directes ; ailleurs, la copie en
 // mémoire hôte des images matérielles (DecoderOptions::download).
 // extras : ce que l'étage gpu tient en plus (held_decoded_frames).
 media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice& render,
@@ -117,7 +117,7 @@ struct ChainEngines {
   }
 
   BackendLibrary::Instance backend;
-  std::string backend_name;          // « tensorrt », « vulkan »
+  std::string backend_name;          // « cuda », « vulkan »
   std::optional<ModelChoice> model;  // SPAN ; rien : sans agrandissement, ou Anime4K
   // Anime4K à la place de SPAN (anime4k_choice.h) : la chaîne rend l'image de travail telle quelle (factor
   // 1), l'écran et l'export y posent les shaders. span_list : la liste du menu, que model ne porte pas alors.
@@ -186,7 +186,6 @@ struct ChainEngines {
   PlaySettings played;
   std::vector<StageNote> stage_notes;
   bool fallback_fresh = false;  // B08-02 : un repli interne refusé à cette ouverture, pas retenu d'avant
-  std::vector<LoadedEngine> loaded_engines;  // B08-12 : pour les badges de l'onglet Moteurs
 
   // --shot-plan (shot_plan.h) : l'Auto plan par plan ; drba_by_shot, DistilDRBA chargé avec RIFE mouvement,
   // l'un ou l'autre selon le plan (chain_shot_plan.cpp). DistilDRBA n'est alors pas le moteur de la chaîne.
@@ -215,7 +214,7 @@ struct ChainEngines {
 
 // --- Préparation de la chaîne et de ses étages ---
 
-// Le module du moteur (TensorRT, Vulkan) : il entre dans les signatures des refus retenus.
+// Le module du moteur (CUDA, Vulkan) : il entre dans les signatures des refus retenus.
 std::string library_name(const Player& p);
 
 // SPAN ou Anime4K, quand l'agrandissement tourne (span_runs ; c.work déjà posé) : Anime4K choisi, la liste du
@@ -241,9 +240,8 @@ std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendIn
                                                  const std::filesystem::path& models_dir);
 
 // GMFSS (chain_gmfss.cpp) : gmfss_wanted dit s'il est demandé ; load_gmfss charge ses deux moteurs à c.work,
-// avant RIFE. Rien si
-// l'utilisateur ferme la fenêtre ; un refus (moteur autre que TensorRT, graphes absents, construction) laisse
-// RIFE, la raison au journal, retenu pour la séance dans inner.
+// avant RIFE. Rien si l'utilisateur ferme la fenêtre ; un refus (moteur sans GMFSS, graphes absents,
+// construction) laisse RIFE, la raison au journal, retenu pour la séance dans inner.
 GmfssUse gmfss_wanted(const PlaySettings& settings);
 // Le plafond de la cadence Auto (Hz, 0 : l'écran) quand GMFSS tourne, ce qu'une RTX 4070 Ti tient en travail
 // 720p (une fusion de 11 à 13 ms par instant, une paire de 35 ms) au lieu de monter à ×8 : GMFSS seul, ×2 de
@@ -266,8 +264,9 @@ bool drba_for_shots(const ChainEngines& c, const PlaySettings& settings);
 void settle_shot_plan(ChainEngines& c);
 
 // La stabilisation temporelle (chain_temporal.cpp) : le modèle de settings.temporal_fix à c.work dans
-// c.temporal_fix, sous TensorRT. Rien si l'utilisateur ferme la fenêtre ; un refus (autre moteur, modèle
-// absent, construction) laisse la lecture sans elle, la raison au journal, retenu pour la séance dans inner.
+// c.temporal_fix, sous CUDA ou Vulkan. Rien si l'utilisateur ferme la fenêtre ; un refus (autre moteur,
+// modèle absent, construction) laisse la lecture sans elle, la raison au journal, retenu pour la séance dans
+// inner.
 std::vector<std::filesystem::path> temporal_fix_dirs(const PlayerPaths& paths);
 std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                                     const PlaySettings& settings, InnerFallbacks& inner,

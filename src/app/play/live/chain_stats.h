@@ -1,12 +1,10 @@
-// Ce que la chaîne ouverte montre d'elle-même : les moteurs du cache pour l'onglet Moteurs du
-// menu, et les mesures de l'OSD (compteurs de l'interpolation, mémoire vidéo).
+// Ce que la chaîne ouverte montre d'elle-même : les mesures de l'OSD (compteurs de l'interpolation, mémoire
+// vidéo) et l'état du mode Rapide.
 #pragma once
 
 #include <atomic>
-#include <filesystem>
 #include <mutex>
 #include <optional>
-#include <span>
 #include <string>
 #include <thread>
 #include <utility>
@@ -16,18 +14,12 @@
 #include "app/play/player/options.h"
 #include "app/play/player/sample_demand.h"
 #include "app/play/session/session.h"
-#include "app/play/ui/build_progress.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "chain/run/live_settings.h"
 #include "gpu/kernel_ops.h"
 #include "kernels/spec/rife.h"
 
 namespace kirari::app::play {
-
-// Les moteurs du cache, ceux de cette lecture en tête : loaded, les moteurs que la chaîne a construits
-// (B08-12 : la variante mouvement ou le fusionné de RIFE, pas seulement le modèle tel que livré).
-std::vector<EngineBadge> engine_badges(const std::filesystem::path& cache_dir,
-                                       std::span<const LoadedEngine> loaded);
 
 // L'état du mode Rapide : sa cadence planifiée, à part de la cadence affichée, puis la limite GPU, l'écart de
 // service, la pression et les images perdues.

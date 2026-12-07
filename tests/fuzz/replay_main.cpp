@@ -35,7 +35,6 @@ constexpr std::array kTargets{
     Named{"settings", &kirari::fuzz::settings},
     Named{"play_settings", &kirari::fuzz::play_settings},
     Named{"edid", &kirari::fuzz::edid},
-    Named{"build_log", &kirari::fuzz::build_log},
     Named{"resume", &kirari::fuzz::resume},
     Named{"osd_script", &kirari::fuzz::osd_script},
     Named{"mkv_chapters", &kirari::fuzz::mkv_chapters},
