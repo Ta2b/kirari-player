@@ -112,6 +112,11 @@ TEST_CASE("Verdict : gardé par clé, remplacé, perdu quand le modèle change",
   CHECK(kept->passed);
   REQUIRE(cached_verdict(file, other));
   CHECK(cached_verdict(file, other)->psnr_db == 999.0);
+  // Le module mis à jour sur place (même nom, autre taille) rejoue le verdict, comme le modèle (C1-15).
+  std::ofstream(module, std::ios::app) << " 1.1";
+  CHECK_FALSE(cached_verdict(file, key));
+  REQUIRE(keep_verdict(file, key, {.passed = true, .psnr_db = 48.0}));
+  REQUIRE(cached_verdict(file, key));
   std::ofstream(model, std::ios::app) << " remplacé";
   CHECK_FALSE(cached_verdict(file, key));
   std::filesystem::remove_all(dir);

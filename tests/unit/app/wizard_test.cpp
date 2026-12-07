@@ -80,9 +80,18 @@ TEST_CASE("« Garder les réglages recommandés » : les goûts et le banc saut�
   PlaySettings saved;
   saved.temporal_fix = TemporalFix::Off;
   saved.update_mode = UpdateMode::Never;
+  saved.language_version = LanguageVersion::Dubbed;
+  saved.language_presets = {kirari::media::LanguagePreset{"ita", ""}};
+  saved.autoplay_next = false;
+  saved.skip_button = false;
   const PlaySettings written = wizard_play_settings(wizard, saved);
   CHECK(written.preset == Preset::Auto);
   CHECK(written.temporal_fix == TemporalFix::Off);  // l'écran de l'image sauté : rien d'écrasé
+  // L'écran « Ce que vous regardez » sauté : les langues et la lecture choisies avant restent.
+  CHECK(written.language_version == LanguageVersion::Dubbed);
+  CHECK(written.language_presets == saved.language_presets);
+  CHECK_FALSE(written.autoplay_next);
+  CHECK_FALSE(written.skip_button);
   CHECK(written.update_mode == UpdateMode::Never);
   CHECK(settings_after_bench(wizard, written, std::nullopt, Tier::Normal).preset == Preset::Auto);
 }
