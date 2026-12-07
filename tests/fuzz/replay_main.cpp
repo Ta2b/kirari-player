@@ -24,6 +24,15 @@
 
 #include "fuzz_targets.h"
 
+// Un rapport d'ASan ou d'UBSan finit par exit(1) sans signal : say_current ne nommait pas l'entrée fautive.
+// abort() à la place, que say_current attrape (SIGABRT). Sans sanitizer, ces fonctions ne sont pas lues.
+extern "C" const char* __asan_default_options() {  // NOLINT(bugprone-reserved-identifier)
+  return "abort_on_error=1";
+}
+extern "C" const char* __ubsan_default_options() {  // NOLINT(bugprone-reserved-identifier)
+  return "abort_on_error=1:print_stacktrace=1";
+}
+
 namespace {
 
 using Target = int (*)(const std::uint8_t*, std::size_t);
