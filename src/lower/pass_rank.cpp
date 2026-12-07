@@ -45,15 +45,18 @@ std::optional<std::int64_t> normalized(std::int64_t axis, std::size_t rank) {
 
 // Les nœuds qui remplacent le Gather index ; vide s'il ne s'y prête pas.
 std::vector<Node> gather_slices(Graph& graph, const Node& node) {
-  const Tensor& data = graph.tensors[node.inputs[0]];
+  // Copiés : add_activation et add_ints agrandissent graph.tensors, une référence n'y survivrait pas.
+  const Tensor& source = graph.tensors[node.inputs[0]];
+  const Dims data_dims = source.dims;
+  const DataType data_type = source.type;
   const Value* indices = constant_operand(graph, node, 1);
-  if (data.kind == TensorKind::Constant || indices == nullptr || indices->type != DataType::I64 ||
-      indices->dims.size() > 1 || indices->i.empty() || !data.known)
+  if (source.kind == TensorKind::Constant || indices == nullptr || indices->type != DataType::I64 ||
+      indices->dims.size() > 1 || indices->i.empty() || !source.known)
     return {};
   const auto* attrs = std::get_if<AxisAttrs>(&node.attrs);
-  const auto axis = normalized(attrs != nullptr ? attrs->axis : 0, data.dims.size());
+  const auto axis = normalized(attrs != nullptr ? attrs->axis : 0, data_dims.size());
   if (!axis) return {};
-  const std::int64_t extent = data.dims[static_cast<std::size_t>(*axis)];
+  const std::int64_t extent = data_dims[static_cast<std::size_t>(*axis)];
   std::vector<std::int64_t> picks;
   for (std::int64_t index : indices->i) {
     if (index < -extent || index >= extent) return {};
@@ -73,11 +76,11 @@ std::vector<Node> gather_slices(Graph& graph, const Node& node) {
   std::vector<Node> made;
   std::vector<TensorId> parts;
   for (std::size_t k = 0; k < runs.size(); ++k) {
-    Dims dims = data.dims;
+    Dims dims = data_dims;
     dims[static_cast<std::size_t>(*axis)] = runs[k].second - runs[k].first;
     const std::string tag = node.name + "_run" + std::to_string(k);
     const bool direct = runs.size() == 1 && !scalar;
-    const TensorId part = direct ? out : add_activation(graph, tag, data.type, std::move(dims));
+    const TensorId part = direct ? out : add_activation(graph, tag, data_type, std::move(dims));
     made.push_back(Node{
         .name = tag,
         .op = OpKind::Slice,

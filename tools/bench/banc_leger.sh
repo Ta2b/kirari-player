@@ -78,7 +78,7 @@ play() {  # variante fichier début étiquette secondes [capture]
   [ -n "$shot" ] && extra="--snapshot=$OUT/capture-$shot-$label.ppm --snapshot-at=$((seconds / 2))"
   # shellcheck disable=SC2046,SC2086
   "$Kirari" play "$file" --start="$start" --seconds="$seconds" --fullscreen --mute --no-resume --rife=0 \
-    --profile-dispatches --data-dir="$dir" --stats="$base.tsv" $(options_of "$label") $extra \
+    --debug --profile-dispatches --data-dir="$dir" --stats="$base.tsv" $(options_of "$label") $extra \
     </dev/null >"$base.log" 2>&1 || echo "échec : $tag" >&2
   [ -f "$dir/kirari.log" ] && cp "$dir/kirari.log" "$base.kirari.log"
   if command -v nvidia-smi >/dev/null; then
