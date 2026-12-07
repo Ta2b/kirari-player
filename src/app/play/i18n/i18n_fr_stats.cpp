@@ -51,7 +51,6 @@ constexpr std::array kStatsTexts{
     Entry{"frame {} (σ {}) · render {} · skipped {}{}", "image {} (σ {}) · rendu {} · sautées {}{}"},
     Entry{"frame times {}", "temps par image {}"},
     Entry{"input {}x{} · built in {:.0f} s", "entrée {}x{} · construit en {:.0f} s"},
-    Entry{"no RIFE", "pas de RIFE"},
     Entry{"no upscaling · {}", "sans agrandissement · {}"},
     Entry{"smoothness {}{} fps · missed {}{} · p95 delay {}{}",
           "fluidité {}{} i/s · manquées {}{} · retard p95 {}{}"},
