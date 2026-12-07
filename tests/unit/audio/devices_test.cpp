@@ -36,3 +36,19 @@ TEST_CASE("mark_default_device : sans appareil de ce nom, personne n'est le déf
   // Le HDMI 7.1 en tête de liste n'est pas pris pour le défaut.
   CHECK_FALSE(resolve_device(list, ""));
 }
+
+// S1-08 : l'appareil du menu, par son nom ; le premier des jumeaux ; un nom disparu rend le défaut.
+TEST_CASE("resolve_device : par son nom, sinon le défaut du système", "[audio][devices]") {
+  auto list = devices();
+  mark_default_device(list, "HDMI");
+  const auto usb = resolve_device(list, "USB DAC");
+  REQUIRE(usb);
+  CHECK(usb->id == 2);
+  const auto gone = resolve_device(list, "Casque");
+  REQUIRE(gone);
+  CHECK(gone->id == 1);
+  mark_default_device(list, "");
+  CHECK_FALSE(resolve_device(list, "Casque"));
+  REQUIRE(resolve_device(list, "HDMI"));
+  CHECK(resolve_device(list, "HDMI")->id == 1);
+}
