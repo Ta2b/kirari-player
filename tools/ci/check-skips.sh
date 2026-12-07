@@ -34,6 +34,11 @@ if [ -z "$minimum" ]; then
   exit 1
 fi
 echo "tests joués ou sautés : $total (plancher $minimum)"
+# Le compte de ce lancement, pour serrer le plancher à 95 % du réel (tests-floor.txt) sans fouiller les rapports.
+suggested=$((total * 95 / 100))
+if [ "$minimum" -lt "$suggested" ]; then
+  echo "::notice::plancher de « $job » à $minimum ; 95 % des $total cas de ce lancement : $suggested (tools/ci/tests-floor.txt)"
+fi
 if [ "$total" -lt "$minimum" ]; then
   echo "check-skips : $total cas seulement dans le rapport, moins que le plancher $minimum de « $job »" >&2
   exit 1

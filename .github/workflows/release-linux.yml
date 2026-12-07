@@ -177,7 +177,7 @@ jobs:
         if: ${{ !inputs.sans_tests }}
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" linux-release
       # Les modèles livrés passent la découpe du chemin fusionné (RIFE 4.25, 4.22 lite, DistilDRBA et
-      # son demi-flot, GMFSS Fortuna Union et TemporalFix s1 à s3) : un graphe que la découpe ne reconnaît plus arrête la release au lieu de ralentir l'utilisateur
+      # son demi-flot, GMFSS Fortuna Union, le GMFlow de sa paire et TemporalFix s1 à s3) : un graphe que la découpe ne reconnaît plus arrête la release au lieu de ralentir l'utilisateur
       # (A28-07). Un saut compte comme un échec.
       - name: Découpe des modèles livrés
         if: env.KIRARI_TAG != '' && !inputs.sans_tests
@@ -194,12 +194,13 @@ jobs:
           cmake --preset linux-release -DKIRARI_RIFE_MODEL_DIR="$models" -DKIRARI_DRBA_MODEL_DIR="$models" \
             -DKIRARI_TFIX_MODEL_DIR="$tfix"
           cmake --build --preset linux-release --target kirari_onnx_tests
-          ctest --test-dir build/linux-release -R 'du catalogue se coupent|GMFSS natif : (la paire exportée se lit|le GridNet et les quatre blocs)' \
+          ctest --test-dir build/linux-release \
+            -R 'du catalogue se coupent|GMFSS natif : (la paire exportée se lit|le GridNet et les quatre blocs)|GMFlow natif : le squelette, l.attention' \
             --no-tests=error --output-on-failure \
             --output-junit "$RUNNER_TEMP/models-junit.xml"
           ran="$(grep -c '<testcase' "$RUNNER_TEMP/models-junit.xml" || true)"
           skipped="$(grep -c '<skipped' "$RUNNER_TEMP/models-junit.xml" || true)"
-          [ "$ran" -ge 5 ] && [ "$skipped" -eq 0 ] || { echo "::error::tests de découpe incomplets ($ran sélectionnés, $skipped sautés, au moins 5 attendus)"; exit 1; }
+          [ "$ran" -ge 6 ] && [ "$skipped" -eq 0 ] || { echo "::error::tests de découpe incomplets ($ran sélectionnés, $skipped sautés, au moins 6 attendus)"; exit 1; }
       # Le même lecteur en un seul fichier (tools/release/appimage.sh) : à rendre exécutable et à lancer.
       - name: AppImage
         id: appimage
@@ -209,7 +210,8 @@ jobs:
           # Ce que « publier » retrouve dans la release avant de le signer au manifeste (C51-08).
           echo "sha=$(sha256sum "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       # Le paquet lancé tel que l'utilisateur le recevra (B51-04) : extrait dans un dossier propre, ses bibliothèques
-      # trouvées, le lecteur qui répond puis joue un clip en Vulkan logiciel jusqu'à un instantané, l'AppImage de même.
+      # trouvées (module CUDA compris), le lecteur qui répond puis joue un clip en Vulkan logiciel jusqu'à un instantané,
+      # l'AppImage de même, puis SPAN Performance du paquet sur le moteur Vulkan (64 × 64, environ une minute).
       # Un échec arrête tout avant la release.
       - name: Fumée du paquet
         if: ${{ !inputs.sans_tests }}

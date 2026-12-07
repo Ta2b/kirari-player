@@ -94,6 +94,10 @@ expect 1 "dérogation d'une autre version" "est d'une autre version" "$R/hardwar
 expect 1 "dérogation sans préversion de référence" "n'est pas une préversion" "$R/hardware-waiver.sh" v1.1.0 waiver
 got=0; "$R/hardware-waiver.sh" v1.2.0 waiver >/dev/null 2>&1 || got=$?
 [ "$got" = 3 ] && echo "ok : aucune dérogation pour une autre étiquette" || { echo "ÉCHEC : sans dérogation, code $got au lieu de 3" >&2; fail=1; }
-(cd waiver && echo b > src/core/a.h && git commit -qam core)
+(cd waiver && mkdir -p src/onnx && echo s > src/onnx/split.cpp && git add -A && git commit -qm onnx)
+expect 1 "dérogation refusée, src/onnx a changé" "les tests matériels sont à refaire" "$R/hardware-waiver.sh" v1.0.0 waiver
+(cd waiver && git rm -q src/onnx/split.cpp && echo m > tools/release/fetch-models.sh && git add -A && git commit -qm modeles)
+expect 1 "dérogation refusée, les modèles ont changé" "les tests matériels sont à refaire" "$R/hardware-waiver.sh" v1.0.0 waiver
+(cd waiver && git rm -q tools/release/fetch-models.sh && echo b > src/core/a.h && git commit -qam core)
 expect 1 "dérogation refusée, src/core a changé" "les tests matériels sont à refaire" "$R/hardware-waiver.sh" v1.0.0 waiver
 exit "$fail"

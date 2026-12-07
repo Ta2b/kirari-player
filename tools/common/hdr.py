@@ -56,13 +56,17 @@ def read_ppm16(path, strict16=True):
     while len(fields) < 4:
         while data[i:i + 1].isspace():
             i += 1
+        if i >= len(data):  # b"" n'est pas un blanc : sans cette borne, un en-tête tronqué bouclait sans fin
+            raise ValueError(f"{path} : en-tête PPM tronqué")
         if data[i:i + 1] == b"#":
             while data[i:i + 1] not in (b"\n", b""):
                 i += 1
             continue
         j = i
-        while not data[j:j + 1].isspace():
+        while j < len(data) and not data[j:j + 1].isspace():
             j += 1
+        if j >= len(data):  # le dernier champ doit être suivi d'un blanc avant les pixels
+            raise ValueError(f"{path} : en-tête PPM tronqué")
         fields.append(data[i:j])
         i = j
     i += 1
