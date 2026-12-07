@@ -188,11 +188,21 @@ struct VideoDecoder::State {
     return avcodec_default_get_format(ctx, formats);
   }
 
+  // Seek exact : une image avant la cible que rien ne référence n'est pas décodée, elle serait jetée.
+  // Seulement à plus de kNonRefMarginUs de la cible, où elle ne peut couvrir la cible (une image de cadence
+  // variable peut durer), et jamais sur une piste entrelacée : bwdif et l'IVTC lisent les images voisines.
+  static constexpr std::int64_t kNonRefMarginUs = 1'000'000;
+  bool skips_nonref(const Packet& packet) const {
+    return skip_before && packet.pts_us != kNoPts && packet.pts_us < *skip_before - kNonRefMarginUs &&
+           !opened.interlaced && !opened.inverse_telecine && !deinterlacer.active();
+  }
+
   // avcodec_send_packet, le paquet gardé pour une réouverture tant qu'aucune image n'est sortie.
   int submit(const Packet& packet) {
     const bool keep = !output && replayable && sent.size() < kMaxReplayPackets;
     if (!output && !keep) replayable = false;
     if (keep) sent.push_back(packet);
+    codec->skip_frame = skips_nonref(packet) ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
     const int err = avcodec_send_packet(codec.get(), packet.av.get());
     if (keep && err == AVERROR(EAGAIN)) sent.pop_back();
     if (output && err != AVERROR(EAGAIN)) {

@@ -599,6 +599,28 @@ TEST_CASE("SourceThread : l'audio d'après un seek est rogné là où la lecture
   for (const auto& trim : trims_of(3)) CHECK_FALSE(trim.has_value());  // seek rapide : rien à rogner
 }
 
+// Seek exact loin dans un long GOP à images B : les images non référencées à plus d'une seconde de la cible
+// (les onze premières) ne sont pas décodées (AVDISCARD_NONREF), et l'image livrée et la suivante restent les
+// bonnes. La luma code le numéro jusqu'à l'image 37.
+TEST_CASE("SourceThread : seek exact dans un long GOP à images B, images justes", "[media][source][seek]") {
+  ClipSpec spec = seek_clip();
+  spec.name = "long-gop-b.mkv";
+  spec.frames = 38;
+  spec.gop = 38;
+  spec.b_frames = 2;
+  spec.subtitles.clear();
+  Running source(spec, 2);
+  REQUIRE(source.sink.pop(source.inbox).has_value());
+  REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
+  REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 36 * kFrameUs + 15'000, .exact = true}}));
+  const DecodedFrame first = source.pop_epoch(1);
+  CHECK(first.pts_us == 36 * kFrameUs);
+  CHECK(luma_frame(first) == 36);
+  const DecodedFrame next = source.pop();
+  CHECK(next.pts_us == 37 * kFrameUs);
+  CHECK(luma_frame(next) == 37);
+}
+
 // B15-02 : en cadence variable, la durée du paquet (ici 1 ms) n'est pas celle de l'image. L'image à 1000 ms
 // dure jusqu'à 1083 ms : un seek exact à 1060 ms l'affiche, et non l'image d'après.
 TEST_CASE("SourceThread : seek exact en cadence variable, l'image qui couvre la cible est livrée",

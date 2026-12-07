@@ -1,15 +1,18 @@
 #include "onnx/gmfss_pair_native.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <format>
-#include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "lower/onnx_model.h"
+#include "onnx/gmflow_onnx_view.h"
+#include "onnx/onnx_conv_node.h"
 
 namespace kirari::onnx {
 namespace {
@@ -21,44 +24,63 @@ std::unexpected<Refusal> missing(std::string detail) {
       Refusal{RefusalCode::FieldMissing, "GMFSS natif : paire non reconnue : " + std::move(detail)});
 }
 
-struct Model {
-  std::map<std::string, const ir::Tensor*, std::less<>> constants;
-  std::map<std::string, const ir::Node*, std::less<>> nodes;
+// Une convolution lue : ses poids rangés, et ses nœuds dans le graphe (le FeatureNet passe deux fois).
+struct Read {
+  GmfssGridConv conv;
+  std::vector<const ir::Node*> nodes;
 };
 
-// La convolution 3 × 3 « gmfss.<name> » de pas stride : poids ONNX [cout][cin][3][3] rangés [cout][9][cin],
-// et biais.
-std::expected<GmfssGridConv, Refusal> read_conv(const Model& model, std::string_view name, int stride) {
-  const auto weight = model.constants.find(std::format("gmfss.{}.weight", name));
-  const auto bias = model.constants.find(std::format("gmfss.{}.bias", name));
-  if (weight == model.constants.end() || bias == model.constants.end())
-    return missing(std::format("poids ou biais de {}", name));
-  const std::vector<std::int64_t>& d = weight->second->dims;
+// La convolution 3 × 3 « gmfss.<name> » de pas stride, bord 1 : ses nœuds, chacun aux attributs attendus ;
+// poids ONNX [cout][cin][3][3] rangés [cout][9][cin], et biais.
+std::expected<Read, Refusal> read_conv(const OnnxView& view, std::string_view name, int stride) {
+  const std::string weight_name = std::format("gmfss.{}.weight", name);
+  const std::string bias_name = std::format("gmfss.{}.bias", name);
+  const ir::Tensor* weight = view.constant(weight_name);
+  const ir::Tensor* bias = view.constant(bias_name);
+  if (weight == nullptr || bias == nullptr) return missing(std::format("poids ou biais de {}", name));
+  Read read{.nodes = onnx_convs_of(view, weight_name, bias_name, "Conv")};
+  if (read.nodes.empty()) return missing(std::format("{} : Conv attendue", name));
+  for (const ir::Node* node : read.nodes) {
+    if (const char* why = onnx_conv_problem(*node, 3, stride, 1); why != nullptr)
+      return missing(std::format("{} : {} hors de la 3×3 de pas {} attendue", name, why, stride));
+  }
+  const std::vector<std::int64_t>& d = weight->dims;
   if (d.size() != 4 || d[2] != 3 || d[3] != 3) return missing(std::format("{} : poids 3×3 attendus", name));
-  GmfssGridConv conv{.cin = static_cast<int>(d[1]), .cout = static_cast<int>(d[0]), .stride = stride};
+  GmfssGridConv& conv = read.conv;
+  conv = {.cin = static_cast<int>(d[1]), .cout = static_cast<int>(d[0]), .stride = stride};
   const auto cin = static_cast<std::size_t>(conv.cin);
   const auto cout = static_cast<std::size_t>(conv.cout);
-  const std::vector<float>& from = weight->second->floats;
-  if (from.size() != cin * cout * 9 || bias->second->floats.size() != cout)
+  const std::vector<float>& from = weight->floats;
+  if (from.size() != cin * cout * 9 || bias->floats.size() != cout)
     return missing(std::format("{} : taille des poids ou du biais", name));
   conv.weights.resize(from.size());
   for (std::size_t o = 0; o < cout; ++o)
     for (std::size_t c = 0; c < cin; ++c)
       for (std::size_t t = 0; t < 9; ++t) conv.weights[(o * 9 + t) * cin + c] = from[(o * cin + c) * 9 + t];
-  conv.bias = bias->second->floats;
-  return conv;
+  conv.bias = bias->floats;
+  return read;
 }
 
-// La pente du PReLU exporté dont le Mul s'appelle node : sa constante d'un seul élément.
-std::expected<float, Refusal> read_slope(const Model& model, const std::string& node) {
-  const auto found = model.nodes.find(node);
-  if (found == model.nodes.end() || found->second->op_type != "Mul") return missing("PReLU " + node);
-  for (const std::string& input : found->second->inputs) {
-    const auto constant = model.constants.find(input);
-    if (constant != model.constants.end() && constant->second->floats.size() == 1)
-      return constant->second->floats[0];
+// Les tenseurs qu'écrivent les nœuds d'une convolution.
+std::vector<std::string_view> outputs(const Read& read) {
+  std::vector<std::string_view> out;
+  for (const ir::Node* node : read.nodes) out.emplace_back(node->outputs[0]);
+  return out;
+}
+
+// La pente du PReLU devant chaque nœud de la convolution, la même partout ; chaque PReLU lit un tenseur de
+// from (vide : n'importe lequel).
+std::expected<float, Refusal> slope_before(const OnnxView& view, const Read& read, std::string_view name,
+                                           const std::vector<std::string_view>& from) {
+  std::optional<float> slope;
+  for (const ir::Node* node : read.nodes) {
+    const auto prelu = onnx_prelu(view, node->inputs[0]);
+    if (!prelu || (slope && *slope != prelu->slope) ||
+        (!from.empty() && std::ranges::find(from, prelu->input) == from.end()))
+      return missing(std::format("{} : PReLU attendu devant la convolution, sur le tenseur précédent", name));
+    slope = prelu->slope;
   }
-  return missing("pente de " + node);
+  return *slope;
 }
 
 // Le tenseur nouveau de level, aux canaux de la convolution (rembourrés à 16, ou à 8 pour une petite sortie).
@@ -73,27 +95,31 @@ int padded(int channels) {
 
 // FeatureNet : trois blocs PReLU, convolution de pas 2, PReLU, convolution. Le second PReLU passe en sortie
 // de la première convolution, le premier à la lecture.
-std::expected<GmfssGrid, Refusal> features(const Model& model) {
+std::expected<GmfssGrid, Refusal> features(const OnnxView& view) {
   GmfssGrid grid;
   add_tensor(grid, kGmfssFullLevel, 16);
   constexpr std::array<int, kGmfssFeatureLevels> kChannels{64, 128, 192};
   for (int level = 0; level < kGmfssFeatureLevels; ++level)
     add_tensor(grid, level, kChannels[static_cast<std::size_t>(level)]);
   int from = kGmfssFeatureImage;
+  std::vector<std::string_view> previous;  // l'image : n'importe quel tenseur
   for (int b = 1; b <= kGmfssFeatureLevels; ++b) {
-    auto s0 = read_slope(model, std::format("/feat_ext/block{0}/block{0}.0/Mul", b));
-    auto s2 = read_slope(model, std::format("/feat_ext/block{0}/block{0}.2/Mul", b));
-    auto first = read_conv(model, std::format("feat_ext.block{}.1", b), 2);
-    auto second = read_conv(model, std::format("feat_ext.block{}.3", b), 1);
-    if (!s0) return std::unexpected(std::move(s0.error()));
-    if (!s2) return std::unexpected(std::move(s2.error()));
+    const std::string name1 = std::format("feat_ext.block{}.1", b);
+    const std::string name3 = std::format("feat_ext.block{}.3", b);
+    auto first = read_conv(view, name1, 2);
     if (!first) return std::unexpected(std::move(first.error()));
+    auto second = read_conv(view, name3, 1);
     if (!second) return std::unexpected(std::move(second.error()));
-    first->in_slope = *s0;
-    first->out_slope = *s2;
-    const int temp = add_tensor(grid, b - 1, padded(first->cout));
-    grid.steps.push_back({.conv = std::move(*first), .from = from, .to = temp});
-    grid.steps.push_back({.conv = std::move(*second), .from = temp, .to = b});
+    auto s0 = slope_before(view, *first, name1, previous);
+    if (!s0) return std::unexpected(std::move(s0.error()));
+    auto s2 = slope_before(view, *second, name3, outputs(*first));
+    if (!s2) return std::unexpected(std::move(s2.error()));
+    previous = outputs(*second);
+    first->conv.in_slope = *s0;
+    first->conv.out_slope = *s2;
+    const int temp = add_tensor(grid, b - 1, padded(first->conv.cout));
+    grid.steps.push_back({.conv = std::move(first->conv), .from = from, .to = temp});
+    grid.steps.push_back({.conv = std::move(second->conv), .from = temp, .to = b});
     from = b;
   }
   return grid;
@@ -101,31 +127,41 @@ std::expected<GmfssGrid, Refusal> features(const Model& model) {
 
 // MetricNet : metric_in, trois résiduels (PReLU, convolution, plus l'entrée du bloc), PReLU et metric_out. La
 // queue tanh × 10 est celle du noyau qui écrit la métrique dans les mouvements.
-std::expected<GmfssGrid, Refusal> metric(const Model& model) {
+std::expected<GmfssGrid, Refusal> metric(const OnnxView& view) {
   GmfssGrid grid;
   add_tensor(grid, 0, 16);
   const int out = add_tensor(grid, 0, 8);
-  auto head = read_conv(model, "metricnet.metric_in", 1);
+  auto head = read_conv(view, "metricnet.metric_in", 1);
   if (!head) return std::unexpected(std::move(head.error()));
-  int from = add_tensor(grid, 0, padded(head->cout));
-  grid.steps.push_back({.conv = std::move(*head), .from = kGmfssMetricInput, .to = from});
+  int from = add_tensor(grid, 0, padded(head->conv.cout));
+  std::vector<std::string_view> previous = outputs(*head);
+  grid.steps.push_back({.conv = std::move(head->conv), .from = kGmfssMetricInput, .to = from});
   for (int i = 1; i <= 3; ++i) {
-    auto slope = read_slope(model, std::format("/metricnet/metric_net{0}/metric_net{0}.0/Mul", i));
-    auto conv = read_conv(model, std::format("metricnet.metric_net{}.1", i), 1);
-    if (!slope) return std::unexpected(std::move(slope.error()));
+    const std::string name = std::format("metricnet.metric_net{}.1", i);
+    auto conv = read_conv(view, name, 1);
     if (!conv) return std::unexpected(std::move(conv.error()));
-    conv->in_slope = *slope;
-    const int to = add_tensor(grid, 0, padded(conv->cout));
-    grid.steps.push_back({.conv = std::move(*conv), .from = from, .skip = from, .to = to});
+    auto slope = slope_before(view, *conv, name, previous);
+    if (!slope) return std::unexpected(std::move(slope.error()));
+    // Le résiduel : chaque sortie de la convolution s'ajoute au tenseur que son PReLU lisait.
+    std::vector<std::string_view> sums;
+    for (const ir::Node* node : conv->nodes) {
+      const ir::Node* sum = onnx_sum_of(view, node->outputs[0], onnx_prelu(view, node->inputs[0])->input);
+      if (sum == nullptr) return missing(name + " : somme avec l'entrée du bloc attendue");
+      sums.emplace_back(sum->outputs[0]);
+    }
+    previous = std::move(sums);
+    conv->conv.in_slope = *slope;
+    const int to = add_tensor(grid, 0, padded(conv->conv.cout));
+    grid.steps.push_back({.conv = std::move(conv->conv), .from = from, .skip = from, .to = to});
     from = to;
   }
-  auto slope = read_slope(model, "/metricnet/metric_out/metric_out.0/Mul");
-  auto last = read_conv(model, "metricnet.metric_out.1", 1);
-  if (!slope) return std::unexpected(std::move(slope.error()));
+  auto last = read_conv(view, "metricnet.metric_out.1", 1);
   if (!last) return std::unexpected(std::move(last.error()));
-  if (last->cout != 2) return missing("metric_out : deux sorties attendues");
-  last->in_slope = *slope;
-  grid.steps.push_back({.conv = std::move(*last), .from = from, .to = out});
+  auto slope = slope_before(view, *last, "metricnet.metric_out.1", previous);
+  if (!slope) return std::unexpected(std::move(slope.error()));
+  if (last->conv.cout != 2) return missing("metric_out : deux sorties attendues");
+  last->conv.in_slope = *slope;
+  grid.steps.push_back({.conv = std::move(last->conv), .from = from, .to = out});
   return grid;
 }
 
@@ -194,19 +230,10 @@ std::expected<void, Refusal> check_net(const GmfssGrid& grid, std::string_view w
 std::expected<GmfssPairNets, Refusal> gmfss_pair_nets(std::span<const std::byte> pair) {
   auto parsed = ir::read_onnx(pair);
   if (!parsed) return std::unexpected(Refusal{RefusalCode::ModelUnreadable, parsed.error().detail});
-  Model model;
-  for (const ir::Tensor& tensor : parsed->graph.initializers) model.constants.emplace(tensor.name, &tensor);
-  for (const ir::Node& node : parsed->graph.nodes) {
-    model.nodes.emplace(node.name, &node);
-    if (node.op_type != "Constant" || node.outputs.size() != 1) continue;
-    for (const ir::Attribute& attribute : node.attributes) {
-      if (attribute.name == "value" && attribute.tensors.size() == 1)
-        model.constants.emplace(node.outputs[0], attribute.tensors.data());
-    }
-  }
-  auto feature_net = features(model);
+  const OnnxView view(*parsed);
+  auto feature_net = features(view);
   if (!feature_net) return std::unexpected(std::move(feature_net.error()));
-  auto metric_net = metric(model);
+  auto metric_net = metric(view);
   if (!metric_net) return std::unexpected(std::move(metric_net.error()));
   GmfssPairNets nets{.features = std::move(*feature_net), .metric = std::move(*metric_net)};
   if (auto ok = gmfss_pair_check(nets); !ok) return std::unexpected(std::move(ok.error()));

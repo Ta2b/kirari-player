@@ -28,16 +28,19 @@ constexpr std::string_view kPackageExtension = ".span8";
 constexpr std::string_view kOnnxExtension = ".onnx";
 constexpr std::string_view kInt8Infix = "-int8-";
 
+// Le chiffre des paquets natifs est la révision du rangement des poids (gpu/span_fp8/onnx_weights.cpp) : la
+// clé du cache n'est sinon que le SHA de l'ONNX. Un rangement changé monte ce chiffre, et l'ancien paquet
+// n'est plus relu. L'INT8 est une copie de l'ONNX, sans rangement.
 constexpr std::string_view infix(SpanVariantKind kind) {
   switch (kind) {
     case SpanVariantKind::Fp32Native:
-      return "-fp32n-";
+      return "-fp32n2-";
     case SpanVariantKind::Int8:
       return kInt8Infix;
     case SpanVariantKind::Fp16Native:
       break;
   }
-  return "-fp16c-";
+  return "-fp16c2-";
 }
 
 constexpr std::string_view extension(SpanVariantKind kind) {
