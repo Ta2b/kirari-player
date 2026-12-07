@@ -196,8 +196,20 @@ BenchReading worse(const BenchReading& x, const BenchReading& y) {
 // Un essai de l'exploration tient-il ? Un essai qui n'a rien rendu (modèle introuvable, refus) se dit dans
 // les notes du rapport : sans cela la recherche s'arrête en silence et l'Auto garde la chaîne du niveau sans
 // que rien ne l'explique (A18-18).
-bool explore_held(const Trial& trial, std::vector<std::string>& notes) {
+// Un essai joué sur un autre moteur que le premier (un verdict qui renvoie la chaîne de CUDA sur Vulkan) ne
+// compte pas : le résultat ne vaut que pour le moteur du premier essai (C07-06). Un essai sans lecture laisse
+// sa raison dans notes.
+void keep_engine(Trial& trial, const std::string& engine, std::vector<std::string>& notes) {
+  if (trial.reading && trial.reading->engine != engine) {
+    log_channel("app")->warn("essai joué sur {} au lieu de {} : écarté", trial.reading->engine, engine);
+    trial.reading.reset();
+    trial.why = i18n::tr("A test ran on another engine than the first one: it is not counted.");
+  }
   if (!trial.reading && !trial.why.empty()) notes.push_back(trial.why);
+}
+
+bool explore_held(Trial& trial, const std::string& engine, std::vector<std::string>& notes) {
+  keep_engine(trial, engine, notes);
   return trial.reading && holds(judged_run(*trial.reading));
 }
 
@@ -331,7 +343,7 @@ std::expected<BenchOutcome, Refusal> run_bench(const BenchPlan& plan, const std:
       log->warn("{}", outcome.notes.back());
       break;
     }
-    if (!trial.reading) outcome.notes.push_back(trial.why);
+    keep_engine(trial, outcome.result.engine, outcome.notes);
     outcome.runs.push_back(trial.reading ? judged_run(*trial.reading)
                                          : BenchRun{.level = current});  // vide : ne tient pas
     readings.push_back(trial.reading);
@@ -368,7 +380,7 @@ std::expected<BenchOutcome, Refusal> run_bench(const BenchPlan& plan, const std:
           cancelled = true;
           return false;
         }
-        return explore_held(trial, outcome.notes);
+        return explore_held(trial, outcome.result.engine, outcome.notes);
       };
       int height = base->work_height;
       while (const auto next = next_work_height(height, kExplorationSourceHeight)) {
