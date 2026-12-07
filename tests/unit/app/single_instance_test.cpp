@@ -93,6 +93,29 @@ TEST_CASE("Instance unique : un message de plus de 64 fichiers garde tous ses ch
   SDL_Quit();
 }
 
+TEST_CASE(
+    "Instance unique : deux messages de 40 fichiers reçus avant la lecture de la file gardent leurs chemins",
+    "[app][instance]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  std::vector<std::string> files;
+  // Des noms assez longs pour sortir du petit tampon de std::string : un texte libéré se verrait.
+  for (int i = 0; i < 80; ++i)
+    files.push_back(
+        std::format("/saison{}/episode-{:03}-avec-un-nom-assez-long-pour-le-tas.mkv", 1 + i / 40, i));
+  REQUIRE(push_forwarded_files(std::vector(files.begin(), files.begin() + 40), {}));
+  REQUIRE(push_forwarded_files(std::vector(files.begin() + 40, files.end()), {}));
+  SDL_Event event{};
+  int read = 0;
+  while (SDL_PollEvent(&event)) {
+    if (event.type != SDL_EVENT_DROP_FILE) continue;
+    CHECK(std::string_view(event.drop.data) == files[static_cast<std::size_t>(read)]);
+    ++read;
+  }
+  CHECK(read == 80);
+  SDL_Quit();
+}
+
 TEST_CASE("Instance unique : deux lancements simultanés, un seul prend la place (A19-13)",
           "[app][instance]") {
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));

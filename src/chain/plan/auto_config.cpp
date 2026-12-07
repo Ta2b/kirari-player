@@ -172,6 +172,9 @@ void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const co
         source.height > 0 ? std::min(height, std::max(source.height, kWorkHeights.front())) : height;
   }
   out.model = cal.span_model;
+  // Le tracé naturel vaut aussi ici : la variante d'AnimeJaNai tel qu'entraîné a le même coût que la
+  // Sharp1 mesurée.
+  if (out.natural_lines) out.model = std::string(natural_variant(out.model));
   out.span_precision = PrecisionTier::Balanced;
   out.motion_engine = MotionEngine::Rife;
   // Une ancienne calibration peut nommer 4.26 ou 4.25 lite : le plus proche du menu.

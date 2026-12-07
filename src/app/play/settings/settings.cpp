@@ -447,7 +447,10 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
     s.model = wanted.model;
     s.restore_lines = wanted.restore_lines;
   }
-  if (rife_loaded || wanted.rife_factor < 2) {
+  // Sans moteur chargé (accueil, préparation, source sans interpolation), un multiplicateur qui passe d'une
+  // valeur ≥ 2 à une autre n'a rien à recharger : l'ouverture suivante le lira. De < 2 à ≥ 2, change_between
+  // annonce le chargement.
+  if (rife_loaded || wanted.rife_factor < 2 || running.rife_factor >= 2) {
     s.rife_factor = wanted.rife_factor;
     s.rife_factor_den = wanted.rife_factor_den;
   }
