@@ -97,6 +97,10 @@ TEST_CASE("la résolution de travail suit l'image dans l'écran, arrondie vers l
   screen.display_width = 2560;
   const core::SourceInfo dvd{.width = 1440, .height = 1080, .fps = 23.976};
   CHECK(apply_preset(with(Preset::Auto), screen, dvd).work_height == 720);
+  // Écran 4:3 1920 × 1440 : l'image 16:9 n'en prend que 1080 lignes, donc 540p, et non 1440 / 2 = 720p.
+  Machine square{Tier::Normal, 1440, 60.0};
+  square.display_width = 1920;
+  CHECK(apply_preset(with(Preset::Auto), square, k1080p24).work_height == 540);
 }
 
 TEST_CASE("Qualité et Ultra gardent la source 1080p sur tout écran, avec le SPAN b8f64 (A49-01, A49-02)",
@@ -181,6 +185,16 @@ TEST_CASE("le niveau Normal vise la moitié de l'écran", "[auto_config]") {
   CHECK(applied(Preset::Fast, Tier::Normal, 1440, 144.0).span_precision == PrecisionTier::Balanced);
 }
 
+TEST_CASE("Rapide travaille un palier sous Normal, et chaque tranche a son plafond de ×k", "[auto_config]") {
+  // Écran 1080p : Normal à 540p (la moitié), Rapide un palier dessous (kWorkOffset).
+  CHECK(applied(Preset::Auto, Tier::Normal, 1080, 60.0).work_height == 540);
+  CHECK(applied(Preset::Auto, Tier::Fast, 1080, 60.0).work_height == 480);
+  // 165 Hz sur 23,976 i/s demande ×6 : Rapide s'arrête à ×2, Normal à ×3, Qualité et Ultra à ×4.
+  CHECK(applied(Preset::Auto, Tier::Fast, 1080, 165.0).rife_factor == 2);
+  CHECK(applied(Preset::Auto, Tier::Normal, 1080, 165.0).rife_factor == 3);
+  CHECK(applied(Preset::Auto, Tier::Ultra, 1080, 165.0).rife_factor == 4);
+}
+
 TEST_CASE("le multiplicateur suit l'écran, une source rapide n'est pas interpolée", "[auto_config]") {
   const PlaySettings s = applied(Preset::Auto, Tier::Quality, 2160, 165.0);  // 165 / 23,976 = 6, plafond 4
   CHECK(s.rife_auto);
@@ -201,6 +215,33 @@ TEST_CASE("Économe ne réduit ni n'agrandit ni n'interpole", "[auto_config]") {
   CHECK(work_size(3840, 2160, s.work_height) == WorkSize{3840, 2160});
   CHECK(s.rife_factor == 0);
   CHECK_FALSE(s.rife_auto);
+}
+
+TEST_CASE("un préréglage pose la réduction, les poses et le multiplicateur entier", "[auto_config]") {
+  PlaySettings s = with(Preset::Normal);
+  s.downscale = Downscale::Bilinear;
+  s.keep_poses = false;
+  s.rife_factor_den = 2;
+  s.span_order = SpanOrder::After;
+  s.restore_lines = false;
+  const ChainSettings out = apply_preset(s, Machine{Tier::Normal, 1080, 60.0}, k1080p24);
+  CHECK(out.downscale == Downscale::Hermite);
+  CHECK(out.keep_poses);
+  CHECK(out.rife_factor_den == 1);
+  CHECK(out.span_order == SpanOrder::Auto);
+  CHECK(out.restore_lines);
+}
+
+TEST_CASE("une carte estimée Économe que la calibration a vue tenir SPAN joue comme Rapide",
+          "[auto_config]") {
+  const Machine machine{.tier = Tier::Economy,
+                        .display_height = 1080,
+                        .display_hz = 60.0,
+                        .calibrated = CalibratedChain{.span = true, .rife = true, .height = 540}};
+  const ChainSettings s = apply_preset(with(Preset::Auto), machine, k1080p24);
+  CHECK(s.upscale);
+  CHECK(s.rife_auto);
+  CHECK(s.rife_factor >= 2);  // Économe n'interpolerait pas
 }
 
 TEST_CASE("un préréglage fixe la tranche quelle que soit la machine", "[auto_config]") {
@@ -282,7 +323,28 @@ TEST_CASE("un réglage de chaîne fait à la main se voit, pas un réglage de le
         +[](kirari::app::play::PlaySettings& s) { s.pan_lock = !s.pan_lock; },
         +[](kirari::app::play::PlaySettings& s) { s.pair_scale = !s.pair_scale; },
         +[](kirari::app::play::PlaySettings& s) { s.strong_middle = !s.strong_middle; },
-        +[](kirari::app::play::PlaySettings& s) { s.auto_cap = s.auto_cap == 60 ? 120 : 60; }}) {
+        +[](kirari::app::play::PlaySettings& s) { s.auto_cap = s.auto_cap == 60 ? 120 : 60; },
+        +[](kirari::app::play::PlaySettings& s) { s.motion_720p = !s.motion_720p; },
+        +[](kirari::app::play::PlaySettings& s) { s.rife_model = s.rife_model + "x"; },
+        +[](kirari::app::play::PlaySettings& s) {
+          s.span_precision =
+              s.span_precision == PrecisionTier::Quality ? PrecisionTier::Balanced : PrecisionTier::Quality;
+        },
+        +[](kirari::app::play::PlaySettings& s) {
+          s.motion_engine = s.motion_engine == MotionEngine::Gmfss ? MotionEngine::Rife : MotionEngine::Gmfss;
+        },
+        +[](kirari::app::play::PlaySettings& s) { s.model = s.model + "x"; },
+        +[](kirari::app::play::PlaySettings& s) {
+          s.downscale = s.downscale == Downscale::Area ? Downscale::Hermite : Downscale::Area;
+        },
+        +[](kirari::app::play::PlaySettings& s) {
+          s.span_order = s.span_order == SpanOrder::After ? SpanOrder::Before : SpanOrder::After;
+        },
+        +[](kirari::app::play::PlaySettings& s) { s.upscale = !s.upscale; },
+        +[](kirari::app::play::PlaySettings& s) { s.rife_auto = !s.rife_auto; },
+        +[](kirari::app::play::PlaySettings& s) { s.rife_factor = s.rife_factor + 1; },
+        +[](kirari::app::play::PlaySettings& s) { s.rife_factor_den = s.rife_factor_den + 1; },
+        +[](kirari::app::play::PlaySettings& s) { s.restore_lines = !s.restore_lines; }}) {
     moved = base;
     change(moved);
     CHECK(kirari::app::play::preset_chain_differs(base, moved));
