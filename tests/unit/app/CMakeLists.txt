@@ -36,8 +36,8 @@ add_test(NAME "e2e: lecture de bout en bout et scénarios de recette" COMMAND ki
 set_tests_properties("e2e: lecture de bout en bout et scénarios de recette" PROPERTIES TIMEOUT 400 RUN_SERIAL TRUE)
 
 
-# L'anneau CUDA vers Vulkan et la dérivation du SPAN FP8 sur la vraie carte, cachés dans leur binaire (B40-02) :
-# `ctest -L nvidia` (voir tests/CMakeLists.txt). Sans backend TensorRT construit, il n'y a rien à lancer.
+# L'anneau CUDA vers Vulkan sur la vraie carte, caché dans son binaire (B40-02) : `ctest -L nvidia` (voir
+# tests/CMakeLists.txt). Sans backend CUDA construit, il n'y a rien à lancer.
 if(TARGET kirari_backend_cuda)
-  kirari_add_hardware_tests(kirari_app_tests nvidia 1800 ring_interop span_compat span_prepare span_prepare_reject)
+  kirari_add_hardware_tests(kirari_app_tests nvidia 1800 ring_interop)
 endif()

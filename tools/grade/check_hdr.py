@@ -176,7 +176,11 @@ def check(args):
             if args.ref:
                 ref_path = reference_path(args.ref, name, path)  # une seule image de référence pour la suite
                 ref = read_ppm16(ref_path) if os.path.exists(ref_path) else None
-            frames.append(frame_checks(read_ppm16(path), ref, args))
+            frame = frame_checks(read_ppm16(path), ref, args)
+            if args.ref:
+                # Sans sa référence, ΔE, teinte et peau ne se mesurent pas : le plan ne passe pas pour autant.
+                frame["ok_ref"] = ref is not None
+            frames.append(frame)
         apls = [f["apl"] for f in frames]
         row = {k: worst(k, [f[k] for f in frames]) for k in frames[0] if not k.startswith("ok_")}
         row.update({k: all(f[k] for f in frames) for k in frames[0] if k.startswith("ok_")})
@@ -232,7 +236,7 @@ def self_test():
                     os.remove(os.path.join(d, f))
             for i, frame in enumerate(cand):
                 write_ppm16(os.path.join(cdir, f"plan-{i + 1:03d}.pq.ppm"), frame)
-            write_ppm16(os.path.join(rdir, "plan.pq.ppm"), ref)
+            write_ppm16(os.path.join(rdir, kw.get("ref_name", "plan") + ".pq.ppm"), ref)
             ns = argparse.Namespace(candidates=cdir, ref=rdir, k=1.0, peak=kw.get("peak", 1000.0),
                                     max_fall=kw.get("max_fall", 400.0), static="plan", json=True, cvvdp=False)
             saved = sys.stdout
@@ -253,6 +257,8 @@ def self_test():
         bright = linear_to_pq(base * 1.6 / 10000.0)
         if run([ref, bright, ref, ref]) != 1:
             failures.append("image d'erreur à une coupe : doit manquer")
+        if run([ref] * 4, ref_name="autre") != 1:
+            failures.append("référence absente : doit manquer")
     for f in failures:
         print("échec :", f)
     print("check_hdr.py : " + ("ok" if not failures else f"{len(failures)} échecs"))

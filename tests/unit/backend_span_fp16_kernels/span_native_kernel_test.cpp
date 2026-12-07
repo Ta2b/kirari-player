@@ -1,7 +1,8 @@
 // Les noyaux du SPAN FP16 natif (nets/span/net.h) : 1 Mio de canari 0xA5 après la zone de travail et après
 // la sortie reste intact et la sortie est finie, to_pixel écrit l'anneau au bit près de write_rgba16 et suit
 // DepthToSpace. Paquet synthétique (tests/support/span_fp8_synthetic.h). Puis la parité du réseau entier
-// contre la référence FP16 sur des poids aléatoires fixes. Sans GPU sm 8.9 : SKIP.
+// contre la référence FP16 sur des poids aléatoires fixes. Sans GPU où le lecteur active ce SPAN
+// (sm 7.5, 8.6, 8.7, 8.9 et 12.0) : SKIP.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -30,11 +31,14 @@ namespace {
 constexpr std::size_t kCanary = std::size_t{1} << 20;
 constexpr unsigned char kMark = 0xA5;
 
-bool has_sm89() {
+// Vrai si le premier GPU est une carte où le lecteur active le SPAN FP16 natif
+// (SpanFp8Net::supported_fp16_device).
+bool native_fp16_device() {
   int count = 0;
   if (cudaGetDeviceCount(&count) != cudaSuccess || count == 0) return false;
   cudaDeviceProp props{};
-  return cudaGetDeviceProperties(&props, 0) == cudaSuccess && props.major == 8 && props.minor == 9;
+  return cudaGetDeviceProperties(&props, 0) == cudaSuccess &&
+         SpanFp8Net::supported_fp16_device(props.major, props.minor);
 }
 
 SpanFp8Weights view(const span_fp8::Package& package) {
@@ -122,7 +126,7 @@ void vary_pixel(span_fp8::Package& package) {
 
 TEST_CASE("SPAN FP16 natif : rien n'est lu ni écrit au-delà de la zone de travail et de la sortie",
           "[cuda][span_native]") {
-  if (!has_sm89()) SKIP("pas de GPU sm 8.9");
+  if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
   const auto [height, width] =
       GENERATE(std::pair{540, 960}, std::pair{480, 854}, std::pair{900, 1600}, std::pair{1088, 1920});
   INFO(width << "x" << height);
@@ -163,7 +167,7 @@ TEST_CASE("SPAN FP16 natif : rien n'est lu ni écrit au-delà de la zone de trav
 }
 
 TEST_CASE("l'épilogue de to_pixel écrit l'anneau au bit près de write_rgba16", "[cuda][span_native]") {
-  if (!has_sm89()) SKIP("pas de GPU sm 8.9");
+  if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
   const auto [height, width] = GENERATE(std::pair{540, 960}, std::pair{480, 854});
   // Surface entière, ou plus petite que la sortie (emplacement rogné : rien au-delà n'est écrit).
   const int trim = GENERATE(0, 6);
@@ -224,7 +228,7 @@ TEST_CASE("l'épilogue de to_pixel écrit l'anneau au bit près de write_rgba16"
 }
 
 TEST_CASE("la sortie FP16 de to_pixel suit DepthToSpace (CRD)", "[cuda][span_native]") {
-  if (!has_sm89()) SKIP("pas de GPU sm 8.9");
+  if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
   // Une seule image : l'ordre des pixels de sortie est celui du DepthToSpace du modèle.
   constexpr int kHeight = 64, kWidth = 96;
   span_fp8::Package package =

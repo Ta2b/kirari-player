@@ -52,7 +52,7 @@ constexpr std::int64_t kMiB = std::int64_t{1} << 20;
 }  // namespace
 
 TEST_CASE("Activations partagées : la zone grandit, l'ancienne est rendue et la génération change (B01-09)",
-          "[backend_cuda]") {
+          "[backend_cuda][sans_gpu]") {
   FakePool pool{.ceiling = 8 << 20};
   {
     SharedActivations zone;
@@ -74,7 +74,7 @@ TEST_CASE("Activations partagées : la zone grandit, l'ancienne est rendue et la
 }
 
 TEST_CASE("Activations partagées : un refus d'agrandir garde la zone des moteurs déjà posés (B01-01)",
-          "[backend_cuda]") {
+          "[backend_cuda][sans_gpu]") {
   FakePool pool{.ceiling = 5 << 19};  // 2,5 Mo : assez pour 2 Mo, pas pour 1 + 2 ni pour 4
   SharedActivations zone;
   pool.attach(zone);
@@ -92,7 +92,7 @@ TEST_CASE("Activations partagées : un refus d'agrandir garde la zone des moteur
   CHECK(zone.generation() != generation);  // nouvelle adresse : les moteurs se reposent dessus
 }
 
-TEST_CASE("Activations partagées : sans mémoire du tout, refus et zone vide", "[backend_cuda]") {
+TEST_CASE("Activations partagées : sans mémoire du tout, refus et zone vide", "[backend_cuda][sans_gpu]") {
   FakePool pool{.ceiling = 0};
   SharedActivations zone;
   pool.attach(zone);
@@ -105,7 +105,7 @@ TEST_CASE("Activations partagées : sans mémoire du tout, refus et zone vide", 
 
 TEST_CASE(
     "Activations partagées : l'encodage gardé tient tant qu'aucun moteur n'écrit au-dessus de lui (C03-01)",
-    "[backend_cuda]") {
+    "[backend_cuda][sans_gpu]") {
   SharedActivations zone;
   int rife = 0, span = 0, drba = 0;  // des adresses qui nomment les moteurs
   zone.used(&span, 40 * kMiB);       // SPAN sur la même zone : ses activations
@@ -134,7 +134,7 @@ TEST_CASE(
 }
 
 TEST_CASE("Activations partagées : deux moteurs fusionnés, deux régions, deux encodages gardés",
-          "[backend_cuda]") {
+          "[backend_cuda][sans_gpu]") {
   SharedActivations zone;
   int full = 0, half = 0, span = 0;
   zone.used(&span, 40 * kMiB);
@@ -165,7 +165,7 @@ TEST_CASE("Activations partagées : deux moteurs fusionnés, deux régions, deux
 }
 
 TEST_CASE("Voies de calcul : deux voies à partir de 7,5 Gio de mémoire et 5 Gio libres (C01-09)",
-          "[backend_cuda]") {
+          "[backend_cuda][sans_gpu]") {
   constexpr std::size_t kGiB = std::size_t{1} << 30;
   constexpr int lanes = static_cast<int>(gpu::kLanes);
   REQUIRE(lanes > 1);
@@ -178,7 +178,7 @@ TEST_CASE("Voies de calcul : deux voies à partir de 7,5 Gio de mémoire et 5 Gi
 }
 
 TEST_CASE("Envois depuis l'hôte : disposition des plans, tailles impaires comprises (B01-09)",
-          "[backend_cuda]") {
+          "[backend_cuda][sans_gpu]") {
   constexpr int w = 1919;
   constexpr int h = 1079;
   constexpr std::size_t cw = 960;
