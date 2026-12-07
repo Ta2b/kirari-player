@@ -63,21 +63,22 @@ constexpr std::array kImageTabs{
         "Redessine la vidéo au double de sa taille : des traits plus nets et moins de flou sur un grand "
         "écran. Du plus léger au plus fin ; c'est l'étape la plus lourde, choisissez d'abord un moteur ou "
         "une variante plus légère si la vidéo saccade."},
-    Entry{
-        "Shaders without a network: runs on any graphics card, even integrated. Quality impact: modest gain "
-        "over plain scaling.",
-        "Des shaders sans réseau : tourne sur toute carte graphique, même intégrée. Impact sur la qualité :"
-        " gain modeste face à un simple agrandissement."},
+    Entry{"Small networks written as shaders: runs on any graphics card, even integrated. Quality impact: "
+          "modest gain over plain scaling.",
+          "De petits réseaux écrits en shaders : tourne sur toute carte graphique, même intégrée. Impact "
+          "sur la qualité : gain modeste face à un simple agrandissement."},
     Entry{"A light network for small graphics cards and integrated GPUs.",
           "Un réseau léger pour les petites cartes graphiques et les GPU intégrés."},
     Entry{"SPAN trained on anime: the finest lines, for dedicated graphics cards.",
           "SPAN entraîné sur l'anime : les traits les plus fins, pour les cartes graphiques dédiées."},
+    Entry{"HQ", "HQ"},
     Entry{"Small networks: the lightest.", "Petits réseaux : le plus léger."},
     Entry{"Larger networks: cleaner lines, about four times the cost.",
           "Réseaux plus grands : des traits plus propres, pour environ quatre fois le coût."},
     Entry{"16 channels: about four times less work, for the weakest integrated GPUs.",
           "16 canaux : environ quatre fois moins de calcul, pour les GPU intégrés les plus faibles."},
     Entry{"32 channels: finer detail. Recommended.", "32 canaux : des détails plus fins. Recommandé."},
+    Entry{"Balanced", "Équilibré"},
     Entry{"Firm, clean lines; keeps up on most dedicated cards.",
           "Des traits fermes et propres ; suit sur la plupart des cartes dédiées."},
     Entry{"Finer detail, for strong graphics cards.",
@@ -87,10 +88,8 @@ constexpr std::array kImageTabs{
     Entry{"Sharper", "Plus net"},
     Entry{"How AnimeJaNai draws lines.", "La façon dont AnimeJaNai dessine les traits."},
     Entry{"AnimeJaNai as trained: natural lines.", "AnimeJaNai tel qu'entraîné : des traits naturels."},
-    Entry{"Crisper lines, a little harsher; a matter of taste. Its engine is prepared once the first time, "
-          "which takes a few minutes.",
-          "Des traits plus nets, un peu plus durs ; affaire de goût. Son moteur se prépare une fois, la "
-          "première fois, ce qui prend quelques minutes."},
+    Entry{"Crisper lines, a little harsher; a matter of taste.",
+          "Des traits plus nets, un peu plus durs ; affaire de goût."},
     Entry{"Greyed out: the video is already HDR, it is shown without the anime grade.",
           "Grisé : la vidéo est déjà en HDR, elle s'affiche sans le grade anime."},
     Entry{"Auto", "Auto"},
@@ -248,10 +247,10 @@ constexpr std::array kImageTabs{
         "deux fois l'agrandissement). Seulement pour une carte RTX haut de gamme avec peu "
         "d'interpolation."},
     Entry{"temporal stabilization turns off", "la stabilisation temporelle s'arrête"},
-    Entry{"temporal stabilization loads (built the first time for this size)",
-          "la stabilisation temporelle se charge (construite la première fois pour cette taille)"},
-    Entry{"temporal stabilization changes size (built the first time for this size)",
-          "la stabilisation temporelle change de taille (construite la première fois pour cette taille)"},
+    Entry{"temporal stabilization loads (prepared the first time for this size)",
+          "la stabilisation temporelle se charge (préparée la première fois pour cette taille)"},
+    Entry{"temporal stabilization changes size (prepared the first time for this size)",
+          "la stabilisation temporelle change de taille (préparée la première fois pour cette taille)"},
     Entry{"Working resolution", "Résolution de travail"},
     Entry{"the upscaler changes to Anime4K", "l'agrandissement passe à Anime4K"},
 };
