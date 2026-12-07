@@ -59,7 +59,8 @@ struct FakeMlp {
   bool concat_swapped = false;
   bool residual_swapped = false;
   bool hidden_read_elsewhere = false;
-  bool quarter_weights_differ = false;
+  bool quarter_weights_differ = false;  // le quart lit d'autres valeurs que le huitième
+  bool quarter_weights_copied = false;  // le quart lit une copie, sous un autre nom, des mêmes valeurs
   bool bias_after_mlp = false;
   bool w2_transposed = false;
   bool no_quarter = false;
@@ -111,8 +112,9 @@ void layer_weights(Builder& b, const FakeMlp& f, int layer) {
   b.init(std::format("onnx::MatMul_{}1", layer),
          f.w2_transposed ? std::vector<std::int64_t>{kC, f.hidden} : std::vector<std::int64_t>{f.hidden, kC},
          w2);
-  b.init(std::format("onnx::MatMul_{}9", layer), {std::int64_t{2} * kC, f.hidden},
-         w1);  // une copie, autre nom
+  std::vector<float> other = w1;
+  if (f.quarter_weights_differ) other[7] += 0.25F;
+  b.init(std::format("onnx::MatMul_{}9", layer), {std::int64_t{2} * kC, f.hidden}, other);
   const std::string module = std::format("gmfss.flownet.transformer.layers.{}.cross_attn_ffn.", layer);
   for (const std::string norm : {"norm1.", "norm2."}) {
     std::vector<float> gamma(kC), beta(kC);
@@ -138,7 +140,8 @@ void layer_use(Builder& b, const FakeMlp& f, int layer, int scale) {
       b.simple(std::format("/flownet/transformer/layers.{}/cross_attn_ffn{}/Concat_16", layer, tail),
                "Concat", f.concat_swapped ? std::vector{message, source} : std::vector{source, message},
                {Attr{.name = "axis", .num = f.concat_axis}});
-  std::string w1 = std::format("onnx::MatMul_{}{}", layer, scale == 1 && f.quarter_weights_differ ? 9 : 0);
+  std::string w1 = std::format("onnx::MatMul_{}{}", layer,
+                               scale == 1 && (f.quarter_weights_differ || f.quarter_weights_copied) ? 9 : 0);
   std::string w2 = std::format("onnx::MatMul_{}1", layer);
   if (scale == 1) {  // le second appel lit les poids par un Identity, comme l'export
     w1 = b.simple(std::format("Identity_{}_0", layer), "Identity", {w1});
@@ -192,6 +195,8 @@ TEST_CASE("GMFlow natif : le MLP du faux transformeur se lit, rangé pour le noy
   CHECK(use.output == "/flownet/transformer/layers.1/cross_attn_ffn_1/Add_output_0");
   // La paire du lecteur est en FP16 : √2 y vaut 1,4140625, la GELU reste la même.
   CHECK(gmflow_mlp(fake_mlp({.sqrt2 = 1.4140625F})));
+  // Un export qui duplique les poids du huitième sous un autre nom, aux mêmes valeurs, se lit (A08-S1 S10).
+  CHECK(gmflow_mlp(fake_mlp({.quarter_weights_copied = true})));
 }
 
 TEST_CASE("GMFlow natif : les fautes du faux MLP sont refusées", "[onnx][gmflow]") {

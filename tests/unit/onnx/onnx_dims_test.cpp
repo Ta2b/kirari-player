@@ -2,6 +2,8 @@
 #include "onnx/onnx_dims.h"
 
 #include <cstddef>
+#include <cstdint>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -9,6 +11,7 @@
 
 #include "onnx/onnx_outputs.h"
 #include "onnx/onnx_scan.h"
+#include "onnx/protobuf_fields.h"
 #include "support.h"
 
 namespace kirari::onnx {
@@ -87,6 +90,42 @@ Bytes model() {
   return out;
 }
 
+// Les dimensions déclarées d'une valeur du graphe (champ 12 : les sorties, 13 : value_info), -1 pour une
+// dimension nommée ; vide si la valeur manque.
+std::vector<std::int64_t> declared_dims(std::span<const std::byte> model, std::uint32_t list,
+                                        std::string_view name) {
+  using protobuf::Fields;
+  using protobuf::RawField;
+  const auto first = [](std::span<const std::byte> message, std::uint32_t number) {
+    Fields fields(message);
+    RawField field;
+    while (fields.next(field))
+      if (field.number == number && field.delimited) return field.payload;
+    return std::span<const std::byte>{};
+  };
+  Fields graph(first(model, 7));
+  RawField value;
+  while (graph.next(value)) {
+    const auto named = first(value.payload, 1);
+    if (value.number != list ||
+        std::string_view(reinterpret_cast<const char*>(named.data()), named.size()) != name)
+      continue;
+    std::vector<std::int64_t> dims;
+    Fields shape(first(first(first(value.payload, 2), 1), 2));
+    RawField dim;
+    while (shape.next(dim)) {
+      Fields parts(dim.payload);
+      RawField part;
+      std::int64_t known = -1;
+      while (parts.next(part))
+        if (part.number == 1 && !part.delimited) known = static_cast<std::int64_t>(part.scalar);
+      dims.push_back(known);
+    }
+    return dims;
+  }
+  return {};
+}
+
 const std::vector<NamedDim> kSize{{"H", 192}, {"W", 256}, {"H/2", 96}, {"W/2", 128}};
 
 TEST_CASE("Les dimensions nommées prennent leur valeur, le reste du modèle est recopié", "[onnx][onnx]") {
@@ -99,6 +138,10 @@ TEST_CASE("Les dimensions nommées prennent leur valeur, le reste du modèle est
   CHECK(scanned->inputs[0].name == "x");
   CHECK(scanned->inputs[0].dims == std::vector<std::int64_t>{1, 6, 192, 256});
   CHECK(*onnx_node_outputs(*fixed) == std::vector<std::string>{"a", "y"});
+  // La sortie et les value_info prennent aussi leurs valeurs ; un nom qui n'en a pas reste (A08-S2 n° 5).
+  CHECK(declared_dims(original, 12, "y") == std::vector<std::int64_t>{1, 3, -1, -1});
+  CHECK(declared_dims(*fixed, 12, "y") == std::vector<std::int64_t>{1, 3, 96, 128});
+  CHECK(declared_dims(*fixed, 13, "a") == std::vector<std::int64_t>{1, 6, -1, 256});
   // Recommencer ne change plus rien ; le modèle d'origine avait bien des dimensions nommées.
   CHECK(*with_fixed_dims(*fixed, kSize) == *fixed);
   CHECK(scan_onnx(original)->inputs[0].dims == std::vector<std::int64_t>{1, 6, -1, -1});
