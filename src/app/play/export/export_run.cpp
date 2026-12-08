@@ -236,6 +236,12 @@ FrameExportSetup frame_setup(exporter::ExportWriter& writer, ExportSize size, co
                           .grain_percent = grain};
 }
 
+// Une source AV1 dont le grain doit revenir (réglage Grain au-dessus de 0) passe par libplacebo, qui le
+// remet.
+bool av1_grain_to_restore(const media::TrackInfo& video, int grain) {
+  return video.codec == "av1" && grain > 0;
+}
+
 // Sous CUDA avec NVENC à la taille de la chaîne, l'étage gpu écrit les images de l'encodeur
 // lui-même (export_sink.h) ; sinon le ring, rendu par libplacebo (placebo_export.h).
 std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool yuv_targets, ExportSize size,
@@ -344,7 +350,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
       .constant_rate = job.constant_rate});
   if (!writer) return stopped(writer.error());
   auto sink = try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth,
-                              graded, video.codec == "av1" && settings.grain > 0);
+                              graded, av1_grain_to_restore(video, settings.grain));
   if (!sink) {
     auto opened =
         FrameExport::open(p.screen, frame_setup(**writer, size, depth, graded, rate, settings.grain));
