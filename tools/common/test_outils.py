@@ -257,13 +257,13 @@ class BancGpuResume(unittest.TestCase):
         header = "etape\tmesures\ttotal_ms\tmediane_ms\tp95_ms\n"
         with tempfile.TemporaryDirectory() as d:
             for name, rife, ms in [("extrait1-tour1-A-1.gpu.tsv", "rife_v4.22_lite", 1.0),
-                                   ("extrait1-tour1-B-2.gpu.tsv", "rife_v4.25_lite", 1.5),
+                                   ("extrait1-tour1-B-2.gpu.tsv", "rife_v4.25", 1.5),
                                    ("extrait1-tour2-A-3.gpu.tsv", "rife_v4.22_lite", 1.2),
-                                   ("extrait1-tour2-B-4.gpu.tsv", "rife_v4.25_lite", 1.3),
+                                   ("extrait1-tour2-B-4.gpu.tsv", "rife_v4.25", 1.3),
                                    ("prechauffage-1-A.gpu.tsv", "rife_v4.22_lite", 9.0)]:
                 Path(d, name).write_text(header + f"RIFE · {rife}\t10\t10\t{ms}\t2\n", encoding="utf-8")
             text = resume.report(resume.collect(d))
-        self.assertIn("RIFE (RIFE · rife_v4.22_lite / RIFE · rife_v4.25_lite)", text)
+        self.assertIn("RIFE (RIFE · rife_v4.22_lite / RIFE · rife_v4.25)", text)
         self.assertIn("médiane 1.10 ms", text)  # A : 1,0 et 1,2 ; le préchauffage ne compte pas
         self.assertIn("médiane 1.40 ms", text)
         self.assertIn("+27.3 %", text)

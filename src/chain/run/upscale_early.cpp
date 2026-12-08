@@ -24,7 +24,7 @@ std::optional<gpu::Motion> UpscaleStage::early_motion(std::uint32_t output, bool
   const bool second = half && halves();
   const int w = second ? pair_scale_side(setup_.rife_width) : setup_.rife_width;
   const int h = second ? pair_scale_side(setup_.rife_height) : setup_.rife_height;
-  const kernels::RifeGeometry g = kernels::rife_geometry(w, h, setup_.rife_align);
+  const kernels::RifeGeometry g = kernels::rife_geometry(w, h);
   MotionBuffers& buffers = second ? early_.half[output] : early_.full[output];
   const auto alloc = [&](std::unique_ptr<gpu::TensorBuffer>& into, int channels) {
     if (into) return true;

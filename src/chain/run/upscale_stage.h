@@ -77,7 +77,6 @@ struct UpscaleSetup {
   // les passes des paires à mouvement fort ; nullptr : rife_motion partout.
   gpu::Engine* rife_motion_half = nullptr;
   int rife_planes = 11;  // plans d'entrée de rife et rife_motion : 11 (v1) ou 7 (v2)
-  int rife_align = 64;   // multiple de remplissage du modèle RIFE : 64, ou 128 pour 4.25 lite
   // DistilDRBA à la place de RIFE, aux plans remplis de rife_geometry(travail).
   gpu::Engine* distil_drba = nullptr;
   int drba_align = 64;  // multiple des plans remplis de DistilDRBA : 128 au demi-flot

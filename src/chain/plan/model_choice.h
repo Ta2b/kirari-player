@@ -47,34 +47,21 @@ constexpr bool span_unshuffle_fits(std::string_view filename, WorkSize work) {
   return !filename.contains("_unshuffle") || even_dimensions(work.width, work.height);
 }
 
-// Les versions de RIFE que le lecteur connaît. Le menu n'en nomme que deux, RIFE 4.25 (le plus précis : 7,1
-// ms par passe à 720p sur une 4070 Ti) et RIFE 4.22 lite (le plus léger en paramètres, aux traits fins ; en
-// temps à peine moins cher en natif sur une 4070 Ti, 3,37 ms la passe contre 3,6 à 4,0). 4.26 et 4.25 lite
-// sont hors du menu (interp_retired.h) : un ancien play.toml qui les nomme tombe sur le plus proche, et ils
-// ne servent que par --rife-model, pour les essais. Les exports ONNX de vs-mlrt à 11 plans d'entrée,
-// en FP16 : 4.26, 4.25 et 4.22 lite tels que convertis par animejanai-inference
-// (tools/release/fetch-models.sh), 4.25 lite par tools/rife/convert_rife_fp16.py. Chez animejanai, la grille
-// est en FP32 et une partie des Resize lit du FP16. Perte mesurée (docs/bancs.md, B09-06) : 0,9 dB
+// Les versions de RIFE du menu (kInterpLevels) : RIFE 4.25 (le plus précis : 7,1 ms par passe
+// à 720p sur une 4070 Ti) et RIFE 4.22 lite (le plus léger en paramètres, aux traits fins ; en temps à peine
+// moins cher en natif sur une 4070 Ti, 3,37 ms la passe contre 3,6 à 4,0). Un ancien play.toml qui nomme un
+// modèle retiré tombe sur le plus proche (interp_retired.h). Les exports ONNX de vs-mlrt à 11 plans d'entrée,
+// en FP16, tels que convertis par animejanai-inference (tools/release/fetch-models.sh). Chez animejanai, la
+// grille est en FP32 et une partie des Resize lit du FP16. Perte mesurée (docs/bancs.md, B09-06) : 0,9 dB
 // contre la vraie image en 720p, 1,2 dB en 1024 lignes, face au même graphe tout en FP32 ; ces Resize passés
-// en FP32 n'en rendent rien (47,56 dB des deux côtés), la perte est ailleurs. --rife-model lit aussi tout
-// autre fichier.
-inline constexpr std::array<std::string_view, 4> kRifeCatalogue{
-    "rife_v4.26.onnx", "rife_v4.25.onnx", "rife_v4.22_lite.onnx", "rife_v4.25_lite.onnx"};
-
+// en FP32 n'en rendent rien (47,56 dB des deux côtés), la perte est ailleurs. --rife-model lit tout autre
+// fichier, pour les essais.
+//
 // Le modèle par défaut, le premier présent dans cet ordre : 4.25 sur une RTX, 4.22 lite s'il
 // manque ; 4.22 lite, plus légère, sur les autres cartes (AMD, Intel, GTX), 4.25 si elle manque. Aucun
 // modèle historique n'est repris automatiquement si les deux modèles publics manquent.
 inline constexpr std::array<std::string_view, 2> kRifeForRtx{"rife_v4.25.onnx", "rife_v4.22_lite.onnx"};
 inline constexpr std::array<std::string_view, 2> kRifeForOthers{"rife_v4.22_lite.onnx", "rife_v4.25.onnx"};
 std::span<const std::string_view> rife_preference(const GpuFacts& gpu);
-
-struct RifeEntry {
-  std::string file;
-  bool present = false;  // dans le dossier du modèle par défaut
-  friend bool operator==(const RifeEntry&, const RifeEntry&) = default;
-};
-// La liste du menu : le catalogue seul, présent ou non ; les autres fichiers du dossier (les
-// modèles d'AnimeJaNai pour mpv) n'y entrent pas.
-std::vector<RifeEntry> rife_menu(const std::vector<std::string>& available);
 
 }  // namespace kirari::app::play

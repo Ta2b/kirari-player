@@ -42,6 +42,11 @@ TEST_CASE("play.toml d'avant le menu par modèles : chaque ancien choix tombe su
        "rife_v4.25.onnx"},
       {"[interpolation]\nengine = \"rife\"\nrife_model = \"rife_v4.25_lite.onnx\"\n", MotionEngine::Rife,
        "rife_v4.22_lite.onnx"},
+      // Les mêmes noms dans un fichier v2 (le lecteur ne livre plus ces modèles).
+      {"version = 2\n[interpolation]\nengine = \"rife\"\nrife_model = \"rife_v4.25_lite.onnx\"\n",
+       MotionEngine::Rife, "rife_v4.22_lite.onnx"},
+      {"version = 2\n[interpolation]\nengine = \"rife\"\nrife_model = \"rife_v4.26.onnx\"\n",
+       MotionEngine::Rife, "rife_v4.25.onnx"},
       // Élevé (4.26 et GMFSS au milieu des paires fortes) et GMFSS union seul.
       {"[interpolation]\nengine = \"rife\"\nrife_model = \"rife_v4.26.onnx\"\ngmfss_middle = true\n",
        MotionEngine::Rife, "rife_v4.25.onnx"},

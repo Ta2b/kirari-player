@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
-# Les modèles téléchargés et vérifiés par leur SHA-256. --production limite le paquet public à models-production.txt ;
-# sans ce commutateur, les modèles historiques restent disponibles pour les bancs et la recherche :
+# Les modèles téléchargés et vérifiés par leur SHA-256. --production limite le paquet public à models-production.txt
+# et vérifie que le dossier n'en contient pas d'autre :
 #
 #   <dest>/onnx/   SPAN AnimeJaNai HD V3.1 (Sharp1 et normal, Performance et Balanced), depuis le
 #                  dépôt mpv-AnimeJaNai-HDR à un commit fixé ; licence CC BY-NC-SA 4.0
 #                  ArtCNN C4F32 et C4F16 enveloppés en RGB (P6.7), rangés dans tools/upscale/models ;
 #                  licence MIT
-#   <dest>/rife/   RIFE 4.26, 4.25 et 4.22 lite en fp16 (conversions de vs-mlrt), depuis la release
-#                  models-rife-fp16-1 d'animejanai-inference ; RIFE 4.25 lite en fp16, converti par
-#                  tools/rife/convert_rife_fp16.py depuis l'export de vs-mlrt (workflow
-#                  export-interpolation-models.yml), depuis la release models-interp-1 du dépôt des releases : les
-#                  deux publics (4.25, 4.22 lite) et deux historiques de recherche ; RIFE est sous licence MIT
+#   <dest>/rife/   RIFE 4.25 et 4.22 lite en fp16 (conversions de vs-mlrt), depuis la release
+#                  models-rife-fp16-1 d'animejanai-inference ; RIFE est sous licence MIT
 #                  DistilDRBA v2 lite en fp16, flot entier et demi-flot (_s05), exportés par le workflow
 #                  export-interpolation-models.yml (tools/drba/export_distil_drba.py, depuis
 #                  routineLife1/DistilDRBA db51bde, weights/v2_lite.pkl), depuis la release
@@ -50,7 +47,6 @@ SPAN=(
 RIFE_URL="https://github.com/the-database/animejanai-inference/releases/download/models-rife-fp16-1/rife-fp16-1.7z"
 RIFE_ARCHIVE_SHA=3fcf3429f3bb661d15c59aa58ed7ba28c0ca7f79e2388f8e0165dd8bbe0648f9
 RIFE=(
-  "fd6b06538898c9a94d20f0fe55febceadbcde5ad64952240733b7275ef4c9d59 rife_v4.26.onnx"
   "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c rife_v4.25.onnx"
   "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5 rife_v4.22_lite.onnx"
 )
@@ -59,11 +55,9 @@ RELEASE_REPO="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$(di
 # sont épinglés ici : une republication de models-interp-1 ne change les paquets qu'avec une modification de ce
 # fichier, donc avec une mesure au banc de qualité (dont le cache de modèles est indexé sur ce fichier).
 INTERP_URL="${KIRARI_INTERP_MODELS_URL:-https://github.com/$RELEASE_REPO/releases/download/models-interp-1}"
-# RIFE 4.25 lite : la conversion fp16 du workflow (onnx et numpy épinglés), épinglée de même.
 INTERP=(
   "40bda3486348dd1ad33f728eeb669f5178e73051bd64ea10c767e0ab8cd17a50 distil_drba_v2_lite.onnx"
   "2a254537b573ff5777d7fe62336818c850313db8ab8b8e896ba496e06e5ea648 distil_drba_v2_lite_s05.onnx"
-  "124c2e158f626f81d762256b2b130fe609ce28119221b3adcd471e6e0b75bf92 rife_v4.25_lite.onnx"
   "8a156ed4745a0bab614bb98eb7e9a55d0ab8b3cd745be9d996ec0f06f0bd7272 gmfss_fortuna_union_pair.onnx"
   "8b50ad681f7c32ece405bd6a950f2e509931b0acc62f0064ef8efaa0b988e4b3 gmfss_fortuna_union_fusion.onnx"
 )
@@ -204,10 +198,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 TXT
-if [ "$PRODUCTION" = 0 ]; then
-  printf '\nRecherche : RIFE 4.26 (conversion animejanai-inference) et 4.25 lite (conversion Kirari), licence MIT.\n' >> "$DEST/LICENCES.txt"
-else
-  # Ne jamais recycler un dossier de recherche en paquet de production, ni effacer ses fichiers.
+if [ "$PRODUCTION" = 1 ]; then
+  # Ne jamais recycler un autre dossier en paquet de production, ni effacer ses fichiers.
   if ! diff -u <(sed '/^#/d; /^$/d' "$MANIFEST" | LC_ALL=C sort) \
                <(cd "$DEST" && find . -type f -print | sed 's|^\./||' | LC_ALL=C sort); then
     echo "contenu des modèles différent du manifeste de production" >&2; exit 1

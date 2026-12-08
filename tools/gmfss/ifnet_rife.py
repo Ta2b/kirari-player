@@ -4,7 +4,7 @@
 L'IFNet d'union (un RIFE ancien, vers 4.6) coûte environ 3 ms de la fusion à 1280x768 sur une RTX 4070 Ti,
 le double d'une passe RIFE 4.26 à la même taille (640x384, 1,5 ms) : ce script exporte la fusion sans lui,
 l'image de l'IFNet devenant une entrée (FusionGiven), puis branche devant le graphe RIFE livré
-(rife_v4.26.onnx, entrée de 11 plans du format v1 : a, b, l'instant, la grille et ses pas). Le graphe garde
+(rife_v4.25.onnx ou 4.22 lite, entrée de 11 plans du format v1 : a, b, l'instant, la grille et ses pas). Le graphe garde
 les entrées et la sortie de la fusion d'origine (half0, half1, time, warped…, out) : le lecteur le charge
 sans changement, sous le même nom de fichier ; la métadonnée « ajp.gmfss.ifnet » nomme le RIFE.
 
@@ -15,7 +15,7 @@ restent plus nettes à d'autres.
 RIFE travaille au 1/64 : la demi-taille doit être un multiple de 64, donc la taille de la chaîne un multiple
 de 128 (kGmfssAlign).
 
-    python3 -I tools/gmfss/ifnet_rife.py gmfss/roue/vsgmfss_fortuna --rife modeles/rife/rife_v4.26.onnx \\
+    python3 -I tools/gmfss/ifnet_rife.py gmfss/roue/vsgmfss_fortuna --rife modeles/rife/rife_v4.25.onnx \\
         --out modeles/gmfss
 """
 
@@ -180,7 +180,7 @@ def check(reference, rife_path, given_path, merged_path, width, height, t):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("package", type=Path, help="dossier vsgmfss_fortuna extrait de la roue")
-    parser.add_argument("--rife", type=Path, required=True, help="RIFE du lecteur (rife_v4.26.onnx, 11 plans)")
+    parser.add_argument("--rife", type=Path, required=True, help="RIFE du lecteur (rife_v4.25.onnx, 11 plans)")
     parser.add_argument("--out", type=Path, required=True, help="dossier de gmfss_fortuna_union_fusion.onnx")
     args = parser.parse_args()
     network = load_gmfss(args.package.resolve())

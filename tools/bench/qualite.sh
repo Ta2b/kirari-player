@@ -11,7 +11,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/kirari-release-models"
 MODELS="$CACHE/modeles"
-for model in distil_drba_v2_lite rife_v4.26 rife_v4.25 rife_v4.22_lite rife_v4.25_lite; do
+for model in distil_drba_v2_lite rife_v4.25 rife_v4.22_lite; do
   if [ ! -f "$MODELS/rife/$model.onnx" ]; then
     "$ROOT/tools/release/fetch-models.sh" "$MODELS" "$CACHE"
     break

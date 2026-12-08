@@ -239,34 +239,22 @@ TEST_CASE("Les constantes d'un tenseur se lisent aussi dans int64_data, int32_da
   REQUIRE(test::refusal(refused) == RefusalCode::ModelUnreadable);
 }
 
-// 4.26 (1/16) et 4.25 lite (1/32, colle entrelacée), convertis par tools/rife/convert_rife_fp16.py (Cast
-// autour des Resize).
-TEST_CASE("Les variantes de RIFE 4.26 et 4.25 lite se reconnaissent", "[onnx][onnx][rife_fused]") {
-  Fake v426;
-  v426.reduce = {16, 8, 4, 2, 1};
-  v426.casts = true;
-  const auto split = analyze_rife(fake_rife(v426));
+// Les Cast FP16 ↔ FP32 autour des Resize ne comptent pas : les noyaux refont ces opérations. Un premier bloc
+// plus fin que le 1/8 n'est plus pris.
+TEST_CASE("Les Cast autour des Resize ne comptent pas, un bloc au-delà du 1/8 est refusé",
+          "[onnx][onnx][rife_fused]") {
+  Fake cast;
+  cast.reduce = {8, 8, 4, 2, 1};  // RIFE 4.25
+  cast.casts = true;
+  const Bytes model = fake_rife(cast);
+  const auto split = analyze_rife(model);
   REQUIRE(split);
-  CHECK(split->plan == kernels::RifeFusedPlan{.blocks = 5, .reduce = {16, 8, 4, 2, 1}});
-  CHECK_FALSE(split->interleaved);
+  CHECK(split->plan == kernels::RifeFusedPlan{.blocks = 5, .reduce = {8, 8, 4, 2, 1}});
   CHECK(split->block_input[0] == "/block0/Resize_output_0/cast16");
+  CHECK(split_rife(model, *split, 128, 256).has_value());
 
-  Fake lite;
-  lite.reduce = {32, 16, 8, 4, 1};
-  lite.casts = true;
-  lite.interleaved = true;
-  const Bytes model = fake_rife(lite);
-  const auto cut = analyze_rife(model);
-  REQUIRE(cut);
-  CHECK(cut->plan == kernels::RifeFusedPlan{.blocks = 5, .reduce = {32, 16, 8, 4, 1}});
-  CHECK(cut->interleaved);
-  CHECK(cut->block_weight[1] == "w28");
-  CHECK(split_rife(model, *cut, 128, 256).has_value());
-  CHECK(test::refusal(split_rife(model, *cut, 64, 256)) == RefusalCode::ShapeInvalid);  // 1/128 : pas entier
-
-  // Au-delà du 1/32, les noyaux ne suivent plus.
-  Fake too_deep = lite;
-  too_deep.reduce = {64, 16, 8, 4, 1};
+  Fake too_deep = cast;
+  too_deep.reduce = {16, 8, 4, 2, 1};
   CHECK_FALSE(analyze_rife(fake_rife(too_deep)).has_value());
 }
 
@@ -411,8 +399,7 @@ TEST_CASE("La dérivation écrit six morceaux et leur manifeste une fois, puis l
 }
 
 // Les vrais modèles du lecteur, quand ils sont sur la machine (KIRARI_RIFE_MODEL_DIR) : RIFE 4.25 coupé en 5
-// blocs réduits 8, 8, 4, 2, 1, 4.22 lite en 4 blocs réduits 8, 4, 2, 1 ; et les candidats s'ils y sont
-// (tools/rife/candidats.sh) : 4.26 réduit 16, 8, 4, 2, 1, 4.25 lite 32, 16, 8, 4, 1 à colle entrelacée.
+// blocs réduits 8, 8, 4, 2, 1, 4.22 lite en 4 blocs réduits 8, 4, 2, 1.
 TEST_CASE("Les RIFE du catalogue se coupent en six morceaux", "[onnx][onnx][rife_fused]") {
   const std::filesystem::path dir = KIRARI_RIFE_MODEL_DIR;
   struct Known {
@@ -420,9 +407,7 @@ TEST_CASE("Les RIFE du catalogue se coupent en six morceaux", "[onnx][onnx][rife
     std::vector<int> reduce;
   };
   const std::vector<Known> known{{"rife_v4.25.onnx", {8, 8, 4, 2, 1}},
-                                 {"rife_v4.22_lite.onnx", {8, 4, 2, 1}},
-                                 {"rife_v4.26.onnx", {16, 8, 4, 2, 1}},
-                                 {"rife_v4.25_lite.onnx", {32, 16, 8, 4, 1}}};
+                                 {"rife_v4.22_lite.onnx", {8, 4, 2, 1}}};
   bool any = false;
   for (const Known& each : known) {
     const std::filesystem::path path = dir / each.file;
@@ -435,8 +420,7 @@ TEST_CASE("Les RIFE du catalogue se coupent en six morceaux", "[onnx][onnx][rife
     REQUIRE(split);
     REQUIRE(split->plan.blocks == static_cast<int>(each.reduce.size()));
     for (std::size_t i = 0; i < each.reduce.size(); ++i) CHECK(split->plan.reduce[i] == each.reduce[i]);
-    CHECK(split->interleaved == each.file.starts_with("rife_v4.25_lite"));
-    const auto pieces = split_rife(*bytes, *split, 256, 384);  // multiples de 128 : 4.25 lite
+    const auto pieces = split_rife(*bytes, *split, 256, 384);
     REQUIRE(pieces);
     CHECK(pieces->size() == each.reduce.size() + 1);
     std::size_t nodes = 0;

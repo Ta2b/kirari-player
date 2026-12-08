@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ce que coûte à l'image RIFE estimé plus petit que l'image qu'il déforme, sans carte graphique (ONNX Runtime).
 
-  python3 -I tools/bench/qualite/rife_taille.py --video EXTRAIT_1080P.mkv --reseau rife_v4.26.onnx [--json r.json]
+  python3 -I tools/bench/qualite/rife_taille.py --video EXTRAIT_1080P.mkv --reseau rife_v4.25.onnx [--json r.json]
 
 Le lecteur estime le mouvement à 720p dès que la chaîne travaille plus haut (kRifeMotionHeight), et l'échelle par
 paire (pair_scale) l'estime à la moitié de cette taille sur les paires qui bougent fort. Ce banc mesure ces choix
@@ -201,7 +201,7 @@ def main():
     for path in args.reseau:
         name = os.path.basename(path)
         sess, names = motion_session(path)
-        align = 128 if name.startswith("rife_v4.25_lite") else modeles.ALIGN
+        align = modeles.ALIGN
         rows = []
         for label, win in wins:
             rows.append({"cas": label, **measure(sess, names, align, win, heights)})

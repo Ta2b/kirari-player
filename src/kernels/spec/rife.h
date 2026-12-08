@@ -28,18 +28,15 @@
 
 namespace kirari::kernels {
 
-// RIFE travaille sur des dimensions multiples de 64. 4.25 lite en demande 128 (vsmlrt.py,
-// tilesize_requirement) : son premier bloc travaille au 1/32 de l'image, puis deux convolutions de
-// pas 2 ; à 1088 lignes, son graphe ne tombe pas juste (TensorRT le refusait). Toute taille remplie est un
-// multiple de 64.
+// RIFE travaille sur des dimensions multiples de 64 (vsmlrt.py, tilesize_requirement, pour 4.25 et 4.22
+// lite).
 inline constexpr int kRifeAlign = 64;
-inline constexpr int kRifeAlignLite = 128;
 
 // La fenêtre de l'image dans les tenseurs remplis.
 struct RifeGeometry {
   int width = 0;  // image source
   int height = 0;
-  int padded_width = 0;  // arrondi au multiple supérieur (64, ou 128 pour 4.25 lite)
+  int padded_width = 0;  // arrondi au multiple supérieur
   int padded_height = 0;
   int left = 0;  // bord gauche : moitié du remplissage, arrondie au pair inférieur
   int top = 0;
@@ -57,7 +54,7 @@ constexpr RifeGeometry rife_window(int width, int height, int padded_width, int 
           .top = ((padded_height - height) / 2) & ~1};
 }
 
-// pw = ceil(w / align) × align, align = kRifeAlign ou kRifeAlignLite selon le modèle.
+// pw = ceil(w / align) × align.
 constexpr RifeGeometry rife_geometry(int width, int height, int align = kRifeAlign) {
   return rife_window(width, height, (width + align - 1) / align * align,
                      (height + align - 1) / align * align);

@@ -27,7 +27,7 @@ std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendIn
   }
   const WorkSize half{.width = pair_scale_side(c.rife_size.width),
                       .height = pair_scale_side(c.rife_size.height)};
-  const kernels::RifeGeometry g = kernels::rife_geometry(half.width, half.height, c.rife_align);
+  const kernels::RifeGeometry g = kernels::rife_geometry(half.width, half.height);
   // C08-12 : refusé plus tôt dans la séance à cette taille, la construction (jusqu'à une minute) ne se refait
   // pas à chaque réouverture.
   const std::string key =
