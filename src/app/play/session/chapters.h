@@ -68,8 +68,18 @@ struct EpisodeThemes {
   friend bool operator==(const EpisodeThemes&, const EpisodeThemes&) = default;
 };
 
-// Le fichier a-t-il déjà un chapitre de générique ? Alors ses chapitres priment, rien n'est cherché.
-bool has_credits_chapters(std::span<const ChapterMark> chapters);
+// Les génériques que les chapitres du fichier n'ont pas. Ceux qu'ils ont priment : rien ne les remplace, et
+// la recherche ne part que s'il en manque un. Un fichier qui marque l'ending seul (courant) garde donc la
+// recherche de son opening.
+struct MissingThemes {
+  bool opening = true;
+  bool ending = true;
+  bool any() const { return opening || ending; }
+};
+MissingThemes themes_missing_from(std::span<const ChapterMark> chapters);
+
+// Les génériques trouvés, sans ceux que le fichier a déjà.
+EpisodeThemes keep_missing(EpisodeThemes themes, MissingThemes missing);
 
 // Les chapitres du fichier, avec l'opening et l'ending trouvés posés dedans : un chapitre « Opening » ou
 // « Ending » sur chaque plage, la suite reprend le titre du chapitre où elle tombe (sans titre sinon). La
