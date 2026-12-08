@@ -16,6 +16,7 @@
 #include "app/play/player/model_lookup.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
+#include "app/play/player/resource_usage.h"
 #include "app/play/screen/display_gpu.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/settings/paths.h"
@@ -211,6 +212,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     ~BuilderRelease() {
       p.builder.reset();
       p.spare_backend.reset();
+      return_free_memory();  // ce que la construction a laissé libre dans les arènes de l'allocateur
     }
   } builder_release{p};
   // La signature des refus conserve la source logique : un modèle refusé sur un flux impair ne doit pas
