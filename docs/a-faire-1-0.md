@@ -40,8 +40,12 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
        l'ADR, qui auraient mis les lecteurs de poids dans un module construit seulement avec CUDA) ;
      - ✓ 10, documents (`moteurs.md`, CLAUDE.md, `signature-des-releases.md`, statut de l'ADR).
 
-     Reste : le verdict de RIFE, DistilDRBA, TemporalFix et GMFSS ; le verdict sur un fil à part, sa durée à
-     froid mesurée sur la carte de Tatoub ; page « Backend » (« Moteur ») à deux choix ; ci.yml entière sur main ;
+     RIFE, DistilDRBA, TemporalFix et GMFSS sont jugés contre la référence Vulkan par les tests cachés
+     `parite_croisee` (`tests/unit/backend_cuda/cross_parity_*`, 40 dB et 25 dB par tuile), écrits sans carte :
+     à lancer sur la RTX 4070 Ti (`ctest -L parite`). La page « Moteur » à deux choix (CUDA, Vulkan) est dans
+     Vidéo > Général (`settings_engines.cpp`).
+
+     Reste : le verdict sur un fil à part, sa durée à froid mesurée sur la carte de Tatoub ; ci.yml entière sur main ;
      les vérifications de Tatoub sur ses cartes (RTX 4070 Ti et 2070 Super, Linux et Windows : installation
      neuve et mise à jour depuis la version d'avant, taille des archives, témoin).
 
@@ -71,7 +75,8 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      attaché à un DistilDRBA FP8 jamais téléchargé) :
      - la couverture (gcov) des tests et de lectures réelles, pour lister le code jamais exécuté ;
      - chaque fichier, modèle, capacité ou option dont un chemin dépend, confronté à ce que l'on livre ;
-     - les fonctions jamais appelées (cppcheck `unusedFunction`, avertissements du compilateur) ;
+     - les fonctions jamais appelées (cppcheck `unusedFunction` ne rend rien d'utile sur ce dépôt ; les membres
+       d'archive qu'aucune édition de liens ne tire ont donné `core/inflate` et `reserve_policy`, retirés) ;
      - chaque clé de `play.toml` qui n'arrive à aucun écran du menu ni à aucune option ;
      - ce qui reste se supprime ou se justifie, puis ponytail module par module, ces listes en main, pour découper,
        factoriser et retirer les doublons.
@@ -82,6 +87,10 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
   portable RTX 4050.
 - **TemporalFix** : son coût dans la calibration de l'Auto ; sous Vulkan, sa mesure puis la fusion (`temporalfix.md`).
 - **Licence des LUT** : source retrouvée, aucune licence ; autorisation écrite de l'auteur à obtenir
-  (`data/luts/ATTRIBUTION.md`).
+  (`data/luts/ATTRIBUTION.md`). Elle bloque aussi la signature Windows par SignPath
+  (`signature-des-releases.md`).
+- **Décisions d'audit qui attendent Tatoub** : la netteté avant linéarisation en HDR (Q7, à l'œil aux mêmes PTS)
+  et les essais du registre qui échoient le 22 et le 31 décembre (Q8 : séance ABBA groupée sur la 4070 Ti, sinon
+  suppression à la date).
 - **Recette** : les scénarios qui demandent un vrai GPU, un écran HDR ou VRR se jouent sur les machines de Tatoub
   à la fin ; la CI joue les cas `[e2e]` sous lavapipe.
