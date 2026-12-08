@@ -273,9 +273,8 @@ void apply_oled_care(Chain& to, const PlaySettings& s) {
 void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame) {
   PlaySettings s = wanted;
   s.grade_values.scene_light = to.scene_light;
-  s.grade_values.series_apl_nits = to.anime_series_apl;
+  s.grade_values.series_apl_nits = to.series_apl_shown;
   s.grade_values.skin_tones = wanted.face_skin ? to.skin_tones : render::SkinTones{};
-  to.series_apl_sent = to.anime_series_apl;
   render::GradeChoice choice =
       grade_of(s, to.auto_peak, to.display, to.black, to.source_hdr, to.system_white);
   // Flashs dangereux (P3.51) : le grade HDR plafonne vers 250 nits, le plein champ d'un écran OLED.
@@ -323,15 +322,15 @@ bool take_skins(Chain& to, const ShotScene& scene, bool planned) {
 // la pré-analyse change à la coupe et glisse hors coupe (anime_shots.h), avec le même seuil et la même
 // cadence (B42-08 : sinon un fondu reconstruirait le grade à chaque image). B38-14 : en sortie HDR, la
 // lumière de la scène est effacée (render::steady_hdr) : rien à calculer ni à renvoyer, sauf la série des
-// noirs profonds quand elle change.
+// noirs profonds, reprise à une coupe.
 void light_tick(Chain& to, const std::optional<ShotScene>& scene, std::int64_t now_us, bool cut,
                 bool planned) {
   if (!scene || !to.running.grade) return;
-  if (take_skins(to, *scene, planned)) set_grade(to, to.running, true);
+  // La série change à la coupe, comme la peau : un changement à la coupe est masqué par elle.
+  const bool series_moved = series_at_cut(to.anime_series_apl, to.series_apl_shown, cut);
+  if (take_skins(to, *scene, planned) || series_moved) set_grade(to, to.running, true);
   if (to.screen.hdr_output()) {
     to.scene_light.reset();  // revenue en SDR, la sortie reçoit aussitôt la lumière de sa scène
-    if (std::abs(to.anime_series_apl - to.series_apl_sent) > 0.01 * std::max(to.series_apl_sent, 1.0))
-      set_grade(to, to.running, true);
     return;
   }
   render::SceneLight light = scene->light;
