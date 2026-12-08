@@ -73,6 +73,9 @@ constexpr std::array kGradeParams = {
     ParamBinding{"skin_s2", &GradeParams::skin_s2},
     ParamBinding{"fx_view", &GradeParams::fx_view},
     ParamBinding{"fx_glow", &GradeParams::fx_glow},
+    ParamBinding{"fx_halo", &GradeParams::fx_halo},
+    ParamBinding{"fx_spark_ctx", &GradeParams::fx_spark_ctx},
+    ParamBinding{"fx_cap", &GradeParams::fx_cap},
 };
 
 constexpr std::array kLookParams = {
@@ -175,6 +178,7 @@ constexpr std::array kBlackParams = {
     ParamBinding{"black_lo", &GradeParams::black_lo},   ParamBinding{"black_hi", &GradeParams::black_hi},
     ParamBinding{"sdr_gamma", &GradeParams::sdr_gamma}, ParamBinding{"sdr_tm", &GradeParams::sdr_tm},
     ParamBinding{"tm_white", &GradeParams::tm_white},   ParamBinding{"tm_top", &GradeParams::tm_top},
+    ParamBinding{"fx_view", &GradeParams::fx_view},
 };
 
 pl_var_data* find_param(const pl_hook& hook, std::string_view name) {

@@ -3,6 +3,9 @@
 //!BIND AJG_LOCAL
 //!BIND AJG_AREAT
 //!BIND AJG_HOLD
+//!BIND AJG_SHAPE
+//!BIND AJG_RIM
+//!BIND AJG_SHOT
 //!COMPONENTS 4
 //!DESC AnimeJaNai HDR anime - surfaces ancrees, seuls les emetteurs montent
 
@@ -176,6 +179,47 @@ float an_local(float y_pq, float plain) {
     }
     return wsum > 0.0 ? acc / wsum : plain;
 }
+
+// --- Essais de detection des emetteurs (docs/hdr-anime.md, « Essais de detection ») ---
+// Chacun ne s'applique que si son parametre est pose ; eteints, la carte est celle d'avant, au bit pres.
+
+// fx_halo (« coeur + lueur ») : la douceur des bords clairs autour du pixel, a l'echelle de la zone
+// (2-rim.hook). Une lumiere d'anime a une couronne qui decroit doucement, une surface blanche un bord franc :
+// une lumiere aux bords francs garde au plus 40 % de sa part. Sans bord clair a portee (l'interieur d'une grande
+// lumiere, une image sans bord), rien ne change.
+float an_halo() {
+    vec2 rim = AJG_RIM_tex(AJG_RIM_pos).xy;
+    float seen = smoothstep(0.002, 0.01, rim.y);
+    float soft = clamp(rim.x / max(rim.y, 1e-6), 0.0, 1.0);
+    return mix(1.0, mix(0.4, 1.0, soft), seen);
+}
+
+// fx_spark_ctx : une etincelle ne compte qu'en contexte, une lumiere dans son bloc ou un voisin, ou au moins
+// trois pics dans les 5 x 5 blocs autour (une pluie d'eclats, un ciel etoile). Un reflet d'oeil (un ou deux
+// points), un point blanc de texte n'en ont pas. Un bloc hors de l'image ne compte pas.
+float an_spark_context(float area) {
+    ivec2 b = ivec2(floor(AJG_LOCAL_pos * AJG_LOCAL_size));
+    ivec2 size = ivec2(AJG_LOCAL_size);
+    float peaks = 0.0;
+    float lit = 0.0;
+    for (int j = -2; j <= 2; j++) {
+        for (int i = -2; i <= 2; i++) {
+            ivec2 q = b + ivec2(i, j);
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+            peaks += texelFetch(AJG_SHAPE_raw, q, 0).z;
+            if (abs(i) > 1 || abs(j) > 1) continue;
+            float l = texelFetch(AJG_LOCAL_raw, q, 0).x;
+            lit = max(lit, smoothstep(0.05, 0.25, l - area) * smoothstep(an_gate_lo, an_gate_hi, l));
+        }
+    }
+    return max(lit, smoothstep(2.0, 3.0, peaks));
+}
+
+// fx_cap (plafond par plan) : quand plus de 12 % de l'image passe pour une lumiere (pleine a 25 %, part lissee
+// par 2-shot.hook), ce sont des surfaces : la montee des lumieres s'efface.
+float an_cap() {
+    return 1.0 - smoothstep(0.12, 0.25, AJG_SHOT_tex(vec2(0.5)).x);
+}
 vec4 hook() {
     vec4 px = HOOKED_tex(HOOKED_pos);
     // Le niveau du blanc de la source : le blanc SDR (203) pour la route native (adapt), sinon le blanc papier
@@ -230,8 +274,11 @@ vec4 hook() {
                        dot(an_nits(HOOKED_tex(HOOKED_pos + vec2(0.0, d2.y)).rgb), LUMA));
         float inked = 1.0 - smoothstep(0.004 * white, 0.015 * white, min(lx, ly));
         spark *= (1.0 - skin) * (1.0 - inked);
+        if (fx_spark_ctx > 0.5) spark *= an_spark_context(area_pq);
     }
     float light = max(iso * gate, min(iso_kept * gate_kept, h));
+    if (fx_halo > 0.5 && light > 0.0) light *= an_halo();
+    if (fx_cap > 0.5 && light > 0.0) light *= an_cap();
     float emitter = max(light, spark);
     bool late = an_late > 0.5;
     // Hors emetteur (emitter = 0, la plupart des pixels), le gain vaut an_lift : mix(an_lift, x, 0) le rendait
@@ -294,10 +341,13 @@ vec4 hook() {
     if (m > 1e-4) c *= shoulder(m, 0.80 * peak, peak) / m;
     px.rgb = nits_to_pq(c);
     // Vue de controle (--effect-mask-view) : l'image en gris sombre, les lumieres en rouge, les lueurs
-    // locales en vert. Une lueur sort jaune.
+    // locales en vert, les etincelles en bleu. Une lueur sort jaune. La carte nue (fx_view = 2,
+    // --effect-mask-raw) : lumiere, lueur et etincelle de 0 a 1 dans R, V et B, que la derniere passe laisse
+    // telles quelles (exactes en sortie SDR, sans pile de LUT) ; tools/bench/eclats_banc.py les lit.
+    if (fx_view > 1.5) return vec4(clamp(vec3(light, sure, spark), 0.0, 1.0), 1.0);
     if (fx_view > 0.5) {
         float g = 0.3 * min(y * an_lift, white);
-        px.rgb = nits_to_pq(vec3(g) + 0.8 * white * vec3(light, sure, 0.0));
+        px.rgb = nits_to_pq(vec3(g) + 0.8 * white * vec3(light, sure, spark));
         px.a = 1.0;
     }
     return px;

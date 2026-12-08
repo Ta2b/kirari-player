@@ -74,6 +74,9 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--no-anime-shots",         Trial::Secours, "2026-12-31", "docs/hdr-anime.md"},
     {"--no-effect-highlights",   Trial::Secours, "2026-12-31", "docs/hdr-anime.md"},
     {"--no-hdr-metadata",        Trial::Secours, "2026-12-31", "docs/hdr-anime.md"},
+    {"--effect-halo",            Trial::Essai,   "2027-02-15", "docs/hdr-anime.md"},
+    {"--effect-spark-context",   Trial::Essai,   "2027-02-15", "docs/hdr-anime.md"},
+    {"--effect-cap",             Trial::Essai,   "2027-02-15", "docs/hdr-anime.md"},
     // Les outils de mesure et de diagnostic.
     {"--hdr-metadata",           Trial::Outil,   "",           "docs/hdr-anime.md"},
     {"--present",                Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
@@ -81,6 +84,7 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--one-lane",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
     {"--profile-dispatches",     Trial::Outil,   "",           "docs/moteurs.md"},
     {"--effect-mask-view",       Trial::Outil,   "",           "docs/hdr-anime.md"},
+    {"--effect-mask-raw",        Trial::Outil,   "",           "docs/hdr-anime.md"},
     {"--smooth-drawings",        Trial::Outil,   "",           "docs/interpolation.md"},
     {"--pause-at",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
     {"--vk-no-matrix",           Trial::Outil,   "",           "docs/moteurs.md"},
