@@ -22,7 +22,6 @@ int mkv_chapters(const std::uint8_t* data, std::size_t size);  // chapitres d'un
 int onnx(const std::uint8_t* data, std::size_t size);          // modèle ONNX (protobuf)
 int srt(const std::uint8_t* data, std::size_t size);           // SRT, encodage compris
 int cube(const std::uint8_t* data, std::size_t size);          // LUT .cube
-int inflate(const std::uint8_t* data, std::size_t size);       // deflate brut
 int manifest(const std::uint8_t* data, std::size_t size);      // manifeste de mise à jour
 int options(const std::uint8_t* data, std::size_t size);       // ligne de commande
 int update_state(const std::uint8_t* data, std::size_t size);  // update.toml

@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "app/play/session/theme_cache.h"
+#include "app/play/system/background_thread.h"
 #include "core/log.h"
 
 namespace kirari::app::play {
@@ -22,8 +23,8 @@ void NextPreview::set(std::optional<std::filesystem::path> next, std::filesystem
   }
   thread_ = {};
   if (!next) return;
-  thread_ = std::jthread([this, file = std::move(*next),
-                          store = std::move(store)](const std::stop_token& stop) { run(stop, file, store); });
+  thread_ = background_thread("apercu suivant", [this, file = std::move(*next), store = std::move(store)](
+                                                    const std::stop_token& stop) { run(stop, file, store); });
 }
 
 bool NextPreview::take_fresh() {

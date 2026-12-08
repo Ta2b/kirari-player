@@ -97,12 +97,14 @@ TEST_CASE("bench.toml : aller-retour, refus, fichier absent", "[auto_bench]") {
   CHECK(parse_bench("version = 6\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
-  CHECK(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"cuda\""));
+  // Q12 : une mesure CUDA de version 5 date de TensorRT ; la version 6 suit les noyaux natifs.
+  CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"cuda\""));
+  CHECK(parse_bench("version = 6\nlevel = 3\ngpu = \"x\"\nengine = \"cuda\""));
   // Mesuré sous TensorRT, d'avant le module CUDA natif (ADR 0018) : à refaire.
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"tensorrt\""));
   auto trt = result;
   trt.engine = "cuda";
-  CHECK(format_bench(trt).find("version = 5") != std::string::npos);
+  CHECK(format_bench(trt).find("version = 6") != std::string::npos);
   auto vulkan = result;
   vulkan.engine = "vulkan";
   CHECK(format_bench(vulkan).find("version = 6") != std::string::npos);

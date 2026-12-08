@@ -25,6 +25,12 @@ std::vector<std::string> system_locales(const std::filesystem::path& home);
 // ou, à défaut, de kdeglobals ([Locale] Language) ; vide sans elles.
 std::vector<std::string> kde_locales(std::string_view plasma_localerc, std::string_view kdeglobals);
 
+// L'ordre de gettext : LANGUAGE (« fr:en_US »), ignorée quand la locale des messages est C ou absente, puis
+// la locale des messages, LC_ALL avant LC_MESSAGES avant LANG. SDL lit LANG avant LANGUAGE : un bureau réglé
+// en formats en_US et langue fr sortirait en anglais (Q15).
+std::vector<std::string> gettext_locales(std::string_view language, std::string_view lc_all,
+                                         std::string_view lc_messages, std::string_view lang);
+
 // Le code (ISO 639-2/B, « fre ») de la première langue de locales que les menus des langues préférées
 // proposent ; « eng » sans aucune.
 std::string pick_menu_language(std::span<const std::string> locales);
@@ -45,6 +51,17 @@ std::vector<media::LanguagePreset> language_presets_for(std::string_view own, La
 // Les deux préférences par défaut d'avant le choix simple ({jpn, X}, {X, ""}) : la langue X, pour relire un
 // ancien play.toml comme l'originale dans cette langue ; rien pour d'autres préférences.
 std::optional<std::string> legacy_default_language(const std::vector<media::LanguagePreset>& presets);
+
+// Le mouvement réduit du bureau, lu au démarrage pour le défaut de « Réduire les animations » à l'assistant
+// (Q16) : KDE ([KDE] AnimationDurationFactor=0 de kdeglobals), GTK (gtk-enable-animations=false de
+// settings.ini, GNOME l'y recopie), Windows (animations du système coupées). Les textes, purs, pour les
+// tests.
+bool reduced_motion_in(std::string_view kdeglobals, std::string_view gtk_settings);
+bool system_reduces_motion(const std::filesystem::path& home);
+void set_system_reduced_motion(bool reduced);
+bool system_reduced_motion();
+// Lit au démarrage la langue (system_locales, pick_menu_language) et le mouvement réduit du système.
+void read_system_preferences(const std::filesystem::path& home);
 
 // La langue du système retenue au démarrage (« eng » tant qu'aucune ne l'a été) et les préférences de
 // langue par défaut qui en découlent (l'originale dans cette langue).

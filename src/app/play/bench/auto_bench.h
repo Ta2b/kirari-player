@@ -107,8 +107,9 @@ std::optional<std::string> next_rife_model(const std::string& tenu);
 // de version 3 sous-estime la carte ; celle du moteur NVIDIA reste valable (kCudaBenchVersion).
 // 5 : chaînes des niveaux en SPAN FP16, sans promotion du modèle destiné au FP8.
 // 6 : RIFE Vulkan entier calculé en float, sans découpage ni warp mouvement ; le débit change.
+// CUDA 6 : noyaux natifs seuls, sans TensorRT (ADR 0018, Q12).
 inline constexpr std::int64_t kBenchVersion = 6;
-inline constexpr std::int64_t kCudaBenchVersion = 5;
+inline constexpr std::int64_t kCudaBenchVersion = 6;
 std::string format_bench(const BenchResult& result);
 std::expected<BenchResult, Refusal> parse_bench(std::string_view toml);
 std::expected<BenchResult, Refusal> load_bench(

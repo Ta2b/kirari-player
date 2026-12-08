@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "app/play/system/background_thread.h"
 #include "core/log.h"
 
 namespace kirari::app::play {
@@ -21,7 +22,7 @@ SeriesLookup::SeriesLookup(std::filesystem::path file)
     settled_ = true;
     return;
   }
-  thread_ = std::jthread([this](const std::stop_token& stop) { run(stop); });
+  thread_ = background_thread("serie", [this](const std::stop_token& stop) { run(stop); });
 }
 
 SeriesLookup::~SeriesLookup() {

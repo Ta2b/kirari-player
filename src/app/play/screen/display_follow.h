@@ -56,6 +56,8 @@ class DisplayFollow {
   // Le HDR de Windows le temps de la lecture (windows_hdr.h) : revu au premier tour, quand l'option ou la
   // sortie HDR changent, et quand la fenêtre change d'écran.
   void follow_windows_hdr(bool display_changed);
+  // L'ouverture vue sur un écran de cette hauteur, avec le niveau de la carte et la source (C1-03).
+  DisplayMove moved_to(int height) const;
 
   Player& p_;
   Chain& chain_;

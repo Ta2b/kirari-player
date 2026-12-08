@@ -47,8 +47,7 @@ Result<double> scene_score(const PlaneU16& a, const PlaneU16& b, Format format,
     return fail(ErrorCode::ParameterOutOfRange,
                 "aire remplie hors des multiples de 64 ou plus petite que l'image");
   }
-  const double area =
-      static_cast<double>(geometry.padded_width) * static_cast<double>(geometry.padded_height);
+  const double area = static_cast<double>(a.width) * static_cast<double>(a.height);
   return scene_diff_sum(a, b, format).transform([area](double sum) { return sum / area; });
 }
 
@@ -109,8 +108,7 @@ Result<PairMeasure> pair_scores(const RgbImage& a, const RgbImage& b, float leve
       out.total += static_cast<double>(sum);
     }
   }
-  const double area =
-      static_cast<double>(geometry.padded_width) * static_cast<double>(geometry.padded_height);
+  const double area = static_cast<double>(a.width()) * static_cast<double>(a.height());
   out.scene_score = pair_scene_score(out.total, levels, area);
   return out;
 }

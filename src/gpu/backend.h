@@ -139,7 +139,7 @@ namespace kirari::gpu {
 // 71 : retrait de BackendCaps::fp8, span_fp8_cutlass, gpu_arch et span_fp8_kernels (le SPAN FP8 de CUTLASS).
 // 72 : retrait de ModelSpec::tuned (réglages de construction de TensorRT).
 // 73 : BackendInit::kernel_check (« Vérifier les noyaux » gouverne aussi les vérifications de Vulkan).
-inline constexpr int kBackendAbi = 73;
+inline constexpr int kBackendAbi = 74;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -213,6 +213,10 @@ inline constexpr std::uint32_t kTrialSpanL2Discard = 1U << 30U;
 // Vulkan range les poids des variantes coopmat et cN_wino en colonnes dans chaque tuile, et les lit ainsi.
 // Même calcul, autre rangement ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkWeightsColumns = 1U << 31U;
+// --vk-coopmat-m8 (essai) : ouvre la variante coopmat_m8 (tuiles 8 × 16 × 16, Intel Xe2 sous ANV) au
+// lecteur. Fermée par défaut tant qu'aucune B580 ni Lunar Lake ne l'a fait tourner : un écart de mémoire
+// partagée avait perdu l'appareil sur un noyau voisin (Q11). Lu par le backend Vulkan ; sans effet ailleurs.
+inline constexpr std::uint32_t kTrialVkCoopmatM8 = 1U << 4U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,

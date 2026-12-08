@@ -20,10 +20,12 @@ namespace kirari::kernels {
 // Coupe de scène. Pour chaque pixel de luma de la source (non remplie) :
 //   d = |a − b| × (1 / crête), a et b en float, crête = max_code du format (255 en 8 bits,
 //   65472 en P010, 65535 en 16 bits, 1023 en 10 bits poids faible) ;
-//   score = Σ d / (pw × ph) : l'aire remplie de RIFE, que la mesure à 720p a fixée ;
-//   coupe si score > 0,120, strictement. 0,150 manquait des coupes franches (0,123 à 0,145, rife_plan.h) ;
-//   la lecture rapporte en plus le score à la zone hors bandes noires (P3.32).
-inline constexpr double kSceneCutThreshold = 0.120;
+//   score = Σ d / (w × h) : l'aire de la source. Diviser par l'aire remplie de RIFE (arrondie à 64) haussait
+//   le seuil effectif selon la taille : 0,1209 en 1080p, 0,1280 en 720p, 0,1365 sur un DVD (Q6) ;
+//   coupe si score > 0,1191, strictement : le 0,120 d'avant sur l'aire remplie en 1080p (1920 × 1088), qui
+//   reste identique. 0,150 manquait des coupes franches (0,123 à 0,145, rife_plan.h) ; la lecture rapporte en
+//   plus le score à la zone hors bandes noires (P3.32).
+inline constexpr double kSceneCutThreshold = 0.1191;
 
 constexpr float scene_norm(Format f) {
   return 1.0F / static_cast<float>(max_code(f));
@@ -56,7 +58,7 @@ constexpr bool is_held(std::uint32_t worst_block, std::uint32_t threshold = kHel
 //   Y  = kr R + (1 − kr − kb) G + kb B en float, aux coefficients de la source (BT.709 en repli Vulkan) ;
 //   s  = Σ |Ya − Yb| sur un bloc 16 × 16 tronqué aux bords, réduit en float ;
 //   total = Σ des s des blocs, en double sur l'hôte ;
-//   score de coupe = total × (niveaux / 255) / (pw × ph) ;
+//   score de coupe = total × (niveaux / 255) / (w × h) ;
 //   pire bloc = max des tronque(s / n × niveaux × 256), n = pixels du bloc ;
 // niveaux = pair_levels(plage de la source) : le RGB ingéré garde l'échelle de la plage de la source, qu'un
 // pas de 219 (limitée) ou de 255 (pleine) ramène en niveaux 8 bits. Prendre 219 en plage pleine donnait un
@@ -67,8 +69,8 @@ constexpr float pair_levels(Range range) {
   return range == Range::Full ? 255.0F : 219.0F;
 }
 
-constexpr double pair_scene_score(double total, float levels, double filled_area) {
-  return total * (static_cast<double>(levels) / 255.0) / filled_area;
+constexpr double pair_scene_score(double total, float levels, double area) {
+  return total * (static_cast<double>(levels) / 255.0) / area;
 }
 
 }  // namespace kirari::kernels

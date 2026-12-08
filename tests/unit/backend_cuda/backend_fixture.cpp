@@ -9,8 +9,8 @@
 namespace kirari::test {
 
 #if defined(_WIN32)
-void* open_backend_library() {
-  return LoadLibraryA(KIRARI_BACKEND_CUDA);
+void* open_backend_library(const char* path) {
+  return LoadLibraryA(path);
 }
 
 void close_backend_library(void* handle) {
@@ -21,8 +21,8 @@ void* backend_symbol(void* handle, const char* name) {
   return reinterpret_cast<void*>(GetProcAddress(static_cast<HMODULE>(handle), name));
 }
 #else
-void* open_backend_library() {
-  return dlopen(KIRARI_BACKEND_CUDA, RTLD_NOW | RTLD_LOCAL);
+void* open_backend_library(const char* path) {
+  return dlopen(path, RTLD_NOW | RTLD_LOCAL);
 }
 
 void close_backend_library(void* handle) {

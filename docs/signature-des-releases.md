@@ -199,7 +199,27 @@ tools/release/verify-download.sh manifest.toml manifest.toml.sig kirari-linux-x6
 Le script vérifie la signature Ed25519 du manifeste pour la clé publique des releases, puis l'empreinte de
 l'archive. Il ne demande qu'`openssl` et `sha256sum`.
 
-### Windows : Azure Trusted Signing (environ 10 $ par mois)
+### Windows : SignPath Foundation (gratuit pour un projet libre), la voie à prendre
+
+Azure Trusted Signing, renommé Artifact Signing, n'ouvre son profil « Public Trust » aux particuliers qu'aux
+États-Unis et au Canada : la voie ci-dessous ne s'ouvre pas depuis la France (Q14 de l'audit). SignPath
+Foundation signe gratuitement les projets libres avec son propre certificat (lu sur signpath.org/terms et
+docs.signpath.io, décembre 2026) :
+
+- conditions : licence OSI pour tous les composants, aucun composant propriétaire livré (les bibliothèques du
+  système, comme `nvcuda.dll` du pilote, ne comptent pas), projet déjà publié et documenté, MFA pour tous les
+  membres, une page « Code signing policy » (rôles : auteurs, relecteurs, approbateurs ; vie privée) ;
+- point à régler avant la demande : les LUT de `data/luts` partent sans licence (Q3) ; il faut l'autorisation de
+  l'auteur ou les retirer du paquet, sinon le projet ne remplit pas la condition « aucun composant non libre » ;
+- à demander au support : les modèles téléchargés au premier lancement, et les requêtes en ligne facultatives
+  (AniList, AniSkip, AnimeThemes, éteintes par défaut) au regard de leur règle de vie privée ;
+- intégration : chaque binaire à signer part d'un runner hébergé par GitHub ; `actions/upload-artifact` puis
+  `signpath/github-action-submit-signing-request@v3` (entrées `api-token`, `organization-id`, `project-slug`,
+  `signing-policy-slug`, `github-artifact-id`, `wait-for-completion`, `output-artifact-directory`), et chaque
+  demande est approuvée à la main par un approbateur. `sign.ps1` reste pour Trusted Signing ; la tâche SignPath
+  s'ajoutera à `release-windows.yml` une fois le projet accepté.
+
+### Windows : Azure Trusted Signing (environ 10 $ par mois, États-Unis et Canada seulement)
 
 `tools/release/windows/sign.ps1` signe `kirari.exe` et ses DLL avant le zip, puis l'installeur. Pour l'activer :
 

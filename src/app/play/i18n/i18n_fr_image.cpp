@@ -44,6 +44,9 @@ constexpr std::array kImageTabs{
           "La cadence la plus haute visée par l'interpolation ; une limite plus basse économise l'énergie "
           "et la chauffe. Recommandé : le maximum de l'écran."},
     Entry{"FPS limit", "Limite d'i/s"},
+    Entry{"Steady pacing rounds this limit to {:.1f} fps (whole refreshes per frame).",
+          "La cadence Stable arrondit cette limite à {:.1f} i/s (un nombre entier de rafraîchissements par "
+          "image)."},
     Entry{"Here interpolation goes up to ×{} ({:.0f} fps limit).",
           "Ici, l'interpolation va jusqu'à ×{} (limite de {:.0f} i/s)."},
     Entry{"GMFSS frame rate limit: {:.0f} fps.", "GMFSS est limité à {:.0f} i/s."},

@@ -4,6 +4,7 @@
 
 #include <cmath>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 using kirari::core::auto_ceiling;
@@ -27,4 +28,14 @@ TEST_CASE("Auto : le plafond choisi borne la fréquence, jamais au-dessus de l'�
   CHECK(auto_ceiling(auto_limit_hz(165.0, 120), 23.976) == 5);  // ≤ 120 i/s : ×5 (119,88)
   CHECK(auto_ceiling(auto_limit_hz(165.0, 0), 23.976) == 6);
   CHECK(auto_limit_hz(0.0, 60) == 0.0);  // écran inconnu : inchangé
+}
+
+TEST_CASE("la cadence Stable arrondit le plafond à des périodes entières (Q5)", "[auto_limits]") {
+  using kirari::core::steady_cap_fps;
+  CHECK(steady_cap_fps(165.0, 120) == Catch::Approx(82.5));
+  CHECK(steady_cap_fps(165.0, 146) == Catch::Approx(82.5));
+  CHECK(steady_cap_fps(165.0, 160) == Catch::Approx(165.0));  // au-dessus du plafond
+  CHECK(steady_cap_fps(144.0, 72) == Catch::Approx(72.0));
+  CHECK(steady_cap_fps(0.0, 120) == Catch::Approx(120.0));
+  CHECK(steady_cap_fps(165.0, 0) == Catch::Approx(0.0));
 }
