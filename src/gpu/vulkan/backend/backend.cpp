@@ -304,6 +304,14 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   BackendQueue& made = queue_.emplace(std::move(*queue));
   profile_ = profile_device(*context_);
   take_trials(init.trials);
+  // Les artefacts d'une version précédente du pilote ou de l'abaissement ne se relisent plus : un dossier où
+  // le même réseau restait jusqu'à huit fois (737 Mo sur une RTX 4070 Ti).
+  if (!cache_dir_.empty()) {
+    if (const net::Purged purged = net::purge_stale_artifacts(cache_dir_ / "vulkan", profile_);
+        purged.files > 0)
+      log(BackendLogLevel::Info, std::format("cache Vulkan : {} artefacts périmés retirés ({:.1f} Mo)",
+                                             purged.files, static_cast<double>(purged.bytes) / 1e6));
+  }
   kernels_ = std::make_unique<VulkanKernelOps>(*context_, *memory_, *pipelines_, made);
   log(BackendLogLevel::Info,
       std::format(

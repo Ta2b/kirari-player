@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -63,5 +64,14 @@ std::vector<std::byte> serialize(const ArtifactData& data);
 // Refus : HashMismatch (somme fausse), FormatVersion (autre version du format), CacheIo (octets
 // tronqués ou valeur hors de son énumération). Dans tous les cas l'artefact se reconstruit.
 std::expected<ArtifactData, Refusal> deserialize(std::span<const std::byte> bytes);
+
+// Le tampon d'un artefact, lu sur ses premiers octets sans vérifier la somme : le format, et sous le format
+// en cours l'abaissement et l'appareil (ArtifactData::device_key). Rien : pas un artefact, ou début tronqué.
+struct ArtifactStamp {
+  std::uint32_t version = 0;
+  std::uint32_t lowering = 0;  // 0 hors du format en cours
+  std::string device_key;      // vide hors du format en cours
+};
+std::optional<ArtifactStamp> read_stamp(std::span<const std::byte> head);
 
 }  // namespace kirari::gpu::vk::net
