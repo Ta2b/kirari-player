@@ -4,14 +4,12 @@
 // une fois, ses poids rangés dans l'ordre des fragments B du mma, et les tenseurs placés dans une zone par
 // durée de vie : deux qui vivent ensemble ne se recouvrent jamais (le résiduel n'est donc jamais la sortie),
 // deux qui se suivent partagent la mémoire. Les noyaux sont ceux de kernels/conv (pick.cu) ; chaque
-// convolution y prend, pour chacune des trois sommes, sa forme (tranche, tuile, lignes par warp, K découpé,
-// poids à l'avance), ou la forme en flux (kernels/conv/stream.cuh), réglée au banc (conv_tune.cu) quand
-// create le demande, avec son garde-fou NaN et ses tolérances ; le lecteur ne le demande pas (engine.cpp,
-// pair_engine.cpp) et garde la forme de référence ou celles données. Les convolutions se rangent en
-// morceaux, dont les sommes se choisissent à part ; la tête : les convolutions qui écrivent une
-// sortie du réseau. Pour la paire (nets/gmfss/pair_native_net.cu) : des tenseurs externes, donnés au
-// lancement ; une image en trois plans lue par In::kImage en pas 2 ; la zone donnée au lancement, que deux
-// réseaux partagent. Lu par nvcc seulement (C++20).
+// convolution y prend, pour chacune des trois sommes, une forme fixe (conv_shape.cu) : celle de référence,
+// ou la tuile large que le masque du plan fixe désigne. Les convolutions se rangent en morceaux, dont les
+// sommes se choisissent à part ; la tête : les convolutions qui écrivent une sortie du réseau. Pour la paire
+// (nets/gmfss/pair_native_net.cu) : des tenseurs externes, donnés au lancement ; une image en trois plans lue
+// par In::kImage en pas 2 ; la zone donnée au lancement, que deux réseaux partagent. Lu par nvcc seulement
+// (C++20).
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -40,16 +38,12 @@ constexpr std::size_t sums_index(ConvSums sums) {
   return static_cast<std::size_t>(sums);
 }
 
-// La forme d'une convolution pour des sommes : la plus rapide au banc (ms, son temps, sur une bande de ses
-// lignes pour une grande couche), ou la seule qu'un noyau fasse (ms nul : pas mesurée).
+// La forme d'une convolution pour des sommes : son lancement, sa grille et sa mémoire partagée.
 struct Shape {
   cn::Config cfg;
   cn::Launch launch = nullptr;
   dim3 grid;
   int smem = 0;
-  float ms = 0.F;
-  int rejected = 0;    // formes écartées au banc : sortie différente de celle de la forme de référence
-  std::string stream;  // comparaison au banc de la forme en flux ou à halo partagé, si essayée
 };
 
 // Une convolution : kImage (l'image en trois plans, pas 2), kSame, kHalf, kPhase (transposée par phases) ou
@@ -63,7 +57,6 @@ struct Layer {
   float in_slope = 1.F;
   bool activation = false;
   bool blocked8 = false;   // entrée [groupes C8][pixels][8]
-  bool ring_next = false;  // l’étape suivante est le consommateur unique de cet anneau
   bool join_next = false;  // les quatre convolutions des deux branches se terminent par leur addition
   bool rgb = false;        // dernière convolution 64 → 3 du GridNet, sans résiduel
   bool head = false;       // écrit une sortie du réseau (Io::kept)
@@ -99,26 +92,24 @@ struct Io {
   bool features_c8 = false;  // GridNet : les trois entrées de caractéristiques
 };
 
-// Le banc du réglage et sa voie, où partent aussi les poids ; tuning : le compte, que le plan complète.
+// La voie du chargement, où partent les poids ; fixed_large_mask : les couches à tuile large du plan fixe
+// (un bit par convolution, ConvNet::select_plan).
 struct Tuner {
-  cn::Bench* bench = nullptr;
   cudaStream_t stream = nullptr;
-  GmfssTuning& tuning;
   std::uint64_t fixed_large_mask = 0;
-  std::span<const GmfssConvTuned> known{};
 };
 
-// Les lignes lancées : toutes celles de la couche, ou au banc une bande de ses premières lignes de sortie, et
-// ih, les lignes d'entrée qu'elles lisent (au-delà, le bord de zéros d'une image plus basse).
+// Les lignes lancées et ih, les lignes d'entrée qu'elles lisent (au-delà, le bord de zéros d'une image plus
+// basse).
 struct Rows {
   int ih = 0;
   int oh = 0;
 };
 
-// Ce que le plan (nets/gmfss/conv_plan.cu) et son réglage au banc (nets/gmfss/conv_tune.cu) partagent : une
-// sortie par phases (transposée, PixelShuffle), le paquet de poids d'une tuile, les sommes partielles d'une
-// forme à K découpé, les paramètres d'un lancement sur rows de from vers to (skip : le résiduel, nul sans ;
-// poids w rangés pour la tuile de la forme), et le lancement (avec la fin d'une forme à K découpé).
+// Ce que le plan (nets/gmfss/conv_plan.cu) emploie pour chaque lancement : une sortie par phases
+// (transposée, PixelShuffle), le paquet de poids d'une tuile, les sommes partielles d'une forme à K découpé,
+// les paramètres d'un lancement sur rows de from vers to (skip : le résiduel, nul sans ; poids w rangés pour
+// la tuile de la forme), et le lancement (avec la fin d'une forme à K découpé).
 bool phased(cn::Kind kind);
 std::size_t pack_index(int ct);
 std::int64_t partial_of(const Layer& layer, const cn::Config& cfg, int oh);
@@ -131,13 +122,13 @@ class ConvNet {
  public:
   ConvNet(int height, int width);
 
-  // Les tenseurs placés, puis chaque convolution planifiée et réglée au banc pour chacune des sommes de
+  // Les tenseurs placés, puis chaque convolution planifiée à sa forme fixe pour chacune des sommes de
   // kSums. pieces : le morceau de chaque convolution (vide : un seul). Faux et error rempli si une
-  // convolution sort de ce que les noyaux font, ou sur une erreur CUDA (envoi des poids, banc).
+  // convolution sort de ce que les noyaux font, ou sur une erreur CUDA (envoi des poids).
   bool plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const int> pieces, const Tuner& tuner,
             std::string& error);
 
-  // Octets de la zone des tenseurs, et des sommes partielles de la plus grande forme réglée à K découpé.
+  // Octets de la zone des tenseurs, et des sommes partielles de la plus grande forme à K découpé.
   std::int64_t zone_bytes() const { return zone_bytes_; }
   std::int64_t partial_bytes() const { return partial_bytes_; }
   const Placed& tensor(int id) const { return tensors_[static_cast<std::size_t>(id)]; }
@@ -153,8 +144,6 @@ class ConvNet {
   void use_planar_ring(bool enabled) { planar_ring_on_ = enabled && planar_ring_ready(); }
   bool join_ready() const;
   bool tail_ready() const;
-  bool folded_tail_ready() const { return folded_weights_.as<const void>() != nullptr; }
-  void use_folded_tail(bool enabled) { folded_tail_on_ = enabled && folded_tail_ready(); }
   void use_tail(bool enabled) { tail_on_ = enabled && tail_ready(); }
   // Au chargement seulement, stream vidé entre les deux placements.
   void use_join(bool enabled);
@@ -180,16 +169,12 @@ class ConvNet {
   const char* planar_ring_blocker() const;
   void pack();
   bool residual_pair(std::size_t index) const;
-  void plan_residual_rings(const Tuner& tuner);
-  bool join_candidate(std::size_t index, std::int64_t bytes, const Tuner& tuner) const;
+  bool join_candidate(std::size_t index, std::int64_t bytes) const;
   bool join_lifetimes(std::size_t index, std::int64_t bytes) const;
-  void plan_join_rings(std::int64_t bytes, const Tuner& tuner);
-  bool folded_tail_fits(const onnx::GmfssGridConv& first, std::size_t index) const;
-  bool plan_folded_tail(const onnx::GmfssGrid& grid, bool eligible, const Tuner& tuner, std::string& error);
+  void plan_join_rings(std::int64_t bytes);
   bool layout(const onnx::GmfssGridStep& step, const Io& io, Layer& layer, std::string& error) const;
   bool validate_layout(Layer& layer, std::string& error) const;
   bool build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& layer, std::string& error);
-  bool tune(const Tuner& tuner, std::size_t s, Layer& layer, std::string& error);
   const Layer* twin(const Layer& layer) const;
   bool joins_at(std::size_t index) const;
   bool separate_tail_output(std::size_t index, int piece, const __half* rgb, void* zone,
@@ -205,8 +190,6 @@ class ConvNet {
   bool join_phases_ = true;
   bool try_tail_ = false;
   bool tail_on_ = false;
-  bool folded_tail_on_ = false;
-  cn::Buffer folded_weights_, folded_edges_, folded_bias_;
   int planar_head_ = -1;
   bool planar_ring_device_ = false;
   bool planar_ring_on_ = false;

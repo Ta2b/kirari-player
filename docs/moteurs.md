@@ -19,7 +19,8 @@ pas une raison de garder un autre moteur. Un ancien `settings.toml` qui dit `ten
 Le module ne lie ni TensorRT ni aucune bibliothèque de NVIDIA hors cudart, en statique : chaque réseau passe par
 nos noyaux (`src/gpu/nvidia/nets/<réseau>`), sans construction de moteur au premier lancement. Les convolutions
 partagent `kernels/conv` (`conv_native`). RIFE et GMFSS y prennent des formes fixes (préréglages de la
-RTX 4070 Ti en 1080p, sinon la forme de référence), sans banc ni contrôle des bits ; seul le chemin générique de
+RTX 4070 Ti en 1080p, sinon la forme de référence), sans banc ni contrôle des bits (GMFSS : `nets/gmfss/conv_shape.cu`, son
+banc est retiré) ; seul le chemin générique de
 DistilDRBA règle chaque couche au chargement, par un banc qui exige les mêmes bits que la forme de référence. Un
 modèle sans noyaux natifs est refusé au chargement.
 

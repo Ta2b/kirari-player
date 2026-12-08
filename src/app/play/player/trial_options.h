@@ -97,7 +97,6 @@ inline constexpr TrialOption kTrialOptions[]{
 inline constexpr TrialOption kTrialSettings[]{
     {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/bancs.md"},
     {"experimental.pose_field",          Trial::Secours, "2026-12-22", "docs/interpolation.md"},
-    {"experimental.gmfss_folded_tail",   Trial::Secours, "2027-01-05", "docs/moteurs.md"},
 };
 
 // Les variables d'environnement des essais A/B (marque « env: banc », tools/ci/check-no-getenv.sh) : la seule
@@ -120,13 +119,10 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_GMFLOW_MLP_PAIRS",            Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFLOW_MLP_STRICT64",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_FEATURE_WIDTH",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFSS_FOLDED_TAIL",           Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFSS_GRID_RING",             Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_JOIN_PHASES",           Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_PACKED_SPLATS",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_SPLAT_CROP",            Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFSS_UP192_GROUPED",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     // La présentation.
     {"KIRARI_AB_GRADE_QUEUE_WAIT",            Trial::Essai, "2026-12-31", "docs/interpolation.md"},
     {"KIRARI_AB_SWAP_DEPTH",                  Trial::Essai, "2026-12-31", "docs/interpolation.md"},

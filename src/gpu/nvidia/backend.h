@@ -358,7 +358,6 @@ class CudaBackend final : public Backend, public KernelOps {
   bool gmflow_fast_ = true;           // GMFlow rapide, toujours (−10 % sur la paire, 69,6 dB, RTX 4070 Ti)
   bool gmfss_direct_splats_ = false;  // RTX 4070 Ti seulement, comme packed_warp_
   bool sharp1_winograd_ = true;
-  bool gmfss_folded_tail_ = true;
   BackendLog log_;
   cudaStream_t stream_ = nullptr;  // la file de la voie courante, l'une de streams_
  public:

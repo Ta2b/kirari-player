@@ -51,7 +51,7 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
   if (!flow && fast) flow = GmflowPairFlowNet::create(pair, h, w, false, motion_height, motion_width);
   if (!flow) return std::unexpected(std::move(flow.error()));
   std::string error;
-  auto net = GmfssPairNativeNet::create(nets, h, w, stream, error, false);
+  auto net = GmfssPairNativeNet::create(nets, h, w, stream, error);
   if (!net) return refuse(RefusalCode::FormatUnsupported, "Paire GMFSS CUDA : " + error);
   auto engine = std::unique_ptr<GmfssPairEngine>(new GmfssPairEngine());
   engine->height_ = h;

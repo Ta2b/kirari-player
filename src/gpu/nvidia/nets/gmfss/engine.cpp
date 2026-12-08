@@ -48,9 +48,9 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load
     const onnx::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int h, int w,
     cudaStream_t stream, bool direct_splats) {
   std::string error;
-  auto native_ifnet = GmfssIfnetNative::create(ifnet, h, w, stream, error, false);
+  auto native_ifnet = GmfssIfnetNative::create(ifnet, h, w, stream, error);
   if (!native_ifnet) return refuse(RefusalCode::FormatUnsupported, "IFNet GMFSS CUDA : " + error);
-  auto native = GmfssNativeNet::create(grid, h, w, stream, error, direct_splats, false);
+  auto native = GmfssNativeNet::create(grid, h, w, stream, error, direct_splats);
   if (!native) return refuse(RefusalCode::FormatUnsupported, "GridNet GMFSS CUDA : " + error);
   auto engine = std::unique_ptr<GmfssFusedEngine>(new GmfssFusedEngine());
   engine->height_ = h;
