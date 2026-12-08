@@ -46,6 +46,51 @@ Avec les portes baissées seules, un bloc fixe à mi-porte (une peau, un blanc) 
 (150 nits : +30 % en 30 images) et finissait en éclat, invisible sur une capture qui part sans mémoire. Recherche et suite (signature cœur et lueur, étincelles isolées, plafond par plan) : notes
 « Éclats et lumières ». `grade_gpu_effects_test.cpp` vérifie la mémoire et son oubli à la coupe.
 
+La constante de temps suit l'image que le grade voit (vérifié dans le code) : en HDR10, le grade avant le warp
+(`chain/run/source_grade.h`) ne voit que les images source, à la cadence de la source ; en SDR, l'écran grade
+chaque image, intermédiaires comprises, et lui donne la cadence mesurée de leurs pts (`VideoRate`) ; l'export,
+sa cadence de sortie. Le lissage de la zone reste donc en secondes avec l'interpolation. La mémoire des blocs
+n'a pas de durée (elle compare à l'image d'avant, quelle qu'elle soit). Reste : une représentation de la même
+image sans composition gardée (cadence inconnue) refait le grade et raccourcit un peu le lissage.
+
+## Essais de détection
+
+Trois essais (`--debug`, au registre jusqu'au 15 février 2027), éteints par défaut : l'image ne change pas d'un
+bit (vidage de 85 images du grade, PQ, HDR, SDR, mémoire comprise, comparé à la version d'avant sous lavapipe).
+Leurs trois passes tournent toujours et rendent 0 sans eux : 0,8 ms sur 88 ms de grade par image sous lavapipe
+en 1080p (mesuré ; sur un GPU, rien de visible, déduit).
+
+- `--effect-halo` (`fx_halo`, « cœur + lueur ») : une lueur d'anime a une couronne qui décroît, une surface
+  blanche un bord franc. `1-shape.hook` mesure par bloc la part des pixels à mi-chemin de l'écart (trait encré
+  écarté) ; `2-rim.hook` porte cette douceur des bords clairs à l'échelle de la zone, celle à laquelle la passe
+  anime juge l'isolement : l'essai à trois blocs voisins ne voyait que la frange d'une plaque. Bords francs : la
+  lumière garde 40 % de sa part.
+- `--effect-spark-context` (`fx_spark_ctx`) : une étincelle ne compte qu'avec une lumière dans son bloc ou un
+  voisin, ou trois pics dans les 5 × 5 blocs (un reflet d'œil, un point de texte n'en ont pas).
+- `--effect-cap` (`fx_cap`) : la part de l'image qui passe pour une lumière, mesurée par image (`2-shot.hook`,
+  128 × 72 blocs) et lissée (~0,4 s, remise à la coupe) ; de 12 à 25 %, la montée s'efface. La pré-analyse ne la
+  porte pas : sa grille de points (128 × 72) n'a ni la moyenne des blocs ni la zone du grade.
+
+`grade_gpu_trials_test.cpp` les vérifie sur des mires. Mesuré sous lavapipe (instantanés fx-977 et fx-1006,
+étiquettes d'exemple) : `--effect-halo` baisse la plaque franche de la mire, garde la lueur ; sur fx-977, le bras
+cerné et la lueur de la main restent mêlés (la lueur violette entoure le bras) : bras 99 → 98 % de E > 0,5, lueur
+36 → 24 %. Les deux autres ne changent rien à ces deux images (ni étincelle isolée, ni grande part émettrice) ; la
+lanterne de fx-1006 n'est vue par aucune variante. Plan fixe : variance de E 0,00014, 0,00011 avec le halo. À
+juger sur un banc étiqueté.
+
+Banc (`tools/bench/eclats_banc.py`) :
+
+1. extraire les instantanés : `cat eclats-effets.tar.zst.part* | zstd -dc | tar x` dans un dossier ;
+2. y copier `tools/bench/eclats.exemple.toml`, l'étendre : `[[image]]`, rectangles `surface` (rien ne doit
+   monter) et `lumière`, en pixels de l'image ; `[[suite]]` : une vidéo et un début, pour le scintillement ;
+3. construire `kirari` (`linux-prefix` suffit : la carte ne dépend pas de la vitesse) ;
+4. `python3 -I tools/bench/eclats_banc.py DOSSIER/etiquettes.toml --kirari=build/linux-prefix/src/app/kirari
+   --out=RESULTATS` (Xvfb et Vulkan logiciel ; `--window=1920x1080` va plus vite, `--essais=halo` n'en prend qu'un) ;
+5. lire `RESULTATS/resume.tsv` : part des pixels E > 0,5 par classe et par variante (but : faux positifs
+   divisés par deux, vrais positifs gardés), variance de E et bascules d'une présentation à l'autre ;
+6. la carte nue se voit avec `--effect-mask-raw` (R lumière, V lueur, B étincelle) ; `--effect-mask-view` la
+   pose sur l'image.
+
 ## Export
 
 L'export garde le grade (`export_grade`, `src/app/play/export/export_job.h`) : HEVC, AV1 et sans perte en HDR10
