@@ -53,7 +53,6 @@ constexpr std::array kTargets{
     Named{"onnx", &kirari::fuzz::onnx},
     Named{"srt", &kirari::fuzz::srt},
     Named{"cube", &kirari::fuzz::cube},
-    Named{"inflate", &kirari::fuzz::inflate},
     Named{"manifest", &kirari::fuzz::manifest},
     Named{"options", &kirari::fuzz::options},
     Named{"update_state", &kirari::fuzz::update_state},

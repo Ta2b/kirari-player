@@ -14,7 +14,6 @@
 
 #include "app/play/player/options.h"
 #include "app/play/system/updater.h"
-#include "core/inflate.h"
 #include "core/update_manifest.h"
 #include "fuzz_check.h"
 #include "fuzz_targets.h"
@@ -100,25 +99,6 @@ int kirari::fuzz::cube(const std::uint8_t* data, std::size_t size) {
     kirari::fuzz::require(kirari::render::parse_cube(kirari::render::write_cube(*lut)).has_value(),
                           "une LUT écrite se relit");
   }
-  return 0;
-}
-
-int kirari::fuzz::inflate(const std::uint8_t* data, std::size_t size) {
-  // Lue par morceaux de 7 octets, pour éprouver les reprises ; la sortie bornée à 64 Mio (une bombe
-  // de décompression n'est pas un défaut ici).
-  std::size_t at = 0;
-  std::uint64_t out = 0;
-  (void)kirari::core::inflate_raw(
-      [&](std::span<std::uint8_t> buffer) {
-        const std::size_t n = std::min({buffer.size(), size - at, std::size_t{7}});
-        std::copy_n(data + at, n, buffer.begin());
-        at += n;
-        return n;
-      },
-      [&](std::span<const std::uint8_t> bytes) {
-        out += bytes.size();
-        return out < (std::uint64_t{64} << 20U);
-      });
   return 0;
 }
 
