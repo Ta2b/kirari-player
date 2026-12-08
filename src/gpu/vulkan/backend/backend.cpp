@@ -95,7 +95,7 @@ class VulkanTensorBuffer final : public TensorBuffer {
 };
 
 std::expected<net::BuildRequest, Refusal> request_of(const ModelSpec& model, const ShapeSet& shapes,
-                                                     bool strict) {
+                                                     bool strict, bool unchecked) {
   if (model.precision != TensorType::F16 && model.precision != TensorType::F32) {
     return refuse_backend(RefusalCode::FormatUnsupported,
                           std::format("{} : précision entière non prise en charge", model.id));
@@ -105,7 +105,8 @@ std::expected<net::BuildRequest, Refusal> request_of(const ModelSpec& model, con
                            .model_sha256 = model.sha256,
                            .input_shape = {shapes.opt.dims.begin(), shapes.opt.dims.end()},
                            .fp16 = model.precision == TensorType::F16,
-                           .strict = strict};
+                           .strict = strict,
+                           .unchecked = unchecked};
 }
 
 // Les noms du profil GPU (sched/stage_clock.h). Un moteur qui agrandit (sortie plus haute
@@ -213,6 +214,7 @@ VulkanBackend::VulkanBackend(const BackendInit& init, BackendOptions options)
   // Le lecteur le demande par BackendInit (--profile-dispatches), les tests par BackendOptions (A45-08).
   options_.profile_dispatches = options_.profile_dispatches || init.profile_dispatches;
   options_.strict_precision = options_.strict_precision || (init.trials & kStrictPrecision) != 0;
+  options_.tuner.verify = options_.tuner.verify && init.kernel_check;
   // La référence du verdict des noyaux natifs : noyaux de référence partout, sans autotuner ni porte, dans un
   // cache à part pour qu'un artefact de lecture ne la remplace jamais.
   if ((init.trials & kReferenceKernels) != 0) {
@@ -350,23 +352,18 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
   }
 }
 
-// La table de la famille au journal, et la mesure de celle qui n'en a pas.
+// La table de la famille au journal. Rien ne se mesure sans --vk-autotune, table ou non : une famille sans
+// table prend les rangs de sa voisine, puis le choix déduit de sa règle (tune/deduced.h). Mesurer chaque
+// couche demandait des minutes par réseau et, à 1080p, des dizaines de Go de mémoire vive.
 void VulkanBackend::settle_tables() {
   const net::PresetSelection tables =
       net::select_presets(net::preset_tables(), profile_.family, profile_.driver,
                           net::candidate_set(profile_.target), net::kLoweringVersion);
   for (const std::string& line : tables.ignored) log(BackendLogLevel::Info, line);
-  // Sans table à elle, une famille mesure : les trois rangs de la voisine (liste courte), ou chaque couche
-  // sans voisine, comme avant les tables ; le candidat par défaut serait plus lent, et rien ne l'aurait
-  // mesuré.
-  if (!remeasure_ && tables.own == nullptr)
-    options_.tuner.mode = tables.neighbour != nullptr ? net::TuneMode::ShortList : net::TuneMode::Full;
-  log(BackendLogLevel::Info,
-      remeasure_ ? "--vk-autotune : chaque couche se mesure, tables écartées"
-      : tables.own == nullptr && tables.neighbour == nullptr
-          ? std::format("aucune table pré-réglée pour {} : chaque couche se mesure une fois",
-                        name(profile_.family))
-          : net::describe(tables, profile_.family));
+  log(BackendLogLevel::Info, remeasure_ ? "--vk-autotune : chaque couche se mesure, tables écartées"
+                                        : net::describe(tables, profile_.family));
+  if (!options_.tuner.verify)
+    log(BackendLogLevel::Info, "noyaux non vérifiés (case décochée) : sommes en float seulement, sans porte");
 }
 
 // --- Capacités ---
@@ -409,7 +406,7 @@ DeviceMatch VulkanBackend::match(const DeviceUuid& render_device) const {
 
 std::expected<net::BuildRequest, Refusal> VulkanBackend::request_for(const ModelSpec& model,
                                                                      const ShapeSet& shapes) const {
-  return request_of(model, shapes, options_.strict_precision);
+  return request_of(model, shapes, options_.strict_precision, !options_.tuner.verify);
 }
 
 std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, const ShapeSet& shapes,
@@ -420,7 +417,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, co
   if (onnx::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
   if (onnx::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
   if (onnx::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
-  auto request = request_of(model, shapes, options_.strict_precision);
+  auto request = request_of(model, shapes, options_.strict_precision, !options_.tuner.verify);
   if (!request) return std::unexpected(request.error());
   return build_request(model, *request, progress);
 }
@@ -459,6 +456,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   }
   if (tuner) {
     for (const std::string& line : tuner->decisions()) log(BackendLogLevel::Debug, model.id + " : " + line);
+  }
+  // « Vérifier les noyaux » décoché : pas de porte, l'autotuner n'a gardé que des sommes en float.
+  if (tuner && options_.tuner.verify) {
     if (auto ok = gate(model, *data, tuner ? &*tuner : nullptr, &progress, request.strict); !ok)
       return std::unexpected(ok.error());
   }
@@ -592,7 +592,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
     data->shaders = std::move(shaders);
     // Un programme que la porte n'a jamais vu ne sert pas sans elle (A45-13) : elle rejoue comme à la
     // construction, et son repli éventuel (noyaux de référence) donne le programme chargé.
-    if (options_.autotune) {
+    if (options_.autotune && options_.tuner.verify) {
       if (auto ok = gate(ModelSpec{.id = core::to_utf8(artifact.path.stem())}, *data); !ok)
         return std::unexpected(ok.error());
       if (data->dispatches != program->dispatches) {

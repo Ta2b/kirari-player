@@ -138,7 +138,8 @@ namespace kirari::gpu {
 // SplatJob (le mélange RIFE/GMFSS abandonné).
 // 71 : retrait de BackendCaps::fp8, span_fp8_cutlass, gpu_arch et span_fp8_kernels (le SPAN FP8 de CUTLASS).
 // 72 : retrait de ModelSpec::tuned (réglages de construction de TensorRT).
-inline constexpr int kBackendAbi = 72;
+// 73 : BackendInit::kernel_check (« Vérifier les noyaux » gouverne aussi les vérifications de Vulkan).
+inline constexpr int kBackendAbi = 73;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -230,6 +231,10 @@ struct BackendInit {
   // Les options d'essai des chantiers, éteintes par défaut, pour la mesure : un bit par essai (kTrial…). Un
   // essai de plus prend un bit, sans monter kBackendAbi.
   std::uint32_t trials = 0;
+  // « Vérifier les noyaux » (Vidéo > Général > Avancé, --no-kernel-check). Le backend Vulkan compare chaque
+  // couche choisie à son noyau direct et joue la porte de bout en bout à la construction ; décoché, il ne le
+  // fait pas et ne garde que des sommes en float (tune/autotune.h, TunerOptions::verify).
+  bool kernel_check = true;
   // Rempli quand kirari_backend_create rend nullptr : AbiMismatch, DeviceMismatch,
   // LibraryUnavailable… ; nullptr si l'appelant n'en veut pas.
   Refusal* refusal = nullptr;

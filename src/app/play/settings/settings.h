@@ -153,9 +153,10 @@ struct PlaySettings : ChainSettings {
   // lieu de la règle stricte des 0,5 dB qui rend SPAN deux fois plus lent sur une GeForce Ada. Décochée : la
   // règle stricte (gpu::kStrictPrecision). Le changer relance le lecteur ; les moteurs se reconstruisent.
   bool fast_precision = true;
-  // Le verdict des noyaux CUDA natifs à la première ouverture d'un modèle et d'une taille
-  // (live/chain_verdict.h) ; décoché (Vidéo > Général > Avancé), comme --no-kernel-check, les noyaux servent
-  // sans être jugés.
+  // « Vérifier les noyaux » à la première ouverture d'un modèle et d'une taille : sous CUDA, le verdict des
+  // noyaux natifs (live/chain_verdict.h) ; sous Vulkan, chaque couche contre son noyau direct et la porte de
+  // bout en bout (gpu::BackendInit::kernel_check). Décoché (Vidéo > Général > Avancé), comme
+  // --no-kernel-check, les noyaux servent sans être jugés, et Vulkan ne garde que des sommes en float.
   bool kernel_check = true;
   // À la fin de la vidéo, lire la suivante du dossier (ordre naturel des noms) ; vaut au prochain
   // fichier. Sans effet depuis l'accueil, qui ramène à la liste.
