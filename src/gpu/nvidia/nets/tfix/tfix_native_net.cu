@@ -493,10 +493,10 @@ class Net final : public TfixNativeNet {
 
   // La plus large tuile de sortie (64, ou 32 en f32) qui laisse assez de blocs pour remplir la carte (deux
   // vagues), lot compris. Sous --tfix-tile48, 48 après 32 : seules les couches dont 32 ne divise pas les
-  // sorties (le bloc 2, 48 canaux) la prennent, au lieu de trois tuiles de 16 qui rechargeaient chacune
-  // l'entrée ; celles de 96 gardent leurs trois tuiles de 32. La condition des deux vagues est celle de
-  // split_for : une couche qui prend 48 n'a pas de K découpé, pas plus qu'avec 16, et chaque sortie garde ses
-  // sommes dans le même ordre (tranche, prise, demi-K), au bit près.
+  // sorties (48 canaux : la conv. de pas 2 du bloc 0, le bloc 2) la prennent, au lieu de trois tuiles de 16
+  // qui rechargeaient chacune l'entrée ; celles de 96 gardent leurs trois tuiles de 32. La condition des deux
+  // vagues est celle de split_for : une couche qui prend 48 n'a pas de K découpé, pas plus qu'avec 16, et
+  // chaque sortie garde ses sommes dans le même ordre (tranche, prise, demi-K), au bit près.
   int choose_tile(const Layer& layer, int cout, int batch) const {
     const int th = cn::kWarps * rows_of(layer.kind);
     const long cells =

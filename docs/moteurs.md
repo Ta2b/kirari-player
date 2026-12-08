@@ -117,9 +117,10 @@ sur l'appareil change. Sans `--lanes`, toute la chaîne passe par une seule file
 Mêmes images au bit près, éteints par défaut ; le journal du chargement de la fenêtre les nomme. Tests
 `[tfix_trials]` de `kirari_backend_cuda_tests`, dans `ctest -L parite`.
 
-- `--tfix-tile48` (31 décembre 2026) : les couches à 48 sorties du bloc 2 prennent la tuile de 48 canaux de
-  `conv_kernel` (celle de la queue de DistilDRBA) au lieu de trois tuiles de 16 qui relisaient chacune l'entrée ;
-  0,1 à 0,2 ms par fenêtre attendus [déduit].
+- `--tfix-tile48` (31 décembre 2026) : les six couches à 48 sorties (la conv. de pas 2 du bloc 0 ; la conv. de
+  pas 2 et les quatre résiduelles du bloc 2) prennent la tuile de 48 canaux de `conv_kernel` (celle de la queue
+  de DistilDRBA) au lieu de trois tuiles de 16 qui relisaient chacune l'entrée ; 0,1 à 0,2 ms par fenêtre
+  attendus [déduit]. Le décompte de six est mesuré (RTX 4070 Ti) ; le test en attendait cinq.
 - `--tfix-conf-fused` (31 décembre 2026) : le flot du bloc 2 rangé à part (4 octets par point au lieu d'un
   point de 64 lu par `conf_kernel` et `blend_kernel`), l'entrée de la tête au pas de 24 (la tête refait le
   temps et les zéros, 149 Mo au lieu de 199 en pleine taille 1080p), le flou de `conf_kernel` lu par paires ;
