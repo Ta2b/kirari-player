@@ -11,7 +11,8 @@ presets="$backend/tune/presets.cpp"
 lowering="$(sed -n 's/.*kLoweringVersion = \([0-9]*\);.*/\1/p' "$backend/net/lower.h")"
 candidates="$(sed -n 's/.*kCandidateSet = "\([^"]*\)".*/\1/p' "$backend/tune/autotune.cpp")"
 [ -n "$lowering" ] && [ -n "$candidates" ] || { echo "::error::version d'abaissement ou des candidats introuvable"; exit 1; }
-current="$(grep -c "\.candidates = \"$candidates\", \.lowering = $lowering," "$presets" || true)"
+# Espaces et retours à la ligne ôtés : clang-format coupe l'initialisation d'une table sur plusieurs lignes.
+current="$(tr -d ' \n' < "$presets" | grep -o "\.candidates=\"$candidates\",\.lowering=$lowering," | wc -l || true)"
 if [ "$current" -eq 0 ]; then
   echo "::error::aucune table Vulkan relevée sous l'abaissement $lowering et les candidats $candidates" \
        "(tools/vk/presets_from_cache.py) : une étiquette finale en exige une"
