@@ -1,4 +1,4 @@
-// Général > Application et la préparation du mode Performance (settings_system.h).
+// Général > Application (settings_system.h).
 #include "app/play/ui/menu/settings_system.h"
 
 #include <algorithm>

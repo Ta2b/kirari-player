@@ -65,3 +65,9 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | TensorRT : moteurs construits, paquets `trt-*`, empreinte du module, index `engines-nvidia.lock` | Backend CUDA à nos noyaux seuls, livré dans l'archive, verdict contre Vulkan (ADR 0018) ; « tensorrt » de `settings.toml` se relit comme CUDA |
 | Smooth Motion du pilote NVIDIA | Notre interpolation tient le débit ; la couche du pilote vise les jeux. Un ancien `play.toml` se relit |
 | Queue composée du GridNet de GMFSS (`experimental.gmfss_folded_tail`, bit 15 des essais), banc des convolutions natives de GMFSS (`conv_tune.cu`, transposée groupée 192 → 128), essais `KIRARI_AB_GMFSS_FOLDED_TAIL`, `GRID_RING` et `UP192_GROUPED` : rien ne les lançait plus depuis le retrait de la vérification de la queue (commit `2515ba3bb`), le lecteur créant ses réseaux sans banc | Les formes fixes (`nets/gmfss/conv_shape.cu`), seules lancées déjà avant ; l'essai `KIRARI_AB_GMFSS_JOIN_PHASES` et les jonctions restent. Un ancien `play.toml` se relit, la clé ignorée |
+| `upscale_advice`, le conseil « activé ou désactivé » de l'agrandissement, que plus aucune infobulle ne citait (et ses deux entrées de traduction) | `model_advice` et `work_height_advice`, qui disent déjà « agrandissement désactivé » en Économe |
+| `PacketQueue::discard_before`, que l'audio n'appelait plus à son Flush | L'époque de chaque paquet, jugée à sa sortie de la file (`AudioPlayer`, sous-titres) |
+| `media::default_attempts`, l'ordre d'essai des décodeurs matériels « par défaut » que seul son test lisait | `decoder_attempts` (`live/chain_facts.cpp`), selon le moteur et la carte |
+| `core::usage_name` | `kUsageNames`, lu en place par `settings.cpp` |
+| `span_fp8::size_supported` | `size_refusal`, que les noyaux natifs appellent déjà (vide : taille prise) |
+| `BackendCaps::needs_host_sync` (`kBackendAbi` 76) : faux dans les deux modules, lu par personne | `Backend::wait` attend côté GPU partout |

@@ -97,8 +97,6 @@ class PacketQueue final : public PacketSink {
 
   bool try_push(Packet&& packet) override;
   std::optional<Packet> try_pop();
-  // Jette les paquets d'une époque passée, après un Flush.
-  void discard_before(std::uint32_t epoch);
   std::size_t size() const;
   std::int64_t duration_us() const;
   std::size_t bytes() const;
