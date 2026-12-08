@@ -6,6 +6,7 @@
 #include <cstring>
 #include <format>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -120,6 +121,21 @@ bool agrees(const std::vector<float>& out, const std::vector<float>& ref, bool l
   }
   return true;
 }
+
+// Rend les pipelines d'essai en quittant la portée, quelle qu'en soit l'issue : ceux d'une couche ne servent
+// plus à la suivante (autres formes, autres constantes de spécialisation).
+class TrialRelease {
+ public:
+  explicit TrialRelease(std::unique_ptr<PipelineCache>& trials) : trials_(trials) {}
+  TrialRelease(const TrialRelease&) = delete;
+  TrialRelease& operator=(const TrialRelease&) = delete;
+  TrialRelease(TrialRelease&&) = delete;
+  TrialRelease& operator=(TrialRelease&&) = delete;
+  ~TrialRelease() { trials_.reset(); }
+
+ private:
+  std::unique_ptr<PipelineCache>& trials_;
+};
 
 // Écart de vitesse sous lequel la précision départage deux variantes.
 constexpr double kPrecisionTie = 1.05;
@@ -364,6 +380,7 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
                                                                    std::span<const KernelChoice> candidates,
                                                                    const std::string& key,
                                                                    const std::stop_token& stop) {
+  const TrialRelease release(trials_);
   auto probed = probe_candidates(graph, node, candidates, stop);
   if (!probed) return std::unexpected(probed.error());
   const std::vector<Measured>& probes = *probed;
@@ -451,9 +468,9 @@ std::expected<bool, Refusal> Autotuner::agrees_with_direct(const lower::Graph& g
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
   if (direct == candidates.end()) return false;
   const TunerOptions once{.warmup = 0, .passes = 1, .repeats = 1};
-  auto reference = measure_with(graph, node, *direct, once);
+  auto reference = measure_with(pipelines_, graph, node, *direct, once);
   if (!reference) return std::unexpected(reference.error());
-  auto mine = measure_with(graph, node, choice, once);
+  auto mine = measure_with(pipelines_, graph, node, choice, once);
   if (!mine) return std::unexpected(mine.error());
   return agrees(mine->output, reference->output, low_precision(choice));
 }
@@ -485,18 +502,30 @@ std::expected<const Buffer*, Refusal> Autotuner::pattern(lower::DataType type) {
 
 std::expected<Measured, Refusal> Autotuner::measure(const lower::Graph& graph, std::size_t node,
                                                     const KernelChoice& choice) {
+  const TrialRelease release(trials_);
   return timed(graph, node, choice, options_);
+}
+
+std::expected<PipelineCache*, Refusal> Autotuner::trials() {
+  if (!trials_) {
+    auto made = PipelineCache::create(context_);
+    if (!made) return std::unexpected(made.error());
+    trials_ = std::move(*made);
+  }
+  return trials_.get();
 }
 
 std::expected<Measured, Refusal> Autotuner::timed(const lower::Graph& graph, std::size_t node,
                                                   const KernelChoice& choice, const TunerOptions& options) {
   ++timings_;
-  return measure_with(graph, node, choice, options);
+  auto cache = trials();
+  if (!cache) return std::unexpected(cache.error());
+  return measure_with(**cache, graph, node, choice, options);
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
-std::expected<Measured, Refusal> Autotuner::measure_with(const lower::Graph& graph, std::size_t node,
-                                                         const KernelChoice& choice,
+std::expected<Measured, Refusal> Autotuner::measure_with(PipelineCache& cache, const lower::Graph& graph,
+                                                         std::size_t node, const KernelChoice& choice,
                                                          const TunerOptions& options) {
   Lowerer lowerer(graph, profile_.target);
   if (auto ok = lowerer.node(node, choice); !ok) return std::unexpected(ok.error());
@@ -543,12 +572,12 @@ std::expected<Measured, Refusal> Autotuner::measure_with(const lower::Graph& gra
       if (!buffer) return std::unexpected(buffer.error());
       tensors.emplace(b.index, std::move(*buffer));
     }
-    auto pipeline = pipelines_.get({.shader = d.shader,
-                                    .constants = d.constants,
-                                    .buffers = static_cast<std::uint32_t>(d.bindings.size()),
-                                    .push_bytes = static_cast<std::uint32_t>(d.push.size() * 4),
-                                    .spirv = spirv::words(d.shader),
-                                    .subgroup_size = d.subgroup});
+    auto pipeline = cache.get({.shader = d.shader,
+                               .constants = d.constants,
+                               .buffers = static_cast<std::uint32_t>(d.bindings.size()),
+                               .push_bytes = static_cast<std::uint32_t>(d.push.size() * 4),
+                               .spirv = spirv::words(d.shader),
+                               .subgroup_size = d.subgroup});
     if (!pipeline) return std::unexpected(pipeline.error());
     pipelines.push_back(*pipeline);
     buffers += static_cast<std::uint32_t>(d.bindings.size());
@@ -676,7 +705,7 @@ std::expected<Measured, Refusal> Autotuner::measure_with(const lower::Graph& gra
         !ok) {
       return std::unexpected(ok.error());
     }
-    if (const auto again = stamp_retry(ticks, options)) return measure_with(graph, node, choice, *again);
+    if (auto again = stamp_retry(ticks, options)) return measure_with(cache, graph, node, choice, *again);
     for (std::uint32_t pass = options.warmup; pass < passes; ++pass) {
       const double us = static_cast<double>(ticks[pass + 1] - ticks[pass]) * period_ns_ / 1000.0;
       samples.push_back(us / repeats);
