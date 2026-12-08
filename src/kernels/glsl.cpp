@@ -222,7 +222,7 @@ void add_transfer(Table& t) {
 
 void add_detect(Table& t) {
   t.real("SCENE_CUT_THRESHOLD", static_cast<float>(kSceneCutThreshold),
-         "Coupe si somme / (pw * ph) > seuil (comparé en double sur l'hôte)");
+         "Coupe si somme / (w * h) > seuil (comparé en double sur l'hôte)");
   for (const Format f : kFormats) t.real(std::format("SCENE_NORM_{}", glsl_name(f)), scene_norm(f));
   t.integer("HELD_BLOCK", kHeldBlock, "Dessins tenus : tenu si pire * 100 <= seuil * 256");
   t.unsigned_integer("HELD_THRESHOLD", kHeldThreshold);

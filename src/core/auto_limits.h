@@ -3,6 +3,8 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 
 namespace kirari::core {
 
@@ -29,6 +31,18 @@ inline int auto_ceiling(double display_hz, double source_fps) {
 inline double auto_limit_hz(double display_hz, int cap) {
   if (display_hz <= 0.0 || cap <= 0) return display_hz;
   return std::min(display_hz, static_cast<double>(cap));
+}
+
+// La cadence que la cadence Stable donne vraiment pour un plafond `cap` (i/s) : un nombre entier de
+// rafraîchissements par image, le même arrondi que FreeGrid::pair_step (1/32 de période de tolérance). À 165
+// Hz, un plafond de 100 à 146 i/s donne 82,5 i/s, et 160 donne 165 (Q5) : le menu le dit. Plafond ou écran
+// inconnus (<= 0) : cap tel quel.
+inline double steady_cap_fps(double display_hz, int cap) {
+  if (!(display_hz > 0.0) || cap <= 0) return cap;
+  const auto vsync = static_cast<std::int64_t>(std::llround(1e6 / display_hz));
+  const auto gap = static_cast<std::int64_t>(std::llround(1e6 / cap));
+  const std::int64_t periods = std::max<std::int64_t>((gap - vsync / 32 + vsync - 1) / vsync, 1);
+  return display_hz / static_cast<double>(periods);
 }
 
 }  // namespace kirari::core

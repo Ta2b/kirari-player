@@ -72,7 +72,7 @@ TEST_CASE("coupe de scène : somme et score contre la référence, six formats",
     const k::RifeGeometry g = k::rife_geometry(w, h);
     const auto score = k::ref::scene_score(a.y, b.y, f, g);
     REQUIRE(score);
-    const double ours = sum / (static_cast<double>(g.padded_width) * g.padded_height);
+    const double ours = sum / (static_cast<double>(w) * h);
     CHECK(std::fabs(ours - *score) <= k::tolerance::kSceneScoreRelative * *score);
     CHECK(k::is_scene_cut(ours) == k::is_scene_cut(*score));
     // Deux images identiques : exactement 0.
@@ -175,7 +175,7 @@ TEST_CASE("mesure de paire RGB : score, blocs et pire bloc contre pair_scores, a
       CHECK(std::fabs(double{got_sums[i]} - want->block_sums[i]) <= 1e-4 * want->block_sums[i] + 1e-6);
       total += double{got_sums[i]};
     }
-    const double area = static_cast<double>(g.padded_width) * g.padded_height;
+    const double area = static_cast<double>(w) * h;
     CHECK(std::fabs(k::pair_scene_score(total, levels, area) - want->scene_score) <=
           k::tolerance::kSceneScoreRelative * want->scene_score);
     const std::uint32_t got_worst = read_as<std::uint32_t>(rig, worst, 1U)[0];

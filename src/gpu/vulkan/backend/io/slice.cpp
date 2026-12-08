@@ -220,14 +220,12 @@ std::expected<void, Refusal> VulkanKernelOps::pair_launch(PairRead& slot, const 
   // Le lot part aussitôt : la mesure tourne pendant que l'hôte prépare la suite, au lieu
   // d'attendre l'attente de scores_take pour être soumise.
   if (auto ok = queue_.flush(); !ok) return std::unexpected(ok.error());
-  const kernels::RifeGeometry g =
-      kernels::rife_geometry(static_cast<int>(va->width), static_cast<int>(va->height));
   slot.value = queue_.ticket();
   slot.blocks = blocks;
   slot.levels = levels;
   slot.width = va->width;
   slot.height = va->height;
-  slot.area = static_cast<double>(g.padded_width) * static_cast<double>(g.padded_height);
+  slot.area = static_cast<double>(va->width) * static_cast<double>(va->height);
   return {};
 }
 
@@ -246,7 +244,7 @@ std::expected<PairScores, Refusal> VulkanKernelOps::pair_read(const PairRead& sl
   for (const float s : partials) total += s;
   std::uint32_t worst_block = 0;
   std::memcpy(&worst_block, slot.worst->mapped(), sizeof(worst_block));
-  // Σ |ΔY| × (pas 8 bits / 255) sur l'aire remplie de RIFE (kernels::pair_scene_score).
+  // Σ |ΔY| × (pas 8 bits / 255) sur l'aire de la source (kernels::pair_scene_score).
   const double scene = kernels::pair_scene_score(total, slot.levels, slot.area);
   return PairScores{.scene_score = scene,
                     .worst_block = worst_block,
