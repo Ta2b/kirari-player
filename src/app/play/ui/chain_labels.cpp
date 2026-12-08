@@ -38,14 +38,14 @@ std::string_view tier_summary(Tier tier) {
       return i18n::tr(
           "HDR grade only: upscaling and interpolation stay off, the card keeps up with any video.");
     case Tier::Fast:
-      return i18n::tr("HDR grade, upscaling from 540p and interpolation up to ×2.");
+      return i18n::tr("HDR grade, upscaling from 540p and interpolation up to the display refresh rate.");
     case Tier::Normal:
-      return i18n::tr("HDR grade, upscaling from 720p and interpolation up to ×3.");
+      return i18n::tr("HDR grade, upscaling from 720p and interpolation up to the display refresh rate.");
     case Tier::Quality:
     case Tier::Ultra:
       return i18n::tr(
           "HDR grade, upscaling from the source up to 1080p with the finest models, and interpolation "
-          "up to ×4.");
+          "up to the display refresh rate.");
   }
   return {};
 }

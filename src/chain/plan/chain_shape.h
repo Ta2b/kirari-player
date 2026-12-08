@@ -17,8 +17,9 @@
 namespace kirari::app::play {
 
 // Le plus haut facteur d'interpolation que la lecture peut prendre : celui choisi à la main, ou en Auto le
-// palier entier le plus haut que l'écran affiche (core/auto_ceiling), jusqu'à rife_factor ; 1 sans
-// interpolation ou écran inconnu en Auto. C'est le plafond que le menu affiche (« Auto va jusqu'à ×N »).
+// palier entier le plus haut que l'écran affiche (core/auto_ceiling ; rife_factor n'y sert que
+// d'interrupteur) ; 1 sans interpolation ou écran inconnu en Auto. C'est le plafond que le menu affiche («
+// Auto va jusqu'à ×N »).
 int top_factor(const ChainSettings& settings, double display_hz, double source_fps);
 // Le facteur qui décide l'ordre du warp et de SPAN : celui choisi à la main, ou en Auto le plus haut qu'il
 // peut prendre sur cet écran (top_factor, sans le plafond choisi, qui se change en lecture sans rouvrir la

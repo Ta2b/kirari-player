@@ -90,8 +90,9 @@ bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b);
 
 // P3.21 : la fenêtre passée sur un écran d'une autre hauteur rouvre la chaîne d'un préréglage (la hauteur de
 // travail suit l'écran courant) ; Personnalisé garde la sienne. A37-07 : un écran d'une autre fréquence
-// aussi, quand le multiplicateur voulu (fréquence / cadence de la source) n'est plus le même, car rife_factor
-// borne le mode Stable. Fréquences ou cadence inconnues (0) : seule la hauteur compte.
+// aussi, quand l'interpolation s'allume ou s'éteint (fréquence / cadence de la source passe de ×1 à ×2 ou
+// plus) ; au-delà, l'Auto suit l'écran en lecture (Q1). Fréquences ou cadence inconnues (0) : seule la
+// hauteur compte.
 struct DisplayMove {
   int opened_height = 0;  // l'écran de l'ouverture
   double opened_hz = 0.0;
