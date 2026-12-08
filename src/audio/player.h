@@ -57,8 +57,8 @@ struct PlayerConfig {
   std::int64_t resync_us = 50'000;         // écart à l'écran au-delà duquel on recale franchement
   DriftGains drift;
   // L'horloge publiée filtrée par une PLL du second ordre (core/clock_pll.h) : la gigue des relevés du
-  // périphérique ne passe pas dans l'horloge maîtresse. C'est l'état livré ; --no-audio-pll (essai, avec
-  // --debug) ne sert qu'à comparer avec l'horloge brute. Les tests passent par le chemin livré (A16-13).
+  // périphérique ne passe pas dans l'horloge maîtresse. Le lecteur la garde toujours ; faux ne sert qu'aux
+  // tests, pour comparer avec l'horloge brute.
   bool pll = true;
   // Le délai mémorisé de la sortie du système, repris quand l'appareil choisi disparaît et que le son y passe
   // (A16-02) : un casque Bluetooth éteint ne laisse pas son retard aux haut-parleurs. Absent : délai gardé.

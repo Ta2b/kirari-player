@@ -404,6 +404,16 @@ TEST_CASE("play.toml v2 d'avant la sortie de TensorRT : drba_native_tail est ign
   CHECK(format_settings(*old).find("drba_native_tail") == std::string::npos);
 }
 
+// Décision Q8 : l'instant des poses au flot n'est plus un secours. Un play.toml v2 qui l'éteignait se relit
+// sans refus, ses autres essais intacts, et la clé ne se réécrit pas.
+TEST_CASE("play.toml v2 d'avant la décision Q8 : pose_field est ignoré", "[app][settings]") {
+  const auto old =
+      parse_settings("version = 2\n[experimental]\npose_field = false\nsharp1_winograd = false\n");
+  REQUIRE(old);
+  CHECK_FALSE(old->experimental.sharp1_winograd);
+  CHECK(format_settings(*old).find("pose_field") == std::string::npos);
+}
+
 TEST_CASE("play.toml : le verdict des noyaux CUDA, allumé par défaut, se garde éteint", "[app][settings]") {
   const auto fresh = parse_settings("version = 2\n");
   REQUIRE(fresh);

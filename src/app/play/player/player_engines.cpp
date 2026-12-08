@@ -512,7 +512,6 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
                         .audio_device = settings.audio_device,
                         .audio_night = settings.audio_night,
                         .audio_fallback_delay_us = audio_fallback_delay_us(settings),
-                        .audio_pll = p.options.audio_pll,
                         .audio_track = p.audio_track,
                         .subtitle_track = p.subtitle_track,
                         .manual = p.manual_tracks != nullptr ? *p.manual_tracks : ManualTracks{}};
@@ -526,7 +525,8 @@ namespace {
 std::uint32_t warp_trials(const PlaySettings& settings, int order_factor, bool reference_card) {
   const bool packed_warp =
       reference_card && settings.motion_engine == MotionEngine::Rife && order_factor >= 3;
-  const bool pose_field = settings.experimental.pose_field && settings.motion_engine == MotionEngine::Rife;
+  // L'instant des poses au flot, sous RIFE (gpu::kTrialPoseField).
+  const bool pose_field = settings.motion_engine == MotionEngine::Rife;
   return (packed_warp ? gpu::kTrialPackedWarp : 0U) | (pose_field ? gpu::kTrialPoseField : 0U);
 }
 
@@ -547,7 +547,6 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
                     (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
                     (p.options.vk_autotune ? gpu::kTrialVkAutotune : 0U) |
                     (p.options.vk_int8_dot4 ? gpu::kTrialVkInt8Dot4 : 0U) |
-                    (p.options.interpolate_first ? gpu::kTrialInterpolateFirst : 0U) |
                     (p.options.vk_float_twins ? gpu::kTrialVkFloatTwins : 0U) |
                     (p.options.vk_coopmat_m8 ? gpu::kTrialVkCoopmatM8 : 0U) |
                     (p.options.vk_weights_columns ? gpu::kTrialVkWeightsColumns : 0U) |

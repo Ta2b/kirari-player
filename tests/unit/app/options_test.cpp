@@ -93,26 +93,6 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   const auto gmfss = parse({"épisode.mkv", "--gmfss-dir=gmfss-out"});
   REQUIRE(gmfss);
   CHECK(gmfss->gmfss_dir == std::filesystem::path("gmfss-out"));
-  CHECK(options->ring_watcher);
-  const auto watcher = parse({"épisode.mkv", "--ring-watcher"});
-  REQUIRE(watcher);
-  CHECK(watcher->ring_watcher);
-  CHECK_FALSE(parse({"épisode.mkv", "--no-ring-watcher"})->ring_watcher);
-  CHECK(options->precise_wait);
-  const auto precise = parse({"épisode.mkv", "--precise-wait"});
-  REQUIRE(precise);
-  CHECK(precise->precise_wait);
-  CHECK_FALSE(parse({"épisode.mkv", "--no-precise-wait"})->precise_wait);
-  CHECK(options->audio_pll);
-  const auto pll = parse({"épisode.mkv", "--audio-pll"});
-  REQUIRE(pll);
-  CHECK(pll->audio_pll);
-  CHECK_FALSE(parse({"épisode.mkv", "--no-audio-pll"})->audio_pll);
-  CHECK(options->vsync_index);
-  const auto index = parse({"épisode.mkv", "--vsync-index"});
-  REQUIRE(index);
-  CHECK(index->vsync_index);
-  CHECK_FALSE(parse({"épisode.mkv", "--no-vsync-index"})->vsync_index);
   CHECK(options->probe_nvdec);
   const auto nvdec = parse({"épisode.mkv", "--probe-nvdec"});
   REQUIRE(nvdec);
@@ -126,7 +106,6 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   CHECK(retired->retired_flags ==
         std::vector<std::string>{"--probe-nvdec", "--span-tiles", "--rife-native", "--pair-triage"});
   CHECK(retired->probe_nvdec);
-  CHECK(retired->span_tiles);
   CHECK(parse({"épisode.mkv"})->retired_flags.empty());
   CHECK(options->shot_cuts);  // défaut
   const auto cuts = parse({"épisode.mkv", "--no-shot-cuts"});
@@ -186,10 +165,6 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   const auto one = parse({"épisode.mkv", "--one-lane"});
   REQUIRE(one);
   CHECK(one->one_lane);
-  CHECK_FALSE(options->lanes);
-  const auto lanes = parse({"épisode.mkv", "--lanes"});
-  REQUIRE(lanes);
-  CHECK(lanes->lanes);
   CHECK_FALSE(options->profile_dispatches);
   const auto profiled = parse({"épisode.mkv", "--profile-dispatches"});
   REQUIRE(profiled);
@@ -218,6 +193,14 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   REQUIRE(calm);
   CHECK(calm->retired_flags == std::vector<std::string>{"--rife-calm-model"});
   CHECK(calm->file == std::filesystem::path("épisode.mkv"));
+  // Les voies multiples et les secours de la décision Q8 : lus sans --debug, sans effet.
+  const auto fallbacks = parse_play_options(std::vector<std::string_view>{
+      "épisode.mkv", "--lanes", "--interpolate-first", "--no-span-reuse", "--no-span-tiles",
+      "--rife-encode-all", "--rife-at-slot", "--no-pose-field", "--no-ring-watcher", "--no-precise-wait",
+      "--no-audio-pll", "--no-vsync-index"});
+  REQUIRE(fallbacks);
+  CHECK(fallbacks->retired_flags.size() == 11);
+  CHECK(fallbacks->file == std::filesystem::path("épisode.mkv"));
 }
 
 TEST_CASE("kirari play : refus nommés", "[app][options]") {
@@ -492,11 +475,6 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
   CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--gmfss-native"}));
   CHECK(parse({"video.mkv", "--gmflow-fast"}));  // retirée : GMFlow rapide est le défaut
   CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--tfix-native"}));
-  // Les tuiles de SPAN : allumées par défaut, --no-span-tiles les coupe ; --span-tiles, retirée, ne fait
-  // rien.
-  CHECK(parse({"video.mkv"})->span_tiles);
-  CHECK_FALSE(parse({"video.mkv", "--no-span-tiles"})->span_tiles);
-  CHECK_FALSE(parse({"video.mkv", "--no-span-tiles", "--span-tiles"})->span_tiles);
 }
 
 // Le registre des essais (trial_options.h) : chaque option demande --debug, et l'analyseur la connaît.

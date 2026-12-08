@@ -351,7 +351,6 @@ std::vector<Entry> make_schema() {
       value("languages", "subtitle_box", A::Reload, field(&P::subtitle_box)),
       // Essais et secours (player/trial_options.h)
       value("experimental", "sharp1_winograd", A::Reload, field(&C::experimental, &X::sharp1_winograd)),
-      value("experimental", "pose_field", A::Reload, field(&C::experimental, &X::pose_field)),
   };
 }
 

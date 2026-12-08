@@ -32,22 +32,17 @@ constexpr std::size_t lane_index(Lane lane) {
 // Le rang de priorité d'une voie, 0 la plus pressée. La mesure d'abord : ses noyaux font 0,02 à 0,3 ms et
 // l'hôte attend ses relectures pour décider de la paire ; à la plus basse priorité, elle attendait que SPAN
 // rende les SM (p95 de l'attente hôte : 14 ms, la durée d'un SPAN). Puis l'agrandissement, puis
-// l'interpolation : l'agrandissement ne porte l'échéance d'affichage que sans warp après lui ; avec le warp
-// après SPAN, la plupart des images sortent de l'interpolation (interpolate_first).
-//
-// interpolate_first (--interpolate-first, essai) : l'interpolation passe devant l'agrandissement. Avec le
-// warp après SPAN, six images sur sept sortent de la voie de l'interpolation, et SPAN ou TemporalFix de la
-// source suivante ont une échéance plus lointaine que les passes et les warps de la paire en cours. La paire
-// de GMFSS reste au rang le plus bas. Les priorités de file n'agissent qu'aux frontières de blocs, et sur
-// plusieurs voies seulement (--lanes) : une voie seule n'a rien à ordonner.
-constexpr int lane_rank(Lane lane, bool interpolate_first = false) {
+// l'interpolation. La paire de GMFSS reste au rang le plus bas. Les priorités de file n'agissent qu'aux
+// frontières de blocs, et sur plusieurs voies seulement (GMFSS seul) : une voie seule n'a rien à ordonner.
+// L'interpolation devant l'agrandissement a été mesurée et écartée (docs/decisions.md).
+constexpr int lane_rank(Lane lane) {
   switch (lane) {
     case Lane::Measure:
       return 0;
     case Lane::Upscale:
-      return interpolate_first ? 2 : 1;
+      return 1;
     case Lane::Interpolate:
-      return interpolate_first ? 1 : 2;
+      return 2;
     case Lane::Pair:
       return 2;
   }
@@ -57,12 +52,11 @@ constexpr int lane_rank(Lane lane, bool interpolate_first = false) {
 // La priorité de file de la voie dans la plage d'un appareil, least (la plus basse) et greatest (la plus
 // haute), comme CUDA les donne : un nombre plus petit est plus prioritaire. Sur deux niveaux seulement, la
 // mesure et l'agrandissement partagent le haut (l'agrandissement reste au-dessus de l'interpolation, comme
-// avant les priorités par voie ; l'inverse sous interpolate_first) ; une plage plus courte encore serre les
-// rangs vers le bas.
-constexpr int lane_priority(Lane lane, int least, int greatest, bool interpolate_first = false) {
+// avant les priorités par voie) ; une plage plus courte encore serre les rangs vers le bas.
+constexpr int lane_priority(Lane lane, int least, int greatest) {
   const int step = greatest <= least ? 1 : -1;
   const int levels = (least - greatest) * step + 1;
-  const int ranked = lane_rank(lane, interpolate_first);
+  const int ranked = lane_rank(lane);
   const int rank = levels == 2 ? (ranked == 2 ? 1 : 0) : ranked;
   const int priority = greatest + step * rank;
   return greatest <= least ? std::min(priority, least) : std::max(priority, least);

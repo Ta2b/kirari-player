@@ -13,12 +13,11 @@
 
 TEST_CASE("Bits des essais du backend : un bit chacun, tous différents", "[gpu][trials]") {
   using namespace kirari::gpu;
-  constexpr std::array<std::uint32_t, 17> kBits{
-      kStrictPrecision,       kTrialGmfssFeatureReuse, kDisableSharp1Winograd, kTrialGmfssDirectSplats,
-      kTrialPackedWarp,       kTrialPoseField,         kTrialVkNoMatrix,       kTrialVkAutotune,
-      kReferenceKernels,      kTrialVkInt8Dot4,        kTrialInterpolateFirst, kTrialVkFloatTwins,
-      kTrialVkWeightsColumns, kTrialVkCoopmatM8,       kTrialVkTileWeights,    kTrialVkWinoCn,
-      kTrialVkStore16};
+  constexpr std::array<std::uint32_t, 16> kBits{
+      kStrictPrecision,  kTrialGmfssFeatureReuse, kDisableSharp1Winograd, kTrialGmfssDirectSplats,
+      kTrialPackedWarp,  kTrialPoseField,         kTrialVkNoMatrix,       kTrialVkAutotune,
+      kReferenceKernels, kTrialVkInt8Dot4,        kTrialVkFloatTwins,     kTrialVkWeightsColumns,
+      kTrialVkCoopmatM8, kTrialVkTileWeights,     kTrialVkWinoCn,         kTrialVkStore16};
   std::uint32_t seen = 0;
   for (const std::uint32_t bit : kBits) {
     INFO("bit " << bit);
@@ -30,6 +29,7 @@ TEST_CASE("Bits des essais du backend : un bit chacun, tous différents", "[gpu]
   // (4, 6, 7 et 8).
   constexpr std::uint32_t kRetired = (1U << 0U) | (1U << 2U) | (1U << 3U) | (1U << 5U) | (1U << 9U) |
                                      (1U << 10U) | (1U << 12U) | (1U << 14U) | (1U << 15U) | (1U << 17U) |
-                                     (1U << 19U) | (1U << 20U) | (1U << 28U) | (1U << 29U) | (1U << 30U);
+                                     (1U << 19U) | (1U << 20U) | (1U << 26U) | (1U << 28U) | (1U << 29U) |
+                                     (1U << 30U);
   CHECK((seen & kRetired) == 0);
 }

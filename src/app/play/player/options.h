@@ -161,7 +161,6 @@ struct PlayOptions {
   // --profile-dispatches : temps GPU et nombre de dispatchs par shader des réseaux Vulkan, au journal
   // quand un réseau se décharge (BackendInit::profile_dispatches).
   bool profile_dispatches = false;
-  bool pose_field = true;  // --no-pose-field : l'instant des poses recalculé à chaque pixel de sortie
   bool gmfss_feature_reuse = true;  // reprend FeatureNet quand deux paires partagent la même source
   bool vk_no_matrix = false;        // --vk-no-matrix : Vulkan sans matrices coopératives (kTrialVkNoMatrix).
   bool vk_int8_dot4 = false;        // --vk-int8-dot4 : SPAN INT8 en dot4 sans matrices (kTrialVkInt8Dot4).
@@ -172,36 +171,16 @@ struct PlayOptions {
   bool vk_wino_cn = false;          // --vk-wino-cn : Winograd vertical cN_wino d'abord (kTrialVkWinoCn).
   bool vk_store16 = false;          // --vk-store16 : épilogue coopmat en écritures de 16 o (kTrialVkStore16).
   bool vk_autotune = false;         // --vk-autotune : Vulkan mesure chaque couche (kTrialVkAutotune).
-  // --one-lane : une seule file de calcul (UpscaleSetup::one_lane), pour profiler le coût propre
-  // de chaque moteur.
+  // --one-lane : une seule file de calcul (UpscaleSetup::one_lane) même pour GMFSS seul, qui en prend trois
+  // sinon, pour profiler le coût propre de chaque moteur.
   bool one_lane = false;
-  // --lanes : les trois voies (agrandissement, interpolation, mesure) au lieu d'une seule, le défaut
-  // (chain_setup.cpp).
-  bool lanes = false;
-  // --interpolate-first (essai, avec --lanes) : la voie de l'interpolation passe devant celle de
-  // l'agrandissement (gpu::kTrialInterpolateFirst).
-  bool interpolate_first = false;
-  // --rife-encode-all (mesure, avec --debug) : RIFE fusionné encode les deux images à chaque passe, au lieu
-  // de garder l'encodage de la paire et de la B précédente ; la sortie est la même
-  // (UpscaleSetup::rife_encode_all). Pour mesurer le gain en ABAB (docs/moteurs.md).
-  bool rife_encode_all = false;
-  // --rife-at-slot (mesure) : chaque passe RIFE d'une paire forte attend le slot de son image, au lieu d'être
-  // enfilée à l'arrivée de la paire ; la sortie est la même (UpscaleSetup::rife_at_slot). Pour l'ABAB.
-  bool rife_at_slot = false;
   // En lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3 à 4.5) : par
   // défaut (docs/interpolation.md) ; --no-skip-held, en secours, l'écrit.
   bool skip_held = true;
   // --no-kernel-check : les noyaux CUDA natifs servent sans verdict contre la référence Vulkan (ADR 0018),
   // comme la case de Vidéo > Général > Avancé.
   bool kernel_check = true;
-  // --no-span-reuse (mesure, avec --debug) : SPAN sur chaque image, dessins tenus compris
-  // (UpscaleSetup::span_reuse, upscale_reuse.h). Pour l'ABAB du lot A.
-  bool span_reuse = true;
-  // --no-span-tiles (mesure, avec --debug) : SPAN jamais par tuiles (upscale_tiles.h, jugées sur l'écart des
-  // blocs de la paire), pour l'ABAB ; sans effet sans SPAN FP16 natif. --span-tiles, le défaut, reste
-  // accepté.
-  bool span_tiles = true;
-  // --span-tiles-check (mesure, avec --debug, implique --span-tiles) : une image par tuiles sur 24 se calcule
+  // --span-tiles-check (mesure, avec --debug) : une image par tuiles sur 24 se calcule
   // aussi entière, et l'écart des deux va au journal de fin (porte des tuiles qui bougent,
   // docs/moteurs.md). Coûte une attente hôte.
   bool span_tiles_check = false;
@@ -209,18 +188,6 @@ struct PlayOptions {
   // (chantier 7.9, UpscaleSetup::smooth_drawings) ; pour cette lecture, l'option du menu
   // (PlaySettings::smooth_drawings, settings_for). RIFE mouvement seulement, éteint par défaut.
   bool smooth_drawings = false;
-  // Un thread attend l'écriture des slots et réveille main (ring_watcher.h, 6.5), par défaut ;
-  // --no-ring-watcher : main sonde l'anneau.
-  bool ring_watcher = true;
-  // L'attente précise de la boucle d'affichage (loop_wait.h), par défaut ; --no-precise-wait : l'attente
-  // d'événement SDL à la milliseconde.
-  bool precise_wait = true;
-  // L'horloge audio maîtresse filtrée par une PLL (audio::PlayerConfig::pll) : l'état livré ;
-  // --no-audio-pll (essai) : l'horloge brute, pour comparer.
-  bool audio_pll = true;
-  // L'image choisie par le numéro de son vblank, avec hystérésis (SessionConfig::vsync_index, 6.6), par
-  // défaut ; --no-vsync-index : le choix par l'horloge.
-  bool vsync_index = true;
   // --present=auto|timing|timing-absolute|wait|wayland|open : le retour de présentation (chantier 6.2,
   // present_level.h). wait (le défaut) : wp_presentation quand le compositeur l'offre (il date l'affichage,
   // d'où la grille des vblanks), sinon present_wait2, sinon open ; auto et timing ne rendent aucun retour sur

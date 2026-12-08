@@ -99,9 +99,6 @@ inline constexpr int kAutoCapMax = 480;
 // lecture seulement (settings_options.cpp).
 struct ExperimentalSettings {
   bool sharp1_winograd = true;
-  // Instant des poses au flot (gpu::kTrialPoseField) : le défaut ; false (play.toml, --no-pose-field) le
-  // coupe.
-  bool pose_field = true;
   bool effect_glow = true;
   bool operator==(const ExperimentalSettings&) const = default;
 };

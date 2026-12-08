@@ -8,7 +8,7 @@ namespace kirari::gpu {
 inline constexpr std::uint32_t kTrialPackedWarp = 1U << 18U;
 // Bit 19 : l'ancien RIFE CUDA direct, posé à chaque ouverture et lu par personne ; réservé.
 // L'instant des poses gardées calculé à la résolution du flot, puis interpolé par le warp (warp.h,
-// WarpBlendParams::pose_field) : plus rapide, l'image change un peu.
+// WarpBlendParams::pose_field) : plus rapide, l'image change un peu. Posé par le lecteur sous RIFE.
 inline constexpr std::uint32_t kTrialPoseField = 1U << 21U;
 
 }  // namespace kirari::gpu
