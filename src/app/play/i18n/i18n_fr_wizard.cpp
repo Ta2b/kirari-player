@@ -83,11 +83,12 @@ constexpr std::array kWizardTexts{
     Entry{"Nothing to measure: neither a sharper picture nor smoother motion is ticked.",
           "Rien à mesurer : ni l'image plus nette ni le mouvement plus fluide ne sont cochés."},
     Entry{"Offer to skip them", "Proposer de les passer"},
-    Entry{"Sends the series title to AniSkip and AnimeThemes to find the opening and ending when the video "
-          "does not mark them. Recommended: on if you agree to it; off, nothing leaves the computer.",
-          "Envoie le titre de la série à AniSkip et AnimeThemes pour trouver l'opening et l'ending quand la "
-          "vidéo ne les marque pas. Recommandé : activé si vous l'acceptez ; désactivé, rien ne quitte "
-          "l'ordinateur."},
+    Entry{"When the video does not mark the opening and ending, the series title goes to AniList, then its "
+          "MyAnimeList number, the episode number and the video length go to AniSkip and AnimeThemes. "
+          "Recommended: off, nothing leaves the computer.",
+          "Quand la vidéo ne marque pas l'opening et l'ending, le titre de la série part vers AniList, puis "
+          "son numéro MyAnimeList, le numéro de l'épisode et la durée de la vidéo vers AniSkip et "
+          "AnimeThemes. Recommandé : désactivé, rien ne quitte l'ordinateur."},
     Entry{"Sharper picture: off, as you chose", "Image plus nette : désactivée, comme choisi"},
     Entry{"Smoother motion: off, as you chose", "Mouvement plus fluide : désactivé, comme choisi"},
     Entry{"Steadies lines and colours that tremble from one frame to the next. Recommended: on.",

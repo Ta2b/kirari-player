@@ -583,8 +583,11 @@ TEST_CASE("la nouvelle voie RIFE ne périme que la calibration Vulkan", "[calibr
   measure.engine = "cuda";
   measure.version = 6;
   host.on_cuda = true;
+  // Q12 : une calibration CUDA de version 6 date de TensorRT.
+  CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
+  measure.version = kCudaCalibrationVersion;
   CHECK(calibration_use(measure, host) == CalibrationUse::Followed);
-  CHECK(format_calibration(measure).find("version = 6") != std::string::npos);
+  CHECK(format_calibration(measure).find("version = 7") != std::string::npos);
 }
 
 TEST_CASE("calibration : le dossier des essais est propre au lancement, sous les données (A25-11)",

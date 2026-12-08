@@ -98,6 +98,8 @@ struct DisplayMove {
   double source_fps = 0.0;
   int now_height = 0;  // l'écran courant
   double now_hz = 0.0;
+  Tier level = Tier::Normal;  // le niveau détecté de la carte, que l'Auto suit
+  int source_height = 0;      // 0 : inconnue, la hauteur de travail n'est pas bornée par la source
   // La même ouverture, vue sur l'écran courant.
   DisplayMove now(int height, double hz) const {
     DisplayMove out = *this;

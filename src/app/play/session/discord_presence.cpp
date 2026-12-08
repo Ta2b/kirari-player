@@ -14,6 +14,7 @@
 #endif
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/system/background_thread.h"
 #include "app/play/system/discord_ipc.h"
 #include "app/play/system/json_scan.h"
 #include "core/log.h"
@@ -122,7 +123,7 @@ void DiscordPresence::show(std::optional<DiscordShown> shown) {
     asked_ = true;
   }
   if (!thread_.joinable() && wanted_)
-    thread_ = std::jthread([this](const std::stop_token& stop) { run(stop); });
+    thread_ = background_thread("discord", [this](const std::stop_token& stop) { run(stop); });
   changed_.notify_all();
 }
 

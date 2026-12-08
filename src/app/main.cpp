@@ -602,9 +602,8 @@ int run_player(int argc, char** argv) {
                                              .home = sdl_path(SDL_GetUserFolder(SDL_FOLDER_HOME)),
                                              .data = kirari::app::play::user_data(data),
                                              .app_data = data};
-  // La langue du système, avant tout réglage : les langues préférées par défaut la prennent.
-  kirari::app::play::set_system_language(
-      kirari::app::play::pick_menu_language(kirari::app::play::system_locales(place.home)));
+  // La langue et le mouvement réduit du système, avant tout réglage : les défauts les prennent.
+  kirari::app::play::read_system_preferences(place.home);
   if (options->registration != kirari::app::play::Registration::None)
     return run_registration(options->registration, place);
   // Un seul lecteur (P2.13) : un double-clic sur une vidéo l'ouvre dans la fenêtre déjà là ; rendu avant

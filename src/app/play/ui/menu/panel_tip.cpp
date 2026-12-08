@@ -161,26 +161,6 @@ void draw_arrow(const Anchor& anchor) {
                                                     ImGui::GetColorU32(ImGuiCol_PopupBg));
 }
 
-// La bulle ouverte à l'image précédente : la souris peut passer de l'élément à la bulle sans la fermer, pour
-// lire une longue explication (comme chez Dolphin). La zone couvre l'élément, la flèche et la bulle.
-struct OpenTip {
-  ImGuiID item = 0;
-  ImVec2 min;
-  ImVec2 max;
-  int frame = -2;
-};
-OpenTip& open_tip() {
-  static OpenTip open;
-  return open;
-}
-
-bool keeps_open(ImGuiID item) {
-  const OpenTip& open = open_tip();
-  if (item == 0 || open.item != item || open.frame < ImGui::GetFrameCount() - 1) return false;
-  const ImVec2 mouse = ImGui::GetIO().MousePos;
-  return mouse.x >= open.min.x && mouse.x <= open.max.x && mouse.y >= open.min.y && mouse.y <= open.max.y;
-}
-
 }  // namespace
 
 void tip(const char* title, std::string_view body, Apply apply, std::string_view unavailable) {
@@ -189,18 +169,11 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
 
 void tip(const char* title, std::string_view body, Apply apply, std::string_view unavailable,
          std::span<const ChoiceLine> choices) {
-  const ImGuiID item = ImGui::GetItemID();
-  // Une liste déroulante ou un menu contextuel ouverts : la bulle, placée sous le réglage, les couvrirait
-  // (la liste s'ouvre au même endroit, et la souris qui y entre garderait la bulle ouverte).
-  if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
-    open_tip() = {};
-    return;
-  }
-  if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal) &&
-      !keeps_open(item))
-    return;
-  const ImVec2 item_min = ImGui::GetItemRectMin();
-  const ImVec2 item_max = ImGui::GetItemRectMax();
+  // Une liste déroulante ou un menu contextuel ouverts : la bulle, placée sous le réglage, les couvrirait. La
+  // bulle se ferme dès que la souris quitte le réglage : une bulle tenue ouverte laissait passer les clics
+  // aux réglages qu'elle couvre (Q16).
+  if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) return;
+  if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) return;
   const TipParts parts = split_tip(body);
   const Anchor anchor = place_below_item();
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, kTipPadding);
@@ -268,12 +241,6 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
     ImGui::PopStyleColor();
   }
   ImGui::PopTextWrapPos();
-  const ImVec2 at = ImGui::GetWindowPos();
-  const ImVec2 size = ImGui::GetWindowSize();
-  open_tip() = {.item = item,
-                .min = ImVec2(std::min(at.x, item_min.x), std::min(at.y, item_min.y)),
-                .max = ImVec2(std::max(at.x + size.x, item_max.x), std::max(at.y + size.y, item_max.y)),
-                .frame = ImGui::GetFrameCount()};
   ImGui::EndTooltip();
   ImGui::PopStyleVar(2);
   draw_arrow(anchor);

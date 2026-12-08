@@ -299,7 +299,10 @@ std::expected<bool, Refusal> CudaBackend::choose_splat_sums(std::size_t sums_byt
       return true;
     }
     static_cast<void>(cudaGetLastError());
-    splat_index_oom_ = true;
+    splat_index_oom_ = true;  // pour la séance : la mémoire ne se libère pas d'une image à l'autre
+    log(BackendLogLevel::Warn,
+        std::format("splats indexés de GMFSS : {} Mio refusés, retour aux sommes pleines pour la séance",
+                    indexed_bytes >> 20));
   }
   if (auto ok = cuda_check(reserve_splat_sums(sums_bytes), "cudaMallocAsync"); !ok)
     return std::unexpected(ok.error());

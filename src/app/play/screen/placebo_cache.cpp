@@ -16,6 +16,7 @@
 #include <libplacebo/vulkan.h>
 
 #include "app/play/screen/placebo_impl.h"
+#include "app/play/system/background_thread.h"
 #include "core/file_sync.h"
 
 namespace kirari::app::play {
@@ -104,10 +105,11 @@ void PlaceboScreen::Impl::keep_shader_cache(std::int64_t now_us) {
   shader_cache_saved = signature;
   if (shader_cache_writer.joinable()) shader_cache_writer.join();  // fini : shader_cache_writing est faux
   shader_cache_writing.store(true, std::memory_order_release);
-  shader_cache_writer = std::thread([this] {
+  shader_cache_writer = background_thread("cache shaders", [this](const std::stop_token&) {
     write_cache(shader_cache, shader_cache_file, *channel);
     shader_cache_writing.store(false, std::memory_order_release);
   });
+  if (!shader_cache_writer.joinable()) shader_cache_writing.store(false, std::memory_order_release);
 }
 
 // Gardé à la fermeture. Un cache que la lecture n'a pas changé depuis sa dernière écriture n'est pas réécrit

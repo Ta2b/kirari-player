@@ -386,6 +386,20 @@ TEST_CASE("un autre écran rouvre la chaîne d'un préréglage (P3.21)", "[auto_
   CHECK_FALSE(display_moves_chain(Preset::Auto, {.opened_height = 0, .now_height = 2160}));
 }
 
+TEST_CASE("un autre écran ne rouvre que si la hauteur de travail change (C1-03)", "[auto_config]") {
+  // Qualité garde la source jusqu'à 1080p : aucun écran ne change sa chaîne.
+  CHECK_FALSE(display_moves_chain(Preset::Quality, {.opened_height = 1080, .now_height = 2160}));
+  // Une source 720p borne la hauteur de travail : passer de 1440p à 2160p n'y change rien.
+  CHECK_FALSE(
+      display_moves_chain(Preset::Ultra, {.opened_height = 1440, .now_height = 2160, .source_height = 720}));
+  // Deux écrans dont la moitié tombe sur le même palier : la même chaîne.
+  for (const Tier tier : {Tier::Fast, Tier::Normal, Tier::Quality, Tier::Ultra}) {
+    const bool differs = level_work_height(tier, 1440) != level_work_height(tier, 1600);
+    CHECK(display_moves_chain(Preset::Auto, {.opened_height = 1440, .now_height = 1600, .level = tier}) ==
+          differs);
+  }
+}
+
 TEST_CASE("un écran d'une autre fréquence rouvre la chaîne quand le multiplicateur change (A37-07)",
           "[auto_config]") {
   // Deux écrans 1440p, 60 Hz puis 165 Hz, source 24 i/s : ×2 puis ×6 voulu.
