@@ -17,4 +17,7 @@ L'écran remet ensuite le grain voulu par l'encodeur, à sa taille d'origine.
   ne prend pas une source AV1 quand le réglage Grain dépasse 0 : le rendu par libplacebo la remplace. Écartés : les paramètres de grain portés dans le fichier exporté (table de
   SVT-AV1, passage NVENC, AFGS1 en métadonnées T.35), que peu de lecteurs appliquent et qui décrivent un grain
   à la taille de la source, pas de l'image agrandie.
-- Reste : le coût GPU, à chronométrer ; l'export grainé vérifié sur la carte NVIDIA.
+- Mesuré (RTX 4070 Ti, pilote 620.85.02, SVT-AV1 film-grain=12, chaîne SPAN + TemporalFix + RIFE + grade HDR,
+  ABBA × 2) : en lecture, 158 i/s en mouvement sans grain contre 144 avec, p95 de 6,3 à 12,2 ms. Le grain
+  coupe aussi le grade avant le warp : l'écran grade alors chaque image (composition de 0,1 à 0,8 ms). À l'export
+  HEVC, même durée (9,3 s pour 575 images en 4K), fichier plus lourd de 19 %.
