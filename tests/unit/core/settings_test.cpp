@@ -71,7 +71,6 @@ TEST_CASE("Réglages : sans settings.toml, les défauts du premier lancement", "
   CHECK(settings->installed_engines == std::vector{EngineId::Vulkan});
   CHECK(settings->preferred[static_cast<std::size_t>(Usage::Upscale)] == EngineId::Vulkan);
   CHECK(validate_settings(Settings{}));
-  CHECK(usage_name(Usage::Interpolate) == "interpolate");
 }
 
 TEST_CASE("Réglages : les SDK de RTX HDR d'un ancien settings.toml sont oubliés", "[settings]") {

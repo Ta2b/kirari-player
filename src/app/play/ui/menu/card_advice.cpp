@@ -27,10 +27,6 @@ std::string advice_line(const SettingsChoices& choices, std::string (*value)(con
   return recommended_for(card, value(card));
 }
 
-std::string upscale_advice(const CardAdvice& card) {
-  return card.tier == Tier::Economy ? i18n::tr("turned off") : i18n::tr("turned on");
-}
-
 std::string model_advice(const CardAdvice& card) {
   if (card.tier == Tier::Economy) return i18n::tr("upscaling off");
   if (card.tier == Tier::Quality || card.tier == Tier::Ultra)

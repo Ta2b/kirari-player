@@ -200,8 +200,6 @@ constexpr std::array kWizardTexts{
           "dans le fichier. La piste en cours se change depuis la barre."},
     Entry{"Show the exact track choices", "Voir le choix exact des pistes"},
     Entry{"Recommended: {} (level {} of this card).", "Recommandé : {} (niveau {} de cette carte)."},
-    Entry{"turned on", "activé"},
-    Entry{"turned off", "désactivé"},
     Entry{"upscaling off", "agrandissement éteint"},
     Entry{"the default model", "le modèle par défaut"},
     Entry{"the source, up to 1080p", "la source, jusqu'à 1080p"},

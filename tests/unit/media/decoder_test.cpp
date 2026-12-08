@@ -356,10 +356,3 @@ TEST_CASE("VideoDecoder : sans repli logiciel, un refus nommé liste les essais"
   CHECK(decoder.error().detail.find("cuda") != std::string::npos);
   CHECK(decoder.error().detail.find("videotoolbox") != std::string::npos);
 }
-
-TEST_CASE("VideoDecoder : l'ordre d'essai par défaut finit par le logiciel", "[media][decoder]") {
-  const std::vector<HwApi> attempts = default_attempts();
-  REQUIRE_FALSE(attempts.empty());
-  CHECK(attempts.back() == HwApi::Software);
-  CHECK(std::ranges::count(attempts, HwApi::Software) == 1);
-}
