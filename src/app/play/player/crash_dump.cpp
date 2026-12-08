@@ -390,7 +390,7 @@ std::string crash_stage() {
 
 bool write_crash_dump([[maybe_unused]] const fs::path& file) {
 #ifdef _WIN32
-  return dump(file.c_str(), nullptr);
+  return dump(file.c_str(), nullptr, GetCurrentThreadId());
 #else
   return false;
 #endif
