@@ -149,6 +149,15 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   CHECK(parse({"épisode.mkv", "--guided-glows"}));
   CHECK_FALSE(options->effect_mask_view);  // défaut : l'image, pas le masque
   CHECK(parse({"épisode.mkv", "--effect-mask-view"})->effect_mask_view);
+  CHECK_FALSE(options->effect_mask_raw);
+  CHECK(parse({"épisode.mkv", "--effect-mask-raw"})->effect_mask_raw);
+  // Les essais de détection des émetteurs, éteints par défaut (docs/hdr-anime.md).
+  CHECK_FALSE(options->effect_halo);
+  CHECK_FALSE(options->effect_spark_context);
+  CHECK_FALSE(options->effect_cap);
+  CHECK(parse({"épisode.mkv", "--effect-halo"})->effect_halo);
+  CHECK(parse({"épisode.mkv", "--effect-spark-context"})->effect_spark_context);
+  CHECK(parse({"épisode.mkv", "--effect-cap"})->effect_cap);
   CHECK_FALSE(options->pause_at_us);  // défaut : pas de pause
   CHECK(parse({"épisode.mkv", "--pause-at=980.5"})->pause_at_us == 980'500'000);
   CHECK(options->present == PresentWanted::Wait);

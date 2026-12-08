@@ -199,8 +199,13 @@ std::expected<void, Refusal> PlaceboScreen::set_looks(
 
 void PlaceboScreen::Impl::select_grade(const pl_color_space& target) {
   std::optional<render::GradeParams> params = grade_for(grade_choice, target);
-  if (params) params->fx_view = effects_view ? 1.0 : 0.0;
-  if (params) params->fx_glow = effects_glow ? 1.0 : 0.0;
+  if (params) {
+    params->fx_view = effects.raw ? 2.0 : (effects.mask ? 1.0 : 0.0);
+    params->fx_glow = effects.glow ? 1.0 : 0.0;
+    params->fx_halo = effects.halo ? 1.0 : 0.0;
+    params->fx_spark_ctx = effects.spark_context ? 1.0 : 0.0;
+    params->fx_cap = effects.cap ? 1.0 : 0.0;
+  }
   const std::optional<bool> before = grade_loaded_pq;
   grade_loaded_pq.reset();
   if (grade && params) {
