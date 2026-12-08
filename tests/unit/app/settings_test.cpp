@@ -59,7 +59,6 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   s.keep_poses = true;
   s.span_precision = PrecisionTier::Quality;
   s.rife_auto = true;
-  s.span_order = SpanOrder::Before;
   s.language_presets = {{"eng", ""}, {"", "fre"}};
   s.language_version = LanguageVersion::Custom;
   const auto back = parse_settings(format_settings(s));
@@ -145,12 +144,22 @@ TEST_CASE("Warp et SPAN : Auto passe après SPAN au-dessus de 1080p", "[app][set
   CHECK(warp_after_span(SpanOrder::Auto, 1080, 3));
   CHECK_FALSE(warp_after_span(SpanOrder::Auto, 1080, 2));
   CHECK_FALSE(warp_after_span(SpanOrder::Before, 1080, 6));
-  for (const auto order : {SpanOrder::Auto, SpanOrder::Before, SpanOrder::After}) {
-    PlaySettings s;
-    s.span_order = order;
-    CHECK(parse_settings(format_settings(s))->span_order == order);
-  }
-  CHECK_FALSE(parse_settings("[interpolation]\nwarp_order = \"milieu\"\n"));
+}
+
+TEST_CASE("Un ancien play.toml avec les moteurs fusionnés et l'ordre du warp se relit, les clés ignorées",
+          "[app][settings]") {
+  // Ni écran ni option ne les réglaient : le défaut vaut partout (RIFE et DistilDRBA fusionnés, ordre Auto).
+  const auto back = parse_settings(
+      "version = 2\n[interpolation]\nkeep_poses = true\nrife_fused = false\ndrba_fused = false\n"
+      "warp_order = \"before\"\n");
+  REQUIRE(back);
+  CHECK(back->keep_poses);  // les réglages connus restent
+  CHECK(back->rife_fused);
+  CHECK(back->drba_fused);
+  CHECK(back->span_order == SpanOrder::Auto);
+  const std::string rewritten = format_settings(*back);
+  for (const char* key : {"rife_fused", "drba_fused", "warp_order"})
+    CHECK(rewritten.find(key) == std::string::npos);
 }
 
 TEST_CASE("Grade : plus de préréglages, les clés retirées sont ignorées", "[app][settings]") {
@@ -495,9 +504,9 @@ TEST_CASE("un ancien play.toml avec le cran du mouvement se relit, la clé ignor
   // Les crans de RIFE et DistilDRBA sont retirés : aucun graphe « _fp8 » ni « _fp32 » n'a été livré.
   for (const char* old : {"performance", "quality", "balanced"}) {
     const auto back = parse_settings(
-        std::format("version = 2\n[interpolation]\nprecision = \"{}\"\nrife_fused = false\n", old));
+        std::format("version = 2\n[interpolation]\nprecision = \"{}\"\nkeep_poses = true\n", old));
     REQUIRE(back);
-    CHECK_FALSE(back->rife_fused);  // les réglages connus restent
+    CHECK(back->keep_poses);  // les réglages connus restent
   }
 }
 
