@@ -184,7 +184,7 @@ struct ChainSettings {
   // RIFE fusionné (kernels/spec/rife_fused.h) : le réseau coupé en petits morceaux reliés par des noyaux de
   // colle, à la place du réseau entier. Ne décide que sous Vulkan (fused_choice.h), pour un RIFE dont la
   // structure est reconnue (4.25, 4.22 lite), le RIFE entier reprenant sinon ou sur un échec ; sous CUDA,
-  // RIFE est toujours natif et le réglage sans effet (live/chain_rife.cpp). Recharge la chaîne.
+  // RIFE est toujours natif et le réglage sans effet (live/chain_rife.cpp). Hors de play.toml.
   bool rife_fused = true;
   // Le warp final de l'interpolation en Catmull-Rom (kernels::RifeWarp : 4 × 4 points, a = −0,5) au lieu du
   // bilinéaire du réseau : des traits fins plus nets dans les images intermédiaires, pour un peu plus de
@@ -200,13 +200,13 @@ struct ChainSettings {
   // DistilDRBA fusionné (kernels/spec/drba_fused.h) : le réseau coupé en quatre morceaux reliés par des
   // noyaux de colle, à la place du réseau entier. Ne décide que sous Vulkan (fused_choice.h), pour un
   // DistilDRBA v2 lite dont la structure est reconnue, le réseau entier reprenant sinon ou sur un échec ;
-  // sous CUDA, DistilDRBA est toujours natif et le réglage sans effet (live/chain_setup.cpp). Recharge la
-  // chaîne.
+  // sous CUDA, DistilDRBA est toujours natif et le réglage sans effet (live/chain_setup.cpp). Hors de
+  // play.toml.
   bool drba_fused = true;
   // Les crans de précision (precision.h). SPAN : Qualité prend le SPAN natif à sommes f32 (span_variants.h),
   // Équilibre le FP16 tel que livré. Recharge la chaîne.
   PrecisionTier span_precision = PrecisionTier::Balanced;
-  // Le warp avant ou après SPAN (SpanOrder) ; Auto par défaut. Recharge la chaîne.
+  // Le warp avant ou après SPAN (SpanOrder) ; Auto par défaut, hors de play.toml.
   SpanOrder span_order = SpanOrder::Auto;
   // Le pic visé par le grade HDR, en nits (section hdr de play.toml) ; 0 : la crête que l'écran annonce.
   int true_hdr_peak = 0;
