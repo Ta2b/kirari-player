@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -18,7 +19,12 @@
 #include "core/log.h"
 #include "core/thread.h"
 
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
 #ifdef _WIN32
+#include <malloc.h>  // _heapmin
 #include <windows.h>
 // windows.h d'abord : psapi.h en dépend.
 #include <psapi.h>
@@ -155,8 +161,17 @@ std::string resource_drift(const ProcessResources& first, const ProcessResources
   return out;
 }
 
+void return_free_memory() {
+#if defined(__GLIBC__)
+  malloc_trim(0);
+#elif defined(_WIN32)
+  _heapmin();
+#endif
+}
+
 ResourcesAfterTeardown::~ResourcesAfterTeardown() {
   screen_.release_ring();
+  return_free_memory();
   log_channel("app")->info("ressources après la fermeture de la chaîne : {}",  // i18n-ok : journal
                            describe(process_resources()));
 }

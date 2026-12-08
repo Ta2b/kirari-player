@@ -37,6 +37,13 @@ std::string resource_drift(const ProcessResources& first, const ProcessResources
 // mémoire vidéo et un avertissement de dérive (B33-05 : un essai de 8 h se lit dans kirari.log seul).
 std::jthread start_resource_log();
 
+// Rend au système la mémoire que l'allocateur garde libre après une chaîne : glibc garde les blocs libérés
+// dans ses arènes (une par thread qui alloue, et les poids, programmes et sorties de la construction passent
+// par plusieurs threads), et la mémoire résidente montait d'une réouverture à l'autre (5,6 puis 7,6 Go sous
+// Vulkan). Mesuré sur lavapipe, cinq constructions et chargements de SPAN détruits : 130 à 237 Mio gardés
+// sans, 70 Mio stables avec. malloc_trim sous glibc, _heapmin sous Windows ; rien ailleurs.
+void return_free_memory();
+
 class PlaceboScreen;
 
 // release_ring à la sortie de la portée (RingRelease, A33-01), puis les ressources une fois la chaîne
