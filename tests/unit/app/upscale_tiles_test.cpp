@@ -358,8 +358,8 @@ TEST_CASE("Tuiles qui bougent : dans la reprise du lot A", "[app][tiles]") {
       line.contains("1 sortie d'avant écrasée (image créée, source sautée), 1 chaîne sans tuiles (export, "
                     "YUV, TemporalFix, Smooth), 2 début, saut ou image abîmée"));
 
-  // Les tuiles coupées (--no-span-tiles) : chaque image se calcule entière, et le journal de fin ne dit rien
-  // des tuiles.
+  // Les tuiles éteintes (le banc de rejeu) : chaque image se calcule entière, et le journal de fin ne dit
+  // rien des tuiles.
   SpanReuse off;
   off.tiles.enabled = false;
   off.tiles.set_grid(kGrid);

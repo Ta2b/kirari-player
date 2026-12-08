@@ -21,7 +21,6 @@ struct ExperimentalFlag {
 // Les essais qu'une option met à value (true : allumé, false : coupé) pour cette lecture seulement :
 // settings_to_save rend au fichier ce que le menu n'a pas changé.
 constexpr std::array kExperimentalFlags{
-    ExperimentalFlag{&PlayOptions::pose_field, &ExperimentalSettings::pose_field, false},
     ExperimentalFlag{&PlayOptions::effect_highlights, &ExperimentalSettings::effect_glow, false},
 };
 

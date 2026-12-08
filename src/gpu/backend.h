@@ -144,7 +144,8 @@ namespace kirari::gpu {
 // 76 : retrait de BackendCaps::needs_host_sync (faux dans les deux modules, lu par personne).
 // 77 : retrait de kTrialTfixTile48, kTrialSpanL2Discard et kTrialTfixConfFused (le flot du bloc 2 à part
 // devient le seul chemin de TemporalFix natif quand sa colle et sa tête sont fondues).
-inline constexpr int kBackendAbi = 77;
+// 78 : retrait de kTrialInterpolateFirst (l'agrandissement garde sa file devant l'interpolation).
+inline constexpr int kBackendAbi = 78;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -194,10 +195,8 @@ inline constexpr std::uint32_t kReferenceKernels = 1U << 24U;
 // (device/family.h, int8_dot4_graphs_allowed). Fermé par défaut tant qu'aucune de ces cartes n'est mesurée.
 // Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkInt8Dot4 = 1U << 25U;
-// --interpolate-first (essai) : la file de l'interpolation passe devant celle de l'agrandissement
-// (gpu::lane_rank), pour une chaîne dont le warp suit SPAN. Même calcul, autre ordre sur l'appareil ; sans
-// effet sur une seule voie. Lu par le backend CUDA ; sans effet ailleurs.
-inline constexpr std::uint32_t kTrialInterpolateFirst = 1U << 26U;
+// Bit 26 : l'ancien --interpolate-first, retiré avec les voies multiples hors GMFSS (docs/decisions.md) ;
+// réservé.
 // --vk-float-twins (essai) : le backend Vulkan propose aussi en sommes float les réglages qu'il ne proposait
 // qu'en fp16 empaqueté (plusieurs pixels, sous-groupe exigé, découpe de K), que la porte stricte de RIFE et
 // DistilDRBA garde ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet ailleurs.

@@ -412,7 +412,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   if ((*pipeline)->chapters_flattened() && p.notice.empty())
     p.notice = i18n::ui_tr("Chapters stored in other files are not played (linked opening or ending)");
   (*pipeline)->inbox().set_waker(&LoopWake::push, &wake);
-  const WriteWatch watching(out, p.options.ring_watcher ? &LoopWake::push : nullptr, &wake);  // 6.5
+  const WriteWatch watching(out, &LoopWake::push, &wake);  // 6.5
 
   // --- Session et chaîne ---
   const LateTelemetry telemetry(p.screen.device());  // ouverte sur son fil (C11-13)
@@ -423,7 +423,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   p.screen.set_sample_aspect(session_config.video_sar);
   session_config.stop_after_us = options.stop_after_us;
   session_config.fullscreen_after_us = options.fullscreen_after_us;
-  session_config.vsync_index = options.vsync_index;
+  session_config.vsync_index = true;
   session_config.header = {label_text};
   session_config.tracks = (*pipeline)->describe();
   prepare_screen(p, settings, grade_of(settings, auto_peak, {}, {}, source_hdr, white));
@@ -693,7 +693,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     // au plus kPausedWaitMs. Un message des autres threads (une image, un seek) la réveille.
     if (!*record) {
       const std::int64_t wait_us = idle_wait(p.ui, session);
-      modal.during([&] { wait_loop(wait_us, p.options.precise_wait); });  // --precise-wait : à la µs (6.7)
+      modal.during([&] { wait_loop(wait_us); });  // à la µs (6.7)
     }
   }
 

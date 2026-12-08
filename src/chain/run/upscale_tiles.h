@@ -112,7 +112,9 @@ class SpanTiles {
   // calculée, que le moteur dilate lui-même.
   static constexpr int kCoreReachPx = 32;
 
-  bool enabled = true;  // --no-span-tiles (UpscaleSetup::span_reuse)
+  // Faux : jamais de tuiles. Le lecteur le laisse vrai ; le banc de rejeu (tools/bench/qualite/tuiles_rejeu)
+  // l'éteint pour mesurer la reprise entière seule.
+  bool enabled = true;
 
   // La grille du moteur (gpu::Engine::span_tile_grid) ; inutilisable : jamais de tuiles. Remet l'état à zéro.
   void set_grid(const kernels::SpanTileGrid& grid);
@@ -134,7 +136,7 @@ class SpanTiles {
   void checked(std::uint32_t worst_block, double mean_levels);
   // « SPAN par tuiles : … » pour le journal de fin, même sans aucune image par tuiles : combien l'ont été, et
   // chaque raison des images entières (pour la région trop large, ce qui la remplissait) ; demandées sur un
-  // moteur sans grille, pourquoi. Vide sans SPAN (set_grid jamais appelé) ou avec --no-span-tiles.
+  // moteur sans grille, pourquoi. Vide sans SPAN (set_grid jamais appelé) ou éteintes (enabled).
   std::string summary() const;
 
  private:

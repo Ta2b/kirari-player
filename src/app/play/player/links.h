@@ -148,8 +148,8 @@ struct ShowRequest {
   // visibles) : l'écran garde l'image composée et la recopie tant qu'elle n'a pas changé
   // (app/play/session/compose_key.h) ; faux, il compose directement dans la cible.
   bool redraws_expected = false;
-  // L'instant hôte où l'image doit paraître (6.6, --vsync-index) ; 0 : dès que possible. Seul le niveau
-  // TimingAbsolute en VRR s'en sert.
+  // L'instant hôte où l'image doit paraître (6.6, SessionConfig::vsync_index) ; 0 : dès que possible. Seul le
+  // niveau TimingAbsolute en VRR s'en sert.
   std::int64_t target_us = 0;
   // Débogage des paires (pair_marks.h) : l'image montrée vient d'une paire tenue ou coupée ; posée par-dessus
   // l'image comme l'OSD, hors de la composition gardée.
@@ -184,7 +184,7 @@ class Screen {
   // L'appareil de l'écran est perdu (TDR, Xid, pilote rechargé) : la session s'arrête sur ce refus, de code
   // DeviceLost, au lieu de figer l'image (A10-01, A31-13). Rien : il répond.
   virtual std::optional<Refusal> device_lost() const { return std::nullopt; }
-  // Veilleur d'écriture (6.5, --ring-watcher) : surveiller l'écriture d'une image reçue ; l'heure exacte où
+  // Veilleur d'écriture (6.5) : surveiller l'écriture d'une image reçue ; l'heure exacte où
   // elle a été vue écrite, une fois ; et si une écriture finie réveille main (sinon il sonde ready).
   virtual void watch(const RingFrame& /*frame*/) {}
   virtual std::optional<std::int64_t> written_at(const RingFrame& /*frame*/) { return std::nullopt; }

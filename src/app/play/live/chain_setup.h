@@ -143,12 +143,8 @@ struct ChainEngines {
   kernels::RifeGeometry image_geometry;  // de work
   int rife_planes = kernels::kRifeInputChannels;
   bool skip_held = false;               // --skip-held (UpscaleSetup::skip_held)
-  bool span_reuse = true;               // --no-span-reuse (UpscaleSetup::span_reuse)
-  bool span_tiles = true;               // --no-span-tiles (UpscaleSetup::span_reuse)
   bool span_tiles_check = false;        // --span-tiles-check (UpscaleSetup::span_reuse)
   bool one_lane = false;                // --one-lane (UpscaleSetup::one_lane)
-  bool rife_encode_all = false;         // --rife-encode-all (UpscaleSetup::rife_encode_all)
-  bool rife_at_slot = false;            // --rife-at-slot (UpscaleSetup::rife_at_slot)
   bool smooth_drawings = false;         // --smooth-drawings (UpscaleSetup::smooth_drawings)
   std::unique_ptr<gpu::Engine> engine;  // SPAN
   // La stabilisation temporelle avant SPAN (chain_temporal.cpp), à la taille de travail : la fenêtre et
@@ -208,7 +204,7 @@ struct ChainEngines {
 
 // --- Préparation de la chaîne et de ses étages ---
 
-// Les options d'essai de la ligne de commande que la chaîne porte telles quelles (--one-lane, --lanes,
+// Les options d'essai de la ligne de commande que la chaîne porte telles quelles (--skip-held,
 // --span-tiles-check…).
 void take_trials(ChainEngines& c, const PlayOptions& o);
 

@@ -313,8 +313,6 @@ TEST_CASE("ChainEngines::upscale câble le warp de Catmull-Rom et les options à
   ChainEngines with_motion;
   with_motion.rife_motion = motion();
   with_motion.smooth_drawings = true;
-  with_motion.rife_encode_all = true;
-  with_motion.rife_at_slot = true;
   ChainEngines without_motion;
 
   s.cubic_warp = false;
@@ -326,21 +324,13 @@ TEST_CASE("ChainEngines::upscale câble le warp de Catmull-Rom et les options à
 
   const UpscaleSetup setup = with_motion.upscale(s, nullptr, nullptr, 1920, 1080, {});
   CHECK(setup.smooth_drawings);
-  CHECK(setup.rife_encode_all);
-  CHECK(setup.rife_at_slot);
   CHECK_FALSE(setup.late_fate);  // sans horloge de lecture
   without_motion.smooth_drawings = true;
   CHECK_FALSE(without_motion.held_extras().smooth_drawings);
   const UpscaleSetup plain = without_motion.upscale(s, nullptr, nullptr, 1920, 1080, {});
   CHECK_FALSE(plain.smooth_drawings);
-  CHECK_FALSE(plain.rife_encode_all);
-  CHECK_FALSE(plain.rife_at_slot);
   CHECK_FALSE(plain.skip_held);
-  // Les tuiles de SPAN : par défaut, sauf --no-span-tiles.
-  CHECK(plain.span_reuse.tiles);
-  ChainEngines whole;
-  whole.span_tiles = false;
-  CHECK_FALSE(whole.upscale(s, nullptr, nullptr, 1920, 1080, {}).span_reuse.tiles);
+  CHECK_FALSE(plain.span_reuse.check);
 }
 
 // S1-03 : en lecture, l'horloge présente, ce que l'étage reçoit ; à l'export, sans elle, ces décisions
@@ -382,32 +372,19 @@ TEST_CASE("ChainEngines::upscale : warp après SPAN au-dessus de 1080 lignes, mo
   CHECK_FALSE(motion.upscale(s, nullptr, nullptr, 1920, 1080, {}).pan_lock);
 }
 
-TEST_CASE("Options d'essai : une voie par défaut, --lanes en garde trois, le contrôle des tuiles les allume",
-          "[app][chain]") {
+// Décision Q8 : une seule voie hors GMFSS seul, quoi que disent les options ; le contrôle des tuiles passe.
+TEST_CASE("Options d'essai : une voie par défaut, le contrôle des tuiles passé à l'étage", "[app][chain]") {
   PlayOptions o;
   ChainEngines c;
   take_trials(c, o);
   CHECK(c.one_lane);
   CHECK(c.upscale(PlaySettings{}, nullptr, nullptr, 1920, 1080, {}).one_lane);
-  o.lanes = true;
-  take_trials(c, o);
-  CHECK_FALSE(c.one_lane);
-  CHECK_FALSE(c.upscale(PlaySettings{}, nullptr, nullptr, 1920, 1080, {}).one_lane);
-  o.one_lane = true;  // --one-lane l'emporte, pour profiler
+  CHECK_FALSE(c.span_tiles_check);
+  o.span_tiles_check = true;
   take_trials(c, o);
   CHECK(c.one_lane);
-
-  o = PlayOptions{};
-  o.span_tiles = false;
-  take_trials(c, o);
-  CHECK_FALSE(c.span_tiles);
-  o.span_tiles_check = true;  // le contrôle n'a rien à voir sans tuiles
-  take_trials(c, o);
-  CHECK(c.span_tiles);
   CHECK(c.span_tiles_check);
-  const UpscaleSetup setup = c.upscale(PlaySettings{}, nullptr, nullptr, 1920, 1080, {});
-  CHECK(setup.span_reuse.tiles);
-  CHECK(setup.span_reuse.check);
+  CHECK(c.upscale(PlaySettings{}, nullptr, nullptr, 1920, 1080, {}).span_reuse.check);
 }
 
 }  // namespace kirari::app::play

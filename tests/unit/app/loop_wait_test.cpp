@@ -1,4 +1,4 @@
-// L'attente de la boucle d'affichage (loop_wait.h) : à l'essai précis, jamais avant l'échéance et bien moins
+// L'attente de la boucle d'affichage (loop_wait.h) : jamais avant l'échéance et bien moins
 // d'une milliseconde après sur une machine au repos (le p99 ≤ 200 µs se mesure sur le PC).
 #include "app/play/session/loop_wait.h"
 
@@ -20,7 +20,7 @@ TEST_CASE("attente précise : l'échéance tenue à la microseconde, jamais avan
     std::int64_t best = std::numeric_limits<std::int64_t>::max();
     for (int attempt = 0; attempt < 5; ++attempt) {
       const std::int64_t start = host_now_us();
-      wait_loop(wait, true);
+      wait_loop(wait);
       const std::int64_t late = host_now_us() - start - wait;
       CHECK(late >= 0);
       best = std::min(best, late);

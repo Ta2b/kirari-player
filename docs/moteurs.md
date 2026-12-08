@@ -126,13 +126,11 @@ version fondue sous Vulkan, à refaire (natif 6,1 ms au plancher, 8,6 ms en méd
 d'avant dataient de ses convolutions sous TensorRT, recette non notée). Jamais essayé sur une vraie carte AMD ou
 Intel. Le chantier « Vulkan au niveau du natif » est le point 3 du plan (`a-faire-1-0.md`).
 
-## Essais de l'ordonnancement
+## Ordonnancement
 
-Une ligne par essai, au registre `src/app/play/player/trial_options.h` ; mêmes images au bit près, seul l'ordre
-sur l'appareil change. Sans `--lanes`, toute la chaîne passe par une seule file CUDA.
-
-- `--interpolate-first` (31 décembre 2026, CUDA) : la file de l'interpolation devant celle de
-  l'agrandissement, puisque le warp après SPAN sort six images sur sept ; sans effet sans `--lanes`.
+Toute la chaîne passe par une seule file CUDA, sauf GMFSS seul, qui garde ses trois voies (mesure,
+agrandissement, interpolation, dans cet ordre de priorité) ; `--one-lane` le ramène à une file pour profiler.
+`--lanes` et `--interpolate-first` sont retirés par mesure (décision Q8 de `decisions.md`).
 
 ## TemporalFix natif (CUDA)
 

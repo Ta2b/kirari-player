@@ -169,10 +169,7 @@ constexpr Flag kFlags[]{
     {"--no-vrr", &PlayOptions::no_vrr, true},
     {"--display-loss-pressure", &PlayOptions::display_loss_pressure, true},
     {"--one-lane", &PlayOptions::one_lane, true},
-    {"--lanes", &PlayOptions::lanes, true},
-    {"--interpolate-first", &PlayOptions::interpolate_first, true},
     {"--profile-dispatches", &PlayOptions::profile_dispatches, true},
-    {"--no-pose-field", &PlayOptions::pose_field, false},
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},
     {"--vk-no-matrix", &PlayOptions::vk_no_matrix, true},
     {"--vk-autotune", &PlayOptions::vk_autotune, true},
@@ -183,18 +180,10 @@ constexpr Flag kFlags[]{
     {"--vk-tile-weights", &PlayOptions::vk_tile_weights, true},
     {"--vk-wino-cn", &PlayOptions::vk_wino_cn, true},
     {"--vk-store16", &PlayOptions::vk_store16, true},
-    {"--rife-encode-all", &PlayOptions::rife_encode_all, true},
-    {"--rife-at-slot", &PlayOptions::rife_at_slot, true},
     {"--no-skip-held", &PlayOptions::skip_held, false},
     {"--no-kernel-check", &PlayOptions::kernel_check, false},
-    {"--no-span-reuse", &PlayOptions::span_reuse, false},
-    {"--no-span-tiles", &PlayOptions::span_tiles, false},
     {"--span-tiles-check", &PlayOptions::span_tiles_check, true},
     {"--smooth-drawings", &PlayOptions::smooth_drawings, true},
-    {"--no-ring-watcher", &PlayOptions::ring_watcher, false},
-    {"--no-precise-wait", &PlayOptions::precise_wait, false},
-    {"--no-audio-pll", &PlayOptions::audio_pll, false},
-    {"--no-vsync-index", &PlayOptions::vsync_index, false},
 };
 
 // --relaunched=gpu-lost|engine-updated|settings : posé par main.cpp sur le processus relancé (B39-01).
@@ -236,8 +225,8 @@ std::expected<void, Refusal> tuning(std::string_view name, std::string_view text
 
 // Les options retirées : une ancienne commande reste lue, sans effet, et le journal le dit (main.cpp). Les
 // unes ne faisaient plus rien (chantier NVOF), les autres posaient le défaut ; les essais contre TensorRT
-// sont partis avec lui (ADR 0018) ; ceux de la décision Q8 sont devenus le défaut ou partis
-// (docs/decisions.md).
+// sont partis avec lui (ADR 0018) ; ceux de la décision Q8, essais comme secours, sont devenus le défaut ou
+// partis (docs/decisions.md).
 // clang-format off
 constexpr std::string_view kRetiredFlags[]{
     "--no-probe-flow", "--effect-highlights", "--guided-glows", "--no-guided-glows", "--fused-layers",
@@ -248,7 +237,9 @@ constexpr std::string_view kRetiredFlags[]{
     "--skip-held", "--grain-split", "--tfix-native", "--packed-warp", "--gmfss-direct-splats",
     "--gmflow-fast", "--no-rife-hwc8", "--no-span-native", "--no-rife-native", "--no-gmfss-native",
     "--no-tfix-native", "--trt-cache-only", "--span-early", "--tfix-conf-fused", "--span-b-ahead",
-    "--rife-warm", "--measure-lane", "--tfix-tile48", "--span-l2-discard", "--marginal-service"};
+    "--rife-warm", "--measure-lane", "--tfix-tile48", "--span-l2-discard", "--marginal-service", "--lanes",
+    "--interpolate-first", "--no-span-reuse", "--no-span-tiles", "--rife-encode-all", "--rife-at-slot",
+    "--no-pose-field", "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll", "--no-vsync-index"};
 // Une option retirée qui prenait une valeur (« --nom=valeur » ou « --nom valeur ») : la valeur est lue et
 // oubliée.
 constexpr std::string_view kRetiredValued = "--rife-calm-model";

@@ -44,7 +44,7 @@ std::expected<void, Refusal> UpscaleStage::enqueue_on(gpu::Engine& engine, const
   // Le numéro d'une image ne revient jamais : des numéros égaux sont les mêmes pixels, dans le même tampon
   // d'entrée pour l'instant seul. Un autre moteur entre-temps (la demi-taille) a son propre
   // encodage : rien n'est annoncé.
-  if (!setup_.rife_encode_all && images[0] != 0 && images[1] != 0 && last.engine == &engine) {
+  if (images[0] != 0 && images[1] != 0 && last.engine == &engine) {
     if (last.buffer == rife_pair_ && last.images == images) {
       engine.next_times_only();
       ++encodes_kept_;

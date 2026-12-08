@@ -116,7 +116,7 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .temporal_encoder = temporal_encoder.get(),
       .temporal_features = temporal_features,
       .skip_held = skip_held && clock != nullptr,
-      .span_reuse = SpanReuseSetup{.whole = span_reuse, .tiles = span_tiles, .check = span_tiles_check},
+      .span_reuse = SpanReuseSetup{.check = span_tiles_check},
       .rife = rife.get(),
       .rife_motion = rife_motion.get(),
       .rife_motion_half = rife_motion_half.get(),
@@ -129,8 +129,6 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .drba_fused = drba_fused,
       .rife_factor = factor_of(settings),
       .one_lane = one_lane,
-      .rife_encode_all = rife_encode_all,
-      .rife_at_slot = rife_at_slot,
       .span_early = clock != nullptr,
       .live = std::move(live),
       .clock = clock,
@@ -313,16 +311,10 @@ void settle_chain(ChainEngines& c, const PlayOptions& o) {
 }  // namespace
 
 void take_trials(ChainEngines& c, const PlayOptions& o) {
-  // Une seule voie par défaut : sur une 4070 Ti (SPAN ×2 vers la 4K, RIFE ×8, look en table), Vulkan fait
-  // 40,6 images neuves par seconde au lieu de 37, l'ancien backend TensorRT 142,8 i/s au lieu de 140,4 ; les
-  // trois voies se disputent la carte sans rien recouvrir de plus. Mesure sans TemporalFix : à refaire en
-  // CUDA natif. --lanes garde les trois voies.
-  c.one_lane = o.one_lane || !o.lanes;
-  c.rife_encode_all = o.rife_encode_all;
-  c.rife_at_slot = o.rife_at_slot;
+  // Une seule voie hors GMFSS seul (settle_chain) : sur une 4070 Ti en CUDA natif (SPAN ×2 vers la 4K, RIFE,
+  // TemporalFix), les trois voies font 149,7 images par seconde en mouvement contre 157,6 à une file.
+  c.one_lane = true;
   c.skip_held = o.skip_held;
-  c.span_reuse = o.span_reuse;
-  c.span_tiles = o.span_tiles || o.span_tiles_check;  // le contrôle n'a rien à voir sans tuiles
   c.span_tiles_check = o.span_tiles_check;
   c.shot_plan = o.shot_plan;
 }
