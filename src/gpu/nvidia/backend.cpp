@@ -321,7 +321,6 @@ BackendCaps CudaBackend::capabilities() const {
       .name = "cuda",
       .device_name = properties_.name,
       .driver_version = std::format("CUDA {}.{}", driver_version_ / 1000, driver_version_ % 1000 / 10),
-      .needs_host_sync = false,
       .fp16 = true,
       .span_fp16_cutlass = SpanFp8Net::supported_fp16_device(properties_.major, properties_.minor),
       .rife_fused = true,

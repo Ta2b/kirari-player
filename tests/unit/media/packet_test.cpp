@@ -14,8 +14,8 @@ using kirari::media::PacketQueueLimits;
 namespace {
 
 // 20 ms sans données : footprint kPacketOverhead.
-Packet audio(std::int64_t pts_us, std::uint32_t epoch = 0) {
-  return Packet{.track = 1, .pts_us = pts_us, .duration_us = 20'000, .epoch = epoch};
+Packet audio(std::int64_t pts_us) {
+  return Packet{.track = 1, .pts_us = pts_us, .duration_us = 20'000};
 }
 
 }  // namespace
@@ -94,21 +94,7 @@ TEST_CASE("PacketQueue : une file vide accepte toujours un paquet", "[media][pac
   CHECK(q.try_push(audio(0)));
 }
 
-TEST_CASE("PacketQueue : discard_before jette les époques passées", "[media][packet]") {
-  int wakeups = 0;
-  auto queue = PacketQueue::create({.max_duration_us = 60'000}, [&] { ++wakeups; });
-  REQUIRE(queue);
-  PacketQueue& q = **queue;
-  CHECK(q.try_push(audio(1, 0)));
-  CHECK(q.try_push(audio(2, 0)));
-  CHECK(q.try_push(audio(3, 1)));
-  CHECK_FALSE(q.try_push(audio(4, 1)));
-  q.discard_before(1);
-  CHECK(wakeups == 1);
-  CHECK(q.size() == 1);
-  CHECK(q.duration_us() == 20'000);
-  CHECK(q.bytes() == kPacketOverhead);
-  CHECK(q.try_pop()->pts_us == 3);
+TEST_CASE("Packet : un paquet vide ne pèse que son surcoût", "[media][packet]") {
   CHECK(Packet{}.data().empty());
   CHECK(Packet{}.footprint() == kPacketOverhead);
 }

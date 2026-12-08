@@ -89,10 +89,6 @@ inline constexpr std::int64_t kMaxDirectSurfacePixels = std::int64_t{2560} * 144
 inline constexpr int kMaxDecoderThreads = 64;
 inline constexpr int kAutoDecoderThreads = 8;
 
-// Ordre d'essai par défaut de la plateforme, logiciel en dernier. Tests seulement : le lecteur compose sa
-// liste selon le moteur et la carte (decoder_attempts, app/play/live/chain_setup.cpp).
-std::vector<HwApi> default_attempts();
-
 // Un essai écarté et pourquoi.
 struct Attempt {
   HwApi api = HwApi::Software;

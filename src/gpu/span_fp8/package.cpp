@@ -98,10 +98,6 @@ void read_flags(std::uint32_t flags, Package& package) {
 
 }  // namespace
 
-bool size_supported(int height, int width) {
-  return size_refusal(height, width).empty();
-}
-
 std::string size_refusal(int height, int width) {
   if (height <= 0 || width <= 0 || height > kMaxSide || width > kMaxSide)
     return std::format("taille {}x{} hors de 1 à {}", width, height, kMaxSide);

@@ -47,8 +47,6 @@ struct Settings {
   friend bool operator==(const Settings&, const Settings&) = default;
 };
 
-std::string_view usage_name(Usage usage);  // « upscale », « interpolate »
-
 // Plages et cohérence : sans doublon, Vulkan toujours choisi et installé, moteur
 // préféré installé et propre à son usage.
 std::expected<void, Refusal> validate_settings(const Settings& settings);
