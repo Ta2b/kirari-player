@@ -11,7 +11,7 @@ namespace kirari::app::play {
 int top_factor(const ChainSettings& settings, double display_hz, double source_fps) {
   if (settings.rife_factor < 2) return 1;
   if (!settings.rife_auto) return settings.rife_factor / std::max(settings.rife_factor_den, 1);
-  // Auto : jusqu'à rife_factor, et pas au-delà de ce que l'écran (ou le plafond choisi) affiche.
+  // Auto : ce que l'écran (ou le plafond choisi) affiche ; rife_factor n'y est qu'un interrupteur (Q1).
   const int ceiling = core::auto_ceiling(core::auto_limit_hz(display_hz, settings.auto_cap), source_fps);
   // Le warp et l'anneau suivent l'écran, pas le facteur demandé (6 à 165 Hz sur 23,976 i/s).
   return std::max(ceiling, 1);

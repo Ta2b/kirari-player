@@ -185,20 +185,20 @@ TEST_CASE("le niveau Normal vise la moitié de l'écran", "[auto_config]") {
   CHECK(applied(Preset::Fast, Tier::Normal, 1440, 144.0).span_precision == PrecisionTier::Balanced);
 }
 
-TEST_CASE("Rapide travaille un palier sous Normal, et chaque tranche a son plafond de ×k", "[auto_config]") {
+TEST_CASE("Rapide travaille un palier sous Normal, et toute tranche suit l'écran (Q1)", "[auto_config]") {
   // Écran 1080p : Normal à 540p (la moitié), Rapide un palier dessous (kWorkOffset).
   CHECK(applied(Preset::Auto, Tier::Normal, 1080, 60.0).work_height == 540);
   CHECK(applied(Preset::Auto, Tier::Fast, 1080, 60.0).work_height == 480);
-  // 165 Hz sur 23,976 i/s demande ×6 : Rapide s'arrête à ×2, Normal à ×3, Qualité et Ultra à ×4.
-  CHECK(applied(Preset::Auto, Tier::Fast, 1080, 165.0).rife_factor == 2);
-  CHECK(applied(Preset::Auto, Tier::Normal, 1080, 165.0).rife_factor == 3);
-  CHECK(applied(Preset::Auto, Tier::Ultra, 1080, 165.0).rife_factor == 4);
+  // 165 Hz sur 23,976 i/s demande ×6, pour toute tranche qui interpole : le mode Instantané suit l'écran.
+  CHECK(applied(Preset::Auto, Tier::Fast, 1080, 165.0).rife_factor == 6);
+  CHECK(applied(Preset::Auto, Tier::Normal, 1080, 165.0).rife_factor == 6);
+  CHECK(applied(Preset::Auto, Tier::Ultra, 1080, 165.0).rife_factor == 6);
 }
 
 TEST_CASE("le multiplicateur suit l'écran, une source rapide n'est pas interpolée", "[auto_config]") {
-  const PlaySettings s = applied(Preset::Auto, Tier::Quality, 2160, 165.0);  // 165 / 23,976 = 6, plafond 4
+  const PlaySettings s = applied(Preset::Auto, Tier::Quality, 2160, 165.0);  // 165 / 23,976 = 6
   CHECK(s.rife_auto);
-  CHECK(s.rife_factor == 4);
+  CHECK(s.rife_factor == 6);
   const core::SourceInfo fps60{.width = 1920, .height = 1080, .fps = 60.0};
   const PlaySettings rate = applied(Preset::Auto, Tier::Quality, 2160, 60.0, fps60);
   CHECK(rate.rife_factor == 0);
@@ -400,10 +400,10 @@ TEST_CASE("un autre écran ne rouvre que si la hauteur de travail change (C1-03)
   }
 }
 
-TEST_CASE("un écran d'une autre fréquence rouvre la chaîne quand le multiplicateur change (A37-07)",
+TEST_CASE("un écran d'une autre fréquence rouvre la chaîne quand l'interpolation s'allume (A37-07, Q1)",
           "[auto_config]") {
-  // Deux écrans 1440p, 60 Hz puis 165 Hz, source 24 i/s : ×2 puis ×6 voulu.
-  CHECK(display_moves_chain(
+  // Deux écrans 1440p, 60 Hz puis 165 Hz, source 24 i/s : ×2 puis ×6, l'Auto suit sans rouvrir (Q1).
+  CHECK_FALSE(display_moves_chain(
       Preset::Auto,
       {.opened_height = 1440, .opened_hz = 60.0, .source_fps = 23.976, .now_height = 1440, .now_hz = 165.0}));
   // 144 et 165 Hz demandent tous deux ×6 : rien à rouvrir.

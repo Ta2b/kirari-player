@@ -209,15 +209,14 @@ constexpr std::array kWizardTexts{
     Entry{"HDR grade only: upscaling and interpolation stay off, the card keeps up with any video.",
           "Le grade HDR seul : l'agrandissement et l'interpolation restent éteints, la carte suit toute "
           "vidéo."},
-    Entry{"HDR grade, upscaling from 540p and interpolation up to ×2.",
-          "Grade HDR, agrandissement depuis 540p et interpolation jusqu'à ×2."},
-    Entry{"HDR grade, upscaling from 720p and interpolation up to ×3.",
-          "Grade HDR, agrandissement depuis 720p et interpolation jusqu'à ×3."},
+    Entry{"HDR grade, upscaling from 540p and interpolation up to the display refresh rate.",
+          "Grade HDR, agrandissement depuis 540p et interpolation jusqu'à la fréquence de l'écran."},
+    Entry{"HDR grade, upscaling from 720p and interpolation up to the display refresh rate.",
+          "Grade HDR, agrandissement depuis 720p et interpolation jusqu'à la fréquence de l'écran."},
     Entry{"HDR grade, upscaling from the source up to 1080p with the finest models, and interpolation up to "
-          "×4.",
+          "the display refresh rate.",
           "Grade HDR, agrandissement depuis la source jusqu'à 1080p avec les modèles les plus fins, et "
-          "interpolation "
-          "jusqu'à ×4."},
+          "interpolation jusqu'à la fréquence de l'écran."},
     Entry{"Languages: {}, dubbed (Languages > Languages)", "Langues : {}, doublé (Langues > Langues)"},
     Entry{"Languages: {}, original version with subtitles (Languages > Languages)",
           "Langues : {}, VO sous-titrée (Langues > Langues)"},
