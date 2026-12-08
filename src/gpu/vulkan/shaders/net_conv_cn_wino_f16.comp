@@ -14,6 +14,9 @@
 // trois warps de nets/span/wino.cuh, backend CUDA). Repris d'un noyau Slang d'essai, retiré du dépôt.
 // Avec B_COLS, les tuiles de poids (et celles de la porte) sont rangées en colonnes et lues ainsi : sur RDNA 3,
 // chaque voie d'un WMMA lit alors sa colonne de B en deux fois 16 octets au lieu de 16 lectures de 2 octets.
+// Avec -DKIRARI_WINO_F32 (modules net_conv_c<C>_wino_f32, essai --vk-wino-cn) : mêmes produits float16, sommes
+// et plans de sommes en float, sans porte fondue ; C jusqu'à 96 (la queue de DistilDRBA), que la porte stricte
+// garde. Sans lui, le module est celui d'avant l'essai.
 #extension GL_GOOGLE_include_directive : require
 #define KIRARI_NET_F16
 #extension GL_KHR_cooperative_matrix : require
@@ -25,7 +28,7 @@
 #include "net_activation.glsl"
 
 #ifndef KIRARI_WINO_CHANNELS
-#error "KIRARI_WINO_CHANNELS, le nombre de canaux (16, 32, 48 ou 64), se donne à la compilation"
+#error "KIRARI_WINO_CHANNELS, le nombre de canaux (16, 32, 48, 64 ou 96), se donne à la compilation"
 #endif
 
 layout(local_size_x_id = 31) in;
@@ -87,7 +90,11 @@ const uint FM = TW / 16u;            // tuiles de 16 pixels d'une ligne
 const uint FN = NT / CG;             // tuiles de 16 canaux de sortie d'un sous-groupe
 const uint PLANE = PAIRS * TW * C;   // demis d'un plan de sommes
 const uint HALO_Q = HROWS * HW * PITCH;
+#ifdef KIRARI_WINO_F32
+const uint SUMS_Q = PLANE;           // quatre plans de sommes en float, en uvec4
+#else
 const uint SUMS_Q = PLANE / 2u;      // quatre plans de sommes, en uvec4
+#endif
 const uint SCRATCH = HALO_Q > SUMS_Q ? HALO_Q : SUMS_Q;
 
 layout(std430, binding = 0) readonly buffer Source { uvec4 v[]; } src4;
@@ -106,7 +113,11 @@ shared uvec4 scratch[SCRATCH];
 
 #define WINO_A coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
 #define WINO_B coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
+#ifdef KIRARI_WINO_F32
+#define WINO_C coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+#else
 #define WINO_C coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+#endif
 // Une tuile de B, dans le sens de son rangement (le sens d'un coopMatLoad est une constante du module).
 #define KIRARI_LOAD_B(b, buf, at, stride)                                       \
   if (B_COLS == 1u) {                                                          \
@@ -144,7 +155,16 @@ uvec4 pack8(float v[8]) {
 
 // Les sommes du plan p dès l'indice e (multiple de 8) : huit canaux d'un pixel.
 void sums8(uint p, uint e, out float v[8]) {
+#ifdef KIRARI_WINO_F32
+  // Deux uvec4 de quatre floats ; e multiple de 8, donc q pair.
+  const uint q = (p * PLANE + e) / 4u;
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+    v[k] = uintBitsToFloat(scratch[q][k]);
+    v[4u + k] = uintBitsToFloat(scratch[q + 1u][k]);
+  }
+#else
   unpack8(scratch[(p * PLANE + e) / 8u], v);
+#endif
 }
 
 // Sortie et résiduel en float16 et en Nhwc16, ni DepthToSpace ni porte à source : l'épilogue lit et écrit
@@ -207,10 +227,16 @@ void main() {
     [[unroll]] for (uint m = 0u; m < FM; ++m) {
       [[unroll]] for (uint j = 0u; j < FN; ++j) {
         WINO_C s = acc[(p * FM + m) * FN + j];
+#ifdef KIRARI_WINO_F32
+        // Plans de floats : quatre par uvec4, C / 4 uvec4 par pixel.
+        coopMatStore(s, scratch, (p * PLANE + (pair * TW + m * 16u) * C + (nc + j) * 16u) / 4u, C / 4u,
+                     gl_CooperativeMatrixLayoutRowMajor);
+#else
         // Une somme float16 qui a débordé est ±Inf : plafonnée comme dans net_conv_coopmat.glsl (B49-01).
         for (int e = 0; e < s.length(); ++e) s[e] = clamp(s[e], float16_t(-60000.0), float16_t(60000.0));
         coopMatStore(s, scratch, (p * PLANE + (pair * TW + m * 16u) * C + (nc + j) * 16u) / 8u, CQ,
                      gl_CooperativeMatrixLayoutRowMajor);
+#endif
       }
     }
   }
@@ -253,6 +279,8 @@ void main() {
       }
     }
   }
+#ifndef KIRARI_WINO_F32
+  // Sommes en float : jamais de porte fondue (net/conv_cn_wino.cpp), les plans ne sont pas en float16.
   if (GATE == 0u) return;
 
   // Porte de fin de bloc de SPAN (le mode kGate des noyaux CUDA, nets/span/native.cuh) : la Conv 1 × 1
@@ -317,4 +345,5 @@ void main() {
       }
     }
   }
+#endif
 }

@@ -93,6 +93,9 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--vk-float-twins",         Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"--vk-coopmat-m8",          Trial::Essai,   "2027-03-31", "docs/moteurs.md"},
     {"--vk-weights-columns",     Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
+    {"--vk-tile-weights",        Trial::Essai,   "2027-01-31", "docs/moteurs.md"},
+    {"--vk-wino-cn",             Trial::Essai,   "2027-01-31", "docs/moteurs.md"},
+    {"--vk-store16",             Trial::Essai,   "2027-01-31", "docs/moteurs.md"},
 };
 
 // Les cases « (test) » du menu, gardées dans play.toml ([experimental]). Leurs options de ligne de commande

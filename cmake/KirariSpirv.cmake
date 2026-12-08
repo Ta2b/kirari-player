@@ -55,6 +55,8 @@ endif()
 find_program(KIRARI_SPIRV_OPT NAMES spirv-opt
   HINTS "$ENV{VULKAN_SDK}/bin" "${VCPKG_INSTALLED_DIR}/${VCPKG_HOST_TRIPLET}/tools/spirv-tools")
 set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_c48_wino_f16 net_conv_c64_wino_f16
+    net_conv_c96_wino_f16 net_conv_c16_wino_f32 net_conv_c32_wino_f32 net_conv_c48_wino_f32 net_conv_c64_wino_f32
+    net_conv_c96_wino_f32
     CACHE INTERNAL "Shaders optimisés par spirv-opt hors de glslc")
 # En cache : include_guard(GLOBAL) n'exécute ce fichier qu'une fois, et un autre dossier qui
 # appelle kirari_add_spirv ne verrait pas une variable ordinaire posée ici.

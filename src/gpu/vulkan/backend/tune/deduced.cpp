@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 #include "gpu/vulkan/backend/tune/presets.h"
 
@@ -39,6 +40,39 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
     if (const KernelChoice* c = find(candidates, "direct_f16p", one)) return *c;
   }
   return first;
+}
+
+bool cn_wino_choice(const KernelChoice& choice) {
+  const std::string_view v = choice.variant;
+  return v.starts_with('c') && (v.ends_with("_wino") || v.ends_with("_wino_f32"));
+}
+
+const KernelChoice& trial_choice(const Target& target, const KernelChoice& chosen,
+                                 std::span<const KernelChoice> candidates) {
+  if (target.wino_cn) {
+    if (const auto it = std::ranges::find_if(candidates, cn_wino_choice); it != candidates.end()) return *it;
+  }
+  const bool coopmat = chosen.variant == "coopmat" || chosen.variant == "coopmat_acc16";
+  // Huitième réglage à 1 : déjà par tuiles ; septième au-delà de 1 : découpe de K, sans jumeau par tuiles.
+  if (!target.tile_weights || !coopmat || (chosen.tuning.size() > 7 && chosen.tuning[7] != 0) ||
+      (chosen.tuning.size() > 6 && chosen.tuning[6] > 1))
+    return chosen;
+  KernelChoice twin = chosen;
+  twin.tuning.resize(8, 0);
+  twin.tuning[6] = 1;
+  twin.tuning[7] = 1;
+  const auto it = std::ranges::find(candidates, twin);
+  return it == candidates.end() ? chosen : *it;
+}
+
+std::vector<KernelChoice> with_trials(const Target& target, std::span<const KernelChoice> ranks,
+                                      std::span<const KernelChoice> candidates) {
+  std::vector<KernelChoice> out;
+  for (const KernelChoice& rank : ranks) {
+    for (const KernelChoice* c : {&trial_choice(target, rank, candidates), &rank})
+      if (!std::ranges::contains(out, *c)) out.push_back(*c);
+  }
+  return out;
 }
 
 }  // namespace kirari::gpu::vk::net

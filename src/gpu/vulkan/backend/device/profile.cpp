@@ -162,6 +162,13 @@ bool allow_weights_columns(DeviceProfile& profile) {
   return true;
 }
 
+void set_lowering_trial(DeviceProfile& profile, bool net::Target::* flag, std::string_view suffix) {
+  profile.target.*flag = true;
+  const std::string tail = std::format(":{}", suffix);
+  profile.stable_key += tail;
+  profile.key += tail;
+}
+
 void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels) {
   profile.target.f16p_flush = channels;
   const std::string suffix = std::format(":vidage-f16p-{}", channels);

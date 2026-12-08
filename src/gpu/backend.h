@@ -165,7 +165,8 @@ inline constexpr std::uint32_t kStrictPrecision = 1U << 1U;
 // (docs/interpolation.md) ; un bit libre, que plus rien ne lit.
 // 1U << 3U : l'ancien --warp-l2 (flot du warp en L2 persistant), retiré avec --l2-keep ; un bit libre.
 // Bits 4 à 8 et 10 : les anciens essais TensorRT et SPAN FP8 (--rife-hwc8, --span-native-edges,
-// --rife-native, --gmfss-native, --tfix-native, --span-fp8-native-blocks), retirés (ADR 0018) ; réservés.
+// --rife-native, --gmfss-native, --tfix-native, --span-fp8-native-blocks), retirés (ADR 0018) ; les bits 4,
+// 6, 7 et 8 sont repris par les essais de Vulkan (plus bas), les bits 5 et 10 restent réservés.
 // Bit 9 : ancien essai NVOF, réservé.
 // --gmfss-feature-reuse : reprend les trois sorties de FeatureNet de B lorsqu'elle devient A.
 inline constexpr std::uint32_t kTrialGmfssFeatureReuse = 1U << 11U;
@@ -220,6 +221,18 @@ inline constexpr std::uint32_t kTrialVkWeightsColumns = 1U << 31U;
 // lecteur. Fermée par défaut tant qu'aucune B580 ni Lunar Lake ne l'a fait tourner : un écart de mémoire
 // partagée avait perdu l'appareil sur un noyau voisin (Q11). Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkCoopmatM8 = 1U << 4U;
+// Les essais des recettes de l'abaissement Vulkan (artefacts et mesures à part, éteints par défaut) ; comme
+// kTrialVkCoopmatM8, ils reprennent des bits des essais TensorRT retirés, qu'aucun module ne lit plus.
+// --vk-tile-weights : la variante coopmat que prennent la table et le choix déduit lit ses poids par tuiles
+// de 16 × 16 (son jumeau « _tb », net/conv_matrix.h). Même sortie au bit près. Lu par le backend Vulkan.
+inline constexpr std::uint32_t kTrialVkTileWeights = 1U << 6U;
+// --vk-wino-cn : les 3 × 3 de C canaux vers C prennent le Winograd vertical cN_wino à la place de la variante
+// de la table ou du choix déduit, et ses largeurs d'essai (96 canaux, sommes en float que la porte stricte
+// garde, net/conv_cn_wino.h) s'ajoutent aux candidats. Lu par le backend Vulkan.
+inline constexpr std::uint32_t kTrialVkWinoCn = 1U << 7U;
+// --vk-store16 : l'épilogue de coopmat par la mémoire partagée écrit huit canaux float16 d'un coup (16
+// octets) au lieu d'un. Même sortie au bit près. Lu par le backend Vulkan.
+inline constexpr std::uint32_t kTrialVkStore16 = 1U << 8U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,

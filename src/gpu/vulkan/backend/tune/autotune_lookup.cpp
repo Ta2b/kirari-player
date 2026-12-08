@@ -1,6 +1,7 @@
 // Ce que l'autotuner trouve sans rien chronométrer (tune/autotune.h) : son cache texte, les rangs d'une
 // table pré-réglée et le candidat par défaut, chacun vérifié contre le noyau direct avant d'être repris.
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <fstream>
 #include <sstream>
@@ -120,18 +121,26 @@ std::optional<KernelChoice> Autotuner::from_ranks(const lower::Graph& graph, std
 KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t node,
                                        std::span<const KernelChoice> candidates) {
   ++defaulted_;
-  const KernelChoice& first = deduced_choice(profile_.target, candidates);
+  const KernelChoice& deduced = deduced_choice(profile_.target, candidates);
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
-  // Sans noyau direct, rien pour le vérifier : le choix déduit, que la porte de bout en bout juge ensuite.
-  if (options_.verify && first.variant != "direct" && direct != candidates.end()) {
-    const auto same = agrees_with_direct(graph, node, first, candidates);
-    if (!same || !*same) {
-      ++rejected_;
-      return *direct;
+  // Ce qu'un essai de l'abaissement prend à sa place d'abord (tune/deduced.h), puis le choix déduit. Sans
+  // noyau direct, rien pour le vérifier : le premier, que la porte de bout en bout juge ensuite.
+  const KernelChoice& trial = trial_choice(profile_.target, deduced, candidates);
+  const std::size_t tries = &trial == &deduced ? 1 : 2;
+  const std::array<const KernelChoice*, 2> order{&trial, &deduced};
+  for (std::size_t i = 0; i < tries; ++i) {
+    const KernelChoice* first = order[i];
+    if (options_.verify && first->variant != "direct" && direct != candidates.end()) {
+      const auto same = agrees_with_direct(graph, node, *first, candidates);
+      if (!same || !*same) {
+        ++rejected_;
+        continue;
+      }
     }
+    if (low_precision(*first)) reduced_.push_back({.node = node, .variant = first->variant});
+    return *first;
   }
-  if (low_precision(first)) reduced_.push_back({.node = node, .variant = first.variant});
-  return first;
+  return *direct;
 }
 
 }  // namespace kirari::gpu::vk::net

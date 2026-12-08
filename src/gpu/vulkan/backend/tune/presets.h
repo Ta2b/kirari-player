@@ -80,7 +80,8 @@ std::string describe(const PresetSelection& selection, GpuFamily family);
 std::vector<KernelChoice> ranked_choices(const PresetTable& table, std::uint64_t signature,
                                          std::span<const KernelChoice> candidates);
 
-// Une variante à matrices coopératives : coopmat et ses déclinaisons, Winograd à tuiles (cN_wino).
+// Une variante à matrices coopératives : coopmat et ses déclinaisons, Winograd vertical (cN_wino, sommes en
+// float16 ou en float).
 bool matrix_variant(const KernelChoice& choice);
 
 // Les rangs d'une voisine retirent-ils les matrices ? Vrai quand les candidats de la couche en portent (la

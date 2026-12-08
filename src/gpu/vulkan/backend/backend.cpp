@@ -1,6 +1,7 @@
 #include "gpu/vulkan/backend/backend.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -347,6 +348,7 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
             ? "--vk-weights-columns : poids des matrices rangés en colonnes"
             : std::format("--vk-weights-columns : sans effet sur la famille {}", name(profile_.family)));
   }
+  take_lowering_trials(trials);
   if (const BenchFlush flush = f16p_flush_from_bench(); flush.channels != 0) {
     set_f16p_flush(profile_, flush.channels);
     log(BackendLogLevel::Info,
@@ -360,6 +362,31 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;
     remeasure_ = true;
+  }
+}
+
+// Les essais des recettes de l'abaissement (docs/moteurs.md) : chacun sur la cible, clés à part, une ligne au
+// journal ; tous ne servent qu'aux matrices coopératives.
+void VulkanBackend::take_lowering_trials(std::uint32_t trials) {
+  struct LoweringTrial {
+    std::uint32_t bit;
+    bool net::Target::* flag;
+    std::string_view suffix;
+    std::string_view option;
+  };
+  static constexpr std::array<LoweringTrial, 3> kTrials{{
+      {kTrialVkTileWeights, &net::Target::tile_weights, "poids-tuiles", "--vk-tile-weights"},
+      {kTrialVkWinoCn, &net::Target::wino_cn, "wino-cn", "--vk-wino-cn"},
+      {kTrialVkStore16, &net::Target::store16, "ecritures-16o", "--vk-store16"},
+  }};
+  for (const LoweringTrial& t : kTrials) {
+    if ((trials & t.bit) == 0) continue;
+    if (!profile_.target.matrix_units) {
+      log(BackendLogLevel::Info, std::format("{} : sans effet sans matrices coopératives", t.option));
+      continue;
+    }
+    set_lowering_trial(profile_, t.flag, t.suffix);
+    log(BackendLogLevel::Info, std::format("{} : essai posé (artefacts et mesures à part)", t.option));
   }
 }
 
