@@ -16,7 +16,6 @@ constexpr std::array kStatsTexts{
     Entry{" · locked to the display {:+.3f} %", " · calée sur l'écran {:+.3f} %"},
     Entry{" · motion estimated at {}p (speed gain not measured)",
           " · mouvement estimé en {}p (gain de vitesse non mesuré)"},
-    Entry{" · pair cost {} + {} per image", " · coût de la paire {} + {} par image"},
     Entry{" · service gap ", " · écart service "},
     Entry{"Kirari is in \"Open with\" ({}). To make it the default: \"Make this the default player\" in "
           "Settings > General > Application, or xdg-mime default {}{}",

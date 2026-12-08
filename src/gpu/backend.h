@@ -142,7 +142,9 @@ namespace kirari::gpu {
 // 74 : kTrialVkCoopmatM8 (la variante coopmat_m8 de Vulkan passe en essai).
 // 75 : retrait de kDisableGmfssFoldedTail (la queue composée de GMFSS, que plus rien ne posait).
 // 76 : retrait de BackendCaps::needs_host_sync (faux dans les deux modules, lu par personne).
-inline constexpr int kBackendAbi = 76;
+// 77 : retrait de kTrialTfixTile48, kTrialSpanL2Discard et kTrialTfixConfFused (le flot du bloc 2 à part
+// devient le seul chemin de TemporalFix natif quand sa colle et sa tête sont fondues).
+inline constexpr int kBackendAbi = 77;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -200,19 +202,8 @@ inline constexpr std::uint32_t kTrialInterpolateFirst = 1U << 26U;
 // qu'en fp16 empaqueté (plusieurs pixels, sous-groupe exigé, découpe de K), que la porte stricte de RIFE et
 // DistilDRBA garde ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkFloatTwins = 1U << 27U;
-// --tfix-tile48 (essai) : les couches à 48 sorties de TemporalFix natif (bloc 2) prennent la tuile de 48
-// canaux de conv_native::conv_kernel au lieu de trois tuiles de 16, qui rechargeaient chacune toute l'entrée.
-// Mêmes sommes dans le même ordre, même sortie. Lu par le backend CUDA ; sans effet ailleurs.
-inline constexpr std::uint32_t kTrialTfixTile48 = 1U << 28U;
-// --tfix-conf-fused (essai) : le flot du bloc 2 de TemporalFix natif rangé à part (deux canaux par point au
-// lieu de deux sur trente-deux), l'entrée de la tête au pas de 24 (la tête refait le temps et les zéros), le
-// flou de conf_kernel lu par paires. Mêmes valeurs, même sortie. Lu par le backend CUDA ; sans effet
-// ailleurs.
-inline constexpr std::uint32_t kTrialTfixConfFused = 1U << 29U;
-// --span-l2-discard (essai) : le SPAN FP16 natif abandonne dans le L2 les lignes de ses tampons que plus rien
-// ne lit (discard.global.L2, sm 8.0 et plus), au lieu de les laisser réécrire en mémoire à leur éviction.
-// Même sortie au bit près. Lu par le backend CUDA ; sans effet ailleurs.
-inline constexpr std::uint32_t kTrialSpanL2Discard = 1U << 30U;
+// Bits 28 et 30 : les anciens --tfix-tile48 et --span-l2-discard, retirés sans gain (docs/decisions.md) ;
+// bit 29 : l'ancien --tfix-conf-fused, devenu le défaut. Réservés.
 // --vk-weights-columns (essai) : sur RDNA 3 et 4 (device/family.h, matrix_b_columns_suited), le backend
 // Vulkan range les poids des variantes coopmat et cN_wino en colonnes dans chaque tuile, et les lit ainsi.
 // Même calcul, autre rangement ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet ailleurs.

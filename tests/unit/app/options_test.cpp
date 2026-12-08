@@ -89,10 +89,6 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   const auto smooth = parse({"épisode.mkv", "--smooth-drawings"});
   REQUIRE(smooth);
   CHECK(smooth->smooth_drawings);
-  CHECK_FALSE(options->rife_calm_model);
-  const auto calm = parse({"épisode.mkv", "--rife-calm-model=rife_v4.22_lite.onnx"});
-  REQUIRE(calm);
-  CHECK(calm->rife_calm_model == std::filesystem::path("rife_v4.22_lite.onnx"));
   CHECK_FALSE(options->gmfss_dir);
   const auto gmfss = parse({"épisode.mkv", "--gmfss-dir=gmfss-out"});
   REQUIRE(gmfss);
@@ -194,14 +190,6 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   const auto lanes = parse({"épisode.mkv", "--lanes"});
   REQUIRE(lanes);
   CHECK(lanes->lanes);
-  CHECK_FALSE(options->measure_lane);
-  const auto measured = parse({"épisode.mkv", "--measure-lane"});
-  REQUIRE(measured);
-  CHECK(measured->measure_lane);
-  CHECK_FALSE(options->marginal_service);
-  const auto marginal = parse({"épisode.mkv", "--marginal-service"});
-  REQUIRE(marginal);
-  CHECK(marginal->marginal_service);
   CHECK_FALSE(options->profile_dispatches);
   const auto profiled = parse({"épisode.mkv", "--profile-dispatches"});
   REQUIRE(profiled);
@@ -217,6 +205,19 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
                                     "--no-gmfss-native", "--no-tfix-native", "--trt-cache-only"});
   REQUIRE(trt);
   CHECK(trt->retired_flags.size() == 6);
+  // Les essais de la décision Q8 (docs/decisions.md), devenus le défaut ou retirés : lus sans --debug, sans
+  // effet ; la valeur de --rife-calm-model, sous ses deux formes, n'est pas prise pour la vidéo.
+  const auto q8 = parse_play_options(std::vector<std::string_view>{
+      "épisode.mkv", "--span-early", "--tfix-conf-fused", "--span-b-ahead", "--rife-warm", "--measure-lane",
+      "--tfix-tile48", "--span-l2-discard", "--marginal-service", "--rife-calm-model=rife_v4.22_lite.onnx"});
+  REQUIRE(q8);
+  CHECK(q8->retired_flags.size() == 9);
+  CHECK(q8->file == std::filesystem::path("épisode.mkv"));
+  const auto calm = parse_play_options(
+      std::vector<std::string_view>{"--rife-calm-model", "rife_v4.22_lite.onnx", "épisode.mkv"});
+  REQUIRE(calm);
+  CHECK(calm->retired_flags == std::vector<std::string>{"--rife-calm-model"});
+  CHECK(calm->file == std::filesystem::path("épisode.mkv"));
 }
 
 TEST_CASE("kirari play : refus nommés", "[app][options]") {

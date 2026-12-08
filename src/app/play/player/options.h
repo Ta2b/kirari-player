@@ -95,9 +95,6 @@ struct PlayOptions {
   std::optional<std::filesystem::path> rife_model;  // --rife-model : absent, celui du lecteur actuel
   // --gmfss-dir : le dossier des deux graphes de GMFSS union, cherché avant ceux de RIFE (gmfss_model.h).
   std::optional<std::filesystem::path> gmfss_dir;
-  // --rife-calm-model (essai, P6.17) : un RIFE plus léger (4.22 lite) pour la passe du milieu des paires
-  // calmes, RIFE mouvement seulement ; mêmes plans d'entrée et même remplissage que rife_model, sinon ignoré.
-  std::optional<std::filesystem::path> rife_calm_model;
   // --motion=rife|drba (A18-09) : le moteur de l'interpolation pour cette lecture, comme le menu ; absent,
   // celui de play.toml ou du préréglage.
   std::optional<MotionChoice> motion;
@@ -184,15 +181,6 @@ struct PlayOptions {
   // --interpolate-first (essai, avec --lanes) : la voie de l'interpolation passe devant celle de
   // l'agrandissement (gpu::kTrialInterpolateFirst).
   bool interpolate_first = false;
-  // --tfix-tile48 (essai) : les couches à 48 sorties de TemporalFix natif en une tuile de 48 au lieu de trois
-  // de 16 (gpu::kTrialTfixTile48) ; même sortie.
-  bool tfix_tile48 = false;
-  // --tfix-conf-fused (essai) : le flot du bloc 2 de TemporalFix natif à part et l'entrée de la tête au pas
-  // de 24 (gpu::kTrialTfixConfFused) ; même sortie.
-  bool tfix_conf_fused = false;
-  // --rife-warm (essai, P6.15) : la passe du milieu d'une paire calme reprend les blocs grossiers de RIFE de
-  // la paire précédente (RIFE fusionné sous Vulkan) ; UpscaleSetup::rife_warm.
-  bool rife_warm = false;
   // --rife-encode-all (mesure, avec --debug) : RIFE fusionné encode les deux images à chaque passe, au lieu
   // de garder l'encodage de la paire et de la B précédente ; la sortie est la même
   // (UpscaleSetup::rife_encode_all). Pour mesurer le gain en ABAB (docs/moteurs.md).
@@ -200,20 +188,6 @@ struct PlayOptions {
   // --rife-at-slot (mesure) : chaque passe RIFE d'une paire forte attend le slot de son image, au lieu d'être
   // enfilée à l'arrivée de la paire ; la sortie est la même (UpscaleSetup::rife_at_slot). Pour l'ABAB.
   bool rife_at_slot = false;
-  // --span-b-ahead : enfile le SPAN de la source B quand le premier slot de la paire manque.
-  bool span_b_ahead = false;
-  // --measure-lane (essai) : les mesures de la paire relues par l'hôte sur la voie de mesure, même à une
-  // seule voie ; mêmes scores, l'attente ne couvre plus la queue de la file (UpscaleSetup::measure_lane).
-  bool measure_lane = false;
-  // --span-early (essai) : SPAN de b enfilé à l'arrivée de la paire, avant ce que la suivante enfile
-  // (TemporalFix de c sous DistilDRBA) ; avec --lanes, le grade avant le warp part sur la voie du warp.
-  bool span_early = false;
-  // --marginal-service (essai) : le mode Rapide budgète chaque paire sur son coût fixe et le coût d'une image
-  // au lieu du temps de service moyen (core/free_split.h) ; la cadence change, pas les images.
-  bool marginal_service = false;
-  // --span-l2-discard (essai, CUDA) : le SPAN FP16 natif abandonne dans le L2 les lignes de ses tampons que
-  // plus rien ne lit, au lieu de les réécrire en mémoire ; même sortie (gpu::kTrialSpanL2Discard).
-  bool span_l2_discard = false;
   // En lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3 à 4.5) : par
   // défaut (docs/interpolation.md) ; --no-skip-held, en secours, l'écrit.
   bool skip_held = true;

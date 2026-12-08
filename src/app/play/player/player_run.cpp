@@ -342,7 +342,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
                                              // Le HDR, s'il tourne vraiment sur une sortie HDR10.
                                              settings.hdr_native ? "HDR · " : "", c.span_label());
   announce_playback(p, source, settings.hdr_native, label_text);
-  auto live = std::make_shared<LiveSettings>(LiveTrials{.marginal_service = options.marginal_service});
+  auto live = std::make_shared<LiveSettings>();
   live->set_rife_factor(rife_loaded ? factor_of(played) : Factor{});
   live->set_reduction(reduction_of(settings.downscale));
   set_live_motion(*live, settings);

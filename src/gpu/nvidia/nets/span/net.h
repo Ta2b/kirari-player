@@ -89,11 +89,6 @@ struct SpanFp8Weights {
   SpanWinograd winograd = SpanWinograd::Auto;
   // Zone de travail compacte du SPAN FP16 C64, demandée après un refus de mémoire au chargement.
   bool compact_workspace = false;
-  // En bandes, image entière, sm 8.0 et plus : les lignes de T1, T2, X0 et X1 que plus personne
-  // ne lit sont abandonnées dans le L2 (discard.global.L2) au lieu d'être réécrites en mémoire à leur
-  // éviction (nets/span/l2_discard.cuh). Même sortie au bit près. --span-l2-discard, kirari_span_fp8_run
-  // --l2-discard.
-  bool l2_discard = false;
 };
 
 // Un masque par couche du corps, dans l'ordre de lancement, puis le cœur de la queue.

@@ -183,16 +183,7 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
     CHECK(call(1, 1, t, false, Say::TimesOnly) == want[t == 0.5F ? 2 : 3]);
     CHECK(engine->encode_counts().none == before.none + 1);
   }
-  // À chaud (P6.15) : la même paire au même instant reprend les Y des blocs grossiers de l'appel précédent,
-  // calculés sur les mêmes plans : les octets ne changent pas. Une annonce sans appel mené au bout (refus,
-  // autre moteur) n'est pas tenue.
-  INFO("à chaud");
-  if (!fused->next_warm()) return;  // aucun bloc à la réduction du premier avant le dernier
-  CHECK(call(1, 1, 0.25F, false, Say::TimesOnly) == want[3]);
-  REQUIRE(fused->next_warm());
-  CHECK(call(1, 1, 0.25F, false, Say::TimesOnly) == want[3]);
-  // Un refus consomme l'annonce. Le nouvel instant sur le même tampon refait le début du réseau.
-  REQUIRE(fused->next_warm());
+  // Un refus oublie l'annonce : l'appel suivant sur le même tampon donne les mêmes octets.
   const std::array refused_in{inputs[1]->tensor()};
   const auto refused = backend.enqueue(*fused, refused_in, {});
   REQUIRE_FALSE(refused);

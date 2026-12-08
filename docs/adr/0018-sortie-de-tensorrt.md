@@ -87,7 +87,7 @@ déplacements, témoin identique au bit (étape 9).
 `experimental.drba_native_tail` et `KIRARI_AB_DRBA_NATIVE_TAIL` (queue native dans la voie mixte, qui disparaît).
 Les bits libérés de `gpu/backend.h` restent réservés, comme les précédents. Restent, à leur date : les essais SPAN
 FP8 (`--span-native-edges`, `--span-fp8-native-blocks` : natif contre natif), RIFE (`--rife-encode-all`,
-`--rife-at-slot`, `--rife-warm`) et `--no-gmfss-feature-reuse`.
+`--rife-at-slot`, `--rife-warm`, retiré depuis par la décision Q8 de `decisions.md`) et `--no-gmfss-feature-reuse`.
 
 ### 2. Livraison
 

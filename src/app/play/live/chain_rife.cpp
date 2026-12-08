@@ -1,5 +1,5 @@
 // RIFE dans la chaîne. Sous CUDA, le fusionné de nos noyaux, en mouvement (flot et masque) sauf --rife-image,
-// avec ses passes à l'essai (paires calmes, demi-taille) ; un refus arrête l'étage. Sous Vulkan, RIFE image :
+// avec sa passe en demi-taille ; un refus arrête l'étage. Sous Vulkan, RIFE image :
 // le fusionné, sinon le réseau entier.
 #include <cstdint>
 #include <filesystem>
@@ -21,42 +21,6 @@ namespace {
 
 std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<ChainStage> stage) {
   return std::unexpected(StageFailure{.refusal = std::move(refusal), .stage = stage});
-}
-
-// --- RIFE des paires calmes (essai) ---
-
-// P6.17, essai (--rife-calm-model) : le fusionné en mouvement d'un RIFE plus léger, à la forme de
-// rife_motion, pour la passe du milieu des paires calmes. Facultatif : un modèle aux autres plans, une
-// construction refusée le laissent de côté, la raison au journal (essai : un refus n'arrête pas la lecture).
-// C08-12 : un refus de construction est retenu pour la séance (inner_key), la
-// réouverture suivante ne la refait pas. Faux : la fenêtre fermée pendant la construction.
-std::expected<bool, StageFailure> load_calm_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                                 InnerFallbacks& inner, const std::string& library,
-                                                 const std::filesystem::path& models_dir) {
-  if (!c.rife_motion || !p.options.rife_calm_model) return true;
-  const auto log = log_channel("app");
-  const std::filesystem::path& calm = *p.options.rife_calm_model;
-  auto planes = rife_input_planes(calm);
-  if (!planes || *planes != c.rife_planes) {
-    log->warn("RIFE des paires calmes ignoré : {} n'a pas les plans du RIFE principal",
-              core::to_utf8(calm.filename()));
-    return true;
-  }
-  const kernels::RifeGeometry& g = c.geometry;
-  const std::string key = inner_key("rife-calm-cuda", library, calm, g.padded_width, g.padded_height);
-  if (inner.refused(ChainStage::Motion, key) != nullptr) return true;
-  auto loaded = prepare_rife_fused(p, init, *c.backend, calm, models_dir, g, onnx::RifeFusedOutput::Motion);
-  if (!loaded) {
-    if (!engine_may_retry(loaded.error()))
-      return stage_refused(std::move(loaded.error()), ChainStage::Motion);
-    log->warn("RIFE des paires calmes ignoré : {}", loaded.error().detail);
-    inner.failed(ChainStage::Motion, key, loaded.error());
-    return true;
-  }
-  if (!*loaded) return false;
-  c.rife_motion_calm = std::move(**loaded);
-  log->info("RIFE des paires calmes : {}", core::to_utf8(calm.stem()));
-  return true;
 }
 
 // --- CUDA, RIFE image ---
@@ -150,8 +114,6 @@ std::expected<bool, StageFailure> RifeLoad::cuda_direct() {
   (motion ? c.rife_motion : c.rife) = std::move(**loaded);
   c.rife_fused = true;
   c.rife_cuda_direct = true;
-  auto calm = load_calm_rife(p, init, c, inner, library, models_dir);
-  if (!calm || !*calm) return calm;
   return load_half_rife(p, init, c, settings, inner, library, models_dir);
 }
 

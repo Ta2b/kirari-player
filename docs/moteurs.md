@@ -131,38 +131,21 @@ Intel. Le chantier « Vulkan au niveau du natif » est le point 3 du plan (`a-fa
 Une ligne par essai, au registre `src/app/play/player/trial_options.h` ; mêmes images au bit près, seul l'ordre
 sur l'appareil change. Sans `--lanes`, toute la chaîne passe par une seule file CUDA.
 
-- `--span-early` (31 décembre 2026) : SPAN de b part à l'arrivée de la paire, avant ce que la suivante enfile
-  (sous DistilDRBA, la fenêtre de TemporalFix de c, 8,7 ms) ; le grade avant le warp suit sur la voie du warp.
-  Sur une voie, SPAN part seulement pendant l'attente d'un emplacement.
 - `--interpolate-first` (31 décembre 2026, CUDA) : la file de l'interpolation devant celle de
   l'agrandissement, puisque le warp après SPAN sort six images sur sept ; sans effet sans `--lanes`.
 
-## Essais des noyaux de TemporalFix (CUDA)
+## TemporalFix natif (CUDA)
 
-Mêmes images au bit près, éteints par défaut ; le journal du chargement de la fenêtre les nomme. Tests
-`[tfix_trials]` de `kirari_backend_cuda_tests`, dans `ctest -L parite`.
-
-- `--tfix-tile48` (31 décembre 2026) : les six couches à 48 sorties (la conv. de pas 2 du bloc 0 ; la conv. de
-  pas 2 et les quatre résiduelles du bloc 2) prennent la tuile de 48 canaux de `conv_kernel` (celle de la queue
-  de DistilDRBA) au lieu de trois tuiles de 16 qui relisaient chacune l'entrée ; 0,1 à 0,2 ms par fenêtre
-  attendus [déduit]. Le décompte de six est mesuré (RTX 4070 Ti) ; le test en attendait cinq.
-- `--tfix-conf-fused` (31 décembre 2026) : le flot du bloc 2 rangé à part (4 octets par point au lieu d'un
-  point de 64 lu par `conf_kernel` et `blend_kernel`), l'entrée de la tête au pas de 24 (la tête refait le
-  temps et les zéros, 149 Mo au lieu de 199 en pleine taille 1080p), le flou de `conf_kernel` lu par paires ;
-  0,3 à 0,5 ms par fenêtre attendus [déduit]. Les 12 collectes de l'image déplacée restent : les images sont
-  en plans, une collecte par canal.
+Quand la colle du niveau 2 et la tête sont fondues, le flot du bloc 2 est rangé à part (4 octets par point) et
+l'entrée de la tête passe au pas de 24 (la tête refait le temps et les zéros) ; sinon, le chemin entrelacé au pas
+de 32. Mêmes images au bit près (test `[tfix_compact]` de `kirari_backend_cuda_tests`, dans `ctest -L parite`) ;
+décision Q8 dans `decisions.md`.
 
 ## Essais des noyaux CUDA
 
 Une ligne par essai, au registre `src/app/play/player/trial_options.h`, éteints par défaut, à juger au
 31 décembre 2026 sur la RTX 4070 Ti.
 
-- `--span-l2-discard` (`kTrialSpanL2Discard`, `kirari_span_fp8_run --l2-discard`) : après la porte de chaque
-  bloc, `discard.global.L2` sur les lignes de T1, T2 et de l'entrée X que plus rien ne lit
-  (`nets/span/band_plan.h`, `l2_discard.cuh`), au lieu de leur réécriture en mémoire à l'éviction (1,23 Go par
-  image selon le modèle du L2, gain déduit de 0,5 à 1,5 ms). Image entière en bandes seulement, sm 8.0 et plus ;
-  même sortie au bit près. Mesure : `ncu --metrics dram__bytes_write.sum` sur `vertical::convolution`, puis
-  ABBA du banc et de la lecture.
 - `KIRARI_AB_WARP_PAN_ONCE=1` (variable de banc, `kTrialEnv`, lue à la création du backend CUDA) : `pan_global`
   une fois par paire, gardé tant que ni a ni b n'est réécrite, au lieu d'une fois par warp (31,7 µs sur un SM
   chacun) ; même estimation. Lancement : `KIRARI_AB_WARP_PAN_ONCE=1 kirari --debug …`.

@@ -548,11 +548,8 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
                     (p.options.vk_autotune ? gpu::kTrialVkAutotune : 0U) |
                     (p.options.vk_int8_dot4 ? gpu::kTrialVkInt8Dot4 : 0U) |
                     (p.options.interpolate_first ? gpu::kTrialInterpolateFirst : 0U) |
-                    (p.options.tfix_tile48 ? gpu::kTrialTfixTile48 : 0U) |
-                    (p.options.tfix_conf_fused ? gpu::kTrialTfixConfFused : 0U) |
                     (p.options.vk_float_twins ? gpu::kTrialVkFloatTwins : 0U) |
                     (p.options.vk_coopmat_m8 ? gpu::kTrialVkCoopmatM8 : 0U) |
-                    (p.options.span_l2_discard ? gpu::kTrialSpanL2Discard : 0U) |
                     (p.options.vk_weights_columns ? gpu::kTrialVkWeightsColumns : 0U) |
                     (p.options.vk_tile_weights ? gpu::kTrialVkTileWeights : 0U) |
                     (p.options.vk_wino_cn ? gpu::kTrialVkWinoCn : 0U) |

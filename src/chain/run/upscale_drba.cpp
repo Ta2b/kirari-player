@@ -163,7 +163,6 @@ std::expected<gpu::PairScores, Refusal> UpscaleStage::drba_scores(const DecodedF
     return kept;
   }
   drba_.after_scores.reset();
-  const MeasureLane measuring = on_measure_lane();
   return setup_.backend->kernels()->scores_now(decision_source(rife_source(current_ ^ 1U)),
                                                decision_source(rife_source(current_)));
 }
@@ -181,7 +180,6 @@ std::expected<void, Refusal> UpscaleStage::drba_next(const DecodedFrame& frame, 
   gpu::KernelOps& ops = *setup_.backend->kernels();
   if (std::exchange(drba_.bridge, false)) {
     // Reprise après une image sautée : elle (rgb_ de l'autre côté) contre celle-ci, relue à la suivante.
-    const MeasureLane measuring = on_measure_lane();
     if (auto ticket = ops.scores_start(decision_source(rife_source(current_ ^ 1U)),
                                        decision_source(rife_source(current_)))) {
       drba_.bridge_ticket = *ticket;
@@ -208,7 +206,6 @@ std::expected<void, Refusal> UpscaleStage::drba_next(const DecodedFrame& frame, 
   // A09-18 : la mesure se fait sur les copies réduites quand elles existent, comme sous RIFE : le seuil
   // des dessins tenus est réglé à cette taille, et la paire y coûte moins de pixels lus.
   const gpu::Tensor& measured_after = drba_.small_after ? drba_.small_after->tensor() : drba_.after->tensor();
-  const MeasureLane measuring = on_measure_lane();
   if (auto ticket =
           ops.scores_start(decision_source(rife_source(current_)), decision_source(measured_after))) {
     drba_.after_ticket = *ticket;

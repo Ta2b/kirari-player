@@ -94,7 +94,6 @@ std::expected<UpscaleStage::StrongRun, Refusal> UpscaleStage::run_strong(float t
   if (auto ok = fill_half_input(t); !ok) return std::unexpected(std::move(ok.error()));
   ++rife_runs_;
   ++half_.runs;
-  warm_from_ = nullptr;  // P6.15 : les blocs grossiers d'un autre moteur ne se reprennent pas
   const gpu::Motion motion = half_into != nullptr ? *half_into : half_motion();
   std::array results{motion.flow, motion.mask};
   if (auto ok = enqueue_on(*setup_.rife_motion_half, half_.ins[rife_pair_]->tensor(),
