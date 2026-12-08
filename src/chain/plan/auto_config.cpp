@@ -183,7 +183,7 @@ void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const co
   if (out.natural_lines) out.model = std::string(natural_variant(out.model));
   out.span_precision = PrecisionTier::Balanced;
   out.motion_engine = MotionEngine::Rife;
-  // Une ancienne calibration peut nommer 4.26 ou 4.25 lite : le plus proche du menu.
+  // Une ancienne calibration peut nommer un modèle retiré : le plus proche du menu.
   out.rife_model =
       cal.rife_model.empty() ? std::string(kLightRifeModel) : std::string(nearest_rife_model(cal.rife_model));
   if (!cal.rife) {

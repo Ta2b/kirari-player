@@ -19,7 +19,6 @@ TEST_CASE("Les essais se relisent et se rechargent sans rendre les drapeaux de b
           "[app][settings]") {
   const PlaySettings saved;
   CHECK(saved.experimental.sharp1_winograd);
-  CHECK(saved.experimental.gmfss_folded_tail);
   CHECK(saved.experimental.effect_glow);
   PlaySettings only_glow = saved;
   only_glow.experimental.effect_glow = false;
@@ -33,7 +32,6 @@ TEST_CASE("Les essais se relisent et se rechargent sans rendre les drapeaux de b
 
   PlaySettings wanted = started;
   wanted.experimental.sharp1_winograd = false;
-  wanted.experimental.gmfss_folded_tail = false;
   CHECK(change_between(started, wanted, true).cost == ChangeCost::Reopen);
   CHECK(live_part(started, wanted, true).experimental == started.experimental);
   CHECK(follow_running(wanted, started, started, true).experimental == wanted.experimental);
@@ -52,6 +50,18 @@ sharp1_winograd = false
   REQUIRE(legacy);
   CHECK_FALSE(legacy->experimental.sharp1_winograd);
   CHECK(format_settings(*legacy).find("gmflow_fast") == std::string::npos);
+}
+
+TEST_CASE("Un ancien play.toml avec la queue composée de GMFSS se relit, la clé ignorée", "[app][settings]") {
+  // Plus rien ne posait la queue composée de GMFSS : la case experimental.gmfss_folded_tail est retirée.
+  const auto legacy = parse_settings(R"toml(version = 2
+[experimental]
+gmfss_folded_tail = false
+sharp1_winograd = false
+)toml");
+  REQUIRE(legacy);
+  CHECK_FALSE(legacy->experimental.sharp1_winograd);
+  CHECK(format_settings(*legacy).find("gmfss_folded_tail") == std::string::npos);
 }
 
 TEST_CASE("Les anciens réglages NVOF ne peuvent plus activer la carte ni les calques", "[app][settings]") {

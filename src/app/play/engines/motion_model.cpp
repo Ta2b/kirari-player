@@ -53,9 +53,4 @@ std::expected<int, Refusal> rife_input_planes(const std::filesystem::path& rife_
   return planes;
 }
 
-int rife_padding_multiple(const std::filesystem::path& rife_onnx) {
-  return core::to_utf8(rife_onnx.stem()).starts_with("rife_v4.25_lite") ? kernels::kRifeAlignLite
-                                                                        : kernels::kRifeAlign;
-}
-
 }  // namespace kirari::app::play

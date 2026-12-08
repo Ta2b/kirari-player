@@ -122,7 +122,6 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .rife_motion_calm = rife_motion_calm.get(),
       .rife_motion_half = rife_motion_half.get(),
       .rife_planes = rife_planes,
-      .rife_align = rife_align,
       .distil_drba = drba_by_shot && !by_shot ? nullptr : drba.get(),
       .drba_align = drba_align,
       .drba_motion = drba_motion,

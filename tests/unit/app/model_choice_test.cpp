@@ -48,7 +48,7 @@ TEST_CASE("Modèle RIFE : le défaut, le choix du menu, la liste du dossier", "[
   PlaySettings settings;
   auto plain = choose_rife_model(PlayOptions{}, fake.home, settings);
   REQUIRE(plain);
-  // 4.26, retiré du menu (novembre 2026), n'est plus que le dernier recours : 4.22 lite passe avant.
+  // 4.26, retiré, reste un fichier du dossier comme un autre : le défaut est 4.22 lite.
   CHECK(plain->path == fake.rife / "rife_v4.22_lite.onnx");
   CHECK(plain->default_name == "rife_v4.22_lite.onnx");
   CHECK(plain->available == std::vector<std::string>{"rife_v4.18.onnx", "rife_v4.22_lite.onnx",
@@ -134,14 +134,6 @@ TEST_CASE("Modèle RIFE par défaut : 4.25 sur une RTX, 4.22 lite ailleurs, sino
   std::ofstream(fake.rife / "rife_v4.25_lite.onnx") << "x";
   CHECK(choose_rife_model(PlayOptions{}, fake.home, PlaySettings{}, rife_preference(amd))->default_name ==
         "rife_v4.25.onnx");
-}
-
-TEST_CASE("Menu RIFE : les quatre modèles du catalogue, présents ou non", "[app][model_choice]") {
-  const auto menu = rife_menu({"rife_v4.22_lite.onnx", "rife_v4.26.onnx", "rife_v4.26_heavy.onnx"});
-  CHECK(menu == std::vector<RifeEntry>{{"rife_v4.26.onnx", true},
-                                       {"rife_v4.25.onnx", false},
-                                       {"rife_v4.22_lite.onnx", true},
-                                       {"rife_v4.25_lite.onnx", false}});
 }
 
 TEST_CASE("Modèle dérivé : nommé par l'empreinte de la source, fait une seule fois", "[app][model_choice]") {

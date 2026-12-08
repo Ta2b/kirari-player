@@ -8,8 +8,10 @@ Le lecteur crée des images entre deux images de la source pour suivre la fréqu
 | DistilDRBA v2 lite | `distil_drba` | CUDA, Vulkan |
 | GMFSS Fortuna Union, seul | `gmfss_union` | CUDA, Vulkan |
 
-RIFE 4.26 et 4.25 lite ont quitté le menu : un `rife_model` retiré tombe sur le plus proche
-(`src/chain/plan/interp_retired.h`). Les mélanges RIFE/GMFSS sont abandonnés (cadence variable, 29 novembre 2026).
+RIFE 4.26 et 4.25 lite sont retirés (menu en novembre 2026, code, paquets et bancs en décembre 2026) : un
+`rife_model` qui les nomme tombe sur 4.25 ou 4.22 lite (`src/chain/plan/interp_retired.h`). RIFE fusionné ne
+prend plus de bloc réduit au-delà de 1/8, ni la colle entrelacée de 4.25 lite ; `--rife-model` lit un autre
+fichier au remplissage de 64. Les mélanges RIFE/GMFSS sont abandonnés (cadence variable, 29 novembre 2026).
 
 ## Quand elle tourne
 

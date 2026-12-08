@@ -544,7 +544,6 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
                     (p.options.gmfss_feature_reuse ? gpu::kTrialGmfssFeatureReuse : 0U) |
                     (reference_card ? gpu::kTrialGmfssDirectSplats : 0U) |
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
-                    (trials.gmfss_folded_tail ? 0U : gpu::kDisableGmfssFoldedTail) |
                     (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
                     (p.options.vk_autotune ? gpu::kTrialVkAutotune : 0U) |
                     (p.options.vk_int8_dot4 ? gpu::kTrialVkInt8Dot4 : 0U) |

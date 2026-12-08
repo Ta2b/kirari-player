@@ -72,7 +72,7 @@ class ProductionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.stage(root, "linux")
-            for extra in ["models/rife/rife_v4.26.onnx", "models/rife/rife_v4.25_lite.onnx",
+            for extra in ["models/rife/obsolete.onnx",
                           "kirari_backend_zml.so", "lib/kirari_backend_triton.so", "kirari_backend_slang.so",
                           "lib/obsolete.onnx", "trtexec", "lib/libzml_cuda.so", "lib/libonnxruntime.so",
                           "lib/libcuda.so.1", "lib/libcublas.so.13", "lib/libnvJitLink.so.13", "lib/libnvidia-ml.so.1"]:
@@ -159,10 +159,10 @@ class ProductionTests(unittest.TestCase):
             env = dict(os.environ, FIXTURE_STAGE=str(root))
             result = subprocess.run(argv, capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
-            (root / "models/rife/rife_v4.26.onnx").write_bytes(b"unused")
+            (root / "models/rife/obsolete.onnx").write_bytes(b"unused")
             result = subprocess.run(argv, capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertIn("rife_v4.26.onnx", result.stderr)
+            self.assertIn("obsolete.onnx", result.stderr)
 
     def test_cuda_module_required_unless_said(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -176,7 +176,7 @@ class ProductionTests(unittest.TestCase):
                                      "linux", "--without-cuda"], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_fetch_production_keeps_research_pins_out_of_package(self):
+    def test_fetch_with_and_without_production_gives_the_manifest(self):
         if os.name != "posix":
             self.skipTest("fixture bash locale")
         with tempfile.TemporaryDirectory() as tmp:
@@ -202,12 +202,11 @@ class ProductionTests(unittest.TestCase):
             self.assertIn("Copyright (c) 2021 hzwer", notices)
             self.assertIn("Copyright (c) 2025 neko", notices)
             self.assertIn("THE SOFTWARE IS PROVIDED", notices)
-            research = work / "research"
-            result = subprocess.run(["bash", str(HERE / "fetch-models.sh"), str(research), str(work / "cache")],
+            plain = work / "plain"
+            result = subprocess.run(["bash", str(HERE / "fetch-models.sh"), str(plain), str(work / "cache")],
                                     capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue((research / "rife/rife_v4.26.onnx").exists())
-            self.assertTrue((research / "rife/rife_v4.25_lite.onnx").exists())
+            self.assertEqual({p.relative_to(plain).as_posix() for p in plain.rglob("*") if p.is_file()}, PUBLIC)
 
 
 if __name__ == "__main__":

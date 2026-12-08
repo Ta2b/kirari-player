@@ -92,12 +92,6 @@ __device__ __forceinline__ void shuffle(cn::Params p, int first_y, __half* input
     }
   }
 }
-template <int Rows, int Phases, cn::Acc A>
-__global__ void __launch_bounds__(cn::kThreads, 2) conv_shuffle(cn::Params p) {
-  extern __shared__ __align__(16) unsigned char shared[];
-  shuffle<Rows, Phases, A, false>(p, 0, reinterpret_cast<__half*>(shared));
-}
-
 template <cn::Acc A>
 static __global__ void __launch_bounds__(cn::kThreads, 2) conv_shuffle_ring(cn::Params p, int first_y) {
   extern __shared__ __align__(16) unsigned char shared[];

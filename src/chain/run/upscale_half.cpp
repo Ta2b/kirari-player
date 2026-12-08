@@ -16,7 +16,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_half() {
   if (!halves()) return {};
   const int w = pair_scale_side(setup_.rife_width);
   const int h = pair_scale_side(setup_.rife_height);
-  const kernels::RifeGeometry g = kernels::rife_geometry(w, h, setup_.rife_align);
+  const kernels::RifeGeometry g = kernels::rife_geometry(w, h);
   const auto alloc = [&](std::unique_ptr<gpu::TensorBuffer>& into, int channels, int width, int height) {
     auto tensor =
         setup_.backend->alloc_tensor(gpu::TensorType::F16, gpu::Shape{.dims = {1, channels, height, width}});
@@ -39,7 +39,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_half() {
 gpu::Motion UpscaleStage::half_motion() const {
   const int w = pair_scale_side(setup_.rife_width);
   const int h = pair_scale_side(setup_.rife_height);
-  const kernels::RifeGeometry g = kernels::rife_geometry(w, h, setup_.rife_align);
+  const kernels::RifeGeometry g = kernels::rife_geometry(w, h);
   return {.flow = half_.flow->tensor(),
           .mask = half_.mask->tensor(),
           .area = kernels::Window{.x = g.left, .y = g.top, .width = w, .height = h}};

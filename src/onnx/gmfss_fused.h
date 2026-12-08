@@ -23,11 +23,6 @@ namespace kirari::onnx {
 // entière et l'IFNet, avec leurs tailles et leurs SHA-256.
 inline constexpr std::string_view kGmfssFusedExtension = ".gmfssfused";
 
-// La fusion 1920 × 1152 t2 de référence : sa pile TensorRT certifiée (gmfss_fusion_certified.h) et sa queue
-// composée vérifiée (nets/gmfss/backend_fused.cpp).
-inline constexpr std::string_view kGmfssFusion1080T2Sha =
-    "76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9e";
-
 struct GmfssFusedManifest {
   int height = 0;
   int width = 0;

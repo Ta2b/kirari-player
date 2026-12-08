@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""GMFSS Fortuna Union face à RIFE 4.26 sur de vrais instants, et ce que coûte à l'image chaque raccourci qui
+"""GMFSS Fortuna Union face à RIFE sur de vrais instants, et ce que coûte à l'image chaque raccourci qui
 ferait tenir GMFSS dans un niveau « High » (PyTorch pour GMFSS, ONNX Runtime pour RIFE).
 
   python3 -I tools/bench/qualite/gmfss_instants.py --video EXTRAIT_1080P.mkv \\
-      --gmfss roue/vsgmfss_fortuna --reseau rife_v4.26.onnx --json r.json --md r.md
+      --gmfss roue/vsgmfss_fortuna --reseau rife_v4.25.onnx --json r.json --md r.md
 
 La roue vsgmfss_fortuna 1.0.0 (HolyWu, MIT ; réseau et poids de 98mxr/GMFSS_Fortuna, MIT) s'extrait sans
 l'installer, comme pour tools/gmfss/export_gmfss.py :
@@ -17,13 +17,13 @@ source à faible cadence). Tout se fait à la taille de travail (720p par défau
 réduction de surface ; remplie au multiple de 128 comme le faisait le lecteur). Pour chaque instant, le PSNR contre
 la vraie image et le pire bloc 64 × 64 de :
 
-  rife       RIFE 4.26 à l'instant (flot et masque du graphe livré, warp et mélange de l'étage du lecteur) ;
+  rife       RIFE à l'instant (flot et masque du graphe livré, warp et mélange de l'étage du lecteur) ;
   gmfss      GMFSS Union (poids de la roue : l'ancien union) à l'instant : paire (une fois), six splats, IFNet et GridNet (une fusion par instant) ;
   splats     GMFSS sans fusion : les deux images splattées à l'instant, mélangées (ce qu'apporte GridNet) ;
   milieu     une seule fusion par paire, au milieu M ; l'instant t s'en déduit par le flot de GMFSS : M est splatté
              de (t − ½) fois le flot porté au milieu (le flot de chaque côté splatté à ½), mêlé à l'image de la
              paire la plus proche splattée à t, chacune pesant l'inverse de sa distance en temps ;
-  milieu_rife  une seule fusion au milieu M, puis RIFE 4.26 sur la demi-paire (a, M) ou (M, b) : la moitié du
+  milieu_rife  une seule fusion au milieu M, puis RIFE sur la demi-paire (a, M) ou (M, b) : la moitié du
              mouvement, une passe de RIFE par instant.
 
 Coût par paire à ×N (N − 1 instants), en fusions F (≈ 10,5 ms sur une 4070 Ti à 720p) et passes RIFE R (≈ 2,2 ms) :
@@ -83,7 +83,7 @@ def load(package, device, scale, weights=None):
 
 
 def rife_ifnet(nets, rife):
-    """Les mêmes réseaux d'union, l'IFNet interne remplacé par le RIFE du banc (4.26), sans réentraîner : GridNet
+    """Les mêmes réseaux d'union, l'IFNet interne remplacé par le RIFE du banc (--reseau), sans réentraîner : GridNet
     reçoit l'image de RIFE à l'instant t, à la demi-taille où union fait tourner son IFNet."""
     import torch
 
@@ -350,7 +350,7 @@ def measure(nets, rife, win, height, high=False, lpips_model=None, images=None, 
 
 def summary(rows, height):
     global METHODS
-    METHODS = tuple(m for m in dict.fromkeys(METHODS + ("gmfss_demi", "gmfss_neuf", "gmfss_ifnet426")) if f"{m}_1" in rows[0])
+    METHODS = tuple(m for m in dict.fromkeys(METHODS + ("gmfss_demi", "gmfss_neuf", "gmfss_ifnet_rife")) if f"{m}_1" in rows[0])
     gap = rows[0].get("ecart", 3)
     count = sum(len(instants(r)) for r in rows)
     lines = [f"Taille de travail {height}p, {len(rows)} paires (k, k + {gap}), instants i/{gap} : {count} instants.",
@@ -381,7 +381,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--video", required=True, help="un extrait 1080p (24 i/s)")
     p.add_argument("--gmfss", required=True, help="le dossier vsgmfss_fortuna extrait de la roue")
-    p.add_argument("--reseau", required=True, help="rife_v4.26.onnx (11 plans)")
+    p.add_argument("--reseau", required=True, help="rife_v4.25.onnx (11 plans)")
     p.add_argument("--device", default="cpu", help="cpu ou cuda (GMFSS)")
     p.add_argument("--echelle", type=float, default=1.0,
                    help="échelle du flot de GMFlow (1 : celle de GMFSS ; 0,5 : le demi-flot du lecteur d'avant)")
@@ -412,7 +412,7 @@ def main():
     if args.union_neuf:
         variants.append(("gmfss_neuf", load(args.gmfss, args.device, args.echelle, args.union_neuf)))
     if args.ifnet_rife:
-        variants.append(("gmfss_ifnet426", rife_ifnet(load(args.gmfss, args.device, args.echelle),
+        variants.append(("gmfss_ifnet_rife", rife_ifnet(load(args.gmfss, args.device, args.echelle),
                                                        rt.motion_session(args.reseau))))
     lpips_model = None
     if args.lpips:
