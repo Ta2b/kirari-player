@@ -51,20 +51,22 @@ TEST_CASE("coupe de scène : somme calculée à la main", "[detect][parity]") {
   CHECK_THAT(*psum, WithinRel(200.0 * 64.0 / 65472.0, 1e-6));
 }
 
-TEST_CASE("coupe de scène : le score divise par l'aire remplie de RIFE", "[detect]") {
-  // 1280 × 720 rempli en 1280 × 768 : un écart uniforme de 32 niveaux (0,125 en moyenne) donne
-  // 0,125 × 720 / 768 = 0,118, sous le seuil ; 34 niveaux donnent 0,125, au-dessus.
+TEST_CASE("coupe de scène : le score divise par l'aire de la source (Q6)", "[detect]") {
+  // 1280 × 720 : un écart uniforme de 30 niveaux donne 30 / 255 = 0,1176, sous le seuil ; 31 niveaux donnent
+  // 0,1216, au-dessus. L'aire remplie (1280 × 768) n'entre plus dans le score.
   const RifeGeometry g = rife_geometry(1280, 720);
   const PlaneU16 a(1280, 720, 16);
-  const auto score32 = ref::scene_score(a, PlaneU16(1280, 720, 48), Format::Nv12, g);
-  const auto score34 = ref::scene_score(a, PlaneU16(1280, 720, 50), Format::Nv12, g);
-  REQUIRE(score32);
-  REQUIRE(score34);
-  CHECK_THAT(*score32, WithinRel(32.0 / 255.0 * 720.0 / 768.0, tolerance::kSceneScoreRelative));
-  CHECK_FALSE(is_scene_cut(*score32));
-  CHECK(is_scene_cut(*score34));
+  const auto score30 = ref::scene_score(a, PlaneU16(1280, 720, 46), Format::Nv12, g);
+  const auto score31 = ref::scene_score(a, PlaneU16(1280, 720, 47), Format::Nv12, g);
+  REQUIRE(score30);
+  REQUIRE(score31);
+  CHECK_THAT(*score30, WithinRel(30.0 / 255.0, tolerance::kSceneScoreRelative));
+  CHECK_FALSE(is_scene_cut(*score30));
+  CHECK(is_scene_cut(*score31));
   CHECK_FALSE(is_scene_cut(kSceneCutThreshold));  // strictement au-dessus
-  CHECK(is_scene_cut(0.1200001));
+  CHECK(is_scene_cut(0.1191001));
+  // Le 1080p garde la coupe d'avant : 0,120 sur l'aire remplie 1920 × 1088.
+  CHECK_THAT(kSceneCutThreshold, WithinRel(0.120 * 1080.0 / 1088.0, 1e-3));
   const PlaneU16 small(640, 360, 0);
   CHECK(ref::scene_score(small, small, Format::Nv12, g).error().code == ErrorCode::SizeMismatch);
 }
