@@ -67,8 +67,11 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      émetteurs ») ; la détection (pente du pourtour, étincelles isolées, plafond par plan) attend un banc
      d'images étiquetées (lumières contre surfaces blanches) tiré des épisodes de Tatoub. Un premier essai de
      pente, sans effet sur une plaque plus large que trois blocs, est gardé en patch dans les notes « Éclats et
-     lumières » ;
-  5. l'export (grain AV1, `grain-av1.md`) ;
+     lumières ». Codé en essais éteints (#1361) : `--effect-halo`, `--effect-spark-context`, `--effect-cap`,
+     avec le banc `tools/bench/eclats_banc.py` (recette dans `hdr-anime.md`) ; reste l'étiquetage et la décision
+     sur la carte de Tatoub ;
+  5. l'export (grain AV1, `grain-av1.md`) : le puits CUDA laisse au rendu une source AV1 grainée (#1361) ; reste
+     le coût GPU du grain, à chronométrer ;
   6. une relecture finale de tout : ponytail sur tout le dépôt, tests complets (ci.yml entière), code,
      textes de l'interface, commentaires et documents. Avant ponytail, la chasse aux chemins jamais pris, qu'une
      analyse statique ne voit pas (exemple : le cran Performance de l'interpolation, vivant dans le code mais
