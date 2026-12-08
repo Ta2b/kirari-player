@@ -158,6 +158,7 @@ struct PlayOptions {
   bool gmfss_feature_reuse = true;  // reprend FeatureNet quand deux paires partagent la même source
   bool vk_no_matrix = false;        // --vk-no-matrix : Vulkan sans matrices coopératives (kTrialVkNoMatrix).
   bool vk_int8_dot4 = false;        // --vk-int8-dot4 : SPAN INT8 en dot4 sans matrices (kTrialVkInt8Dot4).
+  bool vk_coopmat_m8 = false;       // --vk-coopmat-m8 : tuiles 8 × 16 × 16 d'Intel Xe2 (kTrialVkCoopmatM8).
   bool vk_float_twins = false;      // --vk-float-twins : réglages fp16 en sommes float (kTrialVkFloatTwins).
   bool vk_weights_columns = false;  // --vk-weights-columns : poids des matrices en colonnes, RDNA 3 et 4.
   bool vk_autotune = false;         // --vk-autotune : Vulkan mesure chaque couche (kTrialVkAutotune).

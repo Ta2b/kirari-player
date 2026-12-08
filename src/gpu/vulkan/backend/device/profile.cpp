@@ -140,6 +140,14 @@ void drop_matrices(DeviceProfile& profile) {
   profile.key += ":sans-matrices";
 }
 
+bool drop_matrix_m8(DeviceProfile& profile) {
+  if (!profile.target.matrix_m8) return false;
+  profile.target.matrix_m8 = false;
+  profile.stable_key += ":sans-m8";
+  profile.key += ":sans-m8";
+  return true;
+}
+
 void allow_float_twins(DeviceProfile& profile) {
   profile.target.float_twins = true;
   profile.stable_key += ":jumeaux-float";

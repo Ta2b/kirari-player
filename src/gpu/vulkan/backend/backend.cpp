@@ -332,11 +332,14 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   return {};
 }
 
-// Les essais de l'outil : sans matrices coopératives (--vk-no-matrix), autotuner entier (--vk-autotune), SPAN
-// INT8 en dot4 (--vk-int8-dot4), jumeaux en sommes float (--vk-float-twins), poids en colonnes
+// Les essais de l'outil : sans matrices coopératives (--vk-no-matrix), tuiles 8 × 16 × 16 (--vk-coopmat-m8),
+// autotuner entier (--vk-autotune), SPAN INT8 en dot4 (--vk-int8-dot4), jumeaux en sommes float
+// (--vk-float-twins), poids en colonnes
 // (--vk-weights-columns) ; et le vidage du fp16 empaqueté, par sa variable de banc (KIRARI_AB_VK_F16P_FLUSH).
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
+  if ((trials & kTrialVkCoopmatM8) == 0 && drop_matrix_m8(profile_))
+    log(BackendLogLevel::Info, "coopmat_m8 fermée sans --vk-coopmat-m8 (jamais mesurée sur Xe2)");
   if ((trials & kTrialVkFloatTwins) != 0) allow_float_twins(profile_);
   if ((trials & kTrialVkWeightsColumns) != 0) {
     log(BackendLogLevel::Info,
