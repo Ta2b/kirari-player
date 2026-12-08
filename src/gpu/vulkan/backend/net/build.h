@@ -80,4 +80,15 @@ int purge_stale_temporaries(const std::filesystem::path& folder,
                             std::chrono::seconds older_than = std::chrono::hours(1));
 std::expected<std::vector<std::byte>, Refusal> read_file(const std::filesystem::path& path);
 
+// Retire du dossier les artefacts que plus rien ne relira sur cette machine : ceux d'un autre format, et ceux
+// de cette carte sous son même pilote mais d'une autre version de celui-ci ou d'un autre abaissement (la clé
+// d'un artefact contient l'une et l'autre : une mise à jour en construit de nouveaux). Les artefacts d'une
+// autre carte ou d'un essai qui change la clé (« :sans-matrices »…) restent. Lit les premiers octets de
+// chaque fichier. Renvoie le nombre de fichiers retirés et leurs octets.
+struct Purged {
+  int files = 0;
+  std::uintmax_t bytes = 0;
+};
+Purged purge_stale_artifacts(const std::filesystem::path& folder, const DeviceProfile& profile);
+
 }  // namespace kirari::gpu::vk::net

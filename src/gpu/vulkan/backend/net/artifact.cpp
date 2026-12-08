@@ -378,6 +378,27 @@ std::vector<std::byte> serialize(const ArtifactData& data) {
   return w.take();
 }
 
+std::optional<ArtifactStamp> read_stamp(std::span<const std::byte> head) {
+  Reader reader(head);
+  for (const char c : kMagic) {
+    std::uint8_t got = 0;
+    reader(got);
+    if (reader.failed() || got != static_cast<std::uint8_t>(c)) return std::nullopt;
+  }
+  ArtifactStamp stamp;
+  reader(stamp.version);
+  if (reader.failed()) return std::nullopt;
+  if (stamp.version != kArtifactVersion) return stamp;
+  std::string model_id;
+  std::string model_sha256;
+  reader(stamp.lowering);
+  reader(model_id);
+  reader(model_sha256);
+  reader(stamp.device_key);
+  if (reader.failed()) return std::nullopt;
+  return stamp;
+}
+
 std::expected<ArtifactData, Refusal> deserialize(std::span<const std::byte> bytes) {
   constexpr std::size_t kHeader = kMagic.size() + 4;
   if (bytes.size() < kHeader + 8) {

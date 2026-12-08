@@ -78,7 +78,9 @@ mémoire vive (chaque variante sondée gardait sa sortie entière, rendue depuis
 SPAN Balanced, DistilDRBA, TemporalFix s1) vient du cache de la RTX 4070 Ti de Tatoub. `kirari --vk-autotune`
 mesure, tables écartées ; le journal dit au démarrage quelle table sert. « Check the kernels » décochée
 (`--no-kernel-check`), ni la vérification des couches ni la porte ne jouent, et seules les variantes aux sommes en
-float restent candidates, puisque plus rien ne juge une perte de précision (artefacts à part). La garde de release refuse une étiquette stable dont les tables sont
+float restent candidates, puisque plus rien ne juge une perte de précision (artefacts à part). À l'ouverture, le backend retire
+de son cache les artefacts d'un autre format, ou de cette carte sous une autre version de son pilote ou un autre
+abaissement, que plus rien ne relit (`purge_stale_artifacts`, `net/build.h`). La garde de release refuse une étiquette stable dont les tables sont
 d'une version d'abaissement antérieure. GMFSS (ses deux graphes entiers, splats par nos shaders) et TemporalFix
 (fondu par morceaux, `nets/tfix/fused_engine.h`, le graphe à cache de l'encodeur en secours) y tournent aussi. Le
 FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.

@@ -1,11 +1,13 @@
 #include "gpu/vulkan/backend/net/build.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <format>
 #include <fstream>
 #include <numeric>
 #include <set>
+#include <string_view>
 #include <system_error>
 
 #include "core/file_sync.h"
@@ -385,6 +387,39 @@ int purge_stale_temporaries(const std::filesystem::path& folder, std::chrono::se
     if (std::filesystem::remove(it->path(), error)) ++removed;
   }
   return removed;
+}
+
+Purged purge_stale_artifacts(const std::filesystem::path& folder, const DeviceProfile& profile) {
+  // « 10de:2782:NVIDIA: » : la carte et le nom du pilote, sans sa version ni les suffixes d'essai.
+  const std::size_t driver_at = profile.key.find(profile.driver_build);
+  if (profile.driver_build.empty() || driver_at == std::string::npos) return {};
+  const std::string card = profile.key.substr(0, driver_at);
+  Purged purged;
+  std::error_code error;
+  for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+    if (!it->is_regular_file(error) || it->path().extension() != ".ajpvk") continue;
+    std::array<std::byte, 4096> head{};
+    std::ifstream in(it->path(), std::ios::binary);
+    in.read(reinterpret_cast<char*>(head.data()), static_cast<std::streamsize>(head.size()));
+    const auto stamp = read_stamp(
+        std::span(head).first(static_cast<std::size_t>(std::max<std::streamsize>(in.gcount(), 0))));
+    in.close();
+    if (!stamp) continue;  // pas un artefact du moteur : rien à juger
+    const bool this_card = stamp->device_key.starts_with(card);
+    const bool stale =
+        stamp->version != kArtifactVersion ||
+        (this_card &&
+         (!std::string_view(stamp->device_key).substr(card.size()).starts_with(profile.driver_build) ||
+          stamp->lowering != kLoweringVersion));
+    if (!stale) continue;
+    const std::uintmax_t size = it->file_size(error);
+    if (std::filesystem::remove(it->path(), error)) {
+      ++purged.files;
+      purged.bytes += error ? 0 : size;
+    }
+    error.clear();
+  }
+  return purged;
 }
 
 std::expected<std::vector<std::byte>, Refusal> read_file(const std::filesystem::path& path) {
