@@ -1,9 +1,7 @@
 // La planification des réseaux natifs de GMFSS (nets/gmfss/plan.cuh) : les tenseurs placés par durée de vie,
-// puis chaque convolution rangée (cn::Dense, les poids de chaque tuile par cn::packed_weights) et réglée au
-// banc du RIFE natif pour les sommes f16, mixtes et f32 (nets/gmfss/conv_tune.cu), comme celles du RIFE natif
-// (nets/rife/net.cu). Une convolution qui n'a qu'une forme n'est pas mesurée ; une convolution de même
-// noyau et de même géométrie qu'une autre déjà réglée (les blocs d'une ligne du GridNet) en reprend les
-// formes.
+// puis chaque convolution rangée (cn::Dense, les poids de chaque tuile par cn::packed_weights) et posée à sa
+// forme fixe pour les sommes f16, mixtes et f32 (nets/gmfss/conv_shape.cu). Une convolution de même noyau et
+// de même géométrie qu'une autre déjà posée (les blocs d'une ligne du GridNet) en reprend les formes.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -26,24 +24,6 @@ Kind kind_of(const onnx::GmfssGridStep& step, bool image) {
   if (step.shuffle) return Kind::kShuffle;
   if (step.conv.transposed) return Kind::kPhase;
   return step.conv.stride == 2 ? Kind::kHalf : Kind::kSame;
-}
-
-const char* kind_name(Kind kind) {
-  switch (kind) {
-    case Kind::kSame:
-      return "3×3";
-    case Kind::kHalf:
-      return "3×3 pas 2";
-    case Kind::kImage:
-      return "image 3×3 pas 2";
-    case Kind::kPhase:
-      return "transposée";
-    case Kind::kShuffle:
-      return "3×3 et PixelShuffle";
-    case Kind::kPlanes4:
-      break;
-  }
-  return "?";
 }
 
 // Le poids (o, prise, c) d'une convolution, zéro dans le rembourrage des canaux.
@@ -148,21 +128,16 @@ bool on_ada() {
          major == 8 && minor == 9;
 }
 
-// « convolution i (genre cin→cout sur ow×oh), sommes … : », le début d'une note du réglage.
-std::string label(const Layer& layer, std::size_t index, std::size_t s) {
-  return "convolution " + std::to_string(index) + " (" + kind_name(layer.kind) + " " +
-         std::to_string(layer.cin) + "→" + std::to_string(layer.cout) + " sur " + std::to_string(layer.ow) +
-         "×" + std::to_string(layer.oh) + "), sommes " + cn::sums_name(kSums[s]) + " : ";
+std::string ring_shape_name(const Shape& shape) {
+  const cn::Config& c = shape.cfg;
+  return "Kc" + std::to_string(c.kc) + "/CT" + std::to_string(c.ct) + "/R" + std::to_string(c.rows) +
+         (c.ahead ? "/avance" : "") + (c.ksplit > 1 ? "/K découpé" : "") + (c.bands > 0 ? "/flux" : "");
 }
 
-void record_tuning(const Layer& layer, std::size_t index, std::vector<std::string>& notes) {
-  for (std::size_t s = 0; s < kSums.size(); ++s) {
-    const Shape& shape = layer.shapes[s];
-    if (shape.rejected > 0)
-      notes.push_back(label(layer, index, s) + std::to_string(shape.rejected) +
-                      " formes écartées (sortie différente)");
-    if (!shape.stream.empty()) notes.push_back(label(layer, index, s) + shape.stream);
-  }
+std::string planar_ring_shape(const Layer& layer) {
+  const auto& c = layer.shape().cfg;
+  return std::string(cn::sums_name(layer.sums)) + "/" + ring_shape_name(layer.shape()) +
+         "/split=" + std::to_string(c.ksplit) + "/bandes=" + std::to_string(c.bands);
 }
 
 template <cn::Acc A>
@@ -258,17 +233,15 @@ Tuner ConvNet::select_plan(const onnx::GmfssGrid& grid, const Io& io, const Tune
   // GridNet Union 1080p sur Ada 60 SM. Un bit désigne une couche où CT64/R1
   // a battu CT32 avec les mêmes sommes FP32. Les autres restent en CT32.
   const bool ada = io.rgb >= 0 && on_ada();
-  if (tuner.bench == nullptr && ada && sms_ == 60 && io.features_c8 && grid.steps.size() == 45 &&
-      height_ == 576 && width_ == 960)
+  if (ada && sms_ == 60 && io.features_c8 && grid.steps.size() == 45 && height_ == 576 && width_ == 960)
     plan.fixed_large_mask = 0xbfffc17d3bcULL;
   const char* feature = std::getenv("KIRARI_AB_GMFSS_FEATURE_WIDTH");  // env: banc
-  if (tuner.bench == nullptr && io.image >= 0 && grid.steps.size() == 6 && sms_ == 60 && height_ == 576 &&
-      width_ == 960 && on_ada() && (feature == nullptr || std::string_view(feature) != "0")) {
+  if (io.image >= 0 && grid.steps.size() == 6 && sms_ == 60 && height_ == 576 && width_ == 960 && on_ada() &&
+      (feature == nullptr || std::string_view(feature) != "0")) {
     // FeatureNet Union FP32 : CT32 pour l'image, CT64 pour les cinq couches suivantes.
     plan.fixed_large_mask = 0b111110;
   }
-  try_tail_ = ada && width_ <= 960 && height_ >= gmfss_grid_tail::kRingRows &&
-              (tuner.bench != nullptr || plan.fixed_large_mask != 0) &&
+  try_tail_ = ada && width_ <= 960 && height_ >= gmfss_grid_tail::kRingRows && plan.fixed_large_mask != 0 &&
               (tail == nullptr || std::string_view(tail) != "0");
   return plan;
 }
@@ -285,10 +258,6 @@ bool ConvNet::plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const in
   planar_ring_device_ = false;
   planar_ring_on_ = false;
   tail_on_ = false;
-  folded_tail_on_ = false;
-  folded_weights_.release();
-  folded_edges_.release();
-  folded_bias_.release();
   const Tuner plan = select_plan(grid, io, tuner);
   place(grid, io);
   layers_ = std::vector<Layer>(grid.steps.size());
@@ -302,63 +271,16 @@ bool ConvNet::plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const in
     }
     // Les autres couches lisent encore leur sortie au format NHWC.
     layer.rgb = layer.rgb && i + 1 == grid.steps.size();
-    record_tuning(layer, i, tuner.tuning.notes);
   }
-  tuner.tuning.layers += static_cast<int>(layers_.size());
-  if (tuner.bench == nullptr) return true;
-  static const bool try_ring = [] {
-    const char* value = std::getenv("KIRARI_AB_GMFSS_GRID_RING");  // env: banc
-    return value != nullptr && std::string_view(value) == "1";
-  }();
+  // La tête planaire et les jonctions ne servent qu'à la demande (use_planar_head, use_join). Les jonctions
+  // veulent des formes f16 en tuile de 64, que le plan fixe ne pose pas : aucune n'est retenue.
   const bool try_join = io.rgb >= 0 && grid.steps.size() == 45 && width_ == 960 && height_ == 576 && on_ada();
   planar_head_ = find_planar_head(grid, layers_, height_, width_, try_join);
   planar_ring_device_ = planar_head_ >= 0 && planar_ring_fits_cache();
-  if (try_ring && io.rgb >= 0 && height_ >= gmfss_grid_ring::kRingRows) plan_residual_rings(tuner);
   if (try_join) {
     const auto bytes = std::int64_t{gmfss_grid_join::kWorkspaceRows} * width_ * 64 * 2;
-    plan_join_rings(bytes, tuner);
+    plan_join_rings(bytes);
   }
-  return plan_folded_tail(grid, try_join, tuner, error);
-}
-
-bool ConvNet::folded_tail_fits(const onnx::GmfssGridConv& first, std::size_t index) const {
-  const Layer& up = layers_[index];
-  const Layer& rgb = layers_.back();
-  const Placed& intermediate = tensor(up.to);
-  return up.kind == Kind::kShuffle && first.stride == 1 && !first.transposed && first.cin == 64 &&
-         first.cout == 256 && up.ih == height_ && up.iw == width_ && up.in_ld == 64 && !up.blocked8 &&
-         up.in_slope == 1.F && !up.activation && up.skip < 0 && up.piece == rgb.piece && rgb.rgb &&
-         rgb.from == up.to && rgb.in_slope == 1.F && rgb.oh == 2 * height_ && rgb.ow == 2 * width_ &&
-         intermediate.first == static_cast<int>(index) && intermediate.last == static_cast<int>(index + 1);
-}
-
-bool ConvNet::plan_folded_tail(const onnx::GmfssGrid& grid, bool eligible, const Tuner& tuner,
-                               std::string& error) {
-  const char* folded = std::getenv("KIRARI_AB_GMFSS_FOLDED_TAIL");  // env: banc
-  if (!grid.folded_tail_verified || (folded != nullptr && std::string_view(folded) == "0") || !eligible)
-    return true;
-  const std::size_t up_index = layers_.size() - 2;
-  const auto& first = grid.steps[up_index].conv;
-  if (!folded_tail_fits(first, up_index)) return true;
-  const auto weights = gmfss_grid_folded::pack(first, grid.steps.back().conv);
-  auto status =
-      folded_weights_.upload(weights.interior.data(), weights.interior.size() * sizeof(uint2), tuner.stream);
-  if (status == cudaSuccess)
-    status = folded_edges_.upload(weights.edges.data(), weights.edges.size() * sizeof(float), tuner.stream);
-  if (status == cudaSuccess)
-    status = folded_bias_.upload(weights.bias.data(), weights.bias.size() * sizeof(float), tuner.stream);
-  // Les poids côté hôte restent vivants jusqu'à la fin de toute copie déjà soumise.
-  if (const auto synced = cudaStreamSynchronize(tuner.stream); synced != cudaSuccess) status = synced;
-  if (status == cudaSuccess) return true;
-  folded_weights_.release();
-  folded_edges_.release();
-  folded_bias_.release();
-  if (status != cudaErrorMemoryAllocation) {
-    error = std::string("queue composée : ") + cudaGetErrorString(status);
-    return false;
-  }
-  static_cast<void>(cudaGetLastError());
-  tuner.tuning.notes.emplace_back("queue composée indisponible : mémoire CUDA");
   return true;
 }
 
@@ -405,6 +327,21 @@ const char* ConvNet::planar_ring_blocker() const {
   if (aliases(tensor(second.skip))) return "résiduel hors arène ou superposé à l'anneau";
   if (aliases(tensor(second.to))) return "sortie hors arène ou superposée à l'anneau";
   return nullptr;
+}
+
+std::string ConvNet::planar_ring_report() const {
+  std::string result = "GMFSS natif, anneau de la tête planaire, garde";
+  if (planar_head_ >= 0) {
+    const auto i = static_cast<std::size_t>(planar_head_);
+    result += " (producteur " + std::to_string(i) + "=" + planar_ring_shape(layers_[i]);
+    if (i + 1 < layers_.size())
+      result += ", consommateur " + std::to_string(i + 1) + "=" + planar_ring_shape(layers_[i + 1]);
+    result += ")";
+  }
+  const char* blocker = planar_ring_blocker();
+  result += " : ";
+  result += blocker == nullptr ? "prêt pour le contrôle de parité" : blocker;
+  return result;
 }
 
 bool ConvNet::fp32_tail_shape(const Layer& first, const Layer& last) const {
@@ -486,7 +423,6 @@ bool ConvNet::run(cudaStream_t stream, void* zone, float* partial, std::span<con
     const Shape& shape = layer.shape();
     const bool direct = rgb != nullptr && supports_rgb(layer, shape);
     const cn::Params p = parameters(layer, direct ? rgb : address(layer.to, zone, bound));
-    constexpr auto f16 = ConvSums::kF16;
     if (planar_head && static_cast<int>(i) == planar_head_) {
       const gmfss_grid_head::Images images{(*planar_head)[0], (*planar_head)[1], (*planar_head)[2]};
       if (planar_ring_on_) {
@@ -499,17 +435,6 @@ bool ConvNet::run(cudaStream_t stream, void* zone, float* partial, std::span<con
         const auto launch = gmfss_grid_head::pick(shape.cfg, layer.sums);
         launch(shape.grid, shape.smem, stream, p, images);
       }
-    } else if (folded_tail_on_ && separate_tail_output(i, piece, rgb, zone, bound)) {
-      gmfss_grid_folded::enqueue({.input = p.in,
-                                  .output = rgb,
-                                  .weights = folded_weights_.as<const uint2>(),
-                                  .bias = folded_bias_.as<const float>(),
-                                  .edges = folded_edges_.as<const float>(),
-                                  .height = height_,
-                                  .width = width_},
-                                 stream);
-      ++i;
-      written = true;
     } else if (tail_on_ && separate_tail_output(i, piece, rgb, zone, bound)) {
       const Layer& head = layers_[++i];
       const cn::Params q = parameters(head, rgb);
@@ -555,11 +480,6 @@ bool ConvNet::run(cudaStream_t stream, void* zone, float* partial, std::span<con
                                         .share_phases = join_phases_};
       gmfss_grid_join::join(args, cfg, stream);
       i += 3;
-    } else if (layer.ring_next && layer.sums == f16 && layers_[i + 1].sums == f16) {
-      const Layer& second = layers_[++i];
-      const auto& c = second.shape().cfg;
-      const auto q = parameters(second, address(second.to, zone, bound));
-      gmfss_grid_ring::enqueue_residual(p, q, shape.cfg.rows, shape.cfg.ahead, c.rows, c.ahead, stream);
     } else if (direct) {
       enqueue_rgb(stream, shape, layer.sums, p);
       written = true;
@@ -713,8 +633,8 @@ bool ConvNet::validate_layout(Layer& layer, std::string& error) const {
   return true;
 }
 
-// Biais, pente et poids de chaque tuile envoyés ; les formes réglées au banc, ou reprises d'une convolution
-// jumelle (same) ; les poids des tuiles qu'aucune forme n'emploie, libérés.
+// Biais, pente et poids de chaque tuile envoyés ; les formes fixes, ou reprises d'une convolution jumelle
+// (same) ; les poids des tuiles qu'aucune forme n'emploie, libérés.
 bool ConvNet::build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& layer, std::string& error) {
   const auto sent = [&](cudaError_t result) {
     if (result == cudaSuccess) return true;
@@ -733,7 +653,7 @@ bool ConvNet::build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& 
     const auto index = static_cast<std::size_t>(&layer - layers_.data());
     const bool wide =
         tuner.fixed_large_mask != 0 && (ct == 32 || ((tuner.fixed_large_mask >> index) & 1U) != 0);
-    if (layer.cout % ct != 0 || (tuner.bench == nullptr && ct != 16 && !wide)) continue;
+    if (layer.cout % ct != 0 || (ct != 16 && !wide)) continue;
     const std::vector<std::uint32_t> packed = cn::packed_weights(dense, ct);
     if (!sent(layer.packs[pack_index(ct)].upload(packed.data(), packed.size() * sizeof(std::uint32_t),
                                                  tuner.stream)))
@@ -741,14 +661,9 @@ bool ConvNet::build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& 
   }
   if (const Layer* same = tuner.fixed_large_mask == 0 ? twin(layer) : nullptr; same != nullptr) {
     layer.shapes = same->shapes;
-    for (Shape& shape : layer.shapes) {
-      shape.rejected = 0;
-      shape.stream.clear();
-    }
-    ++tuner.tuning.reused;
   } else {
     for (std::size_t s = 0; s < kSums.size(); ++s)
-      if (!tune(tuner, s, layer, error)) return false;
+      if (!tune_fixed(tuner.fixed_large_mask, s, layer, error)) return false;
   }
   for (const Shape& shape : layer.shapes)
     partial_bytes_ = std::max(partial_bytes_, partial_of(layer, shape.cfg, layer.oh));
@@ -758,7 +673,7 @@ bool ConvNet::build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& 
   return true;
 }
 
-// Une convolution déjà réglée de même noyau et de même géométrie, ou nulle.
+// Une convolution déjà posée de même noyau et de même géométrie, ou nulle.
 const Layer* ConvNet::twin(const Layer& layer) const {
   for (const Layer& other : layers_) {
     if (&other == &layer) return nullptr;
