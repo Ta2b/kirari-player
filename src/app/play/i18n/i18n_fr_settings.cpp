@@ -330,9 +330,16 @@ constexpr std::array kSettingsPages{
           "Laisse les lueurs qui se détachent de leur entourage (magie, lampes, écrans) briller "
           "au-dessus des surfaces au lieu d'être tenues à leur niveau. S'applique à la lecture et à "
           "l'export. Vitesse : coût négligeable. Recommandé : activé."},
-    Entry{"the CUDA kernels are checked against Vulkan", "les noyaux CUDA sont vérifiés contre Vulkan"},
-    Entry{"the CUDA kernels serve without their check", "les noyaux CUDA servent sans vérification"},
-    Entry{"Check the CUDA kernels", "Vérifier les noyaux CUDA"},
+    Entry{"the kernels are checked", "les noyaux sont vérifiés"},
+    Entry{"the kernels serve without their check", "les noyaux servent sans vérification"},
+    Entry{"Check the kernels", "Vérifier les noyaux"},
+    Entry{"The first time a model opens at a given size, each layer is compared with the plain kernel and "
+          "the network's precision is judged; a wrong or too lossy layer falls back. Off: nothing is checked "
+          "and the engine keeps full-precision sums, a little slower. Recommended: on.",
+          "La première fois qu'un modèle s'ouvre à une taille donnée, chaque couche est comparée au noyau "
+          "simple et la précision du réseau est jugée ; une couche fausse ou trop imprécise se replie. "
+          "Désactivé : rien n'est vérifié et le moteur garde des sommes en pleine précision, un peu plus "
+          "lentes. Recommandé : activé."},
     Entry{"The first time a model opens at a given size, its picture is compared with the Vulkan "
           "engine's reference. If our CUDA kernels give a wrong picture on this card, Vulkan takes over. "
           "Recommended: on.",

@@ -46,9 +46,9 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      neuve et mise à jour depuis la version d'avant, taille des archives, témoin).
 
      Sous Vulkan, tables pré-réglées par famille (`tune/presets.h` : trois rangs par couche, famille × pilote ×
-     candidats × abaissement, voisine déduite pour Ampere, Blackwell et RDNA 3/4 ; une famille sans table mesure
-     comme avant) ; aucune table encore dans le dépôt : `tools/vk/presets/` les attend, à relever sur les cartes
-     de Tatoub, et d'ici là toute carte mesure chaque couche à sa première ouverture (`settle_tables`) ;
+     candidats × abaissement, voisine déduite pour Ampere, Blackwell et RDNA 3/4) ; la table Ada tirée du cache de
+     la RTX 4070 Ti (50 couches) ; aucune mesure au chargement, une couche inconnue prend le choix déduit de sa
+     famille (`tune/deduced.h`, choix de Tatoub : ni attente ni campagne de mesures) ;
      `--vk-autotune`, le banc qui remplit ces tables, remesure tout ; la garde de release refuse une version
      stable dont les tables sont d'une version d'abaissement antérieure, sans test en CI.
 

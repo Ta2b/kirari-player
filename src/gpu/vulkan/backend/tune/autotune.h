@@ -4,8 +4,8 @@
 // modèle et résolution, signature de la couche), table pré-réglée de la famille (tune/presets.h), table de la
 // famille voisine, puis le candidat par défaut. En TuneMode::Tables, rien ne se chronomètre : un choix de
 // table ou par défaut est seulement vérifié contre le noyau direct, comme un choix du cache tranché sous une
-// autre version du pilote. Le lecteur ne s'en tient là que pour une famille qui a sa table : sans elle, il
-// passe en ShortList ou en Full (VulkanBackend::settle_tables). En TuneMode::Full (aussi --vk-autotune), tout
+// autre version du pilote ; le candidat par défaut est celui que la règle de la famille déduit
+// (tune/deduced.h). Le lecteur s'en tient toujours là. En TuneMode::Full (--vk-autotune seulement), tout
 // ce que le cache ne connaît pas se mesure, sans les tables : chaque candidat est
 // sondé (une passe) puis, s'il n'est pas loin du plus rapide, chronométré seul, sur des entrées
 // pseudo-aléatoires, par requêtes d'horodatage : toutes ses passes (échauffement compris, plusieurs dispatchs
@@ -98,8 +98,13 @@ struct TunerOptions {
   // float (tout low_precision sauf coopmat_acc16) ne se mesurent pas. La porte les remplacerait par le noyau
   // de référence de leur couche : un Winograd FP16 refusé devenait un noyau direct trois fois plus lent.
   bool strict = false;
-  // Tables : rien ne se mesure au chargement. Full sur demande (--vk-autotune, kTrialVkAutotune) ; une
-  // famille sans table à elle prend ShortList ou Full (VulkanBackend::open).
+  // « Vérifier les noyaux » (BackendInit::kernel_check) : chaque choix se compare au noyau direct. Décoché,
+  // rien ne se compare et la porte de bout en bout ne joue pas ; plus rien ne jugeant une perte de précision,
+  // seules les variantes aux sommes en float restent candidates, comme sous la porte stricte.
+  bool verify = true;
+  // Tables, toujours au chargement, table ou non : rien ne se mesure, une couche inconnue prend le choix
+  // déduit (tune/deduced.h). Full sur demande seulement (--vk-autotune, kTrialVkAutotune) ; ShortList pour
+  // les tests et l'outil.
   TuneMode mode = TuneMode::Tables;
 };
 

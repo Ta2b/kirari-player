@@ -554,7 +554,8 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
                     (p.options.vk_float_twins ? gpu::kTrialVkFloatTwins : 0U) |
                     (p.options.span_l2_discard ? gpu::kTrialSpanL2Discard : 0U) |
                     (p.options.vk_weights_columns ? gpu::kTrialVkWeightsColumns : 0U) |
-                    (settings.fast_precision ? 0U : gpu::kStrictPrecision)};
+                    (settings.fast_precision ? 0U : gpu::kStrictPrecision),
+          .kernel_check = p.options.kernel_check && settings.kernel_check};
 }
 
 }  // namespace kirari::app::play
