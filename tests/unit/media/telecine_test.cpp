@@ -34,7 +34,9 @@ Image interlaced(int top_time, int bottom_time, int bits, int noise = 0, int see
   image.bytes.resize(static_cast<std::size_t>(kWidth * kHeight * image.sample_bytes));
   for (int y = 0; y < kHeight; ++y) {
     for (int x = 0; x < kWidth; ++x) {
-      const auto hash = static_cast<unsigned>((x * 73856093) ^ (y * 19349663) ^ (seed * 83492791));
+      // En non signé : le produit déborde, ce qui est voulu pour un hachage (et défini en non signé).
+      const unsigned hash = (static_cast<unsigned>(x) * 73856093U) ^ (static_cast<unsigned>(y) * 19349663U) ^
+                            (static_cast<unsigned>(seed) * 83492791U);
       const int grain = noise > 0 ? static_cast<int>(hash % static_cast<unsigned>(2 * noise + 1)) - noise : 0;
       const int value = (film(x, y, y % 2 == 0 ? top_time : bottom_time) + grain) << (bits - 8);
       const auto at = static_cast<std::size_t>((y * kWidth + x) * image.sample_bytes);

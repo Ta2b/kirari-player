@@ -68,9 +68,10 @@ void draw_watching(Wizard& wizard) {
   wish(i18n::tr("Offer to skip them"), wizard.skip_offer,
        i18n::tr("A Skip button while the opening or the ending plays. Recommended: on."));
   panel::check(i18n::tr("Look them up online too"), wizard.online_themes, false,
-               {.body = i18n::tr("Sends the series title to AniSkip and AnimeThemes to find the opening "
-                                 "and ending when the video does not mark them. Recommended: on if you "
-                                 "agree to it; off, nothing leaves the computer."),
+               {.body = i18n::tr("When the video does not mark the opening and ending, the series title goes "
+                                 "to AniList, then its MyAnimeList number, the episode number and the video "
+                                 "length go to AniSkip and AnimeThemes. Recommended: off, nothing leaves the "
+                                 "computer."),
                 .unavailable = panel::unless(wizard.skip_offer, i18n::tr("skipping is off"))});
   section(i18n::tr("Episodes"));
   wish(i18n::tr("Play the next episode"), wizard.autoplay_next,

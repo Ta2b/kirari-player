@@ -372,8 +372,7 @@ TEST_CASE("KernelOps : mesures d'une paire RGB rendues tout de suite", "[vk_back
       worst = std::max(worst, static_cast<std::uint32_t>(block / ((x1 - bx) * (y1 - by)) * 219.0 * 256.0));
     }
   }
-  const k::RifeGeometry g = k::rife_geometry(w, h);
-  const double scene = total * (219.0 / 255.0) / (g.padded_width * g.padded_height);
+  const double scene = total * (219.0 / 255.0) / (w * h);
   CHECK_FALSE(got->identical);
   CHECK(std::fabs(got->scene_score - scene) <= 1e-5 * scene);
   CHECK(std::abs(static_cast<int>(got->worst_block) - static_cast<int>(worst)) <= 1);

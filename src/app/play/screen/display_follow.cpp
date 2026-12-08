@@ -2,6 +2,7 @@
 // de la sonde, sur le thread main.
 #include "app/play/screen/display_follow.h"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -157,6 +158,13 @@ void DisplayFollow::follow_vrr(std::optional<bool> reading) {
   }
 }
 
+DisplayMove DisplayFollow::moved_to(int height) const {
+  DisplayMove move = opened_.now(height, state_.known_hz);
+  move.level = static_cast<Tier>(std::clamp(p_.ui.machine_tier(), 0, kTierCount - 1));
+  move.source_height = p_.video.height;
+  return move;
+}
+
 void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
   // KDE arme le VRR en plein écran seulement : on le relit quand la fenêtre change d'état.
   const PlaceboScreen& out = p_.screen;
@@ -164,8 +172,7 @@ void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
   if (fullscreen == vrr_fullscreen_ && !display_changed) return;
   if (display_changed) log_->info("écran : changement détecté ({} Hz), relecture du VRR", state_.known_hz);
   if (display_changed && !p_.options.bench_out && !p_.options.file.empty() &&
-      display_moves_chain(chain_.running.preset,
-                          opened_.now(display_height(out.window()), state_.known_hz))) {
+      display_moves_chain(chain_.running.preset, moved_to(display_height(out.window())))) {
     chain_.reopen = chain_.running;  // A29-03 : la chaîne, pas le lecteur ; pistes et sous-titres gardés
     chain_.rederive = true;          // B29-01 : refaite pour le nouvel écran, pas recopiée
   }

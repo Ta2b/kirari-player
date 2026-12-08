@@ -61,6 +61,8 @@ jobs:
         run: tools/ci/check-no-atoi.sh
       - name: Un seul exemplaire des utilitaires
         run: tools/ci/check-utilities.sh
+      - name: Aucun fil brut
+        run: tools/ci/check-raw-threads.sh
       - name: Mêmes dépendances sous Linux, macOS et Windows
         run: tools/ci/check-deps-versions.sh
       - name: Copie d'Anime4K intacte

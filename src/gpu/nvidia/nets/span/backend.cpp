@@ -155,8 +155,11 @@ std::expected<void, Refusal> CudaBackend::enqueue_span_fp8(SpanFp8Engine& engine
   if (!inputs.empty()) chain_span_->finish(inputs[0].handle, stream_);
   if (std::string notice = engine.take_notice(); !notice.empty())
     log(BackendLogLevel::Warn, std::format("{} {}×{} : {}", precision, shape.dims[3], shape.dims[2], notice));
-  if (!queued || imported == nullptr) return queued;
-  return finish_slot(*imported, ring->sync);
+  if (imported == nullptr) return queued;
+  // Un emplacement commencé se rend même quand la queue a échoué : sinon l'affichage l'attend sans fin.
+  auto finished = finish_slot(*imported, ring->sync);
+  if (!queued) return queued;
+  return finished;
 }
 
 }  // namespace kirari::gpu::cuda

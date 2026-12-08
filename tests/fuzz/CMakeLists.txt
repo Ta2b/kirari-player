@@ -17,7 +17,7 @@ option(KIRARI_FUZZ_LIBFUZZER "Cibles libFuzzer en plus du rejeu (Clang : -fsanit
 set(kirari_fuzz_targets settings play_settings edid resume osd_script ass_render mkv_chapters)
 # Les lecteurs de fichiers et de flux (P1.29) : une source pour toutes, fuzz_parsers.cpp (keys et span_package :
 # fuzz_formats.cpp).
-set(kirari_fuzz_parser_targets onnx srt cube inflate manifest options update_state prepare_onnx keys
+set(kirari_fuzz_parser_targets onnx srt cube manifest options update_state prepare_onnx keys
     span_package)
 set(kirari_fuzz_sources)
 foreach(name IN LISTS kirari_fuzz_targets)

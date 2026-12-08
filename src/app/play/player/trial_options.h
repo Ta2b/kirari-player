@@ -87,6 +87,7 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--vk-autotune",            Trial::Outil,   "",           "docs/moteurs.md"},
     {"--vk-int8-dot4",           Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"--vk-float-twins",         Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
+    {"--vk-coopmat-m8",          Trial::Essai,   "2027-03-31", "docs/moteurs.md"},
     {"--vk-weights-columns",     Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
 };
 

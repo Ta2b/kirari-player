@@ -414,6 +414,13 @@ void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
   panel::tip(i18n::tr("FPS limit"),
              i18n::tr("The highest frame rate interpolation aims for; a lower limit saves power and heat. "
                       "Recommended: the display maximum."));
+  // Q5 : la cadence Stable tient chaque image un nombre entier de rafraîchissements ; la limite s'arrondit.
+  if (d.steady_pacing && d.auto_cap > 0 && choices.display_hz > 0.0) {
+    const double steady = core::steady_cap_fps(choices.display_hz, d.auto_cap);
+    if (std::abs(steady - d.auto_cap) >= 0.5)
+      note(i18n::tr_format("Steady pacing rounds this limit to {:.1f} fps (whole refreshes per frame).",
+                           steady));
+  }
 }
 
 // L'Auto au-dessus de ×1 : ce que le VRR de l'écran lui permet, et comment l'armer.

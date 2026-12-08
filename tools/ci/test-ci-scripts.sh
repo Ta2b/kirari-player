@@ -96,6 +96,13 @@ printf 'const char* v = std::getenv("KIRARI_AB_NOUVEAU");  // env: banc\n' > "$w
 expect 1 "check-trial-options : variable de banc hors registre refusée" "variable de banc absente" \
   python3 -I "$banc" --today=2026-12-02
 
+# check-raw-threads refuse un std::thread construit, laisse passer un membre déclaré.
+threads_in() { bash -c 'cd "$(dirname "$1")/../.." && tools/ci/check-raw-threads.sh' _ "$1"; }
+script="$(repo tr check-raw-threads.sh 'auto t = std::thread([] {});')"
+expect 1 "check-raw-threads : std::thread construit refusé" "pas par std::thread" threads_in "$script"
+script="$(repo tm check-raw-threads.sh 'std::jthread thread_;  // std::jthread([]{}) en commentaire')"
+expect 0 "check-raw-threads : membre déclaré passe" "" threads_in "$script"
+
 # Les marques « env: » de check-no-getenv n'exemptent que la variable qu'elles nomment (le script lit le src/ du
 # dossier courant).
 getenv_in() { bash -c 'cd "$(dirname "$1")/../.." && tools/ci/check-no-getenv.sh' _ "$1"; }

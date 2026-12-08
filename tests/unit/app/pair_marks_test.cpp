@@ -45,7 +45,7 @@ TEST_CASE("Paires notées : la ligne du journal dit le verdict, le minutage et l
   const gpu::PairScores scores{.scene_score = 0.031, .worst_block = 105};  // 105 / 256 = 0,41 niveau
   CHECK(
       pair_mark_line(held, scores, std::nullopt, 1.0) ==
-      "paire tenue 12.345 s → 12.387 s, pire bloc 0.41 (tenue ≤ 0.70), score 0.031 (coupe > 0.120), plans : "
+      "paire tenue 12.345 s → 12.387 s, pire bloc 0.41 (tenue ≤ 0.70), score 0.031 (coupe > 0.119), plans : "
       "hors plans");
   const PairMark cut{.epoch = 0, .from_us = 1'000'000, .to_us = 1'042'000, .verdict = PairVerdict::Cut};
   const gpu::PairScores sharp{.scene_score = 0.1, .worst_block = 5000};

@@ -341,8 +341,7 @@ std::expected<void, Refusal> CudaBackend::pair_launch(PairRead& slot, const Tens
   }
   if (ready) ready = cuda_check(cudaEventRecord(slot.done, stream_), "cudaEventRecord");
   if (!ready) return ready;
-  const kernels::RifeGeometry g = kernels::rife_geometry(width_of(a), height_of(a));
-  slot.area = static_cast<double>(g.padded_width) * static_cast<double>(g.padded_height);
+  slot.area = static_cast<double>(width_of(a)) * static_cast<double>(height_of(a));
   slot.levels = pair_levels_;
   return {};
 }

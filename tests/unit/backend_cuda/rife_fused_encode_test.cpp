@@ -20,7 +20,10 @@
 
 #include "../../support/scratch_dir.h"
 #include "backend_fixture.h"
+#include "core/file_sync.h"
 #include "gpu/nvidia/nets/rife/engine.h"
+#include "gpu/span_fp8/onnx_weights.h"
+#include "gpu/span_fp8/package.h"
 #include "onnx/rife_split.h"
 #include "onnx/sha256.h"
 
@@ -218,11 +221,19 @@ void kept_encoding_survives_span(const std::string& file) {
   const std::unique_ptr<gpu::Engine> fused = fused_engine(backend, onnx, scratch, h, w, false);
   const auto span_sha = onnx::sha256_file(span_model);
   REQUIRE(span_sha);
+  // Le backend CUDA refuse un ONNX ordinaire (ADR 0018) : le SPAN passe par le paquet FP16 natif que le
+  // lecteur tire du modèle (span_variants.cpp), comme backend_motion_test.cpp.
+  auto package = gpu::span_fp8::package_from_onnx_file(span_model);
+  REQUIRE(package);
+  package->fp16 = true;
+  const fs::path packed = scratch / (span_model.stem().string() + "-fp16.span8");
+  REQUIRE(core::write_atomic(packed, gpu::span_fp8::serialize(*package)));
   const gpu::Shape span_in{.dims = {1, 3, h / 2, w / 2}};
   gpu::Progress progress;
   auto span_artifact = backend.build(
-      gpu::ModelSpec{.id = span_model.stem().string(), .onnx_path = span_model, .sha256 = *span_sha},
+      gpu::ModelSpec{.id = span_model.stem().string(), .onnx_path = packed, .sha256 = *span_sha},
       gpu::ShapeSet{.min = span_in, .opt = span_in, .max = span_in}, progress);
+  INFO((span_artifact ? "" : span_artifact.error().detail));
   REQUIRE(span_artifact);
   auto span = backend.load(*span_artifact);
   REQUIRE(span);

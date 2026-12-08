@@ -73,8 +73,10 @@ constexpr std::array<int, kTierCount> kWorkOffset{0, -1, 0, 0, 0};
 constexpr bool keeps_source(Tier level) {
   return level == Tier::Quality || level == Tier::Ultra;
 }
-// Le plus grand multiplicateur ×k du mode auto.
-constexpr std::array<int, kTierCount> kFactorCap{0, 2, 3, 4, 4};
+// La tranche interpole-t-elle ? En Auto, rife_factor n'est qu'un interrupteur : le mode Instantané suit la
+// fréquence de l'écran (top_factor) et s'adapte au débit du GPU ; un plafond par tranche (×2, ×3, ×4) n'y
+// bornait rien (Q1). Économe n'interpole pas.
+constexpr std::array<bool, kTierCount> kInterpolates{false, true, true, true, true};
 
 // --- Chaîne d'une tranche ---
 
@@ -265,8 +267,7 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
 
   // Interpolation : multiplicateur en Auto ; une source déjà à la cadence de l'écran n'est pas interpolée.
   const double fps = source.fps > 0.0 ? source.fps : 24.0;
-  int cap = kFactorCap[at];
-  const int factor = std::min(cap, wanted_factor(display_hz, fps));
+  const int factor = kInterpolates[at] ? wanted_factor(display_hz, fps) : 0;
   out.rife_auto = factor >= 2;
   out.rife_factor = factor >= 2 ? factor : 0;
   out.rife_factor_den = 1;
@@ -323,9 +324,23 @@ bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b) {
 
 bool display_moves_chain(Preset preset, const DisplayMove& move) {
   if (preset == Preset::Custom) return false;
-  if (move.opened_height > 0 && move.now_height > 0 && move.opened_height != move.now_height) return true;
+  // C1-03 : un autre écran ne rouvre que si la hauteur de travail du niveau change. Sans l'exploration ni la
+  // forme de l'image, la comparaison reste prudente : elle peut rouvrir pour rien, jamais manquer un
+  // changement, la hauteur du niveau croissant avec celle de l'écran.
+  if (move.opened_height > 0 && move.now_height > 0 && move.opened_height != move.now_height) {
+    const std::optional<Tier> level = chain_level(preset, move.level);
+    if (!level) return false;
+    const auto work = [&](int display_height) {
+      const int height = level_work_height(*level, display_height);
+      return move.source_height > 0 ? std::min(height, std::max(move.source_height, kWorkHeights.front()))
+                                    : height;
+    };
+    if (work(move.opened_height) != work(move.now_height)) return true;
+  }
   if (move.opened_hz <= 0.0 || move.now_hz <= 0.0 || move.source_fps <= 0.0) return false;
-  return wanted_factor(move.opened_hz, move.source_fps) != wanted_factor(move.now_hz, move.source_fps);
+  // Seul le passage de ×1 à ×2 ou plus change la chaîne : au-delà, l'Auto suit l'écran sans rouvrir (Q1).
+  return (wanted_factor(move.opened_hz, move.source_fps) >= 2) !=
+         (wanted_factor(move.now_hz, move.source_fps) >= 2);
 }
 
 }  // namespace kirari::app::play

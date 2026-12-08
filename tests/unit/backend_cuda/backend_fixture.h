@@ -37,14 +37,15 @@ struct BenchVariable {
   }
 };
 
-// Dans backend_fixture.cpp : <windows.h> y reste, ses macros (small, near, far…) hors des tests.
-void* open_backend_library();
+// Dans backend_fixture.cpp : <windows.h> y reste, ses macros (small, near, far…) hors des tests. path : la
+// bibliothèque à charger, le module CUDA par défaut (le module Vulkan pour la parité croisée).
+void* open_backend_library(const char* path = KIRARI_BACKEND_CUDA);
 void close_backend_library(void* handle);
 void* backend_symbol(void* handle, const char* name);
 
 struct Library {
-  void* handle = open_backend_library();
-  Library() = default;
+  void* handle = nullptr;
+  explicit Library(const char* path = KIRARI_BACKEND_CUDA) : handle(open_backend_library(path)) {}
   Library(const Library&) = delete;
   Library& operator=(const Library&) = delete;
   Library(Library&&) = delete;
@@ -71,10 +72,11 @@ struct Loaded {
   std::filesystem::path cache;
 
   // trials : BackendInit::trials ; dir : le dossier des moteurs et des verdicts (un dossier neuf refait le
-  // réglage des noyaux natifs).
+  // réglage des noyaux natifs) ; module : la bibliothèque du backend.
   explicit Loaded(std::uint32_t trials = 0,
-                  std::filesystem::path dir = std::filesystem::path(KIRARI_TEST_CACHE_DIR))
-      : cache(std::move(dir)) {
+                  std::filesystem::path dir = std::filesystem::path(KIRARI_TEST_CACHE_DIR),
+                  const char* module = KIRARI_BACKEND_CUDA)
+      : library(module), cache(std::move(dir)) {
     REQUIRE(library.handle != nullptr);
     std::filesystem::create_directories(cache);
     const gpu::BackendInit init{.cache_dir = cache, .trials = trials, .refusal = &refusal};

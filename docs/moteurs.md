@@ -89,6 +89,10 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   pixels, sous-groupe exigé, découpe de K) le sont aussi en sommes float, que la porte stricte de RIFE et
   DistilDRBA garde (`net/conv_float_twins.h`) ; à juger par ABBA de DistilDRBA 720p sur une RX 6500 (22 i/s
   depuis la porte stricte, 50 avant).
+- **`--vk-coopmat-m8`** (essai, 31 mars 2027) : la variante `coopmat_m8` (tuiles 8 × 16 × 16 des XMX d'Intel
+  Xe2 sous ANV, `net/conv_m8.h`) n'est plus proposée par défaut : elle n'a jamais tourné sur une B580 ni un
+  Lunar Lake. À juger par la parité puis un ABBA SPAN 1080p sur l'une des deux ; sans mesure à la date, elle
+  se supprime.
 - **`--vk-weights-columns`** (essai, 31 décembre) : sur RDNA 3 et 4, les poids des variantes coopmat et `cN_wino`
   rangés en colonnes dans chaque tuile 16 × 16 (`matrix_weights_columns`, `B_COLS`) ; même sortie au bit près.
   Compilé par ACO (Mesa 25.2.8, appareils RADV nuls), non mesuré : `c64_wino` 2 × 2 à porte sur gfx1152 passe de

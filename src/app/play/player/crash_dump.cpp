@@ -97,12 +97,12 @@ void note_crash(unsigned long code, const char* dump_name) {
   CloseHandle(out);
 }
 
-bool dump(const wchar_t* file, EXCEPTION_POINTERS* info) {
+bool dump(const wchar_t* file, EXCEPTION_POINTERS* info, DWORD thread) {
   const HANDLE out =
       CreateFileW(file, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (out == INVALID_HANDLE_VALUE) return false;
   MINIDUMP_EXCEPTION_INFORMATION exception{};
-  exception.ThreadId = GetCurrentThreadId();
+  exception.ThreadId = thread;
   exception.ExceptionPointers = info;
   exception.ClientPointers = FALSE;
   // Sans MiniDumpWithIndirectlyReferencedMemory : cette option emporte la mémoire pointée par les piles
@@ -117,7 +117,7 @@ bool dump(const wchar_t* file, EXCEPTION_POINTERS* info) {
   return written != FALSE;
 }
 
-void dump_to_dir(EXCEPTION_POINTERS* info) {
+void dump_to_dir(EXCEPTION_POINTERS* info, DWORD thread) {
   if (g_dir[0] == L'\0') return;
   const unsigned long code = info != nullptr ? info->ExceptionRecord->ExceptionCode : 0;
   SYSTEMTIME now{};
@@ -128,7 +128,7 @@ void dump_to_dir(EXCEPTION_POINTERS* info) {
       static_cast<unsigned>(now.wYear), static_cast<unsigned>(now.wMonth), static_cast<unsigned>(now.wDay),
       static_cast<unsigned>(now.wHour), static_cast<unsigned>(now.wMinute),
       static_cast<unsigned>(now.wSecond), static_cast<unsigned long>(GetCurrentProcessId()));
-  if (length <= 0 || !dump(file.data(), info)) return;
+  if (length <= 0 || !dump(file.data(), info, thread)) return;
   std::array<char, 64> name{};
   std::snprintf(name.data(), name.size(), "kirari-%04u%02u%02u-%02u%02u%02u-%lu.dmp",
                 static_cast<unsigned>(now.wYear), static_cast<unsigned>(now.wMonth),
@@ -141,8 +141,54 @@ void dump_to_dir(EXCEPTION_POINTERS* info) {
 // Un seul vidage par plantage : un paramètre invalide suivi de son abort n'en écrit pas deux.
 std::atomic<bool> g_dumped{false};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
+// --- Fil d'écriture du vidage ---
+
+// La documentation de MiniDumpWriteDump demande de l'appeler d'un autre fil que le fautif : sa pile peut être
+// épuisée ou corrompue, et le vidage du fil qui écrit est le moins fiable. Ce fil, créé à l'installation,
+// attend la demande ; le gestionnaire la pose puis attend la fin de l'écriture, au plus kDumpWaitMs. Sans ce
+// fil (création refusée), le fil fautif écrit lui-même, comme avant.
+struct DumpRequest {
+  EXCEPTION_POINTERS* info = nullptr;
+  DWORD thread = 0;
+};
+DumpRequest g_request{};          // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+HANDLE g_dump_asked = nullptr;    // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+HANDLE g_dump_written = nullptr;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+constexpr DWORD kDumpWaitMs = 60'000;
+
+DWORD WINAPI dump_writer(void* /*unused*/) {
+  if (WaitForSingleObject(g_dump_asked, INFINITE) != WAIT_OBJECT_0) return 0;
+  dump_to_dir(g_request.info, g_request.thread);
+  SetEvent(g_dump_written);
+  return 0;
+}
+
+void start_dump_writer() {
+  g_dump_asked = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  g_dump_written = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  // Pile courte : le fil n'appelle que dump_to_dir ; 256 Kio laissent de la marge à dbghelp.
+  const HANDLE writer = g_dump_asked != nullptr && g_dump_written != nullptr
+                            ? CreateThread(nullptr, SIZE_T{256} * 1024, dump_writer, nullptr,
+                                           STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr)
+                            : nullptr;
+  if (writer == nullptr) {
+    if (g_dump_asked != nullptr) CloseHandle(g_dump_asked);
+    if (g_dump_written != nullptr) CloseHandle(g_dump_written);
+    g_dump_asked = g_dump_written = nullptr;
+    return;
+  }
+  CloseHandle(writer);  // le fil vit jusqu'à la fin du processus
+}
+
 void dump_once(EXCEPTION_POINTERS* info) {
-  if (!g_dumped.exchange(true)) dump_to_dir(info);
+  if (g_dumped.exchange(true)) return;
+  if (g_dump_asked == nullptr) {
+    dump_to_dir(info, GetCurrentThreadId());
+    return;
+  }
+  g_request = DumpRequest{.info = info, .thread = GetCurrentThreadId()};
+  SetEvent(g_dump_asked);
+  WaitForSingleObject(g_dump_written, kDumpWaitMs);
 }
 
 LONG WINAPI on_unhandled(EXCEPTION_POINTERS* info) {
@@ -295,6 +341,7 @@ void install_crash_dumps([[maybe_unused]] const fs::path& dir) {
     std::ranges::copy(log, g_log.begin());
     g_log[log.size()] = L'\0';
   }
+  start_dump_writer();
   SetUnhandledExceptionFilter(on_unhandled);
   std::signal(SIGABRT, on_abort);
   _set_invalid_parameter_handler(on_invalid_parameter);
@@ -343,7 +390,7 @@ std::string crash_stage() {
 
 bool write_crash_dump([[maybe_unused]] const fs::path& file) {
 #ifdef _WIN32
-  return dump(file.c_str(), nullptr);
+  return dump(file.c_str(), nullptr, GetCurrentThreadId());
 #else
   return false;
 #endif
