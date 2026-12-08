@@ -139,7 +139,9 @@ namespace kirari::gpu {
 // 71 : retrait de BackendCaps::fp8, span_fp8_cutlass, gpu_arch et span_fp8_kernels (le SPAN FP8 de CUTLASS).
 // 72 : retrait de ModelSpec::tuned (réglages de construction de TensorRT).
 // 73 : BackendInit::kernel_check (« Vérifier les noyaux » gouverne aussi les vérifications de Vulkan).
-inline constexpr int kBackendAbi = 74;
+// 74 : kTrialVkCoopmatM8 (la variante coopmat_m8 de Vulkan passe en essai).
+// 75 : retrait de kDisableGmfssFoldedTail (la queue composée de GMFSS, que plus rien ne posait).
+inline constexpr int kBackendAbi = 75;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -169,7 +171,7 @@ inline constexpr std::uint32_t kTrialGmfssFeatureReuse = 1U << 11U;
 // Bit 12 : ancien essai GMFlow rapide, réservé.
 inline constexpr std::uint32_t kDisableSharp1Winograd = 1U << 13U;
 // Bit 14 : l'ancienne coupure de la queue native de DistilDRBA, que rien ne lisait ; réservé.
-inline constexpr std::uint32_t kDisableGmfssFoldedTail = 1U << 15U;
+// Bit 15 : ancienne queue composée de GMFSS, réservé.
 // Bits 16, 18 et 21 : gmfss_trials.h et rife_trials.h. Bit 19 : l'ancien RIFE CUDA direct, toujours posé
 // et jamais lu ; bit 20 : l'ancien cache TensorRT seul (--trt-cache-only) ; réservés.
 // --vk-no-matrix (outil) : le backend Vulkan fait comme si la carte n'avait pas de matrices coopératives,
@@ -278,7 +280,7 @@ struct BackendCaps {
 
 // Un modèle ONNX tel que livré, identifié par son hachage.
 struct ModelSpec {
-  std::string id;  // "2x_AnimeJaNai_HD_V3_Compact", "rife-4.26"…
+  std::string id;  // "2x_AnimeJaNai_HD_V3_Compact", "rife-4.25"…
   std::filesystem::path onnx_path;
   std::string sha256;  // du fichier ONNX
   TensorType precision = TensorType::F16;

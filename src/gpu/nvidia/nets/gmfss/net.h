@@ -36,13 +36,12 @@ struct GmfssNativeInputs {
 class GmfssNativeNet : public GmfssNativeParts {
  public:
   // height × width : la taille de la fusion (multiples de 32). Les activations sont rangées une fois (deux
-  // tenseurs qui vivent ensemble ne se recouvrent pas) dans une zone allouée ici ; chaque convolution est
-  // réglée au banc sur stream pour les trois sommes, celles posées étant f32 partout. Rien et error rempli si
-  // une convolution sort de ce que les noyaux font, ou sur une erreur CUDA (mémoire, banc).
+  // tenseurs qui vivent ensemble ne se recouvrent pas) dans une zone allouée ici ; chaque convolution prend
+  // sa forme fixe pour les trois sommes, celles posées étant f32 partout. Rien et error rempli si une
+  // convolution sort de ce que les noyaux font, ou sur une erreur CUDA (mémoire).
   static std::unique_ptr<GmfssNativeNet> create(const onnx::GmfssGrid& grid, int height, int width,
                                                 cudaStream_t stream, std::string& error,
-                                                bool features_c8 = false, bool autotune = true,
-                                                std::span<const GmfssConvTuned> known = {});
+                                                bool features_c8 = false);
   // Le réseau sur stream : out reçoit 3 plans FP16 de 2·height × 2·width.
   virtual cudaError_t run(cudaStream_t stream, const GmfssNativeInputs& in, void* out) const = 0;
   // x1 à x3, avec les canaux de A puis B dans chaque pixel.
@@ -52,8 +51,6 @@ class GmfssNativeNet : public GmfssNativeParts {
   virtual void use_join(bool enabled) = 0;
   virtual bool tail_ready() const = 0;
   virtual void use_tail(bool enabled) = 0;
-  virtual bool folded_tail_ready() const = 0;
-  virtual void use_folded_tail(bool enabled) = 0;
   virtual bool planar_head_ready() const = 0;
   virtual void use_planar_head(bool enabled) = 0;
   virtual bool planar_ring_ready() const = 0;
@@ -97,13 +94,11 @@ class GmfssPairNativeNet : public GmfssNativeParts {
   static constexpr int kFeatureNet = 0;
   static constexpr int kMetricNet = 1;
   // height × width : la taille de la fusion (multiples de 32), les images étant au double. Une zone pour les
-  // deux réseaux, qui tournent l'un après l'autre sur un même flux ; chaque convolution est réglée au banc
-  // sur stream pour les trois sommes, celles posées étant f32 partout. Rien et error rempli si une
-  // convolution sort de ce que les noyaux font, ou sur une erreur CUDA (mémoire, banc).
+  // deux réseaux, qui tournent l'un après l'autre sur un même flux ; chaque convolution prend sa forme fixe
+  // pour les trois sommes, celles posées étant f32 partout. Rien et error rempli si une convolution sort de
+  // ce que les noyaux font, ou sur une erreur CUDA (mémoire).
   static std::unique_ptr<GmfssPairNativeNet> create(const onnx::GmfssPairNets& nets, int height, int width,
-                                                    cudaStream_t stream, std::string& error,
-                                                    bool autotune = true,
-                                                    std::span<const GmfssConvTuned> known = {});
+                                                    cudaStream_t stream, std::string& error);
   // Le FeatureNet d'une image : trois plans FP16 de 2·height × 2·width (frames, ou frames + 3 plans pour la
   // seconde image).
   virtual cudaError_t features(cudaStream_t stream, const void* image,
@@ -125,8 +120,7 @@ class GmfssIfnetNative {
  public:
   virtual ~GmfssIfnetNative() = default;
   static std::unique_ptr<GmfssIfnetNative> create(const std::array<RifeNativePiece, 4>& pieces, int height,
-                                                  int width, cudaStream_t stream, std::string& error,
-                                                  bool autotune = true);
+                                                  int width, cudaStream_t stream, std::string& error);
   virtual cudaError_t run(cudaStream_t stream, const void* a, const void* b, const void* time,
                           void* out) const = 0;
 };

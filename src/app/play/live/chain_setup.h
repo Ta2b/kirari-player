@@ -141,7 +141,6 @@ struct ChainEngines {
   WorkSize rife_size;                    // où RIFE mouvement estime (720p pour une sortie 4K), sinon work
   kernels::RifeGeometry geometry;        // de rife_size
   kernels::RifeGeometry image_geometry;  // de work
-  int rife_align = kernels::kRifeAlign;
   int rife_planes = kernels::kRifeInputChannels;
   bool skip_held = false;               // --skip-held (UpscaleSetup::skip_held)
   bool span_reuse = true;               // --no-span-reuse (UpscaleSetup::span_reuse)

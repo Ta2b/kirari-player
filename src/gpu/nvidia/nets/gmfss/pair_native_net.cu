@@ -1,5 +1,5 @@
-// Le FeatureNet et le MetricNet natifs de GMFSS (nets/gmfss/net.h) : chaque réseau planifié et réglé
-// une fois par nets/gmfss/plan.cuh (un banc pour les deux), dans une zone commune. Le FeatureNet lit l'image
+// Le FeatureNet et le MetricNet natifs de GMFSS (nets/gmfss/net.h) : chaque réseau planifié une fois par
+// nets/gmfss/plan.cuh (formes fixes), dans une zone commune. Le FeatureNet lit l'image
 // en plans (In::kImage, pas 2) et ses trois sorties, rangées par pixel, reviennent en plans ; l'entrée du
 // MetricNet passe d'abord par pixel, et sa sortie (2 canaux sur 8) devient la métrique des six mouvements :
 // tanh × 10, puis les réductions du Resize linéaire de la paire (half_pixel : la moitié est la moyenne 2 × 2,
@@ -8,7 +8,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -157,8 +156,6 @@ class Net final : public GmfssPairNativeNet {
     features_.trim();
     metric_.trim();
   }
-  GmfssTuning& tuning() { return tuning_; }
-  const GmfssTuning& tuning() const override { return tuning_; }
   std::int64_t workspace_bytes() const override { return zone_bytes_ + partial_bytes_; }
 
   cudaError_t features(cudaStream_t stream, const void* image, const GmfssPairFeatures& out) const override {
@@ -223,7 +220,6 @@ class Net final : public GmfssPairNativeNet {
   bool tiled_unpack_;
   ConvNet features_;
   ConvNet metric_;
-  GmfssTuning tuning_;
   std::int64_t zone_bytes_ = 0;
   std::int64_t partial_bytes_ = 0;
   Buffer zone_;
@@ -234,27 +230,13 @@ class Net final : public GmfssPairNativeNet {
 
 std::unique_ptr<GmfssPairNativeNet> GmfssPairNativeNet::create(const onnx::GmfssPairNets& nets, int height,
                                                                int width, cudaStream_t stream,
-                                                               std::string& error, bool autotune,
-                                                               std::span<const GmfssConvTuned> known) {
+                                                               std::string& error) {
   if (height < 32 || width < 32 || height % 32 != 0 || width % 32 != 0) {
     error = "taille de la fusion : des multiples de 32 attendus";
     return nullptr;
   }
-  std::optional<gmfss_plan::cn::Bench> bench;
-  if (autotune) {
-    bench.emplace(stream);
-    if (!bench->ready()) {
-      error = "événements CUDA du réglage";
-      return nullptr;
-    }
-  }
   auto net = std::make_unique<Net>(height, width);
-  if (!net->plan(
-          nets,
-          gmfss_plan::Tuner{
-              .bench = bench ? &*bench : nullptr, .stream = stream, .tuning = net->tuning(), .known = known},
-          error))
-    return nullptr;
+  if (!net->plan(nets, gmfss_plan::Tuner{.stream = stream}, error)) return nullptr;
   // Les envois sur stream finis avant qu'une autre voie (la lecture) lance les réseaux.
   if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
     static_cast<void>(cudaGetLastError());

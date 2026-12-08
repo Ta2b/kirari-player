@@ -59,9 +59,9 @@ release_dir() {  # dossier d'une release factice
 release_dir good_rel
 expect 0 "release complète, modules CUDA dans les archives" "" "$R/check-release.sh" v1.0.0 good_rel
 release_dir stale_model_rel
-touch stale_model_rel.stage/kirari-linux-x64/models/rife/rife_v4.26.onnx
+touch stale_model_rel.stage/kirari-linux-x64/models/rife/obsolete.onnx
 tar -C stale_model_rel.stage -czf stale_model_rel/kirari-linux-x64.tar.gz kirari-linux-x64
-expect 1 "release finale : modèle historique interdit" "rife_v4.26.onnx" "$R/check-release.sh" v1.0.0 stale_model_rel
+expect 1 "release finale : modèle historique interdit" "obsolete.onnx" "$R/check-release.sh" v1.0.0 stale_model_rel
 release_dir no_cuda_rel
 rm no_cuda_rel.stage/kirari-linux-x64/kirari_backend_cuda.so
 tar -C no_cuda_rel.stage -czf no_cuda_rel/kirari-linux-x64.tar.gz kirari-linux-x64

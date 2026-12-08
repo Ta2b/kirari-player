@@ -1,5 +1,5 @@
-// Le GridNet natif de GMFSS (nets/gmfss/net.h) : les convolutions planifiées et réglées une fois par
-// nets/gmfss/plan.cuh (formes réglées au banc, poids rangés pour le mma, tenseurs placés dans la zone par
+// Le GridNet natif de GMFSS (nets/gmfss/net.h) : les convolutions planifiées une fois par
+// nets/gmfss/plan.cuh (formes fixes, poids rangés pour le mma, tenseurs placés dans la zone par
 // durée de vie : le résiduel n'est jamais la sortie). Ici, les entrées en plans passent d'abord par pixel
 // dans x0 à x3, et la sortie, 8 canaux par pixel, revient en trois plans bornés. Les morceaux : les trois
 // lignes du GridNet et la queue (onnx::gmfss_grid_pieces).
@@ -7,7 +7,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -142,8 +141,6 @@ class Net final : public GmfssNativeNet {
   void use_join(bool enabled) override { net_.use_join(enabled); }
   bool tail_ready() const override { return net_.tail_ready(); }
   void use_tail(bool enabled) override { net_.use_tail(enabled); }
-  bool folded_tail_ready() const override { return net_.folded_tail_ready(); }
-  void use_folded_tail(bool enabled) override { net_.use_folded_tail(enabled); }
   bool planar_head_ready() const override { return net_.planar_head_ready(); }
   void use_planar_head(bool enabled) override { planar_head_ = enabled; }
   bool planar_ring_ready() const override { return planar_head_ && net_.planar_ring_ready(); }
@@ -151,8 +148,6 @@ class Net final : public GmfssNativeNet {
   void use_planar_ring(bool enabled) override { net_.use_planar_ring(enabled && planar_head_); }
   void use(std::span<const RifeNativePrecision> precisions) override { net_.use(precisions); }
   void trim() override { net_.trim(); }
-  GmfssTuning& tuning() { return tuning_; }
-  const GmfssTuning& tuning() const override { return tuning_; }
   std::int64_t workspace_bytes() const override { return net_.zone_bytes() + net_.partial_bytes(); }
   std::array<void*, 3> feature_inputs() const override {
     void* zone = zone_.as<void>();
@@ -232,7 +227,6 @@ class Net final : public GmfssNativeNet {
   bool features_c8_;
   bool planar_head_ = false;
   gmfss_plan::ConvNet net_;
-  GmfssTuning tuning_;
   int out_ = 0;
   gmfss_plan::cn::Buffer zone_;
   gmfss_plan::cn::Buffer partial_;
@@ -242,27 +236,13 @@ class Net final : public GmfssNativeNet {
 
 std::unique_ptr<GmfssNativeNet> GmfssNativeNet::create(const onnx::GmfssGrid& grid, int height, int width,
                                                        cudaStream_t stream, std::string& error,
-                                                       bool features_c8, bool autotune,
-                                                       std::span<const GmfssConvTuned> known) {
+                                                       bool features_c8) {
   if (height < 32 || width < 32 || height % 32 != 0 || width % 32 != 0) {
     error = "taille de la fusion : des multiples de 32 attendus";
     return nullptr;
   }
-  std::optional<gmfss_plan::cn::Bench> bench;
-  if (autotune) {
-    bench.emplace(stream);
-    if (!bench->ready()) {
-      error = "événements CUDA du réglage";
-      return nullptr;
-    }
-  }
   auto net = std::make_unique<Net>(height, width, features_c8);
-  if (!net->plan(
-          grid,
-          gmfss_plan::Tuner{
-              .bench = bench ? &*bench : nullptr, .stream = stream, .tuning = net->tuning(), .known = known},
-          error))
-    return nullptr;
+  if (!net->plan(grid, gmfss_plan::Tuner{.stream = stream}, error)) return nullptr;
   // Les envois sur stream finis avant qu'une autre voie (la lecture) lance le réseau.
   if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
     static_cast<void>(cudaGetLastError());

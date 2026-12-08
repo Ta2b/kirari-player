@@ -150,7 +150,6 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   backend->gmfss_feature_reuse_ = (init.trials & kTrialGmfssFeatureReuse) != 0;
   backend->gmfss_direct_splats_ = (init.trials & kTrialGmfssDirectSplats) != 0;
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
-  backend->gmfss_folded_tail_ = (init.trials & kDisableGmfssFoldedTail) == 0;
   backend->interpolate_first_ = (init.trials & kTrialInterpolateFirst) != 0;
   backend->tfix_tile48_ = (init.trials & kTrialTfixTile48) != 0;
   backend->tfix_conf_fused_ = (init.trials & kTrialTfixConfFused) != 0;

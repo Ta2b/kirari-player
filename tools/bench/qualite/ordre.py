@@ -35,7 +35,7 @@ import sources  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 SPAN = "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
-RIFE = ("rife_v4.22_lite.onnx", "rife_v4.26.onnx")
+RIFE = ("rife_v4.22_lite.onnx", "rife_v4.25.onnx")
 # Les tenseurs du flot final et du masque (src/app/play/engines/motion_model.cpp, kFlowTensors et kMaskTensor).
 FLOW_TENSORS = ("/Add_7_output_0", "/Add_5_output_0")
 MASK_TENSOR = "/Sigmoid_output_0"
@@ -79,7 +79,7 @@ class Motion:
         self.input = self.sess.get_inputs()[0]
         self.dtype = np.float16 if "float16" in self.input.type else np.float32
         self.planes = self.input.shape[1]
-        self.align = 128 if os.path.basename(path).startswith("rife_v4.25_lite") else modeles.ALIGN
+        self.align = modeles.ALIGN
         self.names = [flow, MASK_TENSOR]
 
     def flow_mask(self, a, b):

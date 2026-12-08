@@ -89,8 +89,7 @@ std::expected<void, Refusal> UpscaleStage::run_motion(float t, const gpu::Tensor
 gpu::Motion UpscaleStage::mid_motion(std::uint32_t index) const {
   const MotionBuffers& mid = mids_[index];
   // RIFE estime à sa taille, dans ses plans remplis ; le warp met le mouvement à l'échelle.
-  const kernels::RifeGeometry g =
-      kernels::rife_geometry(setup_.rife_width, setup_.rife_height, setup_.rife_align);
+  const kernels::RifeGeometry g = kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
   return {.flow = mid.flow->tensor(),
           .mask = mid.mask->tensor(),
           .area = kernels::Window{

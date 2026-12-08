@@ -26,6 +26,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | Vulkan reste en GLSL : les recettes du natif s'y portent ; Slang seulement par un essai borné (à recette égale, +8 à +19 % de temps mesurés sur RTX 4070 Ti), son SPIR-V passé par spirv-opt ; s'il entre, les sources `.slang` sont livrées et compilées à la construction, jamais de SPIR-V déjà compilé. Le match se joue sur le noyau le plus lourd de SPAN avec toutes les recettes du natif ; repères pour en juger (pas un verdict automatique, la décision se reprend sur les résultats) : au plus 2 % plus lent sur trois séries ABBA, la famille Winograd FP16, INT8 et FP8 en au moins 30 % de lignes de moins sans `#define` de variante, slangc épinglé dans la construction Windows. Match joué sur SPAN (Winograd complet, porte fondue, même réglage, spirv-opt) : GLSL 18,25 ms, Slang 18,90 ms (+3,5 %, plus lent à chaque série, même précision) ; GLSL gardé ; un socle sans matrices coopératives | Tatoub, 3 décembre 2026 |
 | Blanc des surfaces en Auto : deux fois le blanc SDR du système | Tatoub, #1143, 3 décembre 2026 |
 | Accueil : liste « Reprendre » (six vidéos, temps restant), lue sans toucher au disque ; un fichier absent se dit au clic, sans être retiré seul ; seuils de reprise inchangés (comme Kodi et Jellyfin) | 3 décembre 2026 |
+| RIFE 4.26 et 4.25 lite retirés du code, des paquets, des bancs et de la CI (hors menu depuis novembre 2026, joignables par `--rife-model` seul) ; un `play.toml` qui les nomme tombe sur 4.25 ou 4.22 lite (`interp_retired.h`). Aucune mesure GPU : retrait de modèles inaccessibles | 8 décembre 2026 |
 | Export : grain AV1 retiré au décodage et remis par libplacebo comme à l'écran ; pas de paramètres de grain portés dans le fichier (SVT-AV1, NVENC, AFGS1) | 3 décembre 2026 |
 
 ## Pistes mesurées et écartées
@@ -60,6 +61,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | HDR adaptatif et sa calibration, méthode HDR à choisir | Le grade anime, sortie qui suit le système |
 | Profils (Ctrl+1 à 9) | `play.toml` garde la dernière chaîne, `user.toml` ne garde que `[keys]` |
 | GMFSS Fortuna base, fusionné, FP8, demi-flot | GMFSS union seul, flot entier |
-| RIFE 4.26 et 4.25 lite dans le menu | Le plus proche (`interp_retired.h`) |
+| RIFE 4.26 et 4.25 lite (menu, puis code, paquets et bancs) | Le plus proche (`interp_retired.h`) |
 | TensorRT : moteurs construits, paquets `trt-*`, empreinte du module, index `engines-nvidia.lock` | Backend CUDA à nos noyaux seuls, livré dans l'archive, verdict contre Vulkan (ADR 0018) ; « tensorrt » de `settings.toml` se relit comme CUDA |
 | Smooth Motion du pilote NVIDIA | Notre interpolation tient le débit ; la couche du pilote vise les jeux. Un ancien `play.toml` se relit |
+| Queue composée du GridNet de GMFSS (`experimental.gmfss_folded_tail`, bit 15 des essais), banc des convolutions natives de GMFSS (`conv_tune.cu`, transposée groupée 192 → 128), essais `KIRARI_AB_GMFSS_FOLDED_TAIL`, `GRID_RING` et `UP192_GROUPED` : rien ne les lançait plus depuis le retrait de la vérification de la queue (commit `2515ba3bb`), le lecteur créant ses réseaux sans banc | Les formes fixes (`nets/gmfss/conv_shape.cu`), seules lancées déjà avant ; l'essai `KIRARI_AB_GMFSS_JOIN_PHASES` et les jonctions restent. Un ancien `play.toml` se relit, la clé ignorée |

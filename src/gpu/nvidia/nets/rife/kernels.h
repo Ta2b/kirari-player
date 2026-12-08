@@ -31,7 +31,7 @@ struct FusedFlowSource {
   const void* y = nullptr;  // FP16
   int height = 0;           // yh
   int width = 0;            // yw
-  int scale = 1;            // facteur du Resize de sortie du bloc (32 à 1, puissance de deux)
+  int scale = 1;            // facteur du Resize de sortie du bloc (8 à 1, puissance de deux)
   int pitch = 0;            // 0 : plans ; sinon canaux par pixel (56 en HWC8)
 };
 

@@ -84,7 +84,8 @@ Bytes tensor(std::string_view name, std::int32_t type, std::int64_t n, const Byt
   return t;
 }
 // TensorProto à plusieurs axes, FP32 en raw_data.
-Bytes tensor_dims(std::string_view name, const std::vector<std::int64_t>& dims, const Bytes& raw) {
+[[maybe_unused]] Bytes tensor_dims(std::string_view name, const std::vector<std::int64_t>& dims,
+                                   const Bytes& raw) {
   Bytes t;
   for (const std::int64_t d : dims) integer(t, 1, static_cast<std::uint64_t>(d));
   integer(t, 2, 1);
@@ -153,13 +154,11 @@ struct Fake {
   // Colles que les noyaux refont et que l'analyse doit contrôler (B04-01) : chacune casse un maillon.
   bool unwarped_encodings =
       false;  // le Concat d'un bloc lit l'encodage tel quel, au lieu de l'encodage warpé
-  bool flow_not_accumulated = false;       // le flot d'un bloc ignore celui des blocs précédents
-  bool blend_without_mask = false;         // la sortie ne passe pas par le masque
-  bool interleaved_order_swapped = false;  // le GridSample warpe Concat(images A et B, encodages) (C04-01)
-  bool antialias = false;                  // les Resize filtrent avant d'échantillonner (opset 18, C04-02)
-  bool grid_ignores_flow = false;          // la grille d'un GridSample ne dépend d'aucun flot
-  bool casts = false;        // Cast FP16 ↔ FP32 autour des Resize (tools/rife/convert_rife_fp16.py)
-  bool interleaved = false;  // la colle de 4.25 lite : Split 4, 9 et Concat de 4 entrées
+  bool flow_not_accumulated = false;  // le flot d'un bloc ignore celui des blocs précédents
+  bool blend_without_mask = false;    // la sortie ne passe pas par le masque
+  bool antialias = false;             // les Resize filtrent avant d'échantillonner (opset 18, C04-02)
+  bool grid_ignores_flow = false;     // la grille d'un GridSample ne dépend d'aucun flot
+  bool casts = false;                 // Cast FP16 ↔ FP32 autour des Resize
 };
 
 // [[maybe_unused]] : rife_native_test.cpp n'en prend que les aides protobuf (GCC refuse sinon une fonction
@@ -193,8 +192,6 @@ struct Fake {
        int64s(f.wrong_split_sizes ? std::initializer_list<std::int64_t>{4, 2, 7}
                                   : std::initializer_list<std::int64_t>{4, 1, 8}),
        3);
-  init("onnx::Split_c", 7, int64s({4, 9}), 2);
-  inits.push_back(tensor_dims("w28", {1, 28, 1, 1}, Bytes(28 * 4)));
   // Le tenseur passé par un Cast quand f.casts : son nom après le Cast.
   const auto cast = [&](const std::string& in, std::string_view tail) {
     if (!f.casts) return in;
@@ -202,16 +199,7 @@ struct Fake {
     return in + "/" + std::string(tail);
   };
   // Ce que les GridSample warpent : l'image et l'encodage, tous deux issus de l'entrée.
-  if (f.interleaved) {  // 4.25 lite : le lot de 2 images remis dans les canaux, puis l'encodage, sur l'axe 1
-    add(node("/Reshape_src", "Reshape", {"/Split_output_0", "w"}, {"/Reshape_src_output_0"}));
-    add(node("/Concat_src", "Concat",
-             f.interleaved_order_swapped
-                 ? std::vector<std::string>{"/Split_output_0", "/Reshape_1_output_0"}
-                 : std::vector<std::string>{"/Reshape_src_output_0", "/Reshape_1_output_0"},
-             {"/src"}, {{.name = "axis", .num = 1}}));
-  } else {
-    add(node("/Concat_src", "Concat", {"/Split_output_0", "/Reshape_1_output_0"}, {"/src"}));
-  }
+  add(node("/Concat_src", "Concat", {"/Split_output_0", "/Reshape_1_output_0"}, {"/src"}));
   std::string accumulated;  // le flot accumulé après le bloc précédent
   for (int b = 0; b < blocks; ++b) {
     const int d = f.reduce[static_cast<std::size_t>(b)];
@@ -232,25 +220,17 @@ struct Fake {
       }
       // Les images et les encodages warpés par le GridSample du bloc précédent.
       const std::string warped = cast(std::format("/GridSample_{}_output_0", b - 1), "cast16");
-      std::vector<std::string> concat;
-      if (f.interleaved) {  // 4.25 lite : un seul tenseur, image puis encodage de chaque image
-        add(node(std::format("/Reshape_w{}", b), "Reshape", {warped, "w"},
-                 {std::format("/Reshape_w{}_output_0", b)}));
-        concat = {std::format("/Reshape_w{}_output_0", b), "/Split_output_1", previous + "Split_output_1",
-                  flow};
-      } else {
-        add(node(std::format("/Reshape_a_{}", b), "Reshape", {warped, "w"},
-                 {std::format("/Reshape_a_{}_output_0", b)}));
-        add(node(std::format("/Reshape_b_{}", b), "Reshape",
-                 {f.unwarped_encodings ? "/Reshape_1_output_0" : warped, "w"},
-                 {std::format("/Reshape_b_{}_output_0", b)}));
-        concat = {std::format("/Reshape_a_{}_output_0", b),
-                  std::format("/Reshape_b_{}_output_0", b),
-                  "/Split_output_1",
-                  previous + "Split_output_1",
-                  previous + "Split_output_2",
-                  flow};
-      }
+      add(node(std::format("/Reshape_a_{}", b), "Reshape", {warped, "w"},
+               {std::format("/Reshape_a_{}_output_0", b)}));
+      add(node(std::format("/Reshape_b_{}", b), "Reshape",
+               {f.unwarped_encodings ? "/Reshape_1_output_0" : warped, "w"},
+               {std::format("/Reshape_b_{}_output_0", b)}));
+      const std::vector<std::string> concat{std::format("/Reshape_a_{}_output_0", b),
+                                            std::format("/Reshape_b_{}_output_0", b),
+                                            "/Split_output_1",
+                                            previous + "Split_output_1",
+                                            previous + "Split_output_2",
+                                            flow};
       add(node(std::format("/Concat_{}", b + 1), "Concat", concat,
                {std::format("/Concat_{}_output_0", b + 1)}));
       entry = std::format("/Concat_{}_output_0", b + 1);
@@ -265,8 +245,7 @@ struct Fake {
                {p + "Resize_output_0"}, linear));
       conv_in = cast(p + "Resize_output_0", "cast16");
     }
-    add(node(p + "conv0/conv0.0/conv0.0.0/Conv", "Conv", {conv_in, f.interleaved ? "w28" : "w", "w"},
-             {p + "conv_out"}));
+    add(node(p + "conv0/conv0.0/conv0.0.0/Conv", "Conv", {conv_in, "w", "w"}, {p + "conv_out"}));
     add(node(p + "lastconv/lastconv.0/ConvTranspose", "ConvTranspose", {p + "conv_out", "w"},
              {p + "lastconv/lastconv.0/ConvTranspose_output_0"}));
     add(node(p + "lastconv/lastconv.1/DepthToSpace", "DepthToSpace",
@@ -281,13 +260,8 @@ struct Fake {
                {p + "Resize_1_output_0"}, linear));
       split_in = cast(p + "Resize_1_output_0", "cast16");
     }
-    if (f.interleaved && b + 1 < blocks) {
-      add(node(p + "Split", "Split", {split_in, "onnx::Split_c"},
-               {p + "Split_output_0", p + "Split_output_1"}));
-    } else {
-      add(node(p + "Split", "Split", {split_in, "onnx::Split_b"},
-               {p + "Split_output_0", p + "Split_output_1", p + "Split_output_2"}));
-    }
+    add(node(p + "Split", "Split", {split_in, "onnx::Split_b"},
+             {p + "Split_output_0", p + "Split_output_1", p + "Split_output_2"}));
     std::string delta = p + "Split_output_0";  // le flot que ce bloc ajoute (fd_b)
     if (d > 1) {
       constant(p + "Constant_2_output_0", 10, half(d), 1);

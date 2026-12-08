@@ -20,7 +20,6 @@ class Index {
     for (const OnnxFullNode& node : graph.nodes) {
       by_name_.emplace(node.name, &node);
       for (const std::string& output : node.outputs) producer_.emplace(output, &node);
-      for (const std::string& input : node.inputs) ++readers_[input];
     }
   }
   // Le nœud de ce nom, s'il fait cet opérateur quand il est donné.
@@ -43,11 +42,6 @@ class Index {
   }
   // Le producteur du tenseur, Cast passés.
   const OnnxFullNode* source(const std::string& tensor) const { return producer(uncast(tensor)); }
-  // Nombre de nœuds qui lisent le tenseur.
-  int readers(const std::string& tensor) const {
-    const auto found = readers_.find(tensor);
-    return found != readers_.end() ? found->second : 0;
-  }
   // Le tenseur et tout ce dont il dépend, de proche en proche jusqu'aux entrées du graphe.
   std::set<std::string, std::less<>> ancestors(const std::string& tensor) const {
     std::set<std::string, std::less<>> seen;
@@ -75,7 +69,6 @@ class Index {
   const OnnxGraph& graph_;
   std::map<std::string, const OnnxFullNode*, std::less<>> by_name_;
   std::map<std::string, const OnnxFullNode*, std::less<>> producer_;
-  std::map<std::string, int, std::less<>> readers_;
 };
 
 inline bool text_is(const OnnxFullNode& node, std::string_view attribute, std::string_view value) {

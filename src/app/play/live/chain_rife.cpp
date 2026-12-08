@@ -26,9 +26,9 @@ std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<Chain
 // --- RIFE des paires calmes (essai) ---
 
 // P6.17, essai (--rife-calm-model) : le fusionné en mouvement d'un RIFE plus léger, à la forme de
-// rife_motion, pour la passe du milieu des paires calmes. Facultatif : un modèle aux autres plans ou à un
-// autre remplissage, une construction refusée le laissent de côté, la raison au journal (essai : un refus
-// n'arrête pas la lecture). C08-12 : un refus de construction est retenu pour la séance (inner_key), la
+// rife_motion, pour la passe du milieu des paires calmes. Facultatif : un modèle aux autres plans, une
+// construction refusée le laissent de côté, la raison au journal (essai : un refus n'arrête pas la lecture).
+// C08-12 : un refus de construction est retenu pour la séance (inner_key), la
 // réouverture suivante ne la refait pas. Faux : la fenêtre fermée pendant la construction.
 std::expected<bool, StageFailure> load_calm_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                                  InnerFallbacks& inner, const std::string& library,
@@ -37,8 +37,8 @@ std::expected<bool, StageFailure> load_calm_rife(Player& p, const gpu::BackendIn
   const auto log = log_channel("app");
   const std::filesystem::path& calm = *p.options.rife_calm_model;
   auto planes = rife_input_planes(calm);
-  if (!planes || *planes != c.rife_planes || rife_padding_multiple(calm) != c.rife_align) {
-    log->warn("RIFE des paires calmes ignoré : {} n'a pas les plans ni le remplissage du RIFE principal",
+  if (!planes || *planes != c.rife_planes) {
+    log->warn("RIFE des paires calmes ignoré : {} n'a pas les plans du RIFE principal",
               core::to_utf8(calm.filename()));
     return true;
   }
@@ -176,9 +176,8 @@ std::expected<bool, StageFailure> load_rife(Player& p, const gpu::BackendInit& i
                                             const std::string& library) {
   const bool use_rife =
       settings.rife_factor >= 2 && c.rife_model && !c.use_drba() && c.gmfss_use != GmfssUse::Only;
-  c.rife_align = use_rife ? rife_padding_multiple(*c.rife_model) : kernels::kRifeAlign;
-  c.geometry = kernels::rife_geometry(c.rife_size.width, c.rife_size.height, c.rife_align);
-  c.image_geometry = kernels::rife_geometry(c.work.width, c.work.height, c.rife_align);
+  c.geometry = kernels::rife_geometry(c.rife_size.width, c.rife_size.height);
+  c.image_geometry = kernels::rife_geometry(c.work.width, c.work.height);
   if (use_rife) {
     auto planes = rife_input_planes(*c.rife_model);
     if (!planes) return stage_refused(std::move(planes.error()), ChainStage::Motion);
