@@ -22,6 +22,7 @@
 
 #include "app/play/screen/placebo_imgui.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
@@ -38,7 +39,7 @@ namespace {
 // Une tâche du panneau (l'optimisation) fait avancer sa barre : une image tous les 100 ms, même en pause.
 constexpr std::int64_t kBusyFrameUs = 100'000;
 
-// Thème sombre et sobre, accent bleu clair (celui de la barre de progression).
+// Thème sombre, contrasté et saturé : la palette de theme.h.
 void apply_theme(ImGuiStyle& style) {
   ImGui::StyleColorsDark(&style);
   style.WindowRounding = 12.0F;
@@ -58,31 +59,49 @@ void apply_theme(ImGuiStyle& style) {
   style.ItemSpacing = {10.0F, 8.0F};
   style.ItemInnerSpacing = {8.0F, 6.0F};
   const ImVec4 accent = theme::accent();
+  const ImVec4 deep = theme::accent_deep();
   const auto with = [](ImVec4 c, float a) { return ImVec4(c.x, c.y, c.z, a); };
+  // Des fonds opaques en paliers (theme.h) ; l'accent plein, pas un voile, sur ce qui est choisi.
   ImVec4* colors = style.Colors;
   colors[ImGuiCol_Text] = theme::kText;
   colors[ImGuiCol_TextDisabled] = theme::kTextDisabled;
   colors[ImGuiCol_WindowBg] = theme::kWindow;
+  colors[ImGuiCol_ChildBg] = with(theme::kWindow, 0.0F);
   colors[ImGuiCol_PopupBg] = theme::kPopup;
-  colors[ImGuiCol_Border] = {1.0F, 1.0F, 1.0F, 0.08F};
-  colors[ImGuiCol_FrameBg] = {1.0F, 1.0F, 1.0F, 0.07F};
-  colors[ImGuiCol_FrameBgHovered] = {1.0F, 1.0F, 1.0F, 0.12F};
-  colors[ImGuiCol_FrameBgActive] = {1.0F, 1.0F, 1.0F, 0.16F};
-  colors[ImGuiCol_Button] = {1.0F, 1.0F, 1.0F, 0.08F};
-  colors[ImGuiCol_ButtonHovered] = {1.0F, 1.0F, 1.0F, 0.15F};
-  colors[ImGuiCol_ButtonActive] = with(accent, 0.6F);
-  colors[ImGuiCol_Header] = with(accent, 0.28F);
-  colors[ImGuiCol_HeaderHovered] = with(accent, 0.42F);
-  colors[ImGuiCol_HeaderActive] = with(accent, 0.6F);
+  colors[ImGuiCol_Border] = theme::kLine;
+  colors[ImGuiCol_FrameBg] = theme::kRaised;
+  colors[ImGuiCol_FrameBgHovered] = theme::mix(theme::kRaisedHover, accent, 0.14F);
+  colors[ImGuiCol_FrameBgActive] = theme::kRaisedActive;
+  colors[ImGuiCol_Button] = theme::kRaised;
+  colors[ImGuiCol_ButtonHovered] = theme::mix(theme::kRaisedHover, accent, 0.14F);
+  colors[ImGuiCol_ButtonActive] = deep;
+  colors[ImGuiCol_Header] = deep;
+  colors[ImGuiCol_HeaderHovered] = theme::mix(deep, accent, 0.25F);
+  colors[ImGuiCol_HeaderActive] = theme::mix(deep, accent, 0.45F);
   colors[ImGuiCol_CheckMark] = accent;
   colors[ImGuiCol_SliderGrab] = accent;
   colors[ImGuiCol_SliderGrabActive] = theme::accent_active();
-  colors[ImGuiCol_Separator] = {1.0F, 1.0F, 1.0F, 0.1F};
-  colors[ImGuiCol_Tab] = {1.0F, 1.0F, 1.0F, 0.06F};
-  colors[ImGuiCol_TabHovered] = with(accent, 0.42F);
-  colors[ImGuiCol_TabSelected] = with(accent, 0.32F);
+  colors[ImGuiCol_Separator] = theme::kLine;
+  colors[ImGuiCol_SeparatorHovered] = accent;
+  colors[ImGuiCol_SeparatorActive] = theme::accent_active();
+  colors[ImGuiCol_Tab] = theme::kRaised;
+  colors[ImGuiCol_TabHovered] = theme::mix(deep, accent, 0.25F);
+  colors[ImGuiCol_TabSelected] = deep;
+  colors[ImGuiCol_TabSelectedOverline] = with(accent, 0.0F);  // le trait sous l'onglet le remplace
+  colors[ImGuiCol_TabDimmed] = theme::kRaised;
+  colors[ImGuiCol_TabDimmedSelected] = deep;
   colors[ImGuiCol_TitleBg] = colors[ImGuiCol_WindowBg];
   colors[ImGuiCol_TitleBgActive] = colors[ImGuiCol_WindowBg];
+  colors[ImGuiCol_ScrollbarBg] = with(theme::kWindow, 0.0F);
+  colors[ImGuiCol_ScrollbarGrab] = theme::kRaisedHover;
+  colors[ImGuiCol_ScrollbarGrabHovered] = theme::kRaisedActive;
+  colors[ImGuiCol_ScrollbarGrabActive] = deep;
+  colors[ImGuiCol_ResizeGrip] = with(accent, 0.25F);
+  colors[ImGuiCol_ResizeGripHovered] = with(accent, 0.6F);
+  colors[ImGuiCol_ResizeGripActive] = accent;
+  colors[ImGuiCol_TextSelectedBg] = with(deep, 0.85F);
+  colors[ImGuiCol_NavCursor] = accent;
+  mark_hover_colors(style);
 }
 
 // La taille ou l'accent changé : le style ImGui est à refaire (apply_scale).
@@ -188,6 +207,7 @@ std::vector<FontFile> FontSearch::take() {
 
 PlayerUi::PlayerUi(SDL_Window* window, std::string title) : window_(window) {
   look_.title = std::move(title);
+  set_window_icon(window);
 }
 
 PlayerUi::~PlayerUi() {
@@ -258,6 +278,7 @@ bool PlayerUi::over_ui() const {
 
 void PlayerUi::begin_frame(std::int64_t now_us) {
   set_reduced_motion(running_.reduce_motion);
+  begin_motion_frame();
   ImGuiIO& io = ImGui::GetIO();
   int width = 0;
   int height = 0;
@@ -505,7 +526,11 @@ std::string themes_note(std::span<const ChapterMark> chapters, std::int64_t dura
 
 bool PlayerUi::redraw_asked(std::int64_t now_us) const {
   const bool tooltip_due = hover_waiting_ && now_us - last_input_us_ < kTooltipWindowUs;
-  return input_pending_ || settle_ > 0 || tooltip_due || pending_pause_us_ != 0 || panel_.animating();
+  // Le panneau tout juste effacé : une image sans lui, sinon sa dernière image du fondu reste à l'écran en
+  // pause.
+  const bool panel_gone = panel_drawn_ && !panel_.wants_draw();
+  return input_pending_ || settle_ > 0 || tooltip_due || pending_pause_us_ != 0 || panel_.animating() ||
+         panel_gone;
 }
 
 UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions) {
@@ -553,11 +578,13 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   shown.chain_note = choices_.stage_note;
   bool drawn = draw_controls(controls_, shown, look_, now_us, actions);
   if (card_due) drawn = draw_series_card(now_us) || drawn;
-  if (panel_.wants_draw()) {
+  panel_drawn_ = panel_.wants_draw();
+  if (panel_drawn_) {
     draw_panel_over_video(now_us, view, actions);
     drawn = true;
   }
   hover_waiting_ = ImGui::IsAnyItemHovered();
+  spread_hover_ink(now_us);
   ImGui::Render();
   ++serial_;
   controls_.framed(now_us, view, drawn);
@@ -614,6 +641,7 @@ const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& 
     if (result.reopen) actions->emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
     if (result.restart) actions->emplace_back(RestartPlayer{.settings = *result.restart});
   }
+  spread_hover_ink(now_us);
   ImGui::Render();
   follow_text_input();  // un champ du menu ouvert pendant la préparation reçoit les lettres, pas les
                         // raccourcis
@@ -628,6 +656,7 @@ const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
   begin_frame(now_us);
   clicks_.clear();
   draw_first_run(view, look_.scale);
+  spread_hover_ink(now_us);
   ImGui::Render();
   draw_ = nullptr;
   controls_.framed(now_us, ControlsView{}, false);
@@ -654,6 +683,7 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
     if (result.reopen) actions.emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
     if (result.restart) actions.emplace_back(RestartPlayer{.settings = *result.restart});
   }
+  spread_hover_ink(now_us);
   ImGui::Render();
   follow_text_input();
   draw_ = nullptr;  // la barre de lecture se recompose à son premier tour
@@ -691,6 +721,7 @@ void PlayerUi::preparing(const PlaySettings& settings) {
   if (rescale) apply_scale();
   choices_.opened.reset();
   choices_.rife_loaded = false;
+  choices_.no_video = false;  // une vidéo se prépare : ce qui la recharge attend « Appliquer »
 }
 
 void PlayerUi::set_running(const PlaySettings& running) {
