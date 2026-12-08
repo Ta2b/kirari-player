@@ -168,10 +168,19 @@ struct GradeParams {
   double skin_n = 0.0;
   double skin_h0 = 0.0, skin_h1 = 0.0, skin_h2 = 0.0;
   double skin_s0 = 0.0, skin_s1 = 0.0, skin_s2 = 0.0;
-  // 1 : vue de contrôle des lumières et lueurs (--effect-mask-view, 3-anime.hook).
+  // 1 : vue de contrôle des lumières, lueurs et étincelles (--effect-mask-view, 3-anime.hook) ; 2 : la carte
+  // nue, de 0 à 1 par canal, que la dernière passe laisse telle quelle (--effect-mask-raw, banc des éclats).
   double fx_view = 0.0;
   // 1 : une lueur vue dans l'image (un bloc qui domine nettement sa zone) monte comme un effet sûr.
   double fx_glow = 0.0;
+  // Essais de détection des émetteurs (docs/hdr-anime.md, « Essais de détection »), éteints par défaut :
+  // 1 : « cœur + lueur », une lumière aux bords francs garde au plus 40 % de sa part (--effect-halo) ;
+  double fx_halo = 0.0;
+  // 1 : une étincelle ne compte qu'avec une lumière voisine ou trois pics autour (--effect-spark-context) ;
+  double fx_spark_ctx = 0.0;
+  // 1 : plafond par plan, la montée s'efface quand plus de 12 % de l'image passe pour une lumière
+  // (--effect-cap).
+  double fx_cap = 0.0;
   friend bool operator==(const GradeParams&, const GradeParams&) = default;
 };
 

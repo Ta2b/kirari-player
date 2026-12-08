@@ -146,8 +146,18 @@ struct PlayOptions {
   // Éclats HDR : les lueurs vues dans l'image montent comme un effet sûr (GradeParams::fx_glow), à l'écran et
   // à l'export ; --no-effect-highlights les coupe.
   bool effect_highlights = true;
-  // --effect-mask-view (essai) : le grade montre les lumières en rouge et lueurs locales en vert.
+  // --effect-mask-view (outil) : le grade montre les lumières en rouge, les lueurs locales en vert et les
+  // étincelles en bleu ; --effect-mask-raw : la carte nue, de 0 à 1 par canal (le banc des éclats,
+  // tools/bench/eclats_banc.py).
   bool effect_mask_view = false;
+  bool effect_mask_raw = false;
+  // Essais de détection des émetteurs (docs/hdr-anime.md, « Essais de détection »), éteints par défaut :
+  // --effect-halo, une lumière aux bords francs (surface blanche cernée) garde au plus 40 % de sa part ;
+  // --effect-spark-context, une étincelle sans lumière voisine ni autres pics ne compte pas ;
+  // --effect-cap, la montée s'efface quand une grande part de l'image passe pour une lumière.
+  bool effect_halo = false;
+  bool effect_spark_context = false;
+  bool effect_cap = false;
   // La pré-analyse des plans décodée par NVDEC en 256 × 144 (8.8), repli logiciel, par défaut ;
   // --no-probe-nvdec : décodage logiciel.
   bool probe_nvdec = true;

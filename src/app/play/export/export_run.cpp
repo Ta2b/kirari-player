@@ -212,7 +212,8 @@ ExportGraded graded_export(const Player& p, const ExportJob& job, const ColorInf
 // La conversion par libplacebo vers l'encodeur ouvert, avec le grade de l'export.
 // La lecture du fichier pour l'export, sans son ni sous-titres. Le grain AV1 est retiré au décodage quand
 // libplacebo rend l'export (sans sink) : il le remet comme l'écran (FrameExportSetup::grain_percent).
-// L'écriture directe par l'étage gpu (export_sink.h) n'a pas de libplacebo : le décodeur y garde le grain.
+// L'écriture directe par l'étage gpu (export_sink.h) n'a pas de libplacebo : elle n'écrit qu'une source sans
+// grain à remettre (AV1 avec le réglage Grain à 0, ou un autre codec), où le décodeur ne retire rien.
 PipelineConfig export_pipeline(const Player& p, const ChainEngines& c, bool sink) {
   media::DecoderOptions decoder =
       decoder_options(c.backend_name, p.screen.device(), p.screen.shared_devices(), c.held_extras());
@@ -235,14 +236,21 @@ FrameExportSetup frame_setup(exporter::ExportWriter& writer, ExportSize size, co
                           .grain_percent = grain};
 }
 
+// Une source AV1 dont le grain doit revenir (réglage Grain au-dessus de 0) passe par libplacebo, qui le
+// remet.
+bool av1_grain_to_restore(const media::TrackInfo& video, int grain) {
+  return video.codec == "av1" && grain > 0;
+}
+
 // Sous CUDA avec NVENC à la taille de la chaîne, l'étage gpu écrit les images de l'encodeur
 // lui-même (export_sink.h) ; sinon le ring, rendu par libplacebo (placebo_export.h).
 std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool yuv_targets, ExportSize size,
                                             ExportSize chain_size, const ExportDepth& depth,
-                                            const ExportGraded& graded) {
+                                            const ExportGraded& graded, bool av1_grain) {
   const auto log = log_channel("app");
-  if (const auto blocker = sink_blocker(yuv_targets, writer.cuda_frames() != nullptr, writer.layout(),
-                                        writer.color().matrix, size, chain_size, graded.params.has_value())) {
+  if (const auto blocker =
+          sink_blocker(yuv_targets, writer.cuda_frames() != nullptr, writer.layout(), writer.color().matrix,
+                       size, chain_size, graded.params.has_value(), av1_grain)) {
     if (yuv_targets) log->info("export : rendu par libplacebo, {}", *blocker);
   } else if (auto made = ExportSink::open(sink_setup(pool_frames(writer.cuda_frames()), size, writer.layout(),
                                                      writer.color(), depth.ring_slots))) {
@@ -341,8 +349,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
       .caller_frames = depth.buffers,
       .constant_rate = job.constant_rate});
   if (!writer) return stopped(writer.error());
-  auto sink =
-      try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth, graded);
+  auto sink = try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth,
+                              graded, av1_grain_to_restore(video, settings.grain));
   if (!sink) {
     auto opened =
         FrameExport::open(p.screen, frame_setup(**writer, size, depth, graded, rate, settings.grain));

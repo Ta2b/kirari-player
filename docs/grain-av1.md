@@ -14,7 +14,7 @@ L'écran remet ensuite le grain voulu par l'encodeur, à sa taille d'origine.
   couleur, moyenne déplacée de moins de 0,2 niveau.
 - Export : rendu par libplacebo, il retire le grain au décodage et le remet comme l'écran, au même réglage
   (`FrameExportSetup::grain_percent`). L'écriture directe par l'étage gpu (`export_sink.h`, sans libplacebo)
-  garde le grain du décodeur. Écartés : les paramètres de grain portés dans le fichier exporté (table de
+  ne prend pas une source AV1 quand le réglage Grain dépasse 0 : le rendu par libplacebo la remplace. Écartés : les paramètres de grain portés dans le fichier exporté (table de
   SVT-AV1, passage NVENC, AFGS1 en métadonnées T.35), que peu de lecteurs appliquent et qui décrivent un grain
   à la taille de la source, pas de l'image agrandie.
 - Reste : le coût GPU, à chronométrer ; l'export grainé vérifié sur la carte NVIDIA.

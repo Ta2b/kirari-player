@@ -268,7 +268,28 @@
 0.5
 
 //!PARAM fx_view
-//!DESC 1 = vue des lumieres et lueurs (--effect-mask-view) : lumieres en rouge, lueurs en vert
+//!DESC 1 = vue des lumieres, lueurs et etincelles (--effect-mask-view) ; 2 = la carte nue (--effect-mask-raw)
+//!TYPE float
+//!MINIMUM 0.0
+//!MAXIMUM 2.0
+0.0
+
+//!PARAM fx_halo
+//!DESC Essai : 1 = une lumiere aux bords francs garde au plus 40 % de sa part, une lueur a couronne douce tout (--effect-halo)
+//!TYPE float
+//!MINIMUM 0.0
+//!MAXIMUM 1.0
+0.0
+
+//!PARAM fx_spark_ctx
+//!DESC Essai : 1 = une etincelle ne compte qu'avec une lumiere voisine ou trois pics autour (--effect-spark-context)
+//!TYPE float
+//!MINIMUM 0.0
+//!MAXIMUM 1.0
+0.0
+
+//!PARAM fx_cap
+//!DESC Essai : 1 = quand plus de 12 % de l'image passe pour une lumiere, la montee s'efface (--effect-cap)
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0
