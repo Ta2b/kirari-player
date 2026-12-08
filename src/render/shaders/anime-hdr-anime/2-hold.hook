@@ -19,6 +19,9 @@
 // ou entre images interpolees, ne clignote plus ; il faut qu'elle baisse nettement pour s'eteindre. La sortie
 // est la memoire h (0 a 1) que la passe anime applique a ses portes. Un bloc dont le niveau saute de plus de
 // 0,12 en PQ (une coupe, un objet qui passe) repart sans memoire, comme la carte de zone.
+// La memoire garde, elle ne fait jamais monter : la part gardee ne depasse pas celle de l'image d'avant. Avec
+// les portes baissees seules, un bloc fixe a mi-porte montait d'image en image (150 nits : +30 % en 30 images,
+// lavapipe), et une peau ou un blanc stables finissaient en eclat que la capture, sans memoire, ne montrait pas.
 float hold_iso(float d, float h) {
     return smoothstep(0.05 - 0.03 * h, 0.25 - 0.08 * h, d);
 }
@@ -42,7 +45,9 @@ void hook() {
         // Le niveau garde vaut le niveau + 1 : 0, jamais ecrit.
         vec2 kept = hold[idx];
         if (kept.y > 0.5 && abs(kept.y - 1.0 - local) <= 0.12) h = kept.x;
-        hold[idx] = vec2(hold_iso(local - area, h) * hold_gate(local, h), local + 1.0);
+        float seen = hold_iso(local - area, 0.0) * hold_gate(local, 0.0);
+        float kept_part = min(hold_iso(local - area, h) * hold_gate(local, h), h);
+        hold[idx] = vec2(max(seen, kept_part), local + 1.0);
     }
     imageStore(out_image, p, vec4(h, 0.0, 0.0, 1.0));
 }
