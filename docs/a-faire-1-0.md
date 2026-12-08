@@ -92,5 +92,9 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
 - **Décisions d'audit qui attendent Tatoub** : la netteté avant linéarisation en HDR (Q7, à l'œil aux mêmes PTS)
   et les essais du registre qui échoient le 22 et le 31 décembre (Q8 : séance ABBA groupée sur la 4070 Ti, sinon
   suppression à la date).
+- **Code mort retiré (décembre)** : la queue composée de GMFSS, son banc des convolutions et ses essais inertes
+  (`kBackendAbi` 75), puis RIFE 4.26 et 4.25 lite (un ancien `play.toml` retombe sur 4.25 et 4.22 lite). Reste
+  à juger, même nature : la tête planaire, l'anneau planaire et les jonctions de GMFSS (`JOIN_PHASES`), que plus
+  rien n'appelle depuis le plan fixe.
 - **Recette** : les scénarios qui demandent un vrai GPU, un écran HDR ou VRR se jouent sur les machines de Tatoub
   à la fin ; la CI joue les cas `[e2e]` sous lavapipe.
