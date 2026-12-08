@@ -3,6 +3,7 @@
 
 #include <utility>
 
+#include "app/play/system/background_thread.h"
 #include "core/thread_role.h"
 #include "media/png_writer.h"
 
@@ -18,7 +19,8 @@ bool ScreenshotSaver::save(ScreenCapture capture, std::filesystem::path file) {
     if (queue_.size() + (writing_ ? 1 : 0) >= kPending) return false;
     queue_.push_back(Job{.capture = std::move(capture), .file = std::move(file)});
   }
-  if (!thread_.joinable()) thread_ = std::jthread([this](const std::stop_token& stop) { run(stop); });
+  if (!thread_.joinable())
+    thread_ = background_thread("captures", [this](const std::stop_token& stop) { run(stop); });
   wake_.notify_one();
   return true;
 }

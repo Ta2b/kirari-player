@@ -21,6 +21,28 @@ TEST_CASE("langue du système : KDE Plasma la range dans plasma-localerc, sinon 
   CHECK(kde_locales("", "").empty());
 }
 
+TEST_CASE("mouvement réduit du bureau : KDE et GTK", "[app][language]") {
+  using kirari::app::play::reduced_motion_in;
+  CHECK(reduced_motion_in("[KDE]\nAnimationDurationFactor=0\n", ""));
+  CHECK_FALSE(reduced_motion_in("[KDE]\nAnimationDurationFactor=0.5\n", ""));
+  CHECK(reduced_motion_in("", "[Settings]\ngtk-enable-animations=false\n"));
+  CHECK_FALSE(reduced_motion_in("", "[Settings]\ngtk-enable-animations=true\n"));
+  CHECK_FALSE(reduced_motion_in("", ""));
+}
+
+TEST_CASE("langue du système : l'ordre de gettext, LANGUAGE avant LANG", "[app][language]") {
+  using kirari::app::play::gettext_locales;
+  // Plasma réglé en formats en_US et langue fr : LANGUAGE l'emporte.
+  CHECK(gettext_locales("fr:en_US", "", "", "en_US.UTF-8") ==
+        std::vector<std::string>{"fr", "en_US", "en_US.UTF-8"});
+  // LC_ALL passe devant LC_MESSAGES et LANG.
+  CHECK(gettext_locales("", "de_DE.UTF-8", "it_IT", "en_US") == std::vector<std::string>{"de_DE.UTF-8"});
+  CHECK(gettext_locales("", "", "it_IT", "en_US") == std::vector<std::string>{"it_IT"});
+  // Sous la locale C, gettext ignore LANGUAGE.
+  CHECK(gettext_locales("fr", "", "", "C") == std::vector<std::string>{"C"});
+  CHECK(gettext_locales("fr", "", "", "").empty());
+}
+
 TEST_CASE("langue du système : la première que les menus proposent, l'anglais sinon", "[app][language]") {
   using kirari::app::play::pick_menu_language;
   CHECK(pick_menu_language(std::vector<std::string>{"fr_FR.UTF-8"}) == "fre");

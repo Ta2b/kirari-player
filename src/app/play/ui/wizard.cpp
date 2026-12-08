@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "app/play/i18n/system_language.h"
 #include "app/play/session/tracks.h"
 #include "chain/plan/auto_config.h"
 
@@ -36,6 +37,7 @@ Wizard begin_wizard(const WizardFacts& facts, int last_step_seen) {
   Wizard wizard;
   wizard.steps = wizard_steps(facts);
   wizard.hdr_display = facts.hdr_display;
+  wizard.reduce_motion = system_reduced_motion();  // le bureau d'abord ; play.toml, s'il existe, l'emporte
   // Le suivant du dernier écran vu : le premier écran de cette machine dont le rang dépasse last_step_seen.
   // Le banc ne se reprend pas en route : un assistant fermé pendant le banc revient aux goûts.
   for (std::size_t i = 0; i < wizard.steps.size(); ++i) {

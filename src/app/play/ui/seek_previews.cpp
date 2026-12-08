@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "app/play/system/background_thread.h"
 #include "core/log.h"
 
 namespace kirari::app::play {
@@ -104,7 +105,8 @@ std::optional<PreviewTile> SeekPreviews::tile(std::int64_t at_us) {
         }
     }
   }
-  if (!thread_.joinable()) thread_ = std::jthread([this](const std::stop_token& stop) { run(stop); });
+  if (!thread_.joinable())
+    thread_ = background_thread("vignettes", [this](const std::stop_token& stop) { run(stop); });
   wake_.notify_one();
   if (!found) return std::nullopt;
   return texture_.show(found);

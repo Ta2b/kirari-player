@@ -323,7 +323,19 @@ bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b) {
 
 bool display_moves_chain(Preset preset, const DisplayMove& move) {
   if (preset == Preset::Custom) return false;
-  if (move.opened_height > 0 && move.now_height > 0 && move.opened_height != move.now_height) return true;
+  // C1-03 : un autre écran ne rouvre que si la hauteur de travail du niveau change. Sans l'exploration ni la
+  // forme de l'image, la comparaison reste prudente : elle peut rouvrir pour rien, jamais manquer un
+  // changement, la hauteur du niveau croissant avec celle de l'écran.
+  if (move.opened_height > 0 && move.now_height > 0 && move.opened_height != move.now_height) {
+    const std::optional<Tier> level = chain_level(preset, move.level);
+    if (!level) return false;
+    const auto work = [&](int display_height) {
+      const int height = level_work_height(*level, display_height);
+      return move.source_height > 0 ? std::min(height, std::max(move.source_height, kWorkHeights.front()))
+                                    : height;
+    };
+    if (work(move.opened_height) != work(move.now_height)) return true;
+  }
   if (move.opened_hz <= 0.0 || move.now_hz <= 0.0 || move.source_fps <= 0.0) return false;
   return wanted_factor(move.opened_hz, move.source_fps) != wanted_factor(move.now_hz, move.source_fps);
 }

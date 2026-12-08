@@ -9,6 +9,7 @@
 #include <iterator>
 
 #include "core/utf8_path.h"
+#include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/nets/tfix/fused_engine.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "onnx/sha256.h"
@@ -52,7 +53,12 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
                                         std::format("TemporalFix fusionné {}/{} : {}", i + 1, count, stage));
                       },
                   .stop = progress.stop};
-    auto built = build(piece, ShapeSet{.min = input, .opt = input, .max = input}, part);
+    auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
+    if (!request) return std::unexpected(std::move(request.error()));
+    // Porte stricte quel que soit le réglage « Vitesse avant précision », comme RIFE et DRBA : TemporalFix
+    // précède SPAN, qui agrandit une dérive (Q10).
+    request->strict = true;
+    auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
     key.artifacts.push_back(core::to_utf8(built->path));
   }

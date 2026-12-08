@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "app/play/session/audio_read.h"
+#include "app/play/system/background_thread.h"
 #include "audio/speech.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
@@ -50,20 +51,24 @@ void SubtitleSyncJob::start(std::filesystem::path video, std::filesystem::path s
     done_.reset();
     running_ = true;
   }
-  worker_ = std::jthread(
-      [this, video = std::move(video), subtitles = std::move(subtitles)](const std::stop_token& stop) {
-        auto result = sync_to_audio(video, subtitles, stop);
-        if (result)
-          log_channel("app")->info("sous-titres calés sur l'audio : {:+.2f} s (net à {:.2f})",
-                                   static_cast<double>(result->offset_us) / 1e6, result->strength);
-        else
-          log_channel("app")->warn("calage des sous-titres ({}) : {}", core::to_utf8(subtitles.filename()),
-                                   result.error().detail);
-        const std::scoped_lock lock(mutex_);
-        if (stop.stop_requested()) return;
-        done_ = std::move(result);
-        running_ = false;
-      });
+  worker_ = background_thread("calage", [this, video = std::move(video),
+                                         subtitles = std::move(subtitles)](const std::stop_token& stop) {
+    auto result = sync_to_audio(video, subtitles, stop);
+    if (result)
+      log_channel("app")->info("sous-titres calés sur l'audio : {:+.2f} s (net à {:.2f})",
+                               static_cast<double>(result->offset_us) / 1e6, result->strength);
+    else
+      log_channel("app")->warn("calage des sous-titres ({}) : {}", core::to_utf8(subtitles.filename()),
+                               result.error().detail);
+    const std::scoped_lock lock(mutex_);
+    if (stop.stop_requested()) return;
+    done_ = std::move(result);
+    running_ = false;
+  });
+  if (!worker_.joinable()) {
+    const std::scoped_lock lock(mutex_);
+    running_ = false;
+  }
 }
 
 void SubtitleSyncJob::cancel() {

@@ -10,6 +10,7 @@
 #include "app/play/session/episode_name.h"
 #include "app/play/session/theme_cache.h"
 #include "app/play/session/theme_search.h"
+#include "app/play/system/background_thread.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 
@@ -36,9 +37,10 @@ ThemeFinder::ThemeFinder(std::filesystem::path file, std::optional<std::filesyst
       sources_(sources),
       duration_us_(duration_us),
       series_(std::move(series)) {
-  thread_ = std::jthread([this, neighbour = std::move(neighbour)](const std::stop_token& stop) mutable {
-    run(stop, std::move(neighbour));
-  });
+  thread_ = background_thread("generiques",
+                              [this, neighbour = std::move(neighbour)](const std::stop_token& stop) mutable {
+                                run(stop, std::move(neighbour));
+                              });
 }
 
 ThemeFinder::~ThemeFinder() {

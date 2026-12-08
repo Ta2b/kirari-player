@@ -1,10 +1,12 @@
 // La connexion d'un compte depuis le menu (list_login_job.h).
 #include "app/play/session/list_login_job.h"
 
+#include <expected>
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/list_client.h"
+#include "app/play/system/background_thread.h"
 #include "app/play/system/loopback_http.h"
 #include "core/log.h"
 
@@ -66,7 +68,9 @@ void ListLoginJob::launch(ListService service, std::function<void(const std::sto
     mal_pasted_.reset();
     if (browser) browser_wait_ = *browser;
   }
-  thread_ = std::jthread(std::move(work));
+  thread_ = background_thread("listes", std::move(work));
+  if (!thread_.joinable())
+    finish(service, std::unexpected(Refusal{RefusalCode::ThreadUnavailable, "fil refusé"}));
 }
 
 void ListLoginJob::finish(ListService service, std::expected<ListAccount, Refusal> found) {

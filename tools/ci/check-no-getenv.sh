@@ -7,7 +7,8 @@
 # - « env: hérité » : le bloc (environ, _NSGetEnviron…) transmis tel quel à un processus enfant, aucune valeur lue ;
 # - « env: lanceur » : getenv("APPIMAGE"), le fait posé par le lanceur d'un paquet ;
 # - « env: système » : getenv("XDG_…"), une variable de la norme XDG que la session ou le lanceur pose
-#   (XDG_CACHE_HOME, C34-13 ; XDG_ACTIVATION_TOKEN, C34-15) ;
+#   (XDG_CACHE_HOME, C34-13 ; XDG_ACTIVATION_TOKEN, C34-15), ou la langue dans l'ordre de gettext
+#   (LANGUAGE, LC_ALL, LC_MESSAGES, LANG ; Q15) ;
 # - « env: banc » : getenv("KIRARI_AB_…"), les essais A/B documentés (registre des essais).
 set -euo pipefail
 names='secure_getenv|getenv|_wgetenv|getenv_s|_wgetenv_s|_dupenv_s|_wdupenv_s|SDL_getenv|SDL_getenv_unsafe'
@@ -19,7 +20,7 @@ hits=$(git ls-files -z -- 'src/*' | KIRARI_ENV_NAMES="$names" xargs -0 perl -ne 
   my %allowed = (
     "banc"    => qr/\b(?:std::)?getenv\(\s*"KIRARI_AB_[A-Z0-9_]+"\s*\)/,
     "lanceur" => qr/\b(?:std::)?getenv\(\s*"APPIMAGE"\s*\)/,
-    "système" => qr/\b(?:std::)?getenv\(\s*"XDG_[A-Z_]+"\s*\)/,
+    "système" => qr/\b(?:std::)?getenv\(\s*"(?:XDG_[A-Z_]+|LANGUAGE|LANG|LC_ALL|LC_MESSAGES)"\s*\)/,
     "hérité"  => qr/\b(?:environ|_environ|__environ|_wenviron|_NSGetEnviron|GetEnvironmentStrings[AW]?)\b/,
   );
   if (/\/\/.*\benv: (banc|lanceur|système|hérité)/) {

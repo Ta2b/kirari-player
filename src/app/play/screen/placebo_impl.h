@@ -216,7 +216,7 @@ struct PlaceboScreen::Impl {
   pl_cache shader_cache = nullptr;       // ScreenOptions::shader_cache (placebo_cache.cpp)
   std::uint64_t shader_cache_saved = 0;  // pl_cache_signature du cache sur le disque : inchangé, pas réécrit
   std::int64_t shader_cache_checked_us = 0;  // dernier relevé de keep_shader_cache
-  std::thread shader_cache_writer;           // l'écriture en cours de séance, rejointe par save_shader_cache
+  std::jthread shader_cache_writer;          // l'écriture en cours de séance, rejointe par save_shader_cache
   std::atomic<bool> shader_cache_writing{false};
   PresentLevel present_level = PresentLevel::Open;  // ScreenOptions::present (present_level.h)
   PresentCaps present_caps;

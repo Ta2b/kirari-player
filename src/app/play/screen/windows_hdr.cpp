@@ -6,6 +6,7 @@
 #include <system_error>
 #include <utility>
 
+#include "app/play/system/background_thread.h"
 #include "core/file_sync.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
@@ -143,7 +144,8 @@ void WindowsHdr::follow(SDL_Window* window, bool wanted, const std::filesystem::
     const std::scoped_lock lock(mutex_);
     pending_ = Request{.window = window, .wanted = wanted, .settings_dir = settings_dir};
   }
-  if (!thread_.joinable()) thread_ = std::jthread([this](const std::stop_token& stop) { run(stop); });
+  if (!thread_.joinable())
+    thread_ = background_thread("hdr windows", [this](const std::stop_token& stop) { run(stop); });
   wake_.notify_one();
 }
 

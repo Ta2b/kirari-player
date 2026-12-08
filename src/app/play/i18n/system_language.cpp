@@ -1,8 +1,10 @@
-// La langue du système et les préférences de pistes qui en découlent (system_language.h).
+// La langue et le mouvement réduit du système, et les préférences de pistes qui en découlent
+// (system_language.h).
 #include "app/play/i18n/system_language.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <sstream>
@@ -10,6 +12,10 @@
 
 #include <SDL3/SDL_locale.h>
 #include <SDL3/SDL_stdinc.h>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include "app/play/session/tracks.h"
 #include "core/text.h"
@@ -22,6 +28,7 @@ namespace kirari::app::play {
 namespace {
 
 std::string g_system_language = "eng";  // NOLINT : posée une fois au démarrage, avant les réglages
+bool g_system_reduced_motion = false;   // NOLINT : posée une fois au démarrage, avant les réglages
 
 std::string read_text(const std::filesystem::path& file) {
   std::ifstream in(file, std::ios::binary);
@@ -79,8 +86,32 @@ std::vector<std::string> kde_locales(std::string_view plasma_localerc, std::stri
   return out;
 }
 
+std::vector<std::string> gettext_locales(std::string_view language, std::string_view lc_all,
+                                         std::string_view lc_messages, std::string_view lang) {
+  const std::string_view messages = !lc_all.empty() ? lc_all : !lc_messages.empty() ? lc_messages : lang;
+  const std::string code = primary(messages);
+  std::vector<std::string> out;
+  if (!code.empty() && code != "c" && code != "posix") out = split_list(language);
+  if (!messages.empty()) out.emplace_back(messages);
+  return out;
+}
+
+namespace {
+
+std::string_view env_or_empty(const char* value) {
+  return value != nullptr ? std::string_view(value) : std::string_view{};
+}
+
+}  // namespace
+
 std::vector<std::string> system_locales(const std::filesystem::path& home) {
   std::vector<std::string> out;
+#if !defined(_WIN32) && !defined(__APPLE__)
+  out = gettext_locales(env_or_empty(std::getenv("LANGUAGE")),     // env: système
+                        env_or_empty(std::getenv("LC_ALL")),       // env: système
+                        env_or_empty(std::getenv("LC_MESSAGES")),  // env: système
+                        env_or_empty(std::getenv("LANG")));        // env: système
+#endif
   int count = 0;
   if (SDL_Locale** locales = SDL_GetPreferredLocales(&count); locales != nullptr) {
     for (int i = 0; i < count; ++i) {
@@ -116,6 +147,43 @@ std::string pick_menu_language(std::span<const std::string> locales) {
       if (language.code == canonical) return std::string(language.code);
   }
   return "eng";
+}
+
+// --- Mouvement réduit du bureau ---
+
+bool reduced_motion_in(std::string_view kdeglobals, std::string_view gtk_settings) {
+  const std::string factor = ini_value(kdeglobals, "KDE", "AnimationDurationFactor");
+  if (factor == "0" || factor == "0.0" || factor == "0,0") return true;
+  const std::string gtk = core::ascii_lower(ini_value(gtk_settings, "Settings", "gtk-enable-animations"));
+  return gtk == "false" || gtk == "0";
+}
+
+bool system_reduces_motion([[maybe_unused]] const std::filesystem::path& home) {
+#ifdef _WIN32
+  BOOL animations = TRUE;
+  return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0) != FALSE && animations == FALSE;
+#elif defined(__APPLE__)
+  return false;
+#else
+  if (home.empty()) return false;
+  const std::filesystem::path config = home / ".config";
+  const std::string kde = read_text(config / "kdeglobals");
+  return reduced_motion_in(kde, read_text(config / "gtk-4.0" / "settings.ini")) ||
+         reduced_motion_in(kde, read_text(config / "gtk-3.0" / "settings.ini"));
+#endif
+}
+
+void set_system_reduced_motion(bool reduced) {
+  g_system_reduced_motion = reduced;
+}
+
+bool system_reduced_motion() {
+  return g_system_reduced_motion;
+}
+
+void read_system_preferences(const std::filesystem::path& home) {
+  set_system_language(pick_menu_language(system_locales(home)));
+  set_system_reduced_motion(system_reduces_motion(home));
 }
 
 // --- Langue retenue et langue de l'interface ---
