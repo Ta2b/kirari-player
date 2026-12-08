@@ -117,9 +117,20 @@ std::optional<std::int64_t> credits_skip_target(std::span<const ChapterMark> cha
   return duration_us > 0 ? std::optional(duration_us) : std::nullopt;
 }
 
-bool has_credits_chapters(std::span<const ChapterMark> chapters) {
-  return std::ranges::any_of(chapters,
-                             [](const ChapterMark& chapter) { return is_credits_chapter(chapter); });
+MissingThemes themes_missing_from(std::span<const ChapterMark> chapters) {
+  MissingThemes missing;
+  for (const ChapterMark& chapter : chapters) {
+    const ChapterKind kind = chapter_kind(chapter);
+    if (kind == ChapterKind::Opening) missing.opening = false;
+    if (kind == ChapterKind::Ending) missing.ending = false;
+  }
+  return missing;
+}
+
+EpisodeThemes keep_missing(EpisodeThemes themes, MissingThemes missing) {
+  if (!missing.opening) themes.opening.reset();
+  if (!missing.ending) themes.ending.reset();
+  return themes;
 }
 
 std::vector<ChapterMark> with_themes(std::span<const ChapterMark> chapters, const EpisodeThemes& themes) {

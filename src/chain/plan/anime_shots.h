@@ -18,6 +18,11 @@ inline constexpr std::int64_t kAnimeGlideUs = 250'000;  // le glissé d'un même
 // La médiane des APL des plans connus (nits) ; 0 sans plan.
 double series_apl_of(const std::vector<media::Shot>& shots);
 
+// La série des noirs profonds que le grade montre : la médiane connue, reprise à une coupe seulement. Elle
+// s'affine tant que la pré-analyse avance ; reprise aussitôt, l'ombre bougeait au milieu d'un plan. Un écart
+// sous 1 % ne compte pas. Vrai si shown a changé.
+bool series_at_cut(double known, double& shown, bool cut);
+
 // Ce que la méthode tient d'un plan : sa lumière.
 struct AnimeShotLook {
   render::SceneLight light;

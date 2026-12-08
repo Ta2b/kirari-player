@@ -8,6 +8,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/first_run_draw.h"
+#include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/wizard.h"
 #include "app/play/ui/wizard_screens.h"
@@ -90,7 +91,12 @@ void draw_wizard(FirstRunView& view, float scale) {
       if (ImGui::Button(i18n::tr("Skip"), {0.0F, tall})) skip(wizard);
       ImGui::SameLine();
     }
+    // Le bouton principal garde son accent au survol, plus clair : le survol commun, sombre, éteignait son
+    // texte foncé.
     ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
+                          inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active());
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
     if (focus_primary) ImGui::SetKeyboardFocusHere();
     if (is_last(wizard)) {
@@ -102,7 +108,7 @@ void draw_wizard(FirstRunView& view, float scale) {
       ImGui::EndDisabled();
     }
     ImGui::SetItemDefaultFocus();  // au clavier, Entrée part du bouton principal
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleColor(4);
     if (view.during_playback) {
       ImGui::SameLine();
       if (ImGui::Button(i18n::tr("Cancel"), {0.0F, tall})) view.cancelled = true;

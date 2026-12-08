@@ -143,4 +143,22 @@ TEST_CASE("Suivi des émetteurs : une lumière allumée ne s'éteint pas à la p
   CHECK(again[128][0] == Catch::Approx(fresh[128][0]).epsilon(0.001));
 }
 
+TEST_CASE("Suivi des émetteurs : un bloc fixe à mi-porte ne monte pas d'image en image", "[render][gpu]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  const GradeParams p = params();
+  // Une peau ou un blanc stable, à mi-porte : avec les portes baissées seules, la mémoire le faisait monter à
+  // chaque image (150 nits : 281 puis 363 nits après 30 images). La capture, sans mémoire, rendait la
+  // première valeur : l'éclat ne se voyait qu'à l'écran.
+  for (const double level : {135.0, 150.0, 170.0}) {
+    INFO("halo à " << level << " nits");
+    static_cast<void>(graded_rgb(gpu, uniform(0.0), p));
+    const std::vector<Rgb> first = graded_rgb(gpu, halo(level), p);
+    std::vector<Rgb> later;
+    for (int k = 0; k < 30; ++k) later = graded_rgb(gpu, halo(level), p);
+    CHECK(later[128][0] == Catch::Approx(first[128][0]).epsilon(0.001));
+  }
+}
+
 }  // namespace kirari::render

@@ -41,7 +41,9 @@ doit pas clignoter. La passe `2-hold.hook` garde, par bloc 8 × 8, la part de lu
 bloc allumé garde ses portes plus basses (hystérésis, la segmentation à deux seuils de Didyk et al., EG 2008),
 il faut qu'il baisse nettement pour s'éteindre. Un bloc dont le niveau saute de plus de 0,12 en PQ (coupe, objet
 qui passe) repart sans mémoire : ni traînée derrière une lumière qui bouge, ni lumière gardée d'un plan à
-l'autre. Recherche et suite (signature cœur et lueur, étincelles isolées, plafond par plan) : notes
+l'autre. La mémoire garde sans jamais faire monter : la part gardée ne dépasse pas celle de l'image d'avant.
+Avec les portes baissées seules, un bloc fixe à mi-porte (une peau, un blanc) montait d'image en image
+(150 nits : +30 % en 30 images) et finissait en éclat, invisible sur une capture qui part sans mémoire. Recherche et suite (signature cœur et lueur, étincelles isolées, plafond par plan) : notes
 « Éclats et lumières ». `grade_gpu_effects_test.cpp` vérifie la mémoire et son oubli à la coupe.
 
 ## Export

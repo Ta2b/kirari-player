@@ -166,7 +166,7 @@ struct Window {
 
 // --- --tfix-tile48 ---
 
-TEST_CASE("TemporalFix natif, --tfix-tile48 : le bloc 2 au bit près",
+TEST_CASE("TemporalFix natif, --tfix-tile48 : les blocs 0 et 2 au bit près",
           "[backend_cuda][cuda][parite][tfix_trials]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   std::mt19937 rng(48);
@@ -175,29 +175,33 @@ TEST_CASE("TemporalFix natif, --tfix-tile48 : le bloc 2 au bit près",
   const auto plain = make_net(pieces, kH, kW, {});
   const auto wide = make_net(pieces, kH, kW, {.tile48 = true});
   CHECK(plain->tile48_layers() == 0);
-  // La conv. de pas 2 vers 48 canaux et les quatre résiduelles.
-  CHECK(wide->tile48_layers() == 5);
+  // Bloc 0 : sa conv. de pas 2 vers 48 canaux (la moitié de 96) ; bloc 2 : la conv. de pas 2 vers 48 et les
+  // quatre résiduelles. Les couches de 96 gardent la tuile de 32, qui les divise.
+  CHECK(wide->tile48_layers() == 6);
 
-  const kernels::TfixDims x = kernels::tfix_block_x(2, kH, kW);
-  const kernels::TfixDims y = kernels::tfix_block_y(2, kH, kW);
-  const auto in_ld = static_cast<std::size_t>(kernels::tfix_in_ld(x.channels, true));
-  const auto out_ld = static_cast<std::size_t>(kernels::tfix_out_ld(y.channels, true));
-  const std::size_t points = static_cast<std::size_t>(x.plane()) * kernels::kTfixSupports;
-  Halves input = random_halves(points * in_ld, rng, -1.F, 1.F);
-  for (std::size_t p = 0; p < points; ++p)
-    for (std::size_t c = static_cast<std::size_t>(x.channels); c < in_ld; ++c) input[p * in_ld + c] = 0;
-  const Device in(input.size() * 2U);
-  in.put(input);
-  const std::size_t y_count = static_cast<std::size_t>(y.plane()) * kernels::kTfixSupports * out_ld;
-  const Device out_plain(y_count * 2U), out_wide(y_count * 2U);
   const Device work(static_cast<std::size_t>(std::max(plain->workspace_bytes(), wide->workspace_bytes())));
-  REQUIRE(plain->window(nullptr, 2, in.get(), out_plain.get(), work.get()) == cudaSuccess);
-  const Halves want = out_plain.take(0, y_count);
-  REQUIRE(wide->window(nullptr, 2, in.get(), out_wide.get(), work.get()) == cudaSuccess);
-  const Halves got = out_wide.take(0, y_count);
-  CHECK(finite(want));
-  CHECK(std::ranges::any_of(want, [](auto v) { return (v & 0x7FFFU) != 0; }));
-  CHECK(got == want);
+  for (const int block : {0, 2}) {
+    INFO("bloc " << block);
+    const kernels::TfixDims x = kernels::tfix_block_x(block, kH, kW);
+    const kernels::TfixDims y = kernels::tfix_block_y(block, kH, kW);
+    const auto in_ld = static_cast<std::size_t>(kernels::tfix_in_ld(x.channels, true));
+    const auto out_ld = static_cast<std::size_t>(kernels::tfix_out_ld(y.channels, true));
+    const std::size_t points = static_cast<std::size_t>(x.plane()) * kernels::kTfixSupports;
+    Halves input = random_halves(points * in_ld, rng, -1.F, 1.F);
+    for (std::size_t p = 0; p < points; ++p)
+      for (std::size_t c = static_cast<std::size_t>(x.channels); c < in_ld; ++c) input[p * in_ld + c] = 0;
+    const Device in(input.size() * 2U);
+    in.put(input);
+    const std::size_t y_count = static_cast<std::size_t>(y.plane()) * kernels::kTfixSupports * out_ld;
+    const Device out_plain(y_count * 2U), out_wide(y_count * 2U);
+    REQUIRE(plain->window(nullptr, block, in.get(), out_plain.get(), work.get()) == cudaSuccess);
+    const Halves want = out_plain.take(0, y_count);
+    REQUIRE(wide->window(nullptr, block, in.get(), out_wide.get(), work.get()) == cudaSuccess);
+    const Halves got = out_wide.take(0, y_count);
+    CHECK(finite(want));
+    CHECK(std::ranges::any_of(want, [](auto v) { return (v & 0x7FFFU) != 0; }));
+    CHECK(got == want);
+  }
 }
 
 // --- --tfix-conf-fused ---

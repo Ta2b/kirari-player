@@ -215,6 +215,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .display_height = display_height(h.screen.window())};
   // Vidéo > Général sans vidéo ouverte : la carte, sa tranche, les sorties son, comme en lecture.
   fill_host_choices(choices, h.screen, h.paths, h.settings_path.parent_path());
+  choices.no_video = true;
   return choices;
 }
 
@@ -226,7 +227,8 @@ PlaySettings home_settings(const HomeScreen& h, const PlaySettings& base) {
 // Quelque chose avance sans événement et se regarde : l'accueil garde son rythme plein (home_idle.h).
 bool home_busy(const HomeScreen& h, const HomeView& view) {
   const bool scripted = !h.options.keys.empty() || h.options.snapshot.has_value();
-  return scripted || view.dialog_open || h.ui.controls().toast(host_now_us()).has_value();
+  return scripted || view.dialog_open || h.ui.controls().toast(host_now_us()).has_value() ||
+         h.ui.animating(host_now_us(), true);
 }
 
 // L'assistant depuis l'accueil, pour « Relancer l'assistant » (A24-24). Il écrit play.toml : st.saved le

@@ -31,6 +31,12 @@ struct NodeParity {
 
 inline constexpr std::size_t kLocalSpan = 4096;
 
+// Le plafond de la NMSE locale, en multiple du seuil global du nœud. Mesuré sur RTX 4070 Ti (pilote 620.85,
+// ctest -L parite) : la plus haute NMSE locale vaut 0,29 du seuil global (warp.poses.flot), 0,21 pour la
+// colle X2 de RIFE ; 4 garde plus de dix fois de marge et refuse une tuile fausse que la moyenne du tenseur
+// diluait sous le seuil global.
+inline constexpr double kLocalFactor = 4.0;
+
 template <typename A, typename B>
 NodeParity node_parity(std::span<const A> got, std::span<const B> want) {
   REQUIRE(got.size() == want.size());
@@ -61,7 +67,8 @@ NodeParity node_parity(std::span<const A> got, std::span<const B> want) {
   return p;
 }
 
-// Le nœud passe si sa NMSE reste sous max_nmse ; la ligne du rapport s'écrit dans tous les cas.
+// Le nœud passe si sa NMSE reste sous max_nmse et sa NMSE locale sous kLocalFactor · max_nmse ; la ligne du
+// rapport s'écrit dans tous les cas.
 template <typename A, typename B>
 void check_node(const std::string& node, const std::vector<A>& got, const std::vector<B>& want,
                 double max_nmse) {
@@ -69,12 +76,12 @@ void check_node(const std::string& node, const std::vector<A>& got, const std::v
   INFO("parité " << node << " : NMSE " << p.nmse << " (seuil " << max_nmse << "), écart maximal " << p.worst
                  << ", NMSE locale " << p.local_nmse);
 #ifdef KIRARI_PARITE_REPORT
-  // La NMSE locale s'écrit sans seuil, en dernière colonne : un plafond se fixera sur ses mesures CUDA.
   std::ofstream(KIRARI_PARITE_REPORT, std::ios::app)
       << node << '\t' << p.nmse << '\t' << max_nmse << '\t' << p.worst << '\t' << p.count << '\t'
       << p.local_nmse << '\n';
 #endif
   CHECK(p.nmse <= max_nmse);
+  CHECK(p.local_nmse <= kLocalFactor * max_nmse);
 }
 
 }  // namespace kirari::test

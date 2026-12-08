@@ -6,6 +6,7 @@
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "core/utf8_path.h"
 
@@ -123,10 +124,15 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
     ImGui::Spacing();
     const float tall = ImGui::GetFrameHeight() * 1.6F;
     ImGui::BeginDisabled(view.dialog_open);
+    // Le bouton principal garde son accent au survol, plus clair : le survol commun, sombre, éteignait son
+    // texte foncé.
     ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
+                          inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active());
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
     if (ImGui::Button(i18n::tr("Open a video"), {-1.0F, tall})) view.open_file = true;
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleColor(4);
     ImGui::EndDisabled();
     note(view.dialog_open ? i18n::tr("Pick the video in the open window.")
                           : i18n::tr("or drop a file on this window."));
