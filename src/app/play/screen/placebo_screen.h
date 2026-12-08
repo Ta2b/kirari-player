@@ -178,10 +178,17 @@ class PlaceboScreen final : public Screen {
   // ensuite.
   void screenshot_next(bool subtitles);
   std::optional<ScreenCapture> take_capture();
-  // --effect-mask-view : le grade HDR montre les lumières et lueurs (3-anime.hook, fx_view) ;
-  // glow : une lueur vue dans l'image monte comme un effet sûr (GradeParams::fx_glow, --no-effect-highlights
-  // l'éteint).
-  void set_effect_view(bool on, bool glow = true);
+  // La carte des émetteurs du grade HDR (3-anime.hook) : sa vue, la lueur vue dans l'image et les essais de
+  // détection (GradeParams::fx_*, docs/hdr-anime.md), pris à la présentation suivante.
+  struct EffectView {
+    bool mask = false;  // --effect-mask-view : lumières, lueurs et étincelles peintes sur l'image (fx_view 1)
+    bool raw = false;   // --effect-mask-raw : la carte nue, de 0 à 1 par canal (fx_view 2)
+    bool glow = true;   // une lueur vue dans l'image monte comme un effet sûr (fx_glow)
+    bool halo = false;  // --effect-halo, essai (fx_halo)
+    bool spark_context = false;  // --effect-spark-context, essai (fx_spark_ctx)
+    bool cap = false;            // --effect-cap, essai (fx_cap)
+  };
+  void set_effect_view(const EffectView& view);
   // Détruit les textures de l'interface (placebo_imgui.h) : avant l'écran, contexte ImGui vivant.
   void release_ui(ImGuiPlatformIO& platform);
 

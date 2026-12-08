@@ -1,0 +1,48 @@
+# Étiquettes du banc des éclats (tools/bench/eclats_banc.py) : un exemple, pas un banc.
+# Les images : les instantanés fx-977.pq.ppm et fx-1006.pq.ppm des archives eclats-effets.tar.zst.part*,
+# extraites à côté de ce fichier (ou un chemin absolu dans « fichier »).
+#
+# [[image]] : une image et ses rectangles, en pixels de l'image (x, y : coin haut gauche ; l, h : taille).
+#   source = "pq"  : un instantané .pq.ppm du lecteur, ramené à une source SDR (le défaut) ;
+#   source = "sdr" : une image ou une vidéo SDR jouée telle quelle (sa première image).
+#   classe = "surface" : rien ne doit y monter (faux positifs) ; « lumière » : tout doit y monter.
+#   Éviter l'interface incrustée dans ces instantanés (titre, compteur, barre du bas).
+# [[suite]] : le scintillement sur `images` présentations de suite, d'une vidéo (fichier, debut en secondes)
+#   ou d'une liste d'images (fichiers, jouées à 24 i/s).
+
+[[image]]
+fichier = "fx-977.pq.ppm"
+
+[[image.rect]]
+classe = "surface"
+nom = "avant-bras clair, cerné d'un trait"
+x = 2430
+y = 1570
+l = 60
+h = 160
+
+[[image.rect]]
+classe = "lumière"
+nom = "lueur violette sous la main"
+x = 2515
+y = 1815
+l = 50
+h = 55
+
+[[image]]
+fichier = "fx-1006.pq.ppm"
+
+[[image.rect]]
+classe = "lumière"
+nom = "flamme de la lanterne de droite"
+x = 2728
+y = 742
+l = 55
+h = 55
+
+[[suite]]
+# Un plan fixe (la même image) : le scintillement doit y rester nul. Pour un vrai banc, une vidéo :
+# fichier = "extrait.mkv", debut = 12.0, images = 48 (un néon qui varie, un pan lent sur une lampe).
+nom = "plan fixe fx-1006"
+fichiers = ["fx-1006.pq.ppm", "fx-1006.pq.ppm", "fx-1006.pq.ppm", "fx-1006.pq.ppm"]
+images = 6

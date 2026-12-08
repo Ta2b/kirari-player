@@ -103,6 +103,13 @@
 //!MAXIMUM 2000.0
 233.0
 
+//!PARAM fx_view
+//!DESC 2 = la carte nue des émetteurs (--effect-mask-raw) : la passe la laisse telle quelle
+//!TYPE float
+//!MINIMUM 0.0
+//!MAXIMUM 2.0
+0.0
+
 //!PARAM tm_top
 //!DESC Sortie SDR de la methode anime : la marge des eclats du plan (nits), posee juste sous le blanc
 //!TYPE float
@@ -307,6 +314,8 @@ vec4 ajt_pass(vec4 px) {
 
 vec4 hook() {
     vec4 px = HOOKED_tex(HOOKED_pos);
+    // La carte nue des émetteurs (fx_view = 2, 3-anime.hook) sort telle quelle, valeurs de 0 à 1.
+    if (fx_view > 1.5) return px;
     if (black_hi > black_lo) px = ajb_pass(px, AJG_LOCALMAX_tex(AJG_LOCALMAX_pos).x);
     if (kwin_on > 0.5) px = ajk_pass(px);
     if (sdr_tm > 0.5) px = ajt_pass(px);

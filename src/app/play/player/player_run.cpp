@@ -239,6 +239,17 @@ void yield_tick(InteractionYield& interaction, Chain& chain, bool menu_open, std
   chain.live.set_yield(yield);
 }
 
+// La carte des émetteurs du grade : sa vue, la lueur vue dans l'image et les essais de détection
+// (docs/hdr-anime.md).
+PlaceboScreen::EffectView effect_view(const PlayOptions& options, bool glow) {
+  return {.mask = options.effect_mask_view,
+          .raw = options.effect_mask_raw,
+          .glow = glow,
+          .halo = options.effect_halo,
+          .spark_context = options.effect_spark_context,
+          .cap = options.effect_cap};
+}
+
 }  // namespace
 
 // Le démontage qui suit se compte en secondes (jointure des fils, attente du GPU, moteurs) :
@@ -320,7 +331,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     log->info("sortie SDR (réglage {}, HDR du système absent, coupé ou sous {} nits) : image SDR gradée",
               name(settings.hdr_mode), kMinHdrPeakNits);
   p.screen.set_sdr_output(!settings.hdr_native);
-  p.screen.set_effect_view(options.effect_mask_view, settings.experimental.effect_glow);
+  p.screen.set_effect_view(effect_view(options, settings.experimental.effect_glow));
   // La couleur de la source telle que le flux l'étiquette : l'écran en convertit gamut, courbe, HDR10, HLG.
   const std::optional<ColorInfo> source_color = media::track_color(video);
   const ColorInfo source = source_color.value_or(ColorInfo{});

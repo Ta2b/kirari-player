@@ -72,6 +72,10 @@ TEST_CASE("Puits CUDA : ce qui l'empêche, et le flux qu'il écrit", "[app][expo
   CHECK(sink_blocker(true, false, exporter::Layout::P010, ColorMatrix::Bt709, size, size));
   CHECK(sink_blocker(true, true, exporter::Layout::Yuv420p10, ColorMatrix::Bt709, size, size));
   CHECK(sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Rgb, size, size));
+  const auto grain =
+      sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709, size, size, false, true);
+  REQUIRE(grain);
+  CHECK(*grain == "grain AV1 remis au rendu");
   const auto scaled = sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709,
                                    {.width = 1920, .height = 1080}, size);
   REQUIRE(scaled);

@@ -315,9 +315,9 @@ struct PlaceboScreen::Impl {
   // Avant chaque présentation, sur target_color : le grade en attente, le choix PQ ou SDR, KWin, puis la
   // publication au grade avant le warp.
   void ready_grade(const RingFrame* frame);
-  bool effects_view = false;  // --effect-mask-view : le grade peint le masque (GradeParams::fx_view)
-  bool effects_glow = true;   // les lueurs vues dans l'image montent (GradeParams::fx_glow)
-  int look_path_noted = -1;   // le chemin du look au journal (note_look_path) ; -1 : pas encore dit
+  // La vue du masque, la lueur et les essais des émetteurs (GradeParams::fx_*).
+  PlaceboScreen::EffectView effects;
+  int look_path_noted = -1;  // le chemin du look au journal (note_look_path) ; -1 : pas encore dit
   void take_frame_marks(const RingFrame* frame) {
     frame_debanded = frame != nullptr && frame->debanded;
     frame_graded = frame != nullptr && frame->graded;
