@@ -106,17 +106,37 @@ TEST_CASE("L'opening et l'ending trouvés deviennent des chapitres", "[app][chap
   CHECK(bare[2].title.empty());
   CHECK(bare[3].title == "Ending");
   CHECK(bare[4].start_us == 1'390'000'000);
-  CHECK(has_credits_chapters(bare));
+  CHECK_FALSE(themes_missing_from(bare).any());
   CHECK(credits_skip_target(bare, 30'000'000, 1'440'000'000) == 110'000'000);
 
   // Des chapitres sans générique : la plage les coupe, la suite reprend le titre du chapitre où elle tombe.
   const std::vector<ChapterMark> parts{{.start_us = 0, .title = "Partie A"},
                                        {.start_us = 600'000'000, .title = "Partie B"}};
-  CHECK_FALSE(has_credits_chapters(parts));
+  CHECK(themes_missing_from(parts).opening);
+  CHECK(themes_missing_from(parts).ending);
   const std::vector<ChapterMark> mixed = with_themes(parts, EpisodeThemes{.opening = themes.opening});
   REQUIRE(mixed.size() == 4);
   CHECK(mixed[1].title == "Opening");
   CHECK(mixed[2].title == "Partie A");
   CHECK(mixed[3].title == "Partie B");
   CHECK(with_themes(parts, EpisodeThemes{}).size() == parts.size());  // rien trouvé : rien ne change
+}
+
+TEST_CASE("Un fichier qui marque l'ending seul garde la recherche de son opening", "[app][chapters]") {
+  const std::vector<ChapterMark> ending_only{{.start_us = 0, .title = "Partie A"},
+                                             {.start_us = 1'300'000'000, .title = "ED"},
+                                             {.start_us = 1'390'000'000, .title = "Preview"}};
+  const MissingThemes missing = themes_missing_from(ending_only);
+  CHECK(missing.opening);
+  CHECK_FALSE(missing.ending);
+  CHECK(missing.any());
+  // Les chapitres du fichier priment : l'ending trouvé ne remplace pas le sien, l'opening s'ajoute.
+  const EpisodeThemes found{.opening = ThemeRange{.start_us = 20'000'000, .end_us = 110'000'000},
+                            .ending = ThemeRange{.start_us = 1'310'000'000, .end_us = 1'400'000'000}};
+  const EpisodeThemes kept = keep_missing(found, missing);
+  CHECK(kept.opening == found.opening);
+  CHECK_FALSE(kept.ending);
+  const std::vector<ChapterMark> both{{.start_us = 0, .title = "OP"},
+                                      {.start_us = 1'300'000'000, .title = "ED"}};
+  CHECK_FALSE(themes_missing_from(both).any());  // les deux marqués : rien n'est cherché
 }

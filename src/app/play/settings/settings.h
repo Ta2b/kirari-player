@@ -336,6 +336,9 @@ struct OpenedChain;  // chain_shape.h
 // autre ordre du warp la rouvrent (A08-03). nullptr : aucune chaîne ouverte, rien à comparer.
 Change change_between(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,
                       const OpenedChain* opened = nullptr);
+// Sans vidéo ouverte (l'accueil) : rien à recharger, tout wanted passe, sauf ce que seul un nouveau lancement
+// prend (la carte graphique, la précision des moteurs Vulkan : restart_reasons).
+PlaySettings idle_part(const PlaySettings& running, const PlaySettings& wanted);
 // La part de wanted qui s'applique en direct : running, avec les réglages directs de wanted. Avec opened, le
 // facteur, Auto, Rapide et le plafond de wanted ne passent que si la chaîne ouverte leur convient.
 PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,

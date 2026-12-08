@@ -8,7 +8,9 @@
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_tip.h"
+#include "app/play/ui/theme.h"
 
 namespace kirari::app::play {
 namespace {
@@ -19,8 +21,8 @@ const ImVec4 kDim(1.0F, 1.0F, 1.0F, 0.6F);
 
 // Un bouton de la carte, comme ceux de la carte « Épisode suivant » : plein pour l'action principale.
 bool card_button(const char* label, float width, bool primary) {
-  const ImVec4 fill = primary ? ImVec4(0.95F, 0.95F, 0.96F, 1.0F) : ImVec4(1.0F, 1.0F, 1.0F, 0.12F);
-  const ImVec4 hover = primary ? ImVec4(1.0F, 1.0F, 1.0F, 1.0F) : ImVec4(1.0F, 1.0F, 1.0F, 0.2F);
+  const ImVec4 fill = primary ? ImVec4(0.95F, 0.95F, 0.96F, 1.0F) : theme::kRaised;
+  const ImVec4 hover = inked(primary ? ImVec4(1.0F, 1.0F, 1.0F, 1.0F) : theme::kRaisedHover);
   ImGui::PushStyleColor(ImGuiCol_Button, fill);
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover);
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, hover);
@@ -78,7 +80,7 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0F * s);
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0F * s);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.0F * s, 4.0F * s});
-  ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.06F, 0.07F, 0.10F, 0.9F));
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::with_alpha(theme::kWindow, 0.96F));
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                       ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize;

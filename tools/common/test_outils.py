@@ -386,5 +386,20 @@ for arg in sys.argv[1:]:
             self.assertEqual(subprocess.run(cmd + ["--allow-empty"], capture_output=True, text=True, timeout=60).returncode, 0)
 
 
+class PruneCaches(unittest.TestCase):
+    def test_garde_la_copie_la_plus_recente_par_sorte(self):
+        q = load("prune_caches", "ci/prune-caches.py")
+        sha_a, sha_b = "a" * 40, "b" * 40
+        caches = [
+            {"id": 1, "ref": "refs/heads/main", "key": f"ccache-player-cuda-{sha_a}", "createdAt": "2026-12-01"},
+            {"id": 2, "ref": "refs/heads/main", "key": f"ccache-player-cuda-{sha_b}", "createdAt": "2026-12-03"},
+            {"id": 3, "ref": "refs/heads/main", "key": "sccache-release-windows-win25-47405904145", "createdAt": "2026-12-02"},
+            {"id": 4, "ref": "refs/heads/main", "key": "sccache-release-windows-win25-47405900000", "createdAt": "2026-12-04"},
+            {"id": 5, "ref": "refs/heads/autre", "key": f"ccache-player-cuda-{sha_a}", "createdAt": "2026-12-01"},
+            {"id": 6, "ref": "refs/heads/main", "key": "deps-player-gcc-13", "createdAt": "2026-11-01"},
+        ]
+        self.assertEqual(sorted(c["id"] for c in q.stale(caches)), [1, 3])
+
+
 if __name__ == "__main__":
     unittest.main()

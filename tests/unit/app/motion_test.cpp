@@ -1,6 +1,12 @@
 #include "app/play/ui/motion.h"
 
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
 #include <catch2/catch_test_macros.hpp>
+
+#include "app/play/ui/button_motion.h"
 
 using namespace kirari::app::play;
 
@@ -36,4 +42,33 @@ TEST_CASE("« Réduire les animations » : tout est instantané", "[motion]") {
   appear.follow(false, 10);
   CHECK(appear.amount(10) == 0.0F);
   set_reduced_motion(false);
+}
+
+TEST_CASE("un bouton de la barre : survol élastique, tours qui s'ajoutent", "[motion]") {
+  set_reduced_motion(false);
+  ButtonMotions buttons;
+  ButtonMotion& entering = buttons.follow(7, true, false, false, 0.0F, 0);
+  CHECK(entering.entered);
+  CHECK_FALSE(buttons.follow(7, true, false, false, 0.016F, 16'000).entered);
+  // Le survol dépasse un peu sa cible avant de s'y poser : le petit rebond.
+  float peak = 0.0F;
+  for (int i = 2; i < 60; ++i)
+    peak = std::max(peak, buttons.follow(7, true, false, false, 0.016F, i * 16'000).hover.value);
+  CHECK(peak > 1.0F);
+  CHECK(buttons.follow(7, true, false, false, 0.016F, 1'000'000).hover.value > 0.99F);
+
+  ButtonMotion gear;
+  constexpr float kQuarter = std::numbers::pi_v<float> / 2.0F;
+  gear.spin(kQuarter, 600'000, 0);
+  CHECK(gear.turn(0) == 0.0F);
+  CHECK(gear.turn(100'000) < kQuarter * 0.15F);  // départ lent
+  CHECK(gear.turn(600'000) == kQuarter);
+  // Un autre quart lancé à mi-course s'ajoute à ce qui restait, sans saut.
+  const float midway = gear.turn(1'000'000 + 300'000);
+  gear.spin(kQuarter, 600'000, 1'000'000);
+  const float before = gear.turn(1'300'000);
+  gear.spin(kQuarter, 600'000, 1'300'000);
+  CHECK(gear.turn(1'300'000) == before);
+  CHECK(std::abs(gear.turn(1'900'000) - 3.0F * kQuarter) < 1e-5F);
+  CHECK(midway == kQuarter);
 }

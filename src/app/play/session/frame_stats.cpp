@@ -64,8 +64,9 @@ void FrameStats::presented(std::int64_t render_us, std::int64_t present_us, bool
   } else {
     if (fresh) ++fps_frames;
     if (const std::int64_t span = present_us - fps_since_us; span >= 1'000'000) {
-      shown_fps = static_cast<double>(fps_frames) * 1e6 / static_cast<double>(span);
+      shown_fps = static_cast<double>(fps_frames + fps_held) * 1e6 / static_cast<double>(span);
       fps_frames = 0;
+      fps_held = 0;
       fps_since_us = present_us;
     }
   }
@@ -90,12 +91,18 @@ void FrameStats::paced(std::int64_t pts_us, std::int64_t lag_us, std::int64_t pe
     if (hole > planned_gap_us / 4) {
       const std::int64_t count = std::max<std::int64_t>(1, (hole + planned_gap_us / 2) / planned_gap_us);
       (on_purpose ? uninterpolated : missing) += count;
+      if (on_purpose) fps_held += count;
     }
+    // Un dessin tenu planifié d'un seul écart : les instants de sortie qu'il couvre, sinon le compteur ne
+    // verrait qu'une image là où l'écran en tient plusieurs.
+    if (on_purpose && period_us > 0)
+      fps_held += std::max<std::int64_t>(0, (planned_gap_us + period_us / 2) / period_us - 1);
   } else if (last_new_pts_us != kNoPts && period_us > 0 && pts_us > last_new_pts_us) {
     // n périodes entre les deux images : n − 1 manquées. Le quart de période de marge couvre
     // l'arrondi des pts et un écran à peine plus lent que la sortie.
     const std::int64_t periods = (pts_us - last_new_pts_us + period_us / 4) / period_us;
     if (periods > 1) (on_purpose ? uninterpolated : missing) += periods - 1;
+    if (periods > 1 && on_purpose) fps_held += periods - 1;
   }
   if (last_new_pts_us != kNoPts && pts_us > last_new_pts_us && !on_purpose) {
     ++moving_frames;

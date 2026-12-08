@@ -13,6 +13,7 @@
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/panel_tip.h"
@@ -132,12 +133,15 @@ inline bool segmented(const char* label, int& chosen, int reference, std::span<c
   for (std::size_t i = 0; i < names.size(); ++i) {
     if (i > 0) ImGui::SameLine(0.0F, style.ItemInnerSpacing.x);
     const bool on = static_cast<int>(i) == chosen;
+    // Le choix en cours survolé reste allumé, un rien plus clair : le survol commun le faisait paraître
+    // éteint.
     if (on) ImGui::PushStyleColor(ImGuiCol_Button, lit);
+    if (on) ImGui::PushStyleColor(ImGuiCol_ButtonHovered, inked(theme::mix(lit, theme::accent(), 0.3F)));
     if (ImGui::Button(names[i], ImVec2(each, 0.0F)) && !on) {
       chosen = static_cast<int>(i);
       changed = true;
     }
-    if (on) ImGui::PopStyleColor();
+    if (on) ImGui::PopStyleColor(2);
   }
   ImGui::EndGroup();
   ImGui::PopID();

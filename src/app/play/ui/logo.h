@@ -9,6 +9,7 @@
 #include <vector>
 
 struct ImTextureData;
+struct SDL_Window;
 
 namespace kirari::app::play {
 
@@ -23,6 +24,11 @@ struct RgbaImage {
 
 // Un PNG décodé en RGBA ; rien si FFmpeg n'a pas de décodeur PNG ou si l'image n'est pas en RGBA.
 std::optional<RgbaImage> decode_png(std::string_view bytes);
+
+// Le logo en icône de la fenêtre. Sous Wayland, sans lui, le bureau cherche l'icône dans la fiche .desktop de
+// l'app_id, absente tant que le lecteur n'est pas inscrit (lancé depuis l'archive) : KDE montre alors son « W
+// » par défaut. SDL la passe par xdg-toplevel-icon quand le compositeur le sait, par _NET_WM_ICON sous X11.
+void set_window_icon(SDL_Window* window);
 
 // La texture du logo pour le contexte ImGui en cours : inscrite auprès d'ImGui, que le backend envoie au GPU
 // à la première image. Nul si le logo ne se décode pas.

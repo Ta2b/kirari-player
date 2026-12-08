@@ -20,6 +20,12 @@ double series_apl_of(const std::vector<media::Shot>& shots) {
   return *mid;
 }
 
+bool series_at_cut(double known, double& shown, bool cut) {
+  if (!cut || std::abs(known - shown) <= 0.01 * std::max(shown, 1.0)) return false;
+  shown = known;
+  return true;
+}
+
 void AnimeGlide::aim(const AnimeShotLook& target, std::int64_t now_us, bool cut) {
   if (!known_ || cut) {
     // Une coupe (ou la première valeur) : le nouveau plan à l'image de coupe, sans glissé après elle.

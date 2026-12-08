@@ -38,6 +38,19 @@ TEST_CASE("anime par plan : la série est la médiane des APL connues", "[app][a
   CHECK(series_apl_of({shot_of(10.0F), shot_of(0.0F), shot_of(80.0F), shot_of(30.0F)}) == Approx(30.0));
 }
 
+TEST_CASE("anime par plan : la série des noirs profonds change à une coupe seulement", "[app][anime]") {
+  double shown = 0.0;
+  CHECK_FALSE(series_at_cut(40.0, shown, false));  // la pré-analyse l'affine au milieu d'un plan : rien
+  CHECK(shown == 0.0);
+  CHECK(series_at_cut(40.0, shown, true));
+  CHECK(shown == 40.0);
+  CHECK_FALSE(series_at_cut(40.3, shown, true));  // moins de 1 % : rien à refaire
+  CHECK(shown == 40.0);
+  CHECK_FALSE(series_at_cut(60.0, shown, false));
+  CHECK(series_at_cut(60.0, shown, true));
+  CHECK(shown == 60.0);
+}
+
 TEST_CASE("anime par plan : une coupe change à l'image de coupe, sans glissé après elle", "[app][anime]") {
   AnimeGlide glide;
   CHECK_FALSE(glide.known());
