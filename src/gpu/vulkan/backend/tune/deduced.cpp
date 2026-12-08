@@ -49,8 +49,13 @@ bool cn_wino_choice(const KernelChoice& choice) {
 
 const KernelChoice& trial_choice(const Target& target, const KernelChoice& chosen,
                                  std::span<const KernelChoice> candidates) {
+  // À 64 canaux, cN_wino perd contre le coopmat de la table (SPAN b8f64 +33 % sur RTX 4070 Ti) : le choix
+  // reste.
   if (target.wino_cn) {
-    if (const auto it = std::ranges::find_if(candidates, cn_wino_choice); it != candidates.end()) return *it;
+    const auto it = std::ranges::find_if(candidates, [](const KernelChoice& c) {
+      return cn_wino_choice(c) && !c.variant.starts_with("c64_");
+    });
+    if (it != candidates.end()) return *it;
   }
   const bool coopmat = chosen.variant == "coopmat" || chosen.variant == "coopmat_acc16";
   // Huitième réglage à 1 : déjà par tuiles ; septième au-delà de 1 : découpe de K, sans jumeau par tuiles.
