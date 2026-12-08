@@ -17,6 +17,7 @@
 #include "gpu/vulkan/backend/net/artifact.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/tune/deduced.h"
 #include "gpu/vulkan/backend/tune/measure.h"
 #include "gpu/vulkan/backend/tune/query.h"
 #include "gpu/vulkan/compute/buffer.h"
@@ -257,7 +258,9 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   // sommes en float de plus que kPrecisionTie, et la porte de bout en bout juge sa perte. Un rang qui ne
   // concorde plus ou n'est plus parmi les candidats (variante retirée, inéligible ici) est passé.
   if (tables_.own != nullptr) {
-    std::vector<KernelChoice> ranks = ranked_choices(*tables_.own, signature, candidates);
+    // Un essai de l'abaissement passe sa variante devant chaque rang (tune/deduced.h, with_trials).
+    std::vector<KernelChoice> ranks =
+        with_trials(profile_.target, ranked_choices(*tables_.own, signature, candidates), candidates);
     if (auto chosen = from_ranks(graph, node, ranks, candidates, true)) {
       ++from_table_;
       return *chosen;
@@ -273,7 +276,8 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   // premier candidat matriciel si la voisine n'en a pas. Sans mesure, une voisine sans matrices laisse le
   // défaut, qui les met en tête.
   if (tables_.neighbour != nullptr) {
-    const std::vector<KernelChoice> ranks = ranked_choices(*tables_.neighbour, signature, candidates);
+    const std::vector<KernelChoice> ranks =
+        with_trials(profile_.target, ranked_choices(*tables_.neighbour, signature, candidates), candidates);
     if (options_.mode == TuneMode::ShortList && !ranks.empty())
       return measure_candidates(graph, node, short_list(ranks, candidates), key, stop);
     if (drops_matrices(ranks, candidates)) return default_choice(graph, node, candidates);

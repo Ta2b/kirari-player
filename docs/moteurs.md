@@ -101,6 +101,19 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   256 → 160 VGPR, 4 → 6 vagues) ; `coopmat` de 551 à 288 par étape. À juger par ABBA de SPAN et DistilDRBA sur la
   Radeon 860M, cache d'autotune vidé. Sur RDNA 3, les réglages `cN_wino` à plus de deux tuiles de sortie par
   sous-groupe ne sont plus proposés (1 116 et 211 VGPR déversés à 64 et 48 canaux).
+- **Recettes de l'abaissement** (essais, 31 janvier 2027 ; inventaire des recettes du natif CUDA, C2, C3, C8),
+  éteints par défaut, chacun sur matrices coopératives seulement, artefacts et cache de l'autotuner à part (clé
+  suffixée), table de la famille gardée : l'essai remplace le rang de la table ou le choix déduit par sa variante
+  (`tune/deduced.h`, `trial_choice`), que la vérification de la couche et la porte jugent comme le reste.
+  **`--vk-tile-weights`** (C3) : le jumeau « _tb » d'un `coopmat` (poids par tuiles de 16 × 16, `fddc5ad4c`),
+  même sortie au bit près ; banc Slang : C64 0,99 → 0,58 ms. **`--vk-wino-cn`** (C2) : `cN_wino` d'abord pour
+  chaque 3 × 3 de C → C, et ses formes d'essai : 96 canaux (la queue de DistilDRBA, `nets/drba/tail.cuh` sous
+  CUDA : 0,85 → 0,70 ms) et les sommes en float (`c<C>_wino_f32`, 16 à 96 canaux), que la porte stricte de
+  RIFE, DistilDRBA et TemporalFix garde. **`--vk-store16`** (C8) : l'épilogue de `coopmat` par la mémoire
+  partagée (sommes float16, PRelu, porte, tuiles incomplètes) écrit huit canaux d'un coup, même sortie au bit
+  près (−7 % mesuré sur `c64_wino`). Non mesurés : à juger par ABBA de SPAN b8f64 et b5f48 1080p → 4K et de
+  DistilDRBA 1080p sur la RTX 4070 Ti, Vulkan forcé, avec et sans chaque essai ; ce qui gagne devient le défaut
+  (puis les tables se relèvent).
 - **`KIRARI_AB_VK_F16P_FLUSH=16|32|64`** (variable de banc, 31 décembre ; plus de bit d'essai libre) : le direct
   en fp16 empaqueté vide ses sommes vers le float tous les N canaux au lieu de 8 (un accident du chemin `uvec4`, l'en-tête disait 16) ; la boucle d'une prise de 64
   canaux passe sur RDNA 2 de 896 instructions à 704, 608 et 560 (ACO, navi24). Précision jugée par la porte de
