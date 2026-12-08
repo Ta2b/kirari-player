@@ -31,11 +31,6 @@ target_compile_definitions(kirari_toml_headers INTERFACE TOML_HEADER_ONLY=1
                                                       "TOML_CONFIG_HEADER=\"${CMAKE_CURRENT_LIST_DIR}/../src/core/toml_config.h\"")
 kirari_alias_dep(toml kirari_toml_headers)
 
-# zlib : le deflate des roues et des zip que le lecteur télécharge (core/inflate.h). Celui du système
-# sous Linux et macOS, le port de vcpkg sous Windows.
-find_package(ZLIB REQUIRED)
-kirari_alias_dep(zlib ZLIB::ZLIB)
-
 find_package(spdlog 1.17 CONFIG REQUIRED)
 kirari_alias_dep(spdlog spdlog::spdlog)
 target_compile_definitions(kirari_dep_spdlog INTERFACE SPDLOG_USE_STD_FORMAT)
