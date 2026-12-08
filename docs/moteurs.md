@@ -39,7 +39,7 @@ dégradé, bruit) ; sa sortie se compare à celle du même modèle sous Vulkan e
 (`gpu::kReferenceKernels` : le direct de chaque couche, sommes en float). Sous 30 dB de PSNR, le noyau est jugé
 faux : toute la chaîne passe sur Vulkan, avec un avis à l'écran et au journal. Le verdict se garde par carte,
 pilote, module, modèle et taille (`kernel-verdicts.tsv`) ; il se coupe par `--no-kernel-check` ou la case
-Avancé « Check the CUDA kernels », allumée par défaut. Code : `src/app/play/engines/kernel_verdict.h` et
+Avancé « Check the kernels », allumée par défaut, qui coupe aussi les vérifications de Vulkan (plus bas). Code : `src/app/play/engines/kernel_verdict.h` et
 `src/app/play/live/chain_verdict.h`, qui note ses écarts à l'ADR (synchrone, chaîne entière, SPAN seul).
 
 ### Réservé à la RTX 4070 Ti
@@ -69,11 +69,16 @@ produits dot4 sur essai seulement, `--vk-int8-dot4`, jamais mesurés sur une car
 lecteur demande `shaderIntegerDotProduct` à libplacebo là où le pilote l'a),
 choisies au chargement par les tables pré-réglées de la famille de la carte (`tune/presets.h`, tirées
 par `tools/vk/presets_from_cache.py` des caches de `tools/vk/presets/`), vérifiées contre le noyau direct puis par
-la porte de bout en bout ; une famille sans table mesure les trois rangs de la voisine, plus le premier
-candidat matriciel quand la voisine n'en a pas (RDNA 3 et 4 devant une table RDNA 2), ou chaque couche sans
-voisine (`settle_tables`, `backend.cpp`). Aucune table n'est encore livrée : toute carte mesure donc chaque
-couche à la première ouverture, puis relit son cache (`autotune.tsv`). `kirari --vk-autotune` mesure de nouveau,
-tables écartées ; le journal dit au démarrage quelle table sert. La garde de release refuse une étiquette stable dont les tables sont
+la porte de bout en bout. Rien ne se mesure au chargement, table ou non : une couche que ni le cache ni la table
+ne connaissent prend les rangs de la voisine (Ampere et Blackwell : Ada ; RDNA 3 et 4 : RDNA 2), puis le choix
+déduit de la famille (`tune/deduced.h`, déduit et non mesuré : le premier candidat matriciel sur une carte à
+matrices coopératives ; sans elles, Winograd en fp16 empaqueté pour les conv 3 × 3 comme ncnn, puis le direct
+empaqueté à deux pixels). Mesurer chaque couche coûtait des minutes par réseau et, à 1080p, plus de 20 Go de
+mémoire vive (chaque variante sondée gardait sa sortie entière, rendue depuis). La table Ada (50 couches à 1080p :
+SPAN Balanced, DistilDRBA, TemporalFix s1) vient du cache de la RTX 4070 Ti de Tatoub. `kirari --vk-autotune`
+mesure, tables écartées ; le journal dit au démarrage quelle table sert. « Check the kernels » décochée
+(`--no-kernel-check`), ni la vérification des couches ni la porte ne jouent, et seules les variantes aux sommes en
+float restent candidates, puisque plus rien ne juge une perte de précision (artefacts à part). La garde de release refuse une étiquette stable dont les tables sont
 d'une version d'abaissement antérieure. GMFSS (ses deux graphes entiers, splats par nos shaders) et TemporalFix
 (fondu par morceaux, `nets/tfix/fused_engine.h`, le graphe à cache de l'encodeur en secours) y tournent aussi. Le
 FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.

@@ -20,6 +20,7 @@
 #include "gpu/vulkan/backend/device/profile.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
+#include "gpu/vulkan/backend/tune/deduced.h"
 #include "gpu/vulkan/backend/tune/presets.h"
 #include "lower/import.h"
 #include "lower/passes.h"
@@ -166,13 +167,25 @@ TEST_CASE("Autotuner : ordre de recherche sans mesure", "[vk_backend][autotune]"
   const std::string cset = net::candidate_set(profile.target);
   const net::TunerOptions tables_only{.mode = net::TuneMode::Tables};
 
-  // Sans table : le candidat par défaut, sans rien chronométrer.
+  // Sans table : le choix déduit de la famille, sans rien chronométrer.
   {
     net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, tables_only, {});
-    CHECK(require_value(tuner.choose(graph, 0, options, "test")) == options.front());
+    const net::KernelChoice chosen = require_value(tuner.choose(graph, 0, options, "test"));
+    const net::KernelChoice& deduced = net::deduced_choice(profile.target, options);
+    // Un choix déduit discordant cède au noyau direct ; lavapipe calcule juste, il reste.
+    CHECK(chosen == deduced);
     CHECK(tuner.defaulted() == 1);
     CHECK(tuner.timings() == 0);
     CHECK(tuner.measured() == 0);
+  }
+  // « Vérifier les noyaux » décoché : rien ne se compare, et seules les sommes en float restent.
+  {
+    const net::TunerOptions unchecked{.verify = false, .mode = net::TuneMode::Tables};
+    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, unchecked, {});
+    const net::KernelChoice chosen = require_value(tuner.choose(graph, 0, options, "test"));
+    CHECK_FALSE(net::low_precision(chosen));
+    CHECK(tuner.rejected() == 0);
+    CHECK(tuner.timings() == 0);
   }
   // La table de la famille : son premier rang, vérifié, sans mesure.
   const OneLayerTable own(profile.family, signature, {floats[0], floats[1]}, cset);
@@ -321,4 +334,32 @@ TEST_CASE("Autotuner : liste courte d'une carte sans table", "[vk_backend][autot
   CHECK(std::ranges::count(cells[5], ';') <= static_cast<std::ptrdiff_t>(net::kPresetRanks) - 1);
   in.close();
   std::filesystem::remove(file);
+}
+
+TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][autotune]") {
+  using net::KernelChoice;
+  const KernelChoice direct{.variant = "direct", .tuning = {2, 64}};
+  const KernelChoice packed{.variant = "direct_f16p", .tuning = {2, 64}};
+  const KernelChoice packed_two{.variant = "direct_f16p", .tuning = {2, 64, 2}};
+  const KernelChoice wino{.variant = "winograd", .tuning = {1, 64}};
+  const KernelChoice wino_packed{.variant = "winograd_f16p", .tuning = {1, 64}};
+  const KernelChoice matrix{.variant = "coopmat", .tuning = {2, 4}};
+  net::Target plain;
+  // Sans matrices : Winograd en fp16 empaqueté d'abord, puis en float, puis le direct empaqueté à deux
+  // pixels.
+  const std::array all{direct, packed, packed_two, wino, wino_packed};
+  CHECK(net::deduced_choice(plain, all) == wino_packed);
+  const std::array floats{direct, wino};
+  CHECK(net::deduced_choice(plain, floats) == wino);
+  const std::array no_wino{direct, packed, packed_two};
+  CHECK(net::deduced_choice(plain, no_wino) == packed_two);
+  const std::array one_pixel{direct, packed};
+  CHECK(net::deduced_choice(plain, one_pixel) == packed);
+  const std::array only_direct{direct};
+  CHECK(net::deduced_choice(plain, only_direct) == direct);
+  // Unités matricielles en tête (Target::matrix_first) : le premier candidat matriciel reste.
+  net::Target matrices;
+  matrices.matrix_first = true;
+  const std::array with_matrix{matrix, direct, packed_two};
+  CHECK(net::deduced_choice(matrices, with_matrix) == matrix);
 }

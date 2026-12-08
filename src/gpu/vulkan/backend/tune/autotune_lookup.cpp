@@ -9,6 +9,7 @@
 
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
+#include "gpu/vulkan/backend/tune/deduced.h"
 
 namespace kirari::gpu::vk::net {
 
@@ -85,7 +86,7 @@ std::optional<KernelChoice> Autotuner::from_cache(const lower::Graph& graph, std
     // pilote (A45-01) : il ne se reprend pas. Un choix qui ne s'exécute plus (pilote changé, limite
     // dépassée) est discordant.
     if (low_precision(entry.choice)) return std::nullopt;
-    const auto same = agrees_with_direct(graph, node, entry.choice, candidates);
+    const auto same = options_.verify ? agrees_with_direct(graph, node, entry.choice, candidates) : true;
     if (!same || !*same) {
       ++rejected_;
       return std::nullopt;
@@ -103,7 +104,7 @@ std::optional<KernelChoice> Autotuner::from_ranks(const lower::Graph& graph, std
                                                   std::span<const KernelChoice> candidates, bool low) {
   for (const KernelChoice& choice : ranks) {
     if (!low && low_precision(choice)) continue;
-    const auto same = agrees_with_direct(graph, node, choice, candidates);
+    const auto same = options_.verify ? agrees_with_direct(graph, node, choice, candidates) : true;
     if (!same || !*same) {
       ++rejected_;
       continue;
@@ -119,11 +120,10 @@ std::optional<KernelChoice> Autotuner::from_ranks(const lower::Graph& graph, std
 KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t node,
                                        std::span<const KernelChoice> candidates) {
   ++defaulted_;
-  const KernelChoice& first = candidates.front();
+  const KernelChoice& first = deduced_choice(profile_.target, candidates);
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
-  // Sans noyau direct, rien pour le vérifier : le premier, comme sans autotuner ; la porte de bout en bout
-  // le juge ensuite.
-  if (first.variant != "direct" && direct != candidates.end()) {
+  // Sans noyau direct, rien pour le vérifier : le choix déduit, que la porte de bout en bout juge ensuite.
+  if (options_.verify && first.variant != "direct" && direct != candidates.end()) {
     const auto same = agrees_with_direct(graph, node, first, candidates);
     if (!same || !*same) {
       ++rejected_;
