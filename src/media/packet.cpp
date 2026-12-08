@@ -83,20 +83,6 @@ std::optional<Packet> PacketQueue::try_pop() {
   return packet;
 }
 
-void PacketQueue::discard_before(std::uint32_t epoch) {
-  bool wake_producer = false;
-  {
-    std::scoped_lock lock(mutex_);
-    const auto old = std::erase_if(queue_, [this, epoch](const Packet& p) {
-      if (p.epoch >= epoch) return false;
-      forget(p);
-      return true;
-    });
-    wake_producer = old > 0 && std::exchange(refused_, false);
-  }
-  if (wake_producer && on_space_) on_space_();
-}
-
 std::size_t PacketQueue::size() const {
   std::scoped_lock lock(mutex_);
   return queue_.size();

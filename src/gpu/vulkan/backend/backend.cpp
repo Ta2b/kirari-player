@@ -389,7 +389,6 @@ BackendCaps VulkanBackend::capabilities() const {
       .name = "vulkan",
       .device_name = caps.device_name,
       .driver_version = caps.driver_info,
-      .needs_host_sync = false,
       .fp16 = profile_.target.f16_storage,
       // Les matrices coopératives INT8 (s8 → s32) : les graphes Q/DQ INT8 (onnx_quant.h), là où elles
       // vont plus vite que le float16 (device/family.h, int8_graphs_allowed) ; sans tuiles, les produits

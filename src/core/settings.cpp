@@ -146,10 +146,6 @@ toml::array names_of(const std::vector<EngineId>& engines, const toml::array* on
 
 // --- Validation et lecture ---
 
-std::string_view usage_name(Usage usage) {
-  return kUsageNames[static_cast<std::size_t>(usage)];
-}
-
 std::expected<void, Refusal> validate_settings(const Settings& settings) {
   if (auto r = no_duplicate(settings.chosen_engines, "engines.chosen"); !r) return r;
   if (auto r = no_duplicate(settings.installed_engines, "engines.installed"); !r) return r;

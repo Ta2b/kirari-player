@@ -80,7 +80,6 @@ inline constexpr std::uint32_t kFlagAcc32 = 4U;
 // kMaxSide par côté, et kMaxPixels en tout.
 inline constexpr int kMaxSide = 16384;
 inline constexpr long long kMaxPixels = 7680LL * 4320LL;  // 8K UHD
-bool size_supported(int height, int width);
 // Pourquoi une taille n'est pas prise ; vide si elle l'est.
 std::string size_refusal(int height, int width);
 

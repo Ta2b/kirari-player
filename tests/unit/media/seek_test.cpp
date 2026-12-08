@@ -169,10 +169,8 @@ TEST_CASE("seek exact : paquets audio et sous-titres de la nouvelle époque, dep
   REQUIRE((*audio)->size() == 8);
   REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
   REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 25 * kFrameUs}}));
-  (*audio)->discard_before(1);  // ce que fait le module audio à son Flush
-  (*subs)->discard_before(1);
 
-  // Comme audio et subs : un paquet d'une époque passée, encore en route, est jeté.
+  // Comme audio et subs : un paquet d'une époque passée est jeté à sa sortie de la file.
   std::vector<Packet> audio_packets;
   std::vector<Packet> sub_packets;
   const auto take = [](PacketQueue& queue, std::vector<Packet>& out) {

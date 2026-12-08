@@ -67,19 +67,36 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      émetteurs ») ; la détection (pente du pourtour, étincelles isolées, plafond par plan) attend un banc
      d'images étiquetées (lumières contre surfaces blanches) tiré des épisodes de Tatoub. Un premier essai de
      pente, sans effet sur une plaque plus large que trois blocs, est gardé en patch dans les notes « Éclats et
-     lumières » ;
-  5. l'export (grain AV1, `grain-av1.md`) ;
+     lumières ». Codé en essais éteints (#1361) : `--effect-halo`, `--effect-spark-context`, `--effect-cap`,
+     avec le banc `tools/bench/eclats_banc.py` (recette dans `hdr-anime.md`) ; reste l'étiquetage et la décision
+     sur la carte de Tatoub ;
+  5. l'export (grain AV1, `grain-av1.md`) : le puits CUDA laisse au rendu une source AV1 grainée (#1361) ; reste
+     le coût GPU du grain, à chronométrer ;
   6. une relecture finale de tout : ponytail sur tout le dépôt, tests complets (ci.yml entière), code,
      textes de l'interface, commentaires et documents. Avant ponytail, la chasse aux chemins jamais pris, qu'une
-     analyse statique ne voit pas (exemple : le cran Performance de l'interpolation, vivant dans le code mais
-     attaché à un DistilDRBA FP8 jamais téléchargé) :
-     - la couverture (gcov) des tests et de lectures réelles, pour lister le code jamais exécuté ;
-     - chaque fichier, modèle, capacité ou option dont un chemin dépend, confronté à ce que l'on livre ;
-     - les fonctions jamais appelées (cppcheck `unusedFunction` ne rend rien d'utile sur ce dépôt ; les membres
-       d'archive qu'aucune édition de liens ne tire ont donné `core/inflate` et `reserve_policy`, retirés) ;
-     - chaque clé de `play.toml` qui n'arrive à aucun écran du menu ni à aucune option ;
-     - ce qui reste se supprime ou se justifie, puis ponytail module par module, ces listes en main, pour découper,
-       factoriser et retirer les doublons.
+     analyse statique ne voit pas :
+     - ✓ les fonctions jamais liées (liste du 4 décembre, `--gc-sections` ; avant elle, les membres d'archive
+       jamais tirés : `core/inflate` et `reserve_policy`) : cinq retirées (`decisions.md`). Restent, justifiées :
+       les fonctions en ligne ou `constexpr` que le compilateur a fondues dans leurs appelants (`builder_error`,
+       `error_family`, `default_grade_values`, les mesures de `panel_style.h`, `tfix_level_scale`, `vrr_state`) ;
+       les accès d'essai à un état global ou à une image (`clear_report_facts`, `crash_stage`,
+       `Demuxer::fail_reads`, `av_frame_of`, `identity_lut`) ; les tables que leur test confronte à leur usage
+       (`setting_keys` et `setting_differs` pour l'aller-retour de `play.toml`, `video_mime_types` pour la fiche
+       `.desktop`) ; `emitter_over_surface` et `emitter_level`, le calcul de `anime-hdr-black.hook` tenu en C++
+       pour que le test B41-01 le juge sur les sorties réelles de `output_tune` ; les références de
+       `kernels/ref`. Les six autres de la liste étaient déjà partis ;
+     - ✓ les clés de `play.toml` : aucune morte, chacune a son écran ou un lecteur dans la chaîne. Trois n'ont ni
+       écran ni option, réglables seulement à la main dans `play.toml` : `interpolation.rife_fused`,
+       `interpolation.drba_fused` et `interpolation.warp_order` (le défaut vaut partout, dit le menu ; un essai
+       sans date au sens du registre). À trancher par Tatoub : les garder comme secours, ou les retirer avec un
+       test de relecture ;
+     - ✓ les options et capacités confrontées à ce que l'on livre (`fetch-models.sh`, `models-production.txt`) :
+       le cran Performance de l'interpolation et ses DistilDRBA FP8 étaient déjà retirés (ADR 0018) ; chaque
+       modèle nommé par le code est au paquet ; `BackendCaps::needs_host_sync`, qu'aucun module ne posait,
+       retirée. Les options qui nomment un fichier (`--model`, `--rife-model`, `--rife-calm-model`, `--gmfss-dir`)
+       prennent un modèle du paquet ou celui qu'on leur donne ;
+     - reste la couverture (gcov) des tests et de lectures réelles, pour lister le code jamais exécuté ;
+     - puis ponytail module par module, ces listes en main, pour découper, factoriser et retirer les doublons.
 - **Après tout le plan** (essais, à mesurer chacun, étude `analyses/astuces-temps-reel-vr-et-ailleurs.md` des
   fichiers du projet) : TemporalFix léger par écrêtage de variance, à la manière de l'anticrénelage des jeux ;
   SPAN qui ne refait que les tuiles changées d'un panoramique ; voie bon marché pour les aplats sans trait.

@@ -203,16 +203,6 @@ std::string_view name(HwApi api) {
   return "inconnue";
 }
 
-std::vector<HwApi> default_attempts() {
-#if defined(_WIN32)
-  return {HwApi::Cuda, HwApi::D3d11va, HwApi::Vulkan, HwApi::Software};
-#elif defined(__APPLE__)
-  return {HwApi::VideoToolbox, HwApi::Software};
-#else
-  return {HwApi::Cuda, HwApi::Vaapi, HwApi::Vulkan, HwApi::Software};
-#endif
-}
-
 // --- Ouverture de l'appareil d'un codec ---
 
 namespace {
