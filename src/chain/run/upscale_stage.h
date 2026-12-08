@@ -30,7 +30,6 @@
 #include "chain/plan/free_engines.h"
 #include "chain/plan/shot_plan.h"
 #include "chain/run/live_settings.h"
-#include "chain/run/measure_lane.h"
 #include "chain/run/rife_plan.h"
 #include "chain/run/ring_stage.h"
 #include "chain/run/source_grade.h"
@@ -70,9 +69,6 @@ struct UpscaleSetup {
   // Variante mouvement de RIFE (motion_model.h) : flot et masque, warp à la sortie. Remplace rife ;
   // une passe au milieu de la paire la sert toute quand le mouvement est faible.
   gpu::Engine* rife_motion = nullptr;
-  // P6.17, essai : un RIFE mouvement plus léger, aux mêmes formes, pour la passe du milieu quand la paire
-  // précédente était calme ; nullptr : rife_motion partout.
-  gpu::Engine* rife_motion_calm = nullptr;
   // Échelle par paire (upscale_half.cpp) : rife_motion à pair_scale_side de rife_width × rife_height, pour
   // les passes des paires à mouvement fort ; nullptr : rife_motion partout.
   gpu::Engine* rife_motion_half = nullptr;
@@ -95,20 +91,14 @@ struct UpscaleSetup {
   // --one-lane : tout sur la voie Upscale, sans recouvrement. Plus lent, mais le temps GPU de
   // chaque moteur redevient son coût propre au lieu d'inclure celui des autres voies.
   bool one_lane = false;
-  // P6.15, essai : la passe du milieu d'une paire calme reprend les blocs grossiers de la passe du milieu de
-  // la paire précédente, sur le même moteur (gpu::Engine::next_warm).
-  bool rife_warm = false;
   // --rife-encode-all, mesure : aucune annonce au moteur de ce que sa passe précédente a encodé
   // (enqueue_rife) ; le RIFE fusionné encode alors les deux images à chaque passe.
   bool rife_encode_all = false;
   // --rife-at-slot, mesure : les passes RIFE d'une paire forte attendent chacune le slot de leur image, sans
   // les passes à l'arrivée (upscale_early.cpp). Pour mesurer leur gain en ABAB.
   bool rife_at_slot = false;
-  bool span_b_ahead = false;  // avance de B pendant l'attente du premier slot, pour une comparaison
-  // --measure-lane, essai : les mesures de la paire relues par l'hôte sur la voie de mesure, même à une seule
-  // voie (measure_lane.h).
-  bool measure_lane = false;
-  bool span_early = false;  // --span-early : SPAN de b à l'arrivée de la paire, avant la suivante
+  // En lecture (l'horloge présente) : SPAN de b à l'arrivée de la paire, avant ce que la suivante enfile.
+  bool span_early = false;
   // Réglages changés en cours de lecture (facteur RIFE, réduction, débandage) et compteurs de RIFE ;
   // nullptr : rife_factor et Area pour toute la lecture.
   std::shared_ptr<LiveSettings> live;
@@ -207,9 +197,7 @@ class UpscaleStage final : public RingStage {
   // RIFE image à l'instant t, recadrée dans middle().
   std::expected<void, Refusal> interpolate_image(float t);
   // La variante mouvement de RIFE à l'instant t, dans flow et mask.
-  // calm : la passe peut prendre rife_motion_calm (P6.17).
-  std::expected<void, Refusal> run_motion(float t, const gpu::Tensor& flow, const gpu::Tensor& mask,
-                                          bool calm = false);
+  std::expected<void, Refusal> run_motion(float t, const gpu::Tensor& flow, const gpu::Tensor& mask);
   bool interpolates() const {
     return setup_.rife != nullptr || setup_.rife_motion != nullptr || drba() || gmfss_only();
   }
@@ -381,10 +369,8 @@ class UpscaleStage final : public RingStage {
   // SPAN de l'image en cours dans son tampon de spanned_, une fois (aucune passe sur un dessin tenu :
   // celui de la précédente).
   std::expected<void, Refusal> span_current();
-  std::expected<void, Refusal> before_slot_wait(std::uint32_t output) override;
-  // SPAN de b avant son premier usage (--span-b-ahead, --span-early) : le grade reste à ce premier usage.
-  bool span_b_may_lead(std::uint32_t output) const;
-  std::expected<void, Refusal> span_b_lead();
+  // SPAN de b avant son premier usage (UpscaleSetup::span_early) : le grade reste à ce premier usage.
+  bool span_b_may_lead() const;
   std::expected<void, Refusal> span_b_early();
   // Enfile le SPAN sur la voie Upscale ; le grade reste au premier usage de la source.
   std::expected<void, Refusal> span_body();
@@ -431,8 +417,6 @@ class UpscaleStage final : public RingStage {
     setup_.backend->use_lane(lane_);
   }
   gpu::Lane lane_ = gpu::Lane::Upscale;
-  // La portée d'une mesure relue par l'hôte (scores_start, scores_now) : sur la voie de mesure sous l'essai.
-  MeasureLane on_measure_lane() const { return {*setup_.backend, lane_, setup_.measure_lane}; }
   // Deux images de travail RGB, à tour de rôle : current_ vient d'être ingérée, l'autre est la
   // précédente (valable si previous_ est rempli).
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> rgb_;
@@ -643,10 +627,6 @@ class UpscaleStage final : public RingStage {
   std::uint64_t direct_pairs_ = 0;    // dont sans passe au milieu
   std::uint64_t strong_derived_ = 0;  // instants de paires fortes déduits du milieu (strong_middle)
   std::uint64_t rife_runs_ = 0;
-  std::uint64_t calm_runs_ = 0;  // passes faites par rife_motion_calm (P6.17)
-  std::uint64_t warm_runs_ = 0;  // passes du milieu reprises à chaud (P6.15)
-  // La dernière passe est celle du milieu, sur ce moteur : la suivante peut la reprendre (P6.15).
-  const gpu::Engine* warm_from_ = nullptr;
   core::MovingTally moving_;  // la zone qui bouge des paires mesurées (P6.6, P6.18)
   // Dessin tenu (ni coupe, ni mesure manquante) ; sinon la zone qui bouge de la paire entre au cumul.
   bool held_pair(const PairFacts& facts) {
@@ -655,8 +635,6 @@ class UpscaleStage final : public RingStage {
     moving_.add(facts.scores->moving);
     return false;
   }
-  // La paire précédente était calme et mesurée (P6.17, P6.15).
-  bool calm_pair() const { return motion_measured_ && !strong_motion_; }
   std::uint64_t skipped_ = 0;     // images source sautées avant calcul (passed)
   bool fences_mapped_ = false;    // les signaux de l'export écrits par le GPU (KernelOps::map_fences)
   std::uint64_t late_pairs_ = 0;  // paires dont des instants sont sautés pour rattraper l'horloge

@@ -60,17 +60,8 @@ class RifeFusedEngine final : public Engine {
   // Le prochain enqueue prend pour A la B de l'appel précédent : son encodage passe à la place de A, seule la
   // nouvelle B est encodée.
   void next_pair_follows() override { hint_ = Hint::Follows; }
-  // P6.15 : le prochain enqueue reprend les Y des blocs grossiers (ceux à la réduction du premier) de l'appel
-  // précédent, si cet appel est allé au bout et que ses tampons sont intacts (comme le backend Vulkan).
-  bool next_warm() override {
-    warm_next_ = warm_ready_ && warm_blocks_ > 0;
-    return warm_next_;
-  }
   // L'annonce oubliée : le backend a refusé l'appel avant d'enfiler la chaîne.
-  void drop_hint() {
-    hint_ = Hint::None;
-    warm_next_ = false;
-  }
+  void drop_hint() { hint_ = Hint::None; }
   // La fenêtre de l'image source dans le tenseur rempli (kernels::rife_window), que le backend connaît par
   // rife_input : le warp final de la variante image n'en sort pas (C03-03). Hors du tenseur : le tenseur.
   void set_window(const kernels::Window& window);
@@ -97,12 +88,10 @@ class RifeFusedEngine final : public Engine {
   // en changeant d'emplacement), rien (l'encodage de l'appel précédent sert tel quel).
   enum class Encode : std::uint8_t { Both, Second, None };
   enum class Hint : std::uint8_t { None, TimesOnly, Follows };
-  // Ce que la chaîne refait à cet appel : le travail de l'encodeur, l'emplacement de A, le premier bloc
-  // calculé (0, ou warm_blocks_ à chaud).
+  // Ce que la chaîne refait à cet appel : le travail de l'encodeur, l'emplacement de A.
   struct Pass {
     Encode encode = Encode::Both;
     unsigned a_slot = 0;
-    int first_block = 0;
   };
   // La chaîne, lancée ou capturée selon l'appelant.
   std::expected<void, Refusal> run(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
@@ -174,10 +163,7 @@ class RifeFusedEngine final : public Engine {
   };
   std::optional<Kept> kept_;
   Hint hint_ = Hint::None;
-  unsigned a_slot_ = 0;      // l'emplacement de l'encodage de A gardé (kept_)
-  int warm_blocks_ = 0;      // blocs repris à chaud (next_warm)
-  bool warm_ready_ = false;  // les Y de ces blocs sont ceux de l'appel précédent, mené au bout
-  bool warm_next_ = false;
+  unsigned a_slot_ = 0;                     // l'emplacement de l'encodage de A gardé (kept_)
   std::array<std::uint64_t, 3> encodes_{};  // appels par travail de l'encodeur (Encode), pour les tests
 };
 

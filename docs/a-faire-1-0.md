@@ -92,7 +92,7 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      - ✓ les options et capacités confrontées à ce que l'on livre (`fetch-models.sh`, `models-production.txt`) :
        le cran Performance de l'interpolation et ses DistilDRBA FP8 étaient déjà retirés (ADR 0018) ; chaque
        modèle nommé par le code est au paquet ; `BackendCaps::needs_host_sync`, qu'aucun module ne posait,
-       retirée. Les options qui nomment un fichier (`--model`, `--rife-model`, `--rife-calm-model`, `--gmfss-dir`)
+       retirée. Les options qui nomment un fichier (`--model`, `--rife-model`, `--gmfss-dir`)
        prennent un modèle du paquet ou celui qu'on leur donne ;
      - reste la couverture (gcov) des tests et de lectures réelles, pour lister le code jamais exécuté ;
      - puis ponytail module par module, ces listes en main, pour découper, factoriser et retirer les doublons.

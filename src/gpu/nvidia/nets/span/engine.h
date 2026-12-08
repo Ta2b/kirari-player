@@ -48,11 +48,11 @@ class SpanFp8Engine final : public Engine {
   // FP8 (sans le drapeau fp16), paquet réécrit depuis la construction (GraphInvalid), taille ou appareil que
   // les noyaux ne prennent pas, mémoire. vertical_winograd : essaie sur Ada les paires de lignes en 1080p du
   // SPAN FP16 C64 à huit blocs et des paquets officiels Performance C48, dont Sharp1 avec sa deuxième 3×3
-  // directe. l2_discard : essai --span-l2-discard (SpanFp8Weights::l2_discard).
+  // directe.
   static std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> load(
       const std::filesystem::path& package, std::uint32_t crc, int height, int width,
       const std::shared_ptr<SharedActivations>& shared, bool vertical_winograd = false,
-      bool sharp1_winograd = true, bool l2_discard = false);
+      bool sharp1_winograd = true);
   ~SpanFp8Engine() override;
   SpanFp8Engine(const SpanFp8Engine&) = delete;
   SpanFp8Engine& operator=(const SpanFp8Engine&) = delete;

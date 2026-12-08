@@ -4,10 +4,10 @@
 // réduit à demi-résolution), une fois au pixel pour le mélange. Référence :
 // tools/temporalfix/fused_reference.py.
 //
-// Sous --tfix-conf-fused (TfixShape::flow_compact, conf_ld de 24), conf_kernel écrit l'entrée de la tête
-// sans le temps ni le rembourrage, que la tête fondue refait, et range son flou par paires de demis ; le flot
-// du bloc 2 se lit à part (tfix::level2_flow). Mêmes demis, mêmes sommes dans le même ordre. Le chemin par
-// défaut reste celui d'avant, choisi à la compilation.
+// Colle du niveau 2 et tête fondues (TfixShape::flow_compact, conf_ld de 24), conf_kernel écrit l'entrée de
+// la tête sans le temps ni le rembourrage, que la tête fondue refait, et range son flou par paires de demis ;
+// le flot du bloc 2 se lit à part (tfix::level2_flow). Mêmes demis, mêmes sommes dans le même ordre que le
+// chemin entrelacé, gardé pour une colle ou une tête non fondue et choisi à la compilation.
 #include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
 
 namespace kirari::gpu::cuda {
@@ -61,8 +61,8 @@ constexpr int kLowSide = kConfTile + 4;       // niveau 2 : la tuile, deux de pl
 constexpr int kFullSide = 2 * kConfTile + 4;  // image : 2 × la tuile, deux de plus de chaque côté (flou)
 constexpr int kConfCompactLd = 24;  // l'entrée de la tête sans le temps (canal 24) ni le rembourrage
 
-// Compact (--tfix-conf-fused) : les six demis d'une cellule (12 octets) écrits puis lus par trois paires, la
-// moitié des accès à la mémoire partagée du flou, qui en faisait 216 de 2 octets par fil.
+// Compact (TfixShape::flow_compact) : les six demis d'une cellule (12 octets) écrits puis lus par trois
+// paires, la moitié des accès à la mémoire partagée du flou, qui en faisait 216 de 2 octets par fil.
 template <bool Compact>
 __device__ __forceinline__ void clear_cell(__half* cell) {
   if constexpr (Compact) {

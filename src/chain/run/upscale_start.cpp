@@ -138,8 +138,6 @@ void UpscaleStage::log_interpolation() const {
   if (strong_derived_ != 0)
     log_channel("gpu")->info("paires fortes : {} instants déduits du milieu (moins de passes RIFE)",
                              strong_derived_);
-  if (setup_.rife_motion_calm != nullptr)
-    log_channel("gpu")->info("RIFE des paires calmes : {} passes sur {}", calm_runs_, rife_runs_);
   if (halves())
     log_channel("gpu")->info("échelle par paire : {} passes à demi-taille sur {}", half_.runs, rife_runs_);
   if (setup_.gmfss.use != GmfssUse::Off) {
@@ -151,15 +149,6 @@ void UpscaleStage::log_interpolation() const {
         "GMFSS seul : {} avances reprises sans instant à temps, {} avances évitées (échéance passée)",
         gmfss_.ahead_adopted_all_late, gmfss_.ahead_declined_expired);
   }
-  // RIFE à chaud, un compromis qualité contre vitesse (B45-07) : le milieu d'une paire calme qui accélère
-  // garde l'échelle grossière de la paire d'avant. Ni le gain ni la perte ne sont mesurés : l'essai reste
-  // hors défaut.
-  if (setup_.rife_warm)
-    log_channel("gpu")->info(
-        "RIFE à chaud (qualité et gain non mesurés) : {} passes sur {} sans les blocs "
-        "grossiers{}",
-        warm_runs_, rife_runs_,
-        warm_runs_ == 0 && rife_runs_ > 0 ? " (aucune passe n’a repris les blocs grossiers)" : "");
   if (moving_.pairs > 0) {
     const auto pairs = static_cast<double>(moving_.pairs);
     log_channel("gpu")->info(
@@ -178,9 +167,9 @@ void UpscaleStage::log_interpolation() const {
   if (early_.passes > 0)
     log_channel("gpu")->info("RIFE : {} passes enfilées à l'arrivée de {} paires, sans attendre leur slot",
                              early_.passes, early_.pairs);
-  if (setup_.span_b_ahead || setup_.span_early)
+  if (setup_.span_early)
     log_channel("gpu")->info(
-        "SPAN B : {} lancés avant le premier slot, {} parvenus à une soumission d'écriture, "
+        "SPAN B : {} lancés à l'arrivée de la paire, {} parvenus à une soumission d'écriture, "
         "{:.1f} ms d'avance hôte cumulée jusqu'à cette soumission",
         span_body_ahead_, span_body_seen_, static_cast<double>(span_body_headroom_us_) / 1000.0);
   if (encodes_kept_ + encodes_followed_ + encodes_after_gap_ + encodes_cold_ > 0)

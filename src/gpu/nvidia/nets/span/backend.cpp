@@ -65,16 +65,14 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_span_fp8(const
   const std::optional<std::uint32_t> crc = span_fp8_artifact_crc(artifact.cache_key);
   if (!shape || !crc) return refuse(RefusalCode::GraphInvalid, "SPAN : clé d'artefact illisible");
   const bool vertical_winograd = properties_.major == 8 && properties_.minor == 9;
-  auto engine = SpanFp8Engine::load(artifact.path, *crc, static_cast<int>(shape->dims[2]),
-                                    static_cast<int>(shape->dims[3]), arena(), vertical_winograd,
-                                    sharp1_winograd_, span_l2_discard_);
+  auto engine =
+      SpanFp8Engine::load(artifact.path, *crc, static_cast<int>(shape->dims[2]),
+                          static_cast<int>(shape->dims[3]), arena(), vertical_winograd, sharp1_winograd_);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("SPAN FP16 natif chargé : {}×{}, sommes {}", shape->dims[3], shape->dims[2],
                   (*engine)->sums() == SpanNativeSums::F32 ? "f32" : "f16"));
   if (const auto notice = (*engine)->winograd_notice(); !notice.empty()) log(BackendLogLevel::Info, notice);
-  if (span_l2_discard_)
-    log(BackendLogLevel::Info, "SPAN FP16 natif : lignes mortes abandonnées dans le L2 (--span-l2-discard)");
   if (const std::optional<double> db = (*engine)->native_check_db())
     log(BackendLogLevel::Info,
         std::format(

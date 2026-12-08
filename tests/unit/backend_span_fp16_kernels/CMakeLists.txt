@@ -1,8 +1,8 @@
 # Noyaux du SPAN FP16 natif seuls : rien n'est lu ni écrit au-delà de la zone de travail et de la sortie,
 # l'épilogue de to_pixel écrit l'anneau au bit près de write_rgba16, le réseau suit la référence FP16
-# (nets/span/ref.h), et l'abandon des lignes mortes dans le L2 (--span-l2-discard) garde la sortie au bit près.
+# (nets/span/ref.h).
 # Sans GPU où le lecteur active le SPAN FP16 natif (SpanFp8Net::supported_fp16_device), chaque test se SKIP.
-add_executable(kirari_span_native_kernel_tests span_native_kernel_test.cpp span_native16_test.cpp span_l2_discard_test.cpp)
+add_executable(kirari_span_native_kernel_tests span_native_kernel_test.cpp span_native16_test.cpp)
 target_include_directories(kirari_span_native_kernel_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_span_native_kernel_tests PRIVATE
   kirari::gpu_span_fp8 kirari_backend_span_net kirari_backend_span_ref kirari_backend_cuda_kernels kirari::dep::cudart

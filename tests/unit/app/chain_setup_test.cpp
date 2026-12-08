@@ -351,17 +351,13 @@ TEST_CASE("ChainEngines::upscale en lecture : instants passés, images tenues et
   PlaySettings s;
   ChainEngines c;
   c.skip_held = true;
-  c.span_b_ahead = true;
-  c.span_early = true;
   const UpscaleSetup playing = c.upscale(s, nullptr, &clock, 1920, 1080, {});
   CHECK(playing.late_fate);  // audit F11 : un instant déjà passé n'est ni calculé ni écrit
   CHECK(playing.skip_held);
-  CHECK(playing.span_b_ahead);
-  CHECK(playing.span_early);
+  CHECK(playing.span_early);  // le défaut en lecture, sans option
   const UpscaleSetup exporting = c.upscale(s, nullptr, nullptr, 1920, 1080, {});
   CHECK_FALSE(exporting.late_fate);
   CHECK_FALSE(exporting.skip_held);
-  CHECK_FALSE(exporting.span_b_ahead);
   CHECK_FALSE(exporting.span_early);
 }
 

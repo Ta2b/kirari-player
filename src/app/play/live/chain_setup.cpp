@@ -119,7 +119,6 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .span_reuse = SpanReuseSetup{.whole = span_reuse, .tiles = span_tiles, .check = span_tiles_check},
       .rife = rife.get(),
       .rife_motion = rife_motion.get(),
-      .rife_motion_calm = rife_motion_calm.get(),
       .rife_motion_half = rife_motion_half.get(),
       .rife_planes = rife_planes,
       .distil_drba = drba_by_shot && !by_shot ? nullptr : drba.get(),
@@ -130,12 +129,9 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .drba_fused = drba_fused,
       .rife_factor = factor_of(settings),
       .one_lane = one_lane,
-      .rife_warm = rife_warm,
       .rife_encode_all = rife_encode_all,
       .rife_at_slot = rife_at_slot,
-      .span_b_ahead = span_b_ahead && clock != nullptr,
-      .measure_lane = measure_lane,
-      .span_early = span_early && clock != nullptr,
+      .span_early = clock != nullptr,
       .live = std::move(live),
       .clock = clock,
       .source_width = width,
@@ -322,12 +318,8 @@ void take_trials(ChainEngines& c, const PlayOptions& o) {
   // trois voies se disputent la carte sans rien recouvrir de plus. Mesure sans TemporalFix : à refaire en
   // CUDA natif. --lanes garde les trois voies.
   c.one_lane = o.one_lane || !o.lanes;
-  c.rife_warm = o.rife_warm;
   c.rife_encode_all = o.rife_encode_all;
   c.rife_at_slot = o.rife_at_slot;
-  c.span_b_ahead = o.span_b_ahead;
-  c.measure_lane = o.measure_lane;
-  c.span_early = o.span_early;
   c.skip_held = o.skip_held;
   c.span_reuse = o.span_reuse;
   c.span_tiles = o.span_tiles || o.span_tiles_check;  // le contrôle n'a rien à voir sans tuiles

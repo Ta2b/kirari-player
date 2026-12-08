@@ -1,6 +1,7 @@
-// --span-early dans l'étage gpu (upscale_span.cpp) sur le banc sans GPU (upscale_rig.h) : SPAN de b enfilé à
-// l'arrivée de la paire, avant ce que la suivante enfile (TemporalFix de c sous DistilDRBA), les mêmes images
-// en sortie ; avec plusieurs voies, le grade avant le warp part sur la voie du warp.
+// SPAN de b en avance (UpscaleSetup::span_early, le défaut en lecture) dans l'étage gpu (upscale_span.cpp)
+// sur le banc sans GPU (upscale_rig.h) : SPAN de b enfilé à l'arrivée de la paire, avant ce que la suivante
+// enfile (TemporalFix de c sous DistilDRBA), les mêmes images en sortie ; avec plusieurs voies, le grade
+// avant le warp part sur la voie du warp.
 #include <algorithm>
 #include <cstddef>
 #include <memory>
@@ -62,7 +63,7 @@ class LaneGrader final : public SourceGrader {
 
 }  // namespace
 
-TEST_CASE("Étage gpu : --span-early, sous DistilDRBA SPAN de b passe avant TemporalFix de la suivante",
+TEST_CASE("Étage gpu : SPAN de b en avance, sous DistilDRBA SPAN de b passe avant TemporalFix de la suivante",
           "[app][stage][temporal]") {
   const bool early = GENERATE(false, true);
   INFO("SPAN de b à l'arrivée de la paire : " << early);
@@ -93,7 +94,7 @@ TEST_CASE("Étage gpu : --span-early, sous DistilDRBA SPAN de b passe avant Temp
   CHECK((span_b < window_c) == early);
 }
 
-TEST_CASE("Étage gpu : --span-early, RIFE et TemporalFix différé, mêmes images et mêmes grades",
+TEST_CASE("Étage gpu : SPAN de b en avance, RIFE et TemporalFix différé, mêmes images et mêmes grades",
           "[app][stage][temporal]") {
   const bool early = GENERATE(false, true);
   INFO("SPAN de b à l'arrivée de la paire : " << early);
@@ -122,7 +123,8 @@ TEST_CASE("Étage gpu : --span-early, RIFE et TemporalFix différé, mêmes imag
   CHECK(rank_of(log, "temporalfix 2,") < rank_of(log, "engine span", 2));
 }
 
-TEST_CASE("Étage gpu : --span-early, le grade avant le warp part sur la voie du warp", "[app][stage]") {
+TEST_CASE("Étage gpu : SPAN de b en avance, le grade avant le warp part sur la voie du warp",
+          "[app][stage]") {
   const bool early = GENERATE(false, true);
   const bool one_lane = GENERATE(false, true);
   INFO("SPAN de b à l'arrivée de la paire : " << early << ", une voie : " << one_lane);

@@ -1,7 +1,7 @@
-// Les essais des noyaux de TemporalFix natif (docs/moteurs.md) contre le chemin par défaut, au bit près, sur
-// des poids et des tampons tirés au sort (sans modèle) : --tfix-tile48 sur le bloc 2, --tfix-conf-fused de la
-// colle fondue du niveau 2 jusqu'au mélange, et la garde des confiances non finies du mélange. Le test caché
-// [.tfix_fused] refait la comparaison des essais sur la fenêtre entière d'un vrai TemporalFix.
+// TemporalFix natif, l'entrée compacte de la tête (le flot du bloc 2 rangé à part, la tête au pas de 24)
+// contre le chemin entrelacé (pas de 32), au bit près, sur des poids et des tampons tirés au sort (sans
+// modèle) : de la colle fondue du niveau 2 jusqu'au mélange. Et la garde des confiances non finies du
+// mélange.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <cstring>
 #include <cuda_runtime_api.h>
-#include <filesystem>
 #include <memory>
 #include <random>
 #include <span>
@@ -19,23 +18,18 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_fixture.h"
-#include "core/utf8_path.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
 #include "gpu/nvidia/nets/tfix/tfix_native_net.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/tfix_fused.h"
-#include "onnx/sha256.h"
-#include "onnx/tfix_split.h"
 
 namespace kirari::test {
 namespace {
 
-namespace fs = std::filesystem;
 using gpu::cuda::ConvSums;
 using gpu::cuda::RifeNativeConv;
 using gpu::cuda::RifeNativePiece;
 using gpu::cuda::TfixNativeNet;
-using gpu::cuda::TfixNativeTrials;
 using Halves = std::vector<std::uint16_t>;
 
 // --- Tampons et tirages ---
@@ -110,9 +104,9 @@ std::vector<RifeNativePiece> window_pieces(std::mt19937& rng) {
 }
 
 std::unique_ptr<TfixNativeNet> make_net(const std::vector<RifeNativePiece>& pieces, int h, int w,
-                                        TfixNativeTrials trials) {
+                                        bool compact_head) {
   std::string error;
-  auto net = TfixNativeNet::create(pieces, h, w, ConvSums::kF16, error, trials);
+  auto net = TfixNativeNet::create(pieces, h, w, ConvSums::kF16, error, compact_head);
   INFO(error);
   REQUIRE(net != nullptr);
   return net;
@@ -164,57 +158,17 @@ struct Window {
 
 }  // namespace
 
-// --- --tfix-tile48 ---
+// --- L'entrée compacte de la tête ---
 
-TEST_CASE("TemporalFix natif, --tfix-tile48 : les blocs 0 et 2 au bit près",
-          "[backend_cuda][cuda][parite][tfix_trials]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  std::mt19937 rng(48);
-  const auto pieces = window_pieces(rng);
-  constexpr int kH = 1080, kW = 1920;  // la pleine taille de Tatoub : 135 × 240 aux couches de 48 sorties
-  const auto plain = make_net(pieces, kH, kW, {});
-  const auto wide = make_net(pieces, kH, kW, {.tile48 = true});
-  CHECK(plain->tile48_layers() == 0);
-  // Bloc 0 : sa conv. de pas 2 vers 48 canaux (la moitié de 96) ; bloc 2 : la conv. de pas 2 vers 48 et les
-  // quatre résiduelles. Les couches de 96 gardent la tuile de 32, qui les divise.
-  CHECK(wide->tile48_layers() == 6);
-
-  const Device work(static_cast<std::size_t>(std::max(plain->workspace_bytes(), wide->workspace_bytes())));
-  for (const int block : {0, 2}) {
-    INFO("bloc " << block);
-    const kernels::TfixDims x = kernels::tfix_block_x(block, kH, kW);
-    const kernels::TfixDims y = kernels::tfix_block_y(block, kH, kW);
-    const auto in_ld = static_cast<std::size_t>(kernels::tfix_in_ld(x.channels, true));
-    const auto out_ld = static_cast<std::size_t>(kernels::tfix_out_ld(y.channels, true));
-    const std::size_t points = static_cast<std::size_t>(x.plane()) * kernels::kTfixSupports;
-    Halves input = random_halves(points * in_ld, rng, -1.F, 1.F);
-    for (std::size_t p = 0; p < points; ++p)
-      for (std::size_t c = static_cast<std::size_t>(x.channels); c < in_ld; ++c) input[p * in_ld + c] = 0;
-    const Device in(input.size() * 2U);
-    in.put(input);
-    const std::size_t y_count = static_cast<std::size_t>(y.plane()) * kernels::kTfixSupports * out_ld;
-    const Device out_plain(y_count * 2U), out_wide(y_count * 2U);
-    REQUIRE(plain->window(nullptr, block, in.get(), out_plain.get(), work.get()) == cudaSuccess);
-    const Halves want = out_plain.take(0, y_count);
-    REQUIRE(wide->window(nullptr, block, in.get(), out_wide.get(), work.get()) == cudaSuccess);
-    const Halves got = out_wide.take(0, y_count);
-    CHECK(finite(want));
-    CHECK(std::ranges::any_of(want, [](auto v) { return (v & 0x7FFFU) != 0; }));
-    CHECK(got == want);
-  }
-}
-
-// --- --tfix-conf-fused ---
-
-TEST_CASE("TemporalFix natif, --tfix-conf-fused : colle du niveau 2, tête et mélange au bit près",
-          "[backend_cuda][cuda][parite][tfix_trials]") {
+TEST_CASE("TemporalFix natif, entrée compacte de la tête : colle du niveau 2, tête et mélange au bit près",
+          "[backend_cuda][cuda][parite][tfix_compact]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   std::mt19937 rng(24);
   const auto pieces = window_pieces(rng);
   // Des niveaux impairs (135 × 240, 68 × 120, 34 × 60) : les bords des tuiles comptent.
   constexpr int kH = 270, kW = 480;
-  const auto plain = make_net(pieces, kH, kW, {});
-  const auto fused = make_net(pieces, kH, kW, {.conf_fused = true});
+  const auto plain = make_net(pieces, kH, kW, false);
+  const auto fused = make_net(pieces, kH, kW, true);
   REQUIRE(plain->glues(2));
   REQUIRE(fused->glues(2));
   CHECK(plain->head_in_ld() == 32);
@@ -267,7 +221,7 @@ TEST_CASE("TemporalFix natif, --tfix-conf-fused : colle du niveau 2, tête et m�
 // --- La garde des confiances non finies ---
 
 TEST_CASE("TemporalFix natif : une confiance NaN rend l'image d'entrée",
-          "[backend_cuda][cuda][tfix_trials]") {
+          "[backend_cuda][cuda][tfix_compact]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   std::mt19937 rng(7);
   constexpr int kH = 64, kW = 96;
@@ -294,89 +248,6 @@ TEST_CASE("TemporalFix natif : une confiance NaN rend l'image d'entrée",
     REQUIRE(gpu::cuda::launch_tfix_blend(win.shape(0), nullptr) == cudaSuccess);
     CHECK(finite(win.outs[0]->take(0, out_count)));
   }
-}
-
-// --- La fenêtre entière d'un vrai TemporalFix ---
-
-namespace {
-
-std::unique_ptr<gpu::Engine> build_fused(gpu::Backend& backend, const fs::path& model,
-                                         const gpu::Shape& shape) {
-  const auto sha = onnx::sha256_file(model);
-  REQUIRE(sha);
-  gpu::Progress progress;
-  auto artifact =
-      backend.build(gpu::ModelSpec{.id = core::to_utf8(model.stem()), .onnx_path = model, .sha256 = *sha},
-                    gpu::ShapeSet{.min = shape, .opt = shape, .max = shape}, progress);
-  INFO((artifact ? "" : artifact.error().detail));
-  REQUIRE(artifact);
-  auto engine = backend.load(*artifact);
-  INFO((engine ? "" : engine.error().detail));
-  REQUIRE(engine);
-  return std::move(*engine);
-}
-
-// La sortie d'une fenêtre sur sept dessins, encodeur compris, sous les essais trials.
-Halves whole_window(const fs::path& model, std::uint32_t trials, int h, int w) {
-  Loaded loaded(trials, fs::path(KIRARI_TEST_CACHE_DIR) / ("tfix-trials-" + std::to_string(trials)));
-  INFO(loaded.refusal.detail);
-  REQUIRE(loaded.backend != nullptr);
-  auto& backend = *loaded.backend;
-  backend.use_lane(gpu::Lane::Upscale);
-  const gpu::Shape image{.dims = {1, kernels::kTfixImage, h, w}};
-  const gpu::Shape kept{.dims = {1, kernels::tfix_packed_planes(h, w, false), h, w}};
-  const auto dir = loaded.cache / "models";
-  fs::create_directories(dir);
-  const auto encoder_path = onnx::derive_tfix_fused(model, dir, onnx::TfixRole::Encoder, h, w, false);
-  const auto window_path = onnx::derive_tfix_fused(model, dir, onnx::TfixRole::Window, h, w, false);
-  REQUIRE(encoder_path);
-  REQUIRE(window_path);
-  const auto encoder = build_fused(backend, *encoder_path, image);
-  const auto window = build_fused(backend, *window_path, image);
-  std::vector<std::unique_ptr<gpu::TensorBuffer>> buffers;
-  std::array<gpu::Tensor, 2 * kernels::kTfixFrames> inputs;
-  for (int r = 0; r < kernels::kTfixFrames; ++r) {
-    auto rgb = backend.alloc_tensor(gpu::TensorType::F16, image);
-    auto pack = backend.alloc_tensor(gpu::TensorType::F16, kept);
-    REQUIRE(rgb);
-    REQUIRE(pack);
-    std::vector<float> drawing(static_cast<std::size_t>(3 * h * w));
-    for (std::size_t i = 0; i < drawing.size(); ++i) {
-      const auto x = static_cast<int>(i % static_cast<std::size_t>(w)) - 3 * r;
-      drawing[i] = (x / 37 + static_cast<int>(i / static_cast<std::size_t>(w)) / 29) % 2 != 0 ? 0.8F : 0.15F;
-    }
-    upload((*rgb)->tensor(), drawing);
-    const std::array encode_in{(*rgb)->tensor()};
-    std::array encode_out{(*pack)->tensor()};
-    REQUIRE(backend.enqueue(*encoder, encode_in, encode_out));
-    inputs[static_cast<std::size_t>(r)] = (*rgb)->tensor();
-    inputs[static_cast<std::size_t>(kernels::kTfixFrames + r)] = (*pack)->tensor();
-    buffers.push_back(std::move(*rgb));
-    buffers.push_back(std::move(*pack));
-  }
-  auto out = backend.alloc_tensor(gpu::TensorType::F16, image);
-  REQUIRE(out);
-  std::array outputs{(*out)->tensor()};
-  REQUIRE(backend.enqueue(*window, inputs, outputs));
-  std::vector<float> values = download((*out)->tensor());
-  Halves bits(values.size());
-  for (std::size_t i = 0; i < values.size(); ++i) bits[i] = kernels::ref::float_to_half(values[i]);
-  return bits;
-}
-
-}  // namespace
-
-TEST_CASE("TemporalFix fusionné : la fenêtre entière sous les essais, au bit près",
-          "[.tfix_fused][backend_cuda][cuda][parite]") {
-  const auto model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s3_v1_op18_fp16.onnx";
-  if (!fs::is_regular_file(model)) SKIP("modèle TemporalFix Strong absent : " << core::to_utf8(model));
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  constexpr int kH = 540, kW = 960;  // 68 × 120 aux couches de 48 sorties : la tuile de 48 y est prise
-  const Halves want = whole_window(model, 0, kH, kW);
-  CHECK(finite(want));
-  CHECK(whole_window(model, gpu::kTrialTfixTile48, kH, kW) == want);
-  CHECK(whole_window(model, gpu::kTrialTfixConfFused, kH, kW) == want);
-  CHECK(whole_window(model, gpu::kTrialTfixTile48 | gpu::kTrialTfixConfFused, kH, kW) == want);
 }
 
 }  // namespace kirari::test

@@ -122,7 +122,7 @@ TEST_CASE("Étage gpu : Smooth grade le futur dessin à son propre pts", "[app][
         std::vector<std::int64_t>{kPeriodUs, (hold + 1) * kPeriodUs, (hold + 2) * kPeriodUs});
 }
 
-TEST_CASE("Étage gpu : SPAN de B sans slot, le grade et les passes RIFE gardent leur place", "[app][stage]") {
+TEST_CASE("Étage gpu : SPAN de B en avance, le grade et les passes RIFE gardent leur place", "[app][stage]") {
   const bool ahead = GENERATE(false, true);
   INFO("SPAN de B en avance : " << ahead);
   Rig rig;
@@ -133,7 +133,7 @@ TEST_CASE("Étage gpu : SPAN de B sans slot, le grade et les passes RIFE gardent
   s.rife = nullptr;
   s.rife_motion = &rig.motion;
   s.rife_at_slot = true;
-  s.span_b_ahead = ahead;
+  s.span_early = ahead;
   s.warp_after_span = true;
   s.grader = grader;
   rig.start(std::move(s));
@@ -160,14 +160,14 @@ TEST_CASE("Étage gpu : SPAN de B sans slot, le grade et les passes RIFE gardent
   for (const RingFrame& frame : rig.sink.frames()) CHECK(frame.graded);
 }
 
-TEST_CASE("Étage gpu : un refus du SPAN de B sans slot est attribué à SPAN", "[app][stage]") {
+TEST_CASE("Étage gpu : un refus du SPAN de B en avance est attribué à SPAN", "[app][stage]") {
   using namespace std::chrono_literals;
   Rig rig;
   UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1}, 1);
   s.rife = nullptr;
   s.rife_motion = &rig.motion;
   s.rife_at_slot = true;
-  s.span_b_ahead = true;
+  s.span_early = true;
   s.warp_after_span = true;
   rig.start(std::move(s));
   rig.feed(1, 1);

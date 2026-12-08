@@ -59,18 +59,18 @@ std::expected<void, Refusal> window(std::string_view text, PlayOptions& options)
 }
 
 // Les options à valeur, dans l'ordre où elles se cherchent (--snapshot-at avant --snapshot).
-constexpr std::array<std::string_view, 28> kValuedOptions{
-    "--model",       "--window",          "--start",           "--seconds",          "--fullscreen-after",
-    "--stats",       "--snapshot-at",     "--snapshot-frames", "--snapshot",         "--keys",
-    "--work-height", "--rife-model",      "--anime-contrast",  "--anime-saturation", "--anime-highlights",
-    "--rife",        "--truehdr-peak",    "--data-dir",        "--bake-looks",       "--bench-level",
-    "--bench-out",   "--rife-calm-model", "--motion",          "--swap-mode",        "--vrr-margin",
-    "--pause-at",    "--gmfss-dir"};
+constexpr std::array<std::string_view, 27> kValuedOptions{
+    "--model",       "--window",       "--start",           "--seconds",          "--fullscreen-after",
+    "--stats",       "--snapshot-at",  "--snapshot-frames", "--snapshot",         "--keys",
+    "--work-height", "--rife-model",   "--anime-contrast",  "--anime-saturation", "--anime-highlights",
+    "--rife",        "--truehdr-peak", "--data-dir",        "--bake-looks",       "--bench-level",
+    "--bench-out",   "--motion",       "--swap-mode",       "--vrr-margin",       "--pause-at",
+    "--gmfss-dir"};
 
 // Les options qui ne donnent qu'un chemin.
 using PathMember = std::optional<std::filesystem::path> PlayOptions::*;
 std::optional<PathMember> path_option(std::string_view name) {
-  constexpr std::array<std::pair<std::string_view, PathMember>, 9> kPaths{{
+  constexpr std::array<std::pair<std::string_view, PathMember>, 8> kPaths{{
       {"--model", &PlayOptions::model},
       {"--data-dir", &PlayOptions::data_dir},
       {"--bake-looks", &PlayOptions::bake_looks},
@@ -78,7 +78,6 @@ std::optional<PathMember> path_option(std::string_view name) {
       {"--stats", &PlayOptions::stats},
       {"--snapshot", &PlayOptions::snapshot},
       {"--rife-model", &PlayOptions::rife_model},
-      {"--rife-calm-model", &PlayOptions::rife_calm_model},
       {"--gmfss-dir", &PlayOptions::gmfss_dir},
   }};
   for (const auto& [option, member] : kPaths)
@@ -172,8 +171,6 @@ constexpr Flag kFlags[]{
     {"--one-lane", &PlayOptions::one_lane, true},
     {"--lanes", &PlayOptions::lanes, true},
     {"--interpolate-first", &PlayOptions::interpolate_first, true},
-    {"--tfix-tile48", &PlayOptions::tfix_tile48, true},
-    {"--tfix-conf-fused", &PlayOptions::tfix_conf_fused, true},
     {"--profile-dispatches", &PlayOptions::profile_dispatches, true},
     {"--no-pose-field", &PlayOptions::pose_field, false},
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},
@@ -186,14 +183,8 @@ constexpr Flag kFlags[]{
     {"--vk-tile-weights", &PlayOptions::vk_tile_weights, true},
     {"--vk-wino-cn", &PlayOptions::vk_wino_cn, true},
     {"--vk-store16", &PlayOptions::vk_store16, true},
-    {"--rife-warm", &PlayOptions::rife_warm, true},
     {"--rife-encode-all", &PlayOptions::rife_encode_all, true},
     {"--rife-at-slot", &PlayOptions::rife_at_slot, true},
-    {"--span-b-ahead", &PlayOptions::span_b_ahead, true},
-    {"--measure-lane", &PlayOptions::measure_lane, true},
-    {"--span-early", &PlayOptions::span_early, true},
-    {"--marginal-service", &PlayOptions::marginal_service, true},
-    {"--span-l2-discard", &PlayOptions::span_l2_discard, true},
     {"--no-skip-held", &PlayOptions::skip_held, false},
     {"--no-kernel-check", &PlayOptions::kernel_check, false},
     {"--no-span-reuse", &PlayOptions::span_reuse, false},
@@ -245,7 +236,8 @@ std::expected<void, Refusal> tuning(std::string_view name, std::string_view text
 
 // Les options retirées : une ancienne commande reste lue, sans effet, et le journal le dit (main.cpp). Les
 // unes ne faisaient plus rien (chantier NVOF), les autres posaient le défaut ; les essais contre TensorRT
-// sont partis avec lui (ADR 0018).
+// sont partis avec lui (ADR 0018) ; ceux de la décision Q8 sont devenus le défaut ou partis
+// (docs/decisions.md).
 // clang-format off
 constexpr std::string_view kRetiredFlags[]{
     "--no-probe-flow", "--effect-highlights", "--guided-glows", "--no-guided-glows", "--fused-layers",
@@ -255,12 +247,24 @@ constexpr std::string_view kRetiredFlags[]{
     "--audio-pll", "--vsync-index", "--fast-steady", "--filtered-warp", "--l2-keep", "--warp-l2",
     "--skip-held", "--grain-split", "--tfix-native", "--packed-warp", "--gmfss-direct-splats",
     "--gmflow-fast", "--no-rife-hwc8", "--no-span-native", "--no-rife-native", "--no-gmfss-native",
-    "--no-tfix-native", "--trt-cache-only"};
+    "--no-tfix-native", "--trt-cache-only", "--span-early", "--tfix-conf-fused", "--span-b-ahead",
+    "--rife-warm", "--measure-lane", "--tfix-tile48", "--span-l2-discard", "--marginal-service"};
+// Une option retirée qui prenait une valeur (« --nom=valeur » ou « --nom valeur ») : la valeur est lue et
+// oubliée.
+constexpr std::string_view kRetiredValued = "--rife-calm-model";
 // clang-format on
 
-bool set_flag(std::string_view arg, PlayOptions& options) {
+// Un drapeau de kFlags ou une option retirée ; i passe la valeur séparée d'une option retirée à valeur.
+bool set_flag(std::span<const std::string_view> args, std::size_t& i, PlayOptions& options) {
+  const std::string_view arg = args[i];
   if (std::ranges::find(kRetiredFlags, arg) != std::ranges::end(kRetiredFlags)) {
     options.retired_flags.emplace_back(arg);
+    return true;
+  }
+  if (arg.starts_with(kRetiredValued) &&
+      (arg.size() == kRetiredValued.size() || arg[kRetiredValued.size()] == '=')) {
+    if (arg.size() == kRetiredValued.size() && i + 1 < args.size()) ++i;
+    options.retired_flags.emplace_back(kRetiredValued);
     return true;
   }
   const auto flag = std::ranges::find(kFlags, arg, &Flag::name);
@@ -304,7 +308,7 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
       only_files = true;
     } else if (arg == "--help" || arg == "--version") {
       (arg == "--help" ? options.help : options.version) = true;
-    } else if (arg == "--debug" || set_flag(arg, options)) {
+    } else if (arg == "--debug" || set_flag(args, i, options)) {
       // --debug est lu avant la boucle (asks_debug) ; set_flag pose un drapeau de kFlags ou retient une
       // option retirée
     } else if (arg == "--no-upscale") {
