@@ -17,6 +17,10 @@ std::vector<std::byte> valid_bytes() {
   return serialize(synthetic());
 }
 
+bool supported(int height, int width) {
+  return size_refusal(height, width).empty();
+}
+
 }  // namespace
 
 TEST_CASE("un paquet écrit se relit à l'identique", "[span_fp8]") {
@@ -172,26 +176,26 @@ TEST_CASE("le CRC-32 est celui de zlib", "[span_fp8]") {
 }
 
 TEST_CASE("les tailles que les noyaux prennent", "[span_fp8]") {
-  CHECK(size_supported(1088, 1920));  // la taille de travail de 1080p
-  CHECK(size_supported(1080, 1920));
-  CHECK(size_supported(720, 1280));
-  CHECK(size_supported(2160, 3840));
+  CHECK(supported(1088, 1920));  // la taille de travail de 1080p
+  CHECK(supported(1080, 1920));
+  CHECK(supported(720, 1280));
+  CHECK(supported(2160, 3840));
   CHECK(size_refusal(1088, 1920).empty());
   // Étape 3.1 : plus de multiple de 128 pixels de caractéristiques (129 600 en 960×540).
-  CHECK(size_supported(540, 960));
-  CHECK(size_supported(900, 1600));
-  CHECK(size_supported(480, 854));
-  CHECK_FALSE(size_supported(541, 960));
-  CHECK_FALSE(size_supported(1087, 1920));
-  CHECK_FALSE(size_supported(1088, 1919));
-  CHECK_FALSE(size_supported(0, 1920));
-  CHECK_FALSE(size_supported(-2, 1920));
-  CHECK_FALSE(size_supported(1088, 40000));
+  CHECK(supported(540, 960));
+  CHECK(supported(900, 1600));
+  CHECK(supported(480, 854));
+  CHECK_FALSE(supported(541, 960));
+  CHECK_FALSE(supported(1087, 1920));
+  CHECK_FALSE(supported(1088, 1919));
+  CHECK_FALSE(supported(0, 1920));
+  CHECK_FALSE(supported(-2, 1920));
+  CHECK_FALSE(supported(1088, 40000));
   CHECK(size_refusal(541, 960).find("paires") != std::string::npos);
   // Un seul plafond : 8K UHD en tout, au-delà les pas des noyaux débordent l'int (B02-04).
-  CHECK(size_supported(4320, 7680));
-  CHECK_FALSE(size_supported(4608, 8192));
-  CHECK_FALSE(size_supported(16384, 16384));
+  CHECK(supported(4320, 7680));
+  CHECK_FALSE(supported(4608, 8192));
+  CHECK_FALSE(supported(16384, 16384));
   CHECK(size_refusal(4608, 8192).find("8K") != std::string::npos);
 }
 

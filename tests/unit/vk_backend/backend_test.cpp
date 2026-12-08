@@ -352,7 +352,6 @@ TEST_CASE("Backend : appareil de rendu, capacités et correspondance", "[vk_back
   const BackendCaps caps = backend->capabilities();
   CHECK(caps.name == "vulkan");
   CHECK_FALSE(caps.device_name.empty());
-  CHECK_FALSE(caps.needs_host_sync);
   CHECK(caps.matrix_units == backend->profile().target.matrix_units);
   CHECK(backend->match(backend->context().uuid()) == DeviceMatch::Same);
   CHECK(backend->match(DeviceUuid{}) == DeviceMatch::Different);

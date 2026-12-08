@@ -141,7 +141,8 @@ namespace kirari::gpu {
 // 73 : BackendInit::kernel_check (« Vérifier les noyaux » gouverne aussi les vérifications de Vulkan).
 // 74 : kTrialVkCoopmatM8 (la variante coopmat_m8 de Vulkan passe en essai).
 // 75 : retrait de kDisableGmfssFoldedTail (la queue composée de GMFSS, que plus rien ne posait).
-inline constexpr int kBackendAbi = 75;
+// 76 : retrait de BackendCaps::needs_host_sync (faux dans les deux modules, lu par personne).
+inline constexpr int kBackendAbi = 76;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -251,20 +252,17 @@ struct BackendCaps {
   std::string name;  // "cuda", "vulkan"
   std::string device_name;
   std::string driver_version;
-  bool needs_host_sync = false;  // wait() attend côté hôte ; compté dans host_waits
   bool fp16 = false;
   bool int8 = false;
   // Le SPAN FP16 natif par nos noyaux (paquet « .span8 » au drapeau fp16 ; sommes f32 au cran Qualité) :
   // sm 7.5 à 12.0 (SpanFp8Net::supported_fp16_device), jugé sur la carte au chargement.
   bool span_fp16_cutlass = false;
-  // RIFE coupé en six moteurs TensorRT et noyaux de colle (manifeste « .rifefused » à la place de l'ONNX,
-  // kernels/spec/rife_fused.h).
+  // RIFE coupé en petits réseaux reliés par des noyaux de colle (kernels/spec/rife_fused.h).
   bool rife_fused = false;
-  // DistilDRBA coupé en quatre moteurs TensorRT et noyaux de colle (manifeste « .drbafused » à la place de
-  // l'ONNX, kernels/spec/drba_fused.h).
+  // DistilDRBA coupé en quatre petits réseaux reliés par des noyaux de colle (kernels/spec/drba_fused.h).
   bool drba_fused = false;
   // GMFSS Fortuna Union : KernelOps::gmfss_frames et soft_splat_fill, et un moteur qui construit ses deux
-  // graphes (GMFlow et ses transformeurs : TensorRT seulement).
+  // graphes (GMFlow et ses transformeurs).
   bool gmfss = false;
   bool matrix_units = false;  // unités matricielles utilisées
   // Voies qui se recouvrent vraiment sur l'appareil (gpu/lanes.h) ; 1 : use_lane ne change rien.
@@ -386,7 +384,7 @@ class Backend {
   virtual std::expected<void, Refusal> enqueue(Engine& engine, std::span<const Tensor> inputs,
                                                std::span<Tensor> outputs) = 0;
   virtual std::expected<Fence, Refusal> signal() = 0;
-  virtual std::expected<void, Refusal> wait(const Fence& fence) = 0;  // côté GPU, sauf si needs_host_sync
+  virtual std::expected<void, Refusal> wait(const Fence& fence) = 0;  // côté GPU
   // La voie des appels suivants de ce thread (gpu/lanes.h) : load() y pose les activations d'un
   // moteur, enqueue() et les noyaux s'enfilent sur sa file. Les dépendances entre voies sont
   // l'affaire du backend ; signal() suit le travail de toutes. Un backend à une voie l'ignore.
