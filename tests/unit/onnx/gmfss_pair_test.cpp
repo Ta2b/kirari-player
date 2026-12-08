@@ -135,8 +135,11 @@ TEST_CASE("GMFSS natif : le manifeste se dérive à côté de la paire, l'ancien
   REQUIRE(derived);
   CHECK(derived->parent_path() == dir);
   CHECK_FALSE(std::filesystem::exists(old_flow));
-  std::ifstream in(*derived);
-  const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  // Lu dans sa portée : un fichier encore ouvert empêche remove_all sous Windows.
+  const std::string text = [&] {
+    std::ifstream in(*derived);
+    return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  }();
   const auto parsed = parse_gmfss_pair_manifest(text);
   REQUIRE(parsed);
   CHECK(parsed->pieces == std::vector<std::string>{"pair-640x384-0123456789abcdef.onnx"});
