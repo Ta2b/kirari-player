@@ -58,6 +58,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 
 | Retiré | Remplacé par |
 |---|---|
+| Clés `interpolation.rife_fused`, `drba_fused` et `warp_order` de `play.toml` (ni écran ni option) | Le défaut partout : moteurs fusionnés et ordre Auto ; un ancien fichier se relit, clés ignorées |
 | HDR adaptatif et sa calibration, méthode HDR à choisir | Le grade anime, sortie qui suit le système |
 | Profils (Ctrl+1 à 9) | `play.toml` garde la dernière chaîne, `user.toml` ne garde que `[keys]` |
 | GMFSS Fortuna base, fusionné, FP8, demi-flot | GMFSS union seul, flot entier |

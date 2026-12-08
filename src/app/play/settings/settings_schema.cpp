@@ -328,9 +328,6 @@ std::vector<Entry> make_schema() {
       value("interpolation", "motion_at_720p", A::Reload, field(&C::motion_720p)),
       value("interpolation", "lighter_fast_pairs", A::Reload, field(&C::pair_scale)),
       value("interpolation", "fewer_fast_passes", A::Live, field(&C::strong_middle)),
-      value("interpolation", "rife_fused", A::Reload, field(&C::rife_fused)),
-      value("interpolation", "drba_fused", A::Varies, field(&C::drba_fused)),
-      named("interpolation", "warp_order", A::Varies, field(&C::span_order), kSpanOrderCount),
       // HDR
       value("hdr", "peak", A::Live, field(&C::true_hdr_peak)),
       value("hdr", "surface_level", A::Live, field(&P::surface_white)),

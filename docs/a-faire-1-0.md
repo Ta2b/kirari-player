@@ -87,9 +87,8 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
        `kernels/ref`. Les six autres de la liste étaient déjà partis ;
      - ✓ les clés de `play.toml` : aucune morte, chacune a son écran ou un lecteur dans la chaîne. Trois n'ont ni
        écran ni option, réglables seulement à la main dans `play.toml` : `interpolation.rife_fused`,
-       `interpolation.drba_fused` et `interpolation.warp_order` (le défaut vaut partout, dit le menu ; un essai
-       sans date au sens du registre). À trancher par Tatoub : les garder comme secours, ou les retirer avec un
-       test de relecture ;
+       `interpolation.drba_fused` et `interpolation.warp_order` (le défaut vaut partout, dit le menu) : retirées,
+       un ancien fichier se relit, clés ignorées ;
      - ✓ les options et capacités confrontées à ce que l'on livre (`fetch-models.sh`, `models-production.txt`) :
        le cran Performance de l'interpolation et ses DistilDRBA FP8 étaient déjà retirés (ADR 0018) ; chaque
        modèle nommé par le code est au paquet ; `BackendCaps::needs_host_sync`, qu'aucun module ne posait,

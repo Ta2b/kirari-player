@@ -36,21 +36,8 @@ TEST_CASE("RIFE fusionné : essayé par défaut, avec la raison de chaque renonc
   CHECK(rife_fused_declined(very_high, true, kernels::kRifeInputChannels).empty());
 }
 
-TEST_CASE("RIFE fusionné : le réglage voyage dans play.toml et recharge la lecture",
-          "[app][rife_fused][settings]") {
-  PlaySettings s;
-  s.rife_fused = false;
-  const auto back = parse_settings(format_settings(s));
-  REQUIRE(back);
-  CHECK_FALSE(back->rife_fused);
-  CHECK(*back == s);
-  // Un fichier d'avant sans la clé garde le défaut.
-  const auto old_file = parse_settings("[interpolation]\nkeep_poses = true\n");
-  REQUIRE(old_file);
-  CHECK(old_file->rife_fused);
-  const auto off_file = parse_settings("[interpolation]\nrife_fused = false\n");
-  REQUIRE(off_file);
-  CHECK_FALSE(off_file->rife_fused);
+TEST_CASE("RIFE fusionné : le réglage recharge la lecture", "[app][rife_fused][settings]") {
+  // play.toml ne le garde plus (ni écran ni option) : settings_test.cpp relit un ancien fichier qui le porte.
 
   // Le changer demande de rouvrir la lecture (les moteurs ne sont pas les mêmes), à condition d'interpoler
   // avec RIFE.
@@ -89,21 +76,8 @@ TEST_CASE("DistilDRBA fusionné : essayé par défaut avec DistilDRBA, avec la r
   CHECK_FALSE(drba_fused_declined(apple, true).empty());
 }
 
-TEST_CASE("DistilDRBA fusionné : le réglage voyage dans play.toml et recharge la lecture",
-          "[app][drba_fused][settings]") {
-  PlaySettings s;
-  s.drba_fused = false;
-  const auto back = parse_settings(format_settings(s));
-  REQUIRE(back);
-  CHECK_FALSE(back->drba_fused);
-  CHECK(*back == s);
-  // Un fichier d'avant sans la clé garde le défaut.
-  const auto old_file = parse_settings("[interpolation]\nkeep_poses = true\n");
-  REQUIRE(old_file);
-  CHECK(old_file->drba_fused);
-  const auto off_file = parse_settings("[interpolation]\ndrba_fused = false\n");
-  REQUIRE(off_file);
-  CHECK_FALSE(off_file->drba_fused);
+TEST_CASE("DistilDRBA fusionné : le réglage recharge la lecture", "[app][drba_fused][settings]") {
+  // play.toml ne le garde plus (ni écran ni option) : settings_test.cpp relit un ancien fichier qui le porte.
 
   // Le changer demande de rouvrir la lecture (les moteurs ne sont pas les mêmes), à condition d'interpoler
   // avec DistilDRBA.
