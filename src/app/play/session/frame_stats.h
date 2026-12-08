@@ -70,10 +70,14 @@ struct FrameStats {
   Tally all_lag;
   // Délai d'un changement de l'interface (souris, menu, clavier) jusqu'à sa présentation (overlay_hold.h).
   Window ui_wait;
-  double shown_fps = 0.0;                 // images neuves par seconde, relu chaque seconde
+  // Instants tenus par seconde, relu chaque seconde : les images neuves, plus les instants laissés sans image
+  // à dessein (dessin tenu, coupe), que l'écran couvre en gardant l'image. Sans eux, une scène aux dessins
+  // tenus affichait 5 à 7 i/s sans rien perdre. Un instant que le GPU n'a pas su faire n'y entre pas.
+  double shown_fps = 0.0;
   std::int64_t last_new_pts_us = kNoPts;  // pts de la dernière image neuve ; kNoPts après un seek
   std::int64_t fps_since_us = 0;
   std::int64_t fps_frames = 0;
+  std::int64_t fps_held = 0;  // instants laissés à dessein depuis fps_since_us (paced)
 
   // Une présentation : render_us de composition, present_us instant hôte, fresh si
   // l'image est neuve.

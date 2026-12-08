@@ -715,6 +715,41 @@ TEST_CASE("Fluidité : les images neuves par seconde, relues chaque seconde", "[
   CHECK(format_fps(stats.shown_fps) == "30,0");  // une présentation sur deux est un redessin
 }
 
+TEST_CASE("Fluidité : un dessin tenu à dessein compte ses instants, une image en retard non",
+          "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  constexpr std::int64_t kPeriod = 16'667;
+  // Une image neuve tous les trois instants (un dessin tenu, sorties Same sautées) : l'écran tient les deux
+  // autres, la fluidité reste de 60.
+  FrameStats held;
+  for (int k = 0; k <= 180; k += 3) {
+    const std::int64_t at = std::int64_t{k} * kPeriod;
+    held.presented(100, 1'000'000 + at, true);
+    held.paced(at, 0, kPeriod, k > 0);
+  }
+  CHECK(held.uninterpolated == 2 * 60);
+  CHECK(held.shown_fps > 57.0);
+  CHECK(held.shown_fps < 63.0);
+  // Les mêmes écarts que le GPU n'a pas su remplir : 20 images par seconde, et des manques.
+  FrameStats late;
+  for (int k = 0; k <= 180; k += 3) {
+    const std::int64_t at = std::int64_t{k} * kPeriod;
+    late.presented(100, 1'000'000 + at, true);
+    late.paced(at, 0, kPeriod);
+  }
+  CHECK(late.missing == 2 * 60);
+  CHECK(format_fps(late.shown_fps) == "20,0");
+  // Mode Rapide : un dessin tenu planifié d'un seul écart de trois périodes couvre trois instants.
+  FrameStats planned;
+  for (int k = 0; k <= 180; k += 3) {
+    const std::int64_t at = std::int64_t{k} * kPeriod;
+    planned.presented(100, 1'000'000 + at, true);
+    planned.paced(at, 0, kPeriod, k > 0, k > 0 ? 3 * kPeriod : 0);
+  }
+  CHECK(planned.missing == 0);
+  CHECK(planned.shown_fps > 57.0);
+}
+
 // Une chaîne dont la cadence de sortie se règle pendant le test.
 struct OutputRate final : StatsSource {
   double fps = 24000.0 / 1001.0 * 2.5;  // 23,976 im/s ×5/2 : 59,94 im/s
