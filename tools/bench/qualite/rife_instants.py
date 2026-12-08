@@ -127,7 +127,7 @@ def main():
     for path in args.reseau:
         name = os.path.basename(path)
         sess, names = rt.motion_session(path)
-        align = 128 if name.startswith("rife_v4.25_lite") else modeles.ALIGN
+        align = modeles.ALIGN
         rows = []
         for k, win in wins:
             rows.append({"image": k, **measure(sess, names, align, win)})

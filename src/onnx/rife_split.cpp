@@ -114,9 +114,8 @@ std::string glue_problem(const Index& index, const OnnxGraph& graph, const RifeS
   for (int b = 1; b < blocks; ++b) {
     const OnnxFullNode& concat = *glue.concat[static_cast<std::size_t>(b)];
     const std::string& warped = warp[static_cast<std::size_t>(b - 1)]->outputs[0];
-    // Images et encodages warpés par le flot du bloc précédent (un seul tenseur pour les deux dans 4.25
-    // lite).
-    for (std::size_t i = 0; i < (split.interleaved ? 1U : 2U); ++i) {
+    // Images et encodages warpés par le flot du bloc précédent.
+    for (std::size_t i = 0; i < 2U; ++i) {
       if (!index.ancestors(concat.inputs[i]).contains(warped))
         return std::format("Concat du bloc {} : l'entrée {} n'est pas warpée par le bloc {}", b, i, b - 1);
     }
@@ -167,55 +166,20 @@ std::expected<OperatorCounts, Refusal> count_operators(const Index& index, const
   return counts;
 }
 
-// La sortie d'un bloc coupée en flot (4), masque (1) et attributs (8) ; ou, hors du dernier bloc, en flot et
-// masque avec attributs (9) (4.25 lite).
-bool known_sizes(const Index& index, const OnnxFullNode* sizes, bool last_block) {
+// La sortie d'un bloc coupée en flot (4), masque (1) et attributs (8).
+bool known_sizes(const Index& index, const OnnxFullNode* sizes) {
   if (sizes == nullptr || sizes->inputs.size() != 2) return false;
-  const std::vector<double>& cut = index.constant(sizes->inputs[1]);
-  return (sizes->outputs.size() == 3 && same(cut, {4, 1, 8})) ||
-         (!last_block && sizes->outputs.size() == 2 && same(cut, {4, 9}));
+  return sizes->outputs.size() == 3 && same(index.constant(sizes->inputs[1]), {4, 1, 8});
 }
 
-enum class GlueKind : std::uint8_t { Unknown, Split, Interleaved };
-
-// Ce que le GridSample de 4.25 lite warpe : Concat d'axe 1 de [Reshape de /Split_output_0 (les deux images en
-// lot de 2), encodage]. La permutation des poids de la première convolution se déduit de cet ordre (image A,
-// encodage A, image B, encodage B) : un autre ordre donnerait des images fausses sans message (C04-01).
-bool warps_interleaved_source(const Index& index, const OnnxFullNode& grid,
-                              const std::string& encode_output) {
-  if (grid.inputs.empty()) return false;
-  const OnnxFullNode* source = index.source(grid.inputs[0]);
-  if (source == nullptr || source->op_type != "Concat" || source->inputs.size() != 2) return false;
-  const OnnxAttribute* axis = source->attribute("axis");
-  if (axis == nullptr || !axis->integer || *axis->integer != 1) return false;
-  const OnnxFullNode* images = index.source(source->inputs[0]);
-  return images != nullptr && images->op_type == "Reshape" && !images->inputs.empty() &&
-         index.uncast(images->inputs[0]) == "/Split_output_0" &&
-         index.ancestors(source->inputs[1]).contains(encode_output);
-}
-
-// Le Concat d'entrée du bloc b ≥ 1. Disposition des noyaux : images warpées, encodages warpés, instant,
-// masque, attributs, flot (6 entrées). 4.25 lite : un seul tenseur pour les deux images warpées et leurs
-// encodages (Reshape du GridSample), l'instant, masque et attributs ensemble, le flot (4 entrées).
-GlueKind glue_kind(const Index& index, const OnnxFullNode& concat, int b, const std::string& block_input,
-                   const std::string& encode_output) {
+// Le Concat d'entrée du bloc b ≥ 1, dans la disposition des noyaux : images warpées, encodages warpés,
+// instant, masque, attributs, flot (6 entrées).
+bool known_glue(const Index& index, const OnnxFullNode& concat, int b) {
   const OnnxFullNode* previous = index.named(block_name(b - 1, "Split"), "Split");
-  if (previous == nullptr) return GlueKind::Unknown;
   const std::vector<std::string>& in = concat.inputs;
-  if (in.size() == 6 && previous->outputs.size() == 3 && in[2] == "/Split_output_1" &&
-      in[3] == block_name(b - 1, "Split_output_1") && in[4] == block_name(b - 1, "Split_output_2"))
-    return GlueKind::Split;
-  if (in.size() != 4 || previous->outputs.size() != 2 || in[1] != "/Split_output_1" ||
-      in[2] != block_name(b - 1, "Split_output_1"))
-    return GlueKind::Unknown;
-  const OnnxFullNode* warped = index.source(in[0]);
-  const OnnxFullNode* grid = warped != nullptr && warped->op_type == "Reshape" && !warped->inputs.empty()
-                                 ? index.source(warped->inputs[0])
-                                 : nullptr;
-  // X_k ne va qu'à la convolution dont les poids seront permutés.
-  if (grid == nullptr || grid->op_type != "GridSample" || index.readers(block_input) != 1)
-    return GlueKind::Unknown;
-  return warps_interleaved_source(index, *grid, encode_output) ? GlueKind::Interleaved : GlueKind::Unknown;
+  return previous != nullptr && in.size() == 6 && previous->outputs.size() == 3 &&
+         in[2] == "/Split_output_1" && in[3] == block_name(b - 1, "Split_output_1") &&
+         in[4] == block_name(b - 1, "Split_output_2");
 }
 
 // Le flot accumulé arrive au bloc multiplié par 1/d, ou tel quel pour d = 1.
@@ -285,14 +249,12 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
     const OnnxFullNode* shuffle =
         index.named(block_name(b, "lastconv/lastconv.1/DepthToSpace"), "DepthToSpace");
     const OnnxFullNode* sizes = index.named(block_name(b, "Split"), "Split");
-    if (last == nullptr || first == nullptr || shuffle == nullptr ||
-        !known_sizes(index, sizes, b + 1 == blocks) || last->outputs.size() != 1 ||
-        first->inputs.size() < 2 || shuffle->inputs.empty() || shuffle->inputs[0] != last->outputs[0] ||
-        shuffle->outputs.size() != 1)
+    if (last == nullptr || first == nullptr || shuffle == nullptr || !known_sizes(index, sizes) ||
+        last->outputs.size() != 1 || first->inputs.size() < 2 || shuffle->inputs.empty() ||
+        shuffle->inputs[0] != last->outputs[0] || shuffle->outputs.size() != 1)
       return unknown(std::format("bloc {}", b));
     split.block_input[i] = first->inputs[0];
     split.block_output[i] = last->outputs[0];
-    split.block_weight[i] = first->inputs[1];
 
     // Réduction d'entrée : un Resize d'échelle 1/d juste avant la première convolution, ou rien (d = 1).
     int d = 1;
@@ -336,11 +298,7 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
           source->inputs[2] != "/Split_output_1")
         return unknown("Concat du bloc 0");
     } else {
-      const GlueKind kind = glue_kind(index, *source, b, first->inputs[0], split.encode_output);
-      const bool interleaved = kind == GlueKind::Interleaved;
-      if (kind == GlueKind::Unknown || (b > 1 && interleaved != split.interleaved))
-        return unknown(std::format("Concat du bloc {}", b));
-      split.interleaved = interleaved;
+      if (!known_glue(index, *source, b)) return unknown(std::format("Concat du bloc {}", b));
       if (!known_flow(index, index.source(source->inputs.back()), d))
         return unknown(std::format("bloc {} : flot multiplié par 1/d", b));
     }
@@ -390,15 +348,6 @@ std::expected<std::vector<RifePiece>, Refusal> split_rife(std::span<const std::b
     const SplitTensor out{.name = split.block_output[i], .elem_type = split.elem_type};
     auto cut = extract_subgraph(model, std::span(&in, 1), std::span(&out, 1), rife_piece_name(b + 1));
     if (!cut) return std::unexpected(std::move(cut.error()));
-    if (split.interleaved && b > 0) {
-      // Le morceau lit la disposition des noyaux : sa première convolution prend chaque canal où les noyaux
-      // l'écrivent.
-      std::array<int, kernels::kFusedNextChannels> source{};
-      for (int c = 0; c < kernels::kFusedNextChannels; ++c)
-        source[static_cast<std::size_t>(c)] = interleaved_channel(c);
-      cut = permute_input_channels(*cut, split.block_weight[i], source);
-      if (!cut) return std::unexpected(std::move(cut.error()));
-    }
     pieces.push_back({.name = rife_piece_name(b + 1), .model = std::move(*cut)});
   }
   return pieces;

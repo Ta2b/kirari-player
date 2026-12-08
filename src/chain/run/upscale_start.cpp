@@ -326,8 +326,7 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
   }
   if (drba()) return allocate_drba();
   if (rife_buffers()) {
-    const kernels::RifeGeometry g =
-        kernels::rife_geometry(setup_.rife_width, setup_.rife_height, setup_.rife_align);
+    const kernels::RifeGeometry g = kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
     for (std::uint32_t i = 0; i < copies_; ++i) {
       if (auto ok = alloc(rife_ins_[i], planes(setup_.rife_planes, g.padded_width, g.padded_height)); !ok)
         return ok;

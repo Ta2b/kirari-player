@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Vidéo côte à côte des dessins tenus lissés (« Lisser les dessins tenus », smooth_hold_u de src/chain/run/rife_plan.h)
-par RIFE 4.26 et par GMFSS Fortuna Union : l'usage pour lequel GMFSS est recommandé (entre deux dessins distincts d'un
+par RIFE et par GMFSS Fortuna Union : l'usage pour lequel GMFSS est recommandé (entre deux dessins distincts d'un
 anime en deux ou en trois), où aucune vraie image intermédiaire n'existe. Seul l'œil juge.
 
   python3 -I tools/bench/qualite/gmfss_tenus.py --video EXTRAIT_1080P.mkv --gmfss roue/vsgmfss_fortuna \\
-      --reseau rife_v4.26.onnx --debut 160 --images 140 --sortie tenus.mp4
+      --reseau rife_v4.25.onnx --debut 160 --images 140 --sortie tenus.mp4
 
 Un dessin tenu de n images (2 à 6, comme kSmoothMaxHold) suivi d'un autre dessin du même plan : l'image de rang r de
 la tenue devient l'instant r/n entre les deux dessins. Une image qui change à chaque image, une pose plus longue ou une
@@ -75,11 +75,11 @@ def main():
     p.add_argument("--device", default="cpu")
     p.add_argument("--union-neuf", help="le train_log/ du « new union model » : ancien union à gauche, nouveau à droite")
     p.add_argument("--ralenti", type=int, default=0,
-                   help="ralenti ×N entre dessins distincts : RIFE 4.26 à gauche, à droite une fusion union au "
-                        "milieu puis RIFE 4.26 sur chaque demi-paire (N pair)")
-    p.add_argument("--droite", choices=("melange", "union", "ifnet426"), default="melange",
+                   help="ralenti ×N entre dessins distincts : RIFE à gauche, à droite une fusion union au "
+                        "milieu puis RIFE sur chaque demi-paire (N pair)")
+    p.add_argument("--droite", choices=("melange", "union", "ifnet_rife"), default="melange",
                    help="avec --ralenti : à droite le mélange (union au milieu + RIFE) ou union à chaque instant ; "
-                   "ifnet426 met union à gauche et, à droite, union avec son IFNet remplacé par RIFE 4.26")
+                   "ifnet_rife met union à gauche et, à droite, union avec son IFNet remplacé par RIFE")
     p.add_argument("--sortie", required=True)
     args = p.parse_args()
     import torch
@@ -94,12 +94,12 @@ def main():
     rife = rt.motion_session(args.reseau)
     nets = gi.load(args.gmfss, args.device, 1.0)
     right_nets = gi.load(args.gmfss, args.device, 1.0, args.union_neuf) if args.union_neuf else None
-    titles = ("GMFSS union", "GMFSS new union") if right_nets else ("RIFE 4.26", "GMFSS union")
+    titles = ("GMFSS union", "GMFSS new union") if right_nets else ("RIFE", "GMFSS union")
     if args.ralenti:
-        titles = ("RIFE 4.26", "union au milieu + RIFE 4.26" if args.droite == "melange" else "GMFSS union")
-    if args.droite == "ifnet426":
+        titles = ("RIFE", "union au milieu + RIFE" if args.droite == "melange" else "GMFSS union")
+    if args.droite == "ifnet_rife":
         right_nets = gi.rife_ifnet(gi.load(args.gmfss, args.device, 1.0), rife)
-        titles = ("GMFSS union", "GMFSS union, IFNet = RIFE 4.26")
+        titles = ("GMFSS union", "GMFSS union, IFNet = RIFE")
     pairs = {}
     w, h = 960, 540
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{2 * w}x{h}",

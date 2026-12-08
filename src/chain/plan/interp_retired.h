@@ -1,6 +1,6 @@
-// Les choix d'interpolation retirés du menu (docs/interpolation.md) : RIFE 4.26 sur 4.25, 4.25 lite sur
-// 4.22 lite. --rife-model charge ces fichiers pour un essai. Le TOML migre ses anciens mélanges
-// dans settings_toml.cpp ; GMFSS union reste GMFSS, avec ou sans ses noyaux CUDA.
+// Les choix d'interpolation retirés (docs/interpolation.md) : RIFE 4.26 sur 4.25, 4.25 lite sur 4.22 lite.
+// Le lecteur ne les livre ni ne les découpe plus ; un ancien play.toml qui les nomme se relit. Le TOML migre
+// ses anciens mélanges dans settings_toml.cpp ; GMFSS union reste GMFSS, avec ou sans ses noyaux CUDA.
 #pragma once
 
 #include <string>

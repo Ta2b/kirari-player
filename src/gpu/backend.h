@@ -280,7 +280,7 @@ struct BackendCaps {
 
 // Un modèle ONNX tel que livré, identifié par son hachage.
 struct ModelSpec {
-  std::string id;  // "2x_AnimeJaNai_HD_V3_Compact", "rife-4.26"…
+  std::string id;  // "2x_AnimeJaNai_HD_V3_Compact", "rife-4.25"…
   std::filesystem::path onnx_path;
   std::string sha256;  // du fichier ONNX
   TensorType precision = TensorType::F16;

@@ -162,7 +162,7 @@ __device__ __forceinline__ void relay_attributes(const RelayCrd& src, const warp
 // même ordre des sommes. X tient en deux tranches de 16 canaux, calculées l'une après l'autre. Le rembourrage
 // de chaque pixel garde le flot de la première tranche pour la seconde ; à moitié, il garde la moyenne
 // arrondie. Il faut 28 Ko de tuile et au plus 15 Ko de relèvement (des échelles d'au moins 2, que glue_layer
-// exige), deux blocs par multiprocesseur ; un seul sur Turing (64 Ko), sauf pour le relèvement de 4.25 lite.
+// exige), deux blocs par multiprocesseur ; un seul sur Turing (64 Ko).
 // En pleine résolution, seul le flot accumulé (canaux 24 à 27) part en mémoire, groupé par pixel, pour la fin
 // (fused_finish) : chaque pixel par la tuile qui le possède. À moitié, rien : la colle du bloc suivant refait
 // son flot depuis les Y.

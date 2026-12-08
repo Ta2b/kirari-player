@@ -301,13 +301,6 @@ TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mê
   SECTION("4.25, image") {
     kept_encoding_is_exact("rife_v4.25.onnx", false);
   }
-  // C03-09 : les autres modèles des niveaux d'interpolation (4.25 lite : réduction 32, remplissage 128).
-  SECTION("4.25 lite, image") {
-    kept_encoding_is_exact("rife_v4.25_lite.onnx", false);
-  }
-  SECTION("4.26, image") {
-    kept_encoding_is_exact("rife_v4.26.onnx", false);
-  }
 }
 
 // Le réglage du RIFE natif choisit la forme de chaque couche au chronomètre ; il ne doit choisir que la
