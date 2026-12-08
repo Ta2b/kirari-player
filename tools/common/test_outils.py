@@ -401,5 +401,20 @@ class PruneCaches(unittest.TestCase):
         self.assertEqual(sorted(c["id"] for c in q.stale(caches)), [1, 3])
 
 
+class EclatsBanc(unittest.TestCase):
+    """Le banc des éclats (tools/bench/eclats_banc.py) : mesures et étiquettes, sans lecteur."""
+
+    def test_essais_du_script(self):
+        banc = load("eclats_banc", "bench/eclats_banc.py")
+        self.assertEqual(banc.self_test(), 0)
+
+    def test_exemple_d_etiquettes_lisible(self):
+        banc = load("eclats_banc", "bench/eclats_banc.py")
+        images, suites = banc.read_labels(TOOLS / "bench" / "eclats.exemple.toml")
+        self.assertEqual(len(images), 2)
+        self.assertEqual({r["classe"] for i in images for r in i["rects"]}, {"surface", "lumiere"})
+        self.assertEqual(len(suites), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
