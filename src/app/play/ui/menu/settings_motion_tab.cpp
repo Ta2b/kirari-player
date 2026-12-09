@@ -96,7 +96,7 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
   if (open) {
     for (std::size_t i = 0; i < names.size(); ++i) {
       if (i == 2 && !rife) continue;
-      if (ImGui::Selectable(names[i], i == now)) {
+      if (panel::option(names[i], i == now)) {
         d.motion_720p = i >= 1;
         d.pair_scale = i == 2;
       }
@@ -262,7 +262,7 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
                  std::optional<InterpLevel> level_now, const Text& level_text) {
   for (const InterpChoice& choice : kInterpLevels) {
     if (!level_present(choice, choices)) continue;
-    if (ImGui::Selectable(level_text(choice).c_str(), on && level_now == choice.level)) {
+    if (panel::option(level_text(choice).c_str(), on && level_now == choice.level)) {
       d.motion_engine = choice.engine;
       if (choice.engine == MotionEngine::Rife)
         d.rife_model =
@@ -306,7 +306,7 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
     shown = i18n::tr("Off");
   ImGui::BeginDisabled(!available);
   if (panel::combo(i18n::tr("Interpolation"), shown.c_str())) {
-    if (ImGui::Selectable(i18n::tr("Off"), !on)) {
+    if (panel::option(i18n::tr("Off"), !on)) {
       d.rife_auto = false;
       d.rife_factor = 0;
       d.rife_factor_den = 1;
@@ -375,7 +375,7 @@ void held_drawings_combo(PlaySettings& d) {
   }
   if (open) {
     for (const HeldDrawings held : {HeldDrawings::Keep, HeldDrawings::Smooth, HeldDrawings::Plain})
-      if (ImGui::Selectable(held_label(held), held == now)) set_held(d, held);
+      if (panel::option(held_label(held), held == now)) set_held(d, held);
     ImGui::EndCombo();
   }
   ImGui::EndDisabled();
@@ -451,7 +451,7 @@ void vrr_notes(const SettingsChoices& choices) {
 void fixed_combo(PlaySettings& d) {
   const std::string shown = i18n::tr_format("Fixed ({})", factor_text(factor_of(d)));
   if (ImGui::BeginCombo(panel::left(i18n::tr("Mode")).c_str(), shown.c_str())) {
-    if (ImGui::Selectable(i18n::tr("Auto"), false)) {
+    if (panel::option(i18n::tr("Auto"), false)) {
       d.rife_auto = true;
       d.rife_factor = core::kAutoMaxStep;
       d.rife_factor_den = 1;
@@ -512,7 +512,7 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
   if (ImGui::BeginCombo(panel::left(i18n::tr("Multiplier")).c_str(), factor_shown.c_str())) {
     for (const Factor factor : kFactors) {
       const bool chosen = now == factor || (factor.num == 0 && now.num <= now.den);
-      if (ImGui::Selectable(factor_label(factor).c_str(), chosen)) {
+      if (panel::option(factor_label(factor).c_str(), chosen)) {
         d.rife_factor = factor.num;
         d.rife_factor_den = factor.den;
         d.rife_auto = false;

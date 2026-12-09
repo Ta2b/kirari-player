@@ -106,8 +106,7 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
     for (int i = 0; i < kPrecisionTierCount; ++i) {
       const auto candidate = static_cast<PrecisionTier>(i);
       if (!support.has(candidate)) continue;
-      if (ImGui::Selectable(text(candidate).c_str(), candidate == support.effective(tier)) &&
-          candidate != tier) {
+      if (panel::option(text(candidate).c_str(), candidate == support.effective(tier)) && candidate != tier) {
         tier = candidate;
         changed = true;
       }
@@ -144,7 +143,7 @@ bool vulkan_precision(PlaySettings& d, bool int8) {
   }
   // Le choix d'une ligne : le cran de SPAN et la porte du moteur ensemble.
   const auto pick = [&](const std::string& text, bool selected, PrecisionTier tier, bool fast) {
-    if (!ImGui::Selectable(text.c_str(), selected) || selected) return;
+    if (!panel::option(text.c_str(), selected) || selected) return;
     d.span_precision = tier;
     d.fast_precision = fast;
     changed = true;
@@ -204,11 +203,11 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   if (panel::combo(i18n::tr("Working resolution"), height_label.c_str(),
                    d.work_height != kDefaults.work_height)) {
     for (const HeightChoice& choice : kHeights) {
-      if (ImGui::Selectable(label_of(choice).c_str(), choice.lines == d.work_height))
+      if (panel::option(label_of(choice).c_str(), choice.lines == d.work_height))
         d.work_height = choice.lines;
     }
     // Une hauteur de play.toml hors de la liste reste visible et choisie, au lieu de disparaître (B23-03).
-    if (height == kHeights.end()) ImGui::Selectable(height_label.c_str(), true);
+    if (height == kHeights.end()) panel::option(height_label.c_str(), true);
     ImGui::EndCombo();
   }
   panel::reset_on_right_click(d.work_height, kDefaults.work_height);
