@@ -15,6 +15,11 @@
 // - La marge sous le maximum d'un écran VRR (--vrr-margin, 1 % par défaut).
 // - Une ligne de fin de séance dit ce qui a borné la cadence : l'écran, le temps de service ou la
 //   contre-pression.
+// - La pause est une suspension comme une autre : à la reprise, le GPU revient de ses fréquences de repos et
+//   l'anneau se remplit de nouveau. Journal d'une lecture réelle (RTX 4070 Ti, CUDA, TFix + SPAN + RIFE 4.25,
+//   165 Hz) : après chaque reprise, pression ×1,6 à ×2,00, écart planifié de 22 à 157 ms et 6 à 36 i/s
+//   planifiées pendant 5 à 15 s. La reprise relance la stabilisation du mode Rapide (FreeRate::settle) et la
+//   traîne de kQuietTailUs.
 #pragma once
 
 #include <algorithm>
@@ -117,6 +122,9 @@ class CadenceWatch {
   std::int64_t take_losses(const LossCounts& totals, bool counted = true);
   // Les pertes de ce relevé comptent-elles ? Non pendant une suspension (quiet), ni kQuietTailUs après.
   bool counted(bool quiet, std::int64_t now_us);
+  // À chaque tour de la boucle de main : en pause, les pertes ne comptent pas ; à la reprise, ni elles ni le
+  // temps de service ne comptent le temps que la chaîne reparte (LiveSettings::auto_settle).
+  void follow_pause(bool paused, LiveSettings& live, std::int64_t now_us);
   // Un relevé du mode Rapide (active : le mode tourne), au rythme du sondage de l'écran.
   void sample(bool active, const core::FreeInfo& info, std::int64_t min_gap_us);
   // Le relevé de main : les pertes à donner au mode Rapide (LiveSettings::free_missed), puis sa cadence.
@@ -134,6 +142,7 @@ class CadenceWatch {
   CadenceOptions options_;
   LossCounts seen_;
   std::int64_t quiet_until_us_ = 0;  // fin de la suspension, plus le temps que l'anneau se vide
+  bool paused_ = false;              // la pause vue au tour précédent
   std::int64_t gpu_losses_ = 0;
   std::int64_t display_losses_ = 0;
   int samples_ = 0;

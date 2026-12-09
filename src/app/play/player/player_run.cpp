@@ -664,6 +664,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     follow.take();  // le relevé de l'écran fini sur son fil, s'il y en a un
     grade_tick(chain, host_now_us());
     yield_tick(interaction, chain, p.ui.settings_open(), session.stats().missing);
+    cadence.follow_pause(session.view().paused, chain.live, host_now_us());  // la reprise : pas une perte
     (*pipeline)->pump();
     while (auto message = try_take((*pipeline)->inbox())) session.handle(std::move(*message));
     if (chain.black_dirty && host_now_us() - chain.black_at_us >= kBlackRefreshUs) refresh_black(chain);

@@ -188,6 +188,20 @@ TEST_CASE("free rate : monte vite, descend lentement", "[free]") {
   CHECK(slow.info(now).service_us >= 18'000);  // et une scène légère s'installe lentement
 }
 
+TEST_CASE("free rate : un à-coup isolé ne fait pas bondir l'écart", "[free]") {
+  // Journal d'une lecture réelle : 6,1 ms par image, puis une passe à 66 ms (le GPU qui sort d'un plan fixe).
+  FreeRate rate;
+  rate.set_min_gap(6'061);
+  const std::int64_t now = 5'000'000;
+  for (int k = 0; k < 20; ++k) rate.cost(2, 2 * 5'000, now);
+  rate.cost(2, 2 * 66'000, now);
+  CHECK(rate.info(now).service_us == 8'000);  // 5 + 0,6 × (10 − 5) ms : au double, pas à 66 ms
+  CHECK(rate.step_us(now) == 8'800);
+  // Une scène lourde qui dure double à chaque paire : 40 ms tenues en quatre paires.
+  for (int k = 0; k < 4; ++k) rate.cost(2, 2 * 40'000, now);
+  CHECK(rate.info(now).service_us > 30'000);
+}
+
 TEST_CASE("free rate : le mouvement fort annoncé se planifie sur son propre temps de service", "[free]") {
   FreeRate rate;
   rate.set_min_gap(1'000);
