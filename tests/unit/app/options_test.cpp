@@ -295,9 +295,15 @@ TEST_CASE("kirari play : --vk-weights-columns", "[app][options]") {
   CHECK(parse({"a.mkv", "--vk-weights-columns"})->vk_weights_columns);
 }
 
-// Les recettes de l'abaissement Vulkan, devenues le défaut : les anciens drapeaux se lisent sans effet.
-TEST_CASE("kirari play : anciens essais des recettes Vulkan", "[app][options]") {
-  CHECK(parse({"a.mkv", "--vk-tile-weights", "--vk-wino-cn", "--vk-store16"}).has_value());
+// Les essais des recettes de l'abaissement Vulkan : éteints par défaut, un drapeau chacun.
+TEST_CASE("kirari play : essais des recettes Vulkan", "[app][options]") {
+  const auto off = parse({"a.mkv"});
+  CHECK_FALSE(off->vk_tile_weights);
+  CHECK_FALSE(off->vk_wino_cn);
+  CHECK_FALSE(off->vk_store16);
+  CHECK(parse({"a.mkv", "--vk-tile-weights"})->vk_tile_weights);
+  CHECK(parse({"a.mkv", "--vk-wino-cn"})->vk_wino_cn);
+  CHECK(parse({"a.mkv", "--vk-store16"})->vk_store16);
 }
 
 TEST_CASE("kirari play : RIFE ×3 par défaut, --rife et --rife-model", "[app][options]") {

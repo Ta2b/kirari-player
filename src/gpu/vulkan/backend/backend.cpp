@@ -348,7 +348,7 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
             ? "--vk-weights-columns : poids des matrices rangés en colonnes"
             : std::format("--vk-weights-columns : sans effet sur la famille {}", name(profile_.family)));
   }
-  take_lowering_recipes();
+  take_lowering_trials(trials);
   if (const BenchFlush flush = f16p_flush_from_bench(); flush.channels != 0) {
     set_f16p_flush(profile_, flush.channels);
     log(BackendLogLevel::Info,
@@ -365,16 +365,29 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
   }
 }
 
-// Les recettes de l'abaissement (docs/moteurs.md), sur matrices coopératives seulement, clés à part de celles
-// d'avant (artefacts et cache de l'autotuner ne se mêlent pas) : écritures de 16 octets et poids par tuiles
-// partout (même sortie au bit près) ; cN_wino d'abord sur NVIDIA seulement, la seule famille mesurée (ABBA
-// sur RTX 4070 Ti : SPAN b5f48 −6 %, TemporalFix −11 %, DistilDRBA −5 %), sauf à 64 canaux (tune/deduced.h).
-void VulkanBackend::take_lowering_recipes() {
-  if (!profile_.target.matrix_units) return;
-  set_lowering_trial(profile_, &net::Target::store16, "ecritures-16o");
-  set_lowering_trial(profile_, &net::Target::tile_weights, "poids-tuiles");
-  if (cn_wino_first_suited(profile_.family))
-    set_lowering_trial(profile_, &net::Target::wino_cn, "wino-cn-hors64");
+// Les essais des recettes de l'abaissement (docs/moteurs.md) : chacun sur la cible, clés à part, une ligne au
+// journal ; tous ne servent qu'aux matrices coopératives.
+void VulkanBackend::take_lowering_trials(std::uint32_t trials) {
+  struct LoweringTrial {
+    std::uint32_t bit;
+    bool net::Target::* flag;
+    std::string_view suffix;
+    std::string_view option;
+  };
+  static constexpr std::array<LoweringTrial, 3> kTrials{{
+      {kTrialVkTileWeights, &net::Target::tile_weights, "poids-tuiles", "--vk-tile-weights"},
+      {kTrialVkWinoCn, &net::Target::wino_cn, "wino-cn", "--vk-wino-cn"},
+      {kTrialVkStore16, &net::Target::store16, "ecritures-16o", "--vk-store16"},
+  }};
+  for (const LoweringTrial& t : kTrials) {
+    if ((trials & t.bit) == 0) continue;
+    if (!profile_.target.matrix_units) {
+      log(BackendLogLevel::Info, std::format("{} : sans effet sans matrices coopératives", t.option));
+      continue;
+    }
+    set_lowering_trial(profile_, t.flag, t.suffix);
+    log(BackendLogLevel::Info, std::format("{} : essai posé (artefacts et mesures à part)", t.option));
+  }
 }
 
 // La table de la famille au journal. Rien ne se mesure sans --vk-autotune, table ou non : une famille sans
