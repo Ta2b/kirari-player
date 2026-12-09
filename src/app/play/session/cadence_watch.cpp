@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <format>
+#include <utility>
 
 #include "app/play/session/frame_stats.h"
 #include "chain/run/live_settings.h"
@@ -39,6 +40,11 @@ std::int64_t CadenceWatch::take_losses(const LossCounts& totals, bool counted) {
 bool CadenceWatch::counted(bool quiet, std::int64_t now_us) {
   if (quiet) quiet_until_us_ = now_us + kQuietTailUs;
   return now_us >= quiet_until_us_;
+}
+
+void CadenceWatch::follow_pause(bool paused, LiveSettings& live, std::int64_t now_us) {
+  if (paused) quiet_until_us_ = std::max(quiet_until_us_, now_us + kQuietTailUs);
+  if (std::exchange(paused_, paused) && !paused) live.auto_settle(now_us);
 }
 
 void CadenceWatch::sample(bool active, const core::FreeInfo& info, std::int64_t min_gap_us) {

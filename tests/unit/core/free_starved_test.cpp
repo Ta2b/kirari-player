@@ -72,9 +72,12 @@ TEST_CASE("free rate : un à-coup du GPU ne coupe pas l'interpolation pour la s�
   Session s;
   play(s.rate, s.grid, s.id, s.now, 2, 10'000);
   CHECK(s.rate.step_us(s.now) == 11'000);
-  // L'à-coup : une paire de deux images à 100 ms par image. Le pas dépasse l'écart des sources.
+  // Un à-coup isolé (une paire à 100 ms par image) ne compte qu'au double de l'estimation (kRiseCap).
   s.rate.cost(2, 200'000, s.now);
-  CHECK(s.rate.step_us(s.now) == 70'400);
+  CHECK(s.rate.step_us(s.now) == 17'600);
+  // Un à-coup qui dure, cinq paires de suite : le pas dépasse l'écart des sources.
+  for (int k = 0; k < 4; ++k) s.rate.cost(2, 200'000, s.now);
+  CHECK(s.rate.step_us(s.now) > kSourcePeriod);
   // La première seconde : des paires à une image, mesurées ou affamées, font redescendre le pas.
   const Played first = play(s.rate, s.grid, s.id, s.now, 1, 10'000);
   CHECK(first.lone + first.starved > 0);
@@ -91,7 +94,7 @@ TEST_CASE("free rate : un à-coup au plafond de mesure se rattrape aussi", "[fre
   // interpolée ne mesure plus rien. Seules les paires affamées font redescendre l'estimation.
   Session s;
   play(s.rate, s.grid, s.id, s.now, 2, 10'000);
-  s.rate.cost(2, 2 * FreeRate::kMaxSampleUs, s.now);
+  for (int k = 0; k < 10; ++k) s.rate.cost(2, 2 * FreeRate::kMaxSampleUs, s.now);
   CHECK(s.rate.step_us(s.now) > 4 * kSourcePeriod);
   const Played after = play(s.rate, s.grid, s.id, s.now, 2, 10'000);
   CHECK(after.starved > 0);
