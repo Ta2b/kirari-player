@@ -89,7 +89,7 @@ bool interface_language_combo(const char* label, std::string& code) {
   bool picked = false;
   if (ImGui::BeginCombo(label, shown.c_str())) {
     const auto entry = [&](const char* text, std::string_view value, bool selected) {
-      if (ImGui::Selectable(text, selected) && !selected) {
+      if (panel::option(text, selected) && !selected) {
         code = std::string(value);
         picked = true;
       }
@@ -109,9 +109,9 @@ void ui_scale_combo(int& percent) {
   const std::string automatic = i18n::tr("Automatic");
   const std::string shown = percent == 0 ? automatic : std::format("{} %", percent);
   if (panel::combo(i18n::tr("Interface size"), shown.c_str(), percent != 0)) {
-    if (ImGui::Selectable(automatic.c_str(), percent == 0)) percent = 0;
+    if (panel::option(automatic.c_str(), percent == 0)) percent = 0;
     for (int value = kUiScalePercent.lo; value <= kUiScalePercent.hi; value += 25) {
-      if (ImGui::Selectable(std::format("{} %", value).c_str(), percent == value)) percent = value;
+      if (panel::option(std::format("{} %", value).c_str(), percent == value)) percent = value;
     }
     ImGui::EndCombo();
   }
@@ -127,7 +127,7 @@ bool accent_item(AccentColor color, bool selected) {
   const float side = ImGui::GetTextLineHeight();
   const ImVec2 at = ImGui::GetCursorScreenPos();
   const std::string text = std::format("##accent{}", static_cast<int>(color));
-  const bool picked = ImGui::Selectable(text.c_str(), selected);
+  const bool picked = panel::option(text.c_str(), selected);
   ImDrawList* draw = ImGui::GetWindowDrawList();
   const float pad = ImGui::GetStyle().FramePadding.y * 0.5F;
   draw->AddCircleFilled({at.x + side * 0.5F, at.y + side * 0.5F + pad}, side * 0.4F,
@@ -225,7 +225,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
   const auto current = std::ranges::find_if(kChoices, is_current);
   if (panel::combo(i18n::tr("Notify me"), i18n::tr(current != kChoices.end() ? current->label : "Daily"))) {
     for (const Choice& choice : kChoices) {
-      if (!ImGui::Selectable(i18n::tr(choice.label), is_current(choice))) continue;
+      if (!panel::option(i18n::tr(choice.label), is_current(choice))) continue;
       d.update_mode = choice.mode;
       if (choice.mode == UpdateMode::Notify) d.update_frequency = choice.frequency;
     }

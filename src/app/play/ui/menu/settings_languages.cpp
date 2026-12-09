@@ -37,11 +37,11 @@ bool language_combo(const char* label, const char* none_label, std::string& tag,
   const std::string current = tag.empty() && none_label != nullptr ? none_label : language_label(tag);
   if (!panel::combo(label, current.c_str())) return false;
   const std::string before = tag;
-  if (none_label != nullptr && ImGui::Selectable(none_label, tag.empty())) tag.clear();
-  if (original && ImGui::Selectable(i18n::tr("Original (marked by the file)"), tag == media::kOriginalAudio))
+  if (none_label != nullptr && panel::option(none_label, tag.empty())) tag.clear();
+  if (original && panel::option(i18n::tr("Original (marked by the file)"), tag == media::kOriginalAudio))
     tag = std::string(media::kOriginalAudio);
   for (const Language& language : menu_languages()) {
-    if (ImGui::Selectable(i18n::tr(language.name), same_language(tag, language.code)))
+    if (panel::option(i18n::tr(language.name), same_language(tag, language.code)))
       tag = std::string(language.code);
   }
   ImGui::EndCombo();
@@ -126,7 +126,7 @@ void simple_languages(std::string& own, LanguageVersion& version,
   LanguageVersion picked = version;
   if (panel::combo(i18n::tr("I prefer"), version_label(version))) {
     for (const LanguageVersion choice : {LanguageVersion::Original, LanguageVersion::Dubbed}) {
-      if (ImGui::Selectable(version_label(choice), choice == version)) picked = choice;
+      if (panel::option(version_label(choice), choice == version)) picked = choice;
     }
     ImGui::EndCombo();
   }
