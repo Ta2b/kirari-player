@@ -8,6 +8,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "app/play/session/input.h"
+#include "app/play/ui/motion.h"
 
 namespace kirari::app::play {
 namespace {
@@ -317,4 +318,26 @@ TEST_CASE("flèche maintenue : seeks sur point clé, puis exact au relâchement 
   CHECK(last->delta_us == 0);
   CHECK(last->exact);
   CHECK_FALSE(input_of(up, keys));  // un relâchement sans répétition ne dit rien
+}
+
+TEST_CASE("Lecture ⇄ pause : l'icône part de l'ancienne forme, sans aller-retour", "[app][controls]") {
+  using namespace kirari::app::play;
+  set_reduced_motion(false);
+  Controls controls;
+  ControlsView view;
+  view.paused = false;
+  controls.framed(0, view, true);
+  CHECK(controls.play_pause_shape(1'000'000, false) == 1.0F);  // en lecture : l'icône pause
+  // L'image qui voit la pause montre encore l'icône d'avant ; la transformation part de là ensuite.
+  CHECK(controls.play_pause_shape(1'000'000, true) == 1.0F);
+  view.paused = true;
+  controls.framed(1'000'000, view, true);
+  float last = controls.play_pause_shape(1'000'000, true);
+  CHECK(last == 1.0F);
+  for (std::int64_t t = 1'016'000; t <= 1'000'000 + kMorphUs; t += 16'000) {
+    const float now = controls.play_pause_shape(t, true);
+    CHECK(now <= last);
+    last = now;
+  }
+  CHECK(controls.play_pause_shape(2'000'000, true) == 0.0F);
 }

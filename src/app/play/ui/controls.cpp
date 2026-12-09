@@ -245,7 +245,12 @@ bool Controls::animating(std::int64_t now_us, bool paused) const {
 
 float Controls::play_pause_shape(std::int64_t now_us, bool paused) const {
   const float settled = paused ? 0.0F : 1.0F;
-  if (paused_changed_us_ <= 0 || reduced_motion()) return settled;
+  if (reduced_motion()) return settled;
+  // Le changement n'est daté qu'à la fin de l'image qui le voit (framed) : jusque-là, l'icône d'avant. Sans
+  // quoi cette image montrait déjà l'icône d'arrivée, puis la transformation repartait de l'icône de départ :
+  // un aller-retour à chaque lecture ou pause.
+  if (paused != framed_paused_ && drawn_) return 1.0F - settled;
+  if (paused_changed_us_ <= 0) return settled;
   const float t =
       std::clamp(static_cast<float>(now_us - paused_changed_us_) / static_cast<float>(kMorphUs), 0.0F, 1.0F);
   const float eased = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);  // rapide au départ, doux à l'arrivée

@@ -28,9 +28,10 @@ ButtonMotion& ButtonMotions::follow(unsigned id, bool hovered, bool held, bool c
   m.hovered = hovered;
   m.clicked = clicked;
   if (clicked) m.clicked_us = now_us;
-  // Le survol : vif et un rien élastique (10 % de dépassement) ; l'appui : raide, il rebondit au relâcher.
-  m.hover.step(hovered || held ? 1.0F : 0.0F, dt, 420.0F, 0.6F);
-  m.press.step(held ? 1.0F : 0.0F, dt, 900.0F, 0.42F);
+  // Le survol : vif, sans dépassement (un dépassement de 10 % faisait enfler l'icône puis la reprendre, un
+  // retour en arrière à l'œil) ; l'appui : raide, à peine élastique au relâcher.
+  m.hover.step(hovered || held ? 1.0F : 0.0F, dt, 420.0F, 1.0F);
+  m.press.step(held ? 1.0F : 0.0F, dt, 900.0F, 0.85F);
   return m;
 }
 
