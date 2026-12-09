@@ -145,7 +145,8 @@ namespace kirari::gpu {
 // 77 : retrait de kTrialTfixTile48, kTrialSpanL2Discard et kTrialTfixConfFused (le flot du bloc 2 à part
 // devient le seul chemin de TemporalFix natif quand sa colle et sa tête sont fondues).
 // 78 : retrait de kTrialInterpolateFirst (l'agrandissement garde sa file devant l'interpolation).
-inline constexpr int kBackendAbi = 78;
+// 79 : retrait de kTrialVkTileWeights, kTrialVkWinoCn et kTrialVkStore16 (devenus le défaut de Vulkan).
+inline constexpr int kBackendAbi = 79;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -211,18 +212,8 @@ inline constexpr std::uint32_t kTrialVkWeightsColumns = 1U << 31U;
 // lecteur. Fermée par défaut tant qu'aucune B580 ni Lunar Lake ne l'a fait tourner : un écart de mémoire
 // partagée avait perdu l'appareil sur un noyau voisin (Q11). Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkCoopmatM8 = 1U << 4U;
-// Les essais des recettes de l'abaissement Vulkan (artefacts et mesures à part, éteints par défaut) ; comme
-// kTrialVkCoopmatM8, ils reprennent des bits des essais TensorRT retirés, qu'aucun module ne lit plus.
-// --vk-tile-weights : la variante coopmat que prennent la table et le choix déduit lit ses poids par tuiles
-// de 16 × 16 (son jumeau « _tb », net/conv_matrix.h). Même sortie au bit près. Lu par le backend Vulkan.
-inline constexpr std::uint32_t kTrialVkTileWeights = 1U << 6U;
-// --vk-wino-cn : les 3 × 3 de C canaux vers C prennent le Winograd vertical cN_wino à la place de la variante
-// de la table ou du choix déduit, et ses largeurs d'essai (96 canaux, sommes en float que la porte stricte
-// garde, net/conv_cn_wino.h) s'ajoutent aux candidats. Lu par le backend Vulkan.
-inline constexpr std::uint32_t kTrialVkWinoCn = 1U << 7U;
-// --vk-store16 : l'épilogue de coopmat par la mémoire partagée écrit huit canaux float16 d'un coup (16
-// octets) au lieu d'un. Même sortie au bit près. Lu par le backend Vulkan.
-inline constexpr std::uint32_t kTrialVkStore16 = 1U << 8U;
+// Bits 6, 7 et 8 : les anciens --vk-tile-weights, --vk-wino-cn et --vk-store16, recettes de l'abaissement
+// Vulkan devenues le défaut (le backend les pose seul). Réservés.
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,

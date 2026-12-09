@@ -101,22 +101,24 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   256 → 160 VGPR, 4 → 6 vagues) ; `coopmat` de 551 à 288 par étape. À juger par ABBA de SPAN et DistilDRBA sur la
   Radeon 860M, cache d'autotune vidé. Sur RDNA 3, les réglages `cN_wino` à plus de deux tuiles de sortie par
   sous-groupe ne sont plus proposés (1 116 et 211 VGPR déversés à 64 et 48 canaux).
-- **Recettes de l'abaissement** (essais, 31 janvier 2027 ; inventaire des recettes du natif CUDA, C2, C3, C8),
-  éteints par défaut, chacun sur matrices coopératives seulement, artefacts et cache de l'autotuner à part (clé
-  suffixée), table de la famille gardée : l'essai remplace le rang de la table ou le choix déduit par sa variante
+- **Recettes de l'abaissement** (inventaire des recettes du natif CUDA, C2, C3, C8), posées par défaut sur
+  matrices coopératives (`take_lowering_recipes`), artefacts et cache de l'autotuner à part (clé suffixée), table
+  de la famille gardée : la recette remplace le rang de la table ou le choix déduit par sa variante
   (`tune/deduced.h`, `trial_choice`), que la vérification de la couche et la porte jugent comme le reste.
-  **`--vk-tile-weights`** (C3) : le jumeau « _tb » d'un `coopmat` (poids par tuiles de 16 × 16, `fddc5ad4c`),
-  même sortie au bit près ; banc Slang : C64 0,99 → 0,58 ms. **`--vk-wino-cn`** (C2) : `cN_wino` d'abord pour
-  chaque 3 × 3 de C → C, et ses formes d'essai : 96 canaux (la queue de DistilDRBA, `nets/drba/tail.cuh` sous
-  CUDA : 0,85 → 0,70 ms) et les sommes en float (`c<C>_wino_f32`, 16 à 96 canaux), que la porte stricte de
-  RIFE, DistilDRBA et TemporalFix garde. **`--vk-store16`** (C8) : l'épilogue de `coopmat` par la mémoire
-  partagée (sommes float16, PRelu, porte, tuiles incomplètes) écrit huit canaux d'un coup, même sortie au bit
-  près (−7 % mesuré sur `c64_wino`). Mesuré sur la RTX 4070 Ti (pilote 620.85.02, Vulkan forcé, 1080p → 4K),
-  les trois ensemble : porte coupée, SPAN b8f64 −9,6 %, b5f48 −12,5 %, TemporalFix −10,6 % ; porte stricte,
-  SPAN b5f48 −47 % (`c48_wino`). Sous la porte stricte vérifiée, `cN_wino` d'abord faisait échouer la porte de
-  bout en bout sur trois morceaux de TemporalFix sur cinq (encodeur 78,9 dB contre 86,1), renvoyés aux noyaux
-  de référence (+11,8 %) : il n'y est plus proposé (`lowering_trial_target`, `tune/autotune.h`), et
-  TemporalFix revient à 22,7 ms contre 22,8 sans essai. Reste à en faire le défaut (puis relever les tables).
+  **Écritures de 16 octets** (C8, `Target::store16`) : l'épilogue de `coopmat` par la mémoire partagée écrit huit
+  canaux d'un coup, même sortie au bit près. **Poids par tuiles** (C3, `Target::tile_weights`) : le jumeau « _tb »
+  d'un `coopmat`, même sortie au bit près. **`cN_wino` d'abord** (C2, `Target::wino_cn`, NVIDIA seulement) pour
+  chaque 3 × 3 de C → C sauf à 64 canaux, avec les formes à 96 canaux (queue de DistilDRBA) et à sommes en float
+  (`c<C>_wino_f32`) que la porte stricte garde. Mesure (ABBA `banc.sh`, RTX 4070 Ti, pilote 620.85.02, Vulkan
+  forcé, 1080p → 4K, 3 tours, médianes) : écritures de 16 o SPAN b8f64 −12 %, b5f48 −7 % ; poids par tuiles
+  SPAN neutre, DistilDRBA −13 % ; `cN_wino` b5f48 −6 %, TemporalFix −10 à −12 %, DistilDRBA −5 %, mais SPAN
+  b8f64 +33 % (d'où l'exclusion des 64 canaux). Déduit, non mesuré : le gain des deux premières hors NVIDIA, où
+  elles sont posées aussi (même sortie, moins d'accès mémoire) ; `cN_wino` reste hors NVIDIA jusqu'à une mesure.
+  Les trois ensemble, porte coupée : SPAN b8f64 −9,6 %, b5f48 −12,5 %, TemporalFix −10,6 % ; porte stricte : SPAN
+  b5f48 −47 % (`c48_wino`). Sous la porte stricte vérifiée, `cN_wino` d'abord faisait échouer la porte de bout en
+  bout sur trois morceaux de TemporalFix sur cinq (encodeur 78,9 dB contre 86,1), renvoyés aux noyaux de
+  référence (+11,8 %) : il n'y est plus proposé (`lowering_trial_target`, `tune/autotune.h`), et TemporalFix
+  revient à 22,7 ms contre 22,8 sans recette. Les tables pré-réglées restent à relever avec les recettes.
 - **`KIRARI_AB_VK_F16P_FLUSH=16|32|64`** (variable de banc, 31 décembre ; plus de bit d'essai libre) : le direct
   en fp16 empaqueté vide ses sommes vers le float tous les N canaux au lieu de 8 (un accident du chemin `uvec4`, l'en-tête disait 16) ; la boucle d'une prise de 64
   canaux passe sur RDNA 2 de 896 instructions à 704, 608 et 560 (ACO, navi24). Précision jugée par la porte de

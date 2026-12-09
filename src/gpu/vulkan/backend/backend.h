@@ -165,10 +165,10 @@ class VulkanBackend final : public Backend {
   std::mutex pipelines_saved_mutex_;
   std::size_t pipelines_saved_ = 0;  // taille du fichier lu ou écrit
   BackendOptions options_;
-  void take_trials(std::uint32_t trials);           // --vk-no-matrix, --vk-autotune (open)
-  void take_lowering_trials(std::uint32_t trials);  // --vk-tile-weights, --vk-wino-cn… (take_trials)
-  void settle_tables();                             // tables pré-réglées et mode de l'autotuner (open)
-  bool reference_ = false;  // kReferenceKernels : noyaux de référence partout, cache à part
+  void take_trials(std::uint32_t trials);  // --vk-no-matrix, --vk-autotune (open)
+  void take_lowering_recipes();            // écritures de 16 o, poids par tuiles, cN_wino (take_trials)
+  void settle_tables();                    // tables pré-réglées et mode de l'autotuner (open)
+  bool reference_ = false;                 // kReferenceKernels : noyaux de référence partout, cache à part
   bool int8_dot4_ = false;  // --vk-int8-dot4 : graphes INT8 par produits dot4 (kTrialVkInt8Dot4)
   bool remeasure_ = false;  // --vk-autotune : les artefacts en cache se reconstruisent, mesurés
   std::unique_ptr<VkContext> context_;
