@@ -18,7 +18,10 @@ if [[ -z "$touched" ]]; then
   echo "mesure : ni src/gpu ni src/kernels touchés"
   exit 0
 fi
-if git log --format=%B "$base..HEAD" | grep -qiE 'mesur|pr_bench|nsys|ncu|banc|parit|t(e|é)moin|[0-9]+([,.][0-9]+)? ?(ms|µs|us|dB|%)'; then
+# Le journal lu en entier d'abord : sous pipefail, grep -q qui sort au premier motif ferme le tube, git log
+# meurt de SIGPIPE et le test échouait sur une branche au long historique (mesure pourtant citée).
+messages=$(git log --format=%B "$base..HEAD")
+if grep -qiE 'mesur|pr_bench|nsys|ncu|banc|parit|t(e|é)moin|[0-9]+([,.][0-9]+)? ?(ms|µs|us|dB|%)' <<<"$messages"; then
   echo "mesure : citée"
   exit 0
 fi
