@@ -269,9 +269,11 @@ void icon_gear(const Pen& pen, ImVec2 c, float size, float angle) {
 }
 
 void icon_episode(const Pen& pen, ImVec2 c, float size, int direction) {
-  // Le triangle de la lecture, réduit, contre une barre aussi haute que lui (⏮ ⏭) ; l'ensemble est centré.
+  // Le triangle de la lecture, réduit, contre une barre aussi haute que lui (⏮ ⏭) ; l'ensemble, de −6 à 7
+  // unités, est recentré d'une demi-unité sur c, le centre de son disque de survol.
   const float u = size / 24.0F;
   const float d = direction < 0 ? -1.0F : 1.0F;
+  c.x -= d * 0.5F * u;
   const ImU32 color = white(pen.opacity);
   const std::array<ImVec2, 3> triangle{at(c, -d * 6.0F * u, -6.5F * u), at(c, d * 4.0F * u, 0.0F),
                                        at(c, -d * 6.0F * u, 6.5F * u)};

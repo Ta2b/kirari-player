@@ -529,8 +529,11 @@ bool PlayerUi::redraw_asked(std::int64_t now_us) const {
   // Le panneau tout juste effacé : une image sans lui, sinon sa dernière image du fondu reste à l'écran en
   // pause.
   const bool panel_gone = panel_drawn_ && !panel_.wants_draw();
+  // motion_noted : un ressort ou un survol encore en route à l'image d'avant. Sans lui, la boucle revenait
+  // bien dans kUiFrameUs mais ne recomposait pas : le geste n'avançait qu'aux mouvements de la souris ou aux
+  // images de la vidéo, par à-coups, et la pas de temps suivant rattrapait d'un coup (saccades, rebonds).
   return input_pending_ || settle_ > 0 || tooltip_due || pending_pause_us_ != 0 || panel_.animating() ||
-         panel_gone;
+         panel_gone || motion_noted();
 }
 
 UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions) {

@@ -400,8 +400,8 @@ void draw_chapter_marks(const Pen& pen, const ControlsView& view, ImVec2 span, f
 
 // ⏮ ‹ ⏯ › ⏭ : les chapitres collés à la lecture, les épisodes voisins du dossier autour d'eux. Chacun n'est
 // là que s'il sert (des chapitres, un épisode avant ou après). Rend l'abscisse du bouton suivant.
-// Les flèches se penchent vers où elles mènent, au survol et plus fort à l'appui ; la lecture enfle et se
-// tasse sous le doigt.
+// Toutes enflent au survol et se tassent sous le doigt, centrées sur leur disque de survol (penchées vers où
+// elles mènent, elles sortaient du disque).
 float draw_transport(Controls& controls, const ControlsView& view, const UiLook& look, const Pen& pen,
                      ImVec2 at, float icon, std::int64_t now_us, std::vector<Input>& actions) {
   const float row = kRow * pen.scale;
@@ -415,20 +415,16 @@ float draw_transport(Controls& controls, const ControlsView& view, const UiLook&
     draw(m);
     x += row;
   };
-  const auto lean = [&](const ButtonMotion& m, int direction) {
-    const float by = (2.0F * m.hover.value + 2.5F * m.press.value) * pen.scale;
-    return ImVec2(x + (direction < 0 ? -by : by), cy);
-  };
   if (!look.previous_episode.empty())
     button(
         "##episode_back",
-        [&](const ButtonMotion& m) { icon_episode(pen, lean(m, -1), icon * m.swell(), -1); },
+        [&](const ButtonMotion& m) { icon_episode(pen, ImVec2(x, cy), icon * m.swell(), -1); },
         i18n::tr("Start of the episode, then the previous one (Shift+N)"),
         StepEpisode{.direction = -1, .restart_first = true});
   if (chaptered)
     button(
         "##chapter_back",
-        [&](const ButtonMotion& m) { icon_chevron(pen, lean(m, -1), icon * m.swell(), -1); },
+        [&](const ButtonMotion& m) { icon_chevron(pen, ImVec2(x, cy), icon * m.swell(), -1); },
         i18n::tr("Previous chapter (Page Down)"), StepChapter{.direction = -1});
   button(
       "##play",
@@ -439,11 +435,13 @@ float draw_transport(Controls& controls, const ControlsView& view, const UiLook&
       pause_tooltip(view.paused), Command{cmd::TogglePause{}});
   if (chaptered)
     button(
-        "##chapter_next", [&](const ButtonMotion& m) { icon_chevron(pen, lean(m, 1), icon * m.swell(), 1); },
+        "##chapter_next",
+        [&](const ButtonMotion& m) { icon_chevron(pen, ImVec2(x, cy), icon * m.swell(), 1); },
         i18n::tr("Next chapter (Page Up)"), StepChapter{.direction = 1});
   if (!look.next_episode.empty())
     button(
-        "##episode_next", [&](const ButtonMotion& m) { icon_episode(pen, lean(m, 1), icon * m.swell(), 1); },
+        "##episode_next",
+        [&](const ButtonMotion& m) { icon_episode(pen, ImVec2(x, cy), icon * m.swell(), 1); },
         i18n::tr_format("Next episode (N): {}", look.next_episode), StepEpisode{.direction = 1});
   return x;
 }
@@ -659,12 +657,11 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     const TrackMenu& tracks = look.tracks;
     if (!tracks.audio.empty()) {
       rx -= row;
-      // Le globe tourne d'un demi-tour quand le pointeur entre.
-      ButtonMotion& m = round_button(controls, pen, "##audio", {rx, cy}, row, now_us);
+      // Le globe enfle au survol comme les autres icônes ; il ne tourne plus (une animation sans objet).
+      const ButtonMotion& m = round_button(controls, pen, "##audio", {rx, cy}, row, now_us);
       if (m.clicked) ImGui::OpenPopup("##audio_menu");
-      if (m.entered) m.spin(std::numbers::pi_v<float>, 800'000, now_us);
       tooltip(i18n::tr("Audio track (a)"));
-      icon_audio_track(pen, {rx, cy}, icon * m.swell(), m.turn(now_us));
+      icon_audio_track(pen, {rx, cy}, icon * m.swell());
       track_popup("##audio_menu", i18n::tr("Audio"), tracks.audio, tracks.audio_selected, nullptr,
                   rx + row * 0.5F, height - panel - 4.0F * s, s, actions, false);
     }

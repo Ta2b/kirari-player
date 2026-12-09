@@ -267,7 +267,11 @@ void spread_hover_ink(std::int64_t now_us) {
   const ImGuiContext& g = *GImGui;
   Spread& state = spread();
   const ImGuiWindow* window = g.HoveredWindow;
-  if (g.HoveredId == 0 || window == nullptr) {
+  // Pas dans une fenêtre surgissante (liste d'un menu déroulant, menu des pistes) : le pointeur y passe d'une
+  // ligne à l'autre, chacune relançait son cercle depuis le point d'entrée et la couleur de repos se lisait
+  // sur la ligne voisine, qui partage ses bords ; ces listes gardent le survol immédiat d'ImGui.
+  const bool popup = window != nullptr && (window->RootWindow->Flags & ImGuiWindowFlags_Popup) != 0;
+  if (g.HoveredId == 0 || window == nullptr || popup) {
     state.id = 0;
   } else {
     if (g.HoveredId != state.id) state = Spread{.id = g.HoveredId, .from = g.IO.MousePos, .start_us = now_us};

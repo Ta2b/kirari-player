@@ -22,8 +22,9 @@ struct ButtonMotion {
   bool entered = false;  // le pointeur vient d'entrer, à ce tour
   bool clicked = false;  // cliqué à ce tour
 
-  // L'icône un peu plus grande au survol, plus petite à l'appui : un facteur autour de 1.
-  float swell() const { return 1.0F + 0.12F * hover.value - 0.16F * press.value; }
+  // L'icône un peu plus grande au survol, plus petite à l'appui : un facteur autour de 1, le même pour toutes
+  // les icônes, assez pour se voir sans déborder du disque de survol.
+  float swell() const { return 1.0F + 0.08F * hover.value - 0.12F * press.value; }
 
   // Une rotation propre (roue, globe), en radians : by de plus, en duration_us, sur la courbe d'élan
   // (motion.h : ease_swing) qui part doucement, accélère fort et s'amortit. Un tour lancé en route repart
