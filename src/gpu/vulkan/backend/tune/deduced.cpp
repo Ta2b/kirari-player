@@ -47,6 +47,9 @@ bool cn_wino_choice(const KernelChoice& choice) {
   return v.starts_with('c') && (v.ends_with("_wino") || v.ends_with("_wino_f32"));
 }
 
+// chosen rendu tel quel quand rien ne le remplace : chaque appelant passe un rang de table ou un candidat,
+// jamais un temporaire.
+// NOLINTBEGIN(bugprone-return-const-ref-from-parameter)
 const KernelChoice& trial_choice(const Target& target, const KernelChoice& chosen,
                                  std::span<const KernelChoice> candidates) {
   if (target.wino_cn) {
@@ -64,6 +67,7 @@ const KernelChoice& trial_choice(const Target& target, const KernelChoice& chose
   const auto it = std::ranges::find(candidates, twin);
   return it == candidates.end() ? chosen : *it;
 }
+// NOLINTEND(bugprone-return-const-ref-from-parameter)
 
 std::vector<KernelChoice> with_trials(const Target& target, std::span<const KernelChoice> ranks,
                                       std::span<const KernelChoice> candidates) {
