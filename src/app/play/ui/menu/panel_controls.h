@@ -191,7 +191,7 @@ bool choice(const char* label, T& value, const std::type_identity_t<T>& referenc
     const GreyIfDisabled grey;
     if (combo(label, options.empty() ? "" : options[static_cast<std::size_t>(at)].name)) {
       for (std::size_t i = 0; i < options.size(); ++i) {
-        if (ImGui::Selectable(options[i].name, static_cast<int>(i) == at) && static_cast<int>(i) != at) {
+        if (option(options[i].name, static_cast<int>(i) == at) && static_cast<int>(i) != at) {
           at = static_cast<int>(i);
           changed = true;
         }
