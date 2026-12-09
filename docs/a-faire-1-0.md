@@ -3,7 +3,12 @@
 Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux jalons du plan sont accordées).
 
 - **Le plan, dans cet ordre, jusqu'à 100 % vérifié** :
-  1. le chantier UI/UX (rapport d'audit du 3 décembre) ;
+  1. ✓ le chantier UI/UX : la liste de l'audit du 3 décembre (fichiers du projet, `ux-audit/liste-complete.md`)
+     faite ou écartée point par point ; les lots du chantier « anime » (`chantier-interface/CHANTIER.md`) 0 à 5,
+     7 à 9 et 11 fusionnés (barre, carte de fin, génériques, sous-titres calés et répliques, captures, HDR de
+     Windows, couleur d'accent et animations, Discord, AniList et MAL, défilement). Restent à Tatoub : le lot 6
+     (mis de côté par lui), le lot 10 (scintillement VRR en pause, à voir d'abord sur son OLED) et l'essai
+     d'AniList et MAL avec ses comptes ;
   2. ✓ la fin de la refonte ([ADR 0017](adr/0017-runtime-et-arborescence.md)), close le 3 décembre 2026 :
      GMFSS dans le graphe compilé (#1195), verdict sans chrono pour toutes les architectures (#1196), barre
      de construction TensorRT fidèle (#1198, retirée depuis avec TensorRT), Auto par
