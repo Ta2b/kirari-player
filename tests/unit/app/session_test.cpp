@@ -715,6 +715,30 @@ TEST_CASE("Fluidité : les images neuves par seconde, relues chaque seconde", "[
   CHECK(format_fps(stats.shown_fps) == "30,0");  // une présentation sur deux est un redessin
 }
 
+TEST_CASE("Fluidité : une pause ou un seek ne comptent ni dans les i/s ni dans la cadence",
+          "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  constexpr std::int64_t kPeriod = 16'667;
+  FrameStats stats;
+  std::int64_t now = 1'000'000;
+  for (int k = 0; k <= 60; ++k, now += kPeriod) stats.presented(100, now, true);
+  CHECK(format_fps(stats.shown_fps) == "60,0");
+  // Dix secondes de pause, l'interface redessinée : ni i/s à zéro, ni écart de dix secondes.
+  stats.hold(true);
+  for (int k = 0; k < 600; ++k, now += kPeriod) stats.presented(100, now, false);
+  CHECK(format_fps(stats.shown_fps) == "60,0");
+  stats.hold(false);
+  for (int k = 0; k <= 60; ++k, now += kPeriod) stats.presented(100, now, true);
+  CHECK(format_fps(stats.shown_fps) == "60,0");
+  CHECK(stats.all_interval.percentile(100) == kPeriod);
+  // Un seek : l'attente de la première image (deux secondes) n'est pas un écart de cadence.
+  stats.restart_pacing();
+  now += 2'000'000;
+  for (int k = 0; k <= 60; ++k, now += kPeriod) stats.presented(100, now, true);
+  CHECK(format_fps(stats.shown_fps) == "60,0");
+  CHECK(stats.all_interval.percentile(100) == kPeriod);
+}
+
 TEST_CASE("Fluidité : un dessin tenu à dessein compte ses instants, une image en retard non",
           "[app][session]") {
   kirari::app::play::FrenchUi french;
