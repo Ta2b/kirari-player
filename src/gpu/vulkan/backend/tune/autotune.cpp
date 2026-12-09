@@ -281,7 +281,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   if (tables_.own != nullptr) {
     // Un essai de l'abaissement passe sa variante devant chaque rang (tune/deduced.h, with_trials).
     std::vector<KernelChoice> ranks =
-        with_trials(profile_.target, ranked_choices(*tables_.own, signature, candidates), candidates);
+        with_trials(trial_target(), ranked_choices(*tables_.own, signature, candidates), candidates);
     if (auto chosen = from_ranks(graph, node, ranks, candidates, true)) {
       ++from_table_;
       return *chosen;
@@ -298,7 +298,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   // défaut, qui les met en tête.
   if (tables_.neighbour != nullptr) {
     const std::vector<KernelChoice> ranks =
-        with_trials(profile_.target, ranked_choices(*tables_.neighbour, signature, candidates), candidates);
+        with_trials(trial_target(), ranked_choices(*tables_.neighbour, signature, candidates), candidates);
     if (options_.mode == TuneMode::ShortList && !ranks.empty())
       return measure_candidates(graph, node, short_list(ranks, candidates), key, stop);
     if (drops_matrices(ranks, candidates)) return default_choice(graph, node, candidates);

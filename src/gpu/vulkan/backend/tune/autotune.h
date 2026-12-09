@@ -129,6 +129,12 @@ struct ReducedChoice {
   std::optional<double> full_precision_us;
 };
 
+// La cible des recettes de l'abaissement (tune/deduced.h) : sans cN_wino d'abord sous la porte stricte
+// vérifiée, dont les produits en float16 la font échouer sur le morceau entier (TemporalFix, RTX 4070 Ti :
+// encodeur 78,9 dB contre 86,1 aux noyaux de référence, fenêtre 74,1 contre 85,3), et le morceau passait
+// alors tout entier aux noyaux de référence (fenêtre +11,8 %).
+Target lowering_trial_target(Target target, const TunerOptions& options);
+
 class Autotuner {
  public:
   // presets : les tables pré-réglées (celles du lecteur hors tests). Celles d'une autre version des
@@ -219,6 +225,7 @@ class Autotuner {
   // decisions() (journal de débogage à la construction), sans quoi un repli sur le direct ne se voyait pas.
   void note_rejected(const lower::Graph& graph, std::size_t node, const KernelChoice& choice,
                      const std::expected<bool, Refusal>& same);
+  Target trial_target() const { return lowering_trial_target(profile_.target, options_); }
   // Le motif de tuning_input du type, envoyé au premier appel puis copié sur chaque entrée ;
   // nullptr hors float16 et float.
   std::expected<const Buffer*, Refusal> pattern(lower::DataType type);
