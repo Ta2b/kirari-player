@@ -68,8 +68,6 @@ struct ReuseFacts {
 
 // Ce que l'étage règle au démarrage (UpscaleSetup::span_reuse).
 struct SpanReuseSetup {
-  bool whole = true;   // --no-span-reuse : SPAN sur chaque image
-  bool tiles = true;   // --no-span-tiles : jamais par tuiles, même quand l'image n'est pas reprise entière
   bool check = false;  // --span-tiles-check : une image par tuiles sur 24 comparée à un calcul complet
 };
 
@@ -84,8 +82,10 @@ class SpanReuse {
   static constexpr int kMaxInRow = 24;      // comme libaji : un rafraîchissement au moins par seconde
   static constexpr int kPairOnlyInRow = 2;  // sans mesure contre l'ancre
 
-  bool enabled = true;  // --no-span-reuse : SPAN sur chaque image
-  bool alone = false;   // SPAN sans interpolation : l'étage mesure la paire pour la reprise, en avance
+  // Faux : SPAN sur chaque image. Le lecteur le laisse vrai ; le banc de rejeu (tools/bench/qualite/
+  // tuiles_rejeu) l'éteint pour comparer.
+  bool enabled = true;
+  bool alone = false;  // SPAN sans interpolation : l'étage mesure la paire pour la reprise, en avance
   // L'étage mesure-t-il chaque paire, à ×1 compris ? En SPAN seul, et pour les tuiles (l'écart des blocs).
   bool measures_pairs() const { return alone || tiles.active(); }
   // La mesure contre l'ancre sert-elle ? Pas au début d'une série dont la paire est mesurée (l'ancre est la

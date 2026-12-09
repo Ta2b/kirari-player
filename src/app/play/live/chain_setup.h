@@ -143,16 +143,8 @@ struct ChainEngines {
   kernels::RifeGeometry image_geometry;  // de work
   int rife_planes = kernels::kRifeInputChannels;
   bool skip_held = false;               // --skip-held (UpscaleSetup::skip_held)
-  bool span_reuse = true;               // --no-span-reuse (UpscaleSetup::span_reuse)
-  bool span_tiles = true;               // --no-span-tiles (UpscaleSetup::span_reuse)
   bool span_tiles_check = false;        // --span-tiles-check (UpscaleSetup::span_reuse)
   bool one_lane = false;                // --one-lane (UpscaleSetup::one_lane)
-  bool rife_warm = false;               // --rife-warm (UpscaleSetup::rife_warm)
-  bool rife_encode_all = false;         // --rife-encode-all (UpscaleSetup::rife_encode_all)
-  bool rife_at_slot = false;            // --rife-at-slot (UpscaleSetup::rife_at_slot)
-  bool span_b_ahead = false;            // --span-b-ahead (UpscaleSetup::span_b_ahead)
-  bool measure_lane = false;            // --measure-lane (UpscaleSetup::measure_lane)
-  bool span_early = false;              // --span-early (UpscaleSetup::span_early)
   bool smooth_drawings = false;         // --smooth-drawings (UpscaleSetup::smooth_drawings)
   std::unique_ptr<gpu::Engine> engine;  // SPAN
   // La stabilisation temporelle avant SPAN (chain_temporal.cpp), à la taille de travail : la fenêtre et
@@ -163,7 +155,6 @@ struct ChainEngines {
   std::unique_ptr<gpu::Engine> drba;
   std::unique_ptr<gpu::Engine> rife;  // RIFE image
   std::unique_ptr<gpu::Engine> rife_motion;
-  std::unique_ptr<gpu::Engine> rife_motion_calm;  // --rife-calm-model (P6.17), à la forme de rife_motion
   // Échelle par paire (PlaySettings::pair_scale) : rife_motion à rife_half_size, pour les paires à mouvement
   // fort ; nul sans l'option ou si sa préparation est refusée.
   std::unique_ptr<gpu::Engine> rife_motion_half;
@@ -213,7 +204,7 @@ struct ChainEngines {
 
 // --- Préparation de la chaîne et de ses étages ---
 
-// Les options d'essai de la ligne de commande que la chaîne porte telles quelles (--one-lane, --lanes,
+// Les options d'essai de la ligne de commande que la chaîne porte telles quelles (--skip-held,
 // --span-tiles-check…).
 void take_trials(ChainEngines& c, const PlayOptions& o);
 

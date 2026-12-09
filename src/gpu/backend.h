@@ -142,7 +142,10 @@ namespace kirari::gpu {
 // 74 : kTrialVkCoopmatM8 (la variante coopmat_m8 de Vulkan passe en essai).
 // 75 : retrait de kDisableGmfssFoldedTail (la queue composée de GMFSS, que plus rien ne posait).
 // 76 : retrait de BackendCaps::needs_host_sync (faux dans les deux modules, lu par personne).
-inline constexpr int kBackendAbi = 76;
+// 77 : retrait de kTrialTfixTile48, kTrialSpanL2Discard et kTrialTfixConfFused (le flot du bloc 2 à part
+// devient le seul chemin de TemporalFix natif quand sa colle et sa tête sont fondues).
+// 78 : retrait de kTrialInterpolateFirst (l'agrandissement garde sa file devant l'interpolation).
+inline constexpr int kBackendAbi = 78;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -165,7 +168,8 @@ inline constexpr std::uint32_t kStrictPrecision = 1U << 1U;
 // (docs/interpolation.md) ; un bit libre, que plus rien ne lit.
 // 1U << 3U : l'ancien --warp-l2 (flot du warp en L2 persistant), retiré avec --l2-keep ; un bit libre.
 // Bits 4 à 8 et 10 : les anciens essais TensorRT et SPAN FP8 (--rife-hwc8, --span-native-edges,
-// --rife-native, --gmfss-native, --tfix-native, --span-fp8-native-blocks), retirés (ADR 0018) ; réservés.
+// --rife-native, --gmfss-native, --tfix-native, --span-fp8-native-blocks), retirés (ADR 0018) ; les bits 4,
+// 6, 7 et 8 sont repris par les essais de Vulkan (plus bas), les bits 5 et 10 restent réservés.
 // Bit 9 : ancien essai NVOF, réservé.
 // --gmfss-feature-reuse : reprend les trois sorties de FeatureNet de B lorsqu'elle devient A.
 inline constexpr std::uint32_t kTrialGmfssFeatureReuse = 1U << 11U;
@@ -191,27 +195,14 @@ inline constexpr std::uint32_t kReferenceKernels = 1U << 24U;
 // (device/family.h, int8_dot4_graphs_allowed). Fermé par défaut tant qu'aucune de ces cartes n'est mesurée.
 // Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkInt8Dot4 = 1U << 25U;
-// --interpolate-first (essai) : la file de l'interpolation passe devant celle de l'agrandissement
-// (gpu::lane_rank), pour une chaîne dont le warp suit SPAN. Même calcul, autre ordre sur l'appareil ; sans
-// effet sur une seule voie. Lu par le backend CUDA ; sans effet ailleurs.
-inline constexpr std::uint32_t kTrialInterpolateFirst = 1U << 26U;
+// Bit 26 : l'ancien --interpolate-first, retiré avec les voies multiples hors GMFSS (docs/decisions.md) ;
+// réservé.
 // --vk-float-twins (essai) : le backend Vulkan propose aussi en sommes float les réglages qu'il ne proposait
 // qu'en fp16 empaqueté (plusieurs pixels, sous-groupe exigé, découpe de K), que la porte stricte de RIFE et
 // DistilDRBA garde ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkFloatTwins = 1U << 27U;
-// --tfix-tile48 (essai) : les couches à 48 sorties de TemporalFix natif (bloc 2) prennent la tuile de 48
-// canaux de conv_native::conv_kernel au lieu de trois tuiles de 16, qui rechargeaient chacune toute l'entrée.
-// Mêmes sommes dans le même ordre, même sortie. Lu par le backend CUDA ; sans effet ailleurs.
-inline constexpr std::uint32_t kTrialTfixTile48 = 1U << 28U;
-// --tfix-conf-fused (essai) : le flot du bloc 2 de TemporalFix natif rangé à part (deux canaux par point au
-// lieu de deux sur trente-deux), l'entrée de la tête au pas de 24 (la tête refait le temps et les zéros), le
-// flou de conf_kernel lu par paires. Mêmes valeurs, même sortie. Lu par le backend CUDA ; sans effet
-// ailleurs.
-inline constexpr std::uint32_t kTrialTfixConfFused = 1U << 29U;
-// --span-l2-discard (essai) : le SPAN FP16 natif abandonne dans le L2 les lignes de ses tampons que plus rien
-// ne lit (discard.global.L2, sm 8.0 et plus), au lieu de les laisser réécrire en mémoire à leur éviction.
-// Même sortie au bit près. Lu par le backend CUDA ; sans effet ailleurs.
-inline constexpr std::uint32_t kTrialSpanL2Discard = 1U << 30U;
+// Bits 28 et 30 : les anciens --tfix-tile48 et --span-l2-discard, retirés sans gain (docs/decisions.md) ;
+// bit 29 : l'ancien --tfix-conf-fused, devenu le défaut. Réservés.
 // --vk-weights-columns (essai) : sur RDNA 3 et 4 (device/family.h, matrix_b_columns_suited), le backend
 // Vulkan range les poids des variantes coopmat et cN_wino en colonnes dans chaque tuile, et les lit ainsi.
 // Même calcul, autre rangement ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet ailleurs.
@@ -220,6 +211,18 @@ inline constexpr std::uint32_t kTrialVkWeightsColumns = 1U << 31U;
 // lecteur. Fermée par défaut tant qu'aucune B580 ni Lunar Lake ne l'a fait tourner : un écart de mémoire
 // partagée avait perdu l'appareil sur un noyau voisin (Q11). Lu par le backend Vulkan ; sans effet ailleurs.
 inline constexpr std::uint32_t kTrialVkCoopmatM8 = 1U << 4U;
+// Les essais des recettes de l'abaissement Vulkan (artefacts et mesures à part, éteints par défaut) ; comme
+// kTrialVkCoopmatM8, ils reprennent des bits des essais TensorRT retirés, qu'aucun module ne lit plus.
+// --vk-tile-weights : la variante coopmat que prennent la table et le choix déduit lit ses poids par tuiles
+// de 16 × 16 (son jumeau « _tb », net/conv_matrix.h). Même sortie au bit près. Lu par le backend Vulkan.
+inline constexpr std::uint32_t kTrialVkTileWeights = 1U << 6U;
+// --vk-wino-cn : les 3 × 3 de C canaux vers C prennent le Winograd vertical cN_wino à la place de la variante
+// de la table ou du choix déduit, et ses largeurs d'essai (96 canaux, sommes en float que la porte stricte
+// garde, net/conv_cn_wino.h) s'ajoutent aux candidats. Lu par le backend Vulkan.
+inline constexpr std::uint32_t kTrialVkWinoCn = 1U << 7U;
+// --vk-store16 : l'épilogue de coopmat par la mémoire partagée écrit huit canaux float16 d'un coup (16
+// octets) au lieu d'un. Même sortie au bit près. Lu par le backend Vulkan.
+inline constexpr std::uint32_t kTrialVkStore16 = 1U << 8U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,

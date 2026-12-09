@@ -322,7 +322,7 @@ void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& de
       audio::AudioThreadOptions options{
           .max_packets =
               std::ranges::any_of(demuxer.tracks(), high_rate) ? kHighRatePackets : std::size_t{256},
-          .player = {.pll = config.audio_pll, .fallback_delay_us = config.audio_fallback_delay_us},
+          .player = {.fallback_delay_us = config.audio_fallback_delay_us},
           .credit = [inbox = &source_inbox_](Credit credit) { std::ignore = inbox->try_push(credit); },
           .refused = [mail = &mail_](const Refusal& refusal) { mail->report("audio", refusal, false); }};
       auto thread = audio::AudioThread::start(std::move(*output), std::move(options));

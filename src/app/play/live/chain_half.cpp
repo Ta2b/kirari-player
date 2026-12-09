@@ -10,7 +10,7 @@
 
 namespace kirari::app::play {
 
-// Facultatif, comme le RIFE des paires calmes : un refus (découpe, construction, mémoire) laisse la lecture à
+// Facultatif : un refus (découpe, construction, mémoire) laisse la lecture à
 // pleine taille, la raison au journal. Le fusionné en mouvement, comme le RIFE principal (CUDA seulement :
 // ailleurs rife_motion reste vide).
 std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,

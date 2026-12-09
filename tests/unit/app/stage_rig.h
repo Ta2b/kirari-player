@@ -37,13 +37,6 @@ class FakeEngine final : public gpu::Engine {
   FakeEngine(std::string name, std::vector<std::string> inputs, std::vector<std::string> outputs)
       : name_(std::move(name)), inputs_(std::move(inputs)), outputs_(std::move(outputs)) {}
   const std::string& name() const { return name_; }
-  // next_warm accepté (comme le RIFE fusionné de Vulkan) ; faux par défaut. warm_asked : ses appels.
-  void offer_warm(bool on) { warm_ = on; }
-  int warm_asked() const { return warm_asked_; }
-  bool next_warm() override {
-    ++warm_asked_;
-    return warm_;
-  }
   // Ce que l'étage annonce de l'encodage gardé (RIFE fusionné) : même paire, paire qui suit.
   void next_times_only() override { ++times_only_; }
   void next_pair_follows() override { ++follows_; }
@@ -71,9 +64,7 @@ class FakeEngine final : public gpu::Engine {
   std::vector<std::string> outputs_;
   kernels::SpanTileGrid grid_;
   std::vector<std::uintptr_t> tiles_from_;
-  bool warm_ = false;
   bool gmfss_reuse_ = false;
-  int warm_asked_ = 0;
   int times_only_ = 0;
   int follows_ = 0;
 };

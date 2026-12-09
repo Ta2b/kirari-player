@@ -85,6 +85,15 @@ struct Target {
   // tuile de 16 × 16 (net/weights.h, matrix_weights_columns), lus ainsi (B_COLS) ; posé seulement sur les
   // familles dont chaque voie lit une colonne de B (device/family.h, matrix_b_columns_suited).
   bool weights_columns = false;
+  // Essais des recettes de l'abaissement (docs/moteurs.md), éteints par défaut ; artefacts et mesures à part
+  // (device/profile.h, set_lowering_trial). tile_weights (--vk-tile-weights) : la variante coopmat que prend
+  // la table ou le choix déduit cède la place à son jumeau aux poids par tuiles (tune/deduced.h,
+  // trial_choice). wino_cn (--vk-wino-cn) : les largeurs d'essai de cN_wino (96 canaux, sommes en float)
+  // proposées, et cN_wino prise à la place de la table ou du choix déduit. store16 (--vk-store16) :
+  // l'épilogue de coopmat par la mémoire partagée écrit huit canaux d'un coup (constante 42).
+  bool tile_weights = false;
+  bool wino_cn = false;
+  bool store16 = false;
   // Sommes float16 d'une tuile 16 × 16 rangées une par registre de 32 bits (WMMA de RDNA 3 en wave32 : 8 VGPR
   // par tuile, contre 4 sur RDNA 4) : les réglages cN_wino à plus de deux tuiles de sortie par sous-groupe y
   // déversent leurs registres (net/conv_cn_wino.h).

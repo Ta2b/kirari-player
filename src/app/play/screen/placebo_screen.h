@@ -205,7 +205,7 @@ class PlaceboScreen final : public Screen {
   std::optional<bool> vrr_armed() const;
   // Vrai une fois quand cet état vient de changer : main le relit sans attendre son tour.
   bool vrr_changed();
-  // Le veilleur d'écriture le temps d'une chaîne (--ring-watcher) : waker réveille main ; nullptr l'arrête.
+  // Le veilleur d'écriture le temps d'une chaîne : waker réveille main ; nullptr l'arrête.
   void watch_writes(void (*waker)(void*), void* context);
   // Le contrat d'écran relu (8.2, display_contract.h) : gardé pour le grade.
   void set_contract(const render::DisplayContract& contract);

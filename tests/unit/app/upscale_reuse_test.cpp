@@ -1,5 +1,5 @@
 // La reprise de SPAN sur les dessins tenus (upscale_reuse.h) : la règle seule, puis l'étage en SPAN seul sur
-// le banc sans GPU (une série longue contre l'ancre, une image abîmée, --no-span-reuse).
+// le banc sans GPU (une série longue contre l'ancre, une image abîmée).
 #include "chain/run/upscale_reuse.h"
 
 #include <cstdint>
@@ -62,21 +62,19 @@ TEST_CASE("Reprise de SPAN : la règle contre l'ancre, et l'étage en SPAN seul"
   CHECK(r.summary().starts_with("SPAN repris : 29 sur 37 images"));
   CHECK(r.summary().contains("à l'ancre 1,"));
   CHECK(r.summary().ends_with("jusqu'à 0.7 1, 1 1, 1.5 0, 2 0, 3 0, 5 1, au-delà 0"));
-  r.enabled = false;
+  r.enabled = false;  // le banc de rejeu
   CHECK(r.decide(with(still)) == ReuseKind::Compute);
 
   // L'étage, SPAN seul : 2 à 6 tiennent le dessin de 1 (la paire mesurée en avance, puis l'ancre 1), 7
   // bouge ; 8 est abîmée et calculée, 9 tient 8 mais ne la reprend pas.
-  const auto run = [](bool reuse) {
+  {
     Rig rig;
     for (std::uint32_t k = 2; k <= 6; ++k) {
       rig.backend.score(SourceId{1}, SourceId{k}, 0.0, 10);
       rig.backend.score(SourceId{k - 1}, SourceId{k}, 0.0, 10);
     }
     rig.backend.score(SourceId{8}, SourceId{9}, 0.0, 10);
-    UpscaleSetup s = rig.setup(false);
-    s.span_reuse.whole = reuse;
-    rig.start(std::move(s));
+    rig.start(rig.setup(false));
     rig.feed(1, 5);
     REQUIRE(rig.collect(5));
     rig.feed(6, 7);
@@ -89,10 +87,8 @@ TEST_CASE("Reprise de SPAN : la règle contre l'ancre, et l'étage en SPAN seul"
     rig.stage.reset();
     CHECK(shape_of(rig.sink.frames()) ==
           std::vector<std::string>{"1", "2", "3", "4", "5", "6", "7", "8", "9"});
-    return rig.backend.count("engine span");
-  };
-  CHECK(run(true) == 4);  // 1, 7, 8, 9
-  CHECK(run(false) == 9);
+    CHECK(rig.backend.count("engine span") == 4);  // 1, 7, 8, 9
+  }
 }
 
 }  // namespace kirari::app::play

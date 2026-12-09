@@ -119,9 +119,10 @@ struct SessionConfig {
   // que le VRR reste à une fréquence constante (une fréquence qui varie fait scintiller les scènes
   // sombres d'un OLED). Sans effet si la période est inconnue.
   bool steady_cadence = false;
-  // --vsync-index (6.6) : avec la grille des vblanks mesurée (Screen::vblank_grid), l'image se choisit par le
-  // numéro de son vblank, avec hystérésis près du milieu (core::VsyncPicker) ; et, en VRR au niveau
-  // TimingAbsolute, l'image part avec la date de son pts (ShowRequest::target_us).
+  // Le choix par vblank (6.6), que le lecteur allume toujours : avec la grille des vblanks mesurée
+  // (Screen::vblank_grid), l'image se choisit par le numéro de son vblank, avec hystérésis près du milieu
+  // (core::VsyncPicker) ; et, en VRR au niveau TimingAbsolute, l'image part avec la date de son pts
+  // (ShowRequest::target_us). Faux : le choix par pts seul, que gardent les tests sans grille.
   bool vsync_index = false;
   std::int64_t vrr_floor_us =
       0;                // VRR armé : plancher de l'écran (core/vrr_floor.h) ; 0 : pas de représentation

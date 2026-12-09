@@ -24,6 +24,7 @@ constexpr std::int64_t kAssumedFramePeriodUs = 41'667;  // une image de la sourc
 void Session::resume() {
   if (!paused_) return;
   paused_ = false;
+  stats_.hold(false);
   // A13-07 : des pas pris dans la file n'ont pas déplacé l'audio, resté à la pause. La lecture repart par un
   // seek exact sur l'image montrée, comme après un pas en arrière.
   if (std::exchange(stepped_in_queue_, false) && !prerolling_ && current_ && current_->pts_us != kNoPts) {

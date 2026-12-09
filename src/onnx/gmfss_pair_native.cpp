@@ -64,6 +64,7 @@ std::expected<Read, Refusal> read_conv(const OnnxView& view, std::string_view na
 // Les tenseurs qu'écrivent les nœuds d'une convolution.
 std::vector<std::string_view> outputs(const Read& read) {
   std::vector<std::string_view> out;
+  out.reserve(read.nodes.size());
   for (const ir::Node* node : read.nodes) out.emplace_back(node->outputs[0]);
   return out;
 }
@@ -80,6 +81,7 @@ std::expected<float, Refusal> slope_before(const OnnxView& view, const Read& rea
       return missing(std::format("{} : PReLU attendu devant la convolution, sur le tenseur précédent", name));
     slope = prelu->slope;
   }
+  if (!slope) return missing(std::format("{} : convolution sans nœud", name));
   return *slope;
 }
 
@@ -145,7 +147,9 @@ std::expected<GmfssGrid, Refusal> metric(const OnnxView& view) {
     // Le résiduel : chaque sortie de la convolution s'ajoute au tenseur que son PReLU lisait.
     std::vector<std::string_view> sums;
     for (const ir::Node* node : conv->nodes) {
-      const ir::Node* sum = onnx_sum_of(view, node->outputs[0], onnx_prelu(view, node->inputs[0])->input);
+      const auto prelu = onnx_prelu(view, node->inputs[0]);
+      if (!prelu) return missing(name + " : PReLU attendu devant la convolution");
+      const ir::Node* sum = onnx_sum_of(view, node->outputs[0], prelu->input);
       if (sum == nullptr) return missing(name + " : somme avec l'entrée du bloc attendue");
       sums.emplace_back(sum->outputs[0]);
     }

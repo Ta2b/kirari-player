@@ -204,9 +204,6 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   middle_rank_ = 0;
   instants_[0] = Instant{.t = 1.0F, .pts_us = frame.pts_us};
   const bool runs = on_grid && (smooth_first_ || rife_runs(facts));
-  // P6.15 : une paire sans passe (dessin tenu, coupe, hors grille) sépare la suivante de la dernière passe
-  // du milieu ; ses blocs grossiers, vieux de plusieurs sources, ne se reprennent pas (A09-13).
-  if (!runs) warm_from_ = nullptr;
   // Mode auto : seules les paires qui ont chargé le GPU disent s'il tient ; à ×1 rien ne tourne, le
   // temps seul compte. Coupe de scène ou dessin tenu : aucun verdict, mais le moteur vit.
   if (interpolates() && setup_.live && !facts.same_epoch) setup_.live->auto_settle(host_now_us());
@@ -297,7 +294,7 @@ std::expected<void, Refusal> UpscaleStage::before_next(const DecodedFrame& frame
 core::FreeInputs UpscaleStage::free_inputs(const DecodedFrame& frame) const {
   core::FreeInputs inputs;
   const std::int64_t at = host_now_us();
-  const auto [plan, gap_real] = setup_.live->free_plan(at, heavy_pair_);
+  const auto [step_real, gap_real] = setup_.live->free_step(at, heavy_pair_);
   double rate = 1.0;
   const ClockSnapshot now = setup_.clock != nullptr ? setup_.clock->snapshot() : ClockSnapshot{};
   const bool running = now.valid && now.epoch == frame.epoch && now.rate > 0.0;
@@ -306,8 +303,7 @@ core::FreeInputs UpscaleStage::free_inputs(const DecodedFrame& frame) const {
     return static_cast<std::int64_t>(std::llround(static_cast<double>(real_us) * rate));
   };
   inputs.min_gap_us = std::max<std::int64_t>(media(gap_real), 1);
-  inputs.step_us = media(plan.step_us);
-  if (plan.fixed_us) inputs.fixed_us = media(*plan.fixed_us);  // essai --marginal-service
+  inputs.step_us = media(step_real);
   inputs.max_instants = free_instants_limit(engine_kind());
   inputs.steady = setup_.live->steady_pacing();
   if (running) {

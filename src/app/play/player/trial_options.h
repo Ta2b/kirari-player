@@ -30,40 +30,18 @@ struct TrialOption {
 
 // clang-format off
 inline constexpr TrialOption kTrialOptions[]{
-    // TemporalFix : sa migration ouvre la série (ADR 0017, étape 3).
     // SPAN.
-    {"--span-b-ahead",           Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
-    {"--span-early",             Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
-    {"--span-l2-discard",        Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
-    {"--no-span-reuse",          Trial::Secours, "2026-12-22", "docs/moteurs.md"},
-    {"--no-span-tiles",          Trial::Secours, "2026-12-22", "docs/moteurs.md"},
     {"--span-tiles-check",       Trial::Outil,   "",           "docs/moteurs.md"},
     // RIFE, DistilDRBA et le warp.
-    {"--rife-encode-all",        Trial::Secours, "2026-12-22", "docs/moteurs.md"},
-    {"--rife-at-slot",           Trial::Secours, "2026-12-22", "docs/moteurs.md"},
-    {"--rife-warm",              Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
-    {"--rife-calm-model",        Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
-    {"--no-pose-field",          Trial::Secours, "2026-12-22", "docs/interpolation.md"},
     {"--rife-image",             Trial::Outil,   "",           "docs/interpolation.md"},
     // GMFSS et GMFlow.
     {"--no-gmfss-feature-reuse", Trial::Secours, "2027-01-05", "docs/moteurs.md"},
-    // L'ordonnancement et l'anneau (ADR 0017 : voies, réserve).
-    {"--lanes",                  Trial::Essai,   "2026-12-22", "docs/adr/0017-runtime-et-arborescence.md"},
-    {"--measure-lane",           Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
-    {"--interpolate-first",      Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
-    {"--marginal-service",       Trial::Essai,   "2026-12-31", "docs/interpolation.md"},
-    // TemporalFix natif (CUDA).
-    {"--tfix-tile48",            Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
-    {"--tfix-conf-fused",        Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
+    // L'anneau, les images tenues et le plan par plan.
     {"--ring-rgb10a2",           Trial::Essai,   "2027-01-15", "docs/decisions.md"},
     {"--no-ring-rgb10a2",        Trial::Essai,   "2027-01-15", "docs/decisions.md"},
     {"--no-skip-held",           Trial::Secours, "2027-01-31", "docs/interpolation.md"},
     {"--shot-plan",              Trial::Essai,   "2027-01-15", "docs/interpolation.md"},
     // La boucle d'affichage, l'horloge et la présentation (chantier 6).
-    {"--no-ring-watcher",        Trial::Secours, "2026-12-31", "docs/ARCHITECTURE.md"},
-    {"--no-precise-wait",        Trial::Secours, "2026-12-31", "docs/ARCHITECTURE.md"},
-    {"--no-audio-pll",           Trial::Secours, "2026-12-31", "docs/ARCHITECTURE.md"},
-    {"--no-vsync-index",         Trial::Secours, "2026-12-31", "docs/ARCHITECTURE.md"},
     {"--no-present",             Trial::Secours, "2026-12-31", "docs/ARCHITECTURE.md"},
     {"--display-loss-pressure",  Trial::Secours, "2026-12-31", "docs/interpolation.md"},
     {"--swap-mode",              Trial::Outil,   "",           "docs/interpolation.md"},
@@ -93,14 +71,16 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--vk-float-twins",         Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
     {"--vk-coopmat-m8",          Trial::Essai,   "2027-03-31", "docs/moteurs.md"},
     {"--vk-weights-columns",     Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
+    {"--vk-tile-weights",        Trial::Essai,   "2027-01-31", "docs/moteurs.md"},
+    {"--vk-wino-cn",             Trial::Essai,   "2027-01-31", "docs/moteurs.md"},
+    {"--vk-store16",             Trial::Essai,   "2027-01-31", "docs/moteurs.md"},
 };
 
-// Les cases « (test) » du menu, gardées dans play.toml ([experimental]). Leurs options de ligne de commande
-// (--no-pose-field…) les posent pour une lecture. « Enhance local glows » (effect_glow) est un
+// Les cases « (test) » du menu, gardées dans play.toml ([experimental]). Une option de ligne de commande peut
+// en poser une pour une lecture. « Enhance local glows » (effect_glow) est un
 // réglage, pas un essai : il n'est pas ici.
 inline constexpr TrialOption kTrialSettings[]{
     {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/bancs.md"},
-    {"experimental.pose_field",          Trial::Secours, "2026-12-22", "docs/interpolation.md"},
 };
 
 // Les variables d'environnement des essais A/B (marque « env: banc », tools/ci/check-no-getenv.sh) : la seule

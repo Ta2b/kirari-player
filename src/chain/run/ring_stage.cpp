@@ -241,13 +241,7 @@ void RingStage::emit(const ThreadReport& report) {
       const auto count = static_cast<std::uint32_t>(free_.size());
       const std::uint32_t slot = next_free_slot();
       if (slot == count) {  // attend un SlotFree
-        if (slot_wait_since_us_ == 0) {
-          slot_wait_since_us_ = host_now_us();
-          if (auto ok = before_slot_wait(front_done_); !ok) {
-            fail(report, ok.error());
-            break;
-          }
-        }
+        if (slot_wait_since_us_ == 0) slot_wait_since_us_ = host_now_us();
         return;
       }
       slot_found();

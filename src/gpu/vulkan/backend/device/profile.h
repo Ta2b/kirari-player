@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 
 #include "gpu/vulkan/backend/device/family.h"
 #include "gpu/vulkan/backend/net/program.h"
@@ -42,6 +43,9 @@ void allow_float_twins(DeviceProfile& profile);
 // Les poids des variantes coopmat et cN_wino en colonnes (kTrialVkWeightsColumns), là seulement où la famille
 // s'y prête (matrix_b_columns_suited) : cible et clés à part. Rend vrai s'il a été posé.
 bool allow_weights_columns(DeviceProfile& profile);
+// Un essai de l'abaissement (Target::tile_weights, wino_cn, store16) posé : cible, et
+// clés suffixées de « :<suffix> » (artefacts et cache de l'autotuner à part, la table de la famille reste).
+void set_lowering_trial(DeviceProfile& profile, bool net::Target::* flag, std::string_view suffix);
 // Les sommes float16 du noyau direct en fp16 empaqueté vidées tous les channels canaux (16, 32 ou 64,
 // variable de banc KIRARI_AB_VK_F16P_FLUSH) : cible et clés à part.
 void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels);

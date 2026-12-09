@@ -78,6 +78,9 @@ struct FrameStats {
   std::int64_t fps_since_us = 0;
   std::int64_t fps_frames = 0;
   std::int64_t fps_held = 0;  // instants laissés à dessein depuis fps_since_us (paced)
+  // En pause : les présentations (interface, pas à pas) ne comptent ni dans les i/s ni dans les écarts entre
+  // images neuves ; sans lui, la reprise mêlait la durée de la pause à la cadence.
+  bool held = false;
 
   // Une présentation : render_us de composition, present_us instant hôte, fresh si
   // l'image est neuve.
@@ -90,8 +93,14 @@ struct FrameStats {
   // instant planifié qui n'a pas paru (jeté en retard, sauté avant calcul) compte comme manqué.
   void paced(std::int64_t pts_us, std::int64_t lag_us, std::int64_t period_us, bool on_purpose = false,
              std::int64_t planned_gap_us = 0);
-  // Le seek ou la reprise d'une nouvelle époque : l'écart de pts suivant n'est pas un manque.
+  // Le seek ou la reprise d'une nouvelle époque : l'écart de pts suivant n'est pas un manque, ni l'attente de
+  // la première image un écart de cadence (restart_window).
   void restart_pacing();
+  // La fenêtre des i/s et les écarts entre présentations repartent de la prochaine image : après une pause
+  // ou un seek, le temps sans image n'est pas une lenteur.
+  void restart_window();
+  // La pause posée (held) ou levée ; levée, la fenêtre repart.
+  void hold(bool on);
 };
 
 // « 41,7 ms » : millisecondes à une décimale, virgule française.

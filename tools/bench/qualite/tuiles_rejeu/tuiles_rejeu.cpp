@@ -18,8 +18,8 @@
 // - SpanReuse::decide puis, sur les images calculées, SpanTiles::plan : le code du lecteur, compilé tel quel,
 //   sur la grille du SPAN FP16 natif à N blocs (8 par défaut : tuiles de 64 × 16 pixels de travail, halo
 //   d'une colonne et de quatre lignes, nets/span/native16.cu). --debande : l'entrée de SPAN
-//   débandée (le rayon du débandage s'ajoute au halo) ; --sans-reprise : --no-span-reuse ; --sans-tuiles :
-//   --no-span-tiles, le lot A seul ;
+//   débandée (le rayon du débandage s'ajoute au halo) ; --sans-reprise : SPAN sur chaque image ;
+//   --sans-tuiles : le lot A seul ;
 // - la carte de la paire (précédente, image), que le lecteur ne lit plus pour les tuiles : kernels::ref,
 //   caméra ajustée puis affinée, lissage des classes, historique vidé après une coupe
 //   (app/play/scene_map.cpp), pour les colonnes de --detail et les coupes de l'essai.
@@ -82,7 +82,7 @@ struct Options {
   int blocks = 8;  // blocs du SPAN (SpanFp8Weights::kBlocks pour AnimeJaNai)
   bool debanded = false;
   bool reuse = true;
-  bool tiles = true;  // --sans-tuiles : --no-span-tiles, le lot A seul
+  bool tiles = true;  // --sans-tuiles : le lot A seul
   bool detail = false;
   std::string folder;     // non vide : chaque fichier d'une tâche se cherche là, par son nom
   bool composed = false;  // --ancre-composee : l'essai d'ancre_tuiles.h, à côté du lecteur

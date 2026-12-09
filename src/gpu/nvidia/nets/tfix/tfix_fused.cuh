@@ -119,7 +119,7 @@ __device__ __forceinline__ void load_point(const View& v, long long at, float (&
 // Le point at de v, canaux [0, N) de src. Par pixel, écrit en 16 octets jusqu'au pas des entrées natives
 // (kernels::tfix_in_ld), les canaux en trop à zéro : la convolution les lit (poids nuls, mais 0 · NaN ferait
 // NaN). Un fil par canal écrivait 2 octets au pas du point : trois à quatre fois le temps de la colle.
-// Ld : les canaux écrits par point, au plus le pas de v (24 pour l'entrée de la tête sous --tfix-conf-fused,
+// Ld : les canaux écrits par point, au plus le pas de v (24 pour l'entrée compacte de la tête,
 // dont la tête refait le canal 24).
 template <int N, int Ld = (N + 15) / 16 * 16>  // kernels::tfix_in_ld(N, true), hôte seulement
 __device__ __forceinline__ void store_point(const View& v, long long at, const __half (&src)[N]) {

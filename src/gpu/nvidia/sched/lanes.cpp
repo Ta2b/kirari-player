@@ -59,8 +59,7 @@ std::expected<void, Refusal> CudaBackend::create_lanes() {
         std::format("une seule voie de calcul : {} Mio libres sur {} à l'ouverture, {} attendus pour trois",
                     free >> 20U, properties_.totalGlobalMem >> 20U, kLaneFreeMemory >> 20U));
   }
-  // Priorités par voie (gpu::lane_priority) : mesure, puis agrandissement, puis interpolation ; mesure, puis
-  // interpolation, puis agrandissement sous --interpolate-first.
+  // Priorités par voie (gpu::lane_priority) : mesure, puis agrandissement, puis interpolation.
   int least = 0;
   int greatest = 0;
   if (auto ok =
@@ -68,10 +67,8 @@ std::expected<void, Refusal> CudaBackend::create_lanes() {
       !ok) {
     return ok;
   }
-  if (interpolate_first_ && lanes_ > 1)
-    log(BackendLogLevel::Info, "voies de calcul : l'interpolation passe devant l'agrandissement (essai)");
   for (std::size_t lane = 0; lane < kLanes; ++lane) {
-    const int priority = lane_priority(static_cast<Lane>(lane), least, greatest, interpolate_first_);
+    const int priority = lane_priority(static_cast<Lane>(lane), least, greatest);
     if (auto ok = cuda_check(cudaStreamCreateWithPriority(&streams_[lane], cudaStreamNonBlocking, priority),
                              "cudaStreamCreateWithPriority");
         !ok) {

@@ -168,7 +168,7 @@ code.
 
 | Point d'accroche | Où | Aujourd'hui | Plus tard |
 |---|---|---|---|
-| **Voies** : chaque nœud est mis en file sur une voie nommée, `avance` (TemporalFix, SPAN, encodage), `echeance` (interpolation, warp, composition) ou `fond` (pré-analyse, caches) | `gpu/nvidia/sched/` | des flux à priorités | partitions de SM (green contexts, M7), sans toucher aux nœuds |
+| **Voies** : chaque nœud est mis en file sur une voie nommée, `avance` (TemporalFix, SPAN, encodage), `echeance` (interpolation, warp, composition) ou `fond` (pré-analyse, caches) | `gpu/nvidia/sched/` | des flux à priorités ; plusieurs voies pour GMFSS seul, une seule file ailleurs (voie écartée par mesure : `--lanes` 157,6 → 149,7 i/s, décision Q8 de `decisions.md`) | partitions de SM (green contexts, M7), sans toucher aux nœuds |
 | **Image datée** : ce qui circule dans la chaîne porte son pts source, son instant cible, son échéance, son cran de qualité, ses paramètres de grain, sa carte de changements et sa provenance (calculée, relue de la réserve, relue du cache) | `chain/run/` | les champs utiles aujourd'hui ; les autres arrivent avec leur fonction | réserve, politique, secours, grain, calcul différentiel |
 | **Réserve** : `deposer(image)` et `prendre(pts)` | `chain/run/` | l'anneau actuel, sans avance | réserve compressée sans perte (NVENC/NVDEC), cache disque des génériques |
 | **Politique** : (état de la réserve, rythme du plan, coût mesuré) → chaîne, changée aux coupes seulement | `chain/plan/` | « fixe » : la chaîne choisie par l'utilisateur et les règles actuelles de l'Auto | choix par la réserve, partage netteté et fluidité par plan ; le choix manuel reste dans les réglages avancés (décision de Tatoub) |

@@ -29,6 +29,7 @@
 #include "onnx/gmfss_pair_split.h"
 #include "onnx/model_source.h"
 #include "onnx/onnx_dims.h"
+#include "onnx/onnx_split.h"
 
 namespace kirari::test::cross {
 namespace {
@@ -51,6 +52,15 @@ std::optional<GmfssFiles> find_files() {
     if (fs::is_regular_file(files.pair) && fs::is_regular_file(files.fusion)) return files;
   }
   return std::nullopt;
+}
+
+// Un export d'avant le format 2 n'a pas la sortie « feature0_1 » : le lecteur le refuse (gmfss_pair_current,
+// RIFE à sa place), le test aussi, plutôt que d'échouer sur un nom qu'il n'alloue pas.
+bool current_format(const fs::path& pair) {
+  const auto bytes = onnx::read_onnx_bytes(pair);
+  if (!bytes) return false;
+  const auto graph = onnx::read_onnx_graph(*bytes);
+  return graph && std::ranges::find(graph->outputs, "feature0_1") != graph->outputs.end();
 }
 
 // Le graphe aux dimensions nommées fixées pour les plans remplis pw × ph, comme static_gmfss
@@ -226,6 +236,8 @@ std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, st
 void gmfss_parity(std::uint32_t cuda_trials, const std::string& path) {
   const std::optional<GmfssFiles> files = find_files();
   if (!files) SKIP("graphes GMFSS absents de " << KIRARI_RIFE_MODEL_DIR << " et de son voisin gmfss");
+  if (!current_format(files->pair))
+    SKIP(core::to_utf8(files->pair) << " : export d'avant le format 2 (tools/gmfss/export_gmfss.py)");
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
   const std::vector<kernels::RgbImage> reference = gmfss_side(Side::VulkanReference, *files, 0);
   const std::vector<kernels::RgbImage> cuda = gmfss_side(Side::Cuda, *files, cuda_trials);
