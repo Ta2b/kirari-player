@@ -68,6 +68,12 @@ void stroke_rounded(const Pen& pen, std::span<const ImVec2> points, float radius
   if (n < 2) return;
   pen.list->PathLineTo(points[0]);
   for (std::size_t i = 1; i + 1 < n; ++i) {
+    // Sans arrondi (les arcs des ondes du son), le point seul : une courbe de longueur nulle donnait au trait
+    // des pointes à chaque sommet, les ondes en dents de scie.
+    if (radius <= 0.0F) {
+      pen.list->PathLineTo(points[i]);
+      continue;
+    }
     pen.list->PathLineTo(toward(points[i], points[i - 1], radius));
     pen.list->PathBezierQuadraticCurveTo(points[i], toward(points[i], points[i + 1], radius), 6);
   }
@@ -165,7 +171,7 @@ void icon_volume(const Pen& pen, ImVec2 c, float size, float volume, float muted
   // Couper : les ondes se resserrent et s'effacent pendant que la croix se trace depuis son centre.
   const float cross = std::clamp(muted, 0.0F, 1.0F);
   if (cross > 0.01F) {
-    const ImVec2 mid = at(c, 7.0F * u, 0.0F);
+    const ImVec2 mid = at(c, 8.0F * u, 0.0F);  // cinq unités d'air après le haut-parleur : à quatre, collée
     const float h = 3.0F * u * cross;
     const ImU32 ink = white(pen.opacity * std::min(1.0F, cross * 1.5F));
     line_rounded(pen, at(mid, -h, -h * 7.0F / 6.0F), at(mid, h, h * 7.0F / 6.0F), stroke, ink);
@@ -207,9 +213,13 @@ void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave, float spr
 }
 
 void icon_subtitles(const Pen& pen, ImVec2 c, float size, bool on) {
+  // Net : centre posé sur un pixel entier et trait d'un nombre entier de pixels, sans quoi le cadre et les
+  // lignes de texte, fins, s'étalaient sur deux rangées de pixels à demi teintées ; pleine opacité, le trait
+  // d'accent dessous dit seul qu'une piste est choisie (à 60 %, l'icône paraissait floue).
+  c = {std::round(c.x), std::round(c.y)};
   const float u = size / 24.0F;
-  const float stroke = stroke_of(size);
-  const ImU32 color = white(pen.opacity * (on ? 1.0F : 0.6F));
+  const float stroke = std::max(2.0F, std::round(stroke_of(size)));
+  const ImU32 color = white(pen.opacity);
   // Un cadre de 20 × 15 unités et deux lignes de texte centrées : plus bas, elles lisaient comme un clavier.
   pen.list->AddRect(at(c, -10.0F * u, -7.5F * u), at(c, 10.0F * u, 7.5F * u), color, 3.0F * u,
                     ImDrawFlags_None, stroke);
@@ -229,7 +239,9 @@ void icon_audio_track(const Pen& pen, ImVec2 c, float size, float turn) {
   const ImU32 color = white(pen.opacity);
   const float stroke = stroke_of(size);
   pen.list->AddCircle(c, r, color, 32, stroke);
-  line_rounded(pen, at(c, -r, 0.0F), at(c, r, 0.0F), stroke, color);
+  // L'équateur s'arrête au trait du cercle : ses bouts ronds dépassaient d'un demi-trait de chaque côté.
+  const float inside = r - stroke * 0.5F;
+  line_rounded(pen, at(c, -inside, 0.0F), at(c, inside, 0.0F), stroke, color);
   // Le méridien d'un globe qui tourne : vu de face à la longitude phi, une ellipse de demi-largeur
   // r × |sin phi| ; 0,42 au repos.
   const float phi = std::asin(0.42F) + turn;
@@ -237,7 +249,7 @@ void icon_audio_track(const Pen& pen, ImVec2 c, float size, float turn) {
   if (half > stroke * 0.5F) {
     pen.list->AddEllipse(c, {half, r}, color, 0.0F, 24, stroke);
   } else {
-    line_rounded(pen, at(c, 0.0F, -r), at(c, 0.0F, r), stroke, color);
+    line_rounded(pen, at(c, 0.0F, -inside), at(c, 0.0F, inside), stroke, color);
   }
 }
 
@@ -285,9 +297,11 @@ void icon_episode(const Pen& pen, ImVec2 c, float size, int direction) {
 }
 
 void icon_chevron(const Pen& pen, ImVec2 c, float size, int direction) {
-  // Un chevron au trait, sa pointe et ses branches centrées sur c.
+  // Un chevron au trait, centré à l'œil : le triangle de sa pointe et de ses deux bouts a son centre de
+  // gravité à une unité vers les bouts ; décalé d'autant vers la pointe, il paraît au milieu de son disque.
   const float u = size / 24.0F;
   const float d = direction < 0 ? -1.0F : 1.0F;
+  c.x += d * 1.0F * u;
   const std::array<ImVec2, 3> points{at(c, -d * 3.0F * u, -6.5F * u), at(c, d * 3.0F * u, 0.0F),
                                      at(c, -d * 3.0F * u, 6.5F * u)};
   stroke_rounded(pen, points, 1.5F * u, stroke_of(size) * 1.15F, white(pen.opacity));

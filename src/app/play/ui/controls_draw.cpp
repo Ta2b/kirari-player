@@ -283,32 +283,42 @@ void draw_toast(const Controls& controls, float width, float height, float botto
 
 // Un bouton en pilule au-dessus de la barre, à droite, comme sur les plateformes de streaming. Vrai si la
 // souris le survole (la barre reste).
+// « Passer l'opening » à la manière de Netflix : un grand bouton à fond sombre opaque et liseré blanc, texte
+// grossi d'un tiers ; au survol, il passe en blanc, texte sombre. Une pilule de la taille du texte de la
+// barre se perdait sur l'image.
 bool pill_button(const char* id, const std::string& label, float width, float top, float s, float opacity,
                  bool& pressed, float fill = -1.0F) {
+  constexpr float kTextScale = 1.35F;
   const ImVec2 text = ImGui::CalcTextSize(label.c_str());
-  const ImVec2 size{text.x + 28.0F * s, text.y + 16.0F * s};
+  const ImVec2 size{text.x * kTextScale + 48.0F * s, text.y * kTextScale + 26.0F * s};
   ImGui::SetNextWindowPos({width - kPad * s - size.x, top - size.y - 8.0F * s});
   ImGui::SetNextWindowSize(size);
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, opacity);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0F, 0.0F});
-  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, size.y * 0.5F);
-  ImGui::PushStyleColor(ImGuiCol_Button, theme::with_alpha(theme::kWindow, 0.9F));
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0F * s);
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 2.0F * s);
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
                                       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                                       ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
   ImGui::Begin(id, nullptr, kFlags);
+  const bool hovered = ImGui::IsWindowHovered();
+  ImGui::SetWindowFontScale(kTextScale);
+  ImGui::PushStyleColor(ImGuiCol_Button, hovered ? theme::kText : theme::with_alpha(theme::kWindow, 0.92F));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::kText);
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::kTextSecondary);
+  ImGui::PushStyleColor(ImGuiCol_Text, hovered ? theme::kWindow : theme::kText);
+  ImGui::PushStyleColor(ImGuiCol_Border, theme::with_alpha(theme::kText, 0.9F));
   pressed = ImGui::Button(label.c_str(), size);
-  // Le passage automatique remplit la pilule de gauche à droite, sous un voile clair qui laisse lire le
+  ImGui::PopStyleColor(5);
+  // Le passage automatique remplit le bouton de gauche à droite, sous un voile clair qui laisse lire le
   // texte.
   if (fill > 0.0F) {
     const ImVec2 at = ImGui::GetItemRectMin();
     ImGui::GetWindowDrawList()->AddRectFilled(at, {at.x + size.x * std::min(fill, 1.0F), at.y + size.y},
-                                              white(0.3F * opacity), size.y * 0.5F);
+                                              white(0.3F * opacity), 6.0F * s);
   }
-  const bool hovered = ImGui::IsWindowHovered();
   ImGui::End();
-  ImGui::PopStyleColor();
-  ImGui::PopStyleVar(3);
+  ImGui::PopStyleVar(4);
   return hovered;
 }
 
