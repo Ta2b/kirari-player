@@ -28,13 +28,25 @@ using namespace kirari::gpu::vk::test;
 
 namespace {
 
-// La mémoire vive du processus (VmRSS), en octets ; rien hors Linux.
+#if defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
+#define KIRARI_TEST_SANITIZED 1
+#endif
+#endif
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+#define KIRARI_TEST_SANITIZED 1
+#endif
+
+// La mémoire vive du processus (VmRSS), en octets ; rien hors Linux, ni sous TSan ou ASan, dont la mémoire
+// fantôme et la quarantaine font monter VmRSS sans rien garder (+57 Mo sous TSan, CI tsan-pr).
 std::optional<std::uint64_t> resident_bytes() {
+#if !defined(KIRARI_TEST_SANITIZED)
   std::ifstream in("/proc/self/status");
   std::string line;
   while (std::getline(in, line)) {
     if (line.starts_with("VmRSS:")) return std::stoull(line.substr(6)) * 1024;
   }
+#endif
   return std::nullopt;
 }
 
