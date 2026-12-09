@@ -48,7 +48,10 @@ void FreeRate::cost(int images, std::int64_t busy_us, std::int64_t now_us, bool 
   if (service <= 0.0) {
     service = sample;
   } else {
-    follow_cost(service, sample, starting);
+    // Une mesure au plus kRiseCap fois l'estimation : un à-coup isolé (le GPU qui sort de ses fréquences de
+    // repos après un plan fixe, une passe retenue) ne la fait plus bondir, une scène lourde la double à
+    // chaque paire.
+    follow_cost(service, starting ? sample : std::min(sample, kRiseCap * service), starting);
   }
 }
 

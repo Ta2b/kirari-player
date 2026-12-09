@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/session/frame_stats.h"
+#include "chain/run/live_settings.h"
 
 namespace kirari::app::play {
 namespace {
@@ -75,4 +76,50 @@ TEST_CASE("Cadence haute : pertes de l'affichage, images prêtes, bornes", "[app
 }
 
 }  // namespace
+
+TEST_CASE("Cadence haute : la reprise après une pause ne gonfle pas la contre-pression", "[app][cadence]") {
+  // Mode Rapide démarré depuis longtemps (kStartUs passé) : une perte compte d'ordinaire.
+  LiveSettings live;
+  live.set_free(true, 6'061, 0);
+  CadenceWatch watch({});
+  FrameStats shown;
+  std::int64_t now = 20'000'000;
+  watch.follow_pause(false, live, now);
+  watch.poll(live, shown, now);
+  shown.missing = 3;
+  now += 500'000;
+  watch.poll(live, shown, now);
+  CHECK(live.free_info(now).pressure > 1.3);  // ×1,12³ : la perte ordinaire compte
+
+  LiveSettings resumed;
+  resumed.set_free(true, 6'061, 0);
+  CadenceWatch after({});
+  FrameStats seen;
+  now = 20'000'000;
+  after.poll(resumed, seen, now);
+  // Dix secondes de pause, relevées à chaque tour, puis la reprise.
+  for (int k = 0; k < 20; ++k, now += 500'000) {
+    after.follow_pause(true, resumed, now);
+    after.poll(resumed, seen, now);
+  }
+  after.follow_pause(false, resumed, now);
+  const std::int64_t resume_at = now;
+  // Le GPU revient de ses fréquences de repos : vingt trous dans les pts la première seconde.
+  for (; now < resume_at + 1'000'000; now += 100'000) {
+    after.follow_pause(false, resumed, now);
+    seen.missing += 2;
+    if ((now - resume_at) % 500'000 == 0) after.poll(resumed, seen, now);
+  }
+  after.poll(resumed, seen, now);
+  CHECK(resumed.free_info(now).pressure == 1.0);
+  CHECK(resumed.free_info(now).lost == 0);
+  // Passé la stabilisation, une perte compte de nouveau.
+  now = resume_at + 2'000'000;
+  after.poll(resumed, seen, now);
+  seen.missing += 3;
+  now += 500'000;
+  after.poll(resumed, seen, now);
+  CHECK(resumed.free_info(now).pressure > 1.3);
+}
+
 }  // namespace kirari::app::play

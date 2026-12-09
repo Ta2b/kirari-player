@@ -7,7 +7,8 @@
 // × 1,10, élargi par la contre-pression quand des images sont perdues à l'écran.
 //
 // - Temps de service : la durée GPU propre à une image créée (jamais l'attente d'un slot du ring), moyenne
-//   qui monte vite (une scène lourde) et descend lentement (elle ne s'emballe pas sur un coup de chance).
+//   qui monte vite (une scène lourde : au plus ×2 par mesure, kRiseCap) et descend lentement (elle ne
+//   s'emballe pas sur un coup de chance).
 //   Une paire réduite à une image interpolée se mesure aussi ; une paire que l'écart a réduite à sa seule
 //   source ne mesure rien et fait redescendre l'estimation (`starved`), sinon un à-coup du GPU la figerait
 //   au-dessus de l'écart des sources et plus aucune paire ne la corrigerait (A12-12).
@@ -59,6 +60,13 @@ class FreeRate {
   // descend.
   static constexpr double kRise = 0.6;
   static constexpr double kFall = 0.12;
+  // Une mesure ne compte qu'à kRiseCap fois l'estimation au plus (hors démarrage). Journal d'une lecture
+  // réelle (RTX 4070 Ti, CUDA, TFix + SPAN + RIFE 4.25, 165 Hz, rc.26) : après un plan presque fixe (SPAN
+  // repris, médiane 0,4 ms, charge GPU 0 à 5 %), des passes de 23 à 66 ms ; l'écart planifié passait de 6,1 à
+  // 24-50 ms et y restait 15 à 20 s, faute de paire mesurée pendant les dessins tenus : 5 à 33 i/s planifiées
+  // au lieu de 165. Que ces passes viennent du GPU qui sort de ses fréquences de repos est déduit, pas
+  // mesuré.
+  static constexpr double kRiseCap = 2.0;
   static constexpr std::int64_t kStartCapUs = 20'000;  // l'écart d'une demi-paire à 24 i/s, comme sans mesure
   static constexpr std::int64_t kMaxSampleUs = 300'000;
   static constexpr std::int64_t kBucketUs = 250'000;
