@@ -44,17 +44,20 @@ TEST_CASE("« Réduire les animations » : tout est instantané", "[motion]") {
   set_reduced_motion(false);
 }
 
-TEST_CASE("un bouton de la barre : survol élastique, tours qui s'ajoutent", "[motion]") {
+TEST_CASE("un bouton de la barre : survol sans dépassement, tours qui s'ajoutent", "[motion]") {
   set_reduced_motion(false);
   ButtonMotions buttons;
   ButtonMotion& entering = buttons.follow(7, true, false, false, 0.0F, 0);
   CHECK(entering.entered);
   CHECK_FALSE(buttons.follow(7, true, false, false, 0.016F, 16'000).entered);
-  // Le survol dépasse un peu sa cible avant de s'y poser : le petit rebond.
-  float peak = 0.0F;
-  for (int i = 2; i < 60; ++i)
-    peak = std::max(peak, buttons.follow(7, true, false, false, 0.016F, i * 16'000).hover.value);
-  CHECK(peak > 1.0F);
+  // Le survol monte sans jamais dépasser sa cible, ni redescendre en route : pas de retour en arrière.
+  float last = 0.0F;
+  for (int i = 2; i < 60; ++i) {
+    const float now = buttons.follow(7, true, false, false, 0.016F, i * 16'000).hover.value;
+    CHECK(now >= last);
+    CHECK(now <= 1.0F);
+    last = now;
+  }
   CHECK(buttons.follow(7, true, false, false, 0.016F, 1'000'000).hover.value > 0.99F);
 
   ButtonMotion gear;
