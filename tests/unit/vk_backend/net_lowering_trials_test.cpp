@@ -138,6 +138,22 @@ TEST_CASE("Essais Vulkan : remplaçant du choix de la table ou du choix déduit"
   CHECK_FALSE(vk::net::cn_wino_choice({.variant = "coopmat"}));
 }
 
+TEST_CASE("Essais Vulkan : pas de cN_wino d'abord sous la porte stricte vérifiée",
+          "[vk_backend][tune][essais]") {
+  vk::net::Target target = rtx_target();
+  target.wino_cn = true;
+  target.tile_weights = true;
+  target.store16 = true;
+  const auto with = [&](bool strict, bool verify) {
+    return vk::net::lowering_trial_target(target, {.strict = strict, .verify = verify});
+  };
+  CHECK_FALSE(with(true, true).wino_cn);
+  CHECK(with(true, true).tile_weights);  // au bit près, gardés
+  CHECK(with(true, true).store16);
+  CHECK(with(false, true).wino_cn);  // SPAN
+  CHECK(with(true, false).wino_cn);  // porte coupée
+}
+
 // --- cN_wino à 96 canaux et en sommes float ---
 
 TEST_CASE("Essais Vulkan : sans --vk-wino-cn, les candidats d'avant", "[vk_backend][conv][essais]") {

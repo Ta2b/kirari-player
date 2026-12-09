@@ -126,7 +126,8 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
   // Ce qu'un essai de l'abaissement prend à sa place d'abord (tune/deduced.h), puis le choix déduit. Sans
   // noyau direct, rien pour le vérifier : le premier, que la porte de bout en bout juge ensuite.
-  const KernelChoice& trial = trial_choice(profile_.target, deduced, candidates);
+  const Target tried = trial_target();
+  const KernelChoice& trial = trial_choice(tried, deduced, candidates);
   const std::size_t tries = &trial == &deduced ? 1 : 2;
   const std::array<const KernelChoice*, 2> order{&trial, &deduced};
   for (std::size_t i = 0; i < tries; ++i) {
@@ -144,6 +145,11 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
   decisions_.push_back(
       std::format("nœud {} ({}) : direct, choix déduit refusé", node, graph.nodes[node].name));
   return *direct;
+}
+
+Target lowering_trial_target(Target target, const TunerOptions& options) {
+  if (options.strict && options.verify) target.wino_cn = false;
+  return target;
 }
 
 void Autotuner::note_rejected(const lower::Graph& graph, std::size_t node, const KernelChoice& choice,
