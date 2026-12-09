@@ -6,7 +6,7 @@
 // fois plus rapide que le direct en sommes float. Le choix passe ensuite par la vérification contre le noyau
 // direct et par la porte de bout en bout, qui rendent les sommes en float à une couche trop loin de la
 // référence.
-// Les recettes de l'abaissement (Target::wino_cn, tile_weights ; docs/moteurs.md) remplacent le
+// Les essais des recettes de l'abaissement (Target::wino_cn, tile_weights ; docs/moteurs.md) remplacent le
 // rang d'une table ou le choix déduit par leur variante, pour la mesurer face à la table sans campagne de
 // tables : déduit lui aussi, jugé par la même vérification et la même porte.
 #pragma once
@@ -26,9 +26,8 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
 bool cn_wino_choice(const KernelChoice& choice);
 
 // Ce qu'un essai prend à la place de chosen, parmi les candidats ; chosen sans essai ou sans remplaçant.
-// Target::wino_cn : le premier cN_wino de la couche hors 64 canaux (ses réglages d'ordinaire les plus rapides
-// en tête). Target::tile_weights : le jumeau d'un coopmat aux poids par tuiles (mêmes réglages, huitième à
-// 1).
+// Target::wino_cn : le premier cN_wino de la couche (ses réglages d'ordinaire les plus rapides en tête).
+// Target::tile_weights : le jumeau d'un coopmat aux poids par tuiles (mêmes réglages, huitième à 1).
 const KernelChoice& trial_choice(const Target& target, const KernelChoice& chosen,
                                  std::span<const KernelChoice> candidates);
 

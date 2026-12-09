@@ -128,9 +128,8 @@ layout(constant_id = 40) const uint SPLIT = 1;
 layout(constant_id = 41) const uint B_COLS = 0;
 // 1 : l'épilogue par la mémoire partagée écrit huit canaux float16 d'un pixel d'un coup (16 octets, les lignes
 // de store_output des noyaux CUDA) quand la sortie est en float16 et en Nhwc16 sans DepthToSpace, au lieu d'un
-// demi par invocation ; mêmes valeurs, même arrondi (to_half4), donc la même sortie. Recette
-// Target::store16, posée sur matrices coopératives (backend.cpp) ; la constante 41 l'est aussi, à 0 sans
-// poids en colonnes.
+// demi par invocation ; mêmes valeurs, même arrondi (to_half4), donc la même sortie. Essai --vk-store16
+// (Target::store16), posé seulement alors (la constante 41 l'est aussi, à 0 sans poids en colonnes).
 layout(constant_id = 42) const uint STORE16 = 0;
 
 const uint NT = (COUT + 15u) / 16u;

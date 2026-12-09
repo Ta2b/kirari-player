@@ -217,7 +217,7 @@ std::vector<std::uint32_t> reduce_then_flush(std::vector<std::uint32_t>& constan
 }
 
 // Les constantes 37 à 40 de coopmat (DIRECT_EPI, HALO, NTG, SPLIT), puis B_COLS sur essai ; puis STORE16 (42)
-// sous Target::store16, B_COLS posée à 0 devant lui sans poids en colonnes. Sans elle, le programme
+// sous l'essai --vk-store16, B_COLS posée à 0 devant lui sans poids en colonnes. Sans essai, le programme
 // d'avant.
 void add_matrix_tail(std::vector<std::uint32_t>& constants, std::initializer_list<std::uint32_t> tail,
                      const Target& target) {

@@ -6,8 +6,8 @@
 // autres sommes float16, sa sortie a droit à l'écart des variantes à précision réduite (tune/autotune.h,
 // low_precision). En fin de liste : l'autotuner seul la retient. Interne à l'abaissement (net/lower_conv.cpp,
 // net/lower.cpp).
-// Sous Target::wino_cn (posé sur NVIDIA, backend.cpp) s'ajoutent la largeur 96 (la queue de DistilDRBA, huit
-// ResConv à 96 canaux en Winograd vertical sous CUDA, nets/drba/tail.cuh) et les formes à sommes en float («
+// Sous l'essai --vk-wino-cn (Target::wino_cn) s'ajoutent la largeur 96 (la queue de DistilDRBA, huit ResConv
+// à 96 canaux en Winograd vertical sous CUDA, nets/drba/tail.cuh) et les formes à sommes en float («
 // c<C>_wino_f32 », modules net_conv_c<C>_wino_f32) : mêmes produits float16, sommes et plans de sommes en
 // float, sans porte fondue. Celles-ci ne sont pas à précision réduite : la porte stricte de RIFE, DistilDRBA
 // et TemporalFix les garde, là où elle écarte les sommes float16.
@@ -29,7 +29,7 @@
 namespace kirari::gpu::vk::net::detail {
 
 // Les largeurs compilées (src/gpu/vulkan/backend/CMakeLists.txt, NAMED) : sommes float16 par défaut, puis
-// celles de Target::wino_cn, en sommes float16 (96) et en sommes float (toutes).
+// celles de l'essai --vk-wino-cn, en sommes float16 (96) et en sommes float (toutes).
 inline constexpr std::array<std::uint32_t, 4> kWinoChannels{16, 32, 48, 64};
 inline constexpr std::array<std::uint32_t, 1> kWinoTrialChannels{96};
 inline constexpr std::array<std::uint32_t, 5> kWinoFloatChannels{16, 32, 48, 64, 96};

@@ -101,7 +101,7 @@ Tunings float_tunings(std::uint32_t channels) {
   }
 }
 
-// Les largeurs permises d'une forme : celles du défaut, plus celles de Target::wino_cn.
+// Les largeurs permises d'une forme : celles du défaut, plus celles de l'essai --vk-wino-cn.
 bool width_allowed(std::int64_t c, const Target& target, bool float_sums) {
   if (float_sums) return target.wino_cn && std::ranges::contains(kWinoFloatChannels, c);
   return std::ranges::contains(kWinoChannels, c) ||

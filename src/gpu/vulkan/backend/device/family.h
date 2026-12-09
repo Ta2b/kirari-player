@@ -87,10 +87,6 @@ bool int8_dot4_graphs_allowed(GpuFamily family);
 // gfx1201), non mesuré ; le pilote AMD de Windows compile autrement.
 bool matrix_b_columns_suited(GpuFamily family);
 
-// Le Winograd vertical cN_wino en tête des 3 × 3 de C → C (net::Target::wino_cn) : mesuré gagnant sur Ada
-// seulement, posé sur les familles NVIDIA à matrices coopératives (Turing et après).
-bool cn_wino_first_suited(GpuFamily family);
-
 // Permises sur une famille inconnue (puce hors des plages PCI) : proposées et vérifiées par l'autotuner,
 // jamais en tête des candidats.
 bool matrix_units_unlisted(GpuFamily family, DriverKind driver);

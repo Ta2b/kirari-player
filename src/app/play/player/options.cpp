@@ -177,6 +177,9 @@ constexpr Flag kFlags[]{
     {"--vk-float-twins", &PlayOptions::vk_float_twins, true},
     {"--vk-coopmat-m8", &PlayOptions::vk_coopmat_m8, true},
     {"--vk-weights-columns", &PlayOptions::vk_weights_columns, true},
+    {"--vk-tile-weights", &PlayOptions::vk_tile_weights, true},
+    {"--vk-wino-cn", &PlayOptions::vk_wino_cn, true},
+    {"--vk-store16", &PlayOptions::vk_store16, true},
     {"--no-skip-held", &PlayOptions::skip_held, false},
     {"--no-kernel-check", &PlayOptions::kernel_check, false},
     {"--span-tiles-check", &PlayOptions::span_tiles_check, true},
@@ -236,7 +239,7 @@ constexpr std::string_view kRetiredFlags[]{
     "--no-tfix-native", "--trt-cache-only", "--span-early", "--tfix-conf-fused", "--span-b-ahead",
     "--rife-warm", "--measure-lane", "--tfix-tile48", "--span-l2-discard", "--marginal-service", "--lanes",
     "--interpolate-first", "--no-span-reuse", "--no-span-tiles", "--rife-encode-all", "--rife-at-slot",
-    "--no-pose-field", "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll", "--no-vsync-index", "--vk-tile-weights", "--vk-wino-cn", "--vk-store16"};
+    "--no-pose-field", "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll", "--no-vsync-index"};
 // Une option retirée qui prenait une valeur (« --nom=valeur » ou « --nom valeur ») : la valeur est lue et
 // oubliée.
 constexpr std::string_view kRetiredValued = "--rife-calm-model";

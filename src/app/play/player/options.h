@@ -167,6 +167,9 @@ struct PlayOptions {
   bool vk_coopmat_m8 = false;       // --vk-coopmat-m8 : tuiles 8 × 16 × 16 d'Intel Xe2 (kTrialVkCoopmatM8).
   bool vk_float_twins = false;      // --vk-float-twins : réglages fp16 en sommes float (kTrialVkFloatTwins).
   bool vk_weights_columns = false;  // --vk-weights-columns : poids des matrices en colonnes, RDNA 3 et 4.
+  bool vk_tile_weights = false;     // --vk-tile-weights : coopmat aux poids par tuiles (kTrialVkTileWeights).
+  bool vk_wino_cn = false;          // --vk-wino-cn : Winograd vertical cN_wino d'abord (kTrialVkWinoCn).
+  bool vk_store16 = false;          // --vk-store16 : épilogue coopmat en écritures de 16 o (kTrialVkStore16).
   bool vk_autotune = false;         // --vk-autotune : Vulkan mesure chaque couche (kTrialVkAutotune).
   // --one-lane : une seule file de calcul (UpscaleSetup::one_lane) même pour GMFSS seul, qui en prend trois
   // sinon, pour profiler le coût propre de chaque moteur.
