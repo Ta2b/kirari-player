@@ -80,7 +80,8 @@ double verdict_worst_tile_psnr(const kernels::RgbImage& a, const kernels::RgbIma
       for (int x = 0; x < a.width(); ++x) {
         const std::size_t i = a.planes[c].index(x, y);
         const double d = static_cast<double>(a.planes[c].data[i]) - static_cast<double>(b.planes[c].data[i]);
-        const auto cell = static_cast<std::size_t>((y / tile) * across + x / tile);
+        const std::size_t cell = (static_cast<std::size_t>(y / tile) * static_cast<std::size_t>(across)) +
+                                 static_cast<std::size_t>(x / tile);
         sums[cell] += std::isfinite(d) ? d * d : 1.0;
         ++counts[cell];
       }
