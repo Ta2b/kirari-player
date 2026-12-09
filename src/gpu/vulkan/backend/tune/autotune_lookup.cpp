@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <format>
 #include <fstream>
 #include <sstream>
 #include <string_view>
@@ -89,7 +90,7 @@ std::optional<KernelChoice> Autotuner::from_cache(const lower::Graph& graph, std
     if (low_precision(entry.choice)) return std::nullopt;
     const auto same = options_.verify ? agrees_with_direct(graph, node, entry.choice, candidates) : true;
     if (!same || !*same) {
-      ++rejected_;
+      note_rejected(graph, node, entry.choice, same);
       return std::nullopt;
     }
     ++reverified_;
@@ -107,7 +108,7 @@ std::optional<KernelChoice> Autotuner::from_ranks(const lower::Graph& graph, std
     if (!low && low_precision(choice)) continue;
     const auto same = options_.verify ? agrees_with_direct(graph, node, choice, candidates) : true;
     if (!same || !*same) {
-      ++rejected_;
+      note_rejected(graph, node, choice, same);
       continue;
     }
     ++cached_;
@@ -133,14 +134,24 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
     if (options_.verify && first->variant != "direct" && direct != candidates.end()) {
       const auto same = agrees_with_direct(graph, node, *first, candidates);
       if (!same || !*same) {
-        ++rejected_;
+        note_rejected(graph, node, *first, same);
         continue;
       }
     }
     if (low_precision(*first)) reduced_.push_back({.node = node, .variant = first->variant});
     return *first;
   }
+  decisions_.push_back(
+      std::format("nœud {} ({}) : direct, choix déduit refusé", node, graph.nodes[node].name));
   return *direct;
+}
+
+void Autotuner::note_rejected(const lower::Graph& graph, std::size_t node, const KernelChoice& choice,
+                              const std::expected<bool, Refusal>& same) {
+  ++rejected_;
+  decisions_.push_back(std::format(
+      "nœud {} ({}) : {} {} refusé, {}", node, graph.nodes[node].name, choice.variant, tuning_text(choice),
+      same ? std::string("sortie discordante du noyau direct") : same.error().detail));
 }
 
 }  // namespace kirari::gpu::vk::net
