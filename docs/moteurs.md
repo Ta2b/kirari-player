@@ -111,9 +111,12 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   CUDA : 0,85 → 0,70 ms) et les sommes en float (`c<C>_wino_f32`, 16 à 96 canaux), que la porte stricte de
   RIFE, DistilDRBA et TemporalFix garde. **`--vk-store16`** (C8) : l'épilogue de `coopmat` par la mémoire
   partagée (sommes float16, PRelu, porte, tuiles incomplètes) écrit huit canaux d'un coup, même sortie au bit
-  près (−7 % mesuré sur `c64_wino`). Non mesurés : à juger par ABBA de SPAN b8f64 et b5f48 1080p → 4K et de
-  DistilDRBA 1080p sur la RTX 4070 Ti, Vulkan forcé, avec et sans chaque essai ; ce qui gagne devient le défaut
-  (puis les tables se relèvent).
+  près (−7 % mesuré sur `c64_wino`). Mesuré sur la RTX 4070 Ti (pilote 620.85.02, Vulkan forcé, 1080p → 4K),
+  les trois ensemble : porte coupée, SPAN b8f64 −9,6 %, b5f48 −12,5 %, TemporalFix −10,6 % ; porte stricte,
+  SPAN b5f48 −47 % (`c48_wino`). Sous la porte stricte vérifiée, `cN_wino` d'abord faisait échouer la porte de
+  bout en bout sur trois morceaux de TemporalFix sur cinq (encodeur 78,9 dB contre 86,1), renvoyés aux noyaux
+  de référence (+11,8 %) : il n'y est plus proposé (`lowering_trial_target`, `tune/autotune.h`), et
+  TemporalFix revient à 22,7 ms contre 22,8 sans essai. Reste à en faire le défaut (puis relever les tables).
 - **`KIRARI_AB_VK_F16P_FLUSH=16|32|64`** (variable de banc, 31 décembre ; plus de bit d'essai libre) : le direct
   en fp16 empaqueté vide ses sommes vers le float tous les N canaux au lieu de 8 (un accident du chemin `uvec4`, l'en-tête disait 16) ; la boucle d'une prise de 64
   canaux passe sur RDNA 2 de 896 instructions à 704, 608 et 560 (ACO, navi24). Précision jugée par la porte de
