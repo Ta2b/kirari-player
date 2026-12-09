@@ -15,6 +15,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/first_run.h"
+#include "app/play/ui/menu/close_button.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_bench_results.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
@@ -558,7 +559,9 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
       place(scale, backdrop) | (closing ? ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav : 0);
   bool keep = true;
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha_ * appeared);
-  if (ImGui::Begin((std::string(i18n::tr("Settings")) + "###settings").c_str(), &keep, flags)) {
+  // Sans p_open : la croix est la nôtre (close_button.h), au survol rond comme ceux de la barre.
+  if (ImGui::Begin((std::string(i18n::tr("Settings")) + "###settings").c_str(), nullptr, flags)) {
+    if (panel::close_button()) keep = false;
     span_ = {.left = ImGui::GetWindowPos().x, .right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth()};
     window_ = ImGui::GetCurrentWindow();
     if (!fixed)
