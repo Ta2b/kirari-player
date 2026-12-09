@@ -122,16 +122,27 @@ TEST_CASE("Essais Vulkan : remplaçant du choix de la table ou du choix déduit"
   padded.resize(6, 0);
   CHECK(std::ranges::equal(std::span(twin.tuning).first(6), padded));
   CHECK(&vk::net::trial_choice(target, twin, options) == &twin);  // déjà par tuiles
-  // Winograd vertical d'abord, quel que soit le choix.
+  // Winograd vertical d'abord, sauf à 64 canaux (le coopmat y gagne) : le jumeau par tuiles reste.
   target.wino_cn = true;
-  CHECK(vk::net::trial_choice(target, first, options).variant == "c64_wino");
-  // Les rangs d'une table : chacun précédé de son remplaçant, sans doublon.
-  const std::vector<vk::net::KernelChoice> ranks{first, options.back()};
-  const std::vector<vk::net::KernelChoice> tried = vk::net::with_trials(target, ranks, options);
+  CHECK(&vk::net::trial_choice(target, first, options) == &twin);
+  // À 48 canaux, cN_wino quel que soit le choix ; les rangs d'une table, chacun précédé de son remplaçant,
+  // sans doublon.
+  const kirari::lower::Graph narrow = build(tail_model(48));
+  std::vector<vk::net::KernelChoice> options48;
+  for (std::size_t k = 0; k < narrow.nodes.size() && options48.empty(); ++k) {
+    auto found = require_value(vk::net::candidates(narrow, k, target));
+    if (std::ranges::any_of(found, vk::net::cn_wino_choice)) options48 = std::move(found);
+  }
+  REQUIRE_FALSE(options48.empty());
+  const vk::net::KernelChoice& first48 = options48.front();
+  REQUIRE(first48.variant.starts_with("coopmat"));
+  CHECK(vk::net::trial_choice(target, first48, options48).variant == "c48_wino");
+  const std::vector<vk::net::KernelChoice> ranks{first48, options48.back()};
+  const std::vector<vk::net::KernelChoice> tried = vk::net::with_trials(target, ranks, options48);
   REQUIRE(tried.size() == 3);
-  CHECK(tried[0].variant == "c64_wino");
-  CHECK(tried[1] == first);
-  CHECK(tried[2] == options.back());
+  CHECK(tried[0].variant == "c48_wino");
+  CHECK(tried[1] == first48);
+  CHECK(tried[2] == options48.back());
   // Une variante à sommes en float reste matricielle pour les tables.
   CHECK(vk::net::matrix_variant({.variant = "c96_wino_f32", .tuning = {1, 3}}));
   CHECK(vk::net::cn_wino_choice({.variant = "c96_wino_f32"}));
