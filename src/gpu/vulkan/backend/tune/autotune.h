@@ -215,6 +215,10 @@ class Autotuner {
   std::expected<bool, Refusal> agrees_with_direct(const lower::Graph& graph, std::size_t node,
                                                   const KernelChoice& choice,
                                                   std::span<const KernelChoice> candidates);
+  // Un choix repris (cache, table, défaut) refusé par cette vérification : compté, et sa raison dans
+  // decisions() (journal de débogage à la construction), sans quoi un repli sur le direct ne se voyait pas.
+  void note_rejected(const lower::Graph& graph, std::size_t node, const KernelChoice& choice,
+                     const std::expected<bool, Refusal>& same);
   // Le motif de tuning_input du type, envoyé au premier appel puis copié sur chaque entrée ;
   // nullptr hors float16 et float.
   std::expected<const Buffer*, Refusal> pattern(lower::DataType type);
