@@ -53,7 +53,7 @@ kirari_add_module(app
     play/ui/home_recent.cpp play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/next_card.cpp play/ui/series_card.cpp play/ui/next_preview.cpp play/ui/preview_texture.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp
     play/ui/wizard.cpp "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp" "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
     # ui/menu/ : le menu des paramètres
-    play/ui/menu/panel_size.cpp play/ui/menu/panel_tip.cpp play/ui/menu/settings_bench_results.cpp
+    play/ui/menu/close_button.cpp play/ui/menu/panel_size.cpp play/ui/menu/panel_tip.cpp play/ui/menu/settings_bench_results.cpp
     play/ui/menu/settings_chain_tabs.cpp play/ui/menu/settings_color_tabs.cpp play/ui/menu/settings_engines.cpp
     play/ui/menu/settings_export.cpp play/ui/menu/settings_history.cpp play/ui/menu/settings_languages.cpp play/ui/menu/settings_online.cpp
     play/ui/menu/settings_motion_tab.cpp play/ui/menu/settings_pages.cpp play/ui/menu/settings_panel.cpp

@@ -213,22 +213,27 @@ void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave, float spr
 }
 
 void icon_subtitles(const Pen& pen, ImVec2 c, float size, bool on) {
-  // Net : centre posé sur un pixel entier et trait d'un nombre entier de pixels, sans quoi le cadre et les
-  // lignes de texte, fins, s'étalaient sur deux rangées de pixels à demi teintées ; pleine opacité, le trait
-  // d'accent dessous dit seul qu'une piste est choisie (à 60 %, l'icône paraissait floue).
+  // Dessinée en pixels entiers : centre, cadre et lignes tombent sur la grille, sans quoi les traits fins
+  // s'étalaient sur deux rangées à demi teintées et l'icône paraissait floue.
   c = {std::round(c.x), std::round(c.y)};
   const float u = size / 24.0F;
   const float stroke = std::max(2.0F, std::round(stroke_of(size)));
   const ImU32 color = white(pen.opacity);
-  // Un cadre de 20 × 15 unités et deux lignes de texte centrées : plus bas, elles lisaient comme un clavier.
-  pen.list->AddRect(at(c, -10.0F * u, -7.5F * u), at(c, 10.0F * u, 7.5F * u), color, 3.0F * u,
-                    ImDrawFlags_None, stroke);
-  line_rounded(pen, at(c, -6.0F * u, -1.5F * u), at(c, 1.0F * u, -1.5F * u), stroke, color);
-  line_rounded(pen, at(c, 3.5F * u, -1.5F * u), at(c, 6.0F * u, -1.5F * u), stroke, color);
-  line_rounded(pen, at(c, -6.0F * u, 2.5F * u), at(c, -3.5F * u, 2.5F * u), stroke, color);
-  line_rounded(pen, at(c, -1.0F * u, 2.5F * u), at(c, 6.0F * u, 2.5F * u), stroke, color);
+  const float half_w = std::round(10.0F * u);
+  const float half_h = std::round(8.0F * u);
+  pen.list->AddRect(at(c, -half_w, -half_h), at(c, half_w, half_h), color, 3.0F * u, ImDrawFlags_None,
+                    stroke);
+  // Deux lignes de texte centrées, comme un sous-titre au bas de l'image ; un vide égal au-dessus,
+  // entre elles et au-dessous.
+  const float inner = 2.0F * (half_h - stroke);
+  const float gap = std::round((inner - 2.0F * stroke) / 3.0F);
+  const float top = -half_h + stroke + gap + stroke * 0.5F;
+  const float bottom = top + stroke + gap;
+  line_rounded(pen, at(c, -std::round(5.5F * u), top), at(c, std::round(5.5F * u), top), stroke, color);
+  line_rounded(pen, at(c, -std::round(3.5F * u), bottom), at(c, std::round(3.5F * u), bottom), stroke, color);
   if (on)  // trait sous l'icône quand une piste est choisie
-    line_rounded(pen, at(c, -6.0F * u, 11.0F * u), at(c, 6.0F * u, 11.0F * u), stroke, accent(pen.opacity));
+    line_rounded(pen, at(c, -6.0F * u, std::round(11.5F * u)), at(c, 6.0F * u, std::round(11.5F * u)), stroke,
+                 accent(pen.opacity));
 }
 
 // Un globe (langues de la piste audio) : cercle, méridien et équateur, au trait des autres icônes.
