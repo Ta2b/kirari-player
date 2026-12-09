@@ -220,17 +220,27 @@ void icon_subtitles(const Pen& pen, ImVec2 c, float size, bool on) {
   const float stroke = std::max(2.0F, std::round(stroke_of(size)));
   const ImU32 color = white(pen.opacity);
   const float half_w = std::round(10.0F * u);
-  const float half_h = std::round(8.0F * u);
+  const float half_h = std::round(7.5F * u);
   pen.list->AddRect(at(c, -half_w, -half_h), at(c, half_w, half_h), color, 3.0F * u, ImDrawFlags_None,
                     stroke);
-  // Deux lignes de texte centrées, comme un sous-titre au bas de l'image ; un vide égal au-dessus,
-  // entre elles et au-dessous.
+  // Deux rangées de texte, un mot long et un court qui s'échangent d'une rangée à l'autre, avec un vide égal
+  // au-dessus, entre elles et au-dessous. Chaque tiret est posé par ses bords visibles, en pixels entiers,
+  // et deux tirets d'une rangée gardent au moins deux pixels entre eux : plus serrés, ils se touchaient.
   const float inner = 2.0F * (half_h - stroke);
   const float gap = std::round((inner - 2.0F * stroke) / 3.0F);
   const float top = -half_h + stroke + gap + stroke * 0.5F;
   const float bottom = top + stroke + gap;
-  line_rounded(pen, at(c, -std::round(5.5F * u), top), at(c, std::round(5.5F * u), top), stroke, color);
-  line_rounded(pen, at(c, -std::round(3.5F * u), bottom), at(c, std::round(3.5F * u), bottom), stroke, color);
+  const float edge = std::round(7.0F * u);
+  const float space = std::max(2.0F, std::round(2.0F * u));
+  const auto dash = [&](float from, float to, float y) {
+    line_rounded(pen, at(c, from + stroke * 0.5F, y), at(c, to - stroke * 0.5F, y), stroke, color);
+  };
+  const float first = std::round(1.0F * u);
+  dash(-edge, first, top);
+  dash(first + space, edge, top);
+  const float second = -std::round(3.0F * u);
+  dash(-edge, second, bottom);
+  dash(second + space, edge, bottom);
   if (on)  // trait sous l'icône quand une piste est choisie
     line_rounded(pen, at(c, -6.0F * u, std::round(11.5F * u)), at(c, 6.0F * u, std::round(11.5F * u)), stroke,
                  accent(pen.opacity));
