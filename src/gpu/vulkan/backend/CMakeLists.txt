@@ -106,7 +106,7 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_c32_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=32"
     "net_conv_c48_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=48"
     "net_conv_c64_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=64"
-    # Essai --vk-wino-cn : 96 canaux (queue de DistilDRBA), et les sommes en float à chaque largeur
+    # Target::wino_cn (NVIDIA) : 96 canaux (queue de DistilDRBA), et les sommes en float à chaque largeur
     # (kWinoTrialChannels, kWinoFloatChannels).
     "net_conv_c96_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=96"
     "net_conv_c16_wino_f32|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=16,KIRARI_WINO_F32"
