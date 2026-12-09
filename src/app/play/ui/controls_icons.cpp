@@ -213,8 +213,9 @@ void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave, float spr
 }
 
 void icon_subtitles(const Pen& pen, ImVec2 c, float size, bool on) {
-  // Dessinée en pixels entiers : centre, cadre et lignes tombent sur la grille, sans quoi les traits fins
-  // s'étalaient sur deux rangées à demi teintées et l'icône paraissait floue.
+  // Tout en pixels entiers : centre, cadre, rangées et tirets. Les tirets sont des pavés pleins aux bords
+  // entiers ; tracés en traits à bouts ronds, les plus courts se réduisaient à des points flous, et en 1440p
+  // leurs bouts à demi teintés les coupaient en morceaux.
   c = {std::round(c.x), std::round(c.y)};
   const float u = size / 24.0F;
   const float stroke = std::max(2.0F, std::round(stroke_of(size)));
@@ -223,24 +224,25 @@ void icon_subtitles(const Pen& pen, ImVec2 c, float size, bool on) {
   const float half_h = std::round(7.5F * u);
   pen.list->AddRect(at(c, -half_w, -half_h), at(c, half_w, half_h), color, 3.0F * u, ImDrawFlags_None,
                     stroke);
-  // Deux rangées de texte, un mot long et un court qui s'échangent d'une rangée à l'autre, avec un vide égal
-  // au-dessus, entre elles et au-dessous. Chaque tiret est posé par ses bords visibles, en pixels entiers,
-  // et deux tirets d'une rangée gardent au moins deux pixels entre eux : plus serrés, ils se touchaient.
-  const float inner = 2.0F * (half_h - stroke);
-  const float gap = std::round((inner - 2.0F * stroke) / 3.0F);
-  const float top = -half_h + stroke + gap + stroke * 0.5F;
-  const float bottom = top + stroke + gap;
-  const float edge = std::round(7.0F * u);
-  const float space = std::max(2.0F, std::round(2.0F * u));
+  // Deux rangées de l'épaisseur du trait, séparées d'un trait ; la marge qui reste se partage au-dessus et
+  // au-dessous (le pixel de trop va dessous). Sur les côtés, un trait de marge : plus, les mots raccourcis
+  // ne se lisaient plus que comme des points.
+  const float inner_h = 2.0F * (half_h - stroke);
+  const float margin = std::floor((inner_h - 3.0F * stroke) * 0.5F);
+  const float top = -half_h + stroke + margin;
+  const float bottom = top + 2.0F * stroke;
+  const float left = -half_w + 2.0F * stroke;
+  const float right = half_w - 2.0F * stroke;
+  // Un mot long et un court, échangés d'une rangée à l'autre ; entre eux, un vide d'un trait.
+  const float split = std::round((right - left - stroke) * 0.62F);
+  const float rounding = stroke * 0.5F;
   const auto dash = [&](float from, float to, float y) {
-    line_rounded(pen, at(c, from + stroke * 0.5F, y), at(c, to - stroke * 0.5F, y), stroke, color);
+    pen.list->AddRectFilled(at(c, from, y), at(c, to, y + stroke), color, rounding);
   };
-  const float first = std::round(1.0F * u);
-  dash(-edge, first, top);
-  dash(first + space, edge, top);
-  const float second = -std::round(3.0F * u);
-  dash(-edge, second, bottom);
-  dash(second + space, edge, bottom);
+  dash(left, left + split, top);
+  dash(left + split + stroke, right, top);
+  dash(left, right - split - stroke, bottom);
+  dash(right - split, right, bottom);
   if (on)  // trait sous l'icône quand une piste est choisie
     line_rounded(pen, at(c, -6.0F * u, std::round(11.5F * u)), at(c, 6.0F * u, std::round(11.5F * u)), stroke,
                  accent(pen.opacity));
