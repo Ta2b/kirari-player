@@ -153,7 +153,7 @@ void grade_section(ExportJob& job, bool source_hdr) {
     for (int i = 0; i < kExportRangeCount; ++i) {
       const auto range = static_cast<ExportRange>(i);
       ImGui::BeginDisabled(!export_range_allowed(range, job.codec));
-      if (ImGui::Selectable(range_label(range), range == job.range)) job.range = range;
+      if (panel::option(range_label(range), range == job.range)) job.range = range;
       ImGui::EndDisabled();
     }
     ImGui::EndCombo();
@@ -188,7 +188,7 @@ void encoding_section(ExportJob& job, double source_fps) {
   if (panel::combo(i18n::tr("Codec"), codec_label(job.codec))) {
     for (int i = 0; i < exporter::kCodecCount; ++i) {
       const auto codec = static_cast<exporter::Codec>(i);
-      if (ImGui::Selectable(codec_label(codec), codec == job.codec)) job.codec = codec;
+      if (panel::option(codec_label(codec), codec == job.codec)) job.codec = codec;
     }
     ImGui::EndCombo();
   }
@@ -197,7 +197,7 @@ void encoding_section(ExportJob& job, double source_fps) {
   if (panel::combo(i18n::tr("Quality"), quality_label(job.quality))) {
     for (int i = 0; i < exporter::kQualityCount; ++i) {
       const auto quality = static_cast<exporter::Quality>(i);
-      if (ImGui::Selectable(quality_label(quality), quality == job.quality)) job.quality = quality;
+      if (panel::option(quality_label(quality), quality == job.quality)) job.quality = quality;
     }
     ImGui::EndCombo();
   }
@@ -279,7 +279,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   section(i18n::tr("Resolution"));
   if (panel::combo(i18n::tr("Size"), height_label(job.height, chain, source).c_str())) {
     for (const int height : kHeights) {
-      if (ImGui::Selectable(height_label(height, chain, source).c_str(), height == job.height))
+      if (panel::option(height_label(height, chain, source).c_str(), height == job.height))
         job.height = height;
     }
     ImGui::EndCombo();

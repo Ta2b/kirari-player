@@ -62,11 +62,11 @@ void device_section(PlaySettings& d, const SettingsChoices& choices) {
     open = ImGui::BeginCombo(panel::left(i18n::tr("Output device")).c_str(), shown.c_str());
   }
   if (open) {
-    if (ImGui::Selectable(follow_label.c_str(), d.audio_device.empty())) d.audio_device.clear();
+    if (panel::option(follow_label.c_str(), d.audio_device.empty())) d.audio_device.clear();
     for (const SettingsChoices::AudioOut& out : choices.audio_outputs) {
       // Deux appareils de même nom ont le même libellé : l'identifiant ImGui vient de la place (C23-07).
       ImGui::PushID(static_cast<int>(&out - choices.audio_outputs.data()));
-      if (ImGui::Selectable(out.name.c_str(), chosen == &out)) d.audio_device = out.name;
+      if (panel::option(out.name.c_str(), chosen == &out)) d.audio_device = out.name;
       ImGui::PopID();
     }
     ImGui::EndCombo();

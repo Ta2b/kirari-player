@@ -116,9 +116,9 @@ void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
   if (gpus.size() < 2) return;
   const char* shown = gpu.empty() ? i18n::tr("Automatic (dedicated card first)") : gpu.c_str();
   if (ImGui::BeginCombo(panel::left(i18n::tr("Graphics card")).c_str(), shown)) {
-    if (ImGui::Selectable(i18n::tr("Automatic (dedicated card first)"), gpu.empty())) gpu.clear();
+    if (panel::option(i18n::tr("Automatic (dedicated card first)"), gpu.empty())) gpu.clear();
     for (const std::string& name : gpus)
-      if (ImGui::Selectable(name.c_str(), gpu == name)) gpu = name;
+      if (panel::option(name.c_str(), gpu == name)) gpu = name;
     ImGui::EndCombo();
   }
   panel::tip(i18n::tr("Graphics card"), i18n::tr("The card that plays the video. Recommended: Automatic."),
@@ -136,7 +136,7 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
   ImGui::BeginDisabled(choices.switchable.size() < 2);
   if (ImGui::BeginCombo(panel::left(i18n::tr("Backend")).c_str(), std::string(engine_label(shown)).c_str())) {
     for (const core::EngineId id : choices.switchable) {
-      if (ImGui::Selectable(std::string(engine_label(id)).c_str(), shown == id))
+      if (panel::option(std::string(engine_label(id)).c_str(), shown == id))
         draft = id == in_use ? std::nullopt : std::optional(id);
     }
     ImGui::EndCombo();
