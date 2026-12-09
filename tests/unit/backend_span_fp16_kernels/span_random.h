@@ -1,5 +1,5 @@
-// Des paquets SPAN aux poids aléatoires fixes pour les tests des noyaux natifs (span_native16_test.cpp,
-// span_l2_discard_test.cpp) : un tirage congruentiel, les mêmes poids d'une exécution à l'autre.
+// Des paquets SPAN aux poids aléatoires fixes pour les tests des noyaux natifs (span_native16_test.cpp) : un
+// tirage congruentiel, les mêmes poids d'une exécution à l'autre.
 #pragma once
 
 #include <cstddef>

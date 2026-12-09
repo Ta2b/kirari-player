@@ -36,7 +36,7 @@ class TfixEncoderEngine final : public Engine {
   // Les noyaux natifs, sommes f16 (1 × 3 × H × W → 1 × 4 × H × W).
   static std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> load_direct(
       const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
-      const std::shared_ptr<SharedActivations>& shared, TfixNativeTrials trials = {});
+      const std::shared_ptr<SharedActivations>& shared);
 
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
@@ -64,7 +64,7 @@ class TfixWindowEngine final : public Engine {
   // cet appareil se voit au chargement.
   static std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> load_direct(
       const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
-      const std::shared_ptr<SharedActivations>& shared, TfixNativeTrials trials = {});
+      const std::shared_ptr<SharedActivations>& shared);
   ~TfixWindowEngine() override;
   TfixWindowEngine(const TfixWindowEngine&) = delete;
   TfixWindowEngine& operator=(const TfixWindowEngine&) = delete;
@@ -79,13 +79,15 @@ class TfixWindowEngine final : public Engine {
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
 
   std::string take_notice() { return graphs_.take_notice(); }
-  // Les essais en vigueur pour le journal du chargement (vide sans essai).
-  std::string trials_note() const;
+  // Pour le journal du chargement : vide quand le flot du bloc 2 est rangé à part (compact).
+  std::string layout_note() const;
 
  private:
   TfixWindowEngine() = default;
   std::expected<void, Refusal> run(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena);
-  bool conf_fused() const;  // --tfix-conf-fused demandé et possible
+  // Le flot du bloc 2 rangé à part et l'entrée de la tête au pas de 24 : la colle du niveau 2 et la tête
+  // fondues le permettent.
+  bool compact() const;
   std::expected<void, Refusal> use_zone(const std::shared_ptr<SharedActivations>& zone);
   // Trois passes d'une fenêtre de zéros à la fin du chargement (exécution à froid, capture, rejeu).
   std::expected<void, Refusal> warm_up(const std::shared_ptr<SharedActivations>& shared);
@@ -95,7 +97,6 @@ class TfixWindowEngine final : public Engine {
   int height_ = 0;  // le réseau
   int width_ = 0;
   bool half_ = false;
-  bool conf_fused_ = false;  // --tfix-conf-fused
   kernels::TfixLayout layout_;
   std::unique_ptr<TfixNativeNet> native_;
   std::size_t scratch_offset_ = 0;

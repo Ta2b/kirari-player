@@ -40,7 +40,7 @@ void* base_at(void* base, std::size_t elements) {
 
 std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> TfixEncoderEngine::load_direct(
     const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
-    const std::shared_ptr<SharedActivations>& shared, TfixNativeTrials trials) {
+    const std::shared_ptr<SharedActivations>& shared) {
   if (key.window || !kernels::tfix_size_valid(key.height, key.width))
     return refuse(RefusalCode::GraphInvalid, "TemporalFix CUDA direct : clé d'encodeur invalide");
   std::unique_ptr<TfixEncoderEngine> engine(new TfixEncoderEngine());
@@ -48,7 +48,7 @@ std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> TfixEncoderEngine::lo
   engine->width_ = key.width;
   engine->half_ = key.half;
   std::string error;
-  engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, ConvSums::kF16, error, trials);
+  engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, ConvSums::kF16, error);
   if (!engine->native_) return refuse(RefusalCode::FormatUnsupported, "TemporalFix CUDA direct : " + error);
   if (auto ok = shared->reserve(engine->native_->encoder_workspace_bytes()); !ok)
     return std::unexpected(std::move(ok.error()));
@@ -118,7 +118,7 @@ Shape TfixWindowEngine::packed_shape() const {
 
 std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load_direct(
     const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
-    const std::shared_ptr<SharedActivations>& shared, TfixNativeTrials trials) {
+    const std::shared_ptr<SharedActivations>& shared) {
   if (!shared)
     return refuse(RefusalCode::GraphInvalid, "TemporalFix CUDA direct : zone d'activation absente");
   if (!key.window || !kernels::tfix_size_valid(key.height, key.width))
@@ -127,12 +127,11 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   engine->height_ = key.height;
   engine->width_ = key.width;
   engine->half_ = key.half;
-  engine->conf_fused_ = trials.conf_fused;
   for (int r = 0; r < kernels::kTfixFrames; ++r) engine->inputs_.push_back(onnx::frame_input_name(kInput, r));
   for (int r = 0; r < kernels::kTfixFrames; ++r)
     engine->inputs_.push_back(onnx::feature_input_name(kFeatures, r));
   std::string error;
-  engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, ConvSums::kF16, error, trials);
+  engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, ConvSums::kF16, error);
   if (!engine->native_) return refuse(RefusalCode::FormatUnsupported, "TemporalFix CUDA direct : " + error);
   engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, true);
   // La zone de travail des noyaux sous les tampons de la fenêtre.
@@ -199,20 +198,14 @@ std::expected<void, Refusal> TfixWindowEngine::warm_up(const std::shared_ptr<Sha
   return {};
 }
 
-std::string TfixWindowEngine::trials_note() const {
-  std::string note;
-  if (const int layers = native_->tile48_layers(); layers > 0)
-    note += std::format(", essai tuile 48 sur {} couches", layers);
-  if (conf_fused_)
-    note +=
-        conf_fused() ? ", essai conf fondue" : ", essai conf fondue sans effet (colle ou tête non fondue)";
-  return note;
+std::string TfixWindowEngine::layout_note() const {
+  return compact() ? "" : ", flot du bloc 2 entrelacé (colle ou tête non fondue)";
 }
 
 // Le flot à part suppose la colle du niveau 2 fondue (rien d'autre ne lit alors X2), le pas 24 la tête fondue
 // qui refait le temps.
-bool TfixWindowEngine::conf_fused() const {
-  return conf_fused_ && native_->glues(2) && native_->head_in_ld() == 24;
+bool TfixWindowEngine::compact() const {
+  return native_->glues(2) && native_->head_in_ld() == 24;
 }
 
 std::size_t TfixWindowEngine::scratch_offset_for(SharedActivations& zone) {
@@ -246,7 +239,7 @@ std::expected<void, Refusal> TfixWindowEngine::run(cudaStream_t stream,
   const int w = width_;
   void* const base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
   TfixShape shape = tfix_shape(h, w, half_, base, true);
-  if (conf_fused()) {
+  if (compact()) {
     shape.flow_compact = true;
     shape.conf_ld = native_->head_in_ld();
   }

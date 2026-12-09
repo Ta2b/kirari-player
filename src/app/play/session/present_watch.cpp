@@ -3,6 +3,8 @@
 
 #include <format>
 #include <fstream>
+#include <memory>
+#include <thread>
 #include <utility>
 
 #include <SDL3/SDL_messagebox.h>
@@ -19,6 +21,9 @@ namespace kirari::app::play {
 namespace {
 
 constexpr std::chrono::milliseconds kPresentWatchTick{250};
+// La boîte d'avant la sortie : le lecteur sort à sa fermeture, ou passé ce délai sans personne pour la fermer
+// (un banc, une session sans témoin) ; sinon le démontage attendrait le garde, donc un clic.
+constexpr std::chrono::seconds kStallBoxWait{30};
 
 }  // namespace
 
@@ -74,14 +79,29 @@ void PresentWatch::stalled(const char* stage, std::int64_t for_us) {
       "sans retour de présentation sur cette carte et ce pilote ({})",
       for_us / 1'000'000, stage != nullptr ? stage : "?", key_, core::to_utf8(file_.filename()));
   log->flush();
-  if (tell_) {
-    SDL_ShowSimpleMessageBox(
-        SDL_MESSAGEBOX_ERROR, "Kirari Player",
-        i18n::tr("kirari stopped responding inside the graphics driver and will close. Start it again: it "
-                 "will present frames without presentation feedback on this driver."),
-        nullptr);
-  }
+  if (tell_) tell_then_wait();
   exit_stuck("présentation figée dans le pilote");
+}
+
+void PresentWatch::tell_then_wait() {
+  auto closed = std::make_shared<std::atomic<bool>>(false);
+  auto box =
+      start_thread("boîte de présentation figée", ThreadReport([](const Refusal&) {}),
+                   [closed](const std::stop_token&, const ThreadReport&) {
+                     SDL_ShowSimpleMessageBox(
+                         SDL_MESSAGEBOX_ERROR, "Kirari Player",
+                         i18n::tr("kirari stopped responding inside the graphics driver and will close. "
+                                  "Start it again: it will present frames without presentation "
+                                  "feedback on this driver."),
+                         nullptr);
+                     closed->store(true, std::memory_order_release);
+                   });
+  if (!box) return;
+  // Détachée : la sortie qui suit l'emporte, fermée ou non.
+  box->detach();
+  const auto until = std::chrono::steady_clock::now() + kStallBoxWait;
+  while (!closed->load(std::memory_order_acquire) && std::chrono::steady_clock::now() < until)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 }
 
 }  // namespace kirari::app::play

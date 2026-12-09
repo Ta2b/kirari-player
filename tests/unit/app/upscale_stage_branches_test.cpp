@@ -1,6 +1,5 @@
-// Les branches de l'étage gpu que l'audit A09-16 a trouvées sans test : le RIFE des paires calmes, et
-// l'image que DistilDRBA saute puis reprend comme image d'avant (keep_skipped et son pont) ; le débogage des
-// paires (pair_marks.h).
+// Les branches de l'étage gpu que l'audit A09-16 a trouvées sans test : l'image que DistilDRBA saute puis
+// reprend comme image d'avant (keep_skipped et son pont) ; le débogage des paires (pair_marks.h).
 #include <chrono>
 #include <cstdint>
 #include <mutex>
@@ -19,31 +18,6 @@
 namespace kirari::app::play {
 using namespace std::chrono_literals;
 using namespace upscale_test;
-
-TEST_CASE("Étage gpu : RIFE des paires calmes, la passe du milieu change de moteur une fois le calme mesuré",
-          "[app][stage]") {
-  Rig rig;
-  test::FakeEngine calm{"rife_calm", {"input"}, {"flow", "mask"}};
-  UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
-  s.rife = nullptr;
-  s.rife_motion = &rig.motion;
-  s.rife_motion_calm = &calm;
-  rig.start(std::move(s));
-  rig.feed(1, 4);
-  REQUIRE(rig.collect(10));
-  // La première paire n'a pas de mesure : le moteur entier. Les deux suivantes relisent un mouvement faible.
-  CHECK(rig.backend.count("engine rife_motion") == 1);
-  CHECK(rig.backend.count("engine rife_calm") == 2);
-  // Un mouvement fort, relu à la paire d'après : le moteur entier revient, à chaque instant.
-  rig.backend.motion_max(40.0F);
-  rig.feed(5, 7);
-  REQUIRE(rig.collect(19));
-  rig.stage.reset();
-  CHECK(rig.backend.count("engine rife_calm") == 3);  // la paire (4, 5) se décide encore sur le calme
-  // La première paire, puis les deux instants de chacune des paires (5, 6) et (6, 7).
-  CHECK(rig.backend.count("engine rife_motion") == 5);
-  CHECK(rig.reported().empty());
-}
 
 // Échelle par paire (upscale_half.cpp) : une paire qui bouge fort passe ses instants au second RIFE, sur a
 // et b réduites ; le milieu mesuré et les paires calmes restent au RIFE entier, et le nombre de passes ne

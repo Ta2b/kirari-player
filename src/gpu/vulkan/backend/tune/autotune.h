@@ -19,6 +19,7 @@
 #include <expected>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <stop_token>
@@ -128,6 +129,12 @@ struct ReducedChoice {
   std::optional<double> full_precision_us;
 };
 
+// La cible des recettes de l'abaissement (tune/deduced.h) : sans cN_wino d'abord sous la porte stricte
+// vérifiée, dont les produits en float16 la font échouer sur le morceau entier (TemporalFix, RTX 4070 Ti :
+// encodeur 78,9 dB contre 86,1 aux noyaux de référence, fenêtre 74,1 contre 85,3), et le morceau passait
+// alors tout entier aux noyaux de référence (fenêtre +11,8 %).
+Target lowering_trial_target(Target target, const TunerOptions& options);
+
 class Autotuner {
  public:
   // presets : les tables pré-réglées (celles du lecteur hors tests). Celles d'une autre version des
@@ -161,6 +168,8 @@ class Autotuner {
   std::size_t pruned() const { return pruned_; }                  // candidats écartés dès leur sondage
   // choix repris d'une autre version du pilote ou de la table, sortie revérifiée (comptés dans cached)
   std::size_t reverified() const { return reverified_; }
+  // Pipelines d'essai encore vivants : aucun entre deux couches (voir trials_).
+  std::size_t trial_pipelines() const { return trials_ ? trials_->size() : 0; }
   // Une ligne par choix tranché par mesure (couche, variante, médiane et écart type), et une par table
   // pré-réglée ignorée (autre version des candidats ou de l'abaissement), pour le journal.
   const std::vector<std::string>& decisions() const { return decisions_; }
@@ -192,12 +201,15 @@ class Autotuner {
   std::expected<std::vector<Measured>, Refusal> probe_candidates(const lower::Graph& graph, std::size_t node,
                                                                  std::span<const KernelChoice> candidates,
                                                                  const std::stop_token& stop);
-  // Une mesure qui chronomètre (sondage, mesure, reprise), comptée dans timings() ; les vérifications de
-  // sortie passent par measure_with seule.
+  // Une mesure qui chronomètre (sondage, mesure, reprise), comptée dans timings(), sur les pipelines
+  // d'essai. Les vérifications de sortie passent par measure_with seule, sur ceux du backend.
   std::expected<Measured, Refusal> timed(const lower::Graph& graph, std::size_t node,
                                          const KernelChoice& choice, const TunerOptions& options);
-  std::expected<Measured, Refusal> measure_with(const lower::Graph& graph, std::size_t node,
-                                                const KernelChoice& choice, const TunerOptions& options);
+  std::expected<Measured, Refusal> measure_with(PipelineCache& cache, const lower::Graph& graph,
+                                                std::size_t node, const KernelChoice& choice,
+                                                const TunerOptions& options);
+  // Le cache des pipelines d'essai, créé à la première mesure.
+  std::expected<PipelineCache*, Refusal> trials();
   // Des mesures bruitées (écart type au-delà de kNoisy de la médiane du plus rapide) se reprennent une fois,
   // avec deux fois plus de passes ; faux si l'arrêt est demandé.
   bool remeasure_noisy(const lower::Graph& graph, std::size_t node, std::vector<Measured>& measured,
@@ -209,6 +221,11 @@ class Autotuner {
   std::expected<bool, Refusal> agrees_with_direct(const lower::Graph& graph, std::size_t node,
                                                   const KernelChoice& choice,
                                                   std::span<const KernelChoice> candidates);
+  // Un choix repris (cache, table, défaut) refusé par cette vérification : compté, et sa raison dans
+  // decisions() (journal de débogage à la construction), sans quoi un repli sur le direct ne se voyait pas.
+  void note_rejected(const lower::Graph& graph, std::size_t node, const KernelChoice& choice,
+                     const std::expected<bool, Refusal>& same);
+  Target trial_target() const { return lowering_trial_target(profile_.target, options_); }
   // Le motif de tuning_input du type, envoyé au premier appel puis copié sur chaque entrée ;
   // nullptr hors float16 et float.
   std::expected<const Buffer*, Refusal> pattern(lower::DataType type);
@@ -248,6 +265,13 @@ class Autotuner {
   std::size_t from_table_ = 0;
   std::size_t from_neighbour_ = 0;
   std::size_t defaulted_ = 0;
+  // Les pipelines des variantes chronométrées, à part de ceux du backend et rendus après chaque couche
+  // mesurée, avec le VkPipelineCache qui garde leur code : chaque variante d'une couche est un pipeline
+  // propre (ses formes sont des constantes de spécialisation), et le pilote garde le sien en mémoire vive.
+  // Dans le cache du backend, ils restaient jusqu'à la fin (environ 6 Mo chacun sous lavapipe : 1 Gio pour
+  // SPAN b8f64, des dizaines de Gio pour une chaîne entière) et allaient au fichier des pipelines. Le choix
+  // retenu se recompile une fois pour le moteur.
+  std::unique_ptr<PipelineCache> trials_;
   std::optional<Buffer> pattern_f16_;
   std::optional<Buffer> pattern_f32_;
 };

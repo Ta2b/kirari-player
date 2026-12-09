@@ -1,9 +1,8 @@
-// L'attente de la boucle d'affichage jusqu'à l'image suivante (étape 6.7, essai --precise-wait) : une attente
+// L'attente de la boucle d'affichage jusqu'à l'image suivante (étape 6.7) : une attente
 // d'événement SDL jusqu'à 1,5 ms avant l'échéance (une image reçue, une touche, la réveillent), puis une
 // attente absolue sur l'horloge monotone : clock_nanosleep en TIMER_ABSTIME sous Linux, le relâchement des
 // minuteurs du thread ramené à 1 ns (quelques dizaines de µs) ; sous Windows, un minuteur à haute résolution
-// (CREATE_WAITABLE_TIMER_HIGH_RESOLUTION), sinon sleep_until à la milliseconde du minuteur système. Sans
-// l'essai : une attente d'événement à la milliseconde, arrondie par défaut.
+// (CREATE_WAITABLE_TIMER_HIGH_RESOLUTION), sinon sleep_until à la milliseconde du minuteur système.
 #pragma once
 
 #include <atomic>
@@ -22,7 +21,7 @@ struct LoopWake {
 // L'événement SDL du réveil, enregistré une fois.
 std::uint32_t loop_wake_event();
 
-// Attend au plus wait_us (au moins 1 ms sans l'essai), rend plus tôt sur un événement SDL.
-void wait_loop(std::int64_t wait_us, bool precise);
+// Attend au plus wait_us, rend plus tôt sur un événement SDL.
+void wait_loop(std::int64_t wait_us);
 
 }  // namespace kirari::app::play

@@ -12,9 +12,10 @@
 // dans l'ordre des fragments B : un uint2 par lane, par prise, demi-K et tuile de huit sorties. La dernière
 // (un canal) se fait sur les cœurs CUDA, un fil par point, sommes f32, comme single_kernel.
 //
-// Sous --tfix-conf-fused, l'entrée arrive au pas de 24 : ses canaux 24 à 31 (le temps de l'appui, puis le
-// rembourrage nul) ne dépendent pas du point, et la tête les écrit elle-même dans sa tuile. Un quart de
-// moins des 199 Mo de l'entrée à écrire puis relire en pleine taille 1080p ; la tuile garde les mêmes demis.
+// Au pas compact (TfixShape::flow_compact), l'entrée arrive au pas de 24 : ses canaux 24 à 31 (le temps de
+// l'appui, puis le rembourrage nul) ne dépendent pas du point, et la tête les écrit elle-même dans sa tuile.
+// Un quart de moins des 199 Mo de l'entrée à écrire puis relire en pleine taille 1080p ; la tuile garde les
+// mêmes demis.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>

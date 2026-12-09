@@ -70,6 +70,7 @@ void Session::command(const Command& command) {
                  [this](const cmd::Pause&) {
                    if (paused_) return;
                    paused_ = true;
+                   stats_.hold(true);
                    send_pause();
                  },
                  [this](const cmd::TogglePause&) {

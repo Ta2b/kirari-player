@@ -58,6 +58,8 @@ class PresentWatch {
  private:
   void run(const std::stop_token& stop);
   [[noreturn]] void stalled(const char* stage, std::int64_t for_us);
+  // La boîte, sur son propre thread ; rend la main à sa fermeture ou après kStallBoxWait.
+  void tell_then_wait();
 
   std::filesystem::path file_;
   std::string key_;

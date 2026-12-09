@@ -101,6 +101,19 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   256 → 160 VGPR, 4 → 6 vagues) ; `coopmat` de 551 à 288 par étape. À juger par ABBA de SPAN et DistilDRBA sur la
   Radeon 860M, cache d'autotune vidé. Sur RDNA 3, les réglages `cN_wino` à plus de deux tuiles de sortie par
   sous-groupe ne sont plus proposés (1 116 et 211 VGPR déversés à 64 et 48 canaux).
+- **Recettes de l'abaissement** (essais, 31 janvier 2027 ; inventaire des recettes du natif CUDA, C2, C3, C8),
+  éteints par défaut, chacun sur matrices coopératives seulement, artefacts et cache de l'autotuner à part (clé
+  suffixée), table de la famille gardée : l'essai remplace le rang de la table ou le choix déduit par sa variante
+  (`tune/deduced.h`, `trial_choice`), que la vérification de la couche et la porte jugent comme le reste.
+  **`--vk-tile-weights`** (C3) : le jumeau « _tb » d'un `coopmat` (poids par tuiles de 16 × 16, `fddc5ad4c`),
+  même sortie au bit près ; banc Slang : C64 0,99 → 0,58 ms. **`--vk-wino-cn`** (C2) : `cN_wino` d'abord pour
+  chaque 3 × 3 de C → C, et ses formes d'essai : 96 canaux (la queue de DistilDRBA, `nets/drba/tail.cuh` sous
+  CUDA : 0,85 → 0,70 ms) et les sommes en float (`c<C>_wino_f32`, 16 à 96 canaux), que la porte stricte de
+  RIFE, DistilDRBA et TemporalFix garde. **`--vk-store16`** (C8) : l'épilogue de `coopmat` par la mémoire
+  partagée (sommes float16, PRelu, porte, tuiles incomplètes) écrit huit canaux d'un coup, même sortie au bit
+  près (−7 % mesuré sur `c64_wino`). Non mesurés : à juger par ABBA de SPAN b8f64 et b5f48 1080p → 4K et de
+  DistilDRBA 1080p sur la RTX 4070 Ti, Vulkan forcé, avec et sans chaque essai ; ce qui gagne devient le défaut
+  (puis les tables se relèvent).
 - **`KIRARI_AB_VK_F16P_FLUSH=16|32|64`** (variable de banc, 31 décembre ; plus de bit d'essai libre) : le direct
   en fp16 empaqueté vide ses sommes vers le float tous les N canaux au lieu de 8 (un accident du chemin `uvec4`, l'en-tête disait 16) ; la boucle d'une prise de 64
   canaux passe sur RDNA 2 de 896 instructions à 704, 608 et 560 (ACO, navi24). Précision jugée par la porte de
@@ -113,43 +126,24 @@ version fondue sous Vulkan, à refaire (natif 6,1 ms au plancher, 8,6 ms en méd
 d'avant dataient de ses convolutions sous TensorRT, recette non notée). Jamais essayé sur une vraie carte AMD ou
 Intel. Le chantier « Vulkan au niveau du natif » est le point 3 du plan (`a-faire-1-0.md`).
 
-## Essais de l'ordonnancement
+## Ordonnancement
 
-Une ligne par essai, au registre `src/app/play/player/trial_options.h` ; mêmes images au bit près, seul l'ordre
-sur l'appareil change. Sans `--lanes`, toute la chaîne passe par une seule file CUDA.
+Toute la chaîne passe par une seule file CUDA, sauf GMFSS seul, qui garde ses trois voies (mesure,
+agrandissement, interpolation, dans cet ordre de priorité) ; `--one-lane` le ramène à une file pour profiler.
+`--lanes` et `--interpolate-first` sont retirés par mesure (décision Q8 de `decisions.md`).
 
-- `--span-early` (31 décembre 2026) : SPAN de b part à l'arrivée de la paire, avant ce que la suivante enfile
-  (sous DistilDRBA, la fenêtre de TemporalFix de c, 8,7 ms) ; le grade avant le warp suit sur la voie du warp.
-  Sur une voie, SPAN part seulement pendant l'attente d'un emplacement.
-- `--interpolate-first` (31 décembre 2026, CUDA) : la file de l'interpolation devant celle de
-  l'agrandissement, puisque le warp après SPAN sort six images sur sept ; sans effet sans `--lanes`.
+## TemporalFix natif (CUDA)
 
-## Essais des noyaux de TemporalFix (CUDA)
-
-Mêmes images au bit près, éteints par défaut ; le journal du chargement de la fenêtre les nomme. Tests
-`[tfix_trials]` de `kirari_backend_cuda_tests`, dans `ctest -L parite`.
-
-- `--tfix-tile48` (31 décembre 2026) : les six couches à 48 sorties (la conv. de pas 2 du bloc 0 ; la conv. de
-  pas 2 et les quatre résiduelles du bloc 2) prennent la tuile de 48 canaux de `conv_kernel` (celle de la queue
-  de DistilDRBA) au lieu de trois tuiles de 16 qui relisaient chacune l'entrée ; 0,1 à 0,2 ms par fenêtre
-  attendus [déduit]. Le décompte de six est mesuré (RTX 4070 Ti) ; le test en attendait cinq.
-- `--tfix-conf-fused` (31 décembre 2026) : le flot du bloc 2 rangé à part (4 octets par point au lieu d'un
-  point de 64 lu par `conf_kernel` et `blend_kernel`), l'entrée de la tête au pas de 24 (la tête refait le
-  temps et les zéros, 149 Mo au lieu de 199 en pleine taille 1080p), le flou de `conf_kernel` lu par paires ;
-  0,3 à 0,5 ms par fenêtre attendus [déduit]. Les 12 collectes de l'image déplacée restent : les images sont
-  en plans, une collecte par canal.
+Quand la colle du niveau 2 et la tête sont fondues, le flot du bloc 2 est rangé à part (4 octets par point) et
+l'entrée de la tête passe au pas de 24 (la tête refait le temps et les zéros) ; sinon, le chemin entrelacé au pas
+de 32. Mêmes images au bit près (test `[tfix_compact]` de `kirari_backend_cuda_tests`, dans `ctest -L parite`) ;
+décision Q8 dans `decisions.md`.
 
 ## Essais des noyaux CUDA
 
 Une ligne par essai, au registre `src/app/play/player/trial_options.h`, éteints par défaut, à juger au
 31 décembre 2026 sur la RTX 4070 Ti.
 
-- `--span-l2-discard` (`kTrialSpanL2Discard`, `kirari_span_fp8_run --l2-discard`) : après la porte de chaque
-  bloc, `discard.global.L2` sur les lignes de T1, T2 et de l'entrée X que plus rien ne lit
-  (`nets/span/band_plan.h`, `l2_discard.cuh`), au lieu de leur réécriture en mémoire à l'éviction (1,23 Go par
-  image selon le modèle du L2, gain déduit de 0,5 à 1,5 ms). Image entière en bandes seulement, sm 8.0 et plus ;
-  même sortie au bit près. Mesure : `ncu --metrics dram__bytes_write.sum` sur `vertical::convolution`, puis
-  ABBA du banc et de la lecture.
 - `KIRARI_AB_WARP_PAN_ONCE=1` (variable de banc, `kTrialEnv`, lue à la création du backend CUDA) : `pan_global`
   une fois par paire, gardé tant que ni a ni b n'est réécrite, au lieu d'une fois par warp (31,7 µs sur un SM
   chacun) ; même estimation. Lancement : `KIRARI_AB_WARP_PAN_ONCE=1 kirari --debug …`.

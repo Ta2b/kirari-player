@@ -125,9 +125,11 @@ class PlaceboSourceGrader final : public SourceGrader {
       const char* value = std::getenv("KIRARI_AB_GRADE_QUEUE_WAIT");  // env: banc
       return value != nullptr && std::string_view(value) == "1";
     }();
-    // Seulement face à CUDA, qui lance l'écriture dès qu'elle est enfilée ; le backend Vulkan peut la garder
-    // dans un lot pas encore soumis, et l'hôte l'attendrait jusqu'au délai.
-    if (in_queue || !external_) return;
+    // Face à Vulkan aussi : son écriture du ring signale un sémaphore d'ailleurs, donc son lot part aussitôt
+    // (BackendQueue::submit). Soumis sans attendre, le grade figeait la présentation sous Vulkan : GPU à 0 %
+    // et swap_buffers bloqué 4 s, sur 8 passes de 22 en HDR10 (DistilDRBA ×2 + SPAN b8f64 + TemporalFix,
+    // RTX 4070 Ti, pilote 620.85.02), aucun en SDR, sans grade avant le warp.
+    if (in_queue) return;
     constexpr std::uint64_t kInputWaitNs = 250'000'000;
     const auto start = std::chrono::steady_clock::now();
     if (!ring_.wait_ready(in, kInputWaitNs)) ++late_inputs_;

@@ -88,11 +88,7 @@ std::uint32_t loop_wake_event() {
   return registered;
 }
 
-void wait_loop(std::int64_t wait_us, bool precise) {
-  if (!precise) {
-    (void)SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(std::max<std::int64_t>(wait_us / 1000, 1)));
-    return;
-  }
+void wait_loop(std::int64_t wait_us) {
   tighten_timer_slack();
   const std::int64_t now = host_now_us();
 #ifdef _WIN32

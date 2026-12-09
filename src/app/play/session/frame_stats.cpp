@@ -56,6 +56,7 @@ void FrameStats::presented(std::int64_t render_us, std::int64_t present_us, bool
   ++presents;
   render.add(render_us);
   all_render.add(render_us);
+  if (held) return;
   if (last_present_us != 0) present_interval.add(present_us - last_present_us);
   last_present_us = present_us;
   // Les images neuves après le début de la fenêtre, jusqu'à celle-ci comprise.
@@ -115,6 +116,21 @@ void FrameStats::paced(std::int64_t pts_us, std::int64_t lag_us, std::int64_t pe
 
 void FrameStats::restart_pacing() {
   last_new_pts_us = kNoPts;
+  restart_window();
+}
+
+void FrameStats::restart_window() {
+  fps_since_us = 0;
+  fps_frames = 0;
+  fps_held = 0;
+  last_present_us = 0;
+  last_new_present_us = 0;
+}
+
+void FrameStats::hold(bool on) {
+  if (held == on) return;
+  held = on;
+  if (!on) restart_window();
 }
 
 std::string format_ms(std::int64_t us) {

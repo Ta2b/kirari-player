@@ -1,7 +1,9 @@
 // Ce que l'autotuner trouve sans rien chronométrer (tune/autotune.h) : son cache texte, les rangs d'une
 // table pré-réglée et le candidat par défaut, chacun vérifié contre le noyau direct avant d'être repris.
 #include <algorithm>
+#include <array>
 #include <charconv>
+#include <format>
 #include <fstream>
 #include <sstream>
 #include <string_view>
@@ -88,7 +90,7 @@ std::optional<KernelChoice> Autotuner::from_cache(const lower::Graph& graph, std
     if (low_precision(entry.choice)) return std::nullopt;
     const auto same = options_.verify ? agrees_with_direct(graph, node, entry.choice, candidates) : true;
     if (!same || !*same) {
-      ++rejected_;
+      note_rejected(graph, node, entry.choice, same);
       return std::nullopt;
     }
     ++reverified_;
@@ -106,7 +108,7 @@ std::optional<KernelChoice> Autotuner::from_ranks(const lower::Graph& graph, std
     if (!low && low_precision(choice)) continue;
     const auto same = options_.verify ? agrees_with_direct(graph, node, choice, candidates) : true;
     if (!same || !*same) {
-      ++rejected_;
+      note_rejected(graph, node, choice, same);
       continue;
     }
     ++cached_;
@@ -120,18 +122,42 @@ std::optional<KernelChoice> Autotuner::from_ranks(const lower::Graph& graph, std
 KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t node,
                                        std::span<const KernelChoice> candidates) {
   ++defaulted_;
-  const KernelChoice& first = deduced_choice(profile_.target, candidates);
+  const KernelChoice& deduced = deduced_choice(profile_.target, candidates);
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
-  // Sans noyau direct, rien pour le vérifier : le choix déduit, que la porte de bout en bout juge ensuite.
-  if (options_.verify && first.variant != "direct" && direct != candidates.end()) {
-    const auto same = agrees_with_direct(graph, node, first, candidates);
-    if (!same || !*same) {
-      ++rejected_;
-      return *direct;
+  // Ce qu'un essai de l'abaissement prend à sa place d'abord (tune/deduced.h), puis le choix déduit. Sans
+  // noyau direct, rien pour le vérifier : le premier, que la porte de bout en bout juge ensuite.
+  const Target tried = trial_target();
+  const KernelChoice& trial = trial_choice(tried, deduced, candidates);
+  const std::size_t tries = &trial == &deduced ? 1 : 2;
+  const std::array<const KernelChoice*, 2> order{&trial, &deduced};
+  for (std::size_t i = 0; i < tries; ++i) {
+    const KernelChoice* first = order[i];
+    if (options_.verify && first->variant != "direct" && direct != candidates.end()) {
+      const auto same = agrees_with_direct(graph, node, *first, candidates);
+      if (!same || !*same) {
+        note_rejected(graph, node, *first, same);
+        continue;
+      }
     }
+    if (low_precision(*first)) reduced_.push_back({.node = node, .variant = first->variant});
+    return *first;
   }
-  if (low_precision(first)) reduced_.push_back({.node = node, .variant = first.variant});
-  return first;
+  decisions_.push_back(
+      std::format("nœud {} ({}) : direct, choix déduit refusé", node, graph.nodes[node].name));
+  return *direct;
+}
+
+Target lowering_trial_target(Target target, const TunerOptions& options) {
+  if (options.strict && options.verify) target.wino_cn = false;
+  return target;
+}
+
+void Autotuner::note_rejected(const lower::Graph& graph, std::size_t node, const KernelChoice& choice,
+                              const std::expected<bool, Refusal>& same) {
+  ++rejected_;
+  decisions_.push_back(std::format(
+      "nœud {} ({}) : {} {} refusé, {}", node, graph.nodes[node].name, choice.variant, tuning_text(choice),
+      same ? std::string("sortie discordante du noyau direct") : same.error().detail));
 }
 
 }  // namespace kirari::gpu::vk::net

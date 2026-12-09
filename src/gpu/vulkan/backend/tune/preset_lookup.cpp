@@ -5,6 +5,7 @@
 #include <format>
 #include <ranges>
 
+#include "gpu/vulkan/backend/tune/deduced.h"
 #include "gpu/vulkan/backend/tune/presets.h"
 
 namespace kirari::gpu::vk::net {
@@ -106,8 +107,7 @@ std::vector<KernelChoice> ranked_choices(const PresetTable& table, std::uint64_t
 // --- Rangs de la voisine ---
 
 bool matrix_variant(const KernelChoice& choice) {
-  return choice.variant.starts_with("coopmat") ||
-         (choice.variant.starts_with('c') && choice.variant.ends_with("_wino"));
+  return choice.variant.starts_with("coopmat") || cn_wino_choice(choice);
 }
 
 bool drops_matrices(std::span<const KernelChoice> ranks, std::span<const KernelChoice> candidates) {

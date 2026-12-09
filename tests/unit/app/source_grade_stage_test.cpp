@@ -122,7 +122,7 @@ TEST_CASE("Étage gpu : Smooth grade le futur dessin à son propre pts", "[app][
         std::vector<std::int64_t>{kPeriodUs, (hold + 1) * kPeriodUs, (hold + 2) * kPeriodUs});
 }
 
-TEST_CASE("Étage gpu : SPAN de B sans slot, le grade et les passes RIFE gardent leur place", "[app][stage]") {
+TEST_CASE("Étage gpu : SPAN de B en avance, le grade et les passes RIFE gardent leur place", "[app][stage]") {
   const bool ahead = GENERATE(false, true);
   INFO("SPAN de B en avance : " << ahead);
   Rig rig;
@@ -132,8 +132,7 @@ TEST_CASE("Étage gpu : SPAN de B sans slot, le grade et les passes RIFE gardent
   UpscaleSetup s = rig.setup(true, Factor{.num = 4, .den = 1}, 1);
   s.rife = nullptr;
   s.rife_motion = &rig.motion;
-  s.rife_at_slot = true;
-  s.span_b_ahead = ahead;
+  s.span_early = ahead;
   s.warp_after_span = true;
   s.grader = grader;
   rig.start(std::move(s));
@@ -141,14 +140,10 @@ TEST_CASE("Étage gpu : SPAN de B sans slot, le grade et les passes RIFE gardent
   rig.feed(1, 2);
   REQUIRE(rig.collect(1, false));  // le seul slot est pris par A
   REQUIRE(logged(rig, "rife_input"));
-  if (ahead) {
-    REQUIRE(logged(rig, "engine span", 2));
-  } else {
-    CHECK(rig.backend.count("engine span") == 1);
-  }
-  CHECK(rig.backend.count("engine rife_motion") == 0);
-  CHECK(grader->calls == 1);  // B sera gradée à l'endroit habituel
-  REQUIRE(rig.collect(5));    // rend le slot de A, laisse sortir B et les trois instants intermédiaires
+  // SPAN de B, puis les passes RIFE de la paire, toutes sans slot (upscale_early.cpp), en avance ou non.
+  REQUIRE(logged(rig, "engine span", 2));
+  REQUIRE(logged(rig, "engine rife_motion", 3));
+  REQUIRE(rig.collect(5));  // rend le slot de A, laisse sortir B et les trois instants intermédiaires
   rig.stage.reset();
   CHECK(pts_of(rig.sink.frames()) == std::vector<std::int64_t>{40'000, 50'000, 60'000, 70'000, 80'000});
   using Pair = std::pair<std::uint32_t, std::uint32_t>;
@@ -160,14 +155,13 @@ TEST_CASE("Étage gpu : SPAN de B sans slot, le grade et les passes RIFE gardent
   for (const RingFrame& frame : rig.sink.frames()) CHECK(frame.graded);
 }
 
-TEST_CASE("Étage gpu : un refus du SPAN de B sans slot est attribué à SPAN", "[app][stage]") {
+TEST_CASE("Étage gpu : un refus du SPAN de B en avance est attribué à SPAN", "[app][stage]") {
   using namespace std::chrono_literals;
   Rig rig;
   UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1}, 1);
   s.rife = nullptr;
   s.rife_motion = &rig.motion;
-  s.rife_at_slot = true;
-  s.span_b_ahead = true;
+  s.span_early = true;
   s.warp_after_span = true;
   rig.start(std::move(s));
   rig.feed(1, 1);
@@ -234,7 +228,6 @@ TEST_CASE("Étage gpu : grade avant le warp, les tuiles de SPAN partent de la so
   s.rife_motion = &rig.motion;
   s.warp_after_span = true;
   s.grader = grader;
-  s.span_reuse.tiles = true;
   s.clock = &clock;
   rig.start(std::move(s), &clock);
   rig.feed(1, 6);
@@ -259,7 +252,6 @@ TEST_CASE("Étage gpu : SPAN seul, les tuiles se font sur place", "[app][stage]"
   rig.backend.offer_blocks(corner_blocks(), 20);
   UpscaleSetup s = rig.setup(false);
   s.grader = std::make_shared<CountingGrader>(Answer::Graded);
-  s.span_reuse.tiles = true;
   s.clock = &clock;
   rig.start(std::move(s), &clock);
   rig.feed(1, 6);

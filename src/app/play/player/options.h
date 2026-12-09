@@ -95,9 +95,6 @@ struct PlayOptions {
   std::optional<std::filesystem::path> rife_model;  // --rife-model : absent, celui du lecteur actuel
   // --gmfss-dir : le dossier des deux graphes de GMFSS union, cherché avant ceux de RIFE (gmfss_model.h).
   std::optional<std::filesystem::path> gmfss_dir;
-  // --rife-calm-model (essai, P6.17) : un RIFE plus léger (4.22 lite) pour la passe du milieu des paires
-  // calmes, RIFE mouvement seulement ; mêmes plans d'entrée et même remplissage que rife_model, sinon ignoré.
-  std::optional<std::filesystem::path> rife_calm_model;
   // --motion=rife|drba (A18-09) : le moteur de l'interpolation pour cette lecture, comme le menu ; absent,
   // celui de play.toml ou du préréglage.
   std::optional<MotionChoice> motion;
@@ -164,67 +161,26 @@ struct PlayOptions {
   // --profile-dispatches : temps GPU et nombre de dispatchs par shader des réseaux Vulkan, au journal
   // quand un réseau se décharge (BackendInit::profile_dispatches).
   bool profile_dispatches = false;
-  bool pose_field = true;  // --no-pose-field : l'instant des poses recalculé à chaque pixel de sortie
   bool gmfss_feature_reuse = true;  // reprend FeatureNet quand deux paires partagent la même source
   bool vk_no_matrix = false;        // --vk-no-matrix : Vulkan sans matrices coopératives (kTrialVkNoMatrix).
   bool vk_int8_dot4 = false;        // --vk-int8-dot4 : SPAN INT8 en dot4 sans matrices (kTrialVkInt8Dot4).
   bool vk_coopmat_m8 = false;       // --vk-coopmat-m8 : tuiles 8 × 16 × 16 d'Intel Xe2 (kTrialVkCoopmatM8).
   bool vk_float_twins = false;      // --vk-float-twins : réglages fp16 en sommes float (kTrialVkFloatTwins).
   bool vk_weights_columns = false;  // --vk-weights-columns : poids des matrices en colonnes, RDNA 3 et 4.
+  bool vk_tile_weights = false;     // --vk-tile-weights : coopmat aux poids par tuiles (kTrialVkTileWeights).
+  bool vk_wino_cn = false;          // --vk-wino-cn : Winograd vertical cN_wino d'abord (kTrialVkWinoCn).
+  bool vk_store16 = false;          // --vk-store16 : épilogue coopmat en écritures de 16 o (kTrialVkStore16).
   bool vk_autotune = false;         // --vk-autotune : Vulkan mesure chaque couche (kTrialVkAutotune).
-  // --one-lane : une seule file de calcul (UpscaleSetup::one_lane), pour profiler le coût propre
-  // de chaque moteur.
+  // --one-lane : une seule file de calcul (UpscaleSetup::one_lane) même pour GMFSS seul, qui en prend trois
+  // sinon, pour profiler le coût propre de chaque moteur.
   bool one_lane = false;
-  // --lanes : les trois voies (agrandissement, interpolation, mesure) au lieu d'une seule, le défaut
-  // (chain_setup.cpp).
-  bool lanes = false;
-  // --interpolate-first (essai, avec --lanes) : la voie de l'interpolation passe devant celle de
-  // l'agrandissement (gpu::kTrialInterpolateFirst).
-  bool interpolate_first = false;
-  // --tfix-tile48 (essai) : les couches à 48 sorties de TemporalFix natif en une tuile de 48 au lieu de trois
-  // de 16 (gpu::kTrialTfixTile48) ; même sortie.
-  bool tfix_tile48 = false;
-  // --tfix-conf-fused (essai) : le flot du bloc 2 de TemporalFix natif à part et l'entrée de la tête au pas
-  // de 24 (gpu::kTrialTfixConfFused) ; même sortie.
-  bool tfix_conf_fused = false;
-  // --rife-warm (essai, P6.15) : la passe du milieu d'une paire calme reprend les blocs grossiers de RIFE de
-  // la paire précédente (RIFE fusionné sous Vulkan) ; UpscaleSetup::rife_warm.
-  bool rife_warm = false;
-  // --rife-encode-all (mesure, avec --debug) : RIFE fusionné encode les deux images à chaque passe, au lieu
-  // de garder l'encodage de la paire et de la B précédente ; la sortie est la même
-  // (UpscaleSetup::rife_encode_all). Pour mesurer le gain en ABAB (docs/moteurs.md).
-  bool rife_encode_all = false;
-  // --rife-at-slot (mesure) : chaque passe RIFE d'une paire forte attend le slot de son image, au lieu d'être
-  // enfilée à l'arrivée de la paire ; la sortie est la même (UpscaleSetup::rife_at_slot). Pour l'ABAB.
-  bool rife_at_slot = false;
-  // --span-b-ahead : enfile le SPAN de la source B quand le premier slot de la paire manque.
-  bool span_b_ahead = false;
-  // --measure-lane (essai) : les mesures de la paire relues par l'hôte sur la voie de mesure, même à une
-  // seule voie ; mêmes scores, l'attente ne couvre plus la queue de la file (UpscaleSetup::measure_lane).
-  bool measure_lane = false;
-  // --span-early (essai) : SPAN de b enfilé à l'arrivée de la paire, avant ce que la suivante enfile
-  // (TemporalFix de c sous DistilDRBA) ; avec --lanes, le grade avant le warp part sur la voie du warp.
-  bool span_early = false;
-  // --marginal-service (essai) : le mode Rapide budgète chaque paire sur son coût fixe et le coût d'une image
-  // au lieu du temps de service moyen (core/free_split.h) ; la cadence change, pas les images.
-  bool marginal_service = false;
-  // --span-l2-discard (essai, CUDA) : le SPAN FP16 natif abandonne dans le L2 les lignes de ses tampons que
-  // plus rien ne lit, au lieu de les réécrire en mémoire ; même sortie (gpu::kTrialSpanL2Discard).
-  bool span_l2_discard = false;
   // En lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3 à 4.5) : par
   // défaut (docs/interpolation.md) ; --no-skip-held, en secours, l'écrit.
   bool skip_held = true;
   // --no-kernel-check : les noyaux CUDA natifs servent sans verdict contre la référence Vulkan (ADR 0018),
   // comme la case de Vidéo > Général > Avancé.
   bool kernel_check = true;
-  // --no-span-reuse (mesure, avec --debug) : SPAN sur chaque image, dessins tenus compris
-  // (UpscaleSetup::span_reuse, upscale_reuse.h). Pour l'ABAB du lot A.
-  bool span_reuse = true;
-  // --no-span-tiles (mesure, avec --debug) : SPAN jamais par tuiles (upscale_tiles.h, jugées sur l'écart des
-  // blocs de la paire), pour l'ABAB ; sans effet sans SPAN FP16 natif. --span-tiles, le défaut, reste
-  // accepté.
-  bool span_tiles = true;
-  // --span-tiles-check (mesure, avec --debug, implique --span-tiles) : une image par tuiles sur 24 se calcule
+  // --span-tiles-check (mesure, avec --debug) : une image par tuiles sur 24 se calcule
   // aussi entière, et l'écart des deux va au journal de fin (porte des tuiles qui bougent,
   // docs/moteurs.md). Coûte une attente hôte.
   bool span_tiles_check = false;
@@ -232,18 +188,6 @@ struct PlayOptions {
   // (chantier 7.9, UpscaleSetup::smooth_drawings) ; pour cette lecture, l'option du menu
   // (PlaySettings::smooth_drawings, settings_for). RIFE mouvement seulement, éteint par défaut.
   bool smooth_drawings = false;
-  // Un thread attend l'écriture des slots et réveille main (ring_watcher.h, 6.5), par défaut ;
-  // --no-ring-watcher : main sonde l'anneau.
-  bool ring_watcher = true;
-  // L'attente précise de la boucle d'affichage (loop_wait.h), par défaut ; --no-precise-wait : l'attente
-  // d'événement SDL à la milliseconde.
-  bool precise_wait = true;
-  // L'horloge audio maîtresse filtrée par une PLL (audio::PlayerConfig::pll) : l'état livré ;
-  // --no-audio-pll (essai) : l'horloge brute, pour comparer.
-  bool audio_pll = true;
-  // L'image choisie par le numéro de son vblank, avec hystérésis (SessionConfig::vsync_index, 6.6), par
-  // défaut ; --no-vsync-index : le choix par l'horloge.
-  bool vsync_index = true;
   // --present=auto|timing|timing-absolute|wait|wayland|open : le retour de présentation (chantier 6.2,
   // present_level.h). wait (le défaut) : wp_presentation quand le compositeur l'offre (il date l'affichage,
   // d'où la grille des vblanks), sinon present_wait2, sinon open ; auto et timing ne rendent aucun retour sur

@@ -98,11 +98,6 @@ std::unique_ptr<RifeFusedEngine> RifeFusedEngine::for_key(const RifeFusedKey& ke
   engine->outputs_ =
       key.motion ? std::vector<std::string>{"flow", "mask"} : std::vector<std::string>{"output"};
   engine->window_ = kernels::Window{.x = 0, .y = 0, .width = key.width, .height = key.height};
-  // Les blocs grossiers, repris à chaud (next_warm) : ceux à la réduction du premier, sauf le dernier.
-  while (engine->warm_blocks_ + 1 < key.plan.blocks &&
-         key.plan.reduce[static_cast<std::size_t>(engine->warm_blocks_)] == key.plan.reduce[0]) {
-    ++engine->warm_blocks_;
-  }
   return engine;
 }
 
@@ -304,36 +299,27 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
     if (auto ok = encode_image(image_bytes, encode_b); !ok) return ok;
   }
 
-  // À chaud (P6.15), les Y des blocs grossiers restent ceux de l'appel précédent : la chaîne reprend à
-  // l'entrée du premier bloc fin, que la colle bâtit sur eux.
-  const int first = pass.first_block;
-  if (first > 0) {
-    if (!glued(first)) {
-      if (auto ok = launch_glue(stream, in, first, base, encode_a, encode_b); !ok) return ok;
-    }
-  } else {
-    const kernels::FusedDims x0 = kernels::rife_fused_x(plan_, 0, h, w);
-    if (auto ok = cuda_check(launch_fused_entry({.height = h,
-                                                 .width = w,
-                                                 .reduce = plan_.reduce[0],
-                                                 .out_height = x0.height,
-                                                 .out_width = x0.width,
-                                                 .input = in,
-                                                 .encode = at_ptr(encode_a),
-                                                 .encode_b = at_ptr(encode_b),
-                                                 .x = at_ptr(layout_.x[0]),
-                                                 .x_pitch = pitch(x0.channels),
-                                                 .encode_hwc4 = true},
-                                                stream),
-                             "fused_entry<<<>>>");
-        !ok)
-      return ok;
-  }
+  const kernels::FusedDims x0 = kernels::rife_fused_x(plan_, 0, h, w);
+  if (auto ok = cuda_check(launch_fused_entry({.height = h,
+                                               .width = w,
+                                               .reduce = plan_.reduce[0],
+                                               .out_height = x0.height,
+                                               .out_width = x0.width,
+                                               .input = in,
+                                               .encode = at_ptr(encode_a),
+                                               .encode_b = at_ptr(encode_b),
+                                               .x = at_ptr(layout_.x[0]),
+                                               .x_pitch = pitch(x0.channels),
+                                               .encode_hwc4 = true},
+                                              stream),
+                           "fused_entry<<<>>>");
+      !ok)
+    return ok;
   const FusedFinishParams finish = finish_params(in, base, outputs);
   // La colle d'un bloc dont le réseau natif calcule l'entrée à la volée ne passe pas : lui la refait.
   // Le dernier bloc d'un réseau natif qui sait faire la fin la fait dans sa dernière couche, au bit près.
   const bool fused = fused_end(finish);
-  for (int b = first; b < plan_.blocks; ++b) {
+  for (int b = 0; b < plan_.blocks; ++b) {
     const FusedFinishParams* const end = fused && b + 1 == plan_.blocks ? &finish : nullptr;
     if (auto ok = run_block(stream, arena, in, b, base, encode_a, encode_b, end); !ok) return ok;
     if (b + 1 < plan_.blocks && !glued(b + 1)) {
@@ -382,7 +368,6 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(cudaStream_t stream,
                                                       std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
   const Hint hint = std::exchange(hint_, Hint::None);
-  const bool warm = std::exchange(warm_next_, false);
   if (!arena) return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : zone d'activation absente");
   if (inputs.size() != 1 || outputs.size() != outputs_.size())
     return refuse(RefusalCode::ShapeInvalid,
@@ -416,9 +401,6 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(cudaStream_t stream,
   Pass pass{.encode = choose_encode(*arena, hint, input)};
   // L'emplacement de A : remis à zéro pour deux images neuves, basculé quand B devient A, gardé sinon.
   pass.a_slot = pass.encode == Encode::Both ? 0U : pass.encode == Encode::Second ? a_slot_ ^ 1U : a_slot_;
-  // À chaud : le lecteur autorise la reprise des Y sur une paire calme, si ses tampons sont intacts.
-  pass.first_block = warm && warm_ready_ && kept_intact(*arena) ? warm_blocks_ : 0;
-  warm_ready_ = false;  // repris si la chaîne est enfilée jusqu'au bout
   kept_.reset();
   ++encodes_[static_cast<std::size_t>(pass.encode)];
   // La zone de travail du réseau, sous les tampons de la chaîne.
@@ -434,7 +416,6 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(cudaStream_t stream,
     kept_ = Kept{
         .input = input, .zone = arena->data(), .generation = arena->generation(), .offset = scratch_offset_};
     a_slot_ = pass.a_slot;
-    warm_ready_ = true;
   }
   return queued;
 }
@@ -444,8 +425,6 @@ void RifeFusedEngine::forget_passes() {
   static_cast<void>(graphs_.take_notice());
   kept_.reset();
   hint_ = Hint::None;
-  warm_ready_ = false;
-  warm_next_ = false;
 }
 
 bool RifeFusedEngine::kept_intact(const SharedActivations& arena) const {
@@ -480,8 +459,7 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue_chain(cudaStream_t stream,
       field(window_.x) | field(window_.y) << 16U | field(window_.width) << 32U | field(window_.height) << 48U,
       reinterpret_cast<std::uintptr_t>(arena->data()),
       static_cast<std::uintptr_t>(arena->generation()),
-      static_cast<std::uintptr_t>(pass.encode) | static_cast<std::uintptr_t>(pass.a_slot) << 8U |
-          static_cast<std::uintptr_t>(pass.first_block) << 16U};
+      static_cast<std::uintptr_t>(pass.encode) | static_cast<std::uintptr_t>(pass.a_slot) << 8U};
   const auto chain = [&] { return run(stream, arena, inputs[0], outputs, pass); };
   return graphs_.launch(stream, key, chain);
 }

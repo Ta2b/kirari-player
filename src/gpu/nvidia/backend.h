@@ -347,10 +347,6 @@ class CudaBackend final : public Backend, public KernelOps {
   void* warp_rgb_memory_ = nullptr;
   cudaStream_t warp_rgb_stream_ = nullptr;
   std::array<PackedWarpSource, 2> warp_rgb_sources_{};
-  bool interpolate_first_ = false;  // l'interpolation devant l'agrandissement (kTrialInterpolateFirst)
-  bool tfix_tile48_ = false;        // la tuile de 48 sorties de TemporalFix natif (kTrialTfixTile48)
-  bool tfix_conf_fused_ = false;    // flot du bloc 2 à part, tête au pas 24 (kTrialTfixConfFused)
-  bool span_l2_discard_ = false;    // lignes mortes du SPAN abandonnées dans le L2 (kTrialSpanL2Discard)
   bool ordered_reductions_ =
       false;  // sommes de pair_diff et frame_stats à ordre fixe (KIRARI_AB_ORDERED_REDUCTIONS)
   bool warp_pan_once_ = false;  // pan_global une fois par paire (KIRARI_AB_WARP_PAN_ONCE)

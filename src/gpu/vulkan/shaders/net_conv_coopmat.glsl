@@ -126,6 +126,11 @@ layout(constant_id = 40) const uint SPLIT = 1;
 // matrix_weights_columns ; essai --vk-weights-columns, Target::weights_columns). Même ordre des tuiles que
 // TILED_B, donc même copie de SHARED_B ; seul le sens de lecture de chaque tuile change.
 layout(constant_id = 41) const uint B_COLS = 0;
+// 1 : l'épilogue par la mémoire partagée écrit huit canaux float16 d'un pixel d'un coup (16 octets, les lignes
+// de store_output des noyaux CUDA) quand la sortie est en float16 et en Nhwc16 sans DepthToSpace, au lieu d'un
+// demi par invocation ; mêmes valeurs, même arrondi (to_half4), donc la même sortie. Essai --vk-store16
+// (Target::store16), posé seulement alors (la constante 41 l'est aussi, à 0 sans poids en colonnes).
+layout(constant_id = 42) const uint STORE16 = 0;
 
 const uint NT = (COUT + 15u) / 16u;
 const uint NP = NT * 16u;
@@ -171,6 +176,8 @@ layout(std430, binding = 2) readonly buffer BiasH { float16_t v[]; } bias_h;  //
 layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
 KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
+layout(std430, binding = 4) readonly buffer ResQ { uvec4 v[]; } res4;    // STORE16 : huit float16
+layout(std430, binding = 5) writeonly buffer DstQ { uvec4 v[]; } dst4;  // STORE16 : huit float16
 #ifndef KIRARI_COOPMAT_M8
 // Sommes partielles de la découpe de K, rangées comme net_conv_reduce les lit.
 layout(std430, binding = 6) writeonly buffer Partial { float v[]; } partial;
@@ -197,6 +204,58 @@ float source_at(uint n, uint c, uint y, uint x) {
   uint e = ((n * HIN + y) * WIN + x) * CXP + c;
   vec2 h = unpackHalf2x16(src4.v[e / 8u][(e % 8u) / 2u]);
   return (e & 1u) == 0u ? h.x : h.y;
+}
+
+// L'épilogue d'une somme du canal co (biais s'il n'est pas déjà sommé, résiduel, activation, porte de SPAN),
+// lu en r pour le résiduel quand l'appelant l'a déjà.
+float finish(float sum, uint n, uint co, uint oy, uint ox, TDesc rd, float r) {
+#if defined(KIRARI_COOPMAT_ACC16) || defined(KIRARI_COOPMAT_M8)
+  // Les sommes float16, comme celles de la variante _m8, ne partent jamais du biais (initialisation sous #if
+  // plus bas) : il s'ajoute toujours ici, quel que soit DIRECT_EPI (C49-03).
+  float v = sum + bias.v[co];
+#else
+  float v = sum + (DIRECT_EPI == 1u ? 0.0 : bias.v[co]);  // biais déjà sommé
+#endif
+  if (RESIDUAL == 1u) v += r;
+  v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
+  if (RESIDUAL == 2u) v *= source_at(n, co, oy, ox) + r;
+  return v;
+}
+
+// Sortie float16 en Nhwc16 sans DepthToSpace (STORE16) : huit canaux d'un pixel contigus, alignés sur 16
+// octets (CYP multiple de 16, vues de canaux à des décalages multiples de 16) ; résiduel lu de même s'il est
+// rangé ainsi.
+const bool WIDE_OUT = STORE16 == 1u && TY == 1u && LY == 1u && SPACE <= 1u && SPLIT == 1u;
+const bool WIDE_RES = TR == 1u && LR == 1u && RESIDUAL != 0u;
+
+// STORE16 : les huit canaux c0… du pixel p de la tuile (sommes en tile_c dès e0), une écriture de 16 octets ;
+// la fin d'une tuile au-delà de COUT, canal par canal.
+void store8(uint n, uint p, uint c0, uint e0, TDesc yd, TDesc rd) {
+  const uint oy = p / WOUT;
+  const uint ox = p % WOUT;
+  float r[8];
+  if (WIDE_RES && c0 + 8u <= COUT) {
+    const uvec4 q = res4.v[t_index(rd, n, c0, oy, ox) / 8u];
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+      const vec2 h = unpackHalf2x16(q[k]);
+      r[2u * k] = h.x;
+      r[2u * k + 1u] = h.y;
+    }
+  } else {
+    [[unroll]] for (uint c = 0u; c < 8u; ++c)
+      r[c] = RESIDUAL != 0u && c0 + c < COUT ? KIRARI_LOAD(res, TR, t_index(rd, n, c0 + c, oy, ox)) : 0.0;
+  }
+  float v[8];
+  [[unroll]] for (uint c = 0u; c < 8u; ++c)
+    v[c] = c0 + c < COUT ? finish(tile_c[e0 + c], n, c0 + c, oy, ox, rd, r[c]) : 0.0;
+  if (c0 + 8u <= COUT) {
+    const f16vec4 a = to_half4(vec4(v[0], v[1], v[2], v[3]));
+    const f16vec4 b = to_half4(vec4(v[4], v[5], v[6], v[7]));
+    dst4.v[t_index(yd, n, c0, oy, ox) / 8u] =
+        uvec4(packFloat2x16(a.xy), packFloat2x16(a.zw), packFloat2x16(b.xy), packFloat2x16(b.zw));
+    return;
+  }
+  for (uint c = 0u; c < 8u && c0 + c < COUT; ++c) KIRARI_STORE(dst, TY, t_index(yd, n, c0 + c, oy, ox), v[c])
 }
 
 // A de l'étape s dans le tampon buf : invocations consécutives sur des uvec4 consécutifs d'un
@@ -386,6 +445,15 @@ void main() {
 #endif
       subgroupMemoryBarrierShared();
       subgroupBarrier();
+      if (WIDE_OUT) {
+        // Deux paquets de huit canaux par pixel de la tuile, un par invocation.
+        for (uint q = gl_SubgroupInvocationID; q < TC / 8u; q += gl_SubgroupSize) {
+          const uint c0 = j * 16u + (q % 2u) * 8u;
+          if (q / 2u < count && c0 < COUT) store8(n, p0 + q / 2u, c0, sg * TC + q * 8u, yd, rd);
+        }
+        subgroupBarrier();
+        continue;
+      }
       for (uint e = gl_SubgroupInvocationID; e < TC; e += gl_SubgroupSize) {
         uint p = p0 + e / 16u;
         uint co = j * 16u + e % 16u;
@@ -398,16 +466,8 @@ void main() {
             continue;
           }
 #endif
-#if defined(KIRARI_COOPMAT_ACC16) || defined(KIRARI_COOPMAT_M8)
-          // Les sommes float16, comme celles de la variante _m8, ne partent jamais du biais (initialisation sous #if
-          // plus haut) : il s'ajoute toujours ici, quel que soit DIRECT_EPI (C49-03).
-          float v = tile_c[sg * TC + e] + bias.v[co];
-#else
-          float v = tile_c[sg * TC + e] + (DIRECT_EPI == 1u ? 0.0 : bias.v[co]);  // biais déjà sommé
-#endif
-          if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
-          v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
-          if (RESIDUAL == 2u) v *= source_at(n, co, oy, ox) + KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
+          const float r = RESIDUAL != 0u ? KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox)) : 0.0;
+          const float v = finish(tile_c[sg * TC + e], n, co, oy, ox, rd, r);
           KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), v)
         }
       }

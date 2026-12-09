@@ -7,8 +7,8 @@
 //
 // Le même calcul, dans le même ordre sur la voie d'interpolation : même décision de la paire, mêmes passes,
 // mêmes entrées ; seuls les tampons de sortie des passes changent, un par sortie. Pas en Rapide à pas
-// constant (late_fate : chaque instant se juge juste avant son calcul), ni pour la copie d'une pose, ni avec
-// --rife-at-slot (mesure ABAB). Une allocation refusée ramène les passes au slot pour toute la lecture.
+// constant (late_fate : chaque instant se juge juste avant son calcul), ni pour la copie d'une pose. Une
+// allocation refusée ramène les passes au slot pour toute la lecture.
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -45,8 +45,7 @@ std::optional<gpu::Motion> UpscaleStage::early_motion(std::uint32_t output, bool
 }
 
 bool UpscaleStage::early_possible() const {
-  return !setup_.rife_at_slot && !early_.refused && intermediates_ > 0 && !copy_pair_ && previous_ &&
-         outputs_ <= early_.runs.size();
+  return !early_.refused && intermediates_ > 0 && !copy_pair_ && previous_ && outputs_ <= early_.runs.size();
 }
 
 std::expected<void, Refusal> UpscaleStage::run_early() {

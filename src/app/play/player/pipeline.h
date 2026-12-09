@@ -50,10 +50,6 @@ struct PipelineConfig {
   bool audio_night = false;  // mode nuit (audio/shaper.h)
   // Le délai mémorisé de la sortie du système, repris si l'appareil choisi disparaît (audio::PlayerConfig).
   std::optional<std::int64_t> audio_fallback_delay_us;
-  // L'horloge audio publiée filtrée par une PLL (audio::PlayerConfig), l'état livré ; faux seulement pour
-  // l'essai --no-audio-pll. Vrai par défaut, comme PlayOptions : un appelant direct joue le chemin livré
-  // (B16-10).
-  bool audio_pll = true;
   bool subtitles = true;  // false : aucune piste de sous-titres
   // Pistes choisies avant une réouverture de la chaîne : elles remplacent le choix par langue si
   // elles existent. subtitle_track : rien = choix par langue ; nullopt dedans = aucune.

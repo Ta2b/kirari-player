@@ -97,7 +97,7 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
     if (read) my_middle = std::move(*read);
     return my_middle.has_value();
   };
-  if (!pair.first.opening && !stop.stop_requested() && read_my_middle())
+  if (!pair.first.opening && !stop.stop_requested() && read_my_middle() && my_middle)
     complete_from_middle(pair, *mine, *theirs, *my_middle, true, stop);
   fill(pair.first, known);
   publish(pair.first, true, false);
@@ -109,7 +109,7 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   mine_ = *mine;
   if (!their_read) return failed(their_read.error(), neighbour);
   compare_tails(pair, *mine, *theirs, stop);
-  if (!pair.first.ending && !stop.stop_requested() && read_my_middle())
+  if (!pair.first.ending && !stop.stop_requested() && read_my_middle() && my_middle)
     complete_from_middle(pair, *mine, *theirs, *my_middle, true, stop);
   if ((!pair.first.opening || !pair.first.ending) && !stop.stop_requested()) {
     if (auto their_middle = read_episode_middle(neighbour, *theirs, stop, &late_frames_))

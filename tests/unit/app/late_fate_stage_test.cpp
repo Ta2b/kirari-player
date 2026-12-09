@@ -161,7 +161,7 @@ TEST_CASE("Étage gpu : Rapide, le SPAN de B en avance ne force ni passe RIFE ni
   s.late_fate = true;
   s.rife = nullptr;
   s.rife_motion = &rig.motion;
-  s.span_b_ahead = ahead;
+  s.span_early = ahead;
   s.warp_after_span = true;
   rig.start(std::move(s), &clock);
   rig.feed(1, 2);
@@ -207,7 +207,7 @@ TEST_CASE("Étage gpu : Rapide, la copie d'une pose attend toujours le slot", "[
   s.rife = nullptr;
   s.rife_motion = &rig.motion;
   s.skip_held = true;
-  s.span_b_ahead = true;
+  s.span_early = true;
   s.warp_after_span = true;
   rig.start(std::move(s), &clock);
   rig.feed(1, 3);

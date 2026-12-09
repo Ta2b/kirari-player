@@ -6,6 +6,11 @@
 // autres sommes float16, sa sortie a droit à l'écart des variantes à précision réduite (tune/autotune.h,
 // low_precision). En fin de liste : l'autotuner seul la retient. Interne à l'abaissement (net/lower_conv.cpp,
 // net/lower.cpp).
+// Sous l'essai --vk-wino-cn (Target::wino_cn) s'ajoutent la largeur 96 (la queue de DistilDRBA, huit ResConv
+// à 96 canaux en Winograd vertical sous CUDA, nets/drba/tail.cuh) et les formes à sommes en float («
+// c<C>_wino_f32 », modules net_conv_c<C>_wino_f32) : mêmes produits float16, sommes et plans de sommes en
+// float, sans porte fondue. Celles-ci ne sont pas à précision réduite : la porte stricte de RIFE, DistilDRBA
+// et TemporalFix les garde, là où elle écarte les sommes float16.
 #pragma once
 
 #include <array>
@@ -23,29 +28,41 @@
 
 namespace kirari::gpu::vk::net::detail {
 
-// Les largeurs compilées (src/gpu/vulkan/backend/CMakeLists.txt, NAMED).
+// Les largeurs compilées (src/gpu/vulkan/backend/CMakeLists.txt, NAMED) : sommes float16 par défaut, puis
+// celles de l'essai --vk-wino-cn, en sommes float16 (96) et en sommes float (toutes).
 inline constexpr std::array<std::uint32_t, 4> kWinoChannels{16, 32, 48, 64};
+inline constexpr std::array<std::uint32_t, 1> kWinoTrialChannels{96};
+inline constexpr std::array<std::uint32_t, 5> kWinoFloatChannels{16, 32, 48, 64, 96};
 
-// « c<C>_wino », le nom de la variante, et « net_conv_c<C>_wino_f16 », celui de son module.
-std::string cn_wino_variant(std::uint32_t channels);
-std::string cn_wino_shader(std::uint32_t channels);
+// « c<C>_wino » (« c<C>_wino_f32 » en sommes float), le nom de la variante, et « net_conv_c<C>_wino_f16 »
+// (« _f32 »), celui de son module.
+std::string cn_wino_variant(std::uint32_t channels, bool float_sums = false);
+std::string cn_wino_shader(std::uint32_t channels, bool float_sums = false);
 
-// La largeur d'une variante cN_wino, rien pour une autre variante.
+// La largeur d'une variante cN_wino, rien pour une autre variante ; float_sums dit sa forme.
+struct WinoForm {
+  std::uint32_t channels = 0;
+  bool float_sums = false;
+  friend bool operator==(const WinoForm&, const WinoForm&) = default;
+};
+std::optional<WinoForm> cn_wino_form(std::string_view variant);
 std::optional<std::uint32_t> cn_wino_channels(std::string_view variant);
 
 // Mémoire partagée que déclare le noyau de C canaux pour pairs paires de lignes : la fenêtre (2 × pairs + 2
-// lignes de 34 pixels de C / 8 + 1 uvec4) ou les quatre plans de sommes (pairs × 32 pixels × C demis chacun),
-// le plus grand.
-std::uint32_t cn_wino_shared_bytes(std::uint32_t channels, std::uint32_t pairs);
+// lignes de 34 pixels de C / 8 + 1 uvec4) ou les quatre plans de sommes (pairs × 32 pixels × C demis chacun,
+// ou floats en sommes float), le plus grand.
+std::uint32_t cn_wino_shared_bytes(std::uint32_t channels, std::uint32_t pairs, bool float_sums = false);
 
-// La largeur C si la variante convient au nœud, rien sinon. Tuiles 16 × 16 × 16 à sommes float16,
-// sous-groupes de 32, Conv 3 × 3 de pas 1, sans dilatation, bord 1, groupe unique, ni FP8 ni INT8, C canaux
-// d'entrée et de sortie (avant un DepthToSpace fondu) pris dans kWinoChannels, entrée float16 en Nhwc16,
-// poids constants.
+// La largeur C si la variante convient au nœud, rien sinon. Tuiles 16 × 16 × 16 (à sommes float16 pour la
+// forme float16), sous-groupes de 32, Conv 3 × 3 de pas 1, sans dilatation, bord 1, groupe unique, ni FP8 ni
+// INT8, C canaux d'entrée et de sortie (avant un DepthToSpace fondu) pris dans kWinoChannels (plus
+// kWinoTrialChannels, ou kWinoFloatChannels en sommes float, sous Target::wino_cn), entrée float16 en
+// Nhwc16, poids constants.
 std::optional<std::uint32_t> cn_wino_eligible(const lower::Graph& graph, const lower::Node& node,
-                                              const Target& target);
+                                              const Target& target, bool float_sums = false);
 
-// Les candidats, ajoutés à out : tuning {paires de lignes, parts des canaux de sortie}. Là où chaque somme
+// Les candidats, ajoutés à out : tuning {paires de lignes, parts des canaux de sortie} ; les formes à sommes
+// float après celles à sommes float16, sous Target::wino_cn seulement. Là où chaque somme
 // float16 d'une tuile prend un registre de 32 bits (Target::matrix_f16_sums_wide, RDNA 3), pas plus de deux
 // tuiles de 16 canaux de sortie par sous-groupe : à trois et quatre (48 et 64 canaux en une part), ACO
 // déverse 211 et 1 116 VGPR sur gfx1152 (porte fondue, Mesa 25.2.8, appareil RADV nul).

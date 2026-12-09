@@ -216,11 +216,16 @@ std::vector<std::uint32_t> reduce_then_flush(std::vector<std::uint32_t>& constan
   return reduce;
 }
 
-// Les constantes 37 à 40 de coopmat (DIRECT_EPI, HALO, NTG, SPLIT), puis B_COLS sur essai.
+// Les constantes 37 à 40 de coopmat (DIRECT_EPI, HALO, NTG, SPLIT), puis B_COLS sur essai ; puis STORE16 (42)
+// sous l'essai --vk-store16, B_COLS posée à 0 devant lui sans poids en colonnes. Sans essai, le programme
+// d'avant.
 void add_matrix_tail(std::vector<std::uint32_t>& constants, std::initializer_list<std::uint32_t> tail,
                      const Target& target) {
   constants.insert(constants.end(), tail);
   detail::add_b_columns(constants, target);
+  if (!target.store16) return;
+  if (!target.weights_columns) constants.push_back(0);
+  constants.push_back(1);
 }
 
 // Ce qu'un réglage coopmat a d'impossible en lui-même, vide s'il tient : bornes de tm et des sous-groupes,
