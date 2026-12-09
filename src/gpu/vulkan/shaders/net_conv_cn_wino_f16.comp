@@ -14,9 +14,9 @@
 // trois warps de nets/span/wino.cuh, backend CUDA). Repris d'un noyau Slang d'essai, retiré du dépôt.
 // Avec B_COLS, les tuiles de poids (et celles de la porte) sont rangées en colonnes et lues ainsi : sur RDNA 3,
 // chaque voie d'un WMMA lit alors sa colonne de B en deux fois 16 octets au lieu de 16 lectures de 2 octets.
-// Avec -DKIRARI_WINO_F32 (modules net_conv_c<C>_wino_f32, essai --vk-wino-cn) : mêmes produits float16, sommes
+// Avec -DKIRARI_WINO_F32 (modules net_conv_c<C>_wino_f32, Target::wino_cn) : mêmes produits float16, sommes
 // et plans de sommes en float, sans porte fondue ; C jusqu'à 96 (la queue de DistilDRBA), que la porte stricte
-// garde. Sans lui, le module est celui d'avant l'essai.
+// garde. Sans lui, le module à sommes float16.
 #extension GL_GOOGLE_include_directive : require
 #define KIRARI_NET_F16
 #extension GL_KHR_cooperative_matrix : require
