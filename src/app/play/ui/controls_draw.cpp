@@ -680,7 +680,9 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
       const ButtonMotion& m = round_button(controls, pen, "##subtitles", {rx, cy}, row, now_us);
       if (m.clicked) ImGui::OpenPopup("##subtitles_menu");
       tooltip(i18n::tr("Subtitles (j)"));
-      icon_subtitles(pen, {rx, cy}, icon * m.swell(), tracks.subtitle_selected.has_value());
+      // Sans enflure : calé au pixel, ce logo change de proportions à chaque taille intermédiaire du zoom et
+      // sautillait d'un pixel à l'autre au survol. Le disque de survol suffit à le dire.
+      icon_subtitles(pen, {rx, cy}, icon, tracks.subtitle_selected.has_value());
       track_popup("##subtitles_menu", i18n::tr("Subtitles"), tracks.subtitles, tracks.subtitle_selected,
                   i18n::tr("None"), rx + row * 0.5F, height - panel - 4.0F * s, s, actions, true);
     }
