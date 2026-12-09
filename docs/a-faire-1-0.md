@@ -45,8 +45,8 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      - ✓ 10, documents (`moteurs.md`, GUIDE.md, `signature-des-releases.md`, statut de l'ADR).
 
      RIFE, DistilDRBA, TemporalFix et GMFSS sont jugés contre la référence Vulkan par les tests cachés
-     `parite_croisee` (`tests/unit/backend_cuda/cross_parity_*`, 40 dB et 25 dB par tuile), écrits sans carte :
-     à lancer sur la RTX 4070 Ti (`ctest -L parite`). La page « Moteur » à deux choix (CUDA, Vulkan) est dans
+     `parite_croisee` (`tests/unit/backend_cuda/cross_parity_*`, 40 dB et 25 dB par tuile), passés sur la RTX 4070 Ti
+     le 9 décembre (`ctest -L parite` : 2067 assertions en 4 cas, nœuds natifs 7682 en 14 cas). La page « Moteur » à deux choix (CUDA, Vulkan) est dans
      Vidéo > Général (`settings_engines.cpp`).
 
      Reste : le verdict sur un fil à part, sa durée à froid mesurée sur la carte de Tatoub ; ci.yml entière sur main ;
@@ -74,8 +74,8 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      lumières ». Codé en essais éteints (#1361) : `--effect-halo`, `--effect-spark-context`, `--effect-cap`,
      avec le banc `tools/bench/eclats_banc.py` (recette dans `hdr-anime.md`) ; reste l'étiquetage et la décision
      sur la carte de Tatoub ;
-  5. l'export (grain AV1, `grain-av1.md`) : le puits CUDA laisse au rendu une source AV1 grainée (#1361) ; reste
-     le coût GPU du grain, à chronométrer ;
+  5. l'export (grain AV1, `grain-av1.md`) : le puits CUDA laisse au rendu une source AV1 grainée (#1361) ; coût
+     du grain mesuré (`grain-av1.md`) ;
   6. une relecture finale de tout : revue de tout le dépôt, tests complets (ci.yml entière), code,
      textes de l'interface, commentaires et documents. Avant cette revue, la chasse aux chemins jamais pris, qu'une
      analyse statique ne voit pas :
