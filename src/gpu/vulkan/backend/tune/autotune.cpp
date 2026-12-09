@@ -101,6 +101,11 @@ std::vector<float> as_floats(std::span<const std::byte> bytes, lower::DataType t
   return out;
 }
 
+// La sortie d'une mesure rendue à l'allocateur, capacité comprise.
+void give_back(std::vector<float>& output) {
+  std::vector<float>().swap(output);
+}
+
 // La sortie d'un candidat concorde-t-elle avec celle de la référence ? Écart permis : 3 % de la
 // plus grande valeur de la référence plus 2 % de la valeur (sommes en float16 de direct_f16p).
 // La sortie d'une variante contre la référence, à la tolérance de sa précision (P2.45) : sommes en float à 1
@@ -354,9 +359,10 @@ std::expected<std::vector<Measured>, Refusal> Autotuner::probe_candidates(
                   std::format("{} {} : sortie discordante du noyau direct", c.variant, tuning_text(c))};
       continue;
     }
-    // Rendue, pas vidée : clear() garde la capacité, soit la sortie entière de la couche par candidat gardé
-    // (des centaines de Mo à 1080p), et la mesure d'une chaîne montait à 22 Go de mémoire vive en 46 s.
-    m->output = {};
+    // Rendue, pas vidée : clear(), comme « = {} » (affectation d'une initializer_list vide), garde la
+    // capacité, soit la sortie entière de la couche par candidat gardé (127 Mo à 1080p), et la mesure d'une
+    // chaîne montait à 37 Gio de mémoire vive (RTX 4070 Ti, 65 sorties vivantes à 20 s sur SPAN b8f64).
+    give_back(m->output);
     probes.push_back(std::move(*m));
   }
   if (probes.empty()) {
@@ -409,7 +415,7 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
       last_error = m.error();
       continue;
     }
-    m->output = {};  // déjà comparée au sondage
+    give_back(m->output);  // déjà comparée au sondage
     measured.push_back(std::move(*m));
   }
   if (!remeasure_noisy(graph, node, measured, stop))
@@ -452,7 +458,7 @@ bool Autotuner::remeasure_noisy(const lower::Graph& graph, std::size_t node, std
   for (Measured& m : measured) {
     if (stop.stop_requested()) return false;
     if (auto again = timed(graph, node, m.choice, longer)) {
-      again->output = {};
+      give_back(again->output);
       m = std::move(*again);
     }
   }
