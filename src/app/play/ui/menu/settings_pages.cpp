@@ -54,7 +54,7 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
     for (int i = 0; i < kPresetCount; ++i) {
       const auto preset = static_cast<Preset>(i);
       if (preset == Preset::Custom && d.preset != Preset::Custom) continue;
-      if (ImGui::Selectable(text(preset).c_str(), preset == d.preset) && preset != d.preset &&
+      if (panel::option(text(preset).c_str(), preset == d.preset) && preset != d.preset &&
           preset != Preset::Custom) {
         PlaySettings next = d;
         next.preset = preset;

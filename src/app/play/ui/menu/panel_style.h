@@ -210,6 +210,23 @@ inline bool combo(const char* label, const char* preview) {
   return ImGui::BeginCombo(left(label).c_str(), preview);
 }
 
+// Une ligne d'une liste déroulante (ImGui::Selectable). Le survol d'ImGui y reprenait la teinte d'accent de
+// la ligne choisie, à peine plus claire : survolée juste au-dessus d'elle, les deux lignes ne faisaient
+// qu'un bloc. Le survol d'une autre ligne est neutre, celui des boutons et des champs ; la ligne choisie
+// garde son accent et s'éclaircit nettement sous le pointeur. Hors d'une fenêtre surgissante, la ligne
+// d'ImGui telle quelle.
+inline bool option(const char* label, bool selected, ImGuiSelectableFlags flags = 0, ImVec2 size = {}) {
+  if ((ImGui::GetCurrentWindow()->RootWindow->Flags & ImGuiWindowFlags_Popup) == 0)
+    return ImGui::Selectable(label, selected, flags, size);
+  const ImVec4 hover =
+      selected ? theme::mix(theme::accent_deep(), theme::accent(), 0.5F) : theme::kRaisedHover;
+  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, hover);
+  ImGui::PushStyleColor(ImGuiCol_HeaderActive, selected ? theme::accent_active() : theme::kRaisedActive);
+  const bool chosen = ImGui::Selectable(label, selected, flags, size);
+  ImGui::PopStyleColor(2);
+  return chosen;
+}
+
 inline void section(const char* title) {
   if (page_open()) {
     end_group();

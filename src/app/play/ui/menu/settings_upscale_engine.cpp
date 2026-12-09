@@ -134,11 +134,11 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
   // Sans modèle (rien d'installé), l'agrandissement ne tourne pas : Désactivé, en attendant un moteur.
   if (!d.upscale || current.empty()) shown = i18n::tr("Off");
   if (panel::combo(i18n::tr("Upscaling"), shown.c_str(), false)) {
-    if (ImGui::Selectable(i18n::tr("Off"), !d.upscale)) d.upscale = false;
+    if (panel::option(i18n::tr("Off"), !d.upscale)) d.upscale = false;
     for (const EngineEntry& entry : kEngines) {
       const std::string_view model = pick(entry, choices, is_sharp(current));
       if (model.empty()) continue;
-      if (ImGui::Selectable(text(entry).c_str(), d.upscale && now == entry.engine) &&
+      if (panel::option(text(entry).c_str(), d.upscale && now == entry.engine) &&
           !(d.upscale && now == entry.engine)) {
         d.upscale = true;
         set_model(d, choices, model);
