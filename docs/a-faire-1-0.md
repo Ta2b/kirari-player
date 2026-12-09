@@ -18,7 +18,11 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      (natif), même GPU, même taille, en ABBA. Atteindre ×1,3 n'arrête
      pas le portage : toute recette du CUDA transposable est portée et mesurée, gardée si elle gagne, sinon
      notée dans `decisions.md`. Tatoub tranche une fois toutes les recettes du CUDA essayées sous Vulkan ;
-     un écart qui reste, limite du pilote prouvée au profil, s'écrit dans `decisions.md` ;
+     un écart qui reste, limite du pilote prouvée au profil, s'écrit dans `decisions.md`. Fait (#1364) : C2,
+     C3 et C8 en essais mesurés (SPAN −10 à −47 %, `moteurs.md`), mémoire de l'autotune 37 → 1,6 Gio, gel de
+     DistilDRBA en HDR corrigé (0 sur 7 passes, contre 8 sur 22) ; reste à faire des essais le défaut, et
+     DistilDRBA ×2 + SPAN + TemporalFix ne tient pas le temps réel sous Vulkan (19 sources/s pour 23,976),
+     avec un compte « en mouvement » qui bascule entre 0,2 et 45 i/s pour le même travail ;
   3 bis. la sortie de TensorRT ([ADR 0018](adr/0018-sortie-de-tensorrt.md)), avant RC 22 : CUDA natif seul sur
      NVIDIA, Vulkan en secours ; un noyau natif qui rate sur une carte est un bug à corriger. Étapes de l'ADR :
      - ✓ 1, verdict des noyaux (#1285) : SPAN seul, à l'ouverture, contre la référence Vulkan ; un refus envoie
