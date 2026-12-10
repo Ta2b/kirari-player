@@ -1,5 +1,6 @@
-// Les cases du limiteur de flashs (flash_cells.h) : la lumière des points moyennée par case, puis ramenée à
-// la luminance moyenne mesurée de l'image.
+// Les cases du limiteur de flashs (flash_cells.h) : la lumière des points moyennée par case. En SDR, la
+// luminance relative d'IRIS et de WCAG (courbe sRGB) fois le blanc SDR ; en PQ et HLG, ramenée à la luminance
+// moyenne mesurée de l'image.
 #include "media/flash_cells.h"
 
 #include <algorithm>
@@ -10,7 +11,10 @@
 namespace kirari::media {
 namespace {
 
-// La lumière relative d'un canal encodé : seule la forme compte, la moyenne est ramenée à l'APL.
+// La lumière d'un canal encodé. SDR : la courbe sRGB d'IRIS (sa table sRGBValues), en part du blanc ; sous
+// γ 2,4, les gris sombres d'un flash d'anime perdaient un quart de leur écart et passaient sous le seuil
+// (Re:Zero S4E18, 3:38 : IRIS échoue, kirari ne voyait rien). PQ et HLG : seule la forme compte, la moyenne
+// est ramenée à l'APL.
 float channel_light(float code, kernels::FrameTransfer transfer) {
   const float c = std::clamp(code, 0.0F, 1.0F);
   switch (transfer) {
@@ -21,7 +25,7 @@ float channel_light(float code, kernels::FrameTransfer transfer) {
     case kernels::FrameTransfer::Sdr:
       break;
   }
-  return std::pow(c, 2.4F);
+  return c <= 0.04045F ? c / 12.92F : std::pow((c + 0.055F) / 1.055F, 2.4F);
 }
 
 }  // namespace
@@ -60,6 +64,10 @@ FlashCells flash_cells_of(std::span<const float> r, std::span<const float> g, st
     cells.nits[c] /= n;
     cells.red[c] /= n;
     sum += cells.nits[c];
+  }
+  if (!wide) {
+    for (float& cell : cells.nits) cell *= kernels::frame_stats::kSdrWhiteNits;
+    return cells;
   }
   const float mean = sum / static_cast<float>(kFlashCellsMax);
   for (float& cell : cells.nits) cell = mean > 0.0F ? apl_nits * cell / mean : apl_nits;

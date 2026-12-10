@@ -46,8 +46,9 @@ constexpr float red_saturation(float r, float g, float b) {
 }
 
 // Les cases de la pré-analyse, des points de la grille de l'analyse en R'V'B' (trois plans de
-// frame_stats::kGridW × kGridH), transfer comme ceux de la source. apl_nits : la luminance moyenne mesurée de
-// l'image ; la forme des cases y est ramenée, comme pour les zones (zone_nits_of).
+// frame_stats::kGridW × kGridH), transfer comme ceux de la source. SDR : la luminance relative d'IRIS fois le
+// blanc SDR. PQ et HLG : apl_nits, la luminance moyenne mesurée de l'image, à laquelle la forme des cases est
+// ramenée, comme pour les zones (zone_nits_of).
 FlashCells flash_cells_of(std::span<const float> r, std::span<const float> g, std::span<const float> b,
                           kernels::FrameTransfer transfer, float apl_nits);
 
