@@ -147,9 +147,29 @@ class UpscaleStage final : public RingStage {
   UpscaleStage(VideoStageInit init, UpscaleSetup setup);
   std::expected<void, Refusal> allocate();
   void map_yuv_fences();  // l'export : les signaux de ses images YUV écrits par le GPU, s'il sait
+  struct GridChoice {
+    bool free_mode = false;
+    bool on_grid = false;
+    std::uint32_t wanted = 1;
+    std::size_t late = 0;
+    std::optional<core::CadenceStep> step;
+  };
   std::expected<std::uint32_t, Refusal> outputs(const DecodedFrame& frame) override;
+  std::expected<void, Refusal> ingest_arrival(const DecodedFrame& frame, const gpu::IngestSpec& spec);
   std::expected<std::optional<core::CadenceStep>, Refusal> advance_cadence(const DecodedFrame& frame,
                                                                            Factor factor, bool free_mode);
+  std::expected<GridChoice, Refusal> plan_grid(const DecodedFrame& frame);
+  std::size_t count_late_instants(const DecodedFrame& frame, Factor factor, const core::CadenceStep& step,
+                                  bool free_mode, std::uint32_t& wanted);
+  std::expected<std::int64_t, Refusal> measure_pair(const DecodedFrame& frame, PairFacts& facts);
+  void fill_instants(const DecodedFrame& frame, const core::CadenceStep* step, bool runs, std::size_t late);
+  std::expected<void, Refusal> settle_span(const DecodedFrame& frame, const gpu::IngestSpec& spec,
+                                           const PairFacts& facts);
+  void record_pair_flags(const DecodedFrame& frame, const PairFacts& facts, bool free_mode, bool runs,
+                         std::int64_t lead_us);
+  std::expected<std::uint32_t, Refusal> finish_pair_setup(const DecodedFrame& frame,
+                                                          const gpu::IngestSpec& spec, const PairFacts& facts,
+                                                          bool free_mode, bool runs, std::int64_t lead_us);
   std::expected<void, Refusal> health() override { return setup_.backend->kernels()->health(); }
   bool passed(const DecodedFrame& frame, const DecodedFrame& next) override;
   Fate fate(const DecodedFrame& frame, std::uint32_t output) override;
@@ -163,6 +183,12 @@ class UpscaleStage final : public RingStage {
                                          std::uint64_t wait_value, std::uint64_t signal_value) override;
   std::expected<Output, Refusal> produce_source(const DecodedFrame& frame, std::int64_t pts_us,
                                                 std::uint32_t slot, const gpu::RingWrite& sync);
+  std::expected<Output, Refusal> produce_spanned_middle(const DecodedFrame& frame, std::uint32_t output,
+                                                        std::uint32_t slot, const gpu::RingWrite& sync,
+                                                        Output made);
+  std::expected<Output, Refusal> produce_direct_middle(const DecodedFrame& frame, std::uint32_t output,
+                                                       std::uint32_t slot, const gpu::RingWrite& sync,
+                                                       Output made);
   std::expected<void, Refusal> interpolate_unspanned(std::uint32_t output, float t);
   // Où va une image intermédiaire : un tenseur, ou directement le slot du ring (ring_direct_).
   struct Target {
