@@ -128,6 +128,71 @@ float signed_area(const std::vector<ImVec2>& polygon) {
   return area;
 }
 
+// --- Contour des fonds aux coins en texture ---
+
+// Les coins arrondis d'ImGui viennent d'une texture : le fond n'est plus un contour de sommets mais une
+// grille de neuf pavés (coins, bords, centre), sur laquelle la découpe ne trouvait rien et le cercle ne se
+// traçait pas ; le survol n'apparaissait qu'une fois le cercle « fini ». La grille dit le contour : ses
+// colonnes et rangées extrêmes sont les coins, de rayon le plus petit des deux côtés.
+std::vector<float> distinct(std::vector<float> values) {
+  std::sort(values.begin(), values.end());
+  std::vector<float> kept;
+  for (const float v : values)
+    if (kept.empty() || v - kept.back() > 0.25F) kept.push_back(v);
+  return kept;
+}
+
+// L'écart entre le bord et la ligne suivante de la grille, s'il tient dans la moitié du fond (un coin) ;
+// sinon le bord n'a pas de coin de ce côté.
+float corner(const std::vector<float>& lines, bool from_start) {
+  const float span = lines.back() - lines.front();
+  const float gap = from_start ? lines[1] - lines.front() : lines.back() - lines[lines.size() - 2];
+  return gap <= span * 0.5F + 0.25F ? gap : 0.0F;
+}
+
+std::optional<std::vector<ImVec2>> grid_outline(const std::vector<ImVec2>& points) {
+  std::vector<float> xs;
+  std::vector<float> ys;
+  for (const ImVec2 p : points) {
+    xs.push_back(p.x);
+    ys.push_back(p.y);
+  }
+  xs = distinct(std::move(xs));
+  ys = distinct(std::move(ys));
+  if (xs.size() < 3 || xs.size() > 4 || ys.size() < 2 || ys.size() > 4) return std::nullopt;
+  const float left = corner(xs, true);
+  const float right = corner(xs, false);
+  const float top = ys.size() > 2 ? corner(ys, true) : 0.0F;
+  const float bottom = ys.size() > 2 ? corner(ys, false) : 0.0F;
+  const ImVec2 min{xs.front(), ys.front()};
+  const ImVec2 max{xs.back(), ys.back()};
+  // Sens horaire à l'écran : haut gauche, haut droit, bas droit, bas gauche.
+  const std::array<std::pair<ImVec2, float>, 4> corners{{
+      {{min.x, min.y}, std::min(left, top)},
+      {{max.x, min.y}, std::min(right, top)},
+      {{max.x, max.y}, std::min(right, bottom)},
+      {{min.x, max.y}, std::min(left, bottom)},
+  }};
+  constexpr int kSteps = 6;
+  std::vector<ImVec2> outline;
+  for (std::size_t k = 0; k < corners.size(); ++k) {
+    const auto [at, radius] = corners[k];
+    if (radius < 0.5F) {
+      outline.push_back(at);
+      continue;
+    }
+    const float sx = at.x == min.x ? 1.0F : -1.0F;
+    const float sy = at.y == min.y ? 1.0F : -1.0F;
+    const ImVec2 center{at.x + sx * radius, at.y + sy * radius};
+    const float start = std::numbers::pi_v<float> * (1.0F + 0.5F * static_cast<float>(k));
+    for (int i = 0; i <= kSteps; ++i) {
+      const float a = start + 0.5F * std::numbers::pi_v<float> * static_cast<float>(i) / kSteps;
+      outline.emplace_back(center.x + radius * std::cos(a), center.y + radius * std::sin(a));
+    }
+  }
+  return outline;
+}
+
 // --- Le cercle glissé sous le texte ---
 
 // Le cercle de rayon grown × (distance au coin le plus loin), découpé à shape, tracé à la fin de la liste
@@ -197,8 +262,12 @@ void spread_shape(ImDrawList& list, const Ink& ink, std::optional<ImU32>& rest, 
     if (list.VtxBuffer[v].col == ink.mark) shape.push_back(list.VtxBuffer[v].pos);
   if (shape.size() < 3) return;
   if (!rest) rest = rest_color(ink, window, shape);
+  const std::vector<ImVec2> outline = grid_outline(shape).value_or(shape);
   // Le liseré d'anticrénelage suit chaque sommet du fond, dans la même couleur, transparente.
-  const int end = std::min(last + 2, list.VtxBuffer.Size);
+  // Un fond aux coins en texture n'a pas de liseré : le sommet suivant est déjà celui du texte, qui ne doit
+  // pas passer sous le cercle.
+  const bool fringe = last + 1 < list.VtxBuffer.Size && list.VtxBuffer[last + 1].col == opaque_bits(ink.mark);
+  const int end = last + (fringe ? 2 : 1);
   for (int v = first; v < end; ++v) {
     ImU32& col = list.VtxBuffer[v].col;
     if (col == ink.mark)
@@ -218,7 +287,7 @@ void spread_shape(ImDrawList& list, const Ink& ink, std::optional<ImU32>& rest, 
       }
     }
   }
-  if (after_cmd >= 0) insert_ink(list, shape, from, grown, ink.real, after_cmd, after_idx);
+  if (after_cmd >= 0) insert_ink(list, outline, from, grown, ink.real, after_cmd, after_idx);
 }
 
 // Les fonds de la sorte ink dans la liste, chacun à part : des sommets marqués qui se suivent (un sur deux
