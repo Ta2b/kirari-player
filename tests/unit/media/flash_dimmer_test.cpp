@@ -100,6 +100,37 @@ TEST_CASE("atténuation : une séquence longue est atténuée dès son début (B
   CHECK(gain_at(dims.at(24 * kFrameUs), 0, 0) < 0.6F);
 }
 
+TEST_CASE("atténuation : deux rafales proches, un seul plafond, sans remontée au milieu", "[flash_dimmer]") {
+  // Deux rafales de 2 s à 6 flashs par seconde, séparées de 1,5 s de décor clair : une seule séquence. Le
+  // décor de la pause reste sous le plafond posé par la première rafale, et le plafond ne remonte jamais.
+  FlashGuard guard;
+  FlashDimmer dimmer(kirari::media::kDimDelayUs);
+  std::map<std::int64_t, FlashDim> out;
+  const auto burst = [](int i) { return (i >= 24 && i < 72) || (i >= 108 && i < 156); };
+  for (int i = 0; i < 240; ++i) {
+    const std::int64_t pts = i * kFrameUs;
+    const bool on = burst(i) ? static_cast<int>(i * kFrameUs / 1e6 * 12.0) % 2 == 0 : (i >= 72 && i < 108);
+    const FlashCells cells = kirari::media::flat_cells(kirari::media::kFlashCellsW,
+                                                       kirari::media::kFlashCellsH, on ? 200.0F : 5.0F);
+    const bool danger = guard.push(pts, cells);
+    dimmer.push(pts, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until());
+    for (FlashDim& dim : dimmer.take()) out[dim.pts_us] = dim;
+  }
+  dimmer.finish();
+  for (FlashDim& dim : dimmer.take()) out[dim.pts_us] = dim;
+  // Le décor clair de la pause est atténué comme les flashs : 200 cd/m² ramenés à 5 + 10.
+  for (int i = 80; i < 100; ++i) {
+    REQUIRE(out.contains(i * kFrameUs));
+    CHECK(gain_at(out.at(i * kFrameUs), 0, 0) == Catch::Approx(15.0 / 200.0).margin(0.01));
+  }
+  // Toutes les images claires des deux rafales et de la pause : le même gain, aucune remontée.
+  float highest = 0.0F;
+  for (int i = 40; i < 150; ++i) {
+    if (out.contains(i * kFrameUs)) highest = std::max(highest, gain_at(out.at(i * kFrameUs), 0, 0));
+  }
+  CHECK(highest < 0.1F);
+}
+
 TEST_CASE("atténuation : rien sans séquence dangereuse", "[flash_dimmer]") {
   // Un seul flash (une explosion) : la séquence n'est pas dangereuse, l'image ne change pas.
   CHECK(run(192, 72, 76, kirari::media::kDimDelayUs).empty());

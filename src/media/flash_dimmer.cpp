@@ -29,8 +29,9 @@ void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::option
   }
   if (cells.empty()) return;
   if (danger_from && danger_until > *danger_from) {
-    // Fusionnée à la dernière séquence qu'elle touche : le limiteur la prolonge à chaque image dangereuse.
-    if (!spans_.empty() && *danger_from <= spans_.back().until_us) {
+    // Fusionnée à la dernière séquence qu'elle touche ou presque (kDimJoinUs) : le limiteur la prolonge à
+    // chaque image dangereuse.
+    if (!spans_.empty() && *danger_from <= spans_.back().until_us + kDimJoinUs) {
       spans_.back().from_us = std::min(spans_.back().from_us, *danger_from);
       spans_.back().until_us = std::max(spans_.back().until_us, danger_until);
     } else {
@@ -53,6 +54,8 @@ void FlashDimmer::reset() {
   frames_.clear();
   spans_.clear();
   out_.clear();
+  ceiling_.reset();
+  red_ceiling_.reset();
 }
 
 // --- Rendu ---
@@ -84,7 +87,11 @@ void FlashDimmer::settle(std::int64_t newest_us, bool all) {
 
 void FlashDimmer::render(const Frame& frame) {
   const double s = strength(frame.pts_us);
-  if (s <= 0.0) return;
+  if (s <= 0.0) {
+    ceiling_.reset();
+    red_ceiling_.reset();
+    return;
+  }
   const auto mean = [](const std::vector<float>& values) {
     double sum = 0.0;
     for (const float v : values) sum += v;
@@ -100,14 +107,16 @@ void FlashDimmer::render(const Frame& frame) {
     low = std::min(low, mean(other.cells.nits));
     if (red && other.cells.has_red()) red_low = std::min(red_low, mean(other.cells.red));
   }
-  // Une image dont le bas reste au-dessus de kFlashDarkNits ne flashe pas (flash_guard.h) : rien à baisser.
+  // Le plafond de la séquence ne fait que baisser : une image sombre le fixe, les suivantes ne le relèvent
+  // pas. Une image dont le bas reste au-dessus de kFlashDarkNits ne flashe pas (flash_guard.h) : rien à
+  // baisser.
+  if (low < kFlashDarkNits) ceiling_ = std::min(ceiling_.value_or(1e30), low + kDimMarginNits);
   const double l = mean(cells.nits);
-  const double allowed = low + kDimMarginNits;
-  double g = low < kFlashDarkNits && l > allowed ? allowed / l : 1.0;
-  if (red) {
+  double g = ceiling_ && l > *ceiling_ ? *ceiling_ / l : 1.0;
+  if (red && red_low < 1e29) {
+    red_ceiling_ = std::min(red_ceiling_.value_or(1e30), red_low + kDimMarginRed);
     const double r = mean(cells.red);
-    const double red_allowed = red_low + kDimMarginRed;
-    if (r > red_allowed) g = std::min(g, std::pow(red_allowed / r, 2.4));
+    if (r > *red_ceiling_) g = std::min(g, std::pow(*red_ceiling_ / r, 2.4));
   }
   g = std::max(g, static_cast<double>(kDimFloor));
   const auto shown = static_cast<float>(1.0 - (s * (1.0 - g)));
