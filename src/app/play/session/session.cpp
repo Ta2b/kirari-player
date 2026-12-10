@@ -622,7 +622,7 @@ std::expected<std::optional<PresentRecord>, Refusal> Session::tick(std::int64_t 
     note_queue_wait(timing->acquire_us, period);
     stats_.subtitle_gaps += static_cast<std::int64_t>(subtitles.gap);
     const std::int64_t previous = stats_.last_new_present_us;
-    stats_.presented(timing->render_us, timing->present_us, fresh);
+    stats_.presented(timing->render_us, timing->present_us, fresh, period);
     if (fresh && current_) pace(*current_, host_now + display_delay_us(period));
     record = PresentRecord{.seq = ++presented_seq_,
                            .host_us = timing->present_us,

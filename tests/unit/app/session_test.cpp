@@ -807,6 +807,24 @@ TEST_CASE("Fluidité : un dessin tenu à dessein compte ses instants, une image 
   CHECK(planned.shown_fps > 57.0);
 }
 
+TEST_CASE("Fluidité : l'image qui rattrape un à-coup ne pousse pas le compteur au-delà de l'écran",
+          "[app][session]") {
+  // Journal d'une lecture réelle (165 Hz) : 165, puis 20 pendant un à-coup, puis 240 i/s. L'image d'après
+  // l'à-coup, tenue à dessein, apporte en instants tenus tout le trou de pts.
+  constexpr std::int64_t kPeriod = 16'667;
+  FrameStats stats;
+  stats.presented(100, 1'000'000, true, kPeriod);
+  stats.paced(0, 0, kPeriod);
+  stats.presented(100, 1'500'000, true, kPeriod);
+  stats.paced(1'500'000, 0, kPeriod, true);  // 89 instants tenus d'un coup
+  for (std::int64_t at = 1'500'000 + kPeriod; at <= 2'020'000; at += kPeriod) {
+    stats.presented(100, at, true, kPeriod);
+    stats.paced(at, 0, kPeriod);
+  }
+  CHECK(stats.shown_fps > 0.0);
+  CHECK(stats.shown_fps <= 61.0);
+}
+
 // Une chaîne dont la cadence de sortie se règle pendant le test.
 struct OutputRate final : StatsSource {
   double fps = 24000.0 / 1001.0 * 2.5;  // 23,976 im/s ×5/2 : 59,94 im/s
