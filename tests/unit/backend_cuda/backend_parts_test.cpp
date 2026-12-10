@@ -170,13 +170,13 @@ TEST_CASE("Voies de calcul : deux voies à partir de 7,5 Gio de mémoire et 4,4 
   constexpr int lanes = static_cast<int>(gpu::kLanes);
   REQUIRE(lanes > 1);
   CHECK(CudaBackend::lane_count(8 * kGiB, 7 * kGiB) == lanes);
-  constexpr std::size_t kMiB = std::size_t{1} << 20;
-  CHECK(CudaBackend::lane_count(15 * kGiB / 2, 4506 * kMiB) == lanes);  // les deux bornes comprises
+  constexpr std::size_t kMebi = std::size_t{1} << 20;
+  CHECK(CudaBackend::lane_count(15 * kGiB / 2, 4506 * kMebi) == lanes);  // les deux bornes comprises
   // Journal d'une lecture réelle : 4557 Mio libres sur une 12 Go, un navigateur tenant 4,4 Go.
-  CHECK(CudaBackend::lane_count(12 * kGiB, 4557 * kMiB) == lanes);
+  CHECK(CudaBackend::lane_count(12 * kGiB, 4557 * kMebi) == lanes);
   CHECK(CudaBackend::lane_count(15 * kGiB / 2 - 1, 7 * kGiB) == 1);  // une 6 Go, ou une 8 Go qui ment
   CHECK(CudaBackend::lane_count(6 * kGiB, 6 * kGiB) == 1);
-  CHECK(CudaBackend::lane_count(16 * kGiB, 4506 * kMiB - 1) == 1);  // un jeu tient déjà la carte
+  CHECK(CudaBackend::lane_count(16 * kGiB, 4506 * kMebi - 1) == 1);  // un jeu tient déjà la carte
   CHECK(CudaBackend::lane_count(0, 0) == 1);
 }
 

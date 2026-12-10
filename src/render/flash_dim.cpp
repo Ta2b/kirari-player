@@ -45,7 +45,8 @@ std::uint64_t hash_of(int w, int h, std::span<const float> gains) {
 }  // namespace
 
 const pl_hook* FlashDimHook::hook_for(int w, int h, std::span<const float> gains) {
-  if (w <= 0 || h <= 0 || w * h > kFlashDimMaxCells || gains.size() != static_cast<std::size_t>(w * h))
+  if (w <= 0 || h <= 0 || w * h > kFlashDimMaxCells ||
+      gains.size() != static_cast<std::size_t>(w) * static_cast<std::size_t>(h))
     return nullptr;
   if (std::ranges::none_of(gains, [](float g) { return g < 0.999F; })) return nullptr;
   w_ = w;
