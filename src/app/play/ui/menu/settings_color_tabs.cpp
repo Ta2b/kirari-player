@@ -204,10 +204,10 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     panel::live_preview();
     panel::reset_on_right_click(d.white_level, defaults.white_level);
     panel::tip(i18n::tr("Surface white"),
-               i18n::tr("How bright whites and skin are, in % of the display peak. 70 % is vivid and leaves "
-                        "the top for lights. Higher uses that room too, and the brightest highlights clip at "
-                        "the peak. Lower makes the picture calmer, and spares OLED panels that dim large "
-                        "bright areas. Recommended: 70 %."),
+               i18n::tr("How bright whites and skin are, in % of the display peak. 40 % keeps colours dense "
+                        "and leaves the top for lights. Higher is brighter but paler, and the brightest "
+                        "highlights clip at the peak. Lower makes the picture calmer, and spares OLED panels "
+                        "that dim large bright areas. Recommended: 40 %."),
                panel::Apply::Live, source_hdr);
     panel::slider_ends(i18n::tr("Calm"), i18n::tr("Bright"));
     ImGui::EndDisabled();

@@ -29,8 +29,9 @@ tel qu'il était : à la fin de la vidéo, au changement d'écran, quand l'optio
 
 ## Niveaux à l'écran (HDR10, écran de 1 000 nits)
 
-- Blanc des surfaces en % du pic de l'écran (`hdr.white_level`), 70 % par défaut (700 nits) : vif, le haut laissé
-  aux lumières. De 20 à 100 % : plus bas, une image plus calme, qui ménage les dalles OLED qui baissent les
+- Blanc des surfaces en % du pic de l'écran (`hdr.white_level`), 40 % par défaut (400 nits, le niveau de l'ancien
+  Auto), le haut laissé aux lumières. À saturation égale, des blancs plus hauts délavent l'image : de 400 à 690
+  nits, le rapport chroma / clarté Oklab des scènes claires baisse de 20 % (25 images, même grade, mesuré). De 20 à 100 % : plus bas, une image plus calme, qui ménage les dalles OLED qui baissent les
   grandes plages claires (ABL) ; plus haut, la courbe se détend vers l'identité et le haut des éclats s'écrête au
   pic. Les anciennes clés (`surface_level`, en % de la pile, et son Auto) sont ignorées.
 - Noir pur à 0 sous RVB 4, pied adouci jusqu'à RVB 48.

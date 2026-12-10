@@ -660,14 +660,14 @@ TEST_CASE("play.toml : le look en une table et le grade avant le warp, sans clé
 }
 
 TEST_CASE("play.toml : blanc des surfaces en % du pic, anciennes clés ignorées, borné", "[app][settings]") {
-  CHECK(kirari::app::play::PlaySettings{}.white_level == 70);
+  CHECK(kirari::app::play::PlaySettings{}.white_level == 40);
   // Les anciennes clés (surface_level en % de la pile, Auto compris ; surface_white) : ignorées, le défaut.
   for (const char* before :
        {"[grade]\nsurface_white = 70\n", "version = 2\n[hdr]\nsurface_white = 60\n",
         "version = 2\n[hdr]\nsurface_level = 0\n", "version = 2\n[hdr]\nsurface_level = 40\n"}) {
     const auto read = kirari::app::play::parse_settings(before);
     REQUIRE(read.has_value());
-    CHECK(read->white_level == 70);
+    CHECK(read->white_level == 40);
     CHECK(kirari::app::play::validate(*read).has_value());
   }
   const auto higher = kirari::app::play::parse_settings("version = 2\n[hdr]\nwhite_level = 90\n");
