@@ -39,7 +39,8 @@ Les règles sont celles du testeur IRIS d'Electronic Arts (UIT-R BT.1702, tests 
   temps de conclure une séquence longue) ; l'atténuation commence 150 ms avant la première transition
   dangereuse, tient la séquence, puis remonte en 500 ms. Deux séquences à moins de 2 s n'en font qu'une, et
   le plafond de lumière d'une séquence ne fait que baisser : la rc.30 rendait la lumière entre deux rafales
-  puis la recoupait (Re:Zero S4E18 à 17:54).
+  puis la recoupait (Re:Zero S4E18 à 17:54). Le cache des plans porte la version de l'analyse
+  (`kShotAnalysis`) : elle monte à chaque changement du limiteur, sinon une vidéo déjà vue garde ses anciens gains.
 - À l'écran (`render/flash_dim.h`) : un hook libplacebo sur RGB, avant Anime4K, la netteté et le grade, en
   lumière linéaire (une grille d'une case ; le hook en sait lire plusieurs). Le grade étire les hautes lumières : baisser la source
   baisse au moins autant l'éclat montré.
