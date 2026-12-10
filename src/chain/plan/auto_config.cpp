@@ -11,6 +11,7 @@
 #include "chain/plan/anime4k_choice.h"
 #include "chain/plan/interp_retired.h"
 #include "chain/plan/model_choice.h"
+#include "core/auto_limits.h"
 
 namespace kirari::app::play {
 namespace {
@@ -156,9 +157,11 @@ int height_for_rate(int height, double fps, std::span<const int> heights) {
 }
 
 // Le multiplicateur que la fréquence demande, arrondi avec 1 % de tolérance (P3.14) : 59,94 Hz sur une source
-// à 30 i/s vaut ×2, pas ×1.
+// à 30 i/s vaut ×2, pas ×1. Borné à ×10 (core::kAutoMaxStep, la borne de validate) : en Auto, il n'est qu'un
+// interrupteur (top_factor prend auto_ceiling), mais ×11 et plus, dès un écran de 264 Hz (280, 360, 500 Hz)
+// ou pour une source à 15 i/s et moins, faisaient refuser les réglages à l'ouverture et quitter le lecteur.
 int wanted_factor(double display_hz, double fps) {
-  return static_cast<int>(std::floor((display_hz / fps) + 0.01));
+  return std::min(static_cast<int>(std::floor((display_hz / fps) + 0.01)), core::kAutoMaxStep);
 }
 
 // --- Auto calibré ---
