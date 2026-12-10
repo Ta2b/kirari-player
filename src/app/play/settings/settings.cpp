@@ -360,9 +360,11 @@ std::expected<void, Refusal> check_color_settings(const PlaySettings& s) {
       !steps)
     return std::unexpected(steps.error());
   constexpr core::Range<int> kLookSlider{-100, 100};
-  for (const auto& [field, value, range] : {std::tuple{"colors.lut_contrast", s.look_contrast, kLookSlider},
-                                            {"colors.lut_highlights", s.look_highlight, kLookSlider},
-                                            {"hdr.white_level", s.white_level, kWhiteLevel}}) {
+  for (const auto& [field, value, range] :
+       {std::tuple{"colors.lut_contrast", s.look_contrast, kLookSlider},
+        {"colors.lut_highlights", s.look_highlight, kLookSlider},
+        {"hdr.white_level", s.white_level, kWhiteLevel},
+        {"colors.wide_colors", s.grade_values.anime_gamut, render::grade_limits::kAnimeGamut}}) {
     if (auto in = check(field, value, range); !in) return std::unexpected(in.error());
   }
   for (const auto& [field, value] : {std::pair{"colors.contrast", s.grade_values.anime_contrast},

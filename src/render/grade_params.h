@@ -31,6 +31,7 @@ inline constexpr core::Range<double> kPeakNits{100.0, 10000.0};
 inline constexpr core::Range<double> kBlackSteps{0.5, 8.0};
 // Saturation et contraste de la méthode anime, en % : le menu, play.toml et le grade lisent la même plage.
 inline constexpr core::Range<int> kAnimePercent{0, 200};
+inline constexpr core::Range<int> kAnimeGamut{0, 100};
 // Pic du grade quand l'écran ne le dit pas.
 inline constexpr double kDefaultPeakNits = 1000.0;
 // Le blanc d'une source SDR sur la route native : 203 nits (BT.2408).
@@ -69,6 +70,9 @@ struct GradeSettings {
   // la main ne l'est pas (settings_to_save).
   int anime_contrast = 100;
   int anime_saturation = 100;
+  // Couleurs étendues (expansion de gamut anime, BT.709 vers P3, sortie HDR), en % ; 0 : les couleurs de la
+  // source. Écrit dans play.toml par le menu, comme le peps.
+  int anime_gamut = 0;
   double black_lo = 0.0;    // nits : vrai noir OLED sous ce seuil
   double black_hi = 0.0;    // nits : fin du pied ; <= black_lo, la passe est sautée
   bool true_black = false;  // vrai noir : passe black_lo / black_hi (OLED, ou forcé)
@@ -137,6 +141,7 @@ struct GradeParams {
   double an_lift = kAnimeLift;
   double an_punch = 0.0;   // --anime-contrast : contraste en plus (0 : aucun)
   double an_chroma = 1.0;  // --anime-saturation : facteur de saturation (1 : identité)
+  double an_gamut = 0.0;   // expansion de gamut anime, BT.709 vers P3 (0 : aucune ; anime-hdr-black.hook)
   friend bool operator==(const GradeParams&, const GradeParams&) = default;
 };
 

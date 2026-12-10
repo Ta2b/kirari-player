@@ -140,6 +140,14 @@ constexpr std::array kMenuTexts{
     Entry{"Color intensity. Recommended: 100 %.", "L'intensité des couleurs. Recommandé : 100 %."},
     Entry{"Gap between dark and bright areas. Recommended: 100 %.",
           "L'écart entre les zones sombres et claires. Recommandé : 100 %."},
+    Entry{"HDR only. Pushes already vivid colours towards the purer greens, reds and blues that HDR screens "
+          "show (P3), leaving greys, pale tones and skin alone. Brightness does not change. 0 % keeps the "
+          "colours of the source.",
+          "HDR seulement. Pousse les couleurs déjà vives vers les verts, rouges et bleus plus purs que les "
+          "écrans "
+          "HDR affichent (P3), sans toucher aux gris, aux tons pâles ni à la peau. La luminosité ne change "
+          "pas. "
+          "0 % garde les couleurs de la source."},
     Entry{"Makes dark scenes deeper and richer, less so in episodes that are dark throughout. Lower it if "
           "shadows lose detail. Recommended: 0.50.",
           "Rend les scènes sombres plus profondes et plus riches, moins dans les épisodes sombres de bout en "
