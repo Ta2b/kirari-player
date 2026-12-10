@@ -58,7 +58,7 @@ TEST_CASE("Fraction de la barre et temps se répondent, bornés", "[app][control
   CHECK(time_at(0.5, 0) == 0);
 }
 
-// Essai du 10 décembre 2026 : au passage à l'épisode suivant, la carte qui s'efface calculait durée − kNoPts
+// Lecteur réel sous UBSan : au passage à l'épisode suivant, la carte qui s'efface calculait durée − kNoPts
 // (UBSan : « signed integer overflow: 2652000 - -9223372036854775808 »).
 TEST_CASE("Le temps restant est inconnu tant que la position l'est, jamais négatif", "[app][controls]") {
   CHECK(remaining_us(30 * kS, 120 * kS) == 90 * kS);

@@ -2,7 +2,7 @@ Rendu de libass sur plusieurs fils (ass_set_render_thread_count), pris du fork t
 (commits 8354eaf 7180665 218cf48 4a32722 3b4f4b9 4e6e7d1 a26dc9a bc2e43e, licence ISC comme libass),
 appliqué sur libass 0.17.5. Les modes de rendu différé pour GPU du fork, inutilisés par le lecteur, n'y sont pas.
 En plus du fork : ass_font_get_index lit n_faces sous le verrou des polices, qu'add_face incrémente pendant que
-d'autres fils rendent (course vue sous TSan le 10 décembre 2026, sous-titres à polices de repli).
+d'autres fils rendent (course vue sous TSan, sous-titres à polices de repli).
 Régénérer : voir ports/libass/portfile.cmake.
 
 diff --git a/configure.ac b/configure.ac

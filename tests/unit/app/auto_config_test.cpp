@@ -209,7 +209,7 @@ TEST_CASE("le multiplicateur suit l'écran, une source rapide n'est pas interpol
   CHECK(applied(Preset::Auto, Tier::Quality, 2160, 59.94, fps30).rife_factor == 2);
 }
 
-// Essai du 10 décembre 2026 (lecteur réel sous Xvfb, 60 Hz) : une source à 5 i/s demandait ×12, validate()
+// Lecteur réel sous Xvfb (60 Hz) : une source à 5 i/s demandait ×12, validate()
 // refusait les réglages et le lecteur quittait. Même chose dès 264 Hz (un écran de 280, 360 ou 500 Hz) pour
 // 23,976 i/s, ou à 165 Hz pour une source à 15 i/s et moins.
 TEST_CASE("le multiplicateur de l'Auto ne dépasse jamais ×10, quels que soient l'écran et la source",
