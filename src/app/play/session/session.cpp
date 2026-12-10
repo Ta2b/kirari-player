@@ -228,6 +228,7 @@ void Session::seek_to(std::int64_t target_us, bool exact) {
   subtitle_waiting_.reset();
   subtitle_pts_.reset();
   held_subtitle_pts_.reset();
+  subtitle_changes_.clear();
   prerolling_ = true;
   preroll_since_us_.reset();
   stream_ended_ = false;
@@ -261,6 +262,7 @@ void Session::on_subtitles(subs::SubtitleFrame&& frame) {
   if (!config_.subtitles) return;  // désactivés depuis la demande
   previous_line_us_ = frame.previous_line_us;
   next_line_us_ = frame.next_line_us;
+  note_subtitle_change(frame.next_change_us);
   subtitles_.push(std::move(frame), current_ ? current_->pts_us : kNoPts);
 }
 
@@ -489,10 +491,18 @@ bool Session::same_look(const SubtitleLook& shown, const subs::SubtitleFrame* fr
   return shown.generation == frame->atlas->generation && std::ranges::equal(shown.rects, frame->rects);
 }
 
-Session::SubtitleTick Session::subtitles_now() {
+std::int64_t Session::subtitle_time(std::int64_t host_now) const {
+  const std::int64_t shown = held_subtitle_pts_.value_or(current_->pts_us);
+  const ClockSnapshot now = clock_.snapshot();
+  if (paused_ || prerolling_ || !now.valid || now.epoch != epoch_ || now.rate <= 0.0 || shown == kNoPts)
+    return shown;
+  return std::max(shown, now.media_at(host_now + appear_delay_us(display_period())));
+}
+
+Session::SubtitleTick Session::subtitles_now(std::int64_t host_now) {
   SubtitleTick tick;
   if (current_) {
-    tick.frame = subtitles_.for_pts(held_subtitle_pts_.value_or(current_->pts_us));
+    tick.frame = subtitles_.for_pts(subtitle_time(host_now));
     tick.gap = tick.frame == nullptr && subtitles_.size() > 0;
   }
   tick.changed = !same_look(shown_subtitles_, tick.frame);
@@ -504,6 +514,7 @@ Session::SubtitleTick Session::subtitles_now() {
 void Session::follow_subtitles(std::int64_t host_now, const UiFrame& ui) {
   place_subtitles(ui);
   if (fresh_) held_subtitle_pts_.reset();
+  if (config_.subtitles && current_) request_changes(clock_.snapshot(), host_now);
   if (!config_.subtitles || !current_ || !subtitle_pts_ || config_.extra == nullptr) return;
   const std::int64_t period = config_.extra->source_period_us();
   if (period <= 0) return;
@@ -521,6 +532,29 @@ void Session::follow_subtitles(std::int64_t host_now, const UiFrame& ui) {
     if (subtitle_pts_ != next.pts_us) break;  // refusée : on réessaie au tour suivant
     held_subtitle_pts_ = std::max(shown.pts_us, std::min(media, next.pts_us));
     ++asked;
+  }
+}
+
+void Session::note_subtitle_change(std::optional<std::int64_t> change_us) {
+  if (!change_us || std::ranges::contains(subtitle_changes_, *change_us)) return;
+  subtitle_changes_.insert(std::ranges::upper_bound(subtitle_changes_, *change_us), *change_us);
+  if (subtitle_changes_.size() > kMaxSubtitleChanges) subtitle_changes_.pop_back();  // la plus lointaine
+}
+
+// Une réplique qui commence entre deux images (ou pendant une image tenue, ou une lecture qui peine) paraît
+// à son instant : la réponse de cet instant attend dans la file, et subtitle_time la prend quand l'horloge
+// l'atteint. La demande garde la grille des sources (subtitle_pts_) là où elle en était.
+void Session::request_changes(const ClockSnapshot& now, std::int64_t host_now) {
+  if (!now.valid || now.epoch != epoch_ || paused_ || prerolling_) return;
+  const std::int64_t horizon = now.media_at(host_now) + kSubtitleChangeLeadUs;
+  while (!subtitle_changes_.empty() && subtitle_changes_.front() <= horizon &&
+         subtitle_requests_ < kMaxSubtitleRequests) {
+    RingFrame at = *current_;
+    at.pts_us = subtitle_changes_.front();
+    subtitle_changes_.erase(subtitle_changes_.begin());
+    const std::optional<std::int64_t> grid = subtitle_pts_;
+    request_subtitles(at);
+    if (grid) subtitle_pts_ = std::max(*grid, at.pts_us);
   }
 }
 
@@ -546,7 +580,7 @@ std::expected<std::optional<PresentRecord>, Refusal> Session::tick(std::int64_t 
   follow_subtitles(host_now, ui);
   const bool fresh = fresh_;
   bool osd_changed = refresh_osd(host_now);  // overlay_due peut le lever
-  const SubtitleTick subtitles = subtitles_now();
+  const SubtitleTick subtitles = subtitles_now(host_now);
   const bool look_changed = subtitles.changed;
   const OutputSize size = screen_.size();
   // Présentation à la demande : rien n'a changé, l'écran garde l'image (et en VRR, il suit le

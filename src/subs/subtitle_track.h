@@ -72,6 +72,9 @@ class SubtitleTrack {
   // Le décalage, en µs, de now_us au début de la réplique movement crans plus loin (−1 : celle d'avant,
   // +1 : la suivante) ; rien s'il n'y en a pas (ass_step_sub).
   std::optional<std::int64_t> step_us(std::int64_t now_us, int movement) const;
+  // Le décalage, en µs, de now_us au prochain début ou à la prochaine fin d'une réplique : l'instant où ce
+  // que montre la piste change, au-delà des animations d'une réplique ; rien s'il n'y en a plus.
+  std::optional<std::int64_t> change_us(std::int64_t now_us) const;
   // Les répliques de la piste, début et fin en µs, dans l'ordre du script (le calage sur l'audio).
   struct EventSpan {
     std::int64_t start_us = 0;

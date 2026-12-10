@@ -51,6 +51,10 @@ inline constexpr std::int64_t kCadenceSlackUs = 500;
 // les changements de sous-titres de l'image à l'écran et de celles en avance (SubtitleQueue fond les
 // réponses identiques) : le ring peut être plus profond qu'elles.
 inline constexpr std::size_t kMaxSubtitleRequests = 3;
+// Les sous-titres suivent l'horloge, pas l'image : un changement de la piste se demande à son instant exact,
+// assez tôt pour que libass l'ait rendu (une réplique neuve en 4K, avec ses glyphes à tracer).
+inline constexpr std::int64_t kSubtitleChangeLeadUs = 250'000;
+inline constexpr std::size_t kMaxSubtitleChanges = 8;
 inline constexpr std::size_t kMaxKeptSubtitles = subs::kMaxAtlasesInFlight - kMaxSubtitleRequests - 1;
 
 // Mesures que la session ne tient pas elle-même (compteurs de RIFE, mémoire vidéo), lues à
@@ -384,6 +388,14 @@ class Session {
   std::optional<std::int64_t> subtitle_pts_;
   std::optional<std::int64_t>
       held_subtitle_pts_;  // le pts à lire pendant une tenue ; vide : celui de l'image
+  // Les changements de la piste annoncés par les réponses (SubtitleFrame::next_change_us), pas encore
+  // demandés : chacun l'est à son instant exact, kSubtitleChangeLeadUs avant que l'horloge l'atteigne.
+  std::vector<std::int64_t> subtitle_changes_;
+  void note_subtitle_change(std::optional<std::int64_t> change_us);
+  void request_changes(const ClockSnapshot& now, std::int64_t host_now);
+  // L'instant des sous-titres de la présentation de ce tour : celui de l'horloge quand elle paraîtra, jamais
+  // avant l'image montrée ; en pause ou sans horloge, celui de l'image.
+  std::int64_t subtitle_time(std::int64_t host_now) const;
   void follow_subtitles(std::int64_t host_now, const UiFrame& ui);
   // La place des sous-titres (session_subtitles.cpp) : la cible d'une demande, et l'image à l'écran qui
   // redemande les siens quand la taille de sortie change (A24-20, en pause aussi) ou quand la barre du
@@ -417,7 +429,7 @@ class Session {
     bool gap = false;
     bool changed = false;
   };
-  SubtitleTick subtitles_now();
+  SubtitleTick subtitles_now(std::int64_t host_now);
   SubtitleLook shown_subtitles_;
   OutputSize shown_size_;         // taille de sortie de la dernière présentation
   std::int64_t shown_at_us_ = 0;  // instant hôte de la dernière présentation

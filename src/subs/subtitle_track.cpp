@@ -220,6 +220,21 @@ std::optional<std::int64_t> SubtitleTrack::step_us(std::int64_t now_us, int move
   return std::int64_t{shift_ms} * 1000 - now_us % 1000;
 }
 
+std::optional<std::int64_t> SubtitleTrack::change_us(std::int64_t now_us) const {
+  // libass compte en ms et montre une réplique sur [Start, Start + Duration) : le changement suivant est le
+  // premier de ces bords après la milliseconde de now_us.
+  const long long now_ms = now_us / 1000;
+  std::optional<long long> next_ms;
+  for (int i = 0; i < track_->n_events; ++i) {
+    const ASS_Event& event = track_->events[i];
+    for (const long long edge : {event.Start, event.Start + event.Duration}) {
+      if (edge > now_ms && (!next_ms || edge < *next_ms)) next_ms = edge;
+    }
+  }
+  if (!next_ms) return std::nullopt;
+  return std::int64_t{*next_ms} * 1000 - now_us;
+}
+
 std::vector<SubtitleTrack::EventSpan> SubtitleTrack::event_spans() const {
   std::vector<EventSpan> out;
   out.reserve(static_cast<std::size_t>(track_->n_events));
