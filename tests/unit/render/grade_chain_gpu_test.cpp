@@ -1,5 +1,5 @@
 // La chaîne complète du grade HDR sur le GPU (audit A41-11) : la passe anime, la pile de LUT livrée et la
-// dernière passe. Les niveaux écrits ici sont ceux de docs/hdr-anime.md : le blanc et les éclats d'avant la
+// dernière passe. Les niveaux écrits ici sont ceux de docs/hdr-anime.md : le blanc d'avant la
 // 0.11 (décision du 11/11/2026), les noirs de la décision 17 du 09/11/2026.
 #include <algorithm>
 #include <array>
@@ -19,8 +19,8 @@ using namespace gpu_test;
 
 namespace {
 
-// Un halo clair de 48 colonnes (195 nits par défaut) sur un fond sombre (3 nits) : un émetteur pour la passe
-// anime.
+// Un aplat clair de 48 colonnes (195 nits par défaut) sur un fond sombre (3 nits) : ce que l'ancienne passe
+// anime prenait pour un émetteur.
 std::vector<std::uint16_t> halo(double lit = 195.0) {
   std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4);
   for (std::size_t y = 0; y < static_cast<std::size_t>(kSide); ++y) {
@@ -38,8 +38,8 @@ std::vector<std::uint16_t> halo(double lit = 195.0) {
 }  // namespace
 
 // La mesure du chantier C06, avant et après : `kirari_render_tests "[.mesure]"` écrit la courbe neutre de la
-// chaîne et le niveau d'un émetteur, à lire en nits affichés.
-TEST_CASE("mesure : courbe neutre de la chaîne HDR et niveau d'un émetteur", "[.mesure][gpu]") {
+// chaîne, à lire en nits affichés.
+TEST_CASE("mesure : courbe neutre de la chaîne HDR", "[.mesure][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -52,16 +52,6 @@ TEST_CASE("mesure : courbe neutre de la chaîne HDR et niveau d'un émetteur", "
                               192.0, 224.0, 255.0})
       std::printf("  %8.0f | %14.3f | %9.3f\n", code, sdr_code_nits(code),
                   chain_level(gpu, sdr_code_nits(code), params));
-    for (const double spec : {1.0, 2.0, 0.5}) {
-      GradeParams p = params;
-      p.an_spec = spec;
-      for (const double apl : {20.0, 160.0}) {  // scène sombre, scène très claire
-        p.fs_apl = apl;
-        const auto line = graded(gpu, halo(), p);
-        std::printf("  émetteur blanc, Éclats %3.0f %%, scène à %3.0f nits : %7.1f nits\n", 100.0 * spec, apl,
-                    line[128]);
-      }
-    }
   }
 }
 
@@ -71,31 +61,6 @@ namespace kirari::render {
 
 using namespace gpu_test;
 using Catch::Approx;
-
-// B41-01 : le réglage « Blanc des surfaces » promet que les éclats montent toujours jusqu'au pic. Avant la
-// correction, sous lavapipe : 674 nits à 70 % et 485 à 50 %, contre 860 à 100 % (écran de 1 000 nits).
-TEST_CASE("chaîne HDR : baisser le blanc des surfaces garde les éclats", "[render][gpu][chain]") {
-  Gpu gpu;
-  require_device(gpu);
-  REQUIRE(gpu.grade);
-  const Pile stack;
-  constexpr double kScreen = 1000.0;
-  set_player_output(gpu, stack, kScreen);
-  GradeParams params = player_params(kScreen);
-  params.fs_apl = 20.0;
-  const double full = graded(gpu, halo(), params)[128];
-  const double surface = graded(gpu, halo(), params)[20];
-  for (const double share : {0.9, 0.7, 0.5}) {
-    GradeParams p = params;
-    p.surface_white = share;
-    const auto line = graded(gpu, halo(), p);
-    INFO("blanc des surfaces " << share << " : émetteur " << line[128] << " nits (à 100 % : " << full
-                               << "), fond " << line[20] << " (" << surface << ")");
-    CHECK(line[128] >= 0.97 * full);
-    CHECK(line[20] <= surface);  // le fond, une surface, baisse ou reste
-  }
-  gpu.grade->set_kwin_match(std::nullopt);
-}
 
 TEST_CASE("chaîne HDR : blanc des surfaces vers 70 % du pic, gris moyen inchangé", "[render][gpu][chain]") {
   Gpu gpu;
@@ -203,74 +168,6 @@ TEST_CASE("chaîne HDR : le shader et son double en C++ rendent la même courbe 
   gpu.grade->set_kwin_match(std::nullopt);
 }
 
-TEST_CASE(
-    "chaîne HDR : les éclats se posent après la pile, au même niveau dans toute scène, et le curseur agit",
-    "[render][gpu][chain]") {
-  Gpu gpu;
-  require_device(gpu);
-  REQUIRE(gpu.grade);
-  const Pile stack;
-  constexpr double kScreen = 1000.0;
-  set_player_output(gpu, stack, kScreen);
-  GradeParams params = player_params(kScreen);
-  // La surface du halo seule (195 nits partout) : sa référence à l'écran.
-  const double surface = chain_level(gpu, 195.0, params);
-  const auto emitter = [&](double spec, double apl) {
-    GradeParams p = params;
-    p.an_spec = spec;
-    p.fs_apl = apl;
-    return graded(gpu, halo(), p)[128];
-  };
-  const double dark = emitter(1.0, 20.0);
-  const double bright = emitter(1.0, 160.0);
-  const double more = emitter(2.0, 20.0);
-  const double less = emitter(0.5, 20.0);
-  INFO("surface " << surface << ", émetteur " << dark << ", scène claire " << bright << ", Éclats 200 % "
-                  << more << ", 50 % " << less);
-  // Avant la pile, l'émetteur sortait vers 800 nits ; après elle, son écart sur les surfaces reste entier.
-  CHECK(dark > 1.2 * surface);
-  CHECK(dark > 820.0);
-  CHECK(dark <= kScreen);
-  // Pas de limiteur de scène : la dalle limite elle-même une scène claire.
-  CHECK(bright == Approx(dark).epsilon(0.01));
-  CHECK(more > 1.08 * dark);
-  CHECK(more <= kScreen);
-  CHECK(less < 0.9 * dark);
-  CHECK(less >= 0.95 * surface);
-  // Le fond sombre du halo ne monte pas avec lui.
-  GradeParams p = params;
-  p.fs_apl = 20.0;
-  CHECK(graded(gpu, halo(), p)[16] < 4.0);
-  gpu.grade->set_kwin_match(std::nullopt);
-}
-
-TEST_CASE("chaîne HDR : l'écart des éclats sur les surfaces ne dépend pas des curseurs de la pile",
-          "[render][gpu][chain]") {
-  Gpu gpu;
-  require_device(gpu);
-  REQUIRE(gpu.grade);
-  constexpr double kScreen = 1000.0;
-  const GradeParams base = player_params(kScreen);
-  // Le halo à Éclats 50 % : sous le genou de l'épaule, son gain reste presque entier.
-  const auto ratio = [&](int contrast) {
-    const Pile stack(contrast, 0);
-    set_player_output(gpu, stack, kScreen);
-    GradeParams p = base;
-    std::ranges::copy(stack.mixes, p.look_mixes.begin());
-    p.fs_apl = 20.0;
-    p.an_spec = 0.5;
-    const double surface = chain_level(gpu, 195.0, p);
-    const double lit = graded(gpu, halo(), p)[128];
-    return lit / surface;
-  };
-  const double low = ratio(-100);
-  const double high = ratio(100);
-  INFO("écart à contraste -100 : " << low << ", à 100 : " << high);
-  CHECK(low > 1.03);
-  CHECK(high == Approx(low).epsilon(0.05));
-  gpu.grade->set_kwin_match(std::nullopt);
-}
-
 TEST_CASE("chaîne HDR : vrai noir sous RVB 4, nuits gardées au-dessus (décision 17)",
           "[render][gpu][chain]") {
   Gpu gpu;
@@ -311,10 +208,10 @@ TEST_CASE("chaîne HDR : sans pile, la dernière passe ne compresse plus l'image
   // Le blanc sortait à 119 nits : il reste au relèvement des surfaces (233 nits).
   CHECK(chain_level(gpu, 203.0, params) == Approx(203.0 * kAnimeLift).epsilon(0.03));
   CHECK(chain_level(gpu, 40.0, params) == Approx(40.0 * kAnimeLift).epsilon(0.03));
-  // La passe coupée : les émetteurs montent dans la passe anime.
+  // La passe coupée : un aplat clair isolé reste une surface, au relèvement fixe (aucun émetteur).
   gpu.grade->set_kwin_match(std::nullopt);
   CHECK_FALSE(gpu.grade->output());
-  CHECK(graded(gpu, halo(), params)[128] > 1.3 * 195.0 * kAnimeLift);
+  CHECK(graded(gpu, halo(), params)[128] == Approx(195.0 * kAnimeLift).epsilon(0.03));
 }
 
 TEST_CASE("chaîne HDR : un écran hors bornes est borné une fois, shader et dernière passe ensemble",

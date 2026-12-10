@@ -297,7 +297,6 @@ std::vector<Entry> make_schema() {
       value("colors", "grade", A::Live, field(&P::grade)),
       value("colors", "saturation", A::Live, field(&P::grade_values, &G::anime_saturation)),
       value("colors", "contrast", A::Live, field(&P::grade_values, &G::anime_contrast)),
-      value("colors", "highlights", A::Live, field(&P::grade_values, &G::anime_highlights)),
       value("colors", "deep_blacks", A::Live, field(&P::grade_values, &G::shadows), 2),
       value("colors", "lut_contrast", A::Live, field(&P::look_contrast)),
       value("colors", "lut_highlights", A::Live, field(&P::look_highlight)),
@@ -332,8 +331,6 @@ std::vector<Entry> make_schema() {
       value("hdr", "peak", A::Live, field(&C::true_hdr_peak)),
       value("hdr", "surface_level", A::Live, field(&P::surface_white)),
       value("hdr", "limit_rapid_flashes", A::Live, field(&P::flash_guard)),
-      value("hdr", "local_glows", A::Reload, field(&C::experimental, &X::effect_glow)),
-      value("hdr", "skin_from_faces", A::Reload, field(&P::face_skin)),
       // Audio
       value("audio", "device", A::Reload, field(&P::audio_device)),
       value("audio", "night", A::Reload, field(&P::audio_night)),

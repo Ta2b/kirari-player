@@ -33,7 +33,7 @@ jobs:
         run: python -I tools/common/test_outils.py
       - name: Tests des tables pré-réglées Vulkan
         run: python -I tools/vk/test_presets_from_cache.py
-      - name: Auto-tests des outils (bancs, grade, émetteurs, portes HDR)
+      - name: Auto-tests des outils (bancs, grade, portes HDR)
         # C46-16 : seul petits_gpu tournait (rules.yml) ; les autres auto-tests ne tournaient nulle part.
         run: |
           python -I tools/bench/banc_resume.py --selftest
@@ -42,9 +42,6 @@ jobs:
           python -I tools/bench/parite.py --selftest
           python -I tools/grade/patterns.py --selftest
           python -I tools/grade/check_hdr.py --self-test
-          python -I tools/grade/emitters/labels.py --self-test
-          python -I tools/grade/emitters/train.py --self-test
-          python -I tools/grade/emitters/dataset.py --self-test
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/kirari-release-models

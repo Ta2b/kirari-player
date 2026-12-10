@@ -47,25 +47,14 @@ void apply_scene_light(const GradeSettings& s, GradeParams& p) {
 void apply_anime(const GradeSettings& s, GradeParams& p) {
   p.an_punch = std::clamp((s.anime_contrast - 100) / 100.0, -1.0, 2.0);
   p.an_chroma = std::clamp(s.anime_saturation / 100.0, 0.0, 2.0);
-  p.an_spec = std::clamp(s.anime_highlights / 100.0, 0.0, 2.0);
-  const SkinTones& t = s.skin_tones;
-  p.skin_n = std::clamp(t.count, 0, 3);
-  p.skin_h0 = t.hue[0];
-  p.skin_h1 = t.hue[1];
-  p.skin_h2 = t.hue[2];
-  p.skin_s0 = t.sat[0];
-  p.skin_s1 = t.sat[1];
-  p.skin_s2 = t.sat[2];
 }
 
 }  // namespace
 
 std::expected<void, Refusal> check_grade_settings(const GradeSettings& s) {
   using namespace grade_limits;
-  for (const auto& result :
-       {check("shadows", s.shadows, kShadows), check("highlights_rtx", s.highlights_rtx, kHighlights),
-        check("black_lo", s.black_lo, kBlackNits), check("black_hi", s.black_hi, kBlackNits),
-        check("area_rtx", s.area_rtx, kAreaRtx)}) {
+  for (const auto& result : {check("shadows", s.shadows, kShadows), check("black_lo", s.black_lo, kBlackNits),
+                             check("black_hi", s.black_hi, kBlackNits)}) {
     if (!result) return result;
   }
   return {};
@@ -77,7 +66,7 @@ std::expected<GradeDecision, Refusal> decide_grade(const GradeSettings& s, const
     return std::unexpected(ok.error());
 
   const double peak = context.peak_nits;
-  // Le blanc papier (203 nits) reste sous le pic, pour laisser de la marge aux éclats.
+  // Le blanc papier (203 nits) reste sous le pic.
   const double paper = std::floor(std::min(grade_limits::kSdrWhiteNits, 0.75 * peak) + 0.5);
   // La route native (le défaut) ; ou le mode SDR sur une sortie HDR10 : l'image SDR est gradée dans le
   // conteneur PQ au blanc papier (éclats limités), au lieu de rester sans grade.
@@ -93,27 +82,12 @@ std::expected<GradeDecision, Refusal> decide_grade(const GradeSettings& s, const
   p.shadows = shadows_effect(s.shadows);
   p.shadow_knee = shadow_knee_for(s.shadows, paper);
   p.sdr_white = grade_limits::kSdrWhiteNits;
-  // La route native place le blanc de la source à 203 nits et les aplats à la moitié du pic ; le mode SDR
-  // sur une sortie HDR10 garde le blanc papier.
-  double area = 1.0;
-  if (native) p.adapt = 1.0;
-  if (!native) {
-    // Le SDR s'arrête au blanc papier : un blanc isolé peut atteindre le pic, un grand aplat blanc
-    // seulement +50 % à highlights = 1.
-    const double room = peak / paper;
-    const double h = response(std::min(2.0 * s.highlights_rtx, 1.0), 1.0, 1.0);
-    area = std::min(1.0 + 0.8 * (h + response(s.area_rtx, 1.0, 1.0)), room);
-    p.spec_gain = std::max(area, 1.0 + h * (room - 1.0));
-  } else {
-    // Les éclats isolés montent à partir de la moitié du pic : 1 + 1,2 h jusqu'à h = 0,25, puis plus raide (à
-    // h = 1, 3,4 fois leur niveau).
+  // La route native place le blanc de la source à 203 nits ; le mode SDR sur une sortie HDR10 garde le blanc
+  // papier.
+  if (native) {
+    p.adapt = 1.0;
     p.paper = 0.5 * peak;
-    const double high = response(s.highlights_rtx, 1.0, 1.0);
-    area = 1.0 + 0.8 * response(s.area_rtx, 1.0, 1.0);
-    p.spec_gain = std::max(area, 1.0 + 1.2 * high + 1.6 * std::max(0.0, high - 0.25));
   }
-  area = std::clamp(area, 1.0, 4.0);
-  p.spec_gain = std::clamp(p.spec_gain, area, 20.0);
   // Sans vrai noir (écran non OLED, ou coupé), la passe est sautée.
   p.black_lo = s.true_black ? s.black_lo : 0.0;
   p.black_hi = s.true_black ? s.black_hi : 0.0;
@@ -130,7 +104,7 @@ void sdr_tonemap(GradeParams& p) {
   p.sdr_tm = 1.0;
   // Le vrai noir reste (A41-07) : ses seuils sont mesurés sur cette sortie, en nits de l'image PQ que la
   // dernière passe ramène au SDR (PlaceboScreen::grade_ramp).
-  // Les mêmes bornes que 3-anime.hook : le blanc de la source, la clé de la scène, la marge des éclats.
+  // Le blanc de la source, la clé de la scène, la marge au-dessus des surfaces.
   const double white = p.adapt > 0.5 ? p.sdr_white : p.paper;
   const double key = std::clamp((p.fs_apl >= 0.0 ? p.fs_apl : 0.15 * white) / p.sdr_white, 0.0, 1.0);
   const double t = std::clamp((key - 0.30) / 0.40, 0.0, 1.0);

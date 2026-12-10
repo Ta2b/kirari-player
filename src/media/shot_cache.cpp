@@ -86,11 +86,8 @@ void put_meta(std::string& out, const ShotMeta& m) {
        {m.mean.apl_nits, m.mean.maxrgb_mean_nits, m.mean.bright, m.mean.highlights, m.mean.skin})
     put(out, v);
   for (const float v : m.mean.lum_hist) put(out, v);
-  put(out, static_cast<std::uint8_t>(m.skins.count));
-  for (const SkinTone& t : m.skins.view()) {
-    put(out, t.hue);
-    put(out, t.sat);
-  }
+  // Le compte des teintes de peau des visages, retirées : toujours 0, le format reste.
+  put(out, std::uint8_t{0});
 }
 
 bool take_meta(const std::string& in, std::size_t& at, ShotMeta& m) {
@@ -100,12 +97,15 @@ bool take_meta(const std::string& in, std::size_t& at, ShotMeta& m) {
   ok = ok && take(in, at, m.mean.apl_nits) && take(in, at, m.mean.maxrgb_mean_nits) &&
        take(in, at, m.mean.bright) && take(in, at, m.mean.highlights) && take(in, at, m.mean.skin);
   for (float& v : m.mean.lum_hist) ok = ok && take(in, at, v);
+  // Un cache d'avant le retrait peut porter jusqu'à trois teintes de peau (teinte, saturation) : lues et
+  // oubliées.
   std::uint8_t skins = 0;
-  ok = ok && take(in, at, skins) && skins <= kMaxPlanSkins;
-  if (!ok) return false;
-  m.skins.count = skins;
-  for (SkinTone& t : std::span(m.skins.tones).first(skins))
-    ok = ok && take(in, at, t.hue) && take(in, at, t.sat);
+  ok = ok && take(in, at, skins) && skins <= 3;
+  for (std::uint8_t i = 0; ok && i < skins; ++i) {
+    float hue = 0.0F;
+    float sat = 0.0F;
+    ok = take(in, at, hue) && take(in, at, sat);
+  }
   return ok;
 }
 

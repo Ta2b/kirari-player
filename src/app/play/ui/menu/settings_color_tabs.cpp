@@ -77,9 +77,6 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
   percent_slider(i18n::tr("Contrast"), g.anime_contrast, kGradeDefaults.anime_contrast,
                  i18n::tr("Gap between dark and bright areas. Recommended: 100 %."));
   panel::cell();
-  percent_slider(i18n::tr("Highlights"), g.anime_highlights, kGradeDefaults.anime_highlights,
-                 i18n::tr("Brightness of lights and glints. Recommended: 100 %."));
-  panel::cell();
   grade_slider(i18n::tr("Deep blacks"), g.shadows, render::grade_limits::kShadows);
   panel::live_preview();
   panel::tip(i18n::tr("Deep blacks"),
@@ -90,7 +87,6 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
     const PlaySettings defaults;
     g.anime_saturation = defaults.grade_values.anime_saturation;
     g.anime_contrast = defaults.grade_values.anime_contrast;
-    g.anime_highlights = defaults.grade_values.anime_highlights;
     g.shadows = defaults.grade_values.shadows;
   }
   ImGui::EndDisabled();
@@ -149,8 +145,7 @@ bool grade_slider(const char* label, double& value, core::Range<double> range) {
 // --- Vidéo > Image ---
 
 // Vidéo > Image : les couleurs (SDR comme HDR), puis le pic de l'écran, le blanc des surfaces et le limiteur
-// de flashs, grisés en sortie SDR ; en avancé, les LUT et ce qui touche au calcul du grade.
-static void grade_section(PlaySettings& d, const SettingsChoices& choices);
+// de flashs, grisés en sortie SDR ; en avancé, les LUT.
 
 void image_page(PlaySettings& d, const SettingsChoices& choices) {
   colors_section(d, choices.source_hdr);
@@ -198,26 +193,22 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     const PlaySettings defaults;
     ImGui::BeginDisabled(choices.source_hdr);
     panel::cell();
-    // Même forme que le pic : le bout gauche, sous 30 %, est « Auto », deux fois le blanc SDR du système.
-    constexpr int kWhiteAutoNotch = kSurfaceWhite.lo - 10;
-    int white = d.surface_white == 0 ? kWhiteAutoNotch : d.surface_white;
+    int white = surface_percent(d.surface_white);
     const std::string white_id = panel::left(i18n::tr("Surface white"));
     {
-      const panel::BoldIf bold(d.surface_white != defaults.surface_white);
-      if (panel::slider_int(
-              white_id.c_str(), &white, kWhiteAutoNotch, kSurfaceWhite.hi,
-              d.surface_white == 0 ? std::string(i18n::tr("Auto")) : std::format("{} %", d.surface_white)))
-        d.surface_white = white < kSurfaceWhite.lo ? 0 : white;
+      const panel::BoldIf bold(white != defaults.surface_white);
+      if (panel::slider_int(white_id.c_str(), &white, kSurfaceWhite.lo, kSurfaceWhite.hi,
+                            std::format("{} %", white)))
+        d.surface_white = white;
     }
     panel::live_preview();
     panel::reset_on_right_click(d.surface_white, defaults.surface_white);
-    panel::tip(
-        i18n::tr("Surface white"),
-        i18n::tr("How bright walls and skin are. Auto puts them one stop above the system's SDR white, "
-                 "so they follow the desktop. Lower makes the picture calmer and lets lights stand out "
-                 "more; they still reach the peak. Recommended: auto."),
-        panel::Apply::Live, source_hdr);
-    panel::slider_ends(i18n::tr("Auto"), i18n::tr("Bright"));
+    panel::tip(i18n::tr("Surface white"),
+               i18n::tr("How bright whites and skin are. 100 % puts near-whites around 70 % of the display "
+                        "peak, vivid, leaving the top for lights. Lower makes the picture calmer, and spares "
+                        "OLED panels that dim large bright areas. Recommended: 100 %."),
+               panel::Apply::Live, source_hdr);
+    panel::slider_ends(i18n::tr("Calm"), i18n::tr("Bright"));
     ImGui::EndDisabled();
     panel::cell();
     panel::check(i18n::tr("Limit rapid flashes"), d.flash_guard, defaults.flash_guard,
@@ -225,6 +216,11 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
                                    "photosensitive viewers. Recommended: on."),
                   .unavailable = source_hdr});
     panel::end_grid();
+    if (ImGui::Button(i18n::tr("Defaults##hdr"))) {
+      d.true_hdr_peak = defaults.true_hdr_peak;
+      d.surface_white = defaults.surface_white;
+      d.flash_guard = defaults.flash_guard;
+    }
   }
   panel::end_group();  // l'encadré se ferme dans la zone grisée
   ImGui::EndDisabled();
@@ -233,42 +229,7 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
   if (panel::begin_boxes()) {
     panel::next_box();
     lut_section(d, choices.source_hdr);
-    panel::next_box();
-    grade_section(d, choices);
     panel::end_boxes();
-  }
-}
-
-// Ce qui touche au calcul du grade, et le retour aux valeurs par défaut de l'onglet.
-static void grade_section(PlaySettings& d, const SettingsChoices& choices) {
-  section(i18n::tr("Grade"));
-  // Rien du grade ne tourne sur une source déjà HDR. Le grade avant le warp et le look en une table n'ont
-  // pas de case : toujours pris là où ils s'appliquent (source_grade.h, look_table.h).
-  const std::string_view source_hdr =
-      choices.source_hdr ? std::string_view(i18n::tr("the source is already HDR")) : std::string_view();
-  const PlaySettings defaults;
-  // Une case par ligne (deux côte à côte coupaient la seconde en français) ; l'éclat, activé, d'abord.
-  panel::check(
-      i18n::tr("Enhance local glows"), d.experimental.effect_glow, defaults.experimental.effect_glow,
-      {.body = i18n::tr(
-           "Lets glows that stand out from their surroundings (magic, lamps, screens) shine above the "
-           "surfaces instead of being held at their level. Applies to playback and export. Speed: "
-           "negligible cost. Recommended: on."),
-       .apply = panel::Apply::Reload,
-       .unavailable = source_hdr});
-  panel::check(i18n::tr("Skin from faces (test)"), d.face_skin, defaults.face_skin,
-               {.body = i18n::tr(
-                    "Warm lamps in scenes with faces light up again, instead of being toned down like skin. "
-                    "A trial: some faces can be missed. Quality impact: minor gain, not yet judged. "
-                    "Recommended: off."),
-                .apply = panel::Apply::Reload,
-                .unavailable = source_hdr});
-  if (ImGui::Button(i18n::tr("Defaults##hdr"))) {
-    d.true_hdr_peak = defaults.true_hdr_peak;
-    d.surface_white = defaults.surface_white;
-    d.flash_guard = defaults.flash_guard;
-    d.face_skin = defaults.face_skin;
-    d.experimental.effect_glow = defaults.experimental.effect_glow;
   }
 }
 

@@ -77,7 +77,6 @@ inline GradeParams player_params(double peak) {
   p.sdr_white = 203.0;
   p.shadows = 0.0;  // « Noirs profonds » à 0 : la courbe de la chaîne seule
   p.shadow_knee = 0.25 * 203.0;
-  p.spec_gain = 1.661;  // highlights_rtx = 0,25
   std::ranges::copy(kDefaultMixes, p.look_mixes.begin());
   p.look_pq = 1.0;
   p.look_clean = 1.0;

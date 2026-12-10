@@ -5,10 +5,7 @@
 // La pile de LUT est réglée à l'œil sous la compression que KWin faisait sans métadonnées : la dernière passe
 // applique la même courbe, de 10 000 nits vers le pic de l'écran. Le blanc d'une surface sort donc là où la
 // pile le porte (vers 70 % du pic), et les curseurs de la pile le déplacent ; le réglage « Blanc des
-// surfaces » le baisse (GradeParams::surface_white). La montée des éclats s'applique
-// ensuite, après la pile, jusqu'au pic de l'écran : leur écart sur les surfaces ne dépend pas des curseurs
-// (docs/hdr-anime.md), et un émetteur part du niveau qu'il aurait sous la courbe à 100 % (B41-01) : baisser
-// les surfaces ne baisse pas les éclats.
+// surfaces » le baisse (GradeParams::surface_white).
 // Décision 17 du chantier C06 : vrai noir pour le noir pur (sous RVB 4 environ), pied adouci au-dessus pour
 // garder les nuits.
 #pragma once
@@ -61,16 +58,6 @@ struct SurfaceCurve {
 };
 SurfaceCurve surface_curve_for(double content_nits, double target, double reference);
 
-// Le niveau d'un émetteur à l'écran : la surface `m` (nits affichés) montée de `gain`, sous le plafond `top`
-// (le même calcul que ajk_emit, anime-hdr-black.hook).
-double emitter_level(double m, double gain, double top);
-// Le niveau d'un émetteur quand « Blanc des surfaces » baisse la courbe (B41-01, le même calcul que la
-// dernière passe d'anime-hdr-black.hook) : `m` est sa surface sous la courbe baissée, `m_full` sous la courbe
-// à 100 %. Un émetteur franc (au moins un demi-diaphragme de montée) part de `m_full` : il garde le niveau
-// qu'il a à 100 %. Une montée plus faible mêle les deux, sans marche ; un gain de 1 ou moins suit les
-// surfaces.
-double emitter_over_surface(double m, double m_full, double gain, double top);
-
 // Les réglages de la dernière passe pour un grade, les LUT de sa pile (leurs intensités sont dans
 // params.look_mixes ; aucune : pas de pile) et l'écran.
 // Avec la pile, la courbe va vers le pic de l'écran ; sans elle, la dernière passe ne compresse pas une image
@@ -78,9 +65,7 @@ double emitter_over_surface(double m, double m_full, double gain, double top);
 struct OutputTune {
   double curve_peak = 1000.0;  // sommet de la courbe de compression, nits affichés
   double curve_gain = 1.0;     // facteur sur la sortie de la courbe (SurfaceCurve::gain)
-  double full_peak = 1000.0;  // sommet de la courbe à « Blanc des surfaces » 100 % : là où partent les éclats
-  double white = 700.0;       // blanc d'une surface à l'écran, nits affichés (le MaxFALL annoncé)
-  double top = 1000.0;        // plafond des éclats, nits affichés : le pic de l'écran
+  double white = 700.0;        // blanc d'une surface à l'écran, nits affichés (le MaxFALL annoncé)
   friend bool operator==(const OutputTune&, const OutputTune&) = default;
 };
 OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const> luts, double reference,

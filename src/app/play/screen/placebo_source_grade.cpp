@@ -40,13 +40,8 @@ pl_frame frame_of(pl_tex tex, const pl_color_space& color) {
 class PlaceboSourceGrader final : public SourceGrader {
  public:
   PlaceboSourceGrader(pl_gpu gpu, pl_log log, std::shared_ptr<SourceGradeShare> share, bool external,
-                      double source_fps, std::uint32_t generation)
-      : gpu_(gpu),
-        log_(log),
-        share_(std::move(share)),
-        external_(external),
-        fps_(source_fps),
-        generation_(generation) {}
+                      std::uint32_t generation)
+      : gpu_(gpu), log_(log), share_(std::move(share)), external_(external), generation_(generation) {}
   PlaceboSourceGrader(const PlaceboSourceGrader&) = delete;
   PlaceboSourceGrader& operator=(const PlaceboSourceGrader&) = delete;
   PlaceboSourceGrader(PlaceboSourceGrader&&) = delete;
@@ -176,8 +171,6 @@ class PlaceboSourceGrader final : public SourceGrader {
     }
     if (grade.params() != wanted) grade.set_params(wanted);
     grade.set_kwin_match(state.kwin);
-    // Une fois par source : les lissages du grade gardent leur durée en secondes.
-    grade.set_video_fps(fps_);
     return {};
   }
 
@@ -210,7 +203,6 @@ class PlaceboSourceGrader final : public SourceGrader {
   pl_log log_;
   std::shared_ptr<SourceGradeShare> share_;  // lu à chaque source, et le masque des effets y est noté
   bool external_;
-  double fps_;
   std::uint32_t generation_;
   PlaceboRing ring_;
   std::uint32_t ring_generation_ = 0;
@@ -231,10 +223,9 @@ class PlaceboSourceGrader final : public SourceGrader {
 
 }  // namespace
 
-std::shared_ptr<SourceGrader> PlaceboScreen::source_grader(bool external, double source_fps,
-                                                           std::uint32_t generation) {
+std::shared_ptr<SourceGrader> PlaceboScreen::source_grader(bool external, std::uint32_t generation) {
   return std::make_shared<PlaceboSourceGrader>(impl_->vk->gpu, impl_->log, impl_->source_grade_share,
-                                               external, source_fps, generation);
+                                               external, generation);
 }
 
 }  // namespace kirari::app::play

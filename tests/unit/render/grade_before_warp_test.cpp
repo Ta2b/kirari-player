@@ -135,13 +135,6 @@ Gaps summary(std::vector<double> gaps) {
 // L'écart, sur une paire, de warp(G(a), G(b)) à G(warp(a, b)) ; et sans grade, celui du seul passage du
 // mélange du gamma de la source au PQ de la sortie (PQ(warp(a, b)) face à warp(PQ(a), PQ(b))), la part de
 // l'écart que tout grade en PQ donnerait.
-// Le grade d'une image tenue : sa zone lissée dans le temps (2-area.hook, ~0,1 s) repartie de l'image d'avant
-// a rejoint sa mesure après quelques rendus (0,49 de reste par image à 24 i/s). Chaque image est ainsi
-// gradée comme dans un plan, sans la trace de celle mesurée juste avant.
-std::vector<std::uint16_t> steady(Gpu& gpu, const std::vector<std::uint16_t>& px, const GradeParams& params) {
-  for (int i = 0; i < 7; ++i) (void)graded_image(gpu, px, params);
-  return graded_image(gpu, px, params);
-}
 
 struct PairGaps {
   std::vector<double> graded;
@@ -153,8 +146,9 @@ void pair_gaps(Gpu& gpu, const GradeParams& params, const Image& a, const Image&
   const std::vector<std::uint16_t> mixed = to_pq(warp(a, b, m));
   const std::vector<std::uint16_t> pa = to_pq(a);
   const std::vector<std::uint16_t> pb = to_pq(b);
-  add_gaps(gaps.graded, steady(gpu, mixed, params),
-           warp(graded_tensor(steady(gpu, pa, params)), graded_tensor(steady(gpu, pb, params)), m));
+  add_gaps(
+      gaps.graded, graded_image(gpu, mixed, params),
+      warp(graded_tensor(graded_image(gpu, pa, params)), graded_tensor(graded_image(gpu, pb, params)), m));
   add_gaps(gaps.plain, mixed, warp(graded_tensor(pa), graded_tensor(pb), m));
 }
 

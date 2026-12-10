@@ -140,21 +140,6 @@ struct PlayOptions {
   // (anime_shots.h) ; --no-anime-shots garde le relèvement fixe. Sans effet en sortie HDR
   // (render::steady_hdr).
   bool anime_shots = true;  // par défaut (jugé à l'image)
-  // Éclats HDR : les lueurs vues dans l'image montent comme un effet sûr (GradeParams::fx_glow), à l'écran et
-  // à l'export ; --no-effect-highlights les coupe.
-  bool effect_highlights = true;
-  // --effect-mask-view (outil) : le grade montre les lumières en rouge, les lueurs locales en vert et les
-  // étincelles en bleu ; --effect-mask-raw : la carte nue, de 0 à 1 par canal (le banc des éclats,
-  // tools/bench/eclats_banc.py).
-  bool effect_mask_view = false;
-  bool effect_mask_raw = false;
-  // Essais de détection des émetteurs (docs/hdr-anime.md, « Essais de détection »), éteints par défaut :
-  // --effect-halo, une lumière aux bords francs (surface blanche cernée) garde au plus 40 % de sa part ;
-  // --effect-spark-context, une étincelle sans lumière voisine ni autres pics ne compte pas ;
-  // --effect-cap, la montée s'efface quand une grande part de l'image passe pour une lumière.
-  bool effect_halo = false;
-  bool effect_spark_context = false;
-  bool effect_cap = false;
   // La pré-analyse des plans décodée par NVDEC en 256 × 144 (8.8), repli logiciel, par défaut ;
   // --no-probe-nvdec : décodage logiciel.
   bool probe_nvdec = true;
@@ -191,7 +176,7 @@ struct PlayOptions {
   // NVIDIA 615 / KDE Wayland (mesuré : 0 revenue) et retombent alors seuls (present_level.h :
   // feedback_silent) ; --no-present ou --present=open : la présentation sans retour.
   PresentWanted present = PresentWanted::Wait;
-  // --anime-contrast=N, --anime-saturation=N, --anime-highlights=N (0 à 200 %, 100 : la méthode telle quelle)
+  // --anime-contrast=N, --anime-saturation=N (0 à 200 %, 100 : la méthode telle quelle)
   // : le peps du grade HDR anime, à régler à l'œil (render::GradeSettings::anime_contrast…).
   // --bake-looks=FICHIER.cube : la pile de LUT de play.toml, intensités comprises, composée en une seule LUT
   // (render::compose_luts, 65 points : une approximation de la pile, que le lecteur parcourt LUT par LUT) et
@@ -199,7 +184,6 @@ struct PlayOptions {
   std::optional<std::filesystem::path> bake_looks;
   int anime_contrast = 100;
   int anime_saturation = 100;
-  int anime_highlights = 100;
   // --no-vrr : traite l'écran comme à fréquence fixe même si le VRR est armé (essai du mode Rapide sur les
   // vsyncs).
   bool no_vrr = false;
