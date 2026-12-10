@@ -191,6 +191,12 @@ class Session {
   // Un réglage de rendu (grade, finition, HDR) a changé : l'image tenue est recomposée au tour suivant, même
   // si rien d'autre n'a bougé (la présentation est à la demande).
   void request_present() { present_requested_ = true; }
+  // Un réglage que la chaîne applique avant l'anneau (réduction, grade ou débandage faits sur la source,
+  // look) : en pause, l'image tenue est déjà calculée et une recomposition la remontrerait telle quelle. Elle
+  // est recalculée par un seek exact sur sa source, kHeldRefreshUs après le dernier changement (un curseur
+  // tiré ne lance pas un seek par image de l'interface). chain : le réglage agit dans la chaîne quoi qu'il
+  // arrive (réduction) ; sinon seulement si l'image tenue a été gradée ou débandée avant l'anneau.
+  void refresh_held(std::int64_t host_now, bool chain);
   void set_video_latency(std::int64_t latency_us) { config_.video_latency_us = latency_us; }
   // L'opening et l'ending trouvés sans chapitres (theme_finder.h), posés une fois dans les chapitres.
   // Les génériques trouvés, posés sur les chapitres du fichier (une nouvelle recherche remplace la
@@ -416,6 +422,8 @@ class Session {
   OutputSize shown_size_;         // taille de sortie de la dernière présentation
   std::int64_t shown_at_us_ = 0;  // instant hôte de la dernière présentation
   bool present_requested_ = false;
+  std::optional<std::int64_t> refresh_at_us_;  // refresh_held : le seek de l'image tenue, à cette heure
+  void refresh_due(std::int64_t host_now);
   // L'interface et l'OSD attendent l'image neuve quand elle est proche (overlay_hold.h, A24-02).
   OverlayHold overlay_;
   bool overlay_due(std::int64_t host_now, const UiFrame& ui, bool& osd_changed) {
