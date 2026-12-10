@@ -94,7 +94,7 @@ double fraction_of(std::int64_t position_us, std::int64_t duration_us);
 std::int64_t time_at(double fraction, std::int64_t duration_us);
 // Le temps qui reste, au moins 0 ; kNoPts (« --:-- ») tant que la position est inconnue : avant la première
 // image, et au passage à l'épisode suivant pendant que la carte s'efface. durée − kNoPts débordait (vu sous
-// UBSan, essai du 10 décembre 2026 : deux épisodes enchaînés).
+// UBSan, deux épisodes enchaînés).
 std::int64_t remaining_us(std::int64_t position_us, std::int64_t duration_us);
 
 class Controls {
