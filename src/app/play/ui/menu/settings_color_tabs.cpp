@@ -221,10 +221,11 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     panel::slider_ends(i18n::tr("Calm"), i18n::tr("Bright"));
     ImGui::EndDisabled();
     panel::cell();
-    panel::check(i18n::tr("Limit rapid flashes"), d.flash_guard, defaults.flash_guard,
-                 {.body = i18n::tr("Dims only the parts of the picture that flash fast enough to trigger "
-                                   "seizures (more than three flashes a second, red flashes, long flashing "
-                                   "sequences), from just before they start. Recommended: on.")});
+    panel::check(
+        i18n::tr("Limit rapid flashes"), d.flash_guard, defaults.flash_guard,
+        {.body = i18n::tr("Dims the whole picture during flashing that could trigger seizures "
+                          "(more than three flashes a second, red flashes, long flashing sequences), "
+                          "from just before it starts. Recommended: on.")});
     panel::end_grid();
     if (ImGui::Button(i18n::tr("Defaults##hdr"))) {
       d.true_hdr_peak = defaults.true_hdr_peak;

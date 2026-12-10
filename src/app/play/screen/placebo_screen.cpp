@@ -174,7 +174,7 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
                       frame_grain->width, frame_grain->height);
     }
   }
-  // Les flashs dangereux ensuite, case par case, en lumière linéaire (render/flash_dim.h) : avant le grade,
+  // Les flashs dangereux ensuite, toute l'image, en lumière linéaire (render/flash_dim.h) : avant le grade,
   // qui étire les hautes lumières, l'atténuation de la source en baisse au moins autant l'éclat montré.
   if (const pl_hook* dim = flash_dim_hook(image); dim != nullptr) add(std::array{dim});
   const bool sdr_source = image == nullptr || !pl_color_space_is_hdr(&image->color);

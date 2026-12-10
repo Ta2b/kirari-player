@@ -25,11 +25,11 @@ using kirari::media::FlashGuard;
 constexpr std::int64_t kFrameUs = 41'708;  // 23,976 i/s
 
 // Une vidéo de `frames` images : la moitié gauche de l'écran (cases 0 à 7) alterne entre 0 et 400 cd/m² à
-// `transitions` transitions par seconde (6 flashs pour 12) de flash_from à flash_to (en images), le reste est un décor fixe à 300 cd/m². Le
-// limiteur et l'atténuation de la pré-analyse la lisent comme la chronologie le ferait ; rend les gains par
-// image.
+// `transitions` transitions par seconde (6 flashs pour 12) de flash_from à flash_to (en images), le reste est
+// un décor fixe à 300 cd/m². Le limiteur et l'atténuation de la pré-analyse la lisent comme la chronologie le
+// ferait ; rend les gains par image.
 std::map<std::int64_t, FlashDim> run(int frames, int flash_from, int flash_to, std::int64_t delay_us,
-                                      double transitions = 12.0) {
+                                     double transitions = 12.0) {
   FlashGuard guard;
   FlashDimmer dimmer(delay_us);
   std::map<std::int64_t, FlashDim> out;
@@ -61,19 +61,19 @@ float gain_at(const FlashDim& dim, int x, int y) {
 
 }  // namespace
 
-TEST_CASE("atténuation : un flash rapide est ramené au bas de sa variation", "[flash_dimmer]") {
+TEST_CASE("atténuation : toute l'image baisse du même gain, jusqu'au bas de sa variation", "[flash_dimmer]") {
   // 3 s de flashs au milieu de 8 s.
   const auto dims = run(192, 72, 144, kirari::media::kDimDelayUs);
   REQUIRE_FALSE(dims.empty());
-  // Au milieu de la séquence, une image claire : 400 cd/m² ramenés à 0 + 10.
+  // Au milieu de la séquence, une image claire : sa moyenne de 350 cd/m² (la moitié à 400, le décor à 300)
+  // ramenée au bas de la variation, 150, plus 10. Une seule case : tout l'écran.
   const std::int64_t middle = 100 * kFrameUs;
   const auto found = std::ranges::find_if(
-      dims, [&](const auto& kv) { return kv.first >= middle && gain_at(kv.second, 2, 4) < 0.5F; });
+      dims, [&](const auto& kv) { return kv.first >= middle && gain_at(kv.second, 0, 0) < 0.9F; });
   REQUIRE(found != dims.end());
-  CHECK(gain_at(found->second, 2, 4) == Catch::Approx(10.0 / 400.0).margin(0.01));
-  // Le décor fixe garde sa lumière, sauf la colonne voisine du flash (le minimum des 3 × 3 cases).
-  CHECK(gain_at(found->second, 12, 4) == 1.0F);
-  CHECK(gain_at(found->second, 8, 4) < 0.5F);
+  CHECK(found->second.w == 1);
+  CHECK(found->second.h == 1);
+  CHECK(gain_at(found->second, 0, 0) == Catch::Approx(160.0 / 350.0).margin(0.01));
   // Avant et après : rien (rampes comprises).
   CHECK(dims.begin()->first >= 72 * kFrameUs - kirari::media::kDimLeadUs - kFrameUs);
   CHECK(dims.rbegin()->first <= 144 * kFrameUs + kirari::media::kFlashHoldUs + kirari::media::kDimReleaseUs);
@@ -83,7 +83,7 @@ TEST_CASE("atténuation : la pré-analyse part avant le premier flash, l'ingesti
   // Avec l'avance de la pré-analyse, la première image claire de la séquence est déjà atténuée.
   const auto ahead = run(192, 72, 144, kirari::media::kDimDelayUs);
   REQUIRE(ahead.contains(72 * kFrameUs));
-  CHECK(gain_at(ahead.at(72 * kFrameUs), 2, 4) < 0.1F);
+  CHECK(gain_at(ahead.at(72 * kFrameUs), 0, 0) < 0.6F);
   // Sans avance, l'atténuation attend la détection (sept transitions) : la première image passe.
   const auto live = run(192, 72, 144, 0);
   CHECK_FALSE(live.contains(72 * kFrameUs));
@@ -97,7 +97,7 @@ TEST_CASE("atténuation : une séquence longue est atténuée dès son début (B
   // images, et la première image claire est déjà atténuée.
   const auto dims = run(240, 24, 192, kirari::media::kDimDelayUs, 5.0);
   REQUIRE(dims.contains(24 * kFrameUs));
-  CHECK(gain_at(dims.at(24 * kFrameUs), 2, 4) < 0.1F);
+  CHECK(gain_at(dims.at(24 * kFrameUs), 0, 0) < 0.6F);
 }
 
 TEST_CASE("atténuation : rien sans séquence dangereuse", "[flash_dimmer]") {

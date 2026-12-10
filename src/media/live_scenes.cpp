@@ -78,12 +78,6 @@ void LiveScenes::missed(std::int64_t pts_us) {
   if (flashes_.missed(pts_us) && !kept_.empty()) kept_.back().scene.flashing = true;
 }
 
-void LiveScenes::set_flash_gain(double gain) {
-  const std::scoped_lock lock(mutex_);
-  flashes_.set_gain(gain);
-  dimmer_.set_gain(gain);
-}
-
 void LiveScenes::clear() {
   const std::scoped_lock lock(mutex_);
   kept_.clear();

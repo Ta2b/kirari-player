@@ -265,12 +265,6 @@ void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame) 
   s.grade_values.scene_light = to.scene_light;
   s.grade_values.series_apl_nits = to.series_apl_shown;
   render::GradeChoice choice = grade_of(s, to.auto_peak, to.display, to.black, to.source_hdr);
-  // Flashs dangereux : le limiteur juge la lumière que l'écran montre (A42-08), celle de la source fois le
-  // blanc du grade ; une source déjà en PQ ou HLG est mesurée en nits, aucun gain (B42-07). L'atténuation
-  // elle-même se fait à l'affichage, case par case (render/flash_dim.h, docs/flashs.md).
-  const double flash_gain = choice.pq && !to.source_hdr ? flash_gain_of(choice.pq->peak) : 1.0;
-  to.live.scenes().set_flash_gain(flash_gain);
-  follow_flash_gain(to, flash_gain);
   to.live.set_deband_source(wanted.deband);  // la case Débandage, sur tous les moteurs (P3.56)
   // En pause, rien ne se présente de lui-même : le grade passe tout de suite.
   const RingFrame* newest =
@@ -360,10 +354,10 @@ void grade_tick(Chain& to, std::int64_t now_us) {
   to.shot_end_us = shot && shot->planned ? shot->end_us : -1;
   // Seul un plan de la pré-analyse a des valeurs fixes : une scène en direct, dont la moyenne bouge à chaque
   // image, garde le chemin ordinaire (pas de 3 %, un dixième de seconde), sans exposition par plan.
-  // Une séquence de flashs dangereux, dite au journal ; l'écran l'atténue case par case (render/flash_dim.h).
+  // Une séquence de flashs dangereux, dite au journal ; l'écran atténue toute l'image (render/flash_dim.h).
   if (const bool flashing = to.running.flash_guard && next_flashing(to); flashing != to.flash_noted) {
     to.flash_noted = flashing;
-    log_channel("app")->info(flashing ? "flashs dangereux : atténués à l'affichage, case par case"
+    log_channel("app")->info(flashing ? "flashs dangereux : image atténuée à l'affichage"
                                       : "flashs dangereux finis");
   }
   light_tick(to, shot ? shot : next_live(to), now_us, new_shot, shot && shot->planned);
