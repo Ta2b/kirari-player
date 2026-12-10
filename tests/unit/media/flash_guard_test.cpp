@@ -3,7 +3,10 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <utility>
+#include <vector>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 namespace {
@@ -55,12 +58,91 @@ std::optional<std::int64_t> first_limit(FlashGuard& guard, int lit, float low, f
 
 }  // namespace
 
-TEST_CASE("flashs : un quart de l'écran suffit, moins ne compte pas (A42-08)", "[flash_guard]") {
+TEST_CASE("flashs : un quart de l'écran, ou d'un champ de 10° (BT.1702, WCAG 2.2)", "[flash_guard]") {
   // Un quart de l'écran de 20 à 60 cd/m², quatre fois par seconde : la moyenne ne bouge que de 10.
   FlashGuard quarter;
   CHECK(first_limit(quarter, 4, 20.0F, 60.0F, 4.0));
-  FlashGuard less;
-  CHECK_FALSE(first_limit(less, 3, 20.0F, 60.0F, 4.0));
+  // Une zone sur seize (l'analyse à l'ingestion) couvre plus d'un quart d'un champ de 10° : elle compte.
+  FlashGuard one_zone;
+  CHECK(first_limit(one_zone, 1, 20.0F, 60.0F, 4.0));
+}
+
+namespace {
+
+using kirari::media::FlashCells;
+using kirari::media::kFlashCellsH;
+using kirari::media::kFlashCellsW;
+
+// Les cases de la pré-analyse (16 × 9) : `lit` alternent entre 0 et 203 cd/m² à 5 flashs par seconde, sur
+// 2 s à 48 i/s. Vrai si la séquence est jugée dangereuse.
+bool cells_flash(const std::vector<std::pair<int, int>>& lit) {
+  FlashGuard guard;
+  for (int i = 0; i < 96; ++i) {
+    const bool on = static_cast<int>(i / 48.0 * 10.0) % 2 == 1;
+    FlashCells cells = kirari::media::flat_cells(kFlashCellsW, kFlashCellsH, 0.0F);
+    for (const auto& [x, y] : lit)
+      cells.nits.at(static_cast<std::size_t>((y * kFlashCellsW) + x)) = on ? 203.0F : 0.0F;
+    if (guard.push(i * std::int64_t{20'833}, cells)) return true;
+  }
+  return false;
+}
+
+}  // namespace
+
+TEST_CASE("flashs : le champ de 10° se cherche partout sur l'écran", "[flash_guard]") {
+  using kirari::media::flash_field_cells;
+  CHECK(flash_field_cells(kFlashCellsW) == 5);
+  CHECK(flash_field_cells(kFlashCellsH) == 3);
+  CHECK(flash_field_cells(4) == 1);
+  // Un champ de 5 × 3 cases : un quart, c'est 4 cases.
+  CHECK_FALSE(cells_flash({{6, 4}, {7, 4}, {8, 4}}));
+  CHECK(cells_flash({{6, 4}, {7, 4}, {8, 4}, {7, 5}}));
+  CHECK(cells_flash({{12, 6}, {13, 6}, {14, 7}, {15, 8}}));  // dans un coin
+  // Quatre cases éparpillées : aucun champ n'en tient un quart.
+  CHECK_FALSE(cells_flash({{0, 0}, {15, 0}, {0, 8}, {15, 8}}));
+}
+
+TEST_CASE("flashs : le rouge saturé compte à luminance égale (WCAG 2.2, IRIS)", "[flash_guard]") {
+  using kirari::media::red_saturation;
+  CHECK(red_saturation(0.9F, 0.05F, 0.05F) == Catch::Approx(0.8F * 320.0F));
+  CHECK(red_saturation(0.5F, 0.4F, 0.1F) == 0.0F);  // orangé : pas saturé
+  CHECK(red_saturation(0.0F, 0.0F, 0.0F) == 0.0F);
+  // Rouge et bleu de même luminance qui alternent à 6 Hz sur tout l'écran (le cas de 1997) : la luminance
+  // seule ne voit rien, le rouge oui.
+  FlashGuard guard;
+  bool limited = false;
+  for (int i = 0; i < 96; ++i) {
+    const bool red = static_cast<int>(i / 48.0 * 12.0) % 2 == 1;
+    FlashCells cells = kirari::media::flat_cells(kFlashCellsW, kFlashCellsH, 40.0F);
+    cells.red.assign(cells.nits.size(), red ? red_saturation(0.9F, 0.0F, 0.0F) : 0.0F);
+    limited = guard.push(i * std::int64_t{20'833}, cells) || limited;
+  }
+  CHECK(limited);
+  FlashGuard grey;
+  bool grey_limited = false;
+  for (int i = 0; i < 96; ++i)
+    grey_limited =
+        grey.push(i * std::int64_t{20'833}, kirari::media::flat_cells(16, 9, 40.0F)) || grey_limited;
+  CHECK_FALSE(grey_limited);
+}
+
+TEST_CASE("flashs : une séquence longue sous trois flashs par seconde (BT.1702, IRIS)", "[flash_guard]") {
+  // 2,5 flashs par seconde (cinq transitions par seconde) : jamais plus de trois dans une seconde, mais
+  // dangereux passé quatre secondes sur cinq.
+  const auto first_at = [](double seconds) -> std::optional<std::int64_t> {
+    FlashGuard guard;
+    const int frames = static_cast<int>(seconds * 48.0);
+    for (int i = 0; i < frames; ++i) {
+      const bool on = static_cast<int>(i / 48.0 * 5.0) % 2 == 1;
+      if (guard.push(i * std::int64_t{20'833}, on ? 203.0 : 0.0)) return i * std::int64_t{20'833};
+    }
+    return std::nullopt;
+  };
+  CHECK_FALSE(first_at(3.5));
+  const auto at = first_at(8.0);
+  REQUIRE(at);
+  CHECK(*at >= 4'000'000);
+  CHECK(*at <= 5'200'000);
 }
 
 TEST_CASE("flashs : au-dessus de 160 cd/m², le contraste de Michelson (BT.1702-3)", "[flash_guard]") {

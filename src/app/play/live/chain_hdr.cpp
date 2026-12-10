@@ -36,8 +36,6 @@ namespace kirari::app::play {
 
 namespace {
 
-inline constexpr double kFlashPeakNits = 250.0;  // plafond des flashs dangereux (P3.51)
-
 // Le vrai noir OLED est voulu : forcé, ou « auto » sur un écran détecté OLED.
 bool black_wanted(const PlaySettings& s, const std::optional<DisplayFacts>& display) {
   switch (s.oled_black) {
@@ -57,12 +55,6 @@ bool oled_panel(const PlaySettings& s, const std::optional<DisplayFacts>& displa
 }
 
 }  // namespace
-
-void cap_flash_peak(render::GradeChoice& choice) {
-  if (!choice.pq || choice.pq->peak <= kFlashPeakNits) return;
-  choice.pq->uncapped_peak = choice.pq->peak;  // l'annonce HDR garde le pic (B41-03)
-  choice.pq->peak = kFlashPeakNits;
-}
 
 // Le grade HDR de la chaîne : route native en HDR (le SDR converti en PQ par libplacebo, puis le grade
 // anime guidé), le même rendu ramené au SDR sinon. Pic : celui de l'écran (1000 nits s'il ne le dit pas).
@@ -273,12 +265,12 @@ void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame) 
   s.grade_values.scene_light = to.scene_light;
   s.grade_values.series_apl_nits = to.series_apl_shown;
   render::GradeChoice choice = grade_of(s, to.auto_peak, to.display, to.black, to.source_hdr);
-  // Flashs dangereux (P3.51) : le grade HDR plafonne vers 250 nits, le plein champ d'un écran OLED.
-  // Le limiteur juge la lumière que l'écran montre (A42-08) : celle de la source fois le blanc du grade, pris
-  // avant le plafond (sinon le plafond relâcherait le limiteur, qui le reposerait aussitôt). Une source déjà
-  // en PQ ou HLG est mesurée en nits : aucun gain (B42-07).
-  to.live.scenes().set_flash_gain(choice.pq && !to.source_hdr ? flash_gain_of(choice.pq->peak) : 1.0);
-  if (to.flash_limited) cap_flash_peak(choice);
+  // Flashs dangereux : le limiteur juge la lumière que l'écran montre (A42-08), celle de la source fois le
+  // blanc du grade ; une source déjà en PQ ou HLG est mesurée en nits, aucun gain (B42-07). L'atténuation
+  // elle-même se fait à l'affichage, case par case (render/flash_dim.h, docs/flashs.md).
+  const double flash_gain = choice.pq && !to.source_hdr ? flash_gain_of(choice.pq->peak) : 1.0;
+  to.live.scenes().set_flash_gain(flash_gain);
+  follow_flash_gain(to, flash_gain);
   to.live.set_deband_source(wanted.deband);  // la case Débandage, sur tous les moteurs (P3.56)
   // En pause, rien ne se présente de lui-même : le grade passe tout de suite.
   const RingFrame* newest =
@@ -366,19 +358,14 @@ void grade_tick(Chain& to, std::int64_t now_us) {
   const bool new_shot = shot && shot->serial != to.shot_serial && !replaces_live && !joined;
   to.shot_serial = shot ? shot->serial : 0;
   to.shot_end_us = shot && shot->planned ? shot->end_us : -1;
-  // Le plafond ne joue que sur la sortie PQ (A42-19) : en SDR la sortie ne dépasse pas le blanc de l'écran,
-  // et le journal annoncerait un plafond qui ne change rien à l'image.
-  if (const bool flashing =
-          to.running.flash_guard && to.running.grade && to.screen.hdr_output() && next_flashing(to);
-      flashing != to.flash_limited) {
-    to.flash_limited = flashing;
-    if (flashing)
-      log_channel("app")->info("flashs rapides : pic du grade plafonné à {:.0f} nits", kFlashPeakNits);
-    if (!flashing) log_channel("app")->info("flashs finis : pic du grade rendu");
-    set_grade(to, to.running, true);
-  }
   // Seul un plan de la pré-analyse a des valeurs fixes : une scène en direct, dont la moyenne bouge à chaque
   // image, garde le chemin ordinaire (pas de 3 %, un dixième de seconde), sans exposition par plan.
+  // Une séquence de flashs dangereux, dite au journal ; l'écran l'atténue case par case (render/flash_dim.h).
+  if (const bool flashing = to.running.flash_guard && next_flashing(to); flashing != to.flash_noted) {
+    to.flash_noted = flashing;
+    log_channel("app")->info(flashing ? "flashs dangereux : atténués à l'affichage, case par case"
+                                      : "flashs dangereux finis");
+  }
   light_tick(to, shot ? shot : next_live(to), now_us, new_shot, shot && shot->planned);
 }
 
