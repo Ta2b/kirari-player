@@ -41,10 +41,9 @@ struct ShotJob {
   // Partagée avec le thread de l'analyse, qui peut lui survivre (B30-01).
   std::shared_ptr<media::ShotTimeline> timeline;
   std::unique_ptr<media::ShotProbe> probe;
-  // Le chemin de décodage de l'analyse et le gain de son limiteur de flashs (media/shot_cache.h, B42-07).
+  // Le chemin de décodage de l'analyse (media/shot_cache.h).
   std::uint32_t variant = 0;
-  double flash_gain = 1.0;  // flash_gain_of
-  bool complete = false;    // connue entière : lue du cache, ou analysée jusqu'au bout et gardée
+  bool complete = false;  // connue entière : lue du cache, ou analysée jusqu'au bout et gardée
 
   ShotJob() = default;
   ShotJob(const ShotJob&) = delete;
@@ -124,15 +123,6 @@ inline bool continues_shot(const ShotScene& shot, std::int64_t previous_end_us) 
   const std::int64_t gap = shot.start_us - previous_end_us;
   return shot.planned && !shot.cut_before && previous_end_us >= 0 && gap <= kJoinUs && gap >= -kJoinUs;
 }
-// Ce que le grade HDR anime fait à la lumière d'une source SDR, pour le limiteur de flashs : le blanc de ses
-// surfaces (320 nits sous un pic de 400, 690 sous 1 000, 1 304 sous 2 000 : docs/hdr-anime.md) sur celui de
-// la source, 203 nits. Continue et croissante (B42-07 : pas de saut au passage des 1 000 nits).
-inline constexpr double flash_gain_of(double peak_nits) {
-  const double white = peak_nits <= 1000.0   ? 320.0 + ((peak_nits - 400.0) * (690.0 - 320.0) / 600.0)
-                       : peak_nits <= 2000.0 ? 690.0 + ((peak_nits - 1000.0) * (1304.0 - 690.0) / 1000.0)
-                                             : 0.652 * peak_nits;
-  return (white > 203.0 ? white : 203.0) / 203.0;
-}
 // Le numéro d'une scène vue à l'ingestion : jamais celui d'un plan.
 inline constexpr std::uint64_t kLiveSerialBit = std::uint64_t{1} << 62U;
 std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us);
@@ -145,9 +135,6 @@ std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us
 // Des flashs dangereux autour de l'image qui vient (media/flash_guard.h) : marqués d'avance par la
 // pré-analyse, sinon vus à l'ingestion. Pour le journal : l'atténuation se fait à l'affichage (flash_dim.h).
 bool next_flashing(Chain& to);
-// Le gain du limiteur de flashs a changé (grade allumé ou coupé, autre pic) : l'analyse de la vidéo reprend
-// sous ce gain, ses flashs jugés à la lumière que l'écran montre maintenant (B42-07).
-void follow_flash_gain(Chain& to, double flash_gain);
 // Les plans connus passés au planificateur du grade v2 de l'écran (8.6), et au livre des coupes sous
 // --shot-cuts (8.7), quand la chronologie change.
 void feed_plan_shots(Chain& to);

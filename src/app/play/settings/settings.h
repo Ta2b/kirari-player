@@ -216,8 +216,8 @@ struct PlaySettings : ChainSettings {
   // surveiller : le limiteur de luminance moyenne des OLED sur les grands aplats clairs. Clé white_level de
   // play.toml ; les anciennes clés surface_level (en % de la pile) et surface_white sont ignorées.
   int white_level = 40;
-  // Limiteur de flashs (docs/flashs.md) : les zones qui clignotent dangereusement (UIT-R BT.1702, WCAG 2.3.1)
-  // sont atténuées à l'affichage, case par case, sur toute source et toute sortie. Coupé, rien ne change.
+  // Limiteur de flashs (docs/flashs.md) : pendant une séquence de flashs dangereux (règles d'IRIS), toute
+  // l'image est atténuée à l'affichage, sur toute source et toute sortie. Coupé, rien ne change.
   bool flash_guard = true;
   // Vrai noir OLED (dernière passe du grade) : selon l'écran détecté (display_edid.h), forcé ou
   // coupé ; le pied finit `oled_black_steps` pas de code au-dessus du noir de la source.
