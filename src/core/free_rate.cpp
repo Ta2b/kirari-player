@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace kirari::core {
 namespace {
@@ -40,6 +41,9 @@ int FreeRate::produced_in(std::int64_t now_us, std::int64_t span_us) const {
 
 void FreeRate::cost(int images, std::int64_t busy_us, std::int64_t now_us, bool heavy) {
   const bool starting = now_us < started_until_us_;
+  const std::int64_t last_pair = std::exchange(last_pair_us_, now_us);
+  const bool cold = last_pair > 0 && now_us - last_pair > kColdUs;  // 0 : aucune paire encore
+  if (cold) cold_pair_us_ = now_us;
   if (images < 1 || busy_us <= 0 || (!starting && now_us < settled_until_us_)) return;
   // Au démarrage, une passe qui chauffe (graphe CUDA capturé, shaders) ne compte pas plus qu'une demi-paire.
   const std::int64_t cap = starting ? kStartCapUs : kMaxSampleUs;
@@ -48,14 +52,15 @@ void FreeRate::cost(int images, std::int64_t busy_us, std::int64_t now_us, bool 
   if (service <= 0.0) {
     service = sample;
   } else {
-    // Une mesure au plus kRiseCap fois l'estimation : un à-coup isolé (le GPU qui sort de ses fréquences de
-    // repos après un plan fixe, une passe retenue) ne la fait plus bondir, une scène lourde la double à
-    // chaque paire.
-    follow_cost(service, starting ? sample : std::min(sample, kRiseCap * service), starting);
+    // Une mesure au plus kRiseCap fois l'estimation : un à-coup isolé (une passe retenue) ne la fait plus
+    // bondir, une scène lourde la double à chaque paire. Après un repos du GPU, au plus l'estimation.
+    const double rise = cold ? 1.0 : kRiseCap;
+    follow_cost(service, starting ? sample : std::min(sample, rise * service), starting);
   }
 }
 
 void FreeRate::starved(std::int64_t now_us, bool heavy) {
+  last_pair_us_ = now_us;
   if (now_us < settled_until_us_) return;
   // Le temps qui a fixé l'écart de cette paire (step_us) : c'est lui qui l'a affamée.
   double& service = heavy && heavy_us_ > service_us_ ? heavy_us_ : service_us_;
@@ -68,11 +73,12 @@ void FreeRate::produced(int images, std::int64_t now_us) {
 
 void FreeRate::missed(std::int64_t now_us, std::int64_t lost) {
   if (lost <= 0 || now_us < settled_until_us_) return;
+  lost_total_ += static_cast<std::uint32_t>(lost);
+  if (cold_pair_us_ >= 0 && now_us - cold_pair_us_ < kColdLossUs) return;
   const std::int64_t counted = std::min<std::int64_t>(lost, 5);
   pressure_ =
       std::min(kPressureMax, pressure(now_us) * std::pow(kPressureStep, static_cast<double>(counted)));
   last_loss_us_ = now_us;
-  lost_total_ += static_cast<std::uint32_t>(lost);
 }
 
 void FreeRate::settle(std::int64_t now_us) {
@@ -85,6 +91,7 @@ void FreeRate::reset(std::int64_t now_us) {
   min_gap_us_ = gap;
   settled_until_us_ = now_us + kStartUs;  // le démarrage perd toujours quelques images
   started_until_us_ = now_us + kStartUs;
+  last_pair_us_ = now_us;
 }
 
 double FreeRate::pressure(std::int64_t now_us) const {

@@ -452,6 +452,39 @@ TEST_CASE("Sous-titres : une image tenue 3 s, les demandes suivent la grille des
   }
 }
 
+TEST_CASE("Sous-titres : une réplique qui commence entre deux images paraît à son instant",
+          "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  // 24 i/s sur un écran de 165 Hz, sans interpolation : la réplique commence à 60 ms, entre l'image de 41 ms
+  // et celle de 83 ms. Calée sur les images, elle paraîtrait avec celle de 83 ms, 23 ms trop tard.
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+  rig.screen.period_us = 6'061;
+  for (std::uint32_t slot = 0; slot < 3; ++slot) rig.session.handle(ring_frame(slot, slot * 41'708));
+  rig.session.handle(subs::SubtitleFrame{.pts_us = 0, .next_change_us = 60'000});
+  rig.run_clock(0);
+  rig.tick();
+  // L'instant exact est demandé d'avance, en plus des images.
+  bool asked = false;
+  for (const subs::RenderRequest& request : rig.stages.requests) asked |= request.pts_us == 60'000;
+  REQUIRE(asked);
+  auto atlas = std::make_shared<subs::SubtitleAtlas>();
+  atlas->generation = 7;
+  rig.session.handle(
+      subs::SubtitleFrame{.pts_us = 60'000, .atlas = std::move(atlas), .rects = {subs::SubtitleRect{}}});
+  // Le faux écran avance d'une période à chaque présentation : on suit l'image qui porte la réplique.
+  std::int64_t with_line = -1;
+  while (rig.screen.now_us < 83'000 && with_line < 0) {
+    const bool early = rig.screen.now_us < 50'000;
+    rig.screen.now_us += 1'000;
+    rig.tick();
+    if (!rig.screen.shown.empty() && rig.screen.shown.back().subtitles_pts == 60'000) {
+      CHECK_FALSE(early);  // jamais avant son instant
+      with_line = rig.shown_pts();
+    }
+  }
+  CHECK(with_line == 41'708);  // sur l'image de 41 ms, pas avec celle de 83 ms
+}
+
 TEST_CASE("VRR : une image tenue est représentée sous le plancher de l'écran, pas sans plancher",
           "[app][session]") {
   kirari::app::play::FrenchUi french;
