@@ -272,7 +272,7 @@ std::expected<UpscaleStage::GridChoice, Refusal> UpscaleStage::plan_grid(const D
   }
   auto advanced = advance_cadence(frame, factor, free_mode);
   if (!advanced) return std::unexpected(std::move(advanced.error()));
-  GridChoice grid{.free_mode = free_mode, .step = std::move(*advanced)};
+  GridChoice grid{.free_mode = free_mode, .step = *advanced};
   grid.on_grid = grid.step && grid.step->event == core::GridEvent::Pair && !grid.step->instants().empty() &&
                  !grid.step->instants().front().is_source();
   // ×N demandé, arrondi au-dessus (×1,5 compte pour ×2) ; 1 : pas d'interpolation.

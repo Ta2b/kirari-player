@@ -322,6 +322,15 @@ ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const Chain
           .live = std::move(live)};
 }
 
+// Le grade avant le warp (source_grade.h) : prêt sur toute chaîne d'un ring, il ne grade que si le réglage et
+// l'écran le demandent.
+UpscaleSetup graded(UpscaleSetup setup, const ChainEngines& c, Player& p) {
+  if (!setup.slots.empty()) {
+    setup.grader = p.screen.source_grader(c.backend_name == "cuda", setup.slots.front().generation);
+  }
+  return setup;
+}
+
 std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
     Player& p, const PlaySettings& settings, const ChainEngines& c, const std::shared_ptr<LiveSettings>& live,
     const PipelineConfig& config, std::int64_t start_us, bool start_paused, std::optional<Reopen>& reopen) {
@@ -452,7 +461,7 @@ GrowingFile probe_opened_file(const Player& p) {
 }
 
 void apply_auto_mode(const Player& p, const ChainEngines& c, Chain& chain, const Session& session,
-                     const MotionGuard& motion_guard, const DisplayState& screen_state, double source_fps) {
+                     MotionGuard& motion_guard, const DisplayState& screen_state, double source_fps) {
   const bool free = !motion_guard.held(chain) && chain.running.rife_auto && chain.opened.rife_loaded &&
                     chain.running.rife_factor >= 2;
   // Écran de fréquence inconnue : 60 Hz supposés, sans grille de vsync (comme un écran VRR), pour que
@@ -530,7 +539,7 @@ struct LoopRunner {
     });
   }
 
-  void apply_auto() const { apply_auto_mode(p, c, chain, session, motion_guard, screen_state, source_fps); }
+  void apply_auto() { apply_auto_mode(p, c, chain, session, motion_guard, screen_state, source_fps); }
 
   void apply_floor() const {
     const int min_hz = p.display ? p.display->vrr_floor_hz() : 0;
@@ -569,7 +578,7 @@ struct LoopRunner {
     // Images perdues : la contre-pression du mode Rapide, sans celles de l'affichage (cadence_watch.h).
     cadence.poll(chain.live, session.stats(), host_now_us());
     // RIFE qui ne tient plus une image interpolée par paire : coupé, la carte rendue à SPAN (motion_cut.h).
-    const double cap = gmfss_auto_cap(c, chain.running.auto_cap, source_fps);
+    const int cap = gmfss_auto_cap(c, chain.running.auto_cap, source_fps);
     if (motion_guard.watch(chain, core::auto_limit_hz(screen_state.known_hz, cap), source_fps, host_now_us()))
       apply_auto();
     if (const auto notice = session.take_notice())
@@ -812,8 +821,6 @@ void check_post_teardown_health(const ChainEngines& c, std::optional<Refusal>& f
   }
 }
 
-}  // namespace
-
 // Le démontage qui suit se compte en secondes (jointure des fils, attente du GPU, moteurs) :
 // fenêtre visible et figée, Windows la marque « Ne répond pas » au bout de cinq secondes. La croix la cache
 // d'abord ; une réouverture montre « Chargement » au lieu d'une image qui ne répond plus.
@@ -826,14 +833,7 @@ void mask_before_teardown(Player& p, bool closing, bool reopening) {
   }
 }
 
-// Le grade avant le warp (source_grade.h) : prêt sur toute chaîne d'un ring, il ne grade que si le réglage et
-// l'écran le demandent.
-UpscaleSetup graded(UpscaleSetup setup, const ChainEngines& c, Player& p) {
-  if (!setup.slots.empty()) {
-    setup.grader = p.screen.source_grader(c.backend_name == "cuda", setup.slots.front().generation);
-  }
-  return setup;
-}
+}  // namespace
 
 // --- run_chain ---
 
@@ -912,8 +912,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   loop.finish_writes();
   p.quit = session.quit_asked();
   log_chain_end(p, c, chain, session, telemetry, loop.cadence, color.span_variant, bench_period_us);
-  const std::optional<Reopen> reopen =
-      resolve_chain_reopen(p, c, chain, session, **pipeline, opened_file, failure);
+  std::optional<Reopen> reopen = resolve_chain_reopen(p, c, chain, session, **pipeline, opened_file, failure);
 
   // --- Démontage ---
   // Ordre d'arrêt : slots, threads, moteur, backend (imports du ring), puis le ring (ring_release).
