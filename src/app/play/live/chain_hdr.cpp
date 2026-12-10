@@ -242,6 +242,9 @@ void tend_looks(Chain& to, std::int64_t now_us) {
   if (!looks) return;
   for (const std::string& failed : show_looks(to.screen, *looks))
     to.ui.controls().notify(i18n::ui_tr_format("Look unreadable: {}", failed), now_us);
+  // Lues en fond, posées après la demande de apply_live : l'image tenue se recompose (ou se recalcule, gradée
+  // avant l'anneau) seulement maintenant.
+  to.session.refresh_held(now_us, false);
 }
 
 // --- Sortie, soins OLED et pose du grade ---
