@@ -17,6 +17,8 @@ constexpr std::int64_t kEndWaitMaxUs = 60'000'000;
 // hôte prend la main. Après une première perte, le délai est plus court : la piste est
 // probablement illisible.
 constexpr std::int64_t kAudioStallRepeatUs = 400'000;
+// refresh_held : le temps sans autre changement avant de recalculer l'image tenue.
+constexpr std::int64_t kHeldRefreshUs = 150'000;
 constexpr std::int64_t kAssumedFramePeriodUs = 41'667;  // une image de la source à 24 i/s, faute de mieux
 
 }  // namespace
@@ -39,6 +41,25 @@ void Session::resume() {
   const ClockSnapshot frozen = clock_.snapshot();
   const bool held = frozen.valid && frozen.epoch == epoch_ && frozen.rate == 0.0;
   send_play(epoch_, held ? frozen.media_us : current_->pts_us);
+}
+
+// En pause, l'image tenue recalculée par la chaîne avec les réglages du moment (Session::refresh_held). Le
+// seek vise sa source de gauche : une image interpolée redonnerait sinon la source suivante.
+void Session::refresh_held(std::int64_t host_now, bool chain) {
+  present_requested_ = true;
+  if (!paused_ || !current_ || current_->pts_us == kNoPts) return;
+  if (!chain && !current_->graded && !current_->debanded) return;
+  refresh_at_us_ = host_now + kHeldRefreshUs;
+}
+
+void Session::refresh_due(std::int64_t host_now) {
+  if (!refresh_at_us_ || host_now < *refresh_at_us_) return;
+  refresh_at_us_.reset();
+  if (!paused_ || !current_ || current_->pts_us == kNoPts) return;
+  std::int64_t target = pending_seek_us_.value_or(current_->pts_us);
+  if (!pending_seek_us_ && current_->t_num > 0 && current_->t_den > 0)
+    target -= source_period() * current_->t_num / current_->t_den;
+  seek_to(std::max<std::int64_t>(target, 0), true);
 }
 
 // Image par image : en pause, un seek exact d'une image de la source. Le seek part de la position visée, donc
