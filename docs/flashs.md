@@ -6,14 +6,17 @@ et toute sortie (HDR ou SDR), grade allumé ou non.
 
 ## Ce qui est dangereux
 
-Les règles sont celles du testeur IRIS d'Electronic Arts (UIT-R BT.1702, tests de Harding) :
+Les règles sont celles du testeur IRIS d'Electronic Arts (UIT-R BT.1702, tests de Harding), avec des seuils
+30 % plus bas : IRIS juge pour une télévision au blanc de 200 cd/m², un écran HDR montre le blanc SDR plus haut
+(265 cd/m² sur le QD-OLED de Tatoub) et ses hautes lumières bien au-delà. Les éclairs de nuit de Re:Zero S4E18
+(3:37) restaient à 0,09 d'écart, sous le 0,1 d'IRIS, et Tatoub les voyait aveuglants.
 
 - **Un flash** : deux transitions opposées de la luminance moyenne de l'image. Une transition compte si la
-  moyenne varie dans un sens d'au moins 20 cd/m² (écarts cumulés sur une seconde au plus) et que la plus
+  moyenne varie dans un sens d'au moins 14 cd/m² (IRIS : 20) (écarts cumulés sur une seconde au plus) et que la plus
   sombre des deux images est sous 160 cd/m² ; un écart ne compte que si un quart de l'écran a changé
   (`media/flash_guard.h`, la transition d'IRIS).
-- **Flash rouge** : la même chose sur la moyenne du rouge saturé (R/(R+V+B) ≥ 0,8, (R−V−B)×320), seuil 20 (la
-  formule d'IRIS).
+- **Flash rouge** : la même chose sur la moyenne du rouge saturé (R/(R+V+B) ≥ 0,8, (R−V−B)×320), seuil 14 (IRIS :
+  20).
 - **Fréquence** : plus de trois flashs dans une seconde ; ou, sur cinq secondes, quatre transitions par
   seconde tenues quatre secondes (séquence longue, BT.1702 et IRIS).
 
@@ -31,16 +34,20 @@ Les règles sont celles du testeur IRIS d'Electronic Arts (UIT-R BT.1702, tests 
 
 ## Comment ça atténue
 
-- Toute l'image baisse du même gain, jusqu'à ce que sa moyenne ne varie plus que de 10 nits (10 de rouge)
-  au-dessus de son bas, jamais sous 2 %. Un gain par case (la première version) faisait des taches qui
-  bougeaient ; Tatoub a choisi l'image entière.
+- Toute l'image baisse d'un même gain pour toute la séquence, comme les diffuseurs japonais baissent la lumière
+  de tout un passage : l'écart entre l'image la plus sombre et la plus claire de la séquence ramené à 10 nits,
+  jamais sous 20 %. Le gain ne fait que baisser jusqu'à la fin de la séquence ; un flash trop fort pour 20 %
+  est plafonné en plus, image par image, au bas de la séquence plus 10 nits (10 de rouge), jamais sous 2 %.
+  Un gain par case (la première version) faisait des taches qui bougeaient ; Tatoub a choisi l'image entière.
 - Le gain ne fait que baisser la lumière, le même sur R, V et B : teinte et traits gardés.
-- Rampes : la pré-analyse connaît la séquence d'avance (elle rend chaque image 5,3 s après l'avoir lue, le
-  temps de conclure une séquence longue) ; l'atténuation commence 150 ms avant la première transition
-  dangereuse, tient la séquence, puis remonte en 500 ms. Deux séquences à moins de 2 s n'en font qu'une, et
-  le plafond de lumière d'une séquence ne fait que baisser : la rc.30 rendait la lumière entre deux rafales
-  puis la recoupait (Re:Zero S4E18 à 17:54). Le cache des plans porte la version de l'analyse
-  (`kShotAnalysis`) : elle monte à chaque changement du limiteur, sinon une vidéo déjà vue garde ses anciens gains.
+- Bords : la pré-analyse connaît la séquence d'avance (elle rend chaque image 5,3 s après l'avoir lue, le temps
+  de conclure une séquence longue). L'atténuation part de la coupe qui précède la première transition
+  dangereuse de moins d'une seconde, sinon d'une rampe de 150 ms ; elle tient jusqu'à la coupe qui suit la fin
+  de la séquence de moins de 4 s, sinon remonte en 1 s. Deux séquences à moins de 3 s n'en font qu'une. La
+  rc.30 rendait la lumière entre deux rafales (Re:Zero S4E18 à 17:54), la rc.34 entre deux images claires
+  (un plafond par image) et avant la fin de la scène.
+- Le cache des plans porte la version de l'analyse (`kShotAnalysis`) : elle monte à chaque changement du
+  limiteur, sinon une vidéo déjà vue garde ses anciens gains (rc.33).
 - À l'écran (`render/flash_dim.h`) : un hook libplacebo sur RGB, avant Anime4K, la netteté et le grade, en
   lumière linéaire (une grille d'une case ; le hook en sait lire plusieurs). Le grade étire les hautes lumières : baisser la source
   baisse au moins autant l'éclat montré.
@@ -75,7 +82,7 @@ IRIS (EA, compilé à part, réglages par défaut) sert d'oracle hors ligne. Sep
 | Rouge saturé contre gris de même luminance, 5 Hz | échec (rouge) | atténué |
 | Flash sombre 10 % ↔ 20 %, 5 Hz | réussite | rien |
 | Carré de 10 % de l'écran, 5 Hz | réussite | rien |
-| Sintel (Blender, 888 s) | réussite avec avertissement | rien |
+| Sintel (Blender, 888 s) | réussite avec avertissement | 2 s atténuées (250,9–252,8 s) |
 | Big Buck Bunny (Blender, 597 s) | réussite avec avertissement | rien |
-| Re:Zero S4E18, 3:30–4:05 (nuit) | échec (flash) 3:38–3:40 | atténué 3:37–3:41 |
-| Re:Zero S4E18, 17:50–18:30 | échec (flash) 17:54–18:01 | atténué 17:53–18:02, sans remontée |
+| Re:Zero S4E18, 3:30–4:05 (nuit) | échec (flash) 3:38–3:40, avertissement dès 3:38 | 3:37,2–3:41,8 à 20 %, d'une coupe à l'autre |
+| Re:Zero S4E18, 17:50–18:30 | échec (flash) 17:54–18:01 | 17:53,8–18:05, 5 à 20 %, sans remontée |
