@@ -146,7 +146,8 @@ namespace kirari::gpu {
 // devient le seul chemin de TemporalFix natif quand sa colle et sa tête sont fondues).
 // 78 : retrait de kTrialInterpolateFirst (l'agrandissement garde sa file devant l'interpolation).
 // 79 : retrait de kTrialVkTileWeights, kTrialVkWinoCn et kTrialVkStore16 (devenus le défaut de Vulkan).
-inline constexpr int kBackendAbi = 79;
+// 80 : retrait de BackendInit::filtered_warp et Engine::next_warm (reliquats sans appelant).
+inline constexpr int kBackendAbi = 80;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -226,9 +227,6 @@ struct BackendInit {
   // --profile-dispatches (option d'essai) : temps GPU et nombre de dispatchs par shader des réseaux, au
   // journal quand un réseau se décharge. Lu par le backend Vulkan ; sans effet ailleurs.
   bool profile_dispatches = false;
-  // Ancien --filtered-warp (warp par objets texture), retiré (ADR 0017) : plus lu par aucun backend. Le champ
-  // reste pour ne pas monter kBackendAbi (un paquet TensorRT installé reste chargeable).
-  bool filtered_warp = false;
   // Les options d'essai des chantiers, éteintes par défaut, pour la mesure : un bit par essai (kTrial…). Un
   // essai de plus prend un bit, sans monter kBackendAbi.
   std::uint32_t trials = 0;
@@ -334,9 +332,6 @@ class Engine {
   // A est la B de la dernière passe GMFSS et le lecteur garde encore ses tenseurs de sortie.
   // Vrai : le moteur réemploie les caractéristiques, que le lecteur peut lier aux mêmes tenseurs.
   virtual bool next_gmfss_pair(bool /*follows*/) { return false; }
-  // P6.15 : l'appel suivant peut reprendre les blocs grossiers de RIFE de l'appel précédent (même moteur,
-  // paire voisine, même instant) au lieu de les recalculer. Vrai si le moteur le fera ; faux : calcul entier.
-  virtual bool next_warm() { return false; }
   // Tuiles qui bougent (kernels/spec/span_tiles.h) : la grille de tuiles du moteur à sa taille ; tile_w nul
   // pour un moteur qui ne sait calculer que l'image entière.
   virtual kernels::SpanTileGrid span_tile_grid() const { return {}; }
