@@ -297,7 +297,6 @@ std::vector<Entry> make_schema() {
       value("colors", "grade", A::Live, field(&P::grade)),
       value("colors", "saturation", A::Live, field(&P::grade_values, &G::anime_saturation)),
       value("colors", "contrast", A::Live, field(&P::grade_values, &G::anime_contrast)),
-      value("colors", "wide_colors", A::Live, field(&P::grade_values, &G::anime_gamut)),
       value("colors", "deep_blacks", A::Live, field(&P::grade_values, &G::shadows), 2),
       value("colors", "lut_contrast", A::Live, field(&P::look_contrast)),
       value("colors", "lut_highlights", A::Live, field(&P::look_highlight)),

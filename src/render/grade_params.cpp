@@ -47,7 +47,9 @@ void apply_scene_light(const GradeSettings& s, GradeParams& p) {
 void apply_anime(const GradeSettings& s, GradeParams& p) {
   p.an_punch = std::clamp((s.anime_contrast - 100) / 100.0, -1.0, 2.0);
   p.an_chroma = std::clamp(s.anime_saturation / 100.0, 0.0, 2.0);
-  p.an_gamut = std::clamp(s.anime_gamut / 100.0, 0.0, 1.0);
+  // Les couleurs étendues, toujours entières : le grade HDR profite du gamut de l'écran ; qui veut les
+  // couleurs de la source coupe le grade.
+  p.an_gamut = 1.0;
 }
 
 }  // namespace
