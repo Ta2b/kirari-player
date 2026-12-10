@@ -67,6 +67,12 @@ class FreeRate {
   // au lieu de 165. Que ces passes viennent du GPU qui sort de ses fréquences de repos est déduit, pas
   // mesuré.
   static constexpr double kRiseCap = 2.0;
+  // Une paire mesurée après kColdUs sans aucune paire (plan fixe, dessins tenus) ne fait pas monter
+  // l'estimation : le GPU sort de ses fréquences de repos. Le même journal en rc.27, kRiseCap seul : ces
+  // passes (24 à 44 ms) revenaient une à une entre les plans fixes et doublaient l'écart à chaque fois, 18 à
+  // 35 ms pendant 45 s, 112 i/s en mouvement au lieu de 150. Une scène lourde, elle, enchaîne ses paires : la
+  // deuxième la mesure.
+  static constexpr std::int64_t kColdUs = 200'000;
   static constexpr std::int64_t kStartCapUs = 20'000;  // l'écart d'une demi-paire à 24 i/s, comme sans mesure
   static constexpr std::int64_t kMaxSampleUs = 300'000;
   static constexpr std::int64_t kBucketUs = 250'000;
@@ -115,6 +121,7 @@ class FreeRate {
   double heavy_us_ = 0.0;  // temps de service d'une image en mouvement fort ; 0 : jamais mesuré
   double pressure_ = 1.0;
   std::int64_t last_loss_us_ = 0;
+  std::int64_t last_pair_us_ = 0;  // la dernière paire mesurée ou affamée
   std::int64_t settled_until_us_ = 0;
   std::int64_t started_until_us_ = 0;  // fin du démarrage (kStartUs après reset)
   std::uint32_t lost_total_ = 0;
