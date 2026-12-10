@@ -230,8 +230,12 @@ vec3 ajk_gamut(vec3 n) {
                          vec3(-0.0181508, -0.1005789, 1.1187297), n);
     float hi = max(max(r709.r, r709.g), r709.b);
     float lo = min(min(r709.r, r709.g), r709.b);
-    if (hi <= 1e-6 || lo < 0.0) return n;  // noir, ou déjà hors du BT.709 : laissé tel quel
-    float sat = (hi - lo) / hi;
+    if (hi <= 1e-6) return n;
+    // Une couleur déjà un peu hors du BT.709 (un canal négatif, ce que la pile fait des bleus vifs) est
+    // étendue comme les autres : l'expansion est linéaire, continue à la frontière. Laissée telle quelle, elle
+    // basculait d'un grain à l'autre entre « étendue » et « pas étendue » (23 nits de bleu d'écart sur un aplat bleu)
+    // et faisait des plaques.
+    float sat = min((hi - lo) / hi, 1.0);
     // Teinte TSV (0 à 1) : la peau d'anime tient entre le rouge orangé et le jaune orangé. En lumière linéaire,
     // sa saturation TSV va déjà de 0,5 à 0,8 (une peau SDR (255, 199, 158) : 0,65, 0,74 après la pile) ; au-delà
     // de 0,9, ce sont des rouges et des oranges francs (feu, cheveux), étendus.

@@ -241,6 +241,40 @@ TEST_CASE("chaîne HDR : couleurs étendues, le vif vers le P3, gris et peau gar
   }
 }
 
+// Un aplat bleu posé sur la frontière du BT.709 (la pile y pousse les bleus) : de part et d'autre,
+// l'expansion est la même. Elle sautait les couleurs déjà hors du BT.709, et le grain d'un aplat bleu faisait
+// des plaques.
+TEST_CASE("chaîne HDR : couleurs étendues, continues à la frontière du BT.709", "[render][gpu][chain]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  REQUIRE(gpu.grade->set_looks(std::array<const CubeLut*, kLookSlots>{}));
+  gpu.grade->set_kwin_match(Grade::KwinMatch{.reference = 203.0, .peak = 1000.0});
+  GradeParams wide = player_params(1000.0);
+  wide.look_mixes.fill(0.0);
+  wide.an_gamut = 1.0;
+  // Un bleu BT.709 (R, G, B) en nits, passé en BT.2020 puis en PQ : R de -0,4 à +0,4 nit autour de 0.
+  const auto sky = [](double red) {
+    const std::array<double, 3> lin{red, 60.0, 200.0};
+    std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4);
+    const std::array<double, 4> rgba{
+        nits_to_pq((0.6274040 * lin[0]) + (0.3292820 * lin[1]) + (0.0433136 * lin[2])),
+        nits_to_pq((0.0690970 * lin[0]) + (0.9195400 * lin[1]) + (0.0113612 * lin[2])),
+        nits_to_pq((0.0163916 * lin[0]) + (0.0880132 * lin[1]) + (0.8955950 * lin[2])), 1.0};
+    for (std::size_t i = 0; i < pixels.size(); i += 4)
+      for (std::size_t c = 0; c < 4; ++c)
+        pixels[i + c] = static_cast<std::uint16_t>(std::lround(rgba[c] * 65535.0));
+    return pixels;
+  };
+  const std::vector<Rgb> inside = graded_rgb(gpu, sky(0.4), wide);
+  const std::vector<Rgb> outside = graded_rgb(gpu, sky(-0.4), wide);
+  const std::vector<Rgb> plain = graded_rgb(gpu, sky(0.4), player_params(1000.0));
+  const std::size_t x = kSide / 2;
+  INFO("B dedans " << inside[x][2] << ", dehors " << outside[x][2] << ", sans expansion " << plain[x][2]);
+  for (std::size_t c = 0; c < 3; ++c) CHECK(outside[x][c] == Approx(inside[x][c]).epsilon(0.03).margin(0.5));
+  CHECK(std::abs(inside[x][2] - plain[x][2]) > 1.0);  // l'expansion agit bien
+}
+
 TEST_CASE("chaîne HDR : sans pile, la dernière passe ne compresse plus l'image (A41-04)",
           "[render][gpu][chain]") {
   Gpu gpu;
