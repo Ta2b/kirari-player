@@ -348,7 +348,8 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
   // C08-02 : la cadence de la séance est celle de la piste ouverte, après la mesure du télécinéma, et non
   // celle de la sonde, qui suppose un télécinéma pour tout 29,97 entrelacé. L'anneau, l'ordre du warp, les
   // paliers de l'Auto et ChainStats en dépendent : la chaîne se rouvre une fois sur la cadence mesurée.
-  if (const media::TrackInfo* track = read->demuxer.track(*read->choice.video); track != nullptr) {
+  if (const media::TrackInfo* track = read->choice.video ? read->demuxer.track(*read->choice.video) : nullptr;
+      track != nullptr) {
     if (const media::Rational measured = track->frame_rate;
         measured.num > 0 && measured.den > 0 && measured != p.video.frame_rate) {
       log->info("cadence de la source : {}/{} mesurée, {}/{} supposée par la sonde : la chaîne se rouvre",
