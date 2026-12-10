@@ -58,6 +58,17 @@ TEST_CASE("Fraction de la barre et temps se répondent, bornés", "[app][control
   CHECK(time_at(0.5, 0) == 0);
 }
 
+// Essai du 10 décembre 2026 : au passage à l'épisode suivant, la carte qui s'efface calculait durée − kNoPts
+// (UBSan : « signed integer overflow: 2652000 - -9223372036854775808 »).
+TEST_CASE("Le temps restant est inconnu tant que la position l'est, jamais négatif", "[app][controls]") {
+  CHECK(remaining_us(30 * kS, 120 * kS) == 90 * kS);
+  CHECK(remaining_us(kNoPts, 120 * kS) == kNoPts);
+  CHECK(format_clock(remaining_us(kNoPts, 120 * kS), 120 * kS) == "--:--");
+  CHECK(remaining_us(200 * kS, 120 * kS) == 0);
+  CHECK(remaining_us(-5 * kS, 120 * kS) == 120 * kS);  // un pts négatif (décalage du conteneur) : le début
+  CHECK(remaining_us(10 * kS, 0) == 0);                // durée inconnue
+}
+
 TEST_CASE("La barre paraît au mouvement de la souris et s'efface après l'inactivité", "[app][controls]") {
   Controls controls;
   CHECK(controls.opacity(0, false) == 0.0F);  // jamais montrée
