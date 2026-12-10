@@ -58,13 +58,16 @@ std::optional<std::int64_t> first_limit(FlashGuard& guard, int lit, float low, f
 
 }  // namespace
 
-TEST_CASE("flashs : un quart de l'écran, ou d'un champ de 10° (BT.1702, WCAG 2.2)", "[flash_guard]") {
-  // Un quart de l'écran de 20 à 60 cd/m², quatre fois par seconde : la moyenne ne bouge que de 10.
+TEST_CASE("flashs : un quart de l'écran (BT.1702, IRIS)", "[flash_guard]") {
+  // Un quart de l'écran du noir au blanc, quatre fois par seconde : la moyenne bouge de 50 cd/m².
   FlashGuard quarter;
-  CHECK(first_limit(quarter, 4, 20.0F, 60.0F, 4.0));
-  // Une zone sur seize (l'analyse à l'ingestion) couvre plus d'un quart d'un champ de 10° : elle compte.
-  FlashGuard one_zone;
-  CHECK(first_limit(one_zone, 1, 20.0F, 60.0F, 4.0));
+  CHECK(first_limit(quarter, 4, 0.0F, 203.0F, 4.0));
+  // Trois zones sur seize : sous le quart, rien.
+  FlashGuard three;
+  CHECK_FALSE(first_limit(three, 3, 0.0F, 203.0F, 4.0));
+  // Un quart de l'écran de 20 à 60 cd/m² : la moyenne ne bouge que de 10, sous le seuil d'IRIS.
+  FlashGuard faint;
+  CHECK_FALSE(first_limit(faint, 4, 20.0F, 60.0F, 4.0));
 }
 
 namespace {
@@ -89,17 +92,29 @@ bool cells_flash(const std::vector<std::pair<int, int>>& lit) {
 
 }  // namespace
 
-TEST_CASE("flashs : le champ de 10° se cherche partout sur l'écran", "[flash_guard]") {
-  using kirari::media::flash_field_cells;
-  CHECK(flash_field_cells(kFlashCellsW) == 5);
-  CHECK(flash_field_cells(kFlashCellsH) == 3);
-  CHECK(flash_field_cells(4) == 1);
-  // Un champ de 5 × 3 cases : un quart, c'est 4 cases.
-  CHECK_FALSE(cells_flash({{6, 4}, {7, 4}, {8, 4}}));
-  CHECK(cells_flash({{6, 4}, {7, 4}, {8, 4}, {7, 5}}));
-  CHECK(cells_flash({{12, 6}, {13, 6}, {14, 7}, {15, 8}}));  // dans un coin
-  // Quatre cases éparpillées : aucun champ n'en tient un quart.
-  CHECK_FALSE(cells_flash({{0, 0}, {15, 0}, {0, 8}, {15, 8}}));
+TEST_CASE("flashs : un objet clair qui bouge n'est pas un flash", "[flash_guard]") {
+  // Un quart de l'écran ne flashe qu'à 36 cases sur 144 ; un objet de 3 × 3 cases n'y arrive pas, même en
+  // clignotant. Le mouvement d'un objet clair sur un fond sombre (une case s'allume devant, une s'éteint
+  // derrière) passait pour un flash sous la règle du champ de 10°.
+  CHECK_FALSE(cells_flash({{6, 3}, {7, 3}, {8, 3}, {6, 4}, {7, 4}, {8, 4}, {6, 5}, {7, 5}, {8, 5}}));
+  std::vector<std::pair<int, int>> quarter;
+  for (int y = 0; y < 9; ++y) {
+    for (int x = 0; x < 4; ++x) quarter.emplace_back(x, y);
+  }
+  CHECK(cells_flash(quarter));
+  // Une balle claire de 2 × 2 cases qui traverse l'écran, une case par image.
+  FlashGuard guard;
+  bool limited = false;
+  for (int i = 0; i < 96; ++i) {
+    FlashCells cells = kirari::media::flat_cells(kFlashCellsW, kFlashCellsH, 10.0F);
+    const int x = i % (kFlashCellsW - 1);
+    for (int dy = 0; dy < 2; ++dy) {
+      for (int dx = 0; dx < 2; ++dx)
+        cells.nits.at(static_cast<std::size_t>(((3 + dy) * kFlashCellsW) + x + dx)) = 203.0F;
+    }
+    limited = guard.push(i * std::int64_t{20'833}, cells) || limited;
+  }
+  CHECK_FALSE(limited);
 }
 
 TEST_CASE("flashs : le rouge saturé compte à luminance égale (WCAG 2.2, IRIS)", "[flash_guard]") {
@@ -145,36 +160,15 @@ TEST_CASE("flashs : une séquence longue sous trois flashs par seconde (BT.1702,
   CHECK(*at <= 5'200'000);
 }
 
-TEST_CASE("flashs : au-dessus de 160 cd/m², le contraste de Michelson (BT.1702-3)", "[flash_guard]") {
-  using kirari::media::flash_step;
-  // Les deux règles se rejoignent à 160 : 160 → 180 est un contraste de 1/17 (note 6), et 20 cd/m².
-  CHECK(flash_step(159.0, 179.0));
-  CHECK_FALSE(flash_step(159.0, 178.0));
-  CHECK(flash_step(160.0, 180.0));
-  CHECK_FALSE(flash_step(160.0, 179.0));
-  CHECK(flash_step(1000.0, 1125.0));  // 125 / 2125 = 1/17
-  CHECK_FALSE(flash_step(1000.0, 1120.0));
-  // 170 ↔ 200 cd/m² : Michelson 0,081, un flash en HDR.
+TEST_CASE("flashs : sous 160 cd/m² seulement, comme IRIS (BT.1702)", "[flash_guard]") {
+  // L'image sombre à 160 cd/m² ou plus : pas un flash, quel que soit l'écart (IRIS : 0,8 du blanc).
+  FlashGuard dark;
+  CHECK(first_limit(dark, 16, 130.0F, 400.0F, 6.0));
   FlashGuard bright;
-  CHECK(first_limit(bright, 16, 170.0F, 200.0F, 6.0));
+  CHECK_FALSE(first_limit(bright, 16, 170.0F, 400.0F, 6.0));
+  // 8 cd/m² de variation : rien, même rapide.
   FlashGuard faint;
-  CHECK_FALSE(first_limit(faint, 16, 170.0F, 180.0F, 6.0));
-  // Une source de 50 ↔ 100 cd/m² que le grade porte à 170 ↔ 340 : le flash reste vu (le défaut d'avant :
-  // les deux images au-dessus de 160 cd/m², plus rien ne comptait).
-  FlashGuard graded;
-  graded.set_gain(3.4);
-  CHECK(first_limit(graded, 16, 50.0F, 100.0F, 6.0));
-}
-
-TEST_CASE("flashs : la lumière jugée est celle que le grade montre", "[flash_guard]") {
-  // 8 cd/m² de variation dans la source : rien sans grade, un flash quand le grade la porte à 20.
-  FlashGuard plain;
-  CHECK_FALSE(first_limit(plain, 16, 20.0F, 28.0F, 5.0));
-  FlashGuard graded;
-  graded.set_gain(2.5);
-  CHECK(first_limit(graded, 16, 20.0F, 28.0F, 5.0));
-  graded.reset();  // le gain survit à un saut
-  CHECK(first_limit(graded, 16, 20.0F, 28.0F, 5.0));
+  CHECK_FALSE(first_limit(faint, 16, 20.0F, 28.0F, 5.0));
 }
 
 TEST_CASE("flashs : la première variation compte, montée ou descente (A42-17)", "[flash_guard]") {
@@ -215,9 +209,8 @@ TEST_CASE("flashs : une analyse perdue pendant une suite de variations compte (A
 
 TEST_CASE("flashs : une image fixe ne se plafonne pas quand des analyses manquent", "[flash_guard]") {
   // Le début d'une vidéo (noir puis une mire fixe : une transition), puis une analyse sur deux perdue, comme
-  // sous un GPU chargé. Chaque image perdue comptait pour une transition : le grade se plafonnait à 250 nits.
+  // sous un GPU chargé. Chaque image perdue comptait pour une transition.
   FlashGuard guard;
-  guard.set_gain(3.4);
   bool limited = false;
   for (int i = 0; i < 96; ++i) {
     const std::int64_t pts = i * std::int64_t{41'708};

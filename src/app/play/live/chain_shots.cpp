@@ -55,13 +55,12 @@ bool wants_shots(bool shot_cuts, const PlaySettings& settings, bool source_hdr, 
          (shot_plan && settings.temporal_fix != TemporalFix::Off);
 }
 
-// La variante du cache (media/shot_cache.h) : le chemin de décodage, et le gain du limiteur de flashs avec
-// lequel les séquences de flashs ont été marquées (B42-07) ; un autre écran les juge à nouveau.
-// Le bit 30 marquait les caches avec la peau des visages, retirée : ils ne sont plus repris. Le bit 31 reste
-// celui des caches sans NVOF ; les anciens caches avec flux ne sont pas repris.
-std::uint32_t cache_variant(bool nvdec, double flash_gain) {
-  const auto gain = static_cast<std::uint32_t>(std::lround(std::clamp(flash_gain, 0.0, 100.0) * 100.0));
-  return (nvdec ? 1U : 0U) + (gain << 1U) + (1U << 31U);
+// La variante du cache (media/shot_cache.h) : le chemin de décodage. Les bits 1 à 29 portaient le gain du
+// limiteur de flashs, jugé autrefois à la lumière du grade ; il vaut 1 (100) depuis qu'il juge
+// la source, comme IRIS. Le bit 30 marquait les caches avec la peau des visages, retirée : ils ne sont plus
+// repris. Le bit 31 reste celui des caches sans NVOF ; les anciens caches avec flux ne sont pas repris.
+std::uint32_t cache_variant(bool nvdec) {
+  return (nvdec ? 1U : 0U) + (100U << 1U) + (1U << 31U);
 }
 
 // Le thread de l'analyse garde au cache la part faite quand elle s'arrête (B42-05), sauf si la vidéo y est
@@ -88,7 +87,6 @@ void keep_on_stop(const std::shared_ptr<ShotJob::Cache>& state, const std::files
 // analyse, ou la part déjà faite, que l'analyse complète.
 void start_probe(const ShotWork& work, ShotJob& job, std::int64_t from_us) {
   media::ShotProbeOptions options = work.probe;
-  options.flash_gain = job.flash_gain;
   // B30-01 : une analyse bloquée sur un partage muet ne fige pas la fenêtre à la fermeture.
   options.abandon = [](std::jthread thread, std::function<bool()> finished) {
     abandon_thread(std::move(thread), std::move(finished));
@@ -121,18 +119,12 @@ void start_probe(const ShotWork& work, ShotJob& job, std::int64_t from_us) {
 
 // B42-07 : les flashs se jugent à la lumière que l'écran montrera (son pic), et sans gain pour une source
 // déjà en PQ ou HLG, que le grade ne relève pas.
-// Le gain du grade HDR anime, seul à éclairer la source : 1 sans lui (source HDR, sortie SDR, grade coupé).
-double flash_gain_for(const ShotOutput& output, bool grade) {
-  return grade && output.hdr_output && !output.source_hdr ? flash_gain_of(output.peak_nits) : 1.0;
-}
-
-ShotJob new_job(const ShotWork& work, const std::filesystem::path& file, double flash_gain) {
+ShotJob new_job(const ShotWork& work, const std::filesystem::path& file) {
   ShotJob job;
   job.cache_dir = work.cache_dir;
   job.file = file;
   job.cache = std::make_shared<ShotJob::Cache>();
-  job.flash_gain = flash_gain;
-  job.variant = cache_variant(!work.probe.cuvid_resize.empty(), job.flash_gain);
+  job.variant = cache_variant(!work.probe.cuvid_resize.empty());
   job.timeline = std::make_shared<media::ShotTimeline>();
   return job;
 }
@@ -179,7 +171,6 @@ ShotJob& ShotJob::operator=(ShotJob&& other) noexcept {
   timeline = std::move(other.timeline);
   probe = std::move(other.probe);
   variant = other.variant;
-  flash_gain = other.flash_gain;
   complete = other.complete;
   return *this;
 }
@@ -202,10 +193,7 @@ void open_shots(ShotWork& work, const std::filesystem::path& file, const PlaySet
     return;
   }
   const std::int64_t from = std::max<std::int64_t>(start_us, 0);
-  // Un écran d'un autre pic (C42-05 : sinon les flashs resteraient jugés au pic du premier) : l'analyse
-  // recommence, sous une autre variante du cache, que le cache rend si cette vidéo y a déjà été vue ainsi.
-  if (work.current.file == file && work.current.timeline &&
-      work.current.flash_gain == flash_gain_for(output, settings.grade)) {
+  if (work.current.file == file && work.current.timeline) {
     if (work.current.complete) return;
     if (!work.current.probe) {  // arrêtée quand plus rien ne lisait les plans : elle reprend
       start_probe(work, work.current, from);
@@ -215,7 +203,7 @@ void open_shots(ShotWork& work, const std::filesystem::path& file, const PlaySet
     return;
   }
   work.current.retire();  // l'analyse de l'autre fichier s'arrête, sa part faite va au cache
-  work.current = new_job(work, file, flash_gain_for(output, settings.grade));
+  work.current = new_job(work, file);
   start_probe(work, work.current, from);
 }
 
@@ -224,7 +212,6 @@ ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options) 
   if (options.probe_nvdec) work.probe.cuvid_resize = media::kProbeCuvidSize;  // 8.8
   work.shot_cuts = options.shot_cuts;
   work.shot_plan = options.shot_plan;
-  // Le gain du limiteur de flashs de la pré-analyse suit le pic de l'écran de chaque vidéo (new_job, B42-07).
   return work;
 }
 
@@ -271,19 +258,6 @@ bool next_flashing(Chain& to) {
     return true;
   const auto live = to.live.scenes().at(*pts);
   return live && live->flashing;
-}
-
-void follow_flash_gain(Chain& to, double flash_gain) {
-  if (to.shots == nullptr || !to.shots->current.timeline || to.shots->current.file != to.file ||
-      to.shots->current.flash_gain == flash_gain)
-    return;
-  ShotWork& work = *to.shots;
-  const bool running = work.current.probe != nullptr;
-  work.current.retire();  // sa part faite va au cache, sous l'ancienne variante
-  work.current = new_job(work, to.file, flash_gain);
-  to.plan_shots_seen = 0;
-  const std::int64_t at = to.session.view().position_us;
-  if (running) start_probe(work, work.current, std::max<std::int64_t>(at == kNoPts ? 0 : at, 0));
 }
 
 std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us) {

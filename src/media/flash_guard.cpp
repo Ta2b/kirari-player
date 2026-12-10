@@ -1,6 +1,5 @@
-// Détection des flashs dangereux (flash_guard.h) : chaque case suit l'extrême de son sens et tourne sur une
-// variation opposée assez grande ; les cases qui tournent ensemble font une transition de l'image quand elles
-// ont la surface d'un flash.
+// Détection des flashs dangereux (flash_guard.h) : la transition d'IRIS (Flash::CheckTransition et
+// IsFlashTransition), sur la moyenne des cases de l'image.
 #include "media/flash_guard.h"
 
 #include <algorithm>
@@ -8,34 +7,6 @@
 #include <iterator>
 
 namespace kirari::media {
-
-// --- Surface d'un flash ---
-
-bool flash_area(std::span<const std::uint8_t> marked, int w, int h) {
-  if (w <= 0 || h <= 0 || marked.size() != static_cast<std::size_t>(w) * static_cast<std::size_t>(h))
-    return false;
-  const auto at = [&](int x, int y) {
-    return marked[(static_cast<std::size_t>(y) * static_cast<std::size_t>(w)) + static_cast<std::size_t>(x)];
-  };
-  const auto need = [](int cells) { return static_cast<int>(std::ceil(kFlashArea * cells - 1e-9)); };
-  const auto total = std::ranges::count_if(marked, [](std::uint8_t m) { return m != 0; });
-  if (total == 0) return false;
-  if (total >= need(w * h)) return true;
-  // Un quart d'un champ de 10°, n'importe où : chaque fenêtre de fw × fh cases.
-  const int fw = std::min(flash_field_cells(w), w);
-  const int fh = std::min(flash_field_cells(h), h);
-  const int field_need = need(fw * fh);
-  for (int y0 = 0; y0 + fh <= h; ++y0) {
-    for (int x0 = 0; x0 + fw <= w; ++x0) {
-      int count = 0;
-      for (int y = y0; y < y0 + fh; ++y) {
-        for (int x = x0; x < x0 + fw; ++x) count += at(x, y) != 0 ? 1 : 0;
-      }
-      if (count >= field_need) return true;
-    }
-  }
-  return false;
-}
 
 // --- Images ---
 
@@ -48,10 +19,8 @@ bool FlashGuard::push(std::int64_t pts_us, const FlashCells& cells) {
   }
   last_pts_ = pts_us;
   missing_ = false;
-  scaled_.resize(cells.nits.size());
-  for (std::size_t i = 0; i < cells.nits.size(); ++i) scaled_[i] = static_cast<float>(cells.nits[i] * gain_);
-  feed(luminance_, pts_us, scaled_, cells.w, cells.h, true);
-  if (cells.has_red()) feed(red_, pts_us, cells.red, cells.w, cells.h, false);
+  feed(luminance_, pts_us, cells.nits, true);
+  if (cells.has_red()) feed(red_, pts_us, cells.red, false);
   started_ = true;
   return judge(pts_us);
 }
@@ -68,40 +37,45 @@ bool FlashGuard::push(std::int64_t pts_us, double nits) {
   return push(pts_us, flat_cells(4, 4, static_cast<float>(nits)));
 }
 
-void FlashGuard::feed(Kind& kind, std::int64_t pts_us, std::span<const float> values, int w, int h,
-                      bool luminance) {
-  const auto step = [luminance](double dark, double bright) {
-    return luminance ? flash_step(dark, bright) : bright - dark >= kFlashRedStep;
-  };
-  if (kind.cells.size() != values.size()) {
-    kind.cells.assign(values.size(), Cell{});
-    for (std::size_t i = 0; i < values.size(); ++i) kind.cells[i] = Cell{.low = values[i], .high = values[i]};
+void FlashGuard::feed(Kind& kind, std::int64_t pts_us, std::span<const float> values, bool luminance) {
+  double sum = 0.0;
+  for (const float v : values) sum += v;
+  const double mean = values.empty() ? 0.0 : sum / static_cast<double>(values.size());
+  if (kind.last.size() != values.size()) {
+    kind.last.assign(values.begin(), values.end());
+    kind.last_mean = mean;
     return;
   }
-  std::vector<std::uint8_t> ups(values.size(), 0);
-  std::vector<std::uint8_t> downs(values.size(), 0);
-  for (std::size_t i = 0; i < values.size(); ++i) {
-    Cell& cell = kind.cells[i];
-    const double v = values[i];
-    // Suit l'extrême du sens courant ; une variation opposée assez grande fait tourner la case. Au départ le
-    // sens est inconnu : la première variation compte, montée ou descente (A42-17).
-    if (cell.turned >= 0) cell.high = std::max(cell.high, v);
-    if (cell.turned <= 0) cell.low = std::min(cell.low, v);
-    if (cell.turned >= 0 && step(v, cell.high)) {
-      cell = Cell{.low = v, .high = v, .at_us = pts_us, .turned = -1};
-    } else if (cell.turned <= 0 && step(cell.low, v)) {
-      cell = Cell{.low = v, .high = v, .at_us = pts_us, .turned = 1};
+  // Un écart de la moyenne ne compte que si un quart de l'écran a changé (IRIS : CheckSafeArea).
+  constexpr double kMoved = 0.5;  // cd/m², ou rouge : sous ce pas, une case n'a pas changé
+  std::size_t moved = 0;
+  for (std::size_t i = 0; i < values.size(); ++i)
+    moved += std::abs(values[i] - kind.last[i]) > kMoved ? 1U : 0U;
+  const double area = static_cast<double>(moved) / static_cast<double>(values.size());
+  const double diff = area >= kFlashArea ? mean - kind.last_mean : 0.0;
+  const double darker = std::min(mean, kind.last_mean);
+  kind.last.assign(values.begin(), values.end());
+  kind.last_mean = mean;
+  // Les écarts d'un même sens s'additionnent sur une seconde au plus ; un écart de l'autre sens recommence.
+  const auto same_sign = [](double a, double b) { return (a <= 0.0 && b <= 0.0) || (a >= 0.0 && b >= 0.0); };
+  const double before = kind.run_sum;
+  if (same_sign(before, diff)) {
+    while (!kind.run.empty() && kind.run.front().first <= pts_us - 1'000'000) {
+      kind.run_sum -= kind.run.front().second;
+      kind.run.pop_front();
     }
-    if (cell.turned != 0 && pts_us - cell.at_us <= kFlashTogetherUs) (cell.turned > 0 ? ups : downs)[i] = 1;
+  } else {
+    kind.run.clear();
+    kind.run_sum = 0.0;
   }
-  // Une transition de l'image : la surface d'un flash tourne dans un sens, l'autre que la fois d'avant.
-  if (kind.sense <= 0 && flash_area(ups, w, h)) {
-    kind.sense = 1;
+  kind.run.emplace_back(pts_us, diff);
+  kind.run_sum += diff;
+  // Une transition quand la somme passe le seuil, une fois par variation : une montée qui continue n'en
+  // refait pas une (IRIS : IsFlashTransition).
+  const double threshold = luminance ? kFlashStepNits : kFlashRedStep;
+  if (same_sign(before, kind.run_sum) && std::abs(before) >= threshold) return;
+  if (std::abs(kind.run_sum) >= threshold && (!luminance || darker < kFlashDarkNits))
     kind.turns.push_back(pts_us);
-  } else if (kind.sense >= 0 && flash_area(downs, w, h)) {
-    kind.sense = -1;
-    kind.turns.push_back(pts_us);
-  }
 }
 
 bool FlashGuard::missed(std::int64_t pts_us) {
@@ -114,9 +88,7 @@ bool FlashGuard::missed(std::int64_t pts_us) {
 }
 
 void FlashGuard::reset() {
-  const double gain = gain_;
   *this = FlashGuard{};
-  gain_ = gain;
 }
 
 // --- Jugement ---
