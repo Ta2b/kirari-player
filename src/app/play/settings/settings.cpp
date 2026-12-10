@@ -87,11 +87,6 @@ bool is_noise(std::string_view token) {
   return false;
 }
 
-// Le blanc des surfaces à vérifier : l'ancien Auto (0) est hors de la plage du curseur, mais valable.
-int surface_checked(const PlaySettings& s) {
-  return surface_percent(s.surface_white);
-}
-
 }  // namespace
 
 std::string model_label(const std::string& file) {
@@ -365,9 +360,11 @@ std::expected<void, Refusal> check_color_settings(const PlaySettings& s) {
       !steps)
     return std::unexpected(steps.error());
   constexpr core::Range<int> kLookSlider{-100, 100};
-  for (const auto& [field, value, range] : {std::tuple{"colors.lut_contrast", s.look_contrast, kLookSlider},
-                                            {"colors.lut_highlights", s.look_highlight, kLookSlider},
-                                            {"hdr.surface_level", surface_checked(s), kSurfaceWhite}}) {
+  for (const auto& [field, value, range] :
+       {std::tuple{"colors.lut_contrast", s.look_contrast, kLookSlider},
+        {"colors.lut_highlights", s.look_highlight, kLookSlider},
+        {"hdr.white_level", s.white_level, kWhiteLevel},
+        {"colors.wide_colors", s.grade_values.anime_gamut, render::grade_limits::kAnimeGamut}}) {
     if (auto in = check(field, value, range); !in) return std::unexpected(in.error());
   }
   for (const auto& [field, value] : {std::pair{"colors.contrast", s.grade_values.anime_contrast},
@@ -523,7 +520,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.grade_values = wanted.grade_values;
   s.look_contrast = wanted.look_contrast;
   s.look_highlight = wanted.look_highlight;
-  s.surface_white = wanted.surface_white;
+  s.white_level = wanted.white_level;
   s.flash_guard = wanted.flash_guard;
   s.oled_black = wanted.oled_black;
   s.oled_black_steps = wanted.oled_black_steps;
