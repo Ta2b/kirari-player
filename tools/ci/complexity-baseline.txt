@@ -6,13 +6,10 @@ src/app/play/live/chain.cpp	kirari::app::play::apply	25	151
 src/app/play/live/chain_setup.cpp	kirari::app::play::prepare_chain_once	40	108
 src/app/play/player/options.cpp	kirari::app::play::parse_play_options	72	140
 src/app/play/player/player.cpp	kirari::app::play::play	100	382
-src/app/play/player/player_run.cpp	kirari::app::play::run_chain	124	510
 src/app/play/screen/placebo_open.cpp	kirari::app::play::PlaceboScreen::open	44	196
 src/app/play/session/session.cpp	kirari::app::play::Session::tick	35	81
 src/app/play/ui/controls_draw.cpp	kirari::app::play::draw_controls	34	152
 src/app/play/ui/menu/settings_export.cpp	kirari::app::play::export_tab	26	111
-src/chain/run/upscale_stage.cpp	kirari::app::play::UpscaleStage::outputs	120	190
-src/chain/run/upscale_stage.cpp	kirari::app::play::UpscaleStage::produce	27	70
 src/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::allocate	47	68
 src/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::start	37	62
 src/export/muxer.cpp	kirari::exporter::Muxer::begin	38	114
