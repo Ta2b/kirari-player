@@ -52,7 +52,8 @@ double Window::stddev() const {
   return std::sqrt(squares / static_cast<double>(count_ - 1));
 }
 
-void FrameStats::presented(std::int64_t render_us, std::int64_t present_us, bool fresh) {
+void FrameStats::presented(std::int64_t render_us, std::int64_t present_us, bool fresh,
+                           std::int64_t period_us) {
   ++presents;
   render.add(render_us);
   all_render.add(render_us);
@@ -65,7 +66,12 @@ void FrameStats::presented(std::int64_t render_us, std::int64_t present_us, bool
   } else {
     if (fresh) ++fps_frames;
     if (const std::int64_t span = present_us - fps_since_us; span >= 1'000'000) {
-      shown_fps = static_cast<double>(fps_frames + fps_held) * 1e6 / static_cast<double>(span);
+      // Les instants tenus se comptent sur les pts : après un à-coup, l'image qui rattrape l'horloge en
+      // apportait toute la seconde d'avant, et le compteur passait de 20 à 240 i/s sur un écran de 165 Hz.
+      // Jamais plus d'instants que de vsyncs dans la fenêtre.
+      std::int64_t shown = fps_frames + fps_held;
+      if (period_us > 0) shown = std::min(shown, (span + period_us / 2) / period_us);
+      shown_fps = static_cast<double>(shown) * 1e6 / static_cast<double>(span);
       fps_frames = 0;
       fps_held = 0;
       fps_since_us = present_us;

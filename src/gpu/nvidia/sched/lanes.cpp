@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdint>
 #include <format>
+#include <string>
 #include <thread>
 
 #include "gpu/nvidia/backend.h"
@@ -33,6 +34,13 @@ void CudaBackend::release_arenas() {
   // corps du destructeur (membres), elles revenaient au pool déjà purgé et y restaient jusqu'à la fin du
   // processus. Les moteurs qui les tenaient sont déjà détruits (ChainEngines) ; une zone qu'un moteur
   // tiendrait encore se libère seule par cudaFree, sans rappeler ce backend.
+  // Leur taille au journal : ce que coûte une voie de plus, mesure du seuil kLaneFreeMemory.
+  std::string sizes;
+  for (const std::shared_ptr<SharedActivations>& zone : arenas_) {
+    if (zone) sizes += std::format("{}{} Mio", sizes.empty() ? "" : ", ", zone->bytes() >> 20);
+  }
+  if (!sizes.empty())
+    log(BackendLogLevel::Info, std::format("zones d'activation ({} voie(s)) : {}", lanes_, sizes));
   for (std::shared_ptr<SharedActivations>& zone : arenas_) {
     if (!zone) continue;
     zone->set_pool({}, {});
