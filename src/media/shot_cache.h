@@ -32,7 +32,8 @@ struct CachedShots {
 // à chaque changement qui donnerait d'autres plans ; un fichier d'une autre version se refait, comme celui
 // d'un autre chemin de décodage (`variant` : 0 logiciel, 1 NVDEC réduit, qui ne mesurent pas la même image ;
 // app/play/live/chain_shots.cpp y ajoute le gain des flashs et la recherche des visages).
-inline constexpr std::uint32_t kShotAnalysis = 9;   // 9 : cases 16 × 9, champ de 10°, rouge, atténuation
+inline constexpr std::uint32_t kShotAnalysis =
+    10;  // 10 : flashs jugés comme IRIS (un quart de l'écran, la source)
 inline constexpr std::size_t kShotCacheKeep = 400;  // fichiers gardés
 
 // Écrit les plans sous dir (créé au besoin), par un fichier temporaire renommé ; faux si l'écriture
