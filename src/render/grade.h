@@ -36,10 +36,6 @@ class Grade {
   // Écrit chaque valeur dans le //!PARAM du même nom ; pris en compte au prochain rendu.
   void set_params(const GradeParams& params);
   const GradeParams& params() const;
-  // Les images vidéo distinctes par seconde à l'écran (//!PARAM video_fps, 24 par défaut) : les lissages du
-  // grade, réglés pour une image à 24 i/s, gardent ainsi leur durée en secondes. Hors de GradeParams : la
-  // cadence n'est pas un réglage et change sans recharger le grade.
-  void set_video_fps(double fps);
   // --hdr-metadata : la compression vers l'écran, faite par le grade (dernière passe), pour la luminosité SDR
   // de KDE `reference` et le pic `peak` de l'écran (nits affichés) ; nullopt : passe sautée
   // (render/output_tune.h).
@@ -74,9 +70,9 @@ class Grade {
   // Les constructions de la table depuis sa création (tests).
   std::uint64_t look_table_builds() const;
 
-  // Dans l'ordre d'exécution : le grade (ses trois passes dans un hook), le look, puis le vrai noir.
+  // Dans l'ordre d'exécution : le grade, le look, puis le vrai noir.
   std::span<const pl_hook* const> hooks() const;
-  // La valeur posée d'un //!PARAM de la passe du grade (après set_params, set_video_fps, set_kwin_match),
+  // La valeur posée d'un //!PARAM du grade ou de sa dernière passe (après set_params, set_kwin_match),
   // nullopt s'il n'y est pas.
   std::optional<float> param(std::string_view name) const;
 

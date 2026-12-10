@@ -67,8 +67,7 @@ void cap_flash_peak(render::GradeChoice& choice) {
 // Le grade HDR de la chaîne : route native en HDR (le SDR converti en PQ par libplacebo, puis le grade
 // anime guidé), le même rendu ramené au SDR sinon. Pic : celui de l'écran (1000 nits s'il ne le dit pas).
 render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::optional<DisplayFacts>& display,
-                             const std::optional<render::BlackThresholds>& black, bool source_hdr,
-                             double system_white) {
+                             const std::optional<render::BlackThresholds>& black, bool source_hdr) {
   const int peak = s.true_hdr_peak > 0 ? s.true_hdr_peak : auto_peak > 0 ? auto_peak : 1000;
   render::GradeSettings g = s.grade_values;
   g.true_black = black_wanted(s, display) && black.has_value();
@@ -101,11 +100,8 @@ render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::op
     // Le look en une table (render/look_table.h), toujours : 52 à 53 dB face à la pile LUT par LUT, quatre
     // fois moins de GPU. La pile exacte ne revient que si le GPU refuse la table.
     params.look_table = 1.0;
-    if (s.surface_white == 0) {
-      params.surface_over_reference = kSurfaceOverSystemWhite * system_white;
-    } else {
-      params.surface_white = std::clamp(s.surface_white, kSurfaceWhite.lo, kSurfaceWhite.hi) / 100.0;
-    }
+    params.surface_white =
+        std::clamp(surface_percent(s.surface_white), kSurfaceWhite.lo, kSurfaceWhite.hi) / 100.0;
     choice.pq = params;
   }
   // La méthode « HDR anime » vers un écran SDR : son rendu PQ sans la pile de LUT d'HDR (sdr_tonemap la
@@ -277,9 +273,7 @@ void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame) 
   PlaySettings s = wanted;
   s.grade_values.scene_light = to.scene_light;
   s.grade_values.series_apl_nits = to.series_apl_shown;
-  s.grade_values.skin_tones = wanted.face_skin ? to.skin_tones : render::SkinTones{};
-  render::GradeChoice choice =
-      grade_of(s, to.auto_peak, to.display, to.black, to.source_hdr, to.system_white);
+  render::GradeChoice choice = grade_of(s, to.auto_peak, to.display, to.black, to.source_hdr);
   // Flashs dangereux (P3.51) : le grade HDR plafonne vers 250 nits, le plein champ d'un écran OLED.
   // Le limiteur juge la lumière que l'écran montre (A42-08) : celle de la source fois le blanc du grade, pris
   // avant le plafond (sinon le plafond relâcherait le limiteur, qui le reposerait aussitôt). Une source déjà
@@ -311,15 +305,6 @@ bool light_moved(const render::SceneLight& now, const render::SceneLight& was) {
          std::abs(now.lit - was.lit) > 0.02;
 }
 
-// La peau des visages du plan (face_skin) : elle change à la coupe, sans glissé (une teinte ne se mélange
-// pas), en sortie HDR comme SDR. Vrai si elle a changé.
-bool take_skins(Chain& to, const ShotScene& scene, bool planned) {
-  const render::SkinTones skins = planned && to.running.face_skin ? scene.skins : render::SkinTones{};
-  if (skins == to.skin_tones) return false;
-  to.skin_tones = skins;
-  return true;
-}
-
 // La lumière de la scène pour le grade en trois passes : envoyée quand elle change vraiment (light_moved), au
 // plus tous les dixièmes de seconde, sauf à une coupe. Sous --anime-shots (méga plan A2), celle d'un plan de
 // la pré-analyse change à la coupe et glisse hors coupe (anime_shots.h), avec le même seuil et la même
@@ -329,9 +314,8 @@ bool take_skins(Chain& to, const ShotScene& scene, bool planned) {
 void light_tick(Chain& to, const std::optional<ShotScene>& scene, std::int64_t now_us, bool cut,
                 bool planned) {
   if (!scene || !to.running.grade) return;
-  // La série change à la coupe, comme la peau : un changement à la coupe est masqué par elle.
-  const bool series_moved = series_at_cut(to.anime_series_apl, to.series_apl_shown, cut);
-  if (take_skins(to, *scene, planned) || series_moved) set_grade(to, to.running, true);
+  // La série change à la coupe : un changement à la coupe est masqué par elle.
+  if (series_at_cut(to.anime_series_apl, to.series_apl_shown, cut)) set_grade(to, to.running, true);
   if (to.screen.hdr_output()) {
     to.scene_light.reset();  // revenue en SDR, la sortie reçoit aussitôt la lumière de sa scène
     return;
@@ -401,17 +385,15 @@ void grade_tick(Chain& to, std::int64_t now_us) {
 
 // --- Écran suivi et vrai noir OLED ---
 
-void follow_display(Chain& to, std::optional<double> peak_nits, double system_white) {
+void follow_display(Chain& to, std::optional<double> peak_nits) {
   const int peak = auto_peak_nits(peak_nits);
   std::string connector = to.display ? to.display->connector : std::string();
   // Le premier écran vu est celui de l'ouverture : il ne compte pas comme un changement.
   const bool moved = !to.display_seen.empty() && connector != to.display_seen;
   to.display_seen = connector;
-  if (!moved && peak == to.auto_peak && system_white == to.system_white) return;
-  log_channel("app")->info("écran suivi : {}, pic {} nits, blanc SDR × {:.2f}",
-                           connector.empty() ? "?" : connector, peak, system_white);
+  if (!moved && peak == to.auto_peak) return;
+  log_channel("app")->info("écran suivi : {}, pic {} nits", connector.empty() ? "?" : connector, peak);
   to.auto_peak = peak;
-  to.system_white = system_white;
   apply_oled_care(to, to.running);
   to.black_dirty = moved || to.black_dirty;
   set_grade(to, to.running);

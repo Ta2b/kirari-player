@@ -32,7 +32,6 @@
 #include "app/play/session/osd_text.h"
 #include "app/play/session/present_level.h"
 #include "app/play/session/present_watch.h"
-#include "app/play/session/video_rate.h"
 #include "chain/run/live_settings.h"
 #include "chain/run/pair_marks.h"
 #include "chain/run/ring_watcher.h"
@@ -268,7 +267,6 @@ struct PlaceboScreen::Impl {
   std::int64_t grade_next_pts = 0;
   std::uint32_t grade_next_epoch = 0;
   std::int64_t grade_next_since_us = 0;
-  VideoRate video_rate;  // la cadence des images vidéo distinctes, pour les lissages du grade
   // --hdr-metadata (ScreenOptions::kde_sdr_nits) : le maximum annoncé à la swapchain (0 : rien d'annoncé).
   std::optional<double> kde_sdr_nits;
   bool kde_sdr_auto = false;
@@ -316,7 +314,6 @@ struct PlaceboScreen::Impl {
   // publication au grade avant le warp.
   void ready_grade(const RingFrame* frame);
   // La vue du masque, la lueur et les essais des émetteurs (GradeParams::fx_*).
-  PlaceboScreen::EffectView effects;
   int look_path_noted = -1;  // le chemin du look au journal (note_look_path) ; -1 : pas encore dit
   void take_frame_marks(const RingFrame* frame) {
     frame_debanded = frame != nullptr && frame->debanded;

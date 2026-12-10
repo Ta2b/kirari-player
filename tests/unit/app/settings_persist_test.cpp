@@ -319,14 +319,21 @@ TEST_CASE("une valeur fautive n'invalide que sa clé", "[settings][lenient]") {
   CHECK_FALSE(parse_settings_lenient("[video\nbroken").has_value());  // un TOML illisible reste refusé
 }
 
-TEST_CASE("les clés cachées du grade d'avant se relisent, ignorées", "[settings]") {
-  // colors.lights et colors.bright_areas n'avaient aucun écran : le grade garde ses valeurs par défaut.
-  const auto old =
-      parse_settings("version = 2\n[colors]\nlights = 0.2\nbright_areas = 0.9\ndeep_blacks = 0.4\n");
+TEST_CASE("les clés du grade d'avant se relisent, ignorées", "[settings]") {
+  // colors.lights et colors.bright_areas n'avaient aucun écran. Les éclats, les lueurs locales et la peau des
+  // visages sont partis avec la détection des émetteurs (décembre 2026) : un play.toml qui les porte se
+  // relit, et ils ne sont plus écrits.
+  const auto old = parse_settings(
+      "version = 2\n[colors]\nlights = 0.2\nbright_areas = 0.9\nhighlights = 150\ndeep_blacks = 0.4\n"
+      "[hdr]\nlocal_glows = false\nskin_from_faces = true\n[experimental]\neffect_glow = false\n");
   REQUIRE(old);
-  CHECK(old->grade_values.highlights_rtx == PlaySettings{}.grade_values.highlights_rtx);
-  CHECK(old->grade_values.area_rtx == PlaySettings{}.grade_values.area_rtx);
-  CHECK(old->grade_values.shadows == 0.4);
+  render::GradeSettings want = PlaySettings{}.grade_values;
+  want.shadows = 0.4;
+  CHECK(old->grade_values == want);
+  const std::string saved = format_settings(*old);
+  for (const std::string_view key :
+       {"\nlights", "bright_areas", "\nhighlights", "local_glows", "skin_from_faces", "effect_glow"})
+    CHECK(saved.find(key) == std::string::npos);
 }
 
 TEST_CASE("une langue fautive n'écarte que les préférences, grade compris", "[settings][lenient]") {

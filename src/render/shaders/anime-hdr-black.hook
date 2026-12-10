@@ -1,5 +1,5 @@
 // AnimeJaNai HDR - les dernières passes du grade, propres à ce dépôt, posées sur OUTPUT après le grade
-// (anime-hdr-anime/) et le look (anime-hdr-look.hook), sur l'image encodée en PQ BT.2020.
+// (anime-hdr-anime.hook) et le look (anime-hdr-look.hook), sur l'image encodée en PQ BT.2020.
 //
 // Deux passes : le max local 8x8 (1/64 de l'image), puis une passe finale qui enchaîne trois étapes point à
 // point. Elles sautent toutes deux quand aucune étape n'est posée.
@@ -12,11 +12,8 @@
 //       C1 qui rejoint l'identité à black_hi (sortie = m × gain : pente 0 au noir, 1 à black_hi) ;
 //   R, G et B reçoivent le même gain : la teinte ne bouge pas. Le tramage de libplacebo suit.
 //   L'étape saute quand black_hi <= black_lo, donc aussi quand black_hi vaut 0 (le défaut).
-// 2. Sortie HDR (kwin_on) : la compression vers le pic de l'écran, puis les éclats, appliqués en dernier.
+// 2. Sortie HDR (kwin_on) : la compression vers le pic de l'écran.
 // 3. Sortie SDR de la méthode anime (sdr_tm) : le PQ ramené au SDR par la courbe du plan.
-//
-// La passe finale garde quatre composantes (COMPONENTS 4) : l'alpha porte la montée des émetteurs de la
-// passe anime jusqu'à la sortie HDR (3-anime.hook, an_late).
 
 //!PARAM black_lo
 //!DESC Seuil du vrai noir (nits) : en dessous, le pixel vaut 0
@@ -74,21 +71,6 @@
 //!MAXIMUM 1.0
 1.0
 
-//!PARAM kwin_full
-//!DESC Sommet de la courbe à « Blanc des surfaces » 100 % (nits affichés) : le niveau d'où partent les éclats
-//!TYPE float
-//!MINIMUM 50.0
-//!MAXIMUM 100000.0
-1000.0
-
-//!PARAM em_top
-//!DESC Plafond des éclats (nits affichés) : le pic de l'écran, la dalle limite les scènes claires
-//!TYPE float
-//!MINIMUM 50.0
-//!MAXIMUM 10000.0
-1000.0
-
-
 //!PARAM sdr_tm
 //!DESC 1 = sortie SDR de la methode anime : la derniere passe ramene le PQ au SDR, courbe du plan
 //!TYPE float
@@ -102,13 +84,6 @@
 //!MINIMUM 50.0
 //!MAXIMUM 2000.0
 233.0
-
-//!PARAM fx_view
-//!DESC 2 = la carte nue des émetteurs (--effect-mask-raw) : la passe la laisse telle quelle
-//!TYPE float
-//!MINIMUM 0.0
-//!MAXIMUM 2.0
-0.0
 
 //!PARAM tm_top
 //!DESC Sortie SDR de la methode anime : la marge des eclats du plan (nits), posee juste sous le blanc
@@ -183,16 +158,13 @@ vec4 ajb_pass(vec4 px, float local_pq) {
     return px;
 }
 
-// --- 2. Sortie HDR : compression vers l'écran, puis les éclats ---
+// --- 2. Sortie HDR : compression vers l'écran ---
 // La sortie HDR annonce son vrai maximum (--hdr-metadata) : le compositeur n'a plus rien à compresser, et
 // cette passe ramène la pile de LUT à l'écran. La pile a été réglée à l'œil sous la compression que KWin
 // faisait sans métadonnées (Reinhard modifié sur l'intensité ICtCp, de 10 000 nits vers le pic,
 // colormanagement.glsl de KWin) : la même courbe sert ici, son sommet (kwin_curve) au pic de l'écran. Le
 // blanc d'une surface sort là où la pile le porte, vers 70 % du pic (render/output_tune.h). Sans pile, la
 // courbe est l'identité : rien n'est compressé (A41-04).
-// Les éclats viennent ensuite (docs/hdr-anime.md) : la montée des émetteurs, que la passe anime a laissée dans
-// l'alpha, s'applique ici, après la pile, sous le plafond em_top (le pic de l'écran). Leur écart sur les
-// surfaces ne dépend donc ni des curseurs de la pile ni de la courbe, qui le divisaient par deux (A41-02).
 // L'image est en PQ BT.2020 ; le compositeur pose le blanc PQ (203 nits) à kwin_ref : k = kwin_ref / 203.
 const mat3 AJK_TO_LMS = mat3(1688.0, 683.0, 99.0, 2146.0, 2951.0, 309.0, 262.0, 462.0, 3688.0) / 4096.0;
 // Son inverse, calculee une fois ici (en double, arrondie au float) : inverse() se refaisait a chaque pixel.
@@ -238,41 +210,8 @@ vec3 ajk_compress(vec3 e, float curve) {
     return max(AJK_FROM_LMS * out_lms, 0.0);
 }
 
-// Le niveau d'un émetteur : `m` (le maximum RVB de la surface, nits affichés) monté de `gain`. Au-dessus
-// des surfaces, une épaule douce vers le plafond `top` à partir de 65 % de celui-ci (ou du niveau de la
-// surface s'il est déjà plus haut) : jamais sous la surface, jamais au-dessus du plafond qu'elle n'atteint
-// pas seule. Un gain sous 1 (curseur Éclats sous 100 %) baisse le niveau tel quel.
-float ajk_emit(float m, float gain, float top) {
-    float v = m * gain;
-    if (gain <= 1.0) return v;
-    if (m >= top) return m;
-    float knee = max(0.65 * top, m);
-    if (v <= knee) return v;
-    float room = max(top - knee, 1e-3);
-    return knee + room * (1.0 - exp(-(v - knee) / room));
-}
-
-// B41-01 : « Blanc des surfaces » sous 100 % baisse la courbe (kwin_curve, kwin_gain), mais un émetteur part
-// du niveau qu'il aurait sous la courbe à 100 % (kwin_full) : baisser les surfaces ne baisse pas les éclats.
-// La part d'émetteur va de 0 (aucune montée) à 1 dès un demi-diaphragme, sans marche (le même calcul :
-// render::emitter_over_surface).
-float ajk_emit_over(vec3 e, float m, float gain) {
-    float base = m;
-    if (gain > 1.0 && kwin_full != kwin_curve) {
-        vec3 f = ajk_compress(e, kwin_full);
-        float m_full = max(f.r, max(f.g, f.b));
-        base = mix(m, max(m_full, m), smoothstep(0.0, 0.5, log2(gain)));
-    }
-    return ajk_emit(base, gain, em_top);
-}
-
 vec4 ajk_pass(vec4 px) {
     vec3 n = ajk_compress(px.rgb, kwin_curve) * kwin_gain;
-    // 0,75 encode exactement un gain de 1. Les surfaces neutres gardent n sans exponentielle ni division.
-    if (px.a < 0.99 && px.a != 0.75) {
-        float m = max(n.r, max(n.g, n.b));
-        if (m > 1e-4) n *= ajk_emit_over(px.rgb, m, exp2((0.75 - px.a) * 8.0)) / m;
-    }
     // Ramené au signal : le compositeur multipliera par k, sans plus rien compresser.
     px.rgb = ajk_lin_to_pq(min(n, kwin_peak) / (kwin_ref / 203.0 * 10000.0));
     px.a = 1.0;
@@ -314,8 +253,6 @@ vec4 ajt_pass(vec4 px) {
 
 vec4 hook() {
     vec4 px = HOOKED_tex(HOOKED_pos);
-    // La carte nue des émetteurs (fx_view = 2, 3-anime.hook) sort telle quelle, valeurs de 0 à 1.
-    if (fx_view > 1.5) return px;
     if (black_hi > black_lo) px = ajb_pass(px, AJG_LOCALMAX_tex(AJG_LOCALMAX_pos).x);
     if (kwin_on > 0.5) px = ajk_pass(px);
     if (sdr_tm > 0.5) px = ajt_pass(px);

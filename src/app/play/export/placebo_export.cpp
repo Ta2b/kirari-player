@@ -215,7 +215,6 @@ std::expected<void, Refusal> FrameExport::open_grade(pl_gpu gpu) {
   if (auto set = grade->set_looks(setup_.looks); !set) return std::unexpected(std::move(set.error()));
   const render::GradeParams& params = *setup_.grade;
   grade->set_params(params);
-  grade->set_video_fps(setup_.video_fps);
   if (setup_.grade_pq) {
     grade->set_kwin_match(
         render::Grade::KwinMatch{.reference = render::kContentReferenceNits, .peak = params.peak});

@@ -128,8 +128,8 @@ class PlaceboScreen final : public Screen {
                                                                 bool external = true,
                                                                 RingFormat format = RingFormat::Rgba16Unorm);
   // Le grade avant le warp (source_grade.h) pour l'étage d'agrandissement : ses deux images au protocole du
-  // ring (external : cédées à CUDA), les lissages réglés pour source_fps, la génération du ring courant.
-  std::shared_ptr<SourceGrader> source_grader(bool external, double source_fps, std::uint32_t generation);
+  // ring (external : cédées à CUDA), la génération du ring courant.
+  std::shared_ptr<SourceGrader> source_grader(bool external, std::uint32_t generation);
   // Détruit le ring et l'image composée gardée (A33-01) : à la fermeture d'une chaîne, après le backend qui
   // importait le ring, pour que l'accueil et la calibration retrouvent la mémoire vidéo.
   void release_ring();
@@ -178,17 +178,6 @@ class PlaceboScreen final : public Screen {
   // ensuite.
   void screenshot_next(bool subtitles);
   std::optional<ScreenCapture> take_capture();
-  // La carte des émetteurs du grade HDR (3-anime.hook) : sa vue, la lueur vue dans l'image et les essais de
-  // détection (GradeParams::fx_*, docs/hdr-anime.md), pris à la présentation suivante.
-  struct EffectView {
-    bool mask = false;  // --effect-mask-view : lumières, lueurs et étincelles peintes sur l'image (fx_view 1)
-    bool raw = false;   // --effect-mask-raw : la carte nue, de 0 à 1 par canal (fx_view 2)
-    bool glow = true;   // une lueur vue dans l'image monte comme un effet sûr (fx_glow)
-    bool halo = false;  // --effect-halo, essai (fx_halo)
-    bool spark_context = false;  // --effect-spark-context, essai (fx_spark_ctx)
-    bool cap = false;            // --effect-cap, essai (fx_cap)
-  };
-  void set_effect_view(const EffectView& view);
   // Détruit les textures de l'interface (placebo_imgui.h) : avant l'écran, contexte ImGui vivant.
   void release_ui(ImGuiPlatformIO& platform);
 

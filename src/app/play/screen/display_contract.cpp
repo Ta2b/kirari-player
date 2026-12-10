@@ -156,14 +156,6 @@ render::DisplayContract ContractWatch::read() const {
                      sdr_white_nits_of(white, kWindows), kWindows ? system_peak_ : std::nullopt);
 }
 
-double system_white(SDL_Window* window) {
-  if (!kWindows || window == nullptr) return 1.0;
-  const float white =
-      SDL_GetFloatProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 0.0F);
-  const double nits = sdr_white_nits_of(white, kWindows);
-  return nits > 0.0 ? nits / render::kContentReferenceNits : 1.0;
-}
-
 void ContractWatch::set_system_peak(std::optional<ContentPeak> peak) {
   if (!kWindows || peak == system_peak_) return;
   system_peak_ = peak;

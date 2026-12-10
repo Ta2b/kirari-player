@@ -15,21 +15,9 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("Les essais se relisent et se rechargent sans rendre les drapeaux de banc permanents",
-          "[app][settings]") {
-  const PlaySettings saved;
-  CHECK(saved.experimental.sharp1_winograd);
-  CHECK(saved.experimental.effect_glow);
-  PlaySettings only_glow = saved;
-  only_glow.experimental.effect_glow = false;
-  CHECK(change_between(saved, only_glow, true).cost == ChangeCost::Reopen);
-  CHECK(live_part(saved, only_glow, true).experimental == saved.experimental);
-  PlayOptions flags;
-  flags.effect_highlights = false;
-  const auto started = settings_for(saved, flags);
-  CHECK_FALSE(started.experimental.effect_glow);
-  CHECK(settings_to_save(started, saved, started, flags) == saved);
-
+TEST_CASE("Les essais se relisent et se rechargent", "[app][settings]") {
+  const PlaySettings started;
+  CHECK(started.experimental.sharp1_winograd);
   PlaySettings wanted = started;
   wanted.experimental.sharp1_winograd = false;
   CHECK(change_between(started, wanted, true).cost == ChangeCost::Reopen);
@@ -78,7 +66,6 @@ effect_glow = true
 )toml");
   REQUIRE(legacy);
   CHECK(legacy->experimental == PlaySettings{}.experimental);
-  CHECK(legacy->experimental.effect_glow);
   const auto saved = format_settings(*legacy);
   CHECK(saved.find("background_plate") == std::string::npos);
   CHECK(saved.find("layers") == std::string::npos);
@@ -237,7 +224,6 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"grade", [](PlaySettings& s) { s.grade = !s.grade; }},
       {"look_contrast", [](PlaySettings& s) { s.look_contrast = 20; }},
       {"flash_guard", [](PlaySettings& s) { s.flash_guard = !s.flash_guard; }},
-      {"face_skin", [](PlaySettings& s) { s.face_skin = !s.face_skin; }},
       {"surface_white", [](PlaySettings& s) { s.surface_white = 70; }},
       {"hdr_mode", [](PlaySettings& s) { s.hdr_mode = HdrMode::Off; }},
       {"stats.fps", [](PlaySettings& s) { s.stats.fps = !s.stats.fps; }},

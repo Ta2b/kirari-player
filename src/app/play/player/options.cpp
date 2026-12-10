@@ -59,13 +59,12 @@ std::expected<void, Refusal> window(std::string_view text, PlayOptions& options)
 }
 
 // Les options à valeur, dans l'ordre où elles se cherchent (--snapshot-at avant --snapshot).
-constexpr std::array<std::string_view, 27> kValuedOptions{
-    "--model",       "--window",       "--start",           "--seconds",          "--fullscreen-after",
-    "--stats",       "--snapshot-at",  "--snapshot-frames", "--snapshot",         "--keys",
-    "--work-height", "--rife-model",   "--anime-contrast",  "--anime-saturation", "--anime-highlights",
-    "--rife",        "--truehdr-peak", "--data-dir",        "--bake-looks",       "--bench-level",
-    "--bench-out",   "--motion",       "--swap-mode",       "--vrr-margin",       "--pause-at",
-    "--gmfss-dir"};
+constexpr std::array<std::string_view, 25> kValuedOptions{
+    "--model",        "--window",      "--start",           "--seconds",          "--fullscreen-after",
+    "--stats",        "--snapshot-at", "--snapshot-frames", "--snapshot",         "--keys",
+    "--work-height",  "--rife-model",  "--anime-contrast",  "--anime-saturation", "--rife",
+    "--truehdr-peak", "--data-dir",    "--bake-looks",      "--bench-level",      "--bench-out",
+    "--motion",       "--swap-mode",   "--vrr-margin",      "--pause-at",         "--gmfss-dir"};
 
 // Les options qui ne donnent qu'un chemin.
 using PathMember = std::optional<std::filesystem::path> PlayOptions::*;
@@ -160,12 +159,6 @@ constexpr Flag kFlags[]{
     {"--shot-plan", &PlayOptions::shot_plan, true},
     // Le relèvement fixe, la lumière de la scène mesurée en direct.
     {"--no-anime-shots", &PlayOptions::anime_shots, false},
-    {"--no-effect-highlights", &PlayOptions::effect_highlights, false},
-    {"--effect-mask-view", &PlayOptions::effect_mask_view, true},
-    {"--effect-mask-raw", &PlayOptions::effect_mask_raw, true},
-    {"--effect-halo", &PlayOptions::effect_halo, true},
-    {"--effect-spark-context", &PlayOptions::effect_spark_context, true},
-    {"--effect-cap", &PlayOptions::effect_cap, true},
     {"--no-vrr", &PlayOptions::no_vrr, true},
     {"--display-loss-pressure", &PlayOptions::display_loss_pressure, true},
     {"--one-lane", &PlayOptions::one_lane, true},
@@ -216,7 +209,6 @@ std::expected<void, Refusal> tuning(std::string_view name, std::string_view text
                   std::format("{}: \"{}\" is not a percentage between 0 and 200", name, text));
   if (name == "--anime-contrast") options.anime_contrast = *percent;
   if (name == "--anime-saturation") options.anime_saturation = *percent;
-  if (name == "--anime-highlights") options.anime_highlights = *percent;
   return {};
 }
 
@@ -236,10 +228,12 @@ constexpr std::string_view kRetiredFlags[]{
     "--no-tfix-native", "--trt-cache-only", "--span-early", "--tfix-conf-fused", "--span-b-ahead",
     "--rife-warm", "--measure-lane", "--tfix-tile48", "--span-l2-discard", "--marginal-service", "--lanes",
     "--interpolate-first", "--no-span-reuse", "--no-span-tiles", "--rife-encode-all", "--rife-at-slot",
-    "--no-pose-field", "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll", "--no-vsync-index", "--vk-tile-weights", "--vk-wino-cn", "--vk-store16"};
-// Une option retirée qui prenait une valeur (« --nom=valeur » ou « --nom valeur ») : la valeur est lue et
-// oubliée.
-constexpr std::string_view kRetiredValued = "--rife-calm-model";
+    "--no-pose-field", "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll", "--no-vsync-index", "--vk-tile-weights", "--vk-wino-cn", "--vk-store16",
+    "--no-effect-highlights", "--effect-mask-view", "--effect-mask-raw", "--effect-halo",
+    "--effect-spark-context", "--effect-cap"};
+// Les options retirées qui prenaient une valeur (« --nom=valeur » ou « --nom valeur ») : la valeur est lue
+// et oubliée.
+constexpr std::string_view kRetiredValued[]{"--rife-calm-model", "--anime-highlights"};
 // clang-format on
 
 // Un drapeau de kFlags ou une option retirée ; i passe la valeur séparée d'une option retirée à valeur.
@@ -249,10 +243,10 @@ bool set_flag(std::span<const std::string_view> args, std::size_t& i, PlayOption
     options.retired_flags.emplace_back(arg);
     return true;
   }
-  if (arg.starts_with(kRetiredValued) &&
-      (arg.size() == kRetiredValued.size() || arg[kRetiredValued.size()] == '=')) {
-    if (arg.size() == kRetiredValued.size() && i + 1 < args.size()) ++i;
-    options.retired_flags.emplace_back(kRetiredValued);
+  for (const std::string_view retired : kRetiredValued) {
+    if (!arg.starts_with(retired) || (arg.size() != retired.size() && arg[retired.size()] != '=')) continue;
+    if (arg.size() == retired.size() && i + 1 < args.size()) ++i;
+    options.retired_flags.emplace_back(retired);
     return true;
   }
   const auto flag = std::ranges::find(kFlags, arg, &Flag::name);

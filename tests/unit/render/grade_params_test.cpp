@@ -27,11 +27,9 @@ double resp(double x, double hi, double gain) {
 
 }  // namespace
 
-TEST_CASE("route native : blanc de la source à 203 nits, éclats depuis la moitié du pic") {
+TEST_CASE("route native : blanc de la source à 203 nits, blanc papier à la moitié du pic") {
   GradeSettings settings;
   settings.shadows = 0.5;
-  settings.highlights_rtx = 1.0;
-  settings.area_rtx = 0.1;
   const auto decision = decide_grade(settings, pq_context(core::HdrMode::Native, 800.0));
   REQUIRE(decision);
   CHECK(decision->mode == GradeMode::Native);
@@ -41,8 +39,6 @@ TEST_CASE("route native : blanc de la source à 203 nits, éclats depuis la moit
   CHECK(p.adapt == 1.0);
   CHECK(p.sdr_white == 203.0);
   CHECK(p.shadows == Approx(resp(0.5, 0.8, 1.2)));
-  // h = 1 : 1 + 1,2 + 1,6 × 0,75 = 3,4.
-  CHECK(p.spec_gain == Approx(3.4));
   CHECK(p.black_hi == 0.0);  // sans vrai noir
 }
 
@@ -65,7 +61,7 @@ TEST_CASE("le mode SDR sur une sortie HDR10 est gradé au blanc papier") {
   CHECK(off->mode == GradeMode::Native);
   CHECK(off->params.adapt == 0.0);
   CHECK(off->params.paper == 203.0);  // le blanc papier fixe
-  // Sous un pic bas, le blanc papier reste à 75 % du pic : la marge des éclats.
+  // Sous un pic bas, le blanc papier reste à 75 % du pic.
   const auto low = decide_grade(settings, pq_context(core::HdrMode::Off, 200.0));
   REQUIRE(low);
   CHECK(low->params.paper == 150.0);
@@ -95,14 +91,12 @@ TEST_CASE("le peps de la passe anime et la lumière de la scène") {
   GradeSettings settings;
   settings.anime_contrast = 150;
   settings.anime_saturation = 80;
-  settings.anime_highlights = 200;
   settings.scene_light = SceneLight{.apl_nits = 40.0, .lit = 0.1};
   const auto decision = decide_grade(settings, pq_context(core::HdrMode::Native));
   REQUIRE(decision);
   const GradeParams& p = decision->params;
   CHECK(p.an_punch == Approx(0.5));
   CHECK(p.an_chroma == Approx(0.8));
-  CHECK(p.an_spec == Approx(2.0));
   CHECK(p.fs_apl == Approx(40.0));
   CHECK(p.an_lift == kAnimeLift);
   // Sans lumière connue : la luminance moyenne reste inconnue, le relèvement fixe.
@@ -121,9 +115,6 @@ TEST_CASE("un réglage hors plage est refusé en nommant le champ") {
   CHECK(refused.error().detail.starts_with("grade.black_lo"));
   settings = GradeSettings{};
   settings.shadows = std::numeric_limits<double>::quiet_NaN();
-  CHECK_FALSE(check_grade_settings(settings));
-  settings = GradeSettings{};
-  settings.area_rtx = 1.5;
   CHECK_FALSE(check_grade_settings(settings));
   CHECK_FALSE(decide_grade(GradeSettings{}, pq_context(core::HdrMode::Native, 99.0)));
 }
@@ -177,7 +168,7 @@ TEST_CASE("sortie SDR de l'anime : surfaces au blanc SDR, marge des éclats du p
   CHECK(p.black_hi == 2.0);
   CHECK(p.tm_white == Approx(203.0 * 1.15));
   CHECK(p.tm_top == Approx(800.0));
-  p.fs_apl = 203.0;  // scène très claire : la moitié du pic, comme 3-anime.hook
+  p.fs_apl = 203.0;  // scène très claire : la moitié du pic
   sdr_tonemap(p);
   CHECK(p.tm_top == Approx(400.0));
   p.peak = 200.0;  // jamais sous les surfaces

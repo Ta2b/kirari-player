@@ -1,16 +1,14 @@
-// Grade (grade.h) : les trois hooks lus par libplacebo (le grade en quatre passes, le look, le vrai noir) et
+// Grade (grade.h) : les trois hooks lus par libplacebo (le grade point à point, le look, le vrai noir) et
 // l'écriture de leurs //!PARAM, ceux de la dernière passe (output_tune.h) et du look en une table compris.
 // Méthode et mesures : docs/hdr-anime.md ; la pile de LUT : docs/luts.md.
 //
-// Sortie SDR de la méthode anime (GradeParams::sdr_tm) : les passes 1-local et 3-anime lisent l'image SDR
-// de la cible et la mettent d'elles-mêmes en PQ BT.2020 (son blanc à sdr_white), sans passe pleine taille
-// de plus ; les passes suivantes travaillent comme vers un écran HDR, et la dernière (anime-hdr-black.hook)
-// la ramène au SDR.
+// Sortie SDR de la méthode anime (GradeParams::sdr_tm) : la passe anime lit l'image SDR de la cible et la
+// met d'elle-même en PQ BT.2020 (son blanc à sdr_white), sans passe pleine taille de plus ; les passes
+// suivantes travaillent comme vers un écran HDR, et la dernière (anime-hdr-black.hook) la ramène au SDR.
 #include "render/grade.h"
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <format>
 #include <memory>
@@ -30,12 +28,6 @@ namespace {
 
 // --- Paramètres des hooks ---
 
-// Le code PQ (ST 2084) de `nits`.
-double pq_code(double nits) {
-  const double y = std::pow(std::clamp(nits / 10000.0, 0.0, 1.0), 0.1593017578125);
-  return std::pow((0.8359375 + (18.8515625 * y)) / (1.0 + (18.6875 * y)), 78.84375);
-}
-
 // Un //!PARAM et le champ de GradeParams qui le règle.
 struct ParamBinding {
   std::string_view name;
@@ -48,34 +40,17 @@ double value_of(const GradeParams& params, const ParamBinding& binding) {
 
 constexpr std::array kGradeParams = {
     ParamBinding{"peak", &GradeParams::peak},
-    ParamBinding{"black_lo", &GradeParams::black_lo},
-    ParamBinding{"black_hi", &GradeParams::black_hi},
     ParamBinding{"paper", &GradeParams::paper},
     ParamBinding{"shadows", &GradeParams::shadows},
     ParamBinding{"shadow_knee", &GradeParams::shadow_knee},
-    ParamBinding{"spec_gain", &GradeParams::spec_gain},
     ParamBinding{"adapt", &GradeParams::adapt},
     ParamBinding{"sdr_white", &GradeParams::sdr_white},
     ParamBinding{"sdr_tm", &GradeParams::sdr_tm},
     ParamBinding{"sdr_gamma", &GradeParams::sdr_gamma},
-    ParamBinding{"fs_apl", &GradeParams::fs_apl},
     ParamBinding{"fs_series", &GradeParams::fs_series},
     ParamBinding{"an_lift", &GradeParams::an_lift},
     ParamBinding{"an_punch", &GradeParams::an_punch},
     ParamBinding{"an_chroma", &GradeParams::an_chroma},
-    ParamBinding{"an_spec", &GradeParams::an_spec},
-    ParamBinding{"skin_n", &GradeParams::skin_n},
-    ParamBinding{"skin_h0", &GradeParams::skin_h0},
-    ParamBinding{"skin_h1", &GradeParams::skin_h1},
-    ParamBinding{"skin_h2", &GradeParams::skin_h2},
-    ParamBinding{"skin_s0", &GradeParams::skin_s0},
-    ParamBinding{"skin_s1", &GradeParams::skin_s1},
-    ParamBinding{"skin_s2", &GradeParams::skin_s2},
-    ParamBinding{"fx_view", &GradeParams::fx_view},
-    ParamBinding{"fx_glow", &GradeParams::fx_glow},
-    ParamBinding{"fx_halo", &GradeParams::fx_halo},
-    ParamBinding{"fx_spark_ctx", &GradeParams::fx_spark_ctx},
-    ParamBinding{"fx_cap", &GradeParams::fx_cap},
 };
 
 constexpr std::array kLookParams = {
@@ -178,7 +153,6 @@ constexpr std::array kBlackParams = {
     ParamBinding{"black_lo", &GradeParams::black_lo},   ParamBinding{"black_hi", &GradeParams::black_hi},
     ParamBinding{"sdr_gamma", &GradeParams::sdr_gamma}, ParamBinding{"sdr_tm", &GradeParams::sdr_tm},
     ParamBinding{"tm_white", &GradeParams::tm_white},   ParamBinding{"tm_top", &GradeParams::tm_top},
-    ParamBinding{"fx_view", &GradeParams::fx_view},
 };
 
 pl_var_data* find_param(const pl_hook& hook, std::string_view name) {
@@ -245,7 +219,6 @@ std::expected<ParsedHook, Refusal> parse_look(pl_gpu gpu, std::string_view text,
 // --- Création et look ---
 
 struct Grade::Impl {
-  float video_fps = 24.0F;
   std::optional<Grade::KwinMatch> kwin;  // set_kwin_match, réécrit dans un hook refait
   bool kwin_put = false;                 // kwin déjà écrit dans les hooks
   void put_kwin();
@@ -293,7 +266,7 @@ std::expected<Grade, Refusal> Grade::create(pl_gpu gpu, Target target) {
   auto impl = std::make_unique<Impl>();
   impl->gpu = gpu;
   impl->target = target;
-  // Les paramètres, puis les quatre passes (carte locale, zone, mémoire des émetteurs, passe anime).
+  // Les paramètres, puis la passe anime.
   std::string text(shaders::anime_hdr_params);
   text += shaders::anime_hdr_anime;
   auto grade = parse(gpu, text, "anime-hdr-anime", kGradeParams, target);
@@ -386,21 +359,6 @@ void Grade::Impl::write_params() {
     toe->f = static_cast<float>(active && params.look_pq > 0.5 ? white * kAnimeLift : 0.0);
   }
   if (pl_var_data* on = find_param(look_hook, "look_on")) on->f = active ? 1.0F : 0.0F;
-  // C41-03 : les seuils des émetteurs de la passe anime, en codes PQ, ne dépendent que des paramètres :
-  // calculés ici une fois, et non par la passe à chaque pixel.
-  {
-    const double white = params.adapt > 0.5 ? params.sdr_white : params.paper;
-    const auto put = [this](std::string_view name, double nits) {
-      if (pl_var_data* data = find_param(*grade.hook, name)) data->f = static_cast<float>(pq_code(nits));
-    };
-    put("an_gate_lo", 0.55 * white);
-    put("an_gate_hi", 0.95 * white);
-    put("an_spark_lo", 0.6 * white);
-    put("an_spark_hi", white);
-    // Sur une lueur locale, la porte s'ouvre dès 30 % du blanc, pleine à 60 %.
-    put("fx_gate_lo", 0.3 * white);
-    put("fx_gate_hi", 0.6 * white);
-  }
   put_output();
   put_table();
 }
@@ -450,22 +408,12 @@ void Grade::Impl::put_output() {
   const std::array<const CubeLut*, kLookSlots> luts = looks();
   tune = kwin ? std::optional(output_tune(params, luts, kwin->reference, kwin->peak)) : std::nullopt;
   const auto put = [this](std::string_view name, double value) {
-    for (const pl_hook* hook : {black.hook, grade.hook})
-      if (pl_var_data* data = find_param(*hook, name)) data->f = static_cast<float>(value);
+    if (pl_var_data* data = find_param(*black.hook, name)) data->f = static_cast<float>(value);
   };
-  // Les éclats après la pile, sur toute sortie HDR qui passe par la dernière passe (3-anime.hook, an_late).
-  put("an_late", tune ? 1.0 : 0.0);
   if (tune) {
     put("kwin_curve", std::clamp(tune->curve_peak, 50.0, 100000.0));
     put("kwin_gain", std::clamp(tune->curve_gain, 0.05, 1.0));
-    put("kwin_full", std::clamp(tune->full_peak, 50.0, 100000.0));
-    put("em_top", std::clamp(tune->top, 50.0, 10000.0));
   }
-}
-
-void Grade::set_video_fps(double fps) {
-  impl_->video_fps = static_cast<float>(std::clamp(fps, 1.0, 1000.0));
-  if (pl_var_data* data = find_param(*impl_->grade.hook, "video_fps")) data->f = impl_->video_fps;
 }
 
 void Grade::set_kwin_match(std::optional<KwinMatch> match) {
@@ -484,8 +432,7 @@ void Grade::set_kwin_match(std::optional<KwinMatch> match) {
 
 void Grade::Impl::put_kwin() {
   const auto put = [this](std::string_view name, double value) {
-    for (const pl_hook* hook : {black.hook, grade.hook})
-      if (pl_var_data* data = find_param(*hook, name)) data->f = static_cast<float>(value);
+    if (pl_var_data* data = find_param(*black.hook, name)) data->f = static_cast<float>(value);
   };
   put("kwin_on", kwin ? 1.0 : 0.0);
   if (kwin) {
@@ -498,7 +445,8 @@ void Grade::Impl::put_kwin() {
 // --- État du grade ---
 
 std::optional<float> Grade::param(std::string_view name) const {
-  if (const pl_var_data* data = find_param(*impl_->grade.hook, name)) return data->f;
+  for (const pl_hook* hook : {impl_->grade.hook, impl_->black.hook})
+    if (const pl_var_data* data = find_param(*hook, name)) return data->f;
   return std::nullopt;
 }
 
