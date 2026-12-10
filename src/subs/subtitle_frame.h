@@ -87,6 +87,10 @@ struct SubtitleFrame {
   // de réplique de ce côté parmi celles que la piste a reçues (ass_step_sub, comme le sub-seek de mpv).
   std::optional<std::int64_t> previous_line_us;
   std::optional<std::int64_t> next_line_us;
+  // Le prochain changement de la piste après pts_us (début ou fin d'une réplique), sur la même horloge : le
+  // lecteur demande cet instant exact, pour qu'une réplique paraisse et parte à l'heure quelle que soit la
+  // cadence des images (SubtitleTrack::change_us).
+  std::optional<std::int64_t> next_change_us;
 };
 
 // Ce que subs appelle pour livrer, depuis son thread ; render l'implémente par sa boîte.
