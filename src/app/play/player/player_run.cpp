@@ -112,6 +112,9 @@ FlashDimsLink link_flash_dims(PlaceboScreen& screen, const Chain& chain) {
 constexpr double kUnknownDisplayHz = 60.0;
 // La ligne de l'Auto au journal, au plus toutes les 5 s.
 constexpr std::int64_t kFreeLogEveryUs = 5'000'000;
+// Les premières secondes d'une chaîne, à chaque relevé de l'écran (500 ms), avec le compteur de l'OSD : la
+// montée du démarrage (moteurs chargés, graphes CUDA capturés) se lit sans --stats.
+constexpr std::int64_t kFreeStartLogUs = 8'000'000;
 
 // Un tour réduit de la boucle pendant la boucle modale de Windows (modal_repaint.h) : les images reçues,
 // puis une présentation sans l'interface. Le relevé des trous est nourri, pour qu'un long geste ne passe pas
@@ -247,6 +250,27 @@ void yield_tick(InteractionYield& interaction, Chain& chain, bool menu_open, std
     log_channel("app")->info("interface d'abord : interpolation {}", yield ? "suspendue" : "reprise");
   chain.live.set_yield(yield);
 }
+
+// La ligne de l'Auto au journal : toutes les 5 s, et à chaque relevé pendant le démarrage de la chaîne.
+class FreeLog {
+ public:
+  void show(const LiveSettings& live, double shown_fps) {
+    const std::int64_t at = host_now_us();
+    const bool starting = at - opened_us_ < kFreeStartLogUs;
+    if (!live.free_active() || (!starting && at - logged_us_ < kFreeLogEveryUs)) return;
+    logged_us_ = at;
+    const std::string line = free_status_text(live.free_info(at));
+    if (starting) {
+      log_channel("app")->info("{} · démarrage, compteur {:.0f}", line, shown_fps);
+    } else {
+      log_channel("app")->info("{}", line);
+    }
+  }
+
+ private:
+  std::int64_t opened_us_ = host_now_us();
+  std::int64_t logged_us_ = 0;
+};
 
 }  // namespace
 
@@ -579,14 +603,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     log->info("VRR : {} · {}", p.display->vrr.value_or(false) ? "capable" : "non capable",
               p.display->vrr_armed.value_or(false) ? "armé" : "non armé");
   CadenceWatch cadence({p.options.swap_mode, p.options.display_loss_pressure, p.options.vrr_margin_pct});
-  // L'Auto au journal toutes les 5 s quand il tourne.
-  std::int64_t free_logged_us = 0;
-  const auto show_auto = [&] {
-    const std::int64_t at = host_now_us();
-    if (!chain.live.free_active() || at - free_logged_us < kFreeLogEveryUs) return;
-    free_logged_us = at;
-    log->info("{}", free_status_text(chain.live.free_info(at)));
-  };
+  FreeLog free_log;
   SleepWatch sleep_watch;
   SleepNotice sleep_notice(&LoopWake::push, &wake);  // B31-01 : la veille dite avant
   bool sleep_announced = false;
@@ -654,7 +671,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
         p.ui.controls().warn(i18n::ui_tr_format("Update {} available (Settings > General > Application)",
                                                 load_update_state(p.update_news->file).latest_version),
                              host_now_us());
-      show_auto();
+      free_log.show(chain.live, session.stats().shown_fps);
     }
     follow.take();  // le relevé de l'écran fini sur son fil, s'il y en a un
     grade_tick(chain, host_now_us());
