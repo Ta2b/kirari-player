@@ -325,14 +325,15 @@ TEST_CASE("les clés du grade d'avant se relisent, ignorées", "[settings]") {
   // relit, et ils ne sont plus écrits.
   const auto old = parse_settings(
       "version = 2\n[colors]\nlights = 0.2\nbright_areas = 0.9\nhighlights = 150\ndeep_blacks = 0.4\n"
-      "[hdr]\nlocal_glows = false\nskin_from_faces = true\n[experimental]\neffect_glow = false\n");
+      "wide_colors = 30\n[hdr]\nlocal_glows = false\nskin_from_faces = true\n[experimental]\neffect_glow = "
+      "false\n");
   REQUIRE(old);
   render::GradeSettings want = PlaySettings{}.grade_values;
   want.shadows = 0.4;
   CHECK(old->grade_values == want);
   const std::string saved = format_settings(*old);
-  for (const std::string_view key :
-       {"\nlights", "bright_areas", "\nhighlights", "local_glows", "skin_from_faces", "effect_glow"})
+  for (const std::string_view key : {"\nlights", "bright_areas", "\nhighlights", "local_glows",
+                                     "skin_from_faces", "effect_glow", "wide_colors"})
     CHECK(saved.find(key) == std::string::npos);
 }
 

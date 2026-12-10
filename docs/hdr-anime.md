@@ -34,10 +34,11 @@ tel qu'il était : à la fin de la vidéo, au changement d'écran, quand l'optio
   nits, le rapport chroma / clarté Oklab des scènes claires baisse de 20 % (25 images, même grade, mesuré). De 20 à 100 % : plus bas, une image plus calme, qui ménage les dalles OLED qui baissent les
   grandes plages claires (ABL) ; plus haut, la courbe se détend vers l'identité et le haut des éclats s'écrête au
   pic. Les anciennes clés (`surface_level`, en % de la pile, et son Auto) sont ignorées.
-- Couleurs étendues (`colors.wide_colors`, 0 à 100 %, 0 par défaut) : le rendu reste presque tout dans le BT.709
-  de la source (99 % des pixels sur 25 images) quand l'écran affiche le P3. La dernière passe repose une couleur
-  vive lue en BT.709 sur les primaires du P3 (comme le mode « saturation » de libplacebo), pour cette part ; rien
-  sur les gris, les tons pâles et la bande de teinte de la peau ; luminance gardée. À 100 %, sur 6 images
+- Couleurs étendues, toujours entières et sans réglage (choix de Tatoub : le grade HDR doit profiter du gamut de
+  l'écran ; couper le grade rend les couleurs de la source). Le rendu restait presque tout dans le BT.709 de la
+  source (99 % des pixels sur 25 images) quand l'écran affiche le P3. La dernière passe repose une couleur vive lue
+  en BT.709 sur les primaires du P3 (comme le mode « saturation » de libplacebo) ; rien sur les gris, les tons
+  pâles et la bande de teinte de la peau ; luminance gardée ; continue à la frontière du BT.709. Sur 6 images
   (lavapipe, mesuré) : chroma Oklab des pixels vifs +4 à +13 %, 21 à 38 % des pixels hors du BT.709 sur les
   scènes colorées, dérive de teinte au p95 de 1,5 à 6,5°, luminance inchangée. Sortie HDR seulement.
 - Noir pur à 0 sous RVB 4, pied adouci jusqu'à RVB 48.
