@@ -355,8 +355,7 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
   card_motion.follow(due, now_us);
   if (const float card_shown = card_motion.amount(now_us); card_shown > 0.0F) {
     NextCardView card{.title = look.next_episode, .image = look.next_image};
-    if (!look.next_title.empty())
-      card.starts_in_us = std::max<std::int64_t>(view.duration_us - view.position_us, 0);
+    if (!look.next_title.empty()) card.starts_in_us = remaining_us(view.position_us, view.duration_us);
     const float right = screen.x - kPad * s + (1.0F - card_shown) * 24.0F * s;
     const NextCardResult result = draw_next_card(
         card, {.right = right, .bottom = top - 8.0F * s, .scale = s, .alpha = card_shown, .inputs = due},
@@ -463,8 +462,7 @@ void draw_clock(const ControlsView& view, const UiLook& look, const Pen& pen, Im
   const float row = kRow * pen.scale;
   const std::string total =
       look.remaining_time && view.duration_us > 0
-          ? "−" +
-                format_clock(std::max<std::int64_t>(view.duration_us - view.position_us, 0), view.duration_us)
+          ? "−" + format_clock(remaining_us(view.position_us, view.duration_us), view.duration_us)
           : format_clock(view.duration_us, view.duration_us);
   std::string clock = std::format("{} / {}", format_clock(view.position_us, view.duration_us), total);
   if (const auto chapter = chapter_at(view.chapters, view.position_us);

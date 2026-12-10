@@ -2,6 +2,7 @@
 
 #include <format>
 #include <string>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -206,6 +207,24 @@ TEST_CASE("le multiplicateur suit l'écran, une source rapide n'est pas interpol
   // P3.14 : 59,94 Hz sur une source à 30 i/s fait ×2 (59,94 / 30 = 1,998, arrondi avec tolérance).
   const core::SourceInfo fps30{.width = 1920, .height = 1080, .fps = 30.0};
   CHECK(applied(Preset::Auto, Tier::Quality, 2160, 59.94, fps30).rife_factor == 2);
+}
+
+// Lecteur réel sous Xvfb (60 Hz) : une source à 5 i/s demandait ×12, validate()
+// refusait les réglages et le lecteur quittait. Même chose dès 264 Hz (un écran de 280, 360 ou 500 Hz) pour
+// 23,976 i/s, ou à 165 Hz pour une source à 15 i/s et moins.
+TEST_CASE("le multiplicateur de l'Auto ne dépasse jamais ×10, quels que soient l'écran et la source",
+          "[auto_config]") {
+  const core::SourceInfo fps5{.width = 640, .height = 360, .fps = 5.0};
+  const core::SourceInfo fps15{.width = 1280, .height = 720, .fps = 15.0};
+  const core::SourceInfo odd{.width = 1920, .height = 1080, .fps = 0.5};  // une cadence lue de travers (VFR)
+  for (const auto& [hz, source] : {std::pair{60.0, fps5}, std::pair{165.0, fps15}, std::pair{360.0, k1080p24},
+                                   std::pair{500.0, k1080p24}, std::pair{165.0, odd}}) {
+    INFO(std::format("{} Hz, {} i/s", hz, source.fps));
+    const PlaySettings s = applied(Preset::Auto, Tier::Normal, 1080, hz, source);
+    CHECK(s.rife_factor == limits::kRifeFactor.hi);
+    CHECK(s.rife_auto);
+    CHECK(validate(s).has_value());
+  }
 }
 
 TEST_CASE("Économe ne réduit ni n'agrandit ni n'interpole", "[auto_config]") {

@@ -75,6 +75,11 @@ std::int64_t time_at(double fraction, std::int64_t duration_us) {
       std::llround(std::clamp(fraction, 0.0, 1.0) * static_cast<double>(duration_us)));
 }
 
+std::int64_t remaining_us(std::int64_t position_us, std::int64_t duration_us) {
+  if (position_us == kNoPts) return kNoPts;
+  return std::max<std::int64_t>(duration_us - std::max<std::int64_t>(position_us, 0), 0);
+}
+
 // --- Visibilité de la barre ---
 
 void Controls::activity(std::int64_t now_us) {

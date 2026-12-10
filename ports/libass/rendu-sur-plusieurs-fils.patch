@@ -1,6 +1,10 @@
 Rendu de libass sur plusieurs fils (ass_set_render_thread_count), pris du fork the-database/libass
 (commits 8354eaf 7180665 218cf48 4a32722 3b4f4b9 4e6e7d1 a26dc9a bc2e43e, licence ISC comme libass),
 appliqué sur libass 0.17.5. Les modes de rendu différé pour GPU du fork, inutilisés par le lecteur, n'y sont pas.
+En plus du fork : ass_font_get_index lit n_faces sous le verrou des polices, qu'add_face incrémente pendant que
+d'autres fils rendent (course vue sous TSan, sous-titres à polices de repli).
+Et une borne : un glyphe dont l'image dépasserait quatre fois l'aire de l'image vidéo (4096x4096 au moins)
+n'est pas rendu (ass_outline_to_bitmap) ; un \fs, un \fscx ou un dessin démesuré prenait plusieurs Go par fil.
 Régénérer : voir ports/libass/portfile.cmake.
 
 diff --git a/configure.ac b/configure.ac
@@ -122,7 +126,7 @@ index 851ca7c..015c1d8 100644
   * \brief Render a frame, producing a list of ASS_Image.
   * \param priv renderer handle
 diff --git a/libass/ass_bitmap.c b/libass/ass_bitmap.c
-index 41df5e1..1ee9329 100644
+index 41df5e1..25ebd2d 100644
 --- a/libass/ass_bitmap.c
 +++ b/libass/ass_bitmap.c
 @@ -65,7 +65,7 @@ static void be_blur_post(uint8_t *buf, intptr_t stride, intptr_t width, intptr_t
@@ -156,6 +160,24 @@ index 41df5e1..1ee9329 100644
      if (outline1 && !ass_rasterizer_set_outline(rst, outline1, false)) {
          ass_msg(render_priv->library, MSGL_WARN, "Failed to process glyph outline!\n");
          return false;
+@@ -181,6 +180,17 @@ bool ass_outline_to_bitmap(RenderContext *state, Bitmap *bm,
+ 
+     int32_t tile_w = (w + mask) & ~mask;
+     int32_t tile_h = (h + mask) & ~mask;
++    // A glyph far larger than the frame (huge \fs, \fscx or drawing, from a
++    // broken or hostile script) would take gigabytes, again for its border,
++    // shadow and blur, on each render thread. Four times the frame area (at
++    // least 4096x4096) still holds a shape twice the frame in each direction.
++    int64_t frame_area = (int64_t) FFMAX(render_priv->width, 1) * FFMAX(render_priv->height, 1);
++    int64_t area_limit = FFMAX(4 * frame_area, (int64_t) 4096 * 4096);
++    if ((int64_t) tile_w * tile_h > area_limit) {
++        ass_msg(render_priv->library, MSGL_WARN,
++                "Glyph bounding box too large for the frame: %dx%dpx", w, h);
++        return false;
++    }
+     if (!ass_alloc_bitmap(&render_priv->engine, bm, tile_w, tile_h, false))
+         return false;
+     bm->left = x_min;
 diff --git a/libass/ass_bitmap.h b/libass/ass_bitmap.h
 index c337bf1..3703814 100644
 --- a/libass/ass_bitmap.h
@@ -800,7 +822,7 @@ index 47069c1..cb93d7f 100644
  }
  
 diff --git a/libass/ass_font.c b/libass/ass_font.c
-index aa12ca1..f80bfc7 100644
+index aa12ca1..851bb9b 100644
 --- a/libass/ass_font.c
 +++ b/libass/ass_font.c
 @@ -504,13 +504,16 @@ size_t ass_font_construct(void *key, void *value, void *priv)
@@ -820,16 +842,20 @@ index aa12ca1..f80bfc7 100644
      if (error == -1)
          font->library = NULL;
      return 1;
-@@ -657,6 +660,8 @@ int ass_font_get_index(ASS_FontSelector *fontsel, ASS_Font *font,
+@@ -652,7 +655,12 @@ int ass_font_get_index(ASS_FontSelector *fontsel, ASS_Font *font,
+         *face_index = 0;
          return 0;
      }
- 
++    // n_faces grows under the lock (add_face) while other threads render:
++    // read it under the lock too.
 +    ass_rmutex_lock(font->lock);
 +
-     for (i = 0; i < font->n_faces && index == 0; ++i) {
-         face = font->faces[i];
-         index = ass_font_index_magic(face, symbol);
-@@ -699,6 +704,8 @@ int ass_font_get_index(ASS_FontSelector *fontsel, ASS_Font *font,
+     if (font->n_faces == 0) {
++        ass_rmutex_unlock(font->lock);
+         *face_index = 0;
+         return 0;
+     }
+@@ -699,6 +707,8 @@ int ass_font_get_index(ASS_FontSelector *fontsel, ASS_Font *font,
          }
      }
  
@@ -838,7 +864,7 @@ index aa12ca1..f80bfc7 100644
      // FIXME: make sure we have a valid face_index. this is a HACK.
      *face_index  = FFMAX(*face_index, 0);
      *glyph_index = index;
-@@ -752,12 +759,17 @@ bool ass_font_get_glyph(ASS_Font *font, int face_index, int index,
+@@ -752,12 +762,17 @@ bool ass_font_get_glyph(ASS_Font *font, int face_index, int index,
  void ass_font_clear(ASS_Font *font)
  {
      int i;

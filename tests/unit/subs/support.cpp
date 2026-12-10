@@ -59,6 +59,14 @@ std::string square_script() {
          "{\\an7\\pos(100,100)\\bord0\\shad0\\p1}m 0 0 l 100 0 100 100 0 100{\\p0}\n";
 }
 
+std::string shape_script(int left, int top, int side) {
+  return std::string(kHeader) +
+         std::format(
+             "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,"
+             "{{\\an7\\pos({},{})\\bord0\\shad0\\p1}}m 0 0 l {} 0 {} {} 0 {}{{\\p0}}\n",
+             left, top, side, side, side, side);
+}
+
 std::string numbered_script(int lines) {
   std::string script(kHeader);
   for (int i = 0; i < lines; ++i) {

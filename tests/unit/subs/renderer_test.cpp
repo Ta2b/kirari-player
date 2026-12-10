@@ -250,6 +250,21 @@ TEST_CASE("Rendu : l'échelle des polices agrandit le texte, en direct", "[rende
   CHECK(back.y1 - back.y0 == normal.y1 - normal.y0);
 }
 
+// La borne du correctif de libass (ports/libass) : l'image d'un glyphe au-delà de quatre fois l'aire de
+// l'image, 4096 × 4096 au moins, n'est pas rendue. Un \fscx ou un dessin démesuré prenait des Go par fil de
+// rendu.
+TEST_CASE("Rendu : un dessin démesuré n'est pas rendu, un dessin qui déborde de l'image l'est", "[render]") {
+  Bench within(kirari::subs::test::shape_script(-1000, -1000, 3000));  // 9 Mpx, sous la borne
+  const Box box = draw(within.render(0.5)).covered();
+  CHECK(box.x0 == 0);
+  CHECK(box.y0 == 0);
+  CHECK(box.x1 == kScriptWidth);
+  CHECK(box.y1 == kScriptHeight);
+
+  Bench beyond(kirari::subs::test::shape_script(-3000, -3000, 6000));  // 36 Mpx
+  CHECK(beyond.render(0.5).rects.empty());
+}
+
 TEST_CASE("Rendu : refuse une cible hors plage", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const auto refused = [&](kirari::subs::RenderTarget target) {
