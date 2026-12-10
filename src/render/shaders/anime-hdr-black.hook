@@ -71,6 +71,13 @@
 //!MAXIMUM 1.0
 1.0
 
+//!PARAM an_gamut
+//!DESC Expansion de gamut anime : part du chemin des primaires BT.709 vers le P3 (0 = aucune)
+//!TYPE float
+//!MINIMUM 0.0
+//!MAXIMUM 1.0
+0.0
+
 //!PARAM sdr_tm
 //!DESC 1 = sortie SDR de la methode anime : la derniere passe ramene le PQ au SDR, courbe du plan
 //!TYPE float
@@ -210,8 +217,41 @@ vec3 ajk_compress(vec3 e, float curve) {
     return max(AJK_FROM_LMS * out_lms, 0.0);
 }
 
+// L'expansion de gamut anime : le rendu reste presque tout dans le BT.709 de la source (99 % des pixels sur
+// 25 images), quand l'écran HDR affiche le P3. Comme le mode « saturation » de libplacebo, une couleur lue en
+// BT.709 est reposée sur les primaires du P3 ; ici seulement pour la part an_gamut, et pondérée : rien sur les
+// gris et les tons pâles (saturation BT.709 sous 0,15), rien sur la bande de teinte de la peau (les visages ne
+// virent pas à l'orange). La luminance BT.2020 est gardée : seule la couleur s'étend.
+vec3 ajk_row3(vec3 a, vec3 b, vec3 c, vec3 v) {
+    return vec3(dot(a, v), dot(b, v), dot(c, v));
+}
+vec3 ajk_gamut(vec3 n) {
+    vec3 r709 = ajk_row3(vec3(1.6604910, -0.5876411, -0.0728499), vec3(-0.1245505, 1.1328999, -0.0083494),
+                         vec3(-0.0181508, -0.1005789, 1.1187297), n);
+    float hi = max(max(r709.r, r709.g), r709.b);
+    float lo = min(min(r709.r, r709.g), r709.b);
+    if (hi <= 1e-6 || lo < 0.0) return n;  // noir, ou déjà hors du BT.709 : laissé tel quel
+    float sat = (hi - lo) / hi;
+    // Teinte TSV (0 à 1) : la peau d'anime tient entre le rouge orangé et le jaune orangé. En lumière linéaire,
+    // sa saturation TSV va déjà de 0,5 à 0,8 (une peau SDR (255, 199, 158) : 0,65, 0,74 après la pile) ; au-delà
+    // de 0,9, ce sont des rouges et des oranges francs (feu, cheveux), étendus.
+    float d = hi - lo;
+    float hue = hi == r709.r ? mod((r709.g - r709.b) / d, 6.0) / 6.0
+                             : (hi == r709.g ? ((r709.b - r709.r) / d + 2.0) / 6.0 : ((r709.r - r709.g) / d + 4.0) / 6.0);
+    float skin = smoothstep(0.0, 0.03, hue) * (1.0 - smoothstep(0.11, 0.15, hue)) * (1.0 - smoothstep(0.85, 0.95, sat));
+    float w = an_gamut * smoothstep(0.15, 0.60, sat) * (1.0 - skin);
+    if (w <= 0.0) return n;
+    vec3 wide = ajk_row3(vec3(0.7538330, 0.1985974, 0.0475696), vec3(0.0457438, 0.9417772, 0.0124790),
+                         vec3(-0.0012103, 0.0176017, 0.9836086), r709);
+    vec3 out_n = mix(n, wide, w);
+    float y0 = dot(n, vec3(0.2627, 0.6780, 0.0593));
+    float y1 = dot(out_n, vec3(0.2627, 0.6780, 0.0593));
+    return y1 > 1e-9 ? out_n * (y0 / y1) : n;
+}
+
 vec4 ajk_pass(vec4 px) {
     vec3 n = ajk_compress(px.rgb, kwin_curve) * kwin_gain;
+    if (an_gamut > 0.0) n = ajk_gamut(n);
     // Ramené au signal : le compositeur multipliera par k, sans plus rien compresser.
     px.rgb = ajk_lin_to_pq(min(n, kwin_peak) / (kwin_ref / 203.0 * 10000.0));
     px.a = 1.0;

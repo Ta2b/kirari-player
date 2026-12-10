@@ -77,6 +77,14 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
   percent_slider(i18n::tr("Contrast"), g.anime_contrast, kGradeDefaults.anime_contrast,
                  i18n::tr("Gap between dark and bright areas. Recommended: 100 %."));
   panel::cell();
+  panel::slider(
+      i18n::tr("Wide colors"), g.anime_gamut, kGradeDefaults.anime_gamut,
+      render::grade_limits::kAnimeGamut.lo, render::grade_limits::kAnimeGamut.hi,
+      std::format("{} %", g.anime_gamut),
+      {.body = i18n::tr("HDR only. Pushes already vivid colours towards the purer greens, reds and blues "
+                        "that HDR screens show (P3), leaving greys, pale tones and skin alone. "
+                        "Brightness does not change. 0 % keeps the colours of the source.")});
+  panel::cell();
   grade_slider(i18n::tr("Deep blacks"), g.shadows, render::grade_limits::kShadows);
   panel::live_preview();
   panel::tip(i18n::tr("Deep blacks"),
@@ -87,6 +95,7 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
     const PlaySettings defaults;
     g.anime_saturation = defaults.grade_values.anime_saturation;
     g.anime_contrast = defaults.grade_values.anime_contrast;
+    g.anime_gamut = defaults.grade_values.anime_gamut;
     g.shadows = defaults.grade_values.shadows;
   }
   ImGui::EndDisabled();
@@ -193,20 +202,21 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     const PlaySettings defaults;
     ImGui::BeginDisabled(choices.source_hdr);
     panel::cell();
-    int white = surface_percent(d.surface_white);
+    int white = d.white_level;
     const std::string white_id = panel::left(i18n::tr("Surface white"));
     {
-      const panel::BoldIf bold(white != defaults.surface_white);
-      if (panel::slider_int(white_id.c_str(), &white, kSurfaceWhite.lo, kSurfaceWhite.hi,
+      const panel::BoldIf bold(white != defaults.white_level);
+      if (panel::slider_int(white_id.c_str(), &white, kWhiteLevel.lo, kWhiteLevel.hi,
                             std::format("{} %", white)))
-        d.surface_white = white;
+        d.white_level = white;
     }
     panel::live_preview();
-    panel::reset_on_right_click(d.surface_white, defaults.surface_white);
+    panel::reset_on_right_click(d.white_level, defaults.white_level);
     panel::tip(i18n::tr("Surface white"),
-               i18n::tr("How bright whites and skin are. 100 % puts near-whites around 70 % of the display "
-                        "peak, vivid, leaving the top for lights. Lower makes the picture calmer, and spares "
-                        "OLED panels that dim large bright areas. Recommended: 100 %."),
+               i18n::tr("How bright whites and skin are, in % of the display peak. 40 % keeps colours dense "
+                        "and leaves the top for lights. Higher is brighter but paler, and the brightest "
+                        "highlights clip at the peak. Lower makes the picture calmer, and spares OLED panels "
+                        "that dim large bright areas. Recommended: 40 %."),
                panel::Apply::Live, source_hdr);
     panel::slider_ends(i18n::tr("Calm"), i18n::tr("Bright"));
     ImGui::EndDisabled();
@@ -218,7 +228,7 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     panel::end_grid();
     if (ImGui::Button(i18n::tr("Defaults##hdr"))) {
       d.true_hdr_peak = defaults.true_hdr_peak;
-      d.surface_white = defaults.surface_white;
+      d.white_level = defaults.white_level;
       d.flash_guard = defaults.flash_guard;
     }
   }

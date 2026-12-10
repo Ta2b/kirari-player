@@ -29,10 +29,17 @@ tel qu'il était : à la fin de la vidéo, au changement d'écran, quand l'optio
 
 ## Niveaux à l'écran (HDR10, écran de 1 000 nits)
 
-- Blanc des surfaces à 100 % (le défaut) : les quasi-blancs vers 70 % du pic (690 nits), vifs, le haut laissé
-  aux lumières. 30 à 100 % le règle ; plus bas, une image plus calme, qui ménage les dalles OLED qui baissent
-  les grandes plages claires (ABL). L'ancien Auto (deux fois le blanc SDR du système) est retiré : un 0 relu
-  vaut 100 %.
+- Blanc des surfaces en % du pic de l'écran (`hdr.white_level`), 40 % par défaut (400 nits, le niveau de l'ancien
+  Auto), le haut laissé aux lumières. À saturation égale, des blancs plus hauts délavent l'image : de 400 à 690
+  nits, le rapport chroma / clarté Oklab des scènes claires baisse de 20 % (25 images, même grade, mesuré). De 20 à 100 % : plus bas, une image plus calme, qui ménage les dalles OLED qui baissent les
+  grandes plages claires (ABL) ; plus haut, la courbe se détend vers l'identité et le haut des éclats s'écrête au
+  pic. Les anciennes clés (`surface_level`, en % de la pile, et son Auto) sont ignorées.
+- Couleurs étendues (`colors.wide_colors`, 0 à 100 %, 0 par défaut) : le rendu reste presque tout dans le BT.709
+  de la source (99 % des pixels sur 25 images) quand l'écran affiche le P3. La dernière passe repose une couleur
+  vive lue en BT.709 sur les primaires du P3 (comme le mode « saturation » de libplacebo), pour cette part ; rien
+  sur les gris, les tons pâles et la bande de teinte de la peau ; luminance gardée. À 100 %, sur 6 images
+  (lavapipe, mesuré) : chroma Oklab des pixels vifs +4 à +13 %, 21 à 38 % des pixels hors du BT.709 sur les
+  scènes colorées, dérive de teinte au p95 de 1,5 à 6,5°, luminance inchangée. Sortie HDR seulement.
 - Noir pur à 0 sous RVB 4, pied adouci jusqu'à RVB 48.
 - Pas d'exposition par plan (elle faisait sauter un même décor entre deux plans) ; en SDR, la marge des éclats
   suit encore le plan.

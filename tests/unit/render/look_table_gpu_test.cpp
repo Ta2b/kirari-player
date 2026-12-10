@@ -117,7 +117,7 @@ TEST_CASE("look en table : refaite au changement d'intensité, sans relire le ho
   const std::vector<std::uint16_t> first = graded_image(gpu, source, params, true);
   CHECK(gpu.grade->look_table_builds() == 1);
   // Le blanc des surfaces de la dernière passe ne touche pas la pile : la table reste.
-  params.surface_white = 0.8;
+  params.white_level = 0.8;
   (void)graded_image(gpu, source, params, true);
   CHECK(gpu.grade->look_table_builds() == 1);
   // Le contraste à mi-course : la table est refaite, et suit la pile exacte.

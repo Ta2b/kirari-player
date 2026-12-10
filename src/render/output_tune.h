@@ -5,7 +5,7 @@
 // La pile de LUT est réglée à l'œil sous la compression que KWin faisait sans métadonnées : la dernière passe
 // applique la même courbe, de 10 000 nits vers le pic de l'écran. Le blanc d'une surface sort donc là où la
 // pile le porte (vers 70 % du pic), et les curseurs de la pile le déplacent ; le réglage « Blanc des
-// surfaces » le baisse (GradeParams::surface_white).
+// surfaces » le pose en part du pic (GradeParams::white_level), plus bas ou plus haut.
 // Décision 17 du chantier C06 : vrai noir pour le noir pur (sous RVB 4 environ), pied adouci au-dessus pour
 // garder les nuits.
 #pragma once
