@@ -43,8 +43,6 @@ class LiveScenes {
   std::optional<FlashDim> dim_at(std::int64_t pts_us) const;
   // Une image source dont l'analyse a été perdue (relecture GPU en retard) : le limiteur en tient compte.
   void missed(std::int64_t pts_us);
-  // Ce que le grade fait à la lumière de la source, pour le limiteur de flashs (flash_guard.h).
-  void set_flash_gain(double gain);
   void clear();
 
  private:
