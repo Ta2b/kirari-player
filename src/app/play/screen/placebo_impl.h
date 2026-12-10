@@ -299,10 +299,11 @@ struct PlaceboScreen::Impl {
   std::uint64_t frame_grain_salt = 0;
   std::unique_ptr<render::FilmGrain> film_grain = std::make_unique<render::FilmGrain>();
   mutable bool grain_noted = false;  // la resynthèse dite une fois au journal
-  // Les flashs dangereux atténués à l'affichage (set_flash_dims) ; flash_dimming : la dernière image l'était.
+  // Les flashs dangereux atténués à l'affichage (set_flash_dims), dits une fois au journal.
   FlashDims flash_dims;
   std::unique_ptr<render::FlashDimHook> flash_dim = std::make_unique<render::FlashDimHook>();
-  bool flash_dimming = false;
+  bool flash_dim_noted = false;
+  bool flash_dim_failed_noted = false;
   const pl_hook* flash_dim_hook(const pl_frame* image);  // celui de l'image montrée, ou nullptr
   // Le grade que l'écran applique, publié à chaque présentation pour le grade avant le warp (source_grade.h).
   std::shared_ptr<SourceGradeShare> source_grade_share = std::make_shared<SourceGradeShare>();
