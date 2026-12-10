@@ -63,28 +63,40 @@ TEST_CASE("sortie HDR : blanc des surfaces vers 70 % du pic, déplacé par les c
   CHECK(bare.white == Approx(203.0 * kAnimeLift));
 }
 
-TEST_CASE("sortie HDR : le curseur Blanc des surfaces baisse le blanc, 100 % garde celui de la pile",
+TEST_CASE("sortie HDR : le curseur Blanc des surfaces pose le blanc en part du pic, plus bas ou plus haut",
           "[render][tune]") {
   const gpu_test::Pile stack;
   for (const double peak : {400.0, 1000.0}) {
     GradeParams p = gpu_test::player_params(peak);
-    const OutputTune full = output_tune(p, stack.luts, 203.0, peak);
-    CHECK(full.curve_peak == Approx(peak));  // 100 % : la courbe de la rc.4, vers le pic
-    double before = full.white;
-    for (const double share : {0.9, 0.7, 0.5}) {
-      p.surface_white = share;
+    const OutputTune pile = output_tune(p, stack.luts, 203.0, peak);
+    CHECK(pile.curve_peak == Approx(peak));  // 0 : la courbe de la rc.4, vers le pic
+    double before = pile.white;
+    for (const double level : {0.6, 0.5, 0.4}) {
+      if (level * peak >= before) continue;
+      p.white_level = level;
       const OutputTune lower = output_tune(p, stack.luts, 203.0, peak);
-      CAPTURE(peak, share, lower.white);
+      CAPTURE(peak, level, lower.white);
       CHECK(lower.white < before);
-      // La courbe ne descend pas sous Reinhard seul : sur un écran peu lumineux, le plus bas reste au-dessus.
-      if (peak >= 1000.0) CHECK(lower.white == Approx(share * full.white).epsilon(0.02));
-      CHECK(lower.white >= 0.98 * share * full.white);
+      CHECK(lower.white == Approx(level * peak).epsilon(0.02));
       before = lower.white;
     }
   }
+  // Plus haut que la pile : la courbe se détend vers l'identité, sans gain, jusqu'au pic.
+  GradeParams p = gpu_test::player_params(1000.0);
+  double before = output_tune(p, stack.luts, 203.0, 1000.0).white;
+  for (const double level : {0.8, 0.9, 1.0}) {
+    p.white_level = level;
+    const OutputTune higher = output_tune(p, stack.luts, 203.0, 1000.0);
+    CAPTURE(level, higher.white, higher.curve_peak);
+    CHECK(higher.white > before);
+    CHECK(higher.white == Approx(level * 1000.0).epsilon(0.02));
+    CHECK(higher.curve_peak > 1000.0);
+    CHECK(higher.curve_gain == Approx(1.0));
+    before = higher.white;
+  }
   // Sans pile, rien n'est compressé : le curseur n'y fait rien.
   GradeParams bare = gpu_test::player_params(1000.0);
-  bare.surface_white = 0.5;
+  bare.white_level = 0.5;
   CHECK(output_tune(bare, {}, 203.0, 1000.0).curve_peak == Approx(identity_curve_peak(203.0)));
 }
 
@@ -96,14 +108,14 @@ TEST_CASE("Blanc des surfaces : chaque cran baisse le blanc, aussi sous KDE (bla
   for (const double reference : {203.0, 300.0}) {
     for (const double peak : {400.0, 600.0}) {
       GradeParams p = gpu_test::player_params(peak);
-      const double full = output_tune(p, stack.luts, reference, peak).white;
-      double before = full;
-      for (const double share : {0.9, 0.8, 0.7, 0.6, 0.5}) {
-        p.surface_white = share;
+      double before = output_tune(p, stack.luts, reference, peak).white;
+      for (const double level : {0.6, 0.5, 0.4, 0.3, 0.2}) {
+        if (level * peak >= before) continue;
+        p.white_level = level;
         const OutputTune tune = output_tune(p, stack.luts, reference, peak);
-        CAPTURE(reference, peak, share, tune.white, before, tune.curve_gain);
+        CAPTURE(reference, peak, level, tune.white, before, tune.curve_gain);
         CHECK(tune.white < before - 1.0);  // un cran qui ne change rien est une promesse non tenue
-        CHECK(tune.white == Approx(share * full).epsilon(0.02));
+        CHECK(tune.white == Approx(level * peak).epsilon(0.02));
         CHECK(tune.curve_gain <= 1.0);
         before = tune.white;
       }
