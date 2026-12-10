@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace kirari::core {
 namespace {
@@ -40,6 +41,7 @@ int FreeRate::produced_in(std::int64_t now_us, std::int64_t span_us) const {
 
 void FreeRate::cost(int images, std::int64_t busy_us, std::int64_t now_us, bool heavy) {
   const bool starting = now_us < started_until_us_;
+  const bool cold = now_us - std::exchange(last_pair_us_, now_us) > kColdUs;
   if (images < 1 || busy_us <= 0 || (!starting && now_us < settled_until_us_)) return;
   // Au démarrage, une passe qui chauffe (graphe CUDA capturé, shaders) ne compte pas plus qu'une demi-paire.
   const std::int64_t cap = starting ? kStartCapUs : kMaxSampleUs;
@@ -48,14 +50,15 @@ void FreeRate::cost(int images, std::int64_t busy_us, std::int64_t now_us, bool 
   if (service <= 0.0) {
     service = sample;
   } else {
-    // Une mesure au plus kRiseCap fois l'estimation : un à-coup isolé (le GPU qui sort de ses fréquences de
-    // repos après un plan fixe, une passe retenue) ne la fait plus bondir, une scène lourde la double à
-    // chaque paire.
-    follow_cost(service, starting ? sample : std::min(sample, kRiseCap * service), starting);
+    // Une mesure au plus kRiseCap fois l'estimation : un à-coup isolé (une passe retenue) ne la fait plus
+    // bondir, une scène lourde la double à chaque paire. Après un repos du GPU, au plus l'estimation.
+    const double rise = cold ? 1.0 : kRiseCap;
+    follow_cost(service, starting ? sample : std::min(sample, rise * service), starting);
   }
 }
 
 void FreeRate::starved(std::int64_t now_us, bool heavy) {
+  last_pair_us_ = now_us;
   if (now_us < settled_until_us_) return;
   // Le temps qui a fixé l'écart de cette paire (step_us) : c'est lui qui l'a affamée.
   double& service = heavy && heavy_us_ > service_us_ ? heavy_us_ : service_us_;
