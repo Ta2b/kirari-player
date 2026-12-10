@@ -167,7 +167,9 @@ TEST_CASE("atténuation : les cases se mesurent en lumière, pas en code", "[fla
       kirari::media::flash_cells_of(r, g, b, kirari::kernels::FrameTransfer::Sdr, 100.0F);
   REQUIRE(cells.w == kirari::media::kFlashCellsW);
   REQUIRE(cells.has_red());
-  // La lumière de la case à moitié blanche est la moitié du blanc (gamma 2,4), bien plus que celle du code
-  // moyen 0,5 : 0,5 contre 0,5^2,4 = 0,19, le gris des autres cases.
-  CHECK(cells.nits.at(0) / cells.nits.at(1) == Catch::Approx(0.5 / std::pow(0.5, 2.4)).epsilon(0.01));
+  // La lumière de la case à moitié blanche est la moitié du blanc, bien plus que celle du code moyen 0,5 sous
+  // la courbe sRGB d'IRIS (0,214), le gris des autres cases ; en cd/m², le blanc SDR à 203.
+  const double grey = std::pow((0.5 + 0.055) / 1.055, 2.4);
+  CHECK(cells.nits.at(0) / cells.nits.at(1) == Catch::Approx(0.5 / grey).epsilon(0.01));
+  CHECK(cells.nits.at(0) == Catch::Approx(0.5 * 203.0).epsilon(0.01));
 }
