@@ -83,8 +83,8 @@ struct FrameStats {
   bool held = false;
 
   // Une présentation : render_us de composition, present_us instant hôte, fresh si
-  // l'image est neuve.
-  void presented(std::int64_t render_us, std::int64_t present_us, bool fresh);
+  // l'image est neuve ; period_us, la période de l'écran (0 : inconnue), borne le compteur.
+  void presented(std::int64_t render_us, std::int64_t present_us, bool fresh, std::int64_t period_us = 0);
   // Une image neuve de pts pts_us présentée lag_us après son instant d'horloge ; period_us : la
   // période attendue entre deux images (0 : inconnue, rien n'est compté manquant). on_purpose :
   // la paire qui finit sur elle est restée sans interpolation à dessein (RingFrame::uninterpolated),
