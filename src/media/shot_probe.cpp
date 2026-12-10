@@ -38,11 +38,7 @@ namespace {
 // d'attendre que la lecture en ait montré une seconde.
 class Analysis {
  public:
-  Analysis(ShotTimeline& timeline, double flash_gain, bool starts_at_cut)
-      : timeline_(timeline), cutter_(starts_at_cut) {
-    flashes_.set_gain(flash_gain);
-    dimmer_.set_gain(flash_gain);
-  }
+  Analysis(ShotTimeline& timeline, bool starts_at_cut) : timeline_(timeline), cutter_(starts_at_cut) {}
   // La luma de la grille de l'image décodée est gardée pour son rythme (push, media/shot_rhythm.h).
   std::expected<ShotFrame, Refusal> measure(const DecodedFrame& frame) {
     return measure_frame(frame, &luma_);
@@ -369,7 +365,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
 
   // Repart de at_us : le plan en cours est clos là, un nouveau découpage commence (son premier plan n'a pas
   // de vraie coupe devant lui).
-  Analysis analysis(*timeline, options.flash_gain, start_us <= 0);
+  Analysis analysis(*timeline, start_us <= 0);
   std::int64_t last_pts = start_us;
   std::int64_t last_duration = 0;
   // B42-04 : l'instant de la première image d'un découpage parti du début va à la chronologie.

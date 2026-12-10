@@ -85,56 +85,33 @@ void FlashDimmer::settle(std::int64_t newest_us, bool all) {
 void FlashDimmer::render(const Frame& frame) {
   const double s = strength(frame.pts_us);
   if (s <= 0.0) return;
+  const auto mean = [](const std::vector<float>& values) {
+    double sum = 0.0;
+    for (const float v : values) sum += v;
+    return values.empty() ? 0.0 : sum / static_cast<double>(values.size());
+  };
+  // Le bas de la moyenne de l'image sur la fenêtre, en luminance et en rouge.
   const FlashCells& cells = frame.cells;
-  const std::size_t n = cells.nits.size();
-  // Le bas de chaque case sur la fenêtre, à l'écran (gain compris).
-  std::vector<double> low(n, 1e30);
-  std::vector<double> red_low(n, 1e30);
   const bool red = cells.has_red();
+  double low = 1e30;
+  double red_low = 1e30;
   for (const Frame& other : frames_) {
     if (std::abs(other.pts_us - frame.pts_us) > kDimWindowUs) continue;
-    for (std::size_t i = 0; i < n; ++i) {
-      low[i] = std::min(low[i], static_cast<double>(other.cells.nits[i]) * gain_);
-      if (red && other.cells.has_red())
-        red_low[i] = std::min(red_low[i], static_cast<double>(other.cells.red[i]));
-    }
+    low = std::min(low, mean(other.cells.nits));
+    if (red && other.cells.has_red()) red_low = std::min(red_low, mean(other.cells.red));
   }
-  constexpr double m = kFlashMichelson / 2.0;
-  std::vector<float> gains(n, 1.0F);
-  for (std::size_t i = 0; i < n; ++i) {
-    const double l = static_cast<double>(cells.nits[i]) * gain_;
-    const double allowed = low[i] < kFlashDarkNits ? low[i] + kDimMarginNits : low[i] * (1.0 + m) / (1.0 - m);
-    double g = l > allowed ? allowed / l : 1.0;
-    if (red) {
-      const double r = cells.red[i];
-      const double red_allowed = red_low[i] + kDimMarginRed;
-      if (r > red_allowed) g = std::min(g, std::pow(red_allowed / r, 2.4));
-    }
-    gains[i] = static_cast<float>(std::max(g, static_cast<double>(kDimFloor)));
+  // Une image dont le bas reste au-dessus de kFlashDarkNits ne flashe pas (flash_guard.h) : rien à baisser.
+  const double l = mean(cells.nits);
+  const double allowed = low + kDimMarginNits;
+  double g = low < kFlashDarkNits && l > allowed ? allowed / l : 1.0;
+  if (red) {
+    const double r = mean(cells.red);
+    const double red_allowed = red_low + kDimMarginRed;
+    if (r > red_allowed) g = std::min(g, std::pow(red_allowed / r, 2.4));
   }
-  // Le minimum sur les 3 × 3 voisines, puis l'intensité.
-  FlashDim dim{.pts_us = frame.pts_us, .w = cells.w, .h = cells.h, .gains = std::vector<float>(n, 1.0F)};
-  bool any = false;
-  const auto index = [w = cells.w](int x, int y) {
-    return (static_cast<std::size_t>(y) * static_cast<std::size_t>(w)) + static_cast<std::size_t>(x);
-  };
-  for (int y = 0; y < cells.h; ++y) {
-    for (int x = 0; x < cells.w; ++x) {
-      float g = 1.0F;
-      for (int dy = -1; dy <= 1; ++dy) {
-        for (int dx = -1; dx <= 1; ++dx) {
-          const int nx = x + dx;
-          const int ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= cells.w || ny >= cells.h) continue;
-          g = std::min(g, gains[index(nx, ny)]);
-        }
-      }
-      const float shown = static_cast<float>(1.0 - (s * (1.0 - g)));
-      dim.gains[index(x, y)] = shown;
-      any = any || shown < 0.999F;
-    }
-  }
-  if (any) out_.push_back(std::move(dim));
+  g = std::max(g, static_cast<double>(kDimFloor));
+  const auto shown = static_cast<float>(1.0 - (s * (1.0 - g)));
+  if (shown < 0.999F) out_.push_back(FlashDim{.pts_us = frame.pts_us, .w = 1, .h = 1, .gains = {shown}});
 }
 
 }  // namespace kirari::media

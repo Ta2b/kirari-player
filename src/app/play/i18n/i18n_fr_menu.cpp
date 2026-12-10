@@ -185,12 +185,12 @@ constexpr std::array kMenuTexts{
         "plus vifs s'écrêtent au pic. Plus bas, l'image est plus calme et ménage les OLED qui baissent les "
         "grandes zones claires. Recommandé : 40 %."},
     Entry{"Calm", "Calme"},
-    Entry{"Dims only the parts of the picture that flash fast enough to trigger seizures (more than three "
-          "flashes a second, red flashes, long flashing sequences), from just before they start. "
-          "Recommended: on.",
-          "N'atténue que les parties de l'image qui clignotent assez vite pour déclencher une crise (plus de "
-          "trois flashs par seconde, flashs rouges, longues séquences), dès juste avant qu'elles commencent. "
-          "Recommandé : activé."},
+    Entry{
+        "Dims the whole picture during flashing that could trigger seizures (more than three flashes a "
+        "second, red flashes, long flashing sequences), from just before it starts. Recommended: on.",
+        "Atténue toute l'image pendant les flashs qui pourraient déclencher une crise (plus de trois flashs "
+        "par seconde, flashs rouges, longues séquences), dès juste avant qu'ils commencent. Recommandé : "
+        "activé."},
     Entry{"Defaults##hdr", "Par défaut##hdr"},
     Entry{"The card that plays the video. Recommended: Automatic.",
           "La carte qui lit la vidéo. Recommandé : Automatique."},
