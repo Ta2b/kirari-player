@@ -54,7 +54,10 @@ class Analysis {
       dimmer_.push(frame.pts_us, frame.flash, from, flashes_.limited_until());
       timeline_.add_dims(dimmer_.take());
     }
-    if (auto shot = cutter_.push(frame)) timeline_.add(*shot);
+    if (auto shot = cutter_.push(frame)) {
+      timeline_.add(*shot);
+      dimmer_.cut(shot->end_us);
+    }
   }
   // Le plan en cours est clos à end_us.
   void finish(std::int64_t end_us) {
