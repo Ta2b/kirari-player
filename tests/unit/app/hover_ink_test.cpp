@@ -86,4 +86,19 @@ TEST_CASE("Le survol d'un bouton s'étale depuis le point d'entrée du pointeur"
   CHECK(covered.rest == 0);
 }
 
+TEST_CASE("Le survol s'étale aussi sur un bouton aux coins arrondis en texture", "[app][motion]") {
+  // Les coins arrondis d'ImGui viennent d'une texture : le fond est une grille de pavés, plus un contour ; le
+  // cercle doit pourtant s'y tracer pendant qu'il grandit, sans attendre la fin pour montrer le survol.
+  set_reduced_motion(false);
+  const Frame frame;
+  ImGui::GetStyle().FrameRounding = 8.0F;
+  draw(ImVec2(-10.0F, -10.0F), 0);
+  draw(ImVec2(105.0F, 130.0F), 16'000);
+  draw(ImVec2(105.0F, 130.0F), 32'000);
+  const Seen spreading = draw(ImVec2(105.0F, 130.0F), 60'000);
+  CHECK(spreading.hovered > 0);
+  CHECK(spreading.rest > 0);
+  CHECK(spreading.ink_right < 400.0F);
+}
+
 }  // namespace kirari::app::play
