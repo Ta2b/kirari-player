@@ -8,9 +8,11 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
+#include "media/flash_dimmer.h"
 #include "media/shot_cutter.h"
 
 namespace kirari::media {
@@ -34,6 +36,12 @@ class ShotTimeline {
   // pts_us est dans une séquence de flashs dangereux connue.
   bool flashing(std::int64_t pts_us) const;
   std::vector<FlashSpan> flashes() const;
+  // Les gains d'atténuation des images de ces séquences (media/flash_dimmer.h) ; une image déjà connue est
+  // remplacée.
+  void add_dims(std::span<const FlashDim> dims);
+  // Les gains de l'image montrée à pts_us (dim_in, media/flash_dimmer.h).
+  std::optional<FlashDim> dim_at(std::int64_t pts_us) const;
+  std::vector<FlashDim> dims() const;
   // Change à chaque ajout qui modifie la chronologie : un plan remplacé à nombre égal se voit (A42-11).
   std::uint64_t version() const;
   // Change seulement quand les plans changent, pas les flashs : une séquence de flashs dont la fin glisse à
@@ -68,6 +76,7 @@ class ShotTimeline {
   std::vector<Shot> shots_;  // triés par début, sans chevauchement
   std::vector<std::uint64_t> serials_;
   std::vector<FlashSpan> flashes_;  // triées, sans chevauchement
+  std::vector<FlashDim> dims_;      // triés par pts
   std::int64_t origin_us_ = 0;
   std::uint64_t next_serial_ = 1;
   std::uint64_t version_ = 0;

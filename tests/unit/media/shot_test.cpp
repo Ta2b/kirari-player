@@ -471,12 +471,17 @@ TEST_CASE("plans : le cache rend les plans gardés, et rien pour une autre vidé
   shots.at(1).meta.mean.skin = 0.25F;
   shots.at(1).meta.mean.maxrgb_nits.back() = 640.0F;
   const std::vector<FlashSpan> flashes{{.from_us = 400'000, .until_us = 1'900'000}};
-  REQUIRE(save_shot_cache(dir, key, shots, true, kShotCacheKeep, flashes, 1));
+  // Les gains d'atténuation : un octet par case, gain × 255.
+  const std::vector<FlashDim> dims{
+      {.pts_us = 500'000, .w = 2, .h = 1, .gains = {51.0F / 255.0F, 1.0F}},
+      {.pts_us = 541'708, .w = 4, .h = 4, .gains = std::vector<float>(16, 5.0F / 255.0F)}};
+  REQUIRE(save_shot_cache(dir, key, shots, true, kShotCacheKeep, flashes, 1, dims));
   // Un autre chemin de décodage (logiciel contre NVDEC réduit) ne mesure pas la même image : refait (A42-10).
   CHECK_FALSE(load_shot_cache(dir, key));
   const auto loaded = load_shot_cache(dir, key, 1);
   REQUIRE(loaded);
   CHECK(loaded->flashes == flashes);
+  CHECK(loaded->dims == dims);
   CHECK(loaded->complete);
   REQUIRE(loaded->shots.size() == 2);
   CHECK(loaded->shots.at(0).first.p995 == 0.9F);

@@ -19,8 +19,19 @@ void LiveScenes::push(std::int64_t pts_us, const kernels::FrameStats& stats,
     light_ = {};
     mean_ = blue_ = chroma_ = 0.0F;
   }
-  if (jump) kept_.clear();
-  const bool flashing = flashes_.push(pts_us, zone_nits_of(frame));
+  if (jump) {
+    kept_.clear();
+    dims_.clear();
+  }
+  const auto zones = zone_nits_of(frame);
+  const bool flashing = flashes_.push(pts_us, zones);
+  FlashCells cells;
+  cells.w = kShotGrid;
+  cells.h = kShotGrid;
+  cells.nits.assign(zones.begin(), zones.end());
+  dimmer_.push(pts_us, cells, flashing ? flashes_.danger_from() : std::nullopt, flashes_.limited_until());
+  for (FlashDim& dim : dimmer_.take()) dims_.push_back(std::move(dim));
+  while (dims_.size() > kLiveKept) dims_.pop_front();
   previous_ = frame;
   // Moyenne de la scène : chaque image y entre avec le poids 1 / (images vues), jamais sous 1 / kLiveWindow
   // (B42-12) : au-delà de cinq secondes de scène, la moyenne glisse et suit encore un fondu ou une dérive de
@@ -57,6 +68,11 @@ std::optional<LiveScene> LiveScenes::at(std::int64_t pts_us, std::int64_t max_ga
   return found.scene;
 }
 
+std::optional<FlashDim> LiveScenes::dim_at(std::int64_t pts_us) const {
+  const std::scoped_lock lock(mutex_);
+  return dim_in(dims_, pts_us);
+}
+
 void LiveScenes::missed(std::int64_t pts_us) {
   const std::scoped_lock lock(mutex_);
   if (flashes_.missed(pts_us) && !kept_.empty()) kept_.back().scene.flashing = true;
@@ -65,6 +81,7 @@ void LiveScenes::missed(std::int64_t pts_us) {
 void LiveScenes::set_flash_gain(double gain) {
   const std::scoped_lock lock(mutex_);
   flashes_.set_gain(gain);
+  dimmer_.set_gain(gain);
 }
 
 void LiveScenes::clear() {
@@ -72,6 +89,8 @@ void LiveScenes::clear() {
   kept_.clear();
   previous_.reset();
   flashes_.reset();
+  dimmer_.reset();
+  dims_.clear();
   frames_ = 0;
   ++serial_;
 }

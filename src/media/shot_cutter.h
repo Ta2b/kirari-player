@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "kernels/spec/frame_stats.h"
+#include "media/flash_cells.h"
 #include "media/shot_rhythm.h"
 
 namespace kirari::media {
@@ -47,7 +48,10 @@ struct ShotFrame {
   kernels::FrameTransfer transfer = kernels::FrameTransfer::Sdr;
   // La paire (image précédente de l'analyse, celle-ci) pour le rythme du plan (media/shot_rhythm.h) ; rien
   // pour la première image d'une analyse ou d'un saut.
-  std::optional<RhythmPair> rhythm;
+  std::optional<RhythmPair> rhythm;  // Les cases du limiteur de flashs (media/flash_cells.h), mesurées par la
+                                     // pré-analyse ; vides à l'ingestion,
+  // qui n'a que ses seize zones (zone_nits_of).
+  FlashCells flash;
 };
 
 // Les valeurs d'un plan, sur l'échelle de SceneStats.

@@ -139,7 +139,6 @@ struct Chain {
   bool anime_shots = false;
   AnimeGlide anime_glide;
   double anime_series_apl = 0.0;
-  bool flash_limited = false;     // plafond des flashs dangereux tenu (next_flashing, P3.51)
   std::uint64_t shot_serial = 0;  // le plan analysé que le grade suit ; 0 : la mesure en direct
   std::int64_t shot_end_us = -1;  // sa fin, s'il vient de la pré-analyse (B42-01) ; -1 sinon
   double series_apl_shown = 0.0;  // la série que le grade reçoit, reprise à une coupe (series_at_cut)
@@ -151,6 +150,7 @@ struct Chain {
   std::int64_t shots_newest_pts = kNoPts;
   std::int64_t shots_step_us = 41'667;
   std::uint64_t plan_shots_seen = 0;  // feed_plan_shots : les plans déjà passés à l'écran
+  bool flash_noted = false;           // une séquence de flashs dangereux dite au journal (next_flashing)
   // La lecture des LUT en cours (start_looks) ; seule la dernière demande sera posée.
   LookLoader looks;
 };
@@ -183,9 +183,6 @@ render::GradeChoice grade_of(const PlaySettings& s, int auto_peak,
                              const std::optional<DisplayFacts>& display = {},
                              const std::optional<render::BlackThresholds>& black = {},
                              bool source_hdr = false);
-// Flashs dangereux (P3.51) : le grade PQ plafonné vers 250 nits, le plein champ d'une OLED ; son pic d'avant
-// reste dans uncapped_peak pour l'annonce HDR (B41-03). Un pic déjà plus bas ne bouge pas.
-void cap_flash_peak(render::GradeChoice& choice);
 // La sortie de l'écran, ligne « Sortie » des contrôles et du journal ; une source HDR sans « étalonnage des
 // sources HDR » le dit : le grade coché n'y fait rien (mode Neutre).
 std::string output_text(const PlaceboScreen& screen, const PlaySettings& s, bool source_hdr = false);

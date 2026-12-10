@@ -174,6 +174,9 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
                       frame_grain->width, frame_grain->height);
     }
   }
+  // Les flashs dangereux ensuite, case par case, en lumière linéaire (render/flash_dim.h) : avant le grade,
+  // qui étire les hautes lumières, l'atténuation de la source en baisse au moins autant l'éclat montré.
+  if (const pl_hook* dim = flash_dim_hook(image); dim != nullptr) add(std::array{dim});
   const bool sdr_source = image == nullptr || !pl_color_space_is_hdr(&image->color);
   // Anime4K sur une source SDR seulement (C10-09) : ses réseaux ont appris sur du SDR gamma, et une source
   // HDR leur arriverait encodée en PQ (halos, contraste faux, Clamp_Highlights à côté). Elle passe alors par
@@ -190,6 +193,21 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
     add(std::array{sharp});
   if (graded_now && grade) add(grade->hooks());
   return count;
+}
+
+const pl_hook* PlaceboScreen::Impl::flash_dim_hook(const pl_frame* image) {
+  const pl_hook* dim = nullptr;
+  if (image != nullptr && flash_dims && flash_dim && shown_pts != kNoPts) {
+    if (const std::optional<media::FlashDim> gains = flash_dims(shown_pts))
+      dim = flash_dim->hook_for(gains->w, gains->h, gains->gains);
+  }
+  // Une fois au journal : la séquence elle-même est dite par la chaîne (chain_hdr.cpp), et une image noire
+  // au milieu des flashs n'a rien à atténuer.
+  if (dim != nullptr && !std::exchange(flash_dim_noted, true))
+    channel->info("flashs : atténuation à l'affichage");
+  if (flash_dim && flash_dim->failed() > 0 && !std::exchange(flash_dim_failed_noted, true))
+    channel->warn("flashs : une passe d'atténuation a échoué, l'image passe sans elle");
+  return dim;
 }
 
 void PlaceboScreen::Impl::note_pass(const pl_dispatch_info& pass) const {

@@ -5,19 +5,22 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("Pré-analyse : aucun plan à lire pour une source HDR sans grade natif", "[app][shots]") {
+TEST_CASE("Pré-analyse : aucun plan à lire pour une source HDR sans grade natif ni limiteur",
+          "[app][shots]") {
   PlaySettings settings;
   settings.grade = true;
   settings.hdr_native = false;
+  settings.flash_guard = false;
   ShotWork work;
   open_shots(work, "inexistant.mkv", settings, 0, ShotOutput{.source_hdr = true});
   CHECK(work.current.probe == nullptr);
   CHECK(work.current.timeline == nullptr);
 }
 
-TEST_CASE("Pré-analyse : rien sans grade", "[app][shots]") {
+TEST_CASE("Pré-analyse : rien sans grade ni limiteur", "[app][shots]") {
   PlaySettings settings;
   settings.grade = false;
+  settings.flash_guard = false;
   ShotWork work;
   open_shots(work, "inexistant.mkv", settings, 0, ShotOutput{});
   CHECK(work.current.probe == nullptr);
@@ -28,6 +31,7 @@ TEST_CASE("Pré-analyse : sans grade, elle part quand l'interpolation lit les co
           "[app][shots]") {
   PlaySettings settings;
   settings.grade = false;
+  settings.flash_guard = false;
   settings.rife_factor = 2;
   ShotWork work;
   work.shot_cuts = true;
@@ -38,6 +42,29 @@ TEST_CASE("Pré-analyse : sans grade, elle part quand l'interpolation lit les co
   settings.rife_factor = 0;
   open_shots(work, "inexistant.mkv", settings, 0, ShotOutput{.source_hdr = true});
   CHECK(work.current.probe == nullptr);
+}
+
+// Le limiteur de flashs vaut pour toute source et toute sortie (docs/flashs.md) : l'analyse part, et ses
+// flashs se jugent à la lumière montrée, sans gain du grade là où il n'éclaire rien.
+TEST_CASE("Pré-analyse : le limiteur la lance partout, au gain du grade seulement s'il éclaire",
+          "[app][shots]") {
+  PlaySettings settings;
+  settings.grade = false;
+  settings.flash_guard = true;
+  ShotWork hdr_source;
+  open_shots(hdr_source, "inexistant.mkv", settings, 0, ShotOutput{.source_hdr = true, .hdr_output = true});
+  CHECK(hdr_source.current.probe != nullptr);
+  CHECK(hdr_source.current.flash_gain == 1.0);
+  ShotWork no_grade;
+  open_shots(no_grade, "inexistant.mkv", settings, 0, ShotOutput{.hdr_output = true, .peak_nits = 1000.0});
+  CHECK(no_grade.current.flash_gain == 1.0);
+  settings.grade = true;
+  ShotWork graded;
+  open_shots(graded, "inexistant.mkv", settings, 0, ShotOutput{.hdr_output = true, .peak_nits = 1000.0});
+  CHECK(graded.current.flash_gain == Catch::Approx(flash_gain_of(1000.0)));
+  ShotWork sdr_out;
+  open_shots(sdr_out, "inexistant.mkv", settings, 0, ShotOutput{.hdr_output = false, .peak_nits = 1000.0});
+  CHECK(sdr_out.current.flash_gain == 1.0);
 }
 
 // B42-02 : en sortie HDR, le grade efface l'exposition par plan et la marge selon la scène ; il ne lit plus
