@@ -21,7 +21,9 @@ Les règles sont celles du testeur IRIS d'Electronic Arts (UIT-R BT.1702, tests 
 
 - **Pré-analyse** (`media/shot_probe.h`) : chaque image lue d'avance donne une grille de 16 × 9 cases
   (`media/flash_cells.h`) en lumière linéaire, nits et rouge. La lumière est celle de la source (blanc SDR à
-  203 cd/m²), comme IRIS : le grade amplifie un flash, il n'en crée pas.
+  203 cd/m²), comme IRIS : le grade amplifie un flash, il n'en crée pas. En SDR, la courbe est celle de sRGB,
+  comme IRIS : un gamma 2,4 rapporté à la lumière moyenne perdait un quart de l'écart des gris sombres et
+  laissait passer les flashs d'une scène de nuit (Re:Zero S4E18 à 3:38, rc.30).
   `FlashGuard` juge, `FlashDimmer` (`media/flash_dimmer.h`) décide le gain de l'image. Les gains vont au cache
   des plans (`shot_cache.h`, analyse 10).
 - **Ingestion** (`media/live_scenes.h`) : là où la pré-analyse n'est pas encore passée, la même chose sur les
@@ -35,7 +37,9 @@ Les règles sont celles du testeur IRIS d'Electronic Arts (UIT-R BT.1702, tests 
 - Le gain ne fait que baisser la lumière, le même sur R, V et B : teinte et traits gardés.
 - Rampes : la pré-analyse connaît la séquence d'avance (elle rend chaque image 5,3 s après l'avoir lue, le
   temps de conclure une séquence longue) ; l'atténuation commence 150 ms avant la première transition
-  dangereuse, tient la séquence, puis remonte en 500 ms.
+  dangereuse, tient la séquence, puis remonte en 500 ms. Deux séquences à moins de 2 s n'en font qu'une, et
+  le plafond de lumière d'une séquence ne fait que baisser : la rc.30 rendait la lumière entre deux rafales
+  puis la recoupait (Re:Zero S4E18 à 17:54).
 - À l'écran (`render/flash_dim.h`) : un hook libplacebo sur RGB, avant Anime4K, la netteté et le grade, en
   lumière linéaire (une grille d'une case ; le hook en sait lire plusieurs). Le grade étire les hautes lumières : baisser la source
   baisse au moins autant l'éclat montré.
@@ -72,3 +76,5 @@ IRIS (EA, compilé à part, réglages par défaut) sert d'oracle hors ligne. Sep
 | Carré de 10 % de l'écran, 5 Hz | réussite | rien |
 | Sintel (Blender, 888 s) | réussite avec avertissement | rien |
 | Big Buck Bunny (Blender, 597 s) | réussite avec avertissement | rien |
+| Re:Zero S4E18, 3:30–4:05 (nuit) | échec (flash) 3:38–3:40 | atténué 3:37–3:41 |
+| Re:Zero S4E18, 17:50–18:30 | échec (flash) 17:54–18:01 | atténué 17:53–18:02, sans remontée |
