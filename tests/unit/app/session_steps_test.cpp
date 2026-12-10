@@ -165,4 +165,63 @@ TEST_CASE("B13-04 : les trous de sous-titres se comptent par présentation", "[a
   CHECK(session.stats().subtitle_gaps <= static_cast<std::int64_t>(presents));
 }
 
+TEST_CASE("Pause : un réglage fait avant l'anneau recalcule l'image tenue", "[app][session]") {
+  FrenchUi french;
+  Rates rates;
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  Session session(SessionConfig{.extra = &rates}, stages, screen, clock);
+  for (int k = 0; k < 4; ++k) {
+    RingFrame f = output_frame(static_cast<std::uint32_t>(k), k);
+    f.graded = true;  // gradée avant le warp
+    session.handle(f);
+  }
+  REQUIRE(session.tick(screen.now_us));
+  clock.value = {.media_us = 5'000, .host_us = screen.now_us, .rate = 1.0, .valid = true};
+  REQUIRE(session.tick(screen.now_us));
+  REQUIRE(screen.shown.back().frame->t_num == 1);  // l'interpolée k = 1
+  session.command(cmd::Pause{});
+  clock.value.rate = 0.0;
+  stages.log.clear();
+  const auto seeks = [&] {
+    return std::ranges::count_if(stages.log,
+                                 [](const std::string& line) { return line.starts_with("seek"); });
+  };
+  // Un curseur tiré : trois changements rapprochés, un seul seek, 150 ms après le dernier.
+  session.refresh_held(screen.now_us, false);
+  session.refresh_held(screen.now_us + 50'000, false);
+  session.refresh_held(screen.now_us + 100'000, false);
+  REQUIRE(session.tick(screen.now_us + 200'000));
+  CHECK(seeks() == 0);
+  (void)session.tick(screen.now_us + 260'000);
+  CHECK(seeks() == 1);
+  // La source de gauche de l'interpolée, pas la suivante.
+  CHECK(std::ranges::find(stages.log, "seek 0") != stages.log.end());
+  (void)session.tick(screen.now_us + 600'000);
+  CHECK(seeks() == 1);
+}
+
+TEST_CASE("Pause : un réglage de l'écran recompose seulement l'image tenue", "[app][session]") {
+  FrenchUi french;
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  Session session(SessionConfig{}, stages, screen, clock);
+  session.handle(ring_frame(0, 0));  // gradée à l'écran : graded faux
+  REQUIRE(session.tick(screen.now_us));
+  session.command(cmd::Pause{});
+  stages.log.clear();
+  const std::size_t shown = screen.shown.size();
+  session.refresh_held(screen.now_us, false);
+  CHECK(session.tick(screen.now_us + 10'000).value().has_value());  // recomposée
+  (void)session.tick(screen.now_us + 400'000);
+  CHECK(screen.shown.size() == shown + 1);
+  CHECK(std::ranges::none_of(stages.log, [](const std::string& line) { return line.starts_with("seek"); }));
+  // La réduction agit dans la chaîne quel que soit le grade : seek.
+  session.refresh_held(screen.now_us + 400'000, true);
+  (void)session.tick(screen.now_us + 600'000);
+  CHECK(std::ranges::find(stages.log, "seek 0") != stages.log.end());
+}
+
 }  // namespace kirari::app::play
