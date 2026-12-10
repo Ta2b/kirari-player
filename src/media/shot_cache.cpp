@@ -25,8 +25,11 @@ namespace {
 // --- Format et empreinte ---
 
 // La marque porte le numéro de la disposition des octets : un cache d'une autre disposition se refait.
-constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'S', 'H', 'O', 'T', '7'};
+constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'S', 'H', 'O', 'T', '8'};
 constexpr std::uint32_t kMaxFlashes = 100'000;
+// Les gains d'atténuation (media/flash_dimmer.h) : un instant, la grille, un octet par case (gain × 255).
+constexpr std::uint32_t kMaxDims = 200'000;
+constexpr std::size_t kDimBytes = sizeof(std::int64_t) + 2 + kFlashCellsMax;
 constexpr std::size_t kHeadBytes = 1 << 20;
 constexpr std::uint32_t kMaxShots = 200'000;
 constexpr const char* kExtension = ".shots";
@@ -151,6 +154,39 @@ std::optional<std::vector<FlashSpan>> take_flashes(const std::string& in, std::s
   return flashes;
 }
 
+void put_dim(std::string& out, const FlashDim& dim) {
+  put(out, dim.pts_us);
+  put(out, static_cast<std::uint8_t>(dim.w));
+  put(out, static_cast<std::uint8_t>(dim.h));
+  for (const float gain : dim.gains)
+    put(out, static_cast<std::uint8_t>(std::lround(std::clamp(gain, 0.0F, 1.0F) * 255.0F)));
+}
+
+std::optional<std::vector<FlashDim>> take_dims(const std::string& in, std::size_t& at) {
+  std::uint32_t count = 0;
+  if (!take(in, at, count) || count > kMaxDims) return std::nullopt;
+  if (std::size_t{count} > (in.size() - at) / (sizeof(std::int64_t) + 2 + 1)) return std::nullopt;
+  std::vector<FlashDim> dims(count);
+  std::int64_t previous = INT64_MIN;
+  for (FlashDim& dim : dims) {
+    std::uint8_t w = 0, h = 0;
+    if (!take(in, at, dim.pts_us) || !take(in, at, w) || !take(in, at, h) || dim.pts_us <= previous)
+      return std::nullopt;
+    previous = dim.pts_us;
+    const std::size_t n = std::size_t{w} * h;
+    if (n == 0 || n > kFlashCellsMax || n > in.size() - at) return std::nullopt;
+    dim.w = w;
+    dim.h = h;
+    dim.gains.resize(n);
+    for (float& gain : dim.gains) {
+      std::uint8_t q = 0;
+      if (!take(in, at, q)) return std::nullopt;
+      gain = static_cast<float>(q) / 255.0F;
+    }
+  }
+  return dims;
+}
+
 // --- Fichiers du dossier ---
 
 // Un fichier par variante (C42-05) : un portable qui passe d'un écran à l'autre garde les plans des deux, au
@@ -215,8 +251,10 @@ std::string shot_cache_key(const std::filesystem::path& video) {
 
 bool save_shot_cache(const std::filesystem::path& dir, const std::string& key, std::span<const Shot> shots,
                      bool complete, std::size_t keep, std::span<const FlashSpan> flashes,
-                     std::uint32_t variant) {
-  if (key.empty() || shots.empty() || shots.size() > kMaxShots || flashes.size() > kMaxFlashes) return false;
+                     std::uint32_t variant, std::span<const FlashDim> dims) {
+  if (key.empty() || shots.empty() || shots.size() > kMaxShots || flashes.size() > kMaxFlashes ||
+      dims.size() > kMaxDims)
+    return false;
   std::string out(kMagic.begin(), kMagic.end());
   put(out, kShotAnalysis);
   put(out, variant);
@@ -238,6 +276,8 @@ bool save_shot_cache(const std::filesystem::path& dir, const std::string& key, s
     put(out, span.from_us);
     put(out, span.until_us);
   }
+  put(out, static_cast<std::uint32_t>(dims.size()));
+  for (const FlashDim& dim : dims) put_dim(out, dim);
   // B36-04, B33-07 : l'écriture atomique du projet (temporaire au nom unique, écrit sur le disque, retiré sur
   // un échec) : deux lecteurs qui gardent la même vidéo n'écrivent pas le même fichier, et une coupure ne
   // laisse ni fichier vide ni reste.
@@ -256,8 +296,9 @@ std::optional<CachedShots> load_shot_cache(const std::filesystem::path& dir, con
   // Lu d'un bloc à sa taille (B42-06), au plus ce que kMaxShots et kMaxFlashes permettent.
   std::error_code ec;
   const std::uintmax_t size = std::filesystem::file_size(file, ec);
-  constexpr std::uintmax_t kMaxBytes =
-      kMagic.size() + 64 + (std::uintmax_t{kMaxShots} * kShotBytes) + (std::uintmax_t{kMaxFlashes} * 16);
+  constexpr std::uintmax_t kMaxBytes = kMagic.size() + 64 + (std::uintmax_t{kMaxShots} * kShotBytes) +
+                                       (std::uintmax_t{kMaxFlashes} * 16) +
+                                       (std::uintmax_t{kMaxDims} * kDimBytes);
   if (ec || size > kMaxBytes) return std::nullopt;
   std::string in(static_cast<std::size_t>(size), '\0');
   if (!stream.read(in.data(), static_cast<std::streamsize>(in.size()))) return std::nullopt;
@@ -275,9 +316,14 @@ std::optional<CachedShots> load_shot_cache(const std::filesystem::path& dir, con
   for (Shot& shot : shots)
     if (!take_shot(in, at, shot, previous_end)) return std::nullopt;
   auto flashes = take_flashes(in, at);
-  if (!flashes || at != in.size()) return std::nullopt;
+  if (!flashes) return std::nullopt;
+  auto dims = take_dims(in, at);
+  if (!dims || at != in.size()) return std::nullopt;
   std::filesystem::last_write_time(file, std::filesystem::file_time_type::clock::now(), ec);
-  return CachedShots{.shots = std::move(shots), .flashes = std::move(*flashes), .complete = complete == 1};
+  return CachedShots{.shots = std::move(shots),
+                     .flashes = std::move(*flashes),
+                     .dims = std::move(*dims),
+                     .complete = complete == 1};
 }
 
 }  // namespace kirari::media

@@ -134,23 +134,6 @@ TEST_CASE("anime : la sortie SDR coupe la pile de LUT, la sortie PQ la garde", "
   CHECK_FALSE(hdr_source.sdr_anime.has_value());
 }
 
-TEST_CASE("flashs dangereux : le grade PQ plafonné à 250 nits, l'annonce garde le pic", "[app][anime]") {
-  PlaySettings s;
-  s.hdr_native = true;
-  render::GradeChoice choice = grade_of(s, 1000);
-  REQUIRE(choice.pq.has_value());
-  const render::GradeParams sdr = *choice.sdr_anime;
-  cap_flash_peak(choice);
-  CHECK(choice.pq->peak == 250.0);
-  CHECK(choice.pq->uncapped_peak == 1000.0);
-  CHECK(*choice.sdr_anime == sdr);
-  render::GradeChoice low = grade_of(s, 200);
-  REQUIRE(low.pq.has_value());
-  cap_flash_peak(low);
-  CHECK(low.pq->peak == 200.0);
-  CHECK(low.pq->uncapped_peak == 0.0);
-}
-
 TEST_CASE("anime : le peps en % devient contraste et saturation du grade", "[app][anime]") {
   render::GradeSettings s;
   const auto plain = render::decide_grade(s, pq_context());

@@ -143,6 +143,29 @@ std::vector<FlashSpan> ShotTimeline::flashes() const {
   return flashes_;
 }
 
+void ShotTimeline::add_dims(std::span<const FlashDim> dims) {
+  if (dims.empty()) return;
+  const std::scoped_lock lock(mutex_);
+  for (const FlashDim& dim : dims) {
+    const auto at = std::ranges::lower_bound(dims_, dim.pts_us, {}, &FlashDim::pts_us);
+    if (at != dims_.end() && at->pts_us == dim.pts_us) {
+      *at = dim;
+    } else {
+      dims_.insert(at, dim);
+    }
+  }
+}
+
+std::optional<FlashDim> ShotTimeline::dim_at(std::int64_t pts_us) const {
+  const std::scoped_lock lock(mutex_);
+  return dim_in(dims_, pts_us);
+}
+
+std::vector<FlashDim> ShotTimeline::dims() const {
+  const std::scoped_lock lock(mutex_);
+  return dims_;
+}
+
 // --- Versions et lecture ---
 
 std::uint64_t ShotTimeline::version() const {
@@ -243,6 +266,7 @@ void ShotTimeline::clear() {
   shots_.clear();
   serials_.clear();
   flashes_.clear();
+  dims_.clear();
   ++version_;
   ++shots_version_;
 }

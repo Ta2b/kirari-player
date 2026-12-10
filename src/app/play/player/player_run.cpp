@@ -32,6 +32,7 @@
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_retreat.h"
 #include "app/play/live/chain_setup.h"
+#include "app/play/live/chain_shots.h"
 #include "app/play/live/chain_stats.h"
 #include "app/play/live/motion_cut.h"
 #include "app/play/player/after_gap.h"
@@ -98,6 +99,14 @@ namespace kirari::app::play {
 // --- Petits pas de run_chain ---
 
 namespace {
+
+// Le limiteur de flashs de l'écran lit la chaîne à chaque image montrée (flash_dim_at) ; le lien tombe avant
+// elle.
+using FlashDimsLink = std::unique_ptr<PlaceboScreen, void (*)(PlaceboScreen*)>;
+FlashDimsLink link_flash_dims(PlaceboScreen& screen, const Chain& chain) {
+  screen.set_flash_dims([&chain](std::int64_t pts_us) { return flash_dim_at(chain, pts_us); });
+  return {&screen, [](PlaceboScreen* linked) { linked->set_flash_dims({}); }};
+}
 
 // L'Auto sur un écran de fréquence inconnue : 60 Hz supposés, sans grille de vsync.
 constexpr double kUnknownDisplayHz = 60.0;
@@ -461,6 +470,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
               .shot_plan = p.options.shot_plan,
               .anime_shots = p.options.anime_shots};
   carry_session(chain, p.stages, p.dropped_subtitles, p.subtitle_track, p.manual_tracks);
+  const auto flash_dims = link_flash_dims(out, chain);
   apply_oled_care(chain, settings);
 
   // --- Avant la boucle : écritures, Auto, écran, veille ---

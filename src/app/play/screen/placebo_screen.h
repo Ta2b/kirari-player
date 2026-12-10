@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -20,6 +21,7 @@
 #include "core/gpu_device.h"
 #include "core/ring.h"
 #include "core/types.h"
+#include "media/flash_dimmer.h"
 #include "media/hw_api.h"
 #include "render/anime4k.h"
 #include "render/cube_lut.h"
@@ -153,6 +155,10 @@ class PlaceboScreen final : public Screen {
   void set_finish(FinalScaler scaler, bool deband, int sharpness);
   // Le grain AV1 resynthétisé (render/film_grain.h), de 0 à 100 % ; posé à l'ouverture de la chaîne.
   void set_grain(int percent);
+  // Le limiteur de flashs (media/flash_dimmer.h) : pour le pts de l'image montrée, les gains de ses cases,
+  // posés avant Anime4K, la netteté et le grade (render/flash_dim.h). Vide : aucun.
+  using FlashDims = std::function<std::optional<media::FlashDim>(std::int64_t pts_us)>;
+  void set_flash_dims(FlashDims dims);
   // Anime4K (render/anime4k.h) posé sur MAIN devant la netteté et le grade, pour la chaîne qui s'ouvre ; rien
   // : retiré. Ses shaders se lisent ici : un refus (VendorCallFailed) laisse l'image sans lui.
   std::expected<void, Refusal> set_anime4k(const std::optional<render::Anime4kChoice>& choice);

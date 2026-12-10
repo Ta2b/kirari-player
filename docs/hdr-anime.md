@@ -41,7 +41,7 @@ tel qu'il était : à la fin de la vidéo, au changement d'écran, quand l'optio
 ## Export
 
 L'export garde le grade (`export_grade`, `src/app/play/export/export_job.h`) : HEVC, AV1 et sans perte en HDR10
-(PQ BT.2020, pic de 1 000 nits) ; H.264 en SDR BT.709 gradé. Ni vrai noir OLED, ni limiteur de flashs, ni courbe
+(PQ BT.2020, pic de 1 000 nits) ; H.264 en SDR BT.709 gradé. Ni vrai noir OLED, ni limiteur de flashs (`flashs.md`), ni courbe
 par plan à l'export.
 
 ## Pré-analyse

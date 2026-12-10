@@ -138,9 +138,16 @@ inline constexpr std::uint64_t kLiveSerialBit = std::uint64_t{1} << 62U;
 std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us);
 // La scène de cette même image vue à l'ingestion seule (media/live_scenes.h), sans la pré-analyse.
 std::optional<ShotScene> next_live(Chain& to);
-// Des flashs dangereux autour de l'image qui vient (media/flash_guard.h, P3.51) : marqués d'avance par la
-// pré-analyse, sinon vus à l'ingestion.
+// Les gains du limiteur de flashs pour l'image montrée à pts_us (render/flash_dim.h) : ceux de la
+// pré-analyse où elle est passée, qui atténue avant le premier flash ; sinon ceux de l'ingestion, en retard
+// d'un flash ou deux. Rien si le limiteur est décoché.
+std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us);
+// Des flashs dangereux autour de l'image qui vient (media/flash_guard.h) : marqués d'avance par la
+// pré-analyse, sinon vus à l'ingestion. Pour le journal : l'atténuation se fait à l'affichage (flash_dim.h).
 bool next_flashing(Chain& to);
+// Le gain du limiteur de flashs a changé (grade allumé ou coupé, autre pic) : l'analyse de la vidéo reprend
+// sous ce gain, ses flashs jugés à la lumière que l'écran montre maintenant (B42-07).
+void follow_flash_gain(Chain& to, double flash_gain);
 // Les plans connus passés au planificateur du grade v2 de l'écran (8.6), et au livre des coupes sous
 // --shot-cuts (8.7), quand la chronologie change.
 void feed_plan_shots(Chain& to);

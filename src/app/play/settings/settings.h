@@ -216,8 +216,8 @@ struct PlaySettings : ChainSettings {
   // de play.toml ; 0, l'ancien cran Auto (deux fois le blanc SDR du système), se relit comme 100 ; l'ancienne
   // clé surface_white est ignorée.
   int surface_white = 100;
-  // Limiteur de flashs (P3.51) : une suite de flashs rapides (UIT-R BT.1702) plafonne le grade HDR vers
-  // 250 nits pendant une seconde. Coupé, les flashs gardent toute leur lumière.
+  // Limiteur de flashs (docs/flashs.md) : les zones qui clignotent dangereusement (UIT-R BT.1702, WCAG 2.3.1)
+  // sont atténuées à l'affichage, case par case, sur toute source et toute sortie. Coupé, rien ne change.
   bool flash_guard = true;
   // Vrai noir OLED (dernière passe du grade) : selon l'écran détecté (display_edid.h), forcé ou
   // coupé ; le pied finit `oled_black_steps` pas de code au-dessus du noir de la source.

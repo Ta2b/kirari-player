@@ -13,6 +13,7 @@
 #include <optional>
 
 #include "kernels/spec/frame_stats.h"
+#include "media/flash_dimmer.h"
 #include "media/flash_guard.h"
 #include "media/shot_cutter.h"
 
@@ -37,6 +38,9 @@ class LiveScenes {
             kernels::FrameTransfer transfer = kernels::FrameTransfer::Sdr);
   // La scène de l'image à pts_us : la dernière analysée à ou avant elle, à moins de max_gap_us.
   std::optional<LiveScene> at(std::int64_t pts_us, std::int64_t max_gap_us = 500'000) const;
+  // Les gains d'atténuation de l'image montrée à pts_us (media/flash_dimmer.h), sans avance : l'atténuation
+  // part de la détection.
+  std::optional<FlashDim> dim_at(std::int64_t pts_us) const;
   // Une image source dont l'analyse a été perdue (relecture GPU en retard) : le limiteur en tient compte.
   void missed(std::int64_t pts_us);
   // Ce que le grade fait à la lumière de la source, pour le limiteur de flashs (flash_guard.h).
@@ -57,6 +61,8 @@ class LiveScenes {
   std::size_t frames_ = 0;
   std::uint64_t serial_ = 0;
   FlashGuard flashes_;
+  FlashDimmer dimmer_{0};
+  std::deque<FlashDim> dims_;  // les derniers gains, triés par pts
 };
 
 }  // namespace kirari::media

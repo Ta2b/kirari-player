@@ -1,5 +1,6 @@
 // La mesure d'une image décodée par la pré-analyse des plans (measure_frame, media/shot_probe.h) : la grille
-// de l'analyse lue en R'G'B', puis ses comptes (kernels/ref/frame_stats.h).
+// de l'analyse lue en R'G'B', puis ses comptes (kernels/ref/frame_stats.h) et les cases du limiteur de flashs
+// (media/flash_cells.h).
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -7,6 +8,7 @@
 #include <vector>
 
 #include "kernels/ref/frame_stats.h"
+#include "media/flash_cells.h"
 #include "media/shot_probe.h"
 #include "media/yuv_sample.h"
 
@@ -107,7 +109,10 @@ std::expected<ShotFrame, Refusal> measure_frame(const DecodedFrame& frame, std::
   }
   auto counts = kernels::ref::frame_counts(rgb, transfer);
   if (!counts) return refuse(RefusalCode::FormatUnsupported, counts.error().detail);
-  return shot_frame_of(frame.pts_us, kernels::ref::frame_stats_of(*counts), transfer);
+  ShotFrame shot = shot_frame_of(frame.pts_us, kernels::ref::frame_stats_of(*counts), transfer);
+  shot.flash = flash_cells_of(rgb.planes[0].data, rgb.planes[1].data, rgb.planes[2].data, transfer,
+                              shot.light.apl_nits);
+  return shot;
 }
 
 }  // namespace kirari::media
