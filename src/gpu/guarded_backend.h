@@ -3,7 +3,7 @@
 // devient un refus nommé (VendorCallFailed, qui cite l'appel) avant de traverser la frontière du module.
 // Les appels qui ne rendent pas de refus rendent la valeur prudente (Unknown, nullopt, false, vide).
 // Les moteurs ne sont pas enveloppés, le backend reconnaissant les siens par dynamic_cast : leurs virtuelles
-// (noms, next_times_only, next_warm) s'appellent sans ce filet.
+// (noms, next_times_only, next_pair_follows) s'appellent sans ce filet.
 #pragma once
 
 #include <array>

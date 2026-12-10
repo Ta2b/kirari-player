@@ -1,81 +1,74 @@
 # Les champs que demande P1.33. Le journal vient du bouton « Report a problem » du menu (Général),
 # qui le copie nettoyé : version, système, carte, pilote et préréglage en tête, chemins réduits au nom du fichier.
 # Après un plantage, le rapport joint aussi la séance d'avant.
-name: Bug report / Problème
-description: Something does not work as expected. / Quelque chose ne marche pas comme prévu.
+name: Bug report
+description: Report a bug, crash, visual glitch, or unexpected behavior.
 labels: [bug]
 body:
   - type: textarea
     id: what
     attributes:
-      label: What happened / Ce qui se passe
-      description: What you did, what you expected, what you saw. / Ce que vous avez fait, attendu, vu.
+      label: What happened
+      description: Describe what you did, what you expected, and what you saw.
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: kirari version / Version
-      placeholder: "0.11.0 (menu General, Application page)"
+      label: Kirari version
+      placeholder: "0.13.0 (Settings → General → Application)"
     validations:
       required: true
   - type: dropdown
     id: os
     attributes:
-      label: System / Système
-      options: [Windows 11, Linux, macOS]
+      label: Operating system
+      options: [Windows 11, Windows 10, Linux]
     validations:
       required: true
   - type: input
     id: os-detail
     attributes:
-      label: System version / Version du système
-      placeholder: "Windows 11 24H2, Fedora 43 KDE Wayland, macOS 15.5…"
+      label: OS version & desktop environment
+      placeholder: "Windows 11 24H2, Fedora 43 KDE Wayland, Arch Hyprland…"
   - type: input
     id: gpu
     attributes:
-      label: Graphics card / Carte graphique
-      placeholder: "RTX 4070, RX 7800 XT, Arc B580, M3…"
+      label: Graphics card
+      placeholder: "RTX 4070, RX 7800 XT, Arc B580, Radeon 860M…"
     validations:
       required: true
   - type: input
     id: driver
     attributes:
-      label: Driver / Pilote
-      placeholder: "NVIDIA 590.12, Mesa 26.1, Adrenalin 26.3…"
+      label: GPU driver
+      placeholder: "NVIDIA 580.88, Mesa 25.3, AMD Adrenalin 26.3…"
     validations:
       required: true
   - type: dropdown
     id: engine
     attributes:
-      label: Engine / Moteur
-      options: [Vulkan, CUDA, "Don't know / Je ne sais pas"]
+      label: Backend engine
+      options: [CUDA, Vulkan, "Don't know"]
     validations:
       required: true
   - type: dropdown
     id: level
     attributes:
-      label: Quality level / Niveau
-      options: [Auto, Economy / Économe, Fast / Rapide, Normal, Quality / Qualité, Ultra, Custom / Personnalisé, "Don't know / Je ne sais pas"]
+      label: Quality preset
+      options: [Auto, Economy, Fast, Normal, Quality, Ultra, Custom, "Don't know"]
   - type: input
     id: crash
     attributes:
-      label: Crash? / Plantage ?
+      label: Crash details (if applicable)
       description: |-
-        If the player crashed, the report holds the previous session, with the build id of the program. Windows: keep
-        the .dmp of the crashes folder, %LOCALAPPDATA%\kirari\crashes (it may hold paths; see docs/support.md), we will ask for it privately. Linux: do NOT paste the output
-        of "coredumpctl info kirari" (it holds your user name, the command line with the path of your video and the
-        install folder). This line keeps the signal, the date and the build ids, without folders:
-        coredumpctl info kirari | grep -E 'Signal:|Timestamp:|build-id' | sed -E 's#/[^ ]*/##g'
-        / Si le lecteur a planté, le rapport contient la séance d'avant, avec l'identifiant de build du programme.
-        Windows : gardez le .dmp du dossier %LOCALAPPDATA%\kirari\crashes (il peut contenir des chemins ; voir docs/support.md), nous le demanderons en privé.
-        Linux : ne collez PAS la sortie de « coredumpctl info kirari » (elle contient votre nom d'utilisateur, la ligne
-        de commande avec le chemin de votre vidéo et le dossier d'installation). Cette ligne garde le signal, la date
-        et les identifiants de build, sans dossiers :
-        coredumpctl info kirari | grep -E 'Signal:|Timestamp:|build-id' | sed -E 's#/[^ ]*/##g'
+        After a crash, "Report a problem" already includes the previous session and build ID.
+        Windows: keep the `.dmp` from `%LOCALAPPDATA%\kirari\crashes` (it may contain local paths; see `docs/support.md`); we will ask for it privately if needed.
+        Linux: do NOT paste the raw output of `coredumpctl info kirari` (it includes your username and file paths). Strip paths with:
+        `coredumpctl info kirari | grep -E 'Signal:|Timestamp:|build-id' | sed -E 's#/[^ ]*/##g'`
   - type: textarea
     id: log
     attributes:
-      label: Log / Journal
-      description: Paste the log copied by "Report a problem". / Collez le journal copié par « Signaler un problème ».
+      label: Sanitized log
+      description: Paste the log copied by "Report a problem" (Settings → General).
       render: text

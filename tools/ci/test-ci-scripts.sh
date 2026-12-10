@@ -81,17 +81,18 @@ trials_repo() {  # nom date champ-de-ExperimentalSettings
   mkdir -p "$dir/tools/ci" "$dir/src/app/play/player" "$dir/src/chain/plan" "$dir/docs"
   cp "$here/check-trial-options.py" "$dir/tools/ci/"
   : > "$dir/docs/a.md"
-  printf '{"--essai", Trial::Essai, "%s", "docs/a.md"},\n' "$2" > "$dir/src/app/play/player/trial_options.h"
+  printf '{"--essai", Trial::Essai, "%s", "docs/a.md"},\n{"experimental.case_essai", Trial::Essai, "%s", "docs/a.md"},\n' \
+    "$2" "$2" > "$dir/src/app/play/player/trial_options.h"
   printf 'struct ExperimentalSettings {\n  bool %s = true;\n};\n' "$3" > "$dir/src/chain/plan/chain_settings.h"
   echo "$dir/tools/ci/check-trial-options.py"
 }
 expect 1 "check-trial-options : date passée refusée" "décision attendue" \
-  python3 -I "$(trials_repo tp 2026-12-01 effect_glow)" --today=2026-12-02
+  python3 -I "$(trials_repo tp 2026-12-01 case_essai)" --today=2026-12-02
 expect 0 "check-trial-options : date à venir acceptée" "" \
-  python3 -I "$(trials_repo tf 2026-12-31 effect_glow)" --today=2026-12-02
+  python3 -I "$(trials_repo tf 2026-12-31 case_essai)" --today=2026-12-02
 expect 1 "check-trial-options : case du menu hors registre refusée" "absente du registre" \
   python3 -I "$(trials_repo tc 2026-12-31 nouvel_essai)" --today=2026-12-02
-banc="$(trials_repo tb 2026-12-31 effect_glow)"
+banc="$(trials_repo tb 2026-12-31 case_essai)"
 printf 'const char* v = std::getenv("KIRARI_AB_NOUVEAU");  // env: banc\n' > "$work/tb/src/banc.cpp"
 expect 1 "check-trial-options : variable de banc hors registre refusée" "variable de banc absente" \
   python3 -I "$banc" --today=2026-12-02

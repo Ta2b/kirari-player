@@ -1,5 +1,5 @@
 // Rend kirari.svg en kirari.png (256 px, Linux) et kirari.ico (16 à 256 px, Windows, images PNG dedans).
-// Jusqu'à 32 px, l'icône vient de kirari-petit.svg, recadré sur les yeux : la carte entière n'y est plus qu'une tache.
+// Jusqu'à 32 px, l'icône vient de kirari-petit.svg (cadrage resserré et contraste renforcé).
 // Demande rsvg-convert. Lancer node tools/release/logo/render.mjs.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";

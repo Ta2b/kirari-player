@@ -1,0 +1,66 @@
+name: GPU Benchmark / Vulkan Autotune Report
+description: Share real-world GPU performance or Vulkan autotune results (especially AMD, Intel, Windows, or RTX 20/30/50).
+labels: [benchmark]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping calibrate Kirari across real GPUs!
+        To collect Vulkan kernel presets + playback timings on your card, run:
+        ```sh
+        kirari --vk-autotune --stats=stats.csv your_episode.mkv
+        ```
+        Then attach or paste the `autotune.tsv` cache file (`~/.cache/kirari/vk/` on Linux or `%LOCALAPPDATA%\kirari\cache\vk\` on Windows) and the log from **Settings → General → Report a problem**.
+  - type: input
+    id: version
+    attributes:
+      label: Kirari version
+      placeholder: "0.13.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows 11, Windows 10, Linux]
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics card
+      placeholder: "RX 7800 XT, RX 9070 XT, Arc B580, RTX 2070 Super, RTX 3080, RTX 5070…"
+    validations:
+      required: true
+  - type: input
+    id: driver
+    attributes:
+      label: GPU driver
+      placeholder: "Mesa RADV 25.3, Adrenalin 26.3, Intel 32.0.101, NVIDIA 580.88…"
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Backend tested
+      options: [Vulkan, CUDA, Both]
+    validations:
+      required: true
+  - type: input
+    id: display
+    attributes:
+      label: Display & video resolution
+      placeholder: "1080p → 4K, 144 Hz VRR, HDR on/off"
+  - type: textarea
+    id: chain
+    attributes:
+      label: Pipeline & observed performance
+      description: Which stages were enabled (SPAN/ArtCNN/Anime4K, TemporalFix, RIFE/DistilDRBA/GMFSS, HDR) and whether playback held real time (fps, dropped frames, visual issues).
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Log, stats summary, or autotune.tsv
+      description: Paste sanitized log / stats summary, or drag-and-drop `autotune.tsv` and `stats.csv` here.
+      render: text

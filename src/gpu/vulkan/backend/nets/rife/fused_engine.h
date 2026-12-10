@@ -81,23 +81,13 @@ class RifeFusedEngine final : public Engine {
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
   bool motion() const { return motion_; }
-  // Les blocs de la réduction la plus forte (8 : deux pour 4.25, un pour 4.22 lite) sont repris de l'appel
-  // précédent, leurs sorties Y étant encore dans le tampon du moteur ; seulement après un appel complet ou
-  // chaud.
-  bool next_warm() override {
-    warm_next_ = warm_ready_ && warm_blocks_ > 0;
-    return warm_next_;
-  }
   // Le prochain enqueue reprend la même entrée, seul l'instant a changé : l'encodeur est sauté.
   void next_times_only() override { hint_ = Hint::TimesOnly; }
   // Le prochain enqueue prend pour A la B de l'appel précédent : son encodage est copié à la place de A,
   // seule la nouvelle B passe dans l'encodeur.
   void next_pair_follows() override { hint_ = Hint::Follows; }
   // L'annonce oubliée : le backend a refusé l'appel avant d'enfiler la chaîne.
-  void drop_hint() {
-    hint_ = Hint::None;
-    warm_next_ = false;
-  }
+  void drop_hint() { hint_ = Hint::None; }
   int height() const { return height_; }
   int width() const { return width_; }
   // Les passes de l'encodeur depuis la création, une image chacune (tests : deux par paire à froid, une quand
@@ -143,9 +133,6 @@ class RifeFusedEngine final : public Engine {
   int width_ = 0;
   bool motion_ = false;
   kernels::RifeWarp warp_ = kernels::RifeWarp::Bilinear;
-  int warm_blocks_ = 0;      // blocs repris à chaud (next_warm)
-  bool warm_ready_ = false;  // les Y de ces blocs sont ceux de l'appel précédent
-  bool warm_next_ = false;
   Hint hint_ = Hint::None;
   // L'entrée du dernier appel mené au bout, dont l'encodage est dans le tampon du moteur ; nul sinon.
   std::optional<BufferView> encoded_from_;

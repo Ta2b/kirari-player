@@ -1,76 +1,66 @@
 <p align="center">
-  <img src="tools/release/linux/kirari.png" alt="Logo Kirari Lumière" width="128" height="128">
+  <img src="tools/release/linux/kirari.png" alt="Kirari Player logo" width="128" height="128">
 </p>
 
 <h1 align="center">Kirari Player</h1>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MPL%202.0-blue.svg" alt="Licence MPL 2.0"></a>
-  <img src="https://img.shields.io/badge/version-0.13.0-informational.svg" alt="Version 0.13.0">
-  <img src="https://img.shields.io/badge/plateformes-Linux%20%C2%B7%20Windows-lightgrey.svg" alt="Linux et Windows">
+  <strong>Real-time AI upscaling, anime-aware frame interpolation, and anime HDR grading — in a single native C++23 video player.</strong>
 </p>
 
-Un lecteur vidéo fait **uniquement pour l'anime**. Il agrandit l'image, ajoute des images intermédiaires et
-convertit l'anime SDR en HDR, **en temps réel**, pendant la lecture, sur la carte graphique de votre PC. Il
-s'ouvre comme n'importe quel lecteur : double-clic sur une vidéo, et c'est tout.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MPL%202.0-blue.svg" alt="License MPL 2.0"></a>
+  <img src="https://img.shields.io/badge/version-0.13.0-informational.svg" alt="Version 0.13.0">
+  <img src="https://img.shields.io/badge/platforms-Linux%20%C2%B7%20Windows-lightgrey.svg" alt="Linux and Windows">
+</p>
 
-## Ses points forts
+<p align="center">
+  <strong>English</strong> · <a href="README.fr.md">Français</a>
+</p>
 
-- **Spécialisé anime.** Chaque étape est choisie et réglée pour l'animation : modèles entraînés sur l'anime,
-  traits nets et aplats propres, dessins tenus et coupes de scène respectés, interpolation seulement aux
-  cadences d'anime (23,976 à 30 i/s).
-- **Upscale et interpolation en temps réel, haute performance.** Agrandissement ×2 par les modèles
-  **AnimeJaNai** (SPAN), interpolation par **RIFE** ou **DistilDRBA** jusqu'à la fréquence de votre écran.
-  Le mode Auto règle la chaîne selon la carte, l'écran et la vidéo, et redescend tout seul quand la carte ne suit
-  plus. Noyaux CUDA maison sur les NVIDIA RTX, shaders Vulkan ailleurs, pour tenir la cadence.
-- **Auto HDR spécialisé anime.** L'anime SDR devient du HDR10 avec un grade pensé pour l'animation : surfaces
-  à luminosité stable d'un plan à l'autre, éclats (lumières, effets) qui montent vers le pic de l'écran, noirs
-  intacts. La sortie HDR ou SDR suit votre système, sans réglage ; sur un écran SDR, le même grade s'applique en
-  SDR.
-- **Stabilisation temporelle** (TemporalFix, facultative) : retire le scintillement du grain et de la
-  compression avant l'agrandissement.
-- **Export** (expérimental, pas encore au point) : la même chaîne rejouée image par image vers un fichier MKV,
-  MP4 ou MOV.
-- Et ce qu'on attend d'un lecteur : sous-titres (libass), pistes par langue préférée, épisode suivant, passage du
-  générique.
+---
 
-## Cartes graphiques
+**Kirari Player** (`kirari`, from Japanese *きらり*, a crisp sparkle) is a desktop video player built **exclusively for anime**. Double-click an episode and play: no VapourSynth scripts, no mpv shader configs, no TensorRT first-run engine builds, and no external ML runtimes to install.
 
-**Le lecteur est surtout testé et optimisé sur NVIDIA RTX**, avec ses propres noyaux CUDA : c'est là qu'il
-donne le meilleur et que tout a été mesuré. À l'ouverture d'une vidéo, il vérifie que ces noyaux rendent la
-bonne image sur votre carte ; sinon il passe sur Vulkan et le dit à l'écran.
+## Highlights
 
-Les autres cartes (AMD, Intel, NVIDIA GTX) passent par le moteur **Vulkan**. Elles ont l'agrandissement,
-l'interpolation et la stabilisation et **devraient fonctionner**, mais elles n'ont pas encore été essayées sur du
-vrai matériel. Si quelque chose ne va pas sur votre carte, ouvrez une issue avec le journal (`kirari.log`) :
-c'est ainsi que ces voies seront corrigées. Pour les petites cartes et les graphiques intégrés, Anime4K
-(shaders) prend la place de SPAN.
+- **Built specifically for anime.** Every stage is tuned for 2D animation: models trained on anime, clean line art and flat fills, scene-cut and held-cel detection (no warping across cuts or static drawings), and interpolation restricted to anime frame rates (23.976–30 fps).
+- **Real-time AI upscaling.** ×2 upscaling with **AnimeJaNai** (SPAN) or **ArtCNN**, plus **Anime4K** GLSL shaders for lightweight and integrated GPUs. Optional **TemporalFix** pre-stabilization reduces grain and compression shimmer before upscaling.
+- **Anime-aware frame interpolation.** **DistilDRBA v2 lite**, **RIFE** (4.22 lite / 4.25), or **GMFSS Fortuna Union**, up to your display's refresh rate (VRR-aware). **Auto** mode sizes the pipeline to your GPU, display, and video, stepping down gracefully when load spikes.
+- **Anime HDR grading.** Converts SDR anime to HDR10 (PQ BT.2020) with a dedicated anime curve, wide-gamut P3 expansion, stable scene-to-scene brightness, and pure OLED blacks. Output automatically tracks your OS HDR state (or applies the same grade in SDR when HDR is off). *Note: the local highlight/emitter booster is currently being redesigned from scratch after the previous block-based detector was removed; the current grade uses a clean global curve.*
+- **Self-contained native GPU backends.** Custom hand-written **CUDA** Tensor Core kernels on NVIDIA RTX (zero NVIDIA DLLs shipped, instant startup without TensorRT compilation) and a native **Vulkan** compute backend for AMD, Intel, and older NVIDIA cards.
+- **Everything you expect from a daily anime player.** Multi-threaded `libass` subtitles, preferred audio/subtitle language selection, intro/outro skip, resume list, next-episode playback, Discord Rich Presence, AniList & MyAnimeList sync, and experimental offline export (replaying the exact same GPU pipeline to MKV/MP4/MOV).
 
-| Carte | Moteur | Livraison |
+## GPU Support & Call for Testers
+
+| GPU | Backend | Status |
 |---|---|---|
-| NVIDIA RTX | CUDA | livré avec le lecteur |
-| AMD, Intel, autres NVIDIA | Vulkan | livré avec le lecteur |
+| **NVIDIA RTX** (Turing / Ampere / Ada / Blackwell) | **CUDA** (native kernels, bundled) | Primarily developed & benchmarked on RTX 4070 Ti (Linux). At startup, a kernel verdict checks SPAN output against Vulkan reference and automatically falls back to Vulkan if anything disagrees. |
+| **AMD, Intel, NVIDIA GTX** | **Vulkan** (compute shaders, bundled) | Ships with full upscaling, interpolation, and TemporalFix support — **not yet benchmarked on real AMD or Intel hardware**. Anime4K shaders serve as the lightweight path for smaller/integrated GPUs. |
+
+> [!IMPORTANT]
+> **Looking for AMD, Intel, Windows, and RTX 20/30/50 testers & benchmarks!**
+> Most measurements so far come from a single Linux RTX 4070 Ti machine. If you test Kirari on **AMD Radeon (RDNA 2/3/4)**, **Intel Arc / iGPU**, **Windows**, or **RTX 20/30/50**, please share your results using the [GPU Benchmark / Vulkan Autotune issue template](.github/ISSUE_TEMPLATE/benchmark.yml)!
+> Running `kirari --vk-autotune --stats=stats.csv your_episode.mkv` helps us build accurate per-architecture Vulkan preset tables for everyone.
 
 ## Installation
 
-Téléchargez la dernière version sur la page des [releases](https://github.com/Ta2b/kirari-player/releases) :
+Download the latest build from the [Releases](https://github.com/Ta2b/kirari-player/releases) page:
 
-| Système | Fichier |
+| Platform | Package |
 |---|---|
-| Windows 10 et 11 (x64) | `kirari-windows-x64-setup.exe` (installeur), ou `kirari-windows-x64.zip` |
-| Linux (x64) | `kirari-linux-x86_64.AppImage`, ou `kirari-linux-x64.tar.gz` |
+| **Windows 10 / 11 (x64)** | `kirari-windows-x64-setup.exe` (installer) or `kirari-windows-x64.zip` (portable) |
+| **Linux (x64)** | `kirari-linux-x86_64.AppImage` or `kirari-linux-x64.tar.gz` |
 
-Mettez à jour le pilote de votre carte graphique avant le premier lancement. Les noyaux CUDA (NVIDIA RTX) demandent le pilote NVIDIA 580.65 ou plus récent sous Linux, 580.88 sous Windows (le minimum de CUDA 13). Kirari Player s'appelait ajp jusqu'à la
-0.11 : il reprend tout seul vos réglages. macOS n'est plus publié pour
-l'instant.
+- **GPU drivers:** update your graphics driver before first launch. Native CUDA kernels (NVIDIA RTX) require **NVIDIA driver 580.65+ on Linux** or **580.88+ on Windows** (CUDA 13 minimum); older drivers automatically fall back to Vulkan.
+- **Migrating from `ajp`:** Kirari Player was previously named `ajp` (up to v0.11) and migrates your settings automatically.
+- **macOS:** currently unmaintained and no longer published.
 
-Au premier lancement, un court assistant demande vos langues et vos goûts, puis peut
-calibrer le lecteur sur votre machine. Ensuite, **`p`** ouvre les paramètres, **Tab** les statistiques, et
-`kirari --help` liste les options de la ligne de commande.
+On first launch, a short setup wizard asks for your preferred languages and quality preferences, and can calibrate the pipeline for your machine. During playback, press **`p`** for settings, **`Tab`** for live stats, or run `kirari --help` for CLI options.
 
-## Construire depuis les sources
+## Building from Source
 
-CMake 3.28+, Ninja et un compilateur C++23 (GCC 13+, Clang 20+, MSVC 17.10+) :
+Requires **CMake 3.28+**, **Ninja**, and a **C++23 compiler** (GCC 13+, Clang 20+, or MSVC 17.10+):
 
 ```sh
 tools/deps/linux-from-source.sh ~/kirari-deps
@@ -79,23 +69,17 @@ cmake --preset linux-prefix && cmake --build --preset linux-prefix
 ctest --preset linux-prefix
 ```
 
-Windows se construit avec vcpkg (`cmake --preset debug`). Pour reprendre le code :
-[`GUIDE.md`](GUIDE.md) (guide de reprise), puis [`docs/README.md`](docs/README.md) (carte des documents).
+- **CUDA backend (Linux, NVIDIA GPU):** use the `linux-prefix-cuda` preset.
+- **Windows:** builds via vcpkg (`cmake --preset debug` / `windows-release`).
+- **Contributing & Architecture:** read [`CONTRIBUTING.md`](CONTRIBUTING.md), [`GUIDE.md`](GUIDE.md) (technical hand-over guide), and [`docs/README.md`](docs/README.md) (architecture and design docs; internal docs and code comments are written in French, UI strings in English).
 
-## Remerciements
+## Acknowledgements
 
-[the-database](https://github.com/the-database) pour **AnimeJaNai** et
-[mpv-AnimeJaNai](https://github.com/the-database/mpv-AnimeJaNai), dont ce lecteur est parti ;
-[hzwer](https://github.com/hzwer/Practical-RIFE) pour **RIFE** ; routineLife1 pour **DistilDRBA** ;
-[pifroggi](https://github.com/pifroggi/vs_temporalfix) pour **TemporalFix** ;
-[bloc97](https://github.com/bloc97/Anime4K) pour **Anime4K** ;
-[AmusementClub/vs-mlrt](https://github.com/AmusementClub/vs-mlrt) ;
-[libplacebo](https://code.videolan.org/videolan/libplacebo), [FFmpeg](https://ffmpeg.org),
-[libass](https://github.com/libass/libass), [SDL3](https://libsdl.org) et
-[Dear ImGui](https://github.com/ocornut/imgui).
+- [the-database](https://github.com/the-database) for **AnimeJaNai** and [mpv-AnimeJaNai](https://github.com/the-database/mpv-AnimeJaNai), where this project began
+- [hzwer](https://github.com/hzwer/Practical-RIFE) for **RIFE** · routineLife1 for **DistilDRBA** · [pifroggi](https://github.com/pifroggi/vs_temporalfix) for **TemporalFix** · [bloc97](https://github.com/bloc97/Anime4K) for **Anime4K**
+- [AmusementClub/vs-mlrt](https://github.com/AmusementClub/vs-mlrt)
+- [libplacebo](https://code.videolan.org/videolan/libplacebo), [FFmpeg](https://ffmpeg.org), [libass](https://github.com/libass/libass), [SDL3](https://libsdl.org), and [Dear ImGui](https://github.com/ocornut/imgui)
 
-## Licence
+## License
 
-Le code est sous [Mozilla Public License 2.0](LICENSE). Les modèles gardent leur licence : AnimeJaNai est sous
-**CC BY-NC-SA 4.0** (usage non commercial), RIFE, DistilDRBA et Anime4K sous MIT, TemporalFix sous Apache 2.0.
-Le détail est dans [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Source code is licensed under the **[Mozilla Public License 2.0](LICENSE)**. Bundled ML models keep their respective licenses: AnimeJaNai under **CC BY-NC-SA 4.0** (non-commercial), RIFE, DistilDRBA, and Anime4K under **MIT**, TemporalFix under **Apache 2.0**. Full attribution and notices are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
