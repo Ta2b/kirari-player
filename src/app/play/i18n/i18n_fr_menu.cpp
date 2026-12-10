@@ -177,13 +177,13 @@ constexpr std::array kMenuTexts{
           "sa luminosité SDR / 203). Auto la lit sur l'écran ; à régler à la main si les éclats paraissent "
           "écrêtés ou ternes. Recommandé : auto."},
     Entry{
-        "How bright whites and skin are, in % of the display peak. 70 % is vivid and leaves the top for "
-        "lights. Higher uses that room too, and the brightest highlights clip at the peak. Lower makes the "
-        "picture calmer, and spares OLED panels that dim large bright areas. Recommended: 70 %.",
-        "La luminosité des blancs et de la peau, en % du pic de l'écran. 70 % est vif et laisse le haut aux "
-        "lumières. Plus haut, les blancs prennent aussi cette marge, et les éclats les plus vifs s'écrêtent "
-        "au pic. Plus bas, l'image est plus calme et ménage les OLED qui baissent les grandes zones claires. "
-        "Recommandé : 70 %."},
+        "How bright whites and skin are, in % of the display peak. 40 % keeps colours dense and leaves the "
+        "top for lights. Higher is brighter but paler, and the brightest highlights clip at the peak. Lower "
+        "makes the picture calmer, and spares OLED panels that dim large bright areas. Recommended: 40 %.",
+        "La luminosité des blancs et de la peau, en % du pic de l'écran. 40 % garde des couleurs denses et "
+        "laisse le haut aux lumières. Plus haut, l'image est plus claire mais plus pâle, et les éclats les "
+        "plus vifs s'écrêtent au pic. Plus bas, l'image est plus calme et ménage les OLED qui baissent les "
+        "grandes zones claires. Recommandé : 40 %."},
     Entry{"Calm", "Calme"},
     Entry{"Dims bursts of more than three flashes a second for one second, for photosensitive viewers. "
           "Recommended: on.",

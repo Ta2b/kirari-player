@@ -209,12 +209,13 @@ struct PlaySettings : ChainSettings {
   // looks et looks_mix d'un ancien play.toml sont ignorées.
   int look_contrast = 0;
   int look_highlight = 0;
-  // Le blanc des surfaces en HDR, en % du pic de l'écran. 70, le défaut : une courbe globale vive dont le
-  // dernier tiers du pic reste à de futures lumières détectées (docs/hdr-anime.md). Au-delà, les blancs
-  // montent dans cette marge, et le haut des éclats s'écrête au pic. À surveiller : le limiteur de luminance
-  // moyenne des OLED sur les grands aplats clairs. Clé white_level de play.toml ; les anciennes clés
-  // surface_level (en % de la pile) et surface_white sont ignorées.
-  int white_level = 70;
+  // Le blanc des surfaces en HDR, en % du pic de l'écran. 40, le défaut (le niveau de l'ancien Auto) : à
+  // saturation égale, des blancs plus hauts délavent l'image (le rapport chroma / clarté Oklab baisse de 20 %
+  // entre 400 et 690 nits) ; le haut du pic reste aux éclats et à de futures lumières détectées
+  // (docs/hdr-anime.md). Plus haut, les blancs prennent cette marge, et le haut des éclats s'écrête au pic. À
+  // surveiller : le limiteur de luminance moyenne des OLED sur les grands aplats clairs. Clé white_level de
+  // play.toml ; les anciennes clés surface_level (en % de la pile) et surface_white sont ignorées.
+  int white_level = 40;
   // Limiteur de flashs (P3.51) : une suite de flashs rapides (UIT-R BT.1702) plafonne le grade HDR vers
   // 250 nits pendant une seconde. Coupé, les flashs gardent toute leur lumière.
   bool flash_guard = true;
