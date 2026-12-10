@@ -339,7 +339,6 @@ constexpr std::array kSettingsPages{
           "Vulkan prend le relais. Recommandé : activé."},
     Entry{"Surface white", "Blanc des surfaces"},
     Entry{"Saturation", "Saturation"},
-    Entry{"Wide colors", "Couleurs étendues"},
     Entry{"Scaler", "Filtre"},
     Entry{"Settings", "Paramètres"},
     Entry{"Size", "Taille"},
