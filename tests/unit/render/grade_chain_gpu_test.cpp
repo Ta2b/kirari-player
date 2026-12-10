@@ -80,14 +80,16 @@ TEST_CASE("chaîne HDR : blanc des surfaces vers 70 % du pic, gris moyen inchang
     // Ce que la dernière passe annonce est ce qu'elle rend (MaxFALL, A41-02).
     REQUIRE(gpu.grade->output());
     CHECK(gpu.grade->output()->white == Approx(white).epsilon(0.02));
-    // Le curseur « Blanc des surfaces » à 70 % : le blanc vers 70 % de celui de la pile, à l'écran aussi.
+    // Le curseur « Blanc des surfaces », en part du pic : plus bas et plus haut que la pile, à l'écran aussi.
     if (peak < 1000.0) continue;
-    GradeParams lower = params;
-    lower.surface_white = 0.7;
-    const double lowered = chain_level(gpu, sdr_code_nits(255.0), lower);
-    INFO("blanc des surfaces à 70 % : " << lowered << " nits");
-    CHECK(lowered == Approx(0.7 * white).epsilon(0.03));
-    CHECK(gpu.grade->output()->white == Approx(lowered).epsilon(0.02));
+    for (const double level : {0.5, 0.9}) {
+      GradeParams moved = params;
+      moved.white_level = level;
+      const double reached = chain_level(gpu, sdr_code_nits(255.0), moved);
+      INFO("blanc des surfaces à " << level << " du pic : " << reached << " nits");
+      CHECK(reached == Approx(level * peak).epsilon(0.03));
+      CHECK(gpu.grade->output()->white == Approx(reached).epsilon(0.02));
+    }
   }
   gpu.grade->set_kwin_match(std::nullopt);
 }
@@ -194,6 +196,49 @@ TEST_CASE("chaîne HDR : vrai noir sous RVB 4, nuits gardées au-dessus (décisi
     before = now;
   }
   gpu.grade->set_kwin_match(std::nullopt);
+}
+
+// L'expansion de gamut anime (anime-hdr-black.hook, ajk_gamut) : une couleur vive sort du BT.709 vers le P3,
+// à luminance égale ; un gris et un ton de peau ne bougent pas.
+TEST_CASE("chaîne HDR : couleurs étendues, le vif vers le P3, gris et peau gardés, luminance gardée",
+          "[render][gpu][chain]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  const Pile stack;
+  set_player_output(gpu, stack, 1000.0);
+  const GradeParams plain = player_params(1000.0);
+  GradeParams wide = plain;
+  wide.an_gamut = 1.0;
+  const auto luma = [](const Rgb& px) { return (0.2627 * px[0]) + (0.6780 * px[1]) + (0.0593 * px[2]); };
+  // Le plus petit canal en BT.709 : négatif hors du BT.709.
+  const auto low709 = [](const Rgb& px) {
+    return std::min({(1.6604910 * px[0]) - (0.5876411 * px[1]) - (0.0728499 * px[2]),
+                     (-0.1245505 * px[0]) + (1.1328999 * px[1]) - (0.0083494 * px[2]),
+                     (-0.0181508 * px[0]) - (0.1005789 * px[1]) + (1.1187297 * px[2])});
+  };
+  struct Ramp {
+    const char* name;
+    double green, blue;
+    bool moves;
+  };
+  for (const Ramp& ramp : {Ramp{"rouge vif", 0.15, 0.10, true}, Ramp{"gris", 1.0, 1.0, false},
+                           Ramp{"peau", 0.78, 0.62, false}}) {
+    const std::vector<std::uint16_t> source = pq_of_sdr_ramp(0.9, ramp.green, ramp.blue);
+    const std::vector<Rgb> before = graded_rgb(gpu, source, plain);
+    const std::vector<Rgb> after = graded_rgb(gpu, source, wide);
+    const std::size_t x = (kSide * 3) / 4;
+    INFO(ramp.name << " : rgb " << before[x][0] << " " << before[x][1] << " " << before[x][2] << " ; "
+                   << luma(before[x]) << " -> " << luma(after[x]) << " nits, bas BT.709 " << low709(before[x])
+                   << " -> " << low709(after[x]));
+    CHECK(luma(after[x]) == Approx(luma(before[x])).epsilon(0.02));
+    if (ramp.moves) {
+      CHECK(low709(after[x]) < low709(before[x]) - 1.0);
+    } else {
+      for (std::size_t c = 0; c < 3; ++c)
+        CHECK(after[x][c] == Approx(before[x][c]).epsilon(0.02).margin(0.5));
+    }
+  }
 }
 
 TEST_CASE("chaîne HDR : sans pile, la dernière passe ne compresse plus l'image (A41-04)",

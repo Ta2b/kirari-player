@@ -100,8 +100,7 @@ render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::op
     // Le look en une table (render/look_table.h), toujours : 52 à 53 dB face à la pile LUT par LUT, quatre
     // fois moins de GPU. La pile exacte ne revient que si le GPU refuse la table.
     params.look_table = 1.0;
-    params.surface_white =
-        std::clamp(surface_percent(s.surface_white), kSurfaceWhite.lo, kSurfaceWhite.hi) / 100.0;
+    params.white_level = std::clamp(s.white_level, kWhiteLevel.lo, kWhiteLevel.hi) / 100.0;
     choice.pq = params;
   }
   // La méthode « HDR anime » vers un écran SDR : son rendu PQ sans la pile de LUT d'HDR (sdr_tonemap la
