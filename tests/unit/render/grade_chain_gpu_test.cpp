@@ -242,8 +242,8 @@ TEST_CASE("chaîne HDR : couleurs étendues, le vif vers le P3, gris et peau gar
 }
 
 // Un aplat bleu posé sur la frontière du BT.709 (la pile y pousse les bleus) : de part et d'autre,
-// l'expansion est la même. Elle sautait les couleurs déjà hors du BT.709, et le grain d'un ciel faisait des
-// plaques.
+// l'expansion est la même. Elle sautait les couleurs déjà hors du BT.709, et le grain d'un aplat bleu faisait
+// des plaques.
 TEST_CASE("chaîne HDR : couleurs étendues, continues à la frontière du BT.709", "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
