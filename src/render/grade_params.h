@@ -95,9 +95,6 @@ struct GradeContext {
 };
 
 // Les //!PARAM du grade (anime-hdr-params.hook).
-// La part la plus basse du blanc des surfaces (le bas du curseur « Blanc des surfaces », 30 %).
-inline constexpr double kSurfaceShareMin = 0.3;
-
 struct GradeParams {
   double peak = 1000.0;
   double paper = 203.0;
@@ -125,9 +122,9 @@ struct GradeParams {
   // par pixel au lieu de vingt ; une approximation (quelques codes PQ au pire) que le lecteur pose toujours
   // (live/chain_hdr.cpp) : 0 n'est que la valeur de la structure, celle des tests.
   double look_table = 0.0;
-  // Le blanc des surfaces en part de celui que la pile porte sous la courbe (1 : la pile seule ; 0,5 à 1),
-  // réglé par la dernière passe (output_tune).
-  double surface_white = 1.0;
+  // Le blanc des surfaces en part du pic de l'écran (0,2 à 1), réglé par la dernière passe (output_tune) ;
+  // 0 : là où la pile le porte (vers 70 % du pic), la valeur de la structure, celle des tests.
+  double white_level = 0.0;
   // Le pic d'avant le plafond des flashs dangereux (0 : celui de `peak`, rien n'est plafonné). Les
   // métadonnées HDR annoncées le gardent (B41-03) : elles ne changent pas à chaque entrée ou sortie de flash.
   double uncapped_peak = 0.0;

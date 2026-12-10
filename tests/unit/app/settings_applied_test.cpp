@@ -224,7 +224,7 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"grade", [](PlaySettings& s) { s.grade = !s.grade; }},
       {"look_contrast", [](PlaySettings& s) { s.look_contrast = 20; }},
       {"flash_guard", [](PlaySettings& s) { s.flash_guard = !s.flash_guard; }},
-      {"surface_white", [](PlaySettings& s) { s.surface_white = 70; }},
+      {"white_level", [](PlaySettings& s) { s.white_level = 85; }},
       {"hdr_mode", [](PlaySettings& s) { s.hdr_mode = HdrMode::Off; }},
       {"stats.fps", [](PlaySettings& s) { s.stats.fps = !s.stats.fps; }},
       {"oled_care", [](PlaySettings& s) { s.oled_care = !s.oled_care; }},

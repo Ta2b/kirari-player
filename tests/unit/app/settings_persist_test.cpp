@@ -357,13 +357,13 @@ TEST_CASE("play.toml : valeurs écartées dites (B22-05)", "[app][settings]") {
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const std::filesystem::path path = dir / "play.toml";
-  write_text(path, "version = 2\n[upscaling]\nwork_height = 5000\n[hdr]\npeak = 300\nsurface_level = 70\n");
+  write_text(path, "version = 2\n[upscaling]\nwork_height = 5000\n[hdr]\npeak = 300\nwhite_level = 80\n");
   std::vector<std::string> ignored;
   const auto loaded = load_settings(path, &ignored);
   REQUIRE(loaded);
   CHECK(loaded->work_height == PlaySettings{}.work_height);
   CHECK(loaded->true_hdr_peak == 0);
-  CHECK(loaded->surface_white == 70);
+  CHECK(loaded->white_level == 80);
   CHECK(ignored.size() == 2);
   const std::string note = ignored_values_note(ignored);
   CHECK(note.find("upscaling.work_height") != std::string::npos);

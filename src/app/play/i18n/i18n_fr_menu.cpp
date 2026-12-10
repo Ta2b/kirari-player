@@ -176,12 +176,14 @@ constexpr std::array kMenuTexts{
           "La luminosité des lumières les plus vives, en nits du contenu : KDE les montre plus lumineuses (× "
           "sa luminosité SDR / 203). Auto la lit sur l'écran ; à régler à la main si les éclats paraissent "
           "écrêtés ou ternes. Recommandé : auto."},
-    Entry{"How bright whites and skin are. 100 % puts near-whites around 70 % of the display peak, vivid, "
-          "leaving the top for lights. Lower makes the picture calmer, and spares OLED panels that dim large "
-          "bright areas. Recommended: 100 %.",
-          "La luminosité des blancs et de la peau. À 100 %, les quasi-blancs vont vers 70 % du pic de "
-          "l'écran, vifs, le haut restant aux lumières. Plus bas, l'image est plus calme et ménage les OLED "
-          "qui baissent les grandes zones claires. Recommandé : 100 %."},
+    Entry{
+        "How bright whites and skin are, in % of the display peak. 70 % is vivid and leaves the top for "
+        "lights. Higher uses that room too, and the brightest highlights clip at the peak. Lower makes the "
+        "picture calmer, and spares OLED panels that dim large bright areas. Recommended: 70 %.",
+        "La luminosité des blancs et de la peau, en % du pic de l'écran. 70 % est vif et laisse le haut aux "
+        "lumières. Plus haut, les blancs prennent aussi cette marge, et les éclats les plus vifs s'écrêtent "
+        "au pic. Plus bas, l'image est plus calme et ménage les OLED qui baissent les grandes zones claires. "
+        "Recommandé : 70 %."},
     Entry{"Calm", "Calme"},
     Entry{"Dims bursts of more than three flashes a second for one second, for photosensitive viewers. "
           "Recommended: on.",

@@ -52,7 +52,7 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   s.oled_care = false;
   s.steady_cadence = true;
   s.flash_guard = false;
-  s.surface_white = 80;
+  s.white_level = 80;
   s.motion_engine = MotionEngine::DistilDrba;
   s.rife_model = "rife_v4.22_lite.onnx";
   s.keep_poses = true;
@@ -659,31 +659,27 @@ TEST_CASE("play.toml : le look en une table et le grade avant le warp, sans clé
   CHECK(written.find("grade_before_warp") == std::string::npos);
 }
 
-TEST_CASE("play.toml : blanc des surfaces à 100 %, l'ancien Auto relu comme 100, borné", "[app][settings]") {
-  // Décembre 2026 : le cran Auto (deux fois le blanc SDR du système) est retiré ; les quasi-blancs vont vers
-  // 70 % du pic. Un fichier qui garde l'ancien Auto (0) se relit, et vaut 100 %.
-  CHECK(kirari::app::play::PlaySettings{}.surface_white == 100);
-  const auto old_auto = kirari::app::play::parse_settings("version = 2\n[hdr]\nsurface_level = 0\n");
-  REQUIRE(old_auto.has_value());
-  CHECK(kirari::app::play::surface_percent(old_auto->surface_white) == 100);
-  CHECK(kirari::app::play::validate(*old_auto).has_value());
-  // Les clés surface_white d'avant surface_level ne sont plus lues : le défaut s'applique.
-  for (const char* before : {"[grade]\nsurface_white = 70\n", "version = 2\n[hdr]\nsurface_white = 60\n"}) {
+TEST_CASE("play.toml : blanc des surfaces en % du pic, anciennes clés ignorées, borné", "[app][settings]") {
+  CHECK(kirari::app::play::PlaySettings{}.white_level == 70);
+  // Les anciennes clés (surface_level en % de la pile, Auto compris ; surface_white) : ignorées, le défaut.
+  for (const char* before :
+       {"[grade]\nsurface_white = 70\n", "version = 2\n[hdr]\nsurface_white = 60\n",
+        "version = 2\n[hdr]\nsurface_level = 0\n", "version = 2\n[hdr]\nsurface_level = 40\n"}) {
     const auto read = kirari::app::play::parse_settings(before);
     REQUIRE(read.has_value());
-    CHECK(read->surface_white == 100);
+    CHECK(read->white_level == 70);
+    CHECK(kirari::app::play::validate(*read).has_value());
   }
-  const auto lower = kirari::app::play::parse_settings("[hdr]\nsurface_level = 40\n");
-  REQUIRE(lower.has_value());
-  CHECK(lower->surface_white == 40);
-  kirari::app::play::PlaySettings automatic;
-  CHECK(kirari::app::play::validate(automatic).has_value());
+  const auto higher = kirari::app::play::parse_settings("version = 2\n[hdr]\nwhite_level = 90\n");
+  REQUIRE(higher.has_value());
+  CHECK(higher->white_level == 90);
   kirari::app::play::PlaySettings s;
-  s.surface_white = 70;
+  s.white_level = 100;
   const auto again = kirari::app::play::parse_settings(kirari::app::play::format_settings(s));
   REQUIRE(again.has_value());
-  CHECK(again->surface_white == 70);
-  s.surface_white = 20;
+  CHECK(again->white_level == 100);
+  CHECK(kirari::app::play::validate(s).has_value());
+  s.white_level = 10;
   CHECK_FALSE(kirari::app::play::validate(s).has_value());
 }
 

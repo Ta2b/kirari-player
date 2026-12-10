@@ -209,13 +209,12 @@ struct PlaySettings : ChainSettings {
   // looks et looks_mix d'un ancien play.toml sont ignorées.
   int look_contrast = 0;
   int look_highlight = 0;
-  // Le blanc des surfaces en HDR, en % de celui que la pile porte. 100, le défaut : les quasi-blancs vers
-  // 70 % du pic de l'écran (690 nits sur 1 000), une courbe globale vive dont le dernier tiers du pic reste à
-  // de futures lumières détectées (docs/hdr-anime.md).
-  // À surveiller : le limiteur de luminance moyenne des OLED sur les grands aplats clairs. Clé surface_level
-  // de play.toml ; 0, l'ancien cran Auto (deux fois le blanc SDR du système), se relit comme 100 ; l'ancienne
-  // clé surface_white est ignorée.
-  int surface_white = 100;
+  // Le blanc des surfaces en HDR, en % du pic de l'écran. 70, le défaut : une courbe globale vive dont le
+  // dernier tiers du pic reste à de futures lumières détectées (docs/hdr-anime.md). Au-delà, les blancs
+  // montent dans cette marge, et le haut des éclats s'écrête au pic. À surveiller : le limiteur de luminance
+  // moyenne des OLED sur les grands aplats clairs. Clé white_level de play.toml ; les anciennes clés
+  // surface_level (en % de la pile) et surface_white sont ignorées.
+  int white_level = 70;
   // Limiteur de flashs (P3.51) : une suite de flashs rapides (UIT-R BT.1702) plafonne le grade HDR vers
   // 250 nits pendant une seconde. Coupé, les flashs gardent toute leur lumière.
   bool flash_guard = true;
@@ -241,11 +240,8 @@ inline PlaySettings with_chain(PlaySettings s, const ChainSettings& chain) {
   return s;
 }
 
-// Le curseur « Blanc des surfaces », en % (PlaySettings::surface_white) ; 0, l'ancien Auto, vaut 100.
-inline constexpr core::Range<int> kSurfaceWhite{30, 100};
-inline int surface_percent(int surface_white) {
-  return surface_white == 0 ? kSurfaceWhite.hi : surface_white;
-}
+// Le curseur « Blanc des surfaces », en % du pic de l'écran (PlaySettings::white_level).
+inline constexpr core::Range<int> kWhiteLevel{20, 100};
 
 // La longueur d'un chemin de dossier (captures) que le menu et play.toml acceptent (A22-09).
 inline constexpr std::size_t kMaxFolderBytes = 4096;

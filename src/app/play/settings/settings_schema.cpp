@@ -329,7 +329,7 @@ std::vector<Entry> make_schema() {
       value("interpolation", "fewer_fast_passes", A::Live, field(&C::strong_middle)),
       // HDR
       value("hdr", "peak", A::Live, field(&C::true_hdr_peak)),
-      value("hdr", "surface_level", A::Live, field(&P::surface_white)),
+      value("hdr", "white_level", A::Live, field(&P::white_level)),
       value("hdr", "limit_rapid_flashes", A::Live, field(&P::flash_guard)),
       // Audio
       value("audio", "device", A::Reload, field(&P::audio_device)),
