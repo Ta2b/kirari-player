@@ -71,8 +71,11 @@ class FreeRate {
   // l'estimation : le GPU sort de ses fréquences de repos. Le même journal en rc.27, kRiseCap seul : ces
   // passes (24 à 44 ms) revenaient une à une entre les plans fixes et doublaient l'écart à chaque fois, 18 à
   // 35 ms pendant 45 s, 112 i/s en mouvement au lieu de 150. Une scène lourde, elle, enchaîne ses paires : la
-  // deuxième la mesure.
+  // deuxième la mesure. Les images que cette paire fait perdre ne poussent pas la contre-pression non plus
+  // pendant kColdLossUs (le relevé des pertes passe toutes les 500 ms) : journal rc.27 suivant, pression
+  // ×1,76 à ×2 à chaque sortie de plan fixe, sur un passage revu plusieurs fois.
   static constexpr std::int64_t kColdUs = 200'000;
+  static constexpr std::int64_t kColdLossUs = 1'000'000;
   static constexpr std::int64_t kStartCapUs = 20'000;  // l'écart d'une demi-paire à 24 i/s, comme sans mesure
   static constexpr std::int64_t kMaxSampleUs = 300'000;
   static constexpr std::int64_t kBucketUs = 250'000;
@@ -95,7 +98,8 @@ class FreeRate {
   void starved(std::int64_t now_us, bool heavy = false);
   // `images` images planifiées par la paire qui vient d'être préparée.
   void produced(int images, std::int64_t now_us);
-  // `lost` images sautées ou manquées à l'écran depuis le dernier appel.
+  // `lost` images sautées ou manquées à l'écran depuis le dernier appel ; celles qui suivent de près une
+  // paire après un repos du GPU (kColdLossUs) sont comptées sans pousser la contre-pression.
   void missed(std::int64_t now_us, std::int64_t lost);
   // Seek, reprise, (re)chargement : les mesures du coût s'arrêtent kSettleUs.
   void settle(std::int64_t now_us);
@@ -121,7 +125,8 @@ class FreeRate {
   double heavy_us_ = 0.0;  // temps de service d'une image en mouvement fort ; 0 : jamais mesuré
   double pressure_ = 1.0;
   std::int64_t last_loss_us_ = 0;
-  std::int64_t last_pair_us_ = 0;  // la dernière paire mesurée ou affamée
+  std::int64_t last_pair_us_ = 0;   // la dernière paire mesurée ou affamée
+  std::int64_t cold_pair_us_ = -1;  // la dernière paire après un repos du GPU ; -1 : aucune
   std::int64_t settled_until_us_ = 0;
   std::int64_t started_until_us_ = 0;  // fin du démarrage (kStartUs après reset)
   std::uint32_t lost_total_ = 0;

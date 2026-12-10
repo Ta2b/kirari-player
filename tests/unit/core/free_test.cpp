@@ -219,6 +219,22 @@ TEST_CASE("free rate : une passe après un plan fixe ne fait pas monter l'écart
   CHECK(rate.info(now).service_us == 8'000);
 }
 
+TEST_CASE("free rate : les pertes d'une passe après un plan fixe ne poussent pas la pression", "[free]") {
+  FreeRate rate;
+  rate.set_min_gap(6'061);
+  std::int64_t now = 5'000'000;
+  for (int k = 0; k < 20; ++k, now += 20'000) rate.cost(2, 2 * 5'000, now);
+  now += 2'000'000;
+  rate.cost(2, 2 * 60'000, now);  // le GPU sort de ses fréquences de repos : des images manquent
+  rate.missed(now + 400'000, 5);
+  CHECK(rate.pressure(now + 400'000) == 1.0);
+  CHECK(rate.info(now + 400'000).lost == 5);
+  // Des pertes qui durent, loin de cette paire, la poussent.
+  for (int k = 0; k < 50; ++k) rate.cost(2, 2 * 5'000, now + 400'000 + k * 20'000);
+  rate.missed(now + 1'500'000, 1);
+  CHECK(rate.pressure(now + 1'500'000) > 1.0);
+}
+
 TEST_CASE("free rate : le mouvement fort annoncé se planifie sur son propre temps de service", "[free]") {
   FreeRate rate;
   rate.set_min_gap(1'000);
