@@ -201,13 +201,12 @@ const pl_hook* PlaceboScreen::Impl::flash_dim_hook(const pl_frame* image) {
     if (const std::optional<media::FlashDim> gains = flash_dims(shown_pts))
       dim = flash_dim->hook_for(gains->w, gains->h, gains->gains);
   }
-  if ((dim != nullptr) != flash_dimming) {
-    flash_dimming = dim != nullptr;
-    if (flash_dimming) channel->info("flashs : atténuation à l'affichage");
-    if (!flash_dimming)
-      channel->info("flashs : atténuation finie ({} passes, {} ratées)", flash_dim->applied(),
-                    flash_dim->failed());
-  }
+  // Une fois au journal : la séquence elle-même est dite par la chaîne (chain_hdr.cpp), et une image noire
+  // au milieu des flashs n'a rien à atténuer.
+  if (dim != nullptr && !std::exchange(flash_dim_noted, true))
+    channel->info("flashs : atténuation à l'affichage");
+  if (flash_dim && flash_dim->failed() > 0 && !std::exchange(flash_dim_failed_noted, true))
+    channel->warn("flashs : une passe d'atténuation a échoué, l'image passe sans elle");
   return dim;
 }
 
