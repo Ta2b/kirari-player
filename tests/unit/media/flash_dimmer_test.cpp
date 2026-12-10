@@ -29,7 +29,7 @@ constexpr std::int64_t kFrameUs = 41'708;  // 23,976 i/s
 // un décor fixe à 300 cd/m². Le limiteur et l'atténuation de la pré-analyse la lisent comme la chronologie le
 // ferait ; rend les gains par image.
 std::map<std::int64_t, FlashDim> run(int frames, int flash_from, int flash_to, std::int64_t delay_us,
-                                     double transitions = 12.0) {
+                                     double transitions = 12.0, const std::vector<int>& cuts = {}) {
   FlashGuard guard;
   FlashDimmer dimmer(delay_us);
   std::map<std::int64_t, FlashDim> out;
@@ -48,6 +48,7 @@ std::map<std::int64_t, FlashDim> run(int frames, int flash_from, int flash_to, s
     }
     const bool danger = guard.push(pts, cells);
     dimmer.push(pts, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until());
+    if (std::ranges::contains(cuts, i)) dimmer.cut(pts);
     keep();
   }
   dimmer.finish();
@@ -61,19 +62,22 @@ float gain_at(const FlashDim& dim, int x, int y) {
 
 }  // namespace
 
-TEST_CASE("atténuation : toute l'image baisse du même gain, jusqu'au bas de sa variation", "[flash_dimmer]") {
+TEST_CASE("atténuation : toute l'image baisse du même gain, plafonnée au-dessus du bas de la séquence",
+          "[flash_dimmer]") {
   // 3 s de flashs au milieu de 8 s.
   const auto dims = run(192, 72, 144, kirari::media::kDimDelayUs);
   REQUIRE_FALSE(dims.empty());
-  // Au milieu de la séquence, une image claire : sa moyenne de 350 cd/m² (la moitié à 400, le décor à 300)
-  // ramenée au bas de la variation, 150, plus 10. Une seule case : tout l'écran.
+  // Au milieu de la séquence, une image claire : sa moyenne de 350 cd/m² (la moitié à 400, le décor à 300).
+  // L'écart de 200 cd/m² demande plus que le gain de scène le plus bas : le plafond, le bas de la séquence
+  // (150) fois ce gain, plus 10. Une seule case : tout l'écran.
   const std::int64_t middle = 100 * kFrameUs;
   const auto found = std::ranges::find_if(
       dims, [&](const auto& kv) { return kv.first >= middle && gain_at(kv.second, 0, 0) < 0.9F; });
   REQUIRE(found != dims.end());
   CHECK(found->second.w == 1);
   CHECK(found->second.h == 1);
-  CHECK(gain_at(found->second, 0, 0) == Catch::Approx(160.0 / 350.0).margin(0.01));
+  CHECK(gain_at(found->second, 0, 0) ==
+        Catch::Approx(((kirari::media::kDimSceneFloor * 150.0) + 10.0) / 350.0).margin(0.01));
   // Avant et après : rien (rampes comprises).
   CHECK(dims.begin()->first >= 72 * kFrameUs - kirari::media::kDimLeadUs - kFrameUs);
   CHECK(dims.rbegin()->first <= 144 * kFrameUs + kirari::media::kFlashHoldUs + kirari::media::kDimReleaseUs);
@@ -100,9 +104,9 @@ TEST_CASE("atténuation : une séquence longue est atténuée dès son début (B
   CHECK(gain_at(dims.at(24 * kFrameUs), 0, 0) < 0.6F);
 }
 
-TEST_CASE("atténuation : deux rafales proches, un seul plafond, sans remontée au milieu", "[flash_dimmer]") {
+TEST_CASE("atténuation : deux rafales proches, un seul gain, sans remontée au milieu", "[flash_dimmer]") {
   // Deux rafales de 2 s à 6 flashs par seconde, séparées de 1,5 s de décor clair : une seule séquence. Le
-  // décor de la pause reste sous le plafond posé par la première rafale, et le plafond ne remonte jamais.
+  // décor de la pause reste sous le plafond posé par la première rafale, et le gain ne remonte jamais.
   FlashGuard guard;
   FlashDimmer dimmer(kirari::media::kDimDelayUs);
   std::map<std::int64_t, FlashDim> out;
@@ -118,17 +122,31 @@ TEST_CASE("atténuation : deux rafales proches, un seul plafond, sans remontée 
   }
   dimmer.finish();
   for (FlashDim& dim : dimmer.take()) out[dim.pts_us] = dim;
-  // Le décor clair de la pause est atténué comme les flashs : 200 cd/m² ramenés à 5 + 10.
+  // Le décor clair de la pause est atténué comme les flashs : 200 cd/m² ramenés au plafond, le bas (5) fois
+  // le gain de scène, plus 10.
+  const double ceiling = (kirari::media::kDimSceneFloor * 5.0) + 10.0;
   for (int i = 80; i < 100; ++i) {
     REQUIRE(out.contains(i * kFrameUs));
-    CHECK(gain_at(out.at(i * kFrameUs), 0, 0) == Catch::Approx(15.0 / 200.0).margin(0.01));
+    CHECK(gain_at(out.at(i * kFrameUs), 0, 0) == Catch::Approx(ceiling / 200.0).margin(0.01));
   }
-  // Toutes les images claires des deux rafales et de la pause : le même gain, aucune remontée.
-  float highest = 0.0F;
+  // Toutes les images des deux rafales et de la pause, sombres comprises : sous le gain de scène, aucune
+  // remontée.
   for (int i = 40; i < 150; ++i) {
-    if (out.contains(i * kFrameUs)) highest = std::max(highest, gain_at(out.at(i * kFrameUs), 0, 0));
+    REQUIRE(out.contains(i * kFrameUs));
+    CHECK(gain_at(out.at(i * kFrameUs), 0, 0) <= kirari::media::kDimSceneFloor + 0.001);
   }
-  CHECK(highest < 0.1F);
+}
+
+TEST_CASE("atténuation : la scène entière, de la coupe d'avant à celle d'après", "[flash_dimmer]") {
+  // Flashs de l'image 72 à 144 ; coupes aux images 60 (0,5 s avant) et 200 (2,3 s après la fin de la
+  // séquence) : tout le plan est atténué, sans rampe, et rien autour.
+  const auto dims = run(260, 72, 144, kirari::media::kDimDelayUs, 12.0, {60, 200});
+  CHECK_FALSE(dims.contains(59 * kFrameUs));
+  CHECK_FALSE(dims.contains(200 * kFrameUs));
+  for (int i = 60; i < 200; ++i) {
+    REQUIRE(dims.contains(i * kFrameUs));
+    CHECK(gain_at(dims.at(i * kFrameUs), 0, 0) <= kirari::media::kDimSceneFloor + 0.001);
+  }
 }
 
 TEST_CASE("atténuation : rien sans séquence dangereuse", "[flash_dimmer]") {

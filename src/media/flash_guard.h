@@ -3,11 +3,14 @@
 // Règles d'EA IRIS (BSD-3), l'outil libre qui sert d'arbitre (docs/flashs.md), elles-mêmes celles de
 // UIT-R BT.1702 et des tests de Harding :
 //
-// - Une transition : la luminance moyenne de l'image varie dans un sens de 20 cd/m² au moins (les écarts de
+// - Une transition : la luminance moyenne de l'image varie dans un sens de 14 cd/m² au moins (les écarts de
 //   même sens s'additionnent sur une seconde au plus), l'image la plus sombre sous 160 cd/m² (IRIS : 0,1 et
 //   0,8 de la luminance relative, pour un blanc de 200 cd/m²). Un écart ne compte que si un quart de l'écran
-//   au moins a changé. Rouge saturé : la même chose sur la moyenne du rouge, seuil 20 sur l'échelle d'IRIS
+//   au moins a changé. Rouge saturé : la même chose sur la moyenne du rouge, seuil 14 sur l'échelle d'IRIS
 //   (media/flash_cells.h). Un flash est une paire de transitions opposées.
+// - Les seuils sont 30 % sous ceux d'IRIS (20) : IRIS juge pour une télévision au blanc de 200 cd/m², un
+//   écran HDR montre le blanc SDR plus haut (265 cd/m² sur un QD-OLED à 1 000 cd/m²) et ses hautes lumières
+//   bien au-delà. Les éclairs de nuit de Re:Zero S4E18 (3:37) restaient à 0,09 d'écart, sous le 0,1 d'IRIS.
 // - Fréquence : plus de trois flashs (six transitions) dans une seconde ; ou, sur cinq secondes, quatre
 //   secondes au moins à deux flashs par seconde ou plus (la séquence longue, mesurée comme IRIS).
 //
@@ -34,9 +37,9 @@
 
 namespace kirari::media {
 
-inline constexpr double kFlashStepNits = 20.0;
+inline constexpr double kFlashStepNits = 14.0;
 inline constexpr double kFlashDarkNits = 160.0;
-inline constexpr double kFlashRedStep = 20.0;
+inline constexpr double kFlashRedStep = 14.0;
 inline constexpr int kFlashesPerSecond = 3;  // au-delà, la séquence est dangereuse
 // La séquence longue (IRIS, TransitionTracker) : deux flashs par seconde au moins, quatre secondes sur cinq.
 inline constexpr int kFlashLongTransitions = 4;
