@@ -151,8 +151,10 @@ class CudaBackend final : public Backend, public KernelOps {
   static constexpr std::size_t kLaneMemory = std::size_t{15} << 29;  // 7,5 Gio
  public:
   // Et sous cette mémoire libre à l'ouverture du backend : une 8 Go sous Windows avec le bureau et un
-  // navigateur en a 6 à 7 ; sous 5 Gio (un jeu, un autre lecteur), la seconde zone ferait déborder.
-  static constexpr std::size_t kLaneFreeMemory = std::size_t{5} << 30;
+  // navigateur en a 6 à 7 ; en dessous (un jeu, un autre lecteur), la seconde zone ferait déborder. Mesure
+  // (RTX 4070 Ti, Linux, TFix + SPAN + RIFE 4.25 vers 3840×2160) : la chaîne prend 3,7 Gio après l'ouverture
+  // sur une voie, la seconde zone 312 Mio avec RIFE, 60 avec DistilDRBA ; 4,4 Gio laissent 400 Mio de marge.
+  static constexpr std::size_t kLaneFreeMemory = std::size_t{4506} << 20;
   // Les voies de calcul pour cette mémoire totale et libre (create_lanes) ; pur, pour les tests.
   static constexpr int lane_count(std::size_t total, std::size_t free) {
     return total >= kLaneMemory && free >= kLaneFreeMemory ? static_cast<int>(kLanes) : 1;
