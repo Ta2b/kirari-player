@@ -617,11 +617,13 @@ std::expected<std::optional<PresentRecord>, Refusal> Session::tick(std::int64_t 
   return record;
 }
 
-// Le début d'un tour : l'image avancée par un pas, l'heure du tour, et l'entrée la plus ancienne que montre
-// une recomposition, gardée jusqu'à la présentation qui la montre.
+// Le début d'un tour : l'image avancée par un pas, l'heure du tour, l'image tenue à recalculer
+// (refresh_held), et l'entrée la plus ancienne que montre une recomposition, gardée jusqu'à la présentation
+// qui la montre.
 void Session::begin_tick(std::int64_t host_now, std::int64_t input_at_us) {
   fresh_ = std::exchange(stepped_, false);
   last_tick_us_ = host_now;
+  refresh_due(host_now);
   if (input_at_us > 0 && (input_at_us_ == 0 || input_at_us < input_at_us_)) input_at_us_ = input_at_us;
 }
 
