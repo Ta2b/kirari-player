@@ -186,6 +186,7 @@ void SubsWorker::serve() {
         const std::int64_t at = request.pts_us - request.delay_us;
         if (const auto back = track_->step_us(at, -1)) frame.previous_line_us = request.pts_us + *back;
         if (const auto ahead = track_->step_us(at, 1)) frame.next_line_us = request.pts_us + *ahead;
+        if (const auto change = track_->change_us(at)) frame.next_change_us = request.pts_us + *change;
         deliver(std::move(frame));
       }
     }

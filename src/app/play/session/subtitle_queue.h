@@ -1,11 +1,11 @@
 // Images de sous-titres déjà rendues par subs, en attente de l'image vidéo qu'elles habillent.
 //
-// Règle : les sous-titres se composent sur CHAQUE image présentée, au temps de présentation de
-// cette image (après l'interpolation, jamais au pts d'une source). L'image d'un pts donné prend
-// la dernière réponse de pts inférieur ou égal ; la réponse dont l'image à l'écran a besoin n'est
-// jamais jetée parce que d'autres, plus en avance, sont arrivées. Quand la place manque, c'est la
-// réponse la plus en avance qui part : son image reprendra la précédente, au pire une image tôt,
-// jamais une image sans sous-titres.
+// Règle : les sous-titres se composent sur CHAQUE présentation, à l'instant de l'horloge où elle paraît
+// (Session::subtitle_time), jamais avant l'image montrée : une réplique paraît à son heure même entre deux
+// images. Un instant donné prend la dernière réponse de pts inférieur ou égal ; la réponse dont l'image à
+// l'écran a besoin n'est jamais jetée parce que d'autres, plus en avance, sont arrivées. Quand la place
+// manque, c'est la réponse la plus en avance qui part : son image reprendra la précédente, au pire une image
+// tôt, jamais une image sans sous-titres.
 //
 // Jeter la plus ancienne ferait clignoter les sous-titres : avec 3 réponses gardées et 4 slots dans le
 // ring (l'image à l'écran plus 3 en avance), les 3 réponses en avance chasseraient celle de l'image
