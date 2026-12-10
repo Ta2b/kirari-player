@@ -1,5 +1,6 @@
 # libass de l'amont (0.17.5), plus le rendu sur plusieurs fils du fork the-database/libass
-# (ass_set_render_thread_count, la seule fonction hors de l'amont que le lecteur appelle), en un correctif :
+# (ass_set_render_thread_count, la seule fonction hors de l'amont que le lecteur appelle) et une borne de l'image
+# d'un glyphe (quatre fois l'aire de l'image vidéo : un sous-titre démesuré prenait des Go), en un correctif :
 # rendu-sur-plusieurs-fils.patch, le même que tools/deps/linux-from-source.sh. Un correctif de sécurité de
 # l'amont arrive donc en changeant REF (A35-01, tools/ci/deps_vulns.py le signale). Les modes de rendu différé
 # pour GPU du fork, inutilisés ici, n'y sont pas.
