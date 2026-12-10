@@ -546,10 +546,11 @@ void Session::note_subtitle_change(std::optional<std::int64_t> change_us) {
 // l'atteint. La demande garde la grille des sources (subtitle_pts_) là où elle en était.
 void Session::request_changes(const ClockSnapshot& now, std::int64_t host_now) {
   if (!current_ || !now.valid || now.epoch != epoch_ || paused_ || prerolling_) return;
+  const RingFrame shown = *current_;  // request_subtitles ne touche pas à current_
   const std::int64_t horizon = now.media_at(host_now) + kSubtitleChangeLeadUs;
   while (!subtitle_changes_.empty() && subtitle_changes_.front() <= horizon &&
          subtitle_requests_ < kMaxSubtitleRequests) {
-    RingFrame at = *current_;
+    RingFrame at = shown;
     at.pts_us = subtitle_changes_.front();
     subtitle_changes_.erase(subtitle_changes_.begin());
     const std::optional<std::int64_t> grid = subtitle_pts_;
