@@ -1,40 +1,32 @@
-# Contribuer
+# Contributing to Kirari Player
 
-*English: issues and pull requests in English are welcome. Read [`GUIDE.md`](GUIDE.md) first: it is the
-project's hand-over guide (build, tests, rules). Code comments and docs are in French; UI strings are in
-English.*
+Issues, GPU benchmarks, and pull requests in **English** or **French** are welcome.
 
-Lire d'abord [`GUIDE.md`](GUIDE.md) (construire, tester, où est quoi), puis [`docs/README.md`](docs/README.md).
-Une faille de sécurité ne passe pas par une issue : voir [`SECURITY.md`](SECURITY.md).
+- **Hardware testers & benchmarks:** you don't need to write C++ to make a huge impact. Testing on **AMD Radeon**, **Intel Arc / iGPU**, **Windows**, or **NVIDIA RTX 20/30/50** and sharing logs or `--vk-autotune` results via the [GPU Benchmark template](.github/ISSUE_TEMPLATE/benchmark.yml) directly improves Auto calibration and Vulkan presets for everyone.
+- **Security vulnerabilities:** never open a public issue — see [`SECURITY.md`](SECURITY.md).
+- **Code & architecture guide:** read [`GUIDE.md`](GUIDE.md) first (build, tests, layout, coding rules), then [`docs/README.md`](docs/README.md). Internal docs and code comments are written in French; UI strings (`i18n::tr("…")`) are in English with French translations in `src/app/play/i18n/`.
 
-## Une pull request
+## Pull Requests
 
-- une PR par sujet, un titre qui dit ce que voit l'utilisateur ;
-- un test qui échoue sans le changement, quand c'est possible ; pas de test qui en double un autre ;
-- `clang-format-20 -i` sur les fichiers touchés avant de pousser.
+- One focused topic per PR, with a title describing what changes for the user.
+- Include a test that fails without the fix whenever practical; avoid duplicate tests.
+- Run `clang-format-20 -i` on modified C++/CUDA files before pushing.
+- Any PR touching `src/gpu` or `src/kernels` must cite a measurement (ABBA benchmark, `nsys`, parity test, or bit-exact reference witness) in its commit message (`tools/ci/check-pr-mesure.sh`).
 
-## Ce que la CI vérifie
+## What CI Checks Automatically
 
-Format, taille des fichiers (800 lignes au plus), aucun `getenv`, shaders compilés, `-Werror` sous Linux,
-Windows et macOS, clang-tidy sur les fichiers touchés, tests sans GPU (Vulkan logiciel), CUDA compilé sans
-carte, actions épinglées par SHA, CodeQL.
+Code formatting (`clang-format-20`), function complexity ratchet (`check-complexity.py`), acyclic module graph (`check-module-graph.py`), dated trial registry (`check-trial-options.py`), no stray `getenv`/`atoi`/raw threads, compiled GLSL shaders, `-Werror` on Linux and Windows, `clang-tidy` on changed files, unit & E2E tests on software Vulkan (`lavapipe`), CUDA compilation without a GPU, SHA-pinned GitHub Actions, and CodeQL.
 
-## Ce que la CI ne vérifie pas
+## What You Should Verify Locally (and Note in Your PR)
 
-À faire soi-même, et à dire dans la PR :
+- **Real GPU:** CI runs on software Vulkan (`lavapipe`). Visually verify pipeline changes (upscaling, interpolation, grading) on real hardware in both playback and export.
+- **CUDA parity:** native kernel parity tests (`ctest -L parite`) require an NVIDIA GPU (`linux-prefix-cuda`).
+- **HDR output:** verify PQ HDR10 output on a real HDR display (Windows and/or Linux Wayland/KDE).
+- **Performance:** report frame times and dropped frames (`--stats=FILE`) before and after.
+- **Settings compatibility:** older `play.toml` v2 and `user.toml` files must remain readable (add a round-trip test when removing keys).
+- **UI strings:** any new `tr("…")` string needs a matching French entry in `src/app/play/i18n/i18n_fr_*.cpp` (`i18n_test.cpp` enforces this).
+- **UI screenshots:** include a `--snapshot` capture for menu or OSD changes (see [`GUIDE.md`](GUIDE.md)).
 
-- **un vrai GPU** : la CI n'a que lavapipe. Tout changement de chaîne (agrandissement, interpolation, grade)
-  se regarde sur une vraie carte, en lecture et en export ;
-- **CUDA** : les tests des noyaux natifs (`ctest -L parite`) ne tournent que sur un poste NVIDIA
-  (`linux-prefix-cuda`) ; le module CUDA est livré dans l'archive et reconstruit à chaque version ;
-- **l'HDR** : sortie PQ sur un écran HDR réel, Windows et KDE ;
-- **les performances** : temps par image et images perdues (`--stats=FICHIER`), avant et après ;
-- **l'ouverture des anciens fichiers** : `play.toml` et `user.toml` d'une version précédente doivent
-  rester lisibles (ajouter un test qui les relit) ;
-- **les textes** : un `tr("…")` nouveau a sa traduction dans `src/app/play/i18n_fr_*.cpp` (le test i18n
-  le signale), et le français se relit ;
-- **les captures** : une PR qui change le menu montre une capture (`--snapshot`, voir `GUIDE.md`).
+## License
 
-## Licence
-
-Une contribution est publiée sous la licence du dépôt ([`LICENSE`](LICENSE)).
+Contributions are licensed under the repository's license ([`LICENSE`](LICENSE), MPL-2.0).
