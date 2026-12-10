@@ -140,6 +140,10 @@ void PlaceboScreen::set_grain(int percent) {
   if (impl_->film_grain) impl_->film_grain->set_strength(std::clamp(percent, 0, 100) / 100.0);
 }
 
+void PlaceboScreen::set_flash_dims(FlashDims dims) {
+  impl_->flash_dims = std::move(dims);
+}
+
 std::expected<void, Refusal> PlaceboScreen::set_anime4k(const std::optional<render::Anime4kChoice>& choice) {
   if (!choice) {
     impl_->anime4k.reset();
@@ -273,11 +277,6 @@ void PlaceboScreen::Impl::match_kwin() {
   const double peak = params.peak;
   const double reference = sdr_reference();
   const render::KwinHint hint = render::kwin_hint(peak, reference);
-  // B41-03 : sous le plafond des flashs, la dernière passe va vers 250 nits, mais l'annonce garde le pic de
-  // l'écran. Sinon les métadonnées HDR10 changeraient à chaque entrée et sortie de flash, et certains écrans
-  // ou compositeurs referaient leur compression à chaque fois : l'image pomperait au pire moment.
-  const double announced_peak = std::max(params.uncapped_peak, peak);
-  const render::KwinHint announced = render::kwin_hint(announced_peak, reference);
   const std::optional<render::Grade::KwinMatch> match =
       on ? std::optional(render::Grade::KwinMatch{.reference = reference, .peak = hint.panel_peak_nits})
          : std::nullopt;
@@ -289,12 +288,12 @@ void PlaceboScreen::Impl::match_kwin() {
   // croirait la cible à 10 000 nits et laisserait l'écran écrêter une source masterisée plus haut que lui.
   // Le pic du contrat d'écran est donc annoncé, et libplacebo ramène la source à ce pic.
   const bool bare = !on && kwin_metadata() && hdr_output && grade_loaded_pq != true && contract.has_value();
-  const double max_nits = on ? announced.max_content_nits : bare ? contract->content_peak_nits() : 0.0;
+  const double max_nits = on ? hint.max_content_nits : bare ? contract->content_peak_nits() : 0.0;
   // MaxFALL (P3.59, A41-02) : celui du contrat d'écran quand il le connaît (le plein écran du limiteur),
   // sinon la moyenne réelle d'une image toute blanche : le blanc des surfaces que la dernière passe rend, en
   // unités du contenu (au relèvement fixe, pas celui du plan : l'annonce ne bouge pas à chaque coupe).
   // Sans la dernière passe (`on` faux), rien.
-  const double max_fall = on ? announced_fall(max_nits, reference, announced.panel_peak_nits) : 0.0;
+  const double max_fall = on ? announced_fall(max_nits, reference) : 0.0;
   if (max_nits == hinted_max_nits && max_fall == hinted_max_fall) return;
   hinted_max_nits = max_nits;
   hinted_max_fall = max_fall;
@@ -307,28 +306,14 @@ void PlaceboScreen::Impl::match_kwin() {
   }
   pl_swapchain_colorspace_hint(swapchain, &space);
   channel->info("--hdr-metadata : maximum annoncé {:.0f} nits, MaxFALL {:.0f} (pic {:.0f}, blanc SDR {:.0f})",
-                max_nits, max_fall, announced_peak, reference);
+                max_nits, max_fall, peak, reference);
 }
 
-double PlaceboScreen::Impl::announced_fall(double max_nits, double reference, double announced_panel_peak) {
+double PlaceboScreen::Impl::announced_fall(double max_nits, double reference) {
   const double contract_fall = contract ? render::contract_metadata(*contract).max_fall : 0.0;
   if (contract_fall > 0.0) return std::min(max_nits, contract_fall);
   if (!grade) return 0.0;  // sans grade, le blanc rendu n'est pas connu : MaxFALL non annoncé
-  const render::GradeParams& params = grade->params();
-  // Sous le plafond des flashs, le blanc est celui du pic non plafonné : l'annonce ne bouge pas (B41-03).
-  // Le rendu non plafonné est gardé d'une image à l'autre (C41-04).
-  std::optional<render::OutputTune> tune = grade->output();
-  if (tune && params.uncapped_peak > params.peak) {
-    if (!uncapped_tune || uncapped_tune->params != params || uncapped_tune->reference != reference ||
-        uncapped_tune->panel_peak != announced_panel_peak) {
-      uncapped_tune =
-          UncappedTune{.params = params,
-                       .reference = reference,
-                       .panel_peak = announced_panel_peak,
-                       .tune = render::output_tune(params, grade->looks(), reference, announced_panel_peak)};
-    }
-    tune = uncapped_tune->tune;
-  }
+  const std::optional<render::OutputTune> tune = grade->output();
   return std::min(max_nits, tune ? tune->white * render::kContentReferenceNits / reference : max_nits);
 }
 

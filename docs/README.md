@@ -14,6 +14,7 @@ actuel. Les anciens documents (audits, rapports datés, bilans, plans de version
 | [`luts.md`](luts.md) | Les LUT 3D du grade |
 | [`anime4k.md`](anime4k.md) | Anime4K, l'agrandissement en shaders des petites cartes |
 | [`grain-av1.md`](grain-av1.md) | Le grain AV1 retiré au décodage, remis à l'écran |
+| [`flashs.md`](flashs.md) | Le limiteur de flashs : règles BT.1702 et WCAG, atténuation par case à l'affichage |
 | [`menu-et-infobulles.md`](menu-et-infobulles.md) | Le menu à la manière de Dolphin, l'écriture des infobulles |
 | [`bancs.md`](bancs.md) | Mesurer : témoin, banc des PR, nsys, banc de qualité |
 | [`decisions.md`](decisions.md) | Décisions en vigueur, pistes mesurées et écartées, fonctions retirées |

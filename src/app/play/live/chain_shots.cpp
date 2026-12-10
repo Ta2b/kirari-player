@@ -48,8 +48,10 @@ void note_cache_failure(const std::filesystem::path& dir) {
 // L'Auto plan par plan (--shot-plan, shot_plan.h) les lit aussi.
 bool wants_shots(bool shot_cuts, const PlaySettings& settings, bool source_hdr, bool hdr_output,
                  bool shot_plan = false) {
-  const bool grade = settings.grade && !source_hdr && (!hdr_output || settings.flash_guard);
-  return grade || ((shot_cuts || shot_plan) && settings.rife_factor != 0) ||
+  // Le limiteur de flashs lit toujours la pré-analyse, quelle que soit la source ou la sortie
+  // (docs/flashs.md).
+  const bool grade = settings.grade && !source_hdr && !hdr_output;
+  return grade || settings.flash_guard || ((shot_cuts || shot_plan) && settings.rife_factor != 0) ||
          (shot_plan && settings.temporal_fix != TemporalFix::Off);
 }
 
@@ -72,7 +74,7 @@ void keep_on_stop(const std::shared_ptr<ShotJob::Cache>& state, const std::files
   if (timeline.size() == 0 || state->key.empty()) return;
   try {
     if (media::save_shot_cache(dir, state->key, timeline.shots(), complete, media::kShotCacheKeep,
-                               timeline.flashes(), variant)) {
+                               timeline.flashes(), variant, timeline.dims())) {
       log_channel("app")->info("plans de {} gardés{} : {} plans", name, complete ? "" : " en partie",
                                timeline.size());
     } else {
@@ -103,6 +105,7 @@ void start_probe(const ShotWork& work, ShotJob& job, std::int64_t from_us) {
       if (auto cached = media::load_shot_cache(dir, state->key, variant)) {
         for (const media::Shot& shot : cached->shots) timeline.add(shot);
         for (const media::FlashSpan& span : cached->flashes) timeline.add_flash(span);
+        timeline.add_dims(cached->dims);
         complete = cached->complete;
         if (complete)
           log_channel("app")->info("plans de {} lus du cache : {} plans", core::to_utf8(file.filename()),
@@ -118,16 +121,17 @@ void start_probe(const ShotWork& work, ShotJob& job, std::int64_t from_us) {
 
 // B42-07 : les flashs se jugent à la lumière que l'écran montrera (son pic), et sans gain pour une source
 // déjà en PQ ou HLG, que le grade ne relève pas.
-double flash_gain_for(const ShotOutput& output) {
-  return output.source_hdr ? 1.0 : flash_gain_of(output.peak_nits);
+// Le gain du grade HDR anime, seul à éclairer la source : 1 sans lui (source HDR, sortie SDR, grade coupé).
+double flash_gain_for(const ShotOutput& output, bool grade) {
+  return grade && output.hdr_output && !output.source_hdr ? flash_gain_of(output.peak_nits) : 1.0;
 }
 
-ShotJob new_job(const ShotWork& work, const std::filesystem::path& file, const ShotOutput& output) {
+ShotJob new_job(const ShotWork& work, const std::filesystem::path& file, double flash_gain) {
   ShotJob job;
   job.cache_dir = work.cache_dir;
   job.file = file;
   job.cache = std::make_shared<ShotJob::Cache>();
-  job.flash_gain = flash_gain_for(output);
+  job.flash_gain = flash_gain;
   job.variant = cache_variant(!work.probe.cuvid_resize.empty(), job.flash_gain);
   job.timeline = std::make_shared<media::ShotTimeline>();
   return job;
@@ -145,10 +149,10 @@ void keep_if_done(const ShotWork& work, ShotJob& job) {
   job.complete = true;
   if (work.cache_dir.empty() || !job.cache->read.load(std::memory_order_acquire)) return;
   const auto save = [dir = work.cache_dir, key = job.cache->key, name = core::to_utf8(job.file.filename()),
-                     shots = timeline.shots(), flashes = timeline.flashes(),
+                     shots = timeline.shots(), flashes = timeline.flashes(), dims = timeline.dims(),
                      variant = job.variant]() -> std::expected<void, Refusal> {
     const auto log = log_channel("app");
-    if (media::save_shot_cache(dir, key, shots, true, media::kShotCacheKeep, flashes, variant))
+    if (media::save_shot_cache(dir, key, shots, true, media::kShotCacheKeep, flashes, variant, dims))
       log->info("plans de {} gardés : {} plans", name, shots.size());
     else
       note_cache_failure(dir);
@@ -201,7 +205,7 @@ void open_shots(ShotWork& work, const std::filesystem::path& file, const PlaySet
   // Un écran d'un autre pic (C42-05 : sinon les flashs resteraient jugés au pic du premier) : l'analyse
   // recommence, sous une autre variante du cache, que le cache rend si cette vidéo y a déjà été vue ainsi.
   if (work.current.file == file && work.current.timeline &&
-      work.current.flash_gain == flash_gain_for(output)) {
+      work.current.flash_gain == flash_gain_for(output, settings.grade)) {
     if (work.current.complete) return;
     if (!work.current.probe) {  // arrêtée quand plus rien ne lisait les plans : elle reprend
       start_probe(work, work.current, from);
@@ -211,7 +215,7 @@ void open_shots(ShotWork& work, const std::filesystem::path& file, const PlaySet
     return;
   }
   work.current.retire();  // l'analyse de l'autre fichier s'arrête, sa part faite va au cache
-  work.current = new_job(work, file, output);
+  work.current = new_job(work, file, flash_gain_for(output, settings.grade));
   start_probe(work, work.current, from);
 }
 
@@ -267,6 +271,28 @@ bool next_flashing(Chain& to) {
     return true;
   const auto live = to.live.scenes().at(*pts);
   return live && live->flashing;
+}
+
+void follow_flash_gain(Chain& to, double flash_gain) {
+  if (to.shots == nullptr || !to.shots->current.timeline || to.shots->current.file != to.file ||
+      to.shots->current.flash_gain == flash_gain)
+    return;
+  ShotWork& work = *to.shots;
+  const bool running = work.current.probe != nullptr;
+  work.current.retire();  // sa part faite va au cache, sous l'ancienne variante
+  work.current = new_job(work, to.file, flash_gain);
+  to.plan_shots_seen = 0;
+  const std::int64_t at = to.session.view().position_us;
+  if (running) start_probe(work, work.current, std::max<std::int64_t>(at == kNoPts ? 0 : at, 0));
+}
+
+std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us) {
+  if (!to.running.flash_guard) return std::nullopt;
+  if (to.shots != nullptr && to.shots->current.timeline && to.shots->current.file == to.file) {
+    const media::ShotTimeline& timeline = *to.shots->current.timeline;
+    if (timeline.at(pts_us)) return timeline.dim_at(pts_us);
+  }
+  return to.live.scenes().dim_at(pts_us);
 }
 
 void feed_plan_shots(Chain& to) {

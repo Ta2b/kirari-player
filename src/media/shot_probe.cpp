@@ -20,6 +20,7 @@
 #include "core/thread_role.h"
 #include "kernels/spec/frame_stats.h"
 #include "media/demuxer.h"
+#include "media/flash_dimmer.h"
 #include "media/flash_guard.h"
 #include "media/log.h"
 #include "media/shot_probe_steps.h"
@@ -33,13 +34,14 @@ namespace {
 // --- Découpe et flashs d'une analyse ---
 
 // La découpe et le limiteur de flashs d'une analyse, qui écrivent dans la chronologie. Les flashs dangereux
-// vus d'avance (A42-17) : le plafond du grade les prend dès leur première transition, au lieu d'attendre que
-// la lecture en ait montré une seconde.
+// vus d'avance (A42-17) : l'atténuation les prend dès leur première transition, et même un peu avant, au lieu
+// d'attendre que la lecture en ait montré une seconde.
 class Analysis {
  public:
   Analysis(ShotTimeline& timeline, double flash_gain, bool starts_at_cut)
       : timeline_(timeline), cutter_(starts_at_cut) {
     flashes_.set_gain(flash_gain);
+    dimmer_.set_gain(flash_gain);
   }
   // La luma de la grille de l'image décodée est gardée pour son rythme (push, media/shot_rhythm.h).
   std::expected<ShotFrame, Refusal> measure(const DecodedFrame& frame) {
@@ -47,20 +49,30 @@ class Analysis {
   }
   void push(ShotFrame frame) {
     frame.rhythm = rhythm_.push(std::move(luma_), kernels::frame_stats::kGridW, kernels::frame_stats::kGridH);
-    if (flashes_.push(frame.pts_us, zone_nits_of(frame))) {
-      if (const auto from = flashes_.danger_from())
-        timeline_.add_flash({.from_us = *from, .until_us = flashes_.limited_until()});
+    const bool cells = !frame.flash.empty();
+    const bool flashing =
+        cells ? flashes_.push(frame.pts_us, frame.flash) : flashes_.push(frame.pts_us, zone_nits_of(frame));
+    const std::optional<std::int64_t> from = flashing ? flashes_.danger_from() : std::nullopt;
+    if (from) timeline_.add_flash({.from_us = *from, .until_us = flashes_.limited_until()});
+    if (cells) {
+      dimmer_.push(frame.pts_us, frame.flash, from, flashes_.limited_until());
+      timeline_.add_dims(dimmer_.take());
     }
     if (auto shot = cutter_.push(frame)) timeline_.add(*shot);
   }
   // Le plan en cours est clos à end_us.
   void finish(std::int64_t end_us) {
     for (const Shot& shot : cutter_.finish(end_us)) timeline_.add(shot);
+    dimmer_.finish();
+    timeline_.add_dims(dimmer_.take());
   }
   // Un nouveau découpage : son premier plan n'a de vraie coupe devant lui qu'au début de la vidéo.
   void restart(bool starts_at_cut) {
     cutter_ = ShotCutter(starts_at_cut);
     flashes_.reset();
+    dimmer_.finish();
+    timeline_.add_dims(dimmer_.take());
+    dimmer_.reset();
     rhythm_.reset();
   }
 
@@ -68,6 +80,7 @@ class Analysis {
   ShotTimeline& timeline_;
   ShotCutter cutter_;
   FlashGuard flashes_;
+  FlashDimmer dimmer_;
   RhythmProbe rhythm_;
   std::vector<float> luma_;  // la grille de la dernière image mesurée
 };

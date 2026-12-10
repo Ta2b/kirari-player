@@ -41,6 +41,7 @@
 #include "core/sample_reservoir.h"
 #include "render/anime4k.h"
 #include "render/film_grain.h"
+#include "render/flash_dim.h"
 #include "render/grade.h"
 #include "render/sharpen.h"
 #include "subs/subtitle_frame.h"
@@ -272,15 +273,6 @@ struct PlaceboScreen::Impl {
   bool kde_sdr_auto = false;
   double hinted_max_nits = 0.0;
   double hinted_max_fall = 0.0;
-  // Le rendu de la dernière passe au pic non plafonné (MaxFALL sous le plafond des flashs), gardé tant que
-  // ses entrées ne changent pas (C41-04) : match_kwin tourne à chaque présentation.
-  struct UncappedTune {
-    render::GradeParams params;
-    double reference = 0.0;
-    double panel_peak = 0.0;
-    render::OutputTune tune;
-  };
-  std::optional<UncappedTune> uncapped_tune;
   // La compression de KWin dans le grade et les métadonnées de la sortie, selon la cible et le grade.
   bool kwin_metadata() const;    // la passe « kwin » et les métadonnées HDR10 en jeu
   double sdr_reference() const;  // la luminosité SDR que la passe « kwin » imite (--hdr-metadata)
@@ -297,7 +289,7 @@ struct PlaceboScreen::Impl {
   void match_kwin();             // métadonnées HDR10 et passe « kwin », selon le grade et la cible
   // MaxFALL annoncé (P3.59, A41-02) : le plein écran du contrat d'écran, sinon le blanc des surfaces rendu
   // par la dernière passe, en unités du contenu, borné au maximum annoncé.
-  double announced_fall(double max_nits, double reference, double announced_panel_peak);
+  double announced_fall(double max_nits, double reference);
   FinalScaler final_scaler = FinalScaler::Default;  // posés par set_finish
   bool deband = false;
   bool frame_debanded = false;  // l'image montrée a été débandée avant SPAN (RingFrame::debanded, P3.56)
@@ -307,6 +299,11 @@ struct PlaceboScreen::Impl {
   std::uint64_t frame_grain_salt = 0;
   std::unique_ptr<render::FilmGrain> film_grain = std::make_unique<render::FilmGrain>();
   mutable bool grain_noted = false;  // la resynthèse dite une fois au journal
+  // Les flashs dangereux atténués à l'affichage (set_flash_dims) ; flash_dimming : la dernière image l'était.
+  FlashDims flash_dims;
+  std::unique_ptr<render::FlashDimHook> flash_dim = std::make_unique<render::FlashDimHook>();
+  bool flash_dimming = false;
+  const pl_hook* flash_dim_hook(const pl_frame* image);  // celui de l'image montrée, ou nullptr
   // Le grade que l'écran applique, publié à chaque présentation pour le grade avant le warp (source_grade.h).
   std::shared_ptr<SourceGradeShare> source_grade_share = std::make_shared<SourceGradeShare>();
   void publish_source_grade(const pl_color_space& target);
