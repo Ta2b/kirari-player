@@ -1,6 +1,6 @@
-// La palette de l'interface, tirée du logo (tools/release/logo/kirari-lumiere.png) : un fond marine, un seul
+// La palette de l'interface, tirée du logo (tools/release/logo/kirari-comete.png) : un fond marine, un seul
 // accent, le bleu-cyan du faisceau, pour ce qui se clique ou se choisit ; l'ambre pour les avertissements. Le
-// rouge du halo reste à la marque (logo, accueil), jamais sur un contrôle, où il se lirait comme une erreur.
+// rouge du halo reste à la marque (accueil), jamais sur un contrôle, où il se lirait comme une erreur.
 // Tout l'écran prend ses couleurs ici (audit UI/UX : quatre bleus différents avant). L'accent se choisit
 // (Général > Application) ; le reste de la palette ne bouge pas. Couleurs saturées et fonds opaques : un
 // lecteur se regarde dans le noir, à côté d'une image vive.
