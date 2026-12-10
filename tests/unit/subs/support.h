@@ -33,6 +33,10 @@ std::string numbered_script(int lines);
 // (100, 100), blanc, sans bordure ni ombre.
 std::string square_script();
 
+// Le même dessin blanc, carré de side pixels, coin haut gauche en (left, top), sur [0, 1) s : il peut
+// déborder de l'image.
+std::string shape_script(int left, int top, int side);
+
 inline constexpr int kScriptWidth = 640;
 inline constexpr int kScriptHeight = 360;
 
