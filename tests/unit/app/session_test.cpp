@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -823,6 +824,54 @@ TEST_CASE("Fluidité : l'image qui rattrape un à-coup ne pousse pas le compteur
   }
   CHECK(stats.shown_fps > 0.0);
   CHECK(stats.shown_fps <= 61.0);
+}
+
+TEST_CASE("Fluidité : quelles que soient les images, jamais plus que la fréquence de l'écran",
+          "[app][session]") {
+  // 165 Hz, dix minutes de présentations tirées au hasard : images neuves ou tenues, mode Rapide ou non,
+  // écarts planifiés, trous de pts (à-coups, coupes, seeks en avant), présentations sautées.
+  constexpr std::int64_t kPeriod = 6'061;
+  std::mt19937 random(20261210);
+  FrameStats stats;
+  std::int64_t now = 1'000'000;
+  std::int64_t pts = 0;
+  double highest = 0.0;
+  int windows = 0;
+  for (int k = 0; k < 100'000; ++k) {
+    now += kPeriod * std::uniform_int_distribution<std::int64_t>(1, 8)(random);
+    const bool fresh = random() % 4 != 0;
+    const double before = stats.shown_fps;
+    stats.presented(100, now, fresh, kPeriod);
+    if (stats.shown_fps != before) ++windows;
+    highest = std::max(highest, stats.shown_fps);
+    if (!fresh) continue;
+    pts += random() % 50 == 0 ? std::uniform_int_distribution<std::int64_t>(50'000, 3'000'000)(random)
+                              : kPeriod * std::uniform_int_distribution<std::int64_t>(1, 8)(random);
+    const bool on_purpose = random() % 3 == 0;
+    const std::int64_t gap =
+        random() % 2 == 0 ? kPeriod * std::uniform_int_distribution<std::int64_t>(1, 8)(random) : 0;
+    stats.paced(pts, 0, kPeriod, on_purpose, gap);
+  }
+  CHECK(windows > 300);
+  CHECK(highest <= 1e6 / static_cast<double>(kPeriod) + 1.0);
+}
+
+TEST_CASE("Fluidité : 165 Hz tenus, en mouvement comme sur un dessin tenu, se lisent 165", "[app][session]") {
+  constexpr std::int64_t kPeriod = 6'061;
+  const auto read = [](int every, bool on_purpose) {
+    FrameStats stats;
+    for (int k = 0; k <= 3 * 165; k += every) {
+      const std::int64_t at = std::int64_t{k} * kPeriod;
+      stats.presented(100, 1'000'000 + at, true, kPeriod);
+      stats.paced(at, 0, kPeriod, on_purpose && k > 0, k > 0 ? every * kPeriod : 0);
+    }
+    return stats.shown_fps;
+  };
+  CHECK(read(1, false) > 160.0);  // une image interpolée par vsync
+  CHECK(read(1, false) <= 166.0);
+  CHECK(read(7, true) > 160.0);  // un dessin tenu planifié sur sept vsyncs
+  CHECK(read(7, true) <= 166.0);
+  CHECK(read(7, false) < 30.0);  // les mêmes trous, non voulus : la vraie cadence
 }
 
 // Une chaîne dont la cadence de sortie se règle pendant le test.
