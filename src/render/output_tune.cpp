@@ -1,5 +1,5 @@
 // Double en C++ de la sortie HDR du grade (output_tune.h) : PQ (ST 2084), pied adouci, courbe de
-// compression de KWin, niveau des émetteurs et réglages de la dernière passe.
+// compression de KWin et réglages de la dernière passe.
 #include "render/output_tune.h"
 
 #include <algorithm>
@@ -109,12 +109,13 @@ OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const
   OutputTune tune;
   tune.curve_peak = pile ? panel_peak : identity_curve_peak(reference);
   tune.white = std::min(compress_neutral(pile_white, reference, tune.curve_peak), panel_peak);
-  // Le curseur « Blanc des surfaces » (100 % : là où la pile le porte) : la courbe est résolue pour rendre le
-  // blanc à cette part (sous Reinhard seul, avec un gain : B10-03), tout le reste des surfaces suit la même
-  // courbe.
-  const double share = params.surface_white;
-  if (pile && share < 0.999) {
-    const SurfaceCurve curve = surface_curve_for(pile_white, share * tune.white, reference);
+  // Le curseur « Blanc des surfaces », en part du pic : la courbe est résolue pour rendre le blanc à ce
+  // niveau, tout le reste des surfaces suit la même courbe. Plus bas que la pile, sous Reinhard seul, avec un
+  // gain (B10-03) ; plus haut, la courbe se détend vers l'identité, et ce qui passe le pic s'écrête
+  // (kwin_peak).
+  const double target = params.white_level * panel_peak;
+  if (pile && target > 0.0 && std::abs(target - tune.white) > 0.5) {
+    const SurfaceCurve curve = surface_curve_for(pile_white, target, reference);
     tune.curve_peak = curve.peak;
     tune.curve_gain = curve.gain;
     tune.white = std::min(compress_neutral(pile_white, reference, tune.curve_peak) * curve.gain, panel_peak);

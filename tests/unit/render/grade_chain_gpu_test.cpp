@@ -80,14 +80,16 @@ TEST_CASE("chaîne HDR : blanc des surfaces vers 70 % du pic, gris moyen inchang
     // Ce que la dernière passe annonce est ce qu'elle rend (MaxFALL, A41-02).
     REQUIRE(gpu.grade->output());
     CHECK(gpu.grade->output()->white == Approx(white).epsilon(0.02));
-    // Le curseur « Blanc des surfaces » à 70 % : le blanc vers 70 % de celui de la pile, à l'écran aussi.
+    // Le curseur « Blanc des surfaces », en part du pic : plus bas et plus haut que la pile, à l'écran aussi.
     if (peak < 1000.0) continue;
-    GradeParams lower = params;
-    lower.surface_white = 0.7;
-    const double lowered = chain_level(gpu, sdr_code_nits(255.0), lower);
-    INFO("blanc des surfaces à 70 % : " << lowered << " nits");
-    CHECK(lowered == Approx(0.7 * white).epsilon(0.03));
-    CHECK(gpu.grade->output()->white == Approx(lowered).epsilon(0.02));
+    for (const double level : {0.5, 0.9}) {
+      GradeParams moved = params;
+      moved.white_level = level;
+      const double reached = chain_level(gpu, sdr_code_nits(255.0), moved);
+      INFO("blanc des surfaces à " << level << " du pic : " << reached << " nits");
+      CHECK(reached == Approx(level * peak).epsilon(0.03));
+      CHECK(gpu.grade->output()->white == Approx(reached).epsilon(0.02));
+    }
   }
   gpu.grade->set_kwin_match(std::nullopt);
 }
