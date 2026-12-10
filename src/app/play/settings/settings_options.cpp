@@ -10,21 +10,6 @@
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
-namespace {
-
-struct ExperimentalFlag {
-  bool PlayOptions::* option;
-  bool ExperimentalSettings::* setting;
-  bool value = true;
-};
-
-// Les essais qu'une option met à value (true : allumé, false : coupé) pour cette lecture seulement :
-// settings_to_save rend au fichier ce que le menu n'a pas changé.
-constexpr std::array kExperimentalFlags{
-    ExperimentalFlag{&PlayOptions::effect_highlights, &ExperimentalSettings::effect_glow, false},
-};
-
-}  // namespace
 
 PlaySettings settings_for(const PlaySettings& saved, const PlayOptions& options) {
   PlaySettings s = saved;
@@ -50,11 +35,8 @@ PlaySettings settings_for(const PlaySettings& saved, const PlayOptions& options)
   }
   if (options.was_given("--truehdr-peak")) s.true_hdr_peak = options.true_hdr_peak;
   if (options.smooth_drawings) s.smooth_drawings = true;
-  for (const auto& flag : kExperimentalFlags)
-    if (options.*flag.option == flag.value) s.experimental.*flag.setting = flag.value;
   if (options.was_given("--anime-contrast")) s.grade_values.anime_contrast = options.anime_contrast;
   if (options.was_given("--anime-saturation")) s.grade_values.anime_saturation = options.anime_saturation;
-  if (options.was_given("--anime-highlights")) s.grade_values.anime_highlights = options.anime_highlights;
   return s;
 }
 
@@ -80,10 +62,6 @@ PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& f
   // s'enregistre pas.
   if (options.smooth_drawings && running.smooth_drawings == started.smooth_drawings)
     out.smooth_drawings = from_file.smooth_drawings;
-  for (const auto& flag : kExperimentalFlags)
-    if (options.*flag.option == flag.value &&
-        running.experimental.*flag.setting == started.experimental.*flag.setting)
-      out.experimental.*flag.setting = from_file.experimental.*flag.setting;
   // Les peps de l'anime vivent dans grade_values : une option donnée à la main n'est pas enregistrée.
   const auto keep_grade = [&](std::string_view option, int render::GradeSettings::* member) {
     if (options.was_given(option) && running.grade_values.*member == started.grade_values.*member)
@@ -91,7 +69,6 @@ PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& f
   };
   keep_grade("--anime-contrast", &render::GradeSettings::anime_contrast);
   keep_grade("--anime-saturation", &render::GradeSettings::anime_saturation);
-  keep_grade("--anime-highlights", &render::GradeSettings::anime_highlights);
   return out;
 }
 

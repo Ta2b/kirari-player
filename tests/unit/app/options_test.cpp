@@ -114,25 +114,18 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   CHECK(parse({"épisode.mkv", "--shot-cuts"})->shot_cuts);
   CHECK(options->anime_shots);  // défaut ; --no-anime-shots le coupe seul (audit F3)
   CHECK_FALSE(parse({"épisode.mkv", "--no-anime-shots"})->anime_shots);
-  CHECK(options->effect_highlights);  // les lueurs vues dans l'image, par défaut
   CHECK(parse({"épisode.mkv", "--scene-map"}));
-  CHECK(parse({"épisode.mkv", "--effect-highlights"})->effect_highlights);
-  CHECK_FALSE(parse({"épisode.mkv", "--no-effect-highlights"})->effect_highlights);
   CHECK(parse({"épisode.mkv", "--no-scene-map"}));
   CHECK(parse({"épisode.mkv", "--nvof-roundtrip"}));
   CHECK(parse({"épisode.mkv", "--nvof-layer-guard"}));
   CHECK(parse({"épisode.mkv", "--guided-glows"}));
-  CHECK_FALSE(options->effect_mask_view);  // défaut : l'image, pas le masque
-  CHECK(parse({"épisode.mkv", "--effect-mask-view"})->effect_mask_view);
-  CHECK_FALSE(options->effect_mask_raw);
-  CHECK(parse({"épisode.mkv", "--effect-mask-raw"})->effect_mask_raw);
-  // Les essais de détection des émetteurs, éteints par défaut (docs/hdr-anime.md).
-  CHECK_FALSE(options->effect_halo);
-  CHECK_FALSE(options->effect_spark_context);
-  CHECK_FALSE(options->effect_cap);
-  CHECK(parse({"épisode.mkv", "--effect-halo"})->effect_halo);
-  CHECK(parse({"épisode.mkv", "--effect-spark-context"})->effect_spark_context);
-  CHECK(parse({"épisode.mkv", "--effect-cap"})->effect_cap);
+  // La détection des émetteurs est retirée (décembre 2026) : ses options se lisent encore, sans effet.
+  for (const char* gone : {"--effect-highlights", "--no-effect-highlights", "--effect-mask-view",
+                           "--effect-mask-raw", "--effect-halo", "--effect-spark-context", "--effect-cap"}) {
+    const auto old = parse({"épisode.mkv", gone});
+    REQUIRE(old);
+    CHECK(old->retired_flags == std::vector<std::string>{gone});
+  }
   CHECK_FALSE(options->pause_at_us);  // défaut : pas de pause
   CHECK(parse({"épisode.mkv", "--pause-at=980.5"})->pause_at_us == 980'500'000);
   CHECK(options->present == PresentWanted::Wait);
@@ -350,13 +343,18 @@ TEST_CASE("kirari play : le peps de --hdr-anime en %, 100 par défaut, refus hor
   REQUIRE(plain);
   CHECK(plain->anime_contrast == 100);
   CHECK(plain->anime_saturation == 100);
-  CHECK(plain->anime_highlights == 100);
-  const auto peps =
-      parse({"a.mkv", "--anime-contrast=140", "--anime-saturation=125", "--anime-highlights=0"});
+  const auto peps = parse({"a.mkv", "--anime-contrast=140", "--anime-saturation=125"});
   REQUIRE(peps);
   CHECK(peps->anime_contrast == 140);
   CHECK(peps->anime_saturation == 125);
-  CHECK(peps->anime_highlights == 0);
+  // --anime-highlights est retirée avec les éclats : sa valeur est lue et oubliée.
+  for (const auto& args : {std::vector<std::string_view>{"a.mkv", "--anime-highlights=0"},
+                           std::vector<std::string_view>{"a.mkv", "--anime-highlights", "150"}}) {
+    const auto old = parse(args);
+    REQUIRE(old);
+    CHECK(old->retired_flags == std::vector<std::string>{"--anime-highlights"});
+    CHECK(old->file == "a.mkv");
+  }
   CHECK(parse({"a.mkv", "--anime-contrast=201"}).error().code == RefusalCode::FieldOutOfRange);
   CHECK(parse({"a.mkv", "--anime-saturation=fort"}).error().code == RefusalCode::FieldOutOfRange);
 }

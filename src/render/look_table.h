@@ -1,6 +1,6 @@
 // Le look en une table (GradeParams::look_table) : la pile entière, pied adouci et domaines compris, évaluée
 // sur le GPU aux 129³ nœuds d'une table 3D, puis lue d'une seule lecture trilinéaire par pixel au lieu de
-// traverser les vingt emplacements. Interne à render : Grade le pose à la place du hook du look.
+// traverser les dix-neuf emplacements. Interne à render : Grade le pose à la place du hook du look.
 //
 // La table est construite par une passe de calcul au premier rendu qui la demande, et refaite au rendu qui
 // suit un changement d'intensité, de LUT ou de domaine, sans relire de hook. Le passage du look lui-même

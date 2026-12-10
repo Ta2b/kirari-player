@@ -18,8 +18,8 @@ namespace kirari::render {
 inline constexpr int kLutMinSize = 17;
 inline constexpr int kLutMaxSize = 65;
 // LUT enchaînées au plus : la pile du look HDR anime à ses curseurs au maximum (1 base, 6 + 8 de contraste,
-// 3 d'éclats, 1 « skin fix ») en demande 19.
-inline constexpr std::size_t kLookSlots = 20;
+// 3 d'éclats, 1 « skin fix ») en demande 19, le minimum.
+inline constexpr std::size_t kLookSlots = 19;
 inline constexpr std::size_t kLutMaxBytes = 16U * 1024U * 1024U;  // un .cube de 65³ pèse ~5 Mo
 
 struct CubeLut {
