@@ -35,6 +35,9 @@ namespace kirari::media {
 inline constexpr std::int64_t kDimWindowUs = 500'000;
 inline constexpr std::int64_t kDimLeadUs = 150'000;
 inline constexpr std::int64_t kDimReleaseUs = 500'000;
+// Deux séquences à moins de deux secondes l'une de l'autre n'en font qu'une : l'image ne remonte pas entre
+// deux rafales d'une même scène.
+inline constexpr std::int64_t kDimJoinUs = 2'000'000;
 // La règle la plus lente à conclure, la séquence longue (kFlashLongWindowUs), plus la rampe d'avant et une
 // marge : ce que la pré-analyse garde en mémoire, quelques centaines de cases par image.
 inline constexpr std::int64_t kDimDelayUs = kFlashLongWindowUs + kDimLeadUs + 150'000;
@@ -104,6 +107,10 @@ class FlashDimmer {
   std::deque<Frame> frames_;
   std::vector<Span> spans_;
   std::vector<FlashDim> out_;
+  // Le plafond de la séquence en cours (cd/m², rouge) : il ne fait que baisser jusqu'à sa fin, pour que
+  // l'image ne remonte pas au milieu des flashs ; aucun hors séquence.
+  std::optional<double> ceiling_;
+  std::optional<double> red_ceiling_;
 };
 
 }  // namespace kirari::media
