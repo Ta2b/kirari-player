@@ -44,6 +44,7 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   s.stats.frames = true;
   s.stats.memory = true;
   s.grade_values.shadows = 0.55;
+  s.grade_values.anime_gamut = 60;
   s.oled_black = OledBlack::On;
   s.accent = AccentColor::Sakura;
   s.final_scaler = FinalScaler::EwaLanczosSharp;

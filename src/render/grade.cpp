@@ -153,6 +153,7 @@ constexpr std::array kBlackParams = {
     ParamBinding{"black_lo", &GradeParams::black_lo},   ParamBinding{"black_hi", &GradeParams::black_hi},
     ParamBinding{"sdr_gamma", &GradeParams::sdr_gamma}, ParamBinding{"sdr_tm", &GradeParams::sdr_tm},
     ParamBinding{"tm_white", &GradeParams::tm_white},   ParamBinding{"tm_top", &GradeParams::tm_top},
+    ParamBinding{"an_gamut", &GradeParams::an_gamut},
 };
 
 pl_var_data* find_param(const pl_hook& hook, std::string_view name) {
