@@ -79,7 +79,6 @@ TEST_CASE("sortie HDR : le curseur Blanc des surfaces baisse le blanc, 100 % gar
       // La courbe ne descend pas sous Reinhard seul : sur un écran peu lumineux, le plus bas reste au-dessus.
       if (peak >= 1000.0) CHECK(lower.white == Approx(share * full.white).epsilon(0.02));
       CHECK(lower.white >= 0.98 * share * full.white);
-      CHECK(lower.top == Approx(peak));  // les éclats montent toujours au pic
       before = lower.white;
     }
   }
@@ -87,35 +86,6 @@ TEST_CASE("sortie HDR : le curseur Blanc des surfaces baisse le blanc, 100 % gar
   GradeParams bare = gpu_test::player_params(1000.0);
   bare.surface_white = 0.5;
   CHECK(output_tune(bare, {}, 203.0, 1000.0).curve_peak == Approx(identity_curve_peak(203.0)));
-}
-
-TEST_CASE("Blanc des surfaces Auto : deux fois le blanc SDR du système, à l'écran", "[render][tune]") {
-  const gpu_test::Pile stack;
-  // Sous KDE, la référence est le blanc SDR du bureau (nits affichés) ; sous Windows, 203 et un multiple.
-  for (const auto& [reference, over] :
-       {std::pair{203.0, 2.0}, std::pair{300.0, 2.0}, std::pair{203.0, 2.4}}) {
-    GradeParams p = gpu_test::player_params(1000.0);
-    p.surface_over_reference = over;
-    const OutputTune tune = output_tune(p, stack.luts, reference, 1000.0);
-    CAPTURE(reference, over, tune.white);
-    CHECK(tune.white == Approx(over * reference).epsilon(0.02));
-    CHECK(tune.top == Approx(1000.0));
-  }
-  // Au-dessus du blanc de la pile, la pile seule (100 %) ; jamais sous 30 %.
-  GradeParams high = gpu_test::player_params(400.0);
-  const double full = output_tune(high, stack.luts, 300.0, 400.0).white;
-  high.surface_over_reference = 2.0;
-  CHECK(output_tune(high, stack.luts, 300.0, 400.0).white == Approx(full));
-  // Un multiple trop bas tient au plancher kSurfaceShareMin : la même sortie qu'une part de 30 % à la main
-  // (S1-10).
-  GradeParams low = gpu_test::player_params(1000.0);
-  low.surface_over_reference = 0.1;
-  GradeParams manual = gpu_test::player_params(1000.0);
-  manual.surface_over_reference = 0.0;
-  manual.surface_white = kSurfaceShareMin;
-  const double floor_white = output_tune(manual, stack.luts, 203.0, 1000.0).white;
-  CHECK(floor_white < output_tune(gpu_test::player_params(1000.0), stack.luts, 203.0, 1000.0).white);
-  CHECK(output_tune(low, stack.luts, 203.0, 1000.0).white == Approx(floor_white));
 }
 
 // B10-03 : sous Reinhard seul, la courbe ne descendait plus ; tous les crans du curseur rendaient le même
@@ -135,66 +105,10 @@ TEST_CASE("Blanc des surfaces : chaque cran baisse le blanc, aussi sous KDE (bla
         CHECK(tune.white < before - 1.0);  // un cran qui ne change rien est une promesse non tenue
         CHECK(tune.white == Approx(share * full).epsilon(0.02));
         CHECK(tune.curve_gain <= 1.0);
-        CHECK(tune.full_peak == Approx(peak));  // les éclats partent toujours de la courbe à 100 %
         before = tune.white;
       }
     }
   }
-}
-
-// B41-01 : « Blanc des surfaces » sous 100 % baissait aussi les émetteurs (699 nits au lieu de 889 sur un
-// écran de 1 000 nits à 70 %), contre la promesse de l'infobulle. Un émetteur franc garde son niveau.
-TEST_CASE("Blanc des surfaces : un émetteur garde son niveau, sans marche à la porte des émetteurs",
-          "[render][tune]") {
-  const gpu_test::Pile stack;
-  constexpr double kSpecGain = 1.444;  // un blanc à Éclats 100 %
-  for (const double peak : {400.0, 1000.0}) {
-    GradeParams p = gpu_test::player_params(peak);
-    const OutputTune full = output_tune(p, stack.luts, 203.0, peak);
-    const double surface_full = full.white;
-    const double emitter_full = emitter_over_surface(surface_full, surface_full, kSpecGain, full.top);
-    for (const double share : {0.9, 0.7, 0.5}) {
-      p.surface_white = share;
-      const OutputTune lower = output_tune(p, stack.luts, 203.0, peak);
-      // La surface sous la courbe baissée, et sous la courbe à 100 % (full_peak, celle de full).
-      CHECK(lower.full_peak == Approx(full.curve_peak));
-      const double m = lower.white;
-      const double m_full = surface_full;
-      const double emitter = emitter_over_surface(m, m_full, kSpecGain, lower.top);
-      CAPTURE(peak, share, m, m_full, emitter, emitter_full);
-      CHECK(m < surface_full);
-      CHECK(emitter >= 0.97 * emitter_full);
-      // Sans montée, l'émetteur suit les surfaces ; une montée infime ne fait pas de marche.
-      CHECK(emitter_over_surface(m, m_full, 1.0, lower.top) == Approx(m));
-      CHECK(emitter_over_surface(m, m_full, 1.0001, lower.top) == Approx(m).epsilon(0.01));
-    }
-  }
-}
-
-TEST_CASE("éclats après la pile : le gain entier sous le genou, une épaule douce sous le pic de l'écran",
-          "[render][tune]") {
-  for (const double top : {400.0, 1000.0}) {
-    // Sous le genou (65 % du pic), le gain passe entier ; un gain de 1 ou moins ne touche à rien.
-    CHECK(emitter_level(100.0, 2.0, top) == Approx(200.0));
-    CHECK(emitter_level(300.0, 0.9, top) == Approx(270.0));
-    // Au-dessus, l'épaule monte toujours et reste sous le pic.
-    double before = 0.0;
-    for (double gain = 1.0; gain <= 64.0; gain *= 1.25) {
-      const double out = emitter_level(0.6 * top, gain, top);
-      CHECK(out >= before);
-      CHECK(out <= top);
-      before = out;
-    }
-    // Une surface déjà au pic ou au-delà reste où elle est.
-    CHECK(emitter_level(top, 3.0, top) == Approx(top));
-    CHECK(emitter_level(1.2 * top, 3.0, top) == Approx(1.2 * top));
-  }
-  // Le plafond suit l'écran : le même émetteur monte plus haut sur une dalle plus lumineuse.
-  CHECK(emitter_level(300.0, 3.0, 1000.0) > emitter_level(300.0, 3.0, 400.0));
-  // La sortie réglée pour un écran porte son pic comme plafond.
-  const gpu_test::Pile stack;
-  GradeParams params = gpu_test::player_params(800.0);
-  CHECK(output_tune(params, stack.luts, 203.0, 800.0).top == Approx(800.0));
 }
 
 TEST_CASE("pied des noirs : vrai noir sous RVB 4, nuits gardées, courbe croissante (pile livrée)",

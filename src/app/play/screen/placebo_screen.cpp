@@ -131,11 +131,6 @@ void PlaceboScreen::snapshot_next(std::filesystem::path path, int count) {
   impl_->snapshot_index = 0;
 }
 
-// Prise à la présentation suivante (ready_grade, select_grade).
-void PlaceboScreen::set_effect_view(const EffectView& view) {
-  impl_->effects = view;
-}
-
 void PlaceboScreen::release_ui(ImGuiPlatformIO& platform) {
   if (impl_->ui) impl_->ui->release_textures(platform);
 }
@@ -562,10 +557,6 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   s.hdr_output = target.color.transfer == PL_COLOR_TRC_PQ;
   s.target_color = target.color;
   s.ready_grade(request.frame);
-  if (request.frame != nullptr && request.frame->pts_us != kNoPts && s.grade) {
-    s.video_rate.observe(request.frame->pts_us, request.frame->epoch);
-    s.grade->set_video_fps(s.video_rate.fps());
-  }
 
   const RingFrame* frame = request.frame;
   s.take_frame_marks(frame);

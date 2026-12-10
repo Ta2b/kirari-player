@@ -91,7 +91,6 @@ TEST_CASE("look : une LUT d'HDR (PQ BT.2020) lit les codes PQ, l'identité ne bo
   GradeParams neutral;
   neutral.peak = kPeak;
   neutral.shadows = 0.0;
-  neutral.spec_gain = 1.0;
   const std::vector<Rgb> base = graded_codes(gpu, source, neutral);
   const CubeLut lut = identity_lut(33);
   REQUIRE(gpu.grade->set_looks({&lut, nullptr, nullptr}));

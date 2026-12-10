@@ -97,8 +97,6 @@ struct StatsSettings {
 // des épisodes.
 inline render::GradeSettings default_grade_values() {
   render::GradeSettings g;
-  g.highlights_rtx = 1.0;
-  g.area_rtx = 0.10;
   g.shadows = 0.50;  // le maximum des noirs profonds dynamiques
   return g;
 }
@@ -211,22 +209,16 @@ struct PlaySettings : ChainSettings {
   // looks et looks_mix d'un ancien play.toml sont ignorées.
   int look_contrast = 0;
   int look_highlight = 0;
-  // Le blanc des surfaces en HDR, en % de celui que la pile porte (100 : vers 70 % du pic de l'écran, 690
-  // nits sur 1 000), ou 0 : Auto, le défaut, un diaphragme au-dessus du blanc SDR que le système dit (2 × ce
-  // blanc : 406 nits au blanc de référence de BT.2408, à l'écran sous KDE, le curseur de Windows ailleurs).
-  // Les surfaces suivent ainsi le bureau, et restent un diaphragme sous les éclats sur un écran de 1 000
-  // nits. À 100 %, les surfaces n'étaient qu'à 0,3 diaphragme des éclats, et les grands aplats clairs
-  // passaient sous le limiteur de luminance moyenne des OLED. Le haut de la pile baisse d'autant, corne et
-  // halo compris : ce sont des blancs de la pile, pas des émetteurs repérés. Clé surface_level de play.toml ;
-  // l'ancienne clé surface_white (60 % par défaut, avant Auto) est ignorée.
-  int surface_white = 0;
+  // Le blanc des surfaces en HDR, en % de celui que la pile porte. 100, le défaut : les quasi-blancs vers
+  // 70 % du pic de l'écran (690 nits sur 1 000), une courbe globale vive dont le dernier tiers du pic reste à
+  // de futures lumières détectées (docs/hdr-anime.md).
+  // À surveiller : le limiteur de luminance moyenne des OLED sur les grands aplats clairs. Clé surface_level
+  // de play.toml ; 0, l'ancien cran Auto (deux fois le blanc SDR du système), se relit comme 100 ; l'ancienne
+  // clé surface_white est ignorée.
+  int surface_white = 100;
   // Limiteur de flashs (P3.51) : une suite de flashs rapides (UIT-R BT.1702) plafonne le grade HDR vers
   // 250 nits pendant une seconde. Coupé, les flashs gardent toute leur lumière.
   bool flash_guard = true;
-  // Peau des visages (docs/hdr-anime.md) : la pré-analyse cherche les visages (cascade lbpcascade_animeface)
-  // et le grade resserre sa plage de peau sur leurs teintes, pour rendre leur lumière aux lampes chaudes.
-  // Éteinte par défaut, à juger à l'œil ; prise à la vidéo suivante (l'analyse des plans recommence).
-  bool face_skin = false;
   // Vrai noir OLED (dernière passe du grade) : selon l'écran détecté (display_edid.h), forcé ou
   // coupé ; le pied finit `oled_black_steps` pas de code au-dessus du noir de la source.
   OledBlack oled_black = OledBlack::Auto;
@@ -249,10 +241,11 @@ inline PlaySettings with_chain(PlaySettings s, const ChainSettings& chain) {
   return s;
 }
 
-// Le curseur « Blanc des surfaces », en % (PlaySettings::surface_white) ; 0 hors de cette plage : Auto.
+// Le curseur « Blanc des surfaces », en % (PlaySettings::surface_white) ; 0, l'ancien Auto, vaut 100.
 inline constexpr core::Range<int> kSurfaceWhite{30, 100};
-// Auto : les surfaces à ce multiple du blanc SDR du système.
-inline constexpr double kSurfaceOverSystemWhite = 2.0;
+inline int surface_percent(int surface_white) {
+  return surface_white == 0 ? kSurfaceWhite.hi : surface_white;
+}
 
 // La longueur d'un chemin de dossier (captures) que le menu et play.toml acceptent (A22-09).
 inline constexpr std::size_t kMaxFolderBytes = 4096;

@@ -9,7 +9,7 @@
 //     celui-ci dépasse 1, passe par la LUT, puis est remultipliée. La teinte du look s'applique, l'éclat reste ;
 //   - l'entrée de la LUT est encodée par le gamma `look_gamma` (2,4 : BT.1886) ;
 //   - jusqu'à vingt LUT s'enchaînent dans cet ordre (comme les nœuds de Resolve), chacune lue telle quelle et
-//     mélangée à son entrée par sa propre intensité (look_mix, look_mix2 ... look_mix20 ; 0 : la LUT est sautée) ;
+//     mélangée à son entrée par sa propre intensité (look_mix, look_mix2 ... look_mix19 ; 0 : la LUT est sautée) ;
 //     toutes à 0 : passe sautée (look_on), image identique octet pour octet. Une seule LUT d'HDR (look_pq) met
 //     toute la chaîne en codes PQ. Le lecteur lit pourtant toujours la pile dans une table de 129 points
 //     (look_table, pour le temps ; entre deux points, elle interpole la pile au lieu de la parcourir, audit

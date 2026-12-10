@@ -20,9 +20,7 @@ import sys
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 REGISTRY = "src/app/play/player/trial_options.h"
 SETTINGS = "src/chain/plan/chain_settings.h"
-NOT_TRIALS = {
-    "effect_glow",  # « Enhance local glows » : un réglage du menu Couleur, pas un essai
-}
+NOT_TRIALS: set[str] = set()  # aucun aujourd'hui (« Enhance local glows » est retiré)
 BENCH_ENV = re.compile(r'getenv\("(KIRARI_AB_\w+)"\)')
 ENTRY = re.compile(r'\{"([^"]+)",\s*Trial::(\w+),\s*"([^"]*)",\s*"([^"]*)"\}')
 

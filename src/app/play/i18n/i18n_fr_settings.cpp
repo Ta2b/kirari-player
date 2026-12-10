@@ -320,16 +320,7 @@ constexpr std::array kSettingsPages{
           "SPAN est rechargé (préparé la première fois pour cette taille)"},
     Entry{"SPAN switches to {} (prepared the first time for this size)",
           "SPAN passe en {} (préparé la première fois pour cette taille)"},
-    Entry{"Highlights", "Éclats"},
     Entry{"Limit rapid flashes", "Limiter les flashs rapides"},
-    Entry{"Skin from faces (test)", "Peau des visages (essai)"},
-    Entry{"Enhance local glows", "Renforcer les lueurs locales"},
-    Entry{"Lets glows that stand out from their surroundings (magic, lamps, screens) shine above the "
-          "surfaces instead of being held at their level. Applies to playback and export. Speed: "
-          "negligible cost. Recommended: on.",
-          "Laisse les lueurs qui se détachent de leur entourage (magie, lampes, écrans) briller "
-          "au-dessus des surfaces au lieu d'être tenues à leur niveau. S'applique à la lecture et à "
-          "l'export. Vitesse : coût négligeable. Recommandé : activé."},
     Entry{"the kernels are checked", "les noyaux sont vérifiés"},
     Entry{"the kernels serve without their check", "les noyaux servent sans vérification"},
     Entry{"Check the kernels", "Vérifier les noyaux"},

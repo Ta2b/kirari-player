@@ -75,7 +75,6 @@ struct FrameExportSetup {
   std::optional<render::GradeParams> grade;
   bool grade_pq = false;
   std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> looks{};
-  double video_fps = 24.0;  // la cadence exportée : les lissages du grade gardent leur durée en secondes
   // Le grain AV1 laissé de côté au décodage (RingFrame::grain), remis comme à l'écran avant Anime4K et le
   // grade, au réglage Grain : 0 à 100 % (docs/grain-av1.md).
   int grain_percent = 100;

@@ -52,7 +52,6 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   s.oled_care = false;
   s.steady_cadence = true;
   s.flash_guard = false;
-  s.face_skin = true;
   s.surface_white = 80;
   s.motion_engine = MotionEngine::DistilDrba;
   s.rife_model = "rife_v4.22_lite.onnx";
@@ -660,25 +659,19 @@ TEST_CASE("play.toml : le look en une table et le grade avant le warp, sans clé
   CHECK(written.find("grade_before_warp") == std::string::npos);
 }
 
-TEST_CASE("play.toml : la peau des visages, éteinte par défaut et dans un fichier d'avant, s'allume",
-          "[app][settings]") {
-  CHECK_FALSE(kirari::app::play::PlaySettings{}.face_skin);
-  const auto old = kirari::app::play::parse_settings("[hdr]\nlimit_rapid_flashes = true\n");
-  REQUIRE(old.has_value());
-  CHECK_FALSE(old->face_skin);
-  const auto on = kirari::app::play::parse_settings("[hdr]\nskin_from_faces = true\n");
-  REQUIRE(on.has_value());
-  CHECK(on->face_skin);
-}
-
-TEST_CASE("play.toml : blanc des surfaces en Auto, anciennes clés ignorées, borné", "[app][settings]") {
-  CHECK(kirari::app::play::PlaySettings{}.surface_white == 0);  // Auto
-  // Les clés surface_white d'avant surface_level ne sont plus lues (le 60 % d'avant Auto y était écrit) :
-  // Auto s'applique.
+TEST_CASE("play.toml : blanc des surfaces à 100 %, l'ancien Auto relu comme 100, borné", "[app][settings]") {
+  // Décembre 2026 : le cran Auto (deux fois le blanc SDR du système) est retiré ; les quasi-blancs vont vers
+  // 70 % du pic. Un fichier qui garde l'ancien Auto (0) se relit, et vaut 100 %.
+  CHECK(kirari::app::play::PlaySettings{}.surface_white == 100);
+  const auto old_auto = kirari::app::play::parse_settings("version = 2\n[hdr]\nsurface_level = 0\n");
+  REQUIRE(old_auto.has_value());
+  CHECK(kirari::app::play::surface_percent(old_auto->surface_white) == 100);
+  CHECK(kirari::app::play::validate(*old_auto).has_value());
+  // Les clés surface_white d'avant surface_level ne sont plus lues : le défaut s'applique.
   for (const char* before : {"[grade]\nsurface_white = 70\n", "version = 2\n[hdr]\nsurface_white = 60\n"}) {
     const auto read = kirari::app::play::parse_settings(before);
     REQUIRE(read.has_value());
-    CHECK(read->surface_white == 0);
+    CHECK(read->surface_white == 100);
   }
   const auto lower = kirari::app::play::parse_settings("[hdr]\nsurface_level = 40\n");
   REQUIRE(lower.has_value());

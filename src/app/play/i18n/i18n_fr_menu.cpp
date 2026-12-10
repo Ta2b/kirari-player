@@ -70,7 +70,6 @@ constexpr std::array kMenuTexts{
     Entry{"the graphics card changes", "la carte graphique change"},
     Entry{"Vulkan engines are built again with the new precision",
           "les moteurs Vulkan se reconstruisent avec la nouvelle précision"},
-    Entry{"the video is analysed again for faces", "la vidéo est de nouveau analysée pour les visages"},
     Entry{"experimental settings change", "les réglages expérimentaux changent"},
     Entry{" ; the player restarts on this video, at the same spot",
           " ; le lecteur se relance sur cette vidéo, au même endroit"},
@@ -141,8 +140,6 @@ constexpr std::array kMenuTexts{
     Entry{"Color intensity. Recommended: 100 %.", "L'intensité des couleurs. Recommandé : 100 %."},
     Entry{"Gap between dark and bright areas. Recommended: 100 %.",
           "L'écart entre les zones sombres et claires. Recommandé : 100 %."},
-    Entry{"Brightness of lights and glints. Recommended: 100 %.",
-          "La luminosité des lumières et des reflets. Recommandé : 100 %."},
     Entry{"Makes dark scenes deeper and richer, less so in episodes that are dark throughout. Lower it if "
           "shadows lose detail. Recommended: 0.50.",
           "Rend les scènes sombres plus profondes et plus riches, moins dans les épisodes sombres de bout en "
@@ -179,22 +176,17 @@ constexpr std::array kMenuTexts{
           "La luminosité des lumières les plus vives, en nits du contenu : KDE les montre plus lumineuses (× "
           "sa luminosité SDR / 203). Auto la lit sur l'écran ; à régler à la main si les éclats paraissent "
           "écrêtés ou ternes. Recommandé : auto."},
-    Entry{"How bright walls and skin are. Auto puts them one stop above the system's SDR white, so they "
-          "follow the desktop. Lower makes the picture calmer and lets lights stand out more; they still "
-          "reach the peak. Recommended: auto.",
-          "La luminosité des murs et de la peau. Auto les place un diaphragme au-dessus du blanc SDR du "
-          "système : elles suivent le bureau. Plus bas, l'image est plus calme et les lumières ressortent "
-          "davantage ; elles atteignent toujours le pic. Recommandé : auto."},
+    Entry{"How bright whites and skin are. 100 % puts near-whites around 70 % of the display peak, vivid, "
+          "leaving the top for lights. Lower makes the picture calmer, and spares OLED panels that dim large "
+          "bright areas. Recommended: 100 %.",
+          "La luminosité des blancs et de la peau. À 100 %, les quasi-blancs vont vers 70 % du pic de "
+          "l'écran, vifs, le haut restant aux lumières. Plus bas, l'image est plus calme et ménage les OLED "
+          "qui baissent les grandes zones claires. Recommandé : 100 %."},
+    Entry{"Calm", "Calme"},
     Entry{"Dims bursts of more than three flashes a second for one second, for photosensitive viewers. "
           "Recommended: on.",
           "Atténue pendant une seconde les rafales de plus de trois flashs par seconde, pour les personnes "
           "photosensibles. Recommandé : activé."},
-    Entry{"Grade", "Étalonnage"},
-    Entry{"Warm lamps in scenes with faces light up again, instead of being toned down like skin. A trial: "
-          "some faces can be missed. Quality impact: minor gain, not yet judged. Recommended: off.",
-          "Les lampes chaudes des scènes avec des visages se rallument, au lieu d'être adoucies comme de la "
-          "peau. Un essai : certains visages peuvent être manqués. Impact sur la qualité : gain mineur, pas "
-          "encore jugé. Recommandé : désactivé."},
     Entry{"Defaults##hdr", "Par défaut##hdr"},
     Entry{"The card that plays the video. Recommended: Automatic.",
           "La carte qui lit la vidéo. Recommandé : Automatique."},

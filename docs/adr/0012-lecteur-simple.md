@@ -12,7 +12,7 @@ avec sa calibration, grade HDR anime), neuf profils et un profil de démarrage, 
 arbre de douze pages en cinq catégories. Chaque chemin devait être tenu, testé et expliqué.
 
 ## Décision
-- **Un seul grade HDR** : le grade HDR anime guidé par plan (`src/render/shaders/anime-hdr-anime/`). RTX HDR
+- **Un seul grade HDR** : le grade HDR anime (`src/render/shaders/anime-hdr-anime.hook`). RTX HDR
   (0001), l'émulation TrueHDR et le HDR adaptatif sont retirés (PR #530).
 - **Pas de profils** (PR #531) : `play.toml` garde la dernière chaîne jouée ; `user.toml` ne fournit plus que
   les raccourcis `[keys]` (`src/app/play/session/user_keys.h`). Les anciennes clés `profile_N` sont ignorées. Ctrl+0

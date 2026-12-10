@@ -199,13 +199,6 @@ std::expected<void, Refusal> PlaceboScreen::set_looks(
 
 void PlaceboScreen::Impl::select_grade(const pl_color_space& target) {
   std::optional<render::GradeParams> params = grade_for(grade_choice, target);
-  if (params) {
-    params->fx_view = effects.raw ? 2.0 : (effects.mask ? 1.0 : 0.0);
-    params->fx_glow = effects.glow ? 1.0 : 0.0;
-    params->fx_halo = effects.halo ? 1.0 : 0.0;
-    params->fx_spark_ctx = effects.spark_context ? 1.0 : 0.0;
-    params->fx_cap = effects.cap ? 1.0 : 0.0;
-  }
   const std::optional<bool> before = grade_loaded_pq;
   grade_loaded_pq.reset();
   if (grade && params) {
@@ -404,7 +397,6 @@ std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<
   render::GradeParams params = s.grade->params();
   params.black_lo = 0.0;  // le vrai noir se cale sur ce qui sort sans lui
   params.black_hi = 0.0;
-  params.fx_view = 0.0;  // la vue du masque n'est pas l'image que le vrai noir mesure
   // P3.61 : la rampe passe aussi par la pile de LUT, que le vrai noir suit à l'écran ; mesurée sans elle, ses
   // seuils écraseraient une seconde fois les huit premières marches. Les mêmes LUT, aux mêmes intensités.
   // Partagées avec l'écran et comparées par identité (C41-05) : ni copie ni comparaison de 8 Mo à chaque

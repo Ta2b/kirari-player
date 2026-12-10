@@ -65,54 +65,6 @@ class Hdr(unittest.TestCase):
                     hdr.read_ppm16(path)
 
 
-class GlowDirectional(unittest.TestCase):
-    def test_couronne_coloree_et_aplat(self):
-        probe = load("probe_glow", "grade/emitters/probe_glow.py")
-        y, x = np.indices((256, 256), dtype=np.float32)
-        d = np.hypot(x - 128, y - 128)
-        ring = np.exp(-np.maximum(d - 5, 0) ** 2 / (2 * 32 ** 2))[..., None]
-        core = np.exp(-np.maximum(d - 3, 0) ** 2 / (2 * 12 ** 2))[..., None]
-        halo = np.array([0.23, 0.12, 0.22]) + ring * [0.76, 0.48, 0.68]
-        halo += core * (0.98 - halo)
-
-        edge = np.maximum(np.abs(x - 128) - 30, np.abs(y - 128) - 26)
-        plain = np.array([0.26, 0.14, 0.24]) + np.exp(-np.maximum(edge, 0) / 40)[..., None] * [0.42, 0.10, 0.33]
-        plain[edge <= 0] = 0.98
-        self.assertGreater(np.count_nonzero(probe.directional_map(halo, 16).scores), 0)
-        self.assertEqual(np.count_nonzero(probe.directional_map(plain, 16).scores), 0)
-        np.testing.assert_array_equal(probe.directional_map(halo, 16, radial_profile=True).scores,
-                                      probe.directional_map(halo, 16).scores)
-
-    def test_profil_du_plateau_colore_au_bord(self):
-        probe = load("probe_glow", "grade/emitters/probe_glow.py")
-        y, x = np.indices((256, 640), dtype=np.float32)
-        distance = 184 + 0.32 * y - x
-        green = np.where(distance < 0, 0.985, 0.25 + 0.73 * np.exp(-(np.maximum(distance, 0) / 25)**1.25))
-        window = np.clip((170 - y) / 90, 0, 1) * np.clip((x - 14) / 70, 0, 1) * np.clip((604 - x) / 100, 0, 1)
-        plateau = np.stack((np.full_like(x, 0.98), green, np.full_like(x, 0.975)), axis=-1)
-        rgb = plateau * window[..., None] + [0.12, 0.08, 0.12] * (1 - window[..., None])
-        self.assertTrue(probe.directional_map(rgb, 16).scores.any())
-        self.assertFalse(probe.directional_map(rgb, 16, radial_profile=True).scores.any())
-
-    def test_confirmation_depuis_la_meme_teinte_et_sans_trainee(self):
-        probe = load("probe_glow", "grade/emitters/probe_glow.py")
-
-        def make(row, col, pq=0.5, hue=(1.0, 0.0)):
-            score = np.zeros((4, 4))
-            score[row, col] = 0.6
-            color = np.zeros((4, 4, 2))
-            color[row, col] = hue
-            return probe.GlowMap(np.full((4, 4), pq), score, color, np.empty(0), np.empty(0))
-
-        previous = make(1, 1)
-        moved = make(1, 2)
-        self.assertFalse(probe.confirm_directional(moved, None)[0].any())
-        np.testing.assert_array_equal(probe.confirm_directional(moved, previous)[0], moved.scores)
-        self.assertFalse(probe.confirm_directional(make(1, 2, hue=(0.0, 1.0)), previous)[0].any())
-        self.assertFalse(probe.confirm_directional(make(1, 2, pq=0.6), previous)[0].any())
-        self.assertFalse(probe.confirm_directional(make(3, 3), previous)[0].any())
-
-
 class Banding(unittest.TestCase):
     def gradient(self, nits, steps=40, plateau=20, height=4):
         """Des plateaux d'un code 10 bits de pas, autour du niveau `nits`."""
@@ -399,21 +351,6 @@ class PruneCaches(unittest.TestCase):
             {"id": 6, "ref": "refs/heads/main", "key": "deps-player-gcc-13", "createdAt": "2026-11-01"},
         ]
         self.assertEqual(sorted(c["id"] for c in q.stale(caches)), [1, 3])
-
-
-class EclatsBanc(unittest.TestCase):
-    """Le banc des éclats (tools/bench/eclats_banc.py) : mesures et étiquettes, sans lecteur."""
-
-    def test_essais_du_script(self):
-        banc = load("eclats_banc", "bench/eclats_banc.py")
-        self.assertEqual(banc.self_test(), 0)
-
-    def test_exemple_d_etiquettes_lisible(self):
-        banc = load("eclats_banc", "bench/eclats_banc.py")
-        images, suites = banc.read_labels(TOOLS / "bench" / "eclats.exemple.toml")
-        self.assertEqual(len(images), 2)
-        self.assertEqual({r["classe"] for i in images for r in i["rects"]}, {"surface", "lumiere"})
-        self.assertEqual(len(suites), 1)
 
 
 if __name__ == "__main__":

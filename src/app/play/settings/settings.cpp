@@ -87,9 +87,9 @@ bool is_noise(std::string_view token) {
   return false;
 }
 
-// Le blanc des surfaces à vérifier : Auto (0) est hors de la plage du curseur, mais valable.
+// Le blanc des surfaces à vérifier : l'ancien Auto (0) est hors de la plage du curseur, mais valable.
 int surface_checked(const PlaySettings& s) {
-  return s.surface_white == 0 ? kSurfaceWhite.lo : s.surface_white;
+  return surface_percent(s.surface_white);
 }
 
 }  // namespace
@@ -371,8 +371,7 @@ std::expected<void, Refusal> check_color_settings(const PlaySettings& s) {
     if (auto in = check(field, value, range); !in) return std::unexpected(in.error());
   }
   for (const auto& [field, value] : {std::pair{"colors.contrast", s.grade_values.anime_contrast},
-                                     std::pair{"colors.saturation", s.grade_values.anime_saturation},
-                                     std::pair{"colors.highlights", s.grade_values.anime_highlights}}) {
+                                     std::pair{"colors.saturation", s.grade_values.anime_saturation}}) {
     if (auto in = check(field, value, render::grade_limits::kAnimePercent); !in)
       return std::unexpected(in.error());
   }
@@ -702,8 +701,6 @@ Change settle(const PlaySettings& running, const PlaySettings& wanted, std::vect
     reopen.emplace_back(
         i18n::tr("temporal stabilization changes size (prepared the first time for this size)"));
   }
-  if (running.face_skin != wanted.face_skin)
-    reopen.emplace_back(i18n::tr("the video is analysed again for faces"));
   if (running.kernel_check != wanted.kernel_check)
     reopen.emplace_back(wanted.kernel_check ? i18n::tr("the kernels are checked")
                                             : i18n::tr("the kernels serve without their check"));

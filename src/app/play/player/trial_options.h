@@ -50,19 +50,13 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--no-probe-nvdec",         Trial::Secours, "2026-12-31", "docs/interpolation.md"},
     {"--no-shot-cuts",           Trial::Secours, "2026-12-31", "docs/interpolation.md"},
     {"--no-anime-shots",         Trial::Secours, "2026-12-31", "docs/hdr-anime.md"},
-    {"--no-effect-highlights",   Trial::Secours, "2026-12-31", "docs/hdr-anime.md"},
     {"--no-hdr-metadata",        Trial::Secours, "2026-12-31", "docs/hdr-anime.md"},
-    {"--effect-halo",            Trial::Essai,   "2027-02-15", "docs/hdr-anime.md"},
-    {"--effect-spark-context",   Trial::Essai,   "2027-02-15", "docs/hdr-anime.md"},
-    {"--effect-cap",             Trial::Essai,   "2027-02-15", "docs/hdr-anime.md"},
     // Les outils de mesure et de diagnostic.
     {"--hdr-metadata",           Trial::Outil,   "",           "docs/hdr-anime.md"},
     {"--present",                Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
     {"--no-vrr",                 Trial::Outil,   "",           "docs/interpolation.md"},
     {"--one-lane",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
     {"--profile-dispatches",     Trial::Outil,   "",           "docs/moteurs.md"},
-    {"--effect-mask-view",       Trial::Outil,   "",           "docs/hdr-anime.md"},
-    {"--effect-mask-raw",        Trial::Outil,   "",           "docs/hdr-anime.md"},
     {"--smooth-drawings",        Trial::Outil,   "",           "docs/interpolation.md"},
     {"--pause-at",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
     {"--vk-no-matrix",           Trial::Outil,   "",           "docs/moteurs.md"},
@@ -74,8 +68,7 @@ inline constexpr TrialOption kTrialOptions[]{
 };
 
 // Les cases « (test) » du menu, gardées dans play.toml ([experimental]). Une option de ligne de commande peut
-// en poser une pour une lecture. « Enhance local glows » (effect_glow) est un
-// réglage, pas un essai : il n'est pas ici.
+// en poser une pour une lecture.
 inline constexpr TrialOption kTrialSettings[]{
     {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/bancs.md"},
 };

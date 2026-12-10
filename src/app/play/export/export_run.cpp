@@ -202,8 +202,6 @@ ExportGraded graded_export(const Player& p, const ExportJob& job, const ColorInf
     log_channel("app")->warn("export : grade refusé, image de la chaîne telle quelle");
     return ExportGraded{};
   }
-  // L'export reprend le réglage des lueurs du lecteur. La carte des effets est propre à la lecture.
-  out.params->fx_glow = s.experimental.effect_glow ? 1.0 : 0.0;
   if (out.look == ExportGrade::Hdr10)
     out.looks = load_looks(s, paths::luts(p.paths)).luts;  // le SDR la coupe
   return out;
@@ -222,7 +220,7 @@ PipelineConfig export_pipeline(const Player& p, const ChainEngines& c, bool sink
 }
 
 FrameExportSetup frame_setup(exporter::ExportWriter& writer, ExportSize size, const ExportDepth& depth,
-                             const ExportGraded& graded, media::Rational rate, int grain) {
+                             const ExportGraded& graded, int grain) {
   return FrameExportSetup{.width = size.width,
                           .height = size.height,
                           .layout = writer.layout(),
@@ -232,7 +230,6 @@ FrameExportSetup frame_setup(exporter::ExportWriter& writer, ExportSize size, co
                           .grade = graded.params,
                           .grade_pq = graded.look == ExportGrade::Hdr10,
                           .looks = graded.looks,
-                          .video_fps = static_cast<double>(rate.num) / static_cast<double>(rate.den),
                           .grain_percent = grain};
 }
 
@@ -352,8 +349,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   auto sink = try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth,
                               graded, av1_grain_to_restore(video, settings.grain));
   if (!sink) {
-    auto opened =
-        FrameExport::open(p.screen, frame_setup(**writer, size, depth, graded, rate, settings.grain));
+    auto opened = FrameExport::open(p.screen, frame_setup(**writer, size, depth, graded, settings.grain));
     if (!opened) return stopped(opened.error());
     frames = std::move(*opened);
   }

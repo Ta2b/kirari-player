@@ -239,17 +239,6 @@ void yield_tick(InteractionYield& interaction, Chain& chain, bool menu_open, std
   chain.live.set_yield(yield);
 }
 
-// La carte des émetteurs du grade : sa vue, la lueur vue dans l'image et les essais de détection
-// (docs/hdr-anime.md).
-PlaceboScreen::EffectView effect_view(const PlayOptions& options, bool glow) {
-  return {.mask = options.effect_mask_view,
-          .raw = options.effect_mask_raw,
-          .glow = glow,
-          .halo = options.effect_halo,
-          .spark_context = options.effect_spark_context,
-          .cap = options.effect_cap};
-}
-
 }  // namespace
 
 // Le démontage qui suit se compte en secondes (jointure des fils, attente du GPU, moteurs) :
@@ -268,8 +257,7 @@ void mask_before_teardown(Player& p, bool closing, bool reopening) {
 // l'écran le demandent.
 UpscaleSetup graded(UpscaleSetup setup, const ChainEngines& c, Player& p) {
   if (!setup.slots.empty()) {
-    setup.grader = p.screen.source_grader(c.backend_name == "cuda", fps_of(p.video.frame_rate),
-                                          setup.slots.front().generation);
+    setup.grader = p.screen.source_grader(c.backend_name == "cuda", setup.slots.front().generation);
   }
   return setup;
 }
@@ -323,7 +311,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   log->info("{}", describe_hdr(p.screen.window()));
   const std::optional<double> peak_seen = content_peak_nits(p.screen.window());
   const int auto_peak = auto_peak_nits(peak_seen);
-  const double white = system_white(p.screen.window());
   // Le HDR suit le système (system_hdr) : sortie HDR10 si l'écran en reçoit assez, sinon SDR gradée, la
   // swapchain en SDR comme avec --sdr.
   settings.hdr_native = hdr_wanted(settings.hdr_mode, p.options.sdr, peak_seen);
@@ -331,7 +318,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     log->info("sortie SDR (réglage {}, HDR du système absent, coupé ou sous {} nits) : image SDR gradée",
               name(settings.hdr_mode), kMinHdrPeakNits);
   p.screen.set_sdr_output(!settings.hdr_native);
-  p.screen.set_effect_view(effect_view(options, settings.experimental.effect_glow));
   // La couleur de la source telle que le flux l'étiquette : l'écran en convertit gamut, courbe, HDR10, HLG.
   const std::optional<ColorInfo> source_color = media::track_color(video);
   const ColorInfo source = source_color.value_or(ColorInfo{});
@@ -426,7 +412,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   session_config.vsync_index = true;
   session_config.header = {label_text};
   session_config.tracks = (*pipeline)->describe();
-  prepare_screen(p, settings, grade_of(settings, auto_peak, {}, {}, source_hdr, white));
+  prepare_screen(p, settings, grade_of(settings, auto_peak, {}, {}, source_hdr));
   session_config.output = output_text(out, settings, source_hdr);
   session_config.display_period_us = display_period_us(out.window());
   const std::int64_t bench_period_us = session_config.display_period_us;
@@ -459,7 +445,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
               .running = settings,
               .opened = c.opened,
               .auto_peak = auto_peak,
-              .system_white = white,
               .kept = p.kept,
               .file = p.options.file,
               .display = p.display,
