@@ -4,6 +4,7 @@
 // près ; au-delà, chaque réglage de la variante contre l'interpréteur, à la tolérance du float16 (la porte de
 // l'autotuner et celle de bout en bout jugent sur la carte).
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -161,7 +162,9 @@ TEST_CASE("Réseau : vidage du fp16 empaqueté contre l'interpréteur sur l'appa
           std::vector<vk::net::KernelChoice> choices = defaults;
           choices[node] = option;
           INFO("mid " << mid << ", FLUSH " << flush << ", " << describe_choice(node, option));
-          check_graph(rig, graph, inputs, kFp16, choices);
+          // Sous ASan et lavapipe, un réglage direct_f16p à 64 canaux dépasse les 10 s par défaut (CI
+          // complète du 10 décembre 2026, VK_TIMEOUT) : c'est la lenteur du logiciel, pas un blocage.
+          check_graph(rig, graph, inputs, kFp16, choices, std::chrono::minutes(2));
         }
       }
     }

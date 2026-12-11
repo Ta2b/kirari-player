@@ -82,10 +82,11 @@ inline constexpr Tolerance kFp16{.rtol = 8e-3F, .atol = 4e-3F};
 void require_close(const kirari::lower::Value& got, const kirari::lower::Value& want, Tolerance tolerance,
                    const std::string& what);
 
-// Exécute et compare chaque sortie à l'interpréteur.
+// Exécute et compare chaque sortie à l'interpréteur. timeout : comme run_on_device.
 void check_graph(NetRig& rig, const kirari::lower::Graph& graph,
                  std::span<const kirari::lower::NamedValue> inputs, Tolerance tolerance,
-                 std::span<const net::KernelChoice> choices = {});
+                 std::span<const net::KernelChoice> choices = {},
+                 std::chrono::nanoseconds timeout = std::chrono::seconds(10));
 
 // Valeurs déterministes de la forme donnée, dans [lo, hi[, arrondies en float16 si type F16.
 // Empreinte FNV-1a des bits d'une sortie : les bancs l'écrivent, pour comparer deux versions d'un shader au

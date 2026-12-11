@@ -152,9 +152,9 @@ void require_close(const kirari::lower::Value& got, const kirari::lower::Value& 
 
 void check_graph(NetRig& rig, const kirari::lower::Graph& graph,
                  std::span<const kirari::lower::NamedValue> inputs, Tolerance tolerance,
-                 std::span<const net::KernelChoice> choices) {
+                 std::span<const net::KernelChoice> choices, std::chrono::nanoseconds timeout) {
   const std::vector<kirari::lower::Value> want = run_reference(graph, inputs);
-  const std::vector<kirari::lower::Value> got = run_on_device(rig, graph, inputs, choices);
+  const std::vector<kirari::lower::Value> got = run_on_device(rig, graph, inputs, choices, timeout);
   REQUIRE(got.size() == want.size());
   for (std::size_t k = 0; k < got.size(); ++k) {
     require_close(got[k], want[k], tolerance, graph.tensors[graph.outputs[k]].name);

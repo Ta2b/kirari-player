@@ -101,7 +101,7 @@ bool FlashGuard::dangerous(Kind& kind, std::int64_t pts_us, std::int64_t& from) 
                        .first_turn_us = kind.turns.empty() ? pts_us : kind.turns.front()});
   while (!kind.busy.empty() && kind.busy.front().pts_us <= pts_us - kFlashLongWindowUs) kind.busy.pop_front();
   // Deux transitions font un flash : plus de trois flashs, au moins sept transitions dans la seconde.
-  if (in_second > 2 * kFlashesPerSecond) {
+  if (in_second > std::ptrdiff_t{2} * kFlashesPerSecond) {
     from = kind.turns.front();
     return true;
   }
