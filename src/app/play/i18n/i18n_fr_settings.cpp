@@ -321,6 +321,7 @@ constexpr std::array kSettingsPages{
     Entry{"SPAN switches to {} (prepared the first time for this size)",
           "SPAN passe en {} (préparé la première fois pour cette taille)"},
     Entry{"Limit rapid flashes", "Limiter les flashs rapides"},
+    Entry{"Bright lights", "Lumières vives"},
     Entry{"the kernels are checked", "les noyaux sont vérifiés"},
     Entry{"the kernels serve without their check", "les noyaux servent sans vérification"},
     Entry{"Check the kernels", "Vérifier les noyaux"},

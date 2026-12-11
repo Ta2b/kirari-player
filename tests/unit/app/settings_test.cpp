@@ -644,6 +644,20 @@ TEST_CASE("play.toml : le limiteur de flashs, activé par défaut et dans un fic
   CHECK_FALSE(off->flash_guard);
 }
 
+TEST_CASE("play.toml : les éclats des lumières, activés par défaut, se coupent dans [hdr]",
+          "[app][settings]") {
+  CHECK(kirari::app::play::PlaySettings{}.grade_values.emitters);
+  const auto old = kirari::app::play::parse_settings("[colors]\nlut_contrast = 20\n");
+  REQUIRE(old.has_value());
+  CHECK(old->grade_values.emitters);
+  const auto off = kirari::app::play::parse_settings("[hdr]\nemitters = false\n");
+  REQUIRE(off.has_value());
+  CHECK_FALSE(off->grade_values.emitters);
+  const auto back = kirari::app::play::parse_settings(kirari::app::play::format_settings(*off));
+  REQUIRE(back.has_value());
+  CHECK_FALSE(back->grade_values.emitters);
+}
+
 TEST_CASE("play.toml : le look en une table et le grade avant le warp, sans clé, un ancien fichier relu",
           "[app][settings]") {
   // Toujours pris depuis novembre 2026 : les clés d'avant (look_table de la rc.12, look_one_table,

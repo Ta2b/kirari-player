@@ -1,10 +1,10 @@
 //!HOOK OUTPUT
 //!BIND HOOKED
 //!SAVE AJG_EMIT_Q
-//!WIDTH HOOKED.w 4 /
-//!HEIGHT HOOKED.h 4 /
+//!WIDTH HOOKED.w 1920 > 480 * 1 HOOKED.w 1920 > - HOOKED.w 4 / * +
+//!HEIGHT HOOKED.h 1080 > 270 * 1 HOOKED.h 1080 > - HOOKED.h 4 / * +
 //!COMPONENTS 4
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, traits source au 1/4
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, traits source au 1/4 (480 x 270 au plus)
 
 // Pyramide gaussienne multi-echelle + champ de masque lisse au 1/4 (sans grille 8x8 ni memoire temporelle).
 // Calcule sur le signal SDR BT.709 propre avant la pile de LUT :
@@ -76,7 +76,7 @@ vec4 emq_sample(vec2 pos, float white) {
 vec4 hook() {
     if (emit_on < 0.5) return vec4(0.0);
     float white = adapt > 0.5 ? sdr_white : paper;
-    vec2 o = HOOKED_pt;
+    vec2 o = HOOKED_pt * max(HOOKED_size / vec2(1920.0, 1080.0), vec2(1.0));  // meme champ qu'en 1080p
     vec4 s0 = emq_sample(HOOKED_pos + vec2(-o.x, -o.y), white), s1 = emq_sample(HOOKED_pos + vec2(o.x, -o.y), white);
     vec4 s2 = emq_sample(HOOKED_pos + vec2(-o.x,  o.y), white), s3 = emq_sample(HOOKED_pos + vec2(o.x,  o.y), white);
     vec4 avg = (s0 + s1 + s2 + s3) * 0.25;

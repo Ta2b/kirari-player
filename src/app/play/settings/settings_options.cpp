@@ -69,6 +69,9 @@ PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& f
     if (options.was_given(option) && running.grade_values.*member == started.grade_values.*member)
       out.grade_values.*member = from_file.grade_values.*member;
   };
+  // --no-emitters coupe les éclats pour cette lecture seulement : le réglage du menu reste celui du fichier.
+  if (options.no_emitters && running.grade_values.emitters == started.grade_values.emitters)
+    out.grade_values.emitters = from_file.grade_values.emitters;
   keep_grade("--anime-contrast", &render::GradeSettings::anime_contrast);
   keep_grade("--anime-saturation", &render::GradeSettings::anime_saturation);
   return out;

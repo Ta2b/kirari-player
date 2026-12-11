@@ -217,11 +217,18 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
         {.body = i18n::tr("Dims the whole picture during flashing that could trigger seizures "
                           "(more than three flashes a second, red flashes, long flashing sequences), "
                           "from just before it starts. Recommended: on.")});
+    panel::cell();
+    panel::check(
+        i18n::tr("Bright lights"), d.grade_values.emitters, defaults.grade_values.emitters,
+        {.body = i18n::tr("Makes lights, sparks and magic shine above the picture's white, up to the "
+                          "display peak, without brightening skin, skies or white clothes. Recommended: on."),
+         .unavailable = source_hdr});
     panel::end_grid();
     if (ImGui::Button(i18n::tr("Defaults##hdr"))) {
       d.true_hdr_peak = defaults.true_hdr_peak;
       d.white_level = defaults.white_level;
       d.flash_guard = defaults.flash_guard;
+      d.grade_values.emitters = defaults.grade_values.emitters;
     }
   }
   panel::end_group();  // l'encadré se ferme dans la zone grisée

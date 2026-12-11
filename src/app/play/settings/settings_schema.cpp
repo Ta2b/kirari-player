@@ -331,6 +331,7 @@ std::vector<Entry> make_schema() {
       value("hdr", "peak", A::Live, field(&C::true_hdr_peak)),
       value("hdr", "white_level", A::Live, field(&P::white_level)),
       value("hdr", "limit_rapid_flashes", A::Live, field(&P::flash_guard)),
+      value("hdr", "emitters", A::Live, field(&P::grade_values, &G::emitters)),
       // Audio
       value("audio", "device", A::Reload, field(&P::audio_device)),
       value("audio", "night", A::Reload, field(&P::audio_night)),

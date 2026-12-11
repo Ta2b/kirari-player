@@ -75,7 +75,8 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
   4. ✓ les éclats et lumières : détecteur multi-échelle refait de zéro sur pyramide gaussienne lisse sans grille
      8 × 8 ni mémoire temporelle (`anime-hdr-anime.hook` + montée à teinte gardée dans `anime-hdr-black.hook`,
      `hdr-anime.md`), +0,028 ms en 4K (RTX 4070 Ti), tests GPU (`tests/unit/render/emitters_gpu_test.cpp`), validé
-     visuellement sur 31 extraits ; options `--debug` (`--emitters-mask`, `--no-emitters`) sans réglage UI ;
+     visuellement sur 31 extraits ; réglage « Lumières vives » dans Vidéo > Image, `--no-emitters` et
+     `--debug --emitters-mask` en ligne de commande ;
   5. l'export (grain AV1, `grain-av1.md`) : le puits CUDA laisse au rendu une source AV1 grainée (#1361) ; coût
      du grain mesuré (`grain-av1.md`) ;
   6. une relecture finale de tout : revue de tout le dépôt, tests complets (ci.yml entière), code,

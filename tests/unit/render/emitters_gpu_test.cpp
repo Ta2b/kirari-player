@@ -202,6 +202,88 @@ TEST_CASE("émetteurs HDR : une vraie lueur monte vers le pic et reste invariant
   gpu.grade->set_kwin_match(std::nullopt);
 }
 
+// Rend une image W x H (orbe lumineux de rayon `scale` fois celui du 1080p) et rend les nits de luminance au
+// centre.
+static double orb_core_nits(Gpu& gpu, int w, int h, double scale, const GradeParams& params) {
+  const auto size_w = static_cast<std::size_t>(w);
+  std::vector<std::uint16_t> src(size_w * static_cast<std::size_t>(h) * 4);
+  const double cx = w / 2.0;
+  const double cy = h / 2.0;
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      const double r2 = ((x - cx) * (x - cx) + (y - cy) * (y - cy)) / (scale * scale);
+      const double core = std::exp(-r2 / (2.0 * 14.0 * 14.0));
+      const double halo = std::exp(-r2 / (2.0 * 36.0 * 36.0));
+      const auto px = sdr709_to_pq16(std::clamp(0.08 + (0.92 * core) + (0.10 * halo), 0.0, 1.0),
+                                     std::clamp(0.10 + (0.90 * core) + (0.82 * halo), 0.0, 1.0),
+                                     std::clamp(0.12 + (0.88 * core) + (0.70 * halo), 0.0, 1.0));
+      std::ranges::copy(
+          px, src.begin() + static_cast<long>(
+                                ((static_cast<std::size_t>(y) * size_w) + static_cast<std::size_t>(x)) * 4));
+    }
+  }
+  const pl_gpu g = gpu.vk->gpu;
+  pl_tex_params tp{};
+  tp.w = w;
+  tp.h = h;
+  tp.format = pl_find_named_fmt(g, "rgba16");
+  tp.sampleable = true;
+  tp.host_writable = true;
+  tp.initial_data = src.data();
+  pl_tex in = pl_tex_create(g, &tp);
+  tp.initial_data = nullptr;
+  tp.sampleable = false;
+  tp.host_writable = false;
+  tp.renderable = true;
+  tp.host_readable = true;
+  pl_tex out = pl_tex_create(g, &tp);
+  REQUIRE(in != nullptr);
+  REQUIRE(out != nullptr);
+  gpu.grade->set_params(params);
+  pl_render_params render = pl_render_default_params;
+  render.dither_params = nullptr;
+  const auto hooks = gpu.grade->hooks();
+  render.hooks = hooks.data();
+  render.num_hooks = static_cast<int>(hooks.size());
+  pl_frame image = frame_of(in, false);
+  pl_frame target = frame_of(out, false);
+  image.crop = {0, 0, static_cast<float>(w), static_cast<float>(h)};
+  target.crop = image.crop;
+  REQUIRE(pl_render_image(gpu.renderer, &image, &target, &render));
+  CHECK(pl_renderer_get_errors(gpu.renderer).errors == PL_RENDER_ERR_NONE);
+  std::vector<std::uint16_t> pixels(src.size());
+  pl_tex_transfer_params download{};
+  download.tex = out;
+  download.ptr = pixels.data();
+  REQUIRE(pl_tex_download(g, &download));
+  pl_tex_destroy(g, &in);
+  pl_tex_destroy(g, &out);
+  const std::size_t at = ((static_cast<std::size_t>(h / 2) * size_w) + static_cast<std::size_t>(w / 2)) * 4;
+  return luma_nits({pq_to_nits(pixels[at] / 65535.0), pq_to_nits(pixels[at + 1] / 65535.0),
+                    pq_to_nits(pixels[at + 2] / 65535.0)});
+}
+
+TEST_CASE("émetteurs HDR : la même scène monte pareil en 1080p, 1440p et 4K",
+          "[render][gpu][chain][emitters]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  const Pile stack;
+  set_player_output(gpu, stack, 1000.0);
+  GradeParams on = player_params(1000.0);
+  on.white_level = 0.40;
+  on.an_gamut = 1.0;
+  on.emit_strength = 1.0;
+  const double hd = orb_core_nits(gpu, 1920, 1080, 1.0, on);
+  const double qhd = orb_core_nits(gpu, 2560, 1440, 4.0 / 3.0, on);
+  const double uhd = orb_core_nits(gpu, 3840, 2160, 2.0, on);
+  INFO("1080p " << hd << " nits, 1440p " << qhd << " nits, 4K " << uhd << " nits");
+  CHECK(hd > 700.0);
+  CHECK(qhd == Approx(hd).epsilon(0.04));
+  CHECK(uhd == Approx(hd).epsilon(0.04));
+  gpu.grade->set_kwin_match(std::nullopt);
+}
+
 TEST_CASE("mesure : coût GPU 4K du détecteur d'émetteurs", "[.mesure][gpu][emitters]") {
   Gpu gpu;
   require_device(gpu);

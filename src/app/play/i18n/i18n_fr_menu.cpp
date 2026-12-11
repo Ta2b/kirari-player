@@ -191,6 +191,11 @@ constexpr std::array kMenuTexts{
         "Atténue toute l'image pendant les flashs qui pourraient déclencher une crise (plus de trois flashs "
         "par seconde, flashs rouges, longues séquences), dès juste avant qu'ils commencent. Recommandé : "
         "activé."},
+    Entry{"Makes lights, sparks and magic shine above the picture's white, up to the display peak, without "
+          "brightening skin, skies or white clothes. Recommended: on.",
+          "Fait briller les lumières, les étincelles et la magie au-dessus du blanc de l'image, jusqu'au pic "
+          "de "
+          "l'écran, sans éclaircir la peau, les ciels ni les vêtements blancs. Recommandé : activé."},
     Entry{"Defaults##hdr", "Par défaut##hdr"},
     Entry{"The card that plays the video. Recommended: Automatic.",
           "La carte qui lit la vidéo. Recommandé : Automatique."},

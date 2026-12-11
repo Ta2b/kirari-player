@@ -12,7 +12,8 @@ L'ancienne détection (carte par blocs, étincelles, lueurs, mémoire, essais `-
 (`anime-hdr-anime.hook`), sans grille 8 × 8 ni mémoire temporelle, évaluée sur le signal SDR BT.709 propre avant
 la pile de LUT :
 
-- **Pyramide au 1/4 → 1/32** (`AJG_EMIT_Q` au 1/4, puis flous séparables `FINE` au 1/4, `MED` au 1/8, `WIDE` au
+- **Pyramide au 1/4 → 1/32, indépendante de la définition** (`AJG_EMIT_Q` au 1/4 de l'image, plafonnée à 480 × 270 :
+  au-delà du 1080p, les prises de la source s'écartent d'autant, si bien que 1080p, 1440p et 4K voient le même champ ; puis flous séparables `FINE` au 1/4, `MED` au 1/8, `WIDE` au
   1/16 et `FAR` au 1/32) portant quatre canaux : niveau `maxRGB`, luminance BT.709, germe de cœur incandescent
   (`min(R,G,B) ≥ 0,64` avec `maxRGB ≥ 0,92`, complété par les néons purs et les cœurs feu/faisceaux orange-jaune
   très saturés) et couronne chromatique franche (incluant l'aura magique indigo/bleu-violet, hors tons peau
@@ -54,14 +55,17 @@ mesuré par image (+0,028 ms en 4K).
 
 ### Coût, limites et diagnostic
 
-- **Coût mesuré (RTX 4070 Ti, 4K, `kirari_render_tests "[.mesure][emitters]"`)** : 0,554 ms sans détecteur →
-  0,582 ms avec détecteur et table 3D (**+0,028 ms**, budget < 0,3 ms).
+- **Coût mesuré (RTX 4070 Ti, 4K, `kirari_render_tests "[.mesure][emitters]"`)** : environ 0,55 ms avec table 3D ;
+  le détecteur y ajoute moins de 0,03 ms (budget < 0,3 ms ; pyramide plafonnée à 480 × 270).
 - **Sortie HDR10 uniquement** : en sortie SDR ou sous `--no-hdr-metadata` (sans `kwin_match`), `emit_on` vaut 0 et
   toutes les passes de la pyramide rendent aussitôt `vec4(0)`.
 - **Limites connues** : les sources blanches achromatiques en plein jour lumineux sont volontairement traitées avec
   prudence (pour éviter tout faux positif sur les nuages, la neige et les vêtements blancs).
-- **Options (`--debug`, aucun réglage dans le menu Vidéo > Image)** : `--emitters-mask` (carte thermique du masque,
-  lecture et export HDR10) et `--no-emitters` (coupe les éclats pour comparaison A/B).
+- **Réglage** : Vidéo > Image > Luminosité > « Lumières vives » (activé par défaut, grisé sur une source déjà HDR
+  ou en sortie SDR), enregistré dans `play.toml` sous `[hdr]` (`emitters = true`), appliqué en direct.
+- **Options (`--debug`)** : `--no-emitters` coupe les éclats pour cette lecture seulement (le réglage enregistré
+  n'est pas écrasé), `--emitters-mask` affiche la carte thermique du masque (lecture et export HDR10, outil de
+  diagnostic : aucun réglage dans le menu).
 - **Vérification** : `tests/unit/render/emitters_gpu_test.cpp` (276 assertions GPU) et validation visuelle sur
   31 extraits d'anime variés.
 

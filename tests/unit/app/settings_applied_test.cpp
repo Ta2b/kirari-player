@@ -224,6 +224,7 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"grade", [](PlaySettings& s) { s.grade = !s.grade; }},
       {"look_contrast", [](PlaySettings& s) { s.look_contrast = 20; }},
       {"flash_guard", [](PlaySettings& s) { s.flash_guard = !s.flash_guard; }},
+      {"emitters", [](PlaySettings& s) { s.grade_values.emitters = !s.grade_values.emitters; }},
       {"white_level", [](PlaySettings& s) { s.white_level = 85; }},
       {"hdr_mode", [](PlaySettings& s) { s.hdr_mode = HdrMode::Off; }},
       {"stats.fps", [](PlaySettings& s) { s.stats.fps = !s.stats.fps; }},
@@ -337,6 +338,24 @@ TEST_CASE("Réglages : « Lisser les dessins tenus » rouvre la lecture, l'optio
   // Sans l'option, le choix du fichier reste.
   from_file.smooth_drawings = true;
   CHECK(settings_to_save(started, from_file, started, PlayOptions{}).smooth_drawings);
+}
+
+TEST_CASE("--no-emitters coupe les éclats pour la lecture, sans écraser le réglage du fichier",
+          "[app][settings]") {
+  const PlaySettings from_file;  // les éclats sont activés par défaut
+  PlayOptions options;
+  options.no_emitters = true;
+  const PlaySettings started = settings_for(from_file, options);
+  CHECK_FALSE(started.grade_values.emitters);
+  CHECK(settings_to_save(started, from_file, started, options).grade_values.emitters);
+  // Le menu rallume les éclats pendant la lecture : ce choix s'enregistre.
+  PlaySettings running = started;
+  running.grade_values.emitters = true;
+  CHECK(settings_to_save(running, from_file, started, options).grade_values.emitters);
+  // Sans l'option, le réglage du menu s'enregistre tel quel.
+  PlaySettings off = from_file;
+  off.grade_values.emitters = false;
+  CHECK_FALSE(settings_to_save(off, from_file, off, PlayOptions{}).grade_values.emitters);
 }
 
 TEST_CASE("Écriture refusée : save_settings le dit au lieu de se taire", "[app][settings]") {
