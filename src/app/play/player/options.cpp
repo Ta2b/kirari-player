@@ -173,6 +173,8 @@ constexpr Flag kFlags[]{
     {"--no-skip-held", &PlayOptions::skip_held, false},
     {"--no-kernel-check", &PlayOptions::kernel_check, false},
     {"--span-tiles-check", &PlayOptions::span_tiles_check, true},
+    {"--no-emitters", &PlayOptions::no_emitters, true},
+    {"--emitters-mask", &PlayOptions::emitters_mask, true},
     {"--smooth-drawings", &PlayOptions::smooth_drawings, true},
 };
 

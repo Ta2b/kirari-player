@@ -5,10 +5,65 @@ pixel par pixel, et n'invente aucun détail (choix de Tatoub, décembre 2026) : 
 toute l'image et d'une image à l'autre. Shaders : `src/render/shaders/` (`anime-hdr-anime.hook`, puis la pile de
 LUT, puis `anime-hdr-black.hook`) ; réglages de sortie : `src/render/output_tune.h`.
 
-La détection des émetteurs (carte par blocs, étincelles, lueurs, mémoire, peau des visages) est retirée en
-décembre 2026 : elle posait des taches et des lueurs blanches au hasard (export comparé, émetteurs à 0 : image
-propre). Qu'une lumière brille plus qu'une chemise blanche reste le but ; le tiers haut de la plage lui est
-gardé, pour un détecteur refait de zéro.
+## Détecteur d'éclats et lumières
+
+L'ancienne détection (carte par blocs, étincelles, lueurs, mémoire, essais `--effect-*`) a été retirée en décembre
+2026 (elle posait des taches blanches), puis refaite de zéro sur une pyramide gaussienne lisse multi-échelle
+(`anime-hdr-anime.hook`), sans grille 8 × 8 ni mémoire temporelle, évaluée sur le signal SDR BT.709 propre avant
+la pile de LUT :
+
+- **Pyramide au 1/4 → 1/32** (`AJG_EMIT_Q` au 1/4, puis flous séparables `FINE` au 1/4, `MED` au 1/8, `WIDE` au
+  1/16 et `FAR` au 1/32) portant quatre canaux : niveau `maxRGB`, luminance BT.709, germe de cœur incandescent
+  (`min(R,G,B) ≥ 0,64` avec `maxRGB ≥ 0,92`, complété par les néons purs et les cœurs feu/faisceaux orange-jaune
+  très saturés) et couronne chromatique franche (incluant l'aura magique indigo/bleu-violet, hors tons peau
+  pêche/rose, ciel bleu diurne et nuages azur).
+- **Trois voies de confiance au 1/4** (`AJG_EMIT_M0`, puis lissage gaussien séparable `AJG_EMIT_MASK`) :
+  1. *voie chromatique* : cœur dans une couronne locale (`FINE`/`MED`/`WIDE`), comblement du centre des gros
+     faisceaux et explosions par encadrement continu sur deux rayons dans `WIDE` (sans jamais sauter une zone
+     sombre ni lire la moyenne globale `FAR`), halo coloré semé par un cœur proche et panaches de feu ; les plans
+     diurnes clairs, ciels de coucher de soleil vastes et grands flashs plein écran sont filtrés ;
+  2. *voie blanche achromatique* : lumières blanches compactes très certaines (lasers blancs, orbes, phares en
+     plan sombre, `FINE.g ≥ 0,97`, pic local contre `WIDE.g`), sans faux positif sur les fentes de ciel nuageux ;
+  3. *voie nocturne colorée* : petites lumières colorées sans cœur blanc en scène sombre (`WIDE` et `FAR` sombres,
+     haute luminance réelle, sans faux positif sur les vêtements ou visages rouges diffus).
+- **Raffinement pleine définition et montée HDR** : la passe principale de `anime-hdr-anime.hook` module
+  `AJG_EMIT_MASK` par la clarté du pixel (arrêt net sur les traits d'encre et les peaux voisines) et ajoute un
+  complément d'aura fine froide (vert/cyan/magenta) autour d'un cœur fin. Le masque continu (0 à 1) voyage dans le
+  canal alpha — préservé tel quel par `anime-hdr-look.hook` et par la table 3D `LookTable` — jusqu'à
+  `anime-hdr-black.hook`, qui relève les émetteurs à teinte gardée dans la marge entre `kwin_surface` (400 nits
+  par défaut) et le pic de l'écran (`kwin_peak`), avec une épaule douce au-dessus de 88 % du pic, puis remet
+  `px.a = 1`.
+
+### Place dans la chaîne vidéo
+
+Le détecteur tourne dans `Grade`, toujours **après TemporalFix** (et après SPAN quand SPAN est actif), jamais sur
+la source brute :
+
+- **Lecture HDR10 avec SPAN + RIFE ou DistilDRBA** (sans Anime4K ni grain AV1) : le « grade avant le warp »
+  (`PlaceboSourceGrader`, `src/chain/run/upscale_span.cpp`) exécute le grade complet — détecteur d'éclats et montée
+  HDR compris — **une seule fois par image source**, après TemporalFix et SPAN et avant le warp. L'interpolateur
+  warpe ensuite les images PQ BT.2020 déjà gradées (3 canaux RVB, sans transporter de 4e canal de masque dans le
+  ring, tout en préservant la crête des étincelles fines en mouvement).
+- **Lecture sans « grade avant le warp »** (GMFSS, Smooth, sans SPAN avec TemporalFix, sans interpolation, Anime4K
+  ou grain AV1 actif) **et export** (`Grade::Target::Yuv`, passe `PREOUTPUT` avant encodage YCbCr) : le grade et le
+  détecteur tournent sur chaque image présentée ou exportée, après l'interpolation.
+
+Warper séparément le masque comme 4e canal ajouterait +33 % de bande passante sur les tenseurs et risquerait un
+désalignement aux frontières d'occlusion, sans gain face au grade avant le warp (lecture principale) et au coût
+mesuré par image (+0,028 ms en 4K).
+
+### Coût, limites et diagnostic
+
+- **Coût mesuré (RTX 4070 Ti, 4K, `kirari_render_tests "[.mesure][emitters]"`)** : 0,554 ms sans détecteur →
+  0,582 ms avec détecteur et table 3D (**+0,028 ms**, budget < 0,3 ms).
+- **Sortie HDR10 uniquement** : en sortie SDR ou sous `--no-hdr-metadata` (sans `kwin_match`), `emit_on` vaut 0 et
+  toutes les passes de la pyramide rendent aussitôt `vec4(0)`.
+- **Limites connues** : les sources blanches achromatiques en plein jour lumineux sont volontairement traitées avec
+  prudence (pour éviter tout faux positif sur les nuages, la neige et les vêtements blancs).
+- **Options (`--debug`, aucun réglage dans le menu Vidéo > Image)** : `--emitters-mask` (carte thermique du masque,
+  lecture et export HDR10) et `--no-emitters` (coupe les éclats pour comparaison A/B).
+- **Vérification** : `tests/unit/render/emitters_gpu_test.cpp` (276 assertions GPU) et validation visuelle sur
+  31 extraits d'anime variés.
 
 ## Sortie HDR ou SDR
 

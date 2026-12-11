@@ -10,7 +10,7 @@ actuel. Les anciens documents (audits, rapports datés, bilans, plans de version
 | [`moteurs.md`](moteurs.md) | Vulkan, backend CUDA (noyaux natifs), verdict des noyaux, livraison du module |
 | [`interpolation.md`](interpolation.md) | Les moteurs du mouvement, les cadences, le mode Auto |
 | [`temporalfix.md`](temporalfix.md) | La stabilisation temporelle avant SPAN |
-| [`hdr-anime.md`](hdr-anime.md) | Le grade HDR anime, la sortie HDR ou SDR, le grade à l'export |
+| [`hdr-anime.md`](hdr-anime.md) | Le grade HDR anime, le détecteur d'éclats, la sortie HDR ou SDR, le grade à l'export |
 | [`luts.md`](luts.md) | Les LUT 3D du grade |
 | [`anime4k.md`](anime4k.md) | Anime4K, l'agrandissement en shaders des petites cartes |
 | [`grain-av1.md`](grain-av1.md) | Le grain AV1 retiré au décodage, remis à l'écran |

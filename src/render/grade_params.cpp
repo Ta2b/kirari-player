@@ -50,6 +50,8 @@ void apply_anime(const GradeSettings& s, GradeParams& p) {
   // Les couleurs étendues, toujours entières : le grade HDR profite du gamut de l'écran ; qui veut les
   // couleurs de la source coupe le grade.
   p.an_gamut = 1.0;
+  p.emit_strength = s.emitters ? 1.0 : 0.0;
+  p.emit_view = s.emitters_mask ? 1.0 : 0.0;
 }
 
 }  // namespace
@@ -104,6 +106,8 @@ void sdr_tonemap(GradeParams& p) {
   // nits, et la courbe vers le SDR en écrêterait le quart de la plage au blanc (audit F5).
   p.look_mixes.fill(0.0);
   p.look_pq = 0.0;
+  p.emit_strength = 0.0;
+  p.emit_view = 0.0;
   p.sdr_tm = 1.0;
   // Le vrai noir reste (A41-07) : ses seuils sont mesurés sur cette sortie, en nits de l'image PQ que la
   // dernière passe ramène au SDR (PlaceboScreen::grade_ramp).

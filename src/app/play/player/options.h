@@ -166,6 +166,8 @@ struct PlayOptions {
   // aussi entière, et l'écart des deux va au journal de fin (porte des tuiles qui bougent,
   // docs/moteurs.md). Coûte une attente hôte.
   bool span_tiles_check = false;
+  bool no_emitters = false;    // --no-emitters : coupe les éclats des émetteurs (comparaison A/B)
+  bool emitters_mask = false;  // --emitters-mask : carte thermique du masque des émetteurs
   // --smooth-drawings : un dessin tenu de deux à six sources se fond en un seul mouvement vers le suivant
   // (chantier 7.9, UpscaleSetup::smooth_drawings) ; pour cette lecture, l'option du menu
   // (PlaySettings::smooth_drawings, settings_for). RIFE mouvement seulement, éteint par défaut.

@@ -158,10 +158,14 @@ TEST_CASE("sortie SDR de l'anime : surfaces au blanc SDR, marge des éclats du p
   p.look_mixes[0] = 1.0;  // la pile d'HDR
   p.look_mixes[10] = 0.5;
   p.look_pq = 1.0;
+  p.emit_strength = 1.0;
+  p.emit_view = 1.0;
   sdr_tonemap(p);
   CHECK(p.look_mixes[0] == 0.0);
   CHECK(p.look_mixes[10] == 0.0);
   CHECK(p.look_pq == 0.0);
+  CHECK(p.emit_strength == 0.0);
+  CHECK(p.emit_view == 0.0);
   CHECK(p.sdr_tm == 1.0);
   // A41-07 : le vrai noir annoncé par le panneau s'applique aussi sur une sortie SDR.
   CHECK(p.black_lo == 0.1);

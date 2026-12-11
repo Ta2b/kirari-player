@@ -72,10 +72,10 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      retiré dans l'ordre TemporalFix, interpolation, agrandissement ; seuls les réseaux retenus se règlent ;
      l'interpolation s'essaie en ×2, pas sans plafond, et le coût par image créée se reporte à la cadence réelle
      de l'écran ;
-  4. les éclats et lumières : l'ancienne détection (carte par blocs, étincelles, lueurs, mémoire, essais
-     `--effect-*`, banc `eclats_banc.py`) est retirée en décembre 2026, elle posait des taches blanches ; le grade
-     est une courbe globale, quasi-blancs vers 70 % du pic. Reste un détecteur refait de zéro, qui fasse briller
-     les lumières dans le tiers haut gardé (`hdr-anime.md`) ;
+  4. ✓ les éclats et lumières : détecteur multi-échelle refait de zéro sur pyramide gaussienne lisse sans grille
+     8 × 8 ni mémoire temporelle (`anime-hdr-anime.hook` + montée à teinte gardée dans `anime-hdr-black.hook`,
+     `hdr-anime.md`), +0,028 ms en 4K (RTX 4070 Ti), tests GPU (`tests/unit/render/emitters_gpu_test.cpp`), validé
+     visuellement sur 31 extraits ; options `--debug` (`--emitters-mask`, `--no-emitters`) sans réglage UI ;
   5. l'export (grain AV1, `grain-av1.md`) : le puits CUDA laisse au rendu une source AV1 grainée (#1361) ; coût
      du grain mesuré (`grain-av1.md`) ;
   6. une relecture finale de tout : revue de tout le dépôt, tests complets (ci.yml entière), code,

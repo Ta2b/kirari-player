@@ -91,3 +91,10 @@
 //!MINIMUM -1.0
 //!MAXIMUM 10000.0
 -1.0
+
+//!PARAM emit_on
+//!DESC 1 = detection des emetteurs (pyramide multi-echelle, masque dans l'alpha)
+//!TYPE float
+//!MINIMUM 0.0
+//!MAXIMUM 1.0
+0.0

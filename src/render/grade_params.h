@@ -69,9 +69,11 @@ struct GradeSettings {
   // la main ne l'est pas (settings_to_save).
   int anime_contrast = 100;
   int anime_saturation = 100;
-  double black_lo = 0.0;    // nits : vrai noir OLED sous ce seuil
-  double black_hi = 0.0;    // nits : fin du pied ; <= black_lo, la passe est sautée
-  bool true_black = false;  // vrai noir : passe black_lo / black_hi (OLED, ou forcé)
+  bool emitters = true;        // détecteur d'éclats/lumières dans le tiers haut (jamais écrit dans play.toml)
+  bool emitters_mask = false;  // vue thermique du masque (--emitters-mask ; jamais écrit dans play.toml)
+  double black_lo = 0.0;       // nits : vrai noir OLED sous ce seuil
+  double black_hi = 0.0;       // nits : fin du pied ; <= black_lo, la passe est sautée
+  bool true_black = false;     // vrai noir : passe black_lo / black_hi (OLED, ou forcé)
   friend bool operator==(const GradeSettings&, const GradeSettings&) = default;
 };
 
@@ -135,6 +137,9 @@ struct GradeParams {
   double an_punch = 0.0;   // --anime-contrast : contraste en plus (0 : aucun)
   double an_chroma = 1.0;  // --anime-saturation : facteur de saturation (1 : identité)
   double an_gamut = 0.0;   // expansion de gamut anime, BT.709 vers P3 (0 : aucune ; anime-hdr-black.hook)
+  double emit_strength =
+      0.0;  // éclats des émetteurs dans la marge au-dessus des surfaces (0 : aucun, 1 : entier)
+  double emit_view = 0.0;  // 1 : carte thermique du masque des émetteurs (--emitters-mask)
   friend bool operator==(const GradeParams&, const GradeParams&) = default;
 };
 

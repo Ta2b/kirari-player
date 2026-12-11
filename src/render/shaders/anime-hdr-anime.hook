@@ -1,18 +1,362 @@
 //!HOOK OUTPUT
 //!BIND HOOKED
+//!SAVE AJG_EMIT_Q
+//!WIDTH HOOKED.w 4 /
+//!HEIGHT HOOKED.h 4 /
 //!COMPONENTS 4
-//!DESC AnimeJaNai HDR anime - releve des surfaces, noirs, contraste et saturation, point a point
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, traits source au 1/4
 
-// Le grade HDR du lecteur (methode « HDR anime ») : une seule passe, point a point. Chaque pixel ne depend que
-// de sa propre couleur et des parametres du plan ; aucun voisinage, aucune memoire d'une image a l'autre. Le
-// grade change les couleurs et les niveaux, il n'invente aucun detail (docs/hdr-anime.md).
+// Pyramide gaussienne multi-echelle + champ de masque lisse au 1/4 (sans grille 8x8 ni memoire temporelle).
+// Calcule sur le signal SDR BT.709 propre avant la pile de LUT :
+//   .r : niveau perceptuel maxRGB [0, 1]
+//   .g : luminance perceptuelle BT.709 [0, 1]
+//   .b : germe de coeur incandescent (proche de l'ecretage SDR ET haute luminance)
+//   .a : lueur chromatique franche (hors peau peche et ciel bleu pale), preuve optique d'une couronne d'emetteur
+const mat3 EMQ_2020_TO_709 = mat3( 1.6604910, -0.1245505, -0.0181508,
+                                  -0.5876411,  1.1328999, -0.1005789,
+                                  -0.0728499, -0.0083494,  1.1187297);
+
+vec3 emq_nits(vec3 e) {
+    if (sdr_tm < 0.5) {
+        vec3 p = pow(clamp(e, 0.0, 1.0), vec3(1.0 / 78.84375));
+        return 10000.0 * pow(max(p - 0.8359375, 0.0) / max(18.8515625 - 18.6875 * p, 1e-6),
+                             vec3(6.27739463));
+    }
+    const mat3 to2020 = mat3(0.6274040, 0.0690970, 0.0163916,
+                             0.3292820, 0.9195400, 0.0880132,
+                             0.0433136, 0.0113612, 0.8955950);
+    return clamp(to2020 * (pow(clamp(e, 0.0, 1.0), vec3(sdr_gamma)) * sdr_white), 0.0, 10000.0);
+}
+
+vec4 emq_sample(vec2 pos, float white) {
+    vec3 lin = clamp(EMQ_2020_TO_709 * (emq_nits(HOOKED_tex(pos).rgb) / white), 0.0, 1.0);
+    vec3 g = pow(lin, vec3(1.0 / 2.2));
+    float hi = max(g.r, max(g.g, g.b));
+    float lo = min(g.r, min(g.g, g.b));
+    float d = hi - lo;
+    float sat = hi > 1e-4 ? d / hi : 0.0;
+    float ylin = dot(lin, vec3(0.2126, 0.7152, 0.0722));
+    float lum = pow(max(ylin, 0.0), 1.0 / 2.2);
+    float hue = d > 1e-4
+                    ? (hi == g.r ? mod((g.g - g.b) / d, 6.0) / 6.0
+                                 : (hi == g.g ? ((g.b - g.r) / d + 2.0) / 6.0
+                                              : ((g.r - g.g) / d + 4.0) / 6.0))
+                    : 0.0;
+    // Peau peche/beige et sable clair diffus (teinte >= 0,045 : ne mord jamais le feu rouge-saumon a 0,02).
+    float peach = smoothstep(0.042, 0.065, hue) * (1.0 - smoothstep(0.135, 0.175, hue))
+                * smoothstep(0.08, 0.16, sat) * (1.0 - smoothstep(0.40, 0.55, sat));
+    // Peau pale teintee rose (evite les faux coeurs sur visage rose sans toucher les auras violet-magenta).
+    float pink_skin = smoothstep(0.79, 0.83, hue) * (1.0 - smoothstep(0.92, 0.96, hue))
+                    * smoothstep(0.04, 0.08, sat) * (1.0 - smoothstep(0.22, 0.30, sat));
+    // Bleu ciel diurne pale (teinte azur 0,51..0,67) et nuages azur (hue >= 0,522, sat >= 0,022).
+    float sky_blue = smoothstep(0.51, 0.55, hue) * (1.0 - smoothstep(0.63, 0.67, hue))
+                   * (1.0 - smoothstep(0.48, 0.64, sat));
+    float sky_pale = smoothstep(0.522, 0.542, hue) * (1.0 - smoothstep(0.64, 0.68, hue))
+                   * smoothstep(0.022, 0.052, sat) * (1.0 - smoothstep(0.44, 0.58, sat));
+    // Coeur incandescent : les 3 canaux montent ensemble (lo >= 0,64, hi >= 0,92 -> faisceaux et feu).
+    float core_white = smoothstep(0.920, 0.970, hi) * smoothstep(0.64, 0.84, lo)
+                     * (1.0 - peach * 0.90) * (1.0 - sky_pale * 0.95) * (1.0 - pink_skin * 0.95);
+    // Neon froid/pur et feu/faisceaux orange-jaune (saturation franche > peau au feu, haute luminance).
+    float warm_band = smoothstep(0.030, 0.055, hue) * (1.0 - smoothstep(0.16, 0.22, hue));
+    float core_neon = smoothstep(0.95, 0.995, hi) * smoothstep(0.54, 0.80, lum) * smoothstep(0.45, 0.75, sat)
+                    * (1.0 - warm_band) * (1.0 - sky_blue);
+    float core_fire = warm_band * smoothstep(0.92, 0.98, hi) * smoothstep(0.56, 0.72, lum)
+                    * max(smoothstep(0.70, 0.83, sat),
+                          smoothstep(0.54, 0.68, sat) * smoothstep(0.83, 0.93, lum));
+    float core_seed = max(core_white, max(core_neon, core_fire));
+    // Vraie couronne coloree + aura magique indigo/bleu-violet (hi >= 0,27, hue 0,59..0,71).
+    float magic_blue = smoothstep(0.27, 0.43, hi) * smoothstep(0.51, 0.66, sat)
+                     * smoothstep(0.59, 0.625, hue) * (1.0 - smoothstep(0.67, 0.71, hue));
+    float vivid = smoothstep(0.64, 0.90, hi) * smoothstep(0.30, 0.58, sat)
+                * (1.0 - peach) * (1.0 - sky_blue);
+    vivid = max(vivid, magic_blue);
+    return vec4(hi, lum, core_seed, vivid);
+}
+
+vec4 hook() {
+    if (emit_on < 0.5) return vec4(0.0);
+    float white = adapt > 0.5 ? sdr_white : paper;
+    vec2 o = HOOKED_pt;
+    vec4 s0 = emq_sample(HOOKED_pos + vec2(-o.x, -o.y), white), s1 = emq_sample(HOOKED_pos + vec2(o.x, -o.y), white);
+    vec4 s2 = emq_sample(HOOKED_pos + vec2(-o.x,  o.y), white), s3 = emq_sample(HOOKED_pos + vec2(o.x,  o.y), white);
+    vec4 avg = (s0 + s1 + s2 + s3) * 0.25;
+    vec3 peak_rba = max(max(s0.rba, s1.rba), max(s2.rba, s3.rba));
+    // Moyenne pour .g (ambiance), melange moyenne/pic pour .r, .b, .a (preserve faisceaux et auras fines).
+    vec3 m_rba = mix(avg.rba, peak_rba, 0.55);
+    return vec4(m_rba.x, avg.g, m_rba.y, m_rba.z);
+}
+
+//!HOOK OUTPUT
+//!BIND AJG_EMIT_Q
+//!SAVE AJG_EMIT_FH
+//!WIDTH AJG_EMIT_Q.w
+//!HEIGHT AJG_EMIT_Q.h
+//!COMPONENTS 4
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, flou fin H
+
+vec4 hook() {
+    if (emit_on < 0.5) return vec4(0.0);
+    vec2 dx = vec2(AJG_EMIT_Q_pt.x, 0.0);
+    vec4 s = AJG_EMIT_Q_tex(AJG_EMIT_Q_pos) * 0.227027
+           + (AJG_EMIT_Q_tex(AJG_EMIT_Q_pos + dx * 1.384615) + AJG_EMIT_Q_tex(AJG_EMIT_Q_pos - dx * 1.384615)) * 0.316216
+           + (AJG_EMIT_Q_tex(AJG_EMIT_Q_pos + dx * 3.230769) + AJG_EMIT_Q_tex(AJG_EMIT_Q_pos - dx * 3.230769)) * 0.070270;
+    return s;
+}
+
+//!HOOK OUTPUT
+//!BIND AJG_EMIT_FH
+//!SAVE AJG_EMIT_FINE
+//!WIDTH AJG_EMIT_FH.w
+//!HEIGHT AJG_EMIT_FH.h
+//!COMPONENTS 4
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, flou fin V
+
+vec4 hook() {
+    if (emit_on < 0.5) return vec4(0.0);
+    vec2 dy = vec2(0.0, AJG_EMIT_FH_pt.y);
+    return AJG_EMIT_FH_tex(AJG_EMIT_FH_pos) * 0.227027
+         + (AJG_EMIT_FH_tex(AJG_EMIT_FH_pos + dy * 1.384615) + AJG_EMIT_FH_tex(AJG_EMIT_FH_pos - dy * 1.384615)) * 0.316216
+         + (AJG_EMIT_FH_tex(AJG_EMIT_FH_pos + dy * 3.230769) + AJG_EMIT_FH_tex(AJG_EMIT_FH_pos - dy * 3.230769)) * 0.070270;
+}
+
+//!HOOK OUTPUT
+//!BIND AJG_EMIT_FINE
+//!SAVE AJG_EMIT_MH
+//!WIDTH AJG_EMIT_FINE.w
+//!HEIGHT AJG_EMIT_FINE.h
+//!COMPONENTS 4
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, flou moyen H
+
+vec4 hook() {
+    if (emit_on < 0.5) return vec4(0.0);
+    vec2 dx = vec2(AJG_EMIT_FINE_pt.x * 2.5, 0.0);
+    return AJG_EMIT_FINE_tex(AJG_EMIT_FINE_pos) * 0.227027
+         + (AJG_EMIT_FINE_tex(AJG_EMIT_FINE_pos + dx * 1.384615) + AJG_EMIT_FINE_tex(AJG_EMIT_FINE_pos - dx * 1.384615)) * 0.316216
+         + (AJG_EMIT_FINE_tex(AJG_EMIT_FINE_pos + dx * 3.230769) + AJG_EMIT_FINE_tex(AJG_EMIT_FINE_pos - dx * 3.230769)) * 0.070270;
+}
+
+//!HOOK OUTPUT
+//!BIND AJG_EMIT_MH
+//!SAVE AJG_EMIT_MED
+//!WIDTH AJG_EMIT_MH.w
+//!HEIGHT AJG_EMIT_MH.h
+//!COMPONENTS 4
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, flou moyen V
+
+vec4 hook() {
+    if (emit_on < 0.5) return vec4(0.0);
+    vec2 dy = vec2(0.0, AJG_EMIT_MH_pt.y * 2.5);
+    return AJG_EMIT_MH_tex(AJG_EMIT_MH_pos) * 0.227027
+         + (AJG_EMIT_MH_tex(AJG_EMIT_MH_pos + dy * 1.384615) + AJG_EMIT_MH_tex(AJG_EMIT_MH_pos - dy * 1.384615)) * 0.316216
+         + (AJG_EMIT_MH_tex(AJG_EMIT_MH_pos + dy * 3.230769) + AJG_EMIT_MH_tex(AJG_EMIT_MH_pos - dy * 3.230769)) * 0.070270;
+}
+
+//!HOOK OUTPUT
+//!BIND AJG_EMIT_MED
+//!SAVE AJG_EMIT_WH
+//!WIDTH AJG_EMIT_MED.w 4 /
+//!HEIGHT AJG_EMIT_MED.h 4 /
+//!COMPONENTS 4
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, flou large H
+
+vec4 hook() {
+    if (emit_on < 0.5) return vec4(0.0);
+    vec2 dx = vec2(AJG_EMIT_MED_pt.x * 8.0, 0.0);
+    return AJG_EMIT_MED_tex(AJG_EMIT_MED_pos) * 0.227027
+         + (AJG_EMIT_MED_tex(AJG_EMIT_MED_pos + dx * 1.384615) + AJG_EMIT_MED_tex(AJG_EMIT_MED_pos - dx * 1.384615)) * 0.316216
+         + (AJG_EMIT_MED_tex(AJG_EMIT_MED_pos + dx * 3.230769) + AJG_EMIT_MED_tex(AJG_EMIT_MED_pos - dx * 3.230769)) * 0.070270;
+}
+
+//!HOOK OUTPUT
+//!BIND AJG_EMIT_WH
+//!SAVE AJG_EMIT_WIDE
+//!WIDTH AJG_EMIT_WH.w
+//!HEIGHT AJG_EMIT_WH.h
+//!COMPONENTS 4
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, flou large V
+
+vec4 hook() {
+    if (emit_on < 0.5) return vec4(0.0);
+    vec2 dy = vec2(0.0, AJG_EMIT_WH_pt.y * 2.0);
+    return AJG_EMIT_WH_tex(AJG_EMIT_WH_pos) * 0.227027
+         + (AJG_EMIT_WH_tex(AJG_EMIT_WH_pos + dy * 1.384615) + AJG_EMIT_WH_tex(AJG_EMIT_WH_pos - dy * 1.384615)) * 0.316216
+         + (AJG_EMIT_WH_tex(AJG_EMIT_WH_pos + dy * 3.230769) + AJG_EMIT_WH_tex(AJG_EMIT_WH_pos - dy * 3.230769)) * 0.070270;
+}
+
+//!HOOK OUTPUT
+//!BIND AJG_EMIT_WIDE
+//!SAVE AJG_EMIT_FARH
+//!WIDTH AJG_EMIT_WIDE.w 4 /
+//!HEIGHT AJG_EMIT_WIDE.h 4 /
+//!COMPONENTS 4
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, ambiance scene H
+
+// Ambiance globale uniforme du plan (moyenne 5x5 dans la zone active 0,20..0,80 en Y pour ignorer
+// les bandes noires cinema 2,35:1) : un gros emetteur n'empoisonne pas sa propre ambiance.
+vec4 hook() {
+    if (emit_on < 0.5) return vec4(0.0);
+    float y = AJG_EMIT_WIDE_pos.y;
+    return (AJG_EMIT_WIDE_tex(vec2(0.10, y)) + AJG_EMIT_WIDE_tex(vec2(0.30, y))
+          + AJG_EMIT_WIDE_tex(vec2(0.50, y)) + AJG_EMIT_WIDE_tex(vec2(0.70, y))
+          + AJG_EMIT_WIDE_tex(vec2(0.90, y))) * 0.20;
+}
+
+//!HOOK OUTPUT
+//!BIND AJG_EMIT_FARH
+//!SAVE AJG_EMIT_FAR
+//!WIDTH AJG_EMIT_FARH.w
+//!HEIGHT AJG_EMIT_FARH.h
+//!COMPONENTS 4
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, ambiance scene V
+
+vec4 hook() {
+    if (emit_on < 0.5) return vec4(0.0);
+    float x = AJG_EMIT_FARH_pos.x;
+    return (AJG_EMIT_FARH_tex(vec2(x, 0.20)) + AJG_EMIT_FARH_tex(vec2(x, 0.35))
+          + AJG_EMIT_FARH_tex(vec2(x, 0.50)) + AJG_EMIT_FARH_tex(vec2(x, 0.65))
+          + AJG_EMIT_FARH_tex(vec2(x, 0.80))) * 0.20;
+}
+
+//!HOOK OUTPUT
+//!BIND AJG_EMIT_Q
+//!BIND AJG_EMIT_FINE
+//!BIND AJG_EMIT_MED
+//!BIND AJG_EMIT_WIDE
+//!BIND AJG_EMIT_FAR
+//!SAVE AJG_EMIT_M0
+//!WIDTH AJG_EMIT_Q.w
+//!HEIGHT AJG_EMIT_Q.h
+//!COMPONENTS 2
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, champ de confiance au 1/4
+
+// Champ de confiance au 1/4 avant lissage spatial (ferme les trous et coupe les detections incertaines) :
+//  1) Emetteurs a couronne chromatique (magie, feu, explosion, aura, corne, projecteur, neons, cristal).
+//  2) Lumieres blanches pures tres certaines (laser blanc, phare en plan sombre) contre wide.g.
+//  3) Petites lumieres colorees de nuit sans coeur blanc (fenetres, cristal au sol).
+// Prise continue sur 2 rayons dans AJG_EMIT_WIDE : ne saute jamais une zone sombre (couloir/corset).
+vec2 wide_ray(vec2 uv, vec2 d1, vec2 d2) {
+    vec4 w1 = AJG_EMIT_WIDE_tex(uv + d1), w2 = AJG_EMIT_WIDE_tex(uv + d2);
+    return max(w1.ba * smoothstep(0.38, 0.60, w1.g), w2.ba * smoothstep(0.55, 0.75, w1.g));
+}
+float second_max4(float a, float b, float c, float d) {
+    float h1 = max(a, b), l1 = min(a, b), h2 = max(c, d), l2 = min(c, d);
+    return max(min(h1, h2), max(l1, l2));
+}
+
+vec4 hook() {
+    if (emit_on < 0.5) return vec4(0.0);
+    vec2 uv = AJG_EMIT_Q_pos;
+    vec4 q = AJG_EMIT_Q_tex(uv), fine = AJG_EMIT_FINE_tex(uv), med = AJG_EMIT_MED_tex(uv);
+    vec4 wide = AJG_EMIT_WIDE_tex(uv), far = AJG_EMIT_FAR_tex(uv);
+
+    vec2 w_l = wide_ray(uv, vec2(-0.055, 0.0), vec2(-0.175, 0.0));
+    vec2 w_r = wide_ray(uv, vec2( 0.055, 0.0), vec2( 0.175, 0.0));
+    vec2 w_u = wide_ray(uv, vec2(0.0, -0.095), vec2(0.0, -0.280));
+    vec2 w_d = wide_ray(uv, vec2(0.0,  0.095), vec2(0.0,  0.280));
+    float ring_b = max(wide.b, max(max(w_l.x, w_r.x), max(w_u.x, w_d.x)));
+    float ring_a = max(wide.a, max(max(w_l.y, w_r.y), max(w_u.y, w_d.y)));
+    float two_b = second_max4(w_l.x, w_r.x, w_u.x, w_d.x);
+    float two_a = max(wide.a, second_max4(w_l.y, w_r.y, w_u.y, w_d.y));
+
+    float closeup = max(smoothstep(0.11, 0.15, far.b) * smoothstep(0.10, 0.20, far.a),
+                        smoothstep(0.15, 0.21, far.b) * smoothstep(0.015, 0.045, far.a));
+    float bg_amb = max(far.g - far.b * 0.85 * closeup, 0.0);
+    float not_daylight = 1.0 - smoothstep(0.44, 0.525, bg_amb);
+    float not_giant_flash = 1.0 - smoothstep(0.24, 0.50, far.b);
+    float not_sunset = (1.0 - smoothstep(0.35, 0.39, bg_amb) * smoothstep(0.28, 0.35, far.a)
+                            * (1.0 - smoothstep(0.04, 0.11, far.b)))
+                     * (1.0 - smoothstep(0.41, 0.45, far.g) * smoothstep(0.42, 0.54, far.a));
+    float env_ok = not_daylight * not_sunset;
+
+    // 1) Voie chromatique : couronne locale + anneau continu sur gros coeurs blancs (wide.b >= 0,55).
+    float corona_loc = smoothstep(0.050, 0.18, max(fine.a, med.a * 1.25));
+    float corona_fire = env_ok * smoothstep(0.14, 0.36, wide.b)
+                      * max(smoothstep(0.03, 0.12, wide.a), smoothstep(0.55, 0.78, wide.b) * smoothstep(0.04, 0.16, ring_a));
+    float corona = max(corona_loc, corona_fire);
+    float bright_allow = max(env_ok * not_giant_flash,
+                             smoothstep(0.35, 0.55, far.b) * smoothstep(0.30, 0.60, fine.a) * smoothstep(0.42, 0.75, fine.b));
+    float core_in_corona = smoothstep(0.16, 0.68, max(q.b, fine.b)) * corona * bright_allow
+                         * smoothstep(0.16, 0.42, max(q.g, fine.g) - bg_amb);
+    float fill_two = smoothstep(0.08, 0.28, two_b) * smoothstep(0.025, 0.10, two_a) * smoothstep(0.50, 0.72, wide.g);
+    float fill_huge = smoothstep(0.58, 0.80, wide.b) * smoothstep(0.04, 0.16, ring_a);
+    float fill_blue = (1.0 - smoothstep(0.06, 0.26, q.b)) * smoothstep(0.932, 0.965, max(q.r, fine.r))
+                    * smoothstep(0.025, 0.055, far.b) * smoothstep(0.08, 0.24, ring_b)
+                    * smoothstep(0.040, 0.14, ring_a) * smoothstep(0.38, 0.60, wide.g);
+    float core_fill = env_ok * not_giant_flash * smoothstep(0.76, 0.88, max(q.g, fine.g))
+                    * smoothstep(0.88, 0.95, max(q.r, fine.r)) * max(max(fill_two, fill_huge), fill_blue);
+    float core_near = smoothstep(0.025, 0.20, max(fine.b, med.b * 1.6));
+    float halo_vivid = smoothstep(0.12, 0.54, max(q.a, fine.a)) * core_near * env_ok * not_giant_flash
+                     * smoothstep(0.16, 0.42, q.r - bg_amb);
+    float fire_plume = env_ok * not_giant_flash * smoothstep(0.03, 0.12, wide.a)
+                     * smoothstep(0.08, 0.28, wide.b) * smoothstep(0.12, 0.50, max(q.a, fine.a));
+    float p_chroma = max(max(core_in_corona, core_fill), max(halo_vivid, fire_plume));
+    // 2) Voie blanche achromatique (lasers blancs, orbes, phares en plan sombre : fine.g >= 0,97).
+    float dark_enough = 1.0 - smoothstep(0.41, 0.51, bg_amb);
+    float compact_core = (1.0 - smoothstep(0.70, 0.90, wide.b)) * (1.0 - smoothstep(0.12, 0.24, far.b));
+    float peaked = smoothstep(0.05, 0.15, max(fine.g - med.g, (med.g - wide.g) * 0.75));
+    float p_white = smoothstep(0.65, 0.95, q.b) * smoothstep(0.50, 0.85, fine.b) * smoothstep(0.02, 0.20, med.b)
+                  * smoothstep(0.970, 0.988, fine.g) * dark_enough * not_sunset * compact_core * peaked
+                  * smoothstep(0.18, 0.38, max(q.g, fine.g) - wide.g);
+    // 3) Petites lumieres colorees nocturnes sans coeur blanc (neons, ecrans, fenetres) : haute luminance reelle.
+    float dark_scene = 1.0 - smoothstep(0.20, 0.34, max(wide.g, far.g));
+    float hg = max(q.g, fine.g);
+    float p_dark = dark_scene * smoothstep(0.24, 0.65, max(q.a, fine.a)) * smoothstep(0.84, 0.95, max(q.r, fine.r))
+                 * smoothstep(0.58, 0.78, hg) * smoothstep(0.34, 0.56, hg - wide.g);
+    float m = clamp(max(max(p_chroma, p_white), p_dark), 0.0, 1.0) * (1.0 - 0.55 * smoothstep(0.28, 0.58, far.b));
+    return vec4(m, env_ok * not_giant_flash, 0.0, 0.0);
+}
+
+//!HOOK OUTPUT
+//!BIND AJG_EMIT_M0
+//!SAVE AJG_EMIT_MSH
+//!WIDTH AJG_EMIT_M0.w
+//!HEIGHT AJG_EMIT_M0.h
+//!COMPONENTS 2
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, lissage du masque H
+
+// Lissage gaussien du champ de masque (pas 0,85 : ferme les trous internes et gomme la posterisation
+// tout en gardant la vivacite des faisceaux et auras fines).
+vec4 hook() {
+    if (emit_on < 0.5) return vec4(0.0);
+    vec2 dx = vec2(AJG_EMIT_M0_pt.x * 0.85, 0.0);
+    return AJG_EMIT_M0_tex(AJG_EMIT_M0_pos) * 0.227027
+         + (AJG_EMIT_M0_tex(AJG_EMIT_M0_pos + dx * 1.384615) + AJG_EMIT_M0_tex(AJG_EMIT_M0_pos - dx * 1.384615)) * 0.316216
+         + (AJG_EMIT_M0_tex(AJG_EMIT_M0_pos + dx * 3.230769) + AJG_EMIT_M0_tex(AJG_EMIT_M0_pos - dx * 3.230769)) * 0.070270;
+}
+
+//!HOOK OUTPUT
+//!BIND AJG_EMIT_MSH
+//!SAVE AJG_EMIT_MASK
+//!WIDTH AJG_EMIT_MSH.w
+//!HEIGHT AJG_EMIT_MSH.h
+//!COMPONENTS 2
+//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, lissage du masque V
+
+vec4 hook() {
+    if (emit_on < 0.5) return vec4(0.0);
+    vec2 dy = vec2(0.0, AJG_EMIT_MSH_pt.y * 0.85);
+    return AJG_EMIT_MSH_tex(AJG_EMIT_MSH_pos) * 0.227027
+         + (AJG_EMIT_MSH_tex(AJG_EMIT_MSH_pos + dy * 1.384615) + AJG_EMIT_MSH_tex(AJG_EMIT_MSH_pos - dy * 1.384615)) * 0.316216
+         + (AJG_EMIT_MSH_tex(AJG_EMIT_MSH_pos + dy * 3.230769) + AJG_EMIT_MSH_tex(AJG_EMIT_MSH_pos - dy * 3.230769)) * 0.070270;
+}
+
+//!HOOK OUTPUT
+//!BIND HOOKED
+//!BIND AJG_EMIT_MASK
+//!BIND AJG_EMIT_FINE
+//!COMPONENTS 4
+//!DESC AnimeJaNai HDR anime - releve des surfaces, noirs, contraste, saturation et masque d'emetteurs
+
+// Le grade HDR du lecteur (methode « HDR anime ») :
 //  - Surfaces : un relevement fixe an_lift (le meme dans tous les plans) : une peau, un mur, une chemise
 //    gardent leur niveau d'un plan a l'autre.
 //  - Noirs profonds selon la serie, peps (contraste, saturation), garde-fou sous le pic.
-// La detection des emetteurs (cartes locales 8x8 et de zone, memoire des blocs, etincelles, lueurs) est
-// retiree : elle decidait « ce pixel est une lumiere » a partir du grain et posait des plaques et des points
-// blancs sur les aplats clairs (dents, peaux pales, decors ; docs/decisions.md).
+//  - Masque des emetteurs dans px.a (0..1) : champ lisse AJG_EMIT_MASK module en douceur par la clarte du
+//    pixel (arret net sur les traits d'encre et les peaux diffuses voisines, sans jamais creuser de trou).
 const vec3 LUMA = vec3(0.2627, 0.6780, 0.0593);
+const mat3 AN_2020_TO_709 = mat3( 1.6604910, -0.1245505, -0.0181508,
+                                 -0.5876411,  1.1328999, -0.1005789,
+                                 -0.0728499, -0.0083494,  1.1187297);
 
 vec3 pq_to_nits(vec3 e) {
     vec3 p = pow(clamp(e, 0.0, 1.0), vec3(1.0 / 78.84375));
@@ -23,15 +367,54 @@ vec3 nits_to_pq(vec3 n) {
     vec3 q = pow(clamp(n / 10000.0, 0.0, 1.0), vec3(0.1593017578125));
     return pow((0.8359375 + 18.8515625 * q) / (1.0 + 18.6875 * q), vec3(78.84375));
 }
-// Les nits BT.2020 d'un pixel lu. Sortie SDR (sdr_tm) : l'image est encore en BT.709 au gamma sdr_gamma, et sa
-// mise en PQ (le blanc a sdr_white), une passe pleine taille autrefois, se fait a la lecture : les nits en
-// sortent directement, sans l'aller-retour par le PQ.
 vec3 an_nits(vec3 e) {
     if (sdr_tm < 0.5) return pq_to_nits(e);
     const mat3 to2020 = mat3(0.6274040, 0.0690970, 0.0163916,
                              0.3292820, 0.9195400, 0.0880132,
                              0.0433136, 0.0113612, 0.8955950);
     return clamp(to2020 * (pow(clamp(e, 0.0, 1.0), vec3(sdr_gamma)) * sdr_white), 0.0, 10000.0);
+}
+
+// Modulation pleine resolution douce et respectueuse des bords (traits d'encre, peau voisine d'une aura) :
+//  - Champ principal lisse AJG_EMIT_MASK (sans trou ni falaise) module par une rampe large (0,40..0,84).
+//  - Complement d'aura fine froide (vert, cyan, magenta) juste autour d'un coeur fin (fine.b) pour garder
+//    tout l'eclat des liseres fins de 4-10 px (auras magiques fines, traits neon) sans jamais toucher ni peau,
+//    ni ciel bleu, ni nuages blancs, ni joues.
+float refine_emitter(vec3 src_nits, float white, vec2 field, vec4 fine) {
+    float m = field.x;
+    float allow_thin = field.y;
+    if (m <= 0.03 && allow_thin <= 0.02) return 0.0;
+    vec3 lin = clamp(AN_2020_TO_709 * (src_nits / white), 0.0, 1.0);
+    vec3 g = pow(lin, vec3(1.0 / 2.2));
+    float hi = max(g.r, max(g.g, g.b));
+    if (hi < 0.40) return 0.0;
+    float lo = min(g.r, min(g.g, g.b));
+    float d = hi - lo;
+    float sat = d / hi;
+    float hue = d > 1e-4
+                    ? (hi == g.r ? mod((g.g - g.b) / d, 6.0) / 6.0
+                                 : (hi == g.g ? ((g.b - g.r) / d + 2.0) / 6.0
+                                              : ((g.r - g.g) / d + 4.0) / 6.0))
+                    : 0.0;
+    float bright_gate = smoothstep(0.40, 0.84, hi);
+    float skin_peach = smoothstep(0.042, 0.065, hue) * (1.0 - smoothstep(0.135, 0.175, hue))
+                     * smoothstep(0.085, 0.15, sat) * (1.0 - smoothstep(0.38, 0.52, sat));
+    float skin_pink = smoothstep(0.78, 0.82, hue) * (1.0 - smoothstep(0.92, 0.96, hue))
+                    * smoothstep(0.04, 0.08, sat) * (1.0 - smoothstep(0.30, 0.38, sat));
+    float m_main = m * bright_gate * (1.0 - skin_peach * 0.95) * (1.0 - skin_pink * 0.95);
+
+    // Aura fine froide/emissive (vert/cyan/magenta, hors bleu ciel pale et peau), ancree sur fine.b / fine.a.
+    float sky_blue = smoothstep(0.51, 0.55, hue) * (1.0 - smoothstep(0.63, 0.67, hue))
+                   * (1.0 - smoothstep(0.48, 0.64, sat));
+    float cool_hue = smoothstep(0.20, 0.28, hue) * (1.0 - smoothstep(0.86, 0.93, hue)) * (1.0 - sky_blue);
+    float m_thin = allow_thin * cool_hue
+                 * smoothstep(0.68, 0.90, hi)
+                 * smoothstep(0.23, 0.45, sat)
+                 * smoothstep(0.02, 0.14, max(fine.b, fine.a * 0.75))
+                 * smoothstep(0.02, 0.12, fine.a);
+
+    float out_m = max(m_main, m_thin);
+    return pow(smoothstep(0.07, 0.88, out_m), 0.82);
 }
 
 // Epaule douce vers `top` : pente 1 au genou, jamais au-dessus du sommet.
@@ -48,13 +431,6 @@ float shadow_ratio(float m, float depth) {
     return 1.0 - depth * u * u;
 }
 
-// Saturation en Oklab : l'ecart en RVB lineaire a la luminance tournait les bleus vers le violet quand on
-// poussait (le bleu BT.2020 n'est pas a teinte constante sur cette droite). Ici, la chroma (a, b) d'Oklab est
-// multipliee par k, L garde : la teinte (l'angle de a, b) ne bouge pas. Comme la premiere colonne de
-// l'inverse de M2 vaut (1, 1, 1), multiplier a et b par k revient a ecarter les racines cubiques des cones
-// (l', m', s') de L, sans passer par Lab. La luminance BT.2020 est ensuite remise a yc par un facteur commun
-// (il garde la teinte et la chroma d'Oklab relatives) : le curseur ne change que la couleur, comme avant.
-// Hors gamut (un canal negatif), k recule vers 1 par dichotomie : jamais de canal negatif.
 const mat3 TO_LMS = mat3(0.6166884418, 0.3601590705, 0.0230432935,
                          0.2651401962, 0.6358564847, 0.0990302336,
                          0.1001506451, 0.2040043234, 0.6963246774);
@@ -68,13 +444,11 @@ vec3 oklab_scaled(vec3 q, float L, float k) {
     return (r * r * r) * FROM_LMS;
 }
 vec3 oklab_chroma(vec3 c, float yc, float k) {
-    // Racines cubiques des cones (l', m', s'), directement en nits : multiplier c par t multiplie l', m', s'
-    // et L par la racine cubique de t, et la sortie par t. Le resultat ne depend pas de l'echelle.
     vec3 q = pow(max(c * TO_LMS, vec3(0.0)), vec3(1.0 / 3.0));
     float L = dot(OK_L, q);
     vec3 out_c = oklab_scaled(q, L, k);
     if (min(min(out_c.r, out_c.g), out_c.b) < 0.0) {
-        float lo = 1.0;  // toujours dans le gamut (la couleur d'origine)
+        float lo = 1.0;
         float hi = k;
         for (int i = 0; i < 8; i++) {
             float mid = 0.5 * (lo + hi);
@@ -90,19 +464,18 @@ vec3 oklab_chroma(vec3 c, float yc, float k) {
 
 vec4 hook() {
     vec4 px = HOOKED_tex(HOOKED_pos);
-    // Le niveau du blanc de la source : le blanc SDR (203) pour la route native (adapt), sinon le blanc papier
-    // (decide_grade pose paper = 0,5 x pic sur la route native : ce n'est alors pas le blanc de la source).
     float white = adapt > 0.5 ? sdr_white : paper;
-    vec3 c = an_nits(px.rgb) * an_lift;
-    // Noirs profonds selon la serie (P3.52) : le curseur est le maximum, atteint dans une serie tres claire ;
-    // l'effet descend a 0 dans une serie tres sombre. La cle de la serie ne bouge pas aux coupes : les memes
-    // cheveux sombres sortent au meme niveau d'un plan a l'autre. Serie inconnue : une cle moyenne (0,25).
+    vec3 src_nits = an_nits(px.rgb);
+    float emit_m = 0.0;
+    if (emit_on > 0.5) {
+        emit_m = refine_emitter(src_nits, white,
+                                AJG_EMIT_MASK_tex(AJG_EMIT_MASK_pos).rg,
+                                AJG_EMIT_FINE_tex(AJG_EMIT_FINE_pos));
+    }
+    vec3 c = src_nits * an_lift;
     float series = clamp((fs_series >= 0.0 ? fs_series : 0.25 * sdr_white) / sdr_white, 0.0, 1.0);
     float deep = shadows * smoothstep(0.03, 0.40, series);
     c *= shadow_ratio(max(max(c.r, c.g), c.b), deep);
-    // Peps (--anime-contrast, --anime-saturation) : contraste en puissance de la luminance autour du gris des
-    // surfaces, puis saturation (chroma d'Oklab, luminance et teinte gardees, attenuee vers le pic, jamais de
-    // canal negatif). Identite exacte a an_punch = 0 et an_chroma = 1.
     float yc = dot(c, LUMA);
     if (yc > 1e-4 && an_punch != 0.0) {
         float an_pivot = 0.4 * white;
@@ -115,9 +488,9 @@ vec4 hook() {
         float k = 1.0 + (an_chroma - 1.0) * (1.0 - 0.6 * smoothstep(0.35 * peak, peak, yc));
         c = oklab_chroma(c, yc, k);
     }
-    // Garde-fou : jamais au-dessus du pic, teinte gardee.
     float m = max(max(c.r, c.g), c.b);
     if (m > 1e-4) c *= shoulder(m, 0.80 * peak, peak) / m;
     px.rgb = nits_to_pq(c);
+    px.a = emit_m;
     return px;
 }

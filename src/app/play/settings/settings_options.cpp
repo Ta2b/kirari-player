@@ -37,6 +37,8 @@ PlaySettings settings_for(const PlaySettings& saved, const PlayOptions& options)
   if (options.smooth_drawings) s.smooth_drawings = true;
   if (options.was_given("--anime-contrast")) s.grade_values.anime_contrast = options.anime_contrast;
   if (options.was_given("--anime-saturation")) s.grade_values.anime_saturation = options.anime_saturation;
+  if (options.no_emitters) s.grade_values.emitters = false;
+  if (options.emitters_mask) s.grade_values.emitters_mask = true;
   return s;
 }
 

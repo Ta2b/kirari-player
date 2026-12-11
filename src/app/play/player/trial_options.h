@@ -51,7 +51,9 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--no-shot-cuts",           Trial::Secours, "2026-12-31", "docs/interpolation.md"},
     {"--no-anime-shots",         Trial::Secours, "2026-12-31", "docs/hdr-anime.md"},
     {"--no-hdr-metadata",        Trial::Secours, "2026-12-31", "docs/hdr-anime.md"},
+    {"--no-emitters",            Trial::Secours, "2027-01-31", "docs/hdr-anime.md"},
     // Les outils de mesure et de diagnostic.
+    {"--emitters-mask",          Trial::Outil,   "",           "docs/hdr-anime.md"},
     {"--hdr-metadata",           Trial::Outil,   "",           "docs/hdr-anime.md"},
     {"--present",                Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
     {"--no-vrr",                 Trial::Outil,   "",           "docs/interpolation.md"},

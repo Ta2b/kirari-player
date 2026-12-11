@@ -150,10 +150,15 @@ std::string look_text(const std::array<const CubeLut*, kLookSlots>& luts) {
 // --- Lecture des hooks ---
 
 constexpr std::array kBlackParams = {
-    ParamBinding{"black_lo", &GradeParams::black_lo},   ParamBinding{"black_hi", &GradeParams::black_hi},
-    ParamBinding{"sdr_gamma", &GradeParams::sdr_gamma}, ParamBinding{"sdr_tm", &GradeParams::sdr_tm},
-    ParamBinding{"tm_white", &GradeParams::tm_white},   ParamBinding{"tm_top", &GradeParams::tm_top},
+    ParamBinding{"black_lo", &GradeParams::black_lo},
+    ParamBinding{"black_hi", &GradeParams::black_hi},
+    ParamBinding{"sdr_gamma", &GradeParams::sdr_gamma},
+    ParamBinding{"sdr_tm", &GradeParams::sdr_tm},
+    ParamBinding{"tm_white", &GradeParams::tm_white},
+    ParamBinding{"tm_top", &GradeParams::tm_top},
     ParamBinding{"an_gamut", &GradeParams::an_gamut},
+    ParamBinding{"emit_strength", &GradeParams::emit_strength},
+    ParamBinding{"emit_view", &GradeParams::emit_view},
 };
 
 pl_var_data* find_param(const pl_hook& hook, std::string_view name) {
@@ -408,12 +413,15 @@ void Grade::Impl::put_table() {
 void Grade::Impl::put_output() {
   const std::array<const CubeLut*, kLookSlots> luts = looks();
   tune = kwin ? std::optional(output_tune(params, luts, kwin->reference, kwin->peak)) : std::nullopt;
+  if (pl_var_data* emit = find_param(*grade.hook, "emit_on"))
+    emit->f = (kwin && (params.emit_strength > 0.0 || params.emit_view > 0.5)) ? 1.0F : 0.0F;
   const auto put = [this](std::string_view name, double value) {
     if (pl_var_data* data = find_param(*black.hook, name)) data->f = static_cast<float>(value);
   };
   if (tune) {
     put("kwin_curve", std::clamp(tune->curve_peak, 50.0, 100000.0));
     put("kwin_gain", std::clamp(tune->curve_gain, 0.05, 1.0));
+    put("kwin_surface", std::clamp(tune->white, 50.0, 10000.0));
   }
 }
 

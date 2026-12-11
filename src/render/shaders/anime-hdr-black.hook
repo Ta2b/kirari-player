@@ -78,6 +78,27 @@
 //!MAXIMUM 1.0
 0.0
 
+//!PARAM kwin_surface
+//!DESC Blanc des surfaces rendu par la courbe (nits affichés, référence de la marge des éclats)
+//!TYPE float
+//!MINIMUM 50.0
+//!MAXIMUM 10000.0
+400.0
+
+//!PARAM emit_strength
+//!DESC Part de la montée des émetteurs dans la marge au-dessus des surfaces (0 = aucune, 1 = entière)
+//!TYPE float
+//!MINIMUM 0.0
+//!MAXIMUM 2.0
+0.0
+
+//!PARAM emit_view
+//!DESC 1 = vue de la carte thermique du masque des émetteurs (--emitters-mask)
+//!TYPE float
+//!MINIMUM 0.0
+//!MAXIMUM 1.0
+0.0
+
 //!PARAM sdr_tm
 //!DESC 1 = sortie SDR de la methode anime : la derniere passe ramene le PQ au SDR, courbe du plan
 //!TYPE float
@@ -253,9 +274,51 @@ vec3 ajk_gamut(vec3 n) {
     return y1 > 1e-9 ? out_n * (y0 / y1) : n;
 }
 
+// Carte thermique du masque des émetteurs (--emitters-mask) : fond en gris sombre pour lire la scène,
+// bleu/magenta dès 1,5 % pour repérer tout faux positif, cyan/vert/jaune/orange/rouge/blanc vers 100 %.
+vec3 ajk_emit_heatmap(vec3 n, float m) {
+    float y = clamp(dot(n, vec3(0.2627, 0.6780, 0.0593)) / max(kwin_surface, 50.0), 0.0, 1.0);
+    vec3 bg = vec3(pow(y, 0.6) * 0.14);
+    if (m < 0.015) return bg * 400.0;
+    vec3 col;
+    if (m < 0.12) {
+        col = mix(vec3(0.08, 0.12, 0.85), vec3(0.0, 0.75, 0.95), (m - 0.015) / 0.105);
+    } else if (m < 0.35) {
+        col = mix(vec3(0.0, 0.75, 0.95), vec3(0.15, 0.95, 0.25), (m - 0.12) / 0.23);
+    } else if (m < 0.70) {
+        col = mix(vec3(0.95, 0.92, 0.05), vec3(1.0, 0.30, 0.0), (m - 0.35) / 0.35);
+    } else {
+        col = mix(vec3(1.0, 0.15, 0.05), vec3(1.0, 1.0, 1.0), (m - 0.70) / 0.30);
+    }
+    float blend = smoothstep(0.015, 0.05, m);
+    return mix(bg, col, blend) * 400.0;
+}
+
+// Montée douce des émetteurs dans la marge au-dessus des surfaces (de kwin_surface vers kwin_peak),
+// à teinte gardée et épaule douce sous kwin_peak (jamais d'écrêtage franc par canal).
+vec3 ajk_emit_boost(vec3 n, float m) {
+    float headroom = max(kwin_peak / max(kwin_surface, 50.0), 1.0);
+    if (headroom <= 1.001 || m <= 1e-4) return n;
+    float gain = pow(headroom, clamp(m * emit_strength, 0.0, 1.25));
+    n *= gain;
+    float hi = max(n.r, max(n.g, n.b));
+    float knee = 0.88 * kwin_peak;
+    if (hi > knee) {
+        float room = max(kwin_peak - knee, 1e-3);
+        float mapped = knee + room * (1.0 - exp(-(hi - knee) / room));
+        n *= mapped / hi;
+    }
+    return n;
+}
+
 vec4 ajk_pass(vec4 px) {
     vec3 n = ajk_compress(px.rgb, kwin_curve) * kwin_gain;
     if (an_gamut > 0.0) n = ajk_gamut(n);
+    if (emit_view > 0.5) {
+        n = ajk_emit_heatmap(n, clamp(px.a, 0.0, 1.0));
+    } else if (emit_strength > 0.0) {
+        n = ajk_emit_boost(n, clamp(px.a, 0.0, 1.0));
+    }
     // Ramené au signal : le compositeur multipliera par k, sans plus rien compresser.
     px.rgb = ajk_lin_to_pq(min(n, kwin_peak) / (kwin_ref / 203.0 * 10000.0));
     px.a = 1.0;
