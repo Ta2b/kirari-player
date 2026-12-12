@@ -99,12 +99,12 @@ void main() {
   uint col_at[COLS];
   bool row_in[4];
   bool col_in[COLS];
-  for (uint r = 0u; r < 4u; ++r) {
+  [[unroll]] for (uint r = 0u; r < 4u; ++r) {
     const int iy = int(oy0 + r) - int(PT);
     row_in[r] = iy >= 0 && iy < int(HIN);
     row_at[r] = row_in[r] ? (n * HIN + uint(iy)) * WIN * (CXP / 2u) : 0u;
   }
-  for (uint c = 0u; c < COLS; ++c) {
+  [[unroll]] for (uint c = 0u; c < COLS; ++c) {
     const int ix = int(ox0 + c) - int(PL);
     col_in[c] = ix >= 0 && ix < int(WIN);
     col_at[c] = col_in[c] ? uint(ix) * (CXP / 2u) : 0u;
@@ -112,10 +112,10 @@ void main() {
 
   // m[(t × 16 + p) × QUADS + q] : tuile t, position p, quad q.
   vec4 m[16 * QUADS * WT];
-  for (uint a = 0u; a < 16u * QUADS * WT; ++a) m[a] = vec4(0.0);
+  [[unroll]] for (uint a = 0u; a < 16u * QUADS * WT; ++a) m[a] = vec4(0.0);
 #ifdef KIRARI_CONV_PACKED
   f16vec4 part[16 * QUADS * WT];
-  for (uint a = 0u; a < 16u * QUADS * WT; ++a) part[a] = f16vec4(0.0);
+  [[unroll]] for (uint a = 0u; a < 16u * QUADS * WT; ++a) part[a] = f16vec4(0.0);
 #endif
   const uint pairs = CIN / 2u;
   // cin multiple de 8, un quad et une tuile : les huit canaux d'un pixel en une lecture uvec4 (16 octets, comme
@@ -126,8 +126,8 @@ void main() {
   for (uint cb = 0u; cb < (STEP == 4u ? pairs : pairs + 1u); cb += STEP) {
     uvec4 e8[4 * COLS];
     if (STEP == 4u) {
-      for (uint r = 0u; r < 4u; ++r) {
-        for (uint c = 0u; c < COLS; ++c)
+      [[unroll]] for (uint r = 0u; r < 4u; ++r) {
+        [[unroll]] for (uint c = 0u; c < COLS; ++c)
           e8[r * COLS + c] = row_in[r] && col_in[c] ? src_q.v[(row_at[r] + col_at[c] + cb) / 4u] : uvec4(0u);
       }
     }
@@ -138,8 +138,8 @@ void main() {
       if (single && CIN % 2u == 0u) break;
       const uint ci = cp * 2u;
       WINO_D e[4 * COLS];
-      for (uint r = 0u; r < 4u; ++r) {
-        for (uint c = 0u; c < COLS; ++c) {
+      [[unroll]] for (uint r = 0u; r < 4u; ++r) {
+        [[unroll]] for (uint c = 0u; c < COLS; ++c) {
           WINO_D v = WINO_D(0.0);
           if (STEP == 4u) {
             v = WINO_UNPACK(e8[r * COLS + c][h]);
@@ -156,9 +156,9 @@ void main() {
         }
       }
       WINO_D d[16 * WT];
-      for (uint t = 0u; t < WT; ++t) {
+      [[unroll]] for (uint t = 0u; t < WT; ++t) {
         // V = Bᵀ d B : les lignes, puis les colonnes ; Bᵀ = [1 0 -1 0 ; 0 1 1 0 ; 0 -1 1 0 ; 0 1 0 -1].
-        for (uint c = 0u; c < 4u; ++c) {
+        [[unroll]] for (uint c = 0u; c < 4u; ++c) {
           const WINO_D d0 = e[c + 2u * t];
           const WINO_D d1 = e[COLS + c + 2u * t];
           const WINO_D d2 = e[2u * COLS + c + 2u * t];
@@ -168,7 +168,7 @@ void main() {
           d[t * 16u + 8u + c] = d2 - d1;
           d[t * 16u + 12u + c] = d1 - d3;
         }
-        for (uint r = 0u; r < 4u; ++r) {
+        [[unroll]] for (uint r = 0u; r < 4u; ++r) {
           const uint b = t * 16u + r * 4u;
           const WINO_D t0 = d[b];
           const WINO_D t1 = d[b + 1u];
@@ -182,11 +182,11 @@ void main() {
       }
       const uint w0 = (blk * CIN + ci) * 16u * QUADS;
 #ifdef KIRARI_CONV_PACKED
-      for (uint p = 0u; p < 16u; ++p) {
-        for (uint q = 0u; q < QUADS; ++q) {
+      [[unroll]] for (uint p = 0u; p < 16u; ++p) {
+        [[unroll]] for (uint q = 0u; q < QUADS; ++q) {
           const f16vec4 wx = weights.w[w0 + p * QUADS + q];
           const f16vec4 wy = single ? f16vec4(0.0) : weights.w[w0 + (16u + p) * QUADS + q];
-          for (uint t = 0u; t < WT; ++t) {
+          [[unroll]] for (uint t = 0u; t < WT; ++t) {
             part[(t * 16u + p) * QUADS + q] += d[t * 16u + p].x * wx;
             if (!single) part[(t * 16u + p) * QUADS + q] += d[t * 16u + p].y * wy;
           }
@@ -194,17 +194,17 @@ void main() {
       }
       // Tous les 16 canaux, et au dernier : les sommes float16 passent en float.
       if (cp % 8u == 7u || cp + 1u >= pairs + (CIN % 2u)) {
-        for (uint a = 0u; a < 16u * QUADS * WT; ++a) {
+        [[unroll]] for (uint a = 0u; a < 16u * QUADS * WT; ++a) {
           m[a] += clamp(vec4(part[a]), vec4(-60000.0), vec4(60000.0));  // somme float16 plafonnée (B49-01)
           part[a] = f16vec4(0.0);
         }
       }
 #else
-      for (uint p = 0u; p < 16u; ++p) {
-        for (uint q = 0u; q < QUADS; ++q) {
+      [[unroll]] for (uint p = 0u; p < 16u; ++p) {
+        [[unroll]] for (uint q = 0u; q < QUADS; ++q) {
           const vec4 wx = weights.w[w0 + p * QUADS + q];
           const vec4 wy = single ? vec4(0.0) : weights.w[w0 + (16u + p) * QUADS + q];
-          for (uint t = 0u; t < WT; ++t) {
+          [[unroll]] for (uint t = 0u; t < WT; ++t) {
             m[(t * 16u + p) * QUADS + q] += d[t * 16u + p].x * wx;
             if (!single) m[(t * 16u + p) * QUADS + q] += d[t * 16u + p].y * wy;
           }
@@ -214,11 +214,11 @@ void main() {
     }
   }
 
-  for (uint t = 0u; t < WT; ++t) {
-    for (uint q = 0u; q < QUADS; ++q) {
+  [[unroll]] for (uint t = 0u; t < WT; ++t) {
+    [[unroll]] for (uint q = 0u; q < QUADS; ++q) {
       // Y = Aᵀ M A, Aᵀ = [1 1 1 0 ; 0 1 -1 -1] : les lignes, puis les colonnes.
       vec4 s[8];
-      for (uint c = 0u; c < 4u; ++c) {
+      [[unroll]] for (uint c = 0u; c < 4u; ++c) {
         const vec4 m0 = m[(t * 16u + c) * QUADS + q];
         const vec4 m1 = m[(t * 16u + 4u + c) * QUADS + q];
         const vec4 m2 = m[(t * 16u + 8u + c) * QUADS + q];
@@ -227,14 +227,14 @@ void main() {
         s[4u + c] = m1 - m2 - m3;
       }
       vec4 y[4];
-      for (uint u = 0u; u < 2u; ++u) {
+      [[unroll]] for (uint u = 0u; u < 2u; ++u) {
         y[u * 2u] = s[u * 4u] + s[u * 4u + 1u] + s[u * 4u + 2u];
         y[u * 2u + 1u] = s[u * 4u + 1u] - s[u * 4u + 2u] - s[u * 4u + 3u];
       }
-      for (uint u = 0u; u < 2u; ++u) {
+      [[unroll]] for (uint u = 0u; u < 2u; ++u) {
         const uint oy = oy0 + u;
         if (oy >= HOUT) break;
-        for (uint w = 0u; w < 2u; ++w) {
+        [[unroll]] for (uint w = 0u; w < 2u; ++w) {
           const uint ox = ox0 + 2u * t + w;
           if (ox >= WOUT) break;
           // Quatre canaux float16 contigus en Nhwc16 : une écriture de 8 octets au lieu de quatre de 2 (les
@@ -242,7 +242,7 @@ void main() {
           const uint c4 = blk * 4u * QUADS + 4u * q;
           const bool packed_store = TY == 1u && LY == 1u && SPACE <= 1u && c4 + 3u < COUT;
           vec4 o4 = vec4(0.0);
-          for (uint k = 0u; k < 4u; ++k) {
+          [[unroll]] for (uint k = 0u; k < 4u; ++k) {
             const uint co = c4 + k;
             if (co >= COUT) continue;
             float v = y[u * 2u + w][k] + bias.v[co];

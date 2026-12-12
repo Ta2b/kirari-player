@@ -2,6 +2,7 @@
 // RIFE fusionné, la fin : flot du dernier bloc ajouté au flot accumulé ; puis l'image (warp des deux images,
 // bilinéaire ou, CUBIC = 1, Catmull-Rom ; masque sigmoïde, mélange), ou, variante mouvement (MOTION = 1), le
 // flot final et le masque. Voir rife_fused.glsl.
+#extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "rife_fused.glsl"
@@ -59,10 +60,10 @@ float plane_cubic(uint p, FusedTap t) {
   precise float sum = 0.0;
   float lo = 3.4e38;
   float hi = -3.4e38;
-  for (int j = 0; j < 4; ++j) {
+  [[unroll]] for (int j = 0; j < 4; ++j) {
     uint yy = uint(clamp(int(t.y0) - 1 + j, 0, int(pc.height) - 1));
     precise float row = 0.0;
-    for (int i = 0; i < 4; ++i) {
+    [[unroll]] for (int i = 0; i < 4; ++i) {
       uint xx = uint(clamp(int(t.x0) - 1 + i, 0, int(pc.width) - 1));
       float v = float(input_planes.v[base + yy * pc.width + xx]);
       row += v * wx[i];
@@ -92,28 +93,28 @@ void main() {
   } else
 #endif
   {
-    for (uint k = 0u; k < 4u; ++k)
+    [[unroll]] for (uint k = 0u; k < 4u; ++k)
       flow[k] = float(x_last.v[XHWC == 1u ? i * 32u + 24u + k : (24u + k) * plane + i]);
   }
   float fl[4];
-  for (uint k = 0u; k < 4u; ++k) {
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) {
     precise float sum = flow[k] + read_z(k, y, x);
     fl[k] = rounded(sum);
   }
   float sig = rounded(1.0 / (1.0 + exp(-read_z(4u, y, x))));
   if (MOTION == 1u) {
-    for (uint k = 0u; k < 4u; ++k) image.v[k * plane + i] = KIRARI_TENSOR(fl[k]);
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) image.v[k * plane + i] = KIRARI_TENSOR(fl[k]);
     mask.v[i] = KIRARI_TENSOR(sig);
     return;
   }
   float warped[6];
-  for (uint n = 0u; n < 2u; ++n) {
+  [[unroll]] for (uint n = 0u; n < 2u; ++n) {
     FusedTap tap = pixel_tap(x, y, fl[2u * n], fl[2u * n + 1u], pc.width, pc.height);
-    for (uint ch = 0u; ch < 3u; ++ch)
+    [[unroll]] for (uint ch = 0u; ch < 3u; ++ch)
       warped[3u * n + ch] = rounded(CUBIC == 1u ? plane_cubic(3u * n + ch, tap) : plane_tap(3u * n + ch, tap));
   }
   float rest = rounded(1.0 - sig);
-  for (uint ch = 0u; ch < 3u; ++ch) {
+  [[unroll]] for (uint ch = 0u; ch < 3u; ++ch) {
     precise float v = rounded(warped[ch] * sig) + rounded(warped[3u + ch] * rest);
     image.v[ch * plane + i] = KIRARI_TENSOR(v);
   }

@@ -2,6 +2,7 @@
 // DistilDRBA fusionné, fin : sortie du bloc 2 agrandie ×t, flot, sigmoïde du masque ; puis les warps pleine
 // résolution et le mélange (l'image), ou, variante mouvement (MOTION = 1), le flot et le masque du warp final.
 // Voir drba_fused.glsl.
+#extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "rife_fused.glsl"
@@ -47,7 +48,7 @@ void main() {
   uint zw = pc.width / pc.upscale;
   DrbaEnlarge e = drba_enlarge(x, yy, pc.upscale, zh, zw);
   float r[5];
-  for (uint k = 0u; k < 5u; ++k) {
+  [[unroll]] for (uint k = 0u; k < 5u; ++k) {
     float a = DRBA_READ_Z(k, e.y0, e.x0, zh, zw);
     float b = DRBA_READ_Z(k, e.y0, e.x1, zh, zw);
     float d = DRBA_READ_Z(k, e.y1, e.x0, zh, zw);
@@ -55,23 +56,23 @@ void main() {
     r[k] = rounded(mix4(a, b, d, f, e.wx, e.wy));
   }
   float flow[4];
-  for (uint k = 0u; k < 4u; ++k) flow[k] = rounded(r[k] * float(pc.upscale));
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) flow[k] = rounded(r[k] * float(pc.upscale));
   float sig = rounded(1.0 / (1.0 + exp(-r[4])));
   if (MOTION == 1u) {
-    for (uint k = 0u; k < 4u; ++k) image.v[k * plane + o] = KIRARI_TENSOR(flow[k]);
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) image.v[k * plane + o] = KIRARI_TENSOR(flow[k]);
     mask.v[o] = KIRARI_TENSOR(sig);
     return;
   }
   float rest = rounded(1.0 - sig);
   float warped[6];
-  for (uint n = 0u; n < 2u; ++n) {
+  [[unroll]] for (uint n = 0u; n < 2u; ++n) {
     FusedTap t = pixel_tap(x, yy, flow[2u * n], flow[2u * n + 1u], pc.width, pc.height);
     // n = 0 : l'image 1 (pair01[3..5]) ; n = 1 : l'image du côté choisi (pair01[0..2] ou pair12[3..5]).
     uint which = n == 0u ? 0u : (before ? 0u : 1u);
     uint first = n == 0u ? 3u : (before ? 0u : 3u);
-    for (uint k = 0u; k < 3u; ++k) warped[3u * n + k] = rounded(source_tap(which, first + k, t));
+    [[unroll]] for (uint k = 0u; k < 3u; ++k) warped[3u * n + k] = rounded(source_tap(which, first + k, t));
   }
-  for (uint k = 0u; k < 3u; ++k) {
+  [[unroll]] for (uint k = 0u; k < 3u; ++k) {
     precise float v = rounded(warped[k] * sig) + rounded(warped[3u + k] * rest);
     image.v[k * plane + o] = KIRARI_TENSOR(v);
   }

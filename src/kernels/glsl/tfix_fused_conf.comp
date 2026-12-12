@@ -3,6 +3,7 @@
 // 16 × 16 points du niveau 2 par groupe, un appui par gl_WorkGroupID.z. Le flot du bloc 2 agrandi jusqu'à
 // l'image et l'appui déplacé par lui en mémoire partagée, puis le flou 5 × 5 réduit ×2. Portage de conf_kernel
 // (gpu/nvidia/nets/tfix/tfix_blend_kernels.cu). Voir tfix_fused.glsl.
+#extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tfix_fused.glsl"
 
@@ -33,7 +34,7 @@ void last_at(int k, int qy, int qx, out float v[3]) {
   const Axis by = resize_axis(qy, yh, h2);
   const uint yplane = uint(yh * yw);
   const uint ybase = s.y[2] + uint(k * kTfixY) * yplane;
-  for (int c = 0; c < 3; ++c) {
+  [[unroll]] for (int c = 0; c < 3; ++c) {
     const uint b = ybase + uint(c) * yplane;
     v[c] = lerp2(zone_at(b + uint(by.i0 * yw + bx.i0)), zone_at(b + uint(by.i0 * yw + bx.i1)),
                  zone_at(b + uint(by.i1 * yw + bx.i0)), zone_at(b + uint(by.i1 * yw + bx.i1)), bx, by);
@@ -60,7 +61,7 @@ void main() {
     if (qy < 0 || qy >= h2 || qx < 0 || qx >= w2) continue;
     float v[3];
     last_at(k, qy, qx, v);
-    for (int c = 0; c < 3; ++c) low[i * 3 + c] = v[c];
+    [[unroll]] for (int c = 0; c < 3; ++c) low[i * 3 + c] = v[c];
   }
   barrier();
 
@@ -72,7 +73,7 @@ void main() {
     const int py = 2 * ty0 - 2 + i / kFullSide;
     const int px = 2 * tx0 - 2 + i % kFullSide;
     if (py < 0 || py >= s.height || px < 0 || px >= s.width) {
-      for (int c = 0; c < 3; ++c) full[i * 3 + c] = 0u;
+      [[unroll]] for (int c = 0; c < 3; ++c) full[i * 3 + c] = 0u;
       continue;
     }
     const Axis ax = resize_axis(px, w2, s.width);
@@ -82,16 +83,16 @@ void main() {
     const int c0 = ax.i0 - (tx0 - 2);
     const int c1 = ax.i1 - (tx0 - 2);
     float v[3];
-    for (int c = 0; c < 3; ++c)
+    [[unroll]] for (int c = 0; c < 3; ++c)
       v[c] = lerp2(low[(r0 * kLowSide + c0) * 3 + c], low[(r0 * kLowSide + c1) * 3 + c],
                    low[(r1 * kLowSide + c0) * 3 + c], low[(r1 * kLowSide + c1) * 3 + c], ax, ay);
     const float fx = rounded(2.0 * v[0]);
     const float fy = rounded(2.0 * v[1]);
     const ZeroTap tap = zero_tap(float(px) + fx, float(py) + fy, s.height, s.width);
     float warped[3];
-    for (int c = 0; c < kTfixImage; ++c) {
+    [[unroll]] for (int c = 0; c < kTfixImage; ++c) {
       float sum = 0.0;
-      for (int j = 0; j < 4; ++j) sum += tap.weight[j] * net_image(frame, uint(c) * plane + tap.index[j]);
+      [[unroll]] for (int j = 0; j < 4; ++j) sum += tap.weight[j] * net_image(frame, uint(c) * plane + tap.index[j]);
       warped[c] = sum;
     }
     full[i * 3 + 0] = packHalf2x16(vec2(fx, fy));
@@ -105,11 +106,11 @@ void main() {
   const int y = ty0 + int(gl_LocalInvocationID.y);
   if (x >= w2 || y >= h2) return;
   float down[6] = float[6](0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-  for (int r = 0; r < 6; ++r) {
-    for (int c = 0; c < 6; ++c) {
+  [[unroll]] for (int r = 0; r < 6; ++r) {
+    [[unroll]] for (int c = 0; c < 6; ++c) {
       const float w = half_kernel(r) * half_kernel(c);
       const int cell = ((2 * int(gl_LocalInvocationID.y) + r) * kFullSide + 2 * int(gl_LocalInvocationID.x) + c) * 3;
-      for (int q = 0; q < 3; ++q) {
+      [[unroll]] for (int q = 0; q < 3; ++q) {
         const vec2 h = unpackHalf2x16(full[cell + q]);
         down[2 * q] += w * h.x;
         down[2 * q + 1] += w * h.y;
@@ -126,7 +127,7 @@ void main() {
   if (kConfHwc == 1u) {
     for (int c = kTfixConf; c < int(kConfPitch); ++c) zone.v[hwc + uint(c)] = float16_t(0.0);
   }
-  for (int c = 0; c < kTfixImage; ++c) {
+  [[unroll]] for (int c = 0; c < kTfixImage; ++c) {
     const float ci = pyramid(kTfixCenter, 2, uint(c) * lplane + at);
     const float wi = rounded(down[3 + c]);
     zone.v[CONF(c)] = float16_t(ci);
@@ -134,11 +135,11 @@ void main() {
     zone.v[CONF(6 + c)] = float16_t(abs(wi - ci));
   }
   const ZeroTap tap = zero_tap(float(x) + hx, float(y) + hy, h2, w2);
-  for (int c = 0; c < kTfixTraits; ++c) {
+  [[unroll]] for (int c = 0; c < kTfixTraits; ++c) {
     const uint from = uint(kTfixImage + c) * lplane;
     const float cf = pyramid(kTfixCenter, 2, from + at);
     float sum = 0.0;
-    for (int j = 0; j < 4; ++j) sum += tap.weight[j] * pyramid(frame, 2, from + tap.index[j]);
+    [[unroll]] for (int j = 0; j < 4; ++j) sum += tap.weight[j] * pyramid(frame, 2, from + tap.index[j]);
     const float wf = rounded(sum);
     zone.v[CONF(9 + c)] = float16_t(cf);
     zone.v[CONF(13 + c)] = float16_t(wf);
