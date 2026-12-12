@@ -135,9 +135,10 @@ TEST_CASE("Banc : ConvTranspose d'IFBlock sans matrices coopératives", "[.trans
   }
 }
 
-// Chaque candidat Winograd (winograd, winograd_tiles, en float et en fp16 empaqueté) d'une 3 × 3 C → C après
-// une 1 × 1, puis de la Conv unique d'une transposée C → 4 × 52 : médianes de l'autotuner, nœud seul.
-TEST_CASE("Banc : Winograd à plusieurs tuiles par invocation", "[.wino_tuiles_banc]") {
+// Chaque candidat (direct, Winograd, en float et en fp16 empaqueté) d'une 3 × 3 C → C après une 1 × 1, des
+// grandes grilles de SPAN et TemporalFix aux petites de RIFE, puis de la Conv unique d'une transposée C → 4 ×
+// 52 : médianes de l'autotuner, nœud seul (la règle déduite sans matrices, tune/deduced.cpp).
+TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_tuiles_banc]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.matrix_units = false;
@@ -149,7 +150,6 @@ TEST_CASE("Banc : Winograd à plusieurs tuiles par invocation", "[.wino_tuiles_b
   const auto bench = [&](const lw::Graph& graph, std::size_t node, const std::string& title) {
     std::cout << "\n== " << title << ", " << rig.context->caps().device_name << " ==\n";
     for (const net::KernelChoice& c : require_value(net::candidates(graph, node, rig.target))) {
-      if (!c.variant.starts_with("winograd") || c.tuning.size() > 3) continue;
       const net::Measured m = require_value(tuner.measure(graph, node, c));
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
@@ -160,7 +160,8 @@ TEST_CASE("Banc : Winograd à plusieurs tuiles par invocation", "[.wino_tuiles_b
   struct Square {
     std::int64_t c, h, w;
   };
-  for (const Square s : {Square{64, 136, 240}, Square{128, 68, 120}}) {
+  for (const Square s :
+       {Square{64, 540, 960}, Square{32, 540, 960}, Square{64, 136, 240}, Square{128, 68, 120}}) {
     ModelBuilder m;
     m.input("x", {1, 3, s.h, s.w}, lw::onnx::kFloat16);
     add_weight(m, "w0", {s.c, 3, 1, 1}, true, 91);

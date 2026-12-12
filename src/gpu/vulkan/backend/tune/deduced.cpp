@@ -14,6 +14,11 @@ namespace kirari::gpu::vk::net {
 
 namespace {
 
+// Pixels de sortie (lot compris) au-delà desquels le direct prend quatre pixels par invocation, et en deçà
+// desquels Winograd passe avant le direct (sans matrices).
+constexpr std::uint64_t kDirectFourPixelsMin = 512ULL * 512ULL;
+constexpr std::uint64_t kWinogradMaxPixels = 128ULL * 128ULL;
+
 const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_view variant,
                          std::span<const std::uint32_t> tuning) {
   const auto it = std::ranges::find_if(candidates, [&](const KernelChoice& c) {
@@ -24,22 +29,41 @@ const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_v
 
 }  // namespace
 
-const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates) {
+const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
+                                   std::uint64_t pixels) {
   const KernelChoice& first = candidates.front();
   if (target.matrix_first && matrix_variant(first)) return first;
+  const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
+  const std::uint32_t quads = direct != candidates.end() && !direct->tuning.empty() ? direct->tuning[0] : 0;
+  // Le direct en fp16 empaqueté aux quads du défaut (premier direct), 64 invocations : quatre pixels par
+  // invocation sur une grande grille, un sur une moyenne (une seule mesure, ci-dessous).
+  const auto packed_direct = [&](std::uint32_t pixels_per_invocation) -> const KernelChoice* {
+    if (quads == 0) return nullptr;
+    if (pixels_per_invocation == 1)
+      return find(candidates, "direct_f16p", std::array<std::uint32_t, 2>{quads, 64});
+    return find(candidates, "direct_f16p", std::array<std::uint32_t, 3>{quads, 64, pixels_per_invocation});
+  };
+  // Mesuré sans matrices (RTX 4070 Ti en --vk-no-matrix, banc [.wino_tuiles_banc], 12 décembre 2026, µs) :
+  // 3 × 3 64 → 64 en 540 × 960 : direct_f16p 4 pixels 2 670, 1 pixel 3 904, winograd_f16p 4 442, deux pixels
+  // 8 004 (l'ancien repli) ; 32 → 32 en 540 × 960 : 654, 634, 1 441 ; 64 → 64 en 136 × 240 : 457, 228, 935 ;
+  // 128 → 128 en 68 × 120 : winograd_f16p 212, direct 1 pixel 433. Winograd ne garde que les petites grilles.
+  // Non mesuré sur RDNA 2 ni Intel.
+  if (pixels > kDirectFourPixelsMin) {
+    if (const KernelChoice* c = packed_direct(4)) return *c;
+  }
+  if (pixels > kWinogradMaxPixels) {
+    if (const KernelChoice* c = packed_direct(1)) return *c;
+    // Sommes en float seulement (vérification décochée, porte stricte) : le direct à quatre quads, 64
+    // invocations (même banc : 5 463 contre 5 076 µs à Winograd, 1 063 contre 1 368, 336 contre 941).
+    if (const KernelChoice* c = find(candidates, "direct", std::array<std::uint32_t, 2>{4, 64})) return *c;
+    if (direct != candidates.end()) return *direct;
+  }
   // Winograd F(2×2, 3×3) : ses candidats n'existent que pour une conv 3 × 3 qui s'y prête et sans unités
   // matricielles (lower_conv.cpp) ; un quad, 64 invocations, la taille de sous-groupe du pilote.
   const std::array<std::uint32_t, 2> wino{1, 64};
   if (const KernelChoice* c = find(candidates, "winograd_f16p", wino)) return *c;
   if (const KernelChoice* c = find(candidates, "winograd", wino)) return *c;
-  // Le direct en fp16 empaqueté, aux quads du défaut (premier direct), deux pixels par invocation.
-  const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
-  if (direct != candidates.end() && !direct->tuning.empty()) {
-    const std::array<std::uint32_t, 3> two{direct->tuning[0], 64, 2};
-    if (const KernelChoice* c = find(candidates, "direct_f16p", two)) return *c;
-    const std::array<std::uint32_t, 2> one{direct->tuning[0], 64};
-    if (const KernelChoice* c = find(candidates, "direct_f16p", one)) return *c;
-  }
+  if (const KernelChoice* c = packed_direct(1)) return *c;
   return first;
 }
 

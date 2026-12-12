@@ -39,8 +39,9 @@ namespace kirari::gpu::vk::net {
 // matrix_fill_first), les artefacts construits sur l'ancien choix se reconstruisent ; 19 : sans matrices,
 // ConvTranspose en phases sur une grande entrée et tuiles de Winograd de toutes les lignes à la suite (un
 // autre dispatch) ; c64_wino d'abord sur une petite grille et noyau direct d'abord sous 4 canaux de sortie
-// (les tables, mesurées sur les variantes matricielles inchangées, gardent leur version d'abaissement)
-inline constexpr std::uint32_t kArtifactVersion = 19;
+// (les tables, mesurées sur les variantes matricielles inchangées, gardent leur version d'abaissement) ; 20 :
+// sans matrices, le choix déduit suit la taille de la grille (tune/deduced.h)
+inline constexpr std::uint32_t kArtifactVersion = 20;
 
 struct ShaderHash {
   std::string shader;

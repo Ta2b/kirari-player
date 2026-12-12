@@ -341,18 +341,25 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   const KernelChoice direct{.variant = "direct", .tuning = {2, 64}};
   const KernelChoice packed{.variant = "direct_f16p", .tuning = {2, 64}};
   const KernelChoice packed_two{.variant = "direct_f16p", .tuning = {2, 64, 2}};
+  const KernelChoice packed_four{.variant = "direct_f16p", .tuning = {2, 64, 4}};
   const KernelChoice wino{.variant = "winograd", .tuning = {1, 64}};
   const KernelChoice wino_packed{.variant = "winograd_f16p", .tuning = {1, 64}};
   const KernelChoice matrix{.variant = "coopmat", .tuning = {2, 4}};
   net::Target plain;
-  // Sans matrices : Winograd en fp16 empaqueté d'abord, puis en float, puis le direct empaqueté à deux
-  // pixels.
-  const std::array all{direct, packed, packed_two, wino, wino_packed};
+  // Sans matrices, sur une petite grille (ou pixels inconnus) : Winograd en fp16 empaqueté d'abord, puis en
+  // float, puis le direct empaqueté à un pixel.
+  const std::array all{direct, packed, packed_two, packed_four, wino, wino_packed};
   CHECK(net::deduced_choice(plain, all) == wino_packed);
+  CHECK(net::deduced_choice(plain, all, 68 * 120) == wino_packed);
   const std::array floats{direct, wino};
   CHECK(net::deduced_choice(plain, floats) == wino);
   const std::array no_wino{direct, packed, packed_two};
-  CHECK(net::deduced_choice(plain, no_wino) == packed_two);
+  CHECK(net::deduced_choice(plain, no_wino) == packed);
+  // Moyenne grille : le direct empaqueté à un pixel ; grande : à quatre.
+  CHECK(net::deduced_choice(plain, all, 136 * 240) == packed);
+  CHECK(net::deduced_choice(plain, all, 540 * 960) == packed_four);
+  CHECK(net::deduced_choice(plain, no_wino, 540 * 960) == packed);
+  CHECK(net::deduced_choice(plain, floats, 540 * 960) == direct);
   const std::array one_pixel{direct, packed};
   CHECK(net::deduced_choice(plain, one_pixel) == packed);
   const std::array only_direct{direct};
