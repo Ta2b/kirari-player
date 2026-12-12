@@ -346,6 +346,16 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
       }
     }
   }
+  // Conv 1 × 1 : huit quads (32 canaux de sortie par invocation), l'entrée lue deux fois moins souvent ; sur
+  // une 3 × 3, les registres en pâtissent (tune/deduced.cpp).
+  const lower::Tensor* w = constant_input(graph, node, lower::kConvW);
+  const bool pointwise = w != nullptr && w->dims.size() == 4 && w->dims[2] * w->dims[3] == 1;
+  if (conv && pointwise && cout_g >= 32) {
+    for (const std::uint32_t wg : {64U, 128U}) {
+      if (wg <= target.max_workgroup_invocations)
+        out.push_back({.variant = std::string(packed ? kPacked : kDirect), .tuning = {8, wg}});
+    }
+  }
   // Conv : plusieurs pixels par invocation (net_conv.glsl, PIX), aux quads par défaut, dans la
   // variante la plus rapide d'ordinaire (fp16 empaqueté si l'appareil l'a).
   const auto width = static_cast<std::uint32_t>(result[3]);

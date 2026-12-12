@@ -56,6 +56,10 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
     if (const KernelChoice* c = packed_direct(4)) return *c;
   }
   if (pixels > kWinogradMaxPixels) {
+    // Huit quads, proposés pour les 1 × 1 seulement (lower_conv.cpp) : 256 → 64 en 540 × 960, 1 745 µs contre
+    // 3 724 à quatre ; 64 → 64, 478 contre 786.
+    if (const KernelChoice* c = find(candidates, "direct_f16p", std::array<std::uint32_t, 2>{8, 64}))
+      return *c;
     if (const KernelChoice* c = packed_direct(1)) return *c;
     // Sommes en float seulement (vérification décochée, porte stricte) : le direct à quatre quads, 64
     // invocations (même banc : 5 463 contre 5 076 µs à Winograd, 1 063 contre 1 368, 336 contre 941).
