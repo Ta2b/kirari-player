@@ -245,3 +245,42 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat
 }
 
 }  // namespace kirari::gpu::vk::test
+
+namespace kirari::gpu::vk::test {
+
+// Chaque candidat des têtes de bloc de DistilDRBA en 1080p : une 3 × 3 de pas 2 qui lit l'entrée du graphe
+// (NCHW, écrite par les colles) : 109 → 48 en 272 × 480 (bloc 2), 109 → 64 en 136 × 240 (bloc 1).
+TEST_CASE("Banc : têtes de bloc de DistilDRBA", "[.drba_tetes_banc]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  DeviceProfile profile = profile_device(*rig.context);
+  profile.target = rig.target;
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                       {.warmup = 24, .passes = 7, .repeats = 1}, {});
+  struct Head {
+    std::int64_t cout, h, w;
+  };
+  for (const Head s : {Head{48, 272, 480}, Head{64, 136, 240}}) {
+    ModelBuilder m;
+    m.input("x", {1, 109, s.h, s.w}, lw::onnx::kFloat16);
+    add_weight(m, "w0", {s.cout, 109, 3, 3}, true, 97, 0.05F);
+    add_weight(m, "w1", {3, s.cout, 1, 1}, true, 98);
+    m.node("Conv", {"x", "w0"}, {"c0"}, {attr_ints("pads", {1, 1, 1, 1}), attr_ints("strides", {2, 2})})
+        .node("Relu", {"c0"}, {"r0"});
+    m.node("Conv", {"r0", "w1"}, {"y"});
+    m.output("y", lw::onnx::kFloat16);
+    lw::Graph graph = require_value(lw::load_onnx(m.bytes()));
+    require_ok(lw::infer_shapes(graph));
+    (void)require_value(lw::optimize(graph));
+    std::cout << std::format("\n== 3 × 3 pas 2, 109 → {}, sortie {} × {} ==\n", s.cout, s.h / 2, s.w / 2);
+    for (const net::KernelChoice& c : require_value(net::candidates(graph, 0, rig.target))) {
+      const net::Measured r = require_value(tuner.measure(graph, 0, c));
+      std::string tuning;
+      for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
+      std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs\n", c.variant, tuning, r.median_us,
+                               r.spread_us);
+    }
+  }
+}
+
+}  // namespace kirari::gpu::vk::test

@@ -96,10 +96,12 @@ std::vector<TensorId> coupled(const Graph& graph, const Node& node) {
   return ids;
 }
 
-// Au-delà, la copie coûte plus que ce que la Conv y gagne : mesuré sur DistilDRBA en 1080p (RTX 4070 Ti,
-// ABBA), le bloc 0 gagne, le bloc 1 (~7 Mo, copie 0,10 ms pour 0,07 rendue) et le bloc 2 (109 canaux en 480 ×
-// 272, copie 0,39 ms pour 0,17 rendue) perdent.
-constexpr std::uint64_t kNhwcCopyMaxBytes = std::uint64_t{4} << 20U;
+// Au-delà, la copie coûte plus que ce que la Conv y gagne. Depuis la copie par paquets de huit canaux
+// (net_unary.comp, flat_copy 2), mesurée sur DistilDRBA en 1080p (RTX 4070 Ti, banc [.drba_fused_banc], 12
+// décembre 2026) : bloc 2, 109 canaux en 480 × 272, copie 0,128 ms pour une tête 0,416 → 0,084 ms ; bloc 1,
+// copie 0,022 ms pour 0,168 → 0,065 ms (passe 2,68 → 2,41 ms). Avant elle, une copie élément par élément
+// (0,39 ms au bloc 2) perdait au-delà de 4 Mio.
+constexpr std::uint64_t kNhwcCopyMaxBytes = std::uint64_t{64} << 20U;
 
 // Entrée du graphe que seules des Conv lisent, et seulement comme image (kConvX), assez petite pour que sa
 // copie Nhwc16, qui leur ouvre les variantes rapides, se paie.

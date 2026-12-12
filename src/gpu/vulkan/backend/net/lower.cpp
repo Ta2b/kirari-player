@@ -318,15 +318,21 @@ std::expected<void, Refusal> Lowerer::unary(std::size_t index) {
   const std::array tensors{*x, *y};
   auto name = shader("net_unary", tensors);
   if (!name) return std::unexpected(name.error());
+  // float16 de Nchw vers un Nhwc16 à lui seul (pas une tranche d'un Concat, dont le bourrage serait écrasé) :
+  // huit canaux par invocation, bourrage à 0 (la copie d'entrée de pass_layout.cpp).
+  const bool pack8 = x->type == 1 && y->type == 1 && x->desc.order == 0 && y->desc.order == 1 &&
+                     y->desc.cp == (y->desc.c + 15) / 16 * 16;
   std::vector<std::uint32_t> push;
   put(push, x->desc);
   put(push, y->desc);
   put_f(push, alpha);
   put_f(push, lo);
   put_f(push, hi);
-  push.push_back(flat ? 1 : 0);
-  emit_linear(index, *name, {x->type, y->type, activation_code(n.op)}, {x->binding, y->binding}, push,
-              count_of(y->desc));
+  push.push_back(pack8 ? 2 : (flat ? 1 : 0));
+  const std::uint64_t count =
+      pack8 ? static_cast<std::uint64_t>(y->desc.n) * (y->desc.cp / 8) * y->desc.h * y->desc.w
+            : count_of(y->desc);
+  emit_linear(index, *name, {x->type, y->type, activation_code(n.op)}, {x->binding, y->binding}, push, count);
   return {};
 }
 
