@@ -19,6 +19,9 @@ namespace {
 constexpr std::uint64_t kDirectFourPixelsMin = 512ULL * 512ULL;
 constexpr std::uint32_t kDirectFourPixelsMinChannels = 64;
 constexpr std::uint64_t kWinogradMaxPixels = 128ULL * 128ULL;
+constexpr std::uint64_t kTiledMaxPixels = 240ULL * 136ULL;     // Conv par tuiles jusque-là (mesurée)
+constexpr std::uint64_t kTiledSplitMaxPixels = 32ULL * 32ULL;  // en tranches de K jusque-là
+constexpr std::uint32_t kTiledMinChannels = 64;
 
 const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_view variant,
                          std::span<const std::uint32_t> tuning) {
@@ -34,6 +37,20 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
                                    std::uint64_t pixels, std::uint32_t channels) {
   const KernelChoice& first = candidates.front();
   if (target.matrix_first && matrix_variant(first)) return first;
+  // Conv par tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED, sommes en float) sur les petites
+  // grilles d'au moins 64 canaux d'entrée. Mesuré sans matrices dans DistilDRBA en 1080p (RTX 4070 Ti en
+  // --vk-no-matrix, banc [.drba_fused_banc] à la porte stricte, 13 décembre 2026, µs par couche, contre le
+  // Winograd et le direct d'avant) : 192 → 192 en 30 × 17, 107 → 40 à quatre quads et huit tranches de K
+  // ({8, 128} : 75) ; 128 → 128 en 60 × 34, 145 → 62 à huit quads sur 128 invocations ; 96 → 96 en 120 × 68,
+  // 215 → 92 ; les ConvTranspose des fins de bloc, 103 → 38, 149 → 81, 420 → 190. Le banc d'une couche seule
+  // ([.drba_corps_banc], écarté) les donnait deux fois plus lentes qu'au moteur. Non mesuré sur RDNA 2 ni
+  // Intel, ni au-delà de 240 × 136.
+  if (pixels != 0 && pixels <= kTiledMaxPixels && channels >= kTiledMinChannels) {
+    const std::array<std::uint32_t, 5> tiled = pixels <= kTiledSplitMaxPixels
+                                                   ? std::array<std::uint32_t, 5>{4, 64, 1, 0, 8}
+                                                   : std::array<std::uint32_t, 5>{8, 128, 1, 0, 1};
+    if (const KernelChoice* c = find(candidates, "tiled", tiled)) return *c;
+  }
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
   const std::uint32_t quads = direct != candidates.end() && !direct->tuning.empty() ? direct->tuning[0] : 0;
   // Le direct en fp16 empaqueté aux quads du défaut (premier direct), 64 invocations.

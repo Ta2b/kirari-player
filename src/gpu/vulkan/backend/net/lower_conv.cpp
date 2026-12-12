@@ -120,6 +120,7 @@ constexpr std::string_view kWinograd = "winograd";             // F(2×2, 3×3)
 constexpr std::uint32_t kMaxSplit = 8;                         // tranches de K au plus (V1)
 constexpr std::uint64_t kSplitMaxPixels = 256ULL * 256ULL;     // découpe de K proposée jusque-là
 constexpr std::string_view kWinogradPacked = "winograd_f16p";  // F(2×2, 3×3) en fp16 empaqueté
+constexpr std::string_view kTiled = "tiled";  // tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED)
 constexpr std::uint32_t kMaxGroups = 65535;
 
 std::unexpected<Refusal> refuse_node(RefusalCode code, const lower::Node& node, std::string_view detail) {
@@ -259,13 +260,43 @@ bool winograd_eligible(const lower::Graph& graph, const lower::Node& node, const
   return y.size() == 4 && ((y[2] + 1) / 2) * ((y[3] + 1) / 2) <= std::int64_t{65535} * 64;
 }
 
+// Conv par tuiles en mémoire partagée (sans groupes, entrée float16 en Nhwc16, sommes en float) : {quads,
+// invocations, quads par invocation, 0, tranches de K}.
+bool tiled_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
+  if (node.op != lower::OpKind::Conv || !target.f16_storage || groups_of(node) != 1 || quantized(node) ||
+      constant_input(graph, node, lower::kConvW) == nullptr)
+    return false;
+  const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
+  return x.known && x.type == lower::DataType::F16 && x.layout == lower::Layout::Nhwc16;
+}
+
+void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
+                          std::vector<KernelChoice>& out) {
+  if (!tiled_eligible(graph, node, target)) return;
+  const lower::Dims& y = graph.tensors[node.outputs[0]].dims;
+  const std::uint64_t pixels = y.size() == 4 ? static_cast<std::uint64_t>(y[2] * y[3]) : 0;
+  // {quads, invocations, quads par invocation} : TM = 4 × invocations × (quads par invocation) / quads.
+  for (const auto& [quads, wg, per] :
+       {std::array{4U, 64U, 1U}, std::array{8U, 64U, 1U}, std::array{8U, 64U, 2U}, std::array{8U, 128U, 1U},
+        std::array{8U, 128U, 2U}, std::array{16U, 128U, 2U}, std::array{16U, 256U, 1U},
+        std::array{16U, 64U, 4U}, std::array{16U, 128U, 4U}, std::array{8U, 32U, 2U}}) {
+    if (wg > target.max_workgroup_invocations) continue;
+    for (const std::uint32_t split : {1U, 2U, 4U, 8U}) {
+      if (split > 1 && pixels > kSplitMaxPixels) break;
+      out.push_back({.variant = std::string(kTiled), .tuning = {quads, wg, per, 0, split}});
+    }
+  }
+}
+
 // Les variantes que l'autotuner seul retient, derrière le noyau direct, qui reste le choix par défaut et sa
-// référence : INT8 (Conv quantifiées, net/conv_int8.h), INT8 par produits dot4 (net/conv_dot4.h),
+// référence : tuiles en mémoire partagée (KIRARI_CONV_TILED ; tune/deduced.cpp les prend sur les petites
+// grilles), INT8 (Conv quantifiées, net/conv_int8.h), INT8 par produits dot4 (net/conv_dot4.h),
 // tuiles 8 × 16 × 16 (les autres, net/conv_m8.h), Winograd des 3 × 3 de 16 à 64 canaux (net/conv_cn_wino.h),
 // Winograd à plusieurs tuiles par invocation (net/conv_wino_tiles.h), jumeaux en sommes float
 // (net/conv_float_twins.h).
 void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out) {
+  add_tiled_candidates(graph, node, target, out);  // juste derrière le direct et Winograd
   detail::add_wino_tiles_candidates(out);  // juste derrière les winograd, avant toute variante à matrices
   detail::add_float_twins(target, out);    // derrière eux : les candidats d'avant gardent leur ordre
   detail::add_int8_matrix_candidates(graph, node, target, out);
@@ -426,7 +457,8 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   const lower::Node& n = graph_.nodes[index];
   const bool winograd = choice.variant == kWinograd || choice.variant == kWinogradPacked;
   const bool packed = choice.variant == kPacked || choice.variant == kWinogradPacked;
-  if ((!packed && !winograd && choice.variant != kDirect) || choice.tuning.size() < 2 ||
+  const bool tiled = choice.variant == kTiled;
+  if ((!packed && !winograd && !tiled && choice.variant != kDirect) || choice.tuning.size() < 2 ||
       choice.tuning.size() > 5) {
     return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
   }
@@ -435,10 +467,14 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   const std::uint32_t pix = choice.tuning.size() >= 3 ? choice.tuning[2] : 1;    // pixels par invocation
   const std::uint32_t sg = choice.tuning.size() >= 4 ? choice.tuning[3] : 0;     // sous-groupe exigé
   const std::uint32_t split = choice.tuning.size() == 5 ? choice.tuning[4] : 1;  // tranches de K (V1)
-  if (quads < 1 || quads > 8 || wg < 1 || wg > target_.max_workgroup_invocations || pix < 1 || pix > 4 ||
-      split < 1 || split > kMaxSplit || (split > 1 && winograd)) {
+  if (quads < 1 || quads > (tiled ? 16U : 8U) || wg < 1 || wg > target_.max_workgroup_invocations ||
+      pix < 1 || pix > 4 || split < 1 || split > kMaxSplit || (split > 1 && winograd) ||
+      (tiled && (sg != 0 || quads % pix != 0 || wg % (quads / pix) != 0))) {
     return refuse_node(RefusalCode::InputMismatch, n, "réglage hors de ses bornes");
   }
+  if (tiled && !tiled_eligible(graph_, n, target_))
+    return refuse_node(RefusalCode::FeatureUnavailable, n,
+                       "tuiles : Conv sans groupes sur float16 en Nhwc16");
   if (sg != 0 && (sg < target_.subgroup_min || sg > target_.subgroup_max || wg % sg != 0)) {
     return refuse_node(RefusalCode::FeatureUnavailable, n, "taille de sous-groupe hors de l'appareil");
   }
@@ -495,6 +531,7 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   if (!name) return std::unexpected(name.error());
   if (packed) *name = "net_conv_f16p";
   if (winograd) *name = packed ? "net_conv_wino_f16p" : "net_conv_wino_f16";
+  if (tiled) *name = "net_conv_tiled_f16";
   const std::uint32_t z = x->desc.n * groups * blocks * split;
   if (yc.h > kMaxGroups || z > kMaxGroups)
     return refuse_node(RefusalCode::ShapeInvalid, n, "trop de groupes");
@@ -527,8 +564,12 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   const Binding scratch = split > 1 ? Binding{.kind = BindingKind::Scratch} : Binding{};
   constants.push_back(split);
   std::vector<std::uint32_t> reduce_constants = reduce_then_flush(constants, target_, packed);
+  // Tuiles : TM pixels de sortie à la suite par groupe de travail, toutes lignes confondues.
+  const std::array<std::uint32_t, 3> grid =
+      tiled ? std::array<std::uint32_t, 3>{div_up(yc.h * yc.w, wg / (quads / pix) * 4), 1, z}
+            : std::array<std::uint32_t, 3>{div_up(across, wg), yc.h, z};
   emit(index, *name, std::move(constants), {x->binding, w, b, slope, residual, y->binding, scratch}, {},
-       {div_up(across, wg), yc.h, z});
+       grid);
   program_.dispatches.back().subgroup = sg;
   if (split == 1) return {};
   return reduce_split(index, tensors, std::move(reduce_constants),

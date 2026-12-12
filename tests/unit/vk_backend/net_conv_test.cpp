@@ -403,7 +403,7 @@ TEST_CASE("Réseau : tuiles à halo de la variante coopmat, proposées et abaiss
   REQUIRE(halo != options.end());
   CHECK(halo->tuning[2] == 0U);
   CHECK(std::ranges::none_of(options, [](const vk::net::KernelChoice& c) {
-    return c.tuning.size() == 5 && c.tuning[4] == 1 && c.tuning[2] == 1;
+    return c.variant.starts_with("coopmat") && c.tuning.size() == 5 && c.tuning[4] == 1 && c.tuning[2] == 1;
   }));
   std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
   choices[conv] = *halo;

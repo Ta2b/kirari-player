@@ -1,0 +1,6 @@
+#version 450
+// Conv par tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED), sommes en float.
+#extension GL_GOOGLE_include_directive : require
+#define KIRARI_NET_F16
+#define KIRARI_CONV_TILED
+#include "net_conv.glsl"

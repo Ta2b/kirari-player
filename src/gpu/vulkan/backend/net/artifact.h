@@ -43,8 +43,9 @@ namespace kirari::gpu::vk::net {
 // sans matrices, le choix déduit suit la taille de la grille (tune/deduced.h) ; 21 : quatre pixels
 // par invocation sur une grande grille à 64 canaux et plus seulement ; 22 : jamais pour une 1 × 1 ; 23 : huit
 // quads pour une 1 × 1 ; 24 : jumeaux en sommes float par défaut ; 25 :
-// copie Nhwc16 d'entrée par paquets de huit canaux, jusqu'à 64 Mio
-inline constexpr std::uint32_t kArtifactVersion = 25;
+// copie Nhwc16 d'entrée par paquets de huit canaux, jusqu'à 64 Mio ; 26 : Conv par tuiles sans matrices sur
+// les petites grilles
+inline constexpr std::uint32_t kArtifactVersion = 26;
 
 struct ShaderHash {
   std::string shader;

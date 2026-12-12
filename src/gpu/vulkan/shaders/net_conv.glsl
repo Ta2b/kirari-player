@@ -21,6 +21,9 @@
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_EXT_control_flow_attributes : require
 #endif
+#ifdef KIRARI_CONV_TILED
+#extension GL_EXT_control_flow_attributes : require
+#endif
 
 layout(local_size_x_id = 31) in;
 
@@ -92,6 +95,114 @@ vec4 finish4(vec4 a, uint n, uint c4, uint oy, uint ox) {
               finish(a.w, n, c4 + 3u, oy, ox));
 }
 
+#ifdef KIRARI_CONV_TILED
+// Variante par tuiles (KIRARI_CONV_TILED, sans groupes, entrée float16 en Nhwc16) : le groupe de travail
+// calcule TM pixels de sortie à la suite (toutes lignes confondues, pour les petites grilles) pour 4 × QUADS
+// canaux ; chaque invocation, 4 pixels de PIX quads. K (taps × canaux) avance par paquets de KC canaux d'un
+// tap, rangés en mémoire partagée : x en [k][4 pixels], les poids en [k][quad] ; 1 + PIX lectures de 16 octets
+// pour 16 × PIX produits. Les tranches de K (SPLIT) se partagent les paquets.
+const uint KC = 16u;
+const uint QCOLS = QUADS / PIX;                   // invocations côte à côte sur les canaux
+const uint PGROUPS = gl_WorkGroupSize.x / QCOLS;  // paquets de 4 pixels
+const uint TM = PGROUPS * 4u;
+shared vec4 tile_a[KC * PGROUPS];
+shared vec4 tile_b[KC * QUADS];
+
+void store_quad(vec4 a, uint n, uint split, uint c4, uint oy, uint ox) {
+  const uint sb = SPACE > 1u ? SPACE : 1u;
+  const TDesc yd = TDesc(N, COUT / (sb * sb), HOUT * sb, WOUT * sb, LY, CYP);
+#ifdef KIRARI_NET_F16
+  if (WIDE && c4 + 3u < COUTG) {
+    dst_q.v[t_index(yd, n, c4, oy, ox) / 4u] = to_half4(finish4(a, n, c4, oy, ox));
+    return;
+  }
+#endif
+  for (uint k = 0u; k < 4u; ++k) {
+    uint co = c4 + k;
+    if (co >= COUTG) continue;
+    if (SPLIT > 1u) {
+      partial.v[(((split * N + n) * COUT + co) * HOUT + oy) * WOUT + ox] = a[k];
+      continue;
+    }
+    KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), finish(a[k], n, co, oy, ox))
+  }
+}
+
+void main() {
+  const uint t = gl_LocalInvocationIndex;
+  const uint tq = t % QCOLS;
+  const uint tp = t / QCOLS;
+  const uint pixels = HOUT * WOUT;
+  const uint m0 = gl_WorkGroupID.x * TM;
+  const uint split = gl_WorkGroupID.z % SPLIT;
+  const uint zb = gl_WorkGroupID.z / SPLIT;
+  const uint n = zb / BLOCKS;
+  const uint block = zb % BLOCKS;
+  const uint chunks = (CING + KC - 1u) / KC;
+  const uint steps = KH * KW * chunks;
+  const uint per = (steps + SPLIT - 1u) / SPLIT;
+  const uint s_lo = min(steps, split * per);
+  const uint s_hi = min(steps, s_lo + per);
+  // acc[r * 4 + p] : pixel p, quad tq + r × QCOLS (les quads d'une invocation, espacés : lectures sans conflit).
+  vec4 acc[4u * PIX];
+  [[unroll]] for (uint a = 0u; a < 4u * PIX; ++a) acc[a] = vec4(0.0);
+  for (uint s = s_lo; s < s_hi; ++s) {
+    const uint tap = s / chunks;
+    const uint c0 = (s % chunks) * KC;
+    const uint ky = tap / KW;
+    const uint kx = tap % KW;
+    // x : PGROUPS paquets de 4 pixels × deux paquets de huit canaux, chacun écrit en 8 vec4 [k][paquet] ; hors
+    // de l'image, au-delà de cin ou des pixels, 0.
+    for (uint i = t; i < PGROUPS * 2u; i += gl_WorkGroupSize.x) {
+      const uint g = i >> 1u;
+      const uint h = i & 1u;
+      const uint c = c0 + h * 8u;
+      uvec4 v[4];
+      [[unroll]] for (uint j = 0u; j < 4u; ++j) {
+        const uint m = m0 + g * 4u + j;
+        const int iy = int((m / WOUT) * SH + ky * DH) - int(PT);
+        const int ix = int((m % WOUT) * SW + kx * DW) - int(PL);
+        const bool inside = m < pixels && c < CING && iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN);
+        v[j] = inside ? src_v.v[(((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u] : uvec4(0u);
+      }
+      [[unroll]] for (uint k2 = 0u; k2 < 4u; ++k2) {
+        const vec2 p0 = unpackHalf2x16(v[0][k2]);
+        const vec2 p1 = unpackHalf2x16(v[1][k2]);
+        const vec2 p2 = unpackHalf2x16(v[2][k2]);
+        const vec2 p3 = unpackHalf2x16(v[3][k2]);
+        const uint k = h * 8u + 2u * k2;
+        // Canaux de bourrage (au-delà de cin) : 0, quoi qu'ils contiennent.
+        tile_a[k * PGROUPS + g] = c + 2u * k2 < CING ? vec4(p0.x, p1.x, p2.x, p3.x) : vec4(0.0);
+        tile_a[(k + 1u) * PGROUPS + g] = c + 2u * k2 + 1u < CING ? vec4(p0.y, p1.y, p2.y, p3.y) : vec4(0.0);
+      }
+    }
+    const uint row = ((block * KH + ky) * KW + kx) * CING * QUADS;
+    for (uint i = t; i < KC * QUADS; i += gl_WorkGroupSize.x) {
+      const uint ci = c0 + i / QUADS;
+      tile_b[i] = ci < CING ? vec4(weights.w[row + ci * QUADS + i % QUADS]) : vec4(0.0);
+    }
+    barrier();
+    [[unroll]] for (uint k = 0u; k < KC; ++k) {
+      const vec4 a = tile_a[k * PGROUPS + tp];
+      [[unroll]] for (uint r = 0u; r < PIX; ++r) {
+        const vec4 w = tile_b[k * QUADS + tq + r * QCOLS];
+        acc[r * 4u] += a.x * w;
+        acc[r * 4u + 1u] += a.y * w;
+        acc[r * 4u + 2u] += a.z * w;
+        acc[r * 4u + 3u] += a.w * w;
+      }
+    }
+    barrier();
+  }
+  [[unroll]] for (uint r = 0u; r < PIX; ++r) {
+    const uint c4 = block * 4u * QUADS + 4u * (tq + r * QCOLS);
+    [[unroll]] for (uint p = 0u; p < 4u; ++p) {
+      const uint m = m0 + tp * 4u + p;
+      if (m < pixels) store_quad(acc[r * 4u + p], n, split, c4, m / WOUT, m % WOUT);
+    }
+  }
+}
+#else
 void main() {
   const TDesc xd = TDesc(N, CIN, HIN, WIN, LX, CXP);
   // La sortie stockée : celle du DepthToSpace fondu quand SPACE > 1.
@@ -265,3 +376,4 @@ void main() {
     }
   }
 }
+#endif
