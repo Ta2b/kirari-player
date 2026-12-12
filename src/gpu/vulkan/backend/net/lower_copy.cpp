@@ -62,8 +62,9 @@ std::optional<std::size_t> phase_space_reader(const lower::Graph& graph,
   return reader;
 }
 
-// La mémoire partagée de net_phase_space.comp : 4 phases × 32 pixels × 64 canaux en float. Au-delà du
-// minimum de Vulkan (16 Kio) : un appareil qui en offre moins garde le Concat et le DepthToSpace.
+// La mémoire partagée de net_phase_space.comp au plus : 4 phases × 32 pixels × 64 canaux en float (moitié
+// jusqu'à 32 canaux). Au-delà du minimum de Vulkan (16 Kio) : un appareil qui en offre moins garde le Concat
+// et le DepthToSpace.
 constexpr std::uint32_t kPhaseSpaceShared = 4 * 32 * 64 * 4;
 
 // Quatre phases de même forme, sortie deux fois plus grande, au plus 64 canaux (net_phase_space.comp).
@@ -110,6 +111,12 @@ std::optional<std::expected<void, Refusal>> Lowerer::phase_space(std::size_t ind
   }
   constants.push_back(y->type);
   bindings.push_back(y->binding);
+  // CH (5) : 32 canaux de mémoire partagée suffisent jusqu'à 32 canaux. VEC (6) : phases float16 en Nhwc16,
+  // lues par huit canaux.
+  constants.push_back(x.c <= 32 ? 32 : 64);
+  const bool vec = x.order == 1 && x.cp % 8 == 0 &&
+                   std::ranges::all_of(tensors, [](const Bound& b) { return b.type == 1; });
+  constants.push_back(vec ? 1 : 0);
   tensors.push_back(*y);
   auto name = shader("net_phase_space", tensors);
   if (!name) return std::unexpected(name.error());

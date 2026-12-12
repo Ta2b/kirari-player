@@ -474,30 +474,44 @@ TEST_CASE("Réseau : canaux découpés sur la grille de la variante coopmat", "[
 // courte que sa tuile de 32 pixels et sur deux tuiles dont la seconde est entamée.
 TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
-  for (const auto& [cout, width] :
-       {std::pair<std::int64_t, std::int64_t>{4, 6}, {16, 6}, {32, 6}, {32, 45}}) {
-    INFO("cout " << cout << ", largeur " << width);
-    ModelBuilder m;
-    m.input("x", {1, 16, 5, width});
-    add_weight(m, "w", {16, cout, 4, 4}, false, 61);
-    add_weight(m, "b", {cout}, false, 62);
-    m.node("ConvTranspose", {"x", "w", "b"}, {"t"},
-           {attr_ints("strides", {2, 2}), attr_ints("pads", {1, 1, 1, 1})});
-    m.node("Relu", {"t"}, {"y"}).output("y");
-    kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
-    require_ok(kirari::lower::infer_shapes(graph));
-    const auto stats = require_value(
-        kirari::lower::optimize(graph, {.transpose_conv_channels = 256, .transpose_phases = true}));
-    CHECK(stats.transposes == 1);
-    CHECK(std::ranges::count(graph.nodes, kirari::lower::OpKind::Conv, &kirari::lower::Node::op) ==
-          (cout < 16 ? 1 : 4));
-    const auto program = require_value(
-        vk::net::lower(graph, require_value(vk::net::default_choices(graph, rig.target)), rig.target));
-    CHECK(std::ranges::count_if(program.dispatches, [](const vk::net::Dispatch& d) {
-            return d.shader.starts_with("net_phase_space");
-          }) == (cout < 16 ? 0 : 1));
-    const std::vector<kirari::lower::NamedValue> inputs{
-        {"x", test_values(kirari::lower::DataType::F32, {1, 16, 5, width}, 63)}};
-    check_all_variants(rig, graph, inputs, kFp32);
+  // En float16, les phases en Nhwc16 lues par huit canaux (VEC) ; 24 canaux comme la dernière ConvTranspose
+  // des blocs de RIFE, 48 avec la mémoire partagée de 64 canaux.
+  for (const bool half : {false, true}) {
+    for (const auto& [cout, width] :
+         {std::pair<std::int64_t, std::int64_t>{4, 6}, {16, 6}, {32, 6}, {32, 45}, {24, 37}, {48, 7}}) {
+      INFO("float16 " << half << ", cout " << cout << ", largeur " << width);
+      ModelBuilder m;
+      const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
+      m.input("x", {1, 16, 5, width}, type);
+      add_weight(m, "w", {16, cout, 4, 4}, half, 61);
+      add_weight(m, "b", {cout}, half, 62);
+      m.node("ConvTranspose", {"x", "w", "b"}, {"t"},
+             {attr_ints("strides", {2, 2}), attr_ints("pads", {1, 1, 1, 1})});
+      m.node("Relu", {"t"}, {"y"}).output("y");
+      kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+      require_ok(kirari::lower::infer_shapes(graph));
+      const auto stats = require_value(
+          kirari::lower::optimize(graph, {.transpose_conv_channels = 256, .transpose_phases = true}));
+      CHECK(stats.transposes == 1);
+      CHECK(std::ranges::count(graph.nodes, kirari::lower::OpKind::Conv, &kirari::lower::Node::op) ==
+            (cout < 16 ? 1 : 4));
+      const auto program = require_value(
+          vk::net::lower(graph, require_value(vk::net::default_choices(graph, rig.target)), rig.target));
+      const auto fused = std::ranges::find_if(program.dispatches, [](const vk::net::Dispatch& d) {
+        return d.shader.starts_with("net_phase_space");
+      });
+      CHECK(std::ranges::count_if(program.dispatches, [](const vk::net::Dispatch& d) {
+              return d.shader.starts_with("net_phase_space");
+            }) == (cout < 16 ? 0 : 1));
+      if (fused != program.dispatches.end()) {
+        REQUIRE(fused->constants.size() == 7);
+        CHECK(fused->constants[5] == (cout <= 32 ? 32U : 64U));
+        CHECK(fused->constants[6] == (half ? 1U : 0U));
+      }
+      const std::vector<kirari::lower::NamedValue> inputs{
+          {"x", test_values(half ? kirari::lower::DataType::F16 : kirari::lower::DataType::F32,
+                            {1, 16, 5, width}, 63)}};
+      check_all_variants(rig, graph, inputs, half ? kFp16 : kFp32);
+    }
   }
 }

@@ -14,12 +14,25 @@ layout(constant_id = 1) const uint T1 = 0;
 layout(constant_id = 2) const uint T2 = 0;
 layout(constant_id = 3) const uint T3 = 0;
 layout(constant_id = 4) const uint TY = 0;
+// Canaux d'un pixel dans la mémoire partagée : 32 ou 64, puissance de deux au moins égale à 32 pour que la
+// permutation c ^ px reste dans la rangée ; 32 jusqu'à 32 canaux (16 Kio au lieu de 32 : deux fois plus de
+// groupes par SM là où la mémoire partagée borne l'occupation).
+layout(constant_id = 5) const uint CH = 64;
+// 1 : phases float16 en Nhwc16, lues huit canaux par invocation (uvec4 de 16 octets, alignés comme ceux que
+// lit coopmat) au lieu d'un demi par invocation ; les quatre phases d'un pixel lues ensemble.
+layout(constant_id = 6) const uint VEC = 0;
 
 KIRARI_NET_BUFFER(0, p0, readonly)
 KIRARI_NET_BUFFER(1, p1, readonly)
 KIRARI_NET_BUFFER(2, p2, readonly)
 KIRARI_NET_BUFFER(3, p3, readonly)
 KIRARI_NET_BUFFER(4, dst, writeonly)
+#ifdef KIRARI_NET_F16
+layout(std430, binding = 0) readonly buffer P0Q { uvec4 v[]; } p0_q;
+layout(std430, binding = 1) readonly buffer P1Q { uvec4 v[]; } p1_q;
+layout(std430, binding = 2) readonly buffer P2Q { uvec4 v[]; } p2_q;
+layout(std430, binding = 3) readonly buffer P3Q { uvec4 v[]; } p3_q;
+#endif
 
 layout(push_constant) uniform Push {
   TDesc x;  // une phase (les quatre ont la même vue)
@@ -27,13 +40,12 @@ layout(push_constant) uniform Push {
 } pc;
 
 const uint kPixels = 32u;
-const uint kChannels = 64u;  // au plus (Lowerer::phase_space)
-// 32 Kio tout juste (kPhaseSpaceShared, lower_copy.cpp) : le canal est permuté par le pixel (c ^ px) au lieu d'un
+// Au plus 32 Kio (kPhaseSpaceShared, lower_copy.cpp) : le canal est permuté par le pixel (c ^ px) au lieu d'un
 // rembourrage, pour que des pixels voisins d'un même canal tombent sur des banques distinctes.
-shared float tile[4u * kPixels * kChannels];
+shared float tile[4u * kPixels * CH];
 
 uint slot(uint p, uint px, uint c) {
-  return (p * kPixels + px) * kChannels + (c ^ px);
+  return (p * kPixels + px) * CH + (c ^ px);
 }
 
 float phase(uint p, uint i) {
@@ -45,6 +57,19 @@ float phase(uint p, uint i) {
   }
 }
 
+#ifdef KIRARI_NET_F16
+// Huit canaux c0… c0 + 7 de la phase p rangés dans la tuile, ceux d'au-delà de channels écartés. La valeur
+// passe par float, comme KIRARI_LOAD : mêmes bits au bout (to_half de la sortie).
+void put8(uint p, uint px, uint c0, uint channels, uvec4 q) {
+  const uint w[4] = uint[4](q.x, q.y, q.z, q.w);
+  for (uint k = 0u; k < 4u; ++k) {
+    const vec2 h = unpackHalf2x16(w[k]);
+    if (c0 + 2u * k < channels) tile[slot(p, px, c0 + 2u * k)] = h.x;
+    if (c0 + 2u * k + 1u < channels) tile[slot(p, px, c0 + 2u * k + 1u)] = h.y;
+  }
+}
+#endif
+
 void main() {
   const uint x0 = gl_WorkGroupID.x * kPixels;
   const uint n = gl_WorkGroupID.y / pc.x.h;
@@ -52,7 +77,25 @@ void main() {
   const uint channels = pc.x.c;
   const uint pixels = min(kPixels, pc.x.w - x0);
   const uint count = pixels * channels;
-  for (uint p = 0u; p < 4u; ++p) {
+#ifdef KIRARI_NET_F16
+  if (VEC == 1u) {
+    const uint groups = (channels + 7u) / 8u;
+    for (uint j = gl_LocalInvocationIndex; j < pixels * groups; j += 256u) {
+      const uint px = j / groups;
+      const uint c0 = (j % groups) * 8u;
+      const uint i = t_index(pc.x, n, c0, row, x0 + px) / 8u;
+      const uvec4 q0 = p0_q.v[i];
+      const uvec4 q1 = p1_q.v[i];
+      const uvec4 q2 = p2_q.v[i];
+      const uvec4 q3 = p3_q.v[i];
+      put8(0u, px, c0, channels, q0);
+      put8(1u, px, c0, channels, q1);
+      put8(2u, px, c0, channels, q2);
+      put8(3u, px, c0, channels, q3);
+    }
+  }
+#endif
+  for (uint p = 0u; p < (VEC == 1u ? 0u : 4u); ++p) {
     for (uint j = gl_LocalInvocationIndex; j < count; j += 256u) {
       // Dans l'ordre de la mémoire de la phase : canaux d'abord en Nhwc16, pixels d'abord en Nchw.
       const uint px = pc.x.order == 1u ? j / channels : j % pixels;
