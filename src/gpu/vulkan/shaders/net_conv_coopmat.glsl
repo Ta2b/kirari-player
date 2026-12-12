@@ -327,12 +327,16 @@ void stage_halo(uint buf, uint n, uint row0, uint x0, uint chunk) {
 
 // B de l'étape s dans le tampon buf : ses KC lignes de NP poids se suivent dans le tampon des
 // poids (ses KC / 16 rangées de tuiles avec TILED_B), copiées d'un bloc.
-void stage_b(uint buf, uint s) {
-  uint k0 = (s / CSTEPS) * CKP + (s % CSTEPS) * KC;
-  for (uint i = gl_LocalInvocationIndex; i < QB; i += gl_WorkGroupSize.x) {
-    tile_b[buf * BBUF + i] = weights4.v[k0 * (NP / 8u) + i];
-  }
+uint b_index(uint s, uint i) {
+  return ((s / CSTEPS) * CKP + (s % CSTEPS) * KC) * (NP / 8u) + i;
 }
+
+void stage_b(uint buf, uint s) {
+  for (uint i = gl_LocalInvocationIndex; i < QB; i += gl_WorkGroupSize.x) tile_b[buf * BBUF + i] = weights4.v[b_index(s, i)];
+}
+
+// B de l'étape suivante (SHARED_B) en registres pendant les produits, comme A (A_PER).
+const uint B_PER = SHARED_B == 1u ? (QB + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x : 1u;
 
 void main() {
   // La sortie stockée : celle du DepthToSpace fondu quand SPACE > 1.
@@ -401,11 +405,19 @@ void main() {
     uvec4 next_a[A_PER];
     uint next_at[A_PER];
     [[unroll]] for (uint q = 0u; q < A_PER; ++q) {
-      const uint i = gl_LocalInvocationIndex + q * gl_WorkGroupSize.x;
-      next_at[q] = more && i < BM * QA ? a_index(i, n, first_pixel, s + 1u) : kNoA;
+      // Au-delà du dernier paquet, le dernier (même valeur, même place) : lectures et rangements sans condition,
+      // qu'une branche ferait descendre après les produits.
+      const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, BM * QA - 1u);
+      next_at[q] = more ? a_index(i, n, first_pixel, s + 1u) : kNoA;
       next_a[q] = src4.v[next_at[q] == kNoA ? 0u : next_at[q]];
     }
-    if (more && SHARED_B == 1u) stage_b(buf ^ 1u, s + 1u);
+    uvec4 next_b[B_PER];
+    if (SHARED_B == 1u) {
+      // À la dernière étape, l'étape courante relue (indice valide), rangée dans un tampon que rien ne relit.
+      const uint sb = more ? s + 1u : s;
+      [[unroll]] for (uint q = 0u; q < B_PER; ++q)
+        next_b[q] = weights4.v[b_index(sb, min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, QB - 1u))];
+    }
     uint k0 = (s / CSTEPS) * CKP + (s % CSTEPS) * KC;
     [[unroll]] for (uint c16 = 0u; c16 < KC; c16 += 16u) {
       coopmat<float16_t, gl_ScopeSubgroup, KIRARI_TILE_M, 16, gl_MatrixUseA> a[TM];
@@ -426,11 +438,15 @@ void main() {
       }
     }
     [[unroll]] for (uint q = 0u; q < A_PER; ++q) {
-      const uint i = gl_LocalInvocationIndex + q * gl_WorkGroupSize.x;
+      const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, BM * QA - 1u);
       // Sans condition sur more : l'autre tampon, clos par la barrière de l'étape précédente, n'est plus lu après
-      // la dernière étape (une écriture sous condition ferait descendre la lecture dans sa branche).
-      if (BM * QA % gl_WorkGroupSize.x == 0u || i < BM * QA)
-        tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = a_value(next_a[q], next_at[q], i, s + 1u);
+      // la dernière étape.
+      tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = a_value(next_a[q], next_at[q], i, s + 1u);
+    }
+    if (SHARED_B == 1u) {
+      [[unroll]] for (uint q = 0u; q < B_PER; ++q) {
+        tile_b[(buf ^ 1u) * BBUF + min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, QB - 1u)] = next_b[q];
+      }
     }
     barrier();
   }
