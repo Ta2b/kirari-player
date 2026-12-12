@@ -103,6 +103,7 @@ class TfixFusedEngine final : public Engine {
   int width_ = 0;
   bool half_ = false;
   kernels::TfixLayout layout_;
+  bool conf_hwc_ = false;  // l'entrée de la tête lue en Nhwc16 (la construction l'a prise, net/build.h)
   std::optional<Buffer> zone_;
   std::vector<std::string> inputs_;
   std::vector<std::string> outputs_;

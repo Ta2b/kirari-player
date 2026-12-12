@@ -9,9 +9,17 @@
 
 layout(local_size_x = 16, local_size_y = 8) in;
 
+// 1 : X_k rangé par pixel au pas de 32 canaux, les 4 derniers à zéro (Nhwc16, lu sans copie par la tête du
+// bloc) ; 0 : en plans.
+layout(constant_id = 0) const uint XHWC = 0;
+
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
 layout(std430, binding = 1) readonly buffer Encode { KIRARI_TENSOR v[]; } encode;
 layout(std430, binding = 2) writeonly buffer X { KIRARI_TENSOR v[]; } x;
+#ifdef KIRARI_TENSOR_F16
+// X en Nhwc16 écrit 16 octets à la fois : un pixel en quatre écritures au lieu de 32 (même tampon).
+layout(std430, binding = 2) writeonly buffer XPacked { uvec4 v[]; } x_packed;
+#endif
 // Les sorties Y des blocs 0 à 3 (52 canaux) ; une source absente est liée à Y_0, jamais lue.
 layout(std430, binding = 3) readonly buffer Y0 { KIRARI_TENSOR v[]; } y0;
 layout(std430, binding = 4) readonly buffer Y1 { KIRARI_TENSOR v[]; } y1;
@@ -140,5 +148,21 @@ void main() {
   float norm = 1.0 / float(taps * taps);
   uint out_plane = pc.out_height * pc.out_width;
   uint o = oy * pc.out_width + ox;
+  if (XHWC == 1u) {
+#ifdef KIRARI_TENSOR_F16
+    for (uint q = 0u; q < 4u; ++q) {
+      uint w[4];
+      for (uint j = 0u; j < 4u; ++j) {
+        uint c = 8u * q + 2u * j;
+        w[j] = c < 28u ? packHalf2x16(vec2(acc[c], acc[c + 1u]) * norm) : 0u;
+      }
+      x_packed.v[o * 4u + q] = uvec4(w[0], w[1], w[2], w[3]);
+    }
+#else
+    for (uint c = 0u; c < 28u; ++c) x.v[o * 32u + c] = KIRARI_TENSOR(acc[c] * norm);
+    for (uint c = 28u; c < 32u; ++c) x.v[o * 32u + c] = KIRARI_TENSOR(0.0);
+#endif
+    return;
+  }
   for (uint c = 0u; c < 28u; ++c) x.v[c * out_plane + o] = KIRARI_TENSOR(acc[c] * norm);
 }

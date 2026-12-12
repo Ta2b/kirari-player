@@ -114,10 +114,16 @@ constexpr int rife_fused_hwc8_pitch(int channels) {
   return (channels + 7) / 8 * 8;
 }
 
+// Canaux d'un X_k rangé en Nhwc16 (Vulkan, lu sans copie par la tête du bloc) : C arrondi au multiple de 16
+// supérieur (15 → 16, 28 → 32).
+constexpr int rife_fused_nhwc16_pitch(int channels) {
+  return (channels + 15) / 16 * 16;
+}
+
 // hwc8 : X_k et Y_k rangés par pixel au pas rife_fused_hwc8_pitch (les blocs natifs, nets/rife/net.h),
-// sinon en plans.
+// sinon en plans. x_nhwc16 : la place de X_k comptée au pas rife_fused_nhwc16_pitch.
 constexpr RifeFusedLayout rife_fused_layout(const RifeFusedPlan& plan, int height, int width,
-                                            bool hwc8 = false) {
+                                            bool hwc8 = false, bool x_nhwc16 = false) {
   RifeFusedLayout layout;
   std::size_t at = 0;
   const auto take = [&at](std::int64_t elements) {
@@ -134,6 +140,7 @@ constexpr RifeFusedLayout rife_fused_layout(const RifeFusedPlan& plan, int heigh
       x.channels = rife_fused_hwc8_pitch(x.channels);
       y.channels = rife_fused_hwc8_pitch(y.channels);
     }
+    if (x_nhwc16) x.channels = rife_fused_nhwc16_pitch(x.channels);
     layout.x[i] = take(x.elements());
     layout.y[i] = take(y.elements());
   }
