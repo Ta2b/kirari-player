@@ -148,12 +148,6 @@ bool drop_matrix_m8(DeviceProfile& profile) {
   return true;
 }
 
-void allow_float_twins(DeviceProfile& profile) {
-  profile.target.float_twins = true;
-  profile.stable_key += ":jumeaux-float";
-  profile.key += ":jumeaux-float";
-}
-
 bool allow_weights_columns(DeviceProfile& profile) {
   if (!matrix_b_columns_suited(profile.family) || !profile.target.matrix_units) return false;
   profile.target.weights_columns = true;

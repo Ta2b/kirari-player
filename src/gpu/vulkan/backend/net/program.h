@@ -78,9 +78,9 @@ struct Target {
   // Produits scalaires INT8 de quatre octets accélérés (VK_KHR_shader_integer_dot_product, Vulkan 1.3) : la
   // variante dot4_int8 des Conv quantifiées en INT8 (net/conv_dot4.h), pour les cartes sans tuiles INT8.
   bool int_dot4 = false;
-  // Essai --vk-float-twins (net/conv_float_twins.h) : les réglages du fp16 empaqueté (pixels, sous-groupe,
-  // découpe de K) proposés aussi en sommes float, que la porte stricte garde.
-  bool float_twins = false;
+  // Les réglages du fp16 empaqueté (pixels, sous-groupe, découpe de K) proposés aussi en sommes float, que la
+  // porte stricte et la vérification décochée gardent (net/conv_float_twins.h) ; faux dans quelques tests.
+  bool float_twins = true;
   // Essai --vk-weights-columns : les poids des variantes coopmat et cN_wino rangés en colonnes dans chaque
   // tuile de 16 × 16 (net/weights.h, matrix_weights_columns), lus ainsi (B_COLS) ; posé seulement sur les
   // familles dont chaque voie lit une colonne de B (device/family.h, matrix_b_columns_suited).

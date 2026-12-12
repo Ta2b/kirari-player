@@ -88,10 +88,13 @@ d'une version d'abaissement antérieure. GMFSS (ses deux graphes entiers, splats
 (fondu par morceaux, `nets/tfix/fused_engine.h`, le graphe à cache de l'encodeur en secours) y tournent aussi. Le
 FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
 
-- **`--vk-float-twins`** (essai, 22 décembre) : les réglages proposés seulement en fp16 empaqueté (plusieurs
-  pixels, sous-groupe exigé, découpe de K) le sont aussi en sommes float, que la porte stricte de RIFE et
-  DistilDRBA garde (`net/conv_float_twins.h`) ; à juger par ABBA de DistilDRBA 720p sur une RX 6500 (22 i/s
-  depuis la porte stricte, 50 avant).
+- **Jumeaux en sommes float** (par défaut depuis le 12 décembre 2026, ancien essai `--vk-float-twins`) : les
+  réglages proposés seulement en fp16 empaqueté (plusieurs pixels, sous-groupe exigé, découpe de K) le sont
+  aussi en sommes float, que la porte stricte et la vérification décochée gardent (`net/conv_float_twins.h`) ;
+  le choix déduit y prend quatre pixels sur une 3 × 3 et huit quads sur une 1 × 1. Chaîne TFix + AnimeJaNai
+  Balanced + RIFE 4.25 en `--vk-no-matrix`, vérification décochée, RTX 4070 Ti (deux passes) : SPAN 161,1 et
+  161,4 → 111,4 et 113,8 ms, fenêtre TemporalFix 29,9 et 29,8 → 26,3 et 26,9 ms, RIFE 19,4 et 19,3 → 16,6 et
+  16,9 ms. Non mesuré sur RDNA 2 (DistilDRBA 720p sur une RX 6500 : 22 i/s depuis la porte stricte, 50 avant).
 - **`--vk-coopmat-m8`** (essai, 31 mars 2027) : la variante `coopmat_m8` (tuiles 8 × 16 × 16 des XMX d'Intel
   Xe2 sous ANV, `net/conv_m8.h`) n'est plus proposée par défaut : elle n'a jamais tourné sur une B580 ni un
   Lunar Lake. À juger par la parité puis un ABBA SPAN 1080p sur l'une des deux ; sans mesure à la date, elle

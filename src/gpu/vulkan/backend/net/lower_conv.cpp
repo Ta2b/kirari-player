@@ -262,16 +262,16 @@ bool winograd_eligible(const lower::Graph& graph, const lower::Node& node, const
 // Les variantes que l'autotuner seul retient, derrière le noyau direct, qui reste le choix par défaut et sa
 // référence : INT8 (Conv quantifiées, net/conv_int8.h), INT8 par produits dot4 (net/conv_dot4.h),
 // tuiles 8 × 16 × 16 (les autres, net/conv_m8.h), Winograd des 3 × 3 de 16 à 64 canaux (net/conv_cn_wino.h),
-// Winograd à plusieurs tuiles par invocation (net/conv_wino_tiles.h), jumeaux en sommes float sur essai
+// Winograd à plusieurs tuiles par invocation (net/conv_wino_tiles.h), jumeaux en sommes float
 // (net/conv_float_twins.h).
 void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out) {
   detail::add_wino_tiles_candidates(out);  // juste derrière les winograd, avant toute variante à matrices
+  detail::add_float_twins(target, out);    // derrière eux : les candidats d'avant gardent leur ordre
   detail::add_int8_matrix_candidates(graph, node, target, out);
   detail::add_dot4_candidates(graph, node, target, out);
   detail::add_matrix_m8_candidates(graph, node, target, out);
   detail::add_cn_wino_candidates(graph, node, target, out);
-  detail::add_float_twins(target, out);  // en dernier : les candidats d'avant gardent leur ordre
 }
 
 // Shape et Gather : des entiers calculés pendant l'exécution, sauf le Gather d'indices constants sur des
@@ -352,8 +352,9 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
   const bool pointwise = w != nullptr && w->dims.size() == 4 && w->dims[2] * w->dims[3] == 1;
   if (conv && pointwise && cout_g >= 32) {
     for (const std::uint32_t wg : {64U, 128U}) {
-      if (wg <= target.max_workgroup_invocations)
-        out.push_back({.variant = std::string(packed ? kPacked : kDirect), .tuning = {8, wg}});
+      if (wg > target.max_workgroup_invocations) continue;
+      out.push_back({.variant = std::string(kDirect), .tuning = {8, wg}});
+      if (packed) out.push_back({.variant = std::string(kPacked), .tuning = {8, wg}});
     }
   }
   // Conv : plusieurs pixels par invocation (net_conv.glsl, PIX), aux quads par défaut, dans la

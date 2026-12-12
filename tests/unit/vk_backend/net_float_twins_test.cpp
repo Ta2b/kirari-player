@@ -1,7 +1,7 @@
-// Les jumeaux en sommes float des réglages du fp16 empaqueté (net/conv_float_twins.h, --vk-float-twins) :
-// absents sans l'essai, proposés avec lui sur une carte qui calcule en fp16 (RDNA 2 : sous-groupes de 32 ou
-// 64), tous aux sommes float, donc gardés par la porte stricte ; sur l'appareil du système, chacun redonne
-// l'interpréteur.
+// Les jumeaux en sommes float des réglages du fp16 empaqueté (net/conv_float_twins.h) : absents sans
+// Target::float_twins, proposés avec (le défaut) sur une carte qui calcule en fp16 (RDNA 2 : sous-groupes de
+// 32 ou 64), tous aux sommes float, donc gardés par la porte stricte ; sur l'appareil du système, chacun
+// redonne l'interpréteur.
 #include <algorithm>
 #include <cstdint>
 #include <ranges>
@@ -93,7 +93,6 @@ TEST_CASE("Jumeaux float : proposés sur essai seulement, gardés par la porte s
 TEST_CASE("Jumeaux float : chacun redonne l'interpréteur", "[vk_backend][net][conv][twins]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  rig.target.float_twins = true;
   const kirari::lower::Graph graph = twin_graph();
   const std::vector<vk::net::KernelChoice> defaults =
       require_value(vk::net::default_choices(graph, rig.target));

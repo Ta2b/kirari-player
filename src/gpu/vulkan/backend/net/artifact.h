@@ -42,8 +42,8 @@ namespace kirari::gpu::vk::net {
 // (les tables, mesurées sur les variantes matricielles inchangées, gardent leur version d'abaissement) ; 20 :
 // sans matrices, le choix déduit suit la taille de la grille (tune/deduced.h) ; 21 : quatre pixels
 // par invocation sur une grande grille à 64 canaux et plus seulement ; 22 : jamais pour une 1 × 1 ; 23 : huit
-// quads pour une 1 × 1
-inline constexpr std::uint32_t kArtifactVersion = 23;
+// quads pour une 1 × 1 ; 24 : jumeaux en sommes float par défaut
+inline constexpr std::uint32_t kArtifactVersion = 24;
 
 struct ShaderHash {
   std::string shader;

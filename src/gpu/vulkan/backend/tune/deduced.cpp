@@ -61,8 +61,16 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
     if (const KernelChoice* c = find(candidates, "direct_f16p", std::array<std::uint32_t, 2>{8, 64}))
       return *c;
     if (const KernelChoice* c = packed_direct(1)) return *c;
-    // Sommes en float seulement (vérification décochée, porte stricte) : le direct à quatre quads, 64
-    // invocations (même banc : 5 463 contre 5 076 µs à Winograd, 1 063 contre 1 368, 336 contre 941).
+    // Sommes en float seulement (vérification décochée, porte stricte) : une 1 × 1 à huit quads, une 3 × 3 à
+    // quatre pixels quand ses jumeaux float existent (net/conv_float_twins.h ; même banc, µs : 64 → 64 en
+    // 540 × 960, 2 853 contre 5 003 à un pixel ; 32 → 32, 759 contre 1 098 ; 64 → 64 en 136 × 240, 207 contre
+    // 374), sinon le direct à quatre quads, 64 invocations (5 463 contre 5 076 µs à Winograd, 1 063 contre
+    // 1 368, 336 contre 941).
+    if (const KernelChoice* c = find(candidates, "direct", std::array<std::uint32_t, 2>{8, 64})) return *c;
+    if (channels > 0 && quads != 0) {
+      if (const KernelChoice* c = find(candidates, "direct", std::array<std::uint32_t, 3>{quads, 64, 4}))
+        return *c;
+    }
     if (const KernelChoice* c = find(candidates, "direct", std::array<std::uint32_t, 2>{4, 64})) return *c;
     if (direct != candidates.end()) return *direct;
   }

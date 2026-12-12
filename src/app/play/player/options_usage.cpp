@@ -125,8 +125,6 @@ std::string trial_usage() {
          "                         taking the shipped tables of its GPU family (fills the tables)\n"
          "  --vk-int8-dot4         trial: SPAN Performance (INT8) on a card without cooperative matrices\n"
          "  --vk-coopmat-m8        trial: Vulkan offers its 8x16x16 cooperative-matrix tiles (Intel Xe2)\n"
-         "  --vk-float-twins       trial: Vulkan also offers float-sum twins of the packed fp16 tunings\n"
-         "                         (several pixels, subgroup size, K split), kept by the strict gate\n"
          "  --vk-weights-columns   trial: on RDNA 3 and 4, Vulkan stores matrix weights by column (same\n"
          "                         output, fewer loads)\n"
          "  --span-tiles-check     measurement: 1 in 24 tiled SPAN frames also computed whole and compared\n"

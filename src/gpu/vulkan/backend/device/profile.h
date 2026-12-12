@@ -37,9 +37,6 @@ void drop_matrices(DeviceProfile& profile);
 // La variante coopmat_m8 retirée (sans --vk-coopmat-m8, Q11), là où la carte l'offrait : cible et clés à
 // part, pour qu'un artefact construit avec elle ne serve plus. Rend vrai s'il a été retiré.
 bool drop_matrix_m8(DeviceProfile& profile);
-// Les jumeaux en sommes float des réglages du fp16 empaqueté (kTrialVkFloatTwins) : cible, et clés à part
-// (artefacts et cache de l'autotuner ne se mêlent pas à ceux d'avant l'essai).
-void allow_float_twins(DeviceProfile& profile);
 // Les poids des variantes coopmat et cN_wino en colonnes (kTrialVkWeightsColumns), là seulement où la famille
 // s'y prête (matrix_b_columns_suited) : cible et clés à part. Rend vrai s'il a été posé.
 bool allow_weights_columns(DeviceProfile& profile);
