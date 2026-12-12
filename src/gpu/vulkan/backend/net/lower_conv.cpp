@@ -163,6 +163,8 @@ bool quantized(const lower::Node& node) {
 }
 
 // La variante coopmat convient-elle à ce nœud ? Entrée float16 en Nhwc16, groupe unique.
+constexpr std::uint32_t kMatrixFirstMinChannels = 4;
+
 bool matrix_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
   if (!target.matrix_units || target.subgroup_size == 0 || groups_of(node) != 1 || quantized(node))
     return false;
@@ -324,7 +326,11 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
          .direct_epilogue = direct_epilogue_eligible(graph, node)},
         matrix);
   }
-  if (target.matrix_first) std::swap(out, matrix);
+  // Moins de 4 canaux de sortie : une tuile de 16 n'en garde qu'un sur 16 à 4, et le noyau direct, qui lit
+  // l'entrée une fois, passe d'abord (TemporalFix, dernière Conv 32 → 1 en 540 × 960 × 6 : 2,30 ms en
+  // coopmat_tb, profil par dispatch, RTX 4070 Ti, 12 décembre 2026).
+  const bool matrix_first = target.matrix_first && cout_g >= kMatrixFirstMinChannels;
+  if (matrix_first) std::swap(out, matrix);
   const bool packed = conv && !quantized(node) && target.f16_math && target.f16_storage &&
                       graph.tensors[node.inputs[0]].type == lower::DataType::F16 &&
                       y.type == lower::DataType::F16;
@@ -397,7 +403,7 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
       }
     }
   }
-  if (!target.matrix_first) out.insert(out.end(), matrix.begin(), matrix.end());
+  if (!matrix_first) out.insert(out.end(), matrix.begin(), matrix.end());
   // FP8, INT8, tuiles 8 × 16 × 16 : derrière le noyau direct, choix par défaut et référence de l'autotuner.
   if (conv) add_trailing_candidates(graph, node, target, out);
   return out;

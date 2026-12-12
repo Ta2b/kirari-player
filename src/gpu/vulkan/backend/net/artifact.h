@@ -36,8 +36,11 @@ namespace kirari::gpu::vk::net {
 // (net_phase_space.comp) ; 16 : ArtCNN calculé en FP16 (net/build.cpp, demote_to_half) ; 17 : le FP8 retiré
 // (ConvAttrs::quant_grid et l'opération FakeQuantE4M3 partent, les numéros d'opération suivants glissent) ;
 // 18 : le choix déduit d'une coopmat sur une petite grille remplit la carte (net/conv_matrix.h,
-// matrix_fill_first), les artefacts construits sur l'ancien choix se reconstruisent
-inline constexpr std::uint32_t kArtifactVersion = 18;
+// matrix_fill_first), les artefacts construits sur l'ancien choix se reconstruisent ; 19 : sans matrices,
+// ConvTranspose en phases sur une grande entrée et tuiles de Winograd de toutes les lignes à la suite (un
+// autre dispatch) ; c64_wino d'abord sur une petite grille et noyau direct d'abord sous 4 canaux de sortie
+// (les tables, mesurées sur les variantes matricielles inchangées, gardent leur version d'abaissement)
+inline constexpr std::uint32_t kArtifactVersion = 19;
 
 struct ShaderHash {
   std::string shader;
