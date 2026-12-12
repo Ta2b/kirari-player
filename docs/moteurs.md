@@ -126,6 +126,11 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   canaux passe sur RDNA 2 de 896 instructions à 704, 608 et 560 (ACO, navi24). Précision jugée par la porte de
   l'autotuner et celle de bout en bout ; à juger par ABBA de SPAN Équilibre 720p sur une RX 6500 XT (DistilDRBA,
   en porte stricte, n'emploie jamais `direct_f16p`).
+- **`KIRARI_AB_VK_PIPELINE_STATS=1`** (outil de diagnostic, 12 décembre 2026) : chaque pipeline Vulkan écrit au
+  journal les statistiques de son compilateur (`VK_KHR_pipeline_executable_properties` : registres, mémoire
+  locale, partagée), avec ses constantes de spécialisation. Il a montré que le direct à deux pixels rangeait ses
+  accumulateurs en mémoire locale sur NVIDIA (160 octets, trois fois plus lent) : boucles de `net_conv.glsl`
+  déroulées depuis.
 
 Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), CUDA entre parenthèses : SPAN b8f64 15,8 ms (natif 8,3 ms) ;
 RIFE 4.25 10,9 ms la paire (natif 3,8 ms) ; fenêtre TemporalFix pleine taille 15,8 ms, peut-être d'avant sa

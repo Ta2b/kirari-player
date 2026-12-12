@@ -2,6 +2,7 @@
 // compute, et fonctions utiles activées quand l'appareil les a.
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <string_view>
@@ -268,11 +269,23 @@ Done VkContext::create_device(const CreateOptions& options) {
   // Le budget mémoire du pilote (device_limits) : l'extension n'a ni feature ni structure.
   if (has_extension(present, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME))
     add_extension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+  // Statistiques du compilateur par pipeline (registres, mémoire locale, partagée) : un outil de diagnostic,
+  // KIRARI_AB_VK_PIPELINE_STATS=1, sur un appareil que le backend crée (tests, bancs) ; pipeline.cpp les
+  // écrit.
+  const bool pipeline_stats = std::getenv("KIRARI_AB_VK_PIPELINE_STATS") != nullptr &&  // env: banc
+                              has_extension(present, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
+  if (pipeline_stats) add_extension(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
+  VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR stats_features{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR,
+      .pNext = nullptr,
+      .pipelineExecutableInfo = VK_TRUE};
   VkPhysicalDeviceCooperativeMatrixFeaturesKHR matrix_features{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR,
-      .pNext = nullptr,
+      .pNext = pipeline_stats ? &stats_features : nullptr,
       .cooperativeMatrix = VK_TRUE};
-  void* const extension_chain = matrix ? static_cast<void*>(&matrix_features) : nullptr;
+  void* const extension_chain = matrix           ? static_cast<void*>(&matrix_features)
+                                : pipeline_stats ? static_cast<void*>(&stats_features)
+                                                 : nullptr;
   VkPhysicalDeviceVulkan13Features v13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
                                        .pNext = extension_chain,
                                        .subgroupSizeControl = flag(available.subgroup_size_control),

@@ -595,6 +595,16 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   vk_params.features = &compute.features;
   std::vector<const char*> extensions(kOptionalExtensions.begin(), kOptionalExtensions.end());
   for (const char* extension : present_extensions(present)) extensions.push_back(extension);
+  // KIRARI_AB_VK_PIPELINE_STATS (outil, gpu/vulkan/compute/context_create.cpp) : les statistiques du
+  // compilateur de chaque pipeline du backend, au journal.
+  VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR statistics{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR,
+      .pNext = compute.features.pNext,
+      .pipelineExecutableInfo = VK_TRUE};
+  if (std::getenv("KIRARI_AB_VK_PIPELINE_STATS") != nullptr) {  // env: banc
+    compute.features.pNext = &statistics;
+    extensions.push_back(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
+  }
   vk_params.opt_extensions = extensions.data();
   vk_params.num_opt_extensions = static_cast<int>(extensions.size());
   vk_params.extra_queues = kVideoQueueFlags | kBackendQueueFlags;
