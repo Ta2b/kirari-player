@@ -428,19 +428,26 @@ DrbaFusedUse drba_fused_use(const ChainEngines& c, const PlaySettings& settings,
   return fused;
 }
 
-// Le moteur DistilDRBA, la variante mouvement d'abord quand le warp suit SPAN ; pose drba_motion et
-// drba_size.
+// Le moteur DistilDRBA, la variante mouvement d'abord quand le warp suit SPAN, ou sans agrandissement ; pose
+// drba_motion et drba_size.
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> build_drba(Player& p,
                                                                                const gpu::BackendInit& init,
                                                                                ChainEngines& c,
                                                                                const PlaySettings& settings,
                                                                                DrbaFusedUse* fused) {
-  // Warp après SPAN : la variante mouvement, un SPAN par source au lieu d'un par image créée.
-  bool motion =
+  // Warp après SPAN : la variante mouvement, un SPAN par source au lieu d'un par image créée. Sans
+  // agrandissement aussi (hors GMFSS) : le warp lit alors les copies gradées de chaque source
+  // (upscale_start.cpp, graded_copies) et le grade HDR tourne une fois par source au lieu de chaque image
+  // affichée ; la variante image rendait des images que l'écran gradait toutes, 165 fois par seconde à
+  // 165 Hz. Le même graphe, dont le warp final se refait à l'identique (onnx::with_drba_motion_outputs).
+  const bool upscaled_motion =
       settings.upscale && warp_after_span(settings.span_order, c.work.height * kSpanFactor, c.order_factor);
+  const bool unscaled_motion = !settings.upscale && gmfss_wanted(settings) == GmfssUse::Off;
+  bool motion = upscaled_motion || unscaled_motion;
   // D4 : la variante mouvement estime à la taille de RIFE mouvement (720p pour un travail plus grand),
-  // comme RIFE ; sans variante mouvement, l'image se refait à la taille de travail.
-  const bool smaller = motion && c.rife_size.height < c.work.height;
+  // comme RIFE ; sans variante mouvement, l'image se refait à la taille de travail. Sans agrandissement,
+  // l'estimation reste à la taille de travail, comme la variante image qu'elle remplace.
+  const bool smaller = upscaled_motion && c.rife_size.height < c.work.height;
   const WorkSize at = smaller ? c.rife_size : c.work;
   auto loaded = prepare_distil_drba(p, init, *c.backend, c.model_places, at.width, at.height, c.drba_align,
                                     fused, &motion, smaller);

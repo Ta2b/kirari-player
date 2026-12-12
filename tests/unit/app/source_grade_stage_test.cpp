@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -203,6 +204,59 @@ TEST_CASE("Étage gpu : grade avant le warp sans SPAN, chaque source copiée pui
   const std::vector<RingFrame> frames = play(rig, grader, false, false);
   CHECK(grader->calls == 6);  // une copie par source, dessin tenu compris : RIFE lit les sources, pas elles
   for (const RingFrame& frame : frames) CHECK(frame.graded);
+}
+
+// Sans SPAN, TemporalFix ne coupe plus le grade avant le warp : chaque source stabilisée est copiée puis
+// gradée une fois, et l'écran n'a plus rien à grader (Tatoub, 12/12 : le grade juste après TemporalFix).
+TEST_CASE("Étage gpu : grade avant le warp sans SPAN avec TemporalFix, une fois par source", "[app][stage]") {
+  Rig rig;
+  test::FakeEngine fix{"temporalfix",
+                       {"input_3", "input_0", "input_1", "input_2", "input_4", "input_5", "input_6", "features_0",
+                        "features_1", "features_2", "features_3", "features_4", "features_5", "features_6"},
+                       {"output"}};
+  test::FakeEngine encoder{"temporalencoder", {"input"}, {"features"}};
+  auto grader = std::make_shared<CountingGrader>(Answer::Graded);
+  UpscaleSetup s = rig.setup(true);
+  s.engine = nullptr;
+  s.slots = rig.slots(4, kWidth, kHeight);
+  s.rife = nullptr;
+  s.rife_motion = &rig.motion;
+  s.temporal_fix = &fix;
+  s.temporal_encoder = &encoder;
+  s.temporal_features = 16;
+  s.grader = grader;
+  rig.start(std::move(s));
+  rig.feed(1, 6);
+  REQUIRE(rig.stage->post(StreamEnd{.epoch = 0}));
+  REQUIRE(rig.collect(11));  // six sources et une image entre chaque paire
+  rig.stage.reset();
+  CHECK(rig.backend.count("engine temporalfix") == 6);
+  CHECK(grader->calls == 6);
+  for (const RingFrame& frame : rig.sink.frames()) CHECK(frame.graded);
+}
+
+// DistilDRBA sans SPAN, en variante mouvement (chain_setup.cpp, build_drba) : le warp lit les copies gradées,
+// le grade tourne une fois par source au lieu de chaque image affichée.
+TEST_CASE("Étage gpu : grade avant le warp sans SPAN sous DistilDRBA mouvement", "[app][stage]") {
+  Rig rig;
+  auto grader = std::make_shared<CountingGrader>(Answer::Graded);
+  UpscaleSetup s = rig.setup(true);
+  s.engine = nullptr;
+  s.slots = rig.slots(4, kWidth, kHeight);
+  s.rife = nullptr;
+  s.distil_drba = &rig.drba_motion;
+  s.drba_motion = true;
+  s.grader = grader;
+  rig.start(std::move(s));
+  rig.feed(1, 4);
+  REQUIRE(rig.collect(5));
+  rig.stage.reset();
+  CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3"});
+  CHECK(rig.backend.count("engine drba_motion") == 2);
+  CHECK(rig.backend.count("warp_blend") + rig.backend.count("warp_blend_ring") == 2);
+  CHECK(grader->calls >= 3);  // une copie gradée par source lue, aucune par image créée
+  CHECK(grader->calls <= 4);
+  for (const RingFrame& frame : rig.sink.frames()) CHECK(frame.graded);
 }
 
 TEST_CASE("Étage gpu : grade avant le warp sans warp après SPAN, l'écran grade", "[app][stage]") {
