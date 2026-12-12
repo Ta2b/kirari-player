@@ -210,10 +210,11 @@ TEST_CASE("Étage gpu : grade avant le warp sans SPAN, chaque source copiée pui
 // gradée une fois, et l'écran n'a plus rien à grader (Tatoub, 12/12 : le grade juste après TemporalFix).
 TEST_CASE("Étage gpu : grade avant le warp sans SPAN avec TemporalFix, une fois par source", "[app][stage]") {
   Rig rig;
-  test::FakeEngine fix{"temporalfix",
-                       {"input_3", "input_0", "input_1", "input_2", "input_4", "input_5", "input_6", "features_0",
-                        "features_1", "features_2", "features_3", "features_4", "features_5", "features_6"},
-                       {"output"}};
+  test::FakeEngine fix{
+      "temporalfix",
+      {"input_3", "input_0", "input_1", "input_2", "input_4", "input_5", "input_6", "features_0",
+       "features_1", "features_2", "features_3", "features_4", "features_5", "features_6"},
+      {"output"}};
   test::FakeEngine encoder{"temporalencoder", {"input"}, {"features"}};
   auto grader = std::make_shared<CountingGrader>(Answer::Graded);
   UpscaleSetup s = rig.setup(true);
