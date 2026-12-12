@@ -154,7 +154,7 @@ TEST_CASE("free rate : le pas suit le temps de service mesuré avec 10 % de marg
   CHECK(rate.step_us(1'000'000) == 0);  // pas de mesure
   const std::int64_t now = 5'000'000;
   rate.cost(4, 4 * 10'000, now);
-  CHECK(rate.step_us(now) == 11'000);
+  CHECK(rate.step_us(now) == 10'000);
   // Un coût plus bas que l'écart minimal : l'écran borne.
   FreeRate fast;
   fast.set_min_gap(6'000);
@@ -163,7 +163,7 @@ TEST_CASE("free rate : le pas suit le temps de service mesuré avec 10 % de marg
   // Une image interpolée seule se mesure aussi (A12-12, free_starved_test.cpp).
   FreeRate lone;
   lone.cost(1, 50'000, now);
-  CHECK(lone.step_us(now) == 55'000);
+  CHECK(lone.step_us(now) == 50'000);
   // Démarrage : chaque mesure compte, bornée à une demi-paire, et la suit à moitié vers le bas aussi.
   FreeRate start;
   start.set_min_gap(6'000);
@@ -196,7 +196,7 @@ TEST_CASE("free rate : un à-coup isolé ne fait pas bondir l'écart", "[free]")
   for (int k = 0; k < 20; ++k) rate.cost(2, 2 * 5'000, now);
   rate.cost(2, 2 * 66'000, now);
   CHECK(rate.info(now).service_us == 8'000);  // 5 + 0,6 × (10 − 5) ms : au double, pas à 66 ms
-  CHECK(rate.step_us(now) == 8'800);
+  CHECK(rate.step_us(now) == 8'000);
   // Une scène lourde qui dure double à chaque paire : 40 ms tenues en quatre paires.
   for (int k = 0; k < 4; ++k) rate.cost(2, 2 * 40'000, now);
   CHECK(rate.info(now).service_us > 30'000);
@@ -240,12 +240,12 @@ TEST_CASE("free rate : le mouvement fort annoncé se planifie sur son propre tem
   rate.set_min_gap(1'000);
   const std::int64_t now = 5'000'000;
   rate.cost(6, 6 * 3'000, now);  // paires calmes : le milieu et les poses
-  CHECK(rate.step_us(now) == 3'300);
+  CHECK(rate.step_us(now) == 3'000);
   // Pas encore de paire lourde mesurée : la calme × kHeavyGuess.
-  CHECK(rate.step_us(now, true) == 6'600);
+  CHECK(rate.step_us(now, true) == 6'000);
   rate.cost(6, 6 * 9'000, now, true);  // RIFE à chaque instant
-  CHECK(rate.step_us(now, true) == 9'900);
-  CHECK(rate.step_us(now) == 3'300);  // les paires calmes gardent leur temps
+  CHECK(rate.step_us(now, true) == 9'000);
+  CHECK(rate.step_us(now) == 3'000);  // les paires calmes gardent leur temps
   CHECK(rate.info(now).heavy_service_us == 9'000);
   // Une paire lourde ne se planifie jamais plus serrée qu'une calme.
   FreeRate odd;

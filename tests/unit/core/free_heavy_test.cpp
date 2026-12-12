@@ -19,12 +19,12 @@ SourceStamp stamp(std::uint32_t id, std::int64_t pts) {
   return {.id = {id}, .pts_us = pts, .epoch = 0};
 }
 
-// Une paire calme coûte 4 ms par image, une paire en mouvement fort 9 ms.
+// Une paire calme coûte 4 ms par image, une paire en mouvement fort 10 ms.
 FreeRate measured_rate(std::int64_t now) {
   FreeRate rate;
   rate.set_min_gap(kVsync);
   rate.cost(6, 6 * 4'000, now);
-  rate.cost(4, 4 * 9'000, now, true);
+  rate.cost(4, 4 * 10'000, now, true);
   return rate;
 }
 
@@ -49,9 +49,9 @@ std::vector<std::int64_t> heavy_scene(const FreeRate& rate, std::int64_t now, st
 TEST_CASE("free 165 Hz : le pas lourd vaut deux vsyncs quand le pas calme en vaut un", "[free][vsync]") {
   const std::int64_t now = 10'000'000;
   const FreeRate rate = measured_rate(now);
-  CHECK(rate.step_us(now) == kVsync);       // 4,4 ms : borné par l'écran
-  CHECK(rate.step_us(now, true) == 9'900);  // 9 ms × 1,10
-  CHECK(rate.info(now).step_us == kVsync);  // l'écart affiché (et lu par ChainStats) est le calme
+  CHECK(rate.step_us(now) == kVsync);        // 4,4 ms : borné par l'écran
+  CHECK(rate.step_us(now, true) == 10'000);  // 10 ms, sans marge
+  CHECK(rate.info(now).step_us == kVsync);   // l'écart affiché (et lu par ChainStats) est le calme
   const std::vector<std::int64_t> pts = heavy_scene(rate, now, 120);
   // Sur la grille des vsyncs, une image sur deux vsyncs au moins : chaque écart dépasse d'un vsync la période
   // calme. Comptés contre elle, presque tous seraient des « manques ».
@@ -77,5 +77,5 @@ TEST_CASE("free 165 Hz : sans perte réelle, la scène lourde garde la pression 
   }
   const std::int64_t end = t0 + 40 * FreeRate::kBucketUs;
   CHECK(rate.pressure(end) == 1.0);
-  CHECK(rate.step_us(end, true) == 9'900);
+  CHECK(rate.step_us(end, true) == 10'000);
 }
