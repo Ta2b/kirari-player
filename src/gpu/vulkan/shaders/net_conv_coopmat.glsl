@@ -268,27 +268,44 @@ void store8(uint n, uint p, uint c0, uint e0, TDesc yd, TDesc rd) {
 
 // A de l'étape s dans le tampon buf : invocations consécutives sur des uvec4 consécutifs d'un
 // pixel, puis du pixel suivant (lectures contiguës quand KC = cinp).
-void stage_a(uint buf, uint n, uint first_pixel, uint s) {
+// Le paquet i (pixel i / QA, huit canaux) de A à l'étape s : son indice dans src4, ou kNoA hors de l'image et
+// au-delà de CIN (zéro).
+const uint kNoA = 0xFFFFFFFFu;
+uint a_index(uint i, uint n, uint first_pixel, uint s) {
   uint c0 = (s % CSTEPS) * KC;
   uint tap = s / CSTEPS;
   uint ky = tap / KW;
   uint kx = tap % KW;
+  uint c = c0 + (i % QA) * 8u;
+  uint p = first_pixel + i / QA;
+  int iy = int((p / WOUT) * SH + ky * DH) - int(PT);
+  int ix = int((p % WOUT) * SW + kx * DW) - int(PL);
+  bool inside = p < HOUT * WOUT && c < CIN && iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN);
+  return inside ? (((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u : kNoA;
+}
+
+// Le paquet lu (raw, lu à l'indice 0 pour kNoA) tel que la tuile le prend : zéro hors de l'image, demis
+// au-delà de CIN mis à zéro.
+uvec4 a_value(uvec4 raw, uint at, uint i, uint s) {
+  const uint c = (s % CSTEPS) * KC + (i % QA) * 8u;
+  if (at == kNoA) return uvec4(0u);
+  return CIN % 8u != 0u && c + 8u > CIN ? keep_halves(raw, CIN - c) : raw;
+}
+
+void stage_a(uint buf, uint n, uint first_pixel, uint s) {
   for (uint i = gl_LocalInvocationIndex; i < BM * QA; i += gl_WorkGroupSize.x) {
-    uint r = i / QA;
-    uint c = c0 + (i % QA) * 8u;
-    uvec4 v = uvec4(0u);
-    uint p = first_pixel + r;
-    if (p < HOUT * WOUT && c < CIN) {
-      int iy = int((p / WOUT) * SH + ky * DH) - int(PT);
-      int ix = int((p % WOUT) * SW + kx * DW) - int(PL);
-      if (iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN)) {
-        v = src4.v[(((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u];
-        if (c + 8u > CIN) v = keep_halves(v, CIN - c);
-      }
-    }
-    tile_a[buf * ABUF + r * AS + i % QA] = v;
+    const uint at = a_index(i, n, first_pixel, s);
+    tile_a[buf * ABUF + (i / QA) * AS + i % QA] = a_value(src4.v[at == kNoA ? 0u : at], at, i, s);
   }
 }
+
+// Paquets de A par invocation et par étape : ceux de l'étape suivante lus en registres avant les produits de
+// l'étape, sans condition (indice 0 pour un paquet nul, choisi après), et rangés en mémoire partagée après
+// eux. Rangé aussitôt lu (stage_a), chaque paquet faisait attendre sa lecture avant les produits, que le
+// compilateur ne peut avancer devant le rangement (même tableau partagé) ; une lecture sous condition la
+// faisait attendre aussi à la sortie de sa branche (ISA RADV). La latence de la mémoire n'était cachée que
+// par les autres groupes, rares sur les petites grilles.
+const uint A_PER = (BM * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
 
 // HALO : la fenêtre du paquet de canaux chunk dans le tampon buf, pour les lignes row0… du
 // groupe et les colonnes x0… (pas 1).
@@ -380,10 +397,15 @@ void main() {
   for (uint s = s_begin; s < (HALO == 1u ? 0u : s_end); ++s) {
     uint buf = (s - s_begin) & 1u;
     // L'autre tampon a été lu à l'étape s − 1, avant la barrière qui l'a close.
-    if (s + 1u < s_end) {
-      stage_a(buf ^ 1u, n, first_pixel, s + 1u);
-      if (SHARED_B == 1u) stage_b(buf ^ 1u, s + 1u);
+    const bool more = s + 1u < s_end;
+    uvec4 next_a[A_PER];
+    uint next_at[A_PER];
+    [[unroll]] for (uint q = 0u; q < A_PER; ++q) {
+      const uint i = gl_LocalInvocationIndex + q * gl_WorkGroupSize.x;
+      next_at[q] = more && i < BM * QA ? a_index(i, n, first_pixel, s + 1u) : kNoA;
+      next_a[q] = src4.v[next_at[q] == kNoA ? 0u : next_at[q]];
     }
+    if (more && SHARED_B == 1u) stage_b(buf ^ 1u, s + 1u);
     uint k0 = (s / CSTEPS) * CKP + (s % CSTEPS) * KC;
     [[unroll]] for (uint c16 = 0u; c16 < KC; c16 += 16u) {
       coopmat<float16_t, gl_ScopeSubgroup, KIRARI_TILE_M, 16, gl_MatrixUseA> a[TM];
@@ -402,6 +424,13 @@ void main() {
         }
         [[unroll]] for (uint t = 0u; t < TM; ++t) acc[t * NTW + jl] = coopMatMulAdd(a[t], b, acc[t * NTW + jl]);
       }
+    }
+    [[unroll]] for (uint q = 0u; q < A_PER; ++q) {
+      const uint i = gl_LocalInvocationIndex + q * gl_WorkGroupSize.x;
+      // Sans condition sur more : l'autre tampon, clos par la barrière de l'étape précédente, n'est plus lu après
+      // la dernière étape (une écriture sous condition ferait descendre la lecture dans sa branche).
+      if (BM * QA % gl_WorkGroupSize.x == 0u || i < BM * QA)
+        tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = a_value(next_a[q], next_at[q], i, s + 1u);
     }
     barrier();
   }
