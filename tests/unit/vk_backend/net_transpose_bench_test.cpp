@@ -203,3 +203,45 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_t
 }
 
 }  // namespace kirari::gpu::vk::test
+
+namespace kirari::gpu::vk::test {
+
+// Chaque candidat d'une 3 × 3 C → C sur matrices coopératives, des petites grilles de DistilDRBA (17 × 30,
+// 192 canaux, dans son bloc le plus grossier) aux grandes de SPAN : médianes de l'autotuner, nœud seul.
+TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat_grilles_banc]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  if (!rig.target.matrix_units) SKIP("pas de matrices coopératives");
+  DeviceProfile profile = profile_device(*rig.context);
+  profile.target = rig.target;
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                       {.warmup = 24, .passes = 7, .repeats = 1}, {});
+  struct Square {
+    std::int64_t c, h, w;
+  };
+  for (const Square s : {Square{192, 17, 30}, Square{128, 34, 60}, Square{64, 540, 960}}) {
+    ModelBuilder m;
+    m.input("x", {1, 3, s.h, s.w}, lw::onnx::kFloat16);
+    add_weight(m, "w0", {s.c, 3, 1, 1}, true, 91);
+    add_weight(m, "w1", {s.c, s.c, 3, 3}, true, 92, 0.05F);
+    add_weight(m, "w2", {3, s.c, 1, 1}, true, 93);
+    m.node("Conv", {"x", "w0"}, {"c0"});
+    m.node("Conv", {"c0", "w1"}, {"c1"}, {attr_ints("pads", {1, 1, 1, 1})}).node("Relu", {"c1"}, {"r1"});
+    m.node("Conv", {"r1", "w2"}, {"y"});
+    m.output("y", lw::onnx::kFloat16);
+    lw::Graph graph = require_value(lw::load_onnx(m.bytes()));
+    require_ok(lw::infer_shapes(graph));
+    (void)require_value(lw::optimize(graph));
+    std::cout << std::format("\n== 3 × 3 {} → {}, {} × {}, {} ==\n", s.c, s.c, s.h, s.w,
+                             rig.context->caps().device_name);
+    for (const net::KernelChoice& c : require_value(net::candidates(graph, 1, rig.target))) {
+      const net::Measured r = require_value(tuner.measure(graph, 1, c));
+      std::string tuning;
+      for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
+      std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs\n", c.variant, tuning, r.median_us,
+                               r.spread_us);
+    }
+  }
+}
+
+}  // namespace kirari::gpu::vk::test
