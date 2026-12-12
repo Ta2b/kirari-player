@@ -76,3 +76,16 @@ TEST_CASE("Entrée lue hors d'une Conv ou de trop peu de canaux : pas de copie",
   CHECK(stats->input_copies == 0);
   CHECK(count_ops(plain, OpKind::Identity) == 0);
 }
+
+TEST_CASE("Entrée déclarée en Nhwc16 par l'appelant : ni copie, entrée en Nhwc16", "[lower][passes]") {
+  Graph graph = build(input_model(24, false));
+  const auto stats = optimize(graph, {.input_nhwc = true, .input_nhwc_external = true});
+  REQUIRE(stats.has_value());
+  CHECK(stats->input_copies == 0);
+  CHECK(count_ops(graph, OpKind::Identity) == 0);
+  CHECK(graph.tensors[graph.inputs.front()].layout == Layout::Nhwc16);
+  // Lue aussi par un Add : l'entrée reste en Nchw.
+  Graph mixed = build(input_model(24, true));
+  REQUIRE(optimize(mixed, {.input_nhwc_external = true}).has_value());
+  CHECK(mixed.tensors[mixed.inputs.front()].layout == Layout::Nchw);
+}

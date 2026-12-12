@@ -153,7 +153,7 @@ std::expected<void, Refusal> check_interface(const lower::Graph& graph) {
 // --- Préparation du graphe ---
 
 std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::string& model_id, bool fp16,
-                                           const Target& target, bool fold_casts) {
+                                           const Target& target, bool fold_casts, bool nhwc_input) {
   const bool guarded_rife = rife_full_precision(graph, model_id, fp16);
   if (guarded_rife) {
     if (!target.f16_storage)
@@ -174,7 +174,8 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
       .transpose_conv_channels = 256,
       .transpose_phases = true,
       .transpose_phases_min_pixels = target.matrix_units ? 0 : kPhasesMinPixelsWithoutMatrices,
-      .input_nhwc = target.matrix_units};
+      .input_nhwc = target.matrix_units,
+      .input_nhwc_external = nhwc_input};
   if (auto ok = lower::optimize(graph, options); !ok) return std::unexpected(ok.error());
   const bool has_f16 = std::ranges::any_of(
       graph.tensors, [](const lower::Tensor& t) { return t.type == lower::DataType::F16; });
@@ -232,7 +233,7 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
     shapes.push_back({.name = input.name, .dims = std::move(dims)});
   }
   if (auto ok = lower::infer_shapes(graph, shapes); !ok) return std::unexpected(ok.error());
-  if (auto ok = engine_passes(graph, request.model_id, request.fp16, target); !ok)
+  if (auto ok = engine_passes(graph, request.model_id, request.fp16, target, true, request.nhwc_input); !ok)
     return std::unexpected(ok.error());
   return graph;
 }
@@ -365,10 +366,10 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
   // « |m8 » : un appareil à tuiles 8 × 16 × 16 (Target::matrix_m8) refait les artefacts construits avant la
   // variante coopmat_m8, que l'autotuner mesure alors ; la clé des autres appareils ne change pas.
   const std::string text =
-      std::format("{}|{}|{}|{}|{}|{}|{}{}{}{}", request.model_id, request.model_sha256,
+      std::format("{}|{}|{}|{}|{}|{}|{}{}{}{}{}", request.model_id, request.model_sha256,
                   lower::format_dims(request.input_shape), request.fp16, profile.key, kLoweringVersion,
                   kArtifactVersion, request.strict ? "|strict" : "", profile.target.matrix_m8 ? "|m8" : "",
-                  request.unchecked ? "|unchecked" : "");
+                  request.unchecked ? "|unchecked" : "", request.nhwc_input ? "|nhwc_in" : "");
   return fnv1a(std::as_bytes(std::span(text)));
 }
 
