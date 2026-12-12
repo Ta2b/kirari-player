@@ -227,6 +227,13 @@ float finish(float sum, uint n, uint co, uint oy, uint ox, TDesc rd, float r) {
 // octets (CYP multiple de 16, vues de canaux à des décalages multiples de 16) ; résiduel lu de même s'il est
 // rangé ainsi.
 const bool WIDE_OUT = STORE16 == 1u && TY == 1u && LY == 1u && SPACE <= 1u && SPLIT == 1u;
+// Sommes partielles de la découpe de K rangées en colonnes dans tile_c (voir l'épilogue) ; le module M8 n'écrit
+// jamais de partielles.
+#ifndef KIRARI_COOPMAT_M8
+const bool PARTIAL_COLS = SPLIT > 1u;
+#else
+const bool PARTIAL_COLS = false;
+#endif
 const bool WIDE_RES = TR == 1u && LR == 1u && RESIDUAL != 0u;
 
 // STORE16 : les huit canaux c0… du pixel p de la tuile (sommes en tile_c dès e0), une écriture de 16 octets ;
@@ -435,17 +442,44 @@ void main() {
 #endif
     [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
       uint j = j0 + jl;
+      // Découpe de K : la tuile rangée en colonnes (canal par canal, 16 pixels contigus), pour que des invocations
+      // voisines écrivent des pixels voisins du tampon partiel, rangé en Nchw ; rangée en lignes, chacune
+      // écrivait au pas d'un plan entier (HOUT × WOUT floats). Le sens d'un coopMatStore se fixe à la
+      // compilation, d'où les deux appels.
 #ifdef KIRARI_COOPMAT_ACC16
       coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> sum =
           coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(acc[t * NTW + jl]);
       // Une somme float16 qui a débordé est ±Inf (puis NaN au calcul suivant) : plafonnée avant l'épilogue (B49-01).
       for (int e = 0; e < sum.length(); ++e) sum[e] = clamp(sum[e], -60000.0, 60000.0);
-      coopMatStore(sum, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutRowMajor);
+      if (PARTIAL_COLS) {
+        coopMatStore(sum, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutColumnMajor);
+      } else {
+        coopMatStore(sum, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutRowMajor);
+      }
 #else
-      coopMatStore(acc[t * NTW + jl], tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutRowMajor);
+      if (PARTIAL_COLS) {
+        coopMatStore(acc[t * NTW + jl], tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutColumnMajor);
+      } else {
+        coopMatStore(acc[t * NTW + jl], tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutRowMajor);
+      }
 #endif
       subgroupMemoryBarrierShared();
       subgroupBarrier();
+#ifndef KIRARI_COOPMAT_M8
+      if (PARTIAL_COLS) {
+        // e = canal × 16 + pixel (rangement en colonnes de tile_c).
+        for (uint e = gl_SubgroupInvocationID; e < TC; e += gl_SubgroupSize) {
+          const uint pl = e % 16u;
+          const uint co = j * 16u + e / 16u;
+          if (pl < count && co < COUT) {
+            const uint p = p0 + pl;
+            partial.v[((split * N + n) * COUT + co) * (HOUT * WOUT) + p] = tile_c[sg * TC + e];
+          }
+        }
+        subgroupBarrier();
+        continue;
+      }
+#endif
       if (WIDE_OUT) {
         // Deux paquets de huit canaux par pixel de la tuile, un par invocation.
         for (uint q = gl_SubgroupInvocationID; q < TC / 8u; q += gl_SubgroupSize) {
@@ -461,12 +495,6 @@ void main() {
         if (e / 16u < count && co < COUT) {
           uint oy = p / WOUT;
           uint ox = p % WOUT;
-#ifndef KIRARI_COOPMAT_M8
-          if (SPLIT > 1u) {
-            partial.v[(((split * N + n) * COUT + co) * HOUT + oy) * WOUT + ox] = tile_c[sg * TC + e];
-            continue;
-          }
-#endif
           const float r = RESIDUAL != 0u ? KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox)) : 0.0;
           const float v = finish(tile_c[sg * TC + e], n, co, oy, ox, rd, r);
           KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), v)
