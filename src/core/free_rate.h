@@ -4,7 +4,7 @@
 // Aucun palier, aucun multiplicateur, aucune cadence visée : le producteur sort une image dès que le GPU
 // peut la livrer à l'instant où elle sera vue (core/free_grid.h). Cette classe ne fixe que l'écart
 // minimal entre deux images consécutives d'une paire, `step_us` : le temps de service mesuré d'une image
-// (kMargin), élargi par la contre-pression quand des images sont perdues à l'écran.
+// × 1,10, élargi par la contre-pression quand des images sont perdues à l'écran.
 //
 // - Temps de service : la durée GPU propre à une image créée (jamais l'attente d'un slot du ring), moyenne
 //   qui monte vite (une scène lourde : au plus ×2 par mesure, kRiseCap) et descend lentement (elle ne
@@ -40,11 +40,7 @@ struct FreeInfo {
 
 class FreeRate {
  public:
-  // Sans marge : le temps de service mesuré est déjà celui de la carte saturée, et la contre-pression
-  // élargit l'écart dès une perte (RIFE 4.25 1080p Vulkan, RTX 4070 Ti, 165 Hz, 12 décembre 2026, 2 × 20 s :
-  // 1,10 → 108,7 et 110,4 i/s en mouvement, 1,00 → 120,3 et 122,8 i/s sans perte de plus ; 0,90 → 11 et 14
-  // pertes du GPU).
-  static constexpr double kMargin = 1.00;
+  static constexpr double kMargin = 1.10;
   static constexpr double kPressureStep = 1.12;
   static constexpr double kPressureMax = 2.0;
   static constexpr std::int64_t kCalmUs = 1'000'000;     // sans perte avant que la pression se relâche

@@ -71,10 +71,10 @@ struct Session {
 TEST_CASE("free rate : un à-coup du GPU ne coupe pas l'interpolation pour la séance", "[free]") {
   Session s;
   play(s.rate, s.grid, s.id, s.now, 2, 10'000);
-  CHECK(s.rate.step_us(s.now) == 10'000);
+  CHECK(s.rate.step_us(s.now) == 11'000);
   // Un à-coup isolé (une paire à 100 ms par image) ne compte qu'au double de l'estimation (kRiseCap).
   s.rate.cost(2, 200'000, s.now);
-  CHECK(s.rate.step_us(s.now) == 16'000);
+  CHECK(s.rate.step_us(s.now) == 17'600);
   // Un à-coup qui dure, cinq paires de suite : le pas dépasse l'écart des sources.
   for (int k = 0; k < 4; ++k) s.rate.cost(2, 200'000, s.now);
   CHECK(s.rate.step_us(s.now) > kSourcePeriod);

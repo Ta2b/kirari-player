@@ -112,7 +112,7 @@ TEST_CASE("ChainStats : Rapide à 165 Hz, la période de sortie est celle d'une 
   ChainStats stats(live, kernels, true, "RIFE", 23.976);
   CHECK(stats.output_period_us() == 6'061);  // 4,4 ms, arrondis au vsync au-dessus
   const auto [heavy_step, gap] = live.free_step(now, true);
-  CHECK(heavy_step == 9'000);  // 9 ms, sans marge : deux vsyncs sur la grille
+  CHECK(heavy_step == 9'900);  // 9 ms × 1,10 : deux vsyncs sur la grille
   CHECK(gap == 6'061);
   CHECK(heavy_step > stats.output_period_us() + stats.output_period_us() / 4);
   stats.stop();
