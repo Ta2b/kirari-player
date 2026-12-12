@@ -442,13 +442,21 @@ void main() {
 #endif
     [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
       uint j = j0 + jl;
+      // La tuile prise par indices constants : cette boucle et celle des t ne se déroulent pas (leurs boucles
+      // d'écriture ont une longueur inconnue à la compilation), et un seul accès indexé par une variable suffit
+      // pour que NIR range tout acc en mémoire scratch au-delà de 256 octets (plus de 8 tuiles de sommes float),
+      // chargé puis rangé à chaque étape de K (ISA RADV de RDNA 3 et 4). Ces sélections, elles, se déroulent.
+      coopmat<ACC_T, gl_ScopeSubgroup, KIRARI_TILE_M, 16, gl_MatrixUseAccumulator> cur = acc[0];
+      [[unroll]] for (uint i = 1u; i < TM * NTW; ++i) {
+        if (i == t * NTW + jl) cur = acc[i];
+      }
       // Découpe de K : la tuile rangée en colonnes (canal par canal, 16 pixels contigus), pour que des invocations
       // voisines écrivent des pixels voisins du tampon partiel, rangé en Nchw ; rangée en lignes, chacune
       // écrivait au pas d'un plan entier (HOUT × WOUT floats). Le sens d'un coopMatStore se fixe à la
       // compilation, d'où les deux appels.
 #ifdef KIRARI_COOPMAT_ACC16
       coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> sum =
-          coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(acc[t * NTW + jl]);
+          coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(cur);
       // Une somme float16 qui a débordé est ±Inf (puis NaN au calcul suivant) : plafonnée avant l'épilogue (B49-01).
       for (int e = 0; e < sum.length(); ++e) sum[e] = clamp(sum[e], -60000.0, 60000.0);
       if (PARTIAL_COLS) {
@@ -458,9 +466,9 @@ void main() {
       }
 #else
       if (PARTIAL_COLS) {
-        coopMatStore(acc[t * NTW + jl], tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutColumnMajor);
+        coopMatStore(cur, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutColumnMajor);
       } else {
-        coopMatStore(acc[t * NTW + jl], tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutRowMajor);
+        coopMatStore(cur, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutRowMajor);
       }
 #endif
       subgroupMemoryBarrierShared();
