@@ -131,7 +131,10 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
   const lower::Node& n = graph.nodes[node];
   const auto* conv = std::get_if<lower::ConvAttrs>(&n.attrs);
   const lower::Dims& in = graph.tensors[n.inputs[0]].dims;
-  const std::uint32_t channels = conv != nullptr && in.size() == 4 && conv->group > 0
+  // Une 1 × 1 ne compte pas ses canaux : un pixel par invocation y reste devant (tune/deduced.cpp).
+  const lower::Dims* weights = n.inputs.size() > 1 ? &graph.tensors[n.inputs[1]].dims : nullptr;
+  const bool pointwise = weights != nullptr && weights->size() == 4 && (*weights)[2] * (*weights)[3] == 1;
+  const std::uint32_t channels = conv != nullptr && !pointwise && in.size() == 4 && conv->group > 0
                                      ? static_cast<std::uint32_t>(in[1] / conv->group)
                                      : 0;
   const KernelChoice& deduced = deduced_choice(profile_.target, candidates, pixels, channels);

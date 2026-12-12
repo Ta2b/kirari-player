@@ -49,7 +49,9 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
   // 68 × 120, 433, 1 175, 3 226, 212. Deux pixels rangent leurs sommes en mémoire locale sur NVIDIA (160
   // octets, KIRARI_AB_VK_PIPELINE_STATS) : jamais en tête. Dérouler les boucles de net_conv.glsl l'évite mais
   // ralentit SPAN sans matrices de 2,5 % (101,5 → 104,2 ms) : écarté. Winograd ne garde que les petites
-  // grilles. Non mesuré sur RDNA 2 ni Intel.
+  // grilles. Les 1 × 1 (canaux non transmis) gardent un pixel : 256 → 64 en 540 × 960, 3 724 µs à un pixel et
+  // quatre quads contre 10 404 à quatre pixels ; 64 → 64, 786 contre 1 723 à deux. Non mesuré sur RDNA 2 ni
+  // Intel.
   if (pixels > kDirectFourPixelsMin && channels >= kDirectFourPixelsMinChannels) {
     if (const KernelChoice* c = packed_direct(4)) return *c;
   }

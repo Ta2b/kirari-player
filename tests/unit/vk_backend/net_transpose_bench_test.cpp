@@ -177,6 +177,25 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_t
     (void)require_value(lw::optimize(graph));
     bench(graph, 1, std::format("3 × 3 {} → {}, {} × {}", s.c, s.c, s.h, s.w));
   }
+  // Les 1 × 1 de SPAN : la Conv de fin de bloc sur la concaténation (256 → 64) et une porte (64 → 64).
+  struct Pointwise {
+    std::int64_t cin, cout, h, w;
+  };
+  for (const Pointwise s : {Pointwise{256, 64, 540, 960}, Pointwise{64, 64, 540, 960}}) {
+    ModelBuilder m;
+    m.input("x", {1, 3, s.h, s.w}, lw::onnx::kFloat16);
+    add_weight(m, "w0", {s.cin, 3, 1, 1}, true, 94);
+    add_weight(m, "w1", {s.cout, s.cin, 1, 1}, true, 95, 0.05F);
+    add_weight(m, "w2", {3, s.cout, 1, 1}, true, 96);
+    m.node("Conv", {"x", "w0"}, {"c0"});
+    m.node("Conv", {"c0", "w1"}, {"c1"}).node("Relu", {"c1"}, {"r1"});
+    m.node("Conv", {"r1", "w2"}, {"y"});
+    m.output("y", lw::onnx::kFloat16);
+    lw::Graph graph = require_value(lw::load_onnx(m.bytes()));
+    require_ok(lw::infer_shapes(graph));
+    (void)require_value(lw::optimize(graph));
+    bench(graph, 1, std::format("1 × 1 {} → {}, {} × {}", s.cin, s.cout, s.h, s.w));
+  }
   lw::Graph graph = require_value(lw::load_onnx(ifblock_tail(128, 34, 60, true).bytes()));
   require_ok(lw::infer_shapes(graph));
   (void)require_value(lw::optimize(graph, {.transpose_conv_channels = 256}));
