@@ -1,6 +1,8 @@
 #include "gpu/vulkan/backend/net/conv_matrix.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <iterator>
 #include <string>
 
 #include "gpu/vulkan/backend/net/conv_int8.h"
@@ -167,7 +169,49 @@ void add_matrix_candidates(const Target& target, const MatrixShape& shape, std::
   // Les poids en colonnes (essai) sont déjà rangés par tuiles : leurs jumeaux « _tb » seraient les mêmes.
   if (!target.weights_columns) add_tiled_b(matrix);
   add_k_split(target, shape, matrix);
+  matrix_fill_first(shape, matrix);
   out.insert(out.end(), matrix.begin(), matrix.end());
+}
+
+std::uint64_t matrix_subgroups_launched(const MatrixShape& shape, const MatrixTuning& t) {
+  const std::uint32_t tiles = tiles_of(shape);
+  const std::uint64_t block = static_cast<std::uint64_t>(std::max(1U, t.subgroups)) * std::max(1U, t.tm) * 16;
+  const std::uint64_t x = (pixels_of(shape) + block - 1) / block;
+  const std::uint64_t channel_groups = t.ntg == 0 ? 1 : (tiles + t.ntg - 1) / t.ntg;
+  const auto images = static_cast<std::uint64_t>(std::max<std::int64_t>(1, shape.result[0]));
+  return x * images * channel_groups * t.split * std::max(1U, t.subgroups);
+}
+
+void matrix_fill_first(const MatrixShape& shape, std::vector<KernelChoice>& matrix) {
+  if (matrix.empty()) return;
+  const auto launched = [&shape](const KernelChoice& c) {
+    return matrix_subgroups_launched(shape, matrix_tuning(c));
+  };
+  if (launched(matrix.front()) >= kMatrixFillSubgroups) return;
+  // Sommes en float, comme le premier : la porte stricte (RIFE, DistilDRBA) n'en garde pas d'autres.
+  const auto eligible = [](const KernelChoice& c) {
+    return c.variant == kMatrix && matrix_tuning(c).halo == 0;
+  };
+  auto best = matrix.end();
+  for (auto it = matrix.begin(); it != matrix.end(); ++it) {
+    if (!eligible(*it)) continue;
+    if (best == matrix.end()) {
+      best = it;
+      continue;
+    }
+    const bool fills = launched(*it) >= kMatrixFillSubgroups;
+    const bool best_fills = launched(*best) >= kMatrixFillSubgroups;
+    if (fills != best_fills) {
+      if (fills) best = it;
+      continue;
+    }
+    // Les deux remplissent : la découpe la plus courte (une tranche d'abord, sans passe de réduction) ;
+    // aucun : celui qui lance le plus.
+    if (fills ? matrix_tuning(*it).split < matrix_tuning(*best).split : launched(*it) > launched(*best))
+      best = it;
+  }
+  if (best == matrix.end() || launched(*best) <= launched(matrix.front())) return;
+  std::rotate(matrix.begin(), best, std::next(best));
 }
 
 std::uint32_t matrix_tiles(std::uint32_t cout) {

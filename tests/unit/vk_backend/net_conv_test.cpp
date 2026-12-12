@@ -344,7 +344,9 @@ TEST_CASE("Réseau : épilogue en registres de la variante coopmat, proposé et 
   }
   REQUIRE_FALSE(options.empty());
   CHECK(options.front().variant == "coopmat");
-  CHECK(options.front().tuning.size() < 4);
+  // Le choix déduit n'est jamais l'épilogue en registres (une petite grille met devant une découpe de K,
+  // net/conv_matrix.h : matrix_fill_first).
+  CHECK((options.front().tuning.size() < 4 || options.front().tuning[3] == 0));
   const auto direct = std::ranges::find_if(options, [](const vk::net::KernelChoice& c) {
     return c.variant == "coopmat" && c.tuning.size() == 4 && c.tuning[3] == 1;
   });
@@ -446,7 +448,9 @@ TEST_CASE("Réseau : canaux découpés sur la grille de la variante coopmat", "[
     return c.variant == "coopmat" && c.tuning.size() == 6 && c.tuning[5] == 2 && c.tuning[0] == 8;
   });
   REQUIRE(split != options.end());
-  CHECK(options.front().tuning.size() < 4);
+  // Le choix déduit n'est jamais l'épilogue en registres (une petite grille met devant une découpe de K,
+  // net/conv_matrix.h : matrix_fill_first).
+  CHECK((options.front().tuning.size() < 4 || options.front().tuning[3] == 0));
   std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
   choices[conv] = *split;
   const vk::net::Program program = require_value(vk::net::lower(graph, choices, target));

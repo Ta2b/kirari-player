@@ -73,7 +73,9 @@ par `tools/vk/presets_from_cache.py` des caches de `tools/vk/presets/`), vérifi
 la porte de bout en bout. Rien ne se mesure au chargement, table ou non : une couche que ni le cache ni la table
 ne connaissent prend les rangs de la voisine (Ampere et Blackwell : Ada ; RDNA 3 et 4 : RDNA 2), puis le choix
 déduit de la famille (`tune/deduced.h`, déduit et non mesuré : le premier candidat matriciel sur une carte à
-matrices coopératives ; sans elles, Winograd en fp16 empaqueté pour les conv 3 × 3 comme ncnn, puis le direct
+matrices coopératives, et sur une petite grille où il lance moins de 768 sous-groupes, le réglage qui les lance,
+découpe de K comprise (`matrix_fill_first`, `net/conv_matrix.h` : le bloc 0 de RIFE 4.25 en 1080p, 192 canaux à
+34 × 60, n'en lançait que 128, à 0,10–0,27 ms par couche contre 0,018 ms en natif) ; sans elles, Winograd en fp16 empaqueté pour les conv 3 × 3 comme ncnn, puis le direct
 empaqueté à deux pixels). Mesurer chaque couche coûtait des minutes par réseau et, à 1080p, plus de 20 Go de
 mémoire vive (chaque variante sondée gardait sa sortie entière, rendue depuis). La table Ada (50 couches à 1080p :
 SPAN Balanced, DistilDRBA, TemporalFix s1) vient du cache de la RTX 4070 Ti de Tatoub. `kirari --vk-autotune`
