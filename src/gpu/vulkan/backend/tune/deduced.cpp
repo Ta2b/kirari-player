@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/tune/presets.h"
 
 namespace kirari::gpu::vk::net {
@@ -51,12 +52,15 @@ bool cn_wino_choice(const KernelChoice& choice) {
 // jamais un temporaire.
 // NOLINTBEGIN(bugprone-return-const-ref-from-parameter)
 const KernelChoice& trial_choice(const Target& target, const KernelChoice& chosen,
-                                 std::span<const KernelChoice> candidates) {
-  // À 64 canaux, cN_wino perd contre le coopmat de la table (SPAN b8f64 +33 % sur RTX 4070 Ti) : le choix
-  // reste.
+                                 std::span<const KernelChoice> candidates, std::uint64_t pixels) {
+  // À 64 canaux, cN_wino perd contre le coopmat de la table sur une grande grille (SPAN b8f64 en 1080p, +33 %
+  // sur RTX 4070 Ti) : le choix reste. Sur une petite, où coopmat n'occupe pas la carte, c64_wino_f32 gagne
+  // (RIFE 4.25, bloc 3, 64 canaux à 136 × 240 : 0,051 ms contre 0,086 en coopmat_tb, profil par dispatch, RTX
+  // 4070 Ti, 12 décembre 2026).
+  const bool small_grid = pixels != 0 && pixels <= detail::kMatrixSplitMaxPixels;
   if (target.wino_cn) {
-    const auto it = std::ranges::find_if(candidates, [](const KernelChoice& c) {
-      return cn_wino_choice(c) && !c.variant.starts_with("c64_");
+    const auto it = std::ranges::find_if(candidates, [small_grid](const KernelChoice& c) {
+      return cn_wino_choice(c) && (small_grid || !c.variant.starts_with("c64_"));
     });
     if (it != candidates.end()) return *it;
   }

@@ -133,6 +133,9 @@ TEST_CASE("Essais Vulkan : remplaçant du choix de la table ou du choix déduit"
   // Winograd vertical d'abord, sauf à 64 canaux (le coopmat y gagne) : le jumeau par tuiles reste.
   target.wino_cn = true;
   CHECK(&vk::net::trial_choice(target, first, options) == &twin);
+  CHECK(&vk::net::trial_choice(target, first, options, 1920ULL * 1088ULL) == &twin);
+  // Sur une petite grille, c64_wino y gagne : il passe d'abord.
+  CHECK(vk::net::trial_choice(target, first, options, 13ULL * 37ULL).variant.starts_with("c64_wino"));
   // À 48 canaux, cN_wino quel que soit le choix ; les rangs d'une table, chacun précédé de son remplaçant,
   // sans doublon.
   const kirari::lower::Graph narrow = build(tail_model(48));

@@ -11,6 +11,7 @@
 // jugé par la même vérification et la même porte.
 #pragma once
 
+#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -26,11 +27,11 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
 bool cn_wino_choice(const KernelChoice& choice);
 
 // Ce qu'un essai prend à la place de chosen, parmi les candidats ; chosen sans essai ou sans remplaçant.
-// Target::wino_cn : le premier cN_wino de la couche hors 64 canaux (ses réglages d'ordinaire les plus rapides
-// en tête). Target::tile_weights : le jumeau d'un coopmat aux poids par tuiles (mêmes réglages, huitième à
-// 1).
+// Target::wino_cn : le premier cN_wino de la couche (ses réglages d'ordinaire les plus rapides en tête), à 64
+// canaux seulement sur une petite grille (pixels de sortie connus, au plus detail::kMatrixSplitMaxPixels).
+// Target::tile_weights : le jumeau d'un coopmat aux poids par tuiles (mêmes réglages, huitième à 1).
 const KernelChoice& trial_choice(const Target& target, const KernelChoice& chosen,
-                                 std::span<const KernelChoice> candidates);
+                                 std::span<const KernelChoice> candidates, std::uint64_t pixels = 0);
 
 // Les rangs d'une table, chacun précédé de ce que l'essai prend à sa place (sans doublon) : un remplaçant qui
 // ne concorde pas laisse le rang d'origine.

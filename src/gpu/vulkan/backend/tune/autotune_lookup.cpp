@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cstdint>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -127,7 +128,11 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
   // Ce qu'un essai de l'abaissement prend à sa place d'abord (tune/deduced.h), puis le choix déduit. Sans
   // noyau direct, rien pour le vérifier : le premier, que la porte de bout en bout juge ensuite.
   const Target tried = trial_target();
-  const KernelChoice& trial = trial_choice(tried, deduced, candidates);
+  // Les pixels de sortie de la couche : cN_wino à 64 canaux sur une petite grille (tune/deduced.h).
+  const lower::Dims& out = graph.tensors[graph.nodes[node].outputs[0]].dims;
+  const std::uint64_t pixels =
+      out.size() == 4 ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, out[0] * out[2] * out[3])) : 0;
+  const KernelChoice& trial = trial_choice(tried, deduced, candidates, pixels);
   const std::size_t tries = &trial == &deduced ? 1 : 2;
   const std::array<const KernelChoice*, 2> order{&trial, &deduced};
   for (std::size_t i = 0; i < tries; ++i) {
