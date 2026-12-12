@@ -37,10 +37,13 @@ ModelBuilder transpose_model(std::int64_t cout, std::int64_t k, std::int64_t s, 
   return transpose_model(cout, k, s, {pad, pad, pad, pad}, shuffle_mode);
 }
 
-PassStats check(const ModelBuilder& model, std::int64_t max_channels, Graph& after, bool phases = false) {
+PassStats check(const ModelBuilder& model, std::int64_t max_channels, Graph& after, bool phases = false,
+                std::int64_t min_pixels = 0) {
   const Graph before = build(model);
   after = before;
-  auto stats = optimize(after, {.transpose_conv_channels = max_channels, .transpose_phases = phases});
+  auto stats = optimize(after, {.transpose_conv_channels = max_channels,
+                                .transpose_phases = phases,
+                                .transpose_phases_min_pixels = min_pixels});
   if (!stats) FAIL("refus " << kirari::name(stats.error().code) << " : " << stats.error().detail);
   const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({1, 8, 5, 6}, 43)}};
   const std::vector<NamedValue> expected = execute(before, inputs);
@@ -115,6 +118,11 @@ TEST_CASE("ConvTranspose 4 × 4 de pas 2 : une Conv sans zéros par phase", "[lo
       if (node.op == OpKind::Conv) CHECK(std::get<ConvAttrs>(node.attrs).kernel == Pair{2, 2});
     }
   }
+  // Entrée de 5 × 6 pixels sous le seuil de pixels (sans matrices) : la Conv unique, sans phases.
+  Graph small;
+  CHECK(check(transpose_model(32, 4, 2, 1, ""), 256, small, true, 31).transposes == 1);
+  CHECK(count_ops(small, OpKind::Conv) == 1);
+  CHECK(count_ops(small, OpKind::Concat) == 0);
   // Noyau 2 × 2 de pas 2 : une prise par phase, autant que la Conv 1 × 1 unique ; elle est gardée.
   Graph after;
   CHECK(check(transpose_model(8, 2, 2, 0, ""), 256, after, true).transposes == 1);

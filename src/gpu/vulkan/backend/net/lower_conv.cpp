@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cstdint>
 #include <cstring>
 #include <format>
 #include <initializer_list>
@@ -162,6 +163,8 @@ bool quantized(const lower::Node& node) {
 }
 
 // La variante coopmat convient-elle à ce nœud ? Entrée float16 en Nhwc16, groupe unique.
+constexpr std::uint32_t kMatrixFirstMinChannels = 4;
+
 bool matrix_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
   if (!target.matrix_units || target.subgroup_size == 0 || groups_of(node) != 1 || quantized(node))
     return false;
@@ -249,7 +252,11 @@ bool winograd_eligible(const lower::Graph& graph, const lower::Node& node, const
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
   if (!x.known || x.type != lower::DataType::F16 || x.layout != lower::Layout::Nhwc16) return false;
   const auto win = conv_window(graph, node);
-  return win && win->kh == 3 && win->kw == 3 && win->sh == 1 && win->sw == 1 && win->dh == 1 && win->dw == 1;
+  if (!win || win->kh != 3 || win->kw != 3 || win->sh != 1 || win->sw != 1 || win->dh != 1 || win->dw != 1)
+    return false;
+  // Toutes les tuiles 2 × 2 à la suite sur x : au plus 65535 groupes de 64, la limite garantie par Vulkan.
+  const lower::Dims& y = graph.tensors[node.outputs[0]].dims;
+  return y.size() == 4 && ((y[2] + 1) / 2) * ((y[3] + 1) / 2) <= std::int64_t{65535} * 64;
 }
 
 // Les variantes que l'autotuner seul retient, derrière le noyau direct, qui reste le choix par défaut et sa
@@ -319,7 +326,11 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
          .direct_epilogue = direct_epilogue_eligible(graph, node)},
         matrix);
   }
-  if (target.matrix_first) std::swap(out, matrix);
+  // Moins de 4 canaux de sortie : une tuile de 16 n'en garde qu'un sur 16 à 4, et le noyau direct, qui lit
+  // l'entrée une fois, passe d'abord (TemporalFix, dernière Conv 32 → 1 en 540 × 960 × 6 : 2,30 ms en
+  // coopmat_tb, profil par dispatch, RTX 4070 Ti, 12 décembre 2026).
+  const bool matrix_first = target.matrix_first && cout_g >= kMatrixFirstMinChannels;
+  if (matrix_first) std::swap(out, matrix);
   const bool packed = conv && !quantized(node) && target.f16_math && target.f16_storage &&
                       graph.tensors[node.inputs[0]].type == lower::DataType::F16 &&
                       y.type == lower::DataType::F16;
@@ -392,7 +403,7 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
       }
     }
   }
-  if (!target.matrix_first) out.insert(out.end(), matrix.begin(), matrix.end());
+  if (!matrix_first) out.insert(out.end(), matrix.begin(), matrix.end());
   // FP8, INT8, tuiles 8 × 16 × 16 : derrière le noyau direct, choix par défaut et référence de l'autotuner.
   if (conv) add_trailing_candidates(graph, node, target, out);
   return out;
@@ -494,8 +505,9 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   // Winograd : une tuile de 2 × 2 pixels par invocation.
   const std::uint32_t across = winograd ? div_up(yc.w, 2) : div_up(yc.w, pix);
   if (winograd) {
+    // Les tuiles de toutes les lignes à la suite sur x (net_conv_wino.glsl).
     emit(index, *name, std::move(constants), {x->binding, w, b, slope, residual, y->binding}, {},
-         {div_up(across, wg), div_up(yc.h, 2), z});
+         {div_up(across * div_up(yc.h, 2), wg), 1, z});
     program_.dispatches.back().subgroup = sg;
     return {};
   }

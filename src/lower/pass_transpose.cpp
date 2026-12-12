@@ -196,7 +196,8 @@ bool rewrite_phases(Graph& graph, std::size_t index, std::int64_t max_channels, 
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-bool rewrite(Graph& graph, std::size_t index, std::int64_t max_channels, bool phases) {
+bool rewrite(Graph& graph, std::size_t index, std::int64_t max_channels, bool phases,
+             std::int64_t min_pixels) {
   const Node& node = graph.nodes[index];
   const auto* a = std::get_if<ConvTransposeAttrs>(&node.attrs);
   if (node.op != OpKind::ConvTranspose || a == nullptr || a->group != 1 || a->auto_pad != AutoPad::NotSet ||
@@ -223,7 +224,8 @@ bool rewrite(Graph& graph, std::size_t index, std::int64_t max_channels, bool ph
   const auto oy = offsets(s, kh, p[0]);
   const auto ox = offsets(s, kw, p[1]);
   if (!oy || !ox) return false;
-  if (phases && rewrite_phases(graph, index, max_channels, *oy, *ox)) return true;
+  if (phases && x.dims[2] * x.dims[3] >= min_pixels && rewrite_phases(graph, index, max_channels, *oy, *ox))
+    return true;
 
   // Le DepthToSpace suivant, fondu : bloc total s × b, canaux rangés pour lui.
   std::int64_t b = 1;
@@ -319,10 +321,11 @@ bool rewrite(Graph& graph, std::size_t index, std::int64_t max_channels, bool ph
 
 }  // namespace
 
-int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases) {
+int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases,
+                        std::int64_t phases_min_pixels) {
   int rewritten = 0;
   for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
-    if (rewrite(graph, n, max_channels, phases)) ++rewritten;
+    if (rewrite(graph, n, max_channels, phases, phases_min_pixels)) ++rewritten;
   }
   return rewritten;
 }

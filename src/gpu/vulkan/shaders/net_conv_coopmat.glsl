@@ -227,6 +227,13 @@ float finish(float sum, uint n, uint co, uint oy, uint ox, TDesc rd, float r) {
 // octets (CYP multiple de 16, vues de canaux à des décalages multiples de 16) ; résiduel lu de même s'il est
 // rangé ainsi.
 const bool WIDE_OUT = STORE16 == 1u && TY == 1u && LY == 1u && SPACE <= 1u && SPLIT == 1u;
+// Sommes partielles de la découpe de K rangées en colonnes dans tile_c (voir l'épilogue) ; le module M8 n'écrit
+// jamais de partielles.
+#ifndef KIRARI_COOPMAT_M8
+const bool PARTIAL_COLS = SPLIT > 1u;
+#else
+const bool PARTIAL_COLS = false;
+#endif
 const bool WIDE_RES = TR == 1u && LR == 1u && RESIDUAL != 0u;
 
 // STORE16 : les huit canaux c0… du pixel p de la tuile (sommes en tile_c dès e0), une écriture de 16 octets ;
@@ -261,27 +268,44 @@ void store8(uint n, uint p, uint c0, uint e0, TDesc yd, TDesc rd) {
 
 // A de l'étape s dans le tampon buf : invocations consécutives sur des uvec4 consécutifs d'un
 // pixel, puis du pixel suivant (lectures contiguës quand KC = cinp).
-void stage_a(uint buf, uint n, uint first_pixel, uint s) {
+// Le paquet i (pixel i / QA, huit canaux) de A à l'étape s : son indice dans src4, ou kNoA hors de l'image et
+// au-delà de CIN (zéro).
+const uint kNoA = 0xFFFFFFFFu;
+uint a_index(uint i, uint n, uint first_pixel, uint s) {
   uint c0 = (s % CSTEPS) * KC;
   uint tap = s / CSTEPS;
   uint ky = tap / KW;
   uint kx = tap % KW;
+  uint c = c0 + (i % QA) * 8u;
+  uint p = first_pixel + i / QA;
+  int iy = int((p / WOUT) * SH + ky * DH) - int(PT);
+  int ix = int((p % WOUT) * SW + kx * DW) - int(PL);
+  bool inside = p < HOUT * WOUT && c < CIN && iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN);
+  return inside ? (((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u : kNoA;
+}
+
+// Le paquet lu (raw, lu à l'indice 0 pour kNoA) tel que la tuile le prend : zéro hors de l'image, demis
+// au-delà de CIN mis à zéro.
+uvec4 a_value(uvec4 raw, uint at, uint i, uint s) {
+  const uint c = (s % CSTEPS) * KC + (i % QA) * 8u;
+  if (at == kNoA) return uvec4(0u);
+  return CIN % 8u != 0u && c + 8u > CIN ? keep_halves(raw, CIN - c) : raw;
+}
+
+void stage_a(uint buf, uint n, uint first_pixel, uint s) {
   for (uint i = gl_LocalInvocationIndex; i < BM * QA; i += gl_WorkGroupSize.x) {
-    uint r = i / QA;
-    uint c = c0 + (i % QA) * 8u;
-    uvec4 v = uvec4(0u);
-    uint p = first_pixel + r;
-    if (p < HOUT * WOUT && c < CIN) {
-      int iy = int((p / WOUT) * SH + ky * DH) - int(PT);
-      int ix = int((p % WOUT) * SW + kx * DW) - int(PL);
-      if (iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN)) {
-        v = src4.v[(((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u];
-        if (c + 8u > CIN) v = keep_halves(v, CIN - c);
-      }
-    }
-    tile_a[buf * ABUF + r * AS + i % QA] = v;
+    const uint at = a_index(i, n, first_pixel, s);
+    tile_a[buf * ABUF + (i / QA) * AS + i % QA] = a_value(src4.v[at == kNoA ? 0u : at], at, i, s);
   }
 }
+
+// Paquets de A par invocation et par étape : ceux de l'étape suivante lus en registres avant les produits de
+// l'étape, sans condition (indice 0 pour un paquet nul, choisi après), et rangés en mémoire partagée après
+// eux. Rangé aussitôt lu (stage_a), chaque paquet faisait attendre sa lecture avant les produits, que le
+// compilateur ne peut avancer devant le rangement (même tableau partagé) ; une lecture sous condition la
+// faisait attendre aussi à la sortie de sa branche (ISA RADV). La latence de la mémoire n'était cachée que
+// par les autres groupes, rares sur les petites grilles.
+const uint A_PER = (BM * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
 
 // HALO : la fenêtre du paquet de canaux chunk dans le tampon buf, pour les lignes row0… du
 // groupe et les colonnes x0… (pas 1).
@@ -303,12 +327,16 @@ void stage_halo(uint buf, uint n, uint row0, uint x0, uint chunk) {
 
 // B de l'étape s dans le tampon buf : ses KC lignes de NP poids se suivent dans le tampon des
 // poids (ses KC / 16 rangées de tuiles avec TILED_B), copiées d'un bloc.
-void stage_b(uint buf, uint s) {
-  uint k0 = (s / CSTEPS) * CKP + (s % CSTEPS) * KC;
-  for (uint i = gl_LocalInvocationIndex; i < QB; i += gl_WorkGroupSize.x) {
-    tile_b[buf * BBUF + i] = weights4.v[k0 * (NP / 8u) + i];
-  }
+uint b_index(uint s, uint i) {
+  return ((s / CSTEPS) * CKP + (s % CSTEPS) * KC) * (NP / 8u) + i;
 }
+
+void stage_b(uint buf, uint s) {
+  for (uint i = gl_LocalInvocationIndex; i < QB; i += gl_WorkGroupSize.x) tile_b[buf * BBUF + i] = weights4.v[b_index(s, i)];
+}
+
+// B de l'étape suivante (SHARED_B) en registres pendant les produits, comme A (A_PER).
+const uint B_PER = SHARED_B == 1u ? (QB + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x : 1u;
 
 void main() {
   // La sortie stockée : celle du DepthToSpace fondu quand SPACE > 1.
@@ -373,9 +401,22 @@ void main() {
   for (uint s = s_begin; s < (HALO == 1u ? 0u : s_end); ++s) {
     uint buf = (s - s_begin) & 1u;
     // L'autre tampon a été lu à l'étape s − 1, avant la barrière qui l'a close.
-    if (s + 1u < s_end) {
-      stage_a(buf ^ 1u, n, first_pixel, s + 1u);
-      if (SHARED_B == 1u) stage_b(buf ^ 1u, s + 1u);
+    const bool more = s + 1u < s_end;
+    uvec4 next_a[A_PER];
+    uint next_at[A_PER];
+    [[unroll]] for (uint q = 0u; q < A_PER; ++q) {
+      // Au-delà du dernier paquet, le dernier (même valeur, même place) : lectures et rangements sans condition,
+      // qu'une branche ferait descendre après les produits.
+      const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, BM * QA - 1u);
+      next_at[q] = more ? a_index(i, n, first_pixel, s + 1u) : kNoA;
+      next_a[q] = src4.v[next_at[q] == kNoA ? 0u : next_at[q]];
+    }
+    uvec4 next_b[B_PER];
+    if (SHARED_B == 1u) {
+      // À la dernière étape, l'étape courante relue (indice valide), rangée dans un tampon que rien ne relit.
+      const uint sb = more ? s + 1u : s;
+      [[unroll]] for (uint q = 0u; q < B_PER; ++q)
+        next_b[q] = weights4.v[b_index(sb, min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, QB - 1u))];
     }
     uint k0 = (s / CSTEPS) * CKP + (s % CSTEPS) * KC;
     [[unroll]] for (uint c16 = 0u; c16 < KC; c16 += 16u) {
@@ -394,6 +435,17 @@ void main() {
           KIRARI_LOAD_B(b, weights.w, b_at(k, j), B_STRIDE)
         }
         [[unroll]] for (uint t = 0u; t < TM; ++t) acc[t * NTW + jl] = coopMatMulAdd(a[t], b, acc[t * NTW + jl]);
+      }
+    }
+    [[unroll]] for (uint q = 0u; q < A_PER; ++q) {
+      const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, BM * QA - 1u);
+      // Sans condition sur more : l'autre tampon, clos par la barrière de l'étape précédente, n'est plus lu après
+      // la dernière étape.
+      tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = a_value(next_a[q], next_at[q], i, s + 1u);
+    }
+    if (SHARED_B == 1u) {
+      [[unroll]] for (uint q = 0u; q < B_PER; ++q) {
+        tile_b[(buf ^ 1u) * BBUF + min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, QB - 1u)] = next_b[q];
       }
     }
     barrier();
@@ -435,17 +487,52 @@ void main() {
 #endif
     [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
       uint j = j0 + jl;
+      // La tuile prise par indices constants : cette boucle et celle des t ne se déroulent pas (leurs boucles
+      // d'écriture ont une longueur inconnue à la compilation), et un seul accès indexé par une variable suffit
+      // pour que NIR range tout acc en mémoire scratch au-delà de 256 octets (plus de 8 tuiles de sommes float),
+      // chargé puis rangé à chaque étape de K (ISA RADV de RDNA 3 et 4). Ces sélections, elles, se déroulent.
+      coopmat<ACC_T, gl_ScopeSubgroup, KIRARI_TILE_M, 16, gl_MatrixUseAccumulator> cur = acc[0];
+      [[unroll]] for (uint i = 1u; i < TM * NTW; ++i) {
+        if (i == t * NTW + jl) cur = acc[i];
+      }
+      // Découpe de K : la tuile rangée en colonnes (canal par canal, 16 pixels contigus), pour que des invocations
+      // voisines écrivent des pixels voisins du tampon partiel, rangé en Nchw ; rangée en lignes, chacune
+      // écrivait au pas d'un plan entier (HOUT × WOUT floats). Le sens d'un coopMatStore se fixe à la
+      // compilation, d'où les deux appels.
 #ifdef KIRARI_COOPMAT_ACC16
       coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> sum =
-          coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(acc[t * NTW + jl]);
+          coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(cur);
       // Une somme float16 qui a débordé est ±Inf (puis NaN au calcul suivant) : plafonnée avant l'épilogue (B49-01).
       for (int e = 0; e < sum.length(); ++e) sum[e] = clamp(sum[e], -60000.0, 60000.0);
-      coopMatStore(sum, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutRowMajor);
+      if (PARTIAL_COLS) {
+        coopMatStore(sum, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutColumnMajor);
+      } else {
+        coopMatStore(sum, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutRowMajor);
+      }
 #else
-      coopMatStore(acc[t * NTW + jl], tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutRowMajor);
+      if (PARTIAL_COLS) {
+        coopMatStore(cur, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutColumnMajor);
+      } else {
+        coopMatStore(cur, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutRowMajor);
+      }
 #endif
       subgroupMemoryBarrierShared();
       subgroupBarrier();
+#ifndef KIRARI_COOPMAT_M8
+      if (PARTIAL_COLS) {
+        // e = canal × 16 + pixel (rangement en colonnes de tile_c).
+        for (uint e = gl_SubgroupInvocationID; e < TC; e += gl_SubgroupSize) {
+          const uint pl = e % 16u;
+          const uint co = j * 16u + e / 16u;
+          if (pl < count && co < COUT) {
+            const uint p = p0 + pl;
+            partial.v[((split * N + n) * COUT + co) * (HOUT * WOUT) + p] = tile_c[sg * TC + e];
+          }
+        }
+        subgroupBarrier();
+        continue;
+      }
+#endif
       if (WIDE_OUT) {
         // Deux paquets de huit canaux par pixel de la tuile, un par invocation.
         for (uint q = gl_SubgroupInvocationID; q < TC / 8u; q += gl_SubgroupSize) {
@@ -461,12 +548,6 @@ void main() {
         if (e / 16u < count && co < COUT) {
           uint oy = p / WOUT;
           uint ox = p % WOUT;
-#ifndef KIRARI_COOPMAT_M8
-          if (SPLIT > 1u) {
-            partial.v[(((split * N + n) * COUT + co) * HOUT + oy) * WOUT + ox] = tile_c[sg * TC + e];
-            continue;
-          }
-#endif
           const float r = RESIDUAL != 0u ? KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox)) : 0.0;
           const float v = finish(tile_c[sg * TC + e], n, co, oy, ox, rd, r);
           KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), v)

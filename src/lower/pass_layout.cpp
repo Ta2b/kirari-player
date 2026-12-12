@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <format>
 #include <functional>
+#include <limits>
 #include <span>
 #include <utility>
 #include <vector>
@@ -102,10 +103,11 @@ constexpr std::uint64_t kNhwcCopyMaxBytes = std::uint64_t{4} << 20U;
 
 // Entrée du graphe que seules des Conv lisent, et seulement comme image (kConvX), assez petite pour que sa
 // copie Nhwc16, qui leur ouvre les variantes rapides, se paie.
-bool conv_only_input(const Graph& graph, std::span<const std::size_t> readers, TensorId id) {
+bool conv_only_input(const Graph& graph, std::span<const std::size_t> readers, TensorId id,
+                     std::uint64_t max_bytes = kNhwcCopyMaxBytes) {
   const Tensor& t = graph.tensors[id];
   if (!t.known || t.dims.size() != 4 || t.type == DataType::I64 || t.dims[1] < kNhwcMinChannels ||
-      is_graph_output(graph, id) || readers.empty() || storage_bytes(t) > kNhwcCopyMaxBytes)
+      is_graph_output(graph, id) || readers.empty() || storage_bytes(t) > max_bytes)
     return false;
   return std::ranges::all_of(readers, [&](std::size_t r) {
     const Node& node = graph.nodes[r];
@@ -137,6 +139,17 @@ int inputs_as_nhwc(Graph& graph) {
         Node{.name = graph.tensors[inner].name, .op = OpKind::Identity, .inputs = {id}, .outputs = {inner}});
   }
   return static_cast<int>(copies.size());
+}
+
+int inputs_as_nhwc_external(Graph& graph) {
+  const std::vector<std::vector<std::size_t>> readers = consumers(graph);
+  int count = 0;
+  for (const TensorId id : graph.inputs) {
+    if (!conv_only_input(graph, readers[id], id, std::numeric_limits<std::uint64_t>::max())) continue;
+    graph.tensors[id].layout = Layout::Nhwc16;
+    ++count;
+  }
+  return count;
 }
 
 int assign_layout(Graph& graph) {
@@ -192,7 +205,8 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.pixel_shuffles = fuse_pixel_shuffles(graph);
   stats.grid_transposes = fold_grid_transposes(graph);
   if (options.transpose_conv_channels > 0)
-    stats.transposes = transposes_as_convs(graph, options.transpose_conv_channels, options.transpose_phases);
+    stats.transposes = transposes_as_convs(graph, options.transpose_conv_channels, options.transpose_phases,
+                                           options.transpose_phases_min_pixels);
   stats.bias = fuse_conv_bias(graph);
   stats.quants = fuse_int8_quant(graph);
   stats.residuals = fuse_residuals(graph);
@@ -200,8 +214,9 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.gates = fuse_gates(graph);
   stats.spaces = fuse_spaces(graph);
   stats.dead += eliminate_dead_code(graph);
-  if (options.input_nhwc) stats.input_copies = inputs_as_nhwc(graph);
+  if (options.input_nhwc && !options.input_nhwc_external) stats.input_copies = inputs_as_nhwc(graph);
   stats.nhwc = assign_layout(graph);
+  if (options.input_nhwc_external) stats.nhwc += inputs_as_nhwc_external(graph);
   if (auto ok = validate(graph); !ok) return std::unexpected(ok.error());
   make_logger()->debug(
       "passes : {} pliés, {} morts, {} sans effet, {} réarrangements, {} biais, {} arrondis INT8, {} "

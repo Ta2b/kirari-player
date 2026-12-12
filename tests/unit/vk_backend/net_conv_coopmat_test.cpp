@@ -194,9 +194,11 @@ TEST_CASE("Réseau : coopmat par tuiles et découpe de K proposées, derrière l
     a.tiled_b = 1;
     CHECK(std::memcmp(&a, &b, sizeof a) == 0);
   }
-  // Le premier coopmat reste celui d'avant ; les nouveaux viennent après.
+  // Le premier coopmat est celui qui lance le plus de sous-groupes (13 × 17 pixels ne remplissent la carte à
+  // aucun réglage, matrix_fill_first) ; le réglage d'avant le suit.
   const auto first = std::ranges::find_if(options, is_matrix);
-  CHECK(first->tuning == std::vector<std::uint32_t>{2, 4});
+  CHECK(first->tuning == std::vector<std::uint32_t>{1, 4, 0, 0, 0, 0, 8});
+  CHECK(std::next(first)->tuning == std::vector<std::uint32_t>{2, 4});
   // 13 × 17 pixels, 64 canaux : la découpe de K proposée, sans halo ni épilogue en registres ni poids par
   // tuiles.
   const auto splits = std::ranges::count_if(options, is_split);
@@ -376,5 +378,54 @@ TEST_CASE("Réseau : coopmat par tuiles et découpe de K contre l'interpréteur 
         check_graph(rig, graph, inputs, option.variant == "coopmat_acc16" ? kSums16 : kFp16, choices);
       }
     }
+  }
+}
+
+// Le choix déduit sur une petite grille (matrix_fill_first) : le premier réglage qui lance
+// kMatrixFillSubgroups sous-groupes passe devant, sans découpe de K s'il le peut, sinon à la plus courte ;
+// une grande grille garde le premier. Pur : aucun appareil.
+TEST_CASE("Réseau : coopmat déduit qui remplit la carte sur une petite grille",
+          "[vk_backend][conv][coopmat_fill]") {
+  namespace d = vk::net::detail;
+  const vk::net::Target target = rtx_target();
+  const auto shape = [](std::int64_t c, std::int64_t h, std::int64_t w) {
+    return d::MatrixShape{.result = {1, c, h, w},
+                          .cinp = static_cast<std::uint32_t>(c),
+                          .window = vk::net::Window{.kh = 3, .kw = 3, .sh = 1, .sw = 1, .dh = 1, .dw = 1}};
+  };
+  const auto first_of = [&](const d::MatrixShape& s) {
+    std::vector<vk::net::KernelChoice> out;
+    d::add_matrix_candidates(target, s, out);
+    REQUIRE_FALSE(out.empty());
+    return out;
+  };
+
+  SECTION("bloc 0 de RIFE 4.25 en 1080p : 192 canaux à 34 × 60") {
+    const d::MatrixShape s = shape(192, 34, 60);
+    const std::vector<vk::net::KernelChoice> out = first_of(s);
+    const d::MatrixTuning t = d::matrix_tuning(out.front());
+    CHECK(out.front().variant == "coopmat");
+    CHECK(d::matrix_subgroups_launched(s, t) >= d::kMatrixFillSubgroups);
+    CHECK(t.split == 8U);
+    CHECK(t.halo == 0U);
+    // Le réglage d'avant n'en lançait que 128 : il reste parmi les candidats, juste derrière.
+    CHECK(d::matrix_subgroups_launched(s, d::matrix_tuning(out[1])) == 128U);
+  }
+  SECTION("une grande grille garde son premier réglage") {
+    const d::MatrixShape s = shape(64, 1080, 1920);
+    CHECK(first_of(s).front().tuning == std::vector<std::uint32_t>{2, 4});
+  }
+  SECTION("bloc 3 de RIFE 4.25 : 64 canaux à 136 × 240, 1 020 sous-groupes, inchangé") {
+    const d::MatrixShape s = shape(64, 136, 240);
+    const std::vector<vk::net::KernelChoice> out = first_of(s);
+    CHECK(out.front().tuning == std::vector<std::uint32_t>{2, 4});
+    CHECK(d::matrix_subgroups_launched(s, d::matrix_tuning(out.front())) == 1020U);
+  }
+  SECTION("le décompte suit la grille du noyau") {
+    const d::MatrixShape s = shape(192, 34, 60);
+    // 2 040 pixels par blocs de 64, 12 tuiles de canaux en un groupe, 4 tranches de K, 4 sous-groupes.
+    CHECK(d::matrix_subgroups_launched(s, {.tm = 1, .subgroups = 4, .split = 4}) == 32U * 4U * 4U);
+    // Canaux par paires de tuiles : 6 groupes en z.
+    CHECK(d::matrix_subgroups_launched(s, {.tm = 2, .subgroups = 2, .ntg = 2}) == 32U * 6U * 2U);
   }
 }

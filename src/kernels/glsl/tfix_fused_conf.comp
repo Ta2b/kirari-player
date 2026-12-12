@@ -8,6 +8,11 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
+// 1 : l'entrée de la tête rangée par pixel, 32 canaux dont les 7 derniers à zéro (Nhwc16, que la Conv de la
+// tête lit sans copie) ; 0 : en plans.
+layout(constant_id = 0) const uint kConfHwc = 0;
+const uint kConfPitch = 32u;
+
 const int kTile = 16;
 const int kLowSide = kTile + 4;
 const int kFullSide = 2 * kTile + 4;
@@ -116,12 +121,17 @@ void main() {
   const uint lplane = uint(h2 * w2);
   const uint at = uint(y * w2 + x);
   const uint dst = s.conf_in + uint(k * kTfixConf) * lplane + at;
+  const uint hwc = s.conf_in + (uint(k) * lplane + at) * kConfPitch;
+#define CONF(c) (kConfHwc == 1u ? hwc + uint(c) : dst + uint(c) * lplane)
+  if (kConfHwc == 1u) {
+    for (int c = kTfixConf; c < int(kConfPitch); ++c) zone.v[hwc + uint(c)] = float16_t(0.0);
+  }
   for (int c = 0; c < kTfixImage; ++c) {
     const float ci = pyramid(kTfixCenter, 2, uint(c) * lplane + at);
     const float wi = rounded(down[3 + c]);
-    zone.v[dst + uint(c) * lplane] = float16_t(ci);
-    zone.v[dst + uint(3 + c) * lplane] = float16_t(wi);
-    zone.v[dst + uint(6 + c) * lplane] = float16_t(abs(wi - ci));
+    zone.v[CONF(c)] = float16_t(ci);
+    zone.v[CONF(3 + c)] = float16_t(wi);
+    zone.v[CONF(6 + c)] = float16_t(abs(wi - ci));
   }
   const ZeroTap tap = zero_tap(float(x) + hx, float(y) + hy, h2, w2);
   for (int c = 0; c < kTfixTraits; ++c) {
@@ -130,13 +140,13 @@ void main() {
     float sum = 0.0;
     for (int j = 0; j < 4; ++j) sum += tap.weight[j] * pyramid(frame, 2, from + tap.index[j]);
     const float wf = rounded(sum);
-    zone.v[dst + uint(9 + c) * lplane] = float16_t(cf);
-    zone.v[dst + uint(13 + c) * lplane] = float16_t(wf);
-    zone.v[dst + uint(17 + c) * lplane] = float16_t(abs(wf - cf));
+    zone.v[CONF(9 + c)] = float16_t(cf);
+    zone.v[CONF(13 + c)] = float16_t(wf);
+    zone.v[CONF(17 + c)] = float16_t(abs(wf - cf));
   }
-  zone.v[dst + 21u * lplane] = float16_t(hx);
-  zone.v[dst + 22u * lplane] = float16_t(hy);
-  zone.v[dst + 23u * lplane] = float16_t(sqrt(hx * hx + hy * hy));
-  zone.v[dst + 24u * lplane] = float16_t(kTime[k]);
+  zone.v[CONF(21)] = float16_t(hx);
+  zone.v[CONF(22)] = float16_t(hy);
+  zone.v[CONF(23)] = float16_t(sqrt(hx * hx + hy * hy));
+  zone.v[CONF(24)] = float16_t(kTime[k]);
   zone.v[s.mask_half + uint(k) * lplane + at] = float16_t(down[2]);
 }

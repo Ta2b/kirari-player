@@ -61,6 +61,7 @@ layout(constant_id = 37) const uint WT = 1;  // tuiles de 2 × 2 par invocation,
 
 const uint BLOCKS = (COUT + 4u * QUADS - 1u) / (4u * QUADS);
 const uint TILES_W = (WOUT + 2u * WT - 1u) / (2u * WT);  // groupes de WT tuiles
+const uint TILES_H = (HOUT + 1u) / 2u;
 const uint COLS = 2u * WT + 2u;                          // colonnes d'entrée lues
 
 KIRARI_NET_BUFFER(0, src, readonly)
@@ -82,11 +83,14 @@ void main() {
   const uint sb = SPACE > 1u ? SPACE : 1u;
   const TDesc yd = TDesc(N, COUT / (sb * sb), HOUT * sb, WOUT * sb, LY, CYP);
   const TDesc rd = TDesc(N, COUT, HOUT, WOUT, LR, CRP);
-  const uint tx = gl_GlobalInvocationID.x;
-  const uint oy0 = gl_WorkGroupID.y * 2u;
+  // Les groupes de tuiles de toutes les lignes à la suite : une ligne étroite (RIFE, 60 pixels, 30 tuiles) ne
+  // laisse plus la moitié d'un groupe de 64 invocations sans travail.
+  const uint g = gl_GlobalInvocationID.x;
+  if (g >= TILES_W * TILES_H) return;
+  const uint tx = g % TILES_W;
+  const uint oy0 = (g / TILES_W) * 2u;
   const uint n = gl_WorkGroupID.z / BLOCKS;
   const uint blk = gl_WorkGroupID.z % BLOCKS;
-  if (tx >= TILES_W) return;
   const uint ox0 = tx * 2u * WT;
 
   // Les 4 lignes et COLS colonnes d'entrée des WT tuiles : premier uint de chaque ligne et de chaque

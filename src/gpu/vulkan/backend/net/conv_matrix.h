@@ -22,6 +22,12 @@ inline constexpr std::string_view kMatrixAcc16 = "coopmat_acc16";  // sommes en 
 inline constexpr std::uint32_t kMatrixMaxSplit = 8;                // tranches de K au plus
 // Découpe de K proposée jusque-là : au-delà, la grille remplit l'appareil sans elle.
 inline constexpr std::uint64_t kMatrixSplitMaxPixels = 256ULL * 256ULL;
+// Sous-groupes qu'un dispatch doit lancer pour occuper une carte : 768, comme les 192 blocs de 4 warps du
+// natif sur la même couche, environ 13 par SM d'une RTX 4070 Ti (60 SM). Déduit, non mesuré : le bloc 0 de
+// RIFE 4.25 (192 canaux à 34 × 60) n'en lance que 128 au premier réglage, et y passe 0,10 à 0,27 ms par
+// couche contre 0,018 ms en natif (profil par dispatch, RTX 4070 Ti, 9 décembre 2026) ; les 64 canaux à
+// 136 × 240 de son bloc 3 en lancent 1 020 et gardent leur réglage.
+inline constexpr std::uint64_t kMatrixFillSubgroups = 768;
 
 struct MatrixTuning {
   std::uint32_t tm = 0;
@@ -47,7 +53,18 @@ struct MatrixShape {
 // halo ; épilogue en registres ; canaux découpés sur la grille ; les mêmes aux poids par tuiles ; découpe de
 // K. Tous derrière le premier, que l'autotuner seul départage. Avec Target::weights_columns, pas de jumeaux
 // aux poids par tuiles : chaque candidat lit déjà ses poids par tuiles, en colonnes.
+// Le premier est le choix déduit (tune/deduced.h) : sur une petite grille où il ne lance pas
+// kMatrixFillSubgroups sous-groupes, celui qui les lance passe devant (matrix_fill_first).
 void add_matrix_candidates(const Target& target, const MatrixShape& shape, std::vector<KernelChoice>& out);
+
+// Sous-groupes que lance un réglage sans halo : tuiles de pixels × images × groupes de canaux × tranches de
+// K, fois les sous-groupes d'un groupe (la grille de net_conv_coopmat.glsl).
+std::uint64_t matrix_subgroups_launched(const MatrixShape& shape, const MatrixTuning& t);
+
+// Le candidat en tête quand le premier n'occupe pas la carte : parmi les sommes en float sans halo, le
+// premier qui lance kMatrixFillSubgroups sous-groupes, sans découpe de K d'abord, puis à la découpe la plus
+// courte ; sinon celui qui en lance le plus. Les autres gardent leur ordre.
+void matrix_fill_first(const MatrixShape& shape, std::vector<KernelChoice>& matrix);
 
 // Tuiles de 16 canaux de sortie.
 std::uint32_t matrix_tiles(std::uint32_t cout);

@@ -89,7 +89,8 @@ int promote_grid_chains(Graph& graph);
 // de pas 2 : 4 prises utiles sur 9 par phase), s² Conv sans zéros, une par phase, de cout canaux
 // chacune (au plus max_channels), concaténées dans l'ordre DCR puis un DepthToSpace de bloc s ; le
 // DepthToSpace lecteur unique de la sortie reste alors à sa place.
-int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases = false);
+int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases = false,
+                        std::int64_t phases_min_pixels = 0);
 
 // Gather d'indices connus sur une activation : des Slice, réunis par Concat (indices non consécutifs) ou
 // suivis d'un Reshape (indice scalaire). Renvoie le nombre de Gather réécrits (pass_rank.cpp).
@@ -109,6 +110,9 @@ int squeeze_unit_batch(Graph& graph);
 // coopératives, Winograd) au lieu du noyau direct sur des plans, comme l'empaquetage de X_2 du moteur
 // CUDA de DistilDRBA. Une copie de l'entrée en plus par passage. Renvoie le nombre d'entrées copiées.
 int inputs_as_nhwc(Graph& graph);
+// Les mêmes entrées (quelle que soit leur taille) déclarées en Nhwc16, sans copie : l'appelant les écrit
+// ainsi. Après assign_layout ; le nombre d'entrées déclarées.
+int inputs_as_nhwc_external(Graph& graph);
 
 struct PassStats {
   int folded = 0;
@@ -131,9 +135,11 @@ struct PassStats {
 };
 
 struct OptimizeOptions {
-  std::int64_t transpose_conv_channels = 0;  // > 0 : transposes_as_convs, avant les fusions
-  bool transpose_phases = false;             // et une Conv sans zéros par phase quand c'est rentable
-  bool input_nhwc = false;                   // inputs_as_nhwc, juste avant assign_layout
+  std::int64_t transpose_conv_channels = 0;      // > 0 : transposes_as_convs, avant les fusions
+  bool transpose_phases = false;                 // et une Conv sans zéros par phase quand c'est rentable,
+  std::int64_t transpose_phases_min_pixels = 0;  // sur une entrée d'au moins tant de pixels
+  bool input_nhwc = false;                       // inputs_as_nhwc, juste avant assign_layout
+  bool input_nhwc_external = false;              // inputs_as_nhwc_external à la place, après assign_layout
 };
 
 // Toutes les passes, dans l'ordre. Exige des formes connues (infer_shapes).

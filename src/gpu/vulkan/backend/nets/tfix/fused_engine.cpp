@@ -195,7 +195,7 @@ std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> TfixFusedEngine::create
     for (int r = 0; r < kTfixFrames; ++r) engine->inputs_.push_back(std::format("input_{}", r));
     for (int r = 0; r < kTfixFrames; ++r) engine->inputs_.push_back(std::format("features_{}", r));
     engine->outputs_ = {"output"};
-    engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, false);
+    engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, false, true);
     auto zone = Buffer::create(context, memory, engine->layout_.bytes(), MemoryUse::Device);
     if (!zone) return std::unexpected(std::move(zone.error()));
     engine->zone_.emplace(std::move(*zone));
@@ -318,7 +318,11 @@ std::expected<TfixFusedEngine::Steps*, Refusal> TfixFusedEngine::steps_for(std::
   const auto record = [&](std::string_view shader, std::array<std::uint32_t, 3> groups) -> Done {
     auto recorder = Recorder::begin(context_, memory_);
     if (!recorder) return std::unexpected(std::move(recorder.error()));
-    if (auto ok = detail::run(pipelines_, *recorder, shader, Precision::F32, {}, buffers, {},
+    // L'entrée de la tête écrite en Nhwc16 (tfix_fused_conf.comp, kConfHwc), que sa Conv lit sans copie.
+    const std::array<std::uint32_t, 1> hwc{1};
+    const std::span<const std::uint32_t> constants =
+        shader == "tfix_fused_conf" ? std::span<const std::uint32_t>(hwc) : std::span<const std::uint32_t>();
+    if (auto ok = detail::run(pipelines_, *recorder, shader, Precision::F32, constants, buffers, {},
                               detail::bytes_of(push), groups);
         !ok)
       return ok;
@@ -384,8 +388,10 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_window(BackendQueue& queue
   }
   if (auto ok = queue.submit(*recorded[3]); !ok) return ok;  // entrée de la tête
   const kernels::TfixDims half_level = kernels::tfix_level(2, height_, width_, 1);
-  if (auto ok = net(3, layout_.conf_in, std::int64_t{kTfixSupports} * kernels::kTfixConf * half_level.plane(),
-                    layout_.conf_out, std::int64_t{kTfixSupports} * half_level.plane());
+  if (auto ok = net(
+          3, layout_.conf_in,
+          std::int64_t{kTfixSupports} * kernels::tfix_in_ld(kernels::kTfixConf, true) * half_level.plane(),
+          layout_.conf_out, std::int64_t{kTfixSupports} * half_level.plane());
       !ok)
     return ok;
   for (std::size_t s = 4; s < recorded.size(); ++s) {
