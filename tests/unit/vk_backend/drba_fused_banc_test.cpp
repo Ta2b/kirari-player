@@ -45,7 +45,7 @@ TEST_CASE("DistilDRBA fusionné : temps d'une passe à 1920 × 1088", "[.drba_fu
       BackendInit{.cache_dir = dir.path() / "cache",
                   .log = [](BackendLogLevel, std::string_view line) { std::cout << line << '\n'; },
                   .trials = matrices ? 0U : kTrialVkNoMatrix},
-      {.autotune = false, .profile_dispatches = profile, .strict_precision = strict});
+      {.autotune = true, .profile_dispatches = profile, .strict_precision = strict});
   if (!created) SKIP("pas de Vulkan : " << created.error().detail);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
   if (!backend->capabilities().drba_fused) SKIP("appareil sans stockage 16 bits");

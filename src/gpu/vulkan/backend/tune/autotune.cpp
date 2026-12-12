@@ -261,6 +261,7 @@ std::string candidate_set(const Target& target) {
 std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph, std::size_t node,
                                                        std::span<const KernelChoice> candidates,
                                                        std::string_view scope, const std::stop_token& stop) {
+  const std::span<const KernelChoice> all = candidates;
   const std::vector<KernelChoice> kept =
       options_.strict || !options_.verify ? float_sums(candidates) : std::vector<KernelChoice>{};
   if (!kept.empty()) candidates = kept;
@@ -278,7 +279,17 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   // précision réduite se reprend : relevé sur la famille même, il n'y est en tête que s'il y battait les
   // sommes en float de plus que kPrecisionTie, et la porte de bout en bout juge sa perte. Un rang qui ne
   // concorde plus ou n'est plus parmi les candidats (variante retirée, inéligible ici) est passé.
-  if (tables_.own != nullptr) {
+  // En sommes float seulement, une table dont le premier rang est à précision réduite ne classe ses rangs en
+  // float que contre lui : rien ne dit qu'ils battent le choix déduit. DistilDRBA en 1080p, RTX 4070 Ti, 13
+  // décembre 2026 : 3 × 3 192 → 192 en 30 × 17, rangs « coopmat_acc16 1,2 » puis « coopmat 1,2 », ce dernier
+  // à 192 µs seul et 335 au moteur, contre 29 et 68 au premier coopmat ([.coopmat_grilles_banc],
+  // [.drba_fused_banc]).
+  const bool table_low_first = [&] {
+    if (kept.empty() || tables_.own == nullptr) return false;
+    const std::vector<KernelChoice> ranked = ranked_choices(*tables_.own, signature, all);
+    return !ranked.empty() && low_precision(ranked.front());
+  }();
+  if (tables_.own != nullptr && !table_low_first) {
     // Un essai de l'abaissement passe sa variante devant chaque rang (tune/deduced.h, with_trials).
     std::vector<KernelChoice> ranks =
         with_trials(trial_target(), ranked_choices(*tables_.own, signature, candidates), candidates);

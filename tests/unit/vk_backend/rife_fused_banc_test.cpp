@@ -36,7 +36,7 @@ TEST_CASE("RIFE fusionné : temps d'une image à 1920 × 1088", "[.rife_fused_ba
   // Comme la lecture : le choix des tables ou le choix déduit, sans mesure ; le profil sur demande.
   const bool profile = GENERATE(false, true);
   std::unique_ptr<VulkanBackend> backend =
-      make_backend(dir.path() / "cache", {.autotune = false, .profile_dispatches = profile});
+      make_backend(dir.path() / "cache", {.autotune = true, .profile_dispatches = profile});
   if (!backend->capabilities().rife_fused) SKIP("appareil sans stockage 16 bits");
   const Shape input_shape{.dims = {1, 11, kHeight, kWidth}};
   Progress progress;
