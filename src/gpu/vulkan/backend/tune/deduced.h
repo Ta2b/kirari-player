@@ -2,14 +2,14 @@
 // vient de ce qu'on sait de la famille. Déduit, non mesuré. Sur une carte à matrices coopératives, le premier
 // candidat matriciel, déjà en tête (Target::matrix_first), et sur une petite grille celui qui remplit la
 // carte (net/conv_matrix.h, matrix_fill_first). Sans matrices, selon la taille de la grille : le noyau direct
-// en fp16 empaqueté à quatre pixels par invocation sur une grande, à un sur une moyenne, Winograd en fp16
-// empaqueté sur une petite ; en sommes float, le direct à quatre quads hors des petites grilles. Notre
-// Winograd F(2×2) d'un quad par invocation n'est pas celui de ncnn, en GEMM : il perd 1,7 à 4 fois hors des
-// petites grilles (tune/deduced.cpp). Le choix passe ensuite par la vérification contre le noyau direct et
-// par la porte de bout en bout, qui rendent les sommes en float à une couche trop loin de la référence. Les
-// recettes de l'abaissement (Target::wino_cn, tile_weights ; docs/moteurs.md) remplacent le rang d'une table
-// ou le choix déduit par leur variante, pour la mesurer face à la table sans campagne de tables : déduit lui
-// aussi, jugé par la même vérification et la même porte.
+// en fp16 empaqueté à quatre pixels par invocation sur une grande (64 canaux et plus), à un sur une moyenne,
+// Winograd en fp16 empaqueté sur une petite ; en sommes float, le direct à quatre quads hors des petites
+// grilles. Notre Winograd F(2×2) d'un quad par invocation n'est pas celui de ncnn, en GEMM : il perd 1,7 à 4
+// fois hors des petites grilles (tune/deduced.cpp). Le choix passe ensuite par la vérification contre le
+// noyau direct et par la porte de bout en bout, qui rendent les sommes en float à une couche trop loin de la
+// référence. Les recettes de l'abaissement (Target::wino_cn, tile_weights ; docs/moteurs.md) remplacent le
+// rang d'une table ou le choix déduit par leur variante, pour la mesurer face à la table sans campagne de
+// tables : déduit lui aussi, jugé par la même vérification et la même porte.
 #pragma once
 
 #include <cstdint>
@@ -22,9 +22,9 @@ namespace kirari::gpu::vk::net {
 
 // Le candidat déduit parmi ceux de la couche (dans leur ordre : celui des variantes matricielles, ou du
 // direct, en tête) ; jamais vide si candidates ne l'est pas. pixels : ceux de la sortie, lot compris (0 : non
-// connus, la règle des petites grilles).
+// connus, la règle des petites grilles) ; channels : les canaux d'entrée d'un groupe (0 : non connus).
 const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
-                                   std::uint64_t pixels = 0);
+                                   std::uint64_t pixels = 0, std::uint32_t channels = 0);
 
 // Une variante Winograd vertical cN_wino (« c64_wino », « c96_wino_f32 »…).
 bool cn_wino_choice(const KernelChoice& choice);

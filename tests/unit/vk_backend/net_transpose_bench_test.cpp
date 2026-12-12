@@ -166,8 +166,11 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_t
     m.input("x", {1, 3, s.h, s.w}, lw::onnx::kFloat16);
     add_weight(m, "w0", {s.c, 3, 1, 1}, true, 91);
     add_weight(m, "w1", {s.c, s.c, 3, 3}, true, 92, 0.05F);
+    add_weight(m, "w2", {3, s.c, 1, 1}, true, 93);
+    // Une 1 × 1 derrière : la 3 × 3 écrit une activation interne en Nhwc16, comme dans un réseau.
     m.node("Conv", {"x", "w0"}, {"c0"});
-    m.node("Conv", {"c0", "w1"}, {"c1"}, {attr_ints("pads", {1, 1, 1, 1})}).node("Relu", {"c1"}, {"y"});
+    m.node("Conv", {"c0", "w1"}, {"c1"}, {attr_ints("pads", {1, 1, 1, 1})}).node("Relu", {"c1"}, {"r1"});
+    m.node("Conv", {"r1", "w2"}, {"y"});
     m.output("y", lw::onnx::kFloat16);
     lw::Graph graph = require_value(lw::load_onnx(m.bytes()));
     require_ok(lw::infer_shapes(graph));

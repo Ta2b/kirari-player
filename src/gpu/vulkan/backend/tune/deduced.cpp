@@ -14,9 +14,10 @@ namespace kirari::gpu::vk::net {
 
 namespace {
 
-// Pixels de sortie (lot compris) au-delà desquels le direct prend quatre pixels par invocation, et en deçà
-// desquels Winograd passe avant le direct (sans matrices).
+// Sans matrices : pixels de sortie (lot compris) et canaux d'entrée au-delà desquels le direct prend quatre
+// pixels par invocation, et pixels en deçà desquels Winograd passe avant le direct.
 constexpr std::uint64_t kDirectFourPixelsMin = 512ULL * 512ULL;
+constexpr std::uint32_t kDirectFourPixelsMinChannels = 64;
 constexpr std::uint64_t kWinogradMaxPixels = 128ULL * 128ULL;
 
 const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_view variant,
@@ -30,25 +31,26 @@ const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_v
 }  // namespace
 
 const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
-                                   std::uint64_t pixels) {
+                                   std::uint64_t pixels, std::uint32_t channels) {
   const KernelChoice& first = candidates.front();
   if (target.matrix_first && matrix_variant(first)) return first;
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
   const std::uint32_t quads = direct != candidates.end() && !direct->tuning.empty() ? direct->tuning[0] : 0;
-  // Le direct en fp16 empaqueté aux quads du défaut (premier direct), 64 invocations : quatre pixels par
-  // invocation sur une grande grille, un sur une moyenne (une seule mesure, ci-dessous).
+  // Le direct en fp16 empaqueté aux quads du défaut (premier direct), 64 invocations.
   const auto packed_direct = [&](std::uint32_t pixels_per_invocation) -> const KernelChoice* {
     if (quads == 0) return nullptr;
     if (pixels_per_invocation == 1)
       return find(candidates, "direct_f16p", std::array<std::uint32_t, 2>{quads, 64});
     return find(candidates, "direct_f16p", std::array<std::uint32_t, 3>{quads, 64, pixels_per_invocation});
   };
-  // Mesuré sans matrices (RTX 4070 Ti en --vk-no-matrix, banc [.wino_tuiles_banc], 12 décembre 2026, µs) :
-  // 3 × 3 64 → 64 en 540 × 960 : direct_f16p 4 pixels 2 670, 1 pixel 3 904, winograd_f16p 4 442, deux pixels
-  // 8 004 (l'ancien repli) ; 32 → 32 en 540 × 960 : 654, 634, 1 441 ; 64 → 64 en 136 × 240 : 457, 228, 935 ;
-  // 128 → 128 en 68 × 120 : winograd_f16p 212, direct 1 pixel 433. Winograd ne garde que les petites grilles.
-  // Non mesuré sur RDNA 2 ni Intel.
-  if (pixels > kDirectFourPixelsMin) {
+  // Mesuré sans matrices (RTX 4070 Ti en --vk-no-matrix, banc [.wino_tuiles_banc], 12 décembre 2026, µs ;
+  // direct_f16p à 1, 2 et 4 pixels, winograd_f16p) : 3 × 3 64 → 64 en 540 × 960, 3 904, 8 004, 2 670, 4 442 ;
+  // 32 → 32 en 540 × 960, 634, 2 156, 654, 1 441 ; 64 → 64 en 136 × 240, 228, 599, 457, 935 ; 128 → 128 en
+  // 68 × 120, 433, 1 175, 3 226, 212. Deux pixels rangent leurs sommes en mémoire locale sur NVIDIA (160
+  // octets, KIRARI_AB_VK_PIPELINE_STATS) : jamais en tête. Dérouler les boucles de net_conv.glsl l'évite mais
+  // ralentit SPAN sans matrices de 2,5 % (101,5 → 104,2 ms) : écarté. Winograd ne garde que les petites
+  // grilles. Non mesuré sur RDNA 2 ni Intel.
+  if (pixels > kDirectFourPixelsMin && channels >= kDirectFourPixelsMinChannels) {
     if (const KernelChoice* c = packed_direct(4)) return *c;
   }
   if (pixels > kWinogradMaxPixels) {

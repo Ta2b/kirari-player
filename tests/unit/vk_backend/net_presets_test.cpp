@@ -355,11 +355,13 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(plain, floats) == wino);
   const std::array no_wino{direct, packed, packed_two};
   CHECK(net::deduced_choice(plain, no_wino) == packed);
-  // Moyenne grille : le direct empaqueté à un pixel ; grande : à quatre.
-  CHECK(net::deduced_choice(plain, all, 136 * 240) == packed);
-  CHECK(net::deduced_choice(plain, all, 540 * 960) == packed_four);
-  CHECK(net::deduced_choice(plain, no_wino, 540 * 960) == packed);
-  CHECK(net::deduced_choice(plain, floats, 540 * 960) == direct);
+  // Moyenne grille, ou grande à moins de 64 canaux : le direct empaqueté à un pixel ; grande à 64 canaux et
+  // plus : à quatre.
+  CHECK(net::deduced_choice(plain, all, 136 * 240, 64) == packed);
+  CHECK(net::deduced_choice(plain, all, 540 * 960, 32) == packed);
+  CHECK(net::deduced_choice(plain, all, 540 * 960, 64) == packed_four);
+  CHECK(net::deduced_choice(plain, no_wino, 540 * 960, 64) == packed);
+  CHECK(net::deduced_choice(plain, floats, 540 * 960, 64) == direct);
   const std::array one_pixel{direct, packed};
   CHECK(net::deduced_choice(plain, one_pixel) == packed);
   const std::array only_direct{direct};
