@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cstdint>
 #include <cstring>
 #include <format>
 #include <initializer_list>
@@ -249,7 +250,11 @@ bool winograd_eligible(const lower::Graph& graph, const lower::Node& node, const
   const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
   if (!x.known || x.type != lower::DataType::F16 || x.layout != lower::Layout::Nhwc16) return false;
   const auto win = conv_window(graph, node);
-  return win && win->kh == 3 && win->kw == 3 && win->sh == 1 && win->sw == 1 && win->dh == 1 && win->dw == 1;
+  if (!win || win->kh != 3 || win->kw != 3 || win->sh != 1 || win->sw != 1 || win->dh != 1 || win->dw != 1)
+    return false;
+  // Toutes les tuiles 2 × 2 à la suite sur x : au plus 65535 groupes de 64, la limite garantie par Vulkan.
+  const lower::Dims& y = graph.tensors[node.outputs[0]].dims;
+  return y.size() == 4 && ((y[2] + 1) / 2) * ((y[3] + 1) / 2) <= std::int64_t{65535} * 64;
 }
 
 // Les variantes que l'autotuner seul retient, derrière le noyau direct, qui reste le choix par défaut et sa
@@ -494,8 +499,9 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   // Winograd : une tuile de 2 × 2 pixels par invocation.
   const std::uint32_t across = winograd ? div_up(yc.w, 2) : div_up(yc.w, pix);
   if (winograd) {
+    // Les tuiles de toutes les lignes à la suite sur x (net_conv_wino.glsl).
     emit(index, *name, std::move(constants), {x->binding, w, b, slope, residual, y->binding}, {},
-         {div_up(across, wg), div_up(yc.h, 2), z});
+         {div_up(across * div_up(yc.h, 2), wg), 1, z});
     program_.dispatches.back().subgroup = sg;
     return {};
   }

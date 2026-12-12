@@ -30,7 +30,7 @@ void detail::add_wino_tiles_candidates(std::vector<KernelChoice>& out) {
 
 // --- Abaissement ---
 
-// Le dispatch de winograd, puis WT en constante 37 et WT fois moins de groupes sur la ligne.
+// Le dispatch de winograd, puis WT en constante 37 et WT fois moins de tuiles par ligne.
 std::expected<void, Refusal> Lowerer::conv_wino_tiles(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   const auto base = detail::wino_tiles_base(choice.variant);
@@ -44,7 +44,7 @@ std::expected<void, Refusal> Lowerer::conv_wino_tiles(std::size_t index, const K
   if (auto ok = conv(index, {.variant = std::string(*base), .tuning = {choice.tuning[0], choice.tuning[1]}});
       !ok)
     return ok;
-  // Constantes de net_conv_wino.glsl : 15 WOUT, 31 la taille du groupe, 37 WT (après IN_Q et OUT_Q).
+  // Constantes de net_conv_wino.glsl : 14 HOUT, 15 WOUT, 31 la taille du groupe, 37 WT (après IN_Q et OUT_Q).
   Dispatch& d = program_.dispatches.back();
   if (program_.dispatches.size() != before + 1 || d.constants.size() != 37) {
     return std::unexpected(Refusal{
@@ -54,7 +54,8 @@ std::expected<void, Refusal> Lowerer::conv_wino_tiles(std::size_t index, const K
   const std::uint32_t tiles = choice.tuning[2];
   const std::uint32_t across = (d.constants[15] + (2 * tiles) - 1) / (2 * tiles);
   d.constants.push_back(tiles);
-  d.groups[0] = (across + d.constants[31] - 1) / d.constants[31];
+  const std::uint32_t rows = (d.constants[14] + 1) / 2;
+  d.groups[0] = ((across * rows) + d.constants[31] - 1) / d.constants[31];
   return {};
 }
 
