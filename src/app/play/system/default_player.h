@@ -40,6 +40,10 @@ inline constexpr std::string_view kAppName = "Kirari Player";
 // : le bureau rattache la fenêtre à la fiche par le premier (B19-01).
 inline constexpr std::string_view kAppId = "io.github.ta2b.kirari";
 inline constexpr std::string_view kDesktopId = "io.github.ta2b.kirari.desktop";
+// La fiche cachée d'un lecteur jamais inscrit (B19-11) : GNOME (Mutter) ne lit pas l'icône que la fenêtre
+// donne (xdg-toplevel-icon) ; sans fiche dont StartupWMClass ou le nom vaut l'app_id, son dock montre
+// l'icône générique et l'app_id brut. Celle-ci le lui dit, sans « Ouvrir avec » ni entrée de menu.
+inline constexpr std::string_view kWindowDesktopId = "io.github.ta2b.kirari.window.desktop";
 inline constexpr std::string_view kProgId = "Kirari.Video";
 inline constexpr std::string_view kRegisteredName = "Kirari";  // HKCU\Software\RegisteredApplications
 
@@ -56,6 +60,17 @@ std::expected<std::string, Refusal> desktop_entry(const std::filesystem::path& e
                                                   bool icon_installed = false);
 // <data>/applications/io.github.ta2b.kirari.desktop ; sans data, sous <home>/.local/share.
 std::filesystem::path desktop_file(const PlayerPlace& place);
+// La fiche cachée (kWindowDesktopId) : nom, icône et app_id de la fenêtre, NoDisplay, aucun type MIME.
+// Mêmes refus que desktop_entry.
+std::expected<std::string, Refusal> window_entry(const std::filesystem::path& executable,
+                                                 bool icon_installed = false);
+// <data>/applications/io.github.ta2b.kirari.window.desktop, à côté de desktop_file.
+std::filesystem::path window_desktop_file(const PlayerPlace& place);
+// Au lancement, avant la fenêtre (B19-11) : un lecteur jamais inscrit pose sa fiche cachée et son icône,
+// pour que le bureau (GNOME) rattache la fenêtre à son nom et à son logo ; un lecteur inscrit retire la
+// sienne, la fiche d'inscription suffit. Rend vrai s'il a écrit. Linux seulement ; ailleurs, rien. Comme
+// refresh_registration, une fiche qui nomme un autre exécutable présent n'est pas reprise (B19-07).
+bool make_window_known(const PlayerPlace& place);
 // Le texte de mimeapps.list sans la fiche id dans les listes de types (C36-09) ; une liste vidée retire sa
 // ligne, le reste est rendu tel quel.
 std::string without_desktop_id(std::string_view mimeapps, std::string_view id);

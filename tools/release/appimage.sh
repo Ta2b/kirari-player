@@ -41,6 +41,7 @@ Name=Kirari Player
 GenericName=Lecteur vidéo
 Comment=Anime agrandi et interpolé en temps réel
 Icon=kirari
+StartupWMClass=io.github.ta2b.kirari
 Exec=kirari %f
 Terminal=false
 Categories=AudioVideo;Video;Player;
