@@ -181,9 +181,10 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
       // perdaient (0,3 ms chacune).
       .input_nhwc = true,
       .input_nhwc_min_channels = target.matrix_units ? 0 : kInputNhwcMinChannelsWithoutMatrices,
-      // Sans matrices, une entrée en plans va plus vite (tête de TemporalFix 5,8 ms en
-      // direct contre 22 ms en wino_f16 sur Nhwc16, têtes de bloc RIFE plus lentes aussi).
-      .input_nhwc_external = nhwc_input && target.matrix_units};
+      // Sans matrices, une entrée plus étroite reste en plans, plus rapides (tête de TemporalFix 5,8 ms en
+      // direct contre 22 ms en wino_f16 sur Nhwc16, têtes de bloc RIFE plus lentes aussi) ; une plus large
+      // est écrite en Nhwc16 par l'appelant au lieu d'être recopiée.
+      .input_nhwc_external = nhwc_input};
   if (auto ok = lower::optimize(graph, options); !ok) return std::unexpected(ok.error());
   const bool has_f16 = std::ranges::any_of(
       graph.tensors, [](const lower::Tensor& t) { return t.type == lower::DataType::F16; });
@@ -377,8 +378,7 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
       std::format("{}|{}|{}|{}|{}|{}|{}{}{}{}{}", request.model_id, request.model_sha256,
                   lower::format_dims(request.input_shape), request.fp16, profile.key, kLoweringVersion,
                   kArtifactVersion, request.strict ? "|strict" : "", profile.target.matrix_m8 ? "|m8" : "",
-                  request.unchecked ? "|unchecked" : "",
-                  request.nhwc_input && profile.target.matrix_units ? "|nhwc_in" : "");
+                  request.unchecked ? "|unchecked" : "", request.nhwc_input ? "|nhwc_in" : "");
   return fnv1a(std::as_bytes(std::span(text)));
 }
 

@@ -89,3 +89,13 @@ TEST_CASE("Entrée déclarée en Nhwc16 par l'appelant : ni copie, entrée en Nh
   REQUIRE(optimize(mixed, {.input_nhwc_external = true}).has_value());
   CHECK(mixed.tensors[mixed.inputs.front()].layout == Layout::Nchw);
 }
+
+TEST_CASE("Entrée déclarée en Nhwc16 par l'appelant : une plus étroite que le seuil reste en plans",
+          "[lower][passes]") {
+  Graph narrow = build(input_model(24, false));
+  REQUIRE(optimize(narrow, {.input_nhwc_min_channels = 64, .input_nhwc_external = true}).has_value());
+  CHECK(narrow.tensors[narrow.inputs.front()].layout == Layout::Nchw);
+  Graph wide = build(input_model(24, false));
+  REQUIRE(optimize(wide, {.input_nhwc_min_channels = 24, .input_nhwc_external = true}).has_value());
+  CHECK(wide.tensors[wide.inputs.front()].layout == Layout::Nhwc16);
+}

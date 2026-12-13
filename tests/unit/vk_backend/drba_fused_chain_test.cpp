@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -17,6 +18,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "backend_rig.h"
 #include "fused_reference.h"
@@ -75,8 +77,11 @@ ModelSpec spec_of(const fs::path& file) {
 TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier", "[vk_backend][.drba_fused]") {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
+  // Sans matrices aussi : X_1 et X_2 y sont écrits en Nhwc16 par leur colle, comme avec.
+  const std::uint32_t trials = GENERATE(0U, kTrialVkNoMatrix);
+  CAPTURE(trials);
   TempDir dir("kirari-drba-fused-vk");
-  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache");
+  std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache", {}, trials);
   if (!backend->capabilities().drba_fused) SKIP("appareil sans stockage 16 bits");
   constexpr int h = 64;
   constexpr int w = 128;

@@ -95,7 +95,7 @@ class DrbaFusedEngine final : public Engine {
   kernels::DrbaFusedLayout layout_;
   std::optional<Buffer> scratch_;
   // X_k (k ≥ 1) en Nhwc16 (112 canaux par pixel), écrit par la colle du bloc k et lu sans copie par sa tête,
-  // quand sa construction a pris son entrée ainsi (net/build.h, nhwc_input ; avec matrices).
+  // quand sa construction a pris son entrée ainsi (net/build.h, nhwc_input).
   std::array<std::optional<Buffer>, kernels::kDrbaFusedBlocks> x_hwc_;
   std::vector<std::string> inputs_{"pair01", "pair12"};
   std::vector<std::string> outputs_{"out"};

@@ -143,11 +143,13 @@ int inputs_as_nhwc(Graph& graph, std::int64_t min_channels) {
   return static_cast<int>(copies.size());
 }
 
-int inputs_as_nhwc_external(Graph& graph) {
+int inputs_as_nhwc_external(Graph& graph, std::int64_t min_channels) {
   const std::vector<std::vector<std::size_t>> readers = consumers(graph);
   int count = 0;
   for (const TensorId id : graph.inputs) {
-    if (!conv_only_input(graph, readers[id], id, std::numeric_limits<std::uint64_t>::max())) continue;
+    if (!conv_only_input(graph, readers[id], id, std::numeric_limits<std::uint64_t>::max()) ||
+        graph.tensors[id].dims[1] < min_channels)
+      continue;
     graph.tensors[id].layout = Layout::Nhwc16;
     ++count;
   }
@@ -219,7 +221,8 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   if (options.input_nhwc && !options.input_nhwc_external)
     stats.input_copies = inputs_as_nhwc(graph, options.input_nhwc_min_channels);
   stats.nhwc = assign_layout(graph);
-  if (options.input_nhwc_external) stats.nhwc += inputs_as_nhwc_external(graph);
+  if (options.input_nhwc_external)
+    stats.nhwc += inputs_as_nhwc_external(graph, options.input_nhwc_min_channels);
   if (auto ok = validate(graph); !ok) return std::unexpected(ok.error());
   make_logger()->debug(
       "passes : {} pliés, {} morts, {} sans effet, {} réarrangements, {} biais, {} arrondis INT8, {} "

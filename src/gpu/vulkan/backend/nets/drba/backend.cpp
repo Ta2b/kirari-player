@@ -66,8 +66,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     // float (encodeur sans matrices : 84,2 → 78,5 dB).
     request->strict = true;
     // Les têtes des blocs 1 et 2 lisent X_k en Nhwc16, écrit ainsi par leur colle (drba_fused_glue.comp,
-    // XHWC) : sans la copie de 109 canaux que l'abaissement ajoutait (avec matrices seulement,
-    // net/build.cpp).
+    // XHWC) : sans la copie de 109 canaux que l'abaissement ajoutait (net/build.cpp).
     request->nhwc_input = i >= 2;
     auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
