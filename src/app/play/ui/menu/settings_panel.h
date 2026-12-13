@@ -75,8 +75,8 @@ struct SettingsChoices {
   std::function<void(SettingsChoices&, const PlaySettings&)> refresh_motion_models;
   bool tensor_cores = false;  // une NVIDIA RTX (GpuFacts) : les conseils de card_advice.h
   // Sans unités matricielles (gpu_facts.h : matrix_units), SPAN et GMFSS ne tiennent pas la lecture : l'Auto
-  // n'agrandit pas (auto_config.h : Machine::matrices) et le menu les signale. Faux à l'export, hors temps
-  // réel.
+  // prend ArtCNN C4F16 (auto_config.h : Machine::matrices) et le menu les signale. Faux à l'export, hors
+  // temps réel.
   bool slow_networks = false;
   bool hdr_output = true;                       // l'écran reçoit du PQ (sinon ni HDR natif ni grade)
   int auto_peak = 0;                            // pic automatique de l'écran, en nits

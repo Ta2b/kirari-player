@@ -18,8 +18,7 @@ AppName=Kirari Player
 AppVersion={#AppVer}
 AppPublisher=Ta2b
 DefaultDirName={localappdata}\Programs\Kirari Player
-; Un ajp installé (même AppId) était dans Programs\AJP : Kirari s'installe dans son propre dossier et retire
-; l'ancien (InstallDelete, PrepareToInstall).
+; L'AppId vient du lecteur d'avant Kirari : le dossier d'une installation précédente n'est pas repris.
 UsePreviousAppDir=no
 DefaultGroupName=Kirari Player
 PrivilegesRequired=lowest
@@ -43,13 +42,6 @@ Name: "desktopicon"; Description: "Créer un raccourci sur le bureau"; Flags: un
 
 [Files]
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
-
-[InstallDelete]
-; ajp, le lecteur d'avant Kirari (même AppId) : son dossier et ses raccourcis. Ses réglages et moteurs ne sont pas
-; là : le lecteur les reprend lui-même au premier lancement (src/app/play/settings/legacy_dirs.h).
-Type: filesandordirs; Name: "{localappdata}\Programs\AJP"
-Type: files; Name: "{autoprograms}\Ultimate Anime VideoPlayer.lnk"
-Type: files; Name: "{autodesktop}\Ultimate Anime VideoPlayer.lnk"
 
 [Icons]
 Name: "{autoprograms}\Kirari Player"; Filename: "{app}\kirari.exe"
@@ -84,17 +76,4 @@ begin
     DelTree(Roaming, True, True, True);
     DelTree(Local, True, True, True);
   end;
-end;
-
-// ajp, installé avant Kirari : son « Ouvrir avec » et son inscription comme lecteur par défaut (HKCU) partent
-// avant que son dossier soit retiré, sinon ils pointeraient vers un ajp.exe disparu.
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  Old: String;
-  Code: Integer;
-begin
-  Result := '';
-  Old := ExpandConstant('{localappdata}\Programs\AJP\ajp.exe');
-  if FileExists(Old) then
-    Exec(Old, '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;

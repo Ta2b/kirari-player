@@ -58,7 +58,6 @@ extern char** environ;  // NOLINT : env: hérité de la relance
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/single_instance.h"
 #include "app/play/settings/data_dirs.h"
-#include "app/play/settings/legacy_dirs.h"
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
@@ -315,7 +314,7 @@ int run_compare_command(const std::vector<std::string_view>& args) {
   std::error_code error;
   const auto work = std::filesystem::temp_directory_path(error) / "kirari-compare";
   std::filesystem::create_directories(work, error);
-  const auto compare_data = kirari::app::play::prefs_dir(false);
+  const auto compare_data = kirari::app::play::prefs_dir();
   const play::BenchPlan plan{.executable = sdl_path(SDL_GetBasePath()) / std::string(kExecutable),
                              .video = options->file,
                              .work_dir = work,
@@ -349,7 +348,7 @@ int run_bench_command(const std::vector<std::string_view>& args) {
     return 0;
   }
   const auto base = sdl_path(SDL_GetBasePath());
-  const auto data = kirari::app::play::prefs_dir(false);
+  const auto data = kirari::app::play::prefs_dir();
   std::error_code error;
   const auto work = std::filesystem::temp_directory_path(error) / "kirari-bench";
   std::filesystem::create_directories(work, error);
@@ -498,8 +497,6 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
                                      kirari::core::to_utf8(log_file.filename()));
   }
   for (const std::string& line : moved) kirari::log_channel("app")->info("données : {}", line);
-  for (const std::string& line : kirari::app::play::adopted_dir_lines())
-    kirari::log_channel("app")->info("données : {}", line);
   return log_file;
 }
 
@@ -593,7 +590,7 @@ int run_player(int argc, char** argv) {
   quiet_failures() = scripted_trial(*options);
   const auto base = sdl_path(SDL_GetBasePath());
   const bool normal_launch = !options->data_dir && !options->bench_out;
-  const auto data = kirari::app::play::prefs_dir(normal_launch);  // avant SDL_Init : l'inscription s'en sert
+  const auto data = kirari::app::play::prefs_dir();  // avant SDL_Init : l'inscription s'en sert
   if (data.empty())  // A18-07 : sans dossier de données, play.toml et engines/ iraient dans le dossier
                      // courant
     return fail_shown(
@@ -640,9 +637,9 @@ int run_player(int argc, char** argv) {
   // Le thread principal présente les images : il passe devant les travaux de fond (core/thread_role.h).
   kirari::set_thread_role(kirari::ThreadRole::Playback);
   if (options->bake_looks) {
-    const auto baked = kirari::app::play::bake_looks(
-        kirari::app::play::paths::play_settings(settings_dir),
-        kirari::app::play::local_data(data, normal_launch) / "luts", *options->bake_looks);
+    const auto baked =
+        kirari::app::play::bake_looks(kirari::app::play::paths::play_settings(settings_dir),
+                                      kirari::app::play::local_data(data) / "luts", *options->bake_looks);
     if (!baked) return fail(baked.error());
     return 0;
   }

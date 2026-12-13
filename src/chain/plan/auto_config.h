@@ -70,9 +70,9 @@ struct Machine {
   std::optional<CalibratedChain> calibrated;  // Auto calibré : prime sur l'exploration et le niveau
   int display_width = 0;  // 0 : inconnue, l'image prend alors toute la hauteur de l'écran (A37-06)
   // Des unités matricielles que les réseaux emploient (gpu_facts.h : matrix_units). Sans elles, le préréglage
-  // Auto n'agrandit pas : SPAN Balanced prend 118,9 ms par image en 720p sur une RX 6500 (Vulkan, mesuré),
-  // pour 41,7 ms à 24 i/s ; la source passe telle quelle, comme en Économe, et RIFE reste. Une calibration,
-  // qui mesure la chaîne sur la carte, garde le dernier mot. Les autres préréglages et le menu gardent SPAN.
+  // Auto prend ArtCNN C4F16 à la place de SPAN (auto_config.cpp : set_span), à la même hauteur de travail, et
+  // garde RIFE. Une calibration, qui mesure la chaîne sur la carte, garde le dernier mot. Les autres
+  // préréglages et le menu gardent SPAN.
   bool matrices = true;
 };
 
