@@ -110,22 +110,32 @@ float gate_value(const lower::Dims& dims, std::uint64_t index) {
 }
 
 // L'entrée de la porte dans le type du tenseur, arrondie au float16 : le réseau en float16 et son jumeau en
-// float lisent les mêmes valeurs. Hors [N, C, H, W] : le motif de tuning_input ramené à [0, 1].
+// float lisent les mêmes valeurs. En Nhwc16 (entrée que l'appelant écrit ainsi, net/build.h nhwc_input), le
+// même dessin rangé pixel par pixel, canaux de bourrage nuls : retombés sur le motif d'input_bytes, dont la
+// période dépend du type, le réseau et son jumeau lisaient deux entrées différentes (blocs 1 et 2 de
+// DistilDRBA jugés à 27 et 32 dB, RX 6500). Hors [N, C, H, W] : le motif de tuning_input ramené à [0, 1].
 std::vector<std::byte> gate_bytes(const lower::Tensor& tensor) {
-  if (tensor.dims.size() != 4 || tensor.layout != lower::Layout::Nchw || tensor.dims[2] < 1 ||
-      tensor.dims[3] < 1)
+  const bool nhwc = tensor.layout == lower::Layout::Nhwc16;
+  if (tensor.dims.size() != 4 || (tensor.layout != lower::Layout::Nchw && !nhwc) || tensor.dims[1] < 1 ||
+      tensor.dims[2] < 1 || tensor.dims[3] < 1)
     return input_bytes(tensor);
-  const std::uint64_t bytes = lower::storage_bytes(tensor);
-  std::vector<std::byte> out(bytes, std::byte{0});
-  const std::uint64_t size = tensor.type == lower::DataType::F16 ? 2 : 4;
+  std::vector<std::byte> out(lower::storage_bytes(tensor), std::byte{0});
   if (tensor.type != lower::DataType::F16 && tensor.type != lower::DataType::F32) return out;
-  for (std::uint64_t i = 0; i < bytes / size; ++i) {
+  const std::uint64_t size = tensor.type == lower::DataType::F16 ? 2 : 4;
+  const auto channels = static_cast<std::uint64_t>(tensor.dims[1]);
+  const auto plane = static_cast<std::uint64_t>(tensor.dims[2] * tensor.dims[3]);
+  const auto cp = static_cast<std::uint64_t>(lower::align_up(tensor.dims[1], 16));
+  const std::uint64_t count = lower::element_count(tensor.dims);
+  for (std::uint64_t i = 0; i < count; ++i) {
+    // i dans l'ordre [N, C, H, W] ; at, sa place dans la disposition du tenseur.
+    const std::uint64_t n = i / (channels * plane);
+    const std::uint64_t at = nhwc ? ((n * plane + (i % plane)) * cp) + ((i / plane) % channels) : i;
     const std::uint16_t h = kernels::ref::float_to_half(gate_value(tensor.dims, i));
     const float v = kernels::ref::half_to_float(h);
     if (size == 2) {
-      std::memcpy(out.data() + (2 * i), &h, 2);
+      std::memcpy(out.data() + (2 * at), &h, 2);
     } else {
-      std::memcpy(out.data() + (4 * i), &v, 4);
+      std::memcpy(out.data() + (4 * at), &v, 4);
     }
   }
   return out;
