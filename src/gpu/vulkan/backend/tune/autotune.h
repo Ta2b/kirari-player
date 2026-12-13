@@ -101,7 +101,8 @@ struct TunerOptions {
   bool strict = false;
   // « Vérifier les noyaux » (BackendInit::kernel_check) : chaque choix se compare au noyau direct. Décoché,
   // rien ne se compare et la porte de bout en bout ne joue pas ; plus rien ne jugeant une perte de précision,
-  // seules les variantes aux sommes en float restent candidates, comme sous la porte stricte.
+  // seules les variantes aux sommes en float restent candidates, plus coopmat_acc16 hors de la porte stricte
+  // (SPAN, Autotuner::choose).
   bool verify = true;
   // Tables, toujours au chargement, table ou non : rien ne se mesure, une couche inconnue prend le choix
   // déduit (tune/deduced.h). Full sur demande seulement (--vk-autotune, kTrialVkAutotune) ; ShortList pour

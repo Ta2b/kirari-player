@@ -244,15 +244,12 @@ std::optional<Measured> pick_best(std::vector<Measured>& measured, std::optional
   return best;
 }
 
-// Les candidats aux sommes en float, plus coopmat_acc16 sous la porte de bout en bout (gated) : ses sommes
-// sont en float16, mais la porte peut la rendre à sa tuile en float (tune/gate.h, full_precision). Noyaux non
-// vérifiés, aucune porte ne la rendrait : écartée. Elle restait, et les artefacts construits case décochée la
-// prenaient sur les grandes couches de SPAN, RIFE, DistilDRBA et TemporalFix (choix déduit, navi31 et
-// gfx1201, [.isa_audit]), sans porte.
-std::vector<KernelChoice> float_sums(std::span<const KernelChoice> candidates, bool gated) {
+// Les candidats aux sommes en float, plus coopmat_acc16 quand kept_acc16 : ses sommes sont en float16, mais
+// sous la porte de bout en bout, la porte peut la rendre à sa tuile en float (tune/gate.h, full_precision).
+std::vector<KernelChoice> float_sums(std::span<const KernelChoice> candidates, bool kept_acc16) {
   std::vector<KernelChoice> kept;
   for (const KernelChoice& c : candidates)
-    if (!low_precision(c) || (gated && c.variant == "coopmat_acc16")) kept.push_back(c);
+    if (!low_precision(c) || (kept_acc16 && c.variant == "coopmat_acc16")) kept.push_back(c);
   return kept;
 }
 
@@ -266,8 +263,14 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
                                                        std::span<const KernelChoice> candidates,
                                                        std::string_view scope, const std::stop_token& stop) {
   const std::span<const KernelChoice> all = candidates;
+  // Noyaux non vérifiés, sous la porte stricte (interpolation, TemporalFix) : aucune porte ne rendrait
+  // coopmat_acc16 à sa tuile en float, et les artefacts la prenaient sur leurs grandes couches (choix déduit,
+  // [.isa_audit]) ; DistilDRBA en sommes float16 perd jusqu'à 6 dB. Elle n'y est plus candidate. SPAN (porte
+  // réduite) la garde : ses sommes float16 sont son choix case cochée aussi, et sans elle, SPAN avec matrices
+  // passait de 19,4 à 41,9 ms décochée (RTX 4070 Ti, en lecture, cache neuf, ABBA de cinq paires, 13 décembre
+  // 2026).
   const std::vector<KernelChoice> kept = options_.strict || !options_.verify
-                                             ? float_sums(candidates, options_.verify)
+                                             ? float_sums(candidates, options_.verify || !options_.strict)
                                              : std::vector<KernelChoice>{};
   if (!kept.empty()) candidates = kept;
   if (candidates.empty()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "aucun candidat"});

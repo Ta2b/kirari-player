@@ -163,7 +163,8 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   ces tuiles à halo restent devant cN_wino. TemporalFix s2 en 1080p (hors de la table Ada), RTX 4070 Ti, en
   lecture, cache neuf, deux passes : 3 × 3 de 25 et 32 à 32 canaux en 6 × 960 × 540, 3,00 et 1,90 → 1,43 et
   1,41 ms ; 32 → 1, 1,53 → 0,94 ms ; fenêtre 14,85 → 12,18 et 12,21 ms ; RIFE 4.25 6,8 → 6,6 ms ; SPAN, réglé
-  par la table, inchangé.
+  par la table, inchangé. Sur RDNA 3 et 3.5, la même tuile en sommes float : ACO y déverse 41 à 181 VGPR en
+  sommes float16, rien en float (compilé sous drm-shim, `[.isa_audit]`, non mesuré).
 - **`--vk-coopmat-m8`** (essai, 31 mars 2027) : la variante `coopmat_m8` (tuiles 8 × 16 × 16 des XMX d'Intel
   Xe2 sous ANV, `net/conv_m8.h`) n'est plus proposée par défaut : elle n'a jamais tourné sur une B580 ni un
   Lunar Lake. À juger par la parité puis un ABBA SPAN 1080p sur l'une des deux ; sans mesure à la date, elle
