@@ -129,6 +129,12 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   neuf, deux passes : 64 canaux en 6 × 120 × 68, 257 → 50 µs ; 48 canaux en 6 × 240 × 135, 578 → 115 µs ;
   fenêtre 17,7 → 14,8 et 14,9 ms avec matrices, 22,8 → 20,05 et 20,0 sans. Parité de chaque réglage contre
   l'interpréteur (`net_conv_depthwise_test.cpp`).
+- **Entrées larges en Nhwc16 sans matrices** (13 décembre 2026) : sans matrices aussi, une entrée de 64
+  canaux au moins que seules des Conv lisent est recopiée en Nhwc16, où la Conv par tuiles la prend (avec
+  matrices, toute entrée l'était déjà). DistilDRBA v2 lite en 1080p, `--vk-no-matrix`, RTX 4070 Ti, en
+  lecture, cache neuf, deux passes : 3,49 et 3,49 → 3,34 et 3,32 ms par image (tête du bloc 1, 0,174 → 0,022 +
+  0,084 ms ; du bloc 2, 0,459 → 0,128 + 0,253 ms). Les entrées de TemporalFix et de RIFE, plus étroites,
+  restent en plans : copiées, elles y coûtaient 0,3 ms chacune.
 - **`--vk-coopmat-m8`** (essai, 31 mars 2027) : la variante `coopmat_m8` (tuiles 8 × 16 × 16 des XMX d'Intel
   Xe2 sous ANV, `net/conv_m8.h`) n'est plus proposée par défaut : elle n'a jamais tourné sur une B580 ni un
   Lunar Lake. À juger par la parité puis un ABBA SPAN 1080p sur l'une des deux ; sans mesure à la date, elle

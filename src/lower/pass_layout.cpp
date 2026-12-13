@@ -120,11 +120,11 @@ bool conv_only_input(const Graph& graph, std::span<const std::size_t> readers, T
 
 }  // namespace
 
-int inputs_as_nhwc(Graph& graph) {
+int inputs_as_nhwc(Graph& graph, std::int64_t min_channels) {
   const std::vector<std::vector<std::size_t>> readers = consumers(graph);
   std::vector<std::pair<std::size_t, TensorId>> copies;
   for (const TensorId id : graph.inputs) {
-    if (!conv_only_input(graph, readers[id], id)) continue;
+    if (!conv_only_input(graph, readers[id], id) || graph.tensors[id].dims[1] < min_channels) continue;
     copies.emplace_back(*std::ranges::min_element(readers[id]), id);
   }
   // Chaque insertion décale les nœuds qui suivent : du dernier premier lecteur au premier.
@@ -216,7 +216,8 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.gates = fuse_gates(graph);
   stats.spaces = fuse_spaces(graph);
   stats.dead += eliminate_dead_code(graph);
-  if (options.input_nhwc && !options.input_nhwc_external) stats.input_copies = inputs_as_nhwc(graph);
+  if (options.input_nhwc && !options.input_nhwc_external)
+    stats.input_copies = inputs_as_nhwc(graph, options.input_nhwc_min_channels);
   stats.nhwc = assign_layout(graph);
   if (options.input_nhwc_external) stats.nhwc += inputs_as_nhwc_external(graph);
   if (auto ok = validate(graph); !ok) return std::unexpected(ok.error());

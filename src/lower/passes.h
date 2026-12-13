@@ -109,7 +109,7 @@ int squeeze_unit_batch(Graph& graph);
 // range la copie en Nhwc16. Les Conv la lisent alors dans la disposition des variantes rapides (matrices
 // coopératives, Winograd) au lieu du noyau direct sur des plans, comme l'empaquetage de X_2 du moteur
 // CUDA de DistilDRBA. Une copie de l'entrée en plus par passage. Renvoie le nombre d'entrées copiées.
-int inputs_as_nhwc(Graph& graph);
+int inputs_as_nhwc(Graph& graph, std::int64_t min_channels = 0);
 // Les mêmes entrées (quelle que soit leur taille) déclarées en Nhwc16, sans copie : l'appelant les écrit
 // ainsi. Après assign_layout ; le nombre d'entrées déclarées.
 int inputs_as_nhwc_external(Graph& graph);
@@ -139,6 +139,7 @@ struct OptimizeOptions {
   bool transpose_phases = false;                 // et une Conv sans zéros par phase quand c'est rentable,
   std::int64_t transpose_phases_min_pixels = 0;  // sur une entrée d'au moins tant de pixels
   bool input_nhwc = false;                       // inputs_as_nhwc, juste avant assign_layout
+  std::int64_t input_nhwc_min_channels = 0;      // pour une entrée d'au moins tant de canaux
   bool input_nhwc_external = false;              // inputs_as_nhwc_external à la place, après assign_layout
 };
 
