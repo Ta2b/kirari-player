@@ -114,6 +114,13 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   instant seul (3 × 3 192 → 192 en 30 × 17 : 335 → 68 µs). Sur toutes les grilles, la règle doublait SPAN (19,4 →
   38,0 ms) ; limitée, la chaîne TemporalFix + SPAN + RIFE reste à 17,7 / 19,5 / 7,1 ms. La table Ada reste à
   relever : ses rangs float du bloc 2 de DistilDRBA (88 µs) perdent contre le choix déduit (37 µs).
+- **Matrices sur les petites grilles** (13 décembre 2026) : le choix déduit avec matrices prend `coopmat
+  2,2,0,0,0,2` (deux tuiles de M, deux sous-groupes, deux tuiles de sortie par groupe) jusqu'à 256 × 256 pixels
+  de sortie dès 64 canaux d'entrée, plutôt que la découpe de K en tête. RTX 4070 Ti, porte stricte :
+  DistilDRBA en 1080p 2,53 → 2,07 ms à instant seul (192 → 192 en 30 × 17 : 68 → 33 µs), RIFE 4.25 fusionné
+  6,57 → 5,83 ms ; chaîne TemporalFix + SPAN + RIFE en lecture, cache neuf, inchangée (RIFE 7,05 → 6,91 ms).
+  Une couche que la table Ada règle garde son rang de table (le bloc 2 de DistilDRBA y perd 0,5 ms : table à
+  relever).
 - **`--vk-coopmat-m8`** (essai, 31 mars 2027) : la variante `coopmat_m8` (tuiles 8 × 16 × 16 des XMX d'Intel
   Xe2 sous ANV, `net/conv_m8.h`) n'est plus proposée par défaut : elle n'a jamais tourné sur une B580 ni un
   Lunar Lake. À juger par la parité puis un ABBA SPAN 1080p sur l'une des deux ; sans mesure à la date, elle

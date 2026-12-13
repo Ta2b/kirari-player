@@ -27,6 +27,7 @@ constexpr std::uint32_t kTiledSmallMinChannels = 64;
 constexpr std::uint64_t kTiledSplitMaxPixels = 32ULL * 32ULL;
 constexpr std::uint64_t kTiledMidMaxPixels = 240ULL * 136ULL;
 constexpr std::uint32_t kTiledWideMinOutputs = 48;
+constexpr std::uint32_t kMatrixSmallMinChannels = 64;
 
 const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_view variant,
                          std::span<const std::uint32_t> tuning) {
@@ -41,6 +42,17 @@ const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_v
 const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
                                    std::uint64_t pixels, std::uint32_t channels, std::uint32_t outputs) {
   const KernelChoice& first = candidates.front();
+  // Matrices coopératives sur une petite grille (au plus detail::kMatrixSplitMaxPixels pixels de sortie, 64
+  // canaux d'entrée au moins) : deux tuiles de M, deux sous-groupes, deux tuiles de sortie par groupe, plutôt
+  // que la découpe de K en tête. DistilDRBA en 1080p, porte stricte, RTX 4070 Ti, 13 décembre 2026
+  // ([.drba_fused_banc], µs par couche) : 192 → 192 en 30 × 17, 68 → 33 ; 128 → 128 en 60 × 34, 45 → 27 ; 96
+  // → 96 en 120 × 68, 87 → 31 ; le réseau 2,53 → 2,07 ms à instant seul, RIFE 4.25 fusionné 6,57 → 5,83 ms.
+  // Chaîne TemporalFix + SPAN + RIFE en lecture, cache neuf : inchangée (RIFE 7,05 → 6,91 ms).
+  if (target.matrix_units && pixels != 0 && pixels <= detail::kMatrixSplitMaxPixels &&
+      channels >= kMatrixSmallMinChannels) {
+    if (const KernelChoice* c = find(candidates, "coopmat", std::array<std::uint32_t, 6>{2, 2, 0, 0, 0, 2}))
+      return *c;
+  }
   if (target.matrix_first && matrix_variant(first)) return first;
   // Conv par tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED, sommes en float). Mesuré sans
   // matrices (RTX 4070 Ti en --vk-no-matrix, 13 décembre 2026, contre le Winograd et le direct d'avant).
