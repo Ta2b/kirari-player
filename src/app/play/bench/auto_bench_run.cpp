@@ -412,7 +412,7 @@ std::expected<Evaluation, Refusal> evaluate_machine(const BenchPlan& plan,
   BenchPlan own = plan;
   if (own.video.empty()) {
     // B36-08 : hors du profil itinérant.
-    own.video = local_data(data_dir, false) / std::string(media::kBenchClipName);
+    own.video = local_data(data_dir) / std::string(media::kBenchClipName);
     std::error_code error;
     if (!std::filesystem::is_regular_file(own.video, error)) {
       if (plan.shown != nullptr)
