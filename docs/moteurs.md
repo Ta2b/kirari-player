@@ -210,6 +210,19 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   canaux passe sur RDNA 2 de 896 instructions à 704, 608 et 560 (ACO, navi24). Précision jugée par la porte de
   l'autotuner et celle de bout en bout ; à juger par ABBA de SPAN Équilibre 720p sur une RX 6500 XT (DistilDRBA,
   en porte stricte, n'emploie jamais `direct_f16p`).
+- **`KIRARI_AB_VK_F16_DOT2=1`** (variable de banc, 31 janvier 2027) : les tuiles (`tiled`) en produits float16
+  par paires à somme float (`net_conv_tiled_dot2_f16`, `OpFDot2MixAcc32VALVE` de
+  `VK_VALVE_shader_mixed_float_dot_product`, écrite par `GL_EXT_spirv_intrinsics`), mêmes réglages et mêmes
+  tables, poids lus en float16 (exacts pour un modèle float16 ; la moitié des octets, débit estimé égal à 1 %
+  près). RADV seul l'expose (Mesa 26.3.1 : RDNA 2
+  sauf Navi 10, RDNA 3 et 4 ; la RX 6500 sous Mesa 26.2.8 l'annonce) ; pilote AMD de Windows non vérifié. ACO en
+  fait des `v_dot2c_f32_f16` : sur une 3 × 3 de 128 → 128 canaux de DistilDRBA (34 × 60, cale navi21), 512
+  `v_fma_mix_f32` deviennent 256 `v_dot2c_f32_f16`, 64 `ds_read_b64` 48, sans débordement ; sur les quinze
+  réglages par tuiles de DistilDRBA et de la fenêtre de TemporalFix en 1080p, le débit estimé par ACO (« Inverse
+  Throughput ») baisse de 14 à 40 %, sans débordement ; trois réglages perdent deux vagues (20 → 18), deux en
+  gagnent. Hors de spirv-opt et spirv-val, que
+  les SPIRV-Tools 2025.1 refusent (`KIRARI_SPIRV_UNCHECKED`) ; parité exécutée seulement là où l'extension
+  existe (`[tiled]`, sautée sous lavapipe). À juger par ABBA de DistilDRBA et TemporalFix 1080p sur la RX 6500.
 - **`KIRARI_AB_VK_PIPELINE_STATS=1`** (outil de diagnostic, 12 décembre 2026) : chaque pipeline Vulkan écrit au
   journal les statistiques de son compilateur (`VK_KHR_pipeline_executable_properties` : registres, mémoire
   locale, partagée), avec ses constantes de spécialisation. Il a montré que le direct à deux pixels rangeait ses

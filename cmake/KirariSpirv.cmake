@@ -58,6 +58,12 @@ set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_
     net_conv_c96_wino_f16 net_conv_c16_wino_f32 net_conv_c32_wino_f32 net_conv_c48_wino_f32 net_conv_c64_wino_f32
     net_conv_c96_wino_f32
     CACHE INTERNAL "Shaders optimisés par spirv-opt hors de glslc")
+# Les shaders de KIRARI_SPIRV_UNCHECKED ne passent ni par l'optimiseur ni par spirv-val : ils emploient une
+# capacité que les SPIRV-Tools de la construction ne connaissent pas encore (DotProductFloat16AccFloat32VALVE de
+# SPV_VALVE_mixed_float_dot_product, refusée par spirv-val et spirv-opt 2025.1 : « Invalid capability operand »).
+# Le pilote optimise ; les couches de validation et la parité contre le direct jugent le module.
+set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16
+    CACHE INTERNAL "Shaders hors de spirv-opt et spirv-val")
 # En cache : include_guard(GLOBAL) n'exécute ce fichier qu'une fois, et un autre dossier qui
 # appelle kirari_add_spirv ne verrait pas une variable ordinaire posée ici.
 set(KIRARI_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_FILE}" CACHE INTERNAL "Script de conversion SPIR-V vers C++")
@@ -83,13 +89,15 @@ function(_kirari_spirv_command source name defines out_dir out_inc)
     list(APPEND define_flags "-D${definition}")
   endforeach()
   set(validate "")
-  if(KIRARI_SPIRV_VAL)
+  if(KIRARI_SPIRV_VAL AND NOT name IN_LIST KIRARI_SPIRV_UNCHECKED)
     set(validate COMMAND "${KIRARI_SPIRV_VAL}" --target-env "${KIRARI_SPIRV_TARGET_ENV}" "${spv}")
   endif()
   get_filename_component(source_dir "${source}" DIRECTORY)
   set(glslc_opt -O)
   set(separate_opt "")
-  if(name IN_LIST KIRARI_SPIRV_OPT_APART)
+  if(name IN_LIST KIRARI_SPIRV_UNCHECKED)
+    set(glslc_opt "")
+  elseif(name IN_LIST KIRARI_SPIRV_OPT_APART)
     set(glslc_opt "")
     if(KIRARI_SPIRV_OPT)
       set(separate_opt COMMAND "${KIRARI_SPIRV_OPT}" --target-env=${KIRARI_SPIRV_TARGET_ENV} -O "${spv}" -o "${spv}")

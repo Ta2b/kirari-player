@@ -74,6 +74,12 @@ void read_link(const VkBaseInStructure& link, Features& f) {
       f.storage_buffer_16bit = f.storage_buffer_16bit || yes(storage.storageBuffer16BitAccess);
       break;
     }
+    case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MIXED_FLOAT_DOT_PRODUCT_FEATURES_VALVE: {
+      const auto& dot =
+          reinterpret_cast<const VkPhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE&>(link);
+      f.mixed_float_dot = f.mixed_float_dot || yes(dot.shaderMixedFloatDotProductFloat16AccFloat32);
+      break;
+    }
     case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES: {
       const auto& float16 = reinterpret_cast<const VkPhysicalDeviceShaderFloat16Int8Features&>(link);
       f.shader_float16 = f.shader_float16 || yes(float16.shaderFloat16);
@@ -185,6 +191,10 @@ Features available_features(const InstanceFunctions& fn, VkPhysicalDevice device
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR, .pNext = v12.pNext};
   const std::vector<VkExtensionProperties> extensions = device_extensions(fn, device);
   if (has_extension(extensions, VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME)) v12.pNext = &matrix;
+  VkPhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE dot{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MIXED_FLOAT_DOT_PRODUCT_FEATURES_VALVE,
+      .pNext = v12.pNext};
+  if (has_extension(extensions, VK_VALVE_SHADER_MIXED_FLOAT_DOT_PRODUCT_EXTENSION_NAME)) v12.pNext = &dot;
   VkPhysicalDeviceFeatures2 all{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &v11};
   fn.vkGetPhysicalDeviceFeatures2(device, &all);
   return features_from_chain(&all);
@@ -227,6 +237,7 @@ std::string describe(const DeviceCaps& caps) {
   // laisse vérifier sur la carte.
   if (f.integer_dot_product)
     matrices += caps.int_dot4_accelerated ? ", produits dot4 INT8 accélérés" : ", produits dot4 INT8 lents";
+  if (f.mixed_float_dot) matrices += ", produits float16 par paires (VALVE)";
   const auto flag = [](bool on, const char* name) { return on ? std::format(", {}", name) : std::string{}; };
   return std::format(
       "{} ({} {}), Vulkan {}, UUID {}{}{}{}{}{}{}{}{}, sous-groupes de {}, push {} o, groupe {} "

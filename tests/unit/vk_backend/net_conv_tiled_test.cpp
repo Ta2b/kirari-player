@@ -1,16 +1,20 @@
 // La Conv par tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED) : proposée sur une entrée float16
 // en Nhwc16 seulement, derrière le direct ; chacun de ses réglages (tranches de K comprises) redonne
 // l'interpréteur, canaux qui ne remplissent pas un paquet, résiduel, pas de 2 et sortie de canaux non
-// multiples de 16 compris.
+// multiples de 16 compris. Sa variante en produits float16 par paires (KIRARI_CONV_DOT2, Target::f16_dot2) de
+// même, là où le pilote expose VK_VALVE_shader_mixed_float_dot_product (RADV seul en Mesa 26.3.1).
 #include <algorithm>
 #include <cstdint>
+#include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "../lower/onnx_builder.h"
 #include "gpu/vulkan/backend/net/lower.h"
+#include "kirari_vk_backend_spirv.h"
 #include "lower/graph.h"
 #include "lower/import.h"
 #include "lower/passes.h"
@@ -48,12 +52,9 @@ kirari::lower::Graph tiled_graph() {
   return graph;
 }
 
-}  // namespace
-
-TEST_CASE("Conv par tuiles : chaque réglage redonne l'interpréteur", "[vk_backend][net][conv][tiled]") {
-  NetRig rig = make_net_rig();
-  require_f16(rig);
-  const kirari::lower::Graph graph = tiled_graph();
+// Chaque réglage par tuiles de chaque nœud qui en a, comparé à l'interpréteur ; le nombre de nœuds et de
+// réglages vérifiés.
+std::pair<std::size_t, std::size_t> check_tiled(NetRig& rig, const kirari::lower::Graph& graph) {
   const std::vector<vk::net::KernelChoice> defaults =
       require_value(vk::net::default_choices(graph, rig.target));
   const std::vector<kirari::lower::NamedValue> inputs{
@@ -76,6 +77,68 @@ TEST_CASE("Conv par tuiles : chaque réglage redonne l'interpréteur", "[vk_back
       ++checked;
     }
   }
+  return {nodes, checked};
+}
+
+// OpCapability DotProductFloat16AccFloat32VALVE (6912) dans un module : instruction 17, deux mots.
+bool declares_capability(std::span<const std::uint32_t> words, std::uint32_t capability) {
+  for (std::size_t i = 5; i < words.size();) {
+    const std::uint32_t count = words[i] >> 16U;
+    if ((words[i] & 0xFFFFU) == 17U && count == 2 && i + 1 < words.size() && words[i + 1] == capability)
+      return true;
+    i += count == 0 ? 1 : count;
+  }
+  return false;
+}
+
+}  // namespace
+
+TEST_CASE("Conv par tuiles : chaque réglage redonne l'interpréteur", "[vk_backend][net][conv][tiled]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  const auto [nodes, checked] = check_tiled(rig, tiled_graph());
   CHECK(nodes == 3);  // les trois 3 × 3 ; la 1 × 1 lit l'entrée du graphe en Nchw
+  CHECK(checked >= 3 * 13);
+}
+
+TEST_CASE("Conv par tuiles : Target::f16_dot2 prend le module en produits float16 par paires",
+          "[vk_backend][net][conv][tiled]") {
+  const kirari::lower::Graph graph = tiled_graph();
+  vk::net::Target target{
+      .f16_storage = true, .f16_math = true, .max_shared_memory = 65536, .max_workgroup_invocations = 1024};
+  std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
+  std::size_t tiled = 0;
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+    for (const vk::net::KernelChoice& c : require_value(vk::net::candidates(graph, k, target))) {
+      if (c.variant != "tiled") continue;
+      choices[k] = c;
+      ++tiled;
+      break;
+    }
+  }
+  REQUIRE(tiled == 3);
+  const auto modules = [&](const vk::net::Target& t) {
+    std::vector<std::string> out;
+    for (const vk::net::Dispatch& d : require_value(vk::net::lower(graph, choices, t)).dispatches)
+      if (d.shader.starts_with("net_conv_tiled")) out.push_back(d.shader);
+    return out;
+  };
+  CHECK(modules(target) == std::vector<std::string>(3, "net_conv_tiled_f16"));
+  target.f16_dot2 = true;
+  CHECK(modules(target) == std::vector<std::string>(3, "net_conv_tiled_dot2_f16"));
+  // Le module demande la capacité de VK_VALVE_shader_mixed_float_dot_product, l'autre non.
+  CHECK(declares_capability(vk::net::spirv::words("net_conv_tiled_dot2_f16"), 6912));
+  CHECK_FALSE(declares_capability(vk::net::spirv::words("net_conv_tiled_f16"), 6912));
+}
+
+TEST_CASE("Conv par tuiles en produits float16 par paires : chaque réglage redonne l'interpréteur",
+          "[vk_backend][net][conv][tiled]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  if (!rig.context->caps().enabled.mixed_float_dot)
+    SKIP("VK_VALVE_shader_mixed_float_dot_product absente (RADV sur RDNA 2 et suivantes)");
+  rig.target.f16_dot2 = true;
+  const auto [nodes, checked] = check_tiled(rig, tiled_graph());
+  CHECK(nodes == 3);
   CHECK(checked >= 3 * 13);
 }

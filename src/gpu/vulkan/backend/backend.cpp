@@ -176,6 +176,12 @@ BenchFlush f16p_flush_from_bench() {
   return {.refused = text};
 }
 
+// L'essai des produits float16 par paires (KIRARI_AB_VK_F16_DOT2=1, registre des essais) : rien sans elle.
+bool f16_dot2_from_bench() {
+  const char* value = std::getenv("KIRARI_AB_VK_F16_DOT2");  // env: banc
+  return value != nullptr && std::string_view(value) == "1";
+}
+
 }  // namespace
 
 // --- Appareil adopté et ouverture ---
@@ -335,7 +341,8 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
 
 // Les essais de l'outil : sans matrices coopératives (--vk-no-matrix), tuiles 8 × 16 × 16 (--vk-coopmat-m8),
 // autotuner entier (--vk-autotune), SPAN INT8 en dot4 (--vk-int8-dot4), poids en colonnes
-// (--vk-weights-columns) ; et le vidage du fp16 empaqueté, par sa variable de banc (KIRARI_AB_VK_F16P_FLUSH).
+// (--vk-weights-columns) ; le vidage du fp16 empaqueté et les produits float16 par paires, par leurs
+// variables de banc (KIRARI_AB_VK_F16P_FLUSH, KIRARI_AB_VK_F16_DOT2).
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
   if ((trials & kTrialVkCoopmatM8) == 0 && drop_matrix_m8(profile_))
@@ -356,6 +363,7 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
     log(BackendLogLevel::Warn,
         std::format("KIRARI_AB_VK_F16P_FLUSH={} écartée : 16, 32 ou 64", flush.refused));
   }
+  if (f16_dot2_from_bench()) take_f16_dot2();
   int8_dot4_ = (trials & kTrialVkInt8Dot4) != 0;
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;
@@ -373,6 +381,20 @@ void VulkanBackend::take_lowering_recipes() {
   set_lowering_trial(profile_, &net::Target::tile_weights, "poids-tuiles");
   if (cn_wino_first_suited(profile_.family))
     set_lowering_trial(profile_, &net::Target::wino_cn, "wino-cn-hors64");
+}
+
+// Les tuiles en produits float16 par paires (Target::f16_dot2) : là où l'appareil a activé
+// VK_VALVE_shader_mixed_float_dot_product et le calcul en float16 ; clés à part (artefacts et cache de
+// l'autotuner), mêmes tables : la variante garde les réglages des tuiles.
+void VulkanBackend::take_f16_dot2() {
+  if (!profile_.target.f16_math || !context_->caps().enabled.mixed_float_dot) {
+    log(BackendLogLevel::Warn,
+        "KIRARI_AB_VK_F16_DOT2 : sans effet, VK_VALVE_shader_mixed_float_dot_product ou fp16 absent");
+    return;
+  }
+  set_lowering_trial(profile_, &net::Target::f16_dot2, "dot2-f16");
+  log(BackendLogLevel::Info,
+      "KIRARI_AB_VK_F16_DOT2 : tuiles en produits float16 par paires (v_dot2_f32_f16)");
 }
 
 // La table de la famille au journal. Rien ne se mesure sans --vk-autotune, table ou non : une famille sans
