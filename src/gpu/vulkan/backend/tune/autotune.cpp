@@ -17,6 +17,7 @@
 
 #include "gpu/vulkan/backend/net/artifact.h"
 #include "gpu/vulkan/backend/net/build.h"
+#include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/tune/deduced.h"
 #include "gpu/vulkan/backend/tune/measure.h"
@@ -243,13 +244,24 @@ std::optional<Measured> pick_best(std::vector<Measured>& measured, std::optional
   return best;
 }
 
-// Sous la porte stricte, les candidats aux sommes en float, plus coopmat_acc16 : ses sommes sont en float16,
-// mais la porte de bout en bout peut la rendre à sa tuile en float (tune/gate.h, full_precision).
-std::vector<KernelChoice> float_sums(std::span<const KernelChoice> candidates) {
+// Les candidats aux sommes en float, plus coopmat_acc16 quand kept_acc16 : ses sommes sont en float16, mais
+// sous la porte de bout en bout, la porte peut la rendre à sa tuile en float (tune/gate.h, full_precision).
+std::vector<KernelChoice> float_sums(std::span<const KernelChoice> candidates, bool kept_acc16) {
   std::vector<KernelChoice> kept;
   for (const KernelChoice& c : candidates)
-    if (!low_precision(c) || c.variant == "coopmat_acc16") kept.push_back(c);
+    if (!low_precision(c) || (kept_acc16 && c.variant == "coopmat_acc16")) kept.push_back(c);
   return kept;
+}
+
+// Noyaux non vérifiés, sous la porte stricte (interpolation, TemporalFix) : aucune porte ne rendrait
+// coopmat_acc16 à sa tuile en float, et les artefacts la prenaient sur leurs grandes couches (choix déduit,
+// [.isa_audit]) ; DistilDRBA en sommes float16 perd jusqu'à 6 dB. Elle n'y est plus candidate. SPAN (porte
+// réduite) la garde : ses sommes float16 sont son choix case cochée aussi, et sans elle, SPAN avec matrices
+// passait de 19,4 à 41,9 ms décochée (RTX 4070 Ti, en lecture, cache neuf, ABBA de cinq paires). Vide :
+// tous les candidats restent.
+std::vector<KernelChoice> gated(const TunerOptions& options, std::span<const KernelChoice> candidates) {
+  if (!options.strict && options.verify) return {};
+  return float_sums(candidates, options.verify || !options.strict);
 }
 
 }  // namespace
@@ -261,8 +273,8 @@ std::string candidate_set(const Target& target) {
 std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph, std::size_t node,
                                                        std::span<const KernelChoice> candidates,
                                                        std::string_view scope, const std::stop_token& stop) {
-  const std::vector<KernelChoice> kept =
-      options_.strict || !options_.verify ? float_sums(candidates) : std::vector<KernelChoice>{};
+  const std::span<const KernelChoice> all = candidates;
+  const std::vector<KernelChoice> kept = gated(options_, candidates);
   if (!kept.empty()) candidates = kept;
   if (candidates.empty()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "aucun candidat"});
   if (candidates.size() == 1) return candidates.front();
@@ -278,7 +290,27 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   // précision réduite se reprend : relevé sur la famille même, il n'y est en tête que s'il y battait les
   // sommes en float de plus que kPrecisionTie, et la porte de bout en bout juge sa perte. Un rang qui ne
   // concorde plus ou n'est plus parmi les candidats (variante retirée, inéligible ici) est passé.
-  if (tables_.own != nullptr) {
+  // En sommes float seulement, sur une petite grille (découpe de K de coopmat,
+  // detail::kMatrixSplitMaxPixels), une table dont le premier rang est à précision réduite ne classe ses
+  // rangs en float que contre lui : le choix déduit, qui découpe K, passe devant. DistilDRBA en 1080p, RTX
+  // 4070 Ti, cache neuf : 3 × 3 192 → 192 en 30 × 17, rangs « coopmat_acc16 1,2 » puis «
+  // coopmat 1,2 », ce dernier à 192 µs seul et 335 au moteur, contre 29 et 68 au premier coopmat
+  // ([.coopmat_grilles_banc], [.drba_fused_banc]). Sur les grandes grilles, la même règle doublait SPAN (19,4
+  // → 38,0 ms par passe) : elle s'y arrête.
+  const lower::Dims& out = graph.tensors[graph.nodes[node].outputs[0]].dims;
+  const std::uint64_t pixels =
+      out.size() == 4 ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, out[0] * out[2] * out[3])) : 0;
+  const bool table_low_first = [&] {
+    if (kept.empty() || tables_.own == nullptr || pixels == 0 || pixels > detail::kMatrixSplitMaxPixels)
+      return false;
+    const std::vector<KernelChoice> ranked = ranked_choices(*tables_.own, signature, all);
+    return !ranked.empty() && low_precision(ranked.front());
+  }();
+  // Les tuiles à halo à canaux découpés des petites grilles (tune/deduced.h, small_halo_split) passent devant
+  // la table Ada, relevée avant qu'elles ne soient candidates.
+  const bool halo_split =
+      small_halo_split(profile_.target, candidates, pixels, input_channels(graph, node)) != nullptr;
+  if (tables_.own != nullptr && !table_low_first && !halo_split) {
     // Un essai de l'abaissement passe sa variante devant chaque rang (tune/deduced.h, with_trials).
     std::vector<KernelChoice> ranks =
         with_trials(trial_target(), ranked_choices(*tables_.own, signature, candidates), candidates);

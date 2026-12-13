@@ -3,15 +3,24 @@
 // Resize ×d lus à la volée), warp des images et de leurs encodages, instant, masque et attributs du bloc
 // k-1, puis le Resize d'entrée du bloc (moyenne 2 × 2, ou rien à d = 1). Le flot et le warp ne s'évaluent
 // que sur les pixels que cette moyenne lit. Voir rife_fused.glsl.
+#extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "rife_fused.glsl"
 
 layout(local_size_x = 16, local_size_y = 8) in;
 
+// 1 : X_k rangé par pixel au pas de 32 canaux, les 4 derniers à zéro (Nhwc16, lu sans copie par la tête du
+// bloc) ; 0 : en plans.
+layout(constant_id = 0) const uint XHWC = 0;
+
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
 layout(std430, binding = 1) readonly buffer Encode { KIRARI_TENSOR v[]; } encode;
 layout(std430, binding = 2) writeonly buffer X { KIRARI_TENSOR v[]; } x;
+#ifdef KIRARI_TENSOR_F16
+// X en Nhwc16 écrit 16 octets à la fois : un pixel en quatre écritures au lieu de 32 (même tampon).
+layout(std430, binding = 2) writeonly buffer XPacked { uvec4 v[]; } x_packed;
+#endif
 // Les sorties Y des blocs 0 à 3 (52 canaux) ; une source absente est liée à Y_0, jamais lue.
 layout(std430, binding = 3) readonly buffer Y0 { KIRARI_TENSOR v[]; } y0;
 layout(std430, binding = 4) readonly buffer Y1 { KIRARI_TENSOR v[]; } y1;
@@ -96,7 +105,7 @@ void main() {
   uint base = pc.reduce > 1u ? pc.reduce / 2u - 1u : 0u;
   float flow_scale = 1.0 / float(pc.reduce);
   float acc[28];
-  for (uint c = 0u; c < 28u; ++c) acc[c] = 0.0;
+  [[unroll]] for (uint c = 0u; c < 28u; ++c) acc[c] = 0.0;
 
   for (uint ty = 0u; ty < taps; ++ty) {
     for (uint tx = 0u; tx < taps; ++tx) {
@@ -107,20 +116,20 @@ void main() {
       float fl[4];
       {
         Enlarge e = enlarge_at(0u, px, py);
-        for (uint k = 0u; k < 4u; ++k) fl[k] = enlarged(0u, e, k) * float(pc.scale[0]);
+        [[unroll]] for (uint k = 0u; k < 4u; ++k) fl[k] = enlarged(0u, e, k) * float(pc.scale[0]);
       }
-      for (uint s = 1u; s < 4u; ++s) {
+      [[unroll]] for (uint s = 1u; s < 4u; ++s) {
         if (s >= pc.flows) break;
         Enlarge e = enlarge_at(s, px, py);
-        for (uint k = 0u; k < 4u; ++k) {
+        [[unroll]] for (uint k = 0u; k < 4u; ++k) {
           precise float sum = fl[k] + enlarged(s, e, k) * float(pc.scale[s]);
           fl[k] = rounded(sum);
         }
       }
       // Warp des deux images (7 canaux chacune : 3 de l'image, 4 de l'encodage).
-      for (uint n = 0u; n < 2u; ++n) {
+      [[unroll]] for (uint n = 0u; n < 2u; ++n) {
         FusedTap tap = pixel_tap(px, py, fl[2u * n], fl[2u * n + 1u], pc.width, pc.height);
-        for (uint ch = 0u; ch < 7u; ++ch) {
+        [[unroll]] for (uint ch = 0u; ch < 7u; ++ch) {
           bool enc = ch >= 3u;
           uint p = enc ? 4u * n + ch - 3u : 3u * n + ch;
           uint dst = enc ? 6u + 4u * n + ch - 3u : 3u * n + ch;
@@ -132,13 +141,29 @@ void main() {
       {
         uint last = pc.flows - 1u;
         Enlarge e = enlarge_at(last, px, py);
-        for (uint k = 0u; k < 9u; ++k) acc[15u + k] += enlarged(last, e, 4u + k);
+        [[unroll]] for (uint k = 0u; k < 9u; ++k) acc[15u + k] += enlarged(last, e, 4u + k);
       }
-      for (uint k = 0u; k < 4u; ++k) acc[24u + k] += rounded(fl[k] * flow_scale);
+      [[unroll]] for (uint k = 0u; k < 4u; ++k) acc[24u + k] += rounded(fl[k] * flow_scale);
     }
   }
   float norm = 1.0 / float(taps * taps);
   uint out_plane = pc.out_height * pc.out_width;
   uint o = oy * pc.out_width + ox;
-  for (uint c = 0u; c < 28u; ++c) x.v[c * out_plane + o] = KIRARI_TENSOR(acc[c] * norm);
+  if (XHWC == 1u) {
+#ifdef KIRARI_TENSOR_F16
+    [[unroll]] for (uint q = 0u; q < 4u; ++q) {
+      uint w[4];
+      [[unroll]] for (uint j = 0u; j < 4u; ++j) {
+        uint c = 8u * q + 2u * j;
+        w[j] = c < 28u ? packHalf2x16(vec2(acc[c], acc[c + 1u]) * norm) : 0u;
+      }
+      x_packed.v[o * 4u + q] = uvec4(w[0], w[1], w[2], w[3]);
+    }
+#else
+    [[unroll]] for (uint c = 0u; c < 28u; ++c) x.v[o * 32u + c] = KIRARI_TENSOR(acc[c] * norm);
+    [[unroll]] for (uint c = 28u; c < 32u; ++c) x.v[o * 32u + c] = KIRARI_TENSOR(0.0);
+#endif
+    return;
+  }
+  [[unroll]] for (uint c = 0u; c < 28u; ++c) x.v[c * out_plane + o] = KIRARI_TENSOR(acc[c] * norm);
 }

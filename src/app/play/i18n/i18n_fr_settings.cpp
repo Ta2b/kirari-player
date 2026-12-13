@@ -327,11 +327,12 @@ constexpr std::array kSettingsPages{
     Entry{"Check the kernels", "Vérifier les noyaux"},
     Entry{"The first time a model opens at a given size, each layer is compared with the plain kernel and "
           "the network's precision is judged; a wrong or too lossy layer falls back. Off: nothing is checked "
-          "and the engine keeps full-precision sums, a little slower. Recommended: on.",
+          "and the engine keeps full-precision sums, which can be much slower (about a quarter to a third "
+          "on the upscaler). Recommended: on.",
           "La première fois qu'un modèle s'ouvre à une taille donnée, chaque couche est comparée au noyau "
           "simple et la précision du réseau est jugée ; une couche fausse ou trop imprécise se replie. "
-          "Désactivé : rien n'est vérifié et le moteur garde des sommes en pleine précision, un peu plus "
-          "lentes. Recommandé : activé."},
+          "Désactivé : rien n'est vérifié et le moteur garde des sommes en pleine précision, qui peuvent "
+          "être nettement plus lentes (d'un quart à un tiers sur l'agrandissement). Recommandé : activé."},
     Entry{"The first time a model opens at a given size, its picture is compared with the Vulkan "
           "engine's reference. If our CUDA kernels give a wrong picture on this card, Vulkan takes over. "
           "Recommended: on.",

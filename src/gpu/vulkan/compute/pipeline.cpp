@@ -1,8 +1,11 @@
 #include "gpu/vulkan/compute/pipeline.h"
 
+#include <algorithm>
 #include <bit>
 #include <cstring>
 #include <format>
+#include <string>
+#include <vector>
 
 #include <spdlog/logger.h>
 
@@ -49,6 +52,47 @@ std::uint32_t word_at(std::span<const std::byte> bytes, std::size_t at) {
   std::uint32_t word = 0;
   std::memcpy(&word, bytes.data() + at, sizeof(word));
   return word;
+}
+
+// Les statistiques du compilateur d'un pipeline (KIRARI_AB_VK_PIPELINE_STATS, context_create.cpp), une ligne
+// au journal : registres, mémoire locale (spill), partagée. Les noms sont ceux du pilote.
+void log_statistics(const VkContext& context, VkPipeline pipeline, std::string_view shader,
+                    std::span<const std::uint32_t> constants) {
+  const VkDevice device = context.device();
+  const auto get = [&](const char* name) {
+    return context.instance_functions().vkGetDeviceProcAddr(device, name);
+  };
+  const auto statistics =
+      reinterpret_cast<PFN_vkGetPipelineExecutableStatisticsKHR>(get("vkGetPipelineExecutableStatisticsKHR"));
+  if (statistics == nullptr) return;
+  const VkPipelineExecutableInfoKHR info{
+      .sType = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INFO_KHR, .pipeline = pipeline, .executableIndex = 0};
+  std::uint32_t count = 0;
+  if (statistics(device, &info, &count, nullptr) != VK_SUCCESS) return;
+  std::vector<VkPipelineExecutableStatisticKHR> values(
+      count, VkPipelineExecutableStatisticKHR{.sType = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_STATISTIC_KHR});
+  if (statistics(device, &info, &count, values.data()) != VK_SUCCESS) return;
+  std::string line;
+  for (const VkPipelineExecutableStatisticKHR& v : values) {
+    line += std::format(" | {}=", v.name);
+    switch (v.format) {
+      case VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_BOOL32_KHR:
+        line += v.value.b32 ? "1" : "0";
+        break;
+      case VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_INT64_KHR:
+        line += std::to_string(v.value.i64);
+        break;
+      case VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_UINT64_KHR:
+        line += std::to_string(v.value.u64);
+        break;
+      default:
+        line += std::format("{:g}", v.value.f64);
+        break;
+    }
+  }
+  std::string spec;
+  for (const std::uint32_t c : constants) spec += std::format("{},", c);
+  context.log().info("statistiques du pipeline {} [{}]{}", shader, spec, line);
 }
 
 }  // namespace
@@ -225,7 +269,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
   const VkPipelineShaderStageRequiredSubgroupSizeCreateInfo required{
       .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO,
       .requiredSubgroupSize = desc.subgroup_size};
-  const VkComputePipelineCreateInfo info{
+  VkComputePipelineCreateInfo info{
       .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
       .stage =
           {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -241,11 +285,16 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
            .pName = "main",
            .pSpecializationInfo = entries.empty() ? nullptr : &specialization},
       .layout = pipeline->layout_};
+  const bool statistics =
+      std::ranges::find(context_.caps().extensions, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME) !=
+      context_.caps().extensions.end();
+  info.flags = statistics ? VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR : 0;
   if (auto ok = check(fn.vkCreateComputePipelines(device, cache_, 1, &info, nullptr, &pipeline->pipeline_),
                       std::format("vkCreateComputePipelines({})", desc.shader));
       !ok) {
     return std::unexpected(ok.error());
   }
+  if (statistics) log_statistics(context_, pipeline->pipeline_, desc.shader, desc.constants);
   return pipeline;
 }
 

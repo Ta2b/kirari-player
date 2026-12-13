@@ -34,8 +34,22 @@ namespace kirari::gpu::vk::net {
 // 3 × 3 c64_wino qui la précède ; 14 : les grandes réductions de peu de sorties en deux étages
 // (net_reduce.comp, GROUP 2 et 3) ; 15 : les phases d'une ConvTranspose et leur DepthToSpace en un passage
 // (net_phase_space.comp) ; 16 : ArtCNN calculé en FP16 (net/build.cpp, demote_to_half) ; 17 : le FP8 retiré
-// (ConvAttrs::quant_grid et l'opération FakeQuantE4M3 partent, les numéros d'opération suivants glissent)
-inline constexpr std::uint32_t kArtifactVersion = 17;
+// (ConvAttrs::quant_grid et l'opération FakeQuantE4M3 partent, les numéros d'opération suivants glissent) ;
+// 18 : le choix déduit d'une coopmat sur une petite grille remplit la carte (net/conv_matrix.h,
+// matrix_fill_first), les artefacts construits sur l'ancien choix se reconstruisent ; 19 : sans matrices,
+// ConvTranspose en phases sur une grande entrée et tuiles de Winograd de toutes les lignes à la suite (un
+// autre dispatch) ; c64_wino d'abord sur une petite grille et noyau direct d'abord sous 4 canaux de sortie
+// (les tables, mesurées sur les variantes matricielles inchangées, gardent leur version d'abaissement) ; 20 :
+// sans matrices, le choix déduit suit la taille de la grille (tune/deduced.h) ; 21 : quatre pixels
+// par invocation sur une grande grille à 64 canaux et plus seulement ; 22 : jamais pour une 1 × 1 ; 23 : huit
+// quads pour une 1 × 1 ; 24 : jumeaux en sommes float par défaut ; 25 :
+// copie Nhwc16 d'entrée par paquets de huit canaux, jusqu'à 64 Mio ; 26 : Conv par tuiles sans matrices sur
+// les petites grilles ; 27 : et sur les grandes ; 28 : coopmat
+// 2,2,0,0,0,2 sur les petites grilles ; 29 : Conv par canal ; 30 : copie Nhwc16
+// des entrées larges sans matrices ; 31 : tuiles à halo déduites sur les grandes grilles avec matrices ; 32 :
+// tuiles à halo à canaux découpés sur les petites grilles ; 33 : cN_wino en sommes float16 devant les tuiles
+// à halo sur les grandes grilles ; 34 : c96_wino_f32 à six parts d'abord
+inline constexpr std::uint32_t kArtifactVersion = 34;
 
 struct ShaderHash {
   std::string shader;

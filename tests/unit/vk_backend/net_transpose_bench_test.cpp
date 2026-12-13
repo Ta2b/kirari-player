@@ -135,9 +135,10 @@ TEST_CASE("Banc : ConvTranspose d'IFBlock sans matrices coopératives", "[.trans
   }
 }
 
-// Chaque candidat Winograd (winograd, winograd_tiles, en float et en fp16 empaqueté) d'une 3 × 3 C → C après
-// une 1 × 1, puis de la Conv unique d'une transposée C → 4 × 52 : médianes de l'autotuner, nœud seul.
-TEST_CASE("Banc : Winograd à plusieurs tuiles par invocation", "[.wino_tuiles_banc]") {
+// Chaque candidat (direct, Winograd, en float et en fp16 empaqueté) d'une 3 × 3 C → C après une 1 × 1, des
+// grandes grilles de SPAN et TemporalFix aux petites de RIFE, puis de la Conv unique d'une transposée C → 4 ×
+// 52 : médianes de l'autotuner, nœud seul (la règle déduite sans matrices, tune/deduced.cpp).
+TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_tuiles_banc]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.matrix_units = false;
@@ -149,7 +150,6 @@ TEST_CASE("Banc : Winograd à plusieurs tuiles par invocation", "[.wino_tuiles_b
   const auto bench = [&](const lw::Graph& graph, std::size_t node, const std::string& title) {
     std::cout << "\n== " << title << ", " << rig.context->caps().device_name << " ==\n";
     for (const net::KernelChoice& c : require_value(net::candidates(graph, node, rig.target))) {
-      if (!c.variant.starts_with("winograd") || c.tuning.size() > 3) continue;
       const net::Measured m = require_value(tuner.measure(graph, node, c));
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
@@ -160,23 +160,127 @@ TEST_CASE("Banc : Winograd à plusieurs tuiles par invocation", "[.wino_tuiles_b
   struct Square {
     std::int64_t c, h, w;
   };
-  for (const Square s : {Square{64, 136, 240}, Square{128, 68, 120}}) {
+  for (const Square s :
+       {Square{64, 540, 960}, Square{32, 540, 960}, Square{64, 136, 240}, Square{128, 68, 120}}) {
     ModelBuilder m;
     m.input("x", {1, 3, s.h, s.w}, lw::onnx::kFloat16);
     add_weight(m, "w0", {s.c, 3, 1, 1}, true, 91);
     add_weight(m, "w1", {s.c, s.c, 3, 3}, true, 92, 0.05F);
+    add_weight(m, "w2", {3, s.c, 1, 1}, true, 93);
+    // Une 1 × 1 derrière : la 3 × 3 écrit une activation interne en Nhwc16, comme dans un réseau.
     m.node("Conv", {"x", "w0"}, {"c0"});
-    m.node("Conv", {"c0", "w1"}, {"c1"}, {attr_ints("pads", {1, 1, 1, 1})}).node("Relu", {"c1"}, {"y"});
+    m.node("Conv", {"c0", "w1"}, {"c1"}, {attr_ints("pads", {1, 1, 1, 1})}).node("Relu", {"c1"}, {"r1"});
+    m.node("Conv", {"r1", "w2"}, {"y"});
     m.output("y", lw::onnx::kFloat16);
     lw::Graph graph = require_value(lw::load_onnx(m.bytes()));
     require_ok(lw::infer_shapes(graph));
     (void)require_value(lw::optimize(graph));
     bench(graph, 1, std::format("3 × 3 {} → {}, {} × {}", s.c, s.c, s.h, s.w));
   }
+  // Les 1 × 1 de SPAN : la Conv de fin de bloc sur la concaténation (256 → 64) et une porte (64 → 64).
+  struct Pointwise {
+    std::int64_t cin, cout, h, w;
+  };
+  for (const Pointwise s : {Pointwise{256, 64, 540, 960}, Pointwise{64, 64, 540, 960}}) {
+    ModelBuilder m;
+    m.input("x", {1, 3, s.h, s.w}, lw::onnx::kFloat16);
+    add_weight(m, "w0", {s.cin, 3, 1, 1}, true, 94);
+    add_weight(m, "w1", {s.cout, s.cin, 1, 1}, true, 95, 0.05F);
+    add_weight(m, "w2", {3, s.cout, 1, 1}, true, 96);
+    m.node("Conv", {"x", "w0"}, {"c0"});
+    m.node("Conv", {"c0", "w1"}, {"c1"}).node("Relu", {"c1"}, {"r1"});
+    m.node("Conv", {"r1", "w2"}, {"y"});
+    m.output("y", lw::onnx::kFloat16);
+    lw::Graph graph = require_value(lw::load_onnx(m.bytes()));
+    require_ok(lw::infer_shapes(graph));
+    (void)require_value(lw::optimize(graph));
+    bench(graph, 1, std::format("1 × 1 {} → {}, {} × {}", s.cin, s.cout, s.h, s.w));
+  }
   lw::Graph graph = require_value(lw::load_onnx(ifblock_tail(128, 34, 60, true).bytes()));
   require_ok(lw::infer_shapes(graph));
   (void)require_value(lw::optimize(graph, {.transpose_conv_channels = 256}));
   bench(graph, 1, "transposée 128 → 4 × 52 en Conv unique, 34 × 60");
+}
+
+}  // namespace kirari::gpu::vk::test
+
+namespace kirari::gpu::vk::test {
+
+// Chaque candidat d'une 3 × 3 C → C sur matrices coopératives, des petites grilles de DistilDRBA (17 × 30,
+// 192 canaux, dans son bloc le plus grossier) aux grandes de SPAN : médianes de l'autotuner, nœud seul.
+TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat_grilles_banc]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  if (!rig.target.matrix_units) SKIP("pas de matrices coopératives");
+  DeviceProfile profile = profile_device(*rig.context);
+  profile.target = rig.target;
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                       {.warmup = 24, .passes = 7, .repeats = 1}, {});
+  struct Square {
+    std::int64_t c, h, w;
+  };
+  for (const Square s : {Square{192, 17, 30}, Square{128, 34, 60}, Square{64, 540, 960}}) {
+    ModelBuilder m;
+    m.input("x", {1, 3, s.h, s.w}, lw::onnx::kFloat16);
+    add_weight(m, "w0", {s.c, 3, 1, 1}, true, 91);
+    add_weight(m, "w1", {s.c, s.c, 3, 3}, true, 92, 0.05F);
+    add_weight(m, "w2", {3, s.c, 1, 1}, true, 93);
+    m.node("Conv", {"x", "w0"}, {"c0"});
+    m.node("Conv", {"c0", "w1"}, {"c1"}, {attr_ints("pads", {1, 1, 1, 1})}).node("Relu", {"c1"}, {"r1"});
+    m.node("Conv", {"r1", "w2"}, {"y"});
+    m.output("y", lw::onnx::kFloat16);
+    lw::Graph graph = require_value(lw::load_onnx(m.bytes()));
+    require_ok(lw::infer_shapes(graph));
+    (void)require_value(lw::optimize(graph));
+    std::cout << std::format("\n== 3 × 3 {} → {}, {} × {}, {} ==\n", s.c, s.c, s.h, s.w,
+                             rig.context->caps().device_name);
+    for (const net::KernelChoice& c : require_value(net::candidates(graph, 1, rig.target))) {
+      const net::Measured r = require_value(tuner.measure(graph, 1, c));
+      std::string tuning;
+      for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
+      std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs\n", c.variant, tuning, r.median_us,
+                               r.spread_us);
+    }
+  }
+}
+
+}  // namespace kirari::gpu::vk::test
+
+namespace kirari::gpu::vk::test {
+
+// Chaque candidat des têtes de bloc de DistilDRBA en 1080p : une 3 × 3 de pas 2 qui lit l'entrée du graphe
+// (NCHW, écrite par les colles) : 109 → 48 en 272 × 480 (bloc 2), 109 → 64 en 136 × 240 (bloc 1).
+TEST_CASE("Banc : têtes de bloc de DistilDRBA", "[.drba_tetes_banc]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  DeviceProfile profile = profile_device(*rig.context);
+  profile.target = rig.target;
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                       {.warmup = 24, .passes = 7, .repeats = 1}, {});
+  struct Head {
+    std::int64_t cout, h, w;
+  };
+  for (const Head s : {Head{48, 272, 480}, Head{64, 136, 240}}) {
+    ModelBuilder m;
+    m.input("x", {1, 109, s.h, s.w}, lw::onnx::kFloat16);
+    add_weight(m, "w0", {s.cout, 109, 3, 3}, true, 97, 0.05F);
+    add_weight(m, "w1", {3, s.cout, 1, 1}, true, 98);
+    m.node("Conv", {"x", "w0"}, {"c0"}, {attr_ints("pads", {1, 1, 1, 1}), attr_ints("strides", {2, 2})})
+        .node("Relu", {"c0"}, {"r0"});
+    m.node("Conv", {"r0", "w1"}, {"y"});
+    m.output("y", lw::onnx::kFloat16);
+    lw::Graph graph = require_value(lw::load_onnx(m.bytes()));
+    require_ok(lw::infer_shapes(graph));
+    (void)require_value(lw::optimize(graph));
+    std::cout << std::format("\n== 3 × 3 pas 2, 109 → {}, sortie {} × {} ==\n", s.cout, s.h / 2, s.w / 2);
+    for (const net::KernelChoice& c : require_value(net::candidates(graph, 0, rig.target))) {
+      const net::Measured r = require_value(tuner.measure(graph, 0, c));
+      std::string tuning;
+      for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
+      std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs\n", c.variant, tuning, r.median_us,
+                               r.spread_us);
+    }
+  }
 }
 
 }  // namespace kirari::gpu::vk::test

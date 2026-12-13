@@ -73,7 +73,9 @@ par `tools/vk/presets_from_cache.py` des caches de `tools/vk/presets/`), vérifi
 la porte de bout en bout. Rien ne se mesure au chargement, table ou non : une couche que ni le cache ni la table
 ne connaissent prend les rangs de la voisine (Ampere et Blackwell : Ada ; RDNA 3 et 4 : RDNA 2), puis le choix
 déduit de la famille (`tune/deduced.h`, déduit et non mesuré : le premier candidat matriciel sur une carte à
-matrices coopératives ; sans elles, Winograd en fp16 empaqueté pour les conv 3 × 3 comme ncnn, puis le direct
+matrices coopératives, et sur une petite grille où il lance moins de 768 sous-groupes, le réglage qui les lance,
+découpe de K comprise (`matrix_fill_first`, `net/conv_matrix.h` : le bloc 0 de RIFE 4.25 en 1080p, 192 canaux à
+34 × 60, n'en lançait que 128, à 0,10–0,27 ms par couche contre 0,018 ms en natif) ; sans elles, Winograd en fp16 empaqueté pour les conv 3 × 3 comme ncnn, puis le direct
 empaqueté à deux pixels). Mesurer chaque couche coûtait des minutes par réseau et, à 1080p, plus de 20 Go de
 mémoire vive (chaque variante sondée gardait sa sortie entière, rendue depuis). La table Ada (50 couches à 1080p :
 SPAN Balanced, DistilDRBA, TemporalFix s1) vient du cache de la RTX 4070 Ti de Tatoub. `kirari --vk-autotune`
@@ -86,10 +88,88 @@ d'une version d'abaissement antérieure. GMFSS (ses deux graphes entiers, splats
 (fondu par morceaux, `nets/tfix/fused_engine.h`, le graphe à cache de l'encodeur en secours) y tournent aussi. Le
 FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
 
-- **`--vk-float-twins`** (essai, 22 décembre) : les réglages proposés seulement en fp16 empaqueté (plusieurs
-  pixels, sous-groupe exigé, découpe de K) le sont aussi en sommes float, que la porte stricte de RIFE et
-  DistilDRBA garde (`net/conv_float_twins.h`) ; à juger par ABBA de DistilDRBA 720p sur une RX 6500 (22 i/s
-  depuis la porte stricte, 50 avant).
+- **Jumeaux en sommes float** (par défaut depuis le 12 décembre 2026, ancien essai `--vk-float-twins`) : les
+  réglages proposés seulement en fp16 empaqueté (plusieurs pixels, sous-groupe exigé, découpe de K) le sont
+  aussi en sommes float, que la porte stricte et la vérification décochée gardent (`net/conv_float_twins.h`) ;
+  le choix déduit y prend quatre pixels sur une 3 × 3 et huit quads sur une 1 × 1. Chaîne TFix + AnimeJaNai
+  Balanced + RIFE 4.25 en `--vk-no-matrix`, vérification décochée, RTX 4070 Ti (deux passes) : SPAN 161,1 et
+  161,4 → 111,4 et 113,8 ms, fenêtre TemporalFix 29,9 et 29,8 → 26,3 et 26,9 ms, RIFE 19,4 et 19,3 → 16,6 et
+  16,9 ms. Non mesuré sur RDNA 2 (DistilDRBA 720p sur une RX 6500 : 22 i/s depuis la porte stricte, 50 avant).
+- **Conv par tuiles** (par défaut sans matrices depuis le 13 décembre 2026) : le choix déduit prend la
+  variante `tiled` (`net_conv.glsl`, `KIRARI_CONV_TILED`, sommes en float) dès 32 canaux d'entrée : un groupe
+  de travail calcule 32 à 128 pixels de sortie à la suite pour 16 à 64 canaux, K avancé par paquets de 16
+  canaux d'un tap en mémoire partagée. Petites grilles (64 canaux au moins) : quatre quads et huit tranches de
+  K jusqu'à 32 × 32, huit quads sur 128 invocations jusqu'à 240 × 136 ; au-delà, deux quads par invocation,
+  seize quads pour 48 canaux de sortie au moins, huit sinon. RTX 4070 Ti en `--vk-no-matrix` (deux passes) :
+  DistilDRBA v2 lite en 1080p, porte stricte, 6,70 → 3,50 et 3,81 ms par passe (corps de bloc 107 → 40, 145 →
+  62, 215 → 92 µs) ; chaîne TemporalFix + AnimeJaNai + RIFE 4.25 en lecture, cache neuf : SPAN 110,8 et 110,6
+  → 77,5 et 77,1 ms, fenêtre TemporalFix 25,35 → 22,8, RIFE 11,7 et 11,8 → 10,6 et 10,5. Parité de chaque
+  réglage contre l'interpréteur (`net_conv_tiled_test.cpp`), porte de bout en bout aux mêmes dB. Non mesuré sur
+  RDNA 2 ni Intel. Les tables pré-réglées et les caches de l'autotuner, relevés sans elle, ne la proposent pas :
+  version des candidats inchangée (c13).
+- **Table d'abord à précision réduite** (13 décembre 2026) : en sommes float seulement (porte stricte,
+  vérification décochée), sur une petite grille (jusqu'à 256 × 256 pixels de sortie), une couche dont la table
+  pré-réglée met en tête une variante à précision réduite prend le choix déduit, pas le rang float suivant,
+  classé contre elle seule. DistilDRBA en 1080p avec matrices, cache neuf, RTX 4070 Ti : 4,7 → 2,5 et 2,6 ms à
+  instant seul (3 × 3 192 → 192 en 30 × 17 : 335 → 68 µs). Sur toutes les grilles, la règle doublait SPAN (19,4 →
+  38,0 ms) ; limitée, la chaîne TemporalFix + SPAN + RIFE reste à 17,7 / 19,5 / 7,1 ms. La table Ada reste à
+  relever : ses rangs float du bloc 2 de DistilDRBA (88 µs) perdent contre le choix déduit (37 µs).
+- **Matrices sur les petites grilles** (13 décembre 2026) : le choix déduit avec matrices prend `coopmat
+  2,2,0,0,0,2` (deux tuiles de M, deux sous-groupes, deux tuiles de sortie par groupe) jusqu'à 256 × 256 pixels
+  de sortie dès 64 canaux d'entrée, plutôt que la découpe de K en tête. RTX 4070 Ti, porte stricte :
+  DistilDRBA en 1080p 2,53 → 2,07 ms à instant seul (192 → 192 en 30 × 17 : 68 → 33 µs), RIFE 4.25 fusionné
+  6,57 → 5,83 ms ; chaîne TemporalFix + SPAN + RIFE en lecture, cache neuf, inchangée (RIFE 7,05 → 6,91 ms).
+  Une couche que la table Ada règle garde son rang de table (le bloc 2 de DistilDRBA y perd 0,5 ms : table à
+  relever).
+- **Conv par canal** (13 décembre 2026) : une Conv en profondeur (un canal d'entrée par canal de sortie)
+  sur float16 en Nhwc16 prend la variante `depthwise` (`net_conv.glsl`, `KIRARI_CONV_DW`, sommes en float),
+  seule proposée : chaque invocation calcule quatre canaux d'un pixel, les invocations voisines les canaux
+  voisins, d'où des lectures de 8 octets contiguës. Le noyau direct, un canal par groupe de travail, lisait 2
+  octets par pixel et ne gardait qu'une somme sur quatre. TemporalFix en 1080p, RTX 4070 Ti, en lecture, cache
+  neuf, deux passes : 64 canaux en 6 × 120 × 68, 257 → 50 µs ; 48 canaux en 6 × 240 × 135, 578 → 115 µs ;
+  fenêtre 17,7 → 14,8 et 14,9 ms avec matrices, 22,8 → 20,05 et 20,0 sans. Parité de chaque réglage contre
+  l'interpréteur (`net_conv_depthwise_test.cpp`).
+- **Entrées larges en Nhwc16 sans matrices** (13 décembre 2026) : sans matrices aussi, une entrée de 64
+  canaux au moins que seules des Conv lisent est recopiée en Nhwc16, où la Conv par tuiles la prend (avec
+  matrices, toute entrée l'était déjà). DistilDRBA v2 lite en 1080p, `--vk-no-matrix`, RTX 4070 Ti, en
+  lecture, cache neuf, deux passes : 3,49 et 3,49 → 3,34 et 3,32 ms par image (tête du bloc 1, 0,174 → 0,022 +
+  0,084 ms ; du bloc 2, 0,459 → 0,128 + 0,253 ms). Les entrées de TemporalFix et de RIFE, plus étroites,
+  restent en plans : copiées, elles y coûtaient 0,3 ms chacune.
+- **DistilDRBA fusionné : canaux fixes de la paire gardés d'un instant à l'autre** (13 décembre 2026) : sur un
+  appel D6 (même paire, autre instant), la colle des blocs 1 et 2 en Nhwc16 n'écrit plus les canaux 0 à 55
+  (images et encodages réduits), restés dans X_k depuis l'appel précédent ; le CUDA garde de même les sommes de
+  ces canaux (nets/drba/tail.cuh, cache). RTX 4070 Ti, avec matrices, banc à instant seul 1,87 / 1,85 / 1,87
+  → 1,81 / 1,80 / 1,81 ms ; en lecture, ABBA de 10 passes, 1,85 → 1,83 ms (médianes, première passe écartée).
+- **DistilDRBA fusionné : X_1 et X_2 écrits en Nhwc16 par leur colle** (13 décembre 2026) : la colle des blocs
+  1 et 2 (drba_fused_glue.comp, XHWC = 1) range X_k par pixel au pas de 112 canaux dans un tampon à part, que la
+  tête du bloc lit sans copie (nhwc_input) ; l'abaissement ajoutait une copie de 109 canaux (0,045 ms en
+  240 × 136, plus en 480 × 272). Avec matrices seulement (sans, la tête lit les plans). RTX 4070 Ti, en
+  lecture, ABBA : bloc 2, 1,98 → 1,88 ms ; bloc 1, 1,89 → 1,87 ms (banc 1,86 → 1,82) ; sans matrices
+  inchangé (3,21 ms).
+- **Winograd vertical d'abord sur les grandes grilles** (13 décembre 2026) : sous Target::wino_cn (NVIDIA
+  à matrices), cN_wino en sommes float16 (la porte de SPAN fondue) passe devant le choix déduit, tuiles à halo
+  comprises, à 64 canaux aussi, `1,4` en tête ; en sommes float, les tuiles à halo restent devant. SPAN b8f64,
+  RTX 4070 Ti, en lecture, vérification des noyaux cochée : 540p 4,51 → 3,63 ms ; en 1080p, la table Ada prend
+  déjà c64_wino (15,5 ms), qu'une carte hors table prend maintenant au lieu des tuiles à halo (19,4 ms, forcées).
+  TemporalFix et RIFE inchangés. Le SPAN natif CUDA (8,7 ms) fait de même et passe en plus ses couches par
+  bandes, encore en L2 : en Vulkan, la même conv sur une image 4 fois plus petite ne gagne que ~11 % par pixel.
+- **Halo et canaux découpés sur les très petites grilles** (13 décembre 2026) : avec matrices, une 3 × 3 de
+  128 canaux d'entrée au moins sur une petite grille, au plus 2^18 pixels × canaux, prend `coopmat 1,4,0,0,1,2`
+  (le jumeau aux poids par tuiles s'il est permis), devant la table Ada : une ligne de 16 pixels par
+  sous-groupe, quatre sous-groupes, la fenêtre en mémoire partagée, deux groupes par tuile de pixels qui se
+  partagent les canaux de sortie, comme les noyaux « resident » de DistilDRBA en CUDA (profil nsys : corps des
+  blocs 0,40 ms en CUDA contre ~1,0 en Vulkan). DistilDRBA en 1080p, RTX 4070 Ti, en lecture, cache neuf : 2,25
+  → 1,99 ms (ABBA de huit passes ; 128 → 128 en 60 × 34 et 192 → 192 en 30 × 17, 0,385 et 0,321 → 0,356 et
+  0,223 ms pour neuf couches) ; CUDA 1,03 ms. 192 canaux en 60 × 34 (RIFE 4.25) y perdaient (0,512 → 0,650 ms) :
+  hors de la règle ; RIFE et la chaîne inchangés.
+- **Tuiles à halo sur les grandes grilles** (13 décembre 2026) : avec matrices, une couche hors de la table
+  pré-réglée sur une grande grille (au-delà de 256 × 256 pixels de sortie, 16 canaux d'entrée au moins) prend
+  `coopmat_acc16 4,8,0,0,1,0,1,1` (sommes float16 permises) ou `coopmat 1,4,0,1,1,0,1,1` (sommes float), et
+  ces tuiles à halo restent devant cN_wino. TemporalFix s2 en 1080p (hors de la table Ada), RTX 4070 Ti, en
+  lecture, cache neuf, deux passes : 3 × 3 de 25 et 32 à 32 canaux en 6 × 960 × 540, 3,00 et 1,90 → 1,43 et
+  1,41 ms ; 32 → 1, 1,53 → 0,94 ms ; fenêtre 14,85 → 12,18 et 12,21 ms ; RIFE 4.25 6,8 → 6,6 ms ; SPAN, réglé
+  par la table, inchangé. Sur RDNA 3 et 3.5, la même tuile en sommes float : ACO y déverse 41 à 181 VGPR en
+  sommes float16, rien en float (compilé sous drm-shim, `[.isa_audit]`, non mesuré).
 - **`--vk-coopmat-m8`** (essai, 31 mars 2027) : la variante `coopmat_m8` (tuiles 8 × 16 × 16 des XMX d'Intel
   Xe2 sous ANV, `net/conv_m8.h`) n'est plus proposée par défaut : elle n'a jamais tourné sur une B580 ni un
   Lunar Lake. À juger par la parité puis un ABBA SPAN 1080p sur l'une des deux ; sans mesure à la date, elle
@@ -124,6 +204,17 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   canaux passe sur RDNA 2 de 896 instructions à 704, 608 et 560 (ACO, navi24). Précision jugée par la porte de
   l'autotuner et celle de bout en bout ; à juger par ABBA de SPAN Équilibre 720p sur une RX 6500 XT (DistilDRBA,
   en porte stricte, n'emploie jamais `direct_f16p`).
+- **`KIRARI_AB_VK_PIPELINE_STATS=1`** (outil de diagnostic, 12 décembre 2026) : chaque pipeline Vulkan écrit au
+  journal les statistiques de son compilateur (`VK_KHR_pipeline_executable_properties` : registres, mémoire
+  locale, partagée), avec ses constantes de spécialisation. Il a montré que le direct à deux pixels rangeait ses
+  accumulateurs en mémoire locale sur NVIDIA (160 octets, trois fois plus lent) : le choix déduit ne le prend
+  pas (dérouler les boucles de `net_conv.glsl` l'évitait mais ralentissait SPAN sans matrices de 2,5 %).
+- **Audit hors carte du code machine** (`[.isa_audit]`, `[.isa_audit_candidats]`, `tools/vk/isa_audit.py`,
+  13 décembre 2026) : les mêmes statistiques pour chaque pipeline de la lecture et chaque candidat des grandes
+  couches, compilés sans carte par ACO (cale amdgpu de Mesa : RDNA 2 à 4) et brw (cale Intel : Xe-LP, Arc A,
+  Xe2). Trouvé ainsi et corrigé : sommes float16 de coopmat déversées sur RDNA 3, tableau de sommes en scratch
+  dans l'épilogue en registres (RDNA 3 et 4), direct en sommes float à quatre pixels débordant sur Intel Gen12.
+  Des chiffres de compilation : ils écartent un débordement, ils ne classent pas deux choix.
 
 Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), CUDA entre parenthèses : SPAN b8f64 15,8 ms (natif 8,3 ms) ;
 RIFE 4.25 10,9 ms la paire (natif 3,8 ms) ; fenêtre TemporalFix pleine taille 15,8 ms, peut-être d'avant sa

@@ -147,7 +147,9 @@ struct TfixLayout {
   constexpr std::size_t bytes() const { return elements * 2U; }
 };
 
-constexpr TfixLayout tfix_layout(int height, int width, bool half, bool native) {
+// conf_hwc : l'entrée de la tête seule rangée par pixel au pas tfix_in_ld (Vulkan : la Conv de la tête la lit
+// en Nhwc16, net/build.h, BuildRequest::nhwc_input).
+constexpr TfixLayout tfix_layout(int height, int width, bool half, bool native, bool conf_hwc = false) {
   TfixLayout layout;
   std::size_t at = 0;
   const auto take = [&at](std::int64_t n) {
@@ -164,8 +166,8 @@ constexpr TfixLayout tfix_layout(int height, int width, bool half, bool native) 
     layout.y[i] = take(std::int64_t{kTfixSupports} * tfix_out_ld(y.channels, native) * y.plane());
   }
   const TfixDims half_level = tfix_level(2, height, width, 1);
-  layout.conf_in =
-      take(static_cast<std::int64_t>(kTfixSupports) * tfix_in_ld(kTfixConf, native) * half_level.plane());
+  layout.conf_in = take(static_cast<std::int64_t>(kTfixSupports) * tfix_in_ld(kTfixConf, native || conf_hwc) *
+                        half_level.plane());
   layout.mask_half = take(kTfixSupports * half_level.plane());
   layout.conf_out = take(std::int64_t{kTfixSupports} * tfix_out_ld(1, native) * half_level.plane());
   if (half) layout.net_out = take(TfixDims{kTfixImage, height, width}.elements());

@@ -28,6 +28,8 @@ kirari_add_unit_tests(vk_backend
     net_conv_store_test.cpp
     net_conv_wino_tiles_test.cpp
     net_float_twins_test.cpp
+    net_conv_tiled_test.cpp
+    net_conv_depthwise_test.cpp
     net_f16p_flush_test.cpp
     net_int8_test.cpp
     net_lowering_trials_test.cpp
@@ -47,6 +49,9 @@ kirari_add_unit_tests(vk_backend
     net_weights_columns_test.cpp
     drba_fused_chain_test.cpp
     gmfss_ops_test.cpp
+    rife_fused_banc_test.cpp
+    drba_fused_banc_test.cpp
+    net_isa_audit_test.cpp
     rife_fused_chain_test.cpp
     tfix_fused_chain_test.cpp
     rife_fused_test.cpp

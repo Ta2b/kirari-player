@@ -167,7 +167,6 @@ constexpr Flag kFlags[]{
     {"--vk-no-matrix", &PlayOptions::vk_no_matrix, true},
     {"--vk-autotune", &PlayOptions::vk_autotune, true},
     {"--vk-int8-dot4", &PlayOptions::vk_int8_dot4, true},
-    {"--vk-float-twins", &PlayOptions::vk_float_twins, true},
     {"--vk-coopmat-m8", &PlayOptions::vk_coopmat_m8, true},
     {"--vk-weights-columns", &PlayOptions::vk_weights_columns, true},
     {"--no-skip-held", &PlayOptions::skip_held, false},

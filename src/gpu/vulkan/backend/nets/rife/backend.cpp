@@ -61,6 +61,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
     // mesurent les variantes à sommes en float et coopmat_acc16 (sommes float16), que la porte de bout en
     // bout rend à sa tuile en float si elle perd (tune/gate.h).
     request->strict = true;
+    // Les blocs lisent X_k en Nhwc16, écrit ainsi par les colles (rife_fused_entry et _glue, XHWC).
+    request->nhwc_input = i > 0;
     Progress part{.report =
                       [&progress, i, count](float fraction, const std::string& stage) {
                         if (!progress.report) return;

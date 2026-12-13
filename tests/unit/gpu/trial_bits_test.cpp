@@ -13,11 +13,10 @@
 
 TEST_CASE("Bits des essais du backend : un bit chacun, tous différents", "[gpu][trials]") {
   using namespace kirari::gpu;
-  constexpr std::array<std::uint32_t, 13> kBits{
+  constexpr std::array<std::uint32_t, 12> kBits{
       kStrictPrecision,  kTrialGmfssFeatureReuse, kDisableSharp1Winograd, kTrialGmfssDirectSplats,
       kTrialPackedWarp,  kTrialPoseField,         kTrialVkNoMatrix,       kTrialVkAutotune,
-      kReferenceKernels, kTrialVkInt8Dot4,        kTrialVkFloatTwins,     kTrialVkWeightsColumns,
-      kTrialVkCoopmatM8};
+      kReferenceKernels, kTrialVkInt8Dot4,        kTrialVkWeightsColumns, kTrialVkCoopmatM8};
   std::uint32_t seen = 0;
   for (const std::uint32_t bit : kBits) {
     INFO("bit " << bit);

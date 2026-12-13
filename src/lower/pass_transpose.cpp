@@ -317,12 +317,21 @@ bool rewrite(Graph& graph, std::size_t index, std::int64_t max_channels, bool ph
   return true;
 }
 
+// Les pixels de la première entrée d'un nœud, 0 hors de [N, C, H, W].
+std::int64_t input_pixels(const Graph& graph, std::size_t index) {
+  const Node& node = graph.nodes[index];
+  if (node.inputs.empty()) return 0;
+  const Dims& d = graph.tensors[node.inputs[0]].dims;
+  return d.size() == 4 ? d[2] * d[3] : 0;
+}
+
 }  // namespace
 
-int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases) {
+int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases,
+                        std::int64_t phases_min_pixels) {
   int rewritten = 0;
   for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
-    if (rewrite(graph, n, max_channels, phases)) ++rewritten;
+    if (rewrite(graph, n, max_channels, phases && input_pixels(graph, n) >= phases_min_pixels)) ++rewritten;
   }
   return rewritten;
 }

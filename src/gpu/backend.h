@@ -199,10 +199,7 @@ inline constexpr std::uint32_t kReferenceKernels = 1U << 24U;
 inline constexpr std::uint32_t kTrialVkInt8Dot4 = 1U << 25U;
 // Bit 26 : l'ancien --interpolate-first, retiré avec les voies multiples hors GMFSS (docs/decisions.md) ;
 // réservé.
-// --vk-float-twins (essai) : le backend Vulkan propose aussi en sommes float les réglages qu'il ne proposait
-// qu'en fp16 empaqueté (plusieurs pixels, sous-groupe exigé, découpe de K), que la porte stricte de RIFE et
-// DistilDRBA garde ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet ailleurs.
-inline constexpr std::uint32_t kTrialVkFloatTwins = 1U << 27U;
+// Bit 27 : l'ancien --vk-float-twins, promu par défaut (net/conv_float_twins.h) ; réservé.
 // Bits 28 et 30 : les anciens --tfix-tile48 et --span-l2-discard, retirés sans gain (docs/decisions.md) ;
 // bit 29 : l'ancien --tfix-conf-fused, devenu le défaut. Réservés.
 // --vk-weights-columns (essai) : sur RDNA 3 et 4 (device/family.h, matrix_b_columns_suited), le backend

@@ -52,19 +52,20 @@ std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text)
 
 // Les trois noyaux de colle, enregistrés tels quels (le moteur ; les tests contre kernels/ref/rife_fused.h).
 // Tenseurs FP16 aux formes du découpage : entrée 11 plans, encodage 8 plans, X_k, Y_k (y : Y_0 à Y_{k-1}).
-// first : l'image (3 plans), ou le flot (4 plans) avec mask (1 plan) si motion.
+// first : l'image (3 plans), ou le flot (4 plans) avec mask (1 plan) si motion. hwc : X_k rangé en Nhwc16
+// (kernels::rife_fused_nhwc16_pitch), sinon en plans.
 Done record_rife_fused_entry(PipelineCache& pipelines, Recorder& recorder, const kernels::RifeFusedPlan& plan,
                              int height, int width, const BufferView& input, const BufferView& encode,
-                             const BufferView& x0);
+                             const BufferView& x0, bool hwc = false);
 Done record_rife_fused_glue(PipelineCache& pipelines, Recorder& recorder, const kernels::RifeFusedPlan& plan,
                             int height, int width, int k, const BufferView& input, const BufferView& encode,
-                            const BufferView& xk, std::span<const BufferView> y);
+                            const BufferView& xk, std::span<const BufferView> y, bool hwc = false);
 // warp : celui de l'image (ignoré si motion).
 Done record_rife_fused_finish(PipelineCache& pipelines, Recorder& recorder,
                               const kernels::RifeFusedPlan& plan, int height, int width, bool motion,
                               const BufferView& input, const BufferView& x_last, const BufferView& y_last,
                               const BufferView& first, const BufferView& mask,
-                              kernels::RifeWarp warp = kernels::RifeWarp::Bilinear);
+                              kernels::RifeWarp warp = kernels::RifeWarp::Bilinear, bool hwc = false);
 
 class RifeFusedEngine final : public Engine {
  public:
@@ -138,6 +139,9 @@ class RifeFusedEngine final : public Engine {
   std::optional<BufferView> encoded_from_;
   std::uint64_t encodes_ = 0;  // passes de l'encodeur, une image chacune
   kernels::RifeFusedLayout layout_;
+  // X_k lu en Nhwc16 par la tête du bloc k (la construction l'a pris, net/build.h, nhwc_input).
+  std::array<bool, kernels::kFusedMaxBlocks> x_hwc_{};
+  std::int64_t x_elements(int k) const;
   std::optional<Buffer> scratch_;
   std::vector<std::string> inputs_{"input"};
   std::vector<std::string> outputs_;

@@ -7,6 +7,10 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
+// 1 : X_0 rangé par pixel au pas de 16 canaux, le dernier à zéro (Nhwc16, lu sans copie par la tête du
+// bloc 0) ; 0 : en plans.
+layout(constant_id = 0) const uint XHWC = 0;
+
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;  // 11 plans
 layout(std430, binding = 1) readonly buffer Encode { KIRARI_TENSOR v[]; } encode;       // 8 plans
 layout(std430, binding = 2) writeonly buffer X { KIRARI_TENSOR v[]; } x;                // 15 plans réduits
@@ -36,6 +40,8 @@ void main() {
   for (uint c = 0u; c < 15u; ++c) {
     precise float v =
         (source(c, i00) + source(c, i00 + 1u) + source(c, i00 + pc.width) + source(c, i00 + pc.width + 1u)) * 0.25;
-    x.v[c * out_plane + oy * pc.out_width + ox] = KIRARI_TENSOR(v);
+    uint o = oy * pc.out_width + ox;
+    x.v[XHWC == 1u ? o * 16u + c : c * out_plane + o] = KIRARI_TENSOR(v);
   }
+  if (XHWC == 1u) x.v[(oy * pc.out_width + ox) * 16u + 15u] = KIRARI_TENSOR(0.0);
 }

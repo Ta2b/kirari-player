@@ -26,7 +26,7 @@ using TempDir = kirari::test::ScratchDir;
 
 // Saute sans Vulkan ; tout autre refus fait échouer le test.
 std::unique_ptr<VulkanBackend> make_backend(const std::filesystem::path& cache_dir,
-                                            BackendOptions options = {});
+                                            BackendOptions options = {}, std::uint32_t trials = 0);
 
 // Octets d'un tenseur du backend, écrits et lus par une copie attendue sur l'hôte, après la fin
 // de tout ce que la file du backend a reçu.

@@ -21,6 +21,7 @@ using kernels::kDrbaFusedInputPlanes;
 constexpr VkDeviceSize kHalf = 2;
 constexpr std::uint32_t kLinearGroup = 256;
 constexpr std::uint32_t kMaxGroups = 65535;
+constexpr std::uint32_t kXHwcPitch = 112;  // 109 canaux de X_k au pas de 16 (drba_fused_glue.comp, XHWC)
 
 // Les poussées des noyaux, dans l'ordre de leurs blocs GLSL.
 struct PrePush {
@@ -30,7 +31,7 @@ struct PostPush {
   std::uint32_t enc_height, enc_width, groups_x;
 };
 struct GluePush {
-  std::uint32_t height, width, full_height, full_width;
+  std::uint32_t height, width, full_height, full_width, skip_static;
 };
 struct FinishPush {
   std::uint32_t height, width, upscale;
@@ -53,6 +54,47 @@ std::array<std::uint32_t, 3> linear_groups(std::uint64_t n, std::uint32_t& group
   groups_x = static_cast<std::uint32_t>(std::min<std::uint64_t>(groups, kMaxGroups));
   const auto rows = static_cast<std::uint32_t>((groups + groups_x - 1) / groups_x);
   return {groups_x, rows, 1};
+}
+
+bool same_view(const BufferView& a, const BufferView& b) {
+  return a.buffer == b.buffer && a.offset == b.offset && a.size == b.size;
+}
+
+bool same_inputs(const std::optional<std::array<BufferView, 2>>& last, std::span<const BufferView, 4> io) {
+  return last && same_view((*last)[0], io[0]) && same_view((*last)[1], io[1]);
+}
+
+// L'encodeur lit les images réduites au début de X_2 et y écrit les encodages juste après.
+std::pair<BufferView, BufferView> encoder_views(const BufferView& x2, std::int64_t enc_plane) {
+  const auto plane_bytes = static_cast<VkDeviceSize>(enc_plane) * kHalf;
+  return {BufferView{.buffer = x2.buffer,
+                     .offset = x2.offset,
+                     .size = static_cast<VkDeviceSize>(kDrbaFusedImagePlanes) * plane_bytes},
+          BufferView{.buffer = x2.buffer,
+                     .offset = x2.offset + static_cast<VkDeviceSize>(kDrbaFusedImagePlanes) * plane_bytes,
+                     .size = static_cast<VkDeviceSize>(3 * kDrbaFusedEncodeChannels) * plane_bytes}};
+}
+
+// La colle déjà enregistrée pour ces quatre vues, passée en dernière place ; nullptr sinon. Le moins
+// récemment utilisé part le premier, pas le plus ancien créé (C45-08).
+template <class Glues>
+auto* recent_glue(Glues& glues, std::span<const BufferView, 4> io) {
+  for (auto found = glues.begin(); found != glues.end(); ++found) {
+    if (!std::ranges::equal((*found)->io, io, same_view)) continue;
+    std::rotate(found, found + 1, glues.end());
+    return glues.back().get();
+  }
+  return static_cast<decltype(glues.back().get())>(nullptr);
+}
+
+// La plus ancienne colle retirée : ses enregistrements attendent la fin des soumissions qui les lisent.
+template <class Glues>
+void retire_oldest(Glues& glues, RetiredRecordings& retired) {
+  for (auto& step : glues.front()->steps) retired.retire(std::move(step));
+  retired.retire(std::move(glues.front()->times));
+  for (auto& step : glues.front()->times_glues)
+    if (step) retired.retire(std::move(step));
+  glues.erase(glues.begin());
 }
 
 }  // namespace
@@ -150,6 +192,16 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create
   auto scratch = Buffer::create(context, memory, engine->layout_.bytes, MemoryUse::Device);
   if (!scratch) return std::unexpected(std::move(scratch.error()));
   engine->scratch_.emplace(std::move(*scratch));
+  for (int k = 1; k < kDrbaFusedBlocks; ++k) {
+    const lower::Graph& g = engine->pieces_[static_cast<std::size_t>(k) + 1]->net().graph();
+    if (g.tensors[g.inputs[0]].layout != lower::Layout::Nhwc16) continue;
+    const kernels::DrbaFusedDims x = kernels::drba_fused_x(key.plan, k, h, w);
+    const auto bytes = static_cast<VkDeviceSize>(kXHwcPitch) * static_cast<VkDeviceSize>(x.height) *
+                       static_cast<VkDeviceSize>(x.width) * kHalf;
+    auto packed = Buffer::create(context, memory, bytes, MemoryUse::Device);
+    if (!packed) return std::unexpected(std::move(packed.error()));
+    engine->x_hwc_[static_cast<std::size_t>(k)].emplace(std::move(*packed));
+  }
   return engine;
 }
 
@@ -161,23 +213,18 @@ BufferView DrbaFusedEngine::scratch(std::size_t offset, std::int64_t elements) c
       .buffer = scratch_->handle(), .offset = offset, .size = static_cast<VkDeviceSize>(elements) * kHalf};
 }
 
+BufferView DrbaFusedEngine::x_hwc_view(int k) const {
+  const std::optional<Buffer>& packed = x_hwc_[static_cast<std::size_t>(k)];
+  if (!packed) return {};
+  return {.buffer = packed->handle(), .offset = 0, .size = packed->size()};
+}
+
 // --- Enregistrements ---
 
 std::expected<DrbaFusedEngine::Glue*, Refusal> DrbaFusedEngine::glue_for(std::span<const BufferView, 4> io,
                                                                          bool motion) {
   retired_.collect();
-  const auto same = [](const BufferView& a, const BufferView& b) {
-    return a.buffer == b.buffer && a.offset == b.offset && a.size == b.size;
-  };
-  for (auto found = glues_.begin(); found != glues_.end(); ++found) {
-    bool all = true;
-    for (std::size_t i = 0; i < io.size(); ++i) all = all && same((*found)->io[i], io[i]);
-    if (all) {
-      // Le moins récemment utilisé part le premier, pas le plus ancien créé (C45-08).
-      std::rotate(found, found + 1, glues_.end());
-      return glues_.back().get();
-    }
-  }
+  if (auto* found = recent_glue(glues_, io)) return found;
   const int h = height_;
   const int w = width_;
   const int t = plan_.tail;
@@ -235,19 +282,31 @@ std::expected<DrbaFusedEngine::Glue*, Refusal> DrbaFusedEngine::glue_for(std::sp
       });
       !ok)
     return std::unexpected(ok.error());
-  // colles des blocs 1 et 2
-  for (int k = 1; k < kDrbaFusedBlocks; ++k) {
-    if (auto ok = record([&](Recorder& r) -> Done {
-          const kernels::DrbaFusedDims x = kernels::drba_fused_x(plan_, k, h, w);
-          const GluePush push{u32(x.height), u32(x.width), u32(h), u32(w)};
-          const std::array buffers{y_view(k - 1), io[0], x_view(k)};
-          return detail::run(pipelines_, r, "drba_fused_glue", Precision::F16, {}, buffers, {},
-                             detail::bytes_of(push),
-                             {detail::groups_for(u32(x.width)), detail::groups_for(u32(x.height)), 1});
-        });
-        !ok)
-      return std::unexpected(ok.error());
-  }
+  // colles des blocs 1 et 2 ; puis, rangées dans times_glues, celles d'un appel D6, qui n'écrivent pas les
+  // canaux des images et encodages déjà dans X_k en Nhwc16.
+  for (int pass = 0; pass < 2; ++pass)
+    for (int k = 1; k < kDrbaFusedBlocks; ++k) {
+      const bool hwc = x_hwc_[static_cast<std::size_t>(k)].has_value();
+      if (pass == 1 && !hwc) {
+        glue->times_glues.emplace_back();
+        continue;
+      }
+      if (auto ok = record([&](Recorder& r) -> Done {
+            const kernels::DrbaFusedDims x = kernels::drba_fused_x(plan_, k, h, w);
+            const GluePush push{u32(x.height), u32(x.width), u32(h), u32(w), pass == 1 ? 1U : 0U};
+            const std::array buffers{y_view(k - 1), io[0], x_view(k), hwc ? x_hwc_view(k) : x_view(k)};
+            const std::array constants{hwc ? 1U : 0U};
+            return detail::run(pipelines_, r, "drba_fused_glue", Precision::F16, constants, buffers, {},
+                               detail::bytes_of(push),
+                               {detail::groups_for(u32(x.width)), detail::groups_for(u32(x.height)), 1});
+          });
+          !ok)
+        return std::unexpected(ok.error());
+      if (pass == 1) {
+        glue->times_glues.push_back(std::move(glue->steps.back()));
+        glue->steps.pop_back();
+      }
+    }
   // fin
   if (auto ok = record([&](Recorder& r) -> Done {
         const FinishPush push{u32(h), u32(w), u32(t)};
@@ -259,11 +318,7 @@ std::expected<DrbaFusedEngine::Glue*, Refusal> DrbaFusedEngine::glue_for(std::sp
       });
       !ok)
     return std::unexpected(ok.error());
-  if (glues_.size() >= kMaxGlues) {
-    for (auto& step : glues_.front()->steps) retired_.retire(std::move(step));
-    retired_.retire(std::move(glues_.front()->times));
-    glues_.erase(glues_.begin());
-  }
+  if (glues_.size() >= kMaxGlues) retire_oldest(glues_, retired_);
   glues_.push_back(std::move(glue));
   return glues_.back().get();
 }
@@ -297,12 +352,8 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, std::
     if (!views[i]) return std::unexpected(views[i].error());
     io[i] = *views[i];
   }
-  const auto same = [](const BufferView& a, const BufferView& b) {
-    return a.buffer == b.buffer && a.offset == b.offset && a.size == b.size;
-  };
   // D6 : mêmes entrées que l'appel précédent, mené jusqu'au bout, et l'appelant dit que seul le temps change.
-  const bool times_only = std::exchange(times_only_next_, false) && last_inputs_ &&
-                          same((*last_inputs_)[0], io[0]) && same((*last_inputs_)[1], io[1]);
+  const bool times_only = std::exchange(times_only_next_, false) && same_inputs(last_inputs_, io);
   last_inputs_.reset();
   auto glue = glue_for(io, motion);
   if (!glue) return std::unexpected(glue.error());
@@ -316,16 +367,8 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, std::
   };
   const int t = plan_.tail;
   const std::int64_t enc_plane = std::int64_t{height_ / t} * (width_ / t);
-  const BufferView x2 = scratch(layout_.x[2], kernels::drba_fused_x(plan_, 2, height_, width_).elements());
-  // L'encodeur lit les images réduites au début de X_2 et y écrit les encodages juste après.
-  const BufferView images{.buffer = x2.buffer,
-                          .offset = x2.offset,
-                          .size = static_cast<VkDeviceSize>(kDrbaFusedImagePlanes * enc_plane) * kHalf};
-  const BufferView encoded{.buffer = x2.buffer,
-                           .offset = x2.offset + static_cast<VkDeviceSize>(kDrbaFusedImagePlanes) *
-                                                     static_cast<VkDeviceSize>(enc_plane) * kHalf,
-                           .size = static_cast<VkDeviceSize>(3 * kDrbaFusedEncodeChannels) *
-                                   static_cast<VkDeviceSize>(enc_plane) * kHalf};
+  const auto [images, encoded] = encoder_views(
+      scratch(layout_.x[2], kernels::drba_fused_x(plan_, 2, height_, width_).elements()), enc_plane);
   if (times_only) {
     if (auto ok = queue.submit(*(*glue)->times); !ok) return ok;  // pre, plans du temps seuls
   } else {
@@ -336,11 +379,16 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, std::
   for (int k = 0; k < kDrbaFusedBlocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     if (k > 0) {
-      if (auto ok = queue.submit(*steps[1 + i]); !ok) return ok;  // colle du bloc k
+      const auto& times_glue = (*glue)->times_glues[i - 1];
+      if (auto ok = queue.submit(times_only && times_glue ? *times_glue : *steps[1 + i]); !ok)
+        return ok;  // colle du bloc k
     }
-    if (auto ok = run_net(*pieces_[i + 1],
-                          scratch(layout_.x[i], kernels::drba_fused_x(plan_, k, height_, width_).elements()),
-                          scratch(layout_.y[i], kernels::drba_fused_y(plan_, k, height_, width_).elements()));
+    const bool hwc = x_hwc_[i].has_value();
+    if (auto ok =
+            run_net(*pieces_[i + 1],
+                    hwc ? x_hwc_view(k)
+                        : scratch(layout_.x[i], kernels::drba_fused_x(plan_, k, height_, width_).elements()),
+                    scratch(layout_.y[i], kernels::drba_fused_y(plan_, k, height_, width_).elements()));
         !ok) {
       return ok;
     }

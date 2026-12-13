@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <format>
 #include <fstream>
 #include <numeric>
@@ -24,6 +25,14 @@
 
 namespace kirari::gpu::vk::net {
 namespace {
+
+// Sans matrices, les phases d'une ConvTranspose sur une entrée d'au moins 128 × 128 pixels : 4 Conv directes
+// 2 × 2 font 2,25 fois moins de produits que la Conv 3 × 3 unique, que Winograd prend. Sur une petite entrée,
+// leurs dispatches et la copie des phases coûtent plus (RIFE 4.25 en 1080p, --vk-no-matrix, RTX 4070 Ti :
+// bloc 4, 272 × 480, 2,16 ms en une Conv contre 1,42 en phases ; bloc 0, 34 × 60, 0,40 contre
+// 0,71).
+constexpr std::int64_t kPhasesMinPixelsWithoutMatrices = 128 * 128;
+constexpr std::int64_t kInputNhwcMinChannelsWithoutMatrices = 64;  // copie Nhwc16 d'une entrée, sans matrices
 
 // --- Passes propres à RIFE ---
 
@@ -145,7 +154,7 @@ std::expected<void, Refusal> check_interface(const lower::Graph& graph) {
 // --- Préparation du graphe ---
 
 std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::string& model_id, bool fp16,
-                                           const Target& target, bool fold_casts) {
+                                           const Target& target, bool fold_casts, bool nhwc_input) {
   const bool guarded_rife = rife_full_precision(graph, model_id, fp16);
   if (guarded_rife) {
     if (!target.f16_storage)
@@ -157,14 +166,24 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
   // La grille des GridSample en float (DistilDRBA des premiers exports : A44-01), avant que le
   // pliage des constantes n'arrondisse sa base à travers son Cast.
   (void)lower::promote_grid_chains(graph);
-  // Les ConvTranspose deviennent des Conv (au plus 16 tuiles de 16 canaux, net/lower_conv.cpp). Avec les
-  // matrices coopératives, une par phase quand c'est rentable ; sans, une seule 3 × 3, que Winograd prend
-  // (la collecte générique, les phases et leurs copies mesurées plus lentes sous lavapipe). Une entrée que
-  // seules des Conv lisent est recopiée en Nhwc16, la disposition qu'elles exigent (la première Conv d'un
-  // bloc de DistilDRBA).
-  const lower::OptimizeOptions options{.transpose_conv_channels = 256,
-                                       .transpose_phases = target.matrix_units,
-                                       .input_nhwc = target.matrix_units};
+  // Les ConvTranspose deviennent des Conv (au plus 16 tuiles de 16 canaux, net/lower_conv.cpp) : une par
+  // phase quand c'est rentable, sans matrices seulement sur une grande entrée
+  // (kPhasesMinPixelsWithoutMatrices) ; sinon une seule 3 × 3, que Winograd prend. Une entrée que seules des
+  // Conv lisent est recopiée en Nhwc16, la disposition qu'elles exigent (la première Conv d'un bloc de
+  // DistilDRBA).
+  const lower::OptimizeOptions options{
+      .transpose_conv_channels = 256,
+      .transpose_phases = true,
+      .transpose_phases_min_pixels = target.matrix_units ? 0 : kPhasesMinPixelsWithoutMatrices,
+      // Sans matrices, la copie seulement pour 64 canaux au moins, où la Conv par tuiles la paie
+      // (DistilDRBA en 1080p, RTX 4070 Ti en --vk-no-matrix : têtes des blocs 1 et 2, 0,174 → 0,022 +
+      // 0,084 ms et 0,459 → 0,128 + 0,253 ms) ; les entrées de TemporalFix et de RIFE, plus étroites, y
+      // perdaient (0,3 ms chacune).
+      .input_nhwc = true,
+      .input_nhwc_min_channels = target.matrix_units ? 0 : kInputNhwcMinChannelsWithoutMatrices,
+      // Sans matrices, une entrée en plans va plus vite (tête de TemporalFix 5,8 ms en
+      // direct contre 22 ms en wino_f16 sur Nhwc16, têtes de bloc RIFE plus lentes aussi).
+      .input_nhwc_external = nhwc_input && target.matrix_units};
   if (auto ok = lower::optimize(graph, options); !ok) return std::unexpected(ok.error());
   const bool has_f16 = std::ranges::any_of(
       graph.tensors, [](const lower::Tensor& t) { return t.type == lower::DataType::F16; });
@@ -222,7 +241,7 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
     shapes.push_back({.name = input.name, .dims = std::move(dims)});
   }
   if (auto ok = lower::infer_shapes(graph, shapes); !ok) return std::unexpected(ok.error());
-  if (auto ok = engine_passes(graph, request.model_id, request.fp16, target); !ok)
+  if (auto ok = engine_passes(graph, request.model_id, request.fp16, target, true, request.nhwc_input); !ok)
     return std::unexpected(ok.error());
   return graph;
 }
@@ -355,10 +374,11 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
   // « |m8 » : un appareil à tuiles 8 × 16 × 16 (Target::matrix_m8) refait les artefacts construits avant la
   // variante coopmat_m8, que l'autotuner mesure alors ; la clé des autres appareils ne change pas.
   const std::string text =
-      std::format("{}|{}|{}|{}|{}|{}|{}{}{}{}", request.model_id, request.model_sha256,
+      std::format("{}|{}|{}|{}|{}|{}|{}{}{}{}{}", request.model_id, request.model_sha256,
                   lower::format_dims(request.input_shape), request.fp16, profile.key, kLoweringVersion,
                   kArtifactVersion, request.strict ? "|strict" : "", profile.target.matrix_m8 ? "|m8" : "",
-                  request.unchecked ? "|unchecked" : "");
+                  request.unchecked ? "|unchecked" : "",
+                  request.nhwc_input && profile.target.matrix_units ? "|nhwc_in" : "");
   return fnv1a(std::as_bytes(std::span(text)));
 }
 

@@ -77,8 +77,12 @@ class DrbaFusedEngine final : public Engine {
     std::array<BufferView, 4> io{};  // pair01, pair12, sortie (ou flot), masque
     std::vector<std::unique_ptr<Recording>> steps;
     std::unique_ptr<Recording> times;  // pre, plans du temps seuls
+    // Colles des blocs 1 et 2 d'un appel D6 (times_only), sans les canaux d'images et d'encodages de X_k en
+    // Nhwc16 ; nulle pour un bloc dont la tête lit les plans (la colle de steps sert alors).
+    std::vector<std::unique_ptr<Recording>> times_glues;
   };
   std::expected<Glue*, Refusal> glue_for(std::span<const BufferView, 4> io, bool motion);
+  BufferView x_hwc_view(int k) const;
   BufferView scratch(std::size_t offset, std::int64_t elements) const;
 
   VkContext& context_;
@@ -90,6 +94,9 @@ class DrbaFusedEngine final : public Engine {
   int width_ = 0;
   kernels::DrbaFusedLayout layout_;
   std::optional<Buffer> scratch_;
+  // X_k (k ≥ 1) en Nhwc16 (112 canaux par pixel), écrit par la colle du bloc k et lu sans copie par sa tête,
+  // quand sa construction a pris son entrée ainsi (net/build.h, nhwc_input ; avec matrices).
+  std::array<std::optional<Buffer>, kernels::kDrbaFusedBlocks> x_hwc_;
   std::vector<std::string> inputs_{"pair01", "pair12"};
   std::vector<std::string> outputs_{"out"};
   static constexpr std::size_t kMaxGlues = 16;

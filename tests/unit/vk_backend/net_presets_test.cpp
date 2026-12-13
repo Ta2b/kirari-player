@@ -60,10 +60,10 @@ struct OneLayerTable {
 };
 
 // Une Conv 3 × 3 de 8 à 16 canaux : plusieurs variantes, même sous lavapipe.
-kirari::lower::Graph conv_graph() {
+kirari::lower::Graph conv_graph(std::int64_t channels = 8, std::int64_t side = 16) {
   kirari::lower::test::ModelBuilder m;
-  m.input("x", {1, 8, 16, 16});
-  m.weight("w", {16, 8, 3, 3}, std::vector<float>(16 * 8 * 9, 0.02F));
+  m.input("x", {1, channels, side, side});
+  m.weight("w", {16, channels, 3, 3}, std::vector<float>(static_cast<std::size_t>(16 * channels * 9), 0.02F));
   m.node("Conv", {"x", "w"}, {"y"}, {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})}).output("y");
   kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
   require_ok(kirari::lower::infer_shapes(graph));
@@ -341,18 +341,27 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   const KernelChoice direct{.variant = "direct", .tuning = {2, 64}};
   const KernelChoice packed{.variant = "direct_f16p", .tuning = {2, 64}};
   const KernelChoice packed_two{.variant = "direct_f16p", .tuning = {2, 64, 2}};
+  const KernelChoice packed_four{.variant = "direct_f16p", .tuning = {2, 64, 4}};
   const KernelChoice wino{.variant = "winograd", .tuning = {1, 64}};
   const KernelChoice wino_packed{.variant = "winograd_f16p", .tuning = {1, 64}};
   const KernelChoice matrix{.variant = "coopmat", .tuning = {2, 4}};
   net::Target plain;
-  // Sans matrices : Winograd en fp16 empaqueté d'abord, puis en float, puis le direct empaqueté à deux
-  // pixels.
-  const std::array all{direct, packed, packed_two, wino, wino_packed};
+  // Sans matrices, sur une petite grille (ou pixels inconnus) : Winograd en fp16 empaqueté d'abord, puis en
+  // float, puis le direct empaqueté à un pixel.
+  const std::array all{direct, packed, packed_two, packed_four, wino, wino_packed};
   CHECK(net::deduced_choice(plain, all) == wino_packed);
+  CHECK(net::deduced_choice(plain, all, 68 * 120) == wino_packed);
   const std::array floats{direct, wino};
   CHECK(net::deduced_choice(plain, floats) == wino);
   const std::array no_wino{direct, packed, packed_two};
-  CHECK(net::deduced_choice(plain, no_wino) == packed_two);
+  CHECK(net::deduced_choice(plain, no_wino) == packed);
+  // Moyenne grille, ou grande à moins de 64 canaux : le direct empaqueté à un pixel ; grande à 64 canaux et
+  // plus : à quatre.
+  CHECK(net::deduced_choice(plain, all, 136 * 240, 64) == packed);
+  CHECK(net::deduced_choice(plain, all, 540 * 960, 32) == packed);
+  CHECK(net::deduced_choice(plain, all, 540 * 960, 64) == packed_four);
+  CHECK(net::deduced_choice(plain, no_wino, 540 * 960, 64) == packed);
+  CHECK(net::deduced_choice(plain, floats, 540 * 960, 64) == direct);
   const std::array one_pixel{direct, packed};
   CHECK(net::deduced_choice(plain, one_pixel) == packed);
   const std::array only_direct{direct};
@@ -362,4 +371,57 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   matrices.matrix_first = true;
   const std::array with_matrix{matrix, direct, packed_two};
   CHECK(net::deduced_choice(matrices, with_matrix) == matrix);
+  // Sommes en float sur une grande grille : le direct à quatre pixels, à deux sur Intel Gen12
+  // (Target::direct_two_pixels), où quatre débordent.
+  const KernelChoice direct_two{.variant = "direct", .tuning = {2, 64, 2}};
+  const KernelChoice direct_four{.variant = "direct", .tuning = {2, 64, 4}};
+  const std::array float_pixels{direct, direct_two, direct_four};
+  CHECK(net::deduced_choice(plain, float_pixels, 540 * 960, 16) == direct_four);
+  net::Target gen12 = plain;
+  gen12.direct_two_pixels = true;
+  CHECK(net::deduced_choice(gen12, float_pixels, 540 * 960, 16) == direct_two);
+  // Grande grille à matrices : les tuiles à halo en sommes float16, sauf sur RDNA 3
+  // (Target::matrix_f16_sums_wide), où ACO déverse leurs registres : la même tuile en sommes float.
+  const KernelChoice halo16{.variant = "coopmat_acc16", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}};
+  const KernelChoice halo32{.variant = "coopmat", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}};
+  const KernelChoice halo_direct{.variant = "coopmat", .tuning = {1, 4, 0, 1, 1, 0, 1, 1}};
+  net::Target units;
+  units.matrix_units = true;
+  const std::array big{direct, halo16, halo32, halo_direct};
+  CHECK(net::deduced_choice(units, big, 540 * 960, 64, 64) == halo16);
+  net::Target rdna3 = units;
+  rdna3.matrix_f16_sums_wide = true;
+  CHECK(net::deduced_choice(rdna3, big, 540 * 960, 64, 64) == halo32);
+  const std::array no_halo32{direct, halo16, halo_direct};
+  CHECK(net::deduced_choice(rdna3, no_halo32, 540 * 960, 64, 64) == halo16);
+}
+
+TEST_CASE("Autotuner : noyaux non vérifiés, pas de sommes float16 sous la porte stricte",
+          "[vk_backend][autotune]") {
+  NetRig rig = make_net_rig();
+  DeviceProfile profile = profile_device(*rig.context);
+  // Une carte à matrices hors RDNA 3 : sur une grande grille, le choix déduit prend les tuiles à halo en
+  // sommes float16 (tune/deduced.h). Case décochée, sous la porte stricte, aucune porte ne les rendrait à
+  // leur tuile en float : elles ne sont plus candidates. Sous la porte réduite (SPAN), elles restent. Rien ne
+  // se compile ni ne se mesure ici.
+  profile.target.matrix_units = true;
+  profile.target.matrix_f16_sums_wide = false;
+  const kirari::lower::Graph graph = conv_graph(16, 272);
+  const std::vector<net::KernelChoice> options{
+      {.variant = "direct", .tuning = {4, 64}},
+      {.variant = "coopmat_acc16", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}},
+      {.variant = "coopmat", .tuning = {1, 4, 0, 1, 1, 0, 1, 1}}};
+  REQUIRE(net::deduced_choice(profile.target, options, 272 * 272, 16, 16) == options[1]);
+  {
+    const net::TunerOptions strict{.strict = true, .verify = false, .mode = net::TuneMode::Tables};
+    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, strict, {});
+    CHECK(require_value(tuner.choose(graph, 0, options, "test")) == options[2]);
+    CHECK(tuner.timings() == 0);
+  }
+  {
+    const net::TunerOptions reduced{.verify = false, .mode = net::TuneMode::Tables};
+    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, reduced, {});
+    CHECK(require_value(tuner.choose(graph, 0, options, "test")) == options[1]);
+    CHECK(tuner.timings() == 0);
+  }
 }

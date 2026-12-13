@@ -185,7 +185,13 @@ void main() {
   }
   [[unroll]] for (uint t = 0u; t < TM; ++t) {
     [[unroll]] for (uint j = 0u; j < NT; ++j) {
-      coopMatStore(acc[t * NT + j], tile_c, sg * 256u, 16u, gl_CooperativeMatrixLayoutRowMajor);
+      // Par indices constants, comme net_conv_coopmat.glsl : ces boucles ne se déroulent pas (boucle d'écriture
+      // de longueur inconnue), et un accès indexé par une variable enverrait tout acc en mémoire scratch.
+      coopmat<int32_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> cur = acc[0];
+      [[unroll]] for (uint i = 1u; i < TM * NT; ++i) {
+        if (i == t * NT + j) cur = acc[i];
+      }
+      coopMatStore(cur, tile_c, sg * 256u, 16u, gl_CooperativeMatrixLayoutRowMajor);
       subgroupMemoryBarrierShared();
       subgroupBarrier();
       for (uint e = gl_SubgroupInvocationID; e < 256u; e += gl_SubgroupSize) {
