@@ -19,9 +19,14 @@ namespace {
 constexpr std::uint64_t kDirectFourPixelsMin = 512ULL * 512ULL;
 constexpr std::uint32_t kDirectFourPixelsMinChannels = 64;
 constexpr std::uint64_t kWinogradMaxPixels = 128ULL * 128ULL;
-constexpr std::uint64_t kTiledMaxPixels = 240ULL * 136ULL;     // Conv par tuiles jusque-là (mesurée)
-constexpr std::uint64_t kTiledSplitMaxPixels = 32ULL * 32ULL;  // en tranches de K jusque-là
-constexpr std::uint32_t kTiledMinChannels = 64;
+// Conv par tuiles : canaux d'entrée au moins (64 jusqu'à kTiledMidMaxPixels pixels de sortie, les seuls
+// mesurés), tranches de K jusqu'à kTiledSplitMaxPixels, seize quads au-delà de kTiledMidMaxPixels pour 48
+// canaux de sortie au moins.
+constexpr std::uint32_t kTiledMinChannels = 32;
+constexpr std::uint32_t kTiledSmallMinChannels = 64;
+constexpr std::uint64_t kTiledSplitMaxPixels = 32ULL * 32ULL;
+constexpr std::uint64_t kTiledMidMaxPixels = 240ULL * 136ULL;
+constexpr std::uint32_t kTiledWideMinOutputs = 48;
 
 const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_view variant,
                          std::span<const std::uint32_t> tuning) {
@@ -34,21 +39,27 @@ const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_v
 }  // namespace
 
 const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
-                                   std::uint64_t pixels, std::uint32_t channels) {
+                                   std::uint64_t pixels, std::uint32_t channels, std::uint32_t outputs) {
   const KernelChoice& first = candidates.front();
   if (target.matrix_first && matrix_variant(first)) return first;
-  // Conv par tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED, sommes en float) sur les petites
-  // grilles d'au moins 64 canaux d'entrée. Mesuré sans matrices dans DistilDRBA en 1080p (RTX 4070 Ti en
-  // --vk-no-matrix, banc [.drba_fused_banc] à la porte stricte, 13 décembre 2026, µs par couche, contre le
-  // Winograd et le direct d'avant) : 192 → 192 en 30 × 17, 107 → 40 à quatre quads et huit tranches de K
-  // ({8, 128} : 75) ; 128 → 128 en 60 × 34, 145 → 62 à huit quads sur 128 invocations ; 96 → 96 en 120 × 68,
-  // 215 → 92 ; les ConvTranspose des fins de bloc, 103 → 38, 149 → 81, 420 → 190. Le banc d'une couche seule
-  // ([.drba_corps_banc], écarté) les donnait deux fois plus lentes qu'au moteur. Non mesuré sur RDNA 2 ni
-  // Intel, ni au-delà de 240 × 136.
-  if (pixels != 0 && pixels <= kTiledMaxPixels && channels >= kTiledMinChannels) {
-    const std::array<std::uint32_t, 5> tiled = pixels <= kTiledSplitMaxPixels
-                                                   ? std::array<std::uint32_t, 5>{4, 64, 1, 0, 8}
-                                                   : std::array<std::uint32_t, 5>{8, 128, 1, 0, 1};
+  // Conv par tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED, sommes en float). Mesuré sans
+  // matrices (RTX 4070 Ti en --vk-no-matrix, 13 décembre 2026, contre le Winograd et le direct d'avant).
+  // Petites grilles, DistilDRBA en 1080p ([.drba_fused_banc], porte stricte, µs par couche) : 192 → 192 en 30
+  // × 17, 107 → 40 à quatre quads et huit tranches de K ; 128 → 128 en 60 × 34, 145 → 62 à huit quads sur 128
+  // invocations ; 96 → 96 en 120 × 68, 215 → 92 ; ConvTranspose des fins de bloc, 103 → 38, 149 → 81, 420 →
+  // 190. Grandes grilles, chaîne TemporalFix + SPAN + RIFE 4.25 en lecture (cache neuf, ms par passe) : deux
+  // quads par invocation ; SPAN, 64 canaux en 960 × 540, 110,1 → 77,2 à seize quads (81,6 à huit) ;
+  // TemporalFix, 32 canaux, 25,4 → 22,8 à huit (24,9 à seize) ; RIFE, bloc fin de 32 canaux en 480 × 272,
+  // 11,8 → 10,7. Le banc d'une couche seule ([.drba_corps_banc], écarté) les donnait deux fois plus lentes
+  // qu'au moteur. Non mesuré sur RDNA 2 ni Intel.
+  if (pixels != 0 && channels >= kTiledMinChannels) {
+    std::array<std::uint32_t, 5> tiled{};
+    if (pixels > kTiledMidMaxPixels)
+      tiled = outputs >= kTiledWideMinOutputs ? std::array<std::uint32_t, 5>{16, 128, 2, 0, 1}
+                                              : std::array<std::uint32_t, 5>{8, 128, 2, 0, 1};
+    else if (channels >= kTiledSmallMinChannels)
+      tiled = pixels <= kTiledSplitMaxPixels ? std::array<std::uint32_t, 5>{4, 64, 1, 0, 8}
+                                             : std::array<std::uint32_t, 5>{8, 128, 1, 0, 1};
     if (const KernelChoice* c = find(candidates, "tiled", tiled)) return *c;
   }
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);

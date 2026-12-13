@@ -61,12 +61,13 @@ void copy_buffers(VulkanBackend& backend, VkBuffer from, VkDeviceSize from_offse
 
 }  // namespace
 
-std::unique_ptr<VulkanBackend> make_backend(const std::filesystem::path& cache_dir, BackendOptions options) {
+std::unique_ptr<VulkanBackend> make_backend(const std::filesystem::path& cache_dir, BackendOptions options,
+                                            std::uint32_t trials) {
   auto backend = kirari::test::with_validation([&](bool validation, kirari::test::ValidationSink sink) {
     BackendOptions wanted = options;
     wanted.validation = validation;
     wanted.validation_sink = std::move(sink);
-    return VulkanBackend::create(BackendInit{.cache_dir = cache_dir}, std::move(wanted));
+    return VulkanBackend::create(BackendInit{.cache_dir = cache_dir, .trials = trials}, std::move(wanted));
   });
   if (!backend) {
     const RefusalCode code = backend.error().code;

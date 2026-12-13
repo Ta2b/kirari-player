@@ -95,21 +95,25 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   Balanced + RIFE 4.25 en `--vk-no-matrix`, vérification décochée, RTX 4070 Ti (deux passes) : SPAN 161,1 et
   161,4 → 111,4 et 113,8 ms, fenêtre TemporalFix 29,9 et 29,8 → 26,3 et 26,9 ms, RIFE 19,4 et 19,3 → 16,6 et
   16,9 ms. Non mesuré sur RDNA 2 (DistilDRBA 720p sur une RX 6500 : 22 i/s depuis la porte stricte, 50 avant).
-- **Conv par tuiles** (par défaut sans matrices depuis le 13 décembre 2026) : sur les petites grilles (jusqu'à
-  240 × 136 pixels de sortie) d'au moins 64 canaux d'entrée, le choix déduit prend la variante `tiled`
-  (`net_conv.glsl`, `KIRARI_CONV_TILED`) : un groupe de travail calcule 32 à 64 pixels de sortie à la suite pour
-  16 à 32 canaux, K avancé par paquets de 16 canaux d'un tap en mémoire partagée, sommes en float, découpe de K
-  en huit sous 32 × 32. DistilDRBA v2 lite en 1080p, `--vk-no-matrix`, porte stricte, RTX 4070 Ti (deux passes,
-  banc `[.drba_fused_banc]`) : 6,70 → 3,50 et 3,81 ms par passe ; corps de bloc 107 → 40, 145 → 62 et 215 → 92
-  µs. Parité de chaque réglage contre l'interpréteur (`net_conv_tiled_test.cpp`), porte de bout en bout aux mêmes
-  dB. Non mesuré sur RDNA 2 ni Intel. Les tables pré-réglées et les caches de l'autotuner, relevés sans elle, ne
-  la proposent pas : version des candidats inchangée (c13).
+- **Conv par tuiles** (par défaut sans matrices depuis le 13 décembre 2026) : le choix déduit prend la
+  variante `tiled` (`net_conv.glsl`, `KIRARI_CONV_TILED`, sommes en float) dès 32 canaux d'entrée : un groupe
+  de travail calcule 32 à 128 pixels de sortie à la suite pour 16 à 64 canaux, K avancé par paquets de 16
+  canaux d'un tap en mémoire partagée. Petites grilles (64 canaux au moins) : quatre quads et huit tranches de
+  K jusqu'à 32 × 32, huit quads sur 128 invocations jusqu'à 240 × 136 ; au-delà, deux quads par invocation,
+  seize quads pour 48 canaux de sortie au moins, huit sinon. RTX 4070 Ti en `--vk-no-matrix` (deux passes) :
+  DistilDRBA v2 lite en 1080p, porte stricte, 6,70 → 3,50 et 3,81 ms par passe (corps de bloc 107 → 40, 145 →
+  62, 215 → 92 µs) ; chaîne TemporalFix + AnimeJaNai + RIFE 4.25 en lecture, cache neuf : SPAN 110,8 et 110,6
+  → 77,5 et 77,1 ms, fenêtre TemporalFix 25,35 → 22,8, RIFE 11,7 et 11,8 → 10,6 et 10,5. Parité de chaque
+  réglage contre l'interpréteur (`net_conv_tiled_test.cpp`), porte de bout en bout aux mêmes dB. Non mesuré sur
+  RDNA 2 ni Intel. Les tables pré-réglées et les caches de l'autotuner, relevés sans elle, ne la proposent pas :
+  version des candidats inchangée (c13).
 - **Table d'abord à précision réduite** (13 décembre 2026) : en sommes float seulement (porte stricte,
-  vérification décochée), une couche dont la table pré-réglée met en tête une variante à précision réduite prend
-  le choix déduit, pas le rang float suivant, classé contre elle seule. DistilDRBA en 1080p avec matrices, cache
-  neuf, RTX 4070 Ti : 4,9 et 5,0 → 2,8 et 3,0 ms par passe (3 × 3 192 → 192 en 30 × 17 : 335 → 68 µs) ; RIFE
-  4.25 et la chaîne TemporalFix + SPAN inchangés. La table Ada reste à relever : ses rangs float du bloc 2 de
-  DistilDRBA (88 µs) perdent contre le choix déduit (37 µs).
+  vérification décochée), sur une petite grille (jusqu'à 256 × 256 pixels de sortie), une couche dont la table
+  pré-réglée met en tête une variante à précision réduite prend le choix déduit, pas le rang float suivant,
+  classé contre elle seule. DistilDRBA en 1080p avec matrices, cache neuf, RTX 4070 Ti : 4,7 → 2,5 et 2,6 ms à
+  instant seul (3 × 3 192 → 192 en 30 × 17 : 335 → 68 µs). Sur toutes les grilles, la règle doublait SPAN (19,4 →
+  38,0 ms) ; limitée, la chaîne TemporalFix + SPAN + RIFE reste à 17,7 / 19,5 / 7,1 ms. La table Ada reste à
+  relever : ses rangs float du bloc 2 de DistilDRBA (88 µs) perdent contre le choix déduit (37 µs).
 - **`--vk-coopmat-m8`** (essai, 31 mars 2027) : la variante `coopmat_m8` (tuiles 8 × 16 × 16 des XMX d'Intel
   Xe2 sous ANV, `net/conv_m8.h`) n'est plus proposée par défaut : elle n'a jamais tourné sur une B580 ni un
   Lunar Lake. À juger par la parité puis un ABBA SPAN 1080p sur l'une des deux ; sans mesure à la date, elle

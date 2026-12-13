@@ -137,7 +137,8 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
   const std::uint32_t channels = conv != nullptr && !pointwise && in.size() == 4 && conv->group > 0
                                      ? static_cast<std::uint32_t>(in[1] / conv->group)
                                      : 0;
-  const KernelChoice& deduced = deduced_choice(profile_.target, candidates, pixels, channels);
+  const auto outputs = out.size() == 4 ? static_cast<std::uint32_t>(std::max<std::int64_t>(0, out[1])) : 0U;
+  const KernelChoice& deduced = deduced_choice(profile_.target, candidates, pixels, channels, outputs);
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
   // Ce qu'un essai de l'abaissement prend à sa place d'abord (tune/deduced.h), puis le choix déduit. Sans
   // noyau direct, rien pour le vérifier : le premier, que la porte de bout en bout juge ensuite.
