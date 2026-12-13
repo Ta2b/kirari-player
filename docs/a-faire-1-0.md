@@ -27,15 +27,16 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      C3 et C8 en essais mesurés (SPAN −10 à −47 %, `moteurs.md`), mémoire de l'autotune 37 → 1,6 Gio, gel de
      DistilDRBA en HDR corrigé (0 sur 7 passes, contre 8 sur 22) ; recettes par défaut depuis (#1369), et
      DistilDRBA ×2 + SPAN + TemporalFix ne tient pas le temps réel sous Vulkan (19 sources/s pour 23,976),
-     avec un compte « en mouvement » qui bascule entre 0,2 et 45 i/s pour le même travail. Reste en toute fin
-     de plan, sur les cartes à matrices : SPAN AnimeJaNai encore, puis RIFE, laissé de côté jusqu'ici ; le
-     travail porte sur RIFE 4.25, et 4.22 lite reprend ses recettes (mêmes blocs, moins de canaux), autotune
-     refait ;
+     avec un compte « en mouvement » qui bascule entre 0,2 et 45 i/s pour le même travail. Reste dans ce
+     point, sur les cartes à matrices (choix de Tatoub, 13 décembre) : SPAN AnimeJaNai encore, puis RIFE, laissé
+     de côté jusqu'ici ; le travail porte sur RIFE 4.25, et 4.22 lite reprend ses recettes (mêmes blocs, moins de
+     canaux), autotune refait ;
   3 bis. la sortie de TensorRT ([ADR 0018](adr/0018-sortie-de-tensorrt.md)), avant RC 22 : CUDA natif seul sur
      NVIDIA, Vulkan en secours ; un noyau natif qui rate sur une carte est un bug à corriger. Étapes de l'ADR :
      - ✓ 1, verdict des noyaux (#1285) : SPAN seul, à l'ouverture, contre la référence Vulkan ; un refus envoie
        la chaîne sur Vulkan (écarts dans l'ADR) ;
-     - 2, petits blocs de RIFE : le natif est seul depuis l'étape 5, sans ABBA contre TensorRT au dépôt ;
+     - ✓ 2, petits blocs de RIFE : le natif est seul depuis l'étape 5 ; l'ABBA contre TensorRT est sans objet
+       depuis son retrait ;
        DistilDRBA 720p garde son natif tel quel (1,0–1,1 ms contre 0,8 : choix du 4 décembre) ;
      - ✓ 3, ArtCNN natif (non mesuré) ;
      - ✓ 4, SPAN natif sur Ampere (#1237, sans mesure) et Turing (variante sm 7.5, justesse vérifiée sur l'Ada,
@@ -105,7 +106,8 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
        retirée. Les options qui nomment un fichier (`--model`, `--rife-model`, `--gmfss-dir`)
        prennent un modèle du paquet ou celui qu'on leur donne ;
      - reste la couverture (gcov) des tests et de lectures réelles, pour lister le code jamais exécuté ;
-     - puis une revue module par module, ces listes en main, pour découper, factoriser et retirer les doublons.
+     - puis une revue module par module, ces listes en main, pour découper, factoriser et retirer les doublons ;
+     - et, en plus de cette revue, l'audit ponytail (demande de Tatoub, 13 décembre).
 - **Après tout le plan** (essais, à mesurer chacun, étude `analyses/astuces-temps-reel-vr-et-ailleurs.md` des
   fichiers du projet) : TemporalFix léger par écrêtage de variance, à la manière de l'anticrénelage des jeux ;
   SPAN qui ne refait que les tuiles changées d'un panoramique ; voie bon marché pour les aplats sans trait.
