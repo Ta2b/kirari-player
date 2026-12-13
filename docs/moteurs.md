@@ -267,6 +267,15 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   Xe2). Trouvé ainsi et corrigé : sommes float16 de coopmat déversées sur RDNA 3, tableau de sommes en scratch
   dans l'épilogue en registres (RDNA 3 et 4), direct en sommes float à quatre pixels débordant sur Intel Gen12.
   Des chiffres de compilation : ils écartent un débordement, ils ne classent pas deux choix.
+- **Fin d'ArtCNN fondue** (`fuse_luma_chroma`, `net_luma_chroma.comp`, 13 décembre 2026) : la recette du CUDA
+  (`nets/artcnn/net.cu`). La couleur R'G'B' − Y', son Resize bilinéaire ×2, le Clip de la luma, l'Add et le Clip
+  final passent en un seul passage, une invocation par pixel d'entrée, en float jusqu'à l'unique arrondi float16
+  de l'écriture. ArtCNN passe de 15 dispatchs à 9. Mesuré avant (RX 6500, Mesa 26.2.8, rc.40, C4F16 1080p → 4K) :
+  ces passages prenaient 8,4 ms sur 24,3 (Resize 3,19, Sub et Add 2,15, Concat 2,03, Clip 1,04). Déduit, non
+  mesuré : la fin lit R'G'B' et la luma agrandie et écrit la sortie, environ 80 Mo en 4K, moins de 1 ms aux
+  144 Go/s de la carte, soit environ −7 ms. ACO (cale navi21) : 40 VGPR, aucun débordement, 24 vagues par SIMD.
+  Parité : les deux ArtCNN livrés contre l'interpréteur sur le graphe d'origine, chaque candidat de chaque couche
+  (lavapipe).
 
 Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), CUDA entre parenthèses : SPAN b8f64 15,8 ms (natif 8,3 ms) ;
 RIFE 4.25 10,9 ms la paire (natif 3,8 ms) ; fenêtre TemporalFix pleine taille 15,8 ms, peut-être d'avant sa

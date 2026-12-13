@@ -255,6 +255,8 @@ std::expected<void, Refusal> Lowerer::plain_node(std::size_t index) {
       return pad(index);
     case lower::OpKind::Resize:
       return resize(index);
+    case lower::OpKind::LumaChroma:
+      return luma_chroma(index);
     case lower::OpKind::GridSample:
       return grid_sample(index);
     case lower::OpKind::Expand:
@@ -424,6 +426,37 @@ std::expected<void, Refusal> Lowerer::resize(std::size_t index) {
               {x->type, y->type, linear, static_cast<std::uint32_t>(attrs->coord),
                static_cast<std::uint32_t>(attrs->nearest)},
               {x->binding, y->binding}, push, count_of(y->desc));
+  return {};
+}
+
+// Une invocation par pixel de R'G'B' : ses 2 × 2 pixels de sortie dans chaque plan, la couleur de ses 3 × 3
+// voisins relue en cache. Tout en plans : la luma n'a qu'un canal, R'G'B' et la sortie sont l'entrée et la
+// sortie du réseau.
+std::expected<void, Refusal> Lowerer::luma_chroma(std::size_t index) {
+  const lower::Node& n = graph_.nodes[index];
+  const auto* attrs = std::get_if<lower::LumaChromaAttrs>(&n.attrs);
+  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributs absents");
+  auto x = bind(n.inputs[0]);
+  if (!x) return std::unexpected(x.error());
+  auto luma = bind(n.inputs[1]);
+  if (!luma) return std::unexpected(luma.error());
+  auto y = bind(n.outputs[0]);
+  if (!y) return std::unexpected(y.error());
+  const Desc4& d = x->desc;
+  if (d.order != 0 || luma->desc.order != 0 || y->desc.order != 0 || d.c != 3 || luma->desc.c != 1 ||
+      y->desc.c != 3 || luma->desc.h != 2 * d.h || luma->desc.w != 2 * d.w || y->desc.h != 2 * d.h ||
+      y->desc.w != 2 * d.w || luma->desc.n != d.n || y->desc.n != d.n) {
+    return refuse_node(RefusalCode::ShapeInvalid, n, "R'G'B', luma et sortie en plans, ×2 attendus");
+  }
+  const std::array tensors{*x, *luma, *y};
+  auto name = shader("net_luma_chroma", tensors);
+  if (!name) return std::unexpected(name.error());
+  std::vector<std::uint32_t> push;
+  put(push, d);
+  for (const float w : attrs->luma) put_f(push, w);
+  for (const float bound : {attrs->lo, attrs->hi, attrs->out_lo, attrs->out_hi}) put_f(push, bound);
+  emit_linear(index, *name, {x->type, luma->type, y->type}, {x->binding, luma->binding, y->binding}, push,
+              static_cast<std::uint64_t>(d.n) * d.h * d.w);
   return {};
 }
 

@@ -1,4 +1,5 @@
-// Rééchantillonnage : Resize (plus proche ou linéaire sur H et W) et GridSample.
+// Rééchantillonnage : Resize (plus proche ou linéaire sur H et W), GridSample, et LumaChroma, la fin fondue
+// des modèles de luma enveloppés en RGB (le Resize de leur couleur, lower/ir.h).
 //
 // Les coordonnées suivent la spécification ONNX et l'implémentation CPU
 // d'ONNX Runtime (upsample.h, grid_sample.cc) : calcul en float, bornage avant
@@ -249,6 +250,65 @@ Evaluated eval_grid_sample(const Node& node, std::span<const Value* const> in,
                     (ty * (((1.0F - tx) * at(y0 + 1, x0)) + (tx * at(y0 + 1, x0 + 1))));
           }
           out.f[static_cast<std::size_t>((((((n * c_count) + c) * h_out) + oy) * w_out) + ox)] = value;
+        }
+      }
+    }
+  }
+  return std::vector<Value>{std::move(out)};
+}
+
+Inferred infer_luma_chroma(const Node& node, std::span<const Operand> in) {
+  if (auto attrs = attrs_of<LumaChromaAttrs>(node); !attrs) return std::unexpected(attrs.error());
+  const Dims& x = *in[0].dims;
+  const Dims& luma = *in[1].dims;
+  if (auto ok = expect_rank(node, x, 4, "l'entrée R'G'B'"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_rank(node, luma, 4, "la luma"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, in[0], "l'entrée R'G'B'"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, in[1], "la luma"); !ok) return std::unexpected(ok.error());
+  if (x[1] != 3 || x[2] < 1 || x[3] < 1) return shape_error(node, "R'G'B' [N, 3, H, W] attendue");
+  if (luma != Dims{x[0], 1, 2 * x[2], 2 * x[3]}) return shape_error(node, "luma [N, 1, 2H, 2W] attendue");
+  return std::vector<OutputInfo>{{.type = in[0].type, .dims = Dims{x[0], 3, 2 * x[2], 2 * x[3]}}};
+}
+
+// Dans l'ordre des nœuds fondus : Y' de la Conv 1 × 1, la couleur du Sub, le Resize linéaire demi-pixel, le
+// Clip de la luma, l'Add et le Clip de la somme ; seuls les arrondis intermédiaires du graphe disparaissent.
+Evaluated eval_luma_chroma(const Node& node, std::span<const Value* const> in,
+                           std::span<const OutputInfo> outs) {
+  auto attrs = attrs_of<LumaChromaAttrs>(node);
+  if (!attrs) return std::unexpected(attrs.error());
+  const LumaChromaAttrs& a = **attrs;
+  const Value& x = *in[0];
+  const Value& luma = *in[1];
+  const std::int64_t h = x.dims[2];
+  const std::int64_t w = x.dims[3];
+  const std::int64_t h_out = 2 * h;
+  const std::int64_t w_out = 2 * w;
+  const auto plane = static_cast<std::size_t>(h * w);
+  const auto plane_out = static_cast<std::size_t>(h_out * w_out);
+
+  Value out = make_output(outs[0]);
+  std::vector<float> chroma(3 * plane);
+  for (std::int64_t n = 0; n < x.dims[0]; ++n) {
+    const float* rgb = x.f.data() + (static_cast<std::size_t>(n) * 3 * plane);
+    for (std::size_t p = 0; p < plane; ++p) {
+      const float y =
+          (a.luma[0] * rgb[p]) + (a.luma[1] * rgb[plane + p]) + (a.luma[2] * rgb[(2 * plane) + p]);
+      for (std::size_t c = 0; c < 3; ++c) chroma[(c * plane) + p] = rgb[(c * plane) + p] - y;
+    }
+    const float* up = luma.f.data() + (static_cast<std::size_t>(n) * plane_out);
+    for (std::int64_t oy = 0; oy < h_out; ++oy) {
+      const Linear ty = linear_taps(original_coordinate(CoordMode::HalfPixel, oy, 2.0F, h, h_out), h);
+      for (std::int64_t ox = 0; ox < w_out; ++ox) {
+        const Linear tx = linear_taps(original_coordinate(CoordMode::HalfPixel, ox, 2.0F, w, w_out), w);
+        const auto at = static_cast<std::size_t>((oy * w_out) + ox);
+        const float y = std::fmin(std::fmax(up[at], a.lo), a.hi);
+        for (std::size_t c = 0; c < 3; ++c) {
+          const float* src = chroma.data() + (c * plane);
+          const float top = ((1.0F - tx.t) * src[(ty.lo * w) + tx.lo]) + (tx.t * src[(ty.lo * w) + tx.hi]);
+          const float bottom = ((1.0F - tx.t) * src[(ty.hi * w) + tx.lo]) + (tx.t * src[(ty.hi * w) + tx.hi]);
+          const float color = ((1.0F - ty.t) * top) + (ty.t * bottom);
+          out.f[(((static_cast<std::size_t>(n) * 3) + c) * plane_out) + at] =
+              std::fmin(std::fmax(color + y, a.out_lo), a.out_hi);
         }
       }
     }

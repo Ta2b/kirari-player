@@ -1,8 +1,8 @@
-// Audit caché du code machine des réseaux de Kirari (SPAN, TemporalFix s2, RIFE 4.25 et 4.22 lite, DistilDRBA
-// v2 lite) : chaque pipeline que la lecture créerait sur l'appareil, compilé sans rien exécuter, avec les
-// statistiques de son compilateur (VK_KHR_pipeline_executable_properties : registres, débordements, mémoire
-// partagée et scratch, vagues par SIMD). Sous la cale drm-shim de Mesa, il lit ce que ACO fait de nos shaders
-// pour une carte AMD absente (RDNA 2, 3, 3.5 et 4) ; recette et résumé dans tools/vk/isa_audit.py.
+// Audit caché du code machine des réseaux de Kirari (SPAN, ArtCNN, TemporalFix s2, RIFE 4.25 et 4.22 lite,
+// DistilDRBA v2 lite) : chaque pipeline que la lecture créerait sur l'appareil, compilé sans rien exécuter,
+// avec les statistiques de son compilateur (VK_KHR_pipeline_executable_properties : registres, débordements,
+// mémoire partagée et scratch, vagues par SIMD). Sous la cale drm-shim de Mesa, il lit ce que ACO fait de nos
+// shaders pour une carte AMD absente (RDNA 2, 3, 3.5 et 4) ; recette et résumé dans tools/vk/isa_audit.py.
 //
 // Deux réglages, comme le lecteur : « Vérifier les noyaux » décoché (l'artefact tel que le backend le
 // construit sans rien exécuter) et coché (le choix déduit puis l'essai de l'abaissement, sommes float16
@@ -151,6 +151,10 @@ std::vector<Model> models(const fs::path& derived) {
     const fs::path p = root / "onnx" / span;
     if (fs::is_regular_file(p))
       out.push_back({std::string(span).substr(17, 23), p, Shape{.dims = {1, 3, 1080, 1920}}, false});
+  }
+  for (const char* artcnn : {"2x_ArtCNN_C4F16_rgb_fp16.onnx", "2x_ArtCNN_C4F32_rgb_fp16.onnx"}) {
+    if (const fs::path p = fs::path(KIRARI_ARTCNN_MODEL_DIR) / artcnn; fs::is_regular_file(p))
+      out.push_back({std::string(artcnn).substr(3, 12), p, Shape{.dims = {1, 3, 1080, 1920}}, false});
   }
   if (const fs::path p = rife / "distil_drba_v2_lite.onnx"; fs::is_regular_file(p)) {
     out.push_back({"distil_drba_v2_lite", require_value(onnx::derive_drba_fused(p, derived, 1088, 1920)),
