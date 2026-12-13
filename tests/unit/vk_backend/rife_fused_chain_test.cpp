@@ -263,6 +263,9 @@ TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mê
   SECTION("4.22 lite, mouvement") {
     kept_encoding_is_exact("rife_v4.22_lite.onnx", true);
   }
+  SECTION("4.25, mouvement") {  // la voie de lecture sous Vulkan (chain_rife.cpp, vulkan_motion)
+    kept_encoding_is_exact("rife_v4.25.onnx", true);
+  }
   SECTION("4.25, image") {
     kept_encoding_is_exact("rife_v4.25.onnx", false);
   }
@@ -278,7 +281,13 @@ TEST_CASE("RIFE fusionné : la chaîne Vulkan contre le RIFE entier", "[vk_backe
   SECTION("4.25, image") {
     compare_chain("rife_v4.25.onnx", false);
   }
+  SECTION("4.25, mouvement") {  // la voie de lecture sous Vulkan (chain_rife.cpp, vulkan_motion)
+    compare_chain("rife_v4.25.onnx", true);
+  }
   // Une taille où les blocs travaillent sur des centaines de milliers de pixels, comme en lecture.
+  SECTION("4.25, mouvement, 1024 × 576") {
+    compare_chain("rife_v4.25.onnx", true, 576, 1024);
+  }
   SECTION("4.25, image, 1024 × 576") {
     compare_chain("rife_v4.25.onnx", false, 576, 1024);
   }
