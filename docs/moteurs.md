@@ -210,26 +210,25 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   canaux passe sur RDNA 2 de 896 instructions à 704, 608 et 560 (ACO, navi24). Précision jugée par la porte de
   l'autotuner et celle de bout en bout ; à juger par ABBA de SPAN Équilibre 720p sur une RX 6500 XT (DistilDRBA,
   en porte stricte, n'emploie jamais `direct_f16p`).
-- **`KIRARI_AB_VK_F16_DOT2=1`** (variable de banc, 31 janvier 2027) : les tuiles (`tiled`) en produits float16
-  par paires à somme float (`net_conv_tiled_dot2_f16`, `OpFDot2MixAcc32VALVE` de
-  `VK_VALVE_shader_mixed_float_dot_product`, écrite par `GL_EXT_spirv_intrinsics`), mêmes réglages et mêmes
-  tables, poids lus en float16 (exacts pour un modèle float16 ; la moitié des octets, débit estimé égal à 1 %
-  près). RADV seul l'expose (Mesa 26.3.1 : RDNA 2
-  sauf Navi 10, RDNA 3 et 4 ; la RX 6500 sous Mesa 26.2.8 l'annonce) ; pilote AMD de Windows non vérifié. ACO en
-  fait des `v_dot2c_f32_f16` : sur une 3 × 3 de 128 → 128 canaux de DistilDRBA (34 × 60, cale navi21), 512
-  `v_fma_mix_f32` deviennent 256 `v_dot2c_f32_f16`, 64 `ds_read_b64` 48, sans débordement ; sur les quinze
-  réglages par tuiles de DistilDRBA et de la fenêtre de TemporalFix en 1080p, le débit estimé par ACO (« Inverse
-  Throughput ») baisse de 14 à 40 %, sans débordement ; trois réglages perdent deux vagues (20 → 18), deux en
-  gagnent. Hors de spirv-opt et spirv-val, que
-  les SPIRV-Tools 2025.1 refusent (`KIRARI_SPIRV_UNCHECKED`) ; parité exécutée seulement là où l'extension
-  existe (`[tiled]`, sautée sous lavapipe). À juger par ABBA de DistilDRBA et TemporalFix 1080p sur la RX 6500.
-  Sous un pilote AMD autre que RADV (Adrenalin, qui n'expose pas l'extension : sous Windows, gpuinfo ne la montre
-  que sur RADV), le même essai prend `net_conv_tiled_dot2g_f16`, la même variante en GLSL ordinaire
-  (`fma(float(a.x), float(b.x), fma(float(a.y), float(b.y), s))`) : le compilateur d'AMD (amdllpc de Radeon GPU
-  Analyzer 2.15, gfx1102 et gfx1152) la fond en `v_dot2acc_f32_f16`, ACO non (544 `v_fma_mix_f32` comme avant,
-  48 `ds_read_b64` au lieu de 64). amdllpc 2.15 refuse les cibles RDNA 1 et 2 : ce que fait leur pilote Windows
-  reste à voir. Ce module tourne partout où le fp16 existe : sa parité, celle du rangement par paires commun aux
-  deux, s'exécute sous lavapipe. À mesurer sous Windows sur une Radeon 860M avec `--vk-no-matrix`.
+- **Produits float16 par paires** (par défaut sous RADV ; `KIRARI_AB_VK_F16_DOT2`, 31 janvier 2027 : `0` les
+  éteint, `1` les force en GLSL sous le pilote AMD) : les Conv en tuiles et en direct (x en float16, non
+  quantifiées) à somme float (`net_conv_tiled_dot2_f16`, `net_conv_dot2_f16`, `OpFDot2MixAcc32VALVE` de
+  `VK_VALVE_shader_mixed_float_dot_product` par `GL_EXT_spirv_intrinsics`). Poids en float16 rangés par paires de
+  canaux au chargement, cin complété à un nombre pair (`conv_weights_pairs`) : réarrangés dans le noyau, des
+  poids uniformes coûtaient autant d'instructions scalaires que de produits. RADV seul l'expose (Mesa 26.3.1 : RDNA 2 sauf Navi 10, RDNA 3 et 4).
+  ACO (cale navi21) en fait des `v_dot2c_f32_f16`, sans débordement : la boucle de 8 canaux du direct Nhwc16
+  passe de 281–292 instructions (256 `v_fma_mix_f32`) à 135–143 (128 produits), l'étape de 16 canaux des tuiles
+  de 980 à 501, le canal du direct Nchw (entrée de TemporalFix) de 76 à 39. Mesuré (ABBA, RX 6500, Mesa 26.2.8,
+  tuiles seules) : DistilDRBA 1080p −13 % seul, −22 % derrière TemporalFix, SPAN 1080p −28 %, ArtCNN C4F32
+  −34 %, porte à 0,1 dB près (C4F32 75,4 → 74,7 dB). Le ×2 des boucles ne s'étend pas à l'image : les tuiles ne
+  pesaient que la moitié de DistilDRBA, et chargements, barrières et autres passes restent. L'estimation
+  statique d'ACO (« Inverse Throughput ») suppose huit tours par boucle : elle compte la queue scalaire comme le
+  corps et se trompe dès que les canaux par tour changent ; comparer les boucles. Hors de spirv-opt et
+  spirv-val (`KIRARI_SPIRV_UNCHECKED`) ; parité sous lavapipe par la variante GLSL (`…_dot2g_f16`,
+  `fma(float(a.x), float(b.x), fma(float(a.y), float(b.y), s))`), même rangement. Sous un pilote AMD autre que
+  RADV (Adrenalin n'expose pas l'extension), `1` prend cette variante : amdllpc (RGA 2.15, gfx1102 et gfx1152)
+  la fond en `v_dot2acc_f32_f16`, ACO non ; amdllpc refuse RDNA 1 et 2. À mesurer sous Windows sur une Radeon
+  860M avec `--vk-no-matrix`.
 - **`KIRARI_AB_VK_PIPELINE_STATS=1`** (outil de diagnostic, 12 décembre 2026) : chaque pipeline Vulkan écrit au
   journal les statistiques de son compilateur (`VK_KHR_pipeline_executable_properties` : registres, mémoire
   locale, partagée), avec ses constantes de spécialisation. Il a montré que le direct à deux pixels rangeait ses

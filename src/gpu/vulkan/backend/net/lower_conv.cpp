@@ -573,17 +573,37 @@ std::string_view conv_feature_problem(const lower::Graph& graph, const lower::No
   return {};
 }
 
-// Le module d'une variante à part du direct, ou `direct` (net_conv selon les tenseurs) ; sous
-// Target::f16_dot2, les tuiles prennent leur variante en produits float16 par paires (net_conv.glsl,
-// KIRARI_CONV_DOT2), par l'extension de Valve ou en GLSL ordinaire (Target::f16_dot2_glsl).
-std::string conv_module(const ConvTuning& t, const Target& target, std::string direct) {
-  if (t.winograd) return t.packed ? "net_conv_wino_f16p" : "net_conv_wino_f16";
-  if (t.packed) return "net_conv_f16p";
-  if (t.tiled && target.f16_dot2)
-    return target.f16_dot2_glsl ? "net_conv_tiled_dot2g_f16" : "net_conv_tiled_dot2_f16";
-  if (t.tiled) return "net_conv_tiled_f16";
-  if (t.depthwise) return "net_conv_dw_f16";
-  return direct;
+// Le module d'un réglage, et le rangement de ses poids : en float, en float16 (fp16 empaqueté), en float16
+// par paires de canaux (produits par paires).
+enum class ConvWeights : std::uint8_t { F32, F16, F16Pairs };
+struct ConvModule {
+  std::string name;
+  ConvWeights weights = ConvWeights::F32;
+};
+
+// Une variante à part du direct, ou `direct` (net_conv selon les tenseurs). Sous Target::f16_dot2, les tuiles
+// et le direct non quantifié lisant x en float16 prennent leur variante en produits float16 par paires
+// (KIRARI_CONV_DOT2), par l'extension de Valve ou en GLSL ordinaire (Target::f16_dot2_glsl).
+ConvModule conv_module(const ConvTuning& t, const Target& target, std::string direct, bool half_pairs) {
+  const std::string_view pairs = target.f16_dot2_glsl ? "dot2g" : "dot2";
+  const ConvWeights packed = t.packed ? ConvWeights::F16 : ConvWeights::F32;
+  if (t.winograd) return {t.packed ? "net_conv_wino_f16p" : "net_conv_wino_f16", packed};
+  if (t.packed) return {"net_conv_f16p", ConvWeights::F16};
+  if (t.tiled && target.f16_dot2) return {std::format("net_conv_tiled_{}_f16", pairs), ConvWeights::F16Pairs};
+  if (t.tiled) return {"net_conv_tiled_f16"};
+  if (t.depthwise) return {"net_conv_dw_f16"};
+  if (target.f16_dot2 && half_pairs && direct == "net_conv_f16")
+    return {std::format("net_conv_{}_f16", pairs), ConvWeights::F16Pairs};
+  return {std::move(direct)};
+}
+
+// Les poids d'une Conv rangés pour son module.
+std::vector<std::byte> conv_blob(const lower::Tensor& w, ConvWeights order, bool winograd,
+                                 std::uint32_t groups, std::uint32_t lanes) {
+  const BlobType type = order == ConvWeights::F32 ? BlobType::F32 : BlobType::F16;
+  if (winograd) return winograd_weights(w, lanes, type);
+  if (order == ConvWeights::F16Pairs) return conv_weights_pairs(w, groups, lanes);
+  return conv_weights(w, groups, lanes, type);
 }
 
 }  // namespace
@@ -641,7 +661,9 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   }
   auto direct = shader("net_conv", tensors);
   if (!direct) return std::unexpected(direct.error());
-  const std::string name = conv_module(*tuning, target_, std::move(*direct));
+  // Paires lues telles que x les range : x en float16 (type 1), jamais une Conv quantifiée (IN_Q).
+  const ConvModule module = conv_module(*tuning, target_, std::move(*direct), !quantized(n) && x->type == 1);
+  const std::string& name = module.name;
   const std::uint32_t z = depthwise ? x->desc.n : x->desc.n * groups * blocks * split;
   if (yc.h > kMaxGroups || z > kMaxGroups)
     return refuse_node(RefusalCode::ShapeInvalid, n, "trop de groupes");
@@ -654,10 +676,8 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   constants.push_back(std::bit_cast<std::uint32_t>(attrs->in_quant));
   constants.push_back(std::bit_cast<std::uint32_t>(attrs->out_quant));
   // Poids en float16 : fp16 empaqueté et produits par paires (arrondis, exacts pour un modèle float16).
-  const BlobType weight_type = packed || (tiled && target_.f16_dot2) ? BlobType::F16 : BlobType::F32;
   const Binding w{.kind = BindingKind::Blob,
-                  .index = add_blob(winograd ? winograd_weights(*weights, 4 * quads, weight_type)
-                                             : conv_weights(*weights, groups, 4 * quads, weight_type))};
+                  .index = add_blob(conv_blob(*weights, module.weights, winograd, groups, 4 * quads))};
   const Binding b{.kind = BindingKind::Blob,
                   .index = add_blob(channel_floats(constant_input(graph_, n, lower::kConvB), yc.c))};
   // Winograd : une tuile de 2 × 2 pixels par invocation.

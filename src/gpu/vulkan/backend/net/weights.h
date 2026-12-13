@@ -17,6 +17,11 @@ enum class BlobType : std::uint8_t { F32, F16 };
 std::vector<std::byte> conv_weights(const lower::Tensor& w, std::uint32_t groups, std::uint32_t lanes,
                                     BlobType type);
 
+// Le rangement de conv_weights en float16, chaque paire de canaux d'entrée (ci pair, ci + 1) entrelacée : le
+// demi de la sortie l du canal ci + c à la place 2l + c de leurs 2 × lanes demis ; cin / groupes complété à
+// un nombre pair par un canal nul (net_conv.glsl, KIRARI_CONV_DOT2).
+std::vector<std::byte> conv_weights_pairs(const lower::Tensor& w, std::uint32_t groups, std::uint32_t lanes);
+
 // Même rangement depuis les poids ONNX d'une ConvTranspose [cin][cout / groupes][kh][kw].
 std::vector<std::byte> conv_transpose_weights(const lower::Tensor& w, std::uint32_t groups,
                                               std::uint32_t lanes);

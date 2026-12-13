@@ -69,12 +69,39 @@ layout(constant_id = 38) const uint FLUSH = 0;
 const uint VEC_FLUSH = FLUSH == 0u ? 1u : FLUSH / 8u;  // uvec4 lus entre deux vidages
 const uint SCALAR_FLUSH = FLUSH == 0u ? 16u : FLUSH;
 layout(std430, binding = 1) readonly buffer Weights { f16vec4 w[]; } weights;
+const uint CINGW = CING;  // canaux d'entrée d'une prise de poids
+vec4 weight4(uint row, uint ci, uint q) {
+  return vec4(weights.w[row + ci * QUADS + q]);
+}
 #elif defined(KIRARI_CONV_DOT2)
-// Poids en float16 (BlobType::F16), les 4 sorties d'un canal en deux mots : rangés par paires de canaux sans
-// conversion.
+// Poids en float16 rangés par paires de canaux au chargement (conv_weights_pairs), cin d'un groupe complété à
+// un nombre pair par un canal nul : pour ci pair, les uvec2 row + ci × QUADS + 2q et 2q + 1 portent les 4
+// sorties du quad q, le canal pair en moitié basse de chaque mot, l'impair en haute. Réarrangés dans le noyau,
+// des poids uniformes coûtaient autant d'instructions scalaires que de produits ; un dernier canal à part, un
+// branchement et une attente de lecture par quad (ACO, navi21).
 layout(std430, binding = 1) readonly buffer Weights { uvec2 w[]; } weights;
+const uint CINGW = (CING + 1u) & ~1u;
+// Les paires (ci, ci + 1) du quad q, ci pair, lues telles quelles.
+uvec4 weight_pairs(uint row, uint ci, uint q) {
+  const uint i = row + ci * QUADS + 2u * q;
+  return uvec4(weights.w[i], weights.w[i + 1u]);
+}
+// Les 4 sorties du canal ci seul.
+vec4 weight4(uint row, uint ci, uint q) {
+  const uvec4 w = weight_pairs(row, ci & ~1u, q) >> ((ci & 1u) * 16u);
+  return vec4(unpackHalf2x16(w.x).x, unpackHalf2x16(w.y).x, unpackHalf2x16(w.z).x, unpackHalf2x16(w.w).x);
+}
+// a · w (paires float16) ajoutés aux sommes des 4 sorties.
+vec4 dot2_quad(f16vec2 a, uvec4 w, vec4 acc) {
+  return vec4(fdot2_mix(a, unpackFloat2x16(w.x), acc.x), fdot2_mix(a, unpackFloat2x16(w.y), acc.y),
+              fdot2_mix(a, unpackFloat2x16(w.z), acc.z), fdot2_mix(a, unpackFloat2x16(w.w), acc.w));
+}
 #else
 layout(std430, binding = 1) readonly buffer Weights { vec4 w[]; } weights;
+const uint CINGW = CING;
+vec4 weight4(uint row, uint ci, uint q) {
+  return weights.w[row + ci * QUADS + q];
+}
 #endif
 layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
 layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
@@ -222,21 +249,18 @@ void main() {
       }
 #endif
     }
-    const uint row = ((block * KH + ky) * KW + kx) * CING * QUADS;
+    const uint row = ((block * KH + ky) * KW + kx) * CINGW * QUADS;
 #ifdef KIRARI_CONV_DOT2
     // Sortie j : le canal pair en moitié basse, l'impair en haute.
     for (uint i = t; i < (KC / 2u) * QUADS; i += gl_WorkGroupSize.x) {
       const uint ci = c0 + 2u * (i / QUADS);
       const uint q = i % QUADS;
-      const uvec2 w0 = ci < CING ? weights.w[row + ci * QUADS + q] : uvec2(0u);
-      const uvec2 w1 = ci + 1u < CING ? weights.w[row + (ci + 1u) * QUADS + q] : uvec2(0u);
-      tile_b2[i] = uvec4((w0.x & 0xFFFFu) | (w1.x << 16u), (w0.x >> 16u) | (w1.x & 0xFFFF0000u),
-                         (w0.y & 0xFFFFu) | (w1.y << 16u), (w0.y >> 16u) | (w1.y & 0xFFFF0000u));
+      tile_b2[i] = ci < CING ? weight_pairs(row, ci, q) : uvec4(0u);
     }
 #else
     for (uint i = t; i < KC * QUADS; i += gl_WorkGroupSize.x) {
       const uint ci = c0 + i / QUADS;
-      tile_b[i] = ci < CING ? vec4(weights.w[row + ci * QUADS + i % QUADS]) : vec4(0.0);
+      tile_b[i] = ci < CING ? weight4(row, ci, i % QUADS) : vec4(0.0);
     }
 #endif
     barrier();
@@ -247,13 +271,7 @@ void main() {
         [[unroll]] for (uint r = 0u; r < PIX; ++r) {
           const uvec4 w = tile_b2[k2 * QUADS + tq + r * QCOLS];
           const uint o = (g * PIX + r) * 4u;
-          [[unroll]] for (uint p = 0u; p < 4u; ++p) {
-            const f16vec2 x = unpackFloat2x16(a[p]);
-            acc[o + p] = vec4(fdot2_mix(x, unpackFloat2x16(w.x), acc[o + p].x),
-                              fdot2_mix(x, unpackFloat2x16(w.y), acc[o + p].y),
-                              fdot2_mix(x, unpackFloat2x16(w.z), acc[o + p].z),
-                              fdot2_mix(x, unpackFloat2x16(w.w), acc[o + p].w));
-          }
+          [[unroll]] for (uint p = 0u; p < 4u; ++p) acc[o + p] = dot2_quad(unpackFloat2x16(a[p]), w, acc[o + p]);
         }
       }
     }
@@ -367,7 +385,7 @@ void main() {
         any = any || inside[p];
       }
       if (!any) continue;
-      uint row = ((gb * KH + ky) * KW + kx) * CING * QUADS;
+      uint row = ((gb * KH + ky) * KW + kx) * CINGW * QUADS;
 #ifdef KIRARI_NET_F16
       if (VEC) {
         // Huit canaux par uvec4 ; les canaux de bourrage (au-delà de cin) ne sont pas lus.
@@ -405,6 +423,21 @@ void main() {
             }
           }
         }
+#elif defined(KIRARI_CONV_DOT2)
+        // Produits par paires (Target::f16_dot2) : x tel que Nhwc16 le range, une paire de canaux par mot, face aux
+        // poids rangés de même. Jamais sur une Conv quantifiée (IN_Q, lower_conv.cpp).
+        for (uint c8 = c_lo / 8u; c8 < c8_hi; ++c8) {
+          uvec4 packed[PIX];
+          for (uint p = 0u; p < PIX; ++p) packed[p] = inside[p] ? src_v.v[base[p] + c8] : uvec4(0u);
+          for (uint h = 0u; h < 4u; ++h) {
+            uint ci = c8 * 8u + 2u * h;
+            for (uint q = 0u; q < QUADS; ++q) {
+              const uvec4 wp = weight_pairs(row, ci, q);
+              for (uint p = 0u; p < PIX; ++p)
+                acc[p * QUADS + q] = dot2_quad(unpackFloat2x16(packed[p][h]), wp, acc[p * QUADS + q]);
+            }
+          }
+        }
 #else
         for (uint c8 = c_lo / 8u; c8 < c8_hi; ++c8) {
           uvec4 packed[PIX];
@@ -429,7 +462,7 @@ void main() {
           for (uint p = 0u; p < PIX; ++p)
             xv[p] = inside[p] ? quant_in(KIRARI_LOAD(src, TX, t_index(xd, n, ci, uint(iy), uint(ix[p])))) : 0.0;
           for (uint q = 0u; q < QUADS; ++q) {
-            vec4 wv = vec4(weights.w[row + ci * QUADS + q]);
+            vec4 wv = weight4(row, ci, q);
             for (uint p = 0u; p < PIX; ++p) acc[p * QUADS + q] += xv[p] * wv;
           }
         }
@@ -455,15 +488,37 @@ void main() {
         for (uint a = 0u; a < PIX * QUADS; ++a) acc[a] += clamp(vec4(part[a]), vec4(-60000.0), vec4(60000.0));
       }
 #else
+#ifdef KIRARI_CONV_DOT2
+      // Hors du chemin VEC (x en Nchw, groupes) : les deux canaux d'une paire lus chacun dans son plan, face aux
+      // poids rangés de même ; c_lo est pair (multiple de 8), un dernier canal seul (cin impair) a pour voisin 0.
+      // Une seule boucle : suivie d'une queue canal par canal, lavapipe (LLVM 20) plantait à l'exécution.
+      for (uint ci = c_lo; ci < c_hi; ci += 2u) {
+        const bool pair = ci + 1u < c_hi;
+        uint xv[PIX];
+        for (uint p = 0u; p < PIX; ++p) {
+          const float a = inside[p] ? KIRARI_LOAD(src, TX, t_index(xd, n, g * CING + ci, uint(iy), uint(ix[p]))) : 0.0;
+          const float b = inside[p] && pair
+                              ? KIRARI_LOAD(src, TX, t_index(xd, n, g * CING + ci + 1u, uint(iy), uint(ix[p])))
+                              : 0.0;
+          xv[p] = packHalf2x16(vec2(a, b));  // exact : x en float16 (lower_conv.cpp)
+        }
+        for (uint q = 0u; q < QUADS; ++q) {
+          const uvec4 wp = weight_pairs(row, ci, q);
+          for (uint p = 0u; p < PIX; ++p)
+            acc[p * QUADS + q] = dot2_quad(unpackFloat2x16(xv[p]), wp, acc[p * QUADS + q]);
+        }
+      }
+#else
       for (uint ci = c_lo; ci < c_hi; ++ci) {
         float xv[PIX];
         for (uint p = 0u; p < PIX; ++p)
           xv[p] = inside[p] ? quant_in(KIRARI_LOAD(src, TX, t_index(xd, n, g * CING + ci, uint(iy), uint(ix[p])))) : 0.0;
         for (uint q = 0u; q < QUADS; ++q) {
-          vec4 wv = weights.w[row + ci * QUADS + q];
+          vec4 wv = weight4(row, ci, q);
           for (uint p = 0u; p < PIX; ++p) acc[p * QUADS + q] += xv[p] * wv;
         }
       }
+#endif
 #endif
     }
   }

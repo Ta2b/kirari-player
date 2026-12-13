@@ -189,6 +189,46 @@ TEST_CASE("Réseau : Conv en float16, variantes fp16, Winograd et matrices coop�
   }
 }
 
+// Produits float16 par paires (Target::f16_dot2) en GLSL ordinaire, partout où le fp16 existe : le direct et
+// les tuiles redonnent l'interpréteur, canaux impairs, découpe de K, queue scalaire (cin non multiple de 8),
+// x en Nchw et groupes (paires lues plan par plan) compris.
+TEST_CASE("Réseau : Conv en float16 en produits float16 par paires, toutes variantes",
+          "[vk_backend][net][conv]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  rig.target.f16_dot2 = true;
+  rig.target.f16_dot2_glsl = true;
+  std::size_t direct = 0;
+  for (const auto& [cin, mid] : {std::pair<std::int64_t, std::int64_t>{5, 16}, {12, 48}, {16, 20}, {7, 13}}) {
+    INFO("cin " << cin << ", mid " << mid);
+    const kirari::lower::Graph graph = build(chain_model(true, cin, mid));
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {"x", test_values(kirari::lower::DataType::F16, {1, cin, 13, 17}, 33)}};
+    const auto choices = require_value(vk::net::default_choices(graph, rig.target));
+    for (const vk::net::Dispatch& d : require_value(vk::net::lower(graph, choices, rig.target)).dispatches)
+      direct += d.shader == "net_conv_dot2g_f16" ? 1U : 0U;
+    check_all_variants(rig, graph, inputs, kFp16);
+  }
+  CHECK(direct > 0);
+  const std::vector<ConvCase> cases{
+      {.cin = 48, .cout = 16, .h = 6, .w = 10, .attrs = {attr_ints("pads", {1, 1, 1, 1})}},
+      {.n = 2,
+       .cin = 6,
+       .cout = 8,
+       .h = 12,
+       .w = 10,
+       .attrs = {attr_ints("strides", {2, 1}), attr_ints("dilations", {2, 2}),
+                 attr_ints("pads", {2, 1, 1, 0})},
+       .group = 2},
+      {.cin = 9, .cout = 12, .kernel = {1, 1}, .bias = false}};
+  for (const ConvCase& c : cases) {
+    INFO("cin " << c.cin << ", groupes " << c.group);
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {"x", test_values(kirari::lower::DataType::F16, {c.n, c.cin, c.h, c.w}, 92)}};
+    check_all_variants(rig, build(conv_model(c, true)), inputs, kFp16);
+  }
+}
+
 TEST_CASE("Réseau : ConvTranspose", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   struct Case {

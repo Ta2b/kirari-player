@@ -176,10 +176,15 @@ BenchFlush f16p_flush_from_bench() {
   return {.refused = text};
 }
 
-// L'essai des produits float16 par paires (KIRARI_AB_VK_F16_DOT2=1, registre des essais) : rien sans elle.
-bool f16_dot2_from_bench() {
+// Les produits float16 par paires selon KIRARI_AB_VK_F16_DOT2 (registre des essais) : « 0 » les éteint (le
+// chemin d'avant, pour un ABBA), « 1 » les force ; absente ou autre valeur, le défaut.
+std::optional<bool> f16_dot2_from_bench() {
   const char* value = std::getenv("KIRARI_AB_VK_F16_DOT2");  // env: banc
-  return value != nullptr && std::string_view(value) == "1";
+  if (value == nullptr) return std::nullopt;
+  const std::string_view text(value);
+  if (text == "0") return false;
+  if (text == "1") return true;
+  return std::nullopt;
 }
 
 }  // namespace
@@ -341,8 +346,8 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
 
 // Les essais de l'outil : sans matrices coopératives (--vk-no-matrix), tuiles 8 × 16 × 16 (--vk-coopmat-m8),
 // autotuner entier (--vk-autotune), SPAN INT8 en dot4 (--vk-int8-dot4), poids en colonnes
-// (--vk-weights-columns) ; le vidage du fp16 empaqueté et les produits float16 par paires, par leurs
-// variables de banc (KIRARI_AB_VK_F16P_FLUSH, KIRARI_AB_VK_F16_DOT2).
+// (--vk-weights-columns) ; le vidage du fp16 empaqueté par sa variable de banc (KIRARI_AB_VK_F16P_FLUSH) ;
+// les produits float16 par paires, par défaut sous RADV, éteints ou forcés par KIRARI_AB_VK_F16_DOT2.
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
   if ((trials & kTrialVkCoopmatM8) == 0 && drop_matrix_m8(profile_))
@@ -363,7 +368,7 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
     log(BackendLogLevel::Warn,
         std::format("KIRARI_AB_VK_F16P_FLUSH={} écartée : 16, 32 ou 64", flush.refused));
   }
-  if (f16_dot2_from_bench()) take_f16_dot2();
+  take_f16_dot2(f16_dot2_from_bench());
   int8_dot4_ = (trials & kTrialVkInt8Dot4) != 0;
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;
@@ -383,24 +388,32 @@ void VulkanBackend::take_lowering_recipes() {
     set_lowering_trial(profile_, &net::Target::wino_cn, "wino-cn-hors64");
 }
 
-// Les tuiles en produits float16 par paires (Target::f16_dot2), avec le calcul en float16 : par
-// VK_VALVE_shader_mixed_float_dot_product là où l'appareil l'a activée (RADV), en GLSL ordinaire sous un
-// pilote AMD qui ne l'a pas (son compilateur fond le motif). Clés à part (artefacts et cache de l'autotuner),
-// mêmes tables : la variante garde les réglages des tuiles.
-void VulkanBackend::take_f16_dot2() {
+// Les Conv en produits float16 par paires (Target::f16_dot2 : tuiles et direct), avec le calcul en float16.
+// Par défaut là où l'appareil a activé VK_VALVE_shader_mixed_float_dot_product (RADV, RDNA 2 et suivantes :
+// ABBA sur RX 6500, DistilDRBA −13 % seul, −22 % derrière TemporalFix). En GLSL ordinaire sous un pilote AMD
+// qui ne l'a pas, seulement forcé (KIRARI_AB_VK_F16_DOT2=1) : son compilateur fond le motif sur RDNA 3
+// (amdllpc), jamais mesuré sur une carte. Clés à part (artefacts et cache de l'autotuner), mêmes tables : la
+// variante garde les réglages des tuiles.
+void VulkanBackend::take_f16_dot2(std::optional<bool> bench) {
+  if (bench == false) {
+    log(BackendLogLevel::Info, "KIRARI_AB_VK_F16_DOT2=0 : produits float16 par paires éteints");
+    return;
+  }
   const bool extension = context_->caps().enabled.mixed_float_dot;
-  if (!profile_.target.f16_math || (!extension && profile_.driver != DriverKind::AmdProprietary)) {
-    log(BackendLogLevel::Warn,
-        "KIRARI_AB_VK_F16_DOT2 : sans effet, ni VK_VALVE_shader_mixed_float_dot_product ni "
-        "pilote AMD, ou fp16 absent");
+  const bool glsl = bench == true && !extension && profile_.driver == DriverKind::AmdProprietary;
+  if (!profile_.target.f16_math || (!extension && !glsl)) {
+    if (bench == true)
+      log(BackendLogLevel::Warn,
+          "KIRARI_AB_VK_F16_DOT2=1 : sans effet, ni VK_VALVE_shader_mixed_float_dot_product ni "
+          "pilote AMD, ou fp16 absent");
     return;
   }
   set_lowering_trial(profile_, &net::Target::f16_dot2, "dot2-f16");
-  if (!extension) set_lowering_trial(profile_, &net::Target::f16_dot2_glsl, "glsl");
-  log(BackendLogLevel::Info, extension
-                                 ? "KIRARI_AB_VK_F16_DOT2 : tuiles en produits float16 par paires (VALVE)"
-                                 : "KIRARI_AB_VK_F16_DOT2 : tuiles en produits float16 par paires (GLSL, "
-                                   "fusion laissée au compilateur AMD)");
+  if (glsl) set_lowering_trial(profile_, &net::Target::f16_dot2_glsl, "glsl");
+  log(BackendLogLevel::Info,
+      glsl ? "Conv en produits float16 par paires en GLSL, fusion laissée au compilateur "
+             "AMD (KIRARI_AB_VK_F16_DOT2=1)"
+           : "Conv en produits float16 par paires (VK_VALVE_shader_mixed_float_dot_product)");
 }
 
 // La table de la famille au journal. Rien ne se mesure sans --vk-autotune, table ou non : une famille sans
