@@ -113,6 +113,9 @@ DeviceProfile profile_device(const VkContext& context) {
       .matrix_m8 = m8,
       .int_dot4 = f.integer_dot_product && f.storage_buffer_16bit && caps.int_dot4_accelerated,
       .matrix_f16_sums_wide = offered && profile.family == GpuFamily::AmdRdna3,
+      .direct_two_pixels = profile.family == GpuFamily::IntelXeLp ||
+                           profile.family == GpuFamily::IntelXeLpg ||
+                           profile.family == GpuFamily::IntelAlchemist,
       .subgroup_size = caps.subgroup_size,
       // Taille exigée seulement avec des sous-groupes pleins garantis.
       .subgroup_min = sized ? caps.min_subgroup_size : 0,

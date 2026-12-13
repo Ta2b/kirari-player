@@ -99,6 +99,11 @@ struct Target {
   // par tuile, contre 4 sur RDNA 4) : les réglages cN_wino à plus de deux tuiles de sortie par sous-groupe y
   // déversent leurs registres (net/conv_cn_wino.h).
   bool matrix_f16_sums_wide = false;
+  // Intel Gen12 (Xe-LP, Xe-LPG, Alchemist) : 128 registres de 32 octets par fil, en SIMD8 au mieux pour ces
+  // noyaux. Le direct en sommes float à quatre pixels par invocation (tune/deduced.h) y déborde sur presque
+  // chaque couche (72 à 121 registres, brw de Mesa 26.3.1, drm-shim, [.isa_audit_candidats]) ; à deux pixels,
+  // jamais. Xe2 ne déborde pas.
+  bool direct_two_pixels = false;
   // Essai KIRARI_AB_VK_F16P_FLUSH : canaux d'entrée sommés en float16 avant chaque vidage vers le float dans
   // le noyau direct en fp16 empaqueté (net_conv.glsl, FLUSH) ; 0 : le vidage d'avant (8 canaux par uvec4 lu,
   // 16 sinon).

@@ -147,8 +147,11 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
     // 374), sinon le direct à quatre quads, 64 invocations (5 463 contre 5 076 µs à Winograd, 1 063 contre
     // 1 368, 336 contre 941).
     if (const KernelChoice* c = find(candidates, "direct", std::array<std::uint32_t, 2>{8, 64})) return *c;
+    // Deux pixels sur Intel Gen12, où quatre débordent (Target::direct_two_pixels ; compilé, non mesuré).
     if (channels > 0 && quads != 0) {
-      if (const KernelChoice* c = find(candidates, "direct", std::array<std::uint32_t, 3>{quads, 64, 4}))
+      const std::uint32_t per_invocation = target.direct_two_pixels ? 2 : 4;
+      if (const KernelChoice* c =
+              find(candidates, "direct", std::array<std::uint32_t, 3>{quads, 64, per_invocation}))
         return *c;
     }
     if (const KernelChoice* c = find(candidates, "direct", std::array<std::uint32_t, 2>{4, 64})) return *c;

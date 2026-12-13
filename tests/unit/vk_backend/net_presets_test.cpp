@@ -371,6 +371,15 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   matrices.matrix_first = true;
   const std::array with_matrix{matrix, direct, packed_two};
   CHECK(net::deduced_choice(matrices, with_matrix) == matrix);
+  // Sommes en float sur une grande grille : le direct à quatre pixels, à deux sur Intel Gen12
+  // (Target::direct_two_pixels), où quatre débordent.
+  const KernelChoice direct_two{.variant = "direct", .tuning = {2, 64, 2}};
+  const KernelChoice direct_four{.variant = "direct", .tuning = {2, 64, 4}};
+  const std::array float_pixels{direct, direct_two, direct_four};
+  CHECK(net::deduced_choice(plain, float_pixels, 540 * 960, 16) == direct_four);
+  net::Target gen12 = plain;
+  gen12.direct_two_pixels = true;
+  CHECK(net::deduced_choice(gen12, float_pixels, 540 * 960, 16) == direct_two);
   // Grande grille à matrices : les tuiles à halo en sommes float16, sauf sur RDNA 3
   // (Target::matrix_f16_sums_wide), où ACO déverse leurs registres : la même tuile en sommes float.
   const KernelChoice halo16{.variant = "coopmat_acc16", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}};
