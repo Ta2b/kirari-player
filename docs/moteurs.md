@@ -104,8 +104,10 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
 - **Conv par tuiles** (par défaut sans matrices depuis le 13 décembre 2026) : le choix déduit prend la
   variante `tiled` (`net_conv.glsl`, `KIRARI_CONV_TILED`, sommes en float) dès 32 canaux d'entrée : un groupe
   de travail calcule 32 à 128 pixels de sortie à la suite pour 16 à 64 canaux, K avancé par paquets de 16
-  canaux d'un tap en mémoire partagée. Petites grilles (64 canaux au moins) : quatre quads et huit tranches de
-  K jusqu'à 32 × 32, huit quads sur 128 invocations jusqu'à 240 × 136 ; au-delà, deux quads par invocation,
+  canaux d'un tap en mémoire partagée. Petites grilles : quatre quads et huit tranches de K jusqu'à 32 × 32
+  (64 canaux au moins), huit quads sur 128 invocations jusqu'à 240 × 136 (dès 32 canaux depuis le 13 décembre
+  2026 : les autotunes de la RX 6500 et de la RTX 4070 Ti y prenaient déjà les tuiles, 48 → 96 en 120 × 68 et
+  32 → 64 en 240 × 136 ; parties fixes des têtes de DistilDRBA comprises, déduit) ; au-delà, deux quads par invocation,
   seize quads pour 48 canaux de sortie au moins, huit sinon. RTX 4070 Ti en `--vk-no-matrix` (deux passes) :
   DistilDRBA v2 lite en 1080p, porte stricte, 6,70 → 3,50 et 3,81 ms par passe (corps de bloc 107 → 40, 145 →
   62, 215 → 92 µs) ; chaîne TemporalFix + AnimeJaNai + RIFE 4.25 en lecture, cache neuf : SPAN 110,8 et 110,6
