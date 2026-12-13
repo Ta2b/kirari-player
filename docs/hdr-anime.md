@@ -48,9 +48,9 @@ la source brute :
   warp final refait hors du réseau) pour que le warp lise ces copies. L'interpolateur warpe ensuite les images PQ
   BT.2020 déjà gradées (3 canaux RVB, sans transporter de 4e canal de masque dans le ring, tout en préservant la
   crête des étincelles fines en mouvement).
-- **Lecture sans « grade avant le warp »** (GMFSS, Smooth, RIFE en variante image — la seule qualifiée sous Vulkan
-  —, warp avant SPAN, sans interpolation, Anime4K ou grain AV1 actif) **et export** (`Grade::Target::Yuv`, passe
-  `PREOUTPUT` avant encodage YCbCr) : le grade et le détecteur tournent sur chaque image présentée ou exportée,
+- **Lecture sans « grade avant le warp »** (GMFSS, Smooth, RIFE en variante image — `--rife-image`, ou sous Vulkan
+  sans le fusionné —, warp avant SPAN, sans interpolation, Anime4K ou grain AV1 actif) **et export**
+  (`Grade::Target::Yuv`, passe `PREOUTPUT` avant encodage YCbCr) : le grade et le détecteur tournent sur chaque image présentée ou exportée,
   après l'interpolation. Sans interpolation, une image représentée à l'écran reprend sa composition gardée.
 
 Warper séparément le masque comme 4e canal ajouterait +33 % de bande passante sur les tenseurs et risquerait un

@@ -51,9 +51,10 @@ namespace kirari::app::play {
 // suivie (kCudaCalibrationVersion).
 // 6 : SPAN FP16 pour tous les préréglages ; les temps des variantes quantifiées ne bornent pas l'Auto.
 // 7 : RIFE Vulkan entier calculé en float, sans découpage ni warp mouvement.
+// 8 : RIFE Vulkan fusionné en mouvement (warp hors du réseau, grade une fois par source) ; le débit change.
 // CUDA 7 : le backend NVIDIA ne passe plus par TensorRT (ADR 0018) ; une mesure de la version 6 décrit une
 // chaîne qui n'existe plus (Q12).
-inline constexpr int kCalibrationVersion = 7;
+inline constexpr int kCalibrationVersion = 8;
 inline constexpr int kCudaCalibrationVersion = 7;
 // Un essai avec RIFE tient si les images neuves obtenues, créditées des instants laissés sans image à dessein
 // (coupes et dessins tenus de la séquence), font au moins cette part de la cadence doublée. En dessous, le
