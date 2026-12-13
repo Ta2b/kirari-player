@@ -36,11 +36,11 @@
 | GPU | Backend | Status |
 |---|---|---|
 | **NVIDIA RTX** (Turing / Ampere / Ada / Blackwell) | **CUDA** (native kernels, bundled) | Primarily developed & benchmarked on RTX 4070 Ti (Linux). At startup, a kernel verdict checks SPAN output against Vulkan reference and automatically falls back to Vulkan if anything disagrees. |
-| **AMD, Intel, NVIDIA GTX** | **Vulkan** (compute shaders, bundled) | Ships with full upscaling, interpolation, and TemporalFix support — **not yet benchmarked on real AMD or Intel hardware**. Anime4K shaders serve as the lightweight path for smaller/integrated GPUs. |
+| **AMD, Intel, NVIDIA GTX** | **Vulkan** (compute shaders, bundled) | Ships with full upscaling, interpolation, and TemporalFix support. **Tested on an AMD Radeon RX 6500** (RDNA 2, Linux, Mesa RADV, no matrix cores): DistilDRBA v2 lite ×2 keeps up in real time at 1080p (about 14 ms per frame) and RIFE 4.25 fits with little margin (about 29 ms); AnimeJaNai (SPAN) upscaling is far too heavy for real-time playback on such a card (about 120 ms per frame at 720p) but works for export. Not yet benchmarked on Intel, AMD RDNA 3/4, or under Windows. Anime4K shaders serve as the lightweight path for smaller/integrated GPUs. |
 
 > [!IMPORTANT]
 > **Looking for AMD, Intel, Windows, and RTX 20/30/50 testers & benchmarks!**
-> Most measurements so far come from a single Linux RTX 4070 Ti machine. If you test Kirari on **AMD Radeon (RDNA 2/3/4)**, **Intel Arc / iGPU**, **Windows**, or **RTX 20/30/50**, please share your results using the [GPU Benchmark / Vulkan Autotune issue template](.github/ISSUE_TEMPLATE/benchmark.yml)!
+> Most measurements so far come from two Linux machines: an RTX 4070 Ti and an AMD Radeon RX 6500. If you test Kirari on **AMD Radeon (RDNA 2/3/4)**, **Intel Arc / iGPU**, **Windows**, or **RTX 20/30/50**, please share your results using the [GPU Benchmark / Vulkan Autotune issue template](.github/ISSUE_TEMPLATE/benchmark.yml)!
 > Running `kirari --vk-autotune --stats=stats.csv your_episode.mkv` helps us build accurate per-architecture Vulkan preset tables for everyone.
 
 ## Installation
@@ -53,7 +53,6 @@ Download the latest build from the [Releases](https://github.com/Ta2b/kirari-pla
 | **Linux (x64)** | `kirari-linux-x86_64.AppImage` or `kirari-linux-x64.tar.gz` |
 
 - **GPU drivers:** update your graphics driver before first launch. Native CUDA kernels (NVIDIA RTX) require **NVIDIA driver 580.65+ on Linux** or **580.88+ on Windows** (CUDA 13 minimum); older drivers automatically fall back to Vulkan.
-- **Migrating from `ajp`:** Kirari Player was previously named `ajp` (up to v0.11) and migrates your settings automatically.
 - **macOS:** currently unmaintained and no longer published.
 
 On first launch, a short setup wizard asks for your preferred languages and quality preferences, and can calibrate the pipeline for your machine. During playback, press **`p`** for settings, **`Tab`** for live stats, or run `kirari --help` for CLI options.
