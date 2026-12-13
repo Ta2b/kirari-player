@@ -166,6 +166,21 @@ void set_lowering_trial(DeviceProfile& profile, bool net::Target::* flag, std::s
   profile.key += tail;
 }
 
+void take_lowering_recipes(DeviceProfile& profile) {
+  if (!profile.target.matrix_units) return;
+  set_lowering_trial(profile, &net::Target::store16, "ecritures-16o");
+  set_lowering_trial(profile, &net::Target::tile_weights, "poids-tuiles");
+  if (cn_wino_first_suited(profile.family))
+    set_lowering_trial(profile, &net::Target::wino_cn, "wino-cn-hors64");
+}
+
+bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl) {
+  if (!profile.target.f16_math || (!extension && !glsl)) return false;
+  set_lowering_trial(profile, &net::Target::f16_dot2, "dot2-f16");
+  if (glsl) set_lowering_trial(profile, &net::Target::f16_dot2_glsl, "glsl");
+  return true;
+}
+
 void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels) {
   profile.target.f16p_flush = channels;
   const std::string suffix = std::format(":vidage-f16p-{}", channels);

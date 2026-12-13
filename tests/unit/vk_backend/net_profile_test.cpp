@@ -19,6 +19,7 @@
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/engine.h"
 #include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/tune/autotune.h"
 #include "gpu/vulkan/backend/tune/profile.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "lower/graph.h"
@@ -254,27 +255,42 @@ TEST_CASE("Profil des dispatchs : RIFE v4.25 en 1x11x768x1280", "[.rife_profil]"
             << net::format_profile(report) << '\n';
 }
 
-// ArtCNN C4F16 (ArtCNN Light) en 540 × 960 sur une cible sans matrices coopératives, choix par défaut : la
-// disposition de chaque tenseur (« * » : Nhwc16) et le temps de chaque nœud. Sur demande seulement :
-// « kirari_vk_backend_tests "[.artcnn_profil]" ».
-TEST_CASE("Profil des dispatchs : ArtCNN C4F16 en 1x3x540x960 sans matrices", "[.artcnn_profil]") {
+namespace {
+
+// Le réseau d'un modèle tel que le lecteur le prépare et le choisit (recettes par défaut de l'appareil,
+// tables pré-réglées de la carte, sinon choix déduit, sans rien mesurer), hors du lecteur : la disposition de
+// chaque tenseur (« * » : Nhwc16), le noyau et le temps de chaque nœud, médianes de kTimedRuns exécutions
+// enchaînées.
+void profile_model(const std::filesystem::path& onnx, const std::string& model_id,
+                   const kirari::lower::Dims& shape, bool matrices) {
+  if (!std::filesystem::exists(onnx)) SKIP("modèle absent : " << onnx);
   NetRig rig = make_net_rig();
   require_f16(rig);
-  // La cible du lecteur (device/profile.h), sans ses matrices.
-  rig.target = profile_device(*rig.context).target;
-  rig.target.matrix_units = false;
-  rig.target.matrix_first = false;
-  const std::filesystem::path onnx =
-      std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / "2x_ArtCNN_C4F16_rgb_fp16.onnx";
-  const net::BuildRequest request{.onnx = onnx,
-                                  .model_id = "2x_ArtCNN_C4F16_rgb_fp16",
-                                  .model_sha256 = "",
-                                  .input_shape = {1, 3, 540, 960},
-                                  .fp16 = true};
+  DeviceProfile profile = profile_device(*rig.context);
+  if (!matrices) {
+    profile.target.matrix_units = false;
+    profile.target.matrix_first = false;
+  }
+  // Ce que le lecteur pose par défaut (VulkanBackend::take_trials) : sans les recettes, NVIDIA perd cN_wino
+  // devant le choix déduit (SPAN b5f48 en 1080p, 3 × 3 de 48 canaux en coopmat_tb_acc16) et RADV ses
+  // produits float16 par paires ; le banc mesurait alors d'autres choix que la lecture.
+  take_lowering_recipes(profile);
+  (void)take_f16_dot2(profile, rig.context->caps().enabled.mixed_float_dot);
+  rig.target = profile.target;
+  const net::BuildRequest request{
+      .onnx = onnx, .model_id = model_id, .model_sha256 = "", .input_shape = shape, .fp16 = true};
   kirari::lower::Graph graph = require_value(net::prepare_graph(request, rig.target));
-  const std::vector<net::KernelChoice> choices = require_value(net::default_choices(graph, rig.target));
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                       {.mode = net::TuneMode::Tables});
+  std::vector<net::KernelChoice> choices;
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+    const auto options = require_value(net::candidates(graph, k, rig.target));
+    choices.push_back(options.size() > 1 ? require_value(tuner.choose(graph, k, options, model_id))
+                                         : options[0]);
+  }
   net::Program program = require_value(net::lower(graph, choices, rig.target));
-  std::cout << std::format("\n== ArtCNN C4F16, {} : {} nœuds, {} dispatchs ==\n",
+  std::cout << std::format("\n== {} {}, {}, {} : {} nœuds, {} dispatchs ==\n", model_id,
+                           kirari::lower::format_dims(shape), matrices ? "avec matrices" : "sans matrices",
                            rig.context->caps().device_name, graph.nodes.size(), program.dispatches.size());
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     const kirari::lower::Node& node = graph.nodes[k];
@@ -287,7 +303,7 @@ TEST_CASE("Profil des dispatchs : ArtCNN C4F16 en 1x3x540x960 sans matrices", "[
                           tensor.layout == kirari::lower::Layout::Nchw ? "" : "*");
     }
     const kirari::lower::Tensor& y = graph.tensors[node.outputs[0]];
-    std::cout << std::format("{:>3} {:<10} {}-> {}{}  {}\n", k, kirari::lower::name(node.op), line,
+    std::cout << std::format("{:>3} {:<12} {}-> {}{}  {}\n", k, kirari::lower::name(node.op), line,
                              kirari::lower::format_dims(y.dims),
                              y.layout == kirari::lower::Layout::Nchw ? "" : "*", choices[k].variant);
   }
@@ -301,8 +317,10 @@ TEST_CASE("Profil des dispatchs : ArtCNN C4F16 en 1x3x540x960 sans matrices", "[
   const BufferView in_view = input.view();
   const BufferView out_view = output.view();
   Recording* recording = require_value(engine->recording({&in_view, 1}, {&out_view, 1}));
+  // Trois soumissions enchaînées, la dernière lue : la carte ne redescend pas en fréquence entre deux
+  // mesures, comme en lecture chargée ou sous le graphe CUDA du banc natif.
   const auto run = [&] {
-    require_ok(rig.context->submit(*recording));
+    for (int k = 0; k < 3; ++k) require_ok(rig.context->submit(*recording));
     require_ok(rig.context->wait_on_host(recording->last_run()));
     require_ok(engine->collect_profile(*recording));
   };
@@ -311,6 +329,22 @@ TEST_CASE("Profil des dispatchs : ArtCNN C4F16 en 1x3x540x960 sans matrices", "[
   for (std::uint32_t k = 0; k < kTimedRuns; ++k) run();
   REQUIRE(engine->profile_report().runs == kTimedRuns);
   std::cout << net::format_node_profile(engine->node_profile()) << '\n';
+}
+
+}  // namespace
+
+// ArtCNN C4F16 (ArtCNN Light) en 540 × 960 sur une cible sans matrices coopératives. Sur demande seulement :
+// « kirari_vk_backend_tests "[.artcnn_profil]" ».
+TEST_CASE("Profil des dispatchs : ArtCNN C4F16 en 1x3x540x960 sans matrices", "[.artcnn_profil]") {
+  profile_model(std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / "2x_ArtCNN_C4F16_rgb_fp16.onnx",
+                "2x_ArtCNN_C4F16_rgb_fp16", {1, 3, 540, 960}, false);
+}
+
+// SPAN b5f48 d'AnimeJaNai en 1080p, avec matrices coopératives (cible : son temps CUDA natif,
+// docs/moteurs.md). Sur demande seulement : « kirari_vk_backend_tests "[.span_profil]" ».
+TEST_CASE("Profil des dispatchs : SPAN b5f48 en 1x3x1080x1920 avec matrices", "[.span_profil]") {
+  profile_model(KIRARI_SPAN_MODEL, "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16",
+                {1, 3, 1080, 1920}, true);
 }
 
 TEST_CASE("Moteur de réseau : les poids d'origine ne restent pas deux fois en mémoire hôte",
