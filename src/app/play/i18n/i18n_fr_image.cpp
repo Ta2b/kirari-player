@@ -37,11 +37,12 @@ constexpr std::array kImageTabs{
     Entry{"Steady", "Stable"},
     Entry{"Highest rate", "Maximale"},
     Entry{
-        "Each frame stays on screen for the same number of refreshes: a lower but even rate. Recommended.",
-        "Chaque image reste à l'écran le même nombre de rafraîchissements : un débit plus bas mais régulier. "
-        "Recommandé."},
-    Entry{"As many frames as possible, at uneven intervals, which can look like stutter.",
-          "Le plus d'images possible, à intervalles irréguliers, ce qui peut ressembler à des saccades."},
+        "Each frame stays on screen for the same number of refreshes: a lower but even rate, for when the "
+        "card is far below the display's rate.",
+        "Chaque image reste à l'écran le même nombre de rafraîchissements : un débit plus bas mais régulier, "
+        "pour une carte loin de la fréquence de l'écran."},
+    Entry{"As many frames as the card can render, at slightly uneven intervals. Recommended.",
+          "Autant d'images que la carte peut en rendre, à intervalles un peu irréguliers. Recommandé."},
     Entry{"What to show when the card can't render every refresh. No effect with VRR.",
           "Ce qu'on montre quand la carte ne rend pas chaque rafraîchissement. Sans effet avec le VRR."},
     Entry{"If the card can't keep up for about 10 s, interpolation stops for this video and upscaling "
