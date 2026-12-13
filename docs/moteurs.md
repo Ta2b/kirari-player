@@ -223,6 +223,13 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   gagnent. Hors de spirv-opt et spirv-val, que
   les SPIRV-Tools 2025.1 refusent (`KIRARI_SPIRV_UNCHECKED`) ; parité exécutée seulement là où l'extension
   existe (`[tiled]`, sautée sous lavapipe). À juger par ABBA de DistilDRBA et TemporalFix 1080p sur la RX 6500.
+  Sous un pilote AMD autre que RADV (Adrenalin, qui n'expose pas l'extension : sous Windows, gpuinfo ne la montre
+  que sur RADV), le même essai prend `net_conv_tiled_dot2g_f16`, la même variante en GLSL ordinaire
+  (`fma(float(a.x), float(b.x), fma(float(a.y), float(b.y), s))`) : le compilateur d'AMD (amdllpc de Radeon GPU
+  Analyzer 2.15, gfx1102 et gfx1152) la fond en `v_dot2acc_f32_f16`, ACO non (544 `v_fma_mix_f32` comme avant,
+  48 `ds_read_b64` au lieu de 64). amdllpc 2.15 refuse les cibles RDNA 1 et 2 : ce que fait leur pilote Windows
+  reste à voir. Ce module tourne partout où le fp16 existe : sa parité, celle du rangement par paires commun aux
+  deux, s'exécute sous lavapipe. À mesurer sous Windows sur une Radeon 860M avec `--vk-no-matrix`.
 - **`KIRARI_AB_VK_PIPELINE_STATS=1`** (outil de diagnostic, 12 décembre 2026) : chaque pipeline Vulkan écrit au
   journal les statistiques de son compilateur (`VK_KHR_pipeline_executable_properties` : registres, mémoire
   locale, partagée), avec ses constantes de spécialisation. Il a montré que le direct à deux pixels rangeait ses

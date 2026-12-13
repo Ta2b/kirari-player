@@ -110,8 +110,11 @@ struct Target {
   std::uint32_t f16p_flush = 0;
   // Essai KIRARI_AB_VK_F16_DOT2 : la variante par tuiles en produits float16 par paires à somme float
   // (net_conv_tiled_dot2_f16, VK_VALVE_shader_mixed_float_dot_product), mêmes réglages, poids en float16
-  // (BlobType::F16, comme le fp16 empaqueté).
+  // (BlobType::F16, comme le fp16 empaqueté). f16_dot2_glsl : la même variante écrite en GLSL ordinaire
+  // (net_conv_tiled_dot2g_f16), sans l'extension, que le compilateur d'AMD fond lui-même (pilotes AMD autres
+  // que RADV).
   bool f16_dot2 = false;
+  bool f16_dot2_glsl = false;
   std::uint32_t subgroup_size = 0;
   // Tailles de sous-groupe qu'un dispatch peut exiger ; 0 : aucune (le pilote choisit).
   std::uint32_t subgroup_min = 0;
