@@ -119,7 +119,12 @@ std::vector<net::KernelChoice> checked_choices(const lw::Graph& graph, const net
     const lw::Dims& o = graph.tensors[graph.nodes[k].outputs[0]].dims;
     const std::uint64_t pixels =
         o.size() == 4 ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, o[0] * o[2] * o[3])) : 0;
-    const auto outputs = o.size() == 4 ? static_cast<std::uint32_t>(std::max<std::int64_t>(0, o[1])) : 0U;
+    // Comme Autotuner::default_choice : les sorties d'une Conv avant un DepthToSpace fondu.
+    const lw::Node& n = graph.nodes[k];
+    const lw::Dims* w =
+        n.op == lw::OpKind::Conv && n.inputs.size() > 1 ? &graph.tensors[n.inputs[1]].dims : nullptr;
+    const std::int64_t out_channels = w != nullptr && w->size() == 4 ? (*w)[0] : o.size() == 4 ? o[1] : 0;
+    const auto outputs = static_cast<std::uint32_t>(std::max<std::int64_t>(0, out_channels));
     const auto [channels, pointwise] = input_channels(graph, k);
     const net::KernelChoice& deduced =
         net::deduced_choice(target, cands, pixels, channels, outputs, pointwise);
