@@ -64,6 +64,16 @@ TEST_CASE("import : chaque opérateur du jeu de l'IR est reconnu", "[lower][impo
   CHECK_FALSE(op_from_onnx("Einsum"));
 }
 
+TEST_CASE("import : un nœud LumaChroma d'un fichier, sans les attributs de la passe, est refusé",
+          "[lower][import]") {
+  ModelBuilder m;
+  m.input("rgb", {1, 3, 2, 2})
+      .input("luma", {1, 1, 4, 4})
+      .node("LumaChroma", {"rgb", "luma"}, {"y"})
+      .output("y");
+  CHECK(refusal(m).code == RefusalCode::GraphInvalid);
+}
+
 TEST_CASE("import : opsets hors de la plage connue refusés", "[lower][import]") {
   for (const std::int64_t opset : {kMinOpset - 1, kMaxOpset + 1}) {
     ModelBuilder m(opset);

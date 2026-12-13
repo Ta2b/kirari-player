@@ -117,9 +117,12 @@ enum class OpKind : std::uint8_t {
   Softmax,
   LayerNormalization,
   InstanceNormalization,
+  // Fin des modèles de luma enveloppés en RGB (tools/upscale/wrap_luma_rgb.py, ArtCNN), fondue par
+  // fuse_luma_chroma, seule à poser ses LumaChromaAttrs : un nœud de ce nom lu dans un fichier est refusé.
+  LumaChroma,
 };
 // La dernière valeur de OpKind : la borne des artefacts relus (gpu/vulkan/backend/net/artifact.cpp).
-inline constexpr OpKind kLastOpKind = OpKind::InstanceNormalization;
+inline constexpr OpKind kLastOpKind = OpKind::LumaChroma;
 
 enum class AutoPad : std::uint8_t { NotSet, SameUpper, SameLower, Valid };
 
@@ -295,10 +298,22 @@ struct PoolAttrs {
   bool count_include_pad = false;
 };
 
+// LumaChroma : entrées R'G'B' [N, 3, H, W] et luma agrandie [N, 1, 2H, 2W], sortie [N, 3, 2H, 2W]. Chaque
+// valeur vaut borne(borne(luma, lo, hi) + couleur, out_lo, out_hi), la couleur étant R'G'B' − Y' (Y' = somme
+// des poids luma par composante) agrandie en bilinéaire ×2, coordonnées demi-pixel bornées au bord : le
+// Resize de l'enveloppe.
+struct LumaChromaAttrs {
+  std::array<float, 3> luma{};
+  float lo = -std::numeric_limits<float>::infinity();  // Clip de la luma agrandie
+  float hi = std::numeric_limits<float>::infinity();
+  float out_lo = -std::numeric_limits<float>::infinity();  // Clip de la somme
+  float out_hi = std::numeric_limits<float>::infinity();
+};
+
 using Attrs =
     std::variant<NoAttrs, ConvAttrs, ConvTransposeAttrs, LeakyReluAttrs, AxisAttrs, SplitAttrs, ReshapeAttrs,
                  TransposeAttrs, ShapeAttrs, CastAttrs, ModAttrs, BlockAttrs, PadAttrs, ResizeAttrs,
-                 GridSampleAttrs, ReduceAttrs, PoolAttrs, CumSumAttrs, FillAttrs, NormAttrs>;
+                 GridSampleAttrs, ReduceAttrs, PoolAttrs, CumSumAttrs, FillAttrs, NormAttrs, LumaChromaAttrs>;
 
 struct Node {
   std::string name;

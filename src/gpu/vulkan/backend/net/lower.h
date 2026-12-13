@@ -93,6 +93,8 @@ class Lowerer {
   std::expected<void, Refusal> depth_space(std::size_t index);
   std::expected<void, Refusal> pad(std::size_t index);
   std::expected<void, Refusal> resize(std::size_t index);
+  // La fin fondue des modèles de luma (lower::fuse_luma_chroma) : net_luma_chroma.comp.
+  std::expected<void, Refusal> luma_chroma(std::size_t index);
   std::expected<void, Refusal> grid_sample(std::size_t index);
   std::expected<void, Refusal> reduce(std::size_t index);
   std::expected<void, Refusal> cum_sum(std::size_t index);

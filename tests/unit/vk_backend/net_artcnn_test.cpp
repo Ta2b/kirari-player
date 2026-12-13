@@ -56,6 +56,14 @@ TEST_CASE("Réseau : les ArtCNN livrés, du graphe préparé jusqu'à l'image ×
     REQUIRE(graph.outputs.size() == 1);
     const kirari::lower::Tensor& in = graph.tensors[graph.inputs[0]];
     CHECK(graph.tensors[graph.outputs[0]].dims == kirari::lower::Dims{1, 3, 36, 52});
+    // La fin de l'enveloppe en un nœud (lower::fuse_luma_chroma) : ni Resize, ni Concat, ni Clip.
+    const auto count = [&](kirari::lower::OpKind op) {
+      return std::ranges::count(graph.nodes, op, &kirari::lower::Node::op);
+    };
+    CHECK(count(kirari::lower::OpKind::LumaChroma) == 1);
+    CHECK(count(kirari::lower::OpKind::Resize) == 0);
+    CHECK(count(kirari::lower::OpKind::Concat) == 0);
+    CHECK(count(kirari::lower::OpKind::Clip) == 0);
     // Calculé en FP16 (net/build.cpp, demote_to_half) : le fichier est en FP32 dedans.
     CHECK(std::ranges::all_of(graph.nodes, [&](const kirari::lower::Node& n) {
       return n.op != kirari::lower::OpKind::Conv ||
@@ -84,4 +92,36 @@ TEST_CASE("Réseau : les ArtCNN livrés, du graphe préparé jusqu'à l'image ×
       }
     }
   }
+}
+
+TEST_CASE("Réseau : ArtCNN C4F16 en float, fin fondue écrite en float", "[vk_backend][net][graph]") {
+  NetRig rig = make_net_rig();
+  const kirari::lower::Dims shape{1, 3, 7, 11};
+  const std::filesystem::path onnx = std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / kArtCnn[1];
+  const vk::net::BuildRequest request{.onnx = onnx,
+                                      .model_id = std::string(kArtCnn[1]),
+                                      .model_sha256 = "",
+                                      .input_shape = shape,
+                                      .fp16 = false};
+  const kirari::lower::Graph graph = require_value(vk::net::prepare_graph(request, rig.target));
+  REQUIRE(std::ranges::count(graph.nodes, kirari::lower::OpKind::LumaChroma, &kirari::lower::Node::op) == 1);
+  kirari::lower::Graph imported = require_value(kirari::lower::load_onnx_file(onnx));
+  const kirari::lower::Tensor& in = graph.tensors[graph.inputs[0]];
+  const std::vector<kirari::lower::InputShape> shapes{{.name = in.name, .dims = shape}};
+  require_ok(kirari::lower::infer_shapes(imported, shapes));
+  // Les valeurs d'une entrée float16 (le fichier), données au graphe préparé en float.
+  const kirari::lower::Value half =
+      test_values(imported.tensors[imported.inputs[0]].type, shape, 43, 0.0F, 1.0F);
+  kirari::lower::Value full = half;
+  full.type = in.type;
+  const std::vector<kirari::lower::NamedValue> reference{{in.name, half}};
+  const std::vector<kirari::lower::NamedValue> inputs{{in.name, full}};
+  const std::vector<kirari::lower::Value> want = run_reference(imported, reference);
+  REQUIRE(want.size() == 1);
+  const std::vector<vk::net::KernelChoice> defaults =
+      require_value(vk::net::default_choices(graph, rig.target));
+  const std::vector<kirari::lower::Value> got = run_on_device(rig, graph, inputs, defaults);
+  REQUIRE(got.size() == 1);
+  // La référence finit par le Cast float16 du fichier : sa sortie est arrondie, pas celle du graphe en float.
+  require_close(got[0], want[0], kFp16, "C4F16 en float");
 }

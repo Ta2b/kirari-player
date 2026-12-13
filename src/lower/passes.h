@@ -54,6 +54,14 @@ int fuse_gates(Graph& graph);
 // lecture et écriture de la plus grande image en moins.
 int fuse_spaces(Graph& graph);
 
+// Fin des modèles de luma enveloppés en RGB (tools/upscale/wrap_luma_rgb.py, ArtCNN) :
+// Clip(Add(Resize(rgb − Concat(Y', Y', Y')), Concat(L, L, L))), Y' une Conv 1 × 1 sans biais de rgb, Resize
+// linéaire demi-pixel ×2, L la luma agrandie ou son Clip à bornes constantes, devient un nœud LumaChroma
+// (lower/ir.h) à la place du Clip final ; les nœuds devenus morts partent avec eliminate_dead_code. La Conv
+// de Y' reste pour son autre lecteur, le réseau. Une lecture de rgb et de L, une écriture de la sortie, au
+// lieu de sept passages dont quatre sur l'image agrandie.
+int fuse_luma_chroma(Graph& graph);
+
 // Range en Nhwc16 les activations internes de rang 4 que tous leurs nœuds savent
 // lire et écrire ainsi ; un nœud garde une seule disposition pour ses activations
 // internes. Entrées et sorties du graphe restent en Nchw. Renvoie le nombre de tenseurs Nhwc16.
@@ -125,6 +133,7 @@ struct PassStats {
   int activations = 0;
   int gates = 0;
   int spaces = 0;
+  int luma_chroma = 0;
   int grid_transposes = 0;
   int transposes = 0;
   int nhwc = 0;

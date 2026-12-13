@@ -72,6 +72,7 @@ set(net_shaders
   "${shaders}/net_cum_sum.comp"
   "${shaders}/net_depth_space.comp"
   "${shaders}/net_grid_sample.comp"
+  "${shaders}/net_luma_chroma.comp"
   "${shaders}/net_mat_mul.comp"
   "${shaders}/net_normalize.comp"
   "${shaders}/net_pad.comp"
