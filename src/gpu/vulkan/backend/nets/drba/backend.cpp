@@ -61,7 +61,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     // Comme le RIFE fusionné (nets/rife/backend.cpp) : FP16 et sommes en float, porte stricte quel que soit
     // le réglage « Vitesse avant précision ». Le DistilDRBA natif CUDA somme sa queue en float16
     // (nets/drba/tail.cuh) ; ici, les sommes float16 ne font rien gagner en lecture (RTX 4070 Ti, cache neuf,
-    // vérification cochée, 13 décembre 2026 : 1,92 ms en porte stricte, 1,92 toutes permises, 1,90 en queue
+    // vérification cochée : 1,92 ms en porte stricte, 1,92 toutes permises, 1,90 en queue
     // seule ; 3,26 / 3,30 / 3,24 ms sans matrices) et coûtent 87,0 → 80,8 dB au bloc 2 contre le calcul en
     // float (encodeur sans matrices : 84,2 → 78,5 dB).
     request->strict = true;

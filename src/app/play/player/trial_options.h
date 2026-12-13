@@ -86,6 +86,9 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2026-12-31", "docs/moteurs.md"},
     // Vulkan : sommes float16 du direct empaqueté vidées tous les 16, 32 ou 64 canaux (device/profile.h).
     {"KIRARI_AB_VK_F16P_FLUSH",               Trial::Essai, "2026-12-31", "docs/moteurs.md"},
+    // Vulkan : statistiques du compilateur par pipeline (registres, mémoire scratch), un diagnostic
+    // (compute/context_create.cpp, tools/vk/isa_audit.py).
+    {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Outil, "",           "docs/moteurs.md"},
     // GMFSS et GMFlow.
     {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER",  Trial::Essai, "2027-01-05", "docs/moteurs.md"},

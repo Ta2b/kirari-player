@@ -267,8 +267,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   // coopmat_acc16 à sa tuile en float, et les artefacts la prenaient sur leurs grandes couches (choix déduit,
   // [.isa_audit]) ; DistilDRBA en sommes float16 perd jusqu'à 6 dB. Elle n'y est plus candidate. SPAN (porte
   // réduite) la garde : ses sommes float16 sont son choix case cochée aussi, et sans elle, SPAN avec matrices
-  // passait de 19,4 à 41,9 ms décochée (RTX 4070 Ti, en lecture, cache neuf, ABBA de cinq paires, 13 décembre
-  // 2026).
+  // passait de 19,4 à 41,9 ms décochée (RTX 4070 Ti, en lecture, cache neuf, ABBA de cinq paires).
   const std::vector<KernelChoice> kept = options_.strict || !options_.verify
                                              ? float_sums(candidates, options_.verify || !options_.strict)
                                              : std::vector<KernelChoice>{};
@@ -290,7 +289,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   // En sommes float seulement, sur une petite grille (découpe de K de coopmat,
   // detail::kMatrixSplitMaxPixels), une table dont le premier rang est à précision réduite ne classe ses
   // rangs en float que contre lui : le choix déduit, qui découpe K, passe devant. DistilDRBA en 1080p, RTX
-  // 4070 Ti, cache neuf, 13 décembre 2026 : 3 × 3 192 → 192 en 30 × 17, rangs « coopmat_acc16 1,2 » puis «
+  // 4070 Ti, cache neuf : 3 × 3 192 → 192 en 30 × 17, rangs « coopmat_acc16 1,2 » puis «
   // coopmat 1,2 », ce dernier à 192 µs seul et 335 au moteur, contre 29 et 68 au premier coopmat
   // ([.coopmat_grilles_banc], [.drba_fused_banc]). Sur les grandes grilles, la même règle doublait SPAN (19,4
   // → 38,0 ms par passe) : elle s'y arrête.

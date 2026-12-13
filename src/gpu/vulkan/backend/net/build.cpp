@@ -28,8 +28,8 @@ namespace {
 
 // Sans matrices, les phases d'une ConvTranspose sur une entrée d'au moins 128 × 128 pixels : 4 Conv directes
 // 2 × 2 font 2,25 fois moins de produits que la Conv 3 × 3 unique, que Winograd prend. Sur une petite entrée,
-// leurs dispatches et la copie des phases coûtent plus (RIFE 4.25 en 1080p, --vk-no-matrix, RTX 4070 Ti, 12
-// décembre 2026 : bloc 4, 272 × 480, 2,16 ms en une Conv contre 1,42 en phases ; bloc 0, 34 × 60, 0,40 contre
+// leurs dispatches et la copie des phases coûtent plus (RIFE 4.25 en 1080p, --vk-no-matrix, RTX 4070 Ti :
+// bloc 4, 272 × 480, 2,16 ms en une Conv contre 1,42 en phases ; bloc 0, 34 × 60, 0,40 contre
 // 0,71).
 constexpr std::int64_t kPhasesMinPixelsWithoutMatrices = 128 * 128;
 constexpr std::int64_t kInputNhwcMinChannelsWithoutMatrices = 64;  // copie Nhwc16 d'une entrée, sans matrices
@@ -175,13 +175,13 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
       .transpose_conv_channels = 256,
       .transpose_phases = true,
       .transpose_phases_min_pixels = target.matrix_units ? 0 : kPhasesMinPixelsWithoutMatrices,
-      // Sans matrices, la copie seulement pour 64 canaux au moins, où la Conv par tuiles la paie (13 décembre
-      // 2026, DistilDRBA en 1080p, RTX 4070 Ti en --vk-no-matrix : têtes des blocs 1 et 2, 0,174 → 0,022 +
+      // Sans matrices, la copie seulement pour 64 canaux au moins, où la Conv par tuiles la paie
+      // (DistilDRBA en 1080p, RTX 4070 Ti en --vk-no-matrix : têtes des blocs 1 et 2, 0,174 → 0,022 +
       // 0,084 ms et 0,459 → 0,128 + 0,253 ms) ; les entrées de TemporalFix et de RIFE, plus étroites, y
       // perdaient (0,3 ms chacune).
       .input_nhwc = true,
       .input_nhwc_min_channels = target.matrix_units ? 0 : kInputNhwcMinChannelsWithoutMatrices,
-      // Sans matrices, une entrée en plans va plus vite (12 décembre 2026 : tête de TemporalFix 5,8 ms en
+      // Sans matrices, une entrée en plans va plus vite (tête de TemporalFix 5,8 ms en
       // direct contre 22 ms en wino_f16 sur Nhwc16, têtes de bloc RIFE plus lentes aussi).
       .input_nhwc_external = nhwc_input && target.matrix_units};
   if (auto ok = lower::optimize(graph, options); !ok) return std::unexpected(ok.error());

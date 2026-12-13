@@ -404,7 +404,7 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
   }
   // Moins de 4 canaux de sortie : une tuile de 16 n'en garde qu'un sur 16 à 4, et le noyau direct, qui lit
   // l'entrée une fois, passe d'abord (TemporalFix, dernière Conv 32 → 1 en 540 × 960 × 6 : 2,30 ms en
-  // coopmat_tb, profil par dispatch, RTX 4070 Ti, 12 décembre 2026).
+  // coopmat_tb, profil par dispatch, RTX 4070 Ti).
   const bool matrix_first = target.matrix_first && cout_g >= kMatrixFirstMinChannels;
   if (matrix_first) std::swap(out, matrix);
   const bool packed = conv && !quantized(node) && target.f16_math && target.f16_storage &&

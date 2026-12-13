@@ -57,14 +57,14 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
   const KernelChoice& first = candidates.front();
   // Matrices coopératives sur une petite grille (au plus detail::kMatrixSplitMaxPixels pixels de sortie, 64
   // canaux d'entrée au moins) : deux tuiles de M, deux sous-groupes, deux tuiles de sortie par groupe, plutôt
-  // que la découpe de K en tête. DistilDRBA en 1080p, porte stricte, RTX 4070 Ti, 13 décembre 2026
+  // que la découpe de K en tête. DistilDRBA en 1080p, porte stricte, RTX 4070 Ti
   // ([.drba_fused_banc], µs par couche) : 192 → 192 en 30 × 17, 68 → 33 ; 128 → 128 en 60 × 34, 45 → 27 ; 96
   // → 96 en 120 × 68, 87 → 31 ; le réseau 2,53 → 2,07 ms à instant seul, RIFE 4.25 fusionné 6,57 → 5,83 ms.
   // Chaîne TemporalFix + SPAN + RIFE en lecture, cache neuf : inchangée (RIFE 7,05 → 6,91 ms).
   // À partir de 128 canaux sur une très petite image (kHaloSplitMaxElements), le schéma des noyaux « resident
   // » de DistilDRBA en CUDA : une ligne de 16 pixels par sous-groupe, quatre sous-groupes, la fenêtre entière
   // en mémoire partagée, deux groupes par tuile de pixels qui se partagent les canaux de sortie (grille plus
-  // pleine). DistilDRBA en 1080p, RTX 4070 Ti, en lecture, cache neuf, 13 décembre 2026, ABBA de huit passes
+  // pleine). DistilDRBA en 1080p, RTX 4070 Ti, en lecture, cache neuf, ABBA de huit passes
   // : 2,25 → 1,99 ms (corps 128 → 128 en 60 × 34 et 192 → 192 en 30 × 17, 0,385 et 0,321 → 0,356 et 0,223 ms
   // pour neuf) ; banc [.drba_fused_banc] 2,13 → 1,56 ms à instant seul.
   if (const KernelChoice* c = small_halo_split(target, candidates, pixels, channels)) return *c;
@@ -77,7 +77,7 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
   // d'entrée au moins) : tuiles à halo (la fenêtre de KC canaux copiée une fois pour les KH × KW prises),
   // quatre tuiles de M, huit sous-groupes et sommes float16 quand elles sont permises, sinon une tuile,
   // quatre sous-groupes et l'épilogue en registres. TemporalFix s2 en 1080p, hors de la table Ada, RTX 4070
-  // Ti, en lecture, cache neuf, 13 décembre 2026 : 3 × 3 de 25 et 32 à 32 canaux en 6 × 960 × 540, 3,00 et
+  // Ti, en lecture, cache neuf : 3 × 3 de 25 et 32 à 32 canaux en 6 × 960 × 540, 3,00 et
   // 1,90 (cN_wino) → 1,43 et 1,41 ms ; 32 → 1, 1,53 (tuiles sans matrices) → 0,94 ms ; fenêtre 14,85 → 12,2
   // ms.
   // Sur RDNA 3 (Target::matrix_f16_sums_wide), la même tuile en sommes float : une tuile de sommes float16 y
@@ -95,7 +95,7 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
   }
   if (target.matrix_first && matrix_variant(first)) return first;
   // Conv par tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED, sommes en float). Mesuré sans
-  // matrices (RTX 4070 Ti en --vk-no-matrix, 13 décembre 2026, contre le Winograd et le direct d'avant).
+  // matrices (RTX 4070 Ti en --vk-no-matrix, contre le Winograd et le direct d'avant).
   // Petites grilles, DistilDRBA en 1080p ([.drba_fused_banc], porte stricte, µs par couche) : 192 → 192 en 30
   // × 17, 107 → 40 à quatre quads et huit tranches de K ; 128 → 128 en 60 × 34, 145 → 62 à huit quads sur 128
   // invocations ; 96 → 96 en 120 × 68, 215 → 92 ; ConvTranspose des fins de bloc, 103 → 38, 149 → 81, 420 →
@@ -123,7 +123,7 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
       return find(candidates, "direct_f16p", std::array<std::uint32_t, 2>{quads, 64});
     return find(candidates, "direct_f16p", std::array<std::uint32_t, 3>{quads, 64, pixels_per_invocation});
   };
-  // Mesuré sans matrices (RTX 4070 Ti en --vk-no-matrix, banc [.wino_tuiles_banc], 12 décembre 2026, µs ;
+  // Mesuré sans matrices (RTX 4070 Ti en --vk-no-matrix, banc [.wino_tuiles_banc], µs ;
   // direct_f16p à 1, 2 et 4 pixels, winograd_f16p) : 3 × 3 64 → 64 en 540 × 960, 3 904, 8 004, 2 670, 4 442 ;
   // 32 → 32 en 540 × 960, 634, 2 156, 654, 1 441 ; 64 → 64 en 136 × 240, 228, 599, 457, 935 ; 128 → 128 en
   // 68 × 120, 433, 1 175, 3 226, 212. Deux pixels rangent leurs sommes en mémoire locale sur NVIDIA (160
@@ -177,10 +177,10 @@ bool cn_wino_choice(const KernelChoice& choice) {
 const KernelChoice& trial_choice(const Target& target, const KernelChoice& chosen,
                                  std::span<const KernelChoice> candidates, std::uint64_t pixels) {
   // Sur une grande grille, cN_wino en sommes float16 (porte de SPAN fondue) passe devant tout : SPAN b8f64,
-  // RTX 4070 Ti, en lecture, vérification cochée, 13 décembre 2026 : 15,5 ms en c64_wino contre 19,4 en
+  // RTX 4070 Ti, en lecture, vérification cochée : 15,5 ms en c64_wino contre 19,4 en
   // tuiles à halo coopmat_acc16 en 1080p, 3,65 contre 4,51 ms en 540p. En sommes float, à 64 canaux, le choix
   // reste. Sur une petite grille, où coopmat n'occupe pas la carte, c64_wino_f32 gagne (RIFE 4.25, bloc 3, 64
-  // canaux à 136 × 240 : 0,051 ms contre 0,086 en coopmat_tb, profil par dispatch, 12 décembre 2026).
+  // canaux à 136 × 240 : 0,051 ms contre 0,086 en coopmat_tb, profil par dispatch).
   const bool small_grid = pixels != 0 && pixels <= detail::kMatrixSplitMaxPixels;
   const bool halo = (chosen.variant == "coopmat" || chosen.variant == "coopmat_acc16") &&
                     chosen.tuning.size() > 4 && chosen.tuning[4] == 1;

@@ -22,6 +22,12 @@ MANUAL = {
     ("vk_backend", "conv_ecritures_banc"): "banc des écritures de convolution, des temps à lire",
     ("vk_backend", "transposee_banc"): "banc de la transposée, des temps à lire",
     ("vk_backend", "wino_tuiles_banc"): "banc des tuiles de Winograd, des temps à lire",
+    ("vk_backend", "coopmat_grilles_banc"): "banc de coopmat sur les petites grilles, des temps à lire",
+    ("vk_backend", "drba_fused_banc"): "banc de DistilDRBA fusionné, des temps à lire",
+    ("vk_backend", "drba_tetes_banc"): "banc des têtes de bloc de DistilDRBA, des temps à lire",
+    ("vk_backend", "rife_fused_banc"): "banc du RIFE fusionné, des temps à lire",
+    ("vk_backend", "isa_audit"): "audit du code machine sous la cale drm-shim de Mesa, des statistiques à lire",
+    ("vk_backend", "isa_audit_candidats"): "audit du code machine de chaque candidat, des statistiques à lire",
     ("render", "mesure"): "mesures du grade à lire en nits, sans seuil",
 }
 

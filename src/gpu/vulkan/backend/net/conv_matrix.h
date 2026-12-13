@@ -25,7 +25,7 @@ inline constexpr std::uint64_t kMatrixSplitMaxPixels = 256ULL * 256ULL;
 // Sous-groupes qu'un dispatch doit lancer pour occuper une carte : 768, comme les 192 blocs de 4 warps du
 // natif sur la même couche, environ 13 par SM d'une RTX 4070 Ti (60 SM). Déduit, non mesuré : le bloc 0 de
 // RIFE 4.25 (192 canaux à 34 × 60) n'en lance que 128 au premier réglage, et y passe 0,10 à 0,27 ms par
-// couche contre 0,018 ms en natif (profil par dispatch, RTX 4070 Ti, 9 décembre 2026) ; les 64 canaux à
+// couche contre 0,018 ms en natif (profil par dispatch, RTX 4070 Ti) ; les 64 canaux à
 // 136 × 240 de son bloc 3 en lancent 1 020 et gardent leur réglage.
 inline constexpr std::uint64_t kMatrixFillSubgroups = 768;
 
