@@ -36,7 +36,7 @@
 | Carte | Moteur | État |
 |---|---|---|
 | **NVIDIA RTX** (Turing / Ampere / Ada / Blackwell) | **CUDA** (noyaux natifs, livré) | Principalement développé et mesuré sur RTX 4070 Ti (Linux). À l'ouverture, un verdict compare la sortie SPAN à la référence Vulkan et bascule automatiquement sur Vulkan au moindre écart. |
-| **AMD, Intel, NVIDIA GTX** | **Vulkan** (shaders compute, livré) | Agrandissement, interpolation et TemporalFix inclus. **Testé sur une AMD Radeon RX 6500** (RDNA 2, sans unités matricielles, Linux) : TemporalFix et l'interpolation DistilDRBA tiennent le temps réel en 1080p. Pas encore mesuré sur carte Intel. Anime4K prend le relais pour l'agrandissement sur les petites cartes et iGPU. |
+| **AMD, Intel, NVIDIA GTX** | **Vulkan** (shaders compute, livré) | Agrandissement, interpolation et TemporalFix inclus. **Testé sur une AMD Radeon RX 6500** (RDNA 2, sans unités matricielles, Linux) : TemporalFix et l'interpolation DistilDRBA tiennent le temps réel en 1080p, et l'agrandissement ArtCNN light avec DistilDRBA atteint environ 50 i/s. Pas encore mesuré sur carte Intel. Anime4K prend le relais pour l'agrandissement sur les petites cartes et iGPU. |
 
 > [!IMPORTANT]
 > **Appel aux testeurs AMD, Intel, Windows et RTX 20/30/50 !**

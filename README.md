@@ -36,7 +36,7 @@
 | GPU | Backend | Status |
 |---|---|---|
 | **NVIDIA RTX** (Turing / Ampere / Ada / Blackwell) | **CUDA** (native kernels, bundled) | Primarily developed & benchmarked on RTX 4070 Ti (Linux). At startup, a kernel verdict checks SPAN output against Vulkan reference and automatically falls back to Vulkan if anything disagrees. |
-| **AMD, Intel, NVIDIA GTX** | **Vulkan** (compute shaders, bundled) | Ships with full upscaling, interpolation, and TemporalFix support. **Tested on an AMD Radeon RX 6500** (RDNA 2, no matrix cores, Linux): TemporalFix and DistilDRBA interpolation run in real time in 1080p. Not yet benchmarked on Intel hardware. Anime4K shaders serve as the lightweight upscaling path for smaller/integrated GPUs. |
+| **AMD, Intel, NVIDIA GTX** | **Vulkan** (compute shaders, bundled) | Ships with full upscaling, interpolation, and TemporalFix support. **Tested on an AMD Radeon RX 6500** (RDNA 2, no matrix cores, Linux): TemporalFix and DistilDRBA interpolation run in real time in 1080p, and ArtCNN light upscaling with DistilDRBA reaches about 50 fps. Not yet benchmarked on Intel hardware. Anime4K shaders serve as the lightweight upscaling path for smaller/integrated GPUs. |
 
 > [!IMPORTANT]
 > **Looking for AMD, Intel, Windows, and RTX 20/30/50 testers & benchmarks!**
