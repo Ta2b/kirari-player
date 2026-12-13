@@ -2,7 +2,8 @@
 // en Nhwc16 seulement, derrière le direct ; chacun de ses réglages (tranches de K comprises) redonne
 // l'interpréteur, canaux qui ne remplissent pas un paquet, résiduel, pas de 2 et sortie de canaux non
 // multiples de 16 compris. Sa variante en produits float16 par paires (KIRARI_CONV_DOT2, Target::f16_dot2) de
-// même, là où le pilote expose VK_VALVE_shader_mixed_float_dot_product (RADV seul en Mesa 26.3.1).
+// même : écrite en GLSL ordinaire partout où le fp16 existe, par VK_VALVE_shader_mixed_float_dot_product là
+// où le pilote l'expose (RADV seul en Mesa 26.3.1).
 #include <algorithm>
 #include <cstdint>
 #include <span>
@@ -126,9 +127,26 @@ TEST_CASE("Conv par tuiles : Target::f16_dot2 prend le module en produits float1
   CHECK(modules(target) == std::vector<std::string>(3, "net_conv_tiled_f16"));
   target.f16_dot2 = true;
   CHECK(modules(target) == std::vector<std::string>(3, "net_conv_tiled_dot2_f16"));
-  // Le module demande la capacité de VK_VALVE_shader_mixed_float_dot_product, l'autre non.
+  target.f16_dot2_glsl = true;
+  CHECK(modules(target) == std::vector<std::string>(3, "net_conv_tiled_dot2g_f16"));
+  // Seul le module de l'extension demande la capacité de VK_VALVE_shader_mixed_float_dot_product.
   CHECK(declares_capability(vk::net::spirv::words("net_conv_tiled_dot2_f16"), 6912));
+  CHECK_FALSE(declares_capability(vk::net::spirv::words("net_conv_tiled_dot2g_f16"), 6912));
   CHECK_FALSE(declares_capability(vk::net::spirv::words("net_conv_tiled_f16"), 6912));
+}
+
+// Le rangement par paires (x, poids en float16, bourrage) partout où le fp16 existe : le module en GLSL
+// ordinaire ne diffère de celui de l'extension que par l'instruction.
+TEST_CASE(
+    "Conv par tuiles en produits float16 par paires écrits en GLSL : chaque réglage redonne l'interpréteur",
+    "[vk_backend][net][conv][tiled]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  rig.target.f16_dot2 = true;
+  rig.target.f16_dot2_glsl = true;
+  const auto [nodes, checked] = check_tiled(rig, tiled_graph());
+  CHECK(nodes == 3);
+  CHECK(checked >= 3 * 13);
 }
 
 TEST_CASE("Conv par tuiles en produits float16 par paires : chaque réglage redonne l'interpréteur",

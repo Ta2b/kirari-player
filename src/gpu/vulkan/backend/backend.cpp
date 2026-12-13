@@ -383,18 +383,24 @@ void VulkanBackend::take_lowering_recipes() {
     set_lowering_trial(profile_, &net::Target::wino_cn, "wino-cn-hors64");
 }
 
-// Les tuiles en produits float16 par paires (Target::f16_dot2) : là où l'appareil a activé
-// VK_VALVE_shader_mixed_float_dot_product et le calcul en float16 ; clés à part (artefacts et cache de
-// l'autotuner), mêmes tables : la variante garde les réglages des tuiles.
+// Les tuiles en produits float16 par paires (Target::f16_dot2), avec le calcul en float16 : par
+// VK_VALVE_shader_mixed_float_dot_product là où l'appareil l'a activée (RADV), en GLSL ordinaire sous un
+// pilote AMD qui ne l'a pas (son compilateur fond le motif). Clés à part (artefacts et cache de l'autotuner),
+// mêmes tables : la variante garde les réglages des tuiles.
 void VulkanBackend::take_f16_dot2() {
-  if (!profile_.target.f16_math || !context_->caps().enabled.mixed_float_dot) {
+  const bool extension = context_->caps().enabled.mixed_float_dot;
+  if (!profile_.target.f16_math || (!extension && profile_.driver != DriverKind::AmdProprietary)) {
     log(BackendLogLevel::Warn,
-        "KIRARI_AB_VK_F16_DOT2 : sans effet, VK_VALVE_shader_mixed_float_dot_product ou fp16 absent");
+        "KIRARI_AB_VK_F16_DOT2 : sans effet, ni VK_VALVE_shader_mixed_float_dot_product ni "
+        "pilote AMD, ou fp16 absent");
     return;
   }
   set_lowering_trial(profile_, &net::Target::f16_dot2, "dot2-f16");
-  log(BackendLogLevel::Info,
-      "KIRARI_AB_VK_F16_DOT2 : tuiles en produits float16 par paires (v_dot2_f32_f16)");
+  if (!extension) set_lowering_trial(profile_, &net::Target::f16_dot2_glsl, "glsl");
+  log(BackendLogLevel::Info, extension
+                                 ? "KIRARI_AB_VK_F16_DOT2 : tuiles en produits float16 par paires (VALVE)"
+                                 : "KIRARI_AB_VK_F16_DOT2 : tuiles en produits float16 par paires (GLSL, "
+                                   "fusion laissée au compilateur AMD)");
 }
 
 // La table de la famille au journal. Rien ne se mesure sans --vk-autotune, table ou non : une famille sans

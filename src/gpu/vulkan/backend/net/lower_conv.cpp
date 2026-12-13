@@ -575,11 +575,13 @@ std::string_view conv_feature_problem(const lower::Graph& graph, const lower::No
 
 // Le module d'une variante à part du direct, ou `direct` (net_conv selon les tenseurs) ; sous
 // Target::f16_dot2, les tuiles prennent leur variante en produits float16 par paires (net_conv.glsl,
-// KIRARI_CONV_DOT2).
+// KIRARI_CONV_DOT2), par l'extension de Valve ou en GLSL ordinaire (Target::f16_dot2_glsl).
 std::string conv_module(const ConvTuning& t, const Target& target, std::string direct) {
   if (t.winograd) return t.packed ? "net_conv_wino_f16p" : "net_conv_wino_f16";
   if (t.packed) return "net_conv_f16p";
-  if (t.tiled) return target.f16_dot2 ? "net_conv_tiled_dot2_f16" : "net_conv_tiled_f16";
+  if (t.tiled && target.f16_dot2)
+    return target.f16_dot2_glsl ? "net_conv_tiled_dot2g_f16" : "net_conv_tiled_dot2_f16";
+  if (t.tiled) return "net_conv_tiled_f16";
   if (t.depthwise) return "net_conv_dw_f16";
   return direct;
 }

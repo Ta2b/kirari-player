@@ -25,13 +25,21 @@
 #extension GL_EXT_control_flow_attributes : require
 #endif
 #ifdef KIRARI_CONV_DOT2
-#extension GL_EXT_spirv_intrinsics : require
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
-// OpFDot2MixAcc32VALVE (SPV_VALVE_mixed_float_dot_product, capacité DotProductFloat16AccFloat32VALVE) : deux
-// produits de float16, exacts en float, ajoutés à une somme float. Sans écriture GLSL : par GL_EXT_spirv_intrinsics.
-// RADV la traduit en v_dot2_f32_f16 (Mesa 26.3.1, vtn_alu.c puis aco_select_nir_alu.cpp).
+#ifdef KIRARI_DOT2_GLSL
+// Deux produits de float16, exacts en float, ajoutés à une somme float, écrits en GLSL : le compilateur d'AMD
+// (LLPC de Radeon GPU Analyzer 2.15, RDNA 3) en fait un v_dot2acc_f32_f16 ; ACO non (des v_fma_mix_f32).
+float fdot2_mix(f16vec2 a, f16vec2 b, float acc) {
+  return fma(float(a.x), float(b.x), fma(float(a.y), float(b.y), acc));
+}
+#else
+#extension GL_EXT_spirv_intrinsics : require
+// OpFDot2MixAcc32VALVE (SPV_VALVE_mixed_float_dot_product, capacité DotProductFloat16AccFloat32VALVE) : la même
+// opération, par GL_EXT_spirv_intrinsics. RADV la traduit en v_dot2_f32_f16 (Mesa 26.3.1, vtn_alu.c puis
+// aco_select_nir_alu.cpp).
 spirv_instruction(extensions = ["SPV_VALVE_mixed_float_dot_product"], capabilities = [6912], id = 6916)
 float fdot2_mix(f16vec2 a, f16vec2 b, float acc);
+#endif
 #endif
 
 layout(local_size_x_id = 31) in;
