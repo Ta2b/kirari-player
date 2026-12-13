@@ -31,6 +31,9 @@ layout(push_constant) uniform Push {
   uint width;
   uint full_height;
   uint full_width;
+  // 1 (XHWC, D6 : même paire, autre instant) : les canaux 0 à 55, des images et encodages réduits, sont déjà
+  // dans XP depuis l'appel précédent ; seuls les paquets suivants sont écrits.
+  uint skip_static;
 } pc;
 
 float lerp_z(uint c, DrbaEnlarge e, uint zh, uint zw) {
@@ -73,6 +76,7 @@ void main() {
       encs[n] = n == 0u ? 25u : (before ? 9u : 41u);
     }
     [[unroll]] for (uint q = 0u; q < 14u; ++q) {
+      if (pc.skip_static != 0u && q < 7u) continue;
       uint w[4];
       [[unroll]] for (uint j = 0u; j < 4u; ++j) {
         float v2[2];

@@ -31,7 +31,7 @@ struct PostPush {
   std::uint32_t enc_height, enc_width, groups_x;
 };
 struct GluePush {
-  std::uint32_t height, width, full_height, full_width;
+  std::uint32_t height, width, full_height, full_width, skip_static;
 };
 struct FinishPush {
   std::uint32_t height, width, upscale;
@@ -252,21 +252,31 @@ std::expected<DrbaFusedEngine::Glue*, Refusal> DrbaFusedEngine::glue_for(std::sp
       });
       !ok)
     return std::unexpected(ok.error());
-  // colles des blocs 1 et 2
-  for (int k = 1; k < kDrbaFusedBlocks; ++k) {
-    if (auto ok = record([&](Recorder& r) -> Done {
-          const kernels::DrbaFusedDims x = kernels::drba_fused_x(plan_, k, h, w);
-          const GluePush push{u32(x.height), u32(x.width), u32(h), u32(w)};
-          const bool hwc = x_hwc_[static_cast<std::size_t>(k)].has_value();
-          const std::array buffers{y_view(k - 1), io[0], x_view(k), hwc ? x_hwc_view(k) : x_view(k)};
-          const std::array constants{hwc ? 1U : 0U};
-          return detail::run(pipelines_, r, "drba_fused_glue", Precision::F16, constants, buffers, {},
-                             detail::bytes_of(push),
-                             {detail::groups_for(u32(x.width)), detail::groups_for(u32(x.height)), 1});
-        });
-        !ok)
-      return std::unexpected(ok.error());
-  }
+  // colles des blocs 1 et 2 ; puis, rangées dans times_glues, celles d'un appel D6, qui n'écrivent pas les
+  // canaux des images et encodages déjà dans X_k en Nhwc16.
+  for (int pass = 0; pass < 2; ++pass)
+    for (int k = 1; k < kDrbaFusedBlocks; ++k) {
+      const bool hwc = x_hwc_[static_cast<std::size_t>(k)].has_value();
+      if (pass == 1 && !hwc) {
+        glue->times_glues.emplace_back();
+        continue;
+      }
+      if (auto ok = record([&](Recorder& r) -> Done {
+            const kernels::DrbaFusedDims x = kernels::drba_fused_x(plan_, k, h, w);
+            const GluePush push{u32(x.height), u32(x.width), u32(h), u32(w), pass == 1 ? 1U : 0U};
+            const std::array buffers{y_view(k - 1), io[0], x_view(k), hwc ? x_hwc_view(k) : x_view(k)};
+            const std::array constants{hwc ? 1U : 0U};
+            return detail::run(pipelines_, r, "drba_fused_glue", Precision::F16, constants, buffers, {},
+                               detail::bytes_of(push),
+                               {detail::groups_for(u32(x.width)), detail::groups_for(u32(x.height)), 1});
+          });
+          !ok)
+        return std::unexpected(ok.error());
+      if (pass == 1) {
+        glue->times_glues.push_back(std::move(glue->steps.back()));
+        glue->steps.pop_back();
+      }
+    }
   // fin
   if (auto ok = record([&](Recorder& r) -> Done {
         const FinishPush push{u32(h), u32(w), u32(t)};
@@ -281,6 +291,8 @@ std::expected<DrbaFusedEngine::Glue*, Refusal> DrbaFusedEngine::glue_for(std::sp
   if (glues_.size() >= kMaxGlues) {
     for (auto& step : glues_.front()->steps) retired_.retire(std::move(step));
     retired_.retire(std::move(glues_.front()->times));
+    for (auto& step : glues_.front()->times_glues)
+      if (step) retired_.retire(std::move(step));
     glues_.erase(glues_.begin());
   }
   glues_.push_back(std::move(glue));
@@ -355,7 +367,9 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, std::
   for (int k = 0; k < kDrbaFusedBlocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     if (k > 0) {
-      if (auto ok = queue.submit(*steps[1 + i]); !ok) return ok;  // colle du bloc k
+      const auto& times_glue = (*glue)->times_glues[i - 1];
+      if (auto ok = queue.submit(times_only && times_glue ? *times_glue : *steps[1 + i]); !ok)
+        return ok;  // colle du bloc k
     }
     const bool hwc = x_hwc_[i].has_value();
     if (auto ok =
