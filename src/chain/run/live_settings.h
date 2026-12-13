@@ -333,7 +333,7 @@ class LiveSettings {
   media::LiveScenes scenes_;
   std::atomic<std::uint32_t> rife_factor_{1};  // ×0/1
   std::atomic<bool> keep_poses_{false};
-  std::atomic<bool> steady_pacing_{true};
+  std::atomic<bool> steady_pacing_{false};
   std::atomic<bool> strong_middle_{false};
   std::atomic<bool> pair_marks_on_{false};
   PairMarks pair_marks_;

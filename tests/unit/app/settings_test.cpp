@@ -614,11 +614,11 @@ TEST_CASE("play.toml : l'ancien mode d'Auto se relit sans erreur et n'est plus �
           "[settings][auto][libre]") {
   using namespace kirari::app::play;
   // Un ancien play.toml qui choisissait l'Auto Stable à paliers (« recommande ») : lu sans erreur, l'Auto
-  // reste l'Auto (Instantané) et la cadence garde son défaut (Stable, steady_pacing).
+  // reste l'Auto (Instantané) et la cadence garde son défaut (Maximale, steady_pacing faux).
   const auto old = parse_settings("version = 2\n[interpolation]\nauto = true\nauto_mode = \"recommande\"\n");
   REQUIRE(old);
   CHECK(old->rife_auto);
-  CHECK(old->steady_pacing);
+  CHECK_FALSE(old->steady_pacing);
   CHECK(parse_settings("version = 2\n[interpolation]\nauto_mode = \"libre\"\n").has_value());
   CHECK(parse_settings("version = 2\n[interpolation]\nauto_mode = \"fou\"\n").has_value());
   CHECK(format_settings(PlaySettings{}).find("auto_mode") == std::string::npos);
