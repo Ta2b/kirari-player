@@ -124,7 +124,9 @@ std::string_view upscale_engine_model(UpscaleEngine engine, int variant, bool sh
 void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
   const std::string current = current_model(d, choices);
   const std::optional<UpscaleEngine> now = upscale_engine(current);
-  const std::optional<UpscaleEngine> recommended = upscale_engine(choices.default_model);
+  // Sans unités matricielles, ArtCNN, que l'Auto prend (auto_config.h : Machine::matrices).
+  const std::optional<UpscaleEngine> recommended =
+      choices.slow_networks ? UpscaleEngine::ArtCnn : upscale_engine(choices.default_model);
   const auto text = [&](const EngineEntry& entry) {
     std::string shown = entry.name;
     if (entry.engine == recommended) shown += i18n::tr(" (recommended)");

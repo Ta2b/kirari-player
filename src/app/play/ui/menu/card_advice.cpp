@@ -9,6 +9,7 @@
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "chain/plan/auto_config.h"
+#include "chain/plan/model_choice.h"
 
 namespace kirari::app::play {
 
@@ -29,14 +30,14 @@ std::string advice_line(const SettingsChoices& choices, std::string (*value)(con
 }
 
 std::string model_advice(const CardAdvice& card) {
-  if (card.tier == Tier::Economy || card.slow_networks) return i18n::tr("upscaling off");
+  if (card.tier == Tier::Economy) return i18n::tr("upscaling off");
+  if (card.slow_networks) return model_label(std::string(kLightestSpanModel));
   if (card.tier == Tier::Quality || card.tier == Tier::Ultra)
     return model_label(std::string(kQualitySpanModel));
   return i18n::tr("the default model");
 }
 
 std::string work_height_advice(const CardAdvice& card) {
-  if (card.slow_networks) return i18n::tr("upscaling off");
   switch (card.tier) {
     case Tier::Economy:
       return i18n::tr("upscaling off");
