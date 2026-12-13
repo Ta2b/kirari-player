@@ -8,7 +8,7 @@
 // construit sans rien exécuter) et coché (le choix déduit puis l'essai de l'abaissement, sommes float16
 // permises hors de la porte stricte ; la vérification contre le noyau direct est supposée passer, rien ne
 // s'exécute). Une ligne « AUDIT| » par pipeline distinct. « [.isa_audit_candidats] » compile en plus chaque
-// candidat des couches d'au moins 2^17 pixels de sortie, une ligne « CAND| » chacun.
+// candidat des couches d'au moins 2^16 pixels de sortie, une ligne « CAND| » chacun.
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
@@ -172,7 +172,9 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
   require_f16(rig);
   const DeviceProfile device = profile_device(*rig.context);
   const bool matrices = GENERATE(true, false);
-  if (matrices && !device.target.matrix_units) SKIP("appareil sans matrices coopératives");
+  // Tuiles 8 × 16 × 16 seules (Intel Xe2, Target::matrix_m8) : matrices aussi, par la variante _m8.
+  if (matrices && !device.target.matrix_units && !device.target.matrix_m8)
+    SKIP("appareil sans matrices coopératives");
   TempDir dir("kirari-isa-audit");
   const std::vector<Model> list = models(dir.path() / "derived");
   if (list.empty()) SKIP("aucun modèle sous " << KIRARI_RIFE_MODEL_DIR);
@@ -205,9 +207,9 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
   }
 
   net::Target target = device.target;
-  if (!matrices) {
-    target.matrix_units = false;
-    target.matrix_first = false;
+  if (!matrices) {  // comme device/profile.cpp, drop_matrices
+    target.matrix_units = target.matrix_first = target.matrix_f16_acc = target.matrix_i8 = target.matrix_m8 =
+        target.matrix_f16_sums_wide = false;
   }
   for (const auto& e : fs::directory_iterator(dir.path() / "cache" / "vulkan")) {
     if (e.path().extension() != ".ajpvk") continue;
@@ -256,14 +258,13 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
 
 namespace kirari::gpu::vk::test {
 
-// Pour chaque couche distincte d'au moins 2^17 pixels de sortie à matrices (ou toutes sans), chaque candidat
+// Pour chaque couche distincte d'au moins 2^16 pixels de sortie, chaque candidat
 // compilé : ce que le compilateur ferait de l'autre choix, pour régler le choix déduit d'une famille sans la
 // mesurer. Une ligne « CAND| » par candidat.
 TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.isa_audit_candidats]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   const DeviceProfile device = profile_device(*rig.context);
-  if (!device.target.matrix_units) SKIP("appareil sans matrices coopératives");
   TempDir dir("kirari-isa-audit-candidats");
   const std::vector<Model> list = models(dir.path() / "derived");
   if (list.empty()) SKIP("aucun modèle sous " << KIRARI_RIFE_MODEL_DIR);
@@ -287,13 +288,13 @@ TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.i
                          m.label);
     }
   }
-  std::map<std::string, bool> done;  // signature de couche déjà vue
+  std::map<std::uint64_t, bool> done;  // couches déjà vues (net::layer_signature : formes, noyau, pas)
   for (const auto& e : fs::directory_iterator(dir.path() / "cache" / "vulkan")) {
     if (e.path().extension() != ".ajpvk") continue;
     const net::ArtifactData data = require_value(net::deserialize(require_value(net::read_file(e.path()))));
     for (std::size_t k = 0; k < data.graph.nodes.size(); ++k) {
       const lw::Dims& o = data.graph.tensors[data.graph.nodes[k].outputs[0]].dims;
-      if (o.size() != 4 || o[0] * o[2] * o[3] < (1 << 17)) continue;
+      if (o.size() != 4 || o[0] * o[2] * o[3] < (1 << 16)) continue;
       const std::vector<net::KernelChoice> cands =
           require_value(net::candidates(data.graph, k, device.target));
       if (cands.size() < 2) continue;
@@ -301,8 +302,8 @@ TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.i
       const std::string signature =
           std::format("{}x{}x{}→{}x{}x{} {}", in.size() > 1 ? in[1] : 0, in.size() > 2 ? in[2] : 0,
                       in.size() > 3 ? in[3] : 0, o[1], o[2], o[3], data.graph.nodes[k].name);
-      if (done[signature]) continue;
-      done[signature] = true;
+      if (done[net::layer_signature(data.graph, k)]) continue;
+      done[net::layer_signature(data.graph, k)] = true;
       for (const net::KernelChoice& c : cands) {
         std::vector<net::KernelChoice> choices = data.choices;
         choices[k] = c;
