@@ -28,6 +28,12 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
                                    std::uint64_t pixels = 0, std::uint32_t channels = 0,
                                    std::uint32_t outputs = 0);
 
+// Matrices sur une petite grille (au plus detail::kMatrixSplitMaxPixels pixels de sortie), 128 canaux
+// d'entrée au moins et au plus 2^18 pixels × canaux : le coopmat à tuiles à halo, canaux découpés en deux sur
+// la grille, s'il est candidat ; nullptr sinon. Il passe devant la table de la famille (tune/autotune.cpp).
+const KernelChoice* small_halo_split(const Target& target, std::span<const KernelChoice> candidates,
+                                     std::uint64_t pixels, std::uint32_t channels);
+
 // Une variante Winograd vertical cN_wino (« c64_wino », « c96_wino_f32 »…).
 bool cn_wino_choice(const KernelChoice& choice);
 

@@ -135,6 +135,15 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   lecture, cache neuf, deux passes : 3,49 et 3,49 → 3,34 et 3,32 ms par image (tête du bloc 1, 0,174 → 0,022 +
   0,084 ms ; du bloc 2, 0,459 → 0,128 + 0,253 ms). Les entrées de TemporalFix et de RIFE, plus étroites,
   restent en plans : copiées, elles y coûtaient 0,3 ms chacune.
+- **Halo et canaux découpés sur les très petites grilles** (13 décembre 2026) : avec matrices, une 3 × 3 de
+  128 canaux d'entrée au moins sur une petite grille, au plus 2^18 pixels × canaux, prend `coopmat 1,4,0,0,1,2`
+  (le jumeau aux poids par tuiles s'il est permis), devant la table Ada : une ligne de 16 pixels par
+  sous-groupe, quatre sous-groupes, la fenêtre en mémoire partagée, deux groupes par tuile de pixels qui se
+  partagent les canaux de sortie, comme les noyaux « resident » de DistilDRBA en CUDA (profil nsys : corps des
+  blocs 0,40 ms en CUDA contre ~1,0 en Vulkan). DistilDRBA en 1080p, RTX 4070 Ti, en lecture, cache neuf : 2,25
+  → 1,99 ms (ABBA de huit passes ; 128 → 128 en 60 × 34 et 192 → 192 en 30 × 17, 0,385 et 0,321 → 0,356 et
+  0,223 ms pour neuf couches) ; CUDA 1,03 ms. 192 canaux en 60 × 34 (RIFE 4.25) y perdaient (0,512 → 0,650 ms) :
+  hors de la règle ; RIFE et la chaîne inchangés.
 - **Tuiles à halo sur les grandes grilles** (13 décembre 2026) : avec matrices, une couche hors de la table
   pré-réglée sur une grande grille (au-delà de 256 × 256 pixels de sortie, 16 canaux d'entrée au moins) prend
   `coopmat_acc16 4,8,0,0,1,0,1,1` (sommes float16 permises) ou `coopmat 1,4,0,1,1,0,1,1` (sommes float), et

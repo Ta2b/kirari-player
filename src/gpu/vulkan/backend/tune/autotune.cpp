@@ -296,7 +296,11 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
     const std::vector<KernelChoice> ranked = ranked_choices(*tables_.own, signature, all);
     return !ranked.empty() && low_precision(ranked.front());
   }();
-  if (tables_.own != nullptr && !table_low_first) {
+  // Les tuiles à halo à canaux découpés des petites grilles (tune/deduced.h, small_halo_split) passent devant
+  // la table Ada, relevée avant qu'elles ne soient candidates.
+  const bool halo_split =
+      small_halo_split(profile_.target, candidates, pixels, input_channels(graph, node)) != nullptr;
+  if (tables_.own != nullptr && !table_low_first && !halo_split) {
     // Un essai de l'abaissement passe sa variante devant chaque rang (tune/deduced.h, with_trials).
     std::vector<KernelChoice> ranks =
         with_trials(trial_target(), ranked_choices(*tables_.own, signature, candidates), candidates);

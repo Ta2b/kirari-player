@@ -28,6 +28,10 @@ constexpr std::uint64_t kTiledSplitMaxPixels = 32ULL * 32ULL;
 constexpr std::uint64_t kTiledMidMaxPixels = 240ULL * 136ULL;
 constexpr std::uint32_t kTiledWideMinOutputs = 48;
 constexpr std::uint32_t kMatrixSmallMinChannels = 64;
+constexpr std::uint32_t kHaloSplitMinChannels = 128;
+// Au plus 128 canaux en 60 × 34 : 192 canaux en 60 × 34 (RIFE 4.25, bloc 0 en 1080p) y perdent, 0,512 →
+// 0,650 ms pour neuf couches en lecture ; 192 en 30 × 17 et 128 en 60 × 34 y gagnent.
+constexpr std::uint64_t kHaloSplitMaxElements = std::uint64_t{1} << 18;
 constexpr std::uint32_t kMatrixBigMinChannels = 16;
 
 const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_view variant,
@@ -40,6 +44,14 @@ const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_v
 
 }  // namespace
 
+const KernelChoice* small_halo_split(const Target& target, std::span<const KernelChoice> candidates,
+                                     std::uint64_t pixels, std::uint32_t channels) {
+  if (!target.matrix_units || pixels == 0 || pixels > detail::kMatrixSplitMaxPixels ||
+      channels < kHaloSplitMinChannels || pixels * channels > kHaloSplitMaxElements)
+    return nullptr;
+  return find(candidates, "coopmat", std::array<std::uint32_t, 6>{1, 4, 0, 0, 1, 2});
+}
+
 const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
                                    std::uint64_t pixels, std::uint32_t channels, std::uint32_t outputs) {
   const KernelChoice& first = candidates.front();
@@ -49,6 +61,13 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
   // ([.drba_fused_banc], µs par couche) : 192 → 192 en 30 × 17, 68 → 33 ; 128 → 128 en 60 × 34, 45 → 27 ; 96
   // → 96 en 120 × 68, 87 → 31 ; le réseau 2,53 → 2,07 ms à instant seul, RIFE 4.25 fusionné 6,57 → 5,83 ms.
   // Chaîne TemporalFix + SPAN + RIFE en lecture, cache neuf : inchangée (RIFE 7,05 → 6,91 ms).
+  // À partir de 128 canaux sur une très petite image (kHaloSplitMaxElements), le schéma des noyaux « resident
+  // » de DistilDRBA en CUDA : une ligne de 16 pixels par sous-groupe, quatre sous-groupes, la fenêtre entière
+  // en mémoire partagée, deux groupes par tuile de pixels qui se partagent les canaux de sortie (grille plus
+  // pleine). DistilDRBA en 1080p, RTX 4070 Ti, en lecture, cache neuf, 13 décembre 2026, ABBA de huit passes
+  // : 2,25 → 1,99 ms (corps 128 → 128 en 60 × 34 et 192 → 192 en 30 × 17, 0,385 et 0,321 → 0,356 et 0,223 ms
+  // pour neuf) ; banc [.drba_fused_banc] 2,13 → 1,56 ms à instant seul.
+  if (const KernelChoice* c = small_halo_split(target, candidates, pixels, channels)) return *c;
   if (target.matrix_units && pixels != 0 && pixels <= detail::kMatrixSplitMaxPixels &&
       channels >= kMatrixSmallMinChannels) {
     if (const KernelChoice* c = find(candidates, "coopmat", std::array<std::uint32_t, 6>{2, 2, 0, 0, 0, 2}))

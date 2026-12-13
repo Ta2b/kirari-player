@@ -71,7 +71,14 @@ void add_halo(const Target& target, const MatrixShape& shape, std::vector<Kernel
     }
     KernelChoice c = out[i];
     c.tuning = {tm, subgroups, 0, 0, 1};
-    out.push_back(std::move(c));
+    out.push_back(c);
+    // Canaux de sortie en deux sur la grille, qu'une petite image remplit mieux (tune/deduced.h,
+    // small_halo_split).
+    const std::uint32_t tiles = tiles_of(shape);
+    if (tiles > 2 && tiles % 2 == 0) {
+      c.tuning = {tm, subgroups, 0, 0, 1, 2};
+      out.push_back(c);
+    }
   }
 }
 

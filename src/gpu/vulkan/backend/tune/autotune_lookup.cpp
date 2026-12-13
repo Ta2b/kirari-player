@@ -120,6 +120,18 @@ std::optional<KernelChoice> Autotuner::from_ranks(const lower::Graph& graph, std
   return std::nullopt;
 }
 
+std::uint32_t Autotuner::input_channels(const lower::Graph& graph, std::size_t node) {
+  const lower::Node& n = graph.nodes[node];
+  const auto* conv = std::get_if<lower::ConvAttrs>(&n.attrs);
+  const lower::Dims& in = graph.tensors[n.inputs[0]].dims;
+  // Une 1 × 1 ne compte pas ses canaux : un pixel par invocation y reste devant (tune/deduced.cpp).
+  const lower::Dims* weights = n.inputs.size() > 1 ? &graph.tensors[n.inputs[1]].dims : nullptr;
+  const bool pointwise = weights != nullptr && weights->size() == 4 && (*weights)[2] * (*weights)[3] == 1;
+  return conv != nullptr && !pointwise && in.size() == 4 && conv->group > 0
+             ? static_cast<std::uint32_t>(in[1] / conv->group)
+             : 0;
+}
+
 KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t node,
                                        std::span<const KernelChoice> candidates) {
   ++defaulted_;
@@ -128,15 +140,7 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
   const lower::Dims& out = graph.tensors[graph.nodes[node].outputs[0]].dims;
   const std::uint64_t pixels =
       out.size() == 4 ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, out[0] * out[2] * out[3])) : 0;
-  const lower::Node& n = graph.nodes[node];
-  const auto* conv = std::get_if<lower::ConvAttrs>(&n.attrs);
-  const lower::Dims& in = graph.tensors[n.inputs[0]].dims;
-  // Une 1 × 1 ne compte pas ses canaux : un pixel par invocation y reste devant (tune/deduced.cpp).
-  const lower::Dims* weights = n.inputs.size() > 1 ? &graph.tensors[n.inputs[1]].dims : nullptr;
-  const bool pointwise = weights != nullptr && weights->size() == 4 && (*weights)[2] * (*weights)[3] == 1;
-  const std::uint32_t channels = conv != nullptr && !pointwise && in.size() == 4 && conv->group > 0
-                                     ? static_cast<std::uint32_t>(in[1] / conv->group)
-                                     : 0;
+  const std::uint32_t channels = input_channels(graph, node);
   const auto outputs = out.size() == 4 ? static_cast<std::uint32_t>(std::max<std::int64_t>(0, out[1])) : 0U;
   const KernelChoice& deduced = deduced_choice(profile_.target, candidates, pixels, channels, outputs);
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
