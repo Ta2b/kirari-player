@@ -109,7 +109,9 @@ const uint QCOLS = QUADS / PIX;                   // invocations côte à côte 
 const uint PROWS = gl_WorkGroupSize.x / QCOLS;    // invocations côte à côte sur les pixels
 const uint PGROUPS = PROWS * TPG;                 // paquets de 4 pixels
 const uint TM = PGROUPS * 4u;
-shared vec4 tile_a[KC * PGROUPS];
+// x en float16 tel qu'il est lu, les 4 pixels d'un canal en deux mots, converti au produit (exact) : la
+// moitié des octets d'un vec4. ACO en fait des v_fma_mix_f32, sans conversion à part (Mesa 26.3.1, navi21).
+shared uvec2 tile_a[KC * PGROUPS];
 shared vec4 tile_b[KC * QUADS];
 
 void store_quad(vec4 a, uint n, uint split, uint c4, uint oy, uint ox) {
@@ -156,7 +158,7 @@ void main() {
     const uint c0 = (s % chunks) * KC;
     const uint ky = tap / KW;
     const uint kx = tap % KW;
-    // x : PGROUPS paquets de 4 pixels × deux paquets de huit canaux, chacun écrit en 8 vec4 [k][paquet] ; hors
+    // x : PGROUPS paquets de 4 pixels × deux paquets de huit canaux, chacun écrit en 8 uvec2 [k][paquet] ; hors
     // de l'image, au-delà de cin ou des pixels, 0.
     for (uint i = t; i < PGROUPS * 2u; i += gl_WorkGroupSize.x) {
       const uint g = i >> 1u;
@@ -171,14 +173,13 @@ void main() {
         v[j] = inside ? src_v.v[(((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u] : uvec4(0u);
       }
       [[unroll]] for (uint k2 = 0u; k2 < 4u; ++k2) {
-        const vec2 p0 = unpackHalf2x16(v[0][k2]);
-        const vec2 p1 = unpackHalf2x16(v[1][k2]);
-        const vec2 p2 = unpackHalf2x16(v[2][k2]);
-        const vec2 p3 = unpackHalf2x16(v[3][k2]);
         const uint k = h * 8u + 2u * k2;
-        // Canaux de bourrage (au-delà de cin) : 0, quoi qu'ils contiennent.
-        tile_a[k * PGROUPS + g] = c + 2u * k2 < CING ? vec4(p0.x, p1.x, p2.x, p3.x) : vec4(0.0);
-        tile_a[(k + 1u) * PGROUPS + g] = c + 2u * k2 + 1u < CING ? vec4(p0.y, p1.y, p2.y, p3.y) : vec4(0.0);
+        // Moitié basse : canal pair, haute : impair ; canaux de bourrage (au-delà de cin) : 0.
+        const uvec2 lo = uvec2((v[0][k2] & 0xFFFFu) | (v[1][k2] << 16u), (v[2][k2] & 0xFFFFu) | (v[3][k2] << 16u));
+        const uvec2 hi =
+            uvec2((v[0][k2] >> 16u) | (v[1][k2] & 0xFFFF0000u), (v[2][k2] >> 16u) | (v[3][k2] & 0xFFFF0000u));
+        tile_a[k * PGROUPS + g] = c + 2u * k2 < CING ? lo : uvec2(0u);
+        tile_a[(k + 1u) * PGROUPS + g] = c + 2u * k2 + 1u < CING ? hi : uvec2(0u);
       }
     }
     const uint row = ((block * KH + ky) * KW + kx) * CING * QUADS;
@@ -189,7 +190,8 @@ void main() {
     barrier();
     [[unroll]] for (uint k = 0u; k < KC; ++k) {
       [[unroll]] for (uint g = 0u; g < TPG; ++g) {
-        const vec4 a = tile_a[k * PGROUPS + tp + g * PROWS];
+        const uvec2 ah = tile_a[k * PGROUPS + tp + g * PROWS];
+        const vec4 a = vec4(unpackHalf2x16(ah.x), unpackHalf2x16(ah.y));
         [[unroll]] for (uint r = 0u; r < PIX; ++r) {
           const vec4 w = tile_b[k * QUADS + tq + r * QCOLS];
           const uint o = (g * PIX + r) * 4u;
