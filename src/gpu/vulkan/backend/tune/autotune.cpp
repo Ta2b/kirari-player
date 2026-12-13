@@ -1,5 +1,3 @@
-#include <cstdio>
-#include <cstdlib>
 #include "gpu/vulkan/backend/tune/autotune.h"
 
 #include <algorithm>
@@ -265,22 +263,6 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
                                                        std::span<const KernelChoice> candidates,
                                                        std::string_view scope, const std::stop_token& stop) {
   const std::span<const KernelChoice> all = candidates;
-  {
-    const lower::Dims& o = graph.tensors[graph.nodes[node].outputs[0]].dims;
-    const char* shp = std::getenv("DBG_SHAPE");
-    if (shp != nullptr && o.size() == 4 && std::format("{},{},{},{}", o[0], o[1], o[2], o[3]) == shp) {
-      std::string want = std::getenv("DBG_FORCE") ? std::getenv("DBG_FORCE") : "";
-      static bool dumped = false;
-      for (const KernelChoice& c : all) {
-        std::string t;
-        for (std::uint32_t v : c.tuning) t += std::format("{},", v);
-        std::string id = c.variant + ":" + t;
-        if (!dumped && std::getenv("DBG_DUMP")) std::fprintf(stderr, "CAND %s\n", id.c_str());
-        if (id == want) return c;
-      }
-      dumped = true;
-    }
-  }
   const std::vector<KernelChoice> kept =
       options_.strict || !options_.verify ? float_sums(candidates) : std::vector<KernelChoice>{};
   if (!kept.empty()) candidates = kept;
