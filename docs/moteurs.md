@@ -135,6 +135,11 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   lecture, cache neuf, deux passes : 3,49 et 3,49 → 3,34 et 3,32 ms par image (tête du bloc 1, 0,174 → 0,022 +
   0,084 ms ; du bloc 2, 0,459 → 0,128 + 0,253 ms). Les entrées de TemporalFix et de RIFE, plus étroites,
   restent en plans : copiées, elles y coûtaient 0,3 ms chacune.
+- **DistilDRBA fusionné : canaux fixes de la paire gardés d'un instant à l'autre** (13 décembre 2026) : sur un
+  appel D6 (même paire, autre instant), la colle des blocs 1 et 2 en Nhwc16 n'écrit plus les canaux 0 à 55
+  (images et encodages réduits), restés dans X_k depuis l'appel précédent ; le CUDA garde de même les sommes de
+  ces canaux (nets/drba/tail.cuh, cache). RTX 4070 Ti, avec matrices, banc à instant seul 1,87 / 1,85 / 1,87
+  → 1,81 / 1,80 / 1,81 ms ; en lecture, ABBA de 10 passes, 1,85 → 1,83 ms (médianes, première passe écartée).
 - **DistilDRBA fusionné : X_1 et X_2 écrits en Nhwc16 par leur colle** (13 décembre 2026) : la colle des blocs
   1 et 2 (drba_fused_glue.comp, XHWC = 1) range X_k par pixel au pas de 112 canaux dans un tampon à part, que la
   tête du bloc lit sans copie (nhwc_input) ; l'abaissement ajoutait une copie de 109 canaux (0,045 ms en

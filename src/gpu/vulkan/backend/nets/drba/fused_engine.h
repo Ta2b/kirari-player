@@ -77,6 +77,9 @@ class DrbaFusedEngine final : public Engine {
     std::array<BufferView, 4> io{};  // pair01, pair12, sortie (ou flot), masque
     std::vector<std::unique_ptr<Recording>> steps;
     std::unique_ptr<Recording> times;  // pre, plans du temps seuls
+    // Colles des blocs 1 et 2 d'un appel D6 (times_only), sans les canaux d'images et d'encodages de X_k en
+    // Nhwc16 ; nulle pour un bloc dont la tête lit les plans (la colle de steps sert alors).
+    std::vector<std::unique_ptr<Recording>> times_glues;
   };
   std::expected<Glue*, Refusal> glue_for(std::span<const BufferView, 4> io, bool motion);
   BufferView x_hwc_view(int k) const;
