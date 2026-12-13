@@ -11,9 +11,15 @@ sont celles d'ACO pour une carte AMD absente, par la cale drm-shim de Mesa (paqu
   KIRARI_TEST_VULKAN_VALIDATION=off XDG_RUNTIME_DIR=/tmp \\
   kirari_vk_backend_tests "[.isa_audit]" > navi31.txt
 
-AMDGPU_GPU_ID : navi21 et vangogh (RDNA 2), navi31 (RDNA 3), gfx1150 (RDNA 3.5, proche du gfx1152 de la
-Radeon 860M), gfx1201 (RDNA 4). L'appareil nul de RADV_FORCE_FAMILY ne suffit pas : ses sémaphores
-temporels échouent (VK_ERROR_INVALID_EXTERNAL_HANDLE) et VkContext ne se crée pas.
+AMDGPU_GPU_ID : navi21 et vangogh (RDNA 2), navi31 et navi33 (RDNA 3), gfx1150 (Mesa 25.2) ou strix1
+(Mesa 26.3) pour RDNA 3.5, proche du gfx1152 de la Radeon 860M, gfx1201 (RDNA 4). L'appareil nul de
+RADV_FORCE_FAMILY ne suffit pas : ses sémaphores temporels échouent (VK_ERROR_INVALID_EXTERNAL_HANDLE) et
+VkContext ne se crée pas.
+
+Intel : ANV sous libintel_noop_drm_shim.so (Mesa construit avec -Dtools=drm-shim,intel, absent du paquet
+d'Ubuntu), INTEL_STUB_GPU_PLATFORM=tgl (Xe-LP), mtl (Xe-LPG), dg2 (Arc A), bmg ou lnl (Xe2), et
+VK_ICD_FILENAMES vers son intel_icd. Ses statistiques sont celles de brw : Spills, Fills, Scratch Memory
+Size, Max dispatch width (SIMD8, 16 ou 32).
 
 Ce script relit ces sorties et liste : les pipelines qui débordent leurs registres ou prennent de la mémoire
 scratch (un tableau indexé par une variable y suffit, voir net_conv_coopmat.glsl), puis ceux à quatre
@@ -43,6 +49,15 @@ def number(stats: dict[str, str], key: str) -> int:
         return int(float(stats.get(key, "0")))
     except ValueError:
         return 0
+
+
+def spilled(stats: dict[str, str]) -> int:
+    """Registres débordés : VGPR et SGPR d'ACO, ou Spills de brw."""
+    return number(stats, "Spilled VGPRs") + number(stats, "Spilled SGPRs") + number(stats, "Spills")
+
+
+def scratch(stats: dict[str, str]) -> int:
+    return number(stats, "Scratch size") + number(stats, "Scratch Memory Size")
 
 
 def audit_rows(paths: list[Path]) -> list[dict]:
@@ -76,7 +91,7 @@ def report_audit(rows: list[dict], waves_max: int, limit: int) -> int:
     bad = 0
     for r in rows:
         st = r["stats"]
-        if not (number(st, "Scratch size") or number(st, "Spilled VGPRs") or number(st, "Spilled SGPRs")):
+        if not (scratch(st) or spilled(st)):
             continue
         key = (r["file"], r["shader"], r["spec"], r["sg"])
         if key in seen:
@@ -85,14 +100,14 @@ def report_audit(rows: list[dict], waves_max: int, limit: int) -> int:
         bad += 1
         print(
             f"{r['file']:10} {r['matrices']:8} {r['mode']:7} {r['net']:24} {r['shader']:28} sg={r['sg']:3} "
-            f"VGPR={number(st, 'VGPRs'):3} débordés={number(st, 'Spilled VGPRs'):4} "
-            f"scratch={number(st, 'Scratch size'):6} vagues={number(st, 'Subgroups per SIMD')} n={r['n']} "
+            f"VGPR={number(st, 'VGPRs'):3} débordés={spilled(st):4} scratch={scratch(st):6} "
+            f"vagues={number(st, 'Subgroups per SIMD')} SIMD={number(st, 'Max dispatch width')} n={r['n']} "
             f"{r['spec'][:90]}"
         )
     if not bad:
         print("aucun")
-    print(f"\n== Occupation basse (au plus {waves_max} vagues par SIMD), par groupes lancés ==")
-    low = [r for r in rows if number(r["stats"], "Subgroups per SIMD") <= waves_max]
+    print(f"\n== Occupation basse (au plus {waves_max} vagues par SIMD, AMD), par groupes lancés ==")
+    low = [r for r in rows if "Subgroups per SIMD" in r["stats"] and number(r["stats"], "Subgroups per SIMD") <= waves_max]
     low.sort(key=lambda r: -r["groups"])
     seen = set()
     shown = 0
@@ -130,8 +145,8 @@ def report_candidates(paths: list[Path], pattern: str) -> None:
             st = stats_of(f[8:])
             print(
                 f"{path.stem:10} {variant:14} {precision} {tuning:26} {shader:30} g={st.get('groups', '?'):>7} "
-                f"VGPR={number(st, 'VGPRs'):3} débordés={number(st, 'Spilled VGPRs'):3} "
-                f"scratch={number(st, 'Scratch size'):6} LDS={number(st, 'LDS size'):6} "
+                f"VGPR={number(st, 'VGPRs'):3} débordés={spilled(st):3} "
+                f"scratch={scratch(st):6} LDS={number(st, 'LDS size'):6} SIMD={number(st, 'Max dispatch width'):2} "
                 f"vagues={number(st, 'Subgroups per SIMD'):2} instr={number(st, 'Instructions'):5}"
             )
 
