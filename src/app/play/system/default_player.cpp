@@ -234,6 +234,26 @@ std::expected<std::string, Refusal> desktop_entry(const std::filesystem::path& e
       exec_argument(path), mimes);
 }
 
+std::expected<std::string, Refusal> window_entry(const std::filesystem::path& executable,
+                                                 bool icon_installed) {
+  // Le chemin passe les mêmes refus que la fiche d'inscription : on part d'elle.
+  if (auto full = desktop_entry(executable, icon_installed); !full) return std::unexpected(full.error());
+  const std::string path = onnx::utf8_path(executable);
+  return std::format(
+      "[Desktop Entry]\n"
+      "Type=Application\n"
+      "Version=1.5\n"
+      "Name={}\n"
+      "Icon={}\n"
+      "StartupWMClass={}\n"
+      "TryExec={}\n"
+      "Exec={} %f\n"
+      "Terminal=false\n"
+      "NoDisplay=true\n",
+      kAppName, icon_installed ? kAppId : std::string_view("video-x-generic"), kAppId, desktop_string(path),
+      exec_argument(path));
+}
+
 std::string without_desktop_id(std::string_view mimeapps, std::string_view id) {
   std::string out;
   out.reserve(mimeapps.size());
@@ -278,6 +298,10 @@ std::string without_desktop_id(std::string_view mimeapps, std::string_view id) {
 std::filesystem::path desktop_file(const PlayerPlace& place) {
   const std::filesystem::path data = place.data.empty() ? place.home / ".local" / "share" : place.data;
   return data / "applications" / std::string(kDesktopId);
+}
+
+std::filesystem::path window_desktop_file(const PlayerPlace& place) {
+  return desktop_file(place).parent_path() / std::string(kWindowDesktopId);
 }
 
 #if !defined(_WIN32) && !defined(__APPLE__)
@@ -447,6 +471,8 @@ std::expected<std::string, Refusal> register_player(const PlayerPlace& place) {
   const std::filesystem::path file = desktop_file(place);
   if (auto written = core::write_text_atomically(file, *text); !written)
     return std::unexpected(written.error());
+  std::error_code ignored;
+  std::filesystem::remove(window_desktop_file(place), ignored);  // la fiche d'inscription la remplace
   refresh_desktop_database(file.parent_path());
   return i18n::tr_format(
       "Kirari is in \"Open with\" ({}). To make it the default: \"Make this the default player\" in Settings "
@@ -497,6 +523,29 @@ bool refresh_registration(const PlayerPlace& place) {
 #endif
 }
 
+bool make_window_known(const PlayerPlace& place) {
+#if defined(_WIN32) || defined(__APPLE__)
+  static_cast<void>(place);
+  return false;  // l'exécutable (Windows) ou Kirari.app (macOS) porte son icône
+#else
+  if (place.home.empty() && place.data.empty()) return false;
+  const std::filesystem::path file = window_desktop_file(place);
+  std::error_code error;
+  if (std::filesystem::is_regular_file(desktop_file(place), error)) {
+    std::filesystem::remove(file, error);  // inscrit : la fiche d'inscription porte déjà l'app_id
+    return false;
+  }
+  const auto wanted = window_entry(launcher_of(place), install_icon(place));
+  if (!wanted) return false;
+  std::string current;
+  if (std::ifstream in(file, std::ios::binary); in)
+    current.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  if (current == *wanted || names_other_live_launcher(current, *wanted)) return false;
+  // Pas d'update-desktop-database : la fiche n'a aucun type MIME ; le bureau la voit par son dossier.
+  return core::write_text_atomically(file, *wanted).has_value();
+#endif
+}
+
 std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) {
   forget_default_player();
 #if defined(_WIN32)
@@ -512,6 +561,10 @@ std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) 
     return refuse(RefusalCode::FieldMissing, i18n::tr("default player: home folder unknown"));
   const std::filesystem::path file = desktop_file(place);
   std::error_code error;
+  // La fiche cachée part aussi, avec l'icône ; le prochain lancement les repose (B19-11).
+  if (std::filesystem::remove(window_desktop_file(place), error))
+    std::filesystem::remove(icon_file(place), error);
+  error.clear();
   if (!std::filesystem::remove(file, error)) {
     if (error) {
       return refuse(RefusalCode::FileUnwritable,

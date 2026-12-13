@@ -54,6 +54,9 @@ DataPlaces settle_data(const std::filesystem::path& data, const PlayerPlace& pla
   // des versions d'avant ; le cache des moteurs est borné (A33-04).
   if (!normal_launch) return places;
   const auto said = [](const std::string& line) { log_channel("app")->info("données : {}", line); };
+  // B19-11 : avant la fenêtre, sur ce fil, car GNOME rattache une fenêtre à sa fiche quand elle paraît et
+  // jamais après. Une fiche de quelques lignes et une icône copiée une fois : rien qui pèse sur le lancement.
+  if (make_window_known(place)) said("fiche cachée posée, le bureau reconnaît la fenêtre");
   purge_misplaced(user_data(data), said);
   // C18-05 : la purge précède toute construction de moteur, elle reste avant la fenêtre ; sa durée se dit
   // quand elle se voit, pour mesurer ce qu'elle coûte au lancement sur un disque lent.

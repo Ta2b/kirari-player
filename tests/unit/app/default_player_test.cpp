@@ -186,6 +186,72 @@ TEST_CASE("Lecteur par défaut : inscrit puis retiré dans le dossier de l'utili
   CHECK(nowhere.error().code == RefusalCode::FieldMissing);
 }
 
+TEST_CASE(
+    "Lecteur par défaut : la fiche cachée fait reconnaître la fenêtre d'un lecteur non inscrit (B19-11)",
+    "[app][default_player]") {
+  kirari::app::play::FrenchUi french;
+  const fs::path home = kirari::test::scratch_root() / "kirari-default-player-window-test";
+  std::error_code error;
+  fs::remove_all(home, error);
+  fs::create_directories(home / "archive", error);
+  std::ofstream(home / "archive" / "kirari") << "x";
+  std::ofstream(home / "archive" / "kirari.png") << "png";  // l'icône que le paquet livre à côté
+  const PlayerPlace place{.executable = home / "archive" / "kirari", .home = home};
+  const fs::path file = window_desktop_file(place);
+  CHECK(file == home / ".local/share/applications/io.github.ta2b.kirari.window.desktop");
+  const fs::path icon = home / ".local/share/icons/hicolor/256x256/apps/io.github.ta2b.kirari.png";
+
+  CHECK(make_window_known(place));  // jamais inscrit : la fiche cachée et l'icône se posent
+  REQUIRE(fs::exists(file));
+  CHECK(fs::exists(icon));
+  std::string written;
+  {
+    std::ifstream in(file, std::ios::binary);
+    written.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  }
+  CHECK(written == window_entry(place.executable, true).value());
+  CHECK(line_of(written, "StartupWMClass") == "io.github.ta2b.kirari");  // l'app_id de la fenêtre
+  CHECK(line_of(written, "Icon") == "io.github.ta2b.kirari");
+  CHECK(line_of(written, "Name") == kAppName);
+  CHECK(line_of(written, "NoDisplay") == "true");  // ni menu ni « Ouvrir avec »
+  CHECK_FALSE(written.contains("MimeType="));
+  CHECK_FALSE(fs::exists(desktop_file(place)));  // ce n'est pas une inscription
+  CHECK_FALSE(make_window_known(place));         // déjà là : rien à refaire
+
+  REQUIRE(register_player(place));  // inscrit : la fiche d'inscription la remplace
+  CHECK_FALSE(fs::exists(file));
+  CHECK_FALSE(make_window_known(place));
+  CHECK_FALSE(fs::exists(file));
+  REQUIRE(unregister_player(place));
+  CHECK(make_window_known(place));  // de nouveau non inscrit : elle revient
+  CHECK(fs::exists(file));
+  CHECK(fs::exists(icon));
+  // --unregister retire tout, fiche cachée et icône comprises.
+  const auto removed = unregister_player(place);
+  REQUIRE(removed);
+  CHECK_FALSE(fs::exists(file));
+  CHECK_FALSE(fs::exists(icon));
+
+  // Une autre installation encore présente garde la fiche (B19-07) ; une disparue la cède.
+  fs::create_directories(home / "autre", error);
+  std::ofstream(home / "autre" / "kirari") << "x";
+  const PlayerPlace other{.executable = home / "autre" / "kirari", .home = home};
+  CHECK(make_window_known(place));
+  CHECK_FALSE(make_window_known(other));
+  fs::remove(home / "archive" / "kirari", error);
+  CHECK(make_window_known(other));
+  CHECK_FALSE(make_window_known(PlayerPlace{.executable = other.executable}));  // ni maison ni données
+  fs::remove_all(home, error);
+}
+
+TEST_CASE("Lecteur par défaut : la fiche cachée refuse un chemin qu'une ligne ne porte pas",
+          "[app][default_player]") {
+  kirari::app::play::FrenchUi french;
+  const auto entry = window_entry("/opt/a\nb/kirari");
+  REQUIRE_FALSE(entry);
+  CHECK(entry.error().code == RefusalCode::FieldOutOfRange);
+}
+
 TEST_CASE("Lecteur par défaut : deux installations ne se disputent pas la fiche (B19-07)",
           "[app][default_player]") {
   kirari::app::play::FrenchUi french;
