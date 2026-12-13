@@ -15,6 +15,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "gpu/vulkan/backend/device/profile.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/engine.h"
 #include "gpu/vulkan/backend/net/lower.h"
@@ -251,6 +252,65 @@ TEST_CASE("Profil des dispatchs : RIFE v4.25 en 1x11x768x1280", "[.rife_profil]"
   CHECK(report.total_ms > 0.0);
   std::cout << "\n-- temps GPU par shader (médiane de " << kTimedRuns << " exécutions) --\n"
             << net::format_profile(report) << '\n';
+}
+
+// ArtCNN C4F16 (ArtCNN Light) en 540 × 960 sur une cible sans matrices coopératives, choix par défaut : la
+// disposition de chaque tenseur (« * » : Nhwc16) et le temps de chaque nœud. Sur demande seulement :
+// « kirari_vk_backend_tests "[.artcnn_profil]" ».
+TEST_CASE("Profil des dispatchs : ArtCNN C4F16 en 1x3x540x960 sans matrices", "[.artcnn_profil]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  // La cible du lecteur (device/profile.h), sans ses matrices.
+  rig.target = profile_device(*rig.context).target;
+  rig.target.matrix_units = false;
+  rig.target.matrix_first = false;
+  const std::filesystem::path onnx =
+      std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / "2x_ArtCNN_C4F16_rgb_fp16.onnx";
+  const net::BuildRequest request{.onnx = onnx,
+                                  .model_id = "2x_ArtCNN_C4F16_rgb_fp16",
+                                  .model_sha256 = "",
+                                  .input_shape = {1, 3, 540, 960},
+                                  .fp16 = true};
+  kirari::lower::Graph graph = require_value(net::prepare_graph(request, rig.target));
+  const std::vector<net::KernelChoice> choices = require_value(net::default_choices(graph, rig.target));
+  net::Program program = require_value(net::lower(graph, choices, rig.target));
+  std::cout << std::format("\n== ArtCNN C4F16, {} : {} nœuds, {} dispatchs ==\n",
+                           rig.context->caps().device_name, graph.nodes.size(), program.dispatches.size());
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+    const kirari::lower::Node& node = graph.nodes[k];
+    std::string line;
+    for (const kirari::lower::TensorId t : node.inputs) {
+      if (t == kirari::lower::kNoTensor || graph.tensors[t].kind == kirari::lower::TensorKind::Constant)
+        continue;
+      const kirari::lower::Tensor& tensor = graph.tensors[t];
+      line += std::format("{}{} ", kirari::lower::format_dims(tensor.dims),
+                          tensor.layout == kirari::lower::Layout::Nchw ? "" : "*");
+    }
+    const kirari::lower::Tensor& y = graph.tensors[node.outputs[0]];
+    std::cout << std::format("{:>3} {:<10} {}-> {}{}  {}\n", k, kirari::lower::name(node.op), line,
+                             kirari::lower::format_dims(y.dims),
+                             y.layout == kirari::lower::Layout::Nchw ? "" : "*", choices[k].variant);
+  }
+  auto engine =
+      require_value(net::NetEngine::create(*rig.context, *rig.memory, *rig.pipelines, std::move(graph),
+                                           std::move(program), {.profile_dispatches = true}));
+  if (!engine->profiling()) SKIP("pas d'horodatage sur " << rig.context->caps().device_name);
+  Buffer input = filled_input(rig, engine->input_bytes(0));
+  Buffer output =
+      require_value(Buffer::create(*rig.context, *rig.memory, engine->output_bytes(0), MemoryUse::Device));
+  const BufferView in_view = input.view();
+  const BufferView out_view = output.view();
+  Recording* recording = require_value(engine->recording({&in_view, 1}, {&out_view, 1}));
+  const auto run = [&] {
+    require_ok(rig.context->submit(*recording));
+    require_ok(rig.context->wait_on_host(recording->last_run()));
+    require_ok(engine->collect_profile(*recording));
+  };
+  for (std::uint32_t k = 0; k < kWarmup; ++k) run();
+  engine->clear_profile();
+  for (std::uint32_t k = 0; k < kTimedRuns; ++k) run();
+  REQUIRE(engine->profile_report().runs == kTimedRuns);
+  std::cout << net::format_node_profile(engine->node_profile()) << '\n';
 }
 
 TEST_CASE("Moteur de réseau : les poids d'origine ne restent pas deux fois en mémoire hôte",

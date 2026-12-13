@@ -13,6 +13,7 @@
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
+#include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/hoist.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "kernels/spec/rife.h"
@@ -154,7 +155,8 @@ std::expected<void, Refusal> check_interface(const lower::Graph& graph) {
 // --- Préparation du graphe ---
 
 std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::string& model_id, bool fp16,
-                                           const Target& target, bool fold_casts, bool nhwc_input) {
+                                           const Target& target, bool fold_casts, bool nhwc_input,
+                                           bool nhwc_any_width) {
   const bool guarded_rife = rife_full_precision(graph, model_id, fp16);
   if (guarded_rife) {
     if (!target.f16_storage)
@@ -180,7 +182,8 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
       // 0,084 ms et 0,459 → 0,128 + 0,253 ms) ; les entrées de TemporalFix et de RIFE, plus étroites, y
       // perdaient (0,3 ms chacune).
       .input_nhwc = true,
-      .input_nhwc_min_channels = target.matrix_units ? 0 : kInputNhwcMinChannelsWithoutMatrices,
+      .input_nhwc_min_channels =
+          target.matrix_units || nhwc_any_width ? 0 : kInputNhwcMinChannelsWithoutMatrices,
       // Sans matrices, une entrée plus étroite reste en plans, plus rapides (tête de TemporalFix 5,8 ms en
       // direct contre 22 ms en wino_f16 sur Nhwc16, têtes de bloc RIFE plus lentes aussi) ; une plus large
       // est écrite en Nhwc16 par l'appelant au lieu d'être recopiée.
@@ -242,7 +245,13 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
     shapes.push_back({.name = input.name, .dims = std::move(dims)});
   }
   if (auto ok = lower::infer_shapes(graph, shapes); !ok) return std::unexpected(ok.error());
-  if (auto ok = engine_passes(graph, request.model_id, request.fp16, target, true, request.nhwc_input); !ok)
+  const bool split = request.head_channels > 0;
+  if (split) {
+    if (auto ok = split_head(graph, request.head_channels, request.head_fixed, request.nhwc_input); !ok)
+      return std::unexpected(ok.error());
+  }
+  if (auto ok = engine_passes(graph, request.model_id, request.fp16, target, true, request.nhwc_input, split);
+      !ok)
     return std::unexpected(ok.error());
   return graph;
 }
@@ -375,10 +384,13 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
   // « |m8 » : un appareil à tuiles 8 × 16 × 16 (Target::matrix_m8) refait les artefacts construits avant la
   // variante coopmat_m8, que l'autotuner mesure alors ; la clé des autres appareils ne change pas.
   const std::string text =
-      std::format("{}|{}|{}|{}|{}|{}|{}{}{}{}{}", request.model_id, request.model_sha256,
+      std::format("{}|{}|{}|{}|{}|{}|{}{}{}{}{}{}", request.model_id, request.model_sha256,
                   lower::format_dims(request.input_shape), request.fp16, profile.key, kLoweringVersion,
                   kArtifactVersion, request.strict ? "|strict" : "", profile.target.matrix_m8 ? "|m8" : "",
-                  request.unchecked ? "|unchecked" : "", request.nhwc_input ? "|nhwc_in" : "");
+                  request.unchecked ? "|unchecked" : "", request.nhwc_input ? "|nhwc_in" : "",
+                  request.head_channels > 0
+                      ? std::format("|tete{}{}", request.head_channels, request.head_fixed ? "f" : "t")
+                      : std::string());
   return fnv1a(std::as_bytes(std::span(text)));
 }
 

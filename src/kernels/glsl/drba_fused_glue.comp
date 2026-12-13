@@ -10,17 +10,19 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// 1 : X_k entier rangé par pixel au pas de 112 canaux, les 3 derniers à zéro (Nhwc16), dans le tampon XP,
-// que la tête du bloc lit sans copie : les plans écrits par pre et post y sont recopiés, ceux de la colle y
-// sont écrits directement. 0 : la colle écrit ses plans dans X.
+// 1 : X_k rangé par pixel en Nhwc16 dans deux tampons, que les deux parties de la tête du bloc lisent sans
+// copie (net/head_split.h) : XS, les 48 canaux fixes (kDrbaFusedFixedChannels) ; XT, les 61 suivants au pas
+// de 64, les 3 derniers à zéro. Les plans écrits par pre et post y sont recopiés, ceux de la colle y sont
+// écrits directement. 0 : la colle écrit ses plans dans X.
 layout(constant_id = 0) const uint XHWC = 0;
 
 layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;            // 52 canaux à h/4 × w/4
 layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;  // plan 6 : tau / 2
 layout(std430, binding = 2) buffer X { KIRARI_TENSOR v[]; } x;                     // 109 canaux à h × w
 #ifdef KIRARI_TENSOR_F16
-// X_k en Nhwc16 (XHWC = 1), 16 octets à la fois ; sinon lié à X, jamais écrit.
-layout(std430, binding = 3) writeonly buffer XPacked { uvec4 v[]; } xp;
+// X_k en Nhwc16 (XHWC = 1), 16 octets à la fois ; sinon liés à X, jamais écrits.
+layout(std430, binding = 3) writeonly buffer XFixed { uvec4 v[]; } xs;
+layout(std430, binding = 4) writeonly buffer XTime { uvec4 v[]; } xt;
 #endif
 
 #define DRBA_Y(i) y.v[i]
@@ -31,8 +33,8 @@ layout(push_constant) uniform Push {
   uint width;
   uint full_height;
   uint full_width;
-  // 1 (XHWC, D6 : même paire, autre instant) : les canaux 0 à 55, des images et encodages réduits, sont déjà
-  // dans XP depuis l'appel précédent ; seuls les paquets suivants sont écrits.
+  // 1 (XHWC, D6 : même paire, autre instant) : XS n'est pas écrit, la partie fixe de la tête n'est pas
+  // refaite.
   uint skip_static;
 } pc;
 
@@ -76,7 +78,7 @@ void main() {
       encs[n] = n == 0u ? 25u : (before ? 9u : 41u);
     }
     [[unroll]] for (uint q = 0u; q < 14u; ++q) {
-      if (pc.skip_static != 0u && q < 7u) continue;
+      if (pc.skip_static != 0u && q < 6u) continue;
       uint w[4];
       [[unroll]] for (uint j = 0u; j < 4u; ++j) {
         float v2[2];
@@ -93,7 +95,8 @@ void main() {
         // Arrondie au float16 comme KIRARI_TENSOR(v) dans les plans.
         w[j] = packHalf2x16(vec2(v2[0], v2[1]));
       }
-      xp.v[o * 14u + q] = uvec4(w[0], w[1], w[2], w[3]);
+      if (q < 6u) xs.v[o * 6u + q] = uvec4(w[0], w[1], w[2], w[3]);
+      else xt.v[o * 8u + q - 6u] = uvec4(w[0], w[1], w[2], w[3]);
     }
     return;
   }
