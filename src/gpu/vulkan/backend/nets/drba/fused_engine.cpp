@@ -21,7 +21,7 @@ using kernels::kDrbaFusedInputPlanes;
 constexpr VkDeviceSize kHalf = 2;
 constexpr std::uint32_t kLinearGroup = 256;
 constexpr std::uint32_t kMaxGroups = 65535;
-constexpr std::uint32_t kX2HwcPitch = 112;  // 109 canaux de X_2 au pas de 16 (drba_fused_glue.comp, XHWC)
+constexpr std::uint32_t kXHwcPitch = 112;  // 109 canaux de X_k au pas de 16 (drba_fused_glue.comp, XHWC)
 
 // Les poussées des noyaux, dans l'ordre de leurs blocs GLSL.
 struct PrePush {
@@ -151,14 +151,15 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create
   auto scratch = Buffer::create(context, memory, engine->layout_.bytes, MemoryUse::Device);
   if (!scratch) return std::unexpected(std::move(scratch.error()));
   engine->scratch_.emplace(std::move(*scratch));
-  const lower::Graph& last = engine->pieces_.back()->net().graph();
-  if (last.tensors[last.inputs[0]].layout == lower::Layout::Nhwc16) {
-    const kernels::DrbaFusedDims x = kernels::drba_fused_x(key.plan, kDrbaFusedBlocks - 1, h, w);
-    const auto bytes = static_cast<VkDeviceSize>(kX2HwcPitch) * static_cast<VkDeviceSize>(x.height) *
+  for (int k = 1; k < kDrbaFusedBlocks; ++k) {
+    const lower::Graph& g = engine->pieces_[static_cast<std::size_t>(k) + 1]->net().graph();
+    if (g.tensors[g.inputs[0]].layout != lower::Layout::Nhwc16) continue;
+    const kernels::DrbaFusedDims x = kernels::drba_fused_x(key.plan, k, h, w);
+    const auto bytes = static_cast<VkDeviceSize>(kXHwcPitch) * static_cast<VkDeviceSize>(x.height) *
                        static_cast<VkDeviceSize>(x.width) * kHalf;
     auto packed = Buffer::create(context, memory, bytes, MemoryUse::Device);
     if (!packed) return std::unexpected(std::move(packed.error()));
-    engine->x2_hwc_.emplace(std::move(*packed));
+    engine->x_hwc_[static_cast<std::size_t>(k)].emplace(std::move(*packed));
   }
   return engine;
 }
@@ -171,9 +172,10 @@ BufferView DrbaFusedEngine::scratch(std::size_t offset, std::int64_t elements) c
       .buffer = scratch_->handle(), .offset = offset, .size = static_cast<VkDeviceSize>(elements) * kHalf};
 }
 
-BufferView DrbaFusedEngine::x2_hwc_view() const {
-  if (!x2_hwc_) return {};
-  return {.buffer = x2_hwc_->handle(), .offset = 0, .size = x2_hwc_->size()};
+BufferView DrbaFusedEngine::x_hwc_view(int k) const {
+  const std::optional<Buffer>& packed = x_hwc_[static_cast<std::size_t>(k)];
+  if (!packed) return {};
+  return {.buffer = packed->handle(), .offset = 0, .size = packed->size()};
 }
 
 // --- Enregistrements ---
@@ -255,8 +257,8 @@ std::expected<DrbaFusedEngine::Glue*, Refusal> DrbaFusedEngine::glue_for(std::sp
     if (auto ok = record([&](Recorder& r) -> Done {
           const kernels::DrbaFusedDims x = kernels::drba_fused_x(plan_, k, h, w);
           const GluePush push{u32(x.height), u32(x.width), u32(h), u32(w)};
-          const bool hwc = k == kDrbaFusedBlocks - 1 && x2_hwc_;
-          const std::array buffers{y_view(k - 1), io[0], x_view(k), hwc ? x2_hwc_view() : x_view(k)};
+          const bool hwc = x_hwc_[static_cast<std::size_t>(k)].has_value();
+          const std::array buffers{y_view(k - 1), io[0], x_view(k), hwc ? x_hwc_view(k) : x_view(k)};
           const std::array constants{hwc ? 1U : 0U};
           return detail::run(pipelines_, r, "drba_fused_glue", Precision::F16, constants, buffers, {},
                              detail::bytes_of(push),
@@ -355,10 +357,10 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, std::
     if (k > 0) {
       if (auto ok = queue.submit(*steps[1 + i]); !ok) return ok;  // colle du bloc k
     }
-    const bool hwc = k == kDrbaFusedBlocks - 1 && x2_hwc_;
+    const bool hwc = x_hwc_[i].has_value();
     if (auto ok =
             run_net(*pieces_[i + 1],
-                    hwc ? x2_hwc_view()
+                    hwc ? x_hwc_view(k)
                         : scratch(layout_.x[i], kernels::drba_fused_x(plan_, k, height_, width_).elements()),
                     scratch(layout_.y[i], kernels::drba_fused_y(plan_, k, height_, width_).elements()));
         !ok) {

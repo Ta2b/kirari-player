@@ -135,11 +135,12 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   lecture, cache neuf, deux passes : 3,49 et 3,49 → 3,34 et 3,32 ms par image (tête du bloc 1, 0,174 → 0,022 +
   0,084 ms ; du bloc 2, 0,459 → 0,128 + 0,253 ms). Les entrées de TemporalFix et de RIFE, plus étroites,
   restent en plans : copiées, elles y coûtaient 0,3 ms chacune.
-- **DistilDRBA fusionné : X_2 écrit en Nhwc16 par sa colle** (13 décembre 2026) : la colle du bloc 2
-  (drba_fused_glue.comp, XHWC = 1) range X_2 par pixel au pas de 112 canaux dans un tampon à part, que la tête
-  du bloc lit sans copie (nhwc_input) ; l'abaissement ajoutait une copie de 109 canaux en 480 × 272. Avec
-  matrices seulement (sans, la tête lit les plans). RTX 4070 Ti, en lecture, ABBA de 8 passes : 1,98 → 1,88 ms ;
-  sans matrices inchangé (3,21 ms).
+- **DistilDRBA fusionné : X_1 et X_2 écrits en Nhwc16 par leur colle** (13 décembre 2026) : la colle des blocs
+  1 et 2 (drba_fused_glue.comp, XHWC = 1) range X_k par pixel au pas de 112 canaux dans un tampon à part, que la
+  tête du bloc lit sans copie (nhwc_input) ; l'abaissement ajoutait une copie de 109 canaux (0,045 ms en
+  240 × 136, plus en 480 × 272). Avec matrices seulement (sans, la tête lit les plans). RTX 4070 Ti, en
+  lecture, ABBA : bloc 2, 1,98 → 1,88 ms ; bloc 1, 1,89 → 1,87 ms (banc 1,86 → 1,82) ; sans matrices
+  inchangé (3,21 ms).
 - **Winograd vertical d'abord sur les grandes grilles** (13 décembre 2026) : sous Target::wino_cn (NVIDIA
   à matrices), cN_wino en sommes float16 (la porte de SPAN fondue) passe devant le choix déduit, tuiles à halo
   comprises, à 64 canaux aussi, `1,4` en tête ; en sommes float, les tuiles à halo restent devant. SPAN b8f64,
