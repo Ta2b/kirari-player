@@ -46,6 +46,7 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
   choices.gpu_name = machine.name;
   choices.gpus = screen.device_names();
   choices.tensor_cores = machine.tensor_cores;
+  choices.slow_networks = !matrix_units(machine);
   choices.luts_dir = paths::luts(paths);
   choices.switchable = installed_switchable(paths);
   choices.place = place_of(paths);

@@ -107,8 +107,10 @@ constexpr std::string_view kLightTierSpanModel = kLightSpanModel;
 
 // SPAN de la tranche : rien en Économe (sauf Anime4K ou le modèle léger s'ils sont admis, P6.7), le modèle
 // du niveau au-dessus (level_span_model) ; les modèles légers, s'ils sont admis, dans les deux tranches du
-// bas ; Anime4K, s'il est admis, en Économe avant eux.
-void set_span(ChainSettings& out, Tier level, int work) {
+// bas ; Anime4K, s'il est admis, en Économe avant eux. span_fits faux (Auto sans unités matricielles,
+// Machine::matrices) : ArtCNN C4F16 à la place de SPAN au-dessus d'Économe ; avec DistilDRBA, il tient 50 i/s
+// sur une RX 6500 (mesuré), où SPAN Balanced prend 118,9 ms par image en 720p.
+void set_span(ChainSettings& out, Tier level, int work, bool span_fits) {
   const bool economy = level == Tier::Economy;
   const bool economy_upscales = kLightSpanInAuto || kAnime4kInAuto;
   out.upscale = !economy || economy_upscales;
@@ -117,6 +119,7 @@ void set_span(ChainSettings& out, Tier level, int work) {
   if (kLightSpanInAuto && economy) out.model = std::string(kEconomySpanModel);
   if (kLightSpanInAuto && level == Tier::Fast) out.model = std::string(kLightTierSpanModel);
   if (kAnime4kInAuto && economy) out.model = std::string(kAnime4kFast);
+  if (!economy && !span_fits) out.model = std::string(kLightestSpanModel);
   if (out.natural_lines) out.model = std::string(natural_variant(out.model));
 }
 
@@ -261,7 +264,7 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
 
   // Tranche Économe : on ne réduit ni n'agrandit, la chaîne est la source telle quelle (P3.20 : une 4K reste
   // en 4K, 0 ne réduit rien).
-  set_span(out, *level, work);
+  set_span(out, *level, work, settings.preset != Preset::Auto || machine.matrices);
   // SPAN réduit puis réagrandit : la calibration mesure ainsi (candidate_settings), et sans ce réglage une
   // source plus haute que le palier passerait telle quelle, sans SPAN, sous un préréglage qui l'annonce.
   out.restore_lines = true;

@@ -16,15 +16,31 @@
 
 namespace kirari::app::play {
 
+OpeningMachine opening_machine(const GpuFacts& here, const std::optional<BenchResult>& measured, bool on_cuda,
+                               PlayOptions& file_options, PlaySettings& chosen) {
+  OpeningMachine out{.tier = effective_tier(here, measured, on_cuda), .matrices = matrix_units(here)};
+  if (file_options.bench_level) {
+    if (*file_options.bench_level >= 0) out.tier = static_cast<Tier>(*file_options.bench_level);
+    file_options.bench_level = static_cast<int>(out.tier);
+    chosen.preset = Preset::Auto;
+    out.bench = true;
+    out.matrices = true;
+  } else if (measured && measured_here(*measured, here, on_cuda)) {
+    out.explored = &*measured;
+  }
+  return out;
+}
+
 Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
-                   std::optional<CalibratedChain> calibrated) {
+                   std::optional<CalibratedChain> calibrated, bool matrices) {
   return Machine{.tier = tier,
                  .display_height = display_height(window),
                  .display_hz = display_refresh_hz(window),
                  .explored_work_height = explored != nullptr ? explored->work_height : 0,
                  .explored_rife_model = explored != nullptr ? explored->rife_model : std::string(),
                  .calibrated = std::move(calibrated),
-                 .display_width = display_width(window)};
+                 .display_width = display_width(window),
+                 .matrices = matrices};
 }
 
 bool relaunch_allowed(bool lost_recently, std::int64_t launched_s) {

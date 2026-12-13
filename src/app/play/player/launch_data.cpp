@@ -1,5 +1,5 @@
 // Les données du lecteur au lancement : le contrat est dans launch_data.h ; les déplacements eux-mêmes sont
-// dans settings/data_dirs.h et settings/legacy_dirs.h.
+// dans settings/data_dirs.h.
 #include "app/play/player/launch_data.h"
 
 #include <atomic>
@@ -12,7 +12,6 @@
 
 #include "app/play/player/pumped_task.h"
 #include "app/play/settings/data_dirs.h"
-#include "app/play/settings/legacy_dirs.h"
 #include "core/log.h"
 #include "core/thread.h"
 #include "core/utf8_path.h"
@@ -24,20 +23,13 @@ DataPlaces locate_launch_data(const std::filesystem::path& data, const std::file
   const auto said = [](const std::string& line) { log_channel("app")->info("données : {}", line); };
   // Moteurs, modèles et caches en local (P3.15) ; ceux d'une version d'avant y sont déplacés une fois. Sous
   // Linux, les caches qui se refont seuls vont ensuite dans ~/.cache/kirari (A36-08).
-  DataPlaces places{.heavy = local_data(data, normal_launch)};
+  DataPlaces places{.heavy = local_data(data)};
   places.cache = cache_data(home, places.heavy, xdg_cache);
   // --data-dir ou --bench-out peuvent viser un cache jetable sur un autre disque. Déplacer les plans
   // personnels dans ce cache les ferait disparaître à la fin de l'essai.
   if (!normal_launch) return places;
   move_heavy_data(data, places.heavy, said);
-  // Le dossier des caches d'ajp (<caches>/ajp) devient celui de Kirari (<caches>/kirari), moteurs construits
-  // compris (legacy_dirs.h).
-  if (places.cache != places.heavy)
-    adopt_legacy_dir(places.cache.parent_path() / kLegacyName, places.cache, said);
   move_cache_data(places.heavy, places.cache, said);
-  // Les caches qu'une version d'avant a laissés dans ~/.cache/ajp suivent quand $XDG_CACHE_HOME les met
-  // ailleurs (sans quoi les moteurs se reconstruiraient).
-  if (!home.empty()) move_cache_data(home / ".cache" / kLegacyName, places.cache, said);
   return places;
 }
 

@@ -30,6 +30,24 @@ bool amd_matrix_cores(std::string_view gpu_name) {
   return false;
 }
 
+bool intel_matrix_cores(std::string_view gpu_name) {
+  std::string name = core::ascii_lower(gpu_name);
+  for (const std::string_view mark : {"(tm)", "(r)"}) {
+    for (std::size_t at = name.find(mark); at != std::string::npos; at = name.find(mark))
+      name.erase(at, mark.size());
+  }
+  constexpr std::array kXmxMarks{"(dg2", "(bmg", "(lnl", "130v", "140v"};
+  if (std::ranges::any_of(kXmxMarks, [&](std::string_view mark) { return name.contains(mark); })) return true;
+  // Le pilote d'Intel ne donne que le produit : Arc A et B, Pro compris (« Arc Pro A60 »).
+  for (const std::string_view series : {"arc a", "arc b", "arc pro a", "arc pro b"}) {
+    const std::size_t at = name.find(series);
+    if (at != std::string::npos && at + series.size() < name.size() &&
+        std::isdigit(static_cast<unsigned char>(name[at + series.size()])))
+      return true;
+  }
+  return false;
+}
+
 core::SystemInfo system_of(const GpuFacts& gpu, core::Os os) {
   return core::SystemInfo{.os = os,
                           .gpus = {core::GpuInfo{.vendor = gpu.vendor,

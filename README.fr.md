@@ -36,11 +36,11 @@
 | Carte | Moteur | État |
 |---|---|---|
 | **NVIDIA RTX** (Turing / Ampere / Ada / Blackwell) | **CUDA** (noyaux natifs, livré) | Principalement développé et mesuré sur RTX 4070 Ti (Linux). À l'ouverture, un verdict compare la sortie SPAN à la référence Vulkan et bascule automatiquement sur Vulkan au moindre écart. |
-| **AMD, Intel, NVIDIA GTX** | **Vulkan** (shaders compute, livré) | Agrandissement, interpolation et TemporalFix inclus. **Testé sur une AMD Radeon RX 6500** (RDNA 2, sans unités matricielles, Linux) : TemporalFix et l'interpolation DistilDRBA tiennent le temps réel en 1080p, et l'agrandissement ArtCNN light avec DistilDRBA atteint environ 50 i/s. Pas encore mesuré sur carte Intel. Anime4K prend le relais pour l'agrandissement sur les petites cartes et iGPU. |
+| **AMD, Intel, NVIDIA GTX** | **Vulkan** (shaders compute, livré) | Agrandissement, interpolation et TemporalFix inclus. **Testé sur une AMD Radeon RX 6500** (RDNA 2, Linux, Mesa RADV, sans unités matricielles) : DistilDRBA v2 lite ×2 tient le temps réel en 1080p (environ 14 ms par image) et RIFE 4.25 passe avec peu de marge (environ 29 ms) ; l'agrandissement AnimeJaNai (SPAN) est bien trop lourd pour la lecture sur une telle carte (environ 120 ms par image en 720p), mais sert à l'export. Pas encore mesuré sur Intel, AMD RDNA 3/4 ni sous Windows. Anime4K prend le relais sur les petites cartes et iGPU. |
 
 > [!IMPORTANT]
 > **Appel aux testeurs AMD, Intel, Windows et RTX 20/30/50 !**
-> La majorité des mesures actuelles viennent d'une seule machine Linux RTX 4070 Ti. Si vous testez Kirari sur **AMD Radeon (RDNA 2/3/4)**, **Intel Arc / iGPU**, **Windows** ou **RTX 20/30/50**, partagez vos résultats via le [modèle d'issue Benchmark GPU / Autotune Vulkan](.github/ISSUE_TEMPLATE/benchmark.yml) !
+> La majorité des mesures actuelles viennent de deux machines Linux : une RTX 4070 Ti et une AMD Radeon RX 6500. Si vous testez Kirari sur **AMD Radeon (RDNA 2/3/4)**, **Intel Arc / iGPU**, **Windows** ou **RTX 20/30/50**, partagez vos résultats via le [modèle d'issue Benchmark GPU / Autotune Vulkan](.github/ISSUE_TEMPLATE/benchmark.yml) !
 > Lancer `kirari --vk-autotune --stats=stats.csv votre_episode.mkv` nous aide à bâtir des tables de préréglages Vulkan fiables pour chaque architecture.
 
 ## Installation

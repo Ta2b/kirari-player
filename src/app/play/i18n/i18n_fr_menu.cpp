@@ -63,7 +63,6 @@ constexpr std::array kMenuTexts{
     Entry{"the video is not shrunk", "la vidéo n'est pas réduite"},
     Entry{"the display is not an OLED", "l'écran n'est pas un OLED"},
     Entry{"the display has no VRR", "l'écran n'a pas de VRR"},
-    Entry{"RIFE or DistilDRBA only", "RIFE ou DistilDRBA seulement"},
     Entry{"RIFE with Keep poses only", "RIFE avec « Garder les poses » seulement"},
     Entry{"Bright", "Lumineux"},
     Entry{"Auto (follows the system)", "Auto (suit le système)"},

@@ -108,6 +108,26 @@ TEST_CASE("Unités matricielles AMD : RDNA3 et RDNA4 dédiées, et Strix Halo", 
   CHECK_FALSE(amd_matrix_cores("AMD Radeon 860M Graphics (RADV GFX1152)"));
 }
 
+TEST_CASE("Unités XMX d'Intel : Arc A et B, Lunar Lake ; pas les iGPU Xe-LP ni Xe-LPG", "[app][first_run]") {
+  CHECK(intel_matrix_cores("Intel(R) Arc(tm) A770 Graphics (DG2)"));
+  CHECK(intel_matrix_cores("Intel(R) Arc(TM) A770 Graphics"));
+  CHECK(intel_matrix_cores("Intel(R) Arc(TM) B580 Graphics"));
+  CHECK(intel_matrix_cores("Intel(R) Graphics (BMG G21)"));
+  CHECK(intel_matrix_cores("Intel(R) Arc(TM) Pro A60 Graphics"));
+  CHECK(intel_matrix_cores("Intel(R) Arc(TM) 140V GPU (16GB)"));
+  CHECK(intel_matrix_cores("Intel(R) Graphics (LNL)"));
+  CHECK_FALSE(intel_matrix_cores("Intel(R) Arc(tm) Graphics (MTL)"));
+  CHECK_FALSE(intel_matrix_cores("Intel(R) Arc(TM) Graphics"));
+  CHECK_FALSE(intel_matrix_cores("Intel(R) Arc(TM) 140T GPU (16GB)"));  // Arrow Lake H : Xe-LPG
+  CHECK_FALSE(intel_matrix_cores("Intel(R) Iris(R) Xe Graphics (TGL GT2)"));
+  CHECK_FALSE(intel_matrix_cores("Intel(R) UHD Graphics 770 (ADL-S GT1)"));
+  // Sans matrices coopératives annoncées, rien : le fait les demande en plus du nom (host_facts.cpp).
+  CHECK_FALSE(matrix_units(GpuFacts{.vendor = GpuVendor::Intel}));
+  CHECK(matrix_units(GpuFacts{.vendor = GpuVendor::Intel, .xmx = true}));
+  CHECK(matrix_units(GpuFacts{.vendor = GpuVendor::Amd, .wmma = true}));
+  CHECK_FALSE(matrix_units(GpuFacts{.vendor = GpuVendor::Amd}));
+}
+
 TEST_CASE("Commencer écrit des moteurs valides pour settings.toml", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   FirstRunView view = first_run_view(kRtx, kHere);

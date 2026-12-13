@@ -12,8 +12,10 @@
 #include <string_view>
 #include <system_error>
 
+#include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_stdinc.h>
+
 #include "app/play/bench/machine_calibration.h"
-#include "app/play/settings/legacy_dirs.h"
 #include "core/utf8_path.h"
 
 #ifdef _WIN32
@@ -72,20 +74,16 @@ bool update_leftovers(const std::filesystem::path& updates, bool signed_by_updat
 
 }  // namespace
 
-std::filesystem::path local_data(const std::filesystem::path& roaming,
-                                 [[maybe_unused]] bool migrate_previous) {
+std::filesystem::path local_data(const std::filesystem::path& roaming) {
 #ifdef _WIN32
   PWSTR found = nullptr;
   if (SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &found) == S_OK && found) {
     std::filesystem::path local(found);
     CoTaskMemFree(found);
-    // Le nom du dossier de SDL (« kirari\ », barre finale comprise) ; celui d'ajp (« ajp\ajp ») y est repris
-    // une fois (legacy_dirs.h).
+    // Le nom du dossier de SDL (« kirari\ », barre finale comprise).
     std::filesystem::path pref = roaming;
     if (!pref.has_filename()) pref = pref.parent_path();
-    const std::filesystem::path base = local;
-    local = base / pref.filename();
-    if (migrate_previous) adopt_legacy_dir(base / kLegacyName / kLegacyName, local);
+    local /= pref.filename();
     std::error_code made;
     std::filesystem::create_directories(local, made);
     if (!made) return local;
@@ -94,6 +92,15 @@ std::filesystem::path local_data(const std::filesystem::path& roaming,
   }
 #endif
   return roaming;
+}
+
+// --- Dossier des réglages ---
+
+std::filesystem::path prefs_dir() {
+  char* pref = SDL_GetPrefPath("", std::string(kDataName).c_str());
+  const std::filesystem::path data = pref != nullptr ? core::path_from_utf8(pref) : std::filesystem::path();
+  SDL_free(pref);
+  return data;
 }
 
 // --- Déplacements vers le dossier local et le cache ---

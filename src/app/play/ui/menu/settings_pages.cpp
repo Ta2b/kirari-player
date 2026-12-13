@@ -65,7 +65,8 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
                                                   .explored_work_height = choices.explored_work_height,
                                                   .explored_rife_model = choices.explored_rife_model,
                                                   .calibrated = choices.calibrated,
-                                                  .display_width = choices.display_width},
+                                                  .display_width = choices.display_width,
+                                                  .matrices = !choices.slow_networks},
                                           core::SourceInfo{.width = choices.source_width,
                                                            .height = choices.source_height,
                                                            .fps = choices.source_fps}));

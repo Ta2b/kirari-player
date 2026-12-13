@@ -124,13 +124,24 @@ std::string_view upscale_engine_model(UpscaleEngine engine, int variant, bool sh
 void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
   const std::string current = current_model(d, choices);
   const std::optional<UpscaleEngine> now = upscale_engine(current);
-  const std::optional<UpscaleEngine> recommended = upscale_engine(choices.default_model);
+  // Sans unités matricielles, ArtCNN, que l'Auto prend (auto_config.h : Machine::matrices).
+  const std::optional<UpscaleEngine> recommended =
+      choices.slow_networks ? UpscaleEngine::ArtCnn : upscale_engine(choices.default_model);
   const auto text = [&](const EngineEntry& entry) {
     std::string shown = entry.name;
     if (entry.engine == recommended) shown += i18n::tr(" (recommended)");
     return shown;
   };
+  // Sans unités matricielles, SPAN ne tient pas la lecture (auto_config.h : Machine::matrices) : la liste le
+  // dit, sans le recommander, et il reste au choix pour qui veut l'essayer ou exporter.
+  const auto slow = [&](UpscaleEngine engine) {
+    return engine == UpscaleEngine::AnimeJaNai && choices.slow_networks;
+  };
+  const auto item = [&](const EngineEntry& entry) {
+    return slow(entry.engine) ? std::string(entry.name) + i18n::tr(" (too slow here)") : text(entry);
+  };
   std::string shown = now ? text(entry_of(*now)) : model_label(current);
+  if (now && slow(*now)) shown = entry_of(*now).name;
   // Sans modèle (rien d'installé), l'agrandissement ne tourne pas : Désactivé, en attendant un moteur.
   if (!d.upscale || current.empty()) shown = i18n::tr("Off");
   if (panel::combo(i18n::tr("Upscaling"), shown.c_str(), false)) {
@@ -138,7 +149,7 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
     for (const EngineEntry& entry : kEngines) {
       const std::string_view model = pick(entry, choices, is_sharp(current));
       if (model.empty()) continue;
-      if (panel::option(text(entry).c_str(), d.upscale && now == entry.engine) &&
+      if (panel::option(item(entry).c_str(), d.upscale && now == entry.engine) &&
           !(d.upscale && now == entry.engine)) {
         d.upscale = true;
         set_model(d, choices, model);
@@ -157,6 +168,10 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
                  "if the video stutters.")) +
                  " " + advice_line(choices, model_advice),
              panel::Apply::Reload, {}, lines);
+  if (d.upscale && now && slow(*now))
+    panel::note(
+        i18n::tr("AnimeJaNai is too slow for playback on this card, which has no matrix units; it remains "
+                 "useful for export."));
 }
 
 void upscale_variant(PlaySettings& d, const SettingsChoices& choices) {

@@ -230,6 +230,11 @@ void gmfss_work_note(const PlaySettings& d, const SettingsChoices& choices) {
 void gmfss_notes(const PlaySettings& d, const SettingsChoices& choices) {
   gmfss_state_note(d, choices);
   gmfss_work_note(d, choices);
+  // Sans unités matricielles, GMFSS ne tient pas la lecture (SettingsChoices::slow_networks).
+  if (d.motion_engine == MotionEngine::Gmfss && choices.slow_networks)
+    note(
+        i18n::tr("GMFSS is too slow for playback on this card, which has no matrix units; it remains useful "
+                 "for export."));
 }
 
 // Le choix se montre : son moteur est proposé ici, son modèle est là.
@@ -248,7 +253,9 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
                  std::optional<InterpLevel> level_now, const Text& level_text) {
   for (const InterpChoice& choice : kInterpLevels) {
     if (!level_present(choice, choices)) continue;
-    if (panel::option(level_text(choice).c_str(), on && level_now == choice.level)) {
+    std::string item = level_text(choice);
+    if (choice.engine == MotionEngine::Gmfss && choices.slow_networks) item += i18n::tr(" (too slow here)");
+    if (panel::option(item.c_str(), on && level_now == choice.level)) {
       d.motion_engine = choice.engine;
       if (choice.engine == MotionEngine::Rife)
         d.rife_model =

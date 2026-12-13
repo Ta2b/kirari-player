@@ -10,9 +10,8 @@ dépôt des sources est public. Ses données étaient rangées sur deux niveaux 
 - Le lecteur s'appelle **Kirari Player** (きらり, un éclat qui scintille) ; le binaire, les paquets, le namespace,
   les cibles CMake et les variables `KIRARI_*` suivent. Le renommage est mécanique (un script, gardé hors du dépôt).
 - **Un seul dossier** : `<données>/kirari/` (`SDL_GetPrefPath("", "kirari")`), `%LOCALAPPDATA%\kirari` sous
-  Windows, `~/.cache/kirari` sous Linux. Au premier lancement, l'ancien dossier d'ajp est renommé en celui de
-  Kirari, réglages et moteurs TensorRT compris (`src/app/play/settings/legacy_dirs.h`) ; un dossier Kirari déjà servi
-  n'est jamais écrasé.
+  Windows, `~/.cache/kirari` sous Linux. La reprise de l'ancien dossier d'ajp au premier lancement a été retirée en
+  décembre 2026 (choix de Tatoub) : plus personne ne vient d'ajp.
 - **Un seul dépôt** : les releases, les paquets TensorRT et le manifeste des mises à jour vivent dans le dépôt des
   sources (`KIRARI_RELEASE_REPO`, `tools/release/versions.env`). Le jeton `AJP_RELEASE_TOKEN` reste le seul à
   écrire, le jeton du workflow ne fait que lire (B51-12).
@@ -26,8 +25,9 @@ dépôt des sources est public. Ses données étaient rangées sur deux niveaux 
 ## Ce qui ne change pas
 - Les noms des secrets et variables de GitHub (`AJP_UPDATE_KEY`, `AJP_RELEASE_TOKEN`, `AJP_TS_*`…) : les
   renommer obligerait à les recréer, et une release casserait sur un oubli.
-- L'`AppId` de l'installeur Windows : Kirari remplace ajp au lieu de s'installer à côté ; l'installeur retire
-  l'ancien dossier et ses raccourcis, après avoir désinscrit `ajp.exe` (« Ouvrir avec », lecteur par défaut).
+- L'`AppId` de l'installeur Windows : Kirari remplace ajp au lieu de s'installer à côté. Le ménage de l'ancien
+  dossier, de ses raccourcis et de l'inscription d'`ajp.exe` a été retiré en décembre 2026, avec la reprise des
+  dossiers.
 - Les formats sur disque : la magie `AJPSPAN8` des paquets FP8, les artefacts `.ajpvk` du moteur Vulkan, les
   métadonnées `ajp.gmfss*` des graphes GMFSS exportés.
 - Les documents historiques (audits, relevés, notes de release, `CHANGELOG.md`).
