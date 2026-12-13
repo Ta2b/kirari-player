@@ -361,15 +361,13 @@ TEST_CASE("ChainEngines::upscale : warp après SPAN au-dessus de 1080 lignes, mo
   s.span_order = SpanOrder::Before;
   CHECK_FALSE(plain.upscale(s, nullptr, nullptr, 1920, 1080, {}).warp_after_span);
 
+  // Le mouvement d'ensemble, sans réglage : posé dès qu'un warp de mouvement existe.
   s = PlaySettings{};
-  s.pan_lock = true;
   CHECK_FALSE(plain.upscale(s, nullptr, nullptr, 1920, 1080, {}).pan_lock);  // aucun warp à caler
   ChainEngines motion;
   motion.rife_motion = std::make_unique<test::FakeEngine>("rife", std::vector<std::string>{"a"},
                                                           std::vector<std::string>{"b"});
   CHECK(motion.upscale(s, nullptr, nullptr, 1920, 1080, {}).pan_lock);
-  s.pan_lock = false;
-  CHECK_FALSE(motion.upscale(s, nullptr, nullptr, 1920, 1080, {}).pan_lock);
 }
 
 // Décision Q8 : une seule voie hors GMFSS seul, quoi que disent les options ; le contrôle des tuiles passe.

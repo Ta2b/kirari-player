@@ -322,7 +322,7 @@ std::vector<Entry> make_schema() {
       value("interpolation", "rife_model", A::Varies, field(&C::rife_model)),
       value("interpolation", "keep_poses", A::Live, field(&C::keep_poses)),
       value("interpolation", "smooth_held_drawings", A::Reload, field(&C::smooth_drawings)),
-      value("interpolation", "steady_slow_pans", A::Reload, field(&C::pan_lock)),
+      // (interpolation.steady_slow_pans, retirée : le mouvement d'ensemble est toujours là, est ignorée)
       value("interpolation", "sharper_warp", A::Reload, field(&C::cubic_warp)),
       value("interpolation", "motion_at_720p", A::Reload, field(&C::motion_720p)),
       value("interpolation", "lighter_fast_pairs", A::Reload, field(&C::pair_scale)),
@@ -331,7 +331,9 @@ std::vector<Entry> make_schema() {
       value("hdr", "peak", A::Live, field(&C::true_hdr_peak)),
       value("hdr", "white_level", A::Live, field(&P::white_level)),
       value("hdr", "limit_rapid_flashes", A::Live, field(&P::flash_guard)),
-      value("hdr", "emitters", A::Live, field(&P::grade_values, &G::emitters)),
+      // L'ancienne clé hdr.emitters (activée par défaut, écrite dans chaque fichier) est ignorée : les
+      // éclats, devenus expérimentaux, repartent éteints pour tous ; les rallumer écrit hdr.bright_lights.
+      value("hdr", "bright_lights", A::Live, field(&P::grade_values, &G::emitters)),
       // Audio
       value("audio", "device", A::Reload, field(&P::audio_device)),
       value("audio", "night", A::Reload, field(&P::audio_night)),

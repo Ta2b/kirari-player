@@ -469,7 +469,6 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
     s.smooth_drawings = wanted.smooth_drawings;
     s.cubic_warp = wanted.cubic_warp;
     s.motion_720p = wanted.motion_720p;
-    s.pan_lock = wanted.pan_lock;
     s.pair_scale = wanted.pair_scale;
   }
   // Le modèle RIFE ne sert pas à un autre moteur du mouvement : le changer ne recharge rien.
@@ -562,7 +561,6 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
   keep(&PlaySettings::smooth_drawings);
   keep(&PlaySettings::cubic_warp);
   keep(&PlaySettings::motion_720p);
-  keep(&PlaySettings::pan_lock);
   keep(&PlaySettings::pair_scale);
   keep(&PlaySettings::span_precision);
   keep(&PlaySettings::experimental);
@@ -593,10 +591,6 @@ void add_rife_option_reasons(std::vector<std::string>& reopen, const PlaySetting
   if (wanted.rife_factor < 2) return;
   const bool motion_warp =
       wanted.motion_engine == MotionEngine::Rife || wanted.motion_engine == MotionEngine::DistilDrba;
-  if (motion_warp && base.pan_lock != wanted.pan_lock) {
-    reopen.emplace_back(wanted.pan_lock ? i18n::tr("slow pans follow the motion of the whole picture")
-                                        : i18n::tr("slow pans follow the interpolation motion alone"));
-  }
   if (motion_warp && base.motion_720p != wanted.motion_720p) {
     reopen.emplace_back(wanted.motion_720p ? i18n::tr("motion is estimated at 720p")
                                            : i18n::tr("motion is estimated at the working size"));
@@ -677,7 +671,6 @@ static PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, c
   base.smooth_drawings = opened->loaded->smooth_drawings;
   base.cubic_warp = opened->loaded->cubic_warp;
   base.motion_720p = opened->loaded->motion_720p;
-  base.pan_lock = opened->loaded->pan_lock;
   base.pair_scale = opened->loaded->pair_scale;
   return base;
 }

@@ -58,7 +58,6 @@ struct OpenedChain {
     bool smooth_drawings = false;
     bool cubic_warp = false;
     bool motion_720p = false;
-    bool pan_lock = false;
     bool pair_scale = false;
     bool operator==(const Loaded&) const = default;
   };

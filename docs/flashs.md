@@ -2,7 +2,8 @@
 
 « Limiter les flashs rapides » (`flash_guard`, coché par défaut) atténue à l'affichage les zones de l'image qui
 clignotent assez pour déclencher une crise d'épilepsie photosensible. Il vaut pour toute source (SDR, PQ, HLG)
-et toute sortie (HDR ou SDR), grade allumé ou non.
+et toute sortie (HDR ou SDR), grade allumé ou non. La case est dans Vidéo > Image > Flashs, hors de la zone HDR
+grisée en sortie SDR.
 
 ## Ce qui est dangereux
 

@@ -311,7 +311,7 @@ namespace {
 bool motion_options_differ(const ChainSettings& a, const ChainSettings& b) {
   return a.keep_poses != b.keep_poses || a.rife_model != b.rife_model || a.motion_engine != b.motion_engine ||
          a.rife_fused != b.rife_fused || a.drba_fused != b.drba_fused ||
-         a.smooth_drawings != b.smooth_drawings || a.cubic_warp != b.cubic_warp || a.pan_lock != b.pan_lock ||
+         a.smooth_drawings != b.smooth_drawings || a.cubic_warp != b.cubic_warp ||
          a.pair_scale != b.pair_scale || a.strong_middle != b.strong_middle || a.motion_720p != b.motion_720p;
 }
 

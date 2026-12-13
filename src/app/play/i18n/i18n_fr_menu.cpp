@@ -187,15 +187,17 @@ constexpr std::array kMenuTexts{
     Entry{"Calm", "Calme"},
     Entry{
         "Dims the whole picture during flashing that could trigger seizures (more than three flashes a "
-        "second, red flashes, long flashing sequences), from just before it starts. Recommended: on.",
+        "second, red flashes, long flashing sequences), from just before it starts. SDR and HDR output. "
+        "Recommended: on.",
         "Atténue toute l'image pendant les flashs qui pourraient déclencher une crise (plus de trois flashs "
-        "par seconde, flashs rouges, longues séquences), dès juste avant qu'ils commencent. Recommandé : "
-        "activé."},
-    Entry{"Makes lights, sparks and magic shine above the picture's white, up to the display peak, without "
-          "brightening skin, skies or white clothes. Recommended: on.",
+        "par seconde, flashs rouges, longues séquences), dès juste avant qu'ils commencent. Sortie SDR "
+        "comme HDR. Recommandé : activé."},
+    Entry{"Makes lights, sparks and magic shine above the picture's white, up to the display peak. "
+          "Experimental: skin and white areas are still often mistaken for lights and brightened. "
+          "Recommended: off.",
           "Fait briller les lumières, les étincelles et la magie au-dessus du blanc de l'image, jusqu'au pic "
-          "de "
-          "l'écran, sans éclaircir la peau, les ciels ni les vêtements blancs. Recommandé : activé."},
+          "de l'écran. Expérimental : la peau et les zones blanches sont encore souvent prises pour des "
+          "lumières et éclaircies. Recommandé : désactivé."},
     Entry{"Defaults##hdr", "Par défaut##hdr"},
     Entry{"The card that plays the video. Recommended: Automatic.",
           "La carte qui lit la vidéo. Recommandé : Automatique."},

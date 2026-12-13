@@ -187,12 +187,6 @@ struct ChainSettings {
   // lectures. RIFE seulement (la fin de RIFE fusionné, et le warp de la variante mouvement). Allumé par
   // défaut ; recharge la chaîne.
   bool cubic_warp = true;
-  // Mouvement d'ensemble (kernels/spec/warp_pan.h) : au warp de la variante mouvement de RIFE, la translation
-  // de la paire, mesurée au centième de pixel, remplace le flot là où il est petit et proche d'elle, et le
-  // mélange glisse vers un fondu sous un demi-pixel : moins d'ondulation et de saccade sur les panoramiques
-  // lents (docs/interpolation.md, « Mouvement d'ensemble »). RIFE seulement, hors garder les poses. Éteint
-  // par défaut ; recharge la chaîne.
-  bool pan_lock = false;
   // DistilDRBA fusionné (kernels/spec/drba_fused.h) : le réseau coupé en quatre morceaux reliés par des
   // noyaux de colle, à la place du réseau entier. Ne décide que sous Vulkan (fused_choice.h), pour un
   // DistilDRBA v2 lite dont la structure est reconnue, le réseau entier reprenant sinon ou sur un échec ;

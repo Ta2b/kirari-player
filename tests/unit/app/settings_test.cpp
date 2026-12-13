@@ -644,18 +644,26 @@ TEST_CASE("play.toml : le limiteur de flashs, activé par défaut et dans un fic
   CHECK_FALSE(off->flash_guard);
 }
 
-TEST_CASE("play.toml : les éclats des lumières, activés par défaut, se coupent dans [hdr]",
+TEST_CASE("play.toml : les éclats des lumières, expérimentaux, éteints par défaut, s'allument dans [hdr]",
           "[app][settings]") {
-  CHECK(kirari::app::play::PlaySettings{}.grade_values.emitters);
-  const auto old = kirari::app::play::parse_settings("[colors]\nlut_contrast = 20\n");
+  CHECK_FALSE(kirari::app::play::PlaySettings{}.grade_values.emitters);
+  // L'ancienne clé, écrite activée dans chaque fichier, ne rallume rien.
+  const auto old = kirari::app::play::parse_settings("[hdr]\nemitters = true\n");
   REQUIRE(old.has_value());
-  CHECK(old->grade_values.emitters);
-  const auto off = kirari::app::play::parse_settings("[hdr]\nemitters = false\n");
-  REQUIRE(off.has_value());
-  CHECK_FALSE(off->grade_values.emitters);
-  const auto back = kirari::app::play::parse_settings(kirari::app::play::format_settings(*off));
+  CHECK_FALSE(old->grade_values.emitters);
+  const auto on = kirari::app::play::parse_settings("[hdr]\nbright_lights = true\n");
+  REQUIRE(on.has_value());
+  CHECK(on->grade_values.emitters);
+  const auto back = kirari::app::play::parse_settings(kirari::app::play::format_settings(*on));
   REQUIRE(back.has_value());
-  CHECK_FALSE(back->grade_values.emitters);
+  CHECK(back->grade_values.emitters);
+}
+
+TEST_CASE("play.toml : l'ancienne case des panoramiques lents se relit sans rien changer",
+          "[app][settings]") {
+  const auto old = kirari::app::play::parse_settings("[interpolation]\nsteady_slow_pans = false\n");
+  REQUIRE(old.has_value());
+  CHECK(kirari::app::play::format_settings(*old).find("steady_slow_pans") == std::string::npos);
 }
 
 TEST_CASE("play.toml : le look en une table et le grade avant le warp, sans clé, un ancien fichier relu",
