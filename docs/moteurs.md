@@ -135,6 +135,13 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   lecture, cache neuf, deux passes : 3,49 et 3,49 → 3,34 et 3,32 ms par image (tête du bloc 1, 0,174 → 0,022 +
   0,084 ms ; du bloc 2, 0,459 → 0,128 + 0,253 ms). Les entrées de TemporalFix et de RIFE, plus étroites,
   restent en plans : copiées, elles y coûtaient 0,3 ms chacune.
+- **Tuiles à halo sur les grandes grilles** (13 décembre 2026) : avec matrices, une couche hors de la table
+  pré-réglée sur une grande grille (au-delà de 256 × 256 pixels de sortie, 16 canaux d'entrée au moins) prend
+  `coopmat_acc16 4,8,0,0,1,0,1,1` (sommes float16 permises) ou `coopmat 1,4,0,1,1,0,1,1` (sommes float), et
+  ces tuiles à halo restent devant cN_wino. TemporalFix s2 en 1080p (hors de la table Ada), RTX 4070 Ti, en
+  lecture, cache neuf, deux passes : 3 × 3 de 25 et 32 à 32 canaux en 6 × 960 × 540, 3,00 et 1,90 → 1,43 et
+  1,41 ms ; 32 → 1, 1,53 → 0,94 ms ; fenêtre 14,85 → 12,18 et 12,21 ms ; RIFE 4.25 6,8 → 6,6 ms ; SPAN, réglé
+  par la table, inchangé.
 - **`--vk-coopmat-m8`** (essai, 31 mars 2027) : la variante `coopmat_m8` (tuiles 8 × 16 × 16 des XMX d'Intel
   Xe2 sous ANV, `net/conv_m8.h`) n'est plus proposée par défaut : elle n'a jamais tourné sur une B580 ni un
   Lunar Lake. À juger par la parité puis un ABBA SPAN 1080p sur l'une des deux ; sans mesure à la date, elle

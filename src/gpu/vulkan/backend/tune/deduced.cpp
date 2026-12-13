@@ -28,6 +28,7 @@ constexpr std::uint64_t kTiledSplitMaxPixels = 32ULL * 32ULL;
 constexpr std::uint64_t kTiledMidMaxPixels = 240ULL * 136ULL;
 constexpr std::uint32_t kTiledWideMinOutputs = 48;
 constexpr std::uint32_t kMatrixSmallMinChannels = 64;
+constexpr std::uint32_t kMatrixBigMinChannels = 16;
 
 const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_view variant,
                          std::span<const std::uint32_t> tuning) {
@@ -52,6 +53,18 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
       channels >= kMatrixSmallMinChannels) {
     if (const KernelChoice* c = find(candidates, "coopmat", std::array<std::uint32_t, 6>{2, 2, 0, 0, 0, 2}))
       return *c;
+  }
+  // Matrices sur une grande grille (au-delà de detail::kMatrixSplitMaxPixels pixels de sortie, 16 canaux
+  // d'entrée au moins) : tuiles à halo (la fenêtre de KC canaux copiée une fois pour les KH × KW prises),
+  // quatre tuiles de M, huit sous-groupes et sommes float16 quand elles sont permises, sinon une tuile,
+  // quatre sous-groupes et l'épilogue en registres. TemporalFix s2 en 1080p, hors de la table Ada, RTX 4070
+  // Ti, en lecture, cache neuf, 13 décembre 2026 : 3 × 3 de 25 et 32 à 32 canaux en 6 × 960 × 540, 3,00 et
+  // 1,90 (cN_wino) → 1,43 et 1,41 ms ; 32 → 1, 1,53 (tuiles sans matrices) → 0,94 ms ; fenêtre 14,85 → 12,2
+  // ms.
+  if (target.matrix_units && pixels > detail::kMatrixSplitMaxPixels && channels >= kMatrixBigMinChannels) {
+    using T = std::array<std::uint32_t, 8>;
+    if (const KernelChoice* c = find(candidates, "coopmat_acc16", T{4, 8, 0, 0, 1, 0, 1, 1})) return *c;
+    if (const KernelChoice* c = find(candidates, "coopmat", T{1, 4, 0, 1, 1, 0, 1, 1})) return *c;
   }
   if (target.matrix_first && matrix_variant(first)) return first;
   // Conv par tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED, sommes en float). Mesuré sans
@@ -138,7 +151,11 @@ const KernelChoice& trial_choice(const Target& target, const KernelChoice& chose
   // (RIFE 4.25, bloc 3, 64 canaux à 136 × 240 : 0,051 ms contre 0,086 en coopmat_tb, profil par dispatch, RTX
   // 4070 Ti, 12 décembre 2026).
   const bool small_grid = pixels != 0 && pixels <= detail::kMatrixSplitMaxPixels;
-  if (target.wino_cn) {
+  const bool halo = (chosen.variant == "coopmat" || chosen.variant == "coopmat_acc16") &&
+                    chosen.tuning.size() > 4 && chosen.tuning[4] == 1;
+  // Sur une grande grille, les tuiles à halo du choix déduit restent devant cN_wino (TemporalFix s2, 32 → 32
+  // en 6 × 960 × 540 : 1,90 ms en c32_wino_f32 contre 1,41).
+  if (target.wino_cn && (small_grid || !halo)) {
     const auto it = std::ranges::find_if(candidates, [small_grid](const KernelChoice& c) {
       return cn_wino_choice(c) && (small_grid || !c.variant.starts_with("c64_"));
     });

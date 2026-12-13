@@ -46,8 +46,8 @@ namespace kirari::gpu::vk::net {
 // copie Nhwc16 d'entrée par paquets de huit canaux, jusqu'à 64 Mio ; 26 : Conv par tuiles sans matrices sur
 // les petites grilles ; 27 : et sur les grandes ; 28 : coopmat
 // 2,2,0,0,0,2 sur les petites grilles ; 29 : Conv par canal ; 30 : copie Nhwc16
-// des entrées larges sans matrices
-inline constexpr std::uint32_t kArtifactVersion = 30;
+// des entrées larges sans matrices ; 31 : tuiles à halo déduites sur les grandes grilles avec matrices
+inline constexpr std::uint32_t kArtifactVersion = 31;
 
 struct ShaderHash {
   std::string shader;
