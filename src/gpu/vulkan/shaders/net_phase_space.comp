@@ -21,6 +21,9 @@ layout(constant_id = 5) const uint CH = 64;
 // 1 : phases float16 en Nhwc16, lues huit canaux par invocation (uvec4 de 16 octets, alignés comme ceux que
 // lit coopmat) au lieu d'un demi par invocation ; les quatre phases d'un pixel lues ensemble.
 layout(constant_id = 6) const uint VEC = 0;
+// 1 : phases et sortie float16, sortie en Nchw de largeur multiple de 8 : huit pixels d'une rangée par
+// invocation, une écriture de 16 octets au lieu de huit de 2, et une rangée de groupe en un tour au lieu de huit.
+layout(constant_id = 7) const uint STORE8 = 0;
 
 KIRARI_NET_BUFFER(0, p0, readonly)
 KIRARI_NET_BUFFER(1, p1, readonly)
@@ -32,6 +35,7 @@ layout(std430, binding = 0) readonly buffer P0Q { uvec4 v[]; } p0_q;
 layout(std430, binding = 1) readonly buffer P1Q { uvec4 v[]; } p1_q;
 layout(std430, binding = 2) readonly buffer P2Q { uvec4 v[]; } p2_q;
 layout(std430, binding = 3) readonly buffer P3Q { uvec4 v[]; } p3_q;
+layout(std430, binding = 4) writeonly buffer DstQ { uvec4 v[]; } dst_q;
 #endif
 
 layout(push_constant) uniform Push {
@@ -105,6 +109,25 @@ void main() {
   }
   barrier();
   const uint wide = 2u * pixels;
+#ifdef KIRARI_NET_F16
+  if (STORE8 == 1u) {
+    // Huit pixels xo… xo + 7 (xo pair) de la ligne 2 row + r : les pairs viennent de la phase 2 r, les impairs de
+    // 2 r + 1, aux pixels de phase xo / 2… xo / 2 + 3. Valeurs lues en float16 : la conversion est exacte, les
+    // mêmes bits que KIRARI_STORE (sans plafond à appliquer).
+    const uint eighths = wide / 8u;
+    for (uint k = gl_LocalInvocationIndex; k < 2u * eighths * channels; k += 256u) {
+      const uint xo = (k % eighths) * 8u;
+      const uint r = (k / eighths) % 2u;
+      const uint c = k / (2u * eighths);
+      const uint px = xo >> 1u;
+      uvec4 q;
+      for (uint e = 0u; e < 4u; ++e)
+        q[e] = packHalf2x16(vec2(tile[slot(2u * r, px + e, c)], tile[slot(2u * r + 1u, px + e, c)]));
+      dst_q.v[t_index(pc.y, n, c, 2u * row + r, 2u * x0 + xo) / 8u] = q;
+    }
+    return;
+  }
+#endif
   const uint total = 2u * wide * channels;
   for (uint k = gl_LocalInvocationIndex; k < total; k += 256u) {
     // Dans l'ordre de la mémoire de la sortie.

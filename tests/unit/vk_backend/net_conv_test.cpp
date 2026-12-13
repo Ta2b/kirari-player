@@ -525,10 +525,19 @@ TEST_CASE("Réseau : canaux découpés sur la grille de la variante coopmat", "[
 TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   // En float16, les phases en Nhwc16 lues par huit canaux (VEC) ; 24 canaux comme la dernière ConvTranspose
-  // des blocs de RIFE, 48 avec la mémoire partagée de 64 canaux.
+  // des blocs de RIFE, 48 avec la mémoire partagée de 64 canaux. Sortie de largeur multiple de 8 (STORE8) :
+  // une tuile entamée (4 pixels), deux pleines, une pleine et une entamée.
+  int store8 = 0;
   for (const bool half : {false, true}) {
-    for (const auto& [cout, width] :
-         {std::pair<std::int64_t, std::int64_t>{4, 6}, {16, 6}, {32, 6}, {32, 45}, {24, 37}, {48, 7}}) {
+    for (const auto& [cout, width] : {std::pair<std::int64_t, std::int64_t>{4, 6},
+                                      {16, 6},
+                                      {32, 6},
+                                      {32, 45},
+                                      {24, 37},
+                                      {48, 7},
+                                      {16, 4},
+                                      {24, 64},
+                                      {48, 36}}) {
       INFO("float16 " << half << ", cout " << cout << ", largeur " << width);
       ModelBuilder m;
       const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
@@ -537,7 +546,11 @@ TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_back
       add_weight(m, "b", {cout}, half, 62);
       m.node("ConvTranspose", {"x", "w", "b"}, {"t"},
              {attr_ints("strides", {2, 2}), attr_ints("pads", {1, 1, 1, 1})});
-      m.node("Relu", {"t"}, {"y"}).output("y");
+      // Largeur multiple de 4 : la sortie du réseau elle-même, en plans (comme celle de DistilDRBA).
+      if (width % 4 == 0)
+        m.output("t", type);
+      else
+        m.node("Relu", {"t"}, {"y"}).output("y");
       kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
       require_ok(kirari::lower::infer_shapes(graph));
       const auto stats = require_value(
@@ -554,9 +567,11 @@ TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_back
               return d.shader.starts_with("net_phase_space");
             }) == (cout < 16 ? 0 : 1));
       if (fused != program.dispatches.end()) {
-        REQUIRE(fused->constants.size() == 7);
+        REQUIRE(fused->constants.size() == 8);
         CHECK(fused->constants[5] == (cout <= 32 ? 32U : 64U));
         CHECK(fused->constants[6] == (half ? 1U : 0U));
+        if (!half || width % 4 != 0) CHECK(fused->constants[7] == 0U);
+        store8 += static_cast<int>(fused->constants[7]);
       }
       const std::vector<kirari::lower::NamedValue> inputs{
           {"x", test_values(half ? kirari::lower::DataType::F16 : kirari::lower::DataType::F32,
@@ -564,4 +579,5 @@ TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_back
       check_all_variants(rig, graph, inputs, half ? kFp16 : kFp32);
     }
   }
+  CHECK(store8 > 0);
 }

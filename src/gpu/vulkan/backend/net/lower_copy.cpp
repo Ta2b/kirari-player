@@ -117,6 +117,11 @@ std::optional<std::expected<void, Refusal>> Lowerer::phase_space(std::size_t ind
   const bool vec = x.order == 1 && x.cp % 8 == 0 &&
                    std::ranges::all_of(tensors, [](const Bound& b) { return b.type == 1; });
   constants.push_back(vec ? 1 : 0);
+  // STORE8 (7) : huit pixels de sortie par écriture de 16 octets ; largeur multiple de 8 (chaque rangée
+  // commence sur un uvec4 de la vue), conversions exactes (phases float16).
+  const bool store8 = y->type == 1 && y->desc.order == 0 && y->desc.w % 8 == 0 &&
+                      std::ranges::all_of(tensors, [](const Bound& b) { return b.type == 1; });
+  constants.push_back(store8 ? 1 : 0);
   tensors.push_back(*y);
   auto name = shader("net_phase_space", tensors);
   if (!name) return std::unexpected(name.error());
