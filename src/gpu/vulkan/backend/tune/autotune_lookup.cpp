@@ -60,6 +60,8 @@ void Autotuner::read_cache(std::map<std::string, Remembered>& into) const {
 
 std::expected<void, Refusal> Autotuner::save() const {
   if (cache_file_.empty()) return {};
+  // Des choix tranchés pendant ou après une perte de l'appareil (mesures refusées) ne se gardent pas.
+  if (context_.lost()) return {};
   // Par write_file : nom de travail propre à cet écrivain, puis renommage.
   // Les mesures qu'un autre processus (le lecteur, un export) a écrites depuis la lecture sont
   // gardées : les nôtres priment, les siennes s'ajoutent.

@@ -1,6 +1,7 @@
 #include "gpu/vulkan/backend/net/engine.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <format>
 
@@ -254,6 +255,47 @@ std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<c
   return recorder->finish();
 }
 
+std::expected<void, Refusal> NetEngine::run_stepwise(std::span<const BufferView> inputs,
+                                                     std::span<const BufferView> outputs) {
+  if (auto ok = check_views(inputs, outputs); !ok) return std::unexpected(ok.error());
+  const std::size_t count = program_.dispatches.size();
+  std::size_t step = 1;
+  std::vector<BufferView> views;
+  for (std::size_t first = 0; first < count;) {
+    const std::size_t last = std::min(count, first + step);
+    std::uint32_t buffers = 0;
+    for (std::size_t k = first; k < last; ++k)
+      buffers += static_cast<std::uint32_t>(program_.dispatches[k].bindings.size());
+    auto recorder =
+        Recorder::begin(context_, memory_,
+                        {.sets = static_cast<std::uint32_t>(last - first), .buffers = buffers, .images = 1});
+    if (!recorder) return std::unexpected(recorder.error());
+    for (std::size_t k = first; k < last; ++k) {
+      const Dispatch& d = program_.dispatches[k];
+      views.clear();
+      for (const Binding& b : d.bindings) {
+        auto view = resolve(b, inputs, outputs);
+        if (!view) return std::unexpected(view.error());
+        views.push_back(*view);
+      }
+      if (auto ok = recorder->dispatch(*pipelines_[k], views, {}, std::as_bytes(std::span(d.push)), d.groups);
+          !ok) {
+        return std::unexpected(ok.error());
+      }
+    }
+    auto recording = recorder->finish();
+    if (!recording) return std::unexpected(recording.error());
+    // La barrière finale de chaque tranche ordonne la suivante sur la file ; l'attente sépare les envois,
+    // pour que le pilote ne les fonde pas en un seul.
+    const auto started = std::chrono::steady_clock::now();
+    if (auto ok = context_.submit(**recording); !ok) return std::unexpected(ok.error());
+    if (auto ok = context_.wait_on_host((*recording)->last_run()); !ok) return std::unexpected(ok.error());
+    if (std::chrono::steady_clock::now() - started < kStepBudget / 4) step *= 2;
+    first = last;
+  }
+  return {};
+}
+
 std::expected<void, Refusal> NetEngine::read_stamps(Cached& cached) {
   const Recording& recording = *cached.recording;
   if (auto ok = context_.wait_on_host(recording.last_run()); !ok) return std::unexpected(ok.error());
@@ -316,8 +358,8 @@ void NetEngine::forget_destroyed() {
   });
 }
 
-std::expected<Recording*, Refusal> NetEngine::recording(std::span<const BufferView> inputs,
-                                                        std::span<const BufferView> outputs) {
+std::expected<void, Refusal> NetEngine::check_views(std::span<const BufferView> inputs,
+                                                    std::span<const BufferView> outputs) const {
   if (inputs.size() != graph_.inputs.size() || outputs.size() != graph_.outputs.size()) {
     return mismatch(std::format("{} entrées et {} sorties, {} et {} attendues", inputs.size(), outputs.size(),
                                 graph_.inputs.size(), graph_.outputs.size()));
@@ -334,6 +376,12 @@ std::expected<Recording*, Refusal> NetEngine::recording(std::span<const BufferVi
           std::format("sortie {} : {} o, {} attendus", output_names_[k], outputs[k].size, output_bytes(k)));
     }
   }
+  return {};
+}
+
+std::expected<Recording*, Refusal> NetEngine::recording(std::span<const BufferView> inputs,
+                                                        std::span<const BufferView> outputs) {
+  if (auto ok = check_views(inputs, outputs); !ok) return std::unexpected(ok.error());
   ++uses_;
   if (profiling_) collect_idle_profiles();
   forget_destroyed();
