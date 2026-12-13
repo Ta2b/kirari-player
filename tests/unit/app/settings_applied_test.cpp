@@ -334,7 +334,7 @@ TEST_CASE("Réglages : « Lisser les dessins tenus » rouvre la lecture, l'optio
   CHECK(settings_to_save(started, from_file, started, PlayOptions{}).smooth_drawings);
 }
 
-TEST_CASE("--no-emitters coupe les éclats pour la lecture, sans écraser le réglage du fichier",
+TEST_CASE("Option --no-emitters : coupe les éclats pour la lecture, sans écraser le réglage du fichier",
           "[app][settings]") {
   PlaySettings from_file;
   from_file.grade_values.emitters = true;  // allumés dans le fichier
