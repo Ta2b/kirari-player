@@ -121,6 +121,7 @@ constexpr std::uint32_t kMaxSplit = 8;                         // tranches de K 
 constexpr std::uint64_t kSplitMaxPixels = 256ULL * 256ULL;     // découpe de K proposée jusque-là
 constexpr std::string_view kWinogradPacked = "winograd_f16p";  // F(2×2, 3×3) en fp16 empaqueté
 constexpr std::string_view kTiled = "tiled";  // tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED)
+constexpr std::string_view kDepthwise = "depthwise";  // un quad de canaux par invocation (KIRARI_CONV_DW)
 constexpr std::uint32_t kMaxGroups = 65535;
 
 std::unexpected<Refusal> refuse_node(RefusalCode code, const lower::Node& node, std::string_view detail) {
@@ -270,6 +271,29 @@ bool tiled_eligible(const lower::Graph& graph, const lower::Node& node, const Ta
   return x.known && x.type == lower::DataType::F16 && x.layout == lower::Layout::Nhwc16;
 }
 
+// Conv en profondeur (un canal d'entrée par canal de sortie, entrée float16 en Nhwc16, sommes en float) :
+// {1, invocations}.
+bool depthwise_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
+  if (node.op != lower::OpKind::Conv || !target.f16_storage || quantized(node) ||
+      constant_input(graph, node, lower::kConvW) == nullptr)
+    return false;
+  const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
+  const lower::Tensor& y = graph.tensors[node.outputs[0]];
+  if (!x.known || !y.known || x.dims.size() != 4 || y.dims.size() != 4) return false;
+  const lower::Dims result = result_dims(node, y.dims);
+  const std::int64_t groups = groups_of(node);
+  return groups > 1 && x.dims[1] == groups && result[1] == groups && x.type == lower::DataType::F16 &&
+         x.layout == lower::Layout::Nhwc16;
+}
+
+void add_depthwise_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
+                              std::vector<KernelChoice>& out) {
+  if (!depthwise_eligible(graph, node, target)) return;
+  for (const std::uint32_t wg : {64U, 128U, 256U})
+    if (wg <= target.max_workgroup_invocations)
+      out.push_back({.variant = std::string(kDepthwise), .tuning = {1, wg}});
+}
+
 void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                           std::vector<KernelChoice>& out) {
   if (!tiled_eligible(graph, node, target)) return;
@@ -333,6 +357,14 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
       break;
     default:
       return std::vector<KernelChoice>{{.variant = "default"}};
+  }
+  // Conv en profondeur : la variante par canal seule. Le noyau direct, un canal par groupe de travail, y lit
+  // 2 octets par pixel et calcule un quad pour un canal : TemporalFix en 1080p, RTX 4070 Ti, 64 canaux en 6 ×
+  // 120 × 68 à 257 µs, 48 en 6 × 240 × 135 à 578.
+  if (depthwise_eligible(graph, node, target)) {
+    std::vector<KernelChoice> out;
+    add_depthwise_candidates(graph, node, target, out);
+    if (!out.empty()) return out;
   }
   const lower::Tensor& y = graph.tensors[node.outputs[0]];
   if (!y.known || y.dims.size() != 4)
@@ -458,8 +490,9 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   const bool winograd = choice.variant == kWinograd || choice.variant == kWinogradPacked;
   const bool packed = choice.variant == kPacked || choice.variant == kWinogradPacked;
   const bool tiled = choice.variant == kTiled;
-  if ((!packed && !winograd && !tiled && choice.variant != kDirect) || choice.tuning.size() < 2 ||
-      choice.tuning.size() > 5) {
+  const bool depthwise = choice.variant == kDepthwise;
+  if ((!packed && !winograd && !tiled && !depthwise && choice.variant != kDirect) ||
+      choice.tuning.size() < 2 || choice.tuning.size() > 5) {
     return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
   }
   const std::uint32_t quads = choice.tuning[0];
@@ -472,6 +505,10 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
       (tiled && (sg != 0 || quads % pix != 0 || wg % (quads / pix) != 0))) {
     return refuse_node(RefusalCode::InputMismatch, n, "réglage hors de ses bornes");
   }
+  if (depthwise &&
+      (quads != 1 || pix != 1 || sg != 0 || split != 1 || !depthwise_eligible(graph_, n, target_)))
+    return refuse_node(RefusalCode::FeatureUnavailable, n,
+                       "par canal : Conv en profondeur sur float16 en Nhwc16, réglage {1, invocations}");
   if (tiled && !tiled_eligible(graph_, n, target_))
     return refuse_node(RefusalCode::FeatureUnavailable, n,
                        "tuiles : Conv sans groupes sur float16 en Nhwc16");
@@ -532,7 +569,8 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   if (packed) *name = "net_conv_f16p";
   if (winograd) *name = packed ? "net_conv_wino_f16p" : "net_conv_wino_f16";
   if (tiled) *name = "net_conv_tiled_f16";
-  const std::uint32_t z = x->desc.n * groups * blocks * split;
+  if (depthwise) *name = "net_conv_dw_f16";
+  const std::uint32_t z = depthwise ? x->desc.n : x->desc.n * groups * blocks * split;
   if (yc.h > kMaxGroups || z > kMaxGroups)
     return refuse_node(RefusalCode::ShapeInvalid, n, "trop de groupes");
 
@@ -565,9 +603,13 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   constants.push_back(split);
   std::vector<std::uint32_t> reduce_constants = reduce_then_flush(constants, target_, packed);
   // Tuiles : TM pixels de sortie à la suite par groupe de travail, toutes lignes confondues.
+  // Par canal : les quads de canaux de chaque pixel à la suite, tous les pixels sur x.
   const std::array<std::uint32_t, 3> grid =
-      tiled ? std::array<std::uint32_t, 3>{div_up(yc.h * yc.w, wg / (quads / pix) * 4), 1, z}
-            : std::array<std::uint32_t, 3>{div_up(across, wg), yc.h, z};
+      depthwise ? std::array<std::uint32_t, 3>{div_up(yc.h * yc.w * div_up(yc.c, 4), wg), 1, z}
+      : tiled   ? std::array<std::uint32_t, 3>{div_up(yc.h * yc.w, wg / (quads / pix) * 4), 1, z}
+                : std::array<std::uint32_t, 3>{div_up(across, wg), yc.h, z};
+  if (grid[0] > target_.max_workgroup_count_x)
+    return refuse_node(RefusalCode::ShapeInvalid, n, "trop de groupes");
   emit(index, *name, std::move(constants), {x->binding, w, b, slope, residual, y->binding, scratch}, {},
        grid);
   program_.dispatches.back().subgroup = sg;

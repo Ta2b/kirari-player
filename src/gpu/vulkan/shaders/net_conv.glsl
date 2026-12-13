@@ -202,6 +202,50 @@ void main() {
     }
   }
 }
+#elif defined(KIRARI_CONV_DW)
+// Variante par canal (KIRARI_CONV_DW, Conv en profondeur : un canal d'entrée par canal de sortie, entrée
+// float16 en Nhwc16) : chaque invocation calcule un quad de canaux d'un pixel, les invocations voisines les
+// quads voisins du même pixel, d'où des lectures de 8 octets contiguës ; le noyau direct, un canal par groupe
+// de travail, n'en gardait qu'un sur quatre et lisait 2 octets par pixel. Poids rangés comme ceux du direct à
+// un quad ([canal][kh][kw][4], seule la première valeur porte).
+layout(std430, binding = 0) readonly buffer SourceD { uvec2 v[]; } src_d;
+const uint QN = (COUT + 3u) / 4u;
+
+void main() {
+  const uint i = gl_GlobalInvocationID.x;
+  const uint n = gl_WorkGroupID.z;
+  if (i >= HOUT * WOUT * QN) return;
+  const uint c4 = (i % QN) * 4u;
+  const uint pix = i / QN;
+  const uint oy = pix / WOUT;
+  const uint ox = pix % WOUT;
+  vec4 acc = vec4(0.0);
+  for (uint ky = 0u; ky < KH; ++ky) {
+    const int iy = int(oy * SH + ky * DH) - int(PT);
+    if (iy < 0 || iy >= int(HIN)) continue;
+    for (uint kx = 0u; kx < KW; ++kx) {
+      const int ix = int(ox * SW + kx * DW) - int(PL);
+      if (ix < 0 || ix >= int(WIN)) continue;
+      const uvec2 raw = src_d.v[(((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c4) / 4u];
+      const vec4 xv = vec4(unpackHalf2x16(raw.x), unpackHalf2x16(raw.y));
+      const uint tap = ky * KW + kx;
+      vec4 wv;
+      for (uint k = 0u; k < 4u; ++k) wv[k] = c4 + k < COUT ? float(weights.w[(c4 + k) * KH * KW + tap].x) : 0.0;
+      acc += xv * wv;
+    }
+  }
+  const uint sb = SPACE > 1u ? SPACE : 1u;
+  const TDesc yd = TDesc(N, COUT / (sb * sb), HOUT * sb, WOUT * sb, LY, CYP);
+  if (TY == 1u && LY == 1u && SPACE <= 1u && c4 + 3u < COUT) {
+    dst_q.v[t_index(yd, n, c4, oy, ox) / 4u] = to_half4(finish4(acc, n, c4, oy, ox));
+    return;
+  }
+  for (uint k = 0u; k < 4u; ++k) {
+    const uint co = c4 + k;
+    if (co < COUT)
+      KIRARI_STORE(dst, TY, t_index_space(yd, sb, SPACE_CRD == 1u, n, co, oy, ox), finish(acc[k], n, co, oy, ox))
+  }
+}
 #else
 void main() {
   const TDesc xd = TDesc(N, CIN, HIN, WIN, LX, CXP);

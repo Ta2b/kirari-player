@@ -94,6 +94,7 @@ kirari_add_spirv(kirari_vk_backend
     "${shaders}/net_conv_wino_f16.comp"
     "${shaders}/net_conv_wino_f16p.comp"
     "${shaders}/net_conv_tiled_f16.comp"
+    "${shaders}/net_conv_dw_f16.comp"
   VARIANT f16
   DEFINES KIRARI_NET_F16
   VARIANT_SHADERS ${net_shaders}

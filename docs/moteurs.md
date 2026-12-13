@@ -121,6 +121,14 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   6,57 → 5,83 ms ; chaîne TemporalFix + SPAN + RIFE en lecture, cache neuf, inchangée (RIFE 7,05 → 6,91 ms).
   Une couche que la table Ada règle garde son rang de table (le bloc 2 de DistilDRBA y perd 0,5 ms : table à
   relever).
+- **Conv par canal** (13 décembre 2026) : une Conv en profondeur (un canal d'entrée par canal de sortie)
+  sur float16 en Nhwc16 prend la variante `depthwise` (`net_conv.glsl`, `KIRARI_CONV_DW`, sommes en float),
+  seule proposée : chaque invocation calcule quatre canaux d'un pixel, les invocations voisines les canaux
+  voisins, d'où des lectures de 8 octets contiguës. Le noyau direct, un canal par groupe de travail, lisait 2
+  octets par pixel et ne gardait qu'une somme sur quatre. TemporalFix en 1080p, RTX 4070 Ti, en lecture, cache
+  neuf, deux passes : 64 canaux en 6 × 120 × 68, 257 → 50 µs ; 48 canaux en 6 × 240 × 135, 578 → 115 µs ;
+  fenêtre 17,7 → 14,8 et 14,9 ms avec matrices, 22,8 → 20,05 et 20,0 sans. Parité de chaque réglage contre
+  l'interpréteur (`net_conv_depthwise_test.cpp`).
 - **`--vk-coopmat-m8`** (essai, 31 mars 2027) : la variante `coopmat_m8` (tuiles 8 × 16 × 16 des XMX d'Intel
   Xe2 sous ANV, `net/conv_m8.h`) n'est plus proposée par défaut : elle n'a jamais tourné sur une B580 ni un
   Lunar Lake. À juger par la parité puis un ABBA SPAN 1080p sur l'une des deux ; sans mesure à la date, elle
