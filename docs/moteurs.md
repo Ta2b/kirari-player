@@ -121,7 +121,12 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   (`pointwise_channels`, 13 décembre 2026) : TemporalFix en fenêtre 1080p, RTX 4070 Ti en `--vk-no-matrix`,
   en lecture, profil par dispatch, 48 → 48 en 6 × 135 × 240, 0,86 → 0,084 ms, et 64 → 64 en 6 × 68 × 120,
   0,093 → 0,026 ms (fenêtre 19,4 ms au déduit contre 14,55 à l'autotune) ; l'autotune de la RX 6500 les met
-  aussi aux tuiles. Celles de SPAN : déduit, non mesuré.
+  aussi aux tuiles. Celles de SPAN : déduit, non mesuré. Sous un quad de canaux de sortie (la confiance de
+  TemporalFix, 32 → 1), ni tuiles ni quatre pixels : le direct à un pixel (13 décembre 2026). Les tuiles y
+  perdaient sur les deux cartes (RTX 4070 Ti : 1,16 ms contre 0,65 en Winograd ; RX 6500 : le direct à un
+  pixel seul dans les trois premiers de l'autotune) ; ACO y estime le direct à un pixel six fois moins cher
+  que les tuiles. Les sorties comptées sont celles de la Conv avant un DepthToSpace fondu : la dernière
+  couche de SPAN (48) passe à seize quads, déduit.
 - **Table d'abord à précision réduite** (13 décembre 2026) : en sommes float seulement (porte stricte,
   vérification décochée), sur une petite grille (jusqu'à 256 × 256 pixels de sortie), une couche dont la table
   pré-réglée met en tête une variante à précision réduite prend le choix déduit, pas le rang float suivant,

@@ -24,8 +24,8 @@ namespace kirari::gpu::vk::net {
 // Le candidat déduit parmi ceux de la couche (dans leur ordre : celui des variantes matricielles, ou du
 // direct, en tête) ; jamais vide si candidates ne l'est pas. pixels : ceux de la sortie, lot compris (0 : non
 // connus, la règle des petites grilles) ; channels : les canaux d'entrée d'un groupe (0 : non connus, ou une
-// 1 × 1) ; outputs : les canaux de sortie (0 : non connus) ; pointwise_channels : ceux d'une 1 × 1, que seule
-// la conv par tuiles compte.
+// 1 × 1) ; outputs : les canaux de sortie de la Conv, avant un DepthToSpace fondu (0 : non connus) ;
+// pointwise_channels : ceux d'une 1 × 1, que seule la conv par tuiles compte.
 const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
                                    std::uint64_t pixels = 0, std::uint32_t channels = 0,
                                    std::uint32_t outputs = 0, std::uint32_t pointwise_channels = 0);

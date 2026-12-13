@@ -437,6 +437,17 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(plain, mid_grid, 30 * 30, 48, 96) == wino_packed);
   CHECK(net::deduced_choice(plain, mid_grid, 30 * 30, 64, 64) == tiled_split);
   CHECK(net::deduced_choice(plain, mid_grid, 120 * 68, 16, 96) == wino_packed);
+  // Sous un quad de sorties (confiance de TemporalFix, 32 → 1 en 6 × 960 × 540) : ni tuiles ni quatre pixels,
+  // le direct à un pixel ; sorties inconnues, ou un quad et plus : les tuiles.
+  const KernelChoice one_quad{.variant = "direct", .tuning = {1, 64}};
+  const KernelChoice one_quad_four{.variant = "direct", .tuning = {1, 64, 4}};
+  const KernelChoice tiled_large{.variant = "tiled", .tuning = {8, 128, 2, 0, 1}};
+  const std::array confidence{one_quad, one_quad_four, tiled_large};
+  CHECK(net::deduced_choice(plain, confidence, 6 * 960 * 540, 32, 1) == one_quad);
+  CHECK(net::deduced_choice(plain, confidence, 6 * 960 * 540, 32, 0) == tiled_large);
+  CHECK(net::deduced_choice(plain, confidence, 6 * 960 * 540, 32, 4) == tiled_large);
+  const std::array confidence_no_tiles{one_quad, one_quad_four};
+  CHECK(net::deduced_choice(plain, confidence_no_tiles, 6 * 960 * 540, 32, 0) == one_quad_four);
   const std::array matrix_pointwise{matrix, direct, tiled_wide};
   CHECK(net::deduced_choice(matrices, matrix_pointwise, 6 * 135 * 240, 0, 48, 48) == matrix);
   // Grande grille à matrices : les tuiles à halo en sommes float16, sauf sur RDNA 3
