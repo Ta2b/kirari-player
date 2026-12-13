@@ -417,6 +417,19 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   net::Target gen12 = plain;
   gen12.direct_two_pixels = true;
   CHECK(net::deduced_choice(gen12, float_pixels, 540 * 960, 16) == direct_two);
+  // Une 1 × 1 de 32 canaux et plus : la conv par tuiles, ses canaux transmis à part (pointwise_channels),
+  // comme TemporalFix (48 → 48 en 6 × 135 × 240, 64 → 64 en 6 × 34 × 60) ; sans eux, ou à moins de 32, le
+  // direct à huit quads. Les matrices en tête restent devant.
+  const KernelChoice eight{.variant = "direct_f16p", .tuning = {8, 64}};
+  const KernelChoice tiled_wide{.variant = "tiled", .tuning = {16, 128, 2, 0, 1}};
+  const KernelChoice tiled_mid{.variant = "tiled", .tuning = {8, 128, 1, 0, 1}};
+  const std::array pointwise{direct, packed, eight, tiled_wide, tiled_mid};
+  CHECK(net::deduced_choice(plain, pointwise, 6 * 135 * 240, 0, 48) == eight);
+  CHECK(net::deduced_choice(plain, pointwise, 6 * 135 * 240, 0, 48, 48) == tiled_wide);
+  CHECK(net::deduced_choice(plain, pointwise, 6 * 34 * 60, 0, 64, 64) == tiled_mid);
+  CHECK(net::deduced_choice(plain, pointwise, 6 * 135 * 240, 0, 48, 16) == eight);
+  const std::array matrix_pointwise{matrix, direct, tiled_wide};
+  CHECK(net::deduced_choice(matrices, matrix_pointwise, 6 * 135 * 240, 0, 48, 48) == matrix);
   // Grande grille à matrices : les tuiles à halo en sommes float16, sauf sur RDNA 3
   // (Target::matrix_f16_sums_wide), où ACO déverse leurs registres : la même tuile en sommes float.
   const KernelChoice halo16{.variant = "coopmat_acc16", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}};
@@ -431,6 +444,39 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(rdna3, big, 540 * 960, 64, 64) == halo32);
   const std::array no_halo32{direct, halo16, halo_direct};
   CHECK(net::deduced_choice(rdna3, no_halo32, 540 * 960, 64, 64) == halo16);
+}
+
+TEST_CASE("Autotuner : sans matrices ni table, une 1 × 1 prend la conv par tuiles",
+          "[vk_backend][autotune]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  DeviceProfile profile = profile_device(*rig.context);
+  profile.target.matrix_units = profile.target.matrix_first = false;
+  // 3 × 3 de 8 à 64 (entrée en Nchw), puis 1 × 1 de 64 à 64 sur Nhwc16, en 40 × 40.
+  kirari::lower::test::ModelBuilder m;
+  m.input("x", {1, 8, 40, 40}, kirari::lower::onnx::kFloat16);
+  add_weight(m, "w1", {64, 8, 3, 3}, true, 111, 0.1F);
+  add_weight(m, "w2", {64, 64, 1, 1}, true, 112, 0.1F);
+  m.node("Conv", {"x", "w1"}, {"c1"}, {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})});
+  m.node("Conv", {"c1", "w2"}, {"y"}).output("y", kirari::lower::onnx::kFloat16);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  const auto pointwise = std::ranges::find_if(graph.nodes, [&](const kirari::lower::Node& n) {
+    const kirari::lower::Dims& w = graph.tensors[n.inputs.size() > 1 ? n.inputs[1] : n.inputs[0]].dims;
+    return n.op == kirari::lower::OpKind::Conv && w.size() == 4 && w[2] * w[3] == 1;
+  });
+  REQUIRE(pointwise != graph.nodes.end());
+  const auto node = static_cast<std::size_t>(pointwise - graph.nodes.begin());
+  const auto options = require_value(net::candidates(graph, node, profile.target));
+  const net::KernelChoice tiled{.variant = "tiled", .tuning = {8, 128, 1, 0, 1}};
+  REQUIRE(std::ranges::contains(options, tiled));
+  const net::TunerOptions tables_only{.mode = net::TuneMode::Tables};
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, tables_only, {});
+  // Vérifiée contre le noyau direct : lavapipe calcule juste, elle reste.
+  CHECK(require_value(tuner.choose(graph, node, options, "test")) == tiled);
+  CHECK(tuner.defaulted() == 1);
+  CHECK(tuner.timings() == 0);
 }
 
 TEST_CASE("Autotuner : noyaux non vérifiés, pas de sommes float16 sous la porte stricte",

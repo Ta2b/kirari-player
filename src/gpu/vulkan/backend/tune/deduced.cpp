@@ -109,7 +109,13 @@ const KernelChoice* tiled_choice(std::span<const KernelChoice> candidates, std::
   // quads par invocation ; SPAN, 64 canaux en 960 × 540, 110,1 → 77,2 à seize quads (81,6 à huit) ;
   // TemporalFix, 32 canaux, 25,4 → 22,8 à huit (24,9 à seize) ; RIFE, bloc fin de 32 canaux en 480 × 272,
   // 11,8 → 10,7. Le banc d'une couche seule ([.drba_corps_banc], écarté) les donnait deux fois plus lentes
-  // qu'au moteur. Non mesuré sur RDNA 2 ni Intel.
+  // qu'au moteur. Non mesuré sur Intel.
+  // Les 1 × 1 y comptent leurs canaux (deduced_choice, pointwise_channels). TemporalFix en fenêtre 1080p,
+  // même carte, en lecture, profil par dispatch, choix déduits contre autotune : 48 → 48 en 6 × 135 × 240,
+  // 0,86 ms au direct contre 0,084 aux tuiles ; 64 → 64 en 6 × 68 × 120, 0,093 contre 0,026 ; la fenêtre 19,4
+  // ms au déduit contre 14,55 à l'autotune, l'écart presque tout dans ces 1 × 1. L'autotune RDNA 2 (RX 6500,
+  // RADV) les prend aussi : 48 → 48 en 6 × 68 × 120 à 16,128,2,0,1, ce choix-ci, et 64 → 64 en 6 × 34 × 60 à
+  // 8,64,1,0,1 (8,128,1,0,1 ici). SPAN (1 × 1 de 48 à 256 canaux en 960 × 540) : déduit, non mesuré.
   if (pixels != 0 && channels >= kTiledMinChannels) {
     std::array<std::uint32_t, 5> tiled{};
     if (pixels > kTiledMidMaxPixels)
@@ -141,9 +147,9 @@ const KernelChoice* direct_choice(const Target& target, std::span<const KernelCh
   // 68 × 120, 433, 1 175, 3 226, 212. Deux pixels rangent leurs sommes en mémoire locale sur NVIDIA (160
   // octets, KIRARI_AB_VK_PIPELINE_STATS) : jamais en tête. Dérouler les boucles de net_conv.glsl l'évite mais
   // ralentit SPAN sans matrices de 2,5 % (101,5 → 104,2 ms) : écarté. Winograd ne garde que les petites
-  // grilles. Les 1 × 1 (canaux non transmis) gardent un pixel : 256 → 64 en 540 × 960, 3 724 µs à un pixel et
-  // quatre quads contre 10 404 à quatre pixels ; 64 → 64, 786 contre 1 723 à deux. Non mesuré sur RDNA 2 ni
-  // Intel.
+  // grilles. Les 1 × 1 (canaux non transmis ici) gardent un pixel : 256 → 64 en 540 × 960, 3 724 µs à un
+  // pixel et quatre quads contre 10 404 à quatre pixels ; 64 → 64, 786 contre 1 723 à deux. Non mesuré sur
+  // RDNA 2 ni Intel.
   if (pixels > kDirectFourPixelsMin && channels >= kDirectFourPixelsMinChannels) {
     if (const KernelChoice* c = packed_direct(4)) return c;
   }
@@ -181,11 +187,13 @@ const KernelChoice* direct_choice(const Target& target, std::span<const KernelCh
 }  // namespace
 
 const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
-                                   std::uint64_t pixels, std::uint32_t channels, std::uint32_t outputs) {
+                                   std::uint64_t pixels, std::uint32_t channels, std::uint32_t outputs,
+                                   std::uint32_t pointwise_channels) {
   const KernelChoice& first = candidates.front();
   if (const KernelChoice* c = matrix_choice(target, candidates, pixels, channels)) return *c;
   if (target.matrix_first && matrix_variant(first)) return first;
-  if (const KernelChoice* c = tiled_choice(candidates, pixels, channels, outputs)) return *c;
+  const std::uint32_t tiled_channels = channels != 0 ? channels : pointwise_channels;
+  if (const KernelChoice* c = tiled_choice(candidates, pixels, tiled_channels, outputs)) return *c;
   if (const KernelChoice* c = direct_choice(target, candidates, pixels, channels)) return *c;
   return first;
 }
