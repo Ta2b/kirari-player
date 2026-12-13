@@ -78,7 +78,13 @@ découpe de K comprise (`matrix_fill_first`, `net/conv_matrix.h` : le bloc 0 de 
 34 × 60, n'en lançait que 128, à 0,10–0,27 ms par couche contre 0,018 ms en natif) ; sans elles, Winograd en fp16 empaqueté pour les conv 3 × 3 comme ncnn, puis le direct
 empaqueté à deux pixels). Mesurer chaque couche coûtait des minutes par réseau et, à 1080p, plus de 20 Go de
 mémoire vive (chaque variante sondée gardait sa sortie entière, rendue depuis). La table Ada (50 couches à 1080p :
-SPAN Balanced, DistilDRBA, TemporalFix s1) vient du cache de la RTX 4070 Ti de Tatoub. `kirari --vk-autotune`
+SPAN Balanced, DistilDRBA, TemporalFix s1) vient du cache de la RTX 4070 Ti de Tatoub ; la table RDNA 2 sous RADV
+(61 couches à 1080p : DistilDRBA, RIFE 4.25, TemporalFix s1, sans SPAN) de celui d'une RX 6500 (Navi 24, Mesa
+26.2.8). Mesuré sur cette carte en lecture, TemporalFix + DistilDRBA ×2 en 1080p : 168 et 186 images manquées en
+20 s au choix déduit, 2 et 2 avec le cache de son autotune, dont la table est tirée (fenêtre 23,2 → 15,6 ms, DistilDRBA 15,5 → 13,5 ms). Un envoi au
+GPU reste sous 2 s, délai d'amdgpu et de Windows avant la réinitialisation de la carte : la porte joue le réseau
+par tranches (`NetEngine::run_stepwise`), l'autotuner borne les passes d'une soumission (`time_passes`), et rien
+ne s'écrit au cache après une perte. `kirari --vk-autotune`
 mesure, tables écartées ; le journal dit au démarrage quelle table sert. « Check the kernels » décochée
 (`--no-kernel-check`), ni la vérification des couches ni la porte ne jouent, et seules les variantes aux sommes en
 float restent candidates, puisque plus rien ne juge une perte de précision (artefacts à part). À l'ouverture, le backend retire
