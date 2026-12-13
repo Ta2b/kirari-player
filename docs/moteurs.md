@@ -115,7 +115,11 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   version des candidats inchangée (c13). Sans matrices, l'autotuner essaie aussi des blocs de 12 quads là où
   ils couvrent la sortie sans perte et 16 non (48 et 96 canaux : 96 calculés au lieu de 128 dans les blocs 2 de
   DistilDRBA, 0,245 ms par couche sur la RX 6500 en rc.45) ; version « c13q12 » des appareils sans matrices,
-  table RDNA 2 à relever de nouveau.
+  table RDNA 2 relevée en rc.46. Les 1 × 1 y passent aussi, leurs canaux comptés à part
+  (`pointwise_channels`, 13 décembre 2026) : TemporalFix en fenêtre 1080p, RTX 4070 Ti en `--vk-no-matrix`,
+  en lecture, profil par dispatch, 48 → 48 en 6 × 135 × 240, 0,86 → 0,084 ms, et 64 → 64 en 6 × 68 × 120,
+  0,093 → 0,026 ms (fenêtre 19,4 ms au déduit contre 14,55 à l'autotune) ; l'autotune de la RX 6500 les met
+  aussi aux tuiles. Celles de SPAN : déduit, non mesuré.
 - **Table d'abord à précision réduite** (13 décembre 2026) : en sommes float seulement (porte stricte,
   vérification décochée), sur une petite grille (jusqu'à 256 × 256 pixels de sortie), une couche dont la table
   pré-réglée met en tête une variante à précision réduite prend le choix déduit, pas le rang float suivant,

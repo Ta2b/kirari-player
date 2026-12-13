@@ -198,6 +198,8 @@ class Autotuner {
                                          std::span<const KernelChoice> candidates, bool low);
   // Les canaux d'entrée d'un groupe d'une Conv à plusieurs prises (0 : une 1 × 1, ou pas une Conv).
   static std::uint32_t input_channels(const lower::Graph& graph, std::size_t node);
+  // Ceux d'une Conv 1 × 1 (0 : une autre couche).
+  static std::uint32_t pointwise_channels(const lower::Graph& graph, std::size_t node);
   // Le candidat par défaut (le premier) ; si sa sortie diffère de celle du noyau direct, le noyau direct.
   KernelChoice default_choice(const lower::Graph& graph, std::size_t node,
                               std::span<const KernelChoice> candidates);

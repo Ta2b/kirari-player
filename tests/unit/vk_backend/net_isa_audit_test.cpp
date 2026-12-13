@@ -84,16 +84,18 @@ std::string statistics(const VkContext& context, VkPipeline pipeline) {
 
 // --- Choix « vérification cochée » sans rien exécuter ---
 
-// Comme Autotuner::input_channels : une 1 × 1 ne compte pas ses canaux.
-std::uint32_t input_channels(const lw::Graph& graph, std::size_t node) {
+// Comme Autotuner::input_channels et pointwise_channels : une 1 × 1 ne compte ses canaux que pour la conv
+// par tuiles.
+std::pair<std::uint32_t, std::uint32_t> input_channels(const lw::Graph& graph, std::size_t node) {
   const lw::Node& n = graph.nodes[node];
   const auto* conv = std::get_if<lw::ConvAttrs>(&n.attrs);
   const lw::Dims& in = graph.tensors[n.inputs[0]].dims;
   const lw::Dims* weights = n.inputs.size() > 1 ? &graph.tensors[n.inputs[1]].dims : nullptr;
   const bool pointwise = weights != nullptr && weights->size() == 4 && (*weights)[2] * (*weights)[3] == 1;
-  return conv != nullptr && !pointwise && in.size() == 4 && conv->group > 0
-             ? static_cast<std::uint32_t>(in[1] / conv->group)
-             : 0;
+  const std::uint32_t channels = conv != nullptr && in.size() == 4 && conv->group > 0
+                                     ? static_cast<std::uint32_t>(in[1] / conv->group)
+                                     : 0;
+  return pointwise ? std::pair{0U, channels} : std::pair{channels, 0U};
 }
 
 // Ce que Autotuner::choose rend sans table ni cache (AMD, Intel), vérification cochée et réussie : l'essai de
@@ -118,8 +120,9 @@ std::vector<net::KernelChoice> checked_choices(const lw::Graph& graph, const net
     const std::uint64_t pixels =
         o.size() == 4 ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, o[0] * o[2] * o[3])) : 0;
     const auto outputs = o.size() == 4 ? static_cast<std::uint32_t>(std::max<std::int64_t>(0, o[1])) : 0U;
+    const auto [channels, pointwise] = input_channels(graph, k);
     const net::KernelChoice& deduced =
-        net::deduced_choice(target, cands, pixels, input_channels(graph, k), outputs);
+        net::deduced_choice(target, cands, pixels, channels, outputs, pointwise);
     out.push_back(net::trial_choice(tried, deduced, cands, pixels));
   }
   return out;
