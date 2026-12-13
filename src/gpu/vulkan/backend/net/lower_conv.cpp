@@ -323,6 +323,20 @@ void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, co
       out.push_back({.variant = std::string(kTiled), .tuning = {quads, wg, per, 0, split, 2}});
     }
   }
+  // Sans matrices, des blocs de 12 quads (48 canaux) là où ils couvrent les canaux de sortie sans perte et où
+  // ceux de 16 en perdraient : 96 canaux en deux blocs de 48 au lieu de 128 calculés (blocs 2 de DistilDRBA,
+  // TemporalFix). Code machine navi21 (ACO, Mesa 26.3.1), produits par paires : 0,76 produit par instruction
+  // vectorielle de la boucle à 12 quads, 72 VGPR et 14 vagues, contre 0,82, 96 et 10 à 16 quads. Avec
+  // matrices, les tuiles coopératives prennent ces couches : la liste n'y change pas (candidate_set).
+  const std::int64_t cout = y.size() == 4 ? result_dims(node, y)[1] : 0;
+  if (target.matrix_units || target.matrix_m8 || cout % 48 != 0 || cout % 64 == 0) return;
+  for (const auto& [quads, wg, per] : {std::array{12U, 64U, 3U}, std::array{12U, 96U, 4U}}) {
+    if (wg > target.max_workgroup_invocations) continue;
+    for (const std::uint32_t split : {1U, 2U, 4U, 8U}) {
+      if (split > 1 && pixels > kSplitMaxPixels) break;
+      out.push_back({.variant = std::string(kTiled), .tuning = {quads, wg, per, 0, split}});
+    }
+  }
 }
 
 // Les variantes que l'autotuner seul retient, derrière le noyau direct, qui reste le choix par défaut et sa

@@ -112,7 +112,10 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   → 77,5 et 77,1 ms, fenêtre TemporalFix 25,35 → 22,8, RIFE 11,7 et 11,8 → 10,6 et 10,5. Parité de chaque
   réglage contre l'interpréteur (`net_conv_tiled_test.cpp`), porte de bout en bout aux mêmes dB. Non mesuré sur
   RDNA 2 ni Intel. Les tables pré-réglées et les caches de l'autotuner, relevés sans elle, ne la proposent pas :
-  version des candidats inchangée (c13).
+  version des candidats inchangée (c13). Sans matrices, l'autotuner essaie aussi des blocs de 12 quads là où
+  ils couvrent la sortie sans perte et 16 non (48 et 96 canaux : 96 calculés au lieu de 128 dans les blocs 2 de
+  DistilDRBA, 0,245 ms par couche sur la RX 6500 en rc.45) ; version « c13q12 » des appareils sans matrices,
+  table RDNA 2 à relever de nouveau.
 - **Table d'abord à précision réduite** (13 décembre 2026) : en sommes float seulement (porte stricte,
   vérification décochée), sur une petite grille (jusqu'à 256 × 256 pixels de sortie), une couche dont la table
   pré-réglée met en tête une variante à précision réduite prend le choix déduit, pas le rang float suivant,
