@@ -135,6 +135,13 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   lecture, cache neuf, deux passes : 3,49 et 3,49 → 3,34 et 3,32 ms par image (tête du bloc 1, 0,174 → 0,022 +
   0,084 ms ; du bloc 2, 0,459 → 0,128 + 0,253 ms). Les entrées de TemporalFix et de RIFE, plus étroites,
   restent en plans : copiées, elles y coûtaient 0,3 ms chacune.
+- **Winograd vertical d'abord sur les grandes grilles** (13 décembre 2026) : sous Target::wino_cn (NVIDIA
+  à matrices), cN_wino en sommes float16 (la porte de SPAN fondue) passe devant le choix déduit, tuiles à halo
+  comprises, à 64 canaux aussi, `1,4` en tête ; en sommes float, les tuiles à halo restent devant. SPAN b8f64,
+  RTX 4070 Ti, en lecture, vérification des noyaux cochée : 540p 4,51 → 3,63 ms ; en 1080p, la table Ada prend
+  déjà c64_wino (15,5 ms), qu'une carte hors table prend maintenant au lieu des tuiles à halo (19,4 ms, forcées).
+  TemporalFix et RIFE inchangés. Le SPAN natif CUDA (8,7 ms) fait de même et passe en plus ses couches par
+  bandes, encore en L2 : en Vulkan, la même conv sur une image 4 fois plus petite ne gagne que ~11 % par pixel.
 - **Halo et canaux découpés sur les très petites grilles** (13 décembre 2026) : avec matrices, une 3 × 3 de
   128 canaux d'entrée au moins sur une petite grille, au plus 2^18 pixels × canaux, prend `coopmat 1,4,0,0,1,2`
   (le jumeau aux poids par tuiles s'il est permis), devant la table Ada : une ligne de 16 pixels par

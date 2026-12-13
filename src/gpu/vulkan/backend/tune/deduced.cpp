@@ -165,20 +165,30 @@ bool cn_wino_choice(const KernelChoice& choice) {
 // NOLINTBEGIN(bugprone-return-const-ref-from-parameter)
 const KernelChoice& trial_choice(const Target& target, const KernelChoice& chosen,
                                  std::span<const KernelChoice> candidates, std::uint64_t pixels) {
-  // À 64 canaux, cN_wino perd contre le coopmat de la table sur une grande grille (SPAN b8f64 en 1080p, +33 %
-  // sur RTX 4070 Ti) : le choix reste. Sur une petite, où coopmat n'occupe pas la carte, c64_wino_f32 gagne
-  // (RIFE 4.25, bloc 3, 64 canaux à 136 × 240 : 0,051 ms contre 0,086 en coopmat_tb, profil par dispatch, RTX
-  // 4070 Ti, 12 décembre 2026).
+  // Sur une grande grille, cN_wino en sommes float16 (porte de SPAN fondue) passe devant tout : SPAN b8f64,
+  // RTX 4070 Ti, en lecture, vérification cochée, 13 décembre 2026 : 15,5 ms en c64_wino contre 19,4 en
+  // tuiles à halo coopmat_acc16 en 1080p, 3,65 contre 4,51 ms en 540p. En sommes float, à 64 canaux, le choix
+  // reste. Sur une petite grille, où coopmat n'occupe pas la carte, c64_wino_f32 gagne (RIFE 4.25, bloc 3, 64
+  // canaux à 136 × 240 : 0,051 ms contre 0,086 en coopmat_tb, profil par dispatch, 12 décembre 2026).
   const bool small_grid = pixels != 0 && pixels <= detail::kMatrixSplitMaxPixels;
   const bool halo = (chosen.variant == "coopmat" || chosen.variant == "coopmat_acc16") &&
                     chosen.tuning.size() > 4 && chosen.tuning[4] == 1;
-  // Sur une grande grille, les tuiles à halo du choix déduit restent devant cN_wino (TemporalFix s2, 32 → 32
-  // en 6 × 960 × 540 : 1,90 ms en c32_wino_f32 contre 1,41).
-  if (target.wino_cn && (small_grid || !halo)) {
-    const auto it = std::ranges::find_if(candidates, [small_grid](const KernelChoice& c) {
-      return cn_wino_choice(c) && (small_grid || !c.variant.starts_with("c64_"));
+  // Sur une grande grille, les tuiles à halo du choix déduit restent devant cN_wino en sommes float
+  // (TemporalFix s2, 32 → 32 en 6 × 960 × 540 : 1,90 ms en c32_wino_f32 contre 1,41).
+  if (target.wino_cn) {
+    const auto eligible = [small_grid, halo](const KernelChoice& c) {
+      if (!cn_wino_choice(c)) return false;
+      const bool float_sums = c.variant.ends_with("_wino_f32");
+      return small_grid || !float_sums || (!halo && !c.variant.starts_with("c64_"));
+    };
+    // Sur une grande grille, une paire de lignes et quatre parts de canaux d'abord : en 540p, c64_wino
+    // 1,4 / 2,4 / 1,2 font 0,122 / 0,139 / 0,189 ms par couche de SPAN.
+    const auto it = std::ranges::find_if(candidates, [&eligible](const KernelChoice& c) {
+      return eligible(c) && std::ranges::equal(c.tuning, std::array<std::uint32_t, 2>{1, 4});
     });
-    if (it != candidates.end()) return *it;
+    if (!small_grid && it != candidates.end()) return *it;
+    const auto any = std::ranges::find_if(candidates, eligible);
+    if (any != candidates.end()) return *any;
   }
   const bool coopmat = chosen.variant == "coopmat" || chosen.variant == "coopmat_acc16";
   // Huitième réglage à 1 : déjà par tuiles ; septième au-delà de 1 : découpe de K, sans jumeau par tuiles.

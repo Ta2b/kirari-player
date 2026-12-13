@@ -4,6 +4,7 @@
 // d'avant ; sous essai, les noms, la mémoire partagée de chaque module, l'abaissement ; sur un appareil à
 // matrices coopératives, les sorties contre l'interpréteur ou au bit près contre le chemin d'avant.
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <map>
 #include <span>
@@ -130,10 +131,13 @@ TEST_CASE("Essais Vulkan : remplaçant du choix de la table ou du choix déduit"
   padded.resize(6, 0);
   CHECK(std::ranges::equal(std::span(twin.tuning).first(6), padded));
   CHECK(&vk::net::trial_choice(target, twin, options) == &twin);  // déjà par tuiles
-  // Winograd vertical d'abord, sauf à 64 canaux (le coopmat y gagne) : le jumeau par tuiles reste.
+  // Winograd vertical en sommes float16 d'abord, à 64 canaux aussi (SPAN, porte fondue), grande grille
+  // comprise, une paire de lignes et quatre parts de canaux en tête.
   target.wino_cn = true;
-  CHECK(&vk::net::trial_choice(target, first, options) == &twin);
-  CHECK(&vk::net::trial_choice(target, first, options, 1920ULL * 1088ULL) == &twin);
+  CHECK(vk::net::trial_choice(target, first, options).variant == "c64_wino");
+  const vk::net::KernelChoice& large = vk::net::trial_choice(target, first, options, 1920ULL * 1088ULL);
+  CHECK(large.variant == "c64_wino");
+  CHECK(std::ranges::equal(large.tuning, std::array<std::uint32_t, 2>{1, 4}));
   // Sur une petite grille, c64_wino y gagne : il passe d'abord.
   CHECK(vk::net::trial_choice(target, first, options, 13ULL * 37ULL).variant.starts_with("c64_wino"));
   // À 48 canaux, cN_wino quel que soit le choix ; les rangs d'une table, chacun précédé de son remplaçant,
