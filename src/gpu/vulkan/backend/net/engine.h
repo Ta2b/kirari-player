@@ -6,6 +6,7 @@
 // dernière exécution, sans attente hôte (RetiredRecordings).
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -78,6 +79,17 @@ class NetEngine {
                                                std::span<const BufferView> outputs);
   std::size_t recordings() const { return recordings_.size(); }  // jeux de tenseurs enregistrés
 
+  // Le réseau une fois sur ces tenseurs, par tranches de dispatchs soumises et attendues l'une après
+  // l'autre, sans enregistrement gardé : pour un passage unique (la porte de bout en bout) qui, d'un seul
+  // envoi, dépasserait le délai qu'un pilote laisse à une soumission. amdgpu le ramène à 2 s pour toutes les
+  // files (« reduce queue timeout to 2 seconds ») puis réinitialise la carte : VK_ERROR_DEVICE_LOST. Mesuré
+  // sur RX 6500 (RADV, Linux 7.2) : SPAN b8f64 en 1080p, 1,26 s par image aux noyaux de référence, perdait la
+  // carte dans la porte. Une tranche commence à un dispatch et double tant que la précédente a duré moins
+  // du quart de kStepBudget. Refus : ceux de recording(), de la soumission et de l'attente.
+  static constexpr std::chrono::milliseconds kStepBudget{200};
+  std::expected<void, Refusal> run_stepwise(std::span<const BufferView> inputs,
+                                            std::span<const BufferView> outputs);
+
   // Profil des dispatchs actif (demandé, et l'appareil horodate).
   bool profiling() const { return profiling_; }
   // Lit les estampilles de la dernière exécution de cet enregistrement, après l'avoir attendue sur
@@ -110,6 +122,9 @@ class NetEngine {
         options_(std::move(options)),
         destroyed_mark_(context.destroyed().mark()) {}
   std::expected<void, Refusal> prepare(PipelineCache& pipelines);
+  // Refus InputMismatch : nombre de vues ou vue trop petite.
+  std::expected<void, Refusal> check_views(std::span<const BufferView> inputs,
+                                           std::span<const BufferView> outputs) const;
   std::expected<BufferView, Refusal> resolve(const Binding& binding, std::span<const BufferView> inputs,
                                              std::span<const BufferView> outputs) const;
   // La place d'un tenseur qui n'est rangé dans aucun autre.

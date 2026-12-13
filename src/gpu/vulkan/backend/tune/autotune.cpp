@@ -672,92 +672,29 @@ std::expected<Measured, Refusal> Autotuner::measure_with(PipelineCache& cache, c
     });
   };
 
-  // Avec l'horodatage, une seule soumission : la préparation, puis toutes les passes, une
-  // estampille avant la première et après chacune (fin de pipeline : chaque intervalle couvre une
-  // passe entière). Sans, la préparation à part, puis une passe par soumission, chronométrée sur
-  // l'hôte.
-  const bool stamped = period_ns_ > 0.0 && !std::exchange(host_once_, false);
-  const std::uint32_t passes = options.warmup + std::max<std::uint32_t>(1, options.passes);
+  // Une passe : les dispatchs du nœud, repeats fois de suite.
   const std::uint32_t repeats = std::max<std::uint32_t>(1, options.repeats);
-  const std::uint32_t recorded = stamped ? passes : 1;
-  QueryPool queries(context_, query_functions(context_), passes + 1);
-  if (stamped) {
-    if (auto ok = queries.create(); !ok) return std::unexpected(ok.error());
-  } else {
-    auto setup = Recorder::begin(context_, memory_);
-    if (!setup) return std::unexpected(setup.error());
-    if (auto ok = prepare(*setup); !ok) return std::unexpected(ok.error());
-    auto recording = setup->finish();
-    if (!recording) return std::unexpected(recording.error());
-    if (auto ok = context_.submit(**recording); !ok) return std::unexpected(ok.error());
-    if (auto ok = context_.wait_on_host((*recording)->last_run()); !ok) return std::unexpected(ok.error());
-  }
-  auto recorder =
-      Recorder::begin(context_, memory_,
-                      {.sets = static_cast<std::uint32_t>(program.dispatches.size()) * repeats * recorded,
-                       .buffers = buffers * repeats * recorded,
-                       .images = 1});
-  if (!recorder) return std::unexpected(recorder.error());
-  const auto stamp = [&](std::uint32_t index) -> Done {
-    if (!stamped) return {};
-    return recorder->commands([&](VkCommandBuffer cb) {
-      if (index == 0) queries.fn().reset(cb, queries.handle(), 0, queries.count());
-      queries.fn().write(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queries.handle(), index);
-    });
-  };
-  if (stamped) {
-    if (auto ok = prepare(*recorder); !ok) return std::unexpected(ok.error());
-  }
-  if (auto ok = stamp(0); !ok) return std::unexpected(ok.error());
   std::vector<BufferView> views;
-  for (std::uint32_t pass = 0; pass < recorded; ++pass) {
+  const PassRecorder pass = [&](Recorder& recorder) -> Done {
     for (std::uint32_t r = 0; r < repeats; ++r) {
       for (std::size_t k = 0; k < program.dispatches.size(); ++k) {
         const Dispatch& d = program.dispatches[k];
         views.clear();
         for (const Binding& b : d.bindings) views.push_back(view(b));
-        if (auto ok =
-                recorder->dispatch(*pipelines[k], views, {}, std::as_bytes(std::span(d.push)), d.groups);
-            !ok) {
-          return std::unexpected(ok.error());
-        }
+        if (auto ok = recorder.dispatch(*pipelines[k], views, {}, std::as_bytes(std::span(d.push)), d.groups);
+            !ok)
+          return ok;
       }
     }
-    if (auto ok = stamp(pass + 1); !ok) return std::unexpected(ok.error());
-  }
-  auto recording = recorder->finish();
-  if (!recording) return std::unexpected(recording.error());
-
-  std::vector<double> samples;
-  if (stamped) {
-    if (auto ok = context_.submit(**recording); !ok) return std::unexpected(ok.error());
-    if (auto ok = context_.wait_on_host((*recording)->last_run()); !ok) return std::unexpected(ok.error());
-    // Avec WAIT : la soumission est finie, mais MoltenVK ne range les estampilles qu'un peu après,
-    // dans le rappel de fin du tampon de commandes ; sans, il répond VK_NOT_READY.
-    std::vector<std::uint64_t> ticks(queries.count());
-    if (auto ok = check(
-            queries.fn().results(context_.device(), queries.handle(), 0, queries.count(),
-                                 ticks.size() * sizeof(std::uint64_t), ticks.data(), sizeof(std::uint64_t),
-                                 VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT),
-            "vkGetQueryPoolResults");
-        !ok) {
-      return std::unexpected(ok.error());
-    }
-    if (auto again = stamp_retry(ticks, options)) return measure_with(cache, graph, node, choice, *again);
-    for (std::uint32_t pass = options.warmup; pass < passes; ++pass) {
-      const double us = static_cast<double>(ticks[pass + 1] - ticks[pass]) * period_ns_ / 1000.0;
-      samples.push_back(us / repeats);
-    }
-  } else {
-    for (std::uint32_t pass = 0; pass < passes; ++pass) {
-      const auto start = std::chrono::steady_clock::now();
-      if (auto ok = context_.submit(**recording); !ok) return std::unexpected(ok.error());
-      if (auto ok = context_.wait_on_host((*recording)->last_run()); !ok) return std::unexpected(ok.error());
-      const auto host = std::chrono::steady_clock::now() - start;
-      if (pass >= options.warmup)
-        samples.push_back(std::chrono::duration<double, std::micro>(host).count() / repeats);
-    }
-  }
+    return {};
+  };
+  const DescriptorLimits shape{.sets = static_cast<std::uint32_t>(program.dispatches.size()) * repeats,
+                               .buffers = buffers * repeats,
+                               .images = 1};
+  auto times = time_passes(shape, prepare, pass, options);
+  if (!times) return std::unexpected(times.error());
+  if (times->retry) return measure_with(cache, graph, node, choice, *times->retry);
+  const std::vector<double>& samples = times->samples;
   Measured result{.choice = choice, .median_us = median(samples), .spread_us = deviation(samples)};
   if (const auto out = tensors.find(n.outputs[0]); out != tensors.end()) {
     std::vector<std::byte> bytes(lower::storage_bytes(graph.tensors[n.outputs[0]]));
@@ -765,6 +702,123 @@ std::expected<Measured, Refusal> Autotuner::measure_with(PipelineCache& cache, c
     result.output = as_floats(bytes, graph.tensors[n.outputs[0]].type);
   }
   return result;
+}
+
+// --- Passes chronométrées ---
+
+// La préparation et une première passe partent seules, chronométrées sur l'hôte : leur durée borne le nombre
+// de passes qu'une soumission enchaîne ensuite (TunerOptions::submit_budget). Toutes d'un seul envoi,
+// l'échauffement compris, dépassaient le délai du pilote sur une petite carte : RX 6500 (RADV, Linux 7.2),
+// carte perdue au bout de 529 s d'autotune de SPAN en 720p. Au-delà de TunerOptions::slow_pass, cette
+// première passe est la seule mesure : un candidat aussi lent ne gagne pas, et le rechauffer coûterait des
+// secondes par candidat.
+std::expected<Autotuner::PassTimes, Refusal> Autotuner::time_passes(const DescriptorLimits& shape,
+                                                                    const PassRecorder& prepare,
+                                                                    const PassRecorder& pass,
+                                                                    const TunerOptions& options) {
+  const bool stamped = period_ns_ > 0.0 && !std::exchange(host_once_, false);
+  auto setup = Recorder::begin(context_, memory_, shape);
+  if (!setup) return std::unexpected(setup.error());
+  if (auto ok = prepare(*setup); !ok) return std::unexpected(ok.error());
+  if (auto ok = pass(*setup); !ok) return std::unexpected(ok.error());
+  auto recording = setup->finish();
+  if (!recording) return std::unexpected(recording.error());
+  const auto start = std::chrono::steady_clock::now();
+  if (auto ok = context_.submit(**recording); !ok) return std::unexpected(ok.error());
+  if (auto ok = context_.wait_on_host((*recording)->last_run()); !ok) return std::unexpected(ok.error());
+  const auto first = std::chrono::steady_clock::now() - start;
+  // Une passe sans échauffement (vérification de la sortie) : celle-ci suffit.
+  if (first > options.slow_pass || (options.warmup == 0 && options.passes <= 1)) {
+    const double us = std::chrono::duration<double, std::micro>(first).count();
+    return PassTimes{.samples = {us / std::max<std::uint32_t>(1, options.repeats)}};
+  }
+  if (stamped) return stamped_passes(shape, pass, options, first);
+  return host_passes(shape, pass, options);
+}
+
+// Par soumissions d'au plus TunerOptions::submit_budget (estimé par la première passe), attendues l'une après
+// l'autre pour que le pilote ne les fonde pas en un seul envoi. Chacune pose une estampille avant sa première
+// passe et une après chacune : aucun intervalle ne couvre l'attente entre deux soumissions.
+std::expected<Autotuner::PassTimes, Refusal> Autotuner::stamped_passes(const DescriptorLimits& shape,
+                                                                       const PassRecorder& pass,
+                                                                       const TunerOptions& options,
+                                                                       std::chrono::nanoseconds first) {
+  const std::uint32_t passes = options.warmup + std::max<std::uint32_t>(1, options.passes);
+  const std::uint32_t repeats = std::max<std::uint32_t>(1, options.repeats);
+  const auto fit = options.submit_budget / std::max(first, std::chrono::nanoseconds{1});
+  const auto per_submit = static_cast<std::uint32_t>(std::clamp<std::int64_t>(fit, 1, passes));
+  const std::uint32_t submits = (passes + per_submit - 1) / per_submit;
+  QueryPool queries(context_, query_functions(context_), passes + submits);
+  if (auto ok = queries.create(); !ok) return std::unexpected(ok.error());
+  for (std::uint32_t s = 0; s < submits; ++s) {
+    const std::uint32_t from = s * per_submit;
+    const std::uint32_t count = std::min(per_submit, passes - from);
+    auto recorder = Recorder::begin(
+        context_, memory_,
+        {.sets = shape.sets * count, .buffers = shape.buffers * count, .images = shape.images});
+    if (!recorder) return std::unexpected(recorder.error());
+    const auto stamp = [&](std::uint32_t index) -> Done {
+      return recorder->commands([&](VkCommandBuffer cb) {
+        if (index == 0) queries.fn().reset(cb, queries.handle(), 0, queries.count());
+        queries.fn().write(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queries.handle(), index);
+      });
+    };
+    if (auto ok = stamp(from + s); !ok) return std::unexpected(ok.error());
+    for (std::uint32_t i = 0; i < count; ++i) {
+      if (auto ok = pass(*recorder); !ok) return std::unexpected(ok.error());
+      if (auto ok = stamp(from + s + 1 + i); !ok) return std::unexpected(ok.error());
+    }
+    auto recording = recorder->finish();
+    if (!recording) return std::unexpected(recording.error());
+    if (auto ok = context_.submit(**recording); !ok) return std::unexpected(ok.error());
+    if (auto ok = context_.wait_on_host((*recording)->last_run()); !ok) return std::unexpected(ok.error());
+  }
+  // Avec WAIT : la soumission est finie, mais MoltenVK ne range les estampilles qu'un peu après, dans le
+  // rappel de fin du tampon de commandes ; sans, il répond VK_NOT_READY.
+  std::vector<std::uint64_t> ticks(queries.count());
+  if (auto ok = check(
+          queries.fn().results(context_.device(), queries.handle(), 0, queries.count(),
+                               ticks.size() * sizeof(std::uint64_t), ticks.data(), sizeof(std::uint64_t),
+                               VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT),
+          "vkGetQueryPoolResults");
+      !ok) {
+    return std::unexpected(ok.error());
+  }
+  PassTimes out;
+  for (std::uint32_t s = 0; s < submits; ++s) {
+    const std::uint32_t from = s * per_submit;
+    const std::uint32_t count = std::min(per_submit, passes - from);
+    const std::span<const std::uint64_t> own = std::span(ticks).subspan(from + s, count + 1);
+    if (auto again = stamp_retry(own, options)) return PassTimes{.retry = again};
+    for (std::uint32_t i = 0; i < count; ++i) {
+      if (from + i < options.warmup) continue;
+      out.samples.push_back(static_cast<double>(own[i + 1] - own[i]) * period_ns_ / 1000.0 / repeats);
+    }
+  }
+  return out;
+}
+
+// Sans horodatage : une passe par soumission, chronométrée sur l'hôte.
+std::expected<Autotuner::PassTimes, Refusal> Autotuner::host_passes(const DescriptorLimits& shape,
+                                                                    const PassRecorder& pass,
+                                                                    const TunerOptions& options) {
+  const std::uint32_t passes = options.warmup + std::max<std::uint32_t>(1, options.passes);
+  const std::uint32_t repeats = std::max<std::uint32_t>(1, options.repeats);
+  auto recorder = Recorder::begin(context_, memory_, shape);
+  if (!recorder) return std::unexpected(recorder.error());
+  if (auto ok = pass(*recorder); !ok) return std::unexpected(ok.error());
+  auto recording = recorder->finish();
+  if (!recording) return std::unexpected(recording.error());
+  PassTimes out;
+  for (std::uint32_t p = 0; p < passes; ++p) {
+    const auto start = std::chrono::steady_clock::now();
+    if (auto ok = context_.submit(**recording); !ok) return std::unexpected(ok.error());
+    if (auto ok = context_.wait_on_host((*recording)->last_run()); !ok) return std::unexpected(ok.error());
+    const auto host = std::chrono::steady_clock::now() - start;
+    if (p >= options.warmup)
+      out.samples.push_back(std::chrono::duration<double, std::micro>(host).count() / repeats);
+  }
+  return out;
 }
 
 // --- Horodatages ---

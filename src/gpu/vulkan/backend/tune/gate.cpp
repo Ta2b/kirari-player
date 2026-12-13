@@ -168,10 +168,8 @@ std::expected<Outputs, Refusal> run_once(VkContext& context, MemoryAllocator& me
     out_views.push_back(buffer->view());
     out.buffers.push_back(std::move(*buffer));
   }
-  auto recording = (*engine)->recording(in_views, out_views);
-  if (!recording) return std::unexpected(recording.error());
-  if (auto ok = context.submit(**recording); !ok) return std::unexpected(ok.error());
-  if (auto ok = context.wait_on_host((*recording)->last_run()); !ok) return std::unexpected(ok.error());
+  // Par tranches : le jumeau en float d'un gros réseau dure plusieurs secondes sur une petite carte.
+  if (auto ok = (*engine)->run_stepwise(in_views, out_views); !ok) return std::unexpected(ok.error());
   return out;
 }
 

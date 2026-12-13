@@ -311,4 +311,41 @@ TEST_CASE("Moteur de réseau : l'éviction d'un jeu de tenseurs enregistré se d
   CHECK(said == 1);
 }
 
+TEST_CASE("Moteur de réseau : un passage par tranches rend la sortie d'un enregistrement au bit près",
+          "[vk_backend][net_profile]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(span_like(true).bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  const std::vector<net::KernelChoice> choices = require_value(net::default_choices(graph, rig.target));
+  net::Program program = require_value(net::lower(graph, choices, rig.target));
+  const std::size_t dispatches = program.dispatches.size();
+  REQUIRE(dispatches > 1);
+  auto engine = require_value(
+      net::NetEngine::create(*rig.context, *rig.memory, *rig.pipelines, graph, std::move(program)));
+  Buffer input = filled_input(rig, engine->input_bytes(0));
+  Buffer whole =
+      require_value(Buffer::create(*rig.context, *rig.memory, engine->output_bytes(0), MemoryUse::Readback));
+  Buffer stepped =
+      require_value(Buffer::create(*rig.context, *rig.memory, engine->output_bytes(0), MemoryUse::Readback));
+  const BufferView in_view = input.view();
+  const BufferView whole_view = whole.view();
+  const BufferView stepped_view = stepped.view();
+  Recording* recording = require_value(engine->recording({&in_view, 1}, {&whole_view, 1}));
+  require_ok(rig.context->submit(*recording));
+  require_ok(rig.context->wait_on_host(recording->last_run()));
+  const std::uint64_t before = rig.context->queue_submits();
+  require_ok(engine->run_stepwise({&in_view, 1}, {&stepped_view, 1}));
+  // Une tranche d'un dispatch d'abord : au moins deux envois pour un réseau de plusieurs dispatchs.
+  CHECK(rig.context->queue_submits() - before >= 2);
+  CHECK(engine->recordings() == 1);  // rien n'est gardé du passage par tranches
+  REQUIRE(whole.mapped() != nullptr);
+  REQUIRE(stepped.mapped() != nullptr);
+  CHECK(std::memcmp(whole.mapped(), stepped.mapped(), engine->output_bytes(0)) == 0);
+  // Une vue trop petite est refusée comme par recording().
+  const BufferView short_view{.buffer = stepped_view.buffer, .offset = 0, .size = 4};
+  CHECK_FALSE(engine->run_stepwise({&in_view, 1}, {&short_view, 1}));
+}
+
 }  // namespace kirari::gpu::vk::test

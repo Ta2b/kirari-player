@@ -484,6 +484,11 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
     if (auto ok = gate(model, *data, tuner ? &*tuner : nullptr, &progress, request.strict); !ok)
       return std::unexpected(ok.error());
   }
+  // Après une perte de l'appareil, les vérifications des couches ont échoué et chacune a repris son noyau
+  // direct : un tel moteur ne s'écrit pas, la construction se refait au lancement suivant.
+  if (context_->lost())
+    return std::unexpected(Refusal{RefusalCode::DeviceLost,
+                                   std::format("{} : appareil perdu pendant la construction", model.id)});
   if (auto ok = net::write_file(artifact.path, net::serialize(*data)); !ok)
     return std::unexpected(ok.error());
   save_pipelines();  // les pipelines de l'autotune et de la porte
@@ -539,9 +544,11 @@ std::expected<void, Refusal> VulkanBackend::gate(const ModelSpec& model, net::Ar
   auto gated = net::gate_network(*context_, *memory_, *pipelines_, data.graph, data.choices, profile_.target,
                                  watch, strict.value_or(options_.strict_precision));
   // Un arrêt traverse la porte (C45-02), de même qu'un réseau que ses valeurs non finies empêchent de juger
-  // (C45-04) : ni l'un ni l'autre ne se règle par les noyaux de référence.
+  // (C45-04) et qu'un appareil perdu : rien de cela ne se règle par les noyaux de référence, qu'un artefact
+  // garderait ensuite pour de bon (RX 6500 : SPAN en 1080p repris à 1,26 s par image au lieu de 0,4 s).
   if (!gated &&
-      (gated.error().code == RefusalCode::Cancelled || gated.error().code == RefusalCode::GraphInvalid))
+      (gated.error().code == RefusalCode::Cancelled || gated.error().code == RefusalCode::GraphInvalid ||
+       gated.error().code == RefusalCode::DeviceLost))
     return std::unexpected(gated.error());
   if (!gated) return to_reference(std::format("porte de bout en bout non jouée ({})", gated.error().detail));
   if (!gated->unjudged.empty()) {

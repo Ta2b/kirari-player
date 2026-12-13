@@ -14,10 +14,12 @@
 #pragma once
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -36,6 +38,7 @@
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
+#include "gpu/vulkan/compute/recording.h"
 #include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
@@ -108,6 +111,11 @@ struct TunerOptions {
   // déduit (tune/deduced.h). Full sur demande seulement (--vk-autotune, kTrialVkAutotune) ; ShortList pour
   // les tests et l'outil.
   TuneMode mode = TuneMode::Tables;
+  // Durée visée d'une soumission de mesure, et durée d'une première passe au-delà de laquelle elle seule
+  // mesure le candidat (Autotuner::time_passes) : loin sous le délai du pilote (amdgpu, Windows : 2 s), même
+  // quand la première passe, froide, sous-estime une suivante.
+  std::chrono::nanoseconds submit_budget = std::chrono::milliseconds(250);
+  std::chrono::nanoseconds slow_pass = std::chrono::milliseconds(200);
 };
 
 // Une mesure : le choix et sa médiane, en microsecondes par exécution du nœud.
@@ -217,6 +225,21 @@ class Autotuner {
   // avec deux fois plus de passes ; faux si l'arrêt est demandé.
   bool remeasure_noisy(const lower::Graph& graph, std::size_t node, std::vector<Measured>& measured,
                        const std::stop_token& stop);
+  // --- Passes chronométrées (tune/autotune.cpp) ---
+  using PassRecorder = std::function<Done(Recorder&)>;
+  struct PassTimes {
+    std::vector<double> samples;        // µs par répétition, des passes comptées (après l'échauffement)
+    std::optional<TunerOptions> retry;  // estampilles sans valeur : la mesure se reprend avec ces options
+  };
+  // La préparation et les passes d'une mesure, enregistrées par prepare et pass ; shape : les descripteurs
+  // d'une passe. Refus : ceux de l'enregistrement, de la soumission, de l'attente et des estampilles.
+  std::expected<PassTimes, Refusal> time_passes(const DescriptorLimits& shape, const PassRecorder& prepare,
+                                                const PassRecorder& pass, const TunerOptions& options);
+  std::expected<PassTimes, Refusal> stamped_passes(const DescriptorLimits& shape, const PassRecorder& pass,
+                                                   const TunerOptions& options,
+                                                   std::chrono::nanoseconds first);
+  std::expected<PassTimes, Refusal> host_passes(const DescriptorLimits& shape, const PassRecorder& pass,
+                                                const TunerOptions& options);
   // Les options d'une reprise de la mesure si ses estampilles ne valent rien, sinon rien (C45-06).
   std::optional<TunerOptions> stamp_retry(std::span<const std::uint64_t> ticks, const TunerOptions& options);
   // La sortie de choice concorde-t-elle avec celle d'un noyau direct des candidats ? Vrai pour un
