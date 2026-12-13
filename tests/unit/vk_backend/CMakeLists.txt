@@ -99,4 +99,4 @@ add_dependencies(kirari_vk_backend_tests kirari_backend_vulkan kirari_vk_backend
 # Les tests cachés du repli Vulkan sur la vraie carte (B40-02) : RIFE, DistilDRBA et TemporalFix fusionnés contre le
 # moteur entier, la paire GMFSS contre l'interpréteur, le profil de RIFE et les sommes des convolutions (`ctest -L gpu`,
 # voir tests/CMakeLists.txt). Les bancs restent à la main (tools/ci/check-hidden-tests.py les nomme).
-kirari_add_hardware_tests(kirari_vk_backend_tests gpu 3600 rife_fused drba_fused tfix_fused gmfss_pair rife_profil artcnn_profil sommes)
+kirari_add_hardware_tests(kirari_vk_backend_tests gpu 3600 rife_fused drba_fused tfix_fused gmfss_pair rife_profil artcnn_profil span_profil sommes)
