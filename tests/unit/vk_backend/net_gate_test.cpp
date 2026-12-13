@@ -149,6 +149,32 @@ TEST_CASE("Porte de bout en bout : le jumeau en float et la fidélité des noyau
   }
 }
 
+// Une entrée écrite en Nhwc16 par l'appelant (les têtes des blocs 1 et 2 de DistilDRBA) : le réseau en
+// float16 et son jumeau en float lisent le même dessin, rangé pixel par pixel. Avant, le motif de repli, dont
+// la période dépend du type, leur donnait deux entrées différentes au-delà de 16 381 éléments : la porte
+// jugeait les noyaux de référence à 27 dB.
+TEST_CASE("Porte de bout en bout : une entrée en Nhwc16 se juge sur le même dessin",
+          "[vk_backend][net][gate]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  kirari::lower::test::ModelBuilder m;
+  m.input("x", {1, 72, 16, 20}, kirari::lower::onnx::kFloat16);  // 23 040 éléments, cp 80 : bourrage
+  add_weight(m, "w", {16, 72, 3, 3}, true, 97, 0.05F);
+  m.node("Conv", {"x", "w"}, {"y"}, {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})});
+  m.output("y", kirari::lower::onnx::kFloat16);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(
+      graph, {.input_nhwc = true, .input_nhwc_min_channels = 64, .input_nhwc_external = true}));
+  REQUIRE(graph.tensors[graph.inputs[0]].layout == kirari::lower::Layout::Nhwc16);
+  const auto reference = require_value(vk::net::reference_choices(graph, rig.target));
+  const std::vector<std::vector<vk::net::KernelChoice>> sets{reference};
+  const auto fidelity = require_value(
+      vk::net::network_fidelity(*rig.context, *rig.memory, *rig.pipelines, graph, sets, rig.target));
+  INFO("référence " << fidelity.db[0] << " dB");
+  CHECK(fidelity.db[0] > 55.0);
+}
+
 TEST_CASE("Porte de bout en bout : une précision réduite gardée s'annonce avec sa perte et son gain",
           "[vk_backend][net][gate]") {
   using vk::net::KernelChoice;

@@ -227,31 +227,6 @@ std::vector<std::byte> winograd_weights(const lower::Tensor& w, std::uint32_t la
   return out.take();
 }
 
-std::vector<std::byte> winograd_weights_pairs(const lower::Tensor& w, std::uint32_t lanes) {
-  const std::vector<std::byte> by_lane = winograd_weights(w, lanes, BlobType::F32);
-  const std::int64_t cin = w.dims[1];
-  const std::int64_t pairs = (cin + 1) / 2;
-  const std::int64_t blocks = (w.dims[0] + lanes - 1) / lanes;
-  Packer out(static_cast<std::size_t>(blocks * pairs * 2 * 16 * lanes), BlobType::F16);
-  std::size_t pos = 0;
-  for (std::int64_t b = 0; b < blocks; ++b) {
-    for (std::int64_t cp = 0; cp < pairs; ++cp) {
-      for (std::int64_t p = 0; p < 16; ++p) {
-        for (std::int64_t l = 0; l < lanes; ++l) {
-          for (std::int64_t c = 0; c < 2; ++c, ++pos) {
-            const std::int64_t ci = (2 * cp) + c;
-            if (ci >= cin) continue;
-            float value = 0.0F;
-            std::memcpy(&value, by_lane.data() + (4 * ((((b * cin + ci) * 16 + p) * lanes) + l)), 4);
-            out.put(pos, value);
-          }
-        }
-      }
-    }
-  }
-  return out.take();
-}
-
 std::vector<std::byte> channel_floats(const lower::Tensor* values, std::uint32_t count) {
   Packer out(count, BlobType::F32);
   if (values != nullptr) {
