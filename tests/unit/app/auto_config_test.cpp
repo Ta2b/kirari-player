@@ -59,6 +59,40 @@ TEST_CASE("Auto suit la tranche de la machine", "[auto_config]") {
   CHECK(light.rife_model == "rife_v4.22_lite.onnx");
 }
 
+// Sans unités matricielles, SPAN ne tient pas la lecture (118,9 ms par image en 720p sur une RX 6500) :
+// l'Auto passe la source telle quelle et garde RIFE ; les préréglages nommés et une calibration gardent SPAN.
+TEST_CASE("Auto sans unités matricielles : ni SPAN ni GMFSS, RIFE reste", "[auto_config]") {
+  for (const Tier tier : {Tier::Fast, Tier::Normal, Tier::Quality, Tier::Ultra}) {
+    CAPTURE(static_cast<int>(tier));
+    const Machine plain{.tier = tier, .display_height = 1080, .display_hz = 60.0, .matrices = false};
+    const PlaySettings s = with(Preset::Auto);
+    const PlaySettings out = with_chain(s, apply_preset(s, plain, k1080p24));
+    CHECK_FALSE(out.upscale);
+    CHECK(out.work_height == 0);  // ni réduite ni agrandie, comme en Économe
+    CHECK(out.motion_engine == MotionEngine::Rife);
+    CHECK(out.rife_auto);
+    CHECK(out.rife_model == std::string(level_rife_model(tier)));
+    CHECK(with_chain(out, apply_preset(out, plain, k1080p24)) == out);  // idempotente
+    // Un préréglage nommé est un choix : il garde SPAN.
+    const PlaySettings named = with(Preset::Normal);
+    CHECK(apply_preset(named, plain, k1080p24).upscale);
+  }
+  // Une calibration a mesuré la chaîne sur la carte : elle garde le dernier mot.
+  const Machine calibrated{.tier = Tier::Normal,
+                           .display_height = 1080,
+                           .display_hz = 60.0,
+                           .calibrated = CalibratedChain{.span = true, .rife = true, .height = 540},
+                           .matrices = false};
+  const ChainSettings measured = apply_preset(with(Preset::Auto), calibrated, k1080p24);
+  CHECK(measured.upscale);
+  CHECK(measured.work_height == 540);
+  // L'infobulle conseille ce que l'Auto règle.
+  CHECK(work_height_advice(CardAdvice{.tier = Tier::Normal, .display_height = 1080, .slow_networks = true}) ==
+        work_height_advice(CardAdvice{.tier = Tier::Economy, .display_height = 1080}));
+  CHECK(model_advice(CardAdvice{.tier = Tier::Normal, .slow_networks = true}) ==
+        model_advice(CardAdvice{.tier = Tier::Economy}));
+}
+
 // L'infobulle de la résolution de travail conseillait 720p en Normal sur un écran 1080p, où l'Auto règle
 // 540p.
 TEST_CASE("l'infobulle conseille la résolution que l'Auto règle sur cet écran", "[auto_config][advice]") {

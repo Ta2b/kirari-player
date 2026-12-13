@@ -25,11 +25,21 @@ struct GpuFacts {
   bool tensor_cores = false;                  // NVIDIA avec matrices coopératives Vulkan : une RTX
   bool wmma = false;                          // AMD RDNA3 ou RDNA4 avec matrices coopératives Vulkan
   bool mesa_nvk = false;                      // A37-11 : carte NVIDIA sous NVK, sans le pilote de NVIDIA
+  bool xmx = false;  // Intel à unités XMX (Arc A et B, Lunar Lake) avec matrices coopératives Vulkan
 };
 
 // La carte AMD a-t-elle des unités matricielles (WMMA : RDNA3, RDNA4) ? Par le nom du pilote :
 // la puce chez RADV (« (RADV GFX1201) »), le produit ailleurs (« RX 9070 XT »).
 bool amd_matrix_cores(std::string_view gpu_name);
+// La carte Intel a-t-elle des unités XMX que le backend Vulkan emploie (Alchemist, Xe2) ? Par le nom : la
+// puce chez Mesa (« (DG2) », « (BMG …) », « (LNL) »), le produit ailleurs (« Arc A770 », « Arc B580 », « Arc
+// 140V »). Les iGPU Xe-LPG (Meteor Lake, Arrow Lake) n'en ont pas pour le backend (device/family.cpp).
+bool intel_matrix_cores(std::string_view gpu_name);
+// Des unités matricielles que les réseaux emploient : sans elles, SPAN et GMFSS ne tiennent pas la lecture
+// (auto_config.h : Machine::matrices).
+constexpr bool matrix_units(const GpuFacts& gpu) {
+  return gpu.tensor_cores || gpu.wmma || gpu.xmx;
+}
 
 core::SystemInfo system_of(const GpuFacts& gpu, core::Os os);
 // P3.6 : le pilote NVIDIA que demande le module CUDA livré (CUDA 13), et la version lue du pilote (majeure,

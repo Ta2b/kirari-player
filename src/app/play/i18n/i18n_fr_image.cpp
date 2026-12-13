@@ -9,6 +9,15 @@ namespace {
 
 constexpr std::array kImageTabs{
     Entry{" (recommended)", " (recommandé)"},
+    Entry{" (too slow here)", " (trop lent ici)"},
+    Entry{"AnimeJaNai is too slow for playback on this card, which has no matrix units; it remains "
+          "useful for export.",
+          "AnimeJaNai est trop lent pour la lecture sur cette carte, sans unités matricielles ; il reste "
+          "utile à l'export."},
+    Entry{"GMFSS is too slow for playback on this card, which has no matrix units; it remains useful "
+          "for export.",
+          "GMFSS est trop lent pour la lecture sur cette carte, sans unités matricielles ; il reste utile "
+          "à l'export."},
     Entry{"{} fps", "{} i/s"},
     Entry{"Motion is estimated on a 720p copy (Motion precision): slow pans can ripple. Choose Full if "
           "they do.",

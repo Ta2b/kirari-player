@@ -115,6 +115,7 @@ bool neutral_header(const char* label) {
 void chain_headers(ExportJob& job, const SettingsChoices& choices) {
   SettingsChoices chain_choices = choices;
   chain_choices.display_hz = 0.0;
+  chain_choices.slow_networks = false;  // l'export n'a pas à tenir la lecture
   if (neutral_header(i18n::tr("Upscaling"))) {
     ImGui::PushID("export-image");
     image_tab(job.chain, chain_choices);
