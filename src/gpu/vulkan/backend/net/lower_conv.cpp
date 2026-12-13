@@ -581,13 +581,16 @@ struct ConvModule {
   ConvWeights weights = ConvWeights::F32;
 };
 
-// Une variante à part du direct, ou `direct` (net_conv selon les tenseurs). Sous Target::f16_dot2, les tuiles
-// et le direct non quantifié lisant x en float16 prennent leur variante en produits float16 par paires
-// (KIRARI_CONV_DOT2), par l'extension de Valve ou en GLSL ordinaire (Target::f16_dot2_glsl).
+// Une variante à part du direct, ou `direct` (net_conv selon les tenseurs). Sous Target::f16_dot2, les
+// tuiles, Winograd en sommes float et le direct non quantifié lisant x en float16 prennent leur variante en
+// produits float16 par paires (KIRARI_CONV_DOT2), par l'extension de Valve ou en GLSL ordinaire
+// (Target::f16_dot2_glsl).
 ConvModule conv_module(const ConvTuning& t, const Target& target, std::string direct, bool half_pairs) {
   const std::string_view pairs = target.f16_dot2_glsl ? "dot2g" : "dot2";
-  const ConvWeights packed = t.packed ? ConvWeights::F16 : ConvWeights::F32;
-  if (t.winograd) return {t.packed ? "net_conv_wino_f16p" : "net_conv_wino_f16", packed};
+  if (t.winograd && t.packed) return {"net_conv_wino_f16p", ConvWeights::F16};
+  if (t.winograd && target.f16_dot2)
+    return {std::format("net_conv_wino_{}_f16", pairs), ConvWeights::F16Pairs};
+  if (t.winograd) return {"net_conv_wino_f16"};
   if (t.packed) return {"net_conv_f16p", ConvWeights::F16};
   if (t.tiled && target.f16_dot2) return {std::format("net_conv_tiled_{}_f16", pairs), ConvWeights::F16Pairs};
   if (t.tiled) return {"net_conv_tiled_f16"};
@@ -601,7 +604,9 @@ ConvModule conv_module(const ConvTuning& t, const Target& target, std::string di
 std::vector<std::byte> conv_blob(const lower::Tensor& w, ConvWeights order, bool winograd,
                                  std::uint32_t groups, std::uint32_t lanes) {
   const BlobType type = order == ConvWeights::F32 ? BlobType::F32 : BlobType::F16;
-  if (winograd) return winograd_weights(w, lanes, type);
+  if (winograd)
+    return order == ConvWeights::F16Pairs ? winograd_weights_pairs(w, lanes)
+                                          : winograd_weights(w, lanes, type);
   if (order == ConvWeights::F16Pairs) return conv_weights_pairs(w, groups, lanes);
   return conv_weights(w, groups, lanes, type);
 }

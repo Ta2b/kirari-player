@@ -55,6 +55,11 @@ std::vector<std::byte> matrix_weights_bytes(const lower::Dims& dims, const std::
 // lanes canaux de sortie complété de zéros (net_conv_wino.glsl). Groupe unique.
 std::vector<std::byte> winograd_weights(const lower::Tensor& w, std::uint32_t lanes, BlobType type);
 
+// Les mêmes U en float16, chaque paire de canaux d'entrée (ci pair, ci + 1) entrelacée comme
+// conv_weights_pairs : [bloc][paire][position][lanes][2], cin complété à un nombre pair par un canal nul
+// (net_conv_wino.glsl, KIRARI_CONV_DOT2).
+std::vector<std::byte> winograd_weights_pairs(const lower::Tensor& w, std::uint32_t lanes);
+
 // Un vecteur par canal de sortie en float (biais, pente PRelu), complété de zéros jusqu'à
 // count ; absent (nullptr) : des zéros.
 std::vector<std::byte> channel_floats(const lower::Tensor* values, std::uint32_t count);

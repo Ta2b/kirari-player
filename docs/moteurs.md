@@ -211,14 +211,18 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   l'autotuner et celle de bout en bout ; à juger par ABBA de SPAN Équilibre 720p sur une RX 6500 XT (DistilDRBA,
   en porte stricte, n'emploie jamais `direct_f16p`).
 - **Produits float16 par paires** (par défaut sous RADV ; `KIRARI_AB_VK_F16_DOT2`, 31 janvier 2027 : `0` les
-  éteint, `1` les force en GLSL sous le pilote AMD) : les Conv en tuiles et en direct (x en float16, non
-  quantifiées) à somme float (`net_conv_tiled_dot2_f16`, `net_conv_dot2_f16`, `OpFDot2MixAcc32VALVE` de
+  éteint, `1` les force en GLSL sous le pilote AMD) : les Conv en tuiles, en direct (x en float16, non
+  quantifiées) et par Winograd en sommes float (`net_conv_tiled_dot2_f16`, `net_conv_dot2_f16`,
+  `net_conv_wino_dot2_f16`, `net_dot2.glsl`, `OpFDot2MixAcc32VALVE` de
   `VK_VALVE_shader_mixed_float_dot_product` par `GL_EXT_spirv_intrinsics`). Poids en float16 rangés par paires de
   canaux au chargement, cin complété à un nombre pair (`conv_weights_pairs`) : réarrangés dans le noyau, des
   poids uniformes coûtaient autant d'instructions scalaires que de produits. RADV seul l'expose (Mesa 26.3.1 : RDNA 2 sauf Navi 10, RDNA 3 et 4).
   ACO (cale navi21) en fait des `v_dot2c_f32_f16`, sans débordement : la boucle de 8 canaux du direct Nhwc16
   passe de 281–292 instructions (256 `v_fma_mix_f32`) à 135–143 (128 produits), l'étape de 16 canaux des tuiles
-  de 980 à 501, le canal du direct Nchw (entrée de TemporalFix) de 76 à 39. Mesuré (ABBA, RX 6500, Mesa 26.2.8,
+  de 980 à 501, le canal du direct Nchw (entrée de TemporalFix) de 76 à 39, la paire de canaux de Winograd
+  (transformée de V en float16 empaqueté, comme `net_conv_wino_f16p`) de 228–246 à 105–109. Le direct en profondeur
+  reste en float : ses deux prises d'une paire tombent sur deux pixels, à réempaqueter avant chaque produit,
+  sans instruction gagnée. Mesuré (ABBA, RX 6500, Mesa 26.2.8,
   tuiles seules) : DistilDRBA 1080p −13 % seul, −22 % derrière TemporalFix, SPAN 1080p −28 %, ArtCNN C4F32
   −34 %, porte à 0,1 dB près (C4F32 75,4 → 74,7 dB). Le ×2 des boucles ne s'étend pas à l'image : les tuiles ne
   pesaient que la moitié de DistilDRBA, et chargements, barrières et autres passes restent. L'estimation
