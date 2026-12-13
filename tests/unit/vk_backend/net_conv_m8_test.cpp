@@ -383,7 +383,8 @@ TEST_CASE("Autotuner et artefacts : un appareil à tuiles 8 × 16 × 16 remesure
   m8.matrix_units = false;
   m8.matrix_m8 = true;
   CHECK(vk::net::candidate_set(m8) == vk::net::candidate_set(plain) + "m8");
-  CHECK(vk::net::candidate_set(plain) == vk::net::candidate_set(vk::net::Target{}));
+  // Sans matrices d'aucune sorte, « q12 » : les tuiles de 12 quads (add_tiled_candidates).
+  CHECK(vk::net::candidate_set(vk::net::Target{}) == vk::net::candidate_set(plain) + "q12");
   vk::DeviceProfile profile;
   profile.key = "8086:e20b:Intel open-source Mesa driver:Mesa 25.2:0";
   const vk::net::BuildRequest request{

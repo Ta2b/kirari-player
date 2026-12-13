@@ -39,7 +39,8 @@ namespace {
 // de 64 canaux (c64_wino), sondages chauffés ; 11 : le même Winograd à 16, 32 et 48 canaux (c16_wino…
 // c48_wino), que les mesures d'avant n'ont pas vu ; 12 : coopmat aux poids par tuiles de 16 × 16 et découpe
 // de K de coopmat sur les petites images ; 13 : Winograd à plusieurs tuiles par invocation (winograd_tiles).
-// Un appareil à tuiles 8 × 16 × 16 y ajoute « m8 » (candidate_set).
+// Un appareil à tuiles 8 × 16 × 16 y ajoute « m8 », un appareil sans matrices « q12 », ses tuiles de 12 quads
+// (add_tiled_candidates, net/lower_conv.cpp), que les mesures « c13 » n'ont pas vues (candidate_set).
 constexpr std::string_view kCandidateSet = "c13";
 
 // --- Signatures et comparaisons des sorties ---
@@ -267,7 +268,8 @@ std::vector<KernelChoice> gated(const TunerOptions& options, std::span<const Ker
 }  // namespace
 
 std::string candidate_set(const Target& target) {
-  return std::format("{}{}", kCandidateSet, target.matrix_m8 ? "m8" : "");
+  const bool matrices = target.matrix_units || target.matrix_m8;
+  return std::format("{}{}{}", kCandidateSet, target.matrix_m8 ? "m8" : "", matrices ? "" : "q12");
 }
 
 std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph, std::size_t node,
@@ -504,7 +506,10 @@ std::expected<bool, Refusal> Autotuner::agrees_with_direct(const lower::Graph& g
                                                            std::span<const KernelChoice> candidates) {
   if (choice.variant == "direct") return true;
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
-  if (direct == candidates.end()) return false;
+  // Rien à quoi comparer (la Conv en profondeur n'a que ses réglages) : comme le choix déduit, la porte de
+  // bout en bout juge. Refusés, les rangs de la table cédaient au premier réglage, 1,4 à 1,6 fois plus lent
+  // sur les Conv en profondeur de TemporalFix (autotune de la RX 6500).
+  if (direct == candidates.end()) return true;
   const TunerOptions once{.warmup = 0, .passes = 1, .repeats = 1};
   auto reference = measure_with(pipelines_, graph, node, *direct, once);
   if (!reference) return std::unexpected(reference.error());

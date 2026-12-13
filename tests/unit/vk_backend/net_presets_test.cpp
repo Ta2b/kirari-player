@@ -26,6 +26,7 @@
 #include "lower/passes.h"
 #include "lower/shape.h"
 #include "net_rig.h"
+#include "test_models.h"
 
 using namespace kirari;
 using namespace kirari::gpu;
@@ -227,6 +228,42 @@ TEST_CASE("Autotuner : ordre de recherche sans mesure", "[vk_backend][autotune]"
     CHECK(tuner.from_table() == 1);
     CHECK(tuner.from_neighbour() == 0);
   }
+}
+
+// Une Conv en profondeur n'a que ses réglages, sans noyau direct à qui comparer : le rang de la table se
+// prend tel quel, comme le choix déduit, au lieu d'être refusé (sortie « discordante ») au profit du premier
+// réglage.
+TEST_CASE("Autotuner : table d'une Conv en profondeur, sans noyau direct", "[vk_backend][autotune]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  kirari::lower::test::ModelBuilder m;
+  m.input("x", {2, 8, 9, 13}, kirari::lower::onnx::kFloat16);
+  add_weight(m, "w1", {16, 8, 1, 1}, true, 91, 0.2F);
+  add_weight(m, "w2", {16, 1, 3, 3}, true, 93, 0.3F);
+  m.node("Conv", {"x", "w1"}, {"c1"});
+  m.node("Conv", {"c1", "w2"}, {"y"},
+         {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1}), kirari::lower::test::attr_int("group", 16)});
+  m.output("y", kirari::lower::onnx::kFloat16);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  const DeviceProfile profile = profile_device(*rig.context);
+  std::size_t node = graph.nodes.size();
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+    const auto c = require_value(net::candidates(graph, k, profile.target));
+    if (c.front().variant == "depthwise") node = k;
+  }
+  REQUIRE(node < graph.nodes.size());
+  const auto options = require_value(net::candidates(graph, node, profile.target));
+  REQUIRE(options.size() >= 2);
+  REQUIRE(std::ranges::none_of(options, [](const net::KernelChoice& c) { return c.variant == "direct"; }));
+  const OneLayerTable own(profile.family, net::layer_signature(graph, node),
+                          {options.back(), options.front()}, net::candidate_set(profile.target));
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                       net::TunerOptions{.mode = net::TuneMode::Tables}, std::span(&own.table, 1));
+  CHECK(require_value(tuner.choose(graph, node, options, "test")) == options.back());
+  CHECK(tuner.from_table() == 1);
+  CHECK(tuner.rejected() == 0);
 }
 
 TEST_CASE("Autotuner : table périmée ignorée, repli sur la voisine", "[vk_backend][autotune]") {

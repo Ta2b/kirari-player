@@ -116,7 +116,14 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_c32_wino_f32|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=32,KIRARI_WINO_F32"
     "net_conv_c48_wino_f32|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=48,KIRARI_WINO_F32"
     "net_conv_c64_wino_f32|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=64,KIRARI_WINO_F32"
-    "net_conv_c96_wino_f32|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=96,KIRARI_WINO_F32")
+    "net_conv_c96_wino_f32|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=96,KIRARI_WINO_F32"
+    # Target::f16_dot2 : les tuiles en produits float16 par paires (VK_VALVE_shader_mixed_float_dot_product),
+    # hors de spirv-opt et spirv-val (KIRARI_SPIRV_UNCHECKED, cmake/KirariSpirv.cmake).
+    "net_conv_tiled_dot2_f16|${shaders}/net_conv_tiled_f16.comp|KIRARI_CONV_DOT2"
+    "net_conv_dot2_f16|${shaders}/net_conv.comp|KIRARI_NET_F16,KIRARI_CONV_DOT2"
+    # Les mêmes en GLSL ordinaire, pour les pilotes AMD autres que RADV (Target::f16_dot2_glsl).
+    "net_conv_tiled_dot2g_f16|${shaders}/net_conv_tiled_f16.comp|KIRARI_CONV_DOT2,KIRARI_DOT2_GLSL"
+    "net_conv_dot2g_f16|${shaders}/net_conv.comp|KIRARI_NET_F16,KIRARI_CONV_DOT2,KIRARI_DOT2_GLSL")
 
 # La bibliothèque chargée à l'exécution lie ces bibliothèques statiques : code indépendant de
 # la position.

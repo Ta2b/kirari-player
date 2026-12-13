@@ -128,7 +128,11 @@ void main() {
     if (STEP == 4u) {
       [[unroll]] for (uint r = 0u; r < 4u; ++r) {
         [[unroll]] for (uint c = 0u; c < COLS; ++c)
-          e8[r * COLS + c] = row_in[r] && col_in[c] ? src_q.v[(row_at[r] + col_at[c] + cb) / 4u] : uvec4(0u);
+        {
+          // Lecture non gardée (row_at, col_at à 0 hors de l'image), écartée ensuite : comme net_conv.glsl.
+          const uvec4 x = src_q.v[(row_at[r] + col_at[c] + cb) / 4u];
+          e8[r * COLS + c] = row_in[r] && col_in[c] ? x : uvec4(0u);
+        }
       }
     }
     [[unroll]] for (uint h = 0u; h < STEP; ++h) {
@@ -143,14 +147,13 @@ void main() {
           WINO_D v = WINO_D(0.0);
           if (STEP == 4u) {
             v = WINO_UNPACK(e8[r * COLS + c][h]);
+          } else if (!single) {
+            const WINO_D x = WINO_UNPACK(src_u.v[row_at[r] + col_at[c] + cp]);
+            v = row_in[r] && col_in[c] ? x : WINO_D(0.0);
           } else if (row_in[r] && col_in[c]) {
-            if (single) {
-              const uint iy = oy0 + r - PT;
-              const uint ix = ox0 + c - PL;
-              v.x = WINO_SCALAR(KIRARI_LOAD(src, TX, t_index(xd, n, ci, iy, ix)));
-            } else {
-              v = WINO_UNPACK(src_u.v[row_at[r] + col_at[c] + cp]);
-            }
+            const uint iy = oy0 + r - PT;
+            const uint ix = ox0 + c - PL;
+            v.x = WINO_SCALAR(KIRARI_LOAD(src, TX, t_index(xd, n, ci, iy, ix)));
           }
           e[r * COLS + c] = v;
         }

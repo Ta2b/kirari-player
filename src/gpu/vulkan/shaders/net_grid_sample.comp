@@ -34,9 +34,13 @@ float pixel(float g, uint size) {
   return clamp(p, -2.0, s + 1.0);
 }
 
+// Hors de l'image, le bord lu puis écarté : sans garde, ni région d'exécution ni attente par lecture (ACO).
 float at(uvec4 o, int yy, int xx) {
-  if (yy < 0 || yy >= int(pc.x.h) || xx < 0 || xx >= int(pc.x.w)) return 0.0;
-  return KIRARI_LOAD(src, TX, t_index(pc.x, o.x, o.y, uint(yy), uint(xx)));
+  const bool inside = yy >= 0 && yy < int(pc.x.h) && xx >= 0 && xx < int(pc.x.w);
+  const uint y = uint(clamp(yy, 0, int(pc.x.h) - 1));
+  const uint x = uint(clamp(xx, 0, int(pc.x.w) - 1));
+  const float v = KIRARI_LOAD(src, TX, t_index(pc.x, o.x, o.y, y, x));
+  return inside ? v : 0.0;
 }
 
 void main() {

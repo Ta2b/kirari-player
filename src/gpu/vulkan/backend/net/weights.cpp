@@ -62,6 +62,34 @@ std::vector<std::byte> conv_weights(const lower::Tensor& w, std::uint32_t groups
   return out.take();
 }
 
+std::vector<std::byte> conv_weights_pairs(const lower::Tensor& w, std::uint32_t groups, std::uint32_t lanes) {
+  const lower::Dims& d = w.dims;  // [cout][cing][kh][kw]
+  const std::int64_t cout_g = d[0] / groups;
+  const std::int64_t blocks = (cout_g + lanes - 1) / lanes;
+  const std::int64_t cing = d[1];
+  const std::int64_t pairs = (cing + 1) / 2;
+  Packer out(static_cast<std::size_t>(groups * blocks * d[2] * d[3] * pairs * 2 * lanes), BlobType::F16);
+  std::size_t pos = 0;
+  for (std::int64_t g = 0; g < groups; ++g) {
+    for (std::int64_t b = 0; b < blocks; ++b) {
+      for (std::int64_t ky = 0; ky < d[2]; ++ky) {
+        for (std::int64_t kx = 0; kx < d[3]; ++kx) {
+          for (std::int64_t ci = 0; ci < 2 * pairs; ci += 2) {
+            for (std::int64_t l = 0; l < lanes; ++l) {
+              const std::int64_t o = (b * lanes) + l;
+              for (std::int64_t c = 0; c < 2; ++c, ++pos) {
+                if (o < cout_g && ci + c < cing)
+                  out.put(pos, w.value.f[at(d, (g * cout_g) + o, ci + c, ky, kx)]);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return out.take();
+}
+
 std::vector<std::byte> conv_transpose_weights(const lower::Tensor& w, std::uint32_t groups,
                                               std::uint32_t lanes) {
   const lower::Dims& d = w.dims;  // [cin][cout_g][kh][kw]

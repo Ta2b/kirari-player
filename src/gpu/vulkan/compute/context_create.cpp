@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -232,6 +233,16 @@ Done VkContext::create_instance(const CreateOptions& options) {
 
 // --- Appareil logique ---
 
+namespace {
+
+// Produits float16 par paires à somme float (Target::f16_dot2), activés là où le pilote les propose.
+bool mixed_dot_offered(const Features& available, std::span<const VkExtensionProperties> present) {
+  return available.mixed_float_dot &&
+         has_extension(present, VK_VALVE_SHADER_MIXED_FLOAT_DOT_PRODUCT_EXTENSION_NAME);
+}
+
+}  // namespace
+
 Done VkContext::create_device(const CreateOptions& options) {
   auto family = compute_family(instance_fn_, physical_device_);
   if (!family) return std::unexpected(family.error());
@@ -275,6 +286,8 @@ Done VkContext::create_device(const CreateOptions& options) {
   const bool pipeline_stats = std::getenv("KIRARI_AB_VK_PIPELINE_STATS") != nullptr &&  // env: banc
                               has_extension(present, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
   if (pipeline_stats) add_extension(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
+  const bool mixed_dot = mixed_dot_offered(available, present);
+  if (mixed_dot) add_extension(VK_VALVE_SHADER_MIXED_FLOAT_DOT_PRODUCT_EXTENSION_NAME);
   VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR stats_features{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR,
       .pNext = nullptr,
@@ -283,9 +296,14 @@ Done VkContext::create_device(const CreateOptions& options) {
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR,
       .pNext = pipeline_stats ? &stats_features : nullptr,
       .cooperativeMatrix = VK_TRUE};
-  void* const extension_chain = matrix           ? static_cast<void*>(&matrix_features)
-                                : pipeline_stats ? static_cast<void*>(&stats_features)
-                                                 : nullptr;
+  void* const tail_chain = matrix           ? static_cast<void*>(&matrix_features)
+                           : pipeline_stats ? static_cast<void*>(&stats_features)
+                                            : nullptr;
+  VkPhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE dot_features{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MIXED_FLOAT_DOT_PRODUCT_FEATURES_VALVE,
+      .pNext = tail_chain,
+      .shaderMixedFloatDotProductFloat16AccFloat32 = VK_TRUE};
+  void* const extension_chain = mixed_dot ? static_cast<void*>(&dot_features) : tail_chain;
   VkPhysicalDeviceVulkan13Features v13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
                                        .pNext = extension_chain,
                                        .subgroupSizeControl = flag(available.subgroup_size_control),

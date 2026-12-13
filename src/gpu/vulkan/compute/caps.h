@@ -30,6 +30,9 @@ struct Features {
   bool vulkan_memory_model_device_scope = false;
   bool cooperative_matrix = false;   // VK_KHR_cooperative_matrix (unités matricielles)
   bool integer_dot_product = false;  // Vulkan 1.3 : produits scalaires entiers (net_conv_dot4_int8)
+  // VK_VALVE_shader_mixed_float_dot_product : deux produits float16 ajoutés à une somme float en une
+  // instruction (v_dot2_f32_f16 de RDNA 2 et suivantes), net_conv_tiled_dot2_f16.
+  bool mixed_float_dot = false;
 };
 
 // Adresse PCI d'un appareil (VK_EXT_pci_bus_info).

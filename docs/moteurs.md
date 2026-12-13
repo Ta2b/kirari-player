@@ -112,7 +112,10 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   → 77,5 et 77,1 ms, fenêtre TemporalFix 25,35 → 22,8, RIFE 11,7 et 11,8 → 10,6 et 10,5. Parité de chaque
   réglage contre l'interpréteur (`net_conv_tiled_test.cpp`), porte de bout en bout aux mêmes dB. Non mesuré sur
   RDNA 2 ni Intel. Les tables pré-réglées et les caches de l'autotuner, relevés sans elle, ne la proposent pas :
-  version des candidats inchangée (c13).
+  version des candidats inchangée (c13). Sans matrices, l'autotuner essaie aussi des blocs de 12 quads là où
+  ils couvrent la sortie sans perte et 16 non (48 et 96 canaux : 96 calculés au lieu de 128 dans les blocs 2 de
+  DistilDRBA, 0,245 ms par couche sur la RX 6500 en rc.45) ; version « c13q12 » des appareils sans matrices,
+  table RDNA 2 à relever de nouveau.
 - **Table d'abord à précision réduite** (13 décembre 2026) : en sommes float seulement (porte stricte,
   vérification décochée), sur une petite grille (jusqu'à 256 × 256 pixels de sortie), une couche dont la table
   pré-réglée met en tête une variante à précision réduite prend le choix déduit, pas le rang float suivant,
@@ -221,6 +224,27 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   canaux passe sur RDNA 2 de 896 instructions à 704, 608 et 560 (ACO, navi24). Précision jugée par la porte de
   l'autotuner et celle de bout en bout ; à juger par ABBA de SPAN Équilibre 720p sur une RX 6500 XT (DistilDRBA,
   en porte stricte, n'emploie jamais `direct_f16p`).
+- **Produits float16 par paires** (par défaut sous RADV ; `KIRARI_AB_VK_F16_DOT2`, 31 janvier 2027 : `0` les
+  éteint, `1` les force en GLSL sous le pilote AMD) : les Conv en tuiles et en direct (x en float16, non
+  quantifiées) à somme float (`net_conv_tiled_dot2_f16`, `net_conv_dot2_f16`, `OpFDot2MixAcc32VALVE` de
+  `VK_VALVE_shader_mixed_float_dot_product` par `GL_EXT_spirv_intrinsics`). Poids en float16 rangés par paires de
+  canaux au chargement, cin complété à un nombre pair (`conv_weights_pairs`) : réarrangés dans le noyau, des
+  poids uniformes coûtaient autant d'instructions scalaires que de produits. RADV seul l'expose (Mesa 26.3.1 : RDNA 2 sauf Navi 10, RDNA 3 et 4).
+  ACO (cale navi21) en fait des `v_dot2c_f32_f16`, sans débordement : la boucle de 8 canaux du direct Nhwc16
+  passe de 281–292 instructions (256 `v_fma_mix_f32`) à 135–143 (128 produits), l'étape de 16 canaux des tuiles
+  de 980 à 501, le canal du direct Nchw (entrée de TemporalFix) de 76 à 39. Mesuré (ABBA, RX 6500, Mesa 26.2.8,
+  tuiles seules) : DistilDRBA 1080p −13 % seul, −22 % derrière TemporalFix, SPAN 1080p −28 %, ArtCNN C4F32
+  −34 %, porte à 0,1 dB près (C4F32 75,4 → 74,7 dB). Le ×2 des boucles ne s'étend pas à l'image : les tuiles ne
+  pesaient que la moitié de DistilDRBA, et chargements, barrières et autres passes restent. L'estimation
+  statique d'ACO (« Inverse Throughput ») suppose huit tours par boucle : elle compte la queue scalaire comme le
+  corps et se trompe dès que les canaux par tour changent ; comparer les boucles. Winograd reste en sommes float :
+  en paires, ses transformées arrondies au float16 faisaient refuser trois réseaux par la porte (rc.44,
+  `docs/decisions.md`). Hors de spirv-opt et
+  spirv-val (`KIRARI_SPIRV_UNCHECKED`) ; parité sous lavapipe par la variante GLSL (`…_dot2g_f16`,
+  `fma(float(a.x), float(b.x), fma(float(a.y), float(b.y), s))`), même rangement. Sous un pilote AMD autre que
+  RADV (Adrenalin n'expose pas l'extension), `1` prend cette variante : amdllpc (RGA 2.15, gfx1102 et gfx1152)
+  la fond en `v_dot2acc_f32_f16`, ACO non ; amdllpc refuse RDNA 1 et 2. À mesurer sous Windows sur une Radeon
+  860M avec `--vk-no-matrix`.
 - **`KIRARI_AB_VK_PIPELINE_STATS=1`** (outil de diagnostic, 12 décembre 2026) : chaque pipeline Vulkan écrit au
   journal les statistiques de son compilateur (`VK_KHR_pipeline_executable_properties` : registres, mémoire
   locale, partagée), avec ses constantes de spécialisation. Il a montré que le direct à deux pixels rangeait ses

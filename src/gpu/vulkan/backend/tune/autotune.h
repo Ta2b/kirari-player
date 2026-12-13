@@ -243,7 +243,7 @@ class Autotuner {
   // Les options d'une reprise de la mesure si ses estampilles ne valent rien, sinon rien (C45-06).
   std::optional<TunerOptions> stamp_retry(std::span<const std::uint64_t> ticks, const TunerOptions& options);
   // La sortie de choice concorde-t-elle avec celle d'un noyau direct des candidats ? Vrai pour un
-  // noyau direct, faux sans noyau direct parmi eux.
+  // noyau direct, et sans noyau direct parmi eux (rien à comparer : la porte de bout en bout juge).
   std::expected<bool, Refusal> agrees_with_direct(const lower::Graph& graph, std::size_t node,
                                                   const KernelChoice& choice,
                                                   std::span<const KernelChoice> candidates);

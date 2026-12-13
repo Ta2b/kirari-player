@@ -323,6 +323,20 @@ void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, co
       out.push_back({.variant = std::string(kTiled), .tuning = {quads, wg, per, 0, split, 2}});
     }
   }
+  // Sans matrices, des blocs de 12 quads (48 canaux) là où ils couvrent les canaux de sortie sans perte et où
+  // ceux de 16 en perdraient : 96 canaux en deux blocs de 48 au lieu de 128 calculés (blocs 2 de DistilDRBA,
+  // TemporalFix). Code machine navi21 (ACO, Mesa 26.3.1), produits par paires : 0,76 produit par instruction
+  // vectorielle de la boucle à 12 quads, 72 VGPR et 14 vagues, contre 0,82, 96 et 10 à 16 quads. Avec
+  // matrices, les tuiles coopératives prennent ces couches : la liste n'y change pas (candidate_set).
+  const std::int64_t cout = y.size() == 4 ? result_dims(node, y)[1] : 0;
+  if (target.matrix_units || target.matrix_m8 || cout % 48 != 0 || cout % 64 == 0) return;
+  for (const auto& [quads, wg, per] : {std::array{12U, 64U, 3U}, std::array{12U, 96U, 4U}}) {
+    if (wg > target.max_workgroup_invocations) continue;
+    for (const std::uint32_t split : {1U, 2U, 4U, 8U}) {
+      if (split > 1 && pixels > kSplitMaxPixels) break;
+      out.push_back({.variant = std::string(kTiled), .tuning = {quads, wg, per, 0, split}});
+    }
+  }
 }
 
 // Les variantes que l'autotuner seul retient, derrière le noyau direct, qui reste le choix par défaut et sa
@@ -565,10 +579,45 @@ std::string_view conv_feature_problem(const lower::Graph& graph, const lower::No
   if (t.sg != 0 && (t.sg < target.subgroup_min || t.sg > target.subgroup_max || t.wg % t.sg != 0))
     return "taille de sous-groupe hors de l'appareil";
   if ((t.packed || t.winograd) && quantized(n)) return "FP8 ou INT8 : noyau direct en float seulement";
+  if (t.tiled && target.f16_dot2 && quantized(n))
+    return "produits float16 par paires : Conv en float seulement";
   if (t.packed && !(target.f16_math && target.f16_storage)) return "fp16 de calcul absent";
   if (t.winograd && (t.pix != 1 || !winograd_eligible(graph, n, target)))
     return "Winograd : Conv 3 × 3 de pas 1 en float16 seulement";
   return {};
+}
+
+// Le module d'un réglage, et le rangement de ses poids : en float, en float16 (fp16 empaqueté), en float16
+// par paires de canaux (produits par paires).
+enum class ConvWeights : std::uint8_t { F32, F16, F16Pairs };
+struct ConvModule {
+  std::string name;
+  ConvWeights weights = ConvWeights::F32;
+};
+
+// Une variante à part du direct, ou `direct` (net_conv selon les tenseurs). Sous Target::f16_dot2, les tuiles
+// et le direct non quantifié lisant x en float16 prennent leur variante en produits float16 par paires
+// (KIRARI_CONV_DOT2), par l'extension de Valve ou en GLSL ordinaire (Target::f16_dot2_glsl).
+ConvModule conv_module(const ConvTuning& t, const Target& target, std::string direct, bool half_pairs) {
+  const std::string_view pairs = target.f16_dot2_glsl ? "dot2g" : "dot2";
+  const ConvWeights packed = t.packed ? ConvWeights::F16 : ConvWeights::F32;
+  if (t.winograd) return {t.packed ? "net_conv_wino_f16p" : "net_conv_wino_f16", packed};
+  if (t.packed) return {"net_conv_f16p", ConvWeights::F16};
+  if (t.tiled && target.f16_dot2) return {std::format("net_conv_tiled_{}_f16", pairs), ConvWeights::F16Pairs};
+  if (t.tiled) return {"net_conv_tiled_f16"};
+  if (t.depthwise) return {"net_conv_dw_f16"};
+  if (target.f16_dot2 && half_pairs && direct == "net_conv_f16")
+    return {std::format("net_conv_{}_f16", pairs), ConvWeights::F16Pairs};
+  return {std::move(direct)};
+}
+
+// Les poids d'une Conv rangés pour son module.
+std::vector<std::byte> conv_blob(const lower::Tensor& w, ConvWeights order, bool winograd,
+                                 std::uint32_t groups, std::uint32_t lanes) {
+  const BlobType type = order == ConvWeights::F32 ? BlobType::F32 : BlobType::F16;
+  if (winograd) return winograd_weights(w, lanes, type);
+  if (order == ConvWeights::F16Pairs) return conv_weights_pairs(w, groups, lanes);
+  return conv_weights(w, groups, lanes, type);
 }
 
 }  // namespace
@@ -624,12 +673,11 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
     if (s == nullptr) return refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
     slope = {.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, yc.c))};
   }
-  auto name = shader("net_conv", tensors);
-  if (!name) return std::unexpected(name.error());
-  if (packed) *name = "net_conv_f16p";
-  if (winograd) *name = packed ? "net_conv_wino_f16p" : "net_conv_wino_f16";
-  if (tiled) *name = "net_conv_tiled_f16";
-  if (depthwise) *name = "net_conv_dw_f16";
+  auto direct = shader("net_conv", tensors);
+  if (!direct) return std::unexpected(direct.error());
+  // Paires lues telles que x les range : x en float16 (type 1), jamais une Conv quantifiée (IN_Q).
+  const ConvModule module = conv_module(*tuning, target_, std::move(*direct), !quantized(n) && x->type == 1);
+  const std::string& name = module.name;
   const std::uint32_t z = depthwise ? x->desc.n : x->desc.n * groups * blocks * split;
   if (yc.h > kMaxGroups || z > kMaxGroups)
     return refuse_node(RefusalCode::ShapeInvalid, n, "trop de groupes");
@@ -641,18 +689,16 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   for (const std::uint32_t c : space_constants(attrs->epilogue)) constants.push_back(c);
   constants.push_back(std::bit_cast<std::uint32_t>(attrs->in_quant));
   constants.push_back(std::bit_cast<std::uint32_t>(attrs->out_quant));
-  const Binding w{
-      .kind = BindingKind::Blob,
-      .index = add_blob(
-          winograd ? winograd_weights(*weights, 4 * quads, packed ? BlobType::F16 : BlobType::F32)
-                   : conv_weights(*weights, groups, 4 * quads, packed ? BlobType::F16 : BlobType::F32))};
+  // Poids en float16 : fp16 empaqueté et produits par paires (arrondis, exacts pour un modèle float16).
+  const Binding w{.kind = BindingKind::Blob,
+                  .index = add_blob(conv_blob(*weights, module.weights, winograd, groups, 4 * quads))};
   const Binding b{.kind = BindingKind::Blob,
                   .index = add_blob(channel_floats(constant_input(graph_, n, lower::kConvB), yc.c))};
   // Winograd : une tuile de 2 × 2 pixels par invocation.
   const std::uint32_t across = winograd ? div_up(yc.w, 2) : div_up(yc.w, pix);
   if (winograd) {
     // Les tuiles de toutes les lignes à la suite sur x (net_conv_wino.glsl).
-    emit(index, *name, std::move(constants), {x->binding, w, b, slope, residual, y->binding}, {},
+    emit(index, name, std::move(constants), {x->binding, w, b, slope, residual, y->binding}, {},
          {div_up(across * div_up(yc.h, 2), wg), 1, z});
     program_.dispatches.back().subgroup = sg;
     return {};
@@ -673,8 +719,7 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
                 : std::array<std::uint32_t, 3>{div_up(across, wg), yc.h, z};
   if (grid[0] > target_.max_workgroup_count_x)
     return refuse_node(RefusalCode::ShapeInvalid, n, "trop de groupes");
-  emit(index, *name, std::move(constants), {x->binding, w, b, slope, residual, y->binding, scratch}, {},
-       grid);
+  emit(index, name, std::move(constants), {x->binding, w, b, slope, residual, y->binding, scratch}, {}, grid);
   program_.dispatches.back().subgroup = sg;
   if (split == 1) return {};
   return reduce_split(index, tensors, std::move(reduce_constants),

@@ -189,6 +189,46 @@ TEST_CASE("Réseau : Conv en float16, variantes fp16, Winograd et matrices coop�
   }
 }
 
+// Produits float16 par paires (Target::f16_dot2) en GLSL ordinaire, partout où le fp16 existe : le direct et
+// les tuiles redonnent l'interpréteur, canaux impairs, découpe de K, queue scalaire (cin non multiple de 8),
+// x en Nchw et groupes (paires lues plan par plan) compris.
+TEST_CASE("Réseau : Conv en float16 en produits float16 par paires, toutes variantes",
+          "[vk_backend][net][conv]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  rig.target.f16_dot2 = true;
+  rig.target.f16_dot2_glsl = true;
+  std::size_t direct = 0;
+  for (const auto& [cin, mid] : {std::pair<std::int64_t, std::int64_t>{5, 16}, {12, 48}, {16, 20}, {7, 13}}) {
+    INFO("cin " << cin << ", mid " << mid);
+    const kirari::lower::Graph graph = build(chain_model(true, cin, mid));
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {"x", test_values(kirari::lower::DataType::F16, {1, cin, 13, 17}, 33)}};
+    const auto choices = require_value(vk::net::default_choices(graph, rig.target));
+    for (const vk::net::Dispatch& d : require_value(vk::net::lower(graph, choices, rig.target)).dispatches)
+      direct += d.shader == "net_conv_dot2g_f16" ? 1U : 0U;
+    check_all_variants(rig, graph, inputs, kFp16);
+  }
+  CHECK(direct > 0);
+  const std::vector<ConvCase> cases{
+      {.cin = 48, .cout = 16, .h = 6, .w = 10, .attrs = {attr_ints("pads", {1, 1, 1, 1})}},
+      {.n = 2,
+       .cin = 6,
+       .cout = 8,
+       .h = 12,
+       .w = 10,
+       .attrs = {attr_ints("strides", {2, 1}), attr_ints("dilations", {2, 2}),
+                 attr_ints("pads", {2, 1, 1, 0})},
+       .group = 2},
+      {.cin = 9, .cout = 12, .kernel = {1, 1}, .bias = false}};
+  for (const ConvCase& c : cases) {
+    INFO("cin " << c.cin << ", groupes " << c.group);
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {"x", test_values(kirari::lower::DataType::F16, {c.n, c.cin, c.h, c.w}, 92)}};
+    check_all_variants(rig, build(conv_model(c, true)), inputs, kFp16);
+  }
+}
+
 TEST_CASE("Réseau : ConvTranspose", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   struct Case {
@@ -475,10 +515,19 @@ TEST_CASE("Réseau : canaux découpés sur la grille de la variante coopmat", "[
 TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   // En float16, les phases en Nhwc16 lues par huit canaux (VEC) ; 24 canaux comme la dernière ConvTranspose
-  // des blocs de RIFE, 48 avec la mémoire partagée de 64 canaux.
+  // des blocs de RIFE, 48 avec la mémoire partagée de 64 canaux. Sortie de largeur multiple de 8 (STORE8) :
+  // une tuile entamée (4 pixels), deux pleines, une pleine et une entamée.
+  int store8 = 0;
   for (const bool half : {false, true}) {
-    for (const auto& [cout, width] :
-         {std::pair<std::int64_t, std::int64_t>{4, 6}, {16, 6}, {32, 6}, {32, 45}, {24, 37}, {48, 7}}) {
+    for (const auto& [cout, width] : {std::pair<std::int64_t, std::int64_t>{4, 6},
+                                      {16, 6},
+                                      {32, 6},
+                                      {32, 45},
+                                      {24, 37},
+                                      {48, 7},
+                                      {16, 4},
+                                      {24, 64},
+                                      {48, 36}}) {
       INFO("float16 " << half << ", cout " << cout << ", largeur " << width);
       ModelBuilder m;
       const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
@@ -487,7 +536,11 @@ TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_back
       add_weight(m, "b", {cout}, half, 62);
       m.node("ConvTranspose", {"x", "w", "b"}, {"t"},
              {attr_ints("strides", {2, 2}), attr_ints("pads", {1, 1, 1, 1})});
-      m.node("Relu", {"t"}, {"y"}).output("y");
+      // Largeur multiple de 4 : la sortie du réseau elle-même, en plans (comme celle de DistilDRBA).
+      if (width % 4 == 0)
+        m.output("t", type);
+      else
+        m.node("Relu", {"t"}, {"y"}).output("y");
       kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
       require_ok(kirari::lower::infer_shapes(graph));
       const auto stats = require_value(
@@ -504,9 +557,11 @@ TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_back
               return d.shader.starts_with("net_phase_space");
             }) == (cout < 16 ? 0 : 1));
       if (fused != program.dispatches.end()) {
-        REQUIRE(fused->constants.size() == 7);
+        REQUIRE(fused->constants.size() == 8);
         CHECK(fused->constants[5] == (cout <= 32 ? 32U : 64U));
         CHECK(fused->constants[6] == (half ? 1U : 0U));
+        if (!half || width % 4 != 0) CHECK(fused->constants[7] == 0U);
+        store8 += static_cast<int>(fused->constants[7]);
       }
       const std::vector<kirari::lower::NamedValue> inputs{
           {"x", test_values(half ? kirari::lower::DataType::F16 : kirari::lower::DataType::F32,
@@ -514,4 +569,5 @@ TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_back
       check_all_variants(rig, graph, inputs, half ? kFp16 : kFp32);
     }
   }
+  CHECK(store8 > 0);
 }
