@@ -60,10 +60,10 @@ struct OneLayerTable {
 };
 
 // Une Conv 3 × 3 de 8 à 16 canaux : plusieurs variantes, même sous lavapipe.
-kirari::lower::Graph conv_graph() {
+kirari::lower::Graph conv_graph(std::int64_t channels = 8, std::int64_t side = 16) {
   kirari::lower::test::ModelBuilder m;
-  m.input("x", {1, 8, 16, 16});
-  m.weight("w", {16, 8, 3, 3}, std::vector<float>(16 * 8 * 9, 0.02F));
+  m.input("x", {1, channels, side, side});
+  m.weight("w", {16, channels, 3, 3}, std::vector<float>(static_cast<std::size_t>(16 * channels * 9), 0.02F));
   m.node("Conv", {"x", "w"}, {"y"}, {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})}).output("y");
   kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
   require_ok(kirari::lower::infer_shapes(graph));
@@ -385,4 +385,24 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(rdna3, big, 540 * 960, 64, 64) == halo32);
   const std::array no_halo32{direct, halo16, halo_direct};
   CHECK(net::deduced_choice(rdna3, no_halo32, 540 * 960, 64, 64) == halo16);
+}
+
+TEST_CASE("Autotuner : noyaux non vérifiés, aucune somme float16", "[vk_backend][autotune]") {
+  NetRig rig = make_net_rig();
+  DeviceProfile profile = profile_device(*rig.context);
+  // Une carte à matrices hors RDNA 3 : sur une grande grille, le choix déduit prend les tuiles à halo en
+  // sommes float16 (tune/deduced.h). Case décochée, aucune porte ne les rendrait à leur tuile en float :
+  // elles ne sont plus candidates. Rien ne se compile ni ne se mesure ici.
+  profile.target.matrix_units = true;
+  profile.target.matrix_f16_sums_wide = false;
+  const kirari::lower::Graph graph = conv_graph(16, 272);
+  const std::vector<net::KernelChoice> options{
+      {.variant = "direct", .tuning = {4, 64}},
+      {.variant = "coopmat_acc16", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}},
+      {.variant = "coopmat", .tuning = {1, 4, 0, 1, 1, 0, 1, 1}}};
+  REQUIRE(net::deduced_choice(profile.target, options, 272 * 272, 16, 16) == options[1]);
+  const net::TunerOptions unchecked{.verify = false, .mode = net::TuneMode::Tables};
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, unchecked, {});
+  CHECK(require_value(tuner.choose(graph, 0, options, "test")) == options[2]);
+  CHECK(tuner.timings() == 0);
 }
