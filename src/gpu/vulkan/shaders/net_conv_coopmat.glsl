@@ -460,7 +460,13 @@ void main() {
     if (DIRECT_EPI == 1u && count == 16u) {
       [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
         uint j = j0 + jl;
-        coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> v = acc[t * NTW + jl];
+        // Par sélections, comme plus bas : acc[t * NTW + jl] indexé par t (boucle non déroulée) range tout
+        // acc en mémoire scratch dès plus de 8 tuiles, 16 384 octets par sous-groupe à TM = 4 et 64 canaux
+        // (ACO, RADV de RDNA 3, Mesa 25.2.8, appareil nul).
+        coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> v = acc[0];
+        [[unroll]] for (uint i = 1u; i < TM * NTW; ++i) {
+          if (i == t * NTW + jl) v = acc[i];
+        }
         if (RESIDUAL == 1u) {
           // v + r sans l'addition de matrices (que le spirv-opt de 2023 ne sait pas optimiser) :
           // la tuile du résiduel, en A, multipliée par l'identité.
