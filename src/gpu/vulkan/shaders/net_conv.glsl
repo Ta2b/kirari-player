@@ -99,10 +99,11 @@ vec4 finish4(vec4 a, uint n, uint c4, uint oy, uint ox) {
 // Variante par tuiles (KIRARI_CONV_TILED, sans groupes, entrée float16 en Nhwc16) : le groupe de travail
 // calcule TM pixels de sortie à la suite (toutes lignes confondues, pour les petites grilles) pour 4 × QUADS
 // canaux ; chaque invocation, TPG paquets de 4 pixels de PIX quads. K (taps × canaux) avance par paquets de KC
-// canaux d'un tap, rangés en mémoire partagée : x en [k][4 pixels], les poids en [k][quad] ; TPG + PIX lectures
-// de 16 octets pour 16 × TPG × PIX produits. Les tranches de K (SPLIT) se partagent les paquets.
-// Octets lus en mémoire partagée par produit : 2 à un paquet et un quad, 1,5 à un paquet et deux quads, 1 à
-// deux et deux ; elle en sert 128 par cycle et par SM (Ada) ou par CU (RDNA), pour 128 ou 64 produits.
+// canaux d'un tap, rangés en mémoire partagée : x en [k][4 pixels], les poids en [k][quad] ; TPG lectures de 8
+// octets et PIX de 16 pour 16 × TPG × PIX produits. Les tranches de K (SPLIT) se partagent les paquets.
+// La mémoire partagée sert 128 octets par cycle et par SM (Ada) ou par CU (RDNA), pour 128 ou 64 produits : à
+// un paquet et un quad, x en float, la boucle en lisait 2 par produit (64 ds_read_b64 pour 256 v_fmac_f32
+// sur RDNA 2) ; plus de paquets et de quads par invocation en lisent moins (net/lower_conv.cpp).
 layout(constant_id = 39) const uint TPG = 1;      // 38 : FLUSH du direct empaqueté, absent ici
 const uint KC = 16u;
 const uint QCOLS = QUADS / PIX;                   // invocations côte à côte sur les canaux

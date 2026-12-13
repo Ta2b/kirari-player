@@ -311,13 +311,16 @@ void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, co
       out.push_back({.variant = std::string(kTiled), .tuning = {quads, wg, per, 0, split}});
     }
   }
-  // Deux paquets de 4 pixels par invocation, à deux quads : 64 sommes, un octet lu en mémoire partagée par
-  // produit au lieu de 1,5 (net_conv.glsl), derrière les autres.
-  for (const auto& [quads, wg] : {std::array{8U, 64U}, std::array{8U, 128U}, std::array{16U, 128U}}) {
+  // Deux paquets de 4 pixels par invocation (net_conv.glsl, TPG), derrière les autres. Octets lus en mémoire
+  // partagée par produit (x en float16, poids en float) : 1,5 à un paquet et un quad, 1,25 à un paquet et
+  // deux quads, 1 à deux paquets et un quad (32 sommes aussi), 0,75 à deux et deux (64 sommes).
+  for (const auto& [quads, wg, per] :
+       {std::array{8U, 64U, 1U}, std::array{8U, 128U, 1U}, std::array{16U, 256U, 1U}, std::array{8U, 64U, 2U},
+        std::array{8U, 128U, 2U}, std::array{16U, 128U, 2U}}) {
     if (wg > target.max_workgroup_invocations) continue;
     for (const std::uint32_t split : {1U, 2U, 4U, 8U}) {
       if (split > 1 && pixels > kSplitMaxPixels) break;
-      out.push_back({.variant = std::string(kTiled), .tuning = {quads, wg, 2, 0, split, 2}});
+      out.push_back({.variant = std::string(kTiled), .tuning = {quads, wg, per, 0, split, 2}});
     }
   }
 }
