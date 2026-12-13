@@ -3,7 +3,8 @@
 // l'interpréteur, canaux qui ne remplissent pas un paquet, résiduel, pas de 2 et sortie de canaux non
 // multiples de 16 compris. Sa variante en produits float16 par paires (KIRARI_CONV_DOT2, Target::f16_dot2) de
 // même : écrite en GLSL ordinaire partout où le fp16 existe, par VK_VALVE_shader_mixed_float_dot_product là
-// où le pilote l'expose (RADV seul en Mesa 26.3.1).
+// où le pilote l'expose (RADV seul en Mesa 26.3.1). Sans matrices, des blocs de 12 quads pour 48 et 96
+// canaux.
 #include <algorithm>
 #include <cstdint>
 #include <span>
@@ -15,6 +16,7 @@
 
 #include "../lower/onnx_builder.h"
 #include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/tune/autotune.h"
 #include "kirari_vk_backend_spirv.h"
 #include "lower/graph.h"
 #include "lower/import.h"
@@ -51,6 +53,31 @@ kirari::lower::Graph tiled_graph() {
   require_ok(kirari::lower::infer_shapes(graph));
   (void)require_value(kirari::lower::optimize(graph));
   return graph;
+}
+
+// 1 × 1 de 24 à 40 (entrée en Nchw), 3 × 3 de 40 à 48, 3 × 3 de pas 2 de 48 à 96, 3 × 3 de 96 à 16 en sortie
+// : deux sorties que 12 quads couvrent sans perte et 16 non.
+kirari::lower::Graph quads12_graph() {
+  ModelBuilder m;
+  m.input("x", {1, 24, 9, 13}, kirari::lower::onnx::kFloat16);
+  add_weight(m, "w1", {40, 24, 1, 1}, true, 91, 0.2F);
+  add_weight(m, "w2", {48, 40, 3, 3}, true, 92, 0.1F);
+  add_weight(m, "b2", {48}, true, 93);
+  add_weight(m, "w3", {96, 48, 3, 3}, true, 94, 0.1F);
+  add_weight(m, "w4", {16, 96, 3, 3}, true, 95, 0.1F);
+  const auto same = attr_ints("pads", {1, 1, 1, 1});
+  m.node("Conv", {"x", "w1"}, {"c1"}).node("Relu", {"c1"}, {"r1"});
+  m.node("Conv", {"r1", "w2", "b2"}, {"c2"}, {same}).node("Relu", {"c2"}, {"r2"});
+  m.node("Conv", {"r2", "w3"}, {"c3"}, {same, attr_ints("strides", {2, 2})}).node("Relu", {"c3"}, {"r3"});
+  m.node("Conv", {"r3", "w4"}, {"y"}, {same}).output("y", kirari::lower::onnx::kFloat16);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  return graph;
+}
+
+bool quads12(const vk::net::KernelChoice& c) {
+  return c.variant == "tiled" && !c.tuning.empty() && c.tuning[0] == 12;
 }
 
 // Chaque réglage par tuiles de chaque nœud qui en a, comparé à l'interpréteur ; le nombre de nœuds et de
@@ -159,4 +186,59 @@ TEST_CASE("Conv par tuiles en produits float16 par paires : chaque réglage redo
   const auto [nodes, checked] = check_tiled(rig, tiled_graph());
   CHECK(nodes == 3);
   CHECK(checked >= 3 * 13);
+}
+
+TEST_CASE("Conv par tuiles : blocs de 12 quads sans matrices, pour 48 et 96 canaux seulement",
+          "[vk_backend][net][conv][tiled]") {
+  const kirari::lower::Graph graph = quads12_graph();
+  vk::net::Target target{
+      .f16_storage = true, .f16_math = true, .max_shared_memory = 65536, .max_workgroup_invocations = 1024};
+  std::vector<std::size_t> nodes;
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+    const auto candidates = require_value(vk::net::candidates(graph, k, target));
+    if (std::ranges::any_of(candidates, quads12)) nodes.push_back(k);
+  }
+  CHECK(nodes.size() == 2);  // 48 et 96 canaux ; ni la 1 × 1 (entrée en Nchw), ni la sortie de 16
+  CHECK(vk::net::candidate_set(target).ends_with("q12"));
+  // Avec matrices, la liste ne change pas : les tables relevées sous « c13 » restent les leurs.
+  target.matrix_units = true;
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k)
+    CHECK(std::ranges::none_of(require_value(vk::net::candidates(graph, k, target)), quads12));
+  CHECK_FALSE(vk::net::candidate_set(target).ends_with("q12"));
+  target.matrix_units = false;  // tuiles 8 × 16 × 16 : des matrices aussi
+  target.matrix_m8 = true;
+  for (std::size_t k = 0; k < graph.nodes.size(); ++k)
+    CHECK(std::ranges::none_of(require_value(vk::net::candidates(graph, k, target)), quads12));
+  CHECK_FALSE(vk::net::candidate_set(target).ends_with("q12"));
+}
+
+TEST_CASE(
+    "Conv par tuiles de 12 quads : chaque réglage redonne l'interpréteur, en sommes float et par paires",
+    "[vk_backend][net][conv][tiled]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  rig.target.matrix_units = false;
+  const kirari::lower::Graph graph = quads12_graph();
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F16, {1, 24, 9, 13}, 96)}};
+  for (const bool pairs : {false, true}) {
+    rig.target.f16_dot2 = pairs;
+    rig.target.f16_dot2_glsl = pairs;
+    const std::vector<vk::net::KernelChoice> defaults =
+        require_value(vk::net::default_choices(graph, rig.target));
+    std::size_t checked = 0;
+    for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+      for (const vk::net::KernelChoice& c : require_value(vk::net::candidates(graph, k, rig.target))) {
+        if (!quads12(c)) continue;
+        std::vector<vk::net::KernelChoice> choices = defaults;
+        choices[k] = c;
+        std::string tuning;
+        for (const std::uint32_t t : c.tuning) tuning += " " + std::to_string(t);
+        INFO("paires " << pairs << ", nœud " << k << " : tiled" << tuning);
+        check_graph(rig, graph, inputs, kFp16, choices);
+        ++checked;
+      }
+    }
+    CHECK(checked >= 2 * 2);  // deux réglages de 12 quads sur chacune des deux Conv, tranches de K en plus
+  }
 }

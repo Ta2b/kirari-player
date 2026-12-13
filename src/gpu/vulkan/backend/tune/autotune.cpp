@@ -39,7 +39,8 @@ namespace {
 // de 64 canaux (c64_wino), sondages chauffés ; 11 : le même Winograd à 16, 32 et 48 canaux (c16_wino…
 // c48_wino), que les mesures d'avant n'ont pas vu ; 12 : coopmat aux poids par tuiles de 16 × 16 et découpe
 // de K de coopmat sur les petites images ; 13 : Winograd à plusieurs tuiles par invocation (winograd_tiles).
-// Un appareil à tuiles 8 × 16 × 16 y ajoute « m8 » (candidate_set).
+// Un appareil à tuiles 8 × 16 × 16 y ajoute « m8 », un appareil sans matrices « q12 », ses tuiles de 12 quads
+// (add_tiled_candidates, net/lower_conv.cpp), que les mesures « c13 » n'ont pas vues (candidate_set).
 constexpr std::string_view kCandidateSet = "c13";
 
 // --- Signatures et comparaisons des sorties ---
@@ -267,7 +268,8 @@ std::vector<KernelChoice> gated(const TunerOptions& options, std::span<const Ker
 }  // namespace
 
 std::string candidate_set(const Target& target) {
-  return std::format("{}{}", kCandidateSet, target.matrix_m8 ? "m8" : "");
+  const bool matrices = target.matrix_units || target.matrix_m8;
+  return std::format("{}{}{}", kCandidateSet, target.matrix_m8 ? "m8" : "", matrices ? "" : "q12");
 }
 
 std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph, std::size_t node,

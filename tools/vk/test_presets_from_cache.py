@@ -91,6 +91,13 @@ class PresetsFromCache(unittest.TestCase):
         self.assertIn(f'.candidates = "{CSET}m8"', text)
         self.assertIn(f'.candidates = "{CSET}"', text)
 
+    def test_table_sans_matrices_a_part(self):
+        # Un appareil sans matrices relève « q12 » (tuiles de 12 quads) : sa table ne se mêle pas aux autres.
+        text, _ = self.run_script("\n".join([line("a", 0xE, "tiled/12,64,3,0,1/1.000", cset=CSET + "q12"),
+                                             line("a", 0xF, "direct/4,64/1.000")]))
+        self.assertIn(f'.candidates = "{CSET}q12"', text)
+        self.assertIn(f'.candidates = "{CSET}"', text)
+
 
 if __name__ == "__main__":
     unittest.main()
