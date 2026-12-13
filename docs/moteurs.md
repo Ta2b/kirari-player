@@ -209,6 +209,12 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   locale, partagée), avec ses constantes de spécialisation. Il a montré que le direct à deux pixels rangeait ses
   accumulateurs en mémoire locale sur NVIDIA (160 octets, trois fois plus lent) : le choix déduit ne le prend
   pas (dérouler les boucles de `net_conv.glsl` l'évitait mais ralentissait SPAN sans matrices de 2,5 %).
+- **Audit hors carte du code machine** (`[.isa_audit]`, `[.isa_audit_candidats]`, `tools/vk/isa_audit.py`,
+  13 décembre 2026) : les mêmes statistiques pour chaque pipeline de la lecture et chaque candidat des grandes
+  couches, compilés sans carte par ACO (cale amdgpu de Mesa : RDNA 2 à 4) et brw (cale Intel : Xe-LP, Arc A,
+  Xe2). Trouvé ainsi et corrigé : sommes float16 de coopmat déversées sur RDNA 3, tableau de sommes en scratch
+  dans l'épilogue en registres (RDNA 3 et 4), direct en sommes float à quatre pixels débordant sur Intel Gen12.
+  Des chiffres de compilation : ils écartent un débordement, ils ne classent pas deux choix.
 
 Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), CUDA entre parenthèses : SPAN b8f64 15,8 ms (natif 8,3 ms) ;
 RIFE 4.25 10,9 ms la paire (natif 3,8 ms) ; fenêtre TemporalFix pleine taille 15,8 ms, peut-être d'avant sa
