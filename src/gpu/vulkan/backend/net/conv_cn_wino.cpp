@@ -84,9 +84,11 @@ Tunings tunings(std::uint32_t channels) {
 }
 
 // En sommes float : deux tuiles de sortie par sous-groupe au plus ; dès 64 canaux, les plans de sommes de
-// deux paires de lignes dépassent 48 Kio (tuning_fits les écarte d'après la carte).
+// deux paires de lignes dépassent 48 Kio (tuning_fits les écarte d'après la carte). À 96 canaux, six parts
+// d'abord : DistilDRBA bloc 2, 96 → 96 en 68 × 120, 0,035 ms contre 0,042 à trois parts et 0,039 en
+// coopmat_tb (profil par dispatch, RTX 4070 Ti, 13 décembre 2026).
 Tunings float_tunings(std::uint32_t channels) {
-  static constexpr std::array<std::array<std::uint32_t, 2>, 2> k96{{{1, 3}, {1, 6}}};
+  static constexpr std::array<std::array<std::uint32_t, 2>, 2> k96{{{1, 6}, {1, 3}}};
   static constexpr std::array<std::array<std::uint32_t, 2>, 3> k64{{{2, 4}, {1, 4}, {1, 2}}};
   static constexpr std::array<std::array<std::uint32_t, 2>, 2> k48{{{2, 3}, {1, 3}}};
   switch (channels) {
