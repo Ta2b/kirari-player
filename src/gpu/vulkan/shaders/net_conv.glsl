@@ -24,6 +24,15 @@
 #ifdef KIRARI_CONV_TILED
 #extension GL_EXT_control_flow_attributes : require
 #endif
+#ifdef KIRARI_CONV_DOT2
+#extension GL_EXT_spirv_intrinsics : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+// OpFDot2MixAcc32VALVE (SPV_VALVE_mixed_float_dot_product, capacité DotProductFloat16AccFloat32VALVE) : deux
+// produits de float16, exacts en float, ajoutés à une somme float. Sans écriture GLSL : par GL_EXT_spirv_intrinsics.
+// RADV la traduit en v_dot2_f32_f16 (Mesa 26.3.1, vtn_alu.c puis aco_select_nir_alu.cpp).
+spirv_instruction(extensions = ["SPV_VALVE_mixed_float_dot_product"], capabilities = [6912], id = 6916)
+float fdot2_mix(f16vec2 a, f16vec2 b, float acc);
+#endif
 
 layout(local_size_x_id = 31) in;
 
@@ -52,6 +61,10 @@ layout(constant_id = 38) const uint FLUSH = 0;
 const uint VEC_FLUSH = FLUSH == 0u ? 1u : FLUSH / 8u;  // uvec4 lus entre deux vidages
 const uint SCALAR_FLUSH = FLUSH == 0u ? 16u : FLUSH;
 layout(std430, binding = 1) readonly buffer Weights { f16vec4 w[]; } weights;
+#elif defined(KIRARI_CONV_DOT2)
+// Poids en float16 (BlobType::F16), les 4 sorties d'un canal en deux mots : rangés par paires de canaux sans
+// conversion.
+layout(std430, binding = 1) readonly buffer Weights { uvec2 w[]; } weights;
 #else
 layout(std430, binding = 1) readonly buffer Weights { vec4 w[]; } weights;
 #endif
@@ -112,8 +125,17 @@ const uint PGROUPS = PROWS * TPG;                 // paquets de 4 pixels
 const uint TM = PGROUPS * 4u;
 // x en float16 tel qu'il est lu, les 4 pixels d'un canal en deux mots, converti au produit (exact) : la
 // moitié des octets d'un vec4. ACO en fait des v_fma_mix_f32, sans conversion à part (Mesa 26.3.1, navi21).
+#ifdef KIRARI_CONV_DOT2
+// Variante à produits par paires (KIRARI_CONV_DOT2, Target::f16_dot2) : x en paires de canaux d'un pixel, telles
+// que Nhwc16 les range, [k / 2][4 pixels] ; les poids en float16 par paires de canaux, [k / 2][quad]. Une paire
+// par instruction au lieu d'un produit : la moitié des instructions de calcul ; poids en float16, la moitié des
+// octets lus et rangés.
+shared uvec4 tile_a2[(KC / 2u) * PGROUPS];
+shared uvec4 tile_b2[(KC / 2u) * QUADS];
+#else
 shared uvec2 tile_a[KC * PGROUPS];
 shared vec4 tile_b[KC * QUADS];
+#endif
 
 void store_quad(vec4 a, uint n, uint split, uint c4, uint oy, uint ox) {
   const uint sb = SPACE > 1u ? SPACE : 1u;
@@ -173,6 +195,14 @@ void main() {
         const bool inside = m < pixels && c < CING && iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN);
         v[j] = inside ? src_v.v[(((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u] : uvec4(0u);
       }
+#ifdef KIRARI_CONV_DOT2
+      [[unroll]] for (uint k2 = 0u; k2 < 4u; ++k2) {
+        const uint cc = c + 2u * k2;
+        // Canal pair en moitié basse, impair en haute ; canaux de bourrage (au-delà de cin) : 0.
+        const uint keep = cc + 1u < CING ? 0xFFFFFFFFu : cc < CING ? 0xFFFFu : 0u;
+        tile_a2[(h * 4u + k2) * PGROUPS + g] = uvec4(v[0][k2], v[1][k2], v[2][k2], v[3][k2]) & keep;
+      }
+#else
       [[unroll]] for (uint k2 = 0u; k2 < 4u; ++k2) {
         const uint k = h * 8u + 2u * k2;
         // Moitié basse : canal pair, haute : impair ; canaux de bourrage (au-delà de cin) : 0.
@@ -182,13 +212,44 @@ void main() {
         tile_a[k * PGROUPS + g] = c + 2u * k2 < CING ? lo : uvec2(0u);
         tile_a[(k + 1u) * PGROUPS + g] = c + 2u * k2 + 1u < CING ? hi : uvec2(0u);
       }
+#endif
     }
     const uint row = ((block * KH + ky) * KW + kx) * CING * QUADS;
+#ifdef KIRARI_CONV_DOT2
+    // Sortie j : le canal pair en moitié basse, l'impair en haute.
+    for (uint i = t; i < (KC / 2u) * QUADS; i += gl_WorkGroupSize.x) {
+      const uint ci = c0 + 2u * (i / QUADS);
+      const uint q = i % QUADS;
+      const uvec2 w0 = ci < CING ? weights.w[row + ci * QUADS + q] : uvec2(0u);
+      const uvec2 w1 = ci + 1u < CING ? weights.w[row + (ci + 1u) * QUADS + q] : uvec2(0u);
+      tile_b2[i] = uvec4((w0.x & 0xFFFFu) | (w1.x << 16u), (w0.x >> 16u) | (w1.x & 0xFFFF0000u),
+                         (w0.y & 0xFFFFu) | (w1.y << 16u), (w0.y >> 16u) | (w1.y & 0xFFFF0000u));
+    }
+#else
     for (uint i = t; i < KC * QUADS; i += gl_WorkGroupSize.x) {
       const uint ci = c0 + i / QUADS;
       tile_b[i] = ci < CING ? vec4(weights.w[row + ci * QUADS + i % QUADS]) : vec4(0.0);
     }
+#endif
     barrier();
+#ifdef KIRARI_CONV_DOT2
+    [[unroll]] for (uint k2 = 0u; k2 < KC / 2u; ++k2) {
+      [[unroll]] for (uint g = 0u; g < TPG; ++g) {
+        const uvec4 a = tile_a2[k2 * PGROUPS + tp + g * PROWS];
+        [[unroll]] for (uint r = 0u; r < PIX; ++r) {
+          const uvec4 w = tile_b2[k2 * QUADS + tq + r * QCOLS];
+          const uint o = (g * PIX + r) * 4u;
+          [[unroll]] for (uint p = 0u; p < 4u; ++p) {
+            const f16vec2 x = unpackFloat2x16(a[p]);
+            acc[o + p] = vec4(fdot2_mix(x, unpackFloat2x16(w.x), acc[o + p].x),
+                              fdot2_mix(x, unpackFloat2x16(w.y), acc[o + p].y),
+                              fdot2_mix(x, unpackFloat2x16(w.z), acc[o + p].z),
+                              fdot2_mix(x, unpackFloat2x16(w.w), acc[o + p].w));
+          }
+        }
+      }
+    }
+#else
     [[unroll]] for (uint k = 0u; k < KC; ++k) {
       [[unroll]] for (uint g = 0u; g < TPG; ++g) {
         const uvec2 ah = tile_a[k * PGROUPS + tp + g * PROWS];
@@ -203,6 +264,7 @@ void main() {
         }
       }
     }
+#endif
     barrier();
   }
   [[unroll]] for (uint g = 0u; g < TPG; ++g) {

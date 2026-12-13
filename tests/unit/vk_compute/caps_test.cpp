@@ -92,3 +92,22 @@ TEST_CASE("Capacités : describe distingue les matrices coopératives présentes
   caps.enabled.integer_dot_product = true;
   CHECK(describe(caps).find("produits dot4 INT8 accélérés") != std::string::npos);
 }
+
+TEST_CASE("Capacités : les produits float16 par paires se lisent dans la chaîne activée et au journal",
+          "[vk_compute][caps]") {
+  // Comme VkContext::adopt : la chaîne que libplacebo a activée, avec la structure de
+  // VK_VALVE_shader_mixed_float_dot_product (Target::f16_dot2).
+  VkPhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE dot{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MIXED_FLOAT_DOT_PRODUCT_FEATURES_VALVE};
+  VkPhysicalDeviceFeatures2 chain{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &dot};
+  CHECK_FALSE(features_from_chain(&chain).mixed_float_dot);
+  dot.shaderMixedFloatDotProductFloat16AccFloat16 = VK_TRUE;  // sommes float16 : pas celles du noyau
+  CHECK_FALSE(features_from_chain(&chain).mixed_float_dot);
+  dot.shaderMixedFloatDotProductFloat16AccFloat32 = VK_TRUE;
+  DeviceCaps caps;
+  caps.device_name = "essai";
+  CHECK(describe(caps).find("par paires") == std::string::npos);
+  caps.enabled = features_from_chain(&chain);
+  CHECK(caps.enabled.mixed_float_dot);
+  CHECK(describe(caps).find("produits float16 par paires") != std::string::npos);
+}
