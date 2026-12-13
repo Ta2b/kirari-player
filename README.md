@@ -36,7 +36,7 @@
 | GPU | Backend | Status |
 |---|---|---|
 | **NVIDIA RTX** (Turing / Ampere / Ada / Blackwell) | **CUDA** (native kernels, bundled) | Primarily developed & benchmarked on RTX 4070 Ti (Linux). At startup, a kernel verdict checks SPAN output against Vulkan reference and automatically falls back to Vulkan if anything disagrees. |
-| **AMD, Intel, NVIDIA GTX** | **Vulkan** (compute shaders, bundled) | Ships with full upscaling, interpolation, and TemporalFix support. **Tested on an AMD Radeon RX 6500** (RDNA 2, Linux, Mesa RADV, no matrix cores): DistilDRBA v2 lite ×2 keeps up in real time at 1080p (about 14 ms per frame) and RIFE 4.25 fits with little margin (about 29 ms); AnimeJaNai (SPAN) upscaling is far too heavy for real-time playback on such a card (about 120 ms per frame at 720p) but works for export. Not yet benchmarked on Intel, AMD RDNA 3/4, or under Windows. Anime4K shaders serve as the lightweight path for smaller/integrated GPUs. |
+| **AMD, Intel, NVIDIA GTX** | **Vulkan** (compute shaders, bundled) | Tested on AMD Radeon RX 6500 (Linux): ArtCNN Light + DistilDRBA run at 50 fps. Without matrix cores, Auto picks ArtCNN instead of AnimeJaNai. Not yet tested on Intel. |
 
 > [!IMPORTANT]
 > **Looking for AMD, Intel, Windows, and RTX 20/30/50 testers & benchmarks!**

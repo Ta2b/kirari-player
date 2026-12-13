@@ -36,7 +36,7 @@
 | Carte | Moteur | État |
 |---|---|---|
 | **NVIDIA RTX** (Turing / Ampere / Ada / Blackwell) | **CUDA** (noyaux natifs, livré) | Principalement développé et mesuré sur RTX 4070 Ti (Linux). À l'ouverture, un verdict compare la sortie SPAN à la référence Vulkan et bascule automatiquement sur Vulkan au moindre écart. |
-| **AMD, Intel, NVIDIA GTX** | **Vulkan** (shaders compute, livré) | Agrandissement, interpolation et TemporalFix inclus. **Testé sur une AMD Radeon RX 6500** (RDNA 2, Linux, Mesa RADV, sans unités matricielles) : DistilDRBA v2 lite ×2 tient le temps réel en 1080p (environ 14 ms par image) et RIFE 4.25 passe avec peu de marge (environ 29 ms) ; l'agrandissement AnimeJaNai (SPAN) est bien trop lourd pour la lecture sur une telle carte (environ 120 ms par image en 720p), mais sert à l'export. Pas encore mesuré sur Intel, AMD RDNA 3/4 ni sous Windows. Anime4K prend le relais sur les petites cartes et iGPU. |
+| **AMD, Intel, NVIDIA GTX** | **Vulkan** (shaders compute, livré) | Testé sur une AMD Radeon RX 6500 (Linux) : ArtCNN Light + DistilDRBA tournent à 50 i/s. Sans unités matricielles, l'Auto prend ArtCNN au lieu d'AnimeJaNai. Pas encore testé sur Intel. |
 
 > [!IMPORTANT]
 > **Appel aux testeurs AMD, Intel, Windows et RTX 20/30/50 !**
