@@ -203,13 +203,21 @@ void main() {
       const uint g = i >> 1u;
       const uint h = i & 1u;
       const uint c = c0 + h * 8u;
+      // Les 4 pixels d'un paquet (m0 et g × 4 multiples de 4) tiennent sur une ligne quand WOUT est multiple de
+      // 4 : une division au lieu de quatre. Coordonnées non signées : une négative devient grande, une seule
+      // comparaison par axe.
+      const uint mg = m0 + g * 4u;
+      const uint oyg = mg / WOUT;
+      const uint oxg = mg % WOUT;
       uvec4 v[4];
       [[unroll]] for (uint j = 0u; j < 4u; ++j) {
-        const uint m = m0 + g * 4u + j;
-        const int iy = int((m / WOUT) * SH + ky * DH) - int(PT);
-        const int ix = int((m % WOUT) * SW + kx * DW) - int(PL);
-        const bool inside = m < pixels && c < CING && iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN);
-        const uint at = inside ? (((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u : 0u;
+        const uint m = mg + j;
+        const uint oy = WOUT % 4u == 0u ? oyg : m / WOUT;
+        const uint ox = WOUT % 4u == 0u ? oxg + j : m % WOUT;
+        const uint iy = oy * SH + ky * DH - PT;
+        const uint ix = ox * SW + kx * DW - PL;
+        const bool inside = m < pixels && c < CING && iy < HIN && ix < WIN;
+        const uint at = inside ? (((n * HIN + iy) * WIN + ix) * CXP + c) / 8u : 0u;
         const uvec4 x = src_v.v[at];  // lecture non gardée, comme celles du noyau direct
         v[j] = inside ? x : uvec4(0u);
       }
