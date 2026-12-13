@@ -107,12 +107,14 @@ constexpr std::string_view kLightTierSpanModel = kLightSpanModel;
 
 // SPAN de la tranche : rien en Économe (sauf Anime4K ou le modèle léger s'ils sont admis, P6.7), le modèle
 // du niveau au-dessus (level_span_model) ; les modèles légers, s'ils sont admis, dans les deux tranches du
-// bas ; Anime4K, s'il est admis, en Économe avant eux.
-void set_span(ChainSettings& out, Tier level, int work) {
+// bas ; Anime4K, s'il est admis, en Économe avant eux. span_fits faux (Auto sans unités matricielles,
+// Machine::matrices) : rien non plus, à toutes les tranches.
+void set_span(ChainSettings& out, Tier level, int work, bool span_fits) {
   const bool economy = level == Tier::Economy;
   const bool economy_upscales = kLightSpanInAuto || kAnime4kInAuto;
-  out.upscale = !economy || economy_upscales;
-  out.work_height = economy && !economy_upscales ? 0 : work;
+  const bool plain = (economy && !economy_upscales) || !span_fits;
+  out.upscale = !plain;
+  out.work_height = plain ? 0 : work;
   out.model = std::string(level_span_model(level));
   if (kLightSpanInAuto && economy) out.model = std::string(kEconomySpanModel);
   if (kLightSpanInAuto && level == Tier::Fast) out.model = std::string(kLightTierSpanModel);
@@ -259,9 +261,9 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   // Le budget du niveau vaut à 24 i/s : une source plus rapide descend d'autant (C07-02).
   work = height_for_rate(work, source.fps, kWorkHeights);
 
-  // Tranche Économe : on ne réduit ni n'agrandit, la chaîne est la source telle quelle (P3.20 : une 4K reste
-  // en 4K, 0 ne réduit rien).
-  set_span(out, *level, work);
+  // Tranche Économe, et Auto sans unités matricielles : on ne réduit ni n'agrandit, la chaîne est la source
+  // telle quelle (P3.20 : une 4K reste en 4K, 0 ne réduit rien).
+  set_span(out, *level, work, settings.preset != Preset::Auto || machine.matrices);
   // SPAN réduit puis réagrandit : la calibration mesure ainsi (candidate_settings), et sans ce réglage une
   // source plus haute que le palier passerait telle quelle, sans SPAN, sous un préréglage qui l'annonce.
   out.restore_lines = true;

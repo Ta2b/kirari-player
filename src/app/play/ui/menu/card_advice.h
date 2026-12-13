@@ -14,8 +14,9 @@ struct SettingsChoices;
 
 struct CardAdvice {
   Tier tier = Tier::Normal;
-  bool tensor_cores = false;  // une NVIDIA RTX : GMFSS et CUDA
-  int display_height = 0;     // 0 : écran inconnu
+  bool tensor_cores = false;   // une NVIDIA RTX : GMFSS et CUDA
+  int display_height = 0;      // 0 : écran inconnu
+  bool slow_networks = false;  // sans unités matricielles : l'Auto n'agrandit pas (SettingsChoices)
 };
 CardAdvice card_advice(const SettingsChoices& choices);
 

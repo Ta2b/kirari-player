@@ -69,6 +69,11 @@ struct Machine {
   std::string explored_rife_model;
   std::optional<CalibratedChain> calibrated;  // Auto calibré : prime sur l'exploration et le niveau
   int display_width = 0;  // 0 : inconnue, l'image prend alors toute la hauteur de l'écran (A37-06)
+  // Des unités matricielles que les réseaux emploient (gpu_facts.h : matrix_units). Sans elles, le préréglage
+  // Auto n'agrandit pas : SPAN Balanced prend 118,9 ms par image en 720p sur une RX 6500 (Vulkan, mesuré),
+  // pour 41,7 ms à 24 i/s ; la source passe telle quelle, comme en Économe, et RIFE reste. Une calibration,
+  // qui mesure la chaîne sur la carte, garde le dernier mot. Les autres préréglages et le menu gardent SPAN.
+  bool matrices = true;
 };
 
 // La hauteur de travail d'un niveau sur cet écran, avant l'exploration et la source (0 : écran inconnu,

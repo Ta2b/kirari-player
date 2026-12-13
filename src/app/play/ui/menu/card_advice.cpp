@@ -15,7 +15,8 @@ namespace kirari::app::play {
 CardAdvice card_advice(const SettingsChoices& choices) {
   return {.tier = static_cast<Tier>(std::clamp(choices.machine_tier, 0, kTierCount - 1)),
           .tensor_cores = choices.tensor_cores,
-          .display_height = choices.display_height};
+          .display_height = choices.display_height,
+          .slow_networks = choices.slow_networks};
 }
 
 std::string recommended_for(const CardAdvice& card, std::string_view value) {
@@ -28,13 +29,14 @@ std::string advice_line(const SettingsChoices& choices, std::string (*value)(con
 }
 
 std::string model_advice(const CardAdvice& card) {
-  if (card.tier == Tier::Economy) return i18n::tr("upscaling off");
+  if (card.tier == Tier::Economy || card.slow_networks) return i18n::tr("upscaling off");
   if (card.tier == Tier::Quality || card.tier == Tier::Ultra)
     return model_label(std::string(kQualitySpanModel));
   return i18n::tr("the default model");
 }
 
 std::string work_height_advice(const CardAdvice& card) {
+  if (card.slow_networks) return i18n::tr("upscaling off");
   switch (card.tier) {
     case Tier::Economy:
       return i18n::tr("upscaling off");

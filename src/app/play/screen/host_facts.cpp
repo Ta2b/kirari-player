@@ -336,7 +336,8 @@ GpuFacts gpu_facts(const PlaceboScreen& screen) {
       .host_visible_vram_bytes = facts.host_visible_vram_bytes,
       .tensor_cores = vendor == GpuVendor::Nvidia && facts.cooperative_matrix,
       .wmma = vendor == GpuVendor::Amd && facts.cooperative_matrix && amd_matrix_cores(facts.name),
-      .mesa_nvk = vendor == GpuVendor::Nvidia && facts.mesa_nvk};
+      .mesa_nvk = vendor == GpuVendor::Nvidia && facts.mesa_nvk,
+      .xmx = vendor == GpuVendor::Intel && facts.cooperative_matrix && intel_matrix_cores(facts.name)};
 }
 
 bool on_battery() {
