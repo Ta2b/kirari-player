@@ -470,10 +470,10 @@ void keep_up_checkbox(PlaySettings& d) {
 void pacing_combo(PlaySettings& d) {
   const std::array<panel::Option<bool>, 2> modes{{
       {true, i18n::tr("Steady"),
-       i18n::tr("Each frame stays on screen for the same number of refreshes: a lower but even rate. "
-                "Recommended.")},
+       i18n::tr("Each frame stays on screen for the same number of refreshes: a lower but even rate, for "
+                "when the card is far below the display's rate.")},
       {false, i18n::tr("Highest rate"),
-       i18n::tr("As many frames as possible, at uneven intervals, which can look like stutter.")},
+       i18n::tr("As many frames as the card can render, at slightly uneven intervals. Recommended.")},
   }};
   panel::choice(i18n::tr("Frame pacing"), d.steady_pacing, kDefaults.steady_pacing, std::span(modes),
                 {.body = i18n::tr("What to show when the card can't render every refresh. No effect with "

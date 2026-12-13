@@ -1,6 +1,6 @@
 // La Conv par tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED) : proposée sur une entrée float16
 // en Nhwc16 seulement, derrière le direct ; chacun de ses réglages (tranches de K comprises) redonne
-// l'interpréteur, canaux qui ne remplissent pas un paquet, résiduel, pas de 2 et sortie de canaux non
+// l'interpréteur, canaux qui ne remplissent pas un paquet, résiduel, pas de 2, 1 × 1 et sortie de canaux non
 // multiples de 16 compris. Sa variante en produits float16 par paires (KIRARI_CONV_DOT2, Target::f16_dot2) de
 // même : écrite en GLSL ordinaire partout où le fp16 existe, par VK_VALVE_shader_mixed_float_dot_product là
 // où le pilote l'expose (RADV seul en Mesa 26.3.1). Sans matrices, des blocs de 12 quads pour 48 et 96
@@ -76,6 +76,24 @@ kirari::lower::Graph quads12_graph() {
   return graph;
 }
 
+// 3 × 3 de 24 à 40 (entrée en Nchw), puis deux 1 × 1 sur Nhwc16 : de 40 à 48 avec biais, de 48 à 36 en
+// sortie. Le choix déduit les prend aux tuiles sans matrices (tune/deduced.h).
+kirari::lower::Graph pointwise_graph() {
+  ModelBuilder m;
+  m.input("x", {1, 24, 9, 13}, kirari::lower::onnx::kFloat16);
+  add_weight(m, "w1", {40, 24, 3, 3}, true, 101, 0.1F);
+  add_weight(m, "w2", {48, 40, 1, 1}, true, 102, 0.2F);
+  add_weight(m, "b2", {48}, true, 103);
+  add_weight(m, "w3", {36, 48, 1, 1}, true, 104, 0.2F);
+  m.node("Conv", {"x", "w1"}, {"c1"}, {attr_ints("pads", {1, 1, 1, 1})}).node("Relu", {"c1"}, {"r1"});
+  m.node("Conv", {"r1", "w2", "b2"}, {"c2"}).node("Relu", {"c2"}, {"r2"});
+  m.node("Conv", {"r2", "w3"}, {"y"}).output("y", kirari::lower::onnx::kFloat16);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  return graph;
+}
+
 bool quads12(const vk::net::KernelChoice& c) {
   return c.variant == "tiled" && !c.tuning.empty() && c.tuning[0] == 12;
 }
@@ -127,6 +145,21 @@ TEST_CASE("Conv par tuiles : chaque réglage redonne l'interpréteur", "[vk_back
   const auto [nodes, checked] = check_tiled(rig, tiled_graph());
   CHECK(nodes == 3);  // les trois 3 × 3 ; la 1 × 1 lit l'entrée du graphe en Nchw
   CHECK(checked >= 3 * 13);
+}
+
+TEST_CASE("Conv par tuiles : les 1 × 1 sur Nhwc16, chaque réglage redonne l'interpréteur",
+          "[vk_backend][net][conv][tiled]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  const kirari::lower::Graph graph = pointwise_graph();
+  const auto [nodes, checked] = check_tiled(rig, graph);
+  CHECK(nodes == 2);  // les deux 1 × 1 ; la 3 × 3 lit l'entrée du graphe en Nchw
+  CHECK(checked >= 2 * 13);
+  rig.target.f16_dot2 = true;
+  rig.target.f16_dot2_glsl = true;
+  const auto [dot2_nodes, dot2_checked] = check_tiled(rig, graph);
+  CHECK(dot2_nodes == 2);
+  CHECK(dot2_checked == checked);
 }
 
 TEST_CASE("Conv par tuiles : Target::f16_dot2 prend le module en produits float16 par paires",

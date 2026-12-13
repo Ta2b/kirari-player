@@ -6,8 +6,9 @@
 la fusion abaissées sans refus (2, net_gmfss_test.cpp, sans les mêmes graphes) ; les runtimes du fabricant ne
 sautent plus (1) : 14. Puis les trois variantes à matrices coopératives (c64_wino, coopmat par tuiles,
 coopmat_m8), que lavapipe n'a pas : elles passaient en WARN puis return, sans rien exécuter ; elles se disent
-sautées : 17. Le relever demande une raison.
-lavapipe 17
+sautées : 17. Puis les tuiles en produits float16 par paires (net_conv_tiled_test.cpp, b962a08), qui demandent
+VK_VALVE_shader_mixed_float_dot_product, que lavapipe n'a pas : 18. Le relever demande une raison.
+lavapipe 18
 asan-ubsan 17
 tsan 17
 tsan-pr 0

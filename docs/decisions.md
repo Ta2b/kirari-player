@@ -12,7 +12,7 @@ commits cités. Une piste écartée ne revient que sur un fait nouveau, mesuré.
 | Refonte en quatre étages (nets, kernels, io, chain) ; plan et cibles | ADR 0017 |
 | RTX HDR, Maxine et TrueHDR retirés : le HDR vient du grade, le même partout | ex-ADR 0001 |
 | SPAN une fois par image source ; le warp déforme les images agrandies | ex-ADR 0002 |
-| Un seul mode Auto, Rapide : ni multiplicateur ni cadence visée (`free_rate.h`) ; cadence Stable par défaut sur écran fixe | ex-ADR 0003, 0010 |
+| Un seul mode Auto, Rapide : ni multiplicateur ni cadence visée (`free_rate.h`) ; cadence Maximale par défaut sur écran fixe (Stable avant décembre 2026) | ex-ADR 0003, 0010 |
 | SPAN à la plus basse précision qui passe la porte de qualité | ex-ADR 0007 |
 | Anneau RGBA16 (RGB10A2 en essai, `--ring-rgb10a2` : la porte de banding de l'ADR 0008 n'est pas mesurée) ; grade exact dans l'anneau | ex-ADR 0008, 0009 |
 | Présentation en boucle fermée par un correctif de libplacebo, pas une swapchain maison | ex-ADR 0011 |

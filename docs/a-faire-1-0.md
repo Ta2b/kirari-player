@@ -27,7 +27,10 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      C3 et C8 en essais mesurés (SPAN −10 à −47 %, `moteurs.md`), mémoire de l'autotune 37 → 1,6 Gio, gel de
      DistilDRBA en HDR corrigé (0 sur 7 passes, contre 8 sur 22) ; recettes par défaut depuis (#1369), et
      DistilDRBA ×2 + SPAN + TemporalFix ne tient pas le temps réel sous Vulkan (19 sources/s pour 23,976),
-     avec un compte « en mouvement » qui bascule entre 0,2 et 45 i/s pour le même travail ;
+     avec un compte « en mouvement » qui bascule entre 0,2 et 45 i/s pour le même travail. Reste en toute fin
+     de plan, sur les cartes à matrices : SPAN AnimeJaNai encore, puis RIFE, laissé de côté jusqu'ici ; le
+     travail porte sur RIFE 4.25, et 4.22 lite reprend ses recettes (mêmes blocs, moins de canaux), autotune
+     refait ;
   3 bis. la sortie de TensorRT ([ADR 0018](adr/0018-sortie-de-tensorrt.md)), avant RC 22 : CUDA natif seul sur
      NVIDIA, Vulkan en secours ; un noyau natif qui rate sur une carte est un bug à corriger. Étapes de l'ADR :
      - ✓ 1, verdict des noyaux (#1285) : SPAN seul, à l'ouverture, contre la référence Vulkan ; un refus envoie

@@ -441,6 +441,21 @@ std::expected<void, Refusal> PlaceboScreen::Impl::draw_overlays(const pl_frame& 
 
 // --- Présentation ---
 
+void PlaceboScreen::Impl::note_slow_present(OutputSize out, const PresentSteps& steps) {
+  if (steps.total_us < kSlowPresentUs) return;
+  ++slow_presents;
+  if (!slow_present_logged(slow_presents)) return;
+  const auto ms = [](std::int64_t us) { return static_cast<double>(us) / 1000.0; };
+  channel->warn(
+      "présentation lente n°{} : {:.1f} ms en {}x{} (redimensionnement {:.1f} ms, acquisition {:.1f} ms, "
+      "swapchain créée {} fois, rendu {:.1f} ms, retour de présentation {:.1f} ms, soumission {:.1f} ms, "
+      "swap_buffers {:.1f} ms{})",
+      slow_presents, ms(steps.total_us), out.width, out.height, ms(resize_us),
+      ms(steps.acquire_us - resize_us), recreated_now, ms(steps.render_us), ms(feedback_us),
+      ms(steps.submit_us - feedback_us), ms(steps.swap_us),
+      pl_vulkan_swapchain_suboptimal(swapchain) ? ", suboptimale" : "");
+}
+
 namespace {
 
 // L'acquisition (de asked à acquired) a attendu l'écran : en FIFO, une image vient d'être rendue à un vsync,
@@ -481,8 +496,9 @@ std::expected<void, Refusal> PlaceboScreen::Impl::submit(const pl_vulkan_present
 // (present_watch.h).
 std::expected<void, Refusal> PlaceboScreen::Impl::present_frame(std::int64_t target_us) {
   const PresentWatch::Scope watched(present_watch.get(), "présentation");
-  const pl_vulkan_present* present =
-      feedback ? feedback->prepare(swapchain, host_now_us(), target_us) : nullptr;
+  const std::int64_t asked = host_now_us();
+  const pl_vulkan_present* present = feedback ? feedback->prepare(swapchain, asked, target_us) : nullptr;
+  feedback_us = host_now_us() - asked;
   return submit(present);
 }
 
@@ -538,15 +554,36 @@ std::expected<bool, Refusal> PlaceboScreen::acquire(OutputSize& out, pl_frame& t
     }
     return false;
   };
-  if (out != s.swapchain_size) {
+  s.resize_us = 0;
+  const std::int64_t now = host_now_us();
+  // Suboptimale (present_level.h, suboptimal_settled) : refaite à taille égale seulement quand l'état dure.
+  if (!pl_vulkan_swapchain_suboptimal(s.swapchain)) {
+    s.suboptimal_since_us = 0;
+  } else if (s.suboptimal_since_us == 0) {
+    s.suboptimal_since_us = now;
+  }
+  const bool settled = suboptimal_settled(s.suboptimal_since_us, now);
+  if (out != s.swapchain_size || settled) {
+    if (out == s.swapchain_size) ++s.suboptimal_rebuilds;
     int w = out.width;
     int h = out.height;
-    if (!pl_swapchain_resize(s.swapchain, &w, &h)) return not_shown();
+    // Suboptimale, libplacebo la refait même à taille égale.
+    const bool resized = pl_swapchain_resize(s.swapchain, &w, &h);
+    s.resize_us = std::max<std::int64_t>(host_now_us() - now, 1);
+    ++s.resizes;
+    s.resize_total_us += s.resize_us;
+    s.resize_max_us = std::max(s.resize_max_us, s.resize_us);
+    s.suboptimal_since_us = 0;
+    if (!resized) return not_shown();
     s.swapchain_size = out;
   }
   pl_swapchain_frame swframe{};
   if (!s.start_frame(&swframe)) return not_shown();  // fenêtre cachée, surface perdue ou GPU perdu
   s.acquire_streak.reset();
+  std::uint64_t made = 0;
+  (void)pl_vulkan_swapchain_current(s.swapchain, &made);
+  s.recreated_now = made - std::min(made, s.recreations);
+  s.recreations = made;
   pl_frame_from_swapchain(&target, &swframe);
   // B10-05 : la taille réellement prise par la swapchain (currentExtent imposé par la surface pendant un
   // redimensionnement ou un changement d'échelle), pas celle demandée : sous-titres, OSD et interface
@@ -647,6 +684,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   }
   // Retour de présentation (placebo_feedback.h) : ce qui est revenu est relu, la présentation part avec
   // son identifiant et sa demande de date.
+  const std::int64_t rendered = host_now_us();
   if (auto sent = s.present_frame(request.target_us); !sent) return std::unexpected(std::move(sent.error()));
   const std::int64_t submitted = host_now_us();
   s.swap_buffers();  // attend les commandes des images en vol, pas l'écran (A10-14)
@@ -659,6 +697,11 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
                       .display_gpu_us = static_cast<std::int64_t>(s.display_frame_ns / 1000),
                       .presented = true};
   if (s.feedback) note_feedback(timing, *s.feedback);
+  s.note_slow_present(out, {.total_us = presented - start,
+                            .acquire_us = acquired - start,
+                            .render_us = rendered - acquired,
+                            .submit_us = submitted - rendered,
+                            .swap_us = presented - submitted});
   s.keep_shader_cache(presented);
   return timing;
 }
