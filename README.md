@@ -36,7 +36,7 @@
 | GPU | Backend | Status |
 |---|---|---|
 | **NVIDIA RTX** (Turing / Ampere / Ada / Blackwell) | **CUDA** (native kernels, bundled) | Primarily developed & benchmarked on RTX 4070 Ti (Linux). At startup, a kernel verdict checks SPAN output against Vulkan reference and automatically falls back to Vulkan if anything disagrees. |
-| **AMD, Intel, NVIDIA GTX** | **Vulkan** (compute shaders, bundled) | Ships with full upscaling, interpolation, and TemporalFix support — **not yet benchmarked on real AMD or Intel hardware**. Anime4K shaders serve as the lightweight path for smaller/integrated GPUs. |
+| **AMD, Intel, NVIDIA GTX** | **Vulkan** (compute shaders, bundled) | Ships with full upscaling, interpolation, and TemporalFix support. **Tested on an AMD Radeon RX 6500** (RDNA 2, no matrix cores, Linux): TemporalFix and DistilDRBA interpolation run in real time in 1080p. Not yet benchmarked on Intel hardware. Anime4K shaders serve as the lightweight upscaling path for smaller/integrated GPUs. |
 
 > [!IMPORTANT]
 > **Looking for AMD, Intel, Windows, and RTX 20/30/50 testers & benchmarks!**
@@ -53,7 +53,6 @@ Download the latest build from the [Releases](https://github.com/Ta2b/kirari-pla
 | **Linux (x64)** | `kirari-linux-x86_64.AppImage` or `kirari-linux-x64.tar.gz` |
 
 - **GPU drivers:** update your graphics driver before first launch. Native CUDA kernels (NVIDIA RTX) require **NVIDIA driver 580.65+ on Linux** or **580.88+ on Windows** (CUDA 13 minimum); older drivers automatically fall back to Vulkan.
-- **Migrating from `ajp`:** Kirari Player was previously named `ajp` (up to v0.11) and migrates your settings automatically.
 - **macOS:** currently unmaintained and no longer published.
 
 On first launch, a short setup wizard asks for your preferred languages and quality preferences, and can calibrate the pipeline for your machine. During playback, press **`p`** for settings, **`Tab`** for live stats, or run `kirari --help` for CLI options.

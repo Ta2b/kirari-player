@@ -36,7 +36,7 @@
 | Carte | Moteur | État |
 |---|---|---|
 | **NVIDIA RTX** (Turing / Ampere / Ada / Blackwell) | **CUDA** (noyaux natifs, livré) | Principalement développé et mesuré sur RTX 4070 Ti (Linux). À l'ouverture, un verdict compare la sortie SPAN à la référence Vulkan et bascule automatiquement sur Vulkan au moindre écart. |
-| **AMD, Intel, NVIDIA GTX** | **Vulkan** (shaders compute, livré) | Agrandissement, interpolation et TemporalFix inclus — **pas encore mesuré sur de vraies cartes AMD ou Intel**. Anime4K prend le relais sur les petites cartes et iGPU. |
+| **AMD, Intel, NVIDIA GTX** | **Vulkan** (shaders compute, livré) | Agrandissement, interpolation et TemporalFix inclus. **Testé sur une AMD Radeon RX 6500** (RDNA 2, sans unités matricielles, Linux) : TemporalFix et l'interpolation DistilDRBA tiennent le temps réel en 1080p. Pas encore mesuré sur carte Intel. Anime4K prend le relais pour l'agrandissement sur les petites cartes et iGPU. |
 
 > [!IMPORTANT]
 > **Appel aux testeurs AMD, Intel, Windows et RTX 20/30/50 !**
@@ -53,7 +53,6 @@ Téléchargez la dernière version sur la page des [releases](https://github.com
 | **Linux (x64)** | `kirari-linux-x86_64.AppImage` ou `kirari-linux-x64.tar.gz` |
 
 - **Pilotes :** mettez à jour votre pilote graphique avant le premier lancement. Les noyaux CUDA natifs (NVIDIA RTX) demandent le pilote **NVIDIA 580.65+ sous Linux** ou **580.88+ sous Windows** (minimum CUDA 13) ; en dessous, le lecteur bascule sur Vulkan.
-- **Depuis `ajp` :** Kirari Player s'appelait `ajp` jusqu'à la 0.11 et reprend vos réglages tout seul.
 - **macOS :** délaissé et non publié pour l'instant.
 
 Au premier lancement, un court assistant demande vos langues et vos préférences, puis peut calibrer le lecteur sur votre machine. En lecture, **`p`** ouvre les paramètres, **`Tab`** affiche les statistiques, et `kirari --help` liste les options CLI.
