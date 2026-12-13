@@ -6,6 +6,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/player/links.h"
+
 namespace kirari::app::play {
 
 TEST_CASE("Option --stats : l'en-tête nomme chaque colonne écrite, dans l'ordre", "[app][stats]") {
@@ -44,6 +46,16 @@ TEST_CASE("B32-04 : --stats s'écrit sur le fil d'écriture, toutes les lignes, 
   bool ordered = true;
   while (std::getline(lines, line)) ordered = ordered && line.starts_with(std::to_string(expected++) + "\t");
   CHECK(ordered);
+}
+
+TEST_CASE("Présentations lentes : les 10 premières au journal, puis une sur 100", "[app][stats]") {
+  CHECK_FALSE(slow_present_logged(0));
+  CHECK(slow_present_logged(1));
+  CHECK(slow_present_logged(10));
+  CHECK_FALSE(slow_present_logged(11));
+  CHECK_FALSE(slow_present_logged(99));
+  CHECK(slow_present_logged(100));
+  CHECK(slow_present_logged(300));
 }
 
 }  // namespace kirari::app::play

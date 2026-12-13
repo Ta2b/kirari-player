@@ -441,6 +441,19 @@ std::expected<void, Refusal> PlaceboScreen::Impl::draw_overlays(const pl_frame& 
 
 // --- Présentation ---
 
+void PlaceboScreen::Impl::note_slow_present(OutputSize out, std::int64_t total_us, std::int64_t acquire_us,
+                                            std::int64_t render_us, std::int64_t swap_us) {
+  if (total_us < kSlowPresentUs) return;
+  ++slow_presents;
+  if (!slow_present_logged(slow_presents)) return;
+  const auto ms = [](std::int64_t us) { return static_cast<double>(us) / 1000.0; };
+  channel->warn(
+      "présentation lente n°{} : {:.1f} ms en {}x{} (swapchain refaite {:.1f} ms, acquisition {:.1f} ms, "
+      "rendu et soumission {:.1f} ms, swap_buffers {:.1f} ms)",
+      slow_presents, ms(total_us), out.width, out.height, ms(resize_us), ms(acquire_us - resize_us),
+      ms(render_us), ms(swap_us));
+}
+
 namespace {
 
 // L'acquisition (de asked à acquired) a attendu l'écran : en FIFO, une image vient d'être rendue à un vsync,
@@ -538,10 +551,17 @@ std::expected<bool, Refusal> PlaceboScreen::acquire(OutputSize& out, pl_frame& t
     }
     return false;
   };
+  s.resize_us = 0;
   if (out != s.swapchain_size) {
     int w = out.width;
     int h = out.height;
-    if (!pl_swapchain_resize(s.swapchain, &w, &h)) return not_shown();
+    const std::int64_t asked = host_now_us();
+    const bool resized = pl_swapchain_resize(s.swapchain, &w, &h);
+    s.resize_us = std::max<std::int64_t>(host_now_us() - asked, 1);
+    ++s.resizes;
+    s.resize_total_us += s.resize_us;
+    s.resize_max_us = std::max(s.resize_max_us, s.resize_us);
+    if (!resized) return not_shown();
     s.swapchain_size = out;
   }
   pl_swapchain_frame swframe{};
@@ -659,6 +679,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
                       .display_gpu_us = static_cast<std::int64_t>(s.display_frame_ns / 1000),
                       .presented = true};
   if (s.feedback) note_feedback(timing, *s.feedback);
+  s.note_slow_present(out, presented - start, acquired - start, submitted - acquired, presented - submitted);
   s.keep_shader_cache(presented);
   return timing;
 }

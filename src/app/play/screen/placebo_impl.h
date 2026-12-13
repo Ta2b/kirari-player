@@ -239,6 +239,14 @@ struct PlaceboScreen::Impl {
   double sample_aspect = 1.0;    // SAR de la vidéo, pour la forme de l'image à l'écran
   OutputSize swapchain_size;     // la dernière taille demandée à pl_swapchain_resize
   AcquireStreak acquire_streak;  // B31-15 : les échecs d'acquisition de suite (present_level.h)
+  // Les présentations lentes (portable Radeon 860M sous Windows : plein écran au ralenti, même sans
+  // vidéo) : le redimensionnement de la swapchain mesuré à part, et le journal dit quelle étape a pris le
+  // temps (slow_present_logged).
+  std::int64_t resize_us = 0;  // pl_swapchain_resize de cette présentation (0 : taille inchangée)
+  int resizes = 0;             // swapchain refaite à une autre taille
+  std::int64_t resize_total_us = 0;
+  std::int64_t resize_max_us = 0;
+  int slow_presents = 0;  // au-delà de kSlowPresentUs
   // Le rendu hors écran des essais du bench (ScreenOptions::offscreen) : deux images en file, la cadence de
   // l'écran simulée.
   bool offscreen = false;
@@ -279,6 +287,9 @@ struct PlaceboScreen::Impl {
   std::expected<void, Refusal> submit(const pl_vulkan_present* present);  // placebo_screen.cpp
   std::expected<void, Refusal> present_frame(std::int64_t target_us);     // feedback, puis submit
   void swap_buffers() const;                                              // pl_swapchain_swap_buffers gardé
+  // Une présentation de plus de kSlowPresentUs, au journal avec ses étapes.
+  void note_slow_present(OutputSize out, std::int64_t total_us, std::int64_t acquire_us,
+                         std::int64_t render_us, std::int64_t swap_us);
   // A10-08 : l'image de la swapchain acquise par start_frame et pas encore soumise. Une sortie de show sur
   // une erreur (texture, overlays, rendu) la laisse acquise ; au tour suivant elle est soumise avant d'en
   // acquérir une autre, sans quoi la swapchain finirait sans image libre ; effacée en noir d'abord (C10-04),

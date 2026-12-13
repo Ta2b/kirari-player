@@ -495,6 +495,12 @@ PlaceboScreen::Impl::~Impl() {
     channel->info("profil GPU · grade HDR · {} : moyenne {:.3f} ms ({} passes)", pass.what,
                   static_cast<double>(pass.ns) / 1e6 / static_cast<double>(pass.count), pass.count);
   log_gpu_profile(*channel, "Anime4K", anime4k_gpu_us);
+  if (resizes > 0)
+    channel->info(
+        "swapchain : {} redimensionnements, {:.1f} ms en moyenne, {:.1f} ms au plus ; {} "
+        "présentations de plus de {} ms",
+        resizes, static_cast<double>(resize_total_us) / 1000.0 / resizes,
+        static_cast<double>(resize_max_us) / 1000.0, slow_presents, kSlowPresentUs / 1000);
   if (recompositions + reuses > 0)
     channel->info("composition gardée : {} recompositions, {} recopies sans recomposition", recompositions,
                   reuses);
