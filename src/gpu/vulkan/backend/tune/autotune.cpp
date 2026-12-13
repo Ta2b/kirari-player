@@ -253,6 +253,17 @@ std::vector<KernelChoice> float_sums(std::span<const KernelChoice> candidates, b
   return kept;
 }
 
+// Noyaux non vérifiés, sous la porte stricte (interpolation, TemporalFix) : aucune porte ne rendrait
+// coopmat_acc16 à sa tuile en float, et les artefacts la prenaient sur leurs grandes couches (choix déduit,
+// [.isa_audit]) ; DistilDRBA en sommes float16 perd jusqu'à 6 dB. Elle n'y est plus candidate. SPAN (porte
+// réduite) la garde : ses sommes float16 sont son choix case cochée aussi, et sans elle, SPAN avec matrices
+// passait de 19,4 à 41,9 ms décochée (RTX 4070 Ti, en lecture, cache neuf, ABBA de cinq paires). Vide :
+// tous les candidats restent.
+std::vector<KernelChoice> gated(const TunerOptions& options, std::span<const KernelChoice> candidates) {
+  if (!options.strict && options.verify) return {};
+  return float_sums(candidates, options.verify || !options.strict);
+}
+
 }  // namespace
 
 std::string candidate_set(const Target& target) {
@@ -263,14 +274,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
                                                        std::span<const KernelChoice> candidates,
                                                        std::string_view scope, const std::stop_token& stop) {
   const std::span<const KernelChoice> all = candidates;
-  // Noyaux non vérifiés, sous la porte stricte (interpolation, TemporalFix) : aucune porte ne rendrait
-  // coopmat_acc16 à sa tuile en float, et les artefacts la prenaient sur leurs grandes couches (choix déduit,
-  // [.isa_audit]) ; DistilDRBA en sommes float16 perd jusqu'à 6 dB. Elle n'y est plus candidate. SPAN (porte
-  // réduite) la garde : ses sommes float16 sont son choix case cochée aussi, et sans elle, SPAN avec matrices
-  // passait de 19,4 à 41,9 ms décochée (RTX 4070 Ti, en lecture, cache neuf, ABBA de cinq paires).
-  const std::vector<KernelChoice> kept = options_.strict || !options_.verify
-                                             ? float_sums(candidates, options_.verify || !options_.strict)
-                                             : std::vector<KernelChoice>{};
+  const std::vector<KernelChoice> kept = gated(options_, candidates);
   if (!kept.empty()) candidates = kept;
   if (candidates.empty()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "aucun candidat"});
   if (candidates.size() == 1) return candidates.front();

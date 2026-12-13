@@ -431,6 +431,24 @@ void log_gpu_profile(spdlog::logger& channel, std::string_view what,
 
 // Le démontage d'un pilote sain se compte en secondes (moteurs CUDA compris) ; au-delà, il ne finira pas.
 constexpr std::chrono::seconds kCloseLimit{60};
+
+// Les extensions facultatives demandées à libplacebo, celles du retour de présentation comprises. Sous
+// KIRARI_AB_VK_PIPELINE_STATS (outil, gpu/vulkan/compute/context_create.cpp), les statistiques du compilateur
+// de chaque pipeline du backend aussi, au journal : statistics, chaînée devant features, doit vivre jusqu'à
+// la création de l'appareil.
+std::vector<const char*> optional_extensions(
+    PresentWanted present, VkPhysicalDeviceFeatures2& features,
+    VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR& statistics) {
+  std::vector<const char*> extensions(kOptionalExtensions.begin(), kOptionalExtensions.end());
+  for (const char* extension : present_extensions(present)) extensions.push_back(extension);
+  if (std::getenv("KIRARI_AB_VK_PIPELINE_STATS") == nullptr) return extensions;  // env: banc
+  statistics = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR,
+                .pNext = features.pNext,
+                .pipelineExecutableInfo = VK_TRUE};
+  features.pNext = &statistics;
+  extensions.push_back(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
+  return extensions;
+}
 }  // namespace
 
 PlaceboScreen::Impl::~Impl() {
@@ -593,18 +611,8 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   PresentFeatures present_features;
   if (present != PresentWanted::Open) compute.video2.pNext = present_features.head(nullptr);
   vk_params.features = &compute.features;
-  std::vector<const char*> extensions(kOptionalExtensions.begin(), kOptionalExtensions.end());
-  for (const char* extension : present_extensions(present)) extensions.push_back(extension);
-  // KIRARI_AB_VK_PIPELINE_STATS (outil, gpu/vulkan/compute/context_create.cpp) : les statistiques du
-  // compilateur de chaque pipeline du backend, au journal.
-  VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR statistics{
-      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR,
-      .pNext = compute.features.pNext,
-      .pipelineExecutableInfo = VK_TRUE};
-  if (std::getenv("KIRARI_AB_VK_PIPELINE_STATS") != nullptr) {  // env: banc
-    compute.features.pNext = &statistics;
-    extensions.push_back(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
-  }
+  VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR statistics{};
+  std::vector<const char*> extensions = optional_extensions(present, compute.features, statistics);
   vk_params.opt_extensions = extensions.data();
   vk_params.num_opt_extensions = static_cast<int>(extensions.size());
   vk_params.extra_queues = kVideoQueueFlags | kBackendQueueFlags;

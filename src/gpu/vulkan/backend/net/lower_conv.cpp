@@ -358,6 +358,51 @@ std::expected<std::vector<KernelChoice>, Refusal> index_candidates(const lower::
 // --- Candidats d'une couche ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
+namespace {
+
+// Conv : découpe de K (V1, cinquième réglage) pour les petites sorties à beaucoup de canaux d'entrée, où la
+// grille ne remplit pas l'appareil : chaque tranche d'au moins 8 canaux dans son groupe de travail, puis
+// une passe qui somme les tranches. En fin de liste : l'autotuner seul la retient.
+void add_split_candidates(const lower::Graph& graph, const lower::Node& node, const lower::Dims& result,
+                          std::uint32_t groups, std::uint32_t quads, bool packed,
+                          std::vector<KernelChoice>& out) {
+  const std::uint64_t out_pixels =
+      static_cast<std::uint64_t>(result[2]) * static_cast<std::uint64_t>(result[3]);
+  const auto cin_g = static_cast<std::uint32_t>(
+      graph.tensors[node.inputs[0]].dims.size() == 4 ? graph.tensors[node.inputs[0]].dims[1] / groups : 0);
+  if (out_pixels > kSplitMaxPixels) return;
+  for (const std::uint32_t split : {2U, 4U, 8U}) {
+    if (split > kMaxSplit || cin_g / split < 8) continue;
+    out.push_back({.variant = std::string(packed ? kPacked : kDirect), .tuning = {quads, 64, 1, 0, split}});
+  }
+}
+
+// Conv 3 × 3 : Winograd, 2,25 fois moins de produits, pour les GPU sans unités matricielles
+// (Arc intégré, RDNA2, UHD) ; aux tailles de sous-groupe que l'appareil laisse choisir aussi
+// (Intel : SIMD8, SIMD16 ou SIMD32). Là où la variante coopmat convient, elle l'emporte : pas
+// de Winograd à mesurer.
+void add_winograd_candidates(const Target& target, std::uint32_t cout_g, bool packed,
+                             std::vector<KernelChoice>& out) {
+  for (const std::uint32_t q : {1U, 2U}) {
+    if (q == 2 && cout_g < 8) continue;
+    for (const std::uint32_t wg : {64U, 128U}) {
+      if (wg > target.max_workgroup_invocations) continue;
+      out.push_back({.variant = std::string(kWinograd), .tuning = {q, wg}});
+      if (packed) out.push_back({.variant = std::string(kWinogradPacked), .tuning = {q, wg}});
+    }
+  }
+  for (std::uint32_t sg = target.subgroup_min; sg != 0 && sg <= target.subgroup_max; sg *= 2) {
+    if (sg == target.subgroup_size || sg < 8) continue;
+    for (const std::uint32_t wg : {64U, 128U}) {
+      if (wg <= target.max_workgroup_invocations && wg % sg == 0)
+        out.push_back(
+            {.variant = std::string(packed ? kWinogradPacked : kWinograd), .tuning = {1, wg, 1, sg}});
+    }
+  }
+}
+
+}  // namespace
+
 std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph& graph, std::size_t index,
                                                              const Target& target) {
   const lower::Node& node = graph.nodes[index];
@@ -455,41 +500,9 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
       }
     }
   }
-  // Conv : découpe de K (V1, cinquième réglage) pour les petites sorties à beaucoup de canaux d'entrée, où la
-  // grille ne remplit pas l'appareil : chaque tranche d'au moins 8 canaux dans son groupe de travail, puis
-  // une passe qui somme les tranches. En fin de liste : l'autotuner seul la retient.
-  const std::uint64_t out_pixels =
-      static_cast<std::uint64_t>(result[2]) * static_cast<std::uint64_t>(result[3]);
-  const auto cin_g = static_cast<std::uint32_t>(
-      graph.tensors[node.inputs[0]].dims.size() == 4 ? graph.tensors[node.inputs[0]].dims[1] / groups : 0);
-  if (conv && out_pixels <= kSplitMaxPixels) {
-    for (const std::uint32_t split : {2U, 4U, 8U}) {
-      if (split > kMaxSplit || cin_g / split < 8) continue;
-      out.push_back({.variant = std::string(packed ? kPacked : kDirect), .tuning = {quads, 64, 1, 0, split}});
-    }
-  }
-  // Conv 3 × 3 : Winograd, 2,25 fois moins de produits, pour les GPU sans unités matricielles
-  // (Arc intégré, RDNA2, UHD) ; aux tailles de sous-groupe que l'appareil laisse choisir aussi
-  // (Intel : SIMD8, SIMD16 ou SIMD32). Là où la variante coopmat convient, elle l'emporte : pas
-  // de Winograd à mesurer.
-  if (!matrix_eligible(graph, node, target) && winograd_eligible(graph, node, target)) {
-    for (const std::uint32_t q : {1U, 2U}) {
-      if (q == 2 && cout_g < 8) continue;
-      for (const std::uint32_t wg : {64U, 128U}) {
-        if (wg > target.max_workgroup_invocations) continue;
-        out.push_back({.variant = std::string(kWinograd), .tuning = {q, wg}});
-        if (packed) out.push_back({.variant = std::string(kWinogradPacked), .tuning = {q, wg}});
-      }
-    }
-    for (std::uint32_t sg = target.subgroup_min; sg != 0 && sg <= target.subgroup_max; sg *= 2) {
-      if (sg == target.subgroup_size || sg < 8) continue;
-      for (const std::uint32_t wg : {64U, 128U}) {
-        if (wg <= target.max_workgroup_invocations && wg % sg == 0)
-          out.push_back(
-              {.variant = std::string(packed ? kWinogradPacked : kWinograd), .tuning = {1, wg, 1, sg}});
-      }
-    }
-  }
+  if (conv) add_split_candidates(graph, node, result, groups, quads, packed, out);
+  if (!matrix_eligible(graph, node, target) && winograd_eligible(graph, node, target))
+    add_winograd_candidates(target, cout_g, packed, out);
   if (!matrix_first) out.insert(out.end(), matrix.begin(), matrix.end());
   // FP8, INT8, tuiles 8 × 16 × 16 : derrière le noyau direct, choix par défaut et référence de l'autotuner.
   if (conv) add_trailing_candidates(graph, node, target, out);
@@ -498,46 +511,78 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
 
 // --- Convolution directe et Winograd ---
 
+namespace {
+
+// Le réglage d'une Conv directe, Winograd, par tuiles ou par canal (KernelChoice::tuning).
+struct ConvTuning {
+  bool winograd = false;
+  bool packed = false;
+  bool tiled = false;
+  bool depthwise = false;
+  std::uint32_t quads = 0;
+  std::uint32_t wg = 0;
+  std::uint32_t pix = 1;      // pixels par invocation
+  std::uint32_t sg = 0;       // sous-groupe exigé
+  std::uint32_t split = 1;    // tranches de K (V1)
+  std::uint32_t groups4 = 1;  // tuiles : paquets de 4 pixels par invocation
+};
+
+// nullopt : variante inconnue ou réglage d'une autre longueur.
+std::optional<ConvTuning> read_conv_tuning(const KernelChoice& choice) {
+  ConvTuning t{.winograd = choice.variant == kWinograd || choice.variant == kWinogradPacked,
+               .packed = choice.variant == kPacked || choice.variant == kWinogradPacked,
+               .tiled = choice.variant == kTiled,
+               .depthwise = choice.variant == kDepthwise};
+  const std::vector<std::uint32_t>& v = choice.tuning;
+  if ((!t.packed && !t.winograd && !t.tiled && !t.depthwise && choice.variant != kDirect) || v.size() < 2 ||
+      v.size() > (t.tiled ? 6U : 5U))
+    return std::nullopt;
+  t.quads = v[0];
+  t.wg = v[1];
+  if (v.size() >= 3) t.pix = v[2];
+  if (v.size() >= 4) t.sg = v[3];
+  if (v.size() >= 5) t.split = v[4];
+  if (v.size() == 6) t.groups4 = v[5];
+  return t;
+}
+
+// Les bornes du réglage, quel que soit le nœud.
+bool conv_tuning_in_bounds(const ConvTuning& t, const Target& target) {
+  if (t.quads < 1 || t.quads > (t.tiled ? 16U : 8U) || t.wg < 1 || t.wg > target.max_workgroup_invocations ||
+      t.pix < 1 || t.pix > 4 || t.split < 1 || t.split > kMaxSplit || (t.split > 1 && t.winograd))
+    return false;
+  return !t.tiled || (t.sg == 0 && t.quads % t.pix == 0 && t.wg % (t.quads / t.pix) == 0 && t.groups4 >= 1 &&
+                      t.groups4 <= 2);
+}
+
+// Ce que le nœud ou la cible refusent au réglage, vide s'il tient.
+std::string_view conv_feature_problem(const lower::Graph& graph, const lower::Node& n, const Target& target,
+                                      const ConvTuning& t) {
+  if (t.depthwise &&
+      (t.quads != 1 || t.pix != 1 || t.sg != 0 || t.split != 1 || !depthwise_eligible(graph, n, target)))
+    return "par canal : Conv en profondeur sur float16 en Nhwc16, réglage {1, invocations}";
+  if (t.tiled && !tiled_eligible(graph, n, target)) return "tuiles : Conv sans groupes sur float16 en Nhwc16";
+  if (t.sg != 0 && (t.sg < target.subgroup_min || t.sg > target.subgroup_max || t.wg % t.sg != 0))
+    return "taille de sous-groupe hors de l'appareil";
+  if ((t.packed || t.winograd) && quantized(n)) return "FP8 ou INT8 : noyau direct en float seulement";
+  if (t.packed && !(target.f16_math && target.f16_storage)) return "fp16 de calcul absent";
+  if (t.winograd && (t.pix != 1 || !winograd_eligible(graph, n, target)))
+    return "Winograd : Conv 3 × 3 de pas 1 en float16 seulement";
+  return {};
+}
+
+}  // namespace
+
 std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
-  const bool winograd = choice.variant == kWinograd || choice.variant == kWinogradPacked;
-  const bool packed = choice.variant == kPacked || choice.variant == kWinogradPacked;
-  const bool tiled = choice.variant == kTiled;
-  const bool depthwise = choice.variant == kDepthwise;
-  if ((!packed && !winograd && !tiled && !depthwise && choice.variant != kDirect) ||
-      choice.tuning.size() < 2 || choice.tuning.size() > (tiled ? 6U : 5U)) {
+  const std::optional<ConvTuning> tuning = read_conv_tuning(choice);
+  if (!tuning)
     return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
-  }
-  const std::uint32_t quads = choice.tuning[0];
-  const std::uint32_t wg = choice.tuning[1];
-  const std::uint32_t pix = choice.tuning.size() >= 3 ? choice.tuning[2] : 1;    // pixels par invocation
-  const std::uint32_t sg = choice.tuning.size() >= 4 ? choice.tuning[3] : 0;     // sous-groupe exigé
-  const std::uint32_t split = choice.tuning.size() >= 5 ? choice.tuning[4] : 1;  // tranches de K (V1)
-  // Tuiles : paquets de 4 pixels par invocation.
-  const std::uint32_t groups4 = choice.tuning.size() == 6 ? choice.tuning[5] : 1;
-  if (quads < 1 || quads > (tiled ? 16U : 8U) || wg < 1 || wg > target_.max_workgroup_invocations ||
-      pix < 1 || pix > 4 || split < 1 || split > kMaxSplit || (split > 1 && winograd) ||
-      (tiled && (sg != 0 || quads % pix != 0 || wg % (quads / pix) != 0 || groups4 < 1 || groups4 > 2))) {
+  if (!conv_tuning_in_bounds(*tuning, target_))
     return refuse_node(RefusalCode::InputMismatch, n, "réglage hors de ses bornes");
-  }
-  if (depthwise &&
-      (quads != 1 || pix != 1 || sg != 0 || split != 1 || !depthwise_eligible(graph_, n, target_)))
-    return refuse_node(RefusalCode::FeatureUnavailable, n,
-                       "par canal : Conv en profondeur sur float16 en Nhwc16, réglage {1, invocations}");
-  if (tiled && !tiled_eligible(graph_, n, target_))
-    return refuse_node(RefusalCode::FeatureUnavailable, n,
-                       "tuiles : Conv sans groupes sur float16 en Nhwc16");
-  if (sg != 0 && (sg < target_.subgroup_min || sg > target_.subgroup_max || wg % sg != 0)) {
-    return refuse_node(RefusalCode::FeatureUnavailable, n, "taille de sous-groupe hors de l'appareil");
-  }
-  if ((packed || winograd) && quantized(n))
-    return refuse_node(RefusalCode::FeatureUnavailable, n, "FP8 ou INT8 : noyau direct en float seulement");
-  if (packed && !(target_.f16_math && target_.f16_storage)) {
-    return refuse_node(RefusalCode::FeatureUnavailable, n, "fp16 de calcul absent");
-  }
-  if (winograd && (pix != 1 || !winograd_eligible(graph_, n, target_)))
-    return refuse_node(RefusalCode::FeatureUnavailable, n,
-                       "Winograd : Conv 3 × 3 de pas 1 en float16 seulement");
+  if (const std::string_view problem = conv_feature_problem(graph_, n, target_, *tuning); !problem.empty())
+    return refuse_node(RefusalCode::FeatureUnavailable, n, problem);
+  const auto [winograd, packed, tiled, depthwise, quads, wg, pix, sg, split, groups4] = *tuning;
   const auto* attrs = std::get_if<lower::ConvAttrs>(&n.attrs);
   const lower::Tensor* weights = constant_input(graph_, n, lower::kConvW);
   if (attrs == nullptr || weights == nullptr)

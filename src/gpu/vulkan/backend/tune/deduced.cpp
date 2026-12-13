@@ -52,9 +52,11 @@ const KernelChoice* small_halo_split(const Target& target, std::span<const Kerne
   return find(candidates, "coopmat", std::array<std::uint32_t, 6>{1, 4, 0, 0, 1, 2});
 }
 
-const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
-                                   std::uint64_t pixels, std::uint32_t channels, std::uint32_t outputs) {
-  const KernelChoice& first = candidates.front();
+namespace {
+
+// Matrices coopératives : petite grille, puis grande grille ; nullptr hors de leurs règles.
+const KernelChoice* matrix_choice(const Target& target, std::span<const KernelChoice> candidates,
+                                  std::uint64_t pixels, std::uint32_t channels) {
   // Matrices coopératives sur une petite grille (au plus detail::kMatrixSplitMaxPixels pixels de sortie, 64
   // canaux d'entrée au moins) : deux tuiles de M, deux sous-groupes, deux tuiles de sortie par groupe, plutôt
   // que la découpe de K en tête. DistilDRBA en 1080p, porte stricte, RTX 4070 Ti
@@ -67,11 +69,11 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
   // pleine). DistilDRBA en 1080p, RTX 4070 Ti, en lecture, cache neuf, ABBA de huit passes
   // : 2,25 → 1,99 ms (corps 128 → 128 en 60 × 34 et 192 → 192 en 30 × 17, 0,385 et 0,321 → 0,356 et 0,223 ms
   // pour neuf) ; banc [.drba_fused_banc] 2,13 → 1,56 ms à instant seul.
-  if (const KernelChoice* c = small_halo_split(target, candidates, pixels, channels)) return *c;
+  if (const KernelChoice* c = small_halo_split(target, candidates, pixels, channels)) return c;
   if (target.matrix_units && pixels != 0 && pixels <= detail::kMatrixSplitMaxPixels &&
       channels >= kMatrixSmallMinChannels) {
     if (const KernelChoice* c = find(candidates, "coopmat", std::array<std::uint32_t, 6>{2, 2, 0, 0, 0, 2}))
-      return *c;
+      return c;
   }
   // Matrices sur une grande grille (au-delà de detail::kMatrixSplitMaxPixels pixels de sortie, 16 canaux
   // d'entrée au moins) : tuiles à halo (la fenêtre de KC canaux copiée une fois pour les KH × KW prises),
@@ -88,12 +90,16 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
   if (target.matrix_units && pixels > detail::kMatrixSplitMaxPixels && channels >= kMatrixBigMinChannels) {
     using T = std::array<std::uint32_t, 8>;
     if (target.matrix_f16_sums_wide) {
-      if (const KernelChoice* c = find(candidates, "coopmat", T{4, 8, 0, 0, 1, 0, 1, 1})) return *c;
+      if (const KernelChoice* c = find(candidates, "coopmat", T{4, 8, 0, 0, 1, 0, 1, 1})) return c;
     }
-    if (const KernelChoice* c = find(candidates, "coopmat_acc16", T{4, 8, 0, 0, 1, 0, 1, 1})) return *c;
-    if (const KernelChoice* c = find(candidates, "coopmat", T{1, 4, 0, 1, 1, 0, 1, 1})) return *c;
+    if (const KernelChoice* c = find(candidates, "coopmat_acc16", T{4, 8, 0, 0, 1, 0, 1, 1})) return c;
+    if (const KernelChoice* c = find(candidates, "coopmat", T{1, 4, 0, 1, 1, 0, 1, 1})) return c;
   }
-  if (target.matrix_first && matrix_variant(first)) return first;
+  return nullptr;
+}
+
+const KernelChoice* tiled_choice(std::span<const KernelChoice> candidates, std::uint64_t pixels,
+                                 std::uint32_t channels, std::uint32_t outputs) {
   // Conv par tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED, sommes en float). Mesuré sans
   // matrices (RTX 4070 Ti en --vk-no-matrix, contre le Winograd et le direct d'avant).
   // Petites grilles, DistilDRBA en 1080p ([.drba_fused_banc], porte stricte, µs par couche) : 192 → 192 en 30
@@ -112,8 +118,14 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
     else if (channels >= kTiledSmallMinChannels)
       tiled = pixels <= kTiledSplitMaxPixels ? std::array<std::uint32_t, 5>{4, 64, 1, 0, 8}
                                              : std::array<std::uint32_t, 5>{8, 128, 1, 0, 1};
-    if (const KernelChoice* c = find(candidates, "tiled", tiled)) return *c;
+    if (const KernelChoice* c = find(candidates, "tiled", tiled)) return c;
   }
+  return nullptr;
+}
+
+// Le direct (fp16 empaqueté, puis en sommes float), puis Winograd ; nullptr sans aucun.
+const KernelChoice* direct_choice(const Target& target, std::span<const KernelChoice> candidates,
+                                  std::uint64_t pixels, std::uint32_t channels) {
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
   const std::uint32_t quads = direct != candidates.end() && !direct->tuning.empty() ? direct->tuning[0] : 0;
   // Le direct en fp16 empaqueté aux quads du défaut (premier direct), 64 invocations.
@@ -133,36 +145,48 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
   // quatre quads contre 10 404 à quatre pixels ; 64 → 64, 786 contre 1 723 à deux. Non mesuré sur RDNA 2 ni
   // Intel.
   if (pixels > kDirectFourPixelsMin && channels >= kDirectFourPixelsMinChannels) {
-    if (const KernelChoice* c = packed_direct(4)) return *c;
+    if (const KernelChoice* c = packed_direct(4)) return c;
   }
   if (pixels > kWinogradMaxPixels) {
     // Huit quads, proposés pour les 1 × 1 seulement (lower_conv.cpp) : 256 → 64 en 540 × 960, 1 745 µs contre
     // 3 724 à quatre ; 64 → 64, 478 contre 786.
     if (const KernelChoice* c = find(candidates, "direct_f16p", std::array<std::uint32_t, 2>{8, 64}))
-      return *c;
-    if (const KernelChoice* c = packed_direct(1)) return *c;
+      return c;
+    if (const KernelChoice* c = packed_direct(1)) return c;
     // Sommes en float seulement (vérification décochée, porte stricte) : une 1 × 1 à huit quads, une 3 × 3 à
     // quatre pixels quand ses jumeaux float existent (net/conv_float_twins.h ; même banc, µs : 64 → 64 en
     // 540 × 960, 2 853 contre 5 003 à un pixel ; 32 → 32, 759 contre 1 098 ; 64 → 64 en 136 × 240, 207 contre
     // 374), sinon le direct à quatre quads, 64 invocations (5 463 contre 5 076 µs à Winograd, 1 063 contre
     // 1 368, 336 contre 941).
-    if (const KernelChoice* c = find(candidates, "direct", std::array<std::uint32_t, 2>{8, 64})) return *c;
+    if (const KernelChoice* c = find(candidates, "direct", std::array<std::uint32_t, 2>{8, 64})) return c;
     // Deux pixels sur Intel Gen12, où quatre débordent (Target::direct_two_pixels ; compilé, non mesuré).
     if (channels > 0 && quads != 0) {
       const std::uint32_t per_invocation = target.direct_two_pixels ? 2 : 4;
       if (const KernelChoice* c =
               find(candidates, "direct", std::array<std::uint32_t, 3>{quads, 64, per_invocation}))
-        return *c;
+        return c;
     }
-    if (const KernelChoice* c = find(candidates, "direct", std::array<std::uint32_t, 2>{4, 64})) return *c;
-    if (direct != candidates.end()) return *direct;
+    if (const KernelChoice* c = find(candidates, "direct", std::array<std::uint32_t, 2>{4, 64})) return c;
+    if (direct != candidates.end()) return &*direct;
   }
   // Winograd F(2×2, 3×3) : ses candidats n'existent que pour une conv 3 × 3 qui s'y prête et sans unités
   // matricielles (lower_conv.cpp) ; un quad, 64 invocations, la taille de sous-groupe du pilote.
   const std::array<std::uint32_t, 2> wino{1, 64};
-  if (const KernelChoice* c = find(candidates, "winograd_f16p", wino)) return *c;
-  if (const KernelChoice* c = find(candidates, "winograd", wino)) return *c;
-  if (const KernelChoice* c = packed_direct(1)) return *c;
+  if (const KernelChoice* c = find(candidates, "winograd_f16p", wino)) return c;
+  if (const KernelChoice* c = find(candidates, "winograd", wino)) return c;
+  if (const KernelChoice* c = packed_direct(1)) return c;
+  return nullptr;
+}
+
+}  // namespace
+
+const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
+                                   std::uint64_t pixels, std::uint32_t channels, std::uint32_t outputs) {
+  const KernelChoice& first = candidates.front();
+  if (const KernelChoice* c = matrix_choice(target, candidates, pixels, channels)) return *c;
+  if (target.matrix_first && matrix_variant(first)) return first;
+  if (const KernelChoice* c = tiled_choice(candidates, pixels, channels, outputs)) return *c;
+  if (const KernelChoice* c = direct_choice(target, candidates, pixels, channels)) return *c;
   return first;
 }
 

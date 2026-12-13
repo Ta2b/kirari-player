@@ -283,6 +283,38 @@ bool Lowerer::viewed(const lower::Node& node) const {
 
 // --- Opérations élément par élément ---
 
+namespace {
+
+// Pente (LeakyRelu), échelle (FakeQuantInt8) et bornes (Clip) d'une opération élément par élément.
+struct UnaryParams {
+  float alpha = 0.0F;
+  float lo = -std::numeric_limits<float>::infinity();
+  float hi = std::numeric_limits<float>::infinity();
+};
+
+std::expected<UnaryParams, Refusal> unary_params(const lower::Graph& graph, const lower::Node& n) {
+  UnaryParams p;
+  if (const auto* leaky = std::get_if<lower::LeakyReluAttrs>(&n.attrs)) p.alpha = leaky->alpha;
+  if (n.op == lower::OpKind::Clip) {
+    for (const std::size_t k : {std::size_t{1}, std::size_t{2}}) {
+      if (!has_input(n, k)) continue;
+      auto bound = const_floats(graph, n, k);
+      if (!bound || bound->size() != 1)
+        return refuse_node(RefusalCode::ShapeInvalid, n, "bornes non constantes");
+      (k == 1 ? p.lo : p.hi) = (*bound)[0];
+    }
+  }
+  if (n.op == lower::OpKind::FakeQuantInt8) {
+    auto scale = const_floats(graph, n, 1);
+    if (!scale || scale->size() != 1 || !((*scale)[0] > 0.0F))
+      return refuse_node(RefusalCode::ShapeInvalid, n, "échelle non constante");
+    p.alpha = (*scale)[0];
+  }
+  return p;
+}
+
+}  // namespace
+
 std::expected<void, Refusal> Lowerer::unary(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   if (viewed(n)) return {};  // Reshape et ses semblables, vus dans leur entrée
@@ -296,25 +328,9 @@ std::expected<void, Refusal> Lowerer::unary(std::size_t index) {
                  x->desc.w != y->desc.w))) {
     return refuse_node(RefusalCode::ShapeInvalid, n, "formes d'entrée et de sortie incompatibles");
   }
-  float alpha = 0.0F;
-  float lo = -std::numeric_limits<float>::infinity();
-  float hi = std::numeric_limits<float>::infinity();
-  if (const auto* leaky = std::get_if<lower::LeakyReluAttrs>(&n.attrs)) alpha = leaky->alpha;
-  if (n.op == lower::OpKind::Clip) {
-    for (const std::size_t k : {std::size_t{1}, std::size_t{2}}) {
-      if (!has_input(n, k)) continue;
-      auto bound = const_floats(graph_, n, k);
-      if (!bound || bound->size() != 1)
-        return refuse_node(RefusalCode::ShapeInvalid, n, "bornes non constantes");
-      (k == 1 ? lo : hi) = (*bound)[0];
-    }
-  }
-  if (n.op == lower::OpKind::FakeQuantInt8) {
-    auto scale = const_floats(graph_, n, 1);
-    if (!scale || scale->size() != 1 || !((*scale)[0] > 0.0F))
-      return refuse_node(RefusalCode::ShapeInvalid, n, "échelle non constante");
-    alpha = (*scale)[0];
-  }
+  const auto params = unary_params(graph_, n);
+  if (!params) return std::unexpected(params.error());
+  const auto [alpha, lo, hi] = *params;
   const std::array tensors{*x, *y};
   auto name = shader("net_unary", tensors);
   if (!name) return std::unexpected(name.error());
