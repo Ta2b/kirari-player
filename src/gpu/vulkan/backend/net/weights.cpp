@@ -62,6 +62,34 @@ std::vector<std::byte> conv_weights(const lower::Tensor& w, std::uint32_t groups
   return out.take();
 }
 
+std::vector<std::byte> conv_weights_pairs(const lower::Tensor& w, std::uint32_t groups, std::uint32_t lanes) {
+  const lower::Dims& d = w.dims;  // [cout][cing][kh][kw]
+  const std::int64_t cout_g = d[0] / groups;
+  const std::int64_t blocks = (cout_g + lanes - 1) / lanes;
+  const std::int64_t cing = d[1];
+  const std::int64_t pairs = (cing + 1) / 2;
+  Packer out(static_cast<std::size_t>(groups * blocks * d[2] * d[3] * pairs * 2 * lanes), BlobType::F16);
+  std::size_t pos = 0;
+  for (std::int64_t g = 0; g < groups; ++g) {
+    for (std::int64_t b = 0; b < blocks; ++b) {
+      for (std::int64_t ky = 0; ky < d[2]; ++ky) {
+        for (std::int64_t kx = 0; kx < d[3]; ++kx) {
+          for (std::int64_t ci = 0; ci < 2 * pairs; ci += 2) {
+            for (std::int64_t l = 0; l < lanes; ++l) {
+              const std::int64_t o = (b * lanes) + l;
+              for (std::int64_t c = 0; c < 2; ++c, ++pos) {
+                if (o < cout_g && ci + c < cing)
+                  out.put(pos, w.value.f[at(d, (g * cout_g) + o, ci + c, ky, kx)]);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return out.take();
+}
+
 std::vector<std::byte> conv_transpose_weights(const lower::Tensor& w, std::uint32_t groups,
                                               std::uint32_t lanes) {
   const lower::Dims& d = w.dims;  // [cin][cout_g][kh][kw]
@@ -193,6 +221,31 @@ std::vector<std::byte> winograd_weights(const lower::Tensor& w, std::uint32_t la
         const std::array<float, 4> u{gg[i][0], 0.5F * (gg[i][0] + gg[i][1] + gg[i][2]),
                                      0.5F * (gg[i][0] - gg[i][1] + gg[i][2]), gg[i][2]};
         for (std::size_t j = 0; j < 4; ++j) out.put(first + (((i * 4) + j) * lanes), u[j]);
+      }
+    }
+  }
+  return out.take();
+}
+
+std::vector<std::byte> winograd_weights_pairs(const lower::Tensor& w, std::uint32_t lanes) {
+  const std::vector<std::byte> by_lane = winograd_weights(w, lanes, BlobType::F32);
+  const std::int64_t cin = w.dims[1];
+  const std::int64_t pairs = (cin + 1) / 2;
+  const std::int64_t blocks = (w.dims[0] + lanes - 1) / lanes;
+  Packer out(static_cast<std::size_t>(blocks * pairs * 2 * 16 * lanes), BlobType::F16);
+  std::size_t pos = 0;
+  for (std::int64_t b = 0; b < blocks; ++b) {
+    for (std::int64_t cp = 0; cp < pairs; ++cp) {
+      for (std::int64_t p = 0; p < 16; ++p) {
+        for (std::int64_t l = 0; l < lanes; ++l) {
+          for (std::int64_t c = 0; c < 2; ++c, ++pos) {
+            const std::int64_t ci = (2 * cp) + c;
+            if (ci >= cin) continue;
+            float value = 0.0F;
+            std::memcpy(&value, by_lane.data() + (4 * ((((b * cin + ci) * 16 + p) * lanes) + l)), 4);
+            out.put(pos, value);
+          }
+        }
       }
     }
   }

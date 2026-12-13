@@ -504,7 +504,10 @@ std::expected<bool, Refusal> Autotuner::agrees_with_direct(const lower::Graph& g
                                                            std::span<const KernelChoice> candidates) {
   if (choice.variant == "direct") return true;
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
-  if (direct == candidates.end()) return false;
+  // Rien à quoi comparer (la Conv en profondeur n'a que ses réglages) : comme le choix déduit, la porte de
+  // bout en bout juge. Refusés, les rangs de la table cédaient au premier réglage, 1,4 à 1,6 fois plus lent
+  // sur les Conv en profondeur de TemporalFix (autotune de la RX 6500).
+  if (direct == candidates.end()) return true;
   const TunerOptions once{.warmup = 0, .passes = 1, .repeats = 1};
   auto reference = measure_with(pipelines_, graph, node, *direct, once);
   if (!reference) return std::unexpected(reference.error());

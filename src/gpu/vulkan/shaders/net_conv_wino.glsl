@@ -9,13 +9,19 @@
 // unique ; les canaux de bourrage ne sont pas lus. L'autotuner compare sa sortie au noyau direct.
 // Variante KIRARI_CONV_PACKED (fp16 de calcul, comme net_conv_f16p) : U en float16, V et les produits
 // en f16vec, sommés par paquets de 16 canaux puis ajoutés à M en float.
+// Variante KIRARI_CONV_DOT2 (Target::f16_dot2, net_dot2.glsl) : V en f16vec2 comme l'empaquetée (deux canaux
+// par instruction), U en float16 rangé par paires de canaux (winograd_weights_pairs), M += U · V en produits
+// par paires à somme float : la moitié des instructions de la transformée et des produits.
 // WT > 1 (variante winograd_tiles) : WT tuiles voisines sur la ligne par invocation, comme le blocage en
 // registres des noyaux CUDA (Rows lignes par warp) : chaque poids lu sert WT fois au lieu d'une, et les
 // colonnes communes à deux tuiles ne se lisent qu'une fois. Chaque tuile somme dans le même ordre qu'à WT 1.
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
 #extension GL_EXT_control_flow_attributes : require
-#ifdef KIRARI_CONV_PACKED
+#ifdef KIRARI_CONV_DOT2
+#include "net_dot2.glsl"
+#endif
+#if defined(KIRARI_CONV_PACKED) || defined(KIRARI_CONV_DOT2)
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #define WINO_D f16vec2
 #define WINO_UNPACK unpackFloat2x16
@@ -69,6 +75,9 @@ layout(std430, binding = 0) readonly buffer SourceU { uint v[]; } src_u;  // deu
 layout(std430, binding = 0) readonly buffer SourceQ { uvec4 v[]; } src_q;  // huit float16
 #ifdef KIRARI_CONV_PACKED
 layout(std430, binding = 1) readonly buffer Weights { f16vec4 w[]; } weights;
+#elif defined(KIRARI_CONV_DOT2)
+// [bloc][paire de canaux][position][quad], cin complété à un nombre pair par un canal nul.
+layout(std430, binding = 1) readonly buffer Weights { uvec4 w[]; } weights;
 #else
 layout(std430, binding = 1) readonly buffer Weights { vec4 w[]; } weights;
 #endif
@@ -128,7 +137,11 @@ void main() {
     if (STEP == 4u) {
       [[unroll]] for (uint r = 0u; r < 4u; ++r) {
         [[unroll]] for (uint c = 0u; c < COLS; ++c)
-          e8[r * COLS + c] = row_in[r] && col_in[c] ? src_q.v[(row_at[r] + col_at[c] + cb) / 4u] : uvec4(0u);
+        {
+          // Lecture non gardée (row_at, col_at à 0 hors de l'image), écartée ensuite : comme net_conv.glsl.
+          const uvec4 x = src_q.v[(row_at[r] + col_at[c] + cb) / 4u];
+          e8[r * COLS + c] = row_in[r] && col_in[c] ? x : uvec4(0u);
+        }
       }
     }
     [[unroll]] for (uint h = 0u; h < STEP; ++h) {
@@ -143,14 +156,13 @@ void main() {
           WINO_D v = WINO_D(0.0);
           if (STEP == 4u) {
             v = WINO_UNPACK(e8[r * COLS + c][h]);
+          } else if (!single) {
+            const WINO_D x = WINO_UNPACK(src_u.v[row_at[r] + col_at[c] + cp]);
+            v = row_in[r] && col_in[c] ? x : WINO_D(0.0);
           } else if (row_in[r] && col_in[c]) {
-            if (single) {
-              const uint iy = oy0 + r - PT;
-              const uint ix = ox0 + c - PL;
-              v.x = WINO_SCALAR(KIRARI_LOAD(src, TX, t_index(xd, n, ci, iy, ix)));
-            } else {
-              v = WINO_UNPACK(src_u.v[row_at[r] + col_at[c] + cp]);
-            }
+            const uint iy = oy0 + r - PT;
+            const uint ix = ox0 + c - PL;
+            v.x = WINO_SCALAR(KIRARI_LOAD(src, TX, t_index(xd, n, ci, iy, ix)));
           }
           e[r * COLS + c] = v;
         }
@@ -180,6 +192,17 @@ void main() {
           d[b + 3u] = t1 - t3;
         }
       }
+#ifdef KIRARI_CONV_DOT2
+      // Le canal seul d'un cin impair : v.y nul, et son voisin de poids aussi.
+      const uint wp = (blk * ((CIN + 1u) / 2u) + cp) * 16u * QUADS;
+      [[unroll]] for (uint p = 0u; p < 16u; ++p) {
+        [[unroll]] for (uint q = 0u; q < QUADS; ++q) {
+          const uvec4 w = weights.w[wp + p * QUADS + q];
+          [[unroll]] for (uint t = 0u; t < WT; ++t)
+            m[(t * 16u + p) * QUADS + q] = dot2_quad(d[t * 16u + p], w, m[(t * 16u + p) * QUADS + q]);
+        }
+      }
+#else
       const uint w0 = (blk * CIN + ci) * 16u * QUADS;
 #ifdef KIRARI_CONV_PACKED
       [[unroll]] for (uint p = 0u; p < 16u; ++p) {
@@ -210,6 +233,7 @@ void main() {
           }
         }
       }
+#endif
 #endif
     }
   }
