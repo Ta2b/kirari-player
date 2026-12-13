@@ -495,12 +495,12 @@ PlaceboScreen::Impl::~Impl() {
     channel->info("profil GPU · grade HDR · {} : moyenne {:.3f} ms ({} passes)", pass.what,
                   static_cast<double>(pass.ns) / 1e6 / static_cast<double>(pass.count), pass.count);
   log_gpu_profile(*channel, "Anime4K", anime4k_gpu_us);
-  if (resizes > 0)
+  if (resizes > 0 || recreations > 1 || slow_presents > 0)
     channel->info(
-        "swapchain : {} redimensionnements, {:.1f} ms en moyenne, {:.1f} ms au plus ; {} "
-        "présentations de plus de {} ms",
-        resizes, static_cast<double>(resize_total_us) / 1000.0 / resizes,
-        static_cast<double>(resize_max_us) / 1000.0, slow_presents, kSlowPresentUs / 1000);
+        "swapchain : {} redimensionnements ({} à taille égale, suboptimale), {:.1f} ms en moyenne, {:.1f} ms "
+        "au plus ; {} créations en tout ; {} présentations de plus de {} ms",
+        resizes, suboptimal_rebuilds, static_cast<double>(resize_total_us) / 1000.0 / std::max(resizes, 1),
+        static_cast<double>(resize_max_us) / 1000.0, recreations, slow_presents, kSlowPresentUs / 1000);
   if (recompositions + reuses > 0)
     channel->info("composition gardée : {} recompositions, {} recopies sans recomposition", recompositions,
                   reuses);
@@ -678,6 +678,9 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   sw_params.min_images = shape.min_images;
   override_swapchain_depth(sw_params, *impl->channel);
   sw_params.present_flags = present_flags(impl->present_level, impl->present_caps);
+  // La swapchain suboptimale reste en place : le lecteur la refait quand la taille change, ou quand l'état
+  // dure (present_level.h, suboptimal_settled), au lieu d'une recréation à chaque image qui le dit.
+  sw_params.allow_suboptimal = true;
   impl->swapchain = pl_vulkan_create_swapchain(impl->vk, &sw_params);
   if (impl->swapchain == nullptr)
     return refuse(RefusalCode::LibraryUnavailable, "pl_vulkan_create_swapchain a échoué");

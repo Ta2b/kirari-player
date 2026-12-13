@@ -173,6 +173,16 @@ constexpr SwapchainShape swapchain_shape(PresentLevel level, PresentWanted wante
   return wanted == PresentWanted::TimingPlain ? SwapchainShape{} : swapchain_shape(level);
 }
 
+// Une swapchain « suboptimale » (VK_SUBOPTIMAL_KHR) n'est plus refaite par libplacebo à l'image suivante
+// (allow_suboptimal, placebo_open.cpp) : la taille qui change la refait déjà (acquire), et un pilote qui
+// répond « suboptimal » pendant tout un redimensionnement ou un passage en plein écran la ferait refaire à
+// chaque image. Elle l'est quand l'état dure kSuboptimalSettleUs à taille égale (changement d'écran, de
+// format). since_us : le premier tour où il a été vu, 0 : pas suboptimale. Pur.
+inline constexpr std::int64_t kSuboptimalSettleUs = 250'000;
+constexpr bool suboptimal_settled(std::int64_t since_us, std::int64_t now_us) {
+  return since_us != 0 && now_us - since_us >= kSuboptimalSettleUs;
+}
+
 // --- Fréquence de l'écran ---
 
 // L'état de la fréquence lu par present timing (6.10) : VkSwapchainTimingPropertiesEXT dit VRR par un

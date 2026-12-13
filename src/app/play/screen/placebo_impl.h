@@ -246,7 +246,12 @@ struct PlaceboScreen::Impl {
   int resizes = 0;             // swapchain refaite à une autre taille
   std::int64_t resize_total_us = 0;
   std::int64_t resize_max_us = 0;
-  int slow_presents = 0;  // au-delà de kSlowPresentUs
+  int slow_presents = 0;                 // au-delà de kSlowPresentUs
+  std::int64_t suboptimal_since_us = 0;  // suboptimal_settled (present_level.h) ; 0 : swapchain optimale
+  int suboptimal_rebuilds = 0;           // swapchain refaite à taille égale, suboptimale depuis longtemps
+  std::uint64_t recreations = 0;         // créations de la swapchain vues par libplacebo, à l'acquisition
+  std::uint64_t recreated_now = 0;       // celles de cette présentation (redimensionnement, OUT_OF_DATE)
+  std::int64_t feedback_us = 0;          // feedback->prepare de cette présentation
   // Le rendu hors écran des essais du bench (ScreenOptions::offscreen) : deux images en file, la cadence de
   // l'écran simulée.
   bool offscreen = false;
@@ -288,8 +293,14 @@ struct PlaceboScreen::Impl {
   std::expected<void, Refusal> present_frame(std::int64_t target_us);     // feedback, puis submit
   void swap_buffers() const;                                              // pl_swapchain_swap_buffers gardé
   // Une présentation de plus de kSlowPresentUs, au journal avec ses étapes.
-  void note_slow_present(OutputSize out, std::int64_t total_us, std::int64_t acquire_us,
-                         std::int64_t render_us, std::int64_t swap_us);
+  struct PresentSteps {
+    std::int64_t total_us = 0;
+    std::int64_t acquire_us = 0;  // redimensionnement compris
+    std::int64_t render_us = 0;
+    std::int64_t submit_us = 0;  // retour de présentation compris
+    std::int64_t swap_us = 0;
+  };
+  void note_slow_present(OutputSize out, const PresentSteps& steps);
   // A10-08 : l'image de la swapchain acquise par start_frame et pas encore soumise. Une sortie de show sur
   // une erreur (texture, overlays, rendu) la laisse acquise ; au tour suivant elle est soumise avant d'en
   // acquérir une autre, sans quoi la swapchain finirait sans image libre ; effacée en noir d'abord (C10-04),

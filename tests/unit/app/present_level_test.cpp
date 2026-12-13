@@ -263,3 +263,11 @@ TEST_CASE("Garde de présentation : un appel court ne déclenche rien", "[app][p
   }
   CHECK_FALSE(std::filesystem::exists(file));
 }
+
+TEST_CASE("Swapchain suboptimale : refaite à taille égale seulement quand l'état dure", "[app][present]") {
+  using namespace kirari::app::play;
+  CHECK_FALSE(suboptimal_settled(0, 10'000'000));  // optimale
+  CHECK_FALSE(suboptimal_settled(1'000'000, 1'000'000));
+  CHECK_FALSE(suboptimal_settled(1'000'000, 1'000'000 + kSuboptimalSettleUs - 1));
+  CHECK(suboptimal_settled(1'000'000, 1'000'000 + kSuboptimalSettleUs));
+}
