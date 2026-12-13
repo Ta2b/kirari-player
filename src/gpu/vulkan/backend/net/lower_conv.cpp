@@ -262,7 +262,8 @@ bool winograd_eligible(const lower::Graph& graph, const lower::Node& node, const
 }
 
 // Conv par tuiles en mémoire partagée (sans groupes, entrée float16 en Nhwc16, sommes en float) : {quads,
-// invocations, quads par invocation, 0, tranches de K}.
+// invocations, quads par invocation, 0, tranches de K}, puis les paquets de 4 pixels par invocation quand il
+// y en a deux.
 bool tiled_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
   if (node.op != lower::OpKind::Conv || !target.f16_storage || groups_of(node) != 1 || quantized(node) ||
       constant_input(graph, node, lower::kConvW) == nullptr)
@@ -308,6 +309,15 @@ void add_tiled_candidates(const lower::Graph& graph, const lower::Node& node, co
     for (const std::uint32_t split : {1U, 2U, 4U, 8U}) {
       if (split > 1 && pixels > kSplitMaxPixels) break;
       out.push_back({.variant = std::string(kTiled), .tuning = {quads, wg, per, 0, split}});
+    }
+  }
+  // Deux paquets de 4 pixels par invocation, à deux quads : 64 sommes, un octet lu en mémoire partagée par
+  // produit au lieu de 1,5 (net_conv.glsl), derrière les autres.
+  for (const auto& [quads, wg] : {std::array{8U, 64U}, std::array{8U, 128U}, std::array{16U, 128U}}) {
+    if (wg > target.max_workgroup_invocations) continue;
+    for (const std::uint32_t split : {1U, 2U, 4U, 8U}) {
+      if (split > 1 && pixels > kSplitMaxPixels) break;
+      out.push_back({.variant = std::string(kTiled), .tuning = {quads, wg, 2, 0, split, 2}});
     }
   }
 }
@@ -492,17 +502,19 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   const bool tiled = choice.variant == kTiled;
   const bool depthwise = choice.variant == kDepthwise;
   if ((!packed && !winograd && !tiled && !depthwise && choice.variant != kDirect) ||
-      choice.tuning.size() < 2 || choice.tuning.size() > 5) {
+      choice.tuning.size() < 2 || choice.tuning.size() > (tiled ? 6U : 5U)) {
     return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
   }
   const std::uint32_t quads = choice.tuning[0];
   const std::uint32_t wg = choice.tuning[1];
   const std::uint32_t pix = choice.tuning.size() >= 3 ? choice.tuning[2] : 1;    // pixels par invocation
   const std::uint32_t sg = choice.tuning.size() >= 4 ? choice.tuning[3] : 0;     // sous-groupe exigé
-  const std::uint32_t split = choice.tuning.size() == 5 ? choice.tuning[4] : 1;  // tranches de K (V1)
+  const std::uint32_t split = choice.tuning.size() >= 5 ? choice.tuning[4] : 1;  // tranches de K (V1)
+  // Tuiles : paquets de 4 pixels par invocation.
+  const std::uint32_t groups4 = choice.tuning.size() == 6 ? choice.tuning[5] : 1;
   if (quads < 1 || quads > (tiled ? 16U : 8U) || wg < 1 || wg > target_.max_workgroup_invocations ||
       pix < 1 || pix > 4 || split < 1 || split > kMaxSplit || (split > 1 && winograd) ||
-      (tiled && (sg != 0 || quads % pix != 0 || wg % (quads / pix) != 0))) {
+      (tiled && (sg != 0 || quads % pix != 0 || wg % (quads / pix) != 0 || groups4 < 1 || groups4 > 2))) {
     return refuse_node(RefusalCode::InputMismatch, n, "réglage hors de ses bornes");
   }
   if (depthwise &&
@@ -602,11 +614,14 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   const Binding scratch = split > 1 ? Binding{.kind = BindingKind::Scratch} : Binding{};
   constants.push_back(split);
   std::vector<std::uint32_t> reduce_constants = reduce_then_flush(constants, target_, packed);
+  // Tuiles à deux paquets de pixels par invocation : TPG (39), derrière la place de FLUSH (38) ; à un paquet,
+  // les constantes d'avant.
+  if (tiled && groups4 > 1) constants.insert(constants.end(), {0U, groups4});
   // Tuiles : TM pixels de sortie à la suite par groupe de travail, toutes lignes confondues.
   // Par canal : les quads de canaux de chaque pixel à la suite, tous les pixels sur x.
   const std::array<std::uint32_t, 3> grid =
       depthwise ? std::array<std::uint32_t, 3>{div_up(yc.h * yc.w * div_up(yc.c, 4), wg), 1, z}
-      : tiled   ? std::array<std::uint32_t, 3>{div_up(yc.h * yc.w, wg / (quads / pix) * 4), 1, z}
+      : tiled   ? std::array<std::uint32_t, 3>{div_up(yc.h * yc.w, wg / (quads / pix) * groups4 * 4), 1, z}
                 : std::array<std::uint32_t, 3>{div_up(across, wg), yc.h, z};
   if (grid[0] > target_.max_workgroup_count_x)
     return refuse_node(RefusalCode::ShapeInvalid, n, "trop de groupes");

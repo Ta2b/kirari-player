@@ -8,7 +8,8 @@
 // construit sans rien exécuter) et coché (le choix déduit puis l'essai de l'abaissement, sommes float16
 // permises hors de la porte stricte ; la vérification contre le noyau direct est supposée passer, rien ne
 // s'exécute). Une ligne « AUDIT| » par pipeline distinct. « [.isa_audit_candidats] » compile en plus chaque
-// candidat des couches d'au moins 2^16 pixels de sortie, une ligne « CAND| » chacun.
+// candidat des couches d'au moins 2^12 pixels de sortie (le corps de DistilDRBA en 1080p, 120 × 68, compris),
+// une ligne « CAND| » chacun.
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
@@ -258,7 +259,7 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
 
 namespace kirari::gpu::vk::test {
 
-// Pour chaque couche distincte d'au moins 2^16 pixels de sortie, chaque candidat
+// Pour chaque couche distincte d'au moins 2^12 pixels de sortie, chaque candidat
 // compilé : ce que le compilateur ferait de l'autre choix, pour régler le choix déduit d'une famille sans la
 // mesurer. Une ligne « CAND| » par candidat.
 TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.isa_audit_candidats]") {
@@ -294,7 +295,7 @@ TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.i
     const net::ArtifactData data = require_value(net::deserialize(require_value(net::read_file(e.path()))));
     for (std::size_t k = 0; k < data.graph.nodes.size(); ++k) {
       const lw::Dims& o = data.graph.tensors[data.graph.nodes[k].outputs[0]].dims;
-      if (o.size() != 4 || o[0] * o[2] * o[3] < (1 << 16)) continue;
+      if (o.size() != 4 || o[0] * o[2] * o[3] < (1 << 12)) continue;
       const std::vector<net::KernelChoice> cands =
           require_value(net::candidates(data.graph, k, device.target));
       if (cands.size() < 2) continue;

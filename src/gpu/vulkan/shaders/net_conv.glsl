@@ -98,12 +98,16 @@ vec4 finish4(vec4 a, uint n, uint c4, uint oy, uint ox) {
 #ifdef KIRARI_CONV_TILED
 // Variante par tuiles (KIRARI_CONV_TILED, sans groupes, entrée float16 en Nhwc16) : le groupe de travail
 // calcule TM pixels de sortie à la suite (toutes lignes confondues, pour les petites grilles) pour 4 × QUADS
-// canaux ; chaque invocation, 4 pixels de PIX quads. K (taps × canaux) avance par paquets de KC canaux d'un
-// tap, rangés en mémoire partagée : x en [k][4 pixels], les poids en [k][quad] ; 1 + PIX lectures de 16 octets
-// pour 16 × PIX produits. Les tranches de K (SPLIT) se partagent les paquets.
+// canaux ; chaque invocation, TPG paquets de 4 pixels de PIX quads. K (taps × canaux) avance par paquets de KC
+// canaux d'un tap, rangés en mémoire partagée : x en [k][4 pixels], les poids en [k][quad] ; TPG + PIX lectures
+// de 16 octets pour 16 × TPG × PIX produits. Les tranches de K (SPLIT) se partagent les paquets.
+// Octets lus en mémoire partagée par produit : 2 à un paquet et un quad, 1,5 à un paquet et deux quads, 1 à
+// deux et deux ; elle en sert 128 par cycle et par SM (Ada) ou par CU (RDNA), pour 128 ou 64 produits.
+layout(constant_id = 39) const uint TPG = 1;      // 38 : FLUSH du direct empaqueté, absent ici
 const uint KC = 16u;
 const uint QCOLS = QUADS / PIX;                   // invocations côte à côte sur les canaux
-const uint PGROUPS = gl_WorkGroupSize.x / QCOLS;  // paquets de 4 pixels
+const uint PROWS = gl_WorkGroupSize.x / QCOLS;    // invocations côte à côte sur les pixels
+const uint PGROUPS = PROWS * TPG;                 // paquets de 4 pixels
 const uint TM = PGROUPS * 4u;
 shared vec4 tile_a[KC * PGROUPS];
 shared vec4 tile_b[KC * QUADS];
@@ -143,9 +147,10 @@ void main() {
   const uint per = (steps + SPLIT - 1u) / SPLIT;
   const uint s_lo = min(steps, split * per);
   const uint s_hi = min(steps, s_lo + per);
-  // acc[r * 4 + p] : pixel p, quad tq + r × QCOLS (les quads d'une invocation, espacés : lectures sans conflit).
-  vec4 acc[4u * PIX];
-  [[unroll]] for (uint a = 0u; a < 4u * PIX; ++a) acc[a] = vec4(0.0);
+  // acc[(g × PIX + r) × 4 + p] : pixel p du paquet tp + g × PROWS, quad tq + r × QCOLS (paquets et quads d'une
+  // invocation espacés : lectures sans conflit).
+  vec4 acc[4u * PIX * TPG];
+  [[unroll]] for (uint a = 0u; a < 4u * PIX * TPG; ++a) acc[a] = vec4(0.0);
   for (uint s = s_lo; s < s_hi; ++s) {
     const uint tap = s / chunks;
     const uint c0 = (s % chunks) * KC;
@@ -183,22 +188,27 @@ void main() {
     }
     barrier();
     [[unroll]] for (uint k = 0u; k < KC; ++k) {
-      const vec4 a = tile_a[k * PGROUPS + tp];
-      [[unroll]] for (uint r = 0u; r < PIX; ++r) {
-        const vec4 w = tile_b[k * QUADS + tq + r * QCOLS];
-        acc[r * 4u] += a.x * w;
-        acc[r * 4u + 1u] += a.y * w;
-        acc[r * 4u + 2u] += a.z * w;
-        acc[r * 4u + 3u] += a.w * w;
+      [[unroll]] for (uint g = 0u; g < TPG; ++g) {
+        const vec4 a = tile_a[k * PGROUPS + tp + g * PROWS];
+        [[unroll]] for (uint r = 0u; r < PIX; ++r) {
+          const vec4 w = tile_b[k * QUADS + tq + r * QCOLS];
+          const uint o = (g * PIX + r) * 4u;
+          acc[o] += a.x * w;
+          acc[o + 1u] += a.y * w;
+          acc[o + 2u] += a.z * w;
+          acc[o + 3u] += a.w * w;
+        }
       }
     }
     barrier();
   }
-  [[unroll]] for (uint r = 0u; r < PIX; ++r) {
-    const uint c4 = block * 4u * QUADS + 4u * (tq + r * QCOLS);
-    [[unroll]] for (uint p = 0u; p < 4u; ++p) {
-      const uint m = m0 + tp * 4u + p;
-      if (m < pixels) store_quad(acc[r * 4u + p], n, split, c4, m / WOUT, m % WOUT);
+  [[unroll]] for (uint g = 0u; g < TPG; ++g) {
+    [[unroll]] for (uint r = 0u; r < PIX; ++r) {
+      const uint c4 = block * 4u * QUADS + 4u * (tq + r * QCOLS);
+      [[unroll]] for (uint p = 0u; p < 4u; ++p) {
+        const uint m = m0 + (tp + g * PROWS) * 4u + p;
+        if (m < pixels) store_quad(acc[(g * PIX + r) * 4u + p], n, split, c4, m / WOUT, m % WOUT);
+      }
     }
   }
 }
