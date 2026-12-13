@@ -371,4 +371,18 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   matrices.matrix_first = true;
   const std::array with_matrix{matrix, direct, packed_two};
   CHECK(net::deduced_choice(matrices, with_matrix) == matrix);
+  // Grande grille à matrices : les tuiles à halo en sommes float16, sauf sur RDNA 3
+  // (Target::matrix_f16_sums_wide), où ACO déverse leurs registres : la même tuile en sommes float.
+  const KernelChoice halo16{.variant = "coopmat_acc16", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}};
+  const KernelChoice halo32{.variant = "coopmat", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}};
+  const KernelChoice halo_direct{.variant = "coopmat", .tuning = {1, 4, 0, 1, 1, 0, 1, 1}};
+  net::Target units;
+  units.matrix_units = true;
+  const std::array big{direct, halo16, halo32, halo_direct};
+  CHECK(net::deduced_choice(units, big, 540 * 960, 64, 64) == halo16);
+  net::Target rdna3 = units;
+  rdna3.matrix_f16_sums_wide = true;
+  CHECK(net::deduced_choice(rdna3, big, 540 * 960, 64, 64) == halo32);
+  const std::array no_halo32{direct, halo16, halo_direct};
+  CHECK(net::deduced_choice(rdna3, no_halo32, 540 * 960, 64, 64) == halo16);
 }

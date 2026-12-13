@@ -80,8 +80,16 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
   // Ti, en lecture, cache neuf, 13 décembre 2026 : 3 × 3 de 25 et 32 à 32 canaux en 6 × 960 × 540, 3,00 et
   // 1,90 (cN_wino) → 1,43 et 1,41 ms ; 32 → 1, 1,53 (tuiles sans matrices) → 0,94 ms ; fenêtre 14,85 → 12,2
   // ms.
+  // Sur RDNA 3 (Target::matrix_f16_sums_wide), la même tuile en sommes float : une tuile de sommes float16 y
+  // prend 8 VGPR comme en float (GPUOpen, « How to accelerate AI applications on RDNA 3 using WMMA ») et
+  // aucun débit n'y est annoncé à part pour elles (déduit, non mesuré), mais ACO déverse 181 VGPR à 64
+  // canaux, 41 à 48 et 70 sur la 2 × 2 de 32 à 52 canaux de RIFE, contre aucun en sommes float (navi31 et
+  // gfx1150, Mesa 25.2.8, appareil nul, [.isa_audit_candidats]). RDNA 4 ne déverse pas : inchangé.
   if (target.matrix_units && pixels > detail::kMatrixSplitMaxPixels && channels >= kMatrixBigMinChannels) {
     using T = std::array<std::uint32_t, 8>;
+    if (target.matrix_f16_sums_wide) {
+      if (const KernelChoice* c = find(candidates, "coopmat", T{4, 8, 0, 0, 1, 0, 1, 1})) return *c;
+    }
     if (const KernelChoice* c = find(candidates, "coopmat_acc16", T{4, 8, 0, 0, 1, 0, 1, 1})) return *c;
     if (const KernelChoice* c = find(candidates, "coopmat", T{1, 4, 0, 1, 1, 0, 1, 1})) return *c;
   }
