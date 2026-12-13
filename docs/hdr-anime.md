@@ -40,14 +40,18 @@ la pile de LUT :
 Le détecteur tourne dans `Grade`, toujours **après TemporalFix** (et après SPAN quand SPAN est actif), jamais sur
 la source brute :
 
-- **Lecture HDR10 avec SPAN + RIFE ou DistilDRBA** (sans Anime4K ni grain AV1) : le « grade avant le warp »
+- **Lecture HDR10 avec RIFE mouvement ou DistilDRBA** (sans Anime4K ni grain AV1) : le « grade avant le warp »
   (`PlaceboSourceGrader`, `src/chain/run/upscale_span.cpp`) exécute le grade complet — détecteur d'éclats et montée
-  HDR compris — **une seule fois par image source**, après TemporalFix et SPAN et avant le warp. L'interpolateur
-  warpe ensuite les images PQ BT.2020 déjà gradées (3 canaux RVB, sans transporter de 4e canal de masque dans le
-  ring, tout en préservant la crête des étincelles fines en mouvement).
-- **Lecture sans « grade avant le warp »** (GMFSS, Smooth, sans SPAN avec TemporalFix, sans interpolation, Anime4K
-  ou grain AV1 actif) **et export** (`Grade::Target::Yuv`, passe `PREOUTPUT` avant encodage YCbCr) : le grade et le
-  détecteur tournent sur chaque image présentée ou exportée, après l'interpolation.
+  HDR compris — **une seule fois par image source**, juste après TemporalFix (et après SPAN quand il est actif) et
+  avant le warp. Sans SPAN, il grade une copie de chaque source à la taille de travail (`graded_copies`,
+  `src/chain/run/upscale_start.cpp`), TemporalFix compris ; DistilDRBA y prend sa variante mouvement (même graphe,
+  warp final refait hors du réseau) pour que le warp lise ces copies. L'interpolateur warpe ensuite les images PQ
+  BT.2020 déjà gradées (3 canaux RVB, sans transporter de 4e canal de masque dans le ring, tout en préservant la
+  crête des étincelles fines en mouvement).
+- **Lecture sans « grade avant le warp »** (GMFSS, Smooth, RIFE en variante image — `--rife-image`, ou sous Vulkan
+  sans le fusionné —, warp avant SPAN, sans interpolation, Anime4K ou grain AV1 actif) **et export**
+  (`Grade::Target::Yuv`, passe `PREOUTPUT` avant encodage YCbCr) : le grade et le détecteur tournent sur chaque image présentée ou exportée,
+  après l'interpolation. Sans interpolation, une image représentée à l'écran reprend sa composition gardée.
 
 Warper séparément le masque comme 4e canal ajouterait +33 % de bande passante sur les tenseurs et risquerait un
 désalignement aux frontières d'occlusion, sans gain face au grade avant le warp (lecture principale) et au coût
