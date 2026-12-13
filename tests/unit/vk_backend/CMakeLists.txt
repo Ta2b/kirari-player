@@ -51,6 +51,7 @@ kirari_add_unit_tests(vk_backend
     gmfss_ops_test.cpp
     rife_fused_banc_test.cpp
     drba_fused_banc_test.cpp
+    net_isa_audit_test.cpp
     rife_fused_chain_test.cpp
     tfix_fused_chain_test.cpp
     rife_fused_test.cpp
