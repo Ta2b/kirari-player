@@ -428,6 +428,15 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(plain, pointwise, 6 * 135 * 240, 0, 48, 48) == tiled_wide);
   CHECK(net::deduced_choice(plain, pointwise, 6 * 34 * 60, 0, 64, 64) == tiled_mid);
   CHECK(net::deduced_choice(plain, pointwise, 6 * 135 * 240, 0, 48, 16) == eight);
+  // Grille moyenne : les tuiles dès 32 canaux (bloc 2 de DistilDRBA, 48 → 96 en 120 × 68) ; petite grille
+  // (32 × 32 pixels au plus) : 64 canaux et les tranches de K.
+  const KernelChoice tiled_split{.variant = "tiled", .tuning = {4, 64, 1, 0, 8}};
+  const std::array mid_grid{direct, packed, wino_packed, tiled_mid, tiled_split};
+  CHECK(net::deduced_choice(plain, mid_grid, 120 * 68, 48, 96) == tiled_mid);
+  CHECK(net::deduced_choice(plain, mid_grid, 6 * 60 * 34, 32, 64) == tiled_mid);
+  CHECK(net::deduced_choice(plain, mid_grid, 30 * 30, 48, 96) == wino_packed);
+  CHECK(net::deduced_choice(plain, mid_grid, 30 * 30, 64, 64) == tiled_split);
+  CHECK(net::deduced_choice(plain, mid_grid, 120 * 68, 16, 96) == wino_packed);
   const std::array matrix_pointwise{matrix, direct, tiled_wide};
   CHECK(net::deduced_choice(matrices, matrix_pointwise, 6 * 135 * 240, 0, 48, 48) == matrix);
   // Grande grille à matrices : les tuiles à halo en sommes float16, sauf sur RDNA 3

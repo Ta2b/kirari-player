@@ -2,15 +2,15 @@
 // vient de ce qu'on sait de la famille. Déduit, non mesuré. Sur une carte à matrices coopératives, le premier
 // candidat matriciel, déjà en tête (Target::matrix_first), et sur une petite grille celui qui remplit la
 // carte (net/conv_matrix.h, matrix_fill_first). Sans matrices, la conv par tuiles d'abord (32 canaux d'entrée
-// et plus, 1 × 1 comprises ; 64 sur une petite grille), puis selon la taille de la grille : le noyau direct
-// en fp16 empaqueté à quatre pixels par invocation sur une grande (64 canaux et plus), à un sur une moyenne,
-// Winograd en fp16 empaqueté sur une petite ; en sommes float, le direct à quatre quads hors des petites
-// grilles. Notre Winograd F(2×2) d'un quad par invocation n'est pas celui de ncnn, en GEMM : il perd 1,7 à 4
-// fois hors des petites grilles (tune/deduced.cpp). Le choix passe ensuite par la vérification contre le
-// noyau direct et par la porte de bout en bout, qui rendent les sommes en float à une couche trop loin de la
-// référence. Les recettes de l'abaissement (Target::wino_cn, tile_weights ; docs/moteurs.md) remplacent le
-// rang d'une table ou le choix déduit par leur variante, pour la mesurer face à la table sans campagne de
-// tables : déduit lui aussi, jugé par la même vérification et la même porte.
+// et plus, 1 × 1 comprises ; 64 sur une petite grille, jusqu'à 32 × 32 pixels), puis selon la taille de la
+// grille : le noyau direct en fp16 empaqueté à quatre pixels par invocation sur une grande (64 canaux et
+// plus), à un sur une moyenne, Winograd en fp16 empaqueté sur une petite ; en sommes float, le direct à
+// quatre quads hors des petites grilles. Notre Winograd F(2×2) d'un quad par invocation n'est pas celui de
+// ncnn, en GEMM : il perd 1,7 à 4 fois hors des petites grilles (tune/deduced.cpp). Le choix passe ensuite
+// par la vérification contre le noyau direct et par la porte de bout en bout, qui rendent les sommes en float
+// à une couche trop loin de la référence. Les recettes de l'abaissement (Target::wino_cn, tile_weights ;
+// docs/moteurs.md) remplacent le rang d'une table ou le choix déduit par leur variante, pour la mesurer face
+// à la table sans campagne de tables : déduit lui aussi, jugé par la même vérification et la même porte.
 #pragma once
 
 #include <cstdint>

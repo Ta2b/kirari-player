@@ -19,9 +19,9 @@ namespace {
 constexpr std::uint64_t kDirectFourPixelsMin = 512ULL * 512ULL;
 constexpr std::uint32_t kDirectFourPixelsMinChannels = 64;
 constexpr std::uint64_t kWinogradMaxPixels = 128ULL * 128ULL;
-// Conv par tuiles : canaux d'entrée au moins (64 jusqu'à kTiledMidMaxPixels pixels de sortie, les seuls
-// mesurés), tranches de K jusqu'à kTiledSplitMaxPixels, seize quads au-delà de kTiledMidMaxPixels pour 48
-// canaux de sortie au moins.
+// Conv par tuiles : canaux d'entrée au moins (64 jusqu'à kTiledSplitMaxPixels pixels de sortie, les seuls
+// mesurés), tranches de K jusque-là, seize quads au-delà de kTiledMidMaxPixels pour 48 canaux de sortie au
+// moins.
 constexpr std::uint32_t kTiledMinChannels = 32;
 constexpr std::uint32_t kTiledSmallMinChannels = 64;
 constexpr std::uint64_t kTiledSplitMaxPixels = 32ULL * 32ULL;
@@ -111,19 +111,27 @@ const KernelChoice* tiled_choice(std::span<const KernelChoice> candidates, std::
   // 11,8 → 10,7. Le banc d'une couche seule ([.drba_corps_banc], écarté) les donnait deux fois plus lentes
   // qu'au moteur. Non mesuré sur Intel.
   // Les 1 × 1 y comptent leurs canaux (deduced_choice, pointwise_channels). TemporalFix en fenêtre 1080p,
-  // même carte, en lecture, profil par dispatch, choix déduits contre autotune : 48 → 48 en 6 × 135 × 240,
-  // 0,86 ms au direct contre 0,084 aux tuiles ; 64 → 64 en 6 × 68 × 120, 0,093 contre 0,026 ; la fenêtre 19,4
+  // même carte, en lecture, profil par dispatch, choix déduits contre autotune : 48 → 48 en 6 × 240 × 135,
+  // 0,86 ms au direct contre 0,084 aux tuiles ; 64 → 64 en 6 × 120 × 68, 0,093 contre 0,026 ; la fenêtre 19,4
   // ms au déduit contre 14,55 à l'autotune, l'écart presque tout dans ces 1 × 1. L'autotune RDNA 2 (RX 6500,
-  // RADV) les prend aussi : 48 → 48 en 6 × 68 × 120 à 16,128,2,0,1, ce choix-ci, et 64 → 64 en 6 × 34 × 60 à
+  // RADV) les prend aussi : 48 → 48 en 6 × 120 × 68 à 16,128,2,0,1, ce choix-ci, et 64 → 64 en 6 × 60 × 34 à
   // 8,64,1,0,1 (8,128,1,0,1 ici). SPAN (1 × 1 de 48 à 256 canaux en 960 × 540) : déduit, non mesuré.
+  // Sur une grille moyenne, dès 32 canaux : les autotunes les y prennent là où le déduit gardait le direct.
+  // RX 6500 (RADV, rc.46) : 48 → 96 en 120 × 68 (bloc 2 de DistilDRBA et de RIFE) à 12,64,3,0,1, 8,128,1,0,1
+  // troisième, le direct hors des trois premiers ; 32 → 64 en 6 × 60 × 34 (TemporalFix) et en 240 × 136
+  // (RIFE 4.25) à 16,64,4,0,1 ; 48 → 96 en 6 × 30 × 17 à 16,256,1,0,1,2. RTX 4070 Ti en --vk-no-matrix, en
+  // lecture : les mêmes sorties (96 canaux en 120 × 68, 64 en 240 × 136) aux tuiles à l'autotune, environ
+  // 0,15 ms en tout avec deux couches de moins de 32 canaux. Les parties fixes des têtes de DistilDRBA
+  // (net/head_split.h, 48 canaux), sans rang de table, y passent aussi : déduit, non mesuré.
   if (pixels != 0 && channels >= kTiledMinChannels) {
     std::array<std::uint32_t, 5> tiled{};
     if (pixels > kTiledMidMaxPixels)
       tiled = outputs >= kTiledWideMinOutputs ? std::array<std::uint32_t, 5>{16, 128, 2, 0, 1}
                                               : std::array<std::uint32_t, 5>{8, 128, 2, 0, 1};
+    else if (pixels > kTiledSplitMaxPixels)
+      tiled = {8, 128, 1, 0, 1};
     else if (channels >= kTiledSmallMinChannels)
-      tiled = pixels <= kTiledSplitMaxPixels ? std::array<std::uint32_t, 5>{4, 64, 1, 0, 8}
-                                             : std::array<std::uint32_t, 5>{8, 128, 1, 0, 1};
+      tiled = {4, 64, 1, 0, 8};
     if (const KernelChoice* c = find(candidates, "tiled", tiled)) return c;
   }
   return nullptr;
