@@ -94,6 +94,17 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
     note(i18n::tr("Greyed out: the video is already HDR, it is shown without the anime grade."));
 }
 
+// Le limiteur de flashs (docs/flashs.md) : hors de la zone HDR, il atténue en sortie SDR comme HDR, sur toute
+// source (render/flash_dim.h, avant le grade).
+static void flashes_section(PlaySettings& d) {
+  section(i18n::tr("Flashes"));
+  const PlaySettings defaults;
+  panel::check(i18n::tr("Limit rapid flashes"), d.flash_guard, defaults.flash_guard,
+               {.body = i18n::tr("Dims the whole picture during flashing that could trigger seizures "
+                                 "(more than three flashes a second, red flashes, long flashing sequences), "
+                                 "from just before it starts. SDR and HDR output. Recommended: on.")});
+}
+
 // L'intensité des LUT de contraste et d'éclats (0 : la pile de référence), dans l'Avancé de l'onglet Image :
 // un réglage fin du look, qu'on touche après les couleurs.
 static void lut_section(PlaySettings& d, bool source_hdr) {
@@ -144,19 +155,20 @@ bool grade_slider(const char* label, double& value, core::Range<double> range) {
 
 // --- Vidéo > Image ---
 
-// Vidéo > Image : les couleurs (SDR comme HDR), puis le pic de l'écran, le blanc des surfaces et le limiteur
-// de flashs, grisés en sortie SDR ; en avancé, les LUT.
+// Vidéo > Image : les couleurs et le limiteur de flashs (SDR comme HDR), puis le pic de l'écran, le blanc des
+// surfaces et les lumières vives, grisés en sortie SDR ; en avancé, les LUT.
 
 void image_page(PlaySettings& d, const SettingsChoices& choices) {
   colors_section(d, choices.source_hdr);
+  flashes_section(d);
   panel::end_group();  // avant la zone grisée du HDR : un encadré ne se ferme pas dans une autre zone
   if (!choices.hdr_output)
     panel::wrapped(
         i18n::tr("The output is SDR: the HDR settings below apply when it is HDR (Video > General)."));
   ImGui::BeginDisabled(!choices.hdr_output);
   section(i18n::tr("Brightness"));
-  // Deux réglages par ligne, comme chez Dolphin. Le blanc des surfaces et le limiteur de flashs sont ceux
-  // du grade anime : grisés sur une source déjà HDR, qu'il ne retouche pas.
+  // Deux réglages par ligne, comme chez Dolphin. Le blanc des surfaces et les lumières vives sont ceux du
+  // grade anime : grisés sur une source déjà HDR, qu'il ne retouche pas.
   if (panel::begin_grid("##luminosite")) {
     panel::cell();
     // Un seul curseur : son bout gauche, sous le plus bas des pics réglables, est « Auto », la crête que
@@ -213,21 +225,15 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     ImGui::EndDisabled();
     panel::cell();
     panel::check(
-        i18n::tr("Limit rapid flashes"), d.flash_guard, defaults.flash_guard,
-        {.body = i18n::tr("Dims the whole picture during flashing that could trigger seizures "
-                          "(more than three flashes a second, red flashes, long flashing sequences), "
-                          "from just before it starts. Recommended: on.")});
-    panel::cell();
-    panel::check(
-        i18n::tr("Bright lights"), d.grade_values.emitters, defaults.grade_values.emitters,
+        i18n::tr("Bright lights (experimental)"), d.grade_values.emitters, defaults.grade_values.emitters,
         {.body = i18n::tr("Makes lights, sparks and magic shine above the picture's white, up to the "
-                          "display peak, without brightening skin, skies or white clothes. Recommended: on."),
+                          "display peak. Experimental: skin and white areas are still often mistaken for "
+                          "lights and brightened. Recommended: off."),
          .unavailable = source_hdr});
     panel::end_grid();
     if (ImGui::Button(i18n::tr("Defaults##hdr"))) {
       d.true_hdr_peak = defaults.true_hdr_peak;
       d.white_level = defaults.white_level;
-      d.flash_guard = defaults.flash_guard;
       d.grade_values.emitters = defaults.grade_values.emitters;
     }
   }

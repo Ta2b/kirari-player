@@ -123,16 +123,11 @@ TEST_CASE("Réglages du menu : le mouvement estimé en 720p rouvre la lecture",
   CHECK_FALSE(change.reason.empty());
 }
 
-TEST_CASE("Réglages du menu : les panoramiques stables rechargent aussi DistilDRBA", "[app][settings]") {
+TEST_CASE("Réglages du menu : le mouvement en 720p recharge aussi DistilDRBA", "[app][settings]") {
   PlaySettings running;
   running.motion_engine = MotionEngine::DistilDrba;
   running.rife_factor = 3;
   PlaySettings wanted = running;
-  wanted.pan_lock = true;
-  const PlaySettings live = live_part(running, wanted, true);
-  CHECK_FALSE(live.pan_lock);
-  CHECK(change_between(live, wanted, true).cost == ChangeCost::Reopen);
-  wanted = running;
   wanted.motion_720p = true;
   CHECK(change_between(running, wanted, true).cost == ChangeCost::Reopen);
 }
@@ -198,7 +193,6 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"smooth_drawings", [](PlaySettings& s) { s.smooth_drawings = !s.smooth_drawings; }},
       {"cubic_warp", [](PlaySettings& s) { s.cubic_warp = !s.cubic_warp; }},
       {"motion_720p", [](PlaySettings& s) { s.motion_720p = !s.motion_720p; }},
-      {"pan_lock", [](PlaySettings& s) { s.pan_lock = !s.pan_lock; }},
       {"auto_off", [](PlaySettings& s) { s.auto_off = !s.auto_off; }},
       {"pair_scale", [](PlaySettings& s) { s.pair_scale = !s.pair_scale; }},
       {"strong_middle", [](PlaySettings& s) { s.strong_middle = !s.strong_middle; }},
@@ -342,7 +336,8 @@ TEST_CASE("Réglages : « Lisser les dessins tenus » rouvre la lecture, l'optio
 
 TEST_CASE("--no-emitters coupe les éclats pour la lecture, sans écraser le réglage du fichier",
           "[app][settings]") {
-  const PlaySettings from_file;  // les éclats sont activés par défaut
+  PlaySettings from_file;
+  from_file.grade_values.emitters = true;  // allumés dans le fichier
   PlayOptions options;
   options.no_emitters = true;
   const PlaySettings started = settings_for(from_file, options);

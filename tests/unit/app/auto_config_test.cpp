@@ -339,7 +339,6 @@ TEST_CASE("un réglage de chaîne fait à la main se voit, pas un réglage de le
         +[](kirari::app::play::PlaySettings& s) { s.drba_fused = !s.drba_fused; },
         +[](kirari::app::play::PlaySettings& s) { s.smooth_drawings = !s.smooth_drawings; },
         +[](kirari::app::play::PlaySettings& s) { s.cubic_warp = !s.cubic_warp; },
-        +[](kirari::app::play::PlaySettings& s) { s.pan_lock = !s.pan_lock; },
         +[](kirari::app::play::PlaySettings& s) { s.pair_scale = !s.pair_scale; },
         +[](kirari::app::play::PlaySettings& s) { s.strong_middle = !s.strong_middle; },
         +[](kirari::app::play::PlaySettings& s) { s.auto_cap = s.auto_cap == 60 ? 120 : 60; },

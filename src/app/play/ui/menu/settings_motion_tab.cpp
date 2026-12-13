@@ -48,20 +48,6 @@ void cubic_warp_checkbox(PlaySettings& d) {
        .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife, i18n::tr("RIFE only"))});
 }
 
-// Le mouvement d'ensemble (PlaySettings::pan_lock) : éteint par défaut.
-void pan_lock_checkbox(PlaySettings& d) {
-  const bool warp = d.motion_engine == MotionEngine::Rife || d.motion_engine == MotionEngine::DistilDrba;
-  panel::check(
-      i18n::tr("Steady slow pans"), d.pan_lock, kDefaults.pan_lock,
-      {.body = i18n::tr(
-           "On slow pans, the whole picture moves as one, measured to a hundredth of a pixel, instead "
-           "of in small uneven steps: backgrounds glide without wobbling. Works with DistilDRBA Motion "
-           "and with RIFE frames on the regular warp; frames under Keep poses keep their own. Speed: "
-           "negligible cost. Recommended: off; on if slow pans wobble."),
-       .apply = panel::Apply::Reload,
-       .unavailable = panel::unless(warp, i18n::tr("RIFE or DistilDRBA only"))});
-}
-
 // --- Précision du mouvement ---
 
 // Pourquoi le réglage est grisé, ou vide s'il s'applique. GMFSS ne réduit son mouvement qu'en CUDA natif :
@@ -597,7 +583,6 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
     ImGui::BeginDisabled(!on);
     held_drawings_combo(d);
     motion_precision_combo(d, choices);
-    pan_lock_checkbox(d);
     cubic_warp_checkbox(d);
     ImGui::EndDisabled();
     panel::next_box();

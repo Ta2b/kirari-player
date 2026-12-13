@@ -125,7 +125,7 @@ struct UpscaleSetup {
   GmfssSetup gmfss;  // GMFSS Fortuna Union (upscale_gmfss.cpp)
   // Le filtre qui lit les images au warp de la variante mouvement de RIFE (PlaySettings::cubic_warp).
   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
-  bool pan_lock = false;  // mouvement d'ensemble au même warp (PlaySettings::pan_lock, spec/warp_pan.h)
+  bool pan_lock = false;  // mouvement d'ensemble au même warp (spec/warp_pan.h), toujours en lecture
   std::vector<RingSlotDesc> slots;  // ring de render, à la taille de sortie de SPAN
   // Le grade avant le warp (source_grade.h) : chaque source gradée une fois, à sa sortie de SPAN quand le
   // warp le suit, ou sur sa copie sans SPAN (warps_spanned) ; nullptr : l'écran grade chaque image affichée.

@@ -69,7 +69,9 @@ struct GradeSettings {
   // la main ne l'est pas (settings_to_save).
   int anime_contrast = 100;
   int anime_saturation = 100;
-  bool emitters = true;        // détecteur d'éclats/lumières dans le tiers haut ([hdr] emitters)
+  // Détecteur d'éclats/lumières dans le tiers haut ([hdr] bright_lights) : expérimental, éteint par défaut
+  // (des peaux et des blancs pris pour des lumières).
+  bool emitters = false;
   bool emitters_mask = false;  // vue thermique du masque (--emitters-mask ; jamais écrit dans play.toml)
   double black_lo = 0.0;       // nits : vrai noir OLED sous ce seuil
   double black_hi = 0.0;       // nits : fin du pied ; <= black_lo, la passe est sautée

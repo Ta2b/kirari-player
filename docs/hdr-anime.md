@@ -65,8 +65,10 @@ mesuré par image (+0,028 ms en 4K).
   toutes les passes de la pyramide rendent aussitôt `vec4(0)`.
 - **Limites connues** : les sources blanches achromatiques en plein jour lumineux sont volontairement traitées avec
   prudence (pour éviter tout faux positif sur les nuages, la neige et les vêtements blancs).
-- **Réglage** : Vidéo > Image > Luminosité > « Lumières vives » (activé par défaut, grisé sur une source déjà HDR
-  ou en sortie SDR), enregistré dans `play.toml` sous `[hdr]` (`emitters = true`), appliqué en direct.
+- **Réglage** : Vidéo > Image > Luminosité > « Lumières vives (expérimental) » (désactivé par défaut depuis le
+  13 décembre 2026 : trop de peaux et de blancs pris pour des lumières ; grisé sur une source déjà HDR ou en
+  sortie SDR), enregistré dans `play.toml` sous `[hdr]` (`bright_lights = true`), appliqué en direct. L'ancienne
+  clé `emitters`, écrite activée dans chaque fichier, est ignorée : tout le monde repart éteint.
 - **Options (`--debug`)** : `--no-emitters` coupe les éclats pour cette lecture seulement (le réglage enregistré
   n'est pas écrasé), `--emitters-mask` affiche la carte thermique du masque (lecture et export HDR10, outil de
   diagnostic : aucun réglage dans le menu).

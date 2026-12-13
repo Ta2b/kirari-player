@@ -111,16 +111,6 @@ constexpr std::array kImageTabs{
     Entry{"Fused DistilDRBA", "DistilDRBA fusionné"},
     Entry{"Fused RIFE", "RIFE fusionné"},
     Entry{"Sharper in-between frames", "Images intermédiaires plus nettes"},
-    Entry{"Steady slow pans", "Panoramiques lents stables"},
-    Entry{"On slow pans, the whole picture moves as one, measured to a hundredth of a pixel, instead "
-          "of in small uneven steps: backgrounds glide without wobbling. Works with DistilDRBA Motion "
-          "and with RIFE frames on the regular warp; frames under Keep poses keep their own. Speed: "
-          "negligible cost. Recommended: off; on if slow pans wobble.",
-          "Sur les panoramiques lents, toute l'image bouge d'un bloc, mesurée au centième de pixel, au "
-          "lieu de petits mouvements inégaux : les décors glissent sans onduler. Marche avec "
-          "DistilDRBA Mouvement et avec les images RIFE au warp ordinaire ; celles des poses gardées "
-          "gardent le leur. Vitesse : coût négligeable. Recommandé : désactivé ; activé si les "
-          "panoramiques lents ondulent."},
     Entry{"Reuse the middle frame on long pans", "Réutiliser l'image du milieu sur les longs panoramiques"},
     Entry{"Long pans are made faster by reusing the middle in-between frame for its neighbors, which are "
           "then a little less accurate. A trial. Speed: up to +30 % on long pans. Quality impact: minor "
