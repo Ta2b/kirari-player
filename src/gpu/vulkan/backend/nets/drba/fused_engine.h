@@ -79,6 +79,7 @@ class DrbaFusedEngine final : public Engine {
     std::unique_ptr<Recording> times;  // pre, plans du temps seuls
   };
   std::expected<Glue*, Refusal> glue_for(std::span<const BufferView, 4> io, bool motion);
+  BufferView x2_hwc_view() const;
   BufferView scratch(std::size_t offset, std::int64_t elements) const;
 
   VkContext& context_;
@@ -90,6 +91,9 @@ class DrbaFusedEngine final : public Engine {
   int width_ = 0;
   kernels::DrbaFusedLayout layout_;
   std::optional<Buffer> scratch_;
+  // X_2 en Nhwc16 (112 canaux par pixel), écrit par la colle du bloc 2 et lu sans copie par sa tête, quand
+  // sa construction a pris son entrée ainsi (net/build.h, nhwc_input ; avec matrices).
+  std::optional<Buffer> x2_hwc_;
   std::vector<std::string> inputs_{"pair01", "pair12"};
   std::vector<std::string> outputs_{"out"};
   static constexpr std::size_t kMaxGlues = 16;

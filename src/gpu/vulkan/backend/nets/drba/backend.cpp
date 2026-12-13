@@ -58,13 +58,16 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
                   .stop = progress.stop};
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
     if (!request) return std::unexpected(std::move(request.error()));
-    // Comme le RIFE fusionné (nets/rife/backend.cpp) : FP16 et sommes en float, porte stricte quel que soit le
-    // réglage « Vitesse avant précision ». Le DistilDRBA natif CUDA somme sa queue en float16
+    // Comme le RIFE fusionné (nets/rife/backend.cpp) : FP16 et sommes en float, porte stricte quel que soit
+    // le réglage « Vitesse avant précision ». Le DistilDRBA natif CUDA somme sa queue en float16
     // (nets/drba/tail.cuh) ; ici, les sommes float16 ne font rien gagner en lecture (RTX 4070 Ti, cache neuf,
     // vérification cochée, 13 décembre 2026 : 1,92 ms en porte stricte, 1,92 toutes permises, 1,90 en queue
     // seule ; 3,26 / 3,30 / 3,24 ms sans matrices) et coûtent 87,0 → 80,8 dB au bloc 2 contre le calcul en
     // float (encodeur sans matrices : 84,2 → 78,5 dB).
     request->strict = true;
+    // La tête du bloc 2 lit X_2 en Nhwc16, écrit ainsi par la colle (drba_fused_glue.comp, XHWC) : sans la
+    // copie de 109 canaux en 480 × 272 qu'abaissement ajoutait (avec matrices seulement, net/build.cpp).
+    request->nhwc_input = i == count - 1;
     auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
     key.artifacts.push_back(core::to_utf8(built->path));
