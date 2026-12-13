@@ -42,10 +42,12 @@ gpu::Shape output_shape(const UpscaleSetup& s) {
 }
 
 // Sans SPAN, le grade avant le warp grade une copie de chaque source (warps_spanned), que RIFE ne lit pas.
-// Ni GMFSS, ni Smooth, ni TemporalFix : ils lisent les sources de travail (l'écran grade).
+// Ni GMFSS, ni Smooth : ils font leurs images depuis les sources de travail (l'écran grade). TemporalFix
+// oui : sa sortie prend la place de l'image ingérée (upscale_temporal.cpp), la copie la prend donc après
+// lui, comme SPAN, et le grade tourne une fois par source juste après TemporalFix.
 bool graded_copies(const UpscaleSetup& s) {
   return s.engine == nullptr && s.grader != nullptr && !s.yuv_slots && s.gmfss.use == GmfssUse::Off &&
-         !s.smooth_drawings && s.temporal_fix == nullptr;
+         !s.smooth_drawings;
 }
 
 // L'écran grade chaque image de cette chaîne : le journal le dit, sans quoi seule l'absence de la ligne de
@@ -53,8 +55,8 @@ bool graded_copies(const UpscaleSetup& s) {
 void note_screen_grade(const UpscaleSetup& s, bool interpolates, bool spanned) {
   if (s.grader == nullptr || !interpolates || spanned) return;
   log_channel("gpu")->info(
-      "grade avant le warp : pas sur cette chaîne (GMFSS, Smooth, TemporalFix ou warp avant SPAN), "
-      "l'écran grade chaque image");
+      "grade avant le warp : pas sur cette chaîne (GMFSS, Smooth, RIFE ou DistilDRBA en variante image, "
+      "ou warp avant SPAN), l'écran grade chaque image");
 }
 
 }  // namespace

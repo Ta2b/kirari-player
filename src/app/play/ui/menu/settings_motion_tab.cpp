@@ -173,7 +173,7 @@ void drba_state_notes(const PlaySettings& d, const SettingsChoices& choices) {
   if (chain == nullptr || !chain->drba) return;
   note(chain->drba_fused ? i18n::tr("DistilDRBA is running: fused engines.")
                          : i18n::tr("DistilDRBA is running: whole network."));
-  if (chain->drba_motion) note(i18n::tr("Motion variant: one SPAN pass per source frame."));
+  if (chain->drba_motion && chain->span) note(i18n::tr("Motion variant: one SPAN pass per source frame."));
   if (chain->drba_fused || !d.drba_fused) return;
   if (!chain->drba_fused_capable) {
     note(i18n::tr("Not fused: this engine cannot run it fused."));

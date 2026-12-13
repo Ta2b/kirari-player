@@ -578,6 +578,8 @@ TEST_CASE("la nouvelle voie RIFE ne périme que la calibration Vulkan", "[calibr
   MachineCalibration measure{.gpu = "RTX 4070 Ti", .display_height = 1440, .version = 6, .engine = "vulkan"};
   CalibrationHost host{.gpu = measure.gpu, .display_height = measure.display_height, .on_cuda = false};
   CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
+  measure.version = 7;  // RIFE Vulkan encore en image : à refaire
+  CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
   measure.version = kCalibrationVersion;
   CHECK(calibration_use(measure, host) == CalibrationUse::Followed);
   measure.engine = "cuda";
