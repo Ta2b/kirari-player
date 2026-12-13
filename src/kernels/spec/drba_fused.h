@@ -41,6 +41,10 @@ inline constexpr int kDrbaFusedEncodeChannels = 16;
 inline constexpr int kDrbaFusedImagePlanes = 9;    // trois images RVB réduites
 inline constexpr int kDrbaFusedEncodePlanes = 48;  // trois encodages de 16 canaux
 inline constexpr int kDrbaFusedTimeChannel = 95;   // X_1 et X_2
+// Les premiers canaux de chaque X_k, des images et encodages réduits, que la tête du bloc somme une fois
+// par paire (D6) : 48 sur les 57 fixes, au pas de 16 des matrices et de Nhwc16, comme le cache de la tête
+// du moteur CUDA (nets/drba/tail.cuh).
+inline constexpr int kDrbaFusedFixedChannels = 48;
 
 // Le découpage : t, le plus petit des trois facteurs de réduction (4 ou 8).
 struct DrbaFusedPlan {

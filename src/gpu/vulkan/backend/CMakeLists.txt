@@ -27,6 +27,7 @@ kirari_add_module(vk_backend
     net/build.cpp
     tune/gate.cpp
     net/engine.cpp
+    net/head_split.cpp
     net/hoist.cpp
     net/lower.cpp
     net/conv_int8.cpp

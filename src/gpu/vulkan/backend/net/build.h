@@ -35,6 +35,11 @@ struct BuildRequest {
   // L'entrée que seules des Conv lisent arrive déjà en Nhwc16, écrite ainsi par l'appelant (la colle du RIFE
   // fusionné, nets/rife/fused_engine.cpp) : ni copie, ni entrée Nchw.
   bool nhwc_input = false;
+  // > 0 : la première Conv coupée sur ce nombre de canaux d'entrée (net/head_split.h), partie fixe
+  // (head_fixed) ou suite ; une entrée Nhwc16 (nhwc_input) l'est alors quelle que soit sa largeur, et celle
+  // de la suite arrondie à 16 canaux, de poids nuls.
+  int head_channels = 0;
+  bool head_fixed = false;
 };
 
 using BuildReport = std::function<void(float fraction, const std::string& stage)>;
@@ -53,7 +58,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
 // entre flottants : le graphe reste exécutable par l'interpréteur, qui exige des types égaux (C44-01).
 std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::string& model_id, bool fp16,
                                            const Target& target, bool fold_casts = true,
-                                           bool nhwc_input = false);
+                                           bool nhwc_input = false, bool nhwc_any_width = false);
 
 // Le graphe du modèle ONNX request.onnx, importé, à cette forme, optimisé, dans la précision demandée.
 std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, const Target& target);

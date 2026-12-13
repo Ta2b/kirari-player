@@ -37,7 +37,12 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
   const std::size_t count = manifest->pieces.size();
   const int t = manifest->plan.tail;
   DrbaFusedKey key{.height = h, .width = w, .plan = manifest->plan};
-  for (std::size_t i = 0; i < count; ++i) {
+  // L'encodeur, la suite des blocs 0 à 2 (sans les canaux fixes de leur tête), puis les parties fixes de
+  // ces têtes (net/head_split.h), dans l'ordre de DrbaFusedKey::artifacts.
+  const std::size_t jobs = 2 * count - 1;
+  for (std::size_t job = 0; job < jobs; ++job) {
+    const std::size_t i = job < count ? job : job - count + 1;
+    const bool fixed = job >= count;
     const std::filesystem::path onnx =
         folder / core::path_from_utf8(manifest->pieces[i]);  // noms en UTF-8 (A04-04)
     auto sha = onnx::sha256_file_known(onnx);
@@ -50,10 +55,10 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
       input = {.dims = {1, x.channels, x.height, x.width}};
     }
     Progress part{.report =
-                      [&progress, i, count](float fraction, const std::string& stage) {
+                      [&progress, job, jobs](float fraction, const std::string& stage) {
                         if (!progress.report) return;
-                        progress.report((static_cast<float>(i) + fraction) / static_cast<float>(count),
-                                        std::format("DistilDRBA fusionné {}/{} : {}", i + 1, count, stage));
+                        progress.report((static_cast<float>(job) + fraction) / static_cast<float>(jobs),
+                                        std::format("DistilDRBA fusionné {}/{} : {}", job + 1, jobs, stage));
                       },
                   .stop = progress.stop};
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
@@ -68,6 +73,10 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     // Les têtes des blocs 1 et 2 lisent X_k en Nhwc16, écrit ainsi par leur colle (drba_fused_glue.comp,
     // XHWC) : sans la copie de 109 canaux que l'abaissement ajoutait (net/build.cpp).
     request->nhwc_input = i >= 2;
+    if (i > 0) {
+      request->head_channels = kernels::kDrbaFusedFixedChannels;
+      request->head_fixed = fixed;
+    }
     auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
     key.artifacts.push_back(core::to_utf8(built->path));

@@ -153,6 +153,16 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   1,87 ms (banc 1,86 → 1,82). Sans matrices aussi depuis : la copie y était faite (109 canaux, au-dessus du
   seuil de 64), 0,130 ms au bloc 2 et 0,022 ms au bloc 1 ; une entrée de moins de 64 canaux (RIFE,
   TemporalFix) reste en plans. Sans matrices, cache neuf, choix déduit, 3 paires ABBA : 2,96 → 2,82 ms.
+- **DistilDRBA fusionné : tête des blocs coupée, partie fixe une fois par paire** (13 décembre 2026) : la
+  première Conv de chaque bloc est coupée en deux morceaux (net/head_split.h) : la partie fixe, sur les 48
+  canaux des images et encodages réduits de X_k (kDrbaFusedFixedChannels), écrit ses sommes sans biais dans
+  un tampon gardé ; la suite lit les canaux restants et reprend ces sommes en résiduel (fuse_residuals), avant
+  biais et activation. La partie fixe n'est jouée qu'une fois par paire : un appel D6 (même paire, autre
+  instant) la saute, comme le CUDA garde ses sommes (nets/drba/tail.cuh). La colle des blocs 1 et 2 écrit X_k
+  en Nhwc16 dans deux tampons, 48 canaux fixes et 61 suivants au pas de 64 ; la suite les prend arrondis à 64,
+  à poids nuls, pour les noyaux qui somment par tranches de 16 canaux (tête du bloc 2 sans matrices 0,24 →
+  0,13 ms au profil). RTX 4070 Ti, 1080p, cache neuf, choix déduit, 3 paires ABBA : sans matrices 2,84 →
+  2,63 ms ; avec matrices 1,70 → 1,70 ms (sans gain net, au bruit près).
 - **Winograd vertical d'abord sur les grandes grilles** (13 décembre 2026) : sous Target::wino_cn (NVIDIA
   à matrices), cN_wino en sommes float16 (la porte de SPAN fondue) passe devant le choix déduit, tuiles à halo
   comprises, à 64 canaux aussi, `1,4` en tête ; en sommes float, les tuiles à halo restent devant. SPAN b8f64,
