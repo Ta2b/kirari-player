@@ -9,7 +9,8 @@
 // features_0 »
 //   à « features_6 ») → l'image du milieu stabilisée. Les six appuis passent en un lot de six par les trois
 //   blocs et la tête (quatre moteurs Vulkan), reliés par les noyaux tfix_fused_*.comp ; les tampons
-//   intermédiaires vivent dans le tampon du moteur (kernels::tfix_layout, en plans).
+//   intermédiaires vivent dans le tampon du moteur (kernels::tfix_layout, en plans, les entrées que les Conv
+//   lisent en Nhwc16 rangées par pixel).
 #pragma once
 
 #include <array>
@@ -103,7 +104,9 @@ class TfixFusedEngine final : public Engine {
   int width_ = 0;
   bool half_ = false;
   kernels::TfixLayout layout_;
-  bool conf_hwc_ = false;  // l'entrée de la tête lue en Nhwc16 (la construction l'a prise, net/build.h)
+  // Les entrées des morceaux lues en Nhwc16 (la construction les a prises, net/build.h) : bit i pour le
+  // morceau i (kernels::tfix_layout, X_b puis la tête).
+  unsigned hwc_ = 0;
   std::optional<Buffer> zone_;
   std::vector<std::string> inputs_;
   std::vector<std::string> outputs_;

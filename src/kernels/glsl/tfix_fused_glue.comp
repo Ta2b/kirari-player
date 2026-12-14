@@ -24,9 +24,9 @@ void previous_at(int k, int level, int qy, int qx, out float v[11]) {
   }
   if (level == 1) return;  // le bloc 0 n'a pas de flot d'entrée
   const uint splane = uint(sh * sw);
-  const uint flow = s.x[1] + uint(k * kTfixX) * splane + uint(qy * sw + qx);
-  v[0] += zone_at(flow + 24u * splane);
-  v[1] += zone_at(flow + 25u * splane);
+  const uint q = uint(qy * sw + qx);
+  v[0] += zone_at(x_index(1, k, 24, q, splane));
+  v[1] += zone_at(x_index(1, k, 25, q, splane));
 }
 
 void main() {
@@ -51,23 +51,24 @@ void main() {
 
   const uint plane = uint(dh * dw);
   const uint at = uint(y * dw + x);
-  const uint dst = s.x[level] + uint(k * kTfixX) * plane + at;
+#define X(c) x_index(level, k, c, at, plane)
   // Le flot agrandi ×2 (Resize puis Mul 2 en FP16, comme le graphe), puis l'appui déplacé par lui.
   const float fx = rounded(2.0 * prev[0]);
   const float fy = rounded(2.0 * prev[1]);
-  zone.v[dst + 24u * plane] = float16_t(fx);
-  zone.v[dst + 25u * plane] = float16_t(fy);
-  zone.v[dst + 15u * plane] = float16_t(prev[2]);
-  for (int c = 0; c < 8; ++c) zone.v[dst + uint(16 + c) * plane] = float16_t(prev[3 + c]);
+  zone.v[X(24)] = float16_t(fx);
+  zone.v[X(25)] = float16_t(fy);
+  zone.v[X(15)] = float16_t(prev[2]);
+  for (int c = 0; c < 8; ++c) zone.v[X(16 + c)] = float16_t(prev[3 + c]);
   const int frame = kSupportFrame[k];
   const ZeroTap tap = zero_tap(float(x) + fx, float(y) + fy, dh, dw);
   for (int c = 0; c < kTfixPyramid; ++c) {
     const int to_center = c < kTfixImage ? c : 3 + c;  // 0-2 puis 6-9
     const int to_warped = c < kTfixImage ? 3 + c : 7 + c;  // 3-5 puis 10-13
-    zone.v[dst + uint(to_center) * plane] = float16_t(pyramid(kTfixCenter, level, uint(c) * plane + at));
+    zone.v[X(to_center)] = float16_t(pyramid(kTfixCenter, level, uint(c) * plane + at));
     float sum = 0.0;
     for (int i = 0; i < 4; ++i) sum += tap.weight[i] * pyramid(frame, level, uint(c) * plane + tap.index[i]);
-    zone.v[dst + uint(to_warped) * plane] = float16_t(sum);
+    zone.v[X(to_warped)] = float16_t(sum);
   }
-  zone.v[dst + 14u * plane] = float16_t(kTime[k]);
+  zone.v[X(14)] = float16_t(kTime[k]);
+  x_padding(level, k, at, plane);
 }
