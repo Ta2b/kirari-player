@@ -156,7 +156,7 @@ void x_point(uint px, uint py, out float v[28]) {
       v[dst] = rounded(mix4(a[ch], b[ch], d[ch], f[ch], tap.wx, tap.wy));
     }
   }
-  v[14] = rounded(float(input_planes.v[6u * plane + i]));
+  v[14] = float(input_planes.v[6u * plane + i]);
   // Masque et attributs du dernier bloc calculé.
   {
     uint last = FLOWS - 1u;

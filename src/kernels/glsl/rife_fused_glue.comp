@@ -27,8 +27,8 @@ layout(std430, binding = 2) writeonly buffer XPacked { uvec4 v[]; } x_packed;
 const uint kTileW = REDUCE > 1u ? 16u : 32u;
 const uint kTileH = REDUCE > 1u ? 4u : 8u;
 
-// Les 28 canaux d'un point, en FP16 (des valeurs arrondies : exactes), complétés de quatre zéros : quatre
-// mots de 16 octets, le mot q au rang q · 256 + fil.
+// Les 28 canaux d'un point en FP16, exacts (valeurs arrondies, instant lu en FP16), complétés de quatre
+// zéros : quatre mots de 16 octets, le mot q au rang q · 256 + fil.
 shared uvec4 parts[4u * 256u];
 
 void store_planes(uint o, float acc[28]) {

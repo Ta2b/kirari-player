@@ -169,6 +169,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
   if (auto ok = expect(*pieces[0], "encodeur", {1, 3, h, w}, {1, kFusedEncodePlanes / 2, h, w}); !ok)
     return std::unexpected(ok.error());
   std::unique_ptr<RifeFusedEngine> engine(new RifeFusedEngine(context, memory, pipelines));
+  engine->matrix_subgroup_ = matrix_subgroup;  // avant les têtes et la queue, qui en dépendent
   std::size_t head = 0;
   for (int k = 0; k < key.plan.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
@@ -203,7 +204,6 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
   }
   engine->outputs_ =
       key.motion ? std::vector<std::string>{"flow", "mask"} : std::vector<std::string>{"output"};
-  engine->matrix_subgroup_ = matrix_subgroup;
   if (tail) {
     if (auto ok = engine->take_tail(*tail); !ok) return std::unexpected(ok.error());
   }
@@ -236,15 +236,38 @@ Done RifeFusedEngine::allocate_packed() {
   return {};
 }
 
+// Les poids float16, puis les biais à bias_offset (aligné), dans un tampon de l'appareil.
+std::expected<Buffer, Refusal> RifeFusedEngine::upload_matrix(const RifeMatrixWeights& matrix,
+                                                              VkDeviceSize& bias_offset) {
+  const std::span<const std::byte> weights = std::as_bytes(std::span(matrix.weights));
+  const std::span<const std::byte> bias = std::as_bytes(std::span(matrix.bias));
+  bias_offset = kernels::fused_align(weights.size());
+  auto buffer = Buffer::create(context_, memory_, bias_offset + bias.size(), MemoryUse::Device);
+  if (!buffer) return std::unexpected(std::move(buffer.error()));
+  if (auto ok = upload(context_, memory_, *buffer, 0, weights); !ok) return std::unexpected(ok.error());
+  if (auto ok = upload(context_, memory_, *buffer, bias_offset, bias); !ok)
+    return std::unexpected(ok.error());
+  return std::move(*buffer);
+}
+
 Done RifeFusedEngine::take_head(int k, const net::ConvHead& head) {
+  const auto i = static_cast<std::size_t>(k);
+  head_channels_[i] = head.out_channels;
+  if (matrix_subgroup_ != 0) {
+    auto matrix = rife_glue_conv_matrix(head);
+    if (!matrix) return std::unexpected(matrix.error());
+    auto buffer = upload_matrix(*matrix, head_bias_offset_[i]);
+    if (!buffer) return std::unexpected(std::move(buffer.error()));
+    head_params_[i].emplace(std::move(*buffer));
+    return {};
+  }
   auto params = rife_glue_conv_params(head);
   if (!params) return std::unexpected(params.error());
   const std::span<const std::byte> bytes = std::as_bytes(std::span(*params));
   auto buffer = Buffer::create(context_, memory_, bytes.size(), MemoryUse::Device);
   if (!buffer) return std::unexpected(std::move(buffer.error()));
   if (auto ok = upload(context_, memory_, *buffer, 0, bytes); !ok) return ok;
-  head_params_[static_cast<std::size_t>(k)].emplace(std::move(*buffer));
-  head_channels_[static_cast<std::size_t>(k)] = head.out_channels;
+  head_params_[i].emplace(std::move(*buffer));
   return {};
 }
 
@@ -253,13 +276,8 @@ Done RifeFusedEngine::take_tail(const net::ConvTail& tail) {
   if (matrix_subgroup_ != 0) {
     auto matrix = rife_fused_tail_matrix(tail);
     if (!matrix) return std::unexpected(matrix.error());
-    const std::span<const std::byte> weights = std::as_bytes(std::span(matrix->weights));
-    const std::span<const std::byte> bias = std::as_bytes(std::span(matrix->bias));
-    tail_bias_offset_ = kernels::fused_align(weights.size());
-    auto buffer = Buffer::create(context_, memory_, tail_bias_offset_ + bias.size(), MemoryUse::Device);
+    auto buffer = upload_matrix(*matrix, tail_bias_offset_);
     if (!buffer) return std::unexpected(std::move(buffer.error()));
-    if (auto ok = upload(context_, memory_, *buffer, 0, weights); !ok) return ok;
-    if (auto ok = upload(context_, memory_, *buffer, tail_bias_offset_, bias); !ok) return ok;
     tail_params_.emplace(std::move(*buffer));
     return {};
   }
@@ -429,7 +447,7 @@ std::uint32_t rife_fused_finish_matrix_subgroup(const net::Target& target) {
   return target.subgroup_min != 0 && target.subgroup_min <= 32 && target.subgroup_max >= 32 ? 32 : 0;
 }
 
-std::expected<RifeTailMatrix, Refusal> rife_fused_tail_matrix(const net::ConvTail& tail) {
+std::expected<RifeMatrixWeights, Refusal> rife_fused_tail_matrix(const net::ConvTail& tail) {
   constexpr int kN = 32;  // deux tuiles de 16 canaux de Y
   const int ci = tail.in_channels;
   const int co = tail.out_channels;
@@ -438,7 +456,7 @@ std::expected<RifeTailMatrix, Refusal> rife_fused_tail_matrix(const net::ConvTai
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("RIFE fusionné : queue {} → {} hors de la fin par matrices", ci, co));
   const int cip = (ci + 15) / 16 * 16;
-  RifeTailMatrix out;
+  RifeMatrixWeights out;
   out.weights.assign(static_cast<std::size_t>(16 * cip * kN), 0);
   // Phase (py, px) de Y, prise (ty, tx) : le point de F décalé de py − ty, au poids ky = 2·ty + 1 − py.
   for (int phase = 0; phase < 4; ++phase) {
@@ -458,6 +476,29 @@ std::expected<RifeTailMatrix, Refusal> rife_fused_tail_matrix(const net::ConvTai
   out.bias.assign(static_cast<std::size_t>(16 * kN), 0.0F);
   for (int r = 0; r < 16; ++r)
     std::ranges::copy(tail.bias, out.bias.begin() + static_cast<std::ptrdiff_t>(r * kN));
+  return out;
+}
+
+std::expected<RifeMatrixWeights, Refusal> rife_glue_conv_matrix(const net::ConvHead& head) {
+  constexpr int kTaps = 9;
+  constexpr int kK = 32;  // les 28 canaux de X, complétés de poids nuls
+  const int ci = head.in_channels;
+  const int co = head.out_channels;
+  if (ci != kernels::rife_fused_block_channels(1) || ci > kK || (co != 16 && co != 32) ||
+      head.weights.size() != static_cast<std::size_t>(co * ci * kTaps) ||
+      head.bias.size() != static_cast<std::size_t>(co))
+    return refuse(RefusalCode::ShapeInvalid,
+                  std::format("RIFE fusionné : tête {} → {} hors de la colle par matrices", ci, co));
+  RifeMatrixWeights out;
+  out.weights.assign(static_cast<std::size_t>(kTaps * kK * co), 0);
+  for (int t = 0; t < kTaps; ++t)
+    for (int c = 0; c < ci; ++c)
+      for (int o = 0; o < co; ++o)
+        out.weights[static_cast<std::size_t>((t * kK + c) * co + o)] =
+            kernels::ref::float_to_half(head.weights[static_cast<std::size_t>((o * ci + c) * kTaps + t)]);
+  out.bias.reserve(static_cast<std::size_t>(16 * co + 4));
+  for (int r = 0; r < 16; ++r) out.bias.insert(out.bias.end(), head.bias.begin(), head.bias.end());
+  out.bias.insert(out.bias.end(), {head.alpha, 0.0F, 0.0F, 0.0F});
   return out;
 }
 
@@ -520,6 +561,38 @@ Done record_rife_fused_glue_conv(PipelineCache& pipelines, Recorder& recorder,
   return detail::run(pipelines, recorder, "rife_fused_glue_conv", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
                      {detail::groups_for(u32(x.width / 2)), detail::groups_for(u32(x.height / 2), 8), 1});
+}
+
+Done record_rife_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& recorder,
+                                        const kernels::RifeFusedPlan& plan, int height, int width, int k,
+                                        const BufferView& input, const BufferView& sources,
+                                        std::span<const BufferView> y, const BufferView& weights,
+                                        const BufferView& bias, int out_channels, const BufferView& head,
+                                        const BufferView& flow, std::uint32_t subgroup_size) {
+  if (!rife_glue_conv_block(plan, k) || y.size() < static_cast<std::size_t>(k))
+    return refuse(RefusalCode::InputMismatch,
+                  std::format("RIFE fusionné : colle fondue du bloc {} refusée", k));
+  const kernels::FusedDims x = kernels::rife_fused_x(plan, k, height, width);
+  const GluePush push = glue_push(plan, height, width, k);
+  std::array<BufferView, 10> buffers{input, sources, head};
+  for (int s = 0; s < 4; ++s)
+    buffers[3 + static_cast<std::size_t>(s)] = y[static_cast<std::size_t>(std::min(s, k - 1))];
+  buffers[7] = weights;
+  buffers[8] = flow;
+  buffers[9] = bias;
+  const std::array constants{0U,
+                             push.flows,
+                             push.reduce,
+                             push.scale[0],
+                             push.scale[1],
+                             push.scale[2],
+                             push.scale[3],
+                             u32(out_channels)};
+  // Une tuile de 16 × 7 sorties de la Conv par groupe de 256 invocations (rife_fused_glue_conv_matrix.comp).
+  return detail::run(pipelines, recorder, "rife_fused_glue_conv_matrix", Precision::F16, constants, buffers,
+                     {}, detail::bytes_of(push),
+                     {detail::groups_for(u32(x.width / 2), 16), detail::groups_for(u32(x.height / 2), 7), 1},
+                     DispatchOrder::AfterPrevious, subgroup_size);
 }
 
 Done record_rife_fused_finish(PipelineCache& pipelines, Recorder& recorder,
@@ -633,12 +706,7 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_glue(
     const BufferView flow = k == plan_.blocks - 1
                                 ? scratch(flow_offset(), std::int64_t{kFusedFlowChannels} * height_ * width_)
                                 : scratch(layout_.x[i], x_elements(k));  // non écrit
-    if (auto ok = record_rife_fused_glue_conv(pipelines_, *recorder, plan_, height_, width_, k, input,
-                                              sources_view(), y, head_params_[i]->view(), head_channels_[i],
-                                              scratch(layout_.x[i], x_elements(k)), flow);
-        !ok) {
-      return std::unexpected(ok.error());
-    }
+    if (auto ok = record_head(*recorder, input, k, y, flow); !ok) return std::unexpected(ok.error());
     return recorder->finish();
   }
   if (auto ok = record_rife_fused_glue(pipelines_, *recorder, plan_, height_, width_, k, input,
@@ -647,6 +715,24 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_glue(
     return std::unexpected(ok.error());
   }
   return recorder->finish();
+}
+
+// La colle et la tête du bloc k : par matrices (matrix_subgroup_), sinon en FMA.
+Done RifeFusedEngine::record_head(Recorder& recorder, const BufferView& input, int k,
+                                  std::span<const BufferView> y, const BufferView& flow) {
+  const auto i = static_cast<std::size_t>(k);
+  const Buffer& params = *head_params_[i];
+  const BufferView out = scratch(layout_.x[i], x_elements(k));
+  if (matrix_subgroup_ == 0)
+    return record_rife_fused_glue_conv(pipelines_, recorder, plan_, height_, width_, k, input, sources_view(),
+                                       y, params.view(), head_channels_[i], out, flow);
+  auto weights = params.view(0, head_bias_offset_[i]);
+  if (!weights) return std::unexpected(weights.error());
+  auto bias = params.view(head_bias_offset_[i], params.size() - head_bias_offset_[i]);
+  if (!bias) return std::unexpected(bias.error());
+  return record_rife_fused_glue_conv_matrix(pipelines_, recorder, plan_, height_, width_, k, input,
+                                            sources_view(), y, *weights, *bias, head_channels_[i], out, flow,
+                                            matrix_subgroup_);
 }
 
 std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_finish(
