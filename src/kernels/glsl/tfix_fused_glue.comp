@@ -2,31 +2,23 @@
 // TemporalFix fusionné, X_level (26 canaux, niveau 1 ou 2) : le flot du bloc d'avant agrandi ×2 (valeurs
 // doublées), l'appui déplacé par lui, masque, attributs et temps ; un fil par point et par appui
 // (gl_WorkGroupID.z). Portage de glue_kernel et de tfix_glue.cuh (gpu/nvidia/nets/tfix), aux mêmes arrondis.
+#extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tfix_fused.glsl"
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// Le bloc d'avant au point (qy, qx) de son niveau : Y agrandi (11 canaux), plus son flot d'entrée sur 0 et 1.
-void previous_at(int k, int level, int qy, int qx, out float v[11]) {
-  const int yh = s.yh[level - 1];
+// Un canal c du bloc d'avant au point (qy, qx) de son niveau, de grille (by, bx) dans Y : Y agrandi, plus son
+// flot d'entrée sur les canaux 0 et 1. Lu canal par canal : garder les quatre voisins sur les 11 canaux
+// faisait déborder la colle sur Intel (Xe-LP et Arc : 32 et 30 spills, SIMD8, Mesa 26.3).
+float previous_at(int k, int level, int c, int qy, int qx, Axis by, Axis bx) {
   const int yw = s.yw[level - 1];
-  const int sh = s.lh[level - 1];
+  const uint b = s.y[level - 1] + uint(k * kTfixY + c) * uint(s.yh[level - 1] * yw);
+  float v = lerp2(zone_at(b + uint(by.i0 * yw + bx.i0)), zone_at(b + uint(by.i0 * yw + bx.i1)),
+                  zone_at(b + uint(by.i1 * yw + bx.i0)), zone_at(b + uint(by.i1 * yw + bx.i1)), bx, by);
+  if (level == 1 || c >= 2) return v;  // le bloc 0 n'a pas de flot d'entrée
   const int sw = s.lw[level - 1];
-  const Axis bx = resize_axis(qx, yw, sw);
-  const Axis by = resize_axis(qy, yh, sh);
-  const uint yplane = uint(yh * yw);
-  const uint ybase = s.y[level - 1] + uint(k * kTfixY) * yplane;
-  for (int c = 0; c < kTfixY; ++c) {
-    const uint b = ybase + uint(c) * yplane;
-    v[c] = lerp2(zone_at(b + uint(by.i0 * yw + bx.i0)), zone_at(b + uint(by.i0 * yw + bx.i1)),
-                 zone_at(b + uint(by.i1 * yw + bx.i0)), zone_at(b + uint(by.i1 * yw + bx.i1)), bx, by);
-  }
-  if (level == 1) return;  // le bloc 0 n'a pas de flot d'entrée
-  const uint splane = uint(sh * sw);
-  const uint q = uint(qy * sw + qx);
-  v[0] += zone_at(x_index(1, k, 24, q, splane));
-  v[1] += zone_at(x_index(1, k, 25, q, splane));
+  return v + zone_at(x_index(level - 1, k, 24 + c, uint(qy * sw + qx), uint(s.lh[level - 1] * sw)));
 }
 
 void main() {
@@ -41,24 +33,35 @@ void main() {
   const int sw = s.lw[level - 1];
   const Axis ax = resize_axis(x, sw, dw);
   const Axis ay = resize_axis(y, sh, dh);
-  float n[4][11];
-  previous_at(k, level, ay.i0, ax.i0, n[0]);
-  previous_at(k, level, ay.i0, ax.i1, n[1]);
-  previous_at(k, level, ay.i1, ax.i0, n[2]);
-  previous_at(k, level, ay.i1, ax.i1, n[3]);
-  float prev[11];
-  for (int c = 0; c < kTfixY; ++c) prev[c] = lerp2(n[0][c], n[1][c], n[2][c], n[3][c], ax, ay);
+  // Les quatre voisins du niveau d'avant, (ay.i0, ax.i0), (ay.i0, ax.i1), (ay.i1, ax.i0), (ay.i1, ax.i1), et
+  // leurs grilles dans Y.
+  const int qx[2] = int[2](ax.i0, ax.i1);
+  const int qy[2] = int[2](ay.i0, ay.i1);
+  Axis bx[2];
+  Axis by[2];
+  [[unroll]] for (int j = 0; j < 2; ++j) {
+    bx[j] = resize_axis(qx[j], s.yw[level - 1], sw);
+    by[j] = resize_axis(qy[j], s.yh[level - 1], sh);
+  }
 
   const uint plane = uint(dh * dw);
   const uint at = uint(y * dw + x);
 #define X(c) x_index(level, k, c, at, plane)
-  // Le flot agrandi ×2 (Resize puis Mul 2 en FP16, comme le graphe), puis l'appui déplacé par lui.
-  const float fx = rounded(2.0 * prev[0]);
-  const float fy = rounded(2.0 * prev[1]);
-  zone.v[X(24)] = float16_t(fx);
-  zone.v[X(25)] = float16_t(fy);
-  zone.v[X(15)] = float16_t(prev[2]);
-  for (int c = 0; c < 8; ++c) zone.v[X(16 + c)] = float16_t(prev[3 + c]);
+  // Le flot agrandi ×2 (Resize puis Mul 2 en FP16, comme le graphe) sur les canaux 24 et 25, le masque et les
+  // attributs sur 15 à 23 ; puis l'appui déplacé par le flot.
+  float fx = 0.0;
+  float fy = 0.0;
+  for (int c = 0; c < kTfixY; ++c) {
+    float n[4];
+    [[unroll]] for (int j = 0; j < 4; ++j) {
+      n[j] = previous_at(k, level, c, qy[j >> 1], qx[j & 1], by[j >> 1], bx[j & 1]);
+    }
+    const float v = lerp2(n[0], n[1], n[2], n[3], ax, ay);
+    const float w = c < 2 ? rounded(2.0 * v) : v;
+    if (c == 0) fx = w;
+    if (c == 1) fy = w;
+    zone.v[X(c < 2 ? 24 + c : 13 + c)] = float16_t(w);
+  }
   const int frame = kSupportFrame[k];
   const ZeroTap tap = zero_tap(float(x) + fx, float(y) + fy, dh, dw);
   for (int c = 0; c < kTfixPyramid; ++c) {
