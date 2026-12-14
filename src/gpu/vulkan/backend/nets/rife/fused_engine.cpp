@@ -198,15 +198,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
   engine->motion_ = key.motion;
   engine->warp_ = key.warp;
   engine->layout_ = kernels::rife_fused_layout(key.plan, h, w, false, true, kRifeYHalves);
-  for (int k = 0; k < key.plan.blocks; ++k) {
-    const lower::Graph& g = engine->pieces_[static_cast<std::size_t>(k) + 1]->net().graph();
-    engine->x_hwc_[static_cast<std::size_t>(k)] = g.tensors[g.inputs[0]].layout == lower::Layout::Nhwc16;
-    if (k == key.plan.blocks - 1)
-      engine->feature_hwc_ = tail && g.tensors[g.outputs[0]].layout == lower::Layout::Nhwc16;
-  }
-  // Seule la fin par matrices lit F en Nhwc16 (net/build.h, nhwc_output).
-  if (engine->feature_hwc_ && matrix_subgroup == 0)
-    return refuse(RefusalCode::InputMismatch, "RIFE fusionné : F en Nhwc16 sans la fin par matrices");
+  if (auto ok = engine->read_layouts(tail.has_value()); !ok) return std::unexpected(ok.error());
   engine->outputs_ =
       key.motion ? std::vector<std::string>{"flow", "mask"} : std::vector<std::string>{"output"};
   if (tail) {
@@ -220,6 +212,18 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
 }
 
 RifeFusedEngine::~RifeFusedEngine() = default;
+
+Done RifeFusedEngine::read_layouts(bool tail) {
+  for (int k = 0; k < plan_.blocks; ++k) {
+    const lower::Graph& g = pieces_[static_cast<std::size_t>(k) + 1]->net().graph();
+    x_hwc_[static_cast<std::size_t>(k)] = g.tensors[g.inputs[0]].layout == lower::Layout::Nhwc16;
+    if (k == plan_.blocks - 1) feature_hwc_ = tail && g.tensors[g.outputs[0]].layout == lower::Layout::Nhwc16;
+  }
+  // Seule la fin par matrices lit F en Nhwc16 (net/build.h, nhwc_output).
+  if (feature_hwc_ && matrix_subgroup_ == 0)
+    return refuse(RefusalCode::InputMismatch, "RIFE fusionné : F en Nhwc16 sans la fin par matrices");
+  return {};
+}
 
 Done RifeFusedEngine::allocate_packed() {
   const int h = height_;

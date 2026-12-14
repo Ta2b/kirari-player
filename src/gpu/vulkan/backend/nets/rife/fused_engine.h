@@ -275,6 +275,9 @@ class RifeFusedEngine final : public Engine {
                           std::span<const BufferView> outputs, bool flow_only);
   Done record_head(Recorder& recorder, const BufferView& input, int k, std::span<const BufferView> y,
                    const BufferView& flow);
+  // Les dispositions des morceaux : X_k lu en Nhwc16, F écrit en Nhwc16 (tail : la fin calcule la queue).
+  // Refus : InputMismatch, F en Nhwc16 sans la fin par matrices.
+  Done read_layouts(bool tail);
   // Les sources du warp rangées (packed_), après les têtes ; refus si le flot du dernier bloc ne tient pas
   // dans la zone de son X.
   Done allocate_packed();
