@@ -335,9 +335,12 @@ Done record_rife_fused_glue(PipelineCache& pipelines, Recorder& recorder, const 
     buffers[3 + static_cast<std::size_t>(s)] = y[static_cast<std::size_t>(std::min(s, k - 1))];
   const std::array constants{hwc ? 1U : 0U, push.flows,    push.reduce,  push.scale[0],
                              push.scale[1], push.scale[2], push.scale[3]};
+  // Sorties par groupe de 256 fils (rife_fused_glue.comp) : 16 × 4 réduite, quatre fils par sortie ; 32 × 8.
+  const bool reduced = push.reduce > 1;
   return detail::run(pipelines, recorder, "rife_fused_glue", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
-                     {detail::groups_for(u32(x.width)), detail::groups_for(u32(x.height), 8), 1});
+                     {detail::groups_for(u32(x.width), reduced ? 16 : 32),
+                      detail::groups_for(u32(x.height), reduced ? 4 : 8), 1});
 }
 
 Done record_rife_fused_pack_sources(PipelineCache& pipelines, Recorder& recorder, int height, int width,

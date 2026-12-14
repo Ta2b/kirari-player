@@ -1,11 +1,15 @@
 #version 450
 // RIFE fusionné, entrée X_k d'un bloc k ≥ 1 en mémoire (voir rife_fused_glue.glsl et rife_fused.glsl).
+// Réduite (REDUCE > 1), comme fused_glue du backend CUDA (nets/rife/fused_kernels.cu) : un fil par point du
+// Resize d'entrée, les quatre points d'une sortie dans quatre fils voisins, sommés par la mémoire partagée
+// dans l'ordre de x_at. Quatre fois plus de fils que de sorties occupent la carte aux petites échelles, où
+// un fil qui enchaînait les quatre points attendait quatre fois ses lectures dispersées.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "rife_fused.glsl"
 
-layout(local_size_x = 16, local_size_y = 8) in;
+layout(local_size_x = 256) in;
 
 // 1 : X_k rangé par pixel au pas de 32 canaux, les 4 derniers à zéro (Nhwc16, lu sans copie par la tête du
 // bloc) ; 0 : en plans.
@@ -19,29 +23,109 @@ layout(std430, binding = 2) writeonly buffer XPacked { uvec4 v[]; } x_packed;
 
 #include "rife_fused_glue.glsl"
 
-void main() {
-  uint ox = gl_GlobalInvocationID.x;
-  uint oy = gl_GlobalInvocationID.y;
+// Sorties par groupe (record_rife_fused_glue, fused_engine.cpp) : 16 × 4 réduite, 32 × 8 sinon.
+const uint kTileW = REDUCE > 1u ? 16u : 32u;
+const uint kTileH = REDUCE > 1u ? 4u : 8u;
+
+// Les 28 canaux d'un point, en FP16 (des valeurs arrondies : exactes), complétés de quatre zéros : quatre
+// mots de 16 octets, le mot q au rang q · 256 + fil.
+shared uvec4 parts[4u * 256u];
+
+void store_planes(uint o, float acc[28]) {
+  uint out_plane = pc.out_height * pc.out_width;
+  [[unroll]] for (uint c = 0u; c < 28u; ++c) x.v[c * out_plane + o] = KIRARI_TENSOR(acc[c]);
+}
+
+void store_hwc(uint o, float acc[28]) {
+#ifdef KIRARI_TENSOR_F16
+  [[unroll]] for (uint q = 0u; q < 4u; ++q) {
+    uint w[4];
+    [[unroll]] for (uint j = 0u; j < 4u; ++j) {
+      uint c = 8u * q + 2u * j;
+      w[j] = c < 28u ? packHalf2x16(vec2(acc[c], acc[c + 1u])) : 0u;
+    }
+    x_packed.v[o * 4u + q] = uvec4(w[0], w[1], w[2], w[3]);
+  }
+#else
+  [[unroll]] for (uint c = 0u; c < 28u; ++c) x.v[o * 32u + c] = KIRARI_TENSOR(acc[c]);
+  [[unroll]] for (uint c = 28u; c < 32u; ++c) x.v[o * 32u + c] = KIRARI_TENSOR(0.0);
+#endif
+}
+
+// Pleine résolution : un fil par sortie.
+void full(uint t) {
+  uint ox = gl_WorkGroupID.x * kTileW + t % kTileW;
+  uint oy = gl_WorkGroupID.y * kTileH + t / kTileW;
   if (ox >= pc.out_width || oy >= pc.out_height) return;
   float acc[28];
   x_at(ox, oy, acc);
-  uint out_plane = pc.out_height * pc.out_width;
   uint o = oy * pc.out_width + ox;
-  if (XHWC == 1u) {
-#ifdef KIRARI_TENSOR_F16
-    [[unroll]] for (uint q = 0u; q < 4u; ++q) {
+  if (XHWC == 1u)
+    store_hwc(o, acc);
+  else
+    store_planes(o, acc);
+}
+
+// La valeur du canal c (0 à 31) dans les quatre mots d'un point.
+float part_value(uint thread, uint c) {
+  uvec4 w = parts[(c >> 3u) * 256u + thread];
+  return unpackHalf2x16(w[(c >> 1u) & 3u])[c & 1u];
+}
+
+void main() {
+  const uint t = gl_LocalInvocationID.x;
+  if (REDUCE == 1u) {
+    full(t);
+    return;
+  }
+  // Le fil t fait le point t & 3 de la sortie t >> 2. Hors de X, il calcule la dernière sortie valide sans
+  // l'écrire : tous les fils passent la barrière.
+  const uint g = t >> 2u;
+  const uint q = t & 3u;
+  const uint ox = gl_WorkGroupID.x * kTileW + g % kTileW;
+  const uint oy = gl_WorkGroupID.y * kTileH + g / kTileW;
+  {
+    uvec2 p = x_tap(min(ox, pc.out_width - 1u), min(oy, pc.out_height - 1u), q);
+    float v[28];
+    x_point(p.x, p.y, v);
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) {
       uint w[4];
       [[unroll]] for (uint j = 0u; j < 4u; ++j) {
-        uint c = 8u * q + 2u * j;
-        w[j] = c < 28u ? packHalf2x16(vec2(acc[c], acc[c + 1u])) : 0u;
+        uint c = 8u * k + 2u * j;
+        w[j] = c < 28u ? packHalf2x16(vec2(v[c], v[c + 1u])) : 0u;
       }
-      x_packed.v[o * 4u + q] = uvec4(w[0], w[1], w[2], w[3]);
+      parts[k * 256u + t] = uvec4(w[0], w[1], w[2], w[3]);
     }
+  }
+  barrier();
+  if (ox >= pc.out_width || oy >= pc.out_height) return;
+  // Chacun des quatre fils écrit un quart de la sortie : en Nhwc16 son mot de 16 octets (canaux 8q à 8q + 7),
+  // en plans les canaux c ≡ q (mod 4). Sommes dans l'ordre de x_at, depuis 0.
+  const uint o = oy * pc.out_width + ox;
+  const uint first = g * 4u;
+  if (XHWC == 1u) {
+#ifdef KIRARI_TENSOR_F16
+    uint w[4];
+    [[unroll]] for (uint j = 0u; j < 4u; ++j) {
+      vec2 sum = vec2(0.0);
+      [[unroll]] for (uint p = 0u; p < 4u; ++p) sum += unpackHalf2x16(parts[q * 256u + first + p][j]);
+      w[j] = packHalf2x16(sum * 0.25);
+    }
+    x_packed.v[o * 4u + q] = uvec4(w[0], w[1], w[2], w[3]);
 #else
-    [[unroll]] for (uint c = 0u; c < 28u; ++c) x.v[o * 32u + c] = KIRARI_TENSOR(acc[c]);
-    [[unroll]] for (uint c = 28u; c < 32u; ++c) x.v[o * 32u + c] = KIRARI_TENSOR(0.0);
+    [[unroll]] for (uint c = 0u; c < 8u; ++c) {
+      float sum = 0.0;
+      [[unroll]] for (uint p = 0u; p < 4u; ++p) sum += part_value(first + p, 8u * q + c);
+      x.v[o * 32u + 8u * q + c] = KIRARI_TENSOR(sum * 0.25);
+    }
 #endif
     return;
   }
-  [[unroll]] for (uint c = 0u; c < 28u; ++c) x.v[c * out_plane + o] = KIRARI_TENSOR(acc[c]);
+  uint out_plane = pc.out_height * pc.out_width;
+  [[unroll]] for (uint c = 0u; c < 28u; ++c) {
+    if ((c & 3u) != q) continue;
+    float sum = 0.0;
+    [[unroll]] for (uint p = 0u; p < 4u; ++p) sum += part_value(first + p, c);
+    x.v[c * out_plane + o] = KIRARI_TENSOR(sum * 0.25);
+  }
 }
