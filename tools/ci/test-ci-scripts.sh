@@ -103,6 +103,12 @@ script="$(repo tr check-raw-threads.sh 'auto t = std::thread([] {});')"
 expect 1 "check-raw-threads : std::thread construit refusé" "pas par std::thread" threads_in "$script"
 script="$(repo tm check-raw-threads.sh 'std::jthread thread_;  // std::jthread([]{}) en commentaire')"
 expect 0 "check-raw-threads : membre déclaré passe" "" threads_in "$script"
+script="$(repo tn check-raw-threads.sh 'std::jthread worker([this] { run(); });')"
+expect 1 "check-raw-threads : std::jthread nommé refusé" "pas par std::thread" threads_in "$script"
+script="$(repo tp check-raw-threads.sh 'std::thread t{&Foo::run, this};')"
+expect 1 "check-raw-threads : std::thread nommé par accolades refusé" "pas par std::thread" threads_in "$script"
+script="$(repo tq check-raw-threads.sh 'std::jthread start_update_check(const Options& options);')"
+expect 0 "check-raw-threads : fonction qui rend un std::jthread passe" "" threads_in "$script"
 
 # Les marques « env: » de check-no-getenv n'exemptent que la variable qu'elles nomment (le script lit le src/ du
 # dossier courant).

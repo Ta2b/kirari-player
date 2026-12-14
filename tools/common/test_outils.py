@@ -349,8 +349,10 @@ class PruneCaches(unittest.TestCase):
             {"id": 4, "ref": "refs/heads/main", "key": "sccache-release-windows-win25-47405900000", "createdAt": "2026-12-04"},
             {"id": 5, "ref": "refs/heads/autre", "key": f"ccache-player-cuda-{sha_a}", "createdAt": "2026-12-01"},
             {"id": 6, "ref": "refs/heads/main", "key": "deps-player-gcc-13", "createdAt": "2026-11-01"},
+            # Sous une étiquette : personne d'autre ne le relira, même seul de sa sorte.
+            {"id": 7, "ref": "refs/tags/v1.0.0", "key": f"ccache-release-linux-{sha_a}", "createdAt": "2026-12-05"},
         ]
-        self.assertEqual(sorted(c["id"] for c in q.stale(caches)), [1, 3])
+        self.assertEqual(sorted(c["id"] for c in q.stale(caches)), [1, 3, 7])
 
 
 if __name__ == "__main__":
