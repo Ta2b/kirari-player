@@ -208,11 +208,13 @@ struct WeightViews {
 };
 std::expected<WeightViews, Refusal> record_weights(Recorder& recorder, const WeightTable& table);
 
-// Lance le shader nommé, dans sa variante « _f16 » si variant vaut F16.
+// Lance le shader nommé, dans sa variante « _f16 » si variant vaut F16. subgroup_size : la taille de
+// sous-groupe exigée (PipelineDesc), 0 pour celle du pilote.
 Done run(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,
          std::span<const std::uint32_t> constants, std::span<const BufferView> buffers,
          std::span<const VkImageView> images, std::span<const std::byte> push,
-         std::array<std::uint32_t, 3> groups, DispatchOrder order = DispatchOrder::AfterPrevious);
+         std::array<std::uint32_t, 3> groups, DispatchOrder order = DispatchOrder::AfterPrevious,
+         std::uint32_t subgroup_size = 0);
 // Comme run, pour un shader qui lit des images échantillonnées (les plans d'une image décodée) :
 // aucune image de stockage, sampled aux bindings qui suivent les tampons.
 Done run_planes(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,

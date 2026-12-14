@@ -1,0 +1,147 @@
+#version 450
+// RIFE fusionné, la ConvTranspose finale du dernier bloc et la fin, fondues, par matrices coopératives de
+// 16 × 16 × 16 (le pendant de rife_fused_finish_conv.comp, en FMA, pour les cartes à matrices ; celui de
+// finish_conv_kernel du backend CUDA, nets/rife/finish.cu). Par phase (py, px) de Y, la ConvTranspose 4 × 4
+// de pas 2 n'a que quatre prises utiles : le point (2m + py, 2n + px) de Y somme les points de F (m + py − ty,
+// n + px − tx), ty et tx dans {0, 1}, au poids (2ty + 1 − py, 2tx + 1 − px). Chaque phase est donc un produit
+// de matrices de K = 4 × CIN : 16 points de F d'une ligne (A, lus dans la fenêtre en mémoire partagée), et
+// les 20 canaux de Y que lit la fin (B, deux tuiles de 16, la seconde complétée de zéros). Sommes en float
+// (la porte stricte de RIFE), biais, arrondi FP16 comme à l'écriture de Y, puis la fin, inchangée
+// (rife_fused_finish.glsl). Y n'est ni écrit ni relu.
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_GOOGLE_include_directive : require
+#include "tensor.glsl"
+#include "rife_fused.glsl"
+
+// Sous-groupes de 32 invocations exigés par l'hôte (rife_fused_finish_matrix_subgroup) : quatre par groupe.
+layout(local_size_x = 128) in;
+
+layout(constant_id = 0) const uint MOTION = 0;
+layout(constant_id = 1) const uint CUBIC = 0;
+// Comme rife_fused_finish : 0, X du dernier bloc en plans ; 1, en Nhwc16 ; 2, le flot accumulé seul.
+layout(constant_id = 2) const uint XHWC = 0;
+// Canaux de F.
+layout(constant_id = 3) const uint CIN = 32;
+
+layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
+layout(std430, binding = 1) readonly buffer XLast { KIRARI_TENSOR v[]; } x_last;
+#ifdef KIRARI_TENSOR_F16
+layout(std430, binding = 1) readonly buffer XLastPacked { uvec2 v[]; } x_last_packed;
+#endif
+layout(std430, binding = 2) readonly buffer Feature { KIRARI_TENSOR v[]; } feature;  // CIN plans h/4 × w/4
+layout(std430, binding = 3) writeonly buffer Image { KIRARI_TENSOR v[]; } image;
+layout(std430, binding = 4) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;
+// B : [phase py·2 + px][prise ty·2 + tx][canal de F, CINP][canal de Y, 32] en float16
+// (rife_fused_tail_matrix).
+layout(std430, binding = 5) readonly buffer Weights { float16_t w[]; } weights;
+layout(std430, binding = 6) readonly buffer Bias { float v[]; } bias;  // les 20 canaux de Y
+
+layout(push_constant) uniform Push {
+  uint height;
+  uint width;
+  uint f_height;
+  uint f_width;
+} pc;
+
+#include "rife_fused_finish.glsl"
+
+const uint CINP = (CIN + 15u) / 16u * 16u;
+const uint kCols = 16u;               // points de F par ligne de la tuile : les lignes de A
+const uint kRows = 8u;                // lignes de F de la tuile
+const uint kWid = kCols + 2u;         // fenêtre de F, marge comprise
+const uint kWin = (kRows + 2u) * kWid;
+const uint QP = CINP / 2u;            // paires de canaux par point de la fenêtre
+const uint WS = QP + 4u;              // pas d'un point de la fenêtre, en mots (multiple de 16 octets)
+const uint kTileW = 4u * kCols;       // pleine résolution : 64 × 32 points par groupe
+const uint kTileH = 4u * kRows;
+const uint kSums = 16u * 32u;         // sommes d'un sous-groupe : 16 points de F × 32 canaux
+const uint kYChannels = 20u;          // les canaux de Y que lit la fin (kRifeLastYChannels)
+
+shared uint win[kWin * WS];                      // la fenêtre de F, paires FP16 par point
+shared float sums[4u * kSums];                   // les sommes de chaque sous-groupe (quatre au plus)
+shared float16_t zs[kTileW * kTileH * 5u];       // les cinq valeurs de Z de chaque point
+
+void main() {
+  const uint t = gl_LocalInvocationID.x;
+  const uint row0 = gl_WorkGroupID.y * kRows;
+  const uint col0 = gl_WorkGroupID.x * kCols;
+  const uint fplane = pc.f_height * pc.f_width;
+  // Paire de plans k, point p de la fenêtre : les invocations voisines lisent des points voisins d'un plan.
+  for (uint q = t; q < kWin * QP; q += gl_WorkGroupSize.x) {
+    const uint p = q % kWin;
+    const uint k = q / kWin;
+    const int m = int(row0 + p / kWid) - 1;
+    const int n = int(col0 + p % kWid) - 1;
+    vec2 v = vec2(0.0);
+    if (m >= 0 && n >= 0 && m < int(pc.f_height) && n < int(pc.f_width)) {
+      const uint at = uint(m) * pc.f_width + uint(n);
+      if (2u * k < CIN) v.x = float(feature.v[2u * k * fplane + at]);
+      if (2u * k + 1u < CIN) v.y = float(feature.v[(2u * k + 1u) * fplane + at]);
+    }
+    win[p * WS + k] = packHalf2x16(v);
+  }
+  barrier();
+
+  // Une tâche par ligne de F et par phase ; chaque sous-groupe range ses sommes, puis les valeurs de Z.
+  const uint sg = gl_SubgroupID;
+  for (uint task = sg; task < 4u * kRows; task += gl_NumSubgroups) {
+    const uint row = task >> 2u;
+    const uint phase = task & 3u;
+    const uint py = phase >> 1u;
+    const uint px = phase & 1u;
+    coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> lo =
+        coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0.0);
+    coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> hi =
+        coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0.0);
+    [[unroll]] for (uint tap = 0u; tap < 4u; ++tap) {
+      const uint ty = tap >> 1u;
+      const uint tx = tap & 1u;
+      // Le point de F (row + py − ty, i + px − tx), i de 0 à 15, dans la fenêtre (marge de 1).
+      const uint p0 = (row + 1u + py - ty) * kWid + 1u + px - tx;
+      [[unroll]] for (uint c16 = 0u; c16 < CINP; c16 += 16u) {
+        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
+        coopMatLoad(a, win, p0 * WS + c16 / 2u, WS, gl_CooperativeMatrixLayoutRowMajor);
+        const uint k = (phase * 4u + tap) * CINP + c16;
+        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b0;
+        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b1;
+        coopMatLoad(b0, weights.w, k * 32u, 32u, gl_CooperativeMatrixLayoutRowMajor);
+        coopMatLoad(b1, weights.w, k * 32u + 16u, 32u, gl_CooperativeMatrixLayoutRowMajor);
+        lo = coopMatMulAdd(a, b0, lo);
+        hi = coopMatMulAdd(a, b1, hi);
+      }
+    }
+    coopMatStore(lo, sums, sg * kSums, 32u, gl_CooperativeMatrixLayoutRowMajor);
+    coopMatStore(hi, sums, sg * kSums + 16u, 32u, gl_CooperativeMatrixLayoutRowMajor);
+    subgroupMemoryBarrierShared();
+    subgroupBarrier();
+    // Canal 4c + 2a + b de Y au point i de la ligne : le canal c de Z au point (4 row + 2 py + a,
+    // 4 i + 2 px + b) de la tuile.
+    for (uint e = gl_SubgroupInvocationID; e < 16u * kYChannels; e += gl_SubgroupSize) {
+      const uint i = e / kYChannels;
+      const uint ch = e % kYChannels;
+      const float z = rounded(sums[sg * kSums + i * 32u + ch] + bias.v[ch]);
+      const uint zy = 4u * row + 2u * py + ((ch >> 1u) & 1u);
+      const uint zx = 4u * i + 2u * px + (ch & 1u);
+      zs[(zy * kTileW + zx) * 5u + (ch >> 2u)] = float16_t(z);
+    }
+    subgroupMemoryBarrierShared();
+    subgroupBarrier();
+  }
+  barrier();
+
+  const uint plane = pc.height * pc.width;
+  const uint x0 = col0 * 4u;
+  const uint y0 = row0 * 4u;
+  for (uint p = t; p < kTileW * kTileH; p += gl_WorkGroupSize.x) {
+    const uint x = x0 + p % kTileW;
+    const uint y = y0 + p / kTileW;
+    if (x >= pc.width || y >= pc.height) continue;
+    float z[5];
+    [[unroll]] for (uint c = 0u; c < 5u; ++c) z[c] = float(zs[p * 5u + c]);
+    finish_pixel(x, y, y * pc.width + x, plane, z);
+  }
+}
