@@ -420,12 +420,9 @@ Done RifeFusedEngine::submit_net(BackendQueue& queue, VulkanEngine& piece, const
 std::expected<bool, Refusal> RifeFusedEngine::encode_pair(BackendQueue& queue, const BufferView& input,
                                                           Hint hint,
                                                           const std::optional<BufferView>& encoded_from) {
-  const auto same = [](const BufferView& a, const BufferView& b) {
-    return a.buffer == b.buffer && a.offset == b.offset && a.size == b.size;
-  };
   // L'encodage du dernier appel mené au bout sert tel quel au même instant près (même entrée), ou pour A
   // quand la paire suit ; sans appel précédent réussi, les deux images passent dans l'encodeur.
-  if (hint == Hint::TimesOnly && encoded_from && same(*encoded_from, input)) return false;
+  if (hint == Hint::TimesOnly && encoded_from == input) return false;
   const std::int64_t plane = std::int64_t{height_} * width_;
   // L'encodeur lit une image (A aux plans 0 à 2 de l'entrée, B aux plans 3 à 5) et écrit ses 4 plans
   // d'encodage, A puis B.
@@ -521,20 +518,8 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_finis
 
 std::expected<RifeFusedEngine::Glue*, Refusal> RifeFusedEngine::glue_for(
     const BufferView& input, std::span<const BufferView> outputs) {
-  retired_.collect();
   const std::array<BufferView, 3> io{input, outputs[0], outputs.size() > 1 ? outputs[1] : BufferView{}};
-  const auto same = [](const BufferView& a, const BufferView& b) {
-    return a.buffer == b.buffer && a.offset == b.offset && a.size == b.size;
-  };
-  for (auto found = glues_.begin(); found != glues_.end(); ++found) {
-    const auto& glue = *found;
-    if (same(glue->io[0], io[0]) && same(glue->io[1], io[1]) && same(glue->io[2], io[2])) {
-      // Le moins récemment utilisé part le premier, pas le plus ancien créé (C45-08) : un jeu encore en
-      // rotation passe en fin de liste à chaque emploi.
-      std::rotate(found, found + 1, glues_.end());
-      return glues_.back().get();
-    }
-  }
+  if (Glue* found = glues_.find(io)) return found;
   auto glue = std::make_unique<Glue>();
   glue->io = io;
   {
@@ -562,13 +547,7 @@ std::expected<RifeFusedEngine::Glue*, Refusal> RifeFusedEngine::glue_for(
   auto finish = record_finish(input, outputs);
   if (!finish) return std::unexpected(std::move(finish.error()));
   glue->steps.push_back(std::move(*finish));
-  if (glues_.size() >= kMaxGlues) {
-    for (auto& step : glues_.front()->steps) retired_.retire(std::move(step));
-    retired_.retire(std::move(glues_.front()->pack));
-    glues_.erase(glues_.begin());
-  }
-  glues_.push_back(std::move(glue));
-  return glues_.back().get();
+  return glues_.keep(std::move(glue), retired_);
 }
 
 // --- Mise en file ---
@@ -601,8 +580,10 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::
     if (!mask) return std::unexpected(mask.error());
     outs[1] = *mask;
   }
-  const std::optional<BufferView> encoded_from =
-      std::exchange(encoded_from_, std::nullopt);  // repris au bout
+  glues_.forget_destroyed(retired_);
+  std::optional<BufferView> encoded_from = std::exchange(encoded_from_, std::nullopt);  // repris au bout
+  // L'entrée du dernier appel détruite depuis : sa poignée peut désigner d'autres images, tout se réencode.
+  if (encoded_from && glues_.gone(*encoded_from)) encoded_from.reset();
   auto glue = glue_for(*input, std::span<const BufferView>(outs).first(outputs_.size()));
   if (!glue) return std::unexpected(glue.error());
   auto encoded = encode_pair(queue, *input, hint, encoded_from);

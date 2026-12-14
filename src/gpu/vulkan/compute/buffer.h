@@ -22,6 +22,8 @@ struct BufferView {
   VkBuffer buffer = VK_NULL_HANDLE;
   VkDeviceSize offset = 0;
   VkDeviceSize size = 0;
+
+  friend bool operator==(const BufferView&, const BufferView&) = default;
 };
 
 class Buffer {

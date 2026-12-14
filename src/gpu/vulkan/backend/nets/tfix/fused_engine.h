@@ -33,6 +33,7 @@
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
+#include "gpu/vulkan/compute/recording_sets.h"
 #include "kernels/spec/tfix_fused.h"
 
 namespace kirari::gpu::vk {
@@ -82,12 +83,15 @@ class TfixFusedEngine final : public Engine {
 
  private:
   TfixFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)
-      : context_(context), memory_(memory), pipelines_(pipelines) {}
+      : context_(context), memory_(memory), pipelines_(pipelines), steps_(context.destroyed(), kMaxSteps) {}
   // Les noyaux de la fenêtre pour ces quatorze entrées et cette sortie : X0, colle des niveaux 1 et 2, entrée
   // de la tête, mélange (et en demi-taille le report sur l'image entière).
   struct Steps {
-    std::array<BufferView, 15> io{};
+    std::array<BufferView, 15> io{};  // l'encodeur : l'image et le tampon gardé, le reste nul
     std::vector<std::unique_ptr<Recording>> steps;
+    void retire(RetiredRecordings& retired) {
+      for (auto& step : steps) retired.retire(std::move(step));
+    }
   };
   std::expected<Steps*, Refusal> steps_for(std::span<const BufferView> io);
   std::expected<void, Refusal> enqueue_encoder(BackendQueue& queue, const BufferView& rgb,
@@ -112,7 +116,7 @@ class TfixFusedEngine final : public Engine {
   std::vector<std::string> outputs_;
   // L'encodeur : les enregistrements par paire (image, tampon gardé) ; la fenêtre : par jeu d'entrées.
   static constexpr std::size_t kMaxSteps = 16;
-  std::vector<std::unique_ptr<Steps>> steps_;
+  RecordingSets<Steps> steps_;
   RetiredRecordings retired_;
 };
 

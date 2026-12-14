@@ -24,6 +24,7 @@
 #include "gpu/vulkan/backend/tune/query.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
+#include "gpu/vulkan/compute/destroyed_log.h"
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
@@ -120,7 +121,7 @@ class NetEngine {
         graph_(std::move(graph)),
         program_(std::move(program)),
         options_(std::move(options)),
-        destroyed_mark_(context.destroyed().mark()) {}
+        destroyed_(context.destroyed()) {}
   std::expected<void, Refusal> prepare(PipelineCache& pipelines);
   // Refus InputMismatch : nombre de vues ou vue trop petite.
   std::expected<void, Refusal> check_views(std::span<const BufferView> inputs,
@@ -166,8 +167,7 @@ class NetEngine {
   bool evicted_logged_ = false;  // l'éviction d'un jeu s'est dite au journal (C45-08)
   RetiredRecordings retired_;    // sortis du cache, libérés à leur arrêt (avant l'arène)
   std::uint64_t uses_ = 0;
-  std::uint64_t destroyed_mark_ = 0;  // DestroyedLog::mark à la dernière purge
-  std::vector<std::uint64_t> gone_;
+  DestroyedWatch destroyed_;
 };
 
 }  // namespace kirari::gpu::vk::net

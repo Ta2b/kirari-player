@@ -28,6 +28,7 @@
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
+#include "gpu/vulkan/compute/recording_sets.h"
 #include "kernels/spec/drba_fused.h"
 
 namespace kirari::gpu::vk {
@@ -75,7 +76,7 @@ class DrbaFusedEngine final : public Engine {
 
  private:
   DrbaFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)
-      : context_(context), memory_(memory), pipelines_(pipelines) {}
+      : context_(context), memory_(memory), pipelines_(pipelines), glues_(context.destroyed(), kMaxGlues) {}
   // Les enregistrements de colle pour ces vues : pre, post, colles des blocs 1 et 2, fin.
   struct Glue {
     std::array<BufferView, 4> io{};  // pair01, pair12, sortie (ou flot), masque
@@ -84,6 +85,11 @@ class DrbaFusedEngine final : public Engine {
     // Colles des blocs 1 et 2 d'un appel D6 (times_only), sans les canaux fixes de X_k en Nhwc16 ; nulle
     // pour un bloc dont la tête lit les plans (la colle de steps sert alors).
     std::vector<std::unique_ptr<Recording>> times_glues;
+    void retire(RetiredRecordings& retired) {
+      for (auto& step : steps) retired.retire(std::move(step));
+      retired.retire(std::move(times));
+      for (auto& step : times_glues) retired.retire(std::move(step));
+    }
   };
   std::expected<Glue*, Refusal> glue_for(std::span<const BufferView, 4> io, bool motion);
   // Le bloc k : sa colle (k ≥ 1), la partie fixe de sa tête (hors D6), puis sa suite.
@@ -112,7 +118,7 @@ class DrbaFusedEngine final : public Engine {
   std::vector<std::string> inputs_{"pair01", "pair12"};
   std::vector<std::string> outputs_{"out"};
   static constexpr std::size_t kMaxGlues = 16;
-  std::vector<std::unique_ptr<Glue>> glues_;
+  RecordingSets<Glue> glues_;
   RetiredRecordings retired_;
   bool times_only_next_ = false;
   std::optional<std::array<BufferView, 2>> last_inputs_;  // ceux de l'appel précédent, mené jusqu'au bout
