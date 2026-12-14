@@ -149,6 +149,18 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   neuf, deux passes : 64 canaux en 6 × 120 × 68, 257 → 50 µs ; 48 canaux en 6 × 240 × 135, 578 → 115 µs ;
   fenêtre 17,7 → 14,8 et 14,9 ms avec matrices, 22,8 → 20,05 et 20,0 sans. Parité de chaque réglage contre
   l'interpréteur (`net_conv_depthwise_test.cpp`).
+- **RIFE fusionné : colle rangée par pixel, colle et tête du dernier bloc fondues** (14 décembre 2026) : la
+  colle lisait ~157 valeurs de 2 octets éparses sur des plans pour chaque point de X (le CUDA les relève en
+  mémoire partagée) ; les sources du warp (image et encodage, 7 canaux) sont rangées par pixel une fois par
+  paire et chaque Y_k par phase de DepthToSpace (`rife_fused_pack.comp`), lus en mots de 8 et 16 octets
+  (mêmes valeurs, octets identiques). La première Conv du dernier bloc et sa LeakyRelu passent dans sa colle
+  (`rife_fused_glue_conv.comp`, sommes en float, sans matrices : toutes les cartes) : X (134 Mo en 1080p)
+  n'est plus écrit ni relu, et la fin lit le flot accumulé rangé à part (0,33 → 0,06 ms). Le morceau du bloc
+  est construit sans sa tête (`net/head_split.h`, `drop_head`), dont le moteur lit les poids dans l'ONNX.
+  L'avant-dernier bloc, fondu de même, y perdait (0,48 → 0,78 ms). RTX 4070 Ti, banc caché
+  `[.rife_fused_banc]`, 1920 × 1088, instant seul, 3 paires ABBA : avec matrices 5,95 → 5,53 ms (≈ 6,05 avant
+  le rangement) ; sans matrices 9,22 → 9,00 ms. Le rangement des sources coûte ~0,3 ms par paire (une image
+  sur trois : 5,47 → 5,51 ms). CUDA natif en lecture 3,0 ms. Pas mesuré sur une carte AMD ou Intel.
 - **Entrées larges en Nhwc16 sans matrices** (13 décembre 2026) : sans matrices aussi, une entrée de 64
   canaux au moins que seules des Conv lisent est recopiée en Nhwc16, où la Conv par tuiles la prend (avec
   matrices, toute entrée l'était déjà). DistilDRBA v2 lite en 1080p, `--vk-no-matrix`, RTX 4070 Ti, en

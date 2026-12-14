@@ -250,7 +250,11 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
     if (auto ok = split_head(graph, request.head_channels, request.head_fixed, request.nhwc_input); !ok)
       return std::unexpected(ok.error());
   }
-  if (auto ok = engine_passes(graph, request.model_id, request.fp16, target, true, request.nhwc_input, split);
+  if (request.head_dropped) {
+    if (auto ok = drop_head(graph); !ok) return std::unexpected(ok.error());
+  }
+  if (auto ok = engine_passes(graph, request.model_id, request.fp16, target, true, request.nhwc_input,
+                              split || request.head_dropped);
       !ok)
     return std::unexpected(ok.error());
   return graph;
@@ -384,13 +388,14 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
   // « |m8 » : un appareil à tuiles 8 × 16 × 16 (Target::matrix_m8) refait les artefacts construits avant la
   // variante coopmat_m8, que l'autotuner mesure alors ; la clé des autres appareils ne change pas.
   const std::string text =
-      std::format("{}|{}|{}|{}|{}|{}|{}{}{}{}{}{}", request.model_id, request.model_sha256,
+      std::format("{}|{}|{}|{}|{}|{}|{}{}{}{}{}{}{}", request.model_id, request.model_sha256,
                   lower::format_dims(request.input_shape), request.fp16, profile.key, kLoweringVersion,
                   kArtifactVersion, request.strict ? "|strict" : "", profile.target.matrix_m8 ? "|m8" : "",
                   request.unchecked ? "|unchecked" : "", request.nhwc_input ? "|nhwc_in" : "",
                   request.head_channels > 0
                       ? std::format("|tete{}{}", request.head_channels, request.head_fixed ? "f" : "t")
-                      : std::string());
+                      : std::string(),
+                  request.head_dropped ? "|sanstete" : "");
   return fnv1a(std::as_bytes(std::span(text)));
 }
 

@@ -40,6 +40,9 @@ struct BuildRequest {
   // de la suite arrondie à 16 canaux, de poids nuls.
   int head_channels = 0;
   bool head_fixed = false;
+  // La première Conv et sa LeakyRelu retirées (net/head_split.h, drop_head) : la colle du RIFE fusionné les
+  // calcule elle-même ; l'entrée est leur sortie, Nhwc16 quelle que soit sa largeur avec nhwc_input.
+  bool head_dropped = false;
 };
 
 using BuildReport = std::function<void(float fraction, const std::string& stage)>;
