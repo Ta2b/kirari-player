@@ -36,7 +36,7 @@ const KernelChoice& deduced_choice(const Target& target, std::span<const KernelC
 const KernelChoice* small_halo_split(const Target& target, std::span<const KernelChoice> candidates,
                                      std::uint64_t pixels, std::uint32_t channels);
 
-// Matrices à partir de 2^14 pixels de sortie et 16 canaux d'entrée : le coopmat à tuiles à halo de deux
+// Matrices de 2^14 à 2^18 pixels de sortie, 16 canaux d'entrée au moins : le coopmat à tuiles à halo de deux
 // tuiles de M sur quatre sous-groupes, poids par tuiles, sommes en float, s'il est candidat ; nullptr sinon.
 // Sous la porte stricte, il passe devant les tables (tune/autotune.cpp).
 const KernelChoice* halo_tile(const Target& target, std::span<const KernelChoice> candidates,

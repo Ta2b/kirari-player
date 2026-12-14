@@ -464,16 +464,19 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(rdna3, big, 540 * 960, 64, 64) == halo32);
   const std::array no_halo32{direct, halo16, halo_direct};
   CHECK(net::deduced_choice(rdna3, no_halo32, 540 * 960, 64, 64) == halo16);
-  // Dès 2^14 pixels et 16 canaux, les tuiles à halo 2 × 4 en sommes float (halo_tile) devant les autres
-  // règles : RIFE 4.25 en 1080p, bloc 3 (64 canaux en 136 × 240) et bloc 4 (32 en 272 × 480). Sous 2^14
-  // pixels (bloc 2, 96 en 68 × 120), la règle des petites grilles.
+  // De 2^14 à 2^18 pixels, 16 canaux au moins, les tuiles à halo 2 × 4 en sommes float (halo_tile) devant les
+  // autres règles : RIFE 4.25 en 1080p, bloc 3 (64 canaux en 136 × 240) et bloc 4 (32 en 272 × 480). Sous
+  // 2^14 pixels (bloc 2, 96 en 68 × 120), la règle des petites grilles.
   const KernelChoice tile{.variant = "coopmat", .tuning = {2, 4, 0, 0, 1, 0, 1, 1}};
   const KernelChoice small_split{.variant = "coopmat", .tuning = {2, 2, 0, 0, 0, 2}};
   const std::array tiles{direct, small_split, halo16, halo32, halo_direct, tile};
   CHECK(net::deduced_choice(units, tiles, 136 * 240, 64, 64) == tile);
   CHECK(net::deduced_choice(units, tiles, 272 * 480, 32, 32) == tile);
-  CHECK(net::deduced_choice(rdna3, tiles, 540 * 960, 64, 64) == tile);
+  CHECK(net::deduced_choice(rdna3, tiles, 272 * 480, 64, 64) == tile);
   CHECK(net::deduced_choice(units, tiles, 68 * 120, 96, 96) == small_split);
+  // Au-delà de 2^18 pixels (TemporalFix, lots de 6 en 272 × 480), la règle des grandes grilles.
+  CHECK(net::deduced_choice(units, tiles, 6 * 272 * 480, 32, 32) == halo16);
+  CHECK(net::deduced_choice(rdna3, tiles, 540 * 960, 64, 64) == halo32);
   CHECK(net::deduced_choice(units, tiles, 272 * 480, 8, 8) != tile);
 }
 

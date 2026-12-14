@@ -312,7 +312,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   // la table Ada, relevée avant qu'elles ne soient candidates.
   const bool halo_split =
       small_halo_split(profile_.target, candidates, pixels, input_channels(graph, node)) != nullptr;
-  // Sous la porte stricte, les tuiles à halo des grilles moyennes et grandes (tune/deduced.h, halo_tile)
+  // Sous la porte stricte, les tuiles à halo des grilles moyennes (tune/deduced.h, halo_tile)
   // passent devant les tables, relevées au nœud seul et à basse fréquence : RIFE 4.25 en 1080p, bloc 4, la
   // table Ada y prenait une tuile à 49 µs dans le réseau, contre 40.
   if (options_.strict &&
