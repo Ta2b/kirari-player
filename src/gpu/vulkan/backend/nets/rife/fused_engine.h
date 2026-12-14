@@ -112,6 +112,10 @@ struct RifeMatrixWeights {
   std::vector<std::uint16_t> weights;
   std::vector<float> bias;
 };
+// Un tampon de l'appareil : les poids, puis les biais à bias_offset (aligné). Refus : ceux de l'allocation
+// et de l'envoi.
+std::expected<Buffer, Refusal> upload_matrix(VkContext& context, MemoryAllocator& memory,
+                                             const RifeMatrixWeights& matrix, VkDeviceSize& bias_offset);
 // Les poids de la queue rangés pour rife_fused_finish_matrix.comp : B de chaque phase de Y et de chaque
 // prise, [phase][prise][canal de F, complété au multiple de 16][32 canaux de Y, les kRifeLastYChannels
 // premiers non nuls], et les biais des 32 canaux. Refus : ShapeInvalid.
@@ -251,7 +255,6 @@ class RifeFusedEngine final : public Engine {
   std::size_t flow_offset() const;
   // Les poids de la tête du bloc k rangés pour la colle fondue, sur l'appareil.
   Done take_head(int k, const net::ConvHead& head);
-  std::expected<Buffer, Refusal> upload_matrix(const RifeMatrixWeights& matrix, VkDeviceSize& bias_offset);
   Done take_tail(const net::ConvTail& tail);
   // La sortie du morceau du dernier bloc, dans la zone de Y : F (tail_channels_ plans à h/4 × w/4) quand la
   // fin calcule la ConvTranspose finale, sinon Y réduit à kRifeLastYChannels.
