@@ -312,32 +312,23 @@ void stage_a(uint buf, uint n, uint first_pixel, uint s) {
 // par les autres groupes, rares sur les petites grilles.
 const uint A_PER = (BM * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
 
-// HALO : le paquet i (pixel i / QA de la fenêtre des lignes row0… du groupe et des colonnes x0…, pas 1, huit
-// canaux du paquet de canaux chunk) : son indice dans src4, ou kNoA hors de l'image et au-delà de CIN. a_value
-// le prend avec s = chunk (chunk < CSTEPS).
-uint halo_index(uint i, uint n, uint row0, uint x0, uint chunk) {
-  const uint hp = i / QA;
-  const uint c = chunk * KC + (i % QA) * 8u;
-  const int iy = int(row0 + hp / HWID) - int(PT);
-  const int ix = int(x0 + hp % HWID) - int(PL);
-  const bool inside = c < CIN && iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN);
-  return inside ? (((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u : kNoA;
-}
-
-// HALO : la fenêtre du paquet de canaux chunk dans le tampon buf.
+// HALO : la fenêtre du paquet de canaux chunk dans le tampon buf, pour les lignes row0… du
+// groupe et les colonnes x0… (pas 1).
 void stage_halo(uint buf, uint n, uint row0, uint x0, uint chunk) {
+  uint c0 = chunk * KC;
   for (uint i = gl_LocalInvocationIndex; i < HPIX * QA; i += gl_WorkGroupSize.x) {
-    const uint at = halo_index(i, n, row0, x0, chunk);
-    tile_a[buf * ABUF + (i / QA) * AS + i % QA] = a_value(src4.v[at == kNoA ? 0u : at], at, i, chunk);
+    uint hp = i / QA;
+    uint c = c0 + (i % QA) * 8u;
+    int iy = int(row0 + hp / HWID) - int(PT);
+    int ix = int(x0 + hp % HWID) - int(PL);
+    uvec4 v = uvec4(0u);
+    if (c < CIN && iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN)) {
+      v = src4.v[(((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u];
+      if (c + 8u > CIN) v = keep_halves(v, CIN - c);
+    }
+    tile_a[buf * ABUF + hp * AS + i % QA] = v;
   }
 }
-
-// HALO : paquets de la fenêtre suivante par invocation, lus en registres avant les produits du paquet de
-// canaux et rangés après eux, comme A (A_PER) : rangée aussitôt lue, la fenêtre faisait attendre sa lecture
-// avant les produits, et sur les petites grilles (blocs 0 et 1 de RIFE, deux groupes par SM) peu d'autres
-// groupes la cachaient.
-const uint H_PER = HALO == 1u ? (HPIX * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x : 1u;
-const uint KS = KC / 16u;  // HALO : produits de 16 canaux par prise
 
 // B de l'étape s dans le tampon buf : ses KC lignes de NP poids se suivent dans le tampon des
 // poids (ses KC / 16 rangées de tuiles avec TILED_B), copiées d'un bloc.
@@ -385,46 +376,25 @@ void main() {
     stage_halo(0u, n, row0, x0, 0u);
     barrier();
     for (uint chunk = 0u; chunk < CSTEPS; ++chunk) {
-      const uint buf = chunk & 1u;
-      const bool more = chunk + 1u < CSTEPS;
-      uvec4 next_h[H_PER];
-      uint next_hat[H_PER];
-      [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
-        // Au-delà du dernier paquet, le dernier (même valeur, même place), comme A.
-        const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
-        next_hat[q] = more ? halo_index(i, n, row0, x0, chunk + 1u) : kNoA;
-        next_h[q] = src4.v[next_hat[q] == kNoA ? 0u : next_hat[q]];
-      }
-      // B du produit suivant lue avant ceux du produit courant : lue juste avant, chaque prise attendait ses
-      // poids (mémoire globale, HALO exige SHARED_B = 0). Même ordre des produits, donc les mêmes sommes.
-      coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> bn[NTW];
-      coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b[NTW];
-      [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
-        KIRARI_LOAD_B(bn[jl], weights.w, b_at(chunk * KC, j0 + jl), B_STRIDE)
-      }
-      for (uint q = 0u; q < TAPS * KS; ++q) {
-        const uint tap = q / KS;
-        const uint c16 = (q % KS) * 16u;
-        [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) b[jl] = bn[jl];
-        // Après le dernier produit, le dernier relu (indice valide), que rien ne prend.
-        const uint qn = min(q + 1u, TAPS * KS - 1u);
-        const uint kn = (qn / KS) * CKP + chunk * KC + (qn % KS) * 16u;
-        [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
-          KIRARI_LOAD_B(bn[jl], weights.w, b_at(kn, j0 + jl), B_STRIDE)
+      uint buf = chunk & 1u;
+      if (chunk + 1u < CSTEPS) stage_halo(buf ^ 1u, n, row0, x0, chunk + 1u);
+      for (uint tap = 0u; tap < TAPS; ++tap) {
+        uint ky = tap / KW;
+        uint kx = tap % KW;
+        uint k0 = tap * CKP + chunk * KC;
+        [[unroll]] for (uint c16 = 0u; c16 < KC; c16 += 16u) {
+          coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a[TM];
+          [[unroll]] for (uint t = 0u; t < TM; ++t) {
+            uint hp = (sg * TM + t + ky * DH) * HWID + kx * DW;
+            coopMatLoad(a[t], tile_a, buf * ABUF + hp * AS + c16 / 8u, AS, gl_CooperativeMatrixLayoutRowMajor);
+          }
+          [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
+            uint j = j0 + jl;
+            coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
+            KIRARI_LOAD_B(b, weights.w, b_at(k0 + c16, j), B_STRIDE)
+            [[unroll]] for (uint t = 0u; t < TM; ++t) acc[t * NTW + jl] = coopMatMulAdd(a[t], b, acc[t * NTW + jl]);
+          }
         }
-        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a[TM];
-        [[unroll]] for (uint t = 0u; t < TM; ++t) {
-          const uint hp = (sg * TM + t + (tap / KW) * DH) * HWID + (tap % KW) * DW;
-          coopMatLoad(a[t], tile_a, buf * ABUF + hp * AS + c16 / 8u, AS, gl_CooperativeMatrixLayoutRowMajor);
-        }
-        [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
-          [[unroll]] for (uint t = 0u; t < TM; ++t) acc[t * NTW + jl] = coopMatMulAdd(a[t], b[jl], acc[t * NTW + jl]);
-        }
-      }
-      [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
-        const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
-        // Sans condition sur more : l'autre tampon, clos par la barrière du paquet précédent, n'est plus lu.
-        tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = a_value(next_h[q], next_hat[q], i, chunk + 1u);
       }
       barrier();
     }
