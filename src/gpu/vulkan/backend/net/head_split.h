@@ -45,4 +45,21 @@ std::expected<void, Refusal> keep_output_channels(lower::Graph& graph, int chann
 // read_head.
 std::expected<void, Refusal> drop_head(lower::Graph& graph);
 
+// La queue du dernier bloc de RIFE fusionné : la ConvTranspose 4 × 4 de pas 2, marge 1, sans groupes, qui
+// écrit la sortie du graphe, réduite à ses out_channels premières sorties (le flot et le masque que lit la
+// fin), et que la fin calcule elle-même (rife_fused_finish_conv.comp). Poids [entrée][sortie][4][4].
+struct ConvTail {
+  int in_channels = 0;
+  int out_channels = 0;
+  std::vector<float> weights;
+  std::vector<float> bias;
+};
+
+// Refus : GraphInvalid (structure attendue absente), ShapeInvalid (channels hors de ]0, C]).
+std::expected<ConvTail, Refusal> read_tail(const lower::Graph& graph, int channels);
+
+// La queue retirée : la sortie du graphe devient l'entrée de la ConvTranspose (même forme). Refus : ceux de
+// read_tail.
+std::expected<void, Refusal> drop_tail(lower::Graph& graph);
+
 }  // namespace kirari::gpu::vk::net

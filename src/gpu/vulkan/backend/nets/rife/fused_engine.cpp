@@ -32,6 +32,9 @@ struct GluePush {
 struct FinishPush {
   std::uint32_t height, width, y_height, y_width;
 };
+struct FinishConvPush {
+  std::uint32_t height, width, f_height, f_width;
+};
 
 std::optional<int> number(std::string_view text) {
   int value = 0;
@@ -88,7 +91,8 @@ std::string rife_fused_artifact_key(const RifeFusedKey& key) {
   for (std::size_t i = 0; i < key.artifacts.size(); ++i) artifacts += (i == 0 ? "" : "|") + key.artifacts[i];
   const std::string_view output =
       key.motion ? "motion" : (key.warp == kernels::RifeWarp::CatmullRom ? "image-cubic" : "image");
-  return std::format("rife-fused-vk:{}x{}:{}:{}:{}", key.height, key.width, output, reduce, artifacts);
+  return std::format("rife-fused-vk:{}x{}:{}:{}:{}:{}", key.height, key.width, output, reduce,
+                     key.fused_tail ? "fin-fondue" : "fin", artifacts);
 }
 
 std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text) {
@@ -97,7 +101,7 @@ std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text)
   text.remove_prefix(kPrefix.size());
   // Les chemins des artefacts viennent en dernier : ils peuvent porter des « : » (Windows).
   std::vector<std::string_view> head;
-  for (int field = 0; field < 3; ++field) {
+  for (int field = 0; field < 4; ++field) {
     const std::size_t colon = text.find(':');
     if (colon == std::string_view::npos) return std::nullopt;
     head.push_back(text.substr(0, colon));
@@ -122,6 +126,8 @@ std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text)
     if (!d) return std::nullopt;
     key.plan.reduce[k] = *d;
   }
+  if (head[3] != "fin" && head[3] != "fin-fondue") return std::nullopt;
+  key.fused_tail = head[3] == "fin-fondue";
   if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width)) return std::nullopt;
   for (const std::string_view path : split(text, '|')) key.artifacts.emplace_back(path);
   if (key.artifacts.size() != static_cast<std::size_t>(key.plan.blocks) + 1) return std::nullopt;
@@ -132,7 +138,8 @@ std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text)
 
 std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create(
     VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const RifeFusedKey& key,
-    std::vector<std::unique_ptr<VulkanEngine>> pieces, std::span<const net::ConvHead> heads) {
+    std::vector<std::unique_ptr<VulkanEngine>> pieces, std::span<const net::ConvHead> heads,
+    const std::optional<net::ConvTail>& tail) {
   if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("RIFE fusionné : {}×{} hors du découpage", key.width, key.height));
@@ -172,10 +179,14 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
       if (auto ok = engine->take_head(k, heads[head++]); !ok) return std::unexpected(ok.error());
       in = {1, engine->head_channels_[i], x.height / 2, x.width / 2};
     }
-    const int out = k == key.plan.blocks - 1 ? kRifeLastYChannels : y.channels;
-    if (auto ok = expect(*pieces[i + 1], std::format("bloc {}", k), in, {1, out, y.height, y.width}); !ok) {
+    // Le dernier bloc s'arrête à F, l'entrée de sa ConvTranspose finale (à moitié de Y), quand la fin la
+    // calcule ; sinon à Y, réduit aux canaux que la fin lit.
+    lower::Dims out{1, y.channels, y.height, y.width};
+    if (k == key.plan.blocks - 1)
+      out = tail ? lower::Dims{1, tail->in_channels, y.height / 2, y.width / 2}
+                 : lower::Dims{1, kRifeLastYChannels, y.height, y.width};
+    if (auto ok = expect(*pieces[i + 1], std::format("bloc {}", k), in, out); !ok)
       return std::unexpected(ok.error());
-    }
   }
   if (head != heads.size()) return refuse(RefusalCode::InputMismatch, "RIFE fusionné : têtes en trop");
   engine->pieces_ = std::move(pieces);
@@ -191,6 +202,9 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
   }
   engine->outputs_ =
       key.motion ? std::vector<std::string>{"flow", "mask"} : std::vector<std::string>{"output"};
+  if (tail) {
+    if (auto ok = engine->take_tail(*tail); !ok) return std::unexpected(ok.error());
+  }
   if (auto ok = engine->allocate_packed(); !ok) return std::unexpected(ok.error());
   auto scratch = Buffer::create(context, memory, engine->layout_.bytes, MemoryUse::Device);
   if (!scratch) return std::unexpected(std::move(scratch.error()));
@@ -229,6 +243,18 @@ Done RifeFusedEngine::take_head(int k, const net::ConvHead& head) {
   if (auto ok = upload(context_, memory_, *buffer, 0, bytes); !ok) return ok;
   head_params_[static_cast<std::size_t>(k)].emplace(std::move(*buffer));
   head_channels_[static_cast<std::size_t>(k)] = head.out_channels;
+  return {};
+}
+
+Done RifeFusedEngine::take_tail(const net::ConvTail& tail) {
+  auto params = rife_fused_tail_params(tail);
+  if (!params) return std::unexpected(params.error());
+  const std::span<const std::byte> bytes = std::as_bytes(std::span(*params));
+  auto buffer = Buffer::create(context_, memory_, bytes.size(), MemoryUse::Device);
+  if (!buffer) return std::unexpected(std::move(buffer.error()));
+  if (auto ok = upload(context_, memory_, *buffer, 0, bytes); !ok) return ok;
+  tail_params_.emplace(std::move(*buffer));
+  tail_channels_ = tail.in_channels;
   return {};
 }
 
@@ -338,6 +364,62 @@ std::expected<std::vector<float>, Refusal> rife_glue_conv_params(const net::Conv
   out.insert(out.end(), head.bias.begin(), head.bias.end());
   out.insert(out.end(), {head.alpha, 0.0F, 0.0F, 0.0F});
   return out;
+}
+
+std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::ConvTail& tail) {
+  constexpr int kTaps = 16;
+  const int ci = tail.in_channels;
+  const int co = tail.out_channels;
+  if (co != kRifeLastYChannels || ci <= 0 || ci % 2 != 0 ||
+      tail.weights.size() != static_cast<std::size_t>(ci * co * kTaps) ||
+      tail.bias.size() != static_cast<std::size_t>(co))
+    return refuse(RefusalCode::ShapeInvalid,
+                  std::format("RIFE fusionné : queue {} → {} hors de la fin fondue", ci, co));
+  // Classe (ry, rx) du point de pleine résolution : phase (py, px) = (ry >> 1, rx >> 1) de Y, sous-point
+  // (a, b) = (ry & 1, rx & 1) du DepthToSpace, canaux 4c + 2a + b de Y (c de 0 à 4) ; prise (ty, tx) : le
+  // point de F décalé de py - ty, au poids ky = 2·ty + 1 - py (yy = 2·iy - 1 + ky). Par (classe,
+  // prise, paire de canaux de F i, i + 1), trois vec4 : les poids des canaux 0 à 3 de Z pour i,
+  // puis pour i + 1, puis ceux du canal 4 pour i et i + 1 et deux zéros.
+  const auto channel = [](int ry, int rx, int c) { return 4 * c + 2 * (ry & 1) + (rx & 1); };
+  std::vector<float> out;
+  out.reserve(static_cast<std::size_t>(16 * 4 * ci * 6 + 16 * 8));
+  for (int cls = 0; cls < 16; ++cls) {
+    const int ry = cls >> 2;
+    const int rx = cls & 3;
+    for (int tap = 0; tap < 4; ++tap) {
+      const int ky = 2 * (tap >> 1) + 1 - (ry >> 1);
+      const int kx = 2 * (tap & 1) + 1 - (rx >> 1);
+      const auto weight = [&](int i, int c) {
+        return tail.weights[static_cast<std::size_t>(((i * co + channel(ry, rx, c)) * 4 + ky) * 4 + kx)];
+      };
+      for (int i = 0; i < ci; i += 2) {
+        for (int c = 0; c < 4; ++c) out.push_back(weight(i, c));
+        for (int c = 0; c < 4; ++c) out.push_back(weight(i + 1, c));
+        out.insert(out.end(), {weight(i, 4), weight(i + 1, 4), 0.0F, 0.0F});
+      }
+    }
+  }
+  for (int cls = 0; cls < 16; ++cls) {
+    for (int c = 0; c < 5; ++c)
+      out.push_back(tail.bias[static_cast<std::size_t>(channel(cls >> 2, cls & 3, c))]);
+    out.insert(out.end(), 3, 0.0F);
+  }
+  return out;
+}
+
+Done record_rife_fused_finish_conv(PipelineCache& pipelines, Recorder& recorder, int height, int width,
+                                   bool motion, const BufferView& input, const BufferView& x_last,
+                                   const BufferView& feature, const BufferView& params, int in_channels,
+                                   const BufferView& first, const BufferView& mask, kernels::RifeWarp warp,
+                                   bool hwc, bool flow_only) {
+  const FinishConvPush push{u32(height), u32(width), u32(height / 4), u32(width / 4)};
+  const std::array buffers{input, x_last, feature, first, motion ? mask : first, params};
+  const std::array constants{motion ? 1U : 0U, !motion && warp == kernels::RifeWarp::CatmullRom ? 1U : 0U,
+                             flow_only ? 2U : (hwc ? 1U : 0U), u32(in_channels)};
+  // Une tuile de 32 × 32 points par groupe de 256 fils.
+  return detail::run(pipelines, recorder, "rife_fused_finish_conv", Precision::F16, constants, buffers, {},
+                     detail::bytes_of(push),
+                     {detail::groups_for(u32(width), 32), detail::groups_for(u32(height), 32), 1});
 }
 
 Done record_rife_fused_glue_conv(PipelineCache& pipelines, Recorder& recorder,
@@ -506,13 +588,16 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_finis
   const BufferView x_last = flow_only
                                 ? scratch(flow_offset(), std::int64_t{kFusedFlowChannels} * height_ * width_)
                                 : scratch(layout_.x[i], x_elements(last));
-  if (auto ok = record_rife_fused_finish(
-          pipelines_, *recorder, plan_, height_, width_, motion_, input, x_last,
-          scratch(layout_.y[i], kernels::rife_fused_y(plan_, last, height_, width_).elements()), outputs[0],
-          motion_ ? outputs[1] : outputs[0], warp_, x_hwc_[i], flow_only);
-      !ok) {
-    return std::unexpected(ok.error());
-  }
+  const BufferView& mask = motion_ ? outputs[1] : outputs[0];
+  const Done ok =
+      tail_params_
+          ? record_rife_fused_finish_conv(pipelines_, *recorder, height_, width_, motion_, input, x_last,
+                                          scratch(layout_.y[i], last_net_elements()), tail_params_->view(),
+                                          tail_channels_, outputs[0], mask, warp_, x_hwc_[i], flow_only)
+          : record_rife_fused_finish(pipelines_, *recorder, plan_, height_, width_, motion_, input, x_last,
+                                     scratch(layout_.y[i], last_net_elements()), outputs[0], mask, warp_,
+                                     x_hwc_[i], flow_only);
+  if (!ok) return std::unexpected(ok.error());
   return recorder->finish();
 }
 
@@ -597,10 +682,10 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::
   for (int k = 0; k < plan_.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     if (auto ok = queue.submit(*(*glue)->steps[i]); !ok) return ok;  // entrée du bloc k
-    kernels::FusedDims y = kernels::rife_fused_y(plan_, k, height_, width_);
-    if (k == plan_.blocks - 1) y.channels = kRifeLastYChannels;
-    if (auto ok = run_net(*pieces_[i + 1], scratch(layout_.x[i], x_elements(k)),
-                          scratch(layout_.y[i], y.elements()));
+    const std::int64_t y = k == plan_.blocks - 1
+                               ? last_net_elements()
+                               : kernels::rife_fused_y(plan_, k, height_, width_).elements();
+    if (auto ok = run_net(*pieces_[i + 1], scratch(layout_.x[i], x_elements(k)), scratch(layout_.y[i], y));
         !ok) {
       return ok;
     }
