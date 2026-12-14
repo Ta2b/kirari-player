@@ -28,6 +28,7 @@
 #include "gpu/vulkan/backend/net/engine.h"
 #include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
+#include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
@@ -122,11 +123,19 @@ class VulkanBackend final : public Backend {
   // mesuré. progress : l'arrêt est lu entre deux rejeux et la fin de la barre (95 à 100 %) avance avec eux
   // (C45-02) ; rien (rechargement), pas d'arrêt ni de progression. Un arrêt et un réseau injugeable (valeur
   // non finie du calcul de référence, C45-04) sont rendus tels quels, sans repli.
-  // strict : la porte de la construction (BuildRequest::strict) ; rien, celle des options.
+  // strict : la porte de la construction (BuildRequest::strict) ; rien, celle des options. Rend ce que les
+  // choix sont devenus (gardés, sommes en float, noyaux de référence).
   std::expected<void, Refusal> to_reference_kernels(net::ArtifactData& data) const;
-  std::expected<void, Refusal> gate(const ModelSpec& model, net::ArtifactData& data,
-                                    const net::Autotuner* tuner = nullptr, const Progress* progress = nullptr,
-                                    std::optional<bool> strict = std::nullopt);
+  std::expected<net::GateVerdict, Refusal> gate(const ModelSpec& model, net::ArtifactData& data,
+                                                const net::Autotuner* tuner = nullptr,
+                                                const Progress* progress = nullptr,
+                                                std::optional<bool> strict = std::nullopt);
+  // Des choix de table que la porte refuse ensemble (verdict) : le réseau reconstruit aux choix déduits, sans
+  // table, sous la même porte ; data prend ceux-là s'ils s'en tirent mieux. Refus : un arrêt, un appareil
+  // perdu ; tout autre échec laisse les choix de la table.
+  std::expected<void, Refusal> without_table(const ModelSpec& model, const net::BuildRequest& request,
+                                             net::ArtifactData& data, net::GateVerdict verdict,
+                                             Progress& progress);
   // build() d'un réseau seul, sur une requête déjà faite : les morceaux du RIFE fusionné y passent avec leur
   // propre précision (nets/rife/backend.cpp).
   std::expected<net::BuildRequest, Refusal> request_for(const ModelSpec& model, const ShapeSet& shapes) const;

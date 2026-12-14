@@ -50,8 +50,9 @@ namespace kirari::gpu::vk::net {
 // tuiles à halo à canaux découpés sur les petites grilles ; 33 : cN_wino en sommes float16 devant les tuiles
 // à halo sur les grandes grilles ; 34 : c96_wino_f32 à six parts d'abord ; 35 : sans matrices, les 1 × 1
 // aux tuiles ; 36 : et dès 32 canaux sur une grille moyenne ; 37 : sous un quad de sorties, le direct à un
-// pixel ; 38 : fin d'ArtCNN fondue (LumaChroma) ; 39 : somme xxHash64
-inline constexpr std::uint32_t kArtifactVersion = 39;
+// pixel ; 38 : fin d'ArtCNN fondue (LumaChroma) ; 39 : somme xxHash64 ; 40 : choix déduits quand ceux de
+// la table ratent la porte
+inline constexpr std::uint32_t kArtifactVersion = 40;
 
 struct ShaderHash {
   std::string shader;

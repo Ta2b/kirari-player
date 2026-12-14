@@ -509,8 +509,15 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   }
   // « Vérifier les noyaux » décoché : pas de porte, l'autotuner n'a gardé que des sommes en float.
   if (tuner && options_.tuner.verify) {
-    if (auto ok = gate(model, *data, tuner ? &*tuner : nullptr, &progress, request.strict); !ok)
-      return std::unexpected(ok.error());
+    auto verdict = gate(model, *data, tuner ? &*tuner : nullptr, &progress, request.strict);
+    if (!verdict) return std::unexpected(verdict.error());
+    // Les rangs d'une table sont relevés couche par couche : chacun concorde seul, leur somme peut sortir
+    // trop loin du calcul en float. RIFE 4.25 sous une table relevée en entier (RTX 4070 Ti) : encodeur aux
+    // noyaux de référence, bloc 3 en sommes float, 4,91 → 5,47 ms par image.
+    if (*verdict != net::GateVerdict::Keep && tuner->from_table() + tuner->from_neighbour() > 0) {
+      if (auto ok = without_table(model, request, *data, *verdict, progress); !ok)
+        return std::unexpected(ok.error());
+    }
   }
   // Après une perte de l'appareil, les vérifications des couches ont échoué et chacune a repris son noyau
   // direct : un tel moteur ne s'écrit pas, la construction se refait au lancement suivant.
@@ -549,21 +556,16 @@ std::expected<void, Refusal> VulkanBackend::to_reference_kernels(net::ArtifactDa
   return {};
 }
 
-std::expected<void, Refusal> VulkanBackend::gate(const ModelSpec& model, net::ArtifactData& data,
-                                                 const net::Autotuner* tuner, const Progress* progress,
-                                                 std::optional<bool> strict) {
+std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& model, net::ArtifactData& data,
+                                                             const net::Autotuner* tuner,
+                                                             const Progress* progress,
+                                                             std::optional<bool> strict) {
   data.notice = {};
   // Les noyaux de référence partout, quand les choix de l'autotuner ne peuvent pas être vérifiés.
-  const auto to_reference = [&](std::string_view why) -> std::expected<void, Refusal> {
-    auto reference = net::reference_choices(data.graph, profile_.target);
-    if (!reference) return std::unexpected(reference.error());
-    auto program = net::lower(data.graph, *reference, profile_.target);
-    if (!program) return std::unexpected(program.error());
+  const auto to_reference = [&](std::string_view why) -> std::expected<net::GateVerdict, Refusal> {
     log(BackendLogLevel::Warn, std::format("{} : {}, noyaux de référence partout", model.id, why));
-    data.choices = std::move(*reference);
-    data.dispatches = std::move(program->dispatches);
-    data.shaders = net::shader_hashes(data.dispatches);
-    return {};
+    if (auto ok = to_reference_kernels(data); !ok) return std::unexpected(ok.error());
+    return net::GateVerdict::Reference;
   };
   const net::GateWatch watch{.stop = progress != nullptr ? progress->stop : std::stop_token{},
                              .report = progress != nullptr ? progress->report : nullptr,
@@ -600,7 +602,7 @@ std::expected<void, Refusal> VulkanBackend::gate(const ModelSpec& model, net::Ar
       log(BackendLogLevel::Warn, notice);
     // Et à l'écran : l'artefact le garde pour les lancements suivants (C45-01).
     data.notice = net::precision_notice(data.choices, *gated, measured);
-    return {};
+    return gated->verdict;
   }
   auto program = net::lower(data.graph, gated->choices, profile_.target);
   if (!program) return to_reference(std::format("repli de la porte refusé ({})", program.error().detail));
@@ -609,6 +611,40 @@ std::expected<void, Refusal> VulkanBackend::gate(const ModelSpec& model, net::Ar
   data.choices = std::move(gated->choices);
   data.dispatches = std::move(program->dispatches);
   data.shaders = net::shader_hashes(data.dispatches);
+  return gated->verdict;
+}
+
+std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model,
+                                                          const net::BuildRequest& request,
+                                                          net::ArtifactData& data, net::GateVerdict verdict,
+                                                          Progress& progress) {
+  net::TunerOptions tuning = options_.tuner;
+  tuning.strict = request.strict;
+  net::Autotuner deduced(*context_, *memory_, *pipelines_, profile_, cache_dir_ / "vulkan" / "autotune.tsv",
+                         tuning, std::span<const net::PresetTable>{});
+  // La barre reste où la porte l'a laissée : la reconstruction ne la fait pas repartir de zéro.
+  Progress quiet{.report = nullptr, .stop = progress.stop};
+  auto other = net::build_network(request, profile_, &deduced, nullptr, progress.stop);
+  std::expected<net::GateVerdict, Refusal> other_verdict =
+      other ? gate(model, *other, &deduced, &quiet, request.strict)
+            : std::expected<net::GateVerdict, Refusal>(std::unexpected(other.error()));
+  if (!other_verdict) {
+    const RefusalCode code = other_verdict.error().code;
+    if (code == RefusalCode::Cancelled || code == RefusalCode::DeviceLost)
+      return std::unexpected(other_verdict.error());
+    log(BackendLogLevel::Warn, std::format("{} : choix déduits non construits ({}), ceux de la table gardés",
+                                           model.id, other_verdict.error().detail));
+    return {};
+  }
+  // À égalité, la table : ses rangs sont mesurés, les choix déduits ne le sont pas.
+  if (*other_verdict >= verdict) {
+    log(BackendLogLevel::Info,
+        std::format("{} : choix déduits pas mieux reçus par la porte, ceux de la table gardés", model.id));
+    return {};
+  }
+  log(BackendLogLevel::Info,
+      std::format("{} : choix de la table refusés ensemble par la porte, choix déduits gardés", model.id));
+  data = std::move(*other);
   return {};
 }
 
