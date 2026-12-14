@@ -52,8 +52,9 @@ namespace kirari::gpu::vk::net {
 // aux tuiles ; 36 : et dès 32 canaux sur une grille moyenne ; 37 : sous un quad de sorties, le direct à un
 // pixel ; 38 : fin d'ArtCNN fondue (LumaChroma) ; 39 : somme xxHash64 ; 40 : choix déduits quand ceux de
 // la table ratent la porte ; 41 : dernier morceau du RIFE fusionné sans sa ConvTranspose finale (sans
-// matrices)
-inline constexpr std::uint32_t kArtifactVersion = 41;
+// matrices) ; 42 : tuiles à halo 2 × 4 des grilles d'au moins 2^14 pixels, devant les tables sous la porte
+// stricte
+inline constexpr std::uint32_t kArtifactVersion = 42;
 
 struct ShaderHash {
   std::string shader;
