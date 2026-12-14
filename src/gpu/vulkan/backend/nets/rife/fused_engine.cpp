@@ -829,13 +829,8 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::
   for (int k = 0; k < plan_.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     if (auto ok = queue.submit(*(*glue)->steps[i]); !ok) return ok;  // entrée du bloc k
-    const std::int64_t y = k == plan_.blocks - 1
-                               ? last_net_elements()
-                               : kernels::rife_fused_y(plan_, k, height_, width_).elements();
-    if (auto ok = run_net(*pieces_[i + 1], scratch(layout_.x[i], x_elements(k)), scratch(layout_.y[i], y));
-        !ok) {
-      return ok;
-    }
+    const BufferView y = k == plan_.blocks - 1 ? scratch(layout_.y[i], last_net_elements()) : y_view(k);
+    if (auto ok = run_net(*pieces_[i + 1], scratch(layout_.x[i], x_elements(k)), y); !ok) return ok;
   }
   auto done = queue.submit(*(*glue)->steps.back());
   if (done) encoded_from_ = *input;

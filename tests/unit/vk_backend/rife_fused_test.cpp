@@ -246,6 +246,7 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
 }
 
 void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int w, std::uint32_t seed) {
+  REQUIRE(kernels::rife_fused_size_valid(plan, h, w));
   const kernels::ref::RifeFusedState state = random_state(plan, h, w, seed);
   const Buffer input = upload_half(rig, state.input);
   const Buffer encode = upload_half(rig, state.encode);
@@ -424,8 +425,10 @@ TEST_CASE("RIFE fusionné : les noyaux de colle Vulkan suivent la référence CP
   SECTION("4.22 lite, 96x160") {
     compare_kernels(rig, v422, 96, 160, 2);
   }
+  // Y, deux fois F, rangé par pixel de F (kRifeYHalves) : une taille que le moteur prend
+  // (rife_fused_size_valid), aux lignes et colonnes impaires de F au bloc 0.
   SECTION("4.25, taille non carrée et lignes impaires de blocs") {
-    compare_kernels(rig, v425, 144, 208, 3);
+    compare_kernels(rig, v425, 160, 224, 3);
   }
   SECTION("4.22 lite, 64x128") {
     compare_kernels(rig, v422, 64, 128, 4);
