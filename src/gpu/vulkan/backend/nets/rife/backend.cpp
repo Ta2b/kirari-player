@@ -76,12 +76,17 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
     // Les blocs lisent X_k en Nhwc16, écrit ainsi par les colles (rife_fused_entry et _glue, XHWC).
     request->nhwc_input = i > 0;
     request->head_dropped = i > 0 && rife_glue_conv_block(manifest->plan, static_cast<int>(i) - 1);
-    if (i == count - 1 && key.fused_tail)
-      request->tail_dropped = true;  // la ConvTranspose finale, calculée par rife_fused_finish_conv
-    else if (i == count - 1)
+    if (i == count - 1 && key.fused_tail) {
+      request->tail_dropped = true;  // la ConvTranspose finale, calculée par la fin
+      // F lu par la fin par matrices en Nhwc16 : quatre lectures de 16 octets par point au lieu de 32 de 2
+      // octets sur des plans.
+      request->nhwc_output =
+          profile_.target.matrix_units && rife_fused_finish_matrix_subgroup(profile_.target) != 0;
+    } else if (i == count - 1) {
       request->output_channels = kRifeLastYChannels;
-    else if (i > 0)
+    } else if (i > 0) {
       request->output_phase_group = kRifeYPhaseGroup;  // Y rangé comme le lit la colle
+    }
     Progress part{.report =
                       [&progress, i, count](float fraction, const std::string& stage) {
                         if (!progress.report) return;

@@ -26,6 +26,9 @@ layout(constant_id = 1) const uint CUBIC = 0;
 layout(constant_id = 2) const uint XHWC = 0;
 // Canaux de F.
 layout(constant_id = 3) const uint CIN = 32;
+// 1 : F rangé en Nhwc16 (canaux au pas CINP, la sortie du morceau du dernier bloc, net/build.h nhwc_output),
+// lu par paquets de huit canaux ; 0 : en plans.
+layout(constant_id = 4) const uint FHWC = 0;
 
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
 layout(std430, binding = 1) readonly buffer XLast { KIRARI_TENSOR v[]; } x_last;
@@ -33,6 +36,7 @@ layout(std430, binding = 1) readonly buffer XLast { KIRARI_TENSOR v[]; } x_last;
 layout(std430, binding = 1) readonly buffer XLastPacked { uvec2 v[]; } x_last_packed;
 #endif
 layout(std430, binding = 2) readonly buffer Feature { KIRARI_TENSOR v[]; } feature;  // CIN plans h/4 × w/4
+layout(std430, binding = 2) readonly buffer FeatureQuads { uvec4 v[]; } feature_quads;  // FHWC : 8 canaux
 layout(std430, binding = 3) writeonly buffer Image { KIRARI_TENSOR v[]; } image;
 layout(std430, binding = 4) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;
 // B : [phase py·2 + px][prise ty·2 + tx][canal de F, CINP][canal de Y, 32] en float16
@@ -71,8 +75,32 @@ void main() {
   const uint row0 = gl_WorkGroupID.y * kRows;
   const uint col0 = gl_WorkGroupID.x * kCols;
   const uint fplane = pc.f_height * pc.f_width;
-  // Paire de plans k, point p de la fenêtre : les invocations voisines lisent des points voisins d'un plan.
-  for (uint q = t; q < kWin * QP; q += gl_WorkGroupSize.x) {
+  // F en Nhwc16 : paquet k de huit canaux, point p ; les invocations voisines lisent les paquets voisins d'un
+  // point, puis les points voisins d'une ligne, contigus en mémoire.
+  for (uint q = t; FHWC == 1u && q < kWin * (CINP / 8u); q += gl_WorkGroupSize.x) {
+    const uint k = q % (CINP / 8u);
+    const uint p = q / (CINP / 8u);
+    const int m = int(row0 + p / kWid) - 1;
+    const int n = int(col0 + p % kWid) - 1;
+    uvec4 v = uvec4(0u);
+    if (m >= 0 && n >= 0 && m < int(pc.f_height) && n < int(pc.f_width))
+      v = feature_quads.v[(uint(m) * pc.f_width + uint(n)) * (CINP / 8u) + k];
+    // Les canaux de bourrage au-delà de CIN, que le réseau n'écrit pas forcément : à zéro, comme en plans (un
+    // NaN y passerait les poids nuls).
+    if (CIN % 8u != 0u && 8u * k + 8u > CIN) {
+      [[unroll]] for (uint i = 0u; i < 4u; ++i) {
+        const uint c = 8u * k + 2u * i;
+        v[i] = c >= CIN ? 0u : (c + 1u >= CIN ? v[i] & 0xFFFFu : v[i]);
+      }
+    }
+    const uint at = p * WS + 4u * k;
+    win[at] = v.x;
+    win[at + 1u] = v.y;
+    win[at + 2u] = v.z;
+    win[at + 3u] = v.w;
+  }
+  // En plans : paire de plans k, point p ; les invocations voisines lisent des points voisins d'un plan.
+  for (uint q = t; FHWC == 0u && q < kWin * QP; q += gl_WorkGroupSize.x) {
     const uint p = q % kWin;
     const uint k = q / kWin;
     const int m = int(row0 + p / kWid) - 1;

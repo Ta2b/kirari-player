@@ -185,6 +185,13 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
     }
   }
   const Buffer feature_buffer = upload_half(rig, feature);
+  // F rangé en Nhwc16, comme l'écrit le morceau du dernier bloc pour la fin par matrices (nhwc_output).
+  std::vector<double> feature_hwc(feature.size());
+  for (int c = 0; c < kF; ++c) {
+    for (int i = 0; i < fh * fw; ++i)
+      feature_hwc[static_cast<std::size_t>(i * kF + c)] = feature[static_cast<std::size_t>(c * fh * fw + i)];
+  }
+  const Buffer feature_hwc_buffer = upload_half(rig, feature_hwc);
   const Buffer y_buffer = upload_half(rig, y_tail);
   const std::vector<float> tail_params = require_value(rife_fused_tail_params(tail));
   const Buffer tail_buffer = require_value(
@@ -233,15 +240,26 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
                                              kF, fused_first.view(), fused_mask.view(),
                                              kernels::RifeWarp::Bilinear, false, true, subgroup);
     });
-    score = psnr_of(download_half(rig, fused_first, count), wanted, worst);
+    const std::vector<double> planes_first = download_half(rig, fused_first, count);
+    const std::vector<double> planes_mask = download_half(rig, fused_mask, area);
+    score = psnr_of(planes_first, wanted, worst);
     INFO("fin par matrices, " << (motion ? "flot" : "image") << " : PSNR " << score << " dB, écart maximal "
                               << worst);
     CHECK(score >= 55.0);
     if (motion) {
-      score = psnr_of(download_half(rig, fused_mask, area), wanted_mask, worst);
+      score = psnr_of(planes_mask, wanted_mask, worst);
       INFO("fin par matrices, masque : PSNR " << score << " dB, écart maximal " << worst);
       CHECK(score >= 55.0);
     }
+    // F lu en Nhwc16 : les mêmes sommes, les mêmes octets.
+    run(rig, [&](Recorder& r) {
+      return record_rife_fused_finish_matrix(*rig.pipelines, r, h, w, motion, input.view(), compact.view(),
+                                             feature_hwc_buffer.view(), matrix_weights.view(),
+                                             matrix_bias.view(), kF, fused_first.view(), fused_mask.view(),
+                                             kernels::RifeWarp::Bilinear, false, true, subgroup, true);
+    });
+    CHECK(download_half(rig, fused_first, count) == planes_first);
+    if (motion) CHECK(download_half(rig, fused_mask, area) == planes_mask);
   }
 }
 

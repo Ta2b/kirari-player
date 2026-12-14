@@ -51,6 +51,9 @@ struct BuildRequest {
   // > 0 : la sortie rangée par phases en groupes de tant de canaux, déclarée Nhwc16 (net/head_split.h,
   // output_by_phase) : les blocs du RIFE fusionné que lit une colle.
   int output_phase_group = 0;
+  // La sortie déclarée Nhwc16 quand la Conv qui l'écrit le permet (lower::outputs_as_nhwc_external) : F du
+  // dernier bloc du RIFE fusionné, que la fin par matrices lit par paquets de huit canaux.
+  bool nhwc_output = false;
 };
 
 using BuildReport = std::function<void(float fraction, const std::string& stage)>;
