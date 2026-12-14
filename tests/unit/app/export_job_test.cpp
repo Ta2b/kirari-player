@@ -168,6 +168,16 @@ TEST_CASE("Export : fréquence de la source multipliée par l'interpolation, ré
   CHECK(export_rate({.num = 0, .den = 1}, Factor{.num = 2, .den = 1}).num == 0);
 }
 
+TEST_CASE("Export : le nom du fichier et l'écran de l'export écrivent la fréquence de la même façon",
+          "[app][export]") {
+  CHECK(export_rate_text({.num = 48'000, .den = 1'001}) == "47.952");
+  CHECK(export_rate_text({.num = 24'000, .den = 1'001}) == "23.976");
+  CHECK(export_rate_text({.num = 48, .den = 1}) == "48");
+  CHECK(export_rate_text({.num = 75, .den = 2}) == "37.5");
+  CHECK(export_rate_text({.num = 0, .den = 1}).empty());
+  CHECK(export_rate_text({.num = 24, .den = 0}).empty());
+}
+
 TEST_CASE("Export : nom proposé à côté de la source, numéroté s'il est pris", "[app][export]") {
   kirari::app::play::FrenchUi french;
   const TempDir dir("name");

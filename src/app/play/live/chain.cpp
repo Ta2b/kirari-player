@@ -24,6 +24,7 @@
 #include "chain/plan/source_fit.h"
 #include "core/clock.h"
 #include "core/log.h"
+#include "core/overloaded.h"
 #include "onnx/utf8.h"
 
 namespace kirari::app::play {
@@ -32,10 +33,7 @@ namespace kirari::app::play {
 
 namespace {
 
-template <class... F>
-struct Overloaded : F... {
-  using F::operator()...;
-};
+using core::Overloaded;
 
 i18n::Translated volume_text(const Controls& controls) {
   if (controls.muted()) return i18n::ui_tr("Muted");

@@ -45,6 +45,7 @@ extern "C" {
 #include "chain/run/upscale_stage.h"
 #include "core/clock.h"
 #include "core/log.h"
+#include "core/overloaded.h"
 #include "export/export_writer.h"
 #include "media/track.h"
 #include "onnx/utf8.h"
@@ -60,14 +61,7 @@ constexpr std::int64_t kProgressEveryUs = 250'000;
 // contexte perdu en 0,2 à 0,3 s (KernelOps::health), ce délai couvre ce qu'il ne verrait pas.
 constexpr std::int64_t kYuvSignalTimeoutUs = 2'000'000;
 
-template <class... F>
-struct Overloaded : F... {
-  using F::operator()...;
-};
-
-std::string rate_text(media::Rational rate) {
-  return std::format("{:.3f}", static_cast<double>(rate.num) / static_cast<double>(rate.den));
-}
+using core::Overloaded;
 
 std::string seconds_text(double seconds) {
   return format_clock(static_cast<std::int64_t>(seconds * 1e6), 0);
@@ -390,7 +384,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   const std::string chain_text =
       std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label());
   log->info("export : {} → {} ; {}x{} à {} i/s · {} ; {}", onnx::utf8_path(p.options.file.filename()),
-            onnx::utf8_path(out_path.filename()), size.width, size.height, rate_text(rate),
+            onnx::utf8_path(out_path.filename()), size.width, size.height, export_rate_text(rate),
             (*writer)->encoder(), chain_text);
   log->info("export : profil {} : {} slots, {} tampons de conversion, file d'écriture de {}",
             depth.throughput ? "débit" : "mémoire", depth.ring_slots, depth.buffers, depth.queue);
@@ -508,7 +502,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
           .details = {i18n::tr_format("{} frames · {:.1f} fps · elapsed {} · left ~{}", converted,
                                       elapsed > 0.0 ? static_cast<double>(converted) / elapsed : 0.0,
                                       seconds_text(elapsed), left),
-                      i18n::tr_format("{}x{} at {} fps · {}", size.width, size.height, rate_text(rate),
+                      i18n::tr_format("{}x{} at {} fps · {}", size.width, size.height, export_rate_text(rate),
                                       (*writer)->encoder()),
                       chain_text,
                       std::format("{} · {:.0f} Mo", onnx::utf8_path(out_path),

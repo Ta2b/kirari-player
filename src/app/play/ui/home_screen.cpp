@@ -60,6 +60,7 @@
 #include "core/engines.h"
 #include "core/keys.h"
 #include "core/log.h"
+#include "core/overloaded.h"
 #include "onnx/utf8.h"
 
 namespace kirari::app::play {
@@ -68,10 +69,7 @@ namespace kirari::app::play {
 
 namespace {
 
-template <class... F>
-struct Overloaded : F... {
-  using F::operator()...;
-};
+using core::Overloaded;
 
 constexpr std::size_t usage(core::Usage u) {
   return static_cast<std::size_t>(u);
