@@ -45,6 +45,9 @@ struct BuildRequest {
   bool head_dropped = false;
   // > 0 : la sortie réduite à ses premiers canaux (net/head_split.h, keep_output_channels).
   int output_channels = 0;
+  // La ConvTranspose finale retirée (net/head_split.h, drop_tail) : la fin du RIFE fusionné la calcule
+  // elle-même ; la sortie est son entrée.
+  bool tail_dropped = false;
 };
 
 using BuildReport = std::function<void(float fraction, const std::string& stage)>;

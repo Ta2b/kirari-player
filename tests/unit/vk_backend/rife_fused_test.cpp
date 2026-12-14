@@ -117,6 +117,88 @@ kernels::ref::RifeFusedState random_state(const kernels::RifeFusedPlan& plan, in
   return state;
 }
 
+// La fin fondue à la ConvTranspose finale (rife_fused_finish_conv) : sur F et des poids aléatoires, contre la
+// fin sur Y calculé en double depuis les mêmes, arrondi en FP16 (ses 20 canaux). compact : le flot accumulé
+// du dernier bloc, quatre valeurs par pixel (rife_fused_glue_conv).
+void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int w, const Buffer& input,
+                         const Buffer& compact, std::mt19937& rng) {
+  std::uniform_real_distribution<double> small(-0.2, 0.2);
+  const std::size_t area = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
+  const Buffer image = half_buffer(rig, 3 * area);
+  const Buffer flow = half_buffer(rig, 4 * area);
+  const Buffer mask = half_buffer(rig, area);
+  double worst = 0.0;
+  double score = 0.0;
+  constexpr int kF = 32;
+  const int fh = h / 4;
+  const int fw = w / 4;
+  net::ConvTail tail{.in_channels = kF, .out_channels = kRifeLastYChannels};
+  for (int i = 0; i < kF * kRifeLastYChannels * 16; ++i)
+    tail.weights.push_back(static_cast<float>(rounded({small(rng)})[0]));
+  for (int i = 0; i < kRifeLastYChannels; ++i)
+    tail.bias.push_back(static_cast<float>(rounded({small(rng)})[0]));
+  std::vector<double> feature(static_cast<std::size_t>(kF * fh * fw));
+  for (double& v : feature) v = rounded({small(rng) * 5.0})[0];
+  const int yh = h / 2;
+  const int yw = w / 2;
+  std::vector<double> y_tail(static_cast<std::size_t>(kRifeLastYChannels * yh * yw));
+  for (int o = 0; o < kRifeLastYChannels; ++o) {
+    for (int yy = 0; yy < yh; ++yy) {
+      for (int yx = 0; yx < yw; ++yx) {
+        double sum = tail.bias[static_cast<std::size_t>(o)];
+        for (int ky = 0; ky < 4; ++ky) {
+          for (int kx = 0; kx < 4; ++kx) {
+            // yy = 2·iy - 1 + ky
+            if ((yy + 1 - ky) % 2 != 0 || (yx + 1 - kx) % 2 != 0) continue;
+            const int iy = (yy + 1 - ky) / 2;
+            const int ix = (yx + 1 - kx) / 2;
+            if (yy + 1 - ky < 0 || yx + 1 - kx < 0 || iy >= fh || ix >= fw) continue;
+            for (int c = 0; c < kF; ++c)
+              sum +=
+                  tail.weights[static_cast<std::size_t>(((c * kRifeLastYChannels + o) * 4 + ky) * 4 + kx)] *
+                  feature[static_cast<std::size_t>((c * fh + iy) * fw + ix)];
+          }
+        }
+        y_tail[static_cast<std::size_t>((o * yh + yy) * yw + yx)] = sum;
+      }
+    }
+  }
+  const Buffer feature_buffer = upload_half(rig, feature);
+  const Buffer y_buffer = upload_half(rig, y_tail);
+  const std::vector<float> tail_params = require_value(rife_fused_tail_params(tail));
+  const Buffer tail_buffer = require_value(
+      Buffer::create(*rig.context, *rig.memory, tail_params.size() * sizeof(float), MemoryUse::Device));
+  require_ok(upload(*rig.context, *rig.memory, tail_buffer, 0, std::as_bytes(std::span(tail_params))));
+  const Buffer fused_flow = half_buffer(rig, 4 * area);
+  const Buffer fused_mask = half_buffer(rig, area);
+  for (const bool motion : {true, false}) {
+    const Buffer& first = motion ? flow : image;
+    const Buffer& fused_first = motion ? fused_flow : image;
+    run(rig, [&](Recorder& r) {
+      return record_rife_fused_finish(*rig.pipelines, r, plan, h, w, motion, input.view(), compact.view(),
+                                      y_buffer.view(), first.view(), mask.view(), kernels::RifeWarp::Bilinear,
+                                      false, true);
+    });
+    const std::size_t count = (motion ? 4 : 3) * area;
+    const std::vector<double> wanted = download_half(rig, first, count);
+    const std::vector<double> wanted_mask = download_half(rig, mask, area);
+    run(rig, [&](Recorder& r) {
+      return record_rife_fused_finish_conv(*rig.pipelines, r, h, w, motion, input.view(), compact.view(),
+                                           feature_buffer.view(), tail_buffer.view(), kF, fused_first.view(),
+                                           fused_mask.view(), kernels::RifeWarp::Bilinear, false, true);
+    });
+    score = psnr_of(download_half(rig, fused_first, count), wanted, worst);
+    INFO("fin fondue, " << (motion ? "flot" : "image") << " : PSNR " << score << " dB, écart maximal "
+                        << worst);
+    CHECK(score >= 55.0);
+    if (motion) {
+      score = psnr_of(download_half(rig, fused_mask, area), wanted_mask, worst);
+      INFO("fin fondue, masque : PSNR " << score << " dB, écart maximal " << worst);
+      CHECK(score >= 55.0);
+    }
+  }
+}
+
 void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int w, std::uint32_t seed) {
   const kernels::ref::RifeFusedState state = random_state(plan, h, w, seed);
   const Buffer input = upload_half(rig, state.input);
@@ -257,6 +339,8 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   score = psnr_of(download_half(rig, flow, want.flow.size()), want.flow, worst);
   INFO("flot compact : PSNR " << score << " dB, écart maximal " << worst);
   CHECK(score >= 55.0);
+
+  compare_finish_conv(rig, plan, h, w, input, compact, rng);
 }
 
 }  // namespace
@@ -295,9 +379,13 @@ TEST_CASE("RIFE fusionné : la clé d'artefact Vulkan se relit", "[vk_backend][r
   cubic.warp = kernels::RifeWarp::CatmullRom;
   CHECK(rife_fused_artifact_key(cubic).find(":image-cubic:") != std::string::npos);
   CHECK(rife_fused_artifact_key_parse(rife_fused_artifact_key(cubic)) == cubic);
+  RifeFusedKey fused = key;
+  fused.fused_tail = true;
+  CHECK(rife_fused_artifact_key(fused).find(":fin-fondue:") != std::string::npos);
+  CHECK(rife_fused_artifact_key_parse(rife_fused_artifact_key(fused)) == fused);
   CHECK_FALSE(rife_fused_artifact_key_parse("0123456789abcdef"));
-  CHECK_FALSE(rife_fused_artifact_key_parse("rife-fused-vk:1088x1920:image:8,4,2,1:/a|/b"));
-  CHECK_FALSE(rife_fused_artifact_key_parse("rife-fused-vk:1000x1920:image:8,4,2,1:/a|/b|/c|/d|/e"));
+  CHECK_FALSE(rife_fused_artifact_key_parse("rife-fused-vk:1088x1920:image:8,4,2,1:fin:/a|/b"));
+  CHECK_FALSE(rife_fused_artifact_key_parse("rife-fused-vk:1000x1920:image:8,4,2,1:fin:/a|/b|/c|/d|/e"));
 }
 
 }  // namespace kirari::gpu::vk::test

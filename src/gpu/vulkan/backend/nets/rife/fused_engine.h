@@ -37,8 +37,8 @@
 namespace kirari::gpu::vk {
 
 // La clé d'un Artifact de ce moteur : «
-// rife-fused-vk:<h>x<w>:<image|motion|image-cubic>:<d0,d1…>:<artefact0>|<artefact1>… », les artefacts des
-// morceaux (chemins complets) dans l'ordre encodeur, blocs 0 à N-1.
+// rife-fused-vk:<h>x<w>:<image|motion|image-cubic>:<d0,d1…>:<fin|fin-fondue>:<artefact0>|<artefact1>… », les
+// artefacts des morceaux (chemins complets) dans l'ordre encodeur, blocs 0 à N-1.
 struct RifeFusedKey {
   int height = 0;
   int width = 0;
@@ -46,6 +46,8 @@ struct RifeFusedKey {
   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;  // le warp de l'image (sortie « image-cubic »)
   kernels::RifeFusedPlan plan;
   std::vector<std::string> artifacts;
+  bool fused_tail =
+      false;  // le dernier morceau s'arrête à F, la fin calcule sa ConvTranspose (sans matrices)
   friend bool operator==(const RifeFusedKey&, const RifeFusedKey&) = default;
 };
 std::string rife_fused_artifact_key(const RifeFusedKey& key);
@@ -91,12 +93,24 @@ constexpr bool rife_glue_conv_block(const kernels::RifeFusedPlan& plan, int k) {
   return k >= 1 && k == plan.blocks - 1 && plan.reduce[static_cast<std::size_t>(k)] == 1;
 }
 // Les canaux de Y du dernier bloc que lit la fin : flot et masque, aux quatre phases du DepthToSpace (canaux
-// 4c + p de c = 0 à 4). Son morceau ne calcule qu'eux (net/build.h, output_channels).
+// 4c + p de c = 0 à 4). La fin les calcule elle-même, depuis F (rife_fused_finish_conv.comp) : le morceau du
+// dernier bloc est construit sans sa ConvTranspose finale (net/build.h, tail_dropped).
 constexpr int kRifeLastYChannels = 4 * (kernels::kFusedFlowChannels + 1);
 
 // Les poids d'une tête, rangés pour rife_fused_glue_conv.comp (28 canaux d'entrée, sorties multiples de 8).
 // Refus : ShapeInvalid.
 std::expected<std::vector<float>, Refusal> rife_glue_conv_params(const net::ConvHead& head);
+// Les poids de la queue (ses kRifeLastYChannels sorties), rangés pour rife_fused_finish_conv.comp : par
+// classe de point (y & 3, x & 3) et prise. Refus : ShapeInvalid.
+std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::ConvTail& tail);
+// La ConvTranspose finale du dernier bloc et la fin, fondues : feature, F (in_channels plans à h/4 × w/4) ;
+// x_last, first, mask et warp comme pour record_rife_fused_finish.
+Done record_rife_fused_finish_conv(PipelineCache& pipelines, Recorder& recorder, int height, int width,
+                                   bool motion, const BufferView& input, const BufferView& x_last,
+                                   const BufferView& feature, const BufferView& params, int in_channels,
+                                   const BufferView& first, const BufferView& mask, kernels::RifeWarp warp,
+                                   bool hwc, bool flow_only);
+
 // La colle et la première Conv du bloc k : head, sa sortie en Nhwc16 (COUT × h/2 × w/2) ; flow, le flot
 // accumulé de chaque pixel (4 valeurs, pleine résolution).
 Done record_rife_fused_glue_conv(PipelineCache& pipelines, Recorder& recorder,
@@ -109,11 +123,12 @@ class RifeFusedEngine final : public Engine {
  public:
   // Les morceaux chargés (encodeur, puis un par bloc) : vérifie leurs entrées et sorties contre le
   // découpage et alloue les tampons intermédiaires. heads : la tête de chaque bloc rife_glue_conv_block, dans
-  // l'ordre, lue dans son ONNX (son morceau en est privé). Refus : InputMismatch (morceau de forme
-  // inattendue), ceux de l'allocation.
+  // l'ordre, lue dans son ONNX (son morceau en est privé) ; tail, la ConvTranspose finale du dernier bloc, de
+  // même. Refus : InputMismatch (morceau de forme inattendue), ShapeInvalid, ceux de l'allocation.
   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const RifeFusedKey& key,
-      std::vector<std::unique_ptr<VulkanEngine>> pieces, std::span<const net::ConvHead> heads);
+      std::vector<std::unique_ptr<VulkanEngine>> pieces, std::span<const net::ConvHead> heads,
+      const std::optional<net::ConvTail>& tail);
   ~RifeFusedEngine() override;
   RifeFusedEngine(const RifeFusedEngine&) = delete;
   RifeFusedEngine& operator=(const RifeFusedEngine&) = delete;
@@ -194,6 +209,17 @@ class RifeFusedEngine final : public Engine {
   std::size_t flow_offset() const;
   // Les poids de la tête du bloc k rangés pour la colle fondue, sur l'appareil.
   Done take_head(int k, const net::ConvHead& head);
+  Done take_tail(const net::ConvTail& tail);
+  // La sortie du morceau du dernier bloc, dans la zone de Y : F (tail_channels_ plans à h/4 × w/4) quand la
+  // fin calcule la ConvTranspose finale, sinon Y réduit à kRifeLastYChannels.
+  std::int64_t last_net_elements() const {
+    if (tail_params_) return std::int64_t{tail_channels_} * (height_ / 4) * (width_ / 4);
+    kernels::FusedDims y = kernels::rife_fused_y(plan_, plan_.blocks - 1, height_, width_);
+    y.channels = kRifeLastYChannels;
+    return y.elements();
+  }
+  std::optional<Buffer> tail_params_;
+  int tail_channels_ = 0;  // canaux de F, l'entrée de la queue
   // Les sources du warp et les Y rangés (packed_), après les têtes ; refus si le flot du dernier bloc ne
   // tient pas dans la zone de son X.
   Done allocate_packed();
