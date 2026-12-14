@@ -49,7 +49,10 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
                    .warp = manifest->output == onnx::RifeFusedOutput::ImageCubic
                                ? kernels::RifeWarp::CatmullRom
                                : kernels::RifeWarp::Bilinear,
-                   .plan = manifest->plan};
+                   .plan = manifest->plan,
+                   // Avec matrices, la ConvTranspose finale reste dans le dernier morceau : la fin fondue,
+                   // en FMA, y perd (RTX 4070 Ti : +0,13 ms) ; sans matrices, elle gagne (−0,23 ms).
+                   .fused_tail = !profile_.target.matrix_units};
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx =
         folder / core::path_from_utf8(manifest->pieces[i]);  // noms en UTF-8 (A04-04)
@@ -71,7 +74,10 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
     // Les blocs lisent X_k en Nhwc16, écrit ainsi par les colles (rife_fused_entry et _glue, XHWC).
     request->nhwc_input = i > 0;
     request->head_dropped = i > 0 && rife_glue_conv_block(manifest->plan, static_cast<int>(i) - 1);
-    if (i == count - 1) request->output_channels = kRifeLastYChannels;
+    if (i == count - 1 && key.fused_tail)
+      request->tail_dropped = true;  // la ConvTranspose finale, calculée par rife_fused_finish_conv
+    else if (i == count - 1)
+      request->output_channels = kRifeLastYChannels;
     Progress part{.report =
                       [&progress, i, count](float fraction, const std::string& stage) {
                         if (!progress.report) return;
@@ -99,27 +105,36 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
     pieces.emplace_back(piece);
     [[maybe_unused]] auto* released = loaded->release();  // le morceau appartient désormais à pieces
   }
-  // Les têtes que la colle calcule, lues dans l'ONNX de leur bloc (le manifeste de l'artefact).
+  // Les têtes que la colle calcule et la queue que calcule la fin, lues dans l'ONNX de leur bloc (le
+  // manifeste de l'artefact).
+  auto manifest = read_manifest(artifact.path);
+  if (!manifest) return std::unexpected(std::move(manifest.error()));
+  if (manifest->pieces.size() != key->artifacts.size())
+    return refuse(RefusalCode::InputMismatch, "RIFE fusionné : manifeste et artefact différents");
+  const auto block_graph = [&](int k) {
+    return lower::load_onnx_file(artifact.path.parent_path() /
+                                 core::path_from_utf8(manifest->pieces[static_cast<std::size_t>(k) + 1]));
+  };
   std::vector<net::ConvHead> heads;
-  std::optional<onnx::RifeFusedManifest> manifest;
+  std::optional<net::ConvTail> tail;
   for (int k = 0; k < key->plan.blocks; ++k) {
-    if (!rife_glue_conv_block(key->plan, k)) continue;
-    if (!manifest) {
-      auto parsed = read_manifest(artifact.path);
-      if (!parsed) return std::unexpected(std::move(parsed.error()));
-      if (parsed->pieces.size() != key->artifacts.size())
-        return refuse(RefusalCode::InputMismatch, "RIFE fusionné : manifeste et artefact différents");
-      manifest = std::move(*parsed);
-    }
-    auto graph =
-        lower::load_onnx_file(artifact.path.parent_path() /
-                              core::path_from_utf8(manifest->pieces[static_cast<std::size_t>(k) + 1]));
+    const bool last = k == key->plan.blocks - 1;
+    if (!rife_glue_conv_block(key->plan, k) && !(last && key->fused_tail)) continue;
+    auto graph = block_graph(k);
     if (!graph) return std::unexpected(std::move(graph.error()));
-    auto head = net::read_head(*graph);
-    if (!head) return std::unexpected(std::move(head.error()));
-    heads.push_back(std::move(*head));
+    if (rife_glue_conv_block(key->plan, k)) {
+      auto head = net::read_head(*graph);
+      if (!head) return std::unexpected(std::move(head.error()));
+      heads.push_back(std::move(*head));
+    }
+    if (last && key->fused_tail) {
+      auto read = net::read_tail(*graph, kRifeLastYChannels);
+      if (!read) return std::unexpected(std::move(read.error()));
+      tail = std::move(*read);
+    }
   }
-  auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), heads);
+  auto engine =
+      RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), heads, tail);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format(
