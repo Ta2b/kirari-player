@@ -10,10 +10,12 @@
 
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libavutil/dict.h>
 #include <libavutil/frame.h>
 #include <libavutil/pixdesc.h>
 }
 
+#include "av/input_whitelist.h"
 #include "media/av_util.h"
 #include "media/log.h"
 #include "media/video_decoder.h"
@@ -123,7 +125,13 @@ InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track) {
   CodecContextPtr ctx(avcodec_alloc_context3(codec));
   if (!ctx || avcodec_parameters_to_context(ctx.get(), &track.parameters->av()) < 0) return {};
   ctx->thread_count = background_decoder_threads();
-  if (avcodec_open2(ctx.get(), codec, nullptr) < 0) return {};
+  // C35-01 : la piste n'a pas encore passé VideoDecoder::open, qui refuse un décodeur hors liste ; la mesure
+  // lui donnerait sinon des centaines de paquets du fichier.
+  AVDictionary* settings = nullptr;
+  (void)av_dict_set(&settings, "codec_whitelist", av::kAllowedDecoders, 0);
+  const int opened = avcodec_open2(ctx.get(), codec, &settings);
+  av_dict_free(&settings);
+  if (opened < 0) return {};
   FramePtr frame(av_frame_alloc());
   if (!frame) return {};
 

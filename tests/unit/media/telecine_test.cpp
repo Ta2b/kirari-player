@@ -128,6 +128,33 @@ TEST_CASE("measure_telecine : un clip court ne conclut pas et rend le demuxer au
   CHECK((*first)->pts_us == 0);
 }
 
+// C35-01 : la mesure ouvre son décodeur sous la liste blanche, comme VideoDecoder::open. Une piste entrelacée
+// d'un codec hors liste (rawvideo) ne l'ouvre pas : rien n'est lu ni retiré du demuxer, dont l'audio reste.
+TEST_CASE("measure_interlace : un décodeur hors de la liste blanche ne s'ouvre pas", "[media][telecine]") {
+  const kirari::media::test::ClipSpec spec{.name = "rawvideo-entrelace.mkv",
+                                           .field_order = AV_FIELD_TT,
+                                           .audio = {{.language = "jpn", .is_default = true}},
+                                           .encoder = "rawvideo"};
+  auto opened = kirari::media::Demuxer::open(kirari::media::test::require_clip(spec));
+  REQUIRE(opened.has_value());
+  const kirari::media::TrackInfo* video = nullptr;
+  for (int index = 0; const kirari::media::TrackInfo* track = opened->track(index); ++index)
+    if (track->kind == kirari::media::TrackKind::Video) video = track;
+  REQUIRE(video != nullptr);
+  REQUIRE(video->interlaced);
+  const kirari::media::InterlaceMeasure measured = kirari::media::measure_interlace(*opened, *video);
+  CHECK_FALSE(measured.telecine.has_value());
+  CHECK_FALSE(measured.aligned.has_value());
+  bool audio = false;
+  for (int read = 0; read < 64 && !audio; ++read) {
+    auto packet = opened->read();
+    REQUIRE(packet.has_value());
+    if (!*packet) break;
+    audio = (*packet)->track != video->index;
+  }
+  CHECK(audio);
+}
+
 TEST_CASE("Demuxer : set_inverse_telecine corrige la cadence supposée", "[media][telecine]") {
   auto opened =
       kirari::media::Demuxer::open(kirari::media::test::require_clip(kirari::media::test::seek_clip()));
