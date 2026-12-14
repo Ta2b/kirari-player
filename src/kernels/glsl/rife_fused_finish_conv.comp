@@ -70,10 +70,12 @@ void main() {
   barrier();
 
   // Les 1024 points de la tuile en 16 classes de 64 : chaque chaîne de 32 fils prend deux classes, deux
-  // passes de 32 points par classe ; ses fils lisent alors les mêmes poids.
+  // passes de 32 points par classe ; ses fils lisent alors les mêmes poids. Passes non déroulées : déroulées,
+  // leurs lectures de poids restaient toutes en vol (Mesa 26.3 : 815 VGPR débordés et 105 Ko de scratch sous
+  // ACO, RDNA 2 et 3 ; 1 281 débordements sous brw, Xe-LP) ; ainsi 80 VGPR en RDNA 2, 120 en RDNA 3, aucun.
   const uint lane = t % 32u;
   const uint chain = t / 32u;
-  [[unroll]] for (uint it = 0u; it < 4u; ++it) {
+  [[dont_unroll]] for (uint it = 0u; it < 4u; ++it) {
     const uint cls = 2u * chain + (it >> 1u);
     const uint idx = lane + 32u * (it & 1u);
     const uint ry = cls >> 2u;
