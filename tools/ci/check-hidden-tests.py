@@ -19,6 +19,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 # Les cas cachés voulus à la main : des bancs qui impriment des temps, des mesures sans seuil.
 MANUAL = {
     ("backend_cuda", "bench"): "banc du backend CUDA, des temps à lire",
+    ("backend_cuda", "banc_croise"): "banc croisé Vulkan contre CUDA à la même charge, des temps à lire",
     ("vk_backend", "conv_ecritures_banc"): "banc des écritures de convolution, des temps à lire",
     ("vk_backend", "transposee_banc"): "banc de la transposée, des temps à lire",
     ("vk_backend", "wino_tuiles_banc"): "banc des tuiles de Winograd, des temps à lire",

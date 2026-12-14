@@ -28,14 +28,18 @@ std::string missing_backends() {
   return {};
 }
 
-std::unique_ptr<Loaded> open_side(Side side, std::uint32_t cuda_trials) {
+std::unique_ptr<Loaded> open_side(Side side, std::uint32_t trials) {
   const fs::path cache(KIRARI_TEST_CACHE_DIR);
-  // La référence Vulkan range ses artefacts à part (sous-dossier « reference » du backend) ; ses moteurs ne
-  // se mêlent pas à ceux des tests CUDA.
-  auto loaded =
-      side == Side::VulkanReference
-          ? std::make_unique<Loaded>(gpu::kReferenceKernels, cache / "croisee-vulkan", KIRARI_BACKEND_VULKAN)
-          : std::make_unique<Loaded>(cuda_trials, cache);
+  // Les artefacts Vulkan sont rangés à part (la référence dans le sous-dossier « reference » du backend) ;
+  // leurs moteurs ne se mêlent pas à ceux des tests CUDA.
+  std::unique_ptr<Loaded> loaded;
+  if (side == Side::VulkanReference)
+    loaded =
+        std::make_unique<Loaded>(gpu::kReferenceKernels, cache / "croisee-vulkan", KIRARI_BACKEND_VULKAN);
+  else if (side == Side::Vulkan)
+    loaded = std::make_unique<Loaded>(trials, cache / "croisee-vulkan-lecture", KIRARI_BACKEND_VULKAN);
+  else
+    loaded = std::make_unique<Loaded>(trials, cache);
   INFO(loaded->refusal.detail);
   REQUIRE(loaded->backend != nullptr);
   CHECK(loaded->backend->capabilities().name == (side == Side::Cuda ? "cuda" : "vulkan"));

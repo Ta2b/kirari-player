@@ -33,14 +33,15 @@ inline constexpr double kTileMinDb = 25.0;
 inline constexpr int kWidth = 640;
 inline constexpr int kHeight = 360;
 
-enum class Side : std::uint8_t { VulkanReference, Cuda };
+// Vulkan : le backend Vulkan tel que le lecteur l'ouvre (le banc croisé, cross_bench_test.cpp).
+enum class Side : std::uint8_t { VulkanReference, Cuda, Vulkan };
 
 // Ce qui manque pour mesurer (le GPU NVIDIA, le module Vulkan) ; vide : tout est là.
 std::string missing_backends();
 
-// Le backend d'un côté, tel que le lecteur l'ouvre ; cuda_trials : les bits d'essai du côté CUDA
-// (BackendInit::trials), sans effet sur la référence.
-std::unique_ptr<Loaded> open_side(Side side, std::uint32_t cuda_trials = 0);
+// Le backend d'un côté, tel que le lecteur l'ouvre ; trials : les bits d'essai (BackendInit::trials) des
+// côtés CUDA et Vulkan, sans effet sur la référence.
+std::unique_ptr<Loaded> open_side(Side side, std::uint32_t trials = 0);
 
 // Le dossier des modèles dérivés (manifestes et morceaux), commun aux deux côtés.
 std::filesystem::path derived_dir();
