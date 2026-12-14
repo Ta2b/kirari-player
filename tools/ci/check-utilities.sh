@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Les petits utilitaires n'existent qu'une fois (P5.13) : refuse dans core/types.h, trim, ascii_lower et
 # iequal dans core/text.h, le texte d'un AVERROR dans av/av_error.h, le demi-flottant dans
-# kernels/ref/half.h. Une copie locale dans src/ est refusée, hors commentaires et chaînes.
+# kernels/ref/half.h, la longueur d'une séquence UTF-8 dans core/utf8.h. Une copie locale dans src/ est refusée, hors commentaires et chaînes.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # motif perl ;; fichiers qui seuls peuvent le contenir (motif) ;; ce qu'il faut écrire à la place. vt_pixels.cpp
@@ -12,6 +12,7 @@ rules=(
   'std::string_view\s+(?:trim|trimmed)\s*\(\s*std::string_view ;; src/core/text.h ;; core::trim (core/text.h)'
   '\bav_strerror\s*\( ;; src/av/av_error.h ;; av::av_error_text (av/av_error.h)'
   'std::uint16_t\s+(?:to_half|float_to_half)\s*\(\s*float ;; src/kernels/ref/half.h ;; kernels::ref::float_to_half'
+  'lead\s*>=\s*0x[cC]2\b ;; src/core/utf8.h ;; core::utf8_sequence_length (core/utf8.h)'
 )
 status=0
 for rule in "${rules[@]}"; do
