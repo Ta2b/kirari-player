@@ -36,9 +36,11 @@ TEST_CASE("DistilDRBA fusionné : temps d'une passe à 1920 × 1088", "[.drba_fu
   TempDir dir("kirari-drba-fused-banc");
   // Comme la lecture : le choix des tables ou le choix déduit, sans mesure ; le profil des dispatchs au
   // journal.
-  // Avec et sans matrices coopératives (--vk-no-matrix), sommes fp16 permises ou porte stricte.
+  // Avec et sans matrices coopératives (--vk-no-matrix), sommes fp16 permises ou porte stricte ; l'image, ou
+  // la variante mouvement (le flot et le masque, celle de la lecture quand SPAN suit).
   const bool matrices = GENERATE(true, false);
   const bool strict = GENERATE(false, true);
+  const bool motion = GENERATE(false, true);
   const bool profile = true;
   // Le journal du backend sur la sortie : le profil des dispatchs y passe au déchargement.
   auto created = VulkanBackend::create(
@@ -78,8 +80,10 @@ TEST_CASE("DistilDRBA fusionné : temps d'une passe à 1920 × 1088", "[.drba_fu
                  planes_bytes(planes, TensorType::F16));
   }
   const std::array inputs{pairs[0]->tensor(), pairs[1]->tensor()};
-  auto out = rgb_tensor(*backend, kWidth, kHeight, TensorType::F16, 3);
-  std::array outs{out->tensor()};
+  auto out = rgb_tensor(*backend, kWidth, kHeight, TensorType::F16, motion ? 4 : 3);
+  auto mask = rgb_tensor(*backend, kWidth, kHeight, TensorType::F16, 1);
+  std::vector<Tensor> outs{out->tensor()};
+  if (motion) outs.push_back(mask->tensor());
   const auto timed = [&](bool times_only) {
     const auto drain = [&] { (void)read_tensor(*backend, out->tensor(), 2); };
     const auto pass = [&] {
@@ -98,10 +102,10 @@ TEST_CASE("DistilDRBA fusionné : temps d'une passe à 1920 × 1088", "[.drba_fu
   const double full = timed(false);
   const double times_only = timed(true);
   std::cout << std::format(
-      "\n== DistilDRBA v2 lite fusionné {}×{}, {}, {} : {:.3f} ms par passe (paire neuve), {:.3f} ms à "
+      "\n== DistilDRBA v2 lite fusionné {}×{}, {}, {}, {} : {:.3f} ms par passe (paire neuve), {:.3f} ms à "
       "instant seul ==\n",
       kWidth, kHeight, matrices ? "matrices" : "sans matrices", strict ? "porte stricte" : "sommes fp16",
-      full, times_only);
+      motion ? "mouvement" : "image", full, times_only);
   loaded->reset();  // le profil des réseaux s'écrit au journal quand ils se déchargent
 }
 
