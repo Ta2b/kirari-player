@@ -4,11 +4,13 @@
 #include <algorithm>
 #include <charconv>
 #include <format>
-#include <fstream>
 #include <mutex>
+#include <sstream>
+#include <string>
 #include <vector>
 
 #include "app/play/system/private_file.h"
+#include "core/text_file.h"
 
 namespace kirari::app::play {
 namespace {
@@ -43,23 +45,10 @@ std::mutex& writers() {
   return mutex;
 }
 
-}  // namespace
-
-std::string_view service_key(ListService service) {
-  return service == ListService::AniList ? "anilist" : "myanimelist";
-}
-
-bool plausible_token(std::string_view token) {
-  return !token.empty() && token.size() <= kMaxTokenBytes && std::ranges::all_of(token, [](char c) {
-    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-           std::string_view("-._~+/=").find(c) != std::string_view::npos;
-  });
-}
-
-ListAccounts read_list_accounts(const std::filesystem::path& file) {
-  const std::scoped_lock lock(writers());
+// Une ligne illisible est ignorée : son compte se reconnecte.
+ListAccounts parse_accounts(std::string_view text) {
   ListAccounts accounts;
-  std::ifstream in(file);
+  std::istringstream in{std::string(text)};
   std::string line;
   while (std::getline(in, line)) {
     const auto fields = split_tabs(line);
@@ -78,8 +67,7 @@ ListAccounts read_list_accounts(const std::filesystem::path& file) {
   return accounts;
 }
 
-std::expected<void, Refusal> save_list_accounts(const std::filesystem::path& file,
-                                                const ListAccounts& accounts) {
+std::expected<std::string, Refusal> format_accounts(const ListAccounts& accounts) {
   std::string text;
   for (const ListService service : {ListService::AniList, ListService::MyAnimeList}) {
     const auto& account = accounts.of(service);
@@ -89,8 +77,47 @@ std::expected<void, Refusal> save_list_accounts(const std::filesystem::path& fil
     text += std::format("{}\t{}\t{}\t{}\t{}\n", service_key(service), account->token, account->refresh,
                         account->expires_s, one_line(account->user));
   }
+  return text;
+}
+
+}  // namespace
+
+std::string_view service_key(ListService service) {
+  return service == ListService::AniList ? "anilist" : "myanimelist";
+}
+
+bool plausible_token(std::string_view token) {
+  return !token.empty() && token.size() <= kMaxTokenBytes && std::ranges::all_of(token, [](char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+           std::string_view("-._~+/=").find(c) != std::string_view::npos;
+  });
+}
+
+ListAccounts read_list_accounts(const std::filesystem::path& file) {
   const std::scoped_lock lock(writers());
-  return write_private_file(file, text);
+  auto text = core::read_text_file_if_present(file);
+  return text ? parse_accounts(text->value_or(std::string())) : ListAccounts{};
+}
+
+std::expected<void, Refusal> save_list_accounts(const std::filesystem::path& file,
+                                                const ListAccounts& accounts) {
+  auto text = format_accounts(accounts);
+  if (!text) return std::unexpected(std::move(text.error()));
+  const std::scoped_lock lock(writers());
+  return write_private_file(file, *text);
+}
+
+std::expected<ListAccounts, Refusal> update_list_accounts(const std::filesystem::path& file,
+                                                          const std::function<void(ListAccounts&)>& change) {
+  const std::scoped_lock lock(writers());
+  auto read = core::read_text_file_if_present(file);
+  if (!read) return std::unexpected(std::move(read.error()));
+  ListAccounts accounts = parse_accounts(read->value_or(std::string()));
+  change(accounts);
+  auto text = format_accounts(accounts);
+  if (!text) return std::unexpected(std::move(text.error()));
+  if (auto written = write_private_file(file, *text); !written) return std::unexpected(written.error());
+  return accounts;
 }
 
 }  // namespace kirari::app::play

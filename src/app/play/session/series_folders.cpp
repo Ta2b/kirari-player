@@ -2,9 +2,11 @@
 #include "app/play/session/series_folders.h"
 
 #include <charconv>
+#include <expected>
 #include <format>
-#include <fstream>
 #include <mutex>
+#include <sstream>
+#include <string>
 #include <string_view>
 #include <system_error>
 #include <vector>
@@ -56,9 +58,14 @@ std::optional<Entry> parse_line(std::string_view line) {
   return e;
 }
 
-std::vector<Entry> load(const std::filesystem::path& store) {
+// Absent : aucune entrée. Présent mais illisible (tenu par un autre programme sous Windows, trop de fichiers
+// ouverts, droits) : refusé, sinon la réécriture qui suit perdrait toutes les autres entrées (comme
+// resume.cpp, load_for_update).
+std::expected<std::vector<Entry>, Refusal> load(const std::filesystem::path& store) {
+  auto text = core::read_text_file_if_present(store);
+  if (!text) return std::unexpected(std::move(text.error()));
   std::vector<Entry> entries;
-  std::ifstream in(store);
+  std::istringstream in(text->value_or(std::string()));
   std::string line;
   while (std::getline(in, line))
     if (auto e = parse_line(line)) entries.push_back(std::move(*e));
@@ -83,7 +90,9 @@ std::optional<FolderSeries> folder_series(const std::filesystem::path& store,
   const auto key = folder_key(folder);
   if (!key) return std::nullopt;
   const std::scoped_lock lock(writers());
-  for (const Entry& e : load(store))
+  const auto entries = load(store);
+  if (!entries) return std::nullopt;
+  for (const Entry& e : *entries)
     if (e.path == *key) return e.series;
   return std::nullopt;
 }
@@ -94,7 +103,9 @@ std::expected<void, Refusal> remember_folder_series(const std::filesystem::path&
   const auto key = folder_key(folder);
   if (!key) return refuse(RefusalCode::FileUnreadable, "dossier introuvable : série non retenue");
   const std::scoped_lock lock(writers());
-  std::vector<Entry> entries = load(store);
+  auto loaded = load(store);
+  if (!loaded) return std::unexpected(std::move(loaded.error()));
+  std::vector<Entry> entries = std::move(*loaded);
   std::erase_if(entries, [&](const Entry& e) { return e.path == *key; });
   entries.push_back({.series = series, .path = *key});
   if (entries.size() > kFolderEntries)
