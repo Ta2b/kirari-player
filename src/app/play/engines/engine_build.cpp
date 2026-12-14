@@ -63,10 +63,12 @@ void EngineBuild::run(const std::stop_token& stop, const EngineRequest& request)
     if (request.wake != nullptr) request.wake(request.wake_context);
   };
   // B08-03 : l'instance de l'ouverture, créée au premier moteur et reprise par les suivants (énumération des
-  // appareils, contexte et runtime une fois par ouverture, pas une fois par moteur).
+  // appareils, contexte et runtime une fois par ouverture, pas une fois par moteur). Celle d'une autre
+  // bibliothèque est remplacée : après un verdict des noyaux refusé, la chaîne passe de CUDA à Vulkan au
+  // milieu de l'ouverture, et ses moteurs se construisent pour le backend qui les chargera.
   BackendLibrary::Instance own;
   BackendLibrary::Instance* backend = request.builder ? request.builder.get() : &own;
-  if (!*backend) {
+  if (!*backend || backend->get_deleter().library != request.library) {
     auto created = BackendLibrary::create(request.library, request.init);
     if (!created) {
       finish(std::unexpected(std::move(created.error())));
