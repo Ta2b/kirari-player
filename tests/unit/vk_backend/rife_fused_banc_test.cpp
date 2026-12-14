@@ -1,8 +1,11 @@
 // Banc caché du RIFE fusionné (4.25 et 4.22 lite) à la taille de la lecture (1920 × 1088) : le temps d'une
 // image en régime établi, encodeur compris une fois sur trois (facteur 3 : la paire qui suit garde l'encodage
 // de B), puis sans encodeur, et le profil des dispatchs des réseaux au journal. L'écart entre l'image entière
-// et la somme des réseaux est ce que coûtent les noyaux de colle et les trous entre soumissions.
+// et la somme des réseaux est ce que coûtent les noyaux de colle et les trous entre soumissions. Le second
+// banc prend deux tailles que les tables ne relèvent pas (1280 × 768, 3840 × 2176) : les choix déduits y
+// servent.
 //   kirari_vk_backend_tests "[.rife_fused_banc]"
+//   kirari_vk_backend_tests "[.rife_fused_banc_tailles]"
 #include <array>
 #include <chrono>
 #include <filesystem>
@@ -10,6 +13,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -24,29 +28,22 @@ namespace kirari::gpu::vk::test {
 namespace {
 
 namespace fs = std::filesystem;
-constexpr int kHeight = 1088;
-constexpr int kWidth = 1920;
 constexpr int kFrames = 120;
 
-}  // namespace
-
-TEST_CASE("RIFE fusionné : temps d'une image à 1920 × 1088", "[.rife_fused_banc]") {
-  const std::string name = GENERATE(as<std::string>{}, "rife_v4.25", "rife_v4.22_lite");
+// Le temps d'une image de name à width × height, comme la lecture : le choix des tables ou le choix déduit,
+// sans mesure ; le profil sur demande ; avec ou sans matrices coopératives (--vk-no-matrix).
+void bench(const std::string& name, int width, int height, bool matrices, bool profile) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / (name + ".onnx");
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
   TempDir dir("kirari-rife-fused-banc");
-  // Comme la lecture : le choix des tables ou le choix déduit, sans mesure ; le profil sur demande ; avec et
-  // sans matrices coopératives (--vk-no-matrix).
-  const bool matrices = GENERATE(true, false);
-  const bool profile = GENERATE(false, true);
   std::unique_ptr<VulkanBackend> backend =
       make_backend(dir.path() / "cache", {.autotune = true, .profile_dispatches = profile},
                    matrices ? 0U : kTrialVkNoMatrix);
   if (!backend->capabilities().rife_fused) SKIP("appareil sans stockage 16 bits");
-  const Shape input_shape{.dims = {1, 11, kHeight, kWidth}};
+  const Shape input_shape{.dims = {1, 11, height, width}};
   Progress progress;
   const auto manifest =
-      onnx::derive_rife_fused(onnx, dir.path(), kHeight, kWidth, onnx::RifeFusedOutput::Image);
+      onnx::derive_rife_fused(onnx, dir.path(), height, width, onnx::RifeFusedOutput::Image);
   REQUIRE(manifest);
   auto sha = onnx::sha256_file(*manifest);
   REQUIRE(sha);
@@ -60,17 +57,17 @@ TEST_CASE("RIFE fusionné : temps d'une image à 1920 × 1088", "[.rife_fused_ba
   auto* fused = dynamic_cast<RifeFusedEngine*>(loaded->get());
   REQUIRE(fused != nullptr);
 
-  auto a = rgb_tensor(*backend, kWidth, kHeight, TensorType::F16);
-  auto b = rgb_tensor(*backend, kWidth, kHeight, TensorType::F16);
-  write_tensor(*backend, a->tensor(), rgb_bytes(synthetic_rgb(kWidth, kHeight, 1), TensorType::F16));
-  write_tensor(*backend, b->tensor(), rgb_bytes(synthetic_rgb(kWidth, kHeight, 2), TensorType::F16));
+  auto a = rgb_tensor(*backend, width, height, TensorType::F16);
+  auto b = rgb_tensor(*backend, width, height, TensorType::F16);
+  write_tensor(*backend, a->tensor(), rgb_bytes(synthetic_rgb(width, height, 1), TensorType::F16));
+  write_tensor(*backend, b->tensor(), rgb_bytes(synthetic_rgb(width, height, 2), TensorType::F16));
   std::array<std::unique_ptr<TensorBuffer>, 2> inputs;
   for (auto& input : inputs) {
     auto made = backend->alloc_tensor(TensorType::F16, input_shape);
     REQUIRE(made);
     input = std::move(*made);
   }
-  auto out = rgb_tensor(*backend, kWidth, kHeight, TensorType::F16);
+  auto out = rgb_tensor(*backend, width, height, TensorType::F16);
   std::array outs{out->tensor()};
 
   // Une image : nouvelle paire tous les trois appels (encodeur de B seul), sinon l'instant seul.
@@ -103,9 +100,25 @@ TEST_CASE("RIFE fusionné : temps d'une image à 1920 × 1088", "[.rife_fused_ba
   std::cout << std::format(
       "\n== {} fusionné {}×{}{}{} : {:.3f} ms par image (encodeur une fois sur trois), "
       "{:.3f} ms sans encodeur ==\n",
-      name, kWidth, kHeight, matrices ? "" : ", sans matrices", profile ? ", profil des dispatchs" : "",
+      name, width, height, matrices ? "" : ", sans matrices", profile ? ", profil des dispatchs" : "",
       with_encoder, without_encoder);
   loaded->reset();  // le profil des réseaux s'écrit au journal quand ils se déchargent
+}
+
+}  // namespace
+
+TEST_CASE("RIFE fusionné : temps d'une image à 1920 × 1088", "[.rife_fused_banc]") {
+  const std::string name = GENERATE(as<std::string>{}, "rife_v4.25", "rife_v4.22_lite");
+  const bool matrices = GENERATE(true, false);
+  const bool profile = GENERATE(false, true);
+  bench(name, 1920, 1088, matrices, profile);
+}
+
+TEST_CASE("RIFE fusionné : temps d'une image hors des tailles des tables", "[.rife_fused_banc_tailles]") {
+  const std::string name = GENERATE(as<std::string>{}, "rife_v4.25", "rife_v4.22_lite");
+  const auto [width, height] = GENERATE(std::pair{1280, 768}, std::pair{3840, 2176});
+  const bool profile = GENERATE(false, true);
+  bench(name, width, height, true, profile);
 }
 
 }  // namespace kirari::gpu::vk::test
