@@ -171,6 +171,13 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
   require_ok(upload(*rig.context, *rig.memory, tail_buffer, 0, std::as_bytes(std::span(tail_params))));
   const Buffer fused_flow = half_buffer(rig, 4 * area);
   const Buffer fused_mask = half_buffer(rig, area);
+  const RifeTailMatrix matrix = require_value(rife_fused_tail_matrix(tail));
+  const Buffer matrix_weights = require_value(Buffer::create(
+      *rig.context, *rig.memory, matrix.weights.size() * sizeof(std::uint16_t), MemoryUse::Device));
+  require_ok(upload(*rig.context, *rig.memory, matrix_weights, 0, std::as_bytes(std::span(matrix.weights))));
+  const Buffer matrix_bias = require_value(
+      Buffer::create(*rig.context, *rig.memory, matrix.bias.size() * sizeof(float), MemoryUse::Device));
+  require_ok(upload(*rig.context, *rig.memory, matrix_bias, 0, std::as_bytes(std::span(matrix.bias))));
   for (const bool motion : {true, false}) {
     const Buffer& first = motion ? flow : image;
     const Buffer& fused_first = motion ? fused_flow : image;
@@ -194,6 +201,24 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
     if (motion) {
       score = psnr_of(download_half(rig, fused_mask, area), wanted_mask, worst);
       INFO("fin fondue, masque : PSNR " << score << " dB, écart maximal " << worst);
+      CHECK(score >= 55.0);
+    }
+    // La même fin par matrices coopératives, sur un appareil qui en a (pas lavapipe).
+    const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
+    if (!rig.target.matrix_units || subgroup == 0) continue;
+    run(rig, [&](Recorder& r) {
+      return record_rife_fused_finish_matrix(*rig.pipelines, r, h, w, motion, input.view(), compact.view(),
+                                             feature_buffer.view(), matrix_weights.view(), matrix_bias.view(),
+                                             kF, fused_first.view(), fused_mask.view(),
+                                             kernels::RifeWarp::Bilinear, false, true, subgroup);
+    });
+    score = psnr_of(download_half(rig, fused_first, count), wanted, worst);
+    INFO("fin par matrices, " << (motion ? "flot" : "image") << " : PSNR " << score << " dB, écart maximal "
+                              << worst);
+    CHECK(score >= 55.0);
+    if (motion) {
+      score = psnr_of(download_half(rig, fused_mask, area), wanted_mask, worst);
+      INFO("fin par matrices, masque : PSNR " << score << " dB, écart maximal " << worst);
       CHECK(score >= 55.0);
     }
   }

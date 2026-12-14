@@ -43,16 +43,18 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
   }
   const std::filesystem::path folder = model.onnx_path.parent_path();
   const std::size_t count = manifest->pieces.size();
-  RifeFusedKey key{.height = h,
-                   .width = w,
-                   .motion = manifest->output == onnx::RifeFusedOutput::Motion,
-                   .warp = manifest->output == onnx::RifeFusedOutput::ImageCubic
-                               ? kernels::RifeWarp::CatmullRom
-                               : kernels::RifeWarp::Bilinear,
-                   .plan = manifest->plan,
-                   // Avec matrices, la ConvTranspose finale reste dans le dernier morceau : la fin fondue,
-                   // en FMA, y perd (RTX 4070 Ti : +0,13 ms) ; sans matrices, elle gagne (−0,23 ms).
-                   .fused_tail = !profile_.target.matrix_units};
+  RifeFusedKey key{
+      .height = h,
+      .width = w,
+      .motion = manifest->output == onnx::RifeFusedOutput::Motion,
+      .warp = manifest->output == onnx::RifeFusedOutput::ImageCubic ? kernels::RifeWarp::CatmullRom
+                                                                    : kernels::RifeWarp::Bilinear,
+      .plan = manifest->plan,
+      // La fin calcule la ConvTranspose finale : par matrices sur les cartes qui en ont
+      // (rife_fused_finish_matrix_subgroup), en FMA sans matrices (−0,23 ms) ; en FMA, elle
+      // perdait avec matrices (RTX 4070 Ti : +0,13 ms), d'où la ConvTranspose gardée alors dans
+      // le dernier morceau quand les sous-groupes ne vont pas.
+      .fused_tail = !profile_.target.matrix_units || rife_fused_finish_matrix_subgroup(profile_.target) != 0};
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx =
         folder / core::path_from_utf8(manifest->pieces[i]);  // noms en UTF-8 (A04-04)
@@ -133,8 +135,10 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
       tail = std::move(*read);
     }
   }
-  auto engine =
-      RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), heads, tail);
+  const std::uint32_t matrix_subgroup =
+      profile_.target.matrix_units ? rife_fused_finish_matrix_subgroup(profile_.target) : 0;
+  auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), heads,
+                                        tail, matrix_subgroup);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format(

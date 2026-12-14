@@ -25,6 +25,7 @@
 #include "gpu/tensor.h"
 #include "gpu/vulkan/backend/backend.h"
 #include "gpu/vulkan/backend/net/head_split.h"
+#include "gpu/vulkan/backend/net/program.h"
 #include "gpu/vulkan/backend/sched/queue.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
@@ -103,6 +104,26 @@ std::expected<std::vector<float>, Refusal> rife_glue_conv_params(const net::Conv
 // Les poids de la queue (ses kRifeLastYChannels sorties), rangés pour rife_fused_finish_conv.comp : par
 // classe de point (y & 3, x & 3) et prise. Refus : ShapeInvalid.
 std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::ConvTail& tail);
+// Les poids de la queue rangés pour rife_fused_finish_matrix.comp : B de chaque phase de Y et de chaque
+// prise, [phase][prise][canal de F, complété au multiple de 16][32 canaux de Y, les kRifeLastYChannels
+// premiers non nuls] en float16 (bits), et les biais des 32 canaux en float, répétés sur 16 lignes (le départ
+// des sommes). Refus : ShapeInvalid.
+struct RifeTailMatrix {
+  std::vector<std::uint16_t> weights;
+  std::vector<float> bias;
+};
+std::expected<RifeTailMatrix, Refusal> rife_fused_tail_matrix(const net::ConvTail& tail);
+// La taille de sous-groupe exigée de rife_fused_finish_matrix.comp sur target : 32 si l'appareil permet de
+// l'exiger ; 0, la fin par matrices n'y va pas (ses sommes tiennent quatre sous-groupes par groupe).
+std::uint32_t rife_fused_finish_matrix_subgroup(const net::Target& target);
+// La même fin fondue par matrices coopératives (rife_fused_finish_matrix.comp), sous-groupes de subgroup_size
+// (rife_fused_finish_matrix_subgroup) : weights et bias, rife_fused_tail_matrix.
+Done record_rife_fused_finish_matrix(PipelineCache& pipelines, Recorder& recorder, int height, int width,
+                                     bool motion, const BufferView& input, const BufferView& x_last,
+                                     const BufferView& feature, const BufferView& weights,
+                                     const BufferView& bias, int in_channels, const BufferView& first,
+                                     const BufferView& mask, kernels::RifeWarp warp, bool hwc, bool flow_only,
+                                     std::uint32_t subgroup_size);
 // La ConvTranspose finale du dernier bloc et la fin, fondues : feature, F (in_channels plans à h/4 × w/4) ;
 // x_last, first, mask et warp comme pour record_rife_fused_finish.
 Done record_rife_fused_finish_conv(PipelineCache& pipelines, Recorder& recorder, int height, int width,
@@ -124,11 +145,13 @@ class RifeFusedEngine final : public Engine {
   // Les morceaux chargés (encodeur, puis un par bloc) : vérifie leurs entrées et sorties contre le
   // découpage et alloue les tampons intermédiaires. heads : la tête de chaque bloc rife_glue_conv_block, dans
   // l'ordre, lue dans son ONNX (son morceau en est privé) ; tail, la ConvTranspose finale du dernier bloc, de
-  // même. Refus : InputMismatch (morceau de forme inattendue), ShapeInvalid, ceux de l'allocation.
+  // même. matrix_subgroup : non nul, la fin la calcule par matrices coopératives, sous-groupes de cette
+  // taille (record_rife_fused_finish_matrix). Refus : InputMismatch (morceau de forme inattendue),
+  // ShapeInvalid, ceux de l'allocation.
   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const RifeFusedKey& key,
       std::vector<std::unique_ptr<VulkanEngine>> pieces, std::span<const net::ConvHead> heads,
-      const std::optional<net::ConvTail>& tail);
+      const std::optional<net::ConvTail>& tail, std::uint32_t matrix_subgroup = 0);
   ~RifeFusedEngine() override;
   RifeFusedEngine(const RifeFusedEngine&) = delete;
   RifeFusedEngine& operator=(const RifeFusedEngine&) = delete;
@@ -220,6 +243,12 @@ class RifeFusedEngine final : public Engine {
   }
   std::optional<Buffer> tail_params_;
   int tail_channels_ = 0;  // canaux de F, l'entrée de la queue
+  // Fin par matrices (record_rife_fused_finish_matrix) : la taille des sous-groupes, et dans tail_params_ les
+  // poids float16, puis les biais à tail_bias_offset_ ; 0, la fin en FMA.
+  std::uint32_t matrix_subgroup_ = 0;
+  VkDeviceSize tail_bias_offset_ = 0;
+  Done record_tail_finish(Recorder& recorder, const BufferView& input, const BufferView& x_last,
+                          std::span<const BufferView> outputs, bool flow_only);
   // Les sources du warp et les Y rangés (packed_), après les têtes ; refus si le flot du dernier bloc ne
   // tient pas dans la zone de son X.
   Done allocate_packed();
