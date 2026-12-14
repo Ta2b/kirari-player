@@ -81,9 +81,35 @@ class PresetsFromCache(unittest.TestCase):
             line("rife", 0xB, "pix/2/1.000;coopmat/64,2/1.050"),
         ]
         text, err = self.run_script("\n".join(rows))
-        # coopmat en tête (deux fois sur trois), puis les autres par temps relatif moyen.
-        self.assertIn('.ranked = {{{"coopmat", "64,2", 1.017}, {"pix", "2", 1.050}, {"direct", "4,64", 1.200}}}', text)
+        # Par temps relatif moyen sur les trois lignes ; une variante absente d'une ligne y compte pour le
+        # dernier de ses rangs : pix 1,3 en 720p, direct 1,05 pour RIFE.
+        self.assertIn('.ranked = {{{"coopmat", "64,2", 1.017}, {"pix", "2", 1.133}, {"direct", "4,64", 1.150}}}', text)
         self.assertIn("choix différents", err)
+
+    def test_le_plus_frequent_ne_passe_pas_devant_le_plus_rapide(self):
+        # Le choix de deux lignes sur trois, 5 fois plus lent sur la troisième, perd contre celui qui est
+        # à peine derrière lui sur les deux premières.
+        rows = [
+            line("rife-lite-1080p", 0x10, "coopmat/2,4/1.000;coopmat_acc16/2,4/1.020"),
+            line("rife-lite-720p", 0x10, "coopmat/2,4/1.000;coopmat_acc16/2,4/1.030"),
+            line("rife-1080p", 0x10, "coopmat_acc16/2,4/1.000;tiled/8,128/1.200;coopmat/2,4/5.000"),
+        ]
+        text, _ = self.run_script("\n".join(rows))
+        self.assertIn('.ranked = {{{"coopmat_acc16", "2,4", 1.017}, {"tiled", "8,128", 1.083}, '
+                      '{"coopmat", "2,4", 2.333}}}', text)
+
+    def test_les_sommes_float_a_egalite_comme_l_autotuner(self):
+        # Une ligne a gardé les sommes en float à 2,9 % de coopmat_acc16 (kPrecisionTie), l'autre a pris
+        # coopmat_acc16 : 4,4 % d'écart en moyenne, les sommes en float restent en tête.
+        rows = [
+            line("rife-lite", 0x11, "coopmat/1,2/1.029;coopmat_acc16/1,2/1.000"),
+            line("rife", 0x11, "coopmat_acc16/1,2/1.000;coopmat/1,2/1.060"),
+        ]
+        text, _ = self.run_script("\n".join(rows))
+        self.assertIn('.ranked = {{{"coopmat", "1,2", 1.044}, {"coopmat_acc16", "1,2", 1.000}}}', text)
+        # Une seule ligne : son choix reste en tête, même plus lent que la précision réduite.
+        text, _ = self.run_script(line("rife-lite", 0x12, "coopmat/1,2/1.029;coopmat_acc16/1,2/1.000"))
+        self.assertIn('.ranked = {{{"coopmat", "1,2", 1.029}, {"coopmat_acc16", "1,2", 1.000}}}', text)
 
     def test_table_m8_a_part(self):
         text, _ = self.run_script("\n".join([line("a", 0xC, "coopmat_m8/1/1.000", cset=CSET + "m8"),
