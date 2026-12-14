@@ -324,7 +324,8 @@ bool is_safe_location(const std::string& location) {
 }
 
 bool is_piece_file_name(std::string_view name) {
-  return !name.empty() && name.find('/') == std::string_view::npos && is_safe_location(std::string(name));
+  return !name.empty() && name != "." && name.find('/') == std::string_view::npos &&
+         is_safe_location(std::string(name));
 }
 
 }  // namespace kirari::onnx

@@ -115,6 +115,8 @@ TEST_CASE("GMFSS natif : le manifeste se relit, un manifeste abîmé est refusé
   alone.pieces.pop_back();  // l'IFNet manque
   CHECK_FALSE(parse_gmfss_manifest(format_gmfss_manifest(alone)));
   CHECK_FALSE(parse_gmfss_manifest(text + "piece ../fusion.onnx\n"));
+  // « . » n'est pas un fichier : refusé comme dans les manifestes de RIFE, DistilDRBA et TemporalFix.
+  CHECK_FALSE(parse_gmfss_manifest(format_gmfss_manifest(alone) + "piece .\n"));
   CHECK_FALSE(parse_gmfss_manifest(text + "inconnu 1\n"));
 }
 

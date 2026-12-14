@@ -4,8 +4,6 @@
 #include <charconv>
 #include <cstdint>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <system_error>
 #include <utility>
@@ -63,18 +61,9 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
     seen.size = true;
   } else if (key == "motion") {
     if (auto problem = read_size(rest, manifest.motion_height, manifest.motion_width)) return problem;
-  } else if (key == "piece") {
-    if (!is_piece_file_name(rest)) return "morceau « " + std::string(rest) + " »";
-    manifest.pieces.emplace_back(rest);
-  } else if (key == "sizes") {
-    auto sizes = parse_sizes(rest);
-    if (!sizes) return "tailles illisibles";
-    manifest.sizes = std::move(*sizes);
-  } else if (key == "digests") {
-    auto digests = parse_digests(rest);
-    if (!digests) return "empreintes illisibles";
-    manifest.digests = std::move(*digests);
-  } else {
+  } else if (const auto piece = read_piece_line(key, rest, manifest); !piece) {
+    return piece.error();
+  } else if (!*piece) {
     return "champ « " + std::string(key) + " » inconnu";
   }
   return std::nullopt;
@@ -151,9 +140,8 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
       std::filesystem::remove(it->path(), gone);
     }
   }
-  if (std::ifstream known(manifest_path); known) {
-    const std::string text{std::istreambuf_iterator<char>(known), std::istreambuf_iterator<char>()};
-    if (const auto parsed = parse_gmfss_pair_manifest(text);
+  if (const auto text = read_manifest(manifest_path)) {
+    if (const auto parsed = parse_gmfss_pair_manifest(*text);
         parsed && parsed->height == height && parsed->width == width &&
         parsed->motion_height == motion_height && parsed->motion_width == motion_width &&
         parsed->pieces.front() == weights_name && pieces_intact(dir, *parsed))
@@ -168,9 +156,7 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
                                    .pieces = {weights_name},
                                    .sizes = {weights_size},
                                    .digests = {*sha}};
-  const std::string text = format_gmfss_pair_manifest(manifest);
-  const auto* raw = reinterpret_cast<const std::byte*>(text.data());
-  if (auto written = core::write_atomic(manifest_path, std::span(raw, text.size())); !written)
+  if (auto written = write_manifest(manifest_path, format_gmfss_pair_manifest(manifest)); !written)
     return std::unexpected(std::move(written.error()));
   return manifest_path;
 }

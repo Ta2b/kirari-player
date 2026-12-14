@@ -4,8 +4,6 @@
 #include <charconv>
 #include <cmath>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -397,11 +395,7 @@ std::optional<std::string> manifest_problem(const RifeFusedManifest& manifest, b
     return "découpage ou taille que les noyaux ne prennent pas";
   if (manifest.pieces.size() != static_cast<std::size_t>(manifest.plan.blocks) + 1)
     return "nombre de morceaux différent de 1 + blocs";
-  if (!manifest.sizes.empty() && manifest.sizes.size() != manifest.pieces.size())
-    return "autant de tailles que de morceaux attendu";
-  if (!manifest.digests.empty() && manifest.digests.size() != manifest.pieces.size())
-    return "autant d'empreintes que de morceaux attendu";
-  return std::nullopt;
+  return piece_count_problem(manifest);
 }
 
 }  // namespace
@@ -453,19 +447,9 @@ std::expected<RifeFusedManifest, Refusal> parse_manifest(std::string_view text) 
         if (!d || manifest.plan.blocks >= kernels::kFusedMaxBlocks) return bad("réductions illisibles");
         manifest.plan.reduce[static_cast<std::size_t>(manifest.plan.blocks++)] = *d;
       }
-    } else if (key == "piece") {
-      // Un nom de fichier seul : jamais de dossier, de « .. », de « : » ni de nom que Windows lit autrement.
-      if (rest == "." || !is_piece_file_name(rest)) return bad("morceau « " + std::string(rest) + " »");
-      manifest.pieces.emplace_back(rest);
-    } else if (key == "sizes") {
-      auto sizes = parse_sizes(rest);
-      if (!sizes) return bad("tailles illisibles");
-      manifest.sizes = std::move(*sizes);
-    } else if (key == "digests") {
-      auto digests = parse_digests(rest);
-      if (!digests) return bad("empreintes illisibles");
-      manifest.digests = std::move(*digests);
-    } else {
+    } else if (const auto piece = read_piece_line(key, rest, manifest); !piece) {
+      return bad(piece.error());
+    } else if (!*piece) {
       return bad("champ « " + std::string(key) + " » inconnu");
     }
   }
@@ -476,12 +460,6 @@ std::expected<RifeFusedManifest, Refusal> parse_manifest(std::string_view text) 
 bool is_rife_fused_manifest(const std::filesystem::path& path) {
   return path.extension() == kRifeFusedExtension;
 }
-
-namespace {
-
-using core::write_atomic;  // P5.11 : l'écriture atomique du projet, avec fsync
-
-}  // namespace
 
 std::string rife_fused_family(const std::filesystem::path& rife_onnx) {
   return std::format("{}-{}-", core::to_utf8(rife_onnx.stem()), kRifeFusedDerivation);
@@ -497,11 +475,10 @@ std::expected<std::filesystem::path, Refusal> derive_rife_fused(const std::files
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}-{}{}", stem, output_name(output), kRifeFusedExtension));
   // Déjà dérivé : le manifeste est écrit en dernier, sa présence dit que les morceaux y sont.
-  if (std::ifstream known(manifest_path); known) {
-    const std::string text{std::istreambuf_iterator<char>(known), std::istreambuf_iterator<char>()};
-    if (const auto parsed = parse_manifest(text); parsed && parsed->height == height &&
-                                                  parsed->width == width && !parsed->sizes.empty() &&
-                                                  pieces_intact(dir, *parsed))
+  if (const auto text = read_manifest(manifest_path)) {
+    if (const auto parsed = parse_manifest(*text); parsed && parsed->height == height &&
+                                                   parsed->width == width && !parsed->sizes.empty() &&
+                                                   pieces_intact(dir, *parsed))
       return manifest_path;
   }
   auto bytes = read_onnx_bytes(rife_onnx);
@@ -510,24 +487,13 @@ std::expected<std::filesystem::path, Refusal> derive_rife_fused(const std::files
   if (!split) return std::unexpected(std::move(split.error()));
   auto pieces = split_rife(*bytes, *split, height, width);
   if (!pieces) return std::unexpected(std::move(pieces.error()));
-  // Le dossier : write_atomic le crée, et son refus dit pourquoi il manque.
   RifeFusedManifest manifest{.output = output, .height = height, .width = width, .plan = split->plan};
   for (const RifePiece& piece : *pieces) {
-    const std::string file = std::format("{}-{}.onnx", stem, piece.name);
-    // Un morceau déjà là n'est gardé que s'il a la taille et l'empreinte voulues : un morceau tronqué ou
-    // abîmé est réécrit (B04-02, C04-06).
-    const std::string digest = sha256_hex(byte_text(piece.model));
-    if (!file_matches(dir / core::path_from_utf8(file), piece.model.size(), digest)) {
-      if (auto written = write_atomic(dir / core::path_from_utf8(file), piece.model); !written)
-        return std::unexpected(std::move(written.error()));
-    }
-    manifest.pieces.push_back(file);
-    manifest.sizes.push_back(piece.model.size());
-    manifest.digests.push_back(digest);
+    if (auto kept = keep_piece(dir, std::format("{}-{}.onnx", stem, piece.name), piece.model, manifest);
+        !kept)
+      return std::unexpected(std::move(kept.error()));
   }
-  const std::string text = format_manifest(manifest);
-  const auto* raw = reinterpret_cast<const std::byte*>(text.data());
-  if (auto written = write_atomic(manifest_path, std::span(raw, text.size())); !written)
+  if (auto written = write_manifest(manifest_path, format_manifest(manifest)); !written)
     return std::unexpected(std::move(written.error()));
   return manifest_path;
 }
