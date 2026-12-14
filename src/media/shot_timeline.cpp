@@ -212,13 +212,6 @@ std::optional<ShotAt> ShotTimeline::at(std::int64_t pts_us) const {
   return found;
 }
 
-std::int64_t ShotTimeline::covered_us() const {
-  const std::scoped_lock lock(mutex_);
-  std::int64_t sum = 0;
-  for (const Shot& s : shots_) sum += s.end_us - s.start_us;
-  return sum;
-}
-
 std::int64_t ShotTimeline::analyzed_until(std::int64_t pts_us) const {
   const std::scoped_lock lock(mutex_);
   std::int64_t until = pts_us;
@@ -259,16 +252,6 @@ std::size_t ShotTimeline::size() const {
 std::vector<Shot> ShotTimeline::shots() const {
   const std::scoped_lock lock(mutex_);
   return shots_;
-}
-
-void ShotTimeline::clear() {
-  const std::scoped_lock lock(mutex_);
-  shots_.clear();
-  serials_.clear();
-  flashes_.clear();
-  dims_.clear();
-  ++version_;
-  ++shots_version_;
 }
 
 }  // namespace kirari::media

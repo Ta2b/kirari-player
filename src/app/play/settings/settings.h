@@ -54,12 +54,10 @@ std::optional<Badge> badge_of(Downscale filter);
 // « 720p » ; la hauteur d'image en français courant, jamais « lignes ».
 std::string resolution_text(int height);
 
-std::string_view name(SpanOrder order);   // « auto », la clé de play.toml
-std::string_view label(SpanOrder order);  // « Auto (après SPAN au-dessus de 1080p ou dès ×3) », pour le menu
+std::string_view name(SpanOrder order);  // « auto », la clé de play.toml
 
 inline constexpr int kHdrModeCount = 3;
-std::string_view name(HdrMode mode);   // « auto », la clé de play.toml
-std::string_view label(HdrMode mode);  // « Auto (suit le système) », pour le menu
+std::string_view name(HdrMode mode);  // « auto », la clé de play.toml
 
 // La couleur d'accent de l'interface (theme.h) : le cyan du logo par défaut, ou une autre teinte de même
 // clarté. Ni vert (le recommandé), ni ambre (les avertissements), ni rouge (la marque, une erreur).

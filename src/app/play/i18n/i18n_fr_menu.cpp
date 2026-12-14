@@ -65,7 +65,6 @@ constexpr std::array kMenuTexts{
     Entry{"the display has no VRR", "l'écran n'a pas de VRR"},
     Entry{"RIFE with Keep poses only", "RIFE avec « Garder les poses » seulement"},
     Entry{"Bright", "Lumineux"},
-    Entry{"Auto (follows the system)", "Auto (suit le système)"},
     Entry{"the graphics card changes", "la carte graphique change"},
     Entry{"Vulkan engines are built again with the new precision",
           "les moteurs Vulkan se reconstruisent avec la nouvelle précision"},

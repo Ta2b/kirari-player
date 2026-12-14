@@ -73,11 +73,9 @@ constexpr std::array kSettingsPages{
           "machine ne suit pas."},
     Entry{"{} · {} · display {}p", "{} · {} · écran {}p"},
     Entry{" ; playback resumes at the same spot", " ; la lecture reprend au même endroit"},
-    Entry{"After SPAN (fastest)", "Après SPAN (le plus rapide)"},
     Entry{"All statistics (Tab)", "Toutes les statistiques (Tab)"},
     Entry{"Application", "Application"},
     Entry{"Audio language", "Langue audio"},
-    Entry{"Auto (after SPAN above 1080p or from ×3)", "Auto (après SPAN au-dessus de 1080p ou dès ×3)"},
     Entry{"Auto (from the display)", "Auto (selon l'écran)"},
     Entry{"Reduce animations", "Réduire les animations"},
     Entry{"Menus, the bar and the cards appear and go at once, without fading or sliding. Recommended: off, "
@@ -244,7 +242,6 @@ constexpr std::array kSettingsPages{
         "SPAN en INT8 sur les cartes rapides en calcul entier (GTX 10 et 16, Radeon RX 5000 et 6000 sans "
         "unités matricielles, RDNA 4, RTX 20). Une option de vitesse : non mesurée, l'image peut perdre des "
         "détails fins. Proposé seulement quand le modèle INT8 est installé."},
-    Entry{"Before SPAN (best quality)", "Avant SPAN (qualité maximale)"},
     Entry{"Colors", "Couleurs"},
     Entry{"Look unreadable: {}", "Look illisible : {}"},
     Entry{"All settings", "Tous les réglages"},
