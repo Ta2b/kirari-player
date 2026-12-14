@@ -1,0 +1,136 @@
+#version 450
+// RIFE fusionné, la première Conv du dernier bloc (3 × 3, pas 2, marge 1, biais, LeakyRelu) sur X calculé à
+// la volée, par matrices coopératives de 16 × 16 × 16 : le pendant de rife_fused_glue_conv.comp (en FMA)
+// pour les cartes à matrices, comme glue_layer du backend CUDA (nets/rife/glue.cu), dont la Conv passe par
+// les cœurs tenseurs. X, ses arrondis et le flot accumulé écrit pour la fin sont ceux de
+// rife_fused_glue_conv ; la Conv somme en float (la porte stricte de RIFE) des poids FP16, comme les Conv
+// du réseau. Par ligne de sortie et par prise (ky, kx), un produit de 16 points de X (A, lus dans la tuile
+// en mémoire partagée) par les poids de la prise (B), K = 32 canaux en deux fois (28 utiles, les 4 derniers
+// nuls, aux poids nuls).
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_GOOGLE_include_directive : require
+#include "tensor.glsl"
+#include "rife_fused.glsl"
+
+// Sous-groupes de 32 invocations exigés par l'hôte (rife_fused_finish_matrix_subgroup) : huit par groupe.
+layout(local_size_x = 256) in;
+
+// Canaux de sortie de la Conv : 16 ou 32.
+layout(constant_id = 7) const uint COUT = 16;
+
+layout(std430, binding = 2) writeonly buffer Out { uvec4 v[]; } head;  // COUT / 8 mots de 16 octets par pixel
+// B : [prise ky·3 + kx][canal de X, 32][sortie, COUT] en float16 (rife_glue_conv_matrix).
+layout(std430, binding = 7) readonly buffer Weights { float16_t w[]; } weights;
+layout(std430, binding = 8) writeonly buffer Flow { uvec2 v[]; } flow_out;  // D = 1 : flot accumulé par pixel
+// Les biais, répétés sur 16 lignes (le départ des sommes), puis la pente négative de la LeakyRelu.
+layout(std430, binding = 9) readonly buffer Bias { float v[]; } bias;
+
+#include "rife_fused_glue.glsl"
+
+// Sorties par groupe : 16 × 7, pour que la tuile d'entrée (15 × 33 = 495 points) se calcule en deux tours
+// de 256 fils.
+const uint kTW = 16u;
+const uint kTH = 7u;
+const uint kIC = 2u * kTW + 1u;  // colonnes de la tuile d'entrée
+const uint kIR = 2u * kTH + 1u;  // rangées
+const uint kPoints = kIR * kIC;
+const uint kOdd = kTW + 1u;  // la place de la première colonne impaire dans une rangée
+// 28 canaux en 14 paires FP16 par point, complétés de deux mots nuls : le pas d'un point, comme le départ
+// d'une ligne de A, doit être un multiple de 16 octets (alignement des chargements de matrices). Rangée par
+// parité de colonne (les paires, puis les impaires) : les 16 points que lit une prise (colonnes 2i + kx) se
+// suivent, au pas d'un point.
+const uint WS = 16u;
+shared uint tile[kPoints * WS];
+
+uint slot(uint r, uint c) {
+  return r * kIC + ((c & 1u) == 0u ? c >> 1u : kOdd + (c >> 1u));
+}
+
+void main() {
+  const uint t = gl_LocalInvocationID.x;
+  // X_k et la sortie de la Conv : grille d'entrée (pc.out_height × pc.out_width) et moitié de celle-ci.
+  const int x0 = int(gl_WorkGroupID.x * kTW) * 2 - 1;
+  const int y0 = int(gl_WorkGroupID.y * kTH) * 2 - 1;
+  for (uint q = t; q < kPoints; q += gl_WorkGroupSize.x) {
+    const uint r = q / kIC;
+    const uint c = q % kIC;
+    const int x = x0 + int(c);
+    const int y = y0 + int(r);
+    float v[28];
+    if (x >= 0 && y >= 0 && x < int(pc.out_width) && y < int(pc.out_height)) {
+      x_at(uint(x), uint(y), v);
+      // Le pixel propre à cette tuile (ni la première rangée ni la première colonne, celles des voisines).
+      if (REDUCE == 1u && r > 0u && c > 0u)
+        flow_out.v[uint(y) * pc.out_width + uint(x)] =
+            uvec2(packHalf2x16(vec2(v[24], v[25])), packHalf2x16(vec2(v[26], v[27])));
+    } else {
+      [[unroll]] for (uint k = 0u; k < 28u; ++k) v[k] = 0.0;
+    }
+    const uint at = slot(r, c) * WS;
+    [[unroll]] for (uint k = 0u; k < 14u; ++k) tile[at + k] = packHalf2x16(vec2(v[2u * k], v[2u * k + 1u]));
+    tile[at + 14u] = 0u;
+    tile[at + 15u] = 0u;
+  }
+  barrier();
+
+  // Une ligne de sortie par sous-groupe : les sommes partent du biais, 9 prises × 2 moitiés de K.
+  const uint row = gl_SubgroupID;
+  // Tuiles de 16 sorties : NT, une ou deux (tableaux de taille fixe : une taille de constante de
+  // spécialisation n'est pas permise ici).
+  const uint NT = COUT / 16u;
+  coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> out16[2];
+  if (row < kTH) {
+    coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> acc[2];
+    [[unroll]] for (uint j = 0u; j < NT; ++j)
+      coopMatLoad(acc[j], bias.v, 16u * j, COUT, gl_CooperativeMatrixLayoutRowMajor);
+    [[unroll]] for (uint ky = 0u; ky < 3u; ++ky) {
+      [[unroll]] for (uint kx = 0u; kx < 3u; ++kx) {
+        const uint p0 = (2u * row + ky) * kIC + (kx == 1u ? kOdd : kx >> 1u);
+        [[unroll]] for (uint kc = 0u; kc < 2u; ++kc) {
+          coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
+          coopMatLoad(a, tile, p0 * WS + 8u * kc, WS, gl_CooperativeMatrixLayoutRowMajor);
+          const uint k = (ky * 3u + kx) * 32u + 16u * kc;
+          [[unroll]] for (uint j = 0u; j < NT; ++j) {
+            coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
+            coopMatLoad(b, weights.w, k * COUT + 16u * j, COUT, gl_CooperativeMatrixLayoutRowMajor);
+            acc[j] = coopMatMulAdd(a, b, acc[j]);
+          }
+        }
+      }
+    }
+    // Plafonnées comme to_half (C49-01), arrondies en FP16 comme le résultat de la Conv, puis la LeakyRelu
+    // (net_conv.glsl, finish), arrondie à son tour.
+    const float alpha = bias.v[16u * COUT];
+    [[unroll]] for (uint j = 0u; j < NT; ++j) {
+      for (int e = 0; e < acc[j].length(); ++e) acc[j][e] = clamp(acc[j][e], -65504.0, 65504.0);
+      out16[j] = coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(acc[j]);
+      for (int e = 0; e < out16[j].length(); ++e) {
+        const float r = float(out16[j][e]);
+        if (r < 0.0) out16[j][e] = float16_t(r * alpha);
+      }
+    }
+  }
+  barrier();  // la tuile n'est plus lue : elle reçoit la sortie, COUT / 2 mots par pixel
+  if (row < kTH) {
+    [[unroll]] for (uint j = 0u; j < NT; ++j)
+      coopMatStore(out16[j], tile, row * 16u * (COUT / 2u) + 8u * j, COUT / 2u,
+                   gl_CooperativeMatrixLayoutRowMajor);
+  }
+  barrier();
+  const uint oh = pc.out_height / 2u;
+  const uint ow = pc.out_width / 2u;
+  const uint words = COUT / 8u;  // mots de 16 octets par pixel
+  for (uint q = t; q < kTW * kTH * words; q += gl_WorkGroupSize.x) {
+    const uint pixel = q / words;
+    const uint w = q % words;
+    const uint ox = gl_WorkGroupID.x * kTW + pixel % kTW;
+    const uint oy = gl_WorkGroupID.y * kTH + pixel / kTW;
+    if (ox >= ow || oy >= oh) continue;
+    const uint at = pixel * (COUT / 2u) + 4u * w;
+    head.v[(oy * ow + ox) * words + w] = uvec4(tile[at], tile[at + 1u], tile[at + 2u], tile[at + 3u]);
+  }
+}

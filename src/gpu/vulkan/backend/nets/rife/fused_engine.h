@@ -104,15 +104,20 @@ std::expected<std::vector<float>, Refusal> rife_glue_conv_params(const net::Conv
 // Les poids de la queue (ses kRifeLastYChannels sorties), rangés pour rife_fused_finish_conv.comp : par
 // classe de point (y & 3, x & 3) et prise. Refus : ShapeInvalid.
 std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::ConvTail& tail);
-// Les poids de la queue rangés pour rife_fused_finish_matrix.comp : B de chaque phase de Y et de chaque
-// prise, [phase][prise][canal de F, complété au multiple de 16][32 canaux de Y, les kRifeLastYChannels
-// premiers non nuls] en float16 (bits), et les biais des 32 canaux en float, répétés sur 16 lignes (le départ
-// des sommes). Refus : ShapeInvalid.
-struct RifeTailMatrix {
+// Des poids rangés pour un noyau par matrices coopératives : B en float16 (bits), et les biais en float,
+// répétés sur 16 lignes (le départ des sommes), suivis des constantes du noyau.
+struct RifeMatrixWeights {
   std::vector<std::uint16_t> weights;
   std::vector<float> bias;
 };
-std::expected<RifeTailMatrix, Refusal> rife_fused_tail_matrix(const net::ConvTail& tail);
+// Les poids de la queue rangés pour rife_fused_finish_matrix.comp : B de chaque phase de Y et de chaque
+// prise, [phase][prise][canal de F, complété au multiple de 16][32 canaux de Y, les kRifeLastYChannels
+// premiers non nuls], et les biais des 32 canaux. Refus : ShapeInvalid.
+std::expected<RifeMatrixWeights, Refusal> rife_fused_tail_matrix(const net::ConvTail& tail);
+// Les poids d'une tête rangés pour rife_fused_glue_conv_matrix.comp : B de chaque prise, [prise ky·3 + kx]
+// [canal de X, 28 complétés à 32 de poids nuls][sortie], puis les biais des sorties et la pente négative
+// (un vec4). Refus : ShapeInvalid.
+std::expected<RifeMatrixWeights, Refusal> rife_glue_conv_matrix(const net::ConvHead& head);
 // La taille de sous-groupe exigée de rife_fused_finish_matrix.comp sur target : 32 si l'appareil permet de
 // l'exiger ; 0, la fin par matrices n'y va pas (ses sommes tiennent quatre sous-groupes par groupe).
 std::uint32_t rife_fused_finish_matrix_subgroup(const net::Target& target);
@@ -139,14 +144,23 @@ Done record_rife_fused_glue_conv(PipelineCache& pipelines, Recorder& recorder,
                                  const BufferView& input, const BufferView& sources,
                                  std::span<const BufferView> y_packed, const BufferView& params,
                                  int out_channels, const BufferView& head, const BufferView& flow);
+// La même par matrices coopératives (rife_fused_glue_conv_matrix.comp), sous-groupes de subgroup_size
+// (rife_fused_finish_matrix_subgroup) : weights et bias, rife_glue_conv_matrix.
+Done record_rife_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& recorder,
+                                        const kernels::RifeFusedPlan& plan, int height, int width, int k,
+                                        const BufferView& input, const BufferView& sources,
+                                        std::span<const BufferView> y_packed, const BufferView& weights,
+                                        const BufferView& bias, int out_channels, const BufferView& head,
+                                        const BufferView& flow, std::uint32_t subgroup_size);
 
 class RifeFusedEngine final : public Engine {
  public:
   // Les morceaux chargés (encodeur, puis un par bloc) : vérifie leurs entrées et sorties contre le
   // découpage et alloue les tampons intermédiaires. heads : la tête de chaque bloc rife_glue_conv_block, dans
   // l'ordre, lue dans son ONNX (son morceau en est privé) ; tail, la ConvTranspose finale du dernier bloc, de
-  // même. matrix_subgroup : non nul, la fin la calcule par matrices coopératives, sous-groupes de cette
-  // taille (record_rife_fused_finish_matrix). Refus : InputMismatch (morceau de forme inattendue),
+  // même. matrix_subgroup : non nul, la tête du dernier bloc et la fin se calculent par matrices
+  // coopératives, sous-groupes de cette taille (record_rife_fused_glue_conv_matrix,
+  // record_rife_fused_finish_matrix). Refus : InputMismatch (morceau de forme inattendue),
   // ShapeInvalid, ceux de l'allocation.
   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const RifeFusedKey& key,
@@ -226,12 +240,15 @@ class RifeFusedEngine final : public Engine {
   std::array<bool, kernels::kFusedMaxBlocks> x_hwc_{};
   std::int64_t x_elements(int k) const;
   // Le bloc rife_glue_conv_block : poids de la tête et ses canaux de sortie ; son flot accumulé, rangé dans
-  // la zone de X après la sortie de la tête.
+  // la zone de X après la sortie de la tête. Par matrices (matrix_subgroup_), les poids float16 puis les
+  // biais à head_bias_offset_.
   std::array<std::optional<Buffer>, kernels::kFusedMaxBlocks> head_params_;
   std::array<int, kernels::kFusedMaxBlocks> head_channels_{};
+  std::array<VkDeviceSize, kernels::kFusedMaxBlocks> head_bias_offset_{};
   std::size_t flow_offset() const;
   // Les poids de la tête du bloc k rangés pour la colle fondue, sur l'appareil.
   Done take_head(int k, const net::ConvHead& head);
+  std::expected<Buffer, Refusal> upload_matrix(const RifeMatrixWeights& matrix, VkDeviceSize& bias_offset);
   Done take_tail(const net::ConvTail& tail);
   // La sortie du morceau du dernier bloc, dans la zone de Y : F (tail_channels_ plans à h/4 × w/4) quand la
   // fin calcule la ConvTranspose finale, sinon Y réduit à kRifeLastYChannels.
@@ -249,6 +266,8 @@ class RifeFusedEngine final : public Engine {
   VkDeviceSize tail_bias_offset_ = 0;
   Done record_tail_finish(Recorder& recorder, const BufferView& input, const BufferView& x_last,
                           std::span<const BufferView> outputs, bool flow_only);
+  Done record_head(Recorder& recorder, const BufferView& input, int k, std::span<const BufferView> y,
+                   const BufferView& flow);
   // Les sources du warp et les Y rangés (packed_), après les têtes ; refus si le flot du dernier bloc ne
   // tient pas dans la zone de son X.
   Done allocate_packed();

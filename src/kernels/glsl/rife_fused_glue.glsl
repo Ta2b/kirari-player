@@ -124,63 +124,72 @@ void source_texel(uint n, uint x, uint y, out float v[7]) {
   v = float[7](a.x, a.y, b.x, b.y, c.x, c.y, d.x);
 }
 
-// Les 28 canaux de X_k au point (ox, oy) de sa grille : la moyenne des points pleine résolution que lit le
-// Resize d'entrée du bloc.
-void x_at(uint ox, uint oy, out float acc[28]) {
+// Les 28 canaux de X_k au point pleine résolution (px, py), chacun arrondi FP16 comme une sortie du graphe :
+// un des points que moyenne le Resize d'entrée du bloc.
+void x_point(uint px, uint py, out float v[28]) {
   uint plane = pc.height * pc.width;
-  uint taps = REDUCE > 1u ? 2u : 1u;
-  uint base = REDUCE > 1u ? REDUCE / 2u - 1u : 0u;
-  float flow_scale = 1.0 / float(REDUCE);
-  [[unroll]] for (uint c = 0u; c < 28u; ++c) acc[c] = 0.0;
-
-  for (uint ty = 0u; ty < taps; ++ty) {
-    for (uint tx = 0u; tx < taps; ++tx) {
-      uint px = REDUCE * ox + base + tx;
-      uint py = REDUCE * oy + base + ty;
-      uint i = py * pc.width + px;
-      // Flot accumulé : sommes FP16 de chaque bloc, multiplié par l'échelle de son Resize.
-      float fl[4];
-      {
-        vec4 z = enlarged_flow(0u, enlarge_at(0u, px, py));
-        [[unroll]] for (uint k = 0u; k < 4u; ++k) fl[k] = z[k] * float(SCALE0);
-      }
-      [[unroll]] for (uint s = 1u; s < 4u; ++s) {
-        if (s >= FLOWS) break;
-        vec4 z = enlarged_flow(s, enlarge_at(s, px, py));
-        [[unroll]] for (uint k = 0u; k < 4u; ++k) {
-          precise float sum = fl[k] + z[k] * float(scale_of(s));
-          fl[k] = rounded(sum);
-        }
-      }
-      // Warp des deux images (7 canaux chacune : 3 de l'image, 4 de l'encodage).
-      [[unroll]] for (uint n = 0u; n < 2u; ++n) {
-        FusedTap tap = pixel_tap(px, py, fl[2u * n], fl[2u * n + 1u], pc.width, pc.height);
-        float a[7], b[7], d[7], f[7];
-        source_texel(n, tap.x0, tap.y0, a);
-        source_texel(n, tap.x1, tap.y0, b);
-        source_texel(n, tap.x0, tap.y1, d);
-        source_texel(n, tap.x1, tap.y1, f);
-        [[unroll]] for (uint ch = 0u; ch < 7u; ++ch) {
-          uint dst = ch >= 3u ? 6u + 4u * n + ch - 3u : 3u * n + ch;
-          acc[dst] += rounded(mix4(a[ch], b[ch], d[ch], f[ch], tap.wx, tap.wy));
-        }
-      }
-      acc[14] += float(input_planes.v[6u * plane + i]);
-      // Masque et attributs du dernier bloc calculé.
-      {
-        uint last = FLOWS - 1u;
-        Enlarge e = enlarge_at(last, px, py);
-        float a[9], b[9], d[9], f[9];
-        z_rest(last, e.y0, e.x0, a);
-        z_rest(last, e.y0, e.x1, b);
-        z_rest(last, e.y1, e.x0, d);
-        z_rest(last, e.y1, e.x1, f);
-        [[unroll]] for (uint k = 0u; k < 9u; ++k) acc[15u + k] += rounded(mix4(a[k], b[k], d[k], f[k], e.wx, e.wy));
-      }
-      [[unroll]] for (uint k = 0u; k < 4u; ++k) acc[24u + k] += rounded(fl[k] * flow_scale);
+  uint i = py * pc.width + px;
+  // Flot accumulé : sommes FP16 de chaque bloc, multiplié par l'échelle de son Resize.
+  float fl[4];
+  {
+    vec4 z = enlarged_flow(0u, enlarge_at(0u, px, py));
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) fl[k] = z[k] * float(SCALE0);
+  }
+  [[unroll]] for (uint s = 1u; s < 4u; ++s) {
+    if (s >= FLOWS) break;
+    vec4 z = enlarged_flow(s, enlarge_at(s, px, py));
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) {
+      precise float sum = fl[k] + z[k] * float(scale_of(s));
+      fl[k] = rounded(sum);
     }
   }
-  float norm = 1.0 / float(taps * taps);
+  // Warp des deux images (7 canaux chacune : 3 de l'image, 4 de l'encodage).
+  [[unroll]] for (uint n = 0u; n < 2u; ++n) {
+    FusedTap tap = pixel_tap(px, py, fl[2u * n], fl[2u * n + 1u], pc.width, pc.height);
+    float a[7], b[7], d[7], f[7];
+    source_texel(n, tap.x0, tap.y0, a);
+    source_texel(n, tap.x1, tap.y0, b);
+    source_texel(n, tap.x0, tap.y1, d);
+    source_texel(n, tap.x1, tap.y1, f);
+    [[unroll]] for (uint ch = 0u; ch < 7u; ++ch) {
+      uint dst = ch >= 3u ? 6u + 4u * n + ch - 3u : 3u * n + ch;
+      v[dst] = rounded(mix4(a[ch], b[ch], d[ch], f[ch], tap.wx, tap.wy));
+    }
+  }
+  v[14] = float(input_planes.v[6u * plane + i]);
+  // Masque et attributs du dernier bloc calculé.
+  {
+    uint last = FLOWS - 1u;
+    Enlarge e = enlarge_at(last, px, py);
+    float a[9], b[9], d[9], f[9];
+    z_rest(last, e.y0, e.x0, a);
+    z_rest(last, e.y0, e.x1, b);
+    z_rest(last, e.y1, e.x0, d);
+    z_rest(last, e.y1, e.x1, f);
+    [[unroll]] for (uint k = 0u; k < 9u; ++k) v[15u + k] = rounded(mix4(a[k], b[k], d[k], f[k], e.wx, e.wy));
+  }
+  float flow_scale = 1.0 / float(REDUCE);
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) v[24u + k] = rounded(fl[k] * flow_scale);
+}
+
+// Le point t (0 à 3, colonnes puis lignes) que lit le Resize d'entrée pour la sortie (ox, oy).
+uvec2 x_tap(uint ox, uint oy, uint t) {
+  uint base = REDUCE > 1u ? REDUCE / 2u - 1u : 0u;
+  return uvec2(REDUCE * ox + base + (t & 1u), REDUCE * oy + base + (t >> 1u));
+}
+
+// Les 28 canaux de X_k au point (ox, oy) de sa grille : la moyenne des points pleine résolution que lit le
+// Resize d'entrée du bloc, sommés dans l'ordre des points.
+void x_at(uint ox, uint oy, out float acc[28]) {
+  uint taps = REDUCE > 1u ? 4u : 1u;
+  [[unroll]] for (uint c = 0u; c < 28u; ++c) acc[c] = 0.0;
+  for (uint t = 0u; t < taps; ++t) {
+    uvec2 p = x_tap(ox, oy, t);
+    float v[28];
+    x_point(p.x, p.y, v);
+    [[unroll]] for (uint c = 0u; c < 28u; ++c) acc[c] += v[c];
+  }
+  float norm = 1.0 / float(taps);
   [[unroll]] for (uint c = 0u; c < 28u; ++c) acc[c] *= norm;
 }
 

@@ -171,7 +171,7 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
   require_ok(upload(*rig.context, *rig.memory, tail_buffer, 0, std::as_bytes(std::span(tail_params))));
   const Buffer fused_flow = half_buffer(rig, 4 * area);
   const Buffer fused_mask = half_buffer(rig, area);
-  const RifeTailMatrix matrix = require_value(rife_fused_tail_matrix(tail));
+  const RifeMatrixWeights matrix = require_value(rife_fused_tail_matrix(tail));
   const Buffer matrix_weights = require_value(Buffer::create(
       *rig.context, *rig.memory, matrix.weights.size() * sizeof(std::uint16_t), MemoryUse::Device));
   require_ok(upload(*rig.context, *rig.memory, matrix_weights, 0, std::as_bytes(std::span(matrix.weights))));
@@ -356,6 +356,32 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   score = psnr_of(download_half(rig, conv, want_conv.size()), want_conv, worst);
   INFO("colle fondue, Conv : PSNR " << score << " dB, écart maximal " << worst);
   CHECK(score >= 55.0);
+  // La même par matrices coopératives, sur un appareil qui en a (pas lavapipe) : même X, même flot écrit.
+  if (const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
+      rig.target.matrix_units && subgroup != 0) {
+    const RifeMatrixWeights matrix = require_value(rife_glue_conv_matrix(head));
+    const Buffer weights = require_value(Buffer::create(
+        *rig.context, *rig.memory, matrix.weights.size() * sizeof(std::uint16_t), MemoryUse::Device));
+    require_ok(upload(*rig.context, *rig.memory, weights, 0, std::as_bytes(std::span(matrix.weights))));
+    const Buffer bias = require_value(
+        Buffer::create(*rig.context, *rig.memory, matrix.bias.size() * sizeof(float), MemoryUse::Device));
+    require_ok(upload(*rig.context, *rig.memory, bias, 0, std::as_bytes(std::span(matrix.bias))));
+    const Buffer matrix_conv = half_buffer(rig, static_cast<std::size_t>(16 * oh * ow));
+    const Buffer matrix_flow = half_buffer(rig, 4 * area);
+    run(rig, [&](Recorder& r) {
+      return record_rife_fused_glue_conv_matrix(
+          *rig.pipelines, r, plan, h, w, k, input.view(), sources.view(),
+          std::span<const BufferView>(y_views).first(static_cast<std::size_t>(k)), weights.view(),
+          bias.view(), 16, matrix_conv.view(), matrix_flow.view(), subgroup);
+    });
+    score = psnr_of(download_half(rig, matrix_conv, want_conv.size()), want_conv, worst);
+    INFO("colle fondue par matrices, Conv : PSNR " << score << " dB, écart maximal " << worst);
+    CHECK(score >= 55.0);
+    const std::vector<double> fma_flow = download_half(rig, compact, 4 * area);
+    score = psnr_of(download_half(rig, matrix_flow, 4 * area), fma_flow, worst);
+    INFO("colle fondue par matrices, flot : écart maximal " << worst);
+    CHECK(worst == 0.0);
+  }
   run(rig, [&](Recorder& r) {
     return record_rife_fused_finish(*rig.pipelines, r, plan, h, w, true, input.view(), compact.view(),
                                     y[last].view(), flow.view(), mask.view(), kernels::RifeWarp::Bilinear,
