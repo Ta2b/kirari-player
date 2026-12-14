@@ -4,9 +4,12 @@
 // 3 × 3 à 4 × 52 canaux (DepthToSpace fondu). Chaque Conv prend le meilleur candidat de l'autotuner, le
 // programme entier est chronométré par ses estampilles et sa sortie comparée à l'interpréteur. Sur
 // demande seulement : « kirari_vk_backend_tests "[.transposee_banc]" ».
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <format>
 #include <iostream>
+#include <limits>
 #include <span>
 #include <string>
 #include <vector>
@@ -258,12 +261,22 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat
     const auto channels = static_cast<std::uint32_t>(s.c);
     const net::KernelChoice strict = played(all, pixels, channels, true);
     const net::KernelChoice loose = played(all, pixels, channels, false);
+    // L'écart au noyau direct, rapporté à sa plus grande sortie : un temps ne vaut que pour une sortie juste.
+    const auto direct = std::ranges::find(all, std::string("direct"), &net::KernelChoice::variant);
+    REQUIRE(direct != all.end());
+    const std::vector<float> truth = require_value(tuner.measure(graph, 1, *direct)).output;
+    float peak = 0.0F;
+    for (const float v : truth) peak = std::max(peak, std::abs(v));
     for (const net::KernelChoice& c : all) {
       const net::Measured r = require_value(tuner.measure(graph, 1, c));
+      float worst = r.output.size() == truth.size() ? 0.0F : std::numeric_limits<float>::infinity();
+      for (std::size_t i = 0; i < truth.size() && i < r.output.size(); ++i)
+        worst = std::max(worst, std::abs(r.output[i] - truth[i]));
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
-      std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs{}{}\n", c.variant, tuning, r.median_us,
-                               r.spread_us, c == strict ? "  lecteur" : "", c == loose ? "  span" : "");
+      std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs  écart {:.2e}{}{}\n", c.variant, tuning,
+                               r.median_us, r.spread_us, peak > 0.0F ? worst / peak : worst,
+                               c == strict ? "  lecteur" : "", c == loose ? "  span" : "");
     }
   }
 }
