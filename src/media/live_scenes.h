@@ -43,7 +43,6 @@ class LiveScenes {
   std::optional<FlashDim> dim_at(std::int64_t pts_us) const;
   // Une image source dont l'analyse a été perdue (relecture GPU en retard) : le limiteur en tient compte.
   void missed(std::int64_t pts_us);
-  void clear();
 
  private:
   struct Entry {

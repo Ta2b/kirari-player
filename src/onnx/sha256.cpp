@@ -48,11 +48,6 @@ void Sha256::integer(std::uint64_t value) {
   update(data);
 }
 
-void Sha256::text(std::string_view value) {
-  integer(value.size());
-  update(value);
-}
-
 std::string Sha256::hex() const {
   Sha256 copy = *this;
   const std::uint64_t bits = bytes_ * 8;

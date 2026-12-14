@@ -162,18 +162,6 @@ std::string_view name(SpanOrder order) {
   return "auto";
 }
 
-std::string_view label(SpanOrder order) {
-  switch (order) {
-    case SpanOrder::Auto:
-      return i18n::tr("Auto (after SPAN above 1080p or from ×3)");
-    case SpanOrder::Before:
-      return i18n::tr("Before SPAN (best quality)");
-    case SpanOrder::After:
-      return i18n::tr("After SPAN (fastest)");
-  }
-  return i18n::tr("Auto (after SPAN above 1080p or from ×3)");
-}
-
 std::string_view name(FinalScaler scaler) {
   switch (scaler) {
     case FinalScaler::Default:
@@ -208,18 +196,6 @@ std::string_view name(HdrMode mode) {
       return "off";
   }
   return "auto";
-}
-
-std::string_view label(HdrMode mode) {
-  switch (mode) {
-    case HdrMode::Auto:
-      return i18n::tr("Auto (follows the system)");
-    case HdrMode::On:
-      return i18n::tr("On");
-    case HdrMode::Off:
-      return i18n::tr("Off");
-  }
-  return i18n::tr("Auto (follows the system)");
 }
 
 std::string_view name(AccentColor color) {

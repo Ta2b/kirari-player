@@ -78,15 +78,4 @@ void LiveScenes::missed(std::int64_t pts_us) {
   if (flashes_.missed(pts_us) && !kept_.empty()) kept_.back().scene.flashing = true;
 }
 
-void LiveScenes::clear() {
-  const std::scoped_lock lock(mutex_);
-  kept_.clear();
-  previous_.reset();
-  flashes_.reset();
-  dimmer_.reset();
-  dims_.clear();
-  frames_ = 0;
-  ++serial_;
-}
-
 }  // namespace kirari::media

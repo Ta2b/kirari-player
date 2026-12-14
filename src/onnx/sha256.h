@@ -1,8 +1,7 @@
-// SHA-256 (FIPS 180-4) en C++ pur, avec l'encadrement des clés du moteur.
+// SHA-256 (FIPS 180-4) en C++ pur : l'empreinte des modèles et des morceaux dérivés (noms des fichiers
+// dérivés, manifestes, clés des artefacts).
 //
-// Repris de animejanai-inference-rtx@118c272 src/content_identity.h:16-80 (classe
-// Sha256 : update, integer, text, hex). Les clés de cache en dépendent : un
-// changement d'encadrement invaliderait tous les moteurs déjà construits.
+// Repris de animejanai-inference-rtx@118c272 src/content_identity.h:16-80 (classe Sha256).
 #pragma once
 
 #include <array>
@@ -22,14 +21,11 @@ class Sha256 {
  public:
   void update(std::span<const std::byte> bytes);
   void update(std::string_view bytes);
-  // Entier sur 8 octets gros-boutistes, comme identity::Sha256::integer.
-  void integer(std::uint64_t value);
-  // Longueur puis octets : deux textes voisins ne se confondent jamais.
-  void text(std::string_view value);
   // 64 chiffres hexadécimaux minuscules ; l'état courant reste utilisable.
   std::string hex() const;
 
  private:
+  void integer(std::uint64_t value);  // 8 octets gros-boutistes : la longueur qui termine le message
   void blocks(const std::uint8_t* data, std::size_t count);  // count blocs de 64 octets
 
   std::array<std::uint32_t, 8> state_ = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
