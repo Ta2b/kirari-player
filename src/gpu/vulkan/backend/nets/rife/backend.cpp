@@ -12,20 +12,27 @@
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "gpu/vulkan/compute/refuse.h"
+#include "lower/import.h"
 #include "onnx/rife_split.h"
 #include "onnx/sha256.h"
 
 namespace kirari::gpu::vk {
-namespace {}  // namespace
+namespace {
 
-std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec& model,
-                                                                 const ShapeSet& shapes, Progress& progress) {
-  std::ifstream file(model.onnx_path, std::ios::binary);
+std::expected<onnx::RifeFusedManifest, Refusal> read_manifest(const std::filesystem::path& path) {
+  std::ifstream file(path, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
   if (!file && !file.eof())
     return refuse(RefusalCode::FileUnreadable,
-                  std::format("RIFE fusionné : {} illisible", core::to_utf8(model.onnx_path)));
-  auto manifest = onnx::parse_manifest(text);
+                  std::format("RIFE fusionné : {} illisible", core::to_utf8(path)));
+  return onnx::parse_manifest(text);
+}
+
+}  // namespace
+
+std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec& model,
+                                                                 const ShapeSet& shapes, Progress& progress) {
+  auto manifest = read_manifest(model.onnx_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;
@@ -63,6 +70,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
     request->strict = true;
     // Les blocs lisent X_k en Nhwc16, écrit ainsi par les colles (rife_fused_entry et _glue, XHWC).
     request->nhwc_input = i > 0;
+    request->head_dropped = i > 0 && rife_glue_conv_block(manifest->plan, static_cast<int>(i) - 1);
     Progress part{.report =
                       [&progress, i, count](float fraction, const std::string& stage) {
                         if (!progress.report) return;
@@ -90,7 +98,27 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
     pieces.emplace_back(piece);
     [[maybe_unused]] auto* released = loaded->release();  // le morceau appartient désormais à pieces
   }
-  auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces));
+  // Les têtes que la colle calcule, lues dans l'ONNX de leur bloc (le manifeste de l'artefact).
+  std::vector<net::ConvHead> heads;
+  std::optional<onnx::RifeFusedManifest> manifest;
+  for (int k = 0; k < key->plan.blocks; ++k) {
+    if (!rife_glue_conv_block(key->plan, k)) continue;
+    if (!manifest) {
+      auto parsed = read_manifest(artifact.path);
+      if (!parsed) return std::unexpected(std::move(parsed.error()));
+      if (parsed->pieces.size() != key->artifacts.size())
+        return refuse(RefusalCode::InputMismatch, "RIFE fusionné : manifeste et artefact différents");
+      manifest = std::move(*parsed);
+    }
+    auto graph =
+        lower::load_onnx_file(artifact.path.parent_path() /
+                              core::path_from_utf8(manifest->pieces[static_cast<std::size_t>(k) + 1]));
+    if (!graph) return std::unexpected(std::move(graph.error()));
+    auto head = net::read_head(*graph);
+    if (!head) return std::unexpected(std::move(head.error()));
+    heads.push_back(std::move(*head));
+  }
+  auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), heads);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format(

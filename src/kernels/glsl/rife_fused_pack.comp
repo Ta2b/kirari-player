@@ -1,0 +1,56 @@
+#version 450
+// RIFE fusionné : ce que la colle lit, rangé par pixel pour qu'elle le lise en mots de 8 ou 16 octets au lieu
+// de valeurs de 2 octets éparses sur des plans (rife_fused_glue.glsl). Mêmes valeurs FP16, recopiées.
+//   MODE 0 : les sources du warp, pour chaque image n (A, B) huit valeurs par pixel : ses 3 plans de l'entrée,
+//            ses 4 plans d'encodage, un zéro. Une fois par paire (l'entrée et l'encodage n'en changent pas).
+//   MODE 1 : la sortie Y d'un bloc (52 canaux en plans, h × w), par pixel quatre phases de 16 valeurs : pour
+//            la phase p du DepthToSpace (CRD, 2), les canaux 4c + p de c = 0 à 12 (flot 0 à 3, masque 4,
+//            attributs 5 à 12), puis trois zéros.
+#extension GL_GOOGLE_include_directive : require
+#include "tensor.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(constant_id = 0) const uint MODE = 0;
+
+layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;  // MODE 0 ; MODE 1 : Y
+layout(std430, binding = 1) readonly buffer Encode { KIRARI_TENSOR v[]; } encode;       // MODE 0
+layout(std430, binding = 2) writeonly buffer Packed { uvec4 v[]; } packed;
+
+layout(push_constant) uniform Push {
+  uint height;
+  uint width;
+} pc;
+
+uint pair(float a, float b) {
+  return packHalf2x16(vec2(a, b));
+}
+
+void main() {
+  const uint x = gl_GlobalInvocationID.x;
+  const uint y = gl_GlobalInvocationID.y;
+  if (x >= pc.width || y >= pc.height) return;
+  const uint plane = pc.height * pc.width;
+  const uint i = y * pc.width + x;
+  if (MODE == 0u) {
+    for (uint n = 0u; n < 2u; ++n) {
+      float v[8];
+      for (uint c = 0u; c < 3u; ++c) v[c] = float(input_planes.v[(3u * n + c) * plane + i]);
+      for (uint c = 0u; c < 4u; ++c) v[3u + c] = float(encode.v[(4u * n + c) * plane + i]);
+      v[7] = 0.0;
+      packed.v[n * plane + i] = uvec4(pair(v[0], v[1]), pair(v[2], v[3]), pair(v[4], v[5]), pair(v[6], v[7]));
+    }
+    return;
+  }
+  for (uint p = 0u; p < 4u; ++p) {
+    float v[16];
+    for (uint c = 0u; c < 13u; ++c) v[c] = float(input_planes.v[(4u * c + p) * plane + i]);
+    for (uint c = 13u; c < 16u; ++c) v[c] = 0.0;
+    for (uint h = 0u; h < 2u; ++h) {
+      const uint b = 8u * h;
+      packed.v[(i * 4u + p) * 2u + h] =
+          uvec4(pair(v[b], v[b + 1u]), pair(v[b + 2u], v[b + 3u]), pair(v[b + 4u], v[b + 5u]),
+                pair(v[b + 6u], v[b + 7u]));
+    }
+  }
+}

@@ -11,7 +11,8 @@ layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(constant_id = 0) const uint MOTION = 0;
 layout(constant_id = 1) const uint CUBIC = 0;
-// 1 : X du dernier bloc rangé par pixel au pas de 32 canaux (Nhwc16) ; 0 : en plans.
+// 1 : X du dernier bloc rangé par pixel au pas de 32 canaux (Nhwc16) ; 0 : en plans ; 2 : le flot accumulé
+// seul, quatre valeurs par pixel (rife_fused_glue_conv, X jamais écrit).
 layout(constant_id = 2) const uint XHWC = 0;
 
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
@@ -85,8 +86,8 @@ void main() {
   uint i = y * pc.width + x;
   float flow[4];
 #ifdef KIRARI_TENSOR_F16
-  if (XHWC == 1u) {
-    uvec2 packed = x_last_packed.v[i * 8u + 6u];
+  if (XHWC != 0u) {
+    uvec2 packed = x_last_packed.v[XHWC == 2u ? i : i * 8u + 6u];
     vec2 a = unpackHalf2x16(packed.x);
     vec2 b = unpackHalf2x16(packed.y);
     flow = float[4](a.x, a.y, b.x, b.y);
@@ -94,7 +95,7 @@ void main() {
 #endif
   {
     [[unroll]] for (uint k = 0u; k < 4u; ++k)
-      flow[k] = float(x_last.v[XHWC == 1u ? i * 32u + 24u + k : (24u + k) * plane + i]);
+      flow[k] = float(x_last.v[XHWC == 2u ? i * 4u + k : XHWC == 1u ? i * 32u + 24u + k : (24u + k) * plane + i]);
   }
   float fl[4];
   [[unroll]] for (uint k = 0u; k < 4u; ++k) {

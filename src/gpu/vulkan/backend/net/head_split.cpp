@@ -1,5 +1,6 @@
 #include "gpu/vulkan/backend/net/head_split.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -83,6 +84,76 @@ std::expected<void, Refusal> split_head(lower::Graph& graph, int channels, bool 
                                    .outputs = {y}});
     graph.inputs.push_back(s);
   }
+  (void)lower::eliminate_dead_code(graph);
+  lower::compact(graph);
+  return lower::validate(graph);
+}
+
+namespace {
+
+struct HeadNodes {
+  std::size_t conv = 0;
+  std::size_t act = 0;
+};
+
+// La Conv que read_head prend : 3 × 3, pas 2, marge 1, sans groupes ni dilatation, poids et biais
+// constants, sur les in canaux de l'entrée x.
+bool head_conv(const lower::Graph& graph, const lower::Node& conv, lower::TensorId x, std::int64_t in) {
+  const auto* attrs = std::get_if<lower::ConvAttrs>(&conv.attrs);
+  if (conv.op != lower::OpKind::Conv || attrs == nullptr || conv.inputs[lower::kConvX] != x) return false;
+  if (attrs->group != 1 || attrs->strides != lower::Pair{2, 2} || attrs->dilations != lower::Pair{1, 1} ||
+      attrs->pads != lower::Quad{1, 1, 1, 1} || attrs->auto_pad != lower::AutoPad::NotSet)
+    return false;
+  const lower::Value* w = lower::constant_operand(graph, conv, lower::kConvW);
+  if (w == nullptr || w->dims != lower::Dims{w->dims.empty() ? 0 : w->dims[0], in, 3, 3} ||
+      w->f.size() != lower::element_count(w->dims))
+    return false;
+  const lower::Value* b =
+      conv.inputs.size() > lower::kConvB ? lower::constant_operand(graph, conv, lower::kConvB) : nullptr;
+  return b != nullptr && b->f.size() == static_cast<std::size_t>(w->dims[0]);
+}
+
+std::expected<HeadNodes, Refusal> find_head(const lower::Graph& graph) {
+  if (graph.inputs.size() != 1)
+    return refuse(RefusalCode::GraphInvalid, "tête de RIFE : une entrée attendue");
+  const lower::TensorId x = graph.inputs[0];
+  const lower::Dims& in = graph.tensors[x].dims;
+  const std::vector<std::vector<std::size_t>> readers = lower::consumers(graph);
+  if (in.size() != 4 || in[1] <= 0 || readers[x].size() != 1)
+    return refuse(RefusalCode::GraphInvalid, "tête de RIFE : entrée NCHW lue par la seule tête attendue");
+  const std::size_t n = readers[x].front();
+  if (!head_conv(graph, graph.nodes[n], x, in[1]))
+    return refuse(RefusalCode::GraphInvalid, "tête de RIFE : Conv 3 × 3 de pas 2 avec biais attendue");
+  const lower::TensorId y = graph.nodes[n].outputs[0];
+  if (readers[y].size() != 1 || graph.nodes[readers[y].front()].op != lower::OpKind::LeakyRelu)
+    return refuse(RefusalCode::GraphInvalid, "tête de RIFE : LeakyRelu après la Conv attendue");
+  return HeadNodes{.conv = n, .act = readers[y].front()};
+}
+
+}  // namespace
+
+std::expected<ConvHead, Refusal> read_head(const lower::Graph& graph) {
+  auto found = find_head(graph);
+  if (!found) return std::unexpected(found.error());
+  const lower::Node& conv = graph.nodes[found->conv];
+  const lower::Value* w = lower::constant_operand(graph, conv, lower::kConvW);
+  const lower::Value* b = lower::constant_operand(graph, conv, lower::kConvB);
+  const auto* leaky = std::get_if<lower::LeakyReluAttrs>(&graph.nodes[found->act].attrs);
+  return ConvHead{.out_channels = static_cast<int>(w->dims[0]),
+                  .in_channels = static_cast<int>(w->dims[1]),
+                  .weights = w->f,
+                  .bias = b->f,
+                  .alpha = leaky != nullptr ? leaky->alpha : lower::LeakyReluAttrs{}.alpha};
+}
+
+std::expected<void, Refusal> drop_head(lower::Graph& graph) {
+  auto found = find_head(graph);
+  if (!found) return std::unexpected(found.error());
+  const lower::TensorId y = graph.nodes[found->act].outputs[0];
+  graph.tensors[y].kind = lower::TensorKind::Input;
+  graph.inputs = {y};
+  for (const std::size_t n : {std::max(found->conv, found->act), std::min(found->conv, found->act)})
+    graph.nodes.erase(graph.nodes.begin() + static_cast<std::ptrdiff_t>(n));
   (void)lower::eliminate_dead_code(graph);
   lower::compact(graph);
   return lower::validate(graph);
