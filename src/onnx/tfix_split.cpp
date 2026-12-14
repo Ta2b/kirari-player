@@ -315,6 +315,11 @@ bool is_tfix_fused_manifest(const std::filesystem::path& path) {
   return path.extension() == kTfixFusedExtension;
 }
 
+std::string tfix_fused_family(const std::filesystem::path& onnx, TfixRole role, bool half) {
+  return std::format("{}-{}-{}{}-", core::to_utf8(onnx.stem()), kTfixFusedDerivation, role_name(role),
+                     half ? "-half" : "");
+}
+
 std::expected<std::filesystem::path, Refusal> derive_tfix_fused(const std::filesystem::path& onnx,
                                                                 const std::filesystem::path& dir,
                                                                 TfixRole role, int height, int width,
@@ -322,8 +327,7 @@ std::expected<std::filesystem::path, Refusal> derive_tfix_fused(const std::files
   auto sha = sha256_file_known(onnx);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::string stem =
-      std::format("{}-{}-{}{}-{}x{}-{}", core::to_utf8(onnx.stem()), kTfixFusedDerivation, role_name(role),
-                  half ? "-half" : "", height, width, sha->substr(0, 16));
+      std::format("{}{}x{}-{}", tfix_fused_family(onnx, role, half), height, width, sha->substr(0, 16));
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}{}", stem, kTfixFusedExtension));
   // Déjà dérivé : le manifeste est écrit en dernier, sa présence dit que les morceaux y sont.

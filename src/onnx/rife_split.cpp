@@ -483,13 +483,17 @@ using core::write_atomic;  // P5.11 : l'écriture atomique du projet, avec fsync
 
 }  // namespace
 
+std::string rife_fused_family(const std::filesystem::path& rife_onnx) {
+  return std::format("{}-{}-", core::to_utf8(rife_onnx.stem()), kRifeFusedDerivation);
+}
+
 std::expected<std::filesystem::path, Refusal> derive_rife_fused(const std::filesystem::path& rife_onnx,
                                                                 const std::filesystem::path& dir, int height,
                                                                 int width, RifeFusedOutput output) {
   auto sha = sha256_file_known(rife_onnx);
   if (!sha) return std::unexpected(std::move(sha.error()));
-  const std::string stem = std::format("{}-{}-{}x{}-{}", core::to_utf8(rife_onnx.stem()),
-                                       kRifeFusedDerivation, height, width, sha->substr(0, 16));
+  const std::string stem =
+      std::format("{}{}x{}-{}", rife_fused_family(rife_onnx), height, width, sha->substr(0, 16));
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}-{}{}", stem, output_name(output), kRifeFusedExtension));
   // Déjà dérivé : le manifeste est écrit en dernier, sa présence dit que les morceaux y sont.

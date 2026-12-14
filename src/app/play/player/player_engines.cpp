@@ -363,6 +363,11 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife
   auto manifest =
       onnx::derive_rife_fused(rife_onnx, models_dir, geometry.padded_height, geometry.padded_width, output);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
+  // Six morceaux par taille, communs aux sorties : seules les dernières tailles servies restent (A09-11). Le
+  // nom du manifeste finit par sa sortie, l'empreinte se donne.
+  if (const auto sha = onnx::sha256_file_known(rife_onnx))
+    purge_sized_derivatives(models_dir, onnx::rife_fused_family(rife_onnx), *manifest, kDerivedSizesKept,
+                            std::string_view(*sha).substr(0, 16));
   return prepare_engine(
       p, init, backend, *manifest,
       gpu::Shape{.dims = {1, kernels::kRifeInputChannels, geometry.padded_height, geometry.padded_width}},
@@ -400,6 +405,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   auto manifest =
       onnx::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height, g.padded_width);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
+  // Comme sous Vulkan : seules les dernières tailles servies restent (A09-11).
+  purge_sized_derivatives(paths::derived_models(p.paths), onnx::drba_fused_family(found->path), *manifest);
   auto engine = prepare_engine(p, init, backend, *manifest, shape,
                                EngineLabel{.name = "DistilDRBA CUDA",
                                            .model = core::to_utf8(found->path.stem()),
@@ -465,9 +472,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
       } else {
         fused->used = true;
         // Cinq fichiers par taille : seules les dernières tailles servies restent (A09-11).
-        purge_sized_derivatives(
-            paths::derived_models(p.paths),
-            std::format("{}-{}-", core::to_utf8(found->path.stem()), onnx::kDrbaFusedDerivation), *manifest);
+        purge_sized_derivatives(paths::derived_models(p.paths), onnx::drba_fused_family(found->path),
+                                *manifest);
         return engine;
       }
     }
