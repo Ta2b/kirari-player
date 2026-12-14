@@ -77,6 +77,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
       request->head_channels = kernels::kDrbaFusedFixedChannels;
       request->head_fixed = fixed;
     }
+    // Le dernier bloc ne calcule que le flot et le masque, que la fin lit (D8) : 20 canaux sur 52.
+    if (i == kernels::kDrbaFusedBlocks && !fixed) request->output_channels = kernels::kDrbaFusedReadChannels;
     auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
     key.artifacts.push_back(core::to_utf8(built->path));

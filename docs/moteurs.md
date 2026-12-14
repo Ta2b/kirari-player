@@ -155,6 +155,11 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   allège ses quatre Conv de phase et leur regroupement en pleine résolution. Octets de sortie identiques.
   RTX 4070 Ti, banc caché, instant seul, 3 paires ABBA : avec matrices 5,29 → 5,01 ms ; sans matrices
   8,59 → 8,16 ms.
+  DistilDRBA fusionné de même (14 décembre 2026) : son bloc 2 ne garde que les 20 canaux que lit sa fin
+  (`kDrbaFusedReadChannels`, recette D8 du CUDA, `nets/drba/tail.cuh`). Sous lavapipe, mêmes PSNR qu'avant à
+  10⁻⁴ dB près, contre le DistilDRBA entier et contre l'interpréteur (`[.drba_fused]`). Gain déduit, non
+  mesuré : la dernière couche du bloc 2 coûtait 0,58 à 0,73 ms sur la RX 6500 ; elle calcule 20 sorties au
+  lieu de 52 (un peu plus avec matrices, sorties arrondies au multiple de 16).
 - **RIFE fusionné : colle rangée par pixel, colle et tête du dernier bloc fondues** (14 décembre 2026) : la
   colle lisait ~157 valeurs de 2 octets éparses sur des plans pour chaque point de X (le CUDA les relève en
   mémoire partagée) ; les sources du warp (image et encodage, 7 canaux) sont rangées par pixel une fois par

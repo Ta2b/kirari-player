@@ -36,6 +36,7 @@ kirari_add_unit_tests(vk_backend
     net_gate_test.cpp
     net_gmfss_test.cpp
     net_hoist_test.cpp
+    net_output_trim_test.cpp
     net_measure_test.cpp
     net_ops_test.cpp
     net_passes_test.cpp
