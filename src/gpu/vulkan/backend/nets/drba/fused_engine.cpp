@@ -198,9 +198,11 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create
       return std::unexpected(ok.error());
     // La suite des blocs 1 et 2 lit ses 61 canaux au pas de 64, bourrage compris (net/head_split.h, padded).
     const auto rest = k > 0 ? static_cast<std::int64_t>(kXTimePitch) : x.channels - kDrbaFusedFixedChannels;
+    // Le dernier bloc n'écrit que les canaux que la fin lit (kDrbaFusedReadChannels), au début de Y_2.
+    const int out = k == kDrbaFusedBlocks - 1 ? kernels::kDrbaFusedReadChannels : y.channels;
     if (auto ok = expect(*pieces[i + 1], std::format("bloc {}", k),
                          std::array{lower::Dims{1, rest, x.height, x.width}, heads[i]},
-                         {1, y.channels, y.height, y.width});
+                         {1, out, y.height, y.width});
         !ok)
       return std::unexpected(ok.error());
   }

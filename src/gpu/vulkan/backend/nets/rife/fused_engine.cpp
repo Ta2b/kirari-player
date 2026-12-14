@@ -172,8 +172,8 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
       if (auto ok = engine->take_head(k, heads[head++]); !ok) return std::unexpected(ok.error());
       in = {1, engine->head_channels_[i], x.height / 2, x.width / 2};
     }
-    if (auto ok = expect(*pieces[i + 1], std::format("bloc {}", k), in, {1, y.channels, y.height, y.width});
-        !ok) {
+    const int out = k == key.plan.blocks - 1 ? kRifeLastYChannels : y.channels;
+    if (auto ok = expect(*pieces[i + 1], std::format("bloc {}", k), in, {1, out, y.height, y.width}); !ok) {
       return std::unexpected(ok.error());
     }
   }
@@ -616,7 +616,8 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::
   for (int k = 0; k < plan_.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     if (auto ok = queue.submit(*(*glue)->steps[i]); !ok) return ok;  // entrée du bloc k
-    const kernels::FusedDims y = kernels::rife_fused_y(plan_, k, height_, width_);
+    kernels::FusedDims y = kernels::rife_fused_y(plan_, k, height_, width_);
+    if (k == plan_.blocks - 1) y.channels = kRifeLastYChannels;
     if (auto ok = run_net(*pieces_[i + 1], scratch(layout_.x[i], x_elements(k)),
                           scratch(layout_.y[i], y.elements()));
         !ok) {

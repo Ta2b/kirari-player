@@ -43,6 +43,8 @@ struct BuildRequest {
   // La première Conv et sa LeakyRelu retirées (net/head_split.h, drop_head) : la colle du RIFE fusionné les
   // calcule elle-même ; l'entrée est leur sortie, Nhwc16 quelle que soit sa largeur avec nhwc_input.
   bool head_dropped = false;
+  // > 0 : la sortie réduite à ses premiers canaux (net/head_split.h, keep_output_channels).
+  int output_channels = 0;
 };
 
 using BuildReport = std::function<void(float fraction, const std::string& stage)>;

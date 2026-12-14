@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -144,6 +145,57 @@ std::expected<ConvHead, Refusal> read_head(const lower::Graph& graph) {
                   .weights = w->f,
                   .bias = b->f,
                   .alpha = leaky != nullptr ? leaky->alpha : lower::LeakyReluAttrs{}.alpha};
+}
+
+std::expected<void, Refusal> keep_output_channels(lower::Graph& graph, int channels) {
+  if (graph.outputs.size() != 1)
+    return refuse(RefusalCode::GraphInvalid, "sortie coupée : une sortie attendue");
+  const lower::TensorId y = graph.outputs[0];
+  const auto writer =
+      std::ranges::find_if(graph.nodes, [y](const lower::Node& n) { return n.outputs[0] == y; });
+  if (writer == graph.nodes.end() || writer->op != lower::OpKind::ConvTranspose)
+    return refuse(RefusalCode::GraphInvalid, "sortie coupée : ConvTranspose attendue");
+  const auto* attrs = std::get_if<lower::ConvTransposeAttrs>(&writer->attrs);
+  const lower::Value* w = lower::constant_operand(graph, *writer, lower::kConvW);
+  const lower::Value* b = writer->inputs.size() > lower::kConvB
+                              ? lower::constant_operand(graph, *writer, lower::kConvB)
+                              : nullptr;
+  if (attrs == nullptr || attrs->group != 1 || !attrs->output_shape.empty() || w == nullptr ||
+      w->dims.size() != 4 || w->f.size() != lower::element_count(w->dims) ||
+      (b != nullptr && b->f.size() != static_cast<std::size_t>(w->dims[1])))
+    return refuse(RefusalCode::GraphInvalid,
+                  "sortie coupée : ConvTranspose sans groupes aux poids constants attendue");
+  const std::int64_t total = w->dims[1];
+  if (channels <= 0 || channels >= total)
+    return refuse(RefusalCode::ShapeInvalid,
+                  std::format("sortie coupée : {} canaux sur {}", channels, total));
+  // Poids [entrée][sortie][kh][kw] : les channels premières sorties de chaque entrée.
+  const auto taps = static_cast<std::size_t>(w->dims[2] * w->dims[3]);
+  lower::Tensor weights = graph.tensors[writer->inputs[lower::kConvW]];
+  weights.name += "/coupe";
+  weights.dims[1] = channels;
+  weights.value.dims[1] = channels;
+  weights.value.f.clear();
+  for (std::int64_t i = 0; i < w->dims[0]; ++i) {
+    const auto row = w->f.begin() + static_cast<std::ptrdiff_t>(i * total * static_cast<std::int64_t>(taps));
+    weights.value.f.insert(weights.value.f.end(), row,
+                           row + static_cast<std::ptrdiff_t>(channels * static_cast<std::int64_t>(taps)));
+  }
+  std::optional<lower::Tensor> bias;
+  if (b != nullptr) {
+    bias = graph.tensors[writer->inputs[lower::kConvB]];
+    bias->name += "/coupe";
+    bias->dims = {channels};
+    bias->value.dims = {channels};
+    bias->value.f.resize(static_cast<std::size_t>(channels));
+  }
+  const auto n = static_cast<std::size_t>(writer - graph.nodes.begin());
+  graph.nodes[n].inputs[lower::kConvW] = lower::add_tensor(graph, std::move(weights));
+  if (bias) graph.nodes[n].inputs[lower::kConvB] = lower::add_tensor(graph, std::move(*bias));
+  graph.tensors[y].dims[1] = channels;
+  (void)lower::eliminate_dead_code(graph);
+  lower::compact(graph);
+  return lower::validate(graph);
 }
 
 std::expected<void, Refusal> drop_head(lower::Graph& graph) {
