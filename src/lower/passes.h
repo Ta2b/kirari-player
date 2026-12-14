@@ -100,6 +100,13 @@ int promote_grid_chains(Graph& graph);
 int transposes_as_convs(Graph& graph, std::int64_t max_channels, bool phases = false,
                         std::int64_t phases_min_pixels = 0);
 
+// DepthToSpace suivi du SpaceToDepth de même bloc et même ordre qui le lit seul : les deux s'annulent, le
+// producteur de l'entrée du DepthToSpace écrit la sortie du SpaceToDepth (sa forme). Une ConvTranspose dont
+// on veut les phases rangées sur les canaux (net/head_split.h, phase_major_output) : réécrite en Conv puis
+// DepthToSpace (transposes_as_convs), elle écrit ses phases sans réarrangement. Renvoie le nombre de paires
+// retirées.
+int cancel_space_pairs(Graph& graph);
+
 // Gather d'indices connus sur une activation : des Slice, réunis par Concat (indices non consécutifs) ou
 // suivis d'un Reshape (indice scalaire). Renvoie le nombre de Gather réécrits (pass_rank.cpp).
 int gathers_as_slices(Graph& graph);
@@ -121,6 +128,11 @@ int inputs_as_nhwc(Graph& graph, std::int64_t min_channels = 0);
 // Les mêmes entrées (quelle que soit leur taille en octets) déclarées en Nhwc16, sans copie : l'appelant les
 // écrit ainsi. Après assign_layout ; le nombre d'entrées déclarées.
 int inputs_as_nhwc_external(Graph& graph, std::int64_t min_channels = 0);
+// Sortie du graphe de rang 4, flottante, d'au moins min_channels canaux, écrite par une Conv ou par un Concat
+// dont les entrées sont en Nhwc16 : déclarée en Nhwc16, que l'appelant lit ainsi. Les entrées du Concat s'y
+// écrivent en place, tranches de canaux (net/alias.cpp). Après assign_layout ; le nombre de sorties
+// déclarées.
+int outputs_as_nhwc_external(Graph& graph, std::int64_t min_channels = 0);
 
 struct PassStats {
   int folded = 0;
@@ -141,6 +153,7 @@ struct PassStats {
   int gathers = 0;
   int ranks = 0;
   int tiles = 0;
+  int space_pairs = 0;
 };
 
 struct OptimizeOptions {
@@ -150,6 +163,7 @@ struct OptimizeOptions {
   bool input_nhwc = false;                       // inputs_as_nhwc, juste avant assign_layout
   std::int64_t input_nhwc_min_channels = 0;      // pour une entrée d'au moins tant de canaux (les deux)
   bool input_nhwc_external = false;              // inputs_as_nhwc_external à la place, après assign_layout
+  bool output_nhwc_external = false;             // outputs_as_nhwc_external, après assign_layout
 };
 
 // Toutes les passes, dans l'ordre. Exige des formes connues (infer_shapes).

@@ -121,9 +121,11 @@ constexpr int rife_fused_nhwc16_pitch(int channels) {
 }
 
 // hwc8 : X_k et Y_k rangés par pixel au pas rife_fused_hwc8_pitch (les blocs natifs, nets/rife/net.h),
-// sinon en plans. x_nhwc16 : la place de X_k comptée au pas rife_fused_nhwc16_pitch.
+// sinon en plans. x_nhwc16 : la place de X_k comptée au pas rife_fused_nhwc16_pitch. y_pitch > 0 : celle de
+// Y_k, hors du dernier bloc, comptée à tant de valeurs par pixel de Y (Vulkan, rangé par phase).
 constexpr RifeFusedLayout rife_fused_layout(const RifeFusedPlan& plan, int height, int width,
-                                            bool hwc8 = false, bool x_nhwc16 = false) {
+                                            bool hwc8 = false, bool x_nhwc16 = false,
+                                            std::int64_t y_pitch = 0) {
   RifeFusedLayout layout;
   std::size_t at = 0;
   const auto take = [&at](std::int64_t elements) {
@@ -141,6 +143,7 @@ constexpr RifeFusedLayout rife_fused_layout(const RifeFusedPlan& plan, int heigh
       y.channels = rife_fused_hwc8_pitch(y.channels);
     }
     if (x_nhwc16) x.channels = rife_fused_nhwc16_pitch(x.channels);
+    if (y_pitch > 0 && k + 1 < plan.blocks) y.channels = static_cast<int>(y_pitch);
     layout.x[i] = take(x.elements());
     layout.y[i] = take(y.elements());
   }

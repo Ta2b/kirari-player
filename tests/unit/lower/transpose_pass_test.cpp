@@ -1,5 +1,6 @@
-// Réécritures de Transpose : ConvTranspose en Conv puis DepthToSpace (transposes_as_convs),
-// Transpose de grille replié dans GridSample ; mêmes sorties de l'interpréteur.
+// Réécritures de Transpose : ConvTranspose en Conv puis DepthToSpace (transposes_as_convs), annulé par un
+// SpaceToDepth qui le suit (cancel_space_pairs), Transpose de grille replié dans GridSample ; mêmes sorties
+// de l'interpréteur.
 #include <cstdint>
 #include <string>
 #include <variant>
@@ -142,6 +143,46 @@ TEST_CASE("ConvTranspose 4 × 4 de pas 2, 4 canaux : la Conv unique malgré les 
     REQUIRE(count_ops(after, OpKind::Conv) == 1);
     CHECK(std::get<ConvAttrs>(after.nodes[0].attrs).kernel == Pair{3, 3});
   }
+}
+
+// La sortie d'un bloc de RIFE fusionné sous Vulkan (net/head_split.h, output_by_phase) : la ConvTranspose
+// suivie d'un SpaceToDepth de bloc 2 écrit ses phases telles quelles, le DepthToSpace de sa réécriture et le
+// SpaceToDepth s'annulent (cancel_space_pairs) ; la sortie, déclarée en Nhwc16, reçoit les phases en place.
+TEST_CASE("ConvTranspose puis SpaceToDepth : les phases écrites telles quelles", "[lower][passes]") {
+  ModelBuilder m(17);
+  m.input("x", {1, 8, 5, 6})
+      .weight("w", {8, 32, 4, 4}, sequence(std::size_t{8 * 32 * 16}, -0.5F, 0.5F, 41))
+      .weight("b", {32}, sequence(32, -0.2F, 0.2F, 42));
+  m.node("ConvTranspose", {"x", "w", "b"}, {"t"},
+         {attr_ints("strides", {2, 2}), attr_ints("pads", {1, 1, 1, 1})});
+  m.node("SpaceToDepth", {"t"}, {"y"}, {attr_int("blocksize", 2)});
+  m.output("y");
+  const Graph before = build(m);
+  const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({1, 8, 5, 6}, 43)}};
+  const std::vector<NamedValue> expected = execute(before, inputs);
+  for (const bool phases : {false, true}) {
+    INFO((phases ? "une Conv par phase" : "Conv unique"));
+    Graph after = before;
+    const auto stats = optimize(
+        after, {.transpose_conv_channels = 256, .transpose_phases = phases, .output_nhwc_external = true});
+    REQUIRE(stats.has_value());
+    CHECK(stats->space_pairs == 1);
+    CHECK(count_ops(after, OpKind::DepthToSpace) == 0);
+    CHECK(count_ops(after, OpKind::SpaceToDepth) == 0);
+    CHECK(count_ops(after, OpKind::Conv) == (phases ? 4 : 1));
+    CHECK(count_ops(after, OpKind::Concat) == (phases ? 1 : 0));
+    const Tensor& y = after.tensors[after.outputs.front()];
+    CHECK(y.name == "y");
+    CHECK(y.dims == Dims{1, 128, 5, 6});
+    CHECK(y.layout == Layout::Nhwc16);
+    const std::vector<NamedValue> got = execute(after, inputs);
+    REQUIRE(got.size() == 1);
+    CHECK(max_abs_diff(got[0].value.f, expected[0].value.f) < 1e-5F);
+  }
+  // Sans la déclaration, la sortie reste en plans.
+  Graph plain = before;
+  REQUIRE(optimize(plain, {.transpose_conv_channels = 256, .transpose_phases = true}).has_value());
+  CHECK(plain.tensors[plain.outputs.front()].layout == Layout::Nchw);
 }
 
 TEST_CASE("ConvTranspose gardée : trop de canaux, ou passe éteinte", "[lower][passes]") {

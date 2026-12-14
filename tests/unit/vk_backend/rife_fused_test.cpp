@@ -34,6 +34,27 @@ std::vector<double> rounded(const std::vector<double>& values) {
   return out;
 }
 
+// Y (52 plans de h × w) rangé par phase comme l'écrit son morceau (kRifeYHalves, output_by_phase) : au pixel
+// (y >> 1, x >> 1) de F, phase spatiale 2 (y & 1) + (x & 1), puis pour chaque phase p du DepthToSpace les
+// canaux 4 c + p, complétés à 16 de zéros.
+std::vector<double> by_phase(const std::vector<double>& planes, int h, int w) {
+  std::vector<double> out(static_cast<std::size_t>(std::int64_t{h} * w * kRifeYHalves), 0.0);
+  const auto plane = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      const auto f = static_cast<std::size_t>((y >> 1) * (w >> 1) + (x >> 1));
+      const auto spatial = static_cast<std::size_t>((2 * (y & 1)) + (x & 1));
+      const auto pixel =
+          static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x);
+      for (std::size_t p = 0; p < 4; ++p) {
+        for (std::size_t c = 0; c < 13; ++c)
+          out[(((f * 4 + spatial) * 4 + p) * kRifeYPhaseGroup) + c] = planes[(4 * c + p) * plane + pixel];
+      }
+    }
+  }
+  return out;
+}
+
 Buffer half_buffer(NetRig& rig, std::size_t count) {
   return require_value(Buffer::create(*rig.context, *rig.memory, (count * 2 + 3) / 4 * 4, MemoryUse::Device));
 }
@@ -225,14 +246,14 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
 }
 
 void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int w, std::uint32_t seed) {
+  REQUIRE(kernels::rife_fused_size_valid(plan, h, w));
   const kernels::ref::RifeFusedState state = random_state(plan, h, w, seed);
   const Buffer input = upload_half(rig, state.input);
   const Buffer encode = upload_half(rig, state.encode);
   std::vector<Buffer> y;
-  std::vector<Buffer> y_packed;
   std::vector<Buffer> x;
   std::vector<BufferView> y_views;
-  // La colle lit les sources du warp et les Y rangés par pixel (rife_fused_pack.comp).
+  // La colle lit les sources du warp rangées par pixel (rife_fused_pack.comp) et les Y rangés par phase.
   const Buffer sources = half_buffer(rig, std::size_t{16} * static_cast<std::size_t>(h * w));
   run(rig, [&](Recorder& r) {
     return record_rife_fused_pack_sources(*rig.pipelines, r, h, w, input.view(), encode.view(),
@@ -241,14 +262,10 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   for (int k = 0; k < plan.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     const kernels::FusedDims dims = kernels::rife_fused_y(plan, k, h, w);
-    y.push_back(upload_half(rig, state.y[i]));
-    y_packed.push_back(
-        half_buffer(rig, static_cast<std::size_t>(dims.height * dims.width * kRifePackedYHalves)));
-    run(rig, [&](Recorder& r) {
-      return record_rife_fused_pack_y(*rig.pipelines, r, dims.height, dims.width, y.back().view(),
-                                      y_packed.back().view());
-    });
-    y_views.push_back(y_packed.back().view());
+    // Y_{N-1}, que seule lit la fin, reste en plans.
+    y.push_back(
+        upload_half(rig, k + 1 < plan.blocks ? by_phase(state.y[i], dims.height, dims.width) : state.y[i]));
+    y_views.push_back(y.back().view());
     x.push_back(half_buffer(rig, static_cast<std::size_t>(kernels::rife_fused_x(plan, k, h, w).elements())));
   }
   INFO("plan " << plan.reduce[0] << "…" << plan.blocks << " blocs, " << w << "x" << h);
@@ -408,8 +425,10 @@ TEST_CASE("RIFE fusionné : les noyaux de colle Vulkan suivent la référence CP
   SECTION("4.22 lite, 96x160") {
     compare_kernels(rig, v422, 96, 160, 2);
   }
+  // Y, deux fois F, rangé par pixel de F (kRifeYHalves) : une taille que le moteur prend
+  // (rife_fused_size_valid), aux lignes et colonnes impaires de F au bloc 0.
   SECTION("4.25, taille non carrée et lignes impaires de blocs") {
-    compare_kernels(rig, v425, 144, 208, 3);
+    compare_kernels(rig, v425, 160, 224, 3);
   }
   SECTION("4.22 lite, 64x128") {
     compare_kernels(rig, v422, 64, 128, 4);

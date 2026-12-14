@@ -183,7 +183,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
     }
     // Le dernier bloc s'arrête à F, l'entrée de sa ConvTranspose finale (à moitié de Y), quand la fin la
     // calcule ; sinon à Y, réduit aux canaux que la fin lit.
-    lower::Dims out{1, y.channels, y.height, y.width};
+    lower::Dims out{1, 4 * kRifeYHalves, y.height / 2, y.width / 2};
     if (k == key.plan.blocks - 1)
       out = tail ? lower::Dims{1, tail->in_channels, y.height / 2, y.width / 2}
                  : lower::Dims{1, kRifeLastYChannels, y.height, y.width};
@@ -197,7 +197,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
   engine->width_ = w;
   engine->motion_ = key.motion;
   engine->warp_ = key.warp;
-  engine->layout_ = kernels::rife_fused_layout(key.plan, h, w, false, true);
+  engine->layout_ = kernels::rife_fused_layout(key.plan, h, w, false, true, kRifeYHalves);
   for (int k = 0; k < key.plan.blocks; ++k) {
     const lower::Graph& g = engine->pieces_[static_cast<std::size_t>(k) + 1]->net().graph();
     engine->x_hwc_[static_cast<std::size_t>(k)] = g.tensors[g.inputs[0]].layout == lower::Layout::Nhwc16;
@@ -224,12 +224,7 @@ Done RifeFusedEngine::allocate_packed() {
       flow_offset() + std::size_t{kFusedFlowChannels} * static_cast<std::size_t>(h * w) * kHalf >
           layout_.y[static_cast<std::size_t>(last)])
     return refuse(RefusalCode::ShapeInvalid, "RIFE fusionné : flot du dernier bloc hors de sa zone");
-  std::size_t packed = kernels::fused_align(std::size_t{2} * static_cast<std::size_t>(h * w) * 16U);
-  for (int k = 0; k + 1 < plan_.blocks; ++k) {
-    const kernels::FusedDims y = kernels::rife_fused_y(plan_, k, h, w);
-    packed_y_[static_cast<std::size_t>(k)] = packed;
-    packed += kernels::fused_align(static_cast<std::size_t>(y.height * y.width * kRifePackedYHalves) * kHalf);
-  }
+  const std::size_t packed = std::size_t{2} * static_cast<std::size_t>(h * w) * 16U;
   auto packed_buffer = Buffer::create(context_, memory_, packed, MemoryUse::Device);
   if (!packed_buffer) return std::unexpected(std::move(packed_buffer.error()));
   packed_.emplace(std::move(*packed_buffer));
@@ -312,12 +307,9 @@ BufferView RifeFusedEngine::sources_view() const {
           .size = VkDeviceSize{2} * static_cast<VkDeviceSize>(height_ * width_) * 16U};
 }
 
-BufferView RifeFusedEngine::packed_y_view(int k) const {
-  if (!packed_) return {};
+BufferView RifeFusedEngine::y_view(int k) const {
   const kernels::FusedDims y = kernels::rife_fused_y(plan_, k, height_, width_);
-  return {.buffer = packed_->handle(),
-          .offset = packed_y_[static_cast<std::size_t>(k)],
-          .size = static_cast<VkDeviceSize>(y.height * y.width * kRifePackedYHalves) * kHalf};
+  return scratch(layout_.y[static_cast<std::size_t>(k)], std::int64_t{y.height} * y.width * kRifeYHalves);
 }
 
 BufferView RifeFusedEngine::scratch(std::size_t offset, std::int64_t elements) const {
@@ -366,20 +358,9 @@ Done record_rife_fused_pack_sources(PipelineCache& pipelines, Recorder& recorder
                                     const BufferView& sources) {
   const std::array push{u32(height), u32(width)};
   const std::array buffers{input, encode, sources};
-  const std::array constants{0U};
-  return detail::run(pipelines, recorder, "rife_fused_pack", Precision::F16, constants, buffers, {},
+  return detail::run(pipelines, recorder, "rife_fused_pack", Precision::F16, {}, buffers, {},
                      detail::bytes_of(push),
                      {detail::groups_for(u32(width)), detail::groups_for(u32(height)), 1});
-}
-
-Done record_rife_fused_pack_y(PipelineCache& pipelines, Recorder& recorder, int y_height, int y_width,
-                              const BufferView& y, const BufferView& y_packed) {
-  const std::array push{u32(y_height), u32(y_width)};
-  const std::array buffers{y, y, y_packed};  // le second, celui des encodages, n'est pas lu
-  const std::array constants{1U};
-  return detail::run(pipelines, recorder, "rife_fused_pack", Precision::F16, constants, buffers, {},
-                     detail::bytes_of(push),
-                     {detail::groups_for(u32(y_width)), detail::groups_for(u32(y_height)), 1});
 }
 
 std::expected<std::vector<float>, Refusal> rife_glue_conv_params(const net::ConvHead& head) {
@@ -690,17 +671,9 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_glue(
                                                                                 int k) {
   auto recorder = Recorder::begin(context_, memory_);
   if (!recorder) return std::unexpected(std::move(recorder.error()));
-  // Y_{k-1}, que le bloc k-1 vient d'écrire, rangé par pixel ; les précédents l'ont été avant leur colle.
-  const kernels::FusedDims previous = kernels::rife_fused_y(plan_, k - 1, height_, width_);
-  if (auto ok = record_rife_fused_pack_y(
-          pipelines_, *recorder, previous.height, previous.width,
-          scratch(layout_.y[static_cast<std::size_t>(k) - 1], previous.elements()), packed_y_view(k - 1));
-      !ok) {
-    return std::unexpected(ok.error());
-  }
   std::vector<BufferView> y;
   y.reserve(static_cast<std::size_t>(k));
-  for (int s = 0; s < k; ++s) y.push_back(packed_y_view(s));
+  for (int s = 0; s < k; ++s) y.push_back(y_view(s));
   const auto i = static_cast<std::size_t>(k);
   if (head_params_[i]) {
     const BufferView flow = k == plan_.blocks - 1
@@ -856,13 +829,8 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::
   for (int k = 0; k < plan_.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     if (auto ok = queue.submit(*(*glue)->steps[i]); !ok) return ok;  // entrée du bloc k
-    const std::int64_t y = k == plan_.blocks - 1
-                               ? last_net_elements()
-                               : kernels::rife_fused_y(plan_, k, height_, width_).elements();
-    if (auto ok = run_net(*pieces_[i + 1], scratch(layout_.x[i], x_elements(k)), scratch(layout_.y[i], y));
-        !ok) {
-      return ok;
-    }
+    const BufferView y = k == plan_.blocks - 1 ? scratch(layout_.y[i], last_net_elements()) : y_view(k);
+    if (auto ok = run_net(*pieces_[i + 1], scratch(layout_.x[i], x_elements(k)), y); !ok) return ok;
   }
   auto done = queue.submit(*(*glue)->steps.back());
   if (done) encoded_from_ = *input;

@@ -55,15 +55,17 @@ std::string rife_fused_artifact_key(const RifeFusedKey& key);
 // Rien si la clé est celle d'un autre moteur ou illisible.
 std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text);
 
-// Ce que la colle des blocs 1 à N-1 lit, rangé par pixel (rife_fused_pack.comp) : sources, les 3 plans de
-// chaque image de l'entrée et ses 4 plans d'encodage (2 × h × w mots de 16 octets) ; y_packed, une sortie Y
-// (52 plans de yh × yw) en 4 phases de 16 valeurs par pixel (yh × yw × 128 octets).
+// Les sources du warp que lit la colle des blocs 1 à N-1, rangées par pixel (rife_fused_pack.comp) : les 3
+// plans de chaque image de l'entrée et ses 4 plans d'encodage (2 × h × w mots de 16 octets).
 Done record_rife_fused_pack_sources(PipelineCache& pipelines, Recorder& recorder, int height, int width,
                                     const BufferView& input, const BufferView& encode,
                                     const BufferView& sources);
-Done record_rife_fused_pack_y(PipelineCache& pipelines, Recorder& recorder, int y_height, int y_width,
-                              const BufferView& y, const BufferView& y_packed);
-constexpr std::int64_t kRifePackedYHalves = 64;  // valeurs FP16 par pixel d'une sortie Y rangée
+// Les sorties Y_0 à Y_{N-2}, que lisent les colles, écrites par leur morceau rangées par phase
+// (net/head_split.h, output_by_phase, groupes de kRifeYPhaseGroup) : pour le pixel (y, x) de Y, au pixel
+// (y >> 1, x >> 1) de F, la phase spatiale 2 (y & 1) + (x & 1), puis pour chaque phase p du DepthToSpace
+// (CRD, 2) que lit la colle ses 13 canaux 4 c + p, complétés à 16. 64 valeurs FP16 par pixel de Y.
+constexpr int kRifeYPhaseGroup = 16;
+constexpr std::int64_t kRifeYHalves = std::int64_t{4} * kRifeYPhaseGroup;
 
 // Les trois noyaux de colle, enregistrés tels quels (le moteur ; les tests contre kernels/ref/rife_fused.h).
 // Tenseurs FP16 aux formes du découpage : entrée 11 plans, encodage 8 plans, X_k, Y_k (y : Y_0 à Y_{k-1}).
@@ -72,11 +74,11 @@ constexpr std::int64_t kRifePackedYHalves = 64;  // valeurs FP16 par pixel d'une
 Done record_rife_fused_entry(PipelineCache& pipelines, Recorder& recorder, const kernels::RifeFusedPlan& plan,
                              int height, int width, const BufferView& input, const BufferView& encode,
                              const BufferView& x0, bool hwc = false);
-// La colle lit l'instant dans input, et les sources du warp et les Y_0 à Y_{k-1} rangés
-// (record_rife_fused_pack_*).
+// La colle lit l'instant dans input, les sources du warp rangées (record_rife_fused_pack_sources) et les Y_0
+// à Y_{k-1} rangés par phase (kRifeYHalves).
 Done record_rife_fused_glue(PipelineCache& pipelines, Recorder& recorder, const kernels::RifeFusedPlan& plan,
                             int height, int width, int k, const BufferView& input, const BufferView& sources,
-                            const BufferView& xk, std::span<const BufferView> y_packed, bool hwc = false);
+                            const BufferView& xk, std::span<const BufferView> y, bool hwc = false);
 // warp : celui de l'image (ignoré si motion). flow_only : x_last ne tient que le flot accumulé, quatre
 // valeurs par pixel (record_rife_fused_glue_conv).
 Done record_rife_fused_finish(PipelineCache& pipelines, Recorder& recorder,
@@ -88,8 +90,8 @@ Done record_rife_fused_finish(PipelineCache& pipelines, Recorder& recorder,
 
 // Le bloc dont la colle calcule aussi la première Conv (rife_fused_glue_conv.comp), sans écrire X_k : le
 // dernier, en pleine résolution (134 Mo de X en 1920 × 1088). Son morceau est construit sans sa tête
-// (net/build.h, head_dropped). L'avant-dernier, à moitié (33 Mo), y perdait : RTX 4070 Ti, colle et Conv
-// 0,48 ms séparées, 0,78 ms fondues.
+// (net/build.h, head_dropped). L'avant-dernier, à moitié (33 Mo), y perd, même la tête par matrices
+// (docs/decisions.md) : RTX 4070 Ti, en FMA, colle et Conv 0,48 ms séparées, 0,78 ms fondues.
 constexpr bool rife_glue_conv_block(const kernels::RifeFusedPlan& plan, int k) {
   return k >= 1 && k == plan.blocks - 1 && plan.reduce[static_cast<std::size_t>(k)] == 1;
 }
@@ -142,14 +144,14 @@ Done record_rife_fused_finish_conv(PipelineCache& pipelines, Recorder& recorder,
 Done record_rife_fused_glue_conv(PipelineCache& pipelines, Recorder& recorder,
                                  const kernels::RifeFusedPlan& plan, int height, int width, int k,
                                  const BufferView& input, const BufferView& sources,
-                                 std::span<const BufferView> y_packed, const BufferView& params,
-                                 int out_channels, const BufferView& head, const BufferView& flow);
+                                 std::span<const BufferView> y, const BufferView& params, int out_channels,
+                                 const BufferView& head, const BufferView& flow);
 // La même par matrices coopératives (rife_fused_glue_conv_matrix.comp), sous-groupes de subgroup_size
 // (rife_fused_finish_matrix_subgroup) : weights et bias, rife_glue_conv_matrix.
 Done record_rife_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& recorder,
                                         const kernels::RifeFusedPlan& plan, int height, int width, int k,
                                         const BufferView& input, const BufferView& sources,
-                                        std::span<const BufferView> y_packed, const BufferView& weights,
+                                        std::span<const BufferView> y, const BufferView& weights,
                                         const BufferView& bias, int out_channels, const BufferView& head,
                                         const BufferView& flow, std::uint32_t subgroup_size);
 
@@ -268,15 +270,14 @@ class RifeFusedEngine final : public Engine {
                           std::span<const BufferView> outputs, bool flow_only);
   Done record_head(Recorder& recorder, const BufferView& input, int k, std::span<const BufferView> y,
                    const BufferView& flow);
-  // Les sources du warp et les Y rangés (packed_), après les têtes ; refus si le flot du dernier bloc ne
-  // tient pas dans la zone de son X.
+  // Les sources du warp rangées (packed_), après les têtes ; refus si le flot du dernier bloc ne tient pas
+  // dans la zone de son X.
   Done allocate_packed();
   std::optional<Buffer> scratch_;
-  // Les sources du warp rangées, puis Y_0 à Y_{N-2} rangés (Y_{N-1} ne sert qu'à la fin, lu en plans).
   std::optional<Buffer> packed_;
-  std::array<std::size_t, kernels::kFusedMaxBlocks> packed_y_{};
   BufferView sources_view() const;
-  BufferView packed_y_view(int k) const;
+  // Y_k (k < N-1), rangé par phase par son morceau (kRifeYHalves) ; Y_{N-1} ne sert qu'à la fin, lu en plans.
+  BufferView y_view(int k) const;
   std::vector<std::string> inputs_{"input"};
   std::vector<std::string> outputs_;
   static constexpr std::size_t kMaxGlues = 16;

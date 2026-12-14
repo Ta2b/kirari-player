@@ -62,4 +62,13 @@ std::expected<ConvTail, Refusal> read_tail(const lower::Graph& graph, int channe
 // read_tail.
 std::expected<void, Refusal> drop_tail(lower::Graph& graph);
 
+// La sortie d'un bloc de RIFE fusionné rangée comme la colle la lit, sans réarrangement à part : la
+// ConvTranspose de read_tail, de 4 m canaux (m ≤ group), écrit le canal 4 c + p (phase p du DepthToSpace CRD
+// que lit la colle) au canal p · group + c, de poids et biais nuls au-delà de m, puis un SpaceToDepth de bloc
+// 2 range ses quatre phases spatiales sur les canaux : sortie [1, 16 group, H / 2, W / 2], canal
+// (2 (y & 1) + (x & 1)) · 4 group + p · group + c. Réécrite en Conv par phase (transposes_as_convs), elle
+// écrit cette sortie directement (cancel_space_pairs). Refus : ceux de read_tail, ShapeInvalid (4 m > 4
+// group).
+std::expected<void, Refusal> output_by_phase(lower::Graph& graph, int group);
+
 }  // namespace kirari::gpu::vk::net
