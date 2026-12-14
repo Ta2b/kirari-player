@@ -26,6 +26,7 @@ extern "C" {
 }
 
 #include "av/input_whitelist.h"
+#include "av/read_retry.h"
 #include "core/frame.h"
 #include "core/utf8_path.h"
 #include "media/av_util.h"
@@ -55,9 +56,7 @@ struct Demuxer::State {
 
   std::expected<std::optional<Packet>, Refusal> read_file();
   int read_frame(AVPacket* packet);
-  bool wait_before_retry(int attempt) const;
-  struct RetryState;
-  std::expected<bool, Refusal> on_read_error(int err, RetryState& retry);
+  std::expected<bool, Refusal> on_read_error(int err, av::ReadRetry& retry);
   std::expected<std::optional<Packet>, Refusal> peek_keyframe(int reference);
   std::expected<void, Refusal> seek_stream(int reference, std::int64_t ts, int flags, std::string_view what);
   std::expected<std::int64_t, Refusal> seek_before(std::int64_t target_us, int reference);
@@ -76,15 +75,6 @@ namespace {
 constexpr int kMaxPeekPackets = 1024;
 // Reculs au plus pour trouver un point clé qui s'affiche à ou avant la cible.
 constexpr int kMaxRewinds = 8;
-// Une erreur d'entrée-sortie (disque, partage réseau qui hésite) est retentée avec une attente qui double,
-// 50, 100, 200, 400, 800 puis 1 s au plus, jusqu'à kIoRetryBudgetMs en tout : un Wi-Fi qui change de point
-// d'accès ou un disque USB qui se réveille dépassent largement 1,5 s (B31-11).
-constexpr int kIoRetryBudgetMs = 20'000;
-constexpr int kFirstRetryWaitMs = 50;
-constexpr int kMaxRetryWaitMs = 1000;
-// Des données abîmées : le conteneur avance à chaque essai et se recale en général sur le bloc
-// suivant, sans attente. Au-delà, le reste du fichier est tenu pour illisible.
-constexpr int kDataRetries = 64;
 
 // Le fichier lu par un AVIOContext ouvert à part : l'interruption de FFmpeg le coupe (C14-09).
 class AvioSource final : public ByteSource {
@@ -115,18 +105,6 @@ class AvioSource final : public ByteSource {
  private:
   AVIOContext* io_ = nullptr;
 };
-
-// Une erreur de lecture qui peut guérir en attendant : une panne d'E/S ou de réseau (C14-02).
-bool io_error_may_heal(int err) {
-  for (const int code : {EIO, ETIMEDOUT, ECONNRESET, ECONNABORTED, ENETDOWN, ENETUNREACH, ENETRESET,
-                         EHOSTUNREACH, EAGAIN, ENODEV, ENXIO, EPIPE}) {
-    if (err == AVERROR(code)) return true;
-  }
-#ifdef ESTALE  // absent de la bibliothèque C de Windows
-  if (err == AVERROR(ESTALE)) return true;
-#endif
-  return false;
-}
 
 // --- Chemins et étiquettes ---
 
@@ -496,27 +474,9 @@ int Demuxer::State::read_frame(AVPacket* packet) {
   return err;
 }
 
-// Attend avant le nouvel essai `attempt` (à partir de 0), par tranches de 10 ms pour qu'une
-// fermeture n'attende pas. Rend faux si la lecture a été interrompue entre-temps.
-bool Demuxer::State::wait_before_retry(int attempt) const {
-  const int wait_ms = std::min(kFirstRetryWaitMs << std::min(attempt, 8), kMaxRetryWaitMs);
-  for (int waited = 0; waited < wait_ms; waited += 10) {
-    if (interrupted.load()) return false;
-    av_usleep(10'000);
-  }
-  return !interrupted.load();
-}
-
-// Ce qui est réessayé dans une lecture : erreurs d'E/S (attente cumulée) et de données.
-struct Demuxer::State::RetryState {
-  int io_errors = 0;
-  int io_waited_ms = 0;
-  int data_errors = 0;
-};
-
 // Une erreur de lecture n'arrête pas la vidéo : retentée, puis, si elle dure, un refus `recoverable`. Rend
 // vrai pour une vraie fin de fichier, faux pour « réessayer », un refus sinon.
-std::expected<bool, Refusal> Demuxer::State::on_read_error(int err, RetryState& retry) {
+std::expected<bool, Refusal> Demuxer::State::on_read_error(int err, av::ReadRetry& retry) {
   const AVFormatContext& ctx = *format;
   // Une erreur d'E/S pose aussi eof_reached : beaucoup de démultiplexeurs (MP4 par avio_feof,
   // AVI, MPEG-TS) rendent alors AVERROR_EOF. L'erreur collée à l'AVIOContext dit la vraie
@@ -530,33 +490,28 @@ std::expected<bool, Refusal> Demuxer::State::on_read_error(int err, RetryState& 
     return refuse_av(RefusalCode::Cancelled, "lecture d'un paquet interrompue", err);
   const bool data = err == AVERROR_INVALIDDATA;
   // C14-02 : seules les pannes d'E/S qui peuvent guérir (disque qui se réveille, Wi-Fi qui change de point
-  // d'accès) sont retentées. ENOMEM, EINVAL, AVERROR_BUG… ne guérissent pas : pas de gel de 20 s pour rien.
-  if (!data && !io_error_may_heal(err)) {
+  // d'accès) sont retentées (av/read_retry.h).
+  if (!av::ReadRetry::heals(err)) {
     auto refused = refuse_av(RefusalCode::DecodeFailed, "lecture d'un paquet, erreur qui ne guérit pas", err);
     refused.error().recoverable = true;
     return refused;
   }
-  int& errors = data ? retry.data_errors : retry.io_errors;
-  const int io_budget_ms = fault.io_budget_ms > 0 ? fault.io_budget_ms : kIoRetryBudgetMs;
-  if (data ? errors >= kDataRetries : retry.io_waited_ms >= io_budget_ms) {
+  const int attempts = retry.attempts(err);
+  if (!retry.may_retry(err)) {
     auto refused = refuse_av(data ? RefusalCode::DecodeFailed : RefusalCode::IoFailed,
-                             std::format("lecture d'un paquet, après {} essais", errors + 1), err);
+                             std::format("lecture d'un paquet, après {} essais", attempts + 1), err);
     refused.error().recoverable = true;
     return refused;
   }
   // Un seul avertissement par série : un bloc abîmé peut coûter des dizaines d'essais.
-  if (errors == 0) log->warn("lecture d'un paquet : {}, nouvel essai", av_error_text(err));
-  if (!data) {
-    if (!wait_before_retry(errors))
-      return refuse_av(RefusalCode::Cancelled, "lecture d'un paquet interrompue", AVERROR_EXIT);
-    retry.io_waited_ms += std::min(kFirstRetryWaitMs << std::min(errors, 8), kMaxRetryWaitMs);
-    // Une erreur de l'AVIOContext reste collée : sans l'effacer, chaque essai la rendrait.
-    if (ctx.pb != nullptr) {
-      ctx.pb->error = 0;
-      ctx.pb->eof_reached = 0;
-    }
+  if (attempts == 0) log->warn("lecture d'un paquet : {}, nouvel essai", av_error_text(err));
+  if (!retry.wait(err, [this] { return interrupted.load(); }))
+    return refuse_av(RefusalCode::Cancelled, "lecture d'un paquet interrompue", AVERROR_EXIT);
+  // Une erreur de l'AVIOContext reste collée : sans l'effacer, chaque essai la rendrait.
+  if (!data && ctx.pb != nullptr) {
+    ctx.pb->error = 0;
+    ctx.pb->eof_reached = 0;
   }
-  ++errors;
   return false;
 }
 
@@ -566,7 +521,7 @@ std::expected<bool, Refusal> Demuxer::State::on_read_error(int err, RetryState& 
 std::expected<std::optional<Packet>, Refusal> Demuxer::State::read_file() {
   const AVFormatContext& ctx = *format;
   AVPacket* raw = scratch.get();
-  RetryState retry;
+  av::ReadRetry retry(fault.io_budget_ms > 0 ? fault.io_budget_ms : av::kIoRetryBudgetMs);
   while (true) {
     if (const int err = read_frame(raw); err < 0) {
       auto verdict = on_read_error(err, retry);
