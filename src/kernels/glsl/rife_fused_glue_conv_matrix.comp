@@ -6,7 +6,7 @@
 // rife_fused_glue_conv ; la Conv somme en float (la porte stricte de RIFE) des poids FP16, comme les Conv
 // du réseau. Par ligne de sortie et par prise (ky, kx), un produit de 16 points de X (A, lus dans la tuile
 // en mémoire partagée) par les poids de la prise (B), K = 32 canaux en deux fois (28 utiles, les 4 derniers
-// aux poids nuls).
+// nuls, aux poids nuls).
 #extension GL_KHR_cooperative_matrix : require
 #extension GL_KHR_memory_scope_semantics : require
 #extension GL_KHR_shader_subgroup_basic : require
@@ -39,12 +39,12 @@ const uint kIC = 2u * kTW + 1u;  // colonnes de la tuile d'entrée
 const uint kIR = 2u * kTH + 1u;  // rangées
 const uint kPoints = kIR * kIC;
 const uint kOdd = kTW + 1u;  // la place de la première colonne impaire dans une rangée
-// 28 canaux en 14 paires FP16 par point. Rangée par parité de colonne (les paires, puis les impaires) : les
-// 16 points que lit une prise (colonnes 2i + kx) se suivent, au pas d'un point. La seconde moitié de K
-// déborde de 4 canaux sur le point suivant, finis (une image warpée, ou zéro), aux poids nuls ; deux mots de
-// plus pour le dernier.
-const uint WS = 14u;
-shared uint tile[kPoints * WS + 2u];
+// 28 canaux en 14 paires FP16 par point, complétés de deux mots nuls : le pas d'un point, comme le départ
+// d'une ligne de A, doit être un multiple de 16 octets (alignement des chargements de matrices). Rangée par
+// parité de colonne (les paires, puis les impaires) : les 16 points que lit une prise (colonnes 2i + kx) se
+// suivent, au pas d'un point.
+const uint WS = 16u;
+shared uint tile[kPoints * WS];
 
 uint slot(uint r, uint c) {
   return r * kIC + ((c & 1u) == 0u ? c >> 1u : kOdd + (c >> 1u));
@@ -72,8 +72,9 @@ void main() {
     }
     const uint at = slot(r, c) * WS;
     [[unroll]] for (uint k = 0u; k < 14u; ++k) tile[at + k] = packHalf2x16(vec2(v[2u * k], v[2u * k + 1u]));
+    tile[at + 14u] = 0u;
+    tile[at + 15u] = 0u;
   }
-  if (t < 2u) tile[kPoints * WS + t] = 0u;
   barrier();
 
   // Une ligne de sortie par sous-groupe : les sommes partent du biais, 9 prises × 2 moitiés de K.
