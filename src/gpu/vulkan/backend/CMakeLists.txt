@@ -19,6 +19,7 @@ kirari_add_module(vk_backend
     io/stats.cpp
     net/alias.cpp
     net/artifact.cpp
+    net/checked_artifacts.cpp
     tune/autotune.cpp
     tune/autotune_lookup.cpp
     tune/deduced.cpp
