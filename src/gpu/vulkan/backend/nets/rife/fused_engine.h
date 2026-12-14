@@ -106,7 +106,8 @@ std::expected<std::vector<float>, Refusal> rife_glue_conv_params(const net::Conv
 std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::ConvTail& tail);
 // Les poids de la queue rangés pour rife_fused_finish_matrix.comp : B de chaque phase de Y et de chaque
 // prise, [phase][prise][canal de F, complété au multiple de 16][32 canaux de Y, les kRifeLastYChannels
-// premiers non nuls] en float16 (bits), et les kRifeLastYChannels biais en float. Refus : ShapeInvalid.
+// premiers non nuls] en float16 (bits), et les biais des 32 canaux en float, répétés sur 16 lignes (le départ
+// des sommes). Refus : ShapeInvalid.
 struct RifeTailMatrix {
   std::vector<std::uint16_t> weights;
   std::vector<float> bias;

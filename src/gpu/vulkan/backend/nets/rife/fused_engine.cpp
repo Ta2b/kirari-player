@@ -451,7 +451,10 @@ std::expected<RifeTailMatrix, Refusal> rife_fused_tail_matrix(const net::ConvTai
       }
     }
   }
-  out.bias = tail.bias;
+  // Le départ des sommes : 16 lignes identiques de 32 biais (nuls au-delà des canaux de Y).
+  out.bias.assign(static_cast<std::size_t>(16 * kN), 0.0F);
+  for (int r = 0; r < 16; ++r)
+    std::ranges::copy(tail.bias, out.bias.begin() + static_cast<std::ptrdiff_t>(r * kN));
   return out;
 }
 
@@ -465,10 +468,10 @@ Done record_rife_fused_finish_matrix(PipelineCache& pipelines, Recorder& recorde
   const std::array buffers{input, x_last, feature, first, motion ? mask : first, weights, bias};
   const std::array constants{motion ? 1U : 0U, !motion && warp == kernels::RifeWarp::CatmullRom ? 1U : 0U,
                              flow_only ? 2U : (hwc ? 1U : 0U), u32(in_channels)};
-  // Une tuile de 64 × 32 points (16 × 8 de F) par groupe de 128 invocations.
+  // Une tuile de 64 × 16 points (16 × 4 de F) par groupe de 256 invocations.
   return detail::run(pipelines, recorder, "rife_fused_finish_matrix", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
-                     {detail::groups_for(u32(width), 64), detail::groups_for(u32(height), 32), 1},
+                     {detail::groups_for(u32(width), 64), detail::groups_for(u32(height), 16), 1},
                      DispatchOrder::AfterPrevious, subgroup_size);
 }
 
@@ -676,7 +679,7 @@ Done RifeFusedEngine::record_tail_finish(Recorder& recorder, const BufferView& i
                                          warp_, x_hwc_[i], flow_only);
   auto weights = tail_params_->view(0, tail_bias_offset_);
   if (!weights) return std::unexpected(weights.error());
-  auto bias = tail_params_->view(tail_bias_offset_, sizeof(float) * kRifeLastYChannels);
+  auto bias = tail_params_->view(tail_bias_offset_, tail_params_->size() - tail_bias_offset_);
   if (!bias) return std::unexpected(bias.error());
   return record_rife_fused_finish_matrix(pipelines_, recorder, height_, width_, motion_, input, x_last,
                                          feature, *weights, *bias, tail_channels_, outputs[0], mask, warp_,
