@@ -14,6 +14,8 @@
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
+#include "gpu/gmfss_trials.h"
+#include "gpu/rife_trials.h"
 #include "kernels/ref/half.h"
 
 namespace kirari::app::play {
@@ -168,8 +170,11 @@ std::vector<std::string> lines_of(const std::filesystem::path& file) {
 }  // namespace
 
 std::string verdict_key_text(const KernelVerdictKey& key) {
+  constexpr std::uint32_t kInterpolationTrials = gpu::kTrialPackedWarp | gpu::kTrialPoseField |
+                                                 gpu::kTrialGmfssFeatureReuse | gpu::kTrialGmfssDirectSplats;
   return clean(std::format("{}|{}|{}|{}|{}x{}|v{}|t{:08x}", key.card, key.driver, file_stamp(key.module),
-                           file_stamp(key.model), key.width, key.height, key.variant, key.trials));
+                           file_stamp(key.model), key.width, key.height, key.variant,
+                           key.trials & ~kInterpolationTrials));
 }
 
 std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& file,
