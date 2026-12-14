@@ -56,6 +56,7 @@ KIRARI_IR_OP(normalize);  // Softmax, LayerNormalization, InstanceNormalization
 // op_sample.cpp
 KIRARI_IR_OP(resize);
 KIRARI_IR_OP(grid_sample);
+KIRARI_IR_OP(luma_chroma);  // LumaChroma, le Resize de la couleur des modèles de luma
 
 #undef KIRARI_IR_OP
 

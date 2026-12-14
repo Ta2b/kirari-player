@@ -394,6 +394,24 @@ void override_swapchain_depth(pl_vulkan_swapchain_params& sw_params, spdlog::log
   }
 }
 
+// Les paramètres de la swapchain : la forme et les drapeaux du niveau de retour de présentation, le mode de
+// --swap-mode. La swapchain suboptimale reste en place : le lecteur la refait quand la taille change, ou
+// quand l'état dure (present_level.h, suboptimal_settled), au lieu d'une recréation à chaque image qui le
+// dit.
+template <class ScreenImpl>  // PlaceboScreen::Impl est privé : le gabarit évite de le nommer
+pl_vulkan_swapchain_params swapchain_params(const ScreenImpl& impl, SwapMode mode, PresentWanted present) {
+  const SwapchainShape shape = swapchain_shape(impl.present_level, present);
+  pl_vulkan_swapchain_params params{};
+  params.surface = impl.surface;
+  params.present_mode = vk_present_mode(mode, *impl.channel);
+  params.swapchain_depth = shape.depth > 0 ? shape.depth : kSwapchainDepth;
+  params.min_images = shape.min_images;
+  override_swapchain_depth(params, *impl.channel);
+  params.present_flags = present_flags(impl.present_level, impl.present_caps);
+  params.allow_suboptimal = true;
+  return params;
+}
+
 // --- Description de l'appareil ---
 
 GpuDevice describe_device(pl_vulkan vk, const VulkanDevice& description) {
@@ -495,6 +513,12 @@ PlaceboScreen::Impl::~Impl() {
     channel->info("profil GPU · grade HDR · {} : moyenne {:.3f} ms ({} passes)", pass.what,
                   static_cast<double>(pass.ns) / 1e6 / static_cast<double>(pass.count), pass.count);
   log_gpu_profile(*channel, "Anime4K", anime4k_gpu_us);
+  if (resizes > 0 || recreations > 1 || slow_presents > 0)
+    channel->info(
+        "swapchain : {} redimensionnements ({} à taille égale, suboptimale), {:.1f} ms en moyenne, {:.1f} ms "
+        "au plus ; {} créations en tout ; {} présentations de plus de {} ms",
+        resizes, suboptimal_rebuilds, static_cast<double>(resize_total_us) / 1000.0 / std::max(resizes, 1),
+        static_cast<double>(resize_max_us) / 1000.0, recreations, slow_presents, kSlowPresentUs / 1000);
   if (recompositions + reuses > 0)
     channel->info("composition gardée : {} recompositions, {} recopies sans recomposition", recompositions,
                   reuses);
@@ -664,14 +688,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   impl->present_level = choose_trial_level(impl->present_caps, present);
   if (present != PresentWanted::Open)
     log_present_level(*impl->channel, impl->present_level, impl->present_caps);
-  const SwapchainShape shape = swapchain_shape(impl->present_level, present);
-  pl_vulkan_swapchain_params sw_params{};
-  sw_params.surface = impl->surface;
-  sw_params.present_mode = vk_present_mode(options.swap_mode, *impl->channel);
-  sw_params.swapchain_depth = shape.depth > 0 ? shape.depth : kSwapchainDepth;
-  sw_params.min_images = shape.min_images;
-  override_swapchain_depth(sw_params, *impl->channel);
-  sw_params.present_flags = present_flags(impl->present_level, impl->present_caps);
+  const pl_vulkan_swapchain_params sw_params = swapchain_params(*impl, options.swap_mode, present);
   impl->swapchain = pl_vulkan_create_swapchain(impl->vk, &sw_params);
   if (impl->swapchain == nullptr)
     return refuse(RefusalCode::LibraryUnavailable, "pl_vulkan_create_swapchain a échoué");

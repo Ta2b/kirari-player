@@ -43,6 +43,18 @@ bool allow_weights_columns(DeviceProfile& profile);
 // Un essai de l'abaissement (Target::tile_weights, wino_cn, store16) posé : cible, et
 // clés suffixées de « :<suffix> » (artefacts et cache de l'autotuner à part, la table de la famille reste).
 void set_lowering_trial(DeviceProfile& profile, bool net::Target::* flag, std::string_view suffix);
+// Les recettes de l'abaissement (docs/moteurs.md), sur matrices coopératives seulement, clés à part de celles
+// d'avant (artefacts et cache de l'autotuner ne se mêlent pas) : écritures de 16 octets et poids par tuiles
+// partout (même sortie au bit près) ; cN_wino d'abord sur NVIDIA seulement, la seule famille mesurée (ABBA
+// sur RTX 4070 Ti : SPAN b5f48 −6 %, TemporalFix −11 %, DistilDRBA −5 %), sauf à 64 canaux (tune/deduced.h).
+// Le lecteur les pose toujours (VulkanBackend::take_trials) ; un banc hors du lecteur aussi, pour choisir
+// comme lui.
+void take_lowering_recipes(DeviceProfile& profile);
+// Les Conv en produits float16 par paires (Target::f16_dot2), avec le calcul en float16 : là où l'appareil a
+// activé VK_VALVE_shader_mixed_float_dot_product (extension), ou en GLSL ordinaire (glsl, sous le pilote AMD,
+// forcé par KIRARI_AB_VK_F16_DOT2=1). Faux et rien de posé sans calcul float16 ni l'un ni l'autre. Le défaut
+// du lecteur (glsl faux) vaut aussi pour un banc.
+bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl = false);
 // Les sommes float16 du noyau direct en fp16 empaqueté vidées tous les channels canaux (16, 32 ou 64,
 // variable de banc KIRARI_AB_VK_F16P_FLUSH) : cible et clés à part.
 void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels);

@@ -217,6 +217,7 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.activations = fuse_activations(graph);
   stats.gates = fuse_gates(graph);
   stats.spaces = fuse_spaces(graph);
+  stats.luma_chroma = fuse_luma_chroma(graph);
   stats.dead += eliminate_dead_code(graph);
   if (options.input_nhwc && !options.input_nhwc_external)
     stats.input_copies = inputs_as_nhwc(graph, options.input_nhwc_min_channels);
@@ -227,12 +228,12 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   make_logger()->debug(
       "passes : {} pliés, {} morts, {} sans effet, {} réarrangements, {} biais, {} arrondis INT8, {} "
       "résiduels, "
-      "{} activations, {} portes, {} DepthToSpace fondus, {} grilles repliées, {} ConvTranspose en Conv, {} "
-      "entrées copiées en NHWC16, {} tenseurs NHWC16 ; "
+      "{} activations, {} portes, {} DepthToSpace fondus, {} fins luma et couleur, {} grilles repliées, {} "
+      "ConvTranspose en Conv, {} entrées copiées en NHWC16, {} tenseurs NHWC16 ; "
       "{} nœuds restants",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.quants,
-      stats.residuals, stats.activations, stats.gates, stats.spaces, stats.grid_transposes, stats.transposes,
-      stats.input_copies, stats.nhwc, graph.nodes.size());
+      stats.residuals, stats.activations, stats.gates, stats.spaces, stats.luma_chroma, stats.grid_transposes,
+      stats.transposes, stats.input_copies, stats.nhwc, graph.nodes.size());
   return stats;
 }
 

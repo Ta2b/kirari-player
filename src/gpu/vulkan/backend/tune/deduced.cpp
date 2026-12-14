@@ -19,14 +19,17 @@ namespace {
 constexpr std::uint64_t kDirectFourPixelsMin = 512ULL * 512ULL;
 constexpr std::uint32_t kDirectFourPixelsMinChannels = 64;
 constexpr std::uint64_t kWinogradMaxPixels = 128ULL * 128ULL;
-// Conv par tuiles : canaux d'entrée au moins (64 jusqu'à kTiledMidMaxPixels pixels de sortie, les seuls
-// mesurés), tranches de K jusqu'à kTiledSplitMaxPixels, seize quads au-delà de kTiledMidMaxPixels pour 48
-// canaux de sortie au moins.
+// Conv par tuiles : canaux d'entrée au moins (64 jusqu'à kTiledSplitMaxPixels pixels de sortie, les seuls
+// mesurés), tranches de K jusque-là, seize quads au-delà de kTiledMidMaxPixels pour 48 canaux de sortie au
+// moins.
 constexpr std::uint32_t kTiledMinChannels = 32;
 constexpr std::uint32_t kTiledSmallMinChannels = 64;
 constexpr std::uint64_t kTiledSplitMaxPixels = 32ULL * 32ULL;
 constexpr std::uint64_t kTiledMidMaxPixels = 240ULL * 136ULL;
 constexpr std::uint32_t kTiledWideMinOutputs = 48;
+// Moins d'un quad de canaux de sortie (la confiance de TemporalFix, 32 → 1) : ni tuiles, qui en calculent
+// au moins 16, ni quatre pixels par invocation au direct en sommes float.
+constexpr std::uint32_t kOneQuadOutputs = 4;
 constexpr std::uint32_t kMatrixSmallMinChannels = 64;
 constexpr std::uint32_t kHaloSplitMinChannels = 128;
 // Au plus 128 canaux en 60 × 34 : 192 canaux en 60 × 34 (RIFE 4.25, bloc 0 en 1080p) y perdent, 0,512 →
@@ -109,15 +112,35 @@ const KernelChoice* tiled_choice(std::span<const KernelChoice> candidates, std::
   // quads par invocation ; SPAN, 64 canaux en 960 × 540, 110,1 → 77,2 à seize quads (81,6 à huit) ;
   // TemporalFix, 32 canaux, 25,4 → 22,8 à huit (24,9 à seize) ; RIFE, bloc fin de 32 canaux en 480 × 272,
   // 11,8 → 10,7. Le banc d'une couche seule ([.drba_corps_banc], écarté) les donnait deux fois plus lentes
-  // qu'au moteur. Non mesuré sur RDNA 2 ni Intel.
-  if (pixels != 0 && channels >= kTiledMinChannels) {
+  // qu'au moteur. Non mesuré sur Intel.
+  // Les 1 × 1 y comptent leurs canaux (deduced_choice, pointwise_channels). TemporalFix en fenêtre 1080p,
+  // même carte, en lecture, profil par dispatch, choix déduits contre autotune : 48 → 48 en 6 × 240 × 135,
+  // 0,86 ms au direct contre 0,084 aux tuiles ; 64 → 64 en 6 × 120 × 68, 0,093 contre 0,026 ; la fenêtre 19,4
+  // ms au déduit contre 14,55 à l'autotune, l'écart presque tout dans ces 1 × 1. L'autotune RDNA 2 (RX 6500,
+  // RADV) les prend aussi : 48 → 48 en 6 × 120 × 68 à 16,128,2,0,1, ce choix-ci, et 64 → 64 en 6 × 60 × 34 à
+  // 8,64,1,0,1 (8,128,1,0,1 ici). SPAN (1 × 1 de 48 à 256 canaux en 960 × 540) : déduit, non mesuré.
+  // Sur une grille moyenne, dès 32 canaux : les autotunes les y prennent là où le déduit gardait le direct.
+  // RX 6500 (RADV, rc.46) : 48 → 96 en 120 × 68 (bloc 2 de DistilDRBA et de RIFE) à 12,64,3,0,1, 8,128,1,0,1
+  // troisième, le direct hors des trois premiers ; 32 → 64 en 6 × 60 × 34 (TemporalFix) et en 240 × 136
+  // (RIFE 4.25) à 16,64,4,0,1 ; 48 → 96 en 6 × 30 × 17 à 16,256,1,0,1,2. RTX 4070 Ti en --vk-no-matrix, en
+  // lecture : les mêmes sorties (96 canaux en 120 × 68, 64 en 240 × 136) aux tuiles à l'autotune, environ
+  // 0,15 ms en tout avec deux couches de moins de 32 canaux. Les parties fixes des têtes de DistilDRBA
+  // (net/head_split.h, 48 canaux), sans rang de table, y passent aussi : déduit, non mesuré.
+  // Pas sous un quad de sorties : 32 → 1 en 6 × 960 × 540 (TemporalFix, confiance), 1,16 ms aux tuiles contre
+  // 0,65 en Winograd à l'autotune (RTX 4070 Ti en --vk-no-matrix, en lecture) ; en 6 × 480 × 270, l'autotune
+  // de la RX 6500 ne met que le direct dans ses trois premiers. Les sorties sont celles de la Conv avant un
+  // DepthToSpace fondu : la dernière couche de SPAN (48, puis 3 canaux en 4K) prend seize quads, comme toute
+  // couche de 48 sorties (déduit, non mesuré).
+  const bool outputs_fill = outputs == 0 || outputs >= kOneQuadOutputs;
+  if (pixels != 0 && channels >= kTiledMinChannels && outputs_fill) {
     std::array<std::uint32_t, 5> tiled{};
     if (pixels > kTiledMidMaxPixels)
       tiled = outputs >= kTiledWideMinOutputs ? std::array<std::uint32_t, 5>{16, 128, 2, 0, 1}
                                               : std::array<std::uint32_t, 5>{8, 128, 2, 0, 1};
+    else if (pixels > kTiledSplitMaxPixels)
+      tiled = {8, 128, 1, 0, 1};
     else if (channels >= kTiledSmallMinChannels)
-      tiled = pixels <= kTiledSplitMaxPixels ? std::array<std::uint32_t, 5>{4, 64, 1, 0, 8}
-                                             : std::array<std::uint32_t, 5>{8, 128, 1, 0, 1};
+      tiled = {4, 64, 1, 0, 8};
     if (const KernelChoice* c = find(candidates, "tiled", tiled)) return c;
   }
   return nullptr;
@@ -125,7 +148,7 @@ const KernelChoice* tiled_choice(std::span<const KernelChoice> candidates, std::
 
 // Le direct (fp16 empaqueté, puis en sommes float), puis Winograd ; nullptr sans aucun.
 const KernelChoice* direct_choice(const Target& target, std::span<const KernelChoice> candidates,
-                                  std::uint64_t pixels, std::uint32_t channels) {
+                                  std::uint64_t pixels, std::uint32_t channels, std::uint32_t outputs) {
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
   const std::uint32_t quads = direct != candidates.end() && !direct->tuning.empty() ? direct->tuning[0] : 0;
   // Le direct en fp16 empaqueté aux quads du défaut (premier direct), 64 invocations.
@@ -141,9 +164,9 @@ const KernelChoice* direct_choice(const Target& target, std::span<const KernelCh
   // 68 × 120, 433, 1 175, 3 226, 212. Deux pixels rangent leurs sommes en mémoire locale sur NVIDIA (160
   // octets, KIRARI_AB_VK_PIPELINE_STATS) : jamais en tête. Dérouler les boucles de net_conv.glsl l'évite mais
   // ralentit SPAN sans matrices de 2,5 % (101,5 → 104,2 ms) : écarté. Winograd ne garde que les petites
-  // grilles. Les 1 × 1 (canaux non transmis) gardent un pixel : 256 → 64 en 540 × 960, 3 724 µs à un pixel et
-  // quatre quads contre 10 404 à quatre pixels ; 64 → 64, 786 contre 1 723 à deux. Non mesuré sur RDNA 2 ni
-  // Intel.
+  // grilles. Les 1 × 1 (canaux non transmis ici) gardent un pixel : 256 → 64 en 540 × 960, 3 724 µs à un
+  // pixel et quatre quads contre 10 404 à quatre pixels ; 64 → 64, 786 contre 1 723 à deux. Non mesuré sur
+  // RDNA 2 ni Intel.
   if (pixels > kDirectFourPixelsMin && channels >= kDirectFourPixelsMinChannels) {
     if (const KernelChoice* c = packed_direct(4)) return c;
   }
@@ -153,6 +176,13 @@ const KernelChoice* direct_choice(const Target& target, std::span<const KernelCh
     if (const KernelChoice* c = find(candidates, "direct_f16p", std::array<std::uint32_t, 2>{8, 64}))
       return c;
     if (const KernelChoice* c = packed_direct(1)) return c;
+    // Sous un quad de sorties, un pixel en sommes float aussi : 32 → 1 en 6 × 480 × 270, les trois premiers
+    // de l'autotune de la RX 6500 à un pixel (1,64,1,32, puis 1,128,1,32 et 1,64 à 1,074) ; ACO (navi21,
+    // Mesa 26.3.1) y estime quatre pixels deux fois plus chers, les tuiles six fois. Déduit sur NVIDIA.
+    if (outputs != 0 && outputs < kOneQuadOutputs && quads != 0) {
+      if (const KernelChoice* c = find(candidates, "direct", std::array<std::uint32_t, 2>{quads, 64}))
+        return c;
+    }
     // Sommes en float seulement (vérification décochée, porte stricte) : une 1 × 1 à huit quads, une 3 × 3 à
     // quatre pixels quand ses jumeaux float existent (net/conv_float_twins.h ; même banc, µs : 64 → 64 en
     // 540 × 960, 2 853 contre 5 003 à un pixel ; 32 → 32, 759 contre 1 098 ; 64 → 64 en 136 × 240, 207 contre
@@ -181,12 +211,14 @@ const KernelChoice* direct_choice(const Target& target, std::span<const KernelCh
 }  // namespace
 
 const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
-                                   std::uint64_t pixels, std::uint32_t channels, std::uint32_t outputs) {
+                                   std::uint64_t pixels, std::uint32_t channels, std::uint32_t outputs,
+                                   std::uint32_t pointwise_channels) {
   const KernelChoice& first = candidates.front();
   if (const KernelChoice* c = matrix_choice(target, candidates, pixels, channels)) return *c;
   if (target.matrix_first && matrix_variant(first)) return first;
-  if (const KernelChoice* c = tiled_choice(candidates, pixels, channels, outputs)) return *c;
-  if (const KernelChoice* c = direct_choice(target, candidates, pixels, channels)) return *c;
+  const std::uint32_t tiled_channels = channels != 0 ? channels : pointwise_channels;
+  if (const KernelChoice* c = tiled_choice(candidates, pixels, tiled_channels, outputs)) return *c;
+  if (const KernelChoice* c = direct_choice(target, candidates, pixels, channels, outputs)) return *c;
   return first;
 }
 

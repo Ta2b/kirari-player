@@ -1,8 +1,8 @@
-// Audit caché du code machine des réseaux de Kirari (SPAN, TemporalFix s2, RIFE 4.25 et 4.22 lite, DistilDRBA
-// v2 lite) : chaque pipeline que la lecture créerait sur l'appareil, compilé sans rien exécuter, avec les
-// statistiques de son compilateur (VK_KHR_pipeline_executable_properties : registres, débordements, mémoire
-// partagée et scratch, vagues par SIMD). Sous la cale drm-shim de Mesa, il lit ce que ACO fait de nos shaders
-// pour une carte AMD absente (RDNA 2, 3, 3.5 et 4) ; recette et résumé dans tools/vk/isa_audit.py.
+// Audit caché du code machine des réseaux de Kirari (SPAN, ArtCNN, TemporalFix s2, RIFE 4.25 et 4.22 lite,
+// DistilDRBA v2 lite) : chaque pipeline que la lecture créerait sur l'appareil, compilé sans rien exécuter,
+// avec les statistiques de son compilateur (VK_KHR_pipeline_executable_properties : registres, débordements,
+// mémoire partagée et scratch, vagues par SIMD). Sous la cale drm-shim de Mesa, il lit ce que ACO fait de nos
+// shaders pour une carte AMD absente (RDNA 2, 3, 3.5 et 4) ; recette et résumé dans tools/vk/isa_audit.py.
 //
 // Deux réglages, comme le lecteur : « Vérifier les noyaux » décoché (l'artefact tel que le backend le
 // construit sans rien exécuter) et coché (le choix déduit puis l'essai de l'abaissement, sommes float16
@@ -84,16 +84,18 @@ std::string statistics(const VkContext& context, VkPipeline pipeline) {
 
 // --- Choix « vérification cochée » sans rien exécuter ---
 
-// Comme Autotuner::input_channels : une 1 × 1 ne compte pas ses canaux.
-std::uint32_t input_channels(const lw::Graph& graph, std::size_t node) {
+// Comme Autotuner::input_channels et pointwise_channels : une 1 × 1 ne compte ses canaux que pour la conv
+// par tuiles.
+std::pair<std::uint32_t, std::uint32_t> input_channels(const lw::Graph& graph, std::size_t node) {
   const lw::Node& n = graph.nodes[node];
   const auto* conv = std::get_if<lw::ConvAttrs>(&n.attrs);
   const lw::Dims& in = graph.tensors[n.inputs[0]].dims;
   const lw::Dims* weights = n.inputs.size() > 1 ? &graph.tensors[n.inputs[1]].dims : nullptr;
   const bool pointwise = weights != nullptr && weights->size() == 4 && (*weights)[2] * (*weights)[3] == 1;
-  return conv != nullptr && !pointwise && in.size() == 4 && conv->group > 0
-             ? static_cast<std::uint32_t>(in[1] / conv->group)
-             : 0;
+  const std::uint32_t channels = conv != nullptr && in.size() == 4 && conv->group > 0
+                                     ? static_cast<std::uint32_t>(in[1] / conv->group)
+                                     : 0;
+  return pointwise ? std::pair{0U, channels} : std::pair{channels, 0U};
 }
 
 // Ce que Autotuner::choose rend sans table ni cache (AMD, Intel), vérification cochée et réussie : l'essai de
@@ -117,9 +119,15 @@ std::vector<net::KernelChoice> checked_choices(const lw::Graph& graph, const net
     const lw::Dims& o = graph.tensors[graph.nodes[k].outputs[0]].dims;
     const std::uint64_t pixels =
         o.size() == 4 ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, o[0] * o[2] * o[3])) : 0;
-    const auto outputs = o.size() == 4 ? static_cast<std::uint32_t>(std::max<std::int64_t>(0, o[1])) : 0U;
+    // Comme Autotuner::default_choice : les sorties d'une Conv avant un DepthToSpace fondu.
+    const lw::Node& n = graph.nodes[k];
+    const lw::Dims* w =
+        n.op == lw::OpKind::Conv && n.inputs.size() > 1 ? &graph.tensors[n.inputs[1]].dims : nullptr;
+    const std::int64_t out_channels = w != nullptr && w->size() == 4 ? (*w)[0] : o.size() == 4 ? o[1] : 0;
+    const auto outputs = static_cast<std::uint32_t>(std::max<std::int64_t>(0, out_channels));
+    const auto [channels, pointwise] = input_channels(graph, k);
     const net::KernelChoice& deduced =
-        net::deduced_choice(target, cands, pixels, input_channels(graph, k), outputs);
+        net::deduced_choice(target, cands, pixels, channels, outputs, pointwise);
     out.push_back(net::trial_choice(tried, deduced, cands, pixels));
   }
   return out;
@@ -143,6 +151,10 @@ std::vector<Model> models(const fs::path& derived) {
     const fs::path p = root / "onnx" / span;
     if (fs::is_regular_file(p))
       out.push_back({std::string(span).substr(17, 23), p, Shape{.dims = {1, 3, 1080, 1920}}, false});
+  }
+  for (const char* artcnn : {"2x_ArtCNN_C4F16_rgb_fp16.onnx", "2x_ArtCNN_C4F32_rgb_fp16.onnx"}) {
+    if (const fs::path p = fs::path(KIRARI_ARTCNN_MODEL_DIR) / artcnn; fs::is_regular_file(p))
+      out.push_back({std::string(artcnn).substr(3, 12), p, Shape{.dims = {1, 3, 1080, 1920}}, false});
   }
   if (const fs::path p = rife / "distil_drba_v2_lite.onnx"; fs::is_regular_file(p)) {
     out.push_back({"distil_drba_v2_lite", require_value(onnx::derive_drba_fused(p, derived, 1088, 1920)),
@@ -207,11 +219,13 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
     }
   }
 
-  net::Target target = device.target;
-  if (!matrices) {  // comme device/profile.cpp, drop_matrices
-    target.matrix_units = target.matrix_first = target.matrix_f16_acc = target.matrix_i8 = target.matrix_m8 =
-        target.matrix_f16_sums_wide = false;
-  }
+  // Comme le lecteur (VulkanBackend::take_trials) : sans matrices d'abord, puis ses recettes par défaut ;
+  // sans elles, le choix coché perdait cN_wino sur NVIDIA et les produits float16 par paires sous RADV.
+  DeviceProfile played = device;
+  if (!matrices) drop_matrices(played);
+  take_lowering_recipes(played);
+  (void)take_f16_dot2(played, rig.context->caps().enabled.mixed_float_dot);
+  const net::Target& target = played.target;
   for (const auto& e : fs::directory_iterator(dir.path() / "cache" / "vulkan")) {
     if (e.path().extension() != ".ajpvk") continue;
     const net::ArtifactData data = require_value(net::deserialize(require_value(net::read_file(e.path()))));
@@ -265,7 +279,11 @@ namespace kirari::gpu::vk::test {
 TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.isa_audit_candidats]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  const DeviceProfile device = profile_device(*rig.context);
+  // Les candidats du lecteur : ses recettes par défaut (jumeaux aux poids par tuiles, produits float16 par
+  // paires), comme VulkanBackend::take_trials.
+  DeviceProfile device = profile_device(*rig.context);
+  take_lowering_recipes(device);
+  (void)take_f16_dot2(device, rig.context->caps().enabled.mixed_float_dot);
   TempDir dir("kirari-isa-audit-candidats");
   const std::vector<Model> list = models(dir.path() / "derived");
   if (list.empty()) SKIP("aucun modèle sous " << KIRARI_RIFE_MODEL_DIR);

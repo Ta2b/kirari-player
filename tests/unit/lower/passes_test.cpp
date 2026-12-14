@@ -3,6 +3,7 @@
 #include "lower/passes.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -303,6 +304,80 @@ TEST_CASE("passes : Sub, Div, Clip et Tanh fondus, résiduel suivi d'une activat
   const std::string text = describe_nodes(after);
   CHECK(text.find("k3x3 s1x1 g1 +biais +Clip") != std::string::npos);
   CHECK(text.find("+résiduel +Tanh") != std::string::npos);
+}
+
+namespace {
+
+enum class LumaTail : std::uint8_t { Wrapped, NearestColor, ColorReversed };
+
+// L'enveloppe de tools/upscale/wrap_luma_rgb.py autour d'un réseau de luma miniature (une Conv 3 × 3 vers
+// quatre phases, DepthToSpace ×2, Clip) ; variant défait le motif à un endroit.
+ModelBuilder luma_rgb(LumaTail variant) {
+  ModelBuilder m;
+  m.input("rgb", {1, 3, 5, 7})
+      .weight("luma_weights", {1, 3, 1, 1}, {0.2126F, 0.7152F, 0.0722F})
+      .weight("scales", {4}, {1, 1, 2, 2})
+      .weight("zero", {}, {0.0F})
+      .weight("one", {}, {1.0F})
+      .weight("w", {4, 1, 3, 3}, sequence(36, -0.5F, 0.5F, 61))
+      .weight("b", {4}, {0.1F, -0.1F, 0.2F, 0.0F})
+      .node("Conv", {"rgb", "luma_weights"}, {"y"})
+      .node("Concat", {"y", "y", "y"}, {"y3"}, {attr_int("axis", 1)})
+      .node("Sub",
+            variant == LumaTail::ColorReversed ? std::initializer_list<std::string_view>{"y3", "rgb"}
+                                               : std::initializer_list<std::string_view>{"rgb", "y3"},
+            {"chroma"})
+      .node("Resize", {"chroma", "", "scales"}, {"chroma_up"},
+            {attr_string("mode", variant == LumaTail::NearestColor ? "nearest" : "linear"),
+             attr_string("coordinate_transformation_mode", "half_pixel")})
+      .node("Conv", {"y", "w", "b"}, {"phases"}, {attr_ints("pads", {1, 1, 1, 1})})
+      .node("DepthToSpace", {"phases"}, {"luma_up"}, {attr_int("blocksize", 2)})
+      .node("Clip", {"luma_up", "zero", "one"}, {"luma_out"})
+      .node("Concat", {"luma_out", "luma_out", "luma_out"}, {"y_up3"}, {attr_int("axis", 1)})
+      .node("Add", {"chroma_up", "y_up3"}, {"rgb_up"})
+      .node("Clip", {"rgb_up", "zero", "one"}, {"out"})
+      .output("out");
+  return m;
+}
+
+}  // namespace
+
+TEST_CASE("passes : fin d'un modèle de luma enveloppé en RGB fondue en LumaChroma", "[lower][passes]") {
+  const Graph before = build(luma_rgb(LumaTail::Wrapped));
+  Graph after;
+  const PassStats stats =
+      check_preserved(before, after, {{.name = "rgb", .value = random_floats({1, 3, 5, 7}, 62, 0, 1)}});
+  CHECK(stats.luma_chroma == 1);
+  // La Conv de Y' reste pour le réseau, la Conv des phases écrit la luma agrandie ; tout le reste est fondu.
+  REQUIRE(after.nodes.size() == 3);
+  CHECK(count_ops(after, OpKind::Conv) == 2);
+  CHECK(count_ops(after, OpKind::Clip) == 0);
+  CHECK(count_ops(after, OpKind::Concat) == 0);
+  const Node& tail = after.nodes[2];
+  REQUIRE(tail.op == OpKind::LumaChroma);
+  const auto& attrs = std::get<LumaChromaAttrs>(tail.attrs);
+  CHECK(attrs.luma == std::array{0.2126F, 0.7152F, 0.0722F});
+  CHECK(attrs.lo == 0.0F);
+  CHECK(attrs.hi == 1.0F);
+  CHECK(attrs.out_lo == 0.0F);
+  CHECK(attrs.out_hi == 1.0F);
+  CHECK(tail.inputs[0] == after.inputs[0]);
+  CHECK(after.tensors[tail.inputs[1]].dims == Dims{1, 1, 10, 14});
+  CHECK(after.tensors[after.outputs[0]].name == "out");
+}
+
+TEST_CASE("passes : une couleur au plus proche ou inversée n'est pas la fin d'un modèle de luma",
+          "[lower][passes]") {
+  for (const LumaTail variant : {LumaTail::NearestColor, LumaTail::ColorReversed}) {
+    INFO(static_cast<int>(variant));
+    const Graph before = build(luma_rgb(variant));
+    Graph after;
+    const PassStats stats =
+        check_preserved(before, after, {{.name = "rgb", .value = random_floats({1, 3, 5, 7}, 63, 0, 1)}});
+    CHECK(stats.luma_chroma == 0);
+    CHECK(count_ops(after, OpKind::LumaChroma) == 0);
+    CHECK(count_ops(after, OpKind::Resize) == 1);
+  }
 }
 
 TEST_CASE("passes : code mort, nœud sans effet entre entrée et sortie", "[lower][passes]") {

@@ -358,7 +358,7 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
             ? "--vk-weights-columns : poids des matrices rangés en colonnes"
             : std::format("--vk-weights-columns : sans effet sur la famille {}", name(profile_.family)));
   }
-  take_lowering_recipes();
+  take_lowering_recipes(profile_);  // device/profile.h
   if (const BenchFlush flush = f16p_flush_from_bench(); flush.channels != 0) {
     set_f16p_flush(profile_, flush.channels);
     log(BackendLogLevel::Info,
@@ -376,18 +376,6 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
   }
 }
 
-// Les recettes de l'abaissement (docs/moteurs.md), sur matrices coopératives seulement, clés à part de celles
-// d'avant (artefacts et cache de l'autotuner ne se mêlent pas) : écritures de 16 octets et poids par tuiles
-// partout (même sortie au bit près) ; cN_wino d'abord sur NVIDIA seulement, la seule famille mesurée (ABBA
-// sur RTX 4070 Ti : SPAN b5f48 −6 %, TemporalFix −11 %, DistilDRBA −5 %), sauf à 64 canaux (tune/deduced.h).
-void VulkanBackend::take_lowering_recipes() {
-  if (!profile_.target.matrix_units) return;
-  set_lowering_trial(profile_, &net::Target::store16, "ecritures-16o");
-  set_lowering_trial(profile_, &net::Target::tile_weights, "poids-tuiles");
-  if (cn_wino_first_suited(profile_.family))
-    set_lowering_trial(profile_, &net::Target::wino_cn, "wino-cn-hors64");
-}
-
 // Les Conv en produits float16 par paires (Target::f16_dot2 : tuiles et direct), avec le calcul en float16.
 // Par défaut là où l'appareil a activé VK_VALVE_shader_mixed_float_dot_product (RADV, RDNA 2 et suivantes :
 // ABBA sur RX 6500, DistilDRBA −13 % seul, −22 % derrière TemporalFix). En GLSL ordinaire sous un pilote AMD
@@ -401,15 +389,13 @@ void VulkanBackend::take_f16_dot2(std::optional<bool> bench) {
   }
   const bool extension = context_->caps().enabled.mixed_float_dot;
   const bool glsl = bench == true && !extension && profile_.driver == DriverKind::AmdProprietary;
-  if (!profile_.target.f16_math || (!extension && !glsl)) {
+  if (!vk::take_f16_dot2(profile_, extension, glsl)) {
     if (bench == true)
       log(BackendLogLevel::Warn,
           "KIRARI_AB_VK_F16_DOT2=1 : sans effet, ni VK_VALVE_shader_mixed_float_dot_product ni "
           "pilote AMD, ou fp16 absent");
     return;
   }
-  set_lowering_trial(profile_, &net::Target::f16_dot2, "dot2-f16");
-  if (glsl) set_lowering_trial(profile_, &net::Target::f16_dot2_glsl, "glsl");
   log(BackendLogLevel::Info,
       glsl ? "Conv en produits float16 par paires en GLSL, fusion laissée au compilateur "
              "AMD (KIRARI_AB_VK_F16_DOT2=1)"

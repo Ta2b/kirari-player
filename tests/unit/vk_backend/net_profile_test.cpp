@@ -257,9 +257,10 @@ TEST_CASE("Profil des dispatchs : RIFE v4.25 en 1x11x768x1280", "[.rife_profil]"
 
 namespace {
 
-// Le réseau d'un modèle tel que le lecteur le prépare et le choisit (tables pré-réglées de la carte, sinon
-// choix déduit, sans rien mesurer), hors du lecteur : la disposition de chaque tenseur (« * » : Nhwc16), le
-// noyau et le temps de chaque nœud, médianes de kTimedRuns exécutions enchaînées.
+// Le réseau d'un modèle tel que le lecteur le prépare et le choisit (recettes par défaut de l'appareil,
+// tables pré-réglées de la carte, sinon choix déduit, sans rien mesurer), hors du lecteur : la disposition de
+// chaque tenseur (« * » : Nhwc16), le noyau et le temps de chaque nœud, médianes de kTimedRuns exécutions
+// enchaînées.
 void profile_model(const std::filesystem::path& onnx, const std::string& model_id,
                    const kirari::lower::Dims& shape, bool matrices) {
   if (!std::filesystem::exists(onnx)) SKIP("modèle absent : " << onnx);
@@ -270,11 +271,17 @@ void profile_model(const std::filesystem::path& onnx, const std::string& model_i
     profile.target.matrix_units = false;
     profile.target.matrix_first = false;
   }
+  // Ce que le lecteur pose par défaut (VulkanBackend::take_trials) : sans les recettes, NVIDIA perd cN_wino
+  // devant le choix déduit (SPAN b5f48 en 1080p, 3 × 3 de 48 canaux en coopmat_tb_acc16) et RADV ses
+  // produits float16 par paires ; le banc mesurait alors d'autres choix que la lecture.
+  take_lowering_recipes(profile);
+  (void)take_f16_dot2(profile, rig.context->caps().enabled.mixed_float_dot);
   rig.target = profile.target;
   const net::BuildRequest request{
       .onnx = onnx, .model_id = model_id, .model_sha256 = "", .input_shape = shape, .fp16 = true};
   kirari::lower::Graph graph = require_value(net::prepare_graph(request, rig.target));
-  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, {.mode = net::TuneMode::Tables});
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
+                       {.mode = net::TuneMode::Tables});
   std::vector<net::KernelChoice> choices;
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     const auto options = require_value(net::candidates(graph, k, rig.target));

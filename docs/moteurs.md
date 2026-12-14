@@ -104,8 +104,10 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
 - **Conv par tuiles** (par défaut sans matrices depuis le 13 décembre 2026) : le choix déduit prend la
   variante `tiled` (`net_conv.glsl`, `KIRARI_CONV_TILED`, sommes en float) dès 32 canaux d'entrée : un groupe
   de travail calcule 32 à 128 pixels de sortie à la suite pour 16 à 64 canaux, K avancé par paquets de 16
-  canaux d'un tap en mémoire partagée. Petites grilles (64 canaux au moins) : quatre quads et huit tranches de
-  K jusqu'à 32 × 32, huit quads sur 128 invocations jusqu'à 240 × 136 ; au-delà, deux quads par invocation,
+  canaux d'un tap en mémoire partagée. Petites grilles : quatre quads et huit tranches de K jusqu'à 32 × 32
+  (64 canaux au moins), huit quads sur 128 invocations jusqu'à 240 × 136 (dès 32 canaux depuis le 13 décembre
+  2026 : les autotunes de la RX 6500 et de la RTX 4070 Ti y prenaient déjà les tuiles, 48 → 96 en 120 × 68 et
+  32 → 64 en 240 × 136 ; parties fixes des têtes de DistilDRBA comprises, déduit) ; au-delà, deux quads par invocation,
   seize quads pour 48 canaux de sortie au moins, huit sinon. RTX 4070 Ti en `--vk-no-matrix` (deux passes) :
   DistilDRBA v2 lite en 1080p, porte stricte, 6,70 → 3,50 et 3,81 ms par passe (corps de bloc 107 → 40, 145 →
   62, 215 → 92 µs) ; chaîne TemporalFix + AnimeJaNai + RIFE 4.25 en lecture, cache neuf : SPAN 110,8 et 110,6
@@ -115,7 +117,16 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   version des candidats inchangée (c13). Sans matrices, l'autotuner essaie aussi des blocs de 12 quads là où
   ils couvrent la sortie sans perte et 16 non (48 et 96 canaux : 96 calculés au lieu de 128 dans les blocs 2 de
   DistilDRBA, 0,245 ms par couche sur la RX 6500 en rc.45) ; version « c13q12 » des appareils sans matrices,
-  table RDNA 2 à relever de nouveau.
+  table RDNA 2 relevée en rc.46. Les 1 × 1 y passent aussi, leurs canaux comptés à part
+  (`pointwise_channels`, 13 décembre 2026) : TemporalFix en fenêtre 1080p, RTX 4070 Ti en `--vk-no-matrix`,
+  en lecture, profil par dispatch, 48 → 48 en 6 × 135 × 240, 0,86 → 0,084 ms, et 64 → 64 en 6 × 68 × 120,
+  0,093 → 0,026 ms (fenêtre 19,4 ms au déduit contre 14,55 à l'autotune) ; l'autotune de la RX 6500 les met
+  aussi aux tuiles. Celles de SPAN : déduit, non mesuré. Sous un quad de canaux de sortie (la confiance de
+  TemporalFix, 32 → 1), ni tuiles ni quatre pixels : le direct à un pixel (13 décembre 2026). Les tuiles y
+  perdaient sur les deux cartes (RTX 4070 Ti : 1,16 ms contre 0,65 en Winograd ; RX 6500 : le direct à un
+  pixel seul dans les trois premiers de l'autotune) ; ACO y estime le direct à un pixel six fois moins cher
+  que les tuiles. Les sorties comptées sont celles de la Conv avant un DepthToSpace fondu : la dernière
+  couche de SPAN (48) passe à seize quads, déduit.
 - **Table d'abord à précision réduite** (13 décembre 2026) : en sommes float seulement (porte stricte,
   vérification décochée), sur une petite grille (jusqu'à 256 × 256 pixels de sortie), une couche dont la table
   pré-réglée met en tête une variante à précision réduite prend le choix déduit, pas le rang float suivant,
@@ -274,6 +285,15 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   Xe2). Trouvé ainsi et corrigé : sommes float16 de coopmat déversées sur RDNA 3, tableau de sommes en scratch
   dans l'épilogue en registres (RDNA 3 et 4), direct en sommes float à quatre pixels débordant sur Intel Gen12.
   Des chiffres de compilation : ils écartent un débordement, ils ne classent pas deux choix.
+- **Fin d'ArtCNN fondue** (`fuse_luma_chroma`, `net_luma_chroma.comp`, 13 décembre 2026) : la recette du CUDA
+  (`nets/artcnn/net.cu`). La couleur R'G'B' − Y', son Resize bilinéaire ×2, le Clip de la luma, l'Add et le Clip
+  final passent en un seul passage, une invocation par pixel d'entrée, en float jusqu'à l'unique arrondi float16
+  de l'écriture. ArtCNN passe de 15 dispatchs à 9. Mesuré avant (RX 6500, Mesa 26.2.8, rc.40, C4F16 1080p → 4K) :
+  ces passages prenaient 8,4 ms sur 24,3 (Resize 3,19, Sub et Add 2,15, Concat 2,03, Clip 1,04). Déduit, non
+  mesuré : la fin lit R'G'B' et la luma agrandie et écrit la sortie, environ 80 Mo en 4K, moins de 1 ms aux
+  144 Go/s de la carte, soit environ −7 ms. ACO (cale navi21) : 40 VGPR, aucun débordement, 24 vagues par SIMD.
+  Parité : les deux ArtCNN livrés contre l'interpréteur sur le graphe d'origine, chaque candidat de chaque couche
+  (lavapipe).
 
 Mesuré sur RTX 4070 Ti en 1080p (décembre 2026), CUDA entre parenthèses : SPAN b8f64 15,8 ms (natif 8,3 ms) ;
 RIFE 4.25 10,9 ms la paire (natif 3,8 ms) ; fenêtre TemporalFix pleine taille 15,8 ms, peut-être d'avant sa

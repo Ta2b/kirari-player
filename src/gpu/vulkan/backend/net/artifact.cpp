@@ -220,6 +220,8 @@ void attr_fields(Ar& ar, S& a) {
     ar(a.type), ar(a.f), ar(a.i);
   } else if constexpr (std::is_same_v<A, lower::NormAttrs>) {
     ar(a.axis), ar(a.epsilon);
+  } else if constexpr (std::is_same_v<A, lower::LumaChromaAttrs>) {
+    ar(a.luma), ar(a.lo), ar(a.hi), ar(a.out_lo), ar(a.out_hi);
   }
 }
 

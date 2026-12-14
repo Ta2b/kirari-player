@@ -1,0 +1,85 @@
+#version 450
+// Fin fondue des modèles de luma enveloppés en RGB (lower/ir.h, LumaChromaAttrs ; référence
+// lower/op_sample.cpp, eval_luma_chroma), la recette du moteur CUDA (gpu/nvidia/nets/artcnn/net.cu). Une
+// invocation par pixel (y, x) de R'G'B' : la couleur R'G'B' − Y' de ses 3 × 3 voisins, bornés au bord comme
+// la coordonnée du Resize demi-pixel, agrandie en bilinéaire ×2 ; la sortie (2y + i, 2x + j) prend 3/4 de
+// (y, x) et 1/4 du voisin du côté de i et de j, par axe, dans l'ordre des poids de l'interpréteur. S'y ajoute
+// la luma agrandie bornée, puis la somme est bornée. En float16, les deux pixels d'une ligne s'écrivent d'un
+// coup.
+#extension GL_GOOGLE_include_directive : require
+#include "net_tensor.glsl"
+#include "net_activation.glsl"
+
+layout(local_size_x = 256) in;
+
+layout(constant_id = 0) const uint TX = 0;
+layout(constant_id = 1) const uint TL = 0;
+layout(constant_id = 2) const uint TY = 0;
+
+KIRARI_NET_BUFFER(0, src, readonly)
+KIRARI_NET_BUFFER(1, luma, readonly)
+KIRARI_NET_BUFFER(2, dst, writeonly)
+#ifdef KIRARI_NET_F16
+layout(std430, binding = 2) writeonly buffer dstP { f16vec2 v[]; } dst_p;
+#endif
+
+layout(push_constant) uniform Push {
+  TDesc x;  // R'G'B' [n, 3, h, w] ; la luma [n, 1, 2h, 2w] et la sortie [n, 3, 2h, 2w]
+  float w0;
+  float w1;
+  float w2;
+  float lo;  // Clip de la luma agrandie
+  float hi;
+  float out_lo;  // Clip de la somme
+  float out_hi;
+} pc;
+
+void main() {
+  uint i = linear_invocation();
+  uint plane = pc.x.h * pc.x.w;
+  if (i >= pc.x.n * plane) return;
+  uint n = i / plane;
+  uint py = (i % plane) / pc.x.w;
+  uint px = i % pc.x.w;
+  uint rows[3] = uint[3](py > 0u ? py - 1u : 0u, py, min(py + 1u, pc.x.h - 1u));
+  uint cols[3] = uint[3](px > 0u ? px - 1u : 0u, px, min(px + 1u, pc.x.w - 1u));
+
+  // Par ligne voisine r, la couleur agrandie sur les colonnes 2x et 2x + 1 de chaque composante.
+  vec2 across[3][3];
+  for (uint r = 0u; r < 3u; ++r) {
+    vec3 color[3];
+    for (uint k = 0u; k < 3u; ++k) {
+      uint at = (n * 3u * pc.x.h + rows[r]) * pc.x.w + cols[k];
+      vec3 rgb = vec3(KIRARI_LOAD(src, TX, at), KIRARI_LOAD(src, TX, at + plane),
+                      KIRARI_LOAD(src, TX, at + 2u * plane));
+      color[k] = rgb - vec3(pc.w0 * rgb.r + pc.w1 * rgb.g + pc.w2 * rgb.b);
+    }
+    for (uint c = 0u; c < 3u; ++c) {
+      across[r][c] = vec2(0.25 * color[0][c] + 0.75 * color[1][c], 0.75 * color[1][c] + 0.25 * color[2][c]);
+    }
+  }
+
+  uint w2 = 2u * pc.x.w;
+  uint plane2 = 4u * plane;
+  for (uint di = 0u; di < 2u; ++di) {
+    uint oy = 2u * py + di;
+    uint at = (n * (2u * pc.x.h) + oy) * w2 + 2u * px;
+    vec2 up = vec2(net_activate(kActClip, KIRARI_LOAD(luma, TL, at), 0.0, pc.lo, pc.hi, 0.0),
+                   net_activate(kActClip, KIRARI_LOAD(luma, TL, at + 1u), 0.0, pc.lo, pc.hi, 0.0));
+    for (uint c = 0u; c < 3u; ++c) {
+      vec2 color = di == 0u ? 0.25 * across[0][c] + 0.75 * across[1][c]
+                            : 0.75 * across[1][c] + 0.25 * across[2][c];
+      vec2 v = vec2(net_activate(kActClip, color.x + up.x, 0.0, pc.out_lo, pc.out_hi, 0.0),
+                    net_activate(kActClip, color.y + up.y, 0.0, pc.out_lo, pc.out_hi, 0.0));
+      uint o = (n * 3u + c) * plane2 + oy * w2 + 2u * px;
+#ifdef KIRARI_NET_F16
+      if (TY == 1u) {
+        dst_p.v[o / 2u] = f16vec2(mix(clamp(v, vec2(-65504.0), vec2(65504.0)), v, isnan(v)));  // to_half
+        continue;
+      }
+#endif
+      KIRARI_STORE(dst, TY, o, v.x)
+      KIRARI_STORE(dst, TY, o + 1u, v.y)
+    }
+  }
+}

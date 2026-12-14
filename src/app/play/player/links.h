@@ -108,6 +108,13 @@ struct OutputSize {
 // Une acquisition plus longue que cela a attendu l'écran (une image rendue par le compositeur ou le pilote
 // à un vsync) ; plus courte, elle a trouvé une image libre.
 inline constexpr std::int64_t kAcquireBlockedUs = 1'000;
+// Une présentation plus longue est dite au journal, avec ses étapes (placebo_screen.cpp) : à 60 Hz, six
+// images manquées.
+inline constexpr std::int64_t kSlowPresentUs = 100'000;
+// La n-ième présentation lente (n ≥ 1) est-elle écrite ? Les 10 premières, puis une sur 100. Pur.
+constexpr bool slow_present_logged(int n) {
+  return n >= 1 && (n <= 10 || n % 100 == 0);
+}
 
 // Ce qu'une présentation a coûté, mesuré par l'écran.
 struct ScreenTiming {
