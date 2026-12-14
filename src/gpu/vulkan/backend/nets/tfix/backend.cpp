@@ -58,8 +58,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
     // Porte stricte quel que soit le réglage « Vitesse avant précision », comme RIFE et DRBA : TemporalFix
     // précède SPAN, qui agrandit une dérive (Q10).
     request->strict = true;
-    // La tête (quatrième morceau de la fenêtre) lit son entrée en Nhwc16, écrite ainsi par tfix_fused_conf.
-    request->nhwc_input = window && i == 3;
+    // Les blocs et la tête de la fenêtre lisent leur entrée en Nhwc16 là où la construction le décide (avec
+    // matrices), écrite ainsi par tfix_fused_first, _glue et _conf au lieu d'être recopiée.
+    request->nhwc_input = window;
     auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
     key.artifacts.push_back(core::to_utf8(built->path));

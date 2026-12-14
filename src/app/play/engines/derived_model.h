@@ -35,11 +35,14 @@ std::expected<std::filesystem::path, Refusal> derived_model(const std::filesyste
 inline constexpr int kDerivedSizesKept = 4;
 
 // Purge des dérivés à la taille fixée d'une famille : les fichiers de dir nommés
-// <family><l>x<h>-<reste>. used est celui qui vient de servir, son nom finit par l'empreinte de la
-// source (16 chiffres avant l'extension) et sa date est rafraîchie. Les fichiers dont le nom ne porte
-// pas cette empreinte (source remplacée) sont retirés ; des autres, seules les keep tailles servies
-// le plus récemment restent. Rend le nombre de fichiers retirés ; un échec de suppression est ignoré.
+// <family><l>x<h>-<reste>. used est celui qui vient de servir, et sa date est rafraîchie. sha16 est
+// l'empreinte de la source (16 chiffres hexadécimaux) ; vide, celle qui finit le nom de used, avant
+// l'extension (rien n'est retiré si ce n'en est pas une). Les
+// fichiers dont le nom ne porte pas cette empreinte (source remplacée) sont retirés ; des autres, seules les
+// keep tailles servies le plus récemment restent. Rend le nombre de fichiers retirés ; un échec de
+// suppression est ignoré.
 int purge_sized_derivatives(const std::filesystem::path& dir, std::string_view family,
-                            const std::filesystem::path& used, int keep = kDerivedSizesKept);
+                            const std::filesystem::path& used, int keep = kDerivedSizesKept,
+                            std::string_view sha16 = {});
 
 }  // namespace kirari::app::play

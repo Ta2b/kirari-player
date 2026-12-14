@@ -248,7 +248,7 @@ void ExportWriter::run(const std::stop_token& stop) {
   State& s = *state_;
   const auto log = log_channel("export");
   const auto sink = [&](AVPacket& packet) -> std::expected<void, Refusal> {
-    auto written = s.muxer.write_video(packet);
+    auto written = s.muxer.write_video(packet, stop);
     bytes_.store(s.muxer.bytes());
     return written;
   };
@@ -324,7 +324,7 @@ void ExportWriter::run(const std::stop_token& stop) {
   }
   s.last.reset();  // rendue avant le vidage : l'appelant retrouve toutes ses images après finish()
   if (auto flushed = s.encoder->encode(nullptr, sink); !flushed) return fail(std::move(flushed.error()));
-  if (auto closed = s.muxer.finish(); !closed) return fail(std::move(closed.error()));
+  if (auto closed = s.muxer.finish(stop); !closed) return fail(std::move(closed.error()));
   bytes_.store(s.muxer.bytes());
   {
     const std::scoped_lock lock(mutex_);

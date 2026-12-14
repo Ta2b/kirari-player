@@ -10,7 +10,7 @@
 # de l'incluant : un en-tête de src/core changé n'envoyait plus tout src/ (13 min) à l'analyse. La nuit
 # analyse tout, ce qu'une macro ou un chemin d'inclusion inhabituel aurait caché.
 # KIRARI_TIDY_ONLY (une expression régulière sur le chemin, « ^src/gpu/nvidia/ ») : seulement ces fichiers. Les tâches
-# TensorRT et macOS (P5.8) n'analysent que ce que la tâche Linux ne compile pas.
+# CUDA et macOS (P5.8) n'analysent que ce que la tâche Linux ne compile pas.
 # KIRARI_TIDY_SHARD (« 2/3 ») : seulement la 2e part sur 3 des fichiers retenus, pour répartir l'analyse sur plusieurs
 # tâches (tout src/ prenait 20 min sur une seule, lancement 46803487430).
 # Usage : tools/ci/clang-tidy-src.sh <dossier de build> [exécutable clang-tidy]

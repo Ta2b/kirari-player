@@ -15,6 +15,7 @@ kirari_add_unit_tests(vk_compute
     detect_test.cpp
     execution_test.cpp
     memory_test.cpp
+    recording_sets_test.cpp
     resample_test.cpp
     rife_test.cpp
     rig.cpp

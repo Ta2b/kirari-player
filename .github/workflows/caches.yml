@@ -6,7 +6,8 @@ name: Caches
 
 on:
   workflow_run:
-    workflows: [CI, Release Linux, Release Windows]
+    # Release : une étiquette poussée lance release.yml, qui appelle Release Linux et Release Windows sous son nom.
+    workflows: [CI, Release, Release Linux, Release Windows]
     types: [completed]
   workflow_dispatch:
 

@@ -28,7 +28,7 @@ def lizard_rows(root, targets):
 
 
 def cuda_rows():
-    """Les .cu et .cuh de src/ (les noyaux TensorRT), que lizard ne lit pas sous leur extension : copiés en .cpp
+    """Les .cu et .cuh de src/ (le backend CUDA), que lizard ne lit pas sous leur extension : copiés en .cpp
     dans un dossier temporaire qui garde les chemins, mesurés, puis renommés comme à l'origine (B28-06)."""
     files = subprocess.run(["git", "ls-files", "-z", "--", "src/*.cu", "src/*.cuh"], cwd=ROOT, check=True,
                            capture_output=True, text=True).stdout.split("\0")

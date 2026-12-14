@@ -5,6 +5,7 @@
 // une destruction a eu lieu depuis la précédente.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -57,6 +58,37 @@ class DestroyedLog {
   mutable std::mutex mutex_;
   std::array<std::uint64_t, kCapacity> ring_{};
   std::atomic<std::uint64_t> count_{0};
+};
+
+// La lecture du journal par un cache : chaque advance() lit les destructions survenues depuis la précédente.
+class DestroyedWatch {
+ public:
+  explicit DestroyedWatch(const DestroyedLog& log) : log_(&log), mark_(log.mark()) {}
+
+  // Vrai si un tampon ou une image a été détruit depuis l'appel précédent. gone() ne répond que sur ce que
+  // cet appel a lu : une poignée détruite avant, et peut-être déjà réutilisée, n'y est plus.
+  bool advance() {
+    gone_.clear();
+    complete_ = true;
+    if (log_->mark() == mark_) return false;
+    const DestroyedLog::Read read = log_->since(mark_, gone_);
+    mark_ = read.mark;
+    complete_ = read.complete;
+    return true;
+  }
+
+  // La poignée est parmi celles que le dernier advance() a lues, ou le journal en a perdu : tout est à
+  // oublier.
+  template <class Handle>
+  bool gone(Handle handle) const {
+    return !complete_ || std::ranges::contains(gone_, handle_word(handle));
+  }
+
+ private:
+  const DestroyedLog* log_;
+  std::uint64_t mark_;
+  bool complete_ = true;
+  std::vector<std::uint64_t> gone_;
 };
 
 }  // namespace kirari::gpu::vk

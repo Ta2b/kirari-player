@@ -45,6 +45,10 @@ inline constexpr int kDrbaFusedTimeChannel = 95;   // X_1 et X_2
 // par paire (D6) : 48 sur les 57 fixes, au pas de 16 des matrices et de Nhwc16, comme le cache de la tête
 // du moteur CUDA (nets/drba/tail.cuh).
 inline constexpr int kDrbaFusedFixedChannels = 48;
+// Les canaux de Y_2 que la fin lit : le flot (Z 0-3) et le masque (Z 4), quatre phases de DepthToSpace
+// chacun, soit Y 0-19 ; le dernier bloc ne calcule qu'eux (D8, comme la projection finale du moteur CUDA,
+// nets/drba/tail.cuh). Les plans de Y_2 gardent leur place : celle du canal c ne dépend pas du total.
+inline constexpr int kDrbaFusedReadChannels = 20;
 
 // Le découpage : t, le plus petit des trois facteurs de réduction (4 ou 8).
 struct DrbaFusedPlan {

@@ -14,7 +14,7 @@
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
-#include "onnx/utf8.h"
+#include "core/utf8_path.h"
 
 namespace kirari::app::play {
 
@@ -75,7 +75,7 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
     std::snprintf(folder.text.data(), folder.text.size(), "%s",
                   typed.c_str());  // le champ montre ce qui compte
     std::error_code error;
-    const std::filesystem::path path = onnx::path_from_utf8(typed);
+    const std::filesystem::path path = core::path_from_utf8(typed);
     // Un chemin relatif dépendrait du dossier de lancement ; le dossier doit exister (ou son parent, que la
     // création fera) et accepter l'écriture, sinon l'écriture échouerait plus tard (B23-14).
     if (typed.empty()) {

@@ -168,7 +168,7 @@ void refresh_desktop_database(const std::filesystem::path& dir) {
     std::error_code error;
     if (!std::filesystem::exists(tool, error)) continue;
     const onnx::ProcessSpec spec{
-        .program = tool, .args = {onnx::utf8_path(dir)}, .timeout = std::chrono::seconds(15)};
+        .program = tool, .args = {core::to_utf8(dir)}, .timeout = std::chrono::seconds(15)};
     const bool refreshed = onnx::run_process(spec, [](std::string_view) {}, std::stop_token()).has_value();
     static_cast<void>(refreshed);  // au mieux, voir plus haut
     return;
@@ -203,7 +203,7 @@ const char* video_dialog_pattern() {
 
 std::expected<std::string, Refusal> desktop_entry(const std::filesystem::path& executable,
                                                   bool icon_installed) {
-  const std::string path = onnx::utf8_path(executable);
+  const std::string path = core::to_utf8(executable);
   const bool control = std::ranges::any_of(path, [](char c) {
     const auto byte = static_cast<unsigned char>(c);
     return byte < 0x20 || byte == 0x7F;
@@ -238,7 +238,7 @@ std::expected<std::string, Refusal> window_entry(const std::filesystem::path& ex
                                                  bool icon_installed) {
   // Le chemin passe les mêmes refus que la fiche d'inscription : on part d'elle.
   if (auto full = desktop_entry(executable, icon_installed); !full) return std::unexpected(full.error());
-  const std::string path = onnx::utf8_path(executable);
+  const std::string path = core::to_utf8(executable);
   return std::format(
       "[Desktop Entry]\n"
       "Type=Application\n"
@@ -452,7 +452,7 @@ std::filesystem::path launcher_of(const PlayerPlace& place) {
 std::expected<std::string, Refusal> register_player(const PlayerPlace& place) {
   forget_default_player();
 #if defined(_WIN32)
-  if (auto written = write_registry(registry_values(onnx::utf8_path(place.executable))); !written)
+  if (auto written = write_registry(registry_values(core::to_utf8(place.executable))); !written)
     return std::unexpected(std::move(written.error()));
   return i18n::tr_format(
       "Kirari is in \"Open with\". To make it the default: \"Make this the default player\" in Settings > "
@@ -478,14 +478,14 @@ std::expected<std::string, Refusal> register_player(const PlayerPlace& place) {
       "Kirari is in \"Open with\" ({}). To make it the default: \"Make this the default player\" in Settings "
       "> "
       "General > Application, or xdg-mime default {}{}",
-      onnx::utf8_path(file), kDesktopId, mime_list());
+      core::to_utf8(file), kDesktopId, mime_list());
 #endif
 }
 
 bool refresh_registration(const PlayerPlace& place) {
 #if defined(_WIN32)
   // Inscrit si le ProgId a sa commande ; à refaire si elle nomme un autre exécutable.
-  const std::vector<RegistryValue> values = registry_values(onnx::utf8_path(place.executable));
+  const std::vector<RegistryValue> values = registry_values(core::to_utf8(place.executable));
   const auto command = std::ranges::find_if(values, [](const RegistryValue& value) {
     return value.key.ends_with("Kirari.Video\\shell\\open\\command");
   });
@@ -549,7 +549,7 @@ bool make_window_known(const PlayerPlace& place) {
 std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) {
   forget_default_player();
 #if defined(_WIN32)
-  if (auto erased = erase_registry(onnx::utf8_path(place.executable)); !erased)
+  if (auto erased = erase_registry(core::to_utf8(place.executable)); !erased)
     return std::unexpected(std::move(erased.error()));
   return std::string(i18n::tr("Kirari is no longer in \"Open with\"."));
 #elif defined(__APPLE__)
@@ -568,7 +568,7 @@ std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) 
   if (!std::filesystem::remove(file, error)) {
     if (error) {
       return refuse(RefusalCode::FileUnwritable,
-                    std::format("{} : {}", onnx::utf8_path(file), error.message()));
+                    std::format("{} : {}", core::to_utf8(file), error.message()));
     }
     return std::string(i18n::tr("Kirari was not registered: nothing to remove."));
   }

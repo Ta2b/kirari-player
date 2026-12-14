@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,6 +46,11 @@ struct ListAccounts {
 ListAccounts read_list_accounts(const std::filesystem::path& file);
 std::expected<void, Refusal> save_list_accounts(const std::filesystem::path& file,
                                                 const ListAccounts& accounts);
+// Lit, change et réécrit sous le même verrou : une connexion, une déconnexion et un jeton renouvelé en même
+// temps ne s'effacent pas l'un l'autre. Un fichier présent mais illisible est refusé sans réécriture (il
+// garde les autres comptes). Rend les comptes écrits.
+std::expected<ListAccounts, Refusal> update_list_accounts(const std::filesystem::path& file,
+                                                          const std::function<void(ListAccounts&)>& change);
 
 // Un jeton n'a que les caractères d'un JWT ou d'un jeton opaque : rien qui casse une ligne du fichier ou
 // l'en-tête que curl envoie.

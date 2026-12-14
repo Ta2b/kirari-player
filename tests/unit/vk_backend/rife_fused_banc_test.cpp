@@ -1,7 +1,7 @@
-// Banc caché du RIFE fusionné à la taille de la lecture (1920 × 1088) : le temps d'une image en régime
-// établi, encodeur compris une fois sur trois (facteur 3 : la paire qui suit garde l'encodage de B), puis
-// sans encodeur, et le profil des dispatchs des réseaux au journal. L'écart entre l'image entière et la somme
-// des réseaux est ce que coûtent les noyaux de colle et les trous entre soumissions.
+// Banc caché du RIFE fusionné (4.25 et 4.22 lite) à la taille de la lecture (1920 × 1088) : le temps d'une
+// image en régime établi, encodeur compris une fois sur trois (facteur 3 : la paire qui suit garde l'encodage
+// de B), puis sans encodeur, et le profil des dispatchs des réseaux au journal. L'écart entre l'image entière
+// et la somme des réseaux est ce que coûtent les noyaux de colle et les trous entre soumissions.
 //   kirari_vk_backend_tests "[.rife_fused_banc]"
 #include <array>
 #include <chrono>
@@ -9,6 +9,7 @@
 #include <format>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -30,7 +31,8 @@ constexpr int kFrames = 120;
 }  // namespace
 
 TEST_CASE("RIFE fusionné : temps d'une image à 1920 × 1088", "[.rife_fused_banc]") {
-  const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "rife_v4.25.onnx";
+  const std::string name = GENERATE(as<std::string>{}, "rife_v4.25", "rife_v4.22_lite");
+  const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / (name + ".onnx");
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
   TempDir dir("kirari-rife-fused-banc");
   // Comme la lecture : le choix des tables ou le choix déduit, sans mesure ; le profil sur demande ; avec et
@@ -99,9 +101,9 @@ TEST_CASE("RIFE fusionné : temps d'une image à 1920 × 1088", "[.rife_fused_ba
   const double with_encoder = timed(true);
   const double without_encoder = timed(false);
   std::cout << std::format(
-      "\n== RIFE 4.25 fusionné {}×{}{}{} : {:.3f} ms par image (encodeur une fois sur trois), "
+      "\n== {} fusionné {}×{}{}{} : {:.3f} ms par image (encodeur une fois sur trois), "
       "{:.3f} ms sans encodeur ==\n",
-      kWidth, kHeight, matrices ? "" : ", sans matrices", profile ? ", profil des dispatchs" : "",
+      name, kWidth, kHeight, matrices ? "" : ", sans matrices", profile ? ", profil des dispatchs" : "",
       with_encoder, without_encoder);
   loaded->reset();  // le profil des réseaux s'écrit au journal quand ils se déchargent
 }

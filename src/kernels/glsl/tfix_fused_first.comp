@@ -14,14 +14,15 @@ void main() {
   const uint plane = uint(s.lh[0] * s.lw[0]);
   const uint at = uint(y * s.lw[0] + x);
   const int frame = kSupportFrame[k];
-  const uint dst = s.x[0] + uint(k * kTfixX0) * plane + at;
+#define X0(c) x_index(0, k, c, at, plane)
   for (int c = 0; c < kTfixImage; ++c) {
-    zone.v[dst + uint(c) * plane] = float16_t(pyramid(kTfixCenter, 0, uint(c) * plane + at));
-    zone.v[dst + uint(3 + c) * plane] = float16_t(pyramid(frame, 0, uint(c) * plane + at));
+    zone.v[X0(c)] = float16_t(pyramid(kTfixCenter, 0, uint(c) * plane + at));
+    zone.v[X0(3 + c)] = float16_t(pyramid(frame, 0, uint(c) * plane + at));
   }
   for (int c = 0; c < kTfixTraits; ++c) {
-    zone.v[dst + uint(6 + c) * plane] = float16_t(pyramid(kTfixCenter, 0, uint(3 + c) * plane + at));
-    zone.v[dst + uint(10 + c) * plane] = float16_t(pyramid(frame, 0, uint(3 + c) * plane + at));
+    zone.v[X0(6 + c)] = float16_t(pyramid(kTfixCenter, 0, uint(3 + c) * plane + at));
+    zone.v[X0(10 + c)] = float16_t(pyramid(frame, 0, uint(3 + c) * plane + at));
   }
-  zone.v[dst + 14u * plane] = float16_t(kTime[k]);
+  zone.v[X0(14)] = float16_t(kTime[k]);
+  x_padding(0, k, at, plane);
 }

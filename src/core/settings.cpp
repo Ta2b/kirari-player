@@ -170,7 +170,9 @@ std::expected<void, Refusal> validate_settings(const Settings& settings) {
 
 std::expected<Settings, Refusal> parse_settings(std::string_view toml_text,
                                                 std::vector<std::string>* skipped) {
-  auto root = fields::parse(toml_text, RefusalCode::FileUnreadable, "settings.toml");
+  // Un TOML invalide est un fichier lu mais pas compris (ProfileUnreadable, comme play.toml) : le lecteur le
+  // met de côté et repart des défauts, au lieu de ne plus jamais pouvoir l'écrire.
+  auto root = fields::parse(toml_text, RefusalCode::ProfileUnreadable, "settings.toml");
   if (!root) return std::unexpected(root.error());
   // Une version plus récente se lit avec ce que celle-ci en connaît (A22-07) : le lecteur ne perd pas ses
   // moteurs choisis pour un numéro ; ses clés inconnues restent à la réécriture. Une version absente ou
@@ -204,7 +206,7 @@ std::expected<Settings, Refusal> load_settings(const std::filesystem::path& path
 std::expected<std::string, Refusal> format_settings(const Settings& settings,
                                                     std::string_view existing_toml) {
   if (auto r = validate_settings(settings); !r) return std::unexpected(r.error());
-  auto root = fields::parse(existing_toml, RefusalCode::FileUnreadable, "settings.toml");
+  auto root = fields::parse(existing_toml, RefusalCode::ProfileUnreadable, "settings.toml");
   if (!root) return std::unexpected(root.error());
 
   // Jamais abaissée : la version plus récente, relancée, sait qu'un lecteur plus ancien est passé.

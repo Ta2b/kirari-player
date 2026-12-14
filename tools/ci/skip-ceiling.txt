@@ -9,8 +9,8 @@ coopmat_m8), que lavapipe n'a pas : elles passaient en WARN puis return, sans ri
 sautées : 17. Puis les tuiles en produits float16 par paires (net_conv_tiled_test.cpp, b962a08), qui demandent
 VK_VALVE_shader_mixed_float_dot_product, que lavapipe n'a pas : 18. Le relever demande une raison.
 lavapipe 18
-asan-ubsan 17
-tsan 17
+asan-ubsan 18
+tsan 18
 tsan-pr 0
 # Le rejeu du corpus de fuzz sous ASan, sur chaque pull request : aucun saut.
 asan-fuzz 0
@@ -37,7 +37,8 @@ core-asan-ubsan 0
 core-tsan 0
 arch 0
 # Le lecteur entier sous le GCC d'Arch, lavapipe : comme la tâche lavapipe.
-arch-player 17
+arch-player 18
 # La version livrée (Release, LTO) sous lavapipe, dans release-linux.yml : comme la tâche lavapipe (les 14 de
-# décembre, oubliés ici jusqu'au paquet de contrôle sans étiquette, et les trois matrices coopératives).
-linux-release 17
+# décembre, oubliés ici jusqu'au paquet de contrôle sans étiquette, les trois matrices coopératives et les produits
+# float16 par paires). asan-ubsan, tsan et arch-player aussi : ils lancent le même lecteur entier sous lavapipe.
+linux-release 18

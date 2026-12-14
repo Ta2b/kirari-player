@@ -4,8 +4,6 @@
 #include <charconv>
 #include <deque>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -52,18 +50,9 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
   } else if (key == "size") {
     if (auto problem = read_size(rest, manifest)) return problem;
     size = true;
-  } else if (key == "piece") {
-    if (!is_piece_file_name(rest)) return "morceau « " + std::string(rest) + " »";
-    manifest.pieces.emplace_back(rest);
-  } else if (key == "sizes") {
-    auto sizes = parse_sizes(rest);
-    if (!sizes) return "tailles illisibles";
-    manifest.sizes = std::move(*sizes);
-  } else if (key == "digests") {
-    auto digests = parse_digests(rest);
-    if (!digests) return "empreintes illisibles";
-    manifest.digests = std::move(*digests);
-  } else {
+  } else if (const auto piece = read_piece_line(key, rest, manifest); !piece) {
+    return piece.error();
+  } else if (!*piece) {
     return "champ « " + std::string(key) + " » inconnu";
   }
   return std::nullopt;
@@ -178,9 +167,8 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_fused(const std::file
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}{}", stem, kGmfssFusedExtension));
   // Déjà dérivé : le manifeste est écrit en dernier, sa présence dit que l'IFNet y est.
-  if (std::ifstream known(manifest_path); known) {
-    const std::string text{std::istreambuf_iterator<char>(known), std::istreambuf_iterator<char>()};
-    if (const auto parsed = parse_gmfss_manifest(text);
+  if (const auto text = read_manifest(manifest_path)) {
+    if (const auto parsed = parse_gmfss_manifest(*text);
         parsed && parsed->height == height && parsed->width == width && pieces_intact(dir, *parsed))
       return manifest_path;
   }
@@ -188,20 +176,15 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_fused(const std::file
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   auto ifnet = gmfss_ifnet(*bytes, height, width);
   if (!ifnet) return std::unexpected(std::move(ifnet.error()));
-  const std::string file = std::format("{}-ifnet.onnx", stem);
-  const std::string digest = sha256_hex(byte_text(*ifnet));
-  if (!file_matches(dir / core::path_from_utf8(file), ifnet->size(), digest)) {
-    if (auto written = core::write_atomic(dir / core::path_from_utf8(file), *ifnet); !written)
-      return std::unexpected(std::move(written.error()));
-  }
-  const GmfssFusedManifest manifest{.height = height,
-                                    .width = width,
-                                    .pieces = {core::to_utf8(fusion.filename()), file},
-                                    .sizes = {bytes->size(), ifnet->size()},
-                                    .digests = {*sha, digest}};
-  const std::string text = format_gmfss_manifest(manifest);
-  const auto* raw = reinterpret_cast<const std::byte*>(text.data());
-  if (auto written = core::write_atomic(manifest_path, std::span(raw, text.size())); !written)
+  // La fusion d'abord, telle qu'elle est ; puis l'IFNet dérivé.
+  GmfssFusedManifest manifest{.height = height,
+                              .width = width,
+                              .pieces = {core::to_utf8(fusion.filename())},
+                              .sizes = {bytes->size()},
+                              .digests = {*sha}};
+  if (auto kept = keep_piece(dir, std::format("{}-ifnet.onnx", stem), *ifnet, manifest); !kept)
+    return std::unexpected(std::move(kept.error()));
+  if (auto written = write_manifest(manifest_path, format_gmfss_manifest(manifest)); !written)
     return std::unexpected(std::move(written.error()));
   return manifest_path;
 }

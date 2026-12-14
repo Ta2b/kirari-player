@@ -110,6 +110,37 @@ TEST_CASE("Listes : les comptes relus tels qu'écrits, lisibles du seul utilisat
   std::filesystem::remove_all(dir);
 }
 
+// Une connexion, une déconnexion et un jeton renouvelé passent par update_list_accounts : chacun change le
+// fichier tel qu'il est, pas une copie lue avant (le jeton de MyAnimeList se renouvelle pendant un envoi).
+TEST_CASE("Listes : un changement porte sur les comptes du fichier, jamais sur un fichier illisible",
+          "[app][list_login]") {
+  const auto dir = scratch_dir("accounts-update");
+  const auto file = dir / "list-accounts.tsv";
+  ListAccounts accounts;
+  accounts.anilist = ListAccount{.token = "a1", .user = "t"};
+  accounts.mal = ListAccount{.token = "m1", .refresh = "r1", .user = "t"};
+  REQUIRE(save_list_accounts(file, accounts));
+  const ListAccounts stale = read_list_accounts(file);
+  // Pendant ce temps, AniList est déconnecté.
+  REQUIRE(update_list_accounts(file, [](ListAccounts& now) { now.anilist.reset(); }));
+  // Le renouvellement de MyAnimeList ne ramène pas le compte AniList de sa copie.
+  auto renewed = update_list_accounts(file, [&](ListAccounts& now) {
+    if (now.mal && stale.mal && now.mal->refresh == stale.mal->refresh)
+      now.mal = ListAccount{.token = "m2", .refresh = "r2", .user = "t"};
+  });
+  REQUIRE(renewed);
+  CHECK_FALSE(renewed->anilist);
+  CHECK(renewed->mal->token == "m2");
+  CHECK(read_list_accounts(file) == *renewed);
+  // Un dossier à la place du fichier : refusé à la relecture, rien n'est écrit.
+  const auto folder = dir / "dossier.tsv";
+  std::filesystem::create_directories(folder);
+  const auto refused = update_list_accounts(folder, [](ListAccounts& now) { now.anilist.reset(); });
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().code == kirari::RefusalCode::FileUnreadable);
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Listes : le secret part dans la configuration de curl, échappé", "[app][list_login]") {
   const auto config = curl_private_config({.url = "https://api.myanimelist.net/v2/anime/1/my_list_status",
                                            .method = "PATCH",

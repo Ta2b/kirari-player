@@ -8,7 +8,7 @@
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
-#include "app/play/ui/hover_ink.h"
+#include "app/play/ui/card_button.h"
 #include "app/play/ui/menu/panel_tip.h"
 #include "app/play/ui/theme.h"
 
@@ -18,19 +18,6 @@ namespace {
 constexpr float kWidth = 340.0F;
 constexpr float kPad = 12.0F;
 const ImVec4 kDim(1.0F, 1.0F, 1.0F, 0.6F);
-
-// Un bouton de la carte, comme ceux de la carte « Épisode suivant » : plein pour l'action principale.
-bool card_button(const char* label, float width, bool primary) {
-  const ImVec4 fill = primary ? ImVec4(0.95F, 0.95F, 0.96F, 1.0F) : theme::kRaised;
-  const ImVec4 hover = inked(primary ? ImVec4(1.0F, 1.0F, 1.0F, 1.0F) : theme::kRaisedHover);
-  ImGui::PushStyleColor(ImGuiCol_Button, fill);
-  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover);
-  ImGui::PushStyleColor(ImGuiCol_ButtonActive, hover);
-  ImGui::PushStyleColor(ImGuiCol_Text, primary ? ImVec4(0.05F, 0.06F, 0.08F, 1.0F) : ImVec4(1, 1, 1, 0.95F));
-  const bool pressed = ImGui::Button(label, {width, 0.0F});
-  ImGui::PopStyleColor(4);
-  return pressed;
-}
 
 // « 2023 · 28 episodes » ; ce qui est inconnu est omis.
 std::string details(const AniListSeries& series) {

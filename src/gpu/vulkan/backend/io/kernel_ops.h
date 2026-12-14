@@ -36,6 +36,7 @@
 #include "gpu/vulkan/backend/sched/stage_clock.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/context.h"
+#include "gpu/vulkan/compute/destroyed_log.h"
 #include "gpu/vulkan/compute/kernel_runner.h"
 #include "gpu/vulkan/compute/kernel_types.h"
 #include "gpu/vulkan/compute/memory.h"
@@ -332,8 +333,7 @@ class VulkanKernelOps final : public KernelOps {
   std::vector<Cached> recordings_;
   RetiredRecordings retired_;  // sortis du cache, libérés à leur arrêt (après recordings_)
   std::uint64_t uses_ = 0;
-  std::uint64_t destroyed_mark_ = 0;  // DestroyedLog::mark à la dernière purge
-  std::vector<std::uint64_t> gone_;   // poignées détruites depuis, lues par forget_destroyed
+  DestroyedWatch destroyed_;
   // Le lot d'images du décodeur en cours, gardé vivant : ses poignées ne peuvent pas passer à un
   // autre lot tant qu'on le tient. Un lot neuf change pool_generation_, qui entre dans les clés
   // des enregistrements qui copient depuis une image : ceux de l'ancien lot ne se rejouent plus.

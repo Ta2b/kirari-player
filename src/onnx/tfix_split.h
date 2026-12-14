@@ -76,6 +76,10 @@ bool is_tfix_fused_manifest(const std::filesystem::path& path);
 // Version de la dérivation : elle entre dans le nom des fichiers.
 inline constexpr std::string_view kTfixFusedDerivation = "fusion1";
 
+// Le début du nom de chaque fichier dérivé d'un rôle (« <modèle>-fusion1-window-half- »), que suivent la
+// taille, l'empreinte du modèle et le morceau : la famille que le lecteur purge (purge_sized_derivatives).
+std::string tfix_fused_family(const std::filesystem::path& onnx, TfixRole role, bool half);
+
 // Les morceaux d'un rôle et leur manifeste, écrits dans dir sous des noms qui portent la dérivation, le rôle,
 // la taille, la demi-taille et l'empreinte du modèle ; ce qui s'y trouve déjà et reste intact est gardé.
 // Rend le chemin du manifeste. Refus : ModelUnreadable, ceux d'analyze_tfix et split_tfix, FileUnwritable.

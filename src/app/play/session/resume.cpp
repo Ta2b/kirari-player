@@ -3,20 +3,16 @@
 #include "app/play/session/resume.h"
 
 #include <algorithm>
-#include <cctype>
-#include <charconv>
 #include <chrono>
 #include <format>
-#include <fstream>
-#include <istream>
 #include <iterator>
 #include <mutex>
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <thread>
 #include <vector>
 
+#include "app/play/session/tsv_store.h"
 #include "core/text.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
@@ -41,15 +37,12 @@ struct Entry {
 
 // Le fichier tel qu'il est retenu : chemin absolu sans . ni .., et sa taille.
 std::optional<Entry> identify(const std::filesystem::path& file) {
+  std::optional<std::string> path = tsv::path_field(file);
+  if (!path) return std::nullopt;
   std::error_code error;
-  const std::filesystem::path absolute = std::filesystem::weakly_canonical(file, error);
+  const std::uintmax_t size = std::filesystem::file_size(core::path_from_utf8(*path), error);
   if (error) return std::nullopt;
-  const std::uintmax_t size = std::filesystem::file_size(absolute, error);
-  if (error) return std::nullopt;
-  std::string path =
-      core::to_utf8(absolute);  // jamais path::string() : un nom japonais sous Windows (A13-11)
-  if (path.find_first_of("\t\n\r") != std::string::npos) return std::nullopt;
-  return Entry{.size = size, .path = std::move(path)};
+  return Entry{.size = size, .path = std::move(*path)};
 }
 
 // Deux chemins retenus désignent-ils le même fichier ? Sous Windows et macOS, sans égard à la casse. Sous
@@ -74,60 +67,22 @@ std::string_view file_name(std::string_view path) {
   return slash == std::string_view::npos ? path : path.substr(slash + 1);
 }
 
-template <class T>
-bool parse(std::string_view text, T& value) {
-  const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-  return error == std::errc{} && end == text.data() + text.size();
-}
-
 // Une ligne : position, taille, durée et chemin, séparés par des tabulations. Le chemin n'en contient
 // jamais (identify) : trois tabulations disent une ligne avec sa durée, deux une ligne d'avant elle.
 std::optional<Entry> parse_line(std::string_view line) {
-  std::vector<std::string_view> fields;
-  for (std::size_t at = 0;;) {
-    const std::size_t tab = line.find('\t', at);
-    fields.push_back(line.substr(at, tab == std::string_view::npos ? std::string_view::npos : tab - at));
-    if (tab == std::string_view::npos) break;
-    at = tab + 1;
-  }
+  const std::vector<std::string_view> fields = tsv::fields(line);
   if (fields.size() < 3 || fields.size() > 4 || fields.back().empty()) return std::nullopt;
   Entry e;
-  if (!parse(fields[0], e.position_us) || !parse(fields[1], e.size)) return std::nullopt;
-  if (fields.size() == 4 && (!parse(fields[2], e.duration_us) || e.duration_us < 0)) return std::nullopt;
+  if (!tsv::number(fields[0], e.position_us) || !tsv::number(fields[1], e.size)) return std::nullopt;
+  if (fields.size() == 4 && (!tsv::number(fields[2], e.duration_us) || e.duration_us < 0))
+    return std::nullopt;
   e.path = std::string(fields.back());
   return e;
 }
 
-// Les lignes lisibles, de la plus ancienne à la plus récente ; les autres sont ignorées.
-std::vector<Entry> parse_entries(std::istream& in) {
-  std::vector<Entry> entries;
-  std::string line;
-  while (std::getline(in, line)) {
-    if (auto e = parse_line(line)) entries.push_back(std::move(*e));
-  }
-  return entries;
-}
-
+// Les lignes lisibles, de la plus ancienne à la plus récente ; un fichier illisible n'en a aucune.
 std::vector<Entry> load(const std::filesystem::path& store) {
-  std::ifstream in(store);
-  return parse_entries(in);
-}
-
-// Avant une réécriture : un fichier qui existe mais ne s'ouvre pas (tenu un instant par un autre
-// programme sous Windows) ne doit pas passer pour vide, sinon la réécriture perd toutes les autres
-// vidéos. Quelques essais, puis refus.
-std::expected<std::vector<Entry>, Refusal> load_for_update(const std::filesystem::path& store) {
-  for (int attempt = 0;; ++attempt) {
-    std::ifstream in(store);
-    if (in.is_open()) return parse_entries(in);
-    std::error_code error;
-    if (!std::filesystem::exists(store, error) && !error) return std::vector<Entry>{};
-    if (attempt == 9) {
-      return std::unexpected(Refusal{RefusalCode::FileUnwritable,
-                                     std::format("{} : relecture impossible", core::to_utf8(store))});
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-  }
+  return tsv::read_entries(store, tsv::ReadFor::Lookup, parse_line).value_or(std::vector<Entry>{});
 }
 
 // Les lecteurs d'un même processus passent l'un après l'autre sans délai : le verrou de fichier, pris
@@ -159,7 +114,7 @@ std::expected<void, Refusal> update(const std::filesystem::path& store, Change c
   lock_file += ".lock";
   const auto lock = onnx::KeyLock::acquire(lock_file, {}, onnx::LockWait::Block, std::chrono::seconds(2));
   if (!lock && lock.error().code == RefusalCode::CacheBusy) return std::unexpected(lock.error());
-  auto loaded = load_for_update(store);
+  auto loaded = tsv::read_entries(store, tsv::ReadFor::Rewrite, parse_line);
   if (!loaded) return std::unexpected(std::move(loaded.error()));
   std::vector<Entry> entries = std::move(*loaded);
   if (!change(entries)) return {};
@@ -213,8 +168,7 @@ std::expected<void, Refusal> remember_position(const std::filesystem::path& stor
     entry->position_us = position_us;
     entry->duration_us = std::max<std::int64_t>(duration_us, 0);
     entries.push_back(std::move(*entry));
-    if (entries.size() > kResumeEntries)
-      entries.erase(entries.begin(), entries.end() - static_cast<std::ptrdiff_t>(kResumeEntries));
+    tsv::keep_last(entries, kResumeEntries);
     return true;
   });
 }

@@ -21,6 +21,7 @@ extern "C" {
 }
 
 #include "av/input_whitelist.h"
+#include "av/read_retry.h"
 #include "core/log.h"
 #include "export/partial_file.h"
 
@@ -182,7 +183,9 @@ Muxer::Muxer(Muxer&& other) noexcept
       last_dts_(other.last_dts_),
       copies_done_(other.copies_done_),
       opened_(std::exchange(other.opened_, false)),
-      finished_(other.finished_) {}
+      finished_(other.finished_),
+      fault_(other.fault_),
+      copies_read_(other.copies_read_) {}
 
 Muxer::~Muxer() {
   if (opened_ && !finished_) {
@@ -340,21 +343,59 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
     copies_done_ = true;
     return {};
   }
-  return read_copy();
+  return read_copy({});
 }
 
 // --- Paquets ---
 
-std::expected<void, Refusal> Muxer::read_copy() {
+int Muxer::read_source() {
+  if (fault_.count > 0 && copies_read_ >= fault_.after_packets) {
+    --fault_.count;
+    if (!fault_.sticky_eof || input_->pb == nullptr) return fault_.error;
+    input_->pb->error = fault_.error;
+    input_->pb->eof_reached = 1;
+    return AVERROR_EOF;
+  }
+  const int err = av_read_frame(input_.get(), pending_.get());
+  if (err >= 0) ++copies_read_;
+  return err;
+}
+
+// Vrai : la lecture se retente, comme celle de la vidéo (av/read_retry.h). Une panne passagère (partage
+// réseau, disque USB qui se réveille) n'arrête plus l'audio et les sous-titres pour le reste de l'export.
+// Faux : les copies s'arrêtent là, dites par copy_error() sauf sur un arrêt demandé ; la vidéo encodée reste.
+bool Muxer::retry_copy(int err, av::ReadRetry& retry, const std::stop_token& stop) {
+  if (av::ReadRetry::heals(err) && retry.may_retry(err)) {
+    if (retry.attempts(err) == 0)
+      log_channel("export")->warn("lecture des pistes copiées : {}, nouvel essai", av_error_text(err));
+    if (!retry.wait(err, [&stop] { return stop.stop_requested(); })) return false;
+    // Une erreur de l'AVIOContext reste collée : sans l'effacer, chaque essai la rendrait.
+    if (err != AVERROR_INVALIDDATA && input_->pb != nullptr) {
+      input_->pb->error = 0;
+      input_->pb->eof_reached = 0;
+    }
+    return true;
+  }
+  copy_error_ = av_error_text(err);
+  log_channel("export")->warn("lecture des pistes copiées arrêtée : {}", copy_error_);
+  return false;
+}
+
+std::expected<void, Refusal> Muxer::read_copy(const std::stop_token& stop) {
+  av::ReadRetry retry(fault_.io_budget_ms > 0 ? fault_.io_budget_ms : av::kIoRetryBudgetMs);
   while (true) {
-    const int err = av_read_frame(input_.get(), pending_.get());
+    int err = read_source();
+    // Une erreur d'E/S pose aussi eof_reached : MP4, AVI ou MPEG-TS rendent alors AVERROR_EOF. L'erreur
+    // collée à l'AVIOContext dit la vraie cause (A14-01, comme le démultiplexeur de la lecture).
+    if (err == AVERROR_EOF && input_->pb != nullptr && input_->pb->error < 0 &&
+        input_->pb->error != AVERROR_EOF)
+      err = input_->pb->error;
     if (err == AVERROR_EOF) {
       copies_done_ = true;
       return {};
     }
-    if (err < 0) {  // la fin de la source illisible : la vidéo encodée reste, les copies s'arrêtent
-      copy_error_ = av_error_text(err);
-      log_channel("export")->warn("lecture des pistes copiées arrêtée : {}", copy_error_);
+    if (err < 0) {
+      if (retry_copy(err, retry, stop)) continue;
       copies_done_ = true;
       return {};
     }
@@ -371,7 +412,7 @@ std::expected<void, Refusal> Muxer::read_copy() {
   }
 }
 
-std::expected<void, Refusal> Muxer::write_copies(std::int64_t until_us) {
+std::expected<void, Refusal> Muxer::write_copies(std::int64_t until_us, const std::stop_token& stop) {
   while (!copies_done_ && pending_us_ <= until_us) {
     const auto index = static_cast<std::size_t>(pending_->stream_index);
     AVStream* to = output_->streams[map_[index]];
@@ -387,15 +428,15 @@ std::expected<void, Refusal> Muxer::write_copies(std::int64_t until_us) {
     pending_->pos = -1;
     if (const int err = av_interleaved_write_frame(output_, pending_.get()); err < 0)
       return refuse_av(RefusalCode::EncodeFailed, "mux : paquet copié", err);
-    if (auto next = read_copy(); !next) return next;
+    if (auto next = read_copy(stop); !next) return next;
   }
   return {};
 }
 
-std::expected<void, Refusal> Muxer::write_video(AVPacket& packet) {
+std::expected<void, Refusal> Muxer::write_video(AVPacket& packet, const std::stop_token& stop) {
   const std::int64_t ts = packet.dts != AV_NOPTS_VALUE ? packet.dts : packet.pts;
   if (ts != AV_NOPTS_VALUE) {
-    if (auto copied = write_copies(av_sat_add64(to_us(ts, encoder_time_base_), kCopyLeadUs)); !copied)
+    if (auto copied = write_copies(av_sat_add64(to_us(ts, encoder_time_base_), kCopyLeadUs), stop); !copied)
       return copied;
   }
   AVStream* video = output_->streams[0];
@@ -422,8 +463,8 @@ std::expected<void, Refusal> Muxer::write_video(AVPacket& packet) {
 
 // --- Fin du fichier ---
 
-std::expected<void, Refusal> Muxer::finish() {
-  if (auto copied = write_copies(std::numeric_limits<std::int64_t>::max()); !copied) return copied;
+std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
+  if (auto copied = write_copies(std::numeric_limits<std::int64_t>::max(), stop); !copied) return copied;
   if (const int err = av_write_trailer(output_); err < 0)
     return refuse_av(RefusalCode::EncodeFailed, "mux : fin du fichier", err);
   written_ = bytes();

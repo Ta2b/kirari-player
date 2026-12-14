@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Signe un fichier avec la clé Ed25519 des mises à jour : écrit <fichier>.sig, la signature en hexadécimal sur une
-# ligne, que le lecteur vérifie (manifest.toml, engines-nvidia.lock).
+# ligne, que le lecteur vérifie (manifest.toml).
 #
 #   AJP_UPDATE_KEY=<clé privée PEM> tools/release/sign-file.sh <fichier>
 set -euo pipefail

@@ -23,6 +23,17 @@ std::int64_t unix_now_s() {
       .count();
 }
 
+// Seul le jeton de MyAnimeList se renouvelle pendant un envoi. Il remplace celui du fichier s'il est encore
+// celui qu'on a renouvelé (read) : une déconnexion ou une connexion faite pendant l'envoi (le menu) n'est pas
+// effacée.
+void keep_renewed_mal(const fs::path& file, const ListAccounts& read, const ListAccounts& sent) {
+  const auto renewed = [&](ListAccounts& now) {
+    if (now.mal && read.mal && now.mal->refresh == read.mal->refresh) now.mal = sent.mal;
+  };
+  if (auto saved = update_list_accounts(file, renewed); !saved)
+    log_channel("app")->warn("listes : jeton renouvelé non gardé : {}", saved.error().detail);
+}
+
 }  // namespace
 
 ListTracker::ListTracker(fs::path settings_dir)
@@ -213,10 +224,7 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
       done.push_back({.service = service, .progress = (*sent)->progress, .completed = (*sent)->completed});
     }
   }
-  if (accounts != read) {
-    if (auto saved = save_list_accounts(accounts_file_, accounts); !saved)
-      log_channel("app")->warn("listes : jeton renouvelé non gardé : {}", saved.error().detail);
-  }
+  if (accounts.mal != read.mal) keep_renewed_mal(accounts_file_, read, accounts);
   lock.lock();
   send_due_ = false;
   for (const ListSent& one : done) sent_.push_back(one);

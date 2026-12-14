@@ -100,13 +100,16 @@ struct VideoDecoder::State {
   // du dernier paquet s'il est une image clé, sinon de la suivante (wait_key).
   std::optional<Packet> last;
   bool wait_key = false;
-  // B15-04 : les paquets envoyés depuis la dernière image clé, une fois la première image rendue (décodage
-  // matériel seulement, borné). Une erreur du pilote rouvre alors en logiciel depuis cette image clé, sans
-  // figer l'image jusqu'à la suivante ; delivered_us écarte ce qui a déjà été montré (catching_up).
+  // B15-04 : les paquets envoyés depuis la dernière image clé déjà montrée, une fois la première image rendue
+  // (décodage matériel seulement, borné). Une erreur du pilote rouvre alors en logiciel depuis cette image
+  // clé, sans figer l'image jusqu'à la suivante ; delivered_us écarte ce qui a déjà été montré (catching_up).
+  // Partir de la dernière clé envoyée perdait l'image tenue (held) quand elle la précédait : une panne sur
+  // l'image clé d'un GOP sautait la dernière image du précédent.
   static constexpr std::size_t kMaxGopPackets = 2048;
   static constexpr std::size_t kMaxGopBytes = std::size_t{48} << 20;
-  std::vector<Packet> gop;
+  std::deque<Packet> gop;
   std::size_t gop_bytes = 0;
+  int gop_keys = 0;  // images clés dans gop, la première comprise
   bool gop_valid = false;
   std::int64_t delivered_us = kNoPts;  // pts de la dernière image remise à l'aval
   bool catching_up = false;
@@ -124,6 +127,26 @@ struct VideoDecoder::State {
   bool color_fallback_logged = false;
   std::chrono::steady_clock::time_point last_data_log;
   int data_errors_unlogged = 0;
+  // VideoDecoder::fail_as_hardware : le logiciel joue un décodeur matériel, qui lâche à l'image fault_after.
+  bool posing_as_hardware = false;
+  int fault_after = -1;
+  int fault_error = 0;
+  int frames_received = 0;
+
+  // Une image en mémoire hôte venue d'un décodeur matériel : il est passé de lui-même en logiciel. Le
+  // logiciel qui joue un décodeur matériel (fail_as_hardware) n'en rend pas d'autre.
+  void note_host_frame(const AVFrame& frame) {
+    if (frame.hw_frames_ctx == nullptr && !posing_as_hardware)
+      fall_back("le décodeur a rendu une image logicielle");
+  }
+
+  // La panne posée par fail_as_hardware, à la place de l'image reçue.
+  int injected(int err, AVFrame& frame) {
+    if (fault_after < 0 || err < 0 || frames_received++ != fault_after) return err;
+    fault_after = -1;
+    av_frame_unref(&frame);
+    return fault_error;
+  }
 
   // --- Erreurs et repli en logiciel ---
 
@@ -212,19 +235,43 @@ struct VideoDecoder::State {
     return err;
   }
 
+  static bool is_key(const Packet& packet) { return (packet.av->flags & AV_PKT_FLAG_KEY) != 0; }
+
+  void reset_gop(bool valid) {
+    gop.clear();
+    gop_bytes = 0;
+    gop_keys = 0;
+    gop_valid = valid;
+  }
+
+  // Retire les paquets d'avant la deuxième image clé gardée ; faux s'il n'y en a qu'une.
+  bool drop_to_next_key() {
+    if (gop_keys < 2) return false;
+    const auto next = std::find_if(gop.begin() + 1, gop.end(), is_key);
+    for (auto it = gop.begin(); it != next; ++it) gop_bytes -= it->footprint();
+    gop.erase(gop.begin(), next);
+    --gop_keys;
+    return true;
+  }
+
   void track_gop(const Packet& packet) {
-    if ((packet.av->flags & AV_PKT_FLAG_KEY) != 0) {
-      gop.clear();
-      gop_bytes = 0;
-      gop_valid = true;
-    }
+    const bool key = is_key(packet);
+    if (key && !gop_valid) reset_gop(true);
     if (!gop_valid) return;
     gop.push_back(packet);
     gop_bytes += packet.footprint();
-    if (gop.size() > kMaxGopPackets || gop_bytes > kMaxGopBytes) {  // trop long : le repli de P3.22
-      gop.clear();
-      gop_bytes = 0;
-      gop_valid = false;
+    if (key) ++gop_keys;
+    while (gop.size() > kMaxGopPackets || gop_bytes > kMaxGopBytes) {
+      if (!drop_to_next_key()) return reset_gop(false);  // trop long : le repli de P3.22
+    }
+  }
+
+  // À chaque image remise : les GOP d'avant la dernière image clé déjà montrée ne servent plus au rejeu.
+  void trim_gop() {
+    while (gop_keys >= 2) {
+      const auto next = std::find_if(gop.begin() + 1, gop.end(), is_key);
+      if (next->pts_us == kNoPts || next->pts_us > delivered_us) return;
+      drop_to_next_key();
     }
   }
 
@@ -255,7 +302,7 @@ struct VideoDecoder::State {
       held.reset();
       const bool key = last && (last->av->flags & AV_PKT_FLAG_KEY) != 0;
       replay.clear();
-      if (gop_valid && !gop.empty() && (gop.front().av->flags & AV_PKT_FLAG_KEY) != 0) {
+      if (gop_valid && !gop.empty() && is_key(gop.front())) {
         replay.assign(gop.begin(), gop.end());
         catching_up = delivered_us != kNoPts;
         wait_key = false;
@@ -264,9 +311,7 @@ struct VideoDecoder::State {
         wait_key = !key;
         if (wait_key) pending.reset();
       }
-      gop.clear();
-      gop_bytes = 0;
-      gop_valid = false;
+      reset_gop(false);
     } else {
       replay.assign(sent.begin(), sent.end());
     }
@@ -297,7 +342,10 @@ struct VideoDecoder::State {
         frame->best_effort_timestamp == AV_NOPTS_VALUE ? next_pts_us : frame->best_effort_timestamp;
     const std::int64_t duration = frame->duration > 0 ? frame->duration : nominal_duration_us;
     next_pts_us = end_of(pts, duration);
-    if (pts != kNoPts) delivered_us = pts;
+    if (pts != kNoPts) {
+      delivered_us = pts;
+      trim_gop();
+    }
     ReadyEvent ready;
     if (hw.stream && frame->hw_frames_ctx != nullptr) {
       auto recorded = hw.stream->record();
@@ -616,7 +664,7 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
   if (!frame) return refuse(RefusalCode::DecodeFailed, "image : mémoire insuffisante");
   // Avec des threads d'images, l'erreur d'une image abîmée sort ici, une fois par
   // image : chaque nouvel appel avance d'une image, au plus une par thread en vol.
-  int err = avcodec_receive_frame(s.codec.get(), frame.get());
+  int err = s.injected(avcodec_receive_frame(s.codec.get(), frame.get()), *frame);
   for (int errors = 0; err == AVERROR_INVALIDDATA && errors < kMaxDecoderThreads; ++errors) {
     s.data_error("réception d'une image");
     err = avcodec_receive_frame(s.codec.get(), frame.get());
@@ -641,7 +689,7 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
   }
   if (err < 0 && s.recover(err, "réception d'une image")) return std::nullopt;
   if (err < 0) return refuse_av(RefusalCode::DecodeFailed, "réception d'une image", err);
-  if (frame->hw_frames_ctx == nullptr) s.fall_back("le décodeur a rendu une image logicielle");
+  s.note_host_frame(*frame);
   // A15-02 : une image matérielle entrelacée (champ inconnu du conteneur) sortirait tissée, sans bwdif : le
   // décodage passe en logiciel, où elle est désentrelacée.
   if (frame->hw_frames_ctx != nullptr && (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0 &&
@@ -748,6 +796,14 @@ void VideoDecoder::skip_before(std::optional<std::int64_t> target_us) {
   if (!target_us) state_->last_skipped.reset();
 }
 
+void VideoDecoder::fail_as_hardware(HwApi api, int after_frames, int error) {
+  State& s = *state_;
+  s.api = api;
+  s.posing_as_hardware = true;
+  s.fault_after = after_frames;
+  s.fault_error = error;
+}
+
 void VideoDecoder::flush() {
   State& s = *state_;
   s.skip_before.reset();
@@ -763,9 +819,7 @@ void VideoDecoder::flush() {
   s.next_pts_us = kNoPts;
   s.deinterlacer.reset();
   s.deinterlace_flushed = false;
-  s.gop.clear();
-  s.gop_bytes = 0;
-  s.gop_valid = false;
+  s.reset_gop(false);
   s.catching_up = false;
   s.delivered_us = kNoPts;
 }

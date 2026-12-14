@@ -21,6 +21,7 @@
 #include "gpu/vulkan/backend/device/family.h"
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/backend/net/build.h"
+#include "gpu/vulkan/backend/net/checked_artifacts.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
@@ -485,8 +486,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
     if (auto data = net::deserialize(*bytes); data && net::check_artifact(*data, profile_)) {
       artifact.reduced = data->notice;  // dit à chaque lancement, pas seulement à la construction (C45-01)
       artifact.reused = true;
-      const std::scoped_lock lock(checked_mutex_);
-      checked_ = Checked{.path = artifact.path, .data = std::move(*data)};  // pour load() (C45-07)
+      const std::size_t size = bytes->size();
+      net::CheckedArtifacts::shared().keep(artifact.path, profile_.key, std::move(*data), size);  // C45-07
       return artifact;
     }
   }
@@ -617,17 +618,13 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   if (rife_fused_artifact_key_parse(artifact.cache_key)) return load_rife_fused(artifact);
   if (drba_fused_artifact_key_parse(artifact.cache_key)) return load_drba_fused(artifact);
   if (tfix_fused_artifact_key_parse(artifact.cache_key)) return load_tfix_fused(artifact);
-  // Celui que build() vient de vérifier, s'il est de ce chemin : ni relu, ni désérialisé, ni revérifié
-  // (C45-07).
-  std::optional<Checked> taken;
-  {
-    const std::scoped_lock lock(checked_mutex_);
-    if (checked_ && checked_->path == artifact.path) taken = std::move(checked_);
-    checked_.reset();
-  }
+  // Celui que build() vient de vérifier, par cette instance ou une autre du module : ni relu ni désérialisé
+  // (C45-07). La vérification se refait, pour le profil de cette instance.
+  std::optional<net::ArtifactData> taken = net::CheckedArtifacts::shared().take(artifact.path, profile_.key);
+  if (taken && !net::check_artifact(*taken, profile_)) taken.reset();
   std::expected<net::ArtifactData, Refusal> data = std::unexpected(Refusal{RefusalCode::CacheIo, "artefact"});
   if (taken) {
-    data = std::move(taken->data);
+    data = std::move(*taken);
   } else {
     auto bytes = net::read_file(artifact.path);
     if (!bytes) return std::unexpected(bytes.error());

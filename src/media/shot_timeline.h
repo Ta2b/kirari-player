@@ -51,8 +51,6 @@ class ShotTimeline {
   std::shared_ptr<const std::vector<Shot>> shots_snapshot() const;
   // Le plan qui contient pts_us, s'il est déjà analysé.
   std::optional<ShotAt> at(std::int64_t pts_us) const;
-  // Durée analysée, en microsecondes : la somme des plans.
-  std::int64_t covered_us() const;
   // L'instant jusqu'où l'analyse va sans trou depuis pts_us (pts_us lui-même si rien n'y est).
   std::int64_t analyzed_until(std::int64_t pts_us) const;
   // Le premier trou depuis le début de la vidéo (les plans se suivent à 0,1 s près) ; la fin du dernier plan
@@ -67,7 +65,6 @@ class ShotTimeline {
   std::size_t size() const;
   // Tous les plans, dans l'ordre (le cache, media/shot_cache.h).
   std::vector<Shot> shots() const;
-  void clear();
 
  private:
   std::pair<std::size_t, std::size_t> window(std::int64_t from_us, std::int64_t to_us) const;

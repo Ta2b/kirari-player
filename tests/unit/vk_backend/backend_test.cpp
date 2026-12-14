@@ -272,6 +272,28 @@ TEST_CASE("Backend : load reprend l'artefact vérifié par build au lancement à
   CHECK_FALSE(backend->load(warm).has_value());
 }
 
+// Le lecteur construit avec une instance et charge avec celle de la chaîne, et un moteur fusionné vérifie
+// tous ses morceaux avant d'en charger un : la réserve est celle du module, et elle garde plusieurs
+// artefacts.
+TEST_CASE("Backend : une autre instance charge les artefacts vérifiés par build, plusieurs à la fois",
+          "[vk_backend][backend]") {
+  TempDir dir("chaud-partage");
+  auto builder = make_backend(dir.path() / "cache", {.autotune = false});
+  const ModelSpec fp32 = write_model(dir.path(), "span_fp32", span_model(false), TensorType::F32);
+  const ModelSpec fp16 = write_model(dir.path(), "span_fp16", span_model(true), TensorType::F16);
+  (void)build(*builder, fp32, shapes(12, 16));
+  (void)build(*builder, fp16, shapes(12, 16));
+  const Artifact first = build(*builder, fp32, shapes(12, 16));  // valables : lus et vérifiés une fois
+  const Artifact second = build(*builder, fp16, shapes(12, 16));
+  REQUIRE(first.path != second.path);
+  std::filesystem::remove(first.path);
+  std::filesystem::remove(second.path);
+  auto chain = make_backend(dir.path() / "cache", {.autotune = false});
+  CHECK(chain->load(second).has_value());
+  CHECK(chain->load(first).has_value());
+  CHECK_FALSE(chain->load(first).has_value());  // consommé
+}
+
 TEST_CASE("Backend : artefact, aller-retour et refus", "[vk_backend][backend]") {
   TempDir dir("artefact");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});

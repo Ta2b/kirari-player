@@ -14,7 +14,7 @@
 #include "app/play/ui/recent_list.h"
 #include "core/clock.h"
 #include "core/log.h"
-#include "onnx/utf8.h"
+#include "core/utf8_path.h"
 
 namespace kirari::app::play {
 namespace {
@@ -61,7 +61,7 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Growi
                               "next-episode", kFolderIoLimit, true,
                               [file = p.options.file] { return sibling_episode(file, 1); })
                               .value_or(std::nullopt)) {
-      log->info("épisode suivant : {}", onnx::utf8_path(next->filename()));
+      log->info("épisode suivant : {}", core::to_utf8(next->filename()));
       chain.next_file = *next;
       chain.reopen = chain.running;
     }

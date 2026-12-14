@@ -5,7 +5,7 @@
 #include <fstream>
 #include <system_error>
 
-#include "onnx/utf8.h"
+#include "core/utf8_path.h"
 
 namespace kirari::onnx {
 
@@ -17,18 +17,18 @@ std::expected<std::vector<std::byte>, Refusal> read_onnx_bytes(const std::filesy
   const std::uintmax_t size = regular ? std::filesystem::file_size(file, error) : 0;
   if (!regular || error) {
     return refuse(RefusalCode::ModelUnreadable,
-                  "ONNX absent ou qui n'est pas un fichier : " + utf8_path(file));
+                  "ONNX absent ou qui n'est pas un fichier : " + core::to_utf8(file));
   }
   if (size == 0 || size > kMaxOnnxBytes) {
     return refuse(RefusalCode::ModelUnreadable, std::format("ONNX de {} octets, hors de 1 à {} : {}", size,
-                                                            kMaxOnnxBytes, utf8_path(file)));
+                                                            kMaxOnnxBytes, core::to_utf8(file)));
   }
   std::vector<std::byte> bytes(static_cast<std::size_t>(size));
   std::ifstream stream(file, std::ios::binary);
   stream.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
   if (!stream || stream.gcount() != static_cast<std::streamsize>(size)) {
     return refuse(RefusalCode::ModelUnreadable,
-                  "ONNX illisible ou tronqué pendant sa lecture : " + utf8_path(file));
+                  "ONNX illisible ou tronqué pendant sa lecture : " + core::to_utf8(file));
   }
   return bytes;
 }

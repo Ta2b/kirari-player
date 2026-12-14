@@ -4,7 +4,7 @@
 #include <cerrno>
 #include <format>
 
-#include "onnx/utf8.h"
+#include "core/utf8_path.h"
 
 namespace kirari::onnx {
 
@@ -23,7 +23,7 @@ std::string io_message(std::string_view operation, const fs::path& path, std::er
   full = full || error == std::error_code(EDQUOT, std::generic_category());
 #endif
   if (full) hint = " Libérez de la place ou du quota pour le cache, puis rouvrez la vidéo.";
-  return std::format("{} : {} : {}.{}", operation, utf8_path(path), error.message(), hint);
+  return std::format("{} : {} : {}.{}", operation, core::to_utf8(path), error.message(), hint);
 }
 
 Refusal io_refusal(std::string_view operation, const fs::path& path, std::error_code error) {

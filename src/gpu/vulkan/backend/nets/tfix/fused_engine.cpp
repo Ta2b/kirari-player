@@ -91,10 +91,6 @@ std::array<std::int64_t, 4> dims_of(const kernels::TfixDims& d, int batch) {
   return {batch, d.channels, d.height, d.width};
 }
 
-bool same(const BufferView& a, const BufferView& b) {
-  return a.buffer == b.buffer && a.offset == b.offset && a.size == b.size;
-}
-
 }  // namespace
 
 // --- Clé et contrat des morceaux ---
@@ -195,9 +191,13 @@ std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> TfixFusedEngine::create
     for (int r = 0; r < kTfixFrames; ++r) engine->inputs_.push_back(std::format("input_{}", r));
     for (int r = 0; r < kTfixFrames; ++r) engine->inputs_.push_back(std::format("features_{}", r));
     engine->outputs_ = {"output"};
-    engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, false, true);
-    const lower::Graph& head = engine->pieces_[3]->net().graph();
-    engine->conf_hwc_ = head.tensors[head.inputs[0]].layout == lower::Layout::Nhwc16;
+    // Les entrées que la construction a prises en Nhwc16 (net/build.h, nhwc_input), écrites ainsi par les
+    // colles.
+    for (std::size_t i = 0; i < engine->pieces_.size(); ++i) {
+      const lower::Graph& g = engine->pieces_[i]->net().graph();
+      if (g.tensors[g.inputs[0]].layout == lower::Layout::Nhwc16) engine->hwc_ |= 1U << i;
+    }
+    engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, false, engine->hwc_);
     auto zone = Buffer::create(context, memory, engine->layout_.bytes(), MemoryUse::Device);
     if (!zone) return std::unexpected(std::move(zone.error()));
     engine->zone_.emplace(std::move(*zone));
@@ -228,20 +228,11 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_encoder(BackendQueue& queu
                       .offset = packed.offset + static_cast<VkDeviceSize>(offset) * kHalf,
                       .size = static_cast<VkDeviceSize>(elements) * kHalf};
   };
-  Steps* steps = nullptr;
-  const std::array<BufferView, 2> io{rgb, packed};
-  // Le plus récent à la fin, comme pour la fenêtre (steps_for) : l'éviction retire le moins servi.
-  for (auto found = steps_.begin(); found != steps_.end(); ++found) {
-    if (same((*found)->io[0], io[0]) && same((*found)->io[1], io[1])) {
-      std::rotate(found, found + 1, steps_.end());
-      steps = steps_.back().get();
-      break;
-    }
-  }
+  const std::array<BufferView, 15> io{rgb, packed};
+  Steps* steps = steps_.find(io);
   if (steps == nullptr) {
     auto made = std::make_unique<Steps>();
-    made->io[0] = rgb;
-    made->io[1] = packed;
+    made->io = io;
     if (half_) {
       auto recorder = Recorder::begin(context_, memory_);
       if (!recorder) return std::unexpected(std::move(recorder.error()));
@@ -275,12 +266,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_encoder(BackendQueue& queu
     auto pyramid = recorder->finish();
     if (!pyramid) return std::unexpected(std::move(pyramid.error()));
     made->steps.push_back(std::move(*pyramid));
-    if (steps_.size() >= kMaxSteps) {
-      for (auto& step : steps_.front()->steps) retired_.retire(std::move(step));
-      steps_.erase(steps_.begin());
-    }
-    steps_.push_back(std::move(made));
-    steps = steps_.back().get();
+    steps = steps_.keep(std::move(made), retired_);
   }
   std::size_t next = 0;
   if (half_) {
@@ -299,12 +285,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_encoder(BackendQueue& queu
 // --- Fenêtre ---
 
 std::expected<TfixFusedEngine::Steps*, Refusal> TfixFusedEngine::steps_for(std::span<const BufferView> io) {
-  for (auto found = steps_.begin(); found != steps_.end(); ++found) {
-    if (std::ranges::equal(io, (*found)->io, same)) {
-      std::rotate(found, found + 1, steps_.end());
-      return steps_.back().get();
-    }
-  }
+  if (Steps* found = steps_.find(io)) return found;
   auto made = std::make_unique<Steps>();
   std::ranges::copy(io, made->io.begin());
   // Bindings des noyaux (tfix_fused.glsl) : 0-6 tampons gardés, 7-13 images, 14 zone, 15 sortie.
@@ -320,11 +301,9 @@ std::expected<TfixFusedEngine::Steps*, Refusal> TfixFusedEngine::steps_for(std::
   const auto record = [&](std::string_view shader, std::array<std::uint32_t, 3> groups) -> Done {
     auto recorder = Recorder::begin(context_, memory_);
     if (!recorder) return std::unexpected(std::move(recorder.error()));
-    // L'entrée de la tête écrite en Nhwc16 (tfix_fused_conf.comp, kConfHwc), que sa Conv lit sans copie.
-    const std::array<std::uint32_t, 1> hwc{conf_hwc_ ? 1U : 0U};
-    const std::span<const std::uint32_t> constants =
-        shader == "tfix_fused_conf" ? std::span<const std::uint32_t>(hwc) : std::span<const std::uint32_t>();
-    if (auto ok = detail::run(pipelines_, *recorder, shader, Precision::F32, constants, buffers, {},
+    // Les entrées des morceaux rangées par pixel (tfix_fused.glsl, kHwc), que leurs Conv lisent sans copie.
+    const std::array<std::uint32_t, 1> hwc{hwc_};
+    if (auto ok = detail::run(pipelines_, *recorder, shader, Precision::F32, hwc, buffers, {},
                               detail::bytes_of(push), groups);
         !ok)
       return ok;
@@ -355,12 +334,7 @@ std::expected<TfixFusedEngine::Steps*, Refusal> TfixFusedEngine::steps_for(std::
         !ok)
       return std::unexpected(ok.error());
   }
-  if (steps_.size() >= kMaxSteps) {
-    for (auto& step : steps_.front()->steps) retired_.retire(std::move(step));
-    steps_.erase(steps_.begin());
-  }
-  steps_.push_back(std::move(made));
-  return steps_.back().get();
+  return steps_.keep(std::move(made), retired_);
 }
 
 std::expected<void, Refusal> TfixFusedEngine::enqueue_window(BackendQueue& queue,
@@ -379,7 +353,9 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_window(BackendQueue& queue
     const auto i = static_cast<std::size_t>(b);
     const kernels::TfixDims x = kernels::tfix_block_x(b, height_, width_);
     const kernels::TfixDims y = kernels::tfix_block_y(b, height_, width_);
-    return net(i, layout_.x[i], kTfixSupports * x.elements(), layout_.y[i], kTfixSupports * y.elements());
+    const int x_ld = kernels::tfix_in_ld(x.channels, kernels::tfix_hwc(hwc_, 1U << b));
+    return net(i, layout_.x[i], std::int64_t{kTfixSupports} * x_ld * x.plane(), layout_.y[i],
+               kTfixSupports * y.elements());
   };
   const auto& recorded = (*steps)->steps;
   if (auto ok = queue.submit(*recorded[0]); !ok) return ok;  // X0
@@ -390,10 +366,12 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_window(BackendQueue& queue
   }
   if (auto ok = queue.submit(*recorded[3]); !ok) return ok;  // entrée de la tête
   const kernels::TfixDims half_level = kernels::tfix_level(2, height_, width_, 1);
-  if (auto ok = net(3, layout_.conf_in,
-                    std::int64_t{kTfixSupports} * kernels::tfix_in_ld(kernels::kTfixConf, conf_hwc_) *
-                        half_level.plane(),
-                    layout_.conf_out, std::int64_t{kTfixSupports} * half_level.plane());
+  if (auto ok =
+          net(3, layout_.conf_in,
+              std::int64_t{kTfixSupports} *
+                  kernels::tfix_in_ld(kernels::kTfixConf, kernels::tfix_hwc(hwc_, kernels::kTfixHwcConf)) *
+                  half_level.plane(),
+              layout_.conf_out, std::int64_t{kTfixSupports} * half_level.plane());
       !ok)
     return ok;
   for (std::size_t s = 4; s < recorded.size(); ++s) {
@@ -404,7 +382,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_window(BackendQueue& queue
 
 std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
-  retired_.collect();  // les enregistrements évincés dont la file a fini, comme RIFE et DRBA
+  steps_.forget_destroyed(retired_);
   const int scale = half_ ? 2 : 1;
   const int wh = scale * height_;
   const int ww = scale * width_;

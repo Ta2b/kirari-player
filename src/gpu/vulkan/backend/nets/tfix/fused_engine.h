@@ -9,7 +9,8 @@
 // features_0 »
 //   à « features_6 ») → l'image du milieu stabilisée. Les six appuis passent en un lot de six par les trois
 //   blocs et la tête (quatre moteurs Vulkan), reliés par les noyaux tfix_fused_*.comp ; les tampons
-//   intermédiaires vivent dans le tampon du moteur (kernels::tfix_layout, en plans).
+//   intermédiaires vivent dans le tampon du moteur (kernels::tfix_layout, en plans, les entrées que les Conv
+//   lisent en Nhwc16 rangées par pixel).
 #pragma once
 
 #include <array>
@@ -32,6 +33,7 @@
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
+#include "gpu/vulkan/compute/recording_sets.h"
 #include "kernels/spec/tfix_fused.h"
 
 namespace kirari::gpu::vk {
@@ -81,12 +83,15 @@ class TfixFusedEngine final : public Engine {
 
  private:
   TfixFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)
-      : context_(context), memory_(memory), pipelines_(pipelines) {}
+      : context_(context), memory_(memory), pipelines_(pipelines), steps_(context.destroyed(), kMaxSteps) {}
   // Les noyaux de la fenêtre pour ces quatorze entrées et cette sortie : X0, colle des niveaux 1 et 2, entrée
   // de la tête, mélange (et en demi-taille le report sur l'image entière).
   struct Steps {
-    std::array<BufferView, 15> io{};
+    std::array<BufferView, 15> io{};  // l'encodeur : l'image et le tampon gardé, le reste nul
     std::vector<std::unique_ptr<Recording>> steps;
+    void retire(RetiredRecordings& retired) {
+      for (auto& step : steps) retired.retire(std::move(step));
+    }
   };
   std::expected<Steps*, Refusal> steps_for(std::span<const BufferView> io);
   std::expected<void, Refusal> enqueue_encoder(BackendQueue& queue, const BufferView& rgb,
@@ -103,13 +108,15 @@ class TfixFusedEngine final : public Engine {
   int width_ = 0;
   bool half_ = false;
   kernels::TfixLayout layout_;
-  bool conf_hwc_ = false;  // l'entrée de la tête lue en Nhwc16 (la construction l'a prise, net/build.h)
+  // Les entrées des morceaux lues en Nhwc16 (la construction les a prises, net/build.h) : bit i pour le
+  // morceau i (kernels::tfix_layout, X_b puis la tête).
+  unsigned hwc_ = 0;
   std::optional<Buffer> zone_;
   std::vector<std::string> inputs_;
   std::vector<std::string> outputs_;
   // L'encodeur : les enregistrements par paire (image, tampon gardé) ; la fenêtre : par jeu d'entrées.
   static constexpr std::size_t kMaxSteps = 16;
-  std::vector<std::unique_ptr<Steps>> steps_;
+  RecordingSets<Steps> steps_;
   RetiredRecordings retired_;
 };
 

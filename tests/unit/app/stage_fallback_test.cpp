@@ -504,6 +504,9 @@ TEST_CASE("C31-09 : une mémoire vidéo pleine ne retire l'étage que pour sa vi
   REQUIRE(next);
   CHECK(next->settings.upscale);
   CHECK(next->notes.empty());
+  // Le raccourci (holds) dit la même chose que le menu (find) : retenu pour ep01 seulement.
+  CHECK(memory.holds(ChainStage::Upscale, "ep01.mkv"));
+  CHECK_FALSE(memory.holds(ChainStage::Upscale, "ep02.mkv"));
   // Un refus réel de la même signature vaut toujours pour toutes les vidéos.
   refuse(memory, ChainStage::Upscale, wanted);
   next = plan(wanted, memory, true, "ep02.mkv");

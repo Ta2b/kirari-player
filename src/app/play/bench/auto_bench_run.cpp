@@ -16,9 +16,9 @@
 #include "app/play/ui/visible_error.h"
 #include "core/log.h"
 #include "core/text.h"
+#include "core/utf8_path.h"
 #include "media/bench_clip.h"
 #include "onnx/process.h"
-#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -56,12 +56,12 @@ std::vector<std::string> bench_child_args(const BenchPlan& plan, const std::opti
                                           const std::vector<std::string>& extra) {
   std::vector<std::string> args{
       "play",
-      onnx::utf8_path(plan.video),
+      core::to_utf8(plan.video),
       std::format("--seconds={}", plan.seconds),
       "--mute",
       "--no-resume",
-      std::format("--data-dir={}", onnx::utf8_path(data_dir)),
-      std::format("--bench-out={}", onnx::utf8_path(out_file)),
+      std::format("--data-dir={}", core::to_utf8(data_dir)),
+      std::format("--bench-out={}", core::to_utf8(out_file)),
       std::format("--bench-level={}", level ? std::to_string(static_cast<int>(*level)) : "auto")};
   window_args(plan, args);
   args.insert(args.end(), extra.begin(), extra.end());
@@ -72,12 +72,12 @@ std::vector<std::string> variant_child_args(const BenchPlan& plan, const Variant
                                             const std::filesystem::path& data_dir,
                                             const std::filesystem::path& out_file) {
   std::vector<std::string> args{"play",
-                                onnx::utf8_path(plan.video),
+                                core::to_utf8(plan.video),
                                 std::format("--seconds={}", plan.seconds),
                                 "--mute",
                                 "--no-resume",
-                                std::format("--data-dir={}", onnx::utf8_path(data_dir)),
-                                std::format("--bench-out={}", onnx::utf8_path(out_file))};
+                                std::format("--data-dir={}", core::to_utf8(data_dir)),
+                                std::format("--bench-out={}", core::to_utf8(out_file))};
   window_args(plan, args);
   args.emplace_back("--debug");  // les variantes comparées sont souvent des options d'essai (P2.35)
   args.insert(args.end(), variant.args.begin(), variant.args.end());

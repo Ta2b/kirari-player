@@ -13,6 +13,13 @@ namespace {
 
 constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'V', 'K', 'N', 'E', 'T'};
 
+// Un vecteur de nombres (les poids en float, les entiers des valeurs) dont les octets en mémoire sont déjà
+// ceux du format : sur un hôte petit-boutiste, il s'écrit et se lit d'un bloc. Même format, 22,5 Mo de poids
+// pour DistilDRBA lus sans un appel par flottant.
+template <class T>
+constexpr bool kBlockCopy = std::endian::native == std::endian::little &&
+                            (std::is_same_v<T, float> || (std::is_integral_v<T> && !std::is_same_v<T, bool>));
+
 // --- Écriture et lecture binaires ---
 
 // Écriture petit-boutiste : entiers, flottants (bits), énumérations et booléens sur un octet,
@@ -41,7 +48,12 @@ class Writer {
   template <class T>
   void operator()(const std::vector<T>& values) {
     raw(static_cast<std::uint64_t>(values.size()));
-    for (const T& v : values) (*this)(v);
+    if constexpr (kBlockCopy<T>) {
+      const auto* first = reinterpret_cast<const std::byte*>(values.data());
+      out_.insert(out_.end(), first, first + values.size() * sizeof(T));
+    } else {
+      for (const T& v : values) (*this)(v);
+    }
   }
 
   template <class T, std::size_t N>
@@ -91,11 +103,16 @@ class Reader {
 
   template <class T>
   void operator()(std::vector<T>& values) {
-    const std::uint64_t size = count(1);
+    const std::uint64_t size = count(kBlockCopy<T> ? sizeof(T) : 1);
     values.clear();
     if (failed_) return;
     values.resize(size);
-    for (T& v : values) (*this)(v);
+    if constexpr (kBlockCopy<T>) {
+      if (size > 0) std::memcpy(values.data(), bytes_.data() + at_, size * sizeof(T));
+      at_ += size * sizeof(T);
+    } else {
+      for (T& v : values) (*this)(v);
+    }
   }
 
   template <class T, std::size_t N>

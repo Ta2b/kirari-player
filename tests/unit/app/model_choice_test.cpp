@@ -20,6 +20,8 @@
 #include "app/play/engines/drba_model.h"
 #include "app/play/player/model_lookup.h"
 #include "app/play/player/player.h"
+#include "onnx/rife_split.h"
+#include "onnx/tfix_split.h"
 
 namespace kirari::app::play {
 namespace {
@@ -209,6 +211,44 @@ TEST_CASE("Dérivés à la taille fixée : source remplacée retirée, les derni
   CHECK(std::filesystem::exists(dir / std::format("drba-fusion1-64x100-{}-bloc0.onnx", now)));
   CHECK_FALSE(std::filesystem::exists(dir / std::format("drba-fusion1-128x200-{}.drbafused", now)));
   CHECK_FALSE(std::filesystem::exists(dir / std::format("drba-fusion1-448x800-{}-encode.onnx", old)));
+}
+
+// RIFE et TemporalFix fusionnés (A09-11 étendu) : le manifeste de RIFE finit par sa sortie, son empreinte se
+// donne ; les familles de TemporalFix séparent rôle et demi-taille.
+TEST_CASE("Dérivés fusionnés de RIFE et TemporalFix : les dernières tailles gardées, par famille",
+          "[app][model_choice]") {
+  const FakeHome fake("sized-fused");
+  const std::filesystem::path dir = fake.home / "modeles";
+  std::filesystem::create_directories(dir);
+  const std::string now = "0123456789abcdef";
+  const auto file = [&](const std::string& name, int age_hours) {
+    std::ofstream(dir / name) << "x";
+    std::filesystem::last_write_time(
+        dir / name, std::filesystem::file_time_type::clock::now() - std::chrono::hours(age_hours));
+  };
+  const std::string rife = onnx::rife_fused_family("rife_v4.25.onnx");
+  CHECK(rife == "rife_v4.25-fusion3-");
+  for (const char* size : {"1088x1920", "736x1280", "2176x3840"}) {
+    file(std::format("{}{}-{}-image.rifefused", rife, size, now), 10);
+    file(std::format("{}{}-{}-motion.rifefused", rife, size, now), 10);
+    file(std::format("{}{}-{}-bloc0.onnx", rife, size, now), 10);
+  }
+  const std::filesystem::path used = dir / std::format("{}1088x1920-{}-image.rifefused", rife, now);
+  CHECK(purge_sized_derivatives(dir, rife, used, 2, now) == 3);  // la plus ancienne des deux autres
+  CHECK(std::filesystem::exists(dir / std::format("{}1088x1920-{}-bloc0.onnx", rife, now)));
+  // Sans l'empreinte donnée, celle de la fin du nom (« image ») n'est pas une empreinte : rien ne part.
+  CHECK(purge_sized_derivatives(dir, rife, used, 1) == 0);
+
+  const std::string window = onnx::tfix_fused_family("tfix.onnx", onnx::TfixRole::Window, false);
+  const std::string window_half = onnx::tfix_fused_family("tfix.onnx", onnx::TfixRole::Window, true);
+  CHECK(window_half.starts_with(window));
+  file(std::format("{}544x960-{}.tfixfused", window_half, now), 10);
+  file(std::format("{}1088x1920-{}.tfixfused", window, now), 20);
+  file(std::format("{}736x1280-{}.tfixfused", window, now), 30);
+  // La pleine taille garde une taille : la demi-taille, autre famille, n'est pas comptée ni retirée.
+  CHECK(purge_sized_derivatives(dir, window, dir / std::format("{}1088x1920-{}.tfixfused", window, now), 1) ==
+        1);
+  CHECK(std::filesystem::exists(dir / std::format("{}544x960-{}.tfixfused", window_half, now)));
 }
 
 TEST_CASE("DistilDRBA : demi-flot préféré en 4K, l'un sert de repli à l'autre", "[app][model_choice]") {

@@ -32,6 +32,6 @@ if(copy_required)
     file(COPY_FILE "${source}" "${destination}" ONLY_IF_DIFFERENT)
   endif()
 else()
-  # Les bibliothèques TensorRT peuvent peser plusieurs Gio : lien local, jamais un fichier de release.
+  # Les modules des backends : lien local, jamais un fichier de release.
   file(CREATE_LINK "${source}" "${destination}" SYMBOLIC)
 endif()

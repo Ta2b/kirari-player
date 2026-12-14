@@ -4,8 +4,6 @@
 #include <charconv>
 #include <cmath>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <system_error>
 #include <utility>
@@ -255,18 +253,9 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
     if (rest != "0" && rest != "1") return "demi-taille illisible";
     manifest.half = rest == "1";
     seen.half = true;
-  } else if (key == "piece") {
-    if (rest == "." || !is_piece_file_name(rest)) return "morceau « " + std::string(rest) + " »";
-    manifest.pieces.emplace_back(rest);
-  } else if (key == "sizes") {
-    auto sizes = parse_sizes(rest);
-    if (!sizes) return "tailles illisibles";
-    manifest.sizes = std::move(*sizes);
-  } else if (key == "digests") {
-    auto digests = parse_digests(rest);
-    if (!digests) return "empreintes illisibles";
-    manifest.digests = std::move(*digests);
-  } else {
+  } else if (const auto piece = read_piece_line(key, rest, manifest); !piece) {
+    return piece.error();
+  } else if (!*piece) {
     return "champ « " + std::string(key) + " » inconnu";
   }
   return std::nullopt;
@@ -280,11 +269,7 @@ std::optional<std::string> manifest_problem(const TfixFusedManifest& manifest, c
     return "taille que les noyaux ne prennent pas";
   if (manifest.pieces.size() != tfix_piece_count(manifest.role))
     return "nombre de morceaux différent du rôle";
-  if (!manifest.sizes.empty() && manifest.sizes.size() != manifest.pieces.size())
-    return "autant de tailles que de morceaux attendu";
-  if (!manifest.digests.empty() && manifest.digests.size() != manifest.pieces.size())
-    return "autant d'empreintes que de morceaux attendu";
-  return std::nullopt;
+  return piece_count_problem(manifest);
 }
 
 }  // namespace
@@ -315,6 +300,11 @@ bool is_tfix_fused_manifest(const std::filesystem::path& path) {
   return path.extension() == kTfixFusedExtension;
 }
 
+std::string tfix_fused_family(const std::filesystem::path& onnx, TfixRole role, bool half) {
+  return std::format("{}-{}-{}{}-", core::to_utf8(onnx.stem()), kTfixFusedDerivation, role_name(role),
+                     half ? "-half" : "");
+}
+
 std::expected<std::filesystem::path, Refusal> derive_tfix_fused(const std::filesystem::path& onnx,
                                                                 const std::filesystem::path& dir,
                                                                 TfixRole role, int height, int width,
@@ -322,14 +312,12 @@ std::expected<std::filesystem::path, Refusal> derive_tfix_fused(const std::files
   auto sha = sha256_file_known(onnx);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::string stem =
-      std::format("{}-{}-{}{}-{}x{}-{}", core::to_utf8(onnx.stem()), kTfixFusedDerivation, role_name(role),
-                  half ? "-half" : "", height, width, sha->substr(0, 16));
+      std::format("{}{}x{}-{}", tfix_fused_family(onnx, role, half), height, width, sha->substr(0, 16));
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}{}", stem, kTfixFusedExtension));
   // Déjà dérivé : le manifeste est écrit en dernier, sa présence dit que les morceaux y sont.
-  if (std::ifstream known(manifest_path); known) {
-    const std::string text{std::istreambuf_iterator<char>(known), std::istreambuf_iterator<char>()};
-    if (const auto parsed = parse_tfix_manifest(text);
+  if (const auto text = read_manifest(manifest_path)) {
+    if (const auto parsed = parse_tfix_manifest(*text);
         parsed && parsed->role == role && parsed->height == height && parsed->width == width &&
         parsed->half == half && !parsed->sizes.empty() && pieces_intact(dir, *parsed))
       return manifest_path;
@@ -340,22 +328,13 @@ std::expected<std::filesystem::path, Refusal> derive_tfix_fused(const std::files
   if (!split) return std::unexpected(std::move(split.error()));
   auto pieces = split_tfix(*bytes, *split, role, height, width);
   if (!pieces) return std::unexpected(std::move(pieces.error()));
-  // Le dossier : write_atomic le crée, et son refus dit pourquoi il manque.
   TfixFusedManifest manifest{.role = role, .height = height, .width = width, .half = half};
   for (const TfixPiece& piece : *pieces) {
-    const std::string file = std::format("{}-{}.onnx", stem, piece.name);
-    const std::string digest = sha256_hex(byte_text(piece.model));
-    if (!file_matches(dir / core::path_from_utf8(file), piece.model.size(), digest)) {
-      if (auto written = core::write_atomic(dir / core::path_from_utf8(file), piece.model); !written)
-        return std::unexpected(std::move(written.error()));
-    }
-    manifest.pieces.push_back(file);
-    manifest.sizes.push_back(piece.model.size());
-    manifest.digests.push_back(digest);
+    if (auto kept = keep_piece(dir, std::format("{}-{}.onnx", stem, piece.name), piece.model, manifest);
+        !kept)
+      return std::unexpected(std::move(kept.error()));
   }
-  const std::string text = format_tfix_manifest(manifest);
-  const auto* raw = reinterpret_cast<const std::byte*>(text.data());
-  if (auto written = core::write_atomic(manifest_path, std::span(raw, text.size())); !written)
+  if (auto written = write_manifest(manifest_path, format_tfix_manifest(manifest)); !written)
     return std::unexpected(std::move(written.error()));
   return manifest_path;
 }

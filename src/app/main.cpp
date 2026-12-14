@@ -70,7 +70,6 @@ extern char** environ;  // NOLINT : env: hérité de la relance
 #include "core/thread_role.h"
 #include "core/utf8_path.h"
 #include "media/ffmpeg_log.h"
-#include "onnx/utf8.h"
 
 #ifdef _WIN32
 // timeapi.h veut windows.h avant lui.
@@ -107,7 +106,7 @@ void prepare_libraries() {
 
 // SDL rend ses chemins en UTF-8, quel que soit le système.
 std::filesystem::path sdl_path(const char* path) {
-  return path != nullptr ? kirari::onnx::path_from_utf8(path) : std::filesystem::path();
+  return path != nullptr ? kirari::core::path_from_utf8(path) : std::filesystem::path();
 }
 
 // Le lecteur, que l'inscription nomme : à côté de SDL_GetBasePath hors de macOS, où Kirari.app
@@ -192,7 +191,7 @@ int write_report(const std::optional<std::filesystem::path>& file, const std::st
   out.flush();
   if (out) return 0;
   return fail({kirari::RefusalCode::FileUnwritable,
-               std::format("--report : {} ne s'écrit pas", kirari::onnx::utf8_path(*file))});
+               std::format("--report : {} ne s'écrit pas", kirari::core::to_utf8(*file))});
 }
 
 // Les échecs se disent dans une boîte, sauf pendant un essai scripté (--keys, --snapshot, banc, fenêtre
@@ -458,7 +457,7 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
   // Finder ou l'Explorateur, le lecteur n'a pas de terminal, et c'est le fichier à joindre à un
   // rapport. Sans fichier (dossier en lecture seule, chemin hors de la page de code), stderr seul.
   // Chaque ligne y entre nettoyée (P1.32) : le dossier personnel devient « ~ ».
-  kirari::set_log_home(kirari::onnx::utf8_path(home));
+  kirari::set_log_home(kirari::core::to_utf8(home));
   std::vector<spdlog::sink_ptr> sinks{
       kirari::redacting_sink(std::make_shared<spdlog::sinks::stderr_color_sink_mt>())};
   // B36-08 : journal et minidumps dans le dossier local (pas dans le profil itinérant de Windows) ; ceux
@@ -611,7 +610,7 @@ int run_player(int argc, char** argv) {
     std::vector<std::string> files;
     std::error_code absolute;
     if (!options->file.empty())
-      files.push_back(kirari::onnx::utf8_path(std::filesystem::absolute(options->file, absolute)));
+      files.push_back(kirari::core::to_utf8(std::filesystem::absolute(options->file, absolute)));
     // C31-03 : un lecteur relancé prend la place de l'ancien, même s'il tient encore le canal.
     auto claim =
         kirari::app::play::claim_instance(data, kirari::app::play::instance_key(data), files,
@@ -720,8 +719,7 @@ int run_player(int argc, char** argv) {
     namespace i18n = kirari::app::play::i18n;
     std::string text =
         i18n::tr_format("Playback stopped: {}.", kirari::app::play::visible_error(played.error()));
-    if (!log_file.empty())
-      text += "\n\n" + i18n::tr_format("Details in {}", kirari::onnx::utf8_path(log_file));
+    if (!log_file.empty()) text += "\n\n" + i18n::tr_format("Details in {}", kirari::core::to_utf8(log_file));
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
   }
   return 1;

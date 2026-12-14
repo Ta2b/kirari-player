@@ -3,15 +3,15 @@
 #include "app/play/session/theme_cache.h"
 
 #include <array>
-#include <charconv>
+#include <expected>
 #include <format>
-#include <fstream>
 #include <mutex>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <vector>
 
+#include "app/play/session/tsv_store.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
 
@@ -30,20 +30,12 @@ struct Entry {
 constexpr std::int64_t kPending = -2;
 
 std::optional<Entry> identify(const std::filesystem::path& file) {
+  std::optional<std::string> path = tsv::path_field(file);
+  if (!path) return std::nullopt;
   std::error_code error;
-  const std::filesystem::path absolute = std::filesystem::weakly_canonical(file, error);
+  const std::uintmax_t size = std::filesystem::file_size(core::path_from_utf8(*path), error);
   if (error) return std::nullopt;
-  const std::uintmax_t size = std::filesystem::file_size(absolute, error);
-  if (error) return std::nullopt;
-  std::string path = core::to_utf8(absolute);
-  if (path.find_first_of("\t\n\r") != std::string::npos) return std::nullopt;
-  return Entry{.size = size, .path = std::move(path)};
-}
-
-template <class T>
-bool parse(std::string_view text, T& value) {
-  const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-  return error == std::errc{} && end == text.data() + text.size();
+  return Entry{.size = size, .path = std::move(*path)};
 }
 
 std::optional<ThemeRange> range_of(std::int64_t start, std::int64_t end) {
@@ -53,32 +45,17 @@ std::optional<ThemeRange> range_of(std::int64_t start, std::int64_t end) {
 
 // Une ligne : taille, début et fin de l'opening, de l'ending, chemin ; séparés par des tabulations.
 std::optional<Entry> parse_line(std::string_view line) {
-  std::vector<std::string_view> fields;
-  for (std::size_t at = 0;;) {
-    const std::size_t tab = line.find('\t', at);
-    fields.push_back(line.substr(at, tab == std::string_view::npos ? std::string_view::npos : tab - at));
-    if (tab == std::string_view::npos) break;
-    at = tab + 1;
-  }
+  const std::vector<std::string_view> fields = tsv::fields(line);
   if (fields.size() != 6 || fields[5].empty()) return std::nullopt;
   Entry e;
   std::array<std::int64_t, 4> at{};
-  if (!parse(fields[0], e.size)) return std::nullopt;
+  if (!tsv::number(fields[0], e.size)) return std::nullopt;
   for (std::size_t i = 0; i < at.size(); ++i)
-    if (!parse(fields[i + 1], at[i])) return std::nullopt;
+    if (!tsv::number(fields[i + 1], at[i])) return std::nullopt;
   e.themes = EpisodeThemes{.opening = range_of(at[0], at[1]), .ending = range_of(at[2], at[3])};
   e.finished = at[0] != kPending && at[2] != kPending;
   e.path = std::string(fields[5]);
   return e;
-}
-
-std::vector<Entry> load(const std::filesystem::path& store) {
-  std::vector<Entry> entries;
-  std::ifstream in(store);
-  std::string line;
-  while (std::getline(in, line))
-    if (auto e = parse_line(line)) entries.push_back(std::move(*e));
-  return entries;
 }
 
 std::mutex& writers() {
@@ -93,7 +70,9 @@ std::optional<CachedThemes> cached_search(const std::filesystem::path& store,
   const auto wanted = identify(file);
   if (!wanted) return std::nullopt;
   const std::scoped_lock lock(writers());
-  for (const Entry& e : load(store))
+  const auto entries = tsv::read_entries(store, tsv::ReadFor::Lookup, parse_line);
+  if (!entries) return std::nullopt;
+  for (const Entry& e : *entries)
     if (e.path == wanted->path && e.size == wanted->size)
       return CachedThemes{.themes = e.themes, .finished = e.finished};
   return std::nullopt;
@@ -113,11 +92,13 @@ std::expected<void, Refusal> remember_themes(const std::filesystem::path& store,
   entry->themes = themes;
   entry->finished = finished;
   const std::scoped_lock lock(writers());
-  std::vector<Entry> entries = load(store);
+  // Illisible : refusé, sinon la réécriture perdrait toutes les autres entrées.
+  auto loaded = tsv::read_entries(store, tsv::ReadFor::Rewrite, parse_line);
+  if (!loaded) return std::unexpected(std::move(loaded.error()));
+  std::vector<Entry> entries = std::move(*loaded);
   std::erase_if(entries, [&](const Entry& e) { return e.path == entry->path; });
   entries.push_back(std::move(*entry));
-  if (entries.size() > kThemeEntries)
-    entries.erase(entries.begin(), entries.begin() + static_cast<long>(entries.size() - kThemeEntries));
+  tsv::keep_last(entries, kThemeEntries);
   std::string text;
   for (const Entry& e : entries) {
     const std::int64_t none = e.finished ? -1 : kPending;

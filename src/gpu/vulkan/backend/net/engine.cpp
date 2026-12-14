@@ -11,10 +11,6 @@
 namespace kirari::gpu::vk::net {
 namespace {
 
-bool same_view(const BufferView& a, const BufferView& b) {
-  return a.buffer == b.buffer && a.offset == b.offset && a.size == b.size;
-}
-
 VkDeviceSize align(VkDeviceSize value, VkDeviceSize alignment) {
   return (value + alignment - 1) / alignment * alignment;
 }
@@ -344,15 +340,10 @@ void NetEngine::collect_idle_profiles() {
 
 void NetEngine::forget_destroyed() {
   retired_.collect();
-  const DestroyedLog& log = context_.destroyed();
-  if (log.mark() == destroyed_mark_) return;
-  gone_.clear();
-  const DestroyedLog::Read read = log.since(destroyed_mark_, gone_);
-  destroyed_mark_ = read.mark;
+  if (!destroyed_.advance()) return;
   std::erase_if(recordings_, [&](Cached& cached) {
-    const bool gone = !read.complete || std::ranges::any_of(cached.views, [&](const BufferView& view) {
-      return std::ranges::contains(gone_, handle_word(view.buffer));
-    });
+    const bool gone = std::ranges::any_of(
+        cached.views, [&](const BufferView& view) { return destroyed_.gone(view.buffer); });
     if (gone) retired_.retire(std::move(cached.recording));
     return gone;
   });
@@ -387,9 +378,9 @@ std::expected<Recording*, Refusal> NetEngine::recording(std::span<const BufferVi
   forget_destroyed();
   const auto matches = [&](const Cached& c) {
     return std::ranges::equal(c.views.begin(), c.views.begin() + static_cast<std::ptrdiff_t>(inputs.size()),
-                              inputs.begin(), inputs.end(), same_view) &&
+                              inputs.begin(), inputs.end()) &&
            std::ranges::equal(c.views.begin() + static_cast<std::ptrdiff_t>(inputs.size()), c.views.end(),
-                              outputs.begin(), outputs.end(), same_view);
+                              outputs.begin(), outputs.end());
   };
   if (auto found = std::ranges::find_if(recordings_, matches); found != recordings_.end()) {
     found->used = uses_;

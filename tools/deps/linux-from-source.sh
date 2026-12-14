@@ -52,6 +52,22 @@ fetch() {  # nom url ref commit
   [[ "$(git -C "$dir" rev-parse HEAD)" == "$4" ]] || { echo "$1 : HEAD n'est pas $4" >&2; exit 1; }
 }
 
+# Le clone d'une dépendance de DEPS, pris seulement quand elle se construit : un préfixe déjà complet (cache de
+# la CI) ne reclone rien.
+fetch_dep() {  # nom
+  local entry name url ref commit
+  for entry in "${DEPS[@]}"; do
+    read -r name url ref commit <<<"$entry"
+    if [[ "$name" == "$1" ]]; then
+      echo "== $name $ref"
+      fetch "$name" "$url" "$ref" "$commit"
+      return
+    fi
+  done
+  echo "$1 : absent de DEPS" >&2
+  exit 1
+}
+
 # Une dépendance est à jour quand son marqueur porte sa signature : sa référence, ses options et
 # la référence de ce qu'elle compile d'une autre. Changer une version ou une option rebâtit cette
 # dépendance seule ; le cache de la CI, restauré même d'une version plus ancienne du script,
@@ -89,20 +105,13 @@ cmake_dep() {  # nom [options...]
   local signature
   signature="$(ref_of "$name") $*"
   done_marker "$name" "$signature" && return
+  fetch_dep "$name"
   cmake -S "$WORK/$name" -B "$WORK/$name/_build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_PREFIX_PATH="$PREFIX" "$@"
   cmake --build "$WORK/$name/_build" -j "$JOBS"
   cmake --install "$WORK/$name/_build"
   mark "$name" "$signature"
 }
-
-CORE_DEPS=" tomlplusplus catch2 spdlog "
-for entry in "${DEPS[@]}"; do
-  read -r name url ref commit <<<"$entry"
-  if (( CORE_ONLY )) && [[ "$CORE_DEPS" != *" $name "* ]]; then continue; fi
-  echo "== $name $ref"
-  fetch "$name" "$url" "$ref" "$commit"
-done
 
 cmake_dep tomlplusplus -DTOMLPLUSPLUS_BUILD_TESTS=OFF -DTOMLPLUSPLUS_BUILD_EXAMPLES=OFF
 cmake_dep catch2 -DCATCH_INSTALL_DOCS=OFF -DCATCH_INSTALL_EXTRAS=ON
@@ -118,6 +127,7 @@ cmake_dep sdl3 -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
 # imgui n'a pas de système de construction : on installe ses sources, que
 # cmake/Dependencies.cmake compile, sans backend (le lecteur n'en appelle aucun).
 if ! done_marker imgui "$(ref_of imgui) sans-backends"; then
+  fetch_dep imgui
   rm -rf "$PREFIX/share/imgui"
   mkdir -p "$PREFIX/share/imgui"
   cp "$WORK/imgui/"*.h "$WORK/imgui/"*.cpp "$PREFIX/share/imgui/"
@@ -128,6 +138,7 @@ if ! done_marker imgui "$(ref_of imgui) sans-backends"; then
 fi
 
 if ! done_marker nv-codec-headers "$(ref_of nv-codec-headers)"; then
+  fetch_dep nv-codec-headers
   make -C "$WORK/nv-codec-headers" PREFIX="$PREFIX" install
   mark nv-codec-headers "$(ref_of nv-codec-headers)"
 fi
@@ -147,6 +158,7 @@ FFMPEG_OPTS=(--prefix="$PREFIX" --enable-shared --disable-static
   --extra-cflags="-I$PREFIX/include" --extra-ldflags="-L$PREFIX/lib")
 signature="$(ref_of ffmpeg) ${FFMPEG_OPTS[*]} nv-codec-headers $(ref_of nv-codec-headers)$(system_libs dav1d SvtAv1Enc libva)"
 if ! done_marker ffmpeg "$signature"; then
+  fetch_dep ffmpeg
   pristine ffmpeg
   (cd "$WORK/ffmpeg" && ./configure "${FFMPEG_OPTS[@]}" && make -j "$JOBS" && make install)
   mark ffmpeg "$signature"
@@ -170,6 +182,7 @@ PLACEBO_OPTS=(--prefix="$PREFIX" --libdir=lib
 placebo_patch="$ROOT/ports/libplacebo/0001-kirari-present-timing.patch"
 signature="$(ref_of libplacebo) ${PLACEBO_OPTS[*]} vulkan-headers $(ref_of vulkan-headers) $(sha256sum "$placebo_patch" | cut -c1-16)$(system_libs shaderc lcms2)"
 if ! done_marker libplacebo "$signature"; then
+  fetch_dep libplacebo
   pristine libplacebo
   # Un clone gardé d'avant ce réglage peut avoir le sous-module des en-têtes Vulkan : il le ferait préférer à ceux du préfixe.
   git -C "$WORK/libplacebo" submodule deinit -f -q -- 3rdparty/Vulkan-Headers 2>/dev/null || true
@@ -191,6 +204,7 @@ fi
 
 # La coupure des lignes selon Unicode (UAX #14), que libass prend à libunibreak.
 if ! done_marker libunibreak "$(ref_of libunibreak)"; then
+  fetch_dep libunibreak
   pristine libunibreak
   (cd "$WORK/libunibreak" && ./autogen.sh && ./configure --prefix="$PREFIX" --disable-static \
     && make -j "$JOBS" && make install)
@@ -210,6 +224,7 @@ LIBASS_PATCH="$ROOT/ports/libass/rendu-sur-plusieurs-fils.patch"
 LIBASS_CFLAGS="${KIRARI_LIBASS_CFLAGS:--O2 -g}"
 signature="$(ref_of libass) $(sha256sum "$LIBASS_PATCH" | cut -c1-16) asm libunibreak threads cflags $LIBASS_CFLAGS $(ref_of libunibreak)$(system_libs freetype2 fribidi harfbuzz fontconfig)"
 if ! done_marker libass "$signature"; then
+  fetch_dep libass
   pristine libass
   git -C "$WORK/libass" apply "$LIBASS_PATCH"
   (cd "$WORK/libass" && ./autogen.sh && ./configure --prefix="$PREFIX" --disable-static \

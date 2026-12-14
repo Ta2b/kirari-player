@@ -85,7 +85,11 @@ SPAN Balanced, DistilDRBA, TemporalFix s1) vient du cache de la RTX 4070 Ti de T
 GPU reste sous 2 s, délai d'amdgpu et de Windows avant la réinitialisation de la carte : la porte joue le réseau
 par tranches (`NetEngine::run_stepwise`), l'autotuner borne les passes d'une soumission (`time_passes`), et rien
 ne s'écrit au cache après une perte. `kirari --vk-autotune`
-mesure, tables écartées ; le journal dit au démarrage quelle table sert. « Check the kernels » décochée
+mesure, tables écartées ; le journal dit au démarrage quelle table sert. La table Ada ne couvre ni RIFE (ses
+blocs 1 et 2 n'y sont que parce que DistilDRBA a les mêmes formes) ni TemporalFix en demi-taille, le défaut :
+leurs couches prennent le choix déduit (relevé des signatures sans GPU, 14 décembre 2026). Le test caché
+`[.releve_table]` (`table_capture_test.cpp`) relève en une commande la table d'une carte, chaque réseau de la
+lecture construit à l'autotuner entier, aux recettes du lecteur. « Check the kernels » décochée
 (`--no-kernel-check`), ni la vérification des couches ni la porte ne jouent, et seules les variantes aux sommes en
 float restent candidates, puisque plus rien ne juge une perte de précision (artefacts à part). À l'ouverture, le backend retire
 de son cache les artefacts d'un autre format, ou de cette carte sous une autre version de son pilote ou un autre
@@ -155,6 +159,11 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   allège ses quatre Conv de phase et leur regroupement en pleine résolution. Octets de sortie identiques.
   RTX 4070 Ti, banc caché, instant seul, 3 paires ABBA : avec matrices 5,29 → 5,01 ms ; sans matrices
   8,59 → 8,16 ms.
+  DistilDRBA fusionné de même (14 décembre 2026) : son bloc 2 ne garde que les 20 canaux que lit sa fin
+  (`kDrbaFusedReadChannels`, recette D8 du CUDA, `nets/drba/tail.cuh`). Sous lavapipe, mêmes PSNR qu'avant à
+  10⁻⁴ dB près, contre le DistilDRBA entier et contre l'interpréteur (`[.drba_fused]`). Gain déduit, non
+  mesuré : la dernière couche du bloc 2 coûtait 0,58 à 0,73 ms sur la RX 6500 ; elle calcule 20 sorties au
+  lieu de 52 (un peu plus avec matrices, sorties arrondies au multiple de 16).
 - **RIFE fusionné : colle rangée par pixel, colle et tête du dernier bloc fondues** (14 décembre 2026) : la
   colle lisait ~157 valeurs de 2 octets éparses sur des plans pour chaque point de X (le CUDA les relève en
   mémoire partagée) ; les sources du warp (image et encodage, 7 canaux) sont rangées par pixel une fois par

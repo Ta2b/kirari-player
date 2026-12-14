@@ -13,6 +13,8 @@ kirari_add_unit_tests(vk_backend
   SOURCES
     backend_rig.cpp
     backend_test.cpp
+    checked_artifacts_test.cpp
+    checked_artifacts_test.cpp
     deband_test.cpp
     entry_test.cpp
     family_test.cpp
@@ -36,6 +38,7 @@ kirari_add_unit_tests(vk_backend
     net_gate_test.cpp
     net_gmfss_test.cpp
     net_hoist_test.cpp
+    net_output_trim_test.cpp
     net_measure_test.cpp
     net_ops_test.cpp
     net_passes_test.cpp
@@ -53,6 +56,7 @@ kirari_add_unit_tests(vk_backend
     rife_fused_banc_test.cpp
     drba_fused_banc_test.cpp
     net_isa_audit_test.cpp
+    table_capture_test.cpp
     rife_fused_chain_test.cpp
     tfix_fused_chain_test.cpp
     rife_fused_test.cpp

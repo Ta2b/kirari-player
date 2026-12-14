@@ -33,7 +33,9 @@ perd 45 % de ses accès en mémoire partagée en conflits de banques.
 
 La même coupe (`src/gpu/vulkan/backend/nets/tfix/fused_engine.h`) : les cinq morceaux abaissés par l'import
 commun (`src/lower`), reliés par les noyaux `src/kernels/glsl/tfix_fused_*.comp`. Sa vitesse est à mesurer : les
-15,8 ms de [`moteurs.md`](moteurs.md) sont peut-être d'avant elle.
+15,8 ms de [`moteurs.md`](moteurs.md) sont peut-être d'avant elle. Avec matrices coopératives, les colles écrivent
+les entrées des trois blocs et de la tête par pixel (Nhwc16), comme les noyaux natifs : leurs Conv les lisent sans
+copie (en demi-taille 1080p, ~115 Mo de copies par fenêtre en moins) ; sans matrices, elles restent en plans.
 
 Quand la version fusionnée est refusée (taille hors des noyaux, refus du moteur), le graphe à cache de l'encodeur
 tourne tel quel : Equal, Where et ConstantOfShape se plient une fois la taille fixée ; Abs, Expand, CumSum,

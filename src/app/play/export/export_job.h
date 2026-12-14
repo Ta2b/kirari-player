@@ -82,6 +82,9 @@ std::optional<Refusal> export_source_problem(ExportSize source);
 // La fréquence des images exportées : celle de la source multipliée par l'interpolation (rien de
 // plus sans elle), réduite. {0, 1} si celle de la source est inconnue.
 media::Rational export_rate(media::Rational source, Factor factor);
+// « 48 », « 47.952 » : trois décimales au plus, sans zéros de fin, avec un point ; vide si elle est inconnue.
+// Le nom du fichier et l'écran de l'export l'écrivent de la même façon.
+std::string export_rate_text(media::Rational rate);
 
 // Le dossier est sur un FAT (FAT32, vfat, msdos) : un fichier n'y dépasse pas 4 Gio (P3.89).
 bool on_fat32(const std::filesystem::path& dir);
