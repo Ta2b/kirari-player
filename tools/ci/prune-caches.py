@@ -25,12 +25,16 @@ def kind(key: str) -> str:
 
 
 def stale(caches: list[dict]) -> list[dict]:
-    """Les copies à effacer : toutes sauf la plus récente de chaque (branche, sorte)."""
+    """Les copies à effacer : toutes sauf la plus récente de chaque (branche, sorte), et toutes celles d'une étiquette.
+
+    Une release poussée par étiquette sauve ses caches sous refs/tags/… : seule cette étiquette pourrait les relire,
+    et elle ne se relance pas ; ils prendraient environ 4 Gio du quota de 10 à chaque release complète.
+    """
     newest: dict[tuple[str, str], dict] = {}
     out = []
     for cache in sorted(caches, key=lambda c: c["createdAt"], reverse=True):
         group = (cache["ref"], kind(cache["key"]))
-        if group in newest:
+        if cache["ref"].startswith("refs/tags/") or group in newest:
             out.append(cache)
         else:
             newest[group] = cache
