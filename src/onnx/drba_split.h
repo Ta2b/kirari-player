@@ -109,6 +109,10 @@ bool is_drba_fused_manifest(const std::filesystem::path& path);
 // d'autres.
 inline constexpr std::string_view kDrbaFusedDerivation = "fusion2";
 
+// Le début du nom de chaque fichier dérivé de drba_onnx (« <modèle>-fusion2- »), que suivent la taille,
+// l'empreinte du modèle et le morceau : la famille que le lecteur purge (purge_sized_derivatives).
+std::string drba_fused_family(const std::filesystem::path& drba_onnx);
+
 // Les quatre morceaux de drba_onnx pour une taille remplie et leur manifeste, écrits dans dir (créé s'il
 // manque) sous des noms qui portent la version de la dérivation, la taille et l'empreinte du modèle ; ce qui
 // s'y trouve déjà est gardé (écriture à côté puis renommage : jamais un fichier à moitié écrit). Rend le

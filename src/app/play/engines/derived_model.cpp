@@ -64,10 +64,17 @@ struct SizedGroup {
 }  // namespace
 
 int purge_sized_derivatives(const std::filesystem::path& dir, std::string_view family,
-                            const std::filesystem::path& used, int keep) {
+                            const std::filesystem::path& used, int keep, std::string_view sha16) {
   const std::string stem = core::to_utf8(used.stem());
-  if (stem.size() < 16) return 0;
-  const std::string_view sha16 = std::string_view(stem).substr(stem.size() - 16);
+  if (sha16.empty()) {
+    if (stem.size() < 16) return 0;
+    sha16 = std::string_view(stem).substr(stem.size() - 16);
+  }
+  // Une fin de nom qui n'est pas une empreinte (le manifeste de RIFE finit par sa sortie) : rien n'est
+  // retiré, sans quoi chaque fichier qui ne la porte pas passerait pour celui d'une source remplacée.
+  if (sha16.size() != 16 ||
+      !std::ranges::all_of(sha16, [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; }))
+    return 0;
   std::error_code error;
   std::filesystem::last_write_time(used, std::filesystem::file_time_type::clock::now(), error);
   int removed = 0;

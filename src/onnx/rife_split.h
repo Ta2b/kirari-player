@@ -91,6 +91,10 @@ bool is_rife_fused_manifest(const std::filesystem::path& path);
 // suit la précédente (Engine::next_pair_follows).
 inline constexpr std::string_view kRifeFusedDerivation = "fusion3";
 
+// Le début du nom de chaque fichier dérivé de rife_onnx (« <modèle>-fusion3- »), que suivent la taille,
+// l'empreinte du modèle et le morceau : la famille que le lecteur purge (purge_sized_derivatives).
+std::string rife_fused_family(const std::filesystem::path& rife_onnx);
+
 // Les six morceaux de rife_onnx pour une taille remplie et leur manifeste, écrits dans dir (créé s'il manque)
 // sous des noms qui portent la version de la dérivation, la taille et l'empreinte du modèle ; ce qui s'y
 // trouve déjà est gardé (écriture à côté puis renommage : jamais un fichier à moitié écrit). Rend le chemin

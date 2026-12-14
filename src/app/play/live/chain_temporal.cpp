@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/engines/derived_model.h"
 #include "app/play/engines/temporal_fix_model.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain_setup.h"
@@ -69,6 +70,10 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
     auto manifest =
         onnx::derive_tfix_fused(onnx, paths::derived_models(p.paths), role, net_height, net_width, half);
     if (!manifest) return std::unexpected(std::move(manifest.error()));
+    // Un jeu de morceaux par rôle, taille et demi-taille : seules les dernières tailles servies restent
+    // (A09-11).
+    purge_sized_derivatives(paths::derived_models(p.paths), onnx::tfix_fused_family(onnx, role, half),
+                            *manifest);
     return prepare_engine(p, init, *c.backend, *manifest, shape,
                           EngineLabel{.name = i18n::tr("Temporal stabilization"),
                                       .model = core::to_utf8(onnx.stem()),
