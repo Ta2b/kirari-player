@@ -74,7 +74,8 @@ class Pipeline {
   VkPipeline pipeline_ = VK_NULL_HANDLE;
 };
 
-// Le fichier du cache de pipelines (P2.17) : les octets du pilote suivis de leur somme FNV-1a sur 64 bits.
+// Le fichier du cache de pipelines (P2.17) : les octets du pilote suivis de leur somme xxHash64. Un fichier
+// scellé d'une autre somme (FNV-1a avant) ne passe pas : le cache repart de rien, une fois.
 std::vector<std::byte> seal_pipeline_cache(std::vector<std::byte> driver);
 // Les octets du pilote d'un fichier scellé, s'il est entier (somme juste) et que son en-tête
 // (VkPipelineCacheHeaderVersionOne) est celui de cet appareil et de ce pilote (pipelineCacheUUID) ; vide

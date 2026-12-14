@@ -1,5 +1,5 @@
 // Artefact du moteur Vulkan : ce que build() écrit dans le dossier de cache et que load() relit.
-// Format binaire versionné, petit-boutiste, terminé par une somme FNV-1a 64 de tout ce qui
+// Format binaire versionné, petit-boutiste, terminé par une somme xxHash64 (core/xxh64.h) de tout ce qui
 // précède : l'IR optimisée (tenseurs, constantes, nœuds et attributs), le choix de noyau de
 // chaque nœud, les dispatchs (shaders, constantes de spécialisation, liaisons, push, groupes)
 // et le hachage du SPIR-V de chaque shader utilisé. Un artefact d'une autre version du format,
@@ -50,8 +50,8 @@ namespace kirari::gpu::vk::net {
 // tuiles à halo à canaux découpés sur les petites grilles ; 33 : cN_wino en sommes float16 devant les tuiles
 // à halo sur les grandes grilles ; 34 : c96_wino_f32 à six parts d'abord ; 35 : sans matrices, les 1 × 1
 // aux tuiles ; 36 : et dès 32 canaux sur une grille moyenne ; 37 : sous un quad de sorties, le direct à un
-// pixel ; 38 : fin d'ArtCNN fondue (LumaChroma)
-inline constexpr std::uint32_t kArtifactVersion = 38;
+// pixel ; 38 : fin d'ArtCNN fondue (LumaChroma) ; 39 : somme xxHash64
+inline constexpr std::uint32_t kArtifactVersion = 39;
 
 struct ShaderHash {
   std::string shader;

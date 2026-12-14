@@ -9,6 +9,7 @@
 
 #include <spdlog/logger.h>
 
+#include "core/xxh64.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "gpu/vulkan/compute/spirv_access.h"
 #include "kirari_vk_compute_spirv.h"
@@ -38,15 +39,6 @@ namespace {
 
 constexpr std::size_t kSumBytes = sizeof(std::uint64_t);
 constexpr std::size_t kHeaderBytes = 16 + VK_UUID_SIZE;  // VkPipelineCacheHeaderVersionOne
-
-std::uint64_t fnv1a(std::span<const std::byte> bytes) {
-  std::uint64_t hash = 14695981039346656037ULL;
-  for (const std::byte b : bytes) {
-    hash ^= std::to_integer<std::uint64_t>(b);
-    hash *= 1099511628211ULL;
-  }
-  return hash;
-}
 
 std::uint32_t word_at(std::span<const std::byte> bytes, std::size_t at) {
   std::uint32_t word = 0;
@@ -99,7 +91,7 @@ void log_statistics(const VkContext& context, VkPipeline pipeline, std::string_v
 
 std::vector<std::byte> seal_pipeline_cache(std::vector<std::byte> driver) {
   if (driver.empty()) return driver;
-  const std::uint64_t sum = fnv1a(driver);
+  const std::uint64_t sum = core::xxh64(driver);
   const auto* raw = reinterpret_cast<const std::byte*>(&sum);  // NOLINT(*-reinterpret-cast)
   driver.insert(driver.end(), raw, raw + kSumBytes);
   return driver;
@@ -111,7 +103,7 @@ std::span<const std::byte> open_pipeline_cache(std::span<const std::byte> file, 
   const std::span<const std::byte> driver = file.first(file.size() - kSumBytes);
   std::uint64_t sum = 0;
   std::memcpy(&sum, file.data() + driver.size(), kSumBytes);
-  if (sum != fnv1a(driver)) return {};
+  if (sum != core::xxh64(driver)) return {};
   const std::uint32_t header_size = word_at(driver, 0);
   if (header_size < kHeaderBytes || header_size > driver.size()) return {};
   if (word_at(driver, 4) != VK_PIPELINE_CACHE_HEADER_VERSION_ONE) return {};
