@@ -276,6 +276,37 @@ TEST_CASE("VideoDecoder : des données abîmées perdent des images, le décodag
   CHECK(frames < 30);
 }
 
+TEST_CASE("VideoDecoder : un décodeur matériel qui lâche en pleine lecture reprend en logiciel",
+          "[media][decoder]") {
+  // Avant la première image (les paquets envoyés sont rejoués), au milieu du deuxième GOP (rejoué depuis son
+  // image clé, les images déjà montrées écartées), sur l'image clé du troisième.
+  // Sur l'image clé, l'image tenue pour sa durée (held) vient du GOP d'avant : le rejeu doit partir de la
+  // dernière clé montrée, pas de la dernière envoyée. Un thread, comme un décodeur matériel, ou ceux de
+  // FFmpeg.
+  const int after = GENERATE(0, 14, 20);
+  const int threads = GENERATE(1, 0);
+  INFO("panne à l'image " << after << ", threads " << threads);
+  const std::vector<DecodedFrame> clean = decode_all(test::seek_clip());
+  REQUIRE(clean.size() == 30);
+  auto demuxer = Demuxer::open(test::require_clip(test::seek_clip()));
+  REQUIRE(demuxer.has_value());
+  auto decoder =
+      VideoDecoder::open(demuxer->tracks()[0], {.attempts = {HwApi::Software}, .threads = threads});
+  REQUIRE(decoder.has_value());
+  decoder->fail_as_hardware(HwApi::Vaapi, after, AVERROR(EIO));
+  const std::vector<DecodedFrame> frames = drain(*demuxer, *decoder);
+  CHECK(decoder->api() == HwApi::Software);
+  REQUIRE(decoder->rejected().size() == 1);
+  CHECK(decoder->rejected()[0].api == HwApi::Vaapi);
+  // Chaque image une fois, dans l'ordre, avec les pixels du décodage d'un trait.
+  REQUIRE(frames.size() == clean.size());
+  for (std::size_t i = 0; i < frames.size(); ++i) {
+    INFO("image " << i);
+    CHECK(frames[i].pts_us == clean[i].pts_us);
+    CHECK(sample(frames[i], 0, 0, 0, 8) == sample(clean[i], 0, 0, 0, 8));
+  }
+}
+
 TEST_CASE("VideoDecoder : options hors plage refusées", "[media][decoder]") {
   auto demuxer = Demuxer::open(test::require_clip(test::full_clip()));
   REQUIRE(demuxer.has_value());

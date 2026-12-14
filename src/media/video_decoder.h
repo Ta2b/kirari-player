@@ -70,6 +70,10 @@ class VideoDecoder {
   void skip_before(std::optional<std::int64_t> target_us);
   // Au seek : vide le décodeur sans le rouvrir.
   void flush();
+  // Pour les tests : le décodeur logiciel ouvert se conduit comme un décodeur matériel api (GOP gardé,
+  // reprise en logiciel), et la réception de l'image after_frames (à partir de 0) rend error, une fois, comme
+  // un pilote qui lâche en pleine lecture.
+  void fail_as_hardware(HwApi api, int after_frames, int error);
 
  private:
   struct State;
