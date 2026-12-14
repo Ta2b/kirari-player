@@ -106,9 +106,16 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
        modèle nommé par le code est au paquet ; `BackendCaps::needs_host_sync`, qu'aucun module ne posait,
        retirée. Les options qui nomment un fichier (`--model`, `--rife-model`, `--gmfss-dir`)
        prennent un modèle du paquet ou celui qu'on leur donne ;
-     - reste la couverture (gcov) des tests et de lectures réelles, pour lister le code jamais exécuté ;
-     - puis une revue module par module, ces listes en main, pour découper, factoriser et retirer les doublons ;
-     - et, en plus de cette revue, l'audit ponytail (demande de Tatoub, 13 décembre) ;
+     - ✓ la couverture (gcov) des tests et de trois lectures réelles : 76,0 % des lignes, le code jamais exécuté
+       listé (`relecture/couverture-14-decembre.md` des fichiers du projet) ;
+     - ✓ l'audit ponytail (demande de Tatoub, 13 décembre ; `relecture/audit-ponytail-14-decembre.md`) : vingt
+       constats ; corrigés le repli CUDA → Vulkan du verdict, la liste blanche de la mesure de l'entrelacé, les
+       plafonds de tests sautés qui bloquaient la release complète, les fichiers de l'utilisateur réécrits sur
+       une lecture ratée, le gel du calage des sous-titres, du code mort (PR 1426 à 1431) ; restent ouverts la
+       copie audio de l'export arrêtée à la première erreur, la purge des morceaux de RIFE et TemporalFix, les
+       tests du décodeur matériel → logiciel et des réécritures ONNX hors CUDA ;
+     - puis une revue module par module, ces listes en main (dont les doublons du constat 19 de l'audit), pour
+       découper, factoriser et retirer les doublons ;
   7. tout à la fin, après la relecture, les audits et la recalibration de l'Auto : les vérifications restantes
      de la sortie de TensorRT (point 3 bis).
 - **Après tout le plan** (essais, à mesurer chacun, étude `analyses/astuces-temps-reel-vr-et-ailleurs.md` des
