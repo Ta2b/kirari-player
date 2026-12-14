@@ -231,8 +231,13 @@ const bool WIDE_OUT = STORE16 == 1u && TY == 1u && LY == 1u && SPACE <= 1u && SP
 // jamais de partielles.
 #ifndef KIRARI_COOPMAT_M8
 const bool PARTIAL_COLS = SPLIT > 1u;
+// Sortie en Nchw (celle d'un réseau, rangée en plans) : la tuile rangée en colonnes elle aussi, pour que des
+// invocations voisines écrivent des pixels voisins d'un même plan ; rangée en lignes, chacune écrivait dans un
+// autre plan (avec un DepthToSpace fondu en ordre DCR aussi). Mêmes valeurs, même sortie.
+const bool COLS_OUT = LY == 0u && SPLIT == 1u;
 #else
 const bool PARTIAL_COLS = false;
+const bool COLS_OUT = false;
 #endif
 const bool WIDE_RES = TR == 1u && LR == 1u && RESIDUAL != 0u;
 
@@ -510,13 +515,13 @@ void main() {
           coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(cur);
       // Une somme float16 qui a débordé est ±Inf (puis NaN au calcul suivant) : plafonnée avant l'épilogue (B49-01).
       for (int e = 0; e < sum.length(); ++e) sum[e] = clamp(sum[e], -60000.0, 60000.0);
-      if (PARTIAL_COLS) {
+      if (PARTIAL_COLS || COLS_OUT) {
         coopMatStore(sum, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutColumnMajor);
       } else {
         coopMatStore(sum, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutRowMajor);
       }
 #else
-      if (PARTIAL_COLS) {
+      if (PARTIAL_COLS || COLS_OUT) {
         coopMatStore(cur, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutColumnMajor);
       } else {
         coopMatStore(cur, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutRowMajor);
@@ -549,9 +554,11 @@ void main() {
         continue;
       }
       for (uint e = gl_SubgroupInvocationID; e < TC; e += gl_SubgroupSize) {
-        uint p = p0 + e / 16u;
-        uint co = j * 16u + e % 16u;
-        if (e / 16u < count && co < COUT) {
+        // e = pixel × 16 + canal, ou canal × 16 + pixel en colonnes (COLS_OUT).
+        const uint pl = COLS_OUT ? e % 16u : e / 16u;
+        uint p = p0 + pl;
+        uint co = j * 16u + (COLS_OUT ? e / 16u : e % 16u);
+        if (pl < count && co < COUT) {
           uint oy = p / WOUT;
           uint ox = p % WOUT;
           const float r = RESIDUAL != 0u ? KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox)) : 0.0;
