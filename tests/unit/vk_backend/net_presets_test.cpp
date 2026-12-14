@@ -464,6 +464,20 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(rdna3, big, 540 * 960, 64, 64) == halo32);
   const std::array no_halo32{direct, halo16, halo_direct};
   CHECK(net::deduced_choice(rdna3, no_halo32, 540 * 960, 64, 64) == halo16);
+  // De 2^14 à 2^18 pixels, 16 canaux au moins, les tuiles à halo 2 × 4 en sommes float (halo_tile) devant les
+  // autres règles : RIFE 4.25 en 1080p, bloc 3 (64 canaux en 136 × 240) et bloc 4 (32 en 272 × 480). Sous
+  // 2^14 pixels (bloc 2, 96 en 68 × 120), la règle des petites grilles.
+  const KernelChoice tile{.variant = "coopmat", .tuning = {2, 4, 0, 0, 1, 0, 1, 1}};
+  const KernelChoice small_split{.variant = "coopmat", .tuning = {2, 2, 0, 0, 0, 2}};
+  const std::array tiles{direct, small_split, halo16, halo32, halo_direct, tile};
+  CHECK(net::deduced_choice(units, tiles, 136 * 240, 64, 64) == tile);
+  CHECK(net::deduced_choice(units, tiles, 272 * 480, 32, 32) == tile);
+  CHECK(net::deduced_choice(rdna3, tiles, 272 * 480, 64, 64) == tile);
+  CHECK(net::deduced_choice(units, tiles, 68 * 120, 96, 96) == small_split);
+  // Au-delà de 2^18 pixels (TemporalFix, lots de 6 en 272 × 480), la règle des grandes grilles.
+  CHECK(net::deduced_choice(units, tiles, 6 * 272 * 480, 32, 32) == halo16);
+  CHECK(net::deduced_choice(rdna3, tiles, 540 * 960, 64, 64) == halo32);
+  CHECK(net::deduced_choice(units, tiles, 272 * 480, 8, 8) != tile);
 }
 
 TEST_CASE("Autotuner : sans matrices ni table, une 1 × 1 prend la conv par tuiles",
@@ -526,5 +540,34 @@ TEST_CASE("Autotuner : noyaux non vérifiés, pas de sommes float16 sous la port
     net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, reduced, {});
     CHECK(require_value(tuner.choose(graph, 0, options, "test")) == options[1]);
     CHECK(tuner.timings() == 0);
+  }
+}
+
+TEST_CASE("Autotuner : sous la porte stricte, les tuiles à halo 2 × 4 passent devant la table",
+          "[vk_backend][autotune]") {
+  NetRig rig = make_net_rig();
+  DeviceProfile profile = profile_device(*rig.context);
+  profile.target.matrix_units = true;
+  // 16 → 16 en 128 × 128 (2^14 pixels). Noyaux non vérifiés : rien ne se compile ni ne se mesure ici.
+  const kirari::lower::Graph graph = conv_graph(16, 128);
+  const net::KernelChoice tile{.variant = "coopmat", .tuning = {2, 4, 0, 0, 1, 0, 1, 1}};
+  const net::KernelChoice shared{.variant = "coopmat", .tuning = {2, 2, 1}};
+  const std::vector<net::KernelChoice> options{{.variant = "direct", .tuning = {4, 64}}, shared, tile};
+  const OneLayerTable own(profile.family, net::layer_signature(graph, 0), {shared},
+                          net::candidate_set(profile.target));
+  {
+    const net::TunerOptions strict{.strict = true, .verify = false, .mode = net::TuneMode::Tables};
+    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, strict,
+                         std::span(&own.table, 1));
+    CHECK(require_value(tuner.choose(graph, 0, options, "test")) == tile);
+    CHECK(tuner.from_table() == 0);
+    CHECK(tuner.timings() == 0);
+  }
+  {
+    const net::TunerOptions reduced{.verify = false, .mode = net::TuneMode::Tables};
+    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, reduced,
+                         std::span(&own.table, 1));
+    CHECK(require_value(tuner.choose(graph, 0, options, "test")) == shared);
+    CHECK(tuner.from_table() == 1);
   }
 }

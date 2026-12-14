@@ -36,6 +36,8 @@ constexpr std::uint32_t kHaloSplitMinChannels = 128;
 // 0,650 ms pour neuf couches en lecture ; 192 en 30 × 17 et 128 en 60 × 34 y gagnent.
 constexpr std::uint64_t kHaloSplitMaxElements = std::uint64_t{1} << 18;
 constexpr std::uint32_t kMatrixBigMinChannels = 16;
+constexpr std::uint64_t kHaloTileMinPixels = std::uint64_t{1} << 14;
+constexpr std::uint64_t kHaloTileMaxPixels = std::uint64_t{1} << 18;
 
 const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_view variant,
                          std::span<const std::uint32_t> tuning) {
@@ -53,6 +55,21 @@ const KernelChoice* small_halo_split(const Target& target, std::span<const Kerne
       channels < kHaloSplitMinChannels || pixels * channels > kHaloSplitMaxElements)
     return nullptr;
   return find(candidates, "coopmat", std::array<std::uint32_t, 6>{1, 4, 0, 0, 1, 2});
+}
+
+// Huit lignes de 16 pixels par groupe, la fenêtre de KC canaux copiée une fois pour les neuf prises : les
+// tuiles 2D des noyaux CUDA de RIFE (conv_kernel, resident_residual_kernel, 32 × 8 pixels). RIFE 4.25 en
+// 1080p, RTX 4070 Ti, avec matrices, variante forcée dans le réseau, un passage profilé par variante : 3 × 3
+// 64 → 64 en 136 × 240 (bloc 3) 65 → 44 µs, 32 → 32 en 272 × 480 (bloc 4) 49 → 40 µs, 4,214 → 3,995 ms par
+// image (4.22 lite 4,190 → 4,001) ; les autres tuiles à halo, de 42 à 80 µs. Au-delà de 2^18 pixels, la règle
+// des grandes grilles reste : TemporalFix (lots de 6 en 272 × 480 et 544 × 960) y perdait 1,7 % en taille
+// pleine (12,594 → 12,814 ms) et 2,6 % en demi-taille, ses 3 × 3 de 32 canaux de 0,934 à 1,035 ms.
+const KernelChoice* halo_tile(const Target& target, std::span<const KernelChoice> candidates,
+                              std::uint64_t pixels, std::uint32_t channels) {
+  if (!target.matrix_units || pixels < kHaloTileMinPixels || pixels > kHaloTileMaxPixels ||
+      channels < kMatrixBigMinChannels)
+    return nullptr;
+  return find(candidates, "coopmat", std::array<std::uint32_t, 8>{2, 4, 0, 0, 1, 0, 1, 1});
 }
 
 namespace {
@@ -73,6 +90,7 @@ const KernelChoice* matrix_choice(const Target& target, std::span<const KernelCh
   // : 2,25 → 1,99 ms (corps 128 → 128 en 60 × 34 et 192 → 192 en 30 × 17, 0,385 et 0,321 → 0,356 et 0,223 ms
   // pour neuf) ; banc [.drba_fused_banc] 2,13 → 1,56 ms à instant seul.
   if (const KernelChoice* c = small_halo_split(target, candidates, pixels, channels)) return c;
+  if (const KernelChoice* c = halo_tile(target, candidates, pixels, channels)) return c;
   if (target.matrix_units && pixels != 0 && pixels <= detail::kMatrixSplitMaxPixels &&
       channels >= kMatrixSmallMinChannels) {
     if (const KernelChoice* c = find(candidates, "coopmat", std::array<std::uint32_t, 6>{2, 2, 0, 0, 0, 2}))
