@@ -332,16 +332,11 @@ void stage_halo(uint buf, uint n, uint row0, uint x0, uint chunk) {
   }
 }
 
-// HALO, lecture d'avance (AHEAD) : la fenêtre suivante lue en registres avant les produits du paquet de
-// canaux et rangée après eux, comme A (A_PER), et les poids du produit suivant lus avant ceux du produit
-// courant. Rangée aussitôt lue, la fenêtre faisait attendre sa lecture avant les produits, et chaque prise ses
-// poids ; sur les petites grilles (blocs 0 et 1 de RIFE, deux groupes par SM), peu d'autres groupes cachaient
-// ces attentes. Seulement pour quatre tuiles de sommes au plus et huit paquets de fenêtre par invocation :
-// au-delà, ACO déverse (SPAN b8f64 en 540 × 960, 16 tuiles : 152 VGPR, Mesa 26.3, navi31).
-// H_PER : paquets de fenêtre par invocation, en registres sous AHEAD seulement.
-const uint H_PER = (HPIX * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
-const uint ACC_TILES = TM * NTW;
-const bool AHEAD = HALO == 1u && ACC_TILES <= 4u && H_PER <= 8u;
+// HALO : paquets de la fenêtre suivante par invocation, lus en registres avant les produits du paquet de
+// canaux et rangés après eux, comme A (A_PER) : rangée aussitôt lue, la fenêtre faisait attendre sa lecture
+// avant les produits, et sur les petites grilles (blocs 0 et 1 de RIFE, deux groupes par SM) peu d'autres
+// groupes la cachaient.
+const uint H_PER = HALO == 1u ? (HPIX * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x : 1u;
 const uint KS = KC / 16u;  // HALO : produits de 16 canaux par prise
 
 // B de l'étape s dans le tampon buf : ses KC lignes de NP poids se suivent dans le tampon des
@@ -392,36 +387,30 @@ void main() {
     for (uint chunk = 0u; chunk < CSTEPS; ++chunk) {
       const uint buf = chunk & 1u;
       const bool more = chunk + 1u < CSTEPS;
-      if (!AHEAD && more) stage_halo(buf ^ 1u, n, row0, x0, chunk + 1u);
       uvec4 next_h[H_PER];
       uint next_hat[H_PER];
-      if (AHEAD) {
-        [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
-          // Au-delà du dernier paquet, le dernier (même valeur, même place), comme A.
-          const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
-          next_hat[q] = more ? halo_index(i, n, row0, x0, chunk + 1u) : kNoA;
-          next_h[q] = src4.v[next_hat[q] == kNoA ? 0u : next_hat[q]];
-        }
+      [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
+        // Au-delà du dernier paquet, le dernier (même valeur, même place), comme A.
+        const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
+        next_hat[q] = more ? halo_index(i, n, row0, x0, chunk + 1u) : kNoA;
+        next_h[q] = src4.v[next_hat[q] == kNoA ? 0u : next_hat[q]];
       }
-      // HALO exige SHARED_B = 0 : B se lit en mémoire globale. Même ordre des produits avec ou sans AHEAD, donc
-      // les mêmes sommes.
+      // B du produit suivant lue avant ceux du produit courant : lue juste avant, chaque prise attendait ses
+      // poids (mémoire globale, HALO exige SHARED_B = 0). Même ordre des produits, donc les mêmes sommes.
       coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> bn[NTW];
       coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b[NTW];
-      if (AHEAD) {
-        [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
-          KIRARI_LOAD_B(bn[jl], weights.w, b_at(chunk * KC, j0 + jl), B_STRIDE)
-        }
+      [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
+        KIRARI_LOAD_B(bn[jl], weights.w, b_at(chunk * KC, j0 + jl), B_STRIDE)
       }
       for (uint q = 0u; q < TAPS * KS; ++q) {
         const uint tap = q / KS;
         const uint c16 = (q % KS) * 16u;
+        [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) b[jl] = bn[jl];
         // Après le dernier produit, le dernier relu (indice valide), que rien ne prend.
-        const uint qn = AHEAD ? min(q + 1u, TAPS * KS - 1u) : q;
+        const uint qn = min(q + 1u, TAPS * KS - 1u);
         const uint kn = (qn / KS) * CKP + chunk * KC + (qn % KS) * 16u;
         [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
-          if (AHEAD) b[jl] = bn[jl];
           KIRARI_LOAD_B(bn[jl], weights.w, b_at(kn, j0 + jl), B_STRIDE)
-          if (!AHEAD) b[jl] = bn[jl];
         }
         coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a[TM];
         [[unroll]] for (uint t = 0u; t < TM; ++t) {
@@ -432,12 +421,10 @@ void main() {
           [[unroll]] for (uint t = 0u; t < TM; ++t) acc[t * NTW + jl] = coopMatMulAdd(a[t], b[jl], acc[t * NTW + jl]);
         }
       }
-      if (AHEAD) {
-        [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
-          const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
-          // Sans condition sur more : l'autre tampon, clos par la barrière du paquet précédent, n'est plus lu.
-          tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = a_value(next_h[q], next_hat[q], i, chunk + 1u);
-        }
+      [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
+        const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
+        // Sans condition sur more : l'autre tampon, clos par la barrière du paquet précédent, n'est plus lu.
+        tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = a_value(next_h[q], next_hat[q], i, chunk + 1u);
       }
       barrier();
     }
