@@ -1,8 +1,6 @@
 #version 450
 // DistilDRBA fusionné, fin : sortie du bloc 2 agrandie ×t, flot, sigmoïde du masque ; puis les warps pleine
 // résolution et le mélange (l'image), ou, variante mouvement (MOTION = 1), le flot et le masque du warp final.
-// Les cinq canaux de Z que la tuile agrandit sont lus une fois par groupe en mémoire partagée, comme
-// finish_kernel du backend CUDA (gpu/nvidia/nets/drba/kernels.cu), au lieu de vingt lectures par pixel.
 // Voir drba_fused.glsl.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
@@ -39,43 +37,23 @@ float source_tap(uint which, uint p, FusedTap t) {
   return mix4(float(pair12.v[i00]), float(pair12.v[i01]), float(pair12.v[i10]), float(pair12.v[i11]), t.wx, t.wy);
 }
 
-// La tuile de Z d'un groupe de 16 × 16 pixels : 16 / t + 2 points par côté (t = 4 ou 8), cinq canaux.
-const uint kMaxSide = 16u / 4u + 2u;
-shared float tile[5u * kMaxSide * kMaxSide];
-
 void main() {
   uint x = gl_GlobalInvocationID.x;
   uint yy = gl_GlobalInvocationID.y;
-  uint zh = pc.height / pc.upscale;
-  uint zw = pc.width / pc.upscale;
-  // Les points de Z que lisent les pixels du groupe, bornés à Z comme drba_enlarge.
-  const uint side = 16u / pc.upscale + 2u;
-  const uint cells = side * side;
-  const int left = int(gl_WorkGroupID.x * (16u / pc.upscale)) - 1;
-  const int top = int(gl_WorkGroupID.y * (16u / pc.upscale)) - 1;
-  const uint t = gl_LocalInvocationIndex;
-  if (t < 5u * cells) {
-    const uint c = t / cells;
-    const uint i = t % cells;
-    const uint zy = uint(clamp(top + int(i / side), 0, int(zh) - 1));
-    const uint zx = uint(clamp(left + int(i % side), 0, int(zw) - 1));
-    tile[t] = DRBA_READ_Z(c, zy, zx, zh, zw);
-  }
-  barrier();
   if (x >= pc.width || yy >= pc.height) return;
   uint plane = pc.height * pc.width;
   uint o = yy * pc.width + x;
   bool before = drba_before(float(pair01.v[6u * plane]));
+  uint zh = pc.height / pc.upscale;
+  uint zw = pc.width / pc.upscale;
   DrbaEnlarge e = drba_enlarge(x, yy, pc.upscale, zh, zw);
-  const uint x0 = uint(int(e.x0) - left);
-  const uint x1 = uint(int(e.x1) - left);
-  const uint y0 = uint(int(e.y0) - top) * side;
-  const uint y1 = uint(int(e.y1) - top) * side;
   float r[5];
   [[unroll]] for (uint k = 0u; k < 5u; ++k) {
-    const uint at = k * cells;
-    r[k] = rounded(
-        mix4(tile[at + y0 + x0], tile[at + y0 + x1], tile[at + y1 + x0], tile[at + y1 + x1], e.wx, e.wy));
+    float a = DRBA_READ_Z(k, e.y0, e.x0, zh, zw);
+    float b = DRBA_READ_Z(k, e.y0, e.x1, zh, zw);
+    float d = DRBA_READ_Z(k, e.y1, e.x0, zh, zw);
+    float f = DRBA_READ_Z(k, e.y1, e.x1, zh, zw);
+    r[k] = rounded(mix4(a, b, d, f, e.wx, e.wy));
   }
   float flow[4];
   [[unroll]] for (uint k = 0u; k < 4u; ++k) flow[k] = rounded(r[k] * float(pc.upscale));

@@ -185,6 +185,16 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   `[.rife_fused_banc]`, 1920 × 1088, instant seul, 3 paires ABBA : avec matrices 5,95 → 5,53 ms (≈ 6,05 avant
   le rangement) ; sans matrices 9,22 → 9,00 ms. Le rangement des sources coûte ~0,3 ms par paire (une image
   sur trois : 5,47 → 5,51 ms). CUDA natif en lecture 3,0 ms. Pas mesuré sur une carte AMD ou Intel.
+- **DistilDRBA fusionné : tête du bloc 2 faite par la colle, par matrices** (14 décembre 2026) : avec matrices
+  (sous-groupes de 32), la première Conv du bloc 2 (109 → 48, pas de 2) et sa LeakyRelu passent dans sa colle
+  (`drba_fused_glue_conv_matrix.comp`), comme la colle `conv_glue` du CUDA (nets/drba/tail.cuh) : X_2 (480 ×
+  272 × 112 canaux) n'est plus écrit ni relu. Une fenêtre de 33 × 9 points de X_2 par tuile de 16 × 4 sorties
+  est remplie en mémoire partagée par tranches de 16 canaux ; les sommes des 48 canaux fixes de la paire sont
+  gardées pour un appel D6, qui ne refait que les 61 suivants. RTX 4070 Ti, un passage profilé A/B : entrée du
+  bloc 2, 264 → 129 µs (paire neuve) et 192 → 106 µs (instant seul) ; banc à instant seul 1,27 → 1,18 ms.
+  Contre la colle puis la Conv en double : 89,4 dB, chaud égal au froid au bit près ; chaîne contre le DistilDRBA
+  entier −0,65 à +0,12 dB. Audit ISA Mesa (RDNA 3) : 256 VGPR sans débordement, 24 Ko partagés. Sans matrices,
+  inchangé.
 - **Entrées larges en Nhwc16 sans matrices** (13 décembre 2026) : sans matrices aussi, une entrée de 64
   canaux au moins que seules des Conv lisent est recopiée en Nhwc16, où la Conv par tuiles la prend (avec
   matrices, toute entrée l'était déjà). DistilDRBA v2 lite en 1080p, `--vk-no-matrix`, RTX 4070 Ti, en
