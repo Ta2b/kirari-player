@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <random>
+#include <span>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -121,12 +122,26 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   const Buffer input = upload_half(rig, state.input);
   const Buffer encode = upload_half(rig, state.encode);
   std::vector<Buffer> y;
+  std::vector<Buffer> y_packed;
   std::vector<Buffer> x;
   std::vector<BufferView> y_views;
+  // La colle lit les sources du warp et les Y rangés par pixel (rife_fused_pack.comp).
+  const Buffer sources = half_buffer(rig, std::size_t{16} * static_cast<std::size_t>(h * w));
+  run(rig, [&](Recorder& r) {
+    return record_rife_fused_pack_sources(*rig.pipelines, r, h, w, input.view(), encode.view(),
+                                          sources.view());
+  });
   for (int k = 0; k < plan.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
+    const kernels::FusedDims dims = kernels::rife_fused_y(plan, k, h, w);
     y.push_back(upload_half(rig, state.y[i]));
-    y_views.push_back(y.back().view());
+    y_packed.push_back(
+        half_buffer(rig, static_cast<std::size_t>(dims.height * dims.width * kRifePackedYHalves)));
+    run(rig, [&](Recorder& r) {
+      return record_rife_fused_pack_y(*rig.pipelines, r, dims.height, dims.width, y.back().view(),
+                                      y_packed.back().view());
+    });
+    y_views.push_back(y_packed.back().view());
     x.push_back(half_buffer(rig, static_cast<std::size_t>(kernels::rife_fused_x(plan, k, h, w).elements())));
   }
   INFO("plan " << plan.reduce[0] << "…" << plan.blocks << " blocs, " << w << "x" << h);
@@ -145,7 +160,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   check_block(0);
   for (int k = 1; k < plan.blocks; ++k) {
     run(rig, [&](Recorder& r) {
-      return record_rife_fused_glue(*rig.pipelines, r, plan, h, w, k, input.view(), encode.view(),
+      return record_rife_fused_glue(*rig.pipelines, r, plan, h, w, k, input.view(), sources.view(),
                                     x[static_cast<std::size_t>(k)].view(),
                                     std::span<const BufferView>(y_views).first(static_cast<std::size_t>(k)));
     });
@@ -184,6 +199,63 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   CHECK(score >= 55.0);
   score = psnr_of(download_half(rig, mask, want.mask.size()), want.mask, worst);
   INFO("masque : PSNR " << score << " dB, écart maximal " << worst);
+  CHECK(score >= 55.0);
+
+  // Le dernier bloc par la colle fondue (rife_fused_glue_conv) : sa première Conv sur X calculé à la volée,
+  // contre la même Conv en double sur le X de référence ; puis la fin sur le flot compact qu'elle écrit.
+  const int k = plan.blocks - 1;
+  REQUIRE(rife_glue_conv_block(plan, k));
+  std::mt19937 rng(seed + 7);
+  std::uniform_real_distribution<double> small(-0.2, 0.2);
+  net::ConvHead head{.out_channels = 16, .in_channels = 28, .alpha = 0.2F};
+  for (int i = 0; i < 16 * 28 * 9; ++i) head.weights.push_back(static_cast<float>(rounded({small(rng)})[0]));
+  for (int i = 0; i < 16; ++i) head.bias.push_back(static_cast<float>(rounded({small(rng)})[0]));
+  const std::vector<float> params = require_value(rife_glue_conv_params(head));
+  const Buffer params_buffer = require_value(
+      Buffer::create(*rig.context, *rig.memory, params.size() * sizeof(float), MemoryUse::Device));
+  require_ok(upload(*rig.context, *rig.memory, params_buffer, 0, std::as_bytes(std::span(params))));
+  const int oh = h / 2;
+  const int ow = w / 2;
+  const Buffer conv = half_buffer(rig, static_cast<std::size_t>(16 * oh * ow));
+  const Buffer compact = half_buffer(rig, 4 * area);
+  run(rig, [&](Recorder& r) {
+    return record_rife_fused_glue_conv(
+        *rig.pipelines, r, plan, h, w, k, input.view(), sources.view(),
+        std::span<const BufferView>(y_views).first(static_cast<std::size_t>(k)), params_buffer.view(), 16,
+        conv.view(), compact.view());
+  });
+  const std::vector<double> ref_x = kernels::ref::rife_fused_block_input(state, k);
+  std::vector<double> want_conv(static_cast<std::size_t>(16 * oh * ow));
+  for (int oy = 0; oy < oh; ++oy) {
+    for (int ox = 0; ox < ow; ++ox) {
+      for (int o = 0; o < 16; ++o) {
+        double sum = head.bias[static_cast<std::size_t>(o)];
+        for (int c = 0; c < 28; ++c) {
+          for (int t = 0; t < 9; ++t) {
+            const int iy = 2 * oy + t / 3 - 1;
+            const int ix = 2 * ox + t % 3 - 1;
+            if (iy < 0 || ix < 0 || iy >= h || ix >= w) continue;
+            sum += head.weights[static_cast<std::size_t>((o * 28 + c) * 9 + t)] *
+                   ref_x[(static_cast<std::size_t>(c) * static_cast<std::size_t>(h) +
+                          static_cast<std::size_t>(iy)) *
+                             static_cast<std::size_t>(w) +
+                         static_cast<std::size_t>(ix)];
+          }
+        }
+        want_conv[static_cast<std::size_t>((oy * ow + ox) * 16 + o)] = sum < 0.0 ? sum * 0.2 : sum;  // Nhwc16
+      }
+    }
+  }
+  score = psnr_of(download_half(rig, conv, want_conv.size()), want_conv, worst);
+  INFO("colle fondue, Conv : PSNR " << score << " dB, écart maximal " << worst);
+  CHECK(score >= 55.0);
+  run(rig, [&](Recorder& r) {
+    return record_rife_fused_finish(*rig.pipelines, r, plan, h, w, true, input.view(), compact.view(),
+                                    y[last].view(), flow.view(), mask.view(), kernels::RifeWarp::Bilinear,
+                                    false, true);
+  });
+  score = psnr_of(download_half(rig, flow, want.flow.size()), want.flow, worst);
+  INFO("flot compact : PSNR " << score << " dB, écart maximal " << worst);
   CHECK(score >= 55.0);
 }
 

@@ -62,6 +62,8 @@ set(tensor_shaders
   "${glsl}/rife_fused_entry.comp"
   "${glsl}/rife_fused_finish.comp"
   "${glsl}/rife_fused_glue.comp"
+  "${glsl}/rife_fused_glue_conv.comp"
+  "${glsl}/rife_fused_pack.comp"
   "${glsl}/rife_frames.comp"
   "${glsl}/transfer.comp"
   "${glsl}/pan_global.comp"

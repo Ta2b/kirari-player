@@ -6,6 +6,7 @@
 #pragma once
 
 #include <expected>
+#include <vector>
 
 #include "core/types.h"
 #include "lower/ir.h"
@@ -20,5 +21,22 @@ namespace kirari::gpu::vk::net {
 // arrondie au multiple de 16 canaux, de poids nuls, que l'appelant écrit à zéro (les variantes rapides
 // sommant par tranches de 16 canaux la prennent alors).
 std::expected<void, Refusal> split_head(lower::Graph& graph, int channels, bool fixed, bool padded = false);
+
+// La tête d'un bloc de RIFE fusionné : sa première Conv (3 × 3, pas 2, marge 1, sans groupes, biais), suivie
+// d'une LeakyRelu, que la colle calcule elle-même (rife_fused_glue_conv.comp). Poids [sortie][entrée][3][3].
+struct ConvHead {
+  int out_channels = 0;
+  int in_channels = 0;
+  std::vector<float> weights;
+  std::vector<float> bias;
+  float alpha = 0.0F;
+};
+
+// Graphe à une entrée de forme connue, lue par la seule tête. Refus : GraphInvalid.
+std::expected<ConvHead, Refusal> read_head(const lower::Graph& graph);
+
+// La tête retirée : l'entrée du graphe devient la sortie de sa LeakyRelu (même forme). Refus : ceux de
+// read_head.
+std::expected<void, Refusal> drop_head(lower::Graph& graph);
 
 }  // namespace kirari::gpu::vk::net
