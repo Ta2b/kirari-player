@@ -1,8 +1,9 @@
-// Audit caché du code machine des réseaux de Kirari (SPAN, ArtCNN, TemporalFix s2, RIFE 4.25 et 4.22 lite,
-// DistilDRBA v2 lite) : chaque pipeline que la lecture créerait sur l'appareil, compilé sans rien exécuter,
-// avec les statistiques de son compilateur (VK_KHR_pipeline_executable_properties : registres, débordements,
-// mémoire partagée et scratch, vagues par SIMD). Sous la cale drm-shim de Mesa, il lit ce que ACO fait de nos
-// shaders pour une carte AMD absente (RDNA 2, 3, 3.5 et 4) ; recette et résumé dans tools/vk/isa_audit.py.
+// Audit caché du code machine des réseaux de Kirari (reading_models.h : SPAN, ArtCNN, TemporalFix s2,
+// RIFE 4.25 et 4.22 lite, DistilDRBA v2 lite) : chaque pipeline que la lecture créerait sur l'appareil,
+// compilé sans rien exécuter, avec les statistiques de son compilateur (VK_KHR_pipeline_executable_properties
+// : registres, débordements, mémoire partagée et scratch, vagues par SIMD). Sous la cale drm-shim de Mesa, il
+// lit ce que ACO fait de nos shaders pour une carte AMD absente (RDNA 2, 3, 3.5 et 4) ; recette et résumé
+// dans tools/vk/isa_audit.py.
 //
 // Deux réglages, comme le lecteur : « Vérifier les noyaux » décoché (l'artefact tel que le backend le
 // construit sans rien exécuter) et coché (le choix déduit puis l'essai de l'abaissement, sommes float16
@@ -40,6 +41,7 @@
 #include "onnx/rife_split.h"
 #include "onnx/sha256.h"
 #include "onnx/tfix_split.h"
+#include "reading_models.h"
 
 namespace kirari::gpu::vk::test {
 namespace {
@@ -133,51 +135,6 @@ std::vector<net::KernelChoice> checked_choices(const lw::Graph& graph, const net
   return out;
 }
 
-// --- Les réseaux de la lecture en 1080p ---
-
-struct Model {
-  std::string label;
-  fs::path onnx;  // modèle ou manifeste
-  Shape shape;
-  bool strict;  // morceaux en porte stricte (RIFE, DistilDRBA, TemporalFix)
-};
-
-std::vector<Model> models(const fs::path& derived) {
-  const fs::path rife = KIRARI_RIFE_MODEL_DIR;
-  const fs::path root = rife.parent_path();
-  std::vector<Model> out;
-  for (const char* span : {"2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
-                           "2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"}) {
-    const fs::path p = root / "onnx" / span;
-    if (fs::is_regular_file(p))
-      out.push_back({std::string(span).substr(17, 23), p, Shape{.dims = {1, 3, 1080, 1920}}, false});
-  }
-  for (const char* artcnn : {"2x_ArtCNN_C4F16_rgb_fp16.onnx", "2x_ArtCNN_C4F32_rgb_fp16.onnx"}) {
-    if (const fs::path p = fs::path(KIRARI_ARTCNN_MODEL_DIR) / artcnn; fs::is_regular_file(p))
-      out.push_back({std::string(artcnn).substr(3, 12), p, Shape{.dims = {1, 3, 1080, 1920}}, false});
-  }
-  if (const fs::path p = rife / "distil_drba_v2_lite.onnx"; fs::is_regular_file(p)) {
-    out.push_back({"distil_drba_v2_lite", require_value(onnx::derive_drba_fused(p, derived, 1088, 1920)),
-                   Shape{.dims = {1, 7, 1088, 1920}}, true});
-  }
-  for (const char* name : {"rife_v4.25", "rife_v4.22_lite"}) {
-    if (const fs::path p = rife / (std::string(name) + ".onnx"); fs::is_regular_file(p)) {
-      out.push_back(
-          {name, require_value(onnx::derive_rife_fused(p, derived, 1088, 1920, onnx::RifeFusedOutput::Image)),
-           Shape{.dims = {1, 11, 1088, 1920}}, true});
-    }
-  }
-  if (const fs::path p = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
-      fs::is_regular_file(p)) {
-    for (const onnx::TfixRole role : {onnx::TfixRole::Encoder, onnx::TfixRole::Window}) {
-      out.push_back({role == onnx::TfixRole::Encoder ? "tfix_s2_encodeur" : "tfix_s2_fenetre",
-                     require_value(onnx::derive_tfix_fused(p, derived, role, 1080, 1920, false)),
-                     Shape{.dims = {1, kernels::kTfixImage, 1080, 1920}}, true});
-    }
-  }
-  return out;
-}
-
 }  // namespace
 
 TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
@@ -189,7 +146,7 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
   if (matrices && !device.target.matrix_units && !device.target.matrix_m8)
     SKIP("appareil sans matrices coopératives");
   TempDir dir("kirari-isa-audit");
-  const std::vector<Model> list = models(dir.path() / "derived");
+  const std::vector<ReadingModel> list = reading_models(dir.path() / "derived");
   if (list.empty()) SKIP("aucun modèle sous " << KIRARI_RIFE_MODEL_DIR);
 
   // Vérification décochée : le backend construit sans rien exécuter (ni comparaison, ni porte).
@@ -205,7 +162,7 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
   if (!created) SKIP("pas de backend : " << created.error().detail);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
   std::map<std::string, std::pair<std::string, bool>> labels;  // id de morceau → réseau, porte stricte
-  for (const Model& m : list) {
+  for (const ReadingModel& m : list) {
     const auto sha = require_value(onnx::sha256_file(m.onnx));
     const ModelSpec spec{
         .id = m.onnx.stem().string(), .onnx_path = m.onnx, .sha256 = sha, .precision = TensorType::F16};
@@ -285,14 +242,14 @@ TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.i
   take_lowering_recipes(device);
   (void)take_f16_dot2(device, rig.context->caps().enabled.mixed_float_dot);
   TempDir dir("kirari-isa-audit-candidats");
-  const std::vector<Model> list = models(dir.path() / "derived");
+  const std::vector<ReadingModel> list = reading_models(dir.path() / "derived");
   if (list.empty()) SKIP("aucun modèle sous " << KIRARI_RIFE_MODEL_DIR);
   auto created = VulkanBackend::create(
       BackendInit{.cache_dir = dir.path() / "cache", .log = {}, .kernel_check = false}, {.autotune = true});
   if (!created) SKIP("pas de backend : " << created.error().detail);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
   std::map<std::string, std::string> labels;
-  for (const Model& m : list) {
+  for (const ReadingModel& m : list) {
     const ModelSpec spec{.id = m.onnx.stem().string(),
                          .onnx_path = m.onnx,
                          .sha256 = require_value(onnx::sha256_file(m.onnx)),

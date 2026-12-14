@@ -85,7 +85,11 @@ SPAN Balanced, DistilDRBA, TemporalFix s1) vient du cache de la RTX 4070 Ti de T
 GPU reste sous 2 s, délai d'amdgpu et de Windows avant la réinitialisation de la carte : la porte joue le réseau
 par tranches (`NetEngine::run_stepwise`), l'autotuner borne les passes d'une soumission (`time_passes`), et rien
 ne s'écrit au cache après une perte. `kirari --vk-autotune`
-mesure, tables écartées ; le journal dit au démarrage quelle table sert. « Check the kernels » décochée
+mesure, tables écartées ; le journal dit au démarrage quelle table sert. La table Ada ne couvre ni RIFE (ses
+blocs 1 et 2 n'y sont que parce que DistilDRBA a les mêmes formes) ni TemporalFix en demi-taille, le défaut :
+leurs couches prennent le choix déduit (relevé des signatures sans GPU, 14 décembre 2026). Le test caché
+`[.releve_table]` (`table_capture_test.cpp`) relève en une commande la table d'une carte, chaque réseau de la
+lecture construit à l'autotuner entier, aux recettes du lecteur. « Check the kernels » décochée
 (`--no-kernel-check`), ni la vérification des couches ni la porte ne jouent, et seules les variantes aux sommes en
 float restent candidates, puisque plus rien ne juge une perte de précision (artefacts à part). À l'ouverture, le backend retire
 de son cache les artefacts d'un autre format, ou de cette carte sous une autre version de son pilote ou un autre

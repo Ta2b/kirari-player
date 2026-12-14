@@ -28,6 +28,7 @@ MANUAL = {
     ("vk_backend", "rife_fused_banc"): "banc du RIFE fusionné, des temps à lire",
     ("vk_backend", "isa_audit"): "audit du code machine sous la cale drm-shim de Mesa, des statistiques à lire",
     ("vk_backend", "isa_audit_candidats"): "audit du code machine de chaque candidat, des statistiques à lire",
+    ("vk_backend", "releve_table"): "relevé d'une table pré-réglée sur la carte du poste, un cache à relire",
     ("render", "mesure"): "mesures du grade à lire en nits, sans seuil",
 }
 
