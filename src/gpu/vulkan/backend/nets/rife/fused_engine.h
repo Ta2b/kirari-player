@@ -89,6 +89,10 @@ Done record_rife_fused_finish(PipelineCache& pipelines, Recorder& recorder,
 constexpr bool rife_glue_conv_block(const kernels::RifeFusedPlan& plan, int k) {
   return k >= 1 && k == plan.blocks - 1 && plan.reduce[static_cast<std::size_t>(k)] == 1;
 }
+// Les canaux de Y du dernier bloc que lit la fin : flot et masque, aux quatre phases du DepthToSpace (canaux
+// 4c + p de c = 0 à 4). Son morceau ne calcule qu'eux (net/build.h, output_channels).
+constexpr int kRifeLastYChannels = 4 * (kernels::kFusedFlowChannels + 1);
+
 // Les poids d'une tête, rangés pour rife_fused_glue_conv.comp (28 canaux d'entrée, sorties multiples de 8).
 // Refus : ShapeInvalid.
 std::expected<std::vector<float>, Refusal> rife_glue_conv_params(const net::ConvHead& head);

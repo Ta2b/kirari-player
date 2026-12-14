@@ -71,6 +71,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
     // Les blocs lisent X_k en Nhwc16, écrit ainsi par les colles (rife_fused_entry et _glue, XHWC).
     request->nhwc_input = i > 0;
     request->head_dropped = i > 0 && rife_glue_conv_block(manifest->plan, static_cast<int>(i) - 1);
+    if (i == count - 1) request->output_channels = kRifeLastYChannels;
     Progress part{.report =
                       [&progress, i, count](float fraction, const std::string& stage) {
                         if (!progress.report) return;
