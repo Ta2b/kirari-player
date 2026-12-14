@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -249,6 +250,70 @@ std::expected<void, Refusal> drop_tail(lower::Graph& graph) {
   const lower::TensorId feature = graph.nodes[*found].inputs[lower::kConvX];
   graph.outputs = {feature};
   graph.nodes.erase(graph.nodes.begin() + static_cast<std::ptrdiff_t>(*found));
+  (void)lower::eliminate_dead_code(graph);
+  lower::compact(graph);
+  return lower::validate(graph);
+}
+
+std::expected<void, Refusal> output_by_phase(lower::Graph& graph, int group) {
+  auto found = find_tail(graph);
+  if (!found) return std::unexpected(found.error());
+  const lower::Node& tail = graph.nodes[*found];
+  const lower::TensorId w_id = tail.inputs[lower::kConvW];
+  const lower::TensorId b_id = tail.inputs[lower::kConvB];
+  const std::int64_t cin = graph.tensors[w_id].value.dims[0];
+  const std::int64_t total = graph.tensors[w_id].value.dims[1];
+  if (total % 4 != 0 || group <= 0 || total / 4 > group)
+    return refuse(RefusalCode::ShapeInvalid,
+                  std::format("sortie par phases : {} canaux en groupes de {}", total, group));
+  const std::int64_t wide = std::int64_t{4} * group;
+  constexpr std::int64_t kTaps = 16;
+  // Copies : add_tensor agrandit graph.tensors, les références ne tiendraient pas.
+  lower::Tensor weights = graph.tensors[w_id];
+  lower::Tensor bias = graph.tensors[b_id];
+  weights.name += "/phases";
+  weights.dims[1] = wide;
+  weights.value.dims[1] = wide;
+  weights.value.f.assign(static_cast<std::size_t>(cin * wide * kTaps), 0.0F);
+  bias.name += "/phases";
+  bias.dims = {wide};
+  bias.value.dims = {wide};
+  bias.value.f.assign(static_cast<std::size_t>(wide), 0.0F);
+  const std::vector<float>& w = graph.tensors[w_id].value.f;
+  for (std::int64_t c = 0; c < total / 4; ++c) {
+    for (std::int64_t p = 0; p < 4; ++p) {
+      const std::int64_t from = (4 * c) + p;
+      const std::int64_t to = (p * group) + c;
+      bias.value.f[static_cast<std::size_t>(to)] =
+          graph.tensors[b_id].value.f[static_cast<std::size_t>(from)];
+      for (std::int64_t i = 0; i < cin; ++i) {
+        const auto source = w.begin() + static_cast<std::ptrdiff_t>(((i * total) + from) * kTaps);
+        std::copy(source, source + kTaps,
+                  weights.value.f.begin() + static_cast<std::ptrdiff_t>(((i * wide) + to) * kTaps));
+      }
+    }
+  }
+  const lower::TensorId y = graph.outputs[0];
+  lower::Tensor phases = graph.tensors[y];
+  phases.name += "/phases";
+  phases.dims[1] = wide;
+  const std::string name = tail.name;
+  const auto at = static_cast<std::ptrdiff_t>(*found);
+  const lower::TensorId new_w = lower::add_tensor(graph, std::move(weights));
+  const lower::TensorId new_b = lower::add_tensor(graph, std::move(bias));
+  const lower::TensorId mid = lower::add_tensor(graph, std::move(phases));
+  lower::Node& node = graph.nodes[*found];
+  node.inputs[lower::kConvW] = new_w;
+  node.inputs[lower::kConvB] = new_b;
+  node.outputs[0] = mid;
+  lower::Dims& out = graph.tensors[y].dims;
+  out = {out[0], 4 * wide, out[2] / 2, out[3] / 2};
+  graph.nodes.insert(graph.nodes.begin() + at + 1,
+                     lower::Node{.name = name + "/s2d",
+                                 .op = lower::OpKind::SpaceToDepth,
+                                 .attrs = lower::BlockAttrs{.blocksize = 2, .mode = lower::BlockMode::Dcr},
+                                 .inputs = {mid},
+                                 .outputs = {y}});
   (void)lower::eliminate_dead_code(graph);
   lower::compact(graph);
   return lower::validate(graph);

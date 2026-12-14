@@ -80,6 +80,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
       request->tail_dropped = true;  // la ConvTranspose finale, calculée par rife_fused_finish_conv
     else if (i == count - 1)
       request->output_channels = kRifeLastYChannels;
+    else if (i > 0)
+      request->output_phase_group = kRifeYPhaseGroup;  // Y rangé comme le lit la colle
     Progress part{.report =
                       [&progress, i, count](float fraction, const std::string& stage) {
                         if (!progress.report) return;

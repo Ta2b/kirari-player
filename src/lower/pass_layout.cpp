@@ -156,6 +156,25 @@ int inputs_as_nhwc_external(Graph& graph, std::int64_t min_channels) {
   return count;
 }
 
+int outputs_as_nhwc_external(Graph& graph, std::int64_t min_channels) {
+  const std::vector<std::size_t> producer = producers(graph);
+  int count = 0;
+  for (const TensorId id : graph.outputs) {
+    Tensor& t = graph.tensors[id];
+    if (!t.known || t.dims.size() != 4 || t.type == DataType::I64 || t.dims[1] < kNhwcMinChannels ||
+        t.dims[1] < min_channels || producer[id] == kNoNode || is_graph_input(graph, id))
+      continue;
+    const Node& node = graph.nodes[producer[id]];
+    const bool concat = node.op == OpKind::Concat && std::ranges::all_of(node.inputs, [&](TensorId in) {
+                          return graph.tensors[in].layout == Layout::Nhwc16;
+                        });
+    if (node.op != OpKind::Conv && !concat) continue;
+    t.layout = Layout::Nhwc16;
+    ++count;
+  }
+  return count;
+}
+
 int assign_layout(Graph& graph) {
   std::vector<bool> nhwc(graph.tensors.size(), false);
   for (TensorId id = 0; id < graph.tensors.size(); ++id) nhwc[id] = internal_image(graph, id);
@@ -211,6 +230,7 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   if (options.transpose_conv_channels > 0)
     stats.transposes = transposes_as_convs(graph, options.transpose_conv_channels, options.transpose_phases,
                                            options.transpose_phases_min_pixels);
+  stats.space_pairs = cancel_space_pairs(graph);
   stats.bias = fuse_conv_bias(graph);
   stats.quants = fuse_int8_quant(graph);
   stats.residuals = fuse_residuals(graph);
@@ -224,16 +244,17 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   stats.nhwc = assign_layout(graph);
   if (options.input_nhwc_external)
     stats.nhwc += inputs_as_nhwc_external(graph, options.input_nhwc_min_channels);
+  if (options.output_nhwc_external) stats.nhwc += outputs_as_nhwc_external(graph);
   if (auto ok = validate(graph); !ok) return std::unexpected(ok.error());
   make_logger()->debug(
       "passes : {} pliés, {} morts, {} sans effet, {} réarrangements, {} biais, {} arrondis INT8, {} "
       "résiduels, "
       "{} activations, {} portes, {} DepthToSpace fondus, {} fins luma et couleur, {} grilles repliées, {} "
-      "ConvTranspose en Conv, {} entrées copiées en NHWC16, {} tenseurs NHWC16 ; "
-      "{} nœuds restants",
+      "ConvTranspose en Conv, {} paires DepthToSpace et SpaceToDepth annulées, {} entrées copiées en NHWC16, "
+      "{} tenseurs NHWC16 ; {} nœuds restants",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.quants,
       stats.residuals, stats.activations, stats.gates, stats.spaces, stats.luma_chroma, stats.grid_transposes,
-      stats.transposes, stats.input_copies, stats.nhwc, graph.nodes.size());
+      stats.transposes, stats.space_pairs, stats.input_copies, stats.nhwc, graph.nodes.size());
   return stats;
 }
 

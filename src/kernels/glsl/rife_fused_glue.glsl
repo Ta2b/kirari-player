@@ -1,8 +1,9 @@
 // La colle d'entrée d'un bloc k ≥ 1 de RIFE fusionné (28 canaux de X_k), commune à rife_fused_glue (X_k en
 // mémoire) et rife_fused_glue_conv (X_k à la volée, dans la première Conv du bloc) : flot accumulé des blocs
-// 0 à k-1 (DepthToSpace et Resize ×d lus à la volée, sur les Y rangés par pixel), warp des images et de leurs encodages, instant, masque
-// et attributs du bloc k-1, puis le Resize d'entrée du bloc (moyenne 2 × 2, ou rien à d = 1). Le flot et le
-// warp ne s'évaluent que sur les pixels que cette moyenne lit. S'inclut après tensor.glsl et rife_fused.glsl.
+// 0 à k-1 (DepthToSpace et Resize ×d lus à la volée, sur les Y rangés par phase), warp des images et de leurs
+// encodages, instant, masque et attributs du bloc k-1, puis le Resize d'entrée du bloc (moyenne 2 × 2, ou rien
+// à d = 1). Le flot et le warp ne s'évaluent que sur les pixels que cette moyenne lit. S'inclut après
+// tensor.glsl et rife_fused.glsl.
 #ifndef KIRARI_RIFE_FUSED_GLUE_GLSL
 #define KIRARI_RIFE_FUSED_GLUE_GLSL
 
@@ -16,10 +17,11 @@ layout(constant_id = 5) const uint SCALE2 = 1;
 layout(constant_id = 6) const uint SCALE3 = 1;
 
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;  // l'instant (plan 6)
-// Les sources du warp rangées par pixel (rife_fused_pack.comp, MODE 0) : image n au mot n · h · w + pixel.
+// Les sources du warp rangées par pixel (rife_fused_pack.comp) : image n au mot n · h · w + pixel.
 layout(std430, binding = 1) readonly buffer Sources { uvec4 v[]; } sources;
-// Les sorties Y des blocs 0 à 3 rangées par pixel (rife_fused_pack.comp, MODE 1 : 4 phases de 16 valeurs), en
-// mots de 16 et de 8 octets (mêmes tampons) ; une source absente est liée à Y_0, jamais lue.
+// Les sorties Y des blocs 0 à 3, rangées par phase par leur réseau (kRifeYHalves, nets/rife/fused_engine.h :
+// 64 valeurs par pixel de Y, 16 par phase du DepthToSpace), en mots de 16 et de 8 octets (mêmes tampons) ; une
+// source absente est liée à Y_0, jamais lue.
 layout(std430, binding = 3) readonly buffer Y0 { uvec4 v[]; } y0;
 layout(std430, binding = 4) readonly buffer Y1 { uvec4 v[]; } y1;
 layout(std430, binding = 5) readonly buffer Y2 { uvec4 v[]; } y2;
@@ -60,9 +62,13 @@ uvec4 y_quad(uint s, uint i) {
 }
 
 // DepthToSpace (CRD, 2) : Z[c][Y][X] = Y[4c + 2 (Y & 1) + (X & 1)][Y >> 1][X >> 1], soit la phase
-// 2 (Y & 1) + (X & 1) du pixel (Y >> 1, X >> 1) rangé : en valeurs, 64 par pixel et 16 par phase.
+// 2 (Y & 1) + (X & 1) du pixel (Y >> 1, X >> 1) de Y. Celui-ci est rangé au pixel de F (Y >> 2, X >> 2),
+// phase spatiale 2 ((Y >> 1) & 1) + ((X >> 1) & 1) : en valeurs, 256 par pixel de F, 64 par pixel de Y et
+// 16 par phase.
 uint z_slot(uint s, uint zy, uint zx) {
-  return (((zy >> 1u) * pc.yw[s] + (zx >> 1u)) * 4u + 2u * (zy & 1u) + (zx & 1u)) * 16u;
+  const uint f = (zy >> 2u) * (pc.yw[s] >> 1u) + (zx >> 2u);
+  const uint spatial = 2u * ((zy >> 1u) & 1u) + ((zx >> 1u) & 1u);
+  return ((f * 4u + spatial) * 4u + 2u * (zy & 1u) + (zx & 1u)) * 16u;
 }
 
 // Les canaux 0 à 3 de Z (le flot) en un point.

@@ -1,6 +1,7 @@
 // ConvTranspose de sortie réduite à ses premiers canaux (net/head_split.h, keep_output_channels) : chaque
 // canal gardé rend, à l'interpréteur, les mêmes bits que dans la couche entière, et l'appareil suit
-// l'interpréteur sur le graphe réduit ; les graphes où la réduction changerait autre chose sont refusés.
+// l'interpréteur sur le graphe réduit ; les graphes où la réduction changerait autre chose sont refusés. Et
+// la même sortie rangée par phases (output_by_phase), sur l'appareil en Nhwc16.
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -12,6 +13,7 @@
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "lower/graph.h"
 #include "lower/import.h"
+#include "lower/passes.h"
 #include "lower/shape.h"
 #include "net_rig.h"
 #include "test_models.h"
@@ -100,4 +102,67 @@ TEST_CASE("Réseau : sortie réduite, refus", "[vk_backend][net][output_trim]") 
   const auto refused = vk::net::keep_output_channels(grouped, kKept);
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == kirari::RefusalCode::GraphInvalid);
+}
+
+TEST_CASE("Réseau : sortie rangée par phases", "[vk_backend][net][output_trim]") {
+  NetRig rig = make_net_rig();
+  constexpr int kGroup = 4;  // 12 sorties : 3 canaux par phase du DepthToSpace, complétés à 4
+  const kirari::lower::Graph whole = build(model());
+  kirari::lower::Graph phased = whole;
+  require_ok(vk::net::output_by_phase(phased, kGroup));
+  const kirari::lower::Dims& full = whole.tensors[whole.outputs[0]].dims;
+  const std::int64_t h = full[2] / 2;
+  const std::int64_t w = full[3] / 2;
+  CHECK(phased.tensors[phased.outputs[0]].dims == kirari::lower::Dims{1, 16 * kGroup, h, w});
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F32, {1, kIn, 6, 5}, 7, -1.0F, 1.0F)}};
+  const std::vector<kirari::lower::Value> want = run_reference(whole, inputs);
+  const std::vector<kirari::lower::Value> got = run_reference(phased, inputs);
+  REQUIRE(got.size() == 1);
+  // Canal 4 c + p de Y au pixel (y, x) : canal (2 (y & 1) + (x & 1)) · 4 group + p · group + c au pixel
+  // (y >> 1, x >> 1), mêmes bits ; le complément est nul.
+  std::size_t mismatches = 0;
+  std::size_t padding = 0;
+  for (std::int64_t ch = 0; ch < 16 * kGroup; ++ch) {
+    const std::int64_t spatial = ch / (4 * kGroup);
+    const std::int64_t p = (ch / kGroup) % 4;
+    const std::int64_t c = ch % kGroup;
+    for (std::int64_t y = 0; y < h; ++y) {
+      for (std::int64_t x = 0; x < w; ++x) {
+        const float v = got[0].f[static_cast<std::size_t>((ch * h + y) * w + x)];
+        if (4 * c + p >= kOut) {
+          if (v != 0.0F) ++padding;
+          continue;
+        }
+        const std::int64_t yy = (2 * y) + (spatial / 2);
+        const std::int64_t xx = (2 * x) + (spatial % 2);
+        const auto at = static_cast<std::size_t>(((4 * c + p) * full[2] + yy) * full[3] + xx);
+        if (v != want[0].f[at]) ++mismatches;
+      }
+    }
+  }
+  CHECK(mismatches == 0);
+  CHECK(padding == 0);
+  // Sur l'appareil, réécrite en Conv unique ou en Conv par phase (écrites en place dans la sortie) : la
+  // sortie en Nhwc16, sans DepthToSpace ni SpaceToDepth.
+  for (const bool phases : {false, true}) {
+    INFO((phases ? "une Conv par phase" : "Conv unique"));
+    kirari::lower::Graph engine = phased;
+    const auto stats = kirari::lower::optimize(
+        engine, {.transpose_conv_channels = 256, .transpose_phases = phases, .output_nhwc_external = true});
+    REQUIRE(stats.has_value());
+    CHECK(stats->space_pairs == 1);
+    CHECK(engine.tensors[engine.outputs[0]].layout == kirari::lower::Layout::Nhwc16);
+    const std::vector<kirari::lower::Value> device = run_on_device(rig, engine, inputs);
+    REQUIRE(device.size() == 1);
+    // Rangée par pixel : remise en plans pour la comparer.
+    kirari::lower::Value planes = device[0];
+    const std::int64_t channels = 16 * kGroup;
+    for (std::int64_t ch = 0; ch < channels; ++ch) {
+      for (std::int64_t i = 0; i < h * w; ++i)
+        planes.f[static_cast<std::size_t>(ch * h * w + i)] =
+            device[0].f[static_cast<std::size_t>(i * channels + ch)];
+    }
+    require_close(planes, got[0], kFp32, "y rangée par phases");
+  }
 }

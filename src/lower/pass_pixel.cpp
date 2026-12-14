@@ -3,8 +3,11 @@
 // PyTorch exporte pixel_unshuffle ainsi (SPAN « unshuffle » d'AnimeJaNai), et
 // parfois pixel_shuffle. Ramenés à SpaceToDepth et DepthToSpace, ils restent
 // des opérations de rang 4 que la disposition NHWC sait ranger.
+#include <algorithm>
 #include <optional>
 #include <utility>
+#include <variant>
+#include <vector>
 
 #include "lower/graph.h"
 #include "lower/passes.h"
@@ -137,6 +140,42 @@ int fuse_pixel_shuffles(Graph& graph) {
     }
   }
   return fused;
+}
+
+int cancel_space_pairs(Graph& graph) {
+  int cancelled = 0;
+  for (bool changed = true; changed;) {
+    changed = false;
+    const std::vector<std::size_t> producer = producers(graph);
+    const auto readers = consumers(graph);
+    for (std::size_t s = 0; s < graph.nodes.size() && !changed; ++s) {
+      const Node& space = graph.nodes[s];
+      const auto* to_depth = std::get_if<BlockAttrs>(&space.attrs);
+      if (space.op != OpKind::SpaceToDepth || to_depth == nullptr) continue;
+      const TensorId mid = space.inputs[0];
+      const std::size_t d = producer[mid];
+      if (d == kNoNode || readers[mid].size() != 1 || is_graph_output(graph, mid)) continue;
+      const Node& depth = graph.nodes[d];
+      const auto* to_space = std::get_if<BlockAttrs>(&depth.attrs);
+      if (depth.op != OpKind::DepthToSpace || to_space == nullptr ||
+          to_space->blocksize != to_depth->blocksize || to_space->mode != to_depth->mode)
+        continue;
+      // L'entrée du DepthToSpace, lue par lui seul et écrite par un nœud à une sortie : ce nœud écrit
+      // désormais la sortie du SpaceToDepth, de même forme.
+      const TensorId source = depth.inputs[0];
+      const std::size_t maker = producer[source];
+      if (maker == kNoNode || readers[source].size() != 1 || is_graph_output(graph, source) ||
+          graph.nodes[maker].outputs.size() != 1 ||
+          graph.tensors[source].dims != graph.tensors[space.outputs[0]].dims)
+        continue;
+      graph.nodes[maker].outputs[0] = space.outputs[0];
+      graph.nodes.erase(graph.nodes.begin() + static_cast<std::ptrdiff_t>(std::max(s, d)));
+      graph.nodes.erase(graph.nodes.begin() + static_cast<std::ptrdiff_t>(std::min(s, d)));
+      ++cancelled;
+      changed = true;
+    }
+  }
+  return cancelled;  // les tenseurs orphelins partent avec le code mort
 }
 
 }  // namespace kirari::lower

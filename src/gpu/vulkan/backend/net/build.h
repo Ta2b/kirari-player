@@ -48,6 +48,9 @@ struct BuildRequest {
   // La ConvTranspose finale retirée (net/head_split.h, drop_tail) : la fin du RIFE fusionné la calcule
   // elle-même ; la sortie est son entrée.
   bool tail_dropped = false;
+  // > 0 : la sortie rangée par phases en groupes de tant de canaux, déclarée Nhwc16 (net/head_split.h,
+  // output_by_phase) : les blocs du RIFE fusionné que lit une colle.
+  int output_phase_group = 0;
 };
 
 using BuildReport = std::function<void(float fraction, const std::string& stage)>;
@@ -66,7 +69,8 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
 // entre flottants : le graphe reste exécutable par l'interpréteur, qui exige des types égaux (C44-01).
 std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::string& model_id, bool fp16,
                                            const Target& target, bool fold_casts = true,
-                                           bool nhwc_input = false, bool nhwc_any_width = false);
+                                           bool nhwc_input = false, bool nhwc_any_width = false,
+                                           bool nhwc_output = false);
 
 // Le graphe du modèle ONNX request.onnx, importé, à cette forme, optimisé, dans la précision demandée.
 std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, const Target& target);
