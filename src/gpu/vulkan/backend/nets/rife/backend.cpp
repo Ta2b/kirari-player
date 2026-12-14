@@ -71,9 +71,10 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
     // mesurent les variantes à sommes en float et coopmat_acc16 (sommes float16), que la porte de bout en
     // bout rend à sa tuile en float si elle perd (tune/gate.h).
     request->strict = true;
-    // Les blocs lisent X_k en Nhwc16, écrit ainsi par les colles (rife_fused_entry et _glue, XHWC).
-    request->nhwc_input = i > 0;
-    request->head_dropped = i > 0 && rife_glue_conv_block(manifest->plan, static_cast<int>(i) - 1);
+    // Les blocs lisent X_k en Nhwc16, écrit ainsi par les colles (rife_fused_entry et _glue, XHWC), et
+    // l'encodeur la sortie de sa première Conv, que calcule rife_fused_encode_head.
+    request->nhwc_input = true;
+    request->head_dropped = i == 0 || rife_glue_conv_block(manifest->plan, static_cast<int>(i) - 1);
     if (i == count - 1 && key.fused_tail)
       request->tail_dropped = true;  // la ConvTranspose finale, calculée par rife_fused_finish_conv
     else if (i == count - 1)
@@ -115,6 +116,11 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
     return lower::load_onnx_file(artifact.path.parent_path() /
                                  core::path_from_utf8(manifest->pieces[static_cast<std::size_t>(k) + 1]));
   };
+  auto encoder =
+      lower::load_onnx_file(artifact.path.parent_path() / core::path_from_utf8(manifest->pieces[0]));
+  if (!encoder) return std::unexpected(std::move(encoder.error()));
+  auto encode_head = net::read_head(*encoder);
+  if (!encode_head) return std::unexpected(std::move(encode_head.error()));
   std::vector<net::ConvHead> heads;
   std::optional<net::ConvTail> tail;
   for (int k = 0; k < key->plan.blocks; ++k) {
@@ -133,8 +139,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
       tail = std::move(*read);
     }
   }
-  auto engine =
-      RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), heads, tail);
+  auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces),
+                                        *encode_head, heads, tail);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format(

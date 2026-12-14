@@ -138,8 +138,8 @@ std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text)
 
 std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create(
     VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const RifeFusedKey& key,
-    std::vector<std::unique_ptr<VulkanEngine>> pieces, std::span<const net::ConvHead> heads,
-    const std::optional<net::ConvTail>& tail) {
+    std::vector<std::unique_ptr<VulkanEngine>> pieces, const net::ConvHead& encode_head,
+    std::span<const net::ConvHead> heads, const std::optional<net::ConvTail>& tail) {
   if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("RIFE fusionné : {}×{} hors du découpage", key.width, key.height));
@@ -164,8 +164,11 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
     }
     return {};
   };
-  // Une image à la fois (fusion3) : un encodeur de l'ancienne découpe, en lot de 2, est refusé.
-  if (auto ok = expect(*pieces[0], "encodeur", {1, 3, h, w}, {1, kFusedEncodePlanes / 2, h, w}); !ok)
+  // Une image à la fois (fusion3), sans sa première Conv (rife_fused_encode_head.comp) : un encodeur de
+  // l'ancienne découpe, en lot de 2, est refusé.
+  if (auto ok = expect(*pieces[0], "encodeur", {1, encode_head.out_channels, h / 2, w / 2},
+                       {1, kFusedEncodePlanes / 2, h, w});
+      !ok)
     return std::unexpected(ok.error());
   std::unique_ptr<RifeFusedEngine> engine(new RifeFusedEngine(context, memory, pipelines));
   std::size_t head = 0;
@@ -205,6 +208,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
   if (tail) {
     if (auto ok = engine->take_tail(*tail); !ok) return std::unexpected(ok.error());
   }
+  if (auto ok = engine->take_encode_head(encode_head); !ok) return std::unexpected(ok.error());
   if (auto ok = engine->allocate_packed(); !ok) return std::unexpected(ok.error());
   auto scratch = Buffer::create(context, memory, engine->layout_.bytes, MemoryUse::Device);
   if (!scratch) return std::unexpected(std::move(scratch.error()));
@@ -255,6 +259,22 @@ Done RifeFusedEngine::take_tail(const net::ConvTail& tail) {
   if (auto ok = upload(context_, memory_, *buffer, 0, bytes); !ok) return ok;
   tail_params_.emplace(std::move(*buffer));
   tail_channels_ = tail.in_channels;
+  return {};
+}
+
+Done RifeFusedEngine::take_encode_head(const net::ConvHead& head) {
+  auto params = rife_encode_head_params(head);
+  if (!params) return std::unexpected(params.error());
+  const std::span<const std::byte> bytes = std::as_bytes(std::span(*params));
+  auto buffer = Buffer::create(context_, memory_, bytes.size(), MemoryUse::Device);
+  if (!buffer) return std::unexpected(std::move(buffer.error()));
+  if (auto ok = upload(context_, memory_, *buffer, 0, bytes); !ok) return ok;
+  encode_params_.emplace(std::move(*buffer));
+  const auto halves = static_cast<VkDeviceSize>(head.out_channels) * static_cast<VkDeviceSize>(height_ / 2) *
+                      static_cast<VkDeviceSize>(width_ / 2);
+  auto out = Buffer::create(context_, memory_, halves * kHalf, MemoryUse::Device);
+  if (!out) return std::unexpected(std::move(out.error()));
+  encode_head_.emplace(std::move(*out));
   return {};
 }
 
@@ -407,6 +427,40 @@ std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::Con
   return out;
 }
 
+std::expected<std::vector<float>, Refusal> rife_encode_head_params(const net::ConvHead& head) {
+  constexpr int kTaps = 9;
+  constexpr int kIn = 3;
+  constexpr int kOut = 16;
+  if (head.in_channels != kIn || head.out_channels != kOut ||
+      head.weights.size() != static_cast<std::size_t>(kOut * kIn * kTaps) ||
+      head.bias.size() != static_cast<std::size_t>(kOut))
+    return refuse(RefusalCode::ShapeInvalid,
+                  std::format("RIFE fusionné : encodeur {} → {} hors de sa première Conv dédiée",
+                              head.in_channels, head.out_channels));
+  // [prise][canal d'entrée][sortie] : un vec4 par prise, canal et quart des sorties ; puis le biais, puis
+  // la pente négative.
+  std::vector<float> out;
+  out.reserve(static_cast<std::size_t>(kTaps * kIn * kOut + kOut + 4));
+  for (int tap = 0; tap < kTaps; ++tap)
+    for (int i = 0; i < kIn; ++i)
+      for (int o = 0; o < kOut; ++o)
+        out.push_back(head.weights[static_cast<std::size_t>((o * kIn + i) * kTaps + tap)]);
+  out.insert(out.end(), head.bias.begin(), head.bias.end());
+  out.insert(out.end(), {head.alpha, 0.0F, 0.0F, 0.0F});
+  return out;
+}
+
+Done record_rife_fused_encode_head(PipelineCache& pipelines, Recorder& recorder, int height, int width,
+                                   const BufferView& image, const BufferView& head,
+                                   const BufferView& params) {
+  const std::array<std::uint32_t, 2> push{u32(height), u32(width)};
+  const std::array buffers{image, head, params};
+  // Une tuile de 32 × 16 pixels de sortie par groupe de 256 fils.
+  return detail::run(pipelines, recorder, "rife_fused_encode_head", Precision::F16, {}, buffers, {},
+                     detail::bytes_of(push),
+                     {detail::groups_for(u32(width / 2), 32), detail::groups_for(u32(height / 2), 16), 1});
+}
+
 Done record_rife_fused_finish_conv(PipelineCache& pipelines, Recorder& recorder, int height, int width,
                                    bool motion, const BufferView& input, const BufferView& x_last,
                                    const BufferView& feature, const BufferView& params, int in_channels,
@@ -499,19 +553,19 @@ Done RifeFusedEngine::submit_net(BackendQueue& queue, VulkanEngine& piece, const
   return queue.submit(**recording);
 }
 
-std::expected<bool, Refusal> RifeFusedEngine::encode_pair(BackendQueue& queue, const BufferView& input,
-                                                          Hint hint,
+std::expected<bool, Refusal> RifeFusedEngine::encode_pair(BackendQueue& queue, const Glue& glue, Hint hint,
                                                           const std::optional<BufferView>& encoded_from) {
+  const BufferView& input = glue.io[0];
   // L'encodage du dernier appel mené au bout sert tel quel au même instant près (même entrée), ou pour A
   // quand la paire suit ; sans appel précédent réussi, les deux images passent dans l'encodeur.
   if (hint == Hint::TimesOnly && encoded_from == input) return false;
   const std::int64_t plane = std::int64_t{height_} * width_;
-  // L'encodeur lit une image (A aux plans 0 à 2 de l'entrée, B aux plans 3 à 5) et écrit ses 4 plans
-  // d'encodage, A puis B.
-  const auto image = [&](int first_plane) {
-    return BufferView{.buffer = input.buffer,
-                      .offset = input.offset + static_cast<VkDeviceSize>(first_plane * plane) * kHalf,
-                      .size = static_cast<VkDeviceSize>(3 * plane) * kHalf};
+  // L'encodeur lit une image (A aux plans 0 à 2 de l'entrée, B aux plans 3 à 5), par sa première Conv
+  // (glue.encode_heads) puis sa suite, et écrit ses 4 plans d'encodage, A puis B.
+  const auto encode = [&](int image, const BufferView& out) -> Done {
+    if (auto ok = queue.submit(*glue.encode_heads[static_cast<std::size_t>(image)]); !ok) return ok;
+    ++encodes_;
+    return submit_net(queue, *pieces_[0], encode_head_->view(), out);
   };
   const BufferView encode_a = scratch(layout_.encode, (kFusedEncodePlanes / 2) * plane);
   const BufferView encode_b =
@@ -521,11 +575,9 @@ std::expected<bool, Refusal> RifeFusedEngine::encode_pair(BackendQueue& queue, c
     if (!shift) return std::unexpected(shift.error());
     if (auto ok = queue.submit(**shift); !ok) return std::unexpected(ok.error());
   } else {
-    if (auto ok = submit_net(queue, *pieces_[0], image(0), encode_a); !ok) return std::unexpected(ok.error());
-    ++encodes_;
+    if (auto ok = encode(0, encode_a); !ok) return std::unexpected(ok.error());
   }
-  if (auto ok = submit_net(queue, *pieces_[0], image(3), encode_b); !ok) return std::unexpected(ok.error());
-  ++encodes_;
+  if (auto ok = encode(1, encode_b); !ok) return std::unexpected(ok.error());
   return true;
 }
 
@@ -620,6 +672,21 @@ std::expected<RifeFusedEngine::Glue*, Refusal> RifeFusedEngine::glue_for(
     auto pack = recorder->finish();
     if (!pack) return std::unexpected(std::move(pack.error()));
     glue->pack = std::move(*pack);
+    for (int image = 0; image < 2; ++image) {
+      auto head = Recorder::begin(context_, memory_);
+      if (!head) return std::unexpected(std::move(head.error()));
+      const BufferView planes{.buffer = input.buffer,
+                              .offset = input.offset + static_cast<VkDeviceSize>(3 * image * plane) * kHalf,
+                              .size = static_cast<VkDeviceSize>(3 * plane) * kHalf};
+      if (auto ok = record_rife_fused_encode_head(pipelines_, *head, height_, width_, planes,
+                                                  encode_head_->view(), encode_params_->view());
+          !ok) {
+        return std::unexpected(ok.error());
+      }
+      auto recording = head->finish();
+      if (!recording) return std::unexpected(std::move(recording.error()));
+      glue->encode_heads[static_cast<std::size_t>(image)] = std::move(*recording);
+    }
   }
   auto entry = record_entry(input);
   if (!entry) return std::unexpected(std::move(entry.error()));
@@ -671,7 +738,7 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::
   if (encoded_from && glues_.gone(*encoded_from)) encoded_from.reset();
   auto glue = glue_for(*input, std::span<const BufferView>(outs).first(outputs_.size()));
   if (!glue) return std::unexpected(glue.error());
-  auto encoded = encode_pair(queue, *input, hint, encoded_from);
+  auto encoded = encode_pair(queue, **glue, hint, encoded_from);
   if (!encoded) return std::unexpected(encoded.error());
   if (*encoded) {
     if (auto ok = queue.submit(*(*glue)->pack); !ok) return ok;

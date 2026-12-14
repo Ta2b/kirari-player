@@ -59,6 +59,7 @@ set(tensor_shaders
   "${glsl}/rgb_window.comp"
   "${glsl}/rgba16_store.comp"
   "${glsl}/rife_constants.comp"
+  "${glsl}/rife_fused_encode_head.comp"
   "${glsl}/rife_fused_entry.comp"
   "${glsl}/rife_fused_finish.comp"
   "${glsl}/rife_fused_finish_conv.comp"

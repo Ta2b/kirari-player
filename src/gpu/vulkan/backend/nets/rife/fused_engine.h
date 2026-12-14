@@ -103,6 +103,13 @@ std::expected<std::vector<float>, Refusal> rife_glue_conv_params(const net::Conv
 // Les poids de la queue (ses kRifeLastYChannels sorties), rangés pour rife_fused_finish_conv.comp : par
 // classe de point (y & 3, x & 3) et prise. Refus : ShapeInvalid.
 std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::ConvTail& tail);
+// Les poids de la première Conv de l'encodeur (3 → 16), rangés pour rife_fused_encode_head.comp. Refus :
+// ShapeInvalid.
+std::expected<std::vector<float>, Refusal> rife_encode_head_params(const net::ConvHead& head);
+// La première Conv de l'encodeur sur image (3 plans h × w) : head, sa sortie en Nhwc16 (16 × h/2 × w/2), que
+// lit la suite de l'encodeur (construit sans elle, net/build.h, head_dropped).
+Done record_rife_fused_encode_head(PipelineCache& pipelines, Recorder& recorder, int height, int width,
+                                   const BufferView& image, const BufferView& head, const BufferView& params);
 // La ConvTranspose finale du dernier bloc et la fin, fondues : feature, F (in_channels plans à h/4 × w/4) ;
 // x_last, first, mask et warp comme pour record_rife_fused_finish.
 Done record_rife_fused_finish_conv(PipelineCache& pipelines, Recorder& recorder, int height, int width,
@@ -127,8 +134,8 @@ class RifeFusedEngine final : public Engine {
   // même. Refus : InputMismatch (morceau de forme inattendue), ShapeInvalid, ceux de l'allocation.
   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const RifeFusedKey& key,
-      std::vector<std::unique_ptr<VulkanEngine>> pieces, std::span<const net::ConvHead> heads,
-      const std::optional<net::ConvTail>& tail);
+      std::vector<std::unique_ptr<VulkanEngine>> pieces, const net::ConvHead& encode_head,
+      std::span<const net::ConvHead> heads, const std::optional<net::ConvTail>& tail);
   ~RifeFusedEngine() override;
   RifeFusedEngine(const RifeFusedEngine&) = delete;
   RifeFusedEngine& operator=(const RifeFusedEngine&) = delete;
@@ -163,8 +170,10 @@ class RifeFusedEngine final : public Engine {
     std::array<BufferView, 3> io{};  // entrée, sortie (image ou flot), masque
     std::vector<std::unique_ptr<Recording>> steps;
     std::unique_ptr<Recording> pack;  // les sources du warp rangées, après chaque encodage
+    std::array<std::unique_ptr<Recording>, 2> encode_heads;  // la première Conv de l'encodeur, sur A et B
     void retire(RetiredRecordings& retired) {
       for (auto& step : steps) retired.retire(std::move(step));
+      for (auto& head : encode_heads) retired.retire(std::move(head));
       retired.retire(std::move(pack));
     }
   };
@@ -180,7 +189,7 @@ class RifeFusedEngine final : public Engine {
   // L'encodage de la paire de input selon l'annonce et ce que le dernier appel mené au bout a encodé
   // (encoded_from, son entrée) : rien, B seule, ou A et B.
   // Vrai si l'encodage a changé (les sources du warp sont à ranger de nouveau).
-  std::expected<bool, Refusal> encode_pair(BackendQueue& queue, const BufferView& input, Hint hint,
+  std::expected<bool, Refusal> encode_pair(BackendQueue& queue, const Glue& glue, Hint hint,
                                            const std::optional<BufferView>& encoded_from);
   static Done submit_net(BackendQueue& queue, VulkanEngine& piece, const BufferView& in,
                          const BufferView& out);
@@ -210,6 +219,9 @@ class RifeFusedEngine final : public Engine {
   // Les poids de la tête du bloc k rangés pour la colle fondue, sur l'appareil.
   Done take_head(int k, const net::ConvHead& head);
   Done take_tail(const net::ConvTail& tail);
+  Done take_encode_head(const net::ConvHead& head);
+  std::optional<Buffer> encode_params_;  // rife_encode_head_params
+  std::optional<Buffer> encode_head_;    // la sortie de la première Conv de l'encodeur, 16 × h/2 × w/2
   // La sortie du morceau du dernier bloc, dans la zone de Y : F (tail_channels_ plans à h/4 × w/4) quand la
   // fin calcule la ConvTranspose finale, sinon Y réduit à kRifeLastYChannels.
   std::int64_t last_net_elements() const {

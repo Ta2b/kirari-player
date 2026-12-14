@@ -1,0 +1,90 @@
+#version 450
+// RIFE fusionné, la première Conv de l'encodeur (3 → 16, 3 × 3, pas 2, marge 1, biais, LeakyRelu) sur une
+// image en plans FP16 : le noyau direct du réseau y lisait 3 canaux par pixel, mal servis (89 µs en 1080p sur
+// une RTX 4070 Ti, contre 45 µs au noyau dédié du CUDA). Chaque groupe range sa tuile d'entrée en mémoire
+// partagée, puis chaque fil somme quatre sorties sur huit pixels d'une rangée, sommes en float (la porte
+// stricte de RIFE), arrondi FP16 et LeakyRelu comme net_conv. Sortie en Nhwc16, lue sans copie par la suite
+// de l'encodeur (net/head_split.h, drop_head).
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_GOOGLE_include_directive : require
+#include "tensor.glsl"
+#include "rife_fused.glsl"
+
+layout(local_size_x = 256) in;
+
+layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } image;  // 3 plans h × w
+layout(std430, binding = 1) writeonly buffer Out { uvec2 v[]; } head;            // 4 mots de 8 octets par pixel
+// Poids [prise ky·3+kx][canal d'entrée 0..2][sortie / 4] en vec4, puis le biais en vec4, puis la pente
+// négative de la LeakyRelu (rife_encode_head_params).
+layout(std430, binding = 2) readonly buffer Params { vec4 v[]; } params;
+
+layout(push_constant) uniform Push {
+  uint height;  // de l'image ; la sortie en est la moitié
+  uint width;
+} pc;
+
+const uint kTW = 32u;            // pixels de sortie par rangée de la tuile
+const uint kTH = 16u;            // rangées
+const uint kIC = 2u * kTW + 1u;  // colonnes de la tuile d'entrée
+const uint kIR = 2u * kTH + 1u;  // rangées
+const uint kThreads = 256u;
+const uint kP = kTW * kTH * 4u / kThreads;  // pixels par fil : huit
+// Les trois canaux d'un pixel d'entrée en deux paires FP16 (le dernier mot porte un zéro) : 16,5 Kio.
+shared uint tile[kIR * kIC * 2u];
+
+void main() {
+  const uint t = gl_LocalInvocationID.x;
+  const int x0 = int(gl_WorkGroupID.x * kTW) * 2 - 1;
+  const int y0 = int(gl_WorkGroupID.y * kTH) * 2 - 1;
+  const uint plane = pc.height * pc.width;
+  for (uint q = t; q < kIR * kIC; q += kThreads) {
+    const int x = x0 + int(q % kIC);
+    const int y = y0 + int(q / kIC);
+    vec3 v = vec3(0.0);
+    if (x >= 0 && y >= 0 && x < int(pc.width) && y < int(pc.height)) {
+      const uint at = uint(y) * pc.width + uint(x);
+      v = vec3(float(image.v[at]), float(image.v[plane + at]), float(image.v[2u * plane + at]));
+    }
+    tile[2u * q] = packHalf2x16(v.xy);
+    tile[2u * q + 1u] = packHalf2x16(vec2(v.z, 0.0));
+  }
+  barrier();
+
+  // Quatre fils voisins écrivent les quatre quarts (32 octets) d'un même pixel ; le fil prend les pixels
+  // col, col + 4, … de sa rangée, et ses voisins ceux d'à côté : chaque écriture d'une chaîne est contiguë.
+  const uint q = t % 4u;  // sorties 4q à 4q + 3
+  const uint g = t / 4u;
+  const uint row = g / 4u;
+  const uint col = g % 4u;
+  vec4 acc[kP];
+  [[unroll]] for (uint j = 0u; j < kP; ++j) acc[j] = vec4(0.0);
+  [[unroll]] for (uint ky = 0u; ky < 3u; ++ky) {
+    [[unroll]] for (uint kx = 0u; kx < 3u; ++kx) {
+      const uint w0 = (ky * 3u + kx) * 12u + q;
+      const vec4 wr = params.v[w0];
+      const vec4 wg = params.v[w0 + 4u];
+      const vec4 wb = params.v[w0 + 8u];
+      [[unroll]] for (uint j = 0u; j < kP; ++j) {
+        const uint p = ((2u * row + ky) * kIC + 2u * (col + 4u * j) + kx) * 2u;
+        const vec2 rg = unpackHalf2x16(tile[p]);
+        const float b = unpackHalf2x16(tile[p + 1u]).x;
+        acc[j] += wr * rg.x + wg * rg.y + wb * b;
+      }
+    }
+  }
+  const uint oh = pc.height / 2u;
+  const uint ow = pc.width / 2u;
+  const uint oy = gl_WorkGroupID.y * kTH + row;
+  const vec4 bias = params.v[108u + q];
+  const float alpha = params.v[112u].x;
+  [[unroll]] for (uint j = 0u; j < kP; ++j) {
+    const uint ox = gl_WorkGroupID.x * kTW + col + 4u * j;
+    if (ox >= ow || oy >= oh) continue;
+    vec4 v = acc[j] + bias;
+    [[unroll]] for (uint e = 0u; e < 4u; ++e) {
+      const float r = rounded(v[e]);
+      v[e] = r < 0.0 ? r * alpha : r;
+    }
+    head.v[(oy * ow + ox) * 4u + q] = uvec2(packHalf2x16(v.xy), packHalf2x16(v.zw));
+  }
+}
