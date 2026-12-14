@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <stop_token>
 #include <vector>
 
 namespace kirari::audio {
@@ -29,9 +30,10 @@ struct OffsetFound {
 // Un calage moins net que cela est refusé : le hasard s'en approche, rien n'est sûr.
 inline constexpr double kOffsetMinStrength = 1.3;
 
-// voice : une note par trame de kSpeechFrameUs (speech.h). Rien si aucune réplique ne recoupe l'audio ou si
-// le calage n'est pas net (kOffsetMinStrength).
+// voice : une note par trame de kSpeechFrameUs (speech.h). Rien si aucune réplique ne recoupe l'audio, si
+// le calage n'est pas net (kOffsetMinStrength) ou si stop est demandé (vu à chaque décalage essayé : fermer
+// le menu n'attend pas la fin du calcul).
 std::optional<OffsetFound> best_offset(std::span<const float> voice, std::span<const CueSpan> cues,
-                                       std::int64_t max_shift_us);
+                                       std::int64_t max_shift_us, const std::stop_token& stop = {});
 
 }  // namespace kirari::audio
