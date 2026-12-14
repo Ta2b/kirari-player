@@ -13,6 +13,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/visible_error.h"
 #include "core/frame.h"
+#include "core/overloaded.h"
 #include "core/pacing.h"
 #include "core/vrr_floor.h"
 
@@ -31,10 +32,7 @@ constexpr std::int64_t kOsdPeriodUs = 250'000;
 // À l'amorce, la première image attend ses sous-titres au plus ce temps.
 constexpr std::int64_t kPrerollSubtitleWaitUs = 100'000;
 
-template <class... F>
-struct Overloaded : F... {
-  using F::operator()...;
-};
+using core::Overloaded;
 
 }  // namespace
 

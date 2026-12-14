@@ -8,16 +8,14 @@
 #include <variant>
 #include <vector>
 
+#include "core/overloaded.h"
 #include "media/av_util.h"
 #include "media/log.h"
 
 namespace kirari::media {
 namespace {
 
-template <class... F>
-struct Overloaded : F... {
-  using F::operator()...;
-};
+using core::Overloaded;
 
 // L'image visible à la cible est la dernière dont pts ≤ cible : on jette celles
 // qui finissent avant. Sans durée connue, on jette celles qui commencent avant.

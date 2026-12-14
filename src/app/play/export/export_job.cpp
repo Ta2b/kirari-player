@@ -32,16 +32,6 @@ int even(double value) {
   return std::max(2, static_cast<int>(std::lround(value / 2.0)) * 2);
 }
 
-// « 48 », « 47.952 » : trois décimales au plus, sans zéros de fin.
-std::string rate_text(media::Rational rate) {
-  if (rate.num <= 0 || rate.den <= 0) return {};
-  if (rate.num % rate.den == 0) return std::to_string(rate.num / rate.den);
-  std::string text = std::format("{:.3f}", static_cast<double>(rate.num) / static_cast<double>(rate.den));
-  while (text.back() == '0') text.pop_back();
-  if (text.back() == '.') text.pop_back();
-  return text;
-}
-
 }  // namespace
 
 // --- Chaîne et grade ---
@@ -148,9 +138,18 @@ media::Rational export_rate(media::Rational source, Factor factor) {
 
 // --- Fichier de sortie ---
 
+std::string export_rate_text(media::Rational rate) {
+  if (rate.num <= 0 || rate.den <= 0) return {};
+  if (rate.num % rate.den == 0) return std::to_string(rate.num / rate.den);
+  std::string text = std::format("{:.3f}", static_cast<double>(rate.num) / static_cast<double>(rate.den));
+  while (text.back() == '0') text.pop_back();
+  if (text.back() == '.') text.pop_back();
+  return text;
+}
+
 std::filesystem::path default_export_path(const std::filesystem::path& source, ExportSize size,
                                           media::Rational rate) {
-  const std::string fps = rate_text(rate);
+  const std::string fps = export_rate_text(rate);
   // P3.96 : le nom de la source borné à 160 octets, coupé entre deux caractères UTF-8 : le nom complet tient
   // sous NAME_MAX (255 octets) avec le suffixe, « (999) » et l'extension.
   std::string stem = onnx::utf8_path(source.stem());
