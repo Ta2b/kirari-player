@@ -109,13 +109,16 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      - ✓ la couverture (gcov) des tests et de trois lectures réelles : 76,0 % des lignes, le code jamais exécuté
        listé (`relecture/couverture-14-decembre.md` des fichiers du projet) ;
      - ✓ l'audit ponytail (demande de Tatoub, 13 décembre ; `relecture/audit-ponytail-14-decembre.md`) : vingt
-       constats ; corrigés le repli CUDA → Vulkan du verdict, la liste blanche de la mesure de l'entrelacé, les
-       plafonds de tests sautés qui bloquaient la release complète, les fichiers de l'utilisateur réécrits sur
-       une lecture ratée, le gel du calage des sous-titres, du code mort (PR 1426 à 1431) ; restent ouverts la
-       copie audio de l'export arrêtée à la première erreur, la purge des morceaux de RIFE et TemporalFix, les
-       tests du décodeur matériel → logiciel et des réécritures ONNX hors CUDA ;
-     - puis une revue module par module, ces listes en main (dont les doublons du constat 19 de l'audit), pour
-       découper, factoriser et retirer les doublons ;
+       constats ; corrigés (PR 1426 à 1431, 1433 à 1446) le repli CUDA → Vulkan du verdict, la liste blanche de
+       la mesure de l'entrelacé, les plafonds de tests sautés qui bloquaient la release complète, les fichiers de
+       l'utilisateur réécrits sur une lecture ratée, le gel du calage des sous-titres, du code mort, la copie
+       audio de l'export arrêtée à la première erreur, la purge des morceaux de RIFE et TemporalFix, le passage
+       du décodeur matériel au logiciel et la découpe de TemporalFix testés, le cache des moteurs fusionnés, la
+       clé du verdict, les doublons, la double lecture des artefacts Vulkan, les dépendances Linux reclonées ;
+       restent ouverts le flux de `check-pr-mesure.sh` (décision de Tatoub), les empreintes de l'image de CI et
+       la portée des secrets Azure ;
+     - puis une revue module par module, ces listes en main, pour découper, factoriser et retirer ce qui reste
+       en double ;
   7. tout à la fin, après la relecture, les audits et la recalibration de l'Auto : les vérifications restantes
      de la sortie de TensorRT (point 3 bis).
 - **Après tout le plan** (essais, à mesurer chacun, étude `analyses/astuces-temps-reel-vr-et-ailleurs.md` des
