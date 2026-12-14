@@ -85,8 +85,11 @@ std::unique_ptr<gpu::TensorBuffer> frame(gpu::Backend& backend, int index) {
 
 // --- Interpolation ---
 
-// RIFE fusionné, variante mouvement : une entrée (les deux images et le temps), le flot et le masque.
-Times rife_times(Side side, const fs::path& onnx) {
+// RIFE fusionné, variante mouvement : une entrée (les deux images et le temps), le flot et le masque. Le
+// moteur se charge sur la voie de l'interpolation (comme prepare_engine) ; lane : la voie des passes, celle
+// de l'interpolation, ou la principale comme dans le lecteur, qui n'en garde qu'une (chain_setup.cpp,
+// one_lane).
+Times rife_times(Side side, const fs::path& onnx, gpu::Lane lane) {
   const auto loaded = open_side(side, gpu::kStrictPrecision);
   gpu::Backend& backend = *loaded->backend;
   REQUIRE(backend.capabilities().rife_fused);
@@ -104,7 +107,7 @@ Times rife_times(Side side, const fs::path& onnx) {
   const auto input = alloc(backend, kernels::kRifeInputChannels, g.padded_width, g.padded_height);
   const auto flow = alloc(backend, 4, g.padded_width, g.padded_height);
   const auto mask = alloc(backend, 1, g.padded_width, g.padded_height);
-  backend.use_lane(gpu::Lane::Interpolate);
+  backend.use_lane(lane);
   REQUIRE(backend.kernels()->rife_input(a->tensor(), b->tensor(), 0.5F, input->tensor()));
   const std::array inputs{input->tensor()};
   std::array outputs{flow->tensor(), mask->tensor()};
@@ -116,7 +119,7 @@ Times rife_times(Side side, const fs::path& onnx) {
 }
 
 // DistilDRBA fusionné, variante mouvement : les paires (0, 1) et (1, 2) à t = 0,25.
-Times drba_times(Side side, const fs::path& onnx) {
+Times drba_times(Side side, const fs::path& onnx, gpu::Lane lane) {
   const auto loaded = open_side(side, gpu::kStrictPrecision);
   gpu::Backend& backend = *loaded->backend;
   REQUIRE(backend.capabilities().drba_fused);
@@ -132,7 +135,7 @@ Times drba_times(Side side, const fs::path& onnx) {
   const auto pair12 = alloc(backend, kernels::kDistilDrbaInputPlanes, g.padded_width, g.padded_height);
   const auto flow = alloc(backend, 4, g.padded_width, g.padded_height);
   const auto mask = alloc(backend, 1, g.padded_width, g.padded_height);
-  backend.use_lane(gpu::Lane::Interpolate);
+  backend.use_lane(lane);
   const kernels::DrbaCall call = kernels::drba_call(0.25F);
   gpu::KernelOps& ops = *backend.kernels();
   REQUIRE(ops.rife_input(frames[0]->tensor(), frames[1]->tensor(), call.u, pair01->tensor()));
@@ -205,13 +208,18 @@ TEST_CASE("Banc croisé : RIFE, DistilDRBA et TemporalFix, Vulkan contre CUDA à
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
   const fs::path models(KIRARI_RIFE_MODEL_DIR);
   for (const Side side : {Side::Vulkan, Side::Cuda}) {
-    for (const auto& [file, name] :
-         {std::pair{"rife_v4.25.onnx", "RIFE 4.25"}, std::pair{"rife_v4.22_lite.onnx", "RIFE 4.22 lite"}}) {
-      if (fs::is_regular_file(models / file))
-        print(name, side, rife_times(side, models / file), "à instant seul");
+    for (const auto& [lane, where] : {std::pair{gpu::Lane::Upscale, "voie principale"},
+                                      std::pair{gpu::Lane::Interpolate, "voie de l'interpolation"}}) {
+      for (const auto& [file, name] :
+           {std::pair{"rife_v4.25.onnx", "RIFE 4.25"}, std::pair{"rife_v4.22_lite.onnx", "RIFE 4.22 lite"}}) {
+        if (fs::is_regular_file(models / file))
+          print(std::format("{}, {}", name, where), side, rife_times(side, models / file, lane),
+                "à instant seul");
+      }
+      if (const fs::path drba = models / "distil_drba_v2_lite.onnx"; fs::is_regular_file(drba))
+        print(std::format("DistilDRBA v2 lite, {}", where), side, drba_times(side, drba, lane),
+              "à instant seul");
     }
-    if (const fs::path drba = models / "distil_drba_v2_lite.onnx"; fs::is_regular_file(drba))
-      print("DistilDRBA v2 lite", side, drba_times(side, drba), "à instant seul");
     if (const fs::path tfix = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
         fs::is_regular_file(tfix)) {
       print("TemporalFix normal, demi-taille, fenêtre", side, tfix_times(side, tfix, true), "l'encodeur");
