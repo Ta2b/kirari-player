@@ -219,11 +219,13 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
     }
   }
 
-  net::Target target = device.target;
-  if (!matrices) {  // comme device/profile.cpp, drop_matrices
-    target.matrix_units = target.matrix_first = target.matrix_f16_acc = target.matrix_i8 = target.matrix_m8 =
-        target.matrix_f16_sums_wide = false;
-  }
+  // Comme le lecteur (VulkanBackend::take_trials) : sans matrices d'abord, puis ses recettes par défaut ;
+  // sans elles, le choix coché perdait cN_wino sur NVIDIA et les produits float16 par paires sous RADV.
+  DeviceProfile played = device;
+  if (!matrices) drop_matrices(played);
+  take_lowering_recipes(played);
+  (void)take_f16_dot2(played, rig.context->caps().enabled.mixed_float_dot);
+  const net::Target& target = played.target;
   for (const auto& e : fs::directory_iterator(dir.path() / "cache" / "vulkan")) {
     if (e.path().extension() != ".ajpvk") continue;
     const net::ArtifactData data = require_value(net::deserialize(require_value(net::read_file(e.path()))));
@@ -277,7 +279,11 @@ namespace kirari::gpu::vk::test {
 TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.isa_audit_candidats]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  const DeviceProfile device = profile_device(*rig.context);
+  // Les candidats du lecteur : ses recettes par défaut (jumeaux aux poids par tuiles, produits float16 par
+  // paires), comme VulkanBackend::take_trials.
+  DeviceProfile device = profile_device(*rig.context);
+  take_lowering_recipes(device);
+  (void)take_f16_dot2(device, rig.context->caps().enabled.mixed_float_dot);
   TempDir dir("kirari-isa-audit-candidats");
   const std::vector<Model> list = models(dir.path() / "derived");
   if (list.empty()) SKIP("aucun modèle sous " << KIRARI_RIFE_MODEL_DIR);

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <format>
 #include <iostream>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "gpu/vulkan/backend/net/engine.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/tune/autotune.h"
+#include "gpu/vulkan/backend/tune/deduced.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "lower/graph.h"
 #include "lower/import.h"
@@ -207,19 +209,36 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_t
 namespace kirari::gpu::vk::test {
 
 // Chaque candidat d'une 3 × 3 C → C sur matrices coopératives, des petites grilles de DistilDRBA (17 × 30,
-// 192 canaux, dans son bloc le plus grossier) aux grandes de SPAN : médianes de l'autotuner, nœud seul.
+// 192 canaux, dans son bloc le plus grossier) aux grandes de SPAN, avec les corps des blocs de RIFE 4.25 en
+// 1080p (192 et 128 canaux en 60 × 34, 96 en 120 × 68, 64 en 240 × 136, 32 en 480 × 272) : médianes de
+// l'autotuner, nœud seul, recettes par défaut du lecteur (jumeaux aux poids par tuiles compris). « lecteur »
+// marque ce que le lecteur prend sans table ni cache (choix déduit, puis l'essai de l'abaissement) sous la
+// porte stricte vérifiée (RIFE, DistilDRBA, TemporalFix : sommes en float, sans cN_wino d'abord), « span »
+// hors d'elle.
 TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat_grilles_banc]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   if (!rig.target.matrix_units) SKIP("pas de matrices coopératives");
   DeviceProfile profile = profile_device(*rig.context);
-  profile.target = rig.target;
+  take_lowering_recipes(profile);
+  (void)take_f16_dot2(profile, rig.context->caps().enabled.mixed_float_dot);
+  rig.target = profile.target;
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
                        {.warmup = 24, .passes = 7, .repeats = 1}, {});
+  // Comme Autotuner::default_choice, la vérification supposée réussie.
+  const auto played = [&](std::span<const net::KernelChoice> all, std::uint64_t pixels, std::uint32_t c,
+                          bool strict) {
+    std::vector<net::KernelChoice> kept;
+    for (const net::KernelChoice& k : all)
+      if (!strict || !net::low_precision(k) || k.variant == "coopmat_acc16") kept.push_back(k);
+    const net::Target tried = net::lowering_trial_target(rig.target, {.strict = strict, .verify = true});
+    return net::trial_choice(tried, net::deduced_choice(rig.target, kept, pixels, c, c), kept, pixels);
+  };
   struct Square {
     std::int64_t c, h, w;
   };
-  for (const Square s : {Square{192, 17, 30}, Square{128, 34, 60}, Square{64, 540, 960}}) {
+  for (const Square s : {Square{192, 17, 30}, Square{192, 34, 60}, Square{128, 34, 60}, Square{96, 68, 120},
+                         Square{64, 136, 240}, Square{32, 272, 480}, Square{64, 540, 960}}) {
     ModelBuilder m;
     m.input("x", {1, 3, s.h, s.w}, lw::onnx::kFloat16);
     add_weight(m, "w0", {s.c, 3, 1, 1}, true, 91);
@@ -234,12 +253,17 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat
     (void)require_value(lw::optimize(graph));
     std::cout << std::format("\n== 3 × 3 {} → {}, {} × {}, {} ==\n", s.c, s.c, s.h, s.w,
                              rig.context->caps().device_name);
-    for (const net::KernelChoice& c : require_value(net::candidates(graph, 1, rig.target))) {
+    const std::vector<net::KernelChoice> all = require_value(net::candidates(graph, 1, rig.target));
+    const auto pixels = static_cast<std::uint64_t>(s.h * s.w);
+    const auto channels = static_cast<std::uint32_t>(s.c);
+    const net::KernelChoice strict = played(all, pixels, channels, true);
+    const net::KernelChoice loose = played(all, pixels, channels, false);
+    for (const net::KernelChoice& c : all) {
       const net::Measured r = require_value(tuner.measure(graph, 1, c));
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
-      std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs\n", c.variant, tuning, r.median_us,
-                               r.spread_us);
+      std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs{}{}\n", c.variant, tuning, r.median_us,
+                               r.spread_us, c == strict ? "  lecteur" : "", c == loose ? "  span" : "");
     }
   }
 }
