@@ -312,24 +312,37 @@ void stage_a(uint buf, uint n, uint first_pixel, uint s) {
 // par les autres groupes, rares sur les petites grilles.
 const uint A_PER = (BM * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
 
-// HALO : la fenêtre du paquet de canaux chunk dans le tampon buf, pour les lignes row0… du
-// groupe et les colonnes x0… (pas 1).
+// HALO : le paquet i (point i / QA de la fenêtre, huit canaux) du paquet de canaux chunk, pour les lignes
+// row0… du groupe et les colonnes x0… (pas 1) : son indice dans src4, ou kNoA hors de l'image et au-delà de
+// CIN (zéro).
+uint halo_index(uint i, uint n, uint row0, uint x0, uint chunk) {
+  uint hp = i / QA;
+  uint c = chunk * KC + (i % QA) * 8u;
+  int iy = int(row0 + hp / HWID) - int(PT);
+  int ix = int(x0 + hp % HWID) - int(PL);
+  bool inside = c < CIN && iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN);
+  return inside ? (((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u : kNoA;
+}
+
+// Le paquet lu (raw, lu à l'indice 0 pour kNoA) tel que la fenêtre le prend.
+uvec4 halo_value(uvec4 raw, uint at, uint i, uint chunk) {
+  const uint c = chunk * KC + (i % QA) * 8u;
+  if (at == kNoA) return uvec4(0u);
+  return CIN % 8u != 0u && c + 8u > CIN ? keep_halves(raw, CIN - c) : raw;
+}
+
+// HALO : la fenêtre du paquet de canaux chunk dans le tampon buf, d'un coup (la première).
 void stage_halo(uint buf, uint n, uint row0, uint x0, uint chunk) {
-  uint c0 = chunk * KC;
   for (uint i = gl_LocalInvocationIndex; i < HPIX * QA; i += gl_WorkGroupSize.x) {
-    uint hp = i / QA;
-    uint c = c0 + (i % QA) * 8u;
-    int iy = int(row0 + hp / HWID) - int(PT);
-    int ix = int(x0 + hp % HWID) - int(PL);
-    uvec4 v = uvec4(0u);
-    if (c < CIN && iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN)) {
-      v = src4.v[(((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u];
-      if (c + 8u > CIN) v = keep_halves(v, CIN - c);
-    }
-    tile_a[buf * ABUF + hp * AS + i % QA] = v;
+    const uint at = halo_index(i, n, row0, x0, chunk);
+    tile_a[buf * ABUF + (i / QA) * AS + i % QA] = halo_value(src4.v[at == kNoA ? 0u : at], at, i, chunk);
   }
 }
 
+// HALO : paquets de la fenêtre par invocation, lus en registres avant les produits du paquet de canaux
+// courant et rangés après eux, comme A_PER. Rangée aussitôt lue (stage_halo), la fenêtre suivante faisait
+// attendre ses lectures avant les produits.
+const uint H_PER = HALO == 1u ? (HPIX * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x : 1u;
 // B de l'étape s dans le tampon buf : ses KC lignes de NP poids se suivent dans le tampon des
 // poids (ses KC / 16 rangées de tuiles avec TILED_B), copiées d'un bloc.
 uint b_index(uint s, uint i) {
@@ -377,8 +390,20 @@ void main() {
     barrier();
     for (uint chunk = 0u; chunk < CSTEPS; ++chunk) {
       uint buf = chunk & 1u;
-      if (chunk + 1u < CSTEPS) stage_halo(buf ^ 1u, n, row0, x0, chunk + 1u);
-      for (uint tap = 0u; tap < TAPS; ++tap) {
+      const bool more = chunk + 1u < CSTEPS;
+      uvec4 next_h[H_PER];
+      uint next_at[H_PER];
+      [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
+        // Au-delà du dernier paquet, le dernier, et après le dernier paquet de canaux, l'indice 0 : lectures et
+        // rangements sans condition, qu'une branche ferait descendre après les produits.
+        const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
+        next_at[q] = more ? halo_index(i, n, row0, x0, chunk + 1u) : kNoA;
+        next_h[q] = src4.v[next_at[q] == kNoA ? 0u : next_at[q]];
+      }
+      // Prises déroulées, comme les noyaux « resident » de DistilDRBA en CUDA (gpu/nvidia/nets/drba/coarse.cu,
+      // TapUnroll) : le compilateur avance les lectures de B d'une prise devant les produits de la précédente,
+      // autant que ses registres le permettent ; en boucle, chaque prise attendait les siennes.
+      [[unroll]] for (uint tap = 0u; tap < TAPS; ++tap) {
         uint ky = tap / KW;
         uint kx = tap % KW;
         uint k0 = tap * CKP + chunk * KC;
@@ -395,6 +420,11 @@ void main() {
             [[unroll]] for (uint t = 0u; t < TM; ++t) acc[t * NTW + jl] = coopMatMulAdd(a[t], b, acc[t * NTW + jl]);
           }
         }
+      }
+      [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
+        const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
+        // L'autre tampon, clos par la barrière du paquet précédent, n'est plus lu après le dernier paquet.
+        tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = halo_value(next_h[q], next_at[q], i, chunk + 1u);
       }
       barrier();
     }
