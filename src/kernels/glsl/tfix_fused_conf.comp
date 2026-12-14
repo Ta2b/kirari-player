@@ -9,9 +9,8 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// 1 : l'entrée de la tête rangée par pixel, 32 canaux dont les 7 derniers à zéro (Nhwc16, que la Conv de la
-// tête lit sans copie) ; 0 : en plans.
-layout(constant_id = 0) const uint kConfHwc = 0;
+// L'entrée de la tête rangée par pixel (kHwc, bit kHwcConf) : 32 canaux dont les 7 derniers à zéro.
+const bool kConfHwc = (kHwc & kHwcConf) != 0u;
 const uint kConfPitch = 32u;
 
 const int kTile = 16;
@@ -40,9 +39,9 @@ void last_at(int k, int qy, int qx, out float v[3]) {
                  zone_at(b + uint(by.i1 * yw + bx.i0)), zone_at(b + uint(by.i1 * yw + bx.i1)), bx, by);
   }
   const uint lplane = uint(h2 * w2);
-  const uint flow = s.x[2] + uint(k * kTfixX) * lplane + uint(qy * w2 + qx);
-  v[0] += zone_at(flow + 24u * lplane);
-  v[1] += zone_at(flow + 25u * lplane);
+  const uint q = uint(qy * w2 + qx);
+  v[0] += zone_at(x_index(2, k, 24, q, lplane));
+  v[1] += zone_at(x_index(2, k, 25, q, lplane));
 }
 
 void main() {
@@ -123,8 +122,8 @@ void main() {
   const uint at = uint(y * w2 + x);
   const uint dst = s.conf_in + uint(k * kTfixConf) * lplane + at;
   const uint hwc = s.conf_in + (uint(k) * lplane + at) * kConfPitch;
-#define CONF(c) (kConfHwc == 1u ? hwc + uint(c) : dst + uint(c) * lplane)
-  if (kConfHwc == 1u) {
+#define CONF(c) (kConfHwc ? hwc + uint(c) : dst + uint(c) * lplane)
+  if (kConfHwc) {
     for (int c = kTfixConf; c < int(kConfPitch); ++c) zone.v[hwc + uint(c)] = float16_t(0.0);
   }
   [[unroll]] for (int c = 0; c < kTfixImage; ++c) {

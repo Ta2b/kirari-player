@@ -2,8 +2,9 @@
 // noyaux tfix_fused_*.comp, portage de gpu/nvidia/nets/tfix (tfix_fused.cuh, tfix_glue.cuh) aux mêmes arrondis
 // FP16. Les sept images de la fenêtre et leurs sept tampons gardés sont liés un par un (bindings 0 à 6 et 7 à
 // 13) et lus par un aiguillage sur la position r, uniforme dans un groupe ; la zone du moteur (X_b, Y_b, tête,
-// masque, sortie du réseau) au binding 14, la sortie au 15. Les tampons des blocs et de la tête sont en plans
-// (les moteurs Vulkan lisent et écrivent du Nchw), l'appui k au décalage k · canaux · plan.
+// masque, sortie du réseau) au binding 14, la sortie au 15. Les sorties des blocs et de la tête sont en plans,
+// l'appui k au décalage k · canaux · plan ; leurs entrées aussi, sauf celles que la Conv du morceau lit en Nhwc16
+// (kHwc), rangées par pixel au pas de 16 ou 32 canaux, ceux en trop à zéro.
 #ifndef KIRARI_TFIX_FUSED_GLSL
 #define KIRARI_TFIX_FUSED_GLSL
 
@@ -100,6 +101,30 @@ float pyramid(int r, int level, uint i) {
 
 float zone_at(uint i) {
   return float(zone.v[i]);
+}
+
+// Les entrées rangées par pixel (kernels::tfix_layout) : X_b au bit b, l'entrée de la tête au bit 3. La Conv
+// du morceau les lit sans copie ; elle lit aussi les canaux en trop (poids nuls, mais 0 · NaN ferait NaN).
+layout(constant_id = 0) const uint kHwc = 0u;
+const uint kHwcConf = 8u;
+
+// Le pas d'un pixel par pixel, 16 ou 32 (kernels::tfix_in_ld).
+uint hwc_pitch(int channels) {
+  return uint((channels + 15) / 16 * 16);
+}
+
+// L'élément du canal c de X_b, à l'appui k et au point at d'un niveau de plane points.
+uint x_index(int b, int k, int c, uint at, uint plane) {
+  const int channels = b == 0 ? kTfixX0 : kTfixX;
+  if ((kHwc & (1u << uint(b))) != 0u) return s.x[b] + (uint(k) * plane + at) * hwc_pitch(channels) + uint(c);
+  return s.x[b] + uint(k * channels + c) * plane + at;
+}
+
+// Les canaux en trop de X_b rangé par pixel, à zéro ; rien en plans.
+void x_padding(int b, int k, uint at, uint plane) {
+  const int channels = b == 0 ? kTfixX0 : kTfixX;
+  if ((kHwc & (1u << uint(b))) == 0u) return;
+  for (int c = channels; c < int(hwc_pitch(channels)); ++c) zone.v[x_index(b, k, c, at, plane)] = float16_t(0.0);
 }
 
 float rounded(float v) {

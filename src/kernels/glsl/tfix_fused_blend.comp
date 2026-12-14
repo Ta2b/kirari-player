@@ -32,9 +32,9 @@ void last_at(int k, int qy, int qx, out float v[3]) {
                  zone_at(b + uint(by.i1 * yw + bx.i0)), zone_at(b + uint(by.i1 * yw + bx.i1)), bx, by);
   }
   const uint lplane = uint(h2 * w2);
-  const uint flow = s.x[2] + uint(k * kTfixX) * lplane + uint(qy * w2 + qx);
-  v[0] += zone_at(flow + 24u * lplane);
-  v[1] += zone_at(flow + 25u * lplane);
+  const uint q = uint(qy * w2 + qx);
+  v[0] += zone_at(x_index(2, k, 24, q, lplane));
+  v[1] += zone_at(x_index(2, k, 25, q, lplane));
 }
 
 void main() {
