@@ -99,7 +99,7 @@ VulkanKernelOps::VulkanKernelOps(VkContext& context, MemoryAllocator& memory, Pi
       queue_(queue),
       runner_(context, pipelines),
       clock_(StageClock::create(context, memory, queue)),
-      destroyed_mark_(context.destroyed().mark()) {
+      destroyed_(context.destroyed()) {
   context_.before_flush([this] { return uploads_wait(); });
 }
 
@@ -110,18 +110,12 @@ VulkanKernelOps::Cached* VulkanKernelOps::cached(const OpKey& key) {
 
 void VulkanKernelOps::forget_destroyed() {
   retired_.collect();
-  const DestroyedLog& log = context_.destroyed();
-  if (log.mark() == destroyed_mark_) return;
-  gone_.clear();
-  const DestroyedLog::Read read = log.since(destroyed_mark_, gone_);
-  destroyed_mark_ = read.mark;
+  if (!destroyed_.advance()) return;
   // Un mot de clé égal par hasard à une poignée détruite ne coûte qu'un nouvel enregistrement.
   std::erase_if(recordings_, [&](Cached& cached) {
     const std::span<const std::uint64_t> words(cached.key.words.data(),
                                                std::min(cached.key.size, cached.key.words.size()));
-    const bool gone = !read.complete || std::ranges::any_of(words, [&](std::uint64_t w) {
-      return std::ranges::contains(gone_, w);
-    });
+    const bool gone = std::ranges::any_of(words, [&](std::uint64_t w) { return destroyed_.gone(w); });
     if (gone) retired_.retire(std::move(cached.recording));
     return gone;
   });

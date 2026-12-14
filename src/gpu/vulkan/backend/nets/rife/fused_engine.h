@@ -31,6 +31,7 @@
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
+#include "gpu/vulkan/compute/recording_sets.h"
 #include "kernels/spec/rife_fused.h"
 
 namespace kirari::gpu::vk {
@@ -141,12 +142,16 @@ class RifeFusedEngine final : public Engine {
 
  private:
   RifeFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)
-      : context_(context), memory_(memory), pipelines_(pipelines) {}
+      : context_(context), memory_(memory), pipelines_(pipelines), glues_(context.destroyed(), kMaxGlues) {}
   // Les enregistrements de colle pour ces vues : entrée du bloc 0, colle des blocs 1 à N-1, fin.
   struct Glue {
     std::array<BufferView, 3> io{};  // entrée, sortie (image ou flot), masque
     std::vector<std::unique_ptr<Recording>> steps;
     std::unique_ptr<Recording> pack;  // les sources du warp rangées, après chaque encodage
+    void retire(RetiredRecordings& retired) {
+      for (auto& step : steps) retired.retire(std::move(step));
+      retired.retire(std::move(pack));
+    }
   };
   std::expected<Glue*, Refusal> glue_for(const BufferView& input, std::span<const BufferView> outputs);
   std::expected<std::unique_ptr<Recording>, Refusal> record_entry(const BufferView& input);
@@ -201,7 +206,7 @@ class RifeFusedEngine final : public Engine {
   std::vector<std::string> inputs_{"input"};
   std::vector<std::string> outputs_;
   static constexpr std::size_t kMaxGlues = 16;
-  std::vector<std::unique_ptr<Glue>> glues_;
+  RecordingSets<Glue> glues_;
   RetiredRecordings retired_;
   std::unique_ptr<Recording> shift_;  // détruit le premier : il attend sa fin avant que le tampon parte
 };
