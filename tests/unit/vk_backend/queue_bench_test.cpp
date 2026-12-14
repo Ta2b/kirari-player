@@ -1,7 +1,8 @@
 // Banc caché des files de calcul : DistilDRBA v2 lite et RIFE 4.25 fusionnés à 1920 × 1088, porte stricte,
-// sur chaque file de calcul de l'appareil (famille, rang 0 et 1), puis sur la voie de l'interpolation du
-// backend à trois files. Le lecteur prend le rang 1 de la famille de calcul de libplacebo
-// (app/play/screen/placebo_open.cpp) : ce banc dit si une file coûte plus qu'une autre au même travail.
+// sur chaque file de calcul de l'appareil (famille, rangs 0 à 3), puis sur la voie de l'interpolation du
+// backend à trois files. Le lecteur prend le rang 1 d'une famille de libplacebo, les voies de GMFSS les deux
+// suivants (app/play/screen/placebo_open.cpp) : ce banc dit si une file coûte plus qu'une autre au même
+// travail.
 //   kirari_vk_backend_tests "[.files_banc]"
 #include <array>
 #include <chrono>
@@ -132,7 +133,7 @@ TEST_CASE("Files de calcul : le même réseau sur chaque file", "[.files_banc]")
   // Le cache partagé : les artefacts se construisent une fois, les files suivantes les relisent.
   const BackendInit init{.cache_dir = dir.path() / "cache", .trials = kStrictPrecision};
   for (std::uint32_t family = 0; family < 8; ++family) {
-    for (std::uint32_t index = 0; index < 2; ++index) {
+    for (std::uint32_t index = 0; index < 4; ++index) {
       auto created =
           VulkanBackend::create(init, {.queue = CreateOptions::Queue{.family = family, .index = index}});
       if (!created) continue;  // pas de file de calcul à ce rang

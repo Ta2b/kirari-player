@@ -335,6 +335,11 @@ Toute la chaîne passe par une seule file CUDA, sauf GMFSS seul, qui garde ses t
 agrandissement, interpolation, dans cet ordre de priorité) ; `--one-lane` le ramène à une file pour profiler.
 `--lanes` et `--interpolate-first` sont retirés par mesure (décision Q8 de `decisions.md`).
 
+Sous Vulkan, le backend adopte l'appareil de libplacebo et prend la deuxième file de sa famille graphique, sinon
+de sa famille de calcul (`placebo_open.cpp`). Sur NVIDIA, la deuxième file de la famille de calcul coûte 29 %
+(DistilDRBA) à 49 % (RIFE 4.25) de plus au même travail que la première ou que la deuxième de la graphique (RTX
+4070 Ti, pilote 620.85.02, `[.files_banc]`, décembre 2026) : le lecteur y tournait jusque-là.
+
 ## TemporalFix natif (CUDA)
 
 Quand la colle du niveau 2 et la tête sont fondues, le flot du bloc 2 est rangé à part (4 octets par point) et
