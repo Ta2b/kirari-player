@@ -277,7 +277,8 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
     auto context = VkContext::create({.validation = options_.validation,
                                       .validation_sink = options_.validation_sink,
                                       .cooperative_matrix = true,
-                                      .alias_lanes = options_.alias_lanes});
+                                      .alias_lanes = options_.alias_lanes,
+                                      .queue = options_.queue});
     if (!context) return std::unexpected(context.error());
     context_ = std::move(*context);
   }
