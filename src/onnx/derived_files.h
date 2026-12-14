@@ -1,20 +1,31 @@
-// Ce que la dérivation d'un modèle coupé (RIFE, DistilDRBA fusionnés) vérifie sur les morceaux déjà écrits :
-// leur taille et leur SHA-256, rangés dans le manifeste (C04-06). Un morceau tronqué (disque, antivirus,
-// copie partielle d'un dossier de données) n'est plus gardé « parce qu'il existe » : il est réécrit, au lieu
-// de faire échouer la construction du moteur à chaque lancement (B04-02). Interne à onnx/.
+// La plomberie commune des dérivations (RIFE, DistilDRBA, TemporalFix, les deux GMFSS) : les lignes
+// « piece », « sizes » et « digests » de leurs manifestes, le manifeste déjà écrit, et les morceaux, gardés
+// seulement s'ils ont la taille et le SHA-256 rangés au manifeste (C04-06). Un morceau tronqué (disque,
+// antivirus, copie partielle d'un dossier de données) n'est plus gardé « parce qu'il existe » : il est
+// réécrit, au lieu de faire échouer la construction du moteur à chaque lancement (B04-02). Chaque dérivation
+// garde ses propres champs ; un correctif d'ici vaut pour les cinq. Interne à onnx/.
 #pragma once
 
 #include <algorithm>
 #include <charconv>
+#include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
+#include "core/file_sync.h"
+#include "core/types.h"
 #include "core/utf8_path.h"
+#include "onnx/onnx_scan.h"
 #include "onnx/sha256.h"
 
 namespace kirari::onnx {
@@ -95,6 +106,74 @@ inline std::string format_sizes(const std::vector<std::uint64_t>& sizes) {
   std::string text = "sizes";
   for (const std::uint64_t size : sizes) text += ' ' + std::to_string(size);
   return text + '\n';
+}
+
+// --- Lignes communes des manifestes ---
+
+// Une ligne « piece », « sizes » ou « digests » : vrai si elle est lue, faux si la clé en est une autre, le
+// problème si elle est refusée. Un morceau est un nom de fichier seul : jamais de dossier, de « . », de « ..
+// », de « : » ni de nom que Windows lit autrement (is_piece_file_name).
+template <class Manifest>
+std::expected<bool, std::string> read_piece_line(std::string_view key, std::string_view rest,
+                                                 Manifest& manifest) {
+  if (key == "piece") {
+    if (!is_piece_file_name(rest)) return std::unexpected("morceau « " + std::string(rest) + " »");
+    manifest.pieces.emplace_back(rest);
+  } else if (key == "sizes") {
+    auto sizes = parse_sizes(rest);
+    if (!sizes) return std::unexpected(std::string("tailles illisibles"));
+    manifest.sizes = std::move(*sizes);
+  } else if (key == "digests") {
+    auto digests = parse_digests(rest);
+    if (!digests) return std::unexpected(std::string("empreintes illisibles"));
+    manifest.digests = std::move(*digests);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+// Autant de tailles et d'empreintes que de morceaux, quand il y en a (un manifeste d'avant n'en a pas).
+template <class Manifest>
+std::optional<std::string> piece_count_problem(const Manifest& manifest) {
+  if (!manifest.sizes.empty() && manifest.sizes.size() != manifest.pieces.size())
+    return "autant de tailles que de morceaux attendu";
+  if (!manifest.digests.empty() && manifest.digests.size() != manifest.pieces.size())
+    return "autant d'empreintes que de morceaux attendu";
+  return std::nullopt;
+}
+
+// --- Écriture d'une dérivation ---
+
+// Le texte d'un manifeste déjà écrit ; rien s'il n'y en a pas, et la dérivation le refait.
+inline std::optional<std::string> read_manifest(const std::filesystem::path& path) {
+  std::ifstream known(path);
+  if (!known) return std::nullopt;
+  return std::string{std::istreambuf_iterator<char>(known), std::istreambuf_iterator<char>()};
+}
+
+// Un morceau sous dir/file : réécrit sauf s'il y est déjà avec sa taille et son empreinte ; son nom, sa
+// taille et son empreinte vont au manifeste. write_atomic crée le dossier, et son refus dit pourquoi il
+// manque.
+template <class Manifest>
+std::expected<void, Refusal> keep_piece(const std::filesystem::path& dir, std::string file,
+                                        const std::vector<std::byte>& model, Manifest& manifest) {
+  const std::string digest = sha256_hex(byte_text(model));
+  const std::filesystem::path path = dir / core::path_from_utf8(file);
+  if (!file_matches(path, model.size(), digest)) {
+    if (auto written = core::write_atomic(path, model); !written)
+      return std::unexpected(std::move(written.error()));
+  }
+  manifest.pieces.push_back(std::move(file));
+  manifest.sizes.push_back(model.size());
+  manifest.digests.push_back(digest);
+  return {};
+}
+
+// Le manifeste, écrit en dernier : sa présence dit que les morceaux y sont.
+inline std::expected<void, Refusal> write_manifest(const std::filesystem::path& path, std::string_view text) {
+  const auto* raw = reinterpret_cast<const std::byte*>(text.data());
+  return core::write_atomic(path, std::span(raw, text.size()));
 }
 
 }  // namespace kirari::onnx

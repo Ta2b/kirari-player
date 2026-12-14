@@ -76,9 +76,10 @@ TEST_CASE("GMFSS natif : le manifeste de la paire se relit, un manifeste abîmé
     cut.erase(at, cut.find('\n', at) + 1 - at);
     return cut;
   };
-  CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx")));     // la paire manque
-  CHECK_FALSE(parse_gmfss_pair_manifest(text + "piece de-trop.onnx\n"));  // un morceau de trop
-  CHECK_FALSE(parse_gmfss_pair_manifest(text + "inconnu 1\n"));           // champ inconnu
+  CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx")));                // la paire manque
+  CHECK_FALSE(parse_gmfss_pair_manifest(text + "piece de-trop.onnx\n"));             // un morceau de trop
+  CHECK_FALSE(parse_gmfss_pair_manifest(text + "inconnu 1\n"));                      // champ inconnu
+  CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx") + "piece .\n"));  // pas un fichier
   // La première version, qui nommait un flot pour TensorRT, n'est plus lue : le manifeste se refait.
   std::string first = text;
   first.replace(first.find(" 2\n"), 3, " 1\n");
