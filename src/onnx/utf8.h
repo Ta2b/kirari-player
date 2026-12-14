@@ -39,7 +39,7 @@ std::optional<std::string> ansi_command_path(const std::filesystem::path& path);
 // ») : tout s'écrit. Page 0 (lecture de la page système échouée) : un texte entièrement ASCII passe, et rien
 // d'autre ne se prouve, donc le nom court (C04-07). Portable pour être testé hors de Windows.
 std::optional<bool> ansi_page_decides(std::uint32_t page, std::u16string_view text);
-// UTF-8 bien formé : ni octet isolé, ni forme trop longue, ni moitié de paire UTF-16.
+// UTF-8 bien formé (core/utf8.h) : ni octet isolé, ni forme trop longue, ni moitié de paire UTF-16.
 bool is_utf8(std::string_view text);
 
 }  // namespace kirari::onnx

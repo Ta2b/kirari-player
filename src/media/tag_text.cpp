@@ -5,37 +5,10 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "core/utf8.h"
+
 namespace kirari::media {
 namespace {
-
-// Longueur de la séquence UTF-8 conforme (RFC 3629) qui commence à text[i], 0 si elle est invalide.
-std::size_t sequence_length(std::string_view text, std::size_t i) {
-  const auto lead = static_cast<unsigned char>(text[i]);
-  std::size_t extra = 0;
-  unsigned char lo = 0x80;
-  unsigned char hi = 0xBF;
-  if (lead < 0x80) {
-    return 1;
-  } else if (lead >= 0xC2 && lead <= 0xDF) {
-    extra = 1;
-  } else if (lead >= 0xE0 && lead <= 0xEF) {
-    extra = 2;
-    if (lead == 0xE0) lo = 0xA0;
-    if (lead == 0xED) hi = 0x9F;
-  } else if (lead >= 0xF0 && lead <= 0xF4) {
-    extra = 3;
-    if (lead == 0xF0) lo = 0x90;
-    if (lead == 0xF4) hi = 0x8F;
-  } else {
-    return 0;
-  }
-  for (std::size_t k = 1; k <= extra; ++k) {
-    if (i + k >= text.size()) return 0;
-    const auto next = static_cast<unsigned char>(text[i + k]);
-    if (k == 1 ? next < lo || next > hi : (next & 0xC0) != 0x80) return 0;
-  }
-  return extra + 1;
-}
 
 char32_t decode(std::string_view sequence) {
   const auto b0 = static_cast<unsigned char>(sequence[0]);
@@ -66,7 +39,7 @@ std::string clean_tag_text(std::string_view raw) {
   std::string out;
   out.reserve(std::min(raw.size(), kMaxTagBytes) + 3);
   for (std::size_t i = 0; i < raw.size();) {
-    const std::size_t length = sequence_length(raw, i);
+    const std::size_t length = core::utf8_sequence_length(raw, i);
     std::string_view piece = length == 0 ? std::string_view("\xEF\xBF\xBD") : raw.substr(i, length);
     i += length == 0 ? 1 : length;
     const char32_t code = length == 0 ? 0xFFFD : decode(piece);

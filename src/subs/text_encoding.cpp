@@ -12,6 +12,7 @@
 #include <string>
 
 #include "core/text.h"
+#include "core/utf8.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -43,46 +44,6 @@ void append(std::string& out, char32_t code) {
   }
 }
 
-// Longueur de la séquence UTF-8 qui commence à text[i], 0 si elle est invalide. Conforme à la RFC 3629
-// (P3.74) : ni forme trop longue, ni moitié de paire UTF-16, ni code au-delà de U+10FFFF. Le deuxième octet
-// borne ces cas selon l'octet de tête.
-std::size_t utf8_length_at(std::string_view text, std::size_t i) {
-  const auto lead = static_cast<unsigned char>(text[i]);
-  std::size_t extra = 0;
-  unsigned char lo = 0x80;
-  unsigned char hi = 0xBF;
-  if (lead < 0x80) {
-    extra = 0;
-  } else if (lead >= 0xC2 && lead <= 0xDF) {
-    extra = 1;
-  } else if (lead >= 0xE0 && lead <= 0xEF) {
-    extra = 2;
-    if (lead == 0xE0) lo = 0xA0;
-    if (lead == 0xED) hi = 0x9F;
-  } else if (lead >= 0xF0 && lead <= 0xF4) {
-    extra = 3;
-    if (lead == 0xF0) lo = 0x90;
-    if (lead == 0xF4) hi = 0x8F;
-  } else {
-    return 0;
-  }
-  for (std::size_t k = 1; k <= extra; ++k) {
-    if (i + k >= text.size()) return 0;
-    const auto next = static_cast<unsigned char>(text[i + k]);
-    if (k == 1 ? next < lo || next > hi : (next & 0xC0) != 0x80) return 0;
-  }
-  return extra + 1;
-}
-
-bool valid_utf8(std::string_view text) {
-  for (std::size_t i = 0; i < text.size();) {
-    const std::size_t length = utf8_length_at(text, i);
-    if (length == 0) return false;
-    i += length;
-  }
-  return true;
-}
-
 // Un fichier UTF-8 qui porte quelques octets fautifs (coupure, collage de deux sources) reste de l'UTF-8 :
 // chaque séquence invalide devient U+FFFD (C17-01). Au-delà de 1 % d'octets hauts fautifs, ou sans aucune
 // séquence multi-octets valide, le fichier n'est pas de l'UTF-8 et la devinette d'encodage décide.
@@ -93,7 +54,7 @@ std::optional<std::string> repaired_utf8(std::string_view bytes) {
   std::size_t bad = 0;
   std::size_t good_multibyte = 0;
   for (std::size_t i = 0; i < bytes.size();) {
-    const std::size_t length = utf8_length_at(bytes, i);
+    const std::size_t length = core::utf8_sequence_length(bytes, i);
     if (length == 0) {
       ++high;
       ++bad;
@@ -470,7 +431,7 @@ std::string to_utf8(std::string_view bytes, std::string_view hint) {
   }
   if (const std::optional<bool> big_endian = utf16_without_bom(bytes)) return from_utf16(bytes, *big_endian);
   if (bytes.size() >= 3 && bytes.substr(0, 3) == "\xEF\xBB\xBF") bytes.remove_prefix(3);
-  if (valid_utf8(bytes)) return std::string(bytes);
+  if (core::is_utf8(bytes)) return std::string(bytes);
   if (auto repaired = repaired_utf8(bytes)) return *std::move(repaired);
   if (auto text = decode_guessed(bytes, hint)) return *std::move(text);
   return from_cp1252(bytes);
