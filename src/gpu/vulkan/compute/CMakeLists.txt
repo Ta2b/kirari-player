@@ -43,6 +43,7 @@ set(tensor_shaders
   "${glsl}/deband.comp"
   "${glsl}/drba_fused_finish.comp"
   "${glsl}/drba_fused_glue.comp"
+  "${glsl}/drba_fused_glue_conv_matrix.comp"
   "${glsl}/drba_fused_post.comp"
   "${glsl}/drba_fused_pre.comp"
   "${glsl}/flow_max.comp"

@@ -241,16 +241,15 @@ Done RifeFusedEngine::allocate_packed() {
 }
 
 // Les poids float16, puis les biais à bias_offset (aligné), dans un tampon de l'appareil.
-std::expected<Buffer, Refusal> RifeFusedEngine::upload_matrix(const RifeMatrixWeights& matrix,
-                                                              VkDeviceSize& bias_offset) {
+std::expected<Buffer, Refusal> upload_matrix(VkContext& context, MemoryAllocator& memory,
+                                             const RifeMatrixWeights& matrix, VkDeviceSize& bias_offset) {
   const std::span<const std::byte> weights = std::as_bytes(std::span(matrix.weights));
   const std::span<const std::byte> bias = std::as_bytes(std::span(matrix.bias));
   bias_offset = kernels::fused_align(weights.size());
-  auto buffer = Buffer::create(context_, memory_, bias_offset + bias.size(), MemoryUse::Device);
+  auto buffer = Buffer::create(context, memory, bias_offset + bias.size(), MemoryUse::Device);
   if (!buffer) return std::unexpected(std::move(buffer.error()));
-  if (auto ok = upload(context_, memory_, *buffer, 0, weights); !ok) return std::unexpected(ok.error());
-  if (auto ok = upload(context_, memory_, *buffer, bias_offset, bias); !ok)
-    return std::unexpected(ok.error());
+  if (auto ok = upload(context, memory, *buffer, 0, weights); !ok) return std::unexpected(ok.error());
+  if (auto ok = upload(context, memory, *buffer, bias_offset, bias); !ok) return std::unexpected(ok.error());
   return std::move(*buffer);
 }
 
@@ -260,7 +259,7 @@ Done RifeFusedEngine::take_head(int k, const net::ConvHead& head) {
   if (matrix_subgroup_ != 0) {
     auto matrix = rife_glue_conv_matrix(head);
     if (!matrix) return std::unexpected(matrix.error());
-    auto buffer = upload_matrix(*matrix, head_bias_offset_[i]);
+    auto buffer = upload_matrix(context_, memory_, *matrix, head_bias_offset_[i]);
     if (!buffer) return std::unexpected(std::move(buffer.error()));
     head_params_[i].emplace(std::move(*buffer));
     return {};
@@ -280,7 +279,7 @@ Done RifeFusedEngine::take_tail(const net::ConvTail& tail) {
   if (matrix_subgroup_ != 0) {
     auto matrix = rife_fused_tail_matrix(tail);
     if (!matrix) return std::unexpected(matrix.error());
-    auto buffer = upload_matrix(*matrix, tail_bias_offset_);
+    auto buffer = upload_matrix(context_, memory_, *matrix, tail_bias_offset_);
     if (!buffer) return std::unexpected(std::move(buffer.error()));
     tail_params_.emplace(std::move(*buffer));
     return {};

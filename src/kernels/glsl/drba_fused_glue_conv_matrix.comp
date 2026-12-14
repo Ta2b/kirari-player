@@ -1,0 +1,252 @@
+#version 450
+// DistilDRBA fusionné, la première Conv du bloc 2 (3 × 3, pas 2, marge 1, 112 → 48 canaux, biais, LeakyRelu)
+// sur X_2 calculé à la volée, par matrices coopératives de 16 × 16 × 16 : le pendant de conv_glue du backend
+// CUDA (gpu/nvidia/nets/drba/tail.cuh, chemin chaud). X_2 n'est jamais écrit. Ses 48 premiers canaux (images
+// et encodages réduits) ne changent pas d'un instant à l'autre de la même paire : leurs sommes, biais compris,
+// sont gardées en float d'un appel à l'autre (COLD = 1 les calcule et les écrit, COLD = 0 les relit), comme
+// conv_with_cache. Les 64 suivants (canaux 48 à 108 de X_2, puis trois zéros) sont ceux de
+// drba_fused_glue.comp, aux mêmes arrondis. Sommes en float (la porte stricte de DistilDRBA), arrondi FP16
+// du résultat puis LeakyRelu ; sortie en Nhwc16, l'entrée de la suite du bloc (net/head_split.h, drop_head).
+// Par ligne de sortie, par prise (ky, kx) et par tranche de 16 canaux, un produit de 16 points de X_2 (A, lus
+// dans la tuile en mémoire partagée) par les poids de la prise (B, trois tuiles de 16 sorties).
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_GOOGLE_include_directive : require
+#include "tensor.glsl"
+#include "rife_fused.glsl"
+
+// Sous-groupes de 32 invocations exigés par l'hôte : quatre par groupe, un par ligne de sortie.
+layout(local_size_x = 128) in;
+
+layout(constant_id = 0) const uint COLD = 0;
+
+layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;            // Y_1 : 52 plans
+layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;  // plan 6 : tau / 2
+// X_2 en plans : 0-56 (pre et l'encodeur) et 95 (le temps, pre) seulement.
+layout(std430, binding = 2) readonly buffer X { KIRARI_TENSOR v[]; } x;
+// Les sommes des 48 canaux fixes, biais compris : [ligne de sortie][colonne, au pas pc.cache_width][48].
+layout(std430, binding = 3) buffer Cache { float v[]; } cache;
+layout(std430, binding = 4) writeonly buffer Out { uvec4 v[]; } head;  // 48 canaux : 6 × 16 octets par pixel
+// B : [prise ky·3 + kx][canal de X_2, 112][sortie, 48] en float16 (drba_glue_conv_matrix).
+layout(std430, binding = 5) readonly buffer Weights { float16_t w[]; } weights;
+// Les 48 biais répétés sur 16 lignes (le départ des sommes), puis la pente négative de la LeakyRelu.
+layout(std430, binding = 6) readonly buffer Bias { float v[]; } bias;
+
+#define DRBA_Y(i) y.v[i]
+#include "drba_fused.glsl"
+
+layout(push_constant) uniform Push {
+  uint height;  // X_2
+  uint width;
+  uint full_height;
+  uint full_width;
+  uint cache_width;  // colonnes de sortie arrondies à 16
+} pc;
+
+const uint kCout = 48u;
+const uint kCin = 112u;
+// Sorties par groupe : 16 × 4 ; la tuile d'entrée en fait 33 × 9 points.
+const uint kTW = 16u;
+const uint kTH = 4u;
+const uint kIC = 2u * kTW + 1u;
+const uint kIR = 2u * kTH + 1u;
+const uint kCells = kIR * kIC;
+const uint kOdd = kTW + 1u;  // la place de la première colonne impaire dans une rangée
+// Une tranche de 16 canaux en 8 paires FP16 par point, complétée de 4 mots : le pas de 48 octets range les
+// huit lignes d'un chargement de matrice sur des banques distinctes, et reste un multiple de 16 octets.
+const uint WS = 12u;
+const uint kOutWords = kCout / 2u;  // la sortie d'un pixel dans la tuile, en paires FP16
+
+// Rangée par parité de colonne (les paires, puis les impaires) : les 16 points que lit une prise (colonnes
+// 2i + kx) se suivent, au pas d'un point.
+shared uint tile[kCells * WS];
+// Par point de la tuile : le flot doublé (quatre FP16) et les deux appuis du warp, le point de départ
+// (y0 · w + x0, bit 30 si x1 ≠ x0, bit 31 si y1 ≠ y0) et les fractions.
+shared uvec2 flows[kCells];
+shared uint anchors[2u * kCells];
+shared vec2 fractions[2u * kCells];
+
+uint slot(uint r, uint c) {
+  return r * kIC + ((c & 1u) == 0u ? c >> 1u : kOdd + (c >> 1u));
+}
+
+float lerp_z(uint c, DrbaEnlarge e, uint zh, uint zw) {
+  float a = DRBA_READ_Z(c, e.y0, e.x0, zh, zw);
+  float b = DRBA_READ_Z(c, e.y0, e.x1, zh, zw);
+  float d = DRBA_READ_Z(c, e.y1, e.x0, zh, zw);
+  float f = DRBA_READ_Z(c, e.y1, e.x1, zh, zw);
+  return rounded(mix4(a, b, d, f, e.wx, e.wy));
+}
+
+// Le plan p de X_2 échantillonné par l'appui n du point i de la tuile.
+float x_tap(uint p, uint n, uint i) {
+  const uint anchor = anchors[n * kCells + i];
+  const uint i00 = p * pc.height * pc.width + (anchor & 0x3FFFFFFFu);
+  const uint i01 = i00 + ((anchor >> 30u) & 1u);
+  const uint i10 = i00 + (anchor >> 31u) * pc.width;
+  const uint i11 = i10 + (i01 - i00);
+  const vec2 f = fractions[n * kCells + i];
+  return mix4(float(x.v[i00]), float(x.v[i01]), float(x.v[i10]), float(x.v[i11]), f.x, f.y);
+}
+
+// --- Les points de la tuile ---
+
+// Le flot du bloc 1 agrandi ×2 (valeurs doublées) en chaque point, et les appuis qu'il donne : n = 0 l'image 1
+// et f1 avec le flot 0-1, n = 1 le côté choisi avec le flot 2-3.
+void set_flows(int x0, int y0) {
+  const uint zh = pc.height / 2u;
+  const uint zw = pc.width / 2u;
+  for (uint i = gl_LocalInvocationID.x; i < kCells; i += gl_WorkGroupSize.x) {
+    const int px = x0 + int(i % kIC);
+    const int py = y0 + int(i / kIC);
+    if (px < 0 || py < 0 || px >= int(pc.width) || py >= int(pc.height)) continue;
+    const DrbaEnlarge e = drba_enlarge(uint(px), uint(py), 2u, zh, zw);
+    float flow[4];
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) flow[k] = rounded(lerp_z(k, e, zh, zw) * 2.0);
+    flows[i] = uvec2(packHalf2x16(vec2(flow[0], flow[1])), packHalf2x16(vec2(flow[2], flow[3])));
+    [[unroll]] for (uint n = 0u; n < 2u; ++n) {
+      const FusedTap t = pixel_tap(uint(px), uint(py), flow[2u * n], flow[2u * n + 1u], pc.width, pc.height);
+      anchors[n * kCells + i] =
+          (t.y0 * pc.width + t.x0) | (t.x1 != t.x0 ? 1u << 30u : 0u) | (t.y1 != t.y0 ? 1u << 31u : 0u);
+      fractions[n * kCells + i] = vec2(t.wx, t.wy);
+    }
+  }
+}
+
+// Le canal c de X_2 au point i de la tuile (o dans les plans), c connu à la compilation une fois fill
+// déroulé : 0-56 et 95 lus dans les plans, 57-62 et 63-94 les warps des images et des encodages (n = 0 puis
+// 1), 96-104 le masque et les attributs agrandis, 105-108 le flot, 109-111 nuls.
+float channel(uint c, uint i, uint o, uint image1, uint encoding1, DrbaEnlarge e, uint zh, uint zw) {
+  const uint plane = pc.height * pc.width;
+  if (c < 57u || c == 95u) return float(x.v[c * plane + o]);
+  if (c < 60u) return x_tap(3u + c - 57u, 0u, i);
+  if (c < 63u) return x_tap(image1 + c - 60u, 1u, i);
+  if (c < 79u) return x_tap(25u + c - 63u, 0u, i);
+  if (c < 95u) return x_tap(encoding1 + c - 79u, 1u, i);
+  if (c < 105u) return lerp_z(c - 92u, e, zh, zw);
+  if (c < 109u) {
+    const vec2 pair = unpackHalf2x16(c < 107u ? flows[i].x : flows[i].y);
+    return (c & 1u) == 0u ? pair.y : pair.x;
+  }
+  return 0.0;
+}
+
+// La tranche des canaux base à base + 15 de X_2 sur toute la tuile, arrondie au float16 comme les plans de
+// drba_fused_glue ; nulle hors de l'image (la marge de la Conv).
+void fill(uint base, int x0, int y0, bool before) {
+  const uint zh = pc.height / 2u;
+  const uint zw = pc.width / 2u;
+  const uint image1 = before ? 0u : 6u;
+  const uint encoding1 = before ? 9u : 41u;
+  for (uint i = gl_LocalInvocationID.x; i < kCells; i += gl_WorkGroupSize.x) {
+    const uint r = i / kIC;
+    const uint col = i % kIC;
+    const int px = x0 + int(col);
+    const int py = y0 + int(r);
+    uint w[8];
+    if (px < 0 || py < 0 || px >= int(pc.width) || py >= int(pc.height)) {
+      [[unroll]] for (uint k = 0u; k < 8u; ++k) w[k] = 0u;
+    } else {
+      const uint o = uint(py) * pc.width + uint(px);
+      const DrbaEnlarge e = drba_enlarge(uint(px), uint(py), 2u, zh, zw);
+      [[unroll]] for (uint k = 0u; k < 8u; ++k) {
+        const float lo = channel(base + 2u * k, i, o, image1, encoding1, e, zh, zw);
+        const float hi = channel(base + 2u * k + 1u, i, o, image1, encoding1, e, zh, zw);
+        w[k] = packHalf2x16(vec2(lo, hi));
+      }
+    }
+    const uint at = slot(r, col) * WS;
+    [[unroll]] for (uint k = 0u; k < 8u; ++k) tile[at + k] = w[k];
+  }
+}
+
+// --- La Conv ---
+
+void main() {
+  const int x0 = int(gl_WorkGroupID.x * kTW) * 2 - 1;
+  const int y0 = int(gl_WorkGroupID.y * kTH) * 2 - 1;
+  const uint row = gl_SubgroupID;
+  const uint oy = gl_WorkGroupID.y * kTH + row;
+  const bool inside = row < kTH && oy < pc.height / 2u;
+  const uint cached = (oy * pc.cache_width + gl_WorkGroupID.x * kTW) * kCout;
+  const bool before = drba_before(float(pair01.v[6u * pc.full_height * pc.full_width]));
+
+  coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> acc[3];
+  [[unroll]] for (uint j = 0u; j < 3u; ++j) {
+    if (COLD == 1u || !inside)
+      coopMatLoad(acc[j], bias.v, 16u * j, kCout, gl_CooperativeMatrixLayoutRowMajor);
+    else
+      coopMatLoad(acc[j], cache.v, cached + 16u * j, kCout, gl_CooperativeMatrixLayoutRowMajor);
+  }
+  set_flows(x0, y0);
+  const uint first = COLD == 1u ? 0u : 3u;
+  for (uint q = first; q < kCin / 16u; ++q) {
+    // La tranche précédente n'est plus lue (et, à la première, les appuis sont posés).
+    barrier();
+    switch (q) {
+      case 0u: fill(0u, x0, y0, before); break;
+      case 1u: fill(16u, x0, y0, before); break;
+      case 2u: fill(32u, x0, y0, before); break;
+      case 3u: fill(48u, x0, y0, before); break;
+      case 4u: fill(64u, x0, y0, before); break;
+      case 5u: fill(80u, x0, y0, before); break;
+      default: fill(96u, x0, y0, before); break;
+    }
+    barrier();
+    if (inside) {
+      [[unroll]] for (uint tap = 0u; tap < 9u; ++tap) {
+        const uint ky = tap / 3u;
+        const uint kx = tap % 3u;
+        const uint p0 = (2u * row + ky) * kIC + (kx == 1u ? kOdd : kx >> 1u);
+        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
+        coopMatLoad(a, tile, p0 * WS, WS, gl_CooperativeMatrixLayoutRowMajor);
+        const uint k = tap * kCin + 16u * q;
+        [[unroll]] for (uint j = 0u; j < 3u; ++j) {
+          coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
+          coopMatLoad(b, weights.w, k * kCout + 16u * j, kCout, gl_CooperativeMatrixLayoutRowMajor);
+          acc[j] = coopMatMulAdd(a, b, acc[j]);
+        }
+      }
+      // Les sommes des canaux fixes, gardées pour les autres instants de la paire.
+      if (COLD == 1u && q == 2u) {
+        [[unroll]] for (uint j = 0u; j < 3u; ++j)
+          coopMatStore(acc[j], cache.v, cached + 16u * j, kCout, gl_CooperativeMatrixLayoutRowMajor);
+      }
+    }
+  }
+
+  // Plafonnées comme to_half (C49-01), arrondies en FP16 comme le résultat de la Conv, puis la LeakyRelu
+  // (net_conv.glsl, finish), arrondie à son tour.
+  coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> out16[3];
+  const float alpha = bias.v[16u * kCout];
+  [[unroll]] for (uint j = 0u; j < 3u; ++j) {
+    for (int e = 0; e < acc[j].length(); ++e) acc[j][e] = clamp(acc[j][e], -65504.0, 65504.0);
+    out16[j] = coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(acc[j]);
+    for (int e = 0; e < out16[j].length(); ++e) {
+      const float r = float(out16[j][e]);
+      if (r < 0.0) out16[j][e] = float16_t(r * alpha);
+    }
+  }
+  barrier();  // la tuile n'est plus lue : elle reçoit la sortie, 24 mots par pixel
+  if (row < kTH) {
+    [[unroll]] for (uint j = 0u; j < 3u; ++j)
+      coopMatStore(out16[j], tile, row * kTW * kOutWords + 8u * j, kOutWords,
+                   gl_CooperativeMatrixLayoutRowMajor);
+  }
+  barrier();
+  const uint oh = pc.height / 2u;
+  const uint ow = pc.width / 2u;
+  const uint words = kCout / 8u;  // mots de 16 octets par pixel
+  for (uint q = gl_LocalInvocationID.x; q < kTW * kTH * words; q += gl_WorkGroupSize.x) {
+    const uint pixel = q / words;
+    const uint w = q % words;
+    const uint ox = gl_WorkGroupID.x * kTW + pixel % kTW;
+    const uint py = gl_WorkGroupID.y * kTH + pixel / kTW;
+    if (ox >= ow || py >= oh) continue;
+    const uint at = pixel * kOutWords + 4u * w;
+    head.v[(py * ow + ox) * words + w] = uvec4(tile[at], tile[at + 1u], tile[at + 2u], tile[at + 3u]);
+  }
+}
