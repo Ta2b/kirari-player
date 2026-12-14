@@ -201,7 +201,12 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
   for (int k = 0; k < key.plan.blocks; ++k) {
     const lower::Graph& g = engine->pieces_[static_cast<std::size_t>(k) + 1]->net().graph();
     engine->x_hwc_[static_cast<std::size_t>(k)] = g.tensors[g.inputs[0]].layout == lower::Layout::Nhwc16;
+    if (k == key.plan.blocks - 1)
+      engine->feature_hwc_ = tail && g.tensors[g.outputs[0]].layout == lower::Layout::Nhwc16;
   }
+  // Seule la fin par matrices lit F en Nhwc16 (net/build.h, nhwc_output).
+  if (engine->feature_hwc_ && matrix_subgroup == 0)
+    return refuse(RefusalCode::InputMismatch, "RIFE fusionné : F en Nhwc16 sans la fin par matrices");
   engine->outputs_ =
       key.motion ? std::vector<std::string>{"flow", "mask"} : std::vector<std::string>{"output"};
   if (tail) {
@@ -488,11 +493,11 @@ Done record_rife_fused_finish_matrix(PipelineCache& pipelines, Recorder& recorde
                                      const BufferView& feature, const BufferView& weights,
                                      const BufferView& bias, int in_channels, const BufferView& first,
                                      const BufferView& mask, kernels::RifeWarp warp, bool hwc, bool flow_only,
-                                     std::uint32_t subgroup_size) {
+                                     std::uint32_t subgroup_size, bool feature_hwc) {
   const FinishConvPush push{u32(height), u32(width), u32(height / 4), u32(width / 4)};
   const std::array buffers{input, x_last, feature, first, motion ? mask : first, weights, bias};
   const std::array constants{motion ? 1U : 0U, !motion && warp == kernels::RifeWarp::CatmullRom ? 1U : 0U,
-                             flow_only ? 2U : (hwc ? 1U : 0U), u32(in_channels)};
+                             flow_only ? 2U : (hwc ? 1U : 0U), u32(in_channels), feature_hwc ? 1U : 0U};
   // Une tuile de 64 × 16 points (16 × 4 de F) par groupe de 256 invocations.
   return detail::run(pipelines, recorder, "rife_fused_finish_matrix", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
@@ -745,7 +750,7 @@ Done RifeFusedEngine::record_tail_finish(Recorder& recorder, const BufferView& i
   if (!bias) return std::unexpected(bias.error());
   return record_rife_fused_finish_matrix(pipelines_, recorder, height_, width_, motion_, input, x_last,
                                          feature, *weights, *bias, tail_channels_, outputs[0], mask, warp_,
-                                         x_hwc_[i], flow_only, matrix_subgroup_);
+                                         x_hwc_[i], flow_only, matrix_subgroup_, feature_hwc_);
 }
 
 std::expected<RifeFusedEngine::Glue*, Refusal> RifeFusedEngine::glue_for(

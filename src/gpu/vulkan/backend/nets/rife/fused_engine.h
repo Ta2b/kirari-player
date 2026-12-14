@@ -124,13 +124,14 @@ std::expected<RifeMatrixWeights, Refusal> rife_glue_conv_matrix(const net::ConvH
 // l'exiger ; 0, la fin par matrices n'y va pas (ses sommes tiennent quatre sous-groupes par groupe).
 std::uint32_t rife_fused_finish_matrix_subgroup(const net::Target& target);
 // La même fin fondue par matrices coopératives (rife_fused_finish_matrix.comp), sous-groupes de subgroup_size
-// (rife_fused_finish_matrix_subgroup) : weights et bias, rife_fused_tail_matrix.
+// (rife_fused_finish_matrix_subgroup) : weights et bias, rife_fused_tail_matrix. feature_hwc : F rangé en
+// Nhwc16 (kernels::rife_fused_nhwc16_pitch), sinon en plans.
 Done record_rife_fused_finish_matrix(PipelineCache& pipelines, Recorder& recorder, int height, int width,
                                      bool motion, const BufferView& input, const BufferView& x_last,
                                      const BufferView& feature, const BufferView& weights,
                                      const BufferView& bias, int in_channels, const BufferView& first,
                                      const BufferView& mask, kernels::RifeWarp warp, bool hwc, bool flow_only,
-                                     std::uint32_t subgroup_size);
+                                     std::uint32_t subgroup_size, bool feature_hwc = false);
 // La ConvTranspose finale du dernier bloc et la fin, fondues : feature, F (in_channels plans à h/4 × w/4) ;
 // x_last, first, mask et warp comme pour record_rife_fused_finish.
 Done record_rife_fused_finish_conv(PipelineCache& pipelines, Recorder& recorder, int height, int width,
@@ -255,13 +256,17 @@ class RifeFusedEngine final : public Engine {
   // La sortie du morceau du dernier bloc, dans la zone de Y : F (tail_channels_ plans à h/4 × w/4) quand la
   // fin calcule la ConvTranspose finale, sinon Y réduit à kRifeLastYChannels.
   std::int64_t last_net_elements() const {
-    if (tail_params_) return std::int64_t{tail_channels_} * (height_ / 4) * (width_ / 4);
+    if (tail_params_) {
+      const int channels = feature_hwc_ ? kernels::rife_fused_nhwc16_pitch(tail_channels_) : tail_channels_;
+      return std::int64_t{channels} * (height_ / 4) * (width_ / 4);
+    }
     kernels::FusedDims y = kernels::rife_fused_y(plan_, plan_.blocks - 1, height_, width_);
     y.channels = kRifeLastYChannels;
     return y.elements();
   }
   std::optional<Buffer> tail_params_;
-  int tail_channels_ = 0;  // canaux de F, l'entrée de la queue
+  int tail_channels_ = 0;     // canaux de F, l'entrée de la queue
+  bool feature_hwc_ = false;  // F écrit en Nhwc16 par le morceau du dernier bloc (net/build.h, nhwc_output)
   // Fin par matrices (record_rife_fused_finish_matrix) : la taille des sous-groupes, et dans tail_params_ les
   // poids float16, puis les biais à tail_bias_offset_ ; 0, la fin en FMA.
   std::uint32_t matrix_subgroup_ = 0;
