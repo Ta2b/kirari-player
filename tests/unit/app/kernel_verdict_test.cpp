@@ -10,6 +10,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "gpu/gmfss_trials.h"
+#include "gpu/rife_trials.h"
 
 namespace kirari::app::play {
 namespace {
@@ -89,6 +91,14 @@ TEST_CASE("Verdict : gardé par clé, remplacé, perdu quand le modèle change",
   trials.trials = 1U << 30U;
   CHECK(verdict_key_text(variant) != verdict_key_text(key));
   CHECK(verdict_key_text(trials) != verdict_key_text(key));
+  // Un essai des noyaux de SPAN rejoue le verdict ; ceux de l'interpolation non.
+  KernelVerdictKey winograd = key;
+  winograd.trials = gpu::kDisableSharp1Winograd;
+  CHECK(verdict_key_text(winograd) != verdict_key_text(key));
+  KernelVerdictKey motion = key;
+  motion.trials = gpu::kTrialPoseField | gpu::kTrialPackedWarp | gpu::kTrialGmfssFeatureReuse |
+                  gpu::kTrialGmfssDirectSplats;
+  CHECK(verdict_key_text(motion) == verdict_key_text(key));
   // Un autre pilote, une autre carte ou un autre module rejouent le verdict.
   KernelVerdictKey driver = key;
   driver.driver = "580.2";

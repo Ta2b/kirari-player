@@ -53,8 +53,10 @@ struct KernelVerdictKey {
   std::filesystem::path model;   // le modèle (taille et date aussi)
   int width = 0;
   int height = 0;
-  int variant = 0;           // SpanVariantKind de la variante native, -1 sans variante
-  std::uint32_t trials = 0;  // gpu::BackendInit::trials
+  int variant = 0;  // SpanVariantKind de la variante native, -1 sans variante
+  // gpu::BackendInit::trials. Ceux de l'interpolation (warp de RIFE, GMFSS) ne touchent pas aux noyaux de
+  // SPAN : la clé les ignore, sans quoi changer de moteur d'interpolation ou de facteur rejouait le verdict.
+  std::uint32_t trials = 0;
 };
 
 // La clé en une ligne, sans tabulation.
