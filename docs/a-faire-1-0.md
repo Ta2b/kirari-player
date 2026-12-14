@@ -58,8 +58,9 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      le 9 décembre (`ctest -L parite` : 2067 assertions en 4 cas, nœuds natifs 7682 en 14 cas). La page « Moteur » à deux choix (CUDA, Vulkan) est dans
      Vidéo > Général (`settings_engines.cpp`).
 
-     Reste : le verdict sur un fil à part, sa durée à froid mesurée sur la carte de Tatoub ; ci.yml entière sur main ;
-     les vérifications de Tatoub sur ses cartes (RTX 4070 Ti et 2070 Super, Linux et Windows : installation
+     Reste, renvoyé tout à la fin du plan (point 7, choix de Tatoub, 14 décembre : on ne reviendra pas sur
+     TensorRT) : le verdict sur un fil à part, sa durée à froid mesurée sur la carte de Tatoub ; ci.yml entière sur
+     main ; les vérifications de Tatoub sur ses cartes (RTX 4070 Ti et 2070 Super, Linux et Windows : installation
      neuve et mise à jour depuis la version d'avant, taille des archives, témoin).
 
      Sous Vulkan, tables pré-réglées par famille (`tune/presets.h` : trois rangs par couche, famille × pilote ×
@@ -107,7 +108,9 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
        prennent un modèle du paquet ou celui qu'on leur donne ;
      - reste la couverture (gcov) des tests et de lectures réelles, pour lister le code jamais exécuté ;
      - puis une revue module par module, ces listes en main, pour découper, factoriser et retirer les doublons ;
-     - et, en plus de cette revue, l'audit ponytail (demande de Tatoub, 13 décembre).
+     - et, en plus de cette revue, l'audit ponytail (demande de Tatoub, 13 décembre) ;
+  7. tout à la fin, après la relecture, les audits et la recalibration de l'Auto : les vérifications restantes
+     de la sortie de TensorRT (point 3 bis).
 - **Après tout le plan** (essais, à mesurer chacun, étude `analyses/astuces-temps-reel-vr-et-ailleurs.md` des
   fichiers du projet) : TemporalFix léger par écrêtage de variance, à la manière de l'anticrénelage des jeux ;
   SPAN qui ne refait que les tuiles changées d'un panoramique ; voie bon marché pour les aplats sans trait.
