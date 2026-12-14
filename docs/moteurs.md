@@ -164,10 +164,19 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   10⁻⁴ dB près, contre le DistilDRBA entier et contre l'interpréteur (`[.drba_fused]`). Gain déduit, non
   mesuré : la dernière couche du bloc 2 coûtait 0,58 à 0,73 ms sur la RX 6500 ; elle calcule 20 sorties au
   lieu de 52 (un peu plus avec matrices, sorties arrondies au multiple de 16).
+- **RIFE fusionné : Y écrit par le réseau rangé comme le lit la colle** (14 décembre 2026) : les blocs 0 à N-2
+  écrivaient Y en plans (Concat des phases et DepthToSpace, `phase_space`), que `rife_fused_pack.comp`
+  recopiait rangé par pixel. Leur ConvTranspose finale range désormais elle-même ses canaux par phase de
+  DepthToSpace (`net/head_split.h`, `output_by_phase`) ; un SpaceToDepth, annulé par la réécriture en Conv par
+  phase (`lower::cancel_space_pairs`), met les quatre phases spatiales sur les canaux d'une sortie Nhwc16
+  (`outputs_as_nhwc_external`), où chaque Conv de phase écrit en place. RTX 4070 Ti, pilote 620.85.02, avec
+  matrices, un passage profilé A/B : RIFE 4.25 3,704 → 3,567 ms par image (GPU 3 468 → 3 292 µs), 4.22 lite
+  3,680 → 3,577 ms ; mêmes PSNR (69,40 et 66,78 dB contre le RIFE entier). Audit ISA Mesa (RDNA 2, RDNA 3,
+  DG2) : colles à +1 à 3 % d'instructions, sans débordement.
 - **RIFE fusionné : colle rangée par pixel, colle et tête du dernier bloc fondues** (14 décembre 2026) : la
   colle lisait ~157 valeurs de 2 octets éparses sur des plans pour chaque point de X (le CUDA les relève en
   mémoire partagée) ; les sources du warp (image et encodage, 7 canaux) sont rangées par pixel une fois par
-  paire et chaque Y_k par phase de DepthToSpace (`rife_fused_pack.comp`), lus en mots de 8 et 16 octets
+  paire et chaque Y_k par phase de DepthToSpace (aujourd'hui par le réseau), lus en mots de 8 et 16 octets
   (mêmes valeurs, octets identiques). La première Conv du dernier bloc et sa LeakyRelu passent dans sa colle
   (`rife_fused_glue_conv.comp`, sommes en float, sans matrices : toutes les cartes) : X (134 Mo en 1080p)
   n'est plus écrit ni relu, et la fin lit le flot accumulé rangé à part (0,33 → 0,06 ms). Le morceau du bloc
