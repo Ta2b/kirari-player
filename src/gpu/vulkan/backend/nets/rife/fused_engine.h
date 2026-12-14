@@ -88,8 +88,8 @@ Done record_rife_fused_finish(PipelineCache& pipelines, Recorder& recorder,
 
 // Le bloc dont la colle calcule aussi la première Conv (rife_fused_glue_conv.comp), sans écrire X_k : le
 // dernier, en pleine résolution (134 Mo de X en 1920 × 1088). Son morceau est construit sans sa tête
-// (net/build.h, head_dropped). L'avant-dernier, à moitié (33 Mo), y perdait : RTX 4070 Ti, colle et Conv
-// 0,48 ms séparées, 0,78 ms fondues.
+// (net/build.h, head_dropped). L'avant-dernier, à moitié (33 Mo), y perd, même la tête par matrices
+// (docs/decisions.md) : RTX 4070 Ti, en FMA, colle et Conv 0,48 ms séparées, 0,78 ms fondues.
 constexpr bool rife_glue_conv_block(const kernels::RifeFusedPlan& plan, int k) {
   return k >= 1 && k == plan.blocks - 1 && plan.reduce[static_cast<std::size_t>(k)] == 1;
 }
