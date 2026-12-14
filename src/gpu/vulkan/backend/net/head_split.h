@@ -35,6 +35,11 @@ struct ConvHead {
 // Graphe à une entrée de forme connue, lue par la seule tête. Refus : GraphInvalid.
 std::expected<ConvHead, Refusal> read_head(const lower::Graph& graph);
 
+// La sortie du graphe réduite à ses channels premiers canaux : la ConvTranspose qui l'écrit, sans groupes, ne
+// calcule plus les autres (poids et biais coupés). Le dernier bloc de RIFE fusionné, dont la fin ne lit que
+// le flot et le masque (20 canaux sur 52). Refus : GraphInvalid, ShapeInvalid (channels hors de ]0, C[).
+std::expected<void, Refusal> keep_output_channels(lower::Graph& graph, int channels);
+
 // La tête retirée : l'entrée du graphe devient la sortie de sa LeakyRelu (même forme). Refus : ceux de
 // read_head.
 std::expected<void, Refusal> drop_head(lower::Graph& graph);
