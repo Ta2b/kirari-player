@@ -4,9 +4,10 @@
 
 #include <array>
 #include <charconv>
+#include <expected>
 #include <format>
-#include <fstream>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -72,9 +73,14 @@ std::optional<Entry> parse_line(std::string_view line) {
   return e;
 }
 
-std::vector<Entry> load(const std::filesystem::path& store) {
+// Absent : aucune entrée. Présent mais illisible (tenu par un autre programme sous Windows, trop de fichiers
+// ouverts, droits) : refusé, sinon la réécriture qui suit perdrait toutes les autres entrées (comme
+// resume.cpp, load_for_update).
+std::expected<std::vector<Entry>, Refusal> load(const std::filesystem::path& store) {
+  auto text = core::read_text_file_if_present(store);
+  if (!text) return std::unexpected(std::move(text.error()));
   std::vector<Entry> entries;
-  std::ifstream in(store);
+  std::istringstream in(text->value_or(std::string()));
   std::string line;
   while (std::getline(in, line))
     if (auto e = parse_line(line)) entries.push_back(std::move(*e));
@@ -93,7 +99,9 @@ std::optional<CachedThemes> cached_search(const std::filesystem::path& store,
   const auto wanted = identify(file);
   if (!wanted) return std::nullopt;
   const std::scoped_lock lock(writers());
-  for (const Entry& e : load(store))
+  const auto entries = load(store);
+  if (!entries) return std::nullopt;
+  for (const Entry& e : *entries)
     if (e.path == wanted->path && e.size == wanted->size)
       return CachedThemes{.themes = e.themes, .finished = e.finished};
   return std::nullopt;
@@ -113,7 +121,9 @@ std::expected<void, Refusal> remember_themes(const std::filesystem::path& store,
   entry->themes = themes;
   entry->finished = finished;
   const std::scoped_lock lock(writers());
-  std::vector<Entry> entries = load(store);
+  auto loaded = load(store);
+  if (!loaded) return std::unexpected(std::move(loaded.error()));
+  std::vector<Entry> entries = std::move(*loaded);
   std::erase_if(entries, [&](const Entry& e) { return e.path == entry->path; });
   entries.push_back(std::move(*entry));
   if (entries.size() > kThemeEntries)

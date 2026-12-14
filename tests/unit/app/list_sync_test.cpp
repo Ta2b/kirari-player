@@ -71,3 +71,18 @@ TEST_CASE("Suivi : la série d'un dossier retenue, « pas ce dossier » aussi", 
   CHECK(folder_series(store, dir / "Autre") == FolderSeries{.track = false});
   std::filesystem::remove_all(dir);
 }
+
+// Les séries confirmées par l'utilisateur ne se reconstruisent pas : un fichier présent mais illisible n'est
+// pas réécrit d'une seule ligne. Ici, un dossier à la place du fichier.
+TEST_CASE("Suivi : un fichier des séries illisible n'est pas réécrit", "[app][list_sync]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-unreadable";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir / "Frieren");
+  const std::filesystem::path store = dir / "series.tsv";
+  std::filesystem::create_directories(store);
+  const auto refused = remember_folder_series(store, dir / "Frieren", FolderSeries{.anilist_id = 154587});
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().code == kirari::RefusalCode::FileUnreadable);
+  CHECK_FALSE(folder_series(store, dir / "Frieren"));
+  std::filesystem::remove_all(dir);
+}

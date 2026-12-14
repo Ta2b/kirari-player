@@ -162,7 +162,7 @@ TEST_CASE("Réglages : une valeur fausse est écartée seule, le fichier vaut (P
   CHECK(older.error().code == RefusalCode::FormatVersion);
   auto broken = parse_settings("version = \n");
   REQUIRE_FALSE(broken);
-  CHECK(broken.error().code == RefusalCode::FileUnreadable);
+  CHECK(broken.error().code == RefusalCode::ProfileUnreadable);
 
   Settings settings = full();
   settings.installed_engines.push_back(EngineId::Vulkan);
@@ -206,11 +206,13 @@ TEST_CASE("Réglages : un refus laisse le fichier en place", "[settings]") {
   write(path, "version = [\n");
   auto corrupt = save_settings(path, full());
   REQUIRE_FALSE(corrupt);
-  CHECK(corrupt.error().code == RefusalCode::FileUnreadable);
+  CHECK(corrupt.error().code == RefusalCode::ProfileUnreadable);
   CHECK(read(path) == "version = [\n");
+  // Lu mais pas compris : ProfileUnreadable, que le lecteur met de côté (player.cpp, set_aside) ; un fichier
+  // qui ne se lit pas (FileUnreadable, ci-dessous) reste en place.
   auto load = load_settings(path);
   REQUIRE_FALSE(load);
-  CHECK(load.error().code == RefusalCode::FileUnreadable);
+  CHECK(load.error().code == RefusalCode::ProfileUnreadable);
 
   // Un dossier à la place du fichier : refusé, jamais lu comme un fichier vide ni remplacé par les défauts.
   const fs::path folder = dir / "dossier.toml";

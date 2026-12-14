@@ -85,15 +85,15 @@ void ListLoginJob::finish(ListService service, std::expected<ListAccount, Refusa
                              found.error().detail);
     return;
   }
-  ListAccounts updated = read_list_accounts(accounts_file_);
-  updated.of(service) = std::move(*found);
-  if (auto saved = save_list_accounts(accounts_file_, updated); !saved) {
+  auto updated =
+      update_list_accounts(accounts_file_, [&](ListAccounts& accounts) { accounts.of(service) = *found; });
+  if (!updated) {
     state_.failed = service;
-    state_.error = login_failure(service, saved.error());
-    log_channel("app")->warn("listes : compte non gardé : {}", saved.error().detail);
+    state_.error = login_failure(service, updated.error());
+    log_channel("app")->warn("listes : compte non gardé : {}", updated.error().detail);
     return;
   }
-  accounts_ = std::move(updated);
+  accounts_ = std::move(*updated);
   ++state_.serial;
   log_channel("app")->info("listes : connecté à {}", service_key(service));
 }
@@ -148,15 +148,15 @@ void ListLoginJob::cancel() {
 
 void ListLoginJob::disconnect(ListService service) {
   const std::scoped_lock lock(mutex_);
-  ListAccounts updated = read_list_accounts(accounts_file_);
-  updated.of(service).reset();
-  if (auto saved = save_list_accounts(accounts_file_, updated); !saved) {
+  auto updated =
+      update_list_accounts(accounts_file_, [&](ListAccounts& accounts) { accounts.of(service).reset(); });
+  if (!updated) {
     state_.failed = service;
-    state_.error = login_failure(service, saved.error());
-    log_channel("app")->warn("listes : compte non gardé : {}", saved.error().detail);
+    state_.error = login_failure(service, updated.error());
+    log_channel("app")->warn("listes : compte non gardé : {}", updated.error().detail);
     return;
   }
-  accounts_ = std::move(updated);
+  accounts_ = std::move(*updated);
   ++state_.serial;
 }
 

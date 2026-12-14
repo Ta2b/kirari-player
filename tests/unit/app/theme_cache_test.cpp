@@ -81,3 +81,20 @@ TEST_CASE("Une recherche interrompue garde ce qu'elle a trouvé, et ses manques 
   CHECK(cached_themes(store, video) == opening);
   std::filesystem::remove_all(dir);
 }
+
+// Une mémoire présente mais illisible (tenue par un autre programme sous Windows) n'est pas lue comme vide :
+// la réécriture perdrait toutes les autres vidéos. Ici, un dossier à la place du fichier.
+TEST_CASE("Une mémoire des génériques illisible n'est pas réécrite", "[app][themes]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-theme-unreadable-test";
+  std::filesystem::remove_all(dir);
+  const std::filesystem::path store = dir / "themes.tsv";
+  std::filesystem::create_directories(store);
+  const std::filesystem::path video = dir / "Épisode 01.mkv";
+  std::ofstream(video) << "vidéo";
+  const auto refused = remember_themes(
+      store, video, EpisodeThemes{.opening = ThemeRange{.start_us = 0, .end_us = 90'000'000}});
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().code == kirari::RefusalCode::FileUnreadable);  // à la relecture, avant toute écriture
+  CHECK_FALSE(cached_themes(store, video));
+  std::filesystem::remove_all(dir);
+}
