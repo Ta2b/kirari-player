@@ -1,9 +1,6 @@
-// Chemins et textes en UTF-8, quel que soit le système.
-//
-// Sous Windows, path::string() passe par la page de code ANSI et lève une
-// exception sur un caractère qu'elle ne sait pas écrire, et path(std::string)
-// lit ses octets dans cette même page. Le module ne passe donc que par ces
-// fonctions pour écrire un chemin dans un message ou en lire un depuis l'ONNX.
+// Chemins pour la page ANSI de Windows, et texte UTF-8 valide. Un chemin s'écrit et se lit en UTF-8 par
+// core::to_utf8 et core::path_from_utf8 (core/utf8_path.h) : sous Windows, path::string() passe par la page
+// de code ANSI et lève une exception sur un caractère qu'elle ne sait pas écrire.
 #pragma once
 
 #include <cstdint>
@@ -14,19 +11,13 @@
 
 namespace kirari::onnx {
 
-// Le chemin en UTF-8, pour les messages, les journaux et les lignes de commande.
-std::string utf8_path(const std::filesystem::path& path);
-
-// Un chemin écrit en UTF-8 (emplacement de poids ONNX, argument de test…).
-std::filesystem::path path_from_utf8(std::string_view text);
-
 // Le chemin à mettre sur la ligne de commande d'un programme qui la relit dans la page de code ANSI de
 // Windows (trtexec, tar, curl : main(argc, argv) et non wmain). Un caractère que la page ne sait pas écrire
 // (cyrillique, japonais sous une locale française) y devient « ? » : le chemin prend alors son nom court
 // (8.3, GetShortPathNameW) sur la partie qui existe déjà, le nom de fichier à créer gardé tel quel. Sans nom
-// court (désactivé sur le volume), le chemin reste celui d'utf8_path (ansi_command_path dit alors qu'il ne
-// passera pas). La page testée est celle du SYSTÈME, pas CP_ACP du processus (UTF-8 par manifeste). Ailleurs
-// : utf8_path.
+// court (désactivé sur le volume), le chemin reste celui de core::to_utf8 (ansi_command_path dit alors qu'il
+// ne passera pas). La page testée est celle du SYSTÈME, pas CP_ACP du processus (UTF-8 par manifeste).
+// Ailleurs : core::to_utf8.
 std::string ansi_safe_path(const std::filesystem::path& path);
 
 // Comme ansi_safe_path, mais rend nullopt quand aucune forme sûre n'existe (nom hors page ANSI et pas de nom

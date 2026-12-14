@@ -19,14 +19,6 @@
 
 namespace kirari::onnx {
 
-std::string utf8_path(const std::filesystem::path& path) {
-  return core::to_utf8(path);
-}
-
-std::filesystem::path path_from_utf8(std::string_view text) {
-  return core::path_from_utf8(text);
-}
-
 std::optional<bool> ansi_page_decides(std::uint32_t page, std::u16string_view text) {
   if (text.empty() || page == 65001) return true;
   if (page == 0) {

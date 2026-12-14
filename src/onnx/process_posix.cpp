@@ -21,8 +21,8 @@
 #include <utility>
 #include <vector>
 
+#include "core/utf8_path.h"
 #include "onnx/process.h"
-#include "onnx/utf8.h"
 
 #ifdef __APPLE__
 #include <crt_externs.h>
@@ -46,7 +46,7 @@ constexpr std::array kDefaultSignals{SIGPIPE, SIGINT, SIGTERM, SIGQUIT, SIGHUP, 
 std::unexpected<Refusal> spawn_failure(const std::filesystem::path& program, int error) {
   return std::unexpected(Refusal{
       RefusalCode::BuilderFailed,
-      "lancement impossible de " + utf8_path(program) + " : " + std::generic_category().message(error)});
+      "lancement impossible de " + core::to_utf8(program) + " : " + std::generic_category().message(error)});
 }
 
 // L'environnement du lecteur, transmis sans être lu.
@@ -257,7 +257,7 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
   auto pipe = make_pipe();
   if (!pipe) return spawn_failure(spec.program, pipe.error());
 
-  std::vector<std::string> storage{utf8_path(spec.program)};
+  std::vector<std::string> storage{core::to_utf8(spec.program)};
   storage.insert(storage.end(), spec.args.begin(), spec.args.end());
   std::vector<char*> argv;
   argv.reserve(storage.size() + 1);

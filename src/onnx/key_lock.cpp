@@ -7,8 +7,8 @@
 #include <thread>
 #include <utility>
 
+#include "core/utf8_path.h"
 #include "onnx/cache_io.h"
-#include "onnx/utf8.h"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -104,7 +104,7 @@ std::expected<KeyLock, Refusal> KeyLock::acquire(const std::filesystem::path& lo
   for (;;) {
     if (stop.stop_requested()) {
       return std::unexpected(
-          Refusal{RefusalCode::Cancelled, "annulé en attendant le verrou " + utf8_path(lock_file)});
+          Refusal{RefusalCode::Cancelled, "annulé en attendant le verrou " + core::to_utf8(lock_file)});
     }
     switch (try_lock(lock.handle_, error)) {
       case Attempt::Locked:
@@ -120,7 +120,7 @@ std::expected<KeyLock, Refusal> KeyLock::acquire(const std::filesystem::path& lo
         break;
     }
     if (wait == LockWait::TryOnly) {
-      return std::unexpected(Refusal{RefusalCode::CacheBusy, "verrou tenu : " + utf8_path(lock_file)});
+      return std::unexpected(Refusal{RefusalCode::CacheBusy, "verrou tenu : " + core::to_utf8(lock_file)});
     }
     if (std::chrono::steady_clock::now() >= deadline) {
       return std::unexpected(Refusal{
@@ -128,7 +128,7 @@ std::expected<KeyLock, Refusal> KeyLock::acquire(const std::filesystem::path& lo
           std::format("verrou tenu depuis plus de {} min par un autre processus : {} ; fermez les autres "
                       "lecteurs kirari, puis rouvrez la vidéo",
                       std::chrono::duration_cast<std::chrono::minutes>(max_wait).count(),
-                      utf8_path(lock_file))});
+                      core::to_utf8(lock_file))});
     }
     std::this_thread::sleep_for(kPollInterval);
   }

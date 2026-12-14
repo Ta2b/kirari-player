@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "core/text.h"
-#include "onnx/utf8.h"
+#include "core/utf8_path.h"
 
 namespace kirari::app::play {
 namespace {
@@ -168,7 +168,7 @@ std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view 
 }
 
 std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file) {
-  return episode_name(onnx::utf8_path(file.stem()), onnx::utf8_path(file.parent_path().filename()));
+  return episode_name(core::to_utf8(file.stem()), core::to_utf8(file.parent_path().filename()));
 }
 
 bool same_series(const std::filesystem::path& a, const std::filesystem::path& b) {

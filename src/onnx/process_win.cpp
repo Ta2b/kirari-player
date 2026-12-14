@@ -18,6 +18,7 @@
 #include <vector>
 #include <windows.h>
 
+#include "core/utf8_path.h"
 #include "onnx/process.h"
 
 namespace kirari::onnx {
@@ -51,9 +52,9 @@ class Handle {
 
 std::unexpected<Refusal> failure(const std::filesystem::path& program, std::string_view step) {
   const auto error = std::error_code(static_cast<int>(GetLastError()), std::system_category());
-  return std::unexpected(Refusal{
-      RefusalCode::BuilderFailed,
-      "lancement impossible de " + utf8_path(program) + " (" + std::string(step) + ") : " + error.message()});
+  return std::unexpected(
+      Refusal{RefusalCode::BuilderFailed, "lancement impossible de " + core::to_utf8(program) + " (" +
+                                              std::string(step) + ") : " + error.message()});
 }
 
 std::wstring widen(std::string_view utf8) {
@@ -132,7 +133,7 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
   info.StartupInfo.hStdError = write.get();
   info.lpAttributeList = list;
 
-  std::vector<std::string> argv{utf8_path(spec.program)};
+  std::vector<std::string> argv{core::to_utf8(spec.program)};
   argv.insert(argv.end(), spec.args.begin(), spec.args.end());
   std::wstring command = widen(windows_command_line(argv));  // CreateProcessW peut la modifier
   const std::wstring application = spec.program.wstring();

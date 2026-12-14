@@ -10,6 +10,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "core/utf8_path.h"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -36,14 +37,6 @@ TEST_CASE("is_utf8 : formes valides et mal formées", "[onnx][utf8]") {
   CHECK_FALSE(is_utf8("\xf5\x80\x80\x80"));     // octet de tête hors plage
 }
 
-TEST_CASE("utf8_path et path_from_utf8 : aller-retour sans perte", "[onnx][utf8]") {
-  const std::string text = "moteurs/日本 é/aji-v3-x.engine";
-  const auto path = path_from_utf8(text);
-  CHECK(utf8_path(path) == text);
-  CHECK(utf8_path(path.filename()) == "aji-v3-x.engine");
-  CHECK(path.u8string() == std::u8string(u8"moteurs/日本 é/aji-v3-x.engine"));
-}
-
 TEST_CASE("ansi_safe_path : un chemin hors de la page ANSI prend son nom court (A05-11, A06-02)",
           "[onnx][utf8]") {
   namespace fs = std::filesystem;
@@ -67,29 +60,29 @@ TEST_CASE("ansi_safe_path : un chemin hors de la page ANSI prend son nom court (
     if (system_page == CP_UTF8) {
       // « Utiliser Unicode UTF-8 » : tout s'écrit, le chemin reste entier.
       REQUIRE(safe.has_value());
-      CHECK(*safe == kirari::onnx::utf8_path(path));
+      CHECK(*safe == kirari::core::to_utf8(path));
       continue;
     }
     // Sans nom court sur ce volume (fsutil 8dot3name), aucune forme sûre : le refus se dit avant le
     // lancement.
     if (!safe) {
       WARN("pas de nom court 8.3 sur ce volume : forme sûre introuvable, dit par nullopt");
-      CHECK(kirari::onnx::ansi_safe_path(path) == kirari::onnx::utf8_path(path));
+      CHECK(kirari::onnx::ansi_safe_path(path) == kirari::core::to_utf8(path));
       continue;
     }
     CHECK(std::ranges::all_of(*safe, [](char c) { return static_cast<unsigned char>(c) < 0x80; }));
-    CHECK(fs::equivalent(kirari::onnx::path_from_utf8(*safe).parent_path(), dir));
+    CHECK(fs::equivalent(kirari::core::path_from_utf8(*safe).parent_path(), dir));
     if (path == existing) {
-      CHECK(fs::equivalent(kirari::onnx::path_from_utf8(*safe),
+      CHECK(fs::equivalent(kirari::core::path_from_utf8(*safe),
                            existing));  // le fichier prend son nom court
     } else {
-      CHECK(kirari::onnx::path_from_utf8(*safe).filename() == path.filename());
+      CHECK(kirari::core::path_from_utf8(*safe).filename() == path.filename());
     }
   }
 #else
-  CHECK(kirari::onnx::ansi_command_path(existing) == kirari::onnx::utf8_path(existing));
-  CHECK(kirari::onnx::ansi_safe_path(existing) == kirari::onnx::utf8_path(existing));
-  CHECK(kirari::onnx::ansi_safe_path(to_write) == kirari::onnx::utf8_path(to_write));
+  CHECK(kirari::onnx::ansi_command_path(existing) == kirari::core::to_utf8(existing));
+  CHECK(kirari::onnx::ansi_safe_path(existing) == kirari::core::to_utf8(existing));
+  CHECK(kirari::onnx::ansi_safe_path(to_write) == kirari::core::to_utf8(to_write));
 #endif
   CHECK(kirari::onnx::ansi_safe_path(fs::path("C:/ascii/fichier.onnx")) == "C:/ascii/fichier.onnx");
   fs::remove_all(dir);
