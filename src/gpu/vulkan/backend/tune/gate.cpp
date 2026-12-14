@@ -247,11 +247,13 @@ std::expected<Gated, Refusal> gate_on_reference(VkContext& context, MemoryAlloca
       gated.choices = std::move(wider);
       gated.fallback = std::format(
           "précision pleine à la place de la précision réduite (écart {:.4f} puis {:.4f})", *drift, *again);
+      gated.verdict = GateVerdict::FullPrecision;
       return gated;
     }
   }
   gated.choices = std::move(reference);
   gated.fallback = std::format("noyaux de référence partout (écart {:.4f})", *drift);
+  gated.verdict = GateVerdict::Reference;
   return gated;
 }
 
@@ -415,6 +417,7 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
         "précision pleine à la place de la précision réduite ({:.1f} dB puis {:.1f} dB "
         "contre le calcul en float, {:.1f} dB aux noyaux de référence)",
         gated.db, *wider, gated.floor_db);
+    gated.verdict = verdict;
     return gated;
   }
   gated.choices = std::move(*reference);
@@ -422,6 +425,7 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
       "noyaux de référence partout ({:.1f} dB contre le calcul en float, {:.1f} dB "
       "aux noyaux de référence)",
       gated.db, gated.floor_db);
+  gated.verdict = verdict;
   return gated;
 }
 

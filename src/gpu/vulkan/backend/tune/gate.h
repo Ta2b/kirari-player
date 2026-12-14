@@ -57,7 +57,11 @@ inline constexpr double kGateInvisibleDb = 60.0;
 
 // Ce que la porte fait des choix de l'autotuner, depuis les PSNR contre le jumeau en float : celui des noyaux
 // de référence (le plancher), celui des choix, et celui des mêmes choix sans précision réduite s'ils en ont.
+// Rangés du meilleur au pire : la construction garde le moindre de deux verdicts (backend.cpp, repli d'une
+// table que la porte refuse).
 enum class GateVerdict : std::uint8_t { Keep, FullPrecision, Reference };
+static_assert(GateVerdict::Keep < GateVerdict::FullPrecision &&
+              GateVerdict::FullPrecision < GateVerdict::Reference);
 // `strict` (« Vitesse avant précision » décochée) : la seule règle des kGateLossDb, sans kGateInvisibleDb.
 constexpr GateVerdict gate_verdict(double floor_db, double db, std::optional<double> full_precision_db,
                                    bool strict = false) {
@@ -114,13 +118,14 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
                                                   const Target& target, const GateWatch& watch = {});
 
 struct Gated {
-  std::vector<KernelChoice> choices;  // ceux qui passent la porte
-  bool against_float = false;         // jugés contre le jumeau en float (db, floor_db), sinon par drift
-  double db = 0.0;                    // PSNR des choix de l'autotuner contre le jumeau en float
-  double floor_db = 0.0;              // celui des noyaux de référence
-  double drift = 0.0;                 // porte d'avant : l'écart des choix de l'autotuner
-  std::string unjudged;               // pourquoi le jumeau en float n'a pas été joué
-  std::string fallback;               // vide : gardés tels quels ; sinon ce qui a été repris
+  std::vector<KernelChoice> choices;        // ceux qui passent la porte
+  bool against_float = false;               // jugés contre le jumeau en float (db, floor_db), sinon par drift
+  double db = 0.0;                          // PSNR des choix de l'autotuner contre le jumeau en float
+  double floor_db = 0.0;                    // celui des noyaux de référence
+  double drift = 0.0;                       // porte d'avant : l'écart des choix de l'autotuner
+  std::string unjudged;                     // pourquoi le jumeau en float n'a pas été joué
+  std::string fallback;                     // vide : gardés tels quels ; sinon ce qui a été repris
+  GateVerdict verdict = GateVerdict::Keep;  // ce que choices est devenu : gardés, sommes en float, référence
 };
 // L'avis à donner à l'utilisateur quand des couches restent à précision réduite après la porte : leur nombre,
 // la perte contre le calcul en float et le gain de temps mesuré par l'autotuner (`measured`, ses relevés ;

@@ -11,6 +11,7 @@ on:
       - tools/ci/image/**
       - tools/release/versions.env
       - tools/ci/requirements/meson.txt
+      - tools/ci/requirements/cmake.txt
 
 permissions:
   contents: read

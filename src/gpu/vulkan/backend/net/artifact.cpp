@@ -8,6 +8,8 @@
 #include <utility>
 #include <variant>
 
+#include "core/xxh64.h"
+
 namespace kirari::gpu::vk::net {
 namespace {
 
@@ -392,7 +394,7 @@ std::vector<std::byte> serialize(const ArtifactData& data) {
   for (const char c : kMagic) w(static_cast<std::uint8_t>(c));
   w(kArtifactVersion);
   w(data);
-  const std::uint64_t sum = fnv1a(w.bytes());
+  const std::uint64_t sum = core::xxh64(w.bytes());
   w(sum);
   return w.take();
 }
@@ -444,7 +446,7 @@ std::expected<ArtifactData, Refusal> deserialize(std::span<const std::byte> byte
   Reader tail(bytes.last(8));
   std::uint64_t sum = 0;
   tail(sum);
-  if (sum != fnv1a(body))
+  if (sum != core::xxh64(body))
     return std::unexpected(Refusal{RefusalCode::HashMismatch, "somme de l'artefact fausse"});
   Reader reader(body.subspan(kHeader));
   ArtifactData data;

@@ -67,6 +67,7 @@ TEST_CASE("Porte de bout en bout : les noyaux de référence n'ont aucun écart,
   const auto gated = require_value(
       vk::net::gate_network(*rig.context, *rig.memory, *rig.pipelines, graph, other, rig.target));
   CHECK(gated.fallback.empty());
+  CHECK(gated.verdict == vk::net::GateVerdict::Keep);
   CHECK(gated.choices == other);
 }
 
@@ -140,6 +141,8 @@ TEST_CASE("Porte de bout en bout : le jumeau en float et la fidélité des noyau
   // La porte entière : ce qu'elle garde ne perd pas plus que la marge sous le plancher.
   const auto gated =
       require_value(vk::net::gate_network(*rig.context, *rig.memory, *rig.pipelines, graph, low, rig.target));
+  // Le verdict suit ce que les choix sont devenus : la construction garde le meilleur de deux (backend.cpp).
+  CHECK(gated.fallback.empty() == (gated.verdict == vk::net::GateVerdict::Keep));
   if (any_low) {
     CHECK(gated.against_float);
     const std::vector<std::vector<vk::net::KernelChoice>> kept{gated.choices};

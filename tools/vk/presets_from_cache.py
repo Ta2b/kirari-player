@@ -13,8 +13,12 @@ Ce script relit un ou plusieurs de ces caches, garde les lignes de la version de
 l'abaissement en cours (lues dans tune/autotune.cpp et net/lower.h), et écrit
 src/gpu/vulkan/backend/tune/presets.cpp : par famille, pilote et version des candidats, les trois meilleurs
 rangs de chaque signature de couche (tune/presets.h). Une signature tranchée différemment selon le modèle ou
-la résolution garde en tête le choix le plus fréquent (le premier dans l'ordre, à égalité), puis les autres
-par temps relatif moyen ; elle est signalée. Les lignes de la porte stricte (« |strict », RIFE entre autres)
+la résolution prend en tête, parmi les choix de ses lignes, celui du moindre temps relatif moyen sur toutes ses
+lignes, une variante absente d'une ligne y comptant pour le dernier de ses rangs (borne basse de son temps) ;
+une variante à précision réduite n'y passe devant des sommes en float que de plus que kPrecisionTie, comme
+dans l'autotuner. Les autres rangs suivent par ce même temps moyen ; la signature est signalée. Le choix le
+plus fréquent en tête faisait gagner celui de RIFE 4.22 lite à 5,2 fois le temps de celui de RIFE 4.25, sur
+une couche qu'ils partagent (RTX 4070 Ti, bloc 0 de 38 à 106 µs). Les lignes de la porte stricte (« |strict », RIFE entre autres)
 comptent comme les autres : leurs rangs sont aux sommes en float, et la table sert sous la porte réduite à ces
 candidats (ranked_choices, tune/presets.h).
 
@@ -72,6 +76,20 @@ def lowering_version(backend: pathlib.Path = BACKEND) -> int:
     return int(found.group(1))
 
 
+def precision_tie(backend: pathlib.Path = BACKEND) -> float:
+    text = (backend / "tune" / "autotune.cpp").read_text(encoding="utf-8")
+    found = re.search(r"kPrecisionTie = ([0-9.]+);", text)
+    if not found:
+        sys.exit("kPrecisionTie introuvable dans tune/autotune.cpp")
+    return float(found.group(1))
+
+
+def low_precision(variant: str) -> bool:
+    """tune/autotune.h, low_precision : sommes en float16 ou produits en INT8."""
+    return (variant in ("coopmat_acc16", "coopmat_int8") or variant.endswith("_f16p")
+            or (variant.startswith("c") and variant.endswith("_wino")))
+
+
 def families(backend: pathlib.Path = BACKEND) -> set[str]:
     text = (backend / "device" / "family.h").read_text(encoding="utf-8")
     body = re.search(r"enum class GpuFamily[^{]*\{(.*?)\};", text, re.S)
@@ -96,21 +114,30 @@ def parse_ranking(text: str) -> list[tuple[Choice, float]] | None:
 
 
 class Layer:
-    """Ce que les lignes d'une signature disent : le choix de chacune, les temps relatifs de chaque variante."""
+    """Ce que les lignes d'une signature disent : le choix de chacune, et ses rangs."""
 
     def __init__(self) -> None:
         self.first: collections.Counter[Choice] = collections.Counter()
-        self.relative: dict[Choice, list[float]] = collections.defaultdict(list)
+        self.lines: list[dict[Choice, float]] = []
 
     def add(self, ranking: list[tuple[Choice, float]]) -> None:
         self.first[ranking[0][0]] += 1
-        for choice, relative in ranking:
-            self.relative[choice].append(relative)
+        self.lines.append(dict(ranking))
 
-    def ranks(self) -> list[tuple[Choice, float]]:
-        best = max(sorted(self.first), key=lambda choice: self.first[choice])
-        mean = {c: sum(v) / len(v) for c, v in self.relative.items()}
-        others = sorted((c for c in mean if c != best), key=lambda c: (mean[c], c))
+    def merge(self, other: Layer) -> None:
+        self.first.update(other.first)
+        self.lines.extend(other.lines)
+
+    def ranks(self, tie: float) -> list[tuple[Choice, float]]:
+        seen = {choice for line in self.lines for choice in line}
+        mean = {c: sum(line.get(c, max(line.values())) for line in self.lines) / len(self.lines) for c in seen}
+        # La tête parmi les choix des lignes : l'autotuner y a déjà pesé la précision contre le temps.
+        chosen = sorted(self.first, key=lambda c: (mean[c], c))
+        best = chosen[0]
+        floats = [c for c in chosen if not low_precision(c[0])]
+        if low_precision(best[0]) and floats and mean[floats[0]] <= tie * mean[best]:
+            best = floats[0]
+        others = sorted((c for c in seen if c != best), key=lambda c: (mean[c], c))
         return [(c, mean[c]) for c in [best, *others][:RANKS]]
 
 
@@ -163,15 +190,15 @@ def split_name(name: str) -> tuple[str, str | None]:
     return parts[0], DRIVERS.get(parts[1]) if len(parts) > 1 else None
 
 
-def entry_text(label: str, signature: int, layer: Layer) -> str:
+def entry_text(label: str, signature: int, layer: Layer, tie: float) -> str:
     if len(layer.first) > 1:
         others = ", ".join(f"{v} {t} ×{n}" for (v, t), n in sorted(layer.first.items()))
         print(f"{label} {signature:016x} : choix différents ({others})", file=sys.stderr)
-    ranks = ", ".join(f'{{"{v}", "{t}", {r:.3f}}}' for (v, t), r in layer.ranks())
+    ranks = ", ".join(f'{{"{v}", "{t}", {r:.3f}}}' for (v, t), r in layer.ranks(tie))
     return f"    {{.signature = 0x{signature:016x}, .ranked = {{{{{ranks}}}}}}},"
 
 
-def render(merged: dict, sources: dict, drivers: dict, wanted_set: str, lowering: int) -> str:
+def render(merged: dict, sources: dict, drivers: dict, wanted_set: str, lowering: int, tie: float) -> str:
     """Le texte de presets.cpp ; merged : (famille, pilote, candidats) → signature → Layer."""
     keys = sorted(merged, key=str)
     name = {k: f"k{k[0]}{k[1] or ''}{k[2]}" for k in keys}
@@ -190,7 +217,7 @@ def render(merged: dict, sources: dict, drivers: dict, wanted_set: str, lowering
         out += ["namespace {", ""]
         for key in keys:
             out.append(f"constexpr std::array<PresetEntry, {len(merged[key])}> {name[key]}{{{{")
-            out += [entry_text(name[key], s, merged[key][s]) for s in sorted(merged[key])]
+            out += [entry_text(name[key], s, merged[key][s], tie) for s in sorted(merged[key])]
             out += ["}};", ""]
         out += ["}  // namespace", ""]
     out.append("std::span<const PresetTable> preset_tables() {")
@@ -237,13 +264,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{cache} : {count} lignes ignorées ({why})", file=sys.stderr)
         for (cset, signature), layer in layers.items():
             table = merged.setdefault((family, driver, cset), {})
-            into = table.setdefault(signature, Layer())
-            into.first.update(layer.first)
-            for choice, values in layer.relative.items():
-                into.relative[choice].extend(values)
+            table.setdefault(signature, Layer()).merge(layer)
             sources[(family, driver, cset)] |= cards
             drivers[(family, driver, cset)] |= seen
-    args.out.write_text(render(merged, sources, drivers, wanted_set, lowering), encoding="utf-8")
+    args.out.write_text(render(merged, sources, drivers, wanted_set, lowering, precision_tie()), encoding="utf-8")
     print(f"{args.out} : {sum(len(t) for t in merged.values())} couches, {len(merged)} tables")
     return 0
 
