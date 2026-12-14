@@ -61,7 +61,7 @@ std::expected<fs::path, Refusal> private_temp_dir() {
   }
   return refuse(RefusalCode::FileUnwritable, i18n::tr("no free name for a temporary folder"));
 #else
-  std::string pattern = onnx::utf8_path(base / "kirari-update-XXXXXX");
+  std::string pattern = core::to_utf8(base / "kirari-update-XXXXXX");
   if (mkdtemp(pattern.data()) == nullptr)
     return refuse(RefusalCode::FileUnwritable, i18n::tr_format("temporary folder: {}", std::strerror(errno)));
   return fs::path(pattern);

@@ -44,7 +44,6 @@
 #include "onnx/drba_split.h"
 #include "onnx/rife_split.h"
 #include "onnx/sha256.h"
-#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -72,16 +71,16 @@ bool keep_drop(const SDL_Event& event, std::optional<std::filesystem::path>& dro
   // en cours, minutes de travail, ne doit pas être détruite pour recommencer sur le même fichier.
   if (drop->kind == DropKind::Video && same_video_file(drop->path, current)) {
     log_channel("app")->info("vidéo glissée déjà en préparation, ignorée : {}",
-                             onnx::utf8_path(drop->path.filename()));
+                             core::to_utf8(drop->path.filename()));
     return false;
   }
   if (drop->kind != DropKind::Video) {
     log_channel("app")->info("fichier glissé pendant une construction, écarté : {}",
-                             onnx::utf8_path(drop->path.filename()));
+                             core::to_utf8(drop->path.filename()));
     return false;
   }
   log_channel("app")->info("vidéo glissée pendant une construction : {}",
-                           onnx::utf8_path(drop->path.filename()));
+                           core::to_utf8(drop->path.filename()));
   dropped_video = drop->path;
   return true;
 }

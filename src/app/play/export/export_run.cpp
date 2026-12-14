@@ -46,9 +46,9 @@ extern "C" {
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/overloaded.h"
+#include "core/utf8_path.h"
 #include "export/export_writer.h"
 #include "media/track.h"
-#include "onnx/utf8.h"
 #include "render/grade_params.h"
 
 namespace kirari::app::play {
@@ -132,13 +132,13 @@ std::optional<Refusal> destination_problem(const std::filesystem::path& output,
   const auto parent = output.parent_path();
   if (!parent.empty() && !std::filesystem::is_directory(parent, error))
     return Refusal{RefusalCode::FileUnwritable,
-                   std::format("dossier introuvable : {}", onnx::utf8_path(parent))};
+                   std::format("dossier introuvable : {}", core::to_utf8(parent))};
   const std::filesystem::path dir = parent.empty() ? "." : parent;
   const std::filesystem::path probe = dir / ".kirari-write-probe";
   {
     std::ofstream file(probe, std::ios::binary);
     if (!(file << 'x'))
-      return Refusal{RefusalCode::FileUnwritable, std::format("écriture refusée : {}", onnx::utf8_path(dir))};
+      return Refusal{RefusalCode::FileUnwritable, std::format("écriture refusée : {}", core::to_utf8(dir))};
   }
   std::filesystem::remove(probe, error);
   // Deux codes d'erreur : une source sans taille (flux) ne doit pas faire sauter le contrôle de la place.
@@ -149,12 +149,12 @@ std::optional<Refusal> destination_problem(const std::filesystem::path& output,
   constexpr std::uintmax_t kMinFree = 512ULL << 20;
   if (!space_error && space.available < kMinFree)
     return Refusal{RefusalCode::FileUnwritable,
-                   std::format("{} Mio libres dans {}", space.available >> 20, onnx::utf8_path(dir))};
+                   std::format("{} Mio libres dans {}", space.available >> 20, core::to_utf8(dir))};
   if (!space_error && !size_error && space.available < source_bytes)
     log_channel("app")->warn("export : {} Mio libres, la source en fait {}", space.available >> 20,
                              source_bytes >> 20);
   if (on_fat32(dir))
-    log_channel("app")->warn("export : FAT32, un fichier s'arrête à 4 Gio ({})", onnx::utf8_path(dir));
+    log_channel("app")->warn("export : FAT32, un fichier s'arrête à 4 Gio ({})", core::to_utf8(dir));
   return std::nullopt;
 }
 
@@ -305,7 +305,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   if (out_path == default_export_path(p.options.file, planned_size, planned_rate) &&
       (planned_size.width != size.width || planned_rate.num * rate.den != rate.num * planned_rate.den)) {
     out_path = default_export_path(p.options.file, size, rate);
-    log->info("export : renommé {} (ce que les moteurs font)", onnx::utf8_path(out_path.filename()));
+    log->info("export : renommé {} (ce que les moteurs font)", core::to_utf8(out_path.filename()));
   }
   // Le RGB du ring garde le transfert et les primaires de la source. Libplacebo en a besoin pour le rendu
   // et le redimensionnement, même quand le grade est coupé (source HDR, par exemple).
@@ -383,8 +383,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   const std::int64_t duration_us = (*pipeline)->session_config().duration_us;
   const std::string chain_text =
       std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label());
-  log->info("export : {} → {} ; {}x{} à {} i/s · {} ; {}", onnx::utf8_path(p.options.file.filename()),
-            onnx::utf8_path(out_path.filename()), size.width, size.height, export_rate_text(rate),
+  log->info("export : {} → {} ; {}x{} à {} i/s · {} ; {}", core::to_utf8(p.options.file.filename()),
+            core::to_utf8(out_path.filename()), size.width, size.height, export_rate_text(rate),
             (*writer)->encoder(), chain_text);
   log->info("export : profil {} : {} slots, {} tampons de conversion, file d'écriture de {}",
             depth.throughput ? "débit" : "mémoire", depth.ring_slots, depth.buffers, depth.queue);
@@ -505,7 +505,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
                       i18n::tr_format("{}x{} at {} fps · {}", size.width, size.height, export_rate_text(rate),
                                       (*writer)->encoder()),
                       chain_text,
-                      std::format("{} · {:.0f} Mo", onnx::utf8_path(out_path),
+                      std::format("{} · {:.0f} Mo", core::to_utf8(out_path),
                                   static_cast<double>((*writer)->progress().bytes) / 1e6)},
           .show_details = details};
       if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(now, view)}); !shown)
@@ -545,7 +545,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   if (failure) return stopped(*failure);
   log->info("export terminé : {} images, {} octets, {:.1f} s", written.frames, written.bytes, elapsed);
   i18n::Translated notice =
-      i18n::ui_tr_format("Export done: {} ({} frames, {:.0f} MB, {})", onnx::utf8_path(out_path.filename()),
+      i18n::ui_tr_format("Export done: {} ({} frames, {:.0f} MB, {})", core::to_utf8(out_path.filename()),
                          written.frames, static_cast<double>(written.bytes) / 1e6, seconds_text(elapsed));
   if (!truncated.empty())
     notice =

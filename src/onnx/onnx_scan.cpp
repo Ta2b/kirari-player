@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "core/text.h"
+#include "core/utf8_path.h"
 #include "onnx/protobuf_fields.h"
 #include "onnx/sha256.h"
 #include "onnx/utf8.h"
@@ -305,7 +306,7 @@ bool windows_hostile_component(std::string_view component) {
 
 bool is_safe_location(const std::string& location) {
   if (!is_utf8(location)) return false;  // path_from_utf8 lèverait sous Windows (A04-01)
-  const std::filesystem::path relative = path_from_utf8(location);
+  const std::filesystem::path relative = core::path_from_utf8(location);
   // has_root_path : sous Windows, « /etc/passwd » n'est pas absolu (pas de lecteur) mais part de
   // la racine du lecteur courant ; « C:poids.bin » a un lecteur sans racine.
   if (location.empty() || relative.has_root_path() || location.find('\\') != std::string::npos ||

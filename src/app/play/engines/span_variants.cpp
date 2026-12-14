@@ -14,11 +14,11 @@
 #include <vector>
 
 #include "core/file_sync.h"
+#include "core/utf8_path.h"
 #include "gpu/span_fp8/onnx_weights.h"
 #include "gpu/span_fp8/package.h"
 #include "onnx/artcnn_native.h"
 #include "onnx/sha256.h"
-#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 namespace {
@@ -76,7 +76,7 @@ std::expected<SpanVariant, Refusal> artcnn_variant(const std::filesystem::path& 
     const std::vector<char> raw{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     if (!in.good() && !in.eof())
       return std::unexpected(
-          Refusal{RefusalCode::FileUnreadable, std::format("{} illisible", onnx::utf8_path(span))});
+          Refusal{RefusalCode::FileUnreadable, std::format("{} illisible", core::to_utf8(span))});
     std::filesystem::create_directories(path.parent_path(), error);
     const auto* first = reinterpret_cast<const std::byte*>(raw.data());
     if (auto written = core::write_atomic(path, std::span<const std::byte>(first, raw.size())); !written)
@@ -124,7 +124,7 @@ std::expected<SpanVariant, Refusal> int8_variant(const std::filesystem::path& sp
   }
   return std::unexpected(Refusal{RefusalCode::FileUnreadable,
                                  std::format("{} : pas de SPAN INT8 de ce modèle (SHA-256 {})",
-                                             onnx::utf8_path(span.filename()), sha->substr(0, kShortSha))});
+                                             core::to_utf8(span.filename()), sha->substr(0, kShortSha))});
 }
 
 std::filesystem::path span_variant_path(SpanVariantKind kind, const std::filesystem::path& span,
@@ -155,7 +155,7 @@ std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const s
   if (artcnn && kind != SpanVariantKind::Fp16Native)
     return std::unexpected(
         Refusal{RefusalCode::FormatUnsupported,
-                std::format("{} : ArtCNN natif en FP16 seulement (sommes f32)", onnx::utf8_path(span))});
+                std::format("{} : ArtCNN natif en FP16 seulement (sommes f32)", core::to_utf8(span))});
   auto sha = onnx::sha256_file_known(span);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::filesystem::path path = span_variant_path(kind, span, dir, *sha);

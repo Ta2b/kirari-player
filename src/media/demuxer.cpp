@@ -108,12 +108,6 @@ class AvioSource final : public ByteSource {
 
 // --- Chemins et étiquettes ---
 
-// FFmpeg attend un chemin UTF-8, Windows compris : path::string() y rendrait la
-// page de code ANSI, ou lèverait une exception devant un nom en japonais.
-std::string utf8_path(const std::filesystem::path& path) {
-  return core::to_utf8(path);
-}
-
 // B35-05 : un titre de piste ou de chapitre vient du fichier ; clean_tag_text le borne et le nettoie
 // (C14-08).
 std::string tag(const AVDictionary* metadata, const char* key) {
@@ -124,11 +118,11 @@ std::string tag(const AVDictionary* metadata, const char* key) {
 
 // B14-01, B35-06 : FFmpeg lit tout préfixe « lettres: » d'au moins deux caractères comme un protocole
 // (« Re:Zero 01.mkv » → « Protocol not found »). Le lecteur n'ouvre que des fichiers : chemin absolu et
-// protocole « file: » explicite.
+// protocole « file: » explicite. FFmpeg attend un chemin UTF-8, Windows compris.
 std::string open_url(const std::filesystem::path& path) {
   std::error_code ec;
   const std::filesystem::path absolute = std::filesystem::absolute(path, ec);
-  return "file:" + utf8_path(ec ? path : absolute);
+  return "file:" + core::to_utf8(ec ? path : absolute);
 }
 
 // --- Description des pistes ---
@@ -326,7 +320,7 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   // demandé, il est posé tout de suite et l'ouverture refuse dès sa première lecture.
   const std::stop_callback cancel(std::move(stop), [flag = &state->interrupted] { flag->store(true); });
   const std::string where = open_url(path);
-  const std::string shown = utf8_path(path.filename());  // le journal n'a que le nom du fichier (A39-03)
+  const std::string shown = core::to_utf8(path.filename());  // le journal n'a que le nom du fichier (A39-03)
   AVFormatContext* raw = avformat_alloc_context();
   if (raw == nullptr) return refuse(RefusalCode::MediaUnreadable, shown + " : mémoire insuffisante");
   // Le rappel d'interruption lit le drapeau de l'état, qui garde son adresse quand le Demuxer bouge.

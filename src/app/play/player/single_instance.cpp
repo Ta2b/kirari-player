@@ -40,7 +40,6 @@
 #include "core/log.h"
 #include "core/thread.h"
 #include "core/utf8_path.h"
-#include "onnx/utf8.h"
 
 namespace kirari::app::play {
 
@@ -163,7 +162,7 @@ bool shares_instance(std::span<const std::string_view> args) {
 
 std::string instance_key(const std::filesystem::path& settings_dir) {
   std::uint64_t hash = 14695981039346656037ULL;
-  for (const char c : onnx::utf8_path(settings_dir)) {
+  for (const char c : core::to_utf8(settings_dir)) {
     hash ^= static_cast<unsigned char>(c);
     hash *= 1099511628211ULL;
   }
