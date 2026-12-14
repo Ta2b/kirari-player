@@ -35,7 +35,8 @@ std::expected<audio::OffsetFound, Refusal> sync_to_audio(const std::filesystem::
       opened->demuxer, opened->track, 0, duration, stop,
       [&](std::span<const float> samples) { detector.feed(samples); }, &pace);
   if (!read) return std::unexpected(std::move(read.error()));
-  const auto found = audio::best_offset(detector.finish(), cues, kSyncMaxShiftUs);
+  const auto found = audio::best_offset(detector.finish(), cues, kSyncMaxShiftUs, stop);
+  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "calage arrêté");
   if (!found)
     return refuse(RefusalCode::TrackUnavailable,
                   "calage incertain : des répliques semées au hasard s'en approchent");
