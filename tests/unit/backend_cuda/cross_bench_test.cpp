@@ -47,6 +47,17 @@ const char* side_name(Side side) {
   return side == Side::Cuda ? "CUDA" : "Vulkan";
 }
 
+// Attend tout le travail en vol sur la voie courante : Backend::drain ne le fait que sous CUDA ; relire un
+// petit tenseur (KernelOps::read_tensor) attend aussi sous Vulkan.
+void settle(gpu::Backend& backend) {
+  backend.drain();
+  const auto probe = alloc(backend, 1, 8, 8);
+  std::vector<std::byte> bytes(8 * 8 * 2);
+  const auto read = backend.kernels()->read_tensor(probe->tensor(), bytes);
+  INFO((read ? "" : read.error().detail));
+  REQUIRE(read);
+}
+
 // Le temps moyen de kPasses passes enfilées à la suite, après kWarmup passes, les files vidées avant et
 // après.
 double timed(gpu::Backend& backend, gpu::Engine& engine, std::span<const gpu::Tensor> inputs,
@@ -58,10 +69,10 @@ double timed(gpu::Backend& backend, gpu::Engine& engine, std::span<const gpu::Te
     REQUIRE(ran);
   };
   for (int i = 0; i < kWarmup; ++i) pass();
-  backend.drain();
+  settle(backend);
   const auto start = std::chrono::steady_clock::now();
   for (int i = 0; i < kPasses; ++i) pass();
-  backend.drain();
+  settle(backend);
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() /
          kPasses;
 }
