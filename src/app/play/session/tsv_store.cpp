@@ -1,0 +1,63 @@
+// Les fichiers à tabulations de la session (tsv_store.h).
+#include "app/play/session/tsv_store.h"
+
+#include <algorithm>
+#include <chrono>
+#include <system_error>
+#include <thread>
+
+#include "core/text_file.h"
+#include "core/utf8_path.h"
+
+namespace kirari::app::play::tsv {
+
+std::vector<std::string_view> lines(std::string_view text) {
+  std::vector<std::string_view> out;
+  while (!text.empty()) {
+    const std::size_t end = text.find('\n');
+    std::string_view line = text.substr(0, end);
+    if (line.ends_with('\r')) line.remove_suffix(1);
+    out.push_back(line);
+    if (end == std::string_view::npos) break;
+    text.remove_prefix(end + 1);
+  }
+  return out;
+}
+
+std::vector<std::string_view> fields(std::string_view line) {
+  std::vector<std::string_view> out;
+  for (std::size_t at = 0;;) {
+    const std::size_t tab = line.find('\t', at);
+    out.push_back(line.substr(at, tab == std::string_view::npos ? std::string_view::npos : tab - at));
+    if (tab == std::string_view::npos) break;
+    at = tab + 1;
+  }
+  return out;
+}
+
+std::string one_line(std::string_view text) {
+  std::string out(text);
+  std::ranges::replace_if(out, [](char c) { return c == '\t' || c == '\n' || c == '\r'; }, ' ');
+  return out;
+}
+
+std::optional<std::string> path_field(const std::filesystem::path& path) {
+  std::error_code error;
+  const std::filesystem::path absolute = std::filesystem::weakly_canonical(path, error);
+  if (error) return std::nullopt;
+  std::string text = core::to_utf8(absolute);
+  if (text.empty() || text.find_first_of("\t\n\r") != std::string::npos) return std::nullopt;
+  return text;
+}
+
+std::expected<std::string, Refusal> read_text(const std::filesystem::path& store, ReadFor why) {
+  const int attempts = why == ReadFor::Rewrite ? 10 : 1;
+  for (int attempt = 1;; ++attempt) {
+    auto text = core::read_text_file_if_present(store);
+    if (text) return std::move(*text).value_or(std::string());
+    if (attempt == attempts) return std::unexpected(std::move(text.error()));
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+}
+
+}  // namespace kirari::app::play::tsv

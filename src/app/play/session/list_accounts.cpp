@@ -2,42 +2,23 @@
 #include "app/play/session/list_accounts.h"
 
 #include <algorithm>
-#include <charconv>
 #include <format>
 #include <mutex>
-#include <sstream>
 #include <string>
 #include <vector>
 
+#include "app/play/session/tsv_store.h"
 #include "app/play/system/private_file.h"
-#include "core/text_file.h"
 
 namespace kirari::app::play {
 namespace {
 
 constexpr std::size_t kMaxTokenBytes = 4096;
 
-std::vector<std::string_view> split_tabs(std::string_view line) {
-  std::vector<std::string_view> fields;
-  for (std::size_t at = 0;;) {
-    const std::size_t tab = line.find('\t', at);
-    fields.push_back(line.substr(at, tab == std::string_view::npos ? std::string_view::npos : tab - at));
-    if (tab == std::string_view::npos) break;
-    at = tab + 1;
-  }
-  return fields;
-}
-
 std::optional<ListService> service_of(std::string_view key) {
   if (key == service_key(ListService::AniList)) return ListService::AniList;
   if (key == service_key(ListService::MyAnimeList)) return ListService::MyAnimeList;
   return std::nullopt;
-}
-
-std::string one_line(std::string_view text) {
-  std::string out(text);
-  std::ranges::replace_if(out, [](char c) { return c == '\t' || c == '\n' || c == '\r'; }, ' ');
-  return out;
 }
 
 std::mutex& writers() {
@@ -48,16 +29,13 @@ std::mutex& writers() {
 // Une ligne illisible est ignorée : son compte se reconnecte.
 ListAccounts parse_accounts(std::string_view text) {
   ListAccounts accounts;
-  std::istringstream in{std::string(text)};
-  std::string line;
-  while (std::getline(in, line)) {
-    const auto fields = split_tabs(line);
+  for (const std::string_view line : tsv::lines(text)) {
+    const auto fields = tsv::fields(line);
     if (fields.size() != 5) continue;
     const auto service = service_of(fields[0]);
     std::int64_t expires = 0;
-    const auto [end, error] = std::from_chars(fields[3].data(), fields[3].data() + fields[3].size(), expires);
-    if (!service || error != std::errc{} || end != fields[3].data() + fields[3].size() ||
-        !plausible_token(fields[1]) || (!fields[2].empty() && !plausible_token(fields[2])))
+    if (!service || !tsv::number(fields[3], expires) || !plausible_token(fields[1]) ||
+        (!fields[2].empty() && !plausible_token(fields[2])))
       continue;
     accounts.of(*service) = ListAccount{.token = std::string(fields[1]),
                                         .refresh = std::string(fields[2]),
@@ -75,7 +53,7 @@ std::expected<std::string, Refusal> format_accounts(const ListAccounts& accounts
     if (!plausible_token(account->token) || (!account->refresh.empty() && !plausible_token(account->refresh)))
       return refuse(RefusalCode::FieldOutOfRange, "jeton de liste : caractères inattendus");
     text += std::format("{}\t{}\t{}\t{}\t{}\n", service_key(service), account->token, account->refresh,
-                        account->expires_s, one_line(account->user));
+                        account->expires_s, tsv::one_line(account->user));
   }
   return text;
 }
@@ -95,8 +73,8 @@ bool plausible_token(std::string_view token) {
 
 ListAccounts read_list_accounts(const std::filesystem::path& file) {
   const std::scoped_lock lock(writers());
-  auto text = core::read_text_file_if_present(file);
-  return text ? parse_accounts(text->value_or(std::string())) : ListAccounts{};
+  auto text = tsv::read_text(file, tsv::ReadFor::Lookup);
+  return text ? parse_accounts(*text) : ListAccounts{};
 }
 
 std::expected<void, Refusal> save_list_accounts(const std::filesystem::path& file,
@@ -110,9 +88,9 @@ std::expected<void, Refusal> save_list_accounts(const std::filesystem::path& fil
 std::expected<ListAccounts, Refusal> update_list_accounts(const std::filesystem::path& file,
                                                           const std::function<void(ListAccounts&)>& change) {
   const std::scoped_lock lock(writers());
-  auto read = core::read_text_file_if_present(file);
+  auto read = tsv::read_text(file, tsv::ReadFor::Rewrite);
   if (!read) return std::unexpected(std::move(read.error()));
-  ListAccounts accounts = parse_accounts(read->value_or(std::string()));
+  ListAccounts accounts = parse_accounts(*read);
   change(accounts);
   auto text = format_accounts(accounts);
   if (!text) return std::unexpected(std::move(text.error()));
