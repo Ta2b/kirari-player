@@ -524,6 +524,31 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
   return out;
 }
 
+// --- Épilogue commun des Conv ---
+
+std::expected<Binding, Refusal> Lowerer::conv_residual(const lower::Node& n, const lower::Epilogue& e,
+                                                       ConvConstants& constants,
+                                                       std::vector<Bound>* tensors) {
+  constants = {.act = static_cast<std::uint32_t>(e.act), .alpha = e.alpha, .lo = e.lo, .hi = e.hi};
+  if (!e.residual && !e.gate) return Binding{};
+  auto r = bind(n.inputs[lower::kConvResidual]);
+  if (!r) return std::unexpected(r.error());
+  constants.tr = r->type;
+  constants.lr = r->desc.order;
+  constants.crp = r->desc.cp;
+  constants.residual = e.gate ? 2U : 1U;
+  if (tensors != nullptr) tensors->push_back(*r);
+  return r->binding;
+}
+
+std::expected<Binding, Refusal> Lowerer::prelu_slope(const lower::Node& n, const lower::Epilogue& e,
+                                                     std::uint32_t channels) {
+  if (e.act != lower::Activation::PRelu) return Binding{};
+  const lower::Tensor* s = constant_input(graph_, n, lower::kConvSlope);
+  if (s == nullptr) return refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
+  return Binding{.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, channels))};
+}
+
 // --- Convolution directe et Winograd ---
 
 namespace {
@@ -648,32 +673,12 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   const std::uint32_t cout_g = yc.c / groups;
   const std::uint32_t blocks = div_up(cout_g, 4 * quads);
 
-  ConvConstants e{.act = static_cast<std::uint32_t>(attrs->epilogue.act),
-                  .alpha = attrs->epilogue.alpha,
-                  .lo = attrs->epilogue.lo,
-                  .hi = attrs->epilogue.hi};
+  ConvConstants e;
   std::vector<Bound> tensors{*x, *y};
-  Binding residual{};
-  if (attrs->epilogue.residual || attrs->epilogue.gate) {
-    auto r = bind(n.inputs[lower::kConvResidual]);
-    if (!r) return std::unexpected(r.error());
-    e = {.tr = r->type,
-         .lr = r->desc.order,
-         .crp = r->desc.cp,
-         .act = e.act,
-         .alpha = e.alpha,
-         .lo = e.lo,
-         .hi = e.hi,
-         .residual = attrs->epilogue.gate ? 2U : 1U};
-    residual = r->binding;
-    tensors.push_back(*r);
-  }
-  Binding slope{};
-  if (attrs->epilogue.act == lower::Activation::PRelu) {
-    const lower::Tensor* s = constant_input(graph_, n, lower::kConvSlope);
-    if (s == nullptr) return refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
-    slope = {.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, yc.c))};
-  }
+  const auto residual = conv_residual(n, attrs->epilogue, e, &tensors);
+  if (!residual) return std::unexpected(residual.error());
+  const auto slope = prelu_slope(n, attrs->epilogue, yc.c);
+  if (!slope) return std::unexpected(slope.error());
   auto direct = shader("net_conv", tensors);
   if (!direct) return std::unexpected(direct.error());
   // Paires lues telles que x les range : x en float16 (type 1), jamais une Conv quantifiée (IN_Q).
@@ -699,7 +704,7 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   const std::uint32_t across = winograd ? div_up(yc.w, 2) : div_up(yc.w, pix);
   if (winograd) {
     // Les tuiles de toutes les lignes à la suite sur x (net_conv_wino.glsl).
-    emit(index, name, std::move(constants), {x->binding, w, b, slope, residual, y->binding}, {},
+    emit(index, name, std::move(constants), {x->binding, w, b, *slope, *residual, y->binding}, {},
          {div_up(across * div_up(yc.h, 2), wg), 1, z});
     program_.dispatches.back().subgroup = sg;
     return {};
@@ -720,11 +725,12 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
                 : std::array<std::uint32_t, 3>{div_up(across, wg), yc.h, z};
   if (grid[0] > target_.max_workgroup_count_x)
     return refuse_node(RefusalCode::ShapeInvalid, n, "trop de groupes");
-  emit(index, name, std::move(constants), {x->binding, w, b, slope, residual, y->binding, scratch}, {}, grid);
+  emit(index, name, std::move(constants), {x->binding, w, b, *slope, *residual, y->binding, scratch}, {},
+       grid);
   program_.dispatches.back().subgroup = sg;
   if (split == 1) return {};
   return reduce_split(index, tensors, std::move(reduce_constants),
-                      {x->binding, b, slope, residual, y->binding},
+                      {x->binding, b, *slope, *residual, y->binding},
                       static_cast<std::uint64_t>(x->desc.n) * yc.c * yc.h * yc.w, split);
 }
 
@@ -794,32 +800,12 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   if (!detail::matrix_split_fits(t, win->kh * win->kw * ckp(x->desc) / kc))
     return refuse_node(RefusalCode::InputMismatch, n, "découpe de K hors de ses bornes");
 
-  ConvConstants e{.act = static_cast<std::uint32_t>(attrs->epilogue.act),
-                  .alpha = attrs->epilogue.alpha,
-                  .lo = attrs->epilogue.lo,
-                  .hi = attrs->epilogue.hi};
+  ConvConstants e;
   std::vector<Bound> tensors{*x, *y};
-  Binding residual{};
-  if (attrs->epilogue.residual || attrs->epilogue.gate) {
-    auto r = bind(n.inputs[lower::kConvResidual]);
-    if (!r) return std::unexpected(r.error());
-    e = {.tr = r->type,
-         .lr = r->desc.order,
-         .crp = r->desc.cp,
-         .act = e.act,
-         .alpha = e.alpha,
-         .lo = e.lo,
-         .hi = e.hi,
-         .residual = attrs->epilogue.gate ? 2U : 1U};
-    residual = r->binding;
-    tensors.push_back(*r);
-  }
-  Binding slope{};
-  if (attrs->epilogue.act == lower::Activation::PRelu) {
-    const lower::Tensor* s = constant_input(graph_, n, lower::kConvSlope);
-    if (s == nullptr) return refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
-    slope = {.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, yc.c))};
-  }
+  const auto residual = conv_residual(n, attrs->epilogue, e, &tensors);
+  if (!residual) return std::unexpected(residual.error());
+  const auto slope = prelu_slope(n, attrs->epilogue, yc.c);
+  if (!slope) return std::unexpected(slope.error());
   const std::uint32_t pixels = yc.h * yc.w;
   const std::uint32_t bm = subgroups * tm * 16;
   std::vector<std::uint32_t> constants = conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);
@@ -847,7 +833,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
     b = {.kind = BindingKind::Blob, .index = add_blob(std::move(bias))};
   }
   if (x->desc.n > kMaxGroups) return refuse_node(RefusalCode::ShapeInvalid, n, "trop d'images");
-  std::vector<Binding> bindings{x->binding, w, b, slope, residual, y->binding};
+  std::vector<Binding> bindings{x->binding, w, b, *slope, *residual, y->binding};
   // Le septième binding de net_conv_coopmat.glsl : les sommes partielles de la découpe de K.
   if (!low_bit) bindings.push_back(split > 1 ? Binding{.kind = BindingKind::Scratch} : Binding{});
   emit(index,
@@ -859,7 +845,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   if (sgs != target_.subgroup_size) program_.dispatches.back().subgroup = sgs;
   if (split == 1) return {};
   return reduce_split(index, tensors, detail::matrix_reduce_constants(constants, attrs->epilogue, split),
-                      {x->binding, b, slope, residual, y->binding},
+                      {x->binding, b, *slope, *residual, y->binding},
                       static_cast<std::uint64_t>(x->desc.n) * yc.c * pixels, split);
 }
 

@@ -106,26 +106,11 @@ std::expected<void, Refusal> Lowerer::conv_dot4(std::size_t index, const KernelC
   auto win = conv_window(graph_, n);
   if (!win) return std::unexpected(win.error());
 
-  detail::ConvConstants e{.act = static_cast<std::uint32_t>(attrs.epilogue.act),
-                          .alpha = attrs.epilogue.alpha,
-                          .lo = attrs.epilogue.lo,
-                          .hi = attrs.epilogue.hi};
-  Binding residual{};
-  if (attrs.epilogue.residual || attrs.epilogue.gate) {
-    auto r = bind(n.inputs[lower::kConvResidual]);
-    if (!r) return std::unexpected(r.error());
-    e.tr = r->type;
-    e.lr = r->desc.order;
-    e.crp = r->desc.cp;
-    e.residual = attrs.epilogue.gate ? 2U : 1U;
-    residual = r->binding;
-  }
-  Binding slope{};
-  if (attrs.epilogue.act == lower::Activation::PRelu) {
-    const lower::Tensor* s = detail::constant_input(graph_, n, lower::kConvSlope);
-    if (s == nullptr) return detail::refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
-    slope = {.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, yc.c))};
-  }
+  detail::ConvConstants e;
+  const auto residual = conv_residual(n, attrs.epilogue, e);
+  if (!residual) return std::unexpected(residual.error());
+  const auto slope = prelu_slope(n, attrs.epilogue, yc.c);
+  if (!slope) return std::unexpected(slope.error());
   // Octets INT8 et échelles retrouvés des poids, comme coopmat_int8 ; l'entrée arrondie vaut q × in_quant.
   auto blobs = detail::int8_blobs(graph_.tensors[n.inputs[lower::kConvW]],
                                   detail::constant_input(graph_, n, lower::kConvB), attrs.in_quant,
@@ -143,7 +128,7 @@ std::expected<void, Refusal> Lowerer::conv_dot4(std::size_t index, const KernelC
       .index = add_blob(detail::dot4_weights(blobs->weights, win->kh * win->kw, ckp(x->desc), tiles * 16))};
   const Binding b{.kind = BindingKind::Blob, .index = add_blob(std::move(blobs->bias))};
   emit(index, std::string(detail::kDot4Int8Shader), std::move(constants),
-       {x->binding, w, b, slope, residual, y->binding}, {},
+       {x->binding, w, b, *slope, *residual, y->binding}, {},
        {detail::div_up(yc.w, static_cast<std::uint64_t>(wg) * pix), yc.h, x->desc.n * tiles});
   return {};
 }

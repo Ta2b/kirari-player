@@ -120,26 +120,11 @@ std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const Ke
   auto win = conv_window(graph_, n);
   if (!win) return std::unexpected(win.error());
 
-  detail::ConvConstants e{.act = static_cast<std::uint32_t>(attrs.epilogue.act),
-                          .alpha = attrs.epilogue.alpha,
-                          .lo = attrs.epilogue.lo,
-                          .hi = attrs.epilogue.hi};
-  Binding residual{};
-  if (attrs.epilogue.residual || attrs.epilogue.gate) {
-    auto r = bind(n.inputs[lower::kConvResidual]);
-    if (!r) return std::unexpected(r.error());
-    e.tr = r->type;
-    e.lr = r->desc.order;
-    e.crp = r->desc.cp;
-    e.residual = attrs.epilogue.gate ? 2U : 1U;
-    residual = r->binding;
-  }
-  Binding slope{};
-  if (attrs.epilogue.act == lower::Activation::PRelu) {
-    const lower::Tensor* s = detail::constant_input(graph_, n, lower::kConvSlope);
-    if (s == nullptr) return detail::refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
-    slope = {.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, yc.c))};
-  }
+  detail::ConvConstants e;
+  const auto residual = conv_residual(n, attrs.epilogue, e);
+  if (!residual) return std::unexpected(residual.error());
+  const auto slope = prelu_slope(n, attrs.epilogue, yc.c);
+  if (!slope) return std::unexpected(slope.error());
   // Constantes 30 à 39 de net_conv_coopmat.glsl : TM, WG, SGS, KC, SPACE, SPACE_CRD, SHARED_B, puis
   // DIRECT_EPI, HALO et NTG à 0 (absents du noyau _m8).
   const std::uint32_t sgs = detail::matrix_m8_subgroup(target_);
@@ -161,7 +146,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const Ke
                   .index = add_blob(channel_floats(detail::constant_input(graph_, n, lower::kConvB), yc.c))};
   const std::uint64_t bm = static_cast<std::uint64_t>(subgroups) * tm * detail::kMatrixM8Pixels;
   emit(index, std::string(detail::kMatrixM8Shader), std::move(constants),
-       {x->binding, w, b, slope, residual, y->binding}, {},
+       {x->binding, w, b, *slope, *residual, y->binding}, {},
        {static_cast<std::uint32_t>((pixels + bm - 1) / bm), 1, x->desc.n});
   // Toujours exigé, même s'il égale subgroupSize : sans lui, un pilote Intel choisit SIMD8, 16 ou 32 shader
   // par shader, et la tuile se répartirait sur un autre nombre d'invocations que celui que SGS suppose.

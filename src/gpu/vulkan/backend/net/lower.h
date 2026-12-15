@@ -22,6 +22,10 @@
 
 namespace kirari::gpu::vk::net {
 
+namespace detail {
+struct ConvConstants;
+}
+
 // Version de l'abaissement : change à chaque changement des shaders, des constantes ou du
 // rangement des poids, ou des passes du graphe (14 : entrées lues par des Conv copiées en Nhwc16, et
 // Winograd cN_wino à 16, 32 et 48 canaux, que les artefacts d'avant n'ont jamais mesuré ; 15 : coopmat aux
@@ -127,6 +131,15 @@ class Lowerer {
   std::expected<void, Refusal> where_computed(std::size_t index, float value, bool first_scalar);
   std::expected<void, Refusal> logic(std::size_t index);  // Not et And, booléens rangés en 0 et 1
   std::expected<void, Refusal> tile(std::size_t index);
+  // L'épilogue d'une Conv, commun à ses variantes : constants reçoit l'activation et, avec un résiduel ou
+  // une porte (Epilogue::gate), la forme de ce tenseur, lié et rendu (liaison vide sans lui) ; tensors,
+  // s'il est donné, le reçoit aussi (le type des tenseurs choisit le shader).
+  std::expected<Binding, Refusal> conv_residual(const lower::Node& n, const lower::Epilogue& e,
+                                                detail::ConvConstants& constants,
+                                                std::vector<Bound>* tensors = nullptr);
+  // La pente PRelu de l'épilogue, rangée en blob de channels flottants ; liaison vide sans PRelu.
+  std::expected<Binding, Refusal> prelu_slope(const lower::Node& n, const lower::Epilogue& e,
+                                              std::uint32_t channels);
   // Le noyau de la variante choisie : direct, coopmat, coopmat_m8, dot4_int8, cN_wino ou winograd_tiles.
   std::expected<void, Refusal> conv_variant(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv(std::size_t index, const KernelChoice& choice);
