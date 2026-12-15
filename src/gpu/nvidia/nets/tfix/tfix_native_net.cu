@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
@@ -40,34 +41,6 @@ constexpr int pad16(int c) {
 constexpr std::int64_t align256(std::int64_t bytes) {
   return (bytes + 255) / 256 * 256;
 }
-
-// Mémoire d'appareil possédée.
-class Buffer {
- public:
-  Buffer() = default;
-  Buffer(const Buffer&) = delete;
-  Buffer& operator=(const Buffer&) = delete;
-  Buffer(Buffer&& other) noexcept : ptr_(std::exchange(other.ptr_, nullptr)) {}
-  Buffer& operator=(Buffer&&) = delete;
-  ~Buffer() {
-    if (ptr_ != nullptr) static_cast<void>(cudaFree(ptr_));
-  }
-  cudaError_t upload(const void* host, std::size_t bytes) {
-    const cudaError_t error = cudaMalloc(&ptr_, bytes);
-    if (error != cudaSuccess) {
-      ptr_ = nullptr;
-      return error;
-    }
-    return cudaMemcpy(ptr_, host, bytes, cudaMemcpyHostToDevice);
-  }
-  template <class T>
-  const T* as() const {
-    return static_cast<const T*>(ptr_);
-  }
-
- private:
-  void* ptr_ = nullptr;
-};
 
 // Les façons de lancer une couche : 3 × 3 de pas 1, de pas 2, ou de pas 2 depuis les trois plans d'une image
 // (la première couche de l'encodeur).
@@ -216,7 +189,7 @@ struct Layer {
   bool activation = false;
   bool single = false;  // single_kernel : poids f32 [9][cin] dans w, biais dans single_bias
   float single_bias = 0.F;
-  Buffer w, bias, slope;
+  DeviceBuffer w, bias, slope;
   dim3 grid;
   int smem = 0;
   // La première couche des blocs 1 et 2, colle comprise (tfix_glue_conv.h) ; nul : la colle écrit X.

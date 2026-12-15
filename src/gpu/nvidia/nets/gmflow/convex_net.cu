@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <limits>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmflow/backbone.cuh"
 #include "gpu/nvidia/nets/gmflow/convex_math.h"
 #include "gpu/nvidia/nets/gmflow/kernels.h"
@@ -29,7 +30,7 @@ bool weights_match(const onnx::GmflowConv& c, int kernel, int cin, int cout) {
 }
 
 struct Conv {
-  cn::Buffer w, bias;
+  DeviceBuffer w, bias;
   gb::Params p;
   dim3 grid;
 

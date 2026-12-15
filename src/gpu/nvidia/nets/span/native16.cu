@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/span/band_plan.h"
 #include "gpu/nvidia/nets/span/native.cuh"
 #include "gpu/nvidia/nets/span/net.h"
@@ -29,33 +30,6 @@ namespace kirari::gpu::cuda {
 namespace {
 
 namespace sn = span_native;
-
-// Mémoire d'appareil possédée.
-class Buffer {
- public:
-  Buffer() = default;
-  Buffer(const Buffer&) = delete;
-  Buffer& operator=(const Buffer&) = delete;
-  ~Buffer() {
-    if (ptr_ != nullptr) static_cast<void>(cudaFree(ptr_));
-  }
-  cudaError_t upload(const void* host, std::size_t bytes) {
-    if (ptr_ != nullptr) static_cast<void>(cudaFree(std::exchange(ptr_, nullptr)));
-    const cudaError_t error = cudaMalloc(&ptr_, bytes);
-    if (error != cudaSuccess) {
-      ptr_ = nullptr;
-      return error;
-    }
-    return cudaMemcpy(ptr_, host, bytes, cudaMemcpyHostToDevice);
-  }
-  template <class T>
-  const T* as() const {
-    return static_cast<const T*>(ptr_);
-  }
-
- private:
-  void* ptr_ = nullptr;
-};
 
 using span_bands::Front;
 using span_bands::Rows;
@@ -321,7 +295,7 @@ class NativeBody final : public SpanFp8Body {
   }
 
   struct Conv {
-    Buffer w, b;
+    DeviceBuffer w, b;
   };
 
   std::int64_t tensor_bytes(int rows) const { return align_up(std::int64_t{rows} * fw_ * C * 2); }

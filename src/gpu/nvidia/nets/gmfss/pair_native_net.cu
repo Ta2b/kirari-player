@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmfss/metric_motion.cuh"
 #include "gpu/nvidia/nets/gmfss/net.h"
 #include "gpu/nvidia/nets/gmfss/plan.cuh"
@@ -22,7 +23,6 @@ namespace {
 using gmfss_plan::blocks_for;
 using gmfss_plan::ConvNet;
 using gmfss_plan::Io;
-using gmfss_plan::cn::Buffer;
 using onnx::kGmfssFeatureLevels;
 using onnx::kGmfssMetricOutput;
 using onnx::kGmfssMetricPlanes;
@@ -222,8 +222,8 @@ class Net final : public GmfssPairNativeNet {
   ConvNet metric_;
   std::int64_t zone_bytes_ = 0;
   std::int64_t partial_bytes_ = 0;
-  Buffer zone_;
-  Buffer partial_;
+  DeviceBuffer zone_;
+  DeviceBuffer partial_;
 };
 
 }  // namespace

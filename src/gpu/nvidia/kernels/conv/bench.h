@@ -12,6 +12,7 @@
 #include <string>
 #include <utility>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/sums.h"
 
 namespace kirari::gpu::cuda::conv_native {
@@ -19,40 +20,6 @@ namespace kirari::gpu::cuda::conv_native {
 constexpr std::int64_t align256(std::int64_t bytes) {
   return (bytes + 255) / 256 * 256;
 }
-
-// Mémoire d'appareil possédée.
-class Buffer {
- public:
-  Buffer() = default;
-  Buffer(const Buffer&) = delete;
-  Buffer& operator=(const Buffer&) = delete;
-  Buffer(Buffer&& other) noexcept : ptr_(std::exchange(other.ptr_, nullptr)) {}
-  Buffer& operator=(Buffer&&) = delete;
-  ~Buffer() { release(); }
-  cudaError_t allocate(std::size_t bytes) {
-    release();
-    const cudaError_t error = cudaMalloc(&ptr_, bytes);
-    if (error != cudaSuccess) ptr_ = nullptr;
-    return error;
-  }
-  // Sur la voie stream, que les noyaux du banc suivent : une copie synchrone depuis la mémoire paginée peut
-  // rendre la main avant la fin de son transfert, qu'une voie non bloquante ne suit pas.
-  cudaError_t upload(const void* host, std::size_t bytes, cudaStream_t stream) {
-    const cudaError_t error = allocate(bytes);
-    return error != cudaSuccess ? error : cudaMemcpyAsync(ptr_, host, bytes, cudaMemcpyHostToDevice, stream);
-  }
-  template <class T>
-  T* as() const {
-    return static_cast<T*>(ptr_);
-  }
-  void release() {
-    if (ptr_ != nullptr) static_cast<void>(cudaFree(ptr_));
-    ptr_ = nullptr;
-  }
-
- private:
-  void* ptr_ = nullptr;
-};
 
 class Event {
  public:
@@ -102,13 +69,13 @@ class Bench {
 
  private:
   bool reserve(const Shot& shot, std::string& error);
-  cudaError_t poison(const Buffer& out, const Shot& shot);
+  cudaError_t poison(const DeviceBuffer& out, const Shot& shot);
   // La sortie du dernier lancement s'écarte-t-elle de la référence ? Rien sur une erreur CUDA.
   std::optional<bool> differs(const Shot& shot, std::string& error);
   static bool failed(const char* what, cudaError_t result, std::string& error);
 
   cudaStream_t stream_;
-  Buffer in_, out_, ref_, partial_, stats_;
+  DeviceBuffer in_, out_, ref_, partial_, stats_;
   std::int64_t in_bytes_ = 0, out_bytes_ = 0, partial_bytes_ = 0;
   Event start_, stop_;
 };
