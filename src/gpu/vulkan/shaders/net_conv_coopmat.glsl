@@ -339,14 +339,15 @@ void stage_halo(uint buf, uint n, uint row0, uint x0, uint chunk) {
   }
 }
 
-// HALO, une tuile de lignes par sous-groupe (TM = 1) et plusieurs paquets de canaux : la fenêtre suivante lue en
-// registres avant les produits du paquet courant et rangée après eux, comme A_PER, et les prises déroulées.
-// Rangée aussitôt lue (stage_halo), elle faisait attendre ses lectures avant les produits. RIFE 4.25 et
-// DistilDRBA en 1080p, RTX 4070 Ti, profil par dispatch : 128 → 128 en 34 × 60 (TM = 1), 24,6 → 18,5 µs ; 192
-// → 192 en 17 × 30, 20 → 13 µs. Avec TM = 2, la fenêtre en registres (jusqu'à 12 uvec4 par invocation) et les
-// prises déroulées coûtaient plus qu'elles ne cachaient : 192 → 192 en 34 × 60, 35 → 40 µs ; 32 → 32 en 272 ×
-// 480 (un seul paquet, rien à lire d'avance), 41,5 → 50,7 µs. Le chemin d'avant y reste.
-const bool AHEAD = HALO == 1u && TM == 1u && CSTEPS > 1u;
+// HALO, quatre sous-groupes au plus d'une tuile de lignes chacun (TM = 1) et plusieurs paquets de canaux : la
+// fenêtre suivante lue en registres avant les produits du paquet courant et rangée après eux, comme A_PER, et
+// les prises déroulées. Rangée aussitôt lue (stage_halo), elle faisait attendre ses lectures avant les produits.
+// RIFE 4.25 et DistilDRBA en 1080p, RTX 4070 Ti, profil par dispatch : 128 → 128 en 34 × 60, 24,6 → 18,4 µs ;
+// 192 → 192 en 17 × 30, 20 → 13 µs. Ailleurs, elles coûtaient plus qu'elles ne cachaient : avec TM = 2, 64 → 64
+// en 136 × 240, 45,1 → 46,1 µs, et 32 → 32 en 272 × 480 (un seul paquet), 41,5 → 50,7 µs ; à huit
+// sous-groupes (192 → 192 en 34 × 60, 60 Kio partagés, un groupe par SM), 35,3 → 41,0 µs. Le chemin d'avant y
+// reste.
+const bool AHEAD = HALO == 1u && TM == 1u && SUBGROUPS <= 4u && CSTEPS > 1u;
 const uint H_PER = AHEAD ? (HPIX * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x : 1u;
 // B de l'étape s dans le tampon buf : ses KC lignes de NP poids se suivent dans le tampon des
 // poids (ses KC / 16 rangées de tuiles avec TILED_B), copiées d'un bloc.
