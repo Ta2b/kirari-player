@@ -123,26 +123,14 @@ constexpr std::uint64_t kSplitMaxPixels = 256ULL * 256ULL;     // découpe de K 
 constexpr std::string_view kWinogradPacked = "winograd_f16p";  // F(2×2, 3×3) en fp16 empaqueté
 constexpr std::string_view kTiled = "tiled";  // tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED)
 constexpr std::string_view kDepthwise = "depthwise";  // un quad de canaux par invocation (KIRARI_CONV_DW)
-constexpr std::uint32_t kMaxGroups = 65535;
 
-std::unexpected<Refusal> refuse_node(RefusalCode code, const lower::Node& node, std::string_view detail) {
-  return std::unexpected(
-      Refusal{.code = code, .detail = std::format("{} {} : {}", lower::name(node.op), node.name, detail)});
-}
-
-std::uint32_t div_up(std::uint32_t a, std::uint32_t b) {
-  return (a + b - 1) / b;
-}
+using detail::div_up;
+using detail::kMaxGroups;
+using detail::refuse_node;
 
 // Quads par défaut : 16 canaux de sortie par invocation quand il y en a assez.
 std::uint32_t default_quads(std::uint32_t cout_g) {
   return cout_g >= 16 ? 4 : (cout_g >= 8 ? 2 : 1);
-}
-
-const lower::Tensor* constant_input(const lower::Graph& graph, const lower::Node& node, std::size_t k) {
-  if (!has_input(node, k)) return nullptr;
-  const lower::Tensor& t = graph.tensors[node.inputs[k]];
-  return t.kind == lower::TensorKind::Constant ? &t : nullptr;
 }
 
 std::uint32_t groups_of(const lower::Node& node) {

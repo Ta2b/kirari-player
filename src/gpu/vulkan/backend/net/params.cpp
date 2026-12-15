@@ -82,6 +82,12 @@ bool has_input(const lower::Node& node, std::size_t input) {
   return input < node.inputs.size() && node.inputs[input] != lower::kNoTensor;
 }
 
+const lower::Tensor* constant_input(const lower::Graph& graph, const lower::Node& node, std::size_t input) {
+  if (!has_input(node, input)) return nullptr;
+  const lower::Tensor& t = graph.tensors[node.inputs[input]];
+  return t.kind == lower::TensorKind::Constant ? &t : nullptr;
+}
+
 std::expected<Desc4, Refusal> desc_of(const lower::Graph& graph, lower::TensorId id) {
   const lower::Tensor& t = graph.tensors[id];
   if (!t.known)

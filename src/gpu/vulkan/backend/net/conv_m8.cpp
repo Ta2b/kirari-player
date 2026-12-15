@@ -15,13 +15,6 @@ namespace detail {
 namespace {
 
 constexpr std::uint32_t kSubgroup = 16;
-constexpr std::uint32_t kMaxGroups = 65535;
-
-const lower::Tensor* constant_input(const lower::Graph& graph, const lower::Node& node, std::size_t k) {
-  if (!has_input(node, k)) return nullptr;
-  const lower::Tensor& t = graph.tensors[node.inputs[k]];
-  return t.kind == lower::TensorKind::Constant ? &t : nullptr;
-}
 
 // Le réglage tient-il dans l'appareil ? Au plus 16 tuiles de sommes par sous-groupe (tm × tiles), les groupes
 // du dispatch dans la limite en x, les invocations du groupe, la mémoire partagée au plus petit paquet de
@@ -143,7 +136,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const Ke
       .kind = BindingKind::Blob,
       .index = add_blob(matrix_weights(graph_.tensors[n.inputs[lower::kConvW]], ckp(x->desc), tiles * 16))};
   const Binding b{.kind = BindingKind::Blob,
-                  .index = add_blob(channel_floats(detail::constant_input(graph_, n, lower::kConvB), yc.c))};
+                  .index = add_blob(channel_floats(constant_input(graph_, n, lower::kConvB), yc.c))};
   const std::uint64_t bm = static_cast<std::uint64_t>(subgroups) * tm * detail::kMatrixM8Pixels;
   emit(index, std::string(detail::kMatrixM8Shader), std::move(constants),
        {x->binding, w, b, *slope, *residual, y->binding}, {},
