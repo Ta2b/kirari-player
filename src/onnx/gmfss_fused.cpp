@@ -1,13 +1,11 @@
 #include "onnx/gmfss_fused.h"
 
 #include <algorithm>
-#include <charconv>
 #include <deque>
 #include <format>
 #include <map>
 #include <optional>
 #include <set>
-#include <system_error>
 #include <utility>
 
 #include "core/file_sync.h"
@@ -29,18 +27,6 @@ constexpr std::size_t kPieces = 2;
 constexpr std::string_view kHeadWeight = "gmfss.fusionnet.residual_model_head0.1.weight";
 constexpr std::size_t kHeadReach = 8;
 
-std::optional<std::string> read_size(std::string_view rest, GmfssFusedManifest& manifest) {
-  const std::size_t gap = rest.find(' ');
-  const std::string_view hs = rest.substr(0, gap);
-  const std::string_view ws = gap == std::string_view::npos ? std::string_view() : rest.substr(gap + 1);
-  const auto h = std::from_chars(hs.data(), hs.data() + hs.size(), manifest.height);
-  const auto w = std::from_chars(ws.data(), ws.data() + ws.size(), manifest.width);
-  if (h.ec != std::errc{} || w.ec != std::errc{} || h.ptr != hs.data() + hs.size() ||
-      w.ptr != ws.data() + ws.size())
-    return "taille illisible";
-  return std::nullopt;
-}
-
 // Une ligne « clé reste » du manifeste ; rien : lue.
 std::optional<std::string> read_field(std::string_view key, std::string_view rest,
                                       GmfssFusedManifest& manifest, bool& header, bool& size) {
@@ -48,7 +34,7 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
     if (rest != "1") return "version " + std::string(rest);
     header = true;
   } else if (key == "size") {
-    if (auto problem = read_size(rest, manifest)) return problem;
+    if (auto problem = read_size(rest, manifest.height, manifest.width)) return problem;
     size = true;
   } else if (const auto piece = read_piece_line(key, rest, manifest); !piece) {
     return piece.error();
@@ -84,15 +70,8 @@ std::expected<GmfssFusedManifest, Refusal> parse_gmfss_manifest(std::string_view
   GmfssFusedManifest manifest;
   bool header = false;
   bool size = false;
-  while (!text.empty()) {
-    const std::size_t end = text.find('\n');
-    const std::string_view line = text.substr(0, end);
-    text = end == std::string_view::npos ? std::string_view() : text.substr(end + 1);
-    if (line.empty()) continue;
-    const std::size_t space = line.find(' ');
-    const std::string_view rest =
-        space == std::string_view::npos ? std::string_view() : line.substr(space + 1);
-    if (auto problem = read_field(line.substr(0, space), rest, manifest, header, size))
+  while (const auto line = next_manifest_line(text)) {
+    if (auto problem = read_field(line->key, line->rest, manifest, header, size))
       return bad(std::move(*problem));
   }
   if (!header || !size) return bad("en-tête ou taille absents");

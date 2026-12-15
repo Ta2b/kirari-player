@@ -1,11 +1,9 @@
 #include "onnx/tfix_split.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <format>
 #include <optional>
-#include <system_error>
 #include <utility>
 
 #include "core/file_sync.h"
@@ -224,18 +222,6 @@ struct ManifestSeen {
   bool half = false;
 };
 
-std::optional<std::string> read_size(std::string_view rest, TfixFusedManifest& manifest) {
-  const std::size_t gap = rest.find(' ');
-  const std::string_view hs = rest.substr(0, gap);
-  const std::string_view ws = gap == std::string_view::npos ? std::string_view() : rest.substr(gap + 1);
-  const auto h = std::from_chars(hs.data(), hs.data() + hs.size(), manifest.height);
-  const auto w = std::from_chars(ws.data(), ws.data() + ws.size(), manifest.width);
-  if (h.ec != std::errc{} || w.ec != std::errc{} || h.ptr != hs.data() + hs.size() ||
-      w.ptr != ws.data() + ws.size())
-    return "taille illisible";
-  return std::nullopt;
-}
-
 // Une ligne « clé reste » du manifeste ; rien : lue.
 std::optional<std::string> read_field(std::string_view key, std::string_view rest,
                                       TfixFusedManifest& manifest, ManifestSeen& seen) {
@@ -247,7 +233,7 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
     manifest.role = rest == "encoder" ? TfixRole::Encoder : TfixRole::Window;
     seen.role = true;
   } else if (key == "size") {
-    if (auto problem = read_size(rest, manifest)) return problem;
+    if (auto problem = read_size(rest, manifest.height, manifest.width)) return problem;
     seen.size = true;
   } else if (key == "half") {
     if (rest != "0" && rest != "1") return "demi-taille illisible";
@@ -281,16 +267,8 @@ std::expected<TfixFusedManifest, Refusal> parse_tfix_manifest(std::string_view t
   };
   TfixFusedManifest manifest;
   ManifestSeen seen;
-  while (!text.empty()) {
-    const std::size_t end = text.find('\n');
-    const std::string_view line = text.substr(0, end);
-    text = end == std::string_view::npos ? std::string_view() : text.substr(end + 1);
-    if (line.empty()) continue;
-    const std::size_t space = line.find(' ');
-    const std::string_view rest =
-        space == std::string_view::npos ? std::string_view() : line.substr(space + 1);
-    if (auto problem = read_field(line.substr(0, space), rest, manifest, seen))
-      return bad(std::move(*problem));
+  while (const auto line = next_manifest_line(text)) {
+    if (auto problem = read_field(line->key, line->rest, manifest, seen)) return bad(std::move(*problem));
   }
   if (auto problem = manifest_problem(manifest, seen)) return bad(std::move(*problem));
   return manifest;

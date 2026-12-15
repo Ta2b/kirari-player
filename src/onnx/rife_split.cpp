@@ -1,14 +1,12 @@
 #include "onnx/rife_split.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <format>
 #include <map>
 #include <optional>
 #include <set>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -409,23 +407,10 @@ std::expected<RifeFusedManifest, Refusal> parse_manifest(std::string_view text) 
   bool header = false;
   bool has_output = false;
   bool has_size = false;
-  while (!text.empty()) {
-    const std::size_t end = text.find('\n');
-    std::string_view line = text.substr(0, end);
-    text = end == std::string_view::npos ? std::string_view() : text.substr(end + 1);
-    if (line.empty()) continue;
-    const std::size_t space = line.find(' ');
-    const std::string_view key = line.substr(0, space);
-    std::string_view rest = space == std::string_view::npos ? std::string_view() : line.substr(space + 1);
-    const auto number = [&rest] -> std::optional<int> {
-      int value = 0;
-      const char* first = rest.data();
-      const auto [stop, error] = std::from_chars(first, first + rest.size(), value);
-      if (error != std::errc{}) return std::nullopt;
-      rest.remove_prefix(static_cast<std::size_t>(stop - first));
-      while (!rest.empty() && rest.front() == ' ') rest.remove_prefix(1);
-      return value;
-    };
+  while (const auto line = next_manifest_line(text)) {
+    const std::string_view key = line->key;
+    std::string_view rest = line->rest;
+    const auto number = [&rest] { return next_number(rest); };
     if (key == "kirari-rife-fused") {
       if (rest != "1") return bad("version " + std::string(rest));
       header = true;
