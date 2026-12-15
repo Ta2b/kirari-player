@@ -1,6 +1,7 @@
 #version 450
-// RIFE fusionné, la première Conv du dernier bloc (3 × 3, pas 2, marge 1, biais, LeakyRelu) sur X calculé à
-// la volée, par matrices coopératives de 16 × 16 × 16 : le pendant de rife_fused_glue_conv.comp (en FMA)
+// RIFE fusionné, la première Conv du dernier bloc, ou de l'avant-dernier réduit de 2 (3 × 3, pas 2, marge 1,
+// biais, LeakyRelu) sur X calculé à la volée, par matrices coopératives de 16 × 16 × 16 : le pendant de
+// rife_fused_glue_conv.comp (en FMA)
 // pour les cartes à matrices, comme glue_layer du backend CUDA (nets/rife/glue.cu), dont la Conv passe par
 // les cœurs tenseurs. X, ses arrondis et le flot accumulé écrit pour la fin sont ceux de
 // rife_fused_glue_conv ; la Conv somme en float (la porte stricte de RIFE) des poids FP16, comme les Conv
@@ -10,6 +11,7 @@
 #extension GL_KHR_cooperative_matrix : require
 #extension GL_KHR_memory_scope_semantics : require
 #extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_shuffle : require
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
@@ -55,7 +57,7 @@ void main() {
   // X_k et la sortie de la Conv : grille d'entrée (pc.out_height × pc.out_width) et moitié de celle-ci.
   const int x0 = int(gl_WorkGroupID.x * kTW) * 2 - 1;
   const int y0 = int(gl_WorkGroupID.y * kTH) * 2 - 1;
-  for (uint q = t; q < kPoints; q += gl_WorkGroupSize.x) {
+  for (uint q = t; REDUCE == 1u && q < kPoints; q += gl_WorkGroupSize.x) {
     const uint r = q / kIC;
     const uint c = q % kIC;
     const int x = x0 + int(c);
@@ -64,7 +66,7 @@ void main() {
     if (x >= 0 && y >= 0 && x < int(pc.out_width) && y < int(pc.out_height)) {
       x_at(uint(x), uint(y), v);
       // Le pixel propre à cette tuile (ni la première rangée ni la première colonne, celles des voisines).
-      if (REDUCE == 1u && r > 0u && c > 0u)
+      if (r > 0u && c > 0u)
         flow_out.v[uint(y) * pc.out_width + uint(x)] =
             uvec2(packHalf2x16(vec2(v[24], v[25])), packHalf2x16(vec2(v[26], v[27])));
     } else {
@@ -74,6 +76,39 @@ void main() {
     [[unroll]] for (uint k = 0u; k < 14u; ++k) tile[at + k] = packHalf2x16(vec2(v[2u * k], v[2u * k + 1u]));
     tile[at + 14u] = 0u;
     tile[at + 15u] = 0u;
+  }
+  // Réduite (l'avant-dernier bloc, REDUCE = 2) : quatre invocations voisines par point de X, une par point
+  // pleine résolution que moyenne le Resize d'entrée ; la première les somme dans l'ordre de x_at, reçus par
+  // échange dans le sous-groupe (rife_fused_glue.comp passe par la mémoire partagée). Un fil qui enchaînait les
+  // quatre points attendait quatre fois ses lectures dispersées. Tours uniformes : chaque invocation échange.
+  for (uint q0 = 0u; REDUCE > 1u && q0 < 4u * kPoints; q0 += gl_WorkGroupSize.x) {
+    const uint q = q0 + t;
+    const uint point = min(q >> 2u, kPoints - 1u);
+    const uint r = point / kIC;
+    const uint c = point % kIC;
+    const int x = x0 + int(c);
+    const int y = y0 + int(r);
+    uint w[14];
+    [[unroll]] for (uint k = 0u; k < 14u; ++k) w[k] = 0u;
+    if (q < 4u * kPoints && x >= 0 && y >= 0 && x < int(pc.out_width) && y < int(pc.out_height)) {
+      const uvec2 p = x_tap(uint(x), uint(y), q & 3u);
+      float v[28];
+      x_point(p.x, p.y, v);
+      [[unroll]] for (uint k = 0u; k < 14u; ++k) w[k] = packHalf2x16(vec2(v[2u * k], v[2u * k + 1u]));
+    }
+    const uint lead = gl_SubgroupInvocationID & ~3u;
+    uint mean[14];
+    [[unroll]] for (uint k = 0u; k < 14u; ++k) {
+      vec2 sum = vec2(0.0);
+      [[unroll]] for (uint j = 0u; j < 4u; ++j) sum += unpackHalf2x16(subgroupShuffle(w[k], lead + j));
+      mean[k] = packHalf2x16(sum * 0.25);
+    }
+    if ((q & 3u) == 0u && q < 4u * kPoints) {
+      const uint at = slot(r, c) * WS;
+      [[unroll]] for (uint k = 0u; k < 14u; ++k) tile[at + k] = mean[k];
+      tile[at + 14u] = 0u;
+      tile[at + 15u] = 0u;
+    }
   }
   barrier();
 

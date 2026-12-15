@@ -55,6 +55,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
       // perdait avec matrices (RTX 4070 Ti : +0,13 ms), d'où la ConvTranspose gardée alors dans
       // le dernier morceau quand les sous-groupes ne vont pas.
       .fused_tail = !profile_.target.matrix_units || rife_fused_finish_matrix_subgroup(profile_.target) != 0};
+  // Avec la fin par matrices, la ConvTranspose finale des autres blocs se fait aussi par phases et matrices
+  // (rife_fused_project_matrix), en un dispatch au lieu des quatre Conv par phase de leur morceau.
+  key.matrix_blocks = profile_.target.matrix_units && rife_fused_finish_matrix_subgroup(profile_.target) != 0;
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx =
         folder / core::path_from_utf8(manifest->pieces[i]);  // noms en UTF-8 (A04-04)
@@ -75,7 +78,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
     request->strict = true;
     // Les blocs lisent X_k en Nhwc16, écrit ainsi par les colles (rife_fused_entry et _glue, XHWC).
     request->nhwc_input = i > 0;
-    request->head_dropped = i > 0 && rife_glue_conv_block(manifest->plan, static_cast<int>(i) - 1);
+    request->head_dropped =
+        i > 0 && rife_glue_conv_block(manifest->plan, static_cast<int>(i) - 1, key.matrix_blocks);
     if (i == count - 1 && key.fused_tail) {
       request->tail_dropped = true;  // la ConvTranspose finale, calculée par la fin
       // F lu par la fin par matrices en Nhwc16 : quatre lectures de 16 octets par point au lieu de 32 de 2
@@ -84,6 +88,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
           profile_.target.matrix_units && rife_fused_finish_matrix_subgroup(profile_.target) != 0;
     } else if (i == count - 1) {
       request->output_channels = kRifeLastYChannels;
+    } else if (i > 0 && key.matrix_blocks) {
+      request->tail_dropped = true;  // la ConvTranspose finale, faite par phases à part
+      request->nhwc_output = true;
     } else if (i > 0) {
       request->output_phase_group = kRifeYPhaseGroup;  // Y rangé comme le lit la colle
     }
@@ -126,26 +133,34 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
   };
   std::vector<net::ConvHead> heads;
   std::optional<net::ConvTail> tail;
+  std::vector<net::ConvTail> block_tails;
   for (int k = 0; k < key->plan.blocks; ++k) {
     const bool last = k == key->plan.blocks - 1;
-    if (!rife_glue_conv_block(key->plan, k) && !(last && key->fused_tail)) continue;
+    const bool reads_tail = last ? key->fused_tail : key->matrix_blocks;
+    const bool head = rife_glue_conv_block(key->plan, k, key->matrix_blocks);
+    if (!head && !reads_tail) continue;
     auto graph = block_graph(k);
     if (!graph) return std::unexpected(std::move(graph.error()));
-    if (rife_glue_conv_block(key->plan, k)) {
-      auto head = net::read_head(*graph);
-      if (!head) return std::unexpected(std::move(head.error()));
-      heads.push_back(std::move(*head));
-    }
-    if (last && key->fused_tail) {
-      auto read = net::read_tail(*graph, kRifeLastYChannels);
+    if (head) {
+      auto read = net::read_head(*graph);
       if (!read) return std::unexpected(std::move(read.error()));
-      tail = std::move(*read);
+      heads.push_back(std::move(*read));
+    }
+    if (reads_tail) {
+      auto read = net::read_tail(*graph, last ? kRifeLastYChannels : kernels::kFusedOutChannels);
+      if (!read) return std::unexpected(std::move(read.error()));
+      if (last)
+        tail = std::move(*read);
+      else
+        block_tails.push_back(std::move(*read));
     }
   }
   const std::uint32_t matrix_subgroup =
       profile_.target.matrix_units ? rife_fused_finish_matrix_subgroup(profile_.target) : 0;
+  if (key->matrix_blocks && matrix_subgroup == 0)
+    return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : queues des blocs sans la fin par matrices");
   auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), heads,
-                                        tail, matrix_subgroup);
+                                        tail, matrix_subgroup, block_tails);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format(

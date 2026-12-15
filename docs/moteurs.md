@@ -181,7 +181,7 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   (`rife_fused_glue_conv.comp`, sommes en float, sans matrices : toutes les cartes) : X (134 Mo en 1080p)
   n'est plus écrit ni relu, et la fin lit le flot accumulé rangé à part (0,33 → 0,06 ms). Le morceau du bloc
   est construit sans sa tête (`net/head_split.h`, `drop_head`), dont le moteur lit les poids dans l'ONNX.
-  L'avant-dernier bloc, fondu de même, y perdait (0,48 → 0,78 ms). RTX 4070 Ti, banc caché
+  L'avant-dernier bloc, fondu de même en FMA, y perdait (0,48 → 0,78 ms). RTX 4070 Ti, banc caché
   `[.rife_fused_banc]`, 1920 × 1088, instant seul, 3 paires ABBA : avec matrices 5,95 → 5,53 ms (≈ 6,05 avant
   le rangement) ; sans matrices 9,22 → 9,00 ms. Le rangement des sources coûte ~0,3 ms par paire (une image
   sur trois : 5,47 → 5,51 ms). CUDA natif en lecture 3,0 ms. Pas mesuré sur une carte AMD ou Intel.
@@ -223,6 +223,19 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   × t est exact). Sorties au bit près sous lavapipe. RTX 4070 Ti, un passage : fin mouvement 45,5 → 28,1 µs (CUDA
   23,5), image 93 → 83 µs ; fenêtre image à instant seul 0,974 → 0,958 ms, mouvement dans le bruit. Audit ISA
   Mesa, instructions par pixel : mouvement 509 → 268 (RDNA 3), 408 → 218 (RDNA 2), 497 → 268 (DG2).
+- **RIFE fusionné : blocs par matrices, queues par phases et tête de l'avant-dernier bloc dans sa colle** (15
+  décembre 2026, clé « fin-matrices ») : avec la fin par matrices, les morceaux des blocs 0 à N-2 s'arrêtent à F
+  (Nhwc16) et `rife_fused_project_matrix` fait leur ConvTranspose 4 × 4 de pas 2 en un dispatch (une phase
+  spatiale par groupe, un sous-groupe par phase du DepthToSpace, chaque tuile de B lue une fois pour quatre
+  lignes, Y écrit rangé comme le lit la colle), au lieu des quatre Conv par phase du morceau. La première Conv
+  de l'avant-dernier bloc, réduit de 2, passe dans sa colle (`rife_fused_glue_conv_matrix.comp`) : quatre
+  invocations voisines par point de X, une par point que moyenne le Resize d'entrée, sommés dans l'ordre de
+  x_at par échange dans le sous-groupe. Le 14 décembre, un fil y enchaînait les quatre points et la colle
+  passait de 291 à 498 µs (perdu). RTX 4070 Ti, RIFE 4.25 en 1080p, `[.rife_fused_banc]`, un passage par
+  version, instant seul : queues des blocs 0 à 3 256,2 → 135,4 µs (CUDA 136,9) ; colle et tête du bloc 3
+  341,5 → 280,9 µs (CUDA `glue_staged` 208,6) ; fenêtre sans encodeur 3,204 → 3,061 ms. Parité sur la carte :
+  4.25 contre l'interpréteur 57,78 → 57,89 dB et 69,65 → 69,71 ; 4.22 lite 66,89 → 66,99. RDNA 3 (drm-shim) :
+  projection 120 VGPR, colle réduite 192, sans débordement.
 - **RIFE fusionné : la fin par matrices lit chaque tuile de poids une fois pour quatre lignes** (15 décembre
   2026) : une tâche par phase et par tuile de 16 canaux de Y (huit sous-groupes) sur les quatre lignes de F de la
   tuile, au lieu d'une par ligne et par phase : quatre fois moins de lectures de B, mêmes sommes dans le même

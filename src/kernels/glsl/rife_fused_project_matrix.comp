@@ -1,0 +1,139 @@
+#version 450
+// RIFE fusionné, la ConvTranspose finale (4 × 4, pas 2, marge 1) d'un bloc que lit une colle, par phases et
+// matrices coopératives de 16 × 16 × 16 : le pendant des queues du backend CUDA (une Conv par phase dans un
+// seul noyau, nets/rife/net.cu), au lieu des quatre Conv par phase du morceau (net/head_split.h,
+// output_by_phase). Comme dans rife_fused_finish_matrix.comp, chaque phase spatiale (py, px) de Y n'a que
+// quatre prises utiles : le point (2m + py, 2n + px) de Y somme les points de F (m + py − ty, n + px − tx), ty
+// et tx dans {0, 1}, au poids (2ty + 1 − py, 2tx + 1 − px) ; une phase est un produit de matrices de K = 4 ×
+// CIN. F, la sortie du corps du bloc, est lue en Nhwc16 ; Y est écrit rangé par phase comme le lit la colle
+// (kRifeYHalves) : au point (m, n) de F et à la phase spatiale, 64 valeurs, celles de chaque phase p du
+// DepthToSpace en 16 (canaux 4c + p de Y, c de 0 à 12, puis trois zéros). Sommes en float depuis le biais,
+// plafonnées comme to_half (C49-01), arrondies en FP16 à l'écriture de Y.
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_control_flow_attributes : require
+
+// Sous-groupes de 32 invocations exigés par l'hôte (rife_fused_finish_matrix_subgroup) : quatre par groupe, un
+// par phase p du DepthToSpace (une tuile de 16 colonnes de B). Une phase spatiale par groupe (gl_WorkGroupID.z).
+layout(local_size_x = 128) in;
+
+// Canaux de F ; rangés au pas CINP (multiple de 16) par le morceau.
+layout(constant_id = 0) const uint CIN = 64;
+
+layout(std430, binding = 0) readonly buffer Feature { uvec4 v[]; } feature;  // F : CINP canaux par point
+layout(std430, binding = 1) writeonly buffer Y { uvec4 v[]; } y;  // 4 × 64 valeurs par point de F
+// B : [phase spatiale][prise ty·2 + tx][canal de F, CINP][colonne p·16 + c, 64] en float16
+// (rife_fused_phase_tail_matrix).
+layout(std430, binding = 2) readonly buffer Weights { float16_t w[]; } weights;
+// Les biais des 64 colonnes, répétés sur 16 lignes : le départ des sommes.
+layout(std430, binding = 3) readonly buffer Bias { float v[]; } bias;
+
+layout(push_constant) uniform Push {
+  uint f_height;
+  uint f_width;
+} pc;
+
+const uint CINP = (CIN + 15u) / 16u * 16u;
+const uint kCols = 16u;           // points de F par ligne de la tuile : les lignes de A
+const uint kRows = 4u;            // lignes de F de la tuile
+const uint kWid = kCols + 1u;     // fenêtre d'une phase : la marge d'un côté seulement
+const uint kWin = (kRows + 1u) * kWid;
+const uint kQuads = CINP / 8u;    // paquets de huit canaux d'un point de F
+const uint WS = CINP / 2u + 4u;   // pas d'un point de la fenêtre, en mots (multiple de 16 octets)
+const uint YS = 36u;              // pas d'un point de Y dans la tuile, en mots : 64 valeurs, 4 contre les banques
+const uint kWinWords = kWin * WS;
+const uint kTileWords = kRows * kCols * YS;
+
+// La fenêtre de F, paires FP16 par point ; une fois les produits faits, Y de la tuile, [ligne][point][64
+// valeurs] au pas YS.
+shared uint win[kWinWords > kTileWords ? kWinWords : kTileWords];
+
+void main() {
+  const uint t = gl_LocalInvocationID.x;
+  const uint row0 = gl_WorkGroupID.y * kRows;
+  const uint col0 = gl_WorkGroupID.x * kCols;
+  const uint phase = gl_WorkGroupID.z;
+  const uint py = phase >> 1u;
+  const uint px = phase & 1u;
+  // Le point (wr, wc) de la fenêtre est celui de F (row0 + wr + py − 1, col0 + wc + px − 1). Paquet k de huit
+  // canaux, point p : les invocations voisines lisent les paquets voisins d'un point, puis les points voisins
+  // d'une ligne, contigus en mémoire.
+  for (uint q = t; q < kWin * kQuads; q += gl_WorkGroupSize.x) {
+    const uint k = q % kQuads;
+    const uint p = q / kQuads;
+    const int m = int(row0 + py + p / kWid) - 1;
+    const int n = int(col0 + px + p % kWid) - 1;
+    uvec4 v = uvec4(0u);
+    if (m >= 0 && n >= 0 && m < int(pc.f_height) && n < int(pc.f_width))
+      v = feature.v[(uint(m) * pc.f_width + uint(n)) * kQuads + k];
+    // Les canaux de bourrage au-delà de CIN, que le réseau n'écrit pas forcément : à zéro (un NaN y passerait
+    // les poids nuls).
+    if (CIN % 16u != 0u && 8u * k + 8u > CIN) {
+      [[unroll]] for (uint i = 0u; i < 4u; ++i) {
+        const uint c = 8u * k + 2u * i;
+        v[i] = c >= CIN ? 0u : (c + 1u >= CIN ? v[i] & 0xFFFFu : v[i]);
+      }
+    }
+    const uint at = p * WS + 4u * k;
+    win[at] = v.x;
+    win[at + 1u] = v.y;
+    win[at + 2u] = v.z;
+    win[at + 3u] = v.w;
+  }
+  barrier();
+
+  // Un sous-groupe par tuile de 16 colonnes (phase p du DepthToSpace), pour les kRows lignes : chaque tuile de
+  // B, lue une fois, sert aux kRows lignes.
+  const uint n16 = 16u * gl_SubgroupID;
+  coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> acc[kRows];
+  [[unroll]] for (uint r = 0u; r < kRows; ++r)
+    coopMatLoad(acc[r], bias.v, n16, 64u, gl_CooperativeMatrixLayoutRowMajor);
+  // Les étapes (prise, paquet de 16 canaux), en boucle et non déroulées, comme dans
+  // drba_fused_project_matrix.comp (déroulées, ACO débordait) ; la tuile de B de l'étape suivante est lue
+  // avant les produits de l'étape courante.
+  const uint kSteps = 4u * (CINP / 16u);
+  const uint first = phase * 4u * CINP * 64u + n16;
+  coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
+  coopMatLoad(b, weights.w, first, 64u, gl_CooperativeMatrixLayoutRowMajor);
+  [[dont_unroll]] for (uint step = 0u; step < kSteps; ++step) {
+    const uint tap = step / (CINP / 16u);
+    const uint c16 = 16u * (step % (CINP / 16u));
+    // B : l'étape s commence à (phase · 4 · CINP + 16 s) lignes de 64.
+    coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> next;
+    coopMatLoad(next, weights.w, first + 16u * min(step + 1u, kSteps - 1u) * 64u, 64u,
+                gl_CooperativeMatrixLayoutRowMajor);
+    const uint ty = tap >> 1u;
+    const uint tx = tap & 1u;
+    [[unroll]] for (uint r = 0u; r < kRows; ++r) {
+      // Le point de F (row0 + r + py − ty, col0 + i + px − tx), i de 0 à 15 : (r + 1 − ty, i + 1 − tx) dans la
+      // fenêtre.
+      const uint p0 = (r + 1u - ty) * kWid + 1u - tx;
+      coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
+      coopMatLoad(a, win, p0 * WS + c16 / 2u, WS, gl_CooperativeMatrixLayoutRowMajor);
+      acc[r] = coopMatMulAdd(a, b, acc[r]);
+    }
+    b = next;
+  }
+  barrier();  // la fenêtre n'est plus lue : elle reçoit Y de la tuile
+  [[unroll]] for (uint r = 0u; r < kRows; ++r) {
+    for (int e = 0; e < acc[r].length(); ++e) acc[r][e] = clamp(acc[r][e], -65504.0, 65504.0);
+    coopMatStore(coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(acc[r]), win,
+                 r * kCols * YS + n16 / 2u, YS, gl_CooperativeMatrixLayoutRowMajor);
+  }
+  barrier();
+
+  // Les 64 valeurs d'un point en huit mots de 16 octets, à la phase spatiale du groupe : les invocations
+  // voisines écrivent les 128 octets d'un point, puis le point suivant.
+  for (uint q = t; q < kRows * kCols * 8u; q += gl_WorkGroupSize.x) {
+    const uint w = q % 8u;
+    const uint i = (q / 8u) % kCols;
+    const uint r = q / (8u * kCols);
+    const uint m = row0 + r;
+    const uint n = col0 + i;
+    if (m >= pc.f_height || n >= pc.f_width) continue;
+    const uint at = (r * kCols + i) * YS + 4u * w;
+    y.v[((m * pc.f_width + n) * 4u + phase) * 8u + w] = uvec4(win[at], win[at + 1u], win[at + 2u], win[at + 3u]);
+  }
+}
