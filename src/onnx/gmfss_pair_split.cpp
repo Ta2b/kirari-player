@@ -88,6 +88,10 @@ std::expected<GmfssPairManifest, Refusal> parse_gmfss_pair_manifest(std::string_
   return manifest;
 }
 
+std::expected<GmfssPairManifest, Refusal> load_gmfss_pair_manifest(const std::filesystem::path& path) {
+  return load_manifest(path, "GMFSS natif", parse_gmfss_pair_manifest);
+}
+
 bool is_gmfss_pair_manifest(const std::filesystem::path& path) {
   return path.extension() == kGmfssPairExtension;
 }

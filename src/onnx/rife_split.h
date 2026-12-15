@@ -82,6 +82,8 @@ std::string format_manifest(const RifeFusedManifest& manifest);
 // Refus : FieldMissing, FieldOutOfRange (champ absent, inconnu, ou découpage/taille que les noyaux ne
 // prennent pas).
 std::expected<RifeFusedManifest, Refusal> parse_manifest(std::string_view text);
+// Le manifeste du fichier path, lu puis analysé. Refus : FileUnreadable, ceux de parse_manifest.
+std::expected<RifeFusedManifest, Refusal> load_rife_manifest(const std::filesystem::path& path);
 
 // Le fichier d'un chemin : « .rifefused » ?
 bool is_rife_fused_manifest(const std::filesystem::path& path);

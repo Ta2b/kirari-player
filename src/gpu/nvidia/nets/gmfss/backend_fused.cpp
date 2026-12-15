@@ -3,12 +3,9 @@
 // de la fusion entière qu'il nomme dans nos noyaux. Un refus ici fait passer GMFSS sur Vulkan.
 #include <chrono>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <string_view>
 #include <utility>
 
-#include "core/utf8_path.h"
 #include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
@@ -23,18 +20,9 @@ namespace {
 
 constexpr char kGmfssCudaTag[] = "cuda-fixe-v1";
 
-std::expected<onnx::GmfssFusedManifest, Refusal> read_manifest(const std::filesystem::path& path) {
-  std::ifstream file(path, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  if (!file && !file.eof())
-    return refuse(RefusalCode::FileUnreadable,
-                  std::format("GMFSS natif : {} illisible", core::to_utf8(path)));
-  return onnx::parse_gmfss_manifest(text);
-}
-
 // Le GridNet lu dans la fusion entière que nomme le manifeste, vérifiée par son empreinte.
 std::expected<onnx::GmfssGrid, Refusal> native_grid(const std::filesystem::path& manifest_path) {
-  auto manifest = read_manifest(manifest_path);
+  auto manifest = onnx::load_gmfss_manifest(manifest_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto bytes = onnx::read_gmfss_piece(manifest_path.parent_path(), manifest->pieces[0], manifest->digests[0]);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
@@ -44,7 +32,7 @@ std::expected<onnx::GmfssGrid, Refusal> native_grid(const std::filesystem::path&
 
 std::expected<std::array<RifeNativePiece, 4>, Refusal> native_ifnet(
     const std::filesystem::path& manifest_path) {
-  auto manifest = read_manifest(manifest_path);
+  auto manifest = onnx::load_gmfss_manifest(manifest_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto bytes = onnx::read_gmfss_piece(manifest_path.parent_path(), manifest->pieces[1], manifest->digests[1]);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
@@ -68,7 +56,7 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> native_ifnet(
 
 std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct_fusion(
     const std::filesystem::path& path, const GmfssFusedKey& key, bool splats) {
-  auto manifest = read_manifest(path);
+  auto manifest = onnx::load_gmfss_manifest(path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   if (key.height != manifest->height || key.width != manifest->width)
     return refuse(RefusalCode::ShapeInvalid, "Fusion GMFSS CUDA : taille de l'artefact incohérente");
@@ -89,7 +77,7 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct_fusion(
 
 std::expected<Artifact, Refusal> CudaBackend::build_gmfss_fused(const ModelSpec& model,
                                                                 const ShapeSet& shapes, Progress& progress) {
-  auto manifest = read_manifest(model.onnx_path);
+  auto manifest = onnx::load_gmfss_manifest(model.onnx_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;

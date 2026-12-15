@@ -274,6 +274,10 @@ std::expected<TfixFusedManifest, Refusal> parse_tfix_manifest(std::string_view t
   return manifest;
 }
 
+std::expected<TfixFusedManifest, Refusal> load_tfix_manifest(const std::filesystem::path& path) {
+  return load_manifest(path, "TemporalFix fusionné", parse_tfix_manifest);
+}
+
 bool is_tfix_fused_manifest(const std::filesystem::path& path) {
   return path.extension() == kTfixFusedExtension;
 }

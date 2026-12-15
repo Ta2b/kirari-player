@@ -34,6 +34,8 @@ struct GmfssFusedManifest {
 std::string format_gmfss_manifest(const GmfssFusedManifest& manifest);
 // Refus : FieldOutOfRange (champ absent ou inconnu, taille hors des multiples de 32, morceaux en nombre).
 std::expected<GmfssFusedManifest, Refusal> parse_gmfss_manifest(std::string_view text);
+// Le manifeste du fichier path, lu puis analysé. Refus : FileUnreadable, ceux de parse_gmfss_manifest.
+std::expected<GmfssFusedManifest, Refusal> load_gmfss_manifest(const std::filesystem::path& path);
 
 bool is_gmfss_fused_manifest(const std::filesystem::path& path);
 

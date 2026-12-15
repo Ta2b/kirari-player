@@ -5,8 +5,6 @@
 #include "gpu/vulkan/backend/backend.h"
 
 #include <format>
-#include <fstream>
-#include <iterator>
 
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/build.h"
@@ -19,12 +17,7 @@ namespace kirari::gpu::vk {
 
 std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec& model,
                                                                  const ShapeSet& shapes, Progress& progress) {
-  std::ifstream file(model.onnx_path, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  if (!file && !file.eof())
-    return refuse(RefusalCode::FileUnreadable,
-                  std::format("TemporalFix fusionné : {} illisible", core::to_utf8(model.onnx_path)));
-  auto manifest = onnx::parse_tfix_manifest(text);
+  auto manifest = onnx::load_tfix_manifest(model.onnx_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;

@@ -12,8 +12,6 @@
 #include <cstring>
 #include <cuda.h>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <span>
 #include <string>
 #include <system_error>
@@ -374,15 +372,6 @@ std::expected<PairScores, Refusal> CudaBackend::pair_read(const PairRead& slot) 
 namespace kirari::gpu::cuda {
 namespace {
 
-std::expected<onnx::RifeFusedManifest, Refusal> read_manifest(const std::filesystem::path& path) {
-  std::ifstream file(path, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  if (!file && !file.eof())
-    return refuse(RefusalCode::FileUnreadable,
-                  std::format("RIFE fusionné : {} illisible", core::to_utf8(path)));
-  return onnx::parse_manifest(text);
-}
-
 RifeFusedKey rife_key(const onnx::RifeFusedManifest& manifest) {
   return {.height = manifest.height,
           .width = manifest.width,
@@ -433,7 +422,7 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
 
 std::expected<Artifact, Refusal> CudaBackend::build_rife_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                                Progress& progress) {
-  auto manifest = read_manifest(model.onnx_path);
+  auto manifest = onnx::load_rife_manifest(model.onnx_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;
@@ -449,7 +438,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_rife_fused(const ModelSpec& 
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_rife_cuda(const Artifact& artifact) {
-  auto manifest = read_manifest(artifact.path);
+  auto manifest = onnx::load_rife_manifest(artifact.path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto pieces = native_pieces(artifact.path, *manifest);
   if (!pieces) return std::unexpected(std::move(pieces.error()));

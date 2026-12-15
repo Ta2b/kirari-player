@@ -82,6 +82,10 @@ std::expected<GmfssFusedManifest, Refusal> parse_gmfss_manifest(std::string_view
   return manifest;
 }
 
+std::expected<GmfssFusedManifest, Refusal> load_gmfss_manifest(const std::filesystem::path& path) {
+  return load_manifest(path, "GMFSS natif", parse_gmfss_manifest);
+}
+
 bool is_gmfss_fused_manifest(const std::filesystem::path& path) {
   return path.extension() == kGmfssFusedExtension;
 }

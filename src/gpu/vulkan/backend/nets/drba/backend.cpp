@@ -5,8 +5,6 @@
 #include "gpu/vulkan/backend/backend.h"
 
 #include <format>
-#include <fstream>
-#include <iterator>
 
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/build.h"
@@ -21,12 +19,7 @@ namespace kirari::gpu::vk {
 
 std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec& model,
                                                                  const ShapeSet& shapes, Progress& progress) {
-  std::ifstream file(model.onnx_path, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  if (!file && !file.eof())
-    return refuse(RefusalCode::FileUnreadable,
-                  std::format("DistilDRBA fusionné : {} illisible", core::to_utf8(model.onnx_path)));
-  auto manifest = onnx::parse_drba_manifest(text);
+  auto manifest = onnx::load_drba_manifest(model.onnx_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;
@@ -109,9 +102,7 @@ namespace {
 // La tête et la queue du bloc 2, lues dans son ONNX, que nomme le manifeste.
 std::expected<std::pair<net::ConvHead, net::ConvTail>, Refusal> last_block_ends(
     const std::filesystem::path& manifest_path) {
-  std::ifstream file(manifest_path, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  auto manifest = onnx::parse_drba_manifest(text);
+  auto manifest = onnx::load_drba_manifest(manifest_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   if (manifest->pieces.size() != kernels::kDrbaFusedBlocks + 1)
     return refuse(RefusalCode::InputMismatch, "DistilDRBA fusionné : manifeste sans quatre morceaux");
