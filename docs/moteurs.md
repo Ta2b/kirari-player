@@ -223,6 +223,17 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   × t est exact). Sorties au bit près sous lavapipe. RTX 4070 Ti, un passage : fin mouvement 45,5 → 28,1 µs (CUDA
   23,5), image 93 → 83 µs ; fenêtre image à instant seul 0,974 → 0,958 ms, mouvement dans le bruit. Audit ISA
   Mesa, instructions par pixel : mouvement 509 → 268 (RDNA 3), 408 → 218 (RDNA 2), 497 → 268 (DG2).
+- **Tuiles à halo de pas 2 : les têtes de bloc de RIFE et de DistilDRBA** (15 décembre 2026) : les tuiles à
+  halo de `net_conv_coopmat.glsl` lisent le pas 2, chaque ligne de la fenêtre rangée colonnes paires puis
+  impaires comme la tuile d'entrée des noyaux CUDA (`conv.cuh`), et les neuf prises y lisent leurs tuiles A au
+  pas d'un pixel. Le choix déduit les prend (une tuile de M sur quatre sous-groupes, deux tuiles de canaux par
+  groupe, `strided_halo`) dès 48 canaux d'entrée et sous 2^14 pixels, devant la table Ada relevée sans elles.
+  RTX 4070 Ti, pilote 620.85.02, `linux-release`, un passage, profil par dispatch dans le réseau : RIFE 4.25 en
+  1080p, sept Conv de pas 2 158,1 → 131,4 µs (64 → 128 en 34 × 60, 31,7 → 12,3 ; CUDA 12,3), fenêtre sans
+  encodeur 3,059 → 3,035 ms ; DistilDRBA, cinq Conv 123,5 → 87,0 µs, instant seul 1,000 → 0,967 ms en image et
+  0,935 → 0,900 en mouvement ; TemporalFix 2,097 → 2,080 ms en demi-taille, inchangé en pleine taille. Sur
+  toutes les petites grilles, elles perdaient sous 48 canaux et dès 2^14 pixels (`docs/decisions.md`). RDNA 3
+  (drm-shim) : le réglage choisi sans débordement, 52 Kio de mémoire partagée à 32 canaux par paquet.
 - **RIFE fusionné : blocs par matrices, queues par phases et tête de l'avant-dernier bloc dans sa colle** (15
   décembre 2026, clé « fin-matrices ») : avec la fin par matrices, les morceaux des blocs 0 à N-2 s'arrêtent à F
   (Nhwc16) et `rife_fused_project_matrix` fait leur ConvTranspose 4 × 4 de pas 2 en un dispatch (une phase
