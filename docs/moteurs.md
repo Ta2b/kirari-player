@@ -217,6 +217,12 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   lavapipe. RTX 4070 Ti, un passage : RIFE 4.25 3,47 → 3,21 ms par passe (colle conv-matrice 468 → 329 µs, fin
   245 → 201 µs) ; DistilDRBA instant seul 0,933 → 0,925 ms en mouvement, 1,006 → 0,966 ms en image (fin 58 → 46
   µs) ; TemporalFix pleine taille 7,46 → 7,40 ms. ACO (RDNA 3) : fin de DistilDRBA 519 → 509 instructions.
+- **DistilDRBA fusionné : la fin fait deux lignes par invocation** (15 décembre 2026) : comme
+  `finish_motion_pairs` du CUDA, une ligne paire et la suivante lisent les quatre mêmes points de Z (t = 4 ou 8)
+  et partagent les interpolations horizontales ; t en constante de spécialisation, flot sans arrondi redondant (r
+  × t est exact). Sorties au bit près sous lavapipe. RTX 4070 Ti, un passage : fin mouvement 45,5 → 28,1 µs (CUDA
+  23,5), image 93 → 83 µs ; fenêtre image à instant seul 0,974 → 0,958 ms, mouvement dans le bruit. Audit ISA
+  Mesa, instructions par pixel : mouvement 509 → 268 (RDNA 3), 408 → 218 (RDNA 2), 497 → 268 (DG2).
 - **TemporalFix fusionné : la colle relève le bloc d'avant une fois par groupe** (15 décembre 2026) :
   `tfix_fused_glue` copie en mémoire partagée la région du niveau précédent que ses 16 × 16 points lisent (11
   × 11 points au plus, le niveau précédent ayant au plus 0,6 fois les points), puis interpole de là, au lieu de
