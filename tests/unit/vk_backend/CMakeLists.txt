@@ -32,6 +32,7 @@ kirari_add_unit_tests(vk_backend
     net_float_twins_test.cpp
     net_conv_tiled_test.cpp
     net_conv_depthwise_test.cpp
+    tfix_fused_banc_test.cpp
     queue_bench_test.cpp
     net_f16p_flush_test.cpp
     net_int8_test.cpp

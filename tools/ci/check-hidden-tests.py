@@ -26,6 +26,7 @@ MANUAL = {
     ("vk_backend", "coopmat_grilles_banc"): "banc de coopmat sur les petites grilles, des temps à lire",
     ("vk_backend", "drba_fused_banc"): "banc de DistilDRBA fusionné, des temps à lire",
     ("vk_backend", "files_banc"): "banc des files de calcul, le même réseau sur chaque file, des temps à lire",
+    ("vk_backend", "tfix_fused_banc"): "banc de TemporalFix fusionné, des temps et le profil à lire",
     ("vk_backend", "drba_tetes_banc"): "banc des têtes de bloc de DistilDRBA, des temps à lire",
     ("vk_backend", "rife_fused_banc"): "banc du RIFE fusionné, des temps à lire",
     ("vk_backend", "rife_fused_banc_tailles"): "banc du RIFE fusionné hors des tailles des tables, des temps à lire",
