@@ -1,6 +1,8 @@
 #version 450
 // Ingestion : luma et chroma (rééchantillonnée en 4:2:0, lue telle quelle en 4:4:4), puis la
 // matrice pixel par pixel, vers le tenseur RGB planaire des réseaux, jamais borné.
+// Deux entrées : l'image dans un tampon (disposition de yuv.glsl), ou, avec KIRARI_FROM_PLANES
+// (ingest_combine_planes), les plans d'une image décodée (planes.glsl).
 // Contrat : kernels/spec/color.h ; référence : kernels/ref/color.cpp (yuv_to_rgb).
 // Repris de animejanai-inference-rtx@118c272 src/kernels.cu:141-165 (k_pre_combine) et
 // 334-360 (k_pre444).
@@ -9,16 +11,27 @@
 #include "kirari_kernels_spec.glsl"
 #include "common.glsl"
 #include "yuv.glsl"
+#ifdef KIRARI_FROM_PLANES
+#include "planes.glsl"
+#endif
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
+#ifdef KIRARI_FROM_PLANES
+// Cb puis Cr, plans float w × h en codes du conteneur (ingest_chroma_h_planes, resample_v).
+layout(std430, binding = 0) readonly buffer Chroma { float v[]; } chroma;
+layout(std430, binding = 1) writeonly buffer Rgb { KIRARI_TENSOR v[]; } rgb;
+layout(binding = 2) uniform sampler2D luma_plane;
+layout(binding = 3) uniform sampler2D chroma_plane;  // lié, jamais lu en 4:2:0
+#else
 layout(std430, binding = 0) readonly buffer Frame { uint words[]; } frame;
 // 4:2:0 : Cb puis Cr, plans float w × h en codes du conteneur. 4:4:4 : lié mais jamais lu.
 layout(std430, binding = 1) readonly buffer Chroma { float v[]; } chroma;
 layout(std430, binding = 2) writeonly buffer Rgb { KIRARI_TENSOR v[]; } rgb;
+#endif
 
 layout(push_constant) uniform Push {
-  uint y_offset;
+  uint y_offset;  // dispositions des tampons, sans objet avec KIRARI_FROM_PLANES
   uint y_pitch;
   uint cb_offset;
   uint cb_pitch;
@@ -28,10 +41,12 @@ layout(push_constant) uniform Push {
   uint height;
 } pc;
 
+#ifndef KIRARI_FROM_PLANES
 uint code_at(uint offset, uint pitch, uint i, uint y) {
   uint byte = sample_byte(offset, pitch, i, y);
   return sample_in_word(frame.words[byte >> 2], byte);
 }
+#endif
 
 void main() {
   uint x = gl_GlobalInvocationID.x;
@@ -39,15 +54,24 @@ void main() {
   if (x >= pc.width || y >= pc.height) return;
   uint plane = pc.width * pc.height;
   uint i = y * pc.width + x;
+#ifdef KIRARI_FROM_PLANES
+  float luma = float(luma_code(luma_plane, x, y));
+#else
   float luma = float(code_at(pc.y_offset, pc.y_pitch, x, y));
+#endif
   float u;
   float v;
   if (KIRARI_SUBSAMPLED) {
     u = chroma.v[i];
     v = chroma.v[plane + i];
   } else {
+#ifdef KIRARI_FROM_PLANES
+    u = float(chroma_code_at(chroma_plane, chroma_sample_index(x, false), y));
+    v = float(chroma_code_at(chroma_plane, chroma_sample_index(x, true), y));
+#else
     u = float(code_at(pc.cb_offset, pc.cb_pitch, x, y));
     v = float(code_at(pc.cr_offset, pc.cr_pitch, x, y));
+#endif
   }
   vec3 p = yuv_to_rgb(luma, u, v);
   rgb.v[i] = KIRARI_TENSOR(p.r);
