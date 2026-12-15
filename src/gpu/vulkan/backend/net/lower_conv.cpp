@@ -42,8 +42,9 @@ std::uint32_t detail::matrix_halo_shared_bytes(std::uint32_t subgroups, std::uin
 }
 
 std::uint32_t detail::matrix_halo_pixels(std::uint32_t rows, std::uint32_t kh, std::uint32_t kw,
-                                         std::uint32_t dh, std::uint32_t dw) {
-  return (rows + ((kh - 1) * dh)) * (16 + ((kw - 1) * dw));
+                                         std::uint32_t dh, std::uint32_t dw, std::uint32_t sh,
+                                         std::uint32_t sw) {
+  return (((rows - 1) * sh) + ((kh - 1) * dh) + 1) * ((15 * sw) + ((kw - 1) * dw) + 1);
 }
 
 Desc4 detail::result_desc(const Desc4& y, const lower::Epilogue& e) {
@@ -781,8 +782,9 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   auto win = conv_window(graph_, n);
   if (!win) return std::unexpected(win.error());
   const std::uint32_t rows = subgroups * tm;
-  const std::uint32_t hpix = detail::matrix_halo_pixels(rows, win->kh, win->kw, win->dh, win->dw);
-  if (halo == 1 && (win->sh != 1 || win->sw != 1 || div_up(yc.w, 16) > target_.max_workgroup_count_x ||
+  const std::uint32_t hpix =
+      detail::matrix_halo_pixels(rows, win->kh, win->kw, win->dh, win->dw, win->sh, win->sw);
+  if (halo == 1 && (!detail::matrix_halo_stride(*win) || div_up(yc.w, 16) > target_.max_workgroup_count_x ||
                     div_up(yc.h, rows) > kMaxGroups ||
                     detail::matrix_halo_shared_bytes(subgroups, 16, hpix) > target_.max_shared_memory)) {
     return refuse_node(RefusalCode::InputMismatch, n, "tuiles à halo hors de leurs bornes");

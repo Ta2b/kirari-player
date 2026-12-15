@@ -25,10 +25,12 @@ namespace kirari::gpu::vk::net {
 // direct, en tête) ; jamais vide si candidates ne l'est pas. pixels : ceux de la sortie, lot compris (0 : non
 // connus, la règle des petites grilles) ; channels : les canaux d'entrée d'un groupe (0 : non connus, ou une
 // 1 × 1) ; outputs : les canaux de sortie de la Conv, avant un DepthToSpace fondu (0 : non connus) ;
-// pointwise_channels : ceux d'une 1 × 1, que seule la conv par tuiles compte.
+// pointwise_channels : ceux d'une 1 × 1, que seule la conv par tuiles compte ; stride : le plus grand pas de
+// la Conv (1 : pas 1, ou non connu).
 const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
                                    std::uint64_t pixels = 0, std::uint32_t channels = 0,
-                                   std::uint32_t outputs = 0, std::uint32_t pointwise_channels = 0);
+                                   std::uint32_t outputs = 0, std::uint32_t pointwise_channels = 0,
+                                   std::uint32_t stride = 1);
 
 // Matrices sur une petite grille (au plus detail::kMatrixSplitMaxPixels pixels de sortie), 128 canaux
 // d'entrée au moins et au plus 2^18 pixels × canaux : le coopmat à tuiles à halo, canaux découpés en deux sur
@@ -41,6 +43,14 @@ const KernelChoice* small_halo_split(const Target& target, std::span<const Kerne
 // Sous la porte stricte, il passe devant les tables (tune/autotune.cpp).
 const KernelChoice* halo_tile(const Target& target, std::span<const KernelChoice> candidates,
                               std::uint64_t pixels, std::uint32_t channels);
+
+// Matrices, Conv de pas 2 sur une petite grille (au plus detail::kMatrixSplitMaxPixels pixels de sortie) : le
+// coopmat à tuiles à halo d'une tuile de M sur quatre sous-groupes, canaux découpés sur la grille s'il le
+// peut, s'il est candidat ; nullptr sinon. Il passe devant la table de la famille (tune/autotune.cpp),
+// relevée avant que les tuiles à halo ne lisent le pas 2. Les règles des tuiles à halo de pas 1
+// (small_halo_split, halo_tile) ne s'y appliquent pas.
+const KernelChoice* strided_halo(const Target& target, std::span<const KernelChoice> candidates,
+                                 std::uint64_t pixels);
 
 // Une variante Winograd vertical cN_wino (« c64_wino », « c96_wino_f32 »…).
 bool cn_wino_choice(const KernelChoice& choice);

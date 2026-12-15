@@ -12,6 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../lower/onnx_builder.h"
+#include "gpu/vulkan/backend/net/conv_matrix.h"
 #include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "lower/graph.h"
@@ -463,6 +464,69 @@ TEST_CASE("Réseau : tuiles à halo de la variante coopmat, proposées et abaiss
   CHECK(vk::net::detail::matrix_halo_pixels(8, 3, 3, 1, 1) == 10U * 18U);
   CHECK(vk::net::detail::matrix_halo_shared_bytes(4, 16, 180) == (2U * 180 * 2 * 16) + (4U * 256 * 4) + 32U);
   CHECK(vk::net::detail::matrix_halo_shared_bytes(4, 32, 180) == (2U * 180 * 5 * 16) + (4U * 256 * 4) + 32U);
+  // Pas 2 : (2 × (lignes − 1) + 3) × 33 pixels, 33 colonnes pour 16 de sortie ; au pas 1, le compte d'avant.
+  CHECK(vk::net::detail::matrix_halo_pixels(4, 3, 3, 1, 1, 2, 2) == 9U * 33U);
+  CHECK(vk::net::detail::matrix_halo_pixels(8, 3, 3, 1, 1, 1, 1) == 10U * 18U);
+  CHECK(vk::net::detail::matrix_halo_stride({.kh = 3, .kw = 3, .sh = 2, .sw = 2}));
+  CHECK_FALSE(vk::net::detail::matrix_halo_stride({.kh = 3, .kw = 3, .sh = 3, .sw = 3}));
+}
+
+// Tuiles à halo de pas 2 (têtes des blocs de RIFE et de DistilDRBA) : proposées pour une 3 × 3 de pas 2 ;
+// abaissées, la grille compte les colonnes et les lignes de sortie. Pas 3 : aucune.
+TEST_CASE("Réseau : tuiles à halo de pas 2 de la variante coopmat, proposées et abaissées",
+          "[vk_backend][net][conv]") {
+  NetRig rig = make_net_rig();
+  vk::net::Target target = rig.target;
+  target.matrix_units = true;
+  target.matrix_first = true;
+  target.matrix_f16_acc = false;
+  target.max_shared_memory = std::max<std::uint32_t>(target.max_shared_memory, 32768);
+  if (target.subgroup_size == 0) target.subgroup_size = 32;
+  // Une 1 × 1 d'abord : la 3 × 3 lit du Nhwc16, comme les têtes de bloc.
+  const auto strided = [](std::int64_t stride) {
+    ModelBuilder m;
+    m.input("x", {1, 3, 27, 70}, kirari::lower::onnx::kFloat16);
+    add_weight(m, "w0", {32, 3, 1, 1}, true, 40);
+    add_weight(m, "w", {64, 32, 3, 3}, true, 41, 0.1F);
+    m.node("Conv", {"x", "w0"}, {"c0"});
+    m.node("Conv", {"c0", "w"}, {"y"},
+           {attr_ints("pads", {1, 1, 1, 1}), attr_ints("strides", {stride, stride})});
+    m.output("y", kirari::lower::onnx::kFloat16);
+    return build(m);
+  };
+  const auto second_conv = [](const kirari::lower::Graph& g) {
+    std::size_t seen = 0;
+    for (std::size_t k = 0; k < g.nodes.size(); ++k)
+      if (g.nodes[k].op == kirari::lower::OpKind::Conv && ++seen == 2) return k;
+    FAIL("pas de seconde Conv");
+    return std::size_t{0};
+  };
+  const auto is_halo = [](const vk::net::KernelChoice& c) {
+    return c.variant.starts_with("coopmat") && c.tuning.size() > 4 && c.tuning[4] == 1;
+  };
+  const kirari::lower::Graph three = strided(3);
+  const std::vector<vk::net::KernelChoice> three_options =
+      require_value(vk::net::candidates(three, second_conv(three), target));
+  CHECK(std::ranges::any_of(three_options,
+                            [](const vk::net::KernelChoice& c) { return c.variant == "coopmat"; }));
+  CHECK(std::ranges::none_of(three_options, is_halo));
+  const kirari::lower::Graph graph = strided(2);
+  const std::size_t conv = second_conv(graph);
+  const std::vector<vk::net::KernelChoice> options = require_value(vk::net::candidates(graph, conv, target));
+  const vk::net::KernelChoice halo{.variant = "coopmat", .tuning = {1, 4, 0, 0, 1, 2}};
+  REQUIRE(std::ranges::contains(options, halo));
+  std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
+  choices[conv] = halo;
+  const vk::net::Program program = require_value(vk::net::lower(graph, choices, target));
+  const auto d =
+      std::ranges::find(program.dispatches, static_cast<std::uint32_t>(conv), &vk::net::Dispatch::node);
+  REQUIRE(d != program.dispatches.end());
+  CHECK(d->constants[18] == 2U);  // SH
+  CHECK(d->constants[19] == 2U);  // SW
+  CHECK(d->constants[38] == 1U);  // HALO
+  CHECK(d->groups[0] == 3U);      // 35 colonnes de sortie
+  CHECK(d->groups[1] == 4U);      // 14 lignes de sortie, 4 par groupe
+  CHECK(d->groups[2] == 2U);      // 4 tuiles de canaux, 2 par groupe
 }
 
 // V1, canaux découpés sur la grille : une Conv de 64 canaux (4 tuiles) est proposée à 2 tuiles

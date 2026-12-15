@@ -163,6 +163,12 @@ std::uint32_t Autotuner::pointwise_channels(const lower::Graph& graph, std::size
   return pointwise ? channels : 0;
 }
 
+std::uint32_t Autotuner::conv_stride(const lower::Graph& graph, std::size_t node) {
+  const auto* conv = std::get_if<lower::ConvAttrs>(&graph.nodes[node].attrs);
+  if (conv == nullptr || conv->strides.empty()) return 1;
+  return static_cast<std::uint32_t>(std::max<std::int64_t>(1, std::ranges::max(conv->strides)));
+}
+
 KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t node,
                                        std::span<const KernelChoice> candidates) {
   ++defaulted_;
@@ -172,8 +178,9 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
   const std::uint64_t pixels =
       out.size() == 4 ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, out[0] * out[2] * out[3])) : 0;
   const std::uint32_t channels = input_channels(graph, node);
-  const KernelChoice& deduced = deduced_choice(profile_.target, candidates, pixels, channels,
-                                               conv_outputs(graph, node), pointwise_channels(graph, node));
+  const KernelChoice& deduced =
+      deduced_choice(profile_.target, candidates, pixels, channels, conv_outputs(graph, node),
+                     pointwise_channels(graph, node), conv_stride(graph, node));
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
   // Ce qu'un essai de l'abaissement prend à sa place d'abord (tune/deduced.h), puis le choix déduit. Sans
   // noyau direct, rien pour le vérifier : le premier, que la porte de bout en bout juge ensuite.

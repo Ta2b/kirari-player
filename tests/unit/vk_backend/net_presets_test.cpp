@@ -478,6 +478,22 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(units, tiles, 6 * 272 * 480, 32, 32) == halo16);
   CHECK(net::deduced_choice(rdna3, tiles, 540 * 960, 64, 64) == halo32);
   CHECK(net::deduced_choice(units, tiles, 272 * 480, 8, 8) != tile);
+  // Pas 2 (têtes des blocs de RIFE et de DistilDRBA) : sur une petite grille, les tuiles à halo d'une tuile
+  // de M sur quatre sous-groupes, canaux découpés quand ils le sont, sinon entières ; aucune règle de pas 1.
+  // Sur une grande grille, ni tuile à halo ni petite grille : rien de matriciel, comme avant.
+  const KernelChoice strided_split{.variant = "coopmat", .tuning = {1, 4, 0, 0, 1, 2}};
+  const KernelChoice strided_whole{.variant = "coopmat", .tuning = {1, 4, 0, 0, 1}};
+  const std::array strided{direct, small_split, halo16, tile, strided_whole, strided_split};
+  CHECK(net::deduced_choice(units, strided, 34 * 60, 64, 128, 0, 2) == strided_split);
+  CHECK(net::deduced_choice(units, strided, 136 * 240, 109, 48, 0, 2) == strided_split);
+  CHECK(net::deduced_choice(units, strided, 136 * 240, 109, 48) == tile);
+  const std::array strided_no_split{direct, small_split, strided_whole};
+  CHECK(net::deduced_choice(units, strided_no_split, 136 * 240, 28, 48, 0, 2) == strided_whole);
+  const std::array strided_no_halo{direct, small_split, halo16, tile};
+  CHECK(net::deduced_choice(units, strided_no_halo, 34 * 60, 64, 128, 0, 2) == small_split);
+  CHECK(net::deduced_choice(units, strided_no_halo, 136 * 240, 32, 64, 0, 2) == direct);
+  CHECK(net::deduced_choice(units, strided, 272 * 480, 16, 32, 0, 2) == direct);
+  CHECK(net::strided_halo(plain, strided, 34 * 60) == nullptr);
 }
 
 TEST_CASE("Autotuner : sans matrices ni table, une 1 × 1 prend la conv par tuiles",
@@ -541,6 +557,46 @@ TEST_CASE("Autotuner : noyaux non vérifiés, pas de sommes float16 sous la port
     CHECK(require_value(tuner.choose(graph, 0, options, "test")) == options[1]);
     CHECK(tuner.timings() == 0);
   }
+}
+
+TEST_CASE("Autotuner : les tuiles à halo de pas 2 passent devant la table, pas les règles de pas 1",
+          "[vk_backend][autotune]") {
+  NetRig rig = make_net_rig();
+  DeviceProfile profile = profile_device(*rig.context);
+  profile.target.matrix_units = true;
+  // 64 → 16, 3 × 3 de pas 2, de 128 × 128 à 64 × 64 (2^12 pixels). Noyaux non vérifiés : rien ne se compile
+  // ni ne se mesure ici.
+  kirari::lower::test::ModelBuilder m;
+  m.input("x", {1, 64, 128, 128});
+  m.weight("w", {16, 64, 3, 3}, std::vector<float>(static_cast<std::size_t>(16 * 64 * 9), 0.02F));
+  m.node("Conv", {"x", "w"}, {"y"},
+         {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1}),
+          kirari::lower::test::attr_ints("strides", {2, 2})})
+      .output("y");
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  const net::KernelChoice halo{.variant = "coopmat", .tuning = {1, 4, 0, 0, 1}};
+  const net::KernelChoice tile{.variant = "coopmat", .tuning = {2, 4, 0, 0, 1, 0, 1, 1}};
+  const net::KernelChoice shared{.variant = "coopmat", .tuning = {2, 2, 1}};
+  const std::vector<net::KernelChoice> options{{.variant = "direct", .tuning = {4, 64}}, shared, tile, halo};
+  const OneLayerTable own(profile.family, net::layer_signature(graph, 0), {shared},
+                          net::candidate_set(profile.target));
+  for (const bool strict : {false, true}) {
+    const net::TunerOptions tables{.strict = strict, .verify = false, .mode = net::TuneMode::Tables};
+    net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, tables,
+                         std::span(&own.table, 1));
+    CHECK(require_value(tuner.choose(graph, 0, options, "test")) == halo);
+    CHECK(tuner.from_table() == 0);
+  }
+  // Sans tuile à halo de pas 2 parmi les candidats, la table, même sous la porte stricte (halo_tile ne lit
+  // pas le pas 2).
+  const std::vector<net::KernelChoice> no_halo{options[0], shared, tile};
+  const net::TunerOptions strict{.strict = true, .verify = false, .mode = net::TuneMode::Tables};
+  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, strict,
+                       std::span(&own.table, 1));
+  CHECK(require_value(tuner.choose(graph, 0, no_halo, "test")) == shared);
+  CHECK(tuner.from_table() == 1);
 }
 
 TEST_CASE("Autotuner : sous la porte stricte, les tuiles à halo 2 × 4 passent devant la table",

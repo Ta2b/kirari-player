@@ -51,11 +51,11 @@ void add_base(const Target& target, const MatrixShape& shape, std::vector<Kernel
   }
 }
 
-// Tuiles 2D avec halo (cinquième réglage à 1) : Conv de pas 1 à plusieurs prises, B lue dans le tampon ; en
-// fin de liste, comme l'épilogue en registres, que l'autotuner seul retient.
+// Tuiles 2D avec halo (cinquième réglage à 1) : Conv de pas 1 ou 2 à plusieurs prises, B lue dans le
+// tampon ; en fin de liste, comme l'épilogue en registres, que l'autotuner seul retient.
 void add_halo(const Target& target, const MatrixShape& shape, std::vector<KernelChoice>& out) {
   const std::optional<Window>& win = shape.window;
-  if (!win || win->sh != 1 || win->sw != 1 || win->kh * win->kw == 1) return;
+  if (!win || !matrix_halo_stride(*win) || win->kh * win->kw == 1) return;
   const auto height = static_cast<std::uint32_t>(shape.result[2]);
   const auto wide = static_cast<std::uint32_t>(shape.result[3]);
   const std::size_t count = out.size();
@@ -63,7 +63,8 @@ void add_halo(const Target& target, const MatrixShape& shape, std::vector<Kernel
     if (out[i].tuning.size() > 2) continue;  // B partagée
     const std::uint32_t tm = out[i].tuning[0];
     const std::uint32_t subgroups = out[i].tuning[1];
-    const std::uint32_t hpix = matrix_halo_pixels(subgroups * tm, win->kh, win->kw, win->dh, win->dw);
+    const std::uint32_t hpix =
+        matrix_halo_pixels(subgroups * tm, win->kh, win->kw, win->dh, win->dw, win->sh, win->sw);
     if ((wide + 15) / 16 > target.max_workgroup_count_x ||
         (height + (subgroups * tm) - 1) / (subgroups * tm) > kMaxGroups ||
         matrix_halo_shared_bytes(subgroups, 16, hpix) > target.max_shared_memory) {
@@ -232,6 +233,10 @@ std::uint32_t matrix_step_channels(std::uint32_t cinp, std::uint32_t subgroups, 
     if (cinp % kc == 0 && matrix_shared_bytes(subgroups, tm, kc, np) <= max_shared) return kc;
   }
   return 16;
+}
+
+bool matrix_halo_stride(const Window& win) {
+  return (win.sh == 1 || win.sh == 2) && (win.sw == 1 || win.sw == 2);
 }
 
 std::uint32_t matrix_halo_step_channels(std::uint32_t cinp, std::uint32_t subgroups, std::uint32_t hpix,
