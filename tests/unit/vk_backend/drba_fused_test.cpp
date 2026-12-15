@@ -8,6 +8,7 @@
 #include "kernels/spec/drba_fused.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -61,7 +62,9 @@ void run(NetRig& rig, const std::function<Done(Recorder&)>& body) {
   require_ok(body(recorder));
   std::unique_ptr<Recording> recording = require_value(recorder.finish());
   require_ok(rig.context->submit(*recording));
-  require_ok(rig.context->wait_on_host(recording->last_run()));
+  // 60 s : sous lavapipe, avec la validation et les autres tests en parallèle, une colle de RIFE en 160 × 96
+  // a dépassé les 10 s par défaut (lancement 49485950608 ; 4 s seule, sans validation).
+  require_ok(rig.context->wait_on_host(recording->last_run(), std::chrono::seconds(60)));
 }
 
 // PSNR rapporté au plus grand |want|, et l'écart maximal.
