@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <utility>
 
 #include <SDL3/SDL_error.h>
@@ -34,10 +33,7 @@ std::int64_t suspend_aware_now_us() {
   return static_cast<std::int64_t>(ticks * base.numer / base.denom / 1000);
 #else
   timespec now{};
-  if (clock_gettime(CLOCK_BOOTTIME, &now) != 0)
-    return std::chrono::duration_cast<std::chrono::microseconds>(
-               std::chrono::steady_clock::now().time_since_epoch())
-        .count();
+  if (clock_gettime(CLOCK_BOOTTIME, &now) != 0) return host_now_us();
   return std::int64_t{now.tv_sec} * 1'000'000 + now.tv_nsec / 1000;
 #endif
 }

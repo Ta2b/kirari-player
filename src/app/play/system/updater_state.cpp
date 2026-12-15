@@ -16,6 +16,7 @@
 #include "core/text.h"
 #include "core/text_file.h"
 #include "core/update_manifest.h"
+#include "core/wall_clock.h"
 
 #ifndef TOML_EXCEPTIONS
 #define TOML_EXCEPTIONS 0
@@ -255,7 +256,7 @@ std::expected<std::string, Refusal> check_updates_now(const fs::path& file, cons
                                                       const UpdateFetch& get) {
   const UpdateState before = load_locked(file);
   UpdateState after = before;
-  auto message = run_update_check(after, stop, get, unix_now());
+  auto message = run_update_check(after, stop, get, core::unix_now_s());
   const auto kept = keep_check(file, before, after);
   if (!kept && message) return std::unexpected(kept.error());
   return message;

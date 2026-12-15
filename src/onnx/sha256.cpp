@@ -107,9 +107,4 @@ std::expected<std::string, Refusal> sha256_file_known(const std::filesystem::pat
   return digest;
 }
 
-bool is_sha256_hex(std::string_view text) {
-  return text.size() == 64 &&
-         std::ranges::all_of(text, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
-}
-
 }  // namespace kirari::onnx

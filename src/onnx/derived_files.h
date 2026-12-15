@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "core/file_sync.h"
+#include "core/text.h"
 #include "core/text_file.h"
 #include "core/types.h"
 #include "core/utf8_path.h"
@@ -60,7 +61,7 @@ inline std::optional<std::vector<std::string>> parse_digests(std::string_view re
   while (!rest.empty()) {
     const std::size_t end = std::min(rest.find(' '), rest.size());
     const std::string_view word = rest.substr(0, end);
-    if (!is_sha256_hex(word)) return std::nullopt;
+    if (!core::is_sha256_hex(word)) return std::nullopt;
     digests.emplace_back(word);
     rest.remove_prefix(std::min(end + 1, rest.size()));
   }

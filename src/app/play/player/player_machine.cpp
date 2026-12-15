@@ -13,6 +13,7 @@
 #include "app/play/session/resume.h"
 #include "app/play/settings/settings_options.h"
 #include "core/log.h"
+#include "core/wall_clock.h"
 
 namespace kirari::app::play {
 
@@ -44,7 +45,7 @@ Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
 }
 
 bool relaunch_allowed(bool lost_recently, std::int64_t launched_s) {
-  return !(lost_recently && relaunch_now_s() - launched_s < kRelaunchAgainS);
+  return !(lost_recently && core::unix_now_s() - launched_s < kRelaunchAgainS);
 }
 
 std::optional<std::int64_t> resume_from(const std::filesystem::path& store,

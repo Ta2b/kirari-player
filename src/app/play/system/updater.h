@@ -28,10 +28,6 @@ namespace kirari::app::play {
 // (KIRARI_RELEASE_REPO, KIRARI_UPDATE_PUBKEY) ; la clé est vide tant que la clé de signature n'existe pas.
 std::string_view release_repo();
 std::string_view installed_version();
-// Le fichier lu d'un coup (vide s'il manque), et l'heure Unix : partagés par updater.cpp et
-// updater_state.cpp.
-std::string read_all(const std::filesystem::path& file);
-std::int64_t unix_now();
 
 // Où chercher le manifeste : celui de la dernière release (« latest »), seul canal publié.
 std::string manifest_url(std::string_view repo);

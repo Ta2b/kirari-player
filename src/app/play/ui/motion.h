@@ -19,9 +19,6 @@ inline constexpr std::int64_t kAppearUs = 240'000;
 void set_reduced_motion(bool reduced);
 bool reduced_motion();
 
-// L'horloge des animations sans horloge de lecture (le menu, ouvert aussi sur l'accueil) : monotone, en µs.
-std::int64_t ui_now_us();
-
 // --- Courbes ---
 
 // Une courbe de Bézier cubique (0, 0), (x1, y1), (x2, y2), (1, 1), comme cubic-bezier() en CSS : la

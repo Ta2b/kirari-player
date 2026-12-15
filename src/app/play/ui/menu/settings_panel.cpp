@@ -102,7 +102,7 @@ bool SettingsPanel::busy() const {
 
 void SettingsPanel::close() {
   open_ = false;
-  appear_.follow(false, ui_now_us());
+  appear_.follow(false, host_now_us());
   if (sync_) sync_->job.cancel();
 }
 
@@ -534,7 +534,7 @@ void SettingsPanel::draw_sliding_page(const PlaySettings& running, const Setting
 SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const SettingsChoices& choices,
                                           float scale, std::vector<Input>& actions, PanelBackdrop backdrop) {
   Result result;
-  const std::int64_t now = ui_now_us();
+  const std::int64_t now = host_now_us();
   if (!open_ && !appear_.moving(now)) return result;
   // Fermé, le panneau s'efface encore quelques images : il ne répond plus et ne rend rien.
   const bool closing = !open_;

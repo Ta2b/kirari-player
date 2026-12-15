@@ -14,6 +14,7 @@
 #include "app/play/system/updater.h"
 #include "core/log.h"
 #include "core/thread.h"
+#include "core/wall_clock.h"
 
 namespace kirari::app::play {
 
@@ -42,9 +43,7 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
           }
           const UpdateMode mode = saved->update_mode;
           const UpdateFrequency frequency = saved->update_frequency;
-          const std::int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
-                                       std::chrono::system_clock::now().time_since_epoch())
-                                       .count();
+          const std::int64_t now = core::unix_now_s();
           check_updates_if_due(update_file, mode, frequency, first || !playing.load(), now, stop);
           if (mode == UpdateMode::Notify && !news.shown.load() &&
               !load_update_state(update_file).latest_version.empty())

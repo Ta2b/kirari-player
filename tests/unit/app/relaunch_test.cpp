@@ -15,6 +15,7 @@
 #include "app/play/player/player.h"
 #include "app/play/player/relaunch_args.h"
 #include "app/play/player/relaunch_target.h"
+#include "core/wall_clock.h"
 
 namespace kirari::app::play {
 namespace {
@@ -89,18 +90,18 @@ TEST_CASE(
   const PlayerPaths paths{.data = dir};
   REQUIRE(write_relaunch_target(
       relaunch_target_file(dir),
-      RelaunchTarget{.file = "/v/b.mkv", .start_us = 5, .written_s = relaunch_now_s()}));
+      RelaunchTarget{.file = "/v/b.mkv", .start_us = 5, .written_s = core::unix_now_s()}));
   PlayOptions plain;
   plain.file = "/v/mien.mkv";
-  CHECK_FALSE(take_relaunch(plain, paths, relaunch_now_s()));
+  CHECK_FALSE(take_relaunch(plain, paths, core::unix_now_s()));
   CHECK(plain.file == "/v/mien.mkv");
   CHECK_FALSE(std::filesystem::exists(relaunch_target_file(dir)));
   REQUIRE(write_relaunch_target(
       relaunch_target_file(dir),
-      RelaunchTarget{.file = "/v/b.mkv", .start_us = 5, .written_s = relaunch_now_s()}));
+      RelaunchTarget{.file = "/v/b.mkv", .start_us = 5, .written_s = core::unix_now_s()}));
   PlayOptions relaunched;
   relaunched.relaunched = RelaunchedFor::GpuLost;
-  const auto taken = take_relaunch(relaunched, paths, relaunch_now_s());
+  const auto taken = take_relaunch(relaunched, paths, core::unix_now_s());
   REQUIRE(taken);
   CHECK(relaunched.file == "/v/b.mkv");
 }
