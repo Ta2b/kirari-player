@@ -53,8 +53,9 @@ namespace kirari::gpu::vk::net {
 // pixel ; 38 : fin d'ArtCNN fondue (LumaChroma) ; 39 : somme xxHash64 ; 40 : choix déduits quand ceux de
 // la table ratent la porte ; 41 : dernier morceau du RIFE fusionné sans sa ConvTranspose finale (sans
 // matrices) ; 42 : tuiles à halo 2 × 4 des grilles de 2^14 à 2^18 pixels, devant les tables sous la porte
-// stricte ; 43 : sortie des autres blocs rangée par phases, comme la lit la colle
-inline constexpr std::uint32_t kArtifactVersion = 43;
+// stricte ; 43 : sortie des autres blocs rangée par phases, comme la lit la colle ; 44 : c96_wino à 16
+// colonnes par groupe
+inline constexpr std::uint32_t kArtifactVersion = 44;
 
 struct ShaderHash {
   std::string shader;

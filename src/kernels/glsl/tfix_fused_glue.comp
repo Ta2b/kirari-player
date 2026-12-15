@@ -8,9 +8,7 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// Un canal c du bloc d'avant au point de son niveau de grille (by, bx) dans Y : Y agrandi, sans le flot d'entrée
-// (glued). Lu canal par canal : garder les quatre voisins sur les 11 canaux faisait déborder la colle sur Intel
-// (Xe-LP et Arc : 32 et 30 spills, SIMD8, Mesa 26.3).
+// Un canal c du bloc d'avant au point de son niveau de grille (by, bx) dans Y : Y agrandi, sans le flot d'entrée.
 float previous_at(int k, int level, int c, Axis by, Axis bx) {
   const int yw = s.yw[level - 1];
   const uint b = s.y[level - 1] + uint(k * kTfixY + c) * uint(s.yh[level - 1] * yw);
@@ -18,30 +16,27 @@ float previous_at(int k, int level, int c, Axis by, Axis bx) {
                zone_at(b + uint(by.i1 * yw + bx.i0)), zone_at(b + uint(by.i1 * yw + bx.i1)), bx, by);
 }
 
-// Les quatre voisins d'un point dans le niveau d'avant, (ay.i0, ax.i0), (ay.i0, ax.i1), (ay.i1, ax.i0),
-// (ay.i1, ax.i1) : les axes du point et leurs grilles dans Y.
-struct Around {
-  Axis ax;
-  Axis ay;
-  Axis bx[2];
-  Axis by[2];
-};
+// La région du niveau d'avant que lit une tuile de 16 × 16 points : au plus 11 points de côté. Le niveau
+// d'avant compte au plus 0,6 fois les points du niveau (tailles paires d'au moins 16, kernels/spec/
+// tfix_fused.h : ceil(H / 8) / ceil(H / 4) au plus 3 / 5 à H = 18) : les premiers voisins des 16 points
+// s'étendent sur 10 points au plus (15 pas de 0,6), leurs seconds sur un de plus.
+const int kSide = 11;
+const int kRegion = kSide * kSide;
 
-// Le canal c du bloc d'avant agrandi ×2 au point, plus au niveau 2 le flot d'entrée sur les canaux 0 et 1 (le
-// bloc 0 n'en a pas), doublés et arrondis en FP16 (Resize puis Mul 2, comme le graphe).
-float glued(int k, int level, int c, Around a) {
-  const int sw = s.lw[level - 1];
-  const uint src_plane = uint(s.lh[level - 1] * sw);
-  float n[4];
-  [[unroll]] for (int j = 0; j < 4; ++j) {
-    n[j] = previous_at(k, level, c, a.by[j >> 1], a.bx[j & 1]);
-    if (level != 1 && c < 2) {
-      const int qy = (j >> 1) == 0 ? a.ay.i0 : a.ay.i1;
-      const int qx = (j & 1) == 0 ? a.ax.i0 : a.ax.i1;
-      n[j] += flow_in(level - 1, k, c, uint(qy * sw + qx), src_plane);
-    }
-  }
-  const float v = lerp2(n[0], n[1], n[2], n[3], a.ax, a.ay);
+// Le bloc d'avant agrandi à son niveau sur la région, canal par canal, son flot d'entrée ajouté aux canaux 0
+// et 1 au niveau 2 (le bloc 0 n'en a pas) : chaque point une fois par groupe, au lieu de quatre fois par point
+// du niveau, chacun lu par quatre points de Y.
+shared float previous[kTfixY * kRegion];
+
+// Le canal c du bloc d'avant agrandi ×2 au point d'axes (ax, ay), lu dans la région de coin (top, left) ;
+// doublé et arrondi en FP16 sur les canaux 0 et 1 (Resize puis Mul 2, comme le graphe).
+float glued(int c, Axis ax, Axis ay, int top, int left) {
+  const int b = c * kRegion;
+  const int r0 = b + (ay.i0 - top) * kSide;
+  const int r1 = b + (ay.i1 - top) * kSide;
+  const int c0 = ax.i0 - left;
+  const int c1 = ax.i1 - left;
+  const float v = lerp2(previous[r0 + c0], previous[r0 + c1], previous[r1 + c0], previous[r1 + c1], ax, ay);
   return c < 2 ? rounded(2.0 * v) : v;
 }
 
@@ -50,41 +45,38 @@ void main() {
   const int level = s.level;
   const int dh = s.lh[level];
   const int dw = s.lw[level];
+  const int sh = s.lh[level - 1];
+  const int sw = s.lw[level - 1];
+  const int top = resize_axis(int(gl_WorkGroupID.y) * 16, sh, dh).i0;
+  const int left = resize_axis(int(gl_WorkGroupID.x) * 16, sw, dw).i0;
+  for (int i = int(gl_LocalInvocationIndex); i < kTfixY * kRegion; i += 256) {
+    const int c = i / kRegion;
+    const int qy = top + (i % kRegion) / kSide;
+    const int qx = left + i % kSide;
+    if (qy >= sh || qx >= sw) continue;
+    float v = previous_at(k, level, c, resize_axis(qy, s.yh[level - 1], sh), resize_axis(qx, s.yw[level - 1], sw));
+    if (level != 1 && c < 2) v += flow_in(level - 1, k, c, uint(qy * sw + qx), uint(sh * sw));
+    previous[i] = v;
+  }
+  barrier();
   const int x = int(gl_GlobalInvocationID.x);
   const int y = int(gl_GlobalInvocationID.y);
   if (x >= dw || y >= dh) return;
-  const int sh = s.lh[level - 1];
-  const int sw = s.lw[level - 1];
-  Around a;
-  a.ax = resize_axis(x, sw, dw);
-  a.ay = resize_axis(y, sh, dh);
-  a.bx[0] = resize_axis(a.ax.i0, s.yw[level - 1], sw);
-  a.bx[1] = resize_axis(a.ax.i1, s.yw[level - 1], sw);
-  a.by[0] = resize_axis(a.ay.i0, s.yh[level - 1], sh);
-  a.by[1] = resize_axis(a.ay.i1, s.yh[level - 1], sh);
+  const Axis ax = resize_axis(x, sw, dw);
+  const Axis ay = resize_axis(y, sh, dh);
 
   // X_level au point (x_point) : le flot agrandi sur les canaux 24 et 25, le masque et les attributs sur 15 à
-  // 23 ; puis l'appui déplacé par le flot. Par pixel, les canaux en constantes, gardés par paires ; en plans,
-  // la boucle roulée, chaque canal écrit tout de suite (déroulée : 56 VGPR au lieu de 40 sur RDNA 2, ACO).
+  // 23 ; puis l'appui déplacé par le flot.
   const uint plane = uint(dh * dw);
   const uint at = uint(y * dw + x);
   Point o = x_point(level, k, at, plane);
   float fx = 0.0;
   float fy = 0.0;
-  if (o.hwc) {
-    [[unroll]] for (int c = 0; c < kTfixY; ++c) {
-      const float w = glued(k, level, c, a);
-      if (c == 0) fx = w;
-      if (c == 1) fy = w;
-      put(o, c < 2 ? 24 + c : 13 + c, w);
-    }
-  } else {
-    for (int c = 0; c < kTfixY; ++c) {
-      const float w = glued(k, level, c, a);
-      if (c == 0) fx = w;
-      if (c == 1) fy = w;
-      zone.v[o.first + uint(c < 2 ? 24 + c : 13 + c) * plane] = float16_t(w);
-    }
+  [[unroll]] for (int c = 0; c < kTfixY; ++c) {
+    const float w = glued(c, ax, ay, top, left);
+    if (c == 0) fx = w;
+    if (c == 1) fy = w;
+    put(o, c < 2 ? 24 + c : 13 + c, w);
   }
   const int frame = kSupportFrame[k];
   const ZeroTap tap = zero_tap(float(x) + fx, float(y) + fy, dh, dw);

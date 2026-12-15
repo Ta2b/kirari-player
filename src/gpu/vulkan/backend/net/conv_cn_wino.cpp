@@ -198,9 +198,14 @@ std::optional<std::uint32_t> cn_wino_channels(std::string_view variant) {
   return form ? std::optional<std::uint32_t>(form->channels) : std::nullopt;
 }
 
+std::uint32_t cn_wino_tile_width(std::uint32_t channels, bool float_sums) {
+  return channels == 96 && !float_sums ? 16 : kTileWidth;
+}
+
 std::uint32_t cn_wino_shared_bytes(std::uint32_t channels, std::uint32_t pairs, bool float_sums) {
-  const std::uint32_t halo = (2 * pairs + 2) * (kTileWidth + 2) * ((channels / 8) + 1);
-  const std::uint32_t sums = pairs * kTileWidth * channels / (float_sums ? 1 : 2);
+  const std::uint32_t width = cn_wino_tile_width(channels, float_sums);
+  const std::uint32_t halo = (2 * pairs + 2) * (width + 2) * ((channels / 8) + 1);
+  const std::uint32_t sums = pairs * width * channels / (float_sums ? 1 : 2);
   return std::max(halo, sums) * 16;
 }
 
@@ -379,6 +384,12 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
   for (const std::uint32_t c : detail::space_constants(attrs.epilogue)) constants.push_back(c);
   constants.insert(constants.end(), gate_constants.begin(), gate_constants.end());
   detail::add_b_columns(constants, target_);
+  // 41, TW, seulement à 16 colonnes : B_COLS (40) est alors posée, à 0 si l'essai ne l'a pas mise.
+  const std::uint32_t tile_width = detail::cn_wino_tile_width(*channels, float_sums);
+  if (tile_width != detail::kTileWidth) {
+    constants.resize(41, 0);
+    constants.push_back(tile_width);
+  }
   const Binding w{.kind = BindingKind::Blob,
                   .index = add_blob(detail::cn_wino_weights(*detail::constant_input(graph_, n, lower::kConvW),
                                                             target_.weights_columns))};
@@ -386,7 +397,7 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
                   .index = add_blob(channel_floats(detail::constant_input(graph_, n, lower::kConvB), yc.c))};
   emit(index, detail::cn_wino_shader(*channels, float_sums), std::move(constants),
        {x->binding, w, b, slope, residual, y->binding, gate_w, gate_b}, {},
-       {detail::div_up(yc.w, detail::kTileWidth), detail::div_up(yc.h, 2 * pairs), x->desc.n});
+       {detail::div_up(yc.w, tile_width), detail::div_up(yc.h, 2 * pairs), x->desc.n});
   // Un sous-groupe par paire de lignes et part de canaux : 32 invocations exigées.
   if (target_.subgroup_size != detail::kSubgroup) program_.dispatches.back().subgroup = detail::kSubgroup;
   if (g != nullptr) {

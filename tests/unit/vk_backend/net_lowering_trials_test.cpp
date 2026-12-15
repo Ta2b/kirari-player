@@ -244,7 +244,8 @@ TEST_CASE("Essais Vulkan : noms et modules des formes d'essai de cN_wino", "[vk_
     REQUIRE_FALSE(words.empty());
     for (const std::uint32_t pairs : {1U, 2U}) {
       INFO(channels << " canaux, " << pairs << " paires" << (float_sums ? ", sommes float" : ""));
-      const std::map<std::uint32_t, std::uint32_t> c{{30, pairs}, {31, pairs * 32}, {32, 1U}};
+      const std::map<std::uint32_t, std::uint32_t> c{
+          {30, pairs}, {31, pairs * 32}, {32, 1U}, {41, cn_wino_tile_width(channels, float_sums)}};
       CHECK(spirv_shared_bytes(words, c).value_or(0) == cn_wino_shared_bytes(channels, pairs, float_sums));
     }
   };

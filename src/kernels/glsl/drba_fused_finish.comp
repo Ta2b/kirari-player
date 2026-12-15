@@ -2,16 +2,19 @@
 // DistilDRBA fusionné, fin : sortie du bloc 2 agrandie ×t, flot, sigmoïde du masque ; puis les warps pleine
 // résolution et le mélange (l'image), ou, variante mouvement (MOTION = 1), le flot et le masque du warp final.
 // Les cinq canaux de Z que la tuile agrandit sont lus une fois par groupe en mémoire partagée, comme
-// finish_kernel du backend CUDA (gpu/nvidia/nets/drba/kernels.cu), au lieu de vingt lectures par pixel.
-// Voir drba_fused.glsl.
+// finish_kernel du backend CUDA (gpu/nvidia/nets/drba/kernels.cu), au lieu de vingt lectures par pixel. Comme
+// finish_motion_pairs, chaque invocation fait deux lignes : pour t = 4 ou 8, une ligne paire et la suivante
+// lisent les quatre mêmes points de Z, et les interpolations horizontales leur sont communes. Voir
+// drba_fused.glsl.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "rife_fused.glsl"
 
-layout(local_size_x = 16, local_size_y = 16) in;
+layout(local_size_x = 16, local_size_y = 8) in;
 
 layout(constant_id = 0) const uint MOTION = 0;
+layout(constant_id = 1) const uint S = 4;  // t, 4 ou 8 (kernels/spec/drba_fused.h)
 
 layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;  // 52 canaux à h/2t × w/2t
 layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;
@@ -25,7 +28,6 @@ layout(std430, binding = 4) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;  
 layout(push_constant) uniform Push {
   uint height;
   uint width;
-  uint upscale;  // t
 } pc;
 
 float source_tap(uint which, uint p, FusedTap t) {
@@ -39,63 +41,73 @@ float source_tap(uint which, uint p, FusedTap t) {
   return mix4(float(pair12.v[i00]), float(pair12.v[i01]), float(pair12.v[i10]), float(pair12.v[i11]), t.wx, t.wy);
 }
 
-// La tuile de Z d'un groupe de 16 × 16 pixels : 16 / t + 2 points par côté (t = 4 ou 8), cinq canaux.
-const uint kMaxSide = 16u / 4u + 2u;
-shared float tile[5u * kMaxSide * kMaxSide];
+// La tuile de Z d'un groupe de 16 × 16 pixels : 16 / t + 2 points par côté, cinq canaux.
+const uint kSide = 16u / S + 2u;
+const uint kCells = kSide * kSide;
+shared float tile[5u * kCells];
 
 void main() {
   uint x = gl_GlobalInvocationID.x;
-  uint yy = gl_GlobalInvocationID.y;
-  uint zh = pc.height / pc.upscale;
-  uint zw = pc.width / pc.upscale;
+  uint first = gl_WorkGroupID.y * 16u + 2u * gl_LocalInvocationID.y;
+  uint zh = pc.height / S;
+  uint zw = pc.width / S;
   // Les points de Z que lisent les pixels du groupe, bornés à Z comme drba_enlarge.
-  const uint side = 16u / pc.upscale + 2u;
-  const uint cells = side * side;
-  const int left = int(gl_WorkGroupID.x * (16u / pc.upscale)) - 1;
-  const int top = int(gl_WorkGroupID.y * (16u / pc.upscale)) - 1;
-  const uint t = gl_LocalInvocationIndex;
-  if (t < 5u * cells) {
-    const uint c = t / cells;
-    const uint i = t % cells;
-    const uint zy = uint(clamp(top + int(i / side), 0, int(zh) - 1));
-    const uint zx = uint(clamp(left + int(i % side), 0, int(zw) - 1));
+  const int left = int(gl_WorkGroupID.x * (16u / S)) - 1;
+  const int top = int(gl_WorkGroupID.y * (16u / S)) - 1;
+  for (uint t = gl_LocalInvocationIndex; t < 5u * kCells; t += 128u) {
+    const uint c = t / kCells;
+    const uint i = t % kCells;
+    const uint zy = uint(clamp(top + int(i / kSide), 0, int(zh) - 1));
+    const uint zx = uint(clamp(left + int(i % kSide), 0, int(zw) - 1));
     tile[t] = DRBA_READ_Z(c, zy, zx, zh, zw);
   }
   barrier();
-  if (x >= pc.width || yy >= pc.height) return;
+  if (x >= pc.width || first >= pc.height) return;
   uint plane = pc.height * pc.width;
-  uint o = yy * pc.width + x;
-  bool before = drba_before(float(pair01.v[6u * plane]));
-  DrbaEnlarge e = drba_enlarge(x, yy, pc.upscale, zh, zw);
+  // Les deux lignes ont les mêmes points et la même fraction horizontale ; seule wy change.
+  DrbaEnlarge e = drba_enlarge(x, first, S, zh, zw);
+  const float wy[2] = float[2](e.wy, drba_enlarge(x, first + 1u, S, zh, zw).wy);
   const uint x0 = uint(int(e.x0) - left);
   const uint x1 = uint(int(e.x1) - left);
-  const uint y0 = uint(int(e.y0) - top) * side;
-  const uint y1 = uint(int(e.y1) - top) * side;
-  float r[5];
+  const uint y0 = uint(int(e.y0) - top) * kSide;
+  const uint y1 = uint(int(e.y1) - top) * kSide;
+  float r[2][5];
   [[unroll]] for (uint k = 0u; k < 5u; ++k) {
-    const uint at = k * cells;
-    r[k] = rounded(
-        mix4(tile[at + y0 + x0], tile[at + y0 + x1], tile[at + y1 + x0], tile[at + y1 + x1], e.wx, e.wy));
+    const uint at = k * kCells;
+    // L'ordre de mix4 : les deux lignes de Z d'abord, puis la verticale.
+    precise float upper = tile[at + y0 + x0] * (1.0 - e.wx) + tile[at + y0 + x1] * e.wx;
+    precise float lower = tile[at + y1 + x0] * (1.0 - e.wx) + tile[at + y1 + x1] * e.wx;
+    [[unroll]] for (uint j = 0u; j < 2u; ++j) {
+      precise float v = upper * (1.0 - wy[j]) + lower * wy[j];
+      r[j][k] = rounded(v);
+    }
   }
-  float flow[4];
-  [[unroll]] for (uint k = 0u; k < 4u; ++k) flow[k] = rounded(r[k] * float(pc.upscale));
-  float sig = rounded(1.0 / (1.0 + exp(-r[4])));
-  if (MOTION == 1u) {
-    [[unroll]] for (uint k = 0u; k < 4u; ++k) image.v[k * plane + o] = KIRARI_TENSOR(flow[k]);
-    mask.v[o] = KIRARI_TENSOR(sig);
-    return;
-  }
-  float rest = rounded(1.0 - sig);
-  float warped[6];
-  [[unroll]] for (uint n = 0u; n < 2u; ++n) {
-    FusedTap t = pixel_tap(x, yy, flow[2u * n], flow[2u * n + 1u], pc.width, pc.height);
-    // n = 0 : l'image 1 (pair01[3..5]) ; n = 1 : l'image du côté choisi (pair01[0..2] ou pair12[3..5]).
-    uint which = n == 0u ? 0u : (before ? 0u : 1u);
-    uint first = n == 0u ? 3u : (before ? 0u : 3u);
-    [[unroll]] for (uint k = 0u; k < 3u; ++k) warped[3u * n + k] = rounded(source_tap(which, first + k, t));
-  }
-  [[unroll]] for (uint k = 0u; k < 3u; ++k) {
-    precise float v = rounded(warped[k] * sig) + rounded(warped[3u + k] * rest);
-    image.v[k * plane + o] = KIRARI_TENSOR(v);
+  [[unroll]] for (uint j = 0u; j < 2u; ++j) {
+    const uint yy = first + j;
+    if (yy >= pc.height) break;
+    const uint o = yy * pc.width + x;
+    // r[k] est un float16 et t une puissance de deux : r[k] × t est exact, sans arrondi à refaire.
+    float flow[4];
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) flow[k] = r[j][k] * float(S);
+    float sig = rounded(1.0 / (1.0 + exp(-r[j][4])));
+    if (MOTION == 1u) {
+      [[unroll]] for (uint k = 0u; k < 4u; ++k) image.v[k * plane + o] = KIRARI_TENSOR(flow[k]);
+      mask.v[o] = KIRARI_TENSOR(sig);
+      continue;
+    }
+    bool before = drba_before(float(pair01.v[6u * plane]));
+    float rest = rounded(1.0 - sig);
+    float warped[6];
+    [[unroll]] for (uint n = 0u; n < 2u; ++n) {
+      FusedTap t = pixel_tap(x, yy, flow[2u * n], flow[2u * n + 1u], pc.width, pc.height);
+      // n = 0 : l'image 1 (pair01[3..5]) ; n = 1 : l'image du côté choisi (pair01[0..2] ou pair12[3..5]).
+      uint which = n == 0u ? 0u : (before ? 0u : 1u);
+      uint from = n == 0u ? 3u : (before ? 0u : 3u);
+      [[unroll]] for (uint k = 0u; k < 3u; ++k) warped[3u * n + k] = rounded(source_tap(which, from + k, t));
+    }
+    [[unroll]] for (uint k = 0u; k < 3u; ++k) {
+      precise float v = rounded(warped[k] * sig) + rounded(warped[3u + k] * rest);
+      image.v[k * plane + o] = KIRARI_TENSOR(v);
+    }
   }
 }

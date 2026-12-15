@@ -48,9 +48,15 @@ struct WinoForm {
 std::optional<WinoForm> cn_wino_form(std::string_view variant);
 std::optional<std::uint32_t> cn_wino_channels(std::string_view variant);
 
+// Les colonnes de sortie d'un groupe (constante TW du noyau) : 16 pour la queue de DistilDRBA (96 canaux en
+// sommes float16), 32 sinon. Son corps en 1080p (120 × 68) ne donnait que 136 groupes à 32 colonnes ; à 16,
+// comme les blocs de 16 × 2 pixels de nets/drba/tail.cuh, 272 : RTX 4070 Ti, banc à instant seul, 26-28 →
+// 24-25 µs par couche, 214 → 197 µs pour les huit.
+std::uint32_t cn_wino_tile_width(std::uint32_t channels, bool float_sums = false);
+
 // Mémoire partagée que déclare le noyau de C canaux pour pairs paires de lignes : la fenêtre (2 × pairs + 2
-// lignes de 34 pixels de C / 8 + 1 uvec4) ou les quatre plans de sommes (pairs × 32 pixels × C demis chacun,
-// ou floats en sommes float), le plus grand.
+// lignes de TW + 2 pixels de C / 8 + 1 uvec4) ou les quatre plans de sommes (pairs × TW pixels × C demis
+// chacun, ou floats en sommes float), le plus grand.
 std::uint32_t cn_wino_shared_bytes(std::uint32_t channels, std::uint32_t pairs, bool float_sums = false);
 
 // La largeur C si la variante convient au nœud, rien sinon. Tuiles 16 × 16 × 16 (à sommes float16 pour la

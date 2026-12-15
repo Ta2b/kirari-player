@@ -206,6 +206,31 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   en lecture, un passage, 1,56 → 1,54 ms (médiane) à une horloge plus basse (2070 → 1980 MHz). Contre
   l'interpréteur float, 62,22 → 62,20 dB à tau 0,5. Sans matrices, inchangé (3,26 ms en porte stricte, 3,24 la
   queue permise : rien à gagner).
+- **DistilDRBA : Winograd de la queue à 16 colonnes par groupe** (15 décembre 2026) : `c96_wino_f16`, les huit
+  Conv du corps du bloc 2, prend des groupes de 16 × 2 × PAIRS pixels au lieu de 32 (`cn_wino_tile_width`),
+  comme les blocs de 16 × 2 de nets/drba/tail.cuh : en 1080p (120 × 68), 272 groupes au lieu de 136 pour 60
+  SM. RTX 4070 Ti, banc à instant seul, un passage : 26-28 → 24-25 µs par couche (214 → 197 µs les huit),
+  fenêtre 0,933 → 0,928 ms. PSNR identiques au dix-millième. Le CUDA reste à ~14 µs par couche.
+- **Arrondi float16 des noyaux fusionnés sans ldexp ni division** (15 décembre 2026) : `half_rounded`
+  (`src/kernels/glsl/half.glsl`) multiplie par 2^(10 - e) puis par son inverse, écrits par leurs bits. Mêmes
+  valeurs que numpy float16 sur 24,6 millions d'entrées, sorties RIFE, DistilDRBA et TemporalFix au bit près sous
+  lavapipe. RTX 4070 Ti, un passage : RIFE 4.25 3,47 → 3,21 ms par passe (colle conv-matrice 468 → 329 µs, fin
+  245 → 201 µs) ; DistilDRBA instant seul 0,933 → 0,925 ms en mouvement, 1,006 → 0,966 ms en image (fin 58 → 46
+  µs) ; TemporalFix pleine taille 7,46 → 7,40 ms. ACO (RDNA 3) : fin de DistilDRBA 519 → 509 instructions.
+- **DistilDRBA fusionné : la fin fait deux lignes par invocation** (15 décembre 2026) : comme
+  `finish_motion_pairs` du CUDA, une ligne paire et la suivante lisent les quatre mêmes points de Z (t = 4 ou 8)
+  et partagent les interpolations horizontales ; t en constante de spécialisation, flot sans arrondi redondant (r
+  × t est exact). Sorties au bit près sous lavapipe. RTX 4070 Ti, un passage : fin mouvement 45,5 → 28,1 µs (CUDA
+  23,5), image 93 → 83 µs ; fenêtre image à instant seul 0,974 → 0,958 ms, mouvement dans le bruit. Audit ISA
+  Mesa, instructions par pixel : mouvement 509 → 268 (RDNA 3), 408 → 218 (RDNA 2), 497 → 268 (DG2).
+- **TemporalFix fusionné : la colle relève le bloc d'avant une fois par groupe** (15 décembre 2026) :
+  `tfix_fused_glue` copie en mémoire partagée la région du niveau précédent que ses 16 × 16 points lisent (11
+  × 11 points au plus, le niveau précédent ayant au plus 0,6 fois les points), puis interpole de là, au lieu de
+  quatre lectures globales par point et par canal. Sortie au bit près sous lavapipe, en plans comme par pixel.
+  RTX 4070 Ti, un passage : colle du niveau 2 841 → 690 µs, du niveau 1 149 → 129 µs ; fenêtre pleine taille
+  7,40 → 7,30 ms, demi-taille 2,12 → 2,10 ms. Audit ISA Mesa : 48 VGPR sur RDNA 3, 32 sur RDNA 2, sans
+  débordement ; Intel, registres vivants 111 → 66 (Tiger Lake) et 98 → 67 (DG2), cycles 63 598 → 53 142 et
+  60 836 → 50 970.
 - **TemporalFix fusionné : entrées des Conv écrites point par point** (15 décembre 2026) : avec matrices, X_0 à
   X_2 et l'entrée de la tête sont rangés par pixel au pas de 16 ou 32 canaux ; `tfix_fused_first`, `_glue` et
   `_conf` les écrivaient canal par canal, 2 octets au pas du point. Ils gardent les canaux d'un point par paires
