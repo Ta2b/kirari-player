@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "gpu/vulkan/compute/buffer.h"
@@ -453,6 +454,56 @@ TEST_CASE("RIFE fusionné : les noyaux de colle Vulkan suivent la référence CP
   }
 }
 
+TEST_CASE("RIFE fusionné : la queue d'un bloc faite par phases suit la ConvTranspose en double",
+          "[vk_backend][rife_fused]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
+  if (!rig.target.matrix_units || subgroup == 0) SKIP("appareil sans matrices coopératives");
+  // F de 9 × 37 : la dernière tuile de 16 colonnes et celle de quatre lignes débordent. 40 canaux sont rangés
+  // au pas de 48, des NaN dans le bourrage, que la projection doit ignorer.
+  const int ci = GENERATE(64, 40);
+  constexpr int h = 9;
+  constexpr int w = 37;
+  constexpr int co = kernels::kFusedOutChannels;
+  const int pitch = kernels::rife_fused_nhwc16_pitch(ci);
+  std::mt19937 rng(static_cast<std::uint32_t>(20261215 + ci));
+  std::uniform_real_distribution<double> value(-1.0, 1.0);
+  std::uniform_real_distribution<double> small(-0.1, 0.1);
+  const auto half = [](double v) {
+    return static_cast<double>(
+        kernels::ref::half_to_float(kernels::ref::float_to_half(static_cast<float>(v))));
+  };
+  net::ConvTail tail{.in_channels = ci, .out_channels = co};
+  for (int i = 0; i < ci * co * 16; ++i) tail.weights.push_back(static_cast<float>(half(small(rng))));
+  for (int i = 0; i < co; ++i) tail.bias.push_back(static_cast<float>(half(small(rng))));
+  const RifeMatrixWeights matrix = require_value(rife_fused_phase_tail_matrix(tail));
+  const Buffer weights = require_value(Buffer::create(
+      *rig.context, *rig.memory, matrix.weights.size() * sizeof(std::uint16_t), MemoryUse::Device));
+  require_ok(upload(*rig.context, *rig.memory, weights, 0, std::as_bytes(std::span(matrix.weights))));
+  const Buffer bias = require_value(
+      Buffer::create(*rig.context, *rig.memory, matrix.bias.size() * sizeof(float), MemoryUse::Device));
+  require_ok(upload(*rig.context, *rig.memory, bias, 0, std::as_bytes(std::span(matrix.bias))));
+  std::vector<double> f(static_cast<std::size_t>(h * w * ci));
+  for (double& v : f) v = half(value(rng));
+  std::vector<double> padded(static_cast<std::size_t>(h * w * pitch), std::nan(""));
+  for (int p = 0; p < h * w; ++p)
+    std::copy_n(f.begin() + static_cast<std::ptrdiff_t>(p * ci), ci,
+                padded.begin() + static_cast<std::ptrdiff_t>(p * pitch));
+  const Buffer feature = upload_half(rig, padded);
+  const auto count = static_cast<std::size_t>(4 * h * w * kRifeYHalves);
+  const Buffer y = upload_half(rig, std::vector<double>(count, 7.0));
+  run(rig, [&](Recorder& r) {
+    return record_rife_fused_project_matrix(*rig.pipelines, r, h, w, ci, feature.view(), y.view(),
+                                            weights.view(), bias.view(), subgroup);
+  });
+  double worst = 0.0;
+  const double score =
+      psnr_of(download_half(rig, y, count), by_phase(conv_transpose_of(tail, f, h, w), 2 * h, 2 * w), worst);
+  INFO(ci << " canaux : PSNR " << score << " dB, écart maximal " << worst);
+  CHECK(score >= 55.0);
+}
+
 TEST_CASE("RIFE fusionné : la clé d'artefact Vulkan se relit", "[vk_backend][rife_fused]") {
   const RifeFusedKey key{
       .height = 1088,
@@ -471,6 +522,10 @@ TEST_CASE("RIFE fusionné : la clé d'artefact Vulkan se relit", "[vk_backend][r
   fused.fused_tail = true;
   CHECK(rife_fused_artifact_key(fused).find(":fin-fondue:") != std::string::npos);
   CHECK(rife_fused_artifact_key_parse(rife_fused_artifact_key(fused)) == fused);
+  RifeFusedKey phases = fused;
+  phases.block_tails = true;
+  CHECK(rife_fused_artifact_key(phases).find(":fin-fondue-queues:") != std::string::npos);
+  CHECK(rife_fused_artifact_key_parse(rife_fused_artifact_key(phases)) == phases);
   CHECK_FALSE(rife_fused_artifact_key_parse("0123456789abcdef"));
   CHECK_FALSE(rife_fused_artifact_key_parse("rife-fused-vk:1088x1920:image:8,4,2,1:fin:/a|/b"));
   CHECK_FALSE(rife_fused_artifact_key_parse("rife-fused-vk:1000x1920:image:8,4,2,1:fin:/a|/b|/c|/d|/e"));

@@ -18,6 +18,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/types.h"
+#include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/net/program.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
@@ -102,5 +103,10 @@ inline std::uint64_t fingerprint(std::span<const float> values) {
 
 kirari::lower::Value test_values(kirari::lower::DataType type, const kirari::lower::Dims& dims,
                                  std::size_t seed, float lo = -1.0F, float hi = 1.0F);
+
+// La ConvTranspose 4 × 4 de pas 2, marge 1, d'une queue (net/head_split.h, read_tail), en double sur F en
+// Nhwc (h × w points, tail.in_channels canaux) : Y en plans de 2 h × 2 w. La vérité des projections par
+// phases.
+std::vector<double> conv_transpose_of(const net::ConvTail& tail, const std::vector<double>& f, int h, int w);
 
 }  // namespace kirari::gpu::vk::test

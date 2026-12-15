@@ -49,6 +49,9 @@ struct RifeFusedKey {
   std::vector<std::string> artifacts;
   bool fused_tail =
       false;  // le dernier morceau s'arrête à F, la fin calcule sa ConvTranspose (sans matrices)
+  // Les morceaux des blocs 0 à N-2 s'arrêtent aussi à F (Nhwc16) : leur ConvTranspose finale par matrices
+  // (rife_fused_project_matrix) ; « fin-fondue-queues » dans la clé.
+  bool block_tails = false;
   friend bool operator==(const RifeFusedKey&, const RifeFusedKey&) = default;
 };
 std::string rife_fused_artifact_key(const RifeFusedKey& key);
@@ -120,6 +123,18 @@ std::expected<Buffer, Refusal> upload_matrix(VkContext& context, MemoryAllocator
 // prise, [phase][prise][canal de F, complété au multiple de 16][32 canaux de Y, les kRifeLastYChannels
 // premiers non nuls], et les biais des 32 canaux. Refus : ShapeInvalid.
 std::expected<RifeMatrixWeights, Refusal> rife_fused_tail_matrix(const net::ConvTail& tail);
+// Les poids de la queue d'un bloc que lit une colle, rangés pour rife_fused_project_matrix.comp : B de chaque
+// phase spatiale et de chaque prise, [phase][prise][canal de F, complété au multiple de 16][64 colonnes : p ·
+// 16
+// + c porte le canal 4c + p de Y, nulle pour c ≥ 13], et les biais des 64 colonnes. Refus : ShapeInvalid.
+std::expected<RifeMatrixWeights, Refusal> rife_fused_phase_tail_matrix(const net::ConvTail& tail);
+// La ConvTranspose finale d'un bloc par phases et matrices (rife_fused_project_matrix.comp), sous-groupes de
+// subgroup_size (rife_fused_finish_matrix_subgroup) : feature, F de f_height × f_width points en Nhwc16
+// (channels canaux) ; y, Y rangé par phase (kRifeYHalves) ; weights et bias, rife_fused_phase_tail_matrix.
+Done record_rife_fused_project_matrix(PipelineCache& pipelines, Recorder& recorder, int f_height, int f_width,
+                                      int channels, const BufferView& feature, const BufferView& y,
+                                      const BufferView& weights, const BufferView& bias,
+                                      std::uint32_t subgroup_size);
 // Les poids d'une tête rangés pour rife_fused_glue_conv_matrix.comp : B de chaque prise, [prise ky·3 + kx]
 // [canal de X, 28 complétés à 32 de poids nuls][sortie], puis les biais des sorties et la pente négative
 // (un vec4). Refus : ShapeInvalid.
@@ -167,12 +182,14 @@ class RifeFusedEngine final : public Engine {
   // l'ordre, lue dans son ONNX (son morceau en est privé) ; tail, la ConvTranspose finale du dernier bloc, de
   // même. matrix_subgroup : non nul, la tête du dernier bloc et la fin se calculent par matrices
   // coopératives, sous-groupes de cette taille (record_rife_fused_glue_conv_matrix,
-  // record_rife_fused_finish_matrix). Refus : InputMismatch (morceau de forme inattendue),
-  // ShapeInvalid, ceux de l'allocation.
+  // record_rife_fused_finish_matrix). block_tails : la ConvTranspose finale des blocs 0 à N-2, dans l'ordre,
+  // quand leurs morceaux s'arrêtent à F (RifeFusedKey::block_tails, avec matrix_subgroup), vide sinon. Refus
+  // : InputMismatch (morceau de forme inattendue), ShapeInvalid, ceux de l'allocation.
   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const RifeFusedKey& key,
       std::vector<std::unique_ptr<VulkanEngine>> pieces, std::span<const net::ConvHead> heads,
-      const std::optional<net::ConvTail>& tail, std::uint32_t matrix_subgroup = 0);
+      const std::optional<net::ConvTail>& tail, std::uint32_t matrix_subgroup = 0,
+      std::span<const net::ConvTail> block_tails = {});
   ~RifeFusedEngine() override;
   RifeFusedEngine(const RifeFusedEngine&) = delete;
   RifeFusedEngine& operator=(const RifeFusedEngine&) = delete;
@@ -212,6 +229,12 @@ class RifeFusedEngine final : public Engine {
       retired.retire(std::move(pack));
     }
   };
+  // Les morceaux des blocs contre le découpage (create) ; les têtes prises au passage.
+  Done expect_blocks(const RifeFusedKey& key, std::span<const std::unique_ptr<VulkanEngine>> pieces,
+                     std::span<const net::ConvHead> heads, const std::optional<net::ConvTail>& tail,
+                     std::span<const net::ConvTail> block_tails);
+  // Les blocs, chacun après sa colle (glue) ; la queue d'un bloc à part après son morceau.
+  Done submit_blocks(BackendQueue& queue, const Glue& glue);
   std::expected<Glue*, Refusal> glue_for(const BufferView& input, std::span<const BufferView> outputs);
   std::expected<std::unique_ptr<Recording>, Refusal> record_entry(const BufferView& input);
   std::expected<std::unique_ptr<Recording>, Refusal> record_glue(const BufferView& input, int k);
@@ -278,12 +301,23 @@ class RifeFusedEngine final : public Engine {
                           std::span<const BufferView> outputs, bool flow_only);
   Done record_head(Recorder& recorder, const BufferView& input, int k, std::span<const BufferView> y,
                    const BufferView& flow);
-  // Les dispositions des morceaux : X_k lu en Nhwc16, F écrit en Nhwc16 (tail : la fin calcule la queue).
-  // Refus : InputMismatch, F en Nhwc16 sans la fin par matrices.
-  Done read_layouts(bool tail);
+  // Les dispositions des morceaux : X_k lu en Nhwc16, F écrit en Nhwc16 (tail : la fin calcule la queue ;
+  // block_tails : celle des blocs 0 à N-2 aussi, à part). Refus : InputMismatch, F en Nhwc16 sans la fin par
+  // matrices, F d'un bloc 0 à N-2 hors de Nhwc16 avec block_tails.
+  Done read_layouts(bool tail, bool block_tails);
   // Les sources du warp rangées (packed_), après les têtes ; refus si le flot du dernier bloc ne tient pas
   // dans la zone de son X.
   Done allocate_packed();
+  // Les queues des blocs 0 à N-2 par matrices (block_tails) : poids float16 puis biais à block_tail_bias_,
+  // canaux de F ; F de chaque bloc dans feature_ (un tampon pour tous, ils se suivent dans la file).
+  std::array<std::optional<Buffer>, kernels::kFusedMaxBlocks> block_tail_params_;
+  std::array<VkDeviceSize, kernels::kFusedMaxBlocks> block_tail_bias_{};
+  std::array<int, kernels::kFusedMaxBlocks> block_tail_channels_{};
+  std::optional<Buffer> feature_;
+  Done take_block_tails(std::span<const net::ConvTail> tails);
+  BufferView feature_view(int k) const;
+  // La queue de chaque bloc 0 à N-2 (block_tails), enregistrée une fois, après scratch_.
+  Done record_projections();
   std::optional<Buffer> scratch_;
   std::optional<Buffer> packed_;
   BufferView sources_view() const;
@@ -294,6 +328,8 @@ class RifeFusedEngine final : public Engine {
   static constexpr std::size_t kMaxGlues = 16;
   RecordingSets<Glue> glues_;
   RetiredRecordings retired_;
+  // Détruites avant les tampons qu'elles lient (chacune attend sa fin).
+  std::array<std::unique_ptr<Recording>, kernels::kFusedMaxBlocks> projections_;
   std::unique_ptr<Recording> shift_;  // détruit le premier : il attend sa fin avant que le tampon parte
 };
 

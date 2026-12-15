@@ -107,35 +107,6 @@ std::vector<double> head_of(const net::ConvHead& head, const std::vector<double>
   return out;
 }
 
-// La ConvTranspose 4 × 4 de pas 2, marge 1, en double sur F en Nhwc16 : Y en plans de 2 h × 2 w.
-std::vector<double> tail_of(const net::ConvTail& tail, const std::vector<double>& f, int h, int w) {
-  const int ci = tail.in_channels;
-  const int co = tail.out_channels;
-  const int oh = 2 * h;
-  const int ow = 2 * w;
-  std::vector<double> out(static_cast<std::size_t>(co * oh * ow));
-  for (int o = 0; o < co; ++o) {
-    for (int oy = 0; oy < oh; ++oy) {
-      for (int ox = 0; ox < ow; ++ox) {
-        double sum = tail.bias[static_cast<std::size_t>(o)];
-        for (int ky = 0; ky < 4; ++ky) {
-          for (int kx = 0; kx < 4; ++kx) {
-            if ((oy + 1 - ky) % 2 != 0 || (ox + 1 - kx) % 2 != 0) continue;
-            const int iy = (oy + 1 - ky) / 2;
-            const int ix = (ox + 1 - kx) / 2;
-            if (oy + 1 - ky < 0 || ox + 1 - kx < 0 || iy >= h || ix >= w) continue;
-            for (int c = 0; c < ci; ++c)
-              sum += tail.weights[static_cast<std::size_t>(((c * co + o) * 4 + ky) * 4 + kx)] *
-                     f[static_cast<std::size_t>((iy * w + ix) * ci + c)];
-          }
-        }
-        out[static_cast<std::size_t>((o * oh + oy) * ow + ox)] = sum;
-      }
-    }
-  }
-  return out;
-}
-
 }  // namespace
 
 TEST_CASE("DistilDRBA fusionné : la queue du bloc 2 faite par la projection suit la ConvTranspose en double",
@@ -175,7 +146,7 @@ TEST_CASE("DistilDRBA fusionné : la queue du bloc 2 faite par la projection sui
   const std::vector<double> all = download_half(rig, y, 52 * plane);
   const std::vector<double> got(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(co * plane));
   double worst = 0.0;
-  const double score = psnr_of(got, tail_of(tail, f, h, w), worst);
+  const double score = psnr_of(got, conv_transpose_of(tail, f, h, w), worst);
   INFO("PSNR " << score << " dB, écart maximal " << worst);
   CHECK(score >= 55.0);
   CHECK(std::all_of(all.begin() + static_cast<std::ptrdiff_t>(co * plane), all.end(),

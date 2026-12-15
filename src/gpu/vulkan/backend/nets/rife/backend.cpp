@@ -55,6 +55,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
       // perdait avec matrices (RTX 4070 Ti : +0,13 ms), d'où la ConvTranspose gardée alors dans
       // le dernier morceau quand les sous-groupes ne vont pas.
       .fused_tail = !profile_.target.matrix_units || rife_fused_finish_matrix_subgroup(profile_.target) != 0};
+  // Avec la fin par matrices, la ConvTranspose finale des autres blocs se fait aussi par phases et matrices
+  // (rife_fused_project_matrix), en un dispatch au lieu des quatre Conv par phase de leur morceau.
+  key.block_tails = profile_.target.matrix_units && rife_fused_finish_matrix_subgroup(profile_.target) != 0;
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx =
         folder / core::path_from_utf8(manifest->pieces[i]);  // noms en UTF-8 (A04-04)
@@ -84,6 +87,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
           profile_.target.matrix_units && rife_fused_finish_matrix_subgroup(profile_.target) != 0;
     } else if (i == count - 1) {
       request->output_channels = kRifeLastYChannels;
+    } else if (i > 0 && key.block_tails) {
+      request->tail_dropped = true;  // la ConvTranspose finale, faite par phases à part
+      request->nhwc_output = true;
     } else if (i > 0) {
       request->output_phase_group = kRifeYPhaseGroup;  // Y rangé comme le lit la colle
     }
@@ -126,9 +132,11 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
   };
   std::vector<net::ConvHead> heads;
   std::optional<net::ConvTail> tail;
+  std::vector<net::ConvTail> block_tails;
   for (int k = 0; k < key->plan.blocks; ++k) {
     const bool last = k == key->plan.blocks - 1;
-    if (!rife_glue_conv_block(key->plan, k) && !(last && key->fused_tail)) continue;
+    const bool reads_tail = last ? key->fused_tail : key->block_tails;
+    if (!rife_glue_conv_block(key->plan, k) && !reads_tail) continue;
     auto graph = block_graph(k);
     if (!graph) return std::unexpected(std::move(graph.error()));
     if (rife_glue_conv_block(key->plan, k)) {
@@ -136,16 +144,21 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
       if (!head) return std::unexpected(std::move(head.error()));
       heads.push_back(std::move(*head));
     }
-    if (last && key->fused_tail) {
-      auto read = net::read_tail(*graph, kRifeLastYChannels);
+    if (reads_tail) {
+      auto read = net::read_tail(*graph, last ? kRifeLastYChannels : kernels::kFusedOutChannels);
       if (!read) return std::unexpected(std::move(read.error()));
-      tail = std::move(*read);
+      if (last)
+        tail = std::move(*read);
+      else
+        block_tails.push_back(std::move(*read));
     }
   }
   const std::uint32_t matrix_subgroup =
       profile_.target.matrix_units ? rife_fused_finish_matrix_subgroup(profile_.target) : 0;
+  if (key->block_tails && matrix_subgroup == 0)
+    return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : queues des blocs sans la fin par matrices");
   auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), heads,
-                                        tail, matrix_subgroup);
+                                        tail, matrix_subgroup, block_tails);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format(
