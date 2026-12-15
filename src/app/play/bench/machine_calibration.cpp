@@ -14,6 +14,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/screen/host_facts.h"
+#include "chain/plan/model_choice.h"
 #include "core/log.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
@@ -123,12 +124,13 @@ std::vector<int> calibration_heights() {
   return {kCalibrationHeights.rbegin(), kCalibrationHeights.rend()};
 }
 
-CalibrationModels calibration_models(Tier tier) {
-  return {.span = std::string(level_span_model(tier)), .rife = std::string(level_rife_model(tier))};
+CalibrationModels calibration_models(Tier tier, bool matrices) {
+  return {.span = std::string(matrices ? level_span_model(tier) : kLightestSpanModel),
+          .rife = std::string(level_rife_model(tier))};
 }
 
-CalibrationModels finer_models() {
-  return calibration_models(Tier::Quality);
+CalibrationModels finer_models(bool matrices) {
+  return calibration_models(Tier::Quality, matrices);
 }
 
 int calibration_start_height(Tier tier) {
@@ -552,7 +554,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   MachineCalibration out;
   out.display_height = display_height;
   out.display_hz = plan.display_hz;
-  out.models = calibration_models(tier);
+  out.models = calibration_models(tier, plan.matrices);
   out.date = std::format("{:%F}", std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
   std::error_code error;
   // Jamais dans le dossier courant (A25-11) ; le dossier part à la sortie, essais finis ou refusés.
@@ -585,14 +587,14 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
       log->warn("calibration de la machine : passée sur batterie, mesure sous-estimée");
     }
     const std::filesystem::path settings = plan.work_dir / std::format("chaine-{}.toml", index);
-    const CalibrationModels models = chain.finer ? finer_models() : out.models;
+    const CalibrationModels models = chain.finer ? finer_models(plan.matrices) : out.models;
     if (auto written = save_settings(settings, candidate_settings(chain, base, models)); !written)
       return std::unexpected(std::move(written.error()));
     return play_variant(plan, Variant{.name = describe(chain), .settings = settings}, index, stop,
                         first ? plan.first_allowance : plan.build_allowance);
   };
   auto trials = run_calibration_trials(play, stop, fraction, calibration_start_height(tier),
-                                       out.models != finer_models(), wish);
+                                       out.models != finer_models(plan.matrices), wish);
   if (!trials) return std::unexpected(std::move(trials.error()));
   out.tried = std::move(trials->tried);
   out.gpu = std::move(trials->gpu);
@@ -600,7 +602,8 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.engine = std::move(trials->engine);
   out.version = out.engine == "cuda" ? kCudaCalibrationVersion : kCalibrationVersion;
   out.chosen = best_wished(out.tried, wish);
-  if (out.chosen.finer) out.models = finer_models();  // la carte tient les modèles de Qualité (C07-03)
+  if (out.chosen.finer)
+    out.models = finer_models(plan.matrices);  // la carte tient les modèles de Qualité (C07-03)
   log->info("calibration de la machine : recommandé {} (moteur {})", describe(out.chosen), out.engine);
   if (!plan.data.empty()) {
     if (auto saved = save_calibration(calibration_file(plan.data, out.display_height), out); !saved)

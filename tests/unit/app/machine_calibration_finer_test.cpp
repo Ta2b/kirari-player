@@ -46,8 +46,8 @@ TEST_CASE("C07-03 : une carte qui tient le plus haut palier essaie les modèles 
   tried = search([](const C&) { return true; }, 1080, false);
   CHECK(tried.size() == 2);
   // Les modèles de Qualité sont ceux du niveau Qualité.
-  CHECK(finer_models() == calibration_models(Tier::Quality));
-  CHECK(finer_models() != calibration_models(Tier::Normal));
+  CHECK(finer_models(true) == calibration_models(Tier::Quality, true));
+  CHECK(finer_models(true) != calibration_models(Tier::Normal, true));
 }
 
 TEST_CASE("C07-03 : la recommandation aux modèles de Qualité se relit et l'Auto les suit",
@@ -60,7 +60,7 @@ TEST_CASE("C07-03 : la recommandation aux modèles de Qualité se relit et l'Aut
                                  {.chain = finer, .holds = true}},
                        .gpu = "RTX 3080",
                        .display_height = 1440,
-                       .models = finer_models(),
+                       .models = finer_models(true),
                        .engine = "cuda"};
   const auto read = parse_calibration(format_calibration(c));
   REQUIRE(read);

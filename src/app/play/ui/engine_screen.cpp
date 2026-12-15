@@ -37,6 +37,7 @@
 #include "app/play/ui/home_screen.h"
 #include "app/play/ui/wizard.h"
 #include "app/play/ui/wizard_bench.h"
+#include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
 #include "core/clock.h"
 #include "core/keys.h"
@@ -152,7 +153,8 @@ BenchPlan screen_bench_plan(PlaceboScreen& screen, const PlayerPaths& paths,
                    .display_width = display_width(screen.window()),
                    .display_height = display_height(screen.window()),
                    .display_hdr = screen.hdr_output(),
-                   .display_hz = display_refresh_hz(screen.window())};
+                   .display_hz = display_refresh_hz(screen.window()),
+                   .matrices = matrix_units(gpu_facts(screen))};
 }
 
 }  // namespace
@@ -407,8 +409,9 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
   PlaySettings chosen_play;
   if (auto play = load_settings(play_path)) chosen_play = std::move(*play);
   const std::optional<MachineCalibration> calibration = wizard_calibration(view);
-  chosen_play = settings_after_bench(wizard, wizard_play_settings(wizard, std::move(chosen_play)),
-                                     calibration, tier, calibration && view.bench->flicker_dropped());
+  chosen_play =
+      settings_after_bench(wizard, wizard_play_settings(wizard, std::move(chosen_play)), calibration, tier,
+                           calibration && view.bench->flicker_dropped(), matrix_units(gpu_facts(s.screen)));
   if (calibration) log->info("calibration de la machine : {}", calibration_notice(*calibration));
   integrate(s.paths, wizard, engines);
   for (const std::string& line : wizard_summary(wizard)) log->info("assistant : {}", line);

@@ -368,18 +368,20 @@ int run_bench_command(const std::vector<std::string_view>& args) {
   return write_report(options->report, report->report);
 }
 
-// « kirari calibrate [--display-height=N] [--tier=N] [--visible] » : le bench de la page « Résultats du bench
-// », en ligne de commande (essais sur un poste de mesure) ; écrit calibration.toml dans les données de
-// l'utilisateur. --tier : le niveau de la carte (0 Économe à 4 Ultra), qui donne les modèles joués
-// (auto_config.h) ; cette commande n'ouvre pas la carte et ne peut pas l'estimer : sans --tier, 3 (Qualité,
-// Tier::Quality), le niveau de la RTX 4070 Ti du poste de mesure.
+// « kirari calibrate [--display-height=N] [--tier=N] [--no-matrix] [--visible] » : le bench de la page «
+// Résultats du bench », en ligne de commande (essais sur un poste de mesure) ; écrit calibration.toml dans
+// les données de l'utilisateur. --tier : le niveau de la carte (0 Économe à 4 Ultra), qui donne les modèles
+// joués (auto_config.h) ; cette commande n'ouvre pas la carte et ne peut pas l'estimer : sans --tier, 3
+// (Qualité, Tier::Quality), le niveau de la RTX 4070 Ti du poste de mesure. --no-matrix : les modèles d'une
+// carte sans unités matricielles (ArtCNN C4F16 à la place de SPAN), qu'elle ne sait pas non plus deviner.
 int run_calibrate_command(const std::vector<std::string_view>& args) {
   namespace play = kirari::app::play;
   int display_height = 2160;
   int tier = static_cast<int>(play::Tier::Quality);
   bool silent = true;
+  bool matrices = true;
   constexpr const char* kUsage =
-      "kirari calibrate [--display-height=N 360..4320] [--tier=N 0..4] [--visible]\n";
+      "kirari calibrate [--display-height=N 360..4320] [--tier=N 0..4] [--no-matrix] [--visible]\n";
   for (const std::string_view arg : args) {
     if (arg == "--help" || arg == "-h") {
       std::fputs(kUsage, stdout);
@@ -403,6 +405,8 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
       }
     } else if (arg == "--visible") {
       silent = false;
+    } else if (arg == "--no-matrix") {
+      matrices = false;  // les modèles d'une carte sans unités matricielles (calibration_models)
     } else {
       std::fputs(kUsage, stderr);
       return 2;
@@ -418,7 +422,8 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
                              .data = data,
                              .silent = silent,
                              .display_width = display_height * 16 / 9,
-                             .display_height = display_height};
+                             .display_height = display_height,
+                             .matrices = matrices};
   const auto base_settings = play::load_settings(data / "play.toml");
   const auto done =
       play::calibrate_machine(plan, base_settings.value_or(play::PlaySettings{}), display_height,

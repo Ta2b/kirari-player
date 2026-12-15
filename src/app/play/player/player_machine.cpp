@@ -25,7 +25,6 @@ OpeningMachine opening_machine(const GpuFacts& here, const std::optional<BenchRe
     file_options.bench_level = static_cast<int>(out.tier);
     chosen.preset = Preset::Auto;
     out.bench = true;
-    out.matrices = true;
   } else if (measured && measured_here(*measured, here, on_cuda)) {
     out.explored = &*measured;
   }

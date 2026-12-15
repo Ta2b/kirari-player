@@ -52,9 +52,11 @@ namespace kirari::app::play {
 // 6 : SPAN FP16 pour tous les préréglages ; les temps des variantes quantifiées ne bornent pas l'Auto.
 // 7 : RIFE Vulkan entier calculé en float, sans découpage ni warp mouvement.
 // 8 : RIFE Vulkan fusionné en mouvement (warp hors du réseau, grade une fois par source) ; le débit change.
+// 9 : Vulkan porte les recettes du natif (RIFE, SPAN, DistilDRBA), le débit change ; sans unités
+// matricielles, les essais agrandissent avec ArtCNN C4F16, que l'Auto joue (une version 8 y a mesuré SPAN).
 // CUDA 7 : le backend NVIDIA ne passe plus par TensorRT (ADR 0018) ; une mesure de la version 6 décrit une
 // chaîne qui n'existe plus (Q12).
-inline constexpr int kCalibrationVersion = 8;
+inline constexpr int kCalibrationVersion = 9;
 inline constexpr int kCudaCalibrationVersion = 7;
 // Un essai avec RIFE tient si les images neuves obtenues, créditées des instants laissés sans image à dessein
 // (coupes et dessins tenus de la séquence), font au moins cette part de la cadence doublée. En dessous, le
@@ -73,16 +75,19 @@ struct CalibrationModels {
   std::string rife;
   bool operator==(const CalibrationModels&) const = default;
 };
-// Ceux du niveau estimé de la carte (level_span_model, level_rife_model).
-CalibrationModels calibration_models(Tier tier);
-// Ceux de Qualité, que l'essai de la famille 3 joue (ChainCandidate::finer).
-CalibrationModels finer_models();
+// Ceux du niveau estimé de la carte (level_span_model, level_rife_model). Sans unités matricielles
+// (gpu_facts.h : matrix_units), l'agrandissement est ArtCNN C4F16, celui que l'Auto y joue (auto_config.cpp :
+// set_span) : une calibration qui mesurerait SPAN y ramènerait SPAN, que l'Auto écarte de ces cartes.
+CalibrationModels calibration_models(Tier tier, bool matrices);
+// Ceux de Qualité, que l'essai de la famille 3 joue (ChainCandidate::finer) ; sans unités matricielles, seul
+// RIFE y monte.
+CalibrationModels finer_models(bool matrices);
 
 struct ChainCandidate {
   bool span = true;
   bool rife = true;
   int height = 0;      // la hauteur de travail de SPAN ; sans SPAN, 0 (la source telle quelle)
-  bool finer = false;  // joué avec finer_models() au lieu des modèles du niveau (famille 3, C07-03)
+  bool finer = false;  // joué avec finer_models au lieu des modèles du niveau (famille 3, C07-03)
   bool operator==(const ChainCandidate&) const = default;
 };
 
@@ -115,7 +120,7 @@ std::vector<int> calibration_heights();
 // Le prochain essai après ceux déjà faits ; rien quand la recherche est finie.
 // La famille SPAN seul part de start_height (le palier au plus égal, le plus bas si 0), monte tant qu'elle
 // tient ou descend tant qu'elle ne tient pas : une carte rapide ne construit pas tous les paliers d'en bas.
-// try_finer : les modèles joués sont plus légers que finer_models(), la famille 3 peut les monter.
+// try_finer : les modèles joués sont plus légers que finer_models, la famille 3 peut les monter.
 std::optional<ChainCandidate> next_candidate(const std::vector<CandidateTrial>& tried, int start_height = 0,
                                              bool try_finer = false);
 // Les étages que l'utilisateur veut (les goûts de l'assistant, wizard.h) : la recherche n'essaie que les
@@ -162,8 +167,8 @@ struct MachineCalibration {
   std::string date;  // AAAA-MM-JJ
   int display_height = 0;
   int version = kCalibrationVersion;  // celle du fichier relu ; sous kCalibrationVersion : pas suivie
-  // Les modèles de la chaîne recommandée : ceux du niveau, ou finer_models() quand chosen.finer. Les essais
-  // de la famille 3 (finer) ont joué finer_models(), les autres ceux du niveau.
+  // Les modèles de la chaîne recommandée : ceux du niveau, ou finer_models quand chosen.finer. Les essais
+  // de la famille 3 (finer) ont joué finer_models, les autres ceux du niveau.
   CalibrationModels models;
   std::string engine;       // le moteur qui a joué les essais (« cuda », « vulkan ») ; vide : inconnu
   std::string driver;       // le pilote de la carte pendant la mesure ; vide : inconnu
@@ -240,10 +245,10 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
                                                                  const CalibrationWish& wish = {});
 
 // Les essais, l'un après l'autre (au plus une dizaine) : base porte les réglages de l'utilisateur, tier le
-// niveau estimé de la carte (ses modèles : calibration_models), fraction reçoit l'avancement (0 à 1). La
-// séquence du bench s'écrit dans plan.video si elle manque. Refus : Cancelled sur demande d'arrêt,
-// DecodeFailed si le premier essai ne rend rien.
-// wish : les étages que l'assistant garde (tous par défaut).
+// niveau estimé de la carte (ses modèles : calibration_models, avec plan.matrices), fraction reçoit
+// l'avancement (0 à 1). La séquence du bench s'écrit dans plan.video si elle manque. Refus : Cancelled sur
+// demande d'arrêt, DecodeFailed si le premier essai ne rend rien. wish : les étages que l'assistant garde
+// (tous par défaut).
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
                                                              int display_height, Tier tier,
                                                              const std::stop_token& stop,

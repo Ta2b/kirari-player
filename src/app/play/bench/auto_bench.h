@@ -108,8 +108,10 @@ std::optional<std::string> next_rife_model(const std::string& tenu);
 // 5 : chaînes des niveaux en SPAN FP16, sans promotion du modèle destiné au FP8.
 // 6 : RIFE Vulkan entier calculé en float, sans découpage ni warp mouvement ; le débit change.
 // 7 : RIFE Vulkan fusionné en mouvement, le warp hors du réseau ; le débit change.
+// 8 : Vulkan porte les recettes du natif (RIFE, SPAN, DistilDRBA), le débit change ; sans unités
+// matricielles, le niveau joue ArtCNN C4F16 à la place de SPAN, comme l'Auto (une version 7 y a mesuré SPAN).
 // CUDA 6 : noyaux natifs seuls, sans TensorRT (ADR 0018, Q12).
-inline constexpr std::int64_t kBenchVersion = 7;
+inline constexpr std::int64_t kBenchVersion = 8;
 inline constexpr std::int64_t kCudaBenchVersion = 6;
 std::string format_bench(const BenchResult& result);
 std::expected<BenchResult, Refusal> parse_bench(std::string_view toml);
