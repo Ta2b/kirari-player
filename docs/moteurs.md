@@ -195,6 +195,10 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   Contre la colle puis la Conv en double : 89,4 dB, chaud égal au froid au bit près ; chaîne contre le DistilDRBA
   entier −0,65 à +0,12 dB. Audit ISA Mesa (RDNA 3) : 256 VGPR sans débordement, 24 Ko partagés. Sans matrices,
   inchangé.
+- **DistilDRBA fusionné : fin avec Z en mémoire partagée** (15 décembre 2026) : comme `finish_kernel` du CUDA,
+  un groupe de 16 × 16 pixels lit une fois les points de Z qu'il agrandit, au lieu de vingt lectures par pixel.
+  Sortie au bit près. RTX 4070 Ti, un passage, banc à instant seul : mouvement 0,998 → 0,986 ms, image 1,054 →
+  1,051 ms. La fin mouvement du CUDA fait 23,5 µs au même banc (graphe nœud par nœud) : l'écart reste ailleurs.
 - **Entrées larges en Nhwc16 sans matrices** (13 décembre 2026) : sans matrices aussi, une entrée de 64
   canaux au moins que seules des Conv lisent est recopiée en Nhwc16, où la Conv par tuiles la prend (avec
   matrices, toute entrée l'était déjà). DistilDRBA v2 lite en 1080p, `--vk-no-matrix`, RTX 4070 Ti, en
