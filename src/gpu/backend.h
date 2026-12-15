@@ -202,9 +202,10 @@ inline constexpr std::uint32_t kTrialVkInt8Dot4 = 1U << 25U;
 // Bit 27 : l'ancien --vk-float-twins, promu par défaut (net/conv_float_twins.h) ; réservé.
 // Bits 28 et 30 : les anciens --tfix-tile48 et --span-l2-discard, retirés sans gain (docs/decisions.md) ;
 // bit 29 : l'ancien --tfix-conf-fused, devenu le défaut. Réservés.
-// --vk-weights-columns (essai) : sur RDNA 3 et 4 (device/family.h, matrix_b_columns_suited), le backend
-// Vulkan range les poids des variantes coopmat et cN_wino en colonnes dans chaque tuile, et les lit ainsi.
-// Même calcul, autre rangement ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet ailleurs.
+// --vk-weights-columns (essai) : sur RDNA 3 et 4 et NVIDIA (device/family.h, matrix_b_columns_suited), le
+// backend Vulkan range les poids des variantes coopmat et cN_wino en colonnes dans chaque tuile, et les lit
+// ainsi. Même calcul, autre rangement ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet
+// ailleurs.
 inline constexpr std::uint32_t kTrialVkWeightsColumns = 1U << 31U;
 // --vk-coopmat-m8 (essai) : ouvre la variante coopmat_m8 (tuiles 8 × 16 × 16, Intel Xe2 sous ANV) au
 // lecteur. Fermée par défaut tant qu'aucune B580 ni Lunar Lake ne l'a fait tourner : un écart de mémoire
