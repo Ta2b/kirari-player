@@ -17,18 +17,6 @@ namespace kirari::gpu::vk::net {
 namespace detail {
 namespace {
 
-constexpr std::uint32_t kMaxGroups = 65535;
-
-const lower::Tensor* constant_input(const lower::Graph& graph, const lower::Node& node, std::size_t k) {
-  if (!has_input(node, k)) return nullptr;
-  const lower::Tensor& t = graph.tensors[node.inputs[k]];
-  return t.kind == lower::TensorKind::Constant ? &t : nullptr;
-}
-
-std::uint32_t div_up(std::uint64_t a, std::uint64_t b) {
-  return static_cast<std::uint32_t>((a + b - 1) / b);
-}
-
 // Le réglage tient-il dans l'appareil ? Groupes du dispatch en x et en z, invocations du groupe.
 bool tuning_fits(const Target& target, std::uint64_t width, std::uint32_t z, std::uint32_t pix,
                  std::uint32_t wg) {
@@ -112,9 +100,9 @@ std::expected<void, Refusal> Lowerer::conv_dot4(std::size_t index, const KernelC
   const auto slope = prelu_slope(n, attrs.epilogue, yc.c);
   if (!slope) return std::unexpected(slope.error());
   // Octets INT8 et échelles retrouvés des poids, comme coopmat_int8 ; l'entrée arrondie vaut q × in_quant.
-  auto blobs = detail::int8_blobs(graph_.tensors[n.inputs[lower::kConvW]],
-                                  detail::constant_input(graph_, n, lower::kConvB), attrs.in_quant,
-                                  ckp(x->desc), tiles * 16);
+  auto blobs =
+      detail::int8_blobs(graph_.tensors[n.inputs[lower::kConvW]], constant_input(graph_, n, lower::kConvB),
+                         attrs.in_quant, ckp(x->desc), tiles * 16);
   if (!blobs) return detail::refuse_node(RefusalCode::ShapeInvalid, n, "poids INT8 non retrouvés");
   // Constantes 30 à 35 de net_conv_dot4_int8_f16 : PIX, WG, SPACE, SPACE_CRD, IN_Q, OUT_Q.
   std::vector<std::uint32_t> constants = detail::conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);

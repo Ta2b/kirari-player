@@ -12,8 +12,6 @@
 namespace kirari::gpu::vk::net::detail {
 namespace {
 
-constexpr std::uint32_t kMaxGroups = 65535;
-
 std::uint64_t pixels_of(const MatrixShape& s) {
   return static_cast<std::uint64_t>(s.result[2]) * static_cast<std::uint64_t>(s.result[3]);
 }

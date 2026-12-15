@@ -96,5 +96,7 @@ std::expected<std::vector<std::int64_t>, Refusal> const_ints(const lower::Graph&
 std::expected<std::vector<float>, Refusal> const_floats(const lower::Graph& graph, const lower::Node& node,
                                                         std::size_t input);
 bool has_input(const lower::Node& node, std::size_t input);
+// L'entrée input du nœud si elle est constante ; nullptr si elle manque ou se calcule.
+const lower::Tensor* constant_input(const lower::Graph& graph, const lower::Node& node, std::size_t input);
 
 }  // namespace kirari::gpu::vk::net
