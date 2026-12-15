@@ -8,7 +8,6 @@
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/refuse.h"
-#include "kernels/ref/half.h"
 #include "lower/graph.h"
 
 namespace kirari::gpu::vk {
@@ -167,27 +166,17 @@ Done record_drba_fused_glue(PipelineCache& pipelines, Recorder& recorder, int he
 }
 
 std::expected<RifeMatrixWeights, Refusal> drba_glue_conv_matrix(const net::ConvHead& head) {
-  constexpr int kTaps = 9;
+  constexpr std::size_t kTaps = 9;
   constexpr int kOut = 48;
-  constexpr int kK = 112;  // les 109 canaux de X_2, complétés de poids nuls
+  constexpr std::size_t kK = 112;  // les 109 canaux de X_2, complétés de poids nuls
   const int ci = head.in_channels;
   const int co = head.out_channels;
   if (ci != kernels::kDrbaFusedNextChannels || co != kOut ||
-      head.weights.size() != static_cast<std::size_t>(co * ci * kTaps) ||
+      head.weights.size() != static_cast<std::size_t>(co) * static_cast<std::size_t>(ci) * kTaps ||
       head.bias.size() != static_cast<std::size_t>(co))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("DistilDRBA fusionné : tête {} → {} hors de la colle par matrices", ci, co));
-  RifeMatrixWeights out;
-  out.weights.assign(static_cast<std::size_t>(kTaps * kK * co), 0);
-  for (int t = 0; t < kTaps; ++t)
-    for (int c = 0; c < ci; ++c)
-      for (int o = 0; o < co; ++o)
-        out.weights[static_cast<std::size_t>((t * kK + c) * co + o)] =
-            kernels::ref::float_to_half(head.weights[static_cast<std::size_t>((o * ci + c) * kTaps + t)]);
-  out.bias.reserve(static_cast<std::size_t>(16 * co + 4));
-  for (int r = 0; r < 16; ++r) out.bias.insert(out.bias.end(), head.bias.begin(), head.bias.end());
-  out.bias.insert(out.bias.end(), {head.alpha, 0.0F, 0.0F, 0.0F});
-  return out;
+  return glue_conv_matrix(head, kK);
 }
 
 Done record_drba_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& recorder, int height, int width,
@@ -327,7 +316,7 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create
       return std::unexpected(ok.error());
     if (auto ok = allocate(engine->x_time_[i], kXTimePitch * pixels); !ok) return std::unexpected(ok.error());
   }
-  if (key.glue_conv) {
+  if (key.glue_conv && head && tail) {  // les deux présents : expect_pieces l'a vérifié
     if (auto ok = engine->take_glue_conv(*head, subgroup); !ok) return std::unexpected(ok.error());
     if (auto ok = engine->take_projection(*tail); !ok) return std::unexpected(ok.error());
   }
@@ -423,6 +412,7 @@ BufferView DrbaFusedEngine::time_view(int k) const {
 Done DrbaFusedEngine::record_glue_conv(Recorder& recorder, bool cold, const BufferView& y,
                                        const BufferView& pair01, const BufferView& x) const {
   const kernels::DrbaFusedDims dims = kernels::drba_fused_x(plan_, kDrbaFusedBlocks - 1, height_, width_);
+  if (!conv_params_) return refuse(RefusalCode::InputMismatch, "DistilDRBA fusionné : colle sans ses poids");
   const Buffer& params = *conv_params_;
   auto weights = params.view(0, conv_bias_offset_);
   if (!weights) return std::unexpected(weights.error());
@@ -435,6 +425,8 @@ Done DrbaFusedEngine::record_glue_conv(Recorder& recorder, bool cold, const Buff
 
 Done DrbaFusedEngine::record_projection(Recorder& recorder, const BufferView& y) const {
   const kernels::DrbaFusedDims dims = kernels::drba_fused_y(plan_, kDrbaFusedBlocks - 1, height_, width_);
+  if (!project_params_)
+    return refuse(RefusalCode::InputMismatch, "DistilDRBA fusionné : projection sans ses poids");
   const Buffer& params = *project_params_;
   auto weights = params.view(0, project_bias_offset_);
   if (!weights) return std::unexpected(weights.error());

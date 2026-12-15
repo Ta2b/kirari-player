@@ -124,7 +124,8 @@ std::optional<Tail> match(const Graph& graph, std::size_t m, GraphIndex& index) 
   const Node& last = graph.nodes[m];
   if (last.op != OpKind::Clip || last.outputs.size() != 1) return std::nullopt;
   const auto bounds = clip_bounds(graph, last);
-  const Node* add = bounds ? sole_from(graph, index, last.inputs[0], OpKind::Add) : nullptr;
+  if (!bounds) return std::nullopt;
+  const Node* add = sole_from(graph, index, last.inputs[0], OpKind::Add);
   if (add == nullptr || add->inputs.size() != 2) return std::nullopt;
   for (const std::size_t k : {std::size_t{0}, std::size_t{1}}) {
     const Node* resize = sole_from(graph, index, add->inputs[k], OpKind::Resize);

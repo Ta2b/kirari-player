@@ -62,9 +62,8 @@ Done record_drba_fused_glue(PipelineCache& pipelines, Recorder& recorder, int he
                             int full_height, int full_width, bool hwc, bool skip_static, const BufferView& y,
                             const BufferView& pair01, const BufferView& x, const BufferView& x_fixed,
                             const BufferView& x_time);
-// Les poids de la tête du bloc 2 rangés pour drba_fused_glue_conv_matrix.comp : B de chaque prise, [prise
-// ky·3 + kx][canal de X_2, 109 complétés à 112 de poids nuls][48 sorties], puis les biais répétés sur 16
-// lignes et la pente négative (un vec4). Refus : ShapeInvalid.
+// Les poids de la tête du bloc 2 rangés pour drba_fused_glue_conv_matrix.comp (glue_conv_matrix) : les 109
+// canaux de X_2 complétés à 112, 48 sorties. Refus : ShapeInvalid.
 std::expected<RifeMatrixWeights, Refusal> drba_glue_conv_matrix(const net::ConvHead& head);
 // La tête du bloc 2 faite par la colle (drba_fused_glue_conv_matrix.comp) sur X_2 de height × width,
 // sous-groupes de subgroup_size (rife_fused_finish_matrix_subgroup) : cold, les sommes des canaux fixes
