@@ -54,9 +54,9 @@ struct BackendOptions {
   std::function<void(bool error, std::string_view message)> validation_sink;
   bool alias_lanes = false;                   // tests : CreateOptions::alias_lanes
   std::optional<CreateOptions::Queue> queue;  // bancs : CreateOptions::queue
-  // Bancs : les ResConv du bloc 2 de DistilDRBA hors de la porte stricte, comme la queue du natif CUDA, qui
-  // somme en float16 (nets/drba/tail.cuh) ; le reste du réseau garde la porte stricte.
-  bool drba_tail_sums16 = false;
+  // Bancs : le bloc 2 de DistilDRBA sous la porte stricte, sommes en float, aussi sur une carte à matrices
+  // (nets/drba/backend.cpp).
+  bool drba_tail_strict = false;
 };
 
 // Un réseau chargé : son moteur et les noms de ses entrées et sorties.

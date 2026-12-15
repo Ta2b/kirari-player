@@ -11,7 +11,6 @@ layout(local_size_x = 16, local_size_y = 16) in;
 
 // L'entrée de la tête rangée par pixel (kHwc, bit kHwcConf) : 32 canaux dont les 7 derniers à zéro.
 const bool kConfHwc = (kHwc & kHwcConf) != 0u;
-const uint kConfPitch = 32u;
 
 const int kTile = 16;
 const int kLowSide = kTile + 4;
@@ -21,28 +20,6 @@ shared float low[kLowSide * kLowSide * 3];
 // Flot x, y, masque, appui déplacé (3) : six demis par cellule, en trois uint (packHalf2x16), arrondis en FP16
 // comme les __half du noyau CUDA, sans exiger le float16 de calcul (mémoire partagée).
 shared uint full[kFullSide * kFullSide * 3];
-
-// Flot x, flot y et masque du bloc 2 de l'appui k au point (qy, qx) du niveau 2 (Y2 agrandi, plus le flot
-// d'entrée de X2).
-void last_at(int k, int qy, int qx, out float v[3]) {
-  const int yh = s.yh[2];
-  const int yw = s.yw[2];
-  const int h2 = s.lh[2];
-  const int w2 = s.lw[2];
-  const Axis bx = resize_axis(qx, yw, w2);
-  const Axis by = resize_axis(qy, yh, h2);
-  const uint yplane = uint(yh * yw);
-  const uint ybase = s.y[2] + uint(k * kTfixY) * yplane;
-  [[unroll]] for (int c = 0; c < 3; ++c) {
-    const uint b = ybase + uint(c) * yplane;
-    v[c] = lerp2(zone_at(b + uint(by.i0 * yw + bx.i0)), zone_at(b + uint(by.i0 * yw + bx.i1)),
-                 zone_at(b + uint(by.i1 * yw + bx.i0)), zone_at(b + uint(by.i1 * yw + bx.i1)), bx, by);
-  }
-  const uint lplane = uint(h2 * w2);
-  const uint q = uint(qy * w2 + qx);
-  v[0] += zone_at(x_index(2, k, 24, q, lplane));
-  v[1] += zone_at(x_index(2, k, 25, q, lplane));
-}
 
 void main() {
   const int k = int(gl_WorkGroupID.z);
@@ -120,18 +97,16 @@ void main() {
   const float hy = rounded(0.5 * rounded(down[1]));
   const uint lplane = uint(h2 * w2);
   const uint at = uint(y * w2 + x);
-  const uint dst = s.conf_in + uint(k * kTfixConf) * lplane + at;
-  const uint hwc = s.conf_in + (uint(k) * lplane + at) * kConfPitch;
-#define CONF(c) (kConfHwc ? hwc + uint(c) : dst + uint(c) * lplane)
-  if (kConfHwc) {
-    for (int c = kTfixConf; c < int(kConfPitch); ++c) zone.v[hwc + uint(c)] = float16_t(0.0);
-  }
+  // L'entrée de la tête au point (Point, tfix_fused.glsl).
+  const uint first = kConfHwc ? s.conf_in + (uint(k) * lplane + at) * hwc_pitch(kTfixConf)
+                              : s.conf_in + uint(k * kTfixConf) * lplane + at;
+  Point o = point_at(kConfHwc, first, lplane);
   [[unroll]] for (int c = 0; c < kTfixImage; ++c) {
     const float ci = pyramid(kTfixCenter, 2, uint(c) * lplane + at);
     const float wi = rounded(down[3 + c]);
-    zone.v[CONF(c)] = float16_t(ci);
-    zone.v[CONF(3 + c)] = float16_t(wi);
-    zone.v[CONF(6 + c)] = float16_t(abs(wi - ci));
+    put(o, c, ci);
+    put(o, 3 + c, wi);
+    put(o, 6 + c, abs(wi - ci));
   }
   const ZeroTap tap = zero_tap(float(x) + hx, float(y) + hy, h2, w2);
   [[unroll]] for (int c = 0; c < kTfixTraits; ++c) {
@@ -140,13 +115,14 @@ void main() {
     float sum = 0.0;
     [[unroll]] for (int j = 0; j < 4; ++j) sum += tap.weight[j] * pyramid(frame, 2, from + tap.index[j]);
     const float wf = rounded(sum);
-    zone.v[CONF(9 + c)] = float16_t(cf);
-    zone.v[CONF(13 + c)] = float16_t(wf);
-    zone.v[CONF(17 + c)] = float16_t(abs(wf - cf));
+    put(o, 9 + c, cf);
+    put(o, 13 + c, wf);
+    put(o, 17 + c, abs(wf - cf));
   }
-  zone.v[CONF(21)] = float16_t(hx);
-  zone.v[CONF(22)] = float16_t(hy);
-  zone.v[CONF(23)] = float16_t(sqrt(hx * hx + hy * hy));
-  zone.v[CONF(24)] = float16_t(kTime[k]);
+  put(o, 21, hx);
+  put(o, 22, hy);
+  put(o, 23, sqrt(hx * hx + hy * hy));
+  put(o, 24, kTime[k]);
+  store_point(o, kTfixConf);
   zone.v[s.mask_half + uint(k) * lplane + at] = float16_t(down[2]);
 }

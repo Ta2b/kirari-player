@@ -17,26 +17,6 @@ const int kLowH = kBlendH / 2 + 3;
 
 shared float low[kTfixSupports * kLowH * kLowW * 3];
 
-void last_at(int k, int qy, int qx, out float v[3]) {
-  const int yh = s.yh[2];
-  const int yw = s.yw[2];
-  const int h2 = s.lh[2];
-  const int w2 = s.lw[2];
-  const Axis bx = resize_axis(qx, yw, w2);
-  const Axis by = resize_axis(qy, yh, h2);
-  const uint yplane = uint(yh * yw);
-  const uint ybase = s.y[2] + uint(k * kTfixY) * yplane;
-  [[unroll]] for (int c = 0; c < 3; ++c) {
-    const uint b = ybase + uint(c) * yplane;
-    v[c] = lerp2(zone_at(b + uint(by.i0 * yw + bx.i0)), zone_at(b + uint(by.i0 * yw + bx.i1)),
-                 zone_at(b + uint(by.i1 * yw + bx.i0)), zone_at(b + uint(by.i1 * yw + bx.i1)), bx, by);
-  }
-  const uint lplane = uint(h2 * w2);
-  const uint q = uint(qy * w2 + qx);
-  v[0] += zone_at(x_index(2, k, 24, q, lplane));
-  v[1] += zone_at(x_index(2, k, 25, q, lplane));
-}
-
 void main() {
   const int px0 = int(gl_WorkGroupID.x) * kBlendW;
   const int py0 = int(gl_WorkGroupID.y) * kBlendH;
