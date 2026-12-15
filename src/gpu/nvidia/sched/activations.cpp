@@ -60,7 +60,7 @@ std::expected<void, Refusal> SharedActivations::reserve(std::int64_t bytes) {
     if (fresh == nullptr) {
       // Refus pour le moteur qui demandait plus, lui seul : les moteurs déjà posés retrouvent une zone de
       // l'ancienne taille (une nouvelle adresse, generation a changé). Si même elle est refusée, chacun la
-      // redemande à son lancement (TrtEngine::place) et seul celui qui ne l'obtient pas échoue.
+      // redemande à son lancement (sa place dans la zone) et seul celui qui ne l'obtient pas échoue.
       data_ = allocate(static_cast<std::size_t>(kept));
       if (data_ != nullptr) bytes_ = kept;
       return refused();

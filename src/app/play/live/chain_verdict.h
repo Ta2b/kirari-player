@@ -2,10 +2,13 @@
 // CUDA se compare à la référence Vulkan du même modèle à la taille de travail ; un refus fait passer la
 // chaîne sur Vulkan, le dit au journal et à l'écran, et se garde pour ne pas recommencer à chaque ouverture.
 //
-// Écart à l'ADR, à revoir sur mesure : le verdict tourne à l'ouverture, avant la lecture, et non sur un fil à
-// part pendant qu'elle a commencé ; la bibliothèque du lecteur est une pour toute la chaîne, donc un refus
-// envoie tous les réseaux sur Vulkan, pas le seul SPAN. RIFE, DistilDRBA, TemporalFix et GMFSS ne sont pas
-// encore jugés (entrées multiples, ou pas de manifeste Vulkan pour GMFSS).
+// Écart à l'ADR, gardé sur mesure : le verdict tourne à l'ouverture, avant la lecture, et non sur un fil à
+// part pendant qu'elle a commencé. À froid, 1,1 s en 1080p (la plus grande entrée du SPAN ×2) et 0,7 s en
+// 720p sur une RTX 4070 Ti, sous le seuil de 2 s par chaîne de l'ADR ; rien ensuite tant que la clé du
+// verdict (carte, pilote, module, modèle, taille) ne change pas. Un fil à part ajouterait la bascule en
+// pleine lecture pour au plus une seconde. La bibliothèque du lecteur est une pour toute la chaîne, donc un
+// refus envoie tous les réseaux sur Vulkan, pas le seul SPAN. RIFE, DistilDRBA, TemporalFix et GMFSS ne sont
+// pas encore jugés (entrées multiples, ou pas de manifeste Vulkan pour GMFSS).
 #pragma once
 
 #include <expected>

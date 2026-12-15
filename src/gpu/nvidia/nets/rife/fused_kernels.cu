@@ -23,7 +23,7 @@ namespace kirari::gpu::cuda {
 namespace {
 
 // Les C valeurs d'un pixel de X, arrondies en FP16, en plans ou par pixel (pitch 0 ou P). Par pixel, les
-// canaux C à P - 1 sont écrits à zéro (les poids que TensorRT y applique sont nuls, mais un NaN resté en
+// canaux C à P - 1 sont écrits à zéro (les poids appliqués à ces canaux sont nuls, mais un NaN resté en
 // mémoire passerait) et le pixel part en P / 8 écritures de 16 octets.
 template <int C, int P>
 __device__ __forceinline__ void store_x(__half* x, int pitch, std::size_t plane, std::size_t pixel,

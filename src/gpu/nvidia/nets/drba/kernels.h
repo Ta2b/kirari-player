@@ -1,5 +1,5 @@
 // Noyaux CUDA de DistilDRBA fusionné (kernels/spec/drba_fused.h) : tout ce que le réseau fait hors
-// convolution, entre ses quatre moteurs TensorRT.
+// convolution, entre ses quatre blocs de convolution natifs.
 //   pre   : réductions d'images 2 × 2 (Resize d'échelle 1/s, demi-pixel, linéaire = moyenne exacte de deux
 //           lignes et deux colonnes) vers X_2, X_1, X_0, et plans du temps de X_0, X_1, X_2 ;
 //   post  : réductions 2 × 2 des trois encodages (sortie de l'encodeur, dans X_2) vers X_1 et X_0 ;

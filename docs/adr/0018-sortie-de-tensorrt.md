@@ -228,7 +228,12 @@ existeront, entrent dans la même garde.
 La mise en œuvre du verdict (étape 1, #1285) s'écarte du §1 sur trois points, notés dans
 `src/app/play/live/chain_verdict.h` et repris dans `a-faire-1-0.md` :
 
-- il tourne à l'ouverture, avant la lecture, et non sur un fil à part une fois la lecture commencée ;
+- il tourne à l'ouverture, avant la lecture, et non sur un fil à part une fois la lecture commencée. Gardé
+  sur mesure (RTX 4070 Ti, pilote 620.85.02, 15 décembre, un passage par cas) : à froid, 1,07 s en 1080p (la
+  plus grande entrée du SPAN ×2) sur 3,5 s du lancement à la lecture, 0,72 s en 720p ; au lancement suivant,
+  rien (2,2 s), le verdict étant gardé sous carte × pilote × module × modèle × taille. C'est sous le seuil de
+  2 s par chaîne (étape 1 ci-dessus, ADR 0017 §3) ; un fil à part ajouterait la bascule en pleine lecture pour
+  au plus une seconde, une fois par taille après chaque pilote ou version ;
 - un refus envoie toute la chaîne sur Vulkan, pas le seul réseau refusé : la bibliothèque du lecteur est une
   pour toute la chaîne ;
 - seul SPAN est jugé ; RIFE, DistilDRBA, TemporalFix et GMFSS ne le sont pas encore (entrées multiples, pas de

@@ -12,9 +12,9 @@
 // L'écart au graphe vient de là et de l'ordre des sommes.
 //
 // X_k et Y_k sont rangés en plans (pitch 0, NCHW) ou par pixel (pitch > 0 : les canaux du pixel se suivent,
-// complétés de zéros jusqu'à pitch, un multiple de 8). Le second est le format HWC8 de TensorRT en FP16 :
-// des blocs construits avec --inputIOFormats=hwc8 --outputIOFormats=hwc8 les lisent et les écrivent tels
-// quels, sans les copies de reformatage qui prenaient 41 % du dernier bloc (docs/interpolation.md).
+// complétés de zéros jusqu'à pitch, un multiple de 8). Le second, HWC8 en FP16, est celui des blocs de
+// convolution natifs : ils les lisent et les écrivent tels quels, sans les copies de reformatage qui
+// prenaient 41 % du dernier bloc du temps de TensorRT (docs/interpolation.md).
 
 #pragma once
 

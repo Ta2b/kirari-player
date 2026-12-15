@@ -1,7 +1,7 @@
-// Ce que partagent les moteurs fusionnés (RIFE, DistilDRBA) : leurs graphes CUDA, une chaîne de moteurs
-// TensorRT et de noyaux de colle capturée en un seul graphe par jeu d'adresses, les tampons de leur essai au
-// chargement et les tenseurs de leurs étapes. Le registre est GraphBook, celui de TrtEngine et du
-// SPAN FP8 : mêmes captures bornées, même éviction des jeux d'adresses périmés, même guérison après une série
+// Ce que partagent les moteurs fusionnés (RIFE, DistilDRBA) : leurs graphes CUDA, une chaîne de blocs de
+// convolution natifs et de noyaux de colle capturée en un seul graphe par jeu d'adresses, les tampons de leur
+// essai au chargement et les tenseurs de leurs étapes. Le registre est GraphBook, celui du SPAN natif :
+// mêmes captures bornées, même éviction des jeux d'adresses périmés, même guérison après une série
 // de rejeux réussis (un retour de veille ne coupe pas les graphes pour toute la séance), mêmes compteurs et
 // même notice.
 #pragma once

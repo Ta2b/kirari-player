@@ -37,7 +37,7 @@ class SharedActivations {
   std::int64_t bytes() const { return bytes_; }
   std::uint64_t generation() const { return generation_; }
   // Ce qui s'écrit dans la zone (C03-01). Chaque moteur déclare à son enqueue les octets qu'il y écrit : used
-  // pour un moteur entier (TrtEngine, SPAN FP8), [0, end), qui fait aussi monter activation_peak ; wrote pour
+  // pour un moteur entier (SPAN, ArtCNN, TFix), [0, end), qui fait aussi monter activation_peak ; wrote pour
   // les tampons d'un moteur fusionné, [from, end). Un moteur fusionné qui garde ses tampons d'un appel au
   // suivant (RIFE et DistilDRBA : l'encodage gardé, D6) s'en déclare le gardien (keep) ; ils restent valables
   // (kept_by) tant qu'aucun autre moteur n'a écrit sur eux. Un SPAN qui passe entre deux appels de RIFE sur

@@ -1,5 +1,5 @@
 // Les appels CUDA dont l'échec n'arrête rien (libération, destruction, mesure, versions) : journalisés
-// au canal « tensorrt » et l'erreur en attente effacée (P2.27), au lieu d'être ignorés en silence. Une
+// au canal « cuda » et l'erreur en attente effacée (P2.27), au lieu d'être ignorés en silence. Une
 // erreur collante reste : le prochain appel vérifié la rend en DeviceLost. Pour les fichiers .cpp
 // seulement (core/log.h n'entre pas dans nvcc).
 #pragma once
