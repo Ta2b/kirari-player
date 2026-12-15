@@ -1,7 +1,8 @@
 // Banc caché du RIFE fusionné (4.25 et 4.22 lite) à la taille de la lecture (1920 × 1088) : le temps d'une
 // image en régime établi, encodeur compris une fois sur trois (facteur 3 : la paire qui suit garde l'encodage
 // de B), puis sans encodeur, et le profil des dispatchs des réseaux au journal. L'écart entre l'image entière
-// et la somme des réseaux est ce que coûtent les noyaux de colle et les trous entre soumissions. Le second
+// et la somme des réseaux est ce que coûtent les noyaux de colle et les trous entre soumissions. L'image, ou
+// la variante mouvement (le flot et le masque), celle de la lecture quand le warp suit SPAN. Le second
 // banc prend deux tailles que les tables ne relèvent pas (1280 × 768, 3840 × 2176) : les choix déduits y
 // servent.
 //   kirari_vk_backend_tests "[.rife_fused_banc]"
@@ -32,7 +33,8 @@ constexpr int kFrames = 120;
 
 // Le temps d'une image de name à width × height, comme la lecture : le choix des tables ou le choix déduit,
 // sans mesure ; le profil sur demande ; avec ou sans matrices coopératives (--vk-no-matrix).
-void bench(const std::string& name, int width, int height, bool matrices, bool profile) {
+void bench(const std::string& name, int width, int height, bool matrices, bool profile,
+           onnx::RifeFusedOutput output = onnx::RifeFusedOutput::Image) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / (name + ".onnx");
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
   TempDir dir("kirari-rife-fused-banc");
@@ -42,8 +44,7 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
   if (!backend->capabilities().rife_fused) SKIP("appareil sans stockage 16 bits");
   const Shape input_shape{.dims = {1, 11, height, width}};
   Progress progress;
-  const auto manifest =
-      onnx::derive_rife_fused(onnx, dir.path(), height, width, onnx::RifeFusedOutput::Image);
+  const auto manifest = onnx::derive_rife_fused(onnx, dir.path(), height, width, output);
   REQUIRE(manifest);
   auto sha = onnx::sha256_file(*manifest);
   REQUIRE(sha);
@@ -67,8 +68,11 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
     REQUIRE(made);
     input = std::move(*made);
   }
-  auto out = rgb_tensor(*backend, width, height, TensorType::F16);
-  std::array outs{out->tensor()};
+  const bool motion = output == onnx::RifeFusedOutput::Motion;
+  auto out = rgb_tensor(*backend, width, height, TensorType::F16, motion ? 4 : 3);
+  auto mask = rgb_tensor(*backend, width, height, TensorType::F16, 1);
+  std::vector<Tensor> outs{out->tensor()};
+  if (motion) outs.push_back(mask->tensor());
 
   // Une image : nouvelle paire tous les trois appels (encodeur de B seul), sinon l'instant seul.
   const auto frame = [&](int i, bool encode) {
@@ -98,10 +102,10 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
   const double with_encoder = timed(true);
   const double without_encoder = timed(false);
   std::cout << std::format(
-      "\n== {} fusionné {}×{}{}{} : {:.3f} ms par image (encodeur une fois sur trois), "
+      "\n== {} fusionné {}×{}{}{}{} : {:.3f} ms par image (encodeur une fois sur trois), "
       "{:.3f} ms sans encodeur ==\n",
-      name, width, height, matrices ? "" : ", sans matrices", profile ? ", profil des dispatchs" : "",
-      with_encoder, without_encoder);
+      name, width, height, motion ? ", mouvement" : "", matrices ? "" : ", sans matrices",
+      profile ? ", profil des dispatchs" : "", with_encoder, without_encoder);
   loaded->reset();  // le profil des réseaux s'écrit au journal quand ils se déchargent
 }
 
@@ -111,7 +115,9 @@ TEST_CASE("RIFE fusionné : temps d'une image à 1920 × 1088", "[.rife_fused_ba
   const std::string name = GENERATE(as<std::string>{}, "rife_v4.25", "rife_v4.22_lite");
   const bool matrices = GENERATE(true, false);
   const bool profile = GENERATE(false, true);
-  bench(name, 1920, 1088, matrices, profile);
+  const auto output = GENERATE(onnx::RifeFusedOutput::Image, onnx::RifeFusedOutput::Motion);
+  if (!matrices && output == onnx::RifeFusedOutput::Motion) SKIP("mouvement : avec matrices seulement");
+  bench(name, 1920, 1088, matrices, profile, output);
 }
 
 TEST_CASE("RIFE fusionné : temps d'une image hors des tailles des tables", "[.rife_fused_banc_tailles]") {
