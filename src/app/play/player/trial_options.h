@@ -86,6 +86,9 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2026-12-31", "docs/moteurs.md"},
     // Vulkan : sommes float16 du direct empaqueté vidées tous les 16, 32 ou 64 canaux (device/profile.h).
     {"KIRARI_AB_VK_F16P_FLUSH",               Trial::Essai, "2026-12-31", "docs/moteurs.md"},
+    // Vulkan : paquets de canaux des tuiles à halo plafonnés à 16 ou 32 (Target::halo_kc_max), pour mesurer
+    // dans le réseau l'occupation qu'ils coûtent.
+    {"KIRARI_AB_VK_HALO_KC",                  Trial::Essai, "2026-12-31", "docs/moteurs.md"},
     // Vulkan : Conv en produits float16 par paires à somme float (v_dot2_f32_f16, net/program.h,
     // Target::f16_dot2), par défaut sous RADV ; 0 l'éteint (secours, ABBA), 1 la force en GLSL sous le pilote
     // AMD (essai à mesurer sur Radeon 860M).

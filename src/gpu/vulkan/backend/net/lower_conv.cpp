@@ -789,7 +789,8 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
     return refuse_node(RefusalCode::InputMismatch, n, "tuiles à halo hors de leurs bornes");
   }
   const std::uint32_t kc =
-      halo == 1 ? matrix_halo_step_channels(ckp(x->desc), subgroups, hpix, target_.max_shared_memory)
+      halo == 1 ? matrix_halo_step_channels(ckp(x->desc), subgroups, hpix, target_.max_shared_memory,
+                                            target_.halo_kc_max)
                 : matrix_step_channels(ckp(x->desc), subgroups, tm, np_shared, target_.max_shared_memory);
   if (!detail::matrix_split_fits(t, win->kh * win->kw * ckp(x->desc) / kc))
     return refuse_node(RefusalCode::InputMismatch, n, "découpe de K hors de ses bornes");

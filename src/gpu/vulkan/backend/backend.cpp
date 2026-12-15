@@ -177,6 +177,17 @@ BenchFlush f16p_flush_from_bench() {
   return {.refused = text};
 }
 
+// Le plafond des paquets de canaux des tuiles à halo selon KIRARI_AB_VK_HALO_KC (registre des essais) : 16 ou
+// 32 ; absente ou autre valeur, aucun.
+std::uint32_t halo_kc_from_bench() {
+  const char* value = std::getenv("KIRARI_AB_VK_HALO_KC");  // env: banc
+  if (value == nullptr) return 0;
+  const std::string_view text(value);
+  if (text == "16") return 16;
+  if (text == "32") return 32;
+  return 0;
+}
+
 // Les produits float16 par paires selon KIRARI_AB_VK_F16_DOT2 (registre des essais) : « 0 » les éteint (le
 // chemin d'avant, pour un ABBA), « 1 » les force ; absente ou autre valeur, le défaut.
 std::optional<bool> f16_dot2_from_bench() {
@@ -361,6 +372,11 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
             : std::format("--vk-weights-columns : sans effet sur la famille {}", name(profile_.family)));
   }
   take_lowering_recipes(profile_);  // device/profile.h
+  if (const std::uint32_t kc = halo_kc_from_bench(); kc != 0) {
+    set_halo_kc_max(profile_, kc);
+    log(BackendLogLevel::Info,
+        std::format("KIRARI_AB_VK_HALO_KC : paquets des tuiles à halo de {} canaux au plus", kc));
+  }
   if (const BenchFlush flush = f16p_flush_from_bench(); flush.channels != 0) {
     set_f16p_flush(profile_, flush.channels);
     log(BackendLogLevel::Info,

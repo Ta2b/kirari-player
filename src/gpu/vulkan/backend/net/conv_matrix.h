@@ -75,9 +75,10 @@ std::uint32_t matrix_step_channels(std::uint32_t cinp, std::uint32_t subgroups, 
 bool matrix_halo_stride(const Window& win);
 // Pixels de la fenêtre d'un groupe à halo de rows lignes de sortie (matrix_halo_pixels).
 std::uint32_t matrix_window_pixels(std::uint32_t rows, const Window& win);
-// Variante à halo : le plus grand de 64, 32, 16 qui divise cinp et dont les deux fenêtres tiennent.
+// Variante à halo : le plus grand de 64, 32, 16 qui divise cinp et dont les deux fenêtres tiennent ; au plus
+// kc_max s'il est posé (essai KIRARI_AB_VK_HALO_KC, Target::halo_kc_max).
 std::uint32_t matrix_halo_step_channels(std::uint32_t cinp, std::uint32_t subgroups, std::uint32_t hpix,
-                                        std::uint32_t max_shared);
+                                        std::uint32_t max_shared, std::uint32_t kc_max = 0);
 
 // La découpe de K tient-elle ? Au plus kMatrixMaxSplit tranches, au moins une étape par tranche, sans halo ni
 // épilogue en registres.

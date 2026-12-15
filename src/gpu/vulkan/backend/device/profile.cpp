@@ -181,6 +181,10 @@ bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl) {
   return true;
 }
 
+void set_halo_kc_max(DeviceProfile& profile, std::uint32_t channels) {
+  profile.target.halo_kc_max = channels;
+}
+
 void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels) {
   profile.target.f16p_flush = channels;
   const std::string suffix = std::format(":vidage-f16p-{}", channels);
