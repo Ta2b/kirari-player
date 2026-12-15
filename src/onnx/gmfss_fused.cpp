@@ -44,13 +44,6 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
   return std::nullopt;
 }
 
-// Les noyaux prennent une fusion dont les deux côtés sont des multiples de 32 (le quart du GridNet en entier
-// de pixels, les plans remplis de GMFSS étant des multiples de 64), et au plus 4K.
-bool size_valid(int height, int width) {
-  return height >= 32 && width >= 32 && height % 32 == 0 && width % 32 == 0 && height <= 2176 &&
-         width <= 3840;
-}
-
 }  // namespace
 
 std::string format_gmfss_manifest(const GmfssFusedManifest& manifest) {
@@ -75,7 +68,8 @@ std::expected<GmfssFusedManifest, Refusal> parse_gmfss_manifest(std::string_view
       return bad(std::move(*problem));
   }
   if (!header || !size) return bad("en-tête ou taille absents");
-  if (!size_valid(manifest.height, manifest.width)) return bad("taille que les noyaux ne prennent pas");
+  if (!gmfss_fusion_size_valid(manifest.height, manifest.width))
+    return bad("taille que les noyaux ne prennent pas");
   if (manifest.pieces.size() != kPieces) return bad("la fusion et l'IFNet attendus");
   if (manifest.sizes.size() != kPieces || manifest.digests.size() != kPieces)
     return bad("une taille et une empreinte par morceau attendues");
@@ -139,7 +133,7 @@ std::expected<std::vector<std::byte>, Refusal> gmfss_ifnet(std::span<const std::
 
 std::expected<std::filesystem::path, Refusal> derive_gmfss_fused(const std::filesystem::path& fusion,
                                                                  int height, int width) {
-  if (!size_valid(height, width))
+  if (!gmfss_fusion_size_valid(height, width))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("GMFSS natif : fusion de {}x{}, des multiples de 32 attendus", width, height));
   auto sha = sha256_file_known(fusion);

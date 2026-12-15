@@ -78,7 +78,7 @@ std::expected<Scale, Refusal> read_scale(const OnnxView& g, int index, float& ma
 
 // Un Concat à deux entrées sur l'axe axis (-1 : 1 ou 2, rendu dans axis).
 bool concat_on(const Node* n, std::int64_t& axis) {
-  const ir::Attribute* a = n != nullptr && n->op_type == "Concat" ? onnx_attribute(*n, "axis") : nullptr;
+  const ir::Attribute* a = n != nullptr && n->op_type == "Concat" ? n->attribute("axis") : nullptr;
   if (a == nullptr || n->inputs.size() != 2) return false;
   if (axis == -1 && (a->i == 1 || a->i == 2)) axis = a->i;
   return a->i == axis;
@@ -146,7 +146,7 @@ struct Path {
 };
 
 const char* transpose_step(const OnnxView& g, const Scale& s, const Node& n, bool merge, Path& path) {
-  const ir::Attribute* perm = onnx_attribute(n, "perm");
+  const ir::Attribute* perm = n.attribute("perm");
   if (perm == nullptr) return "Transpose sans perm";
   if (perm->ints == std::vector<std::int64_t>{0, 2, 1}) {
     ++path.transposed;
@@ -203,7 +203,7 @@ const char* projection(const OnnxView& g, const std::string& name, std::string& 
 // Add(scores, masque de l'échelle répété par Expand et Tile). Rend shifted.
 const char* scores_problem(const OnnxView& g, const Scale& s, const Node& softmax, const Node& scores,
                            const std::string& q, bool& shifted) {
-  const ir::Attribute* axis = onnx_attribute(softmax, "axis");
+  const ir::Attribute* axis = softmax.attribute("axis");
   if (softmax.inputs.size() != 1 || (axis != nullptr && axis->i != -1 && axis->i != 2))
     return "Softmax hors du dernier axe";
   const Node* div = g.producer(softmax.inputs[0]);
@@ -235,9 +235,9 @@ const char* norm_problem(const OnnxView& g, const Node* ln, const std::string& m
   if (ln == nullptr || ln->inputs.size() != 3 || ln->outputs.empty() || ln->inputs[0] != merged ||
       ln->inputs[1] != weights + "norm1.weight" || ln->inputs[2] != weights + "norm1.bias")
     return "norm1 : LayerNormalization de la fusion, poids par leurs noms";
-  const ir::Attribute* axis = onnx_attribute(*ln, "axis");
-  const ir::Attribute* stash = onnx_attribute(*ln, "stash_type");
-  const ir::Attribute* eps = onnx_attribute(*ln, "epsilon");
+  const ir::Attribute* axis = ln->attribute("axis");
+  const ir::Attribute* stash = ln->attribute("stash_type");
+  const ir::Attribute* eps = ln->attribute("epsilon");
   const ir::Tensor* gamma = g.constant(ln->inputs[1]);
   const ir::Tensor* beta = g.constant(ln->inputs[2]);
   if ((axis != nullptr && axis->i != -1) || (stash != nullptr && stash->i != 1) || gamma == nullptr ||
@@ -330,7 +330,7 @@ std::expected<std::string, Refusal> read_layer(Reading& r, const Scale& s, int b
     if (reader->op_type != "Shape") readers.push_back(reader);
   }
   const Node* next = readers.size() == 1 ? readers[0] : nullptr;
-  const ir::Attribute* axis = next != nullptr ? onnx_attribute(*next, "axis") : nullptr;
+  const ir::Attribute* axis = next != nullptr ? next->attribute("axis") : nullptr;
   const std::vector<std::string> pair{src, ln->outputs[0]};
   if (!cross && (next == nullptr || next->op_type != "Add" || next->inputs != pair))
     return missing(n.module + " : résiduel Add(source, norm1) attendu");

@@ -77,6 +77,13 @@ struct Node {
   std::vector<std::string> inputs;  // "" : entrée facultative absente
   std::vector<std::string> outputs;
   std::vector<Attribute> attributes;
+
+  // L'attribut de ce nom ; nullptr s'il manque.
+  const Attribute* attribute(std::string_view attribute_name) const {
+    for (const Attribute& attr : attributes)
+      if (attr.name == attribute_name) return &attr;
+    return nullptr;
+  }
 };
 
 // Forme déclarée d'une entrée ou d'une sortie. Une dimension symbolique vaut -1

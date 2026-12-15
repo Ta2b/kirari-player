@@ -45,7 +45,7 @@ const char* regions_problem(const OnnxView& g, const Node& rows, const std::stri
   for (int hops = 0; hops < 16 && map == nullptr; ++hops) {
     const Node* n = g.producer(t);
     if (n == nullptr || n->inputs.empty()) return "carte des régions introuvable";
-    const ir::Attribute* perm = n->op_type == "Transpose" ? onnx_attribute(*n, "perm") : nullptr;
+    const ir::Attribute* perm = n->op_type == "Transpose" ? n->attribute("perm") : nullptr;
     if (n->op_type == "Add") {
       map = n;
     } else if (perm != nullptr && perm->ints == std::vector<std::int64_t>{0, 1, 3, 2, 4, 5}) {

@@ -10,6 +10,7 @@
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
 #include "onnx/derived_files.h"
+#include "onnx/gmfss_fused.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/sha256.h"
 
@@ -17,13 +18,6 @@ namespace kirari::onnx {
 namespace {
 
 constexpr std::string_view kHeader = "kirari-gmfss-pair";
-
-// Les noyaux prennent une fusion dont les deux côtés sont des multiples de 32 (comme gmfss_fused.cpp), et au
-// plus 4K.
-bool size_valid(int height, int width) {
-  return height >= 32 && width >= 32 && height % 32 == 0 && width % 32 == 0 && height <= 2176 &&
-         width <= 3840;
-}
 
 // Le mouvement réduit tient dans la fusion, en multiples de 32 ; 0 × 0 : pas de réduction.
 bool motion_valid(const GmfssPairManifest& m) {
@@ -80,7 +74,8 @@ std::expected<GmfssPairManifest, Refusal> parse_gmfss_pair_manifest(std::string_
     if (auto problem = read_field(line->key, line->rest, manifest, seen)) return bad(std::move(*problem));
   }
   if (!seen.header || !seen.size) return bad("en-tête ou taille absents");
-  if (!size_valid(manifest.height, manifest.width)) return bad("taille que les noyaux ne prennent pas");
+  if (!gmfss_fusion_size_valid(manifest.height, manifest.width))
+    return bad("taille que les noyaux ne prennent pas");
   if (!motion_valid(manifest)) return bad("taille du mouvement que GMFlow ne prend pas");
   if (manifest.pieces.size() != 1) return bad("la paire des poids seule attendue");
   if (manifest.sizes.size() != 1 || manifest.digests.size() != 1)
@@ -99,7 +94,7 @@ bool is_gmfss_pair_manifest(const std::filesystem::path& path) {
 std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::filesystem::path& pair, int height,
                                                                 int width, int motion_height,
                                                                 int motion_width) {
-  if (!size_valid(height, width))
+  if (!gmfss_fusion_size_valid(height, width))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("GMFSS natif : fusion de {}x{}, des multiples de 32 attendus", width, height));
   if (!motion_valid(

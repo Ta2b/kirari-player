@@ -1,7 +1,5 @@
 #include "onnx/gmflow_onnx_view.h"
 
-#include <algorithm>
-
 namespace kirari::onnx {
 
 namespace ir = lower::onnx;
@@ -72,11 +70,6 @@ std::string_view OnnxView::base(std::string_view tensor) const {
 const ir::Node* OnnxView::made_by(std::string_view tensor, std::string_view op) const {
   const ir::Node* p = producer(base(tensor));
   return p != nullptr && p->op_type == op ? p : nullptr;
-}
-
-const ir::Attribute* onnx_attribute(const ir::Node& node, std::string_view name) {
-  const auto found = std::ranges::find(node.attributes, name, &ir::Attribute::name);
-  return found != node.attributes.end() ? &*found : nullptr;
 }
 
 }  // namespace kirari::onnx

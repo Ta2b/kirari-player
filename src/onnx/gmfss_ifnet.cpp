@@ -49,16 +49,16 @@ bool ordinary(const ir::Node* node, std::size_t inputs) {
 }
 
 bool int_attribute(const ir::Node& node, std::string_view attribute, std::int64_t expected) {
-  const auto* value = onnx_attribute(node, attribute);
+  const auto* value = node.attribute(attribute);
   return value == nullptr ? expected == 0 : value->i == expected;
 }
 
 bool linear_resize(const OnnxView& view, const ir::Node* node, float scale) {
   if (!ordinary(node, 3) || !node->inputs[1].empty() || !int_attribute(*node, "antialias", 0) ||
-      onnx_attribute(*node, "axes") != nullptr)
+      node->attribute("axes") != nullptr)
     return false;
-  const auto* mode = onnx_attribute(*node, "mode");
-  const auto* coordinate = onnx_attribute(*node, "coordinate_transformation_mode");
+  const auto* mode = node->attribute("mode");
+  const auto* coordinate = node->attribute("coordinate_transformation_mode");
   const auto* scales = view.constant(node->inputs[2]);
   return mode != nullptr && mode->s == "linear" && coordinate != nullptr && coordinate->s == "half_pixel" &&
          scales != nullptr && scales->floats == std::vector<float>{1.F, 1.F, scale, scale};
@@ -125,7 +125,7 @@ bool tail_matches(const OnnxView& view, const ir::Node& tail, const std::string&
   if (!ordinary(first, 2) || !ordinary(permute, 1) || !ordinary(second, 2) ||
       !linear_resize(view, resize, static_cast<float>(shape.reduce)))
     return false;
-  const auto* perm = onnx_attribute(*permute, "perm");
+  const auto* perm = permute->attribute("perm");
   return first->inputs[0] == tail.outputs[0] && permute->inputs[0] == first->outputs[0] &&
          second->inputs[0] == permute->outputs[0] && resize->inputs[0] == second->outputs[0] &&
          perm != nullptr && perm->ints == std::vector<std::int64_t>{0, 1, 4, 2, 5, 3} &&

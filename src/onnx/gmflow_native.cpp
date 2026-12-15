@@ -40,11 +40,6 @@ const ir::Node* node_of(const Model& model, const std::string& name, std::string
   return found != model.nodes.end() && found->second->op_type == op ? found->second : nullptr;
 }
 
-const ir::Attribute* attribute(const ir::Node& node, std::string_view name) {
-  const auto found = std::ranges::find(node.attributes, name, &ir::Attribute::name);
-  return found != node.attributes.end() ? &*found : nullptr;
-}
-
 // Les poids ONNX [cout][cin][k][k] rangés [cout][k²][cin].
 std::vector<float> reorder(const std::vector<float>& from, int cout, int cin, int kernel) {
   const auto taps = static_cast<std::size_t>(kernel) * static_cast<std::size_t>(kernel);
@@ -110,7 +105,7 @@ std::expected<float, Refusal> read_norm(const Model& model, const std::string& n
   const auto n = static_cast<std::size_t>(channels);
   if (!constant_is(model, node->inputs[1], n, &kOne) || !constant_is(model, node->inputs[2], n, &kZero))
     return missing(node_name + " : échelle ou décalage appris");
-  const ir::Attribute* eps = attribute(*node, "epsilon");
+  const ir::Attribute* eps = node->attribute("epsilon");
   return eps != nullptr ? eps->f : 1e-5F;
 }
 
@@ -150,7 +145,7 @@ std::string read_image(const Model& model, ImageNorm& b) {
     divided[side] = div->outputs.empty() ? std::string() : div->outputs[0];
   }
   const ir::Node* concat = node_of(model, "/flownet/Concat", "Concat");
-  const ir::Attribute* axis = concat != nullptr ? attribute(*concat, "axis") : nullptr;
+  const ir::Attribute* axis = concat != nullptr ? concat->attribute("axis") : nullptr;
   if (concat == nullptr || concat->inputs != std::vector{divided[0], divided[1]} || axis == nullptr ||
       axis->i != 0 || concat->outputs.size() != 1)
     return {};
@@ -456,7 +451,7 @@ std::expected<GmflowUpsampler, Refusal> gmflow_upsampler(std::span<const std::by
   if (producer == parsed->graph.nodes.end() || producer->op_type != "Concat" ||
       producer->inputs != std::vector{flow->outputs.front(), features->outputs.front()})
     return missing("upsampler : concaténation flot xy puis caractéristiques");
-  const ir::Attribute* axis = attribute(*producer, "axis");
+  const ir::Attribute* axis = producer->attribute("axis");
   if (axis == nullptr || axis->i != 1) return missing("upsampler : concaténation par canal");
   auto first = read_conv(model, first_name, "0", true, 3, 1, in, kPrefix);
   if (!first) return std::unexpected(std::move(first.error()));

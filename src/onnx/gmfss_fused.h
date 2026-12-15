@@ -31,6 +31,14 @@ struct GmfssFusedManifest {
   std::vector<std::string> digests;
 };
 
+// Les noyaux prennent une fusion dont les deux côtés sont des multiples de 32 (le quart du GridNet en entier
+// de pixels, les plans remplis de GMFSS étant des multiples de 64), et au plus 4K : la fusion seule comme la
+// paire (gmfss_pair_split.h).
+constexpr bool gmfss_fusion_size_valid(int height, int width) {
+  return height >= 32 && width >= 32 && height % 32 == 0 && width % 32 == 0 && height <= 2176 &&
+         width <= 3840;
+}
+
 std::string format_gmfss_manifest(const GmfssFusedManifest& manifest);
 // Refus : FieldOutOfRange (champ absent ou inconnu, taille hors des multiples de 32, morceaux en nombre).
 std::expected<GmfssFusedManifest, Refusal> parse_gmfss_manifest(std::string_view text);

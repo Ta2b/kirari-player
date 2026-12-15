@@ -37,7 +37,7 @@ const ir::Node* node_of(const OnnxView& g, const std::string& name, std::string_
 
 // Un attribut entier : le sien, ou implicit s'il est absent.
 std::int64_t int_attribute(const ir::Node& node, std::string_view name, std::int64_t implicit) {
-  const ir::Attribute* a = onnx_attribute(node, name);
+  const ir::Attribute* a = node.attribute(name);
   return a != nullptr ? a->i : implicit;
 }
 
@@ -146,7 +146,7 @@ std::string source_of(const OnnxView& g, const Nodes& n) {
   const ir::Node* found = g.producer(n.mm1->inputs[0]);
   if (found == nullptr || found->op_type != "Concat") return {};
   const ir::Node& concat = *found;
-  const ir::Attribute* axis = onnx_attribute(concat, "axis");
+  const ir::Attribute* axis = concat.attribute("axis");
   if (axis == nullptr || axis->i != -1 || concat.inputs.size() != 2 || concat.outputs.size() != 1 ||
       concat.inputs[1] != n.norm1->outputs[0] || concat.inputs[0] == concat.inputs[1] ||
       !only_read_by(g, concat.outputs[0], {n.mm1}))
@@ -183,7 +183,7 @@ std::expected<float, Refusal> read_norm(const OnnxView& g, const ir::Node& norm,
     out->gamma = gamma->floats;
     out->beta = beta->floats;
   }
-  const ir::Attribute* eps = onnx_attribute(norm, "epsilon");
+  const ir::Attribute* eps = norm.attribute("epsilon");
   return eps != nullptr ? eps->f : 1e-5F;
 }
 
