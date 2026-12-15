@@ -108,10 +108,6 @@ struct Target {
   // le noyau direct en fp16 empaqueté (net_conv.glsl, FLUSH) ; 0 : le vidage d'avant (8 canaux par uvec4 lu,
   // 16 sinon).
   std::uint32_t f16p_flush = 0;
-  // Essai KIRARI_AB_VK_HALO_KC : canaux par paquet des tuiles à halo plafonnés à 16 ou 32 (0 : le plus grand
-  // qui tient, 64 au plus). Le paquet fixe la mémoire partagée et les registres, donc les groupes par SM ;
-  // les clés ne changent pas (mêmes tables), un banc le compare dans le réseau.
-  std::uint32_t halo_kc_max = 0;
   // Essai KIRARI_AB_VK_F16_DOT2 : la variante par tuiles en produits float16 par paires à somme float
   // (net_conv_tiled_dot2_f16, VK_VALVE_shader_mixed_float_dot_product), mêmes réglages, poids en float16
   // (BlobType::F16, comme le fp16 empaqueté). f16_dot2_glsl : la même variante écrite en GLSL ordinaire

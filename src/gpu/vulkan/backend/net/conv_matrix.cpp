@@ -243,11 +243,9 @@ std::uint32_t matrix_window_pixels(std::uint32_t rows, const Window& win) {
 }
 
 std::uint32_t matrix_halo_step_channels(std::uint32_t cinp, std::uint32_t subgroups, std::uint32_t hpix,
-                                        const Target& target) {
+                                        std::uint32_t max_shared) {
   for (const std::uint32_t kc : {64U, 32U}) {
-    if (target.halo_kc_max != 0 && kc > target.halo_kc_max) continue;
-    if (cinp % kc == 0 && matrix_halo_shared_bytes(subgroups, kc, hpix) <= target.max_shared_memory)
-      return kc;
+    if (cinp % kc == 0 && matrix_halo_shared_bytes(subgroups, kc, hpix) <= max_shared) return kc;
   }
   return 16;
 }

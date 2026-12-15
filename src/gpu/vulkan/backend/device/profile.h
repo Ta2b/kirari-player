@@ -58,9 +58,6 @@ bool take_f16_dot2(DeviceProfile& profile, bool extension, bool glsl = false);
 // Les sommes float16 du noyau direct en fp16 empaqueté vidées tous les channels canaux (16, 32 ou 64,
 // variable de banc KIRARI_AB_VK_F16P_FLUSH) : cible et clés à part.
 void set_f16p_flush(DeviceProfile& profile, std::uint32_t channels);
-// Les paquets de canaux des tuiles à halo plafonnés (16 ou 32, variable de banc KIRARI_AB_VK_HALO_KC) ; clés
-// inchangées : un banc à cache neuf.
-void set_halo_kc_max(DeviceProfile& profile, std::uint32_t channels);
 
 DeviceProfile profile_device(const VkContext& context);
 
