@@ -4,22 +4,10 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <system_error>
 
 #include "core/charconv.h"
 
 namespace kirari::app::play {
-
-namespace {
-
-std::optional<int> whole_number(std::string_view text) {
-  int value = 0;
-  const auto [end, error] = core::from_chars(text.data(), text.data() + text.size(), value);
-  if (error != std::errc{} || end != text.data() + text.size()) return std::nullopt;
-  return value;
-}
-
-}  // namespace
 
 bool valid_factor(Factor factor) {
   if (factor.den == 1) return limits::kRifeFactor.contains(factor.num);
@@ -30,11 +18,11 @@ std::optional<Factor> parse_factor(std::string_view text) {
   Factor factor;
   const std::size_t point = text.find_first_of(".,");
   if (point == std::string_view::npos) {
-    const auto whole = whole_number(text);
+    const auto whole = core::parse_int(text);
     if (!whole) return std::nullopt;
     factor.num = *whole;
   } else {
-    const auto whole = whole_number(text.substr(0, point));
+    const auto whole = core::parse_int(text.substr(0, point));
     const std::string_view fraction = text.substr(point + 1);
     if (!whole || (fraction != "5" && fraction != "0")) return std::nullopt;
     factor = fraction == "5" ? Factor{.num = 2 * *whole + 1, .den = 2} : Factor{.num = *whole, .den = 1};

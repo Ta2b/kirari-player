@@ -2,10 +2,11 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <format>
 #include <utility>
 
+#include "core/charconv.h"
+#include "core/text.h"
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/refuse.h"
@@ -46,22 +47,8 @@ struct ProjectPush {
   std::uint32_t f_height, f_width;
 };
 
-std::optional<int> number(std::string_view text) {
-  int value = 0;
-  const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
-  if (ec != std::errc{} || end != text.data() + text.size()) return std::nullopt;
-  return value;
-}
-
-std::vector<std::string_view> split(std::string_view text, char sep) {
-  std::vector<std::string_view> parts;
-  for (std::size_t at = 0;;) {
-    const std::size_t next = text.find(sep, at);
-    parts.push_back(text.substr(at, next == std::string_view::npos ? std::string_view::npos : next - at));
-    if (next == std::string_view::npos) return parts;
-    at = next + 1;
-  }
-}
+using core::parse_int;
+using core::split;
 
 std::uint32_t u32(int v) {
   return static_cast<std::uint32_t>(v);
@@ -138,8 +125,8 @@ std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text)
   RifeFusedKey key;
   const auto x = head[0].find('x');
   if (x == std::string_view::npos) return std::nullopt;
-  const auto h = number(head[0].substr(0, x));
-  const auto w = number(head[0].substr(x + 1));
+  const auto h = parse_int(head[0].substr(0, x));
+  const auto w = parse_int(head[0].substr(x + 1));
   if (!h || !w) return std::nullopt;
   key.height = *h;
   key.width = *w;
@@ -150,7 +137,7 @@ std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text)
   if (reduce.size() > key.plan.reduce.size()) return std::nullopt;
   key.plan.blocks = static_cast<int>(reduce.size());
   for (std::size_t k = 0; k < reduce.size(); ++k) {
-    const auto d = number(reduce[k]);
+    const auto d = parse_int(reduce[k]);
     if (!d) return std::nullopt;
     key.plan.reduce[k] = *d;
   }

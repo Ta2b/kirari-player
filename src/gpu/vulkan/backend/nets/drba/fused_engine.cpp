@@ -1,10 +1,11 @@
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
 
 #include <algorithm>
-#include <charconv>
 #include <format>
 #include <utility>
 
+#include "core/charconv.h"
+#include "core/text.h"
 #include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/refuse.h"
@@ -47,12 +48,7 @@ struct ProjectPush {
   std::uint32_t f_height, f_width;
 };
 
-std::optional<int> number(std::string_view text) {
-  int value = 0;
-  const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
-  if (ec != std::errc{} || end != text.data() + text.size()) return std::nullopt;
-  return value;
-}
+using core::parse_int;
 
 std::uint32_t u32(int v) {
   return static_cast<std::uint32_t>(v);
@@ -128,9 +124,9 @@ std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text)
   DrbaFusedKey key;
   const auto x = head[0].find('x');
   if (x == std::string_view::npos) return std::nullopt;
-  const auto h = number(head[0].substr(0, x));
-  const auto w = number(head[0].substr(x + 1));
-  const auto t = number(head[1]);
+  const auto h = parse_int(head[0].substr(0, x));
+  const auto w = parse_int(head[0].substr(x + 1));
+  const auto t = parse_int(head[1]);
   if (!h || !w || !t) return std::nullopt;
   key.height = *h;
   key.width = *w;
@@ -139,13 +135,7 @@ std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text)
   key.glue_conv = head[2] == "colle-conv";
   if (!kernels::drba_fused_size_valid(key.plan, key.height, key.width)) return std::nullopt;
   // Les chemins viennent en dernier : ils peuvent porter des « : » (Windows).
-  for (std::size_t at = 0;;) {
-    const std::size_t bar = text.find('|', at);
-    key.artifacts.emplace_back(
-        text.substr(at, bar == std::string_view::npos ? std::string_view::npos : bar - at));
-    if (bar == std::string_view::npos) break;
-    at = bar + 1;
-  }
+  for (const std::string_view path : core::split(text, '|')) key.artifacts.emplace_back(path);
   if (key.artifacts.size() != 2 * kDrbaFusedBlocks + (key.glue_conv ? 0U : 1U)) return std::nullopt;
   return key;
 }

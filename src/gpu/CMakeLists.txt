@@ -22,4 +22,4 @@ target_include_directories(kirari_gpu INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/gen
 # Socle de calcul Vulkan (vk_compute), sous vulkan/compute.
 add_subdirectory(vulkan)
 # Les clés d'Artifact des moteurs fusionnés du backend CUDA, en C++ pur : testées sans CUDA (B03-09).
-kirari_add_module(cuda_fused_keys SOURCES nvidia/verdict/keys.cpp DEPS kirari::kernels)
+kirari_add_module(cuda_fused_keys SOURCES nvidia/verdict/keys.cpp DEPS kirari::kernels PRIVATE_DEPS kirari::core_types)
