@@ -38,6 +38,7 @@ constexpr std::uint64_t kHaloSplitMaxElements = std::uint64_t{1} << 18;
 constexpr std::uint32_t kMatrixBigMinChannels = 16;
 constexpr std::uint64_t kHaloTileMinPixels = std::uint64_t{1} << 14;
 constexpr std::uint64_t kHaloTileMaxPixels = std::uint64_t{1} << 18;
+constexpr std::uint32_t kStridedHaloMinChannels = 48;
 
 const KernelChoice* find(std::span<const KernelChoice> candidates, std::string_view variant,
                          std::span<const std::uint32_t> tuning) {
@@ -72,11 +73,31 @@ const KernelChoice* halo_tile(const Target& target, std::span<const KernelChoice
   return find(candidates, "coopmat", std::array<std::uint32_t, 8>{2, 4, 0, 0, 1, 0, 1, 1});
 }
 
+// Les têtes de bloc de RIFE et de DistilDRBA (3 × 3 de pas 2) : la tuile d'entrée et son halo une fois par
+// paquet de canaux, comme les noyaux CUDA (gpu/nvidia/kernels/conv/conv.cuh, quatre warps sur quatre lignes),
+// plutôt qu'une copie de A par prise. En 1080p, RTX 4070 Ti, profil par dispatch, dans le réseau, choix
+// d'avant contre tuiles à halo (µs) : RIFE 4.25, 64 → 128 en 34 × 60, 31,7 → 12,3, et 48 → 96 en 68 × 120,
+// 30,7 → 19,5 ; DistilDRBA, de 48 à 109 canaux d'entrée jusqu'à 68 × 120, 16,4 → 8,2, 18,4 → 12,3, 30,4 →
+// 22,4, 29,7 → 12,3, 28,6 → 23,6 (instant seul −4 à −5 %). Elles perdaient sous 48 canaux (RIFE, 15 → 96, 8,7
+// → 11,9) et dès 2^14 pixels (28 → 48 et 32 → 64 en 136 × 240, 23,0 → 25,9 et 29,2 → 35,4 ; TemporalFix,
+// lots de 6, jusqu'à 36,9 → 50,2) : le choix d'avant y reste. 96 → 192 en 34 × 60 (RIFE, bloc 0) y perd peu,
+// 20,5 → 22,5, et y gagne en 17 × 30 (DistilDRBA).
+const KernelChoice* strided_halo(const Target& target, std::span<const KernelChoice> candidates,
+                                 std::uint64_t pixels, std::uint32_t channels) {
+  if (!target.matrix_units || pixels == 0 || pixels >= kHaloTileMinPixels ||
+      channels < kStridedHaloMinChannels)
+    return nullptr;
+  if (const KernelChoice* c = find(candidates, "coopmat", std::array<std::uint32_t, 6>{1, 4, 0, 0, 1, 2}))
+    return c;
+  return find(candidates, "coopmat", std::array<std::uint32_t, 5>{1, 4, 0, 0, 1});
+}
+
 namespace {
 
-// Matrices coopératives : petite grille, puis grande grille ; nullptr hors de leurs règles.
+// Matrices coopératives : petite grille, puis grande grille ; nullptr hors de leurs règles. En pas 2, les
+// tuiles à halo de pas 2 seules, puis la règle des petites grilles.
 const KernelChoice* matrix_choice(const Target& target, std::span<const KernelChoice> candidates,
-                                  std::uint64_t pixels, std::uint32_t channels) {
+                                  std::uint64_t pixels, std::uint32_t channels, std::uint32_t stride) {
   // Matrices coopératives sur une petite grille (au plus detail::kMatrixSplitMaxPixels pixels de sortie, 64
   // canaux d'entrée au moins) : deux tuiles de M, deux sous-groupes, deux tuiles de sortie par groupe, plutôt
   // que la découpe de K en tête. DistilDRBA en 1080p, porte stricte, RTX 4070 Ti
@@ -89,13 +110,19 @@ const KernelChoice* matrix_choice(const Target& target, std::span<const KernelCh
   // pleine). DistilDRBA en 1080p, RTX 4070 Ti, en lecture, cache neuf, ABBA de huit passes
   // : 2,25 → 1,99 ms (corps 128 → 128 en 60 × 34 et 192 → 192 en 30 × 17, 0,385 et 0,321 → 0,356 et 0,223 ms
   // pour neuf) ; banc [.drba_fused_banc] 2,13 → 1,56 ms à instant seul.
-  if (const KernelChoice* c = small_halo_split(target, candidates, pixels, channels)) return c;
-  if (const KernelChoice* c = halo_tile(target, candidates, pixels, channels)) return c;
+  if (stride > 1) {
+    if (const KernelChoice* c = strided_halo(target, candidates, pixels, channels)) return c;
+  } else {
+    if (const KernelChoice* c = small_halo_split(target, candidates, pixels, channels)) return c;
+    if (const KernelChoice* c = halo_tile(target, candidates, pixels, channels)) return c;
+  }
   if (target.matrix_units && pixels != 0 && pixels <= detail::kMatrixSplitMaxPixels &&
       channels >= kMatrixSmallMinChannels) {
     if (const KernelChoice* c = find(candidates, "coopmat", std::array<std::uint32_t, 6>{2, 2, 0, 0, 0, 2}))
       return c;
   }
+  // En pas 2, les tuiles à halo des grandes grilles ne sont pas mesurées : la suite d'avant (aucune).
+  if (stride > 1) return nullptr;
   // Matrices sur une grande grille (au-delà de detail::kMatrixSplitMaxPixels pixels de sortie, 16 canaux
   // d'entrée au moins) : tuiles à halo (la fenêtre de KC canaux copiée une fois pour les KH × KW prises),
   // quatre tuiles de M, huit sous-groupes et sommes float16 quand elles sont permises, sinon une tuile,
@@ -230,9 +257,9 @@ const KernelChoice* direct_choice(const Target& target, std::span<const KernelCh
 
 const KernelChoice& deduced_choice(const Target& target, std::span<const KernelChoice> candidates,
                                    std::uint64_t pixels, std::uint32_t channels, std::uint32_t outputs,
-                                   std::uint32_t pointwise_channels) {
+                                   std::uint32_t pointwise_channels, std::uint32_t stride) {
   const KernelChoice& first = candidates.front();
-  if (const KernelChoice* c = matrix_choice(target, candidates, pixels, channels)) return *c;
+  if (const KernelChoice* c = matrix_choice(target, candidates, pixels, channels, stride)) return *c;
   if (target.matrix_first && matrix_variant(first)) return first;
   const std::uint32_t tiled_channels = channels != 0 ? channels : pointwise_channels;
   if (const KernelChoice* c = tiled_choice(candidates, pixels, tiled_channels, outputs)) return *c;

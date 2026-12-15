@@ -109,11 +109,13 @@ layout(constant_id = 36) const uint SHARED_B = 0;   // 1 : B de l'étape en mém
 // COUT multiple de 16. Le biais est alors rangé en 16 lignes identiques de NP floats, suivies
 // de l'identité 16 × 16 en float16.
 layout(constant_id = 37) const uint DIRECT_EPI = 0;
-// 1 : tuiles 2D avec halo (V5, au choix de l'autotuner, pas 1 et SHARED_B = 0 exigés). Un groupe
+// 1 : tuiles 2D avec halo (V5, au choix de l'autotuner, pas 1 ou 2 et SHARED_B = 0 exigés). Un groupe
 // couvre SUBGROUPS × TM lignes de 16 pixels ; pour chaque paquet de KC canaux, la fenêtre de ces
-// lignes et de leur halo ((KH − 1) × DH lignes, (KW − 1) × DW colonnes) est copiée une fois en
-// mémoire partagée, puis les KH × KW prises y lisent leurs tuiles A décalées, au lieu d'une
-// copie par prise.
+// lignes et de leur halo ((KH − 1) × DH lignes, (KW − 1) × DW colonnes, au pas de la Conv) est copiée une
+// fois en mémoire partagée, puis les KH × KW prises y lisent leurs tuiles A décalées, au lieu d'une
+// copie par prise. En pas 2, chaque ligne de la fenêtre est rangée colonnes paires puis impaires, comme la
+// tuile d'entrée des noyaux CUDA (gpu/nvidia/kernels/conv/conv.cuh) : les 16 pixels d'une tuile A restent
+// voisins, lus au pas d'un pixel.
 layout(constant_id = 38) const uint HALO = 0;
 // Tuiles de 16 canaux de sortie par groupe (V1, découpage des canaux) : 0, toutes ; sinon NTG,
 // diviseur de NT, et la grille en z compte N × NT / NTG groupes (l'image, puis la part des canaux).
@@ -143,8 +145,9 @@ const uint BM = SUBGROUPS * TM * TPIX;
 const uint QA = KC / 8u;                        // uvec4 de canaux par pixel et par étape
 const uint AS = QA + (QA / 4u + 1u) / 2u;      // pas d'une ligne de A, en uvec4 (+1 dès KC = 32)
 const uint ROWS = SUBGROUPS * TM;               // HALO : lignes de 16 pixels d'un groupe
-const uint HWID = 16u + (KW - 1u) * DW;         // HALO : largeur de la fenêtre
-const uint HPIX = (ROWS + (KH - 1u) * DH) * HWID;  // HALO : pixels de la fenêtre
+const uint HWID = 15u * SW + (KW - 1u) * DW + 1u;  // HALO : largeur de la fenêtre
+const uint HEVEN = SW == 2u ? (HWID + 1u) / 2u : HWID;  // HALO, pas 2 : colonnes paires, rangées d'abord
+const uint HPIX = ((ROWS - 1u) * SH + (KH - 1u) * DH + 1u) * HWID;  // HALO : pixels de la fenêtre
 const uint ABUF = (HALO == 1u ? HPIX : BM) * AS;  // un tampon de A
 // Canaux de K par prise : ceux de x complétés à 16. CXP n'est que le pas de pixel de x, plus large quand x
 // est une tranche de canaux de son parent (sortie de Split, entrée d'un Concat rangée en place).
@@ -312,14 +315,19 @@ void stage_a(uint buf, uint n, uint first_pixel, uint s) {
 // par les autres groupes, rares sur les petites grilles.
 const uint A_PER = (BM * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
 
-// HALO : le paquet i (point i / QA de la fenêtre, huit canaux) du paquet de canaux chunk, pour les lignes
-// row0… du groupe et les colonnes x0… (pas 1) : son indice dans src4, ou kNoA hors de l'image et au-delà de
+// HALO : la colonne de la fenêtre rangée à la place h de sa ligne, et la place de la colonne w (pas 2 : les
+// paires d'abord).
+uint halo_column(uint h) { return SW == 2u ? (h < HEVEN ? 2u * h : 2u * (h - HEVEN) + 1u) : h; }
+uint halo_place(uint w) { return SW == 2u ? (w & 1u) * HEVEN + (w >> 1u) : w; }
+
+// HALO : le paquet i (point i / QA de la fenêtre, huit canaux) du paquet de canaux chunk, pour les lignes de
+// sortie row0… du groupe et ses colonnes x0… : son indice dans src4, ou kNoA hors de l'image et au-delà de
 // CIN (zéro).
 uint halo_index(uint i, uint n, uint row0, uint x0, uint chunk) {
   uint hp = i / QA;
   uint c = chunk * KC + (i % QA) * 8u;
-  int iy = int(row0 + hp / HWID) - int(PT);
-  int ix = int(x0 + hp % HWID) - int(PL);
+  int iy = int(row0 * SH + hp / HWID) - int(PT);
+  int ix = int(x0 * SW + halo_column(hp % HWID)) - int(PL);
   bool inside = c < CIN && iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN);
   return inside ? (((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u : kNoA;
 }
@@ -421,7 +429,7 @@ void main() {
     [[unroll]] for (uint c16 = 0u; c16 < KC; c16 += 16u) {                                                     \
       coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a[TM];                                       \
       [[unroll]] for (uint t = 0u; t < TM; ++t) {                                                              \
-        uint hp = (sg * TM + t + ky * DH) * HWID + kx * DW;                                                     \
+        uint hp = ((sg * TM + t) * SH + ky * DH) * HWID + halo_place(kx * DW);                                  \
         coopMatLoad(a[t], tile_a, buf * ABUF + hp * AS + c16 / 8u, AS, gl_CooperativeMatrixLayoutRowMajor);    \
       }                                                                                                         \
       [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {                                                          \

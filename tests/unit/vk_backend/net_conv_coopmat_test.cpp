@@ -339,12 +339,17 @@ TEST_CASE("Réseau : mémoire partagée des modules coopmat par tuiles égale au
             }
           }
         }
-        const std::uint32_t hpix = vk::net::detail::matrix_halo_pixels(subgroups * tm, 3, 3, 1, 1);
-        const std::map<std::uint32_t, std::uint32_t> h{
-            {13, 64}, {16, 3},  {17, 3}, {20, 1}, {21, 1}, {30, tm}, {31, subgroups * 32},
-            {32, 32}, {33, 32}, {38, 1}};
-        CHECK(spirv_shared_bytes(words, h).value_or(0) ==
-              vk::net::detail::matrix_halo_shared_bytes(subgroups, 32, hpix));
+        for (const std::uint32_t stride : {1U, 2U}) {
+          INFO(name << " : halo, " << subgroups << " sous-groupes, tm " << tm << ", pas " << stride);
+          const std::uint32_t hpix =
+              vk::net::detail::matrix_halo_pixels(subgroups * tm, 3, 3, 1, 1, stride, stride);
+          const std::map<std::uint32_t, std::uint32_t> h{{13, 64},     {16, 3},      {17, 3},
+                                                         {18, stride}, {19, stride}, {20, 1},
+                                                         {21, 1},      {30, tm},     {31, subgroups * 32},
+                                                         {32, 32},     {33, 32},     {38, 1}};
+          CHECK(spirv_shared_bytes(words, h).value_or(0) ==
+                vk::net::detail::matrix_halo_shared_bytes(subgroups, 32, hpix));
+        }
       }
     }
   }
@@ -378,6 +383,55 @@ TEST_CASE("Réseau : coopmat par tuiles et découpe de K contre l'interpréteur 
         check_graph(rig, graph, inputs, option.variant == "coopmat_acc16" ? kSums16 : kFp16, choices);
       }
     }
+  }
+}
+
+// Sur un appareil à matrices coopératives : chaque tuile à halo d'une 3 × 3 de pas 2 contre l'interpréteur,
+// sur des bords qu'aucune tuile ne couvre entièrement (colonnes et lignes de sortie impaires, entrée de
+// largeur impaire), et un nombre de canaux d'entrée qui n'est pas multiple de 16. Ailleurs, rien ne
+// s'exécute.
+TEST_CASE("Réseau : tuiles à halo de pas 2 contre l'interpréteur sur l'appareil",
+          "[vk_backend][net][conv][coopmat_halo2]") {
+  NetRig rig = make_net_rig();
+  if (!rig.target.matrix_units) {
+    SKIP("pas de matrices coopératives sur " << rig.context->caps().device_name
+                                             << " : tuiles à halo de pas 2 non exécutées ici");
+  }
+  constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
+  struct Shape {
+    std::int64_t cin, cout, h, w;
+  };
+  for (const Shape s : {Shape{40, 64, 27, 71}, Shape{64, 128, 68, 120}, Shape{28, 48, 34, 61}}) {
+    INFO("pas 2, " << s.cin << " → " << s.cout << ", entrée " << s.h << " × " << s.w);
+    // Une 1 × 1 d'abord : la 3 × 3 lit du Nhwc16, comme les têtes de bloc.
+    ModelBuilder m;
+    m.input("x", {1, 3, s.h, s.w}, kirari::lower::onnx::kFloat16);
+    add_weight(m, "w0", {s.cin, 3, 1, 1}, true, 50);
+    add_weight(m, "w1", {s.cout, s.cin, 3, 3}, true, 51, 0.1F);
+    add_weight(m, "b1", {s.cout}, true, 52);
+    m.node("Conv", {"x", "w0"}, {"c0"});
+    m.node("Conv", {"c0", "w1", "b1"}, {"c1"},
+           {attr_ints("pads", {1, 1, 1, 1}), attr_ints("strides", {2, 2})})
+        .node("LeakyRelu", {"c1"}, {"y"}, {attr_float("alpha", 0.2F)});
+    m.output("y", kirari::lower::onnx::kFloat16);
+    const kirari::lower::Graph graph = build(m);
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {"x", test_values(kirari::lower::DataType::F16, {1, 3, s.h, s.w}, 33)}};
+    const std::vector<vk::net::KernelChoice> defaults =
+        require_value(vk::net::default_choices(graph, rig.target));
+    const std::size_t conv = nth_conv(graph, 2);
+    std::size_t tried = 0;
+    for (const vk::net::KernelChoice& option : require_value(vk::net::candidates(graph, conv, rig.target))) {
+      if (!is_matrix(option) || vk::net::detail::matrix_tuning(option).halo != 1) continue;
+      std::vector<vk::net::KernelChoice> choices = defaults;
+      choices[conv] = option;
+      std::string tuning;
+      for (const std::uint32_t t : option.tuning) tuning += " " + std::to_string(t);
+      INFO(option.variant << tuning);
+      check_graph(rig, graph, inputs, option.variant == "coopmat_acc16" ? kSums16 : kFp16, choices);
+      ++tried;
+    }
+    CHECK(tried > 0);
   }
 }
 
