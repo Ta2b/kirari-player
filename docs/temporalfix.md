@@ -36,9 +36,9 @@ commun (`src/lower`), reliés par les noyaux `src/kernels/glsl/tfix_fused_*.comp
 colles écrivent les entrées des trois blocs et de la tête par pixel (Nhwc16), point par point en blocs de 16 octets,
 comme les noyaux natifs : leurs Conv les lisent sans copie (en demi-taille 1080p, ~115 Mo de copies par fenêtre en
 moins) ; sans matrices, elles restent en plans. RTX 4070 Ti, avec matrices, banc `[.tfix_fused_banc]`, 1080p : fenêtre
-2,13 ms en demi-taille et 7,46 ms en pleine taille, contre 1,70 et 6,21 ms en CUDA natif (15 décembre 2026). L'écart
-restant : la colle du bloc 2 et sa première Conv, que le CUDA fond (0,82 + 0,57 contre 0,87 ms en pleine taille), la
-tête de confiance (2,35 contre 1,96 ms) et le mélange (0,57 contre 0,43 ms).
+2,10 ms en demi-taille et 7,30 ms en pleine taille, contre 1,70 et 6,21 ms en CUDA natif (15 décembre 2026). L'écart
+restant : la colle du bloc 2 et sa première Conv, que le CUDA fond (0,69 + 0,56 contre 0,87 ms en pleine taille), la
+tête de confiance (2,35 contre 1,96 ms) et le mélange (0,55 contre 0,43 ms).
 
 Quand la version fusionnée est refusée (taille hors des noyaux, refus du moteur), le graphe à cache de l'encodeur
 tourne tel quel : Equal, Where et ConstantOfShape se plient une fois la taille fixée ; Abs, Expand, CumSum,

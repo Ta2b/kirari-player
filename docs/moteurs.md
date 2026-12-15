@@ -217,6 +217,14 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   lavapipe. RTX 4070 Ti, un passage : RIFE 4.25 3,47 → 3,21 ms par passe (colle conv-matrice 468 → 329 µs, fin
   245 → 201 µs) ; DistilDRBA instant seul 0,933 → 0,925 ms en mouvement, 1,006 → 0,966 ms en image (fin 58 → 46
   µs) ; TemporalFix pleine taille 7,46 → 7,40 ms. ACO (RDNA 3) : fin de DistilDRBA 519 → 509 instructions.
+- **TemporalFix fusionné : la colle relève le bloc d'avant une fois par groupe** (15 décembre 2026) :
+  `tfix_fused_glue` copie en mémoire partagée la région du niveau précédent que ses 16 × 16 points lisent (11
+  × 11 points au plus, le niveau précédent ayant au plus 0,6 fois les points), puis interpole de là, au lieu de
+  quatre lectures globales par point et par canal. Sortie au bit près sous lavapipe, en plans comme par pixel.
+  RTX 4070 Ti, un passage : colle du niveau 2 841 → 690 µs, du niveau 1 149 → 129 µs ; fenêtre pleine taille
+  7,40 → 7,30 ms, demi-taille 2,12 → 2,10 ms. Audit ISA Mesa : 48 VGPR sur RDNA 3, 32 sur RDNA 2, sans
+  débordement ; Intel, registres vivants 111 → 66 (Tiger Lake) et 98 → 67 (DG2), cycles 63 598 → 53 142 et
+  60 836 → 50 970.
 - **TemporalFix fusionné : entrées des Conv écrites point par point** (15 décembre 2026) : avec matrices, X_0 à
   X_2 et l'entrée de la tête sont rangés par pixel au pas de 16 ou 32 canaux ; `tfix_fused_first`, `_glue` et
   `_conf` les écrivaient canal par canal, 2 octets au pas du point. Ils gardent les canaux d'un point par paires
