@@ -19,14 +19,6 @@ namespace kirari::exporter {
 
 // --- Chemins, refus et formats ---
 
-std::string utf8(const std::filesystem::path& path) {
-  return core::to_utf8(path);
-}
-
-std::unexpected<Refusal> refuse_av(RefusalCode code, std::string_view where, int error) {
-  return refuse(code, std::format("{} : {}", where, av_error_text(error)));
-}
-
 AVPixelFormat pixel_format(Layout layout) {
   switch (layout) {
     case Layout::P010:

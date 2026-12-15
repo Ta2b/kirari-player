@@ -84,7 +84,7 @@ class Muxer {
   std::filesystem::path partial_path_;  // écrit ici, puis renommé en output_path_ à la fin
   std::string copy_error_;
   Container container_ = Container::Matroska;
-  InputPtr input_;
+  FormatPtr input_;
   AVFormatContext* output_ = nullptr;
   std::vector<int> map_;  // flux de la source → flux de la sortie, -1 : non copié
   int source_video_ = -1;

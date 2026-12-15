@@ -14,6 +14,7 @@ extern "C" {
 
 #include "core/log.h"
 #include "core/thread.h"
+#include "core/utf8_path.h"
 #include "export/av_handles.h"
 #include "export/muxer.h"
 #include "export/video_encoder.h"
@@ -331,7 +332,7 @@ void ExportWriter::run(const std::stop_token& stop) {
     warning_ = s.muxer.copy_error();
   }
   log->info("export écrit : {} images dont {} répétées, {} Mo, {}", frames_.load(), repeated_.load(),
-            bytes_.load() / 1'000'000, utf8(output_));
+            bytes_.load() / 1'000'000, core::to_utf8(output_));
   if (s.shifted > 0) log->warn("{} images reçues à un instant déjà passé, décalées", s.shifted);
   const std::scoped_lock lock(mutex_);
   done_ = true;

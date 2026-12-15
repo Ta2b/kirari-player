@@ -44,7 +44,7 @@ struct Written {
 int count_packets(const std::filesystem::path& file, AVMediaType type) {
   AVFormatContext* raw = nullptr;
   REQUIRE(avformat_open_input(&raw, file.string().c_str(), nullptr, nullptr) == 0);
-  const InputPtr input(raw);
+  const FormatPtr input(raw);
   REQUIRE(avformat_find_stream_info(raw, nullptr) >= 0);
   int count = 0;
   const PacketPtr packet(av_packet_alloc());

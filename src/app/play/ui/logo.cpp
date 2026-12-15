@@ -9,6 +9,8 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include "av/av_handles.h"
+
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/frame.h>
@@ -16,26 +18,13 @@ extern "C" {
 }
 
 namespace kirari::app::play {
-namespace {
-
-struct CodecFree {
-  void operator()(AVCodecContext* context) const { avcodec_free_context(&context); }
-};
-struct PacketFree {
-  void operator()(AVPacket* packet) const { av_packet_free(&packet); }
-};
-struct FrameFree {
-  void operator()(AVFrame* frame) const { av_frame_free(&frame); }
-};
-
-}  // namespace
 
 std::optional<RgbaImage> decode_png(std::string_view bytes) {
   const AVCodec* codec = avcodec_find_decoder(AV_CODEC_ID_PNG);
   if (codec == nullptr || bytes.empty()) return std::nullopt;
-  const std::unique_ptr<AVCodecContext, CodecFree> context(avcodec_alloc_context3(codec));
-  const std::unique_ptr<AVPacket, PacketFree> packet(av_packet_alloc());
-  const std::unique_ptr<AVFrame, FrameFree> frame(av_frame_alloc());
+  const av::CodecContextPtr context(avcodec_alloc_context3(codec));
+  const av::PacketPtr packet(av_packet_alloc());
+  const av::FramePtr frame(av_frame_alloc());
   if (!context || !packet || !frame || avcodec_open2(context.get(), codec, nullptr) < 0) return std::nullopt;
   // Le décodeur lit jusqu'à AV_INPUT_BUFFER_PADDING_SIZE octets au-delà des données : une copie bordée de
   // zéros.

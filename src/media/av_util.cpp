@@ -16,10 +16,6 @@ extern "C" {
 
 namespace kirari::media {
 
-std::unexpected<Refusal> refuse_av(RefusalCode code, std::string_view where, int error) {
-  return refuse(code, std::format("{} : {}", where, av_error_text(error)));
-}
-
 namespace {
 
 constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
