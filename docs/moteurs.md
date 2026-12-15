@@ -223,6 +223,14 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   × t est exact). Sorties au bit près sous lavapipe. RTX 4070 Ti, un passage : fin mouvement 45,5 → 28,1 µs (CUDA
   23,5), image 93 → 83 µs ; fenêtre image à instant seul 0,974 → 0,958 ms, mouvement dans le bruit. Audit ISA
   Mesa, instructions par pixel : mouvement 509 → 268 (RDNA 3), 408 → 218 (RDNA 2), 497 → 268 (DG2).
+- **DistilDRBA fusionné : la ConvTranspose finale du bloc 2 par phases** (15 décembre 2026) : avec matrices, le
+  morceau du bloc 2 s'arrête à son entrée F (Nhwc16) et `drba_fused_project_matrix` la calcule par phases, comme
+  la projection du CUDA (nets/drba/tail.cuh) : quatre prises utiles par phase, deux tuiles de 16 sorties pour les
+  20 canaux que lit la fin, sommes en float, un sous-groupe par phase sur quatre lignes de F (chaque tuile de
+  poids lue une fois pour les quatre). La Conv 3 × 3 de 80 sorties qu'elle remplace tournait en coopmat_tb_acc16 à
+  64 groupes pour 60 SM. RTX 4070 Ti, un passage : 33,8 µs (41-43 en porte stricte) → 21-22 µs (CUDA 15) ;
+  fenêtre à instant seul, mouvement, 0,915 → 0,878 ms. Contre la ConvTranspose en double 86,8 dB ; chaîne contre
+  l'interpréteur inchangée (62,20-62,23 dB à tau 0,5). Audit ISA Mesa (RDNA 3) : 168 VGPR, sans débordement.
 - **TemporalFix fusionné : la colle relève le bloc d'avant une fois par groupe** (15 décembre 2026) :
   `tfix_fused_glue` copie en mémoire partagée la région du niveau précédent que ses 16 × 16 points lisent (11
   × 11 points au plus, le niveau précédent ayant au plus 0,6 fois les points), puis interpole de là, au lieu de

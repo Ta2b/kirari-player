@@ -6,10 +6,11 @@
 // Sur une carte à matrices coopératives, la première Conv du bloc 2 est faite par la colle sur X_2 calculé à
 // la volée (drba_fused_glue_conv_matrix.comp, le chemin chaud du moteur CUDA) : le morceau du bloc 2 part de
 // sa sortie, sans partie fixe à part ; les sommes des canaux fixes sont gardées en float d'un instant à
-// l'autre. L'interface est celle du moteur DistilDRBA entier : deux entrées « pair01 » et « pair12 » de 1 × 7
-// × H × W et une sortie de 1 × 3 × H × W ; ou, variante mouvement, deux sorties : le flot 1 × 4 et le masque
-// 1 × 1 du warp final. Les tampons intermédiaires (X_k, Y_k) vivent dans un tampon du moteur
-// (drba_fused_layout).
+// l'autre. Sa ConvTranspose finale y est faite à part par phases (drba_fused_project_matrix.comp, la
+// projection du moteur CUDA) : le morceau s'arrête à son entrée, F, écrite en Nhwc16. L'interface est celle
+// du moteur DistilDRBA entier : deux entrées « pair01 » et « pair12 » de 1 × 7 × H × W et une sortie de 1 × 3
+// × H × W ; ou, variante mouvement, deux sorties : le flot 1 × 4 et le masque 1 × 1 du warp final. Les
+// tampons intermédiaires (X_k, Y_k) vivent dans un tampon du moteur (drba_fused_layout).
 #pragma once
 
 #include <array>
@@ -42,7 +43,7 @@ namespace kirari::gpu::vk {
 // La clé d'un Artifact de ce moteur : « drba-fused-vk:<h>x<w>:<t>:<tête>:<artefact0>|<artefact1>… », les
 // artefacts des morceaux (chemins complets) dans l'ordre encodeur, blocs 0 à 2 sans la partie fixe de leur
 // tête, puis ces parties fixes ; <tête> vaut « colle-conv » quand la colle fait la tête du bloc 2 (pas de
-// partie fixe pour lui), « parties » sinon.
+// partie fixe pour lui) et la projection sa queue, « parties » sinon.
 struct DrbaFusedKey {
   int height = 0;
   int width = 0;
@@ -74,6 +75,14 @@ Done record_drba_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& reco
                                         const BufferView& cache, const BufferView& head,
                                         const BufferView& weights, const BufferView& bias,
                                         std::uint32_t subgroup_size);
+// La ConvTranspose finale du bloc 2 par matrices (drba_fused_project_matrix.comp) sur F de f_height × f_width
+// en Nhwc16 (channels canaux, multiple de 16) : les kDrbaFusedReadChannels premiers plans de y, de 2 f_height
+// × 2 f_width ; weights et bias, rife_fused_tail_matrix ; sous-groupes de subgroup_size
+// (rife_fused_finish_matrix_subgroup).
+Done record_drba_fused_project_matrix(PipelineCache& pipelines, Recorder& recorder, int f_height, int f_width,
+                                      int channels, const BufferView& feature, const BufferView& y,
+                                      const BufferView& weights, const BufferView& bias,
+                                      std::uint32_t subgroup_size);
 // Colonnes du cache des sommes fixes : celles de la sortie de la tête, arrondies à 16.
 constexpr int drba_glue_conv_cache_width(int out_width) {
   return (out_width + 15) / 16 * 16;
@@ -82,13 +91,13 @@ constexpr int drba_glue_conv_cache_width(int out_width) {
 class DrbaFusedEngine final : public Engine {
  public:
   // Les morceaux chargés (encodeur, puis un par bloc) : vérifie leurs entrées et sorties contre le
-  // découpage et alloue les tampons intermédiaires. key.glue_conv : head, la tête du bloc 2 (lue dans son
-  // ONNX), et subgroup, la taille de sous-groupe de la colle par matrices. Refus : InputMismatch,
-  // ShapeInvalid (tête), ceux de l'allocation.
+  // découpage et alloue les tampons intermédiaires. key.glue_conv : head et tail, la tête et la queue du bloc
+  // 2 (lues dans son ONNX), et subgroup, la taille de sous-groupe de la colle et de la projection par
+  // matrices. Refus : InputMismatch, ShapeInvalid (tête, queue), ceux de l'allocation.
   static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const DrbaFusedKey& key,
       std::vector<std::unique_ptr<VulkanEngine>> pieces, const std::optional<net::ConvHead>& head = {},
-      std::uint32_t subgroup = 0);
+      const std::optional<net::ConvTail>& tail = {}, std::uint32_t subgroup = 0);
   ~DrbaFusedEngine() override;
   DrbaFusedEngine(const DrbaFusedEngine&) = delete;
   DrbaFusedEngine& operator=(const DrbaFusedEngine&) = delete;
@@ -130,8 +139,15 @@ class DrbaFusedEngine final : public Engine {
   // Le bloc k : sa colle (k ≥ 1), la partie fixe de sa tête (hors D6), puis sa suite.
   std::expected<void, Refusal> enqueue_block(BackendQueue& queue, const Glue& glue, int k, bool times_only);
   BufferView scratch(std::size_t offset, std::int64_t elements) const;
-  // key.glue_conv : les poids de la tête du bloc 2, le cache des sommes fixes et la sortie de la tête.
+  // key.glue_conv : les poids de la tête du bloc 2, le cache des sommes fixes et la sortie de la tête ; ceux
+  // de sa queue, et F.
   Done take_glue_conv(const net::ConvHead& head, std::uint32_t subgroup);
+  Done take_projection(const net::ConvTail& tail);
+  // La queue du bloc 2 (glue_conv_) : Y_2 depuis F.
+  Done record_projection(Recorder& recorder, const BufferView& y) const;
+  // La fin sur Y_2 (y), précédée de la projection avec glue_conv_ ; io, comme Glue::io.
+  Done record_finish(Recorder& recorder, std::span<const BufferView, 4> io, const BufferView& y,
+                     bool motion) const;
   // La colle qui fait la tête du bloc 2 (glue_conv_) : cold, les sommes des canaux fixes calculées.
   Done record_glue_conv(Recorder& recorder, bool cold, const BufferView& y, const BufferView& pair01,
                         const BufferView& x) const;
@@ -164,6 +180,12 @@ class DrbaFusedEngine final : public Engine {
   VkDeviceSize conv_bias_offset_ = 0;
   std::optional<Buffer> conv_cache_;
   std::optional<Buffer> conv_out_;
+  // Sa queue faite par la projection : poids et biais (ceux-ci à project_bias_offset_), et F, la sortie du
+  // morceau du bloc 2 en Nhwc16, qu'elle lit.
+  std::optional<Buffer> project_params_;
+  VkDeviceSize project_bias_offset_ = 0;
+  std::optional<Buffer> feature_;
+  int feature_channels_ = 0;
   std::vector<std::string> inputs_{"pair01", "pair12"};
   std::vector<std::string> outputs_{"out"};
   static constexpr std::size_t kMaxGlues = 16;

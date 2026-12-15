@@ -46,6 +46,7 @@ set(tensor_shaders
   "${glsl}/drba_fused_glue_conv_matrix.comp"
   "${glsl}/drba_fused_post.comp"
   "${glsl}/drba_fused_pre.comp"
+  "${glsl}/drba_fused_project_matrix.comp"
   "${glsl}/flow_max.comp"
   "${glsl}/frame_stats.comp"
   "${glsl}/gmfss_normalize.comp"
