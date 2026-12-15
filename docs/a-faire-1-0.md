@@ -63,9 +63,10 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
 
      Point 7 (choix de Tatoub, 14 décembre : on ne reviendra pas sur TensorRT) : verdict mesuré à froid sur la
      RTX 4070 Ti le 15 décembre, 1,07 s en 1080p et 0,72 s en 720p, sous le seuil de 2 s : il reste à l'ouverture
-     (ADR 0018, Écarts) ; commentaires du backend CUDA qui parlaient encore de TensorRT corrigés. Reste : ci.yml
-     entière sur main ; les vérifications de Tatoub sur ses cartes (RTX 4070 Ti et 2070 Super, Linux et Windows : installation
-     neuve et mise à jour depuis la version d'avant, taille des archives, témoin).
+     (ADR 0018, Écarts) ; commentaires du backend CUDA qui parlaient encore de TensorRT corrigés ; ci.yml
+     entière verte sur main le 15 décembre (18 jobs, run 49656219680) ; v0.13.0-rc.48 publiée. Reste : les vérifications
+     de Tatoub sur ses cartes (RTX 4070 Ti et 2070 Super, Linux et Windows : installation neuve et mise à jour depuis la
+     version d'avant, taille des archives, témoin).
 
      Sous Vulkan, tables pré-réglées par famille (`tune/presets.h` : trois rangs par couche, famille × pilote ×
      candidats × abaissement, voisine déduite pour Ampere, Blackwell et RDNA 3/4) ; la table Ada tirée du cache de
