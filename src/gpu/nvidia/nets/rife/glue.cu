@@ -82,7 +82,7 @@ __device__ __forceinline__ FlowQuad relay_quad(const RelayCrd& r, const warp::Ax
 
 __device__ __forceinline__ float2 relay_resize(std::uint32_t a, std::uint32_t b, std::uint32_t d,
                                                std::uint32_t e, const warp::Axis& x, const warp::Axis& y) {
-  const float2 aa = half_pair(a), bb = half_pair(b), dd = half_pair(d), ee = half_pair(e);
+  const float2 aa = unpack_half2(a), bb = unpack_half2(b), dd = unpack_half2(d), ee = unpack_half2(e);
   return {warp::rounded(warp::lerp2(aa.x, bb.x, dd.x, ee.x, x, y)),
           warp::rounded(warp::lerp2(aa.y, bb.y, dd.y, ee.y, x, y))};
 }
@@ -549,7 +549,7 @@ __device__ __forceinline__ void warp_staged_tile(__half* s, const FusedGlueParam
     float v[28]{};
     if (x >= 0 && x < g.width && y >= 0 && y < g.height) {
       const auto pack = *reinterpret_cast<const uint2*>(slot + 16);
-      const float2 a = half_pair(pack.x), b = half_pair(pack.y);
+      const float2 a = unpack_half2(pack.x), b = unpack_half2(pack.y);
       const float flow[4]{a.x, a.y, b.x, b.y};
       glue::warp_images<Packed>(g, x, y, flow, v);
       v[14] = glue::instant(g);

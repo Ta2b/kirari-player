@@ -1,8 +1,10 @@
 #pragma once
 // Enveloppes PTX communes aux noyaux natifs : adresse et copies vers la mémoire partagée (cp.async dès
 // sm_80 ; sur sm_75, chargement puis écriture, et les attentes ne font rien), lectures de la mémoire
-// partagée et fragments ldmatrix des mma m16n8k16. Chaque famille de noyaux les reprend par using.
+// partagée et fragments ldmatrix des mma m16n8k16, demi-flottants par paires et somme d'un quad. Chaque
+// famille de noyaux les reprend par using.
 #include <cstdint>
+#include <cuda_fp16.h>
 #include <cuda_runtime_api.h>
 
 namespace kirari::gpu::cuda::ptx {
@@ -92,6 +94,34 @@ __device__ __forceinline__ void mma_f32(float (&d)[4], const std::uint32_t (&a)[
       : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3])
       : "r"(a[2]), "r"(a[3]), "r"(b1));
 #endif
+}
+
+// --- Demi-flottants par paires ---
+
+// Deux demi-flottants rangés dans un mot, en float.
+__device__ __forceinline__ float2 unpack_half2(std::uint32_t bits) {
+  __half2 v;
+  *reinterpret_cast<std::uint32_t*>(&v) = bits;
+  return __half22float2(v);
+}
+
+// Deux valeurs en FP16, bornées au plus grand fini : une somme f16 débordée, ou la porte, ne sort pas en
+// infini.
+__device__ __forceinline__ __half2 to_half2(float lo, float hi) {
+  constexpr float kMax = 65504.F;
+  return __floats2half2_rn(fmaxf(fminf(lo, kMax), -kMax), fmaxf(fminf(hi, kMax), -kMax));
+}
+
+// Les mêmes, rangées dans un mot.
+__device__ __forceinline__ std::uint32_t half2_bits(float lo, float hi) {
+  const __half2 h = to_half2(lo, hi);
+  return *reinterpret_cast<const std::uint32_t*>(&h);
+}
+
+// La somme sur les quatre fils d'un groupe (même g = lane / 4, une rangée d'une tuile m16n8).
+__device__ __forceinline__ float quad_sum(float v) {
+  v += __shfl_xor_sync(0xffffffffU, v, 1);
+  return v + __shfl_xor_sync(0xffffffffU, v, 2);
 }
 
 }  // namespace kirari::gpu::cuda::ptx

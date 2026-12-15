@@ -115,15 +115,11 @@ using ptx::ldmatrix4;
 using ptx::mma_f16;
 using ptx::mma_f32;
 using ptx::smem_u32;
+using ptx::to_half2;
+using ptx::unpack_half2;
 
 // Les sommes d'une couche : f16, mixtes (f16 dans une prise, f32 d'une prise à l'autre), f32.
 enum class Acc : int { kF16, kMixed, kF32 };
-
-__device__ __forceinline__ float2 half_pair(std::uint32_t bits) {
-  __half2 v;
-  *reinterpret_cast<std::uint32_t*>(&v) = bits;
-  return __half22float2(v);
-}
 
 // Accumulateur d'une tuile m16n8 : 2 mots (4 demi-flottants) en f16, 4 flottants en f32, les deux en mixte.
 // promote() finit une prise (rien hors du mixte) ; pair(h) : h = 0, ligne g, colonnes 2t et 2t + 1 ; h = 1,
@@ -138,7 +134,7 @@ struct Frag<Acc::kF16> {
     mma_f16(r, a, b0, b1);
   }
   __device__ __forceinline__ void promote() {}
-  __device__ __forceinline__ float2 pair(int h) const { return half_pair(r[h]); }
+  __device__ __forceinline__ float2 pair(int h) const { return unpack_half2(r[h]); }
 };
 // Mixte : la prise s'accumule en f16 dans part (Kc produits au plus, au débit plein), puis s'ajoute en f32 à
 // r. L'arrondi f16 ne porte que sur la somme d'une prise, pas sur les 9 · cin produits de la couche.
@@ -154,7 +150,7 @@ struct Frag<Acc::kMixed> {
     mma_f16(part, a, b0, b1);
   }
   __device__ __forceinline__ void promote() {
-    const float2 lo = half_pair(part[0]), hi = half_pair(part[1]);
+    const float2 lo = unpack_half2(part[0]), hi = unpack_half2(part[1]);
     r[0] += lo.x, r[1] += lo.y, r[2] += hi.x, r[3] += hi.y;
     part[0] = part[1] = 0U;
   }
@@ -170,12 +166,6 @@ struct Frag<Acc::kF32> {
   __device__ __forceinline__ void promote() {}
   __device__ __forceinline__ float2 pair(int h) const { return make_float2(r[2 * h], r[2 * h + 1]); }
 };
-
-// Deux valeurs en FP16, bornées au plus grand fini : une somme f16 débordée ne sort pas en infini.
-__device__ __forceinline__ __half2 to_half2(float lo, float hi) {
-  constexpr float kMax = 65504.F;
-  return __floats2half2_rn(fmaxf(fminf(lo, kMax), -kMax), fmaxf(fminf(hi, kMax), -kMax));
-}
 
 // La tranche [c0, c0 + Kc) de la tuile d'entrée en mémoire partagée, au pas Kc + 8 : kIR × kIC pixels dont
 // l'origine est (y0, x0) ; zéros hors de l'image.

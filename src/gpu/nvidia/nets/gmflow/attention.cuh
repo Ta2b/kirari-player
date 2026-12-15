@@ -86,12 +86,9 @@ struct AttnParams {
 
 using ptx::cp_async_commit;
 using ptx::cp_async_wait;
+using ptx::half2_bits;
 using ptx::ldmatrix4_trans;
-
-__device__ __forceinline__ std::uint32_t half2_bits(float lo, float hi) {
-  const __half2 h = cn::to_half2(lo, hi);
-  return *reinterpret_cast<const std::uint32_t*>(&h);
-}
+using ptx::quad_sum;
 
 // Le jeton t de la fenêtre window : son indice dans l'image et sa région dans l'image décalée (0 hors
 // décalage).
@@ -313,12 +310,6 @@ __device__ __forceinline__ void short_tile(bool active, const std::uint32_t (&q)
   cp_async_wait<0>();
   __syncthreads();
   if (active) accumulate_pv<KeyRows>(o, pa, sv, lane);
-}
-
-// La somme sur les quatre fils d'un groupe (une rangée).
-__device__ __forceinline__ float quad_sum(float v) {
-  v += __shfl_xor_sync(0xffffffffU, v, 1);
-  return v + __shfl_xor_sync(0xffffffffU, v, 2);
 }
 
 // Borne Normalized: les colonnes sont traitées par groupes de 32. Chaque tuile convertit le
