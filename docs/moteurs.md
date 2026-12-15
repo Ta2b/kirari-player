@@ -223,6 +223,11 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   × t est exact). Sorties au bit près sous lavapipe. RTX 4070 Ti, un passage : fin mouvement 45,5 → 28,1 µs (CUDA
   23,5), image 93 → 83 µs ; fenêtre image à instant seul 0,974 → 0,958 ms, mouvement dans le bruit. Audit ISA
   Mesa, instructions par pixel : mouvement 509 → 268 (RDNA 3), 408 → 218 (RDNA 2), 497 → 268 (DG2).
+- **RIFE fusionné : la fin par matrices lit chaque tuile de poids une fois pour quatre lignes** (15 décembre
+  2026) : une tâche par phase et par tuile de 16 canaux de Y (huit sous-groupes) sur les quatre lignes de F de la
+  tuile, au lieu d'une par ligne et par phase : quatre fois moins de lectures de B, mêmes sommes dans le même
+  ordre. RTX 4070 Ti, RIFE 4.25 en 1080p, un passage : fin 200,4 → 169,5 µs (CUDA 100,7) ; fenêtre sans encodeur
+  3,235 → 3,197 ms. RDNA 3 : 192 VGPR sans débordement, comme avant.
 - **DistilDRBA fusionné : la ConvTranspose finale du bloc 2 par phases** (15 décembre 2026) : avec matrices, le
   morceau du bloc 2 s'arrête à son entrée F (Nhwc16) et `drba_fused_project_matrix` la calcule par phases, comme
   la projection du CUDA (nets/drba/tail.cuh) : quatre prises utiles par phase, deux tuiles de 16 sorties pour les
