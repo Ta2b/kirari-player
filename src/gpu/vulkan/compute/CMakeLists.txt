@@ -53,7 +53,6 @@ set(tensor_shaders
   "${glsl}/gmfss_splat.comp"
   "${glsl}/gmfss_time.comp"
   "${glsl}/ingest_combine.comp"
-  "${glsl}/ingest_combine_planes.comp"
   "${glsl}/output_matrix.comp"
   "${glsl}/resample_h.comp"
   "${glsl}/resample_v.comp"
@@ -87,14 +86,18 @@ kirari_add_spirv(kirari_vk_compute
     "${glsl}/tfix_fused_half_out.comp"
     "${glsl}/tfix_fused_pool.comp"
     "${glsl}/tfix_fused_pyramid.comp"
-    "${glsl}/block_diff_planes.comp"
     "${glsl}/ingest_chroma_h.comp"
-    "${glsl}/ingest_chroma_h_planes.comp"
     "${glsl}/output_chroma_v.comp"
     "${glsl}/scene_diff.comp"
-    "${glsl}/scene_diff_planes.comp"
     "${glsl}/yuv_window.comp"
-    "${glsl}/yuv_window_planes.comp"
+  # Lecture directe des plans d'une image décodée (planes.glsl) : même source que la lecture d'un tampon.
+  NAMED
+    "block_diff_planes|${glsl}/block_diff.comp|KIRARI_FROM_PLANES"
+    "ingest_chroma_h_planes|${glsl}/ingest_chroma_h.comp|KIRARI_FROM_PLANES"
+    "ingest_combine_planes|${glsl}/ingest_combine.comp|KIRARI_FROM_PLANES"
+    "ingest_combine_planes_f16|${glsl}/ingest_combine.comp|KIRARI_FROM_PLANES,KIRARI_TENSOR_F16"
+    "scene_diff_planes|${glsl}/scene_diff.comp|KIRARI_FROM_PLANES"
+    "yuv_window_planes|${glsl}/yuv_window.comp|KIRARI_FROM_PLANES"
   VARIANT f16
   DEFINES KIRARI_TENSOR_F16
   VARIANT_SHADERS ${tensor_shaders})

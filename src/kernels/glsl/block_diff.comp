@@ -3,12 +3,17 @@
 // s = Σ |a − b| en entiers, réduite en mémoire partagée ; écart = tronque(s × held_scale / n) ;
 // chaque bloc écrit son écart, et le pire passe par un atomicMax entier sur worst[0], que
 // l'enregistrement remet à zéro avant chaque exécution.
+// Deux entrées : la luma dans un tampon (disposition de yuv.glsl), ou, avec KIRARI_FROM_PLANES
+// (block_diff_planes), les plans de luma de deux images décodées (planes.glsl).
 // Contrat : kernels/spec/detect.h ; référence : kernels/ref/detect.cpp (block_diff_max).
 // Repris de animejanai-inference-rtx@118c272 src/kernels.cu:923-949 (k_block_diff).
 #extension GL_GOOGLE_include_directive : require
 #include "kirari_kernels_spec.glsl"
 #include "common.glsl"
 #include "yuv.glsl"
+#ifdef KIRARI_FROM_PLANES
+#include "planes.glsl"
+#endif
 
 const uint KIRARI_GROUP_X = 32u;
 const uint KIRARI_GROUP_Y = 8u;
@@ -17,13 +22,20 @@ const uint KIRARI_BLOCK = uint(KIRARI_HELD_BLOCK);
 
 layout(local_size_x = KIRARI_GROUP_X, local_size_y = KIRARI_GROUP_Y) in;
 
+#ifdef KIRARI_FROM_PLANES
+// [0] : pire écart ; [1 + by × blocs_x + bx] : écart du bloc (bx, by).
+layout(std430, binding = 0) buffer Result { uint value[]; } result;
+layout(binding = 1) uniform sampler2D luma_a;
+layout(binding = 2) uniform sampler2D luma_b;
+#else
 layout(std430, binding = 0) readonly buffer LumaA { uint words[]; } a;
 layout(std430, binding = 1) readonly buffer LumaB { uint words[]; } b;
 // [0] : pire écart ; [1 + by × blocs_x + bx] : écart du bloc (bx, by).
 layout(std430, binding = 2) buffer Result { uint value[]; } result;
+#endif
 
 layout(push_constant) uniform Push {
-  uint a_offset;
+  uint a_offset;  // dispositions des tampons, sans objet avec KIRARI_FROM_PLANES
   uint a_pitch;
   uint b_offset;
   uint b_pitch;
@@ -42,10 +54,12 @@ uint held_scale() {
   return KIRARI_HELD_SCALE_YUV444P16;
 }
 
+#ifndef KIRARI_FROM_PLANES
 uint code(bool from_a, uint x, uint y) {
   uint byte = from_a ? sample_byte(pc.a_offset, pc.a_pitch, x, y) : sample_byte(pc.b_offset, pc.b_pitch, x, y);
   return sample_in_word(from_a ? a.words[byte >> 2] : b.words[byte >> 2], byte);
 }
+#endif
 
 void main() {
   uint x0 = gl_WorkGroupID.x * KIRARI_BLOCK;
@@ -55,8 +69,13 @@ void main() {
   uint sum = 0u;
   for (uint y = y0 + gl_LocalInvocationID.y; y < y1; y += KIRARI_GROUP_Y) {
     for (uint x = x0 + gl_LocalInvocationID.x; x < x1; x += KIRARI_GROUP_X) {
+#ifdef KIRARI_FROM_PLANES
+      uint va = luma_code(luma_a, x, y);
+      uint vb = luma_code(luma_b, x, y);
+#else
       uint va = code(true, x, y);
       uint vb = code(false, x, y);
+#endif
       sum += va > vb ? va - vb : vb - va;
     }
   }
