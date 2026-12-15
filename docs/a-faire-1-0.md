@@ -61,9 +61,10 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      le 9 décembre (`ctest -L parite` : 2067 assertions en 4 cas, nœuds natifs 7682 en 14 cas). La page « Moteur » à deux choix (CUDA, Vulkan) est dans
      Vidéo > Général (`settings_engines.cpp`).
 
-     Reste, renvoyé tout à la fin du plan (point 7, choix de Tatoub, 14 décembre : on ne reviendra pas sur
-     TensorRT) : le verdict sur un fil à part, sa durée à froid mesurée sur la carte de Tatoub ; ci.yml entière sur
-     main ; les vérifications de Tatoub sur ses cartes (RTX 4070 Ti et 2070 Super, Linux et Windows : installation
+     Point 7 (choix de Tatoub, 14 décembre : on ne reviendra pas sur TensorRT) : verdict mesuré à froid sur la
+     RTX 4070 Ti le 15 décembre, 1,07 s en 1080p et 0,72 s en 720p, sous le seuil de 2 s : il reste à l'ouverture
+     (ADR 0018, Écarts) ; commentaires du backend CUDA qui parlaient encore de TensorRT corrigés. Reste : ci.yml
+     entière sur main ; les vérifications de Tatoub sur ses cartes (RTX 4070 Ti et 2070 Super, Linux et Windows : installation
      neuve et mise à jour depuis la version d'avant, taille des archives, témoin).
 
      Sous Vulkan, tables pré-réglées par famille (`tune/presets.h` : trois rangs par couche, famille × pilote ×
