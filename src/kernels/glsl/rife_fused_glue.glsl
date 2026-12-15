@@ -87,6 +87,21 @@ void z_rest(uint s, uint zy, uint zx, out float r[9]) {
   r = float[9](v0.x, v0.y, v1.x, v1.y, v2.x, v2.y, v3.x, v3.y, v4.x);
 }
 
+// Le canal 4 de Z (le masque) en un point.
+float z_mask(uint s, uint zy, uint zx) {
+  return unpackHalf2x16(y_pair(s, z_slot(s, zy, zx) / 4u + 1u).x).x;
+}
+
+// Les canaux 5 à 12 de Z (attributs) en un point.
+void z_attributes(uint s, uint zy, uint zx, out float r[8]) {
+  uint slot = z_slot(s, zy, zx);
+  uvec2 a = y_pair(s, slot / 4u + 1u);
+  uvec4 b = y_quad(s, slot / 8u + 1u);
+  vec2 v0 = unpackHalf2x16(a.x), v1 = unpackHalf2x16(a.y), v2 = unpackHalf2x16(b.x), v3 = unpackHalf2x16(b.y),
+       v4 = unpackHalf2x16(b.z);
+  r = float[8](v0.y, v1.x, v1.y, v2.x, v2.y, v3.x, v3.y, v4.x);
+}
+
 // Resize bilinéaire demi-pixel ×scale de Z (canal c) au pixel pleine résolution (px, py), arrondi FP16.
 struct Enlarge {
   uint y0;
@@ -130,13 +145,9 @@ void source_texel(uint n, uint x, uint y, out float v[7]) {
   v = float[7](a.x, a.y, b.x, b.y, c.x, c.y, d.x);
 }
 
-// Les 28 canaux de X_k au point pleine résolution (px, py), chacun arrondi FP16 comme une sortie du graphe :
-// un des points que moyenne le Resize d'entrée du bloc.
-void x_point(uint px, uint py, out float v[28]) {
-  uint plane = pc.height * pc.width;
-  uint i = py * pc.width + px;
-  // Flot accumulé : sommes FP16 de chaque bloc, multiplié par l'échelle de son Resize.
-  float fl[4];
+// Le flot accumulé au point pleine résolution (px, py) : sommes FP16 de chaque bloc, multiplié par l'échelle
+// de son Resize.
+void flow_at(uint px, uint py, out float fl[4]) {
   {
     vec4 z = enlarged_flow(0u, enlarge_at(0u, px, py));
     [[unroll]] for (uint k = 0u; k < 4u; ++k) fl[k] = z[k] * float(SCALE0);
@@ -149,7 +160,10 @@ void x_point(uint px, uint py, out float v[28]) {
       fl[k] = rounded(sum);
     }
   }
-  // Warp des deux images (7 canaux chacune : 3 de l'image, 4 de l'encodage).
+}
+
+// Canaux 0 à 13 de X_k : le warp des deux images (7 canaux chacune : 3 de l'image, 4 de l'encodage).
+void warped(uint px, uint py, float fl[4], out float v[14]) {
   [[unroll]] for (uint n = 0u; n < 2u; ++n) {
     FusedTap tap = pixel_tap(px, py, fl[2u * n], fl[2u * n + 1u], pc.width, pc.height);
     float a[7], b[7], d[7], f[7];
@@ -162,7 +176,22 @@ void x_point(uint px, uint py, out float v[28]) {
       v[dst] = rounded(mix4(a[ch], b[ch], d[ch], f[ch], tap.wx, tap.wy));
     }
   }
-  v[14] = float(input_planes.v[6u * plane + i]);
+}
+
+// L'instant (canal 14) au point (px, py) : le plan 6 de l'entrée.
+float instant(uint px, uint py) {
+  return float(input_planes.v[6u * pc.height * pc.width + py * pc.width + px]);
+}
+
+// Les 28 canaux de X_k au point pleine résolution (px, py), chacun arrondi FP16 comme une sortie du graphe :
+// un des points que moyenne le Resize d'entrée du bloc.
+void x_point(uint px, uint py, out float v[28]) {
+  float fl[4];
+  flow_at(px, py, fl);
+  float w[14];
+  warped(px, py, fl, w);
+  [[unroll]] for (uint k = 0u; k < 14u; ++k) v[k] = w[k];
+  v[14] = instant(px, py);
   // Masque et attributs du dernier bloc calculé.
   {
     uint last = FLOWS - 1u;
@@ -176,6 +205,35 @@ void x_point(uint px, uint py, out float v[28]) {
   }
   float flow_scale = 1.0 / float(REDUCE);
   [[unroll]] for (uint k = 0u; k < 4u; ++k) v[24u + k] = rounded(fl[k] * flow_scale);
+}
+
+// Les deux moitiés de x_point, pour une colle qui ne tient qu'une moitié de X à la fois (mêmes valeurs) :
+// canaux 0 à 15 (warps, instant, masque) et les canaux 24 à 27 (flot accumulé × 1 / REDUCE) ...
+void x_motion(uint px, uint py, out float v[16], out float flow[4]) {
+  float fl[4];
+  flow_at(px, py, fl);
+  float w[14];
+  warped(px, py, fl, w);
+  [[unroll]] for (uint k = 0u; k < 14u; ++k) v[k] = w[k];
+  v[14] = instant(px, py);
+  const uint last = FLOWS - 1u;
+  const Enlarge e = enlarge_at(last, px, py);
+  v[15] = rounded(mix4(z_mask(last, e.y0, e.x0), z_mask(last, e.y0, e.x1), z_mask(last, e.y1, e.x0),
+                       z_mask(last, e.y1, e.x1), e.wx, e.wy));
+  float flow_scale = 1.0 / float(REDUCE);
+  [[unroll]] for (uint k = 0u; k < 4u; ++k) flow[k] = rounded(fl[k] * flow_scale);
+}
+
+// ... puis les canaux 16 à 23 (attributs du dernier bloc).
+void x_attributes(uint px, uint py, out float v[8]) {
+  const uint last = FLOWS - 1u;
+  const Enlarge e = enlarge_at(last, px, py);
+  float a[8], b[8], d[8], f[8];
+  z_attributes(last, e.y0, e.x0, a);
+  z_attributes(last, e.y0, e.x1, b);
+  z_attributes(last, e.y1, e.x0, d);
+  z_attributes(last, e.y1, e.x1, f);
+  [[unroll]] for (uint k = 0u; k < 8u; ++k) v[k] = rounded(mix4(a[k], b[k], d[k], f[k], e.wx, e.wy));
 }
 
 // Le point t (0 à 3, colonnes puis lignes) que lit le Resize d'entrée pour la sortie (ox, oy).

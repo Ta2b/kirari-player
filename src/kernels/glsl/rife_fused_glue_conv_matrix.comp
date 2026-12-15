@@ -41,15 +41,127 @@ const uint kIC = 2u * kTW + 1u;  // colonnes de la tuile d'entrée
 const uint kIR = 2u * kTH + 1u;  // rangées
 const uint kPoints = kIR * kIC;
 const uint kOdd = kTW + 1u;  // la place de la première colonne impaire dans une rangée
-// 28 canaux en 14 paires FP16 par point, complétés de deux mots nuls : le pas d'un point, comme le départ
-// d'une ligne de A, doit être un multiple de 16 octets (alignement des chargements de matrices). Rangée par
-// parité de colonne (les paires, puis les impaires) : les 16 points que lit une prise (colonnes 2i + kx) se
-// suivent, au pas d'un point.
-const uint WS = 16u;
+// Une moitié de X à la fois, comme glue_staged du CUDA : canaux 0 à 15 (warps, instant, masque), la Conv sur
+// K = 0 à 15, puis canaux 16 à 31 (attributs, flot, quatre nuls) et la Conv sur K = 16 à 31. La tuile de 16
+// canaux FP16 par point (32 octets : le départ d'une ligne de A reste un multiple de 16 octets) prend 15,5 Kio
+// au lieu de 31 ; le flot de X (canaux 24 à 27) attend la seconde moitié à part. Rangée par parité de colonne
+// (les paires, puis les impaires) : les 16 points que lit une prise (colonnes 2i + kx) se suivent, au pas d'un
+// point.
+const uint WS = 8u;
 shared uint tile[kPoints * WS];
+shared uvec2 flows[kPoints];
 
 uint slot(uint r, uint c) {
   return r * kIC + ((c & 1u) == 0u ? c >> 1u : kOdd + (c >> 1u));
+}
+
+uvec2 pack_flow(float f[4]) {
+  return uvec2(packHalf2x16(vec2(f[0], f[1])), packHalf2x16(vec2(f[2], f[3])));
+}
+
+// Le point q de la tuile d'entrée dans X : vrai s'il est dans l'image.
+bool tile_point(uint q, int x0, int y0, out uint x, out uint y) {
+  const int px = x0 + int(q % kIC);
+  const int py = y0 + int(q / kIC);
+  x = uint(max(px, 0));
+  y = uint(max(py, 0));
+  return px >= 0 && py >= 0 && px < int(pc.out_width) && py < int(pc.out_height);
+}
+
+// La moyenne de quatre invocations voisines (les quatre points du Resize d'entrée), mot par mot, sommée dans
+// l'ordre de x_at et reçue par échange dans le sous-groupe ; tours uniformes : chaque invocation échange.
+uint quad_mean(uint w) {
+  const uint lead = gl_SubgroupInvocationID & ~3u;
+  vec2 sum = vec2(0.0);
+  [[unroll]] for (uint j = 0u; j < 4u; ++j) sum += unpackHalf2x16(subgroupShuffle(w, lead + j));
+  return packHalf2x16(sum * 0.25);
+}
+
+// Première moitié : canaux 0 à 15 dans la tuile, flot de X à part ; en pleine résolution, le flot accumulé
+// des pixels propres à la tuile (ni la première rangée ni la première colonne, celles des voisines) pour la
+// fin.
+void fill_motion(uint t, int x0, int y0) {
+  for (uint q = t; REDUCE == 1u && q < kPoints; q += gl_WorkGroupSize.x) {
+    uint x, y;
+    float v[16], fl[4];
+    if (tile_point(q, x0, y0, x, y)) {
+      x_motion(x, y, v, fl);
+      if (q >= kIC && q % kIC > 0u) flow_out.v[y * pc.out_width + x] = pack_flow(fl);
+    } else {
+      [[unroll]] for (uint k = 0u; k < 16u; ++k) v[k] = 0.0;
+      [[unroll]] for (uint k = 0u; k < 4u; ++k) fl[k] = 0.0;
+    }
+    const uint at = slot(q / kIC, q % kIC);
+    [[unroll]] for (uint k = 0u; k < 8u; ++k) tile[at * WS + k] = packHalf2x16(vec2(v[2u * k], v[2u * k + 1u]));
+    flows[at] = pack_flow(fl);
+  }
+  // Réduite (l'avant-dernier bloc, REDUCE = 2) : quatre invocations voisines par point de X, une par point
+  // pleine résolution que moyenne le Resize d'entrée. Un fil qui enchaînait les quatre points attendait
+  // quatre fois ses lectures dispersées.
+  for (uint q0 = 0u; REDUCE > 1u && q0 < 4u * kPoints; q0 += gl_WorkGroupSize.x) {
+    const uint q = q0 + t;
+    const uint point = min(q >> 2u, kPoints - 1u);
+    uint x, y;
+    uint w[10];
+    [[unroll]] for (uint k = 0u; k < 10u; ++k) w[k] = 0u;
+    if (q < 4u * kPoints && tile_point(point, x0, y0, x, y)) {
+      const uvec2 p = x_tap(x, y, q & 3u);
+      float v[16], fl[4];
+      x_motion(p.x, p.y, v, fl);
+      [[unroll]] for (uint k = 0u; k < 8u; ++k) w[k] = packHalf2x16(vec2(v[2u * k], v[2u * k + 1u]));
+      const uvec2 f = pack_flow(fl);
+      w[8] = f.x;
+      w[9] = f.y;
+    }
+    uint mean[10];
+    [[unroll]] for (uint k = 0u; k < 10u; ++k) mean[k] = quad_mean(w[k]);
+    if ((q & 3u) == 0u && q < 4u * kPoints) {
+      const uint at = slot(point / kIC, point % kIC);
+      [[unroll]] for (uint k = 0u; k < 8u; ++k) tile[at * WS + k] = mean[k];
+      flows[at] = uvec2(mean[8], mean[9]);
+    }
+  }
+}
+
+// Seconde moitié, une fois la première lue : canaux 16 à 23 (attributs), le flot de X, quatre nuls.
+void fill_attributes(uint t, int x0, int y0) {
+  for (uint q = t; REDUCE == 1u && q < kPoints; q += gl_WorkGroupSize.x) {
+    uint x, y;
+    float v[8];
+    if (tile_point(q, x0, y0, x, y))
+      x_attributes(x, y, v);
+    else
+      [[unroll]] for (uint k = 0u; k < 8u; ++k) v[k] = 0.0;
+    const uint at = slot(q / kIC, q % kIC);
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) tile[at * WS + k] = packHalf2x16(vec2(v[2u * k], v[2u * k + 1u]));
+    tile[at * WS + 4u] = flows[at].x;
+    tile[at * WS + 5u] = flows[at].y;
+    tile[at * WS + 6u] = 0u;
+    tile[at * WS + 7u] = 0u;
+  }
+  for (uint q0 = 0u; REDUCE > 1u && q0 < 4u * kPoints; q0 += gl_WorkGroupSize.x) {
+    const uint q = q0 + t;
+    const uint point = min(q >> 2u, kPoints - 1u);
+    uint x, y;
+    uint w[4];
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) w[k] = 0u;
+    if (q < 4u * kPoints && tile_point(point, x0, y0, x, y)) {
+      const uvec2 p = x_tap(x, y, q & 3u);
+      float v[8];
+      x_attributes(p.x, p.y, v);
+      [[unroll]] for (uint k = 0u; k < 4u; ++k) w[k] = packHalf2x16(vec2(v[2u * k], v[2u * k + 1u]));
+    }
+    uint mean[4];
+    [[unroll]] for (uint k = 0u; k < 4u; ++k) mean[k] = quad_mean(w[k]);
+    if ((q & 3u) == 0u && q < 4u * kPoints) {
+      const uint at = slot(point / kIC, point % kIC);
+      [[unroll]] for (uint k = 0u; k < 4u; ++k) tile[at * WS + k] = mean[k];
+      tile[at * WS + 4u] = flows[at].x;
+      tile[at * WS + 5u] = flows[at].y;
+      tile[at * WS + 6u] = 0u;
+      tile[at * WS + 7u] = 0u;
+    }
+  }
 }
 
 void main() {
@@ -57,59 +169,7 @@ void main() {
   // X_k et la sortie de la Conv : grille d'entrée (pc.out_height × pc.out_width) et moitié de celle-ci.
   const int x0 = int(gl_WorkGroupID.x * kTW) * 2 - 1;
   const int y0 = int(gl_WorkGroupID.y * kTH) * 2 - 1;
-  for (uint q = t; REDUCE == 1u && q < kPoints; q += gl_WorkGroupSize.x) {
-    const uint r = q / kIC;
-    const uint c = q % kIC;
-    const int x = x0 + int(c);
-    const int y = y0 + int(r);
-    float v[28];
-    if (x >= 0 && y >= 0 && x < int(pc.out_width) && y < int(pc.out_height)) {
-      x_at(uint(x), uint(y), v);
-      // Le pixel propre à cette tuile (ni la première rangée ni la première colonne, celles des voisines).
-      if (r > 0u && c > 0u)
-        flow_out.v[uint(y) * pc.out_width + uint(x)] =
-            uvec2(packHalf2x16(vec2(v[24], v[25])), packHalf2x16(vec2(v[26], v[27])));
-    } else {
-      [[unroll]] for (uint k = 0u; k < 28u; ++k) v[k] = 0.0;
-    }
-    const uint at = slot(r, c) * WS;
-    [[unroll]] for (uint k = 0u; k < 14u; ++k) tile[at + k] = packHalf2x16(vec2(v[2u * k], v[2u * k + 1u]));
-    tile[at + 14u] = 0u;
-    tile[at + 15u] = 0u;
-  }
-  // Réduite (l'avant-dernier bloc, REDUCE = 2) : quatre invocations voisines par point de X, une par point
-  // pleine résolution que moyenne le Resize d'entrée ; la première les somme dans l'ordre de x_at, reçus par
-  // échange dans le sous-groupe (rife_fused_glue.comp passe par la mémoire partagée). Un fil qui enchaînait les
-  // quatre points attendait quatre fois ses lectures dispersées. Tours uniformes : chaque invocation échange.
-  for (uint q0 = 0u; REDUCE > 1u && q0 < 4u * kPoints; q0 += gl_WorkGroupSize.x) {
-    const uint q = q0 + t;
-    const uint point = min(q >> 2u, kPoints - 1u);
-    const uint r = point / kIC;
-    const uint c = point % kIC;
-    const int x = x0 + int(c);
-    const int y = y0 + int(r);
-    uint w[14];
-    [[unroll]] for (uint k = 0u; k < 14u; ++k) w[k] = 0u;
-    if (q < 4u * kPoints && x >= 0 && y >= 0 && x < int(pc.out_width) && y < int(pc.out_height)) {
-      const uvec2 p = x_tap(uint(x), uint(y), q & 3u);
-      float v[28];
-      x_point(p.x, p.y, v);
-      [[unroll]] for (uint k = 0u; k < 14u; ++k) w[k] = packHalf2x16(vec2(v[2u * k], v[2u * k + 1u]));
-    }
-    const uint lead = gl_SubgroupInvocationID & ~3u;
-    uint mean[14];
-    [[unroll]] for (uint k = 0u; k < 14u; ++k) {
-      vec2 sum = vec2(0.0);
-      [[unroll]] for (uint j = 0u; j < 4u; ++j) sum += unpackHalf2x16(subgroupShuffle(w[k], lead + j));
-      mean[k] = packHalf2x16(sum * 0.25);
-    }
-    if ((q & 3u) == 0u && q < 4u * kPoints) {
-      const uint at = slot(r, c) * WS;
-      [[unroll]] for (uint k = 0u; k < 14u; ++k) tile[at + k] = mean[k];
-      tile[at + 14u] = 0u;
-      tile[at + 15u] = 0u;
-    }
-  }
+  fill_motion(t, x0, y0);
   barrier();
 
   // Une ligne de sortie par sous-groupe : les sommes partent du biais, 9 prises × 2 moitiés de K.
@@ -118,16 +178,23 @@ void main() {
   // spécialisation n'est pas permise ici).
   const uint NT = COUT / 16u;
   coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> out16[2];
+  coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> acc[2];
   if (row < kTH) {
-    coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> acc[2];
     [[unroll]] for (uint j = 0u; j < NT; ++j)
       coopMatLoad(acc[j], bias.v, 16u * j, COUT, gl_CooperativeMatrixLayoutRowMajor);
-    [[unroll]] for (uint ky = 0u; ky < 3u; ++ky) {
-      [[unroll]] for (uint kx = 0u; kx < 3u; ++kx) {
-        const uint p0 = (2u * row + ky) * kIC + (kx == 1u ? kOdd : kx >> 1u);
-        [[unroll]] for (uint kc = 0u; kc < 2u; ++kc) {
+  }
+  [[unroll]] for (uint kc = 0u; kc < 2u; ++kc) {
+    if (kc == 1u) {
+      barrier();  // la première moitié est lue : la tuile reçoit la seconde
+      fill_attributes(t, x0, y0);
+      barrier();
+    }
+    if (row < kTH) {
+      [[unroll]] for (uint ky = 0u; ky < 3u; ++ky) {
+        [[unroll]] for (uint kx = 0u; kx < 3u; ++kx) {
+          const uint p0 = (2u * row + ky) * kIC + (kx == 1u ? kOdd : kx >> 1u);
           coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
-          coopMatLoad(a, tile, p0 * WS + 8u * kc, WS, gl_CooperativeMatrixLayoutRowMajor);
+          coopMatLoad(a, tile, p0 * WS, WS, gl_CooperativeMatrixLayoutRowMajor);
           const uint k = (ky * 3u + kx) * 32u + 16u * kc;
           [[unroll]] for (uint j = 0u; j < NT; ++j) {
             coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
@@ -137,6 +204,8 @@ void main() {
         }
       }
     }
+  }
+  if (row < kTH) {
     // Plafonnées comme to_half (C49-01), arrondies en FP16 comme le résultat de la Conv, puis la LeakyRelu
     // (net_conv.glsl, finish), arrondie à son tour.
     const float alpha = bias.v[16u * COUT];
