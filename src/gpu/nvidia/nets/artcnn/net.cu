@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/bench.h"
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/plan.h"
@@ -47,7 +48,7 @@ void launch_image(dim3 grid, int smem, cudaStream_t stream, const cn::Params& p)
 
 struct Layer {
   cn::Launch launch = nullptr;
-  cn::Buffer w, bias, slope;
+  DeviceBuffer w, bias, slope;
   dim3 grid;
   int smem = 0;
   int cin = 0, cout = 0, tiles = 1;  // canaux complétés à 16

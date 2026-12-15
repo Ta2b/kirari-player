@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmflow/mlp.cuh"
 #include "gpu/nvidia/nets/gmflow/net.h"
 
@@ -32,35 +33,6 @@ bool aligned16(const void* p) {
   return reinterpret_cast<std::uintptr_t>(p) % 16 == 0;
 }
 constexpr int kDefaultSmem = 48 * 1024;
-
-// Mémoire d'appareil possédée.
-class Buffer {
- public:
-  Buffer() = default;
-  Buffer(const Buffer&) = delete;
-  Buffer& operator=(const Buffer&) = delete;
-  Buffer(Buffer&& other) noexcept : ptr_(std::exchange(other.ptr_, nullptr)) {}
-  Buffer& operator=(Buffer&&) = delete;
-  ~Buffer() {
-    if (ptr_ != nullptr) static_cast<void>(cudaFree(ptr_));
-  }
-  cudaError_t allocate(std::size_t bytes) {
-    const cudaError_t error = cudaMalloc(&ptr_, std::max<std::size_t>(bytes, 256));
-    if (error != cudaSuccess) ptr_ = nullptr;
-    return error;
-  }
-  cudaError_t upload(const void* host, std::size_t bytes) {
-    if (const cudaError_t error = allocate(bytes); error != cudaSuccess) return error;
-    return cudaMemcpy(ptr_, host, bytes, cudaMemcpyHostToDevice);
-  }
-  template <class T>
-  T* as() const {
-    return static_cast<T*>(ptr_);
-  }
-
- private:
-  void* ptr_ = nullptr;
-};
 
 // Le fragment B d'une lane pour la paire de tuiles n8 [n0, n0 + 16) au pas k [k0, k0 + 16), w FP16 [n][ld]
 // (sortie n, entrée k) : b0 = (k 2t, 2t + 1) et b1 = (k 2t + 8, 2t + 9) de la sortie n0 + g, puis de la
@@ -133,7 +105,7 @@ cudaError_t prepare_kernel() {
 }
 
 struct Layer {
-  Buffer w, gamma, beta;
+  DeviceBuffer w, gamma, beta;
   float eps = 1e-5F;
 };
 
@@ -335,7 +307,7 @@ class Net final : public GmflowMlpNet {
   bool compact_strict_ = false;
   std::vector<Layer> layers_;
   std::int64_t partial_floats_ = 0;
-  Buffer partial_;
+  DeviceBuffer partial_;
 };
 
 }  // namespace

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/bench.h"
 
 namespace kirari::gpu::cuda::conv_native {
@@ -62,7 +63,7 @@ bool Bench::failed(const char* what, cudaError_t result, std::string& error) {
 }
 
 bool Bench::reserve(const Shot& shot, std::string& error) {
-  const auto grow = [&](Buffer& buffer, std::int64_t& have, std::int64_t want) {
+  const auto grow = [&](DeviceBuffer& buffer, std::int64_t& have, std::int64_t want) {
     if (want <= have) return cudaSuccess;
     have = want;
     return buffer.allocate(static_cast<std::size_t>(want));
@@ -87,7 +88,7 @@ bool Bench::reserve(const Shot& shot, std::string& error) {
 
 // Les sorties partent de NaN (0xFFFF en FP16) : une valeur qu'une forme n'écrit pas ne passe pas la
 // comparaison.
-cudaError_t Bench::poison(const Buffer& out, const Shot& shot) {
+cudaError_t Bench::poison(const DeviceBuffer& out, const Shot& shot) {
   return cudaMemsetAsync(out.as<void>(), 0xFF, static_cast<std::size_t>(shot.out_bytes), stream_);
 }
 

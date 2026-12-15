@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <utility>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/gmfss/net.h"
 #include "gpu/nvidia/nets/rife/plan.h"
@@ -205,8 +206,8 @@ class Ifnet final : public GmfssIfnetNative {
   std::unique_ptr<RifeNativeNet> net_;
   int h_;
   int w_;
-  conv_native::Buffer workspace_, input_;
-  std::array<conv_native::Buffer, 4> out_;
+  DeviceBuffer workspace_, input_;
+  std::array<DeviceBuffer, 4> out_;
 };
 
 }  // namespace

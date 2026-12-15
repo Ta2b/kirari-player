@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmflow/backbone.cuh"
 #include "gpu/nvidia/nets/gmflow/net.h"
 
@@ -143,35 +144,6 @@ constexpr std::int64_t align256(std::int64_t bytes) {
   return (bytes + 255) / 256 * 256;
 }
 
-// Mémoire d'appareil possédée.
-class Buffer {
- public:
-  Buffer() = default;
-  Buffer(const Buffer&) = delete;
-  Buffer& operator=(const Buffer&) = delete;
-  Buffer(Buffer&& other) noexcept : ptr_(std::exchange(other.ptr_, nullptr)) {}
-  Buffer& operator=(Buffer&&) = delete;
-  ~Buffer() {
-    if (ptr_ != nullptr) static_cast<void>(cudaFree(ptr_));
-  }
-  cudaError_t allocate(std::size_t bytes) {
-    const cudaError_t error = cudaMalloc(&ptr_, std::max<std::size_t>(bytes, 256));
-    if (error != cudaSuccess) ptr_ = nullptr;
-    return error;
-  }
-  cudaError_t upload(const void* host, std::size_t bytes) {
-    if (const cudaError_t error = allocate(bytes); error != cudaSuccess) return error;
-    return cudaMemcpy(ptr_, host, bytes, cudaMemcpyHostToDevice);
-  }
-  template <class T>
-  T* as() const {
-    return static_cast<T*>(ptr_);
-  }
-
- private:
-  void* ptr_ = nullptr;
-};
-
 // Poids FP16 [n][taps][cin] dans l'ordre des fragments B de mma m16n8k16, celui que lit cn::accumulate (le
 // même que cn::packed_weights) : pas k (prise, tranche de 16 entrées), paire de tuiles n8, lane ; b0 =
 // entrées 2t et 2t + 1 de la sortie 8·tuile + g, b1 = entrées 2t + 8 et 2t + 9.
@@ -276,7 +248,7 @@ struct Layer {
   float inv_pixels = 0.F;
   float epsilon = 0.F;
   int from = -1, skip = -1, to = -1;
-  Buffer w, bias;
+  DeviceBuffer w, bias;
   dim3 grid;
   int smem = 0;
 };
@@ -574,9 +546,9 @@ class Net final : public GmflowBackboneNet {
   std::int64_t zone_bytes_ = 0;
   std::int64_t stats_bytes_ = 0;
   std::int64_t partial_stats_bytes_ = 0;
-  Buffer zone_;
-  Buffer stats_;
-  Buffer partial_stats_;
+  DeviceBuffer zone_;
+  DeviceBuffer stats_;
+  DeviceBuffer partial_stats_;
 };
 
 }  // namespace

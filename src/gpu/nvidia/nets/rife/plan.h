@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/bench.h"
 #include "gpu/nvidia/kernels/conv/plan.h"
 #include "gpu/nvidia/kernels/conv/stream.h"
@@ -95,7 +96,7 @@ struct Layer {
   bool residual = false;
   bool activation = false;
   int rejected = 0;  // formes écartées au réglage : sortie différente de la référence
-  Buffer w, bias, slope;
+  DeviceBuffer w, bias, slope;
   dim3 grid;
   int smem = 0;
   // La première couche du dernier bloc en pleine résolution ou de l'avant-dernier à moitié, entrée calculée
@@ -103,7 +104,7 @@ struct Layer {
   // grille, sa mémoire partagée, les échelles des sources de la colle qui la dimensionnent et la réduction
   // de son X.
   GlueLaunch glue = nullptr;
-  Buffer glue_w;
+  DeviceBuffer glue_w;
   dim3 glue_grid;
   int glue_smem = 0;
   std::vector<int> glue_scales;
@@ -115,7 +116,7 @@ struct Layer {
   // La dernière couche du dernier bloc, fin comprise (pick_finish) : son noyau (nul sinon), ses poids rangés
   // pour une tuile de 32, ses tuiles de 32 par phase, sa grille et sa mémoire partagée.
   FinishLaunch finish = nullptr;
-  Buffer finish_w;
+  DeviceBuffer finish_w;
   int finish_tiles = 0;
   dim3 finish_grid;
   int finish_smem = 0;

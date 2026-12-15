@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmfss/net.h"
 #include "gpu/nvidia/nets/gmfss/plan.cuh"
 
@@ -228,8 +229,8 @@ class Net final : public GmfssNativeNet {
   bool planar_head_ = false;
   gmfss_plan::ConvNet net_;
   int out_ = 0;
-  gmfss_plan::cn::Buffer zone_;
-  gmfss_plan::cn::Buffer partial_;
+  DeviceBuffer zone_;
+  DeviceBuffer partial_;
 };
 
 }  // namespace

@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmfss/parts.h"
 #include "gpu/nvidia/nets/rife/plan.h"
 #include "onnx/gmfss_grid.h"
@@ -63,8 +64,8 @@ struct Layer {
   int piece = 0;
   ConvSums sums = ConvSums::kF32;  // les sommes lancées
   std::array<Shape, kSums.size()> shapes;
-  std::array<cn::Buffer, 3> packs;  // poids rangés pour les tuiles de 16, 32 et 64 sorties
-  cn::Buffer bias, slope;
+  std::array<DeviceBuffer, 3> packs;  // poids rangés pour les tuiles de 16, 32 et 64 sorties
+  DeviceBuffer bias, slope;
   const Shape& shape() const { return shapes[sums_index(sums)]; }
 };
 

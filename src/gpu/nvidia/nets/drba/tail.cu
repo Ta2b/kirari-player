@@ -3,6 +3,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/drba/tail.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
@@ -107,7 +108,7 @@ __global__ void __launch_bounds__(rn::kThreads, 2)
 }
 
 template <class T>
-cudaError_t upload_sync(rn::Buffer& buffer, const std::vector<T>& values, cudaStream_t stream) {
+cudaError_t upload_sync(DeviceBuffer& buffer, const std::vector<T>& values, cudaStream_t stream) {
   const auto status = buffer.upload(values.data(), values.size() * sizeof(T), stream);
   return status == cudaSuccess ? cudaStreamSynchronize(stream) : status;
 }
@@ -174,7 +175,7 @@ struct Boundary {
 };
 
 struct Residual {
-  rn::Buffer weights, bias, scale;
+  DeviceBuffer weights, bias, scale;
 };
 
 bool compatible_recipe(std::span<const RifeNativeConv> layers) {
@@ -320,8 +321,8 @@ class Native final : public DrbaTailNative {
  private:
   std::array<Boundary, 3> boundary_;
   std::array<Residual, 8> residuals_;
-  rn::Buffer slopes_;
-  rn::Buffer workspace_;
+  DeviceBuffer slopes_;
+  DeviceBuffer workspace_;
   bool ada_60_sm_ = false;
 };
 

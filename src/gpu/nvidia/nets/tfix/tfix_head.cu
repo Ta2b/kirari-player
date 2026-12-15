@@ -24,6 +24,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/nets/tfix/tfix_head.h"
 #include "kernels/spec/tfix_fused.h"
@@ -222,33 +223,6 @@ __global__ void __launch_bounds__(kThreads, 2) head_kernel(HeadParams p) {
       p.out + (static_cast<long>(blockIdx.z) * plane + static_cast<long>(gy) * p.w + gx) * 8) = out;
 }
 
-// Mémoire d'appareil possédée.
-class Buffer {
- public:
-  Buffer() = default;
-  Buffer(const Buffer&) = delete;
-  Buffer& operator=(const Buffer&) = delete;
-  ~Buffer() {
-    if (ptr_ != nullptr) static_cast<void>(cudaFree(ptr_));
-  }
-  template <class T>
-  bool upload(const std::vector<T>& host, std::string& error) {
-    const std::size_t bytes = host.size() * sizeof(T);
-    cudaError_t e = cudaMalloc(&ptr_, bytes);
-    if (e != cudaSuccess) ptr_ = nullptr;
-    if (e == cudaSuccess) e = cudaMemcpy(ptr_, host.data(), bytes, cudaMemcpyHostToDevice);
-    if (e != cudaSuccess) error = std::string("tête fondue : envoi des poids : ") + cudaGetErrorString(e);
-    return e == cudaSuccess;
-  }
-  template <class T>
-  const T* as() const {
-    return static_cast<const T*>(ptr_);
-  }
-
- private:
-  void* ptr_ = nullptr;
-};
-
 // Le poids (sortie o, prise, canal c) d'une convolution, zéro dans le rembourrage des canaux.
 float weight(const RifeNativeConv& conv, int o, int tap, int c) {
   if (o >= conv.cout || c >= conv.cin) return 0.F;
@@ -292,6 +266,13 @@ class Head final : public TfixHead {
  public:
   explicit Head(ConvSums sums) : sums_(sums) {}
 
+  template <class T>
+  static bool send(DeviceBuffer& to, const std::vector<T>& host, std::string& error) {
+    const cudaError_t e = to.upload(host.data(), host.size() * sizeof(T));
+    if (e != cudaSuccess) error = std::string("tête fondue : envoi des poids : ") + cudaGetErrorString(e);
+    return e == cudaSuccess;
+  }
+
   bool build(const RifeNativePiece& head, std::string& error) {
     const RifeNativeConv& last_conv = head[2];
     std::vector<float> taps(static_cast<std::size_t>(9) * kC);
@@ -299,10 +280,10 @@ class Head final : public TfixHead {
       for (int c = 0; c < kC; ++c)
         taps[static_cast<std::size_t>(tap) * kC + c] = weight(last_conv, 0, tap, c);
     bias3_ = last_conv.bias[0];
-    return w1_.upload(packed(head[0]), error) && w2_.upload(packed(head[1]), error) &&
-           bias1_.upload(head[0].bias, error) && bias2_.upload(head[1].bias, error) &&
-           slope1_.upload(head[0].slope, error) && slope2_.upload(head[1].slope, error) &&
-           w3_.upload(taps, error);
+    return send(w1_, packed(head[0]), error) && send(w2_, packed(head[1]), error) &&
+           send(bias1_, head[0].bias, error) && send(bias2_, head[1].bias, error) &&
+           send(slope1_, head[0].slope, error) && send(slope2_, head[1].slope, error) &&
+           send(w3_, taps, error);
   }
 
   cudaError_t run(cudaStream_t stream, const void* in, void* out, int h, int w, int batch,
@@ -344,7 +325,7 @@ class Head final : public TfixHead {
 
  private:
   ConvSums sums_;
-  Buffer w1_, w2_, bias1_, bias2_, slope1_, slope2_, w3_;
+  DeviceBuffer w1_, w2_, bias1_, bias2_, slope1_, slope2_, w3_;
   float bias3_ = 0.F;
 };
 

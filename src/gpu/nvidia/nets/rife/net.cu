@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda {
@@ -240,7 +241,7 @@ class Net final : public RifeNativeNet {
     return false;
   }
 
-  bool upload_weights(rn::Buffer& to, const rn::Dense& dense, int ct, std::string& error) const {
+  bool upload_weights(DeviceBuffer& to, const rn::Dense& dense, int ct, std::string& error) const {
     const std::vector<std::uint32_t> packed = rn::packed_weights(dense, ct);
     return sent(to.upload(packed.data(), packed.size() * sizeof(std::uint32_t), loading_), error);
   }
@@ -402,9 +403,9 @@ class Net final : public RifeNativeNet {
       }
       return upload_weights(layer.w, dense, reference.ct, error);
     }
-    std::array<rn::Buffer, 3> packs;  // tuiles de 16, 32 et 64
+    std::array<DeviceBuffer, 3> packs;  // tuiles de 16, 32 et 64
     const auto packed = [&](int ct) -> const void* {
-      rn::Buffer& pack = packs[ct == 16 ? 0 : ct == 32 ? 1 : 2];
+      DeviceBuffer& pack = packs[ct == 16 ? 0 : ct == 32 ? 1 : 2];
       if (pack.as<void>() == nullptr && !upload_weights(pack, dense, ct, error)) return nullptr;
       return pack.as<void>();
     };

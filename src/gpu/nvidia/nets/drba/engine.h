@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "gpu/backend.h"
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/kernels/conv/bench.h"
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/rife/net.h"
@@ -92,7 +93,7 @@ class DrbaFusedEngine final : public Engine {
   std::unique_ptr<DrbaTailNative> tail_;
   // Le chemin direct générique : le réseau, sa zone de travail et les entrées et sorties par pixel.
   std::unique_ptr<RifeNativeNet> generic_;
-  conv_native::Buffer generic_workspace_, generic_in_, generic_out_;
+  DeviceBuffer generic_workspace_, generic_in_, generic_out_;
   kernels::DrbaFusedPlan plan_;
   int height_ = 0;
   int width_ = 0;

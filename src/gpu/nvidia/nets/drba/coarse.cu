@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/rife/plan.h"
 
@@ -297,7 +298,7 @@ constexpr int kOutput = 52, kOutputPitch = 64;
 constexpr int kLayers = 11;
 
 struct Layer {
-  cn::Buffer weights, biases, slopes, scales;
+  DeviceBuffer weights, biases, slopes, scales;
 
   cudaError_t setup(RifeNativeConv recipe, cn::Kind kind, int cin, cudaStream_t stream) {
     const auto beta = std::move(recipe.scale);
@@ -433,7 +434,7 @@ class Native final : public DrbaCoarseNative {
   }
 
   std::array<Layer, kLayers> layers_;
-  cn::Buffer workspace_, partial_;
+  DeviceBuffer workspace_, partial_;
   bool ada_60_sm_ = false;
 };
 

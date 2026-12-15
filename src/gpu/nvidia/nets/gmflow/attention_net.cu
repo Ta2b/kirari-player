@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmflow/attention.cuh"
 #include "gpu/nvidia/nets/gmflow/net.h"
 
@@ -29,35 +30,6 @@ static_assert(ga::kD == onnx::kGmflowModel && ga::kQkv == onnx::kGmflowQkv);
 bool aligned16(const void* p) {
   return reinterpret_cast<std::uintptr_t>(p) % 16 == 0;
 }
-
-// Mémoire d'appareil possédée.
-class Buffer {
- public:
-  Buffer() = default;
-  Buffer(const Buffer&) = delete;
-  Buffer& operator=(const Buffer&) = delete;
-  Buffer(Buffer&& other) noexcept : ptr_(std::exchange(other.ptr_, nullptr)) {}
-  Buffer& operator=(Buffer&&) = delete;
-  ~Buffer() {
-    if (ptr_ != nullptr) static_cast<void>(cudaFree(ptr_));
-  }
-  cudaError_t allocate(std::size_t bytes) {
-    const cudaError_t error = cudaMalloc(&ptr_, bytes < 256 ? 256 : bytes);
-    if (error != cudaSuccess) ptr_ = nullptr;
-    return error;
-  }
-  cudaError_t upload(const void* host, std::size_t bytes) {
-    if (const cudaError_t error = allocate(bytes); error != cudaSuccess) return error;
-    return cudaMemcpy(ptr_, host, bytes, cudaMemcpyHostToDevice);
-  }
-  template <class T>
-  T* as() const {
-    return static_cast<T*>(ptr_);
-  }
-
- private:
-  void* ptr_ = nullptr;
-};
 
 // Les poids [n][128] (lignes rows0.. de w, [sortie][entrée]) en FP16 dans l'ordre des fragments B du mma
 // m16n8k16, celui que lisent qkv_kernel et la fusion : pas k (16 entrées), paire de tuiles n8, lane ; b0 =
@@ -121,7 +93,7 @@ bool strict_quarter_indexed() {
 }
 
 struct Layer {
-  Buffer qkv, merge, gamma, beta;
+  DeviceBuffer qkv, merge, gamma, beta;
   bool shifted = false;
   bool cross = false;
 };
@@ -262,13 +234,13 @@ class Net final : public GmflowAttentionNet {
   float mask_log2_ = 0.F;
   float eps_ = 1e-5F;
   std::vector<Layer> layers_;
-  std::array<Buffer, 2> indices_;
-  Buffer workspace_;
+  std::array<DeviceBuffer, 2> indices_;
+  DeviceBuffer workspace_;
 };
 
 // Les poids d'une projection de propagation : même rangement que la GEMM QKV.
 struct Projection {
-  Buffer w, bias;
+  DeviceBuffer w, bias;
 
   bool upload(const onnx::GmflowProjection& p, std::string& error) {
     if (p.weights.size() != static_cast<std::size_t>(ga::kD) * ga::kD || p.bias.size() != ga::kD) {
