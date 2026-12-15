@@ -31,17 +31,14 @@ layout(std430, binding = 8) writeonly buffer Flow { uvec2 v[]; } flow_out;  // D
 // Les biais, répétés sur 16 lignes (le départ des sommes), puis la pente négative de la LeakyRelu.
 layout(std430, binding = 9) readonly buffer Bias { float v[]; } bias;
 
+#include "rife_fused_glue.glsl"
+
 // Sorties par groupe : 16 × 7, pour que la tuile d'entrée (15 × 33 = 495 points) se calcule en deux tours
 // de 256 fils.
 const uint kTW = 16u;
 const uint kTH = 7u;
 const uint kIC = 2u * kTW + 1u;  // colonnes de la tuile d'entrée
 const uint kIR = 2u * kTH + 1u;  // rangées
-// Les Y que lit la tuile d'entrée, relevés en mémoire partagée (rife_fused_glue.glsl, stage_y).
-#define KIRARI_RIFE_GLUE_TILE_W kIC
-#define KIRARI_RIFE_GLUE_TILE_H kIR
-#include "rife_fused_glue.glsl"
-
 const uint kPoints = kIR * kIC;
 const uint kOdd = kTW + 1u;  // la place de la première colonne impaire dans une rangée
 // 28 canaux en 14 paires FP16 par point, complétés de deux mots nuls : le pas d'un point, comme le départ
@@ -60,10 +57,6 @@ void main() {
   // X_k et la sortie de la Conv : grille d'entrée (pc.out_height × pc.out_width) et moitié de celle-ci.
   const int x0 = int(gl_WorkGroupID.x * kTW) * 2 - 1;
   const int y0 = int(gl_WorkGroupID.y * kTH) * 2 - 1;
-  stage_y(uvec2(max(x0, 0), max(y0, 0)),
-          uvec2(min(x0 + int(kIC) - 1, int(pc.out_width) - 1), min(y0 + int(kIR) - 1, int(pc.out_height) - 1)), t,
-          gl_WorkGroupSize.x);
-  barrier();
   for (uint q = t; REDUCE == 1u && q < kPoints; q += gl_WorkGroupSize.x) {
     const uint r = q / kIC;
     const uint c = q % kIC;
