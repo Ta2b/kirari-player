@@ -339,10 +339,15 @@ void stage_halo(uint buf, uint n, uint row0, uint x0, uint chunk) {
   }
 }
 
-// HALO : paquets de la fenêtre par invocation, lus en registres avant les produits du paquet de canaux
-// courant et rangés après eux, comme A_PER. Rangée aussitôt lue (stage_halo), la fenêtre suivante faisait
-// attendre ses lectures avant les produits.
-const uint H_PER = HALO == 1u ? (HPIX * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x : 1u;
+// HALO, une tuile de lignes par sous-groupe (TM = 1) et plusieurs paquets de canaux : la fenêtre suivante lue en
+// registres avant les produits du paquet courant et rangée après eux, comme A_PER, et les prises déroulées.
+// Rangée aussitôt lue (stage_halo), elle faisait attendre ses lectures avant les produits. RIFE 4.25 et
+// DistilDRBA en 1080p, RTX 4070 Ti, profil par dispatch : 128 → 128 en 34 × 60 (TM = 1), 24,6 → 18,5 µs ; 192
+// → 192 en 17 × 30, 20 → 13 µs. Avec TM = 2, la fenêtre en registres (jusqu'à 12 uvec4 par invocation) et les
+// prises déroulées coûtaient plus qu'elles ne cachaient : 192 → 192 en 34 × 60, 35 → 40 µs ; 32 → 32 en 272 ×
+// 480 (un seul paquet, rien à lire d'avance), 41,5 → 50,7 µs. Le chemin d'avant y reste.
+const bool AHEAD = HALO == 1u && TM == 1u && CSTEPS > 1u;
+const uint H_PER = AHEAD ? (HPIX * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x : 1u;
 // B de l'étape s dans le tampon buf : ses KC lignes de NP poids se suivent dans le tampon des
 // poids (ses KC / 16 rangées de tuiles avec TILED_B), copiées d'un bloc.
 uint b_index(uint s, uint i) {
@@ -393,39 +398,50 @@ void main() {
       const bool more = chunk + 1u < CSTEPS;
       uvec4 next_h[H_PER];
       uint next_at[H_PER];
-      [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
-        // Au-delà du dernier paquet, le dernier, et après le dernier paquet de canaux, l'indice 0 : lectures et
-        // rangements sans condition, qu'une branche ferait descendre après les produits.
-        const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
-        next_at[q] = more ? halo_index(i, n, row0, x0, chunk + 1u) : kNoA;
-        next_h[q] = src4.v[next_at[q] == kNoA ? 0u : next_at[q]];
-      }
-      // Prises déroulées, comme les noyaux « resident » de DistilDRBA en CUDA (gpu/nvidia/nets/drba/coarse.cu,
-      // TapUnroll) : le compilateur avance les lectures de B d'une prise devant les produits de la précédente,
-      // autant que ses registres le permettent ; en boucle, chaque prise attendait les siennes.
-      [[unroll]] for (uint tap = 0u; tap < TAPS; ++tap) {
-        uint ky = tap / KW;
-        uint kx = tap % KW;
-        uint k0 = tap * CKP + chunk * KC;
-        [[unroll]] for (uint c16 = 0u; c16 < KC; c16 += 16u) {
-          coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a[TM];
-          [[unroll]] for (uint t = 0u; t < TM; ++t) {
-            uint hp = (sg * TM + t + ky * DH) * HWID + kx * DW;
-            coopMatLoad(a[t], tile_a, buf * ABUF + hp * AS + c16 / 8u, AS, gl_CooperativeMatrixLayoutRowMajor);
-          }
-          [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
-            uint j = j0 + jl;
-            coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
-            KIRARI_LOAD_B(b, weights.w, b_at(k0 + c16, j), B_STRIDE)
-            [[unroll]] for (uint t = 0u; t < TM; ++t) acc[t * NTW + jl] = coopMatMulAdd(a[t], b, acc[t * NTW + jl]);
-          }
+      if (AHEAD) {
+        [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
+          // Au-delà du dernier paquet, le dernier, et après le dernier paquet de canaux, l'indice 0 : lectures et
+          // rangements sans condition, qu'une branche ferait descendre après les produits.
+          const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
+          next_at[q] = more ? halo_index(i, n, row0, x0, chunk + 1u) : kNoA;
+          next_h[q] = src4.v[next_at[q] == kNoA ? 0u : next_at[q]];
         }
+      } else if (more) {
+        stage_halo(buf ^ 1u, n, row0, x0, chunk + 1u);
       }
-      [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
-        const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
-        // L'autre tampon, clos par la barrière du paquet précédent, n'est plus lu après le dernier paquet.
-        tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = halo_value(next_h[q], next_at[q], i, chunk + 1u);
+      // Les produits d'une prise sur la fenêtre de buf. Déroulées (AHEAD), comme les noyaux « resident » de
+      // DistilDRBA en CUDA (gpu/nvidia/nets/drba/coarse.cu, TapUnroll), le compilateur avance les lectures de B
+      // d'une prise devant les produits de la précédente, autant que ses registres le permettent.
+#define KIRARI_HALO_TAP(tap)                                                                                    \
+  {                                                                                                             \
+    uint ky = (tap) / KW;                                                                                       \
+    uint kx = (tap) % KW;                                                                                       \
+    uint k0 = (tap) * CKP + chunk * KC;                                                                         \
+    [[unroll]] for (uint c16 = 0u; c16 < KC; c16 += 16u) {                                                     \
+      coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a[TM];                                       \
+      [[unroll]] for (uint t = 0u; t < TM; ++t) {                                                              \
+        uint hp = (sg * TM + t + ky * DH) * HWID + kx * DW;                                                     \
+        coopMatLoad(a[t], tile_a, buf * ABUF + hp * AS + c16 / 8u, AS, gl_CooperativeMatrixLayoutRowMajor);    \
+      }                                                                                                         \
+      [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {                                                          \
+        uint j = j0 + jl;                                                                                       \
+        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;                                         \
+        KIRARI_LOAD_B(b, weights.w, b_at(k0 + c16, j), B_STRIDE)                                               \
+        [[unroll]] for (uint t = 0u; t < TM; ++t) acc[t * NTW + jl] = coopMatMulAdd(a[t], b, acc[t * NTW + jl]); \
+      }                                                                                                         \
+    }                                                                                                           \
+  }
+      if (AHEAD) {
+        [[unroll]] for (uint tap = 0u; tap < TAPS; ++tap) KIRARI_HALO_TAP(tap)
+        [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
+          const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
+          // L'autre tampon, clos par la barrière du paquet précédent, n'est plus lu après le dernier paquet.
+          tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = halo_value(next_h[q], next_at[q], i, chunk + 1u);
+        }
+      } else {
+        for (uint tap = 0u; tap < TAPS; ++tap) KIRARI_HALO_TAP(tap)
       }
+#undef KIRARI_HALO_TAP
       barrier();
     }
   }
