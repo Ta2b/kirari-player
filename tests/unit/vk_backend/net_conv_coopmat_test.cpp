@@ -349,6 +349,14 @@ TEST_CASE("Réseau : mémoire partagée des modules coopmat par tuiles égale au
                                                          {32, 32},     {33, 32},     {38, 1}};
           CHECK(spirv_shared_bytes(words, h).value_or(0) ==
                 vk::net::detail::matrix_halo_shared_bytes(subgroups, 32, hpix));
+          // 32 canaux d'entrée en un paquet de 32 : une seule fenêtre ; 64 en deux paquets : deux.
+          std::map<std::uint32_t, std::uint32_t> one = h;
+          one[10] = 32;
+          CHECK(spirv_shared_bytes(words, one).value_or(0) ==
+                vk::net::detail::matrix_halo_shared_bytes(subgroups, 32, hpix, 1));
+          one[10] = 64;
+          CHECK(spirv_shared_bytes(words, one).value_or(0) ==
+                vk::net::detail::matrix_halo_shared_bytes(subgroups, 32, hpix, 2));
         }
       }
     }

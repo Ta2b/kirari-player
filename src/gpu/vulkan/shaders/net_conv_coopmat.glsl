@@ -187,7 +187,10 @@ layout(std430, binding = 5) writeonly buffer DstQ { uvec4 v[]; } dst4;  // STORE
 layout(std430, binding = 6) writeonly buffer Partial { float v[]; } partial;
 #endif
 
-shared uvec4 tile_a[2u * ABUF];
+// Un seul tampon de A pour les tuiles à halo d'un seul paquet de canaux : le second n'y serait jamais écrit, et
+// sa mémoire partagée retiendrait des groupes hors du SM.
+const uint ABUFS = HALO == 1u && CSTEPS == 1u ? 1u : 2u;
+shared uvec4 tile_a[ABUFS * ABUF];
 shared uvec4 tile_b[2u * BBUF];
 shared float tile_c[SUBGROUPS * TC];
 
