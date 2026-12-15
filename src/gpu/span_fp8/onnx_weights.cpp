@@ -5,7 +5,6 @@
 #include <charconv>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <map>
 #include <optional>
 #include <set>
@@ -14,6 +13,7 @@
 #include <system_error>
 #include <vector>
 
+#include "core/binary_file.h"
 #include "core/utf8_path.h"
 #include "kernels/ref/half.h"
 
@@ -434,22 +434,14 @@ std::expected<Package, Refusal> package_from_onnx(const lower::onnx::Model& mode
 }
 
 std::expected<Package, Refusal> package_from_onnx_file(const std::filesystem::path& path) {
-  // Un fichier ordinaire, de taille connue et plafonnée : un dossier ou un fichier spécial ne fait pas
-  // lever std::length_error hors de std::expected (tellg à -1), un fichier énorme n'est pas lu (A02-07).
-  std::error_code error;
-  const std::uintmax_t size =
-      std::filesystem::is_regular_file(path, error) ? std::filesystem::file_size(path, error) : 0;
-  if (error || size == 0 || size > kMaxOnnxBytes) {
+  const auto bytes = core::read_binary_file(path, kMaxOnnxBytes);
+  if (!bytes) {
+    const bool truncated = bytes.error().kind == core::BinaryReadError::Kind::Truncated;
     return std::unexpected(
-        Refusal{RefusalCode::FileUnreadable, "modèle SPAN illisible : " + core::to_utf8(path)});
+        Refusal{RefusalCode::FileUnreadable,
+                (truncated ? "modèle SPAN tronqué : " : "modèle SPAN illisible : ") + core::to_utf8(path)});
   }
-  std::vector<std::byte> bytes(static_cast<std::size_t>(size));
-  std::ifstream file(path, std::ios::binary);
-  file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
-  if (!file || file.gcount() != static_cast<std::streamsize>(size))
-    return std::unexpected(
-        Refusal{RefusalCode::FileUnreadable, "modèle SPAN tronqué : " + core::to_utf8(path)});
-  auto model = lower::onnx::read_onnx(bytes);
+  auto model = lower::onnx::read_onnx(*bytes);
   if (!model) return std::unexpected(std::move(model.error()));
   return package_from_onnx(*model);
 }

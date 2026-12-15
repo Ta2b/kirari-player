@@ -117,7 +117,7 @@ std::expected<void, Refusal> Lowerer::conv_dot4(std::size_t index, const KernelC
   const Binding b{.kind = BindingKind::Blob, .index = add_blob(std::move(blobs->bias))};
   emit(index, std::string(detail::kDot4Int8Shader), std::move(constants),
        {x->binding, w, b, *slope, *residual, y->binding}, {},
-       {detail::div_up(yc.w, static_cast<std::uint64_t>(wg) * pix), yc.h, x->desc.n * tiles});
+       {detail::div_up(std::uint64_t{yc.w}, static_cast<std::uint64_t>(wg) * pix), yc.h, x->desc.n * tiles});
   return {};
 }
 

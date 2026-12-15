@@ -21,7 +21,11 @@ void put_f(std::vector<std::uint32_t>& push, float value);
 std::unexpected<Refusal> refuse_node(RefusalCode code, const lower::Node& node, std::string_view detail);
 // Groupes d'un dispatch en y et en z : le minimum que Vulkan garantit (maxComputeWorkGroupCount).
 inline constexpr std::uint32_t kMaxGroups = 65535;
-// La division arrondie au-dessus, sur 64 bits : un nombre de groupes ou de tuiles.
+// La division arrondie au-dessus : un nombre de groupes ou de tuiles, sur 32 bits ou, pour une largeur en
+// octets ou un produit déjà élargi, sur 64.
+constexpr std::uint32_t div_up(std::uint32_t a, std::uint32_t b) {
+  return (a + b - 1) / b;
+}
 constexpr std::uint32_t div_up(std::uint64_t a, std::uint64_t b) {
   return static_cast<std::uint32_t>((a + b - 1) / b);
 }
