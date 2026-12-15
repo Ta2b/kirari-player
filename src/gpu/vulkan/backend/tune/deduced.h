@@ -44,13 +44,13 @@ const KernelChoice* small_halo_split(const Target& target, std::span<const Kerne
 const KernelChoice* halo_tile(const Target& target, std::span<const KernelChoice> candidates,
                               std::uint64_t pixels, std::uint32_t channels);
 
-// Matrices, Conv de pas 2 sur une petite grille (au plus detail::kMatrixSplitMaxPixels pixels de sortie) : le
-// coopmat à tuiles à halo d'une tuile de M sur quatre sous-groupes, canaux découpés sur la grille s'il le
-// peut, s'il est candidat ; nullptr sinon. Il passe devant la table de la famille (tune/autotune.cpp),
-// relevée avant que les tuiles à halo ne lisent le pas 2. Les règles des tuiles à halo de pas 1
-// (small_halo_split, halo_tile) ne s'y appliquent pas.
+// Matrices, Conv de pas 2 de moins de 2^14 pixels de sortie et 48 canaux d'entrée au moins : le coopmat à
+// tuiles à halo d'une tuile de M sur quatre sous-groupes, canaux découpés sur la grille s'il le peut, s'il
+// est candidat ; nullptr sinon. Il passe devant la table de la famille (tune/autotune.cpp), relevée avant que
+// les tuiles à halo ne lisent le pas 2. Les règles des tuiles à halo de pas 1 (small_halo_split, halo_tile)
+// ne s'y appliquent pas.
 const KernelChoice* strided_halo(const Target& target, std::span<const KernelChoice> candidates,
-                                 std::uint64_t pixels);
+                                 std::uint64_t pixels, std::uint32_t channels);
 
 // Une variante Winograd vertical cN_wino (« c64_wino », « c96_wino_f32 »…).
 bool cn_wino_choice(const KernelChoice& choice);

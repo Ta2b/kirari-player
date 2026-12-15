@@ -24,7 +24,6 @@ MANUAL = {
     ("vk_backend", "transposee_banc"): "banc de la transposée, des temps à lire",
     ("vk_backend", "wino_tuiles_banc"): "banc des tuiles de Winograd, des temps à lire",
     ("vk_backend", "coopmat_grilles_banc"): "banc de coopmat sur les petites grilles, des temps à lire",
-    ("vk_backend", "coopmat_pas2_banc"): "banc des 3 × 3 de pas 2 sur matrices, des temps à lire",
     ("vk_backend", "drba_fused_banc"): "banc de DistilDRBA fusionné, des temps à lire",
     ("vk_backend", "files_banc"): "banc des files de calcul, le même réseau sur chaque file, des temps à lire",
     ("vk_backend", "tfix_fused_banc"): "banc de TemporalFix fusionné, des temps et le profil à lire",

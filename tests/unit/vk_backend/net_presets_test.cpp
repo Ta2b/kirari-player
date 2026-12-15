@@ -478,22 +478,23 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(units, tiles, 6 * 272 * 480, 32, 32) == halo16);
   CHECK(net::deduced_choice(rdna3, tiles, 540 * 960, 64, 64) == halo32);
   CHECK(net::deduced_choice(units, tiles, 272 * 480, 8, 8) != tile);
-  // Pas 2 (têtes des blocs de RIFE et de DistilDRBA) : sur une petite grille, les tuiles à halo d'une tuile
-  // de M sur quatre sous-groupes, canaux découpés quand ils le sont, sinon entières ; aucune règle de pas 1.
-  // Sur une grande grille, ni tuile à halo ni petite grille : rien de matriciel, comme avant.
+  // Pas 2 (têtes des blocs de RIFE et de DistilDRBA) : sous 2^14 pixels et dès 48 canaux d'entrée, les tuiles
+  // à halo d'une tuile de M sur quatre sous-groupes, canaux découpés quand ils le sont, sinon entières ;
+  // aucune règle de pas 1. Ailleurs, la règle des petites grilles, ou rien de matriciel, comme avant.
   const KernelChoice strided_split{.variant = "coopmat", .tuning = {1, 4, 0, 0, 1, 2}};
   const KernelChoice strided_whole{.variant = "coopmat", .tuning = {1, 4, 0, 0, 1}};
   const std::array strided{direct, small_split, halo16, tile, strided_whole, strided_split};
   CHECK(net::deduced_choice(units, strided, 34 * 60, 64, 128, 0, 2) == strided_split);
-  CHECK(net::deduced_choice(units, strided, 136 * 240, 109, 48, 0, 2) == strided_split);
+  CHECK(net::deduced_choice(units, strided, 68 * 120, 48, 96, 0, 2) == strided_split);
+  CHECK(net::deduced_choice(units, strided, 68 * 120, 32, 64, 0, 2) == direct);
+  CHECK(net::deduced_choice(units, strided, 136 * 240, 109, 48, 0, 2) == small_split);
   CHECK(net::deduced_choice(units, strided, 136 * 240, 109, 48) == tile);
+  CHECK(net::deduced_choice(units, strided, 272 * 480, 16, 32, 0, 2) == direct);
   const std::array strided_no_split{direct, small_split, strided_whole};
-  CHECK(net::deduced_choice(units, strided_no_split, 136 * 240, 28, 48, 0, 2) == strided_whole);
+  CHECK(net::deduced_choice(units, strided_no_split, 34 * 60, 64, 48, 0, 2) == strided_whole);
   const std::array strided_no_halo{direct, small_split, halo16, tile};
   CHECK(net::deduced_choice(units, strided_no_halo, 34 * 60, 64, 128, 0, 2) == small_split);
-  CHECK(net::deduced_choice(units, strided_no_halo, 136 * 240, 32, 64, 0, 2) == direct);
-  CHECK(net::deduced_choice(units, strided, 272 * 480, 16, 32, 0, 2) == direct);
-  CHECK(net::strided_halo(plain, strided, 34 * 60) == nullptr);
+  CHECK(net::strided_halo(plain, strided, 34 * 60, 64) == nullptr);
 }
 
 TEST_CASE("Autotuner : sans matrices ni table, une 1 × 1 prend la conv par tuiles",

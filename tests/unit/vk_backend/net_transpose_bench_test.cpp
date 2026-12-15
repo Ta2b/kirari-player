@@ -34,7 +34,6 @@ namespace kirari::gpu::vk::test {
 namespace {
 
 namespace lw = kirari::lower;
-using lw::test::attr_float;
 using lw::test::attr_ints;
 using lw::test::ModelBuilder;
 
@@ -278,77 +277,6 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat
       std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs  écart {:.2e}{}{}\n", c.variant, tuning,
                                r.median_us, r.spread_us, peak > 0.0F ? worst / peak : worst,
                                c == strict ? "  lecteur" : "", c == loose ? "  span" : "");
-    }
-  }
-}
-
-// Les 3 × 3 de pas 2 qui lisent du Nhwc16 (seconde Conv des têtes de bloc de RIFE 4.25 et de DistilDRBA en
-// 1080p) : chaque candidat, tuiles à halo de pas 2 comprises, le choix du lecteur (porte stricte, le pas lu)
-// et celui d'avant (sans tuile à halo de pas 2).
-TEST_CASE("Banc : candidats d'une 3 × 3 de pas 2 sur matrices coopératives", "[.coopmat_pas2_banc]") {
-  NetRig rig = make_net_rig();
-  require_f16(rig);
-  if (!rig.target.matrix_units) SKIP("pas de matrices coopératives");
-  DeviceProfile profile = profile_device(*rig.context);
-  take_lowering_recipes(profile);
-  (void)take_f16_dot2(profile, rig.context->caps().enabled.mixed_float_dot);
-  rig.target = profile.target;
-  net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
-                       {.warmup = 24, .passes = 7, .repeats = 1}, {});
-  // Comme Autotuner::default_choice, sous la porte stricte, la vérification supposée réussie.
-  const auto played = [&](std::span<const net::KernelChoice> all, std::uint64_t pixels, std::uint32_t cin,
-                          std::uint32_t cout, std::uint32_t stride) {
-    std::vector<net::KernelChoice> kept;
-    for (const net::KernelChoice& k : all)
-      if (!net::low_precision(k) || k.variant == "coopmat_acc16") kept.push_back(k);
-    const net::Target tried = net::lowering_trial_target(rig.target, {.strict = true, .verify = true});
-    return net::trial_choice(tried, net::deduced_choice(rig.target, kept, pixels, cin, cout, 0, stride), kept,
-                             pixels);
-  };
-  struct Head {
-    std::int64_t cin, cout, h, w;  // sortie
-  };
-  for (const Head s : {Head{96, 192, 17, 30}, Head{96, 192, 34, 60}, Head{64, 128, 34, 60},
-                       Head{48, 96, 68, 120}, Head{32, 64, 136, 240}, Head{16, 32, 272, 480}}) {
-    ModelBuilder m;
-    m.input("x", {1, 3, 2 * s.h, 2 * s.w}, lw::onnx::kFloat16);
-    add_weight(m, "w0", {s.cin, 3, 1, 1}, true, 94);
-    add_weight(m, "w1", {s.cout, s.cin, 3, 3}, true, 95, 0.05F);
-    add_weight(m, "w2", {3, s.cout, 1, 1}, true, 96);
-    m.node("Conv", {"x", "w0"}, {"c0"});
-    m.node("Conv", {"c0", "w1"}, {"c1"}, {attr_ints("pads", {1, 1, 1, 1}), attr_ints("strides", {2, 2})})
-        .node("LeakyRelu", {"c1"}, {"r1"}, {attr_float("alpha", 0.2F)});
-    m.node("Conv", {"r1", "w2"}, {"y"});
-    m.output("y", lw::onnx::kFloat16);
-    lw::Graph graph = require_value(lw::load_onnx(m.bytes()));
-    require_ok(lw::infer_shapes(graph));
-    (void)require_value(lw::optimize(graph));
-    std::cout << std::format("\n== 3 × 3 pas 2, {} → {}, sortie {} × {}, {} ==\n", s.cin, s.cout, s.h, s.w,
-                             rig.context->caps().device_name);
-    const std::vector<net::KernelChoice> all = require_value(net::candidates(graph, 1, rig.target));
-    const auto pixels = static_cast<std::uint64_t>(s.h * s.w);
-    const auto cin = static_cast<std::uint32_t>(s.cin);
-    const auto cout = static_cast<std::uint32_t>(s.cout);
-    const net::KernelChoice now = played(all, pixels, cin, cout, 2);
-    std::vector<net::KernelChoice> no_halo;
-    for (const net::KernelChoice& c : all)
-      if (c.tuning.size() < 5 || c.tuning[4] != 1 || !c.variant.starts_with("coopmat")) no_halo.push_back(c);
-    const net::KernelChoice before = played(no_halo, pixels, cin, cout, 2);
-    const auto direct = std::ranges::find(all, std::string("direct"), &net::KernelChoice::variant);
-    REQUIRE(direct != all.end());
-    const std::vector<float> truth = require_value(tuner.measure(graph, 1, *direct)).output;
-    float peak = 0.0F;
-    for (const float v : truth) peak = std::max(peak, std::abs(v));
-    for (const net::KernelChoice& c : all) {
-      const net::Measured r = require_value(tuner.measure(graph, 1, c));
-      float worst = r.output.size() == truth.size() ? 0.0F : std::numeric_limits<float>::infinity();
-      for (std::size_t i = 0; i < truth.size() && i < r.output.size(); ++i)
-        worst = std::max(worst, std::abs(r.output[i] - truth[i]));
-      std::string tuning;
-      for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
-      std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs  écart {:.2e}{}{}\n", c.variant, tuning,
-                               r.median_us, r.spread_us, peak > 0.0F ? worst / peak : worst,
-                               c == now ? "  lecteur" : "", c == before ? "  avant" : "");
     }
   }
 }

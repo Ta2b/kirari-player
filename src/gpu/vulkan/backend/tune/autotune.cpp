@@ -347,9 +347,9 @@ Autotuner::HaloAhead Autotuner::halo_ahead(const lower::Graph& graph, std::size_
                                            std::uint64_t pixels) const {
   // Les tuiles à halo à canaux découpés des petites grilles (tune/deduced.h, small_halo_split), et celles de
   // pas 2 (strided_halo), passent devant la table Ada, relevée avant qu'elles ne soient candidates.
-  if (conv_stride(graph, node) > 1)
-    return {.own_table = strided_halo(profile_.target, candidates, pixels) != nullptr};
   const std::uint32_t channels = input_channels(graph, node);
+  if (conv_stride(graph, node) > 1)
+    return {.own_table = strided_halo(profile_.target, candidates, pixels, channels) != nullptr};
   // Sous la porte stricte, les tuiles à halo des grilles moyennes (tune/deduced.h, halo_tile)
   // passent devant les tables, relevées au nœud seul et à basse fréquence : RIFE 4.25 en 1080p, bloc 4, la
   // table Ada y prenait une tuile à 49 µs dans le réseau, contre 40.
