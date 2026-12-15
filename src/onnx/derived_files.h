@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <optional>
@@ -23,6 +24,7 @@
 #include <vector>
 
 #include "core/file_sync.h"
+#include "core/text_file.h"
 #include "core/types.h"
 #include "core/utf8_path.h"
 #include "onnx/onnx_scan.h"
@@ -186,6 +188,17 @@ std::optional<std::string> piece_count_problem(const Manifest& manifest) {
   if (!manifest.digests.empty() && manifest.digests.size() != manifest.pieces.size())
     return "autant d'empreintes que de morceaux attendu";
   return std::nullopt;
+}
+
+// Un manifeste lu sous path puis analysé par parse ; refus FileUnreadable, nommé par what, s'il ne se lit
+// pas.
+template <class Parse>
+auto load_manifest(const std::filesystem::path& path, std::string_view what, Parse parse)
+    -> decltype(parse(std::string_view())) {
+  auto text = core::read_text_file(path);
+  if (!text)
+    return refuse(RefusalCode::FileUnreadable, std::format("{} : {} illisible", what, core::to_utf8(path)));
+  return parse(*text);
 }
 
 // --- Écriture d'une dérivation ---

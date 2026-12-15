@@ -70,6 +70,8 @@ std::size_t tfix_piece_count(TfixRole role);
 std::string format_tfix_manifest(const TfixFusedManifest& manifest);
 // Refus : FieldOutOfRange (champ absent, inconnu, taille que les noyaux ne prennent pas, morceaux en nombre).
 std::expected<TfixFusedManifest, Refusal> parse_tfix_manifest(std::string_view text);
+// Le manifeste du fichier path, lu puis analysé. Refus : FileUnreadable, ceux de parse_tfix_manifest.
+std::expected<TfixFusedManifest, Refusal> load_tfix_manifest(const std::filesystem::path& path);
 
 bool is_tfix_fused_manifest(const std::filesystem::path& path);
 

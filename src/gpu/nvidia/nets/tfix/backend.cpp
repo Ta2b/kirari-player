@@ -6,8 +6,6 @@
 
 #include <cstdint>
 #include <format>
-#include <fstream>
-#include <iterator>
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
@@ -75,12 +73,7 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
 
 std::expected<Artifact, Refusal> CudaBackend::build_tfix_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                                Progress& progress) {
-  std::ifstream file(model.onnx_path, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  if (!file && !file.eof())
-    return refuse(RefusalCode::FileUnreadable,
-                  std::format("TemporalFix fusionné : {} illisible", core::to_utf8(model.onnx_path)));
-  auto manifest = onnx::parse_tfix_manifest(text);
+  auto manifest = onnx::load_tfix_manifest(model.onnx_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;
@@ -109,9 +102,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(con
   if (!key) return refuse(RefusalCode::GraphInvalid, "TemporalFix fusionné : clé d'artefact illisible");
   if (key->engines.size() != 1 || key->engines[0] != kTfixCudaTag)
     return refuse(RefusalCode::FormatUnsupported, "TemporalFix fusionné : artefact d'un moteur retiré");
-  std::ifstream file(artifact.path, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  auto manifest = onnx::parse_tfix_manifest(text);
+  auto manifest = onnx::load_tfix_manifest(artifact.path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto parts = native_pieces(artifact.path, *manifest);
   if (!parts) return std::unexpected(std::move(parts.error()));

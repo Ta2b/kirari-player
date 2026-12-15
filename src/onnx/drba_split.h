@@ -101,6 +101,8 @@ std::string format_drba_manifest(const DrbaFusedManifest& manifest);
 // Refus : FieldMissing, FieldOutOfRange (champ absent, inconnu, ou découpage/taille que les noyaux ne
 // prennent pas).
 std::expected<DrbaFusedManifest, Refusal> parse_drba_manifest(std::string_view text);
+// Le manifeste du fichier path, lu puis analysé. Refus : FileUnreadable, ceux de parse_drba_manifest.
+std::expected<DrbaFusedManifest, Refusal> load_drba_manifest(const std::filesystem::path& path);
 
 // Le fichier d'un chemin : « .drbafused » ?
 bool is_drba_fused_manifest(const std::filesystem::path& path);

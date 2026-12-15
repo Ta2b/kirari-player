@@ -7,8 +7,6 @@
 #include <algorithm>
 #include <array>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <string_view>
 #include <system_error>
 
@@ -26,9 +24,7 @@ constexpr std::string_view kCudaDirect = "distil-cuda-direct-v1";
 std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::filesystem::path& artifact) {
   constexpr std::array input{3, 58, 109, 109};
   constexpr std::array output{16, 52, 52, 52};
-  std::ifstream file(artifact, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  const auto manifest = onnx::parse_drba_manifest(text);
+  const auto manifest = onnx::load_drba_manifest(artifact);
   if (!manifest || manifest->pieces.size() != input.size())
     return refuse(RefusalCode::ShapeInvalid, "DistilDRBA CUDA direct : manifeste invalide");
   std::array<RifeNativePiece, 4> result;
@@ -71,12 +67,7 @@ std::expected<Artifact, Refusal> direct_artifact(const ModelSpec& model,
 
 std::expected<Artifact, Refusal> CudaBackend::build_drba_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                                Progress& progress) {
-  std::ifstream file(model.onnx_path, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  if (!file && !file.eof())
-    return refuse(RefusalCode::FileUnreadable,
-                  std::format("DistilDRBA fusionné : {} illisible", core::to_utf8(model.onnx_path)));
-  auto manifest = onnx::parse_drba_manifest(text);
+  auto manifest = onnx::load_drba_manifest(model.onnx_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;

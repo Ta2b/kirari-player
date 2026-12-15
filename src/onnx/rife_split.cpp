@@ -442,6 +442,10 @@ std::expected<RifeFusedManifest, Refusal> parse_manifest(std::string_view text) 
   return manifest;
 }
 
+std::expected<RifeFusedManifest, Refusal> load_rife_manifest(const std::filesystem::path& path) {
+  return load_manifest(path, "RIFE fusionné", parse_manifest);
+}
+
 bool is_rife_fused_manifest(const std::filesystem::path& path) {
   return path.extension() == kRifeFusedExtension;
 }

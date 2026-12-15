@@ -6,12 +6,9 @@
 #include <chrono>
 #include <cstdint>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <string_view>
 #include <utility>
 
-#include "core/utf8_path.h"
 #include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
@@ -25,20 +22,11 @@ namespace {
 
 constexpr char kGmfssCudaTag[] = "cuda-fixe-v1";
 
-std::expected<onnx::GmfssPairManifest, Refusal> read_manifest(const std::filesystem::path& path) {
-  std::ifstream file(path, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  if (!file && !file.eof())
-    return refuse(RefusalCode::FileUnreadable,
-                  std::format("GMFSS natif : {} illisible", core::to_utf8(path)));
-  return onnx::parse_gmfss_pair_manifest(text);
-}
-
 }  // namespace
 
 std::expected<Artifact, Refusal> CudaBackend::build_gmfss_pair(const ModelSpec& model, const ShapeSet& shapes,
                                                                Progress& progress) {
-  auto manifest = read_manifest(model.onnx_path);
+  auto manifest = onnx::load_gmfss_pair_manifest(model.onnx_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;
@@ -58,7 +46,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
   if (!key) return refuse(RefusalCode::GraphInvalid, "GMFSS natif : clé d'artefact illisible");
   if (key->engines[0] != kGmfssCudaTag)
     return refuse(RefusalCode::FormatUnsupported, "GMFSS : artefact d'un moteur retiré");
-  auto manifest = read_manifest(artifact.path);
+  auto manifest = onnx::load_gmfss_pair_manifest(artifact.path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const auto started = std::chrono::steady_clock::now();
   if (key->height != manifest->height || key->width != manifest->width)

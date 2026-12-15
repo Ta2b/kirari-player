@@ -36,6 +36,8 @@ std::string format_gmfss_pair_manifest(const GmfssPairManifest& manifest);
 // Refus : FieldOutOfRange (champ absent ou inconnu, autre version, taille hors des multiples de 32, autre
 // nombre de morceaux).
 std::expected<GmfssPairManifest, Refusal> parse_gmfss_pair_manifest(std::string_view text);
+// Le manifeste du fichier path, lu puis analysé. Refus : FileUnreadable, ceux de parse_gmfss_pair_manifest.
+std::expected<GmfssPairManifest, Refusal> load_gmfss_pair_manifest(const std::filesystem::path& path);
 
 bool is_gmfss_pair_manifest(const std::filesystem::path& path);
 

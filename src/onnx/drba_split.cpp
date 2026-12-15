@@ -513,6 +513,10 @@ std::expected<DrbaFusedManifest, Refusal> parse_drba_manifest(std::string_view t
   return manifest;
 }
 
+std::expected<DrbaFusedManifest, Refusal> load_drba_manifest(const std::filesystem::path& path) {
+  return load_manifest(path, "DistilDRBA fusionné", parse_drba_manifest);
+}
+
 bool is_drba_fused_manifest(const std::filesystem::path& path) {
   return path.extension() == kDrbaFusedExtension;
 }
