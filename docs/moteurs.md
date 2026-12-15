@@ -211,6 +211,12 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   comme les blocs de 16 × 2 de nets/drba/tail.cuh : en 1080p (120 × 68), 272 groupes au lieu de 136 pour 60
   SM. RTX 4070 Ti, banc à instant seul, un passage : 26-28 → 24-25 µs par couche (214 → 197 µs les huit),
   fenêtre 0,933 → 0,928 ms. PSNR identiques au dix-millième. Le CUDA reste à ~14 µs par couche.
+- **Arrondi float16 des noyaux fusionnés sans ldexp ni division** (15 décembre 2026) : `half_rounded`
+  (`src/kernels/glsl/half.glsl`) multiplie par 2^(10 - e) puis par son inverse, écrits par leurs bits. Mêmes
+  valeurs que numpy float16 sur 24,6 millions d'entrées, sorties RIFE, DistilDRBA et TemporalFix au bit près sous
+  lavapipe. RTX 4070 Ti, un passage : RIFE 4.25 3,47 → 3,21 ms par passe (colle conv-matrice 468 → 329 µs, fin
+  245 → 201 µs) ; DistilDRBA instant seul 0,933 → 0,925 ms en mouvement, 1,006 → 0,966 ms en image (fin 58 → 46
+  µs) ; TemporalFix pleine taille 7,46 → 7,40 ms. ACO (RDNA 3) : fin de DistilDRBA 519 → 509 instructions.
 - **TemporalFix fusionné : entrées des Conv écrites point par point** (15 décembre 2026) : avec matrices, X_0 à
   X_2 et l'entrée de la tête sont rangés par pixel au pas de 16 ou 32 canaux ; `tfix_fused_first`, `_glue` et
   `_conf` les écrivaient canal par canal, 2 octets au pas du point. Ils gardent les canaux d'un point par paires
