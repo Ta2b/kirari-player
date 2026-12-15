@@ -254,6 +254,14 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   341,5 → 280,9 µs (CUDA `glue_staged` 208,6) ; fenêtre sans encodeur 3,204 → 3,061 ms. Parité sur la carte :
   4.25 contre l'interpréteur 57,78 → 57,89 dB et 69,65 → 69,71 ; 4.22 lite 66,89 → 66,99. RDNA 3 (drm-shim) :
   projection 120 VGPR, colle réduite 192, sans débordement.
+- **RIFE fusionné : la colle par matrices tient une moitié de X à la fois** (15 décembre 2026) : comme
+  `glue_staged` du CUDA, `rife_fused_glue_conv_matrix` calcule les canaux 0 à 15 de X (warps, instant, masque),
+  fait la Conv sur K = 0 à 15, puis les canaux 16 à 31 (attributs, flot) et la Conv sur K = 16 à 31 : 32 octets
+  par point de la tuile au lieu de 64, 19,3 Kio par groupe au lieu de 31. Mêmes valeurs, mêmes sommes dans le
+  même ordre (flot écrit pour la fin identique au bit à la colle FMA). RTX 4070 Ti, pilote 620.85.02, un passage,
+  profil par dispatch : colle et tête du bloc 3 de RIFE 4.25 280,3 → 271,4 µs (4.22 lite 261,1 → 254,0), bloc
+  4 inchangé au bruit près ; 48 et 58 registres sur NVIDIA. RDNA 3 (drm-shim) : 192 → 120 VGPR, 8 → 12 vagues
+  par SIMD, sans débordement.
 - **RIFE fusionné : la fin par matrices lit chaque tuile de poids une fois pour quatre lignes** (15 décembre
   2026) : une tâche par phase et par tuile de 16 canaux de Y (huit sous-groupes) sur les quatre lignes de F de la
   tuile, au lieu d'une par ligne et par phase : quatre fois moins de lectures de B, mêmes sommes dans le même
