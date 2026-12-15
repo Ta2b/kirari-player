@@ -8,6 +8,7 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
+#include "gpu/nvidia/tensor_access.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {
@@ -275,7 +276,7 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
   const int w = width_;
   auto* base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
   const auto at_ptr = [base](std::size_t offset) { return static_cast<void*>(base + offset); };
-  const void* const in = fused_address(input);
+  const void* const in = tensor_address(input);
 
   // Deux emplacements d'encodage (4 canaux chacun) : A dans a_slot, B dans l'autre, une image par passe de
   // l'encodeur ; l'image B est aux plans 3 à 5 de l'entrée. Second : l'encodage de B de l'appel précédent,
@@ -350,10 +351,10 @@ FusedFinishParams RifeFusedEngine::finish_params(const void* in, std::byte* base
                      : pitch(kernels::rife_fused_x(plan_, plan_.blocks - 1, h, w).channels),
       .y_pitch = pitch(y_last.channels)};
   if (motion_) {
-    finish.flow = fused_address(outputs[0]);
-    finish.mask = fused_address(outputs[1]);
+    finish.flow = tensor_address(outputs[0]);
+    finish.mask = tensor_address(outputs[1]);
   } else {
-    finish.image = fused_address(outputs[0]);
+    finish.image = tensor_address(outputs[0]);
     finish.cubic = warp_ == kernels::RifeWarp::CatmullRom ? 1 : 0;
     finish.window_left = window_.x;
     finish.window_top = window_.y;

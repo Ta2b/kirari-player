@@ -13,6 +13,7 @@
 #include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/kernels/warp/warp.h"
+#include "gpu/nvidia/tensor_access.h"
 #include "kernels/spec/warp.h"
 
 namespace kirari::gpu::cuda {
@@ -24,22 +25,6 @@ constexpr int kPackedHeight = 2160;
 constexpr std::size_t kPackedPixels = std::size_t{kPackedWidth} * kPackedHeight;
 
 // --- Contrôles des entrées ---
-
-bool fp16_planes(const Tensor& tensor, std::int64_t channels) {
-  return tensor.type == TensorType::F16 && tensor.handle != 0 && tensor.shape.dims[0] == 1 &&
-         tensor.shape.dims[1] == channels && tensor.shape.dims[2] > 0 && tensor.shape.dims[3] > 0;
-}
-
-int width_of(const Tensor& tensor) {
-  return static_cast<int>(tensor.shape.dims[3]);
-}
-int height_of(const Tensor& tensor) {
-  return static_cast<int>(tensor.shape.dims[2]);
-}
-
-const void* address(const Tensor& tensor) {
-  return reinterpret_cast<const void*>(tensor.handle + tensor.offset);  // NOLINT(performance-no-int-to-ptr)
-}
 
 // Flot 1 × 4 et masque 1 × 1 de même taille, fenêtre non vide incluse dans leurs plans.
 // Sans tenseur de sortie, le warp écrit dans le slot de l'anneau, de la taille des images.
@@ -207,12 +192,12 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
   if (auto ok = check_motion(motion); !ok) return ok;
   if (auto ok = bind_joined(target.ring); !ok) return ok;
   WarpBlendParams params{
-      .a = address(a),
-      .b = address(b),
+      .a = tensor_address(a),
+      .b = tensor_address(b),
       .width = width_of(a),
       .height = height_of(a),
-      .flow = address(motion.flow),
-      .mask = address(motion.mask),
+      .flow = tensor_address(motion.flow),
+      .mask = tensor_address(motion.mask),
       .plane_width = width_of(motion.flow),
       .plane_height = height_of(motion.flow),
       .window_x = motion.area.x,
@@ -224,8 +209,8 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
       .from_middle = poses.keep || (t != 0.5F && !motion.at_instant),
       .pan_time = motion.at_instant && !poses.keep ? t : 0.5F,
       .keep_poses = poses.keep,
-      .previous_flow = poses.previous != nullptr ? address(poses.previous->flow) : nullptr,
-      .out = out != nullptr ? const_cast<void*>(address(*out)) : nullptr};  // NOLINT : écrit
+      .previous_flow = poses.previous != nullptr ? tensor_address(poses.previous->flow) : nullptr,
+      .out = out != nullptr ? tensor_address(*out) : nullptr};
   const std::array reads{a.handle, b.handle, motion.flow.handle, motion.mask.handle,
                          poses.previous != nullptr ? poses.previous->flow.handle : std::uintptr_t{0}};
   const std::array writes{out != nullptr ? out->handle : 0};
@@ -309,7 +294,7 @@ std::expected<std::uint64_t, Refusal> CudaBackend::flow_max_start(const Motion& 
   if (ready) ready = order({motion.flow.handle}, {reinterpret_cast<std::uintptr_t>(slot.device)});
   if (ready) ready = cuda_check(cudaMemsetAsync(slot.device, 0, kHistogramBytes, stream_), "cudaMemsetAsync");
   if (ready) {
-    const FlowMaxParams params{.flow = address(motion.flow),
+    const FlowMaxParams params{.flow = tensor_address(motion.flow),
                                .plane_width = width_of(motion.flow),
                                .plane_height = height_of(motion.flow),
                                .window_x = motion.area.x,

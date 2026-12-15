@@ -22,6 +22,7 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/rife/engine.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
+#include "gpu/nvidia/tensor_access.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/detect.h"
 #include "kernels/spec/rife.h"
@@ -33,25 +34,7 @@
 // --- Entrée et mesures de RIFE ---
 
 namespace kirari::gpu::cuda {
-namespace {
-
-bool fp16_planes(const Tensor& tensor, std::int64_t channels) {
-  return tensor.type == TensorType::F16 && tensor.handle != 0 && tensor.shape.dims[0] == 1 &&
-         tensor.shape.dims[1] == channels && tensor.shape.dims[2] > 0 && tensor.shape.dims[3] > 0;
-}
-
-int width_of(const Tensor& tensor) {
-  return static_cast<int>(tensor.shape.dims[3]);
-}
-int height_of(const Tensor& tensor) {
-  return static_cast<int>(tensor.shape.dims[2]);
-}
-
-void* address(const Tensor& tensor) {
-  return reinterpret_cast<void*>(tensor.handle + tensor.offset);  // NOLINT(performance-no-int-to-ptr)
-}
-
-}  // namespace
+namespace {}  // namespace
 
 std::expected<void, Refusal> CudaBackend::rife_input(const Tensor& a, const Tensor& b, float t,
                                                      const Tensor& input) {
@@ -84,8 +67,8 @@ std::expected<void, Refusal> CudaBackend::fill_rife(const Tensor& a, const Tenso
     return refuse(RefusalCode::FieldOutOfRange, std::format("{} : instant {} hors de ]0, 1[", op, t));
   }
   if (auto ok = bind(); !ok) return ok;
-  const RifeInputParams params{.a = address(a),
-                               .b = address(b),
+  const RifeInputParams params{.a = tensor_address(a),
+                               .b = tensor_address(b),
                                .width = g.width,
                                .height = g.height,
                                .padded_width = g.padded_width,
@@ -94,7 +77,7 @@ std::expected<void, Refusal> CudaBackend::fill_rife(const Tensor& a, const Tenso
                                .top = g.top,
                                .black = 0.0F,  // la chaîne ingère en plage limitée : le noir vaut 0
                                .time = t,
-                               .input = address(input),
+                               .input = tensor_address(input),
                                .planes = static_cast<int>(planes),
                                .mesh = mesh};
   if (auto ok = order({a.handle, b.handle}, {input.handle}); !ok) return ok;
@@ -211,14 +194,14 @@ std::expected<void, Refusal> CudaBackend::rife_crop(const Tensor& padded, const 
   const kernels::RifeGeometry g =
       kernels::rife_window(width_of(out), height_of(out), width_of(padded), height_of(padded));
   if (auto ok = bind(); !ok) return ok;
-  const RifeCropParams params{.padded = address(padded),
+  const RifeCropParams params{.padded = tensor_address(padded),
                               .padded_width = g.padded_width,
                               .padded_height = g.padded_height,
                               .left = g.left,
                               .top = g.top,
                               .width = g.width,
                               .height = g.height,
-                              .out = address(out)};
+                              .out = tensor_address(out)};
   if (auto ok = order({padded.handle}, {out.handle}); !ok) return ok;
   GpuTiming& timing = stage("recadrage de RIFE");
   timing.begin(stream_);
@@ -310,8 +293,8 @@ std::expected<void, Refusal> CudaBackend::pair_launch(PairRead& slot, const Tens
   if (ready)
     ready = cuda_check(cudaMemsetAsync(slot.device, 0, sizeof(PairSums), stream_), "cudaMemsetAsync");
   if (ready) {
-    const PairDiffParams params{.a = address(a),
-                                .b = address(b),
+    const PairDiffParams params{.a = tensor_address(a),
+                                .b = tensor_address(b),
                                 .width = width_of(a),
                                 .height = height_of(a),
                                 .levels = pair_levels_,  // la plage de la dernière source ingérée

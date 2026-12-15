@@ -28,13 +28,7 @@
 
 namespace kirari::gpu::cuda {
 
-// La clé d'un Artifact de ce moteur : « span-fp8:<CRC-32 du paquet>:<hauteur>x<largeur> ». La taille voyage
-// dans la clé parce qu'Artifact ne porte que la clé et le chemin, et que le moteur n'existe qu'à une taille.
-std::string span_fp8_artifact_key(std::uint32_t crc, int height, int width);
-// Hauteur et largeur d'une telle clé ; rien si la clé est celle d'un autre moteur.
-std::optional<Shape> span_fp8_artifact_shape(std::string_view key);
-// Le CRC-32 du paquet que la clé couvre ; rien si la clé est celle d'un autre moteur.
-std::optional<std::uint32_t> span_fp8_artifact_crc(std::string_view key);
+// La clé d'un Artifact de ce moteur : image_key.h, préfixe kSpanKeyPrefix.
 // Le fichier d'un paquet, entier. Refus FileUnreadable.
 std::expected<std::vector<std::byte>, Refusal> read_span_fp8_package(const std::filesystem::path& path);
 // L'extension d'un paquet : « .span8 ».

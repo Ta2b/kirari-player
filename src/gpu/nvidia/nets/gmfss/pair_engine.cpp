@@ -9,6 +9,7 @@
 #include "gpu/nvidia/nets/gmflow/pair_flow_net.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/sched/graphs.h"
+#include "gpu/nvidia/tensor_access.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -150,11 +151,11 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_flow(cudaStream_t stream, 
                                                            std::span<const Tensor> outputs,
                                                            const GmflowPairFlowNet::State& state) const {
   KIRARI_TRACE("gmfss.paire.gmflow");
-  GmflowPairOutput views{.half = {fused_address(outputs[kHalf0]), fused_address(outputs[kHalf1])},
+  GmflowPairOutput views{.half = {tensor_address(outputs[kHalf0]), tensor_address(outputs[kHalf1])},
                          .flow = {},
                          .metric = metric_in_};
-  for (std::size_t i = 0; i < views.flow.size(); ++i) views.flow[i] = fused_address(outputs[kMotion + i]);
-  return cuda_check(gmflow_->record(stream, fused_address(frames), views, state), "GMFlow natif");
+  for (std::size_t i = 0; i < views.flow.size(); ++i) views.flow[i] = tensor_address(outputs[kMotion + i]);
+  return cuda_check(gmflow_->record(stream, tensor_address(frames), views, state), "GMFlow natif");
 }
 
 std::expected<void, Refusal> GmfssPairEngine::enqueue_piece(cudaStream_t stream, int piece,
@@ -165,11 +166,12 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_piece(cudaStream_t stream,
   if (piece == GmfssPairNativeNet::kMetricNet) {
     // Le MetricNet, qui écrit le troisième plan des mouvements.
     GmfssPairMotion motion;
-    for (std::size_t i = 0; i < motion.motion.size(); ++i) motion.motion[i] = fused_address(out(kMotion + i));
+    for (std::size_t i = 0; i < motion.motion.size(); ++i)
+      motion.motion[i] = tensor_address(out(kMotion + i));
     return cuda_check(native_->metric(stream, metric_in_, motion), "GMFSS natif : MetricNet");
   }
   // Le FeatureNet de chaque image (les trois premiers plans de frames, puis les trois suivants).
-  const auto* images = static_cast<const std::uint8_t*>(fused_address(frames));
+  const auto* images = static_cast<const std::uint8_t*>(tensor_address(frames));
   const auto image_bytes = static_cast<std::size_t>(kImagePlanes) * 4U * static_cast<std::size_t>(height_) *
                            static_cast<std::size_t>(width_) * 2U;
   if (!reuse.empty()) {
@@ -180,7 +182,7 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_piece(cudaStream_t stream,
       const auto size = channels * static_cast<std::size_t>(height_ >> level) *
                         static_cast<std::size_t>(width_ >> level) * sizeof(std::uint16_t);
       if (auto ok =
-              cuda_check(cudaMemcpyAsync(fused_address(out(kFeature0 + level)), fused_address(reuse[level]),
+              cuda_check(cudaMemcpyAsync(tensor_address(out(kFeature0 + level)), tensor_address(reuse[level]),
                                          size, cudaMemcpyDeviceToDevice, stream),
                          "GMFSS natif : caractéristiques de la paire précédente");
           !ok)
@@ -190,7 +192,7 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_piece(cudaStream_t stream,
   for (std::size_t side = reuse.empty() ? 0 : 1; side < 2; ++side) {
     GmfssPairFeatures levels;
     for (std::size_t j = 0; j < levels.levels.size(); ++j)
-      levels.levels[j] = fused_address(out(kFeature0 + 3 * side + j));
+      levels.levels[j] = tensor_address(out(kFeature0 + 3 * side + j));
     if (auto ok = cuda_check(native_->features(stream, images + side * image_bytes, levels),
                              "GMFSS natif : FeatureNet");
         !ok)

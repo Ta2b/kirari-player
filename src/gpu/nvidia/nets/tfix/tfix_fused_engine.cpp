@@ -10,6 +10,7 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
+#include "gpu/nvidia/tensor_access.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "onnx/onnx_cache.h"
 #include "onnx/onnx_frames.h"
@@ -75,10 +76,10 @@ std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
   const kernels::TfixPacked packed = kernels::tfix_packed(height_, width_, half_);
   const Tensor& rgb = inputs[0];
   const Tensor& out = outputs[0];
-  void* const packed_ptr = fused_address(out);
+  void* const packed_ptr = tensor_address(out);
   Tensor image = rgb;
   if (half_) {
-    if (auto ok = cuda_check(launch_tfix_pool(fused_address(rgb), packed_ptr, height_, width_, stream),
+    if (auto ok = cuda_check(launch_tfix_pool(tensor_address(rgb), packed_ptr, height_, width_, stream),
                              "tfix_pool<<<>>>");
         !ok)
       return ok;
@@ -93,11 +94,11 @@ std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
   }
   arena->used(this, bytes);
   if (auto ok =
-          cuda_check(native_->encode(stream, fused_address(image), fused_address(traits), arena->data()),
+          cuda_check(native_->encode(stream, tensor_address(image), tensor_address(traits), arena->data()),
                      "TemporalFix natif : encodeur");
       !ok)
     return ok;
-  return cuda_check(launch_tfix_pyramid(fused_address(rgb), packed_ptr, height_, width_, half_, stream),
+  return cuda_check(launch_tfix_pyramid(tensor_address(rgb), packed_ptr, height_, width_, half_, stream),
                     "tfix_pyramid<<<>>>");
 }
 
@@ -294,10 +295,10 @@ std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
   // La table des adresses, copiée sur le flux avant la chaîne : hors du graphe, qui la lit.
   TfixTable table;
   for (std::size_t r = 0; r < frames; ++r) {
-    table.rgb[r] = fused_address(inputs[r]);
-    table.packed[r] = fused_address(inputs[frames + r]);
+    table.rgb[r] = tensor_address(inputs[r]);
+    table.packed[r] = tensor_address(inputs[frames + r]);
   }
-  table.out = fused_address(outputs[0]);
+  table.out = tensor_address(outputs[0]);
   auto* device_table = static_cast<std::byte*>(arena->data()) + scratch_offset_ + layout_.table * 2U;
   if (auto ok =
           cuda_check(cudaMemcpyAsync(device_table, &table, sizeof(table), cudaMemcpyHostToDevice, stream),

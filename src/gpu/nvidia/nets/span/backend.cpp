@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "gpu/nvidia/io/ring_slot.h"
+#include "gpu/nvidia/nets/image_key.h"
 #include "gpu/nvidia/nets/span/engine.h"
 #include "gpu/nvidia/nets/span/net.h"
 #include "gpu/span_fp8/package.h"
@@ -55,23 +56,20 @@ std::expected<Artifact, Refusal> CudaBackend::build_span_fp8(const ModelSpec& mo
   if (!parsed) return std::unexpected(std::move(parsed.error()));
   if (!parsed->fp16)
     return refuse(RefusalCode::FormatUnsupported, "SPAN : paquet FP8, plus calculé (FP16 natif seulement)");
-  return Artifact{.cache_key = span_fp8_artifact_key(span_fp8::crc32(*bytes), static_cast<int>(height),
-                                                     static_cast<int>(width)),
-                  .path = model.onnx_path};
+  const ImageKey key{
+      .crc = span_fp8::crc32(*bytes), .height = static_cast<int>(height), .width = static_cast<int>(width)};
+  return Artifact{.cache_key = format_image_key(kSpanKeyPrefix, key), .path = model.onnx_path};
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_span_fp8(const Artifact& artifact) {
-  const std::optional<Shape> shape = span_fp8_artifact_shape(artifact.cache_key);
-  const std::optional<std::uint32_t> crc = span_fp8_artifact_crc(artifact.cache_key);
-  if (!shape || !crc) return refuse(RefusalCode::GraphInvalid, "SPAN : clé d'artefact illisible");
+  const std::optional<ImageKey> key = parse_image_key(kSpanKeyPrefix, artifact.cache_key);
+  if (!key) return refuse(RefusalCode::GraphInvalid, "SPAN : clé d'artefact illisible");
   const bool vertical_winograd = properties_.major == 8 && properties_.minor == 9;
-  auto engine =
-      SpanFp8Engine::load(artifact.path, *crc, static_cast<int>(shape->dims[2]),
-                          static_cast<int>(shape->dims[3]), arena(), vertical_winograd, sharp1_winograd_);
+  auto engine = SpanFp8Engine::load(artifact.path, key->crc, key->height, key->width, arena(),
+                                    vertical_winograd, sharp1_winograd_);
   if (!engine) return std::unexpected(std::move(engine.error()));
-  log(BackendLogLevel::Info,
-      std::format("SPAN FP16 natif chargé : {}×{}, sommes {}", shape->dims[3], shape->dims[2],
-                  (*engine)->sums() == SpanNativeSums::F32 ? "f32" : "f16"));
+  log(BackendLogLevel::Info, std::format("SPAN FP16 natif chargé : {}×{}, sommes {}", key->width, key->height,
+                                         (*engine)->sums() == SpanNativeSums::F32 ? "f32" : "f16"));
   if (const auto notice = (*engine)->winograd_notice(); !notice.empty()) log(BackendLogLevel::Info, notice);
   if (const std::optional<double> db = (*engine)->native_check_db())
     log(BackendLogLevel::Info,

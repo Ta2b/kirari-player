@@ -1,10 +1,12 @@
 // Les pièces du backend CUDA testées seules (B01-09) : la zone d'activation commune avec un pool simulé
-// (sans carte), la disposition des plans envoyés depuis l'hôte, et les paires de minutage (avec carte).
+// (sans carte), la disposition des plans envoyés depuis l'hôte, la clé d'artefact des réseaux d'image, et les
+// paires de minutage (avec carte).
 #include <cstddef>
 #include <cstdint>
 #include <cuda_runtime_api.h>
 #include <memory>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -13,6 +15,7 @@
 #include "backend_fixture.h"
 #include "gpu/nvidia/backend.h"
 #include "gpu/nvidia/io/host_upload.h"
+#include "gpu/nvidia/nets/image_key.h"
 #include "gpu/nvidia/sched/activations.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
 
@@ -284,6 +287,25 @@ TEST_CASE("Envois depuis l'hôte : la même source ingérée deux fois n'est env
   }
   REQUIRE(cudaStreamDestroy(one) == cudaSuccess);
   REQUIRE(cudaStreamDestroy(other) == cudaSuccess);
+}
+
+TEST_CASE(
+    "Clé d'artefact des réseaux d'image : relue telle qu'écrite, refusée à un autre moteur ou mal formée",
+    "[backend_cuda][sans_gpu]") {
+  const ImageKey key{.crc = 0x0a1b2c3dU, .height = 540, .width = 960};
+  const std::string text = format_image_key(kSpanKeyPrefix, key);
+  CHECK(text == "span-fp8:0a1b2c3d:540x960");
+  const auto read = parse_image_key(kSpanKeyPrefix, text);
+  REQUIRE(read);
+  CHECK(read->crc == key.crc);
+  CHECK(read->height == 540);
+  CHECK(read->width == 960);
+  CHECK_FALSE(parse_image_key(kArtcnnKeyPrefix, text));
+  CHECK(parse_image_key(kArtcnnKeyPrefix, format_image_key(kArtcnnKeyPrefix, key)));
+  for (const char* bad : {"span-fp8:a1b2c3d:540x960", "span-fp8:0a1b2c3d540x960", "span-fp8:0a1b2c3g:540x960",
+                          "span-fp8:0a1b2c3d:540x", "span-fp8:0a1b2c3d:540x960 ", "span-fp8:0a1b2c3d:0x960",
+                          "span-fp8:0a1b2c3d:-540x960", "span-fp8:0a1b2c3d:540"})
+    CHECK_FALSE(parse_image_key(kSpanKeyPrefix, bad));
 }
 
 TEST_CASE("Minutage GPU : une paire restée ouverte ou finie sur une autre file ne compte pas (B01-06)",

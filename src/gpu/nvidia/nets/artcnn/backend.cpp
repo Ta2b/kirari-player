@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "gpu/nvidia/nets/artcnn/engine.h"
+#include "gpu/nvidia/nets/image_key.h"
 #include "gpu/span_fp8/package.h"
 #include "onnx/artcnn_native.h"
 
@@ -28,22 +29,21 @@ std::expected<Artifact, Refusal> CudaBackend::build_artcnn(const ModelSpec& mode
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   // Un graphe qui n'est pas ArtCNN se refuse ici, avant tout envoi sur l'appareil.
   if (auto parsed = onnx::artcnn_native(*bytes); !parsed) return std::unexpected(std::move(parsed.error()));
-  return Artifact{.cache_key = artcnn_artifact_key(span_fp8::crc32(*bytes), static_cast<int>(shape.dims[2]),
-                                                   static_cast<int>(shape.dims[3])),
-                  .path = model.onnx_path};
+  const ImageKey key{.crc = span_fp8::crc32(*bytes),
+                     .height = static_cast<int>(shape.dims[2]),
+                     .width = static_cast<int>(shape.dims[3])};
+  return Artifact{.cache_key = format_image_key(kArtcnnKeyPrefix, key), .path = model.onnx_path};
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_artcnn(const Artifact& artifact) {
-  const std::optional<Shape> shape = artcnn_artifact_shape(artifact.cache_key);
-  const std::optional<std::uint32_t> crc = artcnn_artifact_crc(artifact.cache_key);
-  if (!shape || !crc) return refuse(RefusalCode::GraphInvalid, "ArtCNN natif : clé d'artefact illisible");
-  auto engine = ArtcnnEngine::load(artifact.path, *crc, static_cast<int>(shape->dims[2]),
-                                   static_cast<int>(shape->dims[3]), arena());
+  const std::optional<ImageKey> key = parse_image_key(kArtcnnKeyPrefix, artifact.cache_key);
+  if (!key) return refuse(RefusalCode::GraphInvalid, "ArtCNN natif : clé d'artefact illisible");
+  auto engine = ArtcnnEngine::load(artifact.path, key->crc, key->height, key->width, arena());
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("ArtCNN natif chargé : {}×{}, {} canaux, sortie de la carte à {:.1f} dB du calcul du "
                   "processeur, au chargement",
-                  shape->dims[3], shape->dims[2], (*engine)->channels(), (*engine)->check_db()));
+                  key->width, key->height, (*engine)->channels(), (*engine)->check_db()));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
