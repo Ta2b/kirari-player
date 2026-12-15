@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Les petits utilitaires n'existent qu'une fois (P5.13) : refuse dans core/types.h, trim, ascii_lower et
-# iequal dans core/text.h, le texte d'un AVERROR dans av/av_error.h, le demi-flottant dans
+# iequal et split dans core/text.h, parse_int dans core/charconv.h, le texte d'un AVERROR dans av/av_error.h, le demi-flottant dans
 # kernels/ref/half.h, la longueur d'une séquence UTF-8 dans core/utf8.h, Overloaded dans core/overloaded.h. Une copie locale dans src/ est refusée, hors commentaires et chaînes.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -10,6 +10,8 @@ rules=(
   'std::unexpected<\w*:*Refusal>\s+refuse\(\s*RefusalCode\s+\w+\s*,\s*std::string\s+\w+\s*\)\s*\{ ;; src/core/types.h ;; core/types.h : kirari::refuse'
   'std::(?:tolower|toupper)\s*\( ;; src/core/text.h ;; core::ascii_lower (core/text.h)'
   'std::string_view\s+(?:trim|trimmed)\s*\(\s*std::string_view ;; src/core/text.h ;; core::trim (core/text.h)'
+  'std::vector<std::string_view>\s+split\s*\(\s*std::string_view ;; src/core/text.h ;; core::split (core/text.h)'
+  'std::optional<int>\s+(?:number|parse_int|whole_number|to_int|read_int)\s*\(\s*std::string_view\s+\w+\s*\) ;; src/core/charconv.h ;; core::parse_int (core/charconv.h)'
   '\bav_strerror\s*\( ;; src/av/av_error.h ;; av::av_error_text (av/av_error.h)'
   'std::uint16_t\s+(?:to_half|float_to_half)\s*\(\s*float ;; src/kernels/ref/half.h ;; kernels::ref::float_to_half'
   'lead\s*>=\s*0x[cC]2\b ;; src/core/utf8.h ;; core::utf8_sequence_length (core/utf8.h)'

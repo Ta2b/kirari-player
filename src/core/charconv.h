@@ -7,8 +7,10 @@
 #include <cstddef>
 #include <ios>
 #include <locale>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <type_traits>
 
@@ -36,6 +38,14 @@ std::from_chars_result from_chars(const char* first, const char* last, T& value)
     return {first + read, std::errc{}};
   }
 #endif
+}
+
+// text lu en entier, sans rien avant ni après ; rien sinon.
+inline std::optional<int> parse_int(std::string_view text) {
+  int value = 0;
+  const auto [stop, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+  if (error != std::errc{} || stop != text.data() + text.size()) return std::nullopt;
+  return value;
 }
 
 }  // namespace kirari::core

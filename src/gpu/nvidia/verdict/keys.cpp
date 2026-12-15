@@ -1,31 +1,18 @@
 #include "gpu/nvidia/verdict/keys.h"
 
-#include <charconv>
 #include <cstddef>
 #include <format>
-#include <system_error>
+
+#include "core/charconv.h"
+#include "core/text.h"
 
 namespace kirari::gpu::cuda {
 namespace {
 
 constexpr std::string_view kDrbaPrefix = "drba-fused:";
 
-std::optional<int> parse_int(std::string_view text) {
-  int value = 0;
-  const auto [stop, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-  if (error != std::errc{} || stop != text.data() + text.size()) return std::nullopt;
-  return value;
-}
-
-std::vector<std::string_view> split(std::string_view text, char separator) {
-  std::vector<std::string_view> parts;
-  while (true) {
-    const std::size_t at = text.find(separator);
-    parts.push_back(text.substr(0, at));
-    if (at == std::string_view::npos) return parts;
-    text.remove_prefix(at + 1);
-  }
-}
+using core::parse_int;
+using core::split;
 
 // Un nom de fichier seul : la clé ne sort jamais du dossier du cache.
 bool plain_file_name(std::string_view part) {
