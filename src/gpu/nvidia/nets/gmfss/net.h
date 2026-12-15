@@ -46,19 +46,9 @@ class GmfssNativeNet : public GmfssNativeParts {
   virtual cudaError_t run(cudaStream_t stream, const GmfssNativeInputs& in, void* out) const = 0;
   // x1 à x3, avec les canaux de A puis B dans chaque pixel.
   virtual std::array<void*, 3> feature_inputs() const = 0;
-  // Le placement par anneaux est essayé après le choix des précisions et de l'IFNet.
-  virtual bool join_ready() const = 0;
-  virtual void use_join(bool enabled) = 0;
+  // La queue par bandes (PixelShuffle puis conv_last, grid.cuh), quand le plan fixe la permet.
   virtual bool tail_ready() const = 0;
   virtual void use_tail(bool enabled) = 0;
-  virtual bool planar_head_ready() const = 0;
-  virtual void use_planar_head(bool enabled) = 0;
-  virtual bool planar_ring_ready() const = 0;
-  virtual std::string planar_ring_report() const = 0;
-  virtual void use_planar_ring(bool enabled) = 0;
-  // Les convolutions d'un morceau seul, sur ce que la zone garde : pour son temps.
-  // La queue peut écrire dans un tampon externe, comme en lecture.
-  virtual cudaError_t run_piece(cudaStream_t stream, int piece, void* out = nullptr) const = 0;
 };
 
 }  // namespace kirari::gpu::cuda

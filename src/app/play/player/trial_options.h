@@ -102,7 +102,6 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_GMFLOW_MLP_STRICT64",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_FEATURE_WIDTH",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFSS_JOIN_PHASES",           Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_PACKED_SPLATS",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     {"KIRARI_AB_GMFSS_SPLAT_CROP",            Trial::Essai, "2027-01-05", "docs/moteurs.md"},
     // La présentation.

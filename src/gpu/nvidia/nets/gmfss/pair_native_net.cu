@@ -140,13 +140,6 @@ class Net final : public GmfssPairNativeNet {
            sent(partial_.allocate(static_cast<std::size_t>(partial_bytes_)));
   }
 
-  int pieces() const override { return 2; }
-  std::string piece_name(int piece) const override {
-    return piece == kFeatureNet ? "FeatureNet" : piece == kMetricNet ? "MetricNet" : "?";
-  }
-  bool has_head(int piece) const override {
-    return piece == kFeatureNet ? features_.has_head(0) : piece == kMetricNet && metric_.has_head(0);
-  }
   void use(std::span<const RifeNativePrecision> precisions) override {
     if (precisions.size() < 2) return;
     features_.use(precisions.subspan(kFeatureNet, 1));
