@@ -4,7 +4,6 @@
 
 #include <atomic>
 #include <charconv>
-#include <chrono>
 #include <cstdlib>
 #include <format>
 #include <fstream>
@@ -16,6 +15,7 @@
 #include "core/file_sync.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
+#include "core/wall_clock.h"
 
 namespace kirari::app::play {
 namespace {
@@ -51,11 +51,6 @@ std::string_view reason_name(RelaunchReason reason) {
 
 std::filesystem::path relaunch_target_file(const std::filesystem::path& data) {
   return data / "relaunch.txt";
-}
-
-std::int64_t relaunch_now_s() {
-  return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
-      .count();
 }
 
 std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& store,
@@ -120,7 +115,7 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                                                             .start_us = start_us,
                                                             .paused = paused,
                                                             .reason = reason,
-                                                            .written_s = relaunch_now_s()});
+                                                            .written_s = core::unix_now_s()});
         !written)
       log_channel("app")->warn("relance : {} ; le lancement est rejoué tel quel, la position est perdue",
                                written.error().detail);

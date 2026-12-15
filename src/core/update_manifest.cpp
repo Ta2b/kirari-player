@@ -50,11 +50,6 @@ std::optional<Version> parse_version(std::string_view text) {
   return std::nullopt;  // un quatrième nombre
 }
 
-bool is_sha256(std::string_view text) {
-  return text.size() == 64 &&
-         std::ranges::all_of(text, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
-}
-
 // « 2027-02-27 » : un jour du calendrier ; rien si le texte ou la date est faux.
 std::optional<std::chrono::sys_days> parse_day(std::string_view text) {
   int parts[3] = {};
@@ -91,7 +86,7 @@ std::expected<UpdateManifest, Refusal> parse_update_manifest(std::string_view to
     for (const toml::node& key : *keys) {
       std::string hex = key.value_or(std::string());
       hex = ascii_lower(hex);
-      if (!is_sha256(hex))  // même forme : 64 chiffres hexadécimaux
+      if (!is_sha256_hex(hex))  // même forme : 64 chiffres hexadécimaux
         return refuse(RefusalCode::FieldOutOfRange,
                       "manifeste : revoked_keys attend des clés de 64 chiffres");
       out.revoked_keys.push_back(std::move(hex));

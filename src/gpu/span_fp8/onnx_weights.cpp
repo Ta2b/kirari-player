@@ -89,25 +89,20 @@ std::vector<float> bias_padded(const std::vector<float>& bias, std::size_t to) {
   return out;
 }
 
-const lower::onnx::Attribute* attribute(const lower::onnx::Node& node, std::string_view name) {
-  const auto found = std::ranges::find(node.attributes, name, &lower::onnx::Attribute::name);
-  return found == node.attributes.end() ? nullptr : &*found;
-}
-
 // Les noyaux calculent au pas 1, sans groupe ni dilatation, avec un halo symétrique.
 bool compatible_conv(const lower::onnx::Node& node, int side) {
   if (node.op_type != "Conv" || !lower::onnx::is_default_domain(node.domain) || node.inputs.size() != 3)
     return false;
   const auto ints_or = [&](std::string_view name, const std::vector<std::int64_t>& expected) {
-    const auto* at = attribute(node, name);
+    const auto* at = node.attribute(name);
     return at == nullptr || (at->type == lower::onnx::AttributeType::Ints && at->ints == expected);
   };
-  const auto* group = attribute(node, "group");
+  const auto* group = node.attribute("group");
   if (group != nullptr && (group->type != lower::onnx::AttributeType::Int || group->i != 1)) return false;
   if (!ints_or("strides", {1, 1}) || !ints_or("dilations", {1, 1}) || !ints_or("kernel_shape", {side, side}))
     return false;
-  const auto* auto_pad = attribute(node, "auto_pad");
-  const auto* pads = attribute(node, "pads");
+  const auto* auto_pad = node.attribute("auto_pad");
+  const auto* pads = node.attribute("pads");
   if (auto_pad != nullptr) {
     if (auto_pad->type != lower::onnx::AttributeType::String) return false;
     if (auto_pad->s == "SAME_UPPER" || auto_pad->s == "SAME_LOWER") return pads == nullptr;
@@ -199,7 +194,7 @@ std::optional<std::int64_t> integer_value(const Producers& nodes, const Initiali
   const auto canonical = through_identity(nodes, name);
   const auto it = initializers.find(canonical);
   const auto* constant = it == initializers.end() ? operation_at(nodes, canonical, "Constant", 0) : nullptr;
-  const auto* value = constant != nullptr ? attribute(*constant, "value") : nullptr;
+  const auto* value = constant != nullptr ? constant->attribute("value") : nullptr;
   const auto* t =
       it != initializers.end() ? it->second
       : value != nullptr && value->type == lower::onnx::AttributeType::Tensor && value->tensors.size() == 1
@@ -212,7 +207,7 @@ std::optional<std::int64_t> integer_value(const Producers& nodes, const Initiali
 }
 
 bool integer_attr(const lower::onnx::Node& node, std::string_view name, std::int64_t expected) {
-  const auto* attr = attribute(node, name);
+  const auto* attr = node.attribute(name);
   return attr == nullptr || (attr->type == lower::onnx::AttributeType::Int && attr->i == expected);
 }
 
@@ -266,7 +261,7 @@ std::expected<void, Refusal> check_graph_body(const Producers& producer, int blo
   if (reshape->op_type == "Reshape" && !reshape->inputs.empty())
     transpose = producer_of(producer, reshape->inputs[0]);
   const lower::onnx::Attribute* perm =
-      transpose != nullptr && transpose->op_type == "Transpose" ? attribute(*transpose, "perm") : nullptr;
+      transpose != nullptr && transpose->op_type == "Transpose" ? transpose->attribute("perm") : nullptr;
   if (perm == nullptr || perm->ints != std::vector<std::int64_t>{0, 1, 3, 5, 2, 4})
     return refuse("dégroupage : ce SPAN n'a pas l'ordre des canaux supposé par les noyaux");
   return check_body(producer, block_count);
@@ -286,7 +281,7 @@ std::expected<const lower::onnx::Node*, Refusal> check_concat(const lower::onnx:
     return refuse("conv_cat : la convolution 1x1 et son biais sont attendus");
   const std::string cat_input = through_identity(producer, cat_conv->inputs[0]);
   const auto* concat = producer_of(producer, cat_input);
-  const auto* axis = concat != nullptr ? attribute(*concat, "axis") : nullptr;
+  const auto* axis = concat != nullptr ? concat->attribute("axis") : nullptr;
   if (concat == nullptr || !lower::onnx::is_default_domain(concat->domain) || concat->op_type != "Concat" ||
       concat->inputs.size() != 4 || axis == nullptr || axis->type != lower::onnx::AttributeType::Int ||
       (axis->i != 1 && axis->i != -3))
@@ -324,8 +319,8 @@ std::expected<void, Refusal> check_graph(const lower::onnx::Graph& graph, const 
       pixel->inputs[2] != "to_pixel.eval_conv.bias" ||
       through_identity(producer, pixel->inputs[0]) != (*cat_conv)->outputs[0])
     return refuse("to_pixel : convolution de conv_cat vers DepthToSpace attendue");
-  const lower::onnx::Attribute* block_size = attribute(*depth_to_space, "blocksize");
-  const lower::onnx::Attribute* mode = attribute(*depth_to_space, "mode");
+  const lower::onnx::Attribute* block_size = depth_to_space->attribute("blocksize");
+  const lower::onnx::Attribute* mode = depth_to_space->attribute("mode");
   if (block_size == nullptr || block_size->i != 4 || mode == nullptr || mode->s != "CRD")
     return refuse("DepthToSpace : blocksize 4 en mode CRD attendu");
   if (!exact_output(producer, init, graph.inputs.front().name, graph.outputs.front().name,

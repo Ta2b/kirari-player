@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Les petits utilitaires n'existent qu'une fois (P5.13) : refuse dans core/types.h, trim, ascii_lower et
 # iequal et split dans core/text.h, parse_int dans core/charconv.h, le texte d'un AVERROR dans av/av_error.h, le demi-flottant dans
-# kernels/ref/half.h, la longueur d'une séquence UTF-8 dans core/utf8.h, Overloaded dans core/overloaded.h. Une copie locale dans src/ est refusée, hors commentaires et chaînes.
+# kernels/ref/half.h, la longueur d'une séquence UTF-8 dans core/utf8.h, Overloaded dans core/overloaded.h, l'empreinte
+# SHA-256 écrite dans core/text.h, l'heure Unix dans core/wall_clock.h et l'instant monotone en µs dans core/clock.h. Une
+# copie locale dans src/ est refusée, hors commentaires et chaînes.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # motif perl ;; fichiers qui seuls peuvent le contenir (motif) ;; ce qu'il faut écrire à la place. vt_pixels.cpp
@@ -16,6 +18,9 @@ rules=(
   'std::uint16_t\s+(?:to_half|float_to_half)\s*\(\s*float ;; src/kernels/ref/half.h ;; kernels::ref::float_to_half'
   'lead\s*>=\s*0x[cC]2\b ;; src/core/utf8.h ;; core::utf8_sequence_length (core/utf8.h)'
   'struct\s+Overloaded\b ;; src/core/overloaded.h ;; core::Overloaded (core/overloaded.h)'
+  'bool\s+is_sha256\w*\s*\(\s*std::string_view ;; src/core/text.h ;; core::is_sha256_hex (core/text.h)'
+  'system_clock::now\(\)\.time_since_epoch\(\) ;; src/core/wall_clock.h ;; core::unix_now_s ou unix_now_ms (core/wall_clock.h)'
+  'steady_clock::now\(\)\.time_since_epoch\(\)\) ;; src/core/clock.h ;; host_now_us (core/clock.h)'
 )
 status=0
 for rule in "${rules[@]}"; do

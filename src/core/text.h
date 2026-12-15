@@ -56,6 +56,14 @@ inline std::vector<std::string_view> split(std::string_view text, char sep) {
   }
 }
 
+// Une empreinte SHA-256 écrite : 64 chiffres hexadécimaux minuscules.
+constexpr bool is_sha256_hex(std::string_view text) {
+  if (text.size() != 64) return false;
+  for (const char c : text)
+    if ((c < '0' || c > '9') && (c < 'a' || c > 'f')) return false;
+  return true;
+}
+
 // text en minuscules ASCII (les octets UTF-8 au-delà de 127 restent tels quels).
 inline std::string ascii_lower(std::string_view text) {
   std::string out(text);

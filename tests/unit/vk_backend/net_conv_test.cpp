@@ -55,6 +55,7 @@ void check_all_variants(NetRig& rig, const kirari::lower::Graph& graph,
       INFO("nœud " << k << " (" << graph.nodes[k].name << ") : " << options[c].variant << tuning);
       check_graph(rig, graph, inputs, tolerance, choices);
     }
+    if (options.size() > 1) release_pipelines(rig);
   }
 }
 

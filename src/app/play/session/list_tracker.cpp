@@ -7,6 +7,7 @@
 #include "app/play/session/list_sync.h"
 #include "app/play/session/series_lookup.h"
 #include "core/log.h"
+#include "core/wall_clock.h"
 
 namespace kirari::app::play {
 namespace {
@@ -16,11 +17,6 @@ using Clock = std::chrono::steady_clock;
 
 bool has_account(const ListAccounts& accounts, const ListWatch& watch) {
   return (watch.anilist && accounts.anilist) || (watch.mal && accounts.mal);
-}
-
-std::int64_t unix_now_s() {
-  return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
-      .count();
 }
 
 // Seul le jeton de MyAnimeList se renouvelle pendant un envoi. Il remplace celui du fichier s'il est encore
@@ -202,7 +198,7 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
     const int id = service == ListService::AniList ? series->anilist_id : series->mal_id.value_or(0);
     if (id <= 0) continue;
     if (service == ListService::MyAnimeList) {
-      auto fresh = fresh_mal(*account, unix_now_s(), private_dir_, stop);
+      auto fresh = fresh_mal(*account, core::unix_now_s(), private_dir_, stop);
       if (!fresh) {
         log_channel("app")->warn("listes : jeton de MyAnimeList non renouvelé : {}", fresh.error().detail);
         retry = retry || !signed_out(fresh.error());

@@ -8,9 +8,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <random>
-#include <sstream>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -24,6 +22,7 @@
 #include "app/play/system/ed25519.h"
 #include "core/log.h"
 #include "core/text.h"
+#include "core/text_file.h"
 #include "core/utf8_path.h"
 #include "onnx/process.h"
 #include "onnx/utf8.h"
@@ -121,7 +120,7 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
                   std::format("{} : {}", i18n::tr("download"), onnx::describe(*exit)));
   if (exit->code != 0) return std::unexpected(curl_failure(static_cast<int>(exit->code), status));
   // --max-filesize ne coupe pas un corps sans Content-Length (transfert découpé) : la taille se contrôle ici,
-  // avant que read_all ne charge le fichier en mémoire (B26-05).
+  // avant que sa lecture ne charge le fichier en mémoire (B26-05).
   std::error_code size_error;
   const auto written = fs::file_size(file, size_error);
   if (!size_error && written > static_cast<std::uintmax_t>(max_bytes)) {
@@ -139,18 +138,6 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
 
 std::string_view release_repo() {
   return KIRARI_RELEASE_REPO;
-}
-
-std::string read_all(const fs::path& file) {
-  std::ifstream in(file, std::ios::binary);
-  std::ostringstream text;
-  text << in.rdbuf();
-  return text.str();
-}
-
-std::int64_t unix_now() {
-  return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
-      .count();
 }
 
 std::string download_page_url(std::string_view notes_url, std::string_view repo) {
@@ -322,8 +309,10 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
     const auto sig = fetch(url + ".sig", dir / "manifest.toml.sig", 30, stop);
     if (!sig && sig.error().code != RefusalCode::TrackUnavailable) return std::unexpected(sig.error());
     if (!sig) continue;
-    manifest_text = read_all(dir / "manifest.toml");
-    const std::string signature(core::trim(read_all(dir / "manifest.toml.sig")));
+    // Illisible, un fichier se lit vide : la signature le refuse alors comme tout manifeste faux.
+    manifest_text = core::read_text_file(dir / "manifest.toml").value_or(std::string{});
+    const std::string signature(
+        core::trim(core::read_text_file(dir / "manifest.toml.sig").value_or(std::string{})));
     signer = std::ranges::find_if(
         keys, [&](const std::string& key) { return ed25519_verify_hex(key, manifest_text, signature); });
   }

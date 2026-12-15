@@ -42,7 +42,4 @@ class OnnxView {
   std::map<std::string, std::vector<const lower::onnx::Node*>, std::less<>> readers_;
 };
 
-// L'attribut name du nœud, ou nul.
-const lower::onnx::Attribute* onnx_attribute(const lower::onnx::Node& node, std::string_view name);
-
 }  // namespace kirari::onnx

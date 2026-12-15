@@ -11,7 +11,7 @@ namespace ir = lower::onnx;
 // Un attribut INTS : celui du nœud, ou absent (implicit : la valeur par défaut d'ONNX qu'il prendrait).
 bool ints_are(const ir::Node& node, std::string_view name, const std::vector<std::int64_t>& want,
               const std::vector<std::int64_t>& implicit) {
-  const ir::Attribute* a = onnx_attribute(node, name);
+  const ir::Attribute* a = node.attribute(name);
   return a != nullptr ? a->ints == want : implicit == want;
 }
 
@@ -26,20 +26,19 @@ const ir::Node* made(const OnnxView& view, std::string_view tensor, std::string_
 
 const char* onnx_conv_problem(const ir::Node& node, int kernel, int stride, int pad) {
   const std::int64_t k = kernel, s = stride, p = pad;
-  if (const ir::Attribute* shape = onnx_attribute(node, "kernel_shape");
+  if (const ir::Attribute* shape = node.attribute("kernel_shape");
       shape != nullptr && shape->ints != std::vector{k, k})
     return "kernel_shape";
   if (!ints_are(node, "strides", {s, s}, {1, 1})) return "strides";
   if (!ints_are(node, "pads", {p, p, p, p}, {0, 0, 0, 0})) return "pads";
   if (!ints_are(node, "dilations", {1, 1}, {1, 1})) return "dilations";
-  if (const ir::Attribute* group = onnx_attribute(node, "group"); group != nullptr && group->i != 1)
-    return "group";
-  if (const ir::Attribute* pad_mode = onnx_attribute(node, "auto_pad");
+  if (const ir::Attribute* group = node.attribute("group"); group != nullptr && group->i != 1) return "group";
+  if (const ir::Attribute* pad_mode = node.attribute("auto_pad");
       pad_mode != nullptr && pad_mode->s != "NOTSET")
     return "auto_pad";
   if (node.op_type == "ConvTranspose") {
     if (!ints_are(node, "output_padding", {0, 0}, {0, 0})) return "output_padding";
-    if (onnx_attribute(node, "output_shape") != nullptr) return "output_shape";
+    if (node.attribute("output_shape") != nullptr) return "output_shape";
   }
   return nullptr;
 }

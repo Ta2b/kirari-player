@@ -38,7 +38,6 @@ inline constexpr std::int64_t kRelaunchFreshS = 120;
 inline constexpr std::int64_t kRelaunchAgainS = 60;
 
 std::filesystem::path relaunch_target_file(const std::filesystem::path& data);
-std::int64_t relaunch_now_s();
 
 std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& store,
                                                    const RelaunchTarget& target);

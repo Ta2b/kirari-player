@@ -58,6 +58,10 @@ struct NetRig {
 NetRig make_net_rig();
 // Saute sans stockage 16 bits.
 void require_f16(const NetRig& rig);
+// Les pipelines du cache de l'appareil relâchés, entre deux nœuds d'un balayage de variantes : il les
+// garderait tous jusqu'à la fin du cas (sous TSan, 4,9 Go pour la ConvTranspose par phases), et ctest en
+// lance trois à la fois. Rien ne doit plus tenir *rig.pipelines (Autotuner, moteur).
+void release_pipelines(NetRig& rig);
 
 // Le graphe exécuté sur l'appareil avec ces choix (ceux par défaut si vide), entrées dans
 // l'ordre de graph.inputs ; sorties en float dans l'ordre de graph.outputs. timeout : l'attente de la fin

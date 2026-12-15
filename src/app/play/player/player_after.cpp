@@ -15,6 +15,7 @@
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
+#include "core/wall_clock.h"
 
 namespace kirari::app::play {
 namespace {
@@ -146,9 +147,7 @@ void follow_discord(Player& p, const Chain& chain) {
   // Le temps restant que Discord compte seul : le début et la fin de l'épisode en heure Unix, à cette
   // position.
   if (!view.paused && view.position_us != kNoPts && view.duration_us > 0) {
-    const std::int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                    std::chrono::system_clock::now().time_since_epoch())
-                                    .count();
+    const std::int64_t now_ms = core::unix_now_ms();
     shown.start_ms = now_ms - view.position_us / 1000;
     shown.end_ms = *shown.start_ms + view.duration_us / 1000;
   }

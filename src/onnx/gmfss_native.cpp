@@ -213,7 +213,7 @@ bool pixel_shuffle(const OnnxView& view, std::string_view from, std::string_view
   if (after == nullptr || after->op_type != "Reshape" || after->inputs.empty()) return false;
   const ir::Node* turn = view.producer(after->inputs[0]);
   const ir::Attribute* perm = turn != nullptr && turn->op_type == "Transpose" && turn->inputs.size() == 1
-                                  ? onnx_attribute(*turn, "perm")
+                                  ? turn->attribute("perm")
                                   : nullptr;
   if (perm == nullptr || perm->ints != std::vector<std::int64_t>{0, 1, 4, 2, 5, 3}) return false;
   const ir::Node* before = view.producer(turn->inputs[0]);

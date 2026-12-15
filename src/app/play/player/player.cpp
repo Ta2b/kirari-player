@@ -73,6 +73,7 @@
 #include "core/settings.h"
 #include "core/thread.h"
 #include "core/utf8_path.h"
+#include "core/wall_clock.h"
 #include "media/track.h"
 #include "onnx/sha256.h"
 #include "onnx/utf8.h"
@@ -299,7 +300,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // Une relance du lecteur (perte du GPU, moteur mis à jour) rouvre la vidéo qui jouait, à son instant
   // (relaunch_target.h, A31-02, A29-04), à la place du fichier des arguments.
   PlayOptions options = launch_options;
-  const std::int64_t launched_s = relaunch_now_s();
+  const std::int64_t launched_s = core::unix_now_s();
   const std::optional<RelaunchTarget> reopened_after = take_relaunch(options, paths, launched_s);
   set_bench_child(options.bench_out.has_value());  // l'essai d'un banc parle à son parent (bench_events.h)
   FontSearch fonts = FontSearch::start();  // pendant la lecture des réglages et l'ouverture de l'écran

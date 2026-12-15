@@ -70,6 +70,11 @@ NetRig make_net_rig() {
   return rig;
 }
 
+void release_pipelines(NetRig& rig) {
+  rig.pipelines.reset();
+  rig.pipelines = require_value(PipelineCache::create(*rig.context));
+}
+
 void require_f16(const NetRig& rig) {
   if (!rig.target.f16_storage) SKIP("pas de stockage 16 bits sur " << rig.context->caps().device_name);
 }

@@ -21,31 +21,31 @@ class AttrReader {
  public:
   explicit AttrReader(const onnx::Node& node) : node_(node) {}
 
-  bool has(std::string_view name) const { return find(name) != nullptr; }
+  bool has(std::string_view name) const { return node_.attribute(name) != nullptr; }
 
   std::expected<std::int64_t, Refusal> integer(std::string_view name, std::int64_t fallback) const {
-    const onnx::Attribute* attr = find(name);
+    const onnx::Attribute* attr = node_.attribute(name);
     if (attr == nullptr) return fallback;
     if (!typed(*attr, AttributeType::Int)) return wrong_type(name);
     return attr->i;
   }
 
   std::expected<float, Refusal> real(std::string_view name, float fallback) const {
-    const onnx::Attribute* attr = find(name);
+    const onnx::Attribute* attr = node_.attribute(name);
     if (attr == nullptr) return fallback;
     if (!typed(*attr, AttributeType::Float)) return wrong_type(name);
     return attr->f;
   }
 
   std::expected<std::string, Refusal> text(std::string_view name, std::string fallback) const {
-    const onnx::Attribute* attr = find(name);
+    const onnx::Attribute* attr = node_.attribute(name);
     if (attr == nullptr) return fallback;
     if (!typed(*attr, AttributeType::String)) return wrong_type(name);
     return attr->s;
   }
 
   std::expected<Dims, Refusal> integers(std::string_view name) const {
-    const onnx::Attribute* attr = find(name);
+    const onnx::Attribute* attr = node_.attribute(name);
     if (attr == nullptr) return Dims{};
     if (!typed(*attr, AttributeType::Ints)) return wrong_type(name);
     return attr->ints;
@@ -53,7 +53,7 @@ class AttrReader {
 
   // Le tenseur d'un élément de ConstantOfShape.
   std::expected<FillAttrs, Refusal> fill(std::string_view name) const {
-    const onnx::Attribute* attr = find(name);
+    const onnx::Attribute* attr = node_.attribute(name);
     if (attr == nullptr || !typed(*attr, AttributeType::Tensor) || attr->tensors.size() != 1)
       return wrong_type(name);
     auto value = tensor_value(attr->tensors[0]);
@@ -75,13 +75,6 @@ class AttrReader {
   }
 
  private:
-  const onnx::Attribute* find(std::string_view name) const {
-    for (const onnx::Attribute& attr : node_.attributes) {
-      if (attr.name == name) return &attr;
-    }
-    return nullptr;
-  }
-
   // Les très anciens exports omettent le type : on accepte alors l'attribut tel quel.
   static bool typed(const onnx::Attribute& attr, AttributeType type) {
     return attr.type == type || attr.type == AttributeType::Undefined;

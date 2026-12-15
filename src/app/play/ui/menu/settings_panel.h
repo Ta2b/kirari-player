@@ -28,6 +28,7 @@
 #include "chain/plan/calibrated_chain.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/plan/precision.h"
+#include "core/clock.h"
 #include "core/engines.h"
 #include "media/track.h"
 
@@ -175,7 +176,7 @@ class SettingsPanel {
 
   void open(const PlaySettings& running) {
     open_ = true;
-    appear_.follow(true, ui_now_us());
+    appear_.follow(true, host_now_us());
     draft_ = running;
     seen_ = running;
     history_.reset(running);
@@ -195,10 +196,10 @@ class SettingsPanel {
   // Une tâche tourne dans le panneau (optimisation, préparation) : des images régulières, même en pause.
   bool busy() const;
   // Il y a quelque chose à dessiner : le panneau ouvert, ou qui s'efface après sa fermeture.
-  bool wants_draw() const { return open_ || appear_.moving(ui_now_us()); }
+  bool wants_draw() const { return open_ || appear_.moving(host_now_us()); }
   // Une apparition, une disparition ou un changement de page en cours (motion.h) : une image par tour.
   bool animating() const {
-    const std::int64_t now = ui_now_us();
+    const std::int64_t now = host_now_us();
     return appear_.moving(now) || page_motion_.moving(now);
   }
 

@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/clock.h"
 #include "core/thread.h"
 #include "core/thread_role.h"
 #include "kernels/spec/frame_stats.h"
@@ -323,12 +324,6 @@ std::expected<std::unique_ptr<OpenedFile>, Refusal> open_file(const std::filesys
   return out;
 }
 
-std::int64_t steady_us() {
-  return std::chrono::duration_cast<std::chrono::microseconds>(
-             std::chrono::steady_clock::now().time_since_epoch())
-      .count();
-}
-
 }  // namespace
 
 // L'attente d'un tour. Vrai : le tour a attendu, la boucle reprend au début (un saut a pu arriver).
@@ -349,7 +344,7 @@ bool ShotProbe::State::wait_turn(const std::stop_token& stop, bool ended, ProbeP
     return true;
   }
   // L'avance prise : au rythme de options.pace (C42-01).
-  const std::int64_t delay = pace.delay_us(frontier_us(), lead(), steady_us());
+  const std::int64_t delay = pace.delay_us(frontier_us(), lead(), host_now_us());
   if (delay <= 0) return false;
   std::unique_lock lock(wake_mutex);
   wake.wait_for(lock, stop, std::chrono::microseconds(std::min<std::int64_t>(delay, 500'000)), seek_asked);

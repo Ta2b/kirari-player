@@ -20,15 +20,10 @@ std::unexpected<Refusal> unknown(std::string detail) {
       Refusal{RefusalCode::FieldMissing, "RIFE natif : morceau non reconnu : " + std::move(detail)});
 }
 
-const ir::Attribute* find_attribute(const ir::Node& node, std::string_view name) {
-  const auto found = std::ranges::find(node.attributes, name, &ir::Attribute::name);
-  return found == node.attributes.end() ? nullptr : &*found;
-}
-
 // Les entiers d'un attribut INTS, ou fallback s'il manque.
 std::vector<std::int64_t> ints_of(const ir::Node& node, std::string_view name,
                                   const std::vector<std::int64_t>& fallback) {
-  const ir::Attribute* found = find_attribute(node, name);
+  const ir::Attribute* found = node.attribute(name);
   return found != nullptr ? found->ints : fallback;
 }
 
@@ -71,8 +66,8 @@ std::vector<float> per_channel(const ir::Tensor& tensor, int cout) {
 // auto_pad, pas 1 ou 2 (2 pour la transposée, sans output_padding ni output_shape, qui ferait ignorer les
 // bords ; 1 pour 1 × 1). Le pas, ou 0.
 int conv_stride(const ir::Node& node, bool transposed, int kernel, std::int64_t groups) {
-  const ir::Attribute* group = find_attribute(node, "group");
-  const ir::Attribute* auto_pad = find_attribute(node, "auto_pad");
+  const ir::Attribute* group = node.attribute("group");
+  const ir::Attribute* auto_pad = node.attribute("auto_pad");
   const std::int64_t g = group != nullptr ? group->i : 1;
   if ((g != 1 && (g != groups || transposed || kernel != 3)) ||
       (auto_pad != nullptr && auto_pad->s != "NOTSET"))
@@ -84,7 +79,7 @@ int conv_stride(const ir::Node& node, bool transposed, int kernel, std::int64_t 
   const auto stride = static_cast<int>(strides[0]);
   if (transposed)
     return stride == 2 && all_equal(ints_of(node, "output_padding", {0, 0}), 0, 2) &&
-                   find_attribute(node, "output_shape") == nullptr
+                   node.attribute("output_shape") == nullptr
                ? 2
                : 0;
   if (kernel == 1) return stride == 1 ? 1 : 0;
@@ -175,7 +170,7 @@ std::expected<int, Refusal> conv_shape(const ir::Node& node, const ir::Tensor* w
     return unknown(node.name + std::format(" : poids constants {0}×{0} attendus", layer.kernel));
   // Par canal : une entrée par sortie, et autant de groupes que de sorties (sans group, une pleine à une
   // entrée).
-  const ir::Attribute* group = find_attribute(node, "group");
+  const ir::Attribute* group = node.attribute("group");
   depthwise =
       !layer.transposed && !pointwise && d[1] == 1 && d[0] > 1 && group != nullptr && group->i == d[0];
   layer.stride = conv_stride(node, layer.transposed, kernel, depthwise ? d[0] : 1);
@@ -216,7 +211,7 @@ std::expected<void, Refusal> add_activation(Walk& walk, const ir::Node& node) {
   const bool after_add = walk.stage == Stage::Added;
   if (!(walk.stage == Stage::Conv || after_add)) return unknown(node.name + " : activation mal placée");
   if (node.op_type == "LeakyRelu") {
-    const ir::Attribute* alpha = find_attribute(node, "alpha");
+    const ir::Attribute* alpha = node.attribute("alpha");
     last.slope.assign(static_cast<std::size_t>(last.cout), alpha != nullptr ? alpha->f : 0.01F);
   } else if (node.op_type == "Relu") {
     last.slope.assign(static_cast<std::size_t>(last.cout), 0.0F);
@@ -255,7 +250,7 @@ void index_graph(const ir::Graph& graph, Walk& walk) {
   for (const ir::Tensor& t : graph.initializers) walk.constants.emplace(t.name, &t);
   for (const ir::Node& node : graph.nodes) {
     if (node.op_type == "Constant" && node.outputs.size() == 1) {
-      const ir::Attribute* value = find_attribute(node, "value");
+      const ir::Attribute* value = node.attribute("value");
       if (value != nullptr && value->tensors.size() == 1)
         walk.constants.emplace(node.outputs[0], &value->tensors[0]);
       continue;

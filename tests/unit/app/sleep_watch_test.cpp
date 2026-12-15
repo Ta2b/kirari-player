@@ -9,6 +9,7 @@
 #include "../../support/scratch_dir.h"
 #include "app/play/player/player_machine.h"
 #include "app/play/player/relaunch_target.h"
+#include "core/wall_clock.h"
 
 namespace kirari::app::play {
 namespace {
@@ -99,7 +100,7 @@ TEST_CASE("Relance : la vidéo et l'instant relus une fois, pas un fichier d'une
 
 // C40-06 : perte du GPU, une relance, sans boucler dans la minute.
 TEST_CASE("Relance : une perte du GPU juste après une relance ne boucle pas", "[app][relaunch]") {
-  const std::int64_t now = relaunch_now_s();
+  const std::int64_t now = core::unix_now_s();
   CHECK(relaunch_allowed(false, now));                             // première perte de la séance
   CHECK_FALSE(relaunch_allowed(true, now));                        // lancé à l'instant par une perte : stop
   CHECK_FALSE(relaunch_allowed(true, now - kRelaunchAgainS + 5));  // encore dans la minute

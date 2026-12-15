@@ -21,24 +21,19 @@ std::unexpected<Refusal> unknown(std::string detail) {
       Refusal{RefusalCode::FieldMissing, "ArtCNN natif : graphe non reconnu : " + std::move(detail)});
 }
 
-const ir::Attribute* attribute(const ir::Node& node, std::string_view name) {
-  const auto found = std::ranges::find(node.attributes, name, &ir::Attribute::name);
-  return found == node.attributes.end() ? nullptr : &*found;
-}
-
 // Un attribut INTS absent ou dont chaque valeur vaut want.
 bool ints_are(const ir::Node& node, std::string_view name, std::int64_t want) {
-  const ir::Attribute* found = attribute(node, name);
+  const ir::Attribute* found = node.attribute(name);
   return found == nullptr || std::ranges::all_of(found->ints, [want](std::int64_t v) { return v == want; });
 }
 
 bool string_is(const ir::Node& node, std::string_view name, std::string_view want, bool absent_ok) {
-  const ir::Attribute* found = attribute(node, name);
+  const ir::Attribute* found = node.attribute(name);
   return found == nullptr ? absent_ok : found->s == want;
 }
 
 bool int_is(const ir::Node& node, std::string_view name, std::int64_t want, bool absent_ok) {
-  const ir::Attribute* found = attribute(node, name);
+  const ir::Attribute* found = node.attribute(name);
   return found == nullptr ? absent_ok : found->i == want;
 }
 
@@ -75,9 +70,9 @@ struct Reader {
 
 // Pas 1 et bord 1 (pads explicites ou auto_pad SAME), sans groupes ni dilatation.
 bool same_3x3(const ir::Node& node) {
-  const ir::Attribute* pad = attribute(node, "auto_pad");
+  const ir::Attribute* pad = node.attribute("auto_pad");
   const bool same = pad != nullptr && (pad->s == "SAME_UPPER" || pad->s == "SAME_LOWER");
-  const bool explicit_pads = (pad == nullptr || pad->s == "NOTSET") && attribute(node, "pads") != nullptr &&
+  const bool explicit_pads = (pad == nullptr || pad->s == "NOTSET") && node.attribute("pads") != nullptr &&
                              ints_are(node, "pads", 1);
   return (same || explicit_pads) && int_is(node, "group", 1, true) && ints_are(node, "strides", 1) &&
          ints_are(node, "dilations", 1) && ints_are(node, "kernel_shape", 3);

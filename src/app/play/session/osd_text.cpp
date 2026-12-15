@@ -2,7 +2,6 @@
 #include "app/play/session/osd_text.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cstddef>
 #include <format>
 #include <span>
@@ -11,6 +10,7 @@
 
 #include "app/play/session/subtitle_fonts.h"
 #include "app/play/ui/ui_fonts.h"
+#include "core/clock.h"
 
 namespace kirari::app::play {
 namespace {
@@ -97,9 +97,7 @@ std::expected<const subs::SubtitleFrame*, Refusal> OsdText::render(std::span<con
                                                                    OutputSize size) {
   if (size.width <= 0 || size.height <= 0) return nullptr;  // fenêtre réduite (P2.18)
   bool same = size == size_ && std::ranges::equal(lines, lines_);
-  const std::int64_t now_us = std::chrono::duration_cast<std::chrono::microseconds>(
-                                  std::chrono::steady_clock::now().time_since_epoch())
-                                  .count();
+  const std::int64_t now_us = host_now_us();
   if (!same && !osd_refresh_due(!lines_.empty(), !lines.empty(), size != size_, now_us - rendered_at_us_))
     same = true;  // le texte précédent reste affiché jusqu'au prochain rendu
   if (!same) {

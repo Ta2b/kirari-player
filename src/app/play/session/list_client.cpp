@@ -1,11 +1,11 @@
 // Les questions aux listes d'anime avec le jeton (list_client.h).
 #include "app/play/session/list_client.h"
 
-#include <chrono>
 #include <format>
 
 #include "app/play/system/json_scan.h"
 #include "app/play/system/web_query.h"
+#include "core/wall_clock.h"
 
 namespace kirari::app::play {
 namespace {
@@ -61,11 +61,6 @@ std::expected<ListAccount, Refusal> mal_account(std::string body, const fs::path
                      .expires_s = grant->expires_in_s > 0 ? now_s + grant->expires_in_s : 0};
 }
 
-std::int64_t unix_now_s() {
-  return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
-      .count();
-}
-
 }  // namespace
 
 bool signed_out(const Refusal& refusal) {
@@ -89,7 +84,7 @@ std::expected<ListAccount, Refusal> connect_anilist(std::string_view pasted, con
 
 std::expected<ListAccount, Refusal> connect_mal(std::string_view code, const MalLogin& login,
                                                 const fs::path& private_dir, const std::stop_token& stop) {
-  auto account = mal_account(mal_token_body(code, login), private_dir, stop, unix_now_s());
+  auto account = mal_account(mal_token_body(code, login), private_dir, stop, core::unix_now_s());
   if (!account) return account;
   const std::string me = std::format("{}/users/@me", kMalApi);
   auto answer = ask({.url = me, .bearer = account->token}, private_dir, stop, "MyAnimeList");

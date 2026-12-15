@@ -2,7 +2,6 @@
 #include "app/play/ui/motion.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 
 namespace kirari::app::play {
@@ -25,12 +24,6 @@ void set_reduced_motion(bool reduced) {
 }
 bool reduced_motion() {
   return reduced_flag();
-}
-
-std::int64_t ui_now_us() {
-  return std::chrono::duration_cast<std::chrono::microseconds>(
-             std::chrono::steady_clock::now().time_since_epoch())
-      .count();
 }
 
 void begin_motion_frame() {
