@@ -38,8 +38,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
   const std::filesystem::path folder = model.onnx_path.parent_path();
   const std::size_t count = manifest->pieces.size();
   const int t = manifest->plan.tail;
-  // Sur une carte à matrices, la colle fait la tête du bloc 2 (drba_fused_glue_conv_matrix.comp) : son
-  // morceau part de la sortie de cette tête, et sa partie fixe n'est pas construite.
+  // Sur une carte à matrices, la colle fait la tête du bloc 2 (drba_fused_glue_conv_matrix.comp) et la
+  // projection sa queue (drba_fused_project_matrix.comp) : son morceau va de la sortie de cette tête à
+  // l'entrée de la queue, et sa partie fixe n'est pas construite.
   const bool glue_conv =
       profile_.target.matrix_units && rife_fused_finish_matrix_subgroup(profile_.target) != 0;
   DrbaFusedKey key{.height = h, .width = w, .plan = manifest->plan, .glue_conv = glue_conv};
@@ -87,8 +88,15 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
       request->head_channels = kernels::kDrbaFusedFixedChannels;
       request->head_fixed = fixed;
     }
-    // Le dernier bloc ne calcule que le flot et le masque, que la fin lit (D8) : 20 canaux sur 52.
-    if (i == kernels::kDrbaFusedBlocks && !fixed) request->output_channels = kernels::kDrbaFusedReadChannels;
+    // Le dernier bloc ne calcule que le flot et le masque, que la fin lit (D8) : 20 canaux sur 52. Avec les
+    // matrices, sa ConvTranspose est la projection, par phases comme le CUDA (nets/drba/tail.cuh) : sur la
+    // grille de 120 × 68 du 1080p, la Conv 3 × 3 de 80 sorties qui la remplaçait ne lançait que 64 groupes.
+    if (dropped) {
+      request->tail_dropped = true;
+      request->nhwc_output = true;
+    } else if (i == kernels::kDrbaFusedBlocks && !fixed) {
+      request->output_channels = kernels::kDrbaFusedReadChannels;
+    }
     auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
     key.artifacts.push_back(core::to_utf8(built->path));
@@ -98,8 +106,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
 
 namespace {
 
-// La tête du bloc 2, lue dans son ONNX, que nomme le manifeste.
-std::expected<net::ConvHead, Refusal> last_block_head(const std::filesystem::path& manifest_path) {
+// La tête et la queue du bloc 2, lues dans son ONNX, que nomme le manifeste.
+std::expected<std::pair<net::ConvHead, net::ConvTail>, Refusal> last_block_ends(
+    const std::filesystem::path& manifest_path) {
   std::ifstream file(manifest_path, std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
   auto manifest = onnx::parse_drba_manifest(text);
@@ -109,7 +118,11 @@ std::expected<net::ConvHead, Refusal> last_block_head(const std::filesystem::pat
   auto graph =
       lower::load_onnx_file(manifest_path.parent_path() / core::path_from_utf8(manifest->pieces.back()));
   if (!graph) return std::unexpected(std::move(graph.error()));
-  return net::read_head(*graph);
+  auto head = net::read_head(*graph);
+  if (!head) return std::unexpected(std::move(head.error()));
+  auto tail = net::read_tail(*graph, kernels::kDrbaFusedReadChannels);
+  if (!tail) return std::unexpected(std::move(tail.error()));
+  return std::pair{std::move(*head), std::move(*tail)};
 }
 
 }  // namespace
@@ -128,17 +141,19 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_drba_fused(c
     [[maybe_unused]] auto* released = loaded->release();  // le morceau appartient désormais à pieces
   }
   std::optional<net::ConvHead> head;
+  std::optional<net::ConvTail> tail;
   if (key->glue_conv) {
-    auto read = last_block_head(artifact.path);
+    auto read = last_block_ends(artifact.path);
     if (!read) return std::unexpected(std::move(read.error()));
-    head = std::move(*read);
+    head = std::move(read->first);
+    tail = std::move(read->second);
   }
-  auto engine = DrbaFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), head,
+  auto engine = DrbaFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), head, tail,
                                         rife_fused_finish_matrix_subgroup(profile_.target));
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("DistilDRBA fusionné chargé : {}×{}, réduction {}{}", key->width, key->height,
-                  key->plan.tail, key->glue_conv ? ", tête du bloc 2 par la colle" : ""));
+                  key->plan.tail, key->glue_conv ? ", tête et queue du bloc 2 par matrices" : ""));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 

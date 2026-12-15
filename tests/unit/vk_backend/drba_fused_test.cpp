@@ -2,8 +2,9 @@
 // coopératives (drba_fused_glue_conv_matrix.comp), contre la colle en plans (drba_fused_glue.comp, que la
 // chaîne cachée
 // [.drba_fused] juge contre le DistilDRBA entier) suivie de la Conv en double ; puis les sommes fixes relues
-// à un autre instant de la même paire (D6). Sans matrices coopératives (lavapipe), le test est sauté ; sous
-// les cales de Mesa, il compile le noyau pour l'audit du code machine.
+// à un autre instant de la même paire (D6). Sa queue faite par la projection (drba_fused_project_matrix.comp)
+// contre la ConvTranspose en double. Sans matrices coopératives (lavapipe), les tests sont sautés ; sous
+// les cales de Mesa, ils compilent les noyaux pour l'audit du code machine.
 #include "kernels/spec/drba_fused.h"
 
 #include <algorithm>
@@ -106,7 +107,80 @@ std::vector<double> head_of(const net::ConvHead& head, const std::vector<double>
   return out;
 }
 
+// La ConvTranspose 4 × 4 de pas 2, marge 1, en double sur F en Nhwc16 : Y en plans de 2 h × 2 w.
+std::vector<double> tail_of(const net::ConvTail& tail, const std::vector<double>& f, int h, int w) {
+  const int ci = tail.in_channels;
+  const int co = tail.out_channels;
+  const int oh = 2 * h;
+  const int ow = 2 * w;
+  std::vector<double> out(static_cast<std::size_t>(co * oh * ow));
+  for (int o = 0; o < co; ++o) {
+    for (int oy = 0; oy < oh; ++oy) {
+      for (int ox = 0; ox < ow; ++ox) {
+        double sum = tail.bias[static_cast<std::size_t>(o)];
+        for (int ky = 0; ky < 4; ++ky) {
+          for (int kx = 0; kx < 4; ++kx) {
+            if ((oy + 1 - ky) % 2 != 0 || (ox + 1 - kx) % 2 != 0) continue;
+            const int iy = (oy + 1 - ky) / 2;
+            const int ix = (ox + 1 - kx) / 2;
+            if (oy + 1 - ky < 0 || ox + 1 - kx < 0 || iy >= h || ix >= w) continue;
+            for (int c = 0; c < ci; ++c)
+              sum += tail.weights[static_cast<std::size_t>(((c * co + o) * 4 + ky) * 4 + kx)] *
+                     f[static_cast<std::size_t>((iy * w + ix) * ci + c)];
+          }
+        }
+        out[static_cast<std::size_t>((o * oh + oy) * ow + ox)] = sum;
+      }
+    }
+  }
+  return out;
+}
+
 }  // namespace
+
+TEST_CASE("DistilDRBA fusionné : la queue du bloc 2 faite par la projection suit la ConvTranspose en double",
+          "[vk_backend][drba_fused]") {
+  NetRig rig = make_net_rig();
+  require_f16(rig);
+  const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
+  if (!rig.target.matrix_units || subgroup == 0) SKIP("appareil sans matrices coopératives");
+  // F de 9 × 37 : la dernière tuile de 16 colonnes et celle de deux lignes débordent.
+  constexpr int h = 9;
+  constexpr int w = 37;
+  constexpr int ci = 96;
+  constexpr int co = kernels::kDrbaFusedReadChannels;
+  std::mt19937 rng(20261215);
+  std::uniform_real_distribution<double> value(-1.0, 1.0);
+  std::uniform_real_distribution<double> small(-0.1, 0.1);
+  net::ConvTail tail{.in_channels = ci, .out_channels = co};
+  for (int i = 0; i < ci * co * 16; ++i) tail.weights.push_back(static_cast<float>(half_of(small(rng))));
+  for (int i = 0; i < co; ++i) tail.bias.push_back(static_cast<float>(half_of(small(rng))));
+  const RifeMatrixWeights matrix = require_value(rife_fused_tail_matrix(tail));
+  const Buffer weights = require_value(Buffer::create(
+      *rig.context, *rig.memory, matrix.weights.size() * sizeof(std::uint16_t), MemoryUse::Device));
+  require_ok(upload(*rig.context, *rig.memory, weights, 0, std::as_bytes(std::span(matrix.weights))));
+  const Buffer bias = require_value(
+      Buffer::create(*rig.context, *rig.memory, matrix.bias.size() * sizeof(float), MemoryUse::Device));
+  require_ok(upload(*rig.context, *rig.memory, bias, 0, std::as_bytes(std::span(matrix.bias))));
+  std::vector<double> f(static_cast<std::size_t>(h * w * ci));
+  for (double& v : f) v = half_of(value(rng));
+  const Buffer feature = upload_half(rig, f);
+  // Y_2 tient 52 plans ; la projection n'écrit que les 20 premiers, et rien au-delà.
+  const auto plane = static_cast<std::size_t>(4 * h * w);
+  const Buffer y = upload_half(rig, std::vector<double>(52 * plane, 7.0));
+  run(rig, [&](Recorder& r) {
+    return record_drba_fused_project_matrix(*rig.pipelines, r, h, w, ci, feature.view(), y.view(),
+                                            weights.view(), bias.view(), subgroup);
+  });
+  const std::vector<double> all = download_half(rig, y, 52 * plane);
+  const std::vector<double> got(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(co * plane));
+  double worst = 0.0;
+  const double score = psnr_of(got, tail_of(tail, f, h, w), worst);
+  INFO("PSNR " << score << " dB, écart maximal " << worst);
+  CHECK(score >= 55.0);
+  CHECK(std::all_of(all.begin() + static_cast<std::ptrdiff_t>(co * plane), all.end(),
+                    [](double v) { return v == 7.0; }));
+}
 
 TEST_CASE("DistilDRBA fusionné : la tête du bloc 2 faite par la colle suit la colle et la Conv en double",
           "[vk_backend][drba_fused]") {
