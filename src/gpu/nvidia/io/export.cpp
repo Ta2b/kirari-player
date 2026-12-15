@@ -16,20 +16,12 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/io/export_kernels.h"
+#include "gpu/nvidia/tensor_access.h"
 #include "kernels/ref/resample.h"
 #include "kernels/spec/color.h"
 
 namespace kirari::gpu::cuda {
 namespace {
-
-bool rgb_tensor(const Tensor& tensor, int width, int height) {
-  return tensor.type == TensorType::F16 && tensor.shape.dims[0] == 1 && tensor.shape.dims[1] == 3 &&
-         tensor.shape.dims[2] == height && tensor.shape.dims[3] == width && tensor.handle != 0;
-}
-
-void* address(const Tensor& tensor) {
-  return reinterpret_cast<void*>(tensor.handle + tensor.offset);  // NOLINT(performance-no-int-to-ptr)
-}
 
 void* device_pointer(std::uintptr_t address) {
   return reinterpret_cast<void*>(address);  // NOLINT(performance-no-int-to-ptr)
@@ -151,7 +143,7 @@ std::expected<void, Refusal> CudaBackend::write_yuv(const Tensor& rgb, const Yuv
   const kernels::Coefficients k = kernels::coefficients(target.matrix);
   const kernels::YuvScale scale = kernels::yuv_scale(target.format, target.range);
   const kernels::Quantizer q = kernels::quantizer(target.format);
-  const YuvWriteParams params{.rgb = address(rgb),
+  const YuvWriteParams params{.rgb = tensor_address(rgb),
                               .width = target.width,
                               .height = target.height,
                               .luma = device_pointer(target.luma),

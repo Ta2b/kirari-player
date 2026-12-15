@@ -22,6 +22,7 @@
 #include "gpu/nvidia/nets/artcnn/engine.h"
 #include "gpu/nvidia/nets/drba/engine.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
+#include "gpu/nvidia/nets/image_key.h"
 #include "gpu/nvidia/nets/rife/engine.h"
 #include "gpu/nvidia/nets/span/engine.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
@@ -364,8 +365,8 @@ std::expected<Artifact, Refusal> CudaBackend::build(const ModelSpec& model, cons
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load(const Artifact& artifact) {
   if (auto ok = bind(); !ok) return std::unexpected(ok.error());
-  if (span_fp8_artifact_shape(artifact.cache_key)) return load_span_fp8(artifact);
-  if (artcnn_artifact_shape(artifact.cache_key)) return load_artcnn(artifact);
+  if (parse_image_key(kSpanKeyPrefix, artifact.cache_key)) return load_span_fp8(artifact);
+  if (parse_image_key(kArtcnnKeyPrefix, artifact.cache_key)) return load_artcnn(artifact);
   if (artifact.cache_key.starts_with(kRifeCudaArtifact)) return load_rife_cuda(artifact);
   if (drba_fused_artifact_key_parse(artifact.cache_key)) return load_drba_fused(artifact);
   if (tfix_fused_artifact_key_parse(artifact.cache_key)) return load_tfix_fused(artifact);

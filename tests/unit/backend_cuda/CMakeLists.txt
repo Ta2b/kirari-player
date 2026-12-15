@@ -11,7 +11,7 @@ set(kirari_trt_dir "${PROJECT_SOURCE_DIR}/src/gpu/nvidia")
 add_executable(kirari_backend_cuda_tests artcnn_native_test.cpp backend_fixture.cpp backend_motion_test.cpp
   cross_bench_test.cpp cross_parity.cpp cross_parity_gmfss_test.cpp cross_parity_rife_test.cpp cross_parity_temporal_test.cpp backend_pan_test.cpp backend_parts_test.cpp backend_test.cpp cuda_status_test.cpp drba_fused_test.cpp export_test.cpp frame_stats_test.cpp gmfss_test.cpp
   ingest_chroma_test.cpp ordered_reductions_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp span_native_test.cpp tfix_fused_test.cpp tfix_compact_test.cpp warp_lib_test.cpp
-  ${kirari_trt_dir}/sched/gpu_timing.cpp ${kirari_trt_dir}/io/host_upload.cpp ${kirari_trt_dir}/sched/activations.cpp
+  ${kirari_trt_dir}/sched/gpu_timing.cpp ${kirari_trt_dir}/io/host_upload.cpp ${kirari_trt_dir}/sched/activations.cpp ${kirari_trt_dir}/nets/image_key.cpp
   # La mesure du verdict des noyaux natifs (PSNR, pire tuile), reprise par la parité croisée sans lier le lecteur.
   ${PROJECT_SOURCE_DIR}/src/app/play/engines/kernel_verdict.cpp)
 target_link_libraries(kirari_backend_cuda_tests PRIVATE

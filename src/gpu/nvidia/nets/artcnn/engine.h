@@ -11,10 +11,8 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
-#include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "gpu/backend.h"
@@ -24,11 +22,7 @@ namespace kirari::gpu::cuda {
 
 class SharedActivations;
 
-// La clé d'un Artifact de ce moteur : « artcnn-native:<CRC-32 du fichier>:<hauteur>x<largeur> ».
-std::string artcnn_artifact_key(std::uint32_t crc, int height, int width);
-// Hauteur, largeur et CRC d'une telle clé ; rien pour la clé d'un autre moteur.
-std::optional<Shape> artcnn_artifact_shape(std::string_view key);
-std::optional<std::uint32_t> artcnn_artifact_crc(std::string_view key);
+// La clé d'un Artifact de ce moteur : image_key.h, préfixe kArtcnnKeyPrefix.
 // L'extension de la copie : onnx::kArtcnnNativeExtension.
 bool is_artcnn_native(const std::filesystem::path& path);
 // Le fichier entier. Refus FileUnreadable.

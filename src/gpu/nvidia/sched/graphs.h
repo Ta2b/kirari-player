@@ -28,10 +28,6 @@ inline Tensor fused_tensor(std::uintptr_t handle, std::uint64_t offset, std::int
   return Tensor{.type = TensorType::F16, .shape = {.dims = {n, c, h, w}}, .handle = handle, .offset = offset};
 }
 
-inline void* fused_address(const Tensor& tensor) {
-  return reinterpret_cast<void*>(tensor.handle + tensor.offset);  // NOLINT(performance-no-int-to-ptr)
-}
-
 // Les adresses de tensors en un mot de clé de graphe (FNV-1a 64 bits) ; 0 pour aucun tenseur.
 inline std::uintptr_t fused_key(std::span<const Tensor> tensors) {
   std::uint64_t h = tensors.empty() ? 0U : 14695981039346656037ULL;

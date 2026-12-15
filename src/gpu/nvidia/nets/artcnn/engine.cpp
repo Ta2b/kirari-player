@@ -2,7 +2,6 @@
 #include "gpu/nvidia/nets/artcnn/engine.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <format>
 #include <system_error>
@@ -22,41 +21,10 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-constexpr std::string_view kKeyPrefix = "artcnn-native:";
 // Un ArtCNN livré fait 51 ou 190 Ko : au-delà de 64 Mo, ce n'en est pas un.
 constexpr std::uintmax_t kMaxBytes = std::uintmax_t{64} << 20U;
 
 }  // namespace
-
-std::string artcnn_artifact_key(std::uint32_t crc, int height, int width) {
-  return std::format("{}{:08x}:{}x{}", kKeyPrefix, crc, height, width);
-}
-
-std::optional<std::uint32_t> artcnn_artifact_crc(std::string_view key) {
-  if (!key.starts_with(kKeyPrefix)) return std::nullopt;
-  key.remove_prefix(kKeyPrefix.size());
-  const std::string_view hex = key.substr(0, key.find(':'));
-  std::uint32_t crc = 0;
-  const auto [end, error] = std::from_chars(hex.data(), hex.data() + hex.size(), crc, 16);
-  if (error != std::errc{} || end != hex.data() + hex.size() || hex.size() != 8) return std::nullopt;
-  return crc;
-}
-
-std::optional<Shape> artcnn_artifact_shape(std::string_view key) {
-  constexpr std::size_t kCrc = 9;  // huit chiffres et le deux-points
-  if (!artcnn_artifact_crc(key) || key.size() <= kKeyPrefix.size() + kCrc) return std::nullopt;
-  key.remove_prefix(kKeyPrefix.size() + kCrc);
-  const std::size_t cross = key.find('x');
-  if (cross == std::string_view::npos) return std::nullopt;
-  int height = 0, width = 0;
-  const std::string_view h = key.substr(0, cross), w = key.substr(cross + 1);
-  const auto [h_end, h_error] = std::from_chars(h.data(), h.data() + h.size(), height);
-  const auto [w_end, w_error] = std::from_chars(w.data(), w.data() + w.size(), width);
-  if (h_error != std::errc{} || w_error != std::errc{} || h_end != h.data() + h.size() ||
-      w_end != w.data() + w.size() || height <= 0 || width <= 0)
-    return std::nullopt;
-  return Shape{.dims = {1, 3, height, width}};
-}
 
 bool is_artcnn_native(const std::filesystem::path& path) {
   return path.extension() == onnx::kArtcnnNativeExtension;

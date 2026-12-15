@@ -13,6 +13,7 @@
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/io/slice_kernels.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
+#include "gpu/nvidia/tensor_access.h"
 #include "kernels/spec/color.h"
 
 namespace kirari::gpu::cuda {
@@ -84,16 +85,6 @@ std::optional<kernels::Matrix> matrix_of(ColorMatrix matrix) {
       return std::nullopt;
   }
   return std::nullopt;
-}
-
-// Tenseur RGB planaire 1 × 3 × h × w attendu par la chaîne.
-bool rgb_tensor(const Tensor& tensor, int width, int height) {
-  return tensor.type == TensorType::F16 && tensor.shape.dims[0] == 1 && tensor.shape.dims[1] == 3 &&
-         tensor.shape.dims[2] == height && tensor.shape.dims[3] == width && tensor.handle != 0;
-}
-
-void* address(const Tensor& tensor) {
-  return reinterpret_cast<void*>(tensor.handle + tensor.offset);  // NOLINT(performance-no-int-to-ptr)
 }
 
 kernels::Range range_of(ColorRange range) {
@@ -168,7 +159,7 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
       .cscale = scale.cscale,
       .kr = k.kr,
       .kb = k.kb,
-      .rgb = address(rgb),
+      .rgb = tensor_address(rgb),
   };
   if (!host && (params.luma == nullptr || params.chroma == nullptr || params.luma_pitch == 0 ||
                 params.chroma_pitch == 0)) {
@@ -240,7 +231,7 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
   if (auto ok = release_source(host, frame); !ok) return ok;
   if (deband_pass) {
     const DebandParams deband{
-        .in = deband_out_, .out = address(rgb), .width = out_width, .height = out_height};
+        .in = deband_out_, .out = tensor_address(rgb), .width = out_width, .height = out_height};
     if (auto ok = cuda_check(launch_deband(deband, stream_), "deband<<<>>>"); !ok) return ok;
   }
   timing.end(stream_);
@@ -372,8 +363,10 @@ std::expected<void, Refusal> CudaBackend::write_ring(const Tensor& rgb, const Ri
                                                      const RingWrite& sync) {
   auto imported = begin_write(rgb, desc, sync);
   if (!imported) return std::unexpected(std::move(imported.error()));
-  const WriteParams params{
-      .rgb = address(rgb), .width = desc.width, .height = desc.height, .surface = (*imported)->surface()};
+  const WriteParams params{.rgb = tensor_address(rgb),
+                           .width = desc.width,
+                           .height = desc.height,
+                           .surface = (*imported)->surface()};
   GpuTiming& timing = stage("écriture du ring");
   timing.begin(stream_);
   if (auto ok = cuda_check(launch_write_rgba16(params, stream_), "write_rgba16<<<>>>"); !ok) return ok;
@@ -403,7 +396,7 @@ std::expected<void, Refusal> CudaBackend::read_ring(const RingSlotDesc& desc, co
   auto imported = slot(desc);
   if (!imported) return std::unexpected(std::move(imported.error()));
   if (auto ok = (*imported)->wait(sync.wait_value, stream_); !ok) return ok;
-  const ReadParams params{.rgb = address(rgb),
+  const ReadParams params{.rgb = tensor_address(rgb),
                           .width = desc.width,
                           .height = desc.height,
                           .surface = (*imported)->surface().object};
@@ -452,10 +445,10 @@ std::expected<void, Refusal> CudaBackend::rescale(const Tensor& in, kernels::Fil
   const bool larger = out.shape.dims[2] >= in.shape.dims[2] && out.shape.dims[3] >= in.shape.dims[3];
   if (!(smaller && filter == kernels::Filter::Area) && !(larger && filter == kernels::Filter::Spline36))
     return not_here("resample");
-  const AreaReduceParams params{.in = address(in),
+  const AreaReduceParams params{.in = tensor_address(in),
                                 .in_width = static_cast<int>(in.shape.dims[3]),
                                 .in_height = static_cast<int>(in.shape.dims[2]),
-                                .out = address(out),
+                                .out = tensor_address(out),
                                 .out_width = static_cast<int>(out.shape.dims[3]),
                                 .out_height = static_cast<int>(out.shape.dims[2])};
   if (auto ok = bind(); !ok) return ok;
@@ -481,7 +474,7 @@ namespace {
 std::expected<void*, Refusal> dense_address(const Tensor& tensor, std::size_t bytes) {
   if (tensor.handle == 0 || dense_tensor_bytes(tensor.type, tensor.shape) != bytes)
     return refuse(RefusalCode::ShapeInvalid, "copie hôte : taille du tenseur différente");
-  return address(tensor);
+  return tensor_address(tensor);
 }
 
 }  // namespace

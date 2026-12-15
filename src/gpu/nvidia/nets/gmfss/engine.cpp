@@ -9,6 +9,7 @@
 #include "core/trace.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/sched/graphs.h"
+#include "gpu/nvidia/tensor_access.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -133,22 +134,22 @@ std::expected<void, Refusal> GmfssFusedEngine::enqueue_native(cudaStream_t strea
   if (!good) return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : forme d'entrée ou de sortie");
   {
     KIRARI_TRACE("gmfss.fusion.ifnet.cuda");
-    if (auto ok =
-            cuda_check(native_ifnet_->run(stream, fused_address(inputs[kHalf0]),
-                                          fused_address(inputs[kHalf1]), fused_address(inputs[kTime]), rife_),
-                       "GMFSS natif : IFNet");
+    if (auto ok = cuda_check(
+            native_ifnet_->run(stream, tensor_address(inputs[kHalf0]), tensor_address(inputs[kHalf1]),
+                               tensor_address(inputs[kTime]), rife_),
+            "GMFSS natif : IFNet");
         !ok)
       return ok;
   }
   GmfssNativeInputs in;
   for (std::size_t level = 0; level < 3; ++level) {
-    in.warped0[level] = fused_address(inputs[kW01 + level]);
-    in.warped1[level] = fused_address(inputs[kW11 + level]);
+    in.warped0[level] = tensor_address(inputs[kW01 + level]);
+    in.warped1[level] = tensor_address(inputs[kW11 + level]);
   }
   in.rife = rife_;
   in.packed_features = packed_features;
   KIRARI_TRACE("gmfss.fusion.gridnet");
-  return cuda_check(native_->run(stream, in, fused_address(out)), "GMFSS natif : GridNet");
+  return cuda_check(native_->run(stream, in, tensor_address(out)), "GMFSS natif : GridNet");
 }
 
 }  // namespace kirari::gpu::cuda

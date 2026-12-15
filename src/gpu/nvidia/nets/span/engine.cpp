@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -28,8 +27,6 @@
 
 namespace kirari::gpu::cuda {
 namespace {
-
-constexpr std::string_view kKeyPrefix = "span-fp8:";
 
 // Libère les tampons d'essai quoi qu'il arrive.
 struct Scratch {
@@ -318,34 +315,6 @@ std::expected<std::vector<std::byte>, Refusal> read_span_fp8_package(const std::
   return refuse(RefusalCode::FileUnreadable,
                 std::format("paquet SPAN {} {}", core::to_utf8(path),
                             truncated ? "tronqué pendant sa lecture" : "illisible"));
-}
-
-std::string span_fp8_artifact_key(std::uint32_t crc, int height, int width) {
-  return std::format("{}{:08x}:{}x{}", kKeyPrefix, crc, height, width);
-}
-
-std::optional<Shape> span_fp8_artifact_shape(std::string_view key) {
-  if (!key.starts_with(kKeyPrefix)) return std::nullopt;
-  key.remove_prefix(kKeyPrefix.size());
-  const std::size_t colon = key.find(':');
-  const std::size_t cross = key.find('x', colon == std::string_view::npos ? 0 : colon);
-  if (colon == std::string_view::npos || cross == std::string_view::npos) return std::nullopt;
-  int height = 0, width = 0;
-  const std::string_view h = key.substr(colon + 1, cross - colon - 1), w = key.substr(cross + 1);
-  if (std::from_chars(h.data(), h.data() + h.size(), height).ec != std::errc{} ||
-      std::from_chars(w.data(), w.data() + w.size(), width).ec != std::errc{})
-    return std::nullopt;
-  return Shape{.dims = {1, 3, height, width}};
-}
-
-std::optional<std::uint32_t> span_fp8_artifact_crc(std::string_view key) {
-  if (!key.starts_with(kKeyPrefix)) return std::nullopt;
-  key.remove_prefix(kKeyPrefix.size());
-  const std::string_view hex = key.substr(0, key.find(':'));
-  std::uint32_t crc = 0;
-  const auto [end, error] = std::from_chars(hex.data(), hex.data() + hex.size(), crc, 16);
-  if (error != std::errc{} || end != hex.data() + hex.size() || hex.size() != 8) return std::nullopt;
-  return crc;
 }
 
 bool is_span_fp8_package(const std::filesystem::path& path) {

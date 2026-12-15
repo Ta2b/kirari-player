@@ -6,6 +6,7 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/drba/kernels.h"
+#include "gpu/nvidia/tensor_access.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -220,8 +221,8 @@ std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
   const int t = plan_.tail;
   auto* base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
   const auto at_ptr = [base](std::size_t offset) { return static_cast<void*>(base + offset); };
-  const void* const pair01 = fused_address(inputs[0]);
-  const void* const pair12 = fused_address(inputs[1]);
+  const void* const pair01 = tensor_address(inputs[0]);
+  const void* const pair12 = tensor_address(inputs[1]);
 
   if (auto ok = cuda_check(launch_drba_pre({.height = h,
                                             .width = w,
@@ -267,9 +268,9 @@ std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
                             .y = at_ptr(layout_.y[last]),
                             .pair01 = pair01,
                             .pair12 = pair12,
-                            .out = outputs.size() == 1 ? fused_address(outputs[0]) : nullptr,
-                            .flow = outputs.size() == 2 ? fused_address(outputs[0]) : nullptr,
-                            .mask = outputs.size() == 2 ? fused_address(outputs[1]) : nullptr,
+                            .out = outputs.size() == 1 ? tensor_address(outputs[0]) : nullptr,
+                            .flow = outputs.size() == 2 ? tensor_address(outputs[0]) : nullptr,
+                            .mask = outputs.size() == 2 ? tensor_address(outputs[1]) : nullptr,
                             .y_pitch = tail_ ? DrbaTailNative::kOutputPitch : 0,
                             .shared_resize = ada_1080p_,
                         },

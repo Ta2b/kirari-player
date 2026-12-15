@@ -19,29 +19,12 @@
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/nets/gmfss/kernels.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
+#include "gpu/nvidia/tensor_access.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
 
 namespace kirari::gpu::cuda {
 namespace {
-
-// FP16 1 × channels × h × w ; channels 0 : quelconque.
-bool fp16_planes(const Tensor& tensor, std::int64_t channels) {
-  return tensor.type == TensorType::F16 && tensor.handle != 0 && tensor.shape.dims[0] == 1 &&
-         (channels == 0 || tensor.shape.dims[1] == channels) && tensor.shape.dims[1] > 0 &&
-         tensor.shape.dims[2] > 0 && tensor.shape.dims[3] > 0;
-}
-
-int width_of(const Tensor& tensor) {
-  return static_cast<int>(tensor.shape.dims[3]);
-}
-int height_of(const Tensor& tensor) {
-  return static_cast<int>(tensor.shape.dims[2]);
-}
-
-void* address(const Tensor& tensor) {
-  return reinterpret_cast<void*>(tensor.handle + tensor.offset);  // NOLINT(performance-no-int-to-ptr)
-}
 
 // Les plans poussés par un travail : ceux de la source.
 int pushed_planes(const KernelOps::SplatJob& job) {
@@ -99,13 +82,13 @@ struct SplatPlan {
   std::vector<std::uintptr_t> writes;
 
   void add(const KernelOps::SplatJob& job, void* pixels, int pitch) {
-    batch.jobs[batch.count++] = SoftSplatParams{.source = address(job.source),
-                                                .motion = address(job.motion),
+    batch.jobs[batch.count++] = SoftSplatParams{.source = tensor_address(job.source),
+                                                .motion = tensor_address(job.motion),
                                                 .width = width_of(job.source),
                                                 .height = height_of(job.source),
                                                 .channels = pushed_planes(job),
                                                 .s = job.s,
-                                                .out = pixels != nullptr ? pixels : address(job.out),
+                                                .out = pixels != nullptr ? pixels : tensor_address(job.out),
                                                 .out_pitch = pitch};
     reads.push_back(job.source.handle);
     reads.push_back(job.motion.handle);
@@ -114,7 +97,7 @@ struct SplatPlan {
 
   void fill_at(const Tensor& time, float t) {
     if (time.handle == 0) return;
-    batch.fill = address(time);
+    batch.fill = tensor_address(time);
     batch.fill_count = 1;
     for (const auto d : time.shape.dims) batch.fill_count *= static_cast<std::size_t>(d);
     batch.fill_value = t;
@@ -257,8 +240,8 @@ std::expected<void, Refusal> CudaBackend::gmfss_frames(const Tensor& a, const Te
   const kernels::RifeGeometry g =
       kernels::rife_window(width_of(a), height_of(a), width_of(frames), height_of(frames));
   if (auto ok = bind(); !ok) return ok;
-  const RifeInputParams params{.a = address(a),
-                               .b = address(b),
+  const RifeInputParams params{.a = tensor_address(a),
+                               .b = tensor_address(b),
                                .width = g.width,
                                .height = g.height,
                                .padded_width = g.padded_width,
@@ -266,7 +249,7 @@ std::expected<void, Refusal> CudaBackend::gmfss_frames(const Tensor& a, const Te
                                .left = g.left,
                                .top = g.top,
                                .black = 0.0F,  // la chaîne ingère en plage limitée : le noir vaut 0
-                               .input = address(frames),
+                               .input = tensor_address(frames),
                                .planes = kernels::kGmfssFramePlanes,
                                .replicate = true};
   if (auto ok = order({a.handle, b.handle}, {frames.handle}); !ok) return ok;
