@@ -39,7 +39,7 @@ struct GluePush {
   std::uint32_t height, width, full_height, full_width, skip_static;
 };
 struct FinishPush {
-  std::uint32_t height, width, upscale;
+  std::uint32_t height, width;
 };
 struct GlueConvPush {
   std::uint32_t height, width, full_height, full_width, cache_width;
@@ -464,9 +464,9 @@ std::expected<DrbaFusedEngine::Glue*, Refusal> DrbaFusedEngine::glue_for(std::sp
     }
   // fin
   if (auto ok = record([&](Recorder& r) -> Done {
-        const FinishPush push{u32(h), u32(w), u32(t)};
+        const FinishPush push{u32(h), u32(w)};
         const std::array buffers{y_view(kDrbaFusedBlocks - 1), io[0], io[1], io[2], motion ? io[3] : io[2]};
-        const std::array constants{motion ? 1U : 0U};
+        const std::array constants{motion ? 1U : 0U, u32(t)};
         return detail::run(pipelines_, r, "drba_fused_finish", Precision::F16, constants, buffers, {},
                            detail::bytes_of(push),
                            {detail::groups_for(u32(w)), detail::groups_for(u32(h)), 1});
