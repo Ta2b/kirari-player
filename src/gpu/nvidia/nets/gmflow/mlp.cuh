@@ -86,6 +86,8 @@ struct Params {
 
 using ptx::cp_async_commit;
 using ptx::cp_async_wait;
+using ptx::half2_bits;
+using ptx::quad_sum;
 
 // La tuile [x, message] des jetons [t0, t0 + Tokens) : ligne r, canaux 0-127 = x, 128-255 = message ; zéros
 // au-delà de tokens.
@@ -239,7 +241,7 @@ __device__ __forceinline__ float gelu(float v) {
 }
 
 // Les opérations entre valeurs Half rendent exactement les mêmes codes que leurs frontières f32 → Half.
-// Le polynôme garde ses opérations f32, et les limites de pack_half2 restent appliquées à l'écriture.
+// Le polynôme garde ses opérations f32, et les limites de half2_bits restent appliquées à l'écriture.
 __device__ __forceinline__ std::uint32_t gelu_half2(std::uint32_t bits) {
   const __half2 x = *reinterpret_cast<const __half2*>(&bits);
   const auto splat = [](float v) { return __floats2half2_rn(v, v); };
@@ -250,11 +252,6 @@ __device__ __forceinline__ std::uint32_t gelu_half2(std::uint32_t bits) {
   const __half2 product = __hmul2_rn(scaled, a);
   const __half2 clamped = __hmax2(__hmin2(product, splat(65504.F)), splat(-65504.F));
   return *reinterpret_cast<const std::uint32_t*>(&clamped);
-}
-
-__device__ __forceinline__ std::uint32_t pack_half2(float lo, float hi) {
-  const __half2 h = cn::to_half2(lo, hi);
-  return *reinterpret_cast<const std::uint32_t*>(&h);
 }
 
 // GELU de H, arrondie en FP16, rangée dans les fragments A de H · W2 : le pas k j prend les tuiles 2j (canaux
@@ -271,8 +268,8 @@ __device__ __forceinline__ void gelu_stage(const cn::Frag<A> (&h)[2 * kNP1], int
 #endif
     {
       const float2 lo = h[2 * j + half].pair(0), hi = h[2 * j + half].pair(1);
-      a[2 * half] = pack_half2(gelu<A>(lo.x), gelu<A>(lo.y));
-      a[2 * half + 1] = pack_half2(gelu<A>(hi.x), gelu<A>(hi.y));
+      a[2 * half] = half2_bits(gelu<A>(lo.x), gelu<A>(lo.y));
+      a[2 * half + 1] = half2_bits(gelu<A>(hi.x), gelu<A>(hi.y));
     }
   }
 }
@@ -284,8 +281,8 @@ __device__ __forceinline__ void gelu_to_a(const cn::Frag<A> (&h)[2 * kNP1], std:
 #pragma unroll
     for (int half = 0; half < 2; ++half) {
       const float2 lo = h[2 * j + half].pair(0), hi = h[2 * j + half].pair(1);
-      a[j][2 * half] = pack_half2(gelu<A>(lo.x), gelu<A>(lo.y));
-      a[j][2 * half + 1] = pack_half2(gelu<A>(hi.x), gelu<A>(hi.y));
+      a[j][2 * half] = half2_bits(gelu<A>(lo.x), gelu<A>(lo.y));
+      a[j][2 * half + 1] = half2_bits(gelu<A>(hi.x), gelu<A>(hi.y));
     }
 }
 
@@ -359,12 +356,6 @@ __device__ __forceinline__ void chunk_pair(cn::Frag<A> (&o)[kTiles], Ring& ring,
   }
   paired_gemm2<Threads>(o, h0, ring, q, lane);
   paired_gemm2<Threads>(o, h1, ring, q, lane);
-}
-
-// Somme des quatre fils d'une ligne (même g = lane / 4).
-__device__ __forceinline__ float quad_sum(float v) {
-  v += __shfl_xor_sync(0xffffffffU, v, 1);
-  return v + __shfl_xor_sync(0xffffffffU, v, 2);
 }
 
 // Dans la tuile compacte, huit lignes consécutives prennent chacune un paquet dans des banques différentes.
@@ -531,10 +522,10 @@ __global__ void __launch_bounds__(256) finish_kernel(Params p) {
   const float4 gm = __ldg(reinterpret_cast<const float4*>(p.gamma) + lane);
   const float4 bt = __ldg(reinterpret_cast<const float4*>(p.beta) + lane);
   const uint2 xr = __ldg(reinterpret_cast<const uint2*>(p.x + at));
-  const float2 x01 = cn::half_pair(xr.x), x23 = cn::half_pair(xr.y);
+  const float2 x01 = cn::unpack_half2(xr.x), x23 = cn::unpack_half2(xr.y);
   uint2 w;
-  w.x = pack_half2(x01.x + (dx * r * gm.x + bt.x), x01.y + (dy * r * gm.y + bt.y));
-  w.y = pack_half2(x23.x + (dz * r * gm.z + bt.z), x23.y + (dw * r * gm.w + bt.w));
+  w.x = half2_bits(x01.x + (dx * r * gm.x + bt.x), x01.y + (dy * r * gm.y + bt.y));
+  w.y = half2_bits(x23.x + (dz * r * gm.z + bt.z), x23.y + (dw * r * gm.w + bt.w));
   *reinterpret_cast<uint2*>(p.out + at) = w;
 }
 

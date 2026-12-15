@@ -77,12 +77,16 @@ ModelSpec spec_of(const fs::path& file) {
 TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier", "[vk_backend][.drba_fused]") {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
-  // Sans matrices aussi : X_1 et X_2 y sont écrits en Nhwc16 par leur colle, comme avec.
-  const std::uint32_t trials = GENERATE(0U, kTrialVkNoMatrix);
-  // Le bloc 2 sommé en float16 (défaut avec matrices, comme la queue du natif CUDA) ou sous la porte stricte.
-  const bool sums16 = GENERATE(false, true);
+  // Sans matrices aussi : X_1 et X_2 y sont écrits en Nhwc16 par leur colle, comme avec. Le bloc 2 sommé en
+  // float16 (défaut avec matrices, comme la queue du natif CUDA) ou sous la porte stricte ; sans matrices, la
+  // porte stricte seule : la combinaison n'est pas générée plutôt que sautée, car l'étape des moteurs
+  // fusionnés de ci.yml refuse tout cas sauté.
+  const auto [trials, sums16] = GENERATE(table<std::uint32_t, bool>({
+      {0U, false},
+      {0U, true},
+      {kTrialVkNoMatrix, false},
+  }));
   CAPTURE(trials, sums16);
-  if (sums16 && trials != 0U) SKIP("sommes float16 du bloc 2 : avec matrices seulement");
   TempDir dir("kirari-drba-fused-vk");
   std::unique_ptr<VulkanBackend> backend =
       make_backend(dir.path() / "cache", {.drba_tail_strict = !sums16}, trials);

@@ -45,11 +45,6 @@ __device__ __forceinline__ float group_max(float v) {
   return fmaxf(v, __shfl_xor_sync(0xffffffffU, v, 2));
 }
 
-__device__ __forceinline__ float group_sum(float v) {
-  v += __shfl_xor_sync(0xffffffffU, v, 1);
-  return v + __shfl_xor_sync(0xffffffffU, v, 2);
-}
-
 // Quatre fils d'une ligne gardent leurs parts FP32 du dénominateur et des deux numérateurs.
 __device__ __forceinline__ void accumulate(Row& row, const cn::Frag<ga::Acc::kF32> (&scores)[8],
                                            const float2* values, int left, int h, int lane) {
@@ -141,9 +136,9 @@ __global__ void __launch_bounds__(ga::kThreads) global_kernel(Params p) {
   }
 #pragma unroll
   for (int h = 0; h < 2; ++h) {
-    const float denom = group_sum(row[h].denominator);
-    const float nx = group_sum(row[h].x);
-    const float ny = group_sum(row[h].y);
+    const float denom = ptx::quad_sum(row[h].denominator);
+    const float nx = ptx::quad_sum(row[h].x);
+    const float ny = ptx::quad_sum(row[h].y);
     const int token = first + 16 * warp + (lane >> 2) + 8 * h;
     if ((lane & 3) != 0 || token >= p.tokens) continue;
     float2 flow = make_float2(nx / denom, ny / denom);

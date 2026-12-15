@@ -125,6 +125,8 @@ using ptx::lds128;
 using ptx::mma_f16;
 using ptx::mma_f32;
 using ptx::smem_u32;
+using ptx::to_half2;
+using ptx::unpack_half2;
 
 // Les sommes d'une convolution :
 //   kF16 : en f16, le débit plein des tensor cores des GeForce ;
@@ -132,12 +134,6 @@ using ptx::smem_u32;
 // Promues (chaque mma en f16 depuis zéro, ajoutée en f32), elles ont perdu au banc : 14,39 ms et 71,5 dB
 // contre 14,74 ms et 77,9 dB en f32 (docs/decisions.md).
 enum class Acc : int { kF16, kF32 };
-
-__device__ __forceinline__ float2 unpack_half2(std::uint32_t bits) {
-  __half2 v;
-  *reinterpret_cast<std::uint32_t*>(&v) = bits;
-  return __half22float2(v);
-}
 
 // Accumulateur d'une tuile m16n8 : 2 mots (4 demi-flottants) en f16, 4 flottants en f32. sm_80 et après :
 // mma m16n8k16 ; sm_75 (Turing) : deux m16n8k8 (a0 a1 / b0 : k 0-7 ; a2 a3 / b1 : k 8-15), mêmes fragments.
@@ -162,13 +158,6 @@ struct Frag<Acc::kF32> {
   }
   __device__ __forceinline__ float2 pair(int h) const { return make_float2(r[2 * h], r[2 * h + 1]); }
 };
-
-// Deux valeurs en FP16, bornées au plus grand fini : une somme bornée (sums) plus son biais, ou la porte, ne
-// sort pas en infini.
-__device__ __forceinline__ __half2 to_half2(float lo, float hi) {
-  constexpr float kMax = 65504.F;
-  return __floats2half2_rn(fmaxf(fminf(lo, kMax), -kMax), fmaxf(fminf(hi, kMax), -kMax));
-}
 
 // Deux sommes de l'accumulateur (ligne g ou g + 8, pair). En f16, une somme débordée, infinie ou NaN (un
 // débordement des deux signes), est bornée à ±65504, NaN à 0 ; hit le note.
