@@ -112,28 +112,12 @@ constexpr int smem_bytes(int kc, int ct, int kh, int s, int rows) {
 using ptx::cp_async16;
 using ptx::cp_async_wait_all;
 using ptx::ldmatrix4;
+using ptx::mma_f16;
+using ptx::mma_f32;
 using ptx::smem_u32;
 
 // Les sommes d'une couche : f16, mixtes (f16 dans une prise, f32 d'une prise à l'autre), f32.
 enum class Acc : int { kF16, kMixed, kF32 };
-
-// d += a · b en f16 (deux mots : ligne g puis g + 8, colonnes 2t et 2t + 1). mma de m16n8k16 ; sur sm_75,
-// deux m16n8k8 (a0 a1 / b0 : k 0-7 ; a2 a3 / b1 : k 8-15).
-__device__ __forceinline__ void mma_f16(std::uint32_t (&d)[2], const std::uint32_t (&a)[4], std::uint32_t b0,
-                                        std::uint32_t b1) {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
-  asm("mma.sync.aligned.m16n8k16.row.col.f16.f16.f16.f16 {%0,%1}, {%2,%3,%4,%5}, {%6,%7}, {%0,%1};\n"
-      : "+r"(d[0]), "+r"(d[1])
-      : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b0), "r"(b1));
-#else
-  asm("mma.sync.aligned.m16n8k8.row.col.f16.f16.f16.f16 {%0,%1}, {%2,%3}, {%4}, {%0,%1};\n"
-      : "+r"(d[0]), "+r"(d[1])
-      : "r"(a[0]), "r"(a[1]), "r"(b0));
-  asm("mma.sync.aligned.m16n8k8.row.col.f16.f16.f16.f16 {%0,%1}, {%2,%3}, {%4}, {%0,%1};\n"
-      : "+r"(d[0]), "+r"(d[1])
-      : "r"(a[2]), "r"(a[3]), "r"(b1));
-#endif
-}
 
 __device__ __forceinline__ float2 half_pair(std::uint32_t bits) {
   __half2 v;
@@ -181,19 +165,7 @@ struct Frag<Acc::kF32> {
   float r[4];
   __device__ __forceinline__ void clear() { r[0] = r[1] = r[2] = r[3] = 0.F; }
   __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
-    asm("mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, "
-        "{%0,%1,%2,%3};\n"
-        : "+f"(r[0]), "+f"(r[1]), "+f"(r[2]), "+f"(r[3])
-        : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b0), "r"(b1));
-#else
-    asm("mma.sync.aligned.m16n8k8.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5}, {%6}, {%0,%1,%2,%3};\n"
-        : "+f"(r[0]), "+f"(r[1]), "+f"(r[2]), "+f"(r[3])
-        : "r"(a[0]), "r"(a[1]), "r"(b0));
-    asm("mma.sync.aligned.m16n8k8.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5}, {%6}, {%0,%1,%2,%3};\n"
-        : "+f"(r[0]), "+f"(r[1]), "+f"(r[2]), "+f"(r[3])
-        : "r"(a[2]), "r"(a[3]), "r"(b1));
-#endif
+    mma_f32(r, a, b0, b1);
   }
   __device__ __forceinline__ void promote() {}
   __device__ __forceinline__ float2 pair(int h) const { return make_float2(r[2 * h], r[2 * h + 1]); }
