@@ -71,22 +71,6 @@ uint z_slot(uint s, uint zy, uint zx) {
   return ((f * 4u + spatial) * 4u + 2u * (zy & 1u) + (zx & 1u)) * 16u;
 }
 
-// Les canaux 0 à 3 de Z (le flot) en un point.
-vec4 z_flow(uint s, uint zy, uint zx) {
-  uvec2 w = y_pair(s, z_slot(s, zy, zx) / 4u);
-  return vec4(unpackHalf2x16(w.x), unpackHalf2x16(w.y));
-}
-
-// Les canaux 4 à 12 de Z (masque et attributs) en un point.
-void z_rest(uint s, uint zy, uint zx, out float r[9]) {
-  uint slot = z_slot(s, zy, zx);
-  uvec2 a = y_pair(s, slot / 4u + 1u);
-  uvec4 b = y_quad(s, slot / 8u + 1u);
-  vec2 v0 = unpackHalf2x16(a.x), v1 = unpackHalf2x16(a.y), v2 = unpackHalf2x16(b.x), v3 = unpackHalf2x16(b.y),
-       v4 = unpackHalf2x16(b.z);
-  r = float[9](v0.x, v0.y, v1.x, v1.y, v2.x, v2.y, v3.x, v3.y, v4.x);
-}
-
 // Resize bilinéaire demi-pixel ×scale de Z (canal c) au pixel pleine résolution (px, py), arrondi FP16.
 struct Enlarge {
   uint y0;
@@ -114,6 +98,110 @@ Enlarge enlarge_at(uint s, uint px, uint py) {
   e.wx = sx - float(e.x0);
   return e;
 }
+
+// Le point t (0 à 3, colonnes puis lignes) que lit le Resize d'entrée pour la sortie (ox, oy).
+uvec2 x_tap(uint ox, uint oy, uint t) {
+  uint base = REDUCE > 1u ? REDUCE / 2u - 1u : 0u;
+  return uvec2(REDUCE * ox + base + (t & 1u), REDUCE * oy + base + (t >> 1u));
+}
+
+#ifdef KIRARI_RIFE_GLUE_TILE_W
+// --- Relèvement des Y en mémoire partagée ---
+// Comme stage_source du CUDA (nets/rife/fused.cuh) : chaque groupe relève une fois la région de chaque Y que
+// lisent ses points, puis les Resize lisent la mémoire partagée au lieu de quatre lectures globales par point
+// et par source. Le fichier qui inclut donne sa tuile de X (KIRARI_RIFE_GLUE_TILE_W × _H points de la grille
+// de X) : les points pleine résolution qu'elle lit s'étendent sur kSpanW × kSpanH (écart entre extrêmes).
+const uint kSpanW = REDUCE * (KIRARI_RIFE_GLUE_TILE_W - 1u) + (REDUCE > 1u ? 1u : 0u);
+const uint kSpanH = REDUCE * (KIRARI_RIFE_GLUE_TILE_H - 1u) + (REDUCE > 1u ? 1u : 0u);
+// Points de Z d'une source d'échelle s sur un écart e : au plus ⌊e / s⌋ + 3 par axe (les deux voisins du
+// Resize ; bornes exactes pour des échelles en puissances de 2, celles de RIFE).
+const uint kCap0 = (kSpanW / SCALE0 + 3u) * (kSpanH / SCALE0 + 3u);
+const uint kCap1 = FLOWS > 1u ? (kSpanW / SCALE1 + 3u) * (kSpanH / SCALE1 + 3u) : 0u;
+const uint kCap2 = FLOWS > 2u ? (kSpanW / SCALE2 + 3u) * (kSpanH / SCALE2 + 3u) : 0u;
+const uint kCap3 = FLOWS > 3u ? (kSpanW / SCALE3 + 3u) * (kSpanH / SCALE3 + 3u) : 0u;
+const uint kCapLast = FLOWS == 1u ? kCap0 : FLOWS == 2u ? kCap1 : FLOWS == 3u ? kCap2 : kCap3;
+const uint kOff1 = kCap0;
+const uint kOff2 = kOff1 + kCap1;
+const uint kOff3 = kOff2 + kCap2;
+const uint kOffRest = kOff3 + kCap3;
+// Le flot de chaque source (8 octets par point de Z), puis le masque et les attributs de la dernière (canaux 4
+// à 15, trois mots).
+shared uvec2 ystage[kOffRest + 3u * kCapLast];
+
+// La région relevée d'une source : première ligne et première colonne de Z, colonnes.
+struct ZRegion {
+  uint row0;
+  uint col0;
+  uint cols;
+};
+ZRegion yregion[4];
+
+uint stage_offset(uint s) {
+  return s == 0u ? 0u : s == 1u ? kOff1 : s == 2u ? kOff2 : kOff3;
+}
+
+uint stage_index(uint s, uint zy, uint zx) {
+  return (zy - yregion[s].row0) * yregion[s].cols + zx - yregion[s].col0;
+}
+
+// Relève les Y que lisent les points de X de xlo à xhi (bornes comprises, sur la grille de X) : la région de
+// chaque source va des voisins du premier point à ceux du dernier (enlarge_at est croissant). Tous les fils
+// du groupe (t de 0 à n - 1) avant toute lecture ; l'appelant synchronise.
+void stage_y(uvec2 xlo, uvec2 xhi, uint t, uint n) {
+  const uvec2 lo = x_tap(xlo.x, xlo.y, 0u);
+  const uvec2 hi = x_tap(xhi.x, xhi.y, REDUCE > 1u ? 3u : 0u);
+  [[unroll]] for (uint s = 0u; s < 4u; ++s) {
+    if (s >= FLOWS) break;
+    const Enlarge a = enlarge_at(s, lo.x, lo.y);
+    const Enlarge b = enlarge_at(s, hi.x, hi.y);
+    yregion[s] = ZRegion(a.y0, a.x0, b.x1 - a.x0 + 1u);
+    const uint cols = b.x1 - a.x0 + 1u;
+    const uint total = (b.y1 - a.y0 + 1u) * cols;
+    for (uint i = t; i < total; i += n) {
+      const uint slot = z_slot(s, a.y0 + i / cols, a.x0 + i % cols);
+      ystage[stage_offset(s) + i] = y_pair(s, slot / 4u);
+      if (s == FLOWS - 1u) {
+        const uvec4 q = y_quad(s, slot / 8u + 1u);
+        ystage[kOffRest + 3u * i] = y_pair(s, slot / 4u + 1u);
+        ystage[kOffRest + 3u * i + 1u] = q.xy;
+        ystage[kOffRest + 3u * i + 2u] = q.zw;
+      }
+    }
+  }
+}
+
+// Les canaux 0 à 3 de Z (le flot) en un point.
+vec4 z_flow(uint s, uint zy, uint zx) {
+  uvec2 w = ystage[stage_offset(s) + stage_index(s, zy, zx)];
+  return vec4(unpackHalf2x16(w.x), unpackHalf2x16(w.y));
+}
+
+// Les canaux 4 à 12 de Z (masque et attributs) de la dernière source en un point.
+void z_rest(uint s, uint zy, uint zx, out float r[9]) {
+  const uint at = kOffRest + 3u * stage_index(s, zy, zx);
+  uvec2 a = ystage[at], b = ystage[at + 1u], c = ystage[at + 2u];
+  vec2 v0 = unpackHalf2x16(a.x), v1 = unpackHalf2x16(a.y), v2 = unpackHalf2x16(b.x), v3 = unpackHalf2x16(b.y),
+       v4 = unpackHalf2x16(c.x);
+  r = float[9](v0.x, v0.y, v1.x, v1.y, v2.x, v2.y, v3.x, v3.y, v4.x);
+}
+#else
+// Les canaux 0 à 3 de Z (le flot) en un point.
+vec4 z_flow(uint s, uint zy, uint zx) {
+  uvec2 w = y_pair(s, z_slot(s, zy, zx) / 4u);
+  return vec4(unpackHalf2x16(w.x), unpackHalf2x16(w.y));
+}
+
+// Les canaux 4 à 12 de Z (masque et attributs) en un point.
+void z_rest(uint s, uint zy, uint zx, out float r[9]) {
+  uint slot = z_slot(s, zy, zx);
+  uvec2 a = y_pair(s, slot / 4u + 1u);
+  uvec4 b = y_quad(s, slot / 8u + 1u);
+  vec2 v0 = unpackHalf2x16(a.x), v1 = unpackHalf2x16(a.y), v2 = unpackHalf2x16(b.x), v3 = unpackHalf2x16(b.y),
+       v4 = unpackHalf2x16(b.z);
+  r = float[9](v0.x, v0.y, v1.x, v1.y, v2.x, v2.y, v3.x, v3.y, v4.x);
+}
+#endif
+
 
 // Le flot de la source s au pixel pleine résolution (Resize de Z), chaque canal arrondi FP16.
 vec4 enlarged_flow(uint s, Enlarge e) {
@@ -176,12 +264,6 @@ void x_point(uint px, uint py, out float v[28]) {
   }
   float flow_scale = 1.0 / float(REDUCE);
   [[unroll]] for (uint k = 0u; k < 4u; ++k) v[24u + k] = rounded(fl[k] * flow_scale);
-}
-
-// Le point t (0 à 3, colonnes puis lignes) que lit le Resize d'entrée pour la sortie (ox, oy).
-uvec2 x_tap(uint ox, uint oy, uint t) {
-  uint base = REDUCE > 1u ? REDUCE / 2u - 1u : 0u;
-  return uvec2(REDUCE * ox + base + (t & 1u), REDUCE * oy + base + (t >> 1u));
 }
 
 // Les 28 canaux de X_k au point (ox, oy) de sa grille : la moyenne des points pleine résolution que lit le
