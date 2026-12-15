@@ -23,6 +23,7 @@ extern "C" {
 #include "av/input_whitelist.h"
 #include "av/read_retry.h"
 #include "core/log.h"
+#include "core/utf8_path.h"
 #include "export/partial_file.h"
 
 namespace kirari::exporter {
@@ -36,7 +37,7 @@ constexpr std::int64_t kCopyLeadUs = 500'000;
 std::string file_url(const std::filesystem::path& path) {
   std::error_code error;
   const auto absolute = std::filesystem::absolute(path, error);
-  return "file:" + utf8(error ? path : absolute);
+  return "file:" + core::to_utf8(error ? path : absolute);
 }
 
 std::int64_t to_us(std::int64_t ts, AVRational time_base) {
@@ -134,10 +135,11 @@ std::expected<Muxer, Refusal> Muxer::open(const std::filesystem::path& source,
   m.partial_path_ = partial_path_for(output);
   const std::optional<Container> container = container_of(output);
   if (!container)
-    return refuse(RefusalCode::FileUnwritable, std::format("{} : ni .mkv, ni .mp4, ni .mov", utf8(output)));
+    return refuse(RefusalCode::FileUnwritable,
+                  std::format("{} : ni .mkv, ni .mp4, ni .mov", core::to_utf8(output)));
   m.container_ = *container;
   AVFormatContext* input = nullptr;
-  const std::string source_text = utf8(source);
+  const std::string source_text = core::to_utf8(source);
   AVDictionary* input_options = nullptr;
   av_dict_set(&input_options, "protocol_whitelist", "file", 0);
   av_dict_set(&input_options, "format_whitelist", av::kAllowedDemuxers, 0);
@@ -321,12 +323,12 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
     // Réservation exclusive : si deux exports touchent la même destination, aucun n'ouvre le
     // temporaire de l'autre. Le mux MP4 doit pouvoir rouvrir le sien pour déplacer l'index.
     std::ofstream claim(partial_path_, std::ios::binary | std::ios::out | std::ios::noreplace);
-    if (!claim) return refuse(RefusalCode::FileUnwritable, utf8(partial_path_));
+    if (!claim) return refuse(RefusalCode::FileUnwritable, core::to_utf8(partial_path_));
     opened_ = true;
     claim.close();
-    if (!claim) return refuse(RefusalCode::FileUnwritable, utf8(partial_path_));
+    if (!claim) return refuse(RefusalCode::FileUnwritable, core::to_utf8(partial_path_));
     if (const int err = avio_open(&out.pb, out.url, AVIO_FLAG_WRITE); err < 0)
-      return refuse_av(RefusalCode::FileUnwritable, utf8(partial_path_), err);
+      return refuse_av(RefusalCode::FileUnwritable, core::to_utf8(partial_path_), err);
   }
   AVDictionary* options = nullptr;
   if (const int timescale = video_timescale(encoder.framerate.num, encoder.framerate.den);
@@ -470,14 +472,15 @@ std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
   written_ = bytes();
   if (const int err = close_output(); err < 0) {  // le dernier vidage du tampon a échoué : fichier tronqué
     abandon();
-    return refuse_av(RefusalCode::FileUnwritable, utf8(output_path_), err);
+    return refuse_av(RefusalCode::FileUnwritable, core::to_utf8(output_path_), err);
   }
   // Le fichier est complet : il prend la place de l'ancien, d'un seul geste.
   std::error_code moved;
   std::filesystem::rename(partial_path_, output_path_, moved);
   if (moved) {
     abandon();
-    return refuse(RefusalCode::FileUnwritable, std::format("{} : {}", utf8(output_path_), moved.message()));
+    return refuse(RefusalCode::FileUnwritable,
+                  std::format("{} : {}", core::to_utf8(output_path_), moved.message()));
   }
   finished_ = true;
   opened_ = false;

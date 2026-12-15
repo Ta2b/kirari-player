@@ -422,7 +422,7 @@ TEST_CASE("Écriture : un MP4 garde chaque instant sur son pas, à 120000/1001 i
 
   AVFormatContext* raw = nullptr;
   REQUIRE(avformat_open_input(&raw, output.string().c_str(), nullptr, nullptr) == 0);
-  const InputPtr input(raw);
+  const FormatPtr input(raw);
   REQUIRE(avformat_find_stream_info(raw, nullptr) >= 0);
   // La vidéo seule, et la piste texte des chapitres que movenc ajoute (lue comme des données).
   int media = 0;
