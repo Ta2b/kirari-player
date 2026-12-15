@@ -5,6 +5,7 @@
 //   kirari_vk_backend_tests "[.drba_fused_banc]"
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <iostream>
@@ -36,18 +37,24 @@ TEST_CASE("DistilDRBA fusionné : temps d'une passe à 1920 × 1088", "[.drba_fu
   TempDir dir("kirari-drba-fused-banc");
   // Comme la lecture : le choix des tables ou le choix déduit, sans mesure ; le profil des dispatchs au
   // journal.
-  // Avec et sans matrices coopératives (--vk-no-matrix), sommes fp16 permises ou porte stricte ; l'image, ou
-  // la variante mouvement (le flot et le masque, celle de la lecture quand SPAN suit).
+  // Avec et sans matrices coopératives (--vk-no-matrix) ; avec matrices, la recette de la lecture ou le bloc
+  // 2 hors porte stricte (sommes float16 permises, comme la queue du natif CUDA) ; l'image, ou la variante
+  // mouvement (le flot et le masque, celle de la lecture quand SPAN suit).
   const bool matrices = GENERATE(true, false);
-  const bool strict = GENERATE(false, true);
+  const bool sums16 = GENERATE(false, true);
   const bool motion = GENERATE(false, true);
+  if (!matrices && sums16) SKIP("sommes float16 du bloc 2 : avec matrices seulement");
+  const std::uint32_t trials = matrices ? 0U : kTrialVkNoMatrix;
   const bool profile = true;
   // Le journal du backend sur la sortie : le profil des dispatchs y passe au déchargement.
   auto created = VulkanBackend::create(
       BackendInit{.cache_dir = dir.path() / "cache",
                   .log = [](BackendLogLevel, std::string_view line) { std::cout << line << '\n'; },
-                  .trials = matrices ? 0U : kTrialVkNoMatrix},
-      {.autotune = true, .profile_dispatches = profile, .strict_precision = strict});
+                  .trials = trials},
+      {.autotune = true,
+       .profile_dispatches = profile,
+       .strict_precision = true,
+       .drba_tail_sums16 = sums16});
   if (!created) SKIP("pas de Vulkan : " << created.error().detail);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
   if (!backend->capabilities().drba_fused) SKIP("appareil sans stockage 16 bits");
@@ -104,7 +111,7 @@ TEST_CASE("DistilDRBA fusionné : temps d'une passe à 1920 × 1088", "[.drba_fu
   std::cout << std::format(
       "\n== DistilDRBA v2 lite fusionné {}×{}, {}, {}, {} : {:.3f} ms par passe (paire neuve), {:.3f} ms à "
       "instant seul ==\n",
-      kWidth, kHeight, matrices ? "matrices" : "sans matrices", strict ? "porte stricte" : "sommes fp16",
+      kWidth, kHeight, matrices ? "matrices" : "sans matrices", sums16 ? "bloc 2 en sommes fp16" : "lecture",
       motion ? "mouvement" : "image", full, times_only);
   loaded->reset();  // le profil des réseaux s'écrit au journal quand ils se déchargent
 }

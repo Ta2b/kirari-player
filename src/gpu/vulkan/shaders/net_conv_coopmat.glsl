@@ -312,24 +312,43 @@ void stage_a(uint buf, uint n, uint first_pixel, uint s) {
 // par les autres groupes, rares sur les petites grilles.
 const uint A_PER = (BM * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
 
-// HALO : la fenêtre du paquet de canaux chunk dans le tampon buf, pour les lignes row0… du
-// groupe et les colonnes x0… (pas 1).
+// HALO : le paquet i (point i / QA de la fenêtre, huit canaux) du paquet de canaux chunk, pour les lignes
+// row0… du groupe et les colonnes x0… (pas 1) : son indice dans src4, ou kNoA hors de l'image et au-delà de
+// CIN (zéro).
+uint halo_index(uint i, uint n, uint row0, uint x0, uint chunk) {
+  uint hp = i / QA;
+  uint c = chunk * KC + (i % QA) * 8u;
+  int iy = int(row0 + hp / HWID) - int(PT);
+  int ix = int(x0 + hp % HWID) - int(PL);
+  bool inside = c < CIN && iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN);
+  return inside ? (((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u : kNoA;
+}
+
+// Le paquet lu (raw, lu à l'indice 0 pour kNoA) tel que la fenêtre le prend.
+uvec4 halo_value(uvec4 raw, uint at, uint i, uint chunk) {
+  const uint c = chunk * KC + (i % QA) * 8u;
+  if (at == kNoA) return uvec4(0u);
+  return CIN % 8u != 0u && c + 8u > CIN ? keep_halves(raw, CIN - c) : raw;
+}
+
+// HALO : la fenêtre du paquet de canaux chunk dans le tampon buf, d'un coup (la première).
 void stage_halo(uint buf, uint n, uint row0, uint x0, uint chunk) {
-  uint c0 = chunk * KC;
   for (uint i = gl_LocalInvocationIndex; i < HPIX * QA; i += gl_WorkGroupSize.x) {
-    uint hp = i / QA;
-    uint c = c0 + (i % QA) * 8u;
-    int iy = int(row0 + hp / HWID) - int(PT);
-    int ix = int(x0 + hp % HWID) - int(PL);
-    uvec4 v = uvec4(0u);
-    if (c < CIN && iy >= 0 && iy < int(HIN) && ix >= 0 && ix < int(WIN)) {
-      v = src4.v[(((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u];
-      if (c + 8u > CIN) v = keep_halves(v, CIN - c);
-    }
-    tile_a[buf * ABUF + hp * AS + i % QA] = v;
+    const uint at = halo_index(i, n, row0, x0, chunk);
+    tile_a[buf * ABUF + (i / QA) * AS + i % QA] = halo_value(src4.v[at == kNoA ? 0u : at], at, i, chunk);
   }
 }
 
+// HALO, quatre sous-groupes au plus d'une tuile de lignes chacun (TM = 1) et plusieurs paquets de canaux : la
+// fenêtre suivante lue en registres avant les produits du paquet courant et rangée après eux, comme A_PER, et
+// les prises déroulées. Rangée aussitôt lue (stage_halo), elle faisait attendre ses lectures avant les produits.
+// RIFE 4.25 et DistilDRBA en 1080p, RTX 4070 Ti, profil par dispatch : 128 → 128 en 34 × 60, 24,6 → 18,4 µs ;
+// 192 → 192 en 17 × 30, 20 → 13 µs. Ailleurs, elles coûtaient plus qu'elles ne cachaient : avec TM = 2, 64 → 64
+// en 136 × 240, 45,1 → 46,1 µs, et 32 → 32 en 272 × 480 (un seul paquet), 41,5 → 50,7 µs ; à huit
+// sous-groupes (192 → 192 en 34 × 60, 60 Kio partagés, un groupe par SM), 35,3 → 41,0 µs. Le chemin d'avant y
+// reste.
+const bool AHEAD = HALO == 1u && TM == 1u && SUBGROUPS <= 4u && CSTEPS > 1u;
+const uint H_PER = AHEAD ? (HPIX * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x : 1u;
 // B de l'étape s dans le tampon buf : ses KC lignes de NP poids se suivent dans le tampon des
 // poids (ses KC / 16 rangées de tuiles avec TILED_B), copiées d'un bloc.
 uint b_index(uint s, uint i) {
@@ -377,25 +396,53 @@ void main() {
     barrier();
     for (uint chunk = 0u; chunk < CSTEPS; ++chunk) {
       uint buf = chunk & 1u;
-      if (chunk + 1u < CSTEPS) stage_halo(buf ^ 1u, n, row0, x0, chunk + 1u);
-      for (uint tap = 0u; tap < TAPS; ++tap) {
-        uint ky = tap / KW;
-        uint kx = tap % KW;
-        uint k0 = tap * CKP + chunk * KC;
-        [[unroll]] for (uint c16 = 0u; c16 < KC; c16 += 16u) {
-          coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a[TM];
-          [[unroll]] for (uint t = 0u; t < TM; ++t) {
-            uint hp = (sg * TM + t + ky * DH) * HWID + kx * DW;
-            coopMatLoad(a[t], tile_a, buf * ABUF + hp * AS + c16 / 8u, AS, gl_CooperativeMatrixLayoutRowMajor);
-          }
-          [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
-            uint j = j0 + jl;
-            coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
-            KIRARI_LOAD_B(b, weights.w, b_at(k0 + c16, j), B_STRIDE)
-            [[unroll]] for (uint t = 0u; t < TM; ++t) acc[t * NTW + jl] = coopMatMulAdd(a[t], b, acc[t * NTW + jl]);
-          }
+      const bool more = chunk + 1u < CSTEPS;
+      uvec4 next_h[H_PER];
+      uint next_at[H_PER];
+      if (AHEAD) {
+        [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
+          // Au-delà du dernier paquet, le dernier, et après le dernier paquet de canaux, l'indice 0 : lectures et
+          // rangements sans condition, qu'une branche ferait descendre après les produits.
+          const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
+          next_at[q] = more ? halo_index(i, n, row0, x0, chunk + 1u) : kNoA;
+          next_h[q] = src4.v[next_at[q] == kNoA ? 0u : next_at[q]];
         }
+      } else if (more) {
+        stage_halo(buf ^ 1u, n, row0, x0, chunk + 1u);
       }
+      // Les produits d'une prise sur la fenêtre de buf. Déroulées (AHEAD), comme les noyaux « resident » de
+      // DistilDRBA en CUDA (gpu/nvidia/nets/drba/coarse.cu, TapUnroll), le compilateur avance les lectures de B
+      // d'une prise devant les produits de la précédente, autant que ses registres le permettent.
+#define KIRARI_HALO_TAP(tap)                                                                                    \
+  {                                                                                                             \
+    uint ky = (tap) / KW;                                                                                       \
+    uint kx = (tap) % KW;                                                                                       \
+    uint k0 = (tap) * CKP + chunk * KC;                                                                         \
+    [[unroll]] for (uint c16 = 0u; c16 < KC; c16 += 16u) {                                                     \
+      coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a[TM];                                       \
+      [[unroll]] for (uint t = 0u; t < TM; ++t) {                                                              \
+        uint hp = (sg * TM + t + ky * DH) * HWID + kx * DW;                                                     \
+        coopMatLoad(a[t], tile_a, buf * ABUF + hp * AS + c16 / 8u, AS, gl_CooperativeMatrixLayoutRowMajor);    \
+      }                                                                                                         \
+      [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {                                                          \
+        uint j = j0 + jl;                                                                                       \
+        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;                                         \
+        KIRARI_LOAD_B(b, weights.w, b_at(k0 + c16, j), B_STRIDE)                                               \
+        [[unroll]] for (uint t = 0u; t < TM; ++t) acc[t * NTW + jl] = coopMatMulAdd(a[t], b, acc[t * NTW + jl]); \
+      }                                                                                                         \
+    }                                                                                                           \
+  }
+      if (AHEAD) {
+        [[unroll]] for (uint tap = 0u; tap < TAPS; ++tap) KIRARI_HALO_TAP(tap)
+        [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
+          const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
+          // L'autre tampon, clos par la barrière du paquet précédent, n'est plus lu après le dernier paquet.
+          tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = halo_value(next_h[q], next_at[q], i, chunk + 1u);
+        }
+      } else {
+        for (uint tap = 0u; tap < TAPS; ++tap) KIRARI_HALO_TAP(tap)
+      }
+#undef KIRARI_HALO_TAP
       barrier();
     }
   }

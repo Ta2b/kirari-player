@@ -1,9 +1,9 @@
 // Création d'un appareil propre : instance, choix de l'appareil (par UUID ou le premier), file
 // compute, et fonctions utiles activées quand l'appareil les a.
 #include <algorithm>
-#include <array>
 #include <cstdlib>
 #include <cstring>
+#include <expected>
 #include <format>
 #include <span>
 #include <string_view>
@@ -89,6 +89,38 @@ std::expected<std::uint32_t, Refusal> compute_family(const InstanceFunctions& fn
   }
   if (any) return *any;
   return refuse(RefusalCode::DeviceUnavailable, "aucune file compute sur l'appareil");
+}
+
+// Les files à créer : la principale, au rang 0 de la famille de calcul, et celles des voies (gpu/lanes.h),
+// jusqu'à trois files ; une file imposée (bancs) n'a pas de voies, et sa famille est créée jusqu'à son rang.
+struct QueuePlan {
+  std::uint32_t family = 0;
+  std::uint32_t index = 0;
+  std::uint32_t count = 1;
+  std::vector<std::uint32_t> lanes;
+};
+
+std::expected<QueuePlan, Refusal> queue_plan(const InstanceFunctions& fn, VkPhysicalDevice device,
+                                             const CreateOptions& options) {
+  std::uint32_t count = 0;
+  fn.vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
+  std::vector<VkQueueFamilyProperties> families(count);
+  fn.vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
+  if (options.queue) {
+    const auto [family, index] = *options.queue;
+    if (family >= count || (families[family].queueFlags & VK_QUEUE_COMPUTE_BIT) == 0 ||
+        index >= families[family].queueCount) {
+      return refuse(RefusalCode::DeviceUnavailable,
+                    std::format("file imposée {}.{} : pas de file de calcul à ce rang", family, index));
+    }
+    return QueuePlan{.family = family, .index = index, .count = index + 1, .lanes = {}};
+  }
+  auto family = compute_family(fn, device);
+  if (!family) return std::unexpected(family.error());
+  QueuePlan plan{.family = *family, .index = 0, .count = std::clamp(families[*family].queueCount, 1U, 3U)};
+  for (std::uint32_t index = 1; index < plan.count; ++index) plan.lanes.push_back(index);
+  if (options.alias_lanes) plan.lanes.resize(2, 0);
+  return plan;
 }
 
 VkBool32 flag(bool on) {
@@ -244,10 +276,11 @@ bool mixed_dot_offered(const Features& available, std::span<const VkExtensionPro
 }  // namespace
 
 Done VkContext::create_device(const CreateOptions& options) {
-  auto family = compute_family(instance_fn_, physical_device_);
-  if (!family) return std::unexpected(family.error());
-  queue_family_ = *family;
-  queue_index_ = 0;
+  auto plan = queue_plan(instance_fn_, physical_device_, options);
+  if (!plan) return std::unexpected(plan.error());
+  queue_family_ = plan->family;
+  queue_index_ = plan->index;
+  lane_indices_ = plan->lanes;
 
   const Features available = available_features(instance_fn_, physical_device_, caps_.api_version);
   if (!available.timeline_semaphore) {
@@ -323,20 +356,11 @@ Done VkContext::create_device(const CreateOptions& options) {
   VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &v11};
   features.features.shaderInt16 = flag(available.shader_int16);
 
-  // Jusqu'à trois files de la famille : la principale et celles des voies (gpu/lanes.h).
-  std::uint32_t family_count = 0;
-  instance_fn_.vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &family_count, nullptr);
-  std::vector<VkQueueFamilyProperties> families(family_count);
-  instance_fn_.vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &family_count, families.data());
-  const std::uint32_t queues =
-      queue_family_ < families.size() ? std::clamp(families[queue_family_].queueCount, 1U, 3U) : 1U;
-  for (std::uint32_t index = 1; index < queues; ++index) lane_indices_.push_back(index);
-  if (options.alias_lanes) lane_indices_.resize(2, 0);
   settle_floor_ = options.settle_floor;
-  const std::array<float, 3> priorities{1.0F, 1.0F, 1.0F};
+  const std::vector<float> priorities(plan->count, 1.0F);
   const VkDeviceQueueCreateInfo queue{.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
                                       .queueFamilyIndex = queue_family_,
-                                      .queueCount = queues,
+                                      .queueCount = plan->count,
                                       .pQueuePriorities = priorities.data()};
   const VkDeviceCreateInfo info{.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
                                 .pNext = &features,

@@ -129,9 +129,13 @@ void unlock_placebo_queue(void* context, std::uint32_t family, std::uint32_t ind
 // attendrait derrière les passes des moteurs, et derrière chaque réseau d'un runtime (une attente
 // de la timeline que l'hôte signale à la fin du calcul, que les pilotes Mesa retiennent même sur
 // l'hôte). libplacebo crée toutes les files de ses familles et n'emploie que la première de
-// chacune (queue_count = 1, son défaut) : le backend prend la deuxième de sa famille de calcul,
-// sinon de sa famille graphique, que le GPU ordonnance à côté de l'affichage (préemption, tranches
-// de temps). Sous MoltenVK, une file par famille, chacune file de commandes Metal, toutes
+// chacune (queue_count = 1, son défaut) : le backend prend la deuxième de sa famille graphique,
+// sinon de sa famille de calcul, que le GPU ordonnance à côté de l'affichage (préemption, tranches
+// de temps). La graphique d'abord : sur NVIDIA (RTX 4070 Ti, pilote 620.85.02, [.files_banc]), le
+// même réseau sur la deuxième file de la famille de calcul coûte 29 % (DistilDRBA, 0,957 → 1,233 ms) à
+// 49 % (RIFE 4.25, 3,252 → 4,846 ms) de plus que sur la première ou sur la deuxième de la graphique.
+// Ailleurs (RADV, ANV, pilotes AMD et Intel) la famille graphique n'a qu'une file : rien ne change. Sous
+// MoltenVK, une file par famille, chacune file de commandes Metal, toutes
 // générales : libplacebo les crée toutes (extra_queues) et le backend prend une autre famille ;
 // un slot du ring passe de l'une à l'autre sans transfert de propriété, sans effet sous MoltenVK.
 // Ailleurs, une autre famille demanderait ce transfert à chaque slot : le backend reste dans
@@ -184,7 +188,7 @@ EngineQueue engine_queue(pl_vulkan vk) {
   const auto computes = [&](std::uint32_t family) {
     return family < count && (families[family].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
   };
-  for (const std::uint32_t family : {compute, graphics}) {
+  for (const std::uint32_t family : {graphics, compute}) {
     if (computes(family) && families[family].queueCount > kPlaceboQueues)
       return EngineQueue{.queue = {.family = family, .index = kPlaceboQueues},
                          .shared = false,

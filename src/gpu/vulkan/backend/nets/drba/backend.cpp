@@ -76,7 +76,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     // vérification cochée : 1,92 ms en porte stricte, 1,92 toutes permises, 1,90 en queue
     // seule ; 3,26 / 3,30 / 3,24 ms sans matrices) et coûtent 87,0 → 80,8 dB au bloc 2 contre le calcul en
     // float (encodeur sans matrices : 84,2 → 78,5 dB).
-    request->strict = true;
+    request->strict = !(options_.drba_tail_sums16 && i == kernels::kDrbaFusedBlocks && !fixed);
     // Les têtes des blocs 1 et 2 lisent X_k en Nhwc16, écrit ainsi par leur colle (drba_fused_glue.comp,
     // XHWC) : sans la copie de 109 canaux que l'abaissement ajoutait (net/build.cpp).
     request->nhwc_input = i >= 2;

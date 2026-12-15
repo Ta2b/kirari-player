@@ -66,6 +66,13 @@ struct CreateOptions {
   // Tests : sur un appareil à une file, les voies en plus reprennent la file principale (même
   // ordre d'exécution, mais toute la logique des voies est exercée).
   bool alias_lanes = false;
+  // Bancs : la file principale imposée (famille, rang), sans voies en plus, pour comparer les files d'un même
+  // appareil ; refus si la famille ne calcule pas ou n'a pas ce rang.
+  struct Queue {
+    std::uint32_t family = 0;
+    std::uint32_t index = 0;
+  };
+  std::optional<Queue> queue;
   // Délai minimum d'une fin de vie (settle) ; il grandit avec la plus longue attente réussie (P2.16).
   std::chrono::milliseconds settle_floor = kSettleFloor;
 };
