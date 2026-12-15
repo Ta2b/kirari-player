@@ -53,5 +53,6 @@ construit, charge et fait tourner la fenêtre.
 
 ## Ce qui manque
 
-- Sous Vulkan : la mesure de la version fusionnée sur une carte.
-- Son coût dans la calibration de l'Auto.
+- Sous Vulkan, la fusion. Mesuré en lecture (RTX 4070 Ti, pilote 620.85.02, 1080 × 1920, s2) : encodeur
+  0,66 ms et fenêtre 12,0 ms par image source, contre 7,3 ms au banc isolé ; le ×2 de SPAN Balanced et
+  RIFE 4.25 tient alors 48 i/s en 1080p, avec peu de marge (`interpolation.md`).

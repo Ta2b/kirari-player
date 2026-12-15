@@ -1,19 +1,29 @@
 # Les cartes graphiques classées par puissance POUR Kirari, pas par date : ce qui compte est le débit des réseaux
-# (SPAN, RIFE, GMFSS), surtout le calcul FP16 matriciel (cœurs Tensor sous TensorRT, matrices coopératives sous
+# (SPAN, RIFE, GMFSS), surtout le calcul FP16 matriciel (cœurs Tensor sous CUDA, matrices coopératives sous
 # Vulkan). Une RTX 2060 y dépasse ainsi une GTX 1080 Ti, plus rapide en jeu mais sans unités matricielles. Le
-# classement sert au préréglage Auto (docs/ARCHITECTURE.md, 4.7) : ce sont des ESTIMATIONS, que le menu laisse
-# changer (Vidéo > Général) ; docs/moteurs.md donne les chiffres et la méthode.
+# classement sert au préréglage Auto (docs/ARCHITECTURE.md, 4.7) tant que la carte n'est pas calibrée : la
+# calibration de l'assistant mesure la chaîne sur la carte et prime (machine_calibration.h). Ce sont des
+# ESTIMATIONS, que le menu laisse changer (Vidéo > Général) ; docs/moteurs.md donne les chiffres.
 #
-# Tranches, avec les noms du menu (gpu_tier.cpp, tier_label) et ce qu'Auto y règle (auto_config.cpp) :
+# Tranches, avec les noms du menu (gpu_tier.cpp, tier_label) et ce qu'Auto y règle (auto_config.cpp). L'Auto
+# interpole en mode Instantané, à la fréquence de l'écran et au débit de la carte, sans multiplicateur par
+# tranche :
 #   0 Économe : grade HDR seul, ni agrandissement ni interpolation ;
-#   1 Rapide  : agrandissement depuis 540p, interpolation jusqu'à ×2 ;
-#   2 Normal  : agrandissement depuis 720p, interpolation jusqu'à ×3 ;
-#   3 Qualité : la source jusqu'à 1080p avec les modèles fins, interpolation jusqu'à ×4 ;
+#   1 Rapide  : agrandissement depuis un palier sous la moitié de l'écran (480p sur un écran 1080p, 540p au
+#               plus), RIFE 4.22 lite ;
+#   2 Normal  : agrandissement depuis la moitié de l'écran (540p sur un écran 1080p, 720p au plus), RIFE 4.22 lite ;
+#   3 Qualité : la source jusqu'à 1080p, SPAN Balanced et RIFE 4.25 ;
 #   4 Ultra   : comme Qualité, avec de la marge.
-# Repère des seuils, en débit FP16 matriciel face à la RTX 4070 Ti (mesurée : 14,25 ms de SPAN b8f64 par image
-# 1080p sous TensorRT) : Ultra à partir de 1,2 fois, Qualité de 0,7, Normal de 0,4, Rapide de 0,2. Les cartes
-# sans unités matricielles (GTX, Radeon avant RDNA 3, Intel sans XMX) passent par Vulkan en FP32 ou FP16 simple,
-# environ quatre fois moins efficace : Économe, sauf les plus fortes, en Rapide.
+# Sans unités matricielles (GTX, Radeon avant RDNA 3, Intel sans XMX), l'Auto agrandit avec ArtCNN C4F16 au lieu
+# de SPAN, et la calibration aussi.
+#
+# Repère des seuils, en débit FP16 matriciel face à la RTX 4070 Ti : Ultra à partir de 1,2 fois, Qualité de 0,7,
+# Normal de 0,4, Rapide de 0,2. Ils datent de TensorRT (SPAN Balanced b8f64 en 1080p : 14,25 ms sur la
+# 4070 Ti).
+# Sur la même carte, SPAN b8f64 prend 8,3 ms en CUDA natif et 15,4 ms sous Vulkan en lecture (pilote 620.85.02),
+# et sa calibration tient la chaîne de Qualité en 1080p sous CUDA, en 720p sous Vulkan avec la stabilisation
+# pleine taille (docs/interpolation.md). Les seuils ne sont pas abaissés pour autant : le natif n'est mesuré que
+# sur l'Ada, et la calibration de chaque machine relève ce qu'elle tient.
 #
 # La première règle dont le fabricant correspond et dont TOUTES les chaînes de `contains` se trouvent dans le
 # nom (minuscules, sans « (tm) » ni « (r) ») gagne. D'où l'ordre : les portables d'abord (leur nom contient celui
@@ -28,13 +38,13 @@ rules = [
   # « … Laptop GPU » depuis les RTX 30 ; les RTX 20 portables disent « with Max-Q Design » (A37-04) ou rien.
   # La RTX PRO 6000 « Max-Q Workstation Edition » est une carte de bureau (A37-12) : avant les règles Max-Q.
   { vendor = "nvidia", contains = ["rtx pro 6000"], tier = 4 },
-  # Qualité (TensorRT recommandé)
+  # Qualité
   { vendor = "nvidia", contains = ["rtx 5090", "laptop"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 4090", "laptop"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 5080", "laptop"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 4080", "laptop"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx pro 5000", "laptop"], tier = 3 },
-  # Normal (TensorRT recommandé)
+  # Normal
   { vendor = "nvidia", contains = ["rtx 5070 ti", "laptop"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 3080 ti", "laptop"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 5070", "laptop"], tier = 2 },
@@ -42,7 +52,7 @@ rules = [
   { vendor = "nvidia", contains = ["rtx 3080", "laptop"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx pro 4000", "laptop"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 2080", "max-q"], tier = 2 },
-  # Rapide (TensorRT recommandé) : 3070 Ti, 3070, 5060, 4060, 3060, 4050, 2070, 2060, 3050, RTX A… et PRO…
+  # Rapide : 3070 Ti, 3070, 5060, 4060, 3060, 4050, 2070, 2060, 3050, RTX A… et PRO…
   # Laptop. L'A500 et l'A1000 portables restent ici : le Rapide tient sur 4 Go.
   { vendor = "nvidia", contains = ["rtx 2050"], tier = 0 },
   { vendor = "nvidia", contains = ["rtx", "laptop"], tier = 1 },
@@ -53,7 +63,7 @@ rules = [
   { vendor = "nvidia", contains = ["mx"], tier = 0 },
 
   # ---- NVIDIA, bureau, de la plus puissante à la moins puissante ---------------------------------------------
-  # Ultra (TensorRT recommandé)
+  # Ultra
   { vendor = "nvidia", contains = ["rtx 5090"], tier = 4 },
   { vendor = "nvidia", contains = ["rtx 4090"], tier = 4 },
   { vendor = "nvidia", contains = ["rtx 6000 ada"], tier = 4 },
@@ -62,7 +72,7 @@ rules = [
   { vendor = "nvidia", contains = ["rtx 4080"], tier = 4 },
   { vendor = "nvidia", contains = ["rtx 4070 ti super"], tier = 4 },
   { vendor = "nvidia", contains = ["rtx 5070 ti"], tier = 4 },
-  # Qualité (TensorRT recommandé) : la place de la 4070 Ti est mesurée, les autres suivent leur débit.
+  # Qualité : la place de la 4070 Ti est mesurée, les autres suivent leur débit.
   { vendor = "nvidia", contains = ["rtx 4070 ti"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 3090 ti"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 5000 ada"], tier = 3 },
@@ -76,7 +86,7 @@ rules = [
   { vendor = "nvidia", contains = ["rtx a5500"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx pro 4000"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 4070"], tier = 3 },
-  # Normal (TensorRT recommandé). La 2080 Ti passe devant la 3060 Ti et la 4060 Ti : plus de cœurs Tensor.
+  # Normal. La 2080 Ti passe devant la 3060 Ti et la 4060 Ti : plus de cœurs Tensor.
   { vendor = "nvidia", contains = ["rtx 3080"], tier = 2 },
   { vendor = "nvidia", contains = ["titan rtx"], tier = 2 },
   { vendor = "nvidia", contains = ["quadro rtx 8000"], tier = 2 },
@@ -96,7 +106,7 @@ rules = [
   { vendor = "nvidia", contains = ["rtx pro 2000"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 2070 super"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 3060 ti"], tier = 2 },
-  # Rapide (TensorRT recommandé)
+  # Rapide
   { vendor = "nvidia", contains = ["rtx 4060"], tier = 1 },
   { vendor = "nvidia", contains = ["rtx 2070"], tier = 1 },
   { vendor = "nvidia", contains = ["rtx 2000 ada"], tier = 1 },

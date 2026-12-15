@@ -32,6 +32,14 @@ Sur écran à fréquence fixe, « Frame pacing » choisit Maximale (le défaut :
 irréguliers) ou Stable (un nombre entier de rafraîchissements entre deux images) ; sans effet en VRR. Sur une
 RX 6500 et un écran 60 Hz : 50 i/s en Maximale contre 30 en Stable (mesuré).
 
+La calibration de l'assistant joue la chaîne sur la carte, avec la stabilisation choisie par l'utilisateur, et
+l'Auto suit ce qu'elle tient (`machine_calibration.h`) ; sans unités matricielles, elle mesure ArtCNN C4F16,
+que l'Auto y joue. Sur la RTX 4070 Ti (écran 4K à 165 Hz, pilote 620.85.02, `kirari calibrate`, un passage,
+15 décembre 2026), avec la stabilisation pleine taille : CUDA tient la source 1080p avec SPAN Balanced et
+RIFE 4.25 (149 i/s) ; Vulkan tient la 720p (148 i/s), pas la 1080p (6 à 15 i/s). En lecture sous Vulkan, la
+1080p prend par image source SPAN 15,4 ms et la stabilisation 12,6 ms, plus 4,2 ms de RIFE par instant : sans
+stabilisation, 106 i/s sans perte ; avec, le ×2 fixe tient 48 i/s et Rapide oscille de 29 à 115 i/s.
+
 ## Mesures de référence
 
 Contre mpv-AnimeJaNai (RTX 4070 Ti, décembre 2026) : PSNR des images interpolées 22,48 dB contre 22,37 sur
