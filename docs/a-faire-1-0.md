@@ -15,7 +15,8 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      génération NVIDIA, mesuré sur l'Ada et déduit ailleurs (#1199). Reste en fin de plan : la recalibration
      de l'Auto carte par carte. Faite sur la RTX 4070 Ti (15 décembre, `interpolation.md`) : la calibration
      mesure ce que l'Auto joue, ArtCNN compris sans matrices (#1491), CUDA tient la chaîne de Qualité en
-     1080p, Vulkan en 720p avec la stabilisation pleine taille ; restent la RX 6500 et la Radeon 860M ;
+     1080p avec la stabilisation pleine taille ; Vulkan en 720p, « Check the kernels » décochée (SPAN en
+     sommes float, 26,6 ms au lieu de 15,4) ; restent la RX 6500 et la Radeon 860M ;
   3. Vulkan au niveau du natif, en GLSL (rapport « Méthode Vulkan et Slang » du 3 décembre) : les recettes
      du natif portées (Winograd vertical, poids par tuile, colle fondue, barrières différées), coopmat2 sur
      NVIDIA, autotuner et liste blanche par pilote ailleurs ; un socle sans matrices coopératives (GTX 10/16,
@@ -129,6 +130,9 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
        et du flash ; les commentaires du backend CUDA qui nomment encore TensorRT vont au point 7 ;
   7. tout à la fin, après la relecture, les audits et la recalibration de l'Auto : les vérifications restantes
      de la sortie de TensorRT (point 3 bis).
+- **Rapide presque plein** (à mesurer) : montrer la source plutôt qu'un instant voisin quand le GPU sature ;
+  sous Vulkan, stabilisation pleine taille et 1080p, Rapide tombe à 30 i/s en combat là où le ×2 fixe tient 48
+  (`interpolation.md`).
 - **Après tout le plan** (essais, à mesurer chacun, étude `analyses/astuces-temps-reel-vr-et-ailleurs.md` des
   fichiers du projet) : TemporalFix léger par écrêtage de variance, à la manière de l'anticrénelage des jeux ;
   SPAN qui ne refait que les tuiles changées d'un panoramique ; voie bon marché pour les aplats sans trait.
