@@ -3,14 +3,17 @@
 # L'interop de mémoire exportée (2) est retirée (C14, A45-10). Novembre 2026 : GMFSS et GMFlow natifs, sans les
 # graphes exportés de GMFSS union (3 : la fusion, #902 ; la paire, #923 ; le squelette de GMFlow, #930, qui lit
 # aussi l'attention et le MLP de GMFlow natif dans la paire), d'où 13. Décembre 2026 : GMFSS sous Vulkan, la paire et
-la fusion abaissées sans refus (2, net_gmfss_test.cpp, sans les mêmes graphes) ; les runtimes du fabricant ne
-sautent plus (1) : 14. Puis les trois variantes à matrices coopératives (c64_wino, coopmat par tuiles,
-coopmat_m8), que lavapipe n'a pas : elles passaient en WARN puis return, sans rien exécuter ; elles se disent
-sautées : 17. Puis les tuiles en produits float16 par paires (net_conv_tiled_test.cpp, b962a08), qui demandent
-VK_VALVE_shader_mixed_float_dot_product, que lavapipe n'a pas : 18. Le relever demande une raison.
-lavapipe 18
-asan-ubsan 18
-tsan 18
+# la fusion abaissées sans refus (2, net_gmfss_test.cpp, sans les mêmes graphes) ; les runtimes du fabricant ne
+# sautent plus (1) : 14. Puis les trois variantes à matrices coopératives (c64_wino, coopmat par tuiles,
+# coopmat_m8), que lavapipe n'a pas : elles passaient en WARN puis return, sans rien exécuter ; elles se disent
+# sautées : 17. Puis les tuiles en produits float16 par paires (net_conv_tiled_test.cpp, b962a08), qui demandent
+# VK_VALVE_shader_mixed_float_dot_product, que lavapipe n'a pas : 18. Puis quatre cas à matrices coopératives
+# du travail Vulkan sur NVIDIA (tuiles à halo de pas 2, queue par phases de RIFE, tête et queue du bloc 2 de
+# DistilDRBA par matrices), que lavapipe n'a pas, et la découpe de l'encodeur de TemporalFix sur le vrai modèle
+# s2, absent sans modèles (onnx_cache_test.cpp) : 23 (lancement 49485950608). Le relever demande une raison.
+lavapipe 23
+asan-ubsan 23
+tsan 23
 tsan-pr 0
 # Le rejeu du corpus de fuzz sous ASan, sur chaque pull request : aucun saut.
 asan-fuzz 0
@@ -37,8 +40,8 @@ core-asan-ubsan 0
 core-tsan 0
 arch 0
 # Le lecteur entier sous le GCC d'Arch, lavapipe : comme la tâche lavapipe.
-arch-player 18
+arch-player 23
 # La version livrée (Release, LTO) sous lavapipe, dans release-linux.yml : comme la tâche lavapipe (les 14 de
 # décembre, oubliés ici jusqu'au paquet de contrôle sans étiquette, les trois matrices coopératives et les produits
-# float16 par paires). asan-ubsan, tsan et arch-player aussi : ils lancent le même lecteur entier sous lavapipe.
-linux-release 18
+# float16 par paires, puis les cinq de décembre ci-dessus). asan-ubsan, tsan et arch-player aussi : ils lancent le même lecteur entier sous lavapipe.
+linux-release 23
