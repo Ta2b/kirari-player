@@ -24,6 +24,7 @@
 #include <cuda_runtime_api.h>
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
+#include "gpu/nvidia/kernels/ptx.cuh"
 
 namespace kirari::gpu::cuda::gmflow_attention {
 
@@ -83,23 +84,9 @@ struct AttnParams {
   bool skip_padding = false;
 };
 
-__device__ __forceinline__ void cp_async_commit() {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
-  asm volatile("cp.async.commit_group;\n" ::: "memory");
-#endif
-}
-template <int N>
-__device__ __forceinline__ void cp_async_wait() {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
-  asm volatile("cp.async.wait_group %0;\n" ::"n"(N) : "memory");
-#endif
-}
-
-__device__ __forceinline__ void ldmatrix4_trans(std::uint32_t (&a)[4], std::uint32_t addr) {
-  asm volatile("ldmatrix.sync.aligned.m8n8.x4.trans.shared.b16 {%0,%1,%2,%3}, [%4];\n"
-               : "=r"(a[0]), "=r"(a[1]), "=r"(a[2]), "=r"(a[3])
-               : "r"(addr));
-}
+using ptx::cp_async_commit;
+using ptx::cp_async_wait;
+using ptx::ldmatrix4_trans;
 
 __device__ __forceinline__ std::uint32_t half2_bits(float lo, float hi) {
   const __half2 h = cn::to_half2(lo, hi);

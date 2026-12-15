@@ -18,6 +18,7 @@
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/conv/stream.h"
+#include "gpu/nvidia/kernels/ptx.cuh"
 
 namespace kirari::gpu::cuda::conv_stream {
 
@@ -26,16 +27,8 @@ namespace cn = conv_native;
 static_assert(kWarps == cn::kWarps && kTW == cn::kTW && kCols == cn::Geometry<3, 1, 1>::kIC,
               "le calendrier suit la géométrie des noyaux de conv.cuh");
 
-__device__ __forceinline__ void cp_async_commit() {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
-  asm volatile("cp.async.commit_group;\n" ::: "memory");
-#endif
-}
-__device__ __forceinline__ void cp_async_wait() {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
-  asm volatile("cp.async.wait_group 0;\n" ::: "memory");
-#endif
-}
+using ptx::cp_async_commit;
+using ptx::cp_async_wait;
 
 // L'adresse (en éléments) du pixel col de la ligne row de la fenêtre de la bande band, au pas ld.
 template <int TH, int Ld>
@@ -197,7 +190,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2) stream_kernel(cn::Params p) {
   for (int band = 0; band < strip.count; ++band) {
     // La fenêtre de la bande est arrivée ; la sortie de la bande d'avant est partie : ses lignes reçoivent la
     // bande suivante, en vol pendant les mma.
-    cp_async_wait();
+    cp_async_wait<0>();
     __syncthreads();
     if (band + 1 < strip.count) load_rows<Kc, kTH>(ring, p, band + 1, 2, kTH, y_top, tx0 - 1);
     cp_async_commit();

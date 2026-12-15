@@ -34,6 +34,7 @@
 #include <cuda_runtime_api.h>
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"
+#include "gpu/nvidia/kernels/ptx.cuh"
 
 // --- Noyaux du MLP ---
 
@@ -83,18 +84,8 @@ struct Params {
   float eps = 1e-5F;
 };
 
-__device__ __forceinline__ void cp_async_commit() {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
-  asm volatile("cp.async.commit_group;\n" ::: "memory");
-#endif
-}
-// Attendre que N groupes au plus restent en vol (sm_75 : les copies sont déjà faites).
-template <int N>
-__device__ __forceinline__ void cp_async_wait() {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
-  asm volatile("cp.async.wait_group %0;\n" ::"n"(N) : "memory");
-#endif
-}
+using ptx::cp_async_commit;
+using ptx::cp_async_wait;
 
 // La tuile [x, message] des jetons [t0, t0 + Tokens) : ligne r, canaux 0-127 = x, 128-255 = message ; zéros
 // au-delà de tokens.
