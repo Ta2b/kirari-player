@@ -69,22 +69,6 @@ bool same_geometry(const Layer& a, const Layer& b) {
          (a.in_slope != 1.F) == (b.in_slope != 1.F);
 }
 
-int find_planar_head(const onnx::GmfssGrid& grid, std::span<const Layer> layers, int height, int width,
-                     bool eligible) {
-  if (!eligible || std::ranges::count_if(grid.steps, [](const auto& step) {
-                     return step.from == 0 || step.skip == 0 || step.to == 0;
-                   }) != 1)
-    return -1;
-  for (std::size_t i = 0; i < layers.size(); ++i) {
-    const Layer& l = layers[i];
-    if (l.from == 0 && l.skip < 0 && l.kind == Kind::kSame && !l.blocked8 && grid.steps[i].conv.cin == 9 &&
-        l.cin == 16 && l.cout == 64 && l.in_ld == 16 && l.out_ld == 64 && l.iw == width && l.ow == width &&
-        l.ih == height && l.oh == height)
-      return static_cast<int>(i);
-  }
-  return -1;
-}
-
 bool shuffle_ring_source(const Layer& layer) {
   const auto& c = layer.shape().cfg;
   return layer.kind == Kind::kShuffle && layer.cin == 64 && layer.in_ld == 64 && layer.cout == 64 &&
@@ -93,51 +77,12 @@ bool shuffle_ring_source(const Layer& layer) {
          layer.packs[pack_index(64)].as<const void>() != nullptr;
 }
 
-bool planar_ring_fits_cache() {
-  constexpr int kMinL2Bytes = 40 * 1024 * 1024;
-  int device = 0, l2 = 0;
-  return cudaGetDevice(&device) == cudaSuccess &&
-         cudaDeviceGetAttribute(&l2, cudaDevAttrL2CacheSize, device) == cudaSuccess && l2 >= kMinL2Bytes;
-}
-
-bool planar_ring_consumer(const Layer& layer, int height, int width) {
-  constexpr int channels = gmfss_grid_ring::kChannels;
-  return layer.kind == Kind::kSame && layer.phases == 1 && !layer.blocked8 && layer.skip_ld == channels &&
-         layer.in_ld == channels && layer.out_ld == channels && layer.cin == channels &&
-         layer.cout == channels && layer.in_slope == 1.F && layer.ih == height && layer.oh == height &&
-         layer.iw == width && layer.ow == width;
-}
-
-const char* planar_ring_launch_blocker(const Layer& layer) {
-  const Shape& shape = layer.shape();
-  const auto& c = shape.cfg;
-  if (c.ksplit != 1) return "K découpé dans la forme du consommateur";
-  if (c.bands != 0) return "forme en flux du consommateur";
-  if (!shape.launch || shape.launch != cn::pick_for(layer.sums, layer.kind, c.kc, c.ct, c.rows, c.ahead))
-    return "lanceur du consommateur distinct du noyau natif direct";
-  if (!gmfss_grid_ring::pick_exact(c.kc, c.ct, c.rows, c.ahead))
-    return "tuiles du consommateur sans équivalent dans l'anneau";
-  return nullptr;
-}
-
 bool on_ada() {
   int device = 0, major = 0, minor = 0;
   return cudaGetDevice(&device) == cudaSuccess &&
          cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) == cudaSuccess &&
          cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device) == cudaSuccess &&
          major == 8 && minor == 9;
-}
-
-std::string ring_shape_name(const Shape& shape) {
-  const cn::Config& c = shape.cfg;
-  return "Kc" + std::to_string(c.kc) + "/CT" + std::to_string(c.ct) + "/R" + std::to_string(c.rows) +
-         (c.ahead ? "/avance" : "") + (c.ksplit > 1 ? "/K découpé" : "") + (c.bands > 0 ? "/flux" : "");
-}
-
-std::string planar_ring_shape(const Layer& layer) {
-  const auto& c = layer.shape().cfg;
-  return std::string(cn::sums_name(layer.sums)) + "/" + ring_shape_name(layer.shape()) +
-         "/split=" + std::to_string(c.ksplit) + "/bandes=" + std::to_string(c.bands);
 }
 
 template <cn::Acc A>
@@ -252,11 +197,6 @@ bool ConvNet::plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const in
     error = "réseau vide, ou morceaux pour une autre liste de convolutions";
     return false;
   }
-  join_tensors_.clear();
-  join_on_ = false;
-  planar_head_ = -1;
-  planar_ring_device_ = false;
-  planar_ring_on_ = false;
   tail_on_ = false;
   const Tuner plan = select_plan(grid, io, tuner);
   place(grid, io);
@@ -272,76 +212,7 @@ bool ConvNet::plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const in
     // Les autres couches lisent encore leur sortie au format NHWC.
     layer.rgb = layer.rgb && i + 1 == grid.steps.size();
   }
-  // La tête planaire et les jonctions ne servent qu'à la demande (use_planar_head, use_join). Les jonctions
-  // veulent des formes f16 en tuile de 64, que le plan fixe ne pose pas : aucune n'est retenue.
-  const bool try_join = io.rgb >= 0 && grid.steps.size() == 45 && width_ == 960 && height_ == 576 && on_ada();
-  planar_head_ = find_planar_head(grid, layers_, height_, width_, try_join);
-  planar_ring_device_ = planar_head_ >= 0 && planar_ring_fits_cache();
-  if (try_join) {
-    const auto bytes = std::int64_t{gmfss_grid_join::kWorkspaceRows} * width_ * 64 * 2;
-    plan_join_rings(bytes);
-  }
   return true;
-}
-
-bool ConvNet::has_head(int piece) const {
-  return std::ranges::any_of(layers_, [&](const Layer& l) { return l.piece == piece && l.head; });
-}
-
-bool ConvNet::planar_head_ready() const {
-  if (planar_head_ < 0) return false;
-  const Layer& l = layers_[static_cast<std::size_t>(planar_head_)];
-  const Shape& shape = l.shape();
-  const auto& c = shape.cfg;
-  return shape.launch != nullptr &&
-         shape.launch == cn::pick_for(l.sums, l.kind, c.kc, c.ct, c.rows, c.ahead) &&
-         gmfss_grid_head::pick(c, l.sums) != nullptr;
-}
-
-const char* ConvNet::planar_ring_blocker() const {
-  constexpr int channels = gmfss_grid_ring::kChannels;
-  constexpr auto f16 = ConvSums::kF16;
-  if (planar_head_ < 0) return "tête planaire indisponible pour cette taille ou architecture";
-  if (!planar_ring_device_) return "L2 inférieur à 40 Mio ou non renseigné";
-  if (!planar_head_ready()) return "forme de la tête planaire sans lanceur compatible";
-  const auto i = static_cast<std::size_t>(planar_head_);
-  if (i + 1 >= layers_.size()) return "consommateur absent";
-  const Layer& first = layers_[i];
-  const Layer& second = layers_[i + 1];
-  if (first.sums != f16 || second.sums != f16) return "sommes différentes de f16";
-  if (first.shape().cfg.ct != channels) return "tuile du producteur différente de CT64";
-  if (!planar_ring_consumer(second, height_, width_)) return "géométrie du consommateur incompatible";
-  if (const char* blocker = planar_ring_launch_blocker(second)) return blocker;
-  if (first.piece != second.piece) return "producteur et consommateur dans des morceaux différents";
-  if (second.from != first.to) return "entrée du consommateur différente du temporaire";
-  if (second.skip < 0 || second.skip == first.to || second.skip == second.to)
-    return "identité du résiduel externe incompatible";
-  const Placed& temp = tensor(first.to);
-  const auto bytes = std::int64_t{gmfss_grid_ring::kRingRows} * width_ * channels * 2;
-  if (temp.external >= 0 || temp.first != planar_head_ || temp.last != planar_head_ + 1)
-    return "durée de vie du temporaire différente de la paire";
-  if (temp.bytes < bytes) return "temporaire trop petit pour l'anneau";
-  const auto aliases = [&](const Placed& t) {
-    return t.external >= 0 || (t.offset < temp.offset + bytes && temp.offset < t.offset + t.bytes);
-  };
-  if (aliases(tensor(second.skip))) return "résiduel hors arène ou superposé à l'anneau";
-  if (aliases(tensor(second.to))) return "sortie hors arène ou superposée à l'anneau";
-  return nullptr;
-}
-
-std::string ConvNet::planar_ring_report() const {
-  std::string result = "GMFSS natif, anneau de la tête planaire, garde";
-  if (planar_head_ >= 0) {
-    const auto i = static_cast<std::size_t>(planar_head_);
-    result += " (producteur " + std::to_string(i) + "=" + planar_ring_shape(layers_[i]);
-    if (i + 1 < layers_.size())
-      result += ", consommateur " + std::to_string(i + 1) + "=" + planar_ring_shape(layers_[i + 1]);
-    result += ")";
-  }
-  const char* blocker = planar_ring_blocker();
-  result += " : ";
-  result += blocker == nullptr ? "prêt pour le contrôle de parité" : blocker;
-  return result;
 }
 
 bool ConvNet::fp32_tail_shape(const Layer& first, const Layer& last) const {
@@ -372,25 +243,6 @@ bool ConvNet::tail_ready() const {
          scratch.last == static_cast<int>(i + 1) && scratch.bytes >= bytes;
 }
 
-bool ConvNet::joins_at(std::size_t i) const {
-  constexpr auto f16 = ConvSums::kF16;
-  return layers_[i].join_next && layers_[i].sums == f16 && layers_[i + 1].sums == f16 &&
-         layers_[i + 2].sums == f16 && layers_[i + 3].sums == f16;
-}
-
-bool ConvNet::join_ready() const {
-  if (join_tensors_.empty()) return false;
-  for (std::size_t i = 0; i + 3 < layers_.size(); ++i)
-    if (joins_at(i)) return true;
-  return false;
-}
-
-void ConvNet::use_join(bool enabled) {
-  if (join_on_ == enabled || join_tensors_.empty()) return;
-  tensors_.swap(join_tensors_);
-  join_on_ = enabled;
-}
-
 void ConvNet::use(std::span<const RifeNativePrecision> precisions) {
   for (Layer& layer : layers_) {
     if (layer.piece < 0 || static_cast<std::size_t>(layer.piece) >= precisions.size()) continue;
@@ -409,7 +261,7 @@ void ConvNet::trim() {
 }
 
 bool ConvNet::run(cudaStream_t stream, void* zone, float* partial, std::span<const void* const> bound,
-                  int piece, __half* rgb, const std::array<const __half*, 3>* planar_head) const {
+                  __half* rgb) const {
   const auto parameters = [&](const Layer& layer, __half* out) {
     const Shape& shape = layer.shape();
     const __half* skip = layer.skip >= 0 ? address(layer.skip, zone, bound) : nullptr;
@@ -419,23 +271,10 @@ bool ConvNet::run(cudaStream_t stream, void* zone, float* partial, std::span<con
   bool written = false;
   for (std::size_t i = 0; i < layers_.size(); ++i) {
     const Layer& layer = layers_[i];
-    if (piece >= 0 && layer.piece != piece) continue;
     const Shape& shape = layer.shape();
     const bool direct = rgb != nullptr && supports_rgb(layer, shape);
     const cn::Params p = parameters(layer, direct ? rgb : address(layer.to, zone, bound));
-    if (planar_head && static_cast<int>(i) == planar_head_) {
-      const gmfss_grid_head::Images images{(*planar_head)[0], (*planar_head)[1], (*planar_head)[2]};
-      if (planar_ring_on_) {
-        const Layer& second = layers_[++i];
-        const auto q = parameters(second, address(second.to, zone, bound));
-        const auto& c = second.shape().cfg;
-        const auto consume = gmfss_grid_ring::pick_exact(c.kc, c.ct, c.rows, c.ahead);
-        gmfss_grid_head::enqueue_ring(p, q, images, shape.cfg, consume, stream);
-      } else {
-        const auto launch = gmfss_grid_head::pick(shape.cfg, layer.sums);
-        launch(shape.grid, shape.smem, stream, p, images);
-      }
-    } else if (tail_on_ && separate_tail_output(i, piece, rgb, zone, bound)) {
+    if (tail_on_ && separate_tail_output(i, rgb)) {
       const Layer& head = layers_[++i];
       const cn::Params q = parameters(head, rgb);
       cn::Params shuffle = p;
@@ -459,27 +298,6 @@ bool ConvNet::run(cudaStream_t stream, void* zone, float* partial, std::span<con
         }
       }
       written = true;
-    } else if (piece == -1 && join_on_ && joins_at(i)) {
-      const Layer& b = layers_[i + 1];
-      const Layer& up = layers_[i + 2];
-      const Layer& add = layers_[i + 3];
-      const auto ring = std::int64_t{gmfss_grid_join::kRingRows} * width_ * 64;
-      auto* const storage = address(b.to, zone, bound);
-      gmfss_grid_join::Join args{p, parameters(b, storage + ring), parameters(up, storage + 2 * ring),
-                                 parameters(add, address(add.to, zone, bound))};
-      args.residual_first.out = storage;
-      args.residual_second.in = storage;
-      args.up_second.in = storage + 2 * ring;
-      args.up_second.skip = storage + ring;
-      const auto& uc = up.shape().cfg;
-      const gmfss_grid_join::Config cfg{.residual_ahead = shape.cfg.ahead,
-                                        .residual_k = b.shape().cfg.kc,
-                                        .up_k = uc.kc,
-                                        .up_rows = uc.rows,
-                                        .add_ahead = add.shape().cfg.ahead,
-                                        .share_phases = join_phases_};
-      gmfss_grid_join::join(args, cfg, stream);
-      i += 3;
     } else if (direct) {
       enqueue_rgb(stream, shape, layer.sums, p);
       written = true;
@@ -490,10 +308,8 @@ bool ConvNet::run(cudaStream_t stream, void* zone, float* partial, std::span<con
   return written;
 }
 
-bool ConvNet::separate_tail_output(std::size_t index, int piece, const __half* rgb, void* zone,
-                                   std::span<const void* const> bound) const {
-  return index + 2 == layers_.size() && rgb != nullptr &&
-         (piece < 0 || rgb != address(layers_.back().to, zone, bound));
+bool ConvNet::separate_tail_output(std::size_t index, const __half* rgb) const {
+  return index + 2 == layers_.size() && rgb != nullptr;
 }
 
 __half* ConvNet::address(int id, void* zone, std::span<const void* const> bound) const {

@@ -117,8 +117,14 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
        clé du verdict, les doublons, la double lecture des artefacts Vulkan et leur somme (xxHash64), les
        dépendances Linux reclonées, les empreintes de l'image de CI ; restent ouverts le flux de
        `check-pr-mesure.sh` et la portée des secrets Azure (décisions de Tatoub) ;
-     - puis une revue module par module, ces listes en main, pour découper, factoriser et retirer ce qui reste
-       en double ;
+     - ✓ la revue module par module (15 décembre, PR 1479 à 1490) : les utilitaires écrits plusieurs fois
+       rejoints (fichier binaire entier, découpe et entier strict, heure Unix, instant monotone, empreinte
+       SHA-256, attributs ONNX, poignées FFmpeg, manifestes et leurs chargeurs, accès aux tenseurs CUDA, clé
+       d'artefact, demi-flottants par paires), `check-utilities.sh` refuse une nouvelle copie ; la tête
+       planaire, l'anneau et les jonctions de GMFSS retirés (`decisions.md`) ; la CI complète revenue au vert
+       (tsan : les balayages de variantes relâchent leurs pipelines). Laissés, trop petits pour un en-tête
+       commun : les `grid_for` des lancements CUDA (chacun son bloc), `pair_bits` de GMFSS, le crochet du grain
+       et du flash ; les commentaires du backend CUDA qui nomment encore TensorRT vont au point 7 ;
   7. tout à la fin, après la relecture, les audits et la recalibration de l'Auto : les vérifications restantes
      de la sortie de TensorRT (point 3 bis).
 - **Après tout le plan** (essais, à mesurer chacun, étude `analyses/astuces-temps-reel-vr-et-ailleurs.md` des
@@ -134,8 +140,7 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
   et les essais du registre qui échoient le 22 et le 31 décembre (Q8 : séance ABBA groupée sur la 4070 Ti, sinon
   suppression à la date).
 - **Code mort retiré (décembre)** : la queue composée de GMFSS, son banc des convolutions et ses essais inertes
-  (`kBackendAbi` 75), puis RIFE 4.26 et 4.25 lite (un ancien `play.toml` retombe sur 4.25 et 4.22 lite). Reste
-  à juger, même nature : la tête planaire, l'anneau planaire et les jonctions de GMFSS (`JOIN_PHASES`), que plus
-  rien n'appelle depuis le plan fixe.
+  (`kBackendAbi` 75), puis RIFE 4.26 et 4.25 lite (un ancien `play.toml` retombe sur 4.25 et 4.22 lite), puis la
+  tête planaire, l'anneau planaire et les jonctions de GMFSS (`JOIN_PHASES`), que rien n'activait plus.
 - **Recette** : les scénarios qui demandent un vrai GPU, un écran HDR ou VRR se jouent sur les machines de Tatoub
   à la fin ; la CI joue les cas `[e2e]` sous lavapipe.

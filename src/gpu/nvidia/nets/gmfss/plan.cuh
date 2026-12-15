@@ -57,10 +57,9 @@ struct Layer {
   int from = 0, to = 0, skip = -1;
   float in_slope = 1.F;
   bool activation = false;
-  bool blocked8 = false;   // entrée [groupes C8][pixels][8]
-  bool join_next = false;  // les quatre convolutions des deux branches se terminent par leur addition
-  bool rgb = false;        // dernière convolution 64 → 3 du GridNet, sans résiduel
-  bool head = false;       // écrit une sortie du réseau (Io::kept)
+  bool blocked8 = false;  // entrée [groupes C8][pixels][8]
+  bool rgb = false;       // dernière convolution 64 → 3 du GridNet, sans résiduel
+  bool head = false;      // écrit une sortie du réseau (Io::kept)
   int piece = 0;
   ConvSums sums = ConvSums::kF32;  // les sommes lancées
   std::array<Shape, kSums.size()> shapes;
@@ -138,28 +137,17 @@ class ConvNet {
     return reinterpret_cast<__half*>(static_cast<std::uint8_t*>(zone) + t.offset);
   }
 
-  bool has_head(int piece) const;
-  bool planar_head_ready() const;
-  bool planar_ring_ready() const { return planar_ring_blocker() == nullptr; }
-  std::string planar_ring_report() const;
-  void use_planar_ring(bool enabled) { planar_ring_on_ = enabled && planar_ring_ready(); }
-  bool join_ready() const;
   bool tail_ready() const;
   void use_tail(bool enabled) { tail_on_ = enabled && tail_ready(); }
-  // Au chargement seulement, stream vidé entre les deux placements.
-  void use_join(bool enabled);
   // Les sommes de chaque convolution : celles de son morceau (precisions[morceau]), la tête à part.
   void use(std::span<const RifeNativePrecision> precisions);
   // Les poids des tuiles que les sommes posées n'emploient pas : libérés.
   void trim();
 
-  // Les convolutions sur stream ; bound : la mémoire des tenseurs externes, dans l'ordre d'Io::external ;
-  // piece positif : celles de ce morceau seulement, sur ce que la zone garde (pour son temps).
+  // Les convolutions sur stream ; bound : la mémoire des tenseurs externes, dans l'ordre d'Io::external.
   // Avec rgb, essaie d'écrire directement en trois plans. Renvoie vrai si ces plans ont été écrits.
-  // planar_head désigne les trois images de l'entrée x0 quand la fusion de sa lecture est validée.
   bool run(cudaStream_t stream, void* zone, float* partial, std::span<const void* const> bound,
-           int piece = -1, __half* rgb = nullptr,
-           const std::array<const __half*, 3>* planar_head = nullptr) const;
+           __half* rgb = nullptr) const;
 
  private:
   Tuner select_plan(const onnx::GmfssGrid& grid, const Io& io, const Tuner& tuner);
@@ -167,33 +155,20 @@ class ConvNet {
   bool tune_fixed(std::uint64_t wide_mask, std::size_t s, Layer& layer, std::string& error);
   void lifetimes(const onnx::GmfssGrid& grid, const Io& io);
   void place(const onnx::GmfssGrid& grid, const Io& io);
-  const char* planar_ring_blocker() const;
   void pack();
-  bool residual_pair(std::size_t index) const;
-  bool join_candidate(std::size_t index, std::int64_t bytes) const;
-  bool join_lifetimes(std::size_t index, std::int64_t bytes) const;
-  void plan_join_rings(std::int64_t bytes);
   bool layout(const onnx::GmfssGridStep& step, const Io& io, Layer& layer, std::string& error) const;
   bool validate_layout(Layer& layer, std::string& error) const;
   bool build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& layer, std::string& error);
   const Layer* twin(const Layer& layer) const;
-  bool joins_at(std::size_t index) const;
-  bool separate_tail_output(std::size_t index, int piece, const __half* rgb, void* zone,
-                            std::span<const void* const> bound) const;
+  bool separate_tail_output(std::size_t index, const __half* rgb) const;
   __half* address(int id, void* zone, std::span<const void* const> bound) const;
 
   int height_;
   int width_;
   int sms_ = 1;
   std::vector<Placed> tensors_;
-  std::vector<Placed> join_tensors_;
-  bool join_on_ = false;
-  bool join_phases_ = true;
   bool try_tail_ = false;
   bool tail_on_ = false;
-  int planar_head_ = -1;
-  bool planar_ring_device_ = false;
-  bool planar_ring_on_ = false;
   std::vector<Layer> layers_;
   std::int64_t zone_bytes_ = 0;
   std::int64_t partial_bytes_ = 0;

@@ -5,7 +5,6 @@
 
 #include <cstdint>
 #include <span>
-#include <string>
 
 #include "gpu/nvidia/kernels/conv/sums.h"
 
@@ -14,10 +13,6 @@ namespace kirari::gpu::cuda {
 class GmfssNativeParts {
  public:
   virtual ~GmfssNativeParts() = default;
-  virtual int pieces() const = 0;
-  virtual std::string piece_name(int piece) const = 0;
-  // Le morceau a-t-il une tête : des convolutions qui écrivent une sortie du réseau ?
-  virtual bool has_head(int piece) const = 0;
   // Les sommes de chaque morceau (precisions[morceau]), la tête à part ; elles valent pour les lancements
   // suivants.
   virtual void use(std::span<const RifeNativePrecision> precisions) = 0;

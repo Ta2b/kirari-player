@@ -94,10 +94,6 @@ __global__ void unpack_image(const __half* in, long plane, __half* out) {
     out[c * plane + i] = __float2half(fminf(fmaxf(__half2float(in[i * 8 + c]), 0.F), 1.F));
 }
 
-// Les noms des morceaux, dans l'ordre de onnx::gmfss_grid_pieces.
-constexpr std::array<const char*, onnx::kGmfssGridPieces> kPieceNames{"ligne 0", "ligne 1", "ligne 2",
-                                                                      "queue"};
-
 class Net final : public GmfssNativeNet {
  public:
   Net(int height, int width, bool features_c8)
@@ -121,7 +117,7 @@ class Net final : public GmfssNativeNet {
                             .rgb = out_,
                             .features_c8 = features_c8_};
     if (!net_.plan(grid, io, pieces, tuner, error) || !check(error)) return false;
-    use(std::vector<RifeNativePrecision>(kPieceNames.size(), {ConvSums::kF32, ConvSums::kF32}));
+    use(std::vector<RifeNativePrecision>(onnx::kGmfssGridPieces, {ConvSums::kF32, ConvSums::kF32}));
     const auto sent = [&](cudaError_t result) {
       if (result == cudaSuccess) return true;
       static_cast<void>(cudaGetLastError());
@@ -133,20 +129,8 @@ class Net final : public GmfssNativeNet {
                static_cast<std::size_t>(std::max<std::int64_t>(net_.partial_bytes(), 256))));
   }
 
-  int pieces() const override { return static_cast<int>(kPieceNames.size()); }
-  std::string piece_name(int piece) const override {
-    return piece >= 0 && piece < pieces() ? kPieceNames[static_cast<std::size_t>(piece)] : "?";
-  }
-  bool has_head(int piece) const override { return net_.has_head(piece); }
-  bool join_ready() const override { return net_.join_ready(); }
-  void use_join(bool enabled) override { net_.use_join(enabled); }
   bool tail_ready() const override { return net_.tail_ready(); }
   void use_tail(bool enabled) override { net_.use_tail(enabled); }
-  bool planar_head_ready() const override { return net_.planar_head_ready(); }
-  void use_planar_head(bool enabled) override { planar_head_ = enabled; }
-  bool planar_ring_ready() const override { return planar_head_ && net_.planar_ring_ready(); }
-  std::string planar_ring_report() const override { return net_.planar_ring_report(); }
-  void use_planar_ring(bool enabled) override { net_.use_planar_ring(enabled && planar_head_); }
   void use(std::span<const RifeNativePrecision> precisions) override { net_.use(precisions); }
   void trim() override { net_.trim(); }
   std::int64_t workspace_bytes() const override { return net_.zone_bytes() + net_.partial_bytes(); }
@@ -164,8 +148,7 @@ class Net final : public GmfssNativeNet {
     const auto* w11 = static_cast<const __half*>(in.warped1[0]);
     const long p0 = plane(0);
     const std::array<const __half*, 3> images{w01, static_cast<const __half*>(in.rife), w11};
-    if (!planar_head_)
-      pack_head<<<blocks_for(p0), 256, 0, stream>>>(images[0], images[1], images[2], p0, at(0));
+    pack_head<<<blocks_for(p0), 256, 0, stream>>>(images[0], images[1], images[2], p0, at(0));
     if (!in.packed_features) {
       const int features = onnx::kGmfssFeatureChannels;
       const auto planes = [&](const void* a, const void* b, long n, int count, int tensor) {
@@ -187,19 +170,11 @@ class Net final : public GmfssNativeNet {
       }
     }
     auto* rgb = static_cast<__half*>(out);
-    if (!net_.run(stream, zone, partial_.as<float>(), {}, -1, rgb, planar_head_ ? &images : nullptr)) {
+    if (!net_.run(stream, zone, partial_.as<float>(), {}, rgb)) {
       const long full = 4 * p0;
       unpack_image<<<blocks_for(full), 256, 0, stream>>>(gmfss_plan::ConvNet::at(zone, net_.tensor(out_)),
                                                          full, rgb);
     }
-    return cudaGetLastError();
-  }
-
-  cudaError_t run_piece(cudaStream_t stream, int piece, void* out) const override {
-    if (piece < 0 || piece >= pieces()) return cudaErrorInvalidValue;
-    void* zone = zone_.as<void>();
-    auto* rgb = out == nullptr ? gmfss_plan::ConvNet::at(zone, net_.tensor(out_)) : static_cast<__half*>(out);
-    net_.run(stream, zone, partial_.as<float>(), {}, piece, rgb);
     return cudaGetLastError();
   }
 
@@ -226,7 +201,6 @@ class Net final : public GmfssNativeNet {
   int height_;
   int width_;
   bool features_c8_;
-  bool planar_head_ = false;
   gmfss_plan::ConvNet net_;
   int out_ = 0;
   DeviceBuffer zone_;
