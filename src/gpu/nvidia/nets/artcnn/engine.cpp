@@ -5,10 +5,10 @@
 #include <charconv>
 #include <cmath>
 #include <format>
-#include <fstream>
 #include <system_error>
 #include <utility>
 
+#include "core/binary_file.h"
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/sched/activations.h"
@@ -63,19 +63,12 @@ bool is_artcnn_native(const std::filesystem::path& path) {
 }
 
 std::expected<std::vector<std::byte>, Refusal> read_artcnn(const std::filesystem::path& path) {
-  std::error_code error;
-  const std::uintmax_t size =
-      std::filesystem::is_regular_file(path, error) ? std::filesystem::file_size(path, error) : 0;
-  if (error || size == 0 || size > kMaxBytes)
-    return refuse(RefusalCode::FileUnreadable,
-                  std::format("ArtCNN natif : {} illisible", core::to_utf8(path)));
-  std::vector<std::byte> bytes(static_cast<std::size_t>(size));
-  std::ifstream file(path, std::ios::binary);
-  file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
-  if (!file || file.gcount() != static_cast<std::streamsize>(size))
-    return refuse(RefusalCode::FileUnreadable,
-                  std::format("ArtCNN natif : {} tronqué pendant sa lecture", core::to_utf8(path)));
-  return bytes;
+  auto bytes = core::read_binary_file(path, kMaxBytes);
+  if (bytes) return std::move(*bytes);
+  const bool truncated = bytes.error().kind == core::BinaryReadError::Kind::Truncated;
+  return refuse(RefusalCode::FileUnreadable,
+                std::format("ArtCNN natif : {} {}", core::to_utf8(path),
+                            truncated ? "tronqué pendant sa lecture" : "illisible"));
 }
 
 }  // namespace kirari::gpu::cuda
