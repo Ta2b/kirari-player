@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "chain/plan/model_choice.h"
 
 using namespace kirari::app::play;
 
@@ -35,13 +36,35 @@ TEST_CASE("les paliers montent jusqu'à la 1080p de la séquence, sur tout écra
 TEST_CASE("les modèles de la calibration sont ceux du niveau, jamais en dessous (A49-01, A38-02)",
           "[calibration-machine]") {
   for (const Tier tier : {Tier::Quality, Tier::Ultra}) {
-    CHECK(calibration_models(tier).span.find("Balanced_SPANF3_b8f64") != std::string::npos);
-    CHECK(calibration_models(tier).rife == "rife_v4.25.onnx");
+    CHECK(calibration_models(tier, true).span.find("Balanced_SPANF3_b8f64") != std::string::npos);
+    CHECK(calibration_models(tier, true).rife == "rife_v4.25.onnx");
   }
   for (const Tier tier : {Tier::Economy, Tier::Fast, Tier::Normal}) {
-    CHECK(calibration_models(tier).span.empty());  // le SPAN par défaut, Performance Sharp
-    CHECK(calibration_models(tier).rife == "rife_v4.22_lite.onnx");
+    CHECK(calibration_models(tier, true).span.empty());  // le SPAN par défaut, Performance Sharp
+    CHECK(calibration_models(tier, true).rife == "rife_v4.22_lite.onnx");
   }
+}
+
+TEST_CASE("sans unités matricielles, la calibration agrandit avec ArtCNN C4F16, comme l'Auto",
+          "[calibration-machine]") {
+  for (const Tier tier : {Tier::Economy, Tier::Fast, Tier::Normal, Tier::Quality, Tier::Ultra}) {
+    CHECK(calibration_models(tier, false).span == kLightestSpanModel);
+    CHECK(calibration_models(tier, false).rife == calibration_models(tier, true).rife);
+  }
+  // Les modèles de Qualité n'y montent que RIFE.
+  CHECK(finer_models(false) ==
+        CalibrationModels{.span = std::string(kLightestSpanModel), .rife = "rife_v4.25.onnx"});
+  CHECK(finer_models(false) != calibration_models(Tier::Normal, false));
+  // L'Auto calibré rejoue l'agrandissement mesuré : ArtCNN, pas SPAN.
+  CalibratedChain measured{.height = 720, .span_model = std::string(kLightestSpanModel)};
+  ChainSettings settings;
+  settings.preset = Preset::Auto;
+  const ChainSettings played =
+      apply_preset(settings, Machine{.tier = Tier::Fast, .calibrated = measured, .matrices = false},
+                   kirari::core::SourceInfo{.width = 1920, .height = 1080, .fps = 23.976});
+  CHECK(played.upscale);
+  CHECK(played.model == kLightestSpanModel);
+  CHECK(played.work_height == 720);
 }
 
 TEST_CASE("la calibration monte SPAN seul, puis descend SPAN + RIFE depuis son plus haut palier",
@@ -131,7 +154,7 @@ TEST_CASE("les réglages d'une chaîne : Personnalisé, Hermite, modèles du niv
   CHECK(s.span_precision == PrecisionTier::Balanced);  // ce que l'Auto stable joue
   // Niveau Qualité : le b8f64 et RIFE 4.25, au même cran que l'Auto.
   const PlaySettings fine = candidate_settings({.span = true, .rife = true, .height = 1080}, base,
-                                               calibration_models(Tier::Quality));
+                                               calibration_models(Tier::Quality, true));
   CHECK(fine.model == kQualitySpanModel);
   CHECK(fine.rife_model == "rife_v4.25.onnx");
   CHECK(fine.span_precision == PrecisionTier::Balanced);
@@ -149,7 +172,7 @@ TEST_CASE("un essai joue la chaîne que l'Auto calibré écrira, pas les réglag
   base.keep_poses = false;
   base.restore_lines = false;  // A07-06 : sans lui un essai SPAN sous 1080p jouerait la source sans SPAN
   const ChainCandidate chain{.span = true, .rife = true, .height = 720};
-  const CalibrationModels models = calibration_models(Tier::Quality);
+  const CalibrationModels models = calibration_models(Tier::Quality, true);
   const PlaySettings trial = candidate_settings(chain, base, models);
   CHECK(span_runs(trial, 1080));
   PlaySettings automatic;
@@ -193,7 +216,7 @@ TEST_CASE("calibration.toml relit les essais et la recommandation", "[calibratio
                        .gpu = "RTX 4070 Ti",
                        .date = "2026-11-01",
                        .display_height = 1440,
-                       .models = calibration_models(Tier::Quality),
+                       .models = calibration_models(Tier::Quality, true),
                        .engine = "cuda",
                        .driver = "581"};
   const auto read = parse_calibration(format_calibration(c));
@@ -290,7 +313,7 @@ TEST_CASE("une calibration par hauteur d'écran, l'ancien fichier unique relu (A
                           .tried = {{.chain = {.span = true, .rife = true, .height = 720}, .holds = true}},
                           .gpu = "RTX 4070 Ti",
                           .display_height = 1440,
-                          .models = calibration_models(Tier::Quality),
+                          .models = calibration_models(Tier::Quality, true),
                           .engine = "cuda"};
   const CalibrationHost at_desk{.gpu = "RTX 4070 Ti", .display_height = 1440, .on_cuda = true};
   const CalibrationHost at_tv{.gpu = "RTX 4070 Ti", .display_height = 2160, .on_cuda = true};
@@ -579,6 +602,8 @@ TEST_CASE("la nouvelle voie RIFE ne périme que la calibration Vulkan", "[calibr
   CalibrationHost host{.gpu = measure.gpu, .display_height = measure.display_height, .on_cuda = false};
   CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
   measure.version = 7;  // RIFE Vulkan encore en image : à refaire
+  CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
+  measure.version = 8;  // avant les recettes du natif sous Vulkan, et SPAN mesuré sans matrices
   CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
   measure.version = kCalibrationVersion;
   CHECK(calibration_use(measure, host) == CalibrationUse::Followed);

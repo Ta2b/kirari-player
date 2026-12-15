@@ -57,6 +57,9 @@ struct BenchPlan {
   int display_height = 0;
   bool display_hdr = true;
   double display_hz = 0.0;  // sa fréquence, gardée avec la calibration (C37-08) ; 0 : inconnue
+  // Des unités matricielles sur la carte (gpu_facts.h : matrix_units) : sans elles, la calibration agrandit
+  // avec ArtCNN C4F16, comme l'Auto (calibration_models).
+  bool matrices = true;
 };
 
 // La ligne de commande de l'enfant d'un niveau (level absent : « auto », le niveau estimé de la machine).

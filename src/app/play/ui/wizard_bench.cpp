@@ -179,7 +179,7 @@ std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCali
 
 PlaySettings settings_after_bench(const Wizard& wizard, PlaySettings chosen,
                                   const std::optional<MachineCalibration>& calibration, Tier tier,
-                                  bool flicker_dropped) {
+                                  bool flicker_dropped, bool matrices) {
   if (calibration && flicker_dropped) chosen.temporal_fix = TemporalFix::Off;
   if (calibration) {
     // Auto calibré : le lecteur relit les bornes mesurées (calibration.toml) et refait la chaîne pour chaque
@@ -194,7 +194,7 @@ PlaySettings settings_after_bench(const Wizard& wizard, PlaySettings chosen,
   return candidate_settings(
       ChainCandidate{
           .span = wish.span, .rife = wish.rife, .height = wish.span ? calibration_start_height(tier) : 0},
-      std::move(chosen), calibration_models(tier));
+      std::move(chosen), calibration_models(tier, matrices));
 }
 
 }  // namespace kirari::app::play

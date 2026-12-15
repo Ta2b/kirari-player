@@ -26,8 +26,9 @@ struct PlayerPaths;
 // Ce que l'ouverture d'une vidéo lit de la machine pour le préréglage : sa tranche (la mesure de bench.toml
 // si elle est de cette carte et de ce moteur, sinon l'estimation), l'exploration du banc et ses unités
 // matricielles. Un essai du benchmark (bench_level) impose son niveau (ou l'estimé), sans exploration ni
-// calibration ni réglage de play.toml (chosen passe en Auto), et joue la chaîne du niveau entière, SPAN
-// compris, même sans unités matricielles.
+// calibration ni réglage de play.toml (chosen passe en Auto), et joue la chaîne que l'Auto jouera à ce
+// niveau : sans unités matricielles, ArtCNN C4F16 à la place de SPAN, comme la calibration
+// (calibration_models).
 struct OpeningMachine {
   Tier tier = Tier::Normal;
   const BenchResult* explored = nullptr;  // dans measured

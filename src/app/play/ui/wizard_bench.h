@@ -79,9 +79,10 @@ std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCali
                                          bool flicker_dropped = false);
 
 // Les réglages après le banc : la chaîne calibrée (Auto la suit, calibration.toml écrit par le banc), ou sans
-// banc l'Auto estimé ; un étage décoché sans banc passe en Personnalisé, la chaîne du niveau estimé sans lui.
+// banc l'Auto estimé ; un étage décoché sans banc passe en Personnalisé, la chaîne du niveau estimé sans lui
+// (ses modèles : calibration_models, matrices dit si la carte a des unités matricielles).
 PlaySettings settings_after_bench(const Wizard& wizard, PlaySettings chosen,
                                   const std::optional<MachineCalibration>& calibration, Tier tier,
-                                  bool flicker_dropped = false);
+                                  bool flicker_dropped = false, bool matrices = true);
 
 }  // namespace kirari::app::play

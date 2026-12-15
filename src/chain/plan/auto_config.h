@@ -71,8 +71,9 @@ struct Machine {
   int display_width = 0;  // 0 : inconnue, l'image prend alors toute la hauteur de l'écran (A37-06)
   // Des unités matricielles que les réseaux emploient (gpu_facts.h : matrix_units). Sans elles, le préréglage
   // Auto prend ArtCNN C4F16 à la place de SPAN (auto_config.cpp : set_span), à la même hauteur de travail, et
-  // garde RIFE. Une calibration, qui mesure la chaîne sur la carte, garde le dernier mot. Les autres
-  // préréglages et le menu gardent SPAN.
+  // garde RIFE. La calibration et le benchmark y mesurent ArtCNN aussi (machine_calibration.h :
+  // calibration_models) : l'Auto calibré rejoue ce qu'ils ont mesuré. Les autres préréglages et le menu
+  // gardent SPAN.
   bool matrices = true;
 };
 
