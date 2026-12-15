@@ -122,6 +122,7 @@ std::pair<std::size_t, std::size_t> check_tiled(NetRig& rig, const kirari::lower
       check_graph(rig, graph, inputs, kFp16, choices);
       ++checked;
     }
+    release_pipelines(rig);
   }
   return {nodes, checked};
 }
@@ -271,6 +272,7 @@ TEST_CASE(
         check_graph(rig, graph, inputs, kFp16, choices);
         ++checked;
       }
+      release_pipelines(rig);
     }
     CHECK(checked >= 2 * 2);  // deux réglages de 12 quads sur chacune des deux Conv, tranches de K en plus
   }
