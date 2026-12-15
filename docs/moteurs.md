@@ -91,7 +91,8 @@ leurs couches prennent le choix déduit (relevé des signatures sans GPU, 14 dé
 `[.releve_table]` (`table_capture_test.cpp`) relève en une commande la table d'une carte, chaque réseau de la
 lecture construit à l'autotuner entier, aux recettes du lecteur. « Check the kernels » décochée
 (`--no-kernel-check`), ni la vérification des couches ni la porte ne jouent, et seules les variantes aux sommes en
-float restent candidates, puisque plus rien ne juge une perte de précision (artefacts à part). À l'ouverture, le backend retire
+float restent candidates, puisque plus rien ne juge une perte de précision (artefacts à part) : SPAN b8f64 en
+1080p passe de 15,4 à 26,6 ms en lecture (RTX 4070 Ti, pilote 620.85.02). À l'ouverture, le backend retire
 de son cache les artefacts d'un autre format, ou de cette carte sous une autre version de son pilote ou un autre
 abaissement, que plus rien ne relit (`purge_stale_artifacts`, `net/build.h`). La garde de release refuse une étiquette stable dont les tables sont
 d'une version d'abaissement antérieure. GMFSS (ses deux graphes entiers, splats par nos shaders) et TemporalFix

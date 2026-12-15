@@ -21,8 +21,8 @@
 # Normal de 0,4, Rapide de 0,2. Ils datent de TensorRT (SPAN Balanced b8f64 en 1080p : 14,25 ms sur la
 # 4070 Ti).
 # Sur la même carte, SPAN b8f64 prend 8,3 ms en CUDA natif et 15,4 ms sous Vulkan en lecture (pilote 620.85.02),
-# et sa calibration tient la chaîne de Qualité en 1080p sous CUDA, en 720p sous Vulkan avec la stabilisation
-# pleine taille (docs/interpolation.md). Les seuils ne sont pas abaissés pour autant : le natif n'est mesuré que
+# et sa calibration tient la chaîne de Qualité en 1080p sous CUDA avec la stabilisation pleine taille
+# (docs/interpolation.md). Les seuils ne sont pas abaissés pour autant : le natif n'est mesuré que
 # sur l'Ada, et la calibration de chaque machine relève ce qu'elle tient.
 #
 # La première règle dont le fabricant correspond et dont TOUTES les chaînes de `contains` se trouvent dans le

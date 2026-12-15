@@ -50,7 +50,7 @@ std::optional<Preset> preset_from_key(std::string_view text);
 // la chaîne tient au plus haut palier : calibrer ne baisse jamais le modèle (A49-01, A38-02) et peut le
 // monter (C07-03). Le b8f64 FP16 prend 8,3 ms en 1088 × 1920 sur une RTX 4070 Ti en CUDA natif, 15,4 ms sous
 // Vulkan, pour un seul SPAN par image source (41,7 ms à 24 i/s) ; la calibration de cette carte tient la
-// chaîne de Qualité en 1080p sous CUDA, en 720p sous Vulkan avec la stabilisation (docs/interpolation.md).
+// chaîne de Qualité en 1080p sous CUDA, stabilisation comprise (docs/interpolation.md).
 inline constexpr std::string_view kQualitySpanModel =
     "2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx";
 inline constexpr std::string_view kQualityRifeModel = "rife_v4.25.onnx";
