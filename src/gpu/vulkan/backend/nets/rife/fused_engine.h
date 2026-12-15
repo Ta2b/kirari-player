@@ -97,7 +97,7 @@ Done record_rife_fused_finish(PipelineCache& pipelines, Recorder& recorder,
 // dernier, en pleine résolution (134 Mo de X en 1920 × 1088). Son morceau est construit sans sa tête
 // (net/build.h, head_dropped). L'avant-dernier, à moitié (33 Mo), seulement par matrices (matrix_blocks,
 // RifeFusedKey) : quatre invocations par point de X, une par point que moyenne son Resize d'entrée. En FMA,
-// et par matrices quand un fil enchaînait les quatre points, il y perdait (docs/decisions.md).
+// et par matrices quand un fil enchaînait les quatre points, il y perdait (docs/moteurs.md).
 constexpr bool rife_glue_conv_block(const kernels::RifeFusedPlan& plan, int k, bool matrix_blocks = false) {
   const int last = plan.blocks - 1;
   if (k < 1 || k > last) return false;
