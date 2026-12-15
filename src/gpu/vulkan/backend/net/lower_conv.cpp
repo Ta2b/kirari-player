@@ -416,6 +416,63 @@ void add_winograd_candidates(const Target& target, std::uint32_t cout_g, bool pa
   }
 }
 
+// Conv : une autre taille de sous-groupe que celle du pilote, quand l'appareil laisse choisir
+// (AMD RDNA : 32 ou 64 ; Intel : 8 à 32).
+void add_subgroup_candidates(const Target& target, std::uint32_t width, std::uint32_t quads, bool packed,
+                             std::vector<KernelChoice>& out) {
+  for (std::uint32_t sg = target.subgroup_min; sg != 0 && sg <= target.subgroup_max; sg *= 2) {
+    if (sg == target.subgroup_size || sg < 8) continue;
+    for (const std::uint32_t pix : {1U, 2U}) {
+      if (width < pix * 2) continue;
+      for (const std::uint32_t wg : {64U, 128U}) {
+        if (wg > target.max_workgroup_invocations || wg % sg != 0) continue;
+        out.push_back({.variant = std::string(packed ? kPacked : kDirect), .tuning = {quads, wg, pix, sg}});
+      }
+    }
+  }
+}
+
+// Le noyau direct et sa variante fp16 empaquetée : quads, pixels par invocation, tailles de sous-groupe.
+void add_direct_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
+                           const lower::Dims& result, std::uint32_t cout_g, std::uint32_t quads, bool packed,
+                           std::vector<KernelChoice>& out) {
+  const bool conv = node.op == lower::OpKind::Conv;
+  for (const std::uint32_t q : {quads, 1U, 2U, 4U}) {
+    if (q > quads) continue;
+    for (const std::uint32_t wg : {64U, 128U}) {
+      if (wg > target.max_workgroup_invocations) continue;
+      KernelChoice choice{.variant = std::string(kDirect), .tuning = {q, wg}};
+      if (std::ranges::find(out, choice) == out.end()) out.push_back(choice);
+      if (packed) {
+        KernelChoice half{.variant = std::string(kPacked), .tuning = {q, wg}};
+        if (std::ranges::find(out, half) == out.end()) out.push_back(half);
+      }
+    }
+  }
+  // Conv 1 × 1 : huit quads (32 canaux de sortie par invocation), l'entrée lue deux fois moins souvent ; sur
+  // une 3 × 3, les registres en pâtissent (tune/deduced.cpp).
+  const lower::Tensor* w = constant_input(graph, node, lower::kConvW);
+  const bool pointwise = w != nullptr && w->dims.size() == 4 && w->dims[2] * w->dims[3] == 1;
+  if (conv && pointwise && cout_g >= 32) {
+    for (const std::uint32_t wg : {64U, 128U}) {
+      if (wg > target.max_workgroup_invocations) continue;
+      out.push_back({.variant = std::string(kDirect), .tuning = {8, wg}});
+      if (packed) out.push_back({.variant = std::string(kPacked), .tuning = {8, wg}});
+    }
+  }
+  // Conv : plusieurs pixels par invocation (net_conv.glsl, PIX), aux quads par défaut, dans la
+  // variante la plus rapide d'ordinaire (fp16 empaqueté si l'appareil l'a).
+  const auto width = static_cast<std::uint32_t>(result[3]);
+  for (const std::uint32_t pix : {2U, 4U}) {
+    if (!conv || width < pix * 2) continue;
+    for (const std::uint32_t wg : {64U, 128U}) {
+      if (wg > target.max_workgroup_invocations) continue;
+      out.push_back({.variant = std::string(packed ? kPacked : kDirect), .tuning = {quads, wg, pix}});
+    }
+  }
+  if (conv) add_subgroup_candidates(target, width, quads, packed, out);
+}
+
 }  // namespace
 
 std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph& graph, std::size_t index,
@@ -470,51 +527,7 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
   const bool packed = conv && !quantized(node) && target.f16_math && target.f16_storage &&
                       graph.tensors[node.inputs[0]].type == lower::DataType::F16 &&
                       y.type == lower::DataType::F16;
-  for (const std::uint32_t q : {quads, 1U, 2U, 4U}) {
-    if (q > quads) continue;
-    for (const std::uint32_t wg : {64U, 128U}) {
-      if (wg > target.max_workgroup_invocations) continue;
-      KernelChoice choice{.variant = std::string(kDirect), .tuning = {q, wg}};
-      if (std::ranges::find(out, choice) == out.end()) out.push_back(choice);
-      if (packed) {
-        KernelChoice half{.variant = std::string(kPacked), .tuning = {q, wg}};
-        if (std::ranges::find(out, half) == out.end()) out.push_back(half);
-      }
-    }
-  }
-  // Conv 1 × 1 : huit quads (32 canaux de sortie par invocation), l'entrée lue deux fois moins souvent ; sur
-  // une 3 × 3, les registres en pâtissent (tune/deduced.cpp).
-  const lower::Tensor* w = constant_input(graph, node, lower::kConvW);
-  const bool pointwise = w != nullptr && w->dims.size() == 4 && w->dims[2] * w->dims[3] == 1;
-  if (conv && pointwise && cout_g >= 32) {
-    for (const std::uint32_t wg : {64U, 128U}) {
-      if (wg > target.max_workgroup_invocations) continue;
-      out.push_back({.variant = std::string(kDirect), .tuning = {8, wg}});
-      if (packed) out.push_back({.variant = std::string(kPacked), .tuning = {8, wg}});
-    }
-  }
-  // Conv : plusieurs pixels par invocation (net_conv.glsl, PIX), aux quads par défaut, dans la
-  // variante la plus rapide d'ordinaire (fp16 empaqueté si l'appareil l'a).
-  const auto width = static_cast<std::uint32_t>(result[3]);
-  for (const std::uint32_t pix : {2U, 4U}) {
-    if (!conv || width < pix * 2) continue;
-    for (const std::uint32_t wg : {64U, 128U}) {
-      if (wg > target.max_workgroup_invocations) continue;
-      out.push_back({.variant = std::string(packed ? kPacked : kDirect), .tuning = {quads, wg, pix}});
-    }
-  }
-  // Conv : une autre taille de sous-groupe que celle du pilote, quand l'appareil laisse choisir
-  // (AMD RDNA : 32 ou 64 ; Intel : 8 à 32).
-  for (std::uint32_t sg = target.subgroup_min; conv && sg != 0 && sg <= target.subgroup_max; sg *= 2) {
-    if (sg == target.subgroup_size || sg < 8) continue;
-    for (const std::uint32_t pix : {1U, 2U}) {
-      if (width < pix * 2) continue;
-      for (const std::uint32_t wg : {64U, 128U}) {
-        if (wg > target.max_workgroup_invocations || wg % sg != 0) continue;
-        out.push_back({.variant = std::string(packed ? kPacked : kDirect), .tuning = {quads, wg, pix, sg}});
-      }
-    }
-  }
+  add_direct_candidates(graph, node, target, result, cout_g, quads, packed, out);
   if (conv) add_split_candidates(graph, node, result, groups, quads, packed, out);
   if (!matrix_eligible(graph, node, target) && winograd_eligible(graph, node, target))
     add_winograd_candidates(target, cout_g, packed, out);

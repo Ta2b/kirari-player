@@ -32,7 +32,7 @@ namespace {
 // leurs dispatches et la copie des phases coûtent plus (RIFE 4.25 en 1080p, --vk-no-matrix, RTX 4070 Ti :
 // bloc 4, 272 × 480, 2,16 ms en une Conv contre 1,42 en phases ; bloc 0, 34 × 60, 0,40 contre
 // 0,71).
-constexpr std::int64_t kPhasesMinPixelsWithoutMatrices = 128 * 128;
+constexpr std::int64_t kPhasesMinPixelsWithoutMatrices = std::int64_t{128} * 128;
 constexpr std::int64_t kInputNhwcMinChannelsWithoutMatrices = 64;  // copie Nhwc16 d'une entrée, sans matrices
 
 // --- Passes propres à RIFE ---

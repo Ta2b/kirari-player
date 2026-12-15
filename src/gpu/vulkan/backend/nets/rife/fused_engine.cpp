@@ -21,6 +21,12 @@ using kernels::kFusedInputPlanes;
 
 constexpr VkDeviceSize kHalf = 2;
 
+// Un indice ou une taille calculés en std::size_t dès les facteurs, jamais un produit d'int élargi après
+// coup.
+constexpr std::size_t as_size(int v) {
+  return static_cast<std::size_t>(v);
+}
+
 // Les poussées des trois noyaux, dans l'ordre de leurs blocs GLSL.
 struct EntryPush {
   std::uint32_t height, width, reduce, out_height, out_width;
@@ -355,11 +361,11 @@ BufferView RifeFusedEngine::feature_view(int k) const {
 Done RifeFusedEngine::record_projections() {
   for (int k = 0; k + 1 < plan_.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
-    if (!block_tail_params_[i]) continue;
-    auto weights = block_tail_params_[i]->view(0, block_tail_bias_[i]);
+    const std::optional<Buffer>& params = block_tail_params_[i];
+    if (!params) continue;
+    auto weights = params->view(0, block_tail_bias_[i]);
     if (!weights) return std::unexpected(weights.error());
-    auto bias =
-        block_tail_params_[i]->view(block_tail_bias_[i], block_tail_params_[i]->size() - block_tail_bias_[i]);
+    auto bias = params->view(block_tail_bias_[i], params->size() - block_tail_bias_[i]);
     if (!bias) return std::unexpected(bias.error());
     auto recorder = Recorder::begin(context_, memory_);
     if (!recorder) return std::unexpected(std::move(recorder.error()));
@@ -454,32 +460,31 @@ Done record_rife_fused_pack_sources(PipelineCache& pipelines, Recorder& recorder
 }
 
 std::expected<std::vector<float>, Refusal> rife_glue_conv_params(const net::ConvHead& head) {
-  constexpr int kTaps = 9;
-  const int co = head.out_channels;
+  constexpr std::size_t kTaps = 9;
+  const auto ci = static_cast<std::size_t>(head.in_channels);
+  const auto co = static_cast<std::size_t>(head.out_channels);
   if (head.in_channels != kernels::rife_fused_block_channels(1) || (co != 16 && co != 32) ||
-      head.weights.size() != static_cast<std::size_t>(co * head.in_channels * kTaps) ||
-      head.bias.size() != static_cast<std::size_t>(co))
+      head.weights.size() != co * ci * kTaps || head.bias.size() != co)
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("RIFE fusionné : tête {} → {} hors de la colle fondue", head.in_channels, co));
+                  std::format("RIFE fusionné : tête {} → {} hors de la colle fondue", head.in_channels,
+                              head.out_channels));
   // [prise][canal d'entrée][sortie], puis le biais, puis la pente (un vec4).
   std::vector<float> out;
-  out.reserve(static_cast<std::size_t>(kTaps * head.in_channels * co + co + 4));
-  for (int t = 0; t < kTaps; ++t)
-    for (int c = 0; c < head.in_channels; ++c)
-      for (int o = 0; o < co; ++o)
-        out.push_back(head.weights[static_cast<std::size_t>((o * head.in_channels + c) * kTaps + t)]);
+  out.reserve(kTaps * ci * co + co + 4);
+  for (std::size_t t = 0; t < kTaps; ++t)
+    for (std::size_t c = 0; c < ci; ++c)
+      for (std::size_t o = 0; o < co; ++o) out.push_back(head.weights[(o * ci + c) * kTaps + t]);
   out.insert(out.end(), head.bias.begin(), head.bias.end());
   out.insert(out.end(), {head.alpha, 0.0F, 0.0F, 0.0F});
   return out;
 }
 
 std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::ConvTail& tail) {
-  constexpr int kTaps = 16;
+  constexpr std::size_t kTaps = 16;
   const int ci = tail.in_channels;
   const int co = tail.out_channels;
   if (co != kRifeLastYChannels || ci <= 0 || ci % 2 != 0 ||
-      tail.weights.size() != static_cast<std::size_t>(ci * co * kTaps) ||
-      tail.bias.size() != static_cast<std::size_t>(co))
+      tail.weights.size() != as_size(ci) * as_size(co) * kTaps || tail.bias.size() != as_size(co))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("RIFE fusionné : queue {} → {} hors de la fin fondue", ci, co));
   // Classe (ry, rx) du point de pleine résolution : phase (py, px) = (ry >> 1, rx >> 1) de Y, sous-point
@@ -489,7 +494,7 @@ std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::Con
   // puis pour i + 1, puis ceux du canal 4 pour i et i + 1 et deux zéros.
   const auto channel = [](int ry, int rx, int c) { return 4 * c + 2 * (ry & 1) + (rx & 1); };
   std::vector<float> out;
-  out.reserve(static_cast<std::size_t>(16 * 4 * ci * 6 + 16 * 8));
+  out.reserve((as_size(ci) * 16 * 4 * 6) + (std::size_t{16} * 8));
   for (int cls = 0; cls < 16; ++cls) {
     const int ry = cls >> 2;
     const int rx = cls & 3;
@@ -497,7 +502,9 @@ std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::Con
       const int ky = 2 * (tap >> 1) + 1 - (ry >> 1);
       const int kx = 2 * (tap & 1) + 1 - (rx >> 1);
       const auto weight = [&](int i, int c) {
-        return tail.weights[static_cast<std::size_t>(((i * co + channel(ry, rx, c)) * 4 + ky) * 4 + kx)];
+        return tail
+            .weights[(((as_size(i) * as_size(co) + as_size(channel(ry, rx, c))) * 4 + as_size(ky)) * 4) +
+                     as_size(kx)];
       };
       for (int i = 0; i < ci; i += 2) {
         for (int c = 0; c < 4; ++c) out.push_back(weight(i, c));
@@ -507,8 +514,7 @@ std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::Con
     }
   }
   for (int cls = 0; cls < 16; ++cls) {
-    for (int c = 0; c < 5; ++c)
-      out.push_back(tail.bias[static_cast<std::size_t>(channel(cls >> 2, cls & 3, c))]);
+    for (int c = 0; c < 5; ++c) out.push_back(tail.bias[as_size(channel(cls >> 2, cls & 3, c))]);
     out.insert(out.end(), 3, 0.0F);
   }
   return out;
@@ -519,16 +525,16 @@ std::uint32_t rife_fused_finish_matrix_subgroup(const net::Target& target) {
 }
 
 std::expected<RifeMatrixWeights, Refusal> rife_fused_tail_matrix(const net::ConvTail& tail) {
-  constexpr int kN = 32;  // deux tuiles de 16 canaux de Y
+  constexpr std::size_t kN = 32;  // deux tuiles de 16 canaux de Y
   const int ci = tail.in_channels;
   const int co = tail.out_channels;
-  if (co != kRifeLastYChannels || ci <= 0 || tail.weights.size() != static_cast<std::size_t>(ci * co * 16) ||
-      tail.bias.size() != static_cast<std::size_t>(co))
+  if (co != kRifeLastYChannels || ci <= 0 || tail.weights.size() != as_size(ci) * as_size(co) * 16 ||
+      tail.bias.size() != as_size(co))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("RIFE fusionné : queue {} → {} hors de la fin par matrices", ci, co));
-  const int cip = (ci + 15) / 16 * 16;
+  const std::size_t cip = (as_size(ci) + 15) / 16 * 16;
   RifeMatrixWeights out;
-  out.weights.assign(static_cast<std::size_t>(16 * cip * kN), 0);
+  out.weights.assign(16 * cip * kN, 0);
   // Phase (py, px) de Y, prise (ty, tx) : le point de F décalé de py − ty, au poids ky = 2·ty + 1 − py.
   for (int phase = 0; phase < 4; ++phase) {
     for (int tap = 0; tap < 4; ++tap) {
@@ -536,34 +542,35 @@ std::expected<RifeMatrixWeights, Refusal> rife_fused_tail_matrix(const net::Conv
       const int kx = 2 * (tap & 1) + 1 - (phase & 1);
       for (int i = 0; i < ci; ++i) {
         for (int c = 0; c < co; ++c) {
-          const float w = tail.weights[static_cast<std::size_t>(((i * co + c) * 4 + ky) * 4 + kx)];
-          out.weights[static_cast<std::size_t>(((phase * 4 + tap) * cip + i) * kN + c)] =
+          const float w =
+              tail.weights[(((as_size(i) * as_size(co) + as_size(c)) * 4 + as_size(ky)) * 4) + as_size(kx)];
+          out.weights[(((as_size(phase) * 4 + as_size(tap)) * cip + as_size(i)) * kN) + as_size(c)] =
               kernels::ref::float_to_half(w);
         }
       }
     }
   }
   // Le départ des sommes : 16 lignes identiques de 32 biais (nuls au-delà des canaux de Y).
-  out.bias.assign(static_cast<std::size_t>(16 * kN), 0.0F);
-  for (int r = 0; r < 16; ++r)
+  out.bias.assign(16 * kN, 0.0F);
+  for (std::size_t r = 0; r < 16; ++r)
     std::ranges::copy(tail.bias, out.bias.begin() + static_cast<std::ptrdiff_t>(r * kN));
   return out;
 }
 
 std::expected<RifeMatrixWeights, Refusal> rife_fused_phase_tail_matrix(const net::ConvTail& tail) {
-  constexpr int kN = 4 * kRifeYPhaseGroup;  // les quatre phases du DepthToSpace, 16 colonnes chacune
+  constexpr std::size_t kN =
+      std::size_t{4} * kRifeYPhaseGroup;  // les quatre phases du DepthToSpace, 16 colonnes chacune
   const int ci = tail.in_channels;
   const int co = tail.out_channels;
-  if (co != kernels::kFusedOutChannels || ci <= 0 ||
-      tail.weights.size() != static_cast<std::size_t>(ci * co * 16) ||
-      tail.bias.size() != static_cast<std::size_t>(co))
+  if (co != kernels::kFusedOutChannels || ci <= 0 || tail.weights.size() != as_size(ci) * as_size(co) * 16 ||
+      tail.bias.size() != as_size(co))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("RIFE fusionné : queue de bloc {} → {} hors des phases par matrices", ci, co));
-  const int cip = (ci + 15) / 16 * 16;
+  const std::size_t cip = (as_size(ci) + 15) / 16 * 16;
   // Le canal o = 4c + p de Y à la colonne p · 16 + c.
-  const auto column = [](int o) { return ((o & 3) * kRifeYPhaseGroup) + (o >> 2); };
+  const auto column = [](int o) { return as_size(((o & 3) * kRifeYPhaseGroup) + (o >> 2)); };
   RifeMatrixWeights out;
-  out.weights.assign(static_cast<std::size_t>(16 * cip * kN), 0);
+  out.weights.assign(16 * cip * kN, 0);
   // Phase (py, px) de Y, prise (ty, tx) : le point de F décalé de py − ty, au poids ky = 2·ty + 1 − py.
   for (int phase = 0; phase < 4; ++phase) {
     for (int tap = 0; tap < 4; ++tap) {
@@ -571,42 +578,47 @@ std::expected<RifeMatrixWeights, Refusal> rife_fused_phase_tail_matrix(const net
       const int kx = 2 * (tap & 1) + 1 - (phase & 1);
       for (int i = 0; i < ci; ++i) {
         for (int o = 0; o < co; ++o) {
-          const float w = tail.weights[static_cast<std::size_t>(((i * co + o) * 4 + ky) * 4 + kx)];
-          out.weights[static_cast<std::size_t>(((phase * 4 + tap) * cip + i) * kN + column(o))] =
+          const float w =
+              tail.weights[(((as_size(i) * as_size(co) + as_size(o)) * 4 + as_size(ky)) * 4) + as_size(kx)];
+          out.weights[(((as_size(phase) * 4 + as_size(tap)) * cip + as_size(i)) * kN) + column(o)] =
               kernels::ref::float_to_half(w);
         }
       }
     }
   }
   // Le départ des sommes : 16 lignes identiques des 64 biais (nuls hors des canaux de Y).
-  out.bias.assign(static_cast<std::size_t>(16 * kN), 0.0F);
-  for (int r = 0; r < 16; ++r)
-    for (int o = 0; o < co; ++o)
-      out.bias[static_cast<std::size_t>(r * kN + column(o))] = tail.bias[static_cast<std::size_t>(o)];
+  out.bias.assign(16 * kN, 0.0F);
+  for (std::size_t r = 0; r < 16; ++r)
+    for (int o = 0; o < co; ++o) out.bias[(r * kN) + column(o)] = tail.bias[as_size(o)];
+  return out;
+}
+
+RifeMatrixWeights glue_conv_matrix(const net::ConvHead& head, std::size_t padded_in) {
+  constexpr std::size_t kTaps = 9;
+  const auto ci = as_size(head.in_channels);
+  const auto co = as_size(head.out_channels);
+  RifeMatrixWeights out;
+  out.weights.assign(kTaps * padded_in * co, 0);
+  for (std::size_t t = 0; t < kTaps; ++t)
+    for (std::size_t c = 0; c < ci; ++c)
+      for (std::size_t o = 0; o < co; ++o)
+        out.weights[((t * padded_in + c) * co) + o] =
+            kernels::ref::float_to_half(head.weights[((o * ci + c) * kTaps) + t]);
+  out.bias.reserve(16 * co + 4);
+  for (int r = 0; r < 16; ++r) out.bias.insert(out.bias.end(), head.bias.begin(), head.bias.end());
+  out.bias.insert(out.bias.end(), {head.alpha, 0.0F, 0.0F, 0.0F});
   return out;
 }
 
 std::expected<RifeMatrixWeights, Refusal> rife_glue_conv_matrix(const net::ConvHead& head) {
-  constexpr int kTaps = 9;
   constexpr int kK = 32;  // les 28 canaux de X, complétés de poids nuls
   const int ci = head.in_channels;
   const int co = head.out_channels;
   if (ci != kernels::rife_fused_block_channels(1) || ci > kK || (co != 16 && co != 32) ||
-      head.weights.size() != static_cast<std::size_t>(co * ci * kTaps) ||
-      head.bias.size() != static_cast<std::size_t>(co))
+      head.weights.size() != as_size(co) * as_size(ci) * 9 || head.bias.size() != as_size(co))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("RIFE fusionné : tête {} → {} hors de la colle par matrices", ci, co));
-  RifeMatrixWeights out;
-  out.weights.assign(static_cast<std::size_t>(kTaps * kK * co), 0);
-  for (int t = 0; t < kTaps; ++t)
-    for (int c = 0; c < ci; ++c)
-      for (int o = 0; o < co; ++o)
-        out.weights[static_cast<std::size_t>((t * kK + c) * co + o)] =
-            kernels::ref::float_to_half(head.weights[static_cast<std::size_t>((o * ci + c) * kTaps + t)]);
-  out.bias.reserve(static_cast<std::size_t>(16 * co + 4));
-  for (int r = 0; r < 16; ++r) out.bias.insert(out.bias.end(), head.bias.begin(), head.bias.end());
-  out.bias.insert(out.bias.end(), {head.alpha, 0.0F, 0.0F, 0.0F});
-  return out;
+  return glue_conv_matrix(head, kK);
 }
 
 Done record_rife_fused_project_matrix(PipelineCache& pipelines, Recorder& recorder, int f_height, int f_width,
@@ -815,11 +827,11 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_glue(
   y.reserve(static_cast<std::size_t>(k));
   for (int s = 0; s < k; ++s) y.push_back(y_view(s));
   const auto i = static_cast<std::size_t>(k);
-  if (head_params_[i]) {
+  if (const std::optional<Buffer>& head = head_params_[i]) {
     const BufferView flow = k == plan_.blocks - 1
                                 ? scratch(flow_offset(), std::int64_t{kFusedFlowChannels} * height_ * width_)
                                 : scratch(layout_.x[i], x_elements(k));  // non écrit
-    if (auto ok = record_head(*recorder, input, k, y, flow); !ok) return std::unexpected(ok.error());
+    if (auto ok = record_head(*recorder, *head, input, k, y, flow); !ok) return std::unexpected(ok.error());
     return recorder->finish();
   }
   if (auto ok = record_rife_fused_glue(pipelines_, *recorder, plan_, height_, width_, k, input,
@@ -831,10 +843,9 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_glue(
 }
 
 // La colle et la tête du bloc k : par matrices (matrix_subgroup_), sinon en FMA.
-Done RifeFusedEngine::record_head(Recorder& recorder, const BufferView& input, int k,
+Done RifeFusedEngine::record_head(Recorder& recorder, const Buffer& params, const BufferView& input, int k,
                                   std::span<const BufferView> y, const BufferView& flow) {
   const auto i = static_cast<std::size_t>(k);
-  const Buffer& params = *head_params_[i];
   const BufferView out = scratch(layout_.x[i], x_elements(k));
   if (matrix_subgroup_ == 0)
     return record_rife_fused_glue_conv(pipelines_, recorder, plan_, height_, width_, k, input, sources_view(),
@@ -860,7 +871,7 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_finis
                                 : scratch(layout_.x[i], x_elements(last));
   const BufferView& mask = motion_ ? outputs[1] : outputs[0];
   const Done ok = tail_params_
-                      ? record_tail_finish(*recorder, input, x_last, outputs, flow_only)
+                      ? record_tail_finish(*recorder, *tail_params_, input, x_last, outputs, flow_only)
                       : record_rife_fused_finish(pipelines_, *recorder, plan_, height_, width_, motion_,
                                                  input, x_last, scratch(layout_.y[i], last_net_elements()),
                                                  outputs[0], mask, warp_, x_hwc_[i], flow_only);
@@ -869,7 +880,7 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_finis
 }
 
 // La fin qui calcule la ConvTranspose finale : par matrices (matrix_subgroup_), sinon en FMA.
-Done RifeFusedEngine::record_tail_finish(Recorder& recorder, const BufferView& input,
+Done RifeFusedEngine::record_tail_finish(Recorder& recorder, const Buffer& tail, const BufferView& input,
                                          const BufferView& x_last, std::span<const BufferView> outputs,
                                          bool flow_only) {
   const auto i = static_cast<std::size_t>(plan_.blocks - 1);
@@ -877,11 +888,11 @@ Done RifeFusedEngine::record_tail_finish(Recorder& recorder, const BufferView& i
   const BufferView& mask = motion_ ? outputs[1] : outputs[0];
   if (matrix_subgroup_ == 0)
     return record_rife_fused_finish_conv(pipelines_, recorder, height_, width_, motion_, input, x_last,
-                                         feature, tail_params_->view(), tail_channels_, outputs[0], mask,
-                                         warp_, x_hwc_[i], flow_only);
-  auto weights = tail_params_->view(0, tail_bias_offset_);
+                                         feature, tail.view(), tail_channels_, outputs[0], mask, warp_,
+                                         x_hwc_[i], flow_only);
+  auto weights = tail.view(0, tail_bias_offset_);
   if (!weights) return std::unexpected(weights.error());
-  auto bias = tail_params_->view(tail_bias_offset_, tail_params_->size() - tail_bias_offset_);
+  auto bias = tail.view(tail_bias_offset_, tail.size() - tail_bias_offset_);
   if (!bias) return std::unexpected(bias.error());
   return record_rife_fused_finish_matrix(pipelines_, recorder, height_, width_, motion_, input, x_last,
                                          feature, *weights, *bias, tail_channels_, outputs[0], mask, warp_,

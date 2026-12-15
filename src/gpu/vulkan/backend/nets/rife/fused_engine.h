@@ -141,9 +141,12 @@ Done record_rife_fused_project_matrix(PipelineCache& pipelines, Recorder& record
                                       int channels, const BufferView& feature, const BufferView& y,
                                       const BufferView& weights, const BufferView& bias,
                                       std::uint32_t subgroup_size);
-// Les poids d'une tête rangés pour rife_fused_glue_conv_matrix.comp : B de chaque prise, [prise ky·3 + kx]
-// [canal de X, 28 complétés à 32 de poids nuls][sortie], puis les biais des sorties et la pente négative
-// (un vec4). Refus : ShapeInvalid.
+// Les poids d'une tête 3 × 3 rangés pour une colle par matrices : B de chaque prise, [prise ky·3 + kx][canal
+// d'entrée, complété à padded_in de poids nuls][sortie], puis les biais répétés sur 16 lignes et la pente
+// négative (un vec4). La forme se contrôle chez l'appelant (rife_glue_conv_matrix, drba_glue_conv_matrix).
+RifeMatrixWeights glue_conv_matrix(const net::ConvHead& head, std::size_t padded_in);
+// Ceux d'une tête de RIFE pour rife_fused_glue_conv_matrix.comp : les 28 canaux de X complétés à 32.
+// Refus : ShapeInvalid.
 std::expected<RifeMatrixWeights, Refusal> rife_glue_conv_matrix(const net::ConvHead& head);
 // La taille de sous-groupe exigée de rife_fused_finish_matrix.comp sur target : 32 si l'appareil permet de
 // l'exiger ; 0, la fin par matrices n'y va pas (ses sommes tiennent quatre sous-groupes par groupe).
@@ -303,10 +306,10 @@ class RifeFusedEngine final : public Engine {
   // poids float16, puis les biais à tail_bias_offset_ ; 0, la fin en FMA.
   std::uint32_t matrix_subgroup_ = 0;
   VkDeviceSize tail_bias_offset_ = 0;
-  Done record_tail_finish(Recorder& recorder, const BufferView& input, const BufferView& x_last,
-                          std::span<const BufferView> outputs, bool flow_only);
-  Done record_head(Recorder& recorder, const BufferView& input, int k, std::span<const BufferView> y,
-                   const BufferView& flow);
+  Done record_tail_finish(Recorder& recorder, const Buffer& tail, const BufferView& input,
+                          const BufferView& x_last, std::span<const BufferView> outputs, bool flow_only);
+  Done record_head(Recorder& recorder, const Buffer& params, const BufferView& input, int k,
+                   std::span<const BufferView> y, const BufferView& flow);
   // Les dispositions des morceaux : X_k lu en Nhwc16, F écrit en Nhwc16 (tail : la fin calcule la queue ;
   // block_tails : celle des blocs 0 à N-2 aussi, à part). Refus : InputMismatch, F en Nhwc16 sans la fin par
   // matrices, F d'un bloc 0 à N-2 hors de Nhwc16 avec block_tails.
