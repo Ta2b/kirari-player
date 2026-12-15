@@ -782,8 +782,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   auto win = conv_window(graph_, n);
   if (!win) return std::unexpected(win.error());
   const std::uint32_t rows = subgroups * tm;
-  const std::uint32_t hpix =
-      detail::matrix_halo_pixels(rows, win->kh, win->kw, win->dh, win->dw, win->sh, win->sw);
+  const std::uint32_t hpix = detail::matrix_window_pixels(rows, *win);
   if (halo == 1 && (!detail::matrix_halo_stride(*win) || div_up(yc.w, 16) > target_.max_workgroup_count_x ||
                     div_up(yc.h, rows) > kMaxGroups ||
                     detail::matrix_halo_shared_bytes(subgroups, 16, hpix) > target_.max_shared_memory)) {

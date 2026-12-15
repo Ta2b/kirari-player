@@ -202,6 +202,14 @@ class Autotuner {
   static std::uint32_t pointwise_channels(const lower::Graph& graph, std::size_t node);
   // Le plus grand pas d'une Conv (1 : une autre couche).
   static std::uint32_t conv_stride(const lower::Graph& graph, std::size_t node);
+  // Les tuiles à halo du choix déduit qui passent devant les tables, relevées sans elles : devant celle de la
+  // famille (own_table), ou devant toutes (all_tables).
+  struct HaloAhead {
+    bool own_table = false;
+    bool all_tables = false;
+  };
+  HaloAhead halo_ahead(const lower::Graph& graph, std::size_t node, std::span<const KernelChoice> candidates,
+                       std::uint64_t pixels) const;
   // Le candidat par défaut (le premier) ; si sa sortie diffère de celle du noyau direct, le noyau direct.
   KernelChoice default_choice(const lower::Graph& graph, std::size_t node,
                               std::span<const KernelChoice> candidates);

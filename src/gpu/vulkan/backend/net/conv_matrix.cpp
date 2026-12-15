@@ -63,8 +63,7 @@ void add_halo(const Target& target, const MatrixShape& shape, std::vector<Kernel
     if (out[i].tuning.size() > 2) continue;  // B partagée
     const std::uint32_t tm = out[i].tuning[0];
     const std::uint32_t subgroups = out[i].tuning[1];
-    const std::uint32_t hpix =
-        matrix_halo_pixels(subgroups * tm, win->kh, win->kw, win->dh, win->dw, win->sh, win->sw);
+    const std::uint32_t hpix = matrix_window_pixels(subgroups * tm, *win);
     if ((wide + 15) / 16 > target.max_workgroup_count_x ||
         (height + (subgroups * tm) - 1) / (subgroups * tm) > kMaxGroups ||
         matrix_halo_shared_bytes(subgroups, 16, hpix) > target.max_shared_memory) {
@@ -237,6 +236,10 @@ std::uint32_t matrix_step_channels(std::uint32_t cinp, std::uint32_t subgroups, 
 
 bool matrix_halo_stride(const Window& win) {
   return (win.sh == 1 || win.sh == 2) && (win.sw == 1 || win.sw == 2);
+}
+
+std::uint32_t matrix_window_pixels(std::uint32_t rows, const Window& win) {
+  return matrix_halo_pixels(rows, win.kh, win.kw, win.dh, win.dw, win.sh, win.sw);
 }
 
 std::uint32_t matrix_halo_step_channels(std::uint32_t cinp, std::uint32_t subgroups, std::uint32_t hpix,

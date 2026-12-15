@@ -55,8 +55,9 @@ namespace kirari::gpu::vk::net {
 // matrices) ; 42 : tuiles à halo 2 × 4 des grilles de 2^14 à 2^18 pixels, devant les tables sous la porte
 // stricte ; 43 : sortie des autres blocs rangée par phases, comme la lit la colle ; 44 : c96_wino à 16
 // colonnes par groupe ; 45 : bloc 2 du DistilDRBA fusionné sans sa ConvTranspose finale (avec matrices) ; 46
-// : blocs du RIFE fusionné sans leur ConvTranspose finale (avec matrices)
-inline constexpr std::uint32_t kArtifactVersion = 46;
+// : blocs du RIFE fusionné sans leur ConvTranspose finale (avec matrices) ; 47 : tuiles à halo de pas 2 des
+// têtes de bloc sur les petites grilles
+inline constexpr std::uint32_t kArtifactVersion = 47;
 
 struct ShaderHash {
   std::string shader;

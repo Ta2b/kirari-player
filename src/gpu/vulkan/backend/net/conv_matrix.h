@@ -73,6 +73,8 @@ std::uint32_t matrix_step_channels(std::uint32_t cinp, std::uint32_t subgroups, 
                                    std::uint32_t np, std::uint32_t max_shared);
 // Le pas que les tuiles à halo savent lire : 1 ou 2 dans chaque sens (net_conv_coopmat.glsl, HALO).
 bool matrix_halo_stride(const Window& win);
+// Pixels de la fenêtre d'un groupe à halo de rows lignes de sortie (matrix_halo_pixels).
+std::uint32_t matrix_window_pixels(std::uint32_t rows, const Window& win);
 // Variante à halo : le plus grand de 64, 32, 16 qui divise cinp et dont les deux fenêtres tiennent.
 std::uint32_t matrix_halo_step_channels(std::uint32_t cinp, std::uint32_t subgroups, std::uint32_t hpix,
                                         std::uint32_t max_shared);

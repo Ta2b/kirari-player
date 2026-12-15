@@ -308,19 +308,9 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
     const std::vector<KernelChoice> ranked = ranked_choices(*tables_.own, signature, all);
     return !ranked.empty() && low_precision(ranked.front());
   }();
-  // Les tuiles à halo à canaux découpés des petites grilles (tune/deduced.h, small_halo_split), et celles de
-  // pas 2 (strided_halo), passent devant la table Ada, relevée avant qu'elles ne soient candidates.
-  const bool strided = conv_stride(graph, node) > 1;
-  const bool halo_split =
-      strided ? strided_halo(profile_.target, candidates, pixels) != nullptr
-              : small_halo_split(profile_.target, candidates, pixels, input_channels(graph, node)) != nullptr;
-  // Sous la porte stricte, les tuiles à halo des grilles moyennes (tune/deduced.h, halo_tile)
-  // passent devant les tables, relevées au nœud seul et à basse fréquence : RIFE 4.25 en 1080p, bloc 4, la
-  // table Ada y prenait une tuile à 49 µs dans le réseau, contre 40.
-  if (options_.strict && !strided &&
-      halo_tile(profile_.target, candidates, pixels, input_channels(graph, node)) != nullptr)
-    return default_choice(graph, node, candidates);
-  if (tables_.own != nullptr && !table_low_first && !halo_split) {
+  const HaloAhead ahead = halo_ahead(graph, node, candidates, pixels);
+  if (ahead.all_tables) return default_choice(graph, node, candidates);
+  if (tables_.own != nullptr && !table_low_first && !ahead.own_table) {
     // Un essai de l'abaissement passe sa variante devant chaque rang (tune/deduced.h, with_trials).
     std::vector<KernelChoice> ranks =
         with_trials(trial_target(), ranked_choices(*tables_.own, signature, candidates), candidates);
@@ -350,6 +340,22 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
     }
   }
   return default_choice(graph, node, candidates);
+}
+
+Autotuner::HaloAhead Autotuner::halo_ahead(const lower::Graph& graph, std::size_t node,
+                                           std::span<const KernelChoice> candidates,
+                                           std::uint64_t pixels) const {
+  // Les tuiles à halo à canaux découpés des petites grilles (tune/deduced.h, small_halo_split), et celles de
+  // pas 2 (strided_halo), passent devant la table Ada, relevée avant qu'elles ne soient candidates.
+  if (conv_stride(graph, node) > 1)
+    return {.own_table = strided_halo(profile_.target, candidates, pixels) != nullptr};
+  const std::uint32_t channels = input_channels(graph, node);
+  // Sous la porte stricte, les tuiles à halo des grilles moyennes (tune/deduced.h, halo_tile)
+  // passent devant les tables, relevées au nœud seul et à basse fréquence : RIFE 4.25 en 1080p, bloc 4, la
+  // table Ada y prenait une tuile à 49 µs dans le réseau, contre 40.
+  return {
+      .own_table = small_halo_split(profile_.target, candidates, pixels, channels) != nullptr,
+      .all_tables = options_.strict && halo_tile(profile_.target, candidates, pixels, channels) != nullptr};
 }
 
 namespace {
