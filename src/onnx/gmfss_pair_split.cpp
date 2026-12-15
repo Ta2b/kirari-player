@@ -1,7 +1,6 @@
 #include "onnx/gmfss_pair_split.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -31,18 +30,6 @@ bool motion_valid(const GmfssPairManifest& m) {
   if (m.motion_height == 0 && m.motion_width == 0) return true;
   return m.motion_height >= 32 && m.motion_width >= 32 && m.motion_height % 32 == 0 &&
          m.motion_width % 32 == 0 && m.motion_height <= m.height && m.motion_width <= m.width;
-}
-
-std::optional<std::string> read_size(std::string_view rest, int& height, int& width) {
-  const std::size_t gap = rest.find(' ');
-  const std::string_view hs = rest.substr(0, gap);
-  const std::string_view ws = gap == std::string_view::npos ? std::string_view() : rest.substr(gap + 1);
-  const auto h = std::from_chars(hs.data(), hs.data() + hs.size(), height);
-  const auto w = std::from_chars(ws.data(), ws.data() + ws.size(), width);
-  if (h.ec != std::errc{} || w.ec != std::errc{} || h.ptr != hs.data() + hs.size() ||
-      w.ptr != ws.data() + ws.size())
-    return "taille illisible";
-  return std::nullopt;
 }
 
 struct Seen {
@@ -89,16 +76,8 @@ std::expected<GmfssPairManifest, Refusal> parse_gmfss_pair_manifest(std::string_
   };
   GmfssPairManifest manifest;
   Seen seen;
-  while (!text.empty()) {
-    const std::size_t end = text.find('\n');
-    const std::string_view line = text.substr(0, end);
-    text = end == std::string_view::npos ? std::string_view() : text.substr(end + 1);
-    if (line.empty()) continue;
-    const std::size_t space = line.find(' ');
-    const std::string_view rest =
-        space == std::string_view::npos ? std::string_view() : line.substr(space + 1);
-    if (auto problem = read_field(line.substr(0, space), rest, manifest, seen))
-      return bad(std::move(*problem));
+  while (const auto line = next_manifest_line(text)) {
+    if (auto problem = read_field(line->key, line->rest, manifest, seen)) return bad(std::move(*problem));
   }
   if (!seen.header || !seen.size) return bad("en-tête ou taille absents");
   if (!size_valid(manifest.height, manifest.width)) return bad("taille que les noyaux ne prennent pas");

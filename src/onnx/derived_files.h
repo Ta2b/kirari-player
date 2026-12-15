@@ -110,6 +110,51 @@ inline std::string format_sizes(const std::vector<std::uint64_t>& sizes) {
 
 // --- Lignes communes des manifestes ---
 
+// Une ligne « clé reste » d'un manifeste.
+struct ManifestLine {
+  std::string_view key;
+  std::string_view rest;
+};
+
+// La ligne non vide suivante de text, retirée de text ; rien à la fin.
+inline std::optional<ManifestLine> next_manifest_line(std::string_view& text) {
+  while (!text.empty()) {
+    const std::size_t end = text.find('\n');
+    const std::string_view line = text.substr(0, end);
+    text = end == std::string_view::npos ? std::string_view() : text.substr(end + 1);
+    if (line.empty()) continue;
+    const std::size_t space = line.find(' ');
+    return ManifestLine{
+        .key = line.substr(0, space),
+        .rest = space == std::string_view::npos ? std::string_view() : line.substr(space + 1)};
+  }
+  return std::nullopt;
+}
+
+// Le nombre en tête de rest, retiré avec les espaces qui le suivent ; rien s'il ne se lit pas.
+inline std::optional<int> next_number(std::string_view& rest) {
+  int value = 0;
+  const char* first = rest.data();
+  const auto [stop, error] = std::from_chars(first, first + rest.size(), value);
+  if (error != std::errc{}) return std::nullopt;
+  rest.remove_prefix(static_cast<std::size_t>(stop - first));
+  while (!rest.empty() && rest.front() == ' ') rest.remove_prefix(1);
+  return value;
+}
+
+// « hauteur largeur », rien d'autre ; rien : lue.
+inline std::optional<std::string> read_size(std::string_view rest, int& height, int& width) {
+  const std::size_t gap = rest.find(' ');
+  const std::string_view hs = rest.substr(0, gap);
+  const std::string_view ws = gap == std::string_view::npos ? std::string_view() : rest.substr(gap + 1);
+  const auto h = std::from_chars(hs.data(), hs.data() + hs.size(), height);
+  const auto w = std::from_chars(ws.data(), ws.data() + ws.size(), width);
+  if (h.ec != std::errc{} || w.ec != std::errc{} || h.ptr != hs.data() + hs.size() ||
+      w.ptr != ws.data() + ws.size())
+    return "taille illisible";
+  return std::nullopt;
+}
+
 // Une ligne « piece », « sizes » ou « digests » : vrai si elle est lue, faux si la clé en est une autre, le
 // problème si elle est refusée. Un morceau est un nom de fichier seul : jamais de dossier, de « . », de « ..
 // », de « : » ni de nom que Windows lit autrement (is_piece_file_name).

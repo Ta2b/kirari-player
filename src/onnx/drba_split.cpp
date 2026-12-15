@@ -1,7 +1,6 @@
 #include "onnx/drba_split.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <format>
 #include <limits>
@@ -9,7 +8,6 @@
 #include <optional>
 #include <set>
 #include <string_view>
-#include <system_error>
 #include <utility>
 
 #include "core/file_sync.h"
@@ -475,17 +473,6 @@ std::optional<std::string> manifest_problem(const DrbaFusedManifest& manifest, b
   return piece_count_problem(manifest);
 }
 
-// Le nombre en tête de rest, retiré avec les espaces qui le suivent ; rien s'il ne se lit pas.
-std::optional<int> next_number(std::string_view& rest) {
-  int value = 0;
-  const char* first = rest.data();
-  const auto [stop, error] = std::from_chars(first, first + rest.size(), value);
-  if (error != std::errc{}) return std::nullopt;
-  rest.remove_prefix(static_cast<std::size_t>(stop - first));
-  while (!rest.empty() && rest.front() == ' ') rest.remove_prefix(1);
-  return value;
-}
-
 }  // namespace
 
 std::expected<DrbaFusedManifest, Refusal> parse_drba_manifest(std::string_view text) {
@@ -497,14 +484,9 @@ std::expected<DrbaFusedManifest, Refusal> parse_drba_manifest(std::string_view t
   bool header = false;
   bool has_size = false;
   bool has_tail = false;
-  while (!text.empty()) {
-    const std::size_t end = text.find('\n');
-    std::string_view line = text.substr(0, end);
-    text = end == std::string_view::npos ? std::string_view() : text.substr(end + 1);
-    if (line.empty()) continue;
-    const std::size_t space = line.find(' ');
-    const std::string_view key = line.substr(0, space);
-    std::string_view rest = space == std::string_view::npos ? std::string_view() : line.substr(space + 1);
+  while (const auto line = next_manifest_line(text)) {
+    const std::string_view key = line->key;
+    std::string_view rest = line->rest;
     const auto number = [&rest] { return next_number(rest); };
     if (key == "kirari-drba-fused") {
       if (rest != "1") return bad("version " + std::string(rest));
