@@ -334,20 +334,10 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
       detail::div_up(yc.w, detail::kTileWidth) > target_.max_workgroup_count_x)
     return detail::refuse_node(RefusalCode::ShapeInvalid, n, "image trop grande pour cN_wino");
 
-  detail::ConvConstants e{.act = static_cast<std::uint32_t>(attrs.epilogue.act),
-                          .alpha = attrs.epilogue.alpha,
-                          .lo = attrs.epilogue.lo,
-                          .hi = attrs.epilogue.hi};
-  Binding residual{};
-  if (attrs.epilogue.residual || attrs.epilogue.gate) {
-    auto r = bind(n.inputs[lower::kConvResidual]);
-    if (!r) return std::unexpected(r.error());
-    e.tr = r->type;
-    e.lr = r->desc.order;
-    e.crp = r->desc.cp;
-    e.residual = attrs.epilogue.gate ? 2U : 1U;
-    residual = r->binding;
-  }
+  detail::ConvConstants e;
+  auto bound_residual = conv_residual(n, attrs.epilogue, e);
+  if (!bound_residual) return std::unexpected(bound_residual.error());
+  Binding residual = *bound_residual;
   Binding gate_w{};
   Binding gate_b{};
   std::array<std::uint32_t, 5> gate_constants{};  // GATE, G_ACT, G_ALPHA, G_LO, G_HI
@@ -369,12 +359,8 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
         .kind = BindingKind::Blob,
         .index = add_blob(channel_floats(detail::constant_input(graph_, *g, lower::kConvB), *channels))};
   }
-  Binding slope{};
-  if (attrs.epilogue.act == lower::Activation::PRelu) {
-    const lower::Tensor* s = detail::constant_input(graph_, n, lower::kConvSlope);
-    if (s == nullptr) return detail::refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
-    slope = {.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, yc.c))};
-  }
+  const auto slope = prelu_slope(n, attrs.epilogue, yc.c);
+  if (!slope) return std::unexpected(slope.error());
   // Constantes 30 à 39 du noyau : PAIRS, WG, CG, SPACE, SPACE_CRD, puis GATE et l'activation de la porte ;
   // 40, B_COLS, seulement sur essai (le programme d'avant reste le même).
   std::vector<std::uint32_t> constants = detail::conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);
@@ -396,7 +382,7 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
   const Binding b{.kind = BindingKind::Blob,
                   .index = add_blob(channel_floats(detail::constant_input(graph_, n, lower::kConvB), yc.c))};
   emit(index, detail::cn_wino_shader(*channels, float_sums), std::move(constants),
-       {x->binding, w, b, slope, residual, y->binding, gate_w, gate_b}, {},
+       {x->binding, w, b, *slope, residual, y->binding, gate_w, gate_b}, {},
        {detail::div_up(yc.w, tile_width), detail::div_up(yc.h, 2 * pairs), x->desc.n});
   // Un sous-groupe par paire de lignes et part de canaux : 32 invocations exigées.
   if (target_.subgroup_size != detail::kSubgroup) program_.dispatches.back().subgroup = detail::kSubgroup;
