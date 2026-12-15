@@ -379,6 +379,11 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
   for (const std::uint32_t c : detail::space_constants(attrs.epilogue)) constants.push_back(c);
   constants.insert(constants.end(), gate_constants.begin(), gate_constants.end());
   detail::add_b_columns(constants, target_);
+  const std::uint32_t tile_width = *channels == 96 && !float_sums ? 16 : detail::kTileWidth;  // ESSAI
+  if (tile_width != detail::kTileWidth) {
+    constants.resize(41, 0);
+    constants.push_back(tile_width);
+  }
   const Binding w{.kind = BindingKind::Blob,
                   .index = add_blob(detail::cn_wino_weights(*detail::constant_input(graph_, n, lower::kConvW),
                                                             target_.weights_columns))};
@@ -386,7 +391,7 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
                   .index = add_blob(channel_floats(detail::constant_input(graph_, n, lower::kConvB), yc.c))};
   emit(index, detail::cn_wino_shader(*channels, float_sums), std::move(constants),
        {x->binding, w, b, slope, residual, y->binding, gate_w, gate_b}, {},
-       {detail::div_up(yc.w, detail::kTileWidth), detail::div_up(yc.h, 2 * pairs), x->desc.n});
+       {detail::div_up(yc.w, tile_width), detail::div_up(yc.h, 2 * pairs), x->desc.n});
   // Un sous-groupe par paire de lignes et part de canaux : 32 invocations exigées.
   if (target_.subgroup_size != detail::kSubgroup) program_.dispatches.back().subgroup = detail::kSubgroup;
   if (g != nullptr) {

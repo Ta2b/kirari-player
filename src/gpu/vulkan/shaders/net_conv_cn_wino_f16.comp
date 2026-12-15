@@ -78,11 +78,13 @@ layout(constant_id = 39) const float G_HI = 0.0;
 // 1 : tuiles de poids rangées en colonnes (net/conv_cn_wino.cpp, cn_wino_weights ; la porte en
 // matrix_weights_columns), essai --vk-weights-columns.
 layout(constant_id = 40) const uint B_COLS = 0;
+// Colonnes de sortie d'un groupe, 32 ou 16 (une tuile de 16 pixels par ligne, comme les blocs de 16 × 2 de
+// nets/drba/tail.cuh) : deux fois plus de groupes sur une petite grille.
+layout(constant_id = 41) const uint TW = 32;
 
 const uint C = KIRARI_WINO_CHANNELS;               // canaux d'entrée et de sortie
 const uint NT = C / 16u;             // tuiles de 16 canaux
 const uint CQ = C / 8u;              // uvec4 des canaux d'un pixel
-const uint TW = 32u;                 // colonnes de sortie d'un groupe
 const uint HW = TW + 2u;             // colonnes de la fenêtre
 const uint HROWS = 2u * PAIRS + 2u;  // lignes de la fenêtre
 const uint PITCH = CQ + 1u;          // uvec4 d'un pixel de la fenêtre : C demis + 8 de décalage
