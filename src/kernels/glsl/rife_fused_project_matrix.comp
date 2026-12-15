@@ -70,7 +70,7 @@ void main() {
       v = feature.v[(uint(m) * pc.f_width + uint(n)) * kQuads + k];
     // Les canaux de bourrage au-delà de CIN, que le réseau n'écrit pas forcément : à zéro (un NaN y passerait
     // les poids nuls).
-    if (CIN % 8u != 0u && 8u * k + 8u > CIN) {
+    if (CIN % 16u != 0u && 8u * k + 8u > CIN) {
       [[unroll]] for (uint i = 0u; i < 4u; ++i) {
         const uint c = 8u * k + 2u * i;
         v[i] = c >= CIN ? 0u : (c + 1u >= CIN ? v[i] & 0xFFFFu : v[i]);
