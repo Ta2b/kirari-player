@@ -154,17 +154,17 @@ void check_matrix_shared(std::uint32_t subgroups, std::uint32_t tm, std::uint32_
   }
 }
 
-// Tuiles à halo d'une Conv 3 × 3 de la variante coopmat, B jamais partagée (SpecId 16 et 17 : KH, KW ; 20 et
-// 21 : DH, DW ; 38 : HALO).
+// Tuiles à halo d'une Conv 3 × 3 de la variante coopmat, B jamais partagée (SpecId 10 : CIN, 64 canaux en
+// plusieurs paquets, donc deux fenêtres ; 16 et 17 : KH, KW ; 20 et 21 : DH, DW ; 38 : HALO).
 void check_halo_shared(std::uint32_t subgroups, std::uint32_t tm) {
   const std::span<const std::uint32_t> wide = vk::net::spirv::words("net_conv_coopmat_f16");
   REQUIRE_FALSE(wide.empty());
   for (const std::uint32_t kc : {16U, 32U}) {
     INFO(subgroups << " sous-groupes, tm " << tm << ", kc " << kc);
     const std::uint32_t hpix = vk::net::detail::matrix_halo_pixels(subgroups * tm, 3, 3, 1, 1);
-    const std::map<std::uint32_t, std::uint32_t> c{
-        {13, 48}, {16, 3},  {17, 3}, {20, 1}, {21, 1}, {30, tm}, {31, subgroups * 32},
-        {32, 32}, {33, kc}, {38, 1}};
+    const std::map<std::uint32_t, std::uint32_t> c{{10, 64}, {13, 48}, {16, 3},  {17, 3},
+                                                   {20, 1},  {21, 1},  {30, tm}, {31, subgroups * 32},
+                                                   {32, 32}, {33, kc}, {38, 1}};
     CHECK(spirv_shared_bytes(wide, c).value_or(0) ==
           vk::net::detail::matrix_halo_shared_bytes(subgroups, kc, hpix));
   }
