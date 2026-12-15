@@ -205,9 +205,7 @@ bool int8_dot4_graphs_allowed(GpuFamily family) {
 }
 
 bool matrix_b_columns_suited(GpuFamily family) {
-  return family == GpuFamily::AmdRdna3 || family == GpuFamily::AmdRdna4 ||
-         family == GpuFamily::NvidiaTuring || family == GpuFamily::NvidiaAmpere ||
-         family == GpuFamily::NvidiaAda || family == GpuFamily::NvidiaBlackwell;
+  return family == GpuFamily::AmdRdna3 || family == GpuFamily::AmdRdna4;
 }
 
 bool cn_wino_first_suited(GpuFamily family) {

@@ -84,9 +84,7 @@ bool int8_dot4_graphs_allowed(GpuFamily family);
 // Les familles où chaque voie d'un produit matriciel lit une colonne de la matrice B (WMMA de RDNA 3 et 4,
 // GPUOpen) : les poids rangés en colonnes s'y lisent par blocs de 16 octets au lieu de demi par demi (essai
 // --vk-weights-columns, net::Target::weights_columns). Compilé par ACO sur des appareils RADV nuls (gfx1152,
-// gfx1201), non mesuré ; le pilote AMD de Windows compile autrement. Sur NVIDIA (mma m16n8k16, PTX ISA),
-// chaque voie tient des paires de k consécutifs d'une même colonne de B : contiguës aussi en colonnes ; à
-// l'essai.
+// gfx1201), non mesuré ; le pilote AMD de Windows compile autrement.
 bool matrix_b_columns_suited(GpuFamily family);
 
 // Le Winograd vertical cN_wino en tête des 3 × 3 de C → C (net::Target::wino_cn) : mesuré gagnant sur Ada
