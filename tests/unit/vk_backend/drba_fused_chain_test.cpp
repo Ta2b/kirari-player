@@ -79,14 +79,13 @@ TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier"
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
   // Sans matrices aussi : X_1 et X_2 y sont écrits en Nhwc16 par leur colle, comme avec.
   const std::uint32_t trials = GENERATE(0U, kTrialVkNoMatrix);
-  // Le bloc 2 hors porte stricte (sommes float16 permises, comme la queue du natif CUDA) : son écart, à
-  // juger.
+  // Le bloc 2 sommé en float16 (défaut avec matrices, comme la queue du natif CUDA) ou sous la porte stricte.
   const bool sums16 = GENERATE(false, true);
   CAPTURE(trials, sums16);
   if (sums16 && trials != 0U) SKIP("sommes float16 du bloc 2 : avec matrices seulement");
   TempDir dir("kirari-drba-fused-vk");
   std::unique_ptr<VulkanBackend> backend =
-      make_backend(dir.path() / "cache", {.drba_tail_sums16 = sums16}, trials);
+      make_backend(dir.path() / "cache", {.drba_tail_strict = !sums16}, trials);
   if (!backend->capabilities().drba_fused) SKIP("appareil sans stockage 16 bits");
   constexpr int h = 64;
   constexpr int w = 128;

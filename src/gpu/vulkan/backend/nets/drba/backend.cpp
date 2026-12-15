@@ -71,12 +71,13 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
     if (!request) return std::unexpected(std::move(request.error()));
     // Comme le RIFE fusionné (nets/rife/backend.cpp) : FP16 et sommes en float, porte stricte quel que soit
-    // le réglage « Vitesse avant précision ». Le DistilDRBA natif CUDA somme sa queue en float16
-    // (nets/drba/tail.cuh) ; ici, les sommes float16 ne font rien gagner en lecture (RTX 4070 Ti, cache neuf,
-    // vérification cochée : 1,92 ms en porte stricte, 1,92 toutes permises, 1,90 en queue
-    // seule ; 3,26 / 3,30 / 3,24 ms sans matrices) et coûtent 87,0 → 80,8 dB au bloc 2 contre le calcul en
-    // float (encodeur sans matrices : 84,2 → 78,5 dB).
-    request->strict = !(options_.drba_tail_sums16 && i == kernels::kDrbaFusedBlocks && !fixed);
+    // le réglage « Vitesse avant précision ». Sauf le bloc 2 sur une carte à matrices, sommé en float16 comme
+    // la queue du DistilDRBA natif CUDA (nets/drba/tail.cuh) : ses Conv en c96_wino_f16, 26-27 µs au lieu de
+    // 32-33, la fenêtre 0,998 → 0,930 ms (RTX 4070 Ti, 1080p, banc [.drba_fused_banc]) pour 0,02 dB de moins
+    // contre l'interpréteur float (62,22 → 62,20 dB à tau 0,5). Sans matrices, rien à gagner (3,26 ms en
+    // porte stricte, 3,24 la queue permise).
+    const bool tail16 = profile_.target.matrix_units && !options_.drba_tail_strict;
+    request->strict = !(tail16 && i == kernels::kDrbaFusedBlocks && !fixed);
     // Les têtes des blocs 1 et 2 lisent X_k en Nhwc16, écrit ainsi par leur colle (drba_fused_glue.comp,
     // XHWC) : sans la copie de 109 canaux que l'abaissement ajoutait (net/build.cpp).
     request->nhwc_input = i >= 2;
