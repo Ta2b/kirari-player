@@ -13,7 +13,9 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
      GMFSS dans le graphe compilé (#1195), verdict sans chrono pour toutes les architectures (#1196), barre
      de construction TensorRT fidèle (#1198, retirée depuis avec TensorRT), Auto par
      génération NVIDIA, mesuré sur l'Ada et déduit ailleurs (#1199). Reste en fin de plan : la recalibration
-     de l'Auto carte par carte ;
+     de l'Auto carte par carte. Faite sur la RTX 4070 Ti (15 décembre, `interpolation.md`) : la calibration
+     mesure ce que l'Auto joue, ArtCNN compris sans matrices (#1491), CUDA tient la chaîne de Qualité en
+     1080p, Vulkan en 720p avec la stabilisation pleine taille ; restent la RX 6500 et la Radeon 860M ;
   3. Vulkan au niveau du natif, en GLSL (rapport « Méthode Vulkan et Slang » du 3 décembre) : les recettes
      du natif portées (Winograd vertical, poids par tuile, colle fondue, barrières différées), coopmat2 sur
      NVIDIA, autotuner et liste blanche par pilote ailleurs ; un socle sans matrices coopératives (GTX 10/16,
@@ -132,7 +134,8 @@ Aucune release ni étiquette sans demande de Tatoub (les releases rapides aux ja
   SPAN qui ne refait que les tuiles changées d'un panoramique ; voie bon marché pour les aplats sans trait.
 - **Hors du plan** : les mesures Windows (banc Windows contre Linux, mpv-AnimeJaNai en DirectML) et le
   portable RTX 4050.
-- **TemporalFix** : son coût dans la calibration de l'Auto ; sous Vulkan, sa mesure puis la fusion (`temporalfix.md`).
+- **TemporalFix** : son coût dans la calibration de l'Auto est mesuré (la calibration joue la stabilisation
+  de l'utilisateur, `interpolation.md`) ; sous Vulkan, la fusion (`temporalfix.md`).
 - **Licence des LUT** : source retrouvée, aucune licence ; autorisation écrite de l'auteur à obtenir
   (`data/luts/ATTRIBUTION.md`). Elle bloque aussi la signature Windows par SignPath
   (`signature-des-releases.md`).
