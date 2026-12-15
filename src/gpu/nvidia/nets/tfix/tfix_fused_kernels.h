@@ -42,7 +42,7 @@ struct TfixShape {
   std::size_t mask_half = 0;
   std::size_t conf_out = 0;
   std::size_t net_out = 0;
-  // Le rangement de X_b, Y_b, de l'entrée et de la sortie de la tête : en plans (TensorRT), ou par pixel au
+  // Le rangement de X_b, Y_b, de l'entrée et de la sortie de la tête : en plans (l'ancien), ou par pixel au
   // pas *_ld (noyaux natifs, kernels::tfix_in_ld et tfix_out_ld). En plans, le pas est le nombre de canaux.
   bool native = false;
   int xld[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays)

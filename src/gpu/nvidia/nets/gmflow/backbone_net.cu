@@ -96,7 +96,7 @@ __global__ void __launch_bounds__(256) block_end_kernel(EndParams p) {
     float xa = (x - ca.x) * ca.y, yb = (y - cb.x) * cb.y;
     if (p.in_relu) xa = fmaxf(xa, 0.F);
     if (p.skip_relu) yb = fmaxf(yb, 0.F);
-    // TensorRT matérialise en Half les sorties InorRelu et Inor avant le résiduel AddRelu.
+    // En Half, les sorties InorRelu et Inor avant le résiduel AddRelu : les arrondis de l'ancien TensorRT.
     if (p.in_stats != nullptr) xa = __half2float(__float2half_rn(xa));
     if (p.skip_stats != nullptr) yb = __half2float(__float2half_rn(yb));
     const __half h = __float2half_rn(fmaxf(xa + yb, 0.F));

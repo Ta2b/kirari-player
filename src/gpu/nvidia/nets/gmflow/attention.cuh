@@ -426,7 +426,7 @@ __device__ __forceinline__ void finish(cn::Frag<PV> (&o)[2 * kPairs], const floa
 #pragma unroll
     for (int nt = 0; nt < 2 * kPairs; ++nt) y[nt].promote();
   }
-  // TensorRT écrit le résultat Half de merge avant les statistiques FP32 de LayerNorm.
+  // Le résultat Half de merge avant les statistiques FP32 de LayerNorm : les arrondis de l'ancien TensorRT.
   if constexpr (A != Acc::kF16) {
 #pragma unroll
     for (auto& tile : y) {
