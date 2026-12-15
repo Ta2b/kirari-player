@@ -206,6 +206,11 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   en lecture, un passage, 1,56 → 1,54 ms (médiane) à une horloge plus basse (2070 → 1980 MHz). Contre
   l'interpréteur float, 62,22 → 62,20 dB à tau 0,5. Sans matrices, inchangé (3,26 ms en porte stricte, 3,24 la
   queue permise : rien à gagner).
+- **DistilDRBA : Winograd de la queue à 16 colonnes par groupe** (15 décembre 2026) : `c96_wino_f16`, les huit
+  Conv du corps du bloc 2, prend des groupes de 16 × 2 × PAIRS pixels au lieu de 32 (`cn_wino_tile_width`),
+  comme les blocs de 16 × 2 de nets/drba/tail.cuh : en 1080p (120 × 68), 272 groupes au lieu de 136 pour 60
+  SM. RTX 4070 Ti, banc à instant seul, un passage : 26-28 → 24-25 µs par couche (214 → 197 µs les huit),
+  fenêtre 0,933 → 0,928 ms. PSNR identiques au dix-millième. Le CUDA reste à ~14 µs par couche.
 - **TemporalFix fusionné : entrées des Conv écrites point par point** (15 décembre 2026) : avec matrices, X_0 à
   X_2 et l'entrée de la tête sont rangés par pixel au pas de 16 ou 32 canaux ; `tfix_fused_first`, `_glue` et
   `_conf` les écrivaient canal par canal, 2 octets au pas du point. Ils gardent les canaux d'un point par paires

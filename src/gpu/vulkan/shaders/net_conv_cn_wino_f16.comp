@@ -1,17 +1,17 @@
 #version 450
 // Conv 3 × 3 de C canaux vers C (pas 1, bord 1) par Winograd F(2,3) vertical et matrices coopératives, sommes en
-// float16 : le noyau des corps de SPAN. C, multiple de 16 jusqu'à 64, vient de la compilation
-// (-DKIRARI_WINO_CHANNELS, un module par largeur nommé net_conv_c<C>_wino_f16, backend/CMakeLists.txt) : 64 pour
-// SPAN C64, 48 pour AnimeJaNai Performance (b5f48), 32 et 16 pour ArtCNN. Un groupe couvre 32 colonnes et
-// 2 × PAIRS lignes de sortie ; la fenêtre de ces lignes (avec une ligne et une colonne de bord de chaque côté) et
-// de ses C canaux est copiée une fois en mémoire partagée (lignes de C + 8 demis, un nombre impair de 16 octets,
-// contre les conflits de bancs). Pour chaque paire de lignes, les quatre lignes d'entrée d0…d3 d'une colonne de
-// prise dx donnent v0 = d0 − d2, v1 = d1 + d2, v2 = d2 − d1, v3 = d1 − d3, multipliées par les poids transformés
-// de l'hôte (g0, (g0 + g1 + g2) / 2, (g0 − g1 + g2) / 2, g2 de la colonne dx, net/conv_cn_wino.cpp) : 12 produits
-// par paire de lignes au lieu de 18. La sortie se reconstruit en y0 = m0 + m1 + m2, y1 = m1 − m2 − m3, puis passe
-// par l'épilogue de net_conv_coopmat.glsl (biais, résiduel ou porte de SPAN, activation, DepthToSpace fondu).
-// Un sous-groupe de 32 calcule une paire de lignes et C / CG canaux de sortie (trois parts à 48 canaux, comme les
-// trois warps de nets/span/wino.cuh, backend CUDA). Repris d'un noyau Slang d'essai, retiré du dépôt.
+// float16 : le noyau des corps de SPAN. C, multiple de 16 jusqu'à 64, vient de la compilation (-DKIRARI_WINO_CHANNELS,
+// un module par largeur nommé net_conv_c<C>_wino_f16, backend/CMakeLists.txt) : 64 pour SPAN C64, 48 pour AnimeJaNai
+// Performance (b5f48), 32 et 16 pour ArtCNN. Un groupe couvre TW colonnes (32, 16 pour la queue de DistilDRBA) et 2 ×
+// PAIRS lignes de sortie ; la fenêtre de ces lignes (avec une ligne et une colonne de bord de chaque côté) et de ses C
+// canaux est copiée une fois en mémoire partagée (lignes de C + 8 demis, un nombre impair de 16 octets, contre les
+// conflits de bancs). Pour chaque paire de lignes, les quatre lignes d'entrée d0…d3 d'une colonne de prise dx donnent
+// v0 = d0 − d2, v1 = d1 + d2, v2 = d2 − d1, v3 = d1 − d3, multipliées par les poids transformés de l'hôte (g0, (g0 + g1
+// + g2) / 2, (g0 − g1 + g2) / 2, g2 de la colonne dx, net/conv_cn_wino.cpp) : 12 produits par paire de lignes au lieu
+// de 18. La sortie se reconstruit en y0 = m0 + m1 + m2, y1 = m1 − m2 − m3, puis passe par l'épilogue de
+// net_conv_coopmat.glsl (biais, résiduel ou porte de SPAN, activation, DepthToSpace fondu). Un sous-groupe de 32
+// calcule une paire de lignes et C / CG canaux de sortie (trois parts à 48 canaux, comme les trois warps de
+// nets/span/wino.cuh, backend CUDA). Repris d'un noyau Slang d'essai, retiré du dépôt.
 // Avec B_COLS, les tuiles de poids (et celles de la porte) sont rangées en colonnes et lues ainsi : sur RDNA 3,
 // chaque voie d'un WMMA lit alors sa colonne de B en deux fois 16 octets au lieu de 16 lectures de 2 octets.
 // Avec -DKIRARI_WINO_F32 (modules net_conv_c<C>_wino_f32, Target::wino_cn) : mêmes produits float16, sommes
@@ -78,8 +78,8 @@ layout(constant_id = 39) const float G_HI = 0.0;
 // 1 : tuiles de poids rangées en colonnes (net/conv_cn_wino.cpp, cn_wino_weights ; la porte en
 // matrix_weights_columns), essai --vk-weights-columns.
 layout(constant_id = 40) const uint B_COLS = 0;
-// Colonnes de sortie d'un groupe, 32 ou 16 (une tuile de 16 pixels par ligne, comme les blocs de 16 × 2 de
-// nets/drba/tail.cuh) : deux fois plus de groupes sur une petite grille.
+// Colonnes de sortie d'un groupe, 32 ou 16 (net/conv_cn_wino.h, cn_wino_tile_width) : à 16, deux fois plus
+// de groupes sur une petite grille.
 layout(constant_id = 41) const uint TW = 32;
 
 const uint C = KIRARI_WINO_CHANNELS;               // canaux d'entrée et de sortie
