@@ -49,9 +49,11 @@ struct RifeFusedKey {
   std::vector<std::string> artifacts;
   bool fused_tail =
       false;  // le dernier morceau s'arrête à F, la fin calcule sa ConvTranspose (sans matrices)
-  // Les morceaux des blocs 0 à N-2 s'arrêtent aussi à F (Nhwc16) : leur ConvTranspose finale par matrices
-  // (rife_fused_project_matrix) ; « fin-fondue-queues » dans la clé.
-  bool block_tails = false;
+  // Les blocs par matrices (avec la fin par matrices) : les morceaux des blocs 0 à N-2 s'arrêtent aussi à F
+  // (Nhwc16), leur ConvTranspose finale faite à part (rife_fused_project_matrix), et la tête de
+  // l'avant-dernier bloc, réduit de 2, se calcule dans sa colle (rife_glue_conv_block) ; « fin-matrices »
+  // dans la clé.
+  bool matrix_blocks = false;
   friend bool operator==(const RifeFusedKey&, const RifeFusedKey&) = default;
 };
 std::string rife_fused_artifact_key(const RifeFusedKey& key);
@@ -93,10 +95,14 @@ Done record_rife_fused_finish(PipelineCache& pipelines, Recorder& recorder,
 
 // Le bloc dont la colle calcule aussi la première Conv (rife_fused_glue_conv.comp), sans écrire X_k : le
 // dernier, en pleine résolution (134 Mo de X en 1920 × 1088). Son morceau est construit sans sa tête
-// (net/build.h, head_dropped). L'avant-dernier, à moitié (33 Mo), y perd, même la tête par matrices
-// (docs/decisions.md) : RTX 4070 Ti, en FMA, colle et Conv 0,48 ms séparées, 0,78 ms fondues.
-constexpr bool rife_glue_conv_block(const kernels::RifeFusedPlan& plan, int k) {
-  return k >= 1 && k == plan.blocks - 1 && plan.reduce[static_cast<std::size_t>(k)] == 1;
+// (net/build.h, head_dropped). L'avant-dernier, à moitié (33 Mo), seulement par matrices (matrix_blocks,
+// RifeFusedKey) : quatre invocations par point de X, une par point que moyenne son Resize d'entrée. En FMA,
+// et par matrices quand un fil enchaînait les quatre points, il y perdait (docs/decisions.md).
+constexpr bool rife_glue_conv_block(const kernels::RifeFusedPlan& plan, int k, bool matrix_blocks = false) {
+  const int last = plan.blocks - 1;
+  if (k < 1 || k > last) return false;
+  const int d = plan.reduce[static_cast<std::size_t>(k)];
+  return (k == last && d == 1) || (matrix_blocks && k == last - 1 && d == 2);
 }
 // Les canaux de Y du dernier bloc que lit la fin : flot et masque, aux quatre phases du DepthToSpace (canaux
 // 4c + p de c = 0 à 4). La fin les calcule elle-même, depuis F (rife_fused_finish_conv.comp) : le morceau du
@@ -183,8 +189,8 @@ class RifeFusedEngine final : public Engine {
   // même. matrix_subgroup : non nul, la tête du dernier bloc et la fin se calculent par matrices
   // coopératives, sous-groupes de cette taille (record_rife_fused_glue_conv_matrix,
   // record_rife_fused_finish_matrix). block_tails : la ConvTranspose finale des blocs 0 à N-2, dans l'ordre,
-  // quand leurs morceaux s'arrêtent à F (RifeFusedKey::block_tails, avec matrix_subgroup), vide sinon. Refus
-  // : InputMismatch (morceau de forme inattendue), ShapeInvalid, ceux de l'allocation.
+  // quand leurs morceaux s'arrêtent à F (RifeFusedKey::matrix_blocks, avec matrix_subgroup), vide sinon.
+  // Refus : InputMismatch (morceau de forme inattendue), ShapeInvalid, ceux de l'allocation.
   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const RifeFusedKey& key,
       std::vector<std::unique_ptr<VulkanEngine>> pieces, std::span<const net::ConvHead> heads,

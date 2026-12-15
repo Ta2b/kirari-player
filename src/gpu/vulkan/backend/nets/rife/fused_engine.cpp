@@ -112,7 +112,7 @@ std::string rife_fused_artifact_key(const RifeFusedKey& key) {
   const std::string_view output =
       key.motion ? "motion" : (key.warp == kernels::RifeWarp::CatmullRom ? "image-cubic" : "image");
   const std::string_view finish =
-      key.block_tails ? "fin-fondue-queues" : (key.fused_tail ? "fin-fondue" : "fin");
+      key.matrix_blocks ? "fin-matrices" : (key.fused_tail ? "fin-fondue" : "fin");
   return std::format("rife-fused-vk:{}x{}:{}:{}:{}:{}", key.height, key.width, output, reduce, finish,
                      artifacts);
 }
@@ -148,9 +148,9 @@ std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text)
     if (!d) return std::nullopt;
     key.plan.reduce[k] = *d;
   }
-  if (head[3] != "fin" && head[3] != "fin-fondue" && head[3] != "fin-fondue-queues") return std::nullopt;
-  key.block_tails = head[3] == "fin-fondue-queues";
-  key.fused_tail = key.block_tails || head[3] == "fin-fondue";
+  if (head[3] != "fin" && head[3] != "fin-fondue" && head[3] != "fin-matrices") return std::nullopt;
+  key.matrix_blocks = head[3] == "fin-matrices";
+  key.fused_tail = key.matrix_blocks || head[3] == "fin-fondue";
   if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width)) return std::nullopt;
   for (const std::string_view path : split(text, '|')) key.artifacts.emplace_back(path);
   if (key.artifacts.size() != static_cast<std::size_t>(key.plan.blocks) + 1) return std::nullopt;
@@ -218,7 +218,7 @@ Done RifeFusedEngine::expect_blocks(const RifeFusedKey& key,
     const kernels::FusedDims x = kernels::rife_fused_x(key.plan, k, key.height, key.width);
     const kernels::FusedDims y = kernels::rife_fused_y(key.plan, k, key.height, key.width);
     lower::Dims in{1, x.channels, x.height, x.width};
-    if (rife_glue_conv_block(key.plan, k)) {
+    if (rife_glue_conv_block(key.plan, k, key.matrix_blocks)) {
       if (head >= heads.size()) return refuse(RefusalCode::InputMismatch, "RIFE fusionné : tête manquante");
       if (auto ok = take_head(k, heads[head++]); !ok) return std::unexpected(ok.error());
       in = {1, head_channels_[i], x.height / 2, x.width / 2};
@@ -690,7 +690,7 @@ Done record_rife_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& reco
                                         std::span<const BufferView> y, const BufferView& weights,
                                         const BufferView& bias, int out_channels, const BufferView& head,
                                         const BufferView& flow, std::uint32_t subgroup_size) {
-  if (!rife_glue_conv_block(plan, k) || y.size() < static_cast<std::size_t>(k))
+  if (!rife_glue_conv_block(plan, k, true) || y.size() < static_cast<std::size_t>(k))
     return refuse(RefusalCode::InputMismatch,
                   std::format("RIFE fusionné : colle fondue du bloc {} refusée", k));
   const kernels::FusedDims x = kernels::rife_fused_x(plan, k, height, width);

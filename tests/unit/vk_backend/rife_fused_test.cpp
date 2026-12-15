@@ -106,6 +106,37 @@ double psnr_of(const std::vector<double>& got, const std::vector<double>& want, 
   return mse == 0.0 ? 200.0 : 10.0 * std::log10(peak * peak / mse);
 }
 
+// La première Conv d'un bloc (3 × 3, pas 2, marge 1, LeakyRelu) en double sur X en plans de h × w : sortie en
+// Nhwc (head.out_channels canaux) à h/2 × w/2.
+std::vector<double> head_conv_of(const net::ConvHead& head, const std::vector<double>& x, int h, int w) {
+  const int co = head.out_channels;
+  const int ci = head.in_channels;
+  const int oh = h / 2;
+  const int ow = w / 2;
+  std::vector<double> out(static_cast<std::size_t>(co * oh * ow));
+  for (int oy = 0; oy < oh; ++oy) {
+    for (int ox = 0; ox < ow; ++ox) {
+      for (int o = 0; o < co; ++o) {
+        double sum = head.bias[static_cast<std::size_t>(o)];
+        for (int c = 0; c < ci; ++c) {
+          for (int t = 0; t < 9; ++t) {
+            const int iy = 2 * oy + t / 3 - 1;
+            const int ix = 2 * ox + t % 3 - 1;
+            if (iy < 0 || ix < 0 || iy >= h || ix >= w) continue;
+            sum +=
+                head.weights[static_cast<std::size_t>((o * ci + c) * 9 + t)] *
+                x[(static_cast<std::size_t>(c) * static_cast<std::size_t>(h) + static_cast<std::size_t>(iy)) *
+                      static_cast<std::size_t>(w) +
+                  static_cast<std::size_t>(ix)];
+          }
+        }
+        out[static_cast<std::size_t>((oy * ow + ox) * co + o)] = sum < 0.0 ? sum * head.alpha : sum;
+      }
+    }
+  }
+  return out;
+}
+
 kernels::ref::RifeFusedState random_state(const kernels::RifeFusedPlan& plan, int h, int w,
                                           std::uint32_t seed) {
   std::mt19937 rng(seed);
@@ -367,28 +398,8 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
         std::span<const BufferView>(y_views).first(static_cast<std::size_t>(k)), params_buffer.view(), 16,
         conv.view(), compact.view());
   });
-  const std::vector<double> ref_x = kernels::ref::rife_fused_block_input(state, k);
-  std::vector<double> want_conv(static_cast<std::size_t>(16 * oh * ow));
-  for (int oy = 0; oy < oh; ++oy) {
-    for (int ox = 0; ox < ow; ++ox) {
-      for (int o = 0; o < 16; ++o) {
-        double sum = head.bias[static_cast<std::size_t>(o)];
-        for (int c = 0; c < 28; ++c) {
-          for (int t = 0; t < 9; ++t) {
-            const int iy = 2 * oy + t / 3 - 1;
-            const int ix = 2 * ox + t % 3 - 1;
-            if (iy < 0 || ix < 0 || iy >= h || ix >= w) continue;
-            sum += head.weights[static_cast<std::size_t>((o * 28 + c) * 9 + t)] *
-                   ref_x[(static_cast<std::size_t>(c) * static_cast<std::size_t>(h) +
-                          static_cast<std::size_t>(iy)) *
-                             static_cast<std::size_t>(w) +
-                         static_cast<std::size_t>(ix)];
-          }
-        }
-        want_conv[static_cast<std::size_t>((oy * ow + ox) * 16 + o)] = sum < 0.0 ? sum * 0.2 : sum;  // Nhwc16
-      }
-    }
-  }
+  const std::vector<double> want_conv =
+      head_conv_of(head, kernels::ref::rife_fused_block_input(state, k), h, w);
   score = psnr_of(download_half(rig, conv, want_conv.size()), want_conv, worst);
   INFO("colle fondue, Conv : PSNR " << score << " dB, écart maximal " << worst);
   CHECK(score >= 55.0);
@@ -417,6 +428,35 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
     score = psnr_of(download_half(rig, matrix_flow, 4 * area), fma_flow, worst);
     INFO("colle fondue par matrices, flot : écart maximal " << worst);
     CHECK(worst == 0.0);
+    // L'avant-dernier bloc, réduit de 2 (matrix_blocks) : X moyenné à la volée, sa Conv de 32 sorties.
+    const int before = plan.blocks - 2;
+    REQUIRE(rife_glue_conv_block(plan, before, true));
+    REQUIRE_FALSE(rife_glue_conv_block(plan, before));
+    net::ConvHead wide{.out_channels = 32, .in_channels = 28, .alpha = 0.2F};
+    for (int i = 0; i < 32 * 28 * 9; ++i)
+      wide.weights.push_back(static_cast<float>(rounded({small(rng)})[0]));
+    for (int i = 0; i < 32; ++i) wide.bias.push_back(static_cast<float>(rounded({small(rng)})[0]));
+    const RifeMatrixWeights wide_matrix = require_value(rife_glue_conv_matrix(wide));
+    const Buffer wide_weights = require_value(Buffer::create(
+        *rig.context, *rig.memory, wide_matrix.weights.size() * sizeof(std::uint16_t), MemoryUse::Device));
+    require_ok(
+        upload(*rig.context, *rig.memory, wide_weights, 0, std::as_bytes(std::span(wide_matrix.weights))));
+    const Buffer wide_bias = require_value(Buffer::create(
+        *rig.context, *rig.memory, wide_matrix.bias.size() * sizeof(float), MemoryUse::Device));
+    require_ok(upload(*rig.context, *rig.memory, wide_bias, 0, std::as_bytes(std::span(wide_matrix.bias))));
+    const std::vector<double> want_before =
+        head_conv_of(wide, kernels::ref::rife_fused_block_input(state, before), h / 2, w / 2);
+    const Buffer before_conv = half_buffer(rig, want_before.size());
+    run(rig, [&](Recorder& r) {
+      return record_rife_fused_glue_conv_matrix(
+          *rig.pipelines, r, plan, h, w, before, input.view(), sources.view(),
+          std::span<const BufferView>(y_views).first(static_cast<std::size_t>(before)), wide_weights.view(),
+          wide_bias.view(), 32, before_conv.view(), matrix_flow.view(), subgroup);
+    });
+    score = psnr_of(download_half(rig, before_conv, want_before.size()), want_before, worst);
+    INFO("avant-dernier bloc, colle fondue par matrices, Conv : PSNR " << score << " dB, écart maximal "
+                                                                       << worst);
+    CHECK(score >= 55.0);
   }
   run(rig, [&](Recorder& r) {
     return record_rife_fused_finish(*rig.pipelines, r, plan, h, w, true, input.view(), compact.view(),
@@ -523,8 +563,8 @@ TEST_CASE("RIFE fusionné : la clé d'artefact Vulkan se relit", "[vk_backend][r
   CHECK(rife_fused_artifact_key(fused).find(":fin-fondue:") != std::string::npos);
   CHECK(rife_fused_artifact_key_parse(rife_fused_artifact_key(fused)) == fused);
   RifeFusedKey phases = fused;
-  phases.block_tails = true;
-  CHECK(rife_fused_artifact_key(phases).find(":fin-fondue-queues:") != std::string::npos);
+  phases.matrix_blocks = true;
+  CHECK(rife_fused_artifact_key(phases).find(":fin-matrices:") != std::string::npos);
   CHECK(rife_fused_artifact_key_parse(rife_fused_artifact_key(phases)) == phases);
   CHECK_FALSE(rife_fused_artifact_key_parse("0123456789abcdef"));
   CHECK_FALSE(rife_fused_artifact_key_parse("rife-fused-vk:1088x1920:image:8,4,2,1:fin:/a|/b"));
