@@ -13,7 +13,8 @@
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_EXT_control_flow_attributes : require
 
-// Sous-groupes de 32 invocations exigés par l'hôte (rife_fused_finish_matrix_subgroup) : quatre par groupe.
+// Sous-groupes de 32 invocations exigés par l'hôte (rife_fused_finish_matrix_subgroup) : quatre par groupe,
+// un par phase.
 layout(local_size_x = 128) in;
 
 // Canaux de F, multiple de 16 (l'hôte le vérifie).
@@ -33,18 +34,16 @@ layout(push_constant) uniform Push {
 
 const uint kOut = 20u;            // canaux de Y écrits
 const uint kCols = 16u;           // points de F par ligne de la tuile : les lignes de A
-const uint kRows = 2u;            // lignes de F de la tuile
+const uint kRows = 4u;            // lignes de F de la tuile
 const uint kWid = kCols + 2u;     // fenêtre de F, marge comprise
 const uint kWin = (kRows + 2u) * kWid;
 const uint kQuads = CIN / 8u;     // paquets de huit canaux d'un point de F
 const uint WS = CIN / 2u + 4u;    // pas d'un point de la fenêtre, en mots (multiple de 16 octets)
-const uint kTasks = 4u * kRows;   // une ligne de F et une phase chacune
-const uint YS = 40u;              // pas d'un point de Y dans la tuile, en demis : 32 canaux, 8 contre les banques
+const uint YS = 20u;              // pas d'un point de Y dans la tuile, en mots : 32 canaux, 8 contre les banques
 
-// La fenêtre de F, paires FP16 par point ; puis Y de la tuile tel que les produits le rangent, [ligne de F]
-// [phase][point i de la ligne][canal], en FP16.
+// La fenêtre de F, paires FP16 par point ; une fois les produits faits, Y de la tuile tel qu'ils le rangent,
+// [ligne de F][phase][point i de la ligne][canal], paires FP16 au pas YS.
 shared uint win[kWin * WS];
-shared float16_t ys[kTasks * kCols * YS];
 
 void main() {
   const uint t = gl_LocalInvocationID.x;
@@ -68,42 +67,58 @@ void main() {
   }
   barrier();
 
-  for (uint task = gl_SubgroupID; task < kTasks; task += gl_NumSubgroups) {
-    const uint row = task >> 2u;
-    const uint phase = task & 3u;
-    const uint py = phase >> 1u;
-    const uint px = phase & 1u;
-    coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> lo;
-    coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> hi;
-    coopMatLoad(lo, bias.v, 0u, 32u, gl_CooperativeMatrixLayoutRowMajor);
-    coopMatLoad(hi, bias.v, 16u, 32u, gl_CooperativeMatrixLayoutRowMajor);
-    [[unroll]] for (uint tap = 0u; tap < 4u; ++tap) {
-      const uint ty = tap >> 1u;
-      const uint tx = tap & 1u;
-      // Le point de F (row + py − ty, i + px − tx), i de 0 à 15, dans la fenêtre (marge de 1).
-      const uint p0 = (row + 1u + py - ty) * kWid + 1u + px - tx;
-      [[unroll]] for (uint c16 = 0u; c16 < CIN; c16 += 16u) {
-        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
-        coopMatLoad(a, win, p0 * WS + c16 / 2u, WS, gl_CooperativeMatrixLayoutRowMajor);
-        const uint k = (phase * 4u + tap) * CIN + c16;
-        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b0;
-        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b1;
-        coopMatLoad(b0, weights.w, k * 32u, 32u, gl_CooperativeMatrixLayoutRowMajor);
-        coopMatLoad(b1, weights.w, k * 32u + 16u, 32u, gl_CooperativeMatrixLayoutRowMajor);
-        lo = coopMatMulAdd(a, b0, lo);
-        hi = coopMatMulAdd(a, b1, hi);
-      }
+  // Un sous-groupe par phase, pour les kRows lignes : chaque tuile de B, lue une fois, sert aux kRows lignes,
+  // comme les poids d'une parité dans la projection du CUDA.
+  const uint phase = gl_SubgroupID;
+  const uint py = phase >> 1u;
+  const uint px = phase & 1u;
+  coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> lo[kRows];
+  coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> hi[kRows];
+  [[unroll]] for (uint r = 0u; r < kRows; ++r) {
+    coopMatLoad(lo[r], bias.v, 0u, 32u, gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(hi[r], bias.v, 16u, 32u, gl_CooperativeMatrixLayoutRowMajor);
+  }
+  // Les étapes (prise, paquet de 16 canaux), en boucle et non déroulées : déroulées, ACO (RDNA 3) avançait
+  // toutes leurs lectures et débordait de 460 VGPR. Les tuiles de B de l'étape suivante sont lues avant les
+  // produits de l'étape courante.
+  const uint kSteps = 4u * (CIN / 16u);
+  coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b0;
+  coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b1;
+  coopMatLoad(b0, weights.w, phase * 4u * CIN * 32u, 32u, gl_CooperativeMatrixLayoutRowMajor);
+  coopMatLoad(b1, weights.w, phase * 4u * CIN * 32u + 16u, 32u, gl_CooperativeMatrixLayoutRowMajor);
+  [[dont_unroll]] for (uint step = 0u; step < kSteps; ++step) {
+    const uint tap = step / (CIN / 16u);
+    const uint c16 = 16u * (step % (CIN / 16u));
+    // B : [phase][prise][canal][32] ; l'étape s commence à (phase · 4 · CIN + 16 s) lignes de 32.
+    const uint next = (phase * 4u * CIN + 16u * min(step + 1u, kSteps - 1u)) * 32u;
+    coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> n0;
+    coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> n1;
+    coopMatLoad(n0, weights.w, next, 32u, gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(n1, weights.w, next + 16u, 32u, gl_CooperativeMatrixLayoutRowMajor);
+    const uint ty = tap >> 1u;
+    const uint tx = tap & 1u;
+    [[unroll]] for (uint r = 0u; r < kRows; ++r) {
+      // Le point de F (r + py − ty, i + px − tx), i de 0 à 15, dans la fenêtre (marge de 1).
+      const uint p0 = (r + 1u + py - ty) * kWid + 1u + px - tx;
+      coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
+      coopMatLoad(a, win, p0 * WS + c16 / 2u, WS, gl_CooperativeMatrixLayoutRowMajor);
+      lo[r] = coopMatMulAdd(a, b0, lo[r]);
+      hi[r] = coopMatMulAdd(a, b1, hi[r]);
     }
-    for (int e = 0; e < lo.length(); ++e) {
-      lo[e] = clamp(lo[e], -65504.0, 65504.0);
-      hi[e] = clamp(hi[e], -65504.0, 65504.0);
+    b0 = n0;
+    b1 = n1;
+  }
+  barrier();  // la fenêtre n'est plus lue : elle reçoit Y de la tuile
+  [[unroll]] for (uint r = 0u; r < kRows; ++r) {
+    for (int e = 0; e < lo[r].length(); ++e) {
+      lo[r][e] = clamp(lo[r][e], -65504.0, 65504.0);
+      hi[r][e] = clamp(hi[r][e], -65504.0, 65504.0);
     }
-    const coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> lo16 =
-        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(lo);
-    const coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> hi16 =
-        coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(hi);
-    coopMatStore(lo16, ys, task * kCols * YS, YS, gl_CooperativeMatrixLayoutRowMajor);
-    coopMatStore(hi16, ys, task * kCols * YS + 16u, YS, gl_CooperativeMatrixLayoutRowMajor);
+    const uint at = (r * 4u + phase) * kCols * YS;
+    coopMatStore(coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(lo[r]), win, at, YS,
+                 gl_CooperativeMatrixLayoutRowMajor);
+    coopMatStore(coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(hi[r]), win, at + 8u, YS,
+                 gl_CooperativeMatrixLayoutRowMajor);
   }
   barrier();
 
@@ -118,8 +133,9 @@ void main() {
     const uint m = row0 + (yr >> 1u);
     if (m >= pc.f_height || col0 + n >= pc.f_width) continue;
     const uint task = (yr >> 1u) * 4u + (yr & 1u) * 2u;
-    const float16_t even = ys[(task * kCols + n) * YS + c];
-    const float16_t odd = ys[((task + 1u) * kCols + n) * YS + c];
-    y.v[(c * plane + (2u * m + (yr & 1u)) * yw + 2u * (col0 + n)) >> 1u] = packFloat2x16(f16vec2(even, odd));
+    const uint shift = 16u * (c & 1u);
+    const uint even = (win[(task * kCols + n) * YS + (c >> 1u)] >> shift) & 0xFFFFu;
+    const uint odd = (win[((task + 1u) * kCols + n) * YS + (c >> 1u)] >> shift) & 0xFFFFu;
+    y.v[(c * plane + (2u * m + (yr & 1u)) * yw + 2u * (col0 + n)) >> 1u] = even | (odd << 16u);
   }
 }

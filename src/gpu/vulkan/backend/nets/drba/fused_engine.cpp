@@ -216,10 +216,10 @@ Done record_drba_fused_project_matrix(PipelineCache& pipelines, Recorder& record
   const ProjectPush push{u32(f_height), u32(f_width)};
   const std::array buffers{feature, y, weights, bias};
   const std::array constants{u32(channels)};
-  // Une tuile de 16 × 2 points de F par groupe de 128 invocations (drba_fused_project_matrix.comp).
+  // Une tuile de 16 × 4 points de F par groupe de 128 invocations (drba_fused_project_matrix.comp).
   return detail::run(pipelines, recorder, "drba_fused_project_matrix", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
-                     {detail::groups_for(u32(f_width), 16), detail::groups_for(u32(f_height), 2), 1},
+                     {detail::groups_for(u32(f_width), 16), detail::groups_for(u32(f_height), 4), 1},
                      DispatchOrder::AfterPrevious, subgroup_size);
 }
 
