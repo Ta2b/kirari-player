@@ -44,8 +44,9 @@ std::vector<std::uint32_t> copy_push(const Desc4& x, const Desc4& y, const CopyP
 std::uint32_t matrix_shared_bytes(std::uint32_t subgroups, std::uint32_t tm, std::uint32_t kc,
                                   std::uint32_t np);
 // Variante à halo (HALO, B jamais partagée) : deux fenêtres de hpix pixels au lieu des deux
-// tampons de A, même pas de ligne.
-std::uint32_t matrix_halo_shared_bytes(std::uint32_t subgroups, std::uint32_t kc, std::uint32_t hpix);
+// tampons de A, même pas de ligne ; une seule (windows = 1) quand un paquet de kc canaux les prend tous.
+std::uint32_t matrix_halo_shared_bytes(std::uint32_t subgroups, std::uint32_t kc, std::uint32_t hpix,
+                                       std::uint32_t windows = 2);
 // Pixels de la fenêtre d'un groupe à halo : ses lignes et ses 16 colonnes de sortie au pas (sh, sw), plus le
 // halo ; (lignes + halo) × (16 + halo) en pas 1.
 std::uint32_t matrix_halo_pixels(std::uint32_t rows, std::uint32_t kh, std::uint32_t kw, std::uint32_t dh,

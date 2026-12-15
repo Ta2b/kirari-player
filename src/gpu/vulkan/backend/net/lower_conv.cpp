@@ -35,10 +35,10 @@ std::uint32_t detail::matrix_shared_bytes(std::uint32_t subgroups, std::uint32_t
   return (2 * subgroups * tm * 16 * row * 16) + (subgroups * 256 * 4) + (2 * b_quads * 16);
 }
 
-std::uint32_t detail::matrix_halo_shared_bytes(std::uint32_t subgroups, std::uint32_t kc,
-                                               std::uint32_t hpix) {
+std::uint32_t detail::matrix_halo_shared_bytes(std::uint32_t subgroups, std::uint32_t kc, std::uint32_t hpix,
+                                               std::uint32_t windows) {
   const std::uint32_t row = (kc / 8) + ((kc / 32) + 1) / 2;
-  return (2 * hpix * row * 16) + (subgroups * 256 * 4) + (2 * 16);
+  return (windows * hpix * row * 16) + (subgroups * 256 * 4) + (2 * 16);
 }
 
 std::uint32_t detail::matrix_halo_pixels(std::uint32_t rows, std::uint32_t kh, std::uint32_t kw,
