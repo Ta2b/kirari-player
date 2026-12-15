@@ -234,6 +234,13 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   0,935 → 0,900 en mouvement ; TemporalFix 2,097 → 2,080 ms en demi-taille, inchangé en pleine taille. Sur
   toutes les petites grilles, elles perdaient sous 48 canaux et dès 2^14 pixels (`docs/decisions.md`). RDNA 3
   (drm-shim) : le réglage choisi sans débordement, 52 Kio de mémoire partagée à 32 canaux par paquet.
+- **Tuiles à halo d'un seul paquet de canaux : une fenêtre en mémoire partagée** (15 décembre 2026) : quand un
+  paquet de KC canaux prend toute l'entrée (32 canaux du bloc 4 de RIFE 4.25), le second tampon de la fenêtre
+  n'était jamais écrit mais retenait sa mémoire partagée : 33 Kio par groupe au lieu de 18 pour la tuile 2 × 4,
+  trois groupes par SM au lieu de cinq sur une Ada. Même calcul, même sortie. RTX 4070 Ti, pilote 620.85.02,
+  `linux-release`, un passage, profil par dispatch : corps du bloc 4 de RIFE 4.25 en 1080p 329,7 → 278,5 µs
+  (41-42 → 34-36 µs par Conv, CUDA 35,3-35,6), les autres blocs à ± 3 µs ; fenêtre sans encodeur 3,028 →
+  2,977 ms en image, 2,976 → 2,925 en mouvement ; DistilDRBA et TemporalFix inchangés.
 - **RIFE fusionné : blocs par matrices, queues par phases et tête de l'avant-dernier bloc dans sa colle** (15
   décembre 2026, clé « fin-matrices ») : avec la fin par matrices, les morceaux des blocs 0 à N-2 s'arrêtent à F
   (Nhwc16) et `rife_fused_project_matrix` fait leur ConvTranspose 4 × 4 de pas 2 en un dispatch (une phase
