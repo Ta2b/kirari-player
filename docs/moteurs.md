@@ -199,6 +199,21 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   un groupe de 16 × 16 pixels lit une fois les points de Z qu'il agrandit, au lieu de vingt lectures par pixel.
   Sortie au bit près. RTX 4070 Ti, un passage, banc à instant seul : mouvement 0,998 → 0,986 ms, image 1,054 →
   1,051 ms. La fin mouvement du CUDA fait 23,5 µs au même banc (graphe nœud par nœud) : l'écart reste ailleurs.
+- **DistilDRBA fusionné : bloc 2 sommé en float16 avec matrices** (15 décembre 2026, choix de Tatoub) : comme la
+  queue du DistilDRBA natif CUDA (nets/drba/tail.cuh), le bloc 2 sort de la porte stricte sur une carte à
+  matrices (`BackendOptions::drba_tail_strict` le garde pour les bancs) ; ses Conv passent en c96_wino_f16, 26-27
+  µs au lieu de 32-33. RTX 4070 Ti, banc à instant seul, mouvement 0,998 → 0,930 ms, paire neuve 1,272 → 1,221 ms ;
+  en lecture, un passage, 1,56 → 1,54 ms (médiane) à une horloge plus basse (2070 → 1980 MHz). Contre
+  l'interpréteur float, 62,22 → 62,20 dB à tau 0,5. Sans matrices, inchangé (3,26 ms en porte stricte, 3,24 la
+  queue permise : rien à gagner).
+- **TemporalFix fusionné : entrées des Conv écrites point par point** (15 décembre 2026) : avec matrices, X_0 à
+  X_2 et l'entrée de la tête sont rangés par pixel au pas de 16 ou 32 canaux ; `tfix_fused_first`, `_glue` et
+  `_conf` les écrivaient canal par canal, 2 octets au pas du point. Ils gardent les canaux d'un point par paires
+  et l'écrivent en blocs de 16 octets, comme le CUDA (`store_point`). Sortie au bit près sous lavapipe, en plans
+  comme par pixel. RTX 4070 Ti, banc `[.tfix_fused_banc]`, un passage : fenêtre 1080p 11,96 → 7,46 ms en pleine
+  taille, 3,38 → 2,13 ms en demi-taille (CUDA 6,21 et 1,70) ; colle du bloc 2 2,82 → 0,82 ms, entrée de la tête
+  3,06 → 1,20 ms (CUDA 1,60), première étape 73 → 14 µs. Audit ISA Mesa : colle 48 → 60 VGPR sur RDNA 3, sans
+  débordement ; en plans (RDNA 2, Intel) inchangée.
 - **Entrées larges en Nhwc16 sans matrices** (13 décembre 2026) : sans matrices aussi, une entrée de 64
   canaux au moins que seules des Conv lisent est recopiée en Nhwc16, où la Conv par tuiles la prend (avec
   matrices, toute entrée l'était déjà). DistilDRBA v2 lite en 1080p, `--vk-no-matrix`, RTX 4070 Ti, en

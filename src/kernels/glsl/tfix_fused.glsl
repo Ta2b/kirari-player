@@ -64,8 +64,8 @@ layout(std430, binding = 13) readonly buffer R6 { float16_t v[]; } r6;
 layout(std430, binding = 14) buffer Zone { float16_t v[]; } zone;
 // La zone par 16 et par 4 octets : un point rangé par pixel s'écrit d'un bloc (store_point), le flot d'entrée
 // d'un bloc se lit par paire (flow_in). Un fil par canal écrivait 2 octets au pas du point (32 ou 64 octets),
-// éparpillés : la colle du bloc 2 prenait 2,84 ms en pleine taille 1080p (RTX 4070 Ti), quand CUDA fait la
-// colle et la première Conv du bloc en 0,87 ms (tfix_fused.cuh, store_point).
+// éparpillés, comme le CUDA l'avait noté (tfix_fused.cuh, store_point) : fenêtre 1080p en pleine taille, RTX
+// 4070 Ti, colle du bloc 2 2,82 → 0,82 ms, entrée de la tête 3,06 → 1,20 ms.
 layout(std430, binding = 14) writeonly buffer ZoneBlocks { uvec4 v[]; } zone_blocks;
 layout(std430, binding = 14) readonly buffer ZonePairs { uint v[]; } zone_pairs;
 layout(std430, binding = 15) writeonly buffer Out { float16_t v[]; } out_image;
