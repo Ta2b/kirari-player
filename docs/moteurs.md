@@ -378,6 +378,17 @@ FP8 est retiré partout : un ONNX à Q/DQ FP8 est refusé à la lecture.
   canaux passe sur RDNA 2 de 896 instructions à 704, 608 et 560 (ACO, navi24). Précision jugée par la porte de
   l'autotuner et celle de bout en bout ; à juger par ABBA de SPAN Équilibre 720p sur une RX 6500 XT (DistilDRBA,
   en porte stricte, n'emploie jamais `direct_f16p`).
+- **`KIRARI_AB_WAIT_SLICE`** (variable de banc, 15 janvier 2027) : les attentes hôte des sémaphores timeline
+  (relectures du backend Vulkan, `VkContext::wait_on_host` ; veilleur de l'anneau ; entrée du grade avant le
+  warp, `PlaceboRing::wait_ready`) par tranches de 500 µs au lieu d'un seul `vkWaitSemaphores` jusqu'au délai.
+  Un rapport sur le pilote NVIDIA Linux (forum des développeurs NVIDIA, sujet 289972) décrit une attente
+  bloquante qui rend la main ~10 ms après la fin du travail, qu'une attente courte répétée évite ; la lecture
+  attend ainsi chaque paire, chaque image écrite et chaque entrée du grade, le banc des réseaux une fois pour
+  cent vingt passes. Supposé, non mesuré. À trancher d'abord par `kirari_vk_compute_tests
+  "[.attente_hote_banc]"` (`KIRARI_TEST_VULKAN_VALIDATION=off`, carte au repos : la même charge finie par
+  interrogation, par l'attente des relectures, par celle du veilleur, par tranches, et deux lots dont le second
+  attend le premier) ; puis, si l'attente bloquante dépasse l'interrogation de plus de 2 ms au p95, par ABBA
+  de la lecture Vulkan (images en mouvement, pertes), défaut si elle gagne.
 - **Produits float16 par paires** (par défaut sous RADV ; `KIRARI_AB_VK_F16_DOT2`, 31 janvier 2027 : `0` les
   éteint, `1` les force en GLSL sous le pilote AMD) : les Conv en tuiles et en direct (x en float16, non
   quantifiées) à somme float (`net_conv_tiled_dot2_f16`, `net_conv_dot2_f16`, `OpFDot2MixAcc32VALVE` de
