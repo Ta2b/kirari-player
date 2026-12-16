@@ -57,7 +57,6 @@ void FreeRate::starved(std::int64_t now_us, bool heavy) {
   // Le temps qui a fixé l'écart de cette paire (step_us) : c'est lui qui l'a affamée.
   double& service = heavy && heavy_us_ > service_us_ ? heavy_us_ : service_us_;
   service *= 1.0 - kStarvedDecay;
-  split_.starved(kStarvedDecay, heavy);
 }
 
 void FreeRate::produced(int images, std::int64_t now_us) {

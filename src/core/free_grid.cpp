@@ -172,7 +172,8 @@ std::int64_t FreeGrid::budget_step(std::int64_t gap, std::int64_t fixed_us, std:
   // Le compte n'est pas arrondi : la phase reportée d'une paire à l'autre alterne 4 et 5 images pour 4,7, et
   // le GPU, en avance de plusieurs slots, tient la moyenne. À l'équilibre, le pas moyen donne le même compte
   // (n · pas = écart, pas = F/n + c) ; il y arrive par la mesure des paires qu'il a lui-même réduites,
-  // celui-ci d'une paire à la suivante.
+  // celui-ci d'une paire à la suivante. La source ne paraît que si un instant tombe près d'elle : son coût
+  // est dans le coût fixe, et la paire ne compte pas sur elle pour une image de plus.
   const std::int64_t room = gap - std::max<std::int64_t>(fixed_us, 0);
   if (room <= marginal_us) return gap;  // la source seule, ou une image
   return (gap * marginal_us + room - 1) / room;

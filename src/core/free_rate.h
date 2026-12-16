@@ -110,7 +110,8 @@ class FreeRate {
   // l'appelant de ne pas la donner. `heavy` : une paire en mouvement fort, mesurée à part.
   void cost(int images, std::int64_t busy_us, std::int64_t now_us, bool heavy = false);
   // La même paire, image par image (free_split.h) : le coût fixe et le coût marginal, après cost() au même
-  // instant (dont elle reprend le repos du GPU). Mesurés toujours, ils ne planifient qu'avec set_marginal.
+  // instant (dont elle reprend le repos du GPU) ; une paire affamée, après starved(), y donne son coût fixe.
+  // Mesurés toujours, ils ne planifient qu'avec set_marginal.
   void cost_split(const PairSplit& pair, std::int64_t now_us, bool heavy = false);
   // La grille budgète la paire sur le coût fixe et le coût marginal (plan) au lieu du pas moyen.
   void set_marginal(bool on) { marginal_ = on; }
