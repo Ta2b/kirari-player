@@ -43,6 +43,14 @@ plus 4,2 ms de RIFE par instant : sans stabilisation, 106 i/s sans perte ; avec,
 Rapide descend à 30 i/s en combat, là où le ×2 fixe tient 48 : presque plein, le GPU calcule des instants à la
 place de sources qu'il pourrait montrer.
 
+`--marginal-service` (essai, 15 janvier 2027) : le Rapide budgète chaque paire sur son coût fixe (stabilisation,
+SPAN, grade avant le warp, avant la première image) et le coût d'une image, au lieu du temps de service moyen
+qui dépend du nombre d'images qu'il a lui-même choisi (`core/free_split.h`). Mêmes images, cadence différente.
+Sous CUDA, où le coût fixe est bas, l'ABBA Q8 (RTX 4070 Ti, 165 Hz tenus) le donnait à −1,4 % d'images par
+seconde, dans le bruit. Sous Vulkan, la simulation de `free_marginal_test.cpp` (coût fixe 27,4 ms, 5,4 ms par
+image, source 24 i/s) passe de 1,2 à 1,9 image par paire en VRR et à 165 Hz, sans image en retard (déduit, pas
+mesuré) ; à décider sur un ABBA Vulkan de la chaîne de Tatoub.
+
 ## Mesures de référence
 
 Contre mpv-AnimeJaNai (RTX 4070 Ti, décembre 2026) : PSNR des images interpolées 22,48 dB contre 22,37 sur

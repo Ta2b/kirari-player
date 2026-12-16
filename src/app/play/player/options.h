@@ -155,6 +155,9 @@ struct PlayOptions {
   // --one-lane : une seule file de calcul (UpscaleSetup::one_lane) même pour GMFSS seul, qui en prend trois
   // sinon, pour profiler le coût propre de chaque moteur.
   bool one_lane = false;
+  // --marginal-service (essai) : le mode Rapide budgète chaque paire sur son coût fixe et le coût d'une image
+  // au lieu du temps de service moyen (core/free_split.h) ; la cadence change, pas les images.
+  bool marginal_service = false;
   // En lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3 à 4.5) : par
   // défaut (docs/interpolation.md) ; --no-skip-held, en secours, l'écrit.
   bool skip_held = true;

@@ -28,6 +28,11 @@ struct FreeInputs {
   std::int64_t ready_us = INT64_MIN;
   std::int64_t min_gap_us = 1;  // écart minimal entre deux images (période de l'écran ou du plafond)
   std::int64_t step_us = 0;     // temps de service × marge ; 0 : inconnu (deux images par paire)
+  // Essai --marginal-service (core/free_split.h) : le coût fixe de la paire × marge × pression, et step_us
+  // est alors le coût d'une image seule. La paire tient autant d'images que le GPU en fait après son coût
+  // fixe dans l'écart des sources, réparties à pas égal ; sa première ne tombe pas avant que le coût fixe
+  // soit passé (ready_us + fixed_us). Vide : step_us est le pas moyen, comme avant l'essai.
+  std::optional<std::int64_t> fixed_us;
   // Le nombre maximal d'instants de la paire que le moteur accepte (1 à kMaxInstantsPerPair).
   std::size_t max_instants = kMaxInstantsPerPair;
   // Écran à fréquence fixe (sans VRR) : les instants tombent sur la grille des vsyncs, vsync_origin_us + k ×
@@ -77,6 +82,9 @@ class FreeGrid {
   // Stable.
   std::int64_t pair_step(std::int64_t gap, const FreeInputs& inputs, std::int64_t vsync,
                          std::int64_t min_gap);
+  // Essai --marginal-service : le pas égal qui loge dans la paire les images que le GPU fait après son coût
+  // fixe ; l'écart des sources (une image) quand le coût fixe n'en laisse pas la place.
+  static std::int64_t budget_step(std::int64_t gap, std::int64_t fixed_us, std::int64_t marginal_us);
   // Le pas arrondi à un nombre entier de périodes, avec l'hystérésis ; met periods_ à jour.
   std::int64_t steady_step(std::int64_t step, std::int64_t vsync);
   CadenceStep origin(const SourceStamp& source, GridEvent event);
