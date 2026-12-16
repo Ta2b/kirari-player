@@ -437,6 +437,16 @@ de sa famille de calcul (`placebo_open.cpp`). Sur NVIDIA, la deuxième file de l
 (DistilDRBA) à 49 % (RIFE 4.25) de plus au même travail que la première ou que la deuxième de la graphique (RTX
 4070 Ti, pilote 620.85.02, `[.files_banc]`, décembre 2026) : le lecteur y tournait jusque-là.
 
+Ce banc tourne sans rien d'autre sur la carte. En lecture, sous le grade avant le warp, la chaîne de Tatoub
+(TemporalFix, SPAN b8f64, RIFE 4.25) tombe de 113–115 à 36–41 i/s sous Vulkan, contre 148 et 139 sous CUDA ; les
+convolutions à matrices de TemporalFix y doublent leur temps par dispatch, les autres noyaux non (RTX 4070 Ti,
+pilote 620.85.02, `544e60b6c`, navigateur fermé). Supposé : sur la famille graphique, les réseaux font du calcul
+synchrone, que la carte alterne avec l'écran et le grade de la file de libplacebo ; CUDA tourne dans son propre
+contexte. `KIRARI_AB_VK_ENGINE_QUEUE` (variable de banc, 15 janvier 2027) les met sur la famille de calcul :
+`compute`, sa deuxième file ; `compute0`, sa première, celle de libplacebo, sous son verrou. À juger par la
+lecture Vulkan de cette chaîne, grade compris, contre le défaut (images en mouvement, pertes) ; défaut si elle
+gagne sans perdre sans le grade.
+
 ## TemporalFix natif (CUDA)
 
 Quand la colle du niveau 2 et la tête sont fondues, le flot du bloc 2 est rangé à part (4 octets par point) et

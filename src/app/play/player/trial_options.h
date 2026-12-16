@@ -90,6 +90,9 @@ inline constexpr TrialOption kTrialEnv[]{
     // Target::f16_dot2), par défaut sous RADV ; 0 l'éteint (secours, ABBA), 1 la force en GLSL sous le pilote
     // AMD (essai à mesurer sur Radeon 860M).
     {"KIRARI_AB_VK_F16_DOT2",                 Trial::Essai, "2027-01-31", "docs/moteurs.md"},
+    // Vulkan : la file des réseaux sur la famille de calcul (« compute » : la deuxième, « compute0 » : celle de
+    // libplacebo) au lieu de la famille graphique, que la carte alterne avec l'écran et le grade avant le warp.
+    {"KIRARI_AB_VK_ENGINE_QUEUE",             Trial::Essai, "2027-01-15", "docs/moteurs.md"},
     // Vulkan : statistiques du compilateur par pipeline (registres, mémoire scratch), un diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Outil, "",           "docs/moteurs.md"},
