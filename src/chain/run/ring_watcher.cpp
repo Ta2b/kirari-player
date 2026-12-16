@@ -2,6 +2,7 @@
 #include "chain/run/ring_watcher.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <utility>
 
 #include "core/clock.h"
@@ -14,6 +15,14 @@ namespace {
 constexpr std::uint64_t kTimeoutNs =
     100'000'000;                         // 100 ms : l'arrêt et les nouvelles entrées n'attendent pas plus
 constexpr std::size_t kMaxEntries = 64;  // au-delà, les plus anciennes ne sont plus suivies
+
+// L'essai des attentes par tranches (KIRARI_AB_WAIT_SLICE, gpu/vulkan/compute/queue.cpp) : 500 µs au plus.
+constexpr std::uint64_t kSliceNs = 500'000;
+
+std::uint64_t wait_timeout_ns() {
+  static const bool sliced = std::getenv("KIRARI_AB_WAIT_SLICE") != nullptr;  // env: banc
+  return sliced ? kSliceNs : kTimeoutNs;
+}
 
 template <class Fn>
 Fn load(PFN_vkGetDeviceProcAddr proc, VkDevice device, const char* name, const char* alias = nullptr) {
@@ -163,7 +172,7 @@ void RingWatcher::run(const std::stop_token& stop) {
                                    .semaphoreCount = static_cast<std::uint32_t>(semaphores.size()),
                                    .pSemaphores = semaphores.data(),
                                    .pValues = values.data()};
-    const VkResult waited = api_.wait(device_, &info, kTimeoutNs);
+    const VkResult waited = api_.wait(device_, &info, wait_timeout_ns());
     const std::int64_t now = host_now_us();
     if (waited != VK_SUCCESS && waited != VK_TIMEOUT) return die(waited);  // appareil perdu
     if (waited != VK_SUCCESS) continue;
