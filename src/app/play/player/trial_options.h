@@ -44,7 +44,6 @@ inline constexpr TrialOption kTrialOptions[]{
     // La boucle d'affichage, l'horloge et la présentation (chantier 6).
     {"--no-present",             Trial::Secours, "2026-12-31", "docs/ARCHITECTURE.md"},
     {"--display-loss-pressure",  Trial::Secours, "2026-12-31", "docs/interpolation.md"},
-    {"--marginal-service",       Trial::Essai,   "2027-01-15", "docs/interpolation.md"},
     {"--swap-mode",              Trial::Outil,   "",           "docs/interpolation.md"},
     {"--vrr-margin",             Trial::Outil,   "",           "docs/interpolation.md"},
     // La pré-analyse et le grade.
@@ -91,10 +90,6 @@ inline constexpr TrialOption kTrialEnv[]{
     // Target::f16_dot2), par défaut sous RADV ; 0 l'éteint (secours, ABBA), 1 la force en GLSL sous le pilote
     // AMD (essai à mesurer sur Radeon 860M).
     {"KIRARI_AB_VK_F16_DOT2",                 Trial::Essai, "2027-01-31", "docs/moteurs.md"},
-    // Attentes hôte des sémaphores (relectures de Vulkan, veilleur de l'anneau, entrée du grade) par
-    // tranches de 500 µs au lieu d'un seul vkWaitSemaphores : un réveil tardif du pilote NVIDIA Linux,
-    // à juger au banc [.attente_hote_banc] puis en lecture (ABBA).
-    {"KIRARI_AB_WAIT_SLICE",                  Trial::Essai, "2027-01-15", "docs/moteurs.md"},
     // Vulkan : statistiques du compilateur par pipeline (registres, mémoire scratch), un diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Outil, "",           "docs/moteurs.md"},

@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
-#include <cstdlib>
 #include <format>
 #include <optional>
 #include <span>
@@ -19,16 +18,6 @@ namespace {
 
 // Au-delà, le lot part sans attendre le prochain flush : borne la latence et la mémoire.
 constexpr std::size_t kMaxBatch = 64;
-
-// L'essai des attentes par tranches (KIRARI_AB_WAIT_SLICE, registre des essais) : un vkWaitSemaphores
-// bloquant du pilote NVIDIA Linux rendrait parfois la main ~10 ms après la fin du travail, ce qu'une attente
-// courte répétée évite (banc [.attente_hote_banc]). Une tranche borne ce retard sans tourner à vide.
-constexpr std::chrono::nanoseconds kWaitSlice = std::chrono::microseconds(500);
-
-bool waits_in_slices() {
-  static const bool sliced = std::getenv("KIRARI_AB_WAIT_SLICE") != nullptr;  // env: banc
-  return sliced;
-}
 
 // Rend le command buffer jetable à son pool quand la soumission est finie ou n'a pas eu lieu.
 class OnceBuffer {
@@ -422,17 +411,10 @@ Done VkContext::wait_on_host(const TimelinePoint& point, std::chrono::nanosecond
                                  .semaphoreCount = 1,
                                  .pSemaphores = &point.semaphore,
                                  .pValues = &point.value};
+  const auto nanoseconds = static_cast<std::uint64_t>(timeout.count() < 0 ? 0 : timeout.count());
   const auto since = std::chrono::steady_clock::now();
-  const auto until = since + std::max(timeout, std::chrono::nanoseconds::zero());
-  VkResult result = VK_TIMEOUT;
-  do {
-    auto left = std::max(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(until - std::chrono::steady_clock::now()),
-        std::chrono::nanoseconds{});
-    if (waits_in_slices()) left = std::min(left, kWaitSlice);
-    result = device_fn_.vkWaitSemaphores(device_, &wait, static_cast<std::uint64_t>(left.count()));
-  } while (result == VK_TIMEOUT && std::chrono::steady_clock::now() < until);
-  auto done = observe(result, std::format("vkWaitSemaphores(valeur {})", point.value));
+  auto done = observe(device_fn_.vkWaitSemaphores(device_, &wait, nanoseconds),
+                      std::format("vkWaitSemaphores(valeur {})", point.value));
   if (done) note_wait(since);
   return done;
 }
