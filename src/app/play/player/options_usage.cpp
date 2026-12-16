@@ -112,6 +112,8 @@ std::string trial_usage() {
          "                         sakuga, TemporalFix only on grainy still shots (pre-analysis rhythm)\n"
          "  --one-lane             a single compute queue for GMFSS alone too (the default elsewhere):\n"
          "                         the GPU profile gives each engine's own cost\n"
+         "  --marginal-service     trial: Fast mode plans each pair from its fixed cost and the cost of\n"
+         "                         one image instead of the mean service time; same images, more of them\n"
          "  --profile-dispatches   Vulkan engine: GPU time and dispatch count per shader of each network,\n"
          "                         logged when the network is unloaded\n"
          "  --no-skip-held         playback: an instant identical to the shown frame is written again\n"

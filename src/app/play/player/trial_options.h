@@ -44,6 +44,7 @@ inline constexpr TrialOption kTrialOptions[]{
     // La boucle d'affichage, l'horloge et la présentation (chantier 6).
     {"--no-present",             Trial::Secours, "2026-12-31", "docs/ARCHITECTURE.md"},
     {"--display-loss-pressure",  Trial::Secours, "2026-12-31", "docs/interpolation.md"},
+    {"--marginal-service",       Trial::Essai,   "2027-01-15", "docs/interpolation.md"},
     {"--swap-mode",              Trial::Outil,   "",           "docs/interpolation.md"},
     {"--vrr-margin",             Trial::Outil,   "",           "docs/interpolation.md"},
     // La pré-analyse et le grade.
