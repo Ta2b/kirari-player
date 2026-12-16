@@ -177,9 +177,9 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   // effet ; la valeur de --rife-calm-model, sous ses deux formes, n'est pas prise pour la vidéo.
   const auto q8 = parse_play_options(std::vector<std::string_view>{
       "épisode.mkv", "--span-early", "--tfix-conf-fused", "--span-b-ahead", "--rife-warm", "--measure-lane",
-      "--tfix-tile48", "--span-l2-discard", "--rife-calm-model=rife_v4.22_lite.onnx"});
+      "--tfix-tile48", "--span-l2-discard", "--marginal-service", "--rife-calm-model=rife_v4.22_lite.onnx"});
   REQUIRE(q8);
-  CHECK(q8->retired_flags.size() == 8);
+  CHECK(q8->retired_flags.size() == 9);
   CHECK(q8->file == std::filesystem::path("épisode.mkv"));
   const auto calm = parse_play_options(
       std::vector<std::string_view>{"--rife-calm-model", "rife_v4.22_lite.onnx", "épisode.mkv"});

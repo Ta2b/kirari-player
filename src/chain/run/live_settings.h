@@ -78,17 +78,9 @@ inline std::array<float, render::kBlackRampSteps> black_ramp_levels() {
   return levels;
 }
 
-// Les essais que LiveSettings porte, posés à sa création pour toute la lecture.
-struct LiveTrials {
-  // --marginal-service : la grille du mode Rapide budgète chaque paire sur son coût fixe et le coût d'une
-  // image au lieu du temps de service moyen (core/free_split.h).
-  bool marginal_service = false;
-};
-
 class LiveSettings {
  public:
   LiveSettings() = default;
-  explicit LiveSettings(const LiveTrials& trials) { free_.set_marginal(trials.marginal_service); }
 
   // Les coupes des plans de la pré-analyse (cut_book.h, --shot-cuts) : main écrit, le fil du GPU lit.
   CutBook& cuts() { return cut_book_; }
@@ -145,8 +137,8 @@ class LiveSettings {
   // main : une image de sortie vue écrite. La dernière image comptée de la paire `right` clôt sa mesure ;
   // `left`, la source d'avant, n'y sert plus.
   // repeated : une copie d'une image déjà calculée, qui avance la paire sans ajouter de temps occupé.
-  void auto_written(std::uint32_t left, std::uint32_t right, std::int64_t submitted_us, std::int64_t done_us,
-                    bool repeated = false) {
+  void auto_written(std::uint32_t /*left*/, std::uint32_t right, std::int64_t submitted_us,
+                    std::int64_t done_us, bool repeated = false) {
     const std::scoped_lock lock(mutex_);
     if (!free_on_) return;
     // La part de l'intervalle soumission-écriture au-delà de la dernière fin déjà vue. Main peut
@@ -161,15 +153,6 @@ class LiveSettings {
         ++e.repeats;
       } else {
         e.busy_us += service;
-        // La première image calculée porte le coût fixe de la paire ; la source (left == right), presque
-        // gratuite, ne dit rien du coût d'une image interpolée (core/free_split.h).
-        if (e.seen == e.repeats) {
-          e.head_us = service;
-          e.head_source = left == right;
-        } else if (left != right) {
-          e.tail_us += service;
-          ++e.tail_images;
-        }
       }
       // La dernière image de la paire la clôt, qui n'est pas forcément la source.
       if (++e.seen >= e.images) close_expected(e, done_us);
@@ -206,12 +189,6 @@ class LiveSettings {
   std::pair<std::int64_t, std::int64_t> free_step(std::int64_t now_us, bool heavy = false) const {
     const std::scoped_lock lock(mutex_);
     return {free_.step_us(now_us, heavy), free_.min_gap_us()};
-  }
-  // gpu : la même chose pour la grille, avec le coût fixe de la paire sous l'essai --marginal-service
-  // (core/free_split.h) ; second : l'écart minimal.
-  std::pair<core::FreePlan, std::int64_t> free_plan(std::int64_t now_us, bool heavy = false) const {
-    const std::scoped_lock lock(mutex_);
-    return {free_.plan(now_us, heavy), free_.min_gap_us()};
   }
   // mode Rapide sans VRR : les instants tombent sur les vsyncs (core/free_grid.h). `period_us` : la période
   // de l'écran (0 : VRR, aucune grille) ; main donne chaque présentation neuve (vsync_note) et le délai entre
@@ -389,30 +366,19 @@ class LiveSettings {
     int seen = 0;              // images vues écrites (mode Rapide)
     int repeats = 0;           // dont des copies, sans calcul
     std::int64_t busy_us = 0;  // temps propre de ses images, sans l'attente d'un slot
-    std::int64_t head_us = 0;  // dont la première image calculée (core/free_split.h)
-    bool head_source = false;  // la première est la source
-    std::int64_t tail_us = 0;  // dont les images interpolées suivantes
-    int tail_images = 0;
-    bool heavy = false;  // mouvement fort
+    bool heavy = false;        // mouvement fort
     LonePair lone = LonePair::Source;
   };
   // Clôt la mesure d'une paire : son coût de service, sans les copies. Sous le verrou.
   void close_expected(Expected& e, std::int64_t done_us) {
     if (free_on_) {
       // Une image seule ne se mesure que si elle est interpolée ; une paire affamée par l'écart fait
-      // redescendre l'estimation, que plus rien ne mesurerait (A12-12), et sa source seule donne le coût
-      // fixe (core/free_split.h).
+      // redescendre l'estimation, que plus rien ne mesurerait (A12-12).
       const int made = e.images - e.repeats;
-      const core::PairSplit split{.head_us = e.head_us + e.lead_us,
-                                  .head_source = e.head_source,
-                                  .tail_us = e.tail_us,
-                                  .tail_images = e.tail_images};
       if (made >= 2 || (made == 1 && e.lone == LonePair::Interpolated)) {
         free_.cost(made, e.busy_us + e.lead_us, done_us, e.heavy);
-        free_.cost_split(split, done_us, e.heavy);
       } else if (e.lone == LonePair::Starved) {
         free_.starved(done_us, e.heavy);
-        if (made == 1 && e.head_source) free_.cost_split(split, done_us, e.heavy);
       }
     }
     e = Expected{};

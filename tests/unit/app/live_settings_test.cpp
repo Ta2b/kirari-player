@@ -144,32 +144,4 @@ TEST_CASE("Mode Rapide : le temps de service d'une paire compte l'attente des me
   CHECK(step == std::llround(8'750 * core::FreeRate::kMargin));
 }
 
-TEST_CASE("Mode Rapide, essai --marginal-service : la source ne compte pas comme une image interpolée",
-          "[app][free][marginal]") {
-  LiveSettings live(LiveTrials{.marginal_service = true});
-  live.set_free(true, 6061, 0);
-  std::int64_t now = 20'000'000;
-  for (std::uint32_t pair = 1; pair <= 40; ++pair) {
-    // Une attente des mesures de 1 ms, 22 ms pour la première image interpolée, 4 ms pour les deux
-    // suivantes, puis la source, déjà agrandie : 0,5 ms (son écriture).
-    live.auto_expect(pair, 4, 1'000);
-    for (int image = 0; image < 4; ++image) {
-      const bool source = image == 3;
-      const std::int64_t submitted = now;
-      now += source ? 500 : (image == 0 ? 22'000 : 4'000);
-      live.auto_written(source ? pair : pair - 1, pair, submitted, now);
-    }
-    now += 10'000;  // le GPU attend un slot : rien ne se compte
-  }
-  const core::FreeInfo info = live.free_info(now);
-  const auto [plan, gap] = live.free_plan(now);
-  CHECK(gap == 6061);
-  // 1 + 22 − 4 ms avant la première image ; 4 ms par image interpolée, la source à part.
-  CHECK(info.fixed_us == 19'000);
-  CHECK(info.marginal_us == 4'000);
-  REQUIRE(plan.fixed_us.has_value());
-  CHECK(*plan.fixed_us == std::llround(19'000 * core::FreeRate::kMargin));
-  CHECK(plan.step_us == std::llround(4'000 * core::FreeRate::kMargin));
-}
-
 }  // namespace kirari::app::play

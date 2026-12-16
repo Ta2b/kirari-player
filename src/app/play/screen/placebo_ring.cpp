@@ -2,8 +2,6 @@
 // Windows), passage des slots en disposition GENERAL par VK_QUEUE_FAMILY_EXTERNAL (core/ring.h :
 // kRingLayout).
 #include <algorithm>
-#include <chrono>
-#include <cstdlib>
 #include <format>
 #include <string_view>
 #include <utility>
@@ -19,15 +17,6 @@
 
 namespace kirari::app::play {
 namespace {
-
-// L'essai des attentes par tranches (KIRARI_AB_WAIT_SLICE, gpu/vulkan/compute/queue.cpp) : 500 µs au plus par
-// vkWaitSemaphores, jusqu'au délai demandé.
-constexpr std::uint64_t kWaitSliceNs = 500'000;
-
-bool waits_in_slices() {
-  static const bool sliced = std::getenv("KIRARI_AB_WAIT_SLICE") != nullptr;  // env: banc
-  return sliced;
-}
 
 // --- Poignées, cession et format ---
 
@@ -278,14 +267,7 @@ bool PlaceboRing::wait_ready(const RingFrame& frame, std::uint64_t timeout_ns) c
                                  .semaphoreCount = 1,
                                  .pSemaphores = &slot.semaphore,
                                  .pValues = &frame.ready_value};
-  const auto until =
-      std::chrono::steady_clock::now() + std::chrono::nanoseconds(static_cast<std::int64_t>(timeout_ns));
-  VkResult waited = VK_TIMEOUT;
-  do {
-    const auto left = std::max<std::int64_t>((until - std::chrono::steady_clock::now()).count(), 0);
-    const auto step = static_cast<std::uint64_t>(left);
-    waited = wait_(device_, &info, waits_in_slices() ? std::min(step, kWaitSliceNs) : step);
-  } while (waited == VK_TIMEOUT && std::chrono::steady_clock::now() < until);
+  const VkResult waited = wait_(device_, &info, timeout_ns);
   if (waited == VK_ERROR_DEVICE_LOST) {
     lost_ = true;
     return false;

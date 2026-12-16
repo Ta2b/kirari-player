@@ -25,10 +25,6 @@ std::string free_status_text(const core::FreeInfo& info) {
   std::string text = i18n::tr_format("Fast · {:.0f} planned fps", info.fps);
   if (info.load_pct >= 0) text += i18n::tr_format(" · GPU limit {} %", info.load_pct);
   if (info.step_us > 0) text += i18n::tr(" · service gap ") + format_ms(info.step_us);
-  // Essai --marginal-service : le coût fixe de la paire et celui d'une image (core/free_split.h).
-  if (info.marginal_us > 0)
-    text += i18n::tr_format(" · pair cost {} + {} per image", format_ms(info.fixed_us),
-                            format_ms(info.marginal_us));
   if (info.pressure > 1.02) {
     std::string pressure = std::format("{:.2f}", info.pressure);
     std::ranges::replace(pressure, '.', ',');
