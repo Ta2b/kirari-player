@@ -147,6 +147,25 @@ constexpr VkQueueFlags kBackendQueueFlags = 0;
 #endif
 constexpr std::uint32_t kPlaceboQueues = 1;  // pl_vulkan_params.queue_count
 
+// L'essai de la file des moteurs (KIRARI_AB_VK_ENGINE_QUEUE, registre des essais). Sous le grade avant le
+// warp, les convolutions à matrices de TemporalFix doublent leur temps en lecture et la chaîne tombe de 114 à
+// 38 i/s (RTX 4070 Ti, Vulkan, chronomètre par dispatch). Cause supposée : sur la famille graphique, les
+// réseaux font du calcul synchrone, que la carte alterne avec l'écran et le grade de la file de libplacebo. «
+// compute » : la deuxième file de la famille de calcul ; « compute0 » : la première, celle de libplacebo,
+// sous son verrou.
+enum class EngineFamily : std::uint8_t { Graphics, Compute, PlaceboCompute };
+
+EngineFamily engine_family_trial() {
+  static const EngineFamily chosen = [] {
+    const char* value = std::getenv("KIRARI_AB_VK_ENGINE_QUEUE");  // env: banc
+    const std::string_view text = value != nullptr ? value : "";
+    if (text == "compute") return EngineFamily::Compute;
+    if (text == "compute0") return EngineFamily::PlaceboCompute;
+    return EngineFamily::Graphics;
+  }();
+  return chosen;
+}
+
 struct EngineQueue {
   QueueRef queue;
   bool shared = true;               // la file de calcul de libplacebo, sous son verrou
@@ -178,6 +197,8 @@ EngineQueue engine_queue(pl_vulkan vk) {
   const auto compute = static_cast<std::uint32_t>(vk->queue_compute.index);
   const auto graphics = static_cast<std::uint32_t>(vk->queue_graphics.index);
   const EngineQueue shared{.queue = {.family = compute, .index = 0}};
+  const EngineFamily trial = engine_family_trial();
+  if (trial == EngineFamily::PlaceboCompute) return shared;
   const auto get_families = reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
       vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceQueueFamilyProperties"));
   if (get_families == nullptr) return shared;
@@ -188,7 +209,9 @@ EngineQueue engine_queue(pl_vulkan vk) {
   const auto computes = [&](std::uint32_t family) {
     return family < count && (families[family].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
   };
-  for (const std::uint32_t family : {graphics, compute}) {
+  const std::array order =
+      trial == EngineFamily::Compute ? std::array{compute, graphics} : std::array{graphics, compute};
+  for (const std::uint32_t family : order) {
     if (computes(family) && families[family].queueCount > kPlaceboQueues)
       return EngineQueue{.queue = {.family = family, .index = kPlaceboQueues},
                          .shared = false,
