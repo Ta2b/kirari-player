@@ -46,10 +46,13 @@ place de sources qu'il pourrait montrer.
 `--marginal-service` (essai, 15 janvier 2027) : le Rapide budgète chaque paire sur son coût fixe (stabilisation,
 SPAN, grade avant le warp, avant la première image) et le coût d'une image, au lieu du temps de service moyen
 qui dépend du nombre d'images qu'il a lui-même choisi (`core/free_split.h`). Mêmes images, cadence différente.
-Sous CUDA, où le coût fixe est bas, l'ABBA Q8 (RTX 4070 Ti, 165 Hz tenus) le donnait à −1,4 % d'images par
-seconde, dans le bruit. Sous Vulkan, la simulation de `free_marginal_test.cpp` (coût fixe 27,4 ms, 5,4 ms par
-image, source 24 i/s) passe de 1,2 à 1,9 image par paire en VRR et à 165 Hz, sans image en retard (déduit, pas
-mesuré) ; à décider sur un ABBA Vulkan de la chaîne de Tatoub.
+La source, presque gratuite, ne compte pas comme une image interpolée, et une paire réduite à sa source mesure
+le coût fixe au lieu de le faire redescendre à l'aveugle. Sous CUDA, l'ABBA Q8 (RTX 4070 Ti, 165 Hz tenus) donnait
+la première version, qui comptait la source, à −1,4 % d'images par seconde, dans le bruit. Sous Vulkan, la
+simulation de `free_marginal_test.cpp` (coût fixe 27,4 ms, 5,4 ms par image interpolée, source 0,5 ms, 24 i/s)
+passe de 1,28 à 1,93 image par paire en VRR, neutre à 165 Hz sans VRR (2,00 → 1,94), sans image en retard ;
+saturée, les sources seules, à l'heure (déduit, pas mesuré). À décider sur un ABBA Vulkan de la chaîne de
+Tatoub.
 
 ## Mesures de référence
 

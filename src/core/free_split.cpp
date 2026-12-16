@@ -28,7 +28,12 @@ void FreeSplit::observe(const PairSplit& pair, bool starting, std::int64_t cap_u
   if (pair.head_us <= 0) return;
   const auto head = static_cast<double>(std::min(pair.head_us, 2 * cap_us));
   double& marginal = heavy ? heavy_marginal_us_ : marginal_us_;
-  double image = 0.0;  // le coût d'une image de cette paire
+  if (pair.head_source) {
+    // La source seule : elle porte tout le coût fixe, et rien ne mesure une image interpolée.
+    observe_fixed(head, starting, rise);
+    return;
+  }
+  double image = 0.0;  // le coût d'une image interpolée de cette paire
   if (pair.tail_images > 0 && pair.tail_us > 0) {
     image = static_cast<double>(std::min(pair.tail_us, cap_us * pair.tail_images)) / pair.tail_images;
     image = capped(image, marginal, starting, rise);
@@ -42,19 +47,16 @@ void FreeSplit::observe(const PairSplit& pair, bool starting, std::int64_t cap_u
     image = marginal > 0.0 ? marginal : marginal_us_;
     if (image <= 0.0) return;
   }
-  const double fixed = std::max(head - image, 0.0);
+  observe_fixed(std::max(head - image, 0.0), starting, rise);
+}
+
+void FreeSplit::observe_fixed(double fixed, bool starting, double rise) {
   if (fixed_known_) {
     follow_cost(fixed_us_, capped(fixed, fixed_us_, starting, rise), starting);
   } else {
     fixed_us_ = fixed;
     fixed_known_ = true;
   }
-}
-
-void FreeSplit::starved(double decay, bool heavy) {
-  fixed_us_ *= 1.0 - decay;
-  double& marginal = heavy && heavy_marginal_us_ > marginal_us_ ? heavy_marginal_us_ : marginal_us_;
-  marginal *= 1.0 - decay;
 }
 
 double FreeSplit::marginal_us(bool heavy, double heavy_guess) const {

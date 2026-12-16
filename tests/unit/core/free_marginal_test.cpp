@@ -2,7 +2,8 @@
 // coût d'une image. Une chaîne simulée à 19 ms fixes (TemporalFix, SPAN, grade avant le warp) et 4 ms par
 // image (RIFE et le warp), ordres de grandeur d'une RTX 4070 Ti (rapport d'enquête, § 2.3 et 4.2), à 165 Hz
 // et 23,976 i/s : le GPU fait les images une à une dans l'ordre, le producteur en a au plus huit d'avance
-// (les slots du ring), main mesure chaque image comme LiveSettings::auto_written.
+// (les slots du ring), main mesure chaque image comme LiveSettings::auto_written. La source coûte autant
+// qu'une image interpolée dans les premiers cas, son écriture seule (0,5 ms) dans ceux de Vulkan.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -46,9 +47,14 @@ class Rig {
  public:
   // `fixed_rate` : écran à 165 Hz sans VRR, les instants sur ses vsyncs ; `steady` : cadence Stable (le
   // défaut de play.toml), le pas en périodes entières.
+  // `source_us` : le coût de la source (son écriture, sans RIFE) ; négatif, celui d'une image interpolée.
   explicit Rig(bool marginal, std::int64_t image_us = kImageUs, bool fixed_rate = false, bool steady = true,
-               std::int64_t fixed_us = kFixedUs)
-      : fixed_us_(fixed_us), image_us_(image_us), vsync_(fixed_rate ? kPeriod : 0), steady_(steady) {
+               std::int64_t fixed_us = kFixedUs, std::int64_t source_us = -1)
+      : fixed_us_(fixed_us),
+        source_us_(source_us),
+        image_us_(image_us),
+        vsync_(fixed_rate ? kPeriod : 0),
+        steady_(steady) {
     rate_.set_min_gap(kPeriod);
     rate_.set_marginal(marginal);
     rate_.reset(0);
@@ -75,7 +81,8 @@ class Rig {
                         .vsync_period_us = vsync_,
                         .steady = steady_};
       const CadenceStep step = grid_.push(stamp(static_cast<std::uint32_t>(id_ + 1), d), inputs);
-      if (grid_.starved()) rate_.starved(now_);
+      const bool starved = grid_.starved();
+      if (starved) rate_.starved(now_);
       const bool counted = d > from_us;
       Pair pair;
       for (const OutputInstant& at : step.instants()) {
@@ -86,14 +93,20 @@ class Rig {
           if (counted) ++out.late;
           continue;
         }
-        const std::int64_t cost = image_us_ + (pair.images == 0 ? fixed_us_ : 0);
+        const std::int64_t own = at.is_source() && source_us_ >= 0 ? source_us_ : image_us_;
+        const std::int64_t cost = own + (pair.images == 0 ? fixed_us_ : 0);
         const std::int64_t done = std::max(submitted, gpu_free_) + cost;
         gpu_free_ = done;
         // Comme LiveSettings::auto_written : de la soumission, ou de la fin de l'image d'avant, à l'écriture.
         const std::int64_t service = done - std::max(submitted, last_done_);
         last_done_ = done;
-        (pair.images == 0 ? pair.split.head_us : pair.split.tail_us) += service;
-        if (pair.images > 0) ++pair.split.tail_images;
+        if (pair.images == 0) {
+          pair.split.head_us = service;
+          pair.split.head_source = at.is_source();
+        } else if (!at.is_source()) {
+          pair.split.tail_us += service;
+          ++pair.split.tail_images;
+        }
         pair.busy_us += service;
         ++pair.images;
         pair.interpolated = pair.interpolated || !at.is_source();
@@ -108,7 +121,9 @@ class Rig {
           last = pts;
         }
       }
-      if (pair.images >= 2 || (pair.images == 1 && pair.interpolated)) pairs_.push_back(pair);
+      // Une paire affamée donne son coût fixe, comme LiveSettings::close_expected.
+      pair.starved = starved && pair.images == 1 && !pair.interpolated;
+      if (pair.images >= 2 || pair.interpolated || pair.starved) pairs_.push_back(pair);
       if (counted) ++out.pairs;
     }
     out.span_us = last - first;
@@ -119,6 +134,7 @@ class Rig {
   struct Pair {
     int images = 0;
     bool interpolated = false;
+    bool starved = false;
     std::int64_t busy_us = 0;
     std::int64_t closed_us = 0;
     PairSplit split;
@@ -128,7 +144,7 @@ class Rig {
   void deliver(std::int64_t now) {
     while (!pairs_.empty() && pairs_.front().closed_us <= now) {
       const Pair& p = pairs_.front();
-      rate_.cost(p.images, p.busy_us, p.closed_us);
+      if (!p.starved) rate_.cost(p.images, p.busy_us, p.closed_us);
       rate_.cost_split(p.split, p.closed_us);
       pairs_.pop_front();
     }
@@ -157,6 +173,7 @@ class Rig {
   FreeRate rate_;
   FreeGrid grid_;
   std::int64_t fixed_us_;
+  std::int64_t source_us_;
   std::int64_t image_us_;
   std::int64_t vsync_;
   bool steady_;
@@ -361,30 +378,44 @@ TEST_CASE("Coût fixe et coût marginal : une scène qui double le coût d'une i
 
 // La chaîne de Tatoub sous Vulkan (RTX 4070 Ti, TemporalFix pleine taille, SPAN Balanced en 1080p,
 // RIFE 4.25), coûts relevés en lecture : 12 ms de stabilisation et 15,4 ms de SPAN par source, 4,2 ms de RIFE
-// et 1,2 ms de warp par image. Le pas moyen y garde surtout la source (journal : 30 i/s en combat, là où le
-// ×2 fixe tient 48) ; le budget loge l'image du milieu, (41,7 / 1,1 − 27,4) / 5,4 = 1,95 image par paire.
+// et 1,2 ms de warp par image interpolée, la source presque gratuite (son écriture, 0,5 ms). Le budget loge
+// (41,7 / 1,1 − 27,4) / 5,4 = 1,95 image par paire.
 TEST_CASE("Coût fixe et coût marginal : un coût fixe haut, la chaîne Vulkan presque pleine",
           "[core][free][marginal]") {
   constexpr std::int64_t kVulkanFixed = 27'400;
   constexpr std::int64_t kVulkanImage = 5'400;
-  for (const bool fixed_rate : {false, true}) {
-    Rig mean(false, kVulkanImage, fixed_rate, false, kVulkanFixed);
-    Rig split(true, kVulkanImage, fixed_rate, false, kVulkanFixed);
+  constexpr std::int64_t kVulkanSource = 500;
+  SECTION("VRR : le pas moyen garde surtout la source (journal : 30 i/s en combat, le ×2 fixe en tient 48)") {
+    Rig mean(false, kVulkanImage, false, false, kVulkanFixed, kVulkanSource);
+    Rig split(true, kVulkanImage, false, false, kVulkanFixed, kVulkanSource);
     const Played a = mean.play(10'000'000, 60'000'000);
     const Played b = split.play(10'000'000, 60'000'000);
-    INFO((fixed_rate ? "165 Hz, " : "VRR, ") << "pas moyen : " << text(a));
+    INFO("pas moyen : " << text(a));
     INFO("essai : " << text(b));
-    CHECK(b.per_pair() > 1.3 * a.per_pair());
+    CHECK(b.per_pair() > 1.4 * a.per_pair());
+    CHECK(b.per_pair() <= 1.95);
+    CHECK(b.early == 0);
+    CHECK(b.late == 0);
+  }
+  SECTION("165 Hz sans VRR, cadence Maximale : la source, calée au vsync, paraît plus souvent ; neutre") {
+    Rig mean(false, kVulkanImage, true, false, kVulkanFixed, kVulkanSource);
+    Rig split(true, kVulkanImage, true, false, kVulkanFixed, kVulkanSource);
+    const Played a = mean.play(10'000'000, 60'000'000);
+    const Played b = split.play(10'000'000, 60'000'000);
+    INFO("pas moyen : " << text(a));
+    INFO("essai : " << text(b));
+    CHECK(b.per_pair() > 0.95 * a.per_pair());
     CHECK(b.per_pair() <= 1.95);
     CHECK(b.early == 0);
     CHECK(b.late == 0);
   }
 }
 
-// Une source et une image ne tiennent plus dans l'écart (35 ms fixes) : le budget ne garde que les sources, à
-// l'heure, plutôt que des instants que le GPU livrerait en retard.
+// Une source et une image ne tiennent plus dans l'écart (38 + 0,5 + 5,4 ms) : le budget ne garde que les
+// sources, à l'heure ; la paire réduite à sa source mesure le coût fixe, qui ne redescend pas à l'aveugle
+// rouvrir un instant que le GPU livrerait en retard.
 TEST_CASE("Coût fixe et coût marginal : saturée, la chaîne montre les sources", "[core][free][marginal]") {
-  Rig split(true, 5'400, false, false, 35'000);
+  Rig split(true, 5'400, false, false, 38'000, 500);
   const Played b = split.play(10'000'000, 60'000'000);
   INFO("essai : " << text(b));
   CHECK(b.per_pair() == Catch::Approx(1.0));
