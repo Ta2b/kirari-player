@@ -437,21 +437,21 @@ de sa famille de calcul (`placebo_open.cpp`). Sur NVIDIA, la deuxième file de l
 (DistilDRBA) à 49 % (RIFE 4.25) de plus au même travail que la première ou que la deuxième de la graphique (RTX
 4070 Ti, pilote 620.85.02, `[.files_banc]`, décembre 2026) : le lecteur y tournait jusque-là.
 
-Ce banc tourne sans rien d'autre sur la carte. En lecture, sous le grade avant le warp, la chaîne de Tatoub
-(TemporalFix, SPAN b8f64, RIFE 4.25) tombe de 113–115 à 36–41 i/s sous Vulkan, contre 148 et 139 sous CUDA ; les
-convolutions à matrices de TemporalFix y doublent leur temps par dispatch, les autres noyaux non (RTX 4070 Ti,
-pilote 620.85.02, `544e60b6c`, navigateur fermé). Supposé : sur la famille graphique, les réseaux font du calcul
-synchrone, que la carte alterne avec l'écran et le grade de la file de libplacebo ; CUDA tourne dans son propre
-contexte. `KIRARI_AB_VK_ENGINE_QUEUE` (variable de banc, 15 janvier 2027) les met sur la famille de calcul :
-`compute`, sa deuxième file ; `compute0`, sa première, celle de libplacebo, sous son verrou. À juger par la
-lecture Vulkan de cette chaîne, grade compris, contre le défaut (images en mouvement, pertes) ; défaut si elle
-gagne sans perdre sans le grade.
+Ce banc tourne sans rien d'autre sur la carte. En lecture, sous le grade, la chaîne de Tatoub (TemporalFix,
+SPAN b8f64, RIFE 4.25) tombe de 113–115 à 36–41 i/s sous Vulkan, contre 148 et 139 sous CUDA ; les convolutions
+à matrices de TemporalFix y doublent leur temps par dispatch, les autres noyaux non (RTX 4070 Ti, pilote
+620.85.02, `544e60b6c`, navigateur fermé). Le grade de l'écran seul, sans grade avant le warp, en fait autant
+(TemporalFix 12,5 ms par fenêtre contre 7,9 sans grade), et une file de plus apparaît sous nsys avec lui :
+environ 24 soumissions par seconde de 0,44 ms. Les réseaux sur la famille de calcul (deuxième file, ou première
+sous le verrou de libplacebo) ne guérissent pas le grade (35,7–43,0 i/s contre 35,7–36,3) et ralentissent
+autant sans lui : TemporalFix 12,4 ms contre 8,6, 46–54 i/s contre 116 (`a5240873a`) ; essai retiré
+(`docs/decisions.md`).
 
-Le grade de l'écran seul, sans grade avant le warp, ralentit autant TemporalFix (12,5 ms par fenêtre contre
-7,9 sans grade), et une file de plus apparaît sous nsys avec lui : environ 24 soumissions par seconde de
-0,44 ms. libplacebo envoie ses passes de calcul sur la famille de calcul (`async_compute`, vrai par défaut),
-une autre file que celle de ses rendus. `KIRARI_AB_PL_ASYNC_COMPUTE=off` (variable de banc, 15 janvier 2027) les
-garde sur sa file graphique, les réseaux restant sur la deuxième. Même jugement que l'essai précédent.
+Supposé : la famille de calcul ralentit les réseaux qui y tournent ou qui tournent à côté d'elle ; libplacebo y
+envoie ses passes de calcul (`async_compute`, vrai par défaut). `KIRARI_AB_PL_ASYNC_COMPUTE=off` (variable de
+banc, 15 janvier 2027) les garde sur sa file graphique, les réseaux restant sur la deuxième. À juger par la
+lecture Vulkan de cette chaîne, grade compris, contre le défaut (images en mouvement, pertes, fenêtre de
+TemporalFix) ; défaut si elle gagne sans perdre sans le grade.
 
 ## TemporalFix natif (CUDA)
 
