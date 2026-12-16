@@ -447,11 +447,14 @@ sous le verrou de libplacebo) ne guérissent pas le grade (35,7–43,0 i/s contr
 autant sans lui : TemporalFix 12,4 ms contre 8,6, 46–54 i/s contre 116 (`a5240873a`) ; essai retiré
 (`docs/decisions.md`).
 
-Supposé : la famille de calcul ralentit les réseaux qui y tournent ou qui tournent à côté d'elle ; libplacebo y
-envoie ses passes de calcul (`async_compute`, vrai par défaut). `KIRARI_AB_PL_ASYNC_COMPUTE=off` (variable de
-banc, 15 janvier 2027) les garde sur sa file graphique, les réseaux restant sur la deuxième. À juger par la
-lecture Vulkan de cette chaîne, grade compris, contre le défaut (images en mouvement, pertes, fenêtre de
-TemporalFix) ; défaut si elle gagne sans perdre sans le grade.
+La famille de calcul ralentit aussi les réseaux qui tournent à côté d'elle : libplacebo y envoyait ses passes
+de calcul (`async_compute`, vrai par défaut), qui sont celles du grade. Gardées sur sa file graphique
+(`placebo_open.cpp`, essai `KIRARI_AB_PL_ASYNC_COMPUTE` passé par défaut), la lecture de Tatoub passe, grade
+compris, de 35,1 et 35,6 à 106,4 et 102,4 i/s en mouvement (+193 %), TemporalFix de 12,2 à 8,5 ms par fenêtre ;
+sans grade, de 115,2 et 116,1 à 117,3 et 117,5 i/s (RTX 4070 Ti, pilote 620.85.02, `940768df8`, ABBA de 15 s,
+navigateur fermé). Le grade coûte encore 10 % (104 contre 117 i/s), contre 6 % sous CUDA. Les familles de calcul
+restent créées pour les moteurs quand la famille graphique n'a qu'une file (AMD, Intel), où l'effet reste à
+mesurer.
 
 ## TemporalFix natif (CUDA)
 

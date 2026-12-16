@@ -12,6 +12,7 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -147,30 +148,39 @@ constexpr VkQueueFlags kBackendQueueFlags = 0;
 #endif
 constexpr std::uint32_t kPlaceboQueues = 1;  // pl_vulkan_params.queue_count
 
-// L'essai du calcul asynchrone de libplacebo (KIRARI_AB_PL_ASYNC_COMPUTE, registre des essais). Sous le
-// grade, TemporalFix passe de 8,6 à 12,2 ms par fenêtre en lecture, et une file de plus apparaît (environ 24
-// soumissions par seconde) : libplacebo envoie ses passes de calcul sur la famille de calcul. Les réseaux mis
-// sur cette famille y ralentissent autant sans grade (12,4 ms). « off » garde les passes de libplacebo sur sa
-// file graphique, avec le reste de ses rendus.
-bool placebo_async_compute() {
-  static const bool on = [] {
-    const char* value = std::getenv("KIRARI_AB_PL_ASYNC_COMPUTE");  // env: banc
-    return value == nullptr || std::string_view(value) != "off";
-  }();
-  return on;
+// Les files demandées à libplacebo : une file par famille pour lui, les familles vidéo pour FFmpeg, et toutes
+// celles de calcul pour les moteurs. Sans calcul asynchrone, ses passes de calcul restent sur sa file
+// graphique. Sur la famille de calcul, elles tournaient à côté des réseaux et les ralentissaient de moitié
+// sous le grade, comme les réseaux eux-mêmes posés sur cette famille (RTX 4070 Ti, pilote 620.85.02, lecture
+// Vulkan de TemporalFix, SPAN et RIFE 4.25 : TemporalFix 12,2 → 8,5 ms par fenêtre, 35 → 104 i/s en
+// mouvement, et 116 → 117 i/s sans grade). Les familles de calcul restent créées : les moteurs y tournent
+// quand la graphique n'a qu'une file (pilotes AMD et Intel).
+void set_placebo_queues(pl_vulkan_params& params) {
+  params.extra_queues = kVideoQueueFlags | kBackendQueueFlags | VK_QUEUE_COMPUTE_BIT;
+  params.queue_count = static_cast<int>(kPlaceboQueues);  // la file d'après reste aux moteurs
+  params.async_compute = false;
 }
 
-// Les files demandées à libplacebo : les familles vidéo (et de calcul sous MoltenVK) en plus, une file par
-// famille pour lui.
-void set_placebo_queues(pl_vulkan_params& params) {
-  params.extra_queues = kVideoQueueFlags | kBackendQueueFlags;
-  params.queue_count = static_cast<int>(kPlaceboQueues);  // la file d'après reste aux moteurs
-  params.async_compute = placebo_async_compute();
+// La famille de calcul la plus spécialisée, celle que libplacebo prendrait pour son calcul asynchrone
+// (find_qf de vulkan/context.c) : à égalité, celle qui a le plus de files.
+std::uint32_t compute_family(std::span<const VkQueueFamilyProperties> families, std::uint32_t graphics) {
+  constexpr VkQueueFlags kMask = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_TRANSFER_BIT | VK_QUEUE_COMPUTE_BIT;
+  if (graphics >= families.size()) return graphics;
+  std::uint32_t best = graphics;
+  for (std::uint32_t family = 0; family < families.size(); ++family) {
+    const VkQueueFamilyProperties& f = families[family];
+    if ((f.queueFlags & VK_QUEUE_COMPUTE_BIT) == 0) continue;
+    const VkQueueFamilyProperties& b = families[best];
+    if ((f.queueFlags & kMask) < (b.queueFlags & kMask) ||
+        (f.queueFlags == b.queueFlags && f.queueCount > b.queueCount))
+      best = family;
+  }
+  return best;
 }
 
 struct EngineQueue {
   QueueRef queue;
-  bool shared = true;               // la file de calcul de libplacebo, sous son verrou
+  bool shared = true;               // la file 0 de la famille de calcul, sous le verrou de libplacebo
   std::uint32_t family_queues = 0;  // files de sa famille, toutes créées par libplacebo ; 0 : aucune voie
 };
 
@@ -196,16 +206,16 @@ std::optional<DeviceLuid> device_luid(pl_vulkan vk) {
 }
 
 EngineQueue engine_queue(pl_vulkan vk) {
-  const auto compute = static_cast<std::uint32_t>(vk->queue_compute.index);
   const auto graphics = static_cast<std::uint32_t>(vk->queue_graphics.index);
-  const EngineQueue shared{.queue = {.family = compute, .index = 0}};
   const auto get_families = reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
       vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceQueueFamilyProperties"));
-  if (get_families == nullptr) return shared;
+  if (get_families == nullptr) return EngineQueue{.queue = {.family = graphics, .index = 0}};
   std::uint32_t count = 0;
   get_families(vk->phys_device, &count, nullptr);
   std::vector<VkQueueFamilyProperties> families(count);
   get_families(vk->phys_device, &count, families.data());
+  const std::uint32_t compute = compute_family(families, graphics);
+  const EngineQueue shared{.queue = {.family = compute, .index = 0}};
   const auto computes = [&](std::uint32_t family) {
     return family < count && (families[family].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
   };
