@@ -93,6 +93,9 @@ inline constexpr TrialOption kTrialEnv[]{
     // Vulkan : la file des réseaux sur la famille de calcul (« compute » : la deuxième, « compute0 » : celle de
     // libplacebo) au lieu de la famille graphique, que la carte alterne avec l'écran et le grade avant le warp.
     {"KIRARI_AB_VK_ENGINE_QUEUE",             Trial::Essai, "2027-01-15", "docs/moteurs.md"},
+    // Vulkan : les passes de calcul de libplacebo (« off ») sur sa file graphique au lieu de la famille de
+    // calcul, où elles tournent à côté des réseaux sous le grade.
+    {"KIRARI_AB_PL_ASYNC_COMPUTE",            Trial::Essai, "2027-01-15", "docs/moteurs.md"},
     // Vulkan : statistiques du compilateur par pipeline (registres, mémoire scratch), un diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Outil, "",           "docs/moteurs.md"},

@@ -447,6 +447,12 @@ contexte. `KIRARI_AB_VK_ENGINE_QUEUE` (variable de banc, 15 janvier 2027) les me
 lecture Vulkan de cette chaîne, grade compris, contre le défaut (images en mouvement, pertes) ; défaut si elle
 gagne sans perdre sans le grade.
 
+Le grade de l'écran seul, sans grade avant le warp, ralentit autant TemporalFix (12,5 ms par fenêtre contre
+7,9 sans grade), et une file de plus apparaît sous nsys avec lui : environ 24 soumissions par seconde de
+0,44 ms. libplacebo envoie ses passes de calcul sur la famille de calcul (`async_compute`, vrai par défaut),
+une autre file que celle de ses rendus. `KIRARI_AB_PL_ASYNC_COMPUTE=off` (variable de banc, 15 janvier 2027) les
+garde sur sa file graphique, les réseaux restant sur la deuxième. Même jugement que l'essai précédent.
+
 ## TemporalFix natif (CUDA)
 
 Quand la colle du niveau 2 et la tête sont fondues, le flot du bloc 2 est rangé à part (4 octets par point) et

@@ -166,6 +166,26 @@ EngineFamily engine_family_trial() {
   return chosen;
 }
 
+// L'essai du calcul asynchrone de libplacebo (KIRARI_AB_PL_ASYNC_COMPUTE, registre des essais). Sous le
+// grade, une file de plus apparaît (environ 24 soumissions par seconde, 0,44 ms chacune) et les convolutions
+// à matrices de TemporalFix doublent leur temps : ses passes de calcul partent sur la famille de calcul, à
+// côté des réseaux. « off » les garde sur sa file graphique, avec le reste de ses rendus.
+bool placebo_async_compute() {
+  static const bool on = [] {
+    const char* value = std::getenv("KIRARI_AB_PL_ASYNC_COMPUTE");  // env: banc
+    return value == nullptr || std::string_view(value) != "off";
+  }();
+  return on;
+}
+
+// Les files demandées à libplacebo : les familles vidéo (et de calcul sous MoltenVK) en plus, une file par
+// famille pour lui.
+void set_placebo_queues(pl_vulkan_params& params) {
+  params.extra_queues = kVideoQueueFlags | kBackendQueueFlags;
+  params.queue_count = static_cast<int>(kPlaceboQueues);  // la file d'après reste aux moteurs
+  params.async_compute = placebo_async_compute();
+}
+
 struct EngineQueue {
   QueueRef queue;
   bool shared = true;               // la file de calcul de libplacebo, sous son verrou
@@ -679,8 +699,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   std::vector<const char*> extensions = optional_extensions(present, compute.features, statistics);
   vk_params.opt_extensions = extensions.data();
   vk_params.num_opt_extensions = static_cast<int>(extensions.size());
-  vk_params.extra_queues = kVideoQueueFlags | kBackendQueueFlags;
-  vk_params.queue_count = static_cast<int>(kPlaceboQueues);  // la file d'après reste aux moteurs
+  set_placebo_queues(vk_params);
   vk_params.device_name = pick_device(options, *impl);
   impl->vk = pl_vulkan_create(impl->log, &vk_params);
   if (impl->vk == nullptr && vk_params.device_name != nullptr) {
