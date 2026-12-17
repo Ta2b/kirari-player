@@ -31,6 +31,10 @@ garde l'accepte si rien n'a changé entre les deux commits dans `src/gpu`, `src/
 `src/onnx`, `src/media`, `src/chain`, la construction (`cmake/`, `CMakeLists.txt`, `CMakePresets.json`) et les
 modèles livrés (`fetch-models.sh`, `models-production.txt`, `tools/upscale/models`, `tools/span/models`), et affiche la raison dans le journal de la release ; sinon elle la refuse (`tools/release/hardware-waiver.sh`).
 
+Une release finale a ses notes, `tools/release/notes/v<VERSION>.md`, qui deviennent la description de la page de
+release : **en anglais**, comme l'interface, puisque la page est publique (choix de Tatoub, décembre 2026). Sans elles,
+la release est refusée (`attach-assets.sh`).
+
 Puis une seule action : pousser l'étiquette `v<VERSION>` (ou `v<VERSION>-rc.N` pour une préversion), où `<VERSION>`
 est celle de `project()` dans `CMakeLists.txt`, sur ce même commit. Aucune étiquette ne se pose sans la demande de
 Tatoub. Le workflow `release.yml` fait le reste :
