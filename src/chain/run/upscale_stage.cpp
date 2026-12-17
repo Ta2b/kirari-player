@@ -1,5 +1,5 @@
-// L'étage gpu : le contrat est dans upscale_stage.h. Ici, l'arrivée d'une image (ingestion, analyse, grille
-// de cadence, mesures et décisions de la paire : outputs) et l'écriture de chacune de ses sorties (produce).
+// The gpu stage: the contract is in upscale_stage.h. Here, the arrival of a frame (ingestion, analysis,
+// cadence grid, pair measurements and decisions: outputs) and the writing of each of its outputs (produce).
 #include "chain/run/upscale_stage.h"
 
 #include <algorithm>
@@ -19,13 +19,12 @@
 
 namespace kirari::app::play {
 
-// --- Arrivée d'une image ---
+// --- Arrival of a frame ---
 
 void UpscaleStage::analyze_source(const DecodedFrame& frame) {
   if (!frame_stats_ || !setup_.live) return;
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  // Les analyses finies passent aux scènes, dans l'ordre ; une analyse refusée est jetée et la suivante
-  // continue.
+  // Finished analyses go to the scenes, in order; a refused analysis is dropped and the next one continues.
   while (!stats_pending_.empty()) {
     auto taken = ops.frame_stats_take(stats_pending_.front().ticket);
     if (!taken) {
@@ -37,8 +36,8 @@ void UpscaleStage::analyze_source(const DecodedFrame& frame) {
     setup_.live->scenes().push(stats_pending_.front().pts_us, **taken, stats_pending_.front().transfer);
     stats_pending_.erase(stats_pending_.begin());
   }
-  // Deux relectures attendent encore : la plus ancienne est abandonnée. Son image manque aux scènes ; le
-  // limiteur de flashs l'apprend (A42-18), sinon une image claire perdue effacerait deux transitions.
+  // Two readbacks are still waiting: the oldest is abandoned. Its frame is missing from the scenes; the flash
+  // limiter learns it, otherwise a lost bright frame would erase two transitions.
   if (stats_pending_.size() >= gpu::kPendingReadbacks) {
     setup_.live->scenes().missed(stats_pending_.front().pts_us);
     if (stats_dropped_++ == 0)
@@ -73,7 +72,7 @@ std::expected<std::optional<core::CadenceStep>, Refusal> UpscaleStage::advance_c
       cadence_.emplace(*made);
       cadence_factor_ = factor;
     } else if (cadence_factor_ != factor) {
-      // Un facteur changé en lecture : la grille garde sa phase (aucun saut de rythme).
+      // A factor changed during playback: the grid keeps its phase (no jump in pace).
       if (auto moved = cadence_->retarget({.num = factor.num, .den = factor.den}); !moved)
         return std::unexpected(std::move(moved.error()));
       cadence_factor_ = factor;
@@ -89,14 +88,14 @@ std::expected<std::optional<core::CadenceStep>, Refusal> UpscaleStage::advance_c
 std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& frame,
                                                           const gpu::IngestSpec& spec) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  use_lane(gpu::Lane::Measure);  // ingestion, mesures de la paire, suivante en avance
+  use_lane(gpu::Lane::Measure);  // ingestion, pair measurements, next frame ahead
   next_source();
   frame_id_ = frame.id;
   head_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
-  rife_in_pair_ = false;  // les images de rife_in() sont celles de la paire d'avant
+  rife_in_pair_ = false;  // the frames of rife_in() are those of the previous pair
   half_.in_pair = false;
-  if (auto ok = follow_shot(frame); !ok) return std::unexpected(std::move(ok.error()));  // plan par plan
-  const bool ingested = looks_ahead() && take_ahead(frame, spec);  // déjà, derrière la précédente
+  if (auto ok = follow_shot(frame); !ok) return std::unexpected(std::move(ok.error()));  // per shot
+  const bool ingested = looks_ahead() && take_ahead(frame, spec);  // already, behind the previous one
   if (drba()) {
     if (auto ok = drba_arrive(frame, spec); !ok) return std::unexpected(std::move(ok.error()));
   } else if (!ingested) {
@@ -104,9 +103,9 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
     if (!debanded) return std::unexpected(std::move(debanded.error()));
     debanded_ = *debanded;
   }
-  // L'analyse lit l'image stabilisée : après la passe différée de TemporalFix (temporal_settle).
+  // The analysis reads the stabilized frame: after TemporalFix's deferred pass (temporal_settle).
   if (!temporal_defers()) analyze_source(frame);
-  if (small_[current_] && !ingested && !std::exchange(drba_.small_taken, false)) {  // réduite par Area
+  if (small_[current_] && !ingested && !std::exchange(drba_.small_taken, false)) {  // downscaled by Area
     if (auto ok = ops.ingest(frame, gpu::IngestSpec{}, small_[current_]->tensor()); !ok)
       return std::unexpected(std::move(ok.error()));
   }
@@ -116,13 +115,13 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
 std::size_t UpscaleStage::count_late_instants(const DecodedFrame& frame, Factor factor,
                                               const core::CadenceStep& step, bool free_mode,
                                               std::uint32_t& wanted) {
-  // En retard sur l'horloge maître (GPU débordé : 4K ×3, scène lourde) : les instants intermédiaires de tête
-  // qui seront passés quand ils seront prêts (une période de sortie plus loin, ou après le retard mesuré des
-  // images) sont sautés, les suivants faits ; l'image seule s'il n'en reste aucun.
+  // Late on the master clock (GPU overloaded: 4K ×3, heavy scene): the leading intermediate instants that
+  // will be past by the time they are ready (one output period further, or after the measured frame latency)
+  // are skipped, the following ones done; the frame alone if none remains.
   if (free_mode || setup_.clock == nullptr || !previous_ || previous_->epoch != frame.epoch) return 0;
   const ClockSnapshot now = setup_.clock->snapshot();
   if (!now.valid || now.epoch != frame.epoch || now.rate <= 0.0) return 0;
-  // A09-06 : une image sans date (kNoPts) ne se soustrait pas, la différence déborderait.
+  // A frame without a timestamp (kNoPts) is not subtracted: the difference would overflow.
   const std::int64_t period =
       std::max<std::int64_t>(pts_gap_us(previous_->pts_us, frame.pts_us), 0) * factor.den / factor.num;
   const std::int64_t ready = ready_media_us(now, host_now_us(), period, latency_us());
@@ -146,13 +145,13 @@ std::size_t UpscaleStage::count_late_instants(const DecodedFrame& frame, Factor 
 }
 
 std::expected<std::int64_t, Refusal> UpscaleStage::measure_pair(const DecodedFrame& frame, PairFacts& facts) {
-  if (!facts.same_epoch) forget_motion();  // début ou saut : le mouvement d'avant ne dit plus rien
-  // DistilDRBA mesure aussi une paire « source seule » (facteur 1) : sans cela, la paire suivante n'aurait
-  // pas les mesures du côté d'avant. SPAN seul et tuiles de SPAN : chaque paire, à N = 1 aussi.
+  if (!facts.same_epoch) forget_motion();  // start or jump: the previous motion no longer says anything
+  // DistilDRBA also measures a "source only" pair (factor 1): without it, the next pair would not have the
+  // measurements of the side before. SPAN alone and SPAN tiles: every pair, at N = 1 too.
   if (!(facts.factor > 1 || drba() || reuse_.measures_pairs()) || !facts.same_epoch) return 0;
   const auto asked = std::chrono::steady_clock::now();
   auto scores = drba() ? drba_scores(frame) : pair_scores();
-  // Les dernières attentes seulement : le journal de fin les résume, la mémoire reste bornée.
+  // Only the last waits: the final log summarizes them, memory stays bounded.
   const auto waited =
       std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - asked).count();
   keep_scores_wait(waited);
@@ -166,7 +165,7 @@ std::expected<std::int64_t, Refusal> UpscaleStage::measure_pair(const DecodedFra
 
 void UpscaleStage::fill_instants(const DecodedFrame& frame, const core::CadenceStep* step, bool runs,
                                  std::size_t late) {
-  // L'image seule si l'interpolation ne tourne pas ; la grille repart alors d'elle.
+  // The frame alone if interpolation is not running; the grid then restarts from it.
   outputs_ = 1;
   intermediates_ = 0;
   middles_done_ = 0;
@@ -176,15 +175,15 @@ void UpscaleStage::fill_instants(const DecodedFrame& frame, const core::CadenceS
   outputs_ = 0;
   std::size_t skipped = 0;
   for (const core::OutputInstant& at : step->instants()) {
-    // Smooth, première paire : la source tenue elle-même devient un instant du mouvement vers b.
+    // Smooth, first pair: the held source itself becomes an instant of the motion toward b.
     const bool source = at.is_source() && !smooth_first_;
-    if (!source && skipped < late) {  // déjà en retard : sauté
+    if (!source && skipped < late) {  // already late: skipped
       ++skipped;
       continue;
     }
     double t = static_cast<double>(at.t.num) / static_cast<double>(at.t.den);
     if (smooth_first_ || (smooth_second_ && !source)) t = smooth_hold_u(t, smooth_rank_, smooth_hold_);
-    // Le pts de la grille, source comprise (Rapide sur écran fixe : au vsync, FreeGrid B12-04).
+    // The grid's pts, source included (Fast mode on a fixed-rate display: at the vsync, FreeGrid).
     instants_[outputs_++] =
         Instant{.t = source ? 1.0F : static_cast<float>(t), .pts_us = at.pts_us.value_or(frame.pts_us)};
     if (!source) ++intermediates_;
@@ -195,18 +194,18 @@ void UpscaleStage::fill_instants(const DecodedFrame& frame, const core::CadenceS
 
 std::expected<void, Refusal> UpscaleStage::settle_span(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                                        const PairFacts& facts) {
-  // Garder les poses : la paire précédente compte si elle précède vraiment celle-ci ; une paire
-  // tenue (dessin identique) n'a pas bougé. Le mouvement de cette paire va dans l'autre tampon.
+  // Keep the poses: the previous pair counts if it really precedes this one; a held pair (identical drawing)
+  // did not move. This pair's motion goes into the other buffer.
   before_ = facts.same_epoch ? now_ : PairMotion::Unknown;
-  const bool held = held_pair(facts);  // la zone qui bouge des autres paires est comptée (P6.6, P6.18)
+  const bool held = held_pair(facts);  // the moving area of the other pairs is counted
   now_ = held ? PairMotion::Still : PairMotion::Unknown;
-  // Dessin tenu : l'image agrandie de l'ancre sert à celle-ci, sans passe de SPAN. La série se juge contre
-  // l'ancre et non paire par paire : un fondu lent ne fige pas l'image (upscale_reuse.h).
+  // Held drawing: the anchor's upscaled frame serves this one, without a SPAN pass. The series is judged
+  // against the anchor and not pair by pair: a slow fade does not freeze the image (upscale_reuse.h).
   auto reused = reuses_span(frame, facts, held, spec.reduce);
   if (!reused) return std::unexpected(std::move(reused.error()));
   reuse_span_ = *reused;
   pick_span_buffer();
-  // TemporalFix différé : un dessin tenu repris ne se montre pas, sa passe est évitée.
+  // Deferred TemporalFix: a reused held drawing is not shown, its pass is avoided.
   if (temporal_defers()) {
     if (auto ok = temporal_settle(frame, reuse_span_); !ok) return std::unexpected(std::move(ok.error()));
     analyze_source(frame);
@@ -216,17 +215,17 @@ std::expected<void, Refusal> UpscaleStage::settle_span(const DecodedFrame& frame
 
 void UpscaleStage::record_pair_flags(const DecodedFrame& frame, const PairFacts& facts, bool free_mode,
                                      bool runs, std::int64_t lead_us) {
-  // Après un dessin tenu, b paraît à 1/2 sans passe ni warp (poses_copy) : une seule image écrite.
+  // After a held drawing, b appears at 1/2 without a pass or warp (poses_copy): a single frame written.
   copy_pair_ = runs && setup_.skip_held && by_motion() && setup_.live && setup_.live->keep_poses() &&
                before_ == PairMotion::Still && intermediates_ > 0;
   copy_written_ = false;
   b_shown_ = false;
   late_fate_now_ = setup_.late_fate && free_mode && !copy_pair_ && setup_.clock != nullptr;
-  // Dessin tenu qui reprend l'agrandissement de la précédente, dont l'image est à l'écran : la source
-  // est bit à bit celle qui est affichée, ni écrite ni présentée.
+  // Held drawing that takes over the previous frame's upscale, whose frame is on screen: the source is bit
+  // for bit the one displayed, neither written nor presented.
   held_same_ = setup_.skip_held && !runs && outputs_ == 1 && reuse_span_ && shown_source_;
   const int written = copy_pair_ ? 1 : held_same_ ? 0 : static_cast<int>(outputs_);
-  // Une seule entrée par paire (P2.10) : une seconde, au même identifiant, masquerait le drapeau heavy.
+  // A single entry per pair: a second one, with the same identifier, would hide the heavy flag.
   if (free_mode && facts.same_epoch) {
     expect_pair(frame.id.value, written, lead_us, true, runs);
     count_free(facts, written, free_grid_.starved());
@@ -242,29 +241,30 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::finish_pair_setup(const Deco
   if (intermediates_ > 0 && !copy_pair_ && (setup_.rife != nullptr || by_motion())) {
     if (auto ok = prepare_rife_input(); !ok) return std::unexpected(std::move(ok.error()));
   }
-  spanned_now_ = false;  // SPAN de cette image : à sa première utilisation (span_current)
+  spanned_now_ = false;  // SPAN of this frame: at its first use (span_current)
   span_body_queued_ = false;
   span_body_enqueued_us_ = 0;
   if (auto ok = before_next(frame, spec, facts); !ok) return std::unexpected(std::move(ok.error()));
-  // Avant RIFE et SPAN de cette image : la suivante, si elle attend, ingérée et mesurée. SPAN seul, l'avance
-  // ne sert qu'à la mesure : un refus attend l'arrivée de la suivante, qui le redira.
+  // Before RIFE and SPAN of this frame: the next frame, if it is waiting, ingested and measured. SPAN alone,
+  // the lead only serves the measurement: a refusal waits for the arrival of the next frame, which will
+  // report it again.
   ahead_.ticket = 0;
   if (auto ok = looks_ahead() ? look_ahead(frame, spec) : std::expected<void, Refusal>{};
       !ok && !reuse_.alone)
     return std::unexpected(std::move(ok.error()));
-  return run_early().transform([this] { return outputs_; });  // passes RIFE sans slot (upscale_early.cpp)
+  return run_early().transform([this] { return outputs_; });  // RIFE passes without a slot
+                                                              // (upscale_early.cpp)
 }
 
 std::expected<UpscaleStage::GridChoice, Refusal> UpscaleStage::plan_grid(const DecodedFrame& frame) {
   Factor factor = interpolates() ? setup_.rife_factor : Factor{};
   if (interpolates() && setup_.live) factor = setup_.live->factor_now();
-  const bool hidden = setup_.live != nullptr && setup_.live->quiet();  // P4.2, ou l'interface d'abord
+  const bool hidden = setup_.live != nullptr && setup_.live->quiet();  // or the interface first
   if (hidden) factor = Factor{};
-  // mode Rapide : pas de facteur, la grille de la paire vient de l'horloge prédite et du temps de service.
+  // Fast mode: no factor, the pair's grid comes from the predicted clock and the service time.
   const bool free_mode = interpolates() && setup_.live && setup_.live->free_active() && !hidden;
-  // Mouvement fort anticipé : la mesure du milieu de la paire d'avant, relue avant la grille de celle-ci,
-  // dit si elle sera lourde (RIFE à chaque instant) ; la grille libre planifie alors son écart en
-  // conséquence.
+  // Anticipated strong motion: the middle measurement of the previous pair, read back before this one's grid,
+  // says whether it will be heavy (RIFE at every instant); the free grid then plans its gap accordingly.
   heavy_pair_ = false;
   if (free_mode && by_motion()) {
     if (auto ok = settle_motion(); !ok) return std::unexpected(std::move(ok.error()));
@@ -275,7 +275,7 @@ std::expected<UpscaleStage::GridChoice, Refusal> UpscaleStage::plan_grid(const D
   GridChoice grid{.free_mode = free_mode, .step = *advanced};
   grid.on_grid = grid.step && grid.step->event == core::GridEvent::Pair && !grid.step->instants().empty() &&
                  !grid.step->instants().front().is_source();
-  // ×N demandé, arrondi au-dessus (×1,5 compte pour ×2) ; 1 : pas d'interpolation.
+  // ×N requested, rounded up (×1.5 counts as ×2); 1: no interpolation.
   grid.wanted = grid.on_grid ? static_cast<std::uint32_t>((factor.num + factor.den - 1) / factor.den) : 1;
   if (free_mode) grid.wanted = grid.on_grid ? 2U : 1U;
   if (grid.on_grid) grid.late = count_late_instants(frame, factor, *grid.step, free_mode, grid.wanted);
@@ -300,13 +300,13 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
                   .useful_area = useful_area_};
   auto lead_us = measure_pair(frame, facts);
   if (!lead_us) return std::unexpected(std::move(lead_us.error()));
-  // Smooth : décisions à partir des mesures de la paire (upscale_smooth.cpp).
+  // Smooth: decisions from the pair measurements (upscale_smooth.cpp).
   smooth_advance(frame, facts, grid.on_grid);
   if (auto ok = smooth_decide(frame, spec, facts, grid.on_grid); !ok)
     return std::unexpected(std::move(ok.error()));
   const bool runs = grid.on_grid && (smooth_first_ || rife_runs(facts));
-  // Mode auto : seules les paires qui ont chargé le GPU disent s'il tient ; à ×1 rien ne tourne, le
-  // temps seul compte. Coupe de scène ou dessin tenu : aucun verdict, mais le moteur vit.
+  // Auto mode: only the pairs that loaded the GPU say whether it keeps up; at ×1 nothing runs, time alone
+  // counts. Scene cut or held drawing: no verdict, but the engine lives.
   if (interpolates() && setup_.live && !facts.same_epoch) setup_.live->auto_settle(host_now_us());
   uninterpolated_ =
       grid.on_grid && !runs && facts.factor > 1 && facts.scores && (pair_cut(facts) || pair_held(facts));
@@ -322,15 +322,16 @@ std::expected<void, Refusal> UpscaleStage::before_next(const DecodedFrame& frame
                                                        const PairFacts& facts) {
   if (auto ok = span_b_early(); !ok) return ok;
   if (!drba()) return {};
-  // Mesurée et sans coupe, la paire laisse a comme image d'avant à la paire suivante.
+  // Measured and without a cut, the pair leaves a as the frame before for the next pair.
   drba_.continuous = facts.scores.has_value() && !pair_cut(facts);
   return drba_next(frame, spec, facts.same_epoch);
 }
 
-// --- Grille libre et images sautées ---
+// --- Free grid and skipped frames ---
 
-// Ce que la grille libre sait de l'instant : l'horloge maître prédite à la fin du calcul (retard vidéo mesuré
-// compris), l'écart minimal de l'écran et le temps de service mesuré, en temps de contenu.
+// What the free grid knows about the instant: the master clock predicted at the end of the computation
+// (measured video latency included), the display's minimum gap and the measured service time, in content
+// time.
 core::FreeInputs UpscaleStage::free_inputs(const DecodedFrame& frame) const {
   core::FreeInputs inputs;
   const std::int64_t at = host_now_us();
@@ -348,7 +349,7 @@ core::FreeInputs UpscaleStage::free_inputs(const DecodedFrame& frame) const {
   inputs.steady = setup_.live->steady_pacing();
   if (running) {
     inputs.ready_us = ready_media_us(now, at, inputs.min_gap_us, latency_us());
-    // Écran à fréquence fixe : la grille des vsyncs en temps de contenu, calée sur la dernière phase mesurée.
+    // Fixed-rate display: the vsync grid in content time, aligned on the last measured phase.
     if (const auto grid = setup_.live->vsync_grid(at); grid.period_us > 0) {
       inputs.vsync_period_us = media(grid.period_us);
       inputs.vsync_origin_us = now.media_at(grid.anchor_host_us);
@@ -361,10 +362,10 @@ bool UpscaleStage::passed(const DecodedFrame& frame, const DecodedFrame& next) {
   if (setup_.clock == nullptr || frame.pts_us == kNoPts || next.pts_us == kNoPts) return false;
   const ClockSnapshot now = setup_.clock->snapshot();
   if (!now.valid || now.epoch != frame.epoch || now.rate <= 0.0) return false;
-  // L'image d'après sera passée quand celle-ci serait prête : celle-ci ne paraîtrait jamais.
+  // The next frame will be past when this one would be ready: this one would never appear.
   if (next.pts_us > ready_media_us(now, host_now_us(), 0, latency_us())) return false;
-  // La suite repart de l'image d'après, comme au début d'une époque : ni paire ni grille de cadence ne
-  // passent par-dessus l'image sautée. DistilDRBA la garde comme image d'avant (keep_skipped).
+  // What follows restarts from the next frame, as at the start of an epoch: neither pair nor cadence grid
+  // goes over the skipped frame. DistilDRBA keeps it as the frame before (keep_skipped).
   previous_.reset();
   cadence_.reset();
   free_grid_.reset();
@@ -375,7 +376,7 @@ bool UpscaleStage::passed(const DecodedFrame& frame, const DecodedFrame& next) {
   return true;
 }
 
-// --- Écriture des sorties ---
+// --- Writing the outputs ---
 
 std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const DecodedFrame& frame,
                                                                        std::int64_t pts_us,
@@ -386,7 +387,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const Dec
   if (warps_spanned()) {
     ok = span_current().and_then([&] { return write_slot(spanned(current_), slot, sync); });
   } else if (reuse_span_ && output_has_source_) {
-    ok = write_slot(output_->tensor(), slot, sync);  // SPAN de la précédente, identique
+    ok = write_slot(output_->tensor(), slot, sync);  // SPAN of the previous frame, identical
   } else {
     ok = finish(rgb_[current_]->tensor(), slot, sync);
   }
@@ -462,11 +463,13 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
     ++span_body_seen_;
   }
   const Instant& instant = instants_[std::min<std::size_t>(output, instants_.size() - 1)];
-  if (late_fate_now_ && instant_late(frame, output)) ++late_computed_;  // entre fate et ici : ne doit pas
+  if (late_fate_now_ && instant_late(frame, output))
+    ++late_computed_;  // between fate and here: must not
+                       // happen
   const gpu::RingWrite sync{.wait_value = wait_value, .signal_value = signal_value};
-  const bool b_early = copy_pair_ && instant.t < 1.0F;  // b écrite à un instant intermédiaire
+  const bool b_early = copy_pair_ && instant.t < 1.0F;  // b written at an intermediate instant
   if (instant.t >= 1.0F || b_early) return produce_source(frame, instant.pts_us, slot, sync);
-  // Image intermédiaire, entre la précédente et celle-ci (rife_runs demande la précédente).
+  // Intermediate frame, between the previous one and this one (rife_runs asks for the previous one).
   if (!previous_) return refuse(RefusalCode::SequenceOrder, "RIFE : pas d'image précédente");
   middle_rank_ = middles_done_++;
   Output made{.pts_us = instant.pts_us,
@@ -476,14 +479,14 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   drba_held_ = false;
   shown_source_ = false;
   use_lane(gpu::Lane::Interpolate);
-  next_middle();  // l'autre tampon : SPAN ou l'écriture du ring lit peut-être encore le précédent
+  next_middle();  // the other buffer: SPAN or the ring write may still be reading the previous one
   if (warps_spanned()) return produce_spanned_middle(frame, output, slot, sync, made);
   if (by_motion() && ring_direct_) return produce_direct_middle(frame, output, slot, sync, made);
   if (auto ok = interpolate_unspanned(output, instant.t); !ok) return std::unexpected(std::move(ok.error()));
   use_lane(gpu::Lane::Upscale);
   if (auto ok = finish(middle(), slot, sync); !ok) return std::unexpected(std::move(ok.error()));
   output_has_source_ = false;
-  // ×1,5 : l'image n'est pas sur la grille de cette paire, elle sert seulement de suivante.
+  // ×1.5: the frame is not on this pair's grid, it only serves as the next one.
   if (output + 1 >= outputs_)
     previous_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
   made.repeated = drba_held_;

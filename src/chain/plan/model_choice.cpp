@@ -1,4 +1,4 @@
-// Le choix des modèles SPAN et RIFE d'une lecture ; le contrat est dans model_choice.h.
+// The choice of the SPAN and RIFE models of a playback; the contract is in model_choice.h.
 #include "chain/plan/model_choice.h"
 
 #include <string_view>

@@ -1,8 +1,7 @@
-// Les moteurs fusionnés de l'interpolation (kernels/spec/rife_fused.h, drba_fused.h) : faut-il les essayer
-// pour cette lecture ? Ils le sont quand le réglage le veut, que le moteur le fait et que leur réseau est le
-// moteur du mouvement. Ce qui reste, la reconnaissance du modèle
-// et la construction des moteurs, se juge en les tentant (chain_setup.cpp, player_engines.cpp) : un refus
-// garde le réseau entier.
+// The fused interpolation engines (kernels/spec/rife_fused.h, drba_fused.h): should they be tried for this
+// playback? They are when the setting wants it, the engine can do it and their network is the motion engine.
+// What remains, recognizing the model and building the engines, is judged by trying them (chain_setup.cpp,
+// player_engines.cpp): a refusal keeps the whole network.
 #pragma once
 
 #include <string>
@@ -13,13 +12,13 @@ namespace kirari::app::play {
 
 // --- RIFE ---
 
-// Vide : RIFE fusionné s'essaie. Sinon la raison, pour le journal. RIFE l'est aussi quand son entrée est
-// celle de v1 (11 plans).
+// Empty: fused RIFE is tried. Otherwise the reason, for the log. RIFE is too when its input is v1's (11
+// planes).
 std::string rife_fused_declined(const ChainSettings& settings, bool backend_does_it, int rife_planes);
 
 // --- DistilDRBA ---
 
-// Vide : DistilDRBA fusionné s'essaie. Sinon la raison, pour le journal.
+// Empty: fused DistilDRBA is tried. Otherwise the reason, for the log.
 std::string drba_fused_declined(const ChainSettings& settings, bool backend_does_it);
 
 }  // namespace kirari::app::play

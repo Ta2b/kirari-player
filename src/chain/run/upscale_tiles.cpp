@@ -1,5 +1,5 @@
-// Les tuiles qui bougent : la règle et ses gardes sont dans upscale_tiles.h ; ici, l'état par tuile et par
-// bloc, le plan de chaque image calculée et le bilan au journal.
+// The moving tiles: the rule and its guards are in upscale_tiles.h; here, the state per tile and per block,
+// the plan of each computed frame and the summary in the log.
 #include "chain/run/upscale_tiles.h"
 
 #include <algorithm>
@@ -16,22 +16,22 @@ namespace kirari::app::play {
 
 namespace {
 
-// La somme d'un bloc et de l'écart d'une paire, bornée. La mesure tronque l'écart au 1/256 de niveau
-// (pair_diff) : un de plus le majore, même pour une dérive lente que chaque paire lirait nulle.
+// The sum of a block and of a pair's gap, saturated. The measurement truncates the gap to 1/256 of a level
+// (pair_diff): one more bounds it from above, even for a slow drift that each pair would read as zero.
 std::uint32_t add_pair(std::uint32_t sum, std::uint32_t deviation) {
   const std::uint64_t total = std::uint64_t{sum} + std::uint64_t{deviation} + 1U;
   return static_cast<std::uint32_t>(
       std::min<std::uint64_t>(total, std::numeric_limits<std::uint32_t>::max()));
 }
 
-// La mesure a une géométrie : des blocs, un côté, des lignes entières.
+// The measurement has a geometry: blocks, a side, whole rows.
 bool measured(const PairBlocks& blocks) {
   return blocks.cols > 0 && blocks.side_px > 0.0F && !blocks.deviation.empty() &&
          blocks.deviation.size() % blocks.cols == 0;
 }
 
-// Les tuiles dont tout le voisinage (cols, rows) est dans mask : l'érosion, complément de la dilatation du
-// complément ; hors de la grille compte comme dedans.
+// The tiles whose whole neighborhood (cols, rows) is in mask: the erosion, complement of the dilation of the
+// complement; outside the grid counts as inside.
 std::vector<std::uint8_t> eroded(const std::vector<std::uint8_t>& mask, const kernels::SpanTileGrid& g,
                                  int cols, int rows) {
   std::vector<std::uint8_t> out(mask.size());
@@ -43,7 +43,7 @@ std::vector<std::uint8_t> eroded(const std::vector<std::uint8_t>& mask, const ke
 
 }  // namespace
 
-// --- Grille et géométrie de la mesure ---
+// --- Grid and measurement geometry ---
 
 void SpanTiles::set_grid(const kernels::SpanTileGrid& grid) {
   grid_ = grid;
@@ -68,7 +68,7 @@ void SpanTiles::set_geometry(const PairBlocks& blocks) {
     const auto col = static_cast<float>(block % block_cols_);
     const std::size_t row_index = block / block_cols_;
     const auto row = static_cast<float>(row_index);
-    // Le rectangle est arrondi vers l'extérieur, comme le bloc recouvrant les tuiles.
+    // The rectangle is rounded outward, like the block covering the tiles.
     const int x0 = static_cast<int>(std::floor(col * block_px_));
     const int y0 = static_cast<int>(std::floor(row * block_px_));
     const int x1 = static_cast<int>(std::ceil((col + 1.F) * block_px_));
@@ -89,12 +89,12 @@ void SpanTiles::tiles_under(std::size_t b, Visit&& visit) const {
       visit(static_cast<std::size_t>(r) * static_cast<std::size_t>(grid_.cols) + static_cast<std::size_t>(c));
 }
 
-// --- État des tuiles et des blocs ---
+// --- State of tiles and blocks ---
 
 TilePlan SpanTiles::full(const PairBlocks& blocks) {
   std::ranges::fill(age_, 0);
-  // Après une image entière, chaque somme est nulle à toute géométrie : celle de la mesure, ou sans mesure
-  // celle d'avant (une paire non relue ne coûte que son image).
+  // After a whole frame, each sum is zero at any geometry: that of the measurement, or without a measurement
+  // the previous one (a pair not read back only costs its frame).
   if (measured(blocks) && !fits(blocks))
     set_geometry(blocks);
   else
@@ -138,7 +138,7 @@ void SpanTiles::held(const PairBlocks& blocks, const PairBlocks& gap) {
   ++since_full_;
   for (int& age : age_) ++age;
   if (!fits(blocks) && !adopt(blocks)) {
-    known_ = false;  // un écart non mesuré : la prochaine image calculée est entière, « sans mesure »
+    known_ = false;  // an unmeasured gap: the next computed frame is whole, "without measurement"
     unmeasured_ = true;
     return;
   }
@@ -153,7 +153,7 @@ std::pair<int, int> SpanTiles::reach(int spread_px) const {
   return {along(grid_.reach_cols, grid_.tile_w), along(grid_.reach_rows, grid_.tile_h)};
 }
 
-// --- Plan d'une image ---
+// --- Plan of a frame ---
 
 TilePlan SpanTiles::plan(const TileFacts& facts) {
   if (!active()) return TilePlan{};
@@ -165,8 +165,8 @@ TilePlan SpanTiles::plan(const TileFacts& facts) {
     ++*reason;
     return full(facts.blocks);
   }
-  // Chaque bloc reçoit l'écart de la paire ; à recalculer : les tuiles sous un bloc au-delà du seuil, et
-  // celles qui ont trop vieilli.
+  // Each block receives the pair's gap; to recompute: the tiles under a block beyond the threshold, and those
+  // that have aged too much.
   std::vector<Cause> why(age_.size(), Cause::None);
   for (std::size_t i = 0; i < age_.size(); ++i)
     if (age_[i] + 1 > kMaxAge) why[i] = Cause::Age;
@@ -183,8 +183,8 @@ TilePlan SpanTiles::plan(const TileFacts& facts) {
     raw[i] = why[i] != Cause::None ? 1 : 0;
     ++causes[static_cast<std::size_t>(why[i])];
   }
-  // La région ajoute au halo des changements le halo du réseau. Les deux dilatations
-  // rectangulaires se composent en additionnant leurs portées sur chaque axe.
+  // The region adds the network's halo to the halo of the changes. The two rectangular dilations compose by
+  // adding their reaches on each axis.
   const auto [reach_cols, reach_rows] = reach(facts.spread_px);
   const std::vector<std::uint8_t> wide = kernels::dilate_span_tiles(
       raw, grid_.cols, grid_.rows, reach_cols + grid_.reach_cols, reach_rows + grid_.reach_rows);
@@ -196,12 +196,12 @@ TilePlan SpanTiles::plan(const TileFacts& facts) {
     wide_seen_ += age_.size();
     return full(facts.blocks);
   }
-  // Toute sortie dont le champ du réseau tient dans la région calculée est exacte : elle s'écrit aussi, sans
-  // rien calculer de plus (le moteur ne dilate pas au-delà de wide), et repart de cette image.
+  // Any output whose network field fits in the computed region is exact: it is written too, without computing
+  // anything more (the engine does not dilate beyond wide), and restarts from this frame.
   auto core = eroded(wide, grid_, grid_.reach_cols, grid_.reach_rows);
   for (std::size_t i = 0; i < age_.size(); ++i) age_[i] = core[i] != 0 ? 0 : age_[i] + 1;
-  // Un bloc repart de zéro quand toute sortie qui le voit est recalculée : ses tuiles et tout ce qui est à
-  // leur portée. Recalculer ses seules tuiles ne suffit pas : une voisine reprise a vu son entrée d'avant.
+  // A block restarts from zero when every output that sees it is recomputed: its tiles and everything within
+  // their reach. Recomputing only its tiles is not enough: a neighbor taken over saw its previous input.
   const std::vector<std::uint8_t> renewed = eroded(core, grid_, reach_cols, reach_rows);
   for (std::size_t b = 0; b < sums_.size(); ++b) {
     bool all = true;
@@ -209,7 +209,8 @@ TilePlan SpanTiles::plan(const TileFacts& facts) {
     if (all) sums_[b] = 0;
   }
   base_ = sums_;
-  // Le cœur élargi contient le cœur initial et son halo reste dans wide. Le halo redonne donc wide.
+  // The widened core contains the initial core and its halo stays in wide. The halo therefore gives wide
+  // back.
   last_ = Counted{.core = static_cast<std::uint64_t>(kernels::count_span_tiles(core)),
                   .wide = static_cast<std::uint64_t>(wide_count)};
   ++tiled_;
@@ -221,7 +222,7 @@ TilePlan SpanTiles::plan(const TileFacts& facts) {
 
 void SpanTiles::refused() {
   ++refused_;
-  // L'image se calcule entière : elle ne compte plus parmi celles par tuiles.
+  // The frame is computed whole: it no longer counts among those by tiles.
   if (tiled_ > 0) {
     --tiled_;
     tiles_done_ -= last_.core;
@@ -229,7 +230,7 @@ void SpanTiles::refused() {
     tiles_seen_ -= age_.size();
   }
   last_ = Counted{};
-  // La géométrie de la mesure reste : l'état repart de cette image entière.
+  // The measurement geometry stays: the state restarts from this whole frame.
   std::ranges::fill(age_, 0);
   std::ranges::fill(sums_, 0U);
   base_.assign(sums_.size(), 0U);
@@ -238,7 +239,7 @@ void SpanTiles::refused() {
   unmeasured_ = false;
 }
 
-// --- Contrôle et bilan ---
+// --- Check and summary ---
 
 void SpanTiles::checked(std::uint32_t worst_block, double mean_levels) {
   ++checks_;

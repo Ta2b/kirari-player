@@ -1,9 +1,9 @@
-// Une seule source de vérité des coupes (--shot-cuts, actif par défaut) : les plans de la pré-analyse
-// (media/shot_timeline.h), que main donne au livre, disent si une paire d'images (a, b) enjambe une coupe.
-// Quand la chronologie couvre la paire, l'interpolation prend sa réponse et la mesure de RIFE ne fait que
-// signaler les désaccords ; hors de la chronologie (pas encore analysée, départ d'analyse sans coupe
-// connue), rien : la mesure décide. Le grade de l'anneau y lit aussi le début de chaque plan, où sa mémoire
-// temporelle repart. Livre vide (--no-shot-cuts) : la mesure décide seule.
+// A single source of truth for cuts (--shot-cuts, on by default): the shots of the pre-analysis
+// (media/shot_timeline.h), which main gives to the book, say whether a frame pair (a, b) spans a cut. When
+// the timeline covers the pair, interpolation takes its answer and RIFE's measurement only reports
+// disagreements; outside the timeline (not analyzed yet, analysis start without a known cut), nothing: the
+// measurement decides. The ring grade also reads there the start of each shot, where its temporal memory
+// starts over. Empty book (--no-shot-cuts): the measurement decides alone.
 #pragma once
 
 #include <cstdint>
@@ -17,15 +17,15 @@
 
 namespace kirari::app::play {
 
-// La réponse des plans pour la paire (a, b], a < b : vrai si b est dans un plan qui commence à une vraie
-// coupe après a, faux si a et b sont dans le même plan, rien si l'un des deux n'est dans aucun plan ou si le
-// plan de b commence sans coupe connue (départ d'analyse).
+// The shots' answer for the pair (a, b], a < b: true if b is in a shot that starts at a real cut after a,
+// false if a and b are in the same shot, nothing if one of the two is in no shot or if b's shot starts
+// without a known cut (analysis start).
 std::optional<bool> known_cut(std::span<const media::Shot> shots, std::int64_t a_us, std::int64_t b_us);
 
 class CutBook {
  public:
   void set_shots(std::span<const media::Shot> shots);
-  // Les plans partagés avec la chronologie (ShotTimeline::shots_snapshot), sans copie (C42-09).
+  // The shots shared with the timeline (ShotTimeline::shots_snapshot), without a copy.
   void set_shots(std::shared_ptr<const std::vector<media::Shot>> shots);
   std::optional<bool> cut_between(std::int64_t a_us, std::int64_t b_us) const;
   bool active() const;

@@ -1,18 +1,17 @@
-// L'étage gpu de la tranche verticale sur un backend chargé (gpu/backend.h). Chaque image
-// décodée est ingérée en RGB FP16 à la taille de travail (réduction Area fusionnée si elle est
-// plus petite que la source). Avec RIFE, la paire (image précédente, image) donne les instants de
-// sa grille de sortie (core/cadence.h : t = k/N pour ×N ; ×1,5 alterne t = 2/3, puis t = 1/3 et
-// l'image), l'image elle-même quand elle est sur la grille (rife_plan.h décide si RIFE tourne).
-// Chaque sortie est agrandie par SPAN (×2) et écrite dans un slot du ring que render présente.
-// Sans moteur SPAN, la sortie passe à la taille de travail.
+// The gpu stage of the vertical slice on a loaded backend (gpu/backend.h). Each decoded frame is ingested as
+// RGB FP16 at the working size (fused Area downscale if it is smaller than the source). With RIFE, the pair
+// (previous frame, frame) gives the instants of its output grid (core/cadence.h: t = k/N for ×N; ×1.5
+// alternates t = 2/3, then t = 1/3 and the frame), the frame itself when it is on the grid (rife_plan.h
+// decides whether RIFE runs). Each output is upscaled by SPAN (×2) and written into a ring slot that render
+// presents. Without a SPAN engine, the output passes through at the working size.
 //
-// DistilDRBA (kernels/spec/distil_drba.h) aussi, à la taille de travail : une passe de son graphe
-// par image intermédiaire, sur trois images ; il lit l'image d'après la paire, une image de retard.
+// DistilDRBA (kernels/spec/distil_drba.h) too, at the working size: one pass of its graph per intermediate
+// frame, on three frames; it reads the frame after the pair, one frame of latency.
 //
-// Ordre de la chaîne : RIFE estime le mouvement à la taille de travail. Le warp et le mélange se font avant
-// SPAN (SPAN nettoie ensuite leurs petits défauts), ou après lui (warp_after_span : un SPAN par source au
-// lieu d'un par image créée) ; l'ordre Auto met le warp après SPAN au-dessus d'une sortie de 1080 lignes ou
-// dès ×3 (settings.h, warp_after_span).
+// Chain order: RIFE estimates motion at the working size. The warp and the blend are done before SPAN (SPAN
+// then cleans up their small defects), or after it (warp_after_span: one SPAN per source instead of one per
+// created frame); the Auto order puts the warp after SPAN above a 1080-line output or from ×3 (settings.h,
+// warp_after_span).
 #pragma once
 
 #include <algorithm>
@@ -52,101 +51,103 @@
 
 namespace kirari::app::play {
 
-// --- Réglages de l'étage ---
+// --- Stage settings ---
 
 struct UpscaleSetup {
-  gpu::Backend* backend = nullptr;  // vit plus longtemps que l'étage
-  gpu::Engine* engine = nullptr;    // SPAN aux formes de travail ; nullptr : sans agrandissement
-  // Stabilisation temporelle (upscale_temporal.cpp) : sept images et leurs traits (temporal_features canaux,
-  // encodés une fois par image par temporal_encoder) ; nullptr : éteinte. Lit kTemporalFixRadius de plus.
+  gpu::Backend* backend = nullptr;  // outlives the stage
+  gpu::Engine* engine = nullptr;    // SPAN at the working shapes; nullptr: no upscale
+  // Temporal stabilization (upscale_temporal.cpp): seven frames and their features (temporal_features
+  // channels, encoded once per frame by temporal_encoder); nullptr: off. Reads kTemporalFixRadius more.
   gpu::Engine* temporal_fix = nullptr;
   gpu::Engine* temporal_encoder = nullptr;
   int temporal_features = 0;
-  // Lecture (horloge présente) : un instant identique à l'image affichée n'est ni calculé ni écrit.
+  // Playback (clock present): an instant identical to the displayed frame is neither computed nor written.
   bool skip_held = false;
-  SpanReuseSetup span_reuse;    // SPAN repris de l'ancre, ou par tuiles (upscale_reuse.h, upscale_tiles.h)
-  gpu::Engine* rife = nullptr;  // RIFE à rife_geometry(travail) ; nullptr : sans interpolation
-  // Variante mouvement de RIFE (motion_model.h) : flot et masque, warp à la sortie. Remplace rife ;
-  // une passe au milieu de la paire la sert toute quand le mouvement est faible.
+  SpanReuseSetup span_reuse;    // SPAN taken over from the anchor, or by tiles (upscale_reuse.h,
+                                // upscale_tiles.h)
+  gpu::Engine* rife = nullptr;  // RIFE at rife_geometry(working); nullptr: no interpolation
+  // Motion variant of RIFE (motion_model.h): flow and mask, warp at the output. Replaces rife; one pass at
+  // the middle of the pair serves all of it when motion is low.
   gpu::Engine* rife_motion = nullptr;
-  // Échelle par paire (upscale_half.cpp) : rife_motion à pair_scale_side de rife_width × rife_height, pour
-  // les passes des paires à mouvement fort ; nullptr : rife_motion partout.
+  // Scale per pair (upscale_half.cpp): rife_motion at pair_scale_side of rife_width × rife_height, for the
+  // passes of pairs with strong motion; nullptr: rife_motion everywhere.
   gpu::Engine* rife_motion_half = nullptr;
-  int rife_planes = 11;  // plans d'entrée de rife et rife_motion : 11 (v1) ou 7 (v2)
-  // DistilDRBA à la place de RIFE, aux plans remplis de rife_geometry(travail).
+  int rife_planes = 11;  // input planes of rife and rife_motion: 11 (v1) or 7 (v2)
+  // DistilDRBA instead of RIFE, at the padded planes of rife_geometry(working).
   gpu::Engine* distil_drba = nullptr;
-  int drba_align = 64;  // multiple des plans remplis de DistilDRBA : 128 au demi-flot
-  // distil_drba rend le flot (1 × 4) et le masque (1 × 1) du warp final au lieu de l'image (variante
-  // « mouvement », drba_model.h, ou le fusionné à deux sorties) : le warp et le mélange se font ici, après
-  // SPAN quand warp_after_span (un SPAN par source au lieu d'un par image créée).
+  int drba_align = 64;  // multiple of DistilDRBA's padded planes: 128 at half flow
+  // distil_drba returns the flow (1 × 4) and the mask (1 × 1) of the final warp instead of the image
+  // ("motion" variant, drba_model.h, or the fused one with two outputs): the warp and the blend are done
+  // here, after SPAN when warp_after_span (one SPAN per source instead of one per created frame).
   bool drba_motion = false;
-  // L'Auto plan par plan (shot_plan.h, upscale_shot.cpp) : distil_drba et rife_motion, chargés tous deux en
-  // variante mouvement, servent l'un ou l'autre selon le plan de l'image (LiveSettings::shot_plan), bascule
-  // aux coupes seulement ; temporal_by_shot : temporal_fix seulement sur les plans qui le demandent.
+  // Per-shot Auto (shot_plan.h, upscale_shot.cpp): distil_drba and rife_motion, both loaded in their motion
+  // variant, serve one or the other depending on the frame's shot (LiveSettings::shot_plan), switching at
+  // cuts only; temporal_by_shot: temporal_fix only on the shots that ask for it.
   bool drba_by_shot = false;
   bool temporal_by_shot = false;
-  bool drba_fused = false;  // le moteur ne lit le temps que dans pair01
+  bool drba_fused = false;  // the engine only reads the time in pair01
   Factor rife_factor{.num = 1,
-                     .den = 1};  // ×num/den quand l'interpolation tourne (au plus ×10, limits::kRifeFactor)
-  // --one-lane : tout sur la voie Upscale, sans recouvrement. Plus lent, mais le temps GPU de
-  // chaque moteur redevient son coût propre au lieu d'inclure celui des autres voies.
+                     .den = 1};  // ×num/den when interpolation runs (at most ×10, limits::kRifeFactor)
+  // --one-lane: everything on the Upscale lane, without overlap. Slower, but each engine's GPU time becomes
+  // its own cost again instead of including that of the other lanes.
   bool one_lane = false;
-  // En lecture (l'horloge présente) : SPAN de b à l'arrivée de la paire, avant ce que la suivante enfile.
+  // In playback (clock present): b's SPAN at the arrival of the pair, before what the next frame queues.
   bool span_early = false;
-  // Réglages changés en cours de lecture (facteur RIFE, réduction, débandage) et compteurs de RIFE ;
-  // nullptr : rife_factor et Area pour toute la lecture.
+  // Settings changed during playback (RIFE factor, downscale, deband) and RIFE counters; nullptr: rife_factor
+  // and Area for the whole playback.
   std::shared_ptr<LiveSettings> live;
-  // Horloge maître : les instants intermédiaires passés avant d'être prêts sont sautés, la paire entière
-  // s'il n'en reste aucun (la chaîne rattrape au lieu de prendre du retard sur le son). nullptr : jamais.
+  // Master clock: intermediate instants past before they are ready are skipped, the whole pair if none
+  // remains (the chain catches up instead of falling behind the audio). nullptr: never.
   const MasterClock* clock = nullptr;
-  int source_width = 0;  // images décodées
+  int source_width = 0;  // decoded frames
   int source_height = 0;
-  int work_width = 0;  // entrée des moteurs, au plus la source ; 0 : la source
+  int work_width = 0;  // engine input, at most the source; 0: the source
   int work_height = 0;
-  // Taille où RIFE (variante mouvement seulement) estime le mouvement, au plus la taille de travail ;
-  // 0 : la taille de travail. Plus petite (720p pour une sortie 4K), une seconde ingestion la
-  // donne, et le warp déforme les images de travail avec ce mouvement mis à l'échelle.
+  // Size at which RIFE (motion variant only) estimates motion, at most the working size; 0: the working size.
+  // Smaller (720p for a 4K output), a second ingestion gives it, and the warp deforms the working frames with
+  // this scaled motion.
   int rife_width = 0;
   int rife_height = 0;
-  // Variante mouvement de RIFE (ou de DistilDRBA) avec SPAN : SPAN une fois par image source, le warp à
-  // la taille de sortie sur les images agrandies (kernels/spec/warp.h : a, b et la sortie à une taille, le
-  // mouvement mis à l'échelle). Sans effet pour les autres estimateurs ou sans SPAN.
+  // Motion variant of RIFE (or of DistilDRBA) with SPAN: SPAN once per source frame, the warp at the output
+  // size on the upscaled frames (kernels/spec/warp.h: a, b and the output at one size, the motion scaled). No
+  // effect for other estimators or without SPAN.
   bool warp_after_span = false;
-  // Rapide à pas constant (chantier 7.6) : chaque instant est comparé à l'horloge prédite juste avant son
-  // calcul ; passé, il n'est ni calculé ni écrit (Fate::Late). Une source en retard garde son SPAN quand la
-  // paire suivante le lit. Sans copie de b (poses gardées) ; DistilDRBA compris (A09-07).
+  // Fast mode at constant step: each instant is compared with the predicted clock just before its
+  // computation; past, it is neither computed nor written (Fate::Late). A late source keeps its SPAN when the
+  // next pair reads it. Without a copy of b (poses kept); DistilDRBA included.
   bool late_fate = false;
-  // « Lisser les dessins tenus » (play.toml smooth_drawings, --smooth-drawings, chantier 7.9) : un dessin
-  // tenu de deux à kSmoothMaxHold sources, suivi d'un dessin nouveau déjà lu, se fond en un seul mouvement
-  // (rife_plan.h, smooth_hold_u) au lieu de rester figé puis de sauter. RIFE mouvement seulement, sans poses
-  // gardées ; l'étage lit alors jusqu'à kSmoothMaxHold - 1 images en avance (frames_ahead). Une tenue plus
-  // longue, ou coupée, garde le rythme des sources.
+  // "Smooth held drawings" (play.toml smooth_drawings, --smooth-drawings): a drawing held over two to
+  // kSmoothMaxHold sources, followed by a new drawing already read, blends into a single motion (rife_plan.h,
+  // smooth_hold_u) instead of staying frozen and then jumping. RIFE motion only, without kept poses; the
+  // stage then reads up to kSmoothMaxHold - 1 frames ahead (frames_ahead). A longer hold, or a cut one, keeps
+  // the source pace.
   bool smooth_drawings = false;
   GmfssSetup gmfss;  // GMFSS Fortuna Union (upscale_gmfss.cpp)
-  // Le filtre qui lit les images au warp de la variante mouvement de RIFE (PlaySettings::cubic_warp).
+  // The filter that reads the frames at the warp of RIFE's motion variant (PlaySettings::cubic_warp).
   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
-  bool pan_lock = false;  // mouvement d'ensemble au même warp (spec/warp_pan.h), toujours en lecture
-  std::vector<RingSlotDesc> slots;  // ring de render, à la taille de sortie de SPAN
-  // Le grade avant le warp (source_grade.h) : chaque source gradée une fois, à sa sortie de SPAN quand le
-  // warp le suit, ou sur sa copie sans SPAN (warps_spanned) ; nullptr : l'écran grade chaque image affichée.
+  bool pan_lock = false;            // global motion at the same warp (spec/warp_pan.h), always in playback
+  std::vector<RingSlotDesc> slots;  // render's ring, at SPAN's output size
+  // The grade before the warp (source_grade.h): each source graded once, at its SPAN output when the warp
+  // follows it, or on its copy without SPAN (warps_spanned); nullptr: the display grades each displayed
+  // frame.
   std::shared_ptr<SourceGrader> grader;
-  // Export par puits CUDA : les images de l'encodeur derrière les slots, par write_yuv ; nullptr : le ring.
+  // Export through a CUDA sink: the encoder's frames behind the slots, through write_yuv; nullptr: the ring.
   std::shared_ptr<const YuvSlots> yuv_slots;
 };
 
-// --- L'étage ---
+// --- The stage ---
 
 class UpscaleStage final : public RingStage {
  public:
-  // Refus : backend sans noyaux, slots absents ou d'une taille qui n'est pas la sortie du
-  // moteur (ShapeInvalid), facteur RIFE hors plage, tenseurs refusés par le backend, thread refusé.
+  // Refusal: backend without kernels, slots missing or of a size that is not the engine's output
+  // (ShapeInvalid), RIFE factor out of range, tensors refused by the backend, thread refused.
   static std::expected<std::unique_ptr<VideoStage>, Refusal> start(VideoStageInit init, UpscaleSetup setup);
   ~UpscaleStage() override;
 
  private:
   UpscaleStage(VideoStageInit init, UpscaleSetup setup);
   std::expected<void, Refusal> allocate();
-  void map_yuv_fences();  // l'export : les signaux de ses images YUV écrits par le GPU, s'il sait
+  void map_yuv_fences();  // the export: the signals of its YUV frames written by the GPU, if it can
   struct GridChoice {
     bool free_mode = false;
     bool on_grid = false;
@@ -177,7 +178,7 @@ class UpscaleStage final : public RingStage {
   void skip(const DecodedFrame& frame, std::uint32_t output) override;
   std::expected<void, Refusal> late(const DecodedFrame& frame, std::uint32_t output) override;
   Fate drba_fate(std::uint32_t output);
-  // DistilDRBA, instant écrit pour b tenu : l'image source elle-même (left == right), à l'écran ensuite.
+  // DistilDRBA, instant written for held b: the source frame itself (left == right), on screen afterwards.
   Output held_b(Output made, const DecodedFrame& frame, std::uint32_t output);
   std::expected<Output, Refusal> produce(const DecodedFrame& frame, std::uint32_t output, std::uint32_t slot,
                                          std::uint64_t wait_value, std::uint64_t signal_value) override;
@@ -190,214 +191,210 @@ class UpscaleStage final : public RingStage {
                                                        std::uint32_t slot, const gpu::RingWrite& sync,
                                                        Output made);
   std::expected<void, Refusal> interpolate_unspanned(std::uint32_t output, float t);
-  // Où va une image intermédiaire : un tenseur, ou directement le slot du ring (ring_direct_).
+  // Where an intermediate frame goes: a tensor, or directly the ring slot (ring_direct_).
   struct Target {
     const gpu::Tensor* tensor = nullptr;
     const gpu::RingTarget* ring = nullptr;
   };
-  // Image intermédiaire output + 1 sur outputs_ par le mouvement de rife_motion, de a et b dans out
-  // (les trois à une taille : celle de travail, ou de sortie après SPAN).
+  // Intermediate frame output + 1 of outputs_ by rife_motion's motion, from a and b into out (all three at
+  // one size: the working size, or the output size after SPAN).
   std::expected<void, Refusal> interpolate_by_motion(std::uint32_t output, const gpu::Tensor& a,
                                                      const gpu::Tensor& b, const Target& out);
-  // Une paire prise d'emblée à chaque instant (direct_run_) : RIFE à t, sa mesure du premier instant relue à
-  // la paire suivante, puis le warp.
+  // A pair taken from the start at every instant (direct_run_): RIFE at t, its measurement of the first
+  // instant read back at the next pair, then the warp.
   std::expected<void, Refusal> interpolate_direct(std::uint32_t output, float t, const gpu::Motion& other,
                                                   const gpu::Tensor& a, const gpu::Tensor& b,
                                                   const Target& out);
-  // warp_blend et warp_blend_poses vers out (KernelOps, ou leurs variantes _ring).
+  // warp_blend and warp_blend_poses into out (KernelOps, or their _ring variants).
   std::expected<void, Refusal> blend(const gpu::Tensor& a, const gpu::Tensor& b, const gpu::Motion& motion,
                                      float t, const Target& out) const;
   std::expected<void, Refusal> blend_poses(const gpu::Tensor& a, const gpu::Tensor& b,
                                            const gpu::Motion& motion, const gpu::Motion* previous, float t,
                                            const Target& out) const;
-  // Le warp et la composition écrivent l'image intermédiaire directement dans le slot
-  // (BackendCaps::ring_targets, étude 1) : après SPAN, ou sans SPAN par la variante mouvement.
-  // middle_outs_ et middles_ ne sont alors pas alloués.
+  // The warp and the composition write the intermediate frame directly into the slot
+  // (BackendCaps::ring_targets): after SPAN, or without SPAN through the motion variant. middle_outs_ and
+  // middles_ are then not allocated.
   bool ring_direct_ = false;
-  // RIFE image à l'instant t, recadrée dans middle().
+  // RIFE's image at instant t, cropped into middle().
   std::expected<void, Refusal> interpolate_image(float t);
-  // La variante mouvement de RIFE à l'instant t, dans flow et mask.
+  // RIFE's motion variant at instant t, into flow and mask.
   std::expected<void, Refusal> run_motion(float t, const gpu::Tensor& flow, const gpu::Tensor& mask);
   bool interpolates() const {
     return setup_.rife != nullptr || setup_.rife_motion != nullptr || drba() || gmfss_only();
   }
   bool drba() const { return setup_.distil_drba != nullptr && (!setup_.drba_by_shot || shot_.drba); }
   bool drba_motion() const { return drba() && setup_.drba_motion; }
-  // DistilDRBA (upscale_drba.cpp) : ses tenseurs ; l'arrivée de l'image b à la place de son
-  // ingestion (rgb_[current_] reçoit b, l'image d'avant la paire passe dans drba_.before) ; les
-  // mesures de la paire (reprises de l'arrivée précédente si elle les a prises pour sa suivante) ;
-  // la suivante ingérée dans drba_.after et mesurée contre b ; puis l'image intermédiaire
-  // output + 1 sur outputs_ dans middle().
+  // DistilDRBA (upscale_drba.cpp): its tensors; the arrival of frame b instead of its ingestion
+  // (rgb_[current_] receives b, the frame before the pair moves into drba_.before); the pair measurements
+  // (taken over from the previous arrival if it took them for its next frame); the next frame ingested into
+  // drba_.after and measured against b; then the intermediate frame output + 1 of outputs_ into middle().
   std::expected<void, Refusal> allocate_drba();
   std::expected<void, Refusal> drba_arrive(const DecodedFrame& frame, const gpu::IngestSpec& spec);
-  // L'image sautée, gardée comme image d'avant (D3).
+  // The skipped frame, kept as the frame before.
   void keep_skipped(const DecodedFrame& frame);
-  // Les plans de la pré-analyse et la rafale de coupes de la paire (previous_, frame), mesurée.
+  // The pre-analysis shots and the pair's burst of cuts (previous_, frame), measured.
   void judge_cuts(const DecodedFrame& frame, PairFacts& facts);
-  // La paire mesurée entre dans les compteurs (paires, coupes, dessins tenus) ; une coupe oublie le
-  // mouvement.
+  // The measured pair enters the counters (pairs, cuts, held drawings); a cut forgets the motion.
   void count_measured(const PairFacts& facts);
-  // Une paire du Rapide de `written` images : la cadence de FreeRate, et le compte de « Couper
-  // l'interpolation si la carte ne suit pas » (motion_cut.h). `source_only` : le Rapide l'a réduite à sa
-  // source faute de temps.
+  // A Fast mode pair of `written` frames: FreeRate's cadence, and the count of "Turn off interpolation if the
+  // card cannot keep up" (motion_cut.h). `source_only`: Fast mode reduced it to its source for lack of time.
   void count_free(const PairFacts& facts, int written, bool source_only);
-  // Débogage des paires (pair_marks.h) : (previous_, frame) tenue ou coupée, au journal (Stats)
+  // Pair debugging (pair_marks.h): (previous_, frame) held or cut, in the log (Stats)
   void mark_pair(const DecodedFrame& frame, const PairFacts& facts);
-  kernels::RifeGeometry drba_geometry() const;  // où DistilDRBA estime : la taille de RIFE
+  kernels::RifeGeometry drba_geometry() const;  // where DistilDRBA estimates: RIFE's size
   std::expected<gpu::PairScores, Refusal> drba_scores(const DecodedFrame& frame);
   std::expected<void, Refusal> drba_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                          bool measure);
-  // Avant la suivante : SPAN de b en avance (span_b_early), puis drba_next sous DistilDRBA.
+  // Before the next frame: b's SPAN ahead (span_b_early), then drba_next under DistilDRBA.
   std::expected<void, Refusal> before_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                            const PairFacts& facts);
-  // timed : l'attente hôte de la relecture va au profil de fin (keep_scores_wait).
+  // timed: the host wait of the readback goes to the final profile (keep_scores_wait).
   std::expected<void, Refusal> settle_after_scores(bool timed = true);
   void keep_scores_wait(std::int64_t waited_us);
-  // pts(b) − pts(a), ou 0 si l'une des deux images n'a pas de date.
+  // pts(b) − pts(a), or 0 if either frame has no timestamp.
   static constexpr std::int64_t pts_gap_us(std::int64_t a_us, std::int64_t b_us) {
     return a_us != kNoPts && b_us != kNoPts ? b_us - a_us : 0;
   }
   std::expected<void, Refusal> interpolate_drba(std::uint32_t output);
-  // Variante mouvement : la passe rend flot et masque, puis le warp de a et b (agrandies si spanned, de
-  // travail sinon) dans out.
+  // Motion variant: the pass returns flow and mask, then the warp of a and b (upscaled if spanned, working
+  // otherwise) into out.
   std::expected<void, Refusal> interpolate_drba_motion(std::uint32_t output, bool spanned, const Target& out);
-  // Les entrées de la passe pour cet appel (rife_input, ou rife_time quand les images y sont), puis la passe.
+  // The pass inputs for this call (rife_input, or rife_time when the frames are already there), then the
+  // pass.
   std::expected<void, Refusal> run_drba(const kernels::DrbaCall& call, std::span<gpu::Tensor> results);
-  // Copie d'une image de la taille de out (côté tenu) : l'écriture du ring, ou une copie de tenseur.
+  // Copy of a frame of out's size (held side): the ring write, or a tensor copy.
   std::expected<void, Refusal> copy_out(const gpu::Tensor& image, const Target& out) const;
-  // L'instant se rend sans passe : le côté de la paire qu'il regarde est un dessin tenu.
+  // The instant is returned without a pass: the side of the pair it looks at is a held drawing.
   bool drba_side_held(const kernels::DrbaCall& call) const;
-  // Une coupe entre deux images mesurées hors de la paire courante (b et after, le pont, l'avance du Smooth)
-  // : le jugement de pair_cut, plans de la pré-analyse et score rapporté à la zone hors bandes noires.
+  // A cut between two frames measured outside the current pair (b and after, the bridge, Smooth's lead):
+  // pair_cut's judgment, pre-analysis shots and score relative to the area outside black bars.
   bool cut_measured(const gpu::PairScores& scores, std::int64_t left_pts_us, std::int64_t right_pts_us) const;
-  // Mesures en avance (upscale_ahead.cpp) : quand l'image suivante attend déjà derrière celle-ci,
-  // elle est ingérée et mesurée contre elle avant le travail de la paire en cours. À son arrivée,
-  // l'image n'attend alors que cette mesure, finie depuis longtemps, et non toute la file du GPU :
-  // l'hôte enfile la paire suivante pendant que le GPU finit celle-ci. Pas avec DistilDRBA, qui lit
-  // déjà la suivante (drba_next).
+  // Measurements ahead (upscale_ahead.cpp): when the next frame is already waiting behind this one, it is
+  // ingested and measured against it before the work of the current pair. At its arrival, the frame then only
+  // waits for that measurement, long finished, and not for the whole GPU queue: the host queues the next pair
+  // while the GPU finishes this one. Not with DistilDRBA, which already reads the next frame (drba_next).
   struct Ahead {
-    std::unique_ptr<gpu::TensorBuffer> rgb;    // à la taille de travail
-    std::unique_ptr<gpu::TensorBuffer> small;  // à la taille de RIFE, si small_
-    std::optional<SourceId> id;                // l'image ingérée, si elle l'est
+    std::unique_ptr<gpu::TensorBuffer> rgb;    // at the working size
+    std::unique_ptr<gpu::TensorBuffer> small;  // at RIFE's size, if small_
+    std::optional<SourceId> id;                // the ingested frame, if it is
     std::uint32_t epoch = 0;
     gpu::Reduction reduce;
-    std::uint64_t ticket = 0;  // mesures (left, id) lancées ; 0 : aucune
+    std::uint64_t ticket = 0;  // measurements (left, id) launched; 0: none
     SourceId left;
-    bool debanded = false;  // l'image ingérée en avance, débandée
+    bool debanded = false;  // the frame ingested ahead, debanded
   };
   Ahead ahead_;
-  bool ahead_scores_ = true;  // faux si le backend n'a pas scores_start
-  // L'analyse des images sources pour le grade (frame_stats_start), relue sans attente vers
-  // LiveSettings::scenes ; faux si le backend ne la sait pas.
+  bool ahead_scores_ = true;  // false if the backend has no scores_start
+  // The analysis of the source frames for the grade (frame_stats_start), read back without waiting into
+  // LiveSettings::scenes; false if the backend cannot do it.
   bool frame_stats_ = true;
-  double useful_area_ = 1.0;  // P3.32 : la part hors bandes noires de la dernière image analysée
+  double useful_area_ = 1.0;  // the share outside black bars of the last analyzed frame
   struct PendingStats {
     std::uint64_t ticket = 0;
     std::int64_t pts_us = 0;
-    kernels::FrameTransfer transfer = kernels::FrameTransfer::Sdr;  // le limiteur de flashs (C42-04)
+    kernels::FrameTransfer transfer = kernels::FrameTransfer::Sdr;  // the flash limiter
   };
   std::vector<PendingStats> stats_pending_;
-  std::uint64_t stats_dropped_ = 0;  // relectures abandonnées (A42-18), journalisées une fois
+  std::uint64_t stats_dropped_ = 0;  // abandoned readbacks, logged once
   void analyze_source(const DecodedFrame& frame);
   bool looks_ahead() const { return (interpolates() || reuse_.alone) && !drba(); }
-  // Retard mesuré des images de sortie (FrameLatency) ; 0 sans mesure.
+  // Measured latency of the output frames (FrameLatency); 0 without a measurement.
   std::int64_t latency_us() const { return setup_.live ? setup_.live->latency().us() : 0; }
   std::expected<void, Refusal> allocate_ahead();
-  // L'image déjà ingérée en avance passe dans rgb_[current_] (et small_) ; faux sinon.
+  // The frame already ingested ahead moves into rgb_[current_] (and small_); false otherwise.
   bool take_ahead(const DecodedFrame& frame, const gpu::IngestSpec& spec);
-  // Les mesures de la paire (image précédente, image en cours) : lancées en avance si elles l'ont été.
+  // The pair measurements (previous frame, current frame): launched ahead if they were.
   std::expected<gpu::PairScores, Refusal> pair_scores();
-  // La suivante de frame, si elle attend, ingérée et mesurée contre frame. La mesure de la paire n'est lancée
-  // que si elle peut servir (next_pair_measured, ou always_scores pour les dessins lissés) ; pair_scores la
-  // fait sinon à la demande.
+  // frame's next frame, if it is waiting, ingested and measured against frame. The pair measurement is only
+  // launched if it can be used (next_pair_measured, or always_scores for smoothed drawings); pair_scores does
+  // it on demand otherwise.
   std::expected<void, Refusal> look_ahead(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                           bool always_scores = false);
-  // L'interpolation au repos (×1 sans Rapide, fenêtre cachée) ne lit pas la mesure de la paire suivante
-  // (B09-04).
+  // Idle interpolation (×1 without Fast mode, hidden window) does not read the next pair's measurement.
   bool next_pair_measured() const;
-  // RIFE mouvement va d'emblée à l'instant t, sans passe au milieu : sans « garder les poses », quand la
-  // paire précédente bougeait fort (plusieurs instants), ou quand la paire n'a qu'un instant, hors du milieu
-  // (B09-01). La même règle prépare l'entrée de RIFE (prepare_rife_input) et décide la paire.
+  // RIFE motion goes straight to instant t, without a middle pass: without "keep the poses", when the
+  // previous pair moved a lot (several instants), or when the pair has only one instant, outside the middle.
+  // The same rule prepares RIFE's input (prepare_rife_input) and decides the pair.
   bool motion_direct(float t) const;
-  // rife_in() à l'instant t pour la paire en cours : ses images y sont écrites une fois par paire
-  // (prepare_rife_input), l'instant seul ensuite (rife_time), quand le backend le sait ; rien si
-  // l'instant y est déjà.
+  // rife_in() at instant t for the current pair: its frames are written there once per pair
+  // (prepare_rife_input), only the instant afterwards (rife_time), when the backend can; nothing if the
+  // instant is already there.
   std::expected<void, Refusal> fill_rife_input(float t);
-  // Les images de la paire dans l'autre entrée de RIFE, sur la voie des mesures, avant le travail
-  // de la paire : elles s'écrivent pendant que RIFE lit encore l'entrée de la paire précédente.
+  // The pair's frames into RIFE's other input, on the measurement lane, before the pair's work: they are
+  // written while RIFE is still reading the previous pair's input.
   std::expected<void, Refusal> prepare_rife_input();
-  // Les images de la paire en cours et l'instant t dans rife_in() : sans réécrire le maillage s'il
-  // y est déjà (rife_pair), sinon tout (rife_input).
+  // The current pair's frames and instant t into rife_in(): without rewriting the grid if it is already there
+  // (rife_pair), otherwise everything (rife_input).
   std::expected<void, Refusal> write_rife_pair(float t);
-  // La passe de RIFE sur engine depuis rife_in(), après avoir dit au moteur ce que sa passe précédente a déjà
-  // encodé (le RIFE fusionné le garde) : les mêmes images dans le même tampon, à un autre instant
-  // (next_times_only), ou la paire qui suit, A étant la B de sa passe précédente (next_pair_follows).
+  // RIFE's pass on engine from rife_in(), after telling the engine what its previous pass already encoded
+  // (the fused RIFE keeps it): the same frames in the same buffer, at another instant (next_times_only), or
+  // the following pair, A being the B of its previous pass (next_pair_follows).
   std::expected<void, Refusal> enqueue_rife(gpu::Engine& engine, std::span<gpu::Tensor> results);
   struct RifeEncoded;
-  // enqueue_rife depuis input, dont le tampon rife_pair_ tient images ; last : la passe précédente de ce jeu
-  // d'entrées, mise à jour.
+  // enqueue_rife from input, whose rife_pair_ buffer holds frames; last: the previous pass of this input set,
+  // updated.
   std::expected<void, Refusal> enqueue_on(gpu::Engine& engine, const gpu::Tensor& input,
                                           const std::array<std::uint64_t, 2>& images, RifeEncoded& last,
                                           std::span<gpu::Tensor> results);
-  // Numéro de l'image ingérée dans rgb_[i] et small_[i], neuf à chaque ingestion.
+  // Number of the frame ingested into rgb_[i] and small_[i], new at each ingestion.
   std::array<std::uint64_t, 2> source_serial_{};
-  // L'autre tampon de rgb_ et small_ devient current_, pour une image neuve : son numéro aussi.
+  // The other buffer of rgb_ and small_ becomes current_, for a new frame: its number too.
   void next_source() {
     current_ ^= 1U;
     source_serial_[current_] = ++serials_;
-    gmfss_.pair_ready = false;  // GMFSS : la paire est à refaire
+    gmfss_.pair_ready = false;  // GMFSS: the pair must be redone
   }
   std::uint64_t serials_ = 0;
-  // Les images de chaque tampon de rife_ins_ par leur numéro, A puis B ; 0 pour une image qui n'est pas une
-  // source telle qu'ingérée (B lissée) ou une écriture en échec.
+  // The frames of each rife_ins_ buffer by their number, A then B; 0 for a frame that is not a source as
+  // ingested (smoothed B) or a failed write.
   std::array<std::array<std::uint64_t, 2>, 2> rife_in_images_{};
   struct RifeEncoded {
-    const gpu::Engine* engine = nullptr;  // nul : rien de sûr (début, coupe, saut, passe en échec)
+    const gpu::Engine* engine = nullptr;  // null: nothing certain (start, cut, jump, failed pass)
     std::uint32_t buffer = 0;
     std::array<std::uint64_t, 2> images{};
   };
-  RifeEncoded rife_encoded_;             // la dernière passe de RIFE menée au bout
-  std::uint64_t encodes_kept_ = 0;       // passes annoncées sans encodeur (même paire)
-  std::uint64_t encodes_followed_ = 0;   // passes annoncées avec la seule B à encoder
-  std::uint64_t encodes_after_gap_ = 0;  // A et B encodées : la paire d'avant n'a pas eu de passe
-  std::uint64_t encodes_cold_ = 0;       // A et B encodées : début, coupe, saut, autre moteur, B lissée
-  bool rife_in_pair_ = false;            // rife_in() tient les images de la paire en cours
-  float rife_in_t_ = 0.0F;               // et cet instant
-  bool rife_time_ = true;                // faux si le backend n'a pas rife_time
-  bool rife_pair_op_ = true;             // faux si le backend n'a pas rife_pair
-  std::array<bool, 2> rife_mesh_{};      // rife_ins_[i] tient le maillage, écrit par un rife_input
-  // Le mouvement est estimé à la taille de RIFE puis déformé au warp (variante mouvement), plutôt
-  // que l'image de RIFE elle-même.
+  RifeEncoded rife_encoded_;             // the last RIFE pass carried through
+  std::uint64_t encodes_kept_ = 0;       // passes announced without an encoder (same pair)
+  std::uint64_t encodes_followed_ = 0;   // passes announced with only B to encode
+  std::uint64_t encodes_after_gap_ = 0;  // A and B encoded: the previous pair had no pass
+  std::uint64_t encodes_cold_ = 0;       // A and B encoded: start, cut, jump, another engine, smoothed B
+  bool rife_in_pair_ = false;            // rife_in() holds the current pair's frames
+  float rife_in_t_ = 0.0F;               // and this instant
+  bool rife_time_ = true;                // false if the backend has no rife_time
+  bool rife_pair_op_ = true;             // false if the backend has no rife_pair
+  std::array<bool, 2> rife_mesh_{};      // rife_ins_[i] holds the grid, written by a rife_input
+  // Motion is estimated at RIFE's size then deformed at the warp (motion variant), rather than RIFE's image
+  // itself.
   bool by_motion() const { return setup_.rife_motion != nullptr && !(setup_.drba_by_shot && shot_.drba); }
-  // L'image où RIFE et les mesures de la paire travaillent : la réduite s'il y en a une.
+  // The frame RIFE and the pair measurements work on: the downscaled one if there is one.
   const gpu::Tensor& rife_source(std::uint32_t index) const {
     return small_[index] ? small_[index]->tensor() : rgb_[index]->tensor();
   }
-  // Ce que mesurent les décisions de la paire (dessin tenu, SPAN repris) : l'image brute d'avant la
-  // stabilisation temporelle quand t en est une sortie encore gardée, sinon t lui-même.
+  // What the pair decisions (held drawing, SPAN taken over) measure: the raw frame before temporal
+  // stabilization when t is one of its outputs still kept, otherwise t itself.
   const gpu::Tensor& decision_source(const gpu::Tensor& t) const {
     if (setup_.temporal_fix == nullptr) return t;
     const auto raw = temporal_.origin_of(t);
     return raw ? temporal_.rgb[*raw]->tensor() : t;
   }
-  // Le warp lit spanned_ : sources agrandies par SPAN, ou sans SPAN leurs copies gradées (graded_copies_).
+  // The warp reads spanned_: sources upscaled by SPAN, or without SPAN their graded copies (graded_copies_).
   bool warps_spanned() const {
     const bool spanned = setup_.engine != nullptr ? setup_.warp_after_span : graded_copies_;
     return spanned && (by_motion() || drba_motion());
   }
-  bool graded_copies_ = false;  // fixé à la construction
-  // SPAN de l'image en cours dans son tampon de spanned_, une fois (aucune passe sur un dessin tenu :
-  // celui de la précédente).
+  bool graded_copies_ = false;  // set at construction
+  // SPAN of the current frame into its spanned_ buffer, once (no pass on a held drawing: the previous
+  // frame's).
   std::expected<void, Refusal> span_current();
-  // SPAN de b avant son premier usage (UpscaleSetup::span_early) : le grade reste à ce premier usage.
+  // b's SPAN before its first use (UpscaleSetup::span_early): the grade stays at that first use.
   bool span_b_may_lead() const;
   std::expected<void, Refusal> span_b_early();
-  // Enfile le SPAN sur la voie Upscale ; le grade reste au premier usage de la source.
+  // Queues SPAN on the Upscale lane; the grade stays at the source's first use.
   std::expected<void, Refusal> span_body();
-  // Le tampon de SPAN de l'image arrivée, dès les mesures de sa paire (reuse_span_ connu), et non à son
-  // premier SPAN : le warp de la paire prend spanned(current_) avant que span_current enfile SPAN.
+  // The SPAN buffer of the arrived frame, as soon as its pair is measured (reuse_span_ known), and not at its
+  // first SPAN: the pair's warp takes spanned(current_) before span_current queues SPAN.
   void pick_span_buffer();
-  // L'image reprend le SPAN de l'ancre (upscale_reuse.h) : dessin tenu, ou copie d'une tenue fondue.
+  // The frame takes over the anchor's SPAN (upscale_reuse.h): held drawing, or copy of a blended hold.
   std::expected<bool, Refusal> reuses_span(const DecodedFrame& frame, const PairFacts& facts, bool held,
                                            const gpu::Reduction& reduce);
   const gpu::Tensor& spanned(std::uint32_t index) const { return spanned_[span_of_[index]]->tensor(); }
@@ -407,40 +404,38 @@ class UpscaleStage final : public RingStage {
   std::uint64_t span_body_ahead_ = 0;
   std::uint64_t span_body_seen_ = 0;
   std::int64_t span_body_headroom_us_ = 0;
-  std::array<std::uint32_t, 2> span_of_{0, 1};  // tampon de spanned_ de chaque image de rgb_
-  // Dessin tenu : la sortie de SPAN de l'ancre sert (output_ si output_has_source_, ou son tampon de
-  // spanned_).
+  std::array<std::uint32_t, 2> span_of_{0, 1};  // spanned_ buffer of each rgb_ frame
+  // Held drawing: the anchor's SPAN output is used (output_ if output_has_source_, or its spanned_ buffer).
   SpanReuse reuse_;
   bool reuse_span_ = false;
-  bool copy_pair_ = false;  // RIFE avec poses après un dessin tenu : pas de passe, b seule est écrite
-  bool b_shown_ = false;    // DistilDRBA : b est écrite dans cette paire (côté b tenu)
-  // La sortie qui écrit b (b_shown_, copy_written_) : fate() se redemande quand la sortie attend un slot, et
-  // doit alors rendre Write de nouveau, pas Same.
+  bool copy_pair_ = false;  // RIFE with poses after a held drawing: no pass, only b is written
+  bool b_shown_ = false;    // DistilDRBA: b is written in this pair (held b side)
+  // The output that writes b (b_shown_, copy_written_): fate() is asked again when the output waits for a
+  // slot, and must then return Write again, not Same.
   std::uint32_t b_output_ = 0;
-  bool held_same_ = false;          // source d'un dessin tenu, déjà à l'écran : Same
-  bool shown_source_ = false;       // la dernière image écrite est une source
-  bool copy_written_ = false;       // b est écrite dans cette paire
-  bool output_has_source_ = false;  // output_ tient SPAN de l'image précédente
-  // SPAN (s'il est là) puis l'écriture dans le slot.
+  bool held_same_ = false;          // source of a held drawing, already on screen: Same
+  bool shown_source_ = false;       // the last frame written is a source
+  bool copy_written_ = false;       // b is written in this pair
+  bool output_has_source_ = false;  // output_ holds the previous frame's SPAN
+  // SPAN (if present) then the write into the slot.
   std::expected<void, Refusal> finish(const gpu::Tensor& rgb, std::uint32_t slot, const gpu::RingWrite& sync);
-  // L'écriture d'une image à la taille du ring.
+  // The write of a frame at the ring's size.
   std::expected<void, Refusal> write_slot(const gpu::Tensor& image, std::uint32_t slot,
                                           const gpu::RingWrite& sync);
 
   UpscaleSetup setup_;
-  // Voie du backend (gpu/lanes.h) des travaux qui suivent : ingestion et mesures sur Measure, SPAN
-  // et écriture du ring sur Upscale (les écritures du ring signalent dans l'ordre sur une seule
-  // file), RIFE, DistilDRBA et warp sur Interpolate. Le backend ordonne les voies d'après
-  // les tenseurs lus et écrits.
+  // Backend lane (gpu/lanes.h) of the following work: ingestion and measurements on Measure, SPAN and ring
+  // writes on Upscale (ring writes signal in order on a single queue), RIFE, DistilDRBA and warp on
+  // Interpolate. The backend orders the lanes from the tensors read and written.
   void use_lane(gpu::Lane lane) {
     lane_ = setup_.one_lane ? gpu::Lane::Upscale : lane;
     setup_.backend->use_lane(lane_);
   }
   gpu::Lane lane_ = gpu::Lane::Upscale;
-  // Deux images de travail RGB, à tour de rôle : current_ vient d'être ingérée, l'autre est la
-  // précédente (valable si previous_ est rempli).
+  // Two RGB working frames, in turn: current_ has just been ingested, the other is the previous one (valid if
+  // previous_ is set).
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> rgb_;
-  std::array<std::unique_ptr<gpu::TensorBuffer>, 2> small_;  // à la taille de RIFE, si plus petite
+  std::array<std::unique_ptr<gpu::TensorBuffer>, 2> small_;  // at RIFE's size, if smaller
   std::uint32_t current_ = 0;
   struct Previous {
     std::int64_t pts_us = 0;
@@ -448,256 +443,257 @@ class UpscaleStage final : public RingStage {
     std::uint32_t epoch = 0;
   };
   std::optional<Previous> previous_;
-  // Les sorties de l'image en cours, dans l'ordre : instants de la grille, t = 1 pour l'image.
+  // The outputs of the current frame, in order: grid instants, t = 1 for the frame.
   struct Instant {
     float t = 1.0F;
     std::int64_t pts_us = 0;
-    std::int64_t gap_us = 0;  // Rapide libre : l'écart planifié depuis l'instant d'avant (RingFrame)
+    std::int64_t gap_us = 0;  // free Fast mode: the planned gap since the previous instant (RingFrame)
   };
-  // Rapide libre : le pts du dernier instant planifié, écrit, sauté en retard ou tenu ; kNoPts hors du mode,
-  // au début d'une époque.
+  // Free Fast mode: the pts of the last planned instant, written, skipped for being late or held; kNoPts
+  // outside the mode, at the start of an epoch.
   std::int64_t planned_pts_ = kNoPts;
-  // Une paire sans passe : les grilles repartent de sa source droite.
+  // A pair without a pass: the grids restart from its right source.
   void resync_grids(bool unrun, bool free_mode);
-  // L'écart planifié de chaque sortie de la paire (instants_), les instants sautés en retard compris ;
-  // `step` : la grille de la paire quand elle est interpolée, nullptr pour la source seule. `on` : Rapide
-  // libre dans la même époque, sinon rien n'est planifié.
+  // The planned gap of each output of the pair (instants_), instants skipped for being late included; `step`:
+  // the pair's grid when it is interpolated, nullptr for the source alone. `on`: free Fast mode in the same
+  // epoch, otherwise nothing is planned.
   void plan_gaps(const DecodedFrame& frame, const core::CadenceStep* step, std::size_t late, bool on);
   std::array<Instant, core::kMaxInstantsPerPair> instants_{};
   std::uint32_t outputs_ = 1;
-  std::uint32_t intermediates_ = 0;  // celles qui sont interpolées
-  bool uninterpolated_ = false;      // la paire courante, laissée sans interpolation à dessein
-  // Débandage avant SPAN (KernelOps::deband) : voulu quand le grade tourne, avec SPAN, DistilDRBA compris
-  // (A09-07) ; deband_op_ tombe si le backend ne l'a pas, et l'écran garde alors le sien.
+  std::uint32_t intermediates_ = 0;  // those that are interpolated
+  bool uninterpolated_ = false;      // the current pair, deliberately left without interpolation
+  // Deband before SPAN (KernelOps::deband): wanted when the grade runs, with SPAN, DistilDRBA included;
+  // deband_op_ falls if the backend does not have it, and the display then keeps its own.
   bool deband_op_ = true;
-  bool debanded_ = false;  // l'image en cours a été débandée
+  bool debanded_ = false;  // the current frame was debanded
   bool wants_deband() const {
     return deband_op_ && setup_.engine != nullptr && setup_.live && setup_.live->deband_source();
   }
-  // Débande l'image ingérée dans rgb si wants_deband() ; vrai si elle l'est.
+  // Debands the frame ingested into rgb if wants_deband(); true if it is.
   std::expected<bool, Refusal> deband_source(const gpu::Tensor& rgb);
-  // ingest() de la source dans rgb puis son débandage (fusionné si le backend sait), stabilisée si demandé
-  // (upscale_temporal.cpp ; ingest_plain sans elle) ; vrai si débandée.
+  // ingest() of the source into rgb then its deband (fused if the backend can), stabilized if asked
+  // (upscale_temporal.cpp; ingest_plain without it); true if debanded.
   std::expected<bool, Refusal> ingest_source(const DecodedFrame& frame, gpu::IngestSpec spec,
                                              const gpu::Tensor& rgb);
   std::expected<bool, Refusal> ingest_plain(const DecodedFrame& frame, gpu::IngestSpec spec,
                                             const gpu::Tensor& rgb);
   TemporalBuffers temporal_;
-  // La passe de TemporalFix attend la décision de reprise de SPAN (temporal_settle) : rien ne lit l'image
-  // stabilisée avant elle. Hors DistilDRBA, Smooth et GMFSS, qui lisent des images en avance.
+  // TemporalFix's pass waits for the SPAN reuse decision (temporal_settle): nothing reads the stabilized
+  // frame before it. Except DistilDRBA, Smooth and GMFSS, which read frames ahead.
   bool temporal_defers() const {
     return setup_.temporal_fix != nullptr && setup_.engine != nullptr && !drba() && !setup_.drba_by_shot &&
            !setup_.smooth_drawings && setup_.gmfss.use == GmfssUse::Off;
   }
-  // La passe différée de l'image en cours vers rgb_[current_], ou, pour un dessin tenu dont SPAN est repris
-  // (skip), la copie de la précédente : son image stabilisée n'est pas montrée.
+  // The deferred pass of the current frame into rgb_[current_], or, for a held drawing whose SPAN is taken
+  // over (skip), the copy of the previous one: its stabilized frame is not shown.
   std::expected<void, Refusal> temporal_settle(const DecodedFrame& frame, bool skip);
   std::expected<void, Refusal> allocate_temporal();
   void log_temporal() const;
   void log_interpolation() const;
-  // L'Auto plan par plan (upscale_shot.cpp) : le moteur du plan de l'image qui arrive, changé à une coupe
-  // seulement ; TemporalFix voulu pour cette image ; le bilan au journal de fin.
+  // Per-shot Auto (upscale_shot.cpp): the engine of the arriving frame's shot, changed at a cut only;
+  // TemporalFix wanted for this frame; the summary in the final log.
   ShotPlay shot_;
   std::expected<void, Refusal> follow_shot(const DecodedFrame& frame);
   bool temporal_wanted(const DecodedFrame& frame);
   void log_shots() const;
-  std::size_t temporal_ahead(std::size_t base) const;  // frames_ahead : base, la chaîne sans stabilisation
+  std::size_t temporal_ahead(std::size_t base) const;  // frames_ahead: base, the chain without stabilization
   std::optional<core::CadenceAccumulator> cadence_;
-  core::FreeGrid free_grid_;  // mode Rapide : la grille des instants à la place de cadence_
+  core::FreeGrid free_grid_;  // Fast mode: the instants grid instead of cadence_
   core::FreeInputs free_inputs(const DecodedFrame& frame) const;
   MotionEngine engine_kind() const { return drba() ? MotionEngine::DistilDrba : MotionEngine::Rife; }
   Factor cadence_factor_;
-  // Tampons passés d'une voie à l'autre (entrée de RIFE, image intermédiaire) : deux quand le
-  // backend a plusieurs voies, l'un s'écrit pendant que l'autre est encore lu ; un sinon.
+  // Buffers passed from one lane to another (RIFE input, intermediate frame): two when the backend has
+  // several lanes, one is written while the other is still read; one otherwise.
   std::uint32_t copies_ = 1;
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> rife_ins_;  // 1 × rife_planes × ph × pw
-  std::uint32_t rife_pair_ = 0;                                 // celle de la paire en cours
+  std::uint32_t rife_pair_ = 0;                                 // that of the current pair
   const gpu::Tensor& rife_in() const { return rife_ins_[rife_pair_]->tensor(); }
   std::unique_ptr<gpu::TensorBuffer> rife_out_;  // 1 × 3 × ph × pw
-  // 1 × 3 × h × w : image intermédiaire recadrée, une par instant à tour de rôle (next_middle).
+  // 1 × 3 × h × w: cropped intermediate frame, one per instant in turn (next_middle).
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> middles_;
   std::uint32_t middle_at_ = 0;
   const gpu::Tensor& middle() const { return middles_[middle_at_]->tensor(); }
   void next_middle() { middle_at_ = (middle_at_ + 1) % copies_; }
-  // Mouvement au milieu de la paire (variante mouvement de RIFE) : deux, à tour de rôle, celui de
-  // la paire précédente servant à garder les poses.
+  // Motion at the middle of the pair (RIFE's motion variant): two, in turn, the previous pair's serving to
+  // keep the poses.
   struct MotionBuffers {
     std::unique_ptr<gpu::TensorBuffer> flow;  // 1 × 4 × ph × pw
-    std::unique_ptr<gpu::TensorBuffer> mask;  // 1 × 1, même taille
+    std::unique_ptr<gpu::TensorBuffer> mask;  // 1 × 1, same size
   };
   std::array<MotionBuffers, 2> mids_;
-  std::uint32_t mid_ = 0;  // celui de la paire en cours
+  std::uint32_t mid_ = 0;  // that of the current pair
   gpu::Motion mid_motion(std::uint32_t index) const;
-  // Échelle par paire (upscale_half.cpp, PlaySettings::pair_scale) : les tampons du second RIFE, à
-  // pair_scale_side de la taille de RIFE. Les réduites de a et b suivent les tampons de rgb_ par leur numéro
-  // (source_serial_), l'entrée suit rife_pair_ comme rife_ins_.
+  // Scale per pair (upscale_half.cpp, PlaySettings::pair_scale): the second RIFE's buffers, at
+  // pair_scale_side of RIFE's size. The downscaled a and b follow the rgb_ buffers by their number
+  // (source_serial_), the input follows rife_pair_ like rife_ins_.
   struct HalfRife {
     std::array<std::unique_ptr<gpu::TensorBuffer>, 2> sources;
-    std::array<std::uint64_t, 2> serials{};     // la source réduite dans chaque tampon ; 0 : aucune
-    std::unique_ptr<gpu::TensorBuffer> smooth;  // B lissée, réduite à chaque passe
+    std::array<std::uint64_t, 2> serials{};     // the downscaled source in each buffer; 0: none
+    std::unique_ptr<gpu::TensorBuffer> smooth;  // smoothed B, downscaled at each pass
     std::array<std::unique_ptr<gpu::TensorBuffer>, 2> ins;
     std::array<std::array<std::uint64_t, 2>, 2> in_images{};
     std::unique_ptr<gpu::TensorBuffer> flow;
     std::unique_ptr<gpu::TensorBuffer> mask;
-    bool in_pair = false;  // ins[rife_pair_] tient la paire en cours
-    float in_t = 0.0F;     // à cet instant
-    RifeEncoded encoded;   // la dernière passe du second RIFE menée au bout
+    bool in_pair = false;  // ins[rife_pair_] holds the current pair
+    float in_t = 0.0F;     // at this instant
+    RifeEncoded encoded;   // the second RIFE's last pass carried through
     std::uint64_t runs = 0;
   };
   HalfRife half_;
   bool halves() const { return setup_.rife_motion_half != nullptr && by_motion(); }
   std::expected<void, Refusal> allocate_half();
-  // GMFSS (upscale_gmfss.cpp) : ses tenseurs, une fusion à chaque instant dans middle().
+  // GMFSS (upscale_gmfss.cpp): its tensors, one fusion at each instant into middle().
   GmfssBuffers gmfss_;
   bool gmfss_only() const { return setup_.gmfss.use == GmfssUse::Only; }
-  // Les entrées et sorties de RIFE (rife_ins_, rife_out_, flux et masques) : GMFSS seul n'en lit aucune.
+  // RIFE's inputs and outputs (rife_ins_, rife_out_, flows and masks): GMFSS alone reads none of them.
   bool rife_buffers() const { return interpolates() && !gmfss_only(); }
   std::expected<void, Refusal> allocate_gmfss();
   std::expected<void, Refusal> run_gmfss(float t, const gpu::Tensor& into);
-  std::expected<void, Refusal> fuse_gmfss(float t, const gpu::Tensor& padded);  // la fusion, sans recadrage
-  std::expected<void, Refusal> run_gmfss_pair();   // le graphe « paire », sur sa voie, dans l'autre jeu
-  std::expected<void, Refusal> run_gmfss_early();  // à l'arrivée : les fusions
-  std::expected<void, Refusal> run_gmfss_ahead();  // la paire suivante en avance, dans l'autre jeu
+  std::expected<void, Refusal> fuse_gmfss(float t,
+                                          const gpu::Tensor& padded);  // the fusion, without cropping
+  std::expected<void, Refusal> run_gmfss_pair();   // the "pair" graph, on its lane, in the other set
+  std::expected<void, Refusal> run_gmfss_early();  // at arrival: the fusions
+  std::expected<void, Refusal> run_gmfss_ahead();  // the next pair ahead, in the other set
   bool gmfss_ahead_expired() const;
-  void adopt_gmfss_ahead(const DecodedFrame& frame, bool taken);  // à l'arrivée de l'image d'après
+  void adopt_gmfss_ahead(const DecodedFrame& frame, bool taken);  // at the arrival of the frame after
   gpu::Motion half_motion() const;
-  // La source du tampon index de rgb_ (ou B lissée, smooth) réduite pour le second RIFE.
+  // The source of buffer index of rgb_ (or smoothed B, smooth) downscaled for the second RIFE.
   std::expected<const gpu::Tensor*, Refusal> half_source(std::uint32_t index, bool smooth);
-  // L'entrée du second RIFE à l'instant t pour la paire en cours, comme fill_rife_input.
+  // The second RIFE's input at instant t for the current pair, like fill_rife_input.
   std::expected<void, Refusal> fill_half_input(float t);
-  // Une passe de RIFE mouvement à l'instant t hors du milieu mesuré : sur le second RIFE quand half et
-  // halves(), sinon dans flow_ et mask_ (full). Le mouvement rendu, et le facteur qui met son mouvement
-  // maximal en pixels de RIFE (flow_max).
+  // A RIFE motion pass at instant t outside the measured middle: on the second RIFE when half and halves(),
+  // otherwise into flow_ and mask_ (full). The returned motion, and the factor that puts its maximum motion
+  // in RIFE pixels (flow_max).
   struct StrongRun {
     gpu::Motion motion;
     float scale = 1.0F;
   };
-  // half_into : les tampons où le second RIFE écrit (half_.flow et half_.mask si nul).
+  // half_into: the buffers the second RIFE writes into (half_.flow and half_.mask if null).
   std::expected<StrongRun, Refusal> run_strong(float t, const gpu::Motion& full, bool half,
                                                const gpu::Motion* half_into = nullptr);
-  // Variante mouvement, mouvement fort : celui d'un autre instant que le milieu.
+  // Motion variant, strong motion: that of an instant other than the middle.
   std::unique_ptr<gpu::TensorBuffer> flow_;
   std::unique_ptr<gpu::TensorBuffer> mask_;
-  // Passes à l'arrivée (upscale_early.cpp) : les passes RIFE de la paire, enfilées dès outputs() dans un
-  // tampon par sortie, et non une à chaque slot rendu par l'écran ; seuls les warps attendent un slot.
+  // Passes at arrival (upscale_early.cpp): the pair's RIFE passes, queued from outputs() into one buffer per
+  // output, and not one at each slot returned by the display; only the warps wait for a slot.
   struct EarlyRuns {
-    std::array<MotionBuffers, core::kMaxInstantsPerPair> full;  // alloués à la première paire qui les veut
+    std::array<MotionBuffers, core::kMaxInstantsPerPair> full;  // allocated at the first pair that wants them
     std::array<MotionBuffers, core::kMaxInstantsPerPair> half;
-    std::array<std::optional<StrongRun>, core::kMaxInstantsPerPair> runs;  // par sortie de la paire
-    bool ready = false;    // la paire est décidée (begin_motion_pair) à son arrivée
-    bool refused = false;  // une allocation refusée : les passes reviennent au slot
+    std::array<std::optional<StrongRun>, core::kMaxInstantsPerPair> runs;  // per output of the pair
+    bool ready = false;    // the pair is decided (begin_motion_pair) at its arrival
+    bool refused = false;  // an allocation refused: the passes come back to the slot
     std::uint64_t pairs = 0;
     std::uint64_t passes = 0;
   };
   EarlyRuns early_;
-  // À la fin de outputs() : la paire décidée et ses passes enfilées, quand elle le permet.
+  // At the end of outputs(): the pair decided and its passes queued, when it allows it.
   std::expected<void, Refusal> run_early();
   std::expected<void, Refusal> run_early_passes();
-  bool early_possible() const;  // ce que demandent les passes à l'arrivée, RIFE comme GMFSS
-  // Les tampons de la passe de la sortie output (second RIFE si half) ; nullopt : allocation refusée.
+  bool early_possible() const;  // what the passes at arrival need, RIFE as well as GMFSS
+  // The buffers of the pass of output output (second RIFE if half); nullopt: allocation refused.
   std::optional<gpu::Motion> early_motion(std::uint32_t output, bool half);
-  // Ce que la paire décide (direct_run_, single_run_, poses_, mouvement fort, et la passe du milieu) : à sa
-  // première image intermédiaire, ou à son arrivée.
+  // What the pair decides (direct_run_, single_run_, poses_, strong motion, and the middle pass): at its
+  // first intermediate frame, or at its arrival.
   std::expected<void, Refusal> begin_motion_pair(float t);
-  // La passe RIFE propre à l'instant t, une fois la paire décidée : nullopt sans passe (milieu, poses), sinon
-  // si elle va au second RIFE (échelle par paire).
+  // The RIFE pass of instant t itself, once the pair is decided: nullopt without a pass (middle, poses),
+  // otherwise whether it goes to the second RIFE (scale per pair).
   std::optional<bool> strong_half(float t) const;
-  // La passe de la sortie output : celle enfilée à l'arrivée, ou run_strong maintenant.
+  // The pass of output output: the one queued at arrival, or run_strong now.
   std::expected<StrongRun, Refusal> strong_for(std::uint32_t output, float t, const gpu::Motion& full,
                                                bool half);
   DrbaBuffers drba_;
-  // Garder les poses (kernels/spec/poses.h) : ce qu'a bougé la paire précédente, et la paire en
-  // cours. Inconnu après une coupe, un saut, une paire non interpolée : le warp est alors le simple.
+  // Keep the poses (kernels/spec/poses.h): how much the previous pair moved, and the current pair. Unknown
+  // after a cut, a jump, a non-interpolated pair: the warp is then the simple one.
   enum class PairMotion : std::uint8_t { Unknown, Still, Moving };
   PairMotion before_ = PairMotion::Unknown;
   PairMotion now_ = PairMotion::Unknown;
-  bool poses_ = false;       // garder les poses pour la paire en cours (réglage lu à son début)
-  bool single_run_ = false;  // la paire en cours n'a qu'une passe RIFE, au milieu
-  // Mouvement fort (upscale_motion.cpp) : la paire précédente en avait, la paire en cours passe
-  // RIFE à chaque instant sans passe au milieu (direct_run_), et la mesure de son premier instant,
-  // lancée sans attente, décide de la suivante. Oublié à une coupe ou à un saut (forget_motion).
+  bool poses_ = false;       // keep the poses for the current pair (setting read at its start)
+  bool single_run_ = false;  // the current pair has only one RIFE pass, at the middle
+  // Strong motion (upscale_motion.cpp): the previous pair had it, the current pair runs RIFE at every instant
+  // without a middle pass (direct_run_), and the measurement of its first instant, launched without waiting,
+  // decides the next one. Forgotten at a cut or a jump (forget_motion).
   bool strong_motion_ = false;
-  // Le mouvement maximal (pixels de RIFE) qui a décidé strong_motion_ : middle_reaches (rife_plan.h) en
-  // déduit les instants d'une paire forte que le milieu sert encore (PlaySettings::strong_middle).
+  // The maximum motion (RIFE pixels) that decided strong_motion_: middle_reaches (rife_plan.h) derives from
+  // it the instants of a strong pair that the middle still serves (PlaySettings::strong_middle).
   float pair_motion_ = 0.0F;
-  // Mode Rapide : la paire préparée est annoncée en mouvement fort (strong_motion_ relu avant sa grille), son
-  // écart se planifie sur le temps de service lourd (core/free_rate.h).
+  // Fast mode: the prepared pair is announced with strong motion (strong_motion_ read back before its grid),
+  // its gap is planned on the heavy service time (core/free_rate.h).
   bool heavy_pair_ = false;
   bool direct_run_ = false;
-  bool flow_max_async_ = true;  // faux si le backend n'a pas flow_max_start
+  bool flow_max_async_ = true;  // false if the backend has no flow_max_start
   struct PendingMotion {
     std::uint64_t ticket = 0;  // 0 : aucune
-    float scale = 1.0F;        // vers le mouvement maximal au milieu
-    bool known = false;        // faux après une coupe ou un saut : relue, mais ignorée
+    float scale = 1.0F;        // into the maximum motion at the middle
+    bool known = false;        // false after a cut or a jump: read back, but ignored
   };
   PendingMotion motion_;
-  // La paire en cours se décide sur la mesure de la précédente (NL3 : aucune attente de l'hôte) ; faux au
-  // début d'un plan, après une coupe ou un saut : la mesure du milieu est alors attendue.
+  // The current pair is decided on the previous one's measurement (no host wait); false at the start of a
+  // shot, after a cut or a jump: the middle measurement is then awaited.
   bool motion_measured_ = false;
   std::expected<float, Refusal> read_motion(std::uint64_t ticket, const gpu::Motion& middle);
   void forget_motion();
-  // La mesure en vol relue (sans attente : une paire est passée), strong_motion_ et motion_measured_ mis à
-  // jour.
+  // The measurement in flight read back (without waiting: a pair has passed), strong_motion_ and
+  // motion_measured_ updated.
   std::expected<void, Refusal> settle_motion();
-  // Avec les poses, la première paire d'un plan attend la mesure de son milieu pour strong_motion_
-  // (C09-04). Vrai si le résultat est déjà disponible, aussi pour la paire suivante.
+  // With the poses, the first pair of a shot waits for its middle measurement for strong_motion_. True if the
+  // result is already available, also for the next pair.
   std::expected<bool, Refusal> measure_first_pair(const gpu::Motion& middle, float t);
   std::uint64_t single_pairs_ = 0;
   std::uint64_t multi_pairs_ = 0;
-  std::uint64_t direct_pairs_ = 0;    // dont sans passe au milieu
-  std::uint64_t strong_derived_ = 0;  // instants de paires fortes déduits du milieu (strong_middle)
+  std::uint64_t direct_pairs_ = 0;    // of which without a middle pass
+  std::uint64_t strong_derived_ = 0;  // instants of strong pairs derived from the middle (strong_middle)
   std::uint64_t rife_runs_ = 0;
-  core::MovingTally moving_;  // la zone qui bouge des paires mesurées (P6.6, P6.18)
-  // Dessin tenu (ni coupe, ni mesure manquante) ; sinon la zone qui bouge de la paire entre au cumul.
+  core::MovingTally moving_;  // the moving area of the measured pairs
+  // Held drawing (neither cut nor missing measurement); otherwise the pair's moving area enters the total.
   bool held_pair(const PairFacts& facts) {
     if (!facts.scores || pair_cut(facts)) return false;
     if (kernels::is_held(facts.scores->worst_block)) return true;
     moving_.add(facts.scores->moving);
     return false;
   }
-  std::uint64_t skipped_ = 0;     // images source sautées avant calcul (passed)
-  bool fences_mapped_ = false;    // les signaux de l'export écrits par le GPU (KernelOps::map_fences)
-  std::uint64_t late_pairs_ = 0;  // paires dont des instants sont sautés pour rattraper l'horloge
+  std::uint64_t skipped_ = 0;     // source frames skipped before computation (passed)
+  bool fences_mapped_ = false;    // the export's signals written by the GPU (KernelOps::map_fences)
+  std::uint64_t late_pairs_ = 0;  // pairs whose instants are skipped to catch up with the clock
   std::uint64_t late_instants_ = 0;
-  // Fate::Late (UpscaleSetup::late_fate) : vrai pour la paire en cours ; les instants laissés, et ceux
-  // calculés quand même après leur instant (le critère du chantier 7.6 : 0).
+  // Fate::Late (UpscaleSetup::late_fate): true for the current pair; the instants left, and those computed
+  // anyway after their instant (target: 0).
   bool late_fate_now_ = false;
   std::uint64_t late_dropped_ = 0;
   std::uint64_t late_computed_ = 0;
-  // Les images intermédiaires de la paire déjà calculées, et le rang de celle en cours : la première prépare
-  // la paire (mouvement), même quand des instants de tête sont laissés en retard.
+  // The pair's intermediate frames already computed, and the rank of the current one: the first prepares the
+  // pair (motion), even when leading instants are left for being late.
   std::uint32_t middles_done_ = 0;
   std::uint32_t middle_rank_ = 0;
   bool first_middle() const { return middle_rank_ == 0; }
-  // Smooth (upscale_smooth.cpp) : une tenue de smooth_hold_ sources (rife_plan.h, smooth_hold_u) fondue en un
-  // mouvement vers b (smooth_b_). Paires de tête (smooth_first_) : la paire va de la copie tenue vers b,
-  // lue en avance (ahead_ pour une tenue de deux sources, smooth_far_ au-delà) ; dernière paire
-  // (smooth_second_) : la paire elle-même, ses instants pris au rang smooth_rank_.
+  // Smooth (upscale_smooth.cpp): a hold of smooth_hold_ sources (rife_plan.h, smooth_hold_u) blended into a
+  // motion toward b (smooth_b_). Leading pairs (smooth_first_): the pair goes from the held copy toward b,
+  // read ahead (ahead_ for a hold of two sources, smooth_far_ beyond); last pair (smooth_second_): the pair
+  // itself, its instants taken at rank smooth_rank_.
   bool smooth_possible() const { return setup_.smooth_drawings && by_motion() && !drba() && interpolates(); }
   std::size_t frames_ahead() const override {
-    // drba_by_shot d'abord : drba() lirait shot_.drba, que gpu change pendant que session appelle idle().
+    // drba_by_shot first: drba() would read shot_.drba, which gpu changes while session calls idle().
     return temporal_ahead(setup_.drba_by_shot || drba() ? 1 : smooth_possible() ? kSmoothMaxHold - 1 : 0);
   }
   std::expected<void, Refusal> allocate_smooth();
-  // La tenue en cours passe à la paire suivante, ou s'arrête (époque, coupe, grille) ; avant smooth_decide.
+  // The current hold moves to the next pair, or stops (epoch, cut, grid); before smooth_decide.
   void smooth_advance(const DecodedFrame& frame, PairFacts& facts, bool on_grid);
   std::expected<void, Refusal> smooth_decide(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                              const PairFacts& facts, bool on_grid);
-  // La tenue dure plus de deux sources : b cherché derrière la suivante, chaque image mesurée contre la copie
-  // en cours ; sa longueur (3 à kSmoothMaxHold), ou 0 : coupe, image absente, tenue plus longue.
+  // The hold lasts more than two sources: b is searched behind the next frame, each frame measured against
+  // the current copy; its length (3 to kSmoothMaxHold), or 0: cut, missing frame, longer hold.
   std::expected<std::uint32_t, Refusal> smooth_find_b(const DecodedFrame& frame, const gpu::IngestSpec& spec);
   void smooth_stop();
-  // Warp après SPAN : SPAN de b (l'image en avance) dans le tampon libre, une fois par tenue fondue.
+  // Warp after SPAN: SPAN of b (the frame ahead) into the free buffer, once per blended hold.
   std::expected<void, Refusal> span_smooth_b();
-  // Le grade avant le warp du tampon buf de spanned_, juste après son SPAN : span_graded_ le retient. Un
-  // refus du grade l'arrête pour la lecture (l'écran reprend), sans arrêter la vidéo.
+  // The grade before the warp of spanned_'s buf buffer, right after its SPAN: span_graded_ records it. A
+  // refusal of the grade stops it for the playback (the display takes over), without stopping the video.
   std::expected<void, Refusal> grade_spanned(std::uint32_t buf, const Previous& source, bool debanded);
   std::array<bool, 2> span_graded_{};
-  // La source montrée gradée (warps_spanned seulement) ; l'image intermédiaire si ses deux sources le sont,
-  // une paire à cheval sur un changement du grade restant à l'écran.
+  // The source shown graded (warps_spanned only); the intermediate frame if both its sources are, a pair
+  // straddling a grade change staying on screen.
   bool source_graded() const;
   bool pair_graded() const;
-  // La sortie d'une image source montrée telle quelle.
+  // The output of a source frame shown as is.
   Output source_output(std::int64_t pts_us, SourceId id) const;
   const gpu::Tensor& smooth_b_rgb() const {
     return smooth_far_ ? smooth_far_rgb_->tensor() : ahead_.rgb->tensor();
@@ -708,46 +704,46 @@ class UpscaleStage final : public RingStage {
   }
   bool smooth_first_ = false;
   bool smooth_second_ = false;
-  std::uint32_t smooth_rank_ = 0;  // la paire en cours dans la tenue : 0 à smooth_hold_ - 1
-  std::uint32_t smooth_hold_ = 0;  // les sources de la tenue fondue ; 0 : aucune
-  bool smooth_far_ = false;        // b dans smooth_far_rgb_ (tenue de trois sources ou plus)
-  std::unique_ptr<gpu::TensorBuffer> smooth_far_rgb_;    // b d'une longue tenue, à la taille de travail
-  std::unique_ptr<gpu::TensorBuffer> smooth_far_small_;  // et à la taille de RIFE, si small_
+  std::uint32_t smooth_rank_ = 0;                      // the current pair in the hold: 0 to smooth_hold_ - 1
+  std::uint32_t smooth_hold_ = 0;                      // the sources of the blended hold; 0: none
+  bool smooth_far_ = false;                            // b in smooth_far_rgb_ (hold of three sources or more)
+  std::unique_ptr<gpu::TensorBuffer> smooth_far_rgb_;  // b of a long hold, at the working size
+  std::unique_ptr<gpu::TensorBuffer> smooth_far_small_;  // and at RIFE's size, if small_
   Previous smooth_b_;
   bool smooth_far_debanded_ = false;
-  SourceId frame_id_;  // l'image en tête (outputs)
-  Previous head_;      // la même, avec son pts et son époque (GradedSource du grade avant le warp)
-  std::optional<std::pair<SourceId, gpu::PairScores>> ahead_taken_;  // (gauche, mesures de la suivante)
-  std::optional<SourceId> span_ahead_;  // SPAN de cette image déjà fait (span_smooth_b), dans span_ahead_buf_
+  SourceId frame_id_;  // the frame at the head (outputs)
+  Previous head_;      // the same, with its pts and its epoch (GradedSource of the grade before the warp)
+  std::optional<std::pair<SourceId, gpu::PairScores>> ahead_taken_;  // (left, measurements of the next one)
+  std::optional<SourceId> span_ahead_;  // SPAN of this frame already done (span_smooth_b), in span_ahead_buf_
   std::uint32_t span_ahead_buf_ = 0;
-  bool smooth_spanned_ = false;  // span_smooth_b fait pour la tenue en cours
-  std::array<std::uint64_t, kSmoothMaxHold + 1> smoothed_holds_{};  // tenues fondues, par longueur
-  // L'instant de la sortie serait passé quand une image soumise maintenant paraîtrait.
-  // margin_us : le temps réel qu'un travail de plus ajouterait avant l'image (le coût de GMFSS).
+  bool smooth_spanned_ = false;                                     // span_smooth_b done for the current hold
+  std::array<std::uint64_t, kSmoothMaxHold + 1> smoothed_holds_{};  // blended holds, by length
+  // The output's instant would be past when a frame submitted now appears. margin_us: the real time one more
+  // job would add before the frame (the cost of GMFSS).
   bool instant_late(const DecodedFrame& frame, std::uint32_t output, std::int64_t margin_us = 0) const;
-  // Annonce la paire en cours au compte du mode auto ou du Rapide (`free`), avec ce qu'elle vaut si elle
-  // n'a qu'une image (LonePair, A12-12). `runs` : l'interpolation tourne sur cette paire.
+  // Announces the current pair to the count of auto mode or of Fast mode (`free`), with what it is worth if
+  // it has only one frame (LonePair). `runs`: interpolation runs on this pair.
   void expect_pair(std::uint32_t id, int written, std::int64_t lead_us, bool free, bool runs);
-  std::unique_ptr<gpu::TensorBuffer> output_;  // 1 × 3 × 2h × 2w ; absent sans SPAN
-  // Warp après SPAN (ou copies gradées) : deux images sources (span_of_), et l'image intermédiaire (une par
-  // instant à tour de rôle, comme middles_).
+  std::unique_ptr<gpu::TensorBuffer> output_;  // 1 × 3 × 2h × 2w; absent without SPAN
+  // Warp after SPAN (or graded copies): two source frames (span_of_), and the intermediate frame (one per
+  // instant in turn, like middles_).
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> spanned_;
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> middle_outs_;
   const gpu::Tensor& middle_out() const { return middle_outs_[middle_at_]->tensor(); }
-  // Pour le journal de fin : paires vues, interpolées, coupes, dessins tenus.
+  // For the final log: pairs seen, interpolated, cuts, held drawings.
   std::uint64_t pairs_ = 0;
   std::uint64_t interpolated_ = 0;
   std::uint64_t cuts_ = 0;
   std::uint64_t cut_disagreements_ = 0;
-  std::uint64_t burst_cuts_ = 0;  // coupes de RIFE en rafale écartées, les plans disant « même plan »
-  CutBurst cut_burst_;            // la dernière coupe mesurée de l'époque (rife_plan.h)
+  std::uint64_t burst_cuts_ = 0;  // RIFE cuts in bursts discarded, the shots saying "same shot"
+  CutBurst cut_burst_;            // the last cut measured in the epoch (rife_plan.h)
   std::uint64_t held_ = 0;
-  bool drba_held_ = false;  // l'instant en production copie un côté tenu (Output::repeated)
-  // Les dernières attentes hôte d'une relecture, pour le profil de fin : la mémoire reste bornée.
+  bool drba_held_ = false;  // the instant in production copies a held side (Output::repeated)
+  // The last host waits of a readback, for the final profile: memory stays bounded.
   struct HostWaits {
     static constexpr std::size_t kKept = 4096;
     std::vector<std::int64_t> us;
-    std::size_t next = 0;  // case réécrite quand le tampon est plein
+    std::size_t next = 0;  // slot rewritten when the buffer is full
     void keep(std::int64_t waited_us) {
       if (us.size() < kKept) {
         us.push_back(waited_us);
@@ -755,10 +751,10 @@ class UpscaleStage final : public RingStage {
         us[next++ % kKept] = waited_us;
       }
     }
-    void log(std::string_view what);  // au journal de fin (upscale_start.cpp)
+    void log(std::string_view what);  // in the final log (upscale_start.cpp)
   };
-  HostWaits scores_waits_;  // relecture des mesures de la paire (scores_now, scores_take)
-  HostWaits motion_waits_;  // relecture du mouvement maximal du milieu (flow_max_take, flow_max_now)
+  HostWaits scores_waits_;  // readback of the pair measurements (scores_now, scores_take)
+  HostWaits motion_waits_;  // readback of the maximum motion at the middle (flow_max_take, flow_max_now)
 };
 
 }  // namespace kirari::app::play

@@ -1,4 +1,4 @@
-// Les choix d'interpolation retirés du menu (interp_retired.h).
+// The interpolation choices removed from the menu (interp_retired.h).
 #include "chain/plan/interp_retired.h"
 
 namespace kirari::app::play {

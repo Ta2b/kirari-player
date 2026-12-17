@@ -1,12 +1,12 @@
-// L'Auto plan par plan (--shot-plan, docs/interpolation.md) : le rythme de chaque plan, lu en avance par la
-// pré-analyse (media/shot_rhythm.h), choisit son moteur d'interpolation et sa stabilisation temporelle, au
-// lieu d'un seul choix pour toute la vidéo. DistilDRBA sur l'animation limitée (dessins tenus en deux, en
-// trois, plans de dialogue), RIFE sur le sakuga et l'animation en un ; TemporalFix seulement sur les plans
-// au grain visible sur de grandes zones immobiles, là où SPAN scintille.
+// Shot-by-shot Auto (--shot-plan, docs/interpolation.md): the rhythm of each shot, read ahead by the
+// pre-analysis (media/shot_rhythm.h), chooses its interpolation engine and its temporal stabilization,
+// instead of a single choice for the whole video. DistilDRBA on limited animation (drawings held on twos, on
+// threes, dialogue shots), RIFE on sakuga and animation on ones; TemporalFix only on shots with grain visible
+// over large still areas, where SPAN flickers.
 //
-// Jamais de bascule au milieu d'un plan : le choix change à une vraie coupe (un plan qui commence sans coupe
-// connue, au point de reprise d'une analyse, garde celui d'avant), et un plan trop court pour se juger garde
-// aussi le choix d'avant. L'étage gpu (upscale_shot.cpp) lit le choix de l'image qui arrive.
+// Never a switch in the middle of a shot: the choice changes at a real cut (a shot that starts without a
+// known cut, at the resume point of an analysis, keeps the previous one), and a shot too short to be judged
+// also keeps the previous choice. The gpu stage (upscale_shot.cpp) reads the choice of the incoming frame.
 #pragma once
 
 #include <cstddef>
@@ -24,62 +24,62 @@
 
 namespace kirari::app::play {
 
-// Seuils du choix, posés sans mesure : à régler au banc (docs/interpolation.md).
+// Thresholds of the choice, set without measurement: to be tuned on the bench (docs/interpolation.md).
 namespace shot_plan {
-inline constexpr std::uint32_t kMinPairs = 6;  // en dessous, le plan garde le choix d'avant
-// Images par dessin à partir desquelles un plan est de l'animation limitée (en deux : 2).
+inline constexpr std::uint32_t kMinPairs = 6;  // below, the shot keeps the previous choice
+// Frames per drawing from which a shot counts as limited animation (on twos: 2).
 inline constexpr float kLimitedCadence = 1.6F;
-inline constexpr float kSakugaShare = 0.15F;  // part de paires fortes d'un plan de sakuga
-inline constexpr float kFlickerStill = 0.3F;  // part moyenne de blocs immobiles d'un plan qui scintille
-inline constexpr float kFlickerGrain = 1.0F;  // et grain moyen de ces blocs, codes 8 bits
+inline constexpr float kSakugaShare = 0.15F;  // share of strong pairs in a sakuga shot
+inline constexpr float kFlickerStill = 0.3F;  // average share of still blocks in a flickering shot
+inline constexpr float kFlickerGrain = 1.0F;  // and average grain of these blocks, 8-bit codes
 }  // namespace shot_plan
 
 enum class ShotMotion : std::uint8_t { Rife, Drba };
 
 struct ShotChoice {
   ShotMotion motion = ShotMotion::Rife;
-  bool temporal = true;  // TemporalFix sur ce plan (s'il est chargé)
-  bool judged = true;    // faux : hérité du plan d'avant (trop court, ou sans coupe devant)
+  bool temporal = true;  // TemporalFix on this shot (if it is loaded)
+  bool judged = true;    // false: inherited from the previous shot (too short, or without a cut before it)
   friend bool operator==(const ShotChoice&, const ShotChoice&) = default;
 };
 
-// Le choix d'un plan jugé sur son rythme.
+// The choice of a shot judged on its rhythm.
 ShotChoice judge_shot(const media::ShotRhythm& rhythm);
-// Les choix de plans consécutifs, dans l'ordre. Le premier plan trop court ou sans coupe prend first.
+// The choices of consecutive shots, in order. The first shot, too short or without a cut, takes first.
 std::vector<ShotChoice> plan_shots(std::span<const media::Shot> shots, ShotChoice first = {});
-// « en deux (2,1 images par dessin), 4 % de paires fortes, grain 0,8 sur 62 % immobile » pour le journal.
+// "on twos (2.1 frames per drawing), 4 % strong pairs, grain 0.8 over 62 % still" for the log.
 std::string rhythm_text(const media::ShotRhythm& rhythm);
 
-// Ce que l'étage gpu joue (upscale_shot.cpp) : le moteur en cours et les comptes du journal de fin.
+// What the gpu stage plays (upscale_shot.cpp): the current engine and the counts for the final log.
 struct ShotPlay {
-  bool drba = false;          // DistilDRBA sur le plan en cours, sinon RIFE
-  std::uint64_t to_drba = 0;  // bascules, aux coupes
+  bool drba = false;          // DistilDRBA on the current shot, otherwise RIFE
+  std::uint64_t to_drba = 0;  // switches, at cuts
   std::uint64_t to_rife = 0;
-  std::uint64_t held_back = 0;  // un autre moteur voulu sans coupe connue devant : gardé
+  std::uint64_t held_back = 0;  // another engine wanted without a known cut before it: kept
   std::uint64_t drba_frames = 0;
   std::uint64_t rife_frames = 0;
-  std::uint64_t unknown_frames = 0;   // images d'un plan pas encore analysé
-  std::uint64_t temporal_frames = 0;  // images passées par TemporalFix, et sautées par le plan
+  std::uint64_t unknown_frames = 0;   // frames of a shot not analyzed yet
+  std::uint64_t temporal_frames = 0;  // frames passed through TemporalFix, and skipped by the plan
   std::uint64_t temporal_skipped = 0;
 };
 
-// L'étage gpu sous l'Auto plan par plan (upscale_shot.cpp, upscale_stage.h) : ses moteurs d'interpolation
-// comptés (DistilDRBA et RIFE pour un), et le refus d'une forme de chaîne que la bascule ne suit pas.
+// The gpu stage under shot-by-shot Auto (upscale_shot.cpp, upscale_stage.h): its interpolation engines
+// counted (DistilDRBA and RIFE for one), and the refusal of a chain shape that the switch does not follow.
 struct UpscaleSetup;
 int estimators_of(const UpscaleSetup& setup);
 std::expected<void, Refusal> check_by_shot(const UpscaleSetup& setup);
 
-// Les plans et leurs choix, partagés entre main (qui les pose quand la chronologie change) et le fil du GPU
-// (qui lit le choix de chaque image). Vide : aucun choix, l'étage garde son moteur.
+// The shots and their choices, shared between main (which sets them when the timeline changes) and the GPU
+// thread (which reads the choice of each frame). Empty: no choice, the stage keeps its engine.
 class ShotPlanBook {
  public:
   void set_shots(std::shared_ptr<const std::vector<media::Shot>> shots);
-  // Le choix du plan qui contient pts_us, s'il est analysé.
+  // The choice of the shot that contains pts_us, if it is analyzed.
   std::optional<ShotChoice> at(std::int64_t pts_us) const;
-  // Les plans disent-ils une coupe entre a et b (cut_book.h, known_cut) ? Rien s'ils ne savent pas.
+  // Do the shots say there is a cut between a and b (cut_book.h, known_cut)? Nothing if they do not know.
   std::optional<bool> cut_between(std::int64_t a_us, std::int64_t b_us) const;
   bool active() const;
-  // Le rythme du plan qui contient pts_us (rhythm_text), pour le journal ; vide s'il n'est pas analysé.
+  // The rhythm of the shot that contains pts_us (rhythm_text), for the log; empty if it is not analyzed.
   std::string describe(std::int64_t pts_us) const;
 
  private:

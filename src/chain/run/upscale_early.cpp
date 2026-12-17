@@ -1,14 +1,13 @@
-// Passes à l'arrivée de la paire dans l'étage gpu (upscale_stage.h) : RIFE mouvement décide la paire et
-// enfile toutes ses passes dès outputs(), chacune dans les tampons de sa sortie, au lieu d'une passe par slot
-// que l'écran rend. À ×8 l'anneau n'a que huit places : au slot, les passes d'une paire forte partiraient au
-// rythme de l'affichage et le GPU attendrait entre elles (mesuré : 39 s d'attente d'un slot sur 40 s en SPAN
-// ×2 4K avec RIFE).
-// Seuls les warps, qui écrivent dans le slot, l'attendent encore.
+// Passes at the arrival of the pair in the gpu stage (upscale_stage.h): RIFE motion decides the pair and
+// queues all its passes from outputs(), each into the buffers of its output, instead of one pass per slot
+// that the display returns. At ×8 the ring only has eight places: at the slot, the passes of a strong pair
+// would go at the display's pace and the GPU would wait between them (measured: 39 s waiting for a slot out
+// of 40 s in SPAN ×2 4K with RIFE). Only the warps, which write into the slot, still wait for it.
 //
-// Le même calcul, dans le même ordre sur la voie d'interpolation : même décision de la paire, mêmes passes,
-// mêmes entrées ; seuls les tampons de sortie des passes changent, un par sortie. Pas en Rapide à pas
-// constant (late_fate : chaque instant se juge juste avant son calcul), ni pour la copie d'une pose. Une
-// allocation refusée ramène les passes au slot pour toute la lecture.
+// The same computation, in the same order on the interpolation lane: same decision for the pair, same passes,
+// same inputs; only the output buffers of the passes change, one per output. Not in Fast mode at constant
+// step (late_fate: each instant is judged just before its computation), nor for the copy of a pose. A refused
+// allocation brings the passes back to the slot for the whole playback.
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -50,7 +49,7 @@ bool UpscaleStage::early_possible() const {
 
 std::expected<void, Refusal> UpscaleStage::run_early() {
   if (auto ok = run_early_passes(); !ok) return ok;
-  return run_gmfss_ahead();  // derrière tout le travail de la paire en cours
+  return run_gmfss_ahead();  // behind all the work of the current pair
 }
 
 std::expected<void, Refusal> UpscaleStage::run_early_passes() {
@@ -71,17 +70,17 @@ std::expected<void, Refusal> UpscaleStage::run_early_passes() {
     if (t >= 1.0F) continue;
     const std::optional<bool> half = strong_half(t);
     if (!half) continue;
-    // Le second RIFE (échelle par paire) écrit dans ses propres tampons, plus petits ; run_strong ignore
-    // alors ceux de la pleine taille.
+    // The second RIFE (scale per pair) writes into its own buffers, which are smaller; run_strong then
+    // ignores the full-size ones.
     const std::optional<gpu::Motion> into = early_motion(k, *half);
     if (!into) {
-      early_.refused = true;  // les sorties sans passe la font au slot (strong_for)
+      early_.refused = true;  // the outputs without a pass do it at the slot (strong_for)
       break;
     }
     auto run = run_strong(t, *into, *half, &*into);
     if (!run) return std::unexpected(std::move(run.error()));
-    // Le premier instant d'une paire prise d'emblée mesure son mouvement pour la paire suivante
-    // (interpolate_direct), comme s'il était fait au slot.
+    // The first instant of a pair taken from the start measures its motion for the next pair
+    // (interpolate_direct), as if it were done at the slot.
     if (k == first && direct_run_) {
       if (auto ticket = setup_.backend->kernels()->flow_max_start(run->motion)) {
         motion_ = PendingMotion{

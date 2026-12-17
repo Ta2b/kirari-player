@@ -1,4 +1,4 @@
-// Le veilleur d'écriture de l'anneau : le contrat est dans ring_watcher.h.
+// The ring's write watcher: the contract is in ring_watcher.h.
 #include "chain/run/ring_watcher.h"
 
 #include <algorithm>
@@ -11,9 +11,8 @@
 namespace kirari::app::play {
 namespace {
 
-constexpr std::uint64_t kTimeoutNs =
-    100'000'000;                         // 100 ms : l'arrêt et les nouvelles entrées n'attendent pas plus
-constexpr std::size_t kMaxEntries = 64;  // au-delà, les plus anciennes ne sont plus suivies
+constexpr std::uint64_t kTimeoutNs = 100'000'000;  // 100 ms: stopping and new entries wait no longer
+constexpr std::size_t kMaxEntries = 64;            // beyond it, the oldest are no longer followed
 
 template <class Fn>
 Fn load(PFN_vkGetDeviceProcAddr proc, VkDevice device, const char* name, const char* alias = nullptr) {
@@ -122,8 +121,8 @@ bool RingWatcher::alive() const {
   return thread_.joinable() && !dead_;
 }
 
-// Le thread sort sur une erreur : forget_all ne l'attend plus, main sonde l'anneau comme sans veilleur, et le
-// journal le dit une fois (A10-03, GPU-10).
+// The thread exits on an error: forget_all no longer waits for it, main probes the ring as without a watcher,
+// and the log says so once.
 void RingWatcher::die(VkResult result) {
   {
     const std::scoped_lock lock(mutex_);
@@ -145,7 +144,7 @@ void RingWatcher::run(const std::stop_token& stop) {
   std::vector<std::uint64_t> values;
   while (!stop.stop_requested()) {
     {
-      // Hors de toute attente : la liste se recopie, et forget_all peut rendre la main.
+      // Outside any wait: the list is copied again, and forget_all can return.
       std::unique_lock lock(mutex_);
       if (stopping_) return;
       seen_epoch_ = forget_epoch_;
@@ -169,7 +168,8 @@ void RingWatcher::run(const std::stop_token& stop) {
     if (waited != VK_SUCCESS) continue;
     bool written = false;
     {
-      // Les entrées de la liste seulement : forget_all a pu la vider, ses sémaphores ne se touchent plus.
+      // Only the entries of the list: forget_all may have emptied it, and its semaphores are no longer
+      // touched.
       const std::scoped_lock lock(mutex_);
       for (Entry& e : entries_) {
         if (e.written_us != 0) continue;

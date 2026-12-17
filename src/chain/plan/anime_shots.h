@@ -1,8 +1,8 @@
-// La méthode « HDR anime » par plan (--anime-shots, actif par défaut ; la sortie SDR seule, la sortie HDR
-// garde la marge entière : render::steady_hdr). Sa marge des éclats (la luminance moyenne de la scène,
-// fs_apl) est fixée par la pré-analyse, une fois par plan, et change à l'image de coupe (audit F3 : un glissé
-// après la coupe se voit, un changement à la coupe est masqué par elle). Les surfaces gardent le même
-// relèvement d'un plan à l'autre, sans exposition par plan (C41-01, render::kAnimeLift).
+// The "anime HDR" method per shot (--anime-shots, on by default; SDR output only, HDR output keeps the whole
+// headroom: render::steady_hdr). Its highlight headroom (the scene's average luminance, fs_apl) is set by the
+// pre-analysis, once per shot, and changes at the cut frame (a glide after the cut is visible, a change at
+// the cut is masked by it). Surfaces keep the same lift from one shot to the next, without per-shot exposure
+// (render::kAnimeLift).
 #pragma once
 
 #include <cstdint>
@@ -13,25 +13,24 @@
 
 namespace kirari::app::play {
 
-inline constexpr std::int64_t kAnimeGlideUs = 250'000;  // le glissé d'un même plan mieux connu
+inline constexpr std::int64_t kAnimeGlideUs = 250'000;  // the glide of the same shot better known
 
-// La médiane des APL des plans connus (nits) ; 0 sans plan.
+// The median APL of the known shots (nits); 0 without a shot.
 double series_apl_of(const std::vector<media::Shot>& shots);
 
-// La série des noirs profonds que le grade montre : la médiane connue, reprise à une coupe seulement. Elle
-// s'affine tant que la pré-analyse avance ; reprise aussitôt, l'ombre bougeait au milieu d'un plan. Un écart
-// sous 1 % ne compte pas. Vrai si shown a changé.
+// The series of deep blacks that the grade shows: the known median, taken up at a cut only. It refines while
+// the pre-analysis advances; taken up at once, the shadow moved in the middle of a shot. A gap under 1 % does
+// not count. True if shown changed.
 bool series_at_cut(double known, double& shown, bool cut);
 
-// Ce que la méthode tient d'un plan : sa lumière.
+// What the method keeps from a shot: its light.
 struct AnimeShotLook {
   render::SceneLight light;
   friend bool operator==(const AnimeShotLook&, const AnimeShotLook&) = default;
 };
 
-// D'un plan à l'autre : à une coupe, le nouveau plan aussitôt (à l'image de coupe) ; hors coupe (le même
-// plan mieux connu, la jointure de deux analyses, un fondu), un glissé de kAnimeGlideUs depuis la valeur
-// montrée (B42-08).
+// From one shot to the next: at a cut, the new shot at once (at the cut frame); outside a cut (the same shot
+// better known, the seam between two analyses, a fade), a glide of kAnimeGlideUs from the shown value.
 class AnimeGlide {
  public:
   void aim(const AnimeShotLook& target, std::int64_t now_us, bool cut);

@@ -1,13 +1,12 @@
-// DistilDRBA dans l'étage gpu (upscale_stage.h, kernels/spec/distil_drba.h) : quatre images de
-// travail, l'image d'avant la paire (drba_.before), a et b (rgb_), et celle d'après
-// (drba_.after), ingérée dès qu'elle arrive derrière b (RingStage::next) et mesurée contre b ; ses
-// mesures resservent quand elle devient b. Les tampons tournent sans copie : l'ancienne image
-// d'avant reçoit la suivante.
+// DistilDRBA in the gpu stage (upscale_stage.h, kernels/spec/distil_drba.h): four working frames, the frame
+// before the pair (drba_.before), a and b (rgb_), and the one after (drba_.after), ingested as soon as it
+// arrives behind b (RingStage::next) and measured against b; its measurements are reused when it becomes b.
+// The buffers rotate without copying: the old frame before receives the next one.
 //
-// Une image intermédiaire : deux rife_input en 7 plans, (img0, img1) et (img1, img2) à l'instant
-// u de drba_call, une passe du graphe, puis rife_crop. Sans l'image d'un côté (début d'époque,
-// coupe, fin du flux), le côté manquant répète l'image du centre comme la tête et la fin
-// d'infer.py. Un côté tenu (dessin identique) rend l'image de ce côté sans passe du réseau.
+// An intermediate frame: two rife_input in 7 planes, (img0, img1) and (img1, img2) at instant u of drba_call,
+// one graph pass, then rife_crop. Without the frame on one side (start of epoch, cut, end of stream), the
+// missing side repeats the center frame like the head and the end of infer.py. A held side (identical
+// drawing) returns the frame of that side without a network pass.
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -25,12 +24,12 @@
 
 namespace kirari::app::play {
 
-// --- Tampons et arrivée d'une image ---
+// --- Buffers and arrival of a frame ---
 
 std::expected<void, Refusal> UpscaleStage::allocate_drba() {
   gpu::Backend& backend = *setup_.backend;
-  // Variante mouvement : le mouvement s'estime à la taille de RIFE (D4 : 720p pour un travail plus grand),
-  // sur des copies réduites des quatre images, et le warp déforme les images de travail.
+  // Motion variant: motion is estimated at RIFE's size (720p for larger work), on downscaled copies of the
+  // four frames, and the warp deforms the working frames.
   const kernels::RifeGeometry g = drba_geometry();
   const auto alloc = [&](std::unique_ptr<gpu::TensorBuffer>& into, int channels, int width,
                          int height) -> std::expected<void, Refusal> {
@@ -65,7 +64,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_drba() {
 
 std::expected<void, Refusal> UpscaleStage::drba_arrive(const DecodedFrame& frame,
                                                        const gpu::IngestSpec& spec) {
-  // rgb_[current_] tient l'image d'avant a : elle passe dans before, qui rend son tampon.
+  // rgb_[current_] holds the frame before a: it moves into before, which gives its buffer back.
   std::swap(drba_.before, rgb_[current_]);
   if (small_[current_]) std::swap(drba_.small_before, small_[current_]);
   drba_.small_taken = false;
@@ -75,7 +74,7 @@ std::expected<void, Refusal> UpscaleStage::drba_arrive(const DecodedFrame& frame
   const bool from_previous = drba_.before_ok && !drba_.bridge_ticket;
   drba_.continuous = false;
   if (drba_.bridge_ticket) {
-    // L'image d'avant est l'image sautée : gardée si rien ne la coupe de l'image de reprise.
+    // The frame before is the skipped frame: kept if nothing cuts it from the resume frame.
     const auto ticket = drba_.bridge_ticket.value();
     drba_.bridge_ticket.reset();
     auto bridged = setup_.backend->kernels()->scores_take(ticket);
@@ -83,8 +82,8 @@ std::expected<void, Refusal> UpscaleStage::drba_arrive(const DecodedFrame& frame
     drba_.before_ok = previous_ && previous_->epoch == frame.epoch &&
                       !cut_measured(*bridged, drba_.bridge_left_pts_us, drba_.bridge_right_pts_us);
   }
-  // b est déjà ingérée si elle est arrivée derrière l'image précédente, avec la réduction en cours : une
-  // réduction changée au menu entre-temps la fait ingérer de nouveau, comme take_ahead (C09-07).
+  // b is already ingested if it arrived behind the previous frame, with the current downscale: a downscale
+  // changed in the menu meanwhile makes it be ingested again, like take_ahead.
   if (drba_.after_id == frame.id && drba_.after_epoch == frame.epoch && drba_.after_reduce == spec.reduce) {
     std::swap(rgb_[current_], drba_.after);
     if (small_[current_]) {
@@ -93,8 +92,8 @@ std::expected<void, Refusal> UpscaleStage::drba_arrive(const DecodedFrame& frame
     }
     drba_.after_id.reset();
     debanded_ = drba_.after_debanded;
-    // La seconde moitié de (A, B) et la première de (B, C) lisent les mêmes images (A, B, C).
-    // Elles ont seulement changé de place : le tampon recyclé pour la suivante ne fait pas partie du trio.
+    // The second half of (A, B) and the first of (B, C) read the same frames (A, B, C). They only changed
+    // places: the buffer recycled for the next one is not part of the trio.
     const gpu::Tensor& before = small_[current_] ? drba_.small_before->tensor() : drba_.before->tensor();
     const gpu::Tensor& a = rife_source(current_ ^ 1U);
     const gpu::Tensor& b = rife_source(current_);
@@ -115,7 +114,7 @@ std::expected<void, Refusal> UpscaleStage::drba_arrive(const DecodedFrame& frame
   return {};
 }
 
-// --- Mesures de (b, après) ---
+// --- Measurements of (b, after) ---
 
 void UpscaleStage::keep_scores_wait(std::int64_t waited_us) {
   scores_waits_.keep(waited_us);
@@ -124,16 +123,16 @@ void UpscaleStage::keep_scores_wait(std::int64_t waited_us) {
 std::expected<void, Refusal> UpscaleStage::settle_after_scores(bool timed) {
   if (!drba_.after_ticket) return {};
   const std::uint64_t ticket = *drba_.after_ticket;
-  // A09-19 : dès ×2 le ticket est relu ici, au premier instant du côté b, et non dans outputs() : sans ce
-  // chronomètre le profil de fin donnerait une attente nulle à DistilDRBA.
+  // From ×2 the ticket is read back here, at the first instant on the b side, and not in outputs(): without
+  // this timer the final profile would give DistilDRBA a zero wait.
   const auto asked = std::chrono::steady_clock::now();
   auto scores = setup_.backend->kernels()->scores_take(ticket);
   if (timed)
     keep_scores_wait(
         std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - asked)
             .count());
-  // Le ticket ne s'efface qu'après une relecture réussie : une erreur rendue à drba_fate ressort au produce
-  // suivant au lieu de se perdre.
+  // The ticket is only erased after a successful readback: an error returned to drba_fate comes out at the
+  // next produce instead of being lost.
   if (!scores) return std::unexpected(std::move(scores.error()));
   drba_.after_ticket.reset();
   scores->left = drba_.ticket_left;
@@ -155,7 +154,7 @@ bool UpscaleStage::cut_measured(const gpu::PairScores& scores, std::int64_t left
 }
 
 std::expected<gpu::PairScores, Refusal> UpscaleStage::drba_scores(const DecodedFrame& frame) {
-  // Sans chronomètre : outputs() mesure déjà tout cet appel.
+  // Without a timer: outputs() already measures this whole call.
   if (auto ok = settle_after_scores(false); !ok) return std::unexpected(std::move(ok.error()));
   if (drba_.after_scores && drba_.after_scores->right == frame.id) {
     gpu::PairScores kept = *drba_.after_scores;
@@ -179,7 +178,7 @@ std::expected<void, Refusal> UpscaleStage::drba_next(const DecodedFrame& frame, 
   drba_.after_ticket.reset();
   gpu::KernelOps& ops = *setup_.backend->kernels();
   if (std::exchange(drba_.bridge, false)) {
-    // Reprise après une image sautée : elle (rgb_ de l'autre côté) contre celle-ci, relue à la suivante.
+    // Resume after a skipped frame: it (rgb_ on the other side) against this one, read back at the next.
     if (auto ticket = ops.scores_start(decision_source(rife_source(current_ ^ 1U)),
                                        decision_source(rife_source(current_)))) {
       drba_.bridge_ticket = *ticket;
@@ -187,8 +186,8 @@ std::expected<void, Refusal> UpscaleStage::drba_next(const DecodedFrame& frame, 
     }
   }
   const DecodedFrame* after = next();
-  // Une image d'une autre taille n'est pas ingérée (A09-04, comme look_ahead) : elle arrive ensuite comme
-  // image courante, et son refus SourceResized rouvre la chaîne.
+  // A frame of another size is not ingested (like look_ahead): it then arrives as the current frame, and its
+  // SourceResized refusal reopens the chain.
   if (after == nullptr || after->width != setup_.source_width || after->height != setup_.source_height)
     return {};
   auto debanded = ingest_source(*after, spec, drba_.after->tensor());
@@ -203,8 +202,8 @@ std::expected<void, Refusal> UpscaleStage::drba_next(const DecodedFrame& frame, 
   drba_.left_pts_us = frame.pts_us;
   drba_.right_pts_us = after->pts_us;
   if (!measure) return {};
-  // A09-18 : la mesure se fait sur les copies réduites quand elles existent, comme sous RIFE : le seuil
-  // des dessins tenus est réglé à cette taille, et la paire y coûte moins de pixels lus.
+  // The measurement is made on the downscaled copies when they exist, as under RIFE: the held-drawing
+  // threshold is tuned at that size, and the pair costs fewer pixels read there.
   const gpu::Tensor& measured_after = drba_.small_after ? drba_.small_after->tensor() : drba_.after->tensor();
   if (auto ticket =
           ops.scores_start(decision_source(rife_source(current_)), decision_source(measured_after))) {
@@ -227,7 +226,8 @@ void UpscaleStage::keep_skipped(const DecodedFrame& frame) {
   drba_.bridge = false;
   drba_.bridge_ticket.reset();
   if (!drba() || drba_.after_id != frame.id || drba_.after_epoch != frame.epoch) return;
-  // Sa mesure contre l'image d'avant ne sert plus : relue (le GPU l'a finie) pour ne pas la laisser en vol.
+  // Its measurement against the frame before is no longer used: read back (the GPU finished it) so as not to
+  // leave it in flight.
   if (drba_.after_ticket) {
     const auto ticket = drba_.after_ticket.value();
     drba_.after_ticket.reset();
@@ -235,8 +235,8 @@ void UpscaleStage::keep_skipped(const DecodedFrame& frame) {
   }
   drba_.after_scores.reset();
   drba_.after_id.reset();
-  // L'image sautée prend la place de la dernière calculée, qui ne sert plus : à la reprise, elle passe
-  // dans before comme l'image d'avant la paire.
+  // The skipped frame takes the place of the last computed one, which is no longer used: at the resume, it
+  // moves into before as the frame before the pair.
   std::swap(rgb_[current_], drba_.after);
   if (small_[current_]) std::swap(small_[current_], drba_.small_after);
   source_serial_[current_] = ++serials_;
@@ -244,13 +244,13 @@ void UpscaleStage::keep_skipped(const DecodedFrame& frame) {
   drba_.bridge_left_pts_us = frame.pts_us;
 }
 
-// --- Passes du réseau ---
+// --- Network passes ---
 
 std::expected<void, Refusal> UpscaleStage::run_drba(const kernels::DrbaCall& call,
                                                     std::span<gpu::Tensor> results) {
   KIRARI_TRACE("drba.pair");
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  // Les copies réduites quand le mouvement s'estime plus petit que le travail (variante mouvement).
+  // The downscaled copies when motion is estimated smaller than the work (motion variant).
   const bool small = small_[0] != nullptr;
   const gpu::Tensor& a = rife_source(current_ ^ 1U);
   const gpu::Tensor& b = rife_source(current_);
@@ -260,7 +260,7 @@ std::expected<void, Refusal> UpscaleStage::run_drba(const kernels::DrbaCall& cal
   const gpu::Tensor& img0 = call.on_b ? a : (whole ? before : a);
   const gpu::Tensor& img1 = call.on_b ? b : a;
   const gpu::Tensor& img2 = call.on_b ? (whole ? after : b) : b;
-  // Rend vrai quand les six plans RGB ont été repris.
+  // Returns true when the six RGB planes have been taken over.
   const auto fill = [&](gpu::TensorBuffer& input, DrbaBuffers::Filled& filled, const gpu::Tensor& first,
                         const gpu::Tensor& second, bool reads_time) -> std::expected<bool, Refusal> {
     if (drba_.time_only && filled.first == &first && filled.second == &second) {
@@ -275,10 +275,10 @@ std::expected<void, Refusal> UpscaleStage::run_drba(const kernels::DrbaCall& cal
   };
   auto times01 = fill(*drba_.pair01, drba_.filled01, img0, img1, true);
   if (!times01) return std::unexpected(std::move(times01.error()));
-  // Le fusionné ne lit pas le plan temps de pair12, même quand il doit réencoder le trio.
+  // The fused network does not read the time plane of pair12, even when it must re-encode the trio.
   auto times12 = fill(*drba_.pair12, drba_.filled12, img1, img2, !setup_.drba_fused);
   if (!times12) return std::unexpected(std::move(times12.error()));
-  // D6 : les mêmes images, un autre instant : le moteur fusionné garde leurs réductions et leurs encodages.
+  // The same frames, another instant: the fused engine keeps their downscales and their encodings.
   if (*times01 && *times12) setup_.distil_drba->next_times_only();
   const std::array inputs{drba_.pair01->tensor(), drba_.pair12->tensor()};
   if (auto ok = setup_.backend->enqueue(*setup_.distil_drba, inputs, results); !ok)
@@ -288,8 +288,9 @@ std::expected<void, Refusal> UpscaleStage::run_drba(const kernels::DrbaCall& cal
   return {};
 }
 
-// Côté tenu : (avant, a) sans mouvement, DistilDRBA garde a jusqu'à ½ ; (b, après) sans mouvement, il rend b
-// dès ½. C'est ce que la passe calculerait : l'image se copie, sans passe (anime en deux, en trois).
+// Held side: (before, a) without motion, DistilDRBA keeps a until ½; (b, after) without motion, it returns b
+// from ½. That is what the pass would compute: the frame is copied, without a pass (animation on twos, on
+// threes).
 bool UpscaleStage::drba_side_held(const kernels::DrbaCall& call) const {
   return call.on_b ? drba_.after_held : drba_.before_ok && before_ == PairMotion::Still;
 }
@@ -328,8 +329,8 @@ std::expected<void, Refusal> UpscaleStage::interpolate_drba_motion(std::uint32_t
     std::array results{drba_.flow->tensor(), drba_.mask->tensor()};
     if (auto ok = run_drba(call, results); !ok) return ok;
   }
-  // SPAN de b après la passe : elle ne l'attend pas sur le GPU. Les images se lisent ensuite (span_current
-  // choisit le tampon de b).
+  // SPAN of b after the pass: it does not wait for it on the GPU. The frames are read afterwards
+  // (span_current chooses b's buffer).
   if (spanned_images) {
     if (auto ok = span_current(); !ok) return ok;
   }
@@ -340,10 +341,10 @@ std::expected<void, Refusal> UpscaleStage::interpolate_drba_motion(std::uint32_t
     drba_held_ = true;
     return copy_out(call.on_b ? b : a, out);
   }
-  // Le warp final du graphe lit l'image du centre (flot 0-1, poids du masque) et celle du côté choisi
-  // (flot 2-3) : a puis b avant ½, b puis a à partir de ½. Le mouvement est celui de l'instant, tel quel ;
-  // l'instant passé au warp (t depuis a, ou 1 − t depuis b) ne sert qu'au mouvement d'ensemble.
-  // Estimé à la taille de RIFE dans ses plans remplis : le warp met le mouvement à l'échelle du travail.
+  // The graph's final warp reads the center frame (flow 0-1, mask weight) and the one on the chosen side
+  // (flow 2-3): a then b before ½, b then a from ½. The motion is that of the instant, as is; the instant
+  // passed to the warp (t from a, or 1 − t from b) only serves the global motion. Estimated at RIFE's size in
+  // its padded planes: the warp scales the motion to the work.
   const kernels::RifeGeometry g = drba_geometry();
   const gpu::Motion motion{
       .flow = drba_.flow->tensor(),

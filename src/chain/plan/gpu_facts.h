@@ -1,6 +1,6 @@
-// Le GPU de rendu tel que l'écran l'a ouvert, et ce qui s'en déduit sans texte d'interface : unités
-// matricielles d'AMD, système vu par core::recommend_engines, version du pilote NVIDIA. Le plan de la chaîne
-// (gpu_tier, model_choice) et l'assistant (first_run.h) le lisent.
+// The rendering GPU as the display opened it, and what follows from it without interface text: AMD matrix
+// units, the system as core::recommend_engines sees it, NVIDIA driver version. The chain plan (gpu_tier,
+// model_choice) and the wizard (first_run.h) read it.
 #pragma once
 
 #include <cstdint>
@@ -14,41 +14,41 @@
 
 namespace kirari::app::play {
 
-// Le GPU de rendu, tel que l'écran l'a ouvert.
+// The rendering GPU, as the display opened it.
 struct GpuFacts {
-  std::string name;  // « NVIDIA GeForce RTX 4070 Ti »
+  std::string name;  // "NVIDIA GeForce RTX 4070 Ti"
   std::string
-      driver;  // version du pilote (VkPhysicalDeviceProperties::driverVersion, en décimal) ; vide : inconnue
+      driver;  // driver version (VkPhysicalDeviceProperties::driverVersion, in decimal); empty: unknown
   GpuVendor vendor = GpuVendor::Other;
   std::uint64_t vram_bytes = 0;
-  std::uint64_t host_visible_vram_bytes = 0;  // tas VRAM visible de l'hôte : toute la VRAM avec Resizable BAR
-  bool tensor_cores = false;                  // NVIDIA avec matrices coopératives Vulkan : une RTX
-  bool wmma = false;                          // AMD RDNA3 ou RDNA4 avec matrices coopératives Vulkan
-  bool mesa_nvk = false;                      // A37-11 : carte NVIDIA sous NVK, sans le pilote de NVIDIA
-  bool xmx = false;  // Intel à unités XMX (Arc A et B, Lunar Lake) avec matrices coopératives Vulkan
+  std::uint64_t host_visible_vram_bytes = 0;  // host-visible VRAM heap: all the VRAM with Resizable BAR
+  bool tensor_cores = false;                  // NVIDIA with Vulkan cooperative matrices: an RTX
+  bool wmma = false;                          // AMD RDNA3 or RDNA4 with Vulkan cooperative matrices
+  bool mesa_nvk = false;                      // NVIDIA card under NVK, without NVIDIA's driver
+  bool xmx = false;  // Intel with XMX units (Arc A and B, Lunar Lake) with Vulkan cooperative matrices
 };
 
-// La carte AMD a-t-elle des unités matricielles (WMMA : RDNA3, RDNA4) ? Par le nom du pilote :
-// la puce chez RADV (« (RADV GFX1201) »), le produit ailleurs (« RX 9070 XT »).
+// Does the AMD card have matrix units (WMMA: RDNA3, RDNA4)? By the driver name: the chip under RADV ("(RADV
+// GFX1201)"), the product elsewhere ("RX 9070 XT").
 bool amd_matrix_cores(std::string_view gpu_name);
-// La carte Intel a-t-elle des unités XMX que le backend Vulkan emploie (Alchemist, Xe2) ? Par le nom : la
-// puce chez Mesa (« (DG2) », « (BMG …) », « (LNL) »), le produit ailleurs (« Arc A770 », « Arc B580 », « Arc
-// 140V »). Les iGPU Xe-LPG (Meteor Lake, Arrow Lake) n'en ont pas pour le backend (device/family.cpp).
+// Does the Intel card have XMX units that the Vulkan backend uses (Alchemist, Xe2)? By the name: the chip
+// under Mesa ("(DG2)", "(BMG …)", "(LNL)"), the product elsewhere ("Arc A770", "Arc B580", "Arc 140V"). The
+// Xe-LPG iGPUs (Meteor Lake, Arrow Lake) have none for the backend (device/family.cpp).
 bool intel_matrix_cores(std::string_view gpu_name);
-// Des unités matricielles que les réseaux emploient : sans elles, SPAN et GMFSS ne tiennent pas la lecture
-// (auto_config.h : Machine::matrices).
+// Matrix units that the networks use: without them, SPAN and GMFSS do not hold playback (auto_config.h:
+// Machine::matrices).
 constexpr bool matrix_units(const GpuFacts& gpu) {
   return gpu.tensor_cores || gpu.wmma || gpu.xmx;
 }
 
 core::SystemInfo system_of(const GpuFacts& gpu, core::Os os);
-// P3.6 : le pilote NVIDIA que demande le module CUDA livré (CUDA 13), et la version lue du pilote (majeure,
-// mineure) ; rien hors NVIDIA, sous NVK (version de Mesa, A37-11) ou sans version lisible.
+// The NVIDIA driver that the shipped CUDA module needs (CUDA 13), and the driver version read (major, minor);
+// nothing outside NVIDIA, under NVK (Mesa version) or without a readable version.
 inline constexpr int kCudaDriverMajor = 580;
 std::optional<std::pair<int, int>> nvidia_driver(const GpuFacts& gpu);
-// A37-08, B34-07 : le minimum de CUDA 13 avec sa mineure, d'après le tableau « minimum driver version » des
-// notes de version de CUDA 13.0 : 580.65 sous Linux, 580.88 sous Windows (à revérifier avec un pilote 580.65
-// à 580.87 sous Windows, que l'assistant refuse pour CUDA : ui/first_run.cpp).
+// The CUDA 13 minimum with its minor, from the "minimum driver version" table of the CUDA 13.0 release notes:
+// 580.65 on Linux, 580.88 on Windows (to check again with a 580.65 to 580.87 driver on Windows, which the
+// wizard refuses for CUDA: ui/first_run.cpp).
 #ifdef __linux__
 inline constexpr std::pair<int, int> kCudaDriverMinimum{kCudaDriverMajor, 65};
 #else

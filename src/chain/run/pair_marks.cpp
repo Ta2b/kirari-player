@@ -1,4 +1,4 @@
-// Le débogage des paires : le contrat est dans pair_marks.h.
+// Pair debugging: the contract is in pair_marks.h.
 #include "chain/run/pair_marks.h"
 
 #include <algorithm>
@@ -18,8 +18,7 @@ void PairMarks::add(const PairMark& mark) {
 
 std::optional<PairVerdict> PairMarks::at(std::uint32_t epoch, std::int64_t pts_us) const {
   const std::scoped_lock lock(mutex_);
-  // De la plus récente à la plus ancienne : une paire refaite (même intervalle) répond par son dernier
-  // verdict.
+  // From the most recent to the oldest: a redone pair (same interval) answers with its last verdict.
   for (std::size_t k = 1; k <= count_; ++k) {
     const PairMark& mark = marks_[(next_ + kKept - k) % kKept];
     if (mark.epoch == epoch && pts_us > mark.from_us && pts_us <= mark.to_us) return mark.verdict;
@@ -37,7 +36,7 @@ std::string pair_mark_line(const PairMark& mark, const gpu::PairScores& scores, 
                            double useful_area) {
   const double worst = static_cast<double>(scores.worst_block) / 256.0;
   const double held_at = static_cast<double>(kernels::kHeldThreshold) / 100.0;
-  // Le score que la coupe compare (rife_plan.cpp, useful_score) : rapporté à la zone hors bandes noires.
+  // The score the cut compares (rife_plan.cpp, useful_score): relative to the area outside black bars.
   const double score = scores.scene_score / std::clamp(useful_area, 0.25, 1.0);
   const char* plans = "hors plans";
   if (known_cut) plans = *known_cut ? "coupe" : "même plan";

@@ -1,12 +1,12 @@
-// Économies de l'étage gpu (upscale_stage.h) d'une paire à l'autre.
+// Savings of the gpu stage (upscale_stage.h) from one pair to the next.
 //
-// Mesures en avance : trois images de travail tournent sans copie, la précédente et l'image en
-// cours (rgb_), et la suivante (ahead_) ingérée dès qu'elle attend derrière l'image en cours
-// (RingStage::next). Ses mesures contre l'image en cours sont enfilées avant RIFE et SPAN de la
-// paire en cours : à son tour, scores_take n'attend qu'elles.
+// Measurements ahead: three working frames rotate without copying, the previous one and the current one
+// (rgb_), and the next one (ahead_), ingested as soon as it waits behind the current frame (RingStage::next).
+// Its measurements against the current frame are queued before RIFE and SPAN of the current pair: at its
+// turn, scores_take only waits for them.
 //
-// Entrée de RIFE : les images de la paire une fois, sur la voie des mesures et dans l'autre des deux
-// entrées, puis l'instant seul pour les autres instants.
+// RIFE input: the frames of the pair once, on the measurement lane and in the other of the two inputs, then
+// the instant alone for the other instants.
 #include <memory>
 #include <utility>
 
@@ -33,7 +33,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_ahead() {
   if (small_[0]) {
     if (auto ok = alloc(ahead_.small, setup_.rife_width, setup_.rife_height); !ok) return ok;
   }
-  // Plan par plan : l'étage part sous RIFE (drba() faux), les tampons de DistilDRBA s'ajoutent ici.
+  // Shot by shot: the stage starts under RIFE (drba() false), DistilDRBA's buffers are added here.
   if (setup_.drba_by_shot) {
     if (auto ok = allocate_drba(); !ok) return ok;
   }
@@ -48,7 +48,7 @@ bool UpscaleStage::take_ahead(const DecodedFrame& frame, const gpu::IngestSpec& 
     ahead_.ticket = 0;
     return false;
   }
-  // L'ancien tampon de rgb_[current_] (l'image d'avant la précédente) recevra la suivante.
+  // The old buffer of rgb_[current_] (the frame before the previous one) will receive the next one.
   std::swap(rgb_[current_], ahead_.rgb);
   debanded_ = ahead_.debanded;
   if (ahead_.small) std::swap(small_[current_], ahead_.small);
@@ -68,7 +68,7 @@ std::expected<bool, Refusal> UpscaleStage::deband_source(const gpu::Tensor& rgb)
   auto ok = setup_.backend->kernels()->deband(rgb);
   if (ok) return true;
   if (ok.error().code != RefusalCode::FormatUnsupported) return std::unexpected(std::move(ok.error()));
-  deband_op_ = false;  // l'écran débande à la place
+  deband_op_ = false;  // the display debands instead
   return false;
 }
 
@@ -103,7 +103,7 @@ std::expected<void, Refusal> UpscaleStage::look_ahead(const DecodedFrame& frame,
   const DecodedFrame* after = next();
   if (after == nullptr || after->width != setup_.source_width || after->height != setup_.source_height)
     return {};
-  // Déjà ingérée en avance plus tôt dans cette paire (Smooth) : rien à refaire.
+  // Already ingested ahead earlier in this pair (Smooth): nothing to redo.
   if (ahead_.id == after->id && ahead_.epoch == after->epoch && ahead_.reduce == spec.reduce) return {};
   gpu::KernelOps& ops = *setup_.backend->kernels();
   auto debanded = ingest_source(*after, spec, ahead_.rgb->tensor());
@@ -130,16 +130,16 @@ std::expected<void, Refusal> UpscaleStage::look_ahead(const DecodedFrame& frame,
   return {};
 }
 
-// --- Entrée de RIFE ---
+// --- RIFE input ---
 
 std::expected<void, Refusal> UpscaleStage::prepare_rife_input() {
-  // Le premier instant que RIFE estimera : le milieu pour la variante mouvement, sauf si le
-  // mouvement fort de la paire précédente le fait sauter (direct_run_, décidé au premier instant ;
-  // rife_time corrige une prévision fausse).
+  // The first instant RIFE will estimate: the middle for the motion variant, unless the strong motion of the
+  // previous pair makes it skip (direct_run_, decided at the first instant; rife_time corrects a wrong
+  // forecast).
   const bool direct = motion_direct(instants_[0].t);
   const float t = by_motion() && !direct ? 0.5F : instants_[0].t;
   rife_pair_ = (rife_pair_ + 1) % copies_;
-  // Échelle par paire : une paire forte prise d'emblée à chaque instant passe au second RIFE (run_strong).
+  // Scale per pair: a strong pair taken at every instant from the start goes to the second RIFE (run_strong).
   if (direct && strong_motion_ && halves()) return fill_half_input(t);
   return write_rife_pair(t);
 }
@@ -159,7 +159,7 @@ std::expected<void, Refusal> UpscaleStage::write_rife_pair(float t) {
     ok = ops.rife_input(a, b, t, rife_in());
     rife_mesh_[rife_pair_] = ok.has_value();
   }
-  // B lissée n'est pas la source current_ : son encodage ne servira pas de A à la paire suivante.
+  // Smoothed B is not the current_ source: its encoding will not serve as A for the next pair.
   rife_in_images_[rife_pair_] = {ok ? source_serial_[current_ ^ 1U] : 0U,
                                  ok && !smooth_first_ ? source_serial_[current_] : 0U};
   rife_in_pair_ = ok.has_value();
@@ -180,14 +180,14 @@ std::expected<void, Refusal> UpscaleStage::fill_rife_input(float t) {
   return write_rife_pair(t);
 }
 
-// --- Coupes, compteurs et débogage des paires ---
+// --- Cuts, counters and pair debugging ---
 
 namespace {
-constexpr std::uint64_t kDisagreementsLogged = 100;  // désaccords écrits au journal, les premiers
+constexpr std::uint64_t kDisagreementsLogged = 100;  // disagreements written to the log, the first ones
 }  // namespace
 
-// 8.7 : les plans de la pré-analyse décident quand ils couvrent la paire ; RIFE ne fait que signaler, et ne
-// l'emporte sur « même plan » que par une coupe isolée (CutBurst, rife_plan.h).
+// The pre-analysis shots decide when they cover the pair; RIFE only reports, and only wins over "same shot"
+// with an isolated cut (CutBurst, rife_plan.h).
 void UpscaleStage::judge_cuts(const DecodedFrame& frame, PairFacts& facts) {
   if (!setup_.live || !previous_ || !facts.scores || previous_->pts_us == kNoPts || frame.pts_us == kNoPts)
     return;
@@ -196,9 +196,8 @@ void UpscaleStage::judge_cuts(const DecodedFrame& frame, PairFacts& facts) {
   const bool measured = measured_cut(facts);
   cut_burst_.note(previous_->pts_us, measured);
   if (!facts.known_cut || *facts.known_cut == measured) return;
-  if (!*facts.known_cut && facts.cut_burst)
-    ++burst_cuts_;  // « même plan » contre une coupe en rafale : écartée
-  // Les premiers au journal : de quoi juger à l'image qui a raison.
+  if (!*facts.known_cut && facts.cut_burst) ++burst_cuts_;  // "same shot" against a cut in a burst: dropped
+  // The first ones in the log: enough to judge frame by frame which one is right.
   if (++cut_disagreements_ <= kDisagreementsLogged)
     log_channel("gpu")->info("coupes : désaccord {:.3f} s → {:.3f} s, plans : {}, RIFE : {} (score {:.3f})",
                              static_cast<double>(previous_->pts_us) / 1e6,
@@ -207,7 +206,7 @@ void UpscaleStage::judge_cuts(const DecodedFrame& frame, PairFacts& facts) {
 }
 
 void UpscaleStage::count_measured(const PairFacts& facts) {
-  if (facts.factor > 1) {  // les compteurs ne bougent que pour une paire qui interpole
+  if (facts.factor > 1) {  // the counters only move for a pair that interpolates
     ++pairs_;
     if (setup_.live) setup_.live->count_pair();
   }
@@ -223,10 +222,10 @@ void UpscaleStage::count_measured(const PairFacts& facts) {
   }
 }
 
-// Une paire du Rapide : ses images entrent dans la cadence (FreeRate) et dans le compte de « Couper
-// l'interpolation si la carte ne suit pas » (motion_cut.h) : une paire qui bouge doit au moins une
-// image interpolée. Une coupe ou un dessin tenu n'en doivent pas ; une paire réduite à sa source parce que
-// RIFE est en retard (l'écart du Rapide, ou N = 1 du pas constant) en doit une sans la porter.
+// A Fast mode pair: its frames enter the rate (FreeRate) and the count of "Turn off interpolation if the card
+// cannot keep up" (motion_cut.h): a moving pair owes at least one interpolated frame. A cut or a held drawing
+// owes none; a pair reduced to its source because RIFE is late (the Fast mode spacing, or N = 1 at constant
+// step) owes one without carrying it.
 void UpscaleStage::count_free(const PairFacts& facts, int written, bool source_only) {
   if (written > 0) setup_.live->free_produced(written, host_now_us());
   if (intermediates_ > 0) {
@@ -240,7 +239,7 @@ void UpscaleStage::count_free(const PairFacts& facts, int written, bool source_o
 void UpscaleStage::mark_pair(const DecodedFrame& frame, const PairFacts& facts) {
   if (setup_.live == nullptr || !setup_.live->pair_marks_on() || !facts.scores || !previous_) return;
   const bool cut = pair_cut(facts);
-  if (!cut && !kernels::is_held(facts.scores->worst_block)) return;  // une paire qui bouge : rien à montrer
+  if (!cut && !kernels::is_held(facts.scores->worst_block)) return;  // a moving pair: nothing to show
   if (previous_->pts_us == kNoPts || frame.pts_us == kNoPts) return;
   const PairMark mark{.epoch = frame.epoch,
                       .from_us = previous_->pts_us,

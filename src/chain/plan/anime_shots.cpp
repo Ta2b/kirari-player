@@ -1,4 +1,4 @@
-// La méthode « HDR anime » par plan ; le contrat est dans anime_shots.h.
+// The "anime HDR" method per shot; the contract is in anime_shots.h.
 #include "chain/plan/anime_shots.h"
 
 #include <algorithm>
@@ -28,15 +28,15 @@ bool series_at_cut(double known, double& shown, bool cut) {
 
 void AnimeGlide::aim(const AnimeShotLook& target, std::int64_t now_us, bool cut) {
   if (!known_ || cut) {
-    // Une coupe (ou la première valeur) : le nouveau plan à l'image de coupe, sans glissé après elle.
+    // A cut (or the first value): the new shot at the cut frame, without a glide after it.
     from_ = target;
     to_ = target;
     start_us_ = now_us - kAnimeGlideUs;
     known_ = true;
     return;
   }
-  // B42-08 : hors coupe (le même plan mieux connu, la jointure de deux analyses, un fondu), la valeur glisse
-  // de celle montrée vers la nouvelle ; le glissé en cours repart d'où il en est.
+  // Outside a cut (the same shot better known, the seam between two analyses, a fade), the value glides from
+  // the shown one toward the new one; a glide in progress restarts from where it is.
   if (target == to_) return;
   from_ = at(now_us);
   to_ = target;

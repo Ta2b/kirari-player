@@ -1,11 +1,11 @@
-// La stabilisation temporelle dans l'étage gpu (temporal_fix.h, temporal_window.h) : chaque image ingérée
-// pour la chaîne passe par TemporalFix, qui lit sept images de travail (trois avant, l'image, trois après).
-// Les images y entrent brutes (ingérées et débandées comme sans elle) dans des tampons gardés par pts ; la
-// sortie du modèle prend la place de l'image ingérée, si bien que SPAN, RIFE et les mesures lisent l'image
-// stabilisée sans rien savoir d'elle.
+// Temporal stabilization in the gpu stage (temporal_fix.h, temporal_window.h): each frame ingested for the
+// chain goes through TemporalFix, which reads seven working frames (three before, the frame, three after).
+// The frames enter it raw (ingested and debanded as without it) in buffers kept by pts; the model's output
+// takes the place of the ingested frame, so that SPAN, RIFE and the measurements read the stabilized frame
+// without knowing anything about it.
 //
-// Avance : frames_ahead() attend kTemporalFixRadius images de plus derrière la plus lointaine que la chaîne
-// lit ; au début d'une époque et à la fin du flux, la fenêtre se reflète (TemporalWindow::window).
+// Lead: frames_ahead() waits for kTemporalFixRadius more frames behind the furthest one the chain reads; at
+// the start of an epoch and at the end of the stream, the window is mirrored (TemporalWindow::window).
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -31,7 +31,7 @@ gpu::Shape planes3(int width, int height) {
   return gpu::Shape{.dims = {1, 3, height, width}};
 }
 
-// Le rang de frame derrière la tête : 0 pour la tête, sinon celui où next() la donne.
+// The rank of frame behind the head: 0 for the head, otherwise the one where next() gives it.
 template <typename Next>
 std::size_t rank_of(const DecodedFrame& frame, std::size_t ahead, Next next) {
   for (std::size_t q = 1; q <= ahead; ++q) {
@@ -42,8 +42,8 @@ std::size_t rank_of(const DecodedFrame& frame, std::size_t ahead, Next next) {
   return 0;
 }
 
-// Une voisine datée et de la taille de la source ; une autre taille n'est pas lue, son refus SourceResized
-// viendra quand elle sera en tête.
+// A neighbor with a timestamp and of the source's size; another size is not read, its SourceResized refusal
+// will come when it is at the head.
 bool same_source_size(const DecodedFrame* frame, int width, int height) {
   return frame != nullptr && frame->pts_us != kNoPts && frame->width == width && frame->height == height;
 }
@@ -52,7 +52,7 @@ bool same_source_size(const DecodedFrame* frame, int width, int height) {
 
 std::size_t UpscaleStage::temporal_ahead(std::size_t base) const {
   if (setup_.temporal_fix == nullptr) return base;
-  // look_ahead lit la suivante sans que frames_ahead la compte : la fenêtre de celle-ci aussi doit être là.
+  // look_ahead reads the next frame without frames_ahead counting it: its window must be there too.
   const std::size_t farthest = std::max<std::size_t>(base, setup_.drba_by_shot || looks_ahead() ? 1 : 0);
   return farthest + kRadius;
 }
@@ -61,7 +61,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_temporal() {
   if (setup_.temporal_fix == nullptr) return {};
   if (setup_.temporal_encoder == nullptr || setup_.temporal_features <= 0)
     return refuse(RefusalCode::ModelMismatch, "stabilisation temporelle : encodeur ou traits absents");
-  // De la tête moins le rayon à la plus lointaine lue en avance, plus un tampon de jeu.
+  // From the head minus the radius to the furthest frame read ahead, plus a spare buffer.
   const std::size_t capacity = kRadius + 1 + frames_ahead() + 1;
   temporal_.window = TemporalWindow(capacity);
   temporal_.rgb.clear();
@@ -82,7 +82,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_temporal() {
     return refuse(RefusalCode::ModelMismatch,
                   std::format("stabilisation temporelle : {} entrées au lieu de {}", names.size(), expected));
   }
-  // L'entrée k du moteur (dans l'ordre de input_names) lit l'image, ou les traits, de rang r de la fenêtre.
+  // Engine input k (in the order of input_names) reads the frame, or the features, at rank r of the window.
   for (std::size_t k = 0; k < names.size(); ++k) {
     std::size_t slot = 2 * kFrames;
     for (int r = 0; r < kTemporalFixFrames; ++r) {
@@ -112,7 +112,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   TemporalWindow& window = temporal_.window;
   const auto raw = [&](const DecodedFrame& source) -> std::expected<std::size_t, Refusal> {
     if (auto found = window.find(source, spec.reduce)) return *found;
-    // Le tampon est réservé avant l'ingestion : un refus oublie toute la fenêtre.
+    // The buffer is reserved before ingestion: a refusal forgets the whole window.
     const std::size_t index = window.claim(source, spec.reduce, false);
     auto debanded = ingest_plain(source, spec, temporal_.rgb[index]->tensor());
     if (!debanded) {
@@ -144,8 +144,8 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   std::array outputs{rgb};
   const gpu::Lane before = lane_;
   use_lane(gpu::Lane::Upscale);
-  // Les images ingérées pour cette passe sont encodées une fois, sur la voie de la fenêtre qui les lit ; les
-  // autres reprennent leurs traits gardés (onnx/onnx_cache.h).
+  // The frames ingested for this pass are encoded once, on the lane of the window that reads them; the others
+  // take over their kept features (onnx/onnx_cache.h).
   std::expected<void, Refusal> ok;
   for (const std::size_t index : temporal_.fresh) {
     std::array encode_in{temporal_.rgb[index]->tensor()};
@@ -166,7 +166,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   }
   use_lane(before);
   if (!ok) {
-    window.clear();  // des traits peut-être pas écrits : rien n'est repris
+    window.clear();  // features maybe not written: nothing is taken over
     return std::unexpected(std::move(blame_stage(std::move(ok), kTemporalRefusalKey).error()));
   }
   if (!defer) {
@@ -180,7 +180,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
 std::expected<void, Refusal> UpscaleStage::temporal_settle(const DecodedFrame& frame, bool skip) {
   auto deferred = std::exchange(temporal_.deferred, std::nullopt);
   if (!deferred || deferred->id != frame.id || deferred->epoch != frame.epoch) return {};
-  // Les entrées n'ont pas bougé depuis l'ingestion : aucune autre image n'est ingérée entre les deux.
+  // The inputs have not moved since ingestion: no other frame is ingested between the two.
   const gpu::Tensor& out = rgb_[current_]->tensor();
   const gpu::Lane before = lane_;
   use_lane(gpu::Lane::Upscale);

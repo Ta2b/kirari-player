@@ -1,4 +1,4 @@
-// Les coupes connues des plans ; le contrat est dans cut_book.h.
+// The known cuts of the shots; the contract is in cut_book.h.
 #include "chain/plan/cut_book.h"
 
 #include <algorithm>
@@ -23,8 +23,8 @@ std::optional<bool> known_cut(std::span<const media::Shot> shots, std::int64_t a
   const media::Shot* b = shot_of(shots, b_us);
   if (a == nullptr || b == nullptr) return std::nullopt;
   if (a == b) return false;
-  // Entre a et b, chaque plan doit commencer à une coupe connue : la dernière suffit à dire « coupe », mais
-  // un plan intermédiaire sans coupe connue laisse un trou dans la chronologie.
+  // Between a and b, each shot must start at a known cut: the last one is enough to say "cut", but an
+  // intermediate shot without a known cut leaves a hole in the timeline.
   for (const media::Shot* s = a + 1; s <= b; ++s) {
     if (s->start_us != (s - 1)->end_us || !s->cut_before) return std::nullopt;
   }

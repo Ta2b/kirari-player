@@ -1,12 +1,12 @@
-// Le retard d'une image de sortie : de sa soumission par gpu (RingFrame::submitted_us) à l'instant
-// où main la voit écrite. main le mesure à chaque tour ; gpu le lit à chaque paire pour savoir
-// quels instants seront passés quand ils seront prêts. Sous surcharge, ce retard dépasse de loin
-// une période de sortie : l'estimer à une période laisserait calculer des images déjà en retard, que
-// main jetterait, et le GPU débordé prendrait plus de retard encore.
+// The latency of an output frame: from its submission by gpu (RingFrame::submitted_us) to the instant main
+// sees it written. main measures it at each round; gpu reads it at each pair to know which instants will be
+// past when they are ready. Under overload, this latency far exceeds an output period: estimating it at one
+// period would let frames already late be computed, which main would drop, and the overloaded GPU would fall
+// further behind.
 //
-// Médiane des kSamples dernières mesures : un à-coup isolé (premier passage d'un moteur, mémoire
-// reprise par le système) ne la déplace pas, une charge qui dure la déplace en quelques images.
-// Un seul écrivain (main), des lecteurs sur d'autres threads.
+// Median of the last kSamples measurements: an isolated hitch (first run of an engine, memory taken back by
+// the system) does not move it, a lasting load moves it within a few frames. A single writer (main), readers
+// on other threads.
 #pragma once
 
 #include <algorithm>
@@ -22,10 +22,10 @@ namespace kirari::app::play {
 class FrameLatency {
  public:
   static constexpr std::size_t kSamples = 9;
-  // Au-delà, la mesure ne dit rien du GPU (pause, fenêtre cachée, main arrêté) : ignorée.
+  // Beyond it, the measurement says nothing about the GPU (pause, hidden window, main stopped): ignored.
   static constexpr std::int64_t kMaxSampleUs = 1'000'000;
 
-  // main seul.
+  // main only.
   void observe(std::int64_t latency_us) {
     if (latency_us < 0 || latency_us > kMaxSampleUs) return;
     samples_[next_] = latency_us;
@@ -48,9 +48,9 @@ class FrameLatency {
   std::atomic<std::int64_t> median_{0};
 };
 
-// L'instant média où sera prête une image soumise à host_us : au plus tôt une période de sortie
-// plus loin, au plus tard après le retard mesuré des images. Une image dont le pts le précède
-// paraîtrait en retard : main la jetterait.
+// The media instant when a frame submitted at host_us will be ready: at the earliest one output period later,
+// at the latest after the measured frame latency. A frame whose pts comes before it would appear late: main
+// would drop it.
 inline std::int64_t ready_media_us(const ClockSnapshot& now, std::int64_t host_us, std::int64_t period_us,
                                    std::int64_t latency_us) {
   return std::max(now.media_at(host_us) + period_us, now.media_at(host_us + latency_us));

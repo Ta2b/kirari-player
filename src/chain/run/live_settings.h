@@ -1,7 +1,7 @@
-// Réglages que main change pendant la lecture et que le thread gpu lit à chaque image (facteur
-// RIFE, filtre de réduction), les compteurs de RIFE que main lit pour les statistiques, et le registre
-// des paires où le mode Rapide mesure son coût de service. Tout est atomique ou sous un verrou court : ni
-// main ni gpu n'attendent l'autre plus que la copie d'un réglage.
+// Settings that main changes during playback and that the gpu thread reads at each frame (RIFE factor,
+// downscaling filter), the RIFE counters that main reads for the statistics, and the register of the pairs
+// where Fast mode measures its service cost. Everything is atomic or under a short lock: neither main nor gpu
+// waits for the other longer than copying a setting.
 #pragma once
 
 #include <algorithm>
@@ -31,11 +31,11 @@
 
 namespace kirari::app::play {
 
-// Ce que vaut une paire du mode Rapide réduite à une image (core/free_rate.h).
+// What a Fast mode pair reduced to one frame is worth (core/free_rate.h).
 enum class LonePair : std::uint8_t {
-  Source,        // la source d'une paire sans interpolation (coupe, dessin tenu, copie) : ne dit rien
-  Interpolated,  // une image interpolée : son coût se mesure
-  Starved,       // la source d'une paire interpolée où l'écart n'a laissé qu'elle
+  Source,        // the source of a pair without interpolation (cut, held drawing, copy): says nothing
+  Interpolated,  // an interpolated frame: its cost is measured
+  Starved,       // the source of an interpolated pair where the spacing left only it
 };
 
 struct RifeCounts {
@@ -43,13 +43,12 @@ struct RifeCounts {
   std::uint64_t interpolated = 0;
   std::uint64_t cuts = 0;
   std::uint64_t held = 0;
-  std::uint64_t late = 0;  // non interpolées pour rattraper l'horloge
+  std::uint64_t late = 0;  // not interpolated to catch up with the clock
 };
 
-// Le filtre de réduction du noyau d'ingestion pour un choix du menu. Spline36 : celui
-// d'AnimeJaNai (3 lobes) ; Bicubic : B = 1, C = 0, comme
-// le « bicubic » de libplacebo et de mpv ; Mitchell : B = C = 1/3 ; Catmull-Rom : B = 0, C = 1/2 ; Hermite :
-// B = C = 0.
+// The downscaling filter of the ingestion kernel for a menu choice. Spline36: AnimeJaNai's (3 lobes);
+// Bicubic: B = 1, C = 0, like libplacebo's and mpv's "bicubic"; Mitchell: B = C = 1/3; Catmull-Rom: B = 0, C
+// = 1/2; Hermite: B = C = 0.
 inline gpu::Reduction reduction_of(Downscale filter) {
   switch (filter) {
     case Downscale::Area:
@@ -64,14 +63,13 @@ inline gpu::Reduction reduction_of(Downscale filter) {
       return {.kind = gpu::ReduceKind::Cubic, .b = 1.0F / 3.0F, .c = 1.0F / 3.0F};
     case Downscale::CatmullRom:
       return {.kind = gpu::ReduceKind::Cubic, .b = 0.0F, .c = 0.5F};
-    case Downscale::Hermite:  // cubique B = C = 0 : net et sans halo, pour l'animation
+    case Downscale::Hermite:  // cubic B = C = 0: sharp and without halo, for animation
       return {.kind = gpu::ReduceKind::Cubic, .b = 0.0F, .c = 0.0F};
   }
   return {};
 }
 
-// Les 32 marches quasi noires de la source (8 bits limité : la marche k vaut k/219 de la plage), en niveaux
-// 0 à 1.
+// The 32 near-black steps of the source (limited 8 bits: step k is k/219 of the range), in levels 0 to 1.
 inline std::array<float, render::kBlackRampSteps> black_ramp_levels() {
   std::array<float, render::kBlackRampSteps> levels{};
   for (std::size_t k = 0; k < levels.size(); ++k) levels[k] = static_cast<float>(k) / 219.0F;
@@ -82,14 +80,14 @@ class LiveSettings {
  public:
   LiveSettings() = default;
 
-  // Les coupes des plans de la pré-analyse (cut_book.h, --shot-cuts) : main écrit, le fil du GPU lit.
+  // The shot cuts of the pre-analysis (cut_book.h, --shot-cuts): main writes, the GPU thread reads.
   CutBook& cuts() { return cut_book_; }
   const CutBook& cuts() const { return cut_book_; }
-  // L'Auto plan par plan (shot_plan.h, --shot-plan) : main pose les plans, le fil du GPU lit leurs choix.
+  // Shot-by-shot Auto (shot_plan.h, --shot-plan): main sets the shots, the GPU thread reads their choices.
   ShotPlanBook& shot_plan() { return shot_plan_; }
   const ShotPlanBook& shot_plan() const { return shot_plan_; }
-  // ×num/den ; num ≤ den : aucune interpolation (le moteur reste chargé). Les deux termes dans un
-  // seul atomique : jamais l'un sans l'autre.
+  // ×num/den; num ≤ den: no interpolation (the engine stays loaded). Both terms in a single atomic: never one
+  // without the other.
   void set_rife_factor(Factor factor) {
     rife_factor_.store((static_cast<std::uint32_t>(std::max(factor.num, 0)) << 8U) |
                        static_cast<std::uint32_t>(std::clamp(factor.den, 1, 255)));
@@ -99,18 +97,18 @@ class LiveSettings {
     return {.num = static_cast<int>(packed >> 8U), .den = static_cast<int>(packed & 0xffU)};
   }
 
-  // --- Mesure du mode Rapide ---
+  // --- Fast mode measurement ---
 
-  // Seek, saut d'époque, (re)chargement : la mesure de l'Auto repart.
+  // Seek, epoch jump, (re)load: Auto's measurement starts over.
   void auto_settle(std::int64_t now_us) {
     const std::scoped_lock lock(mutex_);
     if (free_on_) free_.settle(now_us);
     restarts_.fetch_add(1, std::memory_order_relaxed);  // motion_cut.h : ni retard ni rattrapage
   }
-  // gpu : la paire de l'image `id` crée `images` images ; `lead_us` : l'attente de ses mesures avant
-  // soumission. main la retrouve par auto_written pour en tirer le coût de service.
-  // `heavy` : une paire en mouvement fort (mode Rapide : son coût se mesure à part, core/free_rate.h).
-  // `lone` : ce que vaut la paire si elle n'a qu'une image (mode Rapide, A12-12).
+  // gpu: the pair of frame `id` creates `images` frames; `lead_us`: the wait for its measurements before
+  // submission. main finds it through auto_written to derive the service cost from it. `heavy`: a pair in
+  // strong motion (Fast mode: its cost is measured apart, core/free_rate.h). `lone`: what the pair is worth
+  // if it only has one frame (Fast mode).
   void auto_expect(std::uint32_t id, int images, std::int64_t lead_us, bool heavy = false,
                    LonePair lone = LonePair::Source) {
     const std::scoped_lock lock(mutex_);
@@ -118,8 +116,8 @@ class LiveSettings {
     ledger_[ledger_next_++ % ledger_.size()] =
         Expected{.id = id, .images = images, .lead_us = lead_us, .heavy = heavy, .lone = lone};
   }
-  // gpu : `count` images de la paire de l'image `id` ne seront pas écrites (déjà à l'écran). Si les autres
-  // sont toutes vues, la paire se clôt ici.
+  // gpu: `count` frames of the pair of frame `id` will not be written (already on screen). If the others are
+  // all seen, the pair closes here.
   void auto_unexpect(std::uint32_t id, int count) {
     const std::scoped_lock lock(mutex_);
     if (!free_on_) return;
@@ -134,16 +132,16 @@ class LiveSettings {
       return;
     }
   }
-  // main : une image de sortie vue écrite. La dernière image comptée de la paire `right` clôt sa mesure ;
-  // `left`, la source d'avant, n'y sert plus.
-  // repeated : une copie d'une image déjà calculée, qui avance la paire sans ajouter de temps occupé.
+  // main: an output frame seen written. The last counted frame of the pair `right` closes its measurement;
+  // `left`, the previous source, no longer serves there. repeated: a copy of a frame already computed, which
+  // advances the pair without adding busy time.
   void auto_written(std::uint32_t /*left*/, std::uint32_t right, std::int64_t submitted_us,
                     std::int64_t done_us, bool repeated = false) {
     const std::scoped_lock lock(mutex_);
     if (!free_on_) return;
-    // La part de l'intervalle soumission-écriture au-delà de la dernière fin déjà vue. Main peut
-    // relire des écritures dans un autre ordre que le veilleur : une fin plus ancienne ne doit
-    // pas remettre dans le service de la suivante un intervalle déjà compté.
+    // The part of the submission-to-write interval beyond the last end already seen. Main can read writes
+    // back in another order than the watcher: an older end must not put back into the service of the next one
+    // an interval already counted.
     const std::int64_t service = std::max<std::int64_t>(done_us - std::max(submitted_us, frame_done_us_), 0);
     frame_done_us_ = std::max(frame_done_us_, done_us);
     for (Expected& e : ledger_) {
@@ -154,16 +152,16 @@ class LiveSettings {
       } else {
         e.busy_us += service;
       }
-      // La dernière image de la paire la clôt, qui n'est pas forcément la source.
+      // The last frame of the pair closes it, which is not necessarily the source.
       if (++e.seen >= e.images) close_expected(e, done_us);
       return;
     }
   }
-  // Le facteur réglé : l'Auto ne le change pas, il choisit les instants (core/free_grid.h).
+  // The set factor: Auto does not change it, it chooses the instants (core/free_grid.h).
   Factor factor_now() const { return rife_factor(); }
 
-  // mode Rapide (core/free_rate.h, core/free_grid.h) : à la place du mode auto, jamais avec lui. `min_gap_us`
-  // : l'écart minimal entre deux images (période de l'écran ou du plafond), en temps réel.
+  // Fast mode (core/free_rate.h, core/free_grid.h): instead of auto mode, never with it. `min_gap_us`: the
+  // minimum spacing between two frames (period of the display or of the cap), in real time.
   void set_free(bool on, std::int64_t min_gap_us, std::int64_t now_us) {
     const std::scoped_lock lock(mutex_);
     if (on && !free_on_) free_.reset(now_us);
@@ -174,25 +172,25 @@ class LiveSettings {
     const std::scoped_lock lock(mutex_);
     return free_on_;
   }
-  // gpu : les images planifiées par la paire préparée.
+  // gpu: the frames planned by the prepared pair.
   void free_produced(int images, std::int64_t now_us) {
     const std::scoped_lock lock(mutex_);
     if (free_on_) free_.produced(images, now_us);
   }
-  // main : images sautées ou manquées à l'écran depuis le dernier appel.
+  // main: frames skipped or missed on screen since the last call.
   void free_missed(std::int64_t now_us, std::int64_t lost) {
     const std::scoped_lock lock(mutex_);
     if (free_on_) free_.missed(now_us, lost);
   }
-  // gpu : l'écart de service de la prochaine paire, en temps réel (0 : pas de mesure), et l'écart minimal.
-  // `heavy` : la paire est annoncée en mouvement fort.
+  // gpu: the service spacing of the next pair, in real time (0: no measurement), and the minimum spacing.
+  // `heavy`: the pair is announced in strong motion.
   std::pair<std::int64_t, std::int64_t> free_step(std::int64_t now_us, bool heavy = false) const {
     const std::scoped_lock lock(mutex_);
     return {free_.step_us(now_us, heavy), free_.min_gap_us()};
   }
-  // mode Rapide sans VRR : les instants tombent sur les vsyncs (core/free_grid.h). `period_us` : la période
-  // de l'écran (0 : VRR, aucune grille) ; main donne chaque présentation neuve (vsync_note) et le délai entre
-  // le vsync de présentation et l'affichage de l'image (Session::visible_delay_us).
+  // Fast mode without VRR: the instants fall on the vsyncs (core/free_grid.h). `period_us`: the display
+  // period (0: VRR, no grid); main gives each new presentation (vsync_note) and the delay between the
+  // presentation vsync and the display of the frame (Session::visible_delay_us).
   void set_vsync(std::int64_t period_us, std::int64_t visible_delay_us) {
     const std::scoped_lock lock(mutex_);
     vsync_.set_period(period_us);
@@ -202,17 +200,16 @@ class LiveSettings {
     const std::scoped_lock lock(mutex_);
     return free_on_ ? vsync_.period_us() : 0;
   }
-  // measured : la grille des vblanks du retour de présentation (Screen::vblank_grid, 6.8), qui prime sur la
-  // phase estimée des présentations.
-  // `vsync_us` : un vsync vu à cette présentation (ScreenTiming::vsync_us) ; 0 : aucun, la phase estimée ne
-  // bouge pas.
+  // measured: the vblank grid from the presentation feedback (Screen::vblank_grid), which takes precedence
+  // over the phase estimated from presentations. `vsync_us`: a vsync seen at this presentation
+  // (ScreenTiming::vsync_us); 0: none, the estimated phase does not move.
   void vsync_note(std::int64_t vsync_us, std::optional<core::VblankGrid> measured = std::nullopt) {
     const std::scoped_lock lock(mutex_);
     if (free_on_ && vsync_us > 0) vsync_.note(vsync_us);
     measured_ = measured;
   }
-  // gpu : la période de l'écran et un instant hôte où l'image choisie au vsync le plus proche de `host_us`
-  // est celle dont le pts tombe pile sur la grille (période 0 : pas de grille ou phase inconnue).
+  // gpu: the display period and a host instant where the frame chosen at the vsync closest to `host_us` is
+  // the one whose pts falls right on the grid (period 0: no grid or unknown phase).
   struct VsyncGrid {
     std::int64_t period_us = 0;
     std::int64_t anchor_host_us = 0;
@@ -221,17 +218,17 @@ class LiveSettings {
     const std::scoped_lock lock(mutex_);
     if (!free_on_ || vsync_.period_us() <= 0) return {};
     if (measured_ && measured_->period_us > 0.0) {
-      // Les dates de la grille sont celles de l'affichage : le délai de présentation y est déjà. La session
-      // choisit alors par numéro de vblank (VsyncPicker) : l'image d'un vblank est celle dont le pts tombe au
-      // plus près de sa date. L'ancre est donc le vblank lui-même, où l'arrondi tranche sans hésiter ; à
-      // mi-chemin de deux vblanks, chaque instant tomberait dans la bande d'hystérésis, et une gigue de plus
-      // de 0,15 période ferait viser deux fois le même vblank (une image sautée).
+      // The grid dates are display dates: the presentation delay is already in them. The session then chooses
+      // by vblank number (VsyncPicker): the frame of a vblank is the one whose pts falls closest to its date.
+      // The anchor is therefore the vblank itself, where rounding decides without hesitation; midway between
+      // two vblanks, each instant would fall in the hysteresis band, and a jitter of more than 0.15 period
+      // would aim at the same vblank twice (a skipped frame).
       const double index = std::round(measured_->index_of(static_cast<double>(host_us)));
       return {.period_us = std::llround(measured_->period_us),
               .anchor_host_us = std::llround(measured_->at(static_cast<std::int64_t>(index)))};
     }
     if (!vsync_.fresh(host_us)) return {};
-    // Choisie une demi-période après son pts, affichée au vsync d'après : pts = vsync + délai + période / 2.
+    // Chosen half a period after its pts, displayed at the following vsync: pts = vsync + delay + period / 2.
     return {.period_us = vsync_.period_us(),
             .anchor_host_us = vsync_.nearest(host_us) + vsync_delay_us_ + vsync_.period_us() / 2};
   }
@@ -240,12 +237,12 @@ class LiveSettings {
     return free_.info(now_us);
   }
 
-  // --- Réglages lus par gpu ---
+  // --- Settings read by gpu ---
 
-  // Débogage des paires (pair_marks.h), posé par main depuis le menu Statistiques : gpu note alors chaque
-  // paire tenue ou coupée. Éteint, les notes passées s'effacent.
+  // Pair debugging (pair_marks.h), set by main from the Statistics menu: gpu then records each held or cut
+  // pair. Off, the past records are erased.
   void set_pair_marks(bool on) {
-    // Coupé avant d'effacer : une note posée entre les deux par gpu ne survit pas.
+    // Turned off before erasing: a record set in between by gpu does not survive.
     pair_marks_on_.store(on, std::memory_order_relaxed);
     if (!on) pair_marks_.clear();
   }
@@ -253,13 +250,13 @@ class LiveSettings {
   PairMarks& pair_marks() { return pair_marks_; }
   const PairMarks& pair_marks() const { return pair_marks_; }
 
-  // Garder les poses (kernels/spec/poses.h), lu par gpu au début de chaque paire.
+  // Keep the poses (kernels/spec/poses.h), read by gpu at the start of each pair.
   void set_keep_poses(bool keep) { keep_poses_.store(keep); }
   bool keep_poses() const { return keep_poses_.load(); }
-  // Cadence Stable du mode Instantané (PlaySettings::steady_pacing), lue à chaque paire par la grille libre.
+  // Steady pacing of Instant mode (PlaySettings::steady_pacing), read at each pair by the free grid.
   void set_steady_pacing(bool steady) { steady_pacing_.store(steady); }
   bool steady_pacing() const { return steady_pacing_.load(); }
-  // Moins de passes RIFE sur les paires fortes (PlaySettings::strong_middle), lu par gpu à chaque instant.
+  // Fewer RIFE passes on strong pairs (PlaySettings::strong_middle), read by gpu at each instant.
   void set_strong_middle(bool on) { strong_middle_.store(on); }
   bool strong_middle() const { return strong_middle_.load(); }
 
@@ -272,19 +269,19 @@ class LiveSettings {
     return reduction_;
   }
 
-  // --- Compteurs et mesures ---
+  // --- Counters and measurements ---
 
-  // Compteurs de RIFE, écrits par gpu.
+  // RIFE counters, written by gpu.
   void count_pair() { pairs_.fetch_add(1, std::memory_order_relaxed); }
   void count_interpolated() { interpolated_.fetch_add(1, std::memory_order_relaxed); }
   void count_cut() { cuts_.fetch_add(1, std::memory_order_relaxed); }
   void count_held() { held_.fetch_add(1, std::memory_order_relaxed); }
   void count_late() { late_.fetch_add(1, std::memory_order_relaxed); }
-  // Images source sautées par gpu avant tout calcul, déjà passées à leur tour (RingStage::passed).
+  // Source frames skipped by gpu before any computation, already past their turn (RingStage::passed).
   void count_skipped() { skipped_.fetch_add(1, std::memory_order_relaxed); }
-  // « Couper l'interpolation si la carte ne suit pas » (motion_cut.h) : une paire du Rapide qui devait porter
-  // une image interpolée, avec les `made` qu'elle porte ; les seeks et sauts d'époque (auto_settle). Écrits
-  // par gpu.
+  // "Turn off interpolation if the card cannot keep up" (motion_cut.h): a Fast mode pair that was to carry an
+  // interpolated frame, with the `made` frames it carries; seeks and epoch jumps (auto_settle). Written by
+  // gpu.
   void count_owed(std::uint32_t made) {
     owed_.fetch_add(1, std::memory_order_relaxed);
     made_.fetch_add(made, std::memory_order_relaxed);
@@ -295,23 +292,22 @@ class LiveSettings {
                        .restarts = restarts_.load(std::memory_order_relaxed)};
   }
   std::uint64_t skipped() const { return skipped_.load(std::memory_order_relaxed); }
-  // Coupes de scène vues par RIFE sur les images (tant qu'il interpole) : la pré-analyse des plans s'y
-  // recale.
+  // Scene cuts seen by RIFE on the frames (while it interpolates): the shot pre-analysis realigns on them.
   std::uint64_t scene_cuts() const { return cuts_.load(std::memory_order_relaxed); }
-  // P4.2 : la fenêtre ne se voit pas ; le fil du GPU n'interpole pas.
+  // The window is not visible; the GPU thread does not interpolate.
   void set_hidden(bool hidden) { hidden_.store(hidden, std::memory_order_relaxed); }
   bool hidden() const { return hidden_.load(std::memory_order_relaxed); }
-  // L'interaction d'abord (app/play/session/interaction_yield.h) : redimensionnement ou menu ouvert sur une
-  // lecture qui peine ; le fil du GPU n'interpole pas, comme fenêtre cachée.
+  // Interaction first (app/play/session/interaction_yield.h): resizing or a menu open on a struggling
+  // playback; the GPU thread does not interpolate, as with a hidden window.
   void set_yield(bool yield) { yield_.store(yield, std::memory_order_relaxed); }
   bool yielding() const { return yield_.load(std::memory_order_relaxed); }
-  // Rien à interpoler : fenêtre cachée ou interface d'abord.
+  // Nothing to interpolate: hidden window or interface first.
   bool quiet() const { return hidden() || yielding(); }
-  // Le grade tourne à l'écran (posé par main avec lui) : gpu débande alors les sources avant SPAN, une fois
-  // par source à sa taille, au lieu que l'écran le fasse sur chaque image agrandie.
+  // The grade runs on screen (set by main with it): gpu then debands the sources before SPAN, once per source
+  // at its size, instead of the display doing it on each upscaled frame.
   void set_deband_source(bool on) { deband_source_.store(on, std::memory_order_relaxed); }
   bool deband_source() const { return deband_source_.load(std::memory_order_relaxed); }
-  // Retard des images de sortie, mesuré par main (Session), lu par gpu.
+  // Latency of the output frames, measured by main (Session), read by gpu.
   FrameLatency& latency() { return latency_; }
   const FrameLatency& latency() const { return latency_; }
   RifeCounts counts() const {
@@ -322,8 +318,8 @@ class LiveSettings {
                       .late = late_.load(std::memory_order_relaxed)};
   }
 
-  // Les scènes d'après l'analyse des images à l'ingestion (analyse v2) : gpu les écrit, main les lit
-  // tant que la pré-analyse des plans ne connaît pas l'image.
+  // The scenes from the frame analysis at ingestion (analysis v2): gpu writes them, main reads them as long
+  // as the shot pre-analysis does not know the frame.
   media::LiveScenes& scenes() { return scenes_; }
   const media::LiveScenes& scenes() const { return scenes_; }
 
@@ -363,17 +359,17 @@ class LiveSettings {
     int images = 0;  // 0 : case libre
     std::int64_t lead_us = 0;
     std::int64_t first_us = 0;
-    int seen = 0;              // images vues écrites (mode Rapide)
-    int repeats = 0;           // dont des copies, sans calcul
-    std::int64_t busy_us = 0;  // temps propre de ses images, sans l'attente d'un slot
+    int seen = 0;              // frames seen written (Fast mode)
+    int repeats = 0;           // of which copies, without computation
+    std::int64_t busy_us = 0;  // own time of its frames, without the wait for a slot
     bool heavy = false;        // mouvement fort
     LonePair lone = LonePair::Source;
   };
-  // Clôt la mesure d'une paire : son coût de service, sans les copies. Sous le verrou.
+  // Closes the measurement of a pair: its service cost, without the copies. Under the lock.
   void close_expected(Expected& e, std::int64_t done_us) {
     if (free_on_) {
-      // Une image seule ne se mesure que si elle est interpolée ; une paire affamée par l'écart fait
-      // redescendre l'estimation, que plus rien ne mesurerait (A12-12).
+      // A lone frame is only measured if it is interpolated; a pair starved by the spacing brings the
+      // estimate down, which nothing would measure any more.
       const int made = e.images - e.repeats;
       if (made >= 2 || (made == 1 && e.lone == LonePair::Interpolated)) {
         free_.cost(made, e.busy_us + e.lead_us, done_us, e.heavy);
@@ -387,7 +383,7 @@ class LiveSettings {
   std::size_t ledger_next_ = 0;
 };
 
-// Les choix de l'interpolation qui passent en direct, posés au lancement (lecture, export).
+// The interpolation choices that apply live, set at launch (playback, export).
 inline void set_live_motion(LiveSettings& live, const ChainSettings& s) {
   live.set_keep_poses(poses_kept(s));
   live.set_steady_pacing(s.steady_pacing);

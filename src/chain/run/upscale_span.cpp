@@ -1,5 +1,5 @@
-// L'étage gpu (upscale_stage.h) : SPAN, ses tuiles qui bougent, son tampon repris sur un dessin tenu, le
-// grade avant le warp et l'écriture de l'emplacement de l'anneau.
+// The gpu stage (upscale_stage.h): SPAN, its moving tiles, its buffer taken over on a held drawing, the grade
+// before the warp and the writing of the ring slot.
 #include <array>
 #include <bit>
 #include <chrono>
@@ -19,13 +19,13 @@
 
 namespace kirari::app::play {
 
-// --- Tuiles qui bougent ---
+// --- Moving tiles ---
 
 namespace {
 
-// Le plan des tuiles de l'image (SpanReuse::tile_plan), donné au moteur juste avant son SPAN, puis oublié.
-// Faux : l'image se calcule entière (pas de plan, ou le moteur l'a refusé). previous nul : la sortie tient
-// déjà celle d'avant (output_, sur place).
+// The frame's tile plan (SpanReuse::tile_plan), given to the engine just before its SPAN, then forgotten.
+// False: the frame is computed whole (no plan, or the engine refused it). previous null: the output already
+// holds the previous one (output_, in place).
 bool send_tiles(SpanReuse& reuse, gpu::Engine& engine, const gpu::Tensor* previous) {
   const TilePlan plan = std::exchange(reuse.tile_plan, TilePlan{});
   if (!plan.tiled) return false;
@@ -34,14 +34,14 @@ bool send_tiles(SpanReuse& reuse, gpu::Engine& engine, const gpu::Tensor* previo
   return false;
 }
 
-// Le plan de l'image ne peut pas servir (sa sortie d'avant n'est plus là) : l'image est entière, comptée
-// comme un refus.
+// The frame's plan cannot be used (its previous output is no longer there): the frame is whole, counted as a
+// refusal.
 void drop_plan(SpanReuse& reuse) {
   if (std::exchange(reuse.tile_plan, TilePlan{}).tiled) reuse.tiles.refused();
 }
 
-// --span-tiles-check : l'image tout juste calculée par tuiles (tiled) se calcule aussi entière, et l'écart
-// des deux va au bilan des tuiles. Un refus de place ou de mesure éteint le contrôle, pas la lecture.
+// --span-tiles-check: the frame just computed by tiles (tiled) is also computed whole, and the gap between
+// the two goes to the tiles summary. A refusal of space or of measurement turns the check off, not playback.
 std::expected<void, Refusal> check_tiles(SpanReuse& reuse, gpu::Backend& backend, gpu::Engine& engine,
                                          std::span<const gpu::Tensor> inputs, const gpu::Tensor& tiled) {
   if (!reuse.check || !reuse.tiles.check_due()) return {};
@@ -68,20 +68,20 @@ std::expected<void, Refusal> check_tiles(SpanReuse& reuse, gpu::Backend& backend
   return {};
 }
 
-// Ce que l'étage sait de la sortie d'avant et de l'entrée de SPAN, pour les tuiles qui bougent.
+// What the stage knows about the previous output and SPAN's input, for the moving tiles.
 struct TileContext {
-  bool before_warp = false;       // SPAN avant le warp : la sortie d'avant est dans l'autre tampon
-  bool previous_spanned = false;  // ce tampon tient vraiment le SPAN de la source d'avant
-  bool previous_graded = false;   // et le grade avant le warp y est passé, sur place
-  bool ungraded_kept = false;     // sa sortie telle que SPAN l'a rendue est copiée (SpanReuse::ungraded)
+  bool before_warp = false;       // SPAN before the warp: the previous output is in the other buffer
+  bool previous_spanned = false;  // this buffer really holds the SPAN of the previous source
+  bool previous_graded = false;   // and the grade before the warp went over it, in place
+  bool ungraded_kept = false;     // its output as SPAN returned it is copied (SpanReuse::ungraded)
   bool output_has_source = false;
   std::uint32_t intermediates = 0;
-  bool debanded = false;  // l'entrée de SPAN de cette image
-  gpu::Reduction reduce;  // et son filtre de réduction
-  float block_px = 0.0F;  // côté d'un bloc de la mesure de la paire, pixels de travail (PairBlocks)
+  bool debanded = false;  // the SPAN input of this frame
+  gpu::Reduction reduce;  // and its downscale filter
+  float block_px = 0.0F;  // side of a block of the pair measurement, working pixels (PairBlocks)
 };
 
-// La recette de l'entrée de SPAN (TileFacts::input_key) : FNV-1a de ce qui la fait.
+// The recipe of SPAN's input (TileFacts::input_key): FNV-1a of what makes it.
 std::uint64_t input_recipe(bool debanded, const gpu::Reduction& reduce) {
   std::uint64_t key = 1469598103934665603ULL;
   const auto mix = [&key](std::uint64_t value) { key = (key ^ value) * 1099511628211ULL; };
@@ -92,21 +92,21 @@ std::uint64_t input_recipe(bool debanded, const gpu::Reduction& reduce) {
   return key;
 }
 
-// Tuiles qui bougent (upscale_tiles.h) : en lecture seulement (l'export rejoue la chaîne au bit près), ni
-// TemporalFix (la mesure de la paire ne voit pas sa sortie), ni Smooth (SPAN fait en avance).
+// Moving tiles (upscale_tiles.h): in playback only (the export replays the chain bit for bit), no TemporalFix
+// (the pair measurement does not see its output), no Smooth (SPAN done ahead).
 bool tiles_fit(const UpscaleSetup& setup) {
   const bool playing = setup.clock != nullptr && !setup.yuv_slots;
   return playing && setup.temporal_fix == nullptr && !setup.smooth_drawings;
 }
 
-// La sortie de SPAN se copie avant d'être réécrite par le grade quand la suivante peut partir de la copie.
+// SPAN's output is copied before being rewritten by the grade when the next frame can start from the copy.
 bool keeps_ungraded(const UpscaleSetup& setup, const SpanReuse& reuse) {
   return setup.engine != nullptr && reuse.tiles.active() && reuse.ungraded_ok && tiles_fit(setup);
 }
 
-// Avant le warp, la sortie d'avant est dans l'autre tampon, si la source d'avant a vraiment eu son SPAN et
-// que le grade ne l'a pas réécrite, ou qu'il l'a été depuis sa copie d'avant le grade (keep_ungraded) ; sinon
-// dans output_, si aucune image créée ne l'a écrasée.
+// Before the warp, the previous output is in the other buffer, if the previous source really had its SPAN and
+// the grade did not rewrite it, or it was since its pre-grade copy (keep_ungraded); otherwise in output_, if
+// no created frame has overwritten it.
 TileStale output_stale(const TileContext& at) {
   if (!at.before_warp)
     return at.output_has_source && at.intermediates == 0 ? TileStale::None : TileStale::Overwritten;
@@ -123,8 +123,8 @@ void tile_facts(ReuseFacts& rf, const UpscaleSetup& setup, const TileContext& at
         PairBlocks{.deviation = facts.scores->blocks, .cols = facts.scores->blocks_x, .side_px = at.block_px};
 }
 
-// Le côté d'un bloc 16 × 16 de la mesure de la paire, en pixels de l'entrée de SPAN : la mesure lit la copie
-// réduite de RIFE quand elle existe (rife_source).
+// The side of a 16 × 16 block of the pair measurement, in pixels of SPAN's input: the measurement reads
+// RIFE's downscaled copy when it exists (rife_source).
 float measure_block_px(const gpu::Tensor& span_input, const gpu::Tensor& measured) {
   const std::int64_t width = measured.shape.dims[3];  // 1 × 3 × H × W
   if (width <= 0) return 0.0F;
@@ -132,17 +132,17 @@ float measure_block_px(const gpu::Tensor& span_input, const gpu::Tensor& measure
          static_cast<float>(width);
 }
 
-// La sortie d'avant telle que SPAN l'a rendue, d'où l'image se calcule par tuiles : le tampon buf de la
-// précédente, ou sa copie quand le grade avant le warp l'a réécrite (rewritten) ; nul sans elle.
+// The previous output as SPAN returned it, from which the frame is computed by tiles: the previous frame's
+// buf buffer, or its copy when the grade before the warp rewrote it (rewritten); null without it.
 const gpu::Tensor* ungraded_previous(const SpanReuse& reuse, const gpu::Tensor& previous, std::uint32_t buf,
                                      bool rewritten) {
   if (!rewritten) return &previous;
   return reuse.ungraded && reuse.ungraded_of == buf ? &reuse.ungraded->tensor() : nullptr;
 }
 
-// Avant le grade sur place du tampon buf, sa sortie de SPAN telle quelle est copiée dans reuse.ungraded : la
-// suivante se calcule par tuiles depuis elle (copie exacte, même taille). Un refus de place ou de copie
-// éteint la copie, donc les tuiles sous le grade, pas la lecture.
+// Before the in-place grade of the buf buffer, its SPAN output as is is copied into reuse.ungraded: the next
+// frame is computed by tiles from it (exact copy, same size). A refusal of space or copy turns the copy off,
+// hence the tiles under the grade, not playback.
 std::expected<void, Refusal> keep_ungraded(gpu::Backend& backend, const gpu::Tensor& spanned,
                                            std::uint32_t buf, SpanReuse& reuse) {
   KIRARI_TRACE("span.ungraded");
@@ -170,20 +170,20 @@ std::expected<void, Refusal> keep_ungraded(gpu::Backend& backend, const gpu::Ten
   return {};
 }
 
-// Le moteur oublie la demande de tuiles d'un appel qui n'a pas abouti : elle ne vaut que pour lui.
+// The engine forgets the tile request of a call that did not succeed: it only applies to that call.
 void drop_tiles(gpu::Engine& engine) {
   static_cast<void>(engine.next_span_tiles({}, 0, 0, nullptr));
 }
 
 }  // namespace
 
-// --- Reprise sur un dessin tenu ---
+// --- Reuse on a held drawing ---
 
 namespace {
 
-// L'écart entre l'ancre et l'image en cours, et celui de chaque bloc (block_px : son côté en pixels de
-// l'entrée de SPAN) ; nullopt si le backend ne sait pas le mesurer (la reprise retombe alors à deux de
-// suite). waited_us : l'attente hôte de la relecture.
+// The gap between the anchor and the current frame, and that of each block (block_px: its side in pixels of
+// SPAN's input); nullopt if the backend cannot measure it (reuse then falls back to two in a row). waited_us:
+// the host wait of the readback.
 std::optional<AnchorGap> measure_anchor(gpu::KernelOps& ops, const gpu::Tensor& anchor,
                                         const gpu::Tensor& now, float block_px, SpanReuse& reuse,
                                         std::int64_t& waited_us) {
@@ -204,9 +204,9 @@ std::optional<AnchorGap> measure_anchor(gpu::KernelOps& ops, const gpu::Tensor& 
   return std::nullopt;
 }
 
-// Début d'une série : l'ancre (la précédente, telle que la paire la mesure) est copiée avant que son tampon
-// ne reçoive une autre image ; la copie suit sur la voie en cours, sans attente. Un refus de place ou de
-// copie éteint la mesure contre l'ancre (deux de suite au plus), pas la lecture.
+// Start of a series: the anchor (the previous frame, as the pair measures it) is copied before its buffer
+// receives another frame; the copy follows on the current lane, without waiting. A refusal of space or copy
+// turns off the measurement against the anchor (two in a row at most), not playback.
 std::expected<void, Refusal> keep_anchor(gpu::Backend& backend, const gpu::Tensor& previous,
                                          SpanReuse& reuse) {
   const auto stop = [&reuse](const Refusal& why) {
@@ -236,8 +236,8 @@ std::expected<void, Refusal> keep_anchor(gpu::Backend& backend, const gpu::Tenso
 std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame, const PairFacts& facts,
                                                        bool held, const gpu::Reduction& reduce) {
   if (setup_.engine == nullptr) return false;
-  // Smooth, warp après SPAN : chaque copie de la tenue reprend le SPAN de a, quelle que soit sa longueur ;
-  // aucune n'est montrée telle quelle, et l'autre tampon tient celui de b (span_smooth_b).
+  // Smooth, warp after SPAN: each copy of the hold takes over a's SPAN, whatever its length; none is shown as
+  // is, and the other buffer holds b's (span_smooth_b).
   if (smooth_first_ && warps_spanned()) {
     reuse_.force();
     return true;
@@ -262,11 +262,12 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
   const bool candidate = rf.same_epoch && !rf.corrupt && rf.has_output && rf.pair_held;
   if (pair_measured && rf.same_epoch) reuse_.note_pair(facts.scores->worst_block);
   const int in_row = reuse_.in_row();
-  // Les images de la mesure de la paire : la copie réduite de RIFE quand elle existe, où le seuil des dessins
-  // tenus est réglé (A09-18) ; à la taille de travail, le bruit de compression couperait les séries.
+  // The frames of the pair measurement: RIFE's downscaled copy when it exists, where the held-drawing
+  // threshold is tuned; at the working size, compression noise would cut the series.
   const gpu::Tensor& previous = decision_source(rife_source(current_ ^ 1U));
-  // L'ancre est la précédente au début d'une série, sa copie ensuite, si elle est de cette série (une série
-  // imposée par Smooth n'en copie pas). Sans mesure de la paire (SPAN seul), elle se mesure dès la première.
+  // The anchor is the previous frame at the start of a series, its copy afterwards, if it belongs to this
+  // series (a series imposed by Smooth copies none). Without a pair measurement (SPAN alone), it is measured
+  // from the first frame.
   const bool anchored = in_row == 0 || reuse_.anchor_ready();
   if (candidate && reuse_.anchor_measure && reuse_.wants_anchor(pair_measured) && anchored) {
     std::int64_t waited = 0;
@@ -274,9 +275,9 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
                                decision_source(rife_source(current_)), block_px, reuse_, waited);
     keep_scores_wait(waited);
   }
-  // Sans mesure du tout (SPAN seul, mesure refusée) : rien ne dit que l'image est tenue.
+  // Without any measurement (SPAN alone, measurement refused): nothing says the frame is held.
   if (!pair_measured && !rf.anchor) rf.pair_held = false;
-  const bool reused = reuse_.decide(rf) == ReuseKind::Whole;  // Tiles : SPAN, plan dans reuse_.tile_plan
+  const bool reused = reuse_.decide(rf) == ReuseKind::Whole;  // Tiles: SPAN, plan in reuse_.tile_plan
   if (reused && in_row == 0 && reuse_.anchor_measure) {
     if (auto ok = keep_anchor(*setup_.backend, previous, reuse_); !ok)
       return std::unexpected(std::move(ok.error()));
@@ -284,18 +285,18 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
   return reused;
 }
 
-// --- SPAN de l'image et grade avant le warp ---
+// --- SPAN of the frame and grade before the warp ---
 
 void UpscaleStage::pick_span_buffer() {
-  // Choisi au premier SPAN, le tampon resterait celui d'il y a deux images, qui après un dessin tenu est
-  // celui de a : le premier instant de la paire mélangerait a à elle-même, warpée par le mouvement de la
-  // paire (contours doublés, masque de RIFE en trame).
+  // Chosen at the first SPAN, the buffer would stay the one from two frames ago, which after a held drawing
+  // is a's: the first instant of the pair would blend a with itself, warped by the pair's motion (doubled
+  // outlines, RIFE's mask as a pattern).
   span_of_[current_] = reuse_span_ ? span_of_[current_ ^ 1U] : span_of_[current_ ^ 1U] ^ 1U;
 }
 
 bool UpscaleStage::span_b_may_lead() const {
-  // B est sur la grille : même si tous les instants deviennent Late, late() prépare son SPAN
-  // pour la paire suivante. Le grade reste au premier usage (span_current).
+  // B is on the grid: even if all instants become Late, late() prepares its SPAN for the next pair. The grade
+  // stays at the first use (span_current).
   if (intermediates_ == 0 || instants_[outputs_ - 1].t < 1.0F || copy_pair_ || reuse_span_ || reuse_.check ||
       spanned_now_ || span_body_queued_)
     return false;
@@ -303,11 +304,11 @@ bool UpscaleStage::span_b_may_lead() const {
          setup_.gmfss.use == GmfssUse::Off && !setup_.smooth_drawings;
 }
 
-// En lecture, SPAN de b part à l'arrivée de la paire, après la passe de TemporalFix de b (différée ou faite à
-// la paire d'avant) et avant ce que la suivante enfile sur la voie de l'agrandissement (look_ahead ou
-// drba_next : l'encodeur de c et, sous DistilDRBA, sa fenêtre). Même file, même zone d'activation que
-// TemporalFix : l'ordre suffit, sans zone à part. Les sorties ne changent pas : SPAN lit rgb_[current_] et
-// écrit son tampon de spanned_, que rien d'autre ne touche avant son premier usage.
+// In playback, b's SPAN starts at the arrival of the pair, after b's TemporalFix pass (deferred or done at
+// the previous pair) and before what the next frame queues on the upscale lane (look_ahead or drba_next: c's
+// encoder and, under DistilDRBA, its window). Same queue, same activation zone as TemporalFix: order is
+// enough, without a separate zone. The outputs do not change: SPAN reads rgb_[current_] and writes its
+// spanned_ buffer, which nothing else touches before its first use.
 std::expected<void, Refusal> UpscaleStage::span_b_early() {
   if (!setup_.span_early || !span_b_may_lead()) return {};
   KIRARI_TRACE("span.B.early");
@@ -328,7 +329,7 @@ std::expected<void, Refusal> UpscaleStage::span_body() {
   const std::array inputs{rgb_[current_]->tensor()};
   std::array results{spanned(current_)};
   const std::uint32_t before = span_of_[current_ ^ 1U];
-  if (reuse_.ungraded_of == span_of_[current_]) reuse_.ungraded_of.reset();  // ce tampon va changer
+  if (reuse_.ungraded_of == span_of_[current_]) reuse_.ungraded_of.reset();  // this buffer is about to change
   const gpu::Tensor* previous =
       ungraded_previous(reuse_, spanned(current_ ^ 1U), before, span_graded_[before]);
   if (previous == nullptr) drop_plan(reuse_);
@@ -344,28 +345,29 @@ std::expected<void, Refusal> UpscaleStage::span_current() {
   KIRARI_TRACE("span");
   if (spanned_now_) return {};
   spanned_now_ = true;
-  // Le tampon est choisi à l'arrivée de l'image : celui de la précédente pour un dessin tenu, sinon
-  // l'autre, car celui de la précédente reste le bord a des warps de la paire.
+  // The buffer is chosen at the arrival of the frame: the previous frame's for a held drawing, otherwise the
+  // other one, because the previous frame's stays the a edge of the pair's warps.
   if (reuse_span_) {
-    reuse_.spanned = frame_id_;  // le tampon de l'ancre tient la sortie de cette image
+    reuse_.spanned = frame_id_;  // the anchor's buffer holds this frame's output
     return {};
   }
-  // Smooth : le SPAN de cette image a été fait en avance, dans ce même tampon (span_smooth_b).
+  // Smooth: this frame's SPAN was done ahead, in this same buffer (span_smooth_b).
   if (std::exchange(span_ahead_, std::nullopt) == frame_id_ && span_ahead_buf_ == span_of_[current_])
     return {};
-  // Sur la voie de SPAN, au milieu du travail de la paire : la voie de l'appelant reprend après.
+  // On SPAN's lane, in the middle of the pair's work: the caller's lane resumes afterwards.
   const gpu::Lane back = lane_;
   use_lane(gpu::Lane::Upscale);
-  if (setup_.engine == nullptr) {  // copies gradées (graded_copies_) : la source copiée, puis gradée
+  if (setup_.engine == nullptr) {  // graded copies (graded_copies_): the source copied, then graded
     auto ok = setup_.backend->kernels()->resample(rgb_[current_]->tensor(), kernels::Filter::Area,
                                                   spanned(current_));
     if (ok) ok = grade_spanned(span_of_[current_], head_, debanded_);
     use_lane(back);
     return ok;
   }
-  // SPAN de b enfilé à l'arrivée : appelé par un warp, le grade part sur la voie de l'interpolation, où il
-  // n'attend que SPAN (par événement) et non la fenêtre de TemporalFix de la suivante, enfilée derrière SPAN
-  // sur l'agrandissement. Jamais sur la voie des mesures, qu'il retiendrait. Une seule voie : la même file.
+  // b's SPAN queued at arrival: called by a warp, the grade starts on the interpolation lane, where it only
+  // waits for SPAN (through an event) and not for the TemporalFix window of the next frame, queued behind
+  // SPAN on the upscale lane. Never on the measurement lane, which it would hold back. A single lane: the
+  // same queue.
   if (span_body_queued_ && setup_.span_early && back == gpu::Lane::Interpolate) use_lane(back);
   auto ok = span_body_queued_ ? std::expected<void, Refusal>{} : span_body();
   if (ok) ok = grade_spanned(span_of_[current_], head_, debanded_);
@@ -379,8 +381,8 @@ std::expected<void, Refusal> UpscaleStage::grade_spanned(std::uint32_t buf, cons
   if (reuse_.ungraded_of == buf) reuse_.ungraded_of.reset();
   if (!setup_.grader || setup_.yuv_slots) return {};
   KIRARI_TRACE("grade avant le warp");
-  // La copie d'avant le grade, si les tuiles peuvent servir et que le grade a écrit l'image d'avant : un
-  // grader qui ne grade pas (réglage, écran) ne coûte pas de copie.
+  // The pre-grade copy, if the tiles can be used and the grade wrote the previous frame: a grader that does
+  // not grade (setting, display) costs no copy.
   if (span_graded_[buf ^ 1U] && keeps_ungraded(setup_, reuse_)) {
     if (auto ok = keep_ungraded(*setup_.backend, spanned_[buf]->tensor(), buf, reuse_); !ok) return ok;
   }
@@ -414,20 +416,20 @@ bool UpscaleStage::pair_graded() const {
          span_graded_[smooth_first_ ? span_ahead_buf_ : span_of_[current_]];
 }
 
-// --- Écriture de l'emplacement ---
+// --- Writing the slot ---
 
 std::expected<void, Refusal> UpscaleStage::finish(const gpu::Tensor& rgb, std::uint32_t slot,
                                                   const gpu::RingWrite& sync) {
   if (setup_.engine == nullptr) return write_slot(rgb, slot, sync);
   const std::array inputs{rgb};
   std::array outputs{output_->tensor()};
-  // Tuiles qui bougent : la source de l'image seulement (output_ tient celle d'avant), par enqueue (la queue
-  // n'écrit que les tuiles calculées : l'emplacement reçoit ensuite output_ entière).
+  // Moving tiles: only the frame's source (output_ holds the previous one), through enqueue (the tail only
+  // writes the computed tiles: the slot then receives the whole output_).
   const gpu::Tensor& now = rgb_[current_]->tensor();
   const bool source = rgb.handle == now.handle && rgb.offset == now.offset;
   if (source && send_tiles(reuse_, *setup_.engine, nullptr)) {
-    // Sans export YUV : la queue écrit ses tuiles dans l'emplacement aussi, le backend y copie le reste ;
-    // plus de copie 4K entière après coup (write_slot : 10 à 15 % du GPU en lecture SPAN par tuiles).
+    // Without YUV export: the tail writes its tiles into the slot too, the backend copies the rest there; no
+    // more whole 4K copy afterwards (write_slot: 10 to 15% of the GPU in SPAN playback by tiles).
     const bool ring = !setup_.yuv_slots && setup_.backend->capabilities().ring_targets;
     const gpu::RingTarget target{.slot = &setup_.slots[slot], .sync = sync};
     auto ok = ring ? setup_.backend->enqueue_ring(*setup_.engine, inputs, outputs, target)
@@ -438,13 +440,13 @@ std::expected<void, Refusal> UpscaleStage::finish(const gpu::Tensor& rgb, std::u
     if (ring) return {};
     return write_slot(output_->tensor(), slot, sync);
   }
-  // Sans export YUV : SPAN et l'écriture de l'emplacement en un appel (étape 3.4b), que le backend sait
-  // fondre. Seules les images source gardent un cache tensoriel à réutiliser.
+  // Without YUV export: SPAN and the slot write in one call, which the backend can fuse. Only source frames
+  // keep a tensor cache to reuse.
   if (!setup_.yuv_slots) {
     const gpu::RingTarget target{.slot = &setup_.slots[slot], .sync = sync};
     if (!source && setup_.backend->capabilities().ring_targets && setup_.engine->span_tile_grid().usable()) {
       auto only = setup_.backend->enqueue_ring(*setup_.engine, inputs, {}, target);
-      // Les anciens modules rejettent la liste vide avec InputMismatch, avant tout enfilage.
+      // Older modules reject the empty list with InputMismatch, before any queuing.
       if (only || (only.error().code != RefusalCode::FormatUnsupported &&
                    only.error().code != RefusalCode::InputMismatch))
         return blame_stage(std::move(only), kSpanRefusalKey);

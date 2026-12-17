@@ -1,4 +1,4 @@
-// Anime4K dans la liste des modèles ; le contrat est dans anime4k_choice.h.
+// Anime4K in the model list; the contract is in anime4k_choice.h.
 #include "chain/plan/anime4k_choice.h"
 
 namespace kirari::app::play {
