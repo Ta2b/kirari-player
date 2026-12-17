@@ -417,7 +417,9 @@ TEST_CASE("Backend CUDA : mesures d'une paire, coupe de scène et pire bloc", "[
   REQUIRE(moved);
   CHECK_FALSE(moved->identical);
   CHECK(moved->worst_block == static_cast<std::uint32_t>(0.25F * 219.0F * 256.0F));
-  const double expected = 32.0 * 32.0 * 0.25 * (219.0 / 255.0) / (64.0 * 64.0);
+  // Le score de coupe divise par l'aire de la source, w × h (Q6), plus par l'aire remplie de RIFE.
+  const double area = static_cast<double>(w) * static_cast<double>(h);
+  const double expected = 32.0 * 32.0 * 0.25 * (219.0 / 255.0) / area;
   CHECK(std::fabs(moved->scene_score - expected) < 1e-4);
 
   // C03-02 : une source en plage pleine, où ΔY = 1 couvre les 255 codes : le score de coupe suit la plage,
@@ -432,7 +434,7 @@ TEST_CASE("Backend CUDA : mesures d'une paire, coupe de scène et pire bloc", "[
   auto full = loaded.backend->kernels()->scores_now((*a)->tensor(), (*b)->tensor());
   REQUIRE(full);
   CHECK(full->worst_block == static_cast<std::uint32_t>(0.25F * 255.0F * 256.0F));
-  const double expected_full = 32.0 * 32.0 * 0.25 / (64.0 * 64.0);
+  const double expected_full = 32.0 * 32.0 * 0.25 / area;
   CHECK(std::fabs(full->scene_score - expected_full) < 1e-4);
 }
 
