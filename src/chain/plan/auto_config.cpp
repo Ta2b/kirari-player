@@ -112,13 +112,18 @@ constexpr std::string_view kLightTierSpanModel = kLightSpanModel;
 // sur une RX 6500 (mesuré), où SPAN Balanced prend 118,9 ms par image en 720p.
 void set_span(ChainSettings& out, Tier level, int work, bool span_fits) {
   const bool economy = level == Tier::Economy;
-  const bool economy_upscales = kLightSpanInAuto || kAnime4kInAuto;
-  out.upscale = !economy || economy_upscales;
-  out.work_height = economy && !economy_upscales ? 0 : work;
+  constexpr bool kEconomyUpscales = kLightSpanInAuto || kAnime4kInAuto;
+  out.upscale = !economy || kEconomyUpscales;
+  out.work_height = economy && !kEconomyUpscales ? 0 : work;
   out.model = std::string(level_span_model(level));
-  if (kLightSpanInAuto && economy) out.model = std::string(kEconomySpanModel);
-  if (kLightSpanInAuto && level == Tier::Fast) out.model = std::string(kLightTierSpanModel);
-  if (kAnime4kInAuto && economy) out.model = std::string(kAnime4kFast);
+  // if constexpr : MSVC 14.44 refuse sous /W4 /WX une condition constante (C4127).
+  if constexpr (kLightSpanInAuto) {
+    if (economy) out.model = std::string(kEconomySpanModel);
+    if (level == Tier::Fast) out.model = std::string(kLightTierSpanModel);
+  }
+  if constexpr (kAnime4kInAuto) {
+    if (economy) out.model = std::string(kAnime4kFast);
+  }
   if (!economy && !span_fits) out.model = std::string(kLightestSpanModel);
   if (out.natural_lines) out.model = std::string(natural_variant(out.model));
 }
@@ -292,7 +297,7 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
     case Tier::Quality:
     case Tier::Ultra:
       // DistilDRBA y rentre quand sa porte de qualité est passée (kDistilDrbaInAuto).
-      if (kDistilDrbaInAuto) {
+      if constexpr (kDistilDrbaInAuto) {
         out.motion_engine = MotionEngine::DistilDrba;
       } else {
         use_rife(out, settings, machine, level_rife_model(*level));
