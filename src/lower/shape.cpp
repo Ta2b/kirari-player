@@ -11,7 +11,7 @@
 namespace kirari::lower {
 namespace {
 
-// Au-delà, un tenseur d'entiers n'est plus une forme : on ne le propage pas.
+// Beyond this, an integer tensor is no longer a shape: it is not propagated.
 constexpr std::size_t kMaxShapeValues = 4096;
 
 std::unexpected<Refusal> shape_invalid(std::string detail) {
@@ -30,7 +30,7 @@ std::expected<void, Refusal> check_dims(const std::string& name, const Dims& dim
   return {};
 }
 
-// Une forme donnée doit respecter le rang et les dimensions déjà déclarées.
+// A given shape must respect the rank and the dimensions already declared.
 bool compatible(const Tensor& tensor, const Dims& given) {
   if (tensor.known) return tensor.dims == given;
   if (tensor.dims.empty()) return true;  // rang inconnu
@@ -74,7 +74,7 @@ std::expected<void, Refusal> infer_shapes(Graph& graph, std::span<const InputSha
   if (auto ok = validate(graph); !ok) return ok;
   if (auto ok = fix_inputs(graph, inputs); !ok) return ok;
 
-  // Valeurs des entiers de forme calculées en chemin ; elles ne quittent pas l'inférence.
+  // Values of shape integers computed along the way; they do not leave the inference.
   std::vector<std::optional<Value>> shape_values(graph.tensors.size());
   for (const Node& node : graph.nodes) {
     std::vector<Operand> operands;
@@ -104,7 +104,7 @@ std::expected<void, Refusal> infer_shapes(Graph& graph, std::span<const InputSha
     }
     if (!small_ints) continue;
 
-    // Shape ne lit que la forme de son entrée ; une valeur sans données suffit.
+    // Shape only reads its input's shape; a value without data is enough.
     std::vector<Value> probes;
     std::vector<const Value*> values;
     if (node.op == OpKind::Shape) {

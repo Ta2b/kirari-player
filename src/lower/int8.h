@@ -1,5 +1,5 @@
-// INT8 symétrique des Q/DQ d'ONNX (QuantizeLinear à zéro INT8 nul) : q = arrondi au plus proche, pair en cas
-// d'égalité, de x / échelle, saturé à [−128, 127] ; la valeur rendue est q × échelle.
+// Symmetric INT8 of ONNX's Q/DQ (QuantizeLinear with a zero INT8 zero point): q = x / scale rounded to
+// nearest, ties to even, saturated to [−128, 127]; the value returned is q × scale.
 #pragma once
 
 #include <algorithm>
@@ -10,10 +10,10 @@ namespace kirari::lower {
 inline constexpr float kInt8Max = 127.0F;
 inline constexpr float kInt8Min = -128.0F;
 
-// q de x (déjà divisé par l'échelle), en float exact ; NaN rend 0 (comme la saturation de TensorRT).
+// q of x (already divided by the scale), as an exact float; NaN returns 0 (like TensorRT's saturation).
 inline float round_to_int8(float value) {
   if (std::isnan(value)) return 0.0F;
-  return std::clamp(std::nearbyint(value), kInt8Min, kInt8Max);  // pair en cas d'égalité (mode par défaut)
+  return std::clamp(std::nearbyint(value), kInt8Min, kInt8Max);  // ties to even (default mode)
 }
 
 }  // namespace kirari::lower

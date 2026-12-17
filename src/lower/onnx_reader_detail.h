@@ -1,5 +1,5 @@
-// Aides communes aux deux moitiés du décodeur ONNX (onnx_reader.cpp : graphe, nœuds, entrées ;
-// onnx_tensor.cpp : tenseurs et attributs).
+// Helpers shared by the two halves of the ONNX decoder (onnx_reader.cpp: graph, nodes, inputs;
+// onnx_tensor.cpp: tensors and attributes).
 #pragma once
 
 #include <cstddef>
@@ -20,7 +20,7 @@ using proto::Field;
 using proto::for_each_field;
 using proto::unsupported;
 
-// Lit un champ chaîne dans out.
+// Reads a string field into out.
 inline std::expected<void, Refusal> read_string(const Field& field, std::string& out) {
   auto value = proto::as_string(field);
   if (!value) return std::unexpected(value.error());
@@ -28,14 +28,14 @@ inline std::expected<void, Refusal> read_string(const Field& field, std::string&
   return {};
 }
 
-// A44-04 : un entier empaqueté sur un octet en coûte huit en mémoire, une chaîne vide de deux octets en coûte
-// trente-deux. Sans borne, un fichier hostile proche de 2 Gio demandait 16 à 32 Gio et finissait en bad_alloc
-// au lieu d'un refus. Aucun modèle réel n'approche ces bornes : au-delà, les valeurs sont en raw_data.
+// A packed integer of one byte costs eight in memory, an empty two-byte string costs thirty-two. Without a
+// bound, a hostile file close to 2 GiB asked for 16 to 32 GiB and ended in bad_alloc instead of a refusal. No
+// real model comes close to these bounds: beyond them, values are in raw_data.
 inline constexpr std::size_t kMaxTypedInts = std::size_t{1} << 24U;
 inline constexpr std::size_t kMaxStrings = std::size_t{1} << 20U;
-// B44-01 : de même, un nœud vide de deux octets en coûte plus de deux cents, un initialiseur ou une entrée
-// autant. Aucun modèle réel n'approche ces plafonds (RIFE : quelques milliers de nœuds) ; au-delà, un refus
-// typé plutôt qu'un bad_alloc loin de la cause.
+// Likewise, an empty two-byte node costs more than two hundred, an initializer or an input as much. No real
+// model comes close to these caps (RIFE: a few thousand nodes); beyond them, a typed refusal rather than a
+// bad_alloc far from the cause.
 inline constexpr std::size_t kMaxNodes = std::size_t{1} << 20U;
 inline constexpr std::size_t kMaxInitializers = std::size_t{1} << 20U;
 inline constexpr std::size_t kMaxValueInfos = std::size_t{1} << 16U;
@@ -50,16 +50,16 @@ inline std::expected<void, Refusal> push_string(const Field& field, std::vector<
   return {};
 }
 
-// Un champ empaqueté tient au plus un entier par octet : la borne se vérifie avant de le lire.
+// A packed field holds at most one integer per byte: the bound is checked before reading it.
 inline std::expected<void, Refusal> append_ints(const Field& field, std::vector<std::int64_t>& out) {
   const std::size_t more = field.wire == proto::WireType::Length ? field.bytes.size() : 1;
   if (out.size() + more > kMaxTypedInts) return proto::malformed("trop de valeurs entières typées");
   return proto::append_int64s(field, out);
 }
 
-// Un TensorProto (initialiseur ou valeur d'attribut) ajouté à out.
+// A TensorProto (initializer or attribute value) added to out.
 std::expected<void, Refusal> push_tensor(const Field& field, std::vector<Tensor>& out);
-// Un AttributeProto.
+// An AttributeProto.
 std::expected<Attribute, Refusal> read_attribute(Bytes bytes);
 
 }  // namespace kirari::lower::onnx::detail

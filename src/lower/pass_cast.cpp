@@ -1,4 +1,4 @@
-// Cast entre float et float16 que des noyaux typés font d'eux-mêmes (passes.h, fold_float_casts).
+// Casts between float and float16 that typed kernels do by themselves (passes.h, fold_float_casts).
 #include <algorithm>
 #include <cstddef>
 
@@ -12,9 +12,9 @@ bool float_type(DataType type) {
   return type == DataType::F32 || type == DataType::F16;
 }
 
-// Un nœud dont le noyau lit et écrit chaque tenseur dans son type et calcule en FP32. Les
-// convolutions en sont exclues : leurs variantes dépendent des types (calcul en float16 et
-// matrices coopératives quand entrée et sortie le sont), changer un type changerait le calcul.
+// A node whose kernel reads and writes each tensor in its type and computes in FP32. Convolutions are
+// excluded: their variants depend on the types (computation in float16 and cooperative matrices when input
+// and output are), changing a type would change the computation.
 bool typed(const Node& node) {
   switch (node.op) {
     case OpKind::Conv:
@@ -31,24 +31,24 @@ bool read_anywhere(const Graph& graph, TensorId id) {
   return std::ranges::any_of(graph.nodes, [&](const Node& n) { return std::ranges::contains(n.inputs, id); });
 }
 
-// Le Cast n de in vers out disparaît-il ? Les lecteurs sont recâblés au passage.
+// Does Cast n from in to out disappear? The readers are rewired on the way.
 bool fold(Graph& graph, std::size_t n) {
   const TensorId in = graph.nodes[n].inputs[0];
   const TensorId out = graph.nodes[n].outputs[0];
   const DataType from = graph.tensors[in].type;
   const DataType to = graph.tensors[out].type;
   if (from == to) {
-    // Un float16 rangé est déjà arrondi : la copie ne change rien, même vers float16.
+    // A stored float16 is already rounded: the copy changes nothing, even toward float16.
     replace_uses(graph, out, in);
   } else if (from == DataType::F16) {
-    // Vers float, la conversion est exacte : les lecteurs typés lisent la source.
+    // Toward float, the conversion is exact: typed readers read the source.
     for (Node& reader : graph.nodes) {
       if (typed(reader)) std::ranges::replace(reader.inputs, out, in);
     }
   }
   if (!is_graph_output(graph, out) && !read_anywhere(graph, out)) return true;
   if (from == DataType::F16 && from != to) return false;
-  // Vers float16 : le producteur écrit lui-même le résultat, arrondi à l'écriture comme le Cast.
+  // Toward float16: the producer writes the result itself, rounded at write time like the Cast.
   const std::size_t producer = producers(graph)[in];
   if (producer == kNoNode || !typed(graph.nodes[producer]) || is_graph_output(graph, in)) return false;
   const auto readers = consumers(graph)[in];

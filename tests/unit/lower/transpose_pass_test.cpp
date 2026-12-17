@@ -1,6 +1,6 @@
-// Réécritures de Transpose : ConvTranspose en Conv puis DepthToSpace (transposes_as_convs), annulé par un
-// SpaceToDepth qui le suit (cancel_space_pairs), Transpose de grille replié dans GridSample ; mêmes sorties
-// de l'interpréteur.
+// Transpose rewrites: ConvTranspose as Conv then DepthToSpace (transposes_as_convs), canceled by a
+// SpaceToDepth that follows it (cancel_space_pairs), grid Transpose folded into GridSample; same interpreter
+// outputs.
 #include <cstdint>
 #include <string>
 #include <variant>
@@ -16,8 +16,8 @@ using namespace kirari::lower::test;
 
 namespace {
 
-// x [1, 8, 5, 6] → ConvTranspose (8 → cout, noyau k, pas s, marges pads : haut, gauche, bas, droite) →
-// DepthToSpace facultatif.
+// x [1, 8, 5, 6] → ConvTranspose (8 → cout, kernel k, stride s, pads: top, left, bottom, right) → optional
+// DepthToSpace.
 ModelBuilder transpose_model(std::int64_t cout, std::int64_t k, std::int64_t s,
                              const std::vector<std::int64_t>& pads, const std::string& shuffle_mode) {
   ModelBuilder m(17);
@@ -94,8 +94,8 @@ TEST_CASE("ConvTranspose 2 × 2 de pas 2 : Conv 1 × 1", "[lower][passes]") {
   CHECK(std::get<ConvAttrs>(after.nodes[0].attrs).kernel == Pair{1, 1});
 }
 
-// Marges inégales au début et à la fin, et d'un axe à l'autre (noyau 3, pas 2 : la sortie reste au double si
-// les deux marges d'un axe font 1) : chaque phase prend sa marge de début, pas celle de fin.
+// Unequal pads at the start and the end, and from one axis to the other (kernel 3, stride 2: the output stays
+// double if both pads of an axis are 1): each phase takes its start pad, not its end pad.
 TEST_CASE("ConvTranspose 3 × 3 de pas 2 aux marges inégales : mêmes sorties", "[lower][passes]") {
   for (const std::vector<std::int64_t>& pads : {std::vector<std::int64_t>{1, 0, 0, 1}, {0, 1, 1, 0}}) {
     CAPTURE(pads);
@@ -105,8 +105,8 @@ TEST_CASE("ConvTranspose 3 × 3 de pas 2 aux marges inégales : mêmes sorties",
   }
 }
 
-// V3 : une Conv 2 × 2 par phase au lieu de la Conv 3 × 3 aux prises nulles (4 sur 9 utiles), quand chaque
-// phase remplit ses tuiles de 16 canaux (32 canaux : 16 prises × 2 tuiles contre 9 × 8).
+// One 2 × 2 Conv per phase instead of the 3 × 3 Conv with zero taps (4 useful out of 9), when each phase
+// fills its tiles of 16 channels (32 channels: 16 taps × 2 tiles against 9 × 8).
 TEST_CASE("ConvTranspose 4 × 4 de pas 2 : une Conv sans zéros par phase", "[lower][passes]") {
   for (const std::string mode : {"", "DCR", "CRD"}) {
     INFO("pixel_shuffle " << mode);
@@ -119,19 +119,19 @@ TEST_CASE("ConvTranspose 4 × 4 de pas 2 : une Conv sans zéros par phase", "[lo
       if (node.op == OpKind::Conv) CHECK(std::get<ConvAttrs>(node.attrs).kernel == Pair{2, 2});
     }
   }
-  // Entrée de 5 × 6 pixels sous le seuil de pixels (sans matrices) : la Conv unique, sans phases.
+  // Input of 5 × 6 pixels below the pixel threshold (without matrices): the single Conv, without phases.
   Graph small;
   CHECK(check(transpose_model(32, 4, 2, 1, ""), 256, small, true, 31).transposes == 1);
   CHECK(count_ops(small, OpKind::Conv) == 1);
   CHECK(count_ops(small, OpKind::Concat) == 0);
-  // Noyau 2 × 2 de pas 2 : une prise par phase, autant que la Conv 1 × 1 unique ; elle est gardée.
+  // Stride-2 2 × 2 kernel: one tap per phase, as many as the single 1 × 1 Conv; it is kept.
   Graph after;
   CHECK(check(transpose_model(8, 2, 2, 0, ""), 256, after, true).transposes == 1);
   CHECK(count_ops(after, OpKind::Conv) == 1);
 }
 
-// Peu de canaux par phase (l'encodeur de RIFE : 4) : chaque phase occuperait une tuile de 16 presque vide (16
-// prises × 1 tuile contre 9 × 1) ; la Conv 3 × 3 unique est gardée, DepthToSpace fondu.
+// Few channels per phase (RIFE's encoder: 4): each phase would take an almost empty tile of 16 (16 taps × 1
+// tile against 9 × 1); the single 3 × 3 Conv is kept, DepthToSpace fused.
 TEST_CASE("ConvTranspose 4 × 4 de pas 2, 4 canaux : la Conv unique malgré les phases", "[lower][passes]") {
   for (const std::int64_t cout : {4, 8}) {
     INFO(cout << " canaux");
@@ -145,9 +145,10 @@ TEST_CASE("ConvTranspose 4 × 4 de pas 2, 4 canaux : la Conv unique malgré les 
   }
 }
 
-// La sortie d'un bloc de RIFE fusionné sous Vulkan (net/head_split.h, output_by_phase) : la ConvTranspose
-// suivie d'un SpaceToDepth de bloc 2 écrit ses phases telles quelles, le DepthToSpace de sa réécriture et le
-// SpaceToDepth s'annulent (cancel_space_pairs) ; la sortie, déclarée en Nhwc16, reçoit les phases en place.
+// The output of a fused RIFE block under Vulkan (net/head_split.h, output_by_phase): the ConvTranspose
+// followed by a SpaceToDepth of block 2 writes its phases as they are, the DepthToSpace of its rewrite and
+// the SpaceToDepth cancel out (cancel_space_pairs); the output, declared as Nhwc16, receives the phases in
+// place.
 TEST_CASE("ConvTranspose puis SpaceToDepth : les phases écrites telles quelles", "[lower][passes]") {
   ModelBuilder m(17);
   m.input("x", {1, 8, 5, 6})
@@ -179,7 +180,7 @@ TEST_CASE("ConvTranspose puis SpaceToDepth : les phases écrites telles quelles"
     REQUIRE(got.size() == 1);
     CHECK(max_abs_diff(got[0].value.f, expected[0].value.f) < 1e-5F);
   }
-  // Sans la déclaration, la sortie reste en plans.
+  // Without the declaration, the output stays in planes.
   Graph plain = before;
   REQUIRE(optimize(plain, {.transpose_conv_channels = 256, .transpose_phases = true}).has_value());
   CHECK(plain.tensors[plain.outputs.front()].layout == Layout::Nchw);

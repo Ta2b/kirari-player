@@ -1,9 +1,9 @@
-// Rééchantillonnage : Resize (plus proche ou linéaire sur H et W), GridSample, et LumaChroma, la fin fondue
-// des modèles de luma enveloppés en RGB (le Resize de leur couleur, lower/ir.h).
+// Resampling: Resize (nearest or linear on H and W), GridSample, and LumaChroma, the fused end of luma models
+// wrapped in RGB (the Resize of their color, lower/ir.h).
 //
-// Les coordonnées suivent la spécification ONNX et l'implémentation CPU
-// d'ONNX Runtime (upsample.h, grid_sample.cc) : calcul en float, bornage avant
-// l'interpolation linéaire, arrondi pair pour le plus proche de GridSample.
+// Coordinates follow the ONNX specification and ONNX Runtime's CPU implementation (upsample.h,
+// grid_sample.cc): computed in float, clamped before linear interpolation, round-half-to-even for
+// GridSample's nearest.
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -40,7 +40,7 @@ std::expected<ResizePlan, Refusal> resize_plan(const Node& node, std::span<const
     for (std::size_t k = 0; k < rank; ++k) axes.push_back(k);
   }
 
-  // Une échelle vide (0 élément) compte comme absente, comme dans les exports opset 11.
+  // An empty scale (0 elements) counts as absent, as in opset 11 exports.
   const bool has_scales = present(in, 2) && element_count(*in[2].dims) != 0;
   const bool has_sizes = present(in, 3) && element_count(*in[3].dims) != 0;
   if (has_scales == has_sizes) return graph_error(node, "scales ou sizes, exactement l'un des deux");
@@ -116,7 +116,7 @@ std::int64_t nearest_index(NearestMode mode, float x, std::int64_t in) {
                     std::int64_t{0}, in - 1);
 }
 
-// Deux voisins et le poids du second, coordonnée bornée à [0, in - 1].
+// Two neighbors and the weight of the second, coordinate clamped to [0, in - 1].
 struct Linear {
   std::int64_t lo = 0;
   std::int64_t hi = 0;
@@ -188,8 +188,8 @@ Inferred infer_grid_sample(const Node& node, std::span<const Operand> in) {
   if (auto ok = expect_rank(node, x, 4, "l'entrée"); !ok) return std::unexpected(ok.error());
   if (auto ok = expect_rank(node, grid, 4, "la grille"); !ok) return std::unexpected(ok.error());
   if (auto ok = expect_float(node, in[0], "l'entrée"); !ok) return std::unexpected(ok.error());
-  // ONNX donne à la grille son propre type (T2) : float ou float16 pour une image flottante.
-  // promote_grid_chains passe la grille en float et laisse l'image en float16 (C44-02).
+  // ONNX gives the grid its own type (T2): float or float16 for a float image. promote_grid_chains moves the
+  // grid to float and leaves the image in float16.
   if (auto ok = expect_float(node, in[1], "la grille"); !ok) return std::unexpected(ok.error());
   if (nchw && (grid[0] != x[0] || grid[1] != 2)) return shape_error(node, "grille [N, 2, H, W] attendue");
   if (!nchw && (grid[0] != x[0] || grid[3] != 2)) return shape_error(node, "grille [N, H, W, 2] attendue");
@@ -212,7 +212,7 @@ Evaluated eval_grid_sample(const Node& node, std::span<const Value* const> in,
   const std::int64_t w_out = a.grid_nchw ? grid.dims[3] : grid.dims[2];
   const std::size_t plane = static_cast<std::size_t>(h_out * w_out);
 
-  // Coordonnée normalisée [-1, 1] vers pixel ; bornée hors du cadre pour rester entière.
+  // Normalized coordinate [-1, 1] to pixel; clamped outside the frame to stay an integer.
   auto pixel = [&](float g, std::int64_t size) {
     const auto s = static_cast<float>(size);
     float p = a.align_corners ? (g + 1.0F) / 2.0F * (s - 1.0F) : (((g + 1.0F) * s) - 1.0F) / 2.0F;
@@ -229,7 +229,7 @@ Evaluated eval_grid_sample(const Node& node, std::span<const Value* const> in,
                                           : ((static_cast<std::size_t>(n) * plane) + at_pixel) * 2;
         const float gx = grid.f[g];
         const float gy = grid.f[a.grid_nchw ? g + plane : g + 1];
-        if (!std::isfinite(gx) || !std::isfinite(gy)) continue;  // échantillon nul
+        if (!std::isfinite(gx) || !std::isfinite(gy)) continue;  // zero sample
         const float px = pixel(gx, w);
         const float py = pixel(gy, h);
         for (std::int64_t c = 0; c < c_count; ++c) {
@@ -270,8 +270,8 @@ Inferred infer_luma_chroma(const Node& node, std::span<const Operand> in) {
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = Dims{x[0], 3, 2 * x[2], 2 * x[3]}}};
 }
 
-// Dans l'ordre des nœuds fondus : Y' de la Conv 1 × 1, la couleur du Sub, le Resize linéaire demi-pixel, le
-// Clip de la luma, l'Add et le Clip de la somme ; seuls les arrondis intermédiaires du graphe disparaissent.
+// In the order of the fused nodes: Y' from the 1 × 1 Conv, the Sub's color, the half-pixel linear Resize, the
+// luma's Clip, the Add and the sum's Clip; only the graph's intermediate roundings disappear.
 Evaluated eval_luma_chroma(const Node& node, std::span<const Value* const> in,
                            std::span<const OutputInfo> outs) {
   auto attrs = attrs_of<LumaChromaAttrs>(node);

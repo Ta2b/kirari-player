@@ -1,6 +1,6 @@
-// Opérations du transformeur de GMFlow (graphe « paire » de GMFSS) : MatMul aux lots diffusés, Softmax, et
-// les normalisations par couche et par instance. Calculs en FP32, comme le reste de l'interpréteur ; l'écart
-// à onnxruntime se mesure sur la paire exportée (tools/gmfss/export_gmfss.py).
+// Operations of GMFlow's transformer (GMFSS's "pair" graph): MatMul with broadcast batches, Softmax, and
+// layer and instance normalizations. Computed in FP32, like the rest of the interpreter; the gap to
+// onnxruntime is measured on the exported pair (tools/gmfss/export_gmfss.py).
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -14,12 +14,13 @@
 namespace kirari::lower::detail {
 namespace {
 
-// Les axes de lot d'un MatMul (tous sauf les deux derniers), diffusés à la numpy.
+// The batch axes of a MatMul (all but the last two), broadcast numpy-style.
 Dims batch_of(const Dims& dims) {
   return Dims(dims.begin(), dims.end() - 2);
 }
 
-// Taille du bloc normalisé et nombre de blocs : les axes [first, rang) pour LayerNormalization et Softmax.
+// Size of the normalized block and number of blocks: the axes [first, rank) for LayerNormalization and
+// Softmax.
 std::pair<std::size_t, std::size_t> blocks(const Dims& dims, std::size_t first) {
   std::size_t inner = 1;
   for (std::size_t a = first; a < dims.size(); ++a) inner *= static_cast<std::size_t>(dims[a]);
@@ -27,7 +28,8 @@ std::pair<std::size_t, std::size_t> blocks(const Dims& dims, std::size_t first) 
   return {inner, inner == 0 ? 0 : count / inner};
 }
 
-// Softmax sur un axe : chaque ligne de l'axe, décalée de son maximum pour que l'exponentielle ne déborde pas.
+// Softmax along an axis: each line of the axis, shifted by its maximum so that the exponential does not
+// overflow.
 void softmax(const Value& x, Value& out, std::size_t axis) {
   const std::size_t stride = row_strides(x.dims)[axis];
   const auto length = static_cast<std::size_t>(x.dims[axis]);
@@ -48,7 +50,7 @@ void softmax(const Value& x, Value& out, std::size_t axis) {
   }
 }
 
-// Moyenne et variance (biaisée, comme ONNX) de n valeurs à partir de at, au pas step.
+// Mean and variance (biased, like ONNX) of n values starting at at, with stride step.
 std::pair<float, float> moments(const std::vector<float>& f, std::size_t at, std::size_t n) {
   double sum = 0.0;
   for (std::size_t k = 0; k < n; ++k) sum += f[at + k];
@@ -112,7 +114,7 @@ Evaluated eval_mat_mul(const Node& /*node*/, std::span<const Value* const> in,
   return std::vector<Value>{std::move(out)};
 }
 
-// --- Softmax et normalisations ---
+// --- Softmax and normalizations ---
 
 Inferred infer_normalize(const Node& node, std::span<const Operand> in) {
   if (auto ok = expect_float(node, in[0], "l'entrée"); !ok) return std::unexpected(ok.error());
@@ -128,14 +130,14 @@ Inferred infer_normalize(const Node& node, std::span<const Operand> in) {
   } else {
     auto axis = normalize_axis(node, (*attrs)->axis, x.size());
     if (!axis) return std::unexpected(axis.error());
-    // Avant l'opset 13, Softmax normalise x[axis:] d'un seul bloc ; seul le cas où ce bloc est l'axe même
-    // (les suivants de taille 1) se calcule comme aujourd'hui.
+    // Before opset 13, Softmax normalizes x[axis:] as a single block; only the case where this block is the
+    // axis itself (the following ones of size 1) is computed as today.
     if ((*attrs)->flattened && std::any_of(x.begin() + static_cast<std::ptrdiff_t>(*axis) + 1, x.end(),
                                            [](std::int64_t d) { return d != 1; }))
       return shape_error(node, "Softmax d'avant l'opset 13 sur plusieurs axes : non pris en charge");
     if (node.op == OpKind::LayerNormalization) {
-      // L'échelle et le biais se diffusent sur x[axis:] : un autre rang, une autre taille ou un autre type
-      // ferait lire eval_normalize hors de leurs valeurs.
+      // The scale and the bias broadcast over x[axis:]: another rank, size or type would make eval_normalize
+      // read outside their values.
       const Dims tail(x.begin() + static_cast<std::ptrdiff_t>(*axis), x.end());
       for (std::size_t k = 1; k < 3; ++k) {
         if (!present(in, k)) continue;
@@ -166,7 +168,7 @@ Evaluated eval_normalize(const Node& node, std::span<const Value* const> in,
     return std::vector<Value>{std::move(out)};
   }
   if (node.op == OpKind::InstanceNormalization) {
-    // Chaque (lot, canal) normalisé sur ses pixels, puis échelle et biais du canal.
+    // Each (batch, channel) normalized over its pixels, then the channel's scale and bias.
     const auto channels = static_cast<std::size_t>(x.dims[1]);
     const auto [plane, count] = blocks(x.dims, 2);
     for (std::size_t p = 0; p < count; ++p) {
@@ -179,7 +181,7 @@ Evaluated eval_normalize(const Node& node, std::span<const Value* const> in,
     }
     return std::vector<Value>{std::move(out)};
   }
-  // LayerNormalization : les axes [axis, rang) normalisés ensemble ; échelle et biais diffusés sur ce bloc.
+  // LayerNormalization: the axes [axis, rank) normalized together; scale and bias broadcast over this block.
   auto axis = normalize_axis(node, (*attrs)->axis, x.dims.size());
   if (!axis) return std::unexpected(axis.error());
   const Dims tail(x.dims.begin() + static_cast<std::ptrdiff_t>(*axis), x.dims.end());

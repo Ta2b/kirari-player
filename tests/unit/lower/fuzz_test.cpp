@@ -1,7 +1,7 @@
-// Fuzz léger du décodeur et de toute la chaîne : octets aléatoires à graine
-// fixe, troncatures et mutations d'un modèle valide. Le critère est l'absence
-// de plantage (à lancer sous ASan/UBSan avec le preset linux-prefix-asan ; la CI
-// ne construit pas encore src/gpu sous ASan) : chaque entrée finit acceptée ou refusée.
+// Light fuzzing of the decoder and of the whole chain: random bytes with a fixed seed, truncations and
+// mutations of a valid model. The criterion is the absence of a crash (to run under ASan/UBSan with the
+// linux-prefix-asan preset; the CI does not build src/gpu under ASan yet): each input ends up accepted or
+// refused.
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -22,11 +22,11 @@ using namespace kirari::lower::test;
 namespace {
 
 constexpr std::uint32_t kSeed = 20261018;
-// Au-delà, on n'exécute pas l'interpréteur : une forme mutée peut être immense.
+// Beyond this, the interpreter is not run: a mutated shape can be huge.
 constexpr std::size_t kMaxRunElements = std::size_t{1} << 16;
 
-// Un modèle qui touche la plupart des champs lus : attributs de chaque type,
-// données brutes et typées, F16, nœud Constant, dimensions symboliques.
+// A model that touches most of the fields read: attributes of each type, raw and typed data, F16, Constant
+// node, symbolic dimensions.
 std::vector<std::byte> seed_model() {
   ModelBuilder m(17);
   m.input("x", {1, 4, -1, 6})
@@ -45,7 +45,7 @@ std::vector<std::byte> seed_model() {
             {attr_ints("pads", {1, 1, 1, 1}), attr_ints("kernel_shape", {3, 3}), attr_int("group", 1)})
       .node("PRelu", {"c", "slope"}, {"p"})
       .node("DepthToSpace", {"p"}, {"d"}, {attr_int("blocksize", 2), attr_string("mode", "CRD")})
-      // Une ConvTranspose de pas 2 à côté : transposes_as_convs a de quoi réécrire (A44-11).
+      // A stride-2 ConvTranspose next to it: transposes_as_convs has something to rewrite.
       .node("ConvTranspose", {"p", "wt"}, {"t"},
             {attr_ints("strides", {2, 2}), attr_ints("pads", {1, 1, 1, 1})})
       .node("Add", {"d", "t"}, {"dt"})
@@ -62,8 +62,8 @@ std::vector<std::byte> seed_model() {
   return m.bytes();
 }
 
-// Les passes qu'un moteur aux noyaux typés ajoute (Vulkan) : ConvTranspose réécrites, par phases ou non,
-// puis Cast entre flottants retirés. Sur une copie : ni plantage ni graphe invalide (A44-11).
+// The passes an engine with typed kernels adds (Vulkan): ConvTranspose rewritten, by phases or not, then
+// Casts between floats removed. On a copy: no crash and no invalid graph.
 void exercise_engine_passes(const Graph& shaped) {
   for (const bool phases : {false, true}) {
     Graph copy = shaped;
@@ -74,8 +74,8 @@ void exercise_engine_passes(const Graph& shaped) {
   }
 }
 
-// Tout le chemin d'un modèle : rien ne doit lever ni lire hors des tampons.
-// Rend l'étape atteinte : 0 refus au chargement, 1 aux formes, 2 aux passes, 3 chaîne complète.
+// A model's whole path: nothing may throw or read outside the buffers. Returns the stage reached: 0 refused
+// at load, 1 at shapes, 2 at passes, 3 complete chain.
 int exercise(const std::vector<std::byte>& bytes) {
   auto graph = load_onnx(bytes);
   if (!graph) return 0;
@@ -105,16 +105,16 @@ int exercise(const std::vector<std::byte>& bytes) {
   const bool ran = runnable && run(*graph, inputs).has_value();
 
   exercise_engine_passes(*graph);
-  // Un graphe que l'interpréteur exécute se laisse optimiser, et s'exécute encore après.
+  // A graph the interpreter executes can be optimized, and still executes afterwards.
   auto stats = optimize(*graph);
   if (ran) CHECK(stats.has_value());
   if (!stats) return 2;
   (void)describe_nodes(*graph);
-  // Après les passes, le graphe est valide et ses formes connues : le plan doit aboutir.
+  // After the passes, the graph is valid and its shapes known: the plan must succeed.
   auto plan = plan_memory(*graph);
   CHECK(plan.has_value());
   if (plan) (void)describe_memory(*plan);
-  // L'inverse ne tient pas : le code mort retiré peut être ce qui échouait.
+  // The reverse does not hold: the dead code removed may be what was failing.
   const bool ran_after = runnable && run(*graph, inputs).has_value();
   if (ran) CHECK(ran_after);
   return 3;
@@ -137,7 +137,7 @@ TEST_CASE("fuzz : octets aléatoires", "[lower][fuzz]") {
   for (int iteration = 0; iteration < 4000; ++iteration) {
     std::vector<std::byte> bytes(length(rng));
     for (std::byte& b : bytes) b = static_cast<std::byte>(byte(rng));
-    // Un en-tête de graphe valide de temps en temps, pour descendre plus loin dans le décodeur.
+    // A valid graph header from time to time, to go further down into the decoder.
     if (iteration % 2 == 0 && bytes.size() > 3) {
       bytes[0] = std::byte{0x3A};  // champ 7 (graph), longueur
       bytes[1] = static_cast<std::byte>(std::min<std::size_t>(bytes.size() - 2, 127));
@@ -155,7 +155,7 @@ TEST_CASE("fuzz : chaque troncature du modèle de départ", "[lower][fuzz]") {
                     ? 1
                     : 0;
   }
-  // Toute coupe stricte tronque un message ou perd l'opset, écrit en dernier : rien ne passe.
+  // Any strict cut truncates a message or loses the opset, written last: nothing passes.
   CHECK(complete == 0);
   CHECK(exercise(model) == 3);
 }
@@ -173,23 +173,23 @@ TEST_CASE("fuzz : mutations du modèle de départ", "[lower][fuzz]") {
     for (int e = 0; e < edits; ++e) {
       const std::size_t at = position(rng) % bytes.size();
       switch (kind(rng)) {
-        case 0:  // un bit inversé
+        case 0:  // a flipped bit
           bytes[at] ^= static_cast<std::byte>(1U << static_cast<unsigned>(byte(rng) % 8));
           break;
-        case 1:  // un octet remplacé
+        case 1:  // a replaced byte
           bytes[at] = static_cast<std::byte>(byte(rng));
           break;
-        case 2:  // un octet inséré
+        case 2:  // an inserted byte
           bytes.insert(bytes.begin() + static_cast<std::ptrdiff_t>(at), static_cast<std::byte>(byte(rng)));
           break;
-        default:  // un octet retiré
+        default:  // a removed byte
           if (bytes.size() > 1) bytes.erase(bytes.begin() + static_cast<std::ptrdiff_t>(at));
           break;
       }
     }
     ++reached[static_cast<std::size_t>(exercise(bytes))];
   }
-  // Le fuzz descend jusqu'aux passes et à l'interpréteur, pas seulement jusqu'au décodeur.
+  // The fuzz goes down to the passes and the interpreter, not only to the decoder.
   INFO("chargement " << reached[0] << ", formes " << reached[1] << ", passes " << reached[2] << ", complet "
                      << reached[3]);
   CHECK(reached[3] > 600);

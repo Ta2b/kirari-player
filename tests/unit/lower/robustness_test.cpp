@@ -1,6 +1,6 @@
-// Entrées hostiles qui franchissent le décodeur : types croisés, constructions
-// valides en ONNX mais au sens incertain, graphes construits à la main. Chacune
-// doit être refusée avec son code, jamais lue hors des tampons ni corrigée en silence.
+// Hostile inputs that get through the decoder: crossed types, constructions valid in ONNX but of uncertain
+// meaning, hand-built graphs. Each must be refused with its code, never read outside the buffers or silently
+// corrected.
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -30,7 +30,7 @@ ModelBuilder conv_with_bias(std::string_view op, const ProtoWriter& bias) {
   return m;
 }
 
-// x [1, 1, 2, 2] -> Relu -> y : le plus petit graphe valide, à abîmer ensuite.
+// x [1, 1, 2, 2] -> Relu -> y: the smallest valid graph, to be damaged afterwards.
 Graph relu_graph() {
   Graph g;
   g.opset = 17;
@@ -43,7 +43,7 @@ Graph relu_graph() {
   return g;
 }
 
-// Tous les points d'entrée publics refusent le graphe avec le même code.
+// All public entry points refuse the graph with the same code.
 void check_rejected_everywhere(Graph graph, RefusalCode code) {
   auto valid = validate(graph);
   REQUIRE_FALSE(valid);
@@ -62,7 +62,7 @@ void check_rejected_everywhere(Graph graph, RefusalCode code) {
 }  // namespace
 
 TEST_CASE("robustesse : biais d'un autre type que l'entrée refusé", "[lower][robust]") {
-  // Un biais I64 était lu comme des float absents : lecture hors du tampon.
+  // An I64 bias was read as missing floats: a read outside the buffer.
   for (const std::string_view op : {"Conv", "ConvTranspose"}) {
     INFO(op);
     const std::vector<std::int64_t> ints{1, 2};
@@ -75,7 +75,7 @@ TEST_CASE("robustesse : biais d'un autre type que l'entrée refusé", "[lower][r
 }
 
 TEST_CASE("robustesse : AveragePool SAME au pas plus grand que le noyau refusé", "[lower][robust]") {
-  // Marge SAME négative : ONNX Runtime décale la fenêtre, la référence non. Conv la ramène à 0.
+  // Negative SAME pad: ONNX Runtime shifts the window, the reference does not. Conv brings it back to 0.
   auto model = [](std::string_view op) {
     ModelBuilder m;
     m.input("x", {1, 1, 5, 5}).weight("w", {1, 1, 1, 1}, {1});
@@ -124,11 +124,11 @@ TEST_CASE("robustesse : règles de Split selon l'opset", "[lower][robust]") {
     return m;
   };
   const ProtoWriter axis = attr_int("axis", 1);
-  // Avant l'opset 18, sans tailles, les parts sont strictement égales.
+  // Before opset 18, without sizes, the parts are strictly equal.
   CHECK(refusal(model(13, 5, {axis})).code == RefusalCode::ShapeInvalid);
   Graph even = build(model(13, 6, {axis}));
   CHECK(even.tensors[even.outputs[1]].dims == Dims{1, 3});
-  // Opset 18 : num_outputs arrondit au-dessus, la dernière part est plus petite.
+  // Opset 18: num_outputs rounds up, the last part is smaller.
   Graph ceil = build(model(18, 5, {axis, attr_int("num_outputs", 2)}));
   CHECK(ceil.tensors[ceil.outputs[0]].dims == Dims{1, 3});
   CHECK(ceil.tensors[ceil.outputs[1]].dims == Dims{1, 2});
@@ -151,7 +151,7 @@ TEST_CASE("robustesse : GridSample absent avant l'opset 16", "[lower][robust]") 
 }
 
 TEST_CASE("robustesse : attribut de Constant au type contraire à son nom", "[lower][robust]") {
-  // value_float déclaré Ints : le float lu serait 0 en silence.
+  // value_float declared as Ints: the float read would silently be 0.
   auto model = [](const ProtoWriter& attr) {
     ModelBuilder m;
     m.input("x", {1}).node("Constant", {}, {"k"}, {attr}).node("Mul", {"x", "k"}, {"y"}).output("y");
@@ -177,7 +177,7 @@ TEST_CASE("robustesse : graphe construit à la main et incohérent", "[lower][ro
   read_outside.nodes[0].inputs = {9};
   check_rejected_everywhere(read_outside, RefusalCode::GraphInvalid);
 
-  // Constante déclarée [1, 1, 2, 2] mais porteuse d'un seul élément.
+  // Constant declared [1, 1, 2, 2] but carrying a single element.
   Graph short_constant = relu_graph();
   short_constant.tensors.push_back({.name = "k",
                                     .kind = TensorKind::Constant,
@@ -195,7 +195,7 @@ TEST_CASE("robustesse : graphe construit à la main et incohérent", "[lower][ro
                                 .value = Value{.type = DataType::I64, .dims = {2}, .i = {1, 2}}});
   check_rejected_everywhere(wrong_type, RefusalCode::GraphInvalid);
 
-  // Entrée hors de l'interface : jamais fournie, jamais formée.
+  // Input outside the interface: never provided, never shaped.
   Graph hidden_input = relu_graph();
   hidden_input.tensors.push_back(
       {.name = "z", .kind = TensorKind::Input, .dims = {1, 1, 2, 2}, .known = true});
@@ -223,13 +223,13 @@ TEST_CASE("robustesse : entrée donnée hors de la forme déclarée", "[lower][r
   REQUIRE(graph);
   auto ok = run(*graph, std::vector<NamedValue>{{.name = "x", .value = random_floats({1, 3, 2, 5})}});
   CHECK(ok.has_value());
-  // Quatre canaux pour trois déclarés : la dimension connue doit être respectée.
+  // Four channels for three declared: the known dimension must be respected.
   auto channels = run(*graph, std::vector<NamedValue>{{.name = "x", .value = random_floats({1, 4, 2, 2})}});
   REQUIRE_FALSE(channels);
   CHECK(channels.error().code == RefusalCode::ShapeInvalid);
 
-  // Rang inconnu : (2^24)^4 éléments annoncés sans données. Le produit déborde à 0
-  // et égalait la taille des données vides ; la borne le refuse avant tout calcul.
+  // Unknown rank: (2^24)^4 elements announced without data. The product overflows to 0 and equaled the size
+  // of the empty data; the bound refuses it before any computation.
   ModelBuilder free_rank;
   free_rank.graph().message(11, value_info("x", onnx::kFloat, {}, false));
   free_rank.node("Relu", {"x"}, {"y"}).output("y");
@@ -262,10 +262,10 @@ TEST_CASE("robustesse : lecture d'un modèle sur disque", "[lower][robust]") {
   auto missing = load_onnx_file(dir / "kirari_gpu_ir_modele_absent.onnx");
   REQUIRE_FALSE(missing);
   CHECK(missing.error().code == RefusalCode::OnnxMalformed);
-  CHECK_FALSE(load_onnx_file(dir).has_value());  // un dossier n'est pas un modèle
+  CHECK_FALSE(load_onnx_file(dir).has_value());  // a folder is not a model
 }
 
-// C44-03 : un TensorProto.dims démesuré est refusé avant d'être lu en entier.
+// An excessive TensorProto.dims is refused before being read in full.
 TEST_CASE("onnx : dims de tenseur au-delà du plafond refusées d'emblée", "[lower][robust]") {
   ProtoWriter t;
   t.bytes(1, std::string((std::size_t{1} << 24U) + 1U, '\x01')).varint(2, onnx::kFloat).bytes(8, "w");
@@ -287,7 +287,7 @@ TEST_CASE("onnx : dims de tenseur non empaquetées au-delà du rang maximal refu
   CHECK(r.detail.find("trop de valeurs dans dims") != std::string::npos);
 }
 
-// C44-04 : les tenseurs d'un attribut ne s'accumulent pas sans plafond.
+// The tensors of an attribute do not accumulate without a cap.
 TEST_CASE("onnx : tenseurs d'attribut non lus, pas accumulés", "[lower][robust]") {
   ProtoWriter empty;
   empty.varint(1, 0).varint(2, onnx::kFloat);
@@ -305,7 +305,7 @@ TEST_CASE("onnx : tenseurs d'attribut non lus, pas accumulés", "[lower][robust]
   CHECK(model->graph.nodes[0].attributes[0].tensors.empty());
 }
 
-// C44-05 : exclude_outside = 1 n'est pas ignoré en silence.
+// exclude_outside = 1 is not silently ignored.
 TEST_CASE("robustesse : Resize avec exclude_outside refusé", "[lower][robust]") {
   const auto resize = [](std::int64_t exclude) {
     ModelBuilder m(18);
@@ -321,7 +321,7 @@ TEST_CASE("robustesse : Resize avec exclude_outside refusé", "[lower][robust]")
   CHECK_NOTHROW(build(resize(0)));
 }
 
-// C44-06 : un OpKind hors de la table n'est pas pris pour un Identity.
+// An OpKind outside the table is not taken for an Identity.
 TEST_CASE("ops : un OpKind hors de la table est refusé", "[lower][robust]") {
   Graph g = relu_graph();
   g.nodes[0].op = static_cast<OpKind>(250);

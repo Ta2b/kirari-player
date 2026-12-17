@@ -1,5 +1,5 @@
-// Règles de forme et calculs de chaque famille d'opérations (interne au module).
-// Une famille par fichier op_*.cpp ; la table de ops.cpp les relie aux OpKind.
+// Shape rules and computations of each operation family (internal to the module). One family per op_*.cpp
+// file; the table in ops.cpp links them to the OpKind values.
 #pragma once
 
 #include <span>
@@ -47,7 +47,7 @@ KIRARI_IR_OP(expand);
 KIRARI_IR_OP(constant_of_shape);
 KIRARI_IR_OP(cum_sum);
 KIRARI_IR_OP(tile);
-KIRARI_IR_OP(not);  // Not des booléens (I64)
+KIRARI_IR_OP(not);  // Not of booleans (I64)
 
 // op_matrix.cpp
 KIRARI_IR_OP(mat_mul);
@@ -56,7 +56,7 @@ KIRARI_IR_OP(normalize);  // Softmax, LayerNormalization, InstanceNormalization
 // op_sample.cpp
 KIRARI_IR_OP(resize);
 KIRARI_IR_OP(grid_sample);
-KIRARI_IR_OP(luma_chroma);  // LumaChroma, le Resize de la couleur des modèles de luma
+KIRARI_IR_OP(luma_chroma);  // LumaChroma, the color Resize of luma models
 
 #undef KIRARI_IR_OP
 

@@ -1,8 +1,7 @@
-// Encodeur protobuf et constructeur de modèles ONNX, pour les tests seulement.
+// Protobuf encoder and ONNX model builder, for the tests only.
 //
-// Écrit indépendamment du décodeur testé : chaque champ est posé à la main
-// d'après onnx.proto, octet par octet. Aucun fichier binaire dans le dépôt :
-// les modèles des tests naissent ici.
+// Written independently of the decoder under test: each field is set by hand from onnx.proto, byte by byte.
+// No binary file in the repository: the test models are born here.
 #pragma once
 
 #include <bit>
@@ -22,7 +21,7 @@ namespace kirari::lower::test {
 
 class ProtoWriter {
  public:
-  // Varint brut, sans étiquette.
+  // Raw varint, without a tag.
   ProtoWriter& raw_varint(std::uint64_t value) {
     while (value >= 0x80) {
       out_.push_back(static_cast<char>((value & 0x7F) | 0x80));
@@ -36,7 +35,7 @@ class ProtoWriter {
     return raw_varint((static_cast<std::uint64_t>(field) << 3) | wire);
   }
 
-  // int64 et int32 protobuf : complément à deux sur 64 bits, sans zigzag.
+  // protobuf int64 and int32: 64-bit two's complement, without zigzag.
   ProtoWriter& varint(std::uint32_t field, std::int64_t value) {
     return tag(field, 0).raw_varint(static_cast<std::uint64_t>(value));
   }
@@ -98,7 +97,7 @@ class ProtoWriter {
   std::string out_;
 };
 
-// TensorProto : dims (1), data_type (2), name (8), puis les données.
+// TensorProto: dims (1), data_type (2), name (8), then the data.
 inline ProtoWriter tensor_header(std::string_view name, std::int32_t type,
                                  std::span<const std::int64_t> dims) {
   ProtoWriter t;
@@ -116,7 +115,7 @@ inline ProtoWriter tensor_f32(std::string_view name, const std::vector<std::int6
   return tensor_header(name, onnx::kFloat, dims).bytes(9, raw);
 }
 
-// FLOAT16 en raw_data : les valeurs sont arrondies au F16 le plus proche.
+// FLOAT16 in raw_data: the values are rounded to the nearest F16.
 inline ProtoWriter tensor_f16(std::string_view name, const std::vector<std::int64_t>& dims,
                               std::span<const float> values) {
   std::string raw;
@@ -124,13 +123,13 @@ inline ProtoWriter tensor_f16(std::string_view name, const std::vector<std::int6
   return tensor_header(name, onnx::kFloat16, dims).bytes(9, raw);
 }
 
-// INT64 en int64_data (7), empaqueté.
+// INT64 in int64_data (7), packed.
 inline ProtoWriter tensor_i64(std::string_view name, const std::vector<std::int64_t>& dims,
                               std::span<const std::int64_t> values) {
   return tensor_header(name, onnx::kInt64, dims).packed_varints(7, values);
 }
 
-// AttributeProto : name (1), type (20), puis la valeur.
+// AttributeProto: name (1), type (20), then the value.
 inline ProtoWriter attr_int(std::string_view name, std::int64_t value) {
   return ProtoWriter{}.bytes(1, name).varint(3, value).varint(20, 2);
 }
@@ -147,7 +146,7 @@ inline ProtoWriter attr_ints(std::string_view name, std::vector<std::int64_t> va
   return ProtoWriter{}.bytes(1, name).packed_varints(8, values).varint(20, 7);
 }
 
-// La forme qu'écrit torch.onnx (et de tous les modèles livrés) : un varint par entier, non empaqueté.
+// The form torch.onnx writes (and that of all shipped models): one varint per integer, not packed.
 inline ProtoWriter attr_ints_unpacked(std::string_view name, const std::vector<std::int64_t>& values) {
   ProtoWriter attr;
   attr.bytes(1, name);
@@ -164,8 +163,8 @@ inline ProtoWriter attr_tensor(std::string_view name, const ProtoWriter& tensor)
   return ProtoWriter{}.bytes(1, name).message(5, tensor).varint(20, 4);
 }
 
-// ValueInfoProto : name (1), type (2) -> tensor_type (1) -> elem_type (1), shape (2) -> dim (1).
-// Une dimension négative devient un dim_param nommé.
+// ValueInfoProto: name (1), type (2) -> tensor_type (1) -> elem_type (1), shape (2) -> dim (1). A negative
+// dimension becomes a named dim_param.
 inline ProtoWriter value_info(std::string_view name, std::int32_t elem_type,
                               const std::vector<std::int64_t>& dims, bool with_shape = true) {
   ProtoWriter tensor_type;
@@ -230,7 +229,7 @@ class ModelBuilder {
     return *this;
   }
 
-  // Champs de GraphProto écrits tels quels, pour les cas limites.
+  // GraphProto fields written as is, for edge cases.
   ProtoWriter& graph() { return graph_; }
 
   // ModelProto : ir_version (1), producer_name (2), graph (7), opset_import (8).

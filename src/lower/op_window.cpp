@@ -1,5 +1,5 @@
-// Opérations à fenêtre glissante en 2D : Conv (avec son épilogue fusionné),
-// ConvTranspose et AveragePool. Formes NCHW, poids OIHW comme dans ONNX.
+// 2D sliding-window operations: Conv (with its fused epilogue), ConvTranspose and AveragePool. NCHW shapes,
+// OIHW weights as in ONNX.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -17,7 +17,7 @@ struct Window {
   Pair kernel;
   Pair strides;
   Pair dilations;
-  Quad pads;  // résolus (auto_pad appliqué)
+  Quad pads;  // resolved (auto_pad applied)
   Pair out;
 };
 
@@ -33,16 +33,16 @@ bool in_bounds(Pair kernel, Pair strides, Pair dilations, Quad pads) {
   return true;
 }
 
-// Marges SAME : la sortie vaut ceil(entrée / pas), le surplus va en fin (UPPER) ou en début (LOWER).
+// SAME pads: the output is ceil(input / stride), the excess goes at the end (UPPER) or at the start (LOWER).
 std::pair<std::int64_t, std::int64_t> same_pads(std::int64_t total, AutoPad auto_pad) {
   const std::int64_t small = total / 2;
   const std::int64_t begin = auto_pad == AutoPad::SameUpper ? small : total - small;
   return {begin, total - begin};
 }
 
-// Marge SAME négative, quand le pas dépasse le noyau. Conv la ramène à 0, comme
-// TensorFlow et ONNX Runtime ; pour AveragePool, ONNX Runtime décale alors la
-// fenêtre (et arrondit autrement que la référence ONNX) : refusé plutôt que deviné.
+// Negative SAME pad, when the stride exceeds the kernel. Conv brings it back to 0, like TensorFlow and ONNX
+// Runtime; for AveragePool, ONNX Runtime then shifts the window (and rounds differently from the ONNX
+// reference): refused rather than guessed.
 enum class NegativeSame : std::uint8_t { Zero, Refuse };
 
 std::expected<Window, Refusal> window(const Node& node, const Dims& x, Pair kernel, Pair strides,
@@ -86,7 +86,7 @@ std::expected<void, Refusal> check_optional(const Node& node, std::span<const Op
   return {};
 }
 
-// Entrée et poids de rang 4, flottants ; biais, résiduel et pente éventuels du même type.
+// Input and weights of rank 4, float; bias, residual and slope, if any, of the same type.
 std::expected<void, Refusal> check_weights(const Node& node, std::span<const Operand> in) {
   for (std::size_t k = 0; k < 2; ++k) {
     if (auto ok = expect_rank(node, *in[k].dims, 4, k == 0 ? "l'entrée" : "les poids"); !ok) return ok;
@@ -111,7 +111,7 @@ std::expected<Window, Refusal> conv_window(const Node& node, const ConvAttrs& at
                 NegativeSame::Zero);
 }
 
-// Géométrie d'une ConvTranspose : pads résolus et taille de sortie.
+// Geometry of a ConvTranspose: resolved pads and output size.
 std::expected<Window, Refusal> transpose_window(const Node& node, const ConvTransposeAttrs& attrs,
                                                 const Dims& x, const Dims& w) {
   const Pair kernel{w[2], w[3]};
@@ -140,7 +140,7 @@ std::expected<Window, Refusal> transpose_window(const Node& node, const ConvTran
       const std::int64_t total = full - out;
       if (total < 0 || out > kMaxDim)
         return shape_error(node, "output_shape plus grand que la sortie possible");
-      // ONNX : SAME_UPPER met le surplus en fin, tous les autres cas en début.
+      // ONNX: SAME_UPPER puts the excess at the end, all other cases at the start.
       std::tie(g.pads[a], g.pads[a + 2]) =
           same_pads(total, attrs.auto_pad == AutoPad::SameUpper ? AutoPad::SameUpper : AutoPad::SameLower);
     } else if (attrs.auto_pad == AutoPad::Valid) {
@@ -168,12 +168,12 @@ float epilogue(const Epilogue& e, float value, float slope) {
     case Activation::Tanh:
       return std::tanh(value);
     case Activation::Clip:
-      return std::fmin(std::fmax(value, e.lo), e.hi);  // comme Clip seul, NaN compris
+      return std::fmin(std::fmax(value, e.lo), e.hi);  // like Clip alone, NaN included
   }
   return value;
 }
 
-// Ajoute à chaque élément de out la valeur de son canal (axe 1).
+// Adds its channel's value (axis 1) to each element of out.
 void add_per_channel(Value& out, const Value& bias) {
   const auto plane_size = static_cast<std::size_t>(out.dims[2] * out.dims[3]);
   const auto channels = static_cast<std::size_t>(out.dims[1]);
@@ -227,7 +227,7 @@ Inferred infer_conv(const Node& node, std::span<const Operand> in) {
 Evaluated eval_conv(const Node& node, std::span<const Value* const> in, std::span<const OutputInfo> outs) {
   auto attrs = attrs_of<ConvAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
-  const Value& raw = *in[kConvX];  // la porte de SPAN relit x tel quel
+  const Value& raw = *in[kConvX];  // SPAN's gate re-reads x as is
   const Value& w = *in[kConvW];
   Value rounded;
   if ((*attrs)->in_quant > 0.0F) {
@@ -269,8 +269,8 @@ Evaluated eval_conv(const Node& node, std::span<const Value* const> in, std::spa
     for (float& v : out.f) v = quant_round(v, (*attrs)->out_quant);
   }
 
-  // Épilogue : résiduel, puis activation, puis porte, élément par élément (la porte garde la
-  // forme de x : même indice), puis le DepthToSpace fondu.
+  // Epilogue: residual, then activation, then gate, element by element (the gate keeps x's shape: same
+  // index), then the fused DepthToSpace.
   const auto plane_size = static_cast<std::size_t>(od[2] * od[3]);
   for (std::size_t k = 0; k < out.f.size(); ++k) {
     float value = out.f[k];
@@ -315,7 +315,7 @@ Evaluated eval_conv_transpose(const Node& node, std::span<const Value* const> in
   auto win = transpose_window(node, **attrs, x.dims, w.dims);
   if (!win) return std::unexpected(win.error());
 
-  // Chaque pixel d'entrée répand son noyau sur la sortie.
+  // Each input pixel spreads its kernel over the output.
   Value out = make_output(outs[0]);
   const Dims& od = out.dims;
   const std::int64_t c_group = x.dims[1] / (*attrs)->group;
@@ -373,7 +373,7 @@ Evaluated eval_average_pool(const Node& node, std::span<const Value* const> in,
         ++count;
       }
     }
-    // Sans ceil_mode, la fenêtre reste dans l'entrée et ses marges : tout le noyau compte.
+    // Without ceil_mode, the window stays within the input and its pads: the whole kernel counts.
     const std::int64_t divisor = a.count_include_pad ? a.kernel[0] * a.kernel[1] : count;
     out.f[pos] = divisor > 0 ? sum / static_cast<float>(divisor) : 0.0F;
   });

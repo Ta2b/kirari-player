@@ -1,4 +1,4 @@
-// Traduction des attributs ONNX en attributs typés de l'IR (interne à l'import).
+// Translation of ONNX attributes into typed IR attributes (internal to the import).
 #pragma once
 
 #include <cstdint>
@@ -14,8 +14,8 @@ namespace kirari::lower::detail {
 
 struct ImportedAttrs {
   Attrs attrs;
-  // Anciens opsets : axes ou split passés en attribut deviennent l'entrée 1,
-  // pour que l'IR ne connaisse que la forme récente.
+  // Old opsets: axes or split passed as an attribute become input 1, so that the IR only knows the recent
+  // form.
   std::optional<Value> input_from_attr;
 };
 
@@ -24,7 +24,7 @@ std::expected<ImportedAttrs, Refusal> import_attrs(OpKind op, const onnx::Node& 
 std::expected<DataType, Refusal> data_type_of(std::int32_t onnx_type, std::string_view where);
 std::expected<Value, Refusal> tensor_value(const onnx::Tensor& tensor);
 
-// Valeur d'un nœud Constant (value, value_float(s), value_int(s)).
+// Value of a Constant node (value, value_float(s), value_int(s)).
 std::expected<Value, Refusal> constant_value(const onnx::Node& node);
 
 }  // namespace kirari::lower::detail

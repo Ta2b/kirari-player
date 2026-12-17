@@ -34,17 +34,17 @@ std::string_view activation_name(Activation act) {
 }
 
 std::string tensor_line(const Tensor& tensor) {
-  // Type et forme d'une activation n'existent qu'après infer_shapes.
+  // An activation's type and shape only exist after infer_shapes.
   if (tensor.kind == TensorKind::Activation && !tensor.known)
     return std::format("{} (à inférer)", tensor.name);
   return std::format("{} {} {}{}", tensor.name, name(tensor.type), format_dims(tensor.dims),
                      tensor.layout == Layout::Nhwc16 ? " NHWC16" : "");
 }
 
-// Paramètres saillants d'un nœud : noyau et épilogue d'une Conv, bloc d'un réarrangement…
+// Salient parameters of a node: kernel and epilogue of a Conv, block of a rearrangement…
 std::string node_params(const Graph& graph, const Node& node) {
   if (const auto* conv = std::get_if<ConvAttrs>(&node.attrs)) {
-    const Dims& w = graph.tensors[node.inputs[kConvW]].dims;  // [M, C/g, kH, kW] après inférence
+    const Dims& w = graph.tensors[node.inputs[kConvW]].dims;  // [M, C/g, kH, kW] after inference
     std::string out = w.size() == 4 ? std::format("k{}x{} ", w[2], w[3]) : std::string{};
     out += std::format("s{}x{} g{}", conv->strides[0], conv->strides[1], conv->group);
     if (node.inputs.size() > kConvB && node.inputs[kConvB] != kNoTensor) out += " +biais";

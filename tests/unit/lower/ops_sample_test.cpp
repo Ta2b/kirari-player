@@ -1,5 +1,5 @@
-// Réarrangements de pixels, Resize et GridSample : valeurs calculées à la main,
-// ou définition ONNX déroulée ici (Reshape, Transpose, Reshape).
+// Pixel rearrangements, Resize and GridSample: values computed by hand, or the ONNX definition unrolled here
+// (Reshape, Transpose, Reshape).
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -16,7 +16,7 @@ using namespace kirari::lower::test;
 
 namespace {
 
-// Transposition d'un tableau de rang quelconque, écrite sans l'IR.
+// Transpose of an array of any rank, written without the IR.
 std::vector<float> transpose_nd(const std::vector<float>& data, const Dims& dims,
                                 const std::vector<std::size_t>& perm) {
   const std::size_t rank = dims.size();
@@ -124,7 +124,7 @@ TEST_CASE("DepthToSpace et SpaceToDepth : formes impossibles refusées", "[lower
 }
 
 TEST_CASE("Resize linéaire half_pixel 2x, calculé à la main", "[lower][ops][resize]") {
-  // Coordonnées d'origine -0.25, 0.25, 0.75, 1.25, bornées à [0, 1].
+  // Source coordinates -0.25, 0.25, 0.75, 1.25, clamped to [0, 1].
   const Value got = resize(kSquare, {attr_string("mode", "linear")}, {1, 1, 2, 2});
   CHECK(got.dims == Dims{1, 1, 4, 4});
   check_close(got.f, {1.0F, 1.25F, 1.75F, 2.0F, 1.5F, 1.75F, 2.25F, 2.5F,  //
@@ -156,11 +156,11 @@ TEST_CASE("Resize au plus proche : asymmetric floor et half_pixel", "[lower][ops
       {1, 1, 2, 2});
   CHECK(floor_mode.f == expected);
   CHECK(resize(kSquare, {}, {1, 1, 2, 2}).f == expected);
-  // 3x : coordonnées (x + 0.5) / 3 - 0.5 = -1/3, 0, 1/3, 2/3, 1, 4/3.
+  // 3x: coordinates (x + 0.5) / 3 - 0.5 = -1/3, 0, 1/3, 2/3, 1, 4/3.
   const Value triple = resize(floats({1, 1, 1, 2}, {5, 7}), {}, {1, 1, 1, 3});
   CHECK(triple.f == std::vector<float>{5, 5, 5, 7, 7, 7});
-  // 0,5x half_pixel : coordonnées 2x + 0,5 = 0,5 et 2,5, deux égalités exactes. round_prefer_floor (le
-  // défaut) descend, round_prefer_ceil monte ; std::round monterait aussi.
+  // 0.5x half_pixel: coordinates 2x + 0.5 = 0.5 and 2.5, two exact ties. round_prefer_floor (the default)
+  // goes down, round_prefer_ceil goes up; std::round would also go up.
   const Value line = floats({1, 1, 1, 4}, {1, 2, 3, 4});
   CHECK(resize(line, {}, {1, 1, 1, 0.5F}).f == std::vector<float>{1, 3});
   CHECK(resize(line, {attr_string("nearest_mode", "round_prefer_ceil")}, {1, 1, 1, 0.5F}).f ==
@@ -201,7 +201,7 @@ TEST_CASE("Resize : axes de l'opset 18 et facteurs refusés", "[lower][ops][resi
       .output("y");
   CHECK(refusal(both).code == RefusalCode::GraphInvalid);
 
-  // Un axe répété écraserait sa première taille sans le dire.
+  // A repeated axis would overwrite its first size without saying so.
   ModelBuilder repeated(18);
   repeated.input("x", {1, 1, 2, 2})
       .weight("scales", {2}, {2, 3})
@@ -220,7 +220,7 @@ TEST_CASE("Resize linéaire pytorch_half_pixel : une sortie lit l'origine", "[lo
       {attr_string("mode", "linear"), attr_string("coordinate_transformation_mode", "pytorch_half_pixel")},
       {}, {1, 1, 1, 1});
   CHECK(torch.f == std::vector<float>{0.0F});
-  // Au-delà d'une sortie, pytorch_half_pixel et half_pixel coïncident.
+  // Beyond one output, pytorch_half_pixel and half_pixel coincide.
   const Value two = resize(
       row,
       {attr_string("mode", "linear"), attr_string("coordinate_transformation_mode", "pytorch_half_pixel")},
@@ -230,14 +230,14 @@ TEST_CASE("Resize linéaire pytorch_half_pixel : une sortie lit l'origine", "[lo
 }
 
 TEST_CASE("GridSample bilinéaire align_corners, calculé à la main", "[lower][ops][grid]") {
-  // (0, 0) : centre ; (-1, -1) et (1, 1) : coins ; (1, -1) : haut droite.
+  // (0, 0): center; (-1, -1) and (1, 1): corners; (1, -1): top right.
   const Value got = grid_sample(kSquare, {0, 0, -1, -1, 1, 1, 1, -1}, {attr_int("align_corners", 1)});
   CHECK(got.dims == Dims{1, 1, 1, 4});
   check_close(got.f, {2.5F, 1.0F, 4.0F, 2.0F});
 }
 
 TEST_CASE("GridSample bilinéaire sans align_corners : zéros et bord", "[lower][ops][grid]") {
-  // x = ((g + 1) * 2 - 1) / 2 : (-1, -1) tombe sur (-0.5, -0.5), (2, 2) sur (2.5, 2.5).
+  // x = ((g + 1) * 2 - 1) / 2: (-1, -1) falls on (-0.5, -0.5), (2, 2) on (2.5, 2.5).
   const std::vector<float> points{0, 0, -1, -1, 0.5F, 0, 2, 2};
   const Value zeros = grid_sample(kSquare, points, {});
   check_close(zeros.f, {2.5F, 0.25F, 3.0F, 0.0F});

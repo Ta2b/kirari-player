@@ -1,6 +1,6 @@
-// Fusion des FakeQuantInt8 (paires Q/DQ INT8) dans les convolutions voisines : une Conv qui lit ou écrit des
-// valeurs arrondies à la grille INT8 le fait elle-même (ConvAttrs::in_quant et out_quant), sans noyau ni
-// tenseur intermédiaire pour l'arrondi.
+// Fusion of FakeQuantInt8 (INT8 Q/DQ pairs) into neighboring convolutions: a Conv that reads or writes values
+// rounded to the INT8 grid does it itself (ConvAttrs::in_quant and out_quant), without a kernel or an
+// intermediate tensor for the rounding.
 #include <algorithm>
 #include <optional>
 
@@ -10,7 +10,7 @@
 namespace kirari::lower {
 namespace {
 
-// Échelle constante, scalaire et positive du FakeQuantInt8.
+// Constant, scalar and positive scale of the FakeQuantInt8.
 std::optional<float> constant_scale(const Graph& graph, const Node& node) {
   if (node.inputs.size() != 2 || node.inputs[1] == kNoTensor) return std::nullopt;
   const Tensor& scale = graph.tensors[node.inputs[1]];
@@ -31,7 +31,7 @@ bool try_quant(Graph& graph, std::size_t n, GraphIndex& index) {
   const TensorId x = quant.inputs[0];
   const TensorId y = quant.outputs[0];
 
-  // La Conv qui lit y seule : elle arrondit son entrée.
+  // The Conv that alone reads y: it rounds its input.
   if (const auto reader = index.sole_reader(y)) {
     Node& conv = graph.nodes[*reader];
     auto* attrs = std::get_if<ConvAttrs>(&conv.attrs);
@@ -42,7 +42,7 @@ bool try_quant(Graph& graph, std::size_t n, GraphIndex& index) {
       return true;
     }
   }
-  // Sinon la Conv qui produit x, dont ce nœud est le seul lecteur : elle arrondit sa sortie.
+  // Otherwise the Conv that produces x, of which this node is the only reader: it rounds its output.
   const std::size_t producer = index.producer(x);
   if (producer == kNoNode || index.sole_reader(x) != n) return false;
   Node& conv = graph.nodes[producer];

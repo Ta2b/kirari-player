@@ -10,9 +10,9 @@
 namespace kirari::lower {
 namespace {
 
-// Les valeurs de [first, last) tombent-elles sur la grille INT8 de cette échelle ? À un arrondi float16 près
-// (2^-10 de la valeur : un modèle float16 range q × échelle en demi-flottants) ; une mauvaise échelle laisse
-// des écarts d'un demi-pas de la grille (1/254 de amax au moins).
+// Do the values of [first, last) fall on the INT8 grid of this scale? Up to a float16 rounding (2^-10 of the
+// value: a float16 model stores q × scale in half floats); a wrong scale leaves gaps of half a grid step
+// (1/254 of amax at least).
 bool on_grid(const std::vector<float>& values, std::size_t first, std::size_t last, float scale, float amax) {
   constexpr float kHalfSubnormalError = 0x1p-25F;
   for (std::size_t k = first; k < last; ++k) {
@@ -30,7 +30,7 @@ float max_abs(const std::vector<float>& values, std::size_t first, std::size_t l
   return amax;
 }
 
-// Les poids d'une Conv de rang 4, finis : le nombre de canaux de sortie, sinon 0.
+// The weights of a rank-4 Conv, finite: the number of output channels, otherwise 0.
 std::size_t channels_of(const Value& weights) {
   if (weights.type == DataType::I64 || weights.dims.size() != 4 || weights.f.empty()) return 0;
   const auto cout = static_cast<std::size_t>(weights.dims[0]);
@@ -39,9 +39,9 @@ std::size_t channels_of(const Value& weights) {
   return cout;
 }
 
-// L'échelle INT8 d'un canal : amax / k pour le premier k (de 128 à 1) qui range tout le canal sur la grille.
-// 128 d'abord : un canal dont le plus grand en valeur absolue vaut -128 × échelle (l'arrondi saturant à 127
-// écarte un +128, on_grid le refuse).
+// A channel's INT8 scale: amax / k for the first k (from 128 to 1) that puts the whole channel on the grid.
+// 128 first: a channel whose largest absolute value is -128 × scale (rounding saturating at 127 rules out a
+// +128, on_grid refuses it).
 std::optional<float> int8_scale(const std::vector<float>& values, std::size_t first, std::size_t last) {
   const float amax = max_abs(values, first, last);
   if (!(amax > 0.0F)) return 1.0F;

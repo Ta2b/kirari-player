@@ -1,4 +1,4 @@
-// Opérations de GMFlow (graphe « paire » de GMFSS) : valeurs calculées à la main.
+// GMFlow operations (GMFSS's "pair" graph): values computed by hand.
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -32,7 +32,7 @@ void check_near(const std::vector<float>& got, const std::vector<float>& want) {
 
 TEST_CASE("MatMul : lots diffusés", "[lower][ops][gmfss]") {
   ModelBuilder m;
-  // b de forme [2, 2] diffusé sur les deux lots de x [2, 1, 2].
+  // b of shape [2, 2] broadcast over the two batches of x [2, 1, 2].
   m.weight("b", {2, 2}, {1, 2, 3, 4});
   const Value y = run_node(m, floats({2, 1, 2}, {1, 0, 1, 1}), "MatMul", {"x", "b"});
   CHECK(y.dims == Dims{2, 1, 2});
@@ -47,7 +47,7 @@ TEST_CASE("Softmax, LayerNormalization, InstanceNormalization", "[lower][ops][gm
   layer.weight("scale", {2}, {2, 1}).weight("bias", {2}, {0, 1});
   const Value l = run_node(layer, floats({2, 2}, {1, 3, 4, 6}), "LayerNormalization", {"x", "scale", "bias"},
                            {attr_float("epsilon", 0.0F)});
-  check_near(l.f, {-2, 2, -2, 2});  // chaque ligne : (−1, 1) mis à l'échelle (2, 1) puis décalé (0, 1)
+  check_near(l.f, {-2, 2, -2, 2});  // each row: (−1, 1) scaled by (2, 1) then shifted by (0, 1)
   ModelBuilder inst;
   inst.weight("scale", {2}, {1, 3}).weight("bias", {2}, {0, -1});
   const Value i = run_node(inst, floats({1, 2, 1, 2}, {0, 2, 3, 5}), "InstanceNormalization",

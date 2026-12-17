@@ -1,5 +1,5 @@
-// Inférence des formes : fixe les dimensions symboliques des entrées, puis
-// déduit type et forme de chaque tenseur, nœud après nœud.
+// Shape inference: fixes the symbolic dimensions of the inputs, then deduces the type and shape of each
+// tensor, node after node.
 #pragma once
 
 #include <expected>
@@ -16,10 +16,9 @@ struct InputShape {
   Dims dims;
 };
 
-// Les entiers de forme (Shape, Gather, Concat…) sont propagés pendant
-// l'inférence, pour connaître les paramètres de Reshape, Slice, Pad ou Resize.
-// Une forme déjà connue doit égaler celle donnée ; une entrée dont une
-// dimension reste inconnue est refusée (ShapeInvalid).
+// Shape integers (Shape, Gather, Concat…) are propagated during inference, to know the parameters of Reshape,
+// Slice, Pad or Resize. An already known shape must equal the given one; an input whose dimension stays
+// unknown is refused (ShapeInvalid).
 std::expected<void, Refusal> infer_shapes(Graph& graph, std::span<const InputShape> inputs = {});
 
 }  // namespace kirari::lower

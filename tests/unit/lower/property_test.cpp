@@ -1,8 +1,7 @@
-// Propriété des passes sur des graphes aléatoires à graine fixe : chaînes de Conv,
-// opérations par canal, activations, résiduels, Identity, pixel (un)shuffle écrits
-// en Reshape/Transpose/Reshape, sorties intermédiaires et lecteurs multiples.
-// Après optimize, chaque sortie de l'interpréteur reste à 1e-5 près (relatif à
-// l'amplitude, poids bornés) et le plan mémoire ne superpose aucun tampon vivant.
+// Property of the passes on random graphs with a fixed seed: Conv chains, per-channel operations,
+// activations, residuals, Identity, pixel (un)shuffle written as Reshape/Transpose/Reshape, intermediate
+// outputs and multiple readers. After optimize, each interpreter output stays within 1e-5 (relative to the
+// amplitude, bounded weights) and the memory plan overlaps no live buffers.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -73,7 +72,7 @@ class RandomNet {
           rearrange();
           break;
       }
-      // Une sortie intermédiaire de temps en temps : elle bloque les fusions qui la traversent.
+      // An intermediate output from time to time: it blocks the fusions that cross it.
       if (pool_.size() > 1 && pick(0, 7) == 0) mark_output(pool_.back().name);
     }
     if (pool_.size() == 1) conv();
@@ -93,7 +92,7 @@ class RandomNet {
   }
   std::string fresh(std::string_view base) { return std::format("{}{}", base, next_++); }
 
-  // Le dernier tenseur le plus souvent (chaînes), un plus ancien sinon (lecteurs multiples).
+  // The last tensor most often (chains), an older one otherwise (multiple readers).
   Activation4 source() {
     if (pick(0, 2) != 0) return pool_.back();
     return pool_[static_cast<std::size_t>(pick(0, static_cast<std::int64_t>(pool_.size()) - 1))];
@@ -129,7 +128,7 @@ class RandomNet {
     pool_.push_back({.name = y, .c = out_c, .h = in.h, .w = in.w});
   }
 
-  // Add, Sub, Mul ou Div par une constante par canal, scalaire, ou pleine (non fusionnable).
+  // Add, Sub, Mul or Div by a per-channel, scalar, or full (not fusable) constant.
   void channel_op() {
     const Activation4 in = source();
     static constexpr std::array<std::string_view, 4> kOps{"Add", "Sub", "Mul", "Div"};
@@ -156,7 +155,7 @@ class RandomNet {
         k, dims,
         reals(static_cast<std::int64_t>(count_of(dims)), scaling ? 0.5F : -0.5F, scaling ? 1.5F : 0.5F));
     if ((op == 0 || op == 2) && pick(0, 1) == 1) {
-      m_.node(kOps[op], {k, in.name}, {y});  // constante à gauche : Add et Mul commutent
+      m_.node(kOps[op], {k, in.name}, {y});  // constant on the left: Add and Mul commute
     } else {
       m_.node(kOps[op], {in.name, k}, {y});
     }
@@ -196,7 +195,7 @@ class RandomNet {
     push(y, in);
   }
 
-  // Somme de deux activations de même forme, éventuellement la même deux fois.
+  // Sum of two activations of the same shape, possibly the same one twice.
   void residual() {
     const Activation4 a = source();
     std::vector<Activation4> same;
@@ -221,7 +220,7 @@ class RandomNet {
     push(y, in);
   }
 
-  // pixel_unshuffle / pixel_shuffle de PyTorch (CRD) ou SpaceToDepth / DepthToSpace (DCR).
+  // PyTorch's pixel_unshuffle / pixel_shuffle (CRD) or SpaceToDepth / DepthToSpace (DCR).
   void rearrange() {
     const Activation4 in = source();
     const bool crd = pick(0, 1) == 1;
@@ -309,7 +308,7 @@ TEST_CASE("propriété : graphes aléatoires préservés par les passes", "[lowe
     total.nhwc += stats->nhwc;
     nodes_before += before.nodes.size();
     nodes_after += after.nodes.size();
-    // Seule reste une Identity d'une interface vers une sortie : aucun nœud ne peut écrire à sa place.
+    // Only an Identity from an interface to an output remains: no node can write in its place.
     for (const Node& node : after.nodes) {
       if (node.op != OpKind::Identity) continue;
       const TensorId in = node.inputs[0];
@@ -328,7 +327,7 @@ TEST_CASE("propriété : graphes aléatoires préservés par les passes", "[lowe
     REQUIRE(plan);
     check_plan(*plan);
   }
-  // Le générateur atteint chaque passe : la propriété ne se vérifie pas sur des graphes intacts.
+  // The generator reaches each pass: the property is not checked on untouched graphs.
   INFO("nœuds " << nodes_before << " -> " << nodes_after);
   CHECK(total.identities > 0);
   CHECK(total.pixel_shuffles > 0);

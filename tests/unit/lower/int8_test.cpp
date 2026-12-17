@@ -1,5 +1,5 @@
-// INT8 : arrondi, décodage des initialiseurs ONNX INT8, fusion des paires Q/DQ en FakeQuantInt8, poids rangés
-// en entiers (DequantizeLinear seul) et poids retrouvés pour les noyaux à matrices INT8.
+// INT8: rounding, decoding of ONNX INT8 initializers, fusion of Q/DQ pairs into FakeQuantInt8, weights stored
+// as integers (DequantizeLinear alone) and weights recovered for the INT8 matrix kernels.
 #include "lower/int8.h"
 
 #include <cmath>
@@ -24,12 +24,12 @@ namespace {
 
 constexpr std::int32_t kInt8Type = onnx::kInt8;
 
-// Zéro INT8 scalaire (octet 0) en raw_data.
+// Scalar INT8 zero point (byte 0) in raw_data.
 ProtoWriter int8_zero(std::string_view name) {
   return tensor_header(name, kInt8Type, {}).bytes(9, std::string(1, '\0'));
 }
 
-// Des entiers INT8 en raw_data (complément à deux).
+// INT8 integers in raw_data (two's complement).
 ProtoWriter int8_values(std::string_view name, const std::vector<std::int64_t>& dims,
                         const std::vector<int>& values) {
   std::string raw;
@@ -81,7 +81,7 @@ TEST_CASE("int8 : une paire Q/DQ devient un FakeQuantInt8 et calcule l'arrondi",
     INFO(x[k]);
     CHECK(y.f[k] == round_to_int8(x[k] / 0.05F) * 0.05F);
   }
-  CHECK(y.f[6] == -128.0F * 0.05F);  // saturé
+  CHECK(y.f[6] == -128.0F * 0.05F);  // saturated
   CHECK(y.f[5] == 127.0F * 0.05F);
 }
 
@@ -118,7 +118,7 @@ TEST_CASE("int8 : des poids rangés en entiers par canal se plient en q × éche
     REQUIRE(graph.tensors[id].kind == TensorKind::Constant);
     for (std::size_t k = 0; k < q.size(); ++k)
       CHECK(graph.tensors[id].value.f[k] == static_cast<float>(q[k]) * scale[k / 2]);
-    // Les entiers retrouvés sont ceux de l'initialiseur, l'échelle celle de chaque canal.
+    // The recovered integers are the initializer's, the scale that of each channel.
     const auto found = recover_int8_weights(graph.tensors[id].value);
     REQUIRE(found);
     for (std::size_t k = 0; k < q.size(); ++k) {
@@ -153,7 +153,7 @@ TEST_CASE("int8 : les FakeQuantInt8 entrent dans les Conv sur la grille INT8, sa
 }
 
 TEST_CASE("int8 : un modèle FP8 (zéros FLOAT8E4M3FN) est refusé dès la lecture", "[lower][int8]") {
-  constexpr std::int32_t kFloat8E4M3Fn = 17;  // type ONNX que le lecteur ne prend plus
+  constexpr std::int32_t kFloat8E4M3Fn = 17;  // ONNX type the reader no longer takes
   ModelBuilder m(19);
   m.input("x", {1, 1, 2, 4});
   m.weight("s", {}, {0.5F});
@@ -171,8 +171,8 @@ TEST_CASE("int8 : les entiers et les échelles des poids se retrouvent", "[lower
   const Dims dims{3, 2, 3, 3};
   const std::vector<float> raw = sequence(count_of(dims), -2.0F, 2.0F, 9);
   const std::size_t per = raw.size() / 3;
-  // Canal 0 : amax / 127 ; canal 1 : une échelle par tenseur, son plus grand entier sous 127 ; canal 2 :
-  // le plus grand en valeur absolue vaut -128 × échelle.
+  // Channel 0: amax / 127; channel 1: a per-tensor scale, its largest integer below 127; channel 2: the
+  // largest absolute value is -128 × scale.
   for (const bool half : {false, true}) {
     Value w = floats(dims, raw);
     const std::vector<float> scales = {0.013F, 0.031F, 0.0077F};
@@ -192,10 +192,10 @@ TEST_CASE("int8 : les entiers et les échelles des poids se retrouvent", "[lower
     }
     CHECK(static_cast<std::int8_t>(found->bytes[2 * per]) == -128);
   }
-  // Des poids quelconques (hors grille) ne sont pas retrouvés, ni des poids qui ne sont pas de rang 4.
+  // Arbitrary weights (off the grid) are not recovered, nor weights that are not of rank 4.
   CHECK_FALSE(recover_int8_weights(floats(dims, raw)));
   CHECK_FALSE(recover_int8_weights(floats({4}, {1.0F, 2.0F, 3.0F, 4.0F})));
-  // Un canal nul se retrouve, d'échelle 1.
+  // A zero channel is recovered, with scale 1.
   const auto zeros = recover_int8_weights(floats({2, 1, 1, 1}, {0.0F, 0.0F}));
   REQUIRE(zeros);
   CHECK(zeros->scale[0] == 1.0F);

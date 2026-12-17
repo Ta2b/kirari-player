@@ -128,8 +128,8 @@ const Value* constant_operand(const Graph& graph, const Node& node, std::size_t 
 
 void GraphIndex::refresh() {
   if (fresh_) return;
-  // Deux passes sur les nœuds, en tableaux plats : une fusion refait l'index entier, sans une allocation par
-  // tenseur.
+  // Two passes over the nodes, in flat arrays: a fusion rebuilds the whole index, without one allocation per
+  // tensor.
   const std::size_t tensors = graph_->tensors.size();
   producers_.assign(tensors, kNoNode);
   offsets_.assign(tensors + 1, 0);
@@ -138,7 +138,7 @@ void GraphIndex::refresh() {
     for (const TensorId id : node.outputs) producers_[id] = n;
     for (std::size_t k = 0; k < node.inputs.size(); ++k) {
       const TensorId id = node.inputs[k];
-      // Un nœud qui lit deux fois le même tenseur ne compte qu'une fois (comme consumers()).
+      // A node that reads the same tensor twice counts once (like consumers()).
       if (id != kNoTensor &&
           std::ranges::find(node.inputs.begin(), node.inputs.begin() + static_cast<std::ptrdiff_t>(k), id) ==
               node.inputs.begin() + static_cast<std::ptrdiff_t>(k))
@@ -220,7 +220,7 @@ bool bounded_dims(const Dims& dims) {
   std::uint64_t count = 1;
   for (const std::int64_t dim : dims) {
     if (dim < 0 || dim > kMaxDim) return false;
-    count *= static_cast<std::uint64_t>(dim);  // au plus 2^32 · 2^24 : pas de débordement
+    count *= static_cast<std::uint64_t>(dim);  // at most 2^32 · 2^24: no overflow
     if (count > kMaxElements) return false;
   }
   return true;
@@ -228,7 +228,7 @@ bool bounded_dims(const Dims& dims) {
 
 namespace {
 
-// Une constante porte une valeur complète, du type et de la forme déclarés.
+// A constant carries a complete value, of the declared type and shape.
 bool coherent_constant(const Tensor& tensor) {
   const Value& value = tensor.value;
   if (!tensor.known || value.type != tensor.type || value.dims != tensor.dims || !bounded_dims(tensor.dims))
@@ -244,7 +244,7 @@ std::expected<void, Refusal> validate(const Graph& graph) {
     return std::unexpected(Refusal{RefusalCode::GraphInvalid, std::move(detail)});
   };
   const std::size_t count = graph.tensors.size();
-  // Un tenseur est disponible s'il est une entrée, une constante, ou écrit plus haut.
+  // A tensor is available if it is an input, a constant, or written above.
   std::vector<bool> ready(count, false);
   for (std::size_t i = 0; i < count; ++i) ready[i] = graph.tensors[i].kind != TensorKind::Activation;
   for (const TensorId id : graph.inputs) {

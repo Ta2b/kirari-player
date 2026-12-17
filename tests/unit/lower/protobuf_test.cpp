@@ -20,8 +20,8 @@ std::vector<std::byte> octets(std::initializer_list<unsigned> values) {
   return out;
 }
 
-// Lit tous les champs ; le premier refus arrête la lecture. Les champs Length
-// pointent dans data : un tampon temporaire est interdit.
+// Reads all fields; the first refusal stops reading. Length fields point into data: a temporary buffer is
+// forbidden.
 std::expected<std::vector<proto::Field>, kirari::Refusal> fields(std::vector<std::byte>&& data) = delete;
 std::expected<std::vector<proto::Field>, kirari::Refusal> fields(const std::vector<std::byte>& data) {
   proto::Reader reader(data);
@@ -43,7 +43,7 @@ RefusalCode refusal_of(const std::vector<std::byte>& data) {
 }  // namespace
 
 TEST_CASE("protobuf : varint sur plusieurs octets", "[lower][protobuf]") {
-  // Exemple de la documentation protobuf : champ 1 = 150.
+  // Example from the protobuf documentation: field 1 = 150.
   const std::vector<std::byte> data = octets({0x08, 0x96, 0x01});
   auto read = fields(data);
   REQUIRE(read);
@@ -67,7 +67,7 @@ TEST_CASE("protobuf : int64 négatif en complément à deux sur dix octets", "[l
     REQUIRE(value);
     CHECK(*value == values[k]);
   }
-  // Étiquette d'un octet, puis 10 octets pour -1 et INT64_MIN, 9 pour INT64_MAX.
+  // One-byte tag, then 10 bytes for -1 and INT64_MIN, 9 for INT64_MAX.
   CHECK(w.data().size() == 11 + 11 + 10 + 2 + 3);
 }
 
@@ -98,7 +98,7 @@ TEST_CASE("protobuf : fixed32, fixed64 et longueur", "[lower][protobuf]") {
   auto s = proto::as_string((*read)[2]);
   REQUIRE(s);
   CHECK(*s == "abc");
-  // Le type filaire est vérifié à la conversion.
+  // The wire type is checked at conversion.
   CHECK(proto::as_float((*read)[2]).error().code == RefusalCode::OnnxMalformed);
   CHECK_FALSE(proto::as_int64((*read)[0]));
   CHECK_FALSE(proto::as_string((*read)[1]));
@@ -133,7 +133,7 @@ TEST_CASE("protobuf : floats empaquetés d'une taille non multiple de 4 refusés
 
 TEST_CASE("protobuf : entiers empaquetés tronqués refusés", "[lower][protobuf]") {
   const std::vector<std::byte> data =
-      octets({0x42, 0x02, 0x01, 0x80});  // champ 8, longueur 2 : 1, puis un varint coupé
+      octets({0x42, 0x02, 0x01, 0x80});  // field 8, length 2: 1, then a cut varint
   auto read = fields(data);
   REQUIRE(read);
   std::vector<std::int64_t> out;
@@ -142,20 +142,20 @@ TEST_CASE("protobuf : entiers empaquetés tronqués refusés", "[lower][protobuf
 
 TEST_CASE("protobuf : messages tronqués ou incohérents refusés", "[lower][protobuf]") {
   CHECK(refusal_of(octets({0x08})) == RefusalCode::OnnxMalformed);                       // valeur absente
-  CHECK(refusal_of(octets({0x08, 0x80})) == RefusalCode::OnnxMalformed);                 // varint coupé
-  CHECK(refusal_of(octets({0x12, 0x05, 0x61})) == RefusalCode::OnnxMalformed);           // longueur au-delà
-  CHECK(refusal_of(octets({0x15, 0x01, 0x02})) == RefusalCode::OnnxMalformed);           // fixed32 coupé
-  CHECK(refusal_of(octets({0x09, 1, 2, 3, 4, 5, 6, 7})) == RefusalCode::OnnxMalformed);  // fixed64 coupé
+  CHECK(refusal_of(octets({0x08, 0x80})) == RefusalCode::OnnxMalformed);                 // cut varint
+  CHECK(refusal_of(octets({0x12, 0x05, 0x61})) == RefusalCode::OnnxMalformed);           // length beyond
+  CHECK(refusal_of(octets({0x15, 0x01, 0x02})) == RefusalCode::OnnxMalformed);           // cut fixed32
+  CHECK(refusal_of(octets({0x09, 1, 2, 3, 4, 5, 6, 7})) == RefusalCode::OnnxMalformed);  // cut fixed64
   CHECK(refusal_of(octets({0x00, 0x01})) == RefusalCode::OnnxMalformed);                 // champ 0
   CHECK(refusal_of(octets({0x0B})) == RefusalCode::OnnxMalformed);                       // groupe (type 3)
   CHECK(refusal_of(octets({0x0C})) == RefusalCode::OnnxMalformed);        // fin de groupe (type 4)
   CHECK(refusal_of(octets({0x0E, 0x00})) == RefusalCode::OnnxMalformed);  // type filaire 6
-  // Varint de 11 octets, et dixième octet au-delà de 64 bits.
+  // 11-byte varint, and a tenth byte beyond 64 bits.
   CHECK(refusal_of(octets({0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x80, 0x01})) ==
         RefusalCode::OnnxMalformed);
   CHECK(refusal_of(octets({0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x02})) ==
         RefusalCode::OnnxMalformed);
-  // Longueur énorme : refusée sans débordement du calcul de position.
+  // Huge length: refused without overflowing the position computation.
   CHECK(refusal_of(octets({0x12, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01})) ==
         RefusalCode::OnnxMalformed);
 }

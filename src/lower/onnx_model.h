@@ -1,8 +1,7 @@
-// Sous-ensemble d'un ModelProto ONNX, tel que lu par read_onnx().
+// Subset of an ONNX ModelProto, as read by read_onnx().
 //
-// Ces structures recopient le fichier sans l'interpréter : les opérateurs, les
-// opsets et les attributs restent des chaînes et des nombres ONNX. L'import
-// (import.h) les traduit ensuite en représentation interne.
+// These structures copy the file without interpreting it: operators, opsets and attributes stay ONNX strings
+// and numbers. The import (import.h) then translates them into the internal representation.
 #pragma once
 
 #include <cstdint>
@@ -16,16 +15,16 @@
 
 namespace kirari::lower::onnx {
 
-// Valeurs de TensorProto.DataType lues par le décodeur ; les autres sont refusées.
+// TensorProto.DataType values read by the decoder; the others are refused.
 inline constexpr std::int32_t kFloat = 1;
-inline constexpr std::int32_t kInt8 = 3;  // poids et zéros des Q/DQ INT8 : décodés en flottants exacts
+inline constexpr std::int32_t kInt8 = 3;  // weights and zero points of INT8 Q/DQ: decoded as exact floats
 inline constexpr std::int32_t kInt32 = 6;
 inline constexpr std::int32_t kInt64 = 7;
-inline constexpr std::int32_t kBool = 9;  // types et Cast seulement : vécus en I64, 0 ou 1
+inline constexpr std::int32_t kBool = 9;  // types and Cast only: lived as I64, 0 or 1
 inline constexpr std::int32_t kFloat16 = 10;
 
-// Un TensorProto décodé. Les flottants (FLOAT, FLOAT16) vont dans floats, les
-// entiers (INT64, INT32) dans ints ; la conversion depuis FLOAT16 est exacte.
+// A decoded TensorProto. Floats (FLOAT, FLOAT16) go into floats, integers (INT64, INT32) into ints; the
+// conversion from FLOAT16 is exact.
 struct Tensor {
   std::string name;
   std::int32_t data_type = 0;
@@ -59,13 +58,13 @@ struct Attribute {
   float f = 0.0F;
   std::int64_t i = 0;
   std::string s;
-  std::vector<Tensor> tensors;  // t pour Tensor, tensors pour Tensors
+  std::vector<Tensor> tensors;  // t for Tensor, tensors for Tensors
   std::vector<float> floats;
   std::vector<std::int64_t> ints;
   std::vector<std::string> strings;
 };
 
-// Le domaine par défaut des opérateurs : vide ou « ai.onnx ».
+// The default domain of operators: empty or "ai.onnx".
 inline bool is_default_domain(std::string_view domain) {
   return domain.empty() || domain == "ai.onnx";
 }
@@ -73,12 +72,12 @@ inline bool is_default_domain(std::string_view domain) {
 struct Node {
   std::string name;
   std::string op_type;
-  std::string domain;               // vide ou "ai.onnx" : domaine par défaut
-  std::vector<std::string> inputs;  // "" : entrée facultative absente
+  std::string domain;               // empty or "ai.onnx": default domain
+  std::vector<std::string> inputs;  // "": optional input absent
   std::vector<std::string> outputs;
   std::vector<Attribute> attributes;
 
-  // L'attribut de ce nom ; nullptr s'il manque.
+  // The attribute of this name; nullptr if it is missing.
   const Attribute* attribute(std::string_view attribute_name) const {
     for (const Attribute& attr : attributes)
       if (attr.name == attribute_name) return &attr;
@@ -86,8 +85,8 @@ struct Node {
   }
 };
 
-// Forme déclarée d'une entrée ou d'une sortie. Une dimension symbolique vaut -1
-// et garde son nom dans symbols ; has_shape est faux si le rang est inconnu.
+// Declared shape of an input or output. A symbolic dimension is -1 and keeps its name in symbols; has_shape
+// is false if the rank is unknown.
 struct ValueInfo {
   std::string name;
   std::int32_t elem_type = 0;
@@ -117,8 +116,8 @@ struct Model {
   Graph graph;
 };
 
-// Décode un ModelProto. Refuse les octets malformés (OnnxMalformed), les poids
-// externes (OnnxExternalData) et les types hors du sous-ensemble (OnnxUnsupported).
+// Decodes a ModelProto. Refuses malformed bytes (OnnxMalformed), external weights (OnnxExternalData) and
+// types outside the subset (OnnxUnsupported).
 std::expected<Model, Refusal> read_onnx(std::span<const std::byte> bytes);
 
 }  // namespace kirari::lower::onnx

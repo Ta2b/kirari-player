@@ -1,9 +1,8 @@
-// Lecture du format filaire protobuf : varint, longueur, fixed32 et fixed64.
+// Reading the protobuf wire format: varint, length, fixed32 and fixed64.
 //
-// Juste ce qu'il faut pour décoder un ModelProto ONNX sans dépendance. Chaque
-// lecture vérifie ses bornes : un message tronqué ou incohérent devient un
-// refus OnnxMalformed, jamais une lecture hors du tampon. Les groupes
-// (types filaires 3 et 4), abandonnés par protobuf, sont refusés.
+// Just what is needed to decode an ONNX ModelProto without dependencies. Each read checks its bounds: a
+// truncated or inconsistent message becomes an OnnxMalformed refusal, never a read outside the buffer. Groups
+// (wire types 3 and 4), abandoned by protobuf, are refused.
 #pragma once
 
 #include <cstddef>
@@ -24,20 +23,19 @@ using Bytes = std::span<const std::byte>;
 
 enum class WireType : std::uint8_t { Varint = 0, Fixed64 = 1, Length = 2, Fixed32 = 5 };
 
-// Un champ décodé. scalar porte la valeur d'un Varint, Fixed64 ou Fixed32 ;
-// bytes porte le contenu d'un champ Length, sous-vue du tampon d'origine.
+// A decoded field. scalar carries the value of a Varint, Fixed64 or Fixed32; bytes carries the content of a
+// Length field, a subview of the original buffer.
 struct Field {
   std::uint32_t number = 0;
   WireType wire = WireType::Varint;
   std::uint64_t scalar = 0;
   Bytes bytes;
-  Bytes raw;  // le champ entier, étiquette comprise : à recopier tel quel
+  Bytes raw;  // the whole field, tag included: to copy as is
 };
 
-// L'en-tête d'un champ au début de data : étiquette, puis valeur d'un Varint (scalar) ou longueur de
-// ce qui suit (payload : celle d'un Length, 8 ou 4 pour Fixed64 et Fixed32, 0 pour un Varint). size :
-// octets de l'en-tête.
-// Le seul décodeur du format filaire du dépôt (P1.31).
+// The header of a field at the start of data: tag, then value of a Varint (scalar) or length of what follows
+// (payload: a Length's, 8 or 4 for Fixed64 and Fixed32, 0 for a Varint). size: bytes of the header. The
+// repository's only decoder of the wire format.
 struct FieldHeader {
   std::uint32_t number = 0;
   WireType wire = WireType::Varint;
@@ -51,7 +49,7 @@ class Reader {
  public:
   explicit Reader(Bytes data) : data_(data) {}
 
-  // Champ suivant ; std::nullopt à la fin exacte du message.
+  // Next field; std::nullopt at the exact end of the message.
   std::expected<std::optional<Field>, Refusal> next();
 
  private:
@@ -60,15 +58,15 @@ class Reader {
 };
 
 std::unexpected<Refusal> malformed(std::string detail);
-// Ce que le décodeur sait lire mais que le lecteur ne prend pas en charge (OnnxUnsupported).
+// What the decoder can read but the reader does not support (OnnxUnsupported).
 std::unexpected<Refusal> unsupported(std::string detail);
 
-// Entiers petit-boutiens des quatre ou huit premiers octets de bytes (taille vérifiée par l'appelant).
+// Little-endian integers of the first four or eight bytes of bytes (size checked by the caller).
 std::uint32_t read_le32(Bytes bytes);
 std::uint64_t read_le64(Bytes bytes);
 
-// Appelle fn sur chaque champ du message ; s'arrête au premier refus. Le seul parcours des champs d'un
-// message du dépôt (B44-03).
+// Calls fn on each field of the message; stops at the first refusal. The repository's only walk over the
+// fields of a message.
 template <class Fn>
 std::expected<void, Refusal> for_each_field(Bytes bytes, Fn&& fn) {
   Reader reader(bytes);
@@ -80,14 +78,14 @@ std::expected<void, Refusal> for_each_field(Bytes bytes, Fn&& fn) {
   }
 }
 
-// Conversions d'un champ vers les types protobuf, avec vérification du type filaire.
+// Conversions of a field to protobuf types, with a check of the wire type.
 std::expected<std::int64_t, Refusal> as_int64(const Field& field);
 std::expected<std::int32_t, Refusal> as_int32(const Field& field);  // refuse hors de int32
 std::expected<float, Refusal> as_float(const Field& field);
 std::expected<std::string, Refusal> as_string(const Field& field);
 
-// Champs répétés : protobuf accepte la forme empaquetée (Length) et la forme
-// élément par élément ; les deux s'ajoutent à out.
+// Repeated fields: protobuf accepts the packed form (Length) and the element-by-element form; both are
+// appended to out.
 std::expected<void, Refusal> append_int64s(const Field& field, std::vector<std::int64_t>& out);
 std::expected<void, Refusal> append_floats(const Field& field, std::vector<float>& out);
 

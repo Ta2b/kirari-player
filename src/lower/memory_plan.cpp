@@ -44,7 +44,7 @@ std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t
   for (const TensorId id : graph.inputs) io[id] = true;
   for (const TensorId id : graph.outputs) io[id] = true;
 
-  // Durées de vie, en indices de nœud.
+  // Lifetimes, as node indices.
   std::vector<std::size_t> first(count, kNoNode);
   std::vector<std::size_t> last(count, 0);
   std::vector<bool> constant_read(count, false);
@@ -60,8 +60,7 @@ std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t
     }
   }
 
-  // Chaque famille d'alias vit de la première écriture à la dernière lecture de ses membres,
-  // portées par sa racine.
+  // Each alias family lives from the first write to the last read of its members, carried by its root.
   const auto root_of = [&](TensorId id) {
     for (std::size_t hops = 0; !aliases.empty() && aliases[id].parent != kNoTensor && hops < count; ++hops)
       id = aliases[id].parent;
@@ -90,7 +89,7 @@ std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t
     }
   }
 
-  // Du plus grand au plus petit ; à taille égale, dans l'ordre d'écriture.
+  // From largest to smallest; at equal size, in write order.
   std::vector<std::size_t> order(plan.allocations.size());
   for (std::size_t k = 0; k < order.size(); ++k) order[k] = k;
   std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) {
@@ -100,7 +99,7 @@ std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t
   std::vector<std::size_t> placed;
   for (const std::size_t k : order) {
     Allocation& alloc = plan.allocations[k];
-    // Tampons déjà placés dont la vie croise celle-ci, par décalage croissant.
+    // Already placed buffers whose life crosses this one, by increasing offset.
     std::vector<const Allocation*> busy;
     for (const std::size_t p : placed) {
       if (lives_overlap(alloc, plan.allocations[p])) busy.push_back(&plan.allocations[p]);

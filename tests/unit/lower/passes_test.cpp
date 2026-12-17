@@ -1,5 +1,5 @@
-// Passes : le graphe optimisé rend les mêmes sorties que le graphe importé
-// (interpréteur, 1e-5), sur un réseau façon SPAN et un réseau façon RIFE.
+// Passes: the optimized graph returns the same outputs as the imported graph (interpreter, 1e-5), on a
+// SPAN-like network and a RIFE-like network.
 #include "lower/passes.h"
 
 #include <algorithm>
@@ -26,9 +26,9 @@ ProtoWriter scalar_i64(std::string_view name, std::int64_t value) {
   return tensor_i64(name, {}, std::vector<std::int64_t>{value});
 }
 
-// SPAN « unshuffle » d'AnimeJaNai en miniature : marges dynamiques au multiple
-// de 2 calculées depuis Shape, pixel_unshuffle en Reshape/Transpose/Reshape,
-// trois Conv 3x3 (échelle, biais, PRelu, résiduel, Relu), pixel_shuffle, rognage.
+// AnimeJaNai's SPAN "unshuffle" in miniature: dynamic pads to a multiple of 2 computed from Shape,
+// pixel_unshuffle as Reshape/Transpose/Reshape, three 3x3 Convs (scale, bias, PRelu, residual, Relu),
+// pixel_shuffle, crop.
 ModelBuilder span_like() {
   ModelBuilder m(17);
   m.input("x", {1, 3, -1, -1})
@@ -101,8 +101,8 @@ ModelBuilder span_like() {
   return m;
 }
 
-// Synthèse de trame façon RIFE : flot estimé à basse résolution, suréchantillonné,
-// deux GridSample (bord, align_corners), masque par ConvTranspose et Sigmoid.
+// RIFE-like frame synthesis: flow estimated at low resolution, upsampled, two GridSamples (border,
+// align_corners), mask through ConvTranspose and Sigmoid.
 ModelBuilder rife_like() {
   std::vector<float> base;
   for (int y = 0; y < 8; ++y) {
@@ -159,7 +159,7 @@ const ConvAttrs& conv_attrs(const Node& node) {
   return *attrs;
 }
 
-// Optimise une copie et compare les sorties de l'interpréteur avant et après.
+// Optimizes a copy and compares the interpreter's outputs before and after.
 PassStats check_preserved(const Graph& before, Graph& after, const std::vector<NamedValue>& inputs) {
   after = before;
   auto stats = optimize(after);
@@ -203,17 +203,17 @@ TEST_CASE("passes : SPAN miniature aux dimensions paires, réduit à quatre nœu
   CHECK(second.epilogue.act == Activation::Relu);
   const ConvAttrs& last = conv_attrs(after.nodes[3]);
   CHECK(last.epilogue.act == Activation::None);
-  CHECK(last.epilogue.space == 2);  // le DepthToSpace final écrit par la dernière Conv
+  CHECK(last.epilogue.space == 2);  // the final DepthToSpace written by the last Conv
   CHECK(last.epilogue.space_mode == BlockMode::Crd);
 
-  // La sortie garde son nom, l'entrée et la sortie restent en Nchw.
+  // The output keeps its name, the input and the output stay in Nchw.
   CHECK(after.tensors[after.outputs[0]].name == "y");
   CHECK(after.tensors[after.inputs[0]].layout == Layout::Nchw);
   CHECK(after.tensors[after.outputs[0]].layout == Layout::Nchw);
   CHECK(stats.nhwc == 3);
   const Tensor& unshuffled = after.tensors[after.nodes[0].outputs[0]];
   CHECK(unshuffled.layout == Layout::Nhwc16);
-  CHECK(storage_bytes(unshuffled) == std::uint64_t{3} * 5 * 16 * 4);  // 12 canaux rangés sur 16
+  CHECK(storage_bytes(unshuffled) == std::uint64_t{3} * 5 * 16 * 4);  // 12 channels stored on 16
 }
 
 TEST_CASE("passes : SPAN miniature aux dimensions impaires, marges et rognage gardés", "[lower][passes]") {
@@ -236,11 +236,11 @@ TEST_CASE("passes : RIFE miniature, GridSample et ConvTranspose préservés", "[
   const PassStats stats = check_preserved(before, after,
                                           {{.name = "img0", .value = random_floats({1, 3, 8, 8}, 31, 0, 1)},
                                            {.name = "img1", .value = random_floats({1, 3, 8, 8}, 32, 0, 1)}});
-  CHECK(stats.activations == 1);  // Conv + LeakyRelu ; Sigmoid suit une ConvTranspose
+  CHECK(stats.activations == 1);  // Conv + LeakyRelu; Sigmoid follows a ConvTranspose
   CHECK(count_ops(after, OpKind::GridSample) == 2);
   CHECK(count_ops(after, OpKind::LeakyRelu) == 0);
   CHECK(count_ops(after, OpKind::Sigmoid) == 1);
-  // La grille [N, H, W, 2] n'a pas de canaux : elle reste en Nchw.
+  // The [N, H, W, 2] grid has no channels: it stays in Nchw.
   for (const Node& node : after.nodes) {
     if (node.op == OpKind::GridSample) CHECK(after.tensors[node.inputs[1]].layout == Layout::Nchw);
   }
@@ -286,7 +286,7 @@ TEST_CASE("passes : Sub, Div, Clip et Tanh fondus, résiduel suivi d'une activat
       .node("Add", {"c2", "k1"}, {"r2"})
       .node("Tanh", {"r2"}, {"t2"})
       .node("Conv", {"t2", "w3"}, {"c3"}, {attr_ints("pads", {1, 1, 1, 1})})
-      .node("Sub", {"sub", "c3"}, {"y"})  // constante à gauche d'un Sub : non commutatif, gardé
+      .node("Sub", {"sub", "c3"}, {"y"})  // constant on the left of a Sub: not commutative, kept
       .output("y");
   const Graph before = build(m);
   Graph after;
@@ -310,8 +310,8 @@ namespace {
 
 enum class LumaTail : std::uint8_t { Wrapped, NearestColor, ColorReversed };
 
-// L'enveloppe de tools/upscale/wrap_luma_rgb.py autour d'un réseau de luma miniature (une Conv 3 × 3 vers
-// quatre phases, DepthToSpace ×2, Clip) ; variant défait le motif à un endroit.
+// The wrapper of tools/upscale/wrap_luma_rgb.py around a miniature luma network (a 3 × 3 Conv to four phases,
+// DepthToSpace ×2, Clip); variant breaks the pattern at one place.
 ModelBuilder luma_rgb(LumaTail variant) {
   ModelBuilder m;
   m.input("rgb", {1, 3, 5, 7})
@@ -348,7 +348,7 @@ TEST_CASE("passes : fin d'un modèle de luma enveloppé en RGB fondue en LumaChr
   const PassStats stats =
       check_preserved(before, after, {{.name = "rgb", .value = random_floats({1, 3, 5, 7}, 62, 0, 1)}});
   CHECK(stats.luma_chroma == 1);
-  // La Conv de Y' reste pour le réseau, la Conv des phases écrit la luma agrandie ; tout le reste est fondu.
+  // Y''s Conv stays for the network, the phases' Conv writes the upscaled luma; everything else is fused.
   REQUIRE(after.nodes.size() == 3);
   CHECK(count_ops(after, OpKind::Conv) == 2);
   CHECK(count_ops(after, OpKind::Clip) == 0);
@@ -388,7 +388,7 @@ TEST_CASE("passes : code mort, nœud sans effet entre entrée et sortie", "[lowe
   CHECK(graph.nodes.size() == 1);
   CHECK_FALSE(find_tensor(graph, "dead"));
 
-  // Identity d'une entrée vers une sortie : rien ne peut écrire la sortie à sa place.
+  // Identity from an input to an output: nothing can write the output in its place.
   ModelBuilder copy;
   copy.input("x", {2}).node("Identity", {"x"}, {"y"}).output("y");
   Graph kept = build(copy);
@@ -422,7 +422,7 @@ TEST_CASE("passes : optimize exige des formes inférées", "[lower][passes]") {
 }
 
 TEST_CASE("passes : un Cast de F16 vers F16 arrondit, il reste", "[lower][passes]") {
-  // La somme de deux F16 est calculée en FP32 : seul le Cast la ramène sur la grille F16.
+  // The sum of two F16 is computed in FP32: only the Cast brings it back to the F16 grid.
   const ProtoWriter to_half = attr_int("to", onnx::kFloat16);
   ModelBuilder m;
   m.input("x", {1, 4})
@@ -450,8 +450,8 @@ TEST_CASE("passes : un Cast de F16 vers F16 arrondit, il reste", "[lower][passes
 }
 
 TEST_CASE("passes : Cast que des noyaux typés font d'eux-mêmes retirés", "[lower][passes]") {
-  // Le motif d'un modèle FP16 qui garde Resize en float : le Resize lit la source float16 et écrit
-  // en float16. Le Cast que lit aussi la Conv reste : elle garde la précision donnée.
+  // The pattern of an FP16 model that keeps Resize in float: the Resize reads the float16 source and writes
+  // float16. The Cast that the Conv also reads stays: it keeps the given precision.
   ModelBuilder m;
   m.input("x", {1, 2, 4, 4}, onnx::kFloat16)
       .weight("scales", {4}, {1.0F, 1.0F, 2.0F, 2.0F})
@@ -487,7 +487,7 @@ TEST_CASE("passes : Cast que des noyaux typés font d'eux-mêmes retirés", "[lo
     const std::vector<float>& g = (*got)[k].value.f;
     const std::vector<float>& w = (*want)[k].value.f;
     REQUIRE(g.size() == w.size());
-    // L'interpréteur n'arrondit qu'aux Cast : au plus un demi-pas de float16 d'écart.
+    // The interpreter only rounds at Casts: at most half a float16 step of difference.
     for (std::size_t i = 0; i < g.size(); ++i)
       CHECK(std::fabs(g[i] - w[i]) <= 1e-3F * (1.0F + std::fabs(w[i])));
   }
@@ -501,15 +501,15 @@ TEST_CASE("passes : Cast entre types égaux et vers une sortie du graphe", "[low
       .node("Cast", {"t"}, {"y"}, {attr_int("to", onnx::kFloat16)})
       .output("y", onnx::kFloat16);
   Graph graph = build(m);
-  CHECK(fold_float_casts(graph) == 2);  // le Sigmoid écrit directement la sortie, en float16
+  CHECK(fold_float_casts(graph) == 2);  // the Sigmoid writes the output directly, in float16
   REQUIRE(validate(graph));
   REQUIRE(graph.nodes.size() == 1);
   CHECK(graph.tensors[graph.nodes[0].outputs[0]].name == "y");
   CHECK(graph.tensors[graph.nodes[0].outputs[0]].type == DataType::F16);
 }
 
-// Un flot (2 canaux), une image (3), un masque (1) restent en Nchw : rangés par 16, ils liraient
-// 5 à 16 fois leurs octets. Les activations de 8 canaux et plus passent en Nhwc16.
+// A flow (2 channels), an image (3), a mask (1) stay in Nchw: stored in groups of 16, they would read 5 to 16
+// times their bytes. Activations of 8 channels and more move to Nhwc16.
 TEST_CASE("passes : les tenseurs de moins de 8 canaux restent en Nchw", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {1, 3, 6, 6});
@@ -534,8 +534,8 @@ TEST_CASE("passes : les tenseurs de moins de 8 canaux restent en Nchw", "[lower]
   CHECK(std::ranges::any_of(graph.tensors, [](const Tensor& t) { return t.layout == Layout::Nhwc16; }));
 }
 
-// Les fusions partagent un index des lecteurs et des producteurs, refait après chaque fusion seulement
-// (B44-02) : une longue chaîne Conv + Relu fond entièrement, chaque Relu dans sa Conv.
+// Fusions share an index of readers and producers, rebuilt only after each fusion: a long Conv + Relu chain
+// fuses entirely, each Relu into its Conv.
 TEST_CASE("passes : une longue chaîne Conv + Relu fond sans rien perdre", "[lower][passes]") {
   constexpr int kLayers = 400;
   ModelBuilder m;
@@ -554,15 +554,15 @@ TEST_CASE("passes : une longue chaîne Conv + Relu fond sans rien perdre", "[low
   REQUIRE(graph.nodes.size() == static_cast<std::size_t>((2 * kLayers) + 1));
   const auto stats = optimize(graph);
   REQUIRE(stats);
-  // Une Conv par couche, chacune avec son Relu ; le Relu final ne trouve plus de Conv libre et reste seul.
+  // One Conv per layer, each with its Relu; the final Relu finds no free Conv anymore and stays alone.
   CHECK(graph.nodes.size() == static_cast<std::size_t>(kLayers + 1));
   CHECK(std::ranges::count(graph.nodes, OpKind::Relu, &Node::op) == 1);
   CHECK(validate(graph));
 }
 
-// C44-01 : le graphe que fold_float_casts rend est celui des noyaux typés du moteur, pas un graphe pour
-// l'interpréteur : un Add aux opérandes float16 et float y est refusé (types égaux). Le graphe d'avant la
-// passe reste exécutable, et c'est lui qu'kirari_onnx_info --vulkan --run exécute.
+// The graph fold_float_casts returns is the one of the engine's typed kernels, not a graph for the
+// interpreter: an Add with float16 and float operands is refused there (equal types). The graph from before
+// the pass stays executable, and that is the one kirari_onnx_info --vulkan --run executes.
 TEST_CASE("passes : le graphe replié par fold_float_casts n'est pas exécutable, celui d'avant l'est",
           "[lower][passes]") {
   ModelBuilder m;

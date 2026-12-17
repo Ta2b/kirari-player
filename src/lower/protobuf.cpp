@@ -7,9 +7,9 @@
 namespace kirari::lower::proto {
 namespace {
 
-// Un varint de 64 bits tient en 10 octets au plus.
+// A 64-bit varint takes 10 bytes at most.
 constexpr int kMaxVarintBytes = 10;
-// Numéro de champ maximal du format filaire (29 bits).
+// Maximum field number of the wire format (29 bits).
 constexpr std::uint64_t kMaxFieldNumber = (1U << 29U) - 1U;
 
 std::expected<void, Refusal> expect_wire(const Field& field, WireType wire, const char* what) {
@@ -20,13 +20,13 @@ std::expected<void, Refusal> expect_wire(const Field& field, WireType wire, cons
   return {};
 }
 
-// Varint à la position pos de data ; pos avance au-delà.
+// Varint at position pos of data; pos moves past it.
 std::expected<std::uint64_t, Refusal> read_varint(Bytes data, std::size_t& pos) {
   std::uint64_t value = 0;
   for (int i = 0; i < kMaxVarintBytes; ++i) {
     if (pos >= data.size()) return malformed(std::format("varint tronqué à l'octet {}", pos));
     const auto byte = std::to_integer<std::uint8_t>(data[pos++]);
-    // Le dixième octet ne porte plus qu'un bit utile.
+    // The tenth byte only carries one useful bit.
     if (i == kMaxVarintBytes - 1 && byte > 1U) return malformed("varint au-delà de 64 bits");
     value |= static_cast<std::uint64_t>(byte & 0x7FU) << static_cast<unsigned>(7 * i);
     if ((byte & 0x80U) == 0U) return value;
@@ -119,7 +119,7 @@ std::expected<std::optional<Field>, Refusal> Reader::next() {
 
 std::expected<std::int64_t, Refusal> as_int64(const Field& field) {
   if (auto ok = expect_wire(field, WireType::Varint, "entier"); !ok) return std::unexpected(ok.error());
-  // int64 protobuf : complément à deux sur 64 bits, sans zigzag.
+  // protobuf int64: 64-bit two's complement, without zigzag.
   return static_cast<std::int64_t>(field.scalar);
 }
 
@@ -155,7 +155,7 @@ std::expected<void, Refusal> append_int64s(const Field& field, std::vector<std::
   if (auto ok = expect_wire(field, WireType::Length, "entiers empaquetés"); !ok) {
     return std::unexpected(ok.error());
   }
-  // Une liste empaquetée est une suite de varints sans étiquette.
+  // A packed list is a sequence of varints without tags.
   std::size_t pos = 0;
   while (pos < field.bytes.size()) {
     auto value = read_varint(field.bytes, pos);

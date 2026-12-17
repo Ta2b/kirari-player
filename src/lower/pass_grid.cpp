@@ -1,4 +1,4 @@
-// La grille des GridSample en FP32 (passes.h, promote_grid_chains).
+// GridSample grids in FP32 (passes.h, promote_grid_chains).
 #include <algorithm>
 #include <cstddef>
 #include <string>
@@ -12,7 +12,7 @@
 namespace kirari::lower {
 namespace {
 
-// Entre la somme de la grille et GridSample : des nœuds qui déplacent ou convertissent, sans calcul.
+// Between the grid's sum and GridSample: nodes that move or convert, without computation.
 bool carries(OpKind op) {
   switch (op) {
     case OpKind::Cast:
@@ -33,7 +33,7 @@ class Chains {
   explicit Chains(Graph& graph)
       : graph_(graph), producers_(producers(graph)), seen_(graph.tensors.size(), false) {}
 
-  // De la grille d'un GridSample vers l'amont : les nœuds qui la portent, jusqu'à sa somme.
+  // From a GridSample's grid upstream: the nodes that carry it, up to its sum.
   void carried(TensorId id) {
     if (!enter(id)) return;
     Node& node = graph_.nodes[producers_[id]];
@@ -42,7 +42,7 @@ class Chains {
       const std::size_t count = node.op == OpKind::Concat ? node.inputs.size() : 1;
       for (std::size_t k = 0; k < count; ++k) carried(node.inputs[k]);
     } else if (node.op == OpKind::Add || node.op == OpKind::Sub) {
-      // La somme base + flot × pas : c'est elle qui ne tient pas en float16.
+      // The sum base + flow × step: this is what does not fit in float16.
       promote(id);
       for (const TensorId in : node.inputs) term(in);
     }
@@ -50,8 +50,8 @@ class Chains {
 
   int promoted() const { return promoted_; }
 
-  // Un nœud ne lit que des flottants d'un seul type : devant chaque entrée restée float16 d'un nœud passé
-  // en float (le flot devant son produit, une base constante), un Cast vers float, exact.
+  // A node only reads floats of a single type: in front of each input still in float16 of a node moved to
+  // float (the flow in front of its product, a constant base), a Cast to float, exact.
   void cast_inputs() {
     std::vector<Node> nodes;
     nodes.reserve(graph_.nodes.size());
@@ -60,7 +60,7 @@ class Chains {
       for (TensorId& in : node.inputs) {
         if (!lifted || in == kNoTensor || graph_.tensors[in].type != DataType::F16) continue;
         std::string name =
-            graph_.tensors[in].name + "/grille32";  // avant add_tensor, qui déplace les tenseurs
+            graph_.tensors[in].name + "/grille32";  // before add_tensor, which moves the tensors
         const TensorId cast = add_tensor(graph_, Tensor{.name = name,
                                                         .kind = TensorKind::Activation,
                                                         .type = DataType::F32,
@@ -85,8 +85,8 @@ class Chains {
     return graph_.tensors[id].type != DataType::I64;
   }
 
-  // Un terme de la somme : la base, derrière ses Cast, ou le produit flot × pas, dont les facteurs gardent
-  // leur type (le flot est une donnée float16, seul un Cast qui arrondirait le pas est levé).
+  // A term of the sum: the base, behind its Casts, or the product flow × step, whose factors keep their type
+  // (the flow is float16 data, only a Cast that would round the step is lifted).
   void term(TensorId id) {
     if (!enter(id)) return;
     const Node& node = graph_.nodes[producers_[id]];
@@ -102,7 +102,7 @@ class Chains {
     }
   }
 
-  // Le tenseur passe en float ; le Cast qui l'écrivait en float16 ne l'arrondit plus.
+  // The tensor moves to float; the Cast that wrote it in float16 no longer rounds it.
   void promote(TensorId id) {
     Tensor& tensor = graph_.tensors[id];
     if (tensor.type != DataType::F16 || tensor.kind != TensorKind::Activation) return;

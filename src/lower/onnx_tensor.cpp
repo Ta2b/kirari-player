@@ -1,6 +1,6 @@
-// Décodeur ONNX, moitié tenseurs et attributs : TensorProto (données brutes ou typées, FLOAT, FLOAT16, INT32,
-// INT64, INT8) et AttributeProto ; un autre type (FLOAT8E4M3FN compris) est refusé. Le graphe, les nœuds et
-// les entrées sont dans onnx_reader.cpp.
+// ONNX decoder, tensors and attributes half: TensorProto (raw or typed data, FLOAT, FLOAT16, INT32, INT64,
+// INT8) and AttributeProto; any other type (FLOAT8E4M3FN included) is refused. The graph, nodes and inputs
+// are in onnx_reader.cpp.
 #include <bit>
 #include <format>
 #include <limits>
@@ -17,7 +17,7 @@ namespace kirari::lower::onnx {
 namespace detail {
 namespace {
 
-// Ce qu'un TensorProto contient avant validation.
+// What a TensorProto contains before validation.
 struct RawTensor {
   Tensor tensor;
   std::optional<Bytes> raw;
@@ -79,7 +79,7 @@ std::expected<void, Refusal> decode_raw(Tensor& tensor, Bytes raw, std::size_t c
   return {};
 }
 
-// INT8 en int32_data : une valeur de −128 à 127 par élément.
+// INT8 in int32_data: one value from −128 to 127 per element.
 std::expected<void, Refusal> decode_int8_words(Tensor& tensor, const std::vector<std::int64_t>& words) {
   for (const std::int64_t word : words) {
     if (word < -128 || word > 127)
@@ -89,8 +89,7 @@ std::expected<void, Refusal> decode_int8_words(Tensor& tensor, const std::vector
   return {};
 }
 
-// INT32 en int32_data : des varints de 64 bits, à refuser hors de la plage plutôt qu'à tronquer plus loin
-// (A44-07).
+// INT32 in int32_data: 64-bit varints, to refuse when out of range rather than truncate further on.
 std::expected<void, Refusal> check_int32_words(const Tensor& tensor, const std::vector<std::int64_t>& words) {
   for (const std::int64_t word : words) {
     if (word < std::numeric_limits<std::int32_t>::min() || word > std::numeric_limits<std::int32_t>::max()) {
@@ -100,7 +99,7 @@ std::expected<void, Refusal> check_int32_words(const Tensor& tensor, const std::
   return {};
 }
 
-// FLOAT16 en int32_data : un motif binaire de 16 bits par élément.
+// FLOAT16 in int32_data: one 16-bit pattern per element.
 std::expected<void, Refusal> decode_half_words(Tensor& tensor, const std::vector<std::int64_t>& words) {
   for (const std::int64_t word : words) {
     if (word < 0 || word > 0xFFFF) {
@@ -112,7 +111,7 @@ std::expected<void, Refusal> decode_half_words(Tensor& tensor, const std::vector
   return {};
 }
 
-// int32_data selon le type du tenseur : motifs FLOAT16, valeurs INT8 ou INT32.
+// int32_data according to the tensor's type: FLOAT16 patterns, INT8 or INT32 values.
 std::expected<void, Refusal> decode_int32_data(Tensor& tensor, std::vector<std::int64_t>& words) {
   if (tensor.data_type == kFloat16) return decode_half_words(tensor, words);
   if (tensor.data_type == kInt8) return decode_int8_words(tensor, words);
@@ -133,7 +132,7 @@ std::expected<Tensor, Refusal> finish_tensor(RawTensor raw) {
     return unsupported(std::format("tenseur {} : type ONNX {}", tensor.name, tensor.data_type));
   }
 
-  // Nombre d'éléments, borné par la taille du tampon : jamais d'allocation sur une forme seule.
+  // Element count, bounded by the buffer size: never an allocation from a shape alone.
   std::size_t count = 1;
   for (const std::int64_t dim : tensor.dims) {
     if (dim < 0) return proto::malformed(std::format("tenseur {} : dimension {}", tensor.name, dim));
@@ -153,7 +152,7 @@ std::expected<Tensor, Refusal> finish_tensor(RawTensor raw) {
     return std::move(tensor);
   }
 
-  // Chaque type a son champ typé : float_data, int32_data (INT32 et FLOAT16) ou int64_data.
+  // Each type has its typed field: float_data, int32_data (INT32 and FLOAT16) or int64_data.
   const bool has_floats = !tensor.floats.empty();
   const bool has_int32 = !raw.int32_data.empty();
   const bool has_int64 = !tensor.ints.empty();
@@ -181,9 +180,8 @@ std::expected<Tensor, Refusal> finish_tensor(RawTensor raw) {
   return std::move(tensor);
 }
 
-// C44-03 : les dimensions d'un tenseur ont le même plafond que celles d'une forme (kMaxRank). Un entier
-// empaqueté tient en dix octets au plus : un champ plus long en porte donc plus de kMaxRank, refusé avant
-// d'être lu.
+// A tensor's dimensions have the same cap as a shape's (kMaxRank). A packed integer takes ten bytes at most:
+// a longer field therefore carries more than kMaxRank, refused before being read.
 std::expected<void, Refusal> read_dims(const Field& field, std::vector<std::int64_t>& dims) {
   constexpr std::size_t kMaxPackedBytes = kMaxRank * 10;
   const bool packed = field.wire == proto::WireType::Length;
@@ -269,10 +267,10 @@ std::expected<void, Refusal> read_attribute_field(const Field& field, Attribute&
     }
     case 4:
       return read_string(field, attr.s);
-    case 5:  // t : un seul tenseur, le dernier gagne (Constant ne lit que `tensors.size() == 1`)
+    case 5:  // t: a single tensor, the last one wins (Constant only reads `tensors.size() == 1`)
       attr.tensors.clear();
       return push_tensor(field, attr.tensors);
-    case 10:  // tensors : aucun opérateur de l'IR ne le lit, et chaque tenseur vide coûte une centaine
+    case 10:  // tensors: no IR operator reads it, and each empty tensor costs about a hundred
               // d'octets (C44-04)
       return {};
     case 7:
@@ -293,7 +291,7 @@ std::expected<void, Refusal> read_attribute_field(const Field& field, Attribute&
     case 21:
       return unsupported("attribut renvoyant à une fonction (ref_attr_name)");
     default:
-      return {};  // graphes, tenseurs creux, doc : sans usage ici
+      return {};  // graphs, sparse tensors, doc: unused here
   }
 }
 

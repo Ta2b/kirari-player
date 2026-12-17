@@ -1,6 +1,6 @@
-# lower : import ONNX, représentation interne, passes et interpréteur CPU FP32.
-# Base du moteur Vulkan maison ; ne touche à aucun GPU.
-# Le demi-flottant est celui de kernels (kernels/ref/half.h) : une seule implémentation.
+# lower: ONNX import, internal representation, passes and FP32 CPU interpreter. The basis of the in-house
+# Vulkan engine; touches no GPU. Half float is the one from kernels (kernels/ref/half.h): a single
+# implementation.
 kirari_add_module(lower
   SOURCES
     describe.cpp int8_weights.cpp graph.cpp import.cpp import_attrs.cpp interpreter.cpp memory_plan.cpp
@@ -11,7 +11,7 @@ kirari_add_module(lower
   DEPS kirari::core_types
   PRIVATE_DEPS kirari::core_log kirari::kernels)
 
-# L'interpréteur sert de référence : son arrondi ne dépend pas du compilateur.
+# The interpreter serves as the reference: its rounding does not depend on the compiler.
 if(NOT MSVC)
   target_compile_options(kirari_lower PRIVATE -ffp-contract=off)
 endif()

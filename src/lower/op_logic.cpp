@@ -1,6 +1,6 @@
-// Opérations de TemporalFix hors des familles habituelles : Equal et Where (sur les formes, pliés une fois la
-// taille fixée), Expand (diffusion vers une forme), ConstantOfShape et CumSum (somme courante sur un axe).
-// Les booléens d'ONNX vivent en I64, 0 ou 1 : Equal en rend, Where lit toute valeur non nulle comme vraie.
+// TemporalFix's operations outside the usual families: Equal and Where (on shapes, folded once the size is
+// fixed), Expand (broadcast to a shape), ConstantOfShape and CumSum (running sum along an axis). ONNX
+// booleans live as I64, 0 or 1: Equal returns them, Where reads any nonzero value as true.
 #include <cstdint>
 #include <format>
 #include <limits>
@@ -13,7 +13,7 @@
 namespace kirari::lower::detail {
 namespace {
 
-// La forme que vise Expand : un vecteur d'entiers connu avant l'exécution.
+// The shape Expand targets: an integer vector known before execution.
 std::expected<Dims, Refusal> target_dims(const Node& node, std::span<const Operand> in) {
   auto shape = const_ints(node, in, 1, "la forme");
   if (!shape) return std::unexpected(shape.error());
@@ -23,7 +23,7 @@ std::expected<Dims, Refusal> target_dims(const Node& node, std::span<const Opera
   return Dims(shape->begin(), shape->end());
 }
 
-// Recopie x dans la sortie de forme out, diffusé.
+// Copies x into the output of shape out, broadcast.
 Value broadcast_into(const Value& x, const OutputInfo& out) {
   Value result = make_output(out);
   const std::vector<std::size_t> strides = broadcast_strides(x.dims, out.dims);
@@ -39,15 +39,15 @@ Value broadcast_into(const Value& x, const OutputInfo& out) {
   return result;
 }
 
-// Position d'un élément dans un opérande diffusé, à partir de son index dans la sortie.
+// Position of an element in a broadcast operand, from its index in the output.
 std::size_t source_of(std::span<const std::int64_t> index, const std::vector<std::size_t>& strides) {
   std::size_t at = 0;
   for (std::size_t k = 0; k < index.size(); ++k) at += static_cast<std::size_t>(index[k]) * strides[k];
   return at;
 }
 
-// Equal, Greater, Less, GreaterOrEqual, et And des booléens (non nuls) ; les entiers des formes restent
-// exacts en double jusqu'à 2^53.
+// Equal, Greater, Less, GreaterOrEqual, and And of booleans (nonzero); shape integers stay exact in double up
+// to 2^53.
 bool compare(OpKind op, double x, double y) {
   switch (op) {
     case OpKind::Greater:
@@ -65,7 +65,7 @@ bool compare(OpKind op, double x, double y) {
 
 }  // namespace
 
-// --- Comparaisons, Not et Where ---
+// --- Comparisons, Not and Where ---
 
 Inferred infer_equal(const Node& node, std::span<const Operand> in) {
   if (in[0].type != in[1].type) {
@@ -137,12 +137,12 @@ Evaluated eval_where(const Node& /*node*/, std::span<const Value* const> in,
   return std::vector<Value>{std::move(out)};
 }
 
-// --- Expand et ConstantOfShape ---
+// --- Expand and ConstantOfShape ---
 
 Inferred infer_expand(const Node& node, std::span<const Operand> in) {
   auto target = target_dims(node, in);
   if (!target) return std::unexpected(target.error());
-  // ONNX : diffusion bidirectionnelle, une dimension 1 de la forme garde celle de l'entrée.
+  // ONNX: bidirectional broadcasting, a dimension of 1 in the shape keeps the input's.
   auto dims = broadcast_dims(node, *in[0].dims, *target);
   if (!dims) return std::unexpected(dims.error());
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = std::move(*dims)}};
@@ -198,7 +198,7 @@ Evaluated eval_tile(const Node& /*node*/, std::span<const Value* const> in,
   const std::vector<std::size_t> from = row_strides(x.dims);
   const std::vector<std::size_t> to = row_strides(out.dims);
   const std::size_t count = element_count(out.dims);
-  // Chaque élément de la sortie lit l'entrée à ses coordonnées modulo la forme de l'entrée.
+  // Each output element reads the input at its coordinates modulo the input's shape.
   for (std::size_t k = 0; k < count; ++k) {
     std::size_t source = 0;
     std::size_t rest = k;
@@ -238,7 +238,7 @@ Evaluated eval_cum_sum(const Node& node, std::span<const Value* const> in, std::
   const auto length = static_cast<std::size_t>(x.dims[*axis]);
   const std::size_t outer = length == 0 ? 0 : element_count(x.dims) / (length * stride);
   Value out = make_output(outs[0]);
-  // Chaque ligne de l'axe : une somme en FP32, dans le sens demandé, l'élément courant compris ou non.
+  // Each line along the axis: a sum in FP32, in the requested direction, the current element included or not.
   for (std::size_t o = 0; o < outer; ++o) {
     for (std::size_t inner = 0; inner < stride; ++inner) {
       float sum = 0.0F;

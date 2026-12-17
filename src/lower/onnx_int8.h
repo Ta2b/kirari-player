@@ -1,9 +1,9 @@
-// Q/DQ INT8 d'ONNX (modèles quantifiés par Model Optimizer, tools/span/quantize_span.py) : chaque paire
-// QuantizeLinear → DequantizeLinear à zéro INT8 nul et même échelle scalaire devient un seul nœud
-// FakeQuantInt8(x, échelle), qui arrondit x / échelle à la grille puis remultiplie ; par canal, sur des poids
-// constants, un initialiseur arrondi ; un DequantizeLinear INT8 seul de poids entiers, l'initialiseur
-// q × échelle. Aucun tenseur INT8 n'entre dans l'IR : les noyaux INT8 relisent le motif à la fusion avec la
-// Conv qui consomme la paire. Un modèle FP8 est refusé dès la lecture (FLOAT8E4M3FN, onnx_tensor.cpp).
+// ONNX INT8 Q/DQ (models quantized by Model Optimizer, tools/span/quantize_span.py): each QuantizeLinear →
+// DequantizeLinear pair with a zero INT8 zero point and the same scalar scale becomes a single
+// FakeQuantInt8(x, scale) node, which rounds x / scale to the grid then multiplies back; per channel, on
+// constant weights, a rounded initializer; a lone INT8 DequantizeLinear of integer weights, the initializer q
+// × scale. No INT8 tensor enters the IR: the INT8 kernels re-read the pattern when fusing with the Conv that
+// consumes the pair. An FP8 model is refused at read time (FLOAT8E4M3FN, onnx_tensor.cpp).
 #pragma once
 
 #include <cstddef>
@@ -12,9 +12,9 @@
 
 namespace kirari::lower::onnx {
 
-// Remplace en place les paires fusionnables ; renvoie leur nombre. Les Q/DQ restants (échelles
-// différentes, par axe, zéro absent ou d'un autre type) gardent leur nom d'opérateur, que l'import refuse
-// (OperatorUnknown). Les zéros INT8 devenus inutiles quittent les initialiseurs.
+// Replaces the fusable pairs in place; returns their count. The remaining Q/DQ (different scales, per axis,
+// zero point absent or of another type) keep their operator name, which the import refuses (OperatorUnknown).
+// INT8 zero points that became useless leave the initializers.
 std::size_t fuse_int8_quant_pairs(Graph& graph);
 
 }  // namespace kirari::lower::onnx

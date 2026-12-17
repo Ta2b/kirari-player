@@ -1,8 +1,7 @@
-// Reconnaissance des réarrangements de pixels écrits en Reshape, Transpose, Reshape.
+// Recognition of pixel rearrangements written as Reshape, Transpose, Reshape.
 //
-// PyTorch exporte pixel_unshuffle ainsi (SPAN « unshuffle » d'AnimeJaNai), et
-// parfois pixel_shuffle. Ramenés à SpaceToDepth et DepthToSpace, ils restent
-// des opérations de rang 4 que la disposition NHWC sait ranger.
+// PyTorch exports pixel_unshuffle this way (AnimeJaNai's SPAN "unshuffle"), and sometimes pixel_shuffle.
+// Brought down to SpaceToDepth and DepthToSpace, they stay rank-4 operations that the NHWC layout can store.
 #include <algorithm>
 #include <optional>
 #include <utility>
@@ -20,7 +19,7 @@ struct Rearrangement {
   BlockAttrs attrs;
 };
 
-// x : entrée de rang 4, t : forme de rang 6 après le premier Reshape, y : sortie de rang 4.
+// x: rank-4 input, t: rank-6 shape after the first Reshape, y: rank-4 output.
 std::optional<Rearrangement> match(const Dims& x, const Dims& t, const Dims& perm, const Dims& y) {
   const std::int64_t n = x[0];
   const std::int64_t c = x[1];
@@ -51,7 +50,7 @@ std::optional<Rearrangement> match(const Dims& x, const Dims& t, const Dims& per
   return std::nullopt;
 }
 
-// Le nœud qui lit seul la sortie unique de node, s'il est de type op.
+// The node that alone reads node's single output, if it is of type op.
 std::optional<std::size_t> next_of(const Graph& graph, GraphIndex& index, const Node& node, OpKind op) {
   const TensorId out = node.outputs[0];
   if (is_graph_output(graph, out) || index.readers(out).size() != 1) return std::nullopt;
@@ -76,7 +75,7 @@ bool try_rearrangement(Graph& graph, std::size_t first, GraphIndex& index) {
   const auto found = match(x.dims, t.dims, transpose->perm, y.dims);
   if (!found) return false;
 
-  // Le nouveau nœud prend la place du dernier Reshape ; les deux autres disparaissent.
+  // The new node takes the place of the last Reshape; the two others disappear.
   Node& last = graph.nodes[*third];
   last.op = found->op;
   last.attrs = found->attrs;
@@ -96,8 +95,8 @@ int fold_grid_transposes(Graph& graph) {
     auto* attrs = std::get_if<GridSampleAttrs>(&node.attrs);
     if (node.op != OpKind::GridSample || attrs == nullptr || attrs->grid_nchw || node.inputs.size() < 2)
       continue;
-    // Des Cast peuvent séparer la grille de son Transpose (float16 vers float, convert_rife_fp16) :
-    // élément par élément, ils passent avant lui, chacun lu par le suivant seul.
+    // Casts may separate the grid from its Transpose (float16 to float, convert_rife_fp16): element-wise,
+    // they move before it, each read by the next one alone.
     std::vector<std::size_t> casts;
     TensorId grid = node.inputs[1];
     std::size_t from = producer[grid];
@@ -125,7 +124,7 @@ int fold_grid_transposes(Graph& graph) {
     attrs->grid_nchw = true;
     ++folded;
   }
-  return folded;  // un Transpose sans lecteur part avec le code mort
+  return folded;  // a Transpose without a reader leaves with the dead code
 }
 
 int fuse_pixel_shuffles(Graph& graph) {
@@ -160,8 +159,8 @@ int cancel_space_pairs(Graph& graph) {
       if (depth.op != OpKind::DepthToSpace || to_space == nullptr ||
           to_space->blocksize != to_depth->blocksize || to_space->mode != to_depth->mode)
         continue;
-      // L'entrée du DepthToSpace, lue par lui seul et écrite par un nœud à une sortie : ce nœud écrit
-      // désormais la sortie du SpaceToDepth, de même forme.
+      // The DepthToSpace's input, read by it alone and written by a single-output node: that node now writes
+      // the SpaceToDepth's output, of the same shape.
       const TensorId source = depth.inputs[0];
       const std::size_t maker = producer[source];
       if (maker == kNoNode || readers[source].size() != 1 || is_graph_output(graph, source) ||
@@ -175,7 +174,7 @@ int cancel_space_pairs(Graph& graph) {
       changed = true;
     }
   }
-  return cancelled;  // les tenseurs orphelins partent avec le code mort
+  return cancelled;  // orphan tensors leave with the dead code
 }
 
 }  // namespace kirari::lower

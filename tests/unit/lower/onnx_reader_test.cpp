@@ -17,7 +17,7 @@ using test::ProtoWriter;
 
 namespace {
 
-// Un modèle valide dont le seul initialiseur est tensor.
+// A valid model whose only initializer is tensor.
 std::vector<std::byte> model_with(const ProtoWriter& tensor) {
   ModelBuilder m;
   m.input("x", {1}).initializer(tensor).node("Add", {"x", "w"}, {"y"}).output("y");
@@ -87,7 +87,7 @@ TEST_CASE("onnx : ModelProto complet relu champ par champ", "[lower][onnx]") {
 }
 
 TEST_CASE("onnx : entiers d'attribut empaquetés ou un par un, même lecture", "[lower][onnx]") {
-  // torch.onnx écrit les ints d'attribut un varint par entier : c'est la forme des modèles livrés.
+  // torch.onnx writes attribute ints one varint per integer: that is the form of the shipped models.
   ModelBuilder m(13);
   m.input("img", {1, 3, 8, 8})
       .weight("w", {2, 3, 3, 3}, std::vector<float>(54, 0.5F))
@@ -122,7 +122,7 @@ TEST_CASE("onnx : FLOAT16 brut et en int32_data, conversion exacte", "[lower][on
   CHECK(raw->floats == values);
 
   ProtoWriter words = test::tensor_header("w", onnx::kFloat16, std::vector<std::int64_t>{2});
-  words.packed_varints(5, std::vector<std::int64_t>{0x3C00, 0xC100});  // 1.0 et -2.5
+  words.packed_varints(5, std::vector<std::int64_t>{0x3C00, 0xC100});  // 1.0 and -2.5
   auto typed = read_initializer(words);
   REQUIRE(typed);
   CHECK(typed->floats == std::vector<float>{1.0F, -2.5F});
@@ -158,7 +158,7 @@ TEST_CASE("onnx : INT64 et INT32 bruts ou typés", "[lower][onnx]") {
   REQUIRE(i32_typed);
   CHECK(i32_typed->ints == std::vector<std::int64_t>{4, -9});
 
-  // A44-07 : une valeur typée hors de 32 bits est refusée, pas tronquée plus loin.
+  // A typed value outside 32 bits is refused, not truncated further on.
   for (const std::int64_t beyond : {std::int64_t{1} << 31, -(std::int64_t{1} << 31) - 1}) {
     ProtoWriter wide32 = test::tensor_header("w", onnx::kInt32, std::vector<std::int64_t>{1});
     wide32.varint(5, beyond);
@@ -169,14 +169,14 @@ TEST_CASE("onnx : INT64 et INT32 bruts ou typés", "[lower][onnx]") {
 }
 
 TEST_CASE("onnx : une liste d'entiers typés démesurée est refusée avant d'être lue", "[lower][onnx]") {
-  // A44-04 : 2^24 + 1 entiers d'un octet. Lus, ils coûteraient huit fois la taille du champ.
+  // 2^24 + 1 one-byte integers. Read, they would cost eight times the field's size.
   const std::vector<std::int64_t> zeros((std::size_t{1} << 24U) + 1, 0);
   auto refused = read_initializer(
       test::tensor_i64("w", {static_cast<std::int64_t>(zeros.size())}, std::span<const std::int64_t>(zeros)));
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::OnnxMalformed);
   CHECK(refused.error().detail.contains("trop de valeurs"));
-  // Juste sous la borne, la liste se lit.
+  // Just below the bound, the list is read.
   const std::vector<std::int64_t> fits(1024, 3);
   CHECK(read_initializer(test::tensor_i64("w", {1024}, std::span<const std::int64_t>(fits))));
 }
@@ -198,22 +198,22 @@ TEST_CASE("onnx : données incohérentes avec la forme refusées", "[lower][onnx
   // Trop peu d'octets bruts.
   CHECK(refusal_of(test::tensor_header("w", onnx::kFloat, std::vector<std::int64_t>{2}).bytes(9, "abcd")) ==
         RefusalCode::OnnxMalformed);
-  // Octets bruts non multiples de la taille d'un élément.
+  // Raw bytes that are not a multiple of an element's size.
   CHECK(refusal_of(test::tensor_header("w", onnx::kFloat16, std::vector<std::int64_t>{1}).bytes(9, "abc")) ==
         RefusalCode::OnnxMalformed);
-  // Trop de valeurs typées.
+  // Too many typed values.
   ProtoWriter many = test::tensor_header("w", onnx::kFloat, std::vector<std::int64_t>{1});
   many.packed_floats(4, std::vector<float>{1.0F, 2.0F});
   CHECK(refusal_of(many) == RefusalCode::OnnxMalformed);
-  // Brutes et typées à la fois.
+  // Both raw and typed.
   ProtoWriter both = test::tensor_f32("w", {1}, std::vector<float>{1.0F});
   both.f32(4, 1.0F);
   CHECK(refusal_of(both) == RefusalCode::OnnxMalformed);
-  // Valeurs dans le champ d'un autre type.
+  // Values in the field of another type.
   ProtoWriter wrong = test::tensor_header("w", onnx::kInt64, std::vector<std::int64_t>{1});
   wrong.f32(4, 1.0F);
   CHECK(refusal_of(wrong) == RefusalCode::OnnxMalformed);
-  // Dimension négative, et forme dont le produit déborde : refusées sans allocation.
+  // Negative dimension, and a shape whose product overflows: refused without allocation.
   CHECK(refusal_of(test::tensor_header("w", onnx::kFloat, std::vector<std::int64_t>{-1})) ==
         RefusalCode::OnnxMalformed);
   CHECK(refusal_of(test::tensor_header("w", onnx::kFloat, std::vector<std::int64_t>{1 << 20, 1 << 20})) ==
@@ -233,7 +233,7 @@ TEST_CASE("onnx : types et constructions hors du sous-ensemble refusés", "[lowe
   sparse.graph().message(15, ProtoWriter{});
   CHECK(onnx::read_onnx(sparse.bytes()).error().code == RefusalCode::OnnxUnsupported);
 
-  // Entrée d'un type non tenseur (séquence : TypeProto champ 4).
+  // Input of a non-tensor type (sequence: TypeProto field 4).
   ModelBuilder sequence;
   sequence.node("Relu", {"x"}, {"y"}).output("y");
   sequence.graph().message(11,
@@ -271,20 +271,20 @@ TEST_CASE("onnx : champs inconnus ignorés, types filaires vérifiés", "[lower]
   REQUIRE(read);
   CHECK(read->graph.nodes.size() == 1);
 
-  // Le graphe annoncé en varint au lieu d'un message.
+  // The graph announced as a varint instead of a message.
   ProtoWriter bad;
   bad.varint(7, 1);
   CHECK(onnx::read_onnx(bad.data()).error().code == RefusalCode::OnnxMalformed);
-  // Un nom de nœud en fixed32.
+  // A node name as fixed32.
   ModelBuilder name;
   name.input("x", {1}).output("y");
   name.graph().message(1, ProtoWriter{}.fixed32(3, 0).bytes(4, "Relu"));
   CHECK(onnx::read_onnx(name.bytes()).error().code == RefusalCode::OnnxMalformed);
 }
 
-// Comportement repris de animejanai-inference-rtx@118c272 src/onnx_shape.cpp
-// (aji_onnx_input) : une dimension sans valeur ni nom vaut -1, et une entrée
-// qui est aussi un initialiseur n'est pas une entrée réelle (vérifié dans import_test).
+// Behavior taken from animejanai-inference-rtx@118c272 src/onnx_shape.cpp (aji_onnx_input): a dimension
+// without a value or a name is -1, and an input that is also an initializer is not a real input (checked in
+// import_test).
 TEST_CASE("onnx : dimension sans valeur ni nom inconnue, comme onnx_shape.cpp", "[lower][onnx]") {
   ModelBuilder m;
   m.node("Relu", {"x"}, {"y"}).output("y");
@@ -302,7 +302,7 @@ TEST_CASE("onnx : dimension sans valeur ni nom inconnue, comme onnx_shape.cpp", 
 }
 
 TEST_CASE("onnx : nœuds, initialiseurs, entrées et dimensions sont plafonnés", "[lower][onnx]") {
-  // B44-01 : un nœud vide de deux octets en coûte plus de deux cents en mémoire.
+  // An empty two-byte node costs more than two hundred in memory.
   {
     std::string empty_nodes;
     for (std::size_t k = 0; k < (std::size_t{1} << 20U) + 1; ++k) empty_nodes.append("\x0a\x00", 2);
@@ -315,8 +315,8 @@ TEST_CASE("onnx : nœuds, initialiseurs, entrées et dimensions sont plafonnés"
     CHECK(refused.error().code == RefusalCode::OnnxMalformed);
     CHECK(refused.error().detail.contains("trop de nœuds"));
   }
-  // Un rang de 8 se lit, de 9 est refusé dès la dimension qui le dépasse, sans accumuler les dimensions
-  // vides.
+  // A rank of 8 is read, 9 is refused from the dimension that exceeds it, without accumulating empty
+  // dimensions.
   {
     ModelBuilder ok;
     ok.input("x", std::vector<std::int64_t>(8, 1)).node("Relu", {"x"}, {"y"}).output("y");
@@ -328,7 +328,7 @@ TEST_CASE("onnx : nœuds, initialiseurs, entrées et dimensions sont plafonnés"
     CHECK(refused.error().code == RefusalCode::OnnxMalformed);
     CHECK(refused.error().detail.contains("rang"));
   }
-  // Des dimensions vides par centaines de milliers : refusées, pas allouées.
+  // Empty dimensions by the hundreds of thousands: refused, not allocated.
   {
     ProtoWriter shape;
     for (std::size_t k = 0; k < 200000; ++k) shape.append(std::string("\x0a\x00", 2));
