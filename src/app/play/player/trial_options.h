@@ -90,9 +90,6 @@ inline constexpr TrialOption kTrialEnv[]{
     // Target::f16_dot2), par défaut sous RADV ; 0 l'éteint (secours, ABBA), 1 la force en GLSL sous le pilote
     // AMD (essai à mesurer sur Radeon 860M).
     {"KIRARI_AB_VK_F16_DOT2",                 Trial::Essai, "2027-01-31", "docs/moteurs.md"},
-    // Le grade avant le warp en sortie SDR aussi (1), au lieu du grade de l'écran à chaque présentation (son
-    // coût sous Vulkan : 20 % de la lecture sous Windows).
-    {"KIRARI_AB_SDR_SOURCE_GRADE",            Trial::Essai, "2027-01-15", "docs/hdr-anime.md"},
     // Vulkan : statistiques du compilateur par pipeline (registres, mémoire scratch), un diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Outil, "",           "docs/moteurs.md"},

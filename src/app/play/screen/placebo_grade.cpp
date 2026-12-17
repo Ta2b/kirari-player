@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <iterator>
@@ -66,19 +65,6 @@ std::optional<render::GradeParams> grade_for(const render::GradeChoice& choice, 
   render::GradeParams params = *choice.sdr_anime;
   params.sdr_gamma = *gamma;
   return params;
-}
-
-// L'essai du grade avant le warp en sortie SDR (KIRARI_AB_SDR_SOURCE_GRADE, registre des essais). Sous
-// Vulkan, en sortie SDR, le grade de l'écran tourne à chaque présentation et coûte 20 % de la lecture, contre
-// 8,5 % en HDR10 où chaque source est gradée une fois (RTX 4070 Ti). La première source d'un plan y prend le
-// grade du plan affiché, celui d'avant : en SDR, il n'en diffère que par la marge des éclats (tm_top), qui ne
-// courbe que le haut de la plage, à moins de 0,5 % jusqu'au blanc des surfaces (docs/hdr-anime.md).
-bool sdr_source_grade_trial() {
-  static const bool on = [] {
-    const char* value = std::getenv("KIRARI_AB_SDR_SOURCE_GRADE");  // env: banc
-    return value != nullptr && std::string_view(value) == "1";
-  }();
-  return on;
 }
 
 pl_color_space color_space_of(const ColorInfo& color) {
@@ -340,17 +326,16 @@ void PlaceboScreen::Impl::ready_grade(const RingFrame* frame) {
   publish_source_grade(target_color);
 }
 
-// Le grade avant le warp suit l'écran, toujours là où il s'applique : sur une sortie HDR10 gradée, sans
-// Anime4K (il agrandit la source SDR avant le grade, et une image déjà gradée lui arriverait en PQ). La
-// netteté ne l'écarte pas : elle reste à l'écran, sur l'image agrandie par l'affichage, après le grade et en
-// valeurs PQ comme pour toute source HDR (render/sharpen.h).
+// Le grade avant le warp suit l'écran, toujours là où il s'applique : sur une sortie gradée, HDR10 ou SDR,
+// sans Anime4K (il agrandit la source SDR avant le grade, et une image déjà gradée lui arriverait). La
+// netteté ne l'écarte pas : elle reste à l'écran, sur l'image agrandie par l'affichage, après le grade
+// (render/sharpen.h). En SDR aussi : grader chaque source une fois plutôt que chaque présentation y fait
+// gagner 13 % à la lecture sous Vulkan (RTX 4070 Ti, Windows, rc.51, cinq paires ABBA, 97,9 → 111,0 i/s), et
+// la première source d'un plan, gradée au plan d'avant, ne s'en distingue pas (docs/hdr-anime.md).
 void PlaceboScreen::Impl::publish_source_grade(const pl_color_space& target) {
   SourceGradeState state;
-  const bool pq = target.transfer == PL_COLOR_TRC_PQ;
   if (!grade || !graded(target)) {
     state.off = "pas de grade sur cette sortie";
-  } else if (!pq && !sdr_source_grade_trial()) {
-    state.off = "sortie SDR";
   } else if (anime4k) {
     state.off = "Anime4K";
   } else if (frame_grain && film_grain && film_grain->strength() > 0.0) {
