@@ -1,4 +1,4 @@
-// La resynthèse du grain AV1 à l'affichage (docs/grain-av1.md) : le décodeur a laissé le grain de côté
+// La resynthèse du grain AV1 à l'affichage (docs/av1-grain.md) : le décodeur a laissé le grain de côté
 // (--grain-split), la chaîne a travaillé sur l'image propre, l'écran rajoute le grain sur l'image montrée.
 //
 // Un hook de libplacebo sur RGB_INPUT, avant le grade, en trois passes :

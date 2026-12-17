@@ -1,4 +1,4 @@
-// La paire de GMFSS dans le backend CUDA (onnx/gmfss_pair_split.h, docs/moteurs.md) : « construire » un
+// La paire de GMFSS dans le backend CUDA (onnx/gmfss_pair_split.h, docs/engines.md) : « construire » un
 // manifeste « .gmfsspair » rend un artefact sans rien construire ; « charger » relit GMFlow, le FeatureNet et
 // le MetricNet de la paire entière qu'il nomme dans nos noyaux. Un refus ici fait passer GMFSS sur Vulkan.
 #include <algorithm>

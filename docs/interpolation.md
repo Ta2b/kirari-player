@@ -1,48 +1,47 @@
 # Interpolation
 
-Le lecteur crée des images entre deux images de la source pour suivre la fréquence de l'écran.
+The player creates frames between two source frames to follow the display's refresh rate.
 
-| Moteur du mouvement | `[interpolation] engine` de `play.toml` | Moteur de calcul |
+| Motion engine | `[interpolation] engine` in `play.toml` | Compute engine |
 |---|---|---|
 | RIFE 4.25, RIFE 4.22 lite | `rife` | CUDA, Vulkan |
 | DistilDRBA v2 lite | `distil_drba` | CUDA, Vulkan |
-| GMFSS Fortuna Union, seul | `gmfss_union` | CUDA, Vulkan |
+| GMFSS Fortuna Union, alone | `gmfss_union` | CUDA, Vulkan |
 
-RIFE 4.26 et 4.25 lite sont retirés (menu en novembre 2026, code, paquets et bancs en décembre 2026) : un
-`rife_model` qui les nomme tombe sur 4.25 ou 4.22 lite (`src/chain/plan/interp_retired.h`). RIFE fusionné ne
-prend plus de bloc réduit au-delà de 1/8, ni la colle entrelacée de 4.25 lite ; `--rife-model` lit un autre
-fichier au remplissage de 64. Les mélanges RIFE/GMFSS sont abandonnés (cadence variable, 29 novembre 2026).
+RIFE 4.26 and 4.25 lite are retired: a `rife_model` naming them falls back to 4.25 or 4.22 lite
+(`src/chain/plan/interp_retired.h`). Fused RIFE no longer takes a block reduced beyond 1/8, nor 4.25 lite's
+interleaved glue; `--rife-model` reads another file with padding to 64. RIFE/GMFSS blends are abandoned (variable
+cadence).
 
-## Quand elle tourne
+## When it runs
 
-- Seulement aux cadences d'anime, 23,976 à 30 i/s à 0,5 % près (`anime_rate`, `src/chain/plan/source_fit.h`) ;
-  une source à 50/60 ou à 12/15 i/s joue sans, en lecture comme à l'export.
-- SPAN agrandit chaque image source une fois ; le réseau rend un flot et un masque, et le warp déforme les images
-  agrandies à la taille de sortie.
-- Les dessins tenus (une image identique à la précédente) ne refont pas de passe ; les coupes de la pré-analyse
-  coupent l'interpolation.
+- Only at anime frame rates, 23.976 to 30 fps within 0.5 % (`anime_rate`, `src/chain/plan/source_fit.h`); a source at
+  50/60 or 12/15 fps plays without it, in playback as in export.
+- SPAN upscales each source frame once; the network outputs a flow and a mask, and the warp deforms the upscaled
+  frames at the output size.
+- Held drawings (a frame identical to the previous one) do not run another pass; the cuts found by the pre-analysis
+  stop interpolation.
 
-## Mode Auto
+## Auto mode
 
-Rapide (le défaut) n'a ni multiplicateur ni cadence visée : chaque image sort dès que le GPU peut la livrer à
-l'instant où elle sera vue, à un écart au moins égal au temps de service mesuré × 1,10 (`src/core/free_rate.h`,
-`free_grid.h`). Une image perdue à l'écran élargit cet écart (contre-pression) ; une carte qui ne suit plus du
-tout coupe l'interpolation pour la vidéo (`motion_cut.h`, case « Turn off if the graphics card can't keep up »).
-Sur écran à fréquence fixe, « Frame pacing » choisit Maximale (le défaut : le plus haut débit, à intervalles
-irréguliers) ou Stable (un nombre entier de rafraîchissements entre deux images) ; sans effet en VRR. Sur une
-RX 6500 et un écran 60 Hz : 50 i/s en Maximale contre 30 en Stable (mesuré).
+Fast (the default) has neither a multiplier nor a target rate: each frame goes out as soon as the GPU can deliver it
+at the moment it will be seen, at a spacing at least equal to the measured service time × 1.10 (`src/core/free_rate.h`,
+`free_grid.h`). A frame lost on screen widens that spacing (back-pressure); a card that cannot keep up at all turns
+interpolation off for the video (`motion_cut.h`, "Turn off if the graphics card can't keep up" checkbox). On a fixed
+refresh rate display, "Frame pacing" picks Highest rate (the default: the highest throughput, at irregular intervals)
+or Steady (a whole number of refreshes between two frames); no effect with VRR. On an RX 6500 and a 60 Hz display:
+50 fps with Highest rate against 30 with Steady (measured).
 
-La calibration de l'assistant joue la chaîne sur la carte, avec la stabilisation choisie par l'utilisateur, et
-l'Auto suit ce qu'elle tient (`machine_calibration.h`) ; sans unités matricielles, elle mesure ArtCNN C4F16,
-que l'Auto y joue. Sur la RTX 4070 Ti (écran 4K à 165 Hz, pilote 620.85.02, `kirari calibrate`, un passage,
-15 décembre 2026), avec les réglages de Tatoub (stabilisation pleine taille, « Check the kernels » décochée) :
-CUDA tient la source 1080p avec SPAN Balanced et RIFE 4.25 (149 i/s) ; Vulkan tient la 720p (148 i/s), pas la
-1080p (6 à 15 i/s), parce que la case décochée laisse SPAN en sommes float : 26,6 ms par image au lieu de 15,4.
-En lecture sous Vulkan, case cochée, la 1080p prend par image source SPAN 15,4 ms et la stabilisation 12,6 ms,
-plus 4,2 ms de RIFE par instant : sans stabilisation, 106 i/s sans perte ; avec, 55,8 i/s en mouvement, mais
-Rapide descend à 30 i/s en combat, là où le ×2 fixe tient 48 : presque plein, le GPU calcule des instants à la
-place de sources qu'il pourrait montrer.
+The assistant's calibration plays the chain on the card, with the stabilization the user chose, and Auto follows what
+it holds (`machine_calibration.h`); without matrix units, it measures ArtCNN C4F16, which Auto plays there. On the
+RTX 4070 Ti (4K 165 Hz display, driver 620.85.02, `kirari calibrate`, one pass), with full-size stabilization and
+"Check the kernels" unchecked: CUDA holds the 1080p source with SPAN Balance and RIFE 4.25 (149 fps); Vulkan holds
+720p (148 fps), not 1080p (6 to 15 fps), because the unchecked box leaves SPAN with float sums: 26.6 ms per frame
+instead of 15.4. In playback under Vulkan, box checked, 1080p takes per source frame 15.4 ms for SPAN and 12.6 ms for
+stabilization, plus 4.2 ms of RIFE per instant: without stabilization, 106 fps without loss; with it, 55.8 fps in
+motion, but Fast drops to 30 fps in fights, where a fixed ×2 holds 48: nearly full, the GPU computes instants instead
+of sources it could show.
 
-## Mesures de référence
+## Reference observations
 
-GMFSS union tient mieux les rotations et panoramiques rapides à l'œil, RIFE l'égale ou le bat en PSNR.
+GMFSS Union holds fast rotations and pans better to the eye; RIFE matches or beats it in PSNR.

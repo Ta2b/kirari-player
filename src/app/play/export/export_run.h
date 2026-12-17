@@ -5,7 +5,7 @@
 // de l'encodeur par le puits CUDA (export_sink.h), puis encodée par l'encodeur matériel du GPU et écrite
 // en MKV avec l'audio, les sous-titres, les polices et les chapitres de la source
 // (export/export_writer.h). Le grade HDR anime s'y pose comme à la lecture (export_grade,
-// docs/hdr-anime.md).
+// docs/anime-hdr.md).
 //
 // La lecture est fermée pendant l'export (la mémoire vidéo va aux moteurs) et la fenêtre montre la
 // progression. Échap ou q, deux fois en 5 s, annulent (le fichier partiel est supprimé) ; fermer la

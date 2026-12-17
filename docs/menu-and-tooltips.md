@@ -1,0 +1,70 @@
+# The menu and its tooltips
+
+The settings menu follows Dolphin's (the GameCube and Wii emulator): full of technical options yet readable, with
+tooltips that explain, then state the impact. This document says what we take from it, based on its source
+(`Source/Core/DolphinQt/Config/Graphics/*Widget.cpp`, `Config/ToolTipControls`, `Config/ConfigControls`), and the
+writing rule for ours. The code: `src/app/play/ui/menu` (`panel_tip.*`, `kPages` in `settings_panel.cpp`).
+
+## What Dolphin does
+
+**Layout.** Graphics settings fit in four tabs: General, Enhancements, Hacks, Advanced. Each tab is made of titled
+groups of four to eight settings ("Embedded Frame Buffer (EFB)", "Texture Cache", "Shader Compilation"). The order
+goes from the setting everyone touches (backend, resolution) to the troubleshooting one (Advanced > Debugging,
+Experimental last). Hacks form a tab of their own, with a switch vocabulary ("Skip", "Ignore", "Defer"): you know you
+are trading fidelity for speed.
+
+**A setting is bound to its key.** Each checkbox is a `ConfigBool(label, Config::Info<bool>, layer)`: the label, the
+INI key and its default value (`Info{{System::GFX, "Hacks", "EFBAccessEnable"}, false}`) in a single object. Reading,
+writing and refreshing come from the shared `ConfigControl` class, and a setting that differs from the base is shown
+in bold. Adding a checkbox takes one widget line, one key and one description. It is the model for the declarative
+registry planned for our menu.
+
+**The tooltip.** It opens after 300 ms (`TOOLTIP_DELAY`) in a balloon (`BalloonTip`), with the setting's name in bold
+as its title (`SetTitle`) and the description (`SetDescription`). Descriptions are grouped in one `AddDescriptions()`
+function per tab, separate from widget placement.
+
+## Anatomy of a Dolphin tooltip
+
+Three paragraphs, always in this order:
+
+1. **What it does**, in one sentence, in the present tense, starting with an action verb: "Ignores any requests from
+   the CPU to read from or write to the EFB."
+2. **The cost and the gain**, concretely: what improves, what it costs (GPU, speed, waiting), what may break and how
+   often. The quantifiers are honest and graded: "greatly", "slightly", "a small number of games", "rarely", "has no
+   impact on performance". When an option rules out another, it says so ("If this setting is enabled, GPU Texture
+   Decoding will be disabled").
+3. **"If unsure, ..."** in an accent color: the value to keep when you do not know. Nearly every checkbox has it.
+
+For a list, each choice has its line in bold with its cost in brackets ("**Bicubic** – [16 samples]"), then its use
+("Good when rescaling between close resolutions"). For a grayed-out setting, the reason is added to the description
+at display time ("The %1 backend doesn't support...", "disabled by Arbitrary Mipmap Detection"). Jargon is spelled
+out once ("embedded frame buffer (EFB)"); a hack is called a hack.
+
+## The rule for our tooltips
+
+Our `panel::tip` already has Dolphin's layout: a bold title, a description, "Speed" and "Quality impact" lines, a
+recommendation in blue, the apply mode in amber (`split_tip`). What changes is the writing:
+
+- **Sentence 1, what it does**, for an anime viewer and not for an engineer: "Adds frames between the anime's
+  frames", not "interpolates with optical flow". An acronym is spelled out the first time.
+- **Sentence 2, what you see**, in experience terms: smoother, sharper, less flicker, a wait at first launch, a
+  possible artifact and when (pans, burned-in text).
+- **Numbers**, where Dolphin stays qualitative: `Speed:` and `Quality impact:` carry a measurement when there is one
+  ("about −30 % frames per second on an RTX 4070 Ti at 1080p", "+400 MiB of video memory"), with the card. Without a
+  measurement, a graded word ("negligible", "slight", "strong"), never an invented number. Video memory is a separate
+  field when it matters (GMFSS, 4K).
+- **Links between settings**: what the checkbox disables, what grays it out, on which card it appears.
+- **`Recommended:`** on every setting, like Dolphin's "If unsure", with the condition when there is one ("on with an
+  RTX 40").
+- **The apply mode** comes from the entry (`panel::Apply`), not from the text: never write "after a restart" in the
+  description.
+- A list: one bold line per choice, its cost, its use, like Dolphin's resamplers.
+- Short: three to six lines at a 28-character width. What does not fit goes into the documentation.
+
+## For the declarative registry
+
+Each setting becomes an entry: `play.toml` key, label, tooltip, page and group, display condition (for example "RTX
+under CUDA", written once), reason for graying out, apply mode, and kind (setting or trial, trials going to
+Advanced). Like `ConfigControl`, a shared function draws the checkbox, its tooltip and its badge from the entry, and a
+setting that differs from the default can be shown in bold. A test checks that each entry has its translation, its
+recommendation and its apply mode.

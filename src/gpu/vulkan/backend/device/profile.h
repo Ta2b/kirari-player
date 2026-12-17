@@ -43,7 +43,7 @@ bool allow_weights_columns(DeviceProfile& profile);
 // Un essai de l'abaissement (Target::tile_weights, wino_cn, store16) posé : cible, et
 // clés suffixées de « :<suffix> » (artefacts et cache de l'autotuner à part, la table de la famille reste).
 void set_lowering_trial(DeviceProfile& profile, bool net::Target::* flag, std::string_view suffix);
-// Les recettes de l'abaissement (docs/moteurs.md), sur matrices coopératives seulement, clés à part de celles
+// Les recettes de l'abaissement (docs/engines.md), sur matrices coopératives seulement, clés à part de celles
 // d'avant (artefacts et cache de l'autotuner ne se mêlent pas) : écritures de 16 octets et poids par tuiles
 // partout (même sortie au bit près) ; cN_wino d'abord sur NVIDIA seulement, la seule famille mesurée (ABBA
 // sur RTX 4070 Ti : SPAN b5f48 −6 %, TemporalFix −11 %, DistilDRBA −5 %), sauf à 64 canaux (tune/deduced.h).

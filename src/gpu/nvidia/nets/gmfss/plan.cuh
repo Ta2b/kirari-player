@@ -1,5 +1,5 @@
 #pragma once
-// La planification commune des petits réseaux natifs de GMFSS (docs/moteurs.md), faite
+// La planification commune des petits réseaux natifs de GMFSS (docs/engines.md), faite
 // par nets/gmfss/conv_plan.cu : chaque convolution d'un réseau aux types de onnx/gmfss_grid.h planifiée
 // une fois, ses poids rangés dans l'ordre des fragments B du mma, et les tenseurs placés dans une zone par
 // durée de vie : deux qui vivent ensemble ne se recouvrent jamais (le résiduel n'est donc jamais la sortie),

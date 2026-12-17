@@ -94,8 +94,8 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
     note(i18n::tr("Greyed out: the video is already HDR, it is shown without the anime grade."));
 }
 
-// Le limiteur de flashs (docs/flashs.md) : hors de la zone HDR, il atténue en sortie SDR comme HDR, sur toute
-// source (render/flash_dim.h, avant le grade).
+// Le limiteur de flashs (docs/flash-limiter.md) : hors de la zone HDR, il atténue en sortie SDR comme HDR,
+// sur toute source (render/flash_dim.h, avant le grade).
 static void flashes_section(PlaySettings& d) {
   section(i18n::tr("Flashes"));
   const PlaySettings defaults;

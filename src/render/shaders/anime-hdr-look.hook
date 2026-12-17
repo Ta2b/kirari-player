@@ -106,7 +106,7 @@ vec3 ajl_look_sdr(vec3 nits) {
     return clamp(AJL_709_TO_2020 * out_lin, 0.0, 10000.0);
 }
 
-// Pied adouci de la pile d'HDR (audit A41-03, docs/hdr-anime.md). La LUT de base rendait noir tout ce qui est
+// Pied adouci de la pile d'HDR (audit A41-03, docs/anime-hdr.md). La LUT de base rendait noir tout ce qui est
 // sous RVB 16 (0,30 nit rendu à 0,02) : les détails des nuits disparaissaient. Sous RVB 48 (là où la pile vaut
 // presque l'identité), l'image quitte la pile pour un pied de pente 1,3 en log (la pile en avait 2), teinte
 // gardée ; la pile reprend toute sa part entre RVB 32 et RVB 48. Le noir pur reste un vrai noir : 0 sous RVB 4,

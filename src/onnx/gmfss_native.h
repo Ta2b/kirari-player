@@ -1,5 +1,5 @@
 // Le GridNet de la fusion de GMFSS Fortuna Union lu pour les noyaux natifs du backend CUDA
-// (--gmfss-native, docs/moteurs.md) : les poids des convolutions et les pentes des PReLU, pris dans l'ONNX
+// (--gmfss-native, docs/engines.md) : les poids des convolutions et les pentes des PReLU, pris dans l'ONNX
 // qu'exporte tools/gmfss/export_gmfss.py (initialiseurs « gmfss.fusionnet.<module>.<i> »). La structure (qui
 // lit quoi, quelles sommes) est celle du graphe exporté, tenue ici en table et relue dans le graphe au
 // chargement : chaque convolution par son nœud et ses attributs, le PReLU décomposé qui la précède, le

@@ -1,5 +1,5 @@
 // Le SPAN natif (nets/span/net.h) vu comme gpu::Engine : le backend CUDA le charge depuis un paquet
-// « .span8 » tiré de l'ONNX, en FP16 (docs/moteurs.md). Les noyaux tournent sur le flux du backend ; leurs
+// « .span8 » tiré de l'ONNX, en FP16 (docs/engines.md). Les noyaux tournent sur le flux du backend ; leurs
 // tampons intermédiaires vivent dans la zone d'activation de la voie (SharedActivations), partagée avec les
 // autres réseaux. Le corps du réseau est capturé en graphe CUDA par adresse d'entrée (kMaxGraphs au plus par
 // mode entier ou masqué), la queue (to_pixel, DepthToSpace fondu) lancée en direct avec l'adresse de sortie :

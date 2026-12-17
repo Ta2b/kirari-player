@@ -1,6 +1,6 @@
-# Les actions des workflows sont épinglées par SHA (tools/ci/check-pinned-actions.sh) : Dependabot
-# propose chaque mois la nouvelle version, SHA et commentaire de version compris. Une seule PR par écosystème
-# (groups) : toutes les actions ensemble, tous les requirements ensemble.
+# Workflow actions are pinned by SHA (tools/ci/check-pinned-actions.sh): every month Dependabot proposes the new
+# version, SHA and version comment included. One PR per ecosystem (groups): all actions together, all requirements
+# together.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -10,7 +10,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  # Les requirements à empreintes (tools/ci/requirements) : une alerte quand une version vieillit ou a une faille.
+  # The hash-pinned requirements (tools/ci/requirements): an alert when a version ages or has a vulnerability.
   - package-ecosystem: pip
     directory: /tools/ci/requirements
     schedule:

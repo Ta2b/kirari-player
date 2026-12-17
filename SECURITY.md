@@ -1,25 +1,21 @@
-# Sécurité
+# Security
 
-*English: please report vulnerabilities privately through
-[GitHub's private reporting](https://github.com/Ta2b/kirari-player/security/advisories/new),
-never in a public issue. French or English are both fine.*
+## Reporting a vulnerability
 
-## Signaler une faille
+Through [GitHub's private reporting](https://github.com/Ta2b/kirari-player/security/advisories/new), never in a
+public issue. English or French are both fine. Describe the version (General menu, Application page), the system,
+and how to reproduce.
 
-Par le [signalement privé de GitHub](https://github.com/Ta2b/kirari-player/security/advisories/new),
-jamais dans une issue publique. Décrire la version (menu Général, page Application), le système, et de quoi reproduire.
+We aim to answer within 7 days, and to provide a fix or a workaround within 30 days for a confirmed vulnerability,
+then to publish the advisory with the fix.
 
-Réponse visée sous 7 jours, correctif ou contournement sous 30 jours pour une faille confirmée, puis
-publication de l'avis avec le correctif.
+## What matters most
 
-## Ce qui compte surtout
+- the automatic update: signed manifest (Ed25519), download, installation, rollback;
+- reading untrusted files: containers and streams (FFmpeg), subtitles (libass, SRT), `.cube` LUTs, ONNX models,
+  settings files;
+- libraries loaded at run time (engines, drivers).
 
-- la mise à jour automatique : manifeste signé (Ed25519), téléchargement, installation, retour arrière ;
-- le téléchargement des modèles (empreintes SHA-256) ;
-- la lecture de fichiers non sûrs : conteneurs et flux (FFmpeg), sous-titres (libass, SRT), LUT `.cube`,
-  modèles ONNX, fichiers de réglages ;
-- les bibliothèques chargées à l'exécution (moteurs, pilotes).
+## Supported versions
 
-## Versions suivies
-
-Seule la dernière version publiée reçoit les correctifs.
+Only the latest published version receives fixes.

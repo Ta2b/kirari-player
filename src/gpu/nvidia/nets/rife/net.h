@@ -1,4 +1,4 @@
-// Le RIFE natif (docs/moteurs.md) : l'encodeur et les convolutions des blocs de RIFE fusionné par les noyaux
+// Le RIFE natif (docs/engines.md) : l'encodeur et les convolutions des blocs de RIFE fusionné par les noyaux
 // de kernels/conv/conv.cuh. Les entrées et sorties sont rangées par pixel (HWC8) : l'encodeur lit les trois
 // plans d'une image et écrit ses quatre plans d'encodage, un bloc lit X_k rangé par pixel (pas 16 ou 32) et
 // écrit Y_k par pixel au pas 56. La colle, les warps et la fin sont ceux de nets/rife/kernels.h, que

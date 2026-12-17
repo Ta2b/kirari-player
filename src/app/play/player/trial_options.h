@@ -31,11 +31,11 @@ struct TrialOption {
 // clang-format off
 inline constexpr TrialOption kTrialOptions[]{
     // SPAN.
-    {"--span-tiles-check",       Trial::Outil,   "",           "docs/moteurs.md"},
+    {"--span-tiles-check",       Trial::Outil,   "",           "docs/engines.md"},
     // RIFE, DistilDRBA et le warp.
     {"--rife-image",             Trial::Outil,   "",           "docs/interpolation.md"},
     // GMFSS et GMFlow.
-    {"--no-gmfss-feature-reuse", Trial::Secours, "2027-01-05", "docs/moteurs.md"},
+    {"--no-gmfss-feature-reuse", Trial::Secours, "2027-01-05", "docs/engines.md"},
     // L'anneau, les images tenues et le plan par plan.
     {"--ring-rgb10a2",           Trial::Essai,   "2027-01-15", "docs/ARCHITECTURE.md"},
     {"--no-ring-rgb10a2",        Trial::Essai,   "2027-01-15", "docs/ARCHITECTURE.md"},
@@ -49,61 +49,61 @@ inline constexpr TrialOption kTrialOptions[]{
     // La pré-analyse et le grade.
     {"--no-probe-nvdec",         Trial::Secours, "2026-12-31", "docs/interpolation.md"},
     {"--no-shot-cuts",           Trial::Secours, "2026-12-31", "docs/interpolation.md"},
-    {"--no-anime-shots",         Trial::Secours, "2026-12-31", "docs/hdr-anime.md"},
-    {"--no-hdr-metadata",        Trial::Secours, "2026-12-31", "docs/hdr-anime.md"},
-    {"--no-emitters",            Trial::Secours, "2027-01-31", "docs/hdr-anime.md"},
+    {"--no-anime-shots",         Trial::Secours, "2026-12-31", "docs/anime-hdr.md"},
+    {"--no-hdr-metadata",        Trial::Secours, "2026-12-31", "docs/anime-hdr.md"},
+    {"--no-emitters",            Trial::Secours, "2027-01-31", "docs/anime-hdr.md"},
     // Les outils de mesure et de diagnostic.
-    {"--emitters-mask",          Trial::Outil,   "",           "docs/hdr-anime.md"},
-    {"--hdr-metadata",           Trial::Outil,   "",           "docs/hdr-anime.md"},
+    {"--emitters-mask",          Trial::Outil,   "",           "docs/anime-hdr.md"},
+    {"--hdr-metadata",           Trial::Outil,   "",           "docs/anime-hdr.md"},
     {"--present",                Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
     {"--no-vrr",                 Trial::Outil,   "",           "docs/interpolation.md"},
     {"--one-lane",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
-    {"--profile-dispatches",     Trial::Outil,   "",           "docs/moteurs.md"},
+    {"--profile-dispatches",     Trial::Outil,   "",           "docs/engines.md"},
     {"--smooth-drawings",        Trial::Outil,   "",           "docs/interpolation.md"},
     {"--pause-at",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
-    {"--vk-no-matrix",           Trial::Outil,   "",           "docs/moteurs.md"},
-    {"--vk-autotune",            Trial::Outil,   "",           "docs/moteurs.md"},
-    {"--vk-int8-dot4",           Trial::Essai,   "2026-12-22", "docs/moteurs.md"},
-    {"--vk-coopmat-m8",          Trial::Essai,   "2027-03-31", "docs/moteurs.md"},
-    {"--vk-weights-columns",     Trial::Essai,   "2026-12-31", "docs/moteurs.md"},
+    {"--vk-no-matrix",           Trial::Outil,   "",           "docs/engines.md"},
+    {"--vk-autotune",            Trial::Outil,   "",           "docs/engines.md"},
+    {"--vk-int8-dot4",           Trial::Essai,   "2026-12-22", "docs/engines.md"},
+    {"--vk-coopmat-m8",          Trial::Essai,   "2027-03-31", "docs/engines.md"},
+    {"--vk-weights-columns",     Trial::Essai,   "2026-12-31", "docs/engines.md"},
 };
 
 // Les cases « (test) » du menu, gardées dans play.toml ([experimental]). Une option de ligne de commande peut
 // en poser une pour une lecture.
 inline constexpr TrialOption kTrialSettings[]{
-    {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/moteurs.md"},
+    {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/engines.md"},
 };
 
 // Les variables d'environnement des essais A/B (marque « env: banc », tools/ci/check-no-getenv.sh) : la seule
 // entorse à la règle « aucun getenv », tenue au même registre et aux mêmes dates.
 inline constexpr TrialOption kTrialEnv[]{
     // SPAN, RIFE et DistilDRBA : décidés à leur migration.
-    {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Essai, "2026-12-22", "docs/moteurs.md"},
-    {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Essai, "2026-12-22", "docs/moteurs.md"},
-    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Essai, "2026-12-22", "docs/moteurs.md"},
-    {"KIRARI_AB_RIFE_RESIDENT",               Trial::Essai, "2026-12-22", "docs/moteurs.md"},
-    {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2026-12-31", "docs/moteurs.md"},
-    {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2026-12-31", "docs/moteurs.md"},
+    {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Essai, "2026-12-22", "docs/engines.md"},
+    {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Essai, "2026-12-22", "docs/engines.md"},
+    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Essai, "2026-12-22", "docs/engines.md"},
+    {"KIRARI_AB_RIFE_RESIDENT",               Trial::Essai, "2026-12-22", "docs/engines.md"},
+    {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2026-12-31", "docs/engines.md"},
+    {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2026-12-31", "docs/engines.md"},
     // Vulkan : sommes float16 du direct empaqueté vidées tous les 16, 32 ou 64 canaux (device/profile.h).
-    {"KIRARI_AB_VK_F16P_FLUSH",               Trial::Essai, "2026-12-31", "docs/moteurs.md"},
+    {"KIRARI_AB_VK_F16P_FLUSH",               Trial::Essai, "2026-12-31", "docs/engines.md"},
     // Vulkan : Conv en produits float16 par paires à somme float (v_dot2_f32_f16, net/program.h,
     // Target::f16_dot2), par défaut sous RADV ; 0 l'éteint (secours, ABBA), 1 la force en GLSL sous le pilote
     // AMD (essai à mesurer sur Radeon 860M).
-    {"KIRARI_AB_VK_F16_DOT2",                 Trial::Essai, "2027-01-31", "docs/moteurs.md"},
+    {"KIRARI_AB_VK_F16_DOT2",                 Trial::Essai, "2027-01-31", "docs/engines.md"},
     // Vulkan : statistiques du compilateur par pipeline (registres, mémoire scratch), un diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
-    {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Outil, "",           "docs/moteurs.md"},
+    {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Outil, "",           "docs/engines.md"},
     // GMFSS et GMFlow.
-    {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER",  Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFLOW_GLOBAL_PREFETCH",      Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFLOW_MLP_COMPACT96",        Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFLOW_MLP_PAIRS",            Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFLOW_MLP_STRICT64",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFSS_FEATURE_WIDTH",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFSS_PACKED_SPLATS",         Trial::Essai, "2027-01-05", "docs/moteurs.md"},
-    {"KIRARI_AB_GMFSS_SPLAT_CROP",            Trial::Essai, "2027-01-05", "docs/moteurs.md"},
+    {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Essai, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER",  Trial::Essai, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFLOW_GLOBAL_PREFETCH",      Trial::Essai, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFLOW_MLP_COMPACT96",        Trial::Essai, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFLOW_MLP_PAIRS",            Trial::Essai, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFLOW_MLP_STRICT64",         Trial::Essai, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFSS_FEATURE_WIDTH",         Trial::Essai, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Essai, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFSS_PACKED_SPLATS",         Trial::Essai, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFSS_SPLAT_CROP",            Trial::Essai, "2027-01-05", "docs/engines.md"},
     // La présentation.
     {"KIRARI_AB_GRADE_QUEUE_WAIT",            Trial::Essai, "2026-12-31", "docs/interpolation.md"},
     {"KIRARI_AB_SWAP_DEPTH",                  Trial::Essai, "2026-12-31", "docs/interpolation.md"},

@@ -46,14 +46,14 @@ namespace kirari::gpu {
 // 8 : KernelOps::soft_splat_fill (les splats d'un instant et le remplissage de l'instant ensemble).
 // 9 : KernelOps::warp_blend_ring, warp_blend_poses_ring, gmfss_compose_ring ; BackendCaps::ring_targets.
 // 10 : KernelOps::write_yuv (export par puits CUDA) ; BackendCaps::yuv_targets.
-// 11 : BackendCaps::span_fp8_cutlass (le SPAN entier en FP8 par noyaux CUTLASS, docs/moteurs.md).
+// 11 : BackendCaps::span_fp8_cutlass (le SPAN entier en FP8 par noyaux CUTLASS, docs/engines.md).
 // 12 : BackendCaps::rife_fused (RIFE fusionné : six moteurs TensorRT et noyaux de colle CUDA, manifeste «
 // .rifefused »).
 // 13 : BackendCaps::drba_fused (DistilDRBA fusionné : quatre moteurs TensorRT et noyaux CUDA, manifeste «
 // .drbafused »).
-// 14 : Backend::derive_span_fp8 (dérivation native du paquet « .span8 », docs/moteurs.md).
+// 14 : Backend::derive_span_fp8 (dérivation native du paquet « .span8 », docs/engines.md).
 // 15 : BackendCaps::gmfss_fused (GMFSS fusionné : la paire en deux moteurs, les caractéristiques d'une image
-// et le flot, avec des tenseurs d'entrée et de sortie décalés dans un tampon ; docs/moteurs.md).
+// et le flot, avec des tenseurs d'entrée et de sortie décalés dans un tampon ; docs/engines.md).
 // 16 : KernelOps::scene_stats et ses voisines, ajoutées au milieu de la table virtuelle par le grade
 // adaptatif (rc.6) sans changer de version : un module TensorRT d'avant appelait write_ring_true_hdr à leur
 // place et plantait au lancement d'une vidéo en RTX HDR. Toute virtuelle ajoutée ou déplacée dans KernelOps
@@ -108,12 +108,12 @@ namespace kirari::gpu {
 // 50 : Engine::span_tile_grid et next_span_tiles (les tuiles qui bougent : SPAN sur les seules tuiles
 // changées, la sortie d'avant reprise ou décalée ; kernels/spec/span_tiles.h).
 // 51 : KernelOps::compose_layers (l'interpolation par calques et la plaque de décor, kernels/spec/layers.h).
-// 52 : kTrialRifeNative (le RIFE fusionné par nos noyaux, docs/moteurs.md) : un module d'avant ignorerait
+// 52 : kTrialRifeNative (le RIFE fusionné par nos noyaux, docs/engines.md) : un module d'avant ignorerait
 // le bit sans le dire.
 // 53 : KernelOps::motion_camera (le mouvement d'une caméra affine : le tri des paires de GMFSS,
 // kernels/spec/motion_camera.h).
 // 54 : kTrialGmfssNative (le GridNet de la fusion de GMFSS par nos noyaux, manifestes « .gmfssfused »,
-// docs/moteurs.md) : un module d'avant ne saurait pas construire le manifeste.
+// docs/engines.md) : un module d'avant ne saurait pas construire le manifeste.
 // 55 : manifestes « .gmfsspair » sous kTrialGmfssNative (le FeatureNet et le MetricNet de la paire de GMFSS
 // par nos noyaux) : un module 54 ne saurait pas les construire.
 // 56 : KernelOps::scene_camera_start et scene_camera_take (l'affinage de la caméra de la carte par

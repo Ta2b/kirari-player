@@ -152,31 +152,31 @@ done
 fetch "$TEMPORALFIX_URL/LICENSE" "$DEST/temporalfix/LICENSE.txt" ac39d19ec56e24af87037923712ca84d1a1125c04a9312069c6721f3b8b52921
 
 cat > "$DEST/LICENCES.txt" <<'TXT'
-Modèles livrés avec le lecteur
+Models shipped with the player
 
-onnx/  AnimeJaNai HD V3.1 (SPAN), par the-database : Creative Commons BY-NC-SA 4.0
-       (attribution, pas d'usage commercial, partage dans les mêmes conditions).
+onnx/  AnimeJaNai HD V3.1 (SPAN), by the-database: Creative Commons BY-NC-SA 4.0
+       (attribution, no commercial use, share alike).
        https://github.com/the-database/mpv-upscale-2x_animejanai
-       Leurs variantes « -int8- » (quantifiées en INT8 par kirari, tools/span/quantize_span.py)
-       sont des œuvres dérivées, sous la même licence CC BY-NC-SA 4.0.
-       ArtCNN C4F32 et C4F16 (João Chrisóstomo), enveloppés en RGB par kirari : licence MIT
-       (texte complet dans onnx/ArtCNN-LICENSE.txt).
+       Their "-int8-" variants (quantized to INT8 by kirari, tools/span/quantize_span.py)
+       are derivative works, under the same CC BY-NC-SA 4.0 license.
+       ArtCNN C4F32 and C4F16 (João Chrisóstomo), wrapped in RGB by kirari: MIT license
+       (full text in onnx/ArtCNN-LICENSE.txt).
        https://github.com/Artoriuz/ArtCNN
-rife/  RIFE 4.25 et 4.22 lite (Practical-RIFE, hzwer), conversions ONNX de
-       vs-mlrt passées en fp16 par animejanai-inference : licence MIT.
+rife/  RIFE 4.25 and 4.22 lite (Practical-RIFE, hzwer), vs-mlrt ONNX conversions
+       turned into fp16 by animejanai-inference: MIT license.
        https://github.com/hzwer/Practical-RIFE
-       DistilDRBA v2 lite (routineLife1, « neko »), converti en ONNX fp16 par kirari : licence MIT.
+       DistilDRBA v2 lite (routineLife1, "neko"), converted to fp16 ONNX by kirari: MIT license.
        https://github.com/routineLife1/DistilDRBA
-       GMFSS Fortuna Union (98mxr, port VapourSynth de HolyWu, GMFlow de Haofei Xu),
-       converti en ONNX fp16 par kirari. Licences MIT et Apache 2.0, textes complets dans rife/.
+       GMFSS Fortuna Union (98mxr, VapourSynth port by HolyWu, GMFlow by Haofei Xu),
+       converted to fp16 ONNX by kirari. MIT and Apache 2.0 licenses, full texts in rife/.
        https://github.com/98mxr/GMFSS_Fortuna
        https://github.com/HolyWu/vs-gmfss_fortuna
        https://github.com/haofeixu/gmflow
-temporalfix/  TemporalFix s1, s2 et s3 (pifroggi), tels que publiés : licence Apache 2.0
-       (texte complet dans temporalfix/LICENSE.txt).
+temporalfix/  TemporalFix s1, s2 and s3 (pifroggi), as published: Apache 2.0 license
+       (full text in temporalfix/LICENSE.txt).
        https://github.com/pifroggi/vs_temporalfix
 
-MIT License — Practical-RIFE et DistilDRBA
+MIT License — Practical-RIFE and DistilDRBA
 
 Copyright (c) 2021 hzwer (Practical-RIFE, https://github.com/hzwer/Practical-RIFE/blob/main/LICENSE)
 Copyright (c) 2025 neko (DistilDRBA, https://github.com/routineLife1/DistilDRBA/blob/main/LICENSE)

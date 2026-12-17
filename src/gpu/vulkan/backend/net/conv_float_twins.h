@@ -4,7 +4,7 @@
 // change (net_conv.glsl, net_conv_wino.glsl). Sous la porte stricte (TunerOptions::strict), qui écarte tout
 // `_f16p`, ces réglages disparaissaient avec le fp16 : sur une RDNA 2 sans matrices coopératives, il ne
 // restait que le direct à un pixel et Winograd. Par défaut (Target::float_twins ;
-// docs/moteurs.md). Interne à l'abaissement (net/lower_conv.cpp).
+// docs/engines.md). Interne à l'abaissement (net/lower_conv.cpp).
 #pragma once
 
 #include <vector>

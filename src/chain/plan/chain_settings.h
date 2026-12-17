@@ -63,7 +63,7 @@ std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view ri
 // et nettoie les défauts du warp. Après : SPAN agrandit chaque image source une fois, le warp
 // déforme les images agrandies à la taille de sortie. Auto : après dès que la sortie dépasse
 // kWarpAfterSpanAbove lignes, où SPAN coûte le plus (1080p → 4K : 14,7 ms par passe en FP16 sur une
-// RTX 4070 Ti, docs/moteurs.md, contre 0,4 ms pour le warp), ou dès que le facteur atteint ×3 (D5 :
+// RTX 4070 Ti, docs/engines.md, contre 0,4 ms pour le warp), ou dès que le facteur atteint ×3 (D5 :
 // deux images créées par paire, deux passes de SPAN de plus contre deux warps) : choisi à la main, ou en Auto
 // le plus haut que l'écran lui laisse (order_factor, chain_shape.h). Qualité des deux ordres mesurée au banc
 // (tools/bench/qualite/ordre.py, docs/bancs.md, C09-02) : aussi proches de la vraie image l'un que

@@ -91,9 +91,8 @@ check_portable() {  # dossier des binaires vérifiés, [autres dossiers livrés 
   return "$bad"
 }
 
-# La plus récente version de la glibc que demandent les binaires des dossiers donnés (« 2.39 »), pour le dire dans
-# LISEZMOI.txt au lieu d'un chiffre écrit à la main (C51-14) : check_portable ne regarde que les noms de
-# bibliothèques, pas les versions de symboles.
+# The most recent glibc version the binaries of the given folders need ("2.39"), to state it in README.txt instead
+# of a hand-written number (C51-14): check_portable only looks at library names, not symbol versions.
 glibc_needed() {  # dossiers…
   local top f
   for top in "$@"; do
@@ -151,13 +150,13 @@ check_portable "$STAGE" "$STAGE/lib"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/"
 # De quel commit vient ce paquet : l'étiquette seule ne le garantit pas.
 printf 'version %s\ncommit %s\n' "$TAG" "$COMMIT" > "$STAGE/BUILD_INFO.txt"
-# Le LISEZMOI dit la glibc que les binaires demandent vraiment (mesurée) et l'état de l'étiquette (C51-14).
+# The README states the glibc the binaries really need (measured) and the tag's status (C51-14).
 GLIBC_NEEDED="$(glibc_needed "$STAGE" "$STAGE/lib")"
 [ -n "$GLIBC_NEEDED" ] || { echo "version de glibc des binaires illisible (objdump -T)" >&2; exit 1; }
 PREVIEW=""
-[[ "$TAG" == *-* ]] && PREVIEW=" (préversion)"
+[[ "$TAG" == *-* ]] && PREVIEW=" (pre-release)"
 sed -e "s/@GLIBC@/$GLIBC_NEEDED/" -e "s/@PREVIEW@/$PREVIEW/" \
-  "$ROOT/tools/release/linux/LISEZMOI.txt" > "$STAGE/LISEZMOI.txt"
+  "$ROOT/tools/release/linux/README.txt" > "$STAGE/README.txt"
 # L'icône, que le lecteur installe sous ~/.local/share/icons à son inscription (B19-01).
 cp "$ROOT/tools/release/linux/kirari.png" "$STAGE/"
 # Les LUT d'HDR (data/luts), lues par le lecteur dans luts/ à côté de lui.

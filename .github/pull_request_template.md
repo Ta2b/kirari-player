@@ -1,14 +1,14 @@
-## But
-<!-- Ce que la PR change et pourquoi, en deux ou trois phrases. -->
+## Goal
+<!-- What the PR changes and why, in two or three sentences. -->
 
-## Mesure avant / après
-<!-- Obligatoire si src/gpu ou src/kernels change (tools/ci/check-pr-mesure.sh lit les messages de commit) :
-     tools/bench/pr_bench.sh (ABBA sous nsys), nsys ou ncu, sur un clip de tools/bench/clips.toml ; carte, pilote,
-     réglages. -->
+## Measurement before / after
+<!-- Required when src/gpu or src/kernels changes (tools/ci/check-pr-mesure.sh reads the commit messages):
+     tools/bench/pr_bench.sh (ABBA under nsys), nsys or ncu, on a clip from tools/bench/clips.toml; card, driver,
+     settings. -->
 
-## Fidélité
-<!-- Aux mêmes PTS contre main (export FFV1 ou --snapshot) : PSNR ou identique au bit, sur les clips concernés.
-     « Sans effet sur l'image » se démontre aussi. -->
+## Fidelity
+<!-- At the same PTS against main (FFV1 export or --snapshot): PSNR or bit-identical, on the clips concerned.
+     "No effect on the image" has to be shown too. -->
 
-## Risques
-<!-- Ce qui peut casser, ce qui n'a pas été vérifié ; pour src/gpu ou src/kernels, la mesure et la parité. -->
+## Risks
+<!-- What can break, what was not checked; for src/gpu or src/kernels, the measurement and parity. -->

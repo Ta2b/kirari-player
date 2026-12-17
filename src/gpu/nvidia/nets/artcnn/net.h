@@ -1,4 +1,4 @@
-// ArtCNN natif (docs/moteurs.md) : les sept convolutions d'ArtCNN par le moteur commun des convolutions
+// ArtCNN natif (docs/engines.md) : les sept convolutions d'ArtCNN par le moteur commun des convolutions
 // natives (kernels/conv), puis la fin de son enveloppe RGB (DepthToSpace, couleur agrandie, bornes) en un
 // noyau. Activations en FP16 par pixel, sommes en f32. Entrée 1×3×H×W et sortie 1×3×2H×2W en FP16 NCHW, comme
 // l'ONNX. En-tête sans std::expected : il est lu par nvcc en C++20 ; nets/artcnn/engine.cpp convertit.

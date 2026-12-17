@@ -8,7 +8,7 @@
 // lit la table : le chemin exact reste celui des tests et des calculs en double (output_tune, sample_chain).
 //
 // Une approximation : à 129 points, quelques codes PQ 10 bits au pire sur les pliures de la pile (le bleu
-// saturé), une fraction de code en moyenne (docs/hdr-anime.md, « Le look en une table »).
+// saturé), une fraction de code en moyenne (docs/anime-hdr.md, « Le look en une table »).
 #pragma once
 
 #include <array>

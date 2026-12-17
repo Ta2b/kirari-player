@@ -1,12 +1,12 @@
 # Anime4K
 
-Sur une carte qui ne tient pas SPAN (iGPU, petites cartes sans unités matricielles), Anime4K
-([bloc97/Anime4K](https://github.com/bloc97/Anime4K), MIT) agrandit ×2 en shaders de mpv, que libplacebo lit
-comme les hooks du grade : aucun moteur de réseau, aucune construction.
+On a card that cannot run SPAN (iGPUs, small cards without matrix units), Anime4K
+([bloc97/Anime4K](https://github.com/bloc97/Anime4K), MIT) upscales ×2 with mpv shaders, which libplacebo reads like
+the grade's hooks: no network engine, nothing to build.
 
-- Moteur Anime4K de Vidéo > Agrandissement, variante Fast (réseaux M) ou HQ (réseaux VL, environ 4 fois le coût)
+- The Anime4K engine in Video > Upscaling, Fast variant (M networks) or HQ (VL networks, about 4 times the cost)
   (`src/chain/plan/anime4k_choice.h`, `settings_upscale_engine.cpp`).
-- Shaders copiés tels quels dans `third_party/anime4k/` (`PROVENANCE.md`, `tools/deps/anime4k-copy.sh --check`).
-- Mêmes règles que SPAN (taille de travail, ×2), mais posés par l'écran à la présentation, une fois par image
-  distincte ; l'export applique le même ×2.
-- Pas encore dans l'Auto (`kAnime4kInAuto` éteint) tant que le banc des petites cartes n'a pas parlé.
+- Shaders copied as is into `third_party/anime4k/` (`PROVENANCE.md`, `tools/deps/anime4k-copy.sh --check`).
+- Same rules as SPAN (working size, ×2), but applied by the screen at presentation, once per distinct frame; the
+  export applies the same ×2.
+- Not in Auto yet (`kAnime4kInAuto` off) until the small-card bench has spoken.

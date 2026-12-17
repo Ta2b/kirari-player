@@ -1,4 +1,4 @@
-// Le SPAN FP16 natif (docs/moteurs.md) sur des poids aléatoires fixes : il suit la référence FP16
+// Le SPAN FP16 natif (docs/engines.md) sur des poids aléatoires fixes : il suit la référence FP16
 // (nets/span/ref.h), les poids partagés rendent la même sortie au bit près, et Winograd suit le chemin direct
 // sans que les bandes ou les tuiles qui bougent changent un bit. Sans GPU où le lecteur active ce SPAN
 // (sm 7.5, 8.6, 8.7, 8.9 et 12.0) : SKIP.

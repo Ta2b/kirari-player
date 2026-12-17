@@ -1,4 +1,4 @@
-// Choix des moteurs au premier lancement, et depuis Paramètres > Moteurs (docs/moteurs.md).
+// Choix des moteurs au premier lancement, et depuis Paramètres > Moteurs (docs/engines.md).
 //
 // Seul Vulkan est livré partout ; les autres moteurs s'installent à la demande.
 // recommend_engines() rend la présélection, les badges et la raison de chaque
@@ -38,7 +38,7 @@ struct SystemInfo {
 
 // Vulkan, livré partout, et CUDA, nos noyaux natifs pour les cartes NVIDIA RTX (ADR 0018).
 // Les anciens moteurs sont reconnus et écartés sans bruit (retired_engine, engine_names.h).
-// Tout GPU hors RTX passe par Vulkan (docs/moteurs.md).
+// Tout GPU hors RTX passe par Vulkan (docs/engines.md).
 enum class EngineId : std::uint8_t {
   Vulkan,
   Cuda,

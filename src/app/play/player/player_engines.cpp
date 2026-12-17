@@ -348,7 +348,7 @@ SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoic
       even_dimensions(work.width, work.height) && (artcnn ? caps.name == "cuda" : caps.span_fp16_cutlass);
   if (!native && caps.name == "cuda")
     log_channel("app")->info("SPAN natif : pas sur cette carte ou ce modèle, l'étage passe sans lui");
-  // L'INT8 sous Vulkan seulement : le CUDA natif va déjà plus vite en FP16 (docs/moteurs.md).
+  // L'INT8 sous Vulkan seulement : le CUDA natif va déjà plus vite en FP16 (docs/engines.md).
   const bool int8 = caps.name == "vulkan" && caps.int8;
   return {.native16 = native, .int8 = int8};
 }
@@ -509,7 +509,7 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
   media::DecoderOptions decoder = decoder_options(engines.backend_name, p.screen.device(),
                                                   p.screen.shared_devices(), engines.held_extras());
   // Le grain AV1 toujours retiré au décodage : la chaîne travaille sur l'image propre, l'écran le remet au
-  // réglage Grain (docs/grain-av1.md).
+  // réglage Grain (docs/av1-grain.md).
   decoder.grain_split = true;
   PipelineConfig config{.file = file,
                         .decoder = std::move(decoder),

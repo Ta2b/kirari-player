@@ -1,5 +1,5 @@
 // Le FeatureNet et le MetricNet de la paire de GMFSS Fortuna Union lus pour les noyaux natifs du backend
-// CUDA (--gmfss-native, docs/moteurs.md) : les poids des convolutions et les pentes des PReLU, pris dans
+// CUDA (--gmfss-native, docs/engines.md) : les poids des convolutions et les pentes des PReLU, pris dans
 // l'ONNX qu'exporte tools/gmfss/export_gmfss.py (initialiseurs gmfss.feat_ext.<bloc>.<i>,
 // gmfss.metricnet.<module>). La structure est celle du code de la roue, tenue ici en table comme pour le
 // GridNet (gmfss_native.h) et relue dans le graphe : chaque convolution par ses nœuds et leurs attributs, le

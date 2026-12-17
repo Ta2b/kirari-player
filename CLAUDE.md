@@ -21,7 +21,7 @@ Principles:
 - **engines**: Vulkan for every GPU; on NVIDIA RTX, the CUDA backend, our own native kernels only (no TensorRT),
   shipped in the player archive. When a video opens, a verdict compares the CUDA output with the Vulkan reference
   (`chain_verdict.h`); a refusal sends the chain to Vulkan. A native kernel that fails on a card is a bug to fix.
-  TensorRT, MIGraphX, OpenVINO and the RIFE/GMFSS blends are retired ([`docs/moteurs.md`](docs/moteurs.md),
+  TensorRT, MIGraphX, OpenVINO and the RIFE/GMFSS blends are retired ([`docs/engines.md`](docs/engines.md),
   [`docs/interpolation.md`](docs/interpolation.md)).
 
 ## Where things are

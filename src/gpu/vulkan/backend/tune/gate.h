@@ -37,7 +37,7 @@ inline constexpr double kNetworkDrift = 0.01;
 inline constexpr double kNetworkDriftLow = 0.02;
 // Perte permise sous le plancher des noyaux de référence, en dB. La qualité d'image passe avant la vitesse
 // (B45-01) : 0,5 dB, un bruit d'arrondi qui reste sous le seuil de ce qu'on voit, et non les 3 dB d'avant (le
-// bruit d'arrondi × 1,4). Mesuré sur lavapipe (docs/moteurs.md) : les sommes float16 partout coûtent 4,8 dB à
+// bruit d'arrondi × 1,4). Mesuré sur lavapipe (docs/engines.md) : les sommes float16 partout coûtent 4,8 dB à
 // SPAN b5f48 sur une image réelle, 0,1 dB à RIFE 4.25 : SPAN garde donc ses sommes en float, RIFE peut
 // garder la précision réduite si la porte la laisse passer.
 inline constexpr double kGateLossDb = 0.5;

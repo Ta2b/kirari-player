@@ -1,4 +1,4 @@
-// La fusion de GMFSS dans le backend CUDA (onnx/gmfss_fused.h, docs/moteurs.md) : « construire » un
+// La fusion de GMFSS dans le backend CUDA (onnx/gmfss_fused.h, docs/engines.md) : « construire » un
 // manifeste « .gmfssfused » rend un artefact sans rien construire ; « charger » relit le GridNet et l'IFNet
 // de la fusion entière qu'il nomme dans nos noyaux. Un refus ici fait passer GMFSS sur Vulkan.
 #include <chrono>

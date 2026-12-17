@@ -1,5 +1,5 @@
 // Le grain AV1 qu'un décodeur exporte (AV_FRAME_DATA_FILM_GRAIN_PARAMS) au lieu de l'appliquer, recopié dans
-// le type de core (core/film_grain.h) : rien de FFmpeg ne sort de media (docs/grain-av1.md).
+// le type de core (core/film_grain.h) : rien de FFmpeg ne sort de media (docs/av1-grain.md).
 #pragma once
 
 #include <memory>

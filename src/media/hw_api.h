@@ -77,7 +77,7 @@ struct DecoderOptions {
   // le repli journalisé.
   std::string cuvid_resize;
   // Le grain AV1 n'est pas appliqué au décodage mais exporté (DecodedFrame::grain), pour que la chaîne
-  // travaille sur l'image propre ; l'écran le resynthétise au réglage Grain (docs/grain-av1.md). Le lecteur
+  // travaille sur l'image propre ; l'écran le resynthétise au réglage Grain (docs/av1-grain.md). Le lecteur
   // le pose toujours, l'export jamais. Sans effet hors AV1.
   bool grain_split = false;
 };
